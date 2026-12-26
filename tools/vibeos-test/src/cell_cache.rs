@@ -639,7 +639,7 @@ fn touch(p: &Path) {
 /// A new file `dst` that shares all disk blocks with `src` (a reflink). False, with the reason
 /// said once, where the file system cannot: the caller writes the bytes instead. Cell outputs
 /// lay on the disk once in the cache and once more in every tree (2026-12-25).
-fn clone_file(src: &fs::File, dst: &Path) -> Result<bool> {
+pub(crate) fn clone_file(src: &fs::File, dst: &Path) -> Result<bool> {
     use std::os::fd::AsRawFd;
     let _ = fs::remove_file(dst);
     let new = fs::File::options().write(true).create_new(true).open(dst)?;

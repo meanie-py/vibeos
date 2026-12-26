@@ -2126,19 +2126,61 @@ fn one_lane_with_two_growing_jobs_leaves_every_other_lane_its_part() {
     let mut first = lane_job(&f, "checks", "2-8", "first");
     f.wait("first");
     assert_eq!(growing_ticket(&f, "first").0, "8", "alone it takes all it asks for");
-    let mut builds = spawn_builds(&f, 9, 3);
-    wait_steps(&f, 9, 2);
+    // Nine lanes with three steps each, which end when this test says so: some of them wait all
+    // the time. Builds of short steps had moments without a waiting one on a loaded host, in
+    // which the second job rightly took the slots nobody wanted (2026-12-26).
+    let mut steps: Vec<(usize, String, Child)> = (0..27)
+        .map(|i| {
+            let name = format!("step{i}");
+            let child = lane_job(&f, &format!("build-{}", i % 9), "1", &name);
+            (i % 9, name, child)
+        })
+        .collect();
+    wait_tickets(&f, 28);
+    let started = |f: &Fixture| (0..27).filter(|i| f.0.join(format!("step{i}")).exists()).count();
+    let wait_started = |f: &Fixture, count: usize| {
+        let mut end = test_budget::fixed(Duration::from_secs(20));
+        while started(f) < count {
+            end.check(|| format!("{} steps started, not {count}", started(f)));
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    // Ends a running step, of a lane with the most left so that all nine stay, and sees its slot
+    // go to a waiting one.
+    let hand_on = |f: &Fixture, steps: &mut Vec<(usize, String, Child)>| {
+        let count = started(f);
+        let left = |lane: usize| steps.iter().filter(|s| s.0 == lane).count();
+        let at = (0..steps.len())
+            .filter(|i| f.0.join(&steps[*i].1).exists())
+            .max_by_key(|i| left(steps[*i].0))
+            .unwrap();
+        let (_, name, mut child) = steps.remove(at);
+        f.release(&name, &mut child);
+        wait_started(f, count + 1);
+    };
+    wait_started(&f, 10);
     let mut second = lane_job(&f, "checks", "2-8", "second");
-    wait_steps(&f, 9, 10);
-    assert!(!f.0.join("second").exists(), "the lane holds 8 of 18, four times its part");
+    wait_tickets(&f, 29);
+    for _ in 0..3 {
+        hand_on(&f, &mut steps);
+        assert!(!f.0.join("second").exists(), "the lane holds 8 of 18, four times its part");
+    }
     f.release("first", &mut first);
     f.wait("second");
     let (width, ticket) = growing_ticket(&f, "second");
     assert_eq!(width, "2", "its part of 18 slots for ten lanes");
-    wait_steps(&f, 9, 10);
-    let now = ticket_field(&ticket, "cpu_weight");
-    assert_eq!(now, Some(2), "no turn beyond its part while builds wait");
-    end_builds(&f, &mut builds);
+    wait_started(&f, 13 + 6);
+    for _ in 0..6 {
+        hand_on(&f, &mut steps);
+        assert_eq!(ticket_field(&ticket, "cpu_weight"), Some(2), "no turn beyond its part while builds wait");
+    }
+    assert_eq!(started(&f), 25, "two steps still wait");
+    for (_, name, _) in &steps {
+        fs::write(f.0.join(format!("release-{name}")), "").unwrap();
+    }
+    for (_, _, child) in &mut steps {
+        assert!(child.wait().unwrap().success());
+    }
     wait_weight(&ticket, 8);
     f.release("second", &mut second);
 }

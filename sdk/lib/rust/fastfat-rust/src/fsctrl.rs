@@ -344,6 +344,11 @@ pub unsafe extern "system" fn FatAddMcbEntry(
         }
     }
 
+    if Mcb == &raw mut (*Vcb).DirtyFatMcb {
+        ntkrnl_sys::ASSERT!(Lbo == Vbo as i64);
+        return crate::fat_writes::add_to_list(Vcb, Vbo, SectorCount) as i32;
+    }
+
     let result = FsRtlAddLargeMcbEntry(
         Mcb,
         Vbo as i64,

@@ -1,0 +1,16 @@
+# srwalign — a thread that waits for a slim reader/writer lock is woken, at every stack position.
+#   ./vibeos-cli smoke --arch {arch} --payload srwalign
+name: srwalign
+description: "slim reader/writer locks wake a waiter whatever its stack alignment"
+
+build_hint: "tools/payloads/srwalign/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/srwalign/srwalign-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/srwalign.exe
+
+test:
+  launch_marker: "[SRWALIGN] done"
+  pass_marker: "[SRWALIGN] done PASS"
+  launch_drain_secs: 500

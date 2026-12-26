@@ -1290,6 +1290,13 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   **Owner:** research. **Plan:**
   [`immutable-build-artifacts.md`](../engineering/immutable-build-artifacts.md). **Next:** wait for
   the broader caching pass. **Done when:** the four crates are cached, or the user drops this.
+- [ ] **A lane that already runs wide jobs can still hold every CPU slot for a while** *(LOW
+  priority, 2026-12-25)*: the broker's limit per lane (`tools/host-jobs/src/lanes.rs`) bounds what
+  a lane starts while others wait. It takes nothing back, and it leaves no slot idle. In a replay
+  of the 2026-12-25 blockage one lane held 16 slots and got the last two while nobody waited for
+  a moment, and no other lane started a job for 67 s (337 s without the limit).
+  **Owner:** none. **Plan:** this entry. **Next:** replay keeping one slot free for lanes that were
+  busy a moment ago, and weigh the idle slots. **Done when:** that is in, or measured as not worth it.
 
 - [ ] **scan_import_shadows can't judge a cell that an older cell-cache entry restored** *(research, 2026-12-21)*:
   a hit brings back neither the cell's link line nor the archives it read. Since 2026-12-24 a real
@@ -2271,6 +2278,66 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   written with generic rights therefore grants less here. **Owner:** rpi-bringup. **Plan:** its own change after
   the logon default, with a test that compares every object type's mapping with Windows. **Done when:** that
   test passes on amd64 and arm64 and every other difference it shows is fixed or explained.
+- **usbstorm fails on amd64-bios with two CPUs (OPEN, seen 2026-12-25, rpi-bringup).** Eight threads read
+  two USB disks at full load for 8 minutes. One run each at 757a9e94f35, on a busy host:
+  - Nobody logged on (`20261225-120211-jyNDMq`): all eight readers are even up to t=247 s. The report
+    headed t=288 s breaks off after reader 7, and nothing more comes from the payload. In it, readers 2, 4
+    and 6 have hardly moved since 247 s, while 1 and 5 have about 93,600 reads and 3 and 7 about 185,000.
+    csrss held the win32k user lock for 164 s, and the kernel reported a work queue deadlock.
+  - Administrator logged on (`20261225-120211-gsUW5D`): disk 1 stops at 76,630 reads after about 2 minutes.
+    Disk 0 reads on to the end without errors, but single reads take up to 128 s; on both disks one read
+    took 32 s. Verdict: two starved reader threads. kbswitch and explorer held the user lock for 78 s and
+    82 s. thread32.exe ran at the same time, and its rung 8 timed out in WaitForMultipleObjects; whether
+    that belongs to this is open.
+  **On 531 (d2c6f63f2e6), no other lane building:** both ways hang within the storm's first progress interval, and
+  only `DPC routine > 1 sec` follows, which here means a second of DPC time has added up, not one routine (`20261225-192558-F7TAne` without, `20261225-193859-NCgdHV` with a logon). In both,
+  CPU 0 loops at DISPATCH_LEVEL in usbport (`USBPORT_EndpointWorker`, `USBPORT_MapTransfer`,
+  `USBPORT_FlushMapTransfers` on the stack) while CPU 1 is halted. Transfers do get through:
+  in the first run's memory image the readers had switched more than 160,000 times, the last time just then.
+  Neither the logon nor other lanes' load is needed for it.
+  **Cause (smp-bringup, from the two memory images):** CPU 0 never leaves `KiRetireDpcList`. Each completed
+  USB transfer starts the next queued read, the readers on CPU 1 refill the queue, and the kernel looks at
+  expired timers only before it starts on the queue. The payload's main thread was still in a `Sleep(1000)`
+  that had ended 740 s earlier, so no progress lines came. The thread CPU 0 had interrupted, and in the first run
+  csrss, waited as long. The C has the same gap. Whether this also explains the long user lock
+  times of the first pair isn't shown.
+  A third run of that image, with USBPORT_EPSTATS and other lanes building, passed
+  (`20261225-195403-Z5VhYe`), but its longest reads took 42 s and 26 s. So a pass alone doesn't prove a fix.
+  **Before the fix, with the limits in usbstorm (835cfa45892):** red (`20261225-200858-plz6Vw`): longest
+  `Sleep(1000)` 96.7 s, longest read 84.1 s on disk 1 and 301 s on disk 0. Disk 0
+  delivered nothing from t=309 s on, as disk 1 did in `20261225-120211-gsUW5D`.
+  **Two faults fixed on branch dpc-timers; usbstorm is still red with two CPUs:**
+  - Timers: `KiRetireDpcList` looks at expired timers after every DPC. That alone doesn't end the starvation.
+  - A disk that stops for good: usbport put a request on its endpoint's pending list with no lock held, but
+    removes it under two; the C does the same. A removal on the other CPU in the middle of the insert left the
+    list's tail on a transfer that was gone, and the next request was linked where nobody looks. Shown in the memory
+    image of `20261225-220200-lHy61C` (disk 0 stopped at t=353 s). Insert and removal now take the same locks.
+  - `20261225-215930-N2Te0Z`, with the timer fix only, crashed in `USBPORT_DoneTransfer` on a transfer without an
+    endpoint. Probably the same list fault, which also wrote into freed memory; not shown on its own.
+  With both fixes (255177fe908), five runs with two CPUs had no crash and no stopped disk, one of them with special
+  pool on usbport's allocations (all but two of 4104 bytes). Longest `Sleep(1000)` / longest read:
+  `20261225-223658-8FxTft` 27.5 s / 127.8 s and `20261225-225611-c5LUv3` 1.0 s / 60.0 s without a logon;
+  `20261225-224632-Dau56o` 11.4 s / 33.9 s, `20261225-230543-EOPxw3` 3.9 s / 18.7 s and, with special pool,
+  `20261225-231855-qhp6Wv` 82.1 s / 100.8 s with one. So it is red both ways. **With one CPU it passes**
+  (`20261225-232800-38yVSp`): 1.1 s / 0.3 s.
+  **Why threads starve:** CPU 0 spends all its time in DPCs and interrupts, so threads queued there wait for another
+  CPU to take them, and only an idle one does (`ki_idle_schedule`). The live CD's own 32-bit boot tests run during the
+  storm: `Thread32.c` rung 8 starts four threads that wait for each other with `Sleep(0)`, and `Fault32.c` rung 3b runs
+  two busy threads. They keep CPU 1 from ever going idle. Two runs with both CPUs' registers sampled about four times a
+  second (`VIBEOS_QEMU_PC_SAMPLE=0.25`: `20261225-235410-gZHZ1c`, `20261226-000343-JzOgY0`) show it: in the windows
+  with long reads CPU 1 is not halted in a single sample or hardly any, and is largely in `NtDelayExecution`,
+  `NtYieldExecution` and 32-bit user code; hardly any sample waits for a spin lock. While CPU 1 is halted 60 to 70% of
+  the time, no read takes long. In JzOgY0 thread32.exe hung in rung 8 until winlogon ended it after 90 s. Any program
+  that keeps the other CPUs busy would do the same.
+  Other tests that time out under load may have the same cause.
+  **Windows 11 on the same storm** (two CPUs, four threads spinning with `Sleep(0)`, WHPX, one run, busy host,
+  `20261226-002228-Qnyseu`): longest `Sleep(1000)` 1.04 s, longest wait of a spinning thread 1.7 s. One CPU spent
+  up to 67% of a 30 s interval in DPCs while they spun, and up to 98% later. But its longest read took 41 s. Whether the request or the reading thread waited is open, and so is
+  whether 5 s is a fair limit for a read.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** a busy CPU also takes a thread that has been ready on another
+  CPU for too long; then see whether a limit on completions per DPC, or letting threads run while DPCs are still
+  queued, is needed at all. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
+  logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s.
 - **usbstorm still has to be compared with a user logged on (OPEN, 2026-12-25, rpi-bringup).** The other five of
   the six payloads left over from the logon default ran as Administrator: fatprobe, waveprobe and fgswitch
   pass both ways, chrome's differences are the two chrome entries below, and hostapps ended all 43
@@ -3131,19 +3198,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   is the banked ZwAllocateVirtualMemory failure at line 613 on amd64 and arm64.
   **Owner:** none. **Plan:** this entry. **Next:** charge page-table pages in `ARM3/commit.rs` when a range is reserved. **Done when:** ZwAllocateVirtualMemory line 613 passes on amd64 and arm64.
 
-- **arm64 netprobe: wininet's HTTP fetches stall on a TDI timeout (REGRESSION, open,
-  found 2026-10-11).** netprobe passed on all three arches on 2026-10-04 (c3344edcee7). On
-  master 02f758b050b, arm64 gets through DNS, TCP connect, the root store and the ISRG chain
-  (`error=0x0`), then `[NETSTACK] TDI op timed out - IRP still pending` and `TDI server: LISTEN
-  did not complete 0xc00000b5`, and `[NETPROBE] done` never prints
-  (`/tmp/vibeos-cli/20261011-201305-fesp_tnx-smoke-arm64`). With the 64-commit upstream merge
-  on top it reaches `https ... status 200` and stalls in the 2.4 MB body read, twice in two
-  runs; amd64 and i386 PASS on the same tree. Suspects in the window: arm64 virtio-net going
-  interrupt-driven (4ee0d6a84b3, 10-09) and the SMMU domains for netstack (19c127935ee).
-  Repro: `VIBEOS_PAYLOAD=netprobe ./vibeos-cli build --arch arm64 && ./vibeos-cli smoke
-  --arch arm64 --payload netprobe`.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** rerun the repro on current master, then bisect from c3344edcee7 if it still stalls. **Done when:** arm64 netprobe prints `VERDICT=PASS` in repeated runs.
-
 - **TCP downloads get one packet per round trip. OPEN** (2026-12-25). Every netstack driver sets
   `max_burst_size = Some(1)` (`device.rs`, `e1000.rs`, `gem.rs`, `genet.rs`, `ndisphy.rs`), and smoltcp
   then announces a window of one segment (`iface/packet.rs`), so the other side sends one packet of
@@ -3277,28 +3331,37 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   belongs in win32k, not in msgina's timer.
   **Owner:** rpi-bringup. **Plan:** this entry. **Next:** a window that repaints on a timer on a second
   desktop, then a switch away from it. **Done when:** no pixel of it reaches the screen.
-- **FlushFileBuffers can leave a file's new clusters out of the FAT on the disk (MOSTLY FIXED
-  2026-12-25; about 1 flush in 200 remains in a test made to provoke it).** After a flush that reported
-  success, a file that had grown was longer in its directory entry than its cluster chain on the disk,
-  until the lazy writer came by. A power cut in between cuts the file off, the registry's hives included.
-  Cause: `FatFlushFat` asked Cc for pages that still have a Bcb, and Cc frees a Bcb with its last unpin.
-  Now it flushes the FAT's range.
-  Test: eight threads extend and flush files on FAT12, FAT16 and FAT32 (amd64, one processor), every
-  write is recorded at the virtual disk, and each file is checked there as of the last disk flush.
-  Not whole before the fix: 2539 of 3220, 2994 of 3700, 3840 of 4650. With it, but without its error
-  handling: 8 of 3255, 28 of 4257, 38 of 4026, 14 of 4242, 29 of 4699. As landed: 42 of 3633, 33 of
-  4121, 11 of 4196, 24 of 4682, 24 of 4952, 15 of 4922. (Only the driver as landed was built from
-  master, the other two from the disk repair branch.) A lost FAT entry counts again at every flush of
-  its file: the 149 of 26506 as landed are 33 files. What is missing are FAT entries, in one copy of
-  the FAT or both.
-  Suspected causes, from the code: fastfat takes a sector off `DirtyFatMcb` after writing it, and with
-  it the note of a change made meanwhile; and Cc's lazy writer can write a pinned page between
-  `CcSetDirtyPinnedData` and the change. Then the change is only in memory until the sector is touched again.
-  Also open: a flush reports success when the disk rejects the writes (`MmFlushSegment` drops the
-  error). "Text setup leaves the installed FAT short of a cluster chain" may be the same; not checked.
-  **Owner:** fex. **Plan:** this entry. **Next:** log which of the two causes the missing sectors have,
-  then branch `fat-flush-pins` (fastfat, Cc, Mm). **Done when:** the test finds 0 on 1 and 2 processors,
-  and a rejected write makes the flush fail.
+- **A flush can report success although a page was not written (OPEN; the FAT part is fixed 2026-12-26).**
+  `FlushFileBuffers` left a grown file's new clusters out of the FAT on the disk, so a power cut could cut
+  the file off, the registry's hives included. Four causes. Three were in fastfat and are fixed:
+  `FatFlushFat` asked Cc for pages that still have a Bcb, and Cc frees a Bcb with its last unpin; a
+  sector left `DirtyFatMcb` after its write, and took the note of a change made meanwhile along; a page
+  was marked dirty before the change, so a write in between made it clean again. A flush now also waits
+  for FAT writes that began before it.
+  Test: threads extend and flush files on four FAT volumes (amd64), every write is recorded at the
+  virtual disk, and each file is checked there as of the last disk flush. Incomplete before the last two
+  fixes: 59 of 10232 flushes (1 processor), 49 of 11927 (2 processors), 228 of 12134 (2 processors, 8
+  threads for each volume). After: 0 of 9892, 0 of 9918, 0 of 10428, three runs each.
+  **Open, in Mm:** `MmFlushSegment` skips a page that is being written at that moment, and drops the error
+  when the disk rejects a write. No incomplete file in the test came from it. "Text setup leaves the
+  installed FAT short of a cluster chain" may have had the same cause; not checked.
+  **Owner:** fex. **Next:** branch `fat-flush` (Mm waits for the page and passes errors on), and this test
+  in the repository. **Done when:** a rejected write makes the flush of any file fail, and the test in the
+  repository demands 0.
+- **The kernel's run list loses entries when memory is short (OPEN, found by reading 2026-12-26, not
+  reproduced).** `FsRtlAddBaseMcbEntry` and `FsRtlRemoveBaseMcbEntry` (`fsrtl-rust/src/largemcb.rs`) take
+  runs out first and ignore a failed insert, and report success. Same in the C. fastfat keeps every
+  file's cluster map in such a list and takes a missing run for the start of the volume.
+  **Owner:** fex. **Next:** fastfat refuses such a position (branch `fat-map-gaps`); then the list gets its
+  memory before it removes anything and reports the failure, and fastfat checks for it where a file grows.
+  **Done when:** a host test that lets every allocation fail in turn finds the list unchanged or complete.
+- **A failed disk write can trip an assert in classpnp (OPEN, found 2026-12-26).** `xferpkt.rs:1276`: a
+  finished packet's sense buffer is not its own. Seen only with 2 processors, after a test host had begun
+  to reject writes. Comes with the FAT driver from before the flush fix (2 of 3 runs) as well as with
+  the fixed one (2 of 9). Suspected, from the code: scsiport swaps the pointer for its own and
+  restores it from `SaveSenseRequest`, which two requests may share for a moment.
+  **Owner:** fex. **Next:** log which packet the pointer belongs to. **Done when:** the cause is shown and
+  30 runs with rejected writes have no assert.
 - **A dirty disk is checked at boot, but not repaired (OPEN, found 2026-12-24).** BootExecute is
   `autocheck autochk *`. A clean FAT volume adds no measurable time; a dirty one is read whole and
   reported on, and nothing on it is changed (fresh install, 1685 files: about 4 s). Volumes that are

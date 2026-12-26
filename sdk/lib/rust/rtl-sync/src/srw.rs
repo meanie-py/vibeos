@@ -181,7 +181,12 @@ pub union _RTLP_SRWLOCK_WAITBLOCK__bindgen_ty_1 {
     pub __bindgen_anon_1: _RTLP_SRWLOCK_WAITBLOCK__bindgen_ty_1__bindgen_ty_1,
 }
 
-#[repr(C)]
+/// The lock word holds a block's address with the four state bits in its low bits, so a block
+/// must start on a multiple of 16. srw.c asks for that where it declares the blocks, on the
+/// waiter's stack (`__ALIGNED(16)`); here the type asks. Without it a block at an address ending
+/// in 8 reads as "the chain is being edited", for good, and the waiters never run again: a
+/// 32-bit program could hang so, its stack being only 8-aligned there.
+#[repr(C, align(16))]
 pub struct _RTLP_SRWLOCK_WAITBLOCK {
     pub SharedCount: LONG,
     pub Last: *mut _RTLP_SRWLOCK_WAITBLOCK,
@@ -191,6 +196,8 @@ pub struct _RTLP_SRWLOCK_WAITBLOCK {
 }
 pub type RTLP_SRWLOCK_WAITBLOCK = _RTLP_SRWLOCK_WAITBLOCK;
 pub type PRTLP_SRWLOCK_WAITBLOCK = *mut _RTLP_SRWLOCK_WAITBLOCK;
+const _: () = assert!(core::mem::align_of::<RTLP_SRWLOCK_WAITBLOCK>() == 1 << RTL_SRWLOCK_BITS);
+
 unsafe fn RtlpReleaseWaitBlockLockExclusive(
     SRWLock: PRTL_SRWLOCK,
     FirstWaitBlock: PRTLP_SRWLOCK_WAITBLOCK,
