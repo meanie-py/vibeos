@@ -2,6 +2,46 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **A visible topmost dialog from a Startup-launched process never reaches the screen (CLOSED
+  2026-12-26, a late picture; found 2026-12-05 by research, `fontsel` on arm64).** `CreateDialogIndirectParamW`, then
+  `SetWindowPos(HWND_TOPMOST)`, `ShowWindow` twice and `SetForegroundWindow`: the dialog
+  reports visible, not iconic, at (232,200)-(568,371), and was foreground at first. But the
+  screenshot shows Notepad, inactive, drawn over it, and by the shot the foreground had moved
+  to another window (`20261205-001759-JHRnRp`). Owed: z-order and foreground handling in
+  win32k for TOPMOST popups.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** trace z-order and foreground changes for the fontsel dialog in win32k. **Done when:** a capture shows the topmost dialog above Notepad.
+  *Closed 2026-12-26: not a window bug, the picture was taken after the dialog had closed. The harness read a
+  payload's requests only after the boot wait, 30 s on arm64, and `fontsel` held its dialog for 10 s. In
+  `20261226-041935-bkIvGA` the picture was requested at serial line 2396, `fontsel` was done at 2702, and the
+  `cmd.exe` that covers the dialog's place was created at 2815. That run stands in for `20261205-001759-JHRnRp`,
+  whose own log was not checked. The harness now takes a picture when the guest asks, also during the boot wait;
+  one asked for before the boot marker has `-late` in its name and proves nothing. On `aa1d920d3d4`,
+  arm64 (`20261226-063948-vBuLdI`, `fontsel` PASS), the picture shows the dialog above Notepad.
+  The window order has its own payload now, `topmost`: 96 of 96 checks pass on Windows 11
+  (`20261226-043141-ZwBzoY`), arm64 (`20261226-045021-PJUxar`) and amd64 (`20261226-050354-f5WCEP`). Note: in an
+  earlier Windows 11 run (`20261226-042619-gubQ8r`) WS_EX_TOPMOST was missing once after SetWindowPos, unexplained.
+  The dialog's title bar is grey in vBuLdI; that may simply be correct, since setup opens a window at that moment.*
+- **x86 payload screenshots show a window that no longer exists (CLOSED 2026-12-26, the window did
+  exist; found 2026-12-04 by
+  research, `fontsel` payload).** On amd64 and i386, every `[X] shot` capture after first
+  boot shows the "Please wait... Installing devices" box and its taskbar button, with only
+  the tray clock redrawing. Yet `EnumWindows` on WinSta0\Default finds no such window, and the
+  probe's own dialog is visible and foreground at the moment of the shot (amd64
+  `20261204-225733-0rUki3`, i386 `20261204-234809-WyqMXz`). arm64 captures are live. Either
+  the box's region is never invalidated or redrawn after it is destroyed, or the x86
+  capture path reads a stale surface. Owed: tell those apart by painting on the screen DC,
+  as the fontsel probe now does, on x86.
+  **Owner:** none. **Plan:** this entry. **Next:** paint on the screen DC on x86 and compare it with the capture. **Done when:** x86 captures after first boot match what `EnumWindows` reports.
+  *Closed 2026-12-26: the window did exist. The probe looked before syssetup opened it. `CommonInstall`
+  (syssetup-rust `install.rs`) creates the thread that shows the box just before it starts PlugPlay, and `fontsel`
+  took "no box yet" for "gone". Two amd64 runs, both `fontsel` PASS with the picture taken when the guest asked:
+  in `20261226-052932-A3mdQO` (uncommitted tree) PlugPlay starts at serial line 2190, before the request at 2225,
+  and the box is in the picture, behind the dialog; in `20261226-064858-QV1SXg` (`aa1d920d3d4`) the request at 2346
+  comes before PlugPlay at 2377, and there is no box. The 32-bit `fontsel` on amd64 passes too (`20261226-085901-VnWFqv`). For the
+  original runs this is inferred, since they no longer exist: the box stays up long after `fontsel` is done, so a late picture shows
+  it without the dialog. Pictures were late on x86: in amd64 appstorm `20261225-024813-EUds6P`,
+  `shot-01-notepad` was requested at line 7949, but its taskbar shows programs whose pictures were requested at
+  14414-15435. Payloads now wait for setup's own mark that it is finished (`tools/payloads/setupdone.h`).*
 - **Process SPAWN and CRT TEARDOWN can wedge the whole guest. OPEN, and it probably subsumes
   several existing apitest quarantine entries** (2026-09-23). Nine quarantined subtests across
   three suites cluster on one theme rather than nine defects: `msvcrt_apitest` `system` /

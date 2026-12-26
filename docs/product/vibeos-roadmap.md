@@ -2651,23 +2651,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   High or System process reads as Medium and a Medium caller is granted write to it. Fix: stamp
   the token's label (with NO_READ_UP) into the SACL of a new process/thread object at create.
   **Owner:** graviton. **Plan:** this entry. **Next:** label new process and thread objects at create, as `SepLabelTokenDescriptor` does for tokens. **Done when:** `ilprobe` shows a process and a thread carrying their token's level with both policies.
-- **x86 payload screenshots show a window that no longer exists (OPEN, found 2026-12-04 by
-  research, `fontsel` payload).** On amd64 and i386, every `[X] shot` capture after first
-  boot shows the "Please wait... Installing devices" box and its taskbar button, with only
-  the tray clock redrawing. Yet `EnumWindows` on WinSta0\Default finds no such window, and the
-  probe's own dialog is visible and foreground at the moment of the shot (amd64
-  `20261204-225733-0rUki3`, i386 `20261204-234809-WyqMXz`). arm64 captures are live. Either
-  the box's region is never invalidated or redrawn after it is destroyed, or the x86
-  capture path reads a stale surface. Owed: tell those apart by painting on the screen DC,
-  as the fontsel probe now does, on x86.
-  **Owner:** none. **Plan:** this entry. **Next:** paint on the screen DC on x86 and compare it with the capture. **Done when:** x86 captures after first boot match what `EnumWindows` reports.
-- **A topmost dialog seemed to be missing from the screen (CLOSED, not a window bug, 2026-12-26,
-  rpi-bringup; found 2026-12-05 by research, `fontsel` on arm64).** The picture was taken after the dialog had
-  closed. The harness reads the guest's output only after the boot wait, 30 s on arm64, and `fontsel` held
-  its dialog for 10 s: in `20261226-041935-bkIvGA` the `cmd.exe` in the picture was started after
-  `[FONTSEL] done`. Such a picture now has `-late` in its name, and `fontsel` holds the dialog for 45 s. The
-  `topmost` payload checks the window order itself, with dialogs, windows and consoles: 96 of 96 on Windows 11
-  (`20261226-043141-ZwBzoY`), arm64 (`20261226-045021-PJUxar`) and amd64 (`20261226-050354-f5WCEP`).
 - **`WM_PRINT` with PRF_NONCLIENT|PRF_CHILDREN draws only a blank client background (OPEN,
   found 2026-12-05 by research).** Printing that dialog into a bitmap gave a grey client
   area: no caption, no frame and no controls (arm64 `20261205-003124-x0tc6p`, top-left of
@@ -2722,7 +2705,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   rpi-bringup).** In the sandboxed step some child processes end with an execute fault at ntdll+0x4950,
   the start of `LdrOpenImageFileOptionsKey`, called from `LdrpInitializeExecutionOptions`; csrss ends each
   with 0x80. The step still exits 0 and renders its page, so only the `[KI-EXC] chrome.exe` lines show it:
-  4 and 2 as Administrator (`20261225-144518-Ya1XWe`, `20261225-155955-W9X4Mb`), 7 without a logon (`20261225-154604-tppcAf`). The bytes at the
+  4 and 2 as Administrator (`20261225-144518-Ya1XWe`, `20261225-155955-W9X4Mb`), 7 without a logon (`20261225-154604-tppcAf`),
+  and 3 in conformance's `20261226-075542-krKzoB`. The bytes at the
   address are the right code. **Guess, not checked:** the sandbox patches system call stubs on the same page,
   which is then left without execute permission. **Owner:** graviton-spike (12d). **Plan:**
   [`chrome-sandbox-quest.md`](../engineering/active-lanes/chrome-sandbox-quest.md). **Next:** log every
