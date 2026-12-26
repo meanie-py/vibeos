@@ -4640,6 +4640,11 @@ UNCOVERED: dict[str, str] = {
         "unpacked PARTITION_SECTOR and must not flag a packed one or a struct outside a "
         "pshpack region."
     ),
+    "scan_typedef_align": (
+        "covered in tools/vibeos-lint/src/rules/typedef_align.rs, header against island: it must "
+        "flag a type that lost `typedef __ALIGNED(16) struct _W` in each spelling, and not one "
+        "whose C aligns the struct or a field."
+    ),
     "scan_ptr_typedef_indirection": (
         "its pairing is body_audit's -- every module whose CMakeLists links a Rust crate, its "
         "flipped-out TUs (from the build's compiled-TU set) against its crates' sources -- so a "
