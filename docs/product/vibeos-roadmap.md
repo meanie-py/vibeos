@@ -2294,11 +2294,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** each case passes or has an entry with its cause.
 - **Volume Control: an open window doesn't follow the volume keys, and its lines have no names (OPEN,
   2026-12-25, upstream-sync).** Seen in a live boot with an AC97: the keys change the mixer and the tray
-  icon, and a window opened afterwards shows the new state, but one already open keeps the old. No
-  control-change notification has been seen to arrive there; where it gets lost isn't known. The master
-  line is titled "No Name", the others have an empty title. **Owner:** none. **Plan:** this entry.
-  **Next:** ask `mixerGetLineInfo` for the names the driver gives. **Done when:** the open window
-  follows a key press, and each line shows its name.
+  icon, and a window opened afterwards shows the new state, but one already open keeps the old.
+  *Keys, by reading:* wdmaud.drv uses the mixer library in user mode (`USE_MMIXER_LIB`), so the list of
+  clients that `MMixerNotifyControlChange` tells is each process's own: a change made in explorer reaches
+  explorer's clients only. (The kernel's wdmaud has one list for all, but nothing uses that path.)
+  *Names, by reading:* the pins' names are in ks.inf, and ac97.inf included it on i386 only. Changed on
+  `volatile-reads` (`[ac97.NT]`), not built or booted yet.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** boot with the changed INF and look at the
+  names; then a way to pass change notices between processes, compared with what Windows 11 sends.
+  **Done when:** the open window follows a key press, and each line shows its name.
 - **`reg query` prints one garbage subkey after a key's values (OPEN, seen 2026-12-25, upstream-sync).**
   For `HKLM\...\ShellServiceObjectDelayLoad`, which has a value and no subkeys, a last line
   `(null)\` with a stray character follows. Not looked into; reg.exe or the enumeration of subkeys.

@@ -1299,6 +1299,9 @@ trees:
       PATCHED 2026-11-05: ac97.inf decorated its models for NTAMD64/NTIA64/NTARM only, and a
       64-bit platform takes no undecorated fallback, so the card had no driver on arm64 (the
       modrun dsound suite boots with one). [Intel.NTARM64] copies the NTARM device list.
+      PATCHED 2026-12-25: [ac97.NTX86] and its .Interfaces and .Services are [ac97.NT] now. It holds
+      Include=ks.inf, which registers the names of the mixer's lines; amd64 and arm64 installed the
+      Windows 9x section [ac97] instead.
       FOUND 2026-09-20 by the widened `_FOREIGN_HOLDER`. It had been invisible to
       `--suspects` for the life of the registry because every file says
       "Copyright (c) 1998-2000 Microsoft Corporation" and the pattern only matched
