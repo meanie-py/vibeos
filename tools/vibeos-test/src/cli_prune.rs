@@ -344,7 +344,7 @@ fn delete_runs(f: &Fleet, root: &Path, delete: &[(PathBuf, u64)]) -> Option<(u64
     Some((freed, failures))
 }
 
-/// The disk images of kept installs that passed (`run_retention::install_images`), under the
+/// The disk images of kept runs that passed (`run_retention::run_images`), under the
 /// same guards as `delete_runs`.
 fn delete_images(f: &Fleet, root: &Path, runs: &[(PathBuf, u64)]) -> Option<(u64, usize)> {
     let (mut freed, mut failures) = (0u64, 0usize);
@@ -358,7 +358,7 @@ fn delete_images(f: &Fleet, root: &Path, runs: &[(PathBuf, u64)]) -> Option<(u64
             println!("  FAILED {}: not a run dir directly under {}", run.display(), root.display());
             continue;
         }
-        let (bytes, failed) = vibeos_build::run_retention::retire_install_images(run);
+        let (bytes, failed) = vibeos_build::run_retention::retire_images(run);
         freed += bytes;
         failures += failed.len();
         for line in failed {
@@ -400,7 +400,7 @@ fn delete_scraps(f: &Fleet, parent: &Path, dirs: &[(PathBuf, u64)]) -> Option<(u
     Some((freed, failures))
 }
 
-/// `prune --runs`: CLI run dirs past the retention window, the disk images of passed installs
+/// `prune --runs`: CLI run dirs past the retention window, the disk images of passed runs
 /// after half a day, and what single commands and our tests left behind.
 fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     let root = runs_root(f);
@@ -421,7 +421,7 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     println!("  {mark} {}  {:5} runs", fmt_size(delete.iter().map(|(_, s)| s).sum()), delete.len());
     let images = planned(&plan, "images");
     if !images.is_empty() {
-        println!("  {mark} {}  {:5} passed installs' disk images (their logs stay)", fmt_size(images.iter().map(|(_, s)| s).sum()), images.len());
+        println!("  {mark} {}  {:5} passed runs' disk images (their logs stay)", fmt_size(images.iter().map(|(_, s)| s).sum()), images.len());
     }
     let (commands, temps, logs) = (planned(&plan, "commands"), planned(&plan, "temps"), planned(&plan, "logs"));
     let sum = |l: &[(PathBuf, u64)]| fmt_size(l.iter().map(|(_, s)| s).sum());
@@ -574,7 +574,7 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
             old_runs = runs_delete(&plan);
             old_images = planned(&plan, "images");
             if !old_images.is_empty() {
-                println!("  {}  {}  (disk images of {} passed installs)", fmt_size(old_images.iter().map(|(_, s)| s).sum()),
+                println!("  {}  {}  (disk images of {} passed runs)", fmt_size(old_images.iter().map(|(_, s)| s).sum()),
                     runs_dir.display(), old_images.len());
             }
             if !old_runs.is_empty() {
