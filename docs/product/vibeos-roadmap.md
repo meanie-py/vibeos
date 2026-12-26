@@ -3137,7 +3137,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** `pagefile.sys` exists after the first boot of an installed system, and a refusal to
   create it names its status in the log.
 - **A flush or a write-through doesn't reach every disk (OPEN, from reading the drivers, 2026-12-24).**
-  uniata, NVMe and virtio disks flush; for uniata that was counted at QEMU's disk. Still open:
+  uniata and NVMe disks flush; for uniata that was counted at QEMU's disk. Still open:
+  - VirtIO disks get no flush. vioblk can send one, but reports `CachesData = FALSE` (`miniport.rs`), and
+    scsiport then completes SRB_FUNCTION_FLUSH and SHUTDOWN itself. Counted on arm64, 2026-12-26: 1,790
+    flushes in the guest, 1 at QEMU's disk. A power-cut test on such a disk proves nothing.
   - Write-through: classpnp sets the ForceUnitAccess bit, and uniata, NVMe and virtio-blk ignore it.
     A file opened with FILE_FLAG_WRITE_THROUGH may sit in the disk's cache after the write returns.
     Idea: the driver sends a flush after such a write, once its cost has been measured.
@@ -3155,6 +3158,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   each such write.
   **Done when:** a write-through write and a flush are each followed by a flush at QEMU's disk on
   IDE, AHCI, NVMe, virtio and USB.
+- **A page-in isn't retried when the file system runs out of memory (OPEN, from reading the code, 2026-12-26;
+  never seen in a run).** `MmNotPresentFaultSectionView` (`mm/section.rs`) passes STATUS_NO_MEMORY on, and the
+  fault is retried once memory is free. The run lists of FsRtl raise STATUS_INSUFFICIENT_RESOURCES instead,
+  which becomes STATUS_IN_PAGE_ERROR: the program gets an exception although the file is fine.
+  **Owner:** fex. **Plan:** this entry. **Next:** refuse the run lists' memory during page-ins and see which status
+  arrives; then decide whether that one is retried as well, with a limit.
+  **Done when:** a page-in that lacked memory once succeeds later in that test.
 - **A BIOS installation leaves the backup boot sector marked dirty (OPEN, found 2026-12-24 with
   `fsck.fat`).** `InstallFat32BootCode` (`setuplib-rust` `fsutil.rs`) copies the BIOS parameter block
   of the mounted volume, dirty mark included, to the main and the backup sector; fastfat later clears
