@@ -2415,14 +2415,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   and have not been run again on arm64.
   **Owner:** none, except those: upstream-sync, for the arm64 run. **Plan:** this entry.
   **Done when:** each case passes or has an entry with its cause.
-- **Volume Control: does an open window follow the volume keys, and do its lines have names (OPEN,
-  2026-12-26, upstream-sync).** Both are in place and wait for a look at a live desktop with an AC97.
-  Every process shares the sound card's mixer, and the mixer library runs in each of them, so
-  wdmaud.drv passes a change on to the processes that have a mixer open (`notices.rs`). A change is
-  announced for the control and for its line, as Windows 11 does. The lines' names are in ks.inf,
-  which `[ac97.NT]` includes on every architecture. modrun `mixnote` checks the notices.
-  **Owner:** upstream-sync. **Plan:** this entry. **Next:** the look at the desktop.
-  **Done when:** the open window follows a key press, and each line shows its name.
+- **Volume Control: the line for played sound has no name (OPEN, 2026-12-26, upstream-sync).** Seen on a live
+  desktop with an AC97: Volume Control, CD Audio, Line In and Microphone have their names, the fifth column
+  has an empty title. Its pin (`PIN_WAVEOUT_SOURCE` in vendor/ac97/mintopo.cpp) has the category
+  KSCATEGORY_AUDIO and no name of its own, and ks.inf registers no name for that category; "Wave" is there
+  for the legacy audio connector only. mmixer already treats the two alike when it picks the line's type.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** see which name Windows 11 gives such a line.
+  **Done when:** each line shows its name.
 - **`reg query` prints one garbage subkey after a key's values (OPEN, seen 2026-12-25, upstream-sync).**
   For `HKLM\...\ShellServiceObjectDelayLoad`, which has a value and no subkeys, a last line
   `(null)\` with a stray character follows. Not looked into; reg.exe or the enumeration of subkeys.
