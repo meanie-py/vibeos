@@ -39,7 +39,8 @@ binaries:
     dest: bin/apitest-skip.txt
   # Children start in a writable directory (`@scratch`), which is also their %TEMP%: the live
   # CD is read-only, and cmd's attrib test, for one, could not create the files it asks about.
-  # `helpers`: what the suites look for relative to it (testdata, helper programs) is copied there.
+  # `helpers`: one directory per suite, with a copy of what suites look for relative to it (testdata,
+  # helper programs); what a suite leaves behind is listed and removed.
   - src: tools/payloads/apitest/cwd.txt
     dest: bin/apitest-cwd.txt
 

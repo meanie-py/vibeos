@@ -507,8 +507,9 @@ static DWORD WINAPI pump(LPVOID param)
  * and runs the copy, for suites that reopen argv[0] for writing: kernel32's
  * version test patches its own PE header in copies of itself.
  *
- * A second line `helpers` copies what lies beside the suites (testdata\, helper programs,
- * manifests) into that directory: some suites look for these relative to it.
+ * A second line `helpers` gives each suite a directory of its own there, with a copy of what lies
+ * beside the suites (testdata\, helper programs, manifests): some look for these relative to it.
+ * What a suite leaves behind is listed and removed before the next one starts.
  *
  * The first line may be `@scratch`: the boot's writable scratch directory, which is
  * not the same place on every arch. x86 boots get an IDE temp disk as C: (C:\TEMP);
@@ -522,18 +523,16 @@ static DWORD WINAPI pump(LPVOID param)
 #endif
 static char g_child_cwd[MAX_PATH];
 static BOOL g_stage_exe;
+static char g_scratch_base[MAX_PATH];   /* set: each suite gets its own directory below this */
 
-/* Copy the files of from\sub to to\sub, but not the suites and the sweep's own lists: a suite finds
- * its helpers beside it or in the working directory, as when that was bindir. */
-static void copy_helpers(const char *from, const char *to, const char *sub, int *copied, int *failed)
+/* Copy from\* to to\, but at the top not the suites and the sweep's own lists. */
+static void copy_helpers(const char *from, const char *to, BOOL top, int *copied, int *failed)
 {
     char src[MAX_PATH], dst[MAX_PATH];
     WIN32_FIND_DATAA fd;
     HANDLE find;
 
-    _snprintf(src, sizeof(src), "%s%s\\*", from, sub);
-    _snprintf(dst, sizeof(dst), "%s%s", to, sub);
-    CreateDirectoryA(dst, NULL);
+    _snprintf(src, sizeof(src), "%s\\*", from);
     find = FindFirstFileA(src, &fd);
     if (find == INVALID_HANDLE_VALUE)
         return;
@@ -541,14 +540,19 @@ static void copy_helpers(const char *from, const char *to, const char *sub, int 
     {
         size_t n = strlen(fd.cFileName);
 
+        if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, ".."))
+            continue;
+        if (top && ((n > 12 && !_stricmp(fd.cFileName + n - 12, "_apitest.exe")) ||
+                    !_strnicmp(fd.cFileName, "apitest-", 8)))
+            continue;
+        _snprintf(src, sizeof(src), "%s\\%s", from, fd.cFileName);
+        _snprintf(dst, sizeof(dst), "%s\\%s", to, fd.cFileName);
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+        {
+            CreateDirectoryA(dst, NULL);
+            copy_helpers(src, dst, FALSE, copied, failed);
             continue;
-        if (!sub[0] && ((n > 12 && !_stricmp(fd.cFileName + n - 12, "_apitest.exe")) ||
-                        !_strnicmp(fd.cFileName, "apitest-", 8)))
-            continue;
-        _snprintf(src, sizeof(src), "%s%s\\%s", from, sub, fd.cFileName);
-        _snprintf(dst, sizeof(dst), "%s%s\\%s", to, sub, fd.cFileName);
-        SetFileAttributesA(dst, FILE_ATTRIBUTE_NORMAL);
+        }
         /* CopyFile carries ReadOnly over from CDFS. */
         if (CopyFileA(src, dst, FALSE) && SetFileAttributesA(dst, FILE_ATTRIBUTE_NORMAL))
             ++*copied;
@@ -561,12 +565,66 @@ static void copy_helpers(const char *from, const char *to, const char *sub, int 
     FindClose(find);
 }
 
+/* Remove dir and what is in it; `from` is where its helpers came from. Counts what the suite left. */
+static void remove_scratch(const char *dir, const char *from, int *left, int *stuck)
+{
+    char path[MAX_PATH], origin[MAX_PATH];
+    WIN32_FIND_DATAA fd;
+    HANDLE find;
+
+    _snprintf(path, sizeof(path), "%s\\*", dir);
+    find = FindFirstFileA(path, &fd);
+    if (find != INVALID_HANDLE_VALUE)
+    {
+        do
+        {
+            if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, ".."))
+                continue;
+            _snprintf(path, sizeof(path), "%s\\%s", dir, fd.cFileName);
+            _snprintf(origin, sizeof(origin), "%s\\%s", from, fd.cFileName);
+            if (GetFileAttributesA(origin) == INVALID_FILE_ATTRIBUTES && ++*left <= 10)
+                emit("[APITEST-SWEEP] left behind: %s\n", path);
+            SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL);
+            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+                remove_scratch(path, origin, left, stuck);
+            else if (!((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? RemoveDirectoryA(path) : DeleteFileA(path)) && ++*stuck <= 10)
+                emit("[APITEST-SWEEP] NOT REMOVED %s err=%lu\n", path, GetLastError());
+        } while (FindNextFileA(find, &fd));
+        FindClose(find);
+    }
+    if (!RemoveDirectoryA(dir))
+        ++*stuck;
+}
+
+/* A new directory for each suite, so that no suite sees files of an earlier one. */
+static void own_scratch(const char *bindir, const char *suite)
+{
+    static char current[MAX_PATH];
+    int copied = 0, failed = 0, left = 0, stuck = 0;
+    DWORD start = GetTickCount();
+    BOOL made;
+
+    if (!g_scratch_base[0] || !strcmp(current, suite))
+        return;
+    if (current[0])
+        remove_scratch(g_child_cwd, bindir, &left, &stuck);
+    lstrcpynA(current, suite, sizeof(current));
+    _snprintf(g_child_cwd, sizeof(g_child_cwd), "%s\\%s", g_scratch_base, suite);
+    if (strrchr(g_child_cwd, '.'))
+        *strrchr(g_child_cwd, '.') = 0;
+    made = CreateDirectoryA(g_child_cwd, NULL);
+    copy_helpers(bindir, g_child_cwd, TRUE, &copied, &failed);
+    SetEnvironmentVariableA("TEMP", g_child_cwd);
+    SetEnvironmentVariableA("TMP", g_child_cwd);
+    emit("[APITEST-SWEEP] child cwd=TEMP=%s%s: %d helpers copied, %d failed; before it %d left behind, %d not removed (%lu ms)\n",
+         g_child_cwd, made ? "" : " (NOT NEW)", copied, failed, left, stuck, GetTickCount() - start);
+}
+
 static void load_child_cwd(const char *bindir)
 {
     char path[MAX_PATH];
     FILE *f;
     size_t n;
-    int copied = 0, failed = 0;
     BOOL helpers = FALSE;
 
     lstrcpynA(g_child_cwd, bindir, sizeof(g_child_cwd));
@@ -598,14 +656,14 @@ static void load_child_cwd(const char *bindir)
      * their scratch files there (ucrtbase's thread test writes its helper DLL
      * to GetTempPath()), so the children inherit the writable directory as
      * TEMP/TMP too. */
+    if (helpers)
+    {
+        lstrcpynA(g_scratch_base, g_child_cwd, sizeof(g_scratch_base)); /* own_scratch */
+        return;
+    }
     SetEnvironmentVariableA("TEMP", g_child_cwd);
     SetEnvironmentVariableA("TMP", g_child_cwd);
     emit("[APITEST-SWEEP] child cwd=TEMP=%s%s\n", g_child_cwd, g_stage_exe ? " (exe staged)" : "");
-    if (!helpers)
-        return;
-    copy_helpers(bindir, g_child_cwd, "", &copied, &failed);
-    copy_helpers(bindir, g_child_cwd, "\\testdata", &copied, &failed);
-    emit("[APITEST-SWEEP] helpers copied: %d, failed: %d\n", copied, failed);
 }
 
 /* How long the last run_child took, for the exit lines, and how long the child had been silent
@@ -640,6 +698,7 @@ static int run_child(const char *bindir, const char *suite, const char *arg,
     BOOL pumped = TRUE, orphan = FALSE;
     DWORD wait, code = 0, start = GetTickCount();
 
+    own_scratch(bindir, suite);
     _snprintf(exepath, sizeof(exepath), "%s\\%s", bindir, suite);
     if (g_stage_exe)
     {
