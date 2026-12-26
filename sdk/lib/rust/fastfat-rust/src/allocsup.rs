@@ -2663,6 +2663,12 @@ pub unsafe extern "system" fn FatSetFatEntry(
                 ReleaseMutex = 1; // TRUE
 
                 FatSet12BitEntry(PinnedFat, FatIndex, FatEntry);
+                crate::fat_writes::changed(
+                    Vcb,
+                    OffsetIntoVolumeFile,
+                    OffsetIntoVolumeFile + 1,
+                    &[[Bcb.cast(), core::ptr::null_mut()]],
+                );
 
                 FatUnlockFreeClusterBitMap(Vcb);
                 ReleaseMutex = 0; // FALSE
@@ -2701,6 +2707,12 @@ pub unsafe extern "system" fn FatSetFatEntry(
                 } else {
                     *PinnedFatEntry32 = FatEntry;
                 }
+                crate::fat_writes::changed(
+                    Vcb,
+                    OffsetIntoVolumeFile,
+                    OffsetIntoVolumeFile,
+                    &[[Bcb.cast(), core::ptr::null_mut()]],
+                );
 
                 #[cfg(target_arch = "alpha")]
                 {
@@ -2735,6 +2747,12 @@ pub unsafe extern "system" fn FatSetFatEntry(
                 }
 
                 *PinnedFatEntry = FatEntry as u16;
+                crate::fat_writes::changed(
+                    Vcb,
+                    OffsetIntoVolumeFile,
+                    OffsetIntoVolumeFile,
+                    &[[Bcb.cast(), core::ptr::null_mut()]],
+                );
 
                 #[cfg(target_arch = "alpha")]
                 {
@@ -2876,6 +2894,7 @@ pub unsafe extern "system" fn FatSetFatRun(
                     Cluster,
                     if ChainTogether != 0 { ((FAT_CLUSTER_LAST & 0xfff) as u16) as u32 } else { (FAT_CLUSTER_AVAILABLE as u16) as u32 },
                 );
+                crate::fat_writes::changed(Vcb, StartSectorLbo, FinalSectorLbo, &SavedBcbs);
 
                 FatUnlockFreeClusterBitMap(Vcb);
                 ReleaseMutex = 0;
@@ -2967,6 +2986,7 @@ pub unsafe extern "system" fn FatSetFatRun(
                     if (ClusterCount <= MAXCOUNTCLUS) && (ChainTogether != 0) {
                         *FatEntry.sub(1) = FAT_CLUSTER_LAST;
                     }
+                    crate::fat_writes::changed(Vcb, StartSectorLbo, FinalSectorLbo, &SavedBcbs);
 
                     {
                         let mut i = 0;
@@ -3056,6 +3076,7 @@ pub unsafe extern "system" fn FatSetFatRun(
                 if ChainTogether != 0 {
                     *FatEntry.sub(1) = FAT_CLUSTER_LAST as u16;
                 }
+                crate::fat_writes::changed(Vcb, StartSectorLbo, FinalSectorLbo, &SavedBcbs);
             }
         },
         |_, abnormal| {
