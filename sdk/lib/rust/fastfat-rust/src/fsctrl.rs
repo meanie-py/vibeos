@@ -12809,6 +12809,7 @@ pub unsafe extern "system" fn FatQueryRetrievalPointers(
         //  Now get the index for the mcb entry that will contain the callers request
         //  and allocate enough pool to hold the output mapping pairs. Mapping should
         //  always be present, but handle the case where it isn't.
+        crate::cluster_map::make_whole(IrpContext, Fcb);
         let mut Lbo: u64 = 0;
         let mut Index: u32 = 0;
 
@@ -13156,6 +13157,9 @@ pub unsafe extern "system" fn FatGetRetrievalPointers(
                         (*FcbOrDcb).Header.AllocationSize.__bindgen_anon_1.LowPart;
                 }
             }
+
+            // What follows goes through the map run by run.
+            crate::cluster_map::make_whole(IrpContext, FcbOrDcb);
 
             ClusterShift = (*Vcb).AllocationSupport.LogOfBytesPerCluster as u32;
 

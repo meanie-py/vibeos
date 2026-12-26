@@ -949,6 +949,9 @@ pub unsafe extern "system" fn FatAddFileAllocation(
         (*FcbOrDcb).Header.AllocationSize.__bindgen_anon_1.LowPart as usize,
     );
 
+    // The new clusters are linked to the map's last one; that has to be the file's last one.
+    crate::cluster_map::make_end_right(IrpContext, FcbOrDcb);
+
     // The finally reads the unwind state through raw pointers.
     let p_dirent = core::ptr::addr_of_mut!(dirent);
     let p_bcb = core::ptr::addr_of_mut!(bcb);

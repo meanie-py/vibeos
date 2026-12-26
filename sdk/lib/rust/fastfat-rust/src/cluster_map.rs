@@ -160,6 +160,12 @@ pub unsafe fn make_whole(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB) {
     make_right(irp_context, fcb, |_| 0..u32::MAX)
 }
 
+/// The same for the end of the file only: whoever adds clusters continues the chain from the map's
+/// last entry. A map may end early, since `forget_from` leaves the rest to the next lookup.
+pub unsafe fn make_end_right(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB) {
+    make_right(irp_context, fcb, |_| 0..0)
+}
+
 /// The same for the run at `vbo` and its neighbours, without going through the whole map. A move
 /// needs no more than these for one piece, and does this once per piece.
 pub unsafe fn make_whole_around(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB, vbo: u32) {
@@ -184,7 +190,10 @@ unsafe fn make_right(
     entries: impl Fn(*mut FCB) -> core::ops::Range<u32>,
 ) {
     for _ in 0..3 {
-        read_to_end(irp_context, fcb);
+        // The last run can be the one that is missing. The map then has no wrong entry; it is short.
+        if !read_to_end(irp_context, fcb) {
+            continue;
+        }
         let Some(wrong) = first_wrong(fcb, entries(fcb)) else {
             return;
         };
@@ -207,11 +216,12 @@ pub unsafe fn read_again_from(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB, vbo:
     read_to_end(irp_context, fcb);
 }
 
-/// Looks up the file's last byte. If the size isn't known yet, that is the lookup that finds it.
-unsafe fn read_to_end(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB) {
+/// Looks up the file's last byte, and returns whether the map holds it then. If the size isn't
+/// known yet, that is the lookup that finds it.
+unsafe fn read_to_end(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB) -> bool {
     let size = (*fcb).Header.AllocationSize.__bindgen_anon_1.LowPart;
     if size == 0 {
-        return;
+        return true;
     }
     let (mut lbo, mut length, mut allocated, mut end_on_max) = (0i64, 0u32, 0u8, 0u8);
     FatLookupFileAllocation(
@@ -224,6 +234,19 @@ unsafe fn read_to_end(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB) {
         &mut end_on_max,
         core::ptr::null_mut(),
     );
+
+    let size = (*fcb).Header.AllocationSize.__bindgen_anon_1.LowPart;
+    let mut last = 0u64;
+    size == 0
+        || (FatLookupMcbEntry(
+            (*fcb).Vcb.cast(),
+            (&raw mut (*fcb).Mcb).cast(),
+            size - 1,
+            &mut last,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+        ) != 0
+            && is_right(fcb, last, 1))
 }
 
 unsafe fn first_wrong(fcb: *mut FCB, entries: core::ops::Range<u32>) -> Option<u32> {
