@@ -4451,12 +4451,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   2026-12-26, in the eight full sweeps of the spawn/teardown closure (`known-bugs-closed.md`), where each
   suite starts in a writable folder of its own: `attrib` fails 0 checks. `pushd` still fails 6; lines 118,
   124 and 125 of the test use `C:\Program Files`, which the live CD's scratch disk C: doesn't have, so
-  that is test setup. `static_construct` (2 of 28) and `GetUserObjectInformation` (208) are unchanged.
+  that is test setup. `static_construct` (2 of 28) is unchanged.
   Windows 11 passes `attrib`, `pushd` and `static_construct` in full, and in `GetUserObjectInformation`
   fails 130 other checks, none of ours (`tools/conformance-baseline/win11-amd64/apitest.txt`). The
   `static_construct` failures come from DLLs with thread-local data staying loaded (entry "DLLs loaded at
-  runtime stay in memory"). For `GetUserObjectInformation`, branch `userobject-probe` checks that the
-  whole buffer is writable; it is not fixed until that lands with a test.
+  runtime stay in memory"). `GetUserObjectInformation` passes all 2041 since win32k checks the whole
+  buffer before it answers (2026-12-26, twice in `20261226-140043-RMuoT5`; 208 failed before).
   Runs: `20261225-152005-SlSWQ3`, `20261225-152008-YInBZW`, `20261225-153201-Myx0Dc`, `20261225-153204-x9gfxr`, `20261225-154013-gqZu9w`.
   **Owner:** conformance. **Plan:** this entry. **Next:** record today's counts as the baseline in
   `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
