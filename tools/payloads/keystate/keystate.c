@@ -77,11 +77,12 @@ static void check(const char *how, int event, int pressed)
     say(text);
 }
 
-static void send_key(int key, DWORD flags)
+static void send_key(int key, int scan, DWORD flags)
 {
     INPUT input = { INPUT_KEYBOARD };
 
     input.ki.wVk = (WORD)key;
+    input.ki.wScan = (WORD)scan;
     input.ki.dwFlags = flags;
     SendInput(1, &input, sizeof input);
 }
@@ -94,6 +95,18 @@ int main(void)
         { MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, 0, VK_MBUTTON },
         { MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, XBUTTON1, VK_XBUTTON1 },
         { MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, XBUTTON2, VK_XBUTTON2 },
+    };
+    /* Which side a Shift, Ctrl or Alt event is for: `side` is what Windows 11 says is down. */
+    static const struct { BYTE key, scan; DWORD flags; int side; } sides[] = {
+        { VK_SHIFT, 0x2A, 0, VK_LSHIFT }, { VK_SHIFT, 0x36, 0, VK_RSHIFT }, { VK_SHIFT, 0, KEYEVENTF_EXTENDEDKEY, VK_LSHIFT },
+        { VK_LSHIFT, 0x36, KEYEVENTF_EXTENDEDKEY, VK_LSHIFT }, { VK_RSHIFT, 0x2A, 0, VK_RSHIFT },
+        { VK_CONTROL, 0x1D, 0, VK_LCONTROL }, { VK_CONTROL, 0x1D, KEYEVENTF_EXTENDEDKEY, VK_RCONTROL },
+        { VK_LCONTROL, 0x1D, KEYEVENTF_EXTENDEDKEY, VK_LCONTROL }, { VK_RCONTROL, 0x1D, 0, VK_RCONTROL },
+        { VK_MENU, 0x38, 0, VK_LMENU }, { VK_MENU, 0x38, KEYEVENTF_EXTENDEDKEY, VK_RMENU },
+        { VK_LMENU, 0x38, KEYEVENTF_EXTENDEDKEY, VK_LMENU }, { VK_RMENU, 0x38, 0, VK_RMENU },
+        { 0, 0x2A, KEYEVENTF_SCANCODE, VK_LSHIFT }, { 0, 0x36, KEYEVENTF_SCANCODE, VK_RSHIFT },
+        { 0, 0x1D, KEYEVENTF_SCANCODE, VK_LCONTROL }, { 0, 0x1D, KEYEVENTF_SCANCODE | KEYEVENTF_EXTENDEDKEY, VK_RCONTROL },
+        { 0, 0x38, KEYEVENTF_SCANCODE, VK_LMENU }, { 0, 0x38, KEYEVENTF_SCANCODE | KEYEVENTF_EXTENDEDKEY, VK_RMENU },
     };
     WNDCLASSA class = { 0 };
     HWND window;
@@ -120,10 +133,31 @@ int main(void)
         check("keybd_event", key, key);
         keybd_event((BYTE)key, 0, KEYEVENTF_KEYUP, 0);
         check("keybd_event", key, 0);
-        send_key(key, 0);
+        send_key(key, 0, 0);
         check("SendInput", key, key);
-        send_key(key, KEYEVENTF_KEYUP);
+        send_key(key, 0, KEYEVENTF_KEYUP);
         check("SendInput", key, 0);
+    }
+    for (i = 0; i < (int)(sizeof sides / sizeof *sides); i++)
+    {
+        send_key(sides[i].key, sides[i].scan, sides[i].flags);
+        sprintf(text, "side row %d", i);
+        check(text, sides[i].side, sides[i].side);
+        send_key(sides[i].key, sides[i].scan, sides[i].flags | KEYEVENTF_KEYUP);
+        check(text, sides[i].side, 0);
+    }
+    /* Both sides down, one goes up: the other one still is, and so is the plain key. */
+    for (key = VK_LSHIFT; key <= VK_RMENU; key += 2)
+    {
+        for (i = 0; i < 2; i++)
+        {
+            send_key(key, 0, 0);
+            send_key(key + 1, 0, 0);
+            send_key(key + i, 0, KEYEVENTF_KEYUP);
+            check("both sides, up", key + i, key + 1 - i);
+            send_key(key + 1 - i, 0, KEYEVENTF_KEYUP);
+            check("both sides, up", key + 1 - i, 0);
+        }
     }
     for (i = 0; i < 5; i++)
     {
