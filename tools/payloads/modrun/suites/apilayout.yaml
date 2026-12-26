@@ -1,0 +1,23 @@
+# No oracle: the expected lines of `all` are Windows 11's (build 26300), the same in 64 and 32 bits.
+# Structures of the registry, DDE, metafile and scheduler APIs, with their fields read at the
+# offsets Windows uses. `job` follows an at.exe job to the scheduler; Windows 11 has retired that.
+module: apilayout
+variants:
+  rust: '%SystemRoot%\bin\modrun\apilayout.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/apilayout-{arch}.exe', dest: bin/modrun/apilayout.exe}
+cases:
+  - id: all
+    expect:
+      - 'values W: r=0 total=17 [4 at 0 type 4] [8 at 4 type 1] [5 at 12 type 3] beyond=untouched'
+      - 'values A: r=0 total=16 [4 at 0 type 4] [4 at 4 type 1] [5 at 8 type 3] beyond=untouched'
+      - 'dde: connected=1 set=1 queried=1 user=1 topic=1 windows=1'
+      - 'pen: played=1 object=1 style=10200 width=6 brush=2 color=1e140a hatch=4 entries=0:'
+      - 'pen: played=1 object=1 style=10207 width=6 brush=0 color=1e140a hatch=0 entries=4: 7 3 2 5'
+      - 'probe done'
+  - id: job
+    args: job
+    expect:
+      - 'job: time=49020000 days=4001 weekdays=0'
+      - 'probe done'
+    timeout: 120

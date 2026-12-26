@@ -2491,6 +2491,15 @@ pub unsafe extern "system" fn RegQueryInfoKeyW(
     ErrorCode
 }
 
+// VALENT as measured on Windows 11, 64- and 32-bit.
+const _: () = {
+    let wide = cfg!(target_pointer_width = "64");
+    assert!(core::mem::size_of::<VALENTW>() == if wide { 32 } else { 16 });
+    assert!(core::mem::offset_of!(VALENTW, ve_valueptr) == if wide { 16 } else { 8 });
+    assert!(core::mem::offset_of!(VALENTW, ve_type) == if wide { 24 } else { 12 });
+    assert!(core::mem::size_of::<VALENTA>() == core::mem::size_of::<VALENTW>());
+};
+
 #[no_mangle]
 pub unsafe extern "system" fn RegQueryMultipleValuesA(
     hKey: HKEY,
@@ -2539,7 +2548,7 @@ pub unsafe extern "system" fn RegQueryMultipleValuesA(
                 return ErrorCode;
             }
 
-            (*val_list.add(i as usize)).ve_valueptr = bufptr as DWORD;
+            (*val_list.add(i as usize)).ve_valueptr = bufptr as DWORD_PTR;
 
             bufptr = bufptr.add((*val_list.add(i as usize)).ve_valuelen as usize);
         }
@@ -2604,7 +2613,7 @@ pub unsafe extern "system" fn RegQueryMultipleValuesW(
                 return ErrorCode;
             }
 
-            (*val_list.offset(i as isize)).ve_valueptr = bufptr as DWORD;
+            (*val_list.offset(i as isize)).ve_valueptr = bufptr as DWORD_PTR;
 
             bufptr = bufptr.offset((*val_list.offset(i as isize)).ve_valuelen as isize);
         }

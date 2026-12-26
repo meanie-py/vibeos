@@ -1902,7 +1902,7 @@ pub struct _WLAN_BSS_ENTRY {
     pub dot11BssPhyType: DOT11_PHY_TYPE,
     pub lRssi: LONG,
     pub uLinkQuality: ULONG,
-    pub bInRegDomain: BOOL,
+    pub bInRegDomain: BOOLEAN,
     pub usBeaconPeriod: USHORT,
     pub ullTimestamp: ULONGLONG,
     pub ullHostTimestamp: ULONGLONG,
