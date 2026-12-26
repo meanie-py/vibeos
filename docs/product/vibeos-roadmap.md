@@ -1298,6 +1298,14 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   **Owner:** none. **Plan:** this entry. **Next:** replay keeping one slot free for lanes that were
   busy a moment ago, and weigh the idle slots. **Done when:** that is in, or measured as not worth it.
 
+- [ ] **sccache unpacks its entries into every tree instead of sharing them** *(LOW priority, 2026-12-26)*:
+  a hit writes the unpacked object once more per worktree, though XFS could share the blocks.
+  A `file_clone` mode that shares them was proposed upstream: mozilla/sccache PR 2640 was closed unmerged
+  on 2026-10-11, PR 2739 is open (looked 2026-12-26). It keeps entries uncompressed, 523 MiB instead of
+  184 in its author's benchmark. `prune --share` finds the copies afterwards.
+  **Owner:** none. **Plan:** this entry. **Next:** nothing until a release has it; then weigh the
+  larger cache against what the trees save. **Done when:** that is measured, and it is on or dropped.
+
 - [ ] **scan_import_shadows can't judge a cell that an older cell-cache entry restored** *(research, 2026-12-21)*:
   a hit brings back neither the cell's link line nor the archives it read. Since 2026-12-24 a real
   link records an extract of them with the image (`link-facts.tsv`, build-system.md "Whole-cell
