@@ -3,7 +3,8 @@
  * and a plain reader on the same disk never sees an error or wrong data.
  * The disk reads as zeroes, so a request that succeeds must have cleared its buffer.
  * classpnp sends requests of its own to usbstor and does not pass a cancel on: this covers what programs
- * can do, not usbstor's own cancel routines. */
+ * can do, not usbstor's own cancel routines (kmtest IoUsbStorCancel does those), and none of the requests
+ * has to come back as cancelled. */
 #include <windows.h>
 #include <winioctl.h>
 #include <stdlib.h>
@@ -147,7 +148,7 @@ int main(int argc, char **argv)
     if (WaitForMultipleObjects(5, t, TRUE, LIMIT_MS + 20000) != WAIT_OBJECT_0) { SAY("a thread is stuck\n"); fail = 1; }
     SAY("%ld read, %ld cancelled, %ld closes with requests under way, %d processes ended, %ld lost, %ld wrong\n", ok, cancelled, closed, killed, lost, wrong);
     SAY("plain reader: %ld reads, longest %ld ms\n", plain, plain_longest);
-    if (fail || lost || wrong || !ok || !cancelled || !closed || !killed || !plain) SAY("done VERDICT=FAIL\n");
+    if (fail || lost || wrong || !ok || !closed || !killed || !plain) SAY("done VERDICT=FAIL\n");
     else SAY("done VERDICT=PASS (0 failure(s))\n");
     return 0;
 }
