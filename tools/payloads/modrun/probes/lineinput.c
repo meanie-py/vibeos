@@ -6,7 +6,7 @@
 static HANDLE in, out;
 
 struct reading {
-    WCHAR text[64];
+    WCHAR text[400];
     DWORD want, got;
     BOOL ok;
 };
@@ -29,6 +29,22 @@ static void show(const char *what, struct reading *r)
     CloseHandle(thread);
     printf("%s: %d '", what, r->ok);
     for (i = 0; i < r->got; i++)
+        printf(r->text[i] >= ' ' ? "%c" : "<%d>", r->text[i]);
+    puts("'");
+}
+
+/* the count and the last four characters */
+static void long_part(const char *what, struct reading *r)
+{
+    HANDLE thread = CreateThread(NULL, 0, reader, r, 0, NULL);
+    DWORD i;
+    if (WaitForSingleObject(thread, 5000) != WAIT_OBJECT_0) {
+        printf("%s: no line after 5 seconds\nprobe done\n", what);
+        ExitProcess(1);
+    }
+    CloseHandle(thread);
+    printf("%s: %d, %lu characters, end '", what, r->ok, r->got);
+    for (i = r->got > 4 ? r->got - 4 : 0; i < r->got; i++)
         printf(r->text[i] >= ' ' ? "%c" : "<%d>", r->text[i]);
     puts("'");
 }
@@ -56,7 +72,7 @@ static void type(const char *text)
 
 static void line(const char *what)
 {
-    struct reading r = { { 0 }, 64 };
+    struct reading r = { { 0 }, 400 };
     key(VK_RETURN, '\r', 0);
     show(what, &r);
 }
@@ -111,6 +127,23 @@ int main(void)
     show("first part", &part);
     show("second part", &part);
     show("third part", &part);
+
+    /* longer than the 256 characters a console sets aside, and read in two parts */
+    {
+        static struct reading half = { { 0 }, 200 };
+        int i;
+        for (i = 0; i < 300; i++)
+            type("x");
+        type("yz");
+        key(VK_RETURN, '\r', 0);
+        long_part("long line, first part", &half);
+        long_part("long line, second part", &half);
+        FlushConsoleInputBuffer(in);
+    }
+    type("a");
+    key('A', 1, LEFT_CTRL_PRESSED);
+    type("b");
+    line("Ctrl+A");
 
     SetConsoleMode(in, mode & ~ENABLE_ECHO_INPUT);
     GetConsoleScreenBufferInfo(out, &info);

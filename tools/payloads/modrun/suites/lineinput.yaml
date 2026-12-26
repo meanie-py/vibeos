@@ -20,6 +20,9 @@ cases:
       - "first part: 1 'abc'"
       - "second part: 1 'de<13>'"
       - "third part: 1 '<10>'"
+      - "long line, first part: 1, 200 characters, end 'xxxx'"
+      - "long line, second part: 1, 104 characters, end 'yz<13><10>'"
+      - "Ctrl+A: 1 'a<1>b<13><10>'"
       - "no echo: 1 'hidden<13><10>'"
       - "without lines: 1 'raw'"
       - 'probe done'

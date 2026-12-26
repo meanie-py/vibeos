@@ -25,6 +25,12 @@ for SRC in "$HERE"/probes/*.c; do
         -Wl,--subsystem,console
     python3 "$(dirname "$HERE")/pecheck.py" "$OUT" --tag modrun-probe --forbid-dll api-ms-win-crt
 done
+# Probes that also run as a 32-bit program (suite <name>32).
+for NAME in lineinput; do
+    OUT="$HERE/probes/${NAME}32-$A.exe"
+    "$TC/${CC[i386]}" -O1 -o "$OUT" "$HERE/probes/$NAME.c" -lmsvcrt-os -lkernel32 -Wl,--subsystem,console
+    python3 "$(dirname "$HERE")/pecheck.py" "$OUT" --tag modrun-probe --forbid-dll api-ms-win-crt
+done
 # The d3d `gl` cases stage a modern software GL beside their probes (the system opengl32 is
 # GL 1.1, which wined3d refuses). Built out of band and cached, so this is a copy after the
 # first time; only a selected suite that stages it pays for it.

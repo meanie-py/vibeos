@@ -1,4 +1,4 @@
-use super::{GetConsoleInputBufferMode, GetType};
+use super::{ConsoleAllocHeap, ConsoleFreeHeap, GetConsoleInputBufferMode, GetType};
 use super::term::*;
 use super::popup::PPOPUP_WINDOW;
 use winsrv_sys::winsrv::*;
@@ -58,6 +58,31 @@ pub(crate) unsafe fn LineInputSetPos(Console: PCONSRV_CONSOLE, NewPos: u32) {
     (*Console).LinePos = NewPos;
 }
 
+/// The longest line, with its CR and LF: its size in bytes must fit a `UNICODE_STRING`.
+const LONGEST_LINE: u32 = 0x7fff;
+
+/// Make the line buffer hold `Chars` characters. A line may be longer than one read asks for; the
+/// next reads get the rest. The C stopped taking keys when its first buffer was full.
+unsafe fn make_room(Console: PCONSRV_CONSOLE, Chars: u32) -> bool {
+    let Console = &mut *Console;
+    if Chars <= Console.LineMaxSize {
+        return true;
+    }
+    if Chars > LONGEST_LINE {
+        return false;
+    }
+    let NewMax = (Console.LineMaxSize * 2).clamp(Chars, LONGEST_LINE);
+    let Larger = ConsoleAllocHeap(0, NewMax as usize * core::mem::size_of::<u16>()) as *mut u16;
+    if Larger.is_null() {
+        return false;
+    }
+    core::ptr::copy_nonoverlapping(Console.LineBuffer, Larger, Console.LineSize as usize);
+    ConsoleFreeHeap(Console.LineBuffer.cast());
+    Console.LineBuffer = Larger;
+    Console.LineMaxSize = NewMax;
+    true
+}
+
 pub(crate) unsafe fn LineInputEdit(
     Console: PCONSRV_CONSOLE,
     NumToDelete: u32,
@@ -72,7 +97,7 @@ pub(crate) unsafe fn LineInputEdit(
     }
     let ActiveBuffer = (*Console).ActiveBuffer as PTEXTMODE_SCREEN_BUFFER;
 
-    if NewSize + 2 > (*Console).LineMaxSize {
+    if !make_room(Console, NewSize + 2) {
         return;
     }
 
