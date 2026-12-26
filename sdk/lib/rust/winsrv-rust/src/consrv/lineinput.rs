@@ -298,7 +298,8 @@ pub unsafe extern "C" fn LineInputKeyDown(
             return;
         }
 
-        _ => return,
+        // Every other key is handled by its character, below.
+        _ => {}
     }
 
     if (*KeyEvent).uChar.UnicodeChar == b'\x08' as u16
