@@ -1555,7 +1555,10 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         # What the installed system wrote is evidence (its registry, its logs), and a
         # windows-host boot runs on a staged copy that goes with the VM.
         _pause(vm)
-        shutil.copyfile(_staged_disk(vm), root / "finished.qcow2")
+        # In blocks: copyfile() asks for the whole disk in one sendfile(), which a Windows drive
+        # refuses with ENOMEM when memory is short.
+        with open(_staged_disk(vm), "rb") as disk, open(root / "finished.qcow2", "wb") as copy:
+            shutil.copyfileobj(disk, copy, 4 << 20)
     finally:
         vm.stop()
     boots = serial.count(_SMSS)
