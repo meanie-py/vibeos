@@ -159,19 +159,16 @@ struct WMIP_IRP_CONTEXT {
 }
 
 /// The request's own context: it stands in the four words the IRP keeps for its driver.
-unsafe fn irp_context(Irp: PIRP) -> *mut WMIP_IRP_CONTEXT {
-    type Words = [PVOID; 4];
+fn irp_context(Irp: PIRP) -> *mut WMIP_IRP_CONTEXT {
     const _: () = assert!(
-        core::mem::size_of::<WMIP_IRP_CONTEXT>() <= core::mem::size_of::<Words>()
-            && core::mem::align_of::<WMIP_IRP_CONTEXT>() <= core::mem::align_of::<Words>()
+        core::mem::size_of::<WMIP_IRP_CONTEXT>() <= core::mem::size_of::<[PVOID; 4]>()
+            && core::mem::align_of::<WMIP_IRP_CONTEXT>() <= core::mem::align_of::<PVOID>()
     );
-    let words: *mut Words = &raw mut (*Irp)
-        .Tail
-        .Overlay
-        .__bindgen_anon_1
-        .__bindgen_anon_1
-        .DriverContext;
-    words.cast()
+    Irp.wrapping_byte_add(core::mem::offset_of!(
+        _IRP,
+        Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext
+    ))
+    .cast()
 }
 
 #[no_mangle]
