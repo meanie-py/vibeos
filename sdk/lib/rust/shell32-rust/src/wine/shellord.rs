@@ -33,6 +33,14 @@ use crate::shell32::shlexec::ShellExecuteExW;
 use crate::shell32::shlexec::ShellExecuteW;
 // One declaration per external symbol: island.rs.
 use crate::island::CallWindowProcW;
+use crate::island::ImageList_BeginDrag;
+use crate::island::ImageList_DragEnter;
+use crate::island::ImageList_DragLeave;
+use crate::island::ImageList_DragMove;
+use crate::island::ImageList_DragShowNolock;
+use crate::island::ImageList_EndDrag;
+use crate::island::GetCursorPos;
+use core::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, Ordering::Relaxed};
 use crate::island::CloseHandle;
 use crate::island::CoCreateInstance;
 use crate::island::CreateFileW;
@@ -2006,40 +2014,95 @@ pub unsafe extern "system" fn DAD_AutoScroll(
     FALSE
 }
 
-/// DAD_DragEnter [SHELL32.130] (stub)
+/// What the DAD_* functions drag: upstream 1fd8b503be2 (#9256).
+///
+/// The picture is on purpose. Windows 11 (build 26300, winref run 20261226-025242-I1ktSa) draws
+/// nothing here: DAD_DragEnterEx, DAD_SetDragImage and DAD_ShowDragImage always return TRUE,
+/// DAD_DragMove and DAD_DragLeave always FALSE. The callers want a picture under the mouse, so
+/// they get one. A program that shows two pictures at once draws its own as well: look here.
+struct DragPicture {
+    images: AtomicPtr<core::ffi::c_void>,
+    hotspot_x: AtomicI32,
+    hotspot_y: AtomicI32,
+    dragging: AtomicBool,
+}
+static DRAG: DragPicture = DragPicture {
+    images: AtomicPtr::new(core::ptr::null_mut()),
+    hotspot_x: AtomicI32::new(0),
+    hotspot_y: AtomicI32::new(0),
+    dragging: AtomicBool::new(false),
+};
+
+/// DAD_DragEnter [SHELL32.130]: DAD_DragEnterEx at the mouse.
 #[no_mangle]
 pub unsafe extern "system" fn DAD_DragEnter(hwnd: HWND) -> BOOL {
-    FALSE
+    let mut p: POINT = core::mem::zeroed();
+    GetCursorPos((&raw mut p).cast());
+    DAD_DragEnterEx(hwnd, p)
 }
 
-/// DAD_DragEnterEx [SHELL32.131] (stub)
+/// DAD_DragEnterEx [SHELL32.131]: show the picture over `hwnd`, at `p` in its coordinates.
 #[no_mangle]
 pub unsafe extern "system" fn DAD_DragEnterEx(hwnd: HWND, p: POINT) -> BOOL {
-    FALSE
+    let images = DRAG.images.load(Relaxed);
+    if images.is_null()
+        || ImageList_BeginDrag(images.cast(), 0, DRAG.hotspot_x.load(Relaxed), DRAG.hotspot_y.load(Relaxed)) == FALSE
+    {
+        return FALSE;
+    }
+    if ImageList_DragEnter(hwnd, p.x, p.y) == FALSE {
+        ImageList_EndDrag();
+        return FALSE;
+    }
+    DRAG.dragging.store(true, Relaxed);
+    TRUE
 }
 
-/// DAD_DragMove [SHELL32.134] (stub)
+/// DAD_DragMove [SHELL32.134]
 #[no_mangle]
 pub unsafe extern "system" fn DAD_DragMove(p: POINT) -> BOOL {
-    FALSE
+    if !DRAG.dragging.load(Relaxed) {
+        return FALSE;
+    }
+    ImageList_DragMove(p.x, p.y)
 }
 
-/// DAD_DragLeave [SHELL32.132] (stub)
+/// DAD_DragLeave [SHELL32.132]: take the picture away.
 #[no_mangle]
 pub unsafe extern "system" fn DAD_DragLeave() -> BOOL {
-    FALSE
+    if !DRAG.dragging.swap(false, Relaxed) {
+        return FALSE;
+    }
+    ImageList_DragLeave(core::ptr::null_mut());
+    ImageList_EndDrag();
+    TRUE
 }
 
-/// DAD_SetDragImage [SHELL32.136] (stub)
+/// DAD_SetDragImage [SHELL32.136]: the picture for the next drag; an image list of -1 clears it.
 #[no_mangle]
 pub unsafe extern "system" fn DAD_SetDragImage(himlTrack: HIMAGELIST, lppt: LPPOINT) -> BOOL {
-    FALSE
+    if himlTrack as isize == -1 {
+        DAD_DragLeave();
+        DRAG.images.store(core::ptr::null_mut(), Relaxed);
+        return TRUE;
+    }
+    if himlTrack.is_null() {
+        return FALSE;
+    }
+    let (x, y) = if lppt.is_null() { (0, 0) } else { ((*lppt).x, (*lppt).y) };
+    DRAG.images.store(himlTrack.cast(), Relaxed);
+    DRAG.hotspot_x.store(x, Relaxed);
+    DRAG.hotspot_y.store(y, Relaxed);
+    TRUE
 }
 
-/// DAD_ShowDragImage [SHELL32.137] (stub)
+/// DAD_ShowDragImage [SHELL32.137]
 #[no_mangle]
 pub unsafe extern "system" fn DAD_ShowDragImage(bShow: BOOL) -> BOOL {
-    FALSE
+    if !DRAG.dragging.load(Relaxed) {
+        return FALSE;
+    }
+    ImageList_DragShowNolock(bShow)
 }
 
 /// ReadCabinetState [SHELL32.651]
