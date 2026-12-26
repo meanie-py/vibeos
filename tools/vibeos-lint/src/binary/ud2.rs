@@ -438,11 +438,6 @@ const KNOWN_SITES: &[(&str, &str, [usize; 3])] = &[
         "wined3d_adapter_gl_init_format_info",
         [1, 1, 0],
     ),
-    // Table data in the code section: a word that reads as a branch to itself (arm64).
-    ("kbda2.dll", "kbdlayouts_rust::kbda2::key_names", [0, 0, 1]),
-    ("kbda3.dll", "kbdlayouts_rust::kbda3::key_names", [0, 0, 1]),
-    ("kbdfa.dll", "kbdlayouts_rust::kbdfa::ligatures", [0, 0, 1]),
-    ("kbdus.dll", "kbdlayouts_rust::kbdus::key_names", [0, 0, 1]),
 ];
 fn column(arch: &str) -> Option<usize> {
     ["amd64", "i386", "arm64"].iter().position(|a| *a == arch)
@@ -1114,8 +1109,9 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             ctx.build_dir.display()
         ));
     }
-    let failed = !unexpected.is_empty() || !driver_bad.is_empty() || !miscounts.is_empty();
-    if failed {
+    let new = !unexpected.is_empty() || !driver_bad.is_empty();
+    let failed = new || !miscounts.is_empty();
+    if new {
         stdout.push_str(&format!(
             "\nFAILED: Unexpected {} found — {}!\n",
             if arch == "arm64" {
@@ -1125,6 +1121,8 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             },
             hint
         ));
+    } else if failed {
+        stdout.push_str("\nFAILED: KNOWN_SITES does not match the images (see above)\n");
     } else {
         stdout.push_str("\nPASSED: All findings are in expected or known-CGU locations.\n");
     }
@@ -1201,10 +1199,10 @@ mod tests {
         }
         assert!(miscounted("setuplib.dll", &[], "arm64").is_empty());
         assert!(miscounted("another.dll", &[], "amd64").is_empty());
-        let all = not_scanned(&BTreeSet::new(), "arm64");
-        assert!(all.contains("kbdus.dll") && !all.contains("setuplib.dll"));
-        let one = BTreeSet::from(["kbdus.dll".to_string()]);
-        assert_eq!(not_scanned(&one, "arm64").len(), all.len() - 1);
+        let all = not_scanned(&BTreeSet::new(), "i386");
+        assert!(all.contains("setuplib.dll") && !all.contains("pci.sys"));
+        let one = BTreeSet::from(["setuplib.dll".to_string()]);
+        assert_eq!(not_scanned(&one, "i386").len(), all.len() - 1);
     }
     #[test]
     fn a_caller_that_cleans_the_stack_before_the_trap() {
