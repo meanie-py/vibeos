@@ -3131,19 +3131,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   is the banked ZwAllocateVirtualMemory failure at line 613 on amd64 and arm64.
   **Owner:** none. **Plan:** this entry. **Next:** charge page-table pages in `ARM3/commit.rs` when a range is reserved. **Done when:** ZwAllocateVirtualMemory line 613 passes on amd64 and arm64.
 
-- **arm64 netprobe: wininet's HTTP fetches stall on a TDI timeout (REGRESSION, open,
-  found 2026-10-11).** netprobe passed on all three arches on 2026-10-04 (c3344edcee7). On
-  master 02f758b050b, arm64 gets through DNS, TCP connect, the root store and the ISRG chain
-  (`error=0x0`), then `[NETSTACK] TDI op timed out - IRP still pending` and `TDI server: LISTEN
-  did not complete 0xc00000b5`, and `[NETPROBE] done` never prints
-  (`/tmp/vibeos-cli/20261011-201305-fesp_tnx-smoke-arm64`). With the 64-commit upstream merge
-  on top it reaches `https ... status 200` and stalls in the 2.4 MB body read, twice in two
-  runs; amd64 and i386 PASS on the same tree. Suspects in the window: arm64 virtio-net going
-  interrupt-driven (4ee0d6a84b3, 10-09) and the SMMU domains for netstack (19c127935ee).
-  Repro: `VIBEOS_PAYLOAD=netprobe ./vibeos-cli build --arch arm64 && ./vibeos-cli smoke
-  --arch arm64 --payload netprobe`.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** rerun the repro on current master, then bisect from c3344edcee7 if it still stalls. **Done when:** arm64 netprobe prints `VERDICT=PASS` in repeated runs.
-
 - **TCP downloads get one packet per round trip. OPEN** (2026-12-25). Every netstack driver sets
   `max_burst_size = Some(1)` (`device.rs`, `e1000.rs`, `gem.rs`, `genet.rs`, `ndisphy.rs`), and smoltcp
   then announces a window of one segment (`iface/packet.rs`), so the other side sends one packet of
