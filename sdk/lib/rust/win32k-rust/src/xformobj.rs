@@ -283,14 +283,22 @@ pub unsafe extern "fastcall" fn MX_IsInvertible(pmx: PMATRIX) -> BOOL {
     }
 }
 
+/// The product of two f32 values with the precision of an f32 but the range of an f64: small
+/// factors don't make it 0, and products that differ only beyond an f32 are equal.
+#[cfg(target_pointer_width = "64")]
+fn product_in_24_bits(a: f64, b: f64) -> f64 {
+    const DROPPED: u32 = f64::MANTISSA_DIGITS - f32::MANTISSA_DIGITS;
+    let bits = (a * b).to_bits() + (1 << (DROPPED - 1));
+    f64::from_bits(bits >> DROPPED << DROPPED)
+}
+
 #[cfg(target_pointer_width = "64")]
 #[inline(always)]
 #[no_mangle]
 pub unsafe extern "C" fn MX_IsInvertible(pmx: PMATRIX) -> BOOL {
-    // In f64: the product of two small factors is 0 in f32.
     let [m11, m12, m21, m22] =
         [(*pmx).efM11, (*pmx).efM12, (*pmx).efM21, (*pmx).efM22].map(f64::from);
-    (m11 * m22 - m12 * m21 != 0.0) as BOOL
+    (product_in_24_bits(m11, m22) != product_in_24_bits(m12, m21)) as BOOL
 }
 
 #[cfg(target_arch = "x86")]
