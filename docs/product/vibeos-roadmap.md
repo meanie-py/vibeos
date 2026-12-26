@@ -1102,6 +1102,10 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   each two builds without a cache, in a quiet stretch and agreed with the integrator, **before the
   Rust 1.100 bump**, or nobody can tell which differences the bump brought; one real image
   made different on purpose, which it must report; the time such a build takes.
+  **Known before the run** (two amd64 builds of one commit, 2026-12-26): of 2,047 files common to both
+  live CDs 4 differ, all containers the build writes itself: `boot/efisys.bin` (times in the FAT
+  directory entries), `vgafonts.cab` (date and time of each file), `sysmain.sdb` and `drvmain.sdb` (a
+  time, and 16-byte runs that look like fresh GUIDs).
   **Owner:** lint-rs. **Plan:** this entry.
 - [ ] **Recursive deletes must not go through links** *(filed 2026-12-23)*. A condition for landing
   the first file system or network client that can report a reparse point (a disk driver, or a
