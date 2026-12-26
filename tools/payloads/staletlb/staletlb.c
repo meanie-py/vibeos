@@ -7,6 +7,9 @@
  * its place. There a thread reads on processor 1, and must see what processor 0 has written. The same
  * goes for a program's own global variables, whose pages come from its file.
  *
+ * Free releases many pages at once, the writer's first. A page beside them in the same page table stays,
+ * so that the table stays too: taking away a table is a flush of its own. New pages must then be zero.
+ *
  * Each kind runs in several new processes: what the kernel knows about where a process runs is kept
  * per process, and can be right by accident in one of them (a kernel with the bug passed one boot in
  * three when all of this ran in one process). */
@@ -63,8 +66,8 @@ static int busy(void)
     return 1;
 }
 
-enum { PROTECT, UNMAP, UNMAPFILE, DECOMMIT, COPY, GLOBAL };
-static const char *const names[] = { "protect", "unmap", "unmap a file", "decommit", "copy on write", "global variable" };
+enum { PROTECT, UNMAP, UNMAPFILE, DECOMMIT, FREE, COPY, GLOBAL };
+static const char *const names[] = { "protect", "unmap", "unmap a file", "decommit", "free", "copy on write", "global variable" };
 
 static volatile LONG reads, oldreads, wrote;     /* the reader's counts; the first write is done */
 
@@ -87,6 +90,30 @@ static int reader_on(LONG more)
     LONG n = reads; double t = ms();
     while (reads - n < more) if (ms() - t > 10000) return 0;
     return 1;
+}
+
+#define FREED 256               /* pages; with the one that stays, all in one page table */
+#define TABLE 0x200000          /* what a page table maps */
+
+/* Addresses for new pages, reserved early: the ones just freed must stay empty for the writer to fault. */
+static void *fresh;
+
+/* New pages while the writer may still be writing: how many of them aren't zero. */
+static int dirty(void)
+{
+    volatile LONG *p = VirtualAlloc(fresh, FREED * 4096, MEM_COMMIT, PAGE_READWRITE); int i, bad = 0;
+    if (!p) return -1;
+    for (i = 0; i < FREED; i++) if (p[i * 1024]) bad++;
+    VirtualFree(fresh, FREED * 4096, MEM_DECOMMIT);
+    return bad;
+}
+
+/* All of them again, each written once so that it's there. */
+static void *many(void *at)
+{
+    volatile char *p = VirtualAlloc(at, FREED * 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE); int i;
+    if (p) for (i = 0; i < FREED; i++) p[i * 4096 + 8] = 1;
+    return (void *)p;
 }
 
 static HANDLE scratch(char *name)
@@ -130,7 +157,7 @@ static void copy(int k)
 
 static void kind(int k)
 {
-    HANDLE section = NULL, file = INVALID_HANDLE_VALUE, thread; void *at; DWORD old; int i, bad = 0; LONG most = 0; BOOL ok = TRUE;
+    HANDLE section = NULL, file = INVALID_HANDLE_VALUE, thread; void *at; DWORD old; int i, bad = 0, foreign = 0; LONG most = 0; BOOL ok = TRUE;
 
     if (k == COPY || k == GLOBAL) { copy(k); return; }
     if (k == UNMAP || k == UNMAPFILE) {
@@ -141,6 +168,15 @@ static void kind(int k)
         }
         section = CreateFileMappingA(file, NULL, PAGE_READWRITE, 0, 4096, NULL);
         at = MapViewOfFile(section, FILE_MAP_WRITE, 0, 0, 0);
+    } else if (k == FREE) {
+        /* Room for a whole table; its first page stays, the others come after it. */
+        char *room = VirtualAlloc(NULL, 2 * TABLE, MEM_RESERVE, PAGE_READWRITE), *table = (char *)(((ULONG_PTR)room + TABLE - 1) & ~(ULONG_PTR)(TABLE - 1));
+        volatile char *stays;
+        fresh = VirtualAlloc(NULL, FREED * 4096, MEM_RESERVE, PAGE_READWRITE);
+        VirtualFree(room, 0, MEM_RELEASE);
+        stays = VirtualAlloc(table, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (stays) *stays = 1;
+        at = stays ? many(table + 0x10000) : NULL;
     } else at = VirtualAlloc(NULL, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if (!at) { say("[STALETLB] FAIL %s: no page, error %lu\n", names[k], GetLastError()); failed = 1; return; }
     page = at; stop = 0; faulted = 0;
@@ -153,8 +189,10 @@ static void kind(int k)
         if (!busy()) { say("[STALETLB] FAIL %s: the writer stopped in round %d\n", names[k], i); failed = 1; break; }
         if (k == PROTECT) ok = VirtualProtect(at, 4096, PAGE_NOACCESS, &old);
         else if (section) ok = UnmapViewOfFile(at);
+        else if (k == FREE) ok = VirtualFree(at, 0, MEM_RELEASE);
         else ok = VirtualFree(at, 4096, MEM_DECOMMIT);
         n = written;
+        if (ok && k == FREE && dirty()) foreign++;
         if (!ok) { say("[STALETLB] FAIL %s: error %lu\n", names[k], GetLastError()); failed = 1; break; }
         for (t = ms(); !faulted && ms() - t < 200; ) ;
         more = written - n;
@@ -165,12 +203,14 @@ static void kind(int k)
         if (!faulted) { say("[STALETLB] FAIL %s: the writer never faulted\n", names[k]); failed = 1; break; }
         if (k == PROTECT) ok = VirtualProtect(at, 4096, PAGE_READWRITE, &old);
         else if (section) ok = MapViewOfFileEx(section, FILE_MAP_WRITE, 0, 0, 0, at) == at;
+        else if (k == FREE) ok = many(at) == at;
         else ok = VirtualAlloc(at, 4096, MEM_COMMIT, PAGE_READWRITE) == at;
         if (!ok) { say("[STALETLB] FAIL %s: the page did not come back, error %lu\n", names[k], GetLastError()); failed = 1; break; }
         faulted = 0; SetEvent(resume);
     }
     say("[STALETLB] %s %s: %d of %d rounds wrote on after the page was gone, %ld writes at most\n",
         bad ? "FAIL" : "ok", names[k], bad, i, most);
+    if (foreign) { say("[STALETLB] FAIL %s: new pages were missing or not zero in %d rounds\n", names[k], foreign); failed = 1; }
     if (bad) failed = 1;
     if (i < ROUNDS) return;     /* the writer may be stuck in its fault: leave it */
     stop = 1; WaitForSingleObject(thread, 10000); CloseHandle(thread);

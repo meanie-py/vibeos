@@ -119,8 +119,13 @@ pub unsafe extern "C" fn InitShellServices(phdpa: *mut HDPA) -> HRESULT {
 
     RegCloseKey(hkey);
 
+    if count == 0 {
+        // Nothing is registered: no list, so that the taskbar can ask again later.
+        ShutdownShellServices(hdpa);
+        return S_FALSE;
+    }
     *phdpa = hdpa;
-    if count > 0 { S_OK } else { S_FALSE }
+    S_OK
 }
 #[no_mangle]
 pub unsafe extern "C" fn ShutdownShellServices(hdpa: HDPA) -> HRESULT {

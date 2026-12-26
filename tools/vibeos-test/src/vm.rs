@@ -2932,6 +2932,7 @@ impl VmManager {
 
 /// Where stalls leave guest RAM, one directory per worktree: Windows QEMU can write there and
 /// it is not the build disk. `VIBEOS_HANG_RAM_DIR` moves it, `VIBEOS_HANG_RAM=0` turns it off.
+/// A bugcheck in a payload's run leaves one only with `VIBEOS_CRASH_RAM=1` (payload.rs).
 const HANG_RAM_DIR: &str = "/mnt/c/temp/vibeos-hang-ram";
 const HANG_RAM_KEEP: usize = 5;
 const HANG_RAM_MIN_FREE: u64 = 50 << 30;
