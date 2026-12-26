@@ -1,0 +1,29 @@
+# dragpicture: the picture shell32's DAD_* functions show during a drag (wine/shellord.rs).
+# No oracle: Windows 11 draws nothing for them, on purpose we do. The comctl32 lines are the
+# control; they hold on Windows 11 too.
+module: dragpicture
+variants:
+  rust: '%SystemRoot%\bin\modrun\dragpicture.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/dragpicture-{arch}.exe', dest: bin/modrun/dragpicture.exe}
+cases:
+  - id: picture
+    expect:
+      - 'window: nothing'
+      - 'comctl32 enter: 1, 36,36-68,68'
+      - 'comctl32 move: 1, 86,36-118,68'
+      - 'comctl32 leave: 1, nothing'
+      - 'enter without a picture: 0, nothing'
+      - 'move before enter: 0, nothing'
+      - 'set: 1, nothing'
+      - 'enter: 1, 36,36-68,68'
+      - 'move: 1, 86,36-118,68'
+      - 'hide: 1, nothing'
+      - 'show: 1, 86,36-118,68'
+      - 'leave: 1, nothing'
+      - 'second leave: 0, nothing'
+      - 'set without a hotspot: 1, nothing'
+      - 'enter again: 1, 40,40-72,72'
+      - 'clear: 1, nothing'
+      - 'enter after clear: 0, nothing'
+      - 'probe done'
