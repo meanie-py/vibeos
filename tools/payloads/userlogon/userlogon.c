@@ -1,0 +1,445 @@
+/* An installed system used by somebody who is not an administrator (install smoke, VIBEOS_INSTALL_USER=1).
+ *
+ *   userlogon setup   on Administrator's first desktop: makes the user and an administrator with a
+ *                     password, has the next boot log the user on, starts itself then, reboots
+ *   userlogon user    on the user's desktop: icons, taskbar and Start menu, what the user is and may do,
+ *                     printers, network settings, and a program started as the administrator, by API and by runas.exe
+ *   userlogon admin   started by "user": says who it runs as, by its exit code
+ */
+#include <winsock2.h>
+#include <windows.h>
+#include <commctrl.h>
+#include <iphlpapi.h>
+#include <lm.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include <userenv.h>
+#include <winspool.h>
+
+ULONG __cdecl DbgPrint(const char *, ...);
+
+#define TAG "[USERLOGON] "
+#define RUN L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+#define WINLOGON L"Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon"
+#define IS_ADMIN 77 /* exit code of "admin" */
+
+static WCHAR user[] = L"vibeuser", admin[] = L"vibeadmin", password[] = L"Made-Up-4-Test!";
+static WCHAR self[MAX_PATH];
+static int failures;
+
+static void say(const char *format, ...)
+{
+    char text[400];
+    va_list args;
+
+    va_start(args, format);
+    vsnprintf(text, sizeof text, format, args);
+    va_end(args);
+    DbgPrint(TAG "%s\n", text);
+}
+
+static void check(const char *what, DWORD got, DWORD want)
+{
+    say("%s: %lu, want %lu (%s)", what, got, want, got == want ? "PASS" : "FAIL");
+    failures += got != want;
+}
+
+/* Is the process's user one of the built-in Administrators, with the group in use? */
+static BOOL is_admin(void)
+{
+    SID_IDENTIFIER_AUTHORITY nt = SECURITY_NT_AUTHORITY;
+    BOOL member = FALSE;
+    PSID group;
+
+    if (!AllocateAndInitializeSid(&nt, 2, SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ADMINS, 0, 0, 0, 0, 0, 0, &group))
+        return FALSE;
+    CheckTokenMembership(NULL, group, &member);
+    FreeSid(group);
+    return member;
+}
+
+/* Every folder the shell knows, as this user gets it: to compare two versions of the shell. */
+static void folders(void)
+{
+    char path[MAX_PATH];
+    int id;
+
+    for (id = 0; id < 0x3f; id++)
+    {
+        HRESULT result = SHGetFolderPathA(NULL, id | CSIDL_FLAG_DONT_VERIFY, NULL, SHGFP_TYPE_CURRENT, path);
+
+        if (result != E_INVALIDARG)
+            say("folder %02x: %08lx %s", id, result, SUCCEEDED(result) ? path : "");
+    }
+}
+
+/* What Winsock and the list of adapters say; also run by the administrator, to compare. */
+static void network(void)
+{
+    static BYTE buffer[32768];
+    IP_ADAPTER_INFO *adapter = (void *)buffer;
+    ULONG size = sizeof buffer, error;
+
+    WSADATA data;
+    struct sockaddr_in address = { AF_INET };
+    SOCKET s;
+
+    check("starting Winsock, error", WSAStartup(MAKEWORD(2, 2), &data), 0);
+    s = socket(AF_INET, SOCK_DGRAM, 0);
+    check("a socket, error", s == INVALID_SOCKET ? WSAGetLastError() : 0, 0);
+    /* These two are not counted: an ordinary user is refused so far (roadmap). */
+    error = bind(s, (struct sockaddr *)&address, sizeof address) ? WSAGetLastError() : 0;
+    say("binding it: error %lu", error);
+    closesocket(s);
+    error = GetAdaptersInfo(adapter, &size);
+    say("the list of network adapters: error %lu", error);
+    for (; !error && adapter; adapter = adapter->Next)
+        say("adapter \"%s\" address %s dhcp %u", adapter->Description, adapter->IpAddressList.IpAddress.String, adapter->DhcpEnabled);
+}
+
+/* ---- setup ---- */
+
+static void add_user(WCHAR *name, DWORD group_rid)
+{
+    USER_INFO_1 info = { name, password, 0, USER_PRIV_USER, NULL, NULL, UF_SCRIPT | UF_NORMAL_ACCOUNT | UF_DONT_EXPIRE_PASSWD, NULL };
+    LOCALGROUP_MEMBERS_INFO_3 member = { name };
+    SID_IDENTIFIER_AUTHORITY nt = SECURITY_NT_AUTHORITY;
+    WCHAR group[64], domain[64];
+    DWORD size = 64, domain_size = 64, error;
+    SID_NAME_USE use;
+    PSID sid;
+
+    error = NetUserAdd(NULL, 1, (BYTE *)&info, NULL);
+    check("adding a user", error, 0);
+    AllocateAndInitializeSid(&nt, 2, SECURITY_BUILTIN_DOMAIN_RID, group_rid, 0, 0, 0, 0, 0, 0, &sid);
+    if (!LookupAccountSidW(NULL, sid, group, &size, domain, &domain_size, &use))
+        check("the group's name, error", GetLastError(), 0);
+    FreeSid(sid);
+    error = NetLocalGroupAddMembers(NULL, group, 3, (BYTE *)&member, 1);
+    check("adding the user to the group", error == ERROR_MEMBER_IN_ALIAS ? 0 : error, 0);
+}
+
+static void set_value(const WCHAR *path, const WCHAR *name, const WCHAR *value)
+{
+    HKEY key;
+    DWORD error = RegCreateKeyExW(HKEY_LOCAL_MACHINE, path, 0, NULL, 0, KEY_SET_VALUE, NULL, &key, NULL);
+
+    if (!error)
+    {
+        error = RegSetValueExW(key, name, 0, REG_SZ, (const BYTE *)value, (DWORD)(wcslen(value) + 1) * sizeof(WCHAR));
+        RegCloseKey(key);
+    }
+    check("writing a value", error, 0);
+}
+
+static void setup(void)
+{
+    WCHAR command[MAX_PATH + 16];
+    TOKEN_PRIVILEGES privilege = { 1 };
+    HANDLE token;
+
+    check("setup runs as an administrator", is_admin(), TRUE);
+    folders();
+    network();
+    add_user(user, DOMAIN_ALIAS_RID_USERS);
+    add_user(admin, DOMAIN_ALIAS_RID_ADMINS);
+    set_value(WINLOGON, L"AutoAdminLogon", L"1");
+    set_value(WINLOGON, L"DefaultUserName", user);
+    set_value(WINLOGON, L"DefaultPassword", password);
+    if (failures)
+    {
+        say("done VERDICT=FAIL (setup, %d failures)", failures);
+        return;
+    }
+    OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &token);
+    LookupPrivilegeValueA(NULL, "SeShutdownPrivilege", &privilege.Privileges[0].Luid);
+    privilege.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+    AdjustTokenPrivileges(token, FALSE, &privilege, 0, NULL, NULL);
+    /* Last: explorer is still working through Run, and starts what it finds there. "user" ends
+     * itself when it isn't run by the user. */
+    _snwprintf(command, MAX_PATH + 16, L"\"%ls\" user", self);
+    set_value(RUN, L"userlogon", command);
+    say("setup done, rebooting");
+    if (!ExitWindowsEx(EWX_REBOOT | EWX_FORCE, SHTDN_REASON_MAJOR_OTHER | SHTDN_REASON_FLAG_PLANNED))
+        say("done VERDICT=FAIL (no reboot, error %lu)", GetLastError());
+}
+
+/* ---- user ---- */
+
+static void who_am_i(void)
+{
+    char groups[300] = "", path[MAX_PATH] = "", variable[MAX_PATH] = "";
+    BYTE buffer[4096];
+    TOKEN_GROUPS *list = (void *)buffer;
+    TOKEN_PRIVILEGES *held = (void *)buffer;
+    HANDLE token;
+    DWORD size, i, j;
+
+    check("the user is an administrator", is_admin(), FALSE);
+    OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token);
+    if (GetTokenInformation(token, TokenGroups, buffer, sizeof buffer, &size))
+        for (i = 0; i < list->GroupCount; i++)
+        {
+            PSID sid = list->Groups[i].Sid;
+
+            sprintf(groups + strlen(groups), " S-1-%d", GetSidIdentifierAuthority(sid)->Value[5]);
+            for (j = 0; j < *GetSidSubAuthorityCount(sid) && strlen(groups) < 260; j++)
+                sprintf(groups + strlen(groups), "-%lu", *GetSidSubAuthority(sid, j));
+            if (strlen(groups) > 230)
+                break;
+        }
+    say("groups:%s", groups);
+    if (GetTokenInformation(token, TokenPrivileges, buffer, sizeof buffer, &size))
+        for (i = 0; i < held->PrivilegeCount; i++)
+        {
+            char name[64] = "?";
+
+            size = sizeof name;
+            LookupPrivilegeNameA(NULL, &held->Privileges[i].Luid, name, &size);
+            say("privilege: %s", name);
+        }
+    size = sizeof path;
+    check("the profile folder, error", GetUserProfileDirectoryA(token, path, &size) ? 0 : GetLastError(), 0);
+    GetEnvironmentVariableA("USERPROFILE", variable, sizeof variable);
+    say("profile %s, USERPROFILE %s", path, variable);
+    check("USERPROFILE is the profile folder", !_stricmp(path, variable) && strstr(path, "vibeuser"), TRUE);
+    CloseHandle(token);
+}
+
+static DWORD make_file(const char *folder)
+{
+    char path[MAX_PATH];
+    HANDLE file;
+
+    snprintf(path, sizeof path, "%s\\userlogon.txt", folder);
+    file = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return GetLastError();
+    CloseHandle(file);
+    return 0;
+}
+
+static DWORD make_key(HKEY root, const char *path)
+{
+    DWORD made, error;
+    HKEY key;
+
+    error = RegCreateKeyExA(root, path, 0, NULL, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, NULL, &key, &made);
+    if (!error)
+    {
+        RegCloseKey(key);
+        RegDeleteKeyA(root, path);
+    }
+    return error;
+}
+
+static void may_do(void)
+{
+    char folder[MAX_PATH];
+    HANDLE manager;
+
+    folders();
+    GetEnvironmentVariableA("USERPROFILE", folder, sizeof folder);
+    check("a file in the profile, error", make_file(folder), 0);
+    GetEnvironmentVariableA("TEMP", folder, sizeof folder);
+    say("TEMP is %s", folder);
+    check("a file in TEMP, error", make_file(folder), 0);
+    check("a key of the user's own, error", make_key(HKEY_CURRENT_USER, "Software\\userlogon"), 0);
+    /* The disk is FAT, which has no rights on files: only said. */
+    GetSystemDirectoryA(folder, sizeof folder);
+    say("a file in %s: error %lu", folder, make_file(folder));
+    manager = OpenSCManagerA(NULL, NULL, SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE);
+    check("the list of services, error", manager ? 0 : GetLastError(), 0);
+    if (manager)
+        CloseServiceHandle(manager);
+}
+
+static void printers(void)
+{
+    static BYTE buffer[32768];
+    char folder[MAX_PATH] = "";
+    DWORD size, count = 0;
+    HANDLE printer;
+
+    check("the list of printers, error",
+          EnumPrintersA(PRINTER_ENUM_LOCAL, NULL, 2, buffer, sizeof buffer, &size, &count) ? 0 : GetLastError(), 0);
+    say("%lu printers", count);
+    if (count && OpenPrinterA(((PRINTER_INFO_2A *)buffer)->pPrinterName, &printer, NULL))
+        ClosePrinter(printer);
+    else if (count)
+        check("opening the first printer, error", GetLastError(), 0);
+    check("opening the print server, error", OpenPrinterA(NULL, &printer, NULL) ? 0 : GetLastError(), 0);
+    ClosePrinter(printer);
+    check("the list of ports, error", EnumPortsA(NULL, 1, buffer, sizeof buffer, &size, &count) ? 0 : GetLastError(), 0);
+    say("%lu ports", count);
+    check("the list of print processors, error",
+          EnumPrintProcessorsA(NULL, NULL, 1, buffer, sizeof buffer, &size, &count) ? 0 : GetLastError(), 0);
+    check("the drivers' folder, error",
+          GetPrinterDriverDirectoryA(NULL, NULL, 1, (BYTE *)folder, sizeof folder, &size) ? 0 : GetLastError(), 0);
+}
+
+static BOOL CALLBACK count_window(HWND window, LPARAM result)
+{
+    char text[100] = "", class[60] = "";
+
+    if (IsWindowVisible(window))
+    {
+        GetWindowTextA(window, text, sizeof text);
+        GetClassNameA(window, class, sizeof class);
+        ++*(int *)result;
+        say("  window \"%s\" (%s)", text, class);
+    }
+    return TRUE;
+}
+
+static int windows(void)
+{
+    int count = 0;
+
+    EnumWindows(count_window, (LPARAM)&count);
+    return count;
+}
+
+/* The desktop with its icons, the taskbar, and the Start menu, by the Windows key. */
+static void desktop(void)
+{
+    HWND progman = NULL, view, list = NULL, tray;
+    int i, before, after;
+
+    for (i = 0; i < 30 && !list; i++)
+    {
+        progman = FindWindowA("Progman", NULL);
+        view = FindWindowExA(progman, NULL, "SHELLDLL_DefView", NULL);
+        list = FindWindowExA(view, NULL, "SysListView32", NULL);
+        if (!list)
+            Sleep(1000);
+    }
+    check("the desktop has its window", list && IsWindowVisible(list), TRUE);
+    for (i = 0; i < 30 && list && !SendMessageA(list, LVM_GETITEMCOUNT, 0, 0); i++)
+        Sleep(1000);
+    check("it shows icons", list && SendMessageA(list, LVM_GETITEMCOUNT, 0, 0) > 0, TRUE);
+    tray = FindWindowA("Shell_TrayWnd", NULL);
+    check("the taskbar", tray && IsWindowVisible(tray), TRUE);
+    before = after = windows();
+    keybd_event(VK_LWIN, 0, 0, 0);
+    keybd_event(VK_LWIN, 0, KEYEVENTF_KEYUP, 0);
+    for (i = 0; i < 10 && after <= before; i++)
+    {
+        Sleep(1000);
+        after = windows();
+    }
+    check("the Start menu opened", after > before, TRUE);
+    for (i = 0; i < 3; i++)
+    {
+        keybd_event(VK_ESCAPE, 0, 0, 0);
+        keybd_event(VK_ESCAPE, 0, KEYEVENTF_KEYUP, 0);
+    }
+    Sleep(1000);
+}
+
+/* Opens a page of the control panel as a click does. It stays open for the picture at the end. */
+static void open_page(const char *program, const char *arguments)
+{
+    int before = windows(), after = before, i;
+    INT_PTR result = (INT_PTR)ShellExecuteA(NULL, NULL, program, arguments, NULL, SW_SHOWNORMAL);
+
+    say("starting %s %s: %d", program, arguments ? arguments : "", (int)result);
+    failures += result <= 32;
+    for (i = 0; i < 20 && after <= before; i++)
+    {
+        Sleep(1000);
+        after = windows();
+    }
+    check("it opened a window", after > before, TRUE);
+}
+
+static void as_admin(void)
+{
+    WCHAR command[MAX_PATH + 16], line[MAX_PATH * 2];
+    STARTUPINFOW start = { sizeof start };
+    PROCESS_INFORMATION process = { 0 };
+    DWORD code = 0, wrote, i, n = 0;
+    INPUT_RECORD keys[2 * 32];
+    HANDLE input;
+
+    _snwprintf(command, MAX_PATH + 16, L"\"%ls\" admin", self);
+    if (CreateProcessWithLogonW(admin, L".", password, LOGON_WITH_PROFILE, NULL, command, 0, NULL, NULL, &start, &process))
+    {
+        WaitForSingleObject(process.hProcess, 120000);
+        GetExitCodeProcess(process.hProcess, &code);
+        check("CreateProcessWithLogon as administrator, exit code", code, IS_ADMIN);
+    }
+    else
+        check("CreateProcessWithLogon, error", GetLastError(), 0);
+
+    /* runas asks for the password on its console, and does not wait for the program. */
+    AllocConsole();
+    input = CreateFileA("CONIN$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    _snwprintf(line, MAX_PATH * 2, L"runas.exe /user:%ls \"%ls admin\"", admin, self);
+    memset(&start, 0, sizeof start);
+    start.cb = sizeof start;
+    if (!CreateProcessW(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &start, &process))
+    {
+        check("starting runas, error", GetLastError(), 0);
+        return;
+    }
+    Sleep(5000);
+    memset(keys, 0, sizeof keys);
+    for (i = 0; i <= wcslen(password); i++)
+    {
+        keys[n].EventType = keys[n + 1].EventType = KEY_EVENT;
+        keys[n].Event.KeyEvent.bKeyDown = TRUE;
+        keys[n].Event.KeyEvent.wRepeatCount = keys[n + 1].Event.KeyEvent.wRepeatCount = 1;
+        keys[n].Event.KeyEvent.uChar.UnicodeChar = keys[n + 1].Event.KeyEvent.uChar.UnicodeChar = password[i] ? password[i] : L'\r';
+        if (!password[i])
+            keys[n].Event.KeyEvent.wVirtualKeyCode = keys[n + 1].Event.KeyEvent.wVirtualKeyCode = VK_RETURN;
+        n += 2;
+    }
+    if (!WriteConsoleInputW(input, keys, n, &wrote) || wrote != n)
+        say("only %lu of %lu keys written, error %lu", wrote, n, GetLastError());
+    /* Not counted: the password does not arrive so far (roadmap). */
+    say("runas %s", WaitForSingleObject(process.hProcess, 20000) ? "still waits for its password" : "ended");
+    GetExitCodeProcess(process.hProcess, &code);
+    say("runas exit code %lu; its program says \"started as administrator\" below", code);
+    Sleep(code == STILL_ACTIVE ? 0 : 10000);
+    TerminateProcess(process.hProcess, 1);
+    FreeConsole();
+}
+
+int main(int argc, char **argv)
+{
+    WCHAR name[64] = L"";
+    DWORD size = 64;
+
+    GetModuleFileNameW(NULL, self, MAX_PATH);
+    GetUserNameW(name, &size);
+    say("%s: running as %ls", argc > 1 ? argv[1] : "no mode", name);
+    if (argc < 2)
+        return 1;
+    if (!strcmp(argv[1], "admin"))
+    {
+        say("started as administrator: %d", is_admin());
+        return is_admin() ? IS_ADMIN : 1;
+    }
+    if (!strcmp(argv[1], "setup"))
+    {
+        setup();
+        return 0;
+    }
+    if (_wcsicmp(name, user))
+        return 0;
+    desktop();
+    who_am_i();
+    may_do();
+    printers();
+    network();
+    as_admin();
+    open_page("notepad.exe", NULL);
+    open_page("control.exe", "printers");
+    open_page("ncpa.cpl", NULL);
+    say("done VERDICT=%s (%d failures)", failures ? "FAIL" : "PASS", failures);
+    return failures;
+}

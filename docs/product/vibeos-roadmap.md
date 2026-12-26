@@ -2377,6 +2377,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   which checks them. **Owner:** rpi-bringup. **Plan:** compare every object type's mapping with Windows
   and list the differences before any is changed. **Done when:** a test makes that comparison on amd64 and
   arm64, and every difference is fixed or explained.
+- **An ordinary user has no network (OPEN, 2026-12-26, rpi-bringup).** On an installed system, `bind()` fails with
+  10022 and `GetAdaptersInfo` with 232 (Network Connections is empty) for a user who isn't in Administrators.
+  Administrator gets both (`20261226-124231-dljZua`). `wshtcpip` and `iphlpapi` open `\Device\Tcp` for their
+  queries, and netstack creates that device with the default rights, which leave ordinary users out.
+  **Done when:** the install with an ordinary user counts both, and that user still can't change the configuration.
+- **runas.exe never gets its password (OPEN, 2026-12-26, rpi-bringup).** It stays at "Enter the password", both with
+  the password sent by `WriteConsoleInputW` and typed with `keybd_event` (`20261226-124231-dljZua`). It isn't known
+  yet whether the console, runas or the test is at fault. `CreateProcessWithLogonW` itself works for the same user.
+  **Done when:** the `userlogon` payload counts the program that runas starts.
+- **Starting kbswitch gave every window one keyboard layout (FIXED, 2026-12-26, rpi-bringup).** To trigger it: a
+  program switches only its own window's layout (`ActivateKeyboardLayout`), is in front, and kbswitch starts, at
+  logon or after a restart. The taskbar, the desktop and every other window then had that layout too
+  (`20261226-120632-4RyhWp`). Fixed by da925769999.
 - **A token's origin (FIXED, 2026-12-25, rpi-bringup).** The query for a token's origin returned the token's own
   logon session. It now returns the session that asked for the logon, as on Windows 11; the Secondary Logon
   service asks on behalf of its caller. Found on the way: `CreateProcessWithLogonW` never returned the new
