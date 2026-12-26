@@ -186,12 +186,19 @@ fn build_flags(root: &Path, name: &str, env: impl Fn(&str) -> Option<String>) ->
     out.dedup();
     out
 }
+/// Without their quotes.
+const OWN_FOLDER: [&str; 4] = [
+    "$(dirname $0)",
+    "$(dirname ${BASH_SOURCE[0]})",
+    "$(cd $(dirname $0) && pwd)",
+    "$(cd $(dirname ${BASH_SOURCE[0]}) && pwd)",
+];
 /// The folders a script's variables stand for: `$ROOT`, `$HERE`, and what it assigns from them
 /// in one plain line, such as `SRC="$ROOT/tools/payloads/chrome"`.
 fn script_folders(root: &Path, script: &Path, text: &str) -> Vec<(String, String)> {
     let dir = script.parent().unwrap_or(root).to_string_lossy();
     let mut known = Vec::new();
-    for (name, folder) in [("ROOT", root.to_string_lossy()), ("HERE", dir)] {
+    for (name, folder) in [("ROOT", root.to_string_lossy()), ("HERE", dir.clone())] {
         known.push((name.to_owned(), folder.to_string()));
         known.push((name.to_lowercase(), folder.to_string()));
     }
@@ -202,6 +209,13 @@ fn script_folders(root: &Path, script: &Path, text: &str) -> Vec<(String, String
         };
         let plain = |c: char| c.is_ascii_alphanumeric() || c == '_';
         let value = value.split(" #").next().unwrap_or(value).trim();
+        // The script's own folder, as most scripts work it out.
+        let bare = value.replace('"', "");
+        let own = OWN_FOLDER.iter().find_map(|o| bare.strip_prefix(o));
+        if own.is_some_and(|after| after.is_empty() || after.starts_with(';')) && name.chars().all(plain) {
+            known.push((name.to_owned(), dir.to_string()));
+            continue;
+        }
         if name.is_empty() || !name.chars().all(plain) || !value.replace('"', "").starts_with('$') {
             continue;
         }
@@ -1299,6 +1313,14 @@ mod tests {
                 "P=$ROOT/tools\nP=$ROOT/tools/payloads\n  export SRC=\"$P/chrome\"",
                 r#"cc "$SRC"/x "$SRC/tlsprobe.c""#,
             ),
+            (
+                r#"D="$(dirname "$0")"; echo building"#,
+                r#"cc "$D/../chrome/tlsprobe.c""#,
+            ),
+            (
+                r#"MY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)""#,
+                r#"cc "$MY/../chrome/tlsprobe.c""#,
+            ),
         ] {
             let text = format!("{set}\n{used}\n");
             fs::write(&script, &text).unwrap();
@@ -1311,6 +1333,7 @@ mod tests {
         for text in [
             "SRC=$(find_it)\ncc \"$SRC/tlsprobe.c\"\n",
             "\ncc \"$ROOT/tools/$W/tlsprobe.c\"\n",
+            "D=$(dirname $0)/x\ncc \"$D/../../chrome/tlsprobe.c\"\n",
         ] {
             fs::write(&script, text).unwrap();
             let e = sources_hash(&root, "tlsprobe").unwrap_err().to_string();
