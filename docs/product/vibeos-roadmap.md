@@ -2378,10 +2378,26 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   In a silence CPU 0 still counts 99 to 100 ticks a second, so it takes its clock interrupts, and queues 3,600 to 4,900 DPCs
   a second, no more than otherwise. But it stays on the same thread, a timer request is pending in every sample, and
   a DPC is running in 72 to 96% of them; CPU 1 is mostly idle. arm64 runs these DPCs on the way out of the
-  interrupt (`KiRetireDeviceDpcs`), which by design never looks at timers. `20261226-082931-xLqPpD` (branch) was
-  silent for almost ten minutes until it was ended. Open: why CPU 0 doesn't get back to its thread for so long.
-  Found by reading: `KI_IN_IRQ_EXCEPTION_RETIRE` is one flag for all CPUs, so one CPU can change whether another
-  runs its DPCs with interrupts masked.
+  interrupt (`KiRetireDeviceDpcs`), which by design never looks at timers.
+  **Cause and fix (branch arm64-dpc-timers, 076c5c437f2):** two loops kept CPU 0 in DPCs. The DISPATCH software
+  interrupt looked at timers once and then ran DPCs until the queue was empty (shown in one memory image so far,
+  a silence of `20261226-114006-cREHu2`). The interrupt exit did the same, and with the device's next interrupt
+  already waiting, the thread was interrupted again before it got anywhere. The first loop now looks at timers before
+  each DPC. The exit runs only what was queued on entry, and while a timer request waits one such batch per clock tick,
+  leaving the rest to thread context. Without that last step silences of up to 178 s remained
+  (`20261226-122257-YQHlKm`). Old kernel (a9f092a3138) and new in turn, two CPUs, TCG, busy host:
+  | Boot | Longest silence | Rounds complete, end |
+  |---|---|---|
+  | old `20261226-123344-JF9wkx` | 230 s | 1; disk not gone after 296 s |
+  | new `20261226-130258-9VTBb4` | 21 s | 8; pass |
+  | old `20261226-130738-ZQpBGj` | 1174 s (until the end) | 1; time limit |
+  | new `20261226-133447-O8haMF` | 30 s | 8; pass |
+  | old `20261226-134215-f1BsM1` | 145 s | 5; disk not back after 195 s |
+  | new `20261226-140711-4q31Zl` | 42 s | 8; pass |
+  | old `20261226-141219-mZO9ca` | 126 s | 0; disk not back after 259 s |
+
+  In the new boots no sample shows a waiting timer request. But in two of them one disk was only noticed as gone
+  after 65 and 81 s; probably the starvation described above, not shown.
   An unplugged USB disk took 36.6 s to go away in `20261226-050041-n2tVZK` (round 4): the hub handled the port
   change only when `Fault32.c` rung 3b had ended.
   **Windows 11 on the same storm** (two CPUs, four threads spinning with `Sleep(0)`, WHPX, one run, busy host,

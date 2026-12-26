@@ -10291,8 +10291,16 @@ of this section.)
   (`KeGetBugMessageText` validation). **In any arm64 crash log count the bugchecks; a second one is
   usually the reporter and the first is the real one.**
 - **ISR-queued DPCs never ran at desktop** `[§9.20]`: device-DPC delivery was gated on a starved
-  `TimerRequest` flag; `KeInsertQueueDpc` returned 1 and nothing drained. `KiRetireDeviceDpcs` now
-  drains `DpcData[DPC_NORMAL]` unconditionally.
+  `TimerRequest` flag; `KeInsertQueueDpc` returned 1 and nothing drained. The interrupt exit
+  drains `DpcData[DPC_NORMAL]` with a request waiting too, though then only one batch per clock tick.
+- **arm64 silent for minutes under device load, the guest clock still ticking**: CPU 0 ran only DPCs. The
+  counters tell it apart: ticks go on at 100/s, the current thread and `Prcb->TimerRequest` keep the same
+  value from sample to sample. Two loops did it: the DISPATCH softint looked at timers once and then
+  drained until the queue was empty, and the interrupt exit drained while the device already had its
+  next interrupt ready, so the thread was interrupted again before its first instruction. Bounding the exit's
+  drain wasn't enough (178 s of silence left). It now leaves the DPCs to thread context while a timer
+  request waits, apart from one batch per clock tick. QEMU finishes a transfer in no guest time, so
+  expect this there first.
 - **Desktop timer freeze = three stacked bugs** `[§9.21]`: `KeDelayExecutionThread` was still a
   busy-yield stub, explorer's main thread spun on a stuck `QS_PAINT` wake bit, and DISPATCH
   software-interrupt delivery was unimplemented.
