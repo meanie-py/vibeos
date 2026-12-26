@@ -4,6 +4,7 @@
 #   tools/payloads/thrstorm/build.sh amd64
 #   VIBEOS_PAYLOAD=thrstorm ./vibeos-cli build --arch amd64
 #   VIBEOS_FEX=1 VIBEOS_PAYLOAD=thrstorm ./vibeos-cli build --arch arm64   (without VIBEOS_FEX there is no 32-bit part)
+#   On arm64 boot it with --vm-memory 8G until the emulator frees its memory with the thread (roadmap).
 #   ./vibeos-cli smoke --arch amd64 --payload thrstorm --payload-only
 name: thrstorm
 description: address space of a program after thousands of ended threads
