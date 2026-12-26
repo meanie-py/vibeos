@@ -2,13 +2,11 @@
  * (win11_pow.inc). Specials must match to the bit; ordinary results within one last digit.
  * Every row runs in all four x87 rounding modes: only an overflow may notice the mode.
  * Then ntdll's other maths functions (win11_math.inc) in the default mode: values (the exact
- * ones where Windows' are off, exact_trig.inc), stack and control word; how many leave other exception flags than Windows' is printed, not judged.
+ * ones where Windows' are off, exact_trig.inc), exception flags but Inexact, stack and control word.
  * Then pow and fmod of msvcrt.dll, msvcrt20, msvcrt40 and crtdll: special cases and errno; and the
  * value and Invalid on a domain error of msvcrt's and ucrtbase's functions.
- * An emulated processor may differ from an x86 in two ways that no DLL can change: an invalid SSE
- * operation gives a NaN without the sign bit, and MXCSR keeps no exception flags. The program tries
- * both with instructions of its own; only where one is so, rows that are off by that alone are counted
- * apart. */
+ * Known differences are listed row by row (KNOWN) or counted exactly (FEX_ROWS): one more fails the
+ * test, and so does one that has gone, so that it leaves the list. */
 #include <windows.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -49,7 +47,7 @@ static void call_cipow(void)
 }
 
 /* With NTPOW_ROWS (set for build.sh) every row that differs from Windows in any way is named, so that two
- * builds can be compared row by row: v value, d last digit, n NaN sign, f missing flags, e extra flags. */
+ * builds can be compared row by row: v value, d last digit, f missing flags, e extra flags. */
 #ifdef NTPOW_ROWS
 static char line[200];
 static unsigned used;
@@ -62,8 +60,12 @@ static void name_row(char kind, unsigned table, unsigned i, unsigned how)
 #define name_row(kind, table, i, how) ((void)0)
 #endif
 
-static int plus_nan, no_flags;            /* what the processor does differently */
-static unsigned nan_rows, flag_rows;      /* rows off by that alone */
+/* On arm64, FEX runs this program. Its MXCSR never shows an exception flag, so pow's Zero-divide,
+ * Overflow and Underflow are missing: 216 rows in each of the four rounding modes. */
+#define FEX_ROWS 864
+static int fex;
+static unsigned fex_rows;
+/* Prints what the processor does with instructions of the program's own; judges nothing. */
 static void probe(void)
 {
     static const double zero = 0.0, one = 1.0;
@@ -71,26 +73,18 @@ static void probe(void)
     static const unsigned clear = 0x1f80;
     uint64_t r;
     unsigned csr;
+    unsigned short sw;
+    USHORT guest = 0, host = 0;
+    BOOL(WINAPI *wow2)(HANDLE, USHORT *, USHORT *) = (void *)GetProcAddress(GetModuleHandleA("kernel32"), "IsWow64Process2");
+    if (wow2) wow2(GetCurrentProcess(), &guest, &host);
+    fex = host == IMAGE_FILE_MACHINE_ARM64;
     __asm__ volatile("ldmxcsr %[c]\n movsd %[i], %%xmm0\n mulsd %[z], %%xmm0\n movsd %%xmm0, %[r]\n"
                      "movsd %[o], %%xmm0\n divsd %[z], %%xmm0\n stmxcsr %[s]\n ldmxcsr %[c]\n"
                      : [r] "=m"(r), [s] "=m"(csr)
                      : [c] "m"(clear), [i] "m"(inf), [z] "m"(zero), [o] "m"(one) : "xmm0", "memory");
-    /* The _CI* functions get their argument loaded: loading a signalling NaN quiets it, and the
-     * processor raises Invalid then. FEX does not, and the function cannot tell any more. */
-    unsigned short sw;
     __asm__ volatile("fninit\n fldl %[n]\n fnstsw %[s]\n fninit\n" : [s] "=m"(sw) : [n] "m"(snan) : "memory");
-    plus_nan = r == 0x7ff8000000000000ull;
-    no_flags = !(csr & 0x3f);
-    DbgPrint("[NTPOW] processor: inf*0 is %08x%08x, MXCSR after it and 1/0 is %04x, loading a signalling NaN raises %02x\n",
-             (unsigned)(r >> 32), (unsigned)r, csr, sw & 0x3f);
-}
-/* The row's value differs from the wanted one only in the sign of an invalid operation's NaN. */
-static int only_nan_sign(uint64_t want)
-{
-    if (!plus_nan || want != 0xfff8000000000000ull || RR != 0x7ff8000000000000ull) return 0;
-    RR = want;
-    nan_rows++;
-    return 1;
+    DbgPrint("[NTPOW] processor%s: inf*0 is %08x%08x, MXCSR after it and 1/0 is %04x, x87 status after loading a signalling NaN is %02x\n",
+             fex ? " (arm64, FEX)" : "", (unsigned)(r >> 32), (unsigned)r, csr, sw & 0x3f);
 }
 
 static uint64_t dist(uint64_t a, uint64_t b)
@@ -126,13 +120,10 @@ static unsigned grade_crts(unsigned *rows)
 {
     static const char *const D[] = {"msvcrt", "msvcrt20", "msvcrt40", "crtdll"};
     unsigned bad = 0;
-    USHORT guest = 0, host = 0;
-    BOOL(WINAPI *wow2)(HANDLE, USHORT *, USHORT *) = (void *)GetProcAddress(GetModuleHandleA("kernel32"), "IsWow64Process2");
-    if (wow2) wow2(GetCurrentProcess(), &guest, &host);
     for (unsigned d = 0; d < 4; d++) {
         HMODULE h = LoadLibraryA(D[d]);
         /* An arm64 image has only the 32-bit DLLs that its test programs import. */
-        if (!h && GetLastError() == ERROR_MOD_NOT_FOUND && host == IMAGE_FILE_MACHINE_ARM64 && d) {
+        if (!h && GetLastError() == ERROR_MOD_NOT_FOUND && fex && d) {
             DbgPrint("[NTPOW] %s: not on this image\n", D[d]);
             continue;
         }
@@ -148,7 +139,6 @@ static unsigned grade_crts(unsigned *rows)
             call_pow();
             int e = *err();
             ++*rows;
-            only_nan_sign(C[i].r);
             if (RR != C[i].r || e != C[i].err || ((SW >> 11) & 7) != 7)
                 bad++, DbgPrint("[NTPOW] FAIL %s!%s row %u got=%08x%08x errno %d want=%08x%08x errno %d\n", D[d],
                                 C[i].fmod ? "fmod" : "pow", i, (unsigned)(RR >> 32), (unsigned)RR, e,
@@ -183,6 +173,25 @@ static void call_one(int in_st0)
         : [cw] "m"(CW), [x] "m"(RX), [f] "m"(F)
         : "eax", "ecx", "edx", "memory", "cc");
 }
+/* The flags a function does not raise, and Windows' does. */
+static const struct { const char *name; uint64_t x; unsigned flags; int fex_only; } KNOWN[] = {
+    {"log", 0x0000000000000000ull, 0x04, 0}, /* log(0) computes in SSE2: Zero-divide is in MXCSR */
+    {"log", 0x8000000000000000ull, 0x04, 0},
+    {"_CIlog", 0x0000000000000000ull, 0x04, 0},
+    {"_CIlog", 0x8000000000000000ull, 0x04, 0},
+    /* The argument arrives loaded. Loading a signalling NaN (fld m64) quiets it and raises Invalid
+     * on an x86; FEX does not raise it, and a quiet NaN is all the function sees. */
+    {"_CIlog", 0x7ff0000000000001ull, 0x01, 1},
+    {"_CIsin", 0x7ff0000000000001ull, 0x01, 1},
+    {"_CIcos", 0x7ff0000000000001ull, 0x01, 1},
+    {"_CIsqrt", 0x7ff0000000000001ull, 0x01, 1},
+};
+static unsigned known_missing(const char *name, uint64_t x)
+{
+    for (unsigned i = 0; i < sizeof(KNOWN) / sizeof(KNOWN[0]); i++)
+        if (KNOWN[i].x == x && (fex || !KNOWN[i].fex_only) && !lstrcmpA(KNOWN[i].name, name)) return KNOWN[i].flags;
+    return 0;
+}
 static unsigned grade_others(HMODULE nt, unsigned *rows)
 {
     unsigned bad = 0, off = 0, flags = 0, exact = 0;
@@ -192,7 +201,6 @@ static unsigned grade_others(HMODULE nt, unsigned *rows)
         if (F) call_one(M[i].name[0] == '_');
         ++*rows;
         uint64_t want = expected(M[i].name, M[i].x, M[i].r);
-        if (F && only_nan_sign(want)) name_row('n', 9, i, 0);
         uint64_t d = F ? dist(RR, want) : 9;
         int special = (want & MAGN) == 0 || (want & MAGN) >= INFB;
         exact += want != M[i].r;
@@ -200,13 +208,17 @@ static unsigned grade_others(HMODULE nt, unsigned *rows)
         if (d) name_row(d == 1 ? 'd' : 'v', 9, i, 0);
         if (M[i].flags & ~SW & 0x1d) name_row('f', 9, i, M[i].flags & ~SW & 0x1d);
         if (SW & ~M[i].flags & 0x1d) name_row('e', 9, i, SW & ~M[i].flags & 0x1d);
-        if (F && ((SW ^ M[i].flags) & 0x1d)) flags++;
+        unsigned known = known_missing(M[i].name, M[i].x), differ = (SW ^ M[i].flags) & 0x1d;
+        flags += known != 0;
+        if (F && differ != known)
+            bad++, DbgPrint("[NTPOW] FAIL %s(%08x%08x) flags %02x, Windows %02x, known to be missing %02x\n", M[i].name,
+                            (unsigned)(RX >> 32), (unsigned)RX, SW & 0x3d, M[i].flags, known);
         if (d > (special ? 0 : 1) || ((SW >> 11) & 7) != 7 || ((CWAFTER ^ CW) & 0x0f3f))
             bad++, DbgPrint("[NTPOW] FAIL %s(%08x%08x) got=%08x%08x want=%08x%08x sw=%04x cw=%04x%s\n", M[i].name,
                             (unsigned)(RX >> 32), (unsigned)RX, (unsigned)(RR >> 32), (unsigned)RR,
                             (unsigned)(want >> 32), (unsigned)want, SW, CWAFTER, F ? "" : " missing");
     }
-    DbgPrint("[NTPOW] other functions: %u one last digit off, %u graded against the exact value, %u bad, %u with other exception flags\n",
+    DbgPrint("[NTPOW] other functions: %u one last digit off, %u graded against the exact value, %u bad, %u known to lack an exception flag\n",
              off, exact, bad, flags);
     return bad;
 }
@@ -239,13 +251,12 @@ void mainCRTStartup(void)
                 RX = W[i].x, RY = W[i].y, CW = MODES[m], F = c ? ci : p;
                 c ? call_cipow() : call_pow();
                 rows++;
-                if (only_nan_sign(want)) name_row('n', c, i, m);
                 uint64_t d = dist(RR, want);
                 if (d) name_row(d == 1 ? 'd' : 'v', c, i, m);
                 if (!c && (W[i].flags & ~SW & 0x1d)) name_row('f', m, i, W[i].flags & ~SW & 0x1d);
                 if (!c && (SW & ~W[i].flags & 0x1d)) name_row('e', m, i, SW & ~W[i].flags & 0x1d);
                 int missing = (W[i].flags & ~SW & 0x1d) && !c; /* Inexact exempt */
-                if (missing && no_flags) flag_rows++, missing = 0;
+                if (missing && fex && !(W[i].flags & ~SW & 1)) fex_rows++, missing = 0;
                 const char *why = 0;
                 if (special ? d != 0 : d > 1) why = "value";
                 else if ((SW & ~W[i].flags & 0x3d) && !c) why = "flag Windows does not raise";
@@ -263,10 +274,12 @@ void mainCRTStartup(void)
     bad += grade_others(nt, &rows);
     bad += grade_crts(&rows);
     unsigned lacking = crt_domain_flags();
-    bad += (lacking & 0xffff) + (no_flags ? 0 : lacking >> 16);
+    bad += (lacking & 0xffff) + (lacking >> 16);
+    if (fex_rows != (fex ? FEX_ROWS : 0))
+        bad++, DbgPrint("[NTPOW] FAIL %u rows of pow lack flags under FEX, %u are known\n", fex_rows, fex ? FEX_ROWS : 0);
     name_row(0, 0, 0, 0);
-    DbgPrint("[NTPOW] %u rows, %u one last digit off, %u bad; off by the processor alone: %u NaN signs, %u without flags\n",
-             rows, off, bad, nan_rows, flag_rows);
+    DbgPrint("[NTPOW] %u rows, %u one last digit off, %u bad; %u rows of pow without a flag that FEX does not keep\n",
+             rows, off, bad, fex_rows);
     DbgPrint("[NTPOW] done %s\n", bad || !rows ? "FAIL" : "PASS");
     ExitProcess(bad || !rows);
 }
