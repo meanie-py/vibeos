@@ -54,6 +54,9 @@ struct LARGE_MCB_MAPPING {
 struct RUN_LIST {
     Mapping: LARGE_MCB_MAPPING,
     Spare: PVOID,
+    /// Room for one entry. File systems count on it that the first entry of an empty list never
+    /// fails (FatAllocateDiskSpace says so) and add it where they can't clean up.
+    BuiltIn: [u64; SPARE_BYTES / 8],
 }
 
 type PLARGE_MCB_MAPPING = *mut LARGE_MCB_MAPPING;
@@ -102,9 +105,24 @@ unsafe fn reserve(mcb: PBASE_MCB_INTERNAL) -> Result<(), NoMemory> {
         *spare = ExAllocatePoolWithTag((*mcb).PoolType as u32, SPARE_BYTES, 0x4C4D4342);
     }
     if (*spare).is_null() {
-        return Err(NoMemory);
+        // In an empty table no entry uses the built-in room.
+        if RtlNumberGenericTableElements(&mut (*(*mcb).Mapping).Table) != 0 {
+            return Err(NoMemory);
+        }
+        *spare = built_in_of(&raw mut (*(*mcb).Mapping).Table);
     }
     Ok(())
+}
+
+/// `table` is the first member of the run list.
+unsafe fn built_in_of(table: PRTL_GENERIC_TABLE) -> PVOID {
+    (&raw mut (*table.cast::<RUN_LIST>()).BuiltIn).cast()
+}
+
+unsafe fn free_entry(table: PRTL_GENERIC_TABLE, entry: PVOID) {
+    if entry != built_in_of(table) {
+        ExFreePoolWithTag(entry, 0x4C4D4342);
+    }
 }
 
 /// The run list is as it was. The exported functions raise STATUS_INSUFFICIENT_RESOURCES for it,
@@ -119,7 +137,7 @@ unsafe fn or_raise<R>(result: Result<R, NoMemory>) -> R {
 }
 
 unsafe extern "system" fn McbMappingFree(Table: PRTL_GENERIC_TABLE, Buffer: PVOID) {
-    ExFreePoolWithTag(Buffer, 0x4C4D4342);
+    free_entry(Table, Buffer);
 }
 
 unsafe extern "system" fn McbMappingCompare(
@@ -921,7 +939,7 @@ pub unsafe extern "system" fn FsRtlUninitializeBaseMcb(Mcb: PBASE_MCB) {
     FsRtlResetBaseMcb(Mcb);
     let spare = *spare_of(Mcb as PBASE_MCB_INTERNAL);
     if !spare.is_null() {
-        ExFreePoolWithTag(spare, 0x4C4D4342);
+        free_entry((*Mcb).Mapping.cast(), spare);
     }
 
     if (*Mcb).PoolType as u32 == PagedPool  {
@@ -2240,6 +2258,7 @@ mod tests {
                         }
                         Err(NoMemory) => {
                             assert!(dry);
+                            assert!(model.iter().any(|s| *s != -1), "an empty list has room");
                             failed += 1;
                             split_failed += u32::from(kind > 3);
                         }
@@ -2253,6 +2272,50 @@ mod tests {
             done > 10_000 && failed > 1_000 && split_failed > 100,
             "{done} {failed} {split_failed}"
         );
+    }
+
+    #[test]
+    fn an_empty_list_takes_an_entry_without_memory() {
+        let _alone = pool::alone();
+        unsafe {
+            let mut list = List::new();
+            pool::set_dry(true);
+            let mut one = [-1; SECTORS];
+            (0..8).for_each(|i| one[4 + i] = 100 + i as i64);
+            let empty: [unsafe fn(PBASE_MCB); 4] = [
+                |_| (),
+                |mcb| FsRtlResetBaseMcb(mcb),
+                |mcb| assert!(matches!(remove(mcb, 0, 48), Ok(1))),
+                |mcb| truncate(mcb, 0),
+            ];
+            for empty in empty {
+                empty(list.base());
+                assert!(matches!(add(list.base(), 4, 100, 8), Ok(1)));
+                assert_eq!(list.sectors(), one);
+                // The room is taken: these need memory, and change nothing without it.
+                assert!(add(list.base(), 20, 300, 8).is_err());
+                assert!(add(list.base(), 12, 108, 8).is_err());
+                assert!(remove(list.base(), 6, 2).is_err());
+                assert!(split(list.base(), 6, 2).is_err());
+                assert_eq!(list.sectors(), one);
+            }
+            // The entry in the list's own room and others from the pool, then empty again.
+            pool::set_dry(false);
+            assert!(matches!(add(list.base(), 20, 300, 8), Ok(1)));
+            FsRtlResetBaseMcb(list.base());
+            pool::set_dry(true);
+            // Taken for a change that adds nothing, and still there afterwards.
+            assert!(matches!(split(list.base(), 6, 2), Ok(1)));
+            drop(list);
+            pool::set_dry(false);
+            let mut list = List::new();
+            pool::set_dry(true);
+            assert!(matches!(split(list.base(), 6, 2), Ok(1)));
+            assert!(matches!(add(list.base(), 4, 100, 8), Ok(1)));
+            assert_eq!(list.sectors(), one);
+            pool::set_dry(false);
+        }
+        assert_eq!(pool::live(), 0, "memory left behind");
     }
 
     #[test]
