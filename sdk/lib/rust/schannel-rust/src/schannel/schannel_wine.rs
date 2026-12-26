@@ -1221,8 +1221,7 @@ pub unsafe extern "system" fn schan_InitializeSecurityContextW(
         let mut idx: ::core::ffi::c_int = 0;
 
         // Before the input is looked at, as on Windows 11.
-        ctx = schan_get_object((*phContext).dwLower, SCHAN_HANDLE_CTX)
-            as *mut schan_context;
+        ctx = schan_get_object((*phContext).dwLower, SCHAN_HANDLE_CTX) as *mut schan_context;
         if ctx.is_null() {
             return SEC_E_INVALID_HANDLE;
         }
@@ -1271,7 +1270,6 @@ pub unsafe extern "system" fn schan_InitializeSecurityContextW(
         }
 
         TRACE!("Using expected_size %lu.\n", expected_size);
-
     }
 
     (*ctx).req_ctx_attr = fContextReq;
