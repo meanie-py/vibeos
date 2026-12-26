@@ -216,7 +216,7 @@ expand-rust 5
 explorer-rust 782
 explorer-sys 24
 extrac32-rust 8
-fastfat-rust 480
+fastfat-rust 495
 faultrep-rust 5
 fc-rust 55
 fdebug-rust 19
@@ -235,9 +235,10 @@ format-rust 8
 framebuf-rust 24
 framedyn-rust 353
 freeldr-cargo 2
-freeldr-rust 1063
+freeldr-rust 1070
 fs_rec-rust 41
-fsrtl-rust 218
+fsrtl-mcb-test 15
+fsrtl-rust 230
 fstub-rust 122
 fsutil-rust 34
 ftfd-rust 51
@@ -251,7 +252,7 @@ gendib-difftest 13
 generictable 51
 getopt-rust 16
 getuname-rust 2
-hal-rust 868
+hal-rust 871
 handle 6
 hdaudbus-rust 66
 hdwwiz-rust 21
@@ -465,7 +466,7 @@ ntkrnl-sys 832
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
-ntoskrnl-rust 2110
+ntoskrnl-rust 2109
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 41
 ntpow-difftest 1
@@ -509,6 +510,7 @@ powercfg-rust 49
 powrprof-rust 58
 prefix 4
 printui-rust 6
+process-heap-rust 17
 processr-rust 9
 profmap-rust 3
 progman-rust 70
@@ -744,7 +746,7 @@ wcwidth-rust 5
 wdfdriverentry-rust 16
 wdfldr-rust 79
 wdmaud-rust 88
-wdmaud_drv-rust 67
+wdmaud_drv-rust 77
 welcome-rust 25
 wer-rust 31
 wevtapi-rust 17
@@ -820,3 +822,4 @@ xinput9_1_0-rust 1
 xmllite-rust 278
 xolehlp-rust 60
 zipfldr-rust 533
+zlib-difftest 16

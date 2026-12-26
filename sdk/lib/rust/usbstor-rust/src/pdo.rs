@@ -44,14 +44,14 @@ const USB_STOR_TAG: u32 = 0x73627375;
 const IRP_MN_QUERY_CAPABILITIES: u8 = 0x09;
 const IRP_MN_QUERY_DEVICE_TEXT: u8 = 0x0C;
 const IRP_MN_QUERY_ID: u8 = 0x13;
-unsafe fn USBSTOR_GetDeviceType(InquiryData: PINQUIRYDATA) -> LPCSTR {
+fn USBSTOR_GetDeviceType(DeviceType: UCHAR) -> LPCSTR {
     const DIRECT_ACCESS_DEVICE: u32 = 0x00;
     const SEQUENTIAL_ACCESS_DEVICE: u32 = 0x01;
     const WRITE_ONCE_READ_MULTIPLE_DEVICE: u32 = 0x04;
     const READ_ONLY_DIRECT_ACCESS_DEVICE: u32 = 0x05;
     const OPTICAL_DEVICE: u32 = 0x07;
     const MEDIUM_CHANGER: u32 = 0x08;
-    match (*InquiryData).DeviceType() as u32 {
+    match DeviceType as u32 {
         DIRECT_ACCESS_DEVICE => return b"Disk\0".as_ptr() as LPCSTR,
         SEQUENTIAL_ACCESS_DEVICE => return b"Sequential\0".as_ptr() as LPCSTR,
         WRITE_ONCE_READ_MULTIPLE_DEVICE => return b"Worm\0".as_ptr() as LPCSTR,
@@ -61,8 +61,8 @@ unsafe fn USBSTOR_GetDeviceType(InquiryData: PINQUIRYDATA) -> LPCSTR {
         _ => return b"Other\0".as_ptr() as LPCSTR,
     }
 }
-unsafe fn USBSTOR_GetGenericType(InquiryData: PINQUIRYDATA) -> LPCSTR {
-    match (*InquiryData).DeviceType() as u32 {
+fn USBSTOR_GetGenericType(DeviceType: UCHAR) -> LPCSTR {
+    match DeviceType as u32 {
         DIRECT_ACCESS_DEVICE => return b"GenDisk\0".as_ptr() as LPCSTR,
         SEQUENTIAL_ACCESS_DEVICE => return b"GenSequential\0".as_ptr() as LPCSTR,
         WRITE_ONCE_READ_MULTIPLE_DEVICE => return b"GenWorm\0".as_ptr() as LPCSTR,
@@ -203,7 +203,7 @@ pub unsafe extern "C" fn USBSTOR_PdoHandleQueryDeviceId(
     DeviceExtension = (*DeviceObject).DeviceExtension as PPDO_DEVICE_EXTENSION;
     InquiryData = core::ptr::addr_of_mut!((*DeviceExtension).InquiryData) as PINQUIRYDATA;
 
-    DeviceType = USBSTOR_GetDeviceType(InquiryData);
+    DeviceType = USBSTOR_GetDeviceType((*InquiryData).DeviceType());
 
     // lets create device string
     Offset = sprintf(
@@ -380,8 +380,8 @@ pub unsafe extern "C" fn USBSTOR_PdoHandleQueryHardwareId(
     };
     InquiryData = core::ptr::addr_of_mut!((*PDODeviceExtension).InquiryData) as PINQUIRYDATA;
 
-    DeviceType = USBSTOR_GetDeviceType(InquiryData);
-    GenericType = USBSTOR_GetGenericType(InquiryData);
+    DeviceType = USBSTOR_GetDeviceType((*InquiryData).DeviceType());
+    GenericType = USBSTOR_GetGenericType((*InquiryData).DeviceType());
 
     if GenericType.is_null() {
         RtlAssert(
@@ -671,7 +671,8 @@ pub unsafe extern "C" fn USBSTOR_PdoHandleQueryCompatibleId(
     // ASSERT(FDODeviceExtension->DeviceDescriptor);
     let _ = &(*FDODeviceExtension).DeviceDescriptor;
     DeviceType = USBSTOR_GetDeviceType(
-        core::ptr::addr_of_mut!((*PDODeviceExtension).InquiryData) as PINQUIRYDATA,
+        (*(core::ptr::addr_of_mut!((*PDODeviceExtension).InquiryData) as PINQUIRYDATA))
+            .DeviceType(),
     );
 
     // format instance id

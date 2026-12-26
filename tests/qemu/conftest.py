@@ -10,6 +10,8 @@ from collections.abc import Iterator
 
 import pytest
 
+from tools.qemu_infra_compat import call
+
 from .cli import config as cli_config
 from .vm import PROJECT_DIR, QemuVM, get_arch_config, launch_with_retry, reap_orphan_qemus
 
@@ -140,6 +142,16 @@ def _ensure_clean_rust_build(arch: str) -> None:
         print("[pytest] arm64 ramdisk refreshed (boot.img re-staged)")
 
 
+def _shot_prefixes(config: pytest.Config) -> list[str]:
+    """The `shot_prefix` of each payload this session boots with."""
+    names = call(
+        "payload_select",
+        {"payload": config.getoption("--payload") or "", "doom": bool(config.getoption("--doom"))},
+    )
+    specs = [call("payload_load_spec", {"name": name}) for name in names]
+    return [p for spec in specs if (p := (spec.get("test") or {}).get("shot_prefix"))]
+
+
 @pytest.fixture(scope="session")
 def vm(
     arch: str, tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
@@ -169,6 +181,7 @@ def vm(
     # behind it, every net smoke fixture spent its 600 s timeout waiting (gate nOoRuG).
 
     config = get_arch_config(arch)
+    config.shot_prefixes = _shot_prefixes(request.config)
     work_dir = tmp_path_factory.mktemp(f"qemu-{arch}")
 
     # Honor the same layered launch-backend config the cli smoke path reads

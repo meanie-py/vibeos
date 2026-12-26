@@ -11,6 +11,94 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   The list now comes from windres itself (`rc_inputs.rs`), and one that cannot be read fails the build. The commit
   text has its own header, `revision.h`, so that a new commit builds only sysdm's resources again.
 
+- **A visible topmost dialog from a Startup-launched process never reaches the screen (CLOSED
+  2026-12-26, a late picture; found 2026-12-05 by research, `fontsel` on arm64).** `CreateDialogIndirectParamW`, then
+  `SetWindowPos(HWND_TOPMOST)`, `ShowWindow` twice and `SetForegroundWindow`: the dialog
+  reports visible, not iconic, at (232,200)-(568,371), and was foreground at first. But the
+  screenshot shows Notepad, inactive, drawn over it, and by the shot the foreground had moved
+  to another window (`20261205-001759-JHRnRp`). Owed: z-order and foreground handling in
+  win32k for TOPMOST popups.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** trace z-order and foreground changes for the fontsel dialog in win32k. **Done when:** a capture shows the topmost dialog above Notepad.
+  *Closed 2026-12-26: not a window bug, the picture was taken after the dialog had closed. The harness read a
+  payload's requests only after the boot wait, 30 s on arm64, and `fontsel` held its dialog for 10 s. In
+  `20261226-041935-bkIvGA` the picture was requested at serial line 2396, `fontsel` was done at 2702, and the
+  `cmd.exe` that covers the dialog's place was created at 2815. That run stands in for `20261205-001759-JHRnRp`,
+  whose own log was not checked. The harness now takes a picture when the guest asks, also during the boot wait (`aa1d920d3d4`);
+  one asked for before the boot marker has `-late` in its name and proves nothing. On `aa1d920d3d4`,
+  arm64 (`20261226-063948-vBuLdI`, `fontsel` PASS), the picture shows the dialog above Notepad.
+  The window order has its own payload now, `topmost`: 96 of 96 checks pass on Windows 11
+  (`20261226-043141-ZwBzoY`), arm64 (`20261226-045021-PJUxar`) and amd64 (`20261226-050354-f5WCEP`). Note: in an
+  earlier Windows 11 run (`20261226-042619-gubQ8r`) WS_EX_TOPMOST was missing once after SetWindowPos, unexplained.
+  The dialog's title bar is grey in vBuLdI; that may simply be correct, since setup opens a window at that moment.*
+- **x86 payload screenshots show a window that no longer exists (CLOSED 2026-12-26, the window did
+  exist; found 2026-12-04 by
+  research, `fontsel` payload).** On amd64 and i386, every `[X] shot` capture after first
+  boot shows the "Please wait... Installing devices" box and its taskbar button, with only
+  the tray clock redrawing. Yet `EnumWindows` on WinSta0\Default finds no such window, and the
+  probe's own dialog is visible and foreground at the moment of the shot (amd64
+  `20261204-225733-0rUki3`, i386 `20261204-234809-WyqMXz`). arm64 captures are live. Either
+  the box's region is never invalidated or redrawn after it is destroyed, or the x86
+  capture path reads a stale surface. Owed: tell those apart by painting on the screen DC,
+  as the fontsel probe now does, on x86.
+  **Owner:** none. **Plan:** this entry. **Next:** paint on the screen DC on x86 and compare it with the capture. **Done when:** x86 captures after first boot match what `EnumWindows` reports.
+  *Closed 2026-12-26: the window did exist. The probe looked before syssetup opened it. `CommonInstall`
+  (syssetup-rust `install.rs`) creates the thread that shows the box just before it starts PlugPlay, and `fontsel`
+  took "no box yet" for "gone". Two amd64 runs, both `fontsel` PASS with the picture taken when the guest asked:
+  in `20261226-052932-A3mdQO` (uncommitted tree) PlugPlay starts at serial line 2190, before the request at 2225,
+  and the box is in the picture, behind the dialog; in `20261226-064858-QV1SXg` (`aa1d920d3d4`) the request at 2346
+  comes before PlugPlay at 2377, and there is no box. The 32-bit `fontsel` on amd64 passes too
+  (`20261226-085901-VnWFqv`; its payload.yaml and build.sh were changed locally to take the i386 exe, not committed). For the
+  original runs this is inferred, since they no longer exist: the box stays up long after `fontsel` is done, so a late picture shows
+  it without the dialog. Pictures were late on x86: in amd64 appstorm `20261225-024813-EUds6P`,
+  `shot-01-notepad` was requested at line 7949, but its taskbar shows programs whose pictures were requested at
+  14414-15435. Payloads now wait for setup's own mark that it is finished (`tools/payloads/setupdone.h`,
+  `56d4ce282ee`).*
+- **The kernel's run list lost entries when memory was short (FIXED 2026-12-26: `5cbb06c506d`).**
+  `FsRtlAddLargeMcbEntry` and `FsRtlRemoveLargeMcbEntry` took runs out first, ignored a failed insert and
+  reported success; same in the C. The memory comes first now, and without it the list stays as it was and
+  STATUS_INSUFFICIENT_RESOURCES is raised. Test: `fsrtl-mcb-test` (check-tooling, `rust:fsrtl-mcb`), a pool
+  that runs dry at random; it fails without the reservation. Found beside it: a run joined the one behind
+  it without being its neighbour on the disk (`19a11c22730`), `FsRtlSplitLargeMcb` lost the lower half of the
+  run it cut (`5cbb06c506d`), and a lookup took n * n / 2 steps (`60350733ea7`); kmtest `FsRtlMcb` covers the first two, graded on
+  Windows 11 (`20261226-050455-uhFFmX`).
+- **Unplugging a USB disk while it is read crashes or hangs the guest. FIXED 2026-12-26 (smp-bringup, branch usbstor-remove).**
+  Payload `usbunplug`, amd64-bios, two CPUs: four readers on each of two USB disks, one of which is unplugged and
+  plugged in again eight times.
+  | Before (commit) | Run | Rounds survived | End |
+  |---|---|---|---|
+  | 532 | `20261226-035901-jO9HDj` | 8 | passed |
+  | 532 | `20261226-040602-e1ObB8` | 2 | hang |
+  | 532 | `20261226-043952-hmaJrH` | 1 | hang, one reader never came back |
+  | 532 | `20261226-041144-Q1gT6Z` | 0 | 0x1E in `ObfReferenceObject` |
+  | 532 | `20261226-041332-Ex4gni` | 1 | a disk stopped: the usbport list fault that 255177fe908 fixed, not this one |
+  | 0accb3fc0a3 | `20261226-023614-ALSkgL` | 2 | 0x1E, usbstor+0x23F6E (`queue_next_request`) |
+  | ab64fc9ab00 | `20261226-021928-x1Wt0F` | 1 | 0xA, ntkrnlmp+0x2742C (`ObfReferenceObject` from `IoQueueWorkItem`) |
+  | ab64fc9ab00 | `20261226-022109-vcpjE8` | 3 | 0x1E, usbstor+0x23F6E |
+
+  **Cause of the crashes:** `PiIrpSendRemoveCheckVpb` sends a disk's removal to the volume mounted on the disk. For
+  an open `\\.\PhysicalDriveN` that is a RAW volume, and RAW had no PnP handler. So classpnp never heard of the
+  removal and went on sending requests to a usbstor device that was being deleted, which gives both addresses
+  above. The two hangs were not traced on their own; neither came back in the nine boots
+  below. RAW now passes the requests on (fa108f41b1b). With that commit alone, three boots passed
+  (`20261226-045517-LJQQdV`, `20261226-045905-lwz2Bi`, `20261226-050041-n2tVZK`) and one crashed in
+  round 7 at ntkrnlmp+0xD8C53 (`IopFreeDeviceNode`, `20261226-045318-1TI3Pm`): an open handle keeps the disk's
+  device node alive after its parent's, and the parent pointer dangled (c48fc4ef032).
+  Fixed with it: usbstor's removal waits for each request's last use of the device (c0cd0c7cdc1); usbstor runs one request at a
+  time and completes each once (1895ed1273e); a walk through the device tree holds its nodes (907d018812b).
+  **Cancelled requests on a USB disk** (kmtest `IoUsbStorCancel`, payload `kmtest-usbcancel`; `usbcancel` for programs) had three faults:
+  usbport looked for the request past its last table (c8c312308f2, before: `20261226-052929-E56xFM`);
+  usbstor took the disk's PDO for the FDO, so its count of pending requests never went down and the disk
+  stopped answering (fc6cde4089a, before: `20261226-054134-Zd0Ssk`, `20261226-054547-KUMzv0`; 19,878 counted and
+  3 on the list in the memory image of `20261226-055402-ezSqP2`), and usbport did the same with a lock (4f1f1991d86, found by reading).
+  **After:** on 9262244f1f8, eight boots in a row with two CPUs and one with four passed all eight rounds, and classpnp got
+  its removal in each of the 72: `20261226-074607-LL5eT7`, `20261226-074933-FO30jK`, `20261226-075403-leHT9G`,
+  `20261226-075840-vXrlth`, `20261226-080341-uAn0d2`, `20261226-080655-HxlzEV`, `20261226-080827-ok5gSj`,
+  `20261226-081006-rvf0fh`; four CPUs `20261226-082114-DHsgDw`. Cancel test 17 of 17 on 3ccf11e6478 (`20261226-064625-Qg79He`), `usbcancel`
+  passed (`20261226-064225-Xfe4P3`: 33,576 reads, none lost or wrong). `usbremove` (unplugged idle, and with a FAT volume mounted) passed on 244e8e0c595
+  (`20261226-071608-NnZ3YI`). Ejecting is a separate open entry in the roadmap.
+  Eight more in a row passed on a9f092a3138: `20261226-092451-UWTFKb`, `20261226-093028-k02kji`, `20261226-093206-QNGg75`,
+  `20261226-093638-8Sd3Zc`, `20261226-093835-Dw68sf`, `20261226-094016-8gwMXX`, `20261226-094259-YB4uSc`, `20261226-094855-BZWa8j`.
+  On arm64 no boot got through all eight rounds, with or without the fix: see usbstorm in the roadmap.
 - **Process SPAWN and CRT TEARDOWN can wedge the whole guest. OPEN, and it probably subsumes
   several existing apitest quarantine entries** (2026-09-23). Nine quarantined subtests across
   three suites cluster on one theme rather than nine defects: `msvcrt_apitest` `system` /

@@ -4436,8 +4436,6 @@ unsafe extern "C" fn _SHGetUserShellFolderPath(rootKey: HKEY, hToken: HANDLE, us
     ) == 0
         && (dwType == REG_EXPAND_SZ || dwType == REG_SZ)
     {
-        let mut ret: LONG;
-
         *path.offset((dwPathLen as usize / core::mem::size_of::<WCHAR>()) as isize) = '\0' as WCHAR;
         if dwType == REG_EXPAND_SZ && *path.offset(0 as isize) == '%' as WCHAR {
             let mut szTemp: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
@@ -4448,7 +4446,9 @@ unsafe extern "C" fn _SHGetUserShellFolderPath(rootKey: HKEY, hToken: HANDLE, us
             }
             lstrcpynW(path, szTemp.as_ptr(), (MAX_PATH as i32));
         }
-        ret = RegSetValueExW(
+        // "Shell Folders" is a copy for old programs. An ordinary user may not write the one for
+        // everybody, and the path was found all the same. The C fails instead.
+        RegSetValueExW(
             shellFolderKey,
             value,
             0,
@@ -4456,11 +4456,7 @@ unsafe extern "C" fn _SHGetUserShellFolderPath(rootKey: HKEY, hToken: HANDLE, us
             path as LPBYTE,
             ((lstrlenW(path) + 1) as usize).wrapping_mul(core::mem::size_of::<WCHAR>()) as DWORD,
         );
-        if ret != (ERROR_SUCCESS as LONG) {
-            hr = HRESULT_FROM_WIN32(ret);
-        } else {
-            hr = S_OK;
-        }
+        hr = S_OK;
     } else {
         hr = E_FAIL;
     }
@@ -4750,18 +4746,14 @@ unsafe extern "C" fn _SHGetAllUsersProfilePath(dwFlags: DWORD, folder: BYTE, psz
     return hr;
 }
 unsafe extern "C" fn _SHOpenProfilesKey(pKey: PHKEY) -> HRESULT {
-    let mut lRet: LONG;
-    let mut disp: DWORD = 0;
-    lRet = RegCreateKeyExW(
+    // For reading: that is all a lookup needs and all an ordinary user gets. The C creates the
+    // key with KEY_ALL_ACCESS, so every folder below %USERPROFILE% failed for such a user.
+    let lRet: LONG = RegOpenKeyExW(
         HKEY_LOCAL_MACHINE,
         CPP_COM_WSTR_5A617BEA70D1.as_ptr() as LPCWSTR,
         0,
-        core::ptr::null_mut(),
-        0,
-        KEY_ALL_ACCESS as REGSAM,
-        core::ptr::null_mut(),
+        KEY_READ as REGSAM,
         pKey,
-        &mut disp,
     ) as LONG;
     return HRESULT_FROM_WIN32((lRet as core::ffi::c_ulong) as LONG);
 }
@@ -4788,20 +4780,8 @@ unsafe extern "C" fn _SHGetProfilesValue(profilesKey: HKEY, szValueName: LPCWSTR
         hr = S_OK;
     } else {
         lstrcpynW(szValue, szDefault, (MAX_PATH as i32));
-        lRet = RegSetValueExW(
-            profilesKey,
-            szValueName,
-            0,
-            REG_EXPAND_SZ,
-            szValue as LPBYTE,
-            (((lstrlenW(szValue) + 1) as usize)
-                * core::mem::size_of::<WCHAR>()) as DWORD,
-        ) as LONG;
-        if lRet != 0 {
-            hr = HRESULT_FROM_WIN32((lRet as core::ffi::c_ulong) as LONG);
-        } else {
-            hr = S_OK;
-        }
+        // The C also stores the default, which only an administrator can.
+        hr = S_OK;
     }
     hr
 }
@@ -4995,6 +4975,10 @@ unsafe extern "C" fn _SHExpandEnvironmentStrings(hToken: HANDLE, szSrc: LPCWSTR,
                 lstrcpyW(szTemp.as_mut_ptr(), szDest);
             }
         }
+    }
+
+    if !key.is_null() {
+        RegCloseKey(key);
     }
 
     TRACE!("returning 0x%08lx (input was %s, output is %s)\n", hr, debugstr_w(szSrc as *const WCHAR), debugstr_w(szDest as *const WCHAR));

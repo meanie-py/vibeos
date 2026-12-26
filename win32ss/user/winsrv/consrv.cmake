@@ -81,3 +81,14 @@ set_source_files_properties(${CONSRV_SOURCE} PROPERTIES COMPILE_OPTIONS "-fms-ex
 # consrv_rust_shim.c, has a Rust twin in consrv/shim.rs. winsrv-cargo never linked
 # libconsrv.a after the Axis B move, so the archive was built for nothing (2026-12-12).
 # The directory-level defines above stay: they still describe how consrv compiles.
+
+# Compiles nothing: consrv's C flags, for sdk/lib/rust/winsrv-sys/generate_bindings.sh to take
+# from build.ninja. EXCLUDE_FROM_ALL, and nothing links it.
+add_library(winsrv_bindgen_flags OBJECT EXCLUDE_FROM_ALL
+    ${REACTOS_SOURCE_DIR}/sdk/lib/rust/winsrv-sys/flags_probe.c)
+target_compile_definitions(winsrv_bindgen_flags PRIVATE UNICODE _UNICODE)
+if(ARCH STREQUAL "arm64")
+    target_compile_definitions(winsrv_bindgen_flags PRIVATE SERIALTERM_COMPILE)
+endif()
+target_link_libraries(winsrv_bindgen_flags PRIVATE pseh)
+add_dependencies(winsrv_bindgen_flags psdk)

@@ -7,7 +7,7 @@ that fail to compile if a bindgen struct ever drifts from the C layout
 (the FFI-correctness guard required before translation begins).
 
 Mirrors ntkrnl-sys/verify_sizes.py but: (1) lifts DEFINES/INCLUDES/
-FLAGS from build-<arch>/build.ninja's csrsrv rule + the extra -I dirs,
+FLAGS from flags_probe.c's rule in build-<arch>/build.ninja + the extra -I dirs,
 exactly like generate_bindings.sh (no rot-prone hardcoded include
 list / toolchain path); (2) #include "wrapper.h" so the C TU sees the
 identical type set bindgen saw; (3) one module (`nt`), no hand-written
@@ -34,9 +34,8 @@ BUILD_ROOT = Path(os.environ.get("VIBEOS_BUILD_ROOT", str(SRC)))
 RES = BUILD_ROOT / ".build-tools/llvm-mingw/lib/clang/19/include"
 CLANG = BUILD_ROOT / ".build-tools/llvm-mingw/bin/clang"
 WRAPPER = SCRIPT_DIR / "wrapper.h"
-# A TU still COMPILED as C (the module's own .c went to Rust when it was flipped, and a
-# rule that matches nothing used to leave clang with no -I/-D and exit 0 having verified nothing).
-NINJA_RULE = "subsystems/csr/csrlib/CMakeFiles/csrlib.dir/csrlib_rust_stub.c.obj:"
+# The never-built compile that generate_bindings.sh takes its flags from too.
+NINJA_RULE = "ntdll-sys/flags_probe.c.obj:"
 
 ARCHS = [
     {"name": "i386",  "target": "i686-pc-windows-gnu",    "out": "size_check_i386.rs",  "rs": "bindgen_i386.rs"},

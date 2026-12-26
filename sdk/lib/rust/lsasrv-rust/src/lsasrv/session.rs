@@ -91,8 +91,7 @@ pub unsafe extern "C" fn LsapSetLogonSessionData(
     // TRACE("LogonType %lu\n", LogonType);
     TRACE!(b"LogonType %lu\n\0".as_ptr() as *const u8 as *const i8, LogonType);
 
-    // The session stays listed when this fails, and LsapDeleteLogonSession frees its buffers, so
-    // the failure paths below clear each one they free.
+    // The session stays listed when this fails, so the failure paths below leave empty strings.
     (*Session).LogonType = LogonType;
 
     // RtlValidateUnicodeString accepts NULL, but both names are read below.
@@ -127,10 +126,7 @@ pub unsafe extern "C" fn LsapSetLogonSessionData(
     Status = RtlValidateUnicodeString(0u32, LogonDomain as PCUNICODE_STRING);
     if !(Status >= 0) {
         // Cleanup and fail
-        if !(*Session).UserName.Buffer.is_null() {
-            RtlFreeHeap(RtlGetProcessHeap(), 0, (*Session).UserName.Buffer as PVOID);
-            (*Session).UserName.Buffer = core::ptr::null_mut();
-        }
+        RtlFreeUnicodeString(&raw mut (*Session).UserName);
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -145,10 +141,7 @@ pub unsafe extern "C" fn LsapSetLogonSessionData(
         ) as PWSTR;
         if (*Session).LogonDomain.Buffer.is_null() {
             // Cleanup and fail
-            if !(*Session).UserName.Buffer.is_null() {
-                RtlFreeHeap(RtlGetProcessHeap(), 0, (*Session).UserName.Buffer as PVOID);
-                (*Session).UserName.Buffer = core::ptr::null_mut();
-            }
+            RtlFreeUnicodeString(&raw mut (*Session).UserName);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
         (*Session).LogonDomain.Length = (*LogonDomain).Length;
@@ -174,14 +167,8 @@ pub unsafe extern "C" fn LsapSetLogonSessionData(
     ) as PSID;
     if (*Session).Sid.is_null() {
         // Cleanup and fail
-        if !(*Session).LogonDomain.Buffer.is_null() {
-            RtlFreeHeap(RtlGetProcessHeap(), 0, (*Session).LogonDomain.Buffer as PVOID);
-            (*Session).LogonDomain.Buffer = core::ptr::null_mut();
-        }
-        if !(*Session).UserName.Buffer.is_null() {
-            RtlFreeHeap(RtlGetProcessHeap(), 0, (*Session).UserName.Buffer as PVOID);
-            (*Session).UserName.Buffer = core::ptr::null_mut();
-        }
+        RtlFreeUnicodeString(&raw mut (*Session).LogonDomain);
+        RtlFreeUnicodeString(&raw mut (*Session).UserName);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
     core::ptr::copy_nonoverlapping(
