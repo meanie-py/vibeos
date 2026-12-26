@@ -341,7 +341,10 @@ unsafe fn line_ends_at(dc: PDC, x: i32, y: i32) {
     (*pdcattr).ptlCurrent.x = x;
     (*pdcattr).ptlCurrent.y = y;
     (*pdcattr).ptfxCurrent = (*pdcattr).ptlCurrent;
-    CoordLPtoDP(dc, core::ptr::addr_of_mut!((*pdcattr).ptfxCurrent) as LPPOINT);
+    CoordLPtoDP(
+        dc,
+        core::ptr::addr_of_mut!((*pdcattr).ptfxCurrent) as LPPOINT,
+    );
     (*pdcattr).ulDirty_ &= !(DIRTY_PTLCURRENT | DIRTY_PTFXCURRENT | DIRTY_STYLESTATE);
 }
 

@@ -65,7 +65,12 @@ pub(crate) unsafe fn apply_device_to_world(matrix: PMATRIX, points: LPPOINT, cou
 
 /// INTERNAL_APPLY_MATRIX, the crate's one copy; `to_long` rounds a coordinate.
 #[inline(always)]
-unsafe fn apply_matrix(matrix: PMATRIX, points: LPPOINT, count: INT, to_long: unsafe fn(FLOATOBJ, *mut i32) -> bool) -> BOOL {
+unsafe fn apply_matrix(
+    matrix: PMATRIX,
+    points: LPPOINT,
+    count: INT,
+    to_long: unsafe fn(FLOATOBJ, *mut i32) -> bool,
+) -> BOOL {
     let mut count = count as u32;
     while count != 0 {
         count -= 1;
@@ -84,9 +89,16 @@ unsafe fn apply_matrix(matrix: PMATRIX, points: LPPOINT, count: INT, to_long: un
         tmp = (*matrix).efM12;
         FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).x);
         FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efDy));
-        if !to_long(x, core::ptr::addr_of_mut!((*p).x)) { return FALSE as BOOL; }
-        if !to_long(y, core::ptr::addr_of_mut!((*p).y)) { return FALSE as BOOL; }
+        FLOATOBJ_Add(
+            core::ptr::addr_of_mut!(y),
+            core::ptr::addr_of_mut!((*matrix).efDy),
+        );
+        if !to_long(x, core::ptr::addr_of_mut!((*p).x)) {
+            return FALSE as BOOL;
+        }
+        if !to_long(y, core::ptr::addr_of_mut!((*p).y)) {
+            return FALSE as BOOL;
+        }
     }
     TRUE as BOOL
 }
@@ -3485,13 +3497,21 @@ pub unsafe extern "system" fn NtGdiGetDCPoint(
 /// coord.h `INTERNAL_LPTODP`: the world-to-device matrix as it stands (no update).
 #[inline(always)]
 pub(crate) unsafe fn INTERNAL_LPTODP(dc: PDC, points: LPPOINT, count: u32) -> u8 {
-    apply_world_to_device(core::ptr::addr_of_mut!((*(*dc).pdcattr).mxWorldToDevice), points, count as INT) as u8
+    apply_world_to_device(
+        core::ptr::addr_of_mut!((*(*dc).pdcattr).mxWorldToDevice),
+        points,
+        count as INT,
+    ) as u8
 }
 
 /// coord.h `INTERNAL_DPTOLP`.
 #[inline(always)]
 pub(crate) unsafe fn INTERNAL_DPTOLP(dc: PDC, points: LPPOINT, count: u32) -> u8 {
-    apply_device_to_world(core::ptr::addr_of_mut!((*(*dc).pdcattr).mxDeviceToWorld), points, count as INT) as u8
+    apply_device_to_world(
+        core::ptr::addr_of_mut!((*(*dc).pdcattr).mxDeviceToWorld),
+        points,
+        count as INT,
+    ) as u8
 }
 
 /// coord.h `IntLPtoDP`: refresh the world-to-device xform, then apply it.

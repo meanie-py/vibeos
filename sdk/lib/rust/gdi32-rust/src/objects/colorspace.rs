@@ -2,8 +2,8 @@
 //
 // NEEDS-IMPORT: SetLastError — kernel32 WINAPI; declared extern "system" below.
 
-use win32k_sys::win32k::*;
 use crate::gdihelp::*;
+use win32k_sys::win32k::*;
 
 // win32k_sys's FALSE/TRUE are bindgen u32 (#define), but BOOL is i32 — shadow with a
 // BOOL-typed local so `return FALSE` type-checks against the i32 BOOL returns.
@@ -26,8 +26,11 @@ extern "system" {
 unsafe fn log_color_space(hcs: HCOLORSPACE) -> Option<LOGCOLORSPACEW> {
     let size = core::mem::size_of::<LOGCOLORSPACEW>() as INT;
     let mut lcs: LOGCOLORSPACEW = core::mem::zeroed();
-    let is_color_space = GDI_HANDLE_GET_TYPE(hcs as HGDIOBJ) as u32 == GDI_OBJECT_TYPE_COLORSPACE as u32;
-    if is_color_space && NtGdiExtGetObjectW(hcs as _, size, core::ptr::addr_of_mut!(lcs) as LPVOID) == size {
+    let is_color_space =
+        GDI_HANDLE_GET_TYPE(hcs as HGDIOBJ) as u32 == GDI_OBJECT_TYPE_COLORSPACE as u32;
+    if is_color_space
+        && NtGdiExtGetObjectW(hcs as _, size, core::ptr::addr_of_mut!(lcs) as LPVOID) == size
+    {
         return Some(lcs);
     }
     SetLastError(ERROR_INVALID_PARAMETER);
@@ -61,7 +64,11 @@ pub unsafe extern "system" fn GetLogColorSpaceA(
     lcsa.lcsGammaRed = lcs.lcsGammaRed;
     lcsa.lcsGammaGreen = lcs.lcsGammaGreen;
     lcsa.lcsGammaBlue = lcs.lcsGammaBlue;
-    let len = lcs.lcsFilename.iter().position(|&c| c == 0).unwrap_or(lcs.lcsFilename.len());
+    let len = lcs
+        .lcsFilename
+        .iter()
+        .position(|&c| c == 0)
+        .unwrap_or(lcs.lcsFilename.len());
     // The last byte stays 0.
     RtlUnicodeToMultiByteN(
         lcsa.lcsFilename.as_mut_ptr(),

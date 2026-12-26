@@ -1,9 +1,9 @@
-use win32k_sys::win32k::*;
-use core::ffi::c_void;
 use crate::brushbody::pbrushbody;
-use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
-use ntkrnl_sys::base::STATUS_SUCCESS;
 use crate::rect::RECTL_vSetRect;
+use core::ffi::c_void;
+use ntkrnl_sys::base::STATUS_SUCCESS;
+use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use win32k_sys::win32k::*;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 
@@ -80,7 +80,11 @@ unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, n: usize) {
 #[inline(always)]
 unsafe fn IntLPtoDP(pdc: PDC, points: PPOINT, count: i32) -> BOOL {
     DC_vUpdateWorldToDevice(pdc);
-    crate::coord::apply_world_to_device(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX, points as LPPOINT, count as INT)
+    crate::coord::apply_world_to_device(
+        core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX,
+        points as LPPOINT,
+        count as INT,
+    )
 }
 
 // ---- file-scope preamble (translated) ----

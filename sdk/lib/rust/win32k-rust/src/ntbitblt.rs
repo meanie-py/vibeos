@@ -2040,7 +2040,11 @@ pub unsafe extern "system" fn NtGdiInvertRgn(hdc: HDC, hrgn: HRGN) -> BOOL {
 /// Whether a device point, relative to the DC's origin, lies on the DC's surface and inside its
 /// clipping region. The regions are up to date after a blit.
 unsafe fn is_drawable_point(pdc: PDC, pt: POINTL) -> bool {
-    let rgn = if !(*pdc).prgnRao.is_null() { (*pdc).prgnRao } else { (*pdc).prgnVis };
+    let rgn = if !(*pdc).prgnRao.is_null() {
+        (*pdc).prgnRao
+    } else {
+        (*pdc).prgnVis
+    };
     if !rgn.is_null() && crate::region::REGION_PtInRegion(rgn, pt.x, pt.y) == 0 {
         return false;
     }
@@ -2108,7 +2112,8 @@ pub unsafe extern "system" fn NtGdiSetPixel(
     /* Call the internal function */
     let mut pt = POINTL { x, y };
     w32r_IntLPtoDP(pdc, core::ptr::addr_of_mut!(pt) as _, 1);
-    bResult = (IntPatBlt(pdc, x, y, 1, 1, PATCOPY, pebo) != 0 && is_drawable_point(pdc, pt)) as BOOL;
+    bResult =
+        (IntPatBlt(pdc, x, y, 1, 1, PATCOPY, pebo) != 0 && is_drawable_point(pdc, pt)) as BOOL;
 
     /* Restore old text brush color and dirty flags */
     EBRUSHOBJ_iSetSolidColor(pebo, iOldColor);

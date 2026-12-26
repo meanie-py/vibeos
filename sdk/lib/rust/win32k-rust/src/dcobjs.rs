@@ -390,11 +390,18 @@ pub unsafe extern "system" fn NtGdiSelectBrush(
     (*(*pDC.raw()).pdcattr).hbrush = hBrush as _;
     DC_vUpdateFillBrush(pDC.raw());
     // The update keeps the old brush when the handle isn't a brush.
-    let is_selected = same_gdi_handle((*(*pDC.raw()).dclevel.pbrFill).BaseObject.hHmgr, hBrush as _);
+    let is_selected = same_gdi_handle(
+        (*(*pDC.raw()).dclevel.pbrFill).BaseObject.hHmgr,
+        hBrush as _,
+    );
 
     drop(pDC);
 
-    if is_selected { hOrgBrush } else { core::ptr::null_mut() }
+    if is_selected {
+        hOrgBrush
+    } else {
+        core::ptr::null_mut()
+    }
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiSelectPen(
@@ -419,7 +426,11 @@ pub unsafe extern "system" fn NtGdiSelectPen(
 
     drop(pDC);
 
-    if is_selected { hOrgPen } else { core::ptr::null_mut() }
+    if is_selected {
+        hOrgPen
+    } else {
+        core::ptr::null_mut()
+    }
 }
 
 #[no_mangle]

@@ -1,5 +1,6 @@
 use crate::dcselect::{
-    release_bitmap, DC_vSelectColorSpace, DC_vSelectFillBrush, DC_vSelectLineBrush, DC_vSelectPalette, DC_vSelectSurface,
+    release_bitmap, DC_vSelectColorSpace, DC_vSelectFillBrush, DC_vSelectLineBrush,
+    DC_vSelectPalette, DC_vSelectSurface,
 };
 use win32k_sys::win32k::*;
 

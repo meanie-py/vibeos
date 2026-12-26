@@ -1772,13 +1772,18 @@ unsafe fn transform_region(prgn: PREGION, pmx: PMATRIX) -> BOOL {
     // One allocation for everything the outline needs, per rectangle: four corners, four points,
     // two sides and a count.
     let n = count as usize;
-    let each = 4 * (core::mem::size_of::<Corner>() + core::mem::size_of::<POINT>()) + 3 * core::mem::size_of::<u32>();
-    let Some(size) = n.checked_mul(each).filter(|&size| size <= i32::MAX as usize) else {
+    let each = 4 * (core::mem::size_of::<Corner>() + core::mem::size_of::<POINT>())
+        + 3 * core::mem::size_of::<u32>();
+    let Some(size) = n
+        .checked_mul(each)
+        .filter(|&size| size <= i32::MAX as usize)
+    else {
         return 0;
     };
     let memory = ExAllocatePoolWithTag(PagedPool, size as SIZE_T, TAG_REGION) as *mut Corner;
     // SAFETY: a fresh allocation that nothing else frees.
-    let Some(memory) = kernel_safety::PoolBuffer::adopt(memory, TAG_REGION, ExFreePoolWithTag) else {
+    let Some(memory) = kernel_safety::PoolBuffer::adopt(memory, TAG_REGION, ExFreePoolWithTag)
+    else {
         return 0;
     };
     let corners = memory.as_ptr();
@@ -1823,7 +1828,13 @@ fn trace_outline(
     points: &mut [POINT],
     counts: &mut [u32],
 ) -> usize {
-    let side = |s: usize| if s % 2 == 0 { rects[s / 2].left } else { rects[s / 2].right };
+    let side = |s: usize| {
+        if s % 2 == 0 {
+            rects[s / 2].left
+        } else {
+            rects[s / 2].right
+        }
+    };
     let band_end = |from: usize| {
         let same = |r: &&RECTL| r.top == rects[from].top;
         from + rects[from..].iter().take_while(same).count()
@@ -1835,11 +1846,16 @@ fn trace_outline(
     let mut upper = 0..0;
     loop {
         let start = upper.end;
-        let next = if start < rects.len() { start..band_end(start) } else { start..start };
+        let next = if start < rects.len() {
+            start..band_end(start)
+        } else {
+            start..start
+        };
         if upper.is_empty() && next.is_empty() {
             break;
         }
-        let touch = !upper.is_empty() && !next.is_empty() && rects[upper.start].bottom == rects[start].top;
+        let touch =
+            !upper.is_empty() && !next.is_empty() && rects[upper.start].bottom == rects[start].top;
         let lines = if touch || upper.is_empty() || next.is_empty() {
             [(upper.clone(), next.clone()), (0..0, 0..0)]
         } else {
@@ -1869,7 +1885,11 @@ fn trace_outline(
                 let corner = used as u32;
                 let from_above = more_a && (!more_b || key(a) < key(b));
                 let s = if from_above { a } else { b };
-                corners[used] = Corner { at: POINT { x: side(s), y }, across: 0, along: 0 };
+                corners[used] = Corner {
+                    at: POINT { x: side(s), y },
+                    across: 0,
+                    along: 0,
+                };
                 if from_above {
                     corners[used].along = sides[a];
                     corners[sides[a] as usize].along = corner;
@@ -3156,7 +3176,12 @@ unsafe fn REGION_PtsToRegion(
             }
         }
         // SAFETY: at most one rectangle per span, and the buffer has room for all of them.
-        *rects.add(count) = RECTL { left: from.x, top: from.y, right: to.x, bottom: from.y + 1 };
+        *rects.add(count) = RECTL {
+            left: from.x,
+            top: from.y,
+            right: to.x,
+            bottom: from.y + 1,
+        };
         count += 1;
     }
     (_, count) = REGION_close_row(rects, above, band, count);
@@ -3183,7 +3208,12 @@ unsafe fn REGION_PtsToRegion(
 
 /// Ends the row `band..count`: it extends the band `above..band` when it continues it.
 /// Returns the start of the lowest band and the number of rectangles.
-unsafe fn REGION_close_row(rects: *mut RECTL, above: usize, band: usize, count: usize) -> (usize, usize) {
+unsafe fn REGION_close_row(
+    rects: *mut RECTL,
+    above: usize,
+    band: usize,
+    count: usize,
+) -> (usize, usize) {
     let width = count - band;
     let continues = width != 0
         && band - above == width
@@ -3520,7 +3550,7 @@ unsafe extern "fastcall" fn REGION_SetPolyPolygonRgn(
         }
     }
 
-    bResult = REGION_PtsToRegion(numFullPtBlocks as INT, iPts, &mut FirstPtBlock, prgn);
+        bResult = REGION_PtsToRegion(numFullPtBlocks as INT, iPts, &mut FirstPtBlock, prgn);
     }
 
     {
@@ -3752,7 +3782,7 @@ unsafe extern "C" fn REGION_SetPolyPolygonRgn(
         }
     }
 
-    bResult = REGION_PtsToRegion(numFullPtBlocks as INT, iPts, &mut FirstPtBlock, prgn);
+        bResult = REGION_PtsToRegion(numFullPtBlocks as INT, iPts, &mut FirstPtBlock, prgn);
     }
 
     {
@@ -4170,9 +4200,12 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
         return core::ptr::null_mut();
     }
 
-    if ((Count as u64) < core::mem::size_of::<RGNDATAHEADER>() as u64 + nCount as u64 * core::mem::size_of::<RECT>() as u64) ||
-       (iType != RDH_RECTANGLES) ||
-       (dwSize != core::mem::size_of::<RGNDATAHEADER>() as u32) {
+    if ((Count as u64)
+        < core::mem::size_of::<RGNDATAHEADER>() as u64
+            + nCount as u64 * core::mem::size_of::<RECT>() as u64)
+        || (iType != RDH_RECTANGLES)
+        || (dwSize != core::mem::size_of::<RGNDATAHEADER>() as u32)
+    {
         return core::ptr::null_mut();
     }
 
@@ -4251,7 +4284,9 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
             };
 
             if ret != DDI_ERROR {
-                if (*Region).rdh.nCount == 0 || REGION_bXformRgn(Region, core::ptr::addr_of_mut!(matrix)) != 0 {
+                if (*Region).rdh.nCount == 0
+                    || REGION_bXformRgn(Region, core::ptr::addr_of_mut!(matrix)) != 0
+                {
                     Status = STATUS_SUCCESS;
                 }
             }
@@ -4314,9 +4349,12 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
         return core::ptr::null_mut();
     }
 
-    if ((Count as u64) < core::mem::size_of::<RGNDATAHEADER>() as u64 + nCount as u64 * core::mem::size_of::<RECT>() as u64) ||
-       (iType != RDH_RECTANGLES) ||
-       (dwSize != core::mem::size_of::<RGNDATAHEADER>() as u32) {
+    if ((Count as u64)
+        < core::mem::size_of::<RGNDATAHEADER>() as u64
+            + nCount as u64 * core::mem::size_of::<RECT>() as u64)
+        || (iType != RDH_RECTANGLES)
+        || (dwSize != core::mem::size_of::<RGNDATAHEADER>() as u32)
+    {
         return core::ptr::null_mut();
     }
 
@@ -4395,7 +4433,9 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
             };
 
             if ret != DDI_ERROR {
-                if (*Region).rdh.nCount == 0 || REGION_bXformRgn(Region, core::ptr::addr_of_mut!(matrix)) != 0 {
+                if (*Region).rdh.nCount == 0
+                    || REGION_bXformRgn(Region, core::ptr::addr_of_mut!(matrix)) != 0
+                {
                     Status = STATUS_SUCCESS;
                 }
             }

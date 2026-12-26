@@ -1,5 +1,6 @@
 use crate::dcselect::{
-    DC_vSelectColorSpace, DC_vSelectFillBrush, DC_vSelectLineBrush, DC_vSelectPalette, DC_vSelectSurface,
+    DC_vSelectColorSpace, DC_vSelectFillBrush, DC_vSelectLineBrush, DC_vSelectPalette,
+    DC_vSelectSurface,
 };
 use core::ffi::c_void;
 use ntkrnl_sys::ddk::RtlEqualUnicodeString;

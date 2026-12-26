@@ -288,7 +288,8 @@ pub unsafe extern "fastcall" fn MX_IsInvertible(pmx: PMATRIX) -> BOOL {
 #[no_mangle]
 pub unsafe extern "C" fn MX_IsInvertible(pmx: PMATRIX) -> BOOL {
     // In f64: the product of two small factors is 0 in f32.
-    let [m11, m12, m21, m22] = [(*pmx).efM11, (*pmx).efM12, (*pmx).efM21, (*pmx).efM22].map(f64::from);
+    let [m11, m12, m21, m22] =
+        [(*pmx).efM11, (*pmx).efM12, (*pmx).efM21, (*pmx).efM22].map(f64::from);
     (m11 * m22 - m12 * m21 != 0.0) as BOOL
 }
 

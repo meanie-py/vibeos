@@ -1,10 +1,13 @@
-use win32k_sys::win32k::*;
-use ntkrnl_sys::ddk::{ZwMapViewOfSection, ZwQuerySystemInformation, ZwUnmapViewOfSection, ExAllocatePoolWithTag, ExFreePoolWithTag};
-use ntkrnl_sys::base::STATUS_SUCCESS;
-use core::ffi::c_void;
-use crate::surface::gajBitsPerFormat;
 use crate::dib_helpers::abs;
 use crate::rect::RECTL_vSetRect;
+use crate::surface::gajBitsPerFormat;
+use core::ffi::c_void;
+use ntkrnl_sys::base::STATUS_SUCCESS;
+use ntkrnl_sys::ddk::{
+    ExAllocatePoolWithTag, ExFreePoolWithTag, ZwMapViewOfSection, ZwQuerySystemInformation,
+    ZwUnmapViewOfSection,
+};
+use win32k_sys::win32k::*;
 
 // File-local, matching copy.rs / safe_user_io.rs in this crate.
 const STATUS_ACCESS_VIOLATION: NTSTATUS = 0xC0000005_u32 as NTSTATUS;
@@ -30,9 +33,14 @@ const TAG_GBMI: u32 = u32::from_le_bytes(*b"GBmi");
 #[inline(always)] unsafe fn PALETTE_ShareUnlockPalette(p: PPALETTE) { GDIOBJ_vDereferenceObject(core::ptr::addr_of_mut!((*p).BaseObject)); }
 #[inline(always)] unsafe fn PALETTE_UnlockPalette(p: PPALETTE) { GDIOBJ_vUnlockObject(p as POBJ); }
 // IntLPtoDP (coord.h static inline) + INTERNAL_APPLY_MATRIX (FORCEINLINE) — no symbols; mirror dcutil.rs.
-#[inline(always)] unsafe fn IntLPtoDP(pdc: PDC, ppt: *mut POINTL, count: u32) -> BOOL {
+#[inline(always)]
+unsafe fn IntLPtoDP(pdc: PDC, ppt: *mut POINTL, count: u32) -> BOOL {
     DC_vUpdateWorldToDevice(pdc);
-    crate::coord::apply_world_to_device(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX, ppt as LPPOINT, count as INT)
+    crate::coord::apply_world_to_device(
+        core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX,
+        ppt as LPPOINT,
+        count as INT,
+    )
 }
 
 // more macro/FORCEINLINE helpers
@@ -1926,7 +1934,9 @@ pub unsafe extern "system" fn GreCreateDIBitmapInternal(
 /// The size of a BITMAPINFO for NtGdiCreateDIBSection: the header, its masks when they aren't part
 /// of it, and the colour table, which only bitmaps of up to 8 bits per pixel have.
 fn section_header_size(header: &BITMAPINFOHEADER, usage: u32) -> u32 {
-    let masks = if header.biCompression == BI_BITFIELDS && header.biSize as usize == core::mem::size_of::<BITMAPINFOHEADER>() {
+    let masks = if header.biCompression == BI_BITFIELDS
+        && header.biSize as usize == core::mem::size_of::<BITMAPINFOHEADER>()
+    {
         3 * core::mem::size_of::<u32>() as u32
     } else {
         0
@@ -2016,7 +2026,8 @@ pub unsafe extern "system" fn NtGdiCreateDIBSection(
     // Windows refuses other header sizes without an error code. The sizes let through hold every
     // field that DIB_BitmapInfoSize reads.
     let is_core = biSize as usize == core::mem::size_of::<BITMAPCOREHEADER>();
-    if !is_core && ((biSize as usize) < core::mem::size_of::<BITMAPINFOHEADER>() || biSize % 4 != 0) {
+    if !is_core && ((biSize as usize) < core::mem::size_of::<BITMAPINFOHEADER>() || biSize % 4 != 0)
+    {
         return core::ptr::null_mut();
     }
     if NT_SUCCESS(Status) {
@@ -2110,7 +2121,11 @@ pub unsafe extern "system" fn NtGdiCreateDIBSection(
     }
 
     // Without a usable DC the bitmap is made for the display.
-    let mut dc: *mut DC = if hDC.is_null() { core::ptr::null_mut() } else { DC_LockDc(hDC) };
+    let mut dc: *mut DC = if hDC.is_null() {
+        core::ptr::null_mut()
+    } else {
+        DC_LockDc(hDC)
+    };
     if dc.is_null() {
         hDC = NtGdiCreateCompatibleDC(core::ptr::null_mut());
         bDesktopDC = 1;
@@ -2286,7 +2301,11 @@ pub unsafe extern "system" fn DIB_CreateDIBSection(
         (*bmp).dwOffset = offset;
         (*bmp).flags = API_BITMAP;
         // Only a colour table has important colours.
-        (*bmp).biClrImportant = if (*bi).biBitCount <= 8 { (*bi).biClrImportant } else { 0 };
+        (*bmp).biClrImportant = if (*bi).biBitCount <= 8 {
+            (*bi).biClrImportant
+        } else {
+            0
+        };
 
         ppalDIB = CreateDIBPalette(bmi, dc, usage);
     }

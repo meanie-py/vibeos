@@ -1,6 +1,6 @@
-use win32k_sys::win32k::*;
-use core::ffi::c_void;
 use crate::brushbody::pbrushbody;
+use core::ffi::c_void;
+use win32k_sys::win32k::*;
 
 // KeSave/RestoreFloatingPointState: imported from ntoskrnl on i386, FORCEINLINE no-ops on
 // amd64 and arm64 (the C never reaches amd64's KxSave export). ntkrnl-sys ports that split once.
