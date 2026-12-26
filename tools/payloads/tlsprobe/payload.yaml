@@ -1,0 +1,36 @@
+# tlsprobe — thread-local data (a PE TLS directory) of a DLL loaded and unloaded at runtime.
+# The programs are the chrome payload's; this one needs no Chrome and adds the 32-bit pair,
+# which runs under WoW64 against the 32-bit ntdll. Windows' answers: ../chrome/tlsprobe.win11.txt.
+#   tools/payloads/tlsprobe/build.sh amd64
+#   VIBEOS_PAYLOAD=tlsprobe ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload tlsprobe --smp 4
+name: tlsprobe
+description: a DLL's thread-local data across load, unload, reload and under load
+arches: [amd64]
+build_hint: "tools/payloads/tlsprobe/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/tlsprobe/suites.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/tlsprobe/skip.txt
+    dest: bin/apitest-skip.txt
+  # The probe copies its DLL to %TEMP%, which has to be writable.
+  - src: tools/payloads/tlsprobe/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: tools/payloads/tlsprobe/tlsprobe-amd64.exe
+    dest: bin/tlsprobe/tlsprobe.exe
+  - src: tools/payloads/tlsprobe/tlsdll-amd64.dll
+    dest: bin/tlsprobe/tlsdll.dll
+  - src: tools/payloads/tlsprobe/tlsprobe-i386.exe
+    dest: bin/tlsprobe32/tlsprobe.exe
+  - src: tools/payloads/tlsprobe/tlsdll-i386.dll
+    dest: bin/tlsprobe32/tlsdll.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_idle_secs: 300
+  launch_drain_secs: 900
+  quiet: true

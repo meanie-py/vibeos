@@ -2,8 +2,9 @@
 // and writes through `static mut` are expected and intentional.
 #![allow(static_mut_refs)]
 
-use ntdll_sys::nt::*;
 use super::resources::{name_capacity, HeapBlock, LoaderLock};
+use super::RtlGetProcessHeap;
+use ntdll_sys::nt::*;
 
 // ===========================================================================
 // Prelude — ntdllp.h / ntstatus.h / intrin surface absent from the ntdll-sys
@@ -57,12 +58,6 @@ unsafe fn RtlInitEmptyUnicodeString(s: *mut UNICODE_STRING, buffer: PWSTR, buffe
     (*s).Length = 0;
     (*s).MaximumLength = buffer_size;
     (*s).Buffer = buffer;
-}
-
-/// `RtlGetProcessHeap` — FORCEINLINE in rtlfuncs.h (no exported symbol).
-#[inline(always)]
-unsafe fn RtlGetProcessHeap() -> PVOID {
-    (*NtCurrentPeb()).ProcessHeap
 }
 
 // Interlocked intrinsic (not in the ntdll-sys surface). LONG-keyed.
