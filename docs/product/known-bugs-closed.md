@@ -2,6 +2,29 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **arm64 netprobe: wininet's HTTP fetches stall on a TDI timeout (REGRESSION, FIXED 2026-12-26: `63062071b75`;
+  found 2026-10-11).** netprobe passed on all three arches on 2026-10-04 (c3344edcee7). On
+  master 02f758b050b, arm64 gets through DNS, TCP connect, the root store and the ISRG chain
+  (`error=0x0`), then `[NETSTACK] TDI op timed out - IRP still pending` and `TDI server: LISTEN
+  did not complete 0xc00000b5`, and `[NETPROBE] done` never prints
+  (`/tmp/vibeos-cli/20261011-201305-fesp_tnx-smoke-arm64`). With the 64-commit upstream merge
+  on top it reaches `https ... status 200` and stalls in the 2.4 MB body read, twice in two
+  runs; amd64 and i386 PASS on the same tree. Suspects in the window: arm64 virtio-net going
+  interrupt-driven (4ee0d6a84b3, 10-09) and the SMMU domains for netstack (19c127935ee).
+  Repro: `VIBEOS_PAYLOAD=netprobe ./vibeos-cli build --arch arm64 && ./vibeos-cli smoke
+  --arch arm64 --payload netprobe`.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** rerun the repro on current master, then bisect from c3344edcee7 if it still stalls. **Done when:** arm64 netprobe prints `VERDICT=PASS` in repeated runs.
+  *Closed 2026-12-26: fixed by `f52ae4ab840` (smp-bringup), on master with batch 532 as merge `63062071b75`.
+  Cause, shown for httpsget: the test tool loaded the `ready` snapshot right after saving it, which set the guest
+  back about 50 ms while QEMU's network side went on, and the open connection then stalled. The first payload test
+  now takes the guest as it is. That netprobe's older stalls had this same cause is likely, but not shown;
+  netprobe passes now. Runs on `f52ae4ab840`, arm64 (the tree's only uncommitted path was an untracked payload
+  folder, `tools/payloads/fpmisc/`, used by neither payload): netprobe `VERDICT=PASS` in 3 of 3,
+  `20261225-210729-dX7ScM`, `20261225-210931-oJ0xGB`, `20261225-211204-rNeqR8`; httpsget 40 of 40 downloads in 4
+  boots, `20261225-201103-NElY8U`, `20261225-201654-xyA6T7`, `20261225-202315-aKCIEb`, `20261225-202925-Jgqemi`.
+  Gate `20261225-233331-0PVWJo` on master `63330374310`: `smoke:arm64`, `stortest:arm64` and `ladder:arm64-fex`
+  passed. Still possible: a payload with an outside connection open across a restore can stall the same way;
+  later checks of a multi-check payload still restore.*
 - **winlogon stops dead after a guest exits, and a 60-SECOND WaitForSingleObject timeout
   never fires. OPEN, and it invalidates the amd64 `--ladder` verdict** (2026-09-21).
   Signature: the kernel prints `[EXIT-THR] image=marshal32.exe exit_status=0x600d` — the
