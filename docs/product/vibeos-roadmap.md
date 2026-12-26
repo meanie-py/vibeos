@@ -3037,6 +3037,24 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   --arch arm64 --payload netprobe`.
   **Owner:** smp-bringup. **Plan:** this entry. **Next:** rerun the repro on current master, then bisect from c3344edcee7 if it still stalls. **Done when:** arm64 netprobe prints `VERDICT=PASS` in repeated runs.
 
+- **TCP downloads get one packet per round trip. OPEN** (2026-12-25). Every netstack driver sets
+  `max_burst_size = Some(1)` (`device.rs`, `e1000.rs`, `gem.rs`, `genet.rs`, `ndisphy.rs`), and smoltcp
+  then announces a window of one segment (`iface/packet.rs`), so the other side sends one packet of
+  about 1,460 bytes per round trip. httpsget's 2.4 MB takes about 26 s on arm64 under TCG (about
+  92 KB/s; `20261225-165140-jVFSaF` and the runs before it); a server 50 ms away would give about
+  29 KB/s whatever the CPU. Each connection's receive buffer is 8,192 bytes (`tditrans.rs`, about five
+  full packets) and virtio has 16 receive buffers, so a larger window has to be sized per driver:
+  four connections of five packets each could already overrun virtio.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** measure before and after with the same
+  server and a set delay of 50 ms between the guest and QEMU's network (QEMU's user network answers
+  the guest's TCP itself, so a slow server on the host would not show it; say which kind of delay and
+  in which direction), on amd64 under WHPX and arm64 under TCG; check the receive buffers of all five
+  drivers; try a larger window on virtio and e1000. **Done when:** each driver announces a window
+  sized by its receive buffers; several connections at once lose no packets on amd64 and arm64;
+  downloads are measurably faster with a delay of 50 ms between the guest and QEMU's network; and
+  httpsget's 2.4 MB takes at most 9 s over http and https on arm64 under TCG (about 270 KB/s, three
+  times today), in 5 boots, every byte checked, no failed round.
+
 - **Windows-host QEMU launch fails all three attempts: conformance `L:no-guest-serial`, smoke
   `LAUNCH_FAIL` (FLAKE, host side, partly fixed 2026-10-11).** About 4% of conformance rounds
   over 10-10/11 (10 artifacts under `~/vibeos-flake-farm/fails/auto/*L_no-guest-serial`, every
@@ -4221,6 +4239,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** conformance. **Plan:** this entry. **Next:** record today's counts as the baseline in
   `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
   continues from there.
+
+- **DLLs loaded at runtime stay in memory after the last FreeLibrary if they have thread-local data.
+  OPEN** (2026-12-25). Since `244c0422339` (2026-11-05) ntdll keeps every such DLL until the process
+  ends (`ldr/tlsdyn.rs`), a deliberate stopgap: a thread created after an unload would copy its
+  thread-local template from unmapped memory. About two thirds of the DLLs in an amd64 build have
+  thread-local data, so most of our DLLs never leave, and mistakes in unloading (a thread or callback
+  still running in the DLL) have stayed hidden; they are expected to show with the fix.
+  `msvcrt_apitest` `static_construct` fails 2 of 28 checks because of it (Windows passes all 28).
+  **Owner:** conformance. **Plan:** this entry. **Next:** build and boot branch `tls-dll-unload`, whose
+  `tlsprobe` checks that the DLL is gone after the last FreeLibrary, starts a thread and waits for it,
+  loads the DLL again and checks for fresh values, then runs 200 load/unload rounds. **Done when:**
+  `static_construct` passes, `tlsprobe` gives Windows' answers for unload and reload, the full sweep
+  shows no new crash or hang against the eight sweeps of 531's code, and Chrome and the hostapps payload run through.
 
 - **THE APITEST WEDGE CLUSTER: the "bounded `WaitForSingleObject` that never times out"
   root cause is FALSIFIED. The timeout DOES fire. OPEN, and back to un-attributed**
