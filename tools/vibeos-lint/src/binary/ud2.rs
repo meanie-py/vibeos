@@ -350,56 +350,123 @@ const NEVER_RETURNS: &[(&str, &str, &str)] = &[
         "let WaitForever = || -> ! {",
     ),
 ];
-/// Traps that someone has looked at, each with the reason it is right: the binary and the function.
-const KNOWN_SITES: &[(&str, &str)] = &[
-    ("rosload.exe", "LoadAndBootWindowsCommon"),
-    ("freeldr.exe", "LoadAndBootWindowsCommon"),
+/// Traps that someone has looked at, each with the reason it is right: the image, the function and
+/// how many of them it has on amd64, i386 and arm64. One more or one fewer is a finding, so that
+/// a trap that is new in the same function is looked at too, and an entry goes with its trap.
+const KNOWN_SITES: &[(&str, &str, [usize; 3])] = &[
     // `match fvf & D3DFVF_POSITION_MASK` (0xe): the jump table is indexed by an EVEN value,
     // so LLVM points its impossible odd slots at a `ud2` placed after the `ret` -- an
     // unreachable switch target, not a CC/signature fold (disassembled 2026-11-04, i386
     // and amd64). The C compiles the same switch to a table whose holes are its default.
-    ("ddraw.dll", "get_flexible_vertex_size"),
+    ("ddraw.dll", "get_flexible_vertex_size", [1, 1, 0]),
     // `get_view_table` returns null for a view type that no constructor makes, after an ERR.
     (
         "wbemprox.dll",
         "wbemprox_rust::wbemprox::class::enum_class_object_Next",
+        [1, 1, 0],
     ),
     (
         "wbemprox.dll",
         "wbemprox_rust::wbemprox::class::class_object_GetObjectText",
+        [1, 1, 0],
     ),
-    // The rest came with Rust 1.100, each looked at in the machine code (2026-12-25).
-    // A jump table leads to the trap, but it stands behind a jump that is always taken
-    // (`movb $1, %al; testb %al, %al; jne`), for a conversion character above 0xff.
-    ("ntoskrnl.exe", "cnt_rust::cabi::streamout::streamout_impl"),
-    ("ntkrnlmp.exe", "cnt_rust::cabi::streamout::streamout_impl"),
-    ("rosload.exe", "cnt_rust::cabi::streamout::streamout_impl"),
-    ("ntdll.dll", "cnt_rust::cabi::streamout::streamout_impl"),
-    ("acpi.sys", "cnt_rust::cabi::streamout::streamout_impl"),
-    ("classpnp.sys", "cnt_rust::cabi::streamout::streamout_impl"),
-    ("winsrv.dll", "cnt_rust::cabi::streamout::streamout_impl"),
-    ("win32k.sys", "cnt_rust::cabi::streamout::streamout_impl"),
-    // `style & (BS_ICON | BS_BITMAP)`: two bits, so only every fourth slot can occur.
+    // From here on they came with Rust 1.100, each looked at in the machine code (2026-12-25).
+    // One trap in each of the two instances, for bytes and for UTF-16. The conversion
+    // character has two jump tables: no slot of the first leads to the trap. The second has
+    // four that do ('C', 'S', 'c', 's'), but it stands behind a jump that is always taken
+    // (`movb $1, %al; testb %al, %al; jne`), for a character above 0xff.
+    (
+        "ntoskrnl.exe",
+        "cnt_rust::cabi::streamout::streamout_impl",
+        [2, 0, 0],
+    ),
+    (
+        "ntkrnlmp.exe",
+        "cnt_rust::cabi::streamout::streamout_impl",
+        [2, 0, 0],
+    ),
+    (
+        "rosload.exe",
+        "cnt_rust::cabi::streamout::streamout_impl",
+        [2, 0, 0],
+    ),
+    (
+        "ntdll.dll",
+        "cnt_rust::cabi::streamout::streamout_impl",
+        [2, 2, 0],
+    ),
+    (
+        "acpi.sys",
+        "cnt_rust::cabi::streamout::streamout_impl",
+        [2, 0, 0],
+    ),
+    (
+        "classpnp.sys",
+        "cnt_rust::cabi::streamout::streamout_impl",
+        [2, 0, 0],
+    ),
+    (
+        "winsrv.dll",
+        "cnt_rust::cabi::streamout::streamout_impl",
+        [2, 2, 0],
+    ),
+    (
+        "win32k.sys",
+        "cnt_rust::cabi::streamout::streamout_impl",
+        [2, 0, 0],
+    ),
+    // `dtStyle & (DT_VCENTER | DT_BOTTOM)` (0xc): only slots 0, 4, 8 and 12 can occur, and
+    // none of them leads to the trap; with both bits set the code goes on.
     (
         "comctl32.dll",
         "comctl32_rust::comctl32::button::BUTTON_CalcLabelRect",
+        [1, 1, 0],
     ),
     (
         "user32.dll",
         "user32_rust::controls::button::BUTTON_CalcLabelRect",
+        [1, 1, 0],
     ),
-    // `bar & PCI_ADDRESS_MEMORY_TYPE_MASK` (6): the odd slots cannot occur.
-    ("pci.sys", "pci_rust::pdo::PdoGetRangeLength"),
+    // `bar & PCI_ADDRESS_MEMORY_TYPE_MASK` (6): only the odd slots lead to the trap, and they
+    // cannot occur. 6 is reserved, but a device can answer it: it goes where no branch is taken.
+    ("pci.sys", "pci_rust::pdo::PdoGetRangeLength", [1, 0, 0]),
     // `current_block` is 0, 1, 3 or 4; the table has a slot for 2, which nothing sets.
-    ("setuplib.dll", "FindSupportedSystemPartition"),
+    ("setuplib.dll", "FindSupportedSystemPartition", [1, 1, 0]),
     // Behind "Format ... not found", for a format id that wined3d's own table always holds.
-    ("d3dwine.dll", "wined3d_adapter_gl_init_format_info"),
+    (
+        "d3dwine.dll",
+        "wined3d_adapter_gl_init_format_info",
+        [1, 1, 0],
+    ),
     // Table data in the code section: a word that reads as a branch to itself (arm64).
-    ("kbda2.dll", "kbdlayouts_rust::kbda2::key_names"),
-    ("kbda3.dll", "kbdlayouts_rust::kbda3::key_names"),
-    ("kbdfa.dll", "kbdlayouts_rust::kbdfa::ligatures"),
-    ("kbdus.dll", "kbdlayouts_rust::kbdus::key_names"),
+    ("kbda2.dll", "kbdlayouts_rust::kbda2::key_names", [0, 0, 1]),
+    ("kbda3.dll", "kbdlayouts_rust::kbda3::key_names", [0, 0, 1]),
+    ("kbdfa.dll", "kbdlayouts_rust::kbdfa::ligatures", [0, 0, 1]),
+    ("kbdus.dll", "kbdlayouts_rust::kbdus::key_names", [0, 0, 1]),
 ];
+/// The entries of `KNOWN_SITES` for one image whose number is not the one found in it.
+fn miscounted(image: &str, found: &[Value], arch: &str) -> Vec<String> {
+    let column = ["amd64", "i386", "arm64"].iter().position(|a| *a == arch);
+    let mut out = Vec::new();
+    for (of, function, counts) in KNOWN_SITES.iter().filter(|(of, ..)| *of == image) {
+        let listed = column.map_or(0, |c| counts[c]);
+        let here = found
+            .iter()
+            .filter(|f| f["expected"] != true && f["known_cgu"] == true)
+            .filter(|f| {
+                f["function"]
+                    .as_str()
+                    .is_some_and(|f| callee_name(f, arch) == *function)
+            })
+            .count();
+        if here != listed {
+            out.push(format!(
+                "{of}: {function}: {here} found, KNOWN_SITES says {listed}"
+            ));
+        }
+    }
+    out
+}
 fn regexes() -> &'static [Regex; 7] {
     static R: OnceLock<[Regex; 7]> = OnceLock::new();
     R.get_or_init(|| {
@@ -530,7 +597,9 @@ fn facts(lines: impl Iterator<Item = String>, arch: &str, binary: Option<&str>) 
         };
         let image = binary.unwrap_or("ntoskrnl.exe");
         let name = callee_name(&current, arch);
-        let known = KNOWN_SITES.iter().any(|(k, f)| *k == image && *f == name);
+        let known = KNOWN_SITES
+            .iter()
+            .any(|(k, f, _)| *k == image && *f == name);
         let mut item =
             json!({"address":addr,"function":current,"expected":expected,"known_cgu":known});
         if let Some(b) = binary {
@@ -855,7 +924,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         return Err(format!("ERROR: {} not found", kernel.display()));
     }
     let obj = find_tool(ctx, arch, false).ok_or_else(|| "ERROR: No objdump found".to_string())?;
-    let (findings, driver_bad, driver_known, corpus_count, bins_count) =
+    let (findings, driver_bad, driver_known, miscounts, corpus_count, bins_count) =
         rayon::scope(|_| -> Result<_, String> {
             let k: Vec<Value> = if has_kernel {
                 let k = kernel_facts(ctx, memo_identity(), &obj, &kernel, arch)?;
@@ -867,7 +936,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             let nm = find_tool(ctx, arch, true)
                 .ok_or_else(|| "no nm found — driver sweep cannot run".to_string())?;
             let (bins, corpus) = find_rust_binaries(ctx, &nm)?;
-            let all: Vec<Result<Vec<Value>, String>> = bins
+            let all: Vec<Result<(Vec<String>, Vec<Value>), String>> = bins
                 .par_iter()
                 .map(|p| {
                     let params = json!({"path": p, "tool": obj, "arch": arch});
@@ -878,12 +947,23 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
                         serde_json::from_value::<Vec<Value>>(v)
                             .map_err(|e| format!("findings cache for scan_ud2: {e}"))
                     })
+                    .map(|v| {
+                        let image = p.file_name().unwrap_or_default().to_string_lossy();
+                        (miscounted(&image, &v, arch), v)
+                    })
                 })
                 .collect();
             let mut bad = Vec::new();
             let mut known = Vec::new();
+            let mut miscounts = if has_kernel {
+                miscounted("ntoskrnl.exe", &k, arch)
+            } else {
+                Vec::new()
+            };
             for x in all {
-                for f in x?.into_iter().filter(|f| f["expected"] != true) {
+                let (counted, found) = x?;
+                miscounts.extend(counted);
+                for f in found.into_iter().filter(|f| f["expected"] != true) {
                     if f["known_cgu"] == true {
                         known.push(f)
                     } else {
@@ -891,7 +971,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
                     }
                 }
             }
-            Ok((k, bad, known, corpus.len(), bins.len()))
+            Ok((k, bad, known, miscounts, corpus.len(), bins.len()))
         })?;
     let (expected, known, unexpected) = classify(&findings);
     let mut stdout = String::new();
@@ -935,7 +1015,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     }
     if !known.is_empty() {
         stdout.push_str(&format!(
-            "\n  Known CGU ud2 ({} — rustc CGU partitioning bug, non-blocking):\n",
+            "\n  Known sites ({} — each with its reason in KNOWN_SITES):\n",
             known.len()
         ));
         for f in &known {
@@ -986,6 +1066,15 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     );
     stdout.push_str(&format!("\nDriver sweep: {} Rust-containing binaries scanned of {} in corpus\n  corpus basis: build tree (the livecd DAG re-rolls every shipped binary each build)\n",bins_count,corpus_count));
     stdout.push_str(&driver_out);
+    if !miscounts.is_empty() {
+        stdout.push_str(&format!(
+            "  KNOWN SITES that do not match ({}), look at the function again:\n",
+            miscounts.len()
+        ));
+        for m in &miscounts {
+            stdout.push_str(&format!("    {m}\n"));
+        }
+    }
     if driver_bad.is_empty() && driver_known.is_empty() {
         stdout.push_str(&format!(
             "  No unexpected driver {}.\n",
@@ -998,7 +1087,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             ctx.build_dir.display()
         ));
     }
-    let failed = !unexpected.is_empty() || !driver_bad.is_empty();
+    let failed = !unexpected.is_empty() || !driver_bad.is_empty() || !miscounts.is_empty();
     if failed {
         stdout.push_str(&format!(
             "\nFAILED: Unexpected {} found — {}!\n",
@@ -1067,6 +1156,24 @@ mod tests {
         assert!(known(generic, Some("win32k.sys")));
         assert!(!known(generic, Some("mountmgr.sys")));
         assert!(!known("FindSupportedSystemPartition", None));
+    }
+    #[test]
+    fn a_known_site_is_counted_in_its_image() {
+        let traps = |n: usize| {
+            let mut input = "0001 <FindSupportedSystemPartition>:\n  1: c3 retq\n".to_string();
+            input.push_str(&"  2: 0f 0b ud2\n".repeat(n));
+            facts(
+                input.lines().map(str::to_owned),
+                "amd64",
+                Some("setuplib.dll"),
+            )
+        };
+        for (n, right) in [(0, false), (1, true), (2, false)] {
+            let wrong = miscounted("setuplib.dll", &traps(n), "amd64");
+            assert_eq!(wrong.is_empty(), right, "{n}: {wrong:?}");
+        }
+        assert!(miscounted("setuplib.dll", &[], "arm64").is_empty());
+        assert!(miscounted("another.dll", &[], "amd64").is_empty());
     }
     #[test]
     fn a_caller_that_cleans_the_stack_before_the_trap() {
@@ -1295,11 +1402,11 @@ mod tests {
     }
     #[test]
     fn driver_noreturn_and_known_exception() {
-        let input="0001 <Bad>:\n  1: e8 00 call 2 <KeBugCheck>\n  6: 0f 0b ud2\n0002 <LoadAndBootWindowsCommon>:\n  2: 0f 0b ud2\n";
+        let input="0001 <Bad>:\n  1: e8 00 call 2 <KeBugCheck>\n  6: 0f 0b ud2\n0002 <FindSupportedSystemPartition>:\n  2: 0f 0b ud2\n";
         let f = facts(
             input.lines().map(str::to_owned),
             "i386",
-            Some("rosload.exe"),
+            Some("setuplib.dll"),
         );
         assert_eq!(f.len(), 2);
         assert_eq!(f[0]["expected"], true);
