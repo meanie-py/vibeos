@@ -1,0 +1,23 @@
+# tokenrights: what the generic rights on a token stand for, which session a logon records as the one
+# that asked for it, and who may act as the new user without SeImpersonatePrivilege. Every wanted value
+# was read on Windows 11: `vibeos-cli winref run <dir>` runs the same program there.
+# It passes there as an administrator. As SYSTEM one step fails on Windows: the ordinary user's
+# process gets error 127 from CreateProcessWithLogonW. Not understood yet.
+#   tools/payloads/tokenrights/build.sh <arch>
+#   VIBEOS_PAYLOAD=tokenrights ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload tokenrights
+name: tokenrights
+description: rights on tokens, the origin of a logon, and who may impersonate it, as on Windows 11
+
+build_hint: "tools/payloads/tokenrights/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/tokenrights/tokenrights-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/tokenrights.exe
+
+test:
+  also_without_logon: true
+  launch_marker: "[TOKENRIGHTS] done"
+  pass_marker: "[TOKENRIGHTS] done VERDICT=PASS"
+  launch_drain_secs: 180

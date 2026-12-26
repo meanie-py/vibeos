@@ -820,6 +820,53 @@ fn clean(c: &mut Context<'_>) -> Result<Value> {
     )?;
     Ok(Value::Null)
 }
+/// The cells this build made but the cell cache did not keep, by reason: every lane builds
+/// those again. A cell says so in one line of thousands, so a reason that hits them all, as a
+/// new cargo's folders would, needs a stage of its own. An input written during the build is
+/// no fault of the cache's.
+fn cells_unrecorded(c: &mut Context<'_>) -> Result<Value> {
+    let state = c.host.call("get_run", json!({}))?;
+    let log = fs::read(Path::new(s(&state, "dir", "")).join("full.log")).unwrap_or_default();
+    let mut why: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for line in String::from_utf8_lossy(&log).lines() {
+        let Some((cell, note)) = line
+            .split_once("cell-cache: ")
+            .and_then(|(_, r)| r.split_once(' '))
+        else {
+            continue;
+        };
+        let Some(reason) = note.strip_prefix("miss, not recorded: ") else {
+            continue;
+        };
+        if !reason.starts_with("an input changed during the build") {
+            // Without the paths, units and times that differ from cell to cell.
+            let words = reason
+                .split_whitespace()
+                .filter(|w| !w.contains(['/', '(', ')']) && !w.bytes().any(|b| b.is_ascii_digit()));
+            why.entry(words.collect::<Vec<_>>().join(" "))
+                .or_default()
+                .push(cell.into());
+        }
+    }
+    let cells: usize = why.values().map(Vec::len).sum();
+    if cells > 0 {
+        let mut rows: Vec<_> = why.into_iter().collect();
+        rows.sort_by_key(|(_, cells)| std::cmp::Reverse(cells.len()));
+        let rows: Vec<String> = rows
+            .iter()
+            .take(8)
+            .map(|(why, cells)| format!("{} x {why} ({})", cells.len(), cells[0]))
+            .collect();
+        c.stage(
+            "cell-cache",
+            "warn",
+            format!("{cells} cells built but not kept: every build makes them again"),
+            0,
+            json!(rows),
+        )?;
+    }
+    Ok(json!(cells))
+}
 /// Why an image, or a file that cargo makes, may be older than the clean build that just ended: its path in
 /// the build dir, and the reason.
 const KEPT_BY_CLEAN: &[(&str, &str)] = &[];
@@ -1199,6 +1246,7 @@ pub fn dispatch_env(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<(Valu
         "store_gc" => store_gc(&mut c, a),
         "clean" => clean(&mut c),
         "clean_check" => clean_check(&mut c, a),
+        "cells_unrecorded" => cells_unrecorded(&mut c),
         "stage_payloads" => stage_payloads(&mut c),
         "environment" => build_environment(&mut c, a),
         "inputs_moved" => inputs_moved(&mut c, a),
@@ -1313,6 +1361,25 @@ mod clean_tests {
         let mut c = Context { host: &mut host, repo, build: build.clone(), env: json!({}) };
         assert_eq!(clean_check(&mut c, &json!({"since": since})).unwrap(), false);
         assert_eq!(host.1.last().unwrap()["salient"], json!(["base/copy/a.ime"]));
+
+        // Cells the cache did not keep get a stage, by reason; a clean log gets none.
+        let mut c = Context {
+            host: &mut host,
+            repo,
+            build: build.clone(),
+            env: json!({}),
+        };
+        assert_eq!(cells_unrecorded(&mut c).unwrap(), 0);
+        fs::write(repo.join("run/full.log"), "cell-cache: a.dll miss, not recorded: /t/build/a-1 has no output (0.1s)\n\
+            cell-cache: b.dll miss, not recorded: /t/build/b-2 has no output (2.0s)\n\
+            cell-cache: c.dll miss, not recorded: an input changed during the build (2.0s)\n\
+            cell-cache: d.dll miss, recorded 34 (2.0s)\ncell-cache: e.dll bypass: VIBEOS_CELL_CACHE=0 (3.0s)\n").unwrap();
+        assert_eq!(cells_unrecorded(&mut c).unwrap(), 2);
+        let said = host.1.last().unwrap();
+        assert_eq!(
+            (&said["status"], &said["salient"]),
+            (&json!("warn"), &json!(["2 x has no output (a.dll)"]))
+        );
     }
 }
 #[cfg(test)]

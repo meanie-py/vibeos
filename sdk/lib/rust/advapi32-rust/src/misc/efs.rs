@@ -34,7 +34,7 @@ pub unsafe extern "system" fn DecryptFileA(lpFileName: LPCSTR, dwReserved: u32) 
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn DecryptFileW(lpFileName: LPCWSTR, dwReserved: u32) -> i32 {
+pub extern "system" fn DecryptFileW(lpFileName: LPCWSTR, dwReserved: u32) -> i32 {
     1
 }
 
