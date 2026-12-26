@@ -25,8 +25,7 @@ const IRP_MN_QUERY_CAPABILITIES: u8 = 0x09;
 
 // ---- file-scope preamble (translated) ----
 // #define NDEBUG
-unsafe fn USBSTOR_DumpDeviceDescriptor(mut DeviceDescriptor: PUSB_DEVICE_DESCRIPTOR) {
-}
+fn USBSTOR_DumpDeviceDescriptor(mut DeviceDescriptor: PUSB_DEVICE_DESCRIPTOR) {}
 #[no_mangle]
 pub unsafe extern "C" fn USBSTOR_FdoHandleDeviceRelations(
     DeviceExtension: PFDO_DEVICE_EXTENSION,

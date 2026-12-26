@@ -12,7 +12,7 @@ use core::ffi::c_void;
 // locally per the sibling-driver (scsiport/ntoskrnl iofunc) pattern. Faithful to winnt.h /
 // wdm.h: PtrToUlong truncates a pointer to ULONG; MmGetMdlVirtualAddress = StartVa + ByteOffset.
 #[inline(always)]
-unsafe fn PtrToUlong(p: *mut core::ffi::c_void) -> u32 {
+fn PtrToUlong(p: *mut core::ffi::c_void) -> u32 {
     p as usize as u32
 }
 #[inline(always)]
@@ -39,7 +39,7 @@ extern "system" {
 // ---- file-scope preamble (translated) ----
 pub const NDEBUG: () = ();
 
-unsafe fn USBSTOR_SrbStatusToNtStatus(mut Srb: PSCSI_REQUEST_BLOCK) -> NTSTATUS {
+fn USBSTOR_SrbStatusToNtStatus(Status: UCHAR) -> NTSTATUS {
     const SRB_STATUS_AUTOSENSE_VALID: ::core::ffi::c_int = 0x80;
     const SRB_STATUS_QUEUE_FROZEN: ::core::ffi::c_int = 0x40;
     const SRB_STATUS_SUCCESS: ::core::ffi::c_int = 0x01;
@@ -59,7 +59,7 @@ unsafe fn USBSTOR_SrbStatusToNtStatus(mut Srb: PSCSI_REQUEST_BLOCK) -> NTSTATUS 
     const STATUS_IO_DEVICE_ERROR: NTSTATUS = 0xC0000185u32 as NTSTATUS;
 
     let mut SrbStatus: UCHAR = 0;
-    SrbStatus = ((*Srb).SrbStatus as ::core::ffi::c_int
+    SrbStatus = (Status as ::core::ffi::c_int
         & !(SRB_STATUS_AUTOSENSE_VALID | SRB_STATUS_QUEUE_FROZEN)) as UCHAR;
     match SrbStatus as ::core::ffi::c_int {
         SRB_STATUS_SUCCESS => return STATUS_SUCCESS,
@@ -80,10 +80,10 @@ unsafe fn USBSTOR_SrbStatusToNtStatus(mut Srb: PSCSI_REQUEST_BLOCK) -> NTSTATUS 
 }
 /// The result of a request one of whose transfers failed. Diverges from the C, which reports a
 /// device error for a request that was cancelled while a transfer was under way, too.
-unsafe fn failed_transfer_status(Irp: PIRP) -> NTSTATUS {
+fn failed_transfer_status(Cancel: BOOLEAN) -> NTSTATUS {
     const STATUS_CANCELLED: NTSTATUS = 0xC0000120u32 as NTSTATUS;
     const STATUS_IO_DEVICE_ERROR: NTSTATUS = 0xC0000185u32 as NTSTATUS;
-    if (*Irp).Cancel != 0 {
+    if Cancel != 0 {
         STATUS_CANCELLED
     } else {
         STATUS_IO_DEVICE_ERROR
@@ -135,12 +135,12 @@ unsafe fn USBSTOR_IssueBulkOrInterruptRequest(
 
     return IoCallDriver((*FDODeviceExtension).LowerDeviceObject, Irp);
 }
-unsafe fn USBSTOR_IsCSWValid(mut Context: PIRP_CONTEXT) -> BOOLEAN {
-    if (*Context).__bindgen_anon_1.csw.as_ref().Signature != CSW_SIGNATURE as core::ffi::c_ulong {
+fn USBSTOR_IsCSWValid(csw: &CSW, Irp: PIRP) -> BOOLEAN {
+    if csw.Signature != CSW_SIGNATURE as core::ffi::c_ulong {
         return 0 as BOOLEAN;
     }
 
-    if (*Context).__bindgen_anon_1.csw.as_ref().Tag != PtrToUlong((*Context).Irp as *mut core::ffi::c_void) {
+    if csw.Tag != PtrToUlong(Irp as *mut core::ffi::c_void) {
         return 0 as BOOLEAN;
     }
 
@@ -205,7 +205,7 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
         Request = (*FDODeviceExtension).ActiveSrb;
         (*IoStack).Parameters.Scsi.Srb = Request as *mut _;
         (*Irp).IoStatus.Information = 0 as _;
-        (*Irp).IoStatus.__bindgen_anon_1.Status = failed_transfer_status(Irp);
+        (*Irp).IoStatus.__bindgen_anon_1.Status = failed_transfer_status((*Irp).Cancel);
         (*Request).SrbStatus = SRB_STATUS_BUS_RESET as UCHAR;
 
         USBSTOR_QueueTerminateRequest((*PDODeviceExtension).LowerDeviceObject, Irp);
@@ -215,7 +215,7 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
     }
 
     // now check the CSW packet validity
-    if USBSTOR_IsCSWValid(Context) == 0
+    if USBSTOR_IsCSWValid((*Context).__bindgen_anon_1.csw.as_ref(), (*Context).Irp) == 0
         || (*Context).__bindgen_anon_1.csw.as_ref().Status as i32 == CSW_STATUS_PHASE_ERROR
     {
         // goto ResetRecovery;
@@ -251,7 +251,7 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
                 ((*Request).SrbStatus as i32 | SRB_STATUS_AUTOSENSE_VALID) as UCHAR;
         }
 
-        (*Irp).IoStatus.__bindgen_anon_1.Status = USBSTOR_SrbStatusToNtStatus(Request);
+        (*Irp).IoStatus.__bindgen_anon_1.Status = USBSTOR_SrbStatusToNtStatus((*Request).SrbStatus);
     } else if (*Context).__bindgen_anon_1.csw.as_ref().Status as i32 == CSW_STATUS_COMMAND_FAILED {
         // the command is correct but with failed status - issue request sense
 
@@ -371,7 +371,7 @@ pub unsafe extern "system" fn USBSTOR_DataCompletionRoutine(
         USBSTOR_QueueResetPipe(FDODeviceExtension);
     } else {
         (*Irp).IoStatus.Information = 0;
-        (*Irp).IoStatus.__bindgen_anon_1.Status = failed_transfer_status(Irp);
+        (*Irp).IoStatus.__bindgen_anon_1.Status = failed_transfer_status((*Irp).Cancel);
         (*Request).SrbStatus = SRB_STATUS_BUS_RESET;
 
         USBSTOR_QueueTerminateRequest((*PDODeviceExtension).LowerDeviceObject, Irp);
@@ -506,7 +506,7 @@ pub unsafe extern "system" fn USBSTOR_CBWCompletionRoutine(
     Request = (*FDODeviceExtension).ActiveSrb;
     (*IoStack).Parameters.Scsi.Srb = Request as *mut _;
     (*Irp).IoStatus.Information = 0 as _;
-    (*Irp).IoStatus.__bindgen_anon_1.Status = failed_transfer_status(Irp);
+    (*Irp).IoStatus.__bindgen_anon_1.Status = failed_transfer_status((*Irp).Cancel);
     (*Request).SrbStatus = SRB_STATUS_BUS_RESET as UCHAR;
 
     USBSTOR_QueueTerminateRequest((*PDODeviceExtension).LowerDeviceObject, Irp);
@@ -516,8 +516,7 @@ pub unsafe extern "system" fn USBSTOR_CBWCompletionRoutine(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn DumpCBW(mut Block: PUCHAR) {
-}
+pub extern "C" fn DumpCBW(mut Block: PUCHAR) {}
 unsafe fn USBSTOR_SendCBWRequest(
     mut FDODeviceExtension: PFDO_DEVICE_EXTENSION,
     mut Irp: PIRP,

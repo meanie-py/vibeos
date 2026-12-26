@@ -90,7 +90,7 @@ pub unsafe extern "system" fn USBSTOR_AddDevice(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn USBSTOR_Unload(DriverObject: PDRIVER_OBJECT) {
+pub extern "system" fn USBSTOR_Unload(DriverObject: PDRIVER_OBJECT) {
     // no-op
 }
 

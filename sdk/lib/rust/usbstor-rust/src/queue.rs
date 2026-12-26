@@ -314,12 +314,12 @@ unsafe fn with_queue_locked<R>(
     result
 }
 
-/// Take the first request off the list, or null. For `with_queue_locked`.
-///
+/// Take the first request off the list, or null.
 /// Diverges from the C, which leaves USBSTOR_Cancel set on a request that is no longer on the
 /// list; that routine unlinks it. IoStartPacket sets the next cancel routine, and
 /// USBSTOR_StartIo looks at Irp->Cancel for a cancel that comes in between.
 unsafe fn pop_first(FDODeviceExtension: PFDO_DEVICE_EXTENSION) -> PIRP {
+    // nolint: unlocked-list-pop IrpListHead: both callers run it inside with_queue_locked
     let head = &raw mut (*FDODeviceExtension).IrpListHead;
     if IsListEmpty(head) {
         return core::ptr::null_mut();

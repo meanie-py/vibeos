@@ -169,12 +169,12 @@ unsafe fn CONTAINING_RECORD<T, U>(address: *const U, field_offset: usize) -> *mu
 }
 
 #[inline]
-unsafe fn FlagOn(flags: ULONG, bit: ULONG) -> bool {
+fn FlagOn(flags: ULONG, bit: ULONG) -> bool {
     (flags & bit) != 0
 }
 
 #[inline]
-unsafe fn max(a: ULONG, b: ULONG) -> ULONG {
+fn max(a: ULONG, b: ULONG) -> ULONG {
     if a > b { a } else { b }
 }
 
