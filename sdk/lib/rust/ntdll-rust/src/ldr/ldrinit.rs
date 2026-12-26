@@ -2,9 +2,10 @@
 // and writes through `static mut` are expected and intentional.
 #![allow(static_mut_refs)]
 
-use ntdll_sys::nt::*;
-use core::ffi::c_void;
 use super::resources::HeapBlock;
+use super::RtlGetProcessHeap;
+use core::ffi::c_void;
+use ntdll_sys::nt::*;
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -188,12 +189,6 @@ unsafe fn InterlockedCompareExchangePointer(
         Ok(v) => v,
         Err(v) => v,
     }
-}
-
-/// `RtlGetProcessHeap` — FORCEINLINE in rtlfuncs.h (no exported symbol).
-#[inline(always)]
-unsafe fn RtlGetProcessHeap() -> PVOID {
-    (*NtCurrentPeb()).ProcessHeap
 }
 
 /// True if the UTF-16 image path (len in chars) ends with "smss.exe"

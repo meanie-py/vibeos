@@ -10,6 +10,12 @@ pub mod ldrapi;
 mod resources;
 pub mod tlsdyn;
 
+/// FORCEINLINE in rtlfuncs.h, so no export to import.
+#[inline(always)]
+unsafe fn RtlGetProcessHeap() -> ntdll_sys::nt::PVOID {
+    (*ntdll_sys::nt::NtCurrentPeb()).ProcessHeap
+}
+
 /// Own one direct entry into the process loader critical section.
 ///
 /// # Safety

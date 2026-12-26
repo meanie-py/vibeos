@@ -25,6 +25,7 @@
 //! there. Only the kernel can close that, as Windows does: it keeps the thread from ending meanwhile.
 
 use super::ldrinit::{LdrpNumberOfTlsEntries, LdrpTlsList, LDRP_TLS_DATA};
+use super::RtlGetProcessHeap;
 use core::ffi::c_void;
 use ntdll_sys::nt::*;
 
@@ -60,11 +61,6 @@ extern "system" {
 #[inline]
 fn NT_SUCCESS(status: NTSTATUS) -> bool {
     status >= 0
-}
-/// FORCEINLINE in rtlfuncs.h, so no export to import.
-#[inline(always)]
-unsafe fn RtlGetProcessHeap() -> PVOID {
-    (*NtCurrentPeb()).ProcessHeap
 }
 
 const THREAD_BASIC_INFORMATION_CLASS: ULONG = 0;
@@ -180,8 +176,8 @@ unsafe fn write_vector(teb: PTEB, mut vector: *mut *mut c_void) -> bool {
 }
 
 /// Calls `each` with the TEB address and the TLS vector of every thread of the process that has one.
-/// The others are not in the loader yet, and allocate every listed slot
-/// themselves under the lock we hold, or have left it. `each` must not follow the TEB address.
+/// The others are not in the loader yet, and allocate every listed slot themselves under the lock we
+/// hold, or have left it. `each` must not follow the TEB address.
 unsafe fn for_each_thread_vector(mut each: impl FnMut(PTEB, *mut *mut c_void)) {
     let teb_delta = own_teb_delta();
     let mut prev: HANDLE = core::ptr::null_mut();
