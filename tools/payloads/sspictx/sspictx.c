@@ -1,7 +1,8 @@
-/* The TLS provider's context calls: a handshake starts with the right handles, and a handle that
- * isn't a context (the credentials' own) gives SEC_E_INVALID_HANDLE. Windows 11 (64 and
- * 32 bit, 2026-12-25) agrees on all but InitializeSecurityContext, which starts a new handshake
- * with it: SEC_I_CONTINUE_NEEDED. We answer as the other three do. */
+/* The TLS provider's context calls: a handshake starts with the right handles, and a zeroed
+ * handle, an invalidated one and one that isn't a context (the credentials' own) each give
+ * SEC_E_INVALID_HANDLE, but deleting a zeroed one is fine. Windows 11 (64 and 32 bit, 2026-12-25) agrees except for
+ * InitializeSecurityContext with the credentials' handle, which starts a new handshake there:
+ * SEC_I_CONTINUE_NEEDED. We answer as the other three calls do. */
 #define SECURITY_WIN32
 #include <windows.h>
 #include <security.h>
@@ -33,7 +34,8 @@ static void is(const char *what, SECURITY_STATUS got, SECURITY_STATUS want)
 int main(void)
 {
     CredHandle cred;
-    CtxtHandle ctx;
+    CtxtHandle ctx, other, bad[3] = {{0}};
+    static const char *const names[] = {"zeroed", "invalidated", "not a context"};
     TimeStamp expiry;
     SCHANNEL_CRED want = {SCHANNEL_CRED_VERSION};
     char token[8192], data[64] = "x";
@@ -58,13 +60,22 @@ int main(void)
     say("%s token of %lu bytes", out.cbBuffer ? "ok  " : "FAIL", out.cbBuffer);
     failed += !out.cbBuffer;
 
-    out.cbBuffer = sizeof(token);
-    is("InitializeSecurityContext, not a context", InitializeSecurityContextA(&cred, &cred,
-        "localhost", flags, 0, 0, &ind, 0, NULL, &outd, &attrs, &expiry), SEC_E_INVALID_HANDLE);
-    is("QueryContextAttributes, not a context",
-        QueryContextAttributesA(&cred, SECPKG_ATTR_STREAM_SIZES, &sizes), SEC_E_INVALID_HANDLE);
-    is("EncryptMessage, not a context", EncryptMessage(&cred, 0, &msgd, 0), SEC_E_INVALID_HANDLE);
-    is("DecryptMessage, not a context", DecryptMessage(&cred, &encd, 0, NULL), SEC_E_INVALID_HANDLE);
+    SecInvalidateHandle(&bad[1]);
+    bad[2] = cred;
+    for (int i = 0; i < 3; i++)
+    {
+        say("a handle that is %s:", names[i]);
+        out.cbBuffer = sizeof(token);
+        is("InitializeSecurityContext", InitializeSecurityContextA(&cred, &bad[i], "localhost",
+            flags, 0, 0, &ind, 0, &other, &outd, &attrs, &expiry), SEC_E_INVALID_HANDLE);
+        is("QueryContextAttributes",
+            QueryContextAttributesA(&bad[i], SECPKG_ATTR_STREAM_SIZES, &sizes), SEC_E_INVALID_HANDLE);
+        is("EncryptMessage", EncryptMessage(&bad[i], 0, &msgd, 0), SEC_E_INVALID_HANDLE);
+        is("DecryptMessage", DecryptMessage(&bad[i], &encd, 0, NULL), SEC_E_INVALID_HANDLE);
+        if (i < 2)
+            is("DeleteSecurityContext", DeleteSecurityContext(&bad[i]),
+               i ? SEC_E_INVALID_HANDLE : SEC_E_OK);
+    }
 
     is("DeleteSecurityContext", DeleteSecurityContext(&ctx), SEC_E_OK);
     is("FreeCredentialsHandle", FreeCredentialsHandle(&cred), SEC_E_OK);
