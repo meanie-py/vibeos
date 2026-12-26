@@ -5,6 +5,7 @@
  *   0b. wait for the DNS Client service: dnsapi asks it over RPC, and before it runs that RPC
  *      raises RPC_S_SERVER_UNAVAILABLE (fatal on arm64, where the Rust clients dropped the C's
  *      RpcTryExcept) -- a startup-folder program gets there first;
+ *   0c. the transport query under iphlpapi and Winsock, with buffers it can and cannot use;
  *   1. gethostbyname and getaddrinfo of the rapps database host (dnsapi -> UDP 53);
  *   2. a raw winsock TCP connect to port 80 of the address that came back;
  *   3. the trust anchor https needs: the ROOT store's size, ISRG Root X1 in it (Let's Encrypt),
@@ -14,6 +15,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <winternl.h>
 #include <wininet.h>
 #include <string.h>
 #include <windns.h>
@@ -236,6 +238,63 @@ static ULONG step_dns(void)
     return addr;
 }
 
+/* The query that iphlpapi and Winsock send to the transport: the list of its entities. It asks
+ * for the size with no output, and needs no right to read or write the device. */
+static LONG query(HANDLE device, const void *request, void *out, ULONG size, ULONG_PTR *got)
+{
+    IO_STATUS_BLOCK io = { 0 };
+    LONG status = NtDeviceIoControlFile(device, NULL, NULL, NULL, &io, 0x120003, (void *)request, 20, out, size);
+
+    *got = io.Information;
+    return status;
+}
+
+static void step_query(void)
+{
+    static const ULONG list[5] = { 0, 0, 0x100, 0x100, 0 }; /* generic entity, class and type */
+    BYTE whole[1024], cut[4] = { 0xaa, 0xaa, 0xaa, 0xaa };
+    UNICODE_STRING name;
+    OBJECT_ATTRIBUTES attributes;
+    IO_STATUS_BLOCK io;
+    ULONG_PTR need, got;
+    HANDLE device;
+    BYTE *pages;
+    DWORD old;
+    LONG status;
+
+    SAY("step transport query\n");
+    RtlInitUnicodeString(&name, L"\\Device\\Tcp");
+    InitializeObjectAttributes(&attributes, &name, OBJ_CASE_INSENSITIVE, NULL, NULL);
+    status = NtOpenFile(&device, SYNCHRONIZE, &attributes, &io, FILE_SHARE_READ | FILE_SHARE_WRITE, 0x20 /* synchronous */);
+    CHECK(status >= 0, "open for queries: %08lx\n", status);
+    if (status < 0)
+        return;
+    status = query(device, list, NULL, 0, &need);
+    CHECK(status == 0 && need && need <= sizeof whole, "size query: %08lx, %lu bytes\n", status, (ULONG)need);
+    status = query(device, list, cut, sizeof cut, &got);
+    CHECK(status == 0 && got == need && cut[0] == 0xaa && cut[3] == 0xaa, "short output: %08lx, %lu bytes\n", status, (ULONG)got);
+    status = query(device, list, whole, sizeof whole, &got);
+    CHECK(status == 0 && got == need, "the list: %08lx, %lu bytes\n", status, (ULONG)got);
+
+    /* Two pages, the second one only for reading, then gone. */
+    pages = VirtualAlloc(NULL, 0x2000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    VirtualProtect(pages + 0x1000, 0x1000, PAGE_READONLY, &old);
+    status = query(device, list, pages + 0x1000, 0x1000, &got);
+    CHECK(status == (LONG)0xc0000005 && !got, "read-only output: %08lx, %lu bytes\n", status, (ULONG)got);
+    status = query(device, list, pages + 0x1000 - 4, 0x1004, &got);
+    CHECK(status == (LONG)0xc0000005 && !got, "output that ends in a read-only page: %08lx\n", status);
+    memcpy(pages + 0x1000 - sizeof list, list, sizeof list);
+    status = query(device, pages + 0x1000 - sizeof list, whole, sizeof whole, &got);
+    CHECK(status == 0 && got == need, "request at the end of a page: %08lx\n", status);
+    VirtualFree(pages + 0x1000, 0x1000, MEM_DECOMMIT);
+    status = query(device, pages + 0x1000 - 8, whole, sizeof whole, &got);
+    CHECK(status == (LONG)0xc0000005 && !got, "request that runs off its page: %08lx\n", status);
+    status = query(device, NULL, whole, sizeof whole, &got);
+    CHECK(status < 0 && !got, "no request: %08lx\n", status);
+    VirtualFree(pages, 0, MEM_RELEASE);
+    CloseHandle(device);
+}
+
 static void step_tcp(ULONG addr)
 {
     struct sockaddr_in sin;
@@ -398,6 +457,7 @@ int main(int argc, char **argv)
     step_rpc_raise();
     step_mutex_abandon();
     wait_dnscache();
+    step_query();
     step_rcvtimeo();
     step_raw_udp("10.0.2.3");
     step_raw_udp("8.8.8.8");
