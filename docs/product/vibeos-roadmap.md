@@ -4456,7 +4456,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   fails 130 other checks, none of ours (`tools/conformance-baseline/win11-amd64/apitest.txt`). The
   `static_construct` failures come from DLLs with thread-local data staying loaded (entry "DLLs loaded at
   runtime stay in memory"). `GetUserObjectInformation` passes all 2041 since win32k checks the whole
-  buffer before it answers (2026-12-26, twice in `20261226-140043-RMuoT5`; 208 failed before).
+  buffer before it answers (2026-12-26, twice in `20261226-144659-9lHxXo`; 208 failed before).
   Runs: `20261225-152005-SlSWQ3`, `20261225-152008-YInBZW`, `20261225-153201-Myx0Dc`, `20261225-153204-x9gfxr`, `20261225-154013-gqZu9w`.
   **Owner:** conformance. **Plan:** this entry. **Next:** record today's counts as the baseline in
   `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
