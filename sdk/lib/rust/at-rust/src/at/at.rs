@@ -811,8 +811,7 @@ unsafe extern "C" fn PrintAllJobs(pszComputerName: PWSTR) -> INT {
             addr_of_mut!(szTimeBuffer) as PWSTR,
             (_countof!(szTimeBuffer)) as INT,
             ((*pBuffer.add(i as usize)).JobTime / 3600000) as WORD,
-            (((*pBuffer.add(i as usize)).JobTime % 3600000)
-                / 60000) as WORD,
+            (((*pBuffer.add(i as usize)).JobTime % 3600000) / 60000) as WORD,
         );
 
         ConPrintf(

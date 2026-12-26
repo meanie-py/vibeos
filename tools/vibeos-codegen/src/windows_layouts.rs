@@ -35,23 +35,58 @@ const RULES: &[Rule] = &[
     },
     Rule {
         name: "value_entA",
-        old: &["pub ve_valuename: LPSTR,", "pub ve_valuelen: DWORD,", "pub ve_valueptr: DWORD,", "pub ve_type: DWORD,"],
-        new: &["pub ve_valuename: LPSTR,", "pub ve_valuelen: DWORD,", "pub ve_valueptr: DWORD_PTR,", "pub ve_type: DWORD,"],
+        old: &[
+            "pub ve_valuename: LPSTR,",
+            "pub ve_valuelen: DWORD,",
+            "pub ve_valueptr: DWORD,",
+            "pub ve_type: DWORD,",
+        ],
+        new: &[
+            "pub ve_valuename: LPSTR,",
+            "pub ve_valuelen: DWORD,",
+            "pub ve_valueptr: DWORD_PTR,",
+            "pub ve_type: DWORD,",
+        ],
     },
     Rule {
         name: "value_entW",
-        old: &["pub ve_valuename: LPWSTR,", "pub ve_valuelen: DWORD,", "pub ve_valueptr: DWORD,", "pub ve_type: DWORD,"],
-        new: &["pub ve_valuename: LPWSTR,", "pub ve_valuelen: DWORD,", "pub ve_valueptr: DWORD_PTR,", "pub ve_type: DWORD,"],
+        old: &[
+            "pub ve_valuename: LPWSTR,",
+            "pub ve_valuelen: DWORD,",
+            "pub ve_valueptr: DWORD,",
+            "pub ve_type: DWORD,",
+        ],
+        new: &[
+            "pub ve_valuename: LPWSTR,",
+            "pub ve_valuelen: DWORD,",
+            "pub ve_valueptr: DWORD_PTR,",
+            "pub ve_type: DWORD,",
+        ],
     },
     Rule {
         name: "tagCONVINFO",
-        old: &["pub cb: DWORD,", "pub hUser: DWORD,", "...", "pub hwndPartner: HWND,"],
-        new: &["pub cb: DWORD,", "pub hUser: DWORD_PTR,", "...", "pub hwndPartner: HWND,"],
+        old: &[
+            "pub cb: DWORD,",
+            "pub hUser: DWORD,",
+            "...",
+            "pub hwndPartner: HWND,",
+        ],
+        new: &[
+            "pub cb: DWORD,",
+            "pub hUser: DWORD_PTR,",
+            "...",
+            "pub hwndPartner: HWND,",
+        ],
     },
     Rule {
         name: "tagCONVCONTEXT",
         old: &["pub cb: UINT,", "...", "pub dwSecurity: DWORD,"],
-        new: &["pub cb: UINT,", "...", "pub dwSecurity: DWORD,", "pub qos: SECURITY_QUALITY_OF_SERVICE,"],
+        new: &[
+            "pub cb: UINT,",
+            "...",
+            "pub dwSecurity: DWORD,",
+            "pub qos: SECURITY_QUALITY_OF_SERVICE,",
+        ],
     },
 ];
 
@@ -109,7 +144,11 @@ fn aliases(text: &str, from: usize, name: &str) -> usize {
 fn matches(body: &[&str], form: &[&str]) -> bool {
     match form.iter().position(|l| *l == "...") {
         None => body == form,
-        Some(i) => body.len() >= form.len() && body[..i] == form[..i] && body[body.len() - (form.len() - i - 1)..] == form[i + 1..],
+        Some(i) => {
+            body.len() >= form.len()
+                && body[..i] == form[..i]
+                && body[body.len() - (form.len() - i - 1)..] == form[i + 1..]
+        }
     }
 }
 
@@ -171,16 +210,28 @@ fn pen32(out: &mut String) -> Result<Option<usize>, String> {
         return Ok(None);
     }
     let name = "tagEXTLOGPEN";
-    let at = out.find("pub struct tagEXTLOGPEN {\n").ok_or("tagEXTLOGPEN is missing")?;
+    let at = out
+        .find("pub struct tagEXTLOGPEN {\n")
+        .ok_or("tagEXTLOGPEN is missing")?;
     let (start, end) = item(out, at).ok_or(name)?;
     let end = aliases(out, end, name);
-    let body: Vec<&str> = out[at..].lines().skip(1).take(PEN.len()).map(str::trim).collect();
+    let body: Vec<&str> = out[at..]
+        .lines()
+        .skip(1)
+        .take(PEN.len())
+        .map(str::trim)
+        .collect();
     if body != PEN {
         return Err(format!("{name}: unknown form: {}", body.join(" ")));
     }
-    let mut copy = out[start..end].replace(name, "tagEXTLOGPEN32").replace("elpHatch: ULONG_PTR", "elpHatch: ULONG");
+    let mut copy = out[start..end]
+        .replace(name, "tagEXTLOGPEN32")
+        .replace("elpHatch: ULONG_PTR", "elpHatch: ULONG");
     for alias in ["EXTLOGPEN", "PEXTLOGPEN", "LPEXTLOGPEN", "NPEXTLOGPEN"] {
-        copy = copy.replace(&format!("pub type {alias} ="), &format!("pub type {alias}32 ="));
+        copy = copy.replace(
+            &format!("pub type {alias} ="),
+            &format!("pub type {alias}32 ="),
+        );
     }
     out.insert_str(end, &copy);
     Ok(Some(1))
@@ -190,7 +241,9 @@ fn pen32(out: &mut String) -> Result<Option<usize>, String> {
 fn mcfg(out: &mut String) -> Result<Option<usize>, String> {
     let mut n = 0;
     for name in ["_MCFG_ALLOCATION", "_MCFG_TABLE"] {
-        let Some(at) = out.find(&format!("pub struct {name} {{\n")) else { continue };
+        let Some(at) = out.find(&format!("pub struct {name} {{\n")) else {
+            continue;
+        };
         let (start, _) = item(out, at).ok_or(name)?;
         let attributes = out[start..at].to_string();
         if attributes.contains("#[repr(C, packed)]") {
@@ -199,7 +252,10 @@ fn mcfg(out: &mut String) -> Result<Option<usize>, String> {
         if !attributes.contains("#[repr(C)]\n") {
             return Err(format!("{name}: unknown attributes: {attributes}"));
         }
-        out.replace_range(start..at, &attributes.replace("#[repr(C)]\n", "#[repr(C, packed)]\n"));
+        out.replace_range(
+            start..at,
+            &attributes.replace("#[repr(C)]\n", "#[repr(C, packed)]\n"),
+        );
         n += 1;
     }
     Ok((n > 0).then_some(n))
@@ -231,7 +287,9 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     let mut read = 0;
     for path in list.split('\0').filter(|p| !p.is_empty()) {
         // A deleted file is still listed until the deletion is staged; other bytes are no bindings.
-        let Ok(text) = std::fs::read_to_string(root.join(path)) else { continue };
+        let Ok(text) = std::fs::read_to_string(root.join(path)) else {
+            continue;
+        };
         read += 1;
         let (new, counts) = rewrite(&text).map_err(|e| format!("{path}: {e}"))?;
         for (name, n) in counts {
@@ -247,7 +305,15 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     for (name, n) in &total {
         println!("{n:5} {name}");
     }
-    println!("{} of {read} files {}", changes.len(), if check { "are in the old form" } else { "changed" });
+    println!(
+        "{} of {read} files {}",
+        changes.len(),
+        if check {
+            "are in the old form"
+        } else {
+            "changed"
+        }
+    );
     if check {
         return Ok(u8::from(!changes.is_empty()));
     }
@@ -269,7 +335,9 @@ mod tests {
         assert!(new.contains("    pub ihPen: DWORD,\n    pub elp: EXTLOGPEN32,\n}\n"));
         assert!(new.contains("#[derive(Copy, Clone)]\n#[repr(C)]\npub struct tagEXTLOGPEN32 {"));
         assert!(new.contains("    pub elpHatch: ULONG,\n"));
-        assert!(new.contains("pub type NPEXTLOGPEN32 = *mut tagEXTLOGPEN32;\n#[repr(C)]\npub struct tagEMREXT"));
+        assert!(new.contains(
+            "pub type NPEXTLOGPEN32 = *mut tagEXTLOGPEN32;\n#[repr(C)]\npub struct tagEMREXT"
+        ));
         assert!(new.starts_with(&PENS[..PENS.find("#[repr(C)]\npub struct tagEMR").unwrap()]));
         assert_eq!(counts.len(), 2);
         let (again, counts) = rewrite(&new).unwrap();
@@ -288,13 +356,17 @@ mod tests {
     fn mcfg_is_packed() {
         let text = "#[repr(C)]\n#[derive(Debug, Copy, Clone)]\npub struct _MCFG_TABLE {\n    pub Reserved: ULONGLONG,\n}\n";
         let (new, _) = rewrite(text).unwrap();
-        assert!(new.starts_with("#[repr(C, packed)]\n#[derive(Debug, Copy, Clone)]\npub struct _MCFG_TABLE"));
+        assert!(new.starts_with(
+            "#[repr(C, packed)]\n#[derive(Debug, Copy, Clone)]\npub struct _MCFG_TABLE"
+        ));
         assert_eq!(rewrite(&new).unwrap().0, new);
     }
 
     #[test]
     fn an_unknown_form_stops_the_run() {
         let text = "#[repr(C)]\npub struct value_entW {\n    pub ve_valuename: LPWSTR,\n    pub ve_valuelen: DWORD,\n    pub ve_type: DWORD,\n}\n";
-        assert!(rewrite(text).unwrap_err().contains("value_entW: unknown form"));
+        assert!(rewrite(text)
+            .unwrap_err()
+            .contains("value_entW: unknown form"));
     }
 }
