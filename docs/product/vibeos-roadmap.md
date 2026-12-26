@@ -1766,6 +1766,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     goes or grows, keep a running sum per process instead.
   **Owner:** upstream-sync. **Next:** find out which `WNF_*` names real programs subscribe to, and
   publish those we have the state for. **Done when:** such a program gets its notifications.
+- **No x2APIC mode on amd64 (OPEN, filed 2026-12-24 by upstream-sync).** The HAL uses the
+  memory-mapped local APIC. Processors that arrive in x2APIC mode go back to xAPIC mode
+  (hal-rust `x86/x2apic.rs`); the loader stops with a message where the firmware locked the mode
+  or the boot processor's ID is above 254, and other processors with such an ID are left out.
+  - **What native support takes:** registers through MSRs, the ICR as one 64-bit write with no
+    delivery bit to wait for, cluster logical IDs in place of the flat 8-bit mask, and
+    interrupt remapping for devices, since the old IOAPIC and MSI formats carry an 8-bit
+    destination.
+  - **Unchecked:** nothing here reads the DMAR table. Firmware that uses x2APIC often turns
+    interrupt remapping on; if it leaves that on, old-format device interrupts may be blocked
+    even in xAPIC mode.
+  **Next:** find out what firmware leaves of interrupt remapping at handover (DMAR, GSTS.IRES),
+  and turn it off or program it. **Done when:** amd64 boots with x2APIC left on, on all
+  processors, with device interrupts.
 - **HD audio makes no sound: the bus driver finds the codec, but can't stream (OPEN, filed
   2026-12-24 by upstream-sync).** `hdaudbus.sys` (1,800 lines of Rust) resets the controller and
   enumerates the codec's functions (payload `hdaprobe`), but most of the bus interface a codec
