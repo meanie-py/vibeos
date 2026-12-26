@@ -339,6 +339,22 @@ static void rounding(void)
         GetViewportExtEx(a, &s);
         is("isotropic viewport extent y", s.cy, i == 103 ? -275 : i == 104 ? -277 : i == 105 ? -280 : -283);
     }
+    {
+        POINT p = { 30000, 30000 };
+        SetWindowExtEx(a, 1, 200, NULL);
+        SetViewportExtEx(a, 100, 1, NULL);
+        LPtoDP(a, &p, 1);
+        is("isotropic without a width: x", p.x, 0);
+        is("isotropic without a width: y", p.y, 0);
+        p.x = p.y = 150;
+        is("isotropic without a width: DPtoLP", DPtoLP(a, &p, 1), 0);
+        is("isotropic without a width: the point", p.x, 150);
+    }
+    {
+        XFORM x = { 1, .9999999f, 1.0000001f, 1, 0, 0 }, small = { 1.17549435e-38f, 0, 0, 1.17549435e-38f, 0, 0 };
+        is("a transform of a line", SetWorldTransform(a, &x), 0);
+        is("a very small transform", SetWorldTransform(a, &small), 1);
+    }
     DeleteDC(a);
 }
 
