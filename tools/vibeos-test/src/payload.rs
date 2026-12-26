@@ -375,6 +375,15 @@ fn require_net(t: &Value, arch: &str, name: &str) -> Result<()> {
     }
     Ok(())
 }
+/// `VIBEOS_CRASH_RAM=1`: a bugcheck leaves the guest's RAM behind, like a stall does. Off by
+/// default, because an image is ~550 MB and most crashes name their cause on the serial line; a
+/// null pointer in a freed structure does not (usbport's DoneTransfer, 2026-12-25).
+fn save_crash(h: &mut dyn Host, name: &str, wanted: bool) -> Result<()> {
+    if wanted {
+        h.call("payload_save_hang", json!({"phase":format!("payload {name}: the guest crashed")}))?;
+    }
+    Ok(())
+}
 fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     let t = &a["spec"]["test"];
     let arch = s(a, "arch");
@@ -430,11 +439,16 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
             )));
         }
     }
-    if !out.contains(marker) && !(!fail.is_empty() && out.contains(fail)) {
-        h.call(
-            "payload_save_hang",
-            json!({"phase":format!("payload {name}: launch_marker never appeared")}),
-        )?;
+    let crash_ram = std::env::var("VIBEOS_CRASH_RAM").is_ok_and(|v| v == "1");
+    if !out.contains(marker) {
+        if fail.is_empty() || !out.contains(fail) {
+            h.call(
+                "payload_save_hang",
+                json!({"phase":format!("payload {name}: launch_marker never appeared")}),
+            )?;
+        } else {
+            save_crash(h, name, crash_ram)?;
+        }
     }
     if !out.contains(marker) {
         let tail: String = out
@@ -463,6 +477,7 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     if let Some(at) = (!fail.is_empty()).then(|| out.find(fail)).flatten() {
         let line = out[at..].lines().next().unwrap_or(fail);
         let after = out.find(marker).is_some_and(|m| m < at);
+        save_crash(h, name, crash_ram)?;
         return Err(assertion(format!(
             "--payload {name}: the guest hit {line:?} {} — a crash is a fail whatever the payload printed",
             if after { format!("AFTER {marker:?}") } else { "during the run".into() }
@@ -1413,6 +1428,17 @@ mod tests {
         assert!(sweep_problem("[APITEST-SWEEP] done garbled\n", &json!({}))
             .unwrap()
             .contains("unparseable"));
+    }
+    #[test]
+    fn a_crash_saves_guest_ram_only_when_asked() {
+        let mut h = Script::new(1., &[]);
+        save_crash(&mut h, "x", false).unwrap();
+        assert!(h.calls.is_empty());
+        save_crash(&mut h, "x", true).unwrap();
+        assert_eq!(h.calls.len(), 1);
+        assert_eq!(h.calls[0].0, "payload_save_hang");
+        // vm.rs saves RAM for phases that begin with "payload "
+        assert!(s(&h.calls[0].1, "phase").starts_with("payload x"));
     }
     #[test]
     fn a_kernel_test_must_end_without_a_failure() {
