@@ -10646,20 +10646,23 @@ unsafe extern "C" fn Wow64pCreateForeignThread(
 unsafe extern "C" fn Wow64Manual_NtTerminateThread(a: *mut ULONG) -> NTSTATUS {
     let mut Thread: HANDLE =
         *a.offset(0 as isize) as LONG as LONG_PTR as HANDLE;
-    // Read before the 32-bit stack goes: the arguments are on it.
-    let ExitStatus: NTSTATUS = *a.offset(1 as isize) as NTSTATUS;
     let mut St: NTSTATUS = 0;
     if !Thread.is_null() && Thread != (-(2 as LONG_PTR)) as HANDLE {
         let Parked = crate::wow64::wow64::Wow64SuspendLocalThreadForTerminate(Thread);
-        St = NtTerminateThread(Thread, ExitStatus);
+        St = NtTerminateThread(
+            Thread,
+            *a.offset(1 as isize) as NTSTATUS,
+        );
         if St < 0 && Parked {
             NtResumeThread(Thread, core::ptr::null_mut());
         }
         return St;
     }
     Wow64FreeThreadCpuArea();
-    crate::wow64::wow64::Wow64FreeThreadStack32();
-    St = NtTerminateThread(Thread, ExitStatus);
+    St = NtTerminateThread(
+        Thread,
+        *a.offset(1 as isize) as NTSTATUS,
+    );
     DbgPrint(
         b"[WOW64] NtTerminateThread: self-terminate returned %08lx - forcing thread exit (CPU area already released)\n\0"
             .as_ptr() as *const u8 as PCSTR,
