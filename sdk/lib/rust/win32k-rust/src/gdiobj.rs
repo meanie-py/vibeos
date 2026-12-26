@@ -1288,6 +1288,14 @@ pub unsafe extern "system" fn GreDeleteObject(hobj: HGDIOBJ) -> BOOL {
         return 0;
     }
 
+    // A palette stays as long as a DC holds it.
+    if GDI_HANDLE_GET_TYPE(hobj) == GDI_OBJECT_TYPE_PALETTE
+        && crate::dcselect::palette_is_selected((*pentry).einfo.pobj as PPALETTE)
+    {
+        GDIOBJ_vDereferenceObject((*pentry).einfo.pobj);
+        return 0;
+    }
+
     GDIOBJ_vDeleteObject((*pentry).einfo.pobj);
     return 1;
 }

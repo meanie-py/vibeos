@@ -1,5 +1,6 @@
-use win32k_sys::win32k::*;
+use crate::dcselect::{claim_bitmap, release_bitmap, DC_vSelectPalette};
 use core::ffi::c_void;
+use win32k_sys::win32k::*;
 
 // ── DC-lifecycle shared preamble (hand-added; macros/consts rustconv can't see) ──
 const STATUS_UNSUCCESSFUL: NTSTATUS = 0xC0000001u32 as i32;
@@ -41,37 +42,32 @@ const TAG_DC: u32 = 0x31616c47;
 #[cfg(not(target_arch = "x86"))] const FLOATOBJ_16: FLOATOBJ = 16.;
 #[cfg(not(target_arch = "x86"))] const FLOATOBJ_1_16: FLOATOBJ = 1. / 16.;
 // ── end shared preamble ──
-extern "system" { fn SafeProbeForWrite(a: *mut core::ffi::c_void, l: usize, al: u32) -> i32; }
-#[cfg(target_arch = "x86")] extern "fastcall" { fn TextIntRealizeFont(hfont: HFONT, pto: PTEXTOBJ) -> NTSTATUS; }
-#[cfg(not(target_arch = "x86"))] extern "C" { fn TextIntRealizeFont(hfont: HFONT, pto: PTEXTOBJ) -> NTSTATUS; }
-#[cfg(target_arch = "x86")] extern "fastcall" { fn CLIPPING_UpdateGCRegion(pdc: PDC); }
-#[cfg(not(target_arch = "x86"))] extern "C" { fn CLIPPING_UpdateGCRegion(pdc: PDC); }
-#[inline(always)] unsafe fn BRUSH_ShareLockBrush(h: HGDIOBJ) -> PBRUSH { GDIOBJ_ShareLockObj(h, GDI_OBJECT_TYPE_BRUSH as DWORD) as PBRUSH }
-#[inline(always)] unsafe fn BRUSH_ShareUnlockBrush(pbr: PBRUSH) { GDIOBJ_vDereferenceObject(pbr as POBJ); }
-// DC_vSelect*/BRUSH_ShareUnlockBrush are FORCEINLINE (dc.h/brush.h) — inline locally.
-#[inline(always)] unsafe fn DC_vSelectSurface(pdc: PDC, psurfNew: PSURFACE) {
-    let psurfOld = (*pdc).dclevel.pSurface;
-    if !psurfOld.is_null() { (*psurfOld).hdc = core::ptr::null_mut(); SURFACE_ShareUnlockSurface(psurfOld); }
-    if !psurfNew.is_null() { GDIOBJ_vReferenceObjectByPointer(psurfNew as POBJ); }
-    (*pdc).dclevel.pSurface = psurfNew;
+extern "system" {
+    fn SafeProbeForWrite(a: *mut core::ffi::c_void, l: usize, al: u32) -> i32;
 }
-#[inline(always)] unsafe fn DC_vSelectFillBrush(pdc: PDC, pbrFill: PBRUSH) {
-    let o = (*pdc).dclevel.pbrFill;
-    if !o.is_null() { BRUSH_ShareUnlockBrush(o); }
-    if !pbrFill.is_null() { GDIOBJ_vReferenceObjectByPointer(pbrFill as POBJ); }
-    (*pdc).dclevel.pbrFill = pbrFill;
+#[cfg(target_arch = "x86")]
+extern "fastcall" {
+    fn TextIntRealizeFont(hfont: HFONT, pto: PTEXTOBJ) -> NTSTATUS;
 }
-#[inline(always)] unsafe fn DC_vSelectLineBrush(pdc: PDC, pbrLine: PBRUSH) {
-    let o = (*pdc).dclevel.pbrLine;
-    if !o.is_null() { BRUSH_ShareUnlockBrush(o); }
-    if !pbrLine.is_null() { GDIOBJ_vReferenceObjectByPointer(pbrLine as POBJ); }
-    (*pdc).dclevel.pbrLine = pbrLine;
+#[cfg(not(target_arch = "x86"))]
+extern "C" {
+    fn TextIntRealizeFont(hfont: HFONT, pto: PTEXTOBJ) -> NTSTATUS;
 }
-#[inline(always)] unsafe fn DC_vSelectPalette(pdc: PDC, ppal: PPALETTE) {
-    let o = (*pdc).dclevel.ppal;
-    if !o.is_null() { PALETTE_ShareUnlockPalette(o); }
-    if !ppal.is_null() { GDIOBJ_vReferenceObjectByPointer(ppal as POBJ); }
-    (*pdc).dclevel.ppal = ppal;
+#[cfg(target_arch = "x86")]
+extern "fastcall" {
+    fn CLIPPING_UpdateGCRegion(pdc: PDC);
+}
+#[cfg(not(target_arch = "x86"))]
+extern "C" {
+    fn CLIPPING_UpdateGCRegion(pdc: PDC);
+}
+#[inline(always)]
+unsafe fn BRUSH_ShareLockBrush(h: HGDIOBJ) -> PBRUSH {
+    GDIOBJ_ShareLockObj(h, GDI_OBJECT_TYPE_BRUSH as DWORD) as PBRUSH
+}
+#[inline(always)]
+unsafe fn BRUSH_ShareUnlockBrush(pbr: PBRUSH) {
+    GDIOBJ_vDereferenceObject(pbr as POBJ);
 }
 
 // ABI: EBRUSHOBJ_vSetSolidRGBColor=FASTCALL (dual-cfg), EBRUSHOBJ_vUpdateFromDC=NTAPI(system).
@@ -445,7 +441,6 @@ pub unsafe extern "system" fn DC_bIsBitmapCompatible(pdc: PDC, psurf: PSURFACE) 
 
     FALSE as _
 }
-#[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiSelectBitmap(
     hdc: HDC,
@@ -455,7 +450,6 @@ pub unsafe extern "system" fn NtGdiSelectBitmap(
     let hbmpOld: HBITMAP;
     let psurfNew: PSURFACE;
     let psurfOld: PSURFACE;
-    let hdcOld: HDC;
 
     if hdc == core::ptr::null_mut() || hbmp == core::ptr::null_mut() {
         return core::ptr::null_mut();
@@ -502,12 +496,7 @@ pub unsafe extern "system" fn NtGdiSelectBitmap(
             return core::ptr::null_mut();
         }
 
-        hdcOld = InterlockedCompareExchangePointer(
-            core::ptr::addr_of_mut!((*psurfNew).hdc) as *mut *mut core::ffi::c_void,
-            hdc as *mut core::ffi::c_void,
-            core::ptr::null_mut(),
-        ) as HDC;
-        if hdcOld != core::ptr::null_mut() {
+        if !claim_bitmap(pdc, psurfNew) {
             SURFACE_ShareUnlockSurface(psurfNew);
             DC_UnlockDc(pdc);
             return core::ptr::null_mut();
@@ -525,108 +514,7 @@ pub unsafe extern "system" fn NtGdiSelectBitmap(
     (*pdc).dclevel.pSurface = psurfNew;
 
     if psurfOld != core::ptr::null_mut() {
-        (*psurfOld).hdc = core::ptr::null_mut();
-
-        SURFACE_ShareUnlockSurface(psurfOld);
-    }
-
-    (*(*pdc).pdcattr).ulDirty_ |= DIRTY_FILL | DIRTY_LINE;
-    (*pdc).fs |= (DC_DIRTY_RAO as i32);
-
-    REGION_SetRectRgn(
-        crate::dcutil::own_vis_rgn(pdc),
-        0,
-        0,
-        (*pdc).dclevel.sizl.cx,
-        (*pdc).dclevel.sizl.cy,
-    );
-
-    DC_UnlockDc(pdc);
-
-    return hbmpOld;
-}
-
-#[cfg(not(target_arch = "x86"))]
-#[no_mangle]
-pub unsafe extern "system" fn NtGdiSelectBitmap(
-    hdc: HDC,
-    hbmp: HBITMAP,
-) -> HBITMAP {
-    let pdc: PDC;
-    let hbmpOld: HBITMAP;
-    let psurfNew: PSURFACE;
-    let psurfOld: PSURFACE;
-    let hdcOld: HDC;
-
-    if hdc == core::ptr::null_mut() || hbmp == core::ptr::null_mut() {
-        return core::ptr::null_mut();
-    }
-
-    pdc = DC_LockDc(hdc);
-    if pdc == core::ptr::null_mut() {
-        return core::ptr::null_mut();
-    }
-
-    if (*pdc).dctype != DCTYPE_MEMORY {
-        DC_UnlockDc(pdc);
-        return core::ptr::null_mut();
-    }
-
-    psurfOld = (*pdc).dclevel.pSurface;
-
-    if psurfOld != core::ptr::null_mut() {
-        hbmpOld = (*psurfOld).BaseObject.hHmgr as _;
-    } else {
-        hbmpOld = (*(*(&raw const StockObjects)).as_ptr().add(DEFAULT_BITMAP as usize)) as _;
-    }
-
-    if crate::gdiobj::same_gdi_handle(hbmp, hbmpOld) {
-        DC_UnlockDc(pdc);
-        return hbmpOld;
-    }
-
-    if hbmp == (*(*(&raw const StockObjects)).as_ptr().add(DEFAULT_BITMAP as usize)) as _ {
-        psurfNew = core::ptr::null_mut();
-
-        (*pdc).dclevel.sizl.cx = 1;
-        (*pdc).dclevel.sizl.cy = 1;
-    } else {
-        psurfNew = SURFACE_ShareLockSurface(hbmp as _);
-        if psurfNew == core::ptr::null_mut() {
-            DC_UnlockDc(pdc);
-            return core::ptr::null_mut();
-        }
-
-        if DC_bIsBitmapCompatible(pdc, psurfNew) == 0 {
-            SURFACE_ShareUnlockSurface(psurfNew);
-            DC_UnlockDc(pdc);
-            return core::ptr::null_mut();
-        }
-
-        hdcOld = InterlockedCompareExchangePointer(
-            core::ptr::addr_of_mut!((*psurfNew).hdc) as *mut *mut core::ffi::c_void,
-            hdc as *mut core::ffi::c_void,
-            core::ptr::null_mut(),
-        ) as HDC;
-        if hdcOld != core::ptr::null_mut() {
-            SURFACE_ShareUnlockSurface(psurfNew);
-            DC_UnlockDc(pdc);
-            return core::ptr::null_mut();
-        }
-
-        (*pdc).dclevel.sizl = (*psurfNew).SurfObj.sizlBitmap;
-
-        if (*psurfNew).hSecure != core::ptr::null_mut() {
-            (*(*pdc).pdcattr).ulDirty_ |= DC_DIBSECTION;
-        } else {
-            (*(*pdc).pdcattr).ulDirty_ &= !DC_DIBSECTION;
-        }
-    }
-
-    (*pdc).dclevel.pSurface = psurfNew;
-
-    if psurfOld != core::ptr::null_mut() {
-        (*psurfOld).hdc = core::ptr::null_mut();
+        release_bitmap(pdc, psurfOld);
 
         SURFACE_ShareUnlockSurface(psurfOld);
     }

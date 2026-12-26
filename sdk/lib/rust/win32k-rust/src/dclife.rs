@@ -1,6 +1,9 @@
-use win32k_sys::win32k::*;
-use ntkrnl_sys::ddk::RtlEqualUnicodeString;
+use crate::dcselect::{
+    DC_vSelectFillBrush, DC_vSelectLineBrush, DC_vSelectPalette, DC_vSelectSurface,
+};
 use core::ffi::c_void;
+use ntkrnl_sys::ddk::RtlEqualUnicodeString;
+use win32k_sys::win32k::*;
 type VOID = core::ffi::c_void;
 
 // ── DC-lifecycle shared preamble (hand-added; macros/consts rustconv can't see) ──
@@ -65,43 +68,68 @@ const TAG_DC: u32 = 0x31616c47;
 #[cfg(not(target_arch = "x86"))] const FLOATOBJ_16: FLOATOBJ = 16.;
 #[cfg(not(target_arch = "x86"))] const FLOATOBJ_1_16: FLOATOBJ = 1. / 16.;
 // ── end shared preamble ──
-#[cfg(target_arch = "x86")] extern "fastcall" { fn TextIntRealizeFont(hfont: HFONT, pto: PTEXTOBJ) -> NTSTATUS; fn ftGdiGetTextCharsetInfo(pdc: PDC, pfs: *mut FONTSIGNATURE, fl: DWORD) -> INT; }
-#[cfg(not(target_arch = "x86"))] extern "C" { fn TextIntRealizeFont(hfont: HFONT, pto: PTEXTOBJ) -> NTSTATUS; fn ftGdiGetTextCharsetInfo(pdc: PDC, pfs: *mut FONTSIGNATURE, fl: DWORD) -> INT; }
-#[inline(always)] fn GDI_HANDLE_IS_STOCKOBJ(h: HANDLE) -> BOOL { (((h as usize) & 0x00800000) != 0) as BOOL }
-#[inline(always)] unsafe fn RtlInitEmptyUnicodeString(dst: *mut _UNICODE_STRING, buf: *mut u16, len: USHORT) { (*dst).Length = 0; (*dst).MaximumLength = len; (*dst).Buffer = buf; }
-#[inline(always)] unsafe fn RTL_CONSTANT_STRING(s: *const u16) -> _UNICODE_STRING { let mut n = 0usize; while core::ptr::read_unaligned(s.add(n)) != 0 { n += 1; } _UNICODE_STRING { Length: (n * 2) as USHORT, MaximumLength: ((n + 1) * 2) as USHORT, Buffer: s as *mut u16 } }
-#[cfg(target_arch = "x86")] extern "fastcall" { fn CLIPPING_UpdateGCRegion(pdc: PDC); }
-#[cfg(not(target_arch = "x86"))] extern "C" { fn CLIPPING_UpdateGCRegion(pdc: PDC); }
-extern "system" { fn MouseSafetyOnDrawEnd(ppdev: *mut core::ffi::c_void) -> u32; }
-#[inline(always)] fn RGB(r: u32, g: u32, b: u32) -> COLORREF { (r & 0xff) | ((g & 0xff) << 8) | ((b & 0xff) << 16) }
-#[cfg(target_arch = "x86")] extern "fastcall" { fn UpdateVisRgn(pdc: PDC); }
-#[cfg(not(target_arch = "x86"))] extern "C" { fn UpdateVisRgn(pdc: PDC); }
-#[inline(always)] unsafe fn BRUSH_ShareLockBrush(h: HGDIOBJ) -> PBRUSH { GDIOBJ_ShareLockObj(h, GDI_OBJECT_TYPE_BRUSH as DWORD) as PBRUSH }
-#[inline(always)] unsafe fn BRUSH_ShareUnlockBrush(pbr: PBRUSH) { GDIOBJ_vDereferenceObject(pbr as POBJ); }
-// DC_vSelect*/BRUSH_ShareUnlockBrush are FORCEINLINE (dc.h/brush.h) — inline locally.
-#[inline(always)] unsafe fn DC_vSelectSurface(pdc: PDC, psurfNew: PSURFACE) {
-    let psurfOld = (*pdc).dclevel.pSurface;
-    if !psurfOld.is_null() { (*psurfOld).hdc = core::ptr::null_mut(); SURFACE_ShareUnlockSurface(psurfOld); }
-    if !psurfNew.is_null() { GDIOBJ_vReferenceObjectByPointer(psurfNew as POBJ); }
-    (*pdc).dclevel.pSurface = psurfNew;
+#[cfg(target_arch = "x86")]
+extern "fastcall" {
+    fn TextIntRealizeFont(hfont: HFONT, pto: PTEXTOBJ) -> NTSTATUS;
+    fn ftGdiGetTextCharsetInfo(pdc: PDC, pfs: *mut FONTSIGNATURE, fl: DWORD) -> INT;
 }
-#[inline(always)] unsafe fn DC_vSelectFillBrush(pdc: PDC, pbrFill: PBRUSH) {
-    let o = (*pdc).dclevel.pbrFill;
-    if !o.is_null() { BRUSH_ShareUnlockBrush(o); }
-    if !pbrFill.is_null() { GDIOBJ_vReferenceObjectByPointer(pbrFill as POBJ); }
-    (*pdc).dclevel.pbrFill = pbrFill;
+#[cfg(not(target_arch = "x86"))]
+extern "C" {
+    fn TextIntRealizeFont(hfont: HFONT, pto: PTEXTOBJ) -> NTSTATUS;
+    fn ftGdiGetTextCharsetInfo(pdc: PDC, pfs: *mut FONTSIGNATURE, fl: DWORD) -> INT;
 }
-#[inline(always)] unsafe fn DC_vSelectLineBrush(pdc: PDC, pbrLine: PBRUSH) {
-    let o = (*pdc).dclevel.pbrLine;
-    if !o.is_null() { BRUSH_ShareUnlockBrush(o); }
-    if !pbrLine.is_null() { GDIOBJ_vReferenceObjectByPointer(pbrLine as POBJ); }
-    (*pdc).dclevel.pbrLine = pbrLine;
+#[inline(always)]
+fn GDI_HANDLE_IS_STOCKOBJ(h: HANDLE) -> BOOL {
+    (((h as usize) & 0x00800000) != 0) as BOOL
 }
-#[inline(always)] unsafe fn DC_vSelectPalette(pdc: PDC, ppal: PPALETTE) {
-    let o = (*pdc).dclevel.ppal;
-    if !o.is_null() { PALETTE_ShareUnlockPalette(o); }
-    if !ppal.is_null() { GDIOBJ_vReferenceObjectByPointer(ppal as POBJ); }
-    (*pdc).dclevel.ppal = ppal;
+#[inline(always)]
+unsafe fn RtlInitEmptyUnicodeString(dst: *mut _UNICODE_STRING, buf: *mut u16, len: USHORT) {
+    (*dst).Length = 0;
+    (*dst).MaximumLength = len;
+    (*dst).Buffer = buf;
+}
+#[inline(always)]
+unsafe fn RTL_CONSTANT_STRING(s: *const u16) -> _UNICODE_STRING {
+    let mut n = 0usize;
+    while core::ptr::read_unaligned(s.add(n)) != 0 {
+        n += 1;
+    }
+    _UNICODE_STRING {
+        Length: (n * 2) as USHORT,
+        MaximumLength: ((n + 1) * 2) as USHORT,
+        Buffer: s as *mut u16,
+    }
+}
+#[cfg(target_arch = "x86")]
+extern "fastcall" {
+    fn CLIPPING_UpdateGCRegion(pdc: PDC);
+}
+#[cfg(not(target_arch = "x86"))]
+extern "C" {
+    fn CLIPPING_UpdateGCRegion(pdc: PDC);
+}
+extern "system" {
+    fn MouseSafetyOnDrawEnd(ppdev: *mut core::ffi::c_void) -> u32;
+}
+#[inline(always)]
+fn RGB(r: u32, g: u32, b: u32) -> COLORREF {
+    (r & 0xff) | ((g & 0xff) << 8) | ((b & 0xff) << 16)
+}
+#[cfg(target_arch = "x86")]
+extern "fastcall" {
+    fn UpdateVisRgn(pdc: PDC);
+}
+#[cfg(not(target_arch = "x86"))]
+extern "C" {
+    fn UpdateVisRgn(pdc: PDC);
+}
+#[inline(always)]
+unsafe fn BRUSH_ShareLockBrush(h: HGDIOBJ) -> PBRUSH {
+    GDIOBJ_ShareLockObj(h, GDI_OBJECT_TYPE_BRUSH as DWORD) as PBRUSH
+}
+#[inline(always)]
+unsafe fn BRUSH_ShareUnlockBrush(pbr: PBRUSH) {
+    GDIOBJ_vDereferenceObject(pbr as POBJ);
 }
 
 // ABI: EBRUSHOBJ_vCleanup=NTAPI(system), MouseSafetyOnDrawStart=stdcall(≡system on i386).
@@ -361,7 +389,10 @@ pub unsafe extern "system" fn DC_vInitDc(
     IntEngInitClipObj(core::ptr::addr_of_mut!((*pdc).co));
 
     (*pdc).dclevel.hpal = (*(*(&raw const StockObjects)).as_ptr().add(DEFAULT_PALETTE as usize)) as _;
-    (*pdc).dclevel.ppal = PALETTE_ShareLockPalette((*pdc).dclevel.hpal as _);
+    let ppalDefault = PALETTE_ShareLockPalette((*pdc).dclevel.hpal as _);
+    (*pdc).dclevel.ppal = core::ptr::null_mut();
+    DC_vSelectPalette(pdc, ppalDefault);
+    PALETTE_ShareUnlockPalette(ppalDefault);
 
     (*pdc).dclevel.hPath = core::ptr::null_mut();
     (*pdc).dclevel.flPath = 0;
@@ -563,7 +594,10 @@ pub unsafe extern "system" fn DC_vInitDc(
     IntEngInitClipObj(core::ptr::addr_of_mut!((*pdc).co));
 
     (*pdc).dclevel.hpal = (*(*(&raw const StockObjects)).as_ptr().add(DEFAULT_PALETTE as usize)) as _;
-    (*pdc).dclevel.ppal = PALETTE_ShareLockPalette((*pdc).dclevel.hpal as _);
+    let ppalDefault = PALETTE_ShareLockPalette((*pdc).dclevel.hpal as _);
+    (*pdc).dclevel.ppal = core::ptr::null_mut();
+    DC_vSelectPalette(pdc, ppalDefault);
+    PALETTE_ShareUnlockPalette(ppalDefault);
 
     (*pdc).dclevel.hPath = core::ptr::null_mut();
     (*pdc).dclevel.flPath = 0;

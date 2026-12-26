@@ -1,34 +1,12 @@
+use crate::dcselect::{
+    release_bitmap, DC_vSelectFillBrush, DC_vSelectLineBrush, DC_vSelectPalette, DC_vSelectSurface,
+};
 use win32k_sys::win32k::*;
 
 // LFONT_ShareUnlockFont is a macro (text.h): GDIOBJ_vDereferenceObject((POBJ)plfnt)
-#[inline(always)] unsafe fn LFONT_ShareUnlockFont(plfnt: PLFONT) { GDIOBJ_vDereferenceObject(plfnt as POBJ); }
-#[inline(always)] unsafe fn SURFACE_ShareUnlockSurface(p: PSURFACE) { GDIOBJ_vDereferenceObject(p as POBJ); }
-#[inline(always)] unsafe fn PALETTE_ShareUnlockPalette(p: PPALETTE) { GDIOBJ_vDereferenceObject(core::ptr::addr_of_mut!((*p).BaseObject)); }
-// DC_vSelect*/BRUSH_ShareUnlockBrush are FORCEINLINE (dc.h/brush.h) — inline locally.
-#[inline(always)] unsafe fn BRUSH_ShareUnlockBrush(pbr: PBRUSH) { GDIOBJ_vDereferenceObject(pbr as POBJ); }
-#[inline(always)] unsafe fn DC_vSelectSurface(pdc: PDC, psurfNew: PSURFACE) {
-    let psurfOld = (*pdc).dclevel.pSurface;
-    if !psurfOld.is_null() { (*psurfOld).hdc = core::ptr::null_mut(); SURFACE_ShareUnlockSurface(psurfOld); }
-    if !psurfNew.is_null() { GDIOBJ_vReferenceObjectByPointer(psurfNew as POBJ); }
-    (*pdc).dclevel.pSurface = psurfNew;
-}
-#[inline(always)] unsafe fn DC_vSelectFillBrush(pdc: PDC, pbrFill: PBRUSH) {
-    let o = (*pdc).dclevel.pbrFill;
-    if !o.is_null() { BRUSH_ShareUnlockBrush(o); }
-    if !pbrFill.is_null() { GDIOBJ_vReferenceObjectByPointer(pbrFill as POBJ); }
-    (*pdc).dclevel.pbrFill = pbrFill;
-}
-#[inline(always)] unsafe fn DC_vSelectLineBrush(pdc: PDC, pbrLine: PBRUSH) {
-    let o = (*pdc).dclevel.pbrLine;
-    if !o.is_null() { BRUSH_ShareUnlockBrush(o); }
-    if !pbrLine.is_null() { GDIOBJ_vReferenceObjectByPointer(pbrLine as POBJ); }
-    (*pdc).dclevel.pbrLine = pbrLine;
-}
-#[inline(always)] unsafe fn DC_vSelectPalette(pdc: PDC, ppal: PPALETTE) {
-    let o = (*pdc).dclevel.ppal;
-    if !o.is_null() { PALETTE_ShareUnlockPalette(o); }
-    if !ppal.is_null() { GDIOBJ_vReferenceObjectByPointer(ppal as POBJ); }
-    (*pdc).dclevel.ppal = ppal;
+#[inline(always)]
+unsafe fn LFONT_ShareUnlockFont(plfnt: PLFONT) {
+    GDIOBJ_vDereferenceObject(plfnt as POBJ);
 }
 
 // ---- file-scope preamble (translated) ----
@@ -251,6 +229,11 @@ pub unsafe extern "system" fn DC_vRestoreDC(
             {
                 PATH_RestorePath(pdc, pdcSave);
             }
+        }
+
+        // The level is off the stack: its bitmap is free again if nothing else here holds it.
+        if !(*pdcSave).dclevel.pSurface.is_null() {
+            release_bitmap(pdc, (*pdcSave).dclevel.pSurface);
         }
 
         (*pdcSave).dclevel.lSaveDepth = 1;
