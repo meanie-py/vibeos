@@ -63,24 +63,30 @@ worktree with its own caches. Runs are under `/tmp/vibeos-cli/`, logs and the li
 commit in `~/vibeos-rust-staging/rust-1.100-trial/`.
 
 - **i386 builds** (`20261225-195946-pv8GFt`, 2,212 images). **amd64 builds and boots to the
-  desktop** (`20261225-211842-PzRbQu`, smoke `20261225-214849-Q8k68b`). arm64: running.
+  desktop** (`20261225-211842-PzRbQu`, smoke `20261225-214849-Q8k68b`). **arm64 builds
+  and boots** (`20261225-215937-uAxkcY`, resumed; smoke `20261225-235140-VTBhEd`).
 - **Symbol names are v0 by default** (`_RNv…`). Lints that compared mangled names now compare
   readable ones, so one list serves both.
 - **rustc puts a `ud2` behind every call that never returns.** `scan_ud2` therefore reported
   3,887 traps on amd64, and i386's jump tables hold distances instead of addresses. The lint now
   knows by exact name which functions never return, each with the definition that shows it, and
-  finds the traps nothing can reach. Left: 28 on amd64 and 23 on i386, every one looked at. Of
+  finds the traps nothing can reach. Left: 28 on amd64, 23 on i386 and none on arm64, every one looked at. Of
   those, 7 and 13 are bugs that 1.92 has too, fixed on `rust-1100-prep-2`; the rest are table
   slots that cannot occur, for `KNOWN_SITES` in the bump commit.
+- **`compiler_builtins` has its own arm64 `__chkstk`**, the same seven instructions as ours, and
+  msvcrt and ucrtbase could not link with both. The bump commit removes
+  `crt-shared-rust/src/chkstk_arm64.rs`. No export changed.
+- **i386's bounds checks share calls**: several push their arguments and jump to one call.
+  `scan_flex_array_panic` stopped at the jump and missed them; it follows it now. It is clean on
+  all three arches.
 - **A program's file name lost its hash**, so `freeldr_pe`'s export name no longer fitted; the
   binary is renamed.
-- **The whole-cell cache records nothing under 1.100** until its readers know the new folders
-  (`cell_manifest/cargo_unit.rs`): it looks for the build script's output in `build/<pkg>-<hash>`.
+- **The whole-cell cache records nothing under 1.100** with 1.92's readers, which look for the build script's output in `build/<pkg>-<hash>`.
 - **Cargo holds `.cargo-lock` shared for a whole build**, beside two new locks it holds alone.
   Taking the first one exclusively still keeps every cargo out, which is what `trim` does.
 
 Still open: two rebuilds on top of the fixes (the proof of the two trap lists), the 32-bit test
-lanes against a 1.92 build of cut step 7, sizes, and the two stale `flex_array_allowlist` entries.
+lanes against a 1.92 build of cut step 7, a warm build from the cell cache, and sizes.
 
 ## 3. Blockers
 
