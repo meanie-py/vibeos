@@ -5,15 +5,15 @@ use core::ffi::c_void;
 // WINE_DEFAULT_DEBUG_CHANNEL(secur32) - debug channel macro, no Rust equivalent
 
 /// Whether a handle is one that a call filled in: neither zeroed nor SecInvalidateHandle's -1/-1.
-unsafe fn is_set(handle: PSecHandle) -> bool {
+fn is_set(handle: &SecHandle) -> bool {
     let unset = |v: ULONG_PTR| v == 0 || v == !0;
-    !unset((*handle).dwLower) && !unset((*handle).dwUpper)
+    !unset(handle.dwLower) && !unset(handle.dwUpper)
 }
 
 /// The package of a handle, or null for one that no call filled in.
-unsafe fn package_of(handle: PSecHandle) -> *mut SecurePackage {
+fn package_of(handle: &SecHandle) -> *mut SecurePackage {
     if is_set(handle) {
-        (*handle).dwUpper as *mut SecurePackage
+        handle.dwUpper as *mut SecurePackage
     } else {
         core::ptr::null_mut()
     }
@@ -196,7 +196,7 @@ pub unsafe extern "system" fn FreeCredentialsHandle(
 
     TRACE!(b"%p\n\0".as_ptr() as PSTR, phCredential);
     if !phCredential.is_null() {
-        let package = package_of(phCredential);
+        let package = package_of(&*phCredential);
         let cred = (*phCredential).dwLower as PCredHandle;
 
         if !package.is_null()
@@ -223,7 +223,7 @@ pub unsafe extern "system" fn QueryCredentialsAttributesA(
     let ret: SECURITY_STATUS;
 
     if !phCredential.is_null() {
-        let package = package_of(phCredential);
+        let package = package_of(&*phCredential);
         let cred = (*phCredential).dwLower as PCredHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -251,7 +251,7 @@ pub unsafe extern "system" fn QueryCredentialsAttributesW(
     let ret: SECURITY_STATUS;
 
     if !phCredential.is_null() {
-        let package = package_of(phCredential);
+        let package = package_of(&*phCredential);
         let cred = (*phCredential).dwLower as PCredHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -306,14 +306,14 @@ pub unsafe extern "system" fn InitializeSecurityContextA(
     );
 
     if !phContext.is_null() {
-        if !is_set(phContext) {
+        if !is_set(&*phContext) {
             return SEC_E_INVALID_HANDLE;
         }
-        package = package_of(phContext);
+        package = package_of(&*phContext);
         ctxt = (*phContext).dwLower as PCtxtHandle;
     }
     if !phCredential.is_null() {
-        package = package_of(phCredential);
+        package = package_of(&*phCredential);
         cred = (*phCredential).dwLower as PCredHandle;
     }
 
@@ -386,14 +386,14 @@ pub unsafe extern "system" fn InitializeSecurityContextW(
     let mut ctxt: PCredHandle = core::ptr::null_mut();
 
     if !phContext.is_null() {
-        if !is_set(phContext) {
+        if !is_set(&*phContext) {
             return SEC_E_INVALID_HANDLE;
         }
-        package = package_of(phContext);
+        package = package_of(&*phContext);
         ctxt = (*phContext).dwLower as PCtxtHandle;
     }
     if !phCredential.is_null() {
-        package = package_of(phCredential);
+        package = package_of(&*phCredential);
         cred = (*phCredential).dwLower as PCredHandle;
     }
 
@@ -459,11 +459,11 @@ pub unsafe extern "system" fn AcceptSecurityContext(
 ) -> SECURITY_STATUS {
     let ret: SECURITY_STATUS;
 
-    if !phContext.is_null() && !is_set(phContext) {
+    if !phContext.is_null() && !is_set(&*phContext) {
         return SEC_E_INVALID_HANDLE;
     }
     if !phCredential.is_null() {
-        let package = package_of(phCredential);
+        let package = package_of(&*phCredential);
         let cred = (*phCredential).dwLower as PCredHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -522,7 +522,7 @@ pub unsafe extern "system" fn CompleteAuthToken(
 
     TRACE!(b"%p %p\n\0".as_ptr() as PSTR, phContext, pToken);
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -545,7 +545,7 @@ pub unsafe extern "system" fn DeleteSecurityContext(phContext: PCtxtHandle) -> S
     let ret: SECURITY_STATUS;
 
     TRACE!(b"%p\n\0".as_ptr() as PSTR, phContext);
-    if !phContext.is_null() && !is_set(phContext) {
+    if !phContext.is_null() && !is_set(&*phContext) {
         // As Windows 11: a zeroed handle is nothing to delete, an invalidated one is an error.
         return if (*phContext).dwLower == 0 && (*phContext).dwUpper == 0 {
             SEC_E_OK
@@ -554,7 +554,7 @@ pub unsafe extern "system" fn DeleteSecurityContext(phContext: PCtxtHandle) -> S
         };
     }
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null()
@@ -581,7 +581,7 @@ pub unsafe extern "system" fn ApplyControlToken(
 
     TRACE!(b"%p %p\n\0".as_ptr() as *const i8, phContext, pInput);
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -614,7 +614,7 @@ pub unsafe extern "system" fn QueryContextAttributesA(
         pBuffer,
     );
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -643,7 +643,7 @@ pub unsafe extern "system" fn QueryContextAttributesW(
     let ret: SECURITY_STATUS;
 
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -671,7 +671,7 @@ pub unsafe extern "system" fn ImpersonateSecurityContext(phContext: PCtxtHandle)
 
     TRACE!(b"%p\n\0".as_ptr() as PSTR, phContext);
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -695,7 +695,7 @@ pub unsafe extern "system" fn RevertSecurityContext(phContext: PCtxtHandle) -> S
 
     TRACE!(b"%p\n\0".as_ptr() as PSTR, phContext);
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -730,7 +730,7 @@ pub unsafe extern "system" fn MakeSignature(
         MessageSeqNo,
     );
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -765,7 +765,7 @@ pub unsafe extern "system" fn VerifySignature(
         pfQOP,
     );
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -945,7 +945,7 @@ pub unsafe extern "system" fn ExportSecurityContext(
     let ret: SECURITY_STATUS;
 
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -1156,7 +1156,7 @@ pub unsafe extern "system" fn QuerySecurityContextToken(
 
     TRACE!(b"%p %p\n\0".as_ptr() as *const i8, phContext, phToken);
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -1184,7 +1184,7 @@ pub unsafe extern "system" fn EncryptMessage(
     let ret: SECURITY_STATUS;
 
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -1219,7 +1219,7 @@ pub unsafe extern "system" fn DecryptMessage(
         pfQOP,
     );
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -1254,7 +1254,7 @@ pub unsafe extern "system" fn SetContextAttributesA(
         cbBuffer,
     );
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
@@ -1290,7 +1290,7 @@ pub unsafe extern "system" fn SetContextAttributesW(
     );
 
     if !phContext.is_null() {
-        let package = package_of(phContext);
+        let package = package_of(&*phContext);
         let ctxt = (*phContext).dwLower as PCtxtHandle;
 
         if !package.is_null() && !(*package).provider.is_null() {
