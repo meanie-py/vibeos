@@ -99,7 +99,7 @@ static void network(void)
     error = GetAdaptersInfo(adapter, &size);
     check("the list of network adapters, error", error, 0);
     for (; !error && adapter; adapter = adapter->Next)
-        say("adapter \"%s\" address %s dhcp %u", adapter->Description, adapter->IpAddressList.IpAddress.String, adapter->DhcpEnabled);
+        say("adapter %s \"%s\" address %s dhcp %u", adapter->AdapterName, adapter->Description, adapter->IpAddressList.IpAddress.String, adapter->DhcpEnabled);
 }
 
 /* ---- setup ---- */
@@ -342,20 +342,44 @@ static void desktop(void)
     Sleep(1000);
 }
 
-/* Opens a page of the control panel as a click does. It stays open for the picture at the end. */
-static void open_page(const char *program, const char *arguments)
+static BOOL CALLBACK find_list(HWND window, LPARAM result)
 {
-    int before = windows(), after = before, i;
+    char class[60] = "";
+
+    GetClassNameA(window, class, sizeof class);
+    if (strcmp(class, "SysListView32"))
+        return TRUE;
+    *(HWND *)result = window;
+    return FALSE;
+}
+
+/* Starts a program as a click does, and waits for its window by class and title. `least` is
+ * how many items its list must show, -1 for a window without one. The windows stay open for the
+ * picture at the end. */
+static void open_page(const char *program, const char *arguments, const char *class, const char *title, int least)
+{
     INT_PTR result = (INT_PTR)ShellExecuteA(NULL, NULL, program, arguments, NULL, SW_SHOWNORMAL);
+    HWND window = NULL, list = NULL;
+    int i, items = 0;
 
     say("starting %s %s: %d", program, arguments ? arguments : "", (int)result);
     failures += result <= 32;
-    for (i = 0; i < 20 && after <= before; i++)
+    for (i = 0; i < 60; i++)
     {
+        window = FindWindowA(class, title);
+        if (window && least >= 0)
+            EnumChildWindows(window, find_list, (LPARAM)&list);
+        items = list ? (int)SendMessageA(list, LVM_GETITEMCOUNT, 0, 0) : 0;
+        if (window && items >= least)
+            break;
         Sleep(1000);
-        after = windows();
     }
-    check("it opened a window", after > before, TRUE);
+    say("after %d s, %d items", i, items);
+    if (!window)
+        windows();
+    check("its window opened", window != NULL, TRUE);
+    if (least > 0)
+        check("the window lists something", items > 0, TRUE);
 }
 
 static void as_admin(void)
@@ -439,9 +463,10 @@ int main(int argc, char **argv)
     printers();
     network();
     as_admin();
-    open_page("notepad.exe", NULL);
-    open_page("control.exe", "printers");
-    open_page("ncpa.cpl", NULL);
+    open_page("notepad.exe", NULL, "Notepad", NULL, -1);
+    open_page("control.exe", "printers", "CabinetWClass", "Printers", 1);
+    /* 0: the list is empty for an administrator too (roadmap, "netshell lists no connections"). */
+    open_page("ncpa.cpl", NULL, "CabinetWClass", "Network Connections", 0);
     say("done VERDICT=%s (%d failures)", failures ? "FAIL" : "PASS", failures);
     return failures;
 }

@@ -2378,7 +2378,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   and list the differences before any is changed. **Done when:** a test makes that comparison on amd64 and
   arm64, and every difference is fixed or explained.
 - **An ordinary user has no network (FIXED, 2026-12-26, rpi-bringup).** On an installed system, `bind()` failed with
-  10022 and `GetAdaptersInfo` with 232 (Network Connections was empty) for a user who isn't in Administrators.
+  10022 and `GetAdaptersInfo` with 232 for a user who isn't in Administrators.
   Administrator got both (`20261226-124231-dljZua`). `wshtcpip` and `iphlpapi` opened `\Device\Tcp` for reading,
   which an ordinary user may not do on Windows 11 either (`20261226-125712-LqxnoQ`). Their queries need no such
   right, and no longer ask for it.
