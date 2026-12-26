@@ -79,6 +79,10 @@ pub fn unpack(
     spare: &mut [u8; BLOCK],
     mut inflate: impl FnMut(&[u8], &mut [u8]) -> Option<usize>,
 ) -> Result<Place, Damaged> {
+    // An empty file has no data to look for: as the folder's last, it lies behind the last block.
+    if out.is_empty() {
+        return Ok(from);
+    }
     let mut first = from;
     let mut skip = start.checked_sub(from.offset).ok_or(Damaged)? as usize;
     let mut now = loop {

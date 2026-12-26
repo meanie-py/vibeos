@@ -84,6 +84,19 @@ fn a_file_is_found_from_the_first_block() {
     }
 }
 
+/// An empty file at the end starts behind the last block; one can also be all a folder has.
+#[test]
+fn an_empty_last_file_is_read() {
+    let end = files().concat().len() as u32;
+    for packing in [Packing::Stored, Packing::MsZip] {
+        let cab = cabinet(packing, 0, true);
+        for (cab, offset) in [(&cab[..], end), (&cab[..100], 0)] {
+            let got = unpack(cab, packing, 0, START, offset, &mut [], &mut [0; BLOCK], inflate);
+            assert_eq!(got, Ok(START), "{packing:?}, {offset}");
+        }
+    }
+}
+
 /// The formula is Microsoft's: 'abcdefg' is 'abcd' as a word, then e, f, g with e highest.
 #[test]
 fn the_checksum_covers_data_and_sizes() {
