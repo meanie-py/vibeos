@@ -1282,6 +1282,13 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   **Owner:** research. **Plan:**
   [`immutable-build-artifacts.md`](../engineering/immutable-build-artifacts.md). **Next:** wait for
   the broader caching pass. **Done when:** the four crates are cached, or the user drops this.
+- [ ] **A lane that already runs wide jobs can still hold every CPU slot for a while** *(LOW
+  priority, 2026-12-25)*: the broker's limit per lane (`tools/host-jobs/src/lanes.rs`) bounds what
+  a lane starts while others wait. It takes nothing back, and it leaves no slot idle. In a replay
+  of the 2026-12-25 blockage one lane held 16 slots and got the last two while nobody waited for
+  a moment, and no other lane started a job for 67 s (337 s without the limit).
+  **Owner:** none. **Plan:** this entry. **Next:** replay keeping one slot free for lanes that were
+  busy a moment ago, and weigh the idle slots. **Done when:** that is in, or measured as not worth it.
 
 - [ ] **scan_import_shadows can't judge a cell that an older cell-cache entry restored** *(research, 2026-12-21)*:
   a hit brings back neither the cell's link line nor the archives it read. Since 2026-12-24 a real

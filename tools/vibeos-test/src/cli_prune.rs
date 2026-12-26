@@ -368,11 +368,43 @@ fn delete_images(f: &Fleet, root: &Path, runs: &[(PathBuf, u64)]) -> Option<(u64
     Some((freed, failures))
 }
 
-/// `prune --runs`: CLI run dirs past the retention window, and the disk images of passed
-/// installs after half a day.
+/// Where the notes are whose runs stay: this tree's docs with the roadmap, and what the lanes keep.
+fn notes(f: &Fleet) -> Vec<PathBuf> {
+    let home = PathBuf::from(f.env.get("HOME").cloned().unwrap_or_default());
+    vec![f.repo.join("docs"), home.join("vibeos-rust-staging")]
+}
+
+/// Command outputs and test folders from the plan, each of which must stand directly in `parent`.
+fn delete_scraps(f: &Fleet, parent: &Path, dirs: &[(PathBuf, u64)]) -> Option<(u64, usize)> {
+    let (mut freed, mut failures) = (0u64, 0usize);
+    for (d, size) in dirs {
+        if f.kill_switch() {
+            println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
+            return None;
+        }
+        // Tests make folders read-only, which a plain removal stops at.
+        let removed = if d.is_symlink() || d.parent() != Some(parent) {
+            Err(std::io::Error::other(format!("not a folder directly under {}", parent.display())))
+        } else {
+            crate::tooling::writable(d).and_then(|()| std::fs::remove_dir_all(d))
+        };
+        match removed {
+            Ok(()) => freed += size,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                failures += 1;
+                println!("  FAILED {}: {e}", d.display());
+            }
+        }
+    }
+    Some((freed, failures))
+}
+
+/// `prune --runs`: CLI run dirs past the retention window, the disk images of passed installs
+/// after half a day, and what single commands and our tests left behind.
 fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     let root = runs_root(f);
-    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days})) {
+    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days, "scraps": true, "named_in": notes(f)})) {
         Ok(p) => p,
         Err(e) => {
             println!("PRUNE_REFUSED: {}", e.message);
@@ -391,6 +423,27 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     if !images.is_empty() {
         println!("  {mark} {}  {:5} passed installs' disk images (their logs stay)", fmt_size(images.iter().map(|(_, s)| s).sum()), images.len());
     }
+    let (commands, temps, logs) = (planned(&plan, "commands"), planned(&plan, "temps"), planned(&plan, "logs"));
+    let sum = |l: &[(PathBuf, u64)]| fmt_size(l.iter().map(|(_, s)| s).sum());
+    if !commands.is_empty() {
+        println!("  {mark} {}  {:5} outputs of commands outside a run (passed 3 days, others 14)", sum(&commands), commands.len());
+    }
+    if !temps.is_empty() {
+        println!("  {mark} {}  {:5} temp folders of our tests, a day old and in nobody's use", sum(&temps), temps.len());
+    }
+    for (log, size) in &logs {
+        println!("  {} {}  {} (kept once, as .previous)", if apply { "ROTATE" } else { "would rotate" }, fmt_size(*size), log.display());
+    }
+    let list = root.join(if apply { "prune-runs-applied.txt" } else { "prune-runs-planned.txt" });
+    let lines: String = [("run", &delete), ("images", &images), ("command", &commands), ("test folder", &temps), ("log", &logs)]
+        .iter()
+        .flat_map(|(what, l)| l.iter().map(move |(p, size)| format!("{what}\t{size}\t{}\n", p.display())))
+        .collect();
+    if let Err(e) = std::fs::write(&list, lines) {
+        println!("PRUNE_REFUSED: cannot write the list: {}", py_oserror(&e, &list));
+        return Ok(2);
+    }
+    println!("  list   {}", list.display());
     if !apply {
         println!("\n  → re-run with --apply to delete.");
         return Ok(0);
@@ -401,8 +454,27 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     let Some((image_bytes, image_failures)) = delete_images(f, &root, &images) else {
         return Ok(2);
     };
-    println!("\n  freed {} ({} runs, the disk images of {} more).", fmt_size(freed + image_bytes), delete.len() - failures, images.len());
-    Ok(u8::from(failures + image_failures > 0))
+    let Some((command_bytes, command_failures)) = delete_scraps(f, &root.join("gate-commands/commands"), &commands) else {
+        return Ok(2);
+    };
+    let tmp = PathBuf::from(plan["tmp"].as_str().unwrap_or("/tmp"));
+    let Some((temp_bytes, temp_failures)) = delete_scraps(f, &tmp, &temps) else {
+        return Ok(2);
+    };
+    let (mut log_bytes, mut log_failures) = (0, 0);
+    for (log, _) in &logs {
+        match vibeos_build::run_retention::rotate_command_log(log) {
+            Ok(bytes) => log_bytes += bytes,
+            Err(e) => {
+                log_failures += 1;
+                println!("  FAILED {}: {}", log.display(), py_oserror(&e, log));
+            }
+        }
+    }
+    println!("\n  freed {} ({} runs, the disk images of {} more, {} command outputs, {} test folders).",
+        fmt_size(freed + image_bytes + command_bytes + temp_bytes + log_bytes), delete.len() - failures, images.len(),
+        commands.len() - command_failures, temps.len() - temp_failures);
+    Ok(u8::from(failures + image_failures + command_failures + temp_failures + log_failures > 0))
 }
 
 /// The trim plan of every worktree that has one, and how many could not be planned. A tree
@@ -494,7 +566,11 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     let (mut old_runs, mut old_images) = (Vec::new(), Vec::new());
     let runs_dir = runs_root(f);
     if only.is_empty() {
-        if let Ok(plan) = prune_op(f.repo, "runs_plan", json!({"root": runs_dir, "now": now(), "max_age_days": null})) {
+        let plan = prune_op(f.repo, "runs_plan", json!({"root": runs_dir, "now": now(), "max_age_days": null, "named_in": notes(f)}));
+        if let Err(e) = &plan {
+            println!("  no CLI run goes: {e}");
+        }
+        if let Ok(plan) = plan {
             old_runs = runs_delete(&plan);
             old_images = planned(&plan, "images");
             if !old_images.is_empty() {

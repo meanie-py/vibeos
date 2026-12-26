@@ -242,6 +242,7 @@ def _runs(args, repo: Path) -> int:
                 "root": str(artifacts.ARTIFACT_ROOT),
                 "now": _num(time.time()),
                 "max_age_days": _num(getattr(args, "max_age_days", None)),
+                "named_in": [str(repo / "docs"), str(Path.home() / "vibeos-rust-staging")],
             },
         )
     except native.NativeError as exc:
