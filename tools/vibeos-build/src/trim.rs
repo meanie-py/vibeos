@@ -58,10 +58,14 @@
 //!   there, so they are dead, and the superseded rule cannot see them: it reads the register.
 //!   `build --seed` drops the whole register (cli_seed `drop_cargo_fingerprints`), tools/codegen
 //!   its own units'. 37.9 of 201G in 36 worktrees, 15.6 of them in one freshly seeded tree
-//!   (2026-12-24). No register, an empty one or a layout not recognised here (cargo 1.100's
-//!   `build/<pkg>/<hash>/`) means nothing goes, not everything: only the seed's own marker says
+//!   (2026-12-24). No register, an empty one or a layout not recognised here means nothing
+//!   goes, not everything: only the seed's own marker says
 //!   that the register is gone on purpose, and then only output older than the marker goes.
-//!   `apply` looks the unit up again under cargo's lock.
+//!   `apply` looks the unit up again under cargo's lock. In 1.100's layout it is a dir
+//!   `build/<pkg>/<hash>` without its `fingerprint`.
+//!
+//! * THE OLDER CARGO LAYOUT: a profile that cargo 1.100 builds in never reads the units an
+//!   earlier cargo left beside its own; they go once all of them are idle past the window.
 //!
 //! * CARGO LIVENESS: a whole cargo dir (an ad-hoc triple or `debug/` dir, a port staging
 //!   `target-*`, a worktree's `tools/<tool>/target`) is idle when no cargo holds any of its
@@ -117,6 +121,9 @@ const MODULE_DIR_OTHER: [&str; 4] = ["release", "debug", "CACHEDIR.TAG", "tmp"];
 pub const BODY_SHARD_IDLE_SECONDS: f64 = 72.0 * 3600.0;
 /// reactos-link's body_storage.rs: a shard's lock, and the configuration it was built for.
 const BODY_LOCK: &str = ".body-storage.lock";
+/// Cargo's locks in a profile. Every cargo holds the first while it builds (1.100 shared, with
+/// the other two exclusive), so taking that one alone keeps them all out.
+const CARGO_LOCKS: [&str; 3] = [".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"];
 const BODY_CONFIG: &str = ".body-storage.config-v1";
 /// Written by `build --seed` once it has dropped every `.fingerprint` of the tree.
 pub const REGISTER_DROPPED: &str = ".cache/vibeos-seed/fingerprints-dropped";
@@ -133,6 +140,8 @@ static ADHOC_TRIPLE: LazyLock<Regex> = LazyLock::new(|| {
 static ADHOC_ORCHESTRATE: LazyLock<Regex> =
     LazyLock::new(|| re(r"^orchestrate-(?:i386|amd64|arm64)-[0-9a-f]{12}$"));
 static HASH: LazyLock<Regex> = LazyLock::new(|| re(r"-([0-9a-f]{16})(?:\.|$)"));
+/// A unit's own dir in cargo 1.100's layout, `build/<pkg>/<hash>`.
+static UNIT_DIR: LazyLock<Regex> = LazyLock::new(|| re(r"^[0-9a-f]{16}$"));
 static CELL_LINK: LazyLock<Regex> =
     LazyLock::new(|| re(r"^(?P<cell>.+?)-(?:i386|amd64|arm64)-cargo-link$"));
 static CELL_RUSTLIB: LazyLock<Regex> = LazyLock::new(|| re(r"^(?P<cell>.+?-cargo)-.+-rustlib$"));
@@ -223,6 +232,10 @@ fn is_symlink(p: &Path) -> bool {
 /// A real (non-symlink) directory.
 fn real_dir(p: &Path) -> bool {
     fs::symlink_metadata(p).is_ok_and(|m| m.is_dir())
+}
+fn is_lock(p: &Path) -> bool {
+    let n = name_of(p);
+    n == BODY_LOCK || CARGO_LOCKS.contains(&n.as_str())
 }
 fn mtime(m: &fs::Metadata) -> f64 {
     m.mtime() as f64 + m.mtime_nsec() as f64 / 1e9
@@ -383,7 +396,7 @@ fn cargo_idle(dir: &Path, now: f64, idle: f64) -> Result<bool> {
 fn empty_but_locks(dir: &Path) -> io::Result<()> {
     for e in fs::read_dir(dir)? {
         let p = e?.path();
-        if [BODY_LOCK, ".cargo-lock"].contains(&name_of(&p).as_str()) {
+        if is_lock(&p) {
             continue;
         }
         let r = if real_dir(&p) {
@@ -412,14 +425,74 @@ fn idle_for(path: &Path, now: f64, seconds: f64) -> Result<bool> {
     }
 }
 
-/// Canonical identity of one `.fingerprint/<pkg>-<hash>` dir, or None when it holds no
-/// readable fingerprint json (cargo mid-write, or a layout we do not know).
-pub fn unit_identity(fp_dir: &Path) -> Option<String> {
-    identity(fp_dir, &IDENTITY)
+/// One unit cargo has registered in a profile, in either layout: up to 1.99 its fingerprint is
+/// `.fingerprint/<pkg>-<hash>` and its output lies among all others by hash; in 1.100 one dir
+/// `build/<pkg>/<hash>` holds both, the first as `fingerprint`.
+struct Registered {
+    pkg: String,
+    hash: String,
+    fingerprint: PathBuf,
+    /// 1.100: the unit's own dir.
+    own_dir: Option<PathBuf>,
 }
-fn identity(fp_dir: &Path, fields: &[&str]) -> Option<String> {
-    let name = name_of(fp_dir);
-    let pkg = name.rsplit_once('-').map_or(name.as_str(), |(p, _)| p);
+/// The unit dirs `build/<pkg>/<hash>` of a profile in 1.100's layout, registered or not.
+fn unit_dirs(profile: &Path) -> Vec<(String, PathBuf)> {
+    let below = |d: &Path| {
+        fs::read_dir(d)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+    };
+    let mut out = Vec::new();
+    for pkg in below(&profile.join("build")).filter(|p| real_dir(p)) {
+        let name = name_of(&pkg);
+        if !HASH.is_match(&name) {
+            let units = below(&pkg).filter(|u| UNIT_DIR.is_match(&name_of(u)) && real_dir(u));
+            out.extend(units.map(|u| (name.clone(), u)));
+        }
+    }
+    out.sort();
+    out
+}
+fn units(profile: &Path) -> Result<Vec<Registered>> {
+    let register = profile.join(".fingerprint");
+    let old = match fs::read_dir(&register) {
+        Err(e) if not_found(&e) => None,
+        r => Some(r.map_err(at(&register))?),
+    };
+    let old = old
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| real_dir(p))
+        .filter_map(|fingerprint| {
+            let name = name_of(&fingerprint);
+            let hash = HASH.captures(&name)?[1].to_owned();
+            let pkg = name.rsplit_once('-')?.0.to_owned();
+            Some(Registered {
+                pkg,
+                hash,
+                fingerprint,
+                own_dir: None,
+            })
+        });
+    let new = unit_dirs(profile).into_iter().map(|(pkg, dir)| Registered {
+        pkg,
+        hash: name_of(&dir),
+        fingerprint: dir.join("fingerprint"),
+        own_dir: Some(dir),
+    });
+    Ok(old
+        .chain(new.filter(|u| real_dir(&u.fingerprint)))
+        .collect())
+}
+
+/// Canonical identity of one unit, or None when it holds no readable fingerprint json (cargo
+/// mid-write, or a layout we do not know).
+fn identity(unit: &Registered, fields: &[&str]) -> Option<String> {
+    let (pkg, fp_dir) = (&unit.pkg, &unit.fingerprint);
     let mut files: Vec<PathBuf> = fs::read_dir(fp_dir)
         .ok()?
         .flatten()
@@ -445,27 +518,24 @@ fn identity(fp_dir: &Path, fields: &[&str]) -> Option<String> {
 }
 
 /// Unit hashes in one profile dir that a newer unit with the same identity replaced and
-/// that are older than the idle window.
-pub fn superseded_hashes(profile: &Path, now: f64, idle: f64) -> Result<BTreeSet<String>> {
-    replaced(profile, now, idle, &IDENTITY)
-}
+/// that are older than the idle window. A profile that cargo 1.100 builds in has no use for
+/// the older layout's units either, once none of them was touched for that long.
 fn replaced(profile: &Path, now: f64, idle: f64, fields: &[&str]) -> Result<BTreeSet<String>> {
     let mut groups: BTreeMap<String, Vec<(f64, String)>> = BTreeMap::new();
-    let units = profile.join(".fingerprint");
-    for e in fs::read_dir(&units).map_err(at(&units))?.flatten() {
-        let fp = e.path();
-        let n = name_of(&fp);
-        let Some(m) = HASH.captures(&n) else { continue };
-        if !fs::metadata(&fp).is_ok_and(|m| m.is_dir()) {
-            continue;
-        }
-        let Some(id) = identity(&fp, fields) else {
-            continue;
-        };
-        match newest_mtime(&fp) {
-            Ok(t) => groups.entry(id).or_default().push((t, m[1].to_owned())),
+    let mut old_layout: Vec<(f64, String)> = Vec::new();
+    let mut has_new = false;
+    for unit in units(profile)? {
+        has_new |= unit.own_dir.is_some();
+        let t = match newest_mtime(&unit.fingerprint) {
+            Ok(t) => t,
             Err(e) if not_found(&e) => continue,
             Err(e) => return Err(e.into()),
+        };
+        if unit.own_dir.is_none() {
+            old_layout.push((t, unit.hash.clone()));
+        }
+        if let Some(id) = identity(&unit, fields) {
+            groups.entry(id).or_default().push((t, unit.hash));
         }
     }
     let mut dead = BTreeSet::new();
@@ -481,13 +551,18 @@ fn replaced(profile: &Path, now: f64, idle: f64, fields: &[&str]) -> Result<BTre
             }
         }
     }
+    if has_new && old_layout.iter().all(|(t, _)| now - t >= idle) {
+        dead.extend(old_layout.into_iter().map(|(_, hash)| hash));
+    }
     Ok(dead)
 }
 
 fn profile_dirs(target_root: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     walk(target_root, &mut |dir, dirs| {
-        if dirs.iter().any(|d| d == ".fingerprint") {
+        if dirs.iter().any(|d| d == ".fingerprint")
+            || (dirs.iter().any(|d| d == "build") && !unit_dirs(dir).is_empty())
+        {
             out.push(dir.to_path_buf());
         }
         dirs.retain(|d| !HASHED_SUBDIRS.contains(&d.as_str()));
@@ -554,20 +629,17 @@ fn keep_referenced(profiles: &[PathBuf], dead: &mut BTreeMap<PathBuf, BTreeSet<S
         own: Vec<String>,
         refs: Vec<String>,
     }
-    let mut units = Vec::new();
+    let mut linked = Vec::new();
     for prof in profiles {
-        let Ok(entries) = fs::read_dir(prof.join(".fingerprint")) else {
-            continue;
+        let Ok(registered) = units(prof) else {
+            dead.clear();
+            return candidates;
         };
-        for fp in entries.flatten().map(|e| e.path()) {
-            let name = name_of(&fp);
-            let Some(m) = HASH.captures(&name) else {
-                continue;
-            };
-            match unit_links(&fp) {
-                Ok((own, refs)) => units.push(Unit {
+        for u in registered {
+            match unit_links(&u.fingerprint) {
+                Ok((own, refs)) => linked.push(Unit {
                     profile: prof.clone(),
-                    hash: m[1].to_owned(),
+                    hash: u.hash,
                     own,
                     refs,
                 }),
@@ -578,6 +650,7 @@ fn keep_referenced(profiles: &[PathBuf], dead: &mut BTreeMap<PathBuf, BTreeSet<S
             }
         }
     }
+    let units = linked;
     let is_dead = |dead: &BTreeMap<PathBuf, BTreeSet<String>>, u: &Unit| {
         dead.get(&u.profile).is_some_and(|d| d.contains(&u.hash))
     };
@@ -738,10 +811,19 @@ fn plan_unregistered(worktree: &Path, now: f64, idle_hours: f64) -> Result<Vec<(
     let mut profiles = Vec::new();
     let mut todo = vec![worktree.join(".cache")];
     while let Some(dir) = todo.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else { continue };
-        let mut dirs: Vec<PathBuf> =
-            entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect();
-        if dirs.iter().any(|d| name_of(d) == "deps") && dir.join(".cargo-lock").is_file() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut dirs: Vec<PathBuf> = entries
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .map(|e| e.path())
+            .collect();
+        if dirs
+            .iter()
+            .any(|d| ["deps", "build"].contains(&name_of(d).as_str()))
+            && dir.join(".cargo-lock").is_file()
+        {
             dirs.retain(|d| !HASHED_SUBDIRS.contains(&name_of(d).as_str()));
             profiles.push(dir);
         }
@@ -753,9 +835,25 @@ fn plan_unregistered(worktree: &Path, now: f64, idle_hours: f64) -> Result<Vec<(
     let idle = (idle_hours * 3600.0).min(CARGO_IDLE_FLOOR);
     let mut out = Vec::new();
     for prof in profiles {
-        // Cargo 1.92's layout only: `build/<pkg>-<hash>`.
+        // 1.100: a unit's dir says itself whether it is registered.
+        let new = unit_dirs(&prof);
+        for (_, dir) in &new {
+            let last = match newest_mtime(dir) {
+                Err(e) if not_found(&e) => continue,
+                t => t?,
+            };
+            if !dir.join("fingerprint").exists()
+                && last < dropped.unwrap_or(now - idle).max(now - idle)
+            {
+                out.push((dir.clone(), size(dir)?));
+            }
+        }
+        // Before: `build/<pkg>-<hash>`.
         let build = prof.join("build");
-        let known = !build.exists() || sorted_entries(&build)?.iter().all(|p| HASH.is_match(&name_of(p)));
+        let known = !build.exists()
+            || sorted_entries(&build)?.iter().all(|p| {
+                HASH.is_match(&name_of(p)) || new.iter().any(|(_, u)| u.parent() == Some(p))
+            });
         let have = registered(&prof);
         // Without a register, what the seed that dropped it found there: anything older.
         let before = match (&have, dropped) {
@@ -803,6 +901,14 @@ fn plan_superseded(
     plan.kept_units += keep_referenced(profiles, &mut superseded);
     for (prof, dead) in superseded {
         plan.superseded_units += dead.len();
+        for dir in units(&prof)?
+            .into_iter()
+            .filter(|u| dead.contains(&u.hash))
+            .filter_map(|u| u.own_dir)
+        {
+            let sz = size(&dir)?;
+            plan.paths.push((dir, sz));
+        }
         for sub in HASHED_SUBDIRS {
             let sd = prof.join(sub);
             if !sd.is_dir() {
@@ -974,8 +1080,11 @@ fn tree_pins(worktree: &Path) -> Option<Vec<String>> {
 /// Nothing left but lock files: what `apply` leaves of a shard.
 fn only_locks(dir: &Path) -> bool {
     each_below(dir, &mut |p| {
-        let lock = [BODY_LOCK, ".cargo-lock"].contains(&name_of(p).as_str());
-        if lock || real_dir(p) { Ok(()) } else { Err(io::Error::other("a file")) }
+        if is_lock(p) || real_dir(p) {
+            Ok(())
+        } else {
+            Err(io::Error::other("a file"))
+        }
     })
     .is_ok()
 }
@@ -1280,12 +1389,19 @@ pub struct Applied {
 
 /// The cargo profile dir a planned unit path lives in (`<profile>/deps/libx-<hash>.rlib`,
 /// `<profile>/.fingerprint/x-<hash>`), whose `.cargo-lock` a running cargo holds.
+/// So is that of a unit's own dir in 1.100's layout, `<profile>/build/<pkg>/<hash>`.
 fn unit_profile(p: &Path) -> Option<&Path> {
     let sub = p.parent()?;
-    HASHED_SUBDIRS
-        .contains(&name_of(sub).as_str())
-        .then(|| sub.parent())
-        .flatten()
+    let own_dir = || {
+        let build = sub.parent()?;
+        (UNIT_DIR.is_match(&name_of(p)) && name_of(build) == "build").then_some(build)
+    };
+    let sub = if HASHED_SUBDIRS.contains(&name_of(sub).as_str()) {
+        sub
+    } else {
+        own_dir()?
+    };
+    sub.parent()
         .filter(|prof| prof.join(".cargo-lock").is_file())
 }
 
@@ -1329,7 +1445,7 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
                     .flatten()
                     .flatten()
                     .any(|e| HASH.captures(&name_of(&e.path())).map(|m| m[1].to_owned()) == hash);
-                if again {
+                if again || p.join("fingerprint").exists() {
                     continue;
                 }
             }
@@ -1515,6 +1631,112 @@ mod tests {
         fs::File::open(&fp).unwrap().set_modified(at).unwrap();
     }
 
+    /// The same unit as cargo 1.100 leaves it, all in `build/<pkg>/<dir>`.
+    fn own_dir(prof: &Path, pkg: &str, dir: &str, hash: u64, deps: &[u64], age_s: f64) -> PathBuf {
+        let old = tempfile::tempdir().unwrap();
+        unit(old.path(), pkg, dir, hash, "lib", deps, age_s);
+        let own = prof.join(format!("build/{pkg}/{dir}"));
+        fs::create_dir_all(own.join("out")).unwrap();
+        fs::write(prof.join(".cargo-lock"), "").unwrap();
+        let rlib = format!("lib{pkg}-{dir}.rlib");
+        // `rename` keeps a file's age, but a dir's own is the move's.
+        fs::rename(
+            old.path().join(format!(".fingerprint/{pkg}-{dir}")),
+            own.join("fingerprint"),
+        )
+        .unwrap();
+        fs::rename(
+            old.path().join("deps").join(&rlib),
+            own.join("out").join(rlib),
+        )
+        .unwrap();
+        for d in ["fingerprint", "out", ""] {
+            age(&own.join(d), age_s);
+        }
+        own
+    }
+    fn planned(target: &Path) -> Vec<PathBuf> {
+        let mut v: Vec<PathBuf> = plan_target(target, now(), 24.0)
+            .unwrap()
+            .paths
+            .into_iter()
+            .map(|p| p.0)
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn cargo_1_100s_layout_loses_a_replaced_unit_and_keeps_a_linked_one() {
+        let t = tempfile::tempdir().unwrap();
+        let prof = t.path().join("x86_64-pc-windows-gnu/release");
+        let new = own_dir(&prof, "l", DIR_A, 0x11, &[], 0.0);
+        let twin = own_dir(&prof, "l", DIR_B, 0x22, &[], 3.0 * DAY);
+        let cell = own_dir(&prof, "b", DIR_C, 0x33, &[0x22], 3.0 * DAY);
+        assert_eq!(planned(t.path()), Vec::<PathBuf>::new());
+        fs::remove_dir_all(&cell).unwrap();
+        assert_eq!(planned(t.path()), vec![twin.clone()]);
+
+        let plan = plan_target(t.path(), now(), 24.0).unwrap();
+        let cargo = fs::File::open(prof.join(".cargo-lock")).unwrap();
+        cargo.lock_shared().unwrap(); // as cargo 1.100 holds it for a whole build
+        assert_eq!(apply(t.path(), &plan).unwrap().busy.len(), 1);
+        assert!(twin.exists());
+        cargo.unlock().unwrap();
+        let done = apply(t.path(), &plan).unwrap();
+        assert!(done.failures.is_empty() && done.freed > 0);
+        assert!(!twin.exists() && new.exists());
+    }
+
+    #[test]
+    fn what_an_older_cargo_left_beside_1_100s_units_goes_once_all_of_it_is_idle() {
+        let t = tempfile::tempdir().unwrap();
+        let prof = t.path().join("release");
+        unit(&prof, "l", DIR_A, 0x11, "lib", &[], 3.0 * DAY);
+        unit(&prof, "m", DIR_B, 0x22, "lib", &[0x11], 60.0);
+        assert_eq!(planned(t.path()), Vec::<PathBuf>::new());
+        let new = own_dir(&prof, "z", DIR_C, 0x33, &[], 3.0 * DAY);
+        assert_eq!(
+            planned(t.path()),
+            Vec::<PathBuf>::new(),
+            "an older cargo still builds here"
+        );
+        unit(&prof, "m", DIR_B, 0x22, "lib", &[0x11], 3.0 * DAY);
+        let want: Vec<PathBuf> = [
+            format!(".fingerprint/l-{DIR_A}"),
+            format!(".fingerprint/m-{DIR_B}"),
+            format!("deps/libl-{DIR_A}.rlib"),
+            format!("deps/libm-{DIR_B}.rlib"),
+        ]
+        .map(|p| prof.join(p))
+        .into();
+        assert_eq!(planned(t.path()), want);
+        let plan = plan_target(t.path(), now(), 24.0).unwrap();
+        assert!(apply(t.path(), &plan).unwrap().failures.is_empty());
+        assert!(new.exists());
+    }
+
+    #[test]
+    fn a_1_100_unit_dir_without_its_fingerprint_goes_unless_cargo_builds_it_again() {
+        let t = tempfile::tempdir().unwrap();
+        let prof = t.path().join(".cache/vibeos-lint/flavor-target/release");
+        let live = own_dir(&prof, "live", DIR_A, 0x11, &[], 5.0 * DAY);
+        let dead = own_dir(&prof, "dead", DIR_B, 0x22, &[], 5.0 * DAY);
+        let fresh = own_dir(&prof, "fresh", DIR_C, 0x33, &[], 60.0);
+        for (dir, days) in [(&dead, 5.0), (&fresh, 0.0)] {
+            fs::remove_dir_all(dir.join("fingerprint")).unwrap();
+            age(dir, days * DAY);
+        }
+        assert_eq!(unregistered(t.path()), [DIR_B]);
+        let plan = plan_worktree(t.path(), now(), 24.0).unwrap();
+        fs::create_dir(dead.join("fingerprint")).unwrap();
+        apply(t.path(), &plan).unwrap();
+        assert!(dead.exists());
+        fs::remove_dir(dead.join("fingerprint")).unwrap();
+        apply(t.path(), &plan).unwrap();
+        assert!(!dead.exists() && live.exists() && fresh.exists());
+    }
+
     fn planned_units(target: &Path) -> Vec<String> {
         let plan = plan_target(target, now(), 24.0).unwrap();
         let mut v: Vec<String> = plan
@@ -1606,8 +1828,10 @@ mod tests {
         assert!(unregistered(wt).is_empty(), "newer than the seed");
         age(&marker, 60.0);
         assert_eq!(unregistered(wt), [format!("libl-{DIR_A}.rlib")]);
-        // Cargo 1.100's build/<pkg>/<hash>/: not a layout this rule knows.
-        fs::create_dir_all(prof.join("build/l").join(DIR_A)).unwrap();
+        // Cargo 1.100's own units beside it change nothing; a layout nobody knows does.
+        own_dir(&prof, "n", DIR_B, 0x22, &[], 5.0 * DAY);
+        assert_eq!(unregistered(wt), [format!("libl-{DIR_A}.rlib")]);
+        fs::create_dir_all(prof.join("build/l/not-a-hash")).unwrap();
         assert!(unregistered(wt).is_empty(), "unknown layout");
     }
 
@@ -1721,7 +1945,7 @@ mod tests {
             ]
         );
         // The OS's target keeps both: its cells build one crate under two profiles.
-        assert!(superseded_hashes(&prof, now(), DAY)
+        assert!(replaced(&prof, now(), DAY, &IDENTITY)
             .unwrap()
             .iter()
             .all(|h| h != DIR_B));
@@ -1830,7 +2054,9 @@ mod tests {
     #[test]
     fn a_planning_error_names_its_path() {
         let t = tempfile::tempdir().unwrap();
-        let e = superseded_hashes(&t.path().join("release"), now(), 1.0).unwrap_err();
+        fs::create_dir(t.path().join("release")).unwrap();
+        fs::write(t.path().join("release/.fingerprint"), "").unwrap(); // no dir
+        let e = replaced(&t.path().join("release"), now(), 1.0, &IDENTITY).unwrap_err();
         assert!(e.to_string().contains("release/.fingerprint"), "{e}");
     }
 
@@ -2235,6 +2461,17 @@ mod tests {
             fs::create_dir_all(&d).unwrap();
             fs::write(d.join("lib-syn.json"), body.to_string()).unwrap();
             d
+        };
+        let unit_identity = |d: &PathBuf| {
+            let name = name_of(d);
+            let (pkg, hash) = name.rsplit_once('-').unwrap();
+            let unit = Registered {
+                pkg: pkg.into(),
+                hash: hash.into(),
+                fingerprint: d.clone(),
+                own_dir: None,
+            };
+            identity(&unit, &IDENTITY)
         };
         let base = json!({"rustc":1,"features":"[\"default\"]","target":7,"profile":3,"path":5,"deps":[],"compile_kind":0});
         let mut newer = base.clone();
