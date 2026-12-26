@@ -3404,11 +3404,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   in the repository. **Done when:** a rejected write makes the flush of any file fail, and the test in the
   repository demands 0.
 - **On arm64, each ended thread of a 32-bit program keeps about 1.1 MB (OPEN, found 2026-12-26; owner:
-  fex).** 100 threads, one after another, each returning normally, take the system's free commit from
-  149,924 K to 33,464 K (run `20261226-025509-fHWWiD`, program thr32; Windows 11 loses none). A long
-  test hits the commit limit, and allocations and new threads then fail. Which memory stays is not known
-  yet; FEX's thread end (`BTCpuThreadTerm`) has early exits that report nothing. amd64 is being
-  measured (conformance).
+  fex).** Seven blocks stay per thread, 1.13 MB committed and 1.2 GB reserved, whether it returned or was
+  terminated; after 100 threads free commit fell from 149,856 K to 33,596 K (payload thrloss, run
+  `20261226-082922-m24gWB-smoke-arm64`; Windows 11 keeps nothing after a normal end). Cause, from
+  reading: FEX frees a thread's memory in `BTCpuThreadTerm`, and our wow64 never looks that function up or
+  calls it. The two 1 MB blocks are the thread's stacks, which have nothing to do with FEX: on
+  amd64 a 32-bit thread's stack stays too (conformance). **Next:** wow64 calls `BTCpuThreadTerm` before it ends
+  a thread of its own process. **Done when:** thrloss keeps nothing per thread after a normal end on arm64.
   Until this is fixed, the payload `ssekeep` stops on arm64 before these lines, which have never been
   graded there (run `20261226-043349-3uyLON`): suspend and resume; x87 word after a changing APC; x87
   word after a changing callback; MXCSR after a changing APC; MXCSR after a changing callback; control
