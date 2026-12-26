@@ -881,11 +881,34 @@ extern "C" fn report(type_: i32, name: *const core::ffi::c_char, arg1: f64, arg2
     }
 }
 
+/// The negative NaN of an invalid operation, from the x87 itself, which also raises Invalid in its
+/// status word: callers of the 32-bit DLLs look there, and the body computed in SSE2.
+#[cfg(all(cnt_libm, target_arch = "x86"))]
+fn invalid_operation() -> u64 {
+    let mut r = 0u64;
+    // SAFETY: the x87 stack is empty in a cdecl callee, and is again afterwards.
+    unsafe {
+        core::arch::asm!(
+            "fldz", "fdiv st(0), st(0)", "fstp qword ptr [{p}]",
+            p = in(reg) &raw mut r,
+            out("st(0)") _, out("st(1)") _, out("st(2)") _, out("st(3)") _,
+            out("st(4)") _, out("st(5)") _, out("st(6)") _, out("st(7)") _,
+            options(nostack),
+        );
+    }
+    r
+}
+
 /// What Windows does with a NaN argument (measured, tools/payloads/crtvalue): gives it back
 /// quieted, sign and payload kept, and in msvcrt and ntdll reports `_DOMAIN`. ucrtbase
 /// reports nothing.
 #[inline(always)]
 extern "C" fn nan_arg(name: *const core::ffi::c_char, x: f64) -> f64 {
+    // 32-bit ntdll raises Invalid for a signalling one, in the x87 status word.
+    #[cfg(all(cnt_libm, target_arch = "x86", feature = "ntdll-errno"))]
+    if x.to_bits() & super::x87_nan::F64_QUIET == 0 {
+        invalid_operation();
+    }
     report(1 | PRE140, name, x, 0.0, fb64(x.to_bits() | 0x0008_0000_0000_0000))
 }
 
@@ -924,6 +947,17 @@ extern "C" fn x86_nan(x: f64) -> f64 {
 #[cfg(cnt_libm)]
 #[inline(always)]
 fn crt_err(r: (f64, MathErr), name: &core::ffi::CStr, arg1: f64, arg2: f64) -> f64 {
+    #[cfg(target_arch = "x86")]
+    let r = if matches!(r.1, MathErr::Domain) && r.0.is_nan() {
+        // Windows raises Invalid in the x87 status word, but for ucrtbase's log and pow, which
+        // raise it in MXCSR (tools/payloads/ntpow/crtflags.h). Both CRTs here raise it in both:
+        // the calculation that does it in MXCSR must stay although nothing else uses its result.
+        #[cfg(not(feature = "ntdll-errno"))]
+        core::hint::black_box(r.0.to_bits());
+        (fb64(invalid_operation()), r.1)
+    } else {
+        r
+    };
     #[cfg(feature = "crt-math-errors")]
     {
         let t = match r.1 {

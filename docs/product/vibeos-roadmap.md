@@ -3241,6 +3241,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   Plain `VIBEOS_FEX=1` media and appstorm64 at 1088M and 2G are clean.
   **Owner:** none. **Plan:** [wow64-x64-guest-design.md](../engineering/wow64-x64-guest-design.md). **Next:** decide between a pagefile on ramdisk boots and bigger media. **Done when:** appstorm64 and the ladder pass on 1G appstorm64 media.
 
+- **arm64 FEX: 32-bit programs do not see most floating-point exception flags (open, found
+  2026-12-26).** FEX's `GetMXCSR` leaves out the flag bits, so MXCSR reads as if no SSE instruction
+  ever raised one, and an invalid SSE operation gives arm64's positive NaN instead of the negative
+  one. Of the x87 flags FEX keeps Invalid only, and `fld m64` of a signalling NaN does not raise
+  that. Programs that use SSE have always met this; since the i386 DLLs are built with SSE2 it holds
+  for their own arithmetic too. ntdll's, msvcrt's and ucrtbase's maths functions therefore take the
+  NaN and Invalid of a domain error from the x87. What remains in ntdll, exact to the row in
+  `tools/payloads/ntpow`: `pow`'s Zero-divide, Overflow and Underflow (864 rows), and Invalid of
+  `_CIlog`, `_CIsin`, `_CIcos` and `_CIsqrt` for a signalling NaN, whose argument arrives loaded.
+  **Owner:** fex. **Plan:** none. **Next:** read the flags from FPSR, which `ldmxcsr`, `fxrstor` and FEX's own arithmetic must then keep apart; raise Invalid in `fld`. **Done when:** ntpow fails on arm64 because these rows pass, and they leave its `KNOWN` list and `FEX_ROWS`.
+
+- **mountmgr: unloading it while a unique ID request is waiting is not tested yet (open,
+  2026-12-26).** **Owner:** research. **Plan:** none. **Next:** a test that holds such a request open. **Done when:** that test passes.
+
 - **MM: finding free user address space is linear in the VAD count (open, found 2026-10-12).**
   `MiFindEmptyAddressRangeInTree` (`ARM3/vadnode.rs`, as ReactOS's C) walks every VAD in
   order, so N reservations cost O(N²). Upstream's x64 stress in kmtest ZwAllocateVirtualMemory

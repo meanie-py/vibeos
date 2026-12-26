@@ -19,13 +19,11 @@
 
 use super::x87_nan::{is_nan, pick_nan, F64_INF, F64_QUIET, F64_SIGN};
 
-const F64_ONE: u64 = 0x3FF0_0000_0000_0000;
+/// The NaN of an invalid operation on an x86, sign bit set. A constant, because SSE code gets it
+/// from the processor, and an arm64 host running this DLL answers with the positive one.
+const F64_INDEFINITE: u64 = F64_SIGN | F64_INF | F64_QUIET;
 
-/// Raise Invalid the way an instruction does, so an unmasked one faults.
-fn raise_invalid() {
-    let z = core::hint::black_box(0u64);
-    core::hint::black_box((super::math::fb64(z) / super::math::fb64(z)).to_bits());
-}
+const F64_ONE: u64 = 0x3FF0_0000_0000_0000;
 
 /// ntdll's errno: EDOM for every NaN result, ERANGE for a pole or an overflow.
 fn set_errno(_e: i32) {
@@ -38,19 +36,20 @@ fn set_errno(_e: i32) {
 /// `cw` is the caller's control word.
 extern "C" fn pow_rn53(x: u64, y: u64, cw: u32) -> f64 {
     if is_nan(x) || is_nan(y) {
-        raise_invalid();
         set_errno(33);
         return super::math::fb64(pick_nan(x, y));
     }
     if x & !F64_SIGN == F64_ONE && y == F64_INF | F64_SIGN {
-        raise_invalid();
         set_errno(33);
-        return super::math::fb64(F64_SIGN | F64_INF | F64_QUIET);
+        return super::math::fb64(F64_INDEFINITE);
     }
     let (r, err) = musl_math::pow(super::math::fb64(x), super::math::fb64(y));
     match err {
         musl_math::MathErr::None | musl_math::MathErr::Underflow => {}
-        musl_math::MathErr::Domain => set_errno(33),
+        musl_math::MathErr::Domain => {
+            set_errno(33);
+            return super::math::fb64(F64_INDEFINITE);
+        }
         _ => set_errno(34),
     }
     if err == musl_math::MathErr::Overflow {
@@ -74,7 +73,12 @@ extern "C" fn pow_rn53(x: u64, y: u64, cw: u32) -> f64 {
 /// The body computes in SSE2, and Windows' in x87: a program finds the exceptions in the x87
 /// status word, and its MXCSR as it was. So the body runs on a default MXCSR of its own, and what
 /// that collected is put in the status word, where an unmasked one faults at the next x87
-/// instruction, as after any x87 arithmetic.
+/// instruction, as after any x87 arithmetic. Invalid is not taken from there but from the result:
+/// FEX, which runs this DLL on arm64, keeps no flags in MXCSR.
+///
+/// Windows raises Invalid exactly when the result is a NaN, a quiet NaN argument included, where
+/// IEEE 754 would raise nothing: of the 1,775 rows recorded from Windows 11 (win11_pow.inc), 332
+/// have both and 1,443 neither.
 #[unsafe(naked)]
 #[no_mangle]
 pub extern "C" fn pow(x: f64, y: f64) -> f64 {
@@ -106,6 +110,13 @@ pub extern "C" fn pow(x: f64, y: f64) -> f64 {
         // step meets a small operand differs from Windows' algorithm.
         "mov eax, dword ptr [ebp - 16]",
         "and eax, 0x3d",
+        "mov ecx, dword ptr [esp + 4]",
+        "and ecx, 0x7fffffff",
+        "cmp ecx, 0x7ff80000",
+        "jb 3f",
+        "or eax, 1",
+        "3:",
+        "test eax, eax",
         "jz 2f",
         "sub esp, 28",
         "fnstenv [esp]",
