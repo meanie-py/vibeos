@@ -959,6 +959,12 @@ pub unsafe extern "system" fn NtGdiOffsetWindowOrgEx(
 
     1
 }
+/// `extent * num / denom`; None when there is no such 32-bit number.
+fn scale(extent: LONG, num: i32, denom: i32) -> Option<LONG> {
+    let product = i64::from(extent) * i64::from(num);
+    LONG::try_from(product.checked_div(i64::from(denom))?).ok()
+}
+
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
@@ -987,9 +993,9 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
     if (*pdcattr).iMapMode > MM_TWIPS as i32 {
         if Xdenom != 0 && Ydenom != 0 {
             DC_pszlViewportExt(pDC);
-            X = Xnum * (*pdcattr).szlViewportExt.cx / Xdenom;
+            X = scale((*pdcattr).szlViewportExt.cx, Xnum, Xdenom).unwrap_or(0);
             if X != 0 {
-                Y = Ynum * (*pdcattr).szlViewportExt.cy / Ydenom;
+                Y = scale((*pdcattr).szlViewportExt.cy, Ynum, Ydenom).unwrap_or(0);
                 if Y != 0 {
                     (*pdcattr).szlViewportExt.cx = X;
                     (*pdcattr).szlViewportExt.cy = Y;
@@ -1073,9 +1079,9 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
     if (*pdcattr).iMapMode > MM_TWIPS as i32 {
         if Xdenom != 0 && Ydenom != 0 {
             DC_pszlViewportExt(pDC);
-            X = Xnum * (*pdcattr).szlViewportExt.cx / Xdenom;
+            X = scale((*pdcattr).szlViewportExt.cx, Xnum, Xdenom).unwrap_or(0);
             if X != 0 {
-                Y = Ynum * (*pdcattr).szlViewportExt.cy / Ydenom;
+                Y = scale((*pdcattr).szlViewportExt.cy, Ynum, Ydenom).unwrap_or(0);
                 if Y != 0 {
                     (*pdcattr).szlViewportExt.cx = X;
                     (*pdcattr).szlViewportExt.cy = Y;
@@ -1185,9 +1191,9 @@ pub unsafe extern "system" fn NtGdiScaleWindowExtEx(
 
     if (*pdcattr).iMapMode > MM_TWIPS as i32 {
         if Xdenom != 0 && Ydenom != 0 {
-            X = Xnum * (*pdcattr).szlWindowExt.cx / Xdenom;
+            X = scale((*pdcattr).szlWindowExt.cx, Xnum, Xdenom).unwrap_or(0);
             if X != 0 {
-                Y = Ynum * (*pdcattr).szlWindowExt.cy / Ydenom;
+                Y = scale((*pdcattr).szlWindowExt.cy, Ynum, Ydenom).unwrap_or(0);
                 if Y != 0 {
                     (*pdcattr).szlWindowExt.cx = X;
                     (*pdcattr).szlWindowExt.cy = Y;
@@ -1266,9 +1272,9 @@ pub unsafe extern "system" fn NtGdiScaleWindowExtEx(
 
     if (*pdcattr).iMapMode > MM_TWIPS as i32 {
         if Xdenom != 0 && Ydenom != 0 {
-            X = Xnum * (*pdcattr).szlWindowExt.cx / Xdenom;
+            X = scale((*pdcattr).szlWindowExt.cx, Xnum, Xdenom).unwrap_or(0);
             if X != 0 {
-                Y = Ynum * (*pdcattr).szlWindowExt.cy / Ydenom;
+                Y = scale((*pdcattr).szlWindowExt.cy, Ynum, Ydenom).unwrap_or(0);
                 if Y != 0 {
                     (*pdcattr).szlWindowExt.cx = X;
                     (*pdcattr).szlWindowExt.cy = Y;
@@ -1653,16 +1659,25 @@ unsafe fn IntMirrorWindowOrgImpl(dc: PDC) {
         return;
     }
 
-    let cx: LONG = (*pdcattr).szlViewportExt.cx;
-    if cx == 0 {
+    // The program can write the extents, so each is read once and any value has to do.
+    let window = i64::from(core::ptr::read_volatile(
+        &raw const (*pdcattr).szlWindowExt.cx,
+    ));
+    let viewport = i64::from(core::ptr::read_volatile(
+        &raw const (*pdcattr).szlViewportExt.cx,
+    ));
+    let width = i64::from((*dc).erclWindow.right) - i64::from((*dc).erclWindow.left) - 1;
+    let Some(x) = width
+        .checked_mul(window)
+        .and_then(|x| x.checked_div(viewport))
+    else {
         return;
-    }
+    };
+    let Ok(x) = LONG::try_from(i64::from((*pdcattr).lWindowOrgx).saturating_sub(x)) else {
+        return;
+    };
 
-    let mut X: LONG = ((*dc).erclWindow.right - (*dc).erclWindow.left) - 1;
-
-    X = (X * (*pdcattr).szlWindowExt.cx) / cx;
-
-    (*pdcattr).ptlWindowOrg.x = (*pdcattr).lWindowOrgx - X;
+    (*pdcattr).ptlWindowOrg.x = x;
     (*pdcattr).flXform |= (PAGE_XLATE_CHANGED | WORLD_XFORM_CHANGED | DEVICE_TO_WORLD_INVALID) as u32;
 }
 
