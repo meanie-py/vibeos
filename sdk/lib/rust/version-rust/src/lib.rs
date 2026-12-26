@@ -795,7 +795,8 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
 // === BELOW THIS LINE: verbatim from version_rust_draft.rs (lines 39-2023) ===
 // ############################################################################
 // ---- file-scope preamble (translated) ----
-#[repr(C)]
+// The entries of a resource table start two bytes into it, so they have alignment 1.
+#[repr(C, packed)]
 pub struct NE_NAMEINFO {
     pub offset: WORD,
     pub length: WORD,
@@ -806,7 +807,7 @@ pub struct NE_NAMEINFO {
 }
 pub type PNE_NAMEINFO = *mut NE_NAMEINFO;
 
-#[repr(C)]
+#[repr(C, packed)]
 pub struct NE_TYPEINFO {
     pub type_id: WORD,
     pub count: WORD,

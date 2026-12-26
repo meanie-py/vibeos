@@ -85,7 +85,8 @@ const RT_ICON: u32 = 3;
 const RT_GROUP_ICON: u32 = 14;
 
 // ---- IMAGE_OS2_HEADER (NE header) — not in win32k-sys ----
-#[repr(C)]
+// The header and the resource table lie in a mapped file at any address, so they have alignment 1.
+#[repr(C, packed)]
 #[allow(non_snake_case)]
 pub struct IMAGE_OS2_HEADER {
     pub ne_magic: UINT16,
@@ -148,8 +149,11 @@ pub type LPicoICONDIR = *mut icoICONDIR;
 const _: () = assert!(core::mem::size_of::<icoICONDIRENTRY>() == 16);
 const _: () = assert!(core::mem::size_of::<icoICONDIR>() == 22);
 const _: () = assert!(core::mem::offset_of!(icoICONDIR, idEntries) == 6);
+const _: () = assert!(core::mem::size_of::<IMAGE_OS2_HEADER>() == 64);
+const _: () = assert!(core::mem::size_of::<NE_NAMEINFO>() == 12);
+const _: () = assert!(core::mem::size_of::<NE_TYPEINFO>() == 8);
 
-#[repr(C)]
+#[repr(C, packed)]
 pub struct NE_NAMEINFO {
     pub offset: WORD,
     pub length: WORD,
@@ -159,7 +163,7 @@ pub struct NE_NAMEINFO {
     pub usage: WORD,
 }
 
-#[repr(C)]
+#[repr(C, packed)]
 pub struct NE_TYPEINFO {
     pub type_id: WORD,
     pub count: WORD,
@@ -229,11 +233,11 @@ unsafe fn USER32_GetResourceTable(peimage: LPBYTE, pesize: DWORD, retptr: *mut L
     if (*mz_header).e_lfanew as DWORD >= pesize {
         return 0;
     }
-    if *(peimage.offset((*mz_header).e_lfanew as isize) as *mut DWORD) == IMAGE_NT_SIGNATURE {
+    if (peimage.offset((*mz_header).e_lfanew as isize) as *const DWORD).read_unaligned() == IMAGE_NT_SIGNATURE {
         return IMAGE_NT_SIGNATURE;
     }
 
-    if *(peimage.offset((*mz_header).e_lfanew as isize) as *mut UINT16) == IMAGE_OS2_SIGNATURE as UINT16 {
+    if (peimage.offset((*mz_header).e_lfanew as isize) as *const UINT16).read_unaligned() == IMAGE_OS2_SIGNATURE as UINT16 {
         let ne_header: *mut IMAGE_OS2_HEADER = peimage.offset((*mz_header).e_lfanew as isize) as *mut IMAGE_OS2_HEADER;
 
         if (*ne_header).ne_magic != IMAGE_OS2_SIGNATURE as UINT16 {
@@ -538,7 +542,7 @@ unsafe fn ICO_ExtractIconExW(
                             pCIDir = USER32_LoadResource(
                                 peimage,
                                 pIconDir.add(i as usize + nIconIndex as usize),
-                                *(pData as *mut WORD),
+                                (pData as *const WORD).read_unaligned(),
                                 &mut uSize,
                             );
                         }
@@ -575,7 +579,7 @@ unsafe fn ICO_ExtractIconExW(
                                     pCIDir = USER32_LoadResource(
                                         peimage,
                                         pIconStorage.add(i as usize),
-                                        *(pData as *mut WORD),
+                                        (pData as *const WORD).read_unaligned(),
                                         &mut uSize,
                                     );
                                 }
