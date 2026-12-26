@@ -115,10 +115,8 @@ pub fn implementation_repo() -> PathBuf {
 }
 pub fn flags(architecture: &str, kernel: bool) -> Result<&'static str> {
     match (architecture, kernel) {
-        ("amd64" | "arm64", false) => Ok(""),
-        ("amd64" | "arm64", true) => Ok("-C force-frame-pointers=yes"),
-        ("i386", false) => Ok("-C target-feature=-sse,-sse2"),
-        ("i386", true) => Ok("-C target-feature=-sse,-sse2 -C force-frame-pointers=yes"),
+        ("amd64" | "arm64" | "i386", false) => Ok(""),
+        ("amd64" | "arm64" | "i386", true) => Ok("-C force-frame-pointers=yes"),
         _ => Err(fail("unknown executor architecture")),
     }
 }
@@ -2232,7 +2230,7 @@ mod tests {
             .message
             .contains("builtin recipe triple"));
         options.target = "i686-pc-windows-gnu".into();
-        options.flags = Some("".into());
+        options.flags = Some("-C opt-level=3".into());
         assert!(request_context(&chain, &tool, "body", &options)
             .unwrap_err()
             .message

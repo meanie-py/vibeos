@@ -969,8 +969,11 @@ folds existing pairs, refusing any whose bodies differ by more than cast decorat
 - **`[T; 0]` extern-array decl** `[§9.35]` — Rust bounds-checks the *declared* length, so the C
   unsized-extern idiom panics at index 0. Declare the real per-arch size.
 
-### i386 no-SSE float ABI: an `f32`/`f64` value cannot cross a fn boundary
-i686 usermode crates build `-sse,-sse2`, so rustc rejects any float **passed by value**, checked
+### i386 no-SSE float ABI: an `f32`/`f64` value cannot cross a fn boundary (retired)
+**No build does this any more:** i386 user mode has SSE2 (cut step 7), so a plain `f32`/`f64`
+signature is right on every arch, and the shapes below only explain older code. What still holds:
+two FP units exist on i386, and the x87 status and control words are not MXCSR.
+While i686 user-mode crates built `-sse,-sse2`, rustc rejected any float **passed by value**, checked
 at the *definition* (`#[inline(always)]` does not help). Fine: float math inside a body (x87),
 float pointers, float struct fields. Fixes:
 - **Internal C float helper → `macro_rules!`, not a fn** (`GDI_ROUND`, `_fmul`, `_lrintf`);

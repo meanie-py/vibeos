@@ -22,7 +22,7 @@ rust_storage_target(NTLSALIB_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-l
 set(NTLSALIB_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/liblsalib_rust.a")
 if(ARCH STREQUAL "i386")
     set(NTLSALIB_RUST_TARGET "i686-pc-windows-gnu")
-    set(NTLSALIB_RUST_RUSTFLAGS "-C target-feature=-sse,-sse2")
+    set(NTLSALIB_RUST_RUSTFLAGS "")
 elseif(ARCH STREQUAL "amd64")
     set(NTLSALIB_RUST_TARGET "x86_64-pc-windows-gnu")
     set(NTLSALIB_RUST_RUSTFLAGS "")

@@ -33,7 +33,7 @@ fn set_errno(_e: i32) {
     super::math::set_errno(_e);
 }
 
-/// The body, run with the x87 at 53 bits and round-to-nearest. The operands arrive as bits
+/// The body, run with both units at 53 bits and round-to-nearest. The operands arrive as bits
 /// (the same stack slots): loading a signalling NaN as a double would quiet it.
 /// `cw` is the caller's control word.
 extern "C" fn pow_rn53(x: u64, y: u64, cw: u32) -> f64 {
@@ -54,7 +54,7 @@ extern "C" fn pow_rn53(x: u64, y: u64, cw: u32) -> f64 {
         _ => set_errno(34),
     }
     if err == musl_math::MathErr::Overflow {
-        // The store raises Overflow and Inexact; the caller's mode then picks the value.
+        // The arithmetic raised Overflow and Inexact; the caller's mode then picks the value.
         let inf = core::hint::black_box(r.to_bits());
         let toward_zero = match cw >> 10 & 3 {
             0 => false,
@@ -70,13 +70,18 @@ extern "C" fn pow_rn53(x: u64, y: u64, cw: u32) -> f64 {
 /// `double pow(double, double)`. Pins the x87 control word's precision (53 bits) and rounding
 /// (nearest) around the body and restores the caller's: Direct3D leaves the precision at 24
 /// bits, where musl's split arithmetic is no longer exact. The caller's exception masks stay.
+///
+/// The body computes in SSE2, and Windows' in x87: a program finds the exceptions in the x87
+/// status word, and its MXCSR as it was. So the body runs on a default MXCSR of its own, and what
+/// that collected is put in the status word, where an unmasked one faults at the next x87
+/// instruction, as after any x87 arithmetic.
 #[unsafe(naked)]
 #[no_mangle]
 pub extern "C" fn pow(x: f64, y: f64) -> f64 {
     core::arch::naked_asm!(
         "push ebp",
         "mov ebp, esp",
-        "sub esp, 8",
+        "sub esp, 16",
         "fnstcw word ptr [ebp - 4]",
         "movzx eax, word ptr [ebp - 4]",
         "mov dword ptr [ebp - 4], eax",
@@ -89,9 +94,25 @@ pub extern "C" fn pow(x: f64, y: f64) -> f64 {
         "push dword ptr [ebp + 12]",
         "push dword ptr [ebp + 8]",
         "fldcw word ptr [ebp - 8]",
+        "stmxcsr dword ptr [ebp - 12]",
+        "mov dword ptr [ebp - 16], 0x1f80",
+        "ldmxcsr dword ptr [ebp - 16]",
         "call {body}",
         // Round to double here, under round-to-nearest, not in the caller's mode.
         "fstp qword ptr [esp]",
+        "stmxcsr dword ptr [ebp - 16]",
+        "ldmxcsr dword ptr [ebp - 12]",
+        // The flags have the same places in both words. Denormal is left out: which
+        // step meets a small operand differs from Windows' algorithm.
+        "mov eax, dword ptr [ebp - 16]",
+        "and eax, 0x3d",
+        "jz 2f",
+        "sub esp, 28",
+        "fnstenv [esp]",
+        "or dword ptr [esp + 4], eax",
+        "fldenv [esp]",
+        "add esp, 28",
+        "2:",
         "fld qword ptr [esp]",
         "fldcw word ptr [ebp - 4]",
         "leave",

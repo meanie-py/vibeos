@@ -437,6 +437,16 @@ fn objdump(
     ctx.command(tool, &args)
         .map_err(|e| format!("{}: {}", timeout_label, e))
 }
+/// An i386 jump table stands in the code, and an entry of 0x0b0f reads as `ud2`. Entries are
+/// aligned, and the rest of this one is `00 00`; behind a real `ud2` on such an address stands
+/// code or its padding, never two zero bytes (a table begins on a boundary of its own).
+fn is_jump_table_entry(arch: &str, addr: &str, next: Option<&String>) -> bool {
+    static ZEROES: OnceLock<Regex> = OnceLock::new();
+    let zeroes = ZEROES.get_or_init(|| Regex::new(r"^\s*[0-9a-f]+:\s+00 00\s").unwrap());
+    arch == "i386"
+        && u64::from_str_radix(addr, 16).is_ok_and(|a| a % 4 == 0)
+        && next.is_some_and(|line| zeroes.is_match(line))
+}
 fn facts(lines: impl Iterator<Item = String>, arch: &str, binary: Option<&str>) -> Vec<Value> {
     let r = regexes();
     let driver = binary.is_some();
@@ -444,7 +454,8 @@ fn facts(lines: impl Iterator<Item = String>, arch: &str, binary: Option<&str>) 
     let mut current = String::new();
     let mut prev_call: Option<String> = None;
     let mut prev_fast = false;
-    for line in lines {
+    let mut lines = lines.peekable();
+    while let Some(line) = lines.next() {
         if let Some(c) = r[0].captures(&line) {
             current = c[2].to_string();
             prev_call = None;
@@ -466,6 +477,9 @@ fn facts(lines: impl Iterator<Item = String>, arch: &str, binary: Option<&str>) 
         } else {
             (false, String::new())
         };
+        if hit && driver && is_jump_table_entry(arch, &addr, lines.peek()) {
+            continue;
+        }
         if !hit {
             if r[5].is_match(&line) {
                 prev_fast = r[4].is_match(&line);
@@ -1227,6 +1241,20 @@ mod tests {
             };
             assert!(shown, "{name}: {file} doesn't show it");
         }
+    }
+    #[test]
+    fn a_jump_table_entry_is_not_an_instruction() {
+        let at = |addr: &str, next: &str| {
+            let input = format!("1000 <_Play@16>:\n  {addr}: 0f 0b  \tud2\n  1022: {next}\n");
+            facts(input.lines().map(str::to_owned), "i386", Some("gdi32.dll")).len()
+        };
+        assert_eq!(at("1020", "00 00     \taddb\t%al, (%eax)"), 0);
+        assert_eq!(at("1020", "cc        \tint3"), 1, "a real one, aligned");
+        assert_eq!(
+            at("101f", "00 00     \taddb\t%al, (%eax)"),
+            1,
+            "no entry starts here"
+        );
     }
     #[test]
     fn driver_noreturn_and_known_exception() {

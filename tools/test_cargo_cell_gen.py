@@ -358,7 +358,7 @@ rust_storage_target(D_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-d-target
 set(D_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/libd_rust.a")
 if(ARCH STREQUAL "i386")
     set(D_RUST_TARGET "i686-pc-windows-gnu")
-    set(D_RUST_RUSTFLAGS "-C target-feature=-sse,-sse2")
+    set(D_RUST_RUSTFLAGS "-C no-prepopulate-passes")
 elseif(ARCH STREQUAL "amd64")
     set(D_RUST_TARGET "x86_64-pc-windows-gnu")
     set(D_RUST_RUSTFLAGS "")
@@ -397,7 +397,7 @@ add_driver_inf(d d.inf)
 def test_a_driver_custom_command_is_its_body():
     body = g._custom_body(DRIVER)
     assert body["crate"] == "d-rust" and body["archive"] == "libd_rust.a"
-    assert body["rustflags"] == {"i386": "-C target-feature=-sse,-sse2"}
+    assert body["rustflags"] == {"i386": "-C no-prepopulate-passes"}
     assert body["custom_target"] == "rust_d"
     # Any other shape of the command is not modelled: here, a feature.
     assert g._custom_body(DRIVER.replace("-p d-rust", "-p d-rust --features x")) is None

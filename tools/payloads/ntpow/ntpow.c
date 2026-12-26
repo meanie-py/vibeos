@@ -1,6 +1,8 @@
 /* 32-bit ntdll!pow (and _CIpow, which calls it) against Windows 11's own answers
  * (win11_pow.inc). Specials must match to the bit; ordinary results within one last digit.
  * Every row runs in all four x87 rounding modes: only an overflow may notice the mode.
+ * Then ntdll's other maths functions (win11_math.inc) in the default mode: values (the exact
+ * ones where Windows' are off, exact_trig.inc), stack and control word; how many leave other exception flags than Windows' is printed, not judged.
  * Then pow and fmod of msvcrt.dll, msvcrt20, msvcrt40 and crtdll: special cases and errno. */
 #include <windows.h>
 #include <stdint.h>
@@ -97,6 +99,55 @@ static unsigned grade_crts(unsigned *rows)
     return bad;
 }
 
+static const struct { const char *name; uint64_t x, r; unsigned flags; } M[] = {
+#include "win11_math.inc"
+};
+static const struct { const char *name; uint64_t x, r, windows; } EXACT[] = {
+#include "exact_trig.inc"
+};
+/* What a row is graded against: Windows' answer, or the exact one where Windows' is off. */
+static uint64_t expected(const char *name, uint64_t x, uint64_t windows)
+{
+    if (name[0] == '_') name += 3; /* _CIsin */
+    for (unsigned i = 0; i < sizeof(EXACT) / sizeof(EXACT[0]); i++)
+        if (EXACT[i].x == x && !lstrcmpA(EXACT[i].name, name)) return EXACT[i].r;
+    return windows;
+}
+static void call_one(int in_st0)
+{
+    __asm__ volatile(
+        "fninit\n fldcw %[cw]\n"
+        "testl %[st0], %[st0]\n jz 1f\n fldl %[x]\n call *%[f]\n jmp 2f\n"
+        "1: pushl 4+%[x]\n pushl %[x]\n call *%[f]\n addl $8, %%esp\n"
+        "2: fnstsw %[sw]\n fnstcw %[cwa]\n fstpl %[r]\n fninit\n"
+        : [sw] "=m"(SW), [cwa] "=m"(CWAFTER), [r] "=m"(RR), [st0] "+S"(in_st0)
+        : [cw] "m"(CW), [x] "m"(RX), [f] "m"(F)
+        : "eax", "ecx", "edx", "memory", "cc");
+}
+static unsigned grade_others(HMODULE nt, unsigned *rows)
+{
+    unsigned bad = 0, off = 0, flags = 0, exact = 0;
+    for (unsigned i = 0; i < sizeof(M) / sizeof(M[0]); i++) {
+        F = GetProcAddress(nt, M[i].name);
+        RX = M[i].x, CW = 0x027f;
+        if (F) call_one(M[i].name[0] == '_');
+        ++*rows;
+        uint64_t want = expected(M[i].name, M[i].x, M[i].r);
+        uint64_t d = F ? dist(RR, want) : 9;
+        int special = (want & MAGN) == 0 || (want & MAGN) >= INFB;
+        exact += want != M[i].r;
+        if (d == 1) off++;
+        if (F && ((SW ^ M[i].flags) & 0x1d)) flags++;
+        if (d > (special ? 0 : 1) || ((SW >> 11) & 7) != 7 || ((CWAFTER ^ CW) & 0x0f3f))
+            bad++, DbgPrint("[NTPOW] FAIL %s(%08x%08x) got=%08x%08x want=%08x%08x sw=%04x cw=%04x%s\n", M[i].name,
+                            (unsigned)(RX >> 32), (unsigned)RX, (unsigned)(RR >> 32), (unsigned)RR,
+                            (unsigned)(want >> 32), (unsigned)want, SW, CWAFTER, F ? "" : " missing");
+    }
+    DbgPrint("[NTPOW] other functions: %u one last digit off, %u graded against the exact value, %u bad, %u with other exception flags\n",
+             off, exact, bad, flags);
+    return bad;
+}
+
 void mainCRTStartup(void)
 {
     static const unsigned short MODES[] = {0x027f, 0x067f, 0x0a7f, 0x0e7f};
@@ -136,6 +187,7 @@ void mainCRTStartup(void)
                              (unsigned)(want >> 32), (unsigned)want, SW & 0x3d, W[i].flags);
             }
         }
+    bad += grade_others(nt, &rows);
     bad += grade_crts(&rows);
     DbgPrint("[NTPOW] %u rows, %u one last digit off, %u bad\n", rows, off, bad);
     DbgPrint("[NTPOW] done %s\n", bad || !rows ? "FAIL" : "PASS");
