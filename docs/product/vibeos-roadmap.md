@@ -1544,6 +1544,12 @@ Open items moved out of docs archived that day. None has an owner.
   not run for comparison. The remedy is the one `rc.rs` uses: leave generated headers to their templates, which are
   recorded. The normal build does not take this path.
 
+- **On arm64, `scan_ud2` does not look for `brk` or `udf` (2026-12-26, CRT; a gap in the check, no failure known).** On
+  i386 and amd64 it reports every unexpected `ud2`; on arm64 only a branch to itself. Its "0" there says
+  nothing about a trap instruction in a place that should not have one. **Next:** count both instructions in the
+  arm64 images, sort the intended ones (`__fastfail`, breakpoints, `abort`) by function as for `ud2`, and only then
+  let the check fail on the rest.
+
 - **The arm64 kernel has no stack probe (2026-12-25, CRT; no failure known).** Its `__chkstk`
   (`ntoskrnl-rust/src/ke/arm64/kiinit.rs`) is an empty function, so a frame over a page is not touched
   page by page and can step over a guard page; two or three functions of the linked kernel call it, under Rust 1.92
