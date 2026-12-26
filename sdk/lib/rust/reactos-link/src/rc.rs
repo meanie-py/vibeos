@@ -12,7 +12,7 @@
 //! commands and refuses a command it cannot rebuild token for token, so the `.res` is
 //! byte-identical to the one cmake compiled.
 
-use super::{Linker, TracedStatus};
+use super::{native_deps, rc_inputs, trace_command, Linker};
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -98,13 +98,16 @@ impl Linker {
                  build through tools/cargo_orchestrate.py, which configures it"
             )
         });
-        for rel in ["sdk/include/reactos/version.h", "sdk/include/reactos/buildno.h"] {
+        for rel in STAGED_HEADERS {
             let src = gen.join(rel);
             let dst = root.join(rel);
             std::fs::create_dir_all(dst.parent().unwrap()).expect("mkdir cmake-off-build");
             std::fs::copy(&src, &dst)
                 .unwrap_or_else(|e| panic!("stage {} from VIBEOS_GEN_DIR: {e}", src.display()));
-            println!("cargo:rerun-if-changed={}", src.display());
+            // revision.h changes with every commit: only what includes it depends on it.
+            if *rel != REVISION_H {
+                println!("cargo:rerun-if-changed={}", src.display());
+            }
         }
         println!("cargo:rerun-if-env-changed=VIBEOS_GEN_DIR");
         root
@@ -132,7 +135,22 @@ impl Linker {
             n => self.obj_dir().join(format!("module{n}.rc.res")),
         };
 
-        let mut args: Vec<String> = vec!["-O".into(), "coff".into(), "--codepage=65001".into()];
+        let depfile = native_deps::prepare(&rc_abs);
+        let mut args: Vec<String> = vec![
+            "--verbose".into(),
+            "-O".into(),
+            "coff".into(),
+            "--codepage=65001".into(),
+        ];
+        for arg in [
+            "-MD",
+            "-MF",
+            depfile.to_str().expect("utf8 depfile"),
+            "-MT",
+            "vibeos-native",
+        ] {
+            args.push(format!("--preprocessor-arg={arg}"));
+        }
         for inc in &spec.includes {
             let dirs = if inc == "@std" { t.std.clone() } else { vec![inc.clone()] };
             for d in dirs {
@@ -150,50 +168,72 @@ impl Linker {
         args.push(rc_abs.to_str().expect("utf8 rc").to_string());
         args.push(dst.to_str().expect("utf8 res").to_string());
 
-        let status = Command::new(sub(&t.windres))
-            .args(&args)
-            .current_dir(&root)
-            .traced_status()
-            .unwrap_or_else(|e| panic!("windres for {}: {e}", spec.rc_rel));
-        if !status.success() {
-            panic!("windres failed for {}", spec.rc_rel);
+        // `-I dir` and `-Idir`, from the module and from the template's flags alike.
+        let mut includes: Vec<PathBuf> = Vec::new();
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            if a == "-I" {
+                includes.push(it.next().expect("-I without a directory").into());
+            } else if let Some(dir) = a.strip_prefix("-I") {
+                includes.push(dir.into());
+            }
         }
 
-        // What the .rc reads: its #includes and the icons, bitmaps and language files
-        // its statements name sit beside it, so its directory tree is the dependency.
+        let mut cmd = Command::new(sub(&t.windres));
+        cmd.args(&args).current_dir(&root);
+        trace_command(&cmd);
+        let out = native_deps::scheduled_output(&mut cmd)
+            .unwrap_or_else(|e| panic!("windres for {}: {e}", spec.rc_rel));
+        if !out.status.success() {
+            panic!(
+                "windres failed for {}:\n{}",
+                spec.rc_rel,
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+
         println!("cargo:rerun-if-changed={}", tmpl_path.display());
-        watch_tree(rc_abs.parent().expect("rc dir"));
-        // ...and what the build generates for it into the module's own build directories
-        // (wscript's typelib, an mc step's .rc): the generated inputs, not the module's
-        // outputs, which would rerun every build.
-        for inc in spec.includes.iter().filter(|i| i.starts_with("@build/")) {
-            watch_generated(&self.rc_path(inc, &root));
+        let report = String::from_utf8_lossy(&out.stdout);
+        let mut inputs = native_deps::read(&depfile, &root);
+        for name in
+            rc_inputs::statement_files(&report).unwrap_or_else(|e| panic!("{}: {e}", spec.rc_rel))
+        {
+            inputs.push(
+                rc_inputs::resolve(name, &root, &rc_abs, &includes)
+                    .unwrap_or_else(|e| panic!("{e}")),
+            );
+        }
+        inputs.sort();
+        inputs.dedup();
+        for input in inputs {
+            println!(
+                "cargo:rerun-if-changed={}",
+                staged_source(&input, &root).display()
+            );
         }
         dst
     }
 }
 
-const GENERATED_RC_INPUTS: &[&str] = &["tlb", "rc", "h", "bin", "mc", "rgs", "manifest"];
+const REVISION_H: &str = "sdk/include/reactos/revision.h";
+/// Headers of the configure step that `rc_build_root` copies when there is no build tree.
+const STAGED_HEADERS: &[&str] = &[
+    "sdk/include/reactos/version.h",
+    "sdk/include/reactos/buildno.h",
+    REVISION_H,
+];
 
-fn watch_generated(dir: &Path) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for e in entries.flatten() {
-        let p = e.path();
-        let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("");
-        if p.is_file() && GENERATED_RC_INPUTS.contains(&ext) {
-            println!("cargo:rerun-if-changed={}", p.display());
+/// The original of a header staged below OUT_DIR: the copy is new in every run, and the cell
+/// cache does not look at a cell's own output directory.
+fn staged_source(input: &Path, root: &Path) -> PathBuf {
+    match input.strip_prefix(root) {
+        Ok(rel)
+            if root.ends_with("cmake-off-build")
+                && STAGED_HEADERS.iter().any(|h| rel == Path::new(h)) =>
+        {
+            PathBuf::from(env::var_os("VIBEOS_GEN_DIR").expect("staged from VIBEOS_GEN_DIR"))
+                .join(rel)
         }
-    }
-}
-
-fn watch_tree(dir: &Path) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for e in entries.flatten() {
-        let p = e.path();
-        match e.file_type() {
-            Ok(ft) if ft.is_dir() => watch_tree(&p),
-            Ok(ft) if ft.is_file() => println!("cargo:rerun-if-changed={}", p.display()),
-            _ => {}
-        }
+        _ => input.to_path_buf(),
     }
 }

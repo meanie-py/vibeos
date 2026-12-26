@@ -70,12 +70,13 @@ fn ccdb_for_target(build_dir: &Path, target: &str) -> CcdbEntries {
     ccdb_entries(&ccdb_shard::source_for(build_dir, target))
 }
 
-pub mod native_deps;
+mod body_storage;
 pub mod cargo_deps;
 pub mod compiler_env;
-mod storage;
-mod body_storage;
+pub mod native_deps;
 mod rc;
+pub mod rc_inputs;
+mod storage;
 use rc::RcSpec;
 mod c_rule;
 use c_rule::CSpec;

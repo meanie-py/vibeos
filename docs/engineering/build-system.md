@@ -704,6 +704,12 @@ entire Rust workspace. There were three separate causes of excessive work:
   by `vibeos-cli`. The shared compiler-environment cleanup now preserves that
   wrapper while removing the outer compiler/target pins.
 
+A module's `.rc` files record what windres reports (`reactos-link/src/rc_inputs.rs`): the
+preprocessor's depfile for the includes, and `--verbose` for the icons, bitmaps and manifests
+its statements load, wherever they lie. A report that cannot be read fails the build. The
+build's date and commit are in `revision.h`, apart from `buildno.h`, because everything that
+includes it is built again after every commit; among the resources only sysdm's do.
+
 `reactos-link/src/cargo_deps.rs` reads each nested staticlib build's emitted `.d`
 file and publishes those inputs through `cargo:rerun-if-changed`. This carries
 transitive Rust sources, embedded assets, and build-script inputs into the outer

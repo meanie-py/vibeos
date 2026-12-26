@@ -862,6 +862,9 @@ pub fn configure_gen(root: &Path, arch: &str, gen: &Path, seed: Option<&Path>) -
         })
     })
 }
+/// The headers of version.cmake's configure step; each has a template `<name>.cmake`.
+const VERSION_HEADERS: [&str; 3] = ["version.h", "buildno.h", "revision.h"];
+
 fn configure_gen_with<F>(
     root: &Path,
     arch: &str,
@@ -875,17 +878,16 @@ where
     use std::process::Command;
     crate::arch(arch)?;
     let dirs = ["sdk/include/reactos", "host-tools/bin/sdk/include/reactos"];
-    if dirs.iter().all(|d| {
-        ["version.h", "buildno.h"]
-            .iter()
-            .all(|h| gen.join(d).join(h).exists())
-    }) {
+    if dirs
+        .iter()
+        .all(|d| VERSION_HEADERS.iter().all(|h| gen.join(d).join(h).exists()))
+    {
         return Ok(());
     }
     if let Some(seed) = seed {
         for d in dirs {
             fs::create_dir_all(gen.join(d))?;
-            for h in ["version.h", "buildno.h"] {
+            for h in VERSION_HEADERS {
                 fs::copy(seed.join(d).join(h), gen.join(d).join(h))?;
             }
         }
@@ -994,7 +996,7 @@ where
             },
         );
         fs::create_dir_all(gen.join(dir))?;
-        for h in ["version.h", "buildno.h"] {
+        for h in VERSION_HEADERS {
             let text =
                 fs::read_to_string(root.join("sdk/include/reactos").join(format!("{h}.cmake")))?;
             for c in template.captures_iter(&text) {
@@ -1844,6 +1846,7 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8> {
                 for path in [
                     "sdk/include/reactos/version.h",
                     "sdk/include/reactos/buildno.h",
+                    "sdk/include/reactos/revision.h",
                     ".sdk-recipe",
                 ] {
                     match fs::remove_file(gen.join(path)) {
@@ -2250,9 +2253,10 @@ mod version_parity_tests {
             "@KERNEL_VERSION@|@DLL_VERSION_STR@|@CMAKE_C_COMPILER_ID@|@CMAKE_C_COMPILER_VERSION@\n",
         )
         .unwrap();
+        fs::write(src.join("buildno.h.cmake"), "@REACTOS_DLL_VERSION_MAJOR@\n").unwrap();
         fs::write(
-            src.join("buildno.h.cmake"),
-            "@KERNEL_VERSION_BUILD@|@COMMIT_HASH@|@REVISION@|@REACTOS_DLL_VERSION_MAJOR@\n",
+            src.join("revision.h.cmake"),
+            "@KERNEL_VERSION_BUILD@|@COMMIT_HASH@|@REVISION@\n",
         )
         .unwrap();
         let gen = root.join("gen");
@@ -2292,7 +2296,11 @@ mod version_parity_tests {
         for dir in ["sdk/include/reactos", "host-tools/bin/sdk/include/reactos"] {
             assert_eq!(
                 fs::read_to_string(gen.join(dir).join("buildno.h")).unwrap(),
-                "20260102|abcdef|r123|43\n"
+                "43\n"
+            );
+            assert_eq!(
+                fs::read_to_string(gen.join(dir).join("revision.h")).unwrap(),
+                "20260102|abcdef|r123\n"
             );
         }
         configure_gen_with(root, "i386", &gen, None, |_, _| {
