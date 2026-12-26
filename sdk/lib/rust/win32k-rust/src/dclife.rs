@@ -1112,6 +1112,12 @@ pub unsafe extern "system" fn NtGdiOpenDCW(
     pUMdhpdev: PVOID,
 ) -> HDC {
 
+    // What user mode calls 0 and 1 is a DC for drawing and one for information only.
+    let dctype = match iType {
+        0 => DCTYPE_DIRECT,
+        1 => DCTYPE_INFO,
+        _ => return core::ptr::null_mut(),
+    };
     let mut ustrDevice: _UNICODE_STRING = core::mem::zeroed();
     let mut awcDevice: [WCHAR; CCHDEVICENAME as usize] = [0; CCHDEVICENAME as usize];
     let mut dhpdev: PVOID = core::ptr::null_mut();
@@ -1212,7 +1218,7 @@ pub unsafe extern "system" fn NtGdiOpenDCW(
         if !pustrDevice.is_null() { core::ptr::addr_of_mut!(ustrDevice) } else { core::ptr::null_mut() },
         pdmAllocated,
         core::ptr::null_mut(),
-        iType,
+        dctype,
         bDisplay,
         hspool,
         core::ptr::null_mut(),

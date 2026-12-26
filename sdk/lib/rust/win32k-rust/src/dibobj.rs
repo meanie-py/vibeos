@@ -808,11 +808,6 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
     pDC = DC_LockDc(hDC);
 
     'done: loop {
-        if !pDC.is_null() && (*pDC).dctype as u32 == DCTYPE_INFO {
-            ScanLines = 0;
-            break 'done;
-        }
-
         psurf = SURFACE_ShareLockSurface(hBitmap);
         if psurf.is_null() {
             ScanLines = 0;
