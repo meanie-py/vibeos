@@ -402,7 +402,8 @@ pub unsafe extern "C" fn vfat_give_up() -> ! {
     RtlRaiseStatus(STATUS_UNSUCCESSFUL)
 }
 
-/// Runs `body`; the status is an error if it gave up or crashed.
+/// Runs `body`; the status is an error if it gave up or crashed. What the checker had allocated
+/// by then stays allocated: fine for a program that checks and ends, a leak in one that stays.
 pub unsafe fn run_guarded(
     body: unsafe extern "C" fn(*mut c_void),
     context: *mut c_void,

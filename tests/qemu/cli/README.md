@@ -385,6 +385,12 @@ all included), then auto-triage on failure.
 
   `a76,el2,mem` boots green on arm64 as of 2026-10-04. amd64 `mem` sees only
   4 GiB until the roadmap's "amd64 RAM above 4 GiB" bug is fixed.
+- A payload run that hangs leaves the guest's RAM behind (an ELF of ~550 MB under
+  `/mnt/c/temp/vibeos-hang-ram/<worktree>/`; the run's `guest-ram.txt` names it, the
+  newest five are kept). `VIBEOS_CRASH_RAM=1` does the same after a bugcheck, for a
+  crash whose cause is in a structure and not on the serial line. Copy the image and
+  the binaries of that build away before the next build. `VIBEOS_HANG_RAM=0` turns
+  both off, `VIBEOS_HANG_RAM_DIR` moves them.
 - `--tripwire "SPECIALPOOL=Gla5"` arms per-boot kernel debug knobs via QEMU
   fw_cfg (no media rebuild; kernel side `ntoskrnl-rust/src/tripwire.rs`) —
   special pool turns silent pool corruption into an immediate symbolicated
