@@ -11,8 +11,21 @@
 //! Windows grows the other threads' vectors in the kernel (ProcessTlsInformation); here ntdll
 //! walks its own threads with NtGetNextThread under the loader lock, which already serializes
 //! every other writer of these vectors (thread init and exit both take it).
+//!
+//! The lock holds back a thread that is about to end only until it has left the loader. After that
+//! the kernel frees its TEB at any moment, so this file never touches another thread's TEB directly:
+//! it goes through NtReadVirtualMemory and NtWriteVirtualMemory, which fail where the TEB is gone.
+//! Every started thread has a vector, if only an empty one, and a leaving thread clears the pointer
+//! under the lock. (No thread skips the loader's initialization: that creation flag isn't implemented.)
+//! So a thread with a vector can't leave before the walk is done with it, and its TEB
+//! stays; one without is not in the loader yet or has left it, and is skipped.
+//!
+//! What remains is a thread killed with TerminateThread, which passes no lock. Its TEB can go between
+//! the read and the write, and if something else has taken the address by then, the write lands
+//! there. Only the kernel can close that, as Windows does: it keeps the thread from ending meanwhile.
 
 use super::ldrinit::{LdrpNumberOfTlsEntries, LdrpTlsList, LDRP_TLS_DATA};
+use super::RtlGetProcessHeap;
 use core::ffi::c_void;
 use ntdll_sys::nt::*;
 
@@ -48,11 +61,6 @@ extern "system" {
 #[inline]
 fn NT_SUCCESS(status: NTSTATUS) -> bool {
     status >= 0
-}
-/// FORCEINLINE in rtlfuncs.h, so no export to import.
-#[inline(always)]
-unsafe fn RtlGetProcessHeap() -> PVOID {
-    (*NtCurrentPeb()).ProcessHeap
 }
 
 const THREAD_BASIC_INFORMATION_CLASS: ULONG = 0;
@@ -98,6 +106,79 @@ pub unsafe fn LdrpHandleDynamicTls(entry: PLDR_DATA_TABLE_ENTRY) -> NTSTATUS {
     // Every live thread: a vector one slot longer, old slots carried over, the new block filled.
     // The old vector is NOT freed: another thread may be between reading its vector pointer and
     // indexing it, and a few dozen bytes per DLL per thread is the price of not tearing that read.
+    for_each_thread_vector(|teb, old| {
+        let vector = RtlAllocateHeap(
+            RtlGetProcessHeap(),
+            0,
+            (count * core::mem::size_of::<PVOID>()) as SIZE_T,
+        ) as *mut *mut c_void;
+        if vector.is_null() {
+            return;
+        }
+        core::ptr::copy_nonoverlapping(old, vector, index as usize);
+        let block = LdrpAllocateTlsBlock(dir);
+        *vector.add(index as usize) = block;
+        if !write_vector(teb, vector) {
+            // Killed since.
+            RtlFreeHeap(RtlGetProcessHeap(), 0, vector as PVOID);
+            if !block.is_null() {
+                RtlFreeHeap(RtlGetProcessHeap(), 0, block);
+            }
+        }
+    });
+
+    InsertTailList(
+        core::ptr::addr_of_mut!(LdrpTlsList),
+        core::ptr::addr_of_mut!((*data).TlsLinks),
+    );
+    *((*dir).AddressOfIndex as *mut LONG) = index as LONG;
+    LdrpNumberOfTlsEntries = index + 1;
+    (*entry).TlsIndex = -1i32 as u16;
+    // Pinned, as the static-TLS DLLs are: the list keeps this directory, and a thread created
+    // after an unload would copy its template from unmapped memory. Windows frees the slot on
+    // the last FreeLibrary instead; a TLS DLL that stays loaded is the safe side of that.
+    (*entry).LoadCount = 0xFFFF;
+    STATUS_SUCCESS
+}
+
+/// The TLS vector of the thread `client_id` with its TEB at `teb`; None if the thread is gone. The id
+/// is read along with it, because another thread's TEB may have taken the place.
+unsafe fn read_vector(teb: PTEB, client_id: &CLIENT_ID) -> Option<*mut *mut c_void> {
+    const LEN: usize =
+        core::mem::offset_of!(TEB, ThreadLocalStoragePointer) + core::mem::size_of::<PVOID>();
+    let mut head = [0usize; LEN / core::mem::size_of::<usize>()];
+    let mut read: SIZE_T = 0;
+    let status = NtReadVirtualMemory(
+        NtCurrentProcess(),
+        teb as PVOID,
+        head.as_mut_ptr() as PVOID,
+        LEN as SIZE_T,
+        &mut read,
+    );
+    let word = |offset: usize| head[offset / core::mem::size_of::<usize>()];
+    let id = core::mem::offset_of!(TEB, ClientId) + core::mem::offset_of!(CLIENT_ID, UniqueThread);
+    if !NT_SUCCESS(status) || word(id) != client_id.UniqueThread as usize {
+        return None;
+    }
+    Some(word(core::mem::offset_of!(TEB, ThreadLocalStoragePointer)) as *mut *mut c_void)
+}
+
+/// Whether the thread still had its TEB to take the vector.
+unsafe fn write_vector(teb: PTEB, mut vector: *mut *mut c_void) -> bool {
+    let mut written: SIZE_T = 0;
+    NT_SUCCESS(NtWriteVirtualMemory(
+        NtCurrentProcess(),
+        (teb as *mut u8).add(core::mem::offset_of!(TEB, ThreadLocalStoragePointer)) as PVOID,
+        &mut vector as *mut _ as PVOID,
+        core::mem::size_of::<PVOID>() as SIZE_T,
+        &mut written,
+    ))
+}
+
+/// Calls `each` with the TEB address and the TLS vector of every thread of the process that has one.
+/// The others are not in the loader yet, and allocate every listed slot themselves under the lock we
+/// hold, or have left it. `each` must not follow the TEB address.
+unsafe fn for_each_thread_vector(mut each: impl FnMut(PTEB, *mut *mut c_void)) {
     let teb_delta = own_teb_delta();
     let mut prev: HANDLE = core::ptr::null_mut();
     loop {
@@ -122,36 +203,14 @@ pub unsafe fn LdrpHandleDynamicTls(entry: PLDR_DATA_TABLE_ENTRY) -> NTSTATUS {
             continue;
         }
         let teb = (info.teb_base_address as isize + teb_delta) as PTEB;
-        let old = (*teb).ThreadLocalStoragePointer as *mut *mut c_void;
-        if old.is_null() && index != 0 {
-            // Not through LdrpInitializeThread yet: it allocates every listed slot itself, under
-            // the lock we hold, once this entry is on the list.
-            continue;
+        match read_vector(teb, &info.client_id) {
+            Some(vector) if !vector.is_null() => each(teb, vector),
+            _ => {}
         }
-        let vector = RtlAllocateHeap(RtlGetProcessHeap(), 0, (count * core::mem::size_of::<PVOID>()) as SIZE_T)
-            as *mut *mut c_void;
-        if vector.is_null() {
-            continue;
-        }
-        if !old.is_null() {
-            core::ptr::copy_nonoverlapping(old, vector, index as usize);
-        }
-        *vector.add(index as usize) = LdrpAllocateTlsBlock(dir);
-        (*teb).ThreadLocalStoragePointer = vector as PVOID;
     }
     if !prev.is_null() {
         NtClose(prev);
     }
-
-    InsertTailList(core::ptr::addr_of_mut!(LdrpTlsList), core::ptr::addr_of_mut!((*data).TlsLinks));
-    *((*dir).AddressOfIndex as *mut LONG) = index as LONG;
-    LdrpNumberOfTlsEntries = index + 1;
-    (*entry).TlsIndex = -1i32 as u16;
-    // Pinned, as the static-TLS DLLs are: the list keeps this directory, and a thread created
-    // after an unload would copy its template from unmapped memory. Windows frees the slot on
-    // the last FreeLibrary instead; a TLS DLL that stays loaded is the safe side of that.
-    (*entry).LoadCount = 0xFFFF;
-    STATUS_SUCCESS
 }
 
 /// What to add to a TEB address the kernel reports to get the one this ntdll's code uses. Zero

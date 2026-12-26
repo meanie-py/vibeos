@@ -660,13 +660,40 @@ pub unsafe extern "system" fn SHSetUserPicturePathW(
     FIXME!("SHGetUserPicturePathA() stub\n");
     E_FAIL
 }
+/// PathIsSlowW [SHELL32.239]: an offline file, or a file on a connection of at most 40 kbit/s.
+/// Upstream 4a1e2f85cc2. A caller that knows the attributes passes them; -1 looks them up.
 #[no_mangle]
 pub unsafe extern "system" fn PathIsSlowW(
     pszFile: PCWSTR,
     dwAttr: DWORD,
 ) -> BOOL {
-    FIXME!("PathIsSlowW() stub\n");
-    0
+    TRACE!("PathIsSlowW(%p, %lx)\n", pszFile, dwAttr);
+    const INVALID: DWORD = DWORD::MAX;
+    /// dwSpeed counts units of 100 bit/s; 0 means that the speed isn't known.
+    const SLOW: core::ops::RangeInclusive<DWORD> = 1..=400;
+
+    let attributes = if dwAttr == INVALID { crate::island::GetFileAttributesW(pszFile) } else { dwAttr };
+    if attributes != INVALID && attributes & crate::island::FILE_ATTRIBUTE_OFFLINE as DWORD != 0 {
+        return 1;
+    }
+    if crate::island::PathIsNetworkPathW(pszFile) == 0 {
+        return 0;
+    }
+
+    let mut root = [0u16; crate::island::MAX_PATH as usize];
+    if crate::island::lstrlenW(pszFile) as usize >= root.len() {
+        return 0;
+    }
+    crate::island::lstrcpyW(root.as_mut_ptr(), pszFile);
+    crate::island::PathStripToRootW(root.as_mut_ptr());
+
+    let mut resource: crate::island::NETRESOURCEW = core::mem::zeroed();
+    resource.dwType = crate::island::RESOURCETYPE_DISK as DWORD;
+    resource.lpRemoteName = root.as_mut_ptr();
+    let mut info: crate::island::NETCONNECTINFOSTRUCT = core::mem::zeroed();
+    info.cbStructure = core::mem::size_of_val(&info) as DWORD;
+    (crate::island::MultinetGetConnectionPerformanceW(&mut resource, &mut info) == 0 && SLOW.contains(&info.dwSpeed))
+        as BOOL
 }
 #[no_mangle]
 pub unsafe extern "system" fn SHGetProcessDword(

@@ -11,6 +11,10 @@
 #![allow(unused_assignments, static_mut_refs)]
 #![allow(clippy::all)]
 
+// Called by its C names only, by minizip too, so named here to have it linked.
+extern crate libz_rs_sys;
+extern crate process_heap_rust; // the global allocator `alloc` wants
+
 pub mod types; // bindgen island, per arch (gen_driver_types.sh zipfldr)
 #[macro_use]
 pub mod prelude; // the ONE import surface: types glob + debug macros + CRT externs

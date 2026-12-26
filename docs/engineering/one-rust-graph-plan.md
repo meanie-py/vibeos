@@ -34,8 +34,9 @@ libraries, and ntoskrnl carries a single `core::fmt::write` and a single `panic_
 So this is about correctness and simplicity, not binary size.
 
 Today the duplicates are harmless only by construction: the panic handlers all call the
-same `panic_common` body (only the crate name in the message differs), and exactly one crate
-defines a global allocator (`netstack-rust`). Both are conventions, not checks. A second
+same `panic_common` body (only the crate name in the message differs), and each
+binary has at most one global allocator (`netstack-rust` and `mi-rust` in the kernel,
+`process-heap-rust` in user mode). Both are conventions, not checks. A second
 `#[global_allocator]` would make every graph in its binary silently use whichever shim lld
 kept. There are **216** `#[panic_handler]`s in the tree.
 

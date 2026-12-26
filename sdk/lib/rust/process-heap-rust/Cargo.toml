@@ -1,0 +1,15 @@
+# process-heap-rust: Rust's global allocator for user-mode modules, over the process heap. A module
+# that links a crate using `alloc` depends on this one and names it (`extern crate
+# process_heap_rust as _;`), once per binary. Everything is ntdll's, so native programs can use it.
+#   cargo test -p process-heap-rust     (the same code over a stand-in heap that can run out)
+[package]
+name = "process-heap-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "process_heap_rust"
+path = "src/lib.rs"
+
+[target.'cfg(windows)'.dependencies]
+ntdll-sys = { path = "../ntdll-sys" }

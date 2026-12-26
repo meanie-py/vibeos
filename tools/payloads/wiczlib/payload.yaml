@@ -1,0 +1,16 @@
+# wiczlib — a PNG and deflate-packed TIFFs through WIC: libpng.dll and libtiff.dll over zlib-rs.
+#   ./vibeos-cli smoke --arch {arch} --payload wiczlib
+name: wiczlib
+description: "WIC reads PNG and deflate-packed TIFF as they were made, and reads back what it writes"
+
+build_hint: "tools/payloads/wiczlib/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/wiczlib/wiczlib-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/wiczlib.exe
+
+test:
+  launch_marker: "[WICZLIB] done"
+  pass_marker: "[WICZLIB] done PASS"
+  launch_drain_secs: 300

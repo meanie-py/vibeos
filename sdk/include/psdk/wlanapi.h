@@ -323,7 +323,7 @@ typedef struct _WLAN_BSS_ENTRY {
     DOT11_PHY_TYPE dot11BssPhyType;
     LONG lRssi;
     ULONG uLinkQuality;
-    BOOL bInRegDomain;
+    BOOLEAN bInRegDomain;
     USHORT usBeaconPeriod;
     ULONGLONG ullTimestamp;
     ULONGLONG ullHostTimestamp;

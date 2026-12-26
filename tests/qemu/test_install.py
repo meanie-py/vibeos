@@ -38,7 +38,8 @@ NVMe enumerated ahead of the target, standing in for the board's netboot NVMe --
 unattend.inf then gains `DestinationDiskBus = <target bus>`, setup must install onto the target
 by its bus, and the decoy is hashed after each stage), VIBEOS_INSTALL_MEMORY (default 1G) and
 VIBEOS_INSTALL_DISK_SIZE (default 4G); VIBEOS_INSTALL_CD boots a prepared stage-1 CD instead
-(`tools/optiplex/netboot.sh build-setup`, the board's image). The CD stays on IDE in stage 1:
+(`tools/optiplex/netboot.sh build-setup`, the board's image); VIBEOS_INSTALL_USER=1 has somebody
+who is not an administrator use the installed system (see _USER). The CD stays on IDE in stage 1:
 it is the installer's medium, not what is under test. Daily-driver plan steps D1-D2
 (docs/engineering/daily-driver-self-hosting-plan.md).
 
@@ -63,7 +64,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageChops
 
-from tests.qemu import hive_rights, ovmf, setupscreen
+from tests.qemu import hive_rights, ovmf, setupcab, setupscreen
 from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
@@ -156,6 +157,17 @@ _PERSIST_FAIL = "[SYSFBPROBE] done VERDICT=FAIL"
 # automatic desktop, so that stage is off.
 _PASSWORD = os.environ.get("VIBEOS_INSTALL_PASSWORD", "0") == "1"
 _TEST_PASSWORD = "vibetestpw7x3q"  # made up for this test
+# VIBEOS_INSTALL_USER=1: somebody who is not an administrator uses the installed system.
+# tools/payloads/userlogon makes the user on Administrator's desktop and reboots; the third boot
+# logs the user on, and the same program then tries what a user does: printers, network settings,
+# a program started as an administrator. It takes the persist probe's place.
+_USER = os.environ.get("VIBEOS_INSTALL_USER", "0") == "1"
+_USER_DONE = "[USERLOGON] done VERDICT="
+_USER_FAIL = f"{_USER_DONE}FAIL"
+_USER_LOGON = "[WINLOGON] logged on as vibeuser, shell started"
+_USER_AS_ADMIN = "[USERLOGON] started as administrator: 1"
+# What a service prints when it cannot act as its caller; an ordinary user can't be the cause.
+_IMPERSONATION_FAILED = ("ImpersonateNamedPipeClient failed", "RpcImpersonateClient failed")
 # VIBEOS_INSTALL_RESOLUTION=3840x2160: the resolution the UEFI firmware starts in.
 _RESOLUTION = os.environ.get("VIBEOS_INSTALL_RESOLUTION", "")
 
@@ -178,8 +190,8 @@ def _by_keyboard(arch: str) -> bool:
 # whose disk fails with DMA. Both stages must then say that they keep the drives in PIO.
 _IDE_NO_DMA = os.environ.get("VIBEOS_QEMU_IDENODMA", "0") == "1"
 _IDE_NO_DMA_MARKER = "[UNIATA] /IDENODMA"
-_PERSIST = os.environ.get("VIBEOS_INSTALL_PERSIST", "1") != "0" and not _PASSWORD
-_INSTALLED_BOOTS = 3 if _PERSIST else 2
+_PERSIST = os.environ.get("VIBEOS_INSTALL_PERSIST", "1") != "0" and not _PASSWORD and not _USER
+_INSTALLED_BOOTS = 3 if _PERSIST or _USER else 2
 
 
 def _firmware_args(arch: str, work_dir: Path) -> list[str]:
@@ -493,10 +505,16 @@ def _stage(arch: str, disk: Path, installed: bool) -> ArchConfig:
     config.temp_disk = False  # the install disk must be disk 0 (unattend.inf)
     if installed:
         config.boot_marker = (
-            _PERSIST_DONE if _PERSIST else _LOGON_SCREEN if _PASSWORD else _EXPLORER
+            _PERSIST_DONE
+            if _PERSIST
+            else _USER_DONE
+            if _USER
+            else _LOGON_SCREEN
+            if _PASSWORD
+            else _EXPLORER
         )
-        config.desktop_settle_seconds = 0.0 if _PERSIST or _PASSWORD else 15.0
-        if not (_PERSIST or _PASSWORD):
+        config.desktop_settle_seconds = 0.0 if _PERSIST or _PASSWORD or _USER else 15.0
+        if not (_PERSIST or _PASSWORD or _USER):
             config.then_marker = _DESKTOP  # type: ignore[attr-defined]
         # GUI setup runs on the first boot -- with Explorer already up beside it (winlogon
         # spawns the shell without waiting for setup) -- and reboots when it finishes; the
@@ -858,8 +876,9 @@ def _answer_gui_setup(disk: Path, work: Path) -> None:
     _mcopy_into(disk, [(str(local), target)])
 
 
-def _arm_persist_probe(arch: str, disk: Path, work: Path) -> None:
-    """Stage 3's setup: `sysfbprobe persist` in ReactOS\\bin, started by regtest.cmd.
+def _arm_probe(arch: str, disk: Path, work: Path, name: str, mode: str) -> None:
+    """Stage 3's setup: `sysfbprobe persist`, or `userlogon setup`, in ReactOS\\bin, started by
+    regtest.cmd.
 
     unattend.inf's [GuiRunOnce] runs regtest.cmd on the first desktop. Its stock body only
     queues rosautotest, which the install image does not carry, so replacing it costs nothing.
@@ -868,22 +887,22 @@ def _arm_persist_probe(arch: str, disk: Path, work: Path) -> None:
     built = subprocess.run(
         [
             "bash",
-            str(PROJECT_DIR / "tools" / "payloads" / "sysfbprobe" / "build.sh"),
+            str(PROJECT_DIR / "tools" / "payloads" / name / "build.sh"),
             base_arch(arch),
         ],
         capture_output=True,
         text=True,
     )
-    probe = PROJECT_DIR / "tools" / "payloads" / "sysfbprobe" / f"sysfbprobe-{base_arch(arch)}.exe"
+    probe = PROJECT_DIR / "tools" / "payloads" / name / f"{name}-{base_arch(arch)}.exe"
     assert built.returncode == 0 and probe.is_file(), (
-        f"building sysfbprobe failed:\n{built.stdout[-2000:]}{built.stderr[-2000:]}"
+        f"building {name} failed:\n{built.stdout[-2000:]}{built.stderr[-2000:]}"
     )
     script = work / "regtest.cmd"
-    script.write_bytes(b'@echo off\r\n"%WINDIR%\\bin\\sysfbprobe.exe" persist\r\n')
+    script.write_bytes(f'@echo off\r\n"%WINDIR%\\bin\\{name}.exe" {mode}\r\n'.encode())
     _mcopy_into(
         disk,
         [
-            (str(probe), "::/ReactOS/bin/sysfbprobe.exe"),
+            (str(probe), f"::/ReactOS/bin/{name}.exe"),
             (str(script), "::/ReactOS/bin/regtest.cmd"),
         ],
     )
@@ -983,7 +1002,7 @@ def _wait_marker(vm: QemuVM) -> str:
                 out += vm.serial.read_until("\n", timeout=10)
             except (TimeoutError, ConnectionError):
                 pass
-            if out.count(_SMSS) < need and _PERSIST_FAIL not in out:
+            if out.count(_SMSS) < need and _PERSIST_FAIL not in out and _USER_FAIL not in out:
                 seen = out
                 continue
         except TimeoutError:
@@ -1121,6 +1140,26 @@ def _system_volume_lba(first: bytes) -> int:
     ]
     assert len(active) == 1, f"the installed MBR has {len(active)} active partitions"
     return int.from_bytes(active[0][8:12], "little")
+
+
+def _check_copied_files(arch: str, disk: Path, work: Path) -> list[str]:
+    """Every file text setup unpacked from reactos.cab, against the cabinet, by size and hash.
+    Setup skips a file it cannot copy and still says it succeeded."""
+    build = _build(arch)
+    inf = build / "boot" / "bootdata" / "packages" / "reactos.inf"
+    wanted = setupcab.installed_files(build / "reactos.cab", inf)
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+
+        def fetch(image: str, env: dict[str, str]) -> None:
+            args = ["mcopy", "-s", "-n", "-Q", "-i", image, "::/ReactOS", tmp]
+            subprocess.run(args, check=True, env=env, stdout=subprocess.DEVNULL)
+
+        _mtools(disk, fetch, write=False)
+        wrong = setupcab.differences(wanted, Path(tmp) / "ReactOS")
+    print(f"[install] {len(wanted) - len(wrong)} of {len(wanted)} files are as in reactos.cab")
+    if not wrong:
+        return []
+    return [f"stage 1: {len(wrong)} of {len(wanted)} files differ from reactos.cab: {wrong[:20]}"]
 
 
 def _check_vbr(arch: str, disk: Path) -> None:
@@ -1386,6 +1425,26 @@ def _plain_text_copies(disk: Path, work: Path) -> list[str]:
     return found
 
 
+def _user_problems(serial: str) -> list[str]:
+    """What went wrong on the user's desktop, and which services could not act as the user."""
+    said = [ln for ln in serial.splitlines() if "[USERLOGON]" in ln]
+    problems = []
+    if f"{_USER_DONE}PASS" not in serial:
+        problems.append("stage 3: userlogon did not pass:\n" + "\n".join(said))
+    if _USER_LOGON not in serial:
+        problems.append(f"stage 3: no {_USER_LOGON!r}")
+    # By CreateProcessWithLogon. runas.exe would be the second, but its password prompt never
+    # gets the password so far (roadmap).
+    if _USER_AS_ADMIN not in serial:
+        problems.append("stage 3: no program ran as the administrator")
+    for text in _IMPERSONATION_FAILED:
+        lines = [ln for ln in serial.splitlines() if text in ln]
+        print(f"[install] {len(lines)} x {text!r}")
+        if lines:
+            problems.append(f"{len(lines)} x {text!r}:\n" + "\n".join(lines[:20]))
+    return problems
+
+
 def _missing_logons(serial: str) -> list[str]:
     """What the boots after GUI setup lack: a logon as Administrator on each, and a desktop on
     the last. Explorer reports the desktop after the RunOnce programs, and on the boot before
@@ -1462,12 +1521,16 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         _check_intx(serial, "stage 1 (text setup)")
         problems += _check_flushes(arch, root / "setup", "stage 1 (text setup)", True)
         _check_vbr(arch, install_disk)
+        problems += _check_copied_files(arch, install_disk, root)
         if _by_keyboard(arch):
             _answer_gui_setup(install_disk, root)
 
     # --- stage 2: the installed disk, GUI setup, the desktop, then the persist reboot -----
     if _PERSIST:
-        _arm_persist_probe(arch, install_disk, root)
+        _arm_probe(arch, install_disk, root, "sysfbprobe", "persist")
+    if _USER:
+        assert not _PASSWORD, "VIBEOS_INSTALL_USER and VIBEOS_INSTALL_PASSWORD exclude each other"
+        _arm_probe(arch, install_disk, root, "userlogon", "setup")
     if _IDE_NO_DMA:
         _add_boot_option(install_disk, root, "/IDENODMA")
     vm, serial, failure = _boot(_stage(arch, install_disk, installed=True), root / "installed")
@@ -1484,14 +1547,19 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             more, refused = _log_on_by_password(vm)
             serial += more
             problems += refused
-        if failure is None:
+        if failure is None and _USER:
+            vm.screendump(root / "user.ppm")  # the pages the user opened
+        elif failure is None:
             more, broken = _use_desktop(vm, root)
             serial += more
             problems += broken
         # What the installed system wrote is evidence (its registry, its logs), and a
         # windows-host boot runs on a staged copy that goes with the VM.
         _pause(vm)
-        shutil.copyfile(_staged_disk(vm), root / "finished.qcow2")
+        # In blocks: copyfile() asks for the whole disk in one sendfile(), which a Windows drive
+        # refuses with ENOMEM when memory is short.
+        with open(_staged_disk(vm), "rb") as disk, open(root / "finished.qcow2", "wb") as copy:
+            shutil.copyfileobj(disk, copy, 4 << 20)
     finally:
         vm.stop()
     boots = serial.count(_SMSS)
@@ -1514,13 +1582,15 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         verdict = serial[serial.rfind(_PERSIST_DONE) :].split("\n", 1)[0]
         probe = "\n".join(ln for ln in serial.splitlines() if "[SYSFBPROBE]" in ln)
         problems.append(f"stage 3: the persist probe reported {verdict!r}:\n{probe}")
+    elif _USER and (wrong := _user_problems(serial)):
+        problems += wrong
     elif boots != _INSTALLED_BOOTS:
         # GUI setup on the first boot, the desktop and the probe's disable on the second,
         # its verdict on the third. Fewer means a stage never ran (the hive still said setup
         # was done, or the probe never rebooted); more is a reboot loop.
         stages = "GUI setup, desktop + disable, persist check" if _PERSIST else "GUI setup, desktop"
         problems.append(f"stage 2: expected {_INSTALLED_BOOTS} boots ({stages}), saw {boots}")
-    elif missing := _missing_logons(serial):
+    elif not _USER and (missing := _missing_logons(serial)):
         problems.append("stage 2: the installed system did not log on: " + "; ".join(missing))
     if failure is None and _PASSWORD:
         if _NO_AUTO_LOGON not in serial:

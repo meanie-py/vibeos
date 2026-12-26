@@ -1405,7 +1405,9 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
         }
         KeStartAllProcessors();
         if HalAllProcessorsStarted() == 0 {
-            KeBugCheck(ntkrnl_sys::bugcodes::HAL1_INITIALIZATION_FAILED); // HAL1_INITIALIZATION_FAILED
+            // KeStartAllProcessors stopped early and has said why. The system runs with the
+            // processors that did start; the C stops here with HAL1_INITIALIZATION_FAILED.
+            DPRINT1!("not every processor was started; going on without the rest\n");
         }
 
         // M3 self-test: prove the KeIpiGenericCall rendezvous actually runs

@@ -27,6 +27,8 @@ pub const CLASSES: [u64; 3] = [16 << 10, 128 << 10, 1 << 20];
 /// One FIDEDUPERANGE call; XFS takes at most 16 MiB at a time. Small, for `read_ahead`.
 const RANGE: u64 = 1 << 20;
 const HEAD: usize = 16 << 10;
+/// Of the shared files, every how many-th is read again and compared with its old hash.
+const CHECKED: u64 = 20;
 
 /// The pieces of a file on the disk: start and length.
 type Extents = Vec<(u64, u64)>;
@@ -71,6 +73,10 @@ pub struct Report {
     /// Why it stopped sharing before the end.
     pub stopped: Option<String>,
     pub refused: u64,
+    /// Shared files read again: as before, changed by somebody else meanwhile, and wrong.
+    pub checked: u64,
+    pub changed: u64,
+    pub wrong: Vec<PathBuf>,
 }
 impl Report {
     pub fn total(&self) -> u64 {
@@ -349,6 +355,20 @@ fn read_ahead(files: [&File; 2], at: u64) {
     }
 }
 
+/// Whether `path` still has the contents `want`; None when somebody changed it since `began`.
+/// `read` runs between reading and the second look at the dates: without that look, a build
+/// that replaced a file while others were being hashed was reported as damage (2026-12-26).
+fn as_before(path: &Path, began: i64, want: &[u8; 32], read: impl Fn()) -> Option<bool> {
+    let seen = || {
+        let m = std::fs::metadata(path).ok()?;
+        Some((m.ino(), m.len(), m.ctime() * 1_000_000_000 + m.ctime_nsec()))
+    };
+    let before = seen().filter(|s| s.2 < began)?;
+    let same = Memory::default().hash(path, None)? == *want;
+    read();
+    (seen()? == before).then_some(same)
+}
+
 /// Makes `to` use the blocks of `from`, as far as the kernel finds the bytes equal.
 fn share(from: &File, to: &File, size: u64) -> std::io::Result<u64> {
     const FIDEDUPERANGE: u64 = 0xC018_9436;
@@ -402,6 +422,9 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     } = o;
     let known = Memory::load(memory.map(|m| m.0));
     let mut r = Report::default();
+    let began = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as i64);
     let t = Instant::now();
     let (dirs, files) = walk(roots, skip, min, threads);
     r.walk_s = t.elapsed().as_secs_f64();
@@ -484,7 +507,8 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     r.read_s = t.elapsed().as_secs_f64();
 
     let t = Instant::now();
-    for ((size, _), mut group) in same {
+    let mut done = 0;
+    for ((size, hash), mut group) in same {
         if group.len() < 2 {
             r.read_unmatched += size;
             continue;
@@ -546,6 +570,19 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
                 Ok(n) => {
                     r.shared += n;
                     r.refused += u64::from(n < size);
+                    done += u64::from(n == size);
+                    if n == size && done % CHECKED == 1 {
+                        let p = path(&twins[*i]);
+                        match as_before(&p, began, &hash, || ()) {
+                            Some(true) => r.checked += 1,
+                            None => r.changed += 1,
+                            Some(false) => {
+                                r.stopped = Some(format!("{} has other contents than before", p.display()));
+                                r.wrong.push(p);
+                                break;
+                            }
+                        }
+                    }
                 }
                 Err(_) => r.refused += 1,
             }
@@ -656,6 +693,7 @@ mod tests {
 
         let done = go(&[], 1, true);
         assert_eq!((done.shared, done.refused), (300_007, 0), "{done:?}");
+        assert_eq!((done.checked, done.changed, done.wrong.len()), (1, 0, 0), "{done:?}");
         assert_eq!(at_disk(&at("a/x")), at_disk(&at("b/deep/x")));
         assert_ne!(
             at_disk(&at("a/x")),
@@ -675,6 +713,26 @@ mod tests {
             (0, 0),
             "shared files are not read again: {again:?}"
         );
+    }
+
+    #[test]
+    fn a_file_somebody_replaces_while_it_is_read_is_no_damage() {
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("x");
+        write(&p, b"old contents");
+        let hash = |b: &[u8]| -> [u8; 32] { Sha256::digest(b).into() };
+        let (old, later, m) = (hash(b"old contents"), i64::MAX, std::fs::metadata(&p).unwrap());
+        assert_eq!(as_before(&p, later, &old, || ()), Some(true));
+        assert_eq!(as_before(&p, later, &hash(b"others"), || ()), Some(false));
+        let replace = || {
+            write(&t.path().join("new"), b"new contents");
+            std::fs::rename(t.path().join("new"), &p).unwrap();
+        };
+        assert_eq!(as_before(&p, later, &hash(b"others"), replace), None);
+        let ctime = m.ctime() * 1_000_000_000 + m.ctime_nsec();
+        assert_eq!(as_before(&p, ctime, &old, || ()), None, "changed since the run began");
+        std::fs::remove_file(&p).unwrap();
+        assert_eq!(as_before(&p, later, &old, || ()), None);
     }
 
     /// Pairs of identical files; the whole test binary run again on `dir` kills itself midway.

@@ -220,10 +220,14 @@ Item 5 needs builds, so it waits for the hold to lift.
 
 - `./vibeos-cli check` with 0 NEW findings, and `./vibeos-cli check-tooling` green: the tripwire
   test is replaced, not skipped.
-- FULL `./vibeos-cli gate` on all three arches, **×3**, on a clean tree, from `--clean` builds
-  (incremental output from 1.92 must not mask anything), including the WoW64 ladder on amd64 and
-  arm64.
-- Between the first and the second of those gates (lint-rs, 2026-12-24), one whole build from the
+- FULL `./vibeos-cli gate` on all three arches, **twice**, on a clean tree, including the WoW64
+  ladder on amd64 and arm64: the first with cold builds (incremental output from 1.92 must not mask
+  anything), the second with `--clean` builds from the cell cache. It was three until 2026-12-26
+  (control-plane). In place of the third, every arch needs a clean comparison of two builds
+  (`--artifact-store-verify`, and all linked images by SHA-256) before the bump lands. amd64
+  (`20261226-102837-fUj0NN`) and i386 (`20261226-151749-O02qSG`) have one with 0 differences. If
+  arm64's is missing or not clean by then, the third gate stays.
+- Between the two gates (lint-rs, 2026-12-24), one whole build from the
   cache per arch, with the cell cache on, at the gate's commit and with 200G free:
   `./vibeos-cli build --arch <a> --clean`, then `./vibeos-cli check --strict --scope arch --arch <a>`.
   Expected: nearly every cell a `cell-cache: hit`, and `scan_import_shadows` green without a
