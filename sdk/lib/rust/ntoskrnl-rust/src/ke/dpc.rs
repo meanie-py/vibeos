@@ -546,16 +546,24 @@ unsafe fn KiRetireDpcList_body(Prcb: PKPRCB) {
     loop {
         (*Prcb).DpcRoutineActive = 1;
 
-        if (*Prcb).TimerRequest != 0 {
-            TimerHand = (*Prcb).TimerHand as ULONG_PTR;
-            (*Prcb).TimerRequest = 0;
+        // The C looks at TimerRequest only before it starts on the queue. DPCs that keep the
+        // queue from ever running empty then hold back every timer in the system: two USB disks
+        // read by eight threads did, and a one-second Sleep lasted twelve minutes. So look again
+        // after each DPC. The clock interrupt writes the field, hence the volatile reads.
+        loop {
+            if core::ptr::read_volatile(core::ptr::addr_of!((*Prcb).TimerRequest)) != 0 {
+                TimerHand = (*Prcb).TimerHand as ULONG_PTR;
+                (*Prcb).TimerRequest = 0;
 
-            _enable();
-            KiTimerExpiration(core::ptr::null_mut(), core::ptr::null_mut(), TimerHand as PVOID, core::ptr::null_mut());
-            _disable();
-        }
+                _enable();
+                KiTimerExpiration(core::ptr::null_mut(), core::ptr::null_mut(), TimerHand as PVOID, core::ptr::null_mut());
+                _disable();
+            }
 
-        while (*DpcData).DpcQueueDepth != 0 {
+            if core::ptr::read_volatile(core::ptr::addr_of!((*DpcData).DpcQueueDepth)) == 0 {
+                break;
+            }
+
             // [guard] KeAcquireSpinLockAtDpcLevel(&mut (*DpcData).DpcLock);
             let dpc_lock_guard = unsafe { ntkrnl_sys::guards::SpinLockAtDpcGuard::acquire(
                 &mut (*DpcData).DpcLock as *mut _ as ntkrnl_sys::ke::PKSPIN_LOCK
@@ -573,6 +581,13 @@ unsafe fn KiRetireDpcList_body(Prcb: PKPRCB) {
                 SystemArgument2 = (*Dpc).SystemArgument2;
 
                 (*DpcData).DpcQueueDepth -= 1;
+
+                // KeUpdateRunTime reports a DPC that runs for more than a second; the time of
+                // the ones before it doesn't count.
+                #[cfg(debug_assertions)]
+                {
+                    (*Prcb).DebugDpcTime = 0;
+                }
 
                 // [guard-drop] KeReleaseSpinLockFromDpcLevel — guard Drop handles this
                 drop(dpc_lock_guard);
@@ -647,6 +662,11 @@ pub unsafe extern "C" fn KiRetireDeviceDpcs(Prcb: PKPRCB) {
             let SystemArgument2 = (*Dpc).SystemArgument2;
 
             (*DpcData).DpcQueueDepth -= 1;
+
+            #[cfg(debug_assertions)]
+            {
+                (*Prcb).DebugDpcTime = 0;
+            }
 
             drop(dpc_lock_guard);
 
