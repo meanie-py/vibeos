@@ -4564,17 +4564,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   process, and use it in `tlsdyn.rs`. **Done when:** ntdll's walk writes to no other thread itself, and
   `tlsprobe` passes its rounds with killed threads in 64 and 32 bit.
 
-- **A 32-bit program can't start threads any more after about 930 of them, because their 32-bit stacks
-  stay. OPEN** (2026-12-26). In `tlsprobe32` on amd64 CreateThread fails for good after 930 ended threads
-  with 383 MB still free (20261226-053834-vNoXZ5; same in 052739-zyZeaJ and 053257-oT6yeq): each new
-  stack lies 2 MB above the last. 64-bit programs lose nothing over 480 threads, and on Windows 11 neither
-  kind does over 100 (20261226-051808-uYdCG2). **Cause, from reading:** ExitThread sets
-  FreeStackOnTermination in the 32-bit TEB; the kernel reads the 64-bit one, and wow64's NtTerminateThread
-  frees only the CPU area. Shared code, so arm64 too; the 1.1 MB of commit per thread seen there
-  (20261226-025509-fHWWiD) is probably more than this, and `fex` has that part.
-  **Owner:** conformance. **Next:** free the stack in `Wow64Manual_NtTerminateThread`, then measure per
-  thread before and after. **Done when:** 32-bit threads that end normally leave nothing behind on amd64
-  and arm64, and `tlsprobe32` gets through all its rounds with threads.
+- **A stack that can't grow because memory has run out trips an ASSERT(false). OPEN, small** (2026-12-26).
+  `ARM3/pagfault.rs:166`: the commit for the next guard page fails with 0xC000012D, which any program can
+  meet at the commit limit (20261226-111159-0WJ2iY); the thread then gets STATUS_STACK_OVERFLOW, but the
+  new stack limit is published although nothing was committed. **Owner:** conformance. **Next:** drop the
+  ASSERT and keep the old limit. **Done when:** a program that grows its stack at the commit limit gets
+  the exception, no ASSERT line, and its TEB still names the old limit.
 
 - **THE APITEST WEDGE CLUSTER: the "bounded `WaitForSingleObject` that never times out"
   root cause is FALSIFIED. The timeout DOES fire. OPEN, and back to un-attributed**
