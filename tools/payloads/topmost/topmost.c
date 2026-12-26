@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
+#include "../setupdone.h"
 ULONG __cdecl DbgPrint(const char *format, ...);
 #define RED RGB(200, 0, 0)
 #define BLUE RGB(0, 0, 200)
@@ -205,17 +206,9 @@ static void variant(int as_dialog, int owned, int at_creation, char second)
     if (owner) DestroyWindow(owner);
     pump(300);
 }
-static BOOL CALLBACK find_wait(HWND h, LPARAM found)
-{
-    char title[64];
-    if (IsWindowVisible(h) && GetWindowTextA(h, title, 64) && !strncmp(title, "Please wait", 11))
-        *(BOOL *)found = TRUE;
-    return TRUE;
-}
-
 int main(int argc, char **argv)
 {
-    int d, o, c, i;
+    int d, o, c;
     char b[100];
     if (argc > 1) {
         MSG m;
@@ -229,12 +222,9 @@ int main(int argc, char **argv)
         }
         return 0;
     }
-    /* The first boot's "Please wait... Installing devices" box is topmost itself. */
-    for (i = 0; i < 360; i++) {
-        BOOL up = FALSE;
-        EnumWindows(find_wait, (LPARAM)&up);
-        if (!up) break;
-        Sleep(500);
+    if (wait_for_setup(480000) < 0) {
+        say("done VERDICT=FAIL setup isn't finished");
+        return 1;
     }
     say("start");
     for (d = 0; d < 2; d++)

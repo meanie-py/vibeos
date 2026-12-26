@@ -21,6 +21,7 @@
 #include <objbase.h>
 #include <stdio.h>
 #include <string.h>
+#include "../setupdone.h"
 
 ULONG __cdecl DbgPrint(PCSTR Format, ...);
 #define SAY(...) DbgPrint("[COMSERV32] " __VA_ARGS__)
@@ -33,26 +34,10 @@ static const struct { const wchar_t *progid; const char *dll; } servers[] = {
     { L"Msxml2.DOMDocument.3.0",     "msxml3.dll" },
 };
 
-/* Same wait as modrun's wait_for_registration, but a timeout is a FAIL: this probe has no
- * case that could pass without the classes. */
-static int wait_for_registration(void)
-{
-    DWORD done = 0, cb = sizeof done, t0 = GetTickCount();
-    while (RegGetValueA(HKEY_LOCAL_MACHINE, "SYSTEM\\Setup", "VibeosRegistrationDone", RRF_RT_REG_DWORD, NULL,
-                        &done, &cb) != ERROR_SUCCESS || !done) {
-        if (GetTickCount() - t0 > 600000)
-            return 0;
-        cb = sizeof done;
-        Sleep(500);
-    }
-    SAY("setup registration done after %lums\n", GetTickCount() - t0);
-    return 1;
-}
-
 int main(void)
 {
     int ok = 0, n = sizeof servers / sizeof servers[0];
-    if (!wait_for_registration()) {
+    if (wait_for_setup(600000) < 0) {
         SAY("done FAIL setup registration NOT signalled after 600000ms\n");
         return 1;
     }

@@ -20,4 +20,4 @@ test:
   quiet: true
   launch_marker: "[TOPMOST] done"
   pass_marker: "[TOPMOST] done VERDICT=PASS"
-  launch_drain_secs: 300
+  launch_drain_secs: 600

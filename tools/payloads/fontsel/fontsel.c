@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
+#include "../setupdone.h"
 
 /* DbgPrint for the guest's serial; stdout too, so `fontsel.exe > out.txt` gives the same
  * lines on Windows 11 (winref), where DbgPrint goes nowhere. */
@@ -108,16 +109,6 @@ static WORD *put_item(WORD *p, DWORD style, short x, short y, short cx, short cy
     return p;
 }
 
-/* Any visible top-level "Please wait..." box (first-boot device install) still up? */
-static BOOL CALLBACK find_wait(HWND h, LPARAM found)
-{
-    WCHAR title[64];
-    if (IsWindowVisible(h) && GetWindowTextW(h, title, 64) && !wcsncmp(title, L"Please wait", 11)) {
-        *(BOOL *)found = TRUE;
-        return FALSE;
-    }
-    return TRUE;
-}
 static BOOL CALLBACK count_visible(HWND h, LPARAM n)
 {
     WCHAR title[64] = {0};
@@ -184,13 +175,6 @@ static void paint_evidence(HBITMAP dlgbmp, int w, int h)
     ReleaseDC(NULL, screen);
 }
 
-static BOOL wait_box_up(void)
-{
-    BOOL found = FALSE;
-    EnumWindows(find_wait, (LPARAM)&found);
-    return found;
-}
-
 static INT_PTR CALLBACK dlgproc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     (void)h; (void)w; (void)l;
@@ -201,11 +185,12 @@ int main(void)
 {
     static WORD buf[1024];
     SAY("start\n");
-    /* The first boot's "Please wait... Installing devices" box would cover the dialog. */
-    for (int i = 0; i < 360 && wait_box_up(); i++)
-        Sleep(500);
-    /* "Not up" isn't "gone": on a live CD setup often opens the box only after this line. */
-    SAY("install box %s\n", wait_box_up() ? "still up" : "not up now");
+    long waited = wait_for_setup(480000);
+    if (waited < 0) {
+        SAY("done VERDICT=FAIL setup isn't finished\n");
+        return 1;
+    }
+    SAY("setup finished after %ldms\n", waited);
     where_am_i();
 
     DLGTEMPLATE *t = (DLGTEMPLATE *)buf;
