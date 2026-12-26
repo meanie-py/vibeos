@@ -1435,7 +1435,14 @@ unsafe fn propertystorage_read_scalar(prop: *mut PROPVARIANT, buffer: *const rea
                     let chars = if codepage == CP_UNICODE {
                         count / core::mem::size_of::<WCHAR>() as DWORD
                     } else {
-                        MultiByteToWideChar(codepage, 0, stored as LPCSTR, count as core::ffi::c_int, core::ptr::null_mut(), 0) as DWORD
+                        MultiByteToWideChar(
+                            codepage,
+                            0,
+                            stored as LPCSTR,
+                            count as core::ffi::c_int,
+                            core::ptr::null_mut(),
+                            0,
+                        ) as DWORD
                     };
                     if chars == 0 {
                         hr = STG_E_INVALIDHEADER;
@@ -1449,13 +1456,27 @@ unsafe fn propertystorage_read_scalar(prop: *mut PROPVARIANT, buffer: *const rea
                         break 'sw;
                     }
                     if codepage == CP_UNICODE {
-                        memcpy(string as *mut core::ffi::c_void, stored as *const core::ffi::c_void, count as usize);
+                        memcpy(
+                            string as *mut core::ffi::c_void,
+                            stored as *const core::ffi::c_void,
+                            count as usize,
+                        );
                     } else {
-                        MultiByteToWideChar(codepage, 0, stored as LPCSTR, count as core::ffi::c_int, string as LPWSTR, chars as core::ffi::c_int);
+                        MultiByteToWideChar(
+                            codepage,
+                            0,
+                            stored as LPCSTR,
+                            count as core::ffi::c_int,
+                            string as LPWSTR,
+                            chars as core::ffi::c_int,
+                        );
                     }
                     *string.add(chars as usize - 1) = 0 as OLECHAR;
                     (*prop).__bindgen_anon_1.bstrVal = string;
-                    *offset = (*offset).wrapping_add(ALIGNED_LENGTH(count as usize, core::mem::size_of::<DWORD>() - 1));
+                    *offset = (*offset).wrapping_add(ALIGNED_LENGTH(
+                        count as usize,
+                        core::mem::size_of::<DWORD>() - 1,
+                    ));
                 }
             }
             VT_BLOB => {
@@ -2346,7 +2367,12 @@ unsafe fn PropertyStorage_WriteDictionaryToStream(
 unsafe fn WritePadding(stm: *mut IStream, size: DWORD) -> HRESULT {
     let zeros = [0u8; 4];
     let mut count: ULONG = 0;
-    IStream_Write(stm, zeros.as_ptr().cast(), size.min(4) as ULONG, &raw mut count)
+    IStream_Write(
+        stm,
+        zeros.as_ptr().cast(),
+        size.min(4) as ULONG,
+        &raw mut count,
+    )
 }
 
 unsafe fn PropertyStorage_WritePropertyToStream(
