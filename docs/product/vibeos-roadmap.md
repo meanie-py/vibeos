@@ -2939,6 +2939,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
   **Done when:** CcPinRead_drv.c:662 passes.
 
+- **An installed amd64 system runs without its paging file (OPEN, seen in a VM, 2026-12-25).** The
+  registry asks for `C:\pagefile.sys 0 0` (sized by the system), and C: had 3.5 GB free. After a boot
+  to the desktop the file isn't on the disk, and fastfat never saw a paging file opened. Nothing in
+  the serial log says why: smss drops the status of `SmpCreatePagingFiles` (`sminit.rs`). Not
+  looked into further.
+  **Owner:** fex. **Plan:** this entry. **Next:** log each descriptor's status in smss, and boot an
+  installed system.
+  **Done when:** `pagefile.sys` exists after the first boot of an installed system, and a refusal to
+  create it names its status in the log.
 - **A flush or a write-through doesn't reach every disk (OPEN, from reading the drivers, 2026-12-24).**
   uniata, NVMe and virtio disks flush; for uniata that was counted at QEMU's disk. Still open:
   - Write-through: classpnp sets the ForceUnitAccess bit, and uniata, NVMe and virtio-blk ignore it.
@@ -3279,17 +3288,28 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Repairs** need a volume that can be locked: `chkdsk D: /F` makes all of them, `autochk /R *` only
   those that lose nothing (lost clusters become files, a broken FAT copy is replaced, the free count,
   the dirty bit). Before its first write it sets bit 7 beside the dirty bit, "tried"; a volume that
-  still has it is reported on and left alone. C: is in use at boot too (`c0000022`) and is refused.
+  still has it is reported on and left alone.
+  C: can't be locked, so autochk first looks without writing. If a repair is due and loses nothing,
+  fastfat flushes and stops writing (`write_stop.rs`), autochk looks again, repairs, reads all of it
+  back and restarts the machine. No restart without the mark on the disk, so it can't go round.
   Tried with `/R` in one boot (amd64, 2026-12-25) on eight 64 MB partitions: dirty bit, free count and
   lost clusters were repaired, fsck.fat was satisfied, the lost file came back whole; clean,
   cross-linked, differing FATs, tried before and NTFS got no write at all. Without `/R` nothing was
-  written anywhere. Host tests (vfatlib-difftest) fail every single write and read in turn.
+  written anywhere. C: of a fresh install, also with `/R`: dirty bit and lost clusters were repaired,
+  the machine restarted and reached the desktop; clean, cross-linked and tried before went on to the
+  desktop without a restart. QEMU's disk saw mark, flush, repairs, flush, clean boot sector, flush.
+  From those recorded writes, every state that a power cut during the repair can leave was built (28
+  for the two repairs of C:): each was untouched, marked as tried, or sound. An install with uniata
+  from before its flush fix sent none of the flushes, and 3 of 24 states claimed to be clean and
+  weren't: the order rests on a disk driver that flushes.
+  Host tests (vfatlib-difftest) fail every single write and read in turn, and do the power cuts too.
   The entry's first test had set the wrong mark: what counts is bit 0 of byte 0x41 (FAT32) or 0x25
   (FAT12/16) of the boot sector, not the "clean" bits in the FATs.
-  **Owner:** fex. **Plan:** this entry. **Next:** repair C: before the paging file and the registry are
-  written, flush, and restart at once; then cut the power under a write load many times and compare
-  the files. **Done when:** that has lost no file and the user has decided whether repairs are on by
-  default.
+  A first try at power cuts under a write load says nothing yet about repairs: of 80 states 79 were
+  damaged in ways that are only reported, mostly by the open part of the FlushFileBuffers entry above.
+  **Owner:** fex. **Plan:** this entry. **Next:** once that is fixed, cut the power under a write load
+  many times, repair, and compare the files that weren't being written. **Done when:** that has lost
+  no file and the user has decided whether repairs are on by default.
 
 - **amd64: one BUGCHECK 0x1E (c0000006) creating a process** (FIX LANDED, NOT YET REPRODUCED,
   2026-10-08; seen once in eight `modrun` boots, `/tmp/vibeos-cli/20261007-225948-ecqnwhgp-smoke-amd64`).

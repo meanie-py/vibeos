@@ -1253,6 +1253,7 @@ pub unsafe extern "system" fn FatCommonCreate(
                     }
 
                     SetFlag!((*Vcb).VcbState, VCB_STATE_FLAG_BOOT_OR_PAGING_FILE);
+                        crate::write_stop::paging_file_opened();
 
                     if FlagOn((*Vcb).VcbState, VCB_STATE_FLAG_REMOVABLE_MEDIA) != 0 {
                         FatToggleMediaEjectDisable(IrpContext, Vcb, 1);
