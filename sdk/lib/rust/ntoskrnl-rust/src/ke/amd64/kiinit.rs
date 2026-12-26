@@ -722,7 +722,18 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
 
     #[cfg(feature = "smp")]
     if KeNumberProcessors != 0 && super::mproc::place_withdrawn() {
-        core::arch::asm!("cli", "2:", "hlt", "jmp 2b", options(noreturn, nomem, nostack));
+        core::arch::asm!(
+            "cli",
+            "2:",
+            "hlt",
+            "jmp 2b",
+            options(noreturn, nomem, nostack)
+        );
+    }
+
+    #[cfg(feature = "smp")]
+    if KeNumberProcessors != 0 {
+        super::mproc::late_test(super::mproc::LATE_COUNT);
     }
 
     Cpu = KeNumberProcessors as i8;
@@ -763,10 +774,21 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
 
     HalInitializeProcessor(Cpu as u32, KeLoaderBlock);
 
+    #[cfg(feature = "smp")]
+    if Cpu != 0 {
+        super::mproc::late_test(super::mproc::LATE_MASK);
+    }
+
     // From here on this processor puts itself in the masks the others use.
     #[cfg(feature = "smp")]
     if Cpu != 0 && !super::mproc::claim_place() {
-        core::arch::asm!("cli", "2:", "hlt", "jmp 2b", options(noreturn, nomem, nostack));
+        core::arch::asm!(
+            "cli",
+            "2:",
+            "hlt",
+            "jmp 2b",
+            options(noreturn, nomem, nostack)
+        );
     }
 
     if Cpu == 0 {

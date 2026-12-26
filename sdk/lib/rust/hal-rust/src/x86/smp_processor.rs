@@ -701,6 +701,12 @@ pub unsafe extern "system" fn HalAllProcessorsStarted() -> BOOLEAN {
     if next >= count {
         1
     } else {
+        DbgPrint(
+            c"[HAL] device interrupts go to processors %I64x\n"
+                .as_ptr()
+                .cast(),
+            (&raw const crate::x86::processor::HalpDefaultInterruptAffinity).read_volatile() as u64,
+        );
         0
     }
 }

@@ -76,7 +76,13 @@ pub(crate) unsafe fn leave_x2apic(cpu: u32) {
             );
             // For good: KeStartAllProcessors gives up on it, and HalAllProcessorsStarted sends it
             // an INIT.
-            core::arch::asm!("cli", "2:", "hlt", "jmp 2b", options(noreturn, nomem, nostack));
+            core::arch::asm!(
+                "cli",
+                "2:",
+                "hlt",
+                "jmp 2b",
+                options(noreturn, nomem, nostack)
+            );
         }
         // The loader has refused such a machine already, with a message on the screen.
         KeBugCheckEx(

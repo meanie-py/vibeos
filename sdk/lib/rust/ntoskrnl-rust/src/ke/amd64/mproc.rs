@@ -26,7 +26,7 @@ pub unsafe extern "system" fn KeStartAllProcessors() {
 // SMP build: the real implementation.
 // ---------------------------------------------------------------------------
 #[cfg(feature = "smp")]
-pub use smp_impl::{claim_place, place_withdrawn, KeStartAllProcessors};
+pub use smp_impl::{claim_place, late_test, place_withdrawn, KeStartAllProcessors, LATE_COUNT, LATE_MASK};
 
 #[cfg(feature = "smp")]
 mod smp_impl {
@@ -59,7 +59,7 @@ mod smp_impl {
     // Rust-defined kernel globals — imported (not extern'd) so the LTO=false
     // firewall keeps a single definition, matching kiinit.rs / i386 mproc.rs.
     use crate::ke::krnlinit::KeLoaderBlock;
-    use core::sync::atomic::{AtomicU32, Ordering};
+    use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
     use crate::ke::processor::{KeMaximumProcessors, KeNumprocSpecified, KeBootprocSpecified};
 
     // Size of the shared double-fault / NMI IST stack per AP.
@@ -94,6 +94,43 @@ mod smp_impl {
     #[must_use]
     pub fn claim_place() -> bool {
         settle_place(PLACE_TAKEN)
+    }
+
+    /// The tests of a processor that arrives after the system went on without it (`--tripwire`):
+    /// it waits there, longer than KeStartAllProcessors does. APLATECOUNT: before it counts
+    /// itself. APLATEMASK: after HalInitializeProcessor.
+    static LATE_AT: AtomicU32 = AtomicU32::new(0);
+    static LATE_TICKS: AtomicU64 = AtomicU64::new(0);
+    pub const LATE_COUNT: u32 = 1;
+    pub const LATE_MASK: u32 = 2;
+    const LATE_HUNDREDTHS: u64 = 1300;
+
+    /// Reads the test on the boot processor.
+    unsafe fn read_late_test() {
+        let has = |token: &[u8]| crate::tripwire::VibeTripwireHasToken(token.as_ptr(), token.len()) != 0;
+        let at = if has(b"APLATECOUNT") {
+            LATE_COUNT
+        } else if has(b"APLATEMASK") {
+            LATE_MASK
+        } else {
+            return;
+        };
+        let start = core::arch::x86_64::_rdtsc();
+        KeStallExecutionProcessor(10_000);
+        let ticks = core::arch::x86_64::_rdtsc().wrapping_sub(start);
+        LATE_TICKS.store(ticks * LATE_HUNDREDTHS, Ordering::SeqCst);
+        LATE_AT.store(at, Ordering::SeqCst);
+    }
+
+    /// Called on a processor that is starting; it has no calibrated stall yet.
+    pub fn late_test(at: u32) {
+        if LATE_AT.load(Ordering::SeqCst) != at {
+            return;
+        }
+        let start = unsafe { core::arch::x86_64::_rdtsc() };
+        while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(start) < LATE_TICKS.load(Ordering::SeqCst) {
+            core::hint::spin_loop();
+        }
     }
     const EFLAGS_INTERRUPT_MASK: u64 = 0x200;
 
@@ -183,6 +220,8 @@ mod smp_impl {
     // CODE_SEG("INIT")
     #[no_mangle]
     pub unsafe extern "system" fn KeStartAllProcessors() {
+        read_late_test();
+
         let mut kernel_stack: PVOID = core::ptr::null_mut();
         let mut dpc_stack: PVOID = core::ptr::null_mut();
         let mut ap_info: *mut APINFO = core::ptr::null_mut();
@@ -395,6 +434,17 @@ mod smp_impl {
                     b"[SMP] AP %lu NEVER SIGNALED (trampoline fault / SIPI lost?) - continuing without it\n\0",
                     processor_count
                 );
+                if LATE_AT.load(Ordering::SeqCst) != 0 {
+                    for _ in 0..500 {
+                        KeStallExecutionProcessor(10_000);
+                    }
+                    crate::dbg_print!(
+                        b"[SMP] late test: %d processors, block of %lu: %p\n\0",
+                        crate::ke::processor::KeNumberProcessors as i32,
+                        processor_count,
+                        *(core::ptr::addr_of!(KiProcessorBlock) as *const PKPRCB).add(processor_count as usize)
+                    );
+                }
                 // It may still run on this memory: keep it.
                 ap_info = core::ptr::null_mut();
                 kernel_stack = core::ptr::null_mut();
