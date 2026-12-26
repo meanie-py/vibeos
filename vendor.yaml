@@ -811,6 +811,13 @@ trees:
       file: vendor/zlib/include/zlib.h
       pattern: '#define ZLIB_VERSION "([^"]+)"'
     review: >
+      WHAT STILL LINKS IT (2026-12-25): nothing we ship links zlib proper any more. libpng,
+      libtiff, zipfldr, rapps, usetup and reactos.exe link the crate zlib-rs (libz-rs-sys, as
+      cabinet has since June), libxml2 is built without zlib, and wininet and dbghelp have
+      their own translated inflate. minizip is still this tree's C, in zipfldr and rapps, over
+      the crate. The rest of the C is built for the host's cabman, the optional rosapps vfd,
+      dbghelp's apitest, the C oracles, and zlib-difftest, which grades the crate against it.
+
       BUMPED 1.2.13 -> 1.3.2 ON 2026-09-20, and the delta SHRANK: 14 patched lines down to
       10, and the CMakeLists lost both of its warning suppressions. Nothing was traded away
       to get that — upstream fixed all three independently. Builds clean on i386, amd64 and
@@ -1299,6 +1306,9 @@ trees:
       PATCHED 2026-11-05: ac97.inf decorated its models for NTAMD64/NTIA64/NTARM only, and a
       64-bit platform takes no undecorated fallback, so the card had no driver on arm64 (the
       modrun dsound suite boots with one). [Intel.NTARM64] copies the NTARM device list.
+      PATCHED 2026-12-25: [ac97.NTX86] and its .Interfaces and .Services are [ac97.NT] now. It holds
+      Include=ks.inf, which registers the names of the mixer's lines; amd64 and arm64 installed the
+      Windows 9x section [ac97] instead.
       FOUND 2026-09-20 by the widened `_FOREIGN_HOLDER`. It had been invisible to
       `--suspects` for the life of the registry because every file says
       "Copyright (c) 1998-2000 Microsoft Corporation" and the pattern only matched

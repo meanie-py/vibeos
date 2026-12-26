@@ -1270,6 +1270,12 @@ pub unsafe extern "C" fn LoadAndBootWindowsCommon(
         WinLdrSetupEms(BootOptions);
     }
 
+    #[cfg(target_arch = "x86_64")]
+    if let Some(why) = crate::x2apic::refusal() {
+        UiMessageBoxCritical(why.as_ptr() as PCSTR);
+        return ENOEXEC;
+    }
+
     SystemRoot = strstr(BootPath as *const i8, b"\\\0".as_ptr().cast()) as *const i8;
 
     DbgPrint(b"[FLDR] phase: hw-detect begin\n\0".as_ptr() as *const i8);
@@ -1371,6 +1377,9 @@ pub unsafe extern "C" fn LoadAndBootWindowsCommon(
     }
 
     WinLdrSetProcessorContext(OperatingSystemVersion);
+
+    #[cfg(target_arch = "x86_64")]
+    crate::x2apic::enter_for_test();
 
     #[cfg(target_arch = "aarch64")]
     {

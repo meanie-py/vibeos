@@ -547,6 +547,36 @@ unsafe fn IntFixVk(wVk: WORD, bExt: BOOL) -> WORD {
     }
 }
 
+/// The side a Shift, Ctrl or Alt event is for, as on Windows 11: a left or right key is taken at
+/// its word; plain Ctrl and Alt go by the extended flag, plain Shift by the scan code.
+fn IntSideVk(wVk: WORD, wScanCode: WORD, bExt: BOOL) -> WORD {
+    match wVk as u32 {
+        VK_SHIFT => {
+            (if wScanCode == 0x36 {
+                VK_RSHIFT
+            } else {
+                VK_LSHIFT
+            }) as WORD
+        }
+        VK_CONTROL => (if bExt != 0 { VK_RCONTROL } else { VK_LCONTROL }) as WORD,
+        VK_MENU => (if bExt != 0 { VK_RMENU } else { VK_LMENU }) as WORD,
+        _ => wVk,
+    }
+}
+
+/// The key on the other side; any other key is returned as it is.
+fn IntOtherSideVk(wVk: WORD) -> WORD {
+    (match wVk as u32 {
+        VK_LSHIFT => VK_RSHIFT,
+        VK_RSHIFT => VK_LSHIFT,
+        VK_LCONTROL => VK_RCONTROL,
+        VK_RCONTROL => VK_LCONTROL,
+        VK_LMENU => VK_RMENU,
+        VK_RMENU => VK_LMENU,
+        vk => vk,
+    }) as WORD
+}
+
 unsafe fn IntTranslateNumpadKey(wVk: WORD) -> WORD {
     match wVk as u32 {
         VK_INSERT => VK_NUMPAD0 as WORD,
@@ -911,7 +941,8 @@ pub unsafe extern "system" fn NtUserGetAsyncKeyState(Key: INT) -> SHORT {
 
     UserEnterExclusive();
 
-    if (gafAsyncKeyState[(Key / 8) as usize] & (1 << (Key % 8))) != 0 {
+    // Two bits per key here (down, toggled); RecentDown below has one.
+    if IS_KEY_DOWN!((*(&raw const gafAsyncKeyState)).as_ptr(), Key) != 0 {
         wRet |= 0x8000;
     }
     if (gafAsyncKeyStateRecentDown[(Key / 8) as usize] & (1 << (Key % 8))) != 0 {
@@ -1426,6 +1457,10 @@ unsafe fn ProcessKeyEvent_impl(wVk: WORD, wScanCode: WORD, dwFlags: DWORD, bInje
 
     /* Get virtual key without shifts (VK_(L|R)* -> VK_*) */
     wSimpleVk = IntSimplifyVk(wVk);
+    let mut wSideVk = IntSideVk(wVk, wScanCode, bExt);
+    if wSideVk == VK_RSHIFT as WORD {
+        bExt = 1;
+    }
 
     if PRIMARYLANGID(gusLanguageID) == LANG_JAPANESE as u16 {
         /* Japanese special! */
@@ -1437,11 +1472,14 @@ unsafe fn ProcessKeyEvent_impl(wVk: WORD, wScanCode: WORD, dwFlags: DWORD, bInje
             }
         }
     }
+    if IntSimplifyVk(wSideVk) == wSideVk {
+        wSideVk = wSimpleVk;
+    }
 
     bWasSimpleDown = IS_KEY_DOWN!((*(&raw mut gafAsyncKeyState)).as_mut_ptr(), wSimpleVk);
 
     /* Update key without shifts */
-    wVk2 = IntFixVk(wSimpleVk, (bExt == 0) as BOOL);
+    wVk2 = IntOtherSideVk(wSideVk);
     bIsSimpleDown = if bIsDown != 0 || IS_KEY_DOWN!((*(&raw mut gafAsyncKeyState)).as_mut_ptr(), wVk2) != 0 { 1 } else { 0 };
     UpdateAsyncKeyState(wSimpleVk, bIsSimpleDown);
 
@@ -1462,6 +1500,7 @@ unsafe fn ProcessKeyEvent_impl(wVk: WORD, wScanCode: WORD, dwFlags: DWORD, bInje
         bPostMsg = 0;
     }
 
+    /* For the queue's own key state, which goes by the extended flag alone, as on Windows 11 */
     wFixedVk = IntFixVk(wSimpleVk, bExt); /* LSHIFT + EXT = RSHIFT */
     if wSimpleVk == VK_SHIFT as WORD {
         bExt = 0;
@@ -1506,7 +1545,7 @@ unsafe fn ProcessKeyEvent_impl(wVk: WORD, wScanCode: WORD, dwFlags: DWORD, bInje
     }
 
     /* Update async state of not simplified vk here. */
-    UpdateAsyncKeyState(wFixedVk, bIsDown);
+    UpdateAsyncKeyState(wSideVk, bIsDown);
 
     /* Alt-Tab/Esc Check. */
     if bIsSimpleDown != 0 && bWasSimpleDown == 0

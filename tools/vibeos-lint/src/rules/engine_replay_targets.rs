@@ -14,6 +14,10 @@
 //!
 //! Fix: point the cell or the ENGINE_LIBS entry at the library's Rust replacement
 //! (`engine:crate:<crate>:...`) or drop it, and drop a retired `engine_lib` arm.
+//!
+//! Vendored C that a crate replaced (`REPLACED`) still builds, for host tools and as the oracle
+//! of its difftest, so nothing above would stop a cell from linking it again: that is refused
+//! here too.
 use crate::{Corpus, Rule};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,6 +28,12 @@ pub struct EngineReplayTargets;
 
 const REACTOS_LINK: &str = "sdk/lib/rust/reactos-link/src/lib.rs";
 const CONSTANTS: &str = "tools/vibeos-codegen/src/cells/constants.json";
+
+/// Vendored C libraries no shipped binary may link again, and what to link.
+const REPLACED: [(&str, &str); 2] = [
+    ("zlib", "libz-rs-sys in the body crate, or `engine:crate:zlib-rust::TRUE` for a module without one"),
+    ("zlib_solo", "libz-rs-sys in the body crate"),
+];
 
 /// `"a" | "b" => self.replay_target(name, ar),` in `engine_lib`.
 static REPLAY_ARM: LazyLock<Regex> = LazyLock::new(|| {
@@ -96,6 +106,9 @@ pub(crate) fn check_refs(
         let e = &m[1];
         if let Some(t) = e.strip_prefix("c:") {
             targets.judge(t, who, out);
+            if let Some((_, instead)) = REPLACED.iter().find(|(name, _)| *name == t) {
+                out.push(format!("{who}: links the C library `{t}`, which a Rust crate replaced; link {instead}"));
+            }
         } else if names.contains(e) {
             targets.judge(e, who, out);
         }
@@ -207,6 +220,14 @@ mod tests {
         assert_eq!(f.len(), 2, "{f:?}");
         assert!(f[0].contains("`wine`") && f[1].contains("`gone`"), "{f:?}");
         assert!(run(cmake, r#"&["engine:crate:wine-rust::TRUE", "engine:conutils"]"#).is_empty());
+    }
+
+    #[test]
+    fn vendored_c_that_a_crate_replaced_stays_out() {
+        let cmake = "add_library(zlib STATIC inflate.c)\nadd_library(minizip STATIC zip.c)\n";
+        let f = run(cmake, r#"&["body", "engine:c:minizip", "engine:c:zlib"]"#);
+        assert!(f.len() == 1 && f[0].contains("engine:crate:zlib-rust"), "{f:?}");
+        assert!(run(cmake, r#"&["body", "engine:c:minizip", "engine:crate:zlib-rust::TRUE"]"#).is_empty());
     }
 
     #[test]

@@ -42,6 +42,11 @@ extern "system" {
     pub fn ntohl(netlong: u_long) -> u_long; // ws2_32.spec:14 stdcall
     pub fn ntohs(netshort: u16) -> u16; // ws2_32.spec:15 stdcall
 }
+/// What a query needs on \Device\Tcp: nothing beyond the SYNCHRONIZE that `openTcpFile` adds.
+/// `IOCTL_TCP_QUERY_INFORMATION_EX` is a FILE_ANY_ACCESS code, and an ordinary user may not read
+/// the device, on Windows 11 either. The C asks for FILE_READ_DATA. Changes need FILE_WRITE_DATA.
+pub const TCP_FILE_QUERY: ACCESS_MASK = 0;
+
 extern "C" {
     pub fn memcpy(dest: *mut c_void, src: *const c_void, n: usize) -> *mut c_void;
     pub fn openTcpFile(TcpFile: *mut HANDLE, DesiredAccess: ACCESS_MASK) -> NTSTATUS;

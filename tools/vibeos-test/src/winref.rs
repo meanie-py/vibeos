@@ -108,6 +108,20 @@ pub fn launch_argv(a: &Value) -> Result<Vec<String>> {
         "-display".into(),
         if a["show"] == true { "sdl" } else { "none" }.into(),
     ];
+    // `--sound` (winref run only): an HD Audio card, for probes of the mixer and wave
+    // calls. Windows 11 has an inbox driver for it. Nothing is played on the host.
+    if a["sound"] == true {
+        for arg in [
+            "-audiodev",
+            "none,id=snd0",
+            "-device",
+            "intel-hda",
+            "-device",
+            "hda-output,audiodev=snd0",
+        ] {
+            argv.push(arg.into());
+        }
+    }
     // A one-shot boot must END when the guest is done. Windows turned the runner's
     // shutdown into a restart, and the runner ran the payload again on the next boot: every
     // OUT: line twice (20261108-010042-BXkgvb), and the apitest sweep would rerun every
@@ -976,6 +990,13 @@ mod tests {
             .unwrap()
             .windows(2)
             .any(|w| w == ["-nic", "user,model=e1000e"]));
+        assert!(!argv.iter().any(|w| w == "intel-hda"));
+        let mut sound = a.clone();
+        sound["sound"] = json!(true);
+        let sound = launch_argv(&sound).unwrap();
+        assert!(sound
+            .windows(2)
+            .any(|w| w == ["-device", "hda-output,audiodev=snd0"]));
         let six = json!({"cds": ["1", "2", "3", "4", "5", "6"]});
         let mut a6 = a.clone();
         a6["cds"] = six["cds"].clone();
