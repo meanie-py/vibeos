@@ -368,6 +368,32 @@ const KNOWN_SITES: &[(&str, &str)] = &[
         "wbemprox.dll",
         "wbemprox_rust::wbemprox::class::class_object_GetObjectText",
     ),
+    // The rest came with Rust 1.100, each looked at in the machine code (2026-12-25).
+    // A jump table leads to the trap, but it stands behind a jump that is always taken
+    // (`movb $1, %al; testb %al, %al; jne`), for a conversion character above 0xff.
+    ("ntoskrnl.exe", "cnt_rust::cabi::streamout::streamout_impl"),
+    ("ntkrnlmp.exe", "cnt_rust::cabi::streamout::streamout_impl"),
+    ("rosload.exe", "cnt_rust::cabi::streamout::streamout_impl"),
+    ("ntdll.dll", "cnt_rust::cabi::streamout::streamout_impl"),
+    ("acpi.sys", "cnt_rust::cabi::streamout::streamout_impl"),
+    ("classpnp.sys", "cnt_rust::cabi::streamout::streamout_impl"),
+    ("winsrv.dll", "cnt_rust::cabi::streamout::streamout_impl"),
+    ("win32k.sys", "cnt_rust::cabi::streamout::streamout_impl"),
+    // `style & (BS_ICON | BS_BITMAP)`: two bits, so only every fourth slot can occur.
+    (
+        "comctl32.dll",
+        "comctl32_rust::comctl32::button::BUTTON_CalcLabelRect",
+    ),
+    (
+        "user32.dll",
+        "user32_rust::controls::button::BUTTON_CalcLabelRect",
+    ),
+    // `bar & PCI_ADDRESS_MEMORY_TYPE_MASK` (6): the odd slots cannot occur.
+    ("pci.sys", "pci_rust::pdo::PdoGetRangeLength"),
+    // `current_block` is 0, 1, 3 or 4; the table has a slot for 2, which nothing sets.
+    ("setuplib.dll", "FindSupportedSystemPartition"),
+    // Behind "Format ... not found", for a format id that wined3d's own table always holds.
+    ("d3dwine.dll", "wined3d_adapter_gl_init_format_info"),
     // Table data in the code section: a word that reads as a branch to itself (arm64).
     ("kbda2.dll", "kbdlayouts_rust::kbda2::key_names"),
     ("kbda3.dll", "kbdlayouts_rust::kbda3::key_names"),
@@ -502,10 +528,9 @@ fn facts(lines: impl Iterator<Item = String>, arch: &str, binary: Option<&str>) 
         } else {
             has_any(&current, EXPECTED_SPIN) || EXPECTED_SPIN_EXACT.contains(&current.as_str())
         };
-        let known = binary.is_some_and(|b| {
-            let name = callee_name(&current, arch);
-            KNOWN_SITES.iter().any(|(k, f)| *k == b && *f == name)
-        });
+        let image = binary.unwrap_or("ntoskrnl.exe");
+        let name = callee_name(&current, arch);
+        let known = KNOWN_SITES.iter().any(|(k, f)| *k == image && *f == name);
         let mut item =
             json!({"address":addr,"function":current,"expected":expected,"known_cgu":known});
         if let Some(b) = binary {
@@ -1030,6 +1055,18 @@ mod tests {
         assert_eq!(f[0]["known_cgu"], true);
         let other = facts(input.lines().map(str::to_owned), "i386", Some("d3d9.dll"));
         assert_eq!(other[0]["known_cgu"], false, "the residual is ddraw's alone");
+    }
+    #[test]
+    fn a_known_site_is_known_in_its_own_image_only() {
+        let known = |symbol: &str, binary: Option<&str>| {
+            let input = format!("0001 <{symbol}>:\n  1: c3 retq\n  2: 0f 0b ud2\n");
+            facts(input.lines().map(str::to_owned), "amd64", binary)[0]["known_cgu"] == true
+        };
+        let generic = "_RINvNtNtCsaxE1Oj5E5zu_8cnt_rust4cabi9streamout14streamout_implhEB6_";
+        assert!(known(generic, None), "the kernel is scanned without a name");
+        assert!(known(generic, Some("win32k.sys")));
+        assert!(!known(generic, Some("mountmgr.sys")));
+        assert!(!known("FindSupportedSystemPartition", None));
     }
     #[test]
     fn a_caller_that_cleans_the_stack_before_the_trap() {
