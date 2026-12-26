@@ -26,7 +26,7 @@ pub unsafe extern "system" fn KeStartAllProcessors() {
 // SMP build: the real implementation.
 // ---------------------------------------------------------------------------
 #[cfg(feature = "smp")]
-pub use smp_impl::{claim_place, late_test, place_withdrawn, KeStartAllProcessors, LATE_COUNT, LATE_MASK};
+pub use smp_impl::{claim_place, late_ticks, place_withdrawn, KeStartAllProcessors, LATE_COUNT, LATE_MASK};
 
 #[cfg(feature = "smp")]
 mod smp_impl {
@@ -105,32 +105,10 @@ mod smp_impl {
     pub const LATE_MASK: u32 = 2;
     const LATE_HUNDREDTHS: u64 = 1300;
 
-    /// Reads the test on the boot processor.
-    unsafe fn read_late_test() {
-        let has = |token: &[u8]| crate::tripwire::VibeTripwireHasToken(token.as_ptr(), token.len()) != 0;
-        let at = if has(b"APLATECOUNT") {
-            LATE_COUNT
-        } else if has(b"APLATEMASK") {
-            LATE_MASK
-        } else {
-            return;
-        };
-        let start = core::arch::x86_64::_rdtsc();
-        KeStallExecutionProcessor(10_000);
-        let ticks = core::arch::x86_64::_rdtsc().wrapping_sub(start);
-        LATE_TICKS.store(ticks * LATE_HUNDREDTHS, Ordering::SeqCst);
-        LATE_AT.store(at, Ordering::SeqCst);
-    }
-
-    /// Called on a processor that is starting; it has no calibrated stall yet.
-    pub fn late_test(at: u32) {
-        if LATE_AT.load(Ordering::SeqCst) != at {
-            return;
-        }
-        let start = unsafe { core::arch::x86_64::_rdtsc() };
-        while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(start) < LATE_TICKS.load(Ordering::SeqCst) {
-            core::hint::spin_loop();
-        }
+    /// How long a starting processor waits at this place, in ticks of its time stamp counter; it
+    /// has no calibrated stall yet.
+    pub fn late_ticks(at: u32) -> u64 {
+        if LATE_AT.load(Ordering::SeqCst) == at { LATE_TICKS.load(Ordering::SeqCst) } else { 0 }
     }
     const EFLAGS_INTERRUPT_MASK: u64 = 0x200;
 
@@ -220,7 +198,21 @@ mod smp_impl {
     // CODE_SEG("INIT")
     #[no_mangle]
     pub unsafe extern "system" fn KeStartAllProcessors() {
-        read_late_test();
+        let has = |token: &[u8]| crate::tripwire::VibeTripwireHasToken(token.as_ptr(), token.len()) != 0;
+        let late_at = if has(b"APLATECOUNT") {
+            LATE_COUNT
+        } else if has(b"APLATEMASK") {
+            LATE_MASK
+        } else {
+            0
+        };
+        if late_at != 0 {
+            let start = core::arch::x86_64::_rdtsc();
+            KeStallExecutionProcessor(10_000);
+            let ticks = core::arch::x86_64::_rdtsc().wrapping_sub(start);
+            LATE_TICKS.store(ticks * LATE_HUNDREDTHS, Ordering::SeqCst);
+            LATE_AT.store(late_at, Ordering::SeqCst);
+        }
 
         let mut kernel_stack: PVOID = core::ptr::null_mut();
         let mut dpc_stack: PVOID = core::ptr::null_mut();

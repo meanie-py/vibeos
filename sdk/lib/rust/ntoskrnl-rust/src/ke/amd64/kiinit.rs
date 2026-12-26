@@ -732,8 +732,15 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
     }
 
     #[cfg(feature = "smp")]
+    let wait_if_late = |at: u32| {
+        let start = core::arch::x86_64::_rdtsc();
+        while core::arch::x86_64::_rdtsc().wrapping_sub(start) < super::mproc::late_ticks(at) {
+            core::hint::spin_loop();
+        }
+    };
+    #[cfg(feature = "smp")]
     if KeNumberProcessors != 0 {
-        super::mproc::late_test(super::mproc::LATE_COUNT);
+        wait_if_late(super::mproc::LATE_COUNT);
     }
 
     Cpu = KeNumberProcessors as i8;
@@ -776,7 +783,7 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
 
     #[cfg(feature = "smp")]
     if Cpu != 0 {
-        super::mproc::late_test(super::mproc::LATE_MASK);
+        wait_if_late(super::mproc::LATE_MASK);
     }
 
     // From here on this processor puts itself in the masks the others use.
