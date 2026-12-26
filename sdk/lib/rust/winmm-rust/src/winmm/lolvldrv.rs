@@ -100,24 +100,28 @@ pub unsafe extern "C" fn MMDRV_GetNum(type_0: UINT) -> UINT {
 /// audio does not reload drivers on every query: who is told of a new device inside that second
 /// has to ask again after it (explorer's OnWinMMDeviceChange does). MMDRV_Alloc's own count check
 /// keeps to MMDRV_GetNum.
-pub unsafe fn MMDRV_GetNumRescan(type_0: UINT) -> UINT {
+pub fn MMDRV_GetNumRescan(type_0: UINT) -> UINT {
     // Milliseconds of the last rescan, never 0 once there was one. Only used under WINMM_cs.
     static LAST_RESCAN: AtomicU32 = AtomicU32::new(0);
 
-    let count = MMDRV_GetNum(type_0);
-    if count != 0 {
-        return count;
-    }
+    // SAFETY: MMDRV_GetNum checks the type. DllMain set WINMM_cs up before any caller could get
+    // here, and MMDRV_Init only runs under it.
+    unsafe {
+        let count = MMDRV_GetNum(type_0);
+        if count != 0 {
+            return count;
+        }
 
-    EnterCriticalSection(&raw mut WINMM_cs);
-    let now = GetTickCount();
-    let last = LAST_RESCAN.load(Relaxed);
-    if last == 0 || now.wrapping_sub(last) >= 1000 {
-        LAST_RESCAN.store(now.max(1), Relaxed);
-        MMDRV_Init();
+        EnterCriticalSection(&raw mut WINMM_cs);
+        let now = GetTickCount();
+        let last = LAST_RESCAN.load(Relaxed);
+        if last == 0 || now.wrapping_sub(last) >= 1000 {
+            LAST_RESCAN.store(now.max(1), Relaxed);
+            MMDRV_Init();
+        }
+        LeaveCriticalSection(&raw mut WINMM_cs);
+        MMDRV_GetNum(type_0)
     }
-    LeaveCriticalSection(&raw mut WINMM_cs);
-    MMDRV_GetNum(type_0)
 }
 #[no_mangle]
 pub unsafe extern "C" fn MMDRV_Message(mld: LPWINE_MLD, wMsg: UINT, dwParam1: DWORD_PTR, dwParam2: DWORD_PTR) -> DWORD {

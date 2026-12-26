@@ -153,7 +153,7 @@ pub unsafe extern "system" fn Volume_Init(pSysTray: *mut CSysTray) -> HRESULT {
     g_hIconMute = LoadIcon(g_hInstance, MAKEINTRESOURCE!(IDI_VOLMUTE));
 
     // No sound card is no error: InitIcons goes on to the other icons, and the card may still
-    // come (Volume_OnDeviceChange).
+    // come (Volume_Message).
     Volume_ShowIcon(pSysTray)
 }
 
@@ -214,20 +214,6 @@ pub unsafe extern "system" fn Volume_Shutdown(pSysTray: *mut CSysTray) -> HRESUL
     }
     return (*pSysTray).NotifyIcon((NIM_DELETE) as INT, ID_ICON_VOLUME, core::ptr::null_mut(), core::ptr::null(), 0);
 }
-#[no_mangle]
-pub unsafe extern "C" fn Volume_OnDeviceChange(pSysTray: *mut CSysTray, wParam: WPARAM, lParam: LPARAM) -> HRESULT {
-    Volume_FindMixerControl(pSysTray);
-    // winmm looks for drivers at most once a second. A device announced inside that second is
-    // not seen yet, and nobody may announce it again: ask once more when the second is over.
-    if g_hMixer.is_null() {
-        SetTimer((*pSysTray).GetHWnd(), VOLUME_RETRY_TIMER_ID, VOLUME_RETRY_INTERVAL, None);
-    }
-    if (*pSysTray).IsServiceEnabled(VOLUME_SERVICE_FLAG) != 0 {
-        Volume_ShowIcon(pSysTray);
-    }
-    S_OK
-}
-
 unsafe extern "C" fn _RunVolume(bTray: BOOL) {
     ShellExecuteW(
         core::ptr::null_mut(),
@@ -273,8 +259,22 @@ unsafe extern "C" fn _ShowContextMenu__volume(pSysTray: *mut CSysTray) {
 }
 #[no_mangle]
 pub unsafe extern "system" fn Volume_Message(pSysTray: *mut CSysTray, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, lResult: &mut LRESULT) -> HRESULT {
-    if uMsg == g_mmDeviceChange {
-        return Volume_OnDeviceChange(pSysTray, wParam, lParam);
+    let retry = uMsg == WM_TIMER && wParam as UINT_PTR == VOLUME_RETRY_TIMER_ID;
+    if retry {
+        KillTimer((*pSysTray).GetHWnd(), VOLUME_RETRY_TIMER_ID);
+    }
+    // An audio device came or went.
+    if uMsg == g_mmDeviceChange || (retry && g_hMixer.is_null()) {
+        Volume_FindMixerControl(pSysTray);
+        // winmm looks for drivers at most once a second. A device announced inside that second is
+        // not seen yet, and nobody may announce it again: ask once more when the second is over.
+        if g_hMixer.is_null() && !retry {
+            SetTimer((*pSysTray).GetHWnd(), VOLUME_RETRY_TIMER_ID, VOLUME_RETRY_INTERVAL, None);
+        }
+        if (*pSysTray).IsServiceEnabled(VOLUME_SERVICE_FLAG) != 0 {
+            Volume_ShowIcon(pSysTray);
+        }
+        return S_OK;
     }
 
     match uMsg {
@@ -302,16 +302,6 @@ pub unsafe extern "system" fn Volume_Message(pSysTray: *mut CSysTray, uMsg: UINT
         }
 
         _ if uMsg == WM_TIMER => {
-            if wParam as UINT_PTR == VOLUME_RETRY_TIMER_ID {
-                KillTimer((*pSysTray).GetHWnd(), VOLUME_RETRY_TIMER_ID);
-                if g_hMixer.is_null() {
-                    Volume_FindMixerControl(pSysTray);
-                    if (*pSysTray).IsServiceEnabled(VOLUME_SERVICE_FLAG) != 0 {
-                        Volume_ShowIcon(pSysTray);
-                    }
-                }
-                return S_OK;
-            }
             if wParam == (VOLUME_TIMER_ID as _) {
                 KillTimer((*pSysTray).GetHWnd(), (VOLUME_TIMER_ID as _));
                 _RunVolume((TRUE) as BOOL);

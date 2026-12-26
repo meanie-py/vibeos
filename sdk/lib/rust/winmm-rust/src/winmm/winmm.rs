@@ -256,7 +256,7 @@ unsafe extern "C" fn MIXER_GetDev(hmix: HMIXEROBJ, dwFlags: DWORD, lplpwm: *mut 
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn mixerGetNumDevs() -> UINT {
+pub extern "system" fn mixerGetNumDevs() -> UINT {
     return MMDRV_GetNumRescan(MMDRV_MIXER);
 }
 
@@ -749,7 +749,7 @@ pub unsafe extern "system" fn mixerMessage(hmix: HMIXER, uMsg: UINT, dwParam1: D
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn auxGetNumDevs() -> UINT {
+pub extern "system" fn auxGetNumDevs() -> UINT {
     return MMDRV_GetNumRescan(MMDRV_AUX);
 }
 
@@ -840,7 +840,7 @@ pub unsafe extern "system" fn auxOutMessage(uDeviceID: UINT, uMessage: UINT, dw1
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn midiOutGetNumDevs() -> UINT {
+pub extern "system" fn midiOutGetNumDevs() -> UINT {
     return MMDRV_GetNumRescan(MMDRV_MIDIOUT as UINT);
 }
 
@@ -1212,7 +1212,7 @@ pub unsafe extern "system" fn midiOutMessage(hMidiOut: HMIDIOUT, uMessage: UINT,
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn midiInGetNumDevs() -> UINT {
+pub extern "system" fn midiInGetNumDevs() -> UINT {
     return MMDRV_GetNumRescan(MMDRV_MIDIIN);
 }
 
@@ -2316,7 +2316,7 @@ unsafe extern "C" fn WAVE_Open(mut lphndl: *mut HANDLE, mut uDeviceID: UINT, mut
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn waveOutGetNumDevs() -> UINT {
+pub extern "system" fn waveOutGetNumDevs() -> UINT {
     return MMDRV_GetNumRescan(MMDRV_WAVEOUT);
 }
 
@@ -2717,7 +2717,7 @@ pub unsafe extern "system" fn waveOutMessage(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn waveInGetNumDevs() -> UINT {
+pub extern "system" fn waveInGetNumDevs() -> UINT {
     return MMDRV_GetNumRescan(MMDRV_WAVEIN);
 }
 
