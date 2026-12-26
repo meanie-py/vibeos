@@ -2398,6 +2398,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
   In the new boots no sample shows a waiting timer request. But in two of them one disk was only noticed as gone
   after 65 and 81 s; probably the starvation described above, not shown.
+  usbstorm on arm64, two CPUs, one run each: old `20261226-150722-8Ft8m8` fails, longest `Sleep(1000)` 317 s, longest
+  read 22.1 s; new `20261226-143853-AxnovS` passes, 1.0 s and 1.1 s. Reads per second: 1,291 old, 1,157 new.
   An unplugged USB disk took 36.6 s to go away in `20261226-050041-n2tVZK` (round 4): the hub handled the port
   change only when `Fault32.c` rung 3b had ended.
   **Windows 11 on the same storm** (two CPUs, four threads spinning with `Sleep(0)`, WHPX, one run, busy host,
@@ -2407,7 +2409,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** smp-bringup. **Plan:** this entry. **Next:** a busy CPU also takes a thread that has been ready on another
   CPU for too long; then see whether a limit on completions per DPC, or letting threads run while DPCs are still
   queued, is needed at all. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
-  logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s; and one `usbunplug` boot passes on arm64.
+  logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s. (One `usbunplug` boot passing on arm64
+  was part of this; three have.)
 - **A USB disk can't be ejected (OPEN, found 2026-12-26, smp-bringup).** usbstor's PDO refuses every
   `IRP_MN_QUERY_REMOVE_DEVICE` while the disk is claimed, and classpnp claims a disk from when it is added until it
   is removed; the C does the same. Lifting that alone is wrong: an eject then went through with a handle open, because
