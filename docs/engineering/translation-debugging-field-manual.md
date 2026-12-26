@@ -1452,6 +1452,16 @@ winetest timed out under the Rust AND the C advpack, because both build their te
 through it). `scan_list_walk_freed_step` (`vibeos-cli check`) flags a top-level call to a
 `*free*` function on the node itself, followed by that step.
 
+### A C `switch` without `default` translated with `_ => return` drops everything it didn't name
+**Symptom:** a program that lets the console read its line (`set /p`, `getchar`, `sort`) shows nothing typed and never
+gets the line, while cmd's own prompt works, because cmd edits its line itself. **Cause:** `LineInputKeyDown` handles
+arrows and function keys in a `switch` whose cases all return; letters and Enter match no case and go on to the code
+below. The Rust `match` had to name the rest and said `_ => return`. **Fix:** `_ => {}`. When a `match` arm for "the
+rest" leaves the function, look for the `default:` in the C. **Search:** compare the count of returning `_` arms with
+the C's `default` labels per function; on 2026-12-26 this was the only case among the functions with the same name in
+both. **Witness:** modrun's `lineinput` suite. **Why it lasted seven months:**
+no test let the console read a line (con32 turns line mode off, ucrtdiff redirects stdin).
+
 ### Loop lowering that changes the loop: switch `break` leaves the loop, `for` lost its step
 - **A switch `break` that now leaves the loop.** Symptom: a loop over a list/array stops after
   the first element of one kind (mf's session_check_topology leaked one node reference per
