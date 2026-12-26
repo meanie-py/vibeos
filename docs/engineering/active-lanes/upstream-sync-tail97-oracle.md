@@ -41,6 +41,22 @@ local address object bound to the destination port, and both cases now pass.
 - The pre-existing SMP divergences listed under "HAL SMP: the rest of the AP-startup
   comparison", for the SMP lane.
 
+**The FEATURE-NOT-ADOPTED rows, read again 2026-12-26 (upstream-sync).** This is the one list of
+what upstream has and we don't, for this file, `upstream-sync-merged-oracle-*.md`,
+`upstream-sync-merge-decisions.md` and `upstream-sync-phase4-review-queue.md`. The table below
+keeps its verdicts of September. Since ported: AcceptEx (rows 20-25), serial surprise removal
+(31), `PathIsSlowW` (34, 35), the `DAD_*` functions (36), Win+<n> (37, 38; in the code, not yet
+tried in the guest); from the other files the arbiter library, the search path mode, netcfgx's
+notify object, `DetachedProgram`, the computer name `*` and job objects. Open:
+
+| What | Size | Suggestion | Owner |
+|---|---|---|---|
+| Legacy PC interrupt arbiter, cf89458d9e2 (rows 1, 2) | 230 lines of C | Not needed: only for an i386 kernel without an APIC, and that kernel is being retired | upstream-sync |
+| `ObShutdownSystem`, b74ed4ac15e (row 32) | a stub without a caller | Not needed until upstream gives it a body | upstream-sync |
+| pcix: the bus and PME interfaces and the pdo half of 81f04b39ba4 | 5 files | Take over, after hidclass; the roadmap's "ata-stack-port leftovers" | upstream-sync |
+| syssetup: `InstallOptionalComponents` and `SaveSettings` | not sized | Take over; the roadmap's "syssetup trails upstream's C" | smp-bringup |
+| win32k job restrictions: recorded, not enforced | not sized; upstream doesn't either | Measure on Windows 11 first | upstream-sync |
+
 ## Summary
 
 | Verdict | Pairs |

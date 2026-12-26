@@ -1035,13 +1035,11 @@ and 48 have no C function of that name. Of the rows whose C has a body, these ar
 - `NtPowerInformation` has no `PlatformInformation` (0x42), which `cdrom` asks for at every start. The C lacks it
   too; the kernel prints "PowerInformationLevel 0x42 is UNIMPLEMENTED" and the driver carries on.
 
-Of the ones that only return a constant, these are left. Upstream wrote the first four after we had
+Of the ones that only return a constant, these are left. Upstream wrote the first two after we had
 translated the stubs, so the C to translate is in the tree:
 
 - `pcix`: remove, stop, power and device state (#9637; `pdo.rs`, `fdo.rs`, `power.rs`).
 - `acpi`: `AcpiOsInitialize` and `AcpiOsTerminate`, the root pointer the boot loader hands over (#8980).
-- `shell32`: `DAD_SetDragImage`, `DAD_DragEnterEx`, `DAD_DragLeave` (#9256).
-- `shell32`: `PathIsSlowW`.
 - `classpnp`: three sense-data helpers of `scsi.h`, `ScsiValidateBlockCommandSenseDescriptor`,
   `ScsiValidateInformationSenseDescriptor` and `ScsiConvertToFixedSenseFormat`; and the names its debug
   output prints for commands, sense codes and SRB states.
