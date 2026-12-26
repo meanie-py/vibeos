@@ -19,10 +19,10 @@ fn files() -> Vec<Vec<u8>> {
 /// The folder's blocks behind 100 other bytes.
 fn cabinet(packing: Packing, reserved: usize, sums: bool) -> Vec<u8> {
     let (whole, mut cab) = (files().concat(), vec![0xEE; 100]);
-    for data in whole.chunks(BLOCK) {
+    for data in whole.chunks(DATA_BLOCK) {
         let mut body = data.to_vec();
         if packing == Packing::MsZip {
-            let mut out = vec![0; 2 * BLOCK];
+            let mut out = vec![0; 2 * DATA_BLOCK];
             let config = zlib_rs::DeflateConfig { window_bits: -15, ..Default::default() };
             let (packed, code) = zlib_rs::compress_slice(&mut out, data, config);
             assert_eq!(code, zlib_rs::ReturnCode::Ok);
@@ -48,7 +48,7 @@ const START: Place = Place { at: 100, offset: 0 };
 
 /// Every file in turn, each from the place the one before returned, as setup does.
 fn read(cab: &[u8], packing: Packing, reserved: usize) -> Vec<Result<Vec<u8>, Damaged>> {
-    let (mut from, mut offset, mut spare) = (START, 0, [0; BLOCK]);
+    let (mut from, mut offset, mut spare) = (START, 0, [0; DATA_BLOCK]);
     files()
         .iter()
         .map(|f| {
@@ -78,7 +78,7 @@ fn a_file_is_found_from_the_first_block() {
     let (cab, mut offset) = (cabinet(Packing::MsZip, 0, true), 0);
     for want in files() {
         let mut out = vec![0; want.len()];
-        unpack(&cab, Packing::MsZip, 0, START, offset, &mut out, &mut [0; BLOCK], inflate).unwrap();
+        unpack(&cab, Packing::MsZip, 0, START, offset, &mut out, &mut [0; DATA_BLOCK], inflate).unwrap();
         assert!(out == want);
         offset += want.len() as u32;
     }
@@ -91,7 +91,7 @@ fn an_empty_last_file_is_read() {
     for packing in [Packing::Stored, Packing::MsZip] {
         let cab = cabinet(packing, 0, true);
         for (cab, offset) in [(&cab[..], end), (&cab[..100], 0)] {
-            let got = unpack(cab, packing, 0, START, offset, &mut [], &mut [0; BLOCK], inflate);
+            let got = unpack(cab, packing, 0, START, offset, &mut [], &mut [0; DATA_BLOCK], inflate);
             assert_eq!(got, Ok(START), "{packing:?}, {offset}");
         }
     }
@@ -161,7 +161,7 @@ fn noise_does_not_stop_it() {
         read(&cab, packing, next() % 3);
     }
     let at = Place { at: usize::MAX - 4, offset: 0 };
-    assert_eq!(unpack(&good[0], Packing::Stored, 0, at, 0, &mut [0; 9], &mut [0; BLOCK], inflate), Err(Damaged));
+    assert_eq!(unpack(&good[0], Packing::Stored, 0, at, 0, &mut [0; 9], &mut [0; DATA_BLOCK], inflate), Err(Damaged));
     let zeros = vec![0; 1 << 20];
-    assert_eq!(unpack(&zeros, Packing::Stored, 0, START, 0, &mut [0; 9], &mut [0; BLOCK], inflate), Err(Damaged));
+    assert_eq!(unpack(&zeros, Packing::Stored, 0, START, 0, &mut [0; 9], &mut [0; DATA_BLOCK], inflate), Err(Damaged));
 }

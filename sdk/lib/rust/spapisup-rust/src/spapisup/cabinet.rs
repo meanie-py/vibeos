@@ -4,7 +4,7 @@ pub static RUSTCONV_WSTR_96A296D224F2: [u16; 1] = [0x0000u16];
 pub static RUSTCONV_WSTR_E8A4B2EE7EDE: [u16; 2] = [0x002Au16, 0x0000];
 
 use core::ffi::c_void;
-use setup_cab::{part, text_end, unpack, Damaged, Packing, Place, BLOCK};
+use setup_cab::{part, text_end, unpack, Damaged, Packing, Place, DATA_BLOCK};
 
 // ---- file-scope preamble (translated) ----
 pub const SEEK_BEGIN: i32 = 0;
@@ -888,7 +888,7 @@ pub unsafe extern "C" fn CabinetExtractFile(CabinetContext: PCABINET_CONTEXT, Se
         } else {
             Place { at: (*CurrentFolder).DataOffset as usize, offset: 0 }
         };
-        let spare = RtlAllocateHeap(ProcessHeap, 0, BLOCK as SIZE_T) as *mut [u8; BLOCK];
+        let spare = RtlAllocateHeap(ProcessHeap, 0, DATA_BLOCK as SIZE_T) as *mut [u8; DATA_BLOCK];
         if spare.is_null() {
             Status = CAB_STATUS_NOMEMORY;
             cleanup = 1;

@@ -140,11 +140,17 @@ pub struct _COPYCONTEXT {
     pub CompletedOperations: ULONG,
     pub ProgressBar: PPROGRESSBAR,
     pub MemoryBars: [PPROGRESSBAR; 4],
-    /// Not in the C: the file that stopped the copy because its source is damaged.
-    pub DamagedFile: [WCHAR; MAX_PATH as usize],
 }
 pub type COPYCONTEXT = _COPYCONTEXT;
 pub type PCOPYCONTEXT = *mut COPYCONTEXT;
+
+/// Not in the C: what FileCopyCallback gets, its context and the file that stopped the copy
+/// because its source is damaged.
+#[repr(C)]
+pub struct COPYSTATE {
+    pub Context: COPYCONTEXT,
+    pub DamagedFile: [WCHAR; MAX_PATH as usize],
+}
 
 unsafe extern "C" fn DoWatchDestFileName(FileName: LPCWSTR) {
     if *FileName.offset(0 as isize) == 'm' as u16
@@ -2876,9 +2882,10 @@ unsafe extern "system" fn FileCopyCallback(
             if (*FilePathInfo).Win32Error as NTSTATUS == STATUS_FILE_CORRUPT_ERROR {
                 DstFileName = wcsrchr((*FilePathInfo).Target, 0x005Cu16);
                 DstFileName = if DstFileName.is_null() { (*FilePathInfo).Target } else { DstFileName.add(1) };
+                let State = Context as *mut COPYSTATE;
                 RtlStringCchCopyW(
-                    (*CopyContext).DamagedFile.as_mut_ptr(),
-                    (*CopyContext).DamagedFile.len() as _,
+                    (*State).DamagedFile.as_mut_ptr(),
+                    (*State).DamagedFile.len() as _,
                     DstFileName,
                 );
                 return FILEOP_ABORT;
@@ -2913,15 +2920,15 @@ unsafe extern "system" fn FileCopyCallback(
 }
 
 unsafe extern "C" fn FileCopyPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
-    let mut CopyContext: COPYCONTEXT = core::mem::zeroed();
+    let mut State: COPYSTATE = core::mem::zeroed();
     let mut MemBarWidth: UINT = 0;
 
     MUIDisplayPage(FILE_COPY_PAGE);
 
-    CopyContext.TotalOperations = 0;
-    CopyContext.CompletedOperations = 0;
+    State.Context.TotalOperations = 0;
+    State.Context.CompletedOperations = 0;
 
-    CopyContext.ProgressBar = CreateProgressBar(
+    State.Context.ProgressBar = CreateProgressBar(
         13,
         26,
         xScreen - 13,
@@ -2935,7 +2942,7 @@ unsafe extern "C" fn FileCopyPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     MemBarWidth = ((xScreen - 26) / 5) as u32;
     MemBarWidth -= MemBarWidth % 2;
 
-    CopyContext.MemoryBars[0 as usize] = CreateProgressBar(
+    State.Context.MemoryBars[0 as usize] = CreateProgressBar(
         13,
         40,
         (13 + MemBarWidth) as SHORT,
@@ -2946,7 +2953,7 @@ unsafe extern "C" fn FileCopyPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
         b"Kernel Pool\0".as_ptr() as *const i8,
     );
 
-    CopyContext.MemoryBars[1 as usize] = CreateProgressBar(
+    State.Context.MemoryBars[1 as usize] = CreateProgressBar(
         (xScreen / 2) - ((MemBarWidth / 2)) as i16,
         40,
         (xScreen / 2) + ((MemBarWidth / 2)) as i16,
@@ -2957,7 +2964,7 @@ unsafe extern "C" fn FileCopyPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
         b"Kernel Cache\0".as_ptr() as *const i8,
     );
 
-    CopyContext.MemoryBars[2 as usize] = CreateProgressBar(
+    State.Context.MemoryBars[2 as usize] = CreateProgressBar(
         xScreen - 13 - (MemBarWidth) as i16,
         40,
         xScreen - 13,
@@ -2971,21 +2978,21 @@ unsafe extern "C" fn FileCopyPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     DoFileCopy(
         &mut USetupData as *mut USETUP_DATA,
         Some(FileCopyCallback),
-        (&mut CopyContext as *mut COPYCONTEXT).cast(),
+        (&raw mut State).cast(),
     );
 
-    DestroyProgressBar(CopyContext.ProgressBar);
-    DestroyProgressBar(CopyContext.MemoryBars[0 as usize]);
-    DestroyProgressBar(CopyContext.MemoryBars[1 as usize]);
-    DestroyProgressBar(CopyContext.MemoryBars[2 as usize]);
+    DestroyProgressBar(State.Context.ProgressBar);
+    DestroyProgressBar(State.Context.MemoryBars[0 as usize]);
+    DestroyProgressBar(State.Context.MemoryBars[1 as usize]);
+    DestroyProgressBar(State.Context.MemoryBars[2 as usize]);
 
-    if CopyContext.DamagedFile[0] != 0 {
+    if State.DamagedFile[0] != 0 {
         let mut Text: [CHAR; 512] = [0; 512];
         RtlStringCbPrintfA!(
             Text.as_mut_ptr(),
             core::mem::size_of_val(&Text),
             b"Setup cannot copy %S:\nits source on the installation medium is damaged.\n\0".as_ptr() as *const i8,
-            CopyContext.DamagedFile.as_ptr(),
+            State.DamagedFile.as_ptr(),
         );
         PopupError(Text.as_ptr(), MUIGetString(STRING_REBOOTCOMPUTER), Ir, POPUP_WAIT_ENTER);
         return QUIT_PAGE;

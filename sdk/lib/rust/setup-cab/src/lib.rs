@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 /// The most a data block holds once unpacked.
-pub const BLOCK: usize = 32768;
+pub const DATA_BLOCK: usize = 32768;
 
 /// The cabinet is not what its own numbers say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +59,7 @@ fn block(cabinet: &[u8], at: usize, reserved: usize) -> Result<Block<'_>, Damage
     let start = at + 8 + reserved;
     let data = part(cabinet, start, len).ok_or(Damaged)?;
     let size = u16::from_le_bytes([size_low, size_high]);
-    if usize::from(size) > BLOCK {
+    if usize::from(size) > DATA_BLOCK {
         return Err(Damaged);
     }
     Ok(Block { checksum: u32::from_le_bytes([a, b, c, d]), data, size, next: start + len })
@@ -76,7 +76,7 @@ pub fn unpack(
     from: Place,
     start: u32,
     mut out: &mut [u8],
-    spare: &mut [u8; BLOCK],
+    spare: &mut [u8; DATA_BLOCK],
     mut inflate: impl FnMut(&[u8], &mut [u8]) -> Option<usize>,
 ) -> Result<Place, Damaged> {
     // An empty file has no data to look for: as the folder's last, it lies behind the last block.
