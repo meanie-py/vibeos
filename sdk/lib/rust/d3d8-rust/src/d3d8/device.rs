@@ -3663,9 +3663,14 @@ unsafe extern "system" fn d3d8_device_SetVertexShader(iface: *mut IDirect3DDevic
 
     if VS_HIGHESTFIXEDFXF >= shader {
         wined3d_mutex_lock();
+        let declaration = d3d8_device_get_fvf_declaration(device, shader);
+        if declaration.is_null() {
+            wined3d_mutex_unlock();
+            return E_OUTOFMEMORY;
+        }
         wined3d_stateblock_set_vertex_declaration(
             (*device).update_state,
-            (*d3d8_device_get_fvf_declaration(device, shader)).wined3d_vertex_declaration,
+            (*declaration).wined3d_vertex_declaration,
         );
         wined3d_stateblock_set_vertex_shader((*device).update_state, core::ptr::null_mut());
         wined3d_mutex_unlock();
