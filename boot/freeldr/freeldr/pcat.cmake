@@ -44,7 +44,8 @@ set(FREELDR_BIOS_EXTRA_DEPENDS
     ${FREELDR_CNT_RUST_SOURCES}
     ${FREELDR_CPORT_RUST_SOURCES})
 
-add_cargo_module(freeldr_pe freeldr-cargo freeldr_pe.exe
+add_cargo_module(freeldr_pe freeldr-cargo .exe
+    BINS freeldr_pe
     KIND biosloader NO_CD BODY_CRATE freeldr-rust
     EXTRA_DEPENDS ${FREELDR_BIOS_EXTRA_DEPENDS})
 

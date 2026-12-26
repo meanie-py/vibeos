@@ -152,6 +152,33 @@ pub(crate) fn rule_identity(rule: &[(&str, &[u8])]) -> String {
     hex(json!(hashes).to_string())
 }
 
+/// A linker symbol without its decoration (`decorated`: as an `arch` image spells it), and a
+/// Rust one as its path, whichever way the compiler mangled it.
+pub(crate) fn normalize_symbol(mut s: String, arch: &str, decorated: bool) -> String {
+    if decorated && arch == "i386" && (s.starts_with('_') || s.starts_with('@')) {
+        s.remove(0);
+    }
+    if let Some(i) = s.rfind('@') {
+        if s[i + 1..].bytes().all(|b| b.is_ascii_digit()) && i + 1 < s.len() {
+            s.truncate(i);
+        }
+    }
+    if let Some(i) = s.rfind(".llvm.") {
+        if s[i + 6..].bytes().all(|b| b.is_ascii_digit()) {
+            s.truncate(i);
+        }
+    }
+    // The path a Rust symbol stands for, without hashes: the same from either mangling.
+    // Only the new one writes a type's own method as `<krate::Type>::method`.
+    match rustc_demangle::try_demangle(&s) {
+        Ok(name) => crate::regexes::cached(r"^<([^<> ]+)>::")
+            .expect("valid regex")
+            .replace(&format!("{name:#}"), "$1::")
+            .into_owned(),
+        Err(_) => s,
+    }
+}
+
 /// `source` up to its `#[cfg(test)] mod tests { ... }`, when that module is the last thing
 /// in the file; the whole of it otherwise, so code after a test module always counts.
 fn without_tests(source: &[u8]) -> &[u8] {
@@ -1434,7 +1461,12 @@ mod tests {
         }
         let ud2 = without_tests(include_bytes!("binary/ud2.rs"));
         let ud2 = std::str::from_utf8(ud2).unwrap();
-        for list in ["EXPECTED_UD2", "EXPECTED_SPIN", "NORETURN_CALLEES", "fn known_driver"] {
+        for list in [
+            "EXPECTED_UD2",
+            "EXPECTED_SPIN",
+            "NEVER_RETURNS",
+            "KNOWN_SITES",
+        ] {
             assert!(ud2.contains(list), "scan_ud2's identity must hold {list}");
         }
     }

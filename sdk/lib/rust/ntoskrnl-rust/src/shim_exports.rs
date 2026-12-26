@@ -155,6 +155,10 @@ pub unsafe extern "C" fn ExFreeToNPagedLookasideList(
 pub unsafe extern "system" fn ExAllocateFromPagedLookasideList(
     lookaside: PPAGED_LOOKASIDE_LIST,
 ) -> PVOID {
+    // Here too, or the blocks the list keeps would hide most of a tag's failures.
+    if crate::tripwire::VibePoolFail((*lookaside).L.Tag) != 0 {
+        return core::ptr::null_mut();
+    }
     ntkrnl_sys::inline::ex::ExAllocateFromPagedLookasideList(lookaside)
 }
 

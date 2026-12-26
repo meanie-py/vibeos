@@ -4,7 +4,7 @@ use win32k_sys::win32k::*;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 #[allow(unused_imports)]
 use core::ffi::c_void;
-use ntkrnl_sys::base::STATUS_SUCCESS;
+use ntkrnl_sys::base::{STATUS_NO_MEMORY, STATUS_SUCCESS};
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 use ntkrnl_sys::rtl::{RtlCopyMemory, RtlZeroMemory};
 
@@ -145,6 +145,9 @@ pub unsafe extern "system" fn InitPaletteImpl() -> NTSTATUS {
         0,
         0,
     );
+    if gppalDefault.is_null() {
+        return STATUS_NO_MEMORY;
+    }
     GDIOBJ_vReferenceObjectByPointer(core::ptr::addr_of_mut!((*gppalDefault).BaseObject));
     PALETTE_UnlockPalette(gppalDefault);
 
@@ -184,6 +187,9 @@ pub unsafe extern "system" fn InitPaletteImpl() -> NTSTATUS {
         0,
         0,
     );
+    if gppalMono.is_null() {
+        return STATUS_NO_MEMORY;
+    }
     PALETTE_vSetRGBColorForIndex(gppalMono, 0, 0x000000);
     PALETTE_vSetRGBColorForIndex(gppalMono, 1, 0xffffff);
 

@@ -79,6 +79,26 @@ pub fn sparse_image(path: &Path, data: &[u8]) -> Result<()> {
     out.set_len(data.len() as u64)?;
     Ok(())
 }
+/// `out` as `src` with `edits` (offset, new bytes) made to it. It shares `src`'s disk blocks but
+/// for those written, since a passed smoke kept 670 MB for 16 changed bytes; `data` is all of
+/// it after the edits, written out where the file system cannot share, or `src` has changed.
+fn edited_copy(src: &Path, out: &Path, data: &[u8], edits: &[(usize, Vec<u8>)]) -> Result<()> {
+    use std::os::unix::fs::FileExt;
+    if let Some(p) = out.parent() {
+        fs::create_dir_all(p)?;
+    }
+    if crate::cell_cache::clone_file(&File::open(src)?, out)? {
+        let copy = File::options().read(true).write(true).open(out)?;
+        for (at, new) in edits {
+            copy.write_all_at(new, *at as u64)?;
+        }
+        if fs::read(out)? == data {
+            return Ok(());
+        }
+    }
+    println!("{}: a full copy, {} MB: it cannot share the disk blocks of {}", out.display(), data.len() >> 20, src.display());
+    sparse_image(out, data)
+}
 fn find_all(data: &[u8], needle: &[u8]) -> Vec<usize> {
     if needle.is_empty() {
         return Vec::new();
@@ -192,11 +212,13 @@ pub fn smp_selected_iso(iso: &Path, work: &Path) -> Result<PathBuf> {
         new.extend_from_slice(b"\r\n");
         new.extend(std::iter::repeat_n(b';', pad - 2));
     }
+    let mut edits = Vec::new();
     for at in hits {
         data[at..at + new.len()].copy_from_slice(&new);
+        edits.push((at, new.clone()));
     }
     let out = work.join(iso.file_name().ok_or("boot media lacks basename")?);
-    sparse_image(&out, &data)?;
+    edited_copy(iso, &out, &data, &edits)?;
     Ok(out)
 }
 /// A copy of the media with boot option `name` on every loader entry, in place of the 16 bytes of
@@ -210,6 +232,7 @@ pub fn boot_option_iso(iso: &Path, work: &Path, name: &str) -> Result<PathBuf> {
     }
     let mut data = fs::read(iso)?;
     let mut patched = 0;
+    let mut edits = Vec::new();
     for at in find_all(&data, b"Options=") {
         if at > 0 && data[at - 1] != b'\n' {
             continue;
@@ -223,6 +246,7 @@ pub fn boot_option_iso(iso: &Path, work: &Path, name: &str) -> Result<PathBuf> {
             replacement.resize(16, b' ');
             let pos = at + offset;
             data[pos..pos + 16].copy_from_slice(&replacement);
+            edits.push((pos, replacement));
             patched += 1;
         }
     }
@@ -236,7 +260,7 @@ pub fn boot_option_iso(iso: &Path, work: &Path, name: &str) -> Result<PathBuf> {
             .ok_or("boot media has no basename")?
             .to_string_lossy()
     ));
-    sparse_image(&out, &data)?;
+    edited_copy(iso, &out, &data, &edits)?;
     Ok(out)
 }
 pub fn testkernel_boot_img(src: &Path, work: &Path) -> Result<PathBuf> {
@@ -421,6 +445,37 @@ mod tests {
         assert_eq!(data.len(), new.len());
         assert!(new.windows(20).any(|s| s == b"DefaultOS=LiveCD_SMP"));
         assert_eq!(fs::read(image).unwrap(), data);
+    }
+    #[test]
+    fn an_edited_copy_is_the_edited_bytes_whatever_the_source_does() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, out) = (t.path().join("livecd.iso"), t.path().join("run/copy.iso"));
+        let old = vec![b'a'; 300_000];
+        let mut new = old.clone();
+        new[70_000..70_004].copy_from_slice(b"EDIT");
+        let edits = [(70_000, b"EDIT".to_vec())];
+        fs::write(&src, &old).unwrap();
+        edited_copy(&src, &out, &new, &edits).unwrap();
+        assert!(fs::read(&out).unwrap() == new);
+        assert!(fs::read(&src).unwrap() == old, "the build's own image stays as it is");
+        // A build replaced the image after it was read: the copy is still what was read.
+        for other in [vec![b'b'; 300_000], vec![b'a'; 100]] {
+            fs::write(&src, other).unwrap();
+            edited_copy(&src, &out, &new, &edits).unwrap();
+            assert!(fs::read(&out).unwrap() == new);
+        }
+    }
+    #[test]
+    fn boot_options_go_into_a_copy() {
+        let t = tempfile::tempdir().unwrap();
+        let iso = t.path().join("livecd.iso");
+        let data = b"[A]\r\nOptions=/SOS /BAUDRATE=115200\r\n; Options=/BAUDRATE=115200\r\n[B]\r\nOptions=/BAUDRATE=115200 /X\r\n";
+        fs::write(&iso, data).unwrap();
+        let out = boot_option_iso(&iso, &t.path().join("run"), "NOLOGON").unwrap();
+        let text = fs::read(&out).unwrap();
+        assert_eq!(text, b"[A]\r\nOptions=/SOS /NOLOGON        \r\n; Options=/BAUDRATE=115200\r\n[B]\r\nOptions=/NOLOGON         /X\r\n");
+        assert_eq!(fs::read(&iso).unwrap(), data);
+        assert!(boot_option_iso(&out, &t.path().join("run2"), "STORTEST").is_err(), "no room for a second");
     }
     #[test]
     fn ambiguous_media_is_refused() {
