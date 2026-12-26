@@ -501,7 +501,10 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
             let text = std::fs::read_to_string(&table)
                 .map_err(|e| Error::new(format!("{}: {e}", table.display())))?;
             let (report, worse) = grade_table(&text, &out)?;
-            say(h, format!("\n[payload] {name} table ({}):\n{report}", table.display()))?;
+            say(
+                h,
+                format!("\n[payload] {name} table ({}):\n{report}", table.display()),
+            )?;
             if !worse.is_empty() {
                 return Err(assertion(format!(
                     "--payload {name}: {} result(s) worse than {}:\n  {}",
@@ -677,25 +680,42 @@ fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
 /// `tools/conformance-baseline/<arch>/<name>.txt`: a failed check the table doesn't have, fewer
 /// passed checks, or a subtest that no longer finishes is worse. A list cut down with
 /// `gen_suites.py --only` runs few suites, so a missing row counts only if its suite was run whole;
-/// the report says how many rows had no run. Returns (report, what is worse).
+/// the report says how many rows had no run. A row named by a `# setup: <suite> <subtest>: <reason>`
+/// line fails because of how the sweep is set up, not because of the system; it is reported, never
+/// worse. Returns (report, what is worse).
 fn grade_table(table: &str, out: &str) -> Result<(String, Vec<String>)> {
     let (results, _) = crate::conformance::parse_apitest(out)?;
     let base = crate::conformance::load_baseline_text(table)?;
     let whole: std::collections::BTreeSet<&str> = out
         .lines()
-        .filter_map(|l| l.split_once("[APITEST-SWEEP] suite ")?.1.split_whitespace().next())
+        .filter_map(|l| {
+            l.split_once("[APITEST-SWEEP] suite ")?
+                .1
+                .split_whitespace()
+                .next()
+        })
+        .collect();
+    let setup: Vec<&str> = table
+        .lines()
+        .filter_map(|l| Some(l.strip_prefix("# setup: ")?.split_once(": ")?.0))
         .collect();
     let (mut worse, mut not_run) = (Vec::new(), 0);
     for line in crate::conformance::compare(&results, &base, None)? {
         let suite = line.split(' ').next().unwrap_or("");
         if line.ends_with(") but never launched") && !whole.contains(suite) {
             not_run += 1;
-        } else {
+        } else if !setup
+            .iter()
+            .any(|row| line.strip_prefix(row).is_some_and(|l| l.starts_with(':')))
+        {
             worse.push(line);
         }
     }
     let rows = base.as_object().map_or(0, |m| m.len());
-    let new = results.iter().filter(|r| base.get(&r.name).is_none()).count();
+    let new = results
+        .iter()
+        .filter(|r| base.get(&r.name).is_none())
+        .count();
     let better: Vec<&str> = results
         .iter()
         .filter(|r| {
@@ -703,14 +723,16 @@ fn grade_table(table: &str, out: &str) -> Result<(String, Vec<String>)> {
             let bad = |s: Option<&str>| crate::conformance::is_bad(s);
             !b.is_null()
                 && !bad(r.status.as_deref())
-                && (bad(b["status"].as_str()) || b["fail"].as_i64().is_some_and(|f| (r.fail as i64) < f))
+                && (bad(b["status"].as_str())
+                    || b["fail"].as_i64().is_some_and(|f| (r.fail as i64) < f))
         })
         .map(|r| r.name.as_str())
         .collect();
     let report = format!(
-        "  {} of {rows} row(s) ran, {} worse, {not_run} not in this run, {new} not in the table; better (if a fix did it, write it down): {}",
+        "  {} of {rows} row(s) ran, {} worse, {not_run} not in this run, {new} not in the table, {} not judged (setup); better (if a fix did it, write it down): {}",
         results.len() - new,
         worse.len(),
+        setup.len(),
         if better.is_empty() { "none".to_string() } else { better.join(", ") }
     );
     Ok((report, worse))
@@ -1715,14 +1737,29 @@ mod tests {
         let known = "[APITEST:u.exe a] a.c:1: Test failed: x\n";
 
         // One failed check less. v.exe was not run at all: said, not failed.
-        let (report, worse) = grade_table(table, &run(&format!("{known}{}", summary(1)), b)).unwrap();
+        let (report, worse) =
+            grade_table(table, &run(&format!("{known}{}", summary(1)), b)).unwrap();
         assert!(worse.is_empty(), "{worse:?}");
-        assert!(report.contains("1 not in this run") && report.contains("write it down): u.exe a"), "{report}");
+        assert!(
+            report.contains("1 not in this run") && report.contains("write it down): u.exe a"),
+            "{report}"
+        );
 
         // As many failed checks as before, but another one.
-        let other = format!("{known}[APITEST:u.exe a] a.c:9: Test failed: y\n{}", summary(2));
+        let other = format!(
+            "{known}[APITEST:u.exe a] a.c:9: Test failed: y\n{}",
+            summary(2)
+        );
         let (_, worse) = grade_table(table, &run(&other, b)).unwrap();
         assert_eq!(worse, vec!["u.exe a: NEW failing assertion a.c:9"]);
+
+        // The same new failed check in a row that the setup breaks.
+        let marked = format!("# setup: u.exe a: writes to the CD\n{table}");
+        let (report, worse) = grade_table(&marked, &run(&other, b)).unwrap();
+        assert!(
+            worse.is_empty() && report.contains("1 not judged (setup)"),
+            "{worse:?} {report}"
+        );
 
         // The suite ran whole, and one of its subtests is gone.
         let (_, worse) = grade_table(table, &run(&format!("{known}{}", summary(1)), "")).unwrap();
