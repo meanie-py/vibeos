@@ -1249,11 +1249,12 @@ mod tests {
         std::thread::sleep(Duration::from_millis(2100)); // past the racy window for ctime
         let (_, _, first) = ctx.digest(&file).unwrap();
         let dir = ctx.facts.join("digests-v1");
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "the digest is recorded");
+        let records = || fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| !p.ends_with(".swept"));
+        assert_eq!(records().count(), 1, "the digest is recorded");
 
         // Poison the record: a fresh process that trusts it returns the poisoned value,
         // which proves the record, not the bytes, answered.
-        let rec = fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+        let rec = records().next().unwrap();
         let poisoned = fs::read_to_string(&rec).unwrap().replace(&first, &"0".repeat(64));
         fs::write(&rec, poisoned).unwrap();
         let fresh = || BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
