@@ -33,6 +33,8 @@ def fleet(tmp_path, monkeypatch):
     monkeypatch.setattr(prune, "git_worktrees", lambda _: list(lanes.values()))
     monkeypatch.setattr(prune, "active_build_worktrees", lambda _: set())
     monkeypatch.setattr(prune, "live_qemu_worktrees", lambda _: set())
+    # Never the host's own notes: a lane's copy of this very file there names these runs.
+    monkeypatch.setattr(prune, "note_dirs", lambda _: [tmp_path / "notes"])
     (locks / "maintenance-owner").write_text(str(owner))
     return owner, lanes, locks
 
@@ -86,7 +88,12 @@ def test_runs_keeps_newest_running_pinned_and_recent(tmp_path, monkeypatch, flee
         "pinned": "20261101-100000-cccccc-smoke-i386",
         "running": "20261101-090000-dddddd-smoke-i386",
         "recent": "20261127-100000-eeeeee-smoke-i386",
+        "noted": "20261101-080000-ffffff-smoke-i386",
     }
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes" / "lane.md").write_text(
+        f"The crash is in /tmp/vibeos-cli/{names['noted']}.\n"
+    )
     for key, name in names.items():
         d = root / name
         d.mkdir()
