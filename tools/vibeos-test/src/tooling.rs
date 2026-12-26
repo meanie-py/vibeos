@@ -134,6 +134,11 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             "cargo","test","--offline","--locked","--jobs","1","--lib",
             "--manifest-path","sdk/lib/rust/Cargo.toml","-p","scsi-sense",
             "--target-dir",".cache/scsi-sense/test-target"]}));
+        // The kernel's run lists with a pool that runs dry: no boot gets there on purpose.
+        checks.push(json!({"label":"rust:fsrtl-mcb","cmd":[
+            "cargo","test","--offline","--locked","--jobs","1","--lib",
+            "--manifest-path","sdk/lib/rust/Cargo.toml","-p","fsrtl-mcb-test",
+            "--target-dir",".cache/fsrtl-mcb/test-target"]}));
         // The misuse test invokes rustc and stays on stable. Run the host
         // models twice, with independent reports and no inherited overrides.
         // The pinned Miri defaults to Stacked Borrows. Recheck on pin bumps.

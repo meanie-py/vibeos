@@ -48,6 +48,14 @@ struct LARGE_MCB_MAPPING {
     Table: RTL_GENERIC_TABLE,
 }
 
+/// What an MCB's `Mapping` really points to: the C's structure and, behind it, the memory for the
+/// table's next entry, see `reserve`.
+#[repr(C)]
+struct RUN_LIST {
+    Mapping: LARGE_MCB_MAPPING,
+    Spare: PVOID,
+}
+
 type PLARGE_MCB_MAPPING = *mut LARGE_MCB_MAPPING;
 
 #[repr(C)]
@@ -66,8 +74,48 @@ const IFS_POOL_TAG: ULONG = 0x74725346;
 
 unsafe extern "system" fn McbMappingAllocate(Table: PRTL_GENERIC_TABLE, Bytes: CLONG) -> PVOID {
     let mcb = (*Table).TableContext as PBASE_MCB;
-    let result = ExAllocatePoolWithTag((*mcb).PoolType as u32, Bytes as usize, 0x4C4D4342);
-    result
+    if Bytes as usize <= SPARE_BYTES {
+        // `Table` is the first member of the run list.
+        let spare = &raw mut (*Table.cast::<RUN_LIST>()).Spare;
+        let spare = core::ptr::replace(spare, core::ptr::null_mut());
+        if !spare.is_null() {
+            return spare;
+        }
+    }
+    ExAllocatePoolWithTag((*mcb).PoolType as u32, Bytes as usize, 0x4C4D4342)
+}
+
+/// An entry with the table's own header: three splay links, two list links, and the entry behind
+/// them on a multiple of eight bytes.
+const SPARE_BYTES: usize = (5 * core::mem::size_of::<PVOID>()).next_multiple_of(8)
+    + core::mem::size_of::<LARGE_MCB_MAPPING_ENTRY>();
+
+unsafe fn spare_of(mcb: PBASE_MCB_INTERNAL) -> *mut PVOID {
+    &raw mut (*(*mcb).Mapping.cast::<RUN_LIST>()).Spare
+}
+
+/// Gets the memory for one new entry before a change begins. No change needs more than one, so
+/// after this none can fail halfway and lose runs. The C changes first and ignores a failure.
+unsafe fn reserve(mcb: PBASE_MCB_INTERNAL) -> Result<(), NoMemory> {
+    let spare = spare_of(mcb);
+    if (*spare).is_null() {
+        *spare = ExAllocatePoolWithTag((*mcb).PoolType as u32, SPARE_BYTES, 0x4C4D4342);
+    }
+    if (*spare).is_null() {
+        return Err(NoMemory);
+    }
+    Ok(())
+}
+
+/// The run list is as it was. The exported functions raise STATUS_INSUFFICIENT_RESOURCES for it,
+/// as on Windows, once they hold no lock any more.
+struct NoMemory;
+
+unsafe fn or_raise<R>(result: Result<R, NoMemory>) -> R {
+    match result {
+        Ok(value) => value,
+        Err(NoMemory) => ExRaiseStatus(STATUS_INSUFFICIENT_RESOURCES as NTSTATUS),
+    }
 }
 
 unsafe extern "system" fn McbMappingFree(Table: PRTL_GENERIC_TABLE, Buffer: PVOID) {
@@ -127,6 +175,15 @@ pub unsafe extern "system" fn FsRtlAddBaseMcbEntry(
     Lbn: LONGLONG,
     SectorCount: LONGLONG,
 ) -> BOOLEAN {
+    or_raise(add(OpaqueMcb, Vbn, Lbn, SectorCount))
+}
+
+unsafe fn add(
+    OpaqueMcb: PBASE_MCB,
+    Vbn: LONGLONG,
+    Lbn: LONGLONG,
+    SectorCount: LONGLONG,
+) -> Result<BOOLEAN, NoMemory> {
     let mut result = 1u8;
     let mcb = OpaqueMcb as PBASE_MCB_INTERNAL;
     let mut node: LARGE_MCB_MAPPING_ENTRY = core::mem::zeroed();
@@ -137,12 +194,12 @@ pub unsafe extern "system" fn FsRtlAddBaseMcbEntry(
 
     if Vbn < 0 {
         result = 0;
-        return result;
+        return Ok(result);
     }
 
     if SectorCount <= 0 {
         result = 0;
-        return result;
+        return Ok(result);
     }
 
     let int_result = FsRtlLookupBaseMcbEntry(
@@ -157,15 +214,17 @@ pub unsafe extern "system" fn FsRtlAddBaseMcbEntry(
     if int_result != 0 {
         if int_lbn != -1 && int_lbn != Lbn {
             result = 0;
-            return result;
+            return Ok(result);
         }
 
         if (int_lbn != -1) && (int_sector_count >= SectorCount) {
-            return result;
+            return Ok(result);
         }
     }
 
-    FsRtlRemoveBaseMcbEntry(OpaqueMcb, Vbn, SectorCount);
+    // This splits no run: one that holds all the sectors has just been answered.
+    reserve(mcb)?;
+    remove(OpaqueMcb, Vbn, SectorCount)?;
 
     node.RunStartVbn.QuadPart = Vbn;
     node.RunEndVbn.QuadPart = Vbn + SectorCount;
@@ -217,7 +276,7 @@ pub unsafe extern "system" fn FsRtlAddBaseMcbEntry(
     );
     (*mcb).PairCount += 1;
 
-    result
+    Ok(result)
 }
 
 // Large MCB operations require a live, initialized MCB at <= APC_LEVEL.
@@ -241,11 +300,9 @@ pub unsafe extern "system" fn FsRtlAddLargeMcbEntry(
     Lbn: LONGLONG,
     SectorCount: LONGLONG,
 ) -> BOOLEAN {
-    with_token::<BelowDispatch, _>(|mut token| {
-        with_locked_base(&mut token, Mcb, |base| {
-            FsRtlAddBaseMcbEntry(base, Vbn, Lbn, SectorCount)
-        })
-    })
+    or_raise(with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, Mcb, |base| add(base, Vbn, Lbn, SectorCount))
+    }))
 }
 
 #[no_mangle]
@@ -323,11 +380,12 @@ pub unsafe extern "system" fn FsRtlInitializeBaseMcb(OpaqueMcb: PBASE_MCB, PoolT
     } else {
         (*mcb).Mapping = ExAllocatePoolWithTag(
             PoolType | POOL_RAISE_IF_ALLOCATION_FAILURE,
-            core::mem::size_of::<LARGE_MCB_MAPPING>(),
+            core::mem::size_of::<RUN_LIST>(),
             0x46534243,
         ) as PLARGE_MCB_MAPPING;
     }
 
+    *spare_of(mcb) = core::ptr::null_mut();
     (*mcb).PoolType = PoolType as USHORT;
     (*mcb).PairCount = 0;
     (*mcb).MaximumPairCount = MAXIMUM_PAIR_COUNT;
@@ -373,7 +431,7 @@ pub unsafe extern "system" fn FsRtlInitializeLargeMcbs() {
         None,
         None,
         POOL_RAISE_IF_ALLOCATION_FAILURE,
-        core::mem::size_of::<LARGE_MCB_MAPPING>() as _,
+        core::mem::size_of::<RUN_LIST>() as _,
         IFS_POOL_TAG,
         0,
     );
@@ -592,18 +650,26 @@ pub unsafe extern "system" fn FsRtlRemoveBaseMcbEntry(
     Vbn: LONGLONG,
     SectorCount: LONGLONG,
 ) -> BOOLEAN {
+    or_raise(remove(OpaqueMcb, Vbn, SectorCount))
+}
+
+unsafe fn remove(
+    OpaqueMcb: PBASE_MCB,
+    Vbn: LONGLONG,
+    SectorCount: LONGLONG,
+) -> Result<BOOLEAN, NoMemory> {
     let mcb = OpaqueMcb as PBASE_MCB_INTERNAL;
     let mut needle_run: LARGE_MCB_MAPPING_ENTRY = core::mem::zeroed();
     let mut result = 1u8;
 
     if Vbn < 0 || SectorCount <= 0 {
         result = 0;
-        return result;
+        return Ok(result);
     }
 
     if Vbn + SectorCount <= Vbn {
         result = 0;
-        return result;
+        return Ok(result);
     }
 
     needle_run.RunStartVbn.QuadPart = Vbn;
@@ -611,6 +677,21 @@ pub unsafe extern "system" fn FsRtlRemoveBaseMcbEntry(
     needle_run.StartingLbn.QuadPart = -1;
 
     (*(*mcb).Mapping).Table.CompareRoutine = Some(McbMappingIntersectCompare);
+    // Only a run that goes on at both ends of the removed piece becomes two, and then no other run
+    // is touched. Everything else needs no memory.
+    let first = RtlLookupElementGenericTable(
+        &mut (*(*mcb).Mapping).Table,
+        &needle_run as *const _ as PVOID,
+    ) as PLARGE_MCB_MAPPING_ENTRY;
+    if !first.is_null()
+        && (*first).RunStartVbn.QuadPart < Vbn
+        && (*first).RunEndVbn.QuadPart > Vbn + SectorCount
+    {
+        if let Err(no_memory) = reserve(mcb) {
+            (*(*mcb).Mapping).Table.CompareRoutine = Some(McbMappingCompare);
+            return Err(no_memory);
+        }
+    }
     loop {
         let haystack_run = RtlLookupElementGenericTable(
             &mut (*(*mcb).Mapping).Table,
@@ -683,7 +764,7 @@ pub unsafe extern "system" fn FsRtlRemoveBaseMcbEntry(
     }
     (*(*mcb).Mapping).Table.CompareRoutine = Some(McbMappingCompare);
 
-    result
+    Ok(result)
 }
 
 #[no_mangle]
@@ -692,11 +773,9 @@ pub unsafe extern "system" fn FsRtlRemoveLargeMcbEntry(
     Vbn: LONGLONG,
     SectorCount: LONGLONG,
 ) {
-    with_token::<BelowDispatch, _>(|mut token| {
-        with_locked_base(&mut token, Mcb, |base| {
-            FsRtlRemoveBaseMcbEntry(base, Vbn, SectorCount);
-        })
-    })
+    or_raise(with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, Mcb, |base| remove(base, Vbn, SectorCount))
+    }));
 }
 
 #[no_mangle]
@@ -734,42 +813,52 @@ pub unsafe extern "system" fn FsRtlSplitBaseMcb(
     Vbn: LONGLONG,
     Amount: LONGLONG,
 ) -> BOOLEAN {
+    or_raise(split(OpaqueMcb, Vbn, Amount))
+}
+
+/// Makes a hole of `Amount` sectors at `Vbn`: what lies behind it moves up. A run across `Vbn`
+/// becomes two. The C lets every later run begin at `Vbn` as well and drops the lower half.
+unsafe fn split(
+    OpaqueMcb: PBASE_MCB,
+    Vbn: LONGLONG,
+    Amount: LONGLONG,
+) -> Result<BOOLEAN, NoMemory> {
     let mcb = OpaqueMcb as PBASE_MCB_INTERNAL;
-    let mut insert_lower_run: PLARGE_MCB_MAPPING_ENTRY = core::ptr::null_mut();
-    let mut existing_run: PLARGE_MCB_MAPPING_ENTRY = core::ptr::null_mut();
+    let table = &raw mut (*(*mcb).Mapping).Table;
+    let mut lower_run: LARGE_MCB_MAPPING_ENTRY = core::mem::zeroed();
     let mut new_element: BOOLEAN = 0;
 
-    let mut run =
-        RtlEnumerateGenericTable(&mut (*(*mcb).Mapping).Table, 1u8) as PLARGE_MCB_MAPPING_ENTRY;
+    reserve(mcb)?;
+
+    // The order of the runs stays the same, so the table takes the new places as they are.
+    let mut run = RtlEnumerateGenericTable(table, 1u8) as PLARGE_MCB_MAPPING_ENTRY;
     while !run.is_null() {
-        if Vbn >= (*run).RunEndVbn.QuadPart {
-            run = RtlEnumerateGenericTable(&mut (*(*mcb).Mapping).Table, 0u8)
-                as PLARGE_MCB_MAPPING_ENTRY;
-            continue;
+        if (*run).RunEndVbn.QuadPart > Vbn {
+            let below = Vbn - (*run).RunStartVbn.QuadPart;
+            if below > 0 {
+                lower_run.RunStartVbn.QuadPart = (*run).RunStartVbn.QuadPart;
+                lower_run.RunEndVbn.QuadPart = Vbn;
+                lower_run.StartingLbn.QuadPart = (*run).StartingLbn.QuadPart;
+                (*run).RunStartVbn.QuadPart = Vbn;
+                (*run).StartingLbn.QuadPart += below;
+            }
+            (*run).RunStartVbn.QuadPart += Amount;
+            (*run).RunEndVbn.QuadPart += Amount;
         }
-
-        if Vbn < (*run).RunEndVbn.QuadPart {
-            (*run).RunStartVbn.QuadPart = Vbn;
-            insert_lower_run = core::ptr::null_mut();
-        }
-
-        (*run).RunStartVbn.QuadPart += Amount;
-        (*run).RunEndVbn.QuadPart += Amount;
-
-        run = RtlEnumerateGenericTable(&mut (*(*mcb).Mapping).Table, 0u8) as PLARGE_MCB_MAPPING_ENTRY;
+        run = RtlEnumerateGenericTable(table, 0u8) as PLARGE_MCB_MAPPING_ENTRY;
     }
 
-    if !insert_lower_run.is_null() {
-        existing_run = RtlInsertElementGenericTable(
-            &mut (*(*mcb).Mapping).Table,
-            insert_lower_run as PVOID,
+    if lower_run.RunEndVbn.QuadPart != 0 {
+        RtlInsertElementGenericTable(
+            table,
+            &lower_run as *const _ as PVOID,
             core::mem::size_of::<LARGE_MCB_MAPPING_ENTRY>() as ULONG,
             &mut new_element,
-        ) as PLARGE_MCB_MAPPING_ENTRY;
+        );
         (*mcb).PairCount += 1;
     }
 
-    1
+    Ok(1)
 }
 
 #[no_mangle]
@@ -778,30 +867,35 @@ pub unsafe extern "system" fn FsRtlSplitLargeMcb(
     Vbn: LONGLONG,
     Amount: LONGLONG,
 ) -> BOOLEAN {
-    with_token::<BelowDispatch, _>(|mut token| {
-        with_locked_base(&mut token, Mcb, |base| {
-            FsRtlSplitBaseMcb(base, Vbn, Amount)
-        })
-    })
+    or_raise(with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, Mcb, |base| split(base, Vbn, Amount))
+    }))
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlTruncateBaseMcb(OpaqueMcb: PBASE_MCB, Vbn: LONGLONG) {
-    FsRtlRemoveBaseMcbEntry(OpaqueMcb, Vbn, 0x7FFFFFFF - Vbn + 1);
+    truncate(OpaqueMcb, Vbn);
+}
+
+/// To the very end, not to 2^31 as in the C: no run goes on behind it, so this needs no memory.
+unsafe fn truncate(OpaqueMcb: PBASE_MCB, Vbn: LONGLONG) {
+    let _ = remove(OpaqueMcb, Vbn, LONGLONG::MAX - Vbn);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlTruncateLargeMcb(Mcb: PLARGE_MCB, Vbn: LONGLONG) {
     with_token::<BelowDispatch, _>(|mut token| {
-        with_locked_base(&mut token, Mcb, |base| {
-            FsRtlTruncateBaseMcb(base, Vbn)
-        })
+        with_locked_base(&mut token, Mcb, |base| truncate(base, Vbn))
     })
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlUninitializeBaseMcb(Mcb: PBASE_MCB) {
     FsRtlResetBaseMcb(Mcb);
+    let spare = *spare_of(Mcb as PBASE_MCB_INTERNAL);
+    if !spare.is_null() {
+        ExFreePoolWithTag(spare, 0x4C4D4342);
+    }
 
     if (*Mcb).PoolType as u32 == PagedPool  {
         ExFreeToPagedLookasideList(
@@ -1971,3 +2065,162 @@ const _LAYOUT_CHECKS_32: () = {
     assert!(core::mem::offset_of!(BASE_MCB_INTERNAL, Mapping) == 12);
 };
 // END OFFSET CHECKS
+
+// Run by the host crate fsrtl-mcb-test, which stands in for the pool and lets it run dry.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ntkrnl_sys::{ddk::LARGE_MCB, pool};
+
+    const SECTORS: usize = 48;
+    type Model = [i64; SECTORS];
+
+    struct List(LARGE_MCB);
+
+    impl List {
+        // Its table points back to it, so it must not move.
+        unsafe fn new() -> Box<Self> {
+            FsRtlInitializeLargeMcbs();
+            let mut list = Box::new(List(core::mem::zeroed()));
+            FsRtlInitializeBaseMcb(&mut list.0.BaseMcb, PagedPool);
+            list
+        }
+
+        fn base(&mut self) -> PBASE_MCB {
+            &mut self.0.BaseMcb
+        }
+
+        /// The list sector by sector, read through both ways in.
+        unsafe fn sectors(&mut self) -> Model {
+            let mut all = [-1; SECTORS];
+            let (mut vbn, mut lbn, mut count, mut index, mut end) = (0, 0, 0, 0, 0);
+            while FsRtlGetNextBaseMcbEntry(self.base(), index, &mut vbn, &mut lbn, &mut count) != 0
+            {
+                assert!(vbn == end && count > 0, "runs out of order");
+                for i in 0..count {
+                    all[(vbn + i) as usize] = if lbn == -1 { -1 } else { lbn + i };
+                }
+                end = vbn + count;
+                index += 1;
+            }
+            for (at, want) in all.iter().enumerate() {
+                let found = FsRtlLookupBaseMcbEntry(
+                    self.base(),
+                    at as i64,
+                    &mut lbn,
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                );
+                assert_eq!(if found != 0 { lbn } else { -1 }, *want, "lookup of {at}");
+            }
+            let mcb = self.base() as PBASE_MCB_INTERNAL;
+            let runs = RtlNumberGenericTableElements(&mut (*(*mcb).Mapping).Table);
+            assert_eq!((*mcb).PairCount, runs);
+            all
+        }
+    }
+
+    impl Drop for List {
+        fn drop(&mut self) {
+            unsafe { FsRtlUninitializeBaseMcb(self.base()) };
+        }
+    }
+
+    fn next(seed: &mut u64) -> usize {
+        *seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (*seed >> 33) as usize
+    }
+
+    /// Random changes; before each one the pool may run dry. A change that fails must leave the
+    /// list as it was, and one that doesn't must be complete.
+    #[test]
+    fn a_change_is_whole_or_not_at_all() {
+        let _alone = pool::alone();
+        let (mut failed, mut split_failed, mut done) = (0, 0, 0);
+        for round in 0..400u64 {
+            let mut seed = round;
+            unsafe {
+                let mut list = List::new();
+                let mut model: Model = [-1; SECTORS];
+                for _ in 0..60 {
+                    let at = next(&mut seed) % (SECTORS - 8);
+                    let count = next(&mut seed) % 8 + 1;
+                    let lbn = (next(&mut seed) % 6 * 10 + 100 + at) as i64;
+                    let dry = next(&mut seed) % 3 == 0;
+                    let kind = next(&mut seed) % 8;
+                    let mut wanted = model;
+                    let mut answer = 1;
+                    pool::set_dry(dry);
+                    let result = match kind {
+                        0..=3 => {
+                            let covered = (0..count).all(|i| model[at + i] == lbn + i as i64);
+                            if model[at] != -1 && model[at] != lbn {
+                                answer = 0;
+                            } else if !covered {
+                                (0..count).for_each(|i| wanted[at + i] = lbn + i as i64);
+                            }
+                            add(list.base(), at as i64, lbn, count as i64)
+                        }
+                        4..=5 => {
+                            wanted[at..at + count].fill(-1);
+                            remove(list.base(), at as i64, count as i64)
+                        }
+                        6 => {
+                            wanted[at..].fill(-1);
+                            truncate(list.base(), at as i64);
+                            Ok(1)
+                        }
+                        _ => {
+                            // Only as far as nothing is pushed out of the model.
+                            let last = model.iter().rposition(|s| *s != -1).map_or(0, |l| l + 1);
+                            if last + count > SECTORS {
+                                continue;
+                            }
+                            wanted.copy_within(at..SECTORS - count, at + count);
+                            wanted[at..at + count].fill(-1);
+                            split(list.base(), at as i64, count as i64)
+                        }
+                    };
+                    pool::set_dry(false);
+                    match result {
+                        Ok(got) => {
+                            assert_eq!(got, answer);
+                            model = wanted;
+                            done += 1;
+                        }
+                        Err(NoMemory) => {
+                            assert!(dry);
+                            failed += 1;
+                            split_failed += u32::from(kind > 3);
+                        }
+                    }
+                    assert_eq!(list.sectors(), model, "round {round}, kind {kind}");
+                }
+            }
+            assert_eq!(pool::live(), 0, "memory left behind");
+        }
+        assert!(
+            done > 10_000 && failed > 1_000 && split_failed > 100,
+            "{done} {failed} {split_failed}"
+        );
+    }
+
+    #[test]
+    fn a_run_joins_only_its_neighbours_on_the_disk() {
+        let _alone = pool::alone();
+        for (lbn, runs) in [(5000, 2), (100, 2), (1016, 1)] {
+            unsafe {
+                let mut list = List::new();
+                assert!(matches!(add(list.base(), 8, 1024, 24), Ok(1)));
+                assert!(matches!(add(list.base(), 0, lbn, 8), Ok(1)));
+                assert_eq!(FsRtlNumberOfRunsInBaseMcb(list.base()), runs);
+                let all = list.sectors();
+                assert_eq!((all[7], all[8], all[31]), (lbn + 7, 1024, 1047));
+            }
+        }
+    }
+}

@@ -2509,6 +2509,37 @@ static VOID FsRtlLargeMcbTestsMovedPiece(VOID)
     }
 }
 
+/* FsRtlSplitLargeMcb makes a hole: the runs behind it move up, and one across it becomes two */
+static VOID FsRtlLargeMcbTestsSplit(VOID)
+{
+    static const struct { LONGLONG Vbn, Lbn; } After[] =
+    {
+        { 0, 100 }, { 3, 103 }, { 4, -1 }, { 7, -1 }, { 8, 104 }, { 11, 107 },
+        { 12, 500 }, { 19, 507 }, { 20, -1 }, { 24, 300 }, { 31, 307 },
+    };
+    LARGE_MCB Mcb;
+    LONGLONG Vbn, Lbn;
+    ULONG i;
+
+    FsRtlInitializeLargeMcb(&Mcb, PagedPool);
+    ok(FsRtlAddLargeMcbEntry(&Mcb, 0, 100, 8) == TRUE, "first run\n");
+    ok(FsRtlAddLargeMcbEntry(&Mcb, 8, 500, 8) == TRUE, "second run\n");
+    ok(FsRtlAddLargeMcbEntry(&Mcb, 20, 300, 8) == TRUE, "third run\n");
+    ok(FsRtlSplitLargeMcb(&Mcb, 4, 4) == TRUE, "split\n");
+
+    for (i = 0; i < RTL_NUMBER_OF(After); i++)
+    {
+        Lbn = 0;
+        ok(FsRtlLookupLargeMcbEntry(&Mcb, After[i].Vbn, &Lbn, NULL, NULL, NULL, NULL) == TRUE, "lookup of %I64d\n", After[i].Vbn);
+        ok(Lbn == After[i].Lbn, "%I64d is at %I64d, expected %I64d\n", After[i].Vbn, Lbn, After[i].Lbn);
+    }
+    /* four runs and two holes */
+    ok_eq_ulong(FsRtlNumberOfRunsInLargeMcb(&Mcb), 6);
+    ok(FsRtlLookupLastLargeMcbEntry(&Mcb, &Vbn, &Lbn) == TRUE, "last\n");
+    ok(Vbn == 31 && Lbn == 307, "last sector %I64d at %I64d\n", Vbn, Lbn);
+    FsRtlUninitializeLargeMcb(&Mcb);
+}
+
 START_TEST(FsRtlMcb)
 {
     FsRtlMcbTest();
@@ -2518,4 +2549,5 @@ START_TEST(FsRtlMcb)
     FsRtlLargeMcbTestsFastFat_2();
     FsRtlLargeMcbTestsFastFat_3();
     FsRtlLargeMcbTestsMovedPiece();
+    FsRtlLargeMcbTestsSplit();
 }
