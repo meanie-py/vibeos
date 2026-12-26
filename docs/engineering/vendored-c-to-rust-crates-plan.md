@@ -127,10 +127,12 @@ rework plus crate maturity plus `no_std` friction.
    carry the crate in their body; libpng.dll and libtiff.dll, which are still C, link `zlib-rust`,
    the crate as a static library. libxml2 no longer builds its `.xml.gz` support, its only use
    of zlib. `zlib-difftest` grades the crate against vendor/zlib: each reads what the other wrote,
-   and both answer alike on good, cut-off and damaged streams. Two things differ from the C:
+   and both answer alike on good, cut-off and damaged streams. Three things differ from the C:
    level 1 packs up to 37% larger (the fixed codes, for speed; nothing of ours asks for level 1),
    and `c-allocator` needs a global allocator although it never uses it, because the crate then
-   links `alloc`. As planned before the swap: *Effort: tiny.* Already shipping: `cabinet-rust` has used `libz-rs-sys`
+   links `alloc`; and inflate stores its own count of the whole stream in `total_out`, so a caller
+   that sets it to 0 between calls reads wrong lengths. Setup's cabinet code did, and only the full
+   install showed it; it now counts from `avail_in`/`avail_out`. As planned before the swap: *Effort: tiny.* Already shipping: `cabinet-rust` has used `libz-rs-sys`
    0.6.3 since 2026-06-13 (`default-features = false, features = ["export-symbols"]`,
    `sdk/lib/rust/cabinet-rust/Cargo.toml`), and it is in `tools/rust-crates.yaml` with
    `ships: true`. `export-symbols` emits the plain C names, so the remaining C consumers
@@ -219,6 +221,9 @@ compile the C as `*_shims` OBJECT libraries.
   consumers remain (libpng → zlib), use the crate's C-ABI export (`libz-rs-sys`
   `export-symbols`), as cabinet does. Then run `tools/codegen vendored --write-crates` and
   `--notices`.
+  Read every caller for fields of the library's own structs that it *writes* or resets, not just
+  the calls it makes: a C library may tolerate that where the crate does not (zlib's `total_out`,
+  §4 item 1). Run the full install as well when setup uses the library.
 - **Translation:** follow AGENTS.md "Translating a plain-C module" step by step, and promote
   the tree from `trees:` to `ours:` *when work starts* (the registry's own rule). It then
   enters the translation denominator honestly.

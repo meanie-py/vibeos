@@ -63,7 +63,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageChops
 
-from tests.qemu import hive_rights, ovmf, setupscreen
+from tests.qemu import hive_rights, ovmf, setupcab, setupscreen
 from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
@@ -1123,6 +1123,26 @@ def _system_volume_lba(first: bytes) -> int:
     return int.from_bytes(active[0][8:12], "little")
 
 
+def _check_copied_files(arch: str, disk: Path, work: Path) -> list[str]:
+    """Every file text setup unpacked from reactos.cab, against the cabinet, by size and hash.
+    Setup skips a file it cannot copy and still says it succeeded."""
+    build = _build(arch)
+    inf = build / "boot" / "bootdata" / "packages" / "reactos.inf"
+    wanted = setupcab.installed_files(build / "reactos.cab", inf)
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+
+        def fetch(image: str, env: dict[str, str]) -> None:
+            args = ["mcopy", "-s", "-n", "-Q", "-i", image, "::/ReactOS", tmp]
+            subprocess.run(args, check=True, env=env, stdout=subprocess.DEVNULL)
+
+        _mtools(disk, fetch, write=False)
+        wrong = setupcab.differences(wanted, Path(tmp) / "ReactOS")
+    print(f"[install] {len(wanted) - len(wrong)} of {len(wanted)} files are as in reactos.cab")
+    if not wrong:
+        return []
+    return [f"stage 1: {len(wrong)} of {len(wanted)} files differ from reactos.cab: {wrong[:20]}"]
+
+
 def _check_vbr(arch: str, disk: Path) -> None:
     """A BIOS install boots a FAT boot sector, which reads with the BPB's BIOS drive number (it
     ignores DL unless that byte is 0xFF) relative to its HiddenSectors. Both must say "a hard
@@ -1462,6 +1482,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         _check_intx(serial, "stage 1 (text setup)")
         problems += _check_flushes(arch, root / "setup", "stage 1 (text setup)", True)
         _check_vbr(arch, install_disk)
+        problems += _check_copied_files(arch, install_disk, root)
         if _by_keyboard(arch):
             _answer_gui_setup(install_disk, root)
 
