@@ -467,13 +467,24 @@ unsafe fn CheckVolume(VolumePath: PCWSTR, TimeOut: LONG, CheckOnlyIfDirty: BOOLE
         return;
     };
 
+    let mut Restart: BOOLEAN = 0;
     let mut Check = |FixErrors: bool, OnlyIfDirty: bool| -> (bool, NTSTATUS) {
         let mut Status = STATUS_SUCCESS;
         if FixErrors && Chkdsk as usize == VfatChkdsk as usize {
             /* Nobody is asked at boot, so only the repairs that lose nothing */
+            // Without it, fastfat doesn't stop its writes to the system volume.
+            const SE_MANAGE_VOLUME_PRIVILEGE: ULONG = 28;
+            let mut WasEnabled: BOOLEAN = 0;
+            RtlAdjustPrivilege(
+                SE_MANAGE_VOLUME_PRIVILEGE,
+                TRUE as BOOLEAN,
+                FALSE as BOOLEAN,
+                &raw mut WasEnabled,
+            );
             let Checked = VfatRepairUnattended(
                 &raw mut VolumePathU,
                 Some(ChkdskCallback),
+                &raw mut Restart,
                 &raw mut Status as PULONG,
             );
             return (Checked != 0, Status);
@@ -550,6 +561,30 @@ unsafe fn CheckVolume(VolumePath: PCWSTR, TimeOut: LONG, CheckOnlyIfDirty: BOOLE
         Status
     );
     PrintString(Verdict.as_ptr() as *mut i8, DisplayName);
+    if Restart != 0 {
+        RestartSystem();
+    }
+}
+
+/// The volume the system runs from has been written to behind its file system's back, so nothing
+/// may go on from here. The volume is repaired or marked as tried, so the next boot gets further.
+unsafe fn RestartSystem() {
+    const SE_SHUTDOWN_PRIVILEGE: ULONG = 19;
+    let mut WasEnabled: BOOLEAN = 0;
+
+    PrintString(c"The system will now restart.\r\n".as_ptr() as *mut i8);
+    DPRINT1!("AUTOCHK: restarting\n");
+    RtlAdjustPrivilege(
+        SE_SHUTDOWN_PRIVILEGE,
+        TRUE as BOOLEAN,
+        FALSE as BOOLEAN,
+        &raw mut WasEnabled,
+    );
+    let Status = NtShutdownSystem(ShutdownReboot);
+    DPRINT1!("AUTOCHK: no restart, Status 0x%08lx\n", Status);
+    PrintString(
+        c"Restarting failed. Please switch the computer off and on.\r\n".as_ptr() as *mut i8,
+    );
 }
 
 unsafe extern "C" fn QueryTimeout(TimeOut: PLONG) {
