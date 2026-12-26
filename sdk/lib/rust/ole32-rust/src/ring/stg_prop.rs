@@ -1411,7 +1411,6 @@ unsafe fn propertystorage_read_scalar(prop: *mut PROPVARIANT, buffer: *const rea
             }
             VT_BSTR => {
                 let mut count: DWORD = 0;
-                let mut wcount: DWORD = 0;
 
                 hr = buffer_read_dword(buffer, *offset, &mut count);
                 if hr < 0 {
@@ -1420,35 +1419,43 @@ unsafe fn propertystorage_read_scalar(prop: *mut PROPVARIANT, buffer: *const rea
 
                 *offset = (*offset).wrapping_add(core::mem::size_of::<DWORD>());
 
+                (*prop).__bindgen_anon_1.bstrVal = core::ptr::null_mut();
                 if codepage == CP_UNICODE && (count as usize) % core::mem::size_of::<WCHAR>() != 0 {
                     WARN!(b"Unicode string has odd number of bytes\n\0".as_ptr() as PCHAR);
                     hr = STG_E_INVALIDHEADER;
-                } else {
-                    if codepage == CP_UNICODE {
-                        wcount = (count as usize / core::mem::size_of::<WCHAR>()) as DWORD;
+                } else if count != 0 {
+                    // The count includes a terminator, which isn't part of the string's length; zeros
+                    // before it are. Windows 11 refuses a string whose last character isn't zero. It
+                    // is taken as the terminator here, since sets stored by earlier builds have such.
+                    hr = buffer_test_offset(buffer, *offset, count as usize);
+                    if hr < 0 {
+                        break 'sw;
+                    }
+                    let stored = (*buffer).data.add(*offset);
+                    let chars = if codepage == CP_UNICODE {
+                        count / core::mem::size_of::<WCHAR>() as DWORD
                     } else {
-                        hr = buffer_test_offset(buffer, *offset, count as usize);
-                        if hr < 0 {
-                            break 'sw;
-                        }
-                        wcount = MultiByteToWideChar(codepage, 0, (*buffer).data.offset(*offset as isize) as LPCSTR, count as core::ffi::c_int, core::ptr::null_mut(), 0) as DWORD;
+                        MultiByteToWideChar(codepage, 0, stored as LPCSTR, count as core::ffi::c_int, core::ptr::null_mut(), 0) as DWORD
+                    };
+                    if chars == 0 {
+                        hr = STG_E_INVALIDHEADER;
+                        break 'sw;
                     }
 
-                    (*prop).__bindgen_anon_1.bstrVal = SysAllocStringLen(core::ptr::null_mut(), wcount as UINT);
-
-                    if !(*prop).__bindgen_anon_1.bstrVal.is_null() {
-                        if codepage == CP_UNICODE {
-                            hr = buffer_read_len(buffer, *offset, (*prop).__bindgen_anon_1.bstrVal as *mut core::ffi::c_void, count as usize);
-                            *offset = (*offset).wrapping_add(ALIGNED_LENGTH(count as usize, core::mem::size_of::<DWORD>() - (1 as usize)) as usize);
-                        } else {
-                            MultiByteToWideChar(codepage, 0, (*buffer).data.offset(*offset as isize) as LPCSTR, count as core::ffi::c_int, (*prop).__bindgen_anon_1.bstrVal as LPWSTR, wcount as core::ffi::c_int);
-                            *offset = (*offset).wrapping_add(ALIGNED_LENGTH(wcount as usize, core::mem::size_of::<DWORD>() - (1 as usize)) as usize);
-                        }
-
-                        *(*prop).__bindgen_anon_1.bstrVal.offset((wcount as usize).wrapping_sub(1 as usize) as isize) = 0 as OLECHAR;
-                    } else {
+                    // SysAllocStringLen adds room for the terminator, so all of `chars` fit.
+                    let string = SysAllocStringLen(core::ptr::null_mut(), chars - 1);
+                    if string.is_null() {
                         hr = STG_E_INSUFFICIENTMEMORY;
+                        break 'sw;
                     }
+                    if codepage == CP_UNICODE {
+                        memcpy(string as *mut core::ffi::c_void, stored as *const core::ffi::c_void, count as usize);
+                    } else {
+                        MultiByteToWideChar(codepage, 0, stored as LPCSTR, count as core::ffi::c_int, string as LPWSTR, chars as core::ffi::c_int);
+                    }
+                    *string.add(chars as usize - 1) = 0 as OLECHAR;
+                    (*prop).__bindgen_anon_1.bstrVal = string;
+                    *offset = (*offset).wrapping_add(ALIGNED_LENGTH(count as usize, core::mem::size_of::<DWORD>() - 1));
                 }
             }
             VT_BLOB => {
