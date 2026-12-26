@@ -742,8 +742,6 @@ fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<
     println!("  left out: {}", if skip.is_empty() { "no worktree".into() } else { skip.iter().map(|w| name(w)).collect::<Vec<_>>().join(", ") });
     let runs = PathBuf::from(f.env.get("VIBEOS_ARTIFACT_ROOT").map_or("/tmp/vibeos-cli", String::as_str));
     std::fs::create_dir_all(&runs)?;
-    let at = runs.join("share-blocks.jsonl");
-    let mut log = std::io::BufWriter::new(std::fs::File::create(&at)?);
     let free = vibeos_build::diskspace::free_bytes(f.repo)?;
     let brake = share_brake(runs.clone());
     if apply {
@@ -751,6 +749,8 @@ fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<
             return Err(refused(format!("{why}; --share works between two gates")));
         }
     }
+    let at = if apply { list_of_this_run(&runs)? } else { runs.join("share-blocks.jsonl") };
+    let mut log = std::io::BufWriter::new(std::fs::File::create(&at)?);
     let r = sb::run(&roots, sb::Options { skip: &skip, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log), memory: Some((&runs.join("share-blocks.hashes"), !only.is_empty())) })?;
     std::io::Write::flush(&mut log)?;
     println!("\n  file size              files   would share       freed");
@@ -781,9 +781,26 @@ fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<
         let now = vibeos_build::diskspace::free_bytes(f.repo)?;
         println!("  shared {}; {} files left alone because they had changed; free space {} -> {}",
             fmt_size(r.shared).trim(), r.refused, fmt_size(free).trim(), fmt_size(now).trim());
+        println!("  read {} of the shared files again: {} as before, {} changed by somebody else meanwhile, {} WRONG",
+            r.checked + r.changed + r.wrong.len() as u64, r.checked, r.changed, r.wrong.len());
     }
     println!("  every group of identical files: {}", at.display());
-    Ok(0)
+    Ok(u8::from(!r.wrong.is_empty()))
+}
+/// Each sharing run keeps its list, to show afterwards which files it touched; the next one
+/// used to overwrite it. The four newest stay.
+fn list_of_this_run(runs: &Path) -> Result<PathBuf> {
+    const KEPT: usize = 4;
+    let mut lists: Vec<PathBuf> = std::fs::read_dir(runs)?
+        .filter_map(|e| Some(e.ok()?.path()))
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("share-blocks-") && n.ends_with(".jsonl")))
+        .collect();
+    lists.sort();
+    for old in lists.iter().rev().skip(KEPT - 1) {
+        std::fs::remove_file(old)?;
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    Ok(runs.join(format!("share-blocks-{now}.jsonl")))
 }
 /// Before each group of files to share: waits for a calm host, or says why to stop. Sharing
 /// reads both files again, and builds come first. The fleet's usual load is about 1.3 per CPU,
@@ -1066,6 +1083,19 @@ mod tests {
         assert_eq!(plans.iter().map(|(p, _)| p).collect::<Vec<_>>(), [&good]);
         assert_eq!(unreadable, 1, "a removed worktree is not a failure");
     }
+    #[test]
+    fn each_sharing_run_keeps_its_list() {
+        let t = tempfile::tempdir().unwrap();
+        for n in ["share-blocks.jsonl", "share-blocks.hashes", "share-blocks-1000000000001.jsonl", "share-blocks-1000000000002.jsonl", "share-blocks-1000000000003.jsonl", "share-blocks-1000000000004.jsonl"] {
+            std::fs::write(t.path().join(n), "").unwrap();
+        }
+        let new = list_of_this_run(t.path()).unwrap();
+        assert!(!new.exists() && new > t.path().join("share-blocks-1000000000004.jsonl"));
+        let mut left: Vec<_> = std::fs::read_dir(t.path()).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(left, ["share-blocks-1000000000002.jsonl", "share-blocks-1000000000003.jsonl", "share-blocks-1000000000004.jsonl", "share-blocks.hashes", "share-blocks.jsonl"]);
+    }
+
     #[test]
     fn exclude_keeps_a_tree_out_and_a_misspelt_name_stops_the_run() {
         let fleet: Vec<PathBuf> = ["vibeos", "vibeos-gicv3", "vibeos-fex"].iter().map(|n| PathBuf::from("/w").join(n)).collect();
