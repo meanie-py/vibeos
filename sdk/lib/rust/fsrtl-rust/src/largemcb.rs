@@ -458,44 +458,72 @@ pub unsafe extern "system" fn FsRtlLookupBaseMcbEntry(
     Index: *mut ULONG,
 ) -> BOOLEAN {
     let Index = opaque_ptr(Index);
-    let mut result = 0u8;
-    let mut i: ULONG = 0;
-    let mut last_vbn: LONGLONG = 0;
-    let mut last_lbn: LONGLONG = 0;
-    let mut count: LONGLONG = 0;
+    let table = &raw mut (*(*(OpaqueMcb as PBASE_MCB_INTERNAL)).Mapping).Table;
+    // The place in the list: `start..end` with the hole or run around Vbn.
+    let (mut start, mut end, mut lbn, mut index) = (0, 0, -1, 0);
 
-    loop {
-        if FsRtlGetNextBaseMcbEntry(OpaqueMcb, i, &mut last_vbn, &mut last_lbn, &mut count) == 0 {
-            break;
+    // The C asks FsRtlGetNextBaseMcbEntry for each index up to the right one, and that counts from
+    // the first run every time: with n runs, n * n / 2 steps for one lookup. Every read of a
+    // fragmented file does one.
+    if Index.is_null() {
+        let needle = LARGE_MCB_MAPPING_ENTRY {
+            RunStartVbn: LARGE_INTEGER { QuadPart: Vbn },
+            RunEndVbn: LARGE_INTEGER { QuadPart: Vbn + 1 },
+            StartingLbn: LARGE_INTEGER { QuadPart: -1 },
+        };
+        (*table).CompareRoutine = Some(McbMappingIntersectCompare);
+        let run = RtlLookupElementGenericTable(table, &needle as *const _ as PVOID)
+            as PLARGE_MCB_MAPPING_ENTRY;
+        (*table).CompareRoutine = Some(McbMappingCompare);
+        if !run.is_null() {
+            start = (*run).RunStartVbn.QuadPart;
+            end = (*run).RunEndVbn.QuadPart;
+            lbn = (*run).StartingLbn.QuadPart;
         }
-
-        if Vbn < last_vbn + count {
-            if !Lbn.is_null() {
-                let lbn = if last_lbn == -1 { -1 } else { last_lbn + (Vbn - last_vbn) };
-                unsafe { Lbn.write(lbn) };
-            }
-
-            if !SectorCountFromLbn.is_null() {
-                *SectorCountFromLbn = last_vbn + count - Vbn;
-            }
-            if !StartingLbn.is_null() {
-                *StartingLbn = last_lbn;
-            }
-            if !SectorCountFromStartingLbn.is_null() {
-                *SectorCountFromStartingLbn = last_vbn + count - last_vbn;
-            }
-            if !Index.is_null() {
-                *Index = i;
-            }
-
-            result = 1;
-            return result;
-        }
-
-        i += 1;
     }
 
-    result
+    // In a hole, or the index is wanted: once through the list.
+    if end == 0 {
+        let mut run = RtlEnumerateGenericTable(table, 1u8) as PLARGE_MCB_MAPPING_ENTRY;
+        loop {
+            if run.is_null() {
+                return 0;
+            }
+            if (*run).RunStartVbn.QuadPart > end {
+                if Vbn < (*run).RunStartVbn.QuadPart {
+                    start = end;
+                    end = (*run).RunStartVbn.QuadPart;
+                    break;
+                }
+                index += 1;
+            }
+            end = (*run).RunEndVbn.QuadPart;
+            if Vbn < end {
+                start = (*run).RunStartVbn.QuadPart;
+                lbn = (*run).StartingLbn.QuadPart;
+                break;
+            }
+            index += 1;
+            run = RtlEnumerateGenericTable(table, 0u8) as PLARGE_MCB_MAPPING_ENTRY;
+        }
+    }
+
+    if !Lbn.is_null() {
+        Lbn.write(if lbn == -1 { -1 } else { lbn + (Vbn - start) });
+    }
+    if !SectorCountFromLbn.is_null() {
+        *SectorCountFromLbn = end - Vbn;
+    }
+    if !StartingLbn.is_null() {
+        *StartingLbn = lbn;
+    }
+    if !SectorCountFromStartingLbn.is_null() {
+        *SectorCountFromStartingLbn = end - start;
+    }
+    if !Index.is_null() {
+        *Index = index;
+    }
+    1
 }
 
 #[no_mangle]
@@ -618,21 +646,20 @@ pub unsafe extern "system" fn FsRtlLookupLastLargeMcbEntry(
 
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlNumberOfRunsInBaseMcb(OpaqueMcb: PBASE_MCB) -> ULONG {
-    let mut number_of_runs: ULONG = 0;
-    let mut vbn: LONGLONG = 0;
-    let mut lbn: LONGLONG = 0;
-    let mut count: LONGLONG = 0;
-    let mut i: i32 = 0;
-
-    loop {
-        if FsRtlGetNextBaseMcbEntry(OpaqueMcb, i as ULONG, &mut vbn, &mut lbn, &mut count) == 0 {
-            break;
-        }
-        number_of_runs += 1;
-        i += 1;
+    let table = &raw mut (*(*(OpaqueMcb as PBASE_MCB_INTERNAL)).Mapping).Table;
+    let (mut runs, mut end) = (0, 0);
+    let mut run = RtlEnumerateGenericTable(table, 1u8) as PLARGE_MCB_MAPPING_ENTRY;
+    while !run.is_null() {
+        // Holes count as well.
+        runs += if (*run).RunStartVbn.QuadPart > end {
+            2
+        } else {
+            1
+        };
+        end = (*run).RunEndVbn.QuadPart;
+        run = RtlEnumerateGenericTable(table, 0u8) as PLARGE_MCB_MAPPING_ENTRY;
     }
-
-    number_of_runs
+    runs
 }
 
 #[no_mangle]
@@ -2103,17 +2130,36 @@ mod tests {
                 end = vbn + count;
                 index += 1;
             }
+            assert_eq!(FsRtlNumberOfRunsInBaseMcb(self.base()), index);
             for (at, want) in all.iter().enumerate() {
-                let found = FsRtlLookupBaseMcbEntry(
-                    self.base(),
-                    at as i64,
-                    &mut lbn,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                );
-                assert_eq!(if found != 0 { lbn } else { -1 }, *want, "lookup of {at}");
+                let at = at as i64;
+                // What the entries say, then the lookup with the index and without.
+                let mut entry = None;
+                for i in 0..index {
+                    FsRtlGetNextBaseMcbEntry(self.base(), i, &mut vbn, &mut lbn, &mut count);
+                    if (vbn..vbn + count).contains(&at) {
+                        entry = Some((*want, vbn + count - at, lbn, count, i));
+                    }
+                }
+                let (mut left, mut start, mut whole, mut number) = (0, 0, 0, 0);
+                for with_index in [true, false] {
+                    let number_out = if with_index {
+                        &raw mut number
+                    } else {
+                        core::ptr::null_mut()
+                    };
+                    let found = FsRtlLookupBaseMcbEntry(
+                        self.base(),
+                        at,
+                        &mut lbn,
+                        &mut left,
+                        &mut start,
+                        &mut whole,
+                        number_out,
+                    ) != 0;
+                    let got = found.then_some((lbn, left, start, whole, number));
+                    assert_eq!(got, entry, "lookup of {at}");
+                }
             }
             let mcb = self.base() as PBASE_MCB_INTERNAL;
             let runs = RtlNumberGenericTableElements(&mut (*(*mcb).Mapping).Table);
