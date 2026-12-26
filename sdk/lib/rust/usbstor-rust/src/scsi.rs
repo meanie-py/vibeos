@@ -276,7 +276,9 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
 
     // terminate current request
     USBSTOR_QueueTerminateRequest((*PDODeviceExtension).LowerDeviceObject, Irp);
-    USBSTOR_QueueNextRequest((*PDODeviceExtension).LowerDeviceObject);
+    let Fdo = (*PDODeviceExtension).LowerDeviceObject;
+    USBSTOR_QueueNextRequest(Fdo);
+    crate::queue::hold_release(Fdo);
 
     return STATUS_CONTINUE_COMPLETION;
 }

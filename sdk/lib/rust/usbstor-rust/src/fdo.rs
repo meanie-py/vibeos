@@ -114,7 +114,10 @@ pub unsafe extern "C" fn USBSTOR_FdoHandleRemoveDevice(
     let mut Status: NTSTATUS;
     let mut Index: ULONG;
 
-    // FIXME: wait for devices finished processing
+    // The C has "FIXME: wait for devices finished processing" here. The wait comes before the
+    // IRP goes down, because a reset that is still running talks to the lower device.
+    crate::queue::hold_wait(DeviceObject);
+
     Index = 0 as ULONG;
     while Index < USB_MAXCHILDREN as ULONG {
         if !(*DeviceExtension).ChildPDO[Index as usize].is_null() {
