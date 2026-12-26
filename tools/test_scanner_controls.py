@@ -4362,6 +4362,13 @@ UNCOVERED: dict[str, str] = {
         "and a header naming a directory that moved must be flagged; a tree still carrying "
         "its patch must not."
     ),
+    "scan_smp_blocks": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/smp_blocks.rs: a CONFIG_SMP block without a cfg in the "
+        "Rust, in one of several definitions, behind a forwarder or outside any function must "
+        "be flagged; a translated one, a declaration and an ASSERT must not."
+    ),
     "scan_interlocked_plain_store": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "

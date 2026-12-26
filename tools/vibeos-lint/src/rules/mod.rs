@@ -126,6 +126,7 @@ pub mod doc_sections;
 pub mod orphan_modules;
 pub mod pack_drift;
 pub mod typedef_align;
+pub mod smp_blocks;
 pub mod comment_named_literals;
 pub mod const_vs_clang;
 pub mod struct_vs_clang;
@@ -594,6 +595,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(store_on_failure::StoreOnFailure),
         Box::new(bool_width::BoolWidth),
         Box::new(cfg_vs_c::CfgVsC),
+        // The other way round: a CONFIG_SMP block of the C that no Rust twin has. Two in ke/dpc.c were
+        // never translated, and timer DPCs for another CPU ran on this one (February to December 2026).
+        Box::new(smp_blocks::SmpBlocks),
         Box::new(undeclared_cfg::UndeclaredCfg),
         Box::new(duplicate_conditions::DuplicateConditions),
         Box::new(place_over_nullable::PlaceOverNullable),
