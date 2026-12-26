@@ -20,6 +20,7 @@ ULONG __cdecl DbgPrint(const char *format, ...);
 #define SI "%%esi"
 #define DI "%%edi"
 #define XMM_FLAGS CONTEXT_EXTENDED_REGISTERS
+#define SET_CONTEXT_MXCSR(c, v) (*(DWORD *)((c)->ExtendedRegisters + 24) = (v))
 #define XMM_AREA(c) ((c)->ExtendedRegisters + 160)
 #define PC Eip
 #else
@@ -27,6 +28,7 @@ ULONG __cdecl DbgPrint(const char *format, ...);
 #define SI "%%rsi"
 #define DI "%%rdi"
 #define XMM_FLAGS CONTEXT_FLOATING_POINT
+#define SET_CONTEXT_MXCSR(c, v) ((c)->MxCsr = (c)->FltSave.MxCsr = (v))
 #define XMM_AREA(c) ((unsigned char *)&(c)->Xmm0)
 #define PC Rip
 #endif
@@ -150,7 +152,11 @@ static LONG CALLBACK handler(EXCEPTION_POINTERS *p)
     if (p->ExceptionRecord->ExceptionCode != EXCEPTION_ILLEGAL_INSTRUCTION) return EXCEPTION_CONTINUE_SEARCH;
     if ((c->ContextFlags & XMM_FLAGS) != XMM_FLAGS) handler_saw_wrong++;
     if (memcmp(XMM_AREA(c), &expect, sizeof expect)) handler_saw_wrong++;
-    if (handler_edits) memcpy(XMM_AREA(c), &put, sizeof put);
+    if (handler_edits)
+    {
+        memcpy(XMM_AREA(c), &put, sizeof put);
+        SET_CONTEXT_MXCSR(c, 0x5f80); /* round up */
+    }
     handler_mxcsr = get_mxcsr();
     memset(&junk, 0xee, sizeof junk);
     __asm__ __volatile__(LOAD_ALL : : "S"(&junk) : CLOBBERS);
@@ -164,7 +170,8 @@ static LONG CALLBACK handler(EXCEPTION_POINTERS *p)
 static void faults(int edits)
 {
     REGS out;
-    int i, wrong = 0;
+    int i, wrong = 0, mxcsr_wrong = 0, sum_wrong = 0;
+    const unsigned int after = edits ? 0x5f80 : 0x3f80;
     void *h = AddVectoredExceptionHandler(1, handler);
     handler_edits = edits;
     handler_saw_wrong = 0;
@@ -175,11 +182,20 @@ static void faults(int edits)
         set_mxcsr(0x3f80); /* round down */
         __asm__ __volatile__(LOAD_ALL "ud2\n" STORE_ALL : : "S"(&expect), "D"(&out) : CLOBBERS);
         if (memcmp(edits ? &put : &expect, &out, sizeof out)) wrong++;
-        if ((get_mxcsr() & ~0x3f) != 0x3f80) wrong++;
+        if ((get_mxcsr() & ~0x3f) != after) mxcsr_wrong++;
+        {
+            /* Not only the word: the processor has to round that way. */
+            volatile double a = 1.0, b = 3.0, q = a / b;
+            unsigned long long bits;
+            memcpy(&bits, (void *)&q, sizeof bits);
+            if (bits != (edits ? 0x3fd5555555555556ull : 0x3fd5555555555555ull)) sum_wrong++;
+        }
         set_mxcsr(0x1f80);
     }
     RemoveVectoredExceptionHandler(h);
     say(edits ? "handler changes the registers" : "fault and return", wrong, handler_mxcsr);
+    say(edits ? "handler changes MXCSR" : "MXCSR after a fault", mxcsr_wrong, after);
+    say(edits ? "rounding the handler asked for" : "rounding after a fault", sum_wrong, after);
     say(edits ? "handler sees them (changing)" : "handler sees them", handler_saw_wrong, 0);
 }
 
