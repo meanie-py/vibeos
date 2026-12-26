@@ -20,8 +20,13 @@ pub struct Function {
 static C_IGNORED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?s)//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'"#).unwrap()
 });
-static RS_IGNORED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?s)//[^\n]*|/\*.*?\*/|b?"(?:\\.|[^"\\])*"|b?'(?:\\.|[^'\\\n])'"#).unwrap()
+/// Comments, strings and chars of a Rust file. Raw strings come before the ordinary ones: a backslash
+/// in them escapes nothing, so `br"\UNC\"` ends at its last quote. Read as an ordinary string it ran
+/// on to the next quote in the file, and every rule lost the code between (2026-12-26). The regex
+/// crate has no back-references, so each number of `#` is spelled out.
+pub static RS_IGNORED: LazyLock<Regex> = LazyLock::new(|| {
+    let raw = (0..=12).map(|n| "#".repeat(n)).map(|h| format!("{h}\".*?\"{h}")).collect::<Vec<_>>().join("|");
+    Regex::new(&(format!(r"(?s)//[^\n]*|/\*.*?\*/|\b[bc]?r(?:{raw})|") + r#"[bc]?"(?:\\.|[^"\\])*"|b?'(?:\\.|[^'\\\n])'"#)).unwrap()
 });
 static RS_FN: LazyLock<Regex> =
     // The generics may hold a closure bound (`<F: FnOnce() -> T>`, whose `->` is not the
@@ -496,6 +501,19 @@ impl CIndex {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_raw_string_ends_at_its_own_quote() {
+        // Each time the code after the string has to stay, and the string has to go.
+        for s in [r##"br"\UNC\""##, r##"r"\""##, r##"cr"a\""##, r###"r#"say "hi" to {"#"###, r###"br#"one " {"#"###, r##"b"\"{""##, r##""\\""##] {
+            let text = format!("fn a() {{ f({s}); }}\nunsafe fn b() {{ g(\"q\") }}\n");
+            let got = super::blank_rust(&text);
+            assert_eq!(got.len(), text.len());
+            assert!(got.contains("unsafe fn b() { g(") && !got.contains("UNC") && !got.contains('q'), "{s}: {got}");
+            assert_eq!(got.matches('{').count(), 2, "{s}: {got}");
+        }
+        // An r that ends a name starts no raw string.
+        assert!(super::blank_rust(r##"m!(for"\"", x)"##).contains(", x"));
+    }
     #[test]
     fn a_cmake_naming_the_crate_owns_the_twin() {
         let cm = "# ddraw.c  # replaced by Rust (sdk/lib/rust/ddraw-rust/src/ddraw/ddraw.rs)\n";
