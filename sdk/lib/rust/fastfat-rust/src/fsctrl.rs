@@ -1768,7 +1768,7 @@ pub unsafe extern "system" fn FatMoveFile(
                     (*Dirent).__bindgen_anon_1.bindgen_union_field = (FirstSpliceTargetCluster >> 16) as u16;
                 }
 
-                    FatSetDirtyBcb(IrpContext, (p_dirent_bcb).cast(), Vcb, 1);
+                    FatSetDirtyBcb(IrpContext, (*p_dirent_bcb).cast(), Vcb, 1);
                 FatUnpinBcb(IrpContext, p_dirent_bcb);
                 *p_dirent_bcb = null_mut();
 
