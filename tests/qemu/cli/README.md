@@ -761,7 +761,7 @@ in gating order, in `$GIT_COMMON_DIR/vibeos-land-queue.json`, which every worktr
 A malformed queue or a sha that is not a commit here is refused whole. `land --direct`
 drops the slots its push landed; a queue not rewritten for 6 h is reported STALE.
 
-### `disk-status [--sizes]`
+### `disk-status [--sizes] [--map [--since-hours N]]`
 
 JSON report of filesystem headroom and live disk reservations. `--sizes` also
 measures this lane's build/target directories and the shared compiler caches;
@@ -775,6 +775,12 @@ Admission refusals are infrastructure failures, not code regressions. These are
 cooperative estimates, not filesystem quotas: legacy lanes and other writers
 remain unaccounted for. `retention --enable` can install bounded hourly cleanup
 after a quiet-fleet compatibility check; `disk-status` reports timer activity.
+
+`--map` answers who holds the disk. Files share blocks here (hard links, seeds, `prune --share`), so
+`du` counts the same bytes many times; the map counts each block once, with everybody who uses it.
+"Only here" is what deleting there would free, "new" what was written in the last N hours (24)
+on blocks that no older file uses. Read-only, at the lowest priority, takes minutes; the whole
+result is in `/tmp/vibeos-cli/disk-map.json`.
 
 ### `host-policy [--apply | --rollback | --pause | --resume]`
 

@@ -886,6 +886,21 @@ fn share_brake(runs: PathBuf, hold: PathBuf) -> impl Fn() -> Option<String> {
         }
     }
 }
+/// The worktrees, seeds, store and run folders, for `disk-status --map`.
+pub(crate) fn known_places(repo: &Path, env: &Environment) -> Result<Vec<crate::disk_map::Place>> {
+    use crate::disk_map::{Parts, Place};
+    let f = Fleet { repo, env, hostlock: hostlock_dir(env) };
+    let mut all: Vec<Place> = f.git_worktrees()?.into_iter().map(|w| Place { name: name(&w), at: w, parts: Parts::Worktree }).collect();
+    let folders = [
+        ("seeds", crate::cli_seed::root()?, Parts::Folders(1)),
+        ("artifact store", artifact_store(env), Parts::Folders(2)),
+        ("run folders", runs_root(&f), Parts::Runs),
+    ];
+    for (name, at, parts) in folders {
+        all.push(Place { name: name.into(), at, parts });
+    }
+    Ok(all)
+}
 fn artifact_store(env: &Environment) -> PathBuf {
     match env.get("VIBEOS_ARTIFACT_STORE_ROOT").filter(|d| !d.is_empty()) {
         Some(dir) => dir.into(),

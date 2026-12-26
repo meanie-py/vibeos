@@ -171,10 +171,21 @@ fn walk(
 }
 
 /// Where `f` lies on the disk, and how many of its bytes there other files use too; None when part of it is not there yet or it has no plain blocks.
-pub(crate) fn layout(f: &File) -> Option<(Layout, u64)> {
-    const FS_IOC_FIEMAP: u64 = 0xC020_660B;
+fn layout(f: &File) -> Option<(Layout, u64)> {
     // Unknown, delayed, encoded, encrypted, not aligned, inline, tail, unwritten.
-    const ODD: u32 = 0x2 | 0x4 | 0x8 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800;
+    pieces(f, 0x2 | 0x4 | 0x8 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800)
+}
+
+/// `layout`, but only of blocks that are already there, and also of a file with space it has
+/// reserved and not written (a disk image): that space is taken too.
+pub(crate) fn taken(f: &File) -> Option<Layout> {
+    // Unknown, delayed, inline.
+    pieces(f, 0x2 | 0x4 | 0x200).map(|(map, _)| map)
+}
+
+/// The pieces of `f`, and how many of its bytes other files use too; None if one has a flag of `odd`.
+fn pieces(f: &File, odd: u32) -> Option<(Layout, u64)> {
+    const FS_IOC_FIEMAP: u64 = 0xC020_660B;
     const SHARED: u32 = 0x2000;
     let mut all: Layout = vec![];
     let (mut from, mut shared) = (0u64, 0u64);
@@ -191,7 +202,7 @@ pub(crate) fn layout(f: &File) -> Option<(Layout, u64)> {
         let n = (b[2] >> 32) as usize;
         for e in b[4..].chunks(7).take(n) {
             let flags = e[5] as u32;
-            if flags & ODD != 0 {
+            if flags & odd != 0 {
                 return None;
             }
             if flags & SHARED != 0 {

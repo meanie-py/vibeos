@@ -6560,7 +6560,7 @@
         },
         "disk-status": {
           "prog": "vibeos-cli disk-status",
-          "help": "usage: vibeos-cli disk-status [-h] [--sizes]\n\noptions:\n  -h, --help  show this help message and exit\n  --sizes     measure this lane's outputs and shared caches\n",
+          "help": "usage: vibeos-cli disk-status [-h] [--sizes] [--map] [--since-hours N]\n\noptions:\n  -h, --help       show this help message and exit\n  --sizes          measure this lane's outputs and shared caches\n  --map            who holds the whole disk, each block counted once (minutes)\n  --since-hours N  with --map: what counts as new (default 24)\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.diskspace:command"
@@ -6579,6 +6579,32 @@
               "required": false,
               "choices": null,
               "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "map",
+              "options": [
+                "--map"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "since_hours",
+              "options": [
+                "--since-hours"
+              ],
+              "nargs": null,
+              "default": 24,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "float"
             }
           ],
           "exclusive": []
