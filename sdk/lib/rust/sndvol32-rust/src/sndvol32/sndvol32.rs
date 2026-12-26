@@ -235,16 +235,15 @@ unsafe extern "system" fn PrefDlgAddConnection(
                 LineName[0 as usize] = ('\0' as u16);
             }
 
-            if ReadLineConfig(
+            /* a line without saved settings is shown, as on Windows: Flags stays 0 */
+            ReadLineConfig(
                 core::ptr::addr_of_mut!((*PrefContext).DeviceName) as LPTSTR,
                 core::ptr::addr_of_mut!(LineName) as LPTSTR,
                 core::ptr::addr_of_mut!((*Line).szName) as LPTSTR,
                 &mut Flags,
-            ) != 0
-            {
-                if Flags != 0x4 {
-                    SelLine = (TRUE) as i32;
-                }
+            );
+            if Flags != 0x4 {
+                SelLine = (TRUE) as i32;
             }
 
             ListView_SetCheckState!(hwndControls, i, SelLine);

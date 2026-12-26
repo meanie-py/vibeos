@@ -1,0 +1,19 @@
+# httpsget — wininet downloads over http and https from the host, 2.4 MB each, every byte checked.
+#   python3 tools/payloads/httpsget/server.py &     # on the host, before the boot
+#   tools/payloads/httpsget/build.sh <arch>
+#   VIBEOS_PAYLOAD=httpsget ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload httpsget
+name: httpsget
+description: wininet http/https downloads from a server on the host
+
+build_hint: "tools/payloads/httpsget/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/httpsget/httpsget-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/httpsget.exe
+
+test:
+  launch_marker: "[HTTPSGET] done"
+  pass_marker: "[HTTPSGET] done VERDICT=PASS"
+  launch_drain_secs: 1200

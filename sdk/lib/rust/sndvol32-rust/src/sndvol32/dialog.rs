@@ -609,254 +609,295 @@ pub unsafe extern "system" fn EnumConnectionsCallback(
             break 'done;
         }
 
-        /* check if line is found in registry settings */
-        if ReadLineConfig(
+        /* a line without saved settings is shown, as on Windows: Flags stays 0 */
+        ReadLineConfig(
             core::ptr::addr_of_mut!((*PrefContext).DeviceName) as LPTSTR,
             LineName.as_mut_ptr(),
             core::ptr::addr_of_mut!((*Line).szName) as LPTSTR,
             core::ptr::addr_of_mut!(Flags),
-        ) != 0
-        {
-            /* is it selected */
-            if Flags != 0x4 {
-                let mut dlgId: i32;
+        );
+        /* is it selected */
+        if Flags != 0x4 {
+            let mut dlgId: i32;
 
-                if (*Line).dwComponentType == MIXERLINE_COMPONENTTYPE_DST_SPEAKERS
-                    || (*Line).dwComponentType == MIXERLINE_COMPONENTTYPE_DST_HEADPHONES
-                {
-                    dlgId = if (*(*PrefContext).MixerWindow).Mode == SMALL_MODE {
-                        (IDD_SMALL_MASTER as i32)
-                    } else {
-                        (IDD_NORMAL_MASTER as i32)
-                    };
+            if (*Line).dwComponentType == MIXERLINE_COMPONENTTYPE_DST_SPEAKERS
+                || (*Line).dwComponentType == MIXERLINE_COMPONENTTYPE_DST_HEADPHONES
+            {
+                dlgId = if (*(*PrefContext).MixerWindow).Mode == SMALL_MODE {
+                    (IDD_SMALL_MASTER as i32)
                 } else {
-                    dlgId = if (*(*PrefContext).MixerWindow).Mode == SMALL_MODE {
-                        (IDD_SMALL_LINE as i32)
-                    } else {
-                        (IDD_NORMAL_LINE as i32)
-                    };
-                }
+                    (IDD_NORMAL_MASTER as i32)
+                };
+            } else {
+                dlgId = if (*(*PrefContext).MixerWindow).Mode == SMALL_MODE {
+                    (IDD_SMALL_LINE as i32)
+                } else {
+                    (IDD_NORMAL_LINE as i32)
+                };
+            }
 
-                /* load dialog resource */
-                LoadDialog(
-                    hAppInstance as HMODULE,
-                    (*PrefContext).MixerWindow,
-                    MAKEINTRESOURCE!(dlgId as WORD) as LPCWSTR,
-                    (*(*PrefContext).MixerWindow).DialogCount,
-                );
+            /* load dialog resource */
+            LoadDialog(
+                hAppInstance as HMODULE,
+                (*PrefContext).MixerWindow,
+                MAKEINTRESOURCE!(dlgId as WORD) as LPCWSTR,
+                (*(*PrefContext).MixerWindow).DialogCount,
+            );
 
-                /* get id */
-                wID = (*(*PrefContext).MixerWindow)
-                    .DialogCount
-                    .wrapping_add(1)
-                    .wrapping_mul(IDC_LINE_NAME);
+            /* get id */
+            wID = (*(*PrefContext).MixerWindow)
+                .DialogCount
+                .wrapping_add(1)
+                .wrapping_mul(IDC_LINE_NAME);
 
-                /* set line name */
-                SetDlgItemTextW(
-                    (*(*PrefContext).MixerWindow).hWnd,
-                    wID as i32,
-                    core::ptr::addr_of_mut!((*Line).szName) as LPCWSTR,
-                );
+            /* set line name */
+            SetDlgItemTextW(
+                (*(*PrefContext).MixerWindow).hWnd,
+                wID as i32,
+                core::ptr::addr_of_mut!((*Line).szName) as LPCWSTR,
+            );
 
-                /* query controls */
-                if (SndMixerQueryControls(
-                    Mixer,
-                    core::ptr::addr_of_mut!(ControlCount),
-                    Line,
-                    core::ptr::addr_of_mut!(Control),
-                )) as u32 != FALSE
-                {
-                    /* now go through all controls and update their states */
-                    Index = 0;
-                    while Index < (*Line).cControls {
-                        if (*Control.offset(Index as isize)).dwControlType
-                            == MIXERCONTROL_CONTROLTYPE_MUTE
+            /* query controls */
+            if (SndMixerQueryControls(
+                Mixer,
+                core::ptr::addr_of_mut!(ControlCount),
+                Line,
+                core::ptr::addr_of_mut!(Control),
+            )) as u32 != FALSE
+            {
+                /* now go through all controls and update their states */
+                Index = 0;
+                while Index < (*Line).cControls {
+                    if (*Control.offset(Index as isize)).dwControlType
+                        == MIXERCONTROL_CONTROLTYPE_MUTE
+                    {
+                        let mut Details: MIXERCONTROLDETAILS_BOOLEAN = core::mem::zeroed();
+
+                        /* get volume control details */
+                        if SndMixerGetVolumeControlDetails(
+                            Mixer,
+                            (*Control.offset(Index as isize)).dwControlID,
+                            1,
+                            (core::mem::size_of::<MIXERCONTROLDETAILS_BOOLEAN>()) as DWORD,
+                            core::ptr::addr_of_mut!(Details) as LPVOID,
+                        ) != -1
                         {
-                            let mut Details: MIXERCONTROLDETAILS_BOOLEAN = core::mem::zeroed();
+                            /* update dialog control */
+                            wID = (*(*PrefContext).MixerWindow)
+                                .DialogCount
+                                .wrapping_add(1)
+                                .wrapping_mul(IDC_LINE_SWITCH);
 
-                            /* get volume control details */
-                            if SndMixerGetVolumeControlDetails(
-                                Mixer,
-                                (*Control.offset(Index as isize)).dwControlID,
-                                1,
-                                (core::mem::size_of::<MIXERCONTROLDETAILS_BOOLEAN>()) as DWORD,
-                                core::ptr::addr_of_mut!(Details) as LPVOID,
-                            ) != -1
-                            {
-                                /* update dialog control */
-                                wID = (*(*PrefContext).MixerWindow)
-                                    .DialogCount
-                                    .wrapping_add(1)
-                                    .wrapping_mul(IDC_LINE_SWITCH);
+                            /* get dialog control */
+                            hDlgCtrl = GetDlgItem(
+                                (*(*PrefContext).MixerWindow).hWnd,
+                                wID as i32,
+                            );
 
-                                /* get dialog control */
-                                hDlgCtrl = GetDlgItem(
-                                    (*(*PrefContext).MixerWindow).hWnd,
-                                    wID as i32,
-                                );
+                            if !hDlgCtrl.is_null() {
+                                /* Enable the 'Mute' checkbox, if we are in play mode */
+                                if (*Mixer).MixerId == PLAY_MIXER {
+                                    EnableWindow(hDlgCtrl, (TRUE) as BOOL);
+                                }
 
-                                if !hDlgCtrl.is_null() {
-                                    /* Enable the 'Mute' checkbox, if we are in play mode */
-                                    if (*Mixer).MixerId == PLAY_MIXER {
-                                        EnableWindow(hDlgCtrl, (TRUE) as BOOL);
-                                    }
-
-                                    /* check state */
-                                    if SendMessageW(
+                                /* check state */
+                                if SendMessageW(
+                                    hDlgCtrl,
+                                    BM_GETCHECK,
+                                    0,
+                                    0,
+                                ) != Details.fValue as LRESULT
+                                {
+                                    /* update control state */
+                                    SendMessageW(
                                         hDlgCtrl,
-                                        BM_GETCHECK,
+                                        BM_SETCHECK,
+                                        Details.fValue as WPARAM,
                                         0,
-                                        0,
-                                    ) != Details.fValue as LRESULT
-                                    {
-                                        /* update control state */
-                                        SendMessageW(
-                                            hDlgCtrl,
-                                            BM_SETCHECK,
-                                            Details.fValue as WPARAM,
-                                            0,
-                                        );
-                                    }
+                                    );
                                 }
                             }
-                        } else if (*Control.offset(Index as isize)).dwControlType
-                            == MIXERCONTROL_CONTROLTYPE_VOLUME
+                        }
+                    } else if (*Control.offset(Index as isize)).dwControlType
+                        == MIXERCONTROL_CONTROLTYPE_VOLUME
+                    {
+                        /* get volume control details */
+                        if SndMixerGetVolumeControlDetails(
+                            Mixer,
+                            (*Control.offset(Index as isize)).dwControlID,
+                            (*Line).cChannels,
+                            (core::mem::size_of::<MIXERCONTROLDETAILS_UNSIGNED>()) as DWORD,
+                            pVolumeDetails as LPVOID,
+                        ) != -1
                         {
-                            /* get volume control details */
-                            if SndMixerGetVolumeControlDetails(
-                                Mixer,
-                                (*Control.offset(Index as isize)).dwControlID,
-                                (*Line).cChannels,
-                                (core::mem::size_of::<MIXERCONTROLDETAILS_UNSIGNED>()) as DWORD,
-                                pVolumeDetails as LPVOID,
-                            ) != -1
-                            {
-                                /* update dialog control */
-                                let mut volumePosition: DWORD = 0;
-                                let mut volumeStep: DWORD = 0;
-                                let mut maxVolume: DWORD = 0;
-                                let mut i: DWORD = 0;
-                                let mut balancePosition: DWORD = 0;
-                                let mut balanceStep: DWORD = 0;
+                            /* update dialog control */
+                            let mut volumePosition: DWORD = 0;
+                            let mut volumeStep: DWORD = 0;
+                            let mut maxVolume: DWORD = 0;
+                            let mut i: DWORD = 0;
+                            let mut balancePosition: DWORD = 0;
+                            let mut balanceStep: DWORD = 0;
 
-                                volumeStep = (*Control.offset(Index as isize))
-                                    .Bounds
-                                    
-                                    .__bindgen_anon_2.dwMaximum
-                                    .wrapping_sub(
-                                        (*Control.offset(Index as isize))
-                                            .Bounds
-                                            
-                                            .__bindgen_anon_2.dwMinimum,
-                                    )
-                                    .wrapping_div(
-                                        (VOLUME_MAX - VOLUME_MIN) as DWORD,
-                                    );
+                            volumeStep = (*Control.offset(Index as isize))
+                                .Bounds
 
-                                maxVolume = 0;
-                                i = 0;
-                                while i < (*Line).cChannels {
-                                    if (*pVolumeDetails.offset(i as isize)).dwValue > maxVolume {
-                                        maxVolume = (*pVolumeDetails.offset(i as isize)).dwValue;
-                                    }
-                                    i = i.wrapping_add(1);
+                                .__bindgen_anon_2.dwMaximum
+                                .wrapping_sub(
+                                    (*Control.offset(Index as isize))
+                                        .Bounds
+
+                                        .__bindgen_anon_2.dwMinimum,
+                                )
+                                .wrapping_div(
+                                    (VOLUME_MAX - VOLUME_MIN) as DWORD,
+                                );
+
+                            maxVolume = 0;
+                            i = 0;
+                            while i < (*Line).cChannels {
+                                if (*pVolumeDetails.offset(i as isize)).dwValue > maxVolume {
+                                    maxVolume = (*pVolumeDetails.offset(i as isize)).dwValue;
                                 }
+                                i = i.wrapping_add(1);
+                            }
 
-                                volumePosition = maxVolume
-                                    .wrapping_sub(
-                                        (*Control.offset(Index as isize))
-                                            .Bounds
-                                            
-                                            .__bindgen_anon_2.dwMinimum,
-                                    )
-                                    .wrapping_div(volumeStep);
+                            volumePosition = maxVolume
+                                .wrapping_sub(
+                                    (*Control.offset(Index as isize))
+                                        .Bounds
 
-                                if (*Line).cChannels == 1 {
+                                        .__bindgen_anon_2.dwMinimum,
+                                )
+                                .wrapping_div(volumeStep);
+
+                            if (*Line).cChannels == 1 {
+                                balancePosition = BALANCE_CENTER;
+                            } else if (*Line).cChannels == 2 {
+                                if (*pVolumeDetails.offset(0 as isize))
+                                    .dwValue
+                                    == (*pVolumeDetails.offset(1 as isize))
+                                        .dwValue
+                                {
                                     balancePosition = BALANCE_CENTER;
-                                } else if (*Line).cChannels == 2 {
+                                } else if (*pVolumeDetails
+                                    .offset(0 as isize))
+                                .dwValue
+                                    == (*Control.offset(Index as isize))
+                                        .Bounds
+
+                                        .__bindgen_anon_2.dwMinimum
+                                {
+                                    balancePosition = BALANCE_RIGHT;
+                                } else if (*pVolumeDetails
+                                    .offset(1 as isize))
+                                .dwValue
+                                    == (*Control.offset(Index as isize))
+                                        .Bounds
+
+                                        .__bindgen_anon_2.dwMinimum
+                                {
+                                    balancePosition = BALANCE_LEFT;
+                                } else {
+                                    balanceStep = maxVolume
+                                        .wrapping_sub(
+                                            (*Control.offset(Index as isize))
+                                                .Bounds
+
+                                                .__bindgen_anon_2.dwMinimum,
+                                        )
+                                        .wrapping_div(
+                                            (BALANCE_STEPS / 2)
+                                                as DWORD,
+                                        );
+
                                     if (*pVolumeDetails.offset(0 as isize))
                                         .dwValue
-                                        == (*pVolumeDetails.offset(1 as isize))
-                                            .dwValue
+                                        < (*pVolumeDetails
+                                            .offset(1 as isize))
+                                        .dwValue
                                     {
-                                        balancePosition = BALANCE_CENTER;
-                                    } else if (*pVolumeDetails
-                                        .offset(0 as isize))
-                                    .dwValue
-                                        == (*Control.offset(Index as isize))
-                                            .Bounds
-                                            
-                                            .__bindgen_anon_2.dwMinimum
-                                    {
-                                        balancePosition = BALANCE_RIGHT;
+                                        balancePosition = (*pVolumeDetails
+                                            .offset(0 as isize))
+                                        .dwValue
+                                        .wrapping_sub(
+                                            (*Control.offset(Index as isize))
+                                                .Bounds
+
+                                                .__bindgen_anon_2.dwMinimum,
+                                        )
+                                        .wrapping_div(balanceStep);
+                                        balancePosition = (BALANCE_RIGHT as DWORD)
+                                            .wrapping_sub(balancePosition);
                                     } else if (*pVolumeDetails
                                         .offset(1 as isize))
                                     .dwValue
-                                        == (*Control.offset(Index as isize))
-                                            .Bounds
-                                            
-                                            .__bindgen_anon_2.dwMinimum
+                                        < (*pVolumeDetails
+                                            .offset(0 as isize))
+                                        .dwValue
                                     {
-                                        balancePosition = BALANCE_LEFT;
-                                    } else {
-                                        balanceStep = maxVolume
-                                            .wrapping_sub(
-                                                (*Control.offset(Index as isize))
-                                                    .Bounds
-                                                    
-                                                    .__bindgen_anon_2.dwMinimum,
-                                            )
-                                            .wrapping_div(
-                                                (BALANCE_STEPS / 2)
-                                                    as DWORD,
-                                            );
-
-                                        if (*pVolumeDetails.offset(0 as isize))
-                                            .dwValue
-                                            < (*pVolumeDetails
-                                                .offset(1 as isize))
-                                            .dwValue
-                                        {
-                                            balancePosition = (*pVolumeDetails
-                                                .offset(0 as isize))
-                                            .dwValue
-                                            .wrapping_sub(
-                                                (*Control.offset(Index as isize))
-                                                    .Bounds
-                                                    
-                                                    .__bindgen_anon_2.dwMinimum,
-                                            )
-                                            .wrapping_div(balanceStep);
-                                            balancePosition = (BALANCE_RIGHT as DWORD)
-                                                .wrapping_sub(balancePosition);
-                                        } else if (*pVolumeDetails
+                                        balancePosition = (*pVolumeDetails
                                             .offset(1 as isize))
                                         .dwValue
-                                            < (*pVolumeDetails
-                                                .offset(0 as isize))
-                                            .dwValue
-                                        {
-                                            balancePosition = (*pVolumeDetails
-                                                .offset(1 as isize))
-                                            .dwValue
-                                            .wrapping_sub(
-                                                (*Control.offset(Index as isize))
-                                                    .Bounds
-                                                    
-                                                    .__bindgen_anon_2.dwMinimum,
-                                            )
-                                            .wrapping_div(balanceStep);
-                                            balancePosition = (BALANCE_LEFT as DWORD)
-                                                .wrapping_add(balancePosition);
-                                        }
+                                        .wrapping_sub(
+                                            (*Control.offset(Index as isize))
+                                                .Bounds
+
+                                                .__bindgen_anon_2.dwMinimum,
+                                        )
+                                        .wrapping_div(balanceStep);
+                                        balancePosition = (BALANCE_LEFT as DWORD)
+                                            .wrapping_add(balancePosition);
                                     }
                                 }
+                            }
 
-                                /* Set the volume trackbar */
+                            /* Set the volume trackbar */
+                            wID = (*(*PrefContext).MixerWindow)
+                                .DialogCount
+                                .wrapping_add(1)
+                                .wrapping_mul(IDC_LINE_SLIDER_VERT);
+
+                            /* get dialog control */
+                            hDlgCtrl = GetDlgItem(
+                                (*(*PrefContext).MixerWindow).hWnd,
+                                wID as i32,
+                            );
+
+                            if !hDlgCtrl.is_null() {
+                                /* check state */
+                                let mut OldPosition: LRESULT = SendMessageW(
+                                    hDlgCtrl,
+                                    TBM_GETPOS,
+                                    0,
+                                    0,
+                                );
+
+                                /* Enable the volume trackbar */
+                                EnableWindow(hDlgCtrl, (TRUE) as BOOL);
+
+                                if OldPosition
+                                    != (VOLUME_MAX as DWORD)
+                                        .wrapping_sub(volumePosition)
+                                        as LRESULT
+                                {
+                                    /* update control state */
+                                    SendMessageW(
+                                        hDlgCtrl,
+                                        TBM_SETPOS,
+                                        TRUE as WPARAM,
+                                        (VOLUME_MAX as DWORD)
+                                            .wrapping_sub(volumePosition)
+                                            as LPARAM,
+                                    );
+                                }
+                            }
+
+                            if (*Line).cChannels == 2 {
+                                /* Set the balance trackbar */
                                 wID = (*(*PrefContext).MixerWindow)
                                     .DialogCount
                                     .wrapping_add(1)
-                                    .wrapping_mul(IDC_LINE_SLIDER_VERT);
+                                    .wrapping_mul(IDC_LINE_SLIDER_HORZ);
 
                                 /* get dialog control */
                                 hDlgCtrl = GetDlgItem(
@@ -866,112 +907,69 @@ pub unsafe extern "system" fn EnumConnectionsCallback(
 
                                 if !hDlgCtrl.is_null() {
                                     /* check state */
-                                    let mut OldPosition: LRESULT = SendMessageW(
+                                    let mut OldPosition_0: LRESULT = SendMessageW(
                                         hDlgCtrl,
                                         TBM_GETPOS,
                                         0,
                                         0,
                                     );
 
-                                    /* Enable the volume trackbar */
+                                    /* Enable the balance trackbar */
                                     EnableWindow(hDlgCtrl, (TRUE) as BOOL);
 
-                                    if OldPosition
-                                        != (VOLUME_MAX as DWORD)
-                                            .wrapping_sub(volumePosition)
-                                            as LRESULT
-                                    {
+                                    if OldPosition_0 != balancePosition as LRESULT {
                                         /* update control state */
                                         SendMessageW(
                                             hDlgCtrl,
                                             TBM_SETPOS,
                                             TRUE as WPARAM,
-                                            (VOLUME_MAX as DWORD)
-                                                .wrapping_sub(volumePosition)
-                                                as LPARAM,
+                                            balancePosition as LPARAM,
                                         );
                                     }
-                                }
-
-                                if (*Line).cChannels == 2 {
-                                    /* Set the balance trackbar */
-                                    wID = (*(*PrefContext).MixerWindow)
-                                        .DialogCount
-                                        .wrapping_add(1)
-                                        .wrapping_mul(IDC_LINE_SLIDER_HORZ);
-
-                                    /* get dialog control */
-                                    hDlgCtrl = GetDlgItem(
-                                        (*(*PrefContext).MixerWindow).hWnd,
-                                        wID as i32,
-                                    );
-
-                                    if !hDlgCtrl.is_null() {
-                                        /* check state */
-                                        let mut OldPosition_0: LRESULT = SendMessageW(
-                                            hDlgCtrl,
-                                            TBM_GETPOS,
-                                            0,
-                                            0,
-                                        );
-
-                                        /* Enable the balance trackbar */
-                                        EnableWindow(hDlgCtrl, (TRUE) as BOOL);
-
-                                        if OldPosition_0 != balancePosition as LRESULT {
-                                            /* update control state */
-                                            SendMessageW(
-                                                hDlgCtrl,
-                                                TBM_SETPOS,
-                                                TRUE as WPARAM,
-                                                balancePosition as LPARAM,
-                                            );
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            if (*(*PrefContext).MixerWindow).Mode == NORMAL_MODE {
-                                (*(*PrefContext).MixerWindow).bHasExtendedControls =
-                                    (TRUE) as i32;
-
-                                wID = (*(*PrefContext).MixerWindow)
-                                    .DialogCount
-                                    .wrapping_add(1)
-                                    .wrapping_mul(IDC_LINE_ADVANCED);
-
-                                /* get dialog control */
-                                hDlgCtrl = GetDlgItem(
-                                    (*(*PrefContext).MixerWindow).hWnd,
-                                    wID as i32,
-                                );
-                                if !hDlgCtrl.is_null() {
-                                    ShowWindow(
-                                        hDlgCtrl,
-                                        if (*(*PrefContext).MixerWindow).bShowExtendedControls != 0 {
-                                            (SW_SHOWNORMAL) as i32
-                                        } else {
-                                            (SW_HIDE) as i32
-                                        },
-                                    );
                                 }
                             }
                         }
-                        Index = Index.wrapping_add(1);
-                    }
+                    } else {
+                        if (*(*PrefContext).MixerWindow).Mode == NORMAL_MODE {
+                            (*(*PrefContext).MixerWindow).bHasExtendedControls =
+                                (TRUE) as i32;
 
-                    /* free controls */
-                    HeapFree(
-                        GetProcessHeap(),
-                        0,
-                        Control as PVOID,
-                    );
+                            wID = (*(*PrefContext).MixerWindow)
+                                .DialogCount
+                                .wrapping_add(1)
+                                .wrapping_mul(IDC_LINE_ADVANCED);
+
+                            /* get dialog control */
+                            hDlgCtrl = GetDlgItem(
+                                (*(*PrefContext).MixerWindow).hWnd,
+                                wID as i32,
+                            );
+                            if !hDlgCtrl.is_null() {
+                                ShowWindow(
+                                    hDlgCtrl,
+                                    if (*(*PrefContext).MixerWindow).bShowExtendedControls != 0 {
+                                        (SW_SHOWNORMAL) as i32
+                                    } else {
+                                        (SW_HIDE) as i32
+                                    },
+                                );
+                            }
+                        }
+                    }
+                    Index = Index.wrapping_add(1);
                 }
 
-                /* increment dialog count */
-                (*(*PrefContext).MixerWindow).DialogCount =
-                    (*(*PrefContext).MixerWindow).DialogCount.wrapping_add(1);
+                /* free controls */
+                HeapFree(
+                    GetProcessHeap(),
+                    0,
+                    Control as PVOID,
+                );
             }
+
+            /* increment dialog count */
+            (*(*PrefContext).MixerWindow).DialogCount =
+                (*(*PrefContext).MixerWindow).DialogCount.wrapping_add(1);
         }
     }
 

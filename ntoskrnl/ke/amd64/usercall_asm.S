@@ -111,6 +111,10 @@ KiUserCallbackExit:
     mov rcx, qword ptr KeUserCallbackDispatcher[rip]
     mov r11, EFLAGS_IF_MASK
 
+    /* The callback runs with the caller's MXCSR (rounding mode, exception masks),
+       not the kernel's: the trap frame is a copy of the calling service's */
+    ldmxcsr [rsp + KTRAP_FRAME_MxCsr]
+
     /* Load user mode stack (It was copied to the trap frame) */
     mov rsp, [rsp + KTRAP_FRAME_Rsp]
 

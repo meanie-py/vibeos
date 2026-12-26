@@ -2549,7 +2549,9 @@ unsafe fn PropertyStorage_WritePropertyToStream(
                         core::ptr::null_mut::<BOOL>(),
                     ) as DWORD;
 
-                    str = HeapAlloc(GetProcessHeap(), 0, len as usize) as *mut ::core::ffi::c_char; // C: malloc, freed below
+                    // C: malloc, freed below. Zeroed: len counts the terminator, which the
+                    // conversion below, of SysStringLen characters, does not write.
+                    str = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, len as usize) as *mut ::core::ffi::c_char;
                     if str.is_null() {
                         hr = E_OUTOFMEMORY as HRESULT;
                         break 'end;
