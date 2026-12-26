@@ -37,8 +37,9 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   `20261226-081006-rvf0fh`; four CPUs `20261226-082114-DHsgDw`. Cancel test 17 of 17 on 3ccf11e6478 (`20261226-064625-Qg79He`), `usbcancel`
   passed (`20261226-064225-Xfe4P3`: 33,576 reads, none lost or wrong). `usbremove` (unplugged idle, and with a FAT volume mounted) passed on 244e8e0c595
   (`20261226-071608-NnZ3YI`). Ejecting is a separate open entry in the roadmap.
-  On arm64 two boots passed three rounds each and then stopped for another reason, which is under usbstorm in the roadmap
-  (`20261226-082931-xLqPpD`, `20261226-084857-h7CstE`).
+  Eight more in a row passed on a9f092a3138: `20261226-092451-UWTFKb`, `20261226-093028-k02kji`, `20261226-093206-QNGg75`,
+  `20261226-093638-8Sd3Zc`, `20261226-093835-Dw68sf`, `20261226-094016-8gwMXX`, `20261226-094259-YB4uSc`, `20261226-094855-BZWa8j`.
+  On arm64 no boot got through all eight rounds, with or without the fix: see usbstorm in the roadmap.
 - **Process SPAWN and CRT TEARDOWN can wedge the whole guest. OPEN, and it probably subsumes
   several existing apitest quarantine entries** (2026-09-23). Nine quarantined subtests across
   three suites cluster on one theme rather than nine defects: `msvcrt_apitest` `system` /

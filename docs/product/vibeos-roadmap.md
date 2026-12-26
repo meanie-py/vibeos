@@ -2364,14 +2364,24 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the time, no read takes long. In JzOgY0 thread32.exe hung in rung 8 until winlogon ended it after 90 s. Any program
   that keeps the other CPUs busy would do the same.
   Other tests that time out under load may have the same cause.
-  **On arm64 it is worse: the guest stops** (found 2026-12-26 with `usbunplug`, two CPUs, TCG). In
-  `20261226-082931-xLqPpD` and `20261226-084857-h7CstE` the disk came back from the third unplugging, the readers
-  started, and nothing more was printed. The memory image of the second shows CPU 0 in `KiIrqHandler` ->
-  `KiRetireDeviceDpcs` -> USB driver code, interrupts masked, on the stack of a thread it had interrupted in
-  `NtReadFile`; 20 register samples over 9.5 s look the same, while CPU 1 is mostly idle. That loop ends only when the
-  DPC queue is empty, looks at no timers, and with interrupts masked CPU 0 takes no clock interrupt either. The change to
-  `KiRetireDpcList` doesn't reach it. So `KiRetireDeviceDpcs` needs an end after a bounded amount of work, with the rest
-  left to thread context, before `usbunplug` or `usbstorm` can pass on arm64.
+  **On arm64 the guest falls silent for minutes** (2026-12-26, `usbunplug`, two CPUs, TCG, busy host). Three boots each
+  of batch 534 (af9754c36a9) and of usbstor-remove (a9f092a3138), in turn, counters read every 15 s:
+  | Boot | Longest silences | Rounds complete, end |
+  |---|---|---|
+  | 534 `20261226-095239-g03trB` | 176, 157 s | 0; disk not back after 339 s |
+  | 534 `20261226-103328-ux2sDK` | 913 s | 1; 0x1E in `ObfReferenceObject` from `IoQueueWorkItem`, the old unplug fault |
+  | 534 `20261226-112527-gHEzxx` | 338, 149 s | 1; disk not gone after 194 s |
+  | branch `20261226-100608-ECkTTo` | 469, 179 s | 1; time limit |
+  | branch `20261226-105724-8uVbZ9` | 692, 338 s (until the end) | 3; time limit |
+  | branch `20261226-114006-cREHu2` | 331, 295 s (until the end) | 2; time limit |
+
+  In a silence CPU 0 still counts 99 to 100 ticks a second, so it takes its clock interrupts, and queues 3,600 to 4,900 DPCs
+  a second, no more than otherwise. But it stays on the same thread, a timer request is pending in every sample, and
+  a DPC is running in 72 to 96% of them; CPU 1 is mostly idle. arm64 runs these DPCs on the way out of the
+  interrupt (`KiRetireDeviceDpcs`), which by design never looks at timers. `20261226-082931-xLqPpD` (branch) was
+  silent for almost ten minutes until it was ended. Open: why CPU 0 doesn't get back to its thread for so long.
+  Found by reading: `KI_IN_IRQ_EXCEPTION_RETIRE` is one flag for all CPUs, so one CPU can change whether another
+  runs its DPCs with interrupts masked.
   An unplugged USB disk took 36.6 s to go away in `20261226-050041-n2tVZK` (round 4): the hub handled the port
   change only when `Fault32.c` rung 3b had ended.
   **Windows 11 on the same storm** (two CPUs, four threads spinning with `Sleep(0)`, WHPX, one run, busy host,
