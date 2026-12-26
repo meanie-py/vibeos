@@ -135,6 +135,7 @@ pub mod fileid;    // fatprocs.h FatGenerateFileId* macros (were bugcheck stubs)
 pub mod dumpsup;
 pub mod ea;
 pub mod easup;
+pub mod fat_writes; // FAT writes under way, and flushes waiting for them (no C file)
 pub mod fatdata;
 pub mod fatinit;
 pub mod fileinfo;

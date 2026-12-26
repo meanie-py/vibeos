@@ -1290,6 +1290,13 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   **Owner:** research. **Plan:**
   [`immutable-build-artifacts.md`](../engineering/immutable-build-artifacts.md). **Next:** wait for
   the broader caching pass. **Done when:** the four crates are cached, or the user drops this.
+- [ ] **A lane that already runs wide jobs can still hold every CPU slot for a while** *(LOW
+  priority, 2026-12-25)*: the broker's limit per lane (`tools/host-jobs/src/lanes.rs`) bounds what
+  a lane starts while others wait. It takes nothing back, and it leaves no slot idle. In a replay
+  of the 2026-12-25 blockage one lane held 16 slots and got the last two while nobody waited for
+  a moment, and no other lane started a job for 67 s (337 s without the limit).
+  **Owner:** none. **Plan:** this entry. **Next:** replay keeping one slot free for lanes that were
+  busy a moment ago, and weigh the idle slots. **Done when:** that is in, or measured as not worth it.
 
 - [ ] **scan_import_shadows can't judge a cell that an older cell-cache entry restored** *(research, 2026-12-21)*:
   a hit brings back neither the cell's link line nor the archives it read. Since 2026-12-24 a real
@@ -3191,19 +3198,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   is the banked ZwAllocateVirtualMemory failure at line 613 on amd64 and arm64.
   **Owner:** none. **Plan:** this entry. **Next:** charge page-table pages in `ARM3/commit.rs` when a range is reserved. **Done when:** ZwAllocateVirtualMemory line 613 passes on amd64 and arm64.
 
-- **arm64 netprobe: wininet's HTTP fetches stall on a TDI timeout (REGRESSION, open,
-  found 2026-10-11).** netprobe passed on all three arches on 2026-10-04 (c3344edcee7). On
-  master 02f758b050b, arm64 gets through DNS, TCP connect, the root store and the ISRG chain
-  (`error=0x0`), then `[NETSTACK] TDI op timed out - IRP still pending` and `TDI server: LISTEN
-  did not complete 0xc00000b5`, and `[NETPROBE] done` never prints
-  (`/tmp/vibeos-cli/20261011-201305-fesp_tnx-smoke-arm64`). With the 64-commit upstream merge
-  on top it reaches `https ... status 200` and stalls in the 2.4 MB body read, twice in two
-  runs; amd64 and i386 PASS on the same tree. Suspects in the window: arm64 virtio-net going
-  interrupt-driven (4ee0d6a84b3, 10-09) and the SMMU domains for netstack (19c127935ee).
-  Repro: `VIBEOS_PAYLOAD=netprobe ./vibeos-cli build --arch arm64 && ./vibeos-cli smoke
-  --arch arm64 --payload netprobe`.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** rerun the repro on current master, then bisect from c3344edcee7 if it still stalls. **Done when:** arm64 netprobe prints `VERDICT=PASS` in repeated runs.
-
 - **TCP downloads get one packet per round trip. OPEN** (2026-12-25). Every netstack driver sets
   `max_burst_size = Some(1)` (`device.rs`, `e1000.rs`, `gem.rs`, `genet.rs`, `ndisphy.rs`), and smoltcp
   then announces a window of one segment (`iface/packet.rs`), so the other side sends one packet of
@@ -3337,28 +3331,37 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   belongs in win32k, not in msgina's timer.
   **Owner:** rpi-bringup. **Plan:** this entry. **Next:** a window that repaints on a timer on a second
   desktop, then a switch away from it. **Done when:** no pixel of it reaches the screen.
-- **FlushFileBuffers can leave a file's new clusters out of the FAT on the disk (MOSTLY FIXED
-  2026-12-25; about 1 flush in 200 remains in a test made to provoke it).** After a flush that reported
-  success, a file that had grown was longer in its directory entry than its cluster chain on the disk,
-  until the lazy writer came by. A power cut in between cuts the file off, the registry's hives included.
-  Cause: `FatFlushFat` asked Cc for pages that still have a Bcb, and Cc frees a Bcb with its last unpin.
-  Now it flushes the FAT's range.
-  Test: eight threads extend and flush files on FAT12, FAT16 and FAT32 (amd64, one processor), every
-  write is recorded at the virtual disk, and each file is checked there as of the last disk flush.
-  Not whole before the fix: 2539 of 3220, 2994 of 3700, 3840 of 4650. With it, but without its error
-  handling: 8 of 3255, 28 of 4257, 38 of 4026, 14 of 4242, 29 of 4699. As landed: 42 of 3633, 33 of
-  4121, 11 of 4196, 24 of 4682, 24 of 4952, 15 of 4922. (Only the driver as landed was built from
-  master, the other two from the disk repair branch.) A lost FAT entry counts again at every flush of
-  its file: the 149 of 26506 as landed are 33 files. What is missing are FAT entries, in one copy of
-  the FAT or both.
-  Suspected causes, from the code: fastfat takes a sector off `DirtyFatMcb` after writing it, and with
-  it the note of a change made meanwhile; and Cc's lazy writer can write a pinned page between
-  `CcSetDirtyPinnedData` and the change. Then the change is only in memory until the sector is touched again.
-  Also open: a flush reports success when the disk rejects the writes (`MmFlushSegment` drops the
-  error). "Text setup leaves the installed FAT short of a cluster chain" may be the same; not checked.
-  **Owner:** fex. **Plan:** this entry. **Next:** log which of the two causes the missing sectors have,
-  then branch `fat-flush-pins` (fastfat, Cc, Mm). **Done when:** the test finds 0 on 1 and 2 processors,
-  and a rejected write makes the flush fail.
+- **A flush can report success although a page was not written (OPEN; the FAT part is fixed 2026-12-26).**
+  `FlushFileBuffers` left a grown file's new clusters out of the FAT on the disk, so a power cut could cut
+  the file off, the registry's hives included. Four causes. Three were in fastfat and are fixed:
+  `FatFlushFat` asked Cc for pages that still have a Bcb, and Cc frees a Bcb with its last unpin; a
+  sector left `DirtyFatMcb` after its write, and took the note of a change made meanwhile along; a page
+  was marked dirty before the change, so a write in between made it clean again. A flush now also waits
+  for FAT writes that began before it.
+  Test: threads extend and flush files on four FAT volumes (amd64), every write is recorded at the
+  virtual disk, and each file is checked there as of the last disk flush. Incomplete before the last two
+  fixes: 59 of 10232 flushes (1 processor), 49 of 11927 (2 processors), 228 of 12134 (2 processors, 8
+  threads for each volume). After: 0 of 9892, 0 of 9918, 0 of 10428, three runs each.
+  **Open, in Mm:** `MmFlushSegment` skips a page that is being written at that moment, and drops the error
+  when the disk rejects a write. No incomplete file in the test came from it. "Text setup leaves the
+  installed FAT short of a cluster chain" may have had the same cause; not checked.
+  **Owner:** fex. **Next:** branch `fat-flush` (Mm waits for the page and passes errors on), and this test
+  in the repository. **Done when:** a rejected write makes the flush of any file fail, and the test in the
+  repository demands 0.
+- **The kernel's run list loses entries when memory is short (OPEN, found by reading 2026-12-26, not
+  reproduced).** `FsRtlAddBaseMcbEntry` and `FsRtlRemoveBaseMcbEntry` (`fsrtl-rust/src/largemcb.rs`) take
+  runs out first and ignore a failed insert, and report success. Same in the C. fastfat keeps every
+  file's cluster map in such a list and takes a missing run for the start of the volume.
+  **Owner:** fex. **Next:** fastfat refuses such a position (branch `fat-map-gaps`); then the list gets its
+  memory before it removes anything and reports the failure, and fastfat checks for it where a file grows.
+  **Done when:** a host test that lets every allocation fail in turn finds the list unchanged or complete.
+- **A failed disk write can trip an assert in classpnp (OPEN, found 2026-12-26).** `xferpkt.rs:1276`: a
+  finished packet's sense buffer is not its own. Seen only with 2 processors, after a test host had begun
+  to reject writes. Comes with the FAT driver from before the flush fix (2 of 3 runs) as well as with
+  the fixed one (2 of 9). Suspected, from the code: scsiport swaps the pointer for its own and
+  restores it from `SaveSenseRequest`, which two requests may share for a moment.
+  **Owner:** fex. **Next:** log which packet the pointer belongs to. **Done when:** the cause is shown and
+  30 runs with rejected writes have no assert.
 - **A dirty disk is checked at boot, but not repaired (OPEN, found 2026-12-24).** BootExecute is
   `autocheck autochk *`. A clean FAT volume adds no measurable time; a dirty one is read whole and
   reported on, and nothing on it is changed (fresh install, 1685 files: about 4 s). Volumes that are

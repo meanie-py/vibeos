@@ -30,7 +30,7 @@ extern "system" {
 }
 
 const STATUS_SUCCESS: NTSTATUS = 0;
-const STATUS_UNEXPECTED_IO_ERROR: NTSTATUS = 0xC00000E9u32 as i32;
+pub(crate) const STATUS_UNEXPECTED_IO_ERROR: NTSTATUS = 0xC00000E9u32 as i32;
 
 /// `_SEH2_TRY { body } _SEH2_EXCEPT( FatExceptionFilter( IrpContext,
 /// _SEH2_GetExceptionInformation() ) )`. `irp_context` points at the caller's
