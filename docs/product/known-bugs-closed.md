@@ -2,6 +2,41 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **Unplugging a USB disk while it is read crashes or hangs the guest. FIXED 2026-12-26 (smp-bringup, branch usbstor-remove).**
+  Payload `usbunplug`, amd64-bios, two CPUs: four readers on each of two USB disks, one of which is unplugged and
+  plugged in again eight times.
+  | Before (commit) | Run | Rounds survived | End |
+  |---|---|---|---|
+  | 532 | `20261226-035901-jO9HDj` | 8 | passed |
+  | 532 | `20261226-040602-e1ObB8` | 2 | hang |
+  | 532 | `20261226-043952-hmaJrH` | 1 | hang, one reader never came back |
+  | 532 | `20261226-041144-Q1gT6Z` | 0 | 0x1E in `ObfReferenceObject` |
+  | 532 | `20261226-041332-Ex4gni` | 1 | a disk stopped: the usbport list fault that 255177fe908 fixed, not this one |
+  | 0accb3fc0a3 | `20261226-023614-ALSkgL` | 2 | 0x1E, usbstor+0x23F6E (`queue_next_request`) |
+  | ab64fc9ab00 | `20261226-021928-x1Wt0F` | 1 | 0xA, ntkrnlmp+0x2742C (`ObfReferenceObject` from `IoQueueWorkItem`) |
+  | ab64fc9ab00 | `20261226-022109-vcpjE8` | 3 | 0x1E, usbstor+0x23F6E |
+
+  **Cause of the crashes:** `PiIrpSendRemoveCheckVpb` sends a disk's removal to the volume mounted on the disk. For
+  an open `\\.\PhysicalDriveN` that is a RAW volume, and RAW had no PnP handler. So classpnp never heard of the
+  removal and went on sending requests to a usbstor device that was being deleted, which gives both addresses
+  above. The two hangs were not traced on their own; neither came back in the nine boots
+  below. RAW now passes the requests on (fa108f41b1b). With that commit alone, three boots passed
+  (`20261226-045517-LJQQdV`, `20261226-045905-lwz2Bi`, `20261226-050041-n2tVZK`) and one crashed in
+  round 7 at ntkrnlmp+0xD8C53 (`IopFreeDeviceNode`, `20261226-045318-1TI3Pm`): an open handle keeps the disk's
+  device node alive after its parent's, and the parent pointer dangled (c48fc4ef032).
+  Fixed with it: usbstor's removal waits for each request's last use of the device (c0cd0c7cdc1); usbstor runs one request at a
+  time and completes each once (1895ed1273e); a walk through the device tree holds its nodes (907d018812b).
+  **Cancelled requests on a USB disk** (kmtest `IoUsbStorCancel`, payload `kmtest-usbcancel`; `usbcancel` for programs) had three faults:
+  usbport looked for the request past its last table (c8c312308f2, before: `20261226-052929-E56xFM`);
+  usbstor took the disk's PDO for the FDO, so its count of pending requests never went down and the disk
+  stopped answering (fc6cde4089a, before: `20261226-054134-Zd0Ssk`, `20261226-054547-KUMzv0`; 19,878 counted and
+  3 on the list in the memory image of `20261226-055402-ezSqP2`), and usbport did the same with a lock (4f1f1991d86, found by reading).
+  **After:** on 9262244f1f8, eight boots in a row with two CPUs and one with four passed all eight rounds, and classpnp got
+  its removal in each of the 72: `20261226-074607-LL5eT7`, `20261226-074933-FO30jK`, `20261226-075403-leHT9G`,
+  `20261226-075840-vXrlth`, `20261226-080341-uAn0d2`, `20261226-080655-HxlzEV`, `20261226-080827-ok5gSj`,
+  `20261226-081006-rvf0fh`; four CPUs `20261226-082114-DHsgDw`. Cancel test 17 of 17 on 3ccf11e6478 (`20261226-064625-Qg79He`), `usbcancel`
+  passed (`20261226-064225-Xfe4P3`: 33,576 reads, none lost or wrong). `usbremove` (unplugged idle, and with a FAT volume mounted) passed on 244e8e0c595
+  (`20261226-071608-NnZ3YI`). Ejecting is a separate open entry in the roadmap.
 - **Process SPAWN and CRT TEARDOWN can wedge the whole guest. OPEN, and it probably subsumes
   several existing apitest quarantine entries** (2026-09-23). Nine quarantined subtests across
   three suites cluster on one theme rather than nine defects: `msvcrt_apitest` `system` /
