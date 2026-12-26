@@ -3403,13 +3403,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** fex. **Next:** branch `fat-flush` (Mm waits for the page and passes errors on), and this test
   in the repository. **Done when:** a rejected write makes the flush of any file fail, and the test in the
   repository demands 0.
-- **The kernel's run list loses entries when memory is short (OPEN, found by reading 2026-12-26, not
-  reproduced).** `FsRtlAddBaseMcbEntry` and `FsRtlRemoveBaseMcbEntry` (`fsrtl-rust/src/largemcb.rs`) take
-  runs out first and ignore a failed insert, and report success. Same in the C. fastfat keeps every
-  file's cluster map in such a list and takes a missing run for the start of the volume.
-  **Owner:** fex. **Next:** fastfat refuses such a position (branch `fat-map-gaps`); then the list gets its
-  memory before it removes anything and reports the failure, and fastfat checks for it where a file grows.
-  **Done when:** a host test that lets every allocation fail in turn finds the list unchanged or complete.
+- **On arm64, each ended thread of a 32-bit program keeps about 1.1 MB (OPEN, found 2026-12-26; owner:
+  fex).** Seven blocks stay per thread, 1.13 MB committed and 1.2 GB reserved, whether it returned or was
+  terminated; after 100 threads free commit fell from 149,856 K to 33,596 K (payload thrloss, run
+  `20261226-082922-m24gWB-smoke-arm64`; Windows 11 keeps nothing after a normal end). Cause, from
+  reading: FEX frees a thread's memory in `BTCpuThreadTerm`, and our wow64 never looks that function up or
+  calls it. The two 1 MB blocks are the thread's stacks, which have nothing to do with FEX: on
+  amd64 a 32-bit thread's stack stays too (conformance). **Next:** wow64 calls `BTCpuThreadTerm` before it ends
+  a thread of its own process. **Done when:** thrloss keeps nothing per thread after a normal end on arm64.
+  Until this is fixed, the payload `ssekeep` stops on arm64 before these lines, which have never been
+  graded there (run `20261226-043349-3uyLON`): suspend and resume; x87 word after a changing APC; x87
+  word after a changing callback; MXCSR after a changing APC; MXCSR after a changing callback; control
+  words, APC; control words, sent message; control words, kernel callback; control words, callback
+  after a wait. Run them as part of the fix: `tools/payloads/ssekeep/build.sh`, then
+  `VIBEOS_FEX=1 VIBEOS_PAYLOAD=ssekeep ./vibeos-cli build --arch arm64` and
+  `./vibeos-cli smoke --arch arm64 --payload ssekeep`.
 - **A failed disk write can trip an assert in classpnp (OPEN, found 2026-12-26).** `xferpkt.rs:1276`: a
   finished packet's sense buffer is not its own. Seen only with 2 processors, after a test host had begun
   to reject writes. Comes with the FAT driver from before the flush fix (2 of 3 runs) as well as with

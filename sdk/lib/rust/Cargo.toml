@@ -695,6 +695,8 @@ members = [
     "varargs-rust",
     "drvtrace-shim",
     "scsi-sense",
+    "fsrtl-mcb-test",
+    "fsrtl-mcb-test/kernel",
     "winetrace-shim",
     "classpnp-rust",
     "disk-rust",
