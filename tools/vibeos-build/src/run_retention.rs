@@ -37,6 +37,8 @@ use std::sync::OnceLock;
 pub const DEFAULT_MAX_AGE_DAYS: f64 = 3.0;
 /// How long a passed run keeps the disk images it was not asked to keep.
 pub const IMAGE_HOURS: f64 = 24.0;
+/// A finished build's request records are packed into one file after this.
+pub const RECORD_HOURS: f64 = 24.0;
 /// How long a run keeps the disks somebody asked it to keep, and itself with them.
 pub const KEPT_DISK_DAYS: f64 = 14.0;
 /// What a run that lost its images says, in its output and its summary.json.
@@ -154,6 +156,33 @@ pub fn run_images(run: &Path) -> Vec<(PathBuf, u64)> {
     if real_dir(run).is_some() {
         walk(run, &mut found);
     }
+    found.sort();
+    found
+}
+/// The folders of request records of builds that have ended, in this run or in a gate's lanes.
+fn record_dirs(run: &Path) -> Vec<(PathBuf, u64)> {
+    fn walk(dir: &Path, depth: u32, found: &mut Vec<(PathBuf, u64)>) {
+        for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = e.path();
+            if real_dir(&path).is_none() {
+                continue;
+            }
+            if dir.file_name().is_some_and(|n| n == "artifact-supervisor") {
+                let records = path.join("activity");
+                let ended = summary_of(&path).is_some_and(|v| v["finished_ns"].is_number());
+                if ended && real_dir(&records).is_some() {
+                    // In blocks: most of these files are far smaller than what they take.
+                    let files = fs::read_dir(&records).into_iter().flatten().flatten();
+                    let size = files.filter_map(|e| e.metadata().ok()).map(|m| std::os::unix::fs::MetadataExt::blocks(&m) * 512).sum();
+                    found.push((records, size));
+                }
+            } else if depth > 0 {
+                walk(&path, depth - 1, found);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(run, 3, &mut found);
     found.sort();
     found
 }
@@ -585,6 +614,7 @@ pub fn dispatch_plan(a: &Value) -> Result<Value> {
     let mut kept: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
     let mut delete = Vec::new();
     let mut images = Vec::new();
+    let mut records = Vec::new();
     let mut staying = Vec::new();
     for (r, why) in decide(&runs, now, days) {
         match why {
@@ -595,6 +625,10 @@ pub fn dispatch_plan(a: &Value) -> Result<Value> {
                     if size > 0 {
                         images.push(json!([r.path, size]));
                     }
+                }
+                // Packing loses nothing, so runs that a note names are packed too.
+                if a["scraps"] == true && !r.live && !r.pinned && now - r.newest_mtime >= RECORD_HOURS * 3600.0 {
+                    records.extend(record_dirs(&r.path).into_iter().map(|(p, size)| json!([p, size])));
                 }
                 let k = kept.entry(w).or_default();
                 k.0 += 1;
@@ -624,6 +658,7 @@ pub fn dispatch_plan(a: &Value) -> Result<Value> {
     });
     // Asked for by `prune --runs` alone: a budget run and the Python door take runs only.
     if a["scraps"] == true {
+        plan["records"] = json!(records);
         plan["commands"] = json!(old_commands(&root, now, days, &asked.union(&named).cloned().collect()));
         // Not `named`: a listing of /tmp among the notes would keep every one of them.
         plan["temps"] = json!(test_temps(&tmp, &proc_root, uid, now, &asked));
@@ -988,5 +1023,34 @@ mod tests {
         let v: Value = serde_json::from_str(&fs::read_to_string(&summary).unwrap()).unwrap();
         assert_eq!((&v["verdict"], &v["images"]), (&json!("OK"), &json!(IMAGES_REMOVED)));
         assert_eq!(due(25.0), [warned]);
+    }
+    #[test]
+    fn request_records_are_packed_a_day_after_the_build_ended() {
+        let t = tempfile::tempdir().unwrap();
+        let runs = t.path().join("runs");
+        let make = |name: &str, summary: Value, finished: Value| -> PathBuf {
+            let supervisor = runs.join(name).join("artifact-supervisor/artifact-supervisor-x");
+            fs::create_dir_all(supervisor.join("activity")).unwrap();
+            fs::write(supervisor.join("activity/1.json"), "{}").unwrap();
+            fs::write(supervisor.join("summary.json"), json!({"finished_ns": finished}).to_string()).unwrap();
+            fs::write(runs.join(name).join("summary.json"), summary.to_string()).unwrap();
+            supervisor.join("activity")
+        };
+        let red = make("20261220-100000-aaaaaa-build-amd64", json!({"verdict": "FAIL"}), json!(5));
+        make("20261220-100001-bbbbbb-build-amd64", json!({"verdict": "FAIL"}), json!(null));
+        make("20261220-100002-cccccc-build-amd64", json!({"incomplete": true, "pid": 42}), json!(5));
+        let pinned = make("20261220-100003-dddddd-build-amd64", json!({"verdict": "OK"}), json!(5));
+        fs::write(pinned.ancestors().nth(3).unwrap().join(".pin"), "").unwrap();
+        let proc_root = t.path().join("proc");
+        fs::create_dir_all(proc_root.join("42")).unwrap();
+        let due = |hours: f64, scraps: bool| -> Value {
+            let at = crate::trim::now() + hours * 3600.0;
+            let tmp = t.path().join("tmp");
+            dispatch_plan(&json!({"named_in":[],"root":runs,"now":at,"proc_root":proc_root,"scraps":scraps,"tmp":tmp})).unwrap()["records"].clone()
+        };
+        assert_eq!(due(23.0, true), json!([]));
+        assert_eq!(due(25.0, false), json!(null), "the budget run takes runs only");
+        let found = due(25.0, true);
+        assert_eq!((found.as_array().unwrap().len(), &found[0][0]), (1, &json!(red)));
     }
 }

@@ -368,6 +368,30 @@ fn delete_images(f: &Fleet, root: &Path, runs: &[(PathBuf, u64)]) -> Option<(u64
     Some((freed, failures))
 }
 
+/// Packs the request records of finished builds (`condense_records`), under the same guards.
+fn pack_records(f: &Fleet, root: &Path, dirs: &[(PathBuf, u64)]) -> Option<(u64, usize)> {
+    let (mut freed, mut failures) = (0u64, 0usize);
+    for (d, _) in dirs {
+        if f.kill_switch() {
+            println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
+            return None;
+        }
+        let packed = if d.starts_with(root) && resolve(d) == resolve(root).join(d.strip_prefix(root).unwrap_or(d)) {
+            crate::condense_records::condense(d)
+        } else {
+            Err(std::io::Error::other(format!("not under {}", root.display())))
+        };
+        match packed {
+            Ok(bytes) => freed += bytes,
+            Err(e) => {
+                failures += 1;
+                println!("  FAILED {}: {e}", d.display());
+            }
+        }
+    }
+    Some((freed, failures))
+}
+
 /// Where the notes are whose runs stay: this tree's docs with the roadmap, and what the lanes keep.
 fn notes(f: &Fleet) -> Vec<PathBuf> {
     let home = PathBuf::from(f.env.get("HOME").cloned().unwrap_or_default());
@@ -424,7 +448,11 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
         println!("  {mark} {}  {:5} passed runs' disk images (their logs stay)", fmt_size(images.iter().map(|(_, s)| s).sum()), images.len());
     }
     let (commands, temps, logs) = (planned(&plan, "commands"), planned(&plan, "temps"), planned(&plan, "logs"));
+    let records = planned(&plan, "records");
     let sum = |l: &[(PathBuf, u64)]| fmt_size(l.iter().map(|(_, s)| s).sum());
+    if !records.is_empty() {
+        println!("  {} {}  {:5} finished builds' request records, into one packed file each", if apply { "PACK  " } else { "would pack" }, sum(&records), records.len());
+    }
     if !commands.is_empty() {
         println!("  {mark} {}  {:5} outputs of commands outside a run (passed 3 days, others 14)", sum(&commands), commands.len());
     }
@@ -435,7 +463,7 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
         println!("  {} {}  {} (kept once, as .previous)", if apply { "ROTATE" } else { "would rotate" }, fmt_size(*size), log.display());
     }
     let list = root.join(if apply { "prune-runs-applied.txt" } else { "prune-runs-planned.txt" });
-    let lines: String = [("run", &delete), ("images", &images), ("command", &commands), ("test folder", &temps), ("log", &logs)]
+    let lines: String = [("run", &delete), ("images", &images), ("command", &commands), ("test folder", &temps), ("log", &logs), ("pack", &records)]
         .iter()
         .flat_map(|(what, l)| l.iter().map(move |(p, size)| format!("{what}\t{size}\t{}\n", p.display())))
         .collect();
@@ -461,6 +489,9 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     let Some((temp_bytes, temp_failures)) = delete_scraps(f, &tmp, &temps) else {
         return Ok(2);
     };
+    let Some((record_bytes, record_failures)) = pack_records(f, &root, &records) else {
+        return Ok(2);
+    };
     let (mut log_bytes, mut log_failures) = (0, 0);
     for (log, _) in &logs {
         match vibeos_build::run_retention::rotate_command_log(log) {
@@ -471,10 +502,10 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
             }
         }
     }
-    println!("\n  freed {} ({} runs, the disk images of {} more, {} command outputs, {} test folders).",
-        fmt_size(freed + image_bytes + command_bytes + temp_bytes + log_bytes), delete.len() - failures, images.len(),
-        commands.len() - command_failures, temps.len() - temp_failures);
-    Ok(u8::from(failures + image_failures + command_failures + temp_failures + log_failures > 0))
+    println!("\n  freed {} ({} runs, the disk images of {} more, {} command outputs, {} test folders, {} builds' records packed).",
+        fmt_size(freed + image_bytes + command_bytes + temp_bytes + record_bytes + log_bytes), delete.len() - failures, images.len(),
+        commands.len() - command_failures, temps.len() - temp_failures, records.len() - record_failures);
+    Ok(u8::from(failures + image_failures + command_failures + temp_failures + record_failures + log_failures > 0))
 }
 
 /// The trim plan of every worktree that has one, and how many could not be planned. A tree
