@@ -45,8 +45,8 @@ local address object bound to the destination port, and both cases now pass.
 what upstream has and we don't, for this file, `upstream-sync-merged-oracle-*.md`,
 `upstream-sync-merge-decisions.md` and `upstream-sync-phase4-review-queue.md`. The table below
 keeps its verdicts of September. Since ported: AcceptEx (rows 20-25), serial surprise removal
-(31), `PathIsSlowW` (34, 35), the `DAD_*` functions (36), Win+<n> (37, 38; in the code, not yet
-tried in the guest); from the other files the arbiter library, the search path mode, netcfgx's
+(31), `PathIsSlowW` (34, 35), the `DAD_*` functions (36), Win+<n> (37, 38; tried on the
+amd64 desktop); from the other files the arbiter library, the search path mode, netcfgx's
 notify object, `DetachedProgram`, the computer name `*` and job objects. Open:
 
 | What | Size | Suggestion | Owner |
