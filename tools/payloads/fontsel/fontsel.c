@@ -204,7 +204,8 @@ int main(void)
     /* The first boot's "Please wait... Installing devices" box would cover the dialog. */
     for (int i = 0; i < 360 && wait_box_up(); i++)
         Sleep(500);
-    SAY("install box %s\n", wait_box_up() ? "still up" : "gone");
+    /* "Not up" isn't "gone": on a live CD setup often opens the box only after this line. */
+    SAY("install box %s\n", wait_box_up() ? "still up" : "not up now");
     where_am_i();
 
     DLGTEMPLATE *t = (DLGTEMPLATE *)buf;
@@ -265,9 +266,9 @@ int main(void)
         ReleaseDC(NULL, sdc);
         paint_evidence(bmp, w, h);
         SAY("shot legacy-dialog\n");
-        /* Hold it well past the marker, repainting: the arm64 host captured a 3 s window
-         * after it had closed. */
-        until = GetTickCount() + 10000;
+        /* Hold it, repainting, for longer than the harness waits after the boot marker (30 s on
+         * arm64) before it reads the line above and takes the picture. */
+        until = GetTickCount() + 45000;
         while ((LONG)(until - GetTickCount()) > 0) {
             while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE))
                 DispatchMessageW(&msg);

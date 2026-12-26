@@ -182,10 +182,11 @@ struct Observer<'a> {
     taken: usize,
     samples: usize,
     driven: bool,
+    late: bool,
 }
 impl Observer<'_> {
     fn output(&mut self, h: &mut dyn Host, text: &str) -> Result<()> {
-        self.taken = take_shots(h, self.args, text, self.taken)?;
+        self.taken = take_shots(h, self.args, text, self.taken, self.late)?;
         // `drive_on`: a payload that needs real device input prints `marker` when it is ready
         // for it, and gets `steps` once.
         let on = &self.args["drive_on"];
@@ -290,28 +291,56 @@ fn drain(h: &mut dyn Host, a: &Value, mut observer: Option<&mut Observer<'_>>) -
     };
     Ok(json!({"output":out,"reason":reason}))
 }
-fn take_shots(h: &mut dyn Host, a: &Value, text: &str, mut taken: usize) -> Result<usize> {
-    let prefix = s(a, "prefix");
+/// The file stem of each picture `text` asks for, in order: `shot-01-<name>`.
+pub(crate) fn shot_names(prefix: &str, text: &str) -> Result<Vec<String>> {
     if prefix.is_empty() {
-        return Ok(taken);
+        return Ok(Vec::new());
     }
     let re = regex::Regex::new(&format!(
         r"{}([A-Za-z0-9_.\-]+)\r?\n",
         regex::escape(prefix)
     ))?;
-    for cap in re.captures_iter(text).skip(taken) {
+    let names = re.captures_iter(text).enumerate();
+    Ok(names
+        .map(|(i, cap)| format!("shot-{:02}-{}", i + 1, &cap[1]))
+        .collect())
+}
+/// `late`: the lines came while the harness still waited for the boot. The VM takes those pictures
+/// during its settle (vm.rs `settle_with_shots`), so they lie here already. One that doesn't is
+/// taken now, up to 30 s late, and its name says so: a dialog that had closed by then was filed as
+/// a window-order bug (fontsel on arm64, 2026-12-05).
+fn take_shots(
+    h: &mut dyn Host,
+    a: &Value,
+    text: &str,
+    mut taken: usize,
+    late: bool,
+) -> Result<usize> {
+    for name in shot_names(s(a, "prefix"), text)?.into_iter().skip(taken) {
         taken += 1;
-        let name = &cap[1];
-        let ppm = Path::new(s(a, "artifact_dir")).join(format!("shot-{taken:02}-{name}.ppm"));
+        let mut ppm = Path::new(s(a, "artifact_dir")).join(format!("{name}.ppm"));
+        let on_time = !late || ppm.is_file();
+        if !on_time {
+            ppm = ppm.with_file_name(format!("{name}-late.ppm"));
+        }
         let png = ppm.with_extension("png");
         let capture = (|| -> Result<()> {
-            shot(h, &ppm)?;
+            if !ppm.is_file() {
+                shot(h, &ppm)?;
+            }
             crate::screenshot::convert(&ppm, &png)?;
             fs::remove_file(&ppm)?;
             Ok(())
         })();
         match capture {
-            Ok(()) => say(h, format!("[payload] screenshot {}", png.display()))?,
+            Ok(()) if on_time => say(h, format!("[payload] screenshot {}", png.display()))?,
+            Ok(()) => say(
+                h,
+                format!(
+                    "[payload] screenshot {} is LATE: the guest asked during the boot wait, so it may show something else",
+                    png.display()
+                ),
+            )?,
             Err(e) => say(h, format!("[payload] screenshot {name} FAILED: {e}"))?,
         }
     }
@@ -408,8 +437,10 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
         taken: 0,
         samples: 0,
         driven: false,
+        late: true,
     };
     observer.output(h, &out)?;
+    observer.late = false;
     // `progress_stall_secs` arms the progress watchdog in `drain`; the progress line defaults
     // to the launch marker's tag ("[APPSTORM] " for "[APPSTORM] done").
     let stall = number(t, "progress_stall_secs", 0.)?;
@@ -1358,7 +1389,8 @@ pub fn dispatch(root: &Path, r: &Value, h: &mut dyn Host) -> Result<Value> {
             h,
             a,
             s(a, "output"),
-            a["taken"].as_u64().unwrap_or(0) as usize
+            a["taken"].as_u64().unwrap_or(0) as usize,
+            a["late"] == true
         )?)),
         "payload_sample" => Ok(json!(sample_silence(
             h,
@@ -1809,6 +1841,32 @@ mod tests {
         assert_eq!(events[0][1]["data"], json!({"axis":"y","value":-3}));
         assert_eq!(events[2][0]["data"], json!({"button":"left","down":false}));
         assert!(sent(&["[RAW] done\n"]).is_empty(), "never ready, never driven");
+    }
+    #[test]
+    fn a_picture_asked_for_during_the_boot_wait_is_named_late() {
+        let spec = json!({"test":{"launch_marker":"[X] done","launch_drain_secs":30.,"shot_prefix":"[X] shot "}});
+        let mut host = Script::new(1., &["[X] shot b\n", "[X] done\n"]);
+        let a = json!({"spec":spec,"arch":"arm64","name":"x","boot_output":"[X] shot a\n",
+                       "artifact_dir":"/nonexistent","callback_clock":true});
+        launch(Path::new("."), &mut host, &a).unwrap();
+        let shots = host
+            .calls
+            .iter()
+            .filter(|(op, _)| op == "payload_screendump");
+        let names: Vec<_> = shots
+            .map(|(_, a)| s(a, "path").rsplit('/').next().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, ["shot-01-a-late.ppm", "shot-02-b.ppm"]);
+
+        // Taken by the VM during its settle: it isn't taken again, and it isn't late.
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("shot-01-a.ppm"), b"P6\n1 1\n255\nabc").unwrap();
+        let mut host = Script::new(1., &["[X] done\n"]);
+        let mut a = a;
+        a["artifact_dir"] = json!(dir.path());
+        launch(Path::new("."), &mut host, &a).unwrap();
+        assert!(host.calls.iter().all(|(op, _)| op != "payload_screendump"));
+        assert!(dir.path().join("shot-01-a.png").is_file());
     }
     #[test]
     fn a_payload_that_stops_progressing_fails_fast_though_the_guest_keeps_talking() {

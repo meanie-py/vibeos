@@ -2613,14 +2613,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   capture path reads a stale surface. Owed: tell those apart by painting on the screen DC,
   as the fontsel probe now does, on x86.
   **Owner:** none. **Plan:** this entry. **Next:** paint on the screen DC on x86 and compare it with the capture. **Done when:** x86 captures after first boot match what `EnumWindows` reports.
-- **A visible topmost dialog from a Startup-launched process never reaches the screen (OPEN,
-  found 2026-12-05 by research, `fontsel` on arm64).** `CreateDialogIndirectParamW`, then
-  `SetWindowPos(HWND_TOPMOST)`, `ShowWindow` twice and `SetForegroundWindow`: the dialog
-  reports visible, not iconic, at (232,200)-(568,371), and was foreground at first. But the
-  screenshot shows Notepad, inactive, drawn over it, and by the shot the foreground had moved
-  to another window (`20261205-001759-JHRnRp`). Owed: z-order and foreground handling in
-  win32k for TOPMOST popups.
-  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** trace z-order and foreground changes for the fontsel dialog in win32k. **Done when:** a capture shows the topmost dialog above Notepad.
+- **A topmost dialog seemed to be missing from the screen (CLOSED, not a window bug, 2026-12-26,
+  rpi-bringup; found 2026-12-05 by research, `fontsel` on arm64).** The picture was taken after the dialog had
+  closed. The harness reads the guest's output only after the boot wait, 30 s on arm64, and `fontsel` held
+  its dialog for 10 s: in `20261226-041935-bkIvGA` the `cmd.exe` in the picture was started after
+  `[FONTSEL] done`. Such a picture now has `-late` in its name, and `fontsel` holds the dialog for 45 s. The
+  `topmost` payload checks the window order itself, with dialogs, windows and consoles: 96 of 96 on Windows 11
+  (`20261226-043141-ZwBzoY`), arm64 (`20261226-045021-PJUxar`) and amd64 (`20261226-050354-f5WCEP`).
 - **`WM_PRINT` with PRF_NONCLIENT|PRF_CHILDREN draws only a blank client background (OPEN,
   found 2026-12-05 by research).** Printing that dialog into a bitmap gave a grey client
   area: no caption, no frame and no controls (arm64 `20261205-003124-x0tc6p`, top-left of

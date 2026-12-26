@@ -175,6 +175,7 @@ class ArchConfig:
     min_boot_bytes: int
     desktop_settle_seconds: float
     hang_silence_seconds: float
+    shot_prefixes: list[str] = []
     required_milestones: list[str]
     _variant = "arm64"
     temp_disk = True
@@ -214,6 +215,7 @@ class ArchConfig:
                     "qmp_timeout",
                     "min_boot_bytes",
                     "desktop_settle_seconds",
+                    "shot_prefixes",
                     "hang_silence_seconds",
                     "required_milestones",
                 )
