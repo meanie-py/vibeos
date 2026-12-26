@@ -2279,7 +2279,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (`20261225-120211-gsUW5D`, `20261225-120211-jyNDMq`). **Owner:** rpi-bringup. **Plan:** this entry. **Next:** two pairs
   of usbstorm runs on a quiet machine (`--arch amd64-bios --smp 2`). **Done when:** they show whether the
   logon changes its result.
-- **Eight modrun cases that fail on master with no entry of their own (OPEN, found 2026-12-24,
+- **Modrun cases that fail on master with no entry of their own (OPEN, found 2026-12-24,
   rpi-bringup).** Seen while the live CD's logon default was compared, so none depends on it: they fail
   the same with and without a logon. Runs: amd64 `20261224-052241-syV0hg` and `20261224-054152-mnWTxr`,
   arm64 `20261224-085320-fCmfkE` and `20261224-090712-mDIdS8`. No cause has been looked for,
@@ -2298,9 +2298,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     check whether the arm64 run gets a formatted `C:` at all.
   - `setuplib.probe`: "system set" where the C says "system none".
   - `wintrust.probe`: a link with an unknown tag decodes; in the C it fails with 234.
-  Closed since: `mediabtns.*` and `d3d9.device-invalid` pass on 63330374310 (amd64
-  `20261226-004847-e3q4FW`).
-  **Owner:** none. **Plan:** this entry.
+  *arm64 half still open:* `mediabtns.middle`, `.balance`, `.ceiling`, `.silence` (fixed by 8cf0df183c2)
+  and `d3d9.device-invalid` (fixed by 8ed9336fccb) pass on amd64 (63330374310, `20261226-004847-e3q4FW`)
+  and have not been run again on arm64.
+  **Owner:** none, except those: upstream-sync, for the arm64 run. **Plan:** this entry.
   **Done when:** each case passes or has an entry with its cause.
 - **Volume Control: does an open window follow the volume keys, and do its lines have names (OPEN,
   2026-12-26, upstream-sync).** Both are in place and wait for a look at a live desktop with an AC97.
