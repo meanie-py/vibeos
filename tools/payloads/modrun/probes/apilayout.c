@@ -17,8 +17,8 @@
 
 static void values(BOOL unicode)
 {
-    static const WCHAR *const names[3] = { L"one", L"two", L"three" };
-    static const char *const names_a[3] = { "one", "two", "three" };
+    static const WCHAR *const names[3] = { L"three", L"one", L"two" };
+    static const char *const names_a[3] = { "three", "one", "two" };
     static const BYTE bin[5] = { 1, 2, 3, 4, 5 };
     BYTE list[3 * 32 + 8], buf[64];
     DWORD d = 0x11223344, total = sizeof(buf);
