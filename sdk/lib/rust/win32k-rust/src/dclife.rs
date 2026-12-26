@@ -1,5 +1,5 @@
 use crate::dcselect::{
-    DC_vSelectFillBrush, DC_vSelectLineBrush, DC_vSelectPalette, DC_vSelectSurface,
+    DC_vSelectColorSpace, DC_vSelectFillBrush, DC_vSelectLineBrush, DC_vSelectPalette, DC_vSelectSurface,
 };
 use core::ffi::c_void;
 use ntkrnl_sys::ddk::RtlEqualUnicodeString;
@@ -690,6 +690,7 @@ pub unsafe extern "system" fn DC_vCleanup(ObjectBody: PVOID) {
     DC_vSelectFillBrush(pdc, core::ptr::null_mut());
     DC_vSelectLineBrush(pdc, core::ptr::null_mut());
     DC_vSelectPalette(pdc, core::ptr::null_mut());
+    DC_vSelectColorSpace(pdc, core::ptr::null_mut());
 
     EBRUSHOBJ_vCleanup(core::ptr::addr_of_mut!((*pdc).eboFill));
     EBRUSHOBJ_vCleanup(core::ptr::addr_of_mut!((*pdc).eboLine));

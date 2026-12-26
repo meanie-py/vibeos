@@ -31,6 +31,10 @@ pub(crate) unsafe fn DC_vSelectLineBrush(pdc: PDC, pbrLine: PBRUSH) {
     replace(&mut (*pdc).dclevel.pbrLine, pbrLine);
 }
 
+pub(crate) unsafe fn DC_vSelectColorSpace(pdc: PDC, pcs: PCOLORSPACE) {
+    replace(&mut (*pdc).dclevel.pColorSpace, pcs as _);
+}
+
 pub(crate) unsafe fn DC_vSelectSurface(pdc: PDC, psurfNew: PSURFACE) {
     let psurfOld = (*pdc).dclevel.pSurface;
     if !psurfOld.is_null() {

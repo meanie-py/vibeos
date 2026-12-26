@@ -1,5 +1,5 @@
 use crate::dcselect::{
-    release_bitmap, DC_vSelectFillBrush, DC_vSelectLineBrush, DC_vSelectPalette, DC_vSelectSurface,
+    release_bitmap, DC_vSelectColorSpace, DC_vSelectFillBrush, DC_vSelectLineBrush, DC_vSelectPalette, DC_vSelectSurface,
 };
 use win32k_sys::win32k::*;
 
@@ -18,7 +18,7 @@ unsafe extern "fastcall" fn DC_vCopyState(pdcSrc: PDC, pdcDst: PDC, To: BOOL) {
 
     (*(*pdcDst).pdcattr).ulDirty_ |= (DIRTY_FILL | DIRTY_LINE | DIRTY_TEXT | DIRTY_BACKGROUND | DIRTY_CHARSET | DC_ICM_NOT_CALIBRATED | DC_ICM_NOT_SET) as u32;
 
-    (*pdcDst).dclevel.pColorSpace = (*pdcSrc).dclevel.pColorSpace;
+    DC_vSelectColorSpace(pdcDst, (*pdcSrc).dclevel.pColorSpace as _);
     (*pdcDst).dclevel.laPath = (*pdcSrc).dclevel.laPath;
     (*pdcDst).dclevel.ca = (*pdcSrc).dclevel.ca;
     (*pdcDst).dclevel.mxWorldToDevice = (*pdcSrc).dclevel.mxWorldToDevice;
@@ -60,7 +60,7 @@ unsafe extern "C" fn DC_vCopyState(pdcSrc: PDC, pdcDst: PDC, To: BOOL) {
 
     (*(*pdcDst).pdcattr).ulDirty_ |= (DIRTY_FILL | DIRTY_LINE | DIRTY_TEXT | DIRTY_BACKGROUND | DIRTY_CHARSET | DC_ICM_NOT_CALIBRATED | DC_ICM_NOT_SET) as u32;
 
-    (*pdcDst).dclevel.pColorSpace = (*pdcSrc).dclevel.pColorSpace;
+    DC_vSelectColorSpace(pdcDst, (*pdcSrc).dclevel.pColorSpace as _);
     (*pdcDst).dclevel.laPath = (*pdcSrc).dclevel.laPath;
     (*pdcDst).dclevel.ca = (*pdcSrc).dclevel.ca;
     (*pdcDst).dclevel.mxWorldToDevice = (*pdcSrc).dclevel.mxWorldToDevice;

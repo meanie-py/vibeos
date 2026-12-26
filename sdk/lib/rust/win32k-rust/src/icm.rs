@@ -253,15 +253,12 @@ pub unsafe extern "system" fn NtGdiSetColorSpace(hdc: HDC, hColorSpace: HCOLORSP
 
     let pCS: PCOLORSPACE = COLORSPACEOBJ_LockCS(hColorSpace);
     if pCS.is_null() {
+        DC_UnlockDc(pDC);
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }
 
-    if !(*pDC).dclevel.pColorSpace.is_null() {
-        GDIOBJ_vDereferenceObject((*pDC).dclevel.pColorSpace as POBJ);
-    }
-
-    (*pDC).dclevel.pColorSpace = pCS as _;
+    crate::dcselect::DC_vSelectColorSpace(pDC, pCS);
     (*pdcattr).hColorSpace = hColorSpace;
 
     COLORSPACEOBJ_UnlockCS(pCS);
