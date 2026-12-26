@@ -2,6 +2,66 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **Process SPAWN and CRT TEARDOWN can wedge the whole guest. OPEN, and it probably subsumes
+  several existing apitest quarantine entries** (2026-09-23). Nine quarantined subtests across
+  three suites cluster on one theme rather than nine defects: `msvcrt_apitest` `system` /
+  `_wsystem` (which spawn `cmd.exe`), `atexit` / `static_construct` (CRT teardown at process
+  exit), and `cmd_apitest` `attrib` / `exit` / `pushd` (`cmd.exe` spawning children).
+  **The discriminator that makes this a GUEST bug and not a harness one:** the sweep's own
+  120-second per-subtest timeout never fires at these wedges — verified in four separate
+  rounds. The sweep is an ordinary user-mode process, so if it cannot even time out and
+  terminate its child, it is not running either; the box is dead, not the harness waiting.
+  A few `services.exe` restarts follow the wedge and then the serial goes silent for good, and
+  the wedged child emits no test output at all. Unlike the `kernel32_apitest` cluster, the
+  PREDECESSOR differs every time (`_wcsupr`, `atan`, `sqrt`, `strtoul`), so this is not the
+  blame-the-next-one artifact. Worth chasing as ONE investigation into process
+  creation/teardown rather than as per-subtest quarantine entries — note `msvcrt` is fully
+  translated, so our Rust CRT is in the frame alongside the kernel's process paths.
+  Same picture as the wedge-cluster entry below; a new hang in these subtests counts for both.
+  2026-12-25: alone on master `d308c1b0a35` (amd64, an image with only these tests), 15 repeats of each
+  subtest in 5 boots, no hang and no bugcheck; the longest took 55.5 s of the 120 s limit (`attrib`).
+  Runs: `20261225-152005-SlSWQ3`, `20261225-152008-YInBZW`, `20261225-153201-Myx0Dc`, `20261225-153204-x9gfxr`, `20261225-154013-gqZu9w`. Supporting evidence only: the old hangs were in full sweeps.
+  **Owner:** conformance. **Plan:** this entry. **Next:** find the old rate (September sweeps that reached
+  these subtests, and the hangs in them) and count full amd64 sweeps since `4f949135af8` (released
+  2026-12-04) that reached them, naming the search. **Done when:** by the flake rule, counted over full amd64 sweeps (not solo images): enough clean sweeps that
+  8 hangs were expected at the old rate. With no September rate, the sweeps of that time and their hits give a
+  rough one, and the entry says so; with neither, 30 clean full sweeps.
+  *Closed 2026-12-26 as no longer reproducing, cause NOT found, by this registry's rule for flakes: 8 clean
+  sweeps, about 8 expected. Old rate, rough (the September logs are gone): about one hang per full sweep, from
+  `883338b6b17` (eight rounds, all silent) and `12ba5459ff2` (six in a row); the hang came at a position in
+  the sweep, not in one subtest. Since then 8 full amd64 sweeps reached `done` with no hang and no bugcheck:
+  `20261225-234401-j0vr6D`, `20261226-000629-bSh8Kx`, `20261226-000730-sEijii`,
+  `20261226-002857-2db62B`, `20261226-002957-4RtpC3`, `20261226-005129-9yesE9`,
+  `20261226-005229-kOOkUQ`, `20261226-011637-sA2FsN`.
+  All eight are 531's code, built with `fdc7ae227ad`; five files in tools/ differ, none of them in the system. All eight have the same image and no uncommitted changes. In each, one subtest
+  (`shell32_apitest SHEvaluateSystemCommandTemplate`) reached the 120-second limit and the sweep ended it and
+  went on, which is not this signature. Unlike the older sweeps, each suite now starts in a writable folder
+  of its own; a pair without it and with an earlier form (`20261225-224656-7D4kLY`,
+  `20261225-224308-qTe7bV`) shows these subtests run at least as many checks there, and `cmd_apitest`
+  `attrib` fails 0 checks instead of 114. Search: conformance's `apitest-reach.py`. If it comes back, the
+  signature is a sweep that stops while its 120-second limit never fires.*
+- **`cmd_apitest` wedges the guest — three of its six subtests, reproducibly. OPEN**
+  (2026-09-23). `attrib`, `exit` and `pushd` each stop the apitest sweep dead; one boot sat
+  silent for 77 minutes after `[APITEST-SWEEP] launch cmd_apitest.exe attrib` with QEMU alive
+  and the serial not growing. For `pushd` the sweep's own 120s per-subtest timeout DID fire and
+  terminated the child (`[EXIT-THR] image=CMD_APITEST.EXE exit_status=0xdead`, which is
+  sweep.c's `TerminateProcess(.., 0xDEAD)`), and then the sweep still never printed its
+  `TIMEOUT`/`exit` line — so at least that one wedges the sweep PARENT, not only the child.
+  Plausible shared cause with the two quarantined `iphlpapi GetOwnerModuleFrom*Entry` stalls:
+  a grandchild inheriting the pipe's write end, so the pump never sees EOF (`cmd_apitest`
+  spawns `cmd.exe`; the iphlpapi tests talk to services). That is an inference from the shape,
+  not observed. All five are quarantined at subtest granularity so the other ~60 suites can be
+  characterised.
+  Same picture as the wedge-cluster entry below; a new hang in these subtests counts for both.
+  `attrib` timed out once after the release, but the sweep went on. 2026-12-25: the three subtests
+  are among the 15-repeat solo runs of the entry above, with no hang.
+  **Owner:** conformance (with the entry above). **Plan:** this entry. **Next:** counted with the entry
+  above, since `4f949135af8`. **Done when:** by the flake rule, counted over full amd64 sweeps (not solo images): enough clean sweeps that
+  8 hangs were expected at the old rate. With no September rate, the sweeps of that time and their hits give a
+  rough one, and the entry says so; with neither, 30 clean full sweeps.
+  *Closed 2026-12-26 with the entry above, on the same 8 clean full amd64 sweeps (about 8 hangs expected at
+  the rough old rate): `attrib`, `exit` and `pushd` ran to the end in all eight. What they still fail is in
+  the entry "Subtests that finish since the hangs are gone, without a baseline".*
 - **arm64 netprobe: wininet's HTTP fetches stall on a TDI timeout (REGRESSION, FIXED 2026-12-26: `63062071b75`;
   found 2026-10-11).** netprobe passed on all three arches on 2026-10-04 (c3344edcee7). On
   master 02f758b050b, arm64 gets through DNS, TCP connect, the root store and the ISRG chain
