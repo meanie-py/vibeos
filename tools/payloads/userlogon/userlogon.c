@@ -9,6 +9,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <winternl.h>
 #include <commctrl.h>
 #include <iphlpapi.h>
 #include <lm.h>
@@ -75,6 +76,42 @@ static void folders(void)
         if (result != E_INVALIDARG)
             say("folder %02x: %08lx %s", id, result, SUCCEEDED(result) ? path : "");
     }
+}
+
+/* Only an administrator may change the configuration. The change is one that netstack accepts and
+ * that has no effect, so what counts is whether it gets there. */
+static void configuration(BOOL may)
+{
+    BYTE request[64] = { 0 }; /* TCP_REQUEST_SET_INFORMATION_EX */
+    MIB_IPFORWARDROW route = { 0 };
+    OBJECT_ATTRIBUTES attributes;
+    UNICODE_STRING name;
+    IO_STATUS_BLOCK io;
+    HANDLE device;
+    DWORD refused = may ? 0 : 0xc0000022;
+    LONG status;
+
+    RtlInitUnicodeString(&name, L"\\Device\\Tcp");
+    InitializeObjectAttributes(&attributes, &name, OBJ_CASE_INSENSITIVE, NULL, NULL);
+    status = NtOpenFile(&device, FILE_WRITE_DATA | SYNCHRONIZE, &attributes, &io, 3, 0x20);
+    check("opening the transport for changes, status", status, refused);
+    if (!status)
+    {
+        status = NtDeviceIoControlFile(device, NULL, NULL, NULL, &io, 0x128004, request, sizeof request, NULL, 0);
+        check("a change, status", status, 0);
+        CloseHandle(device);
+    }
+    status = NtOpenFile(&device, SYNCHRONIZE, &attributes, &io, 3, 0x20);
+    check("opening it for queries, status", status, 0);
+    if (!status)
+    {
+        status = NtDeviceIoControlFile(device, NULL, NULL, NULL, &io, 0x128004, request, sizeof request, NULL, 0);
+        check("a change through that handle, status", status, 0xc0000022);
+        CloseHandle(device);
+    }
+    /* An administrator's fails too, for another reason (roadmap, "Setting a route"). */
+    if (!may)
+        check("setting a route, error", CreateIpForwardEntry(&route), refused);
 }
 
 /* What Winsock and the list of adapters say; also run by the administrator, to compare. */
@@ -146,6 +183,7 @@ static void setup(void)
     check("setup runs as an administrator", is_admin(), TRUE);
     folders();
     network();
+    configuration(TRUE);
     add_user(user, DOMAIN_ALIAS_RID_USERS);
     add_user(admin, DOMAIN_ALIAS_RID_ADMINS);
     set_value(WINLOGON, L"AutoAdminLogon", L"1");
@@ -462,6 +500,7 @@ int main(int argc, char **argv)
     may_do();
     printers();
     network();
+    configuration(FALSE);
     as_admin();
     open_page("notepad.exe", NULL, "Notepad", NULL, -1);
     open_page("control.exe", "printers", "CabinetWClass", "Printers", 1);

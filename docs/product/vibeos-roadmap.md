@@ -2381,7 +2381,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   10022 and `GetAdaptersInfo` with 232 for a user who isn't in Administrators.
   Administrator got both (`20261226-124231-dljZua`). `wshtcpip` and `iphlpapi` opened `\Device\Tcp` for reading,
   which an ordinary user may not do on Windows 11 either (`20261226-125712-LqxnoQ`). Their queries need no such
-  right, and no longer ask for it.
+  right, and no longer ask for it. Changing the configuration still takes an administrator; the `userlogon`
+  payload checks that and counts both calls.
+- **Setting a route has no effect (OPEN, 2026-12-26, owner rpi-bringup).** `CreateIpForwardEntry` fails with 0xc0000001 for
+  Administrator (`20261226-142531-aHfs7R`): `route_reactos.rs` passes the route's interface index, which
+  counts adapters from 1, to `getNthIpEntity`, which counts IP entities from 0, and there is one. `DeleteIpForwardEntry`
+  does the same, and also sends the mask 255.255.255.255, so netstack wouldn't take the route for the default one.
+  The DHCP client sets its default route this way too, so a fix changes what it does (netstack finds
+  its own route today).
+  **Done when:** a default route set, read back and deleted through iphlpapi behaves as on Windows 11, `route add` works,
+  and DHCP and a fixed address both still reach the network.
 - **TCP and IP options of a socket have no effect (OPEN, 2026-12-26, no owner).** `setsockopt` succeeds for TCP_NODELAY,
   SO_KEEPALIVE, IP_TTL, IP_DONTFRAGMENT and IP_HDRINCL, but `wshtcpip` only queues them, sends the queue at `bind()`
   and ignores the answer. netstack acknowledges them without applying them. A browser or another Winsock

@@ -163,6 +163,7 @@ _TEST_PASSWORD = "vibetestpw7x3q"  # made up for this test
 # a program started as an administrator. It takes the persist probe's place.
 _USER = os.environ.get("VIBEOS_INSTALL_USER", "0") == "1"
 _USER_DONE = "[USERLOGON] done VERDICT="
+_USER_FAIL = f"{_USER_DONE}FAIL"
 _USER_LOGON = "[WINLOGON] logged on as vibeuser, shell started"
 _USER_AS_ADMIN = "[USERLOGON] started as administrator: 1"
 # What a service prints when it cannot act as its caller; an ordinary user can't be the cause.
@@ -1001,7 +1002,7 @@ def _wait_marker(vm: QemuVM) -> str:
                 out += vm.serial.read_until("\n", timeout=10)
             except (TimeoutError, ConnectionError):
                 pass
-            if out.count(_SMSS) < need and _PERSIST_FAIL not in out:
+            if out.count(_SMSS) < need and _PERSIST_FAIL not in out and _USER_FAIL not in out:
                 seen = out
                 continue
         except TimeoutError:
