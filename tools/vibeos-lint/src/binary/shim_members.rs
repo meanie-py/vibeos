@@ -57,7 +57,7 @@ const CANON: &str = "/tmp/vibeos"; // builds run at the canonical bind-mount pat
 fn objs_dir(root: &Path, tok: &str) -> Option<(String, PathBuf)> {
     static R: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     let r = R.get_or_init(|| {
-        Regex::new(r"^(.*/release/build/([A-Za-z0-9_.-]+)-[0-9a-f]{16}/out)/").unwrap()
+        Regex::new(r"^(.*/release/build/([A-Za-z0-9_.-]+)[-/][0-9a-f]{16}/out)/").unwrap()
     });
     let c = r.captures(tok.trim_end_matches(':').trim_end_matches('\\'))?;
     // Any file under the cell's OUT_DIR names it: kernel cells' depfiles reach it only via
