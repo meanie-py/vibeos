@@ -675,6 +675,11 @@ pub unsafe extern "C" fn CabinetExtractFile(CabinetContext: PCABINET_CONTEXT, Se
                 DPRINT1!(b"CreateFileHandler() failed\n\0".as_ptr() as *const i8);
                 return CAB_STATUS_CANNOT_CREATE;
             }
+            // As below for a file on disk: an empty file has no data to look for, and as the
+            // cabinet's last file it lies behind the last block.
+            if (*(*Search).File).FileSize == 0 {
+                return CAB_STATUS_SUCCESS;
+            }
         } else {
             RtlInitAnsiString(
                 &raw mut AnsiString,
