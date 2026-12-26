@@ -1605,6 +1605,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   partitioning tool is told a refused or failed write worked.
   - **Owner:** research. **Plan:** this entry. **Next:** return the status, and check what the
     installer and mountmgr do with a failure. **Done when** a refused table gives the program an error.
+- **`vibeos-cli ps` and `kill --stale` don't see Windows reference VMs (OPEN, 2026-12-26).** A VM that
+  `winref run` started and whose starter is gone runs on unseen; one did for two days (`20261224-060812-wa9DA1`).
+  - **Owner:** research. **Plan:** this entry. **Next:** give these VMs the owner record that QEMUs have. **Done
+    when** `ps` lists one with its owner, and `kill --stale` stops it once the starter is gone.
 - **Constants passed as call arguments are checked in a sixth of the files (OPEN, 2026-12-23).**
   `scan_call_literal_vs_c` compares with the C copy inside a Rust file, and 1,251 of 7,818 have one.
   Against the real C, about 100,000 functions have one match, and about 9,600 have several.
@@ -1625,17 +1629,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     before and after 100 threads, and name what is new; then the same for killed 64-bit threads,
     on Windows 11 too, which may also keep a killed thread's stack. **Done when** the 32-bit case
     loses as little as the 64-bit one, and the killed ones are fixed or known to match Windows 11.
-- **A 32-bit program cannot read or write another thread's context (OPEN, 2026-12-25).**
-  `GetThreadContext` and `SetThreadContext` on another thread fail with not-implemented under WoW64,
-  on purpose: `BTCpuGet/SetContext` act on the calling thread. Debuggers, garbage collectors and
-  profilers use both. The `ssekeep` payload prints `refused` for it, and Windows 11 passes that part.
-  - **Owner:** research. **Plan:** this entry. **Next:** on amd64 read a suspended thread's native
-    context; if its CS is 0x23 convert that, else take the context in its CPU area. FEX has its own
-    call for it. **Done when** `ssekeep` grades both calls, on amd64 and arm64.
 - **A 64-bit program's CONTEXT has no x87 state on amd64 (OPEN, 2026-12-25).**
   `KeTrapFrameToContext` and `KeContextToTrapFrame` carry MXCSR and the SSE registers only. So a user
   APC that changes the x87 control word changes it for the code it interrupted, which it does not on
   Windows 11 (`ssekeep`, "left by a changing APC", `20261225-110106-e44v1x`). x64 code rarely uses x87.
+  - MXCSR differs in one case: SetThreadContext on another thread with 1FBF or 1FC0 leaves 1F80 on Windows 11.
   - **Owner:** research. **Plan:** this entry. **Next:** save and load `FltSave`'s x87 part, after
     checking every place of ours that builds a CONTEXT by hand. **Done when** `ssekeep` grades it.
 - **Three differences from Windows 11 in A and W window procedures (OPEN, 2026-12-24).** Measured
@@ -2219,9 +2217,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261224-170820-58T9TE`). Two causes, both in `wow64-rust/src/wow64/wow64_manual.rs`: `NtGetContextThread` and
   `NtSetContextThread` refuse any thread but the caller, because the 32-bit registers are kept by the CPU layer of
   the thread itself; and `NtQueryInformationThread` doesn't convert class 6 (`ThreadDescriptorTableEntry`), so
-  `GetThreadSelectorEntry` fails with 87. Debug registers aren't kept at all. **Owner:** CRT. **Plan:** this entry.
-  **Next:** class 6 first, which needs no register state: answer it from the fixed 32-bit selectors.
-  **Done when:** those checks pass in 32 bit.
+  `GetThreadSelectorEntry` fails with 87. Debug registers aren't kept at all. Debuggers, garbage collectors and
+  profilers use both; the `ssekeep` payload prints `refused` for the registers, which Windows 11 gives it.
+  **Owner:** CRT. **Plan:** this entry. **Next:** class 6 first, which needs no register state: answer it from the
+  fixed 32-bit selectors. Then on amd64 read the suspended thread's native context: if its CS is 0x23 convert that,
+  else take the context in its CPU area. FEX has its own call for it.
+  **Done when:** those checks pass in 32 bit, and `ssekeep` grades both calls on amd64 and arm64.
 - **Two thread pool waits behave differently from what the kernel32 winetest `thread` expects (OPEN, found
   2026-12-24; cause not traced).** `UnregisterWait` called from inside the wait's own callback fails with 997
   (`thread.c:1402`, 100 times in the loop; marked as a known gap for Wine too), and a callback registered with

@@ -1254,7 +1254,18 @@ tree built no rostests. So, in order:
    - WoW64 did not keep the guest's floating-point state everywhere (a 32-bit exception handler, a
      resumed context, a user callback). `tools/payloads/ssekeep` grades that against Windows 11.
    - `ntpow` also grades the 13 other maths functions 32-bit ntdll exports, against values
-     recorded on Windows 11: at most one last digit apart, special cases exact.
+     recorded on Windows 11: at most one last digit apart, special cases exact. 34 rows of sin, cos and
+     tan are graded against the exact value instead, computed to 2,600 bits and checked with GNU bc:
+     Windows' own answers are off there, because x87 `fsin` and its kin reduce with a 66-bit pi.
+   - **Alignment, once owed, is settled.** In all i386 images, every SSE access that needs 16-byte
+     alignment is to a stack its function realigned (53,401), to a constant (37,368), or through a
+     pointer to our own 128-bit integers and zlib's state (155). No such instruction depends on a type of 4 or 8 bytes'
+     alignment, so rtl-heap's six types and `PROPVARIANT` are harmless.
+   - **Tests on `e6e00536177`** (batch 533 plus step 7), amd64: appstorm32 51 of 51 (`20261226-074457-sJyUv3`),
+     wow64winetest (`20261226-071629-suv6fT`) and its slow half (`20261226-072913-JGRHiy`), 32-bit
+     crtwinetest 17 of 17 (`20261226-080931-X11QR4`), `ssekeep` (`20261226-065926-0xWIIr`), `ntpow`
+     (`20261226-070852-6J4AdI`), smoke (`20261226-081913-PeZvsU`), i686 difftest
+     (`20261226-082110-JgEtNA`). No fault in the four 32-bit suites but the tests' own bad pointers.
    - `scan_ud2` took a jump-table entry in the new code for a `ud2`; the lint knows the shape now.
    - About 100 build files still pass `+sse,+sse2`, which the triple implies. Harmless.
 
@@ -1316,10 +1327,9 @@ tree built no rostests. So, in order:
      `20261221-070206-jtyEJR`); appstorm32 52/55 (`20261221-075235-9Vwjge`), all 50
      ratchet entries still PASS and `dxdiag`, `iexplore` newly pass (cmd, drwtsn32, msconfig
      fail, outside the ratchet as before).
-   - **Owed with step 7:** look again at the types that Rust aligns less strictly than the C on
-     i386 (rtl-heap's six and shell32's `PROPVARIANT`, 4 against 8; rows of
-     `tools/lint-baseline/scan_struct_vs_clang.txt`). With SSE2 the compiler may use
-     instructions that need the alignment, and not every `PROPVARIANT` local was followed.
+   - **Types that Rust aligns less strictly than the C on i386** (rtl-heap's six and shell32's
+     `PROPVARIANT`, 4 against 8; rows of `tools/lint-baseline/scan_struct_vs_clang.txt`): settled,
+     see "Done" above.
    - **Difftests:** host `difftest` OK (`20261221-070705-ZA11HR`). The libm/musl bodies D2
      pulls into i386 are the same Rust source the host run grades. An i686 run, the only way
      to grade the `cfg(target_arch = "x86")` arms, does not build today: `cnt-difftest` and
