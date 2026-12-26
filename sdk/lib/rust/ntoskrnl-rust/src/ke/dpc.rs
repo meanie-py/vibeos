@@ -556,7 +556,12 @@ unsafe fn KiRetireDpcList_body(Prcb: PKPRCB) {
                 (*Prcb).TimerRequest = 0;
 
                 _enable();
-                KiTimerExpiration(core::ptr::null_mut(), core::ptr::null_mut(), TimerHand as PVOID, core::ptr::null_mut());
+                KiTimerExpiration(
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                    TimerHand as PVOID,
+                    core::ptr::null_mut(),
+                );
                 _disable();
             }
 
