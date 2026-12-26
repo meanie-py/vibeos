@@ -509,6 +509,7 @@ powercfg-rust 49
 powrprof-rust 58
 prefix 4
 printui-rust 6
+process-heap-rust 17
 processr-rust 9
 profmap-rust 3
 progman-rust 70
@@ -820,3 +821,4 @@ xinput9_1_0-rust 1
 xmllite-rust 278
 xolehlp-rust 60
 zipfldr-rust 533
+zlib-difftest 15
