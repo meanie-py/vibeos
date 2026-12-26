@@ -100,7 +100,8 @@ fn regexes() -> &'static [Regex; 7] {
             Regex::new(r"\b(?:call\w*|bl)\s+.*<(.+?)>").unwrap(),
             Regex::new(r"\bint\s+\$0x29\b").unwrap(),
             Regex::new(r"^\s*[0-9a-f]+:").unwrap(),
-            Regex::new(r"\baddl?\s+\$0x[0-9a-f]+, %esp").unwrap(),
+            // GNU objdump writes `add $0xc,%esp`, llvm-objdump `addl $0xc, %esp`.
+            Regex::new(r"\baddl?\s+\$0x[0-9a-f]+,\s*%esp").unwrap(),
         ]
     })
 }
@@ -549,6 +550,24 @@ mod tests {
         assert_eq!(f[0]["known_cgu"], true);
         let other = facts(input.lines().map(str::to_owned), "i386", Some("d3d9.dll"));
         assert_eq!(other[0]["known_cgu"], false, "the residual is ddraw's alone");
+    }
+    #[test]
+    fn a_caller_that_cleans_the_stack_before_the_trap() {
+        for (call, clean) in [
+            ("calll\t0x40c910", "addl\t$0xc, %esp"),
+            ("call   40c910", "add    $0xc,%esp"),
+        ] {
+            let judge = |callee: &str| {
+                let input = format!(
+                    "004014e0 <_f>:\n  4014f2: e8 19 b4 00 00\t{call} <{callee}>\n  \
+                     4014f7: 83 c4 0c\t{clean}\n  4014fa: 0f 0b\tud2\n"
+                );
+                let f = facts(input.lines().map(str::to_owned), "i386", Some("x.dll"));
+                f[0]["expected"].as_bool().unwrap()
+            };
+            assert!(judge("__RNvNtCs1_4core9panicking9panic_fmt"), "{clean}");
+            assert!(!judge("_memcpy"), "{clean}");
+        }
     }
     #[test]
     fn driver_noreturn_and_known_exception() {
