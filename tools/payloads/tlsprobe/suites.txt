@@ -1,0 +1,3 @@
+# "<program under bin> <arguments>"
+tlsprobe\tlsprobe.exe
+tlsprobe32\tlsprobe.exe

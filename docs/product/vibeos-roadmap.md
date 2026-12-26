@@ -4499,6 +4499,28 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `static_construct` passes, `tlsprobe` gives Windows' answers for unload and reload, the full sweep
   shows no new crash or hang against the eight sweeps of 531's code, and Chrome and the hostapps payload run through.
 
+- **A thread killed with TerminateThread can still lose its TEB while a DLL with thread-local data
+  loads. OPEN, rare** (2026-12-26, from reading). ntdll gives every thread of the process a block
+  (`ldr/tlsdyn.rs`). A thread that ends by itself can't leave the loader meanwhile, but a killed one
+  passes no lock: if its TEB goes between the read and the write, and something else takes the address,
+  the TLS pointer is written there. Windows does this step in the kernel
+  (`NtSetInformationProcess(ProcessTlsInformation)`), with the thread protected against its end.
+  **Owner:** conformance. **Next:** implement ProcessTlsInformation, with the 32-bit TEB of a WoW64
+  process, and use it in `tlsdyn.rs`. **Done when:** ntdll's walk writes to no other thread itself, and
+  `tlsprobe` passes its rounds with killed threads in 64 and 32 bit.
+
+- **A 32-bit program can't start threads any more after about 930 of them, because their 32-bit stacks
+  stay. OPEN** (2026-12-26). In `tlsprobe32` on amd64 CreateThread fails for good after 930 ended threads
+  with 383 MB still free (20261226-053834-vNoXZ5; same in 052739-zyZeaJ and 053257-oT6yeq): each new
+  stack lies 2 MB above the last. 64-bit programs lose nothing over 480 threads, and on Windows 11 neither
+  kind does over 100 (20261226-051808-uYdCG2). **Cause, from reading:** ExitThread sets
+  FreeStackOnTermination in the 32-bit TEB; the kernel reads the 64-bit one, and wow64's NtTerminateThread
+  frees only the CPU area. Shared code, so arm64 too; the 1.1 MB of commit per thread seen there
+  (20261226-025509-fHWWiD) is probably more than this, and `fex` has that part.
+  **Owner:** conformance. **Next:** free the stack in `Wow64Manual_NtTerminateThread`, then measure per
+  thread before and after. **Done when:** 32-bit threads that end normally leave nothing behind on amd64
+  and arm64, and `tlsprobe32` gets through all its rounds with threads.
+
 - **THE APITEST WEDGE CLUSTER: the "bounded `WaitForSingleObject` that never times out"
   root cause is FALSIFIED. The timeout DOES fire. OPEN, and back to un-attributed**
   (2026-09-24, corrected 2026-09-25).
