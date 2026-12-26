@@ -3348,13 +3348,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** fex. **Next:** branch `fat-flush` (Mm waits for the page and passes errors on), and this test
   in the repository. **Done when:** a rejected write makes the flush of any file fail, and the test in the
   repository demands 0.
-- **The kernel's run list loses entries when memory is short (OPEN, found by reading 2026-12-26, not
-  reproduced).** `FsRtlAddBaseMcbEntry` and `FsRtlRemoveBaseMcbEntry` (`fsrtl-rust/src/largemcb.rs`) take
-  runs out first and ignore a failed insert, and report success. Same in the C. fastfat keeps every
-  file's cluster map in such a list and takes a missing run for the start of the volume.
-  **Owner:** fex. **Next:** fastfat refuses such a position (branch `fat-map-gaps`); then the list gets its
-  memory before it removes anything and reports the failure, and fastfat checks for it where a file grows.
-  **Done when:** a host test that lets every allocation fail in turn finds the list unchanged or complete.
 - **On arm64, each ended thread of a 32-bit program keeps about 1.1 MB (OPEN, found 2026-12-26; owner:
   fex).** 100 threads, one after another, each returning normally, take the system's free commit from
   149,924 K to 33,464 K (run `20261226-025509-fHWWiD`, program thr32; Windows 11 loses none). A long

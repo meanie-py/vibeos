@@ -2,6 +2,14 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **The kernel's run list lost entries when memory was short (FIXED 2026-12-26: `5cbb06c506d`).**
+  `FsRtlAddLargeMcbEntry` and `FsRtlRemoveLargeMcbEntry` took runs out first, ignored a failed insert and
+  reported success; same in the C. The memory comes first now, and without it the list stays as it was and
+  STATUS_INSUFFICIENT_RESOURCES is raised. Test: `fsrtl-mcb-test` (check-tooling, `rust:fsrtl-mcb`), a pool
+  that runs dry at random; it fails without the reservation. Found beside it: a run joined the one behind
+  it without being its neighbour on the disk (`19a11c22730`), `FsRtlSplitLargeMcb` lost the lower half of the
+  run it cut (`5cbb06c506d`), and a lookup took n * n / 2 steps (`60350733ea7`); kmtest `FsRtlMcb` covers the first two, graded on
+  Windows 11 (`20261226-050455-uhFFmX`).
 - **arm64 netprobe: wininet's HTTP fetches stall on a TDI timeout (REGRESSION, FIXED 2026-12-26: `63062071b75`;
   found 2026-10-11).** netprobe passed on all three arches on 2026-10-04 (c3344edcee7). On
   master 02f758b050b, arm64 gets through DNS, TCP connect, the root store and the ISRG chain
