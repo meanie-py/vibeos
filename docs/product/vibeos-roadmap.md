@@ -1604,6 +1604,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     before and after 100 threads, and name what is new; then the same for killed 64-bit threads,
     on Windows 11 too, which may also keep a killed thread's stack. **Done when** the 32-bit case
     loses as little as the 64-bit one, and the killed ones are fixed or known to match Windows 11.
+- **A 32-bit program cannot read or write another thread's context (OPEN, 2026-12-25).**
+  `GetThreadContext` and `SetThreadContext` on another thread fail with not-implemented under WoW64,
+  on purpose: `BTCpuGet/SetContext` act on the calling thread. Debuggers, garbage collectors and
+  profilers use both. The `ssekeep` payload prints `refused` for it, and Windows 11 passes that part.
+  - **Owner:** research. **Plan:** this entry. **Next:** on amd64 read a suspended thread's native
+    context; if its CS is 0x23 convert that, else take the context in its CPU area. FEX has its own
+    call for it. **Done when** `ssekeep` grades both calls, on amd64 and arm64.
+- **A 64-bit program's CONTEXT has no x87 state on amd64 (OPEN, 2026-12-25).**
+  `KeTrapFrameToContext` and `KeContextToTrapFrame` carry MXCSR and the SSE registers only. So a user
+  APC that changes the x87 control word changes it for the code it interrupted, which it does not on
+  Windows 11 (`ssekeep`, "left by a changing APC", `20261225-110106-e44v1x`). x64 code rarely uses x87.
+  - **Owner:** research. **Plan:** this entry. **Next:** save and load `FltSave`'s x87 part, after
+    checking every place of ours that builds a CONTEXT by hand. **Done when** `ssekeep` grades it.
 - **Three differences from Windows 11 in A and W window procedures (OPEN, 2026-12-24).** Measured
   with the `ctlansi` payload (`tools/payloads/ctlansi`, which lists the first two as known gaps and
   fails once one comes right) and Wine's user32 `dialog` test. Nothing reads past a text's end:
