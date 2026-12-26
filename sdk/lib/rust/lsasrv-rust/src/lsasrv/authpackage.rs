@@ -1843,6 +1843,62 @@ unsafe fn LsapSetPrivileges(
 
     STATUS_SUCCESS
 }
+/// Records in a new token which logon session asked for it: the one the calling thread acts for,
+/// which is an impersonated user's when it impersonates. The C leaves the field unset.
+unsafe fn LsapSetTokenOrigin(
+    RequestMsg: PLSA_API_MSG,
+    LogonContext: PLSAP_LOGON_CONTEXT,
+    NewToken: HANDLE,
+) -> NTSTATUS {
+    let current_thread = -2isize as HANDLE;
+    let mut client_token: HANDLE = core::ptr::null_mut();
+    let mut none: HANDLE = core::ptr::null_mut();
+    let mut statistics: TOKEN_STATISTICS = core::mem::zeroed();
+    let mut length: ULONG = 0;
+
+    let mut status = NtImpersonateClientOfPort(
+        (*LogonContext).ConnectionHandle,
+        RequestMsg as PPORT_MESSAGE,
+    );
+    if !NT_SUCCESS(status) {
+        return status;
+    }
+    status = NtOpenThreadToken(current_thread, TOKEN_QUERY, 1, &mut client_token);
+    // Back to lsass before anything else: only it may set the origin.
+    let reverted = NtSetInformationThread(
+        current_thread,
+        ThreadImpersonationToken,
+        &raw mut none as PVOID,
+        core::mem::size_of::<HANDLE>() as ULONG,
+    );
+    if NT_SUCCESS(status) {
+        status = NtQueryInformationToken(
+            client_token,
+            TokenStatistics,
+            &raw mut statistics as PVOID,
+            core::mem::size_of::<TOKEN_STATISTICS>() as ULONG,
+            &mut length,
+        );
+        NtClose(client_token);
+    }
+    if !NT_SUCCESS(reverted) {
+        return reverted;
+    }
+    if !NT_SUCCESS(status) {
+        return status;
+    }
+
+    let mut origin = TOKEN_ORIGIN {
+        OriginatingLogonSession: statistics.AuthenticationId,
+    };
+    NtSetInformationToken(
+        NewToken,
+        TokenOrigin,
+        &raw mut origin as PVOID,
+        core::mem::size_of::<TOKEN_ORIGIN>() as ULONG,
+    )
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn LsapLogonUser(
     RequestMsg: PLSA_API_MSG,
@@ -2122,6 +2178,12 @@ pub unsafe extern "C" fn LsapLogonUser(
         } else {
             FIXME!("TokenInformationType %d is not supported!\n", TokenInformationType as u32);
             Status = STATUS_NOT_IMPLEMENTED;
+            break 'done Status;
+        }
+
+        Status = LsapSetTokenOrigin(RequestMsg, LogonContext, TokenHandle);
+        if !NT_SUCCESS(Status) {
+            ERR!("LsapSetTokenOrigin failed (Status 0x%08lx)\n", Status);
             break 'done Status;
         }
 

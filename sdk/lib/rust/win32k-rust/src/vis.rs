@@ -108,25 +108,30 @@ unsafe fn VIS_ComputeVisibleRegion_impl(
         VisRgn = int_sys_create_rectp_rgn_indirect(core::ptr::addr_of!((*Wnd).rcWindow));
     }
 
+    if VisRgn.is_null() {
+        return core::ptr::null_mut();
+    }
+
     PreviousWindow = Wnd;
     CurrentWindow = (*Wnd).spwndParent;
     while !CurrentWindow.is_null() {
         if VerifyWnd(CurrentWindow).is_null() {
             // ERR("ATM the Current Window or Parent is dead!") — retail no-op.
-            if !VisRgn.is_null() {
-                REGION_Delete(VisRgn);
-            }
+            REGION_Delete(VisRgn);
             return core::ptr::null_mut();
         }
 
         if ((*CurrentWindow).style & WS_VISIBLE as u32) == 0 {
-            if !VisRgn.is_null() {
-                REGION_Delete(VisRgn);
-            }
+            REGION_Delete(VisRgn);
             return core::ptr::null_mut();
         }
 
         ClipRgn = int_sys_create_rectp_rgn_indirect(core::ptr::addr_of!((*CurrentWindow).rcClient));
+        if ClipRgn.is_null() {
+            // Not clipped, the window would draw over others: no region at all instead.
+            REGION_Delete(VisRgn);
+            return core::ptr::null_mut();
+        }
         IntGdiCombineRgn(VisRgn, VisRgn, ClipRgn, RGN_AND as i32);
         REGION_Delete(ClipRgn);
 
@@ -141,6 +146,11 @@ unsafe fn VIS_ComputeVisibleRegion_impl(
                     ClipRgn = int_sys_create_rectp_rgn_indirect(core::ptr::addr_of!(
                         (*CurrentSibling).rcWindow
                     ));
+                    if ClipRgn.is_null() {
+                        // Not clipped, the window would draw over others: no region at all instead.
+                        REGION_Delete(VisRgn);
+                        return core::ptr::null_mut();
+                    }
                     if !(*CurrentSibling).hrgnClip.is_null()
                         && ((*CurrentSibling).style & WS_MINIMIZE as u32) == 0
                     {
@@ -180,6 +190,11 @@ unsafe fn VIS_ComputeVisibleRegion_impl(
                 ClipRgn = int_sys_create_rectp_rgn_indirect(core::ptr::addr_of!(
                     (*CurrentWindow).rcWindow
                 ));
+                if ClipRgn.is_null() {
+                    // Not clipped, the window would draw over others: no region at all instead.
+                    REGION_Delete(VisRgn);
+                    return core::ptr::null_mut();
+                }
                 if !(*CurrentWindow).hrgnClip.is_null()
                     && ((*CurrentWindow).style & WS_MINIMIZE as u32) == 0
                 {
