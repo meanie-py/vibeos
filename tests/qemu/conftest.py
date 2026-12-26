@@ -268,6 +268,7 @@ def vm(
 
     try:
         vm.save_snapshot("ready")
+        vm.ready_unused = True
     except RuntimeError as e:
         # WHPX cannot savevm — the accelerator registers migration blockers
         # ("State blocked due to non-migratable CPUID feature support, dirty
@@ -297,7 +298,22 @@ def vm(
 
 @pytest.fixture(autouse=True)
 def restore_vm(vm: QemuVM) -> Iterator[None]:
-    """Restore to 'ready' snapshot before each test."""
+    """Restore to 'ready' snapshot before each test but the first."""
+    rewind_to_ready(vm)
+    yield
+
+
+def rewind_to_ready(vm: QemuVM) -> None:
+    """Load the `ready` snapshot, unless there is none or no test has run since it was saved.
+
+    The first test takes the guest as it is. A payload in Startup is already running by then, and
+    a rewind breaks whatever it has open to the outside: the guest forgets data it acknowledged,
+    the peer has dropped that data, and the TCP connection hangs until it times out. arm64's
+    "stalled HTTPS download" was this (httpsget, 2026-12-25).
+    """
+    if vm.ready_unused:
+        vm.ready_unused = False
+        return
     if (
         os.environ.get("VIBEOS_QEMU_RR", "").strip()
         or os.environ.get("VIBEOS_QEMU_USB_STICK_KEEP", "").strip()
@@ -307,7 +323,6 @@ def restore_vm(vm: QemuVM) -> Iterator[None]:
         # No snapshot under record/replay, a kept USB stick, the NVMe rig or WHPX (see the
         # vm fixture), and
         # HMP loadvm stops and restarts the VM before it finds that out.
-        yield
         return
     try:
         vm.restore_snapshot("ready")
@@ -316,4 +331,3 @@ def restore_vm(vm: QemuVM) -> Iterator[None]:
         # a restore that did not happen, or that left stale code behind: a verdict on that
         # guest means nothing, so it must not be swallowed.
         pass
-    yield
