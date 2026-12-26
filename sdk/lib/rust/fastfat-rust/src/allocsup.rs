@@ -1903,6 +1903,12 @@ pub unsafe extern "system" fn FatDeallocateDiskSpace(
                             ByteCountToZero = ByteCount;
 
                             while ByteCountToZero != 0 {
+                                // These writes go past the checks of the others. Not an error:
+                                // that the clusters are freed doesn't reach the disk either.
+                                if crate::write_stop::is_stopped((Vcb).cast()) {
+                                    break 'inner_try;
+                                }
+
                                 KeClearEvent(&mut IoEvent);
 
                                 IoIrp = IoBuildSynchronousFsdRequest(

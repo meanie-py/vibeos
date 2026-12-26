@@ -1061,6 +1061,11 @@ pub unsafe extern "system" fn FatUserFsCtrl(IrpContext: PIRP_CONTEXT, Irp: PIRP)
     DebugTrace!(1, Dbg, b"FatUserFsCtrl...\n\0".as_ptr() as *const i8, 0);
     DebugTrace!(0, Dbg, b"FsControlCode = %08lx\n\0".as_ptr() as *const i8, FsControlCode);
 
+    if crate::write_stop::refuses_control(FsControlCode, Irp) {
+        (FatCompleteRequest)(IrpContext, Irp, STATUS_MEDIA_WRITE_PROTECTED);
+        return STATUS_MEDIA_WRITE_PROTECTED;
+    }
+
     if (*Irp).RequestorMode != (0i32) as i8 && (FsControlCode & 3) == METHOD_NEITHER {
         SetFlag!((*IrpContext).Flags, IRP_CONTEXT_FLAG_WAIT);
     }
@@ -1096,6 +1101,11 @@ pub unsafe extern "system" fn FatUserFsCtrl(IrpContext: PIRP_CONTEXT, Irp: PIRP)
         FSCTL_MOVE_FILE => (FatMoveFile)(IrpContext, Irp),
         FSCTL_ALLOW_EXTENDED_DASD_IO => FatAllowExtendedDasdIo(IrpContext, Irp),
         FSCTL_MARK_HANDLE => FatMarkHandle(IrpContext, Irp),
+        crate::write_stop::FSCTL_STOP_WRITES => {
+            let Status = crate::write_stop::control(IrpContext, Irp);
+            (FatCompleteRequest)(IrpContext, Irp, Status);
+            Status
+        }
         #[cfg(ntddi_ge_ntddi_win8)]
         FSCTL_SET_PURGE_FAILURE_MODE => FatSetPurgeFailureMode(IrpContext, Irp),
         #[cfg(ntddi_ge_ntddi_win7)]

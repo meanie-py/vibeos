@@ -157,3 +157,4 @@ pub mod verfysup;
 pub mod volinfo;
 pub mod workque;
 pub mod write;
+pub mod write_stop; // a disk checker repairs the system volume

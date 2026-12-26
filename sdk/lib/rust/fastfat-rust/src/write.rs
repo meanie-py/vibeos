@@ -494,6 +494,16 @@ pub unsafe extern "system" fn FatCommonWrite(
         return STATUS_TOO_LATE;
     }
 
+    if crate::write_stop::refuses(Vcb, Irp) {
+        (*Irp).IoStatus.Information = 0;
+        FatCompleteRequest(
+            IrpContext,
+            Irp,
+            crate::write_stop::STATUS_MEDIA_WRITE_PROTECTED,
+        );
+        return crate::write_stop::STATUS_MEDIA_WRITE_PROTECTED;
+    }
+
     // Volume file write
     if TypeOfOpen == (VirtualVolumeFile) as i32 {
         let StartingDirtyVbo: VBO;
@@ -617,6 +627,7 @@ pub unsafe extern "system" fn FatCommonWrite(
             && ((*Vcb).VcbState & VCB_STATE_FLAG_LOCKED) == 0
             && ((*IrpSp).Flags & (SL_FORCE_DIRECT_WRITE) as u8) == 0
             && ((*Ccb).Flags & CCB_FLAG_COMPLETE_DISMOUNT) == 0
+            && !crate::write_stop::is_owner(Vcb, FileObject)
         {
             if WriteToEof == 0 && StartingLbo < VolumeSize {
                 // Check reserved area
@@ -684,6 +695,10 @@ pub unsafe extern "system" fn FatCommonWrite(
         FatLockUserBuffer(IrpContext, Irp, (IoReadAccess as u8) as _, ByteCount);
 
         (*FileObject).Flags |= FO_FILE_MODIFIED;
+        let Repairs = crate::write_stop::is_owner(Vcb, FileObject);
+        if Repairs && Wait == 0 {
+            crate::write_stop::owner_wrote(StartingLbo as u64); // nobody here sees how it ends
+        }
 
         FatSingleAsync(IrpContext, Vcb, (StartingLbo) as i64, ByteCount, Irp);
 
@@ -701,6 +716,9 @@ pub unsafe extern "system" fn FatCommonWrite(
         Status = (*Irp).IoStatus.__bindgen_anon_1.Status;
         if !NT_SUCCESS(Status) {
             FatNormalizeAndRaiseStatus(IrpContext, Status);
+        }
+        if Repairs {
+            crate::write_stop::owner_wrote(StartingLbo as u64);
         }
 
         if SynchronousIo != 0 && PagingIo == 0 {
