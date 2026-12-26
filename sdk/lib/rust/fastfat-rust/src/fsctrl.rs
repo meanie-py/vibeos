@@ -12811,7 +12811,7 @@ pub unsafe extern "system" fn FatQueryRetrievalPointers(
         //  Now get the index for the mcb entry that will contain the callers request
         //  and allocate enough pool to hold the output mapping pairs. Mapping should
         //  always be present, but handle the case where it isn't.
-        crate::cluster_map::make_whole(IrpContext, Fcb);
+            crate::cluster_map::make_whole(IrpContext, Fcb);
         let mut Lbo: u64 = 0;
         let mut Index: u32 = 0;
 
@@ -12959,9 +12959,12 @@ pub unsafe extern "system" fn FatGetVolumeBitmap(
             );
         }
 
-        *p_starting_lcn =
-            (*((*IrpSp).Parameters.FileSystemControl.Type3InputBuffer as PSTARTING_LCN_INPUT_BUFFER)).StartingLcn;
-    }, |_, _| user_buffer_filter(Irp)) {
+            *p_starting_lcn = ((*IrpSp).Parameters.FileSystemControl.Type3InputBuffer
+                as *const LARGE_INTEGER)
+                .read_unaligned();
+        },
+        |_, _| user_buffer_filter(Irp),
+    ) {
         raise_expected_or_invalid_user_buffer(IrpContext, Code);
     }
 
@@ -12999,8 +13002,11 @@ pub unsafe extern "system" fn FatGetVolumeBitmap(
             FatQuickVerifyVcb(IrpContext, Vcb);
 
             //  Fill in the fixed part of the output buffer
-            (*OutputBuffer).StartingLcn.QuadPart = StartingCluster as i64;
-            (*OutputBuffer).BitmapSize.QuadPart = DesiredClusters as i64;
+                    // A caller's buffer has no alignment to rely on: it was probed for bytes.
+                    (&raw mut (*OutputBuffer).StartingLcn.QuadPart)
+                        .write_unaligned(StartingCluster as i64);
+                    (&raw mut (*OutputBuffer).BitmapSize.QuadPart)
+                        .write_unaligned(DesiredClusters as i64);
 
             let Buffer0 = core::ptr::addr_of_mut!((*OutputBuffer).Buffer) as *mut u8;
 
@@ -13016,28 +13022,38 @@ pub unsafe extern "system" fn FatGetVolumeBitmap(
                     BytesToCopy as usize,
                 );
             } else {
-                //  Call out to analyze the FAT. We must bias by two to account for the
-                //  zero base of this API and FAT's physical reality of starting the file
-                //  heap at cluster 2. The end index is inclusive, so subtract one.
-                //  I.e.: StartingCluster 0 for one byte of bitmap means a start cluster
-                //  of 2 and end cluster of 9, a run of eight clusters.
-                let mut EndingCluster: u32 =
-                    StartingCluster.wrapping_add(BytesToCopy.wrapping_mul(8));
+                        //  Read the FAT itself, a piece at a time through an aligned buffer: a bitmap is
+                        //  written in ULONGs, and the caller's buffer may lie at any address.
+                        //  We must bias by two to account for the zero base of this API and FAT's
+                        //  physical reality of starting the file heap at cluster 2. The end index is
+                        //  inclusive, so subtract one. I.e.: StartingCluster 0 for one byte of bitmap
+                        //  means a start cluster of 2 and end cluster of 9, a run of eight clusters.
+                        const PIECE: u32 = 512;
+                        let mut Done: u32 = 0;
+                        while Done < BytesToCopy {
+                            let mut Piece = [0u32; PIECE as usize / 4];
+                            let Bytes = (BytesToCopy - Done).min(PIECE);
+                            let First = StartingCluster + Done * 8;
 
-                //  Make sure we do not read past the end of the entries.
-                if EndingCluster > TotalClusters {
-                    EndingCluster = TotalClusters;
-                }
+                            //  Make sure we do not read past the end of the entries.
+                            let End = (First + Bytes * 8).min(TotalClusters);
 
-                FatExamineFatEntries(
-                    IrpContext,
-                    Vcb,
-                    StartingCluster + 2,
-                    EndingCluster + 2 - 1,
-                    0, /* FALSE */
-                    null_mut(),
-                    Buffer0 as *mut u32,
-                );
+                            FatExamineFatEntries(
+                                IrpContext,
+                                Vcb,
+                                First + 2,
+                                End + 2 - 1,
+                                0, /* FALSE */
+                                null_mut(),
+                                Piece.as_mut_ptr(),
+                            );
+                            RtlCopyMemory(
+                                Buffer0.add(Done as usize) as *mut c_void,
+                                Piece.as_ptr() as *const c_void,
+                                Bytes as usize,
+                            );
+                            Done += Bytes;
+                        }
             }
         }, |_, _| user_buffer_filter(Irp)) {
             *p_status = Code;
@@ -13160,8 +13176,8 @@ pub unsafe extern "system" fn FatGetRetrievalPointers(
                 }
             }
 
-            // What follows goes through the map run by run.
-            crate::cluster_map::make_whole(IrpContext, FcbOrDcb);
+                // What follows goes through the map run by run.
+                crate::cluster_map::make_whole(IrpContext, FcbOrDcb);
 
             ClusterShift = (*Vcb).AllocationSupport.LogOfBytesPerCluster as u32;
 
@@ -13223,9 +13239,12 @@ pub unsafe extern "system" fn FatGetRetrievalPointers(
                 );
             }
 
-            *p_starting_vcn =
-                (*((*IrpSp).Parameters.FileSystemControl.Type3InputBuffer as PSTARTING_VCN_INPUT_BUFFER)).StartingVcn;
-        }, |_, _| user_buffer_filter(Irp)) {
+                    *p_starting_vcn = ((*IrpSp).Parameters.FileSystemControl.Type3InputBuffer
+                        as *const LARGE_INTEGER)
+                        .read_unaligned();
+                },
+                |_, _| user_buffer_filter(Irp),
+            ) {
             raise_expected_or_invalid_user_buffer(IrpContext, Code);
         }
 
@@ -13281,7 +13300,7 @@ pub unsafe extern "system" fn FatGetRetrievalPointers(
                 //  user's buffer as we had originally planned. We need to return the
                 //  number of runs that we did have room for.
                 if let Err(Code) = try_except(&mut (), |_| {
-                    (*OutputBuffer).ExtentCount = Index;
+                            (&raw mut (*OutputBuffer).ExtentCount).write_unaligned(Index);
                 }, |_, _| user_buffer_filter(Irp)) {
                     raise_expected_or_invalid_user_buffer(IrpContext, Code);
                 }
@@ -13300,17 +13319,22 @@ pub unsafe extern "system" fn FatGetRetrievalPointers(
             //  Fill in the next array element.
             if let Err(Code) = try_except(&mut (), |_| {
                 // ((LONGLONG)Vcn + ByteLength) >> ClusterShift
-                (*Extents.add((Index * 2) as usize)).QuadPart =
-                    ((Vcn as i64) + (ByteLength as i64)) >> ClusterShift;
+                        // A caller's buffer has no alignment to rely on: it was probed for bytes.
+                        let Extent = Extents.byte_add(Index as usize * RP_EXTENT_SIZE) as *mut i64;
+                        Extent
+                            .write_unaligned(((Vcn as i64) + (ByteLength as i64)) >> ClusterShift);
                 // FatGetIndexFromLbo(..) is a ULONG, so `- 2` wraps in ULONG before the
                 // widening to LONGLONG.
-                (*Extents.add((Index * 2 + 1) as usize)).QuadPart =
-                    FatGetIndexFromLbo(Vcb, Lbo as i64).wrapping_sub(2) as i64;
+                        Extent.add(1).write_unaligned(
+                            FatGetIndexFromLbo(Vcb, Lbo as i64).wrapping_sub(2) as i64,
+                        );
 
                 //  If this is the first run, fill in the starting Vcn
                 if Index == 0 {
-                    (*OutputBuffer).ExtentCount = RunCount - StartingRun;
-                    (*OutputBuffer).StartingVcn.QuadPart = (Vcn >> ClusterShift) as i64;
+                            (&raw mut (*OutputBuffer).ExtentCount)
+                                .write_unaligned(RunCount - StartingRun);
+                            (&raw mut (*OutputBuffer).StartingVcn.QuadPart)
+                                .write_unaligned((Vcn >> ClusterShift) as i64);
                 }
             }, |_, _| user_buffer_filter(Irp)) {
                 raise_expected_or_invalid_user_buffer(IrpContext, Code);
