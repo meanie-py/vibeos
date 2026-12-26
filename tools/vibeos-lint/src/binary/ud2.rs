@@ -60,7 +60,8 @@ const TRAP_IN_BODY: &[&str] = &[
 /// Functions that never return, by the exact name `callee_name` gives them: a trap behind a
 /// call to one only closes that path. A caller's `-> !` is no proof (one said so of
 /// `RtlAssert`, which returns), so each of ours names the file that defines it, and, where
-/// that definition isn't itself `-> !`, the call it ends in; a test reads both there. An
+/// that definition isn't itself `-> !`, what it ends in: a call, `loop` for one that nothing
+/// leaves, a closure's text, or the switch to another stack in assembly. A test reads both there. An
 /// empty file is Rust's own library. A name that starts with `::` is one that the generated
 /// C++ classes of every crate define alike.
 const NEVER_RETURNS: &[(&str, &str, &str)] = &[
@@ -207,6 +208,146 @@ const NEVER_RETURNS: &[(&str, &str, &str)] = &[
         "RtlRaiseStatus",
         "rtl-diag/src/exception.rs",
         "RtlRaiseStatus",
+    ),
+    ("__rustc::__rust_alloc_error_handler", "", ""),
+    ("<alloc::vec::Vec<_, _>>::remove::assert_failed", "", ""),
+    (
+        "<alloc::vec::Vec<_, _>>::swap_remove::assert_failed",
+        "",
+        "",
+    ),
+    ("KeBugCheckWithTf", "ntoskrnl-rust/src/ke/bug.rs", ""),
+    ("KiIdleLoop", "ntoskrnl-rust/src/ke/amd64/stubs.rs", ""),
+    (
+        "ntoskrnl_rust::ke::waitdep::violation",
+        "ntoskrnl-rust/src/ke/waitdep.rs",
+        "",
+    ),
+    (
+        "ntoskrnl_rust::mm::freelist::invalid_user_pfn",
+        "ntoskrnl-rust/src/mm/freelist.rs",
+        "",
+    ),
+    (
+        "ntoskrnl_rust::mm::freelist::MmGetLRUFirstUserPage::{closure#0}::{closure#0}",
+        "ntoskrnl-rust/src/mm/freelist.rs",
+        "|| invalid_user_pfn(",
+    ),
+    (
+        "ntoskrnl_rust::mm::freelist::MmGetLRUNextUserPage::{closure#0}::{closure#0}",
+        "ntoskrnl-rust/src/mm/freelist.rs",
+        "|| invalid_user_pfn(",
+    ),
+    ("ExRaiseStatus", "ntoskrnl-rust/src/shim_exports.rs", ""),
+    (
+        "ntkrnl_sys::inline::ke::ExRaiseStatus",
+        "ntkrnl-sys/src/inline/ke.rs",
+        "",
+    ),
+    (
+        "ExRaiseAccessViolation",
+        "ex-rust/src/harderr.rs",
+        "RtlRaiseStatus",
+    ),
+    (
+        "ExRaiseDatatypeMisalignment",
+        "ex-rust/src/harderr.rs",
+        "RtlRaiseStatus",
+    ),
+    (
+        "cc_rust::pin::CcMapData::{closure#3}",
+        "cc-rust/src/pin.rs",
+        "|code| ExRaiseStatus(code)",
+    ),
+    (
+        "cc_rust::pin::CcpPinData::{closure#3}",
+        "cc-rust/src/pin.rs",
+        "|code| ExRaiseStatus(code)",
+    ),
+    (
+        "KiExceptionExit",
+        "../../../ntoskrnl/ke/amd64/trap.S",
+        "mov rsp, rcx",
+    ),
+    (
+        "KiUserCallbackExit",
+        "../../../ntoskrnl/ke/amd64/usercall_asm.S",
+        "mov rsp, rcx",
+    ),
+    (
+        "KiCallbackReturn",
+        "../../../ntoskrnl/ke/amd64/usercall_asm.S",
+        "mov rsp, rcx",
+    ),
+    (
+        "KiSwitchToBootStack",
+        "../../../ntoskrnl/ke/amd64/boot.S",
+        "mov rsp, rcx",
+    ),
+    (
+        "__longjmp_noframe",
+        "../vcruntime/amd64/__longjmp_noframe.s",
+        "mov rsp, [rcx + JbRsp]",
+    ),
+    (
+        "PopGracefulShutdown",
+        "po-rust/src/poshtdwn.rs",
+        "PopShutdownSystem",
+    ),
+    (
+        "PopShutdownSystem",
+        "po-rust/src/poshtdwn.rs",
+        "KeBugCheckEx",
+    ),
+    ("PopShutdownHandler", "po-rust/src/poshtdwn.rs", "loop"),
+    ("HalpReboot", "hal-rust/src/x86/reboot.rs", ""),
+    ("Reboot", "freeldr-rust/src/uefildr.rs", ""),
+    ("OptionMenuReboot", "freeldr-rust/src/custom.rs", "Reboot"),
+    ("CdRaiseStatus", "cdfs-rust/src/ddk_shims.rs", ""),
+    (
+        "CdRaiseStatusEx",
+        "cdfs-rust/src/cddata.rs",
+        "ntkrnl_sys::ddk::ExRaiseStatus",
+    ),
+    ("CdBugCheck", "cdfs-rust/src/ddk_shims.rs", "KeBugCheckEx"),
+    ("FatRaiseStatus", "fastfat-rust/src/seh.rs", ""),
+    ("FatNormalizeAndRaiseStatus", "fastfat-rust/src/seh.rs", ""),
+    (
+        "fastfat_rust::fsctrl::raise_expected_or_invalid_user_buffer",
+        "fastfat-rust/src/fsctrl.rs",
+        "",
+    ),
+    (
+        "FatBugCheck",
+        "../../../drivers/filesystems/fastfat/rust_cohab_stub.c",
+        "for(;;);",
+    ),
+    (
+        "FatBugCheckExceptionFilter",
+        "fastfat-rust/src/fatdata.rs",
+        "FatBugCheck",
+    ),
+    ("DesktopThreadMain", "win32k-rust/src/desktop.rs", "loop"),
+    (
+        "Wow64pLongJmp",
+        "wow64-rust/src/wow64/wow64_callback.rs",
+        "",
+    ),
+    ("runProg", "tftpd-rust/src/tftpd/tftpd_cpp_h.rs", "loop"),
+    (
+        "msiexec_rust::msiexec::msiexec::ShowUsage",
+        "msiexec-rust/src/msiexec/msiexec.rs",
+        "ExitProcess",
+    ),
+    (
+        "CLRMetaHost_ExitProcess",
+        "mscoree-rust/src/mscoree/metahost.rs",
+        "ExitProcess",
+    ),
+    (
+        "winlogon_rust::winlogon::WinMain::{closure#1}",
+        "winlogon-rust/src/winlogon.rs",
+        "let WaitForever = || -> ! {",
     ),
 ];
 /// Traps that someone has looked at, each with the reason it is right: the binary and the function.
@@ -1016,27 +1157,61 @@ mod tests {
         let unknown = code(table, "ret").replace("call   401005", "call   402000");
         assert_eq!(dead("i386", &unknown, &[]), (false, false));
     }
-    /// Each entry's definition is `-> !`, or its last statement is the call the entry names.
+    /// What follows a Rust function's name: is it `-> !`, or does it end as the entry says?
+    fn definition_shows(name: &str, after: &str, ends_in: &str) -> bool {
+        let signature = &after[..after.find(['{', ';']).unwrap()];
+        let body = &after[..after.find("\n}").unwrap_or(after.len())];
+        if name.ends_with('}') {
+            return body.contains(ends_in); // a closure
+        }
+        if ends_in.is_empty() {
+            return signature.trim_end().ends_with("-> !");
+        }
+        if ends_in == "loop" {
+            return body.rsplit_once("\n    loop {").is_some_and(|(_, rest)| {
+                let inside = &rest[..rest.find("\n    }").unwrap_or(rest.len())];
+                !["break", "return", "?;"].iter().any(|w| inside.contains(w))
+            });
+        }
+        let code: String = body
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .flat_map(|l| [l, "\n"])
+            .collect();
+        let last = code.trim_end().trim_end_matches(';');
+        let last = last.rsplit([';', '}']).next().unwrap();
+        last.lines().any(|l| l.trim_start().starts_with(ends_in))
+    }
+    /// Each entry's definition is `-> !`, or ends in what the entry names.
     #[test]
     fn what_never_returns_is_defined_so() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk/lib/rust");
         for (name, file, ends_in) in NEVER_RETURNS.iter().filter(|e| !e.1.is_empty()) {
             let text = std::fs::read_to_string(root.join(file)).unwrap();
-            let short = name.rsplit("::").next().unwrap();
-            let shown = text.match_indices(&format!("fn {short}")).any(|(at, m)| {
-                let after = &text[at + m.len()..];
-                if !after.starts_with(['(', '<']) {
-                    return false;
-                }
-                let signature = &after[..after.find(['{', ';']).unwrap()];
-                if ends_in.is_empty() {
-                    return signature.trim_end().ends_with("-> !");
-                }
-                let body = &after[..after.find("\n}").unwrap_or(after.len())];
-                let last = body.trim_end().trim_end_matches(';');
-                let last = last.rsplit([';', '}']).next().unwrap();
-                last.lines().any(|l| l.trim_start().starts_with(ends_in))
-            });
+            let short = name.split("::{closure").next().unwrap();
+            let short = short.rsplit("::").next().unwrap();
+            let shown = if file.ends_with(".rs") {
+                text.match_indices(&format!("fn {short}")).any(|(at, m)| {
+                    let after = &text[at + m.len()..];
+                    after.starts_with(['(', '<']) && definition_shows(name, after, ends_in)
+                })
+            } else {
+                // Assembly or C: the routine that starts there holds it.
+                let starts = [
+                    format!("\n{short}:"),
+                    format!("\n.PROC {short}\n"),
+                    format!("VOID {short}("),
+                ];
+                starts
+                    .iter()
+                    .filter_map(|s| text.find(s.as_str()))
+                    .any(|at| {
+                        let body = &text[at + 1..];
+                        let end = ["\n.ENDP", "\n}", "\nPUBLIC ", "\n.PROC ", "\nEND"];
+                        let end = end.iter().filter_map(|e| body.find(e)).min();
+                        body[..end.unwrap_or(body.len())].contains(ends_in)
+                    })
+            };
             assert!(shown, "{name}: {file} doesn't show it");
         }
     }
