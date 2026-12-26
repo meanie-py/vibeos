@@ -510,18 +510,20 @@ fn facts(lines: impl Iterator<Item = String>, arch: &str, binary: Option<&str>) 
 /// a trap), with no direct jump or call to them in the image and no value in it that a
 /// pointer or a jump table would hold for them.
 fn unreachable_traps(listing: &str, image: &[u8], arch: &str) -> HashSet<u64> {
-    static R: OnceLock<[Regex; 4]> = OnceLock::new();
-    let [insn, end, target, reads_table] = R.get_or_init(|| {
+    static R: OnceLock<[Regex; 5]> = OnceLock::new();
+    let [insn, end, target, reads_table, table_start] = R.get_or_init(|| {
         [
             Regex::new(r"^\s*([0-9a-f]+):\s").unwrap(),
             Regex::new(r"\t(?:rex\.W )?(?:ret[lq]?|jmp[lq]?)(?:\s|$)").unwrap(),
             Regex::new(r"\t(?:j\w+|call\w*|loop\w*)\s+(?:0x)?([0-9a-f]+)\b").unwrap(),
             Regex::new(r"\t(?:rex\.W )?jmp[lq]?\s+\*").unwrap(),
+            Regex::new(r"\tleaq?\s.*\(%rip\).*#\s+(?:0x)?([0-9a-f]+)\b").unwrap(),
         ]
     });
     let hex = |s: &str| u64::from_str_radix(s, 16).ok();
     // Every candidate, with where its function's own jump tables may count from: on i386
-    // that is the address a `call` to the next instruction leaves (position-independent code).
+    // that is the address a `call` to the next instruction leaves (position-independent code),
+    // on amd64 a table's own start, which a `lea` takes.
     let mut found: HashMap<u64, usize> = HashMap::new();
     let mut functions: Vec<(HashSet<u64>, bool)> = vec![Default::default()];
     let (mut ended, mut called) = (false, None);
@@ -539,6 +541,9 @@ fn unreachable_traps(listing: &str, image: &[u8], arch: &str) -> HashSet<u64> {
             functions[this].0.insert(at);
         }
         functions[this].1 |= reads_table.is_match(line);
+        if let Some(table) = table_start.captures(line).and_then(|c| hex(&c[1])) {
+            functions[this].0.insert(table);
+        }
         called = target.captures(line).and_then(|c| hex(&c[1]));
         if regexes()[2].is_match(line) {
             if ended {
@@ -575,73 +580,67 @@ fn unreachable_traps(listing: &str, image: &[u8], arch: &str) -> HashSet<u64> {
     };
     let sections = usize::from(word(header + 4).map_or(0, |w| (w >> 16) as u16));
     let first = header + 24 + word(header + 20).map_or(0, |w| w as u16 as usize);
-    if arch == "i386" {
-        found.retain(|_, f| !functions[*f].1 || !functions[*f].0.is_empty());
-        // An address may stand anywhere, also inside an instruction; a jump table's distance
-        // is a small number, so it counts only aligned and in what the program loads.
-        let (mut addresses, mut distances) = (HashMap::new(), HashMap::<u32, Vec<u64>>::new());
-        for (&trap, f) in &found {
-            addresses.insert(trap as u32, trap);
-            addresses.insert(trap.wrapping_sub(base) as u32, trap);
-            for from in &functions[*f].0 {
-                distances
-                    .entry(trap.wrapping_sub(*from) as u32)
-                    .or_default()
-                    .push(trap);
-            }
+    found.retain(|_, f| !functions[*f].1 || !functions[*f].0.is_empty());
+    // Where each section stands: its address, its bytes and whether it is code. Debug
+    // information (a long name, which starts with `/`) is never loaded: nothing jumps by it.
+    let mut loaded = Vec::new();
+    for section in (0..sections).map(|i| first + 40 * i) {
+        let (Some(at), Some(size), Some(raw), Some(flags)) = (
+            word(section + 12),
+            word(section + 16),
+            word(section + 20),
+            word(section + 36),
+        ) else {
+            return HashSet::new();
+        };
+        let Some(bytes) = image.get(raw as usize..raw as usize + size as usize) else {
+            return HashSet::new();
+        };
+        if image[section] != b'/' {
+            loaded.push((base + u64::from(at), bytes, flags & 0x20 != 0));
         }
-        for bytes in image.windows(4) {
-            if let Some(trap) = addresses.get(&u32::from_le_bytes(bytes.try_into().unwrap())) {
-                found.remove(trap);
-            }
-        }
-        for section in (0..sections).map(|i| first + 40 * i) {
-            let (Some(size), Some(raw)) = (word(section + 16), word(section + 20)) else {
-                return HashSet::new();
-            };
-            // A name that starts with `/` is a long one: debug information.
-            if image.get(section) == Some(&b'/') {
-                continue;
-            }
-            for offset in (0..size as usize).step_by(4) {
-                let Some(entry) = word(raw as usize + offset) else {
-                    break;
-                };
-                for trap in distances.get(&entry).into_iter().flatten() {
-                    found.remove(trap);
-                }
-            }
-        }
-        return found.into_keys().collect();
     }
-    // amd64: a pointer is 8 bytes, an address in the image's tables 4, and a jump table's
-    // entry the distance from the table's start, which stands before it in the same section.
-    let rvas: HashSet<u32> = found.keys().map(|t| t.wrapping_sub(base) as u32).collect();
     let mut hit = HashSet::new();
-    for bytes in image.windows(8) {
-        let value = u64::from_le_bytes(bytes.try_into().unwrap());
-        if found.contains_key(&value) {
-            hit.insert(value);
+    // An address may stand anywhere, also inside an instruction. One relative to the image is
+    // a small number, which code holds by chance: it counts only in tables, and aligned.
+    let width = if arch == "i386" { 4 } else { 8 };
+    let mut distances = HashMap::<u32, Vec<u64>>::new();
+    for (&trap, f) in found.iter().filter(|_| arch == "i386") {
+        for from in &functions[*f].0 {
+            let distance = trap.wrapping_sub(*from) as u32;
+            distances.entry(distance).or_default().push(trap);
         }
-        if rvas.contains(&(value as u32)) {
-            hit.insert(base + u64::from(value as u32));
+    }
+    let mut tables: HashSet<u64> = functions.iter().flat_map(|f| &f.0).copied().collect();
+    for label in listing.lines().filter_map(|l| regexes()[0].captures(l)) {
+        if let Some(function) = hex(&label[1]) {
+            tables.remove(&function); // a `lea` of a function's address, not of a table's
         }
     }
     const LONGEST_TABLE: u64 = 1 << 16;
-    for section in (0..sections).map(|i| first + 40 * i) {
-        let (Some(at), Some(size), Some(raw)) =
-            (word(section + 12), word(section + 16), word(section + 20))
-        else {
-            return HashSet::new();
-        };
-        for offset in (0..size as usize).step_by(4) {
-            let Some(entry) = word(raw as usize + offset) else {
-                break;
-            };
-            let here = base + u64::from(at) + offset as u64;
+    for (at, bytes, code) in loaded {
+        for value in bytes.windows(width) {
+            let mut full = [0; 8];
+            full[..width].copy_from_slice(value);
+            let value = u64::from_le_bytes(full);
+            if found.contains_key(&value) {
+                hit.insert(value);
+            }
+        }
+        for (i, entry) in bytes.chunks_exact(4).enumerate() {
+            let entry = u32::from_le_bytes(entry.try_into().unwrap());
+            if !code && found.contains_key(&(base + u64::from(entry))) {
+                hit.insert(base + u64::from(entry));
+            }
+            if arch == "i386" {
+                hit.extend(distances.get(&entry).into_iter().flatten());
+                continue;
+            }
+            // An entry is the distance from its table's start, which stands before it.
+            let here = at + 4 * i as u64;
             for &trap in found.keys() {
                 let table = trap.wrapping_sub(entry as i32 as u64);
-                if table <= here && here - table < LONGEST_TABLE && table % 4 == 0 {
+                if table <= here && here - table < LONGEST_TABLE && tables.contains(&table) {
                     hit.insert(trap);
                 }
             }
@@ -1147,15 +1146,29 @@ mod tests {
         let i386 = dead("i386", &code(table, "ret"), &0xcu32.to_le_bytes());
         assert_eq!(i386, (false, true));
         let entry = 0x40_1011u32.wrapping_sub(0x40_1040);
-        let amd64 = dead(
-            "amd64",
-            &code(table, "ret"),
-            &[[0; 4], entry.to_le_bytes()].concat(),
+        let entries = [[0; 4], entry.to_le_bytes()].concat();
+        for start in [
+            "lea    0x3b(%rip),%rcx        # 401040 <.rdata>",
+            "leaq\t0x3b(%rip), %rcx  # 0x401040",
+        ] {
+            let listing = code(&format!("401006:\t48\t{start}\n  {table}"), "ret");
+            assert_eq!(dead("amd64", &listing, &entries), (false, true), "{start}");
+            assert_eq!(dead("amd64", &listing, &[]), (true, true), "{start}");
+        }
+        // The same number behind a function that some code takes the address of is no entry.
+        let listing = code(
+            &format!("401006:\t48\tlea    0x3b(%rip),%rcx        # 401040 <_g>\n  {table}"),
+            "ret",
         );
-        assert_eq!(amd64, (false, true));
+        let listing = format!("{listing}00401040 <_g>:\n  401040:\tc3\tret\n");
+        assert_eq!(dead("amd64", &listing, &entries), (true, true));
+        // Nor is it one where no code takes a table's start.
+        assert_eq!(dead("amd64", &code("", "ret"), &entries), (true, true));
         // A jump through a register that no known form explains leaves the trap unexpected.
         let unknown = code(table, "ret").replace("call   401005", "call   402000");
-        assert_eq!(dead("i386", &unknown, &[]), (false, false));
+        for arch in ["i386", "amd64"] {
+            assert_eq!(dead(arch, &unknown, &[]), (false, false), "{arch}");
+        }
     }
     /// What follows a Rust function's name: is it `-> !`, or does it end as the entry says?
     fn definition_shows(name: &str, after: &str, ends_in: &str) -> bool {
