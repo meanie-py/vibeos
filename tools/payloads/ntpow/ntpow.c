@@ -1,8 +1,8 @@
 /* 32-bit ntdll!pow (and _CIpow, which calls it) against Windows 11's own answers
  * (win11_pow.inc). Specials must match to the bit; ordinary results within one last digit.
  * Every row runs in all four x87 rounding modes: only an overflow may notice the mode.
- * Then ntdll's other maths functions (win11_math.inc) in the default mode: values (or the exact
- * one, exact_trig.inc), stack and control word; how many leave other exception flags than Windows' is printed, not judged.
+ * Then ntdll's other maths functions (win11_math.inc) in the default mode: values (the exact
+ * ones where Windows' are off, exact_trig.inc), stack and control word; how many leave other exception flags than Windows' is printed, not judged.
  * Then pow and fmod of msvcrt.dll, msvcrt20, msvcrt40 and crtdll: special cases and errno. */
 #include <windows.h>
 #include <stdint.h>
@@ -102,11 +102,11 @@ static unsigned grade_crts(unsigned *rows)
 static const struct { const char *name; uint64_t x, r; unsigned flags; } M[] = {
 #include "win11_math.inc"
 };
-static const struct { const char *name; uint64_t x, r; } EXACT[] = {
+static const struct { const char *name; uint64_t x, r, windows; } EXACT[] = {
 #include "exact_trig.inc"
 };
-/* The exact answer for a row where Windows' own is off, or Windows'. */
-static uint64_t exact_or(const char *name, uint64_t x, uint64_t windows)
+/* What a row is graded against: Windows' answer, or the exact one where Windows' is off. */
+static uint64_t expected(const char *name, uint64_t x, uint64_t windows)
 {
     if (name[0] == '_') name += 3; /* _CIsin */
     for (unsigned i = 0; i < sizeof(EXACT) / sizeof(EXACT[0]); i++)
@@ -126,27 +126,25 @@ static void call_one(int in_st0)
 }
 static unsigned grade_others(HMODULE nt, unsigned *rows)
 {
-    unsigned bad = 0, off = 0, flags = 0, better = 0;
+    unsigned bad = 0, off = 0, flags = 0, exact = 0;
     for (unsigned i = 0; i < sizeof(M) / sizeof(M[0]); i++) {
         F = GetProcAddress(nt, M[i].name);
         RX = M[i].x, CW = 0x027f;
         if (F) call_one(M[i].name[0] == '_');
         ++*rows;
-        uint64_t d = F ? dist(RR, M[i].r) : 9;
-        int special = (M[i].r & MAGN) == 0 || (M[i].r & MAGN) >= INFB;
-        if (F && d > 1) {
-            uint64_t e = dist(RR, exact_or(M[i].name, M[i].x, M[i].r));
-            if (e <= 1) better++, d = e, special = 0;
-        }
+        uint64_t want = expected(M[i].name, M[i].x, M[i].r);
+        uint64_t d = F ? dist(RR, want) : 9;
+        int special = (want & MAGN) == 0 || (want & MAGN) >= INFB;
+        exact += want != M[i].r;
         if (d == 1) off++;
         if (F && ((SW ^ M[i].flags) & 0x1d)) flags++;
         if (d > (special ? 0 : 1) || ((SW >> 11) & 7) != 7 || ((CWAFTER ^ CW) & 0x0f3f))
             bad++, DbgPrint("[NTPOW] FAIL %s(%08x%08x) got=%08x%08x want=%08x%08x sw=%04x cw=%04x%s\n", M[i].name,
                             (unsigned)(RX >> 32), (unsigned)RX, (unsigned)(RR >> 32), (unsigned)RR,
-                            (unsigned)(M[i].r >> 32), (unsigned)M[i].r, SW, CWAFTER, F ? "" : " missing");
+                            (unsigned)(want >> 32), (unsigned)want, SW, CWAFTER, F ? "" : " missing");
     }
-    DbgPrint("[NTPOW] other functions: %u one last digit off, %u nearer the exact value than Windows, %u bad, %u with other exception flags\n",
-             off, better, bad, flags);
+    DbgPrint("[NTPOW] other functions: %u one last digit off, %u graded against the exact value, %u bad, %u with other exception flags\n",
+             off, exact, bad, flags);
     return bad;
 }
 
