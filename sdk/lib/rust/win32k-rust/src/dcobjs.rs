@@ -1,4 +1,5 @@
 use crate::dcselect::{claim_bitmap, release_bitmap, DC_vSelectPalette};
+use crate::gdiobj::same_gdi_handle;
 use core::ffi::c_void;
 use win32k_sys::win32k::*;
 
@@ -388,10 +389,12 @@ pub unsafe extern "system" fn NtGdiSelectBrush(
     hOrgBrush = (*(*pDC.raw()).pdcattr).hbrush as _;
     (*(*pDC.raw()).pdcattr).hbrush = hBrush as _;
     DC_vUpdateFillBrush(pDC.raw());
+    // The update keeps the old brush when the handle isn't a brush.
+    let is_selected = same_gdi_handle((*(*pDC.raw()).dclevel.pbrFill).BaseObject.hHmgr, hBrush as _);
 
     drop(pDC);
 
-    hOrgBrush
+    if is_selected { hOrgBrush } else { core::ptr::null_mut() }
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiSelectPen(
@@ -411,10 +414,12 @@ pub unsafe extern "system" fn NtGdiSelectPen(
     hOrgPen = (*(*pDC.raw()).pdcattr).hpen as _;
     (*(*pDC.raw()).pdcattr).hpen = hPen as _;
     DC_vUpdateLineBrush(pDC.raw());
+    // The update keeps the old pen when the handle isn't a pen.
+    let is_selected = same_gdi_handle((*(*pDC.raw()).dclevel.pbrLine).BaseObject.hHmgr, hPen as _);
 
     drop(pDC);
 
-    hOrgPen
+    if is_selected { hOrgPen } else { core::ptr::null_mut() }
 }
 
 #[no_mangle]

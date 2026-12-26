@@ -55,6 +55,18 @@ unsafe extern "C" fn IntGdiCreateColorSpace(
     IntGdiCreateColorSpaceImpl(pLogColorSpace)
 }
 
+/// The sRGB colour space behind the stock object; null when out of memory.
+pub(crate) unsafe fn create_stock_color_space() -> HCOLORSPACE {
+    const LCS_S_RGB: u32 = u32::from_be_bytes(*b"sRGB");
+    let mut lcs: LOGCOLORSPACEEXW = core::mem::zeroed();
+    lcs.lcsColorSpace.lcsSignature = LCS_SIGNATURE as _;
+    lcs.lcsColorSpace.lcsVersion = 0x400;
+    lcs.lcsColorSpace.lcsSize = core::mem::size_of::<LOGCOLORSPACEW>() as _;
+    lcs.lcsColorSpace.lcsCSType = LCS_S_RGB as _;
+    lcs.lcsColorSpace.lcsIntent = LCS_GM_IMAGES as _;
+    IntGdiCreateColorSpaceImpl(&mut lcs)
+}
+
 unsafe fn IntGdiCreateColorSpaceImpl(
     pLogColorSpace: PLOGCOLORSPACEEXW,
 ) -> HCOLORSPACE {
