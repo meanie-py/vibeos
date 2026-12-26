@@ -744,7 +744,7 @@ wcwidth-rust 5
 wdfdriverentry-rust 16
 wdfldr-rust 79
 wdmaud-rust 88
-wdmaud_drv-rust 67
+wdmaud_drv-rust 77
 welcome-rust 25
 wer-rust 31
 wevtapi-rust 17

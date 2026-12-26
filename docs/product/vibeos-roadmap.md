@@ -1060,6 +1060,10 @@ A wider one-off search, which also counts C that is deleted from the tree, found
   Windows 11 answers (measured, no change made to the machine): client area animation 1, ClearType 1,
   wheel scroll characters 3, disable overlapped content 0, speech recognition 0, hung-application timeout
   5000, message duration 5, caret timeout 5000. The on/off ones are set through `pvParam`.
+- `QueueUserWorkItem` with `WT_EXECUTEINPERSISTENTTHREAD` fails with ERROR_INVALID_FUNCTION and nothing
+  runs: `RtlpInitializeTimerThread` (`rtl-threadpool`, and the C before it) only returns
+  STATUS_NOT_IMPLEMENTED. It needs a thread that never ends and takes the items as APCs. Done when modrun's
+  procpool suite expects `persistent: queued=200 finished=1 ran=200`. Owner: upstream-sync.
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. (`KiSaveProcessorControlState` and its Restore are written, tested in QEMU, and untested on a

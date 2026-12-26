@@ -1107,7 +1107,8 @@ def add_parser(sub) -> None:
     r.add_argument(
         "--sound",
         action="store_true",
-        help="give this run an HD Audio card that plays nowhere, for probes of the mixer and wave calls",
+        help="give this run an HD Audio card that plays nowhere, for probes of the mixer and "
+        "wave calls",
     )
     vm_opts(r)
     for suite, what in (("kmtest", "kernel-mode"), ("apitest", "user-mode")):

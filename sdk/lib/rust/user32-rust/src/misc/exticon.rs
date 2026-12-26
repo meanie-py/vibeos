@@ -86,6 +86,7 @@ const RT_GROUP_ICON: u32 = 14;
 
 // ---- IMAGE_OS2_HEADER (NE header) — not in win32k-sys ----
 // The header and the resource table lie in a mapped file at any address, so they have alignment 1.
+// nolint: struct-vs-clang (the C says 2, but the file decides where the header starts)
 #[repr(C, packed)]
 #[allow(non_snake_case)]
 pub struct IMAGE_OS2_HEADER {

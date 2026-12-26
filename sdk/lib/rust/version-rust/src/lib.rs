@@ -796,6 +796,7 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
 // ############################################################################
 // ---- file-scope preamble (translated) ----
 // The entries of a resource table start two bytes into it, so they have alignment 1.
+// nolint: struct-vs-clang (the C says 2, but the file decides where the table starts)
 #[repr(C, packed)]
 pub struct NE_NAMEINFO {
     pub offset: WORD,
@@ -807,6 +808,7 @@ pub struct NE_NAMEINFO {
 }
 pub type PNE_NAMEINFO = *mut NE_NAMEINFO;
 
+// nolint: struct-vs-clang (the C says 4, but the table's entries start two bytes into it)
 #[repr(C, packed)]
 pub struct NE_TYPEINFO {
     pub type_id: WORD,

@@ -1,11 +1,13 @@
 # dragpicture: the picture shell32's DAD_* functions show during a drag (wine/shellord.rs).
 # No oracle: Windows 11 draws nothing for them, on purpose we do. The comctl32 lines are the
-# control; they hold on Windows 11 too.
+# control; they hold on Windows 11 too. The manifest asks for comctl32 6, which shell32 uses: it
+# doesn't take the image lists of the older one.
 module: dragpicture
 variants:
   rust: '%SystemRoot%\bin\modrun\dragpicture.exe'
 stage:
   - {src: 'tools/payloads/modrun/probes/dragpicture-{arch}.exe', dest: bin/modrun/dragpicture.exe}
+  - {src: 'tools/payloads/modrun/probes/dragpicture.manifest', dest: bin/modrun/dragpicture.exe.manifest}
 cases:
   - id: picture
     expect:

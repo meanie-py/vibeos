@@ -92,6 +92,10 @@ static void check(DWORD header, const WCHAR *name)
     GetTempPathW(MAX_PATH, path);
     wcscat(path, name);
     file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE) { /* the live CD has no temporary folder; the test disk is C: */
+        wsprintfW(path, L"C:\\%s", name);
+        file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    }
     WriteFile(file, image, sizeof(image), &written, NULL);
     CloseHandle(file);
 

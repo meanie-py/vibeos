@@ -667,6 +667,7 @@ pub unsafe extern "system" fn PathIsSlowW(
     pszFile: PCWSTR,
     dwAttr: DWORD,
 ) -> BOOL {
+    TRACE!("PathIsSlowW(%p, %lx)\n", pszFile, dwAttr);
     const INVALID: DWORD = DWORD::MAX;
     /// dwSpeed counts units of 100 bit/s; 0 means that the speed isn't known.
     const SLOW: core::ops::RangeInclusive<DWORD> = 1..=400;

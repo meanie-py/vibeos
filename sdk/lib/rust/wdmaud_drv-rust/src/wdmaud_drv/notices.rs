@@ -54,7 +54,7 @@ struct Table {
 }
 const _: () = assert!(size_of::<Table>() == 4 + LISTENERS * 8 + CHANGES * 16);
 
-extern "system" {
+unsafe extern "system" {
     fn CreateMutexW(Attributes: LPSECURITY_ATTRIBUTES, Owner: BOOL, Name: LPCWSTR) -> HANDLE;
     fn CreateFileMappingW(
         File: HANDLE,
@@ -70,7 +70,7 @@ extern "system" {
     fn OpenEventW(Access: DWORD, Inherit: BOOL, Name: LPCWSTR) -> HANDLE;
     fn ReleaseMutex(Mutex: HANDLE) -> BOOL;
     fn WaitForSingleObject(Object: HANDLE, Milliseconds: DWORD) -> DWORD;
-    fn GetCurrentProcessId() -> DWORD;
+    safe fn GetCurrentProcessId() -> DWORD;
     fn GetModuleHandleExW(Flags: DWORD, Name: LPCWSTR, Module: *mut HMODULE) -> BOOL;
     fn FreeLibrary(Module: HMODULE) -> BOOL;
     fn FreeLibraryAndExitThread(Module: HMODULE, Code: DWORD) -> !;
@@ -326,15 +326,12 @@ pub unsafe fn mixer_opened() {
 }
 
 /// This process closed a mixer. After the last one its thread ends.
-pub unsafe fn mixer_closed() {
+pub fn mixer_closed() {
     if OPEN.fetch_sub(1, SeqCst) != 1 {
         return;
     }
     let generation = GENERATION.fetch_add(1, SeqCst);
-    wake(Listener {
-        process: GetCurrentProcessId(),
-        generation,
-    });
+    wake(Listener { process: GetCurrentProcessId(), generation });
 }
 
 /// Take the listener off the table and free what it owns.

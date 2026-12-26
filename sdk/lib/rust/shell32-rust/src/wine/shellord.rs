@@ -2020,6 +2020,8 @@ pub unsafe extern "system" fn DAD_AutoScroll(
 /// nothing here: DAD_DragEnterEx, DAD_SetDragImage and DAD_ShowDragImage always return TRUE,
 /// DAD_DragMove and DAD_DragLeave always FALSE. The callers want a picture under the mouse, so
 /// they get one. A program that shows two pictures at once draws its own as well: look here.
+/// A program without a manifest gets none: its image list is of comctl32 5, and shell32's
+/// comctl32 6 doesn't take it.
 struct DragPicture {
     images: AtomicPtr<core::ffi::c_void>,
     hotspot_x: AtomicI32,

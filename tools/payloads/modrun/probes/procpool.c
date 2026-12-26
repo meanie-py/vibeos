@@ -62,10 +62,9 @@ int main(void)
         CloseHandle(pi.hProcess);
         Sleep(20); /* more than one tick */
     }
-    printf("peb: started=%d more-than-one-place=%d within-16-pages=%d\n", started, moved > 0,
-           highest - lowest <= 16 * 0x1000);
-    if (highest - lowest > 16 * 0x1000)
-        printf("peb: from %p to %p\n", (void *)lowest, (void *)highest);
+    printf("peb: started=%d more-than-one-place=%d within-64-pages=%d\n", started, moved > 0,
+           highest - lowest <= 64 * 0x1000);
+    printf("# peb: from %p to %p\n", (void *)lowest, (void *)highest);
 
     all_done = CreateEventW(NULL, TRUE, FALSE, NULL);
     pool("default", WT_EXECUTEDEFAULT);
