@@ -1,0 +1,75 @@
+
+fold.exe:	file format coff-i386
+
+Disassembly of section .text:
+
+00401000 <_Callee@4>:
+  401000: 55                           	pushl	%ebp
+  401001: 89 e5                        	movl	%esp, %ebp
+  401003: 8b 45 08                     	movl	0x8(%ebp), %eax
+  401006: c7 00 01 00 00 00            	movl	$0x1, (%eax)
+  40100c: 5d                           	popl	%ebp
+  40100d: c2 04 00                     	retl	$0x4
+
+00401010 <_NeverReturns>:
+  401010: 55                           	pushl	%ebp
+  401011: 89 e5                        	movl	%esp, %ebp
+  401013: 8b 45 08                     	movl	0x8(%ebp), %eax
+  401016: 8b 08                        	movl	(%eax), %ecx
+  401018: 83 f9 07                     	cmpl	$0x7, %ecx
+  40101b: 74 07                        	je	0x401024 <_NeverReturns+0x14>
+  40101d: b8 03 00 00 00               	movl	$0x3, %eax
+  401022: 5d                           	popl	%ebp
+  401023: c3                           	retl
+  401024: 6a 02                        	pushl	$0x2
+  401026: 6a 01                        	pushl	$0x1
+  401028: 50                           	pushl	%eax
+  401029: e8 42 00 00 00               	calll	0x401070 <__exit>
+  40102e: 83 c4 0c                     	addl	$0xc, %esp
+  401031: 0f 0b                        	ud2
+  401033: 66 2e 0f 1f 84 00 00 00 00 00	nopw	%cs:(%eax,%eax)
+  40103d: 0f 1f 00                     	nopl	(%eax)
+
+00401040 <_WrongSignature>:
+  401040: 55                           	pushl	%ebp
+  401041: 89 e5                        	movl	%esp, %ebp
+  401043: 0f 0b                        	ud2
+  401045: 66 2e 0f 1f 84 00 00 00 00 00	nopw	%cs:(%eax,%eax)
+  40104f: 90                           	nop
+
+00401050 <__RNvCs6dWlJzLIJ2Z_7___rustc17rust_begin_unwind>:
+  401050: 55                           	pushl	%ebp
+  401051: 89 e5                        	movl	%esp, %ebp
+  401053: 66 2e 0f 1f 84 00 00 00 00 00	nopw	%cs:(%eax,%eax)
+  40105d: 0f 1f 00                     	nopl	(%eax)
+  401060: eb fe                        	jmp	0x401060 <__RNvCs6dWlJzLIJ2Z_7___rustc17rust_begin_unwind+0x10>
+  401062: 66 2e 0f 1f 84 00 00 00 00 00	nopw	%cs:(%eax,%eax)
+  40106c: 0f 1f 40 00                  	nopl	(%eax)
+
+00401070 <__exit>:
+  401070: 55                           	pushl	%ebp
+  401071: 89 e5                        	movl	%esp, %ebp
+  401073: 8b 4d 10                     	movl	0x10(%ebp), %ecx
+  401076: 8b 45 08                     	movl	0x8(%ebp), %eax
+  401079: 33 4d 0c                     	xorl	0xc(%ebp), %ecx
+  40107c: 0f 1f 40 00                  	nopl	(%eax)
+  401080: 89 08                        	movl	%ecx, (%eax)
+  401082: eb fc                        	jmp	0x401080 <__exit+0x10>
+  401084: 66 2e 0f 1f 84 00 00 00 00 00	nopw	%cs:(%eax,%eax)
+  40108e: 66 90                        	nop
+
+00401090 <_mainCRTStartup>:
+  401090: 55                           	pushl	%ebp
+  401091: 89 e5                        	movl	%esp, %ebp
+  401093: 8b 45 08                     	movl	0x8(%ebp), %eax
+  401096: 8b 08                        	movl	(%eax), %ecx
+  401098: 83 f9 07                     	cmpl	$0x7, %ecx
+  40109b: 74 02                        	je	0x40109f <_mainCRTStartup+0xf>
+  40109d: 5d                           	popl	%ebp
+  40109e: c3                           	retl
+  40109f: 6a 02                        	pushl	$0x2
+  4010a1: 6a 01                        	pushl	$0x1
+  4010a3: 50                           	pushl	%eax
+  4010a4: e8 c7 ff ff ff               	calll	0x401070 <__exit>
+  4010a9: 83 c4 0c                     	addl	$0xc, %esp
+  4010ac: 0f 0b                        	ud2

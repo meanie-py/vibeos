@@ -118,27 +118,6 @@ fn rx(p: &str) -> &'static Regex {
 fn hex(s: &str) -> Option<u64> {
     u64::from_str_radix(s, 16).ok()
 }
-fn normalize_symbol(mut s: String, arch: &str, decorated: bool) -> String {
-    if decorated && arch == "i386" && (s.starts_with('_') || s.starts_with('@')) {
-        s.remove(0);
-    }
-    if let Some(i) = s.rfind('@') {
-        if s[i + 1..].bytes().all(|b| b.is_ascii_digit()) && i + 1 < s.len() {
-            s.truncate(i);
-        }
-    }
-    if let Some(i) = s.rfind(".llvm.") {
-        if s[i + 6..].bytes().all(|b| b.is_ascii_digit()) {
-            s.truncate(i);
-        }
-    }
-    if s.starts_with("_R") {
-        let re = rx(r"Cs[0-9A-Za-z]+_");
-        return re.replace_all(&s, "C").into_owned();
-    }
-    let h = rx(r"17h[0-9a-f]{16}E$");
-    h.replace(&s, "E").into_owned()
-}
 fn parse_allowlist(path: &Path, arch: &str) -> BTreeSet<(String, String)> {
     let mut out = BTreeSet::new();
     let Ok(txt) = fs::read_to_string(path) else {
@@ -164,7 +143,7 @@ fn parse_allowlist(path: &Path, arch: &str) -> BTreeSet<(String, String)> {
         };
         out.insert((
             c.trim().to_owned(),
-            normalize_symbol(s.trim().to_owned(), arch, false),
+            crate::binary::normalize_symbol(s.trim().to_owned(), arch, false),
         ));
     }
     out
@@ -962,7 +941,7 @@ fn run_internal(ctx: &BinaryContext, explain: Option<&str>) -> Result<CheckOutpu
                             .map(|h| {
                                 (
                                     c.clone(),
-                                    normalize_symbol(h.symbol, &ctx.arch, true),
+                                    crate::binary::normalize_symbol(h.symbol, &ctx.arch, true),
                                     h.context,
                                 )
                             })
@@ -1145,12 +1124,12 @@ build other.exe: C x
     #[test]
     fn v0_symbol_drops_crate_disambiguator_and_llvm_suffix() {
         assert_eq!(
-            normalize_symbol(
+            crate::binary::normalize_symbol(
                 "__RNvNtCs6vQPevndiDL_7ex_rust7sysinfo26QSI_SystemNumaProcessorMap.llvm.42".into(),
                 "i386",
                 true
             ),
-            "_RNvNtC7ex_rust7sysinfo26QSI_SystemNumaProcessorMap"
+            "ex_rust::sysinfo::QSI_SystemNumaProcessorMap"
         );
     }
     #[test]
@@ -1168,36 +1147,52 @@ build other.exe: C x
     }
     #[test]
     fn wildcard_allowlist_grades_the_function_in_each_image() {
-        let graded = BTreeSet::from([("*".into(), "_ZN7network4pure11format_ipv6E".into())]);
-        assert!(is_graded(
-            &graded,
-            "ntdll-cargo",
-            "_ZN7network4pure11format_ipv6E"
-        ));
-        assert!(!is_graded(
-            &graded,
-            "ntdll-cargo",
-            "_ZN7network4pure5otherE"
-        ));
+        let graded = BTreeSet::from([("*".into(), "network::pure::format_ipv6".into())]);
+        let found = |s: &str| crate::binary::normalize_symbol(s.into(), "i386", true);
+        for (symbol, want) in [
+            ("__ZN7network4pure11format_ipv617hb6081ba0f0486feeE", true),
+            ("__RNvNtCs9hUOmQ8kXcA_7network4pure11format_ipv6", true),
+            ("__ZN7network4pure5other17hb6081ba0f0486feeE", false),
+            ("__RNvNtCs9hUOmQ8kXcA_7network4pure5other", false),
+        ] {
+            assert_eq!(
+                is_graded(&graded, "ntdll-cargo", &found(symbol)),
+                want,
+                "{symbol}"
+            );
+        }
     }
     #[test]
     fn arch_normalization_strips_hash_and_decoration() {
         assert_eq!(
-            normalize_symbol("__ZN17foo3bar17hb6081ba0f0486feeE@24".into(), "i386", true),
-            "_ZN17foo3barE"
+            crate::binary::normalize_symbol(
+                "__ZN3foo3bar17hb6081ba0f0486feeE@24".into(),
+                "i386",
+                true
+            ),
+            "foo::bar"
+        );
+        let method = "_RNvMNtCs9hUOmQ8kXcA_4wire4ipv4NtB2_4Repr4emit";
+        assert_eq!(
+            crate::binary::normalize_symbol(method.into(), "amd64", true),
+            "wire::ipv4::Repr::emit"
         );
         assert_eq!(
-            normalize_symbol("_Private".into(), "amd64", true),
+            crate::binary::normalize_symbol("_Private".into(), "amd64", true),
             "_Private"
         );
         assert_eq!(
-            normalize_symbol("@ftGetFontUnicodeRanges@8".into(), "i386", true),
+            crate::binary::normalize_symbol("@ftGetFontUnicodeRanges@8".into(), "i386", true),
             "ftGetFontUnicodeRanges"
         );
         // Preserve the Python order: @N is stripped before .llvm.N, so this unusual
         // combined suffix is not silently normalized as a different spelling.
         assert_eq!(
-            normalize_symbol("__ZN4foo17habcdef0123456789E@8.llvm.2".into(), "i386", true),
+            crate::binary::normalize_symbol(
+                "__ZN4foo17habcdef0123456789E@8.llvm.2".into(),
+                "i386",
+                true
+            ),
             "_ZN4foo17habcdef0123456789E@8"
         );
     }

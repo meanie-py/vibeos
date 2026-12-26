@@ -1,0 +1,81 @@
+
+fold.exe:     file format pei-i386
+
+
+Disassembly of section .text:
+
+00401000 <_Callee@4>:
+  401000:	55                   	push   %ebp
+  401001:	89 e5                	mov    %esp,%ebp
+  401003:	8b 45 08             	mov    0x8(%ebp),%eax
+  401006:	c7 00 01 00 00 00    	movl   $0x1,(%eax)
+  40100c:	5d                   	pop    %ebp
+  40100d:	c2 04 00             	ret    $0x4
+
+00401010 <_NeverReturns>:
+  401010:	55                   	push   %ebp
+  401011:	89 e5                	mov    %esp,%ebp
+  401013:	8b 45 08             	mov    0x8(%ebp),%eax
+  401016:	8b 08                	mov    (%eax),%ecx
+  401018:	83 f9 07             	cmp    $0x7,%ecx
+  40101b:	74 07                	je     401024 <_NeverReturns+0x14>
+  40101d:	b8 03 00 00 00       	mov    $0x3,%eax
+  401022:	5d                   	pop    %ebp
+  401023:	c3                   	ret
+  401024:	6a 02                	push   $0x2
+  401026:	6a 01                	push   $0x1
+  401028:	50                   	push   %eax
+  401029:	e8 42 00 00 00       	call   401070 <__exit>
+  40102e:	83 c4 0c             	add    $0xc,%esp
+  401031:	0f 0b                	ud2
+  401033:	66 2e 0f 1f 84 00 00 	nopw   %cs:0x0(%eax,%eax,1)
+  40103a:	00 00 00
+  40103d:	0f 1f 00             	nopl   (%eax)
+
+00401040 <_WrongSignature>:
+  401040:	55                   	push   %ebp
+  401041:	89 e5                	mov    %esp,%ebp
+  401043:	0f 0b                	ud2
+  401045:	66 2e 0f 1f 84 00 00 	nopw   %cs:0x0(%eax,%eax,1)
+  40104c:	00 00 00
+  40104f:	90                   	nop
+
+00401050 <__RNvCs6dWlJzLIJ2Z_7___rustc17rust_begin_unwind>:
+  401050:	55                   	push   %ebp
+  401051:	89 e5                	mov    %esp,%ebp
+  401053:	66 2e 0f 1f 84 00 00 	nopw   %cs:0x0(%eax,%eax,1)
+  40105a:	00 00 00
+  40105d:	0f 1f 00             	nopl   (%eax)
+  401060:	eb fe                	jmp    401060 <__RNvCs6dWlJzLIJ2Z_7___rustc17rust_begin_unwind+0x10>
+  401062:	66 2e 0f 1f 84 00 00 	nopw   %cs:0x0(%eax,%eax,1)
+  401069:	00 00 00
+  40106c:	0f 1f 40 00          	nopl   0x0(%eax)
+
+00401070 <__exit>:
+  401070:	55                   	push   %ebp
+  401071:	89 e5                	mov    %esp,%ebp
+  401073:	8b 4d 10             	mov    0x10(%ebp),%ecx
+  401076:	8b 45 08             	mov    0x8(%ebp),%eax
+  401079:	33 4d 0c             	xor    0xc(%ebp),%ecx
+  40107c:	0f 1f 40 00          	nopl   0x0(%eax)
+  401080:	89 08                	mov    %ecx,(%eax)
+  401082:	eb fc                	jmp    401080 <__exit+0x10>
+  401084:	66 2e 0f 1f 84 00 00 	nopw   %cs:0x0(%eax,%eax,1)
+  40108b:	00 00 00
+  40108e:	66 90                	xchg   %ax,%ax
+
+00401090 <_mainCRTStartup>:
+  401090:	55                   	push   %ebp
+  401091:	89 e5                	mov    %esp,%ebp
+  401093:	8b 45 08             	mov    0x8(%ebp),%eax
+  401096:	8b 08                	mov    (%eax),%ecx
+  401098:	83 f9 07             	cmp    $0x7,%ecx
+  40109b:	74 02                	je     40109f <_mainCRTStartup+0xf>
+  40109d:	5d                   	pop    %ebp
+  40109e:	c3                   	ret
+  40109f:	6a 02                	push   $0x2
+  4010a1:	6a 01                	push   $0x1
+  4010a3:	50                   	push   %eax
+  4010a4:	e8 c7 ff ff ff       	call   401070 <__exit>
+  4010a9:	83 c4 0c             	add    $0xc,%esp
+  4010ac:	0f 0b                	ud2
