@@ -643,15 +643,51 @@ def test_the_lint_bin_store_round_trips_and_refuses_a_damaged_entry(tmp_path: Pa
 def test_a_held_linter_lock_names_its_holder_and_fails_loud(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import fcntl
 
     path = tmp_path / "vibeos-lint.lock"
     monkeypatch.setattr(rustlints, "LOCK_REPORT_S", 0.1)
     monkeypatch.setattr(rustlints, "LOCK_GIVE_UP_S", 1.0)
-    with path.open("w") as held, path.open("w") as waiter:
-        fcntl.flock(held, fcntl.LOCK_EX)
-        with pytest.raises(RuntimeError, match=f"held by: {os.getpid()} "):
-            rustlints.lock_exclusive(waiter, path)
-        assert f"held by: {os.getpid()} " in capsys.readouterr().err
-        fcntl.flock(held, fcntl.LOCK_UN)
-        rustlints.lock_exclusive(waiter, path)  # free: taken at once
+    # Holds the lock; with a child until the first line of input, then until the second.
+    holder = """
+import fcntl, subprocess, sys
+lock = open(sys.argv[1], "w")
+fcntl.flock(lock, fcntl.LOCK_EX)
+child = subprocess.Popen(["cat"], stdin=subprocess.PIPE)
+print("held", flush=True)
+sys.stdin.readline()
+child.stdin.close()
+child.wait()
+print("idle", flush=True)
+sys.stdin.readline()
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", holder, str(path)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as held:
+        assert held.stdin and held.stdout
+        assert held.stdout.readline() == "held\n"
+        assert rustlints.at_work(rustlints.lock_holders(path))
+        looked = []
+
+        def at_work(holders: list[str], real=rustlints.at_work) -> bool:
+            busy = real(holders)
+            looked.append(busy)
+            if len(looked) == 3:  # the report, then twice past the limit: now it idles
+                assert held.stdin and held.stdout
+                held.stdin.write("\n")
+                held.stdin.flush()
+                assert held.stdout.readline() == "idle\n"
+            return busy
+
+        monkeypatch.setattr(rustlints, "at_work", at_work)
+        with path.open("a") as waiter:
+            with pytest.raises(RuntimeError, match=f"held by: {held.pid} "):
+                rustlints.lock_exclusive(waiter, path)
+            assert looked == [True, True, True, False]
+            said = capsys.readouterr().err
+            assert f"held by: {held.pid} " in said
+            assert said.endswith("(building the lint tool, or waiting for a slot to)\n")
+            held.communicate("\n")
+            rustlints.lock_exclusive(waiter, path)  # free: taken at once
