@@ -31,6 +31,10 @@ unsafe fn is_locked() -> bool {
 /// Why this machine can't be booted because of its APIC mode, or None.
 pub unsafe fn refusal() -> Option<&'static core::ffi::CStr> {
     let test_locked = has_tripwire(b"X2APICLOCKED");
+    if enters_for_test() && __cpuid(1).ecx & (1 << 21) == 0 {
+        // Going on would pass a test that tests nothing.
+        return Some(c"X2APIC test: this processor has no x2APIC mode. Run it with KVM.");
+    }
     if !test_locked && (__cpuid(1).edx & (1 << 9) == 0 || rdmsr(MSR_APIC_BASE) & APIC_BASE_X2APIC == 0) {
         return None;
     }
@@ -89,14 +93,15 @@ fn has_tripwire(token: &[u8]) -> bool {
     false
 }
 
+/// The tests that hand over in x2APIC mode.
+fn enters_for_test() -> bool {
+    has_tripwire(b"X2APIC") || has_tripwire(b"X2APICLOCKEDAP")
+}
+
 /// For the test: hand over as such firmware does (tripwire X2APIC or X2APICLOCKEDAP). Interrupts are off, and
 /// nothing between here and the kernel uses the APIC.
 pub unsafe fn enter_for_test() {
-    if !has_tripwire(b"X2APIC") && !has_tripwire(b"X2APICLOCKEDAP") {
-        return;
-    }
-    if __cpuid(1).ecx & (1 << 21) == 0 {
-        dbgcon_str(b"[FLDR] X2APIC test: this processor has no x2APIC\r\n");
+    if !enters_for_test() {
         return;
     }
     let base = rdmsr(MSR_APIC_BASE) | APIC_BASE_ENABLE | APIC_BASE_X2APIC;
