@@ -829,6 +829,16 @@ pub unsafe extern "system" fn FatLookupFileAllocation(
                                     FirstVboOfCurrentRun = CurrentVbo;
                                     FirstLboOfCurrentRun = CurrentLbo;
                                 }
+                            } else if FirstLboOfCurrentRun == 0 {
+                                //
+                                //  The Mcb may end in the middle of a run (cluster_map.rs); the
+                                //  C's never does, and it would leave out the rest of that run.
+                                //  The Mcb joins the two parts, so this is no run of its own.
+                                //
+
+                                FirstVboOfCurrentRun = CurrentVbo;
+                                FirstLboOfCurrentRun = CurrentLbo;
+                                Runs = Runs.wrapping_sub(1);
                             }
                         }
 
