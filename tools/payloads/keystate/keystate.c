@@ -9,6 +9,7 @@ ULONG __cdecl DbgPrint(const char *, ...);
 #define TAG "[KEYSTATE] "
 
 static int failures, checks;
+static HWND window;
 
 static void say(const char *text)
 {
@@ -17,11 +18,13 @@ static void say(const char *text)
     DbgPrint(TAG "%s\n", text);
 }
 
-/* It keeps every key and click to itself, so none of them starts something. */
+/* It keeps every key and click to itself, so none of them starts something. And it keeps its keyboard
+ * layout: at start-up kbswitch asks every window to change to the one of its icon. */
 static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     if ((message >= WM_KEYFIRST && message <= WM_KEYLAST) || (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST)
-        || message == WM_APPCOMMAND || message == WM_SYSCOMMAND || message == WM_CONTEXTMENU || message == WM_HELP)
+        || message == WM_APPCOMMAND || message == WM_SYSCOMMAND || message == WM_CONTEXTMENU || message == WM_HELP
+        || message == WM_INPUTLANGCHANGEREQUEST)
         return 0;
     return DefWindowProcA(window, message, w, l);
 }
@@ -92,11 +95,13 @@ static void send_key(int key, int scan, DWORD flags)
 /* Windows 11 takes a moment before keys go by a new layout: right Alt says which one it is. */
 static int wait_layout(HKL layout, int has_altgr)
 {
+    char text[160];
     int i, found = !has_altgr;
 
     for (i = 0; i < 30 && (GetKeyboardLayout(0) != layout || found != has_altgr || !i); i++)
     {
         Sleep(100);
+        SetForegroundWindow(window); /* keys go by the layout of the window in front */
         pump();
         send_key(VK_RMENU, 0, 0);
         pump();
@@ -107,7 +112,9 @@ static int wait_layout(HKL layout, int has_altgr)
     if (GetKeyboardLayout(0) == layout && found == has_altgr)
         return 1;
     failures++;
-    say(has_altgr ? "German layout: FAIL, not in effect" : "first layout: FAIL, not back in effect");
+    sprintf(text, "%s layout: FAIL, not in effect: wanted %p, have %p, left Ctrl with right Alt %d, window in front %d",
+            has_altgr ? "German" : "first", layout, GetKeyboardLayout(0), found, GetForegroundWindow() == window);
+    say(text);
     return 0;
 }
 
@@ -165,7 +172,6 @@ int main(void)
         { 0, 0x38, KEYEVENTF_SCANCODE, VK_LMENU }, { 0, 0x38, KEYEVENTF_SCANCODE | KEYEVENTF_EXTENDEDKEY, VK_RMENU },
     };
     WNDCLASSA class = { 0 };
-    HWND window;
     char text[80];
     int key, i;
 
