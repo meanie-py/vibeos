@@ -177,6 +177,17 @@ pub unsafe extern "C" fn IopFreeDeviceNode(
         (*PrevSibling).Sibling = (*DeviceNode).Sibling;
     }
 
+    // Diverges from the C, which leaves the children pointing here. A child can outlive its
+    // parent: an open handle keeps a removed disk's PDO, and the node with it. It is out of the
+    // tree from here on, and its own turn in this function finds no parent.
+    let mut child = (*DeviceNode).Child;
+    while !child.is_null() {
+        let next = (*child).Sibling;
+        (*child).Parent = core::ptr::null_mut();
+        (*child).Sibling = core::ptr::null_mut();
+        child = next;
+    }
+
     KeReleaseSpinLock(core::ptr::addr_of_mut!(IopDeviceTreeLock), OldIrql);
 
     RtlFreeUnicodeString(core::ptr::addr_of_mut!((*DeviceNode).InstancePath));
