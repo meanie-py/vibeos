@@ -285,6 +285,9 @@ fn run() -> Result<u8> {
     if command == "ramdisk-tree" {
         return b::media_stage::ramdisk_cli(&rest);
     }
+    if command == "small-workspace" {
+        return b::small_workspace::cli(&rest);
+    }
     if command == "fix-lld-forwarding" {
         return b::lld_forwarding::cli(&rest);
     }

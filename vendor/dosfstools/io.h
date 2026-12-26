@@ -63,10 +63,33 @@ void fs_write(off_t pos, int size, void *data);
    memory. */
 
 #ifdef __REACTOS__
-NTSTATUS fs_flush(void);
+#define FS_STATE_DIRTY 0x01
+#define FS_STATE_TRIED 0x80	/* ours: a repair has begun. No one else uses the bit. */
 
-/* Writes the queued changes, the boot sector's last. The volume must be locked. After a
-   failure the rest is dropped, and the volume keeps its dirty bit. */
+NTSTATUS fs_flush(int state_byte);
+
+/* Writes the queued changes, and the boot sector with both bits above set; state_byte is where
+   it keeps them. The volume must be locked, or its writes stopped. After a failure the rest is
+   dropped. */
+
+NTSTATUS fs_finish(void);
+
+/* Writes the boot sector as it should be, both bits clear: for when the repair has been read
+   back and found good. */
+
+int fs_marked(void);
+
+/* Whether both bits are on the disk since fs_open. Nothing else is written before they are. */
+
+void fs_forget(void);
+
+/* Drops the queued changes and all that was read, for another look at the volume. */
+
+void fs_safe(int on);
+int fs_risky(void);
+
+/* Repairs queued after fs_safe(1), and until fs_safe(0), lose nothing. fs_risky tells whether
+   any other was queued. */
 
 int fs_changed_from(off_t pos);
 
@@ -84,6 +107,12 @@ int fs_changed(void);
 /* Determines whether the filesystem has changed. See fs_close. */
 
 #ifdef __REACTOS__
+/* fastfat's own (fastfat-rust/src/write_stop.rs): everything cached is written, and then only this
+   handle may write to the system volume, which can't be locked. After its first
+   write past the boot sector that can't be taken back, and the machine has to restart with the handle still open. */
+#define FSCTL_STOP_WRITES 0x0009A3C0
+NTSTATUS fs_stop_writes(BOOLEAN Stop);
+
 NTSTATUS fs_lock(BOOLEAN LockVolume);
 
 /* Lock or unlocks the volume */

@@ -219,6 +219,13 @@ bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ di
   normally. amd64 and arm64 have no published snapshot yet, so build those normally.
 - **After merging master, build warm** (plain `build --arch X`). Don't delete a build dir
   to re-seed it.
+- **Each cell's cargo sees only its own crates.** `tools/build-infra small-workspace -- cargo …`
+  binds a Cargo.toml and Cargo.lock cut to the cell's crate over the real ones, for that cargo
+  alone: loading all 1,600 members cost about a second per cargo call. Paths and settings stay
+  the same, so the bytes do too. The build script and what it starts read the real files. An
+  error naming `small workspace:` means the workspace holds something the cut doesn't know;
+  teach `tools/vibeos-build/src/small_workspace.rs`. `VIBEOS_SMALL_WORKSPACE=0` shows cargo
+  the whole workspace.
 - **The whole-cell cache** wraps every cargo cell (`tools/test-infra cell-cache`). An
   unchanged cell restores its `.exe` and depfile in about 0.1 s instead of running cargo.
   Each cell prints one stderr line: `cell-cache: <cell>.exe hit <key> (Ns)`, `miss,
@@ -842,6 +849,25 @@ It is a LINE ledger, not a symbol one: for who backs a specific export ask
 `verify_cohab_coverage.py`, which reads object files. Output goes in
 `rust-port-status.md`; do not hand-edit those tables.
 
+### The copyright notice on translated Rust — `tools/codegen rust-notices`
+
+```bash
+tools/codegen rust-notices --add <rs> <c>...   # list a translation, write its C's notice
+tools/codegen rust-notices                     # write every listed file's; twice changes nothing
+tools/codegen rust-notices --check             # what the scan_rust_notices lint checks, faster
+```
+
+A file translated from C keeps that C's leading comment, word for word, at its top, followed by
+`// Translated to Rust from <c path>`. `tools/rust-notices.tsv` says which C each file came from.
+rustconv adds its own output, generated tables included, and the generators of `tools/codegen` leave a notice alone; run `--add` for a hand translation, a renamed file, or a file you
+split (list each part). C that is only in history is given as `<commit>^:<path>`. Never write or
+edit a notice by hand. Of a list of changes the notice keeps only the lines with a name or a
+date; to-do lists and design notes after the licence stay out. `tools/rust-notices-review.tsv` holds the files whose C nobody has
+confirmed: compare the two, then `--add` them or delete the line.
+
+A tool that looks for a mark in a file's first lines must skip the notice:
+`vibeos_codegen::rust_notices::after`, or `rustconv.notices.after` in Python.
+
 ### Which C is NOT ours — `vendor.yaml`
 
 ```bash
@@ -855,6 +881,9 @@ tools/codegen vendored --suspects          # uncatalogued foreign-copyright dirs
 FreeType, FEX, Microsoft's ucrt, and the `sdk/lib/3rdparty` + `dll/3rdparty` sets. It is
 what makes "how much of *our* C is translated" a computable question, and it is the
 answer to "should I translate this?" for anything under those paths.
+
+MS-PL code is unwelcome (user, 2026-12-25): the check fails on any that is not already listed with
+`license: MS-PL` and `unwelcome:`, in C or translated.
 
 Adding a vendored library: add an entry, then `--write-stamps`. `--check` refuses an
 unregistered directory inside a vendor container, a version probe that no longer matches,

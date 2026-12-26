@@ -1001,7 +1001,26 @@ mod tests {
     use super::*;
     use std::fs;
 
-    fn tree(name: &str, cml: &str, crates: &[(&str, &str, Option<&str>)]) -> PathBuf {
+    /// A scratch tree that goes when the test ends, passed or not.
+    struct Tree(PathBuf);
+    impl Drop for Tree {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    impl std::ops::Deref for Tree {
+        type Target = Path;
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+    impl AsRef<Path> for Tree {
+        fn as_ref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    fn tree(name: &str, cml: &str, crates: &[(&str, &str, Option<&str>)]) -> Tree {
         let root = std::env::temp_dir().join(format!("module-facts-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("dll/win32/m")).unwrap();
@@ -1014,7 +1033,7 @@ mod tests {
                 fs::write(d.join("build.rs"), b).unwrap();
             }
         }
-        root
+        Tree(root)
     }
     const CELL: &str = "add_library(m_shims OBJECT\n    # a.c  # replaced by Rust (sdk/lib/rust/m-rust/src/a.rs)\n    b.c\n    ${CMAKE_CURRENT_BINARY_DIR}/gen.c)\nadd_cargo_module(m m-cargo m.dll\n    BODY_CRATE m-rust\n    EXTRA_DEPENDS m_shims)\n";
     const LINKS_BODY: &str =
@@ -1310,7 +1329,6 @@ mod tests {
         fs::remove_file(r.join("dll/win32/m/c_oracle.cmake")).unwrap();
         let f = facts(&r, "m", None, None, &[]);
         assert_eq!(f["unicode"]["value"], false);
-        let _ = fs::remove_dir_all(&r);
     }
 
     #[test]
@@ -1337,7 +1355,6 @@ mod tests {
         assert!(err.contains("m, n"), "{err}");
         assert_eq!(owner_of(&r, "dll/win32/m/y.c").unwrap().0, "m");
         assert!(owner_of(&r, "dll/win32/m/z.c").is_err());
-        let _ = fs::remove_dir_all(&r);
     }
 
     #[test]
@@ -1357,7 +1374,6 @@ mod tests {
                 "{f}"
             );
         }
-        let _ = fs::remove_dir_all(&r);
     }
 
     #[test]
@@ -1398,7 +1414,6 @@ mod tests {
         );
         // A file no revision ever compiled stays unowned.
         assert!(owner_of(&r, "dll/win32/m/b.c").is_err());
-        let _ = fs::remove_dir_all(&r);
     }
 
     #[test]
@@ -1417,6 +1432,5 @@ mod tests {
         assert!(f["unicode"]["history_unavailable"]
             .as_str()
             .is_some_and(|w| w.contains("not a git repository")));
-        let _ = fs::remove_dir_all(&r);
     }
 }

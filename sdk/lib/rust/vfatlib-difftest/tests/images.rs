@@ -106,6 +106,17 @@ impl Volume {
     fn set_dirty(&self, b: &mut [u8]) {
         b[if self.bits == 32 { 0x41 } else { 0x25 }] |= 1;
     }
+    /// The dirty bit, and ours beside it: a repair has begun.
+    fn is_tried(&self) -> bool {
+        self.bytes()[if self.bits == 32 { 0x41 } else { 0x25 }] & 0x80 != 0
+    }
+    /// What fastfat leaves on a volume in use: the boot sector's bit, and FAT entry 1's top bit.
+    fn set_in_use(&self, b: &mut [u8]) {
+        self.set_dirty(b);
+        let value = self.next(b, 1) & !(1usize << (self.bits - 1))
+            | if self.bits == 32 { 0x7000_0000 } else { 0 };
+        self.set_next(b, 1, value, 2);
+    }
     fn is_dirty(&self) -> bool {
         self.bytes()[if self.bits == 32 { 0x41 } else { 0x25 }] & 1 != 0
     }
@@ -168,7 +179,7 @@ impl Volume {
 
 /// Checks that looking finds the damage and writes nothing, that a repair satisfies fsck.fat
 /// and our own second look, and that the files outside the damage are byte for byte the same.
-fn damaged(v: &Volume, found: &str, lost: &[&str]) {
+fn damaged(v: &Volume, found: &str, safe: bool, lost: &[&str]) {
     let before = v.bytes();
     let (reference, text) = run("fsck.fat", &["-n", v.image()]);
     assert_eq!(reference, 1, "fsck.fat finds no damage:\n{text}");
@@ -194,20 +205,90 @@ fn damaged(v: &Volume, found: &str, lost: &[&str]) {
         "a repair without the lock changed the volume"
     );
 
-    // Whichever write fails: no claim of a repair, and the volume stays marked.
-    v.edit(|b| v.set_dirty(b));
+    // The disk goes away at every single write in turn: no claim of a repair, the volume stays
+    // marked, no undamaged file has changed, and a later repair still succeeds.
+    v.edit(|b| v.set_in_use(b));
     let marked = v.bytes();
-    for n in 1.. {
-        std::fs::write(&v.path, &marked).unwrap();
-        let text = v.vfchk(&["fix", &format!("failwrite={n}")]);
-        if text.contains(OK) {
-            assert!(n > 1 && !v.is_dirty(), "{text}");
-            break;
+    for how in if safe { &["fix", "auto"][..] } else { &["fix"] } {
+        for n in 1.. {
+            std::fs::write(&v.path, &marked).unwrap();
+            let text = v.vfchk(&[how, &format!("failwrite={n}")]);
+            let intact = |when: &str| {
+                for name in FILES {
+                    assert!(
+                        lost.contains(&name) || v.intact(name),
+                        "{name} changed {when} {n}:\n{text}"
+                    );
+                }
+            };
+            if text.contains(OK) {
+                assert!(n > 2 && !v.is_dirty() && !v.is_tried(), "{text}");
+                let b = v.bytes();
+                let entry = v.fat + v.bits as usize / 8;
+                assert!(b[entry..entry + v.bits as usize / 8]
+                    .iter()
+                    .all(|b| *b == 0xFF));
+                break;
+            }
+            assert!(
+                text.contains(WRITE_FAILED) && v.is_dirty(),
+                "write {n} failed:\n{text}"
+            );
+            assert_eq!(v.is_tried(), n > 1, "write {n}");
+            intact("after write");
+            if n > 1 {
+                let before = v.bytes();
+                let auto = v.vfchk(&["auto"]);
+                assert!(
+                    auto.contains(CORRUPT) && before == v.bytes(),
+                    "repaired again unasked:\n{auto}"
+                );
+            }
+            let again = v.vfchk(&["fix"]);
+            assert!(
+                again.contains(OK) && !v.is_dirty() && !v.is_tried(),
+                "{again}"
+            );
+            assert_eq!(
+                run("fsck.fat", &["-n", v.image()]).0,
+                0,
+                "after write {n}, repaired:\n{again}"
+            );
+            intact("after the repair of write");
         }
+    }
+    std::fs::write(&v.path, &marked).unwrap();
+    let auto = v.vfchk(&["auto"]);
+    if safe {
+        assert!(auto.contains(OK), "{auto}");
+    } else {
         assert!(
-            text.contains(WRITE_FAILED) && v.is_dirty(),
-            "write {n} failed:\n{text}"
+            auto.contains(CORRUPT) && marked == v.bytes(),
+            "risky, but repaired unasked:\n{auto}"
         );
+    }
+
+    system_volume(v, &marked, safe, lost);
+    std::fs::write(&v.path, &marked).unwrap();
+
+    // A sector that cannot be read, wherever it is: said so, and nothing written.
+    for how in ["check", "fix"] {
+        for n in 1.. {
+            std::fs::write(&v.path, &marked).unwrap();
+            let text = v.vfchk(&[how, &format!("failread={n}")]);
+            if !text.contains("NT: unreadable") {
+                assert!(n > 1 && text.contains("ANSWER 1"), "{text}");
+                break;
+            }
+            assert!(
+                text.contains("ANSWER 0") && text.contains("NT: close"),
+                "{how}, read {n} failed:\n{text}"
+            );
+            assert!(
+                text.contains("NT: write") || marked == v.bytes(),
+                "{how}, read {n} failed:\n{text}"
+            );
+        }
     }
     std::fs::write(&v.path, &before).unwrap();
 
@@ -226,6 +307,192 @@ fn damaged(v: &Volume, found: &str, lost: &[&str]) {
             "{name} changed:\n{fix}"
         );
     }
+}
+
+/// The system volume can't be locked, so its other writers are stopped, and it takes a restart
+/// once it has been written to. Never without the mark on the disk, or the machine would restart
+/// again and again.
+fn system_volume(v: &Volume, marked: &[u8], safe: bool, lost: &[&str]) {
+    let run_on = |image: &[u8], args: &[&str]| {
+        std::fs::write(&v.path, image).unwrap();
+        let mut all = vec!["auto", "system"];
+        all.extend(args);
+        v.vfchk(&all)
+    };
+    let text = run_on(marked, &[]);
+    if !safe {
+        assert!(
+            text.contains(CORRUPT) && !text.contains("stop writes") && marked == v.bytes(),
+            "{text}"
+        );
+        return;
+    }
+    assert!(
+        text.contains(OK) && text.contains("RESTART") && !text.contains("NT: close"),
+        "{text}"
+    );
+    assert!(!v.is_dirty() && !v.is_tried(), "{text}");
+    assert_eq!(run("fsck.fat", &["-n", v.image()]).0, 0, "{text}");
+    let repaired = v.bytes();
+    let next = run_on(&repaired, &[]);
+    assert!(
+        next.contains(OK) && !next.contains("RESTART") && repaired == v.bytes(),
+        "the next boot:\n{next}"
+    );
+
+    power_cuts(v, marked);
+
+    let refused = run_on(marked, &["nostop"]);
+    assert!(
+        refused.contains("ANSWER 0 c0000184")
+            && refused.contains("callback VOLUMEINUSE")
+            && !refused.contains("RESTART")
+            && marked == v.bytes(),
+        "{refused}"
+    );
+
+    for n in 1.. {
+        let text = run_on(marked, &[&format!("failwrite={n}")]);
+        if text.contains(OK) {
+            assert!(n > 2);
+            break;
+        }
+        assert!(text.contains(WRITE_FAILED) && v.is_dirty(), "{text}");
+        if n == 1 {
+            assert!(
+                !text.contains("RESTART")
+                    && text.contains("NT: allow writes")
+                    && marked == v.bytes(),
+                "{text}"
+            );
+            continue;
+        }
+        assert!(text.contains("RESTART") && v.is_tried(), "{text}");
+        let left = v.bytes();
+        let next = run_on(&left, &[]);
+        assert!(
+            next.contains(CORRUPT) && !next.contains("RESTART") && left == v.bytes(),
+            "the boot after write {n} failed:\n{next}"
+        );
+        for name in FILES {
+            assert!(lost.contains(&name) || v.intact(name), "{name}, write {n}");
+        }
+    }
+
+    // A disk that takes every write and keeps none from the n-th on.
+    for n in 1.. {
+        let text = run_on(marked, &[&format!("dropwrite={n}")]);
+        if text.contains(OK) {
+            assert!(n > 2 && !v.is_dirty() && !v.is_tried(), "{text}");
+            break;
+        }
+        assert!(text.contains("ANSWER 0") && v.is_dirty(), "{text}");
+        assert_eq!(text.contains("RESTART"), n > 1, "{text}");
+        assert_eq!(v.is_tried(), n > 1, "{text}");
+        if n == 1 {
+            assert!(text.contains("NT: allow writes") && marked == v.bytes());
+        }
+    }
+}
+
+/// Every state in which a power cut can leave the disk: all that was flushed is on it, and of the
+/// writes since, any one may be missing, or be the only one that made it, or any number of them
+/// may have been too late.
+fn power_cuts(v: &Volume, marked: &[u8]) {
+    std::fs::write(&v.path, marked).unwrap();
+    let record = v.path.with_file_name("record");
+    let out = Command::new(env!("CARGO_BIN_EXE_vfchk"))
+        .args([v.image(), "auto", "system"])
+        .env("VFCHK_RECORD", &record)
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).contains("RESTART"));
+    let b = std::fs::read(&record).unwrap();
+    let (mut epochs, mut at) = (vec![vec![]], 0);
+    while at < b.len() {
+        let to = u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
+        let size = u32::from_le_bytes(b[at + 8..at + 12].try_into().unwrap()) as usize;
+        at += 12 + size;
+        if size == 0 {
+            epochs.push(vec![]);
+        } else {
+            epochs.last_mut().unwrap().push((to, &b[at - size..at]));
+        }
+    }
+    assert!(
+        epochs.len() == 4 && epochs[3].is_empty(),
+        "mark, repairs, clean"
+    );
+    let mut flushed = marked.to_vec();
+    for epoch in &epochs {
+        let n = epoch.len();
+        let some = |keep: &dyn Fn(usize) -> bool| (0..n).filter(|i| keep(*i)).collect::<Vec<_>>();
+        let mut cuts: Vec<Vec<usize>> = (0..=n).map(|late| some(&|i| i < late)).collect();
+        for one in 0..n {
+            cuts.push(some(&|i| i == one));
+            cuts.push(some(&|i| i != one));
+        }
+        for cut in cuts {
+            let mut disk = flushed.clone();
+            for i in &cut {
+                let (to, data) = epoch[*i];
+                disk[to..to + data.len()].copy_from_slice(data);
+            }
+            std::fs::write(&v.path, &disk).unwrap();
+            let (dirty, tried) = (v.is_dirty(), v.is_tried());
+            let next = v.vfchk(&["auto", "system", "ifdirty"]);
+            let sound = run("fsck.fat", &["-n", v.image()]).0 == 0;
+            assert!(
+                match (dirty, tried) {
+                    // Not begun: the next boot repairs it.
+                    (true, false) => next.contains(OK) && next.contains("RESTART") && sound,
+                    // Begun: reported, and left as it is.
+                    (true, true) => next.contains(CORRUPT) && disk == v.bytes(),
+                    (false, false) => sound && disk == v.bytes(),
+                    (false, true) => false,
+                } && (!tried || !next.contains("RESTART")),
+                "after a cut with writes {cut:?} of {n}:\n{next}"
+            );
+        }
+        for (to, data) in epoch {
+            flushed[*to..to + data.len()].copy_from_slice(data);
+        }
+    }
+}
+
+/// What the file system still had to write when it was stopped can change what is on the disk:
+/// the repair goes by the second look.
+#[test]
+fn damage_shows_when_writes_stop() {
+    each("late", |v| {
+        v.edit(|b| v.set_in_use(b));
+        let before = v.bytes();
+        v.edit(|b| {
+            let (a, c) = (
+                v.start(b, v.entry(b, b"A       BIN")),
+                v.start(b, v.entry(b, b"B       BIN")),
+            );
+            let (from, to) = (v.next(b, c), v.next(b, a));
+            v.set_next(b, from, to, 2);
+        });
+        let damaged = v.bytes();
+        let late = v.path.with_file_name("late");
+        std::fs::write(&late, &damaged).unwrap();
+        std::fs::write(&v.path, &before).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_vfchk"))
+            .args([v.image(), "auto", "system"])
+            .env("VFCHK_LATE", &late)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            text.contains(CORRUPT)
+                && text.contains("NT: allow writes")
+                && !text.contains("RESTART"),
+            "{text}"
+        );
+        assert!(damaged == v.bytes(), "{text}");
+    });
 }
 
 fn each(test: &str, case: impl Fn(Volume)) {
@@ -287,7 +554,7 @@ fn dirty_bit_only() {
             quick.contains(CORRUPT) && !quick.contains("Starting"),
             "{quick}"
         );
-        damaged(&v, DIRTY, &[]);
+        damaged(&v, DIRTY, true, &[]);
         assert!(!v.is_dirty());
     });
 }
@@ -300,7 +567,7 @@ fn lost_clusters() {
             let entry = v.entry(b, b"A       BIN");
             b[entry] = 0xE5;
         });
-        damaged(&v, CORRUPT, &["A.BIN"]);
+        damaged(&v, CORRUPT, true, &["A.BIN"]);
         // They come back as a file, whole.
         let out = v.path.with_file_name("rec");
         run(
@@ -329,7 +596,7 @@ fn cross_linked() {
             v.set_next(b, from, to, 2);
         });
         // Both claim the same clusters: only one of the two can stay whole.
-        damaged(&v, CORRUPT, &["A.BIN", "B.BIN"]);
+        damaged(&v, CORRUPT, false, &["A.BIN", "B.BIN"]);
     });
 }
 
@@ -342,7 +609,27 @@ fn fats_differ() {
             let o = v.fat + v.fat_size + a * v.bits as usize / 8;
             b[o..o + v.bits as usize / 8].fill(0);
         });
-        damaged(&v, CORRUPT, &[]);
+        damaged(&v, CORRUPT, false, &[]);
+    });
+}
+
+/// Only one copy has a valid first entry, so the checker goes by that copy.
+#[test]
+fn one_fat_without_media() {
+    each("media", |v| {
+        v.edit(|b| b[v.fat + v.fat_size..][..v.bits as usize / 8].fill(0));
+        damaged(&v, CORRUPT, true, &[]);
+    });
+    // The copy with the valid entry has a cut chain, and the other the whole one: going by the
+    // first would cost A.BIN its end, so a repair at boot must leave both alone.
+    each("media_chain", |v| {
+        v.edit(|b| {
+            b[v.fat + v.fat_size..][..v.bits as usize / 8].fill(0);
+            let a = v.start(b, v.entry(b, b"A       BIN"));
+            let second = v.next(b, a);
+            v.set_next(b, second, 0, 1);
+        });
+        damaged(&v, CORRUPT, false, &["A.BIN"]);
     });
 }
 
@@ -357,7 +644,7 @@ fn damaged_directory() {
             b[o + 64 + 28..o + 96].copy_from_slice(&0x7FFF_FFFFu32.to_le_bytes());
             b[o + 64 + 26..o + 64 + 28].copy_from_slice(&[0, 0]);
         });
-        damaged(&v, CORRUPT, &["SUB/C.BIN"]);
+        damaged(&v, CORRUPT, false, &["SUB/C.BIN"]);
     });
 }
 
@@ -365,7 +652,7 @@ fn damaged_directory() {
 fn free_count_wrong() {
     let v = Volume::new("freecount", 32);
     v.edit(|b| b[512 + 488] ^= 0x55);
-    damaged(&v, DIRTY, &[]);
+    damaged(&v, DIRTY, true, &[]);
 }
 
 #[test]

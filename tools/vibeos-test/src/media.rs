@@ -204,7 +204,9 @@ pub fn smp_selected_iso(iso: &Path, work: &Path) -> Result<PathBuf> {
 pub fn boot_option_iso(iso: &Path, work: &Path, name: &str) -> Result<PathBuf> {
     let option = format!("/{name}").into_bytes();
     if option.len() > 16 {
-        return Err(Error::new(format!("boot option {name} is longer than 15 characters")));
+        return Err(Error::new(format!(
+            "boot option {name} is longer than 15 characters"
+        )));
     }
     let mut data = fs::read(iso)?;
     let mut patched = 0;

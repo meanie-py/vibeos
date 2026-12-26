@@ -47,8 +47,8 @@ def payload_params(test: str, names: list[str]) -> list[Any]:
     """`names` as parameters, skipped where the payload's spec has no section for `test`.
 
     Skipped here, before any fixture runs, and not in the test: `restore_vm` rewinds the VM
-    before each test it sets up, and each rewind for nothing costs time and makes the guest's
-    performance counter jump, which reads as a wait of many seconds in the serial log.
+    before each test it sets up but the first, and each rewind for nothing costs time and makes
+    the guest's performance counter jump, which reads as a wait of many seconds in the serial log.
     """
     section = OPTIONAL_CHECKS.get(test)
     params = []

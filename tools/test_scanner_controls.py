@@ -4551,6 +4551,19 @@ UNCOVERED: dict[str, str] = {
         "tree at 2a927d4d28f (cells converted, manifests not regenerated) reported all three "
         "cell and media manifests stale, and 9b71f2c02ec reported none."
     ),
+    "scan_rust_notices": (
+        "it is a native Rust rule with no Python script for a Control to run. Its cases are unit "
+        "tests: tools/vibeos-codegen/src/rust_notices.rs has a lost, an edited, an outdated and "
+        "a good notice, a file that is gone and C deleted since; "
+        "tools/vibeos-lint/src/rules/rust_notices.rs has what counts as a new translation."
+    ),
+    "scan_retired_c_edit": (
+        "it is a native Rust rule that judges a branch's commits, which no --path fixture has. Its "
+        "cases are the unit tests in tools/vibeos-lint/src/rules/retired_c_edit.rs, each a small "
+        "git repository: a fix in the C alone, two branches that cross in either order and in one "
+        "batch, and a port, a comment, a stated reason and a flip after the fix, which pass. "
+        "Replayed on 24dbdad6614, which merged winmm's flip with a fix to its C, it names both."
+    ),
     "winetest_pairs_fresh": (
         "its known-good input is the generator's own output, which a fixture would have to "
         "freeze a copy of; the renderer's cases (import/com/replace reach, forwarders, skips, "

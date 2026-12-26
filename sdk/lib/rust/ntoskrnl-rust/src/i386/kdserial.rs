@@ -19,7 +19,7 @@ extern "system" {
 
 // UlongToPtr is a DDK macro in basetsd.h, not a real function.
 #[inline(always)]
-unsafe fn UlongToPtr(value: ULONG) -> PVOID {
+fn UlongToPtr(value: ULONG) -> PVOID {
     value as usize as PVOID
 }
 

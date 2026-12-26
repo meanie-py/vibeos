@@ -201,6 +201,8 @@ pub unsafe extern "system" fn BTCpuSetContext(Thread: HANDLE, Process: HANDLE, U
         let mut Image = FxImage([0; 512]);
         core::ptr::copy_nonoverlapping(Src.add(WCTX_EXT), Image.0.as_mut_ptr(), FX_XMM8);
         // Only the MXCSR bits this processor defines, as the kernel does for a 64-bit CONTEXT.
+        // Windows 11 does the same for SetThreadContext. For NtContinue it is stricter: a 32-bit
+        // program that continues with any other bit gets an access violation.
         let Live = FxImage::live();
         let Mask = match Live.word(FX_MXCSR_MASK) {
             0 => 0xFFBF,
@@ -302,7 +304,14 @@ pub unsafe extern "system" fn BTCpuResetToConsistentState(Info: *mut EXCEPTION_P
     return 0;
 }
 #[no_mangle]
-pub unsafe extern "system" fn BTCpuNotifyMapViewOfSection(a: PVOID, Base: PVOID, c: PVOID, d: SIZE_T, e: ULONG, f: ULONG) -> LONG {
+pub extern "system" fn BTCpuNotifyMapViewOfSection(
+    a: PVOID,
+    Base: PVOID,
+    c: PVOID,
+    d: SIZE_T,
+    e: ULONG,
+    f: ULONG,
+) -> LONG {
     let _ = (a, Base, c, d, e, f);
     return 0; /* STATUS_SUCCESS */
 }

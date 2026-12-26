@@ -153,6 +153,7 @@ from .macro_authority import (
     register_via,
     string_literal_macros,
 )
+from .notices import add as add_notice
 from .objdiff import run_objdiff
 from .outcome_ledger import OutcomeLedger
 from .placement_audit import placement_findings
@@ -5262,6 +5263,7 @@ def cmd_translate(args):
             output_path.parent.mkdir(parents=True, exist_ok=True)
             output_path.write_text(code)
             print(f"  Written to {args.output}", file=sys.stderr)
+            add_notice(REACTOS_ROOT, output_path, [c_file])
         else:
             # Assemble into crate
             fake_result = TranslationResult(

@@ -240,6 +240,7 @@ static int inner_changes;
 static unsigned int inner_mxcsr;
 static unsigned short inner_cw;
 static double inner_sum;
+static unsigned int wait_mxcsr;
 
 static void inner(void)
 {
@@ -263,6 +264,16 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b)
     return DefWindowProcA(w, m, a, b);
 }
 static DWORD WINAPI sender(void *w) { SendMessageA((HWND)w, WM_USER, 0, 0); return 0; }
+/* Lets the receiver wait first, and has control words of its own. */
+static DWORD WINAPI late_sender(void *w)
+{
+    set_mxcsr(MX_CHANGED);
+    set_cw(CW_CHANGED);
+    Sleep(1);
+    SendMessageA((HWND)w, WM_USER, 0, 0);
+    PostMessageA((HWND)w, WM_USER + 1, 0, 0);
+    return 0;
+}
 
 static int control_kept(unsigned int mx, unsigned short cw)
 {
@@ -276,7 +287,7 @@ static void calls(void)
     MSG msg;
     unsigned int left[2];
     unsigned short left_cw[2];
-    int i, apc_wrong = 0, send_wrong = 0, cross_wrong = 0;
+    int i, apc_wrong = 0, send_wrong = 0, cross_wrong = 0, wait_wrong = 0;
     const unsigned int mx = MX_DOWN;
     const unsigned short cw = CW_UP;
 
@@ -305,6 +316,19 @@ static void calls(void)
         if (!control_kept(mx, cw)) cross_wrong++;
         CloseHandle(t);
     }
+    /* GetMessage waits and then calls the procedure, all in one system call: other threads have run
+     * on this processor since the caller's words were last in its registers. */
+    for (i = 0; i < 50; i++)
+    {
+        HANDLE t = CreateThread(NULL, 0, late_sender, w, 0, NULL);
+        set_mxcsr(mx);
+        set_cw(cw);
+        while (GetMessageA(&msg, w, 0, 0) > 0 && msg.message != WM_USER + 1) DispatchMessageA(&msg);
+        if (!control_kept(mx, cw)) wait_wrong++;
+        WaitForSingleObject(t, INFINITE);
+        CloseHandle(t);
+    }
+    wait_mxcsr = inner_mxcsr;
     /* A callee that changes the words itself: what the interrupted code has afterwards. */
     inner_changes = 1;
     set_mxcsr(mx);
@@ -343,6 +367,7 @@ static void calls(void)
     say("control words, APC", apc_wrong, inner_mxcsr);
     say("control words, sent message", send_wrong, inner_mxcsr);
     say("control words, kernel callback", cross_wrong, inner_mxcsr);
+    say("control words, callback after a wait", wait_wrong, wait_mxcsr);
 }
 
 static DWORD WINAPI fresh(void *unused) { return (get_mxcsr() << 16) | get_cw(); }

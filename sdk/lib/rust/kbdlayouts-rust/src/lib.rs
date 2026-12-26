@@ -1,5 +1,5 @@
 //! kbdlayouts — the keyboard layout DLLs of dll/keyboard, as Rust data.
-//! staticlib → libkbdlayouts_rust.a, linked into each of the 91 layout DLLs.
+//! staticlib → libkbdlayouts_rust.a, linked into each layout DLL.
 //!
 //! Every layout is ONE C data TU (the tables `KbdLayerDescriptor` returns), lowered for $0
 //! by `rustconv data-port` (c_data_port.py): clang decides every byte. Each module exports
@@ -78,6 +78,7 @@ pub mod kbdhela2;
 pub mod kbdhela3;
 pub mod kbdhept;
 pub mod kbdhu;
+pub mod kbdhu1;
 pub mod kbdibm02;
 pub mod kbdic;
 pub mod kbdinasa;
@@ -105,6 +106,7 @@ pub mod kbdmac;
 pub mod kbdmaori;
 pub mod kbdmlt47;
 pub mod kbdmlt48;
+pub mod kbdmon;
 pub mod kbdne;
 pub mod kbdnec;
 pub mod kbdnec95;

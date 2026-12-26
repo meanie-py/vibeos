@@ -33,6 +33,7 @@ typedef struct _KMT_USER_WORK_LIST
 {
     LIST_ENTRY ListHead;
     FAST_MUTEX Lock;
+    /* Set and cleared under the lock; never set while the list is empty */
     KEVENT NewWorkEvent;
     /* Set while a callback thread is parked in IOCTL_KMTEST_USERMODE_AWAIT_REQ */
     KEVENT CallbackParkedEvent;
@@ -465,22 +466,31 @@ DriverIoControl(
             /* TODO: prevent multiple concurrent invocations */
             Timeout.QuadPart = TimeoutDuration;
             KeSetEvent(&WorkList.CallbackParkedEvent, IO_NO_INCREMENT, FALSE);
-            Status = KeWaitForSingleObject(&WorkList.NewWorkEvent, UserRequest, UserMode, FALSE, &Timeout);
+            for (;;)
+            {
+                Status = KeWaitForSingleObject(&WorkList.NewWorkEvent, UserRequest, UserMode, FALSE, &Timeout);
+                if (Status != STATUS_SUCCESS)
+                    break;
+                ExAcquireFastMutex(&WorkList.Lock);
+                if (!IsListEmpty(&WorkList.ListHead))
+                    break;
+                /* Whoever asked gave up between the wait and the lock */
+                ExReleaseFastMutex(&WorkList.Lock);
+            }
             KeClearEvent(&WorkList.CallbackParkedEvent);
 
             if (Status == STATUS_TIMEOUT)
                 DPRINT1("KeWaitForSingleObject timed out!\n");
 
-            if (Status == STATUS_USER_APC || Status == STATUS_KERNEL_APC || Status == STATUS_TIMEOUT)
+            if (Status != STATUS_SUCCESS)
                 break;
 
             if (IoStackLocation->Parameters.DeviceIoControl.OutputBufferLength < sizeof(KMT_CALLBACK_REQUEST_PACKET))
             {
+                ExReleaseFastMutex(&WorkList.Lock);
                 Status = STATUS_INVALID_BUFFER_SIZE;
                 break;
             }
-
-            ASSERT(!IsListEmpty(&WorkList.ListHead));
 
             Entry = WorkList.ListHead.Flink;
             WorkItem = CONTAINING_RECORD(Entry, KMT_USER_WORK_ENTRY, ListEntry);
@@ -490,6 +500,7 @@ DriverIoControl(
             Status = STATUS_SUCCESS;
 
             KeClearEvent(&WorkList.NewWorkEvent);
+            ExReleaseFastMutex(&WorkList.Lock);
             break;
 
         }
@@ -601,9 +612,8 @@ KmtUserModeCallback(
 
     ExAcquireFastMutex(&WorkList.Lock);
     InsertTailList(&WorkList.ListHead, &WorkEntry->ListEntry);
-    ExReleaseFastMutex(&WorkList.Lock);
-
     KeSetEvent(&WorkList.NewWorkEvent, IO_NO_INCREMENT, FALSE);
+    ExReleaseFastMutex(&WorkList.Lock);
 
     Timeout.QuadPart = TimeoutDuration;
     Status = KeWaitForSingleObject(&WorkEntry->WorkDoneEvent, Executive, UserMode, FALSE, &Timeout);
@@ -615,6 +625,8 @@ KmtUserModeCallback(
 
     ExAcquireFastMutex(&WorkList.Lock);
     RemoveEntryList(&WorkEntry->ListEntry);
+    if (IsListEmpty(&WorkList.ListHead))
+        KeClearEvent(&WorkList.NewWorkEvent);
     ExReleaseFastMutex(&WorkList.Lock);
 
     Result = WorkEntry->Response;

@@ -172,6 +172,22 @@ void fs_open(char *path, int rw)
 #else
 static void cache_forget(void);
 
+/* Every change counts as risky unless the code that queues it has called fs_safe(1). */
+static int safe_now, risky_queued;
+
+static unsigned char *final_boot;
+static int marked;
+
+void fs_safe(int on)
+{
+    safe_now = on;
+}
+
+int fs_risky(void)
+{
+    return risky_queued;
+}
+
 NTSTATUS fs_open(PUNICODE_STRING DriveRoot, int read_write)
 {
     NTSTATUS Status;
@@ -200,9 +216,10 @@ NTSTATUS fs_open(PUNICODE_STRING DriveRoot, int read_write)
 
     CurrentOffset.QuadPart = 0LL;
 
-    changes = last = NULL;
-    did_change = 0;
-    cache_forget();
+    fs_forget();
+    free(final_boot);
+    final_boot = NULL;
+    marked = 0;
 
     return Status;
 }
@@ -247,6 +264,14 @@ NTSTATUS fs_lock(BOOLEAN LockVolume)
     }
 
     return Status;
+}
+
+NTSTATUS fs_stop_writes(BOOLEAN Stop)
+{
+    IO_STATUS_BLOCK IoSb;
+
+    return NtFsControlFile(fd, NULL, NULL, NULL, &IoSb,
+                           FSCTL_STOP_WRITES, &Stop, sizeof(Stop), NULL, 0);
 }
 
 void fs_dismount(void)
@@ -446,6 +471,10 @@ void fs_write(off_t pos, int size, void *data)
 	die("Wrote %d bytes instead of %d at %lld", did, size, (long long)pos);
     }
 #endif
+#ifdef __REACTOS__
+    if (!safe_now)
+	risky_queued = 1;
+#endif
     new = alloc(sizeof(CHANGE));
     new->pos = pos;
     memcpy(new->data = alloc(new->size = size), data, size);
@@ -458,35 +487,84 @@ void fs_write(off_t pos, int size, void *data)
 }
 
 #ifdef __REACTOS__
-/* Writes the queued changes that lie in the boot sector, or all the others. */
-static NTSTATUS flush_part(BOOLEAN BootSector)
+/* Writes the boot sector through to the disk, and looks whether it stayed there: a worn-out disk
+   may take every write and keep none. */
+static NTSTATUS write_boot(void *data)
 {
-    CHANGE *walk;
+    unsigned char back[512];
     IO_STATUS_BLOCK IoStatusBlock;
-    NTSTATUS Status;
+    LARGE_INTEGER Offset;
+    NTSTATUS Status = write_now(0, 512, data);
 
-    for (walk = changes; walk; walk = walk->next)
-    {
-        if ((walk->pos < 512) != BootSector)
-            continue;
-        Status = write_now(walk->pos, walk->size, walk->data);
-        if (!NT_SUCCESS(Status))
-            return Status;
-    }
-
-    return NtFlushBuffersFile(fd, &IoStatusBlock);
+    if (NT_SUCCESS(Status))
+	Status = NtFlushBuffersFile(fd, &IoStatusBlock);
+    Offset.QuadPart = 0;
+    if (NT_SUCCESS(Status))
+	Status = NtReadFile(fd, NULL, NULL, NULL, &IoStatusBlock, back, 512, &Offset, NULL);
+    if (NT_SUCCESS(Status) && memcmp(back, data, 512) != 0)
+	Status = STATUS_IO_DEVICE_ERROR;
+    return Status;
 }
 
-NTSTATUS fs_flush(void)
+NTSTATUS fs_flush(int state_byte)
+{
+    unsigned char *boot, *mark;
+    CHANGE *this;
+    IO_STATUS_BLOCK IoStatusBlock;
+    NTSTATUS Status = STATUS_SUCCESS;
+
+    if (changes)
+    {
+	/* The boot sector goes first, still dirty and marked as tried, and last (fs_finish), clean
+	   and with its own changes. Whatever interrupts the repair between the two, the volume is
+	   still due for a check, and nobody repeats the repair unasked. */
+	boot = alloc(512);
+	mark = alloc(512);
+	read_now(0, 512, boot);
+	memcpy(mark, boot, 512);
+	mark[state_byte] |= FS_STATE_DIRTY | FS_STATE_TRIED;
+	for (this = changes; this; this = this->next)
+	    if (this->pos < 512)
+		memcpy(boot + this->pos, this->data, min(this->size, 512 - (int)this->pos));
+	boot[state_byte] &= ~(FS_STATE_DIRTY | FS_STATE_TRIED);
+
+	Status = write_boot(mark);
+	marked = NT_SUCCESS(Status);
+	for (this = changes; this && NT_SUCCESS(Status); this = this->next)
+	    if (this->pos >= 512)
+		Status = write_now(this->pos, this->size, this->data);
+	if (NT_SUCCESS(Status))
+	    Status = NtFlushBuffersFile(fd, &IoStatusBlock);
+	free(mark);
+	free(final_boot);
+	final_boot = boot;
+    }
+
+    fs_forget();
+    return Status;
+}
+
+NTSTATUS fs_finish(void)
+{
+    NTSTATUS Status = STATUS_SUCCESS;
+
+    if (final_boot)
+    {
+	Status = write_boot(final_boot);
+	free(final_boot);
+	final_boot = NULL;
+    }
+    return Status;
+}
+
+int fs_marked(void)
+{
+    return marked;
+}
+
+void fs_forget(void)
 {
     CHANGE *this;
-    NTSTATUS Status;
-
-    /* The boot sector holds the dirty bit, and its change is queued first. Written first, it
-       would call a volume clean whose repair a power cut or a bad sector then interrupted. */
-    Status = flush_part(FALSE);
-    if (NT_SUCCESS(Status))
-        Status = flush_part(TRUE);
 
     while (changes) {
 	this = changes;
@@ -494,8 +572,10 @@ NTSTATUS fs_flush(void)
 	free(this->data);
 	free(this);
     }
-
-    return Status;
+    last = NULL;
+    did_change = 0;
+    safe_now = risky_queued = 0;
+    cache_forget();
 }
 #else
 static void fs_flush(void)
@@ -540,9 +620,11 @@ int fs_close(int write)
     int changed;
 
     changed = ! !changes;
+#ifndef __REACTOS__	/* there VfatChkdsk has flushed, or chosen not to */
     if (write)
 	fs_flush();
     else
+#endif
 	while (changes) {
 	    next = changes->next;
 	    free(changes->data);

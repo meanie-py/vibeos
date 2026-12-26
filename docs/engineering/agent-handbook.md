@@ -596,7 +596,14 @@ class the next cannot see. Rationale and measurements: field manual **§9.117**,
 4. Cohab flip → link it as a cargo cell (`tools/codegen cargo-cell --convert <target>`) →
    `vibeos-cli gate`. **New ports aim for cargo from the start**: cmake is a legacy link path,
    and `cmake_linked_modules` (`vibeos-cli check`) fails on any module cmake links that is not
-   already in its baseline. Drop a line from that baseline when you convert one.
+   already in its baseline. Drop a line from that baseline when you convert one. `rustconv`
+   puts the C's copyright notice on what it writes; a hand translation needs
+   `tools/codegen rust-notices --add <rs> <c>...` (`scan_rust_notices` fails without it).
+   From then on, fix the Rust: the C compiles to nothing. A fix to winmm's C crossed its flip on
+   another branch, merged cleanly, and the volume keys stayed dead for two weeks (2026-12).
+   `scan_retired_c_edit` fails a branch that changes such C and not its Rust, also when two
+   branches cross; where the Rust needs nothing, end a commit message with the line
+   `C-only: <path> <reason>`.
 5. **Grade the logic smoke never reaches** with `rustconv difftest-contract` — shipping Rust vs
    the genuine C on the host, mutants required, $0 (whole Wine TUs via
    `"c_host_profile": "reactos-amd64"`). It found shipping bugs in 4 of its first 10 new
