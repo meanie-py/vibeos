@@ -288,20 +288,28 @@ pub unsafe extern "system" fn FatNonSparseMcb(
     ByteCount: *mut LONGLONG,
 ) -> i32 {
     let _ = Vcb; // UNREFERENCED_PARAMETER(Vcb)
-    let mut Lbo: LONGLONG = 0;
-    let mut Index: u32 = 0;
-    let mut llVbo: LONGLONG = 0;
-
-    while FsRtlGetNextLargeMcbEntry(Mcb, Index, &mut llVbo, &mut Lbo, ByteCount) != 0 {
-        *Vbo = llVbo as VBO;
-        if (Lbo as u32) == (-1i32 as u32) {
+                 // By position, where the C asks for the runs by index: that counts from the first run each time,
+                 // and a debug build comes here twice for every run it adds.
+    let (mut next, mut lbn): (LONGLONG, LONGLONG) = (0, 0);
+    loop {
+        *Vbo = next as VBO;
+        if FsRtlLookupLargeMcbEntry(
+            Mcb,
+            next,
+            &mut lbn,
+            ByteCount,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+        ) == 0
+        {
+            return 1;
+        }
+        if lbn as u32 == u32::MAX {
             return 0;
         }
-        Index += 1;
+        next += *ByteCount;
     }
-
-    *Vbo = llVbo as VBO;
-    return 1;
 }
 
 #[no_mangle]
