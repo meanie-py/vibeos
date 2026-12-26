@@ -115,6 +115,34 @@ fn rx(p: &str) -> &'static Regex {
     })
 }
 
+/// The name the allowlist has a symbol under. Only the new mangling says which copy of a
+/// generic function it is (`function::<u16>`); an entry has always stood for all of them.
+fn graded_name(symbol: String, arch: &str, decorated: bool) -> String {
+    let name = crate::binary::normalize_symbol(symbol, arch, decorated);
+    without_arguments(&name).to_owned()
+}
+
+/// A function's path without its own generic arguments, `krate::function::<u16>`'s last part.
+fn without_arguments(name: &str) -> &str {
+    let mut depth = 0;
+    for (at, byte) in name.bytes().enumerate().rev() {
+        match byte {
+            // The `>` of `fn() -> u8` closes nothing.
+            b'>' if at > 0 && name.as_bytes()[at - 1] == b'-' => {}
+            b'>' => depth += 1,
+            b'<' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return name[..at]
+                .strip_suffix("::")
+                .filter(|_| byte == b'<')
+                .unwrap_or(name);
+        }
+    }
+    name
+}
+
 fn hex(s: &str) -> Option<u64> {
     u64::from_str_radix(s, 16).ok()
 }
@@ -143,7 +171,7 @@ fn parse_allowlist(path: &Path, arch: &str) -> BTreeSet<(String, String)> {
         };
         out.insert((
             c.trim().to_owned(),
-            crate::binary::normalize_symbol(s.trim().to_owned(), arch, false),
+            graded_name(s.trim().to_owned(), arch, false),
         ));
     }
     out
@@ -938,13 +966,7 @@ fn run_internal(ctx: &BinaryContext, explain: Option<&str>) -> Result<CheckOutpu
                 .map(|(c, p)| {
                     scan_file_memo(ctx, p, explain.is_some()).map(|hits| {
                         hits.into_iter()
-                            .map(|h| {
-                                (
-                                    c.clone(),
-                                    crate::binary::normalize_symbol(h.symbol, &ctx.arch, true),
-                                    h.context,
-                                )
-                            })
+                            .map(|h| (c.clone(), graded_name(h.symbol, &ctx.arch, true), h.context))
                             .collect::<Vec<_>>()
                     })
                 })
@@ -1124,7 +1146,7 @@ build other.exe: C x
     #[test]
     fn v0_symbol_drops_crate_disambiguator_and_llvm_suffix() {
         assert_eq!(
-            crate::binary::normalize_symbol(
+            graded_name(
                 "__RNvNtCs6vQPevndiDL_7ex_rust7sysinfo26QSI_SystemNumaProcessorMap.llvm.42".into(),
                 "i386",
                 true
@@ -1148,10 +1170,15 @@ build other.exe: C x
     #[test]
     fn wildcard_allowlist_grades_the_function_in_each_image() {
         let graded = BTreeSet::from([("*".into(), "network::pure::format_ipv6".into())]);
-        let found = |s: &str| crate::binary::normalize_symbol(s.into(), "i386", true);
+        let found = |s: &str| graded_name(s.into(), "i386", true);
         for (symbol, want) in [
             ("__ZN7network4pure11format_ipv617hb6081ba0f0486feeE", true),
             ("__RNvNtCs9hUOmQ8kXcA_7network4pure11format_ipv6", true),
+            (
+                "__RINvNtCs9hUOmQ8kXcA_7network4pure11format_ipv6tEB4_",
+                true,
+            ),
+            ("__RINvNtCs9hUOmQ8kXcA_7network4pure5othertEB4_", false),
             ("__ZN7network4pure5other17hb6081ba0f0486feeE", false),
             ("__RNvNtCs9hUOmQ8kXcA_7network4pure5other", false),
         ] {
@@ -1165,34 +1192,36 @@ build other.exe: C x
     #[test]
     fn arch_normalization_strips_hash_and_decoration() {
         assert_eq!(
-            crate::binary::normalize_symbol(
-                "__ZN3foo3bar17hb6081ba0f0486feeE@24".into(),
-                "i386",
-                true
-            ),
+            graded_name("__ZN3foo3bar17hb6081ba0f0486feeE@24".into(), "i386", true),
             "foo::bar"
         );
         let method = "_RNvMNtCs9hUOmQ8kXcA_4wire4ipv4NtB2_4Repr4emit";
         assert_eq!(
-            crate::binary::normalize_symbol(method.into(), "amd64", true),
+            graded_name(method.into(), "amd64", true),
             "wire::ipv4::Repr::emit"
         );
+        for (name, want) in [
+            ("a::Repr::emit::<&mut [u8]>", "a::Repr::emit"),
+            ("a::call::<fn(u8) -> b::Vec<u8>>", "a::call"),
+            (
+                "<a::T<u8> as b::Of<c::U>>::get",
+                "<a::T<u8> as b::Of<c::U>>::get",
+            ),
+            ("a::plain", "a::plain"),
+            ("<a::T>", "<a::T>"),
+            ("", ""),
+        ] {
+            assert_eq!(without_arguments(name), want);
+        }
+        assert_eq!(graded_name("_Private".into(), "amd64", true), "_Private");
         assert_eq!(
-            crate::binary::normalize_symbol("_Private".into(), "amd64", true),
-            "_Private"
-        );
-        assert_eq!(
-            crate::binary::normalize_symbol("@ftGetFontUnicodeRanges@8".into(), "i386", true),
+            graded_name("@ftGetFontUnicodeRanges@8".into(), "i386", true),
             "ftGetFontUnicodeRanges"
         );
         // Preserve the Python order: @N is stripped before .llvm.N, so this unusual
         // combined suffix is not silently normalized as a different spelling.
         assert_eq!(
-            crate::binary::normalize_symbol(
-                "__ZN4foo17habcdef0123456789E@8.llvm.2".into(),
-                "i386",
-                true
-            ),
+            graded_name("__ZN4foo17habcdef0123456789E@8.llvm.2".into(), "i386", true),
             "_ZN4foo17habcdef0123456789E@8"
         );
     }
