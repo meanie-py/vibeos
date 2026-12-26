@@ -2365,6 +2365,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     removes it under two; the C does the same. A removal on the other CPU in the middle of the insert left the
     list's tail on a transfer that was gone, and the next request was linked where nobody looks. Shown in the memory
     image of `20261225-220200-lHy61C` (disk 0 stopped at t=353 s). Insert and removal now take the same locks.
+    `20261226-041332-Ex4gni`, an unplug test on a build without that fix, stopped on the same list fault.
   - `20261225-215930-N2Te0Z`, with the timer fix only, crashed in `USBPORT_DoneTransfer` on a transfer without an
     endpoint. Probably the same list fault, which also wrote into freed memory; not shown on its own.
   With both fixes (255177fe908), five runs with two CPUs had no crash and no stopped disk, one of them with special
@@ -2383,6 +2384,26 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the time, no read takes long. In JzOgY0 thread32.exe hung in rung 8 until winlogon ended it after 90 s. Any program
   that keeps the other CPUs busy would do the same.
   Other tests that time out under load may have the same cause.
+  **On arm64 the guest falls silent for minutes** (2026-12-26, `usbunplug`, two CPUs, TCG, busy host). Three boots each
+  of batch 534 (af9754c36a9) and of usbstor-remove (a9f092a3138), in turn, counters read every 15 s:
+  | Boot | Longest silences | Rounds complete, end |
+  |---|---|---|
+  | 534 `20261226-095239-g03trB` | 176, 157 s | 0; disk not back after 339 s |
+  | 534 `20261226-103328-ux2sDK` | 913 s | 1; 0x1E in `ObfReferenceObject` from `IoQueueWorkItem`, the old unplug fault |
+  | 534 `20261226-112527-gHEzxx` | 338, 149 s | 1; disk not gone after 194 s |
+  | branch `20261226-100608-ECkTTo` | 469, 179 s | 1; time limit |
+  | branch `20261226-105724-8uVbZ9` | 692, 338 s (until the end) | 3; time limit |
+  | branch `20261226-114006-cREHu2` | 331, 295 s (until the end) | 2; time limit |
+
+  In a silence CPU 0 still counts 99 to 100 ticks a second, so it takes its clock interrupts, and queues 3,600 to 4,900 DPCs
+  a second, no more than otherwise. But it stays on the same thread, a timer request is pending in every sample, and
+  a DPC is running in 72 to 96% of them; CPU 1 is mostly idle. arm64 runs these DPCs on the way out of the
+  interrupt (`KiRetireDeviceDpcs`), which by design never looks at timers. `20261226-082931-xLqPpD` (branch) was
+  silent for almost ten minutes until it was ended. Open: why CPU 0 doesn't get back to its thread for so long.
+  Found by reading: `KI_IN_IRQ_EXCEPTION_RETIRE` is one flag for all CPUs, so one CPU can change whether another
+  runs its DPCs with interrupts masked.
+  An unplugged USB disk took 36.6 s to go away in `20261226-050041-n2tVZK` (round 4): the hub handled the port
+  change only when `Fault32.c` rung 3b had ended.
   **Windows 11 on the same storm** (two CPUs, four threads spinning with `Sleep(0)`, WHPX, one run, busy host,
   `20261226-002228-Qnyseu`): longest `Sleep(1000)` 1.04 s, longest wait of a spinning thread 1.7 s. One CPU spent
   up to 67% of a 30 s interval in DPCs while they spun, and up to 98% later. But its longest read took 41 s. Whether the request or the reading thread waited is open, and so is
@@ -2390,7 +2411,24 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** smp-bringup. **Plan:** this entry. **Next:** a busy CPU also takes a thread that has been ready on another
   CPU for too long; then see whether a limit on completions per DPC, or letting threads run while DPCs are still
   queued, is needed at all. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
-  logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s.
+  logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s; and one `usbunplug` boot passes on arm64.
+- **A USB disk can't be ejected (OPEN, found 2026-12-26, smp-bringup).** usbstor's PDO refuses every
+  `IRP_MN_QUERY_REMOVE_DEVICE` while the disk is claimed, and classpnp claims a disk from when it is added until it
+  is removed; the C does the same. Lifting that alone is wrong: an eject then went through with a handle open, because
+  a disk opened through its device interface has no volume mounted that could refuse
+  (`20261226-065905-5OWPcx`, `20261226-070349-5WPPph`; in the first the disk did not come back when it was plugged in again).
+  The same branch has to hold back `IRP_MN_REMOVE_DEVICE` after a surprise removal: Windows sends it only
+  ["after this IRP succeeds and all open handles to the device are closed"](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/handling-an-irp-mn-surprise-removal-request),
+  ours sends it at once (`IopRemoveDevice`, `pnpmgr-rust/src/devaction.rs`).
+  **Owner:** smp-bringup. **Plan:** this entry, own branch. **Next:** the PnP manager counts the open handles
+  of a device's stack and refuses the query while there are any; the file system writes everything out before it agrees to one;
+  REMOVE_DEVICE waits for the last handle; then usbstor agrees. **Done when:** the `usbremove` payload's eject is refused with a handle open,
+  accepted without one, and the disk comes back when it is plugged in again, eight boots in a row with two CPUs.
+- **A changed disc is not tested (OPEN, 2026-12-26, smp-bringup).** classpnp's media check counted its running
+  time in the wrong field (e5f17c0199b): one check that was still under way when the next was due ended the
+  detection for that drive until reboot. Seen as an assert (`autorun.rs:933`) in `20261225-223658-8FxTft`,
+  `20261225-230543-EOPxw3` and `20261226-061713-CLJl5X`, on USB disks; CD drives use the same code. **Next:** a
+  payload that changes the medium of QEMU's CD drive three times, once while a check is slow. **Done when:** each change is noticed.
 - **Generic access to other object types may differ from Windows (OPEN, 2026-12-25, rpi-bringup).** For tokens
   it did: Windows 11 26300 maps a token's read, write and execute to 0x2001A, 0x201E0 and 0x20005
   (`NtQueryObject`, all types), and `SepTokenMapping` has the same values since the `tokenrights` payload,

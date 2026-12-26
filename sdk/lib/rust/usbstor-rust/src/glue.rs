@@ -108,7 +108,7 @@ pub unsafe extern "system" fn ExAllocatePoolZero(
 }
 // BooleanFlagOn — `((Flags & SingleFlag) != 0)` (ntdef.h macro). stdcall (`_BooleanFlagOn@8`).
 #[no_mangle]
-pub unsafe extern "system" fn BooleanFlagOn(Flags: ULONG, SingleFlag: ULONG) -> BOOLEAN {
+pub extern "system" fn BooleanFlagOn(Flags: ULONG, SingleFlag: ULONG) -> BOOLEAN {
     if (Flags & SingleFlag) != 0 { 1 } else { 0 }
 }
 // RtlAssert is ntoskrnl's export: it prints the failed assertion and returns. An

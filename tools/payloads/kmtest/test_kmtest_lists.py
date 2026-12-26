@@ -33,6 +33,7 @@ NOT_SWEPT = {
     "KernelType": "an example: prints the kernel type and checks nothing",
     "IoPnpEventStorm": "a soak, run by the kmtest-pnpstorm payload",
     "IoPnpEventStormPaced": "a soak, run by the kmtest-pnpstorm payload",
+    "IoUsbStorCancel": "needs a USB disk, run by the kmtest-usbcancel payload",
 }
 _ENTRY = re.compile(r'^\s*\{\s*"([^"]+)"\s*,')
 
