@@ -179,6 +179,11 @@ recorded as "fixed by reading, never reproduced"; read its doc's Known-open, not
   with `python tools/conformance/parse_apitest_serial.py <serial> --baseline <file>` (exit 1
   on regression; proven against a pre-fix serial). ntdll is released from the quarantine
   (21d5091daac) on a FULL sweep: 675 subtests, `done`. Not a gate stage.
+- **All 66 suites, and the sweep grades itself (2026-12-26):** the table has the 771 rows of eight full
+  amd64 sweeps, 765 of them the same in all eight. `smoke --arch amd64 --payload apitest` compares its
+  run with it, failed check by failed check, and fails on anything worse (`conformance_table: true` in
+  the payload, `grade_table` in `tools/vibeos-test/src/payload.rs`). A list cut down with
+  `gen_suites.py --only` is judged on the rows it ran. After a fix, put the row's new result in the table.
 
 M5 next, in order:
 0. Bank NOSUBTESTS suites as one `<suite> -` row each (their summary line has the counts and

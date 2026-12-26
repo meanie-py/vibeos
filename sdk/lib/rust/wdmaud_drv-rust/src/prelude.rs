@@ -189,6 +189,12 @@ extern "C" {
         Identifier: PVOID,
         SoundDevice: *mut PSOUND_DEVICE,
     ) -> MMRESULT; // wdmaud.c
+    pub fn MMixerClose(
+        MixerContext_0: PMIXER_CONTEXT,
+        MixerId: ULONG,
+        MixerEventContext: PVOID,
+        MixerEventRoutine: PMIXER_EVENT,
+    ) -> MIXER_STATUS; // mmixer.c
     pub fn MMixerGetCapabilities(
         MixerContext_0: PMIXER_CONTEXT,
         MixerIndex: ULONG,

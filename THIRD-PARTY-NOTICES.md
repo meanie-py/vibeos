@@ -5662,7 +5662,7 @@ This product also links 19 third-party Rust crates, out of 59 that enter the bui
 | hash32 | 0.3.1 | MIT OR Apache-2.0 |
 | heapless | 0.9.3 | MIT OR Apache-2.0 |
 | libm | 0.2.16 | MIT |
-| libz-rs-sys | 0.6.3 | Zlib |
+| libz-rs-sys | 0.6.10 | Zlib |
 | log | 0.4.32 | MIT OR Apache-2.0 |
 | managed | 0.8.0 | 0BSD |
 | safe-mmio | 0.3.0 | MIT OR Apache-2.0 |
@@ -5671,4 +5671,4 @@ This product also links 19 third-party Rust crates, out of 59 that enter the bui
 | thiserror | 2.0.18 | MIT OR Apache-2.0 |
 | virtio-drivers | 0.13.0 | MIT |
 | zerocopy | 0.8.52 | BSD-2-Clause OR Apache-2.0 OR MIT |
-| zlib-rs | 0.6.3 | Zlib |
+| zlib-rs | 0.6.10 | Zlib |

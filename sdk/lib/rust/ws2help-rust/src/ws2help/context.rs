@@ -132,7 +132,8 @@ unsafe extern "C" fn TryWaitForReaders(Table: PWAH_SEARCH_TABLE) {
     if InterlockedDecrement(OldCount) > 0 {
         if (*Table).SpinCount != 0 {
             SpinCount = (*Table).SpinCount;
-            while *OldCount > 0 {
+            // The readers count it down on other threads.
+            while core::ptr::read_volatile(OldCount) > 0 {
                 SpinCount -= 1;
                 if SpinCount <= 0 {
                     break;
@@ -140,7 +141,7 @@ unsafe extern "C" fn TryWaitForReaders(Table: PWAH_SEARCH_TABLE) {
             }
         }
 
-        if *OldCount > 0 {
+        if core::ptr::read_volatile(OldCount) > 0 {
             DoWaitForReaders(Table, OldCount);
         }
     }

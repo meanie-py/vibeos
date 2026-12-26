@@ -35,6 +35,8 @@ pub mod cmosbus;
 pub mod display;
 pub mod dma;
 pub mod drive;
+#[cfg(all(target_arch = "x86_64", not(feature = "minihal")))]
+pub mod x2apic;
 // halacpi: ACPI HAL identity + table walker. Was x86_64-only; un-gated to
 // x86 too for the i386 ACPI-HAL backport (task #4 — gives i386 ACPI\PNP0303
 // PS/2 enumeration). Keeps PIC interrupt delivery (pic*/timer/portio stay).

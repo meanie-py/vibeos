@@ -1,7 +1,7 @@
 /*
  * PROJECT:     ReactOS API tests
  * LICENSE:     GPL-2.0-or-later (https://spdx.org/licenses/GPL-2.0-or-later)
- * PURPOSE:     The bytes a property set in a non-Unicode code page stores for a string
+ * PURPOSE:     The bytes a property set in a non-Unicode code page stores for a string, and the string read back
  */
 
 #define COBJMACROS
@@ -36,6 +36,35 @@ static DWORD ReadDword(const BYTE *Data, DWORD Size, DWORD At)
     if (At + sizeof(Value) <= Size)
         memcpy(&Value, Data + At, sizeof(Value));
     return Value;
+}
+
+/* A string comes back as long as it was, without the terminator the stream counts */
+static void ReadBack(IPropertySetStorage *Sets, const WCHAR *Text, UINT Length)
+{
+    IPropertyStorage *Set = NULL;
+    PROPSPEC Spec;
+    PROPVARIANT Var;
+    HRESULT hr;
+
+    hr = IPropertySetStorage_Open(Sets, &test_fmtid, STGM_READ | STGM_SHARE_EXCLUSIVE, &Set);
+    ok_hex(hr, S_OK);
+    if (FAILED(hr))
+        return;
+
+    Spec.ulKind = PRSPEC_PROPID;
+    Spec.propid = PROP;
+    PropVariantInit(&Var);
+    hr = IPropertyStorage_ReadMultiple(Set, 1, &Spec, &Var);
+    ok_hex(hr, S_OK);
+    ok(Var.vt == VT_BSTR, "type %u\n", Var.vt);
+    if (hr == S_OK && Var.vt == VT_BSTR)
+    {
+        ok(SysStringLen(Var.bstrVal) == Length, "%u characters, expected %u\n", SysStringLen(Var.bstrVal), Length);
+        if (SysStringLen(Var.bstrVal) == Length)
+            ok(!memcmp(Var.bstrVal, Text, Length * sizeof(WCHAR)), "the text differs\n");
+    }
+    PropVariantClear(&Var);
+    IPropertyStorage_Release(Set);
 }
 
 /* Stores Text, and gives back the property as it stands in the stream, from its type on */
@@ -96,6 +125,9 @@ static DWORD Store(UINT CodePage, VARTYPE Type, const void *Text, UINT Length, B
         SysFreeString(Var.bstrVal);
     IPropertyStorage_Release(Set);
     Set = NULL;
+
+    if (Type == VT_BSTR)
+        ReadBack(Sets, Text, Length);
 
     hr = FmtIdToPropStgName(&test_fmtid, Name);
     ok_hex(hr, S_OK);

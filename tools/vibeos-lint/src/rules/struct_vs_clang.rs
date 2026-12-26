@@ -645,6 +645,25 @@ struct CSide {
     /// full build's, so its text (`... on arm64` for `... on amd64,arm64`) cannot match the
     /// baseline: a headers-only build-amd64 turned six baselined findings NEW this way.
     gap_arches: BTreeMap<usize, BTreeSet<&'static str>>,
+    /// site -> the arches on which a TU asked before the one that answered needs such a header.
+    /// The answer may be another view of the type, so only an agreement counts: with no build
+    /// at all, shell32's C++ TUs could not be read, and appbar.c, which sees the shell
+    /// interfaces inside a pack(1) region, made 502 types NEW (2026-12-26).
+    second_hand: BTreeMap<usize, BTreeSet<&'static str>>,
+}
+
+/// The arches a disagreement on `site` has to wait for: those with no answer, and those whose
+/// answer is second-hand. None when there is no disagreement, or nothing to wait for.
+fn waits<'a, D>(
+    gap: &'a BTreeMap<usize, BTreeSet<&'static str>>,
+    second_hand: &'a BTreeMap<usize, BTreeSet<&'static str>>,
+    site: usize,
+    diffs: &BTreeMap<&'static str, D>,
+) -> Option<BTreeSet<&'static str>> {
+    let of = |m: &'a BTreeMap<usize, BTreeSet<&'static str>>| m.get(&site).into_iter().flatten();
+    let late = of(second_hand).filter(|a| diffs.contains_key(*a));
+    let arches: BTreeSet<_> = of(gap).chain(late).copied().collect();
+    (!diffs.is_empty() && !arches.is_empty()).then_some(arches)
 }
 
 /// The C TU a Rust file translates, by file stem (`collection.rs` -> `collection.c`): its
@@ -760,8 +779,16 @@ fn c_side(u: &CrateUnit, dbs: &CompileDbs) -> CSide {
                             let per = out.got.entry(site).or_default();
                             if own[site] == Some(tu) {
                                 per.insert(arch, (l, tu.clone()));
+                                if let Some(arches) = out.second_hand.get_mut(&site) {
+                                    arches.remove(arch);
+                                }
                             } else {
-                                per.entry(arch).or_insert((l, tu.clone()));
+                                per.entry(arch).or_insert_with(|| {
+                                    if out.gap_arches.get(&site).is_some_and(|g| g.contains(arch)) {
+                                        out.second_hand.entry(site).or_default().insert(arch);
+                                    }
+                                    (l, tu.clone())
+                                });
                             }
                         }
                     }
@@ -2262,7 +2289,7 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
                     site.file.display(),
                     s.line
                 ));
-            } else if let Some(gap) = c.gap_arches.get(&si).filter(|_| !diffs.is_empty()) {
+            } else if let Some(gap) = waits(&c.gap_arches, &c.second_hand, si, &diffs) {
                 // Judged on some arches only: deferred like every other generated-header gap,
                 // rather than failing with an arch list the baseline was never written for.
                 counts.waiting += 1;
@@ -2521,6 +2548,21 @@ pub struct CF { #[cfg(target_arch = "x86")] pub a: u8 }
         assert_eq!(got[5].skip, Some("a field under #[cfg]"));
     }
 
+    /// shell32 in a tree without a build: its C++ TUs lack a generated header on every arch,
+    /// and appbar.c answers with the layout of a pack(1) region.
+    #[test]
+    fn a_disagreement_of_a_stand_in_tu_waits_for_the_build() {
+        let on = |a: &[&'static str]| BTreeMap::from([(7usize, a.iter().copied().collect::<BTreeSet<_>>())]);
+        let differ = |a: &[&'static str]| a.iter().map(|x| (*x, ())).collect::<BTreeMap<_, _>>();
+        let none = BTreeMap::new();
+        let all = ["amd64", "arm64", "i386"];
+        assert_eq!(waits(&none, &on(&all), 7, &differ(&all)), Some(all.into()));
+        assert_eq!(waits(&none, &on(&["amd64"]), 7, &differ(&["i386"])), None);
+        assert_eq!(waits(&on(&["arm64"]), &none, 7, &differ(&["i386"])), Some(["arm64"].into()));
+        // An agreement counts, whoever gave it; another type's gap is not this one's.
+        assert_eq!(waits(&on(&["arm64"]), &on(&all), 7, &differ(&[])), None);
+        assert_eq!(waits(&on(&all), &on(&all), 8, &differ(&all)), None);
+    }
     #[test]
     fn a_waiver_needs_a_reason_and_keeps_the_type_probed() {
         let text = "#[repr(C)]\npub struct A { pub a: u32 }\n\

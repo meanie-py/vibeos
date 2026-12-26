@@ -10,6 +10,7 @@
  *         "[COMCLASSES] done classes=N servers=N loaded=N created=N".
  */
 #include <windows.h>
+#include "../setupdone.h"
 #include <objbase.h>
 #include <stdio.h>
 
@@ -19,20 +20,6 @@ ULONG __cdecl DbgPrint(PCSTR Format, ...);
 typedef HRESULT (WINAPI *GET_CLASS)(REFCLSID, REFIID, void **);
 static const IID iid_factory = { 1, 0, 0, { 0xC0, 0, 0, 0, 0, 0, 0, 0x46 } };
 
-/* Setup registers the classes while the shell is already up (see comserv32.c). */
-static int wait_for_registration(void)
-{
-    DWORD done = 0, cb = sizeof done, t0 = GetTickCount();
-    while (RegGetValueA(HKEY_LOCAL_MACHINE, "SYSTEM\\Setup", "VibeosRegistrationDone", RRF_RT_REG_DWORD, NULL,
-                        &done, &cb) != ERROR_SUCCESS || !done) {
-        if (GetTickCount() - t0 > 600000)
-            return 0;
-        cb = sizeof done;
-        Sleep(500);
-    }
-    return 1;
-}
-
 int main(void)
 {
     unsigned classes = 0, servers = 0, loaded = 0, created = 0;
@@ -40,7 +27,7 @@ int main(void)
     DWORD i;
     char name[128];
 
-    if (!wait_for_registration()) {
+    if (wait_for_setup(600000) < 0) {
         SAY("done FAIL setup registration not signalled\n");
         return 1;
     }

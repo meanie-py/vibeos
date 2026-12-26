@@ -1751,7 +1751,9 @@ unsafe extern "C" fn KbSwitch_OnCreate(hwnd: HWND) -> INT {
     AddTrayIcon(hwnd);
     UpdatePenIcon(hwnd, g_iKL);
 
-    ActivateLayout(hwnd, g_iKL, core::ptr::null_mut(), (TRUE) as BOOL);
+    // Only show the layout. The C activates it here as well, which asks every window to take the
+    // layout of the one in front: a program with a layout of its own then changed all the others.
+    UpdateLanguageDisplayCurrent(hwnd, core::ptr::null_mut());
     let text_taskbar: [u16; 15] = ['T' as u16, 'a' as u16, 's' as u16, 'k' as u16, 'b' as u16, 'a' as u16, 'r' as u16, 'C' as u16, 'r' as u16, 'e' as u16, 'a' as u16, 't' as u16, 'e' as u16, 'd' as u16, 0];
     g_uTaskbarRestartMsg = RegisterWindowMessage(text_taskbar.as_ptr());
 

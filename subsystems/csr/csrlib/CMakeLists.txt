@@ -9,3 +9,9 @@ include_directories(${REACTOS_SOURCE_DIR}/sdk/include/reactos/subsys/csr)
 #   api.c     — replaced by Rust (smss-csrss-rust/src/csrlib/api.rs)
 #   capture.c — replaced by Rust (smss-csrss-rust/src/csrlib/capture.rs)
 #   connect.c — replaced by Rust (smss-csrss-rust/src/csrlib/connect.rs)
+
+# Compiles nothing: the flags csrlib's C had, for sdk/lib/rust/ntdll-sys/generate_bindings.sh
+# and verify_sizes.py to take from build.ninja. EXCLUDE_FROM_ALL, and nothing links it.
+add_library(ntdll_bindgen_flags OBJECT EXCLUDE_FROM_ALL
+    ${REACTOS_SOURCE_DIR}/sdk/lib/rust/ntdll-sys/flags_probe.c)
+add_dependencies(ntdll_bindgen_flags psdk)

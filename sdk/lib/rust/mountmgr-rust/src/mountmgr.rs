@@ -1816,42 +1816,41 @@ pub unsafe extern "system" fn MountMgrCleanup(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
 ) -> NTSTATUS {
-    let mut ListIrp: PIRP = core::ptr::null_mut();
+    let irp_of = |Entry: PLIST_ENTRY| {
+        (Entry as usize).wrapping_sub(core::mem::offset_of!(
+            IRP,
+            Tail.Overlay.__bindgen_anon_2.ListEntry
+        )) as PIRP
+    };
     let mut OldIrql: KIRQL = 0;
-    let mut NextEntry: PLIST_ENTRY = core::ptr::null_mut();
-    let FileObject: PFILE_OBJECT;
-    let Stack: PIO_STACK_LOCATION;
-    let DeviceExtension: PDEVICE_EXTENSION;
+    let DeviceExtension = (*DeviceObject).DeviceExtension as PDEVICE_EXTENSION;
+    let FileObject = (*IoGetCurrentIrpStackLocation(Irp)).FileObject;
 
-    DeviceExtension = (*DeviceObject).DeviceExtension as PDEVICE_EXTENSION;
-    Stack = IoGetCurrentIrpStackLocation(Irp);
-    FileObject = (*Stack).FileObject;
+    // This handle's requests move to a list of our own under the lock, as in MountMgrNotify, and
+    // are completed once it is released.
+    let mut Cancelled: LIST_ENTRY = core::mem::zeroed();
+    InitializeListHead(&raw mut Cancelled);
     IoAcquireCancelSpinLock(&raw mut OldIrql);
-    if IsListEmpty(&raw mut (*DeviceExtension).IrpListHead) {
-        IoReleaseCancelSpinLock(OldIrql);
-        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
-        (*Irp).IoStatus.Information = 0 as _;
-        IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);
-        return STATUS_SUCCESS;
-    }
-    NextEntry = (*DeviceExtension).IrpListHead.Flink as PLIST_ENTRY;
-    loop {
-        ListIrp = (NextEntry as usize).wrapping_sub(
-            core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry),
-        ) as *mut IRP as PIRP;
+    let Head = &raw mut (*DeviceExtension).IrpListHead;
+    let mut Entry = (*Head).Flink as PLIST_ENTRY;
+    while Entry != Head {
+        let Next = (*Entry).Flink as PLIST_ENTRY;
+        let ListIrp = irp_of(Entry);
         if (*IoGetCurrentIrpStackLocation(ListIrp)).FileObject == FileObject {
             (*ListIrp).Cancel = 1;
-            (*ListIrp).CancelIrql = OldIrql;
             (*ListIrp).CancelRoutine = None;
-            MountMgrCancel(DeviceObject, ListIrp);
-            IoAcquireCancelSpinLock(&raw mut OldIrql);
+            RemoveEntryList(Entry);
+            InsertTailList(&raw mut Cancelled, Entry);
         }
-        NextEntry = (*NextEntry).Flink as PLIST_ENTRY;
-        if !(NextEntry != &raw mut (*DeviceExtension).IrpListHead) {
-            break;
-        }
+        Entry = Next;
     }
     IoReleaseCancelSpinLock(OldIrql);
+    while !IsListEmpty(&raw mut Cancelled) {
+        let ListIrp = irp_of(RemoveHeadList(&raw mut Cancelled) as PLIST_ENTRY);
+        (*ListIrp).IoStatus.Information = 0 as _;
+        (*ListIrp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
+        IoCompleteRequest(ListIrp, IO_NO_INCREMENT as i8);
+    }
     (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
     (*Irp).IoStatus.Information = 0 as _;
     IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);

@@ -1,0 +1,27 @@
+# thrstorm — what ended threads leave behind in a program, 64 and 32 bit: 5,000 that return, 500 ended
+# from another process, and 100 processes that end with all their threads running.
+# A stack that stays costs a 32-bit program its address space.
+#   tools/payloads/thrstorm/build.sh amd64
+#   VIBEOS_PAYLOAD=thrstorm ./vibeos-cli build --arch amd64
+#   VIBEOS_FEX=1 VIBEOS_PAYLOAD=thrstorm ./vibeos-cli build --arch arm64   (without VIBEOS_FEX there is no 32-bit part)
+#   On arm64 boot it with --vm-memory 8G until the emulator frees its memory with the thread (roadmap).
+#   ./vibeos-cli smoke --arch amd64 --payload thrstorm --payload-only
+name: thrstorm
+description: address space of a program after thousands of ended threads
+arches: [amd64, arm64]
+build_hint: "tools/payloads/thrstorm/build.sh {arch}"
+binaries:
+  - src: tools/payloads/thrstorm/thrstorm-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/thrstorm.exe
+  - src: tools/payloads/thrstorm/thrstorm-{arch}.exe
+    root: image
+    dest: thrstorm/storm64.exe
+  - src: tools/payloads/thrstorm/thrstorm-i386.exe
+    root: image
+    dest: thrstorm/storm32.exe
+test:
+  launch_marker: "[THRSTORM] done"
+  pass_marker: "[THRSTORM] PASS"
+  launch_idle_secs: 600
+  launch_drain_secs: 1800

@@ -23,7 +23,7 @@ add_definitions(
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
 # How cmake compiled the target's sources, now on the OBJECT libraries.
 add_library(libxslt_shims OBJECT attributes.c attrvt.c documents.c extensions.c extra.c functions.c imports.c keys.c namespaces.c numbers.c pattern.c preproc.c security.c templates.c transform.c variables.c xslt.c xsltlocale.c xsltutils.c)
-target_link_libraries(libxslt_shims PRIVATE libxml2 iconv-static zlib libmsvcrt libws2_32 libbcrypt libkernel32 libntdll)
+target_link_libraries(libxslt_shims PRIVATE libxml2 iconv-static libmsvcrt libws2_32 libbcrypt libkernel32 libntdll)
 if(MSVC)
     if(ARCH STREQUAL "amd64" OR ARCH STREQUAL "arm64")
         target_compile_options(libxslt_shims PRIVATE /wd4267)
