@@ -12,6 +12,7 @@
 //! WORKTREE_LOCKS, which a lane is judged by once its maintenance.py is retired.
 
 use std::path::{Path, PathBuf};
+use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -512,18 +513,36 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
 /// removed meanwhile (2026-12-06) is only named. One that is there but cannot be read is named
 /// with its error, gets no plan, so nothing in it is deleted, and makes the run exit 1; it does
 /// not cost the other trees their trim (2026-12-21).
-fn plan_each(worktrees: &[PathBuf], mut plan: impl FnMut(&Path) -> Result<Value>) -> (Vec<(PathBuf, Value)>, usize) {
-    let (mut plans, mut unreadable) = (Vec::new(), 0);
-    for wt in worktrees {
-        match plan(wt) {
-            Ok(p) => plans.push((wt.clone(), p)),
-            Err(_) if vanished(wt) => println!("  SKIPPED {}: worktree removed during the trim", name(wt)),
-            Err(e) => {
-                println!("  FAILED {}: cannot plan it, nothing in it is trimmed: {}", name(wt), e.message);
-                unreadable += 1;
-            }
+/// Four trees at a time: planning only reads. One line per tree as it is done: some forty trees took a
+/// quarter of an hour without a word on 2026-12-26.
+fn plan_each(worktrees: &[PathBuf], plan: impl Fn(&Path) -> Result<Value> + Sync) -> (Vec<(PathBuf, Value)>, usize) {
+    let (next, done) = (AtomicUsize::new(0), Mutex::new((Vec::new(), 0, 0)));
+    std::thread::scope(|s| {
+        for _ in 0..worktrees.len().min(4) {
+            s.spawn(|| {
+                while let Some(wt) = worktrees.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let at = Instant::now();
+                    let planned = plan(wt);
+                    let mut g = done.lock().unwrap();
+                    let (plans, unreadable, looked_at) = &mut *g;
+                    *looked_at += 1;
+                    let place = format!("[{looked_at}/{}]", worktrees.len());
+                    match planned {
+                        Ok(p) => {
+                            println!("  {place} {}: looked through in {} s", name(wt), at.elapsed().as_secs());
+                            plans.push((wt.clone(), p));
+                        }
+                        Err(_) if vanished(wt) => println!("  {place} SKIPPED {}: worktree removed during the trim", name(wt)),
+                        Err(e) => {
+                            println!("  {place} FAILED {}: cannot plan it, nothing in it is trimmed: {}", name(wt), e.message);
+                            *unreadable += 1;
+                        }
+                    }
+                }
+            });
         }
-    }
+    });
+    let (plans, unreadable, _) = done.into_inner().unwrap();
     (plans, unreadable)
 }
 
@@ -555,7 +574,8 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     let (mut plans, unreadable) = plan_each(&worktrees, |wt| {
         op(f.repo, "trim_plan_worktree", json!({"worktree": wt, "now": now(), "idle_hours": idle}))
     });
-    plans.sort_by_key(|(_, p)| std::cmp::Reverse(total(p)));
+    plans.sort_by_key(|(wt, p)| (std::cmp::Reverse(total(p)), wt.clone()));
+    println!();
     for (wt, p) in &plans {
         if p["paths"].as_array().is_some_and(|a| !a.is_empty()) {
             println!("  {}  {}  ({} superseded units, {} ad-hoc dirs, {} dead custom targets, {} retired layouts, {} idle caches, {} stale incremental, {} unregistered)",
@@ -635,6 +655,7 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
             }
             Err(e) => return Err(e),
         };
+        println!("  {} removed from {}", fmt_size(r["freed"].as_u64().unwrap_or(0)).trim(), name(wt));
         for line in r["failures"].as_array().into_iter().flatten() {
             println!("  FAILED {}", line.as_str().unwrap_or(""));
         }
