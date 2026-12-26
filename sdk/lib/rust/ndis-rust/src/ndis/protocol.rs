@@ -262,6 +262,7 @@ pub unsafe extern "C" fn ProIndicatePacket(Adapter: PLOGICAL_ADAPTER, Packet: PN
     let mut BufferedLength: UINT = 0;
     let mut PacketLength: UINT = 0;
     let mut OldIrql: KIRQL = 0;
+    let mut CallerIrql: KIRQL = 0;
     let mut LookaheadBuffer: PUCHAR = core::ptr::null_mut();
 
     NDIS_DbgPrint!(MAX_TRACE, b"Called.\n\0".as_ptr() as PCSTR);
@@ -281,6 +282,10 @@ pub unsafe extern "C" fn ProIndicatePacket(Adapter: PLOGICAL_ADAPTER, Packet: PN
         NDIS_DbgPrint!(MIN_TRACE, b"Insufficient resources\n\0".as_ptr() as PCSTR);
         return NDIS_STATUS_RESOURCES;
     }
+
+    // Stay on this processor until its IndicatedPacket slot is cleared. The C lets the thread
+    // move in between, which clears another processor's slot and leaves this one stale.
+    KeRaiseIrql((DISPATCH_LEVEL) as KIRQL, &raw mut CallerIrql);
 
     NDIS_DbgPrint!(MAX_TRACE, b"acquiring miniport block lock\n\0".as_ptr() as PCSTR);
     KeAcquireSpinLock(&raw mut (*Adapter).NdisMiniportBlock.Lock, &raw mut OldIrql);
@@ -321,6 +326,7 @@ pub unsafe extern "C" fn ProIndicatePacket(Adapter: PLOGICAL_ADAPTER, Packet: PN
             core::ptr::null_mut();
     }
     KeReleaseSpinLock(&raw mut (*Adapter).NdisMiniportBlock.Lock, OldIrql);
+    KeLowerIrql(CallerIrql);
 
     return NDIS_STATUS_SUCCESS;
 }

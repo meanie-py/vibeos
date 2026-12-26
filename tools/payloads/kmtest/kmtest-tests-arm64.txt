@@ -124,6 +124,7 @@ KeSpinLock
 KeTimer
 MmMapIoSpaceEx
 MmMdl
+MmGrowStack
 # UN-QUARANTINED 2026-07-17 (§9.96 root fix): the wedge was the NOACCESS-view translation-fault
 # storm — MmNotPresentFaultSectionView dropped the C's `Region->Protect & PAGE_NOACCESS →
 # STATUS_ACCESS_VIOLATION` early-return, so a touch on a NOACCESS section view mapped the page

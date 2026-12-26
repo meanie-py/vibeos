@@ -23,6 +23,7 @@ binaries:
     dest: system32/drivers/winvalues.sys
 
 test:
+  also_without_logon: true
   quiet: true
   launch_marker: "[WINVALUES] done"
   pass_marker: "[WINVALUES] done VERDICT=PASS"

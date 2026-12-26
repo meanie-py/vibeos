@@ -186,6 +186,19 @@ all included), then auto-triage on failure.
   `smoke:amd64-bios` lane. `VIBEOS_QEMU_BOOT_TRANSPORT=usb-ehci|ide-cd|usb-storage`
   picks the boot device on any x86 arch. See `docs/engineering/bios-boot.md`.
 
+- **`VIBEOS_QEMU_NOLOGON=1`** (live CD) boots with the `/NOLOGON` option: no user is logged on
+  and the shell runs as SYSTEM, as every live CD boot did before the logon became the default.
+  Use it when the logon itself is what is broken. The run fails (`WRONG_LOGON`) if a user is
+  logged on anyway. Every gate that includes amd64 runs it as the `smoke:amd64-nologon` lane.
+  On a real machine, add `/NOLOGON` to the `Options=` line in the media's `freeldr.ini`.
+  A payload with `also_without_logon: true` under `test:` in its `payload.yaml` boots a second time
+  this way (stage `payload-nologon`), for the part of it that only SYSTEM can run. Either boot failing
+  fails the run. As Administrator the payload prints `NOT RUN as this user` for that part; in the boot
+  without a logon that line is a failure.
+  `conformance` run this way fails on ObSecurity: 14 of its checks expect a logged-on
+  administrator. That is how every live CD boot was before, not a new bug; the baseline holds the
+  result with a logon (697 pass, 0 fail).
+
 - **`--gic 3`** (arm64) boots QEMU virt with a GICv3 and an ITS (`VIBEOS_QEMU_GIC=3`;
   the default is the GICv2 the Pi 4 has) and FAILS the boot (`GIC_NOT_V3`) unless the HAL
   prints `[GIC] GICv3: distributor`, and with `--nvme` (`GIC_NO_ITS`) unless an ITS came up
@@ -372,6 +385,12 @@ all included), then auto-triage on failure.
 
   `a76,el2,mem` boots green on arm64 as of 2026-10-04. amd64 `mem` sees only
   4 GiB until the roadmap's "amd64 RAM above 4 GiB" bug is fixed.
+- A payload run that hangs leaves the guest's RAM behind (an ELF of ~550 MB under
+  `/mnt/c/temp/vibeos-hang-ram/<worktree>/`; the run's `guest-ram.txt` names it, the
+  newest five are kept). `VIBEOS_CRASH_RAM=1` does the same after a bugcheck, for a
+  crash whose cause is in a structure and not on the serial line. Copy the image and
+  the binaries of that build away before the next build. `VIBEOS_HANG_RAM=0` turns
+  both off, `VIBEOS_HANG_RAM_DIR` moves them.
 - `--tripwire "SPECIALPOOL=Gla5"` arms per-boot kernel debug knobs via QEMU
   fw_cfg (no media rebuild; kernel side `ntoskrnl-rust/src/tripwire.rs`) —
   special pool turns silent pool corruption into an immediate symbolicated
@@ -822,8 +841,8 @@ disk (usetup partitions, formats, copies, writes the hives and FreeLdr, reboots)
 that disk with no CD through the GUI second stage to Explorer. Nothing else runs the installer:
 every other boot starts from the livecd. Drives `tests/qemu/test_install.py`; one verdict +
 `summary.json`. A missing txtsetup.sif boot driver fails before booting; a bugcheck in either
-stage fails within seconds, with the loader's debugcon tail and the serial attached. About an
-hour under TCG, so it is its own verb and not a gate stage.
+stage fails within seconds, with the loader's debugcon tail and the serial attached. About six
+minutes on a quiet host (2026-12-24). It is its own verb, not a gate stage.
 
 **Setup's pages.** The test takes screenshots during text setup, reads their text back, and fails
 when the screen stays blank or a page never appears. The pictures are in `<run>/pytest/install0/
@@ -848,6 +867,9 @@ images and CD copies and keeps its logs; a failed or pinned one keeps everything
 stage 2 from it, and `VIBEOS_INSTALL_REFRESH=syssetup.dll,winlogon.exe` first copies this
 build's outputs for those names over every installed copy (CD files and reactos.cab files
 alike), the kernel and drivers included. Only a change to text setup itself needs a full run.
+Disks installed earlier are kept in `~/vibeos-install-disks` on the build machine, after text setup
+and after the first desktop; its README names the commit each came from. They are read-only: copy
+one or use it as a backing file, and never start a VM from it directly.
 
 ### `debug <verb> ...` — wraps the `qemu/` kernel-debugging toolkit
 Run-id-scoped GDB-over-the-real-boot debugging. Verbs pass through to the proven
@@ -1002,7 +1024,7 @@ and CPU slots are released when the processes end. `--dry-run` lists what it wou
 cannot be combined with pids, `--stale`, `--overdue` or `--all`, which select QEMUs. A
 process in this worktree's build mount that belongs to no build is reported and left alone.
 
-### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
+### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim] [--share]`
 Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**, the tools'
 own cargo trees (`.cache/<tool>/{target,test-target}`, not vibeos-bench's) included.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
@@ -1058,6 +1080,15 @@ and any run a kept run's summary.json names (a gate's per-arch children). Only
 `<ts>-<tag>-<command>` dirs are candidates. Failures that matter are already in the
 durable farm (`preserve_failure`), so like `--trim` it needs no quiet fleet or pinned
 owner; the kill switch still stops it. Dry-run unless `--apply`.
+
+`--share` deletes nothing: byte-identical files from 16 KiB up use the same disk blocks from
+then on, across the worktrees, the seeds and the artifact store (two trees: 17.8 GiB in 71 s,
+2026-12-25). It finds them by content, and the kernel compares them again itself (FIDEDUPERANGE)
+while it holds both, so a file being written is left alone; contents, dates and permissions stay,
+and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refuses to start and stops while a gate or a landing runs, and waits while the load is
+above 2 per CPU. It prints the worktrees it leaves out, the savings by file size and place, and
+writes every group of identical files to `/tmp/vibeos-cli/share-blocks.jsonl`. `--only` and
+`--exclude` work as for `--trim`; with `--only`, the seeds and the store are left out too.
 
 `--trim` is the other half: it cuts every tree's cargo target back to what its
 build can still read, so a lane's target dir stops growing past its ~32 G fresh

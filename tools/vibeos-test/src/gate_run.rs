@@ -1,6 +1,6 @@
 //! Gate composition. The transport owns external task handles; native code owns all
 //! dependencies, retries, verdict aggregation and permission to publish a stamp.
-use crate::{callback::Host, Error, Result};
+use crate::{callback::Host, gate_child::NOLOGON_LANE, Error, Result};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -386,6 +386,7 @@ impl Gate<'_> {
                 self.submit("lane", "net", 1, json!([]))?;
             }
             self.submit("lane", "amd64-bios", 1, json!([]))?;
+            self.submit("lane", NOLOGON_LANE, 1, json!([]))?;
         }
         if self.conf {
             self.submit("lane", &format!("conf:{arch}"), 1, json!([]))?;
@@ -909,7 +910,8 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if g.net {
             presentation.push("net".into())
         }
-        presentation.push("amd64-bios".into())
+        presentation.push("amd64-bios".into());
+        presentation.push(NOLOGON_LANE.into())
     }
     if g.conf {
         presentation.extend(boot.iter().map(|a| format!("conf:{a}")))
@@ -988,7 +990,8 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if g.net {
             needed.push("net".into())
         }
-        needed.push("amd64-bios".into())
+        needed.push("amd64-bios".into());
+        needed.push(NOLOGON_LANE.into())
     }
     for a in &boot {
         if g.conf {

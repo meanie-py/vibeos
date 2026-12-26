@@ -2706,6 +2706,15 @@ pub unsafe extern "system" fn MmArmAccessFault(
                 return STATUS_SUCCESS;
             }
         }
+
+        // Calls without a trap frame report the failure to a caller that handles it.
+        let pc = MiFaultingPc(TrapInformation);
+        if pc != 0
+            && crate::mm::fault_reserve::is_vital(Mode)
+            && crate::mm::fault_reserve::wait_for_page(Address, pc)
+        {
+            return STATUS_SUCCESS;
+        }
     }
 
     Status

@@ -9442,6 +9442,19 @@ release a cached page; and it trimmed only below 256 free pages. **Fix.** The se
 reclaim into "return UNSUCCESSFUL" hides the work, not just the crash: when memory runs out on
 arm64 only, grep for them first.
 
+### Every register reads the same odd value (arm64): page frame 0 was used as memory
+**Symptom.** A 0x1E whose trap frame holds one value everywhere, `PC`, `LR` and `ESR` included: all
+FF, `0x0090009000900090`, `0x00b000b000b000b0` or zeros. **Cause.** On QEMU's arm64 `virt` machine
+physical address 0 is the firmware's flash, not RAM, and `MiRemoveAnyPage` returns frame 0 when no
+page is free. Writes there are lost, but the flash takes some of them as commands, and those decide
+what it reads as from then on: 0x40 gives 0x0090, 0x10 and 0xE8 give 0x00b0, 0x98 mostly zeros.
+Checked on QEMU 11.1.0 with a bare program. On amd64 there is RAM at 0, so the same mistake looks
+different there. **What to do.** The pattern is only a hint, zeros most of all. The proof is the
+stack's page list: read the PTEs from `StackLimit` to `StackBase`; frames of 0 there settle it
+(20261225-101412-dwL58o: 9 pages, then 9 zeros up to the top; the diagnostic branch `kstack-chain`
+prints the list). A thread starts at the top of its stack and faults its way down to the first real
+page, so the depth of the trap frame says how many pages were missing, not how deep the code was.
+
 ### Other Mm one-offs
 - **A registry/hive addition that "shouldn't matter" trips an early 0x50** `[§9.10]`: the config
   manager loads the hive early and growing it shifts everything. Don't ship the hive change; treat
@@ -9621,6 +9634,16 @@ as "keep running": release `SwapBusy`, report a deliverable kernel APC as `KiSwa
 would, skip the stack/CR3/TEB switch already T's. Proved by the path firing (`[SMP] self-swap #1
 resolved in place on CPU1` then `CreateProcessW returned` and the desktop), not by a soak going
 quiet.
+
+### A driver crate gets the single-processor half of `feature = "smp"`
+
+**Symptom.** Per-processor slots of a driver are shared by all processors: the built `ndis.sys` had no
+read of the processor number at all (no `gs:` on amd64, no `tpidr_el1` on arm64). **Cause.** Only the
+kernel and HAL crates set `ntkrnl-sys/smp`; a driver crate gets the `not(smp)` body of an inline, there
+`KeGetCurrentProcessorNumber() == 0`. **Fix.** An inline a driver may call has one body, right on every
+kernel. **Before the number becomes real,** read each user: a constant 0 also hides a thread that moves
+between setting and clearing its slot (`ProIndicatePacket`), and counters that nobody ever waited on
+(`NdisAcquireReadWriteLock`).
 
 ### SMP-only C code dropped, or a lock the C declares and never takes `[§9.95]`
 Upstream's `CONFIG_SMP` code was never validated, so **treat every inherited `CONFIG_SMP`
@@ -12250,8 +12273,8 @@ refuted at once).
 20.26, 20.34 and 20.41 s in a payload boot, eleven rising by about 45 ms in a net boot. The boot
 takes no longer than its neighbours, and QEMU's own trace shows no gap.
 
-**Cause.** The pytest harness runs `loadvm ready` before every test (`restore_vm` in
-`tests/qemu/conftest.py`), skipped ones included. That puts back RAM and the tick count, but the
+**Cause.** The pytest harness ran `loadvm ready` before every test (`restore_vm` in
+`tests/qemu/conftest.py`), skipped ones included; since 2026-12-25 before every test but the first. That puts back RAM and the tick count, but the
 guest's TSC, and so `KeQueryPerformanceCounter`, reads as if it had kept running. Whatever was in
 flight at the `savevm` finishes again after each restore, and seems to have lasted since the
 snapshot. Tests skipped for a check the payload doesn't declare no longer restore (`224efd066e2`).
@@ -12260,6 +12283,23 @@ x86 only: on arm64 the counter goes back with RAM and the ticks (measured under 
 **How to tell.** Log `KeQueryTickCount` beside the performance counter: 20480 ms against 2 ticks is
 a restore. The same start time printed twice, or any line repeated with the same stack address, is
 one too. Evidence: `20261223-033516-n4FhC2-smoke-i386/payload8`.
+
+### A TCP connection hangs once per boot, right after the desktop is up
+
+**Symptom.** A payload's first download stops halfway and fails with 10060 after about 80 s; every
+later one is complete. In a packet capture the guest's ACK goes back by one to three segments and
+stays there, while a probe inside the guest never sees its own numbers go back.
+
+**Cause.** The harness, not the network stack: `loadvm ready` just after `savevm ready` rewound the
+guest by some 50 ms, and the peer had already dropped what the guest had acknowledged. Anything open
+to the outside across a restore breaks this way. The first test now takes the guest as it is
+(`rewind_to_ready`); a payload with several checks still restores before the later ones.
+
+**How to tell.** Compare the time of the jump with `seconds` in `payload/<arch>_boot.json`, and
+count something in the guest's own memory: if every counter agrees and only the capture disagrees,
+the whole guest went back. Capture with `VIBEOS_QEMU_EXTRA_ARGS="-netdev user,id=n -device
+virtio-net-pci,netdev=n -object filter-dump,id=c,netdev=n,file=/mnt/c/temp/x.pcap"`.
+Evidence: `20261225-165140-jVFSaF-smoke-arm64`; reproducer `tools/payloads/httpsget`.
 
 ### After a `loadvm`, processes run another image's code while RAM is right
 

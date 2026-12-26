@@ -38,6 +38,7 @@
 #include <winternl.h>
 
 ULONG __cdecl DbgPrint(PCSTR Format, ...);
+LONG WINAPI RtlAdjustPrivilege(ULONG, BOOLEAN, BOOLEAN, BOOLEAN *);
 
 #define WM_ACTIVATE_ME (WM_APP + 1)
 #define WM_GET_FOREGROUND (WM_APP + 2) /* GetForegroundWindow() on the window's thread */
@@ -260,9 +261,14 @@ static DWORD desktop_owner_objects(void)
 {
     DWORD pid = 0, count = 0;
     HANDLE process;
+    BOOLEAN was;
 
+    /* That process runs as SYSTEM. An administrator has this privilege, but it is off. */
+    RtlAdjustPrivilege(20 /* SeDebugPrivilege */, TRUE, FALSE, &was);
     GetWindowThreadProcessId(GetDesktopWindow(), &pid);
     process = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, pid);
+    if (!process)
+        DbgPrint("[FGSWITCH] cannot open process %lu, error %lu\n", pid, GetLastError());
     if (process)
     {
         count = GetGuiResources(process, GR_USEROBJECTS);

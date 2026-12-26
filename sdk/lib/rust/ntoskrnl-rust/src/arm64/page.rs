@@ -943,17 +943,12 @@ pub unsafe extern "system" fn MiArchCreateProcessAddressSpace(
 ) -> BOOLEAN {
     let Process = opaque_ptr(Process);
     let DirectoryTableBase = opaque_ptr(DirectoryTableBase);
-    let mut OldIrql: KIRQL;
     let TableBasePfn: PFN_NUMBER;
     let HyperPfn: PFN_NUMBER;
-    let mut HyperPdPfn: PFN_NUMBER;
-    let mut HyperPtPfn: PFN_NUMBER;
-    let SystemPte: PMMPTE;
     let mut TempPte = MMPTE { Long: 0 };
     let mut PdePte = MMPTE { Long: 0 };
     let mut TableIndex: ULONG;
     let PageTablePointer: PMMPTE;
-    let mut PageColor: ULONG;
 
     // Enable IRQL transition tracing for SMSS creation debugging
 
@@ -962,28 +957,16 @@ pub unsafe extern "system" fn MiArchCreateProcessAddressSpace(
     TableBasePfn = (*DirectoryTableBase.add(0) >> PAGE_SHIFT) as PFN_NUMBER;
     HyperPfn = (*DirectoryTableBase.add(1) >> PAGE_SHIFT) as PFN_NUMBER;
 
-    // [guard] OldIrql = MiAcquirePfnLock();
-    let mut pfn_guard_0 = unsafe { crate::ARM3::helpers::PfnLockGuard::acquire() };
-    PageColor = MI_GET_NEXT_PROCESS_COLOR(Process as PVOID);
-    HyperPdPfn = MiRemoveZeroPageSafe(PageColor) as PFN_NUMBER;
-    if HyperPdPfn == 0 {
-        HyperPdPfn = MiRemoveAnyPage(PageColor);
-        drop(pfn_guard_0);
-        MiZeroPhysicalPage(HyperPdPfn);
-        pfn_guard_0 = unsafe { crate::ARM3::helpers::PfnLockGuard::acquire() };
-    }
-    PageColor = MI_GET_NEXT_PROCESS_COLOR(Process as PVOID);
-    HyperPtPfn = MiRemoveZeroPageSafe(PageColor) as PFN_NUMBER;
-    if HyperPtPfn == 0 {
-        HyperPtPfn = MiRemoveAnyPage(PageColor);
-        drop(pfn_guard_0);
-        MiZeroPhysicalPage(HyperPtPfn);
+    let HyperPdPfn = crate::ARM3::procsup::MiTakeZeroedProcessPage(Process as _);
+    let HyperPtPfn = crate::ARM3::procsup::MiTakeZeroedProcessPage(Process as _);
+    let SystemPte = if HyperPdPfn != 0 && HyperPtPfn != 0 {
+        MiReserveSystemPtes(1, SystemPteSpace)
     } else {
-        drop(pfn_guard_0);
-    }
-
-    SystemPte = MiReserveSystemPtes(1, SystemPteSpace);
+        core::ptr::null_mut()
+    };
     if SystemPte.is_null() {
+        // The caller gives back only its own three pages.
+        crate::ARM3::procsup::MiGiveBackProcessPages(&[HyperPtPfn, HyperPdPfn]);
         return 0u8;
     }
 

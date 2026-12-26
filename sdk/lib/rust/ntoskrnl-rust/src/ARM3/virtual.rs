@@ -182,12 +182,12 @@ use ntkrnl_sys::ddk::{ExAllocatePoolZero, ExFreePool};
 
 
 #[inline]
-unsafe fn ALIGN_UP_POINTER_BY(ptr: PVOID, align: usize) -> PVOID {
+fn ALIGN_UP_POINTER_BY(ptr: PVOID, align: usize) -> PVOID {
     (((ptr as usize) + align - 1) & !(align - 1)) as PVOID
 }
 
 #[inline]
-unsafe fn ALIGN_DOWN_POINTER_BY(ptr: PVOID, align: usize) -> PVOID {
+fn ALIGN_DOWN_POINTER_BY(ptr: PVOID, align: usize) -> PVOID {
     ((ptr as usize) & !(align - 1)) as PVOID
 }
 // --- End additional items ---
@@ -204,8 +204,8 @@ extern "system" {
 }
 
 #[inline]
-unsafe fn MI_IS_MAPPED_PTE(pte: *const MMPTE) -> bool {
-    (*pte).valid() || (*pte).prototype() || (*pte).transition() || (*pte).page_frame_number() != 0
+fn MI_IS_MAPPED_PTE(pte: MMPTE) -> bool {
+    pte.valid() || pte.prototype() || pte.transition() || pte.page_frame_number() != 0
 }
 
 #[inline]
@@ -451,6 +451,26 @@ pub unsafe extern "system" fn MiDeletePte(
     CurrentProcess: PEPROCESS,
     ProtoPteArg: PMMPTE,
 ) {
+    if mi_delete_pte_without_flush(PointerPte, VirtualAddress, CurrentProcess, ProtoPteArg) {
+        // All CPUs, not the C's KeFlushCurrentTb: see MiProcessValidPteList.
+        ntkrnl_sys::inline::mm::KeFlushProcessTb();
+    }
+}
+
+/// `MiDeletePte` for a caller that deletes many PTEs in one hold of the PFN lock. Returns whether it erased
+/// a valid PTE; the caller then owes one `KeFlushProcessTb` before it releases the lock.
+///
+/// Flushing that late is safe because a freed page has no new use before the release: nothing below here
+/// (MiDecrementShareCount, MiDecrementReferenceCount, MmDereferencePage, the list inserts) lets go of the
+/// lock, and taking a page off a list, or a transition page back, needs it. An event set on the way only
+/// wakes a thread that then waits for the lock.
+#[must_use]
+unsafe fn mi_delete_pte_without_flush(
+    PointerPte: PMMPTE,
+    VirtualAddress: PVOID,
+    CurrentProcess: PEPROCESS,
+    ProtoPteArg: PMMPTE,
+) -> bool {
     let PointerPte = opaque_ptr(PointerPte);
     let VirtualAddress = opaque_ptr(VirtualAddress);
     let CurrentProcess = opaque_ptr(CurrentProcess);
@@ -469,7 +489,7 @@ pub unsafe extern "system" fn MiDeletePte(
 
             if Pfn1.is_null() {
                 MI_ERASE_PTE(PointerPte);
-                return;
+                return false;
             }
 
             MI_ERASE_PTE(PointerPte);
@@ -487,7 +507,7 @@ pub unsafe extern "system" fn MiDeletePte(
                 (*Pfn1).set_e2_reference_count(1);
                 MiDecrementReferenceCount(Pfn1, PageFrameIndex);
             }
-            return;
+            return false;
         }
     }
 
@@ -495,8 +515,9 @@ pub unsafe extern "system" fn MiDeletePte(
     Pfn1 = MiGetPfnEntry(PageFrameIndex);
 
     if Pfn1.is_null() {
+        // Memory without a PFN, such as a device's: a valid PTE still needs the flush.
         MI_ERASE_PTE(PointerPte);
-        return;
+        return TempPte.valid();
     }
 
     if (*Pfn1).prototype_pte() {
@@ -628,8 +649,7 @@ pub unsafe extern "system" fn MiDeletePte(
         MiDecrementShareCount(Pfn1 as ntkrnl_sys::ddk::PMMPFN, PageFrameIndex as ntkrnl_sys::ddk::PFN_NUMBER);
     }
 
-    // All CPUs, not the C's KeFlushCurrentTb: see MiProcessValidPteList.
-    ntkrnl_sys::inline::mm::KeFlushProcessTb();
+    true
 }
 
 #[no_mangle]
@@ -714,11 +734,12 @@ pub unsafe extern "system" fn MiDeleteVirtualAddresses(
 
         OldIrql = MiAcquirePfnLock();
         PointerPte = MiAddressToPte(Va as PVOID);
+        let mut FlushOwed = false;
 
         loop {
             TempPte = *PointerPte;
             if TempPte.Long != 0 {
-                if MI_IS_MAPPED_PTE(core::ptr::addr_of!(TempPte)) {
+                if MI_IS_MAPPED_PTE(TempPte) {
                     if (!LastPrototypePte.is_null()) && (ProtoPtr > LastPrototypePte) {
                         ProtoPtr = MI_GET_PROTOTYPE_PTE_FOR_VPN(Vad, Va >> PAGE_SHIFT);
                         _Subsection = MiLocateSubsection(Vad, (Va >> PAGE_SHIFT) as ntkrnl_sys::ddk::ULONG_PTR);
@@ -732,7 +753,7 @@ pub unsafe extern "system" fn MiDeleteVirtualAddresses(
                     if !TempPte.valid() && TempPte.prototype() {
                         MI_ERASE_PTE(PointerPte);
                     } else {
-                        MiDeletePte(PointerPte, Va as PVOID, CurrentProcess, ProtoPtr);
+                        FlushOwed |= mi_delete_pte_without_flush(PointerPte, Va as PVOID, CurrentProcess, ProtoPtr);
                     }
                 } else {
                     MI_ERASE_PTE(PointerPte);
@@ -756,6 +777,11 @@ pub unsafe extern "system" fn MiDeleteVirtualAddresses(
             }
         }
 
+        // One flush for all of them, on every way out of the loop, while the lock is still held. One for
+        // each page made a page cost 28 us instead of 0.9 with two processors (TCG, 2026-12-25).
+        if FlushOwed {
+            ntkrnl_sys::inline::mm::KeFlushProcessTb();
+        }
         MiReleasePfnLock(OldIrql);
 
         if Va > EndingAddress {

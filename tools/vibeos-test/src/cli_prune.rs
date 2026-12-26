@@ -618,17 +618,112 @@ fn lock_targets(f: &Fleet, only: &[String]) -> Result<Vec<PathBuf>> {
     Ok(targets)
 }
 
+/// `prune --share`: identical files use the same disk blocks from then on. With `--only`, just
+/// those worktrees; else every worktree but the excluded ones, the seeds and the store.
+fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<u8> {
+    use crate::share_blocks as sb;
+    let all = f.git_worktrees()?;
+    let trees = Fleet::select(all.clone(), only, exclude)?;
+    let skip: Vec<PathBuf> = all.iter().filter(|w| !trees.contains(w)).cloned().collect();
+    let mut roots = trees.clone();
+    if only.is_empty() {
+        roots.extend([crate::cli_seed::root()?, artifact_store(f.env)]);
+    }
+    roots.retain(|r| r.is_dir());
+    let header = if apply { "SHARING" } else { "DRY-RUN (nothing changed; pass --apply)" };
+    println!("vibeos-cli prune --share — {header}  (files from {} KiB up)", SHARE_FROM >> 10);
+    println!("  left out: {}", if skip.is_empty() { "no worktree".into() } else { skip.iter().map(|w| name(w)).collect::<Vec<_>>().join(", ") });
+    let runs = PathBuf::from(f.env.get("VIBEOS_ARTIFACT_ROOT").map_or("/tmp/vibeos-cli", String::as_str));
+    std::fs::create_dir_all(&runs)?;
+    let at = runs.join("share-blocks.jsonl");
+    let mut log = std::io::BufWriter::new(std::fs::File::create(&at)?);
+    let free = vibeos_build::diskspace::free_bytes(f.repo)?;
+    let brake = share_brake(runs.clone());
+    if apply {
+        if let Some(why) = brake() {
+            return Err(refused(format!("{why}; --share works between two gates")));
+        }
+    }
+    let r = sb::run(&roots, sb::Options { skip: &skip, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log), memory: Some((&runs.join("share-blocks.hashes"), !only.is_empty())) })?;
+    std::io::Write::flush(&mut log)?;
+    println!("\n  file size              files   would share       freed");
+    for (i, c) in r.classes.iter().enumerate().filter(|(_, c)| c.files > 0) {
+        let label = match sb::CLASSES.get(i) {
+            Some(to) => format!("below {} KiB", to >> 10),
+            None => "above".into(),
+        };
+        println!("  {label:<16}{:>12}{:>14}{:>12}", c.files, c.to_share, fmt_size(c.bytes).trim());
+    }
+    println!("\n  by place:");
+    let mut places: Vec<_> = r.places.iter().filter(|(_, b)| **b > 0).collect();
+    places.sort_by_key(|(_, b)| std::cmp::Reverse(**b));
+    for (place, bytes) in places {
+        println!("  {place:<24}{:>12}", fmt_size(*bytes).trim());
+    }
+    println!("\n  total {}; those files lie in {} pieces, {} once shared", fmt_size(r.total()).trim(), r.pieces.0, r.pieces.1);
+    println!("  compared {} of files with a twin and {} without; read {} of it, the rest was known from an earlier run",
+        fmt_size(r.read_matched).trim(), fmt_size(r.read_unmatched).trim(), fmt_size(r.read).trim());
+    println!("  took {:.0} s to list, {:.0} s for the block maps, {:.0} s to read, {:.0} s to share", r.walk_s, r.maps_s, r.read_s, r.share_s);
+    if r.unreadable > 0 {
+        println!("  {} files left out: not readable, or not on the disk yet", r.unreadable);
+    }
+    if let Some(why) = &r.stopped {
+        println!("  STOPPED before the end: {why}. What is shared stays; run it again for the rest");
+    }
+    if apply {
+        let now = vibeos_build::diskspace::free_bytes(f.repo)?;
+        println!("  shared {}; {} files left alone because they had changed; free space {} -> {}",
+            fmt_size(r.shared).trim(), r.refused, fmt_size(free).trim(), fmt_size(now).trim());
+    }
+    println!("  every group of identical files: {}", at.display());
+    Ok(0)
+}
+/// Before each group of files to share: waits for a calm host, or says why to stop. Sharing
+/// reads both files again, and builds come first. The fleet's usual load is about 1.3 per CPU,
+/// so only more than 2 counts as busy: a lower limit would never let it finish.
+fn share_brake(runs: PathBuf) -> impl Fn() -> Option<String> {
+    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
+    let busy = move || {
+        let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
+        load.split(' ').next().and_then(|l| l.parse::<f64>().ok()).is_some_and(|l| l > 2.0 * cpus)
+    };
+    let looked = std::cell::Cell::new(None::<Instant>);
+    move || {
+        loop {
+            // Looking for a gate lists every run folder.
+            if looked.get().is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
+                looked.set(Some(Instant::now()));
+                if let Some(gate) = crate::store_gc::running_gate(&runs) {
+                    return Some(format!("a gate or a landing is running ({gate})"));
+                }
+            }
+            if !busy() {
+                return None;
+            }
+            std::thread::sleep(Duration::from_secs(5));
+        }
+    }
+}
+fn artifact_store(env: &Environment) -> PathBuf {
+    match env.get("VIBEOS_ARTIFACT_STORE_ROOT").filter(|d| !d.is_empty()) {
+        Some(dir) => dir.into(),
+        None => PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-artifact-store"),
+    }
+}
+/// 95 % of the bytes and 29 % of the files of two worktrees (2026-12-25).
+const SHARE_FROM: u64 = 16 << 10;
+
 /// `prune._unhonoured`: a selector the requested mode cannot honour is refused, never widened.
 fn unhonoured(args: &Value) -> Option<String> {
-    let mode = ["pin_owner", "unpin_owner", "runs", "trim"].into_iter().find(|m| args[*m] == true)?;
+    let mode = ["pin_owner", "unpin_owner", "runs", "trim", "share"].into_iter().find(|m| args[*m] == true)?;
     let flag = format!("--{}", mode.replace('_', "-"));
     for sel in ["only", "exclude"] {
-        if args[sel].as_array().is_some_and(|a| !a.is_empty()) && mode != "trim" {
+        if args[sel].as_array().is_some_and(|a| !a.is_empty()) && !matches!(mode, "trim" | "share") {
             return Some(format!("--{sel} selects worktrees, and {flag} does not act on worktrees"));
         }
     }
     for knob in ["retain_gib", "min_free_gib"] {
-        if !args[knob].is_null() && matches!(mode, "trim" | "runs") {
+        if !args[knob].is_null() && matches!(mode, "trim" | "runs" | "share") {
             return Some(format!("--{} is a full-prune budget; {flag} has none", knob.replace('_', "-")));
         }
     }
@@ -656,6 +751,9 @@ pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         }
         if args["trim"] == true {
             return trim(&f, apply, args["idle_hours"].as_f64().unwrap_or(0.0), &only, &exclude);
+        }
+        if args["share"] == true {
+            return share(&f, apply, &only, &exclude);
         }
         let o = Opts {
             apply,
@@ -845,6 +943,8 @@ mod tests {
         assert!(unhonoured(&json!({"trim": true, "retain_gib": 5.0})).unwrap().starts_with("--retain-gib"));
         assert_eq!(unhonoured(&json!({"retain_gib": 5.0})), None);
         assert_eq!(unhonoured(&json!({"trim": true, "exclude": ["a"]})), None);
+        assert_eq!(unhonoured(&json!({"share": true, "only": ["a"], "exclude": ["b"]})), None);
+        assert!(unhonoured(&json!({"share": true, "retain_gib": 5.0})).is_some());
         assert!(unhonoured(&json!({"runs": true, "exclude": ["a"]})).unwrap().starts_with("--exclude selects"));
     }
     #[test]

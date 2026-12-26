@@ -381,7 +381,7 @@ pub struct WOW64_EXCEPTION_RECORD32 {
     pub ExceptionInformation: [ULONG; 15],
 }
 
-unsafe extern "C" fn Wow64pTlsSlots() -> *mut PVOID {
+pub(super) unsafe extern "C" fn Wow64pTlsSlots() -> *mut PVOID {
     return (NtCurrentTeb() as PBYTE).add(WOW64_TEB_TLSSLOTS_OFFSET as usize) as *mut PVOID;
 }
 

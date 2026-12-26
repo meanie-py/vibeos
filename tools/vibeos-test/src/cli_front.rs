@@ -609,9 +609,24 @@ fn git(repo: &Path, args: &[&str]) -> Result<Git> {
     }
 }
 
-fn integration_batch(repo: &Path) -> Result<Option<String>> {
-    let g = git(repo, &["rev-parse", "--verify", "-q", INTEGRATION_BRANCH])?;
-    Ok((g.ok && !g.stdout.is_empty()).then_some(g.stdout))
+/// The integrator's current batch, name and commit: the `integration-<n>` with the highest
+/// number. Before batches had numbers the branch was called `integration`.
+fn integration_batch(repo: &Path) -> Result<Option<(String, String)>> {
+    let refs = git(repo, &["for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads/integration*"])?;
+    Ok(newest_batch(&refs.stdout))
+}
+fn newest_batch(refs: &str) -> Option<(String, String)> {
+    refs.lines()
+        .filter_map(|l| {
+            let (name, sha) = l.split_once(' ')?;
+            let n = match name.strip_prefix(INTEGRATION_BRANCH)? {
+                "" => 0,
+                rest => rest.strip_prefix('-')?.parse::<u32>().ok()?,
+            };
+            Some((n, name.to_owned(), sha.to_owned()))
+        })
+        .max()
+        .map(|(_, name, sha)| (name, sha))
 }
 
 /// `land-status --tip <sha>`: where did THIS commit get to? Answers about one commit,
@@ -779,11 +794,12 @@ fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
     // A reminder: what stops it must not stop the request.
     .unwrap_or_else(|e| format!("\n\nCOULD NOT CHECK which lanes cover these files: {e}\n"));
+    let unsafe_note = crate::land_lints::unrecorded(repo, Path::new(&runs), &head, &paths.lines().collect::<Vec<_>>());
     println!(
         "Lanes do not land themselves: the integration session merges, gates and pushes\n\
          (docs/engineering/active-lanes/integration.md). Send it this, via SendMessage to\n\
          the integrator in ListAgents:\n\n    merge {} @ {head} — {what}; touches {touches}\n\n\
-         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.{lint_note}{lane_note}{baseline_note}",
+         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.{lint_note}{lane_note}{unsafe_note}{baseline_note}",
         branch.stdout
     );
     Ok(2)
@@ -810,10 +826,10 @@ fn explain_tip(repo: &Path, tip: &str) -> Result<u8> {
         println!("  LANDED: {short} is an ancestor of origin/master. The work is on mainline.");
         return Ok(0);
     }
-    if let Some(batch) = integration_batch(repo)? {
+    if let Some((branch, batch)) = integration_batch(repo)? {
         if git(repo, &["merge-base", "--is-ancestor", &tip, &batch])?.ok {
             println!(
-                "  IN BATCH: {short} is merged into the integrator's `{INTEGRATION_BRANCH}` @ \
+                "  IN BATCH: {short} is merged into the integrator's `{branch}` @ \
                  {}, which is not on origin/master yet: gating, or about to.",
                 &batch[..12.min(batch.len())]
             );
@@ -892,7 +908,7 @@ fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         let report = json!({
             "lander": holder,
             "lock_queue": waiters,
-            INTEGRATION_BRANCH: batch,
+            INTEGRATION_BRANCH: batch.map(|b| b.1),
             "accepted_queue": queue,
         });
         println!("{}", serde_json::to_string_pretty(&report)?);
@@ -920,9 +936,9 @@ fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             field(w, "kind", "?")
         );
     }
-    if let Some(b) = batch {
+    if let Some((branch, b)) = batch {
         println!(
-            "  {INTEGRATION_BRANCH}: {} (the integrator's current batch)",
+            "  {branch}: {} (the integrator's current batch)",
             &b[..12.min(b.len())]
         );
     }
@@ -2407,6 +2423,15 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_current_batch_is_the_integration_branch_with_the_highest_number() {
+        let name = |refs| newest_batch(refs).map(|b| b.0);
+        assert_eq!(name(""), None);
+        assert_eq!(name("integration aa\n").as_deref(), Some("integration"));
+        let refs = "integration aa\nintegration-1000 bb\nintegration-531 cc\nintegration-notes dd\nintegrations-2000 ee\n";
+        assert_eq!(newest_batch(refs), Some(("integration-1000".into(), "bb".into())));
+    }
+
     #[test]
     fn only_a_passed_unpinned_install_not_asked_to_keep_its_disks_loses_them() {
         let dir = tempfile::tempdir().unwrap();

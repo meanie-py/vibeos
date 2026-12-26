@@ -1056,11 +1056,18 @@ pub unsafe extern "system" fn PsCreateSystemProcess(
 ) -> NTSTATUS {
     let mut process_handle = opaque_ptr(process_handle);
     let object_attributes = opaque_ptr(object_attributes);
+    // The parent is the System process. The C passes none, which is how the System process
+    // itself is made: such a process has no handle table of its own but uses the creator's,
+    // and frees it when it goes. The handle is one of the kernel table's, so mark it as that:
+    // the caller may run in any process.
+    let system = ntkrnl_sys::macros::ObMarkHandleAsKernelHandle(
+        crate::ps_globals::PspInitialSystemProcessHandle,
+    );
     PspCreateProcess(
         process_handle,
         desired_access,
         object_attributes,
-        core::ptr::null_mut(),
+        system,
         0,
         core::ptr::null_mut(),
         core::ptr::null_mut(),

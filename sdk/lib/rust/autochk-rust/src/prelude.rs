@@ -95,6 +95,7 @@ extern "system" {
     pub fn VfatRepairUnattended(
         DriveRoot: PUNICODE_STRING,
         Callback: PFMIFSCALLBACK,
+        Restart: PBOOLEAN,
         ExitStatus: PULONG,
     ) -> BOOLEAN; // vfatlib-rust
     pub fn VfatChkdsk( DriveRoot: PUNICODE_STRING, Callback: PFMIFSCALLBACK, FixErrors: BOOLEAN, Verbose: BOOLEAN, CheckOnlyIfDirty: BOOLEAN, ScanDrive: BOOLEAN, pUnknown1: PVOID, pUnknown2: PVOID, pUnknown3: PVOID, pUnknown4: PVOID, ExitStatus: PULONG, ) -> BOOLEAN; // setuplib-rust/src/prelude.rs

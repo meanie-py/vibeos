@@ -604,6 +604,7 @@ pub unsafe extern "system" fn KiDispatchException(
             return;
         }
 
+        crate::mm::fault_reserve::bugcheck_if_no_page(ExceptionRecord);
         KeBugCheckEx(
             KMODE_EXCEPTION_NOT_HANDLED,
             (*ExceptionRecord).ExceptionCode as ULONG_PTR,
@@ -715,9 +716,11 @@ pub unsafe extern "system" fn KiDispatchException(
             // the trap frame holds: with only RIP, a fault inside a string routine says
             // nothing about which caller handed it the bad pointer.
             crate::dbg_print!(
-                b"[KI-EXC]   P0=%p P1=%p rax=%p rcx=%p rdx=%p r8=%p r9=%p\n\0",
+                b"[KI-EXC]   P0=%p P1=%p P2=%p rax=%p rcx=%p rdx=%p r8=%p r9=%p\n\0",
                 (*ExceptionRecord).ExceptionInformation[0] as usize,
                 (*ExceptionRecord).ExceptionInformation[1] as usize,
+                // Of an in-page error: the status that kept the page away.
+                (if (*ExceptionRecord).NumberParameters > 2 { (*ExceptionRecord).ExceptionInformation[2] } else { 0 }) as usize,
                 (*TrapFrame).Rax as usize,
                 (*TrapFrame).Rcx as usize,
                 (*TrapFrame).Rdx as usize,

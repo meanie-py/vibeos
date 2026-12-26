@@ -37,6 +37,7 @@ pub mod ndis {
     pub mod wdi; // the Microsoft half of a WDI Wi-Fi driver (not a translation)
     pub use wpa_rust as wpa; // its WPA2-Personal supplicant (not a translation; wpa-rust)
     pub mod protocol;
+    pub mod rwlock_core;
     pub mod string;
     pub mod time;
     pub mod guid; // C data: `port data`

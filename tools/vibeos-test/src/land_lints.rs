@@ -224,6 +224,47 @@ pub fn lane(repo: &Path, runs: &Path, git: Git) -> Result<std::result::Result<St
     })
 }
 
+/// Crates that this branch touches and that have no row in the unsafe-surface counts. The rule
+/// admits them with one INFO line somewhere in a log of thousands, so a lane's request left one
+/// out and the integrator found it (small-workspace, 2026-12-25). `paths` are the branch's files.
+pub fn unrecorded(repo: &Path, runs: &Path, head: &str, paths: &[&str]) -> String {
+    let touched = |krate: &str| paths.iter().any(|p| p.starts_with(&format!("sdk/lib/rust/{krate}/")));
+    if !paths.iter().any(|p| p.starts_with("sdk/lib/rust/") && p.ends_with(".rs")) {
+        return String::new();
+    }
+    let mut dirs: Vec<PathBuf> = fs::read_dir(runs)
+        .map(|e| e.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
+    dirs.retain(|d| d.file_name().is_some_and(|n| n.to_string_lossy().ends_with("-check-all")));
+    dirs.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
+    let repo = repo.to_string_lossy();
+    let log = dirs.iter().find_map(|d| {
+        let j: Value = serde_json::from_str(&fs::read_to_string(d.join("summary.json")).ok()?).ok()?;
+        (j["command"] == "check" && j["commit"] == *head && j["dirty"] == false && j["worktree"] == *repo && j["verdict"] != "RUNNING")
+            .then(|| fs::read(d.join("full.log")).ok())?
+    });
+    let Some(log) = log else {
+        return "\n\nNo finished `./vibeos-cli check` of this commit: crates without an unsafe-surface row are not listed.\n".into();
+    };
+    let log = String::from_utf8_lossy(&log);
+    let rows: Vec<&str> = log
+        .lines()
+        .filter(|l| l.contains("scan_unsafe_surface") && l.contains("crate(s) with no row in"))
+        .filter_map(|l| l.split_once("records them: "))
+        .flat_map(|(_, list)| list.trim().split(", "))
+        .filter(|r| r.split_once(' ').is_some_and(|(krate, _)| touched(krate)))
+        .collect();
+    if rows.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\n\nCrates this branch touches that have no unsafe-surface row yet (crate, count), so nothing\n\
+         guards their unsafe code: {}\n\
+         Record them with `vibeos-lint --root . --update-unsafe-counts` and commit, or name them in the message.\n",
+        rows.join(", ")
+    )
+}
+
 /// For `land --direct`, before anything else runs: an open finding on exactly this commit.
 pub fn direct(repo: &Path, runs: &Path, head: &str) -> Option<String> {
     refusal(&find_runs(runs, repo, &[head.to_owned()], true))
@@ -289,6 +330,30 @@ mod tests {
             stage("scan_flex_array_panic", exit),
             stage("build-index", 1),
         ]
+    }
+
+    #[test]
+    fn touched_crates_without_an_unsafe_row_are_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let info = |list: &str| format!("noise\nINFO\tscan_unsafe_surface\t2 crate(s) with no row in x, admitted unguarded until `y` records them: {list}\nnoise\n");
+        let check = |id: &str, commit: &str, verdict: &str, log: &str| {
+            let run = format!("{id}-check-all");
+            put(dir.path(), &json!({"run_id": run, "command": "check", "commit": commit, "dirty": false, "worktree": REPO, "verdict": verdict}));
+            fs::write(dir.path().join(run).join("full.log"), log).unwrap();
+        };
+        let ask = |paths: &[&str]| unrecorded(Path::new(REPO), dir.path(), "c", paths);
+        let mine = ["sdk/lib/rust/new-rust/src/lib.rs"];
+        assert!(ask(&mine).contains("No finished"), "no check yet");
+        assert_eq!(ask(&["tools/x.rs"]), "", "no crate touched");
+        check("1", "c", "OK", &info("new-rust 2, new 7"));
+        let said = ask(&mine);
+        assert!(said.contains("new-rust 2\n") && !said.contains("new 7"), "only touched crates: {said}");
+        // Neither another commit's check nor one still running counts.
+        check("2", "b", "OK", "");
+        check("3", "c", "RUNNING", "");
+        assert!(ask(&mine).contains("new-rust 2"));
+        check("4", "c", "WARN", "all recorded\n");
+        assert_eq!(ask(&mine), "");
     }
 
     #[test]

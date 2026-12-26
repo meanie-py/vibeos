@@ -1049,6 +1049,7 @@ pub struct CTrayWindow {
     m_Rebar: HWND,
     m_TaskSwitch: HWND,
     m_WinMMDevChgMsg: UINT,
+    m_ShellServicesMsg: UINT,
     m_TrayNotify: HWND,
     m_TrayNotifyInstance: *mut IUnknown, // CComPtr
     m_Position: DWORD,
@@ -3641,6 +3642,8 @@ unsafe fn on_create(this: *mut CTrayWindow, b_handled: *mut BOOL) -> LRESULT {
     // audiosrv broadcasts this when an audio device arrives or leaves. A broadcast reaches
     // only top-level windows, so the task switch (whose mixer it re-opens) gets it from here.
     (*this).m_WinMMDevChgMsg = RegisterWindowMessageW(w!("winmm_devicechange").as_ptr());
+    // syssetup posts this when the live CD's registration is through.
+    (*this).m_ShellServicesMsg = RegisterWindowMessageW(w!("VibeosShellServicesRegistered").as_ptr());
 
     TRUE as LRESULT
 }
@@ -4574,6 +4577,7 @@ unsafe fn tw_ctor(this: *mut CTrayWindow) {
     (*this).m_Rebar = null_mut();
     (*this).m_TaskSwitch = null_mut();
     (*this).m_WinMMDevChgMsg = 0;
+    (*this).m_ShellServicesMsg = 0;
     (*this).m_TrayNotify = null_mut();
     (*this).m_TrayNotifyInstance = null_mut();
     (*this).m_Position = 0;
@@ -4727,6 +4731,13 @@ unsafe fn tw_process(
         x if (*this).m_WinMMDevChgMsg != 0 && x == (*this).m_WinMMDevChgMsg => {
             SendMessageW((*this).m_TaskSwitch, uMsg, wParam, lParam);
             l_result = TRUE as LRESULT;
+        }
+        // The live CD registers the shell services while its desktop is already up. If there were
+        // none when the taskbar was created, look again now that setup says they are there.
+        x if (*this).m_ShellServicesMsg != 0 && x == (*this).m_ShellServicesMsg => {
+            if (*this).m_ShellServices.is_null() {
+                InitShellServices(&mut (*this).m_ShellServices);
+            }
         }
         x if x == TWM_SETTINGSCHANGED => l_result = on_taskbar_settings_changed(this, uMsg, wParam, lParam),
         x if x == TWM_OPENSTARTMENU => l_result = on_open_start_menu(this),

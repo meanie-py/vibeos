@@ -336,6 +336,34 @@ fn merge_failure(outcome: &str, failure: Value, shot: &Option<String>) -> Value 
     }
     with_shot(out, shot)
 }
+/// Why the shell of this boot runs as someone else, or with other privileges, than it was to.
+fn wrong_logon(serial: &str, nologon: bool) -> Option<&'static str> {
+    let signs: &[(&str, &str)] = if nologon {
+        &[(
+            "[WINLOGON] Init complete. Starting the logon",
+            "booted with /NOLOGON and a user was logged on",
+        )]
+    } else {
+        &[
+            (
+                "[WINLOGON] ERR! no SAS window",
+                "no user could be logged on: the shell runs as SYSTEM",
+            ),
+            (
+                "[WINLOGON] ERR! setup has not granted the privileges",
+                "setup was not done in time: the user was logged on without the privileges",
+            ),
+            (
+                "[SYSSETUP] InstallLiveCD: no defltwk.inf",
+                "the media has no defltwk.inf: the user was logged on without the privileges",
+            ),
+        ]
+    };
+    signs
+        .iter()
+        .find(|(line, _)| serial.contains(line))
+        .map(|(_, why)| *why)
+}
 pub(crate) fn checks(
     host: &mut dyn Host,
     serial: &str,
@@ -343,6 +371,10 @@ pub(crate) fn checks(
     env: &Value,
     stderr: &str,
 ) -> Result<Value> {
+    // The shell has to run as who the boot asked for, or a run says nothing about that account.
+    if let Some(why) = wrong_logon(serial, env["VIBEOS_QEMU_NOLOGON"] == "1") {
+        return Ok(json!({"classification":"WRONG_LOGON","salient":[why]}));
+    }
     for name in [
         "smp",
         "ahci",
@@ -1085,6 +1117,35 @@ mod serial_log_failure_controls {
 #[cfg(test)]
 mod effective_launch_config_controls {
     use super::*;
+    /// Each sign fails a boot that logs a user on, and the texts are the ones the OS prints.
+    #[test]
+    fn a_logon_without_its_privileges_is_a_wrong_logon() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let source = |p: &str| fs::read_to_string(root.join("sdk/lib/rust").join(p)).unwrap();
+        let winlogon = source("winlogon-rust/src/winlogon.rs");
+        let syssetup = source("syssetup-rust/src/syssetup/install.rs");
+        for (text, printed_by) in [
+            ("[WINLOGON] ERR! no SAS window", &winlogon),
+            (
+                "[WINLOGON] ERR! setup has not granted the privileges",
+                &winlogon,
+            ),
+            ("[SYSSETUP] InstallLiveCD: no defltwk.inf", &syssetup),
+        ] {
+            assert!(printed_by.contains(text), "nothing prints {text}");
+            assert!(
+                wrong_logon(&format!("a\n{text}: b\n"), false).is_some(),
+                "{text}"
+            );
+        }
+        let logged_on = "[WINLOGON] Init complete. Starting the logon\n[WINLOGON] logged on as Administrator, shell started\n";
+        assert_eq!(wrong_logon(logged_on, false), None);
+        assert!(wrong_logon(logged_on, true).is_some());
+        assert_eq!(
+            wrong_logon("[WINLOGON] Init complete. Spawning explorer.exe...\n", true),
+            None
+        );
+    }
     #[test]
     fn watcher_uses_post_launch_configuration() {
         let root = tempfile::tempdir().unwrap();

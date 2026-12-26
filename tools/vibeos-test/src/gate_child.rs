@@ -147,10 +147,14 @@ fn run_serials(root: &Path) -> Vec<String> {
     }
     out
 }
+/// The amd64 live CD booted with /NOLOGON: the way to a desktop when the logon is what is broken,
+/// which no other lane takes.
+pub const NOLOGON_LANE: &str = "amd64-nologon";
 pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let root = PathBuf::from(s(a, "root", ""));
     fs::create_dir_all(&root)?;
-    let arch = s(a, "arch", "");
+    let lane = s(a, "arch", "");
+    let arch = if lane == NOLOGON_LANE { "amd64" } else { lane };
     let mut cmd = vec![
         repo.join("vibeos-cli").to_string_lossy().into_owned(),
         "smoke".into(),
@@ -160,7 +164,9 @@ pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     cmd.extend(text_lines(&a["extra"]));
     let mut env = env(a);
     env["VIBEOS_ARTIFACT_ROOT"] = json!(root);
-    if arch == "amd64" {
+    if lane == NOLOGON_LANE {
+        env["VIBEOS_QEMU_NOLOGON"] = json!("1");
+    } else if arch == "amd64" {
         // The gate's i386 build carries user32_winetest (build(), below), so its absence
         // here is a red ladder, not a quiet skip.
         env["VIBEOS_LADDER_REQUIRE_WINETEST"] = json!("1");
@@ -182,16 +188,16 @@ pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             .find_map(|s| crate::verdict::fatal_detail(s))
         {
             return Ok(
-                json!({"arch":arch,"verdict":"FAIL","classification":class,"ok":false,"retryable":false,"exit":rc,"seconds":seconds,"run_dir":root,"salient":format!("{line}; smoke --arch {arch} then exited {rc} without a verdict: {}  (full: {})",last_words(&console,240),log.display())}),
+                json!({"arch":lane,"verdict":"FAIL","classification":class,"ok":false,"retryable":false,"exit":rc,"seconds":seconds,"run_dir":root,"salient":format!("{line}; smoke --arch {arch} then exited {rc} without a verdict: {}  (full: {})",last_words(&console,240),log.display())}),
             );
         }
         if console.contains("(lifetime exceeded)") {
             return Ok(
-                json!({"arch":arch,"verdict":"FAIL","classification":"LIFETIME_EXCEEDED","ok":false,"retryable":true,"exit":rc,"seconds":seconds,"run_dir":root,"salient":format!("smoke --arch {arch}: the VM outran VIBEOS_QEMU_MAX_LIFETIME and was stopped, with no fatal stop in its serial  (full: {})",log.display())}),
+                json!({"arch":lane,"verdict":"FAIL","classification":"LIFETIME_EXCEEDED","ok":false,"retryable":true,"exit":rc,"seconds":seconds,"run_dir":root,"salient":format!("smoke --arch {arch}: the VM outran VIBEOS_QEMU_MAX_LIFETIME and was stopped, with no fatal stop in its serial  (full: {})",log.display())}),
             );
         }
         return Ok(
-            json!({"arch":arch,"verdict":"FAIL","classification":"SMOKE_NO_SUMMARY","ok":false,"retryable":true,"exit":rc,"seconds":seconds,"run_dir":root,"salient":format!("smoke --arch {arch} exited {rc} after {seconds:.1}s without recording a verdict — it died before the boot could return one. Last output: {}  (full: {})",last_words(&console,240),log.display())}),
+            json!({"arch":lane,"verdict":"FAIL","classification":"SMOKE_NO_SUMMARY","ok":false,"retryable":true,"exit":rc,"seconds":seconds,"run_dir":root,"salient":format!("smoke --arch {arch} exited {rc} after {seconds:.1}s without recording a verdict — it died before the boot could return one. Last output: {}  (full: {})",last_words(&console,240),log.display())}),
         );
     }
     let verdict = s(&summary, "verdict", if rc == 0 { "OK" } else { "FAIL" });
@@ -210,7 +216,7 @@ pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         );
     }
     Ok(
-        json!({"arch":arch,"verdict":verdict,"classification":class,"ok":matches!(verdict,"OK"|"WARN"),"retryable":gate_run::retryable(class,&summary),"hang_kind":summary["hang_kind"],"wedge_confirmed":summary["wedge_confirmed"]==true,"census_stuck":summary.get("census_stuck").cloned().unwrap_or(json!(0)),"exit":rc,"seconds":seconds,"run_dir":summary.get("_dir").cloned().unwrap_or(json!(root)),"flake_rate":summary["flake_rate"],"screenshot":summary["screenshot"],"salient":said,"door":summary["door"]}),
+        json!({"arch":lane,"verdict":verdict,"classification":class,"ok":matches!(verdict,"OK"|"WARN"),"retryable":gate_run::retryable(class,&summary),"hang_kind":summary["hang_kind"],"wedge_confirmed":summary["wedge_confirmed"]==true,"census_stuck":summary.get("census_stuck").cloned().unwrap_or(json!(0)),"exit":rc,"seconds":seconds,"run_dir":summary.get("_dir").cloned().unwrap_or(json!(root)),"flake_rate":summary["flake_rate"],"screenshot":summary["screenshot"],"salient":said,"door":summary["door"]}),
     )
 }
 /// Where the gate masters the arm64 FEX media, repo-relative. Plain `qemu/{boot,ramdisk}.img`
@@ -1195,6 +1201,38 @@ mod fex_ladder_tests {
             assert_eq!(only == ONE_CPU_GUESTS, cpus == "1", "{only}");
             self.cpus.push(cpus);
             Ok(json!({"returncode": i32::from(red), "stdout": "", "stderr": ""}))
+        }
+    }
+    /// Records the one smoke it is asked for, which passes.
+    struct Once(Value);
+    impl Host for Once {
+        fn call(&mut self, _: &str, a: Value) -> Result<Value> {
+            let run = PathBuf::from(a["env"]["VIBEOS_ARTIFACT_ROOT"].as_str().unwrap()).join("run");
+            fs::create_dir_all(&run)?;
+            fs::write(
+                run.join("summary.json"),
+                r#"{"verdict":"OK","command":"smoke"}"#,
+            )?;
+            self.0 = a;
+            Ok(json!({"returncode": 0, "stdout": "", "stderr": ""}))
+        }
+    }
+    #[test]
+    fn only_the_nologon_lane_boots_amd64_without_a_logon() {
+        for (lane, nologon) in [(NOLOGON_LANE, json!("1")), ("amd64", Value::Null)] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut host = Once(Value::Null);
+            let mut a = args(dir.path());
+            a["arch"] = json!(lane);
+            a["extra"] = json!([]);
+            let r = smoke(Path::new("/repo"), &a, &mut host).unwrap();
+            assert!(
+                host.0["argv"].to_string().contains("\"--arch\",\"amd64\""),
+                "{}",
+                host.0
+            );
+            assert_eq!(host.0["env"]["VIBEOS_QEMU_NOLOGON"], nologon, "{lane}");
+            assert_eq!((r["arch"].as_str(), r["ok"] == true), (Some(lane), true));
         }
     }
     #[test]

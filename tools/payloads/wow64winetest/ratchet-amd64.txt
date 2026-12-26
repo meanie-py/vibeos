@@ -74,16 +74,15 @@ lines user32_winetest.exe cursoricon 31
 lines user32_winetest.exe dce 11-13
 lines user32_winetest.exe dde 21
 lines user32_winetest.exe dialog 56
-# input: 3 of these are test_ClipCursor_process on a desktop that is not shown. The sweep runs as
-# SYSTEM on a live CD where nobody is logged on (roadmap: "A SYSTEM process given a desktop name").
-# Known until it is decided whether the live CD logs a user on by default.
+# input: the live CD logs Administrator on since 2026-12-24. The same 211 lines fail as without a
+# logon (20261224-082433-y1JdON, 20261224-083015-E5ZhnG).
 lines user32_winetest.exe input 211
 lines user32_winetest.exe listbox 6
-lines user32_winetest.exe menu 16
+lines user32_winetest.exe menu 5
 lines user32_winetest.exe monitor 19
 lines user32_winetest.exe scroll 12
 lines user32_winetest.exe text 36
-lines user32_winetest.exe winstation 4
+lines user32_winetest.exe winstation 2
 lines wmiutils_winetest.exe path 6
 ran activeds_winetest.exe activeds 48
 ran credui_winetest.exe credui 5
