@@ -167,6 +167,9 @@ fn divide_rounded(product: i64, divisor: LONG, like: LONG) -> LONG {
     ((product + divisor / 2) / divisor * i64::from(like.signum())) as LONG
 }
 
+/// Shrinks one viewport extent to the proportions of the window. As on Windows 11, each read of
+/// the changed extents does this again, until DC_vUpdateWorldToDevice takes them as they are: a
+/// width that was rounded to 0 makes the height 0 too the next time.
 unsafe fn DC_vFixIsotropicMapping_impl(pdc: PDC) {
 
     let pdcattr: PDC_ATTR = (*pdc).pdcattr;
@@ -174,9 +177,7 @@ unsafe fn DC_vFixIsotropicMapping_impl(pdc: PDC) {
     let szlWindowExt: SIZEL = (*pdcattr).szlWindowExt;
     let szlViewportExt: SIZEL = (*pdcattr).szlViewportExt;
 
-    if szlWindowExt.cx == 0 || szlWindowExt.cy == 0
-        || szlViewportExt.cx == 0 || szlViewportExt.cy == 0
-    {
+    if szlWindowExt.cx == 0 || szlWindowExt.cy == 0 || szlViewportExt.cy == 0 {
         return;
     }
 
@@ -189,8 +190,6 @@ unsafe fn DC_vFixIsotropicMapping_impl(pdc: PDC) {
     } else if fx > fy {
         (*pdcattr).szlViewportExt.cy = divide_rounded(fy, szlWindowExt.cx, szlViewportExt.cy);
     }
-
-    (*(*pdc).pdcattr).flXform &= !PAGE_EXTENTS_CHANGED;
 }
 
 #[cfg(target_arch = "x86")]
@@ -221,11 +220,7 @@ unsafe fn DC_vGetPageToDevice_impl(pdc: PDC, pmx: *mut MATRIX) {
         FLOATOBJ_SetLong(core::ptr::addr_of_mut!((*pmx).efM11), 1);
     }
 
-    // In the isotropic mode, a viewport without a width has no height either.
-    let no_size = (*pdcattr).iMapMode == MM_ISOTROPIC as INT && (*pszlViewPortExt).cx == 0;
-    if no_size {
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!((*pmx).efM22), 0);
-    } else if szlWindowExt.cy != 0 {
+    if szlWindowExt.cy != 0 {
         FLOATOBJ_SetLong(core::ptr::addr_of_mut!((*pmx).efM22), (*pszlViewPortExt).cy);
         FLOATOBJ_DivLong(core::ptr::addr_of_mut!((*pmx).efM22), szlWindowExt.cy);
     } else {
@@ -273,7 +268,8 @@ unsafe fn DC_vUpdateWorldToDevice_impl(pdc: PDC) {
     XFORMOBJ_vInit(&mut xoWorldToDevice, core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as *mut MATRIX);
     XFORMOBJ_iCombine(&mut xoWorldToDevice, &mut xoWorldToPage, &mut xoPageToDevice);
 
-    (*(*pdc).pdcattr).flXform &= !(WORLD_XFORM_CHANGED as core::ffi::c_ulong);
+    (*(*pdc).pdcattr).flXform &=
+        !((WORLD_XFORM_CHANGED | PAGE_EXTENTS_CHANGED) as core::ffi::c_ulong);
 }
 #[cfg(target_arch = "x86")]
 #[no_mangle]
@@ -1019,9 +1015,9 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
     }
     pdcattr = (*pDC).pdcattr;
 
+    let old = (*pdcattr).szlViewportExt;
     if (*pdcattr).iMapMode > MM_TWIPS as i32 {
         if Xdenom != 0 && Ydenom != 0 {
-            DC_pszlViewportExt(pDC);
             X = scale((*pdcattr).szlViewportExt.cx, Xnum, Xdenom).unwrap_or(0);
             if X != 0 {
                 Y = scale((*pdcattr).szlViewportExt.cy, Ynum, Ydenom).unwrap_or(0);
@@ -1036,10 +1032,6 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
                         | INVALIDATE_ATTRIBUTES
                         | WORLD_XFORM_CHANGED
                         | DEVICE_TO_WORLD_INVALID;
-
-                    if (*pdcattr).iMapMode == MM_ISOTROPIC as i32 {
-                        DC_vFixIsotropicMapping(pDC);
-                    }
 
                     Ret = 1;
                 }
@@ -1060,8 +1052,8 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
             Ret = 0;
         } else {
             let mut SafeSize: SIZE = core::mem::zeroed();
-            SafeSize.cx = (*pdcattr).szlViewportExt.cx;
-            SafeSize.cy = (*pdcattr).szlViewportExt.cy;
+            SafeSize.cx = old.cx;
+            SafeSize.cy = old.cy;
             // The probe only range-checks (validate-only by design under
             // USE_DUMMY_PSEH); the C wrapped probe AND store in one _SEH2_TRY, so
             // the store itself must be the fault-tolerant copy.
@@ -1105,9 +1097,9 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
     }
     pdcattr = (*pDC).pdcattr;
 
+    let old = (*pdcattr).szlViewportExt;
     if (*pdcattr).iMapMode > MM_TWIPS as i32 {
         if Xdenom != 0 && Ydenom != 0 {
-            DC_pszlViewportExt(pDC);
             X = scale((*pdcattr).szlViewportExt.cx, Xnum, Xdenom).unwrap_or(0);
             if X != 0 {
                 Y = scale((*pdcattr).szlViewportExt.cy, Ynum, Ydenom).unwrap_or(0);
@@ -1122,10 +1114,6 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
                         | INVALIDATE_ATTRIBUTES
                         | WORLD_XFORM_CHANGED
                         | DEVICE_TO_WORLD_INVALID;
-
-                    if (*pdcattr).iMapMode == MM_ISOTROPIC as i32 {
-                        DC_vFixIsotropicMapping(pDC);
-                    }
 
                     Ret = 1;
                 }
@@ -1146,8 +1134,8 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
             Ret = 0;
         } else {
             let mut SafeSize: SIZE = core::mem::zeroed();
-            SafeSize.cx = (*pdcattr).szlViewportExt.cx;
-            SafeSize.cy = (*pdcattr).szlViewportExt.cy;
+            SafeSize.cx = old.cx;
+            SafeSize.cy = old.cy;
             // The probe only range-checks (validate-only by design under
             // USE_DUMMY_PSEH); the C wrapped probe AND store in one _SEH2_TRY, so
             // the store itself must be the fault-tolerant copy.
