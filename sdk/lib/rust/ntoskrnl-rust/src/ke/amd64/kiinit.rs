@@ -721,8 +721,8 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
     FrLdrDbgPrint = core::mem::transmute((*LoaderBlock).u.I386.CommonDataArea);
 
     #[cfg(feature = "smp")]
-    if KeNumberProcessors != 0 {
-        super::mproc::stop_if_given_up();
+    if KeNumberProcessors != 0 && super::mproc::place_withdrawn() {
+        core::arch::asm!("cli", "2:", "hlt", "jmp 2b", options(noreturn, nomem, nostack));
     }
 
     Cpu = KeNumberProcessors as i8;
@@ -765,8 +765,8 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
 
     // From here on this processor puts itself in the masks the others use.
     #[cfg(feature = "smp")]
-    if Cpu != 0 {
-        super::mproc::claim_place();
+    if Cpu != 0 && !super::mproc::claim_place() {
+        core::arch::asm!("cli", "2:", "hlt", "jmp 2b", options(noreturn, nomem, nostack));
     }
 
     if Cpu == 0 {

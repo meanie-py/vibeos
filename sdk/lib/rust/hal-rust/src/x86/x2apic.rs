@@ -7,7 +7,7 @@
 //! ApicInitializeLocalApic then sets them all.
 
 use core::arch::x86_64::{__cpuid, __cpuid_count};
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use ntkrnl_sys::driver_ddk::DbgPrint;
 
 use super::apic::{read_msr, write_msr, MSR_APIC_BASE};
@@ -27,35 +27,11 @@ const TEST_ENTER: u32 = 1;
 const TEST_LOCKED: u32 = 2;
 
 /// A bit for each processor that arrived in x2APIC mode.
-static ARRIVED: AtomicU32 = AtomicU32::new(0);
+static ARRIVED: AtomicU64 = AtomicU64::new(0);
 
 extern "system" {
     fn KeBugCheckEx(Code: u32, P1: usize, P2: usize, P3: usize, P4: usize) -> !;
     fn VibeTripwireHasToken(needle: *const u8, len: usize) -> u8;
-}
-
-/// The processor refuses to leave x2APIC mode (SDM 11.12.1): CPUID.7.0:EDX[29] announces
-/// IA32_ARCH_CAPABILITIES, whose bit 21 announces the MSR with the lock in bit 0.
-unsafe fn is_locked() -> bool {
-    __cpuid(0).eax >= 7
-        && __cpuid_count(7, 0).edx & (1 << 29) != 0
-        && read_msr(0x10A) & (1 << 21) != 0
-        && read_msr(0xBD) & 1 != 0
-}
-
-/// Stops this processor for good. KeStartAllProcessors gives up on it, and HalAllProcessorsStarted
-/// sends it an INIT.
-fn halt() -> ! {
-    // SAFETY: interrupts stay off and nothing after this runs.
-    unsafe {
-        core::arch::asm!(
-            "cli",
-            "2:",
-            "hlt",
-            "jmp 2b",
-            options(noreturn, nomem, nostack)
-        )
-    }
 }
 
 /// Called on processor `cpu` with interrupts off.
@@ -80,7 +56,13 @@ pub(crate) unsafe fn leave_x2apic(cpu: u32) {
         return;
     }
     let id = read_msr(MSR_X2APIC_ID) as u32;
-    let locked = is_locked() || (cpu != 0 && TEST.load(Ordering::Relaxed) & TEST_LOCKED != 0);
+    // The processor can refuse to leave the mode (SDM 11.12.1): CPUID.7.0:EDX[29] announces
+    // IA32_ARCH_CAPABILITIES, whose bit 21 announces the MSR with the lock in bit 0.
+    let is_locked = __cpuid(0).eax >= 7
+        && __cpuid_count(7, 0).edx & (1 << 29) != 0
+        && read_msr(0x10A) & (1 << 21) != 0
+        && read_msr(0xBD) & 1 != 0;
+    let locked = is_locked || (cpu != 0 && TEST.load(Ordering::Relaxed) & TEST_LOCKED != 0);
     if id > XAPIC_MAX_ID || locked {
         if cpu != 0 {
             // A bugcheck would send the other processors an IPI, and this one can't. The system
@@ -92,7 +74,9 @@ pub(crate) unsafe fn leave_x2apic(cpu: u32) {
                 cpu,
                 id,
             );
-            halt();
+            // For good: KeStartAllProcessors gives up on it, and HalAllProcessorsStarted sends it
+            // an INIT.
+            core::arch::asm!("cli", "2:", "hlt", "jmp 2b", options(noreturn, nomem, nostack));
         }
         // The loader has refused such a machine already, with a message on the screen.
         KeBugCheckEx(
@@ -105,7 +89,7 @@ pub(crate) unsafe fn leave_x2apic(cpu: u32) {
     }
     write_msr(MSR_APIC_BASE, base & !(ENABLE | X2APIC));
     write_msr(MSR_APIC_BASE, base & !X2APIC | ENABLE);
-    ARRIVED.fetch_or(1 << cpu, Ordering::Relaxed);
+    ARRIVED.fetch_or(1u64 << cpu, Ordering::Relaxed);
     if cpu != 0 {
         report(cpu);
     }
@@ -113,7 +97,7 @@ pub(crate) unsafe fn leave_x2apic(cpu: u32) {
 
 /// Processor 0 arrives before there is debug output; HalpInitPhase0 reports it.
 pub(crate) unsafe fn report(cpu: u32) {
-    if ARRIVED.load(Ordering::Relaxed) & (1 << cpu) != 0 {
+    if ARRIVED.load(Ordering::Relaxed) & (1u64 << cpu) != 0 {
         DbgPrint(
             c"[HAL] processor %u arrived in x2APIC mode; now in xAPIC mode (APIC base %I64x)\n"
                 .as_ptr()

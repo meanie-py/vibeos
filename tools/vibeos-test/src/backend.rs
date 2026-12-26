@@ -197,7 +197,8 @@ pub fn rewrite_accel(
         if a == "-cpu" && args.get(i + 1).is_some_and(|x| x == "host") {
             // The X2APIC tests need the feature, and the emulator's default processor has none.
             let x2apic = env.get("VIBEOS_TRIPWIRE").is_some_and(|v| {
-                v.split([' ', ';']).any(|t| matches!(t, "X2APIC" | "X2APICLOCKEDAP"))
+                v.split([' ', ';'])
+                    .any(|t| matches!(t, "X2APIC" | "X2APICLOCKEDAP"))
             });
             if accel == "tcg" && x2apic {
                 out.extend(["-cpu".into(), "qemu64,+x2apic".into()]);

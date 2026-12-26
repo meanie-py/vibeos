@@ -26,7 +26,7 @@ pub unsafe extern "system" fn KeStartAllProcessors() {
 // SMP build: the real implementation.
 // ---------------------------------------------------------------------------
 #[cfg(feature = "smp")]
-pub use smp_impl::{claim_place, stop_if_given_up, KeStartAllProcessors};
+pub use smp_impl::{claim_place, place_withdrawn, KeStartAllProcessors};
 
 #[cfg(feature = "smp")]
 mod smp_impl {
@@ -80,37 +80,20 @@ mod smp_impl {
     const PLACE_TAKEN: u32 = 1;
     const PLACE_WITHDRAWN: u32 = 2;
 
-    fn halt() -> ! {
-        // SAFETY: interrupts stay off, and nothing after this runs.
-        unsafe { core::arch::asm!("cli", "2:", "hlt", "jmp 2b", options(noreturn, nomem, nostack)) }
+    fn settle_place(outcome: u32) -> bool {
+        PLACE.compare_exchange(PLACE_OPEN, outcome, Ordering::SeqCst, Ordering::SeqCst).is_ok()
     }
 
-    /// A processor that arrives after the system went on without it stops here.
-    pub fn stop_if_given_up() {
-        if PLACE.load(Ordering::SeqCst) == PLACE_WITHDRAWN {
-            halt();
-        }
+    /// The system went on without the processor that is starting: it must stop.
+    pub fn place_withdrawn() -> bool {
+        PLACE.load(Ordering::SeqCst) == PLACE_WITHDRAWN
     }
 
-    /// Called by a starting processor before it puts itself in any mask. Does not return if the
-    /// system went on without it.
-    pub fn claim_place() {
-        if PLACE.compare_exchange(PLACE_OPEN, PLACE_TAKEN, Ordering::SeqCst, Ordering::SeqCst).is_err() {
-            halt();
-        }
-    }
-
-    /// Go on without processor `number`: false if it has taken its place. Undoes what it did
-    /// before that: it counted itself, and it may hold KiFreezeExecutionLock, which nobody else
-    /// takes while a processor is being started.
-    unsafe fn give_up(number: u32) -> bool {
-        if PLACE.compare_exchange(PLACE_OPEN, PLACE_WITHDRAWN, Ordering::SeqCst, Ordering::SeqCst).is_err() {
-            return false;
-        }
-        crate::ke::processor::KeNumberProcessors = number as _;
-        *(core::ptr::addr_of_mut!(KiProcessorBlock) as *mut PKPRCB).add(number as usize) = core::ptr::null_mut();
-        core::ptr::addr_of_mut!(super::super::kiinit::KiFreezeExecutionLock).write_volatile(0);
-        true
+    /// Called by a starting processor before it puts itself in any mask. If this is false, the
+    /// system went on without it, and it must stop.
+    #[must_use]
+    pub fn claim_place() -> bool {
+        settle_place(PLACE_TAKEN)
     }
     const EFLAGS_INTERRUPT_MASK: u64 = 0x200;
 
@@ -385,7 +368,14 @@ mod smp_impl {
             while core::ptr::read_volatile(core::ptr::addr_of!((*KeLoaderBlock).Prcb)) != 0 {
                 KeStallExecutionProcessor(AP_START_STEP_US);
                 waited_us += AP_START_STEP_US;
-                if waited_us == AP_START_LIMIT_US && give_up(processor_count) {
+                // Go on without it, unless it has taken its place. Undo what it did before that:
+                // it counted itself, and it may hold KiFreezeExecutionLock, which nobody else
+                // takes while a processor is being started.
+                if waited_us == AP_START_LIMIT_US && settle_place(PLACE_WITHDRAWN) {
+                    crate::ke::processor::KeNumberProcessors = processor_count as _;
+                    *(core::ptr::addr_of_mut!(KiProcessorBlock) as *mut PKPRCB).add(processor_count as usize) =
+                        core::ptr::null_mut();
+                    core::ptr::addr_of_mut!(super::super::kiinit::KiFreezeExecutionLock).write_volatile(0);
                     given_up = true;
                     break;
                 }
