@@ -56,7 +56,7 @@ use ntkrnl_sys::hal_ddk::{
     BOOLEAN, KAFFINITY, KIRQL, PKPROCESSOR_STATE, PLOADER_PARAMETER_BLOCK, UCHAR, ULONG,
 };
 
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 // The trampoline byte blobs + parameter-block layout live in the sibling
 // `trampoline` module (deliverable #2).
@@ -125,7 +125,8 @@ use crate::x86::halacpi::{
     HalpApPtScratch, HalpApPtScratchPhysicalAddress, HalpLowStub, HalpLowStubPhysicalAddress,
 };
 use crate::x86::madt::{HalpApicInfoTable, HalpProcessorIdentity};
-use ntkrnl_sys::driver_ddk::{DbgPrint};
+use crate::x86::processor::{HalpActiveProcessors, HalpDefaultInterruptAffinity};
+use ntkrnl_sys::driver_ddk::DbgPrint;
 
 // Serial diagnostics for the FALSE paths — a silent FALSE here surfaces as a
 // bare HAL1_INITIALIZATION_FAILED bugcheck with no clue which guard tripped.
@@ -407,14 +408,6 @@ unsafe fn send_init(lapic_id: u64) {
 // ===========================================================================
 static NEXT_PROCESSOR: AtomicU32 = AtomicU32::new(1); // 0 == BSP, already up
 
-/// The last processor that got as far as HalInitializeProcessor. They are started one at a time.
-static LAST_ARRIVED: AtomicU32 = AtomicU32::new(0);
-
-/// Processor `number` runs in HalInitializeProcessor, so it has left the trampoline.
-pub(crate) fn processor_arrived(number: u32) {
-    LAST_ARRIVED.store(number, Ordering::Release);
-}
-
 // What identity_map_stub put in the System address space, for the teardown
 // once every AP is up: the self-map address of the highest table entry it
 // installed (0 if it only wrote a PTE into tables that were already there),
@@ -424,6 +417,7 @@ static mut STUB_PTE: usize = 0;
 
 unsafe extern "system" {
     fn KeFlushEntireTb(Invalidate: u8, AllProcessors: u8);
+    fn KeQueryActiveProcessors() -> KAFFINITY;
 }
 
 /// Unmap the AP trampoline's VA==PA chain. It lives in the user half of the
@@ -688,13 +682,23 @@ pub unsafe extern "system" fn HalAllProcessorsStarted() -> BOOLEAN {
     let count = (&raw const HalpApicInfoTable.ProcessorCount).read_volatile();
     let next = NEXT_PROCESSOR.load(Ordering::Relaxed);
 
-    // The kernel starts no more after this. One it went on without may still be in the
-    // trampoline: INIT takes it out before the mapping it runs on goes.
+    // The kernel starts no more after this. The last one is running if the kernel has it among
+    // the active processors. If not, the kernel went on without it, and it may be anywhere from
+    // the trampoline to HalInitializeProcessor: INIT stops it. After that it writes nothing any
+    // more, so what it did can be undone, here and in KeStartAllProcessors, and the mapping it
+    // may have run on can go.
     let last = next - 1;
-    if last > LAST_ARRIVED.load(Ordering::Acquire) {
-        let ident = (*(&raw const HalpProcessorIdentity)).add(last as usize);
-        (*ident).ProcessorStarted = 0;
+    let ident = (*(&raw const HalpProcessorIdentity)).add(last as usize);
+    let mask: usize = 1 << last;
+    if KeQueryActiveProcessors() as usize & mask == 0 && (*ident).ProcessorStarted != 0 {
         send_init((*ident).LapicId as u64);
+        (*ident).ProcessorStarted = 0;
+        for set in [
+            &raw mut HalpActiveProcessors,
+            &raw mut HalpDefaultInterruptAffinity,
+        ] {
+            AtomicUsize::from_ptr(set.cast()).fetch_and(!mask, Ordering::SeqCst);
+        }
     }
     identity_unmap_stub();
 
@@ -705,7 +709,7 @@ pub unsafe extern "system" fn HalAllProcessorsStarted() -> BOOLEAN {
             c"[HAL] device interrupts go to processors %I64x\n"
                 .as_ptr()
                 .cast(),
-            (&raw const crate::x86::processor::HalpDefaultInterruptAffinity).read_volatile() as u64,
+            (&raw const HalpDefaultInterruptAffinity).read_volatile() as u64,
         );
         0
     }

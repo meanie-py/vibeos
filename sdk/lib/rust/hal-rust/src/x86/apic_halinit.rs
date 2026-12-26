@@ -67,8 +67,6 @@ pub unsafe extern "system" fn HalpInitProcessor(
         // Not on i386: its native kernel is being retired.
         #[cfg(all(target_arch = "x86_64", not(feature = "minihal")))]
         crate::x86::x2apic::leave_x2apic(ProcessorNumber as u32);
-        #[cfg(all(feature = "smp", not(feature = "minihal")))]
-        crate::x86::smp_processor::processor_arrived(ProcessorNumber as u32);
         HalpSetupProcessorsTable(ProcessorNumber as u32);
         ApicInitializeLocalApic(ProcessorNumber);
         HalInitializeProfiling();

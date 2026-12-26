@@ -50,6 +50,7 @@ mod smp_impl {
         PKPROCESSOR_STATE,
         PKTHREAD,
         ExAllocatePoolZero,
+        HalAllProcessorsStarted,
         HalStartNextProcessor,
         KeStallExecutionProcessor,
         MmCreateKernelStack,
@@ -399,14 +400,8 @@ mod smp_impl {
             while core::ptr::read_volatile(core::ptr::addr_of!((*KeLoaderBlock).Prcb)) != 0 {
                 KeStallExecutionProcessor(AP_START_STEP_US);
                 waited_us += AP_START_STEP_US;
-                // Go on without it, unless it has taken its place. Undo what it did before that:
-                // it counted itself, and it may hold KiFreezeExecutionLock, which nobody else
-                // takes while a processor is being started.
+                // Go on without it, unless it has taken its place.
                 if waited_us == AP_START_LIMIT_US && settle_place(PLACE_WITHDRAWN) {
-                    crate::ke::processor::KeNumberProcessors = processor_count as _;
-                    *(core::ptr::addr_of_mut!(KiProcessorBlock) as *mut PKPRCB).add(processor_count as usize) =
-                        core::ptr::null_mut();
-                    core::ptr::addr_of_mut!(super::super::kiinit::KiFreezeExecutionLock).write_volatile(0);
                     given_up = true;
                     break;
                 }
@@ -426,6 +421,14 @@ mod smp_impl {
                     b"[SMP] AP %lu NEVER SIGNALED (trampoline fault / SIPI lost?) - continuing without it\n\0",
                     processor_count
                 );
+                // The HAL stops it. Then undo what it may have done until now: it counted itself, and
+                // it may hold KiFreezeExecutionLock, which nobody else takes while a processor is
+                // being started.
+                let _ = HalAllProcessorsStarted();
+                crate::ke::processor::KeNumberProcessors = processor_count as _;
+                *(core::ptr::addr_of_mut!(KiProcessorBlock) as *mut PKPRCB).add(processor_count as usize) =
+                    core::ptr::null_mut();
+                core::ptr::addr_of_mut!(super::super::kiinit::KiFreezeExecutionLock).write_volatile(0);
                 if LATE_AT.load(Ordering::SeqCst) != 0 {
                     for _ in 0..500 {
                         KeStallExecutionProcessor(10_000);
@@ -437,7 +440,7 @@ mod smp_impl {
                         *(core::ptr::addr_of!(KiProcessorBlock) as *const PKPRCB).add(processor_count as usize)
                     );
                 }
-                // It may still run on this memory: keep it.
+                // It may have been stopped while it used this memory: keep it.
                 ap_info = core::ptr::null_mut();
                 kernel_stack = core::ptr::null_mut();
                 dpc_stack = core::ptr::null_mut();
