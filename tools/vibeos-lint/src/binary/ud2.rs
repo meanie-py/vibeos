@@ -2,7 +2,7 @@ use crate::binary::{BinaryContext, CheckOutput};
 use rayon::prelude::*;
 use regex::Regex;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -444,12 +444,24 @@ const KNOWN_SITES: &[(&str, &str, [usize; 3])] = &[
     ("kbdfa.dll", "kbdlayouts_rust::kbdfa::ligatures", [0, 0, 1]),
     ("kbdus.dll", "kbdlayouts_rust::kbdus::key_names", [0, 0, 1]),
 ];
+fn column(arch: &str) -> Option<usize> {
+    ["amd64", "i386", "arm64"].iter().position(|a| *a == arch)
+}
+/// Images that `KNOWN_SITES` lists for this arch and the scan did not see: nothing counted them.
+fn not_scanned(scanned: &BTreeSet<String>, arch: &str) -> BTreeSet<&'static str> {
+    KNOWN_SITES
+        .iter()
+        .filter(|(image, _, counts)| {
+            column(arch).is_some_and(|c| counts[c] > 0) && !scanned.contains(*image)
+        })
+        .map(|(image, ..)| *image)
+        .collect()
+}
 /// The entries of `KNOWN_SITES` for one image whose number is not the one found in it.
 fn miscounted(image: &str, found: &[Value], arch: &str) -> Vec<String> {
-    let column = ["amd64", "i386", "arm64"].iter().position(|a| *a == arch);
     let mut out = Vec::new();
     for (of, function, counts) in KNOWN_SITES.iter().filter(|(of, ..)| *of == image) {
-        let listed = column.map_or(0, |c| counts[c]);
+        let listed = column(arch).map_or(0, |c| counts[c]);
         let here = found
             .iter()
             .filter(|f| f["expected"] != true && f["known_cgu"] == true)
@@ -924,7 +936,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         return Err(format!("ERROR: {} not found", kernel.display()));
     }
     let obj = find_tool(ctx, arch, false).ok_or_else(|| "ERROR: No objdump found".to_string())?;
-    let (findings, driver_bad, driver_known, miscounts, corpus_count, bins_count) =
+    let (findings, driver_bad, driver_known, miscounts, unseen, corpus_count, bins_count) =
         rayon::scope(|_| -> Result<_, String> {
             let k: Vec<Value> = if has_kernel {
                 let k = kernel_facts(ctx, memo_identity(), &obj, &kernel, arch)?;
@@ -971,7 +983,15 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
                     }
                 }
             }
-            Ok((k, bad, known, miscounts, corpus.len(), bins.len()))
+            let mut scanned: BTreeSet<String> = bins
+                .iter()
+                .filter_map(|p| Some(p.file_name()?.to_string_lossy().into_owned()))
+                .collect();
+            if has_kernel {
+                scanned.insert("ntoskrnl.exe".into());
+            }
+            let unseen = not_scanned(&scanned, arch);
+            Ok((k, bad, known, miscounts, unseen, corpus.len(), bins.len()))
         })?;
     let (expected, known, unexpected) = classify(&findings);
     let mut stdout = String::new();
@@ -1066,6 +1086,13 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     );
     stdout.push_str(&format!("\nDriver sweep: {} Rust-containing binaries scanned of {} in corpus\n  corpus basis: build tree (the livecd DAG re-rolls every shipped binary each build)\n",bins_count,corpus_count));
     stdout.push_str(&driver_out);
+    if !unseen.is_empty() {
+        let names: Vec<_> = unseen.into_iter().collect();
+        stdout.push_str(&format!(
+            "  Listed in KNOWN_SITES but not scanned: {}\n",
+            names.join(", ")
+        ));
+    }
     if !miscounts.is_empty() {
         stdout.push_str(&format!(
             "  KNOWN SITES that do not match ({}), look at the function again:\n",
@@ -1174,6 +1201,10 @@ mod tests {
         }
         assert!(miscounted("setuplib.dll", &[], "arm64").is_empty());
         assert!(miscounted("another.dll", &[], "amd64").is_empty());
+        let all = not_scanned(&BTreeSet::new(), "arm64");
+        assert!(all.contains("kbdus.dll") && !all.contains("setuplib.dll"));
+        let one = BTreeSet::from(["kbdus.dll".to_string()]);
+        assert_eq!(not_scanned(&one, "arm64").len(), all.len() - 1);
     }
     #[test]
     fn a_caller_that_cleans_the_stack_before_the_trap() {
