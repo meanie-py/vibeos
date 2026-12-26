@@ -3417,6 +3417,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   restores it from `SaveSenseRequest`, which two requests may share for a moment.
   **Owner:** fex. **Next:** log which packet the pointer belongs to. **Done when:** the cause is shown and
   30 runs with rejected writes have no assert.
+- **A registry hive caught in mid-write isn't recovered from its log (OPEN, found by reading 2026-12-26;
+  analyst, control-plane, fex).** amd64: the kernel's recovery (`HvpRecoverHeaderFromLog`,
+  `HvpRecoverDataFromLog` in cmlib-rust `hiveinit.rs`) is compiled out, as in the C, so SOFTWARE, DEFAULT,
+  SAM or SECURITY with an unfinished write is refused with STATUS_REGISTRY_CORRUPT. arm64 has it, but
+  takes the blocks at 1024 and reads 512 bytes of bitmap, which only fits 508 blocks; an installed
+  SOFTWARE has 1047, with its blocks at 2048. freeldr (`registry.rs`) refuses every log: wrong file type,
+  offset, signature and dirty mark. **Don't correct those four alone:** the running system keeps SYSTEM.ALT
+  instead of SYSTEM.LOG, so that log is from text setup, and freeldr tries it before SYSTEM.ALT without
+  comparing time stamp or sequence. It would put setup's blocks into the hive.
+  **Owner:** fex. **Next:** one function in cmlib for the bitmap's size and the blocks' place, for the writer
+  and both readers; a log that is too short or doesn't belong to the hive is refused; recovery on amd64.
+  **Done when:** a host test recovers logs of the real writer (below and above 508 blocks, cut off, stale), and
+  a guest boots with the right values after SYSTEM and SOFTWARE were cut in mid-write.
 - **A dirty disk is checked at boot, but not repaired (OPEN, found 2026-12-24).** BootExecute is
   `autocheck autochk *`. A clean FAT volume adds no measurable time; a dirty one is read whole and
   reported on, and nothing on it is changed (fresh install, 1685 files: about 4 s). Volumes that are
