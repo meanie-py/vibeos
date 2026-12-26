@@ -51,6 +51,7 @@ mod smp_impl {
         PKTHREAD,
         ExAllocatePoolZero,
         HalStartNextProcessor,
+        KeStallExecutionProcessor,
         MmCreateKernelStack,
         MmDeleteKernelStack,
     };
@@ -334,18 +335,18 @@ mod smp_impl {
             // KiSystemStartup (Cpu != 0) zeroes LoaderBlock->Prcb once it has
             // latched its PRCB. BOUNDED: a wedged AP (trampoline fault, SIPI
             // lost) must degrade to a loud serial report + continue as fewer
-            // CPUs, not hang the BSP forever. ~10^9 pause iterations is
-            // multiple seconds on any host — generous for QEMU's instant APs.
-            let mut spins: u64 = 0;
-            const AP_START_SPIN_LIMIT: u64 = 1_000_000_000;
-            while core::ptr::read_volatile(core::ptr::addr_of!((*KeLoaderBlock).Prcb)) != 0 {
-                core::arch::asm!("pause", options(nomem, nostack));
-                spins += 1;
-                if spins >= AP_START_SPIN_LIMIT {
-                    break;
-                }
+            // CPUs, not hang the BSP forever. A time, not a number of spins: a spin takes
+            // many times longer on an emulator. Ten seconds are generous for a loaded host.
+            let mut waited_us: u32 = 0;
+            const AP_START_LIMIT_US: u32 = 10_000_000;
+            const AP_START_STEP_US: u32 = 10;
+            while core::ptr::read_volatile(core::ptr::addr_of!((*KeLoaderBlock).Prcb)) != 0
+                && waited_us < AP_START_LIMIT_US
+            {
+                KeStallExecutionProcessor(AP_START_STEP_US);
+                waited_us += AP_START_STEP_US;
             }
-            if spins >= AP_START_SPIN_LIMIT {
+            if core::ptr::read_volatile(core::ptr::addr_of!((*KeLoaderBlock).Prcb)) != 0 {
                 crate::dbg_print!(
                     b"[SMP] AP %lu NEVER SIGNALED (trampoline fault / SIPI lost?) - continuing without it\n\0",
                     processor_count
