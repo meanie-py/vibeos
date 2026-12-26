@@ -288,20 +288,28 @@ pub unsafe extern "system" fn FatNonSparseMcb(
     ByteCount: *mut LONGLONG,
 ) -> i32 {
     let _ = Vcb; // UNREFERENCED_PARAMETER(Vcb)
-    let mut Lbo: LONGLONG = 0;
-    let mut Index: u32 = 0;
-    let mut llVbo: LONGLONG = 0;
-
-    while FsRtlGetNextLargeMcbEntry(Mcb, Index, &mut llVbo, &mut Lbo, ByteCount) != 0 {
-        *Vbo = llVbo as VBO;
-        if (Lbo as u32) == (-1i32 as u32) {
+                 // By position, where the C asks for the runs by index: that counts from the first run each time,
+                 // and a debug build comes here twice for every run it adds.
+    let (mut next, mut lbn): (LONGLONG, LONGLONG) = (0, 0);
+    loop {
+        *Vbo = next as VBO;
+        if FsRtlLookupLargeMcbEntry(
+            Mcb,
+            next,
+            &mut lbn,
+            ByteCount,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+        ) == 0
+        {
+            return 1;
+        }
+        if lbn as u32 == u32::MAX {
             return 0;
         }
-        Index += 1;
+        next += *ByteCount;
     }
-
-    *Vbo = llVbo as VBO;
-    return 1;
 }
 
 #[no_mangle]
@@ -1577,6 +1585,8 @@ pub unsafe extern "system" fn FatMoveFile(
             BufferSize = 1u32 << ClusterShift;
         }
 
+            let mut map_checked = false;
+
         // Main processing loop
         while ByteCount != 0 {
             let mut TempVbo: VBO = 0;
@@ -1603,6 +1613,15 @@ pub unsafe extern "system" fn FatMoveFile(
             if (*p_buffer).is_null() {
                 *p_buffer = FsRtlAllocatePoolWithTag(NonPagedPoolNx, BufferSize, TAG_DEFRAG_BUFFER);
             }
+
+                // The splice points come from the map, run by run. The whole map is checked once, and after
+                // that the runs around each piece.
+                if map_checked {
+                    crate::cluster_map::make_whole_around(IrpContext, FcbOrDcb, FileOffset);
+                } else {
+                    crate::cluster_map::make_whole(IrpContext, FcbOrDcb);
+                    map_checked = true;
+                }
 
             (FatComputeMoveFileParameter)(
                 IrpContext,
@@ -1770,7 +1789,7 @@ pub unsafe extern "system" fn FatMoveFile(
                     (*Dirent).__bindgen_anon_1.bindgen_union_field = (FirstSpliceTargetCluster >> 16) as u16;
                 }
 
-                FatSetDirtyBcb(IrpContext, (p_dirent_bcb).cast(), Vcb, 1);
+                    FatSetDirtyBcb(IrpContext, (*p_dirent_bcb).cast(), Vcb, 1);
                 FatUnpinBcb(IrpContext, p_dirent_bcb);
                 *p_dirent_bcb = null_mut();
 
@@ -1793,22 +1812,17 @@ pub unsafe extern "system" fn FatMoveFile(
 
             (FatMoveFileNeedsWriteThrough)(IrpContext, FcbOrDcb, OldWriteThroughFlags);
 
+                // The Fat has the new chain already. No lookup may lead to the old clusters once they
+                // are free.
+                crate::cluster_map::read_again_from(IrpContext, FcbOrDcb, FileOffset);
+
             FatDeallocateDiskSpace(IrpContext, Vcb, p_source_mcb, 0);
             FatUnpinRepinnedBcbs(IrpContext);
 
             *p_status = (FatHijackIrpAndFlushDevice)((IrpContext).cast(), Irp, (*Vcb).TargetDeviceObject);
             if !NT_SUCCESS(*p_status) {
                 FatNormalizeAndRaiseStatus(IrpContext, *p_status);
-            }
-
-            FatRemoveMcbEntry(Vcb, &mut (*FcbOrDcb).Mcb, FileOffset, BytesToReallocate);
-            (FatAddMcbEntry)(
-                Vcb,
-                &mut (*FcbOrDcb).Mcb,
-                FileOffset,
-                TargetLbo,
-                BytesToReallocate,
-            );
+                }
 
             // Event release and reacquire
             KeSetEvent(p_stack_event as *mut KEVENT as *mut c_void, 0, 0);
@@ -12795,6 +12809,7 @@ pub unsafe extern "system" fn FatQueryRetrievalPointers(
         //  Now get the index for the mcb entry that will contain the callers request
         //  and allocate enough pool to hold the output mapping pairs. Mapping should
         //  always be present, but handle the case where it isn't.
+        crate::cluster_map::make_whole(IrpContext, Fcb);
         let mut Lbo: u64 = 0;
         let mut Index: u32 = 0;
 
@@ -13142,6 +13157,9 @@ pub unsafe extern "system" fn FatGetRetrievalPointers(
                         (*FcbOrDcb).Header.AllocationSize.__bindgen_anon_1.LowPart;
                 }
             }
+
+            // What follows goes through the map run by run.
+            crate::cluster_map::make_whole(IrpContext, FcbOrDcb);
 
             ClusterShift = (*Vcb).AllocationSupport.LogOfBytesPerCluster as u32;
 
