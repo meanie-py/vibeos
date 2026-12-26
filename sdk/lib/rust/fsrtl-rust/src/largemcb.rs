@@ -196,7 +196,12 @@ pub unsafe extern "system" fn FsRtlAddBaseMcbEntry(
     let higher_run =
         RtlLookupElementGenericTable(&mut (*(*mcb).Mapping).Table, &needle_run as *const _ as PVOID)
             as PLARGE_MCB_MAPPING_ENTRY;
-    if !higher_run.is_null() && (node.StartingLbn.QuadPart <= (*higher_run).StartingLbn.QuadPart) {
+    // Only neighbours on the disk are one run. The C asks for a lower position alone, and then a
+    // piece moved to an earlier place on the disk takes the rest of the file along.
+    if !higher_run.is_null()
+        && (node.StartingLbn.QuadPart + (node.RunEndVbn.QuadPart - node.RunStartVbn.QuadPart)
+            == (*higher_run).StartingLbn.QuadPart)
+    {
         node.RunEndVbn.QuadPart = (*higher_run).RunEndVbn.QuadPart;
         (*(*mcb).Mapping).Table.CompareRoutine = Some(McbMappingCompare);
         RtlDeleteElementGenericTable(&mut (*(*mcb).Mapping).Table, higher_run as PVOID);
