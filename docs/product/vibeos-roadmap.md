@@ -1532,6 +1532,13 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **The arm64 kernel has no stack probe (2026-12-25, CRT; no failure known).** Its `__chkstk`
+  (`ntoskrnl-rust/src/ke/arm64/kiinit.rs`) is an empty function, so a frame over a page is not touched
+  page by page and can step over a guard page; two or three functions of the linked kernel call it, under Rust 1.92
+  as under 1.100, whose own probe the linker does not take there. The kernel also doesn't export the
+  name on arm64 (`ntoskrnl.spec` says x86_64 only); whether Windows' arm64 kernel does is not
+  measured. Look that up first, then use the real probe and boot it.
+
 - **0x1A `MmDeleteRmap mapping-not-in-list` again, with 0x19, 0x0A, 0x1E and 0x26 (REOPENED 2026-12-23,
   one cause fixed, smp-bringup).** `PspDeleteProcess` tested CreateReported where the C tests
   HasAddressSpace, so a process that never ran a thread was freed with its pages, reverse-map
@@ -1649,6 +1656,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** CRT. **Plan:** this entry. **Next:** the third, since it fails in a Wine test; the
     static control already reads both forms. **Done when** `ctlansi` lists no known gap and the two
     lines pass.
+- **arm64 `CONTEXT` is 8-byte aligned; Windows' is 16 (OPEN, 2026-12-26).** Our `CONTEXT`
+  (`sdk/include/xdk/arm64/ke.h`) and its Rust bindings are aligned to 8; Windows declares it
+  `DECLSPEC_ALIGN(16)`, and programs may rely on that. Its size, 0x390 bytes, is already a multiple of
+  16 and the same as Windows'. Today it costs speed only (unaligned `stp q`/`ldp q` don't fault on
+  normal memory); no code that relies on 16 has been checked.
+  **Owner:** smp-bringup, with the other CONTEXT requests; with a full rebuild after the 1.100 batch,
+  since the header reaches almost everything. **Plan:** this entry. **Next:** list the structures that
+  contain a `CONTEXT` and every place that puts one on the stack or in an allocation, since sizes and
+  offsets around it may move; then add the alignment in `ke.h`, regenerate the bindings, and align the
+  kernel's exception stack frames to 16 too. **Done when:** the C and the Rust give 16 on arm64, checked by
+  a layout assert, with the size unchanged.
 - **Some programs name an older commit than the image was built from (OPEN, 2026-12-23).**
   **Do not take the commit to debug from a program's version text**; take it from the build's
   `summary.json`. Only the text is wrong. Two causes:
@@ -1814,14 +1832,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 - **Programs on the amd64 and i386 live CD can't save files: no writable `%TEMP%` or `%APPDATA%`
   (OPEN, filed 2026-12-23 by rpi-bringup).** The volume is a CD, so creating a file fails with error
   5, or 3 where the folder isn't on the CD. This is so with and without a logon (livehive payload,
-  20261223-221154-58EKEu and 221707-PY7K22). Settings in the registry do work for the session. arm64
+  20261223-221154-58EKEu and 221707-PY7K22). Settings in the registry do work for the session. The
+  apitest sweeps show it too: `msptcha_apitest`, `wscript_apitest`, `ntdll_apitest` `RtlUpcaseUnicodeChar`,
+  `setupapi_apitest` `SetupDiGetActualModelsSection` and `SetupInstallServicesFromInfSectionEx`, and
+  `shlwapi_apitest` `SHLoadIndirectString` pass only because the sweep now gives each suite a writable folder
+  with its own `%TEMP%`, and fail on the live CD without it. `cmd_apitest` `attrib` and
+  `ws2_32_apitest` `gethostname` needed the writable start folder itself. arm64
   is not affected: it runs from a RAM disk that can be written, and all three folders work there
   (224957-rbfizG). Windows PE runs from a writable RAM disk too, so its TEMP works. An option, not a
   decision: a small RAM disk only for TEMP and the user's profile. It would take its whole size from
-  memory on every live boot (32 MB, say; what programs need has not been measured). **Owner:** rpi-bringup.
-  **Plan:** this entry. **Next:** measure what Explorer, a browser and two installers write, then send
-  control-plane a short design for the RAM disk and its size. **Done when:** livehive creates a file in
-  `%TEMP%` and `%APPDATA%` on the amd64 live CD.
+  memory on every live boot (32 MB, say; what programs need has not been measured). The user's own
+  profile folder needs the same place: until then the logged-on user works in `X:\Users\Default`.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** measure what Explorer, a browser and two
+  installers write, then send control-plane a short design for the RAM disk and its size. **Done when:**
+  livehive creates a file in `%TEMP%` and `%APPDATA%` on the amd64 live CD.
 - **A deleted desktop's heap is never freed (OPEN, filed 2026-12-22 by rpi-bringup).** Desktops are
   deleted since `win32k-desktop-delete`, but `IntFreeDesktopHeap` (win32k `desktop.rs`) is a stub, as
   in the C ("Disable until unmapping works in mm"), so each one leaks its session view and section.
@@ -1862,6 +1886,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   too; if it does, only the sweep is wrong. **Decision (user, 2026-12-23):** the live CD logs
   Administrator on by default, as a step towards more correct behaviour. The boot option
   `/NOLOGON` (`VIBEOS_QEMU_NOLOGON=1`) keeps the way without a logon, for debugging an early boot.
+  The user's folder is `X:\Users\Default` on purpose: a read-only CD has no room for a copy of the profile.
   **Owner:** rpi-bringup. **Plan:** this entry. As Administrator the children on another desktop
   fail 4 checks, not 42 (`20261224-083015-E5ZhnG`). **Next:** find out which 4, and whether Windows
   sends a SYSTEM process to the service station here. **Done when:** the child passes, or each of
@@ -1945,7 +1970,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261220-084113-UFAmZ9`, gdi32_winetest `font`).
   **Owner:** upstream-sync. **Plan:** this entry. **Next:** confirm on master: the fix landed with
   `font-charmap-lock`. **Done when:** `fontgrade` finishes gdi32_winetest `font` with no hung thread.
-
+- **The System, Fixed and OEM bitmap fonts are not in the image (OPEN, 2026-12-26).** The registry
+  names `vgasys.fon` for System and `vgafix.fon` for Fixed (`hivesft.inf`), but the tree has neither.
+  `vgaoem.fon` is in `media/fonts` but left out of the build (`media/fonts/CMakeLists.txt`, upstream's
+  CORE-17327), so `gdi32_apitest` `CreateFontIndirect` finds no `OEM_CHARSET` font where Windows has one.
+  vgaoem.fon is not shipped because its licence isn't documented. When upstream shipped it in 2020,
+  text disappeared in Firefox, and upstream took it out again.
+  **Owner:** upstream-sync, after the 1.100 batch. **Plan:** this entry. **Next:** System and Fixed from
+  Wine's `fonts/system.sfd` and `fonts/fixedsys.sfd` with its `sfnt2fon`, made at build time as Wine
+  makes `vgasys.fon` and `vgafix.fon`. Wine's files are LGPL 2.1 or later, so the .sfd sources, their
+  copyright lines and the licence text come along. The converter is a generator in `tools/vibeos-codegen`
+  if that is a small job; otherwise Wine's tool as it is, listed in `vendor.yaml`. OEM stays out until
+  there is a code page 437 bitmap source whose licence is documented; not the existing vgaoem.fon.
+  **Done when:** System and Fixed are on the live CD with their licence text; the text height and width
+  of `SYSTEM_FONT` and `SYSTEM_FIXED_FONT` match Windows 11; and no program loses its text (Firefox is
+  the known example).
 - **What Wine's `registry` and `time` suites report on amd64 (OPEN, filed 2026-12-20, owner:
   upstream-sync).** First run of both here, so there is no earlier baseline: payload `timezone`,
   `20261220-101009-zo2qJ0`. advapi32 `registry`: 1021 failures, of which 420 were the dynamic time
@@ -2272,12 +2311,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (2026-07-26)", where SP was 80 KB below StackLimit. The run is pinned; a copy with the matching
   kernel is in `~/vibeos-rust-staging/arm64-mmmdl-0a/`. **Owner:** smp-bringup. **Plan:** this entry.
   **Done when:** the cause is fixed, or explained by a fix that has landed.
-- **Generic access to a token means something else than on Windows (OPEN, 2026-12-25, rpi-bringup).** Windows 11
-  26300 maps a token's read, write and execute to 0x2001A, 0x201E0 and 0x20005 (`NtQueryObject`, all types);
-  `SepTokenMapping` in `se-rust/src/token.rs` has 0x20008, 0x200E0 and 0x20000, as the C had. An access list
-  written with generic rights therefore grants less here. **Owner:** rpi-bringup. **Plan:** its own change after
-  the logon default, with a test that compares every object type's mapping with Windows. **Done when:** that
-  test passes on amd64 and arm64 and every other difference it shows is fixed or explained.
 - **usbstorm fails on amd64-bios with two CPUs (OPEN, seen 2026-12-25, rpi-bringup).** Eight threads read
   two USB disks at full load for 8 minutes. One run each at 757a9e94f35, on a busy host:
   - Nobody logged on (`20261225-120211-jyNDMq`): all eight readers are even up to t=247 s. The report
@@ -2338,14 +2371,29 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   CPU for too long; then see whether a limit on completions per DPC, or letting threads run while DPCs are still
   queued, is needed at all. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
   logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s.
+- **Generic access to other object types may differ from Windows (OPEN, 2026-12-25, rpi-bringup).** For tokens
+  it did: Windows 11 26300 maps a token's read, write and execute to 0x2001A, 0x201E0 and 0x20005
+  (`NtQueryObject`, all types), and `SepTokenMapping` has the same values since the `tokenrights` payload,
+  which checks them. **Owner:** rpi-bringup. **Plan:** compare every object type's mapping with Windows
+  and list the differences before any is changed. **Done when:** a test makes that comparison on amd64 and
+  arm64, and every difference is fixed or explained.
+- **A token's origin (FIXED, 2026-12-25, rpi-bringup).** The query for a token's origin returned the token's own
+  logon session. It now returns the session that asked for the logon, as on Windows 11; the Secondary Logon
+  service asks on behalf of its caller. Found on the way: `CreateProcessWithLogonW` never returned the new
+  process's handles and ids. The C has both.
+  The `tokenrights` payload passes with and without a logon (`20261225-221228-iMU9Yx`), and on Windows 11 as
+  an administrator (`20261225-151814-cHDXkL`). **Open:** run there as SYSTEM, a child process of an ordinary
+  user can't start another one with `CreateProcessWithLogonW` (error 127). That isn't understood yet, so
+  that part has only our result.
 - **usbstorm still has to be compared with a user logged on (OPEN, 2026-12-25, rpi-bringup).** The other five of
   the six payloads left over from the logon default ran as Administrator: fatprobe, waveprobe and fgswitch
   pass both ways, chrome's differences are the two chrome entries below, and hostapps ended all 43
   steps with exit code 0 (`20261225-150611-2jIgZf`; its FAIL was the harness, which took six silent CMake
-  steps for ones that never ran, fixed with `silent_steps`). usbstorm fails with and without a logon
-  (`20261225-120211-gsUW5D`, `20261225-120211-jyNDMq`). **Owner:** rpi-bringup. **Plan:** this entry. **Next:** two pairs
-  of usbstorm runs on a quiet machine (`--arch amd64-bios --smp 2`). **Done when:** they show whether the
-  logon changes its result.
+  steps for ones that never ran, fixed with `silent_steps`). usbstorm fails with and without a logon,
+  on a busy host (`20261225-120211-gsUW5D`, `20261225-120211-jyNDMq`) and with no other lane building
+  (`20261225-193859-NCgdHV`, `20261225-192558-F7TAne`), so the logon is not the cause. smp-bringup found two
+  faults, one in the kernel's timers and one in usbport, and lands the fixes. **Owner:** smp-bringup. **Plan:** this
+  entry. **Next:** land them. **Done when:** usbstorm passes on them with and without a logon.
 - **Thirteen modrun cases that fail on master with no entry of their own (OPEN, found 2026-12-24,
   rpi-bringup).** Seen while the live CD's logon default was compared, so none depends on it: they fail
   the same with and without a logon. Runs: amd64 `20261224-052241-syV0hg` and `20261224-054152-mnWTxr`,
@@ -2746,6 +2794,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the letter n and stores nothing. The formatter is `cnt-rust`'s `streamout`, which the kernel, HAL,
   boot loader and many drivers also link, so check their use first. **Done when:** `ntdll_apitest
   sprintf` finishes and `crtvalue` grades ntdll's `%n`.
+- **Five apitests end early here and finish on Windows 11 (OPEN, filed 2026-12-25 by rpi-bringup).**
+  `kernel32_apitest SystemFirmware`, `ntdll_apitest NtQueryVolumeInformationFile` and `user32_apitest
+  LoadImageGCC` end with 0xC0000005; `setupapi_apitest SetupDiInstallClassExA` and
+  `SetupInstallServicesFromInfSectionEx` end with exit code 3. The same with and without a logon (amd64
+  `20261225-112220-KosOFv`, `20261225-112220-W8GhPU`; Windows 11 `20261225-112223-3fgNOb`). No cause has been
+  looked for. `_vsnprintf`, `_vsnwprintf` and `sprintf` end early too; the entry above covers them.
+  **Owner:** none. **Plan:** this entry. **Done when:** all five run to their end.
 - **ntdll exports that programs import and we lack (OPEN, filed 2026-12-22 by the CRT lane).** The
   import tables of about 37,000 installed Windows program files and 9,500 of Windows 11's own were
   compared with our export lists. 641 missing names, besides the C runtime's, have an importer;
@@ -4386,62 +4441,50 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   01e3d2135fb (2026-12-04, one clean sweep), so repeat it alone on amd64. **Done when:** the wedge
   is root-caused, or enough repeats pass to close this as not reproducing.
 
-- **Process SPAWN and CRT TEARDOWN can wedge the whole guest. OPEN, and it probably subsumes
-  several existing apitest quarantine entries** (2026-09-23). Nine quarantined subtests across
-  three suites cluster on one theme rather than nine defects: `msvcrt_apitest` `system` /
-  `_wsystem` (which spawn `cmd.exe`), `atexit` / `static_construct` (CRT teardown at process
-  exit), and `cmd_apitest` `attrib` / `exit` / `pushd` (`cmd.exe` spawning children).
-  **The discriminator that makes this a GUEST bug and not a harness one:** the sweep's own
-  120-second per-subtest timeout never fires at these wedges — verified in four separate
-  rounds. The sweep is an ordinary user-mode process, so if it cannot even time out and
-  terminate its child, it is not running either; the box is dead, not the harness waiting.
-  A few `services.exe` restarts follow the wedge and then the serial goes silent for good, and
-  the wedged child emits no test output at all. Unlike the `kernel32_apitest` cluster, the
-  PREDECESSOR differs every time (`_wcsupr`, `atan`, `sqrt`, `strtoul`), so this is not the
-  blame-the-next-one artifact. Worth chasing as ONE investigation into process
-  creation/teardown rather than as per-subtest quarantine entries — note `msvcrt` is fully
-  translated, so our Rust CRT is in the frame alongside the kernel's process paths.
-  Same picture as the wedge-cluster entry below; a new hang in these subtests counts for both.
-  2026-12-25: alone on master `d308c1b0a35` (amd64, an image with only these tests), 15 repeats of each
-  subtest in 5 boots, no hang and no bugcheck; the longest took 55.5 s of the 120 s limit (`attrib`).
-  Runs: `20261225-152005-SlSWQ3`, `20261225-152008-YInBZW`, `20261225-153201-Myx0Dc`, `20261225-153204-x9gfxr`, `20261225-154013-gqZu9w`. Supporting evidence only: the old hangs were in full sweeps.
-  **Owner:** conformance. **Plan:** this entry. **Next:** find the old rate (September sweeps that reached
-  these subtests, and the hangs in them) and count full amd64 sweeps since `4f949135af8` (released
-  2026-12-04) that reached them, naming the search. **Done when:** by the flake rule, counted over full amd64 sweeps (not solo images): enough clean sweeps that
-  8 hangs were expected at the old rate. With no September rate, the sweeps of that time and their hits give a
-  rough one, and the entry says so; with neither, 30 clean full sweeps.
-
-- **`cmd_apitest` wedges the guest — three of its six subtests, reproducibly. OPEN**
-  (2026-09-23). `attrib`, `exit` and `pushd` each stop the apitest sweep dead; one boot sat
-  silent for 77 minutes after `[APITEST-SWEEP] launch cmd_apitest.exe attrib` with QEMU alive
-  and the serial not growing. For `pushd` the sweep's own 120s per-subtest timeout DID fire and
-  terminated the child (`[EXIT-THR] image=CMD_APITEST.EXE exit_status=0xdead`, which is
-  sweep.c's `TerminateProcess(.., 0xDEAD)`), and then the sweep still never printed its
-  `TIMEOUT`/`exit` line — so at least that one wedges the sweep PARENT, not only the child.
-  Plausible shared cause with the two quarantined `iphlpapi GetOwnerModuleFrom*Entry` stalls:
-  a grandchild inheriting the pipe's write end, so the pump never sees EOF (`cmd_apitest`
-  spawns `cmd.exe`; the iphlpapi tests talk to services). That is an inference from the shape,
-  not observed. All five are quarantined at subtest granularity so the other ~60 suites can be
-  characterised.
-  Same picture as the wedge-cluster entry below; a new hang in these subtests counts for both.
-  `attrib` timed out once after the release, but the sweep went on. 2026-12-25: the three subtests
-  are among the 15-repeat solo runs of the entry above, with no hang.
-  **Owner:** conformance (with the entry above). **Plan:** this entry. **Next:** counted with the entry
-  above, since `4f949135af8`. **Done when:** by the flake rule, counted over full amd64 sweeps (not solo images): enough clean sweeps that
-  8 hangs were expected at the old rate. With no September rate, the sweeps of that time and their hits give a
-  rough one, and the entry says so; with neither, 30 clean full sweeps.
-
 - **Subtests that finish since the hangs are gone, without a baseline. OPEN** (2026-12-25). Four
   subtests released from the quarantine on 2026-12-04 now run to the end but fail some of their
   checks, with the same counts in 4 boots on master `d308c1b0a35` (amd64, solo image): `cmd_apitest`
   `attrib` 114 of 610, `cmd_apitest` `pushd` 6 of 195, `msvcrt_apitest` `static_construct` 2 of 28,
   `user32_apitest` `GetUserObjectInformation` 208 of 2041. `apitest.txt` has no rows for them, so a new
-  failure in them would not show. Whether these failures are ours is not known yet.
+  failure in them would not show.
+  2026-12-26, in the eight full sweeps of the spawn/teardown closure (`known-bugs-closed.md`), where each
+  suite starts in a writable folder of its own: `attrib` fails 0 checks. `pushd` still fails 6; lines 118,
+  124 and 125 of the test use `C:\Program Files`, which the live CD's scratch disk C: doesn't have, so
+  that is test setup. `static_construct` (2 of 28) and `GetUserObjectInformation` (208) are unchanged.
+  Windows 11 passes `attrib`, `pushd` and `static_construct` in full, and in `GetUserObjectInformation`
+  fails 130 other checks, none of ours (`tools/conformance-baseline/win11-amd64/apitest.txt`). The
+  `static_construct` failures come from DLLs with thread-local data staying loaded (entry "DLLs loaded at
+  runtime stay in memory"). For `GetUserObjectInformation`, branch `userobject-probe` checks that the
+  whole buffer is writable; it is not fixed until that lands with a test.
   Runs: `20261225-152005-SlSWQ3`, `20261225-152008-YInBZW`, `20261225-153201-Myx0Dc`, `20261225-153204-x9gfxr`, `20261225-154013-gqZu9w`.
   **Owner:** conformance. **Plan:** this entry. **Next:** record today's counts as the baseline in
   `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
   continues from there.
 
+- **137 apitest subtests that Windows 11 passes fail here (OPEN, 2026-12-26; a list to measure
+  against, not one bug).** In eight full amd64 sweeps (531's code, built with `fdc7ae227ad`; the runs are
+  in the closed spawn/teardown entry in `known-bugs-closed.md`), 137 subtests that Windows 11 passes in
+  full fail at least one check in every sweep. None fails in only some sweeps. Counted by failed checks,
+  not by exit code. The rows, with failed checks per sweep:
+  [`apitest-amd64-vs-windows11.md`](../engineering/apitest-amd64-vs-windows11.md).
+  - Three are test setup and not judged: `user32_apitest` `LoadImageGCC`, `ntdll_apitest` `NtReadFile`
+    and `NtWriteFile` write below `%SystemRoot%`, which is the read-only CD in a sweep. Of the other 134,
+    `cmd_apitest` `pushd` and four of `cd`'s seven failures are test setup too (`C:\Program Files`).
+  - 13 break off, so their later checks are not seen. Six in `shlwapi_apitest` stop on 0x80000100 inside
+    shlwapi: `CharUpperNoDBCS`, `IStreamPidl`, `MapWin32ErrorToSTG`, `NextPath`, `SHGetFileDescription`
+    and `SHInvokeCommandsOnContextMenu`. Seven stop on 0xC0000005: `ntdll_apitest` `_vsnprintf`,
+    `_vsnwprintf`, `sprintf` and `NtQueryVolumeInformationFile`, `kernel32_apitest` `SystemFirmware`,
+    `shlwapi_apitest` `SHPropertyBag`, and the setup row `LoadImageGCC`.
+  - `user32_apitest` `SetCursorPos` is a real bug: the low-level mouse hook is called twice for one
+    movement.
+  - Account and session differ. Windows: a local administrator, elevated, session 1, on the console
+    (`20261226-041016-5lHnCL`). Ours: Administrator, logged on automatically on the live CD; session 0
+    from reading the code, not printed. No failure message points at that, but a row that depends on it
+    without saying so would not show; a failure only the account explains isn't our bug.
+  - Good small first ones: `msvcrt_apitest` `static_construct` (cause in the entry below).
+  **Owner:** conformance. **Plan:** this entry and the list. **Next:** make the sweep report compare a sweep
+  with the list. **Done when:** the list is on master and the sweep report flags a row that gets worse.
+  The failures themselves aren't part of it.
 - **DLLs loaded at runtime stay in memory after the last FreeLibrary if they have thread-local data.
   OPEN** (2026-12-25). Since `244c0422339` (2026-11-05) ntdll keeps every such DLL until the process
   ends (`ldr/tlsdyn.rs`), a deliberate stopgap: a thread created after an unload would copy its
@@ -4651,6 +4694,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   enough clean sweeps that 8 bugchecks were expected at the old rate. With no September rate, the
   sweeps of that time and their hits give a rough one, and the entry says so; with neither, 30
   clean full sweeps.
+  2026-12-26: not seen in 8 full amd64 sweeps (531's code, built with `fdc7ae227ad`; run ids in the closed
+  spawn/teardown entry in `known-bugs-closed.md`), 8 of the 30 clean full sweeps its Done when asks for.
 
 - **Wine's conformance suites now run under WoW64, and the first two subtests found
   four separate bugs. OPEN** (2026-09-21). `user32:wsprintf` passes clean (46 tests, 0

@@ -2327,11 +2327,16 @@ unsafe fn PropertyStorage_WriteDictionaryToStream(
         let padding: DWORD = (core::mem::size_of::<DWORD>() as DWORD)
             .wrapping_sub(closure.bytesWritten % core::mem::size_of::<DWORD>() as DWORD);
         TRACE!(b"adding %d bytes of padding\n\0".as_ptr() as LPCSTR, padding);
+        hr = IStream_Write((*This).stm, (&raw const ZEROS).cast(), padding, &raw mut count);
         *sectionOffset = (*sectionOffset).wrapping_add(padding);
     }
 
     hr
 }
+
+/// What the stream holds behind a value that isn't a multiple of 4 long, up to three of them, and
+/// behind the last value too, as Windows stores them.
+static ZEROS: DWORD = 0;
 
 unsafe fn PropertyStorage_WritePropertyToStream(
     This: *mut PropertyStorage_impl,
@@ -2736,6 +2741,7 @@ unsafe fn PropertyStorage_WritePropertyToStream(
                 let padding: DWORD = (::core::mem::size_of::<DWORD>() as DWORD)
                     - (bytesWritten % (::core::mem::size_of::<DWORD>() as DWORD));
                 TRACE!(b"adding %ld bytes of padding\n\0".as_ptr() as LPCSTR, padding);
+                hr = IStream_Write((*This).stm, (&raw const ZEROS).cast(), padding, &raw mut count);
                 *sectionOffset = (*sectionOffset).wrapping_add(padding);
             }
         }
