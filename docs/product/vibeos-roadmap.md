@@ -4393,6 +4393,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `static_construct` passes, `tlsprobe` gives Windows' answers for unload and reload, the full sweep
   shows no new crash or hang against the eight sweeps of 531's code, and Chrome and the hostapps payload run through.
 
+- **A thread killed with TerminateThread can still lose its TEB while a DLL with thread-local data
+  loads. OPEN, rare** (2026-12-26, from reading). ntdll gives every thread of the process a block
+  (`ldr/tlsdyn.rs`). A thread that ends by itself can't leave the loader meanwhile, but a killed one
+  passes no lock: if its TEB goes between the read and the write, and something else takes the address,
+  the TLS pointer is written there. Windows does this step in the kernel
+  (`NtSetInformationProcess(ProcessTlsInformation)`), with the thread protected against its end.
+  **Owner:** conformance. **Next:** implement ProcessTlsInformation, with the 32-bit TEB of a WoW64
+  process, and use it in `tlsdyn.rs`. **Done when:** ntdll's walk writes to no other thread itself, and
+  `tlsprobe` passes its rounds with killed threads in 64 and 32 bit.
+
 - **THE APITEST WEDGE CLUSTER: the "bounded `WaitForSingleObject` that never times out"
   root cause is FALSIFIED. The timeout DOES fire. OPEN, and back to un-attributed**
   (2026-09-24, corrected 2026-09-25).
