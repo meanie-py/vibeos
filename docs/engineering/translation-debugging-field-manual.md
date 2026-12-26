@@ -12280,8 +12280,8 @@ refuted at once).
 20.26, 20.34 and 20.41 s in a payload boot, eleven rising by about 45 ms in a net boot. The boot
 takes no longer than its neighbours, and QEMU's own trace shows no gap.
 
-**Cause.** The pytest harness runs `loadvm ready` before every test (`restore_vm` in
-`tests/qemu/conftest.py`), skipped ones included. That puts back RAM and the tick count, but the
+**Cause.** The pytest harness ran `loadvm ready` before every test (`restore_vm` in
+`tests/qemu/conftest.py`), skipped ones included; since 2026-12-25 before every test but the first. That puts back RAM and the tick count, but the
 guest's TSC, and so `KeQueryPerformanceCounter`, reads as if it had kept running. Whatever was in
 flight at the `savevm` finishes again after each restore, and seems to have lasted since the
 snapshot. Tests skipped for a check the payload doesn't declare no longer restore (`224efd066e2`).
@@ -12290,6 +12290,23 @@ x86 only: on arm64 the counter goes back with RAM and the ticks (measured under 
 **How to tell.** Log `KeQueryTickCount` beside the performance counter: 20480 ms against 2 ticks is
 a restore. The same start time printed twice, or any line repeated with the same stack address, is
 one too. Evidence: `20261223-033516-n4FhC2-smoke-i386/payload8`.
+
+### A TCP connection hangs once per boot, right after the desktop is up
+
+**Symptom.** A payload's first download stops halfway and fails with 10060 after about 80 s; every
+later one is complete. In a packet capture the guest's ACK goes back by one to three segments and
+stays there, while a probe inside the guest never sees its own numbers go back.
+
+**Cause.** The harness, not the network stack: `loadvm ready` just after `savevm ready` rewound the
+guest by some 50 ms, and the peer had already dropped what the guest had acknowledged. Anything open
+to the outside across a restore breaks this way. The first test now takes the guest as it is
+(`rewind_to_ready`); a payload with several checks still restores before the later ones.
+
+**How to tell.** Compare the time of the jump with `seconds` in `payload/<arch>_boot.json`, and
+count something in the guest's own memory: if every counter agrees and only the capture disagrees,
+the whole guest went back. Capture with `VIBEOS_QEMU_EXTRA_ARGS="-netdev user,id=n -device
+virtio-net-pci,netdev=n -object filter-dump,id=c,netdev=n,file=/mnt/c/temp/x.pcap"`.
+Evidence: `20261225-165140-jVFSaF-smoke-arm64`; reproducer `tools/payloads/httpsget`.
 
 ### After a `loadvm`, processes run another image's code while RAM is right
 

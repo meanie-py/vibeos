@@ -25,6 +25,7 @@ typedef struct { SHORT Year, Month, Day, Hour, Minute, Second, Milliseconds, Wee
 #define TRUE 1
 #define FALSE 0
 #define DBG 1
+#define STATUS_IO_DEVICE_ERROR ((NTSTATUS)0xC0000185)
 #define NT_SUCCESS(s) ((NTSTATUS)(s) >= 0)
 #define DECLSPEC_NORETURN __attribute__((noreturn))
 #define __RELFILE__ __FILE__

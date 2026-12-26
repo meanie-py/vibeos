@@ -829,7 +829,13 @@ pub unsafe extern "system" fn FatQuickVerifyVcb(
                             (*irp_sp).Parameters.FileSystemControl.FsControlCode
                                 == FSCTL_MARK_VOLUME_DIRTY
                         }));
-            if is_modify {
+            // A stop is not a write-protected disk, so there is nothing to verify, and the one who
+            // asked for it may write.
+            if is_modify && crate::write_stop::is_stopped(Vcb) {
+                if crate::write_stop::refuses(Vcb, (*IrpContext).OriginatingIrp) {
+                    FatRaiseStatus(IrpContext, STATUS_MEDIA_WRITE_PROTECTED);
+                }
+            } else if is_modify {
                 IoSetHardErrorOrVerifyDevice((*IrpContext).OriginatingIrp, real_device);
                 FatMarkDevForVerifyIfVcbMounted(Vcb);
                 FatRaiseStatus(IrpContext, STATUS_MEDIA_WRITE_PROTECTED);
