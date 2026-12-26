@@ -7,6 +7,7 @@
  *   userlogon admin   started by "user": says who it runs as, by its exit code
  */
 #include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <commctrl.h>
 #include <iphlpapi.h>
@@ -85,17 +86,17 @@ static void network(void)
 
     WSADATA data;
     struct sockaddr_in address = { AF_INET };
+    int ttl = 64;
     SOCKET s;
 
     check("starting Winsock, error", WSAStartup(MAKEWORD(2, 2), &data), 0);
     s = socket(AF_INET, SOCK_DGRAM, 0);
     check("a socket, error", s == INVALID_SOCKET ? WSAGetLastError() : 0, 0);
-    /* These two are not counted: an ordinary user is refused so far (roadmap). */
-    error = bind(s, (struct sockaddr *)&address, sizeof address) ? WSAGetLastError() : 0;
-    say("binding it: error %lu", error);
+    check("binding it, error", bind(s, (struct sockaddr *)&address, sizeof address) ? WSAGetLastError() : 0, 0);
+    check("an option of a bound socket, error", setsockopt(s, IPPROTO_IP, IP_TTL, (char *)&ttl, sizeof ttl) ? WSAGetLastError() : 0, 0);
     closesocket(s);
     error = GetAdaptersInfo(adapter, &size);
-    say("the list of network adapters: error %lu", error);
+    check("the list of network adapters, error", error, 0);
     for (; !error && adapter; adapter = adapter->Next)
         say("adapter \"%s\" address %s dhcp %u", adapter->Description, adapter->IpAddressList.IpAddress.String, adapter->DhcpEnabled);
 }

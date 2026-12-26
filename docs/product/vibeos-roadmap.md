@@ -2377,11 +2377,18 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   which checks them. **Owner:** rpi-bringup. **Plan:** compare every object type's mapping with Windows
   and list the differences before any is changed. **Done when:** a test makes that comparison on amd64 and
   arm64, and every difference is fixed or explained.
-- **An ordinary user has no network (OPEN, 2026-12-26, rpi-bringup).** On an installed system, `bind()` fails with
-  10022 and `GetAdaptersInfo` with 232 (Network Connections is empty) for a user who isn't in Administrators.
-  Administrator gets both (`20261226-124231-dljZua`). `wshtcpip` and `iphlpapi` open `\Device\Tcp` for their
-  queries, and netstack creates that device with the default rights, which leave ordinary users out.
-  **Done when:** the install with an ordinary user counts both, and that user still can't change the configuration.
+- **An ordinary user has no network (FIXED, 2026-12-26, rpi-bringup).** On an installed system, `bind()` failed with
+  10022 and `GetAdaptersInfo` with 232 (Network Connections was empty) for a user who isn't in Administrators.
+  Administrator got both (`20261226-124231-dljZua`). `wshtcpip` and `iphlpapi` opened `\Device\Tcp` for reading,
+  which an ordinary user may not do on Windows 11 either (`20261226-125712-LqxnoQ`). Their queries need no such
+  right, and no longer ask for it.
+- **TCP and IP options of a socket have no effect (OPEN, 2026-12-26, no owner).** `setsockopt` succeeds for TCP_NODELAY,
+  SO_KEEPALIVE, IP_TTL, IP_DONTFRAGMENT and IP_HDRINCL, but `wshtcpip` only queues them, sends the queue at `bind()`
+  and ignores the answer. netstack acknowledges them without applying them. A browser or another Winsock
+  program gets no error; it only runs without the option. Sending them also needs write access to `\Device\Tcp`,
+  which only an administrator has: the check belongs to the request (a socket's own option, or the machine's
+  configuration), not to the device. Read in the code, not measured.
+  **Done when:** an option set before or after `bind()` reaches the connection, for an ordinary user too.
 - **runas.exe never gets its password (OPEN, 2026-12-26, rpi-bringup).** It stays at "Enter the password", both with
   the password sent by `WriteConsoleInputW` and typed with `keybd_event` (`20261226-124231-dljZua`). It isn't known
   yet whether the console, runas or the test is at fault. `CreateProcessWithLogonW` itself works for the same user.
