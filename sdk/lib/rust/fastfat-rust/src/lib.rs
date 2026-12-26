@@ -126,6 +126,7 @@ pub mod allocsup;
 pub mod cachesup;
 pub mod cleanup;
 pub mod close;
+pub mod cluster_map; // a file's MCB is checked before it is used
 pub mod create;
 pub mod devctrl;
 pub mod deviosup;
