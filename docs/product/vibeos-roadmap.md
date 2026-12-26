@@ -2397,9 +2397,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   | old `20261226-141219-mZO9ca` | 126 s | 0; disk not back after 259 s |
 
   In the new boots no sample shows a waiting timer request. But in two of them one disk was only noticed as gone
-  after 65 and 81 s; probably the starvation described above, not shown.
-  usbstorm on arm64, two CPUs, one run each: old `20261226-150722-8Ft8m8` fails, longest `Sleep(1000)` 317 s, longest
-  read 22.1 s; new `20261226-143853-AxnovS` passes, 1.0 s and 1.1 s. Reads per second: 1,291 old, 1,157 new.
+  after 65 and 81 s: see the entry below.
+  **usbstorm still fails on arm64 with it** (two CPUs, 5 s limit each):
+  | Run | Longest `Sleep(1000)` | Longest read | Reads per second |
+  |---|---|---|---|
+  | old `20261226-150722-8Ft8m8` | 317 s | 22.1 s | 1,291 |
+  | new `20261226-143853-AxnovS`, passes | 1.0 s | 1.1 s | 1,157 |
+  | new `20261226-152942-13uvGD` | 1.6 s | 58.2 s | 1,020 |
+  | new `20261226-154030-MELhRg` | 5.2 s | 70.4 s | 911 |
+
+  In `MELhRg` the long reads are single threads: thread 8, later thread 2, both last seen on CPU 0, read nothing for
+  a minute while the other three on the same disk went on at 14 ms a read. CPU 0 was in DPCs and interrupts all the
+  time, CPU 1 idle for 38%. An idle CPU takes ready threads from the other's queue, so these were probably not in it:
+  either standby on CPU 0, or the running thread that the DPC loop had interrupted. Not shown yet. If it is the
+  latter, neither placing ready threads better nor moving them helps; only a limit on the DPC loop does.
   An unplugged USB disk took 36.6 s to go away in `20261226-050041-n2tVZK` (round 4): the hub handled the port
   change only when `Fault32.c` rung 3b had ended.
   **Windows 11 on the same storm** (two CPUs, four threads spinning with `Sleep(0)`, WHPX, one run, busy host,
@@ -2411,6 +2422,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   queued, is needed at all. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
   logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s. (One `usbunplug` boot passing on arm64
   was part of this; three have.)
+- **arm64: an unplugged USB disk is sometimes noticed only after more than a minute (OPEN, found 2026-12-26,
+  smp-bringup).** 65 s and 81 s in `20261226-130258-9VTBb4` and `20261226-133447-O8haMF` (`usbunplug`, two CPUs); all
+  eight rounds still passed. It may be the starvation in the usbstorm entry above. That is settled only when the
+  delays are gone with its fix. **Done when:** the cause is known, and no disk takes over 30 s in eight boots.
 - **A USB disk can't be ejected (OPEN, found 2026-12-26, smp-bringup).** usbstor's PDO refuses every
   `IRP_MN_QUERY_REMOVE_DEVICE` while the disk is claimed, and classpnp claims a disk from when it is added until it
   is removed; the C does the same. Lifting that alone is wrong: an eject then went through with a handle open, because
