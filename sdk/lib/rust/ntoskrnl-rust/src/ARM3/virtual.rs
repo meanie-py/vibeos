@@ -204,8 +204,8 @@ extern "system" {
 }
 
 #[inline]
-unsafe fn MI_IS_MAPPED_PTE(pte: *const MMPTE) -> bool {
-    (*pte).valid() || (*pte).prototype() || (*pte).transition() || (*pte).page_frame_number() != 0
+fn MI_IS_MAPPED_PTE(pte: MMPTE) -> bool {
+    pte.valid() || pte.prototype() || pte.transition() || pte.page_frame_number() != 0
 }
 
 #[inline]
@@ -739,7 +739,7 @@ pub unsafe extern "system" fn MiDeleteVirtualAddresses(
         loop {
             TempPte = *PointerPte;
             if TempPte.Long != 0 {
-                if MI_IS_MAPPED_PTE(core::ptr::addr_of!(TempPte)) {
+                if MI_IS_MAPPED_PTE(TempPte) {
                     if (!LastPrototypePte.is_null()) && (ProtoPtr > LastPrototypePte) {
                         ProtoPtr = MI_GET_PROTOTYPE_PTE_FOR_VPN(Vad, Va >> PAGE_SHIFT);
                         _Subsection = MiLocateSubsection(Vad, (Va >> PAGE_SHIFT) as ntkrnl_sys::ddk::ULONG_PTR);
