@@ -2364,6 +2364,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the time, no read takes long. In JzOgY0 thread32.exe hung in rung 8 until winlogon ended it after 90 s. Any program
   that keeps the other CPUs busy would do the same.
   Other tests that time out under load may have the same cause.
+  **On arm64 it is worse: the guest stops** (found 2026-12-26 with `usbunplug`, two CPUs, TCG). In
+  `20261226-082931-xLqPpD` and `20261226-084857-h7CstE` the disk came back from the third unplugging, the readers
+  started, and nothing more was printed. The memory image of the second shows CPU 0 in `KiIrqHandler` ->
+  `KiRetireDeviceDpcs` -> USB driver code, interrupts masked, on the stack of a thread it had interrupted in
+  `NtReadFile`; 20 register samples over 9.5 s look the same, while CPU 1 is mostly idle. That loop ends only when the
+  DPC queue is empty, looks at no timers, and with interrupts masked CPU 0 takes no clock interrupt either. The change to
+  `KiRetireDpcList` doesn't reach it. So `KiRetireDeviceDpcs` needs an end after a bounded amount of work, with the rest
+  left to thread context, before `usbunplug` or `usbstorm` can pass on arm64.
   An unplugged USB disk took 36.6 s to go away in `20261226-050041-n2tVZK` (round 4): the hub handled the port
   change only when `Fault32.c` rung 3b had ended.
   **Windows 11 on the same storm** (two CPUs, four threads spinning with `Sleep(0)`, WHPX, one run, busy host,
@@ -2373,7 +2381,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** smp-bringup. **Plan:** this entry. **Next:** a busy CPU also takes a thread that has been ready on another
   CPU for too long; then see whether a limit on completions per DPC, or letting threads run while DPCs are still
   queued, is needed at all. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
-  logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s.
+  logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s; and one `usbunplug` boot passes on arm64.
 - **A USB disk can't be ejected (OPEN, found 2026-12-26, smp-bringup).** usbstor's PDO refuses every
   `IRP_MN_QUERY_REMOVE_DEVICE` while the disk is claimed, and classpnp claims a disk from when it is added until it
   is removed; the C does the same. Lifting that alone is wrong: an eject then went through with a handle open, because
