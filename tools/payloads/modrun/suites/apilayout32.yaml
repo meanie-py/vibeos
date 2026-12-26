@@ -1,0 +1,23 @@
+# apilayout as a 32-bit program under WoW64; the expected lines are the same in 32 bits.
+# probes/apilayout-i386.exe comes from `modrun/build.sh i386`.
+module: apilayout32
+arches: [amd64]
+variants:
+  rust: '%SystemRoot%\bin\modrun\apilayout32.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/apilayout-i386.exe', dest: bin/modrun/apilayout32.exe}
+cases:
+  - id: all
+    expect:
+      - 'values W: r=0 total=20 [5 at 0 type 3] [4 at 8 type 4] [8 at 12 type 1] beyond=untouched'
+      - 'values A: r=0 total=16 [5 at 0 type 3] [4 at 8 type 4] [4 at 12 type 1] beyond=untouched'
+      - 'dde: connected=1 set=1 queried=1 user=1 topic=1 windows=1'
+      - 'pen: played=1 object=1 style=10200 width=6 brush=2 color=1e140a hatch=4 entries=0:'
+      - 'pen: played=1 object=1 style=10207 width=6 brush=0 color=1e140a hatch=0 entries=4: 7 3 2 5'
+      - 'probe done'
+  - id: job
+    args: job
+    expect:
+      - 'job: time=49020000 days=4001 weekdays=0'
+      - 'probe done'
+    timeout: 120
