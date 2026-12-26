@@ -38,8 +38,10 @@ NVMe enumerated ahead of the target, standing in for the board's netboot NVMe --
 unattend.inf then gains `DestinationDiskBus = <target bus>`, setup must install onto the target
 by its bus, and the decoy is hashed after each stage), VIBEOS_INSTALL_MEMORY (default 1G) and
 VIBEOS_INSTALL_DISK_SIZE (default 4G); VIBEOS_INSTALL_CD boots a prepared stage-1 CD instead
-(`tools/optiplex/netboot.sh build-setup`, the board's image). The CD stays on IDE in stage 1:
-it is the installer's medium, not what is under test. Daily-driver plan steps D1-D2
+(`tools/optiplex/netboot.sh build-setup`, the board's image). VIBEOS_INSTALL_DAMAGED=<file> says
+that this CD is damaged there: the run passes if setup names that file and stops. The CD stays
+on IDE in stage 1: it is the installer's medium, not what is under test. Daily-driver plan
+steps D1-D2
 (docs/engineering/daily-driver-self-hosting-plan.md).
 
 Media: a fresh `vibeos-cli build --arch <base arch>`. The test then builds `bootcdregtest`
@@ -110,6 +112,7 @@ _DECOY_CD = "bootcd-bus.iso"
 # RAM-disk image, so the exact image staged for the board is what gets rehearsed. It already
 # carries DestinationDiskBus, so --decoy does not remaster it.
 _CD = os.environ.get("VIBEOS_INSTALL_CD", "")
+_DAMAGED = os.environ.get("VIBEOS_INSTALL_DAMAGED", "")
 # unattend.inf installs onto disk 0, and the harness's virtio-blk scratch disk can enumerate
 # ahead of the target: USB mass storage always comes after it, and once boot drivers were
 # told of devices enumerated before they loaded (IopSetServiceEnumData's Enum keys), it came
@@ -1084,6 +1087,17 @@ def _fatal(serial: str) -> str | None:
     return None
 
 
+def _stopped_at(serial: str, name: str) -> bool:
+    """True if setup's one popup says that `name` is damaged and no page came after it."""
+    said = re.escape(f"{_SETUP_POPUP} Setup cannot copy {name}:")
+    said += r"\s+its source on the installation medium is damaged\."
+    return (
+        serial.count(_SETUP_POPUP) == 1
+        and re.search(said + rf"(?!.*{re.escape(_SETUP_PAGE)})", serial, re.DOTALL) is not None
+        and _SETUP_DONE not in serial
+    )
+
+
 def _wait_reboot(vm: QemuVM, timeout: float) -> bool:
     """True once QEMU exits (`-no-reboot` turns the guest's reboot into an exit). False on
     a fatal marker -- a bugcheck in the shutdown leaves QEMU up and printing nothing more --
@@ -1471,6 +1485,13 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         finally:
             vm.stop()
         pages = re.findall(r"\[USETUP\] page (\d+)", serial)
+        if _DAMAGED:
+            assert _CD, "VIBEOS_INSTALL_DAMAGED needs the damaged CD in VIBEOS_INSTALL_CD"
+            assert _stopped_at(serial, _DAMAGED), (
+                f"setup did not name {_DAMAGED} as damaged and stop: {failure}\n{serial[-6000:]}"
+            )
+            print(f"[install] setup named {_DAMAGED} as damaged and stopped")
+            return
         assert installed, (
             f"stage 1 (text setup) failed: {failure}\nfatal={_fatal(serial)} pages={pages}\n"
             f"{serial[-6000:]}"
