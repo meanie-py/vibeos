@@ -100,7 +100,7 @@ crates:
     license: MIT
     ships: true
   - name: libz-rs-sys
-    version: 0.6.3
+    version: 0.6.10
     license: Zlib
     ships: true
   - name: log
@@ -286,6 +286,6 @@ crates:
     ships: false
     host_only_because: proc-macro
   - name: zlib-rs
-    version: 0.6.3
+    version: 0.6.10
     license: Zlib
     ships: true

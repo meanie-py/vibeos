@@ -1265,7 +1265,10 @@ pub unsafe extern "system" fn GetIpStatisticsEx(pStats: PMIB_IPSTATS, dwFamily: 
         return ERROR_INVALID_PARAMETER;
     }
 
-    if !NT_SUCCESS(openTcpFile(core::ptr::addr_of_mut!(tcpFile), FILE_READ_DATA)) {
+    if !NT_SUCCESS(openTcpFile(
+        core::ptr::addr_of_mut!(tcpFile),
+        TCP_FILE_QUERY,
+    )) {
         return ERROR_NOT_SUPPORTED;
     }
 
@@ -1901,7 +1904,10 @@ pub unsafe extern "system" fn GetTcpStatisticsEx(
         return ERROR_INVALID_PARAMETER;
     }
 
-    if !NT_SUCCESS(openTcpFile(core::ptr::addr_of_mut!(tcpFile), FILE_READ_DATA)) {
+    if !NT_SUCCESS(openTcpFile(
+        core::ptr::addr_of_mut!(tcpFile),
+        TCP_FILE_QUERY,
+    )) {
         return ERROR_NOT_SUPPORTED;
     }
 
@@ -1928,7 +1934,10 @@ pub unsafe extern "system" fn GetUdpStatisticsEx(
         return ERROR_INVALID_PARAMETER;
     }
 
-    if !NT_SUCCESS(openTcpFile(core::ptr::addr_of_mut!(tcpFile), FILE_READ_DATA)) {
+    if !NT_SUCCESS(openTcpFile(
+        core::ptr::addr_of_mut!(tcpFile),
+        TCP_FILE_QUERY,
+    )) {
         return ERROR_NOT_SUPPORTED;
     }
 
@@ -2209,7 +2218,7 @@ pub unsafe extern "system" fn GetAdaptersAddresses(
     }
 
     let mut tcpFile: HANDLE = core::ptr::null_mut();
-    let ret = openTcpFile(&mut tcpFile, FILE_READ_DATA);
+    let ret = openTcpFile(&mut tcpFile, TCP_FILE_QUERY);
     if !NT_SUCCESS(ret) {
         free(indexTable as PVOID);
         return ERROR_NO_DATA;

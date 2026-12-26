@@ -17,4 +17,4 @@ winelist-rust = { path = "../winelist-rust" }
 # (deflateInit2/deflate/deflateEnd) cabinet's fci.rs extern "C" block calls.
 # cabinet always sets z_stream.zalloc/zfree, so allocation routes through
 # cabinet's own allocator — no global/rust/c allocator needed.
-libz-rs-sys = { version = "0.6.3", default-features = false, features = ["export-symbols"] }
+libz-rs-sys = { version = "0.6.10", default-features = false, features = ["export-symbols"] }

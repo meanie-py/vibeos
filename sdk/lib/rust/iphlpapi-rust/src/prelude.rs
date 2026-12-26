@@ -386,6 +386,11 @@ extern "system" {
     pub fn DhcpReleaseParameters(AdapterName: PWSTR) -> DWORD;
 }
 
+/// What a query needs on \Device\Tcp: nothing beyond the SYNCHRONIZE that `openTcpFile` adds.
+/// `IOCTL_TCP_QUERY_INFORMATION_EX` is a FILE_ANY_ACCESS code, and an ordinary user may not read
+/// the device, on Windows 11 either. The C asks for FILE_READ_DATA. Changes need FILE_WRITE_DATA.
+pub const TCP_FILE_QUERY: ACCESS_MASK = 0;
+
 // 5j. tdilib (sdk/lib/tdilib) — the ONLY sibling-C left after the FULL flip. ReactOS-internal,
 // no WINAPI in tdilib.h, so cdecl (extern "C"). Signatures verbatim from sdk/lib/tdilib/tdilib.h.
 extern "C" {

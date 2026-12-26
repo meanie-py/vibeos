@@ -890,9 +890,9 @@ The pre-rewrite translations were renamed, not removed: `pciidex-legacy-rust` an
    `Ret >= 0` on a UINT.
 7. ~~PCIe ECAM.~~ **Done 2026-10-05** with the second sync (below): `ecam.rs`, `express.rs`,
    and the bus-interface read/write path in `PciReadWriteConfigSpace` (upstream
-   `81f04b39ba4`). Still owed from `81f04b39ba4`: the busintrf/pmeintf/pdo half, and
-   upstream's arbiter rewrite (`023d8af5566`), for which `arb/ar_busno.rs` declares the old
-   `ArbInitializeArbiterInstance` name that the shipping arbiter-rust still exports.
+   `81f04b39ba4`). Still owed from `81f04b39ba4`: the busintrf/pmeintf/pdo half (listed in
+   `upstream-sync-tail97-oracle.md`). Upstream's arbiter rewrite (`023d8af5566`) was ported on
+   2026-10-10 (`935f586bdc4`).
 8. ~~`drivers/bus/acpi/osl.c` fast path~~ **Moot (checked 2026-10-03):** `osl.c` is commented
    out, and the OSL is `acpi-rust` (`osl.rs` `AcpiOsGetRootPointer`). That runs the legacy BIOS
    scan FIRST and only then synthesizes an RSDP from the loader-registered "ACPI BIOS"

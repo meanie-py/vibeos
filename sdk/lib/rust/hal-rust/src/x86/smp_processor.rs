@@ -56,7 +56,7 @@ use ntkrnl_sys::hal_ddk::{
     BOOLEAN, KAFFINITY, KIRQL, PKPROCESSOR_STATE, PLOADER_PARAMETER_BLOCK, UCHAR, ULONG,
 };
 
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 // The trampoline byte blobs + parameter-block layout live in the sibling
 // `trampoline` module (deliverable #2).
@@ -125,7 +125,8 @@ use crate::x86::halacpi::{
     HalpApPtScratch, HalpApPtScratchPhysicalAddress, HalpLowStub, HalpLowStubPhysicalAddress,
 };
 use crate::x86::madt::{HalpApicInfoTable, HalpProcessorIdentity};
-use ntkrnl_sys::driver_ddk::{DbgPrint};
+use crate::x86::processor::{HalpActiveProcessors, HalpDefaultInterruptAffinity};
+use ntkrnl_sys::driver_ddk::DbgPrint;
 
 // Serial diagnostics for the FALSE paths — a silent FALSE here surfaces as a
 // bare HAL1_INITIALIZATION_FAILED bugcheck with no clue which guard tripped.
@@ -325,6 +326,34 @@ pub unsafe extern "system" fn ApicStartApplicationProcessor(
     // begins at CS = vector<<8, IP = 0  ->  linear vector<<12 == StartupLoc.
     let sipi_vector = (StartupLoc >> 12) & 0xFF;
 
+    send_init(lapic_id);
+
+    // ---- 3. SIPI x2 (edge-triggered startup) ----
+    // A discrete 82489DX local APIC (version < 0x10) has no STARTUP IPI (MP Spec B.4,
+    // upstream e34b04c3037); send none rather than a reserved message type.
+    if (apic_read(0x0030 /* APIC_VER */) & 0xFF) < 0x10 {
+        return;
+    }
+    let dest = lapic_id << ICR_DEST_SHIFT;
+    let sipi: u64 = (sipi_vector << ICR_VECTOR_SHIFT)
+        | (APIC_MT_STARTUP << ICR_MT_SHIFT)
+        | (APIC_DM_PHYSICAL << ICR_DM_SHIFT)
+        | (APIC_LEVEL_ASSERT << ICR_LEVEL_SHIFT)
+        | (APIC_TGM_EDGE << ICR_TGM_SHIFT)
+        | (APIC_DSH_DESTINATION << ICR_DSH_SHIFT)
+        | dest;
+
+    apic_write_icr(sipi);
+    apic_wait_delivery();
+    crude_stall(STALL_200US);
+
+    apic_write_icr(sipi);
+    apic_wait_delivery();
+    crude_stall(STALL_200US);
+}
+
+/// INIT to one processor: it stops what it does and waits for a startup message.
+unsafe fn send_init(lapic_id: u64) {
     let dest = lapic_id << ICR_DEST_SHIFT;
 
     // ---- 1. INIT assert (level-triggered, assert) ----
@@ -351,28 +380,6 @@ pub unsafe extern "system" fn ApicStartApplicationProcessor(
 
     // ~10ms after INIT before the first SIPI.
     crude_stall(STALL_10MS);
-
-    // ---- 3. SIPI x2 (edge-triggered startup) ----
-    // A discrete 82489DX local APIC (version < 0x10) has no STARTUP IPI (MP Spec B.4,
-    // upstream e34b04c3037); send none rather than a reserved message type.
-    if (apic_read(0x0030 /* APIC_VER */) & 0xFF) < 0x10 {
-        return;
-    }
-    let sipi: u64 = (sipi_vector << ICR_VECTOR_SHIFT)
-        | (APIC_MT_STARTUP << ICR_MT_SHIFT)
-        | (APIC_DM_PHYSICAL << ICR_DM_SHIFT)
-        | (APIC_LEVEL_ASSERT << ICR_LEVEL_SHIFT)
-        | (APIC_TGM_EDGE << ICR_TGM_SHIFT)
-        | (APIC_DSH_DESTINATION << ICR_DSH_SHIFT)
-        | dest;
-
-    apic_write_icr(sipi);
-    apic_wait_delivery();
-    crude_stall(STALL_200US);
-
-    apic_write_icr(sipi);
-    apic_wait_delivery();
-    crude_stall(STALL_200US);
 }
 
 // ===========================================================================
@@ -410,6 +417,7 @@ static mut STUB_PTE: usize = 0;
 
 unsafe extern "system" {
     fn KeFlushEntireTb(Invalidate: u8, AllProcessors: u8);
+    fn KeQueryActiveProcessors() -> KAFFINITY;
 }
 
 /// Unmap the AP trampoline's VA==PA chain. It lives in the user half of the
@@ -419,7 +427,8 @@ unsafe extern "system" {
 /// track, and MmGetPfnForProcess read it back as unmapped (MEMORY_MANAGEMENT
 /// on every BIOS boot with RAM above 4 GiB, where those pages are reported as
 /// firmware memory). Every AP has left the trampoline by the time the kernel
-/// asks for one more processor and is told there is none.
+/// asks for one more processor and is told there is none, or asks whether all
+/// were started (HalAllProcessorsStarted) after it stopped starting them.
 unsafe fn identity_unmap_stub() {
     let top = STUB_TOP_ENTRY;
     let pte = STUB_PTE;
@@ -665,14 +674,44 @@ pub unsafe extern "C" fn HalpSetupProcessorsTable(NTProcessorNumber: u32) {
 // ===========================================================================
 // HalAllProcessorsStarted — MP-aware. TRUE once every enumerated AP has been
 // handed a start request. (up/processor.rs returns TRUE unconditionally; this
-// replaces it for MP builds.)
+// replaces it for MP builds.) The kernel asks once, when it is done starting
+// processors, so this also takes the trampoline's mapping down.
 // ===========================================================================
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn HalAllProcessorsStarted() -> BOOLEAN {
     let count = (&raw const HalpApicInfoTable.ProcessorCount).read_volatile();
-    if NEXT_PROCESSOR.load(Ordering::Relaxed) >= count {
+    let next = NEXT_PROCESSOR.load(Ordering::Relaxed);
+
+    // The kernel starts no more after this. The last one is running if the kernel has it among
+    // the active processors. If not, the kernel went on without it, and it may be anywhere from
+    // the trampoline to HalInitializeProcessor: INIT stops it. After that it writes nothing any
+    // more, so what it did can be undone, here and in KeStartAllProcessors, and the mapping it
+    // may have run on can go.
+    let last = next - 1;
+    let ident = (*(&raw const HalpProcessorIdentity)).add(last as usize);
+    let mask: usize = 1 << last;
+    let is_running = KeQueryActiveProcessors() as usize & mask != 0;
+    if !is_running && (*ident).ProcessorStarted != 0 {
+        send_init((*ident).LapicId as u64);
+        (*ident).ProcessorStarted = 0;
+        for set in [
+            &raw mut HalpActiveProcessors,
+            &raw mut HalpDefaultInterruptAffinity,
+        ] {
+            AtomicUsize::from_ptr(set.cast()).fetch_and(!mask, Ordering::SeqCst);
+        }
+    }
+    identity_unmap_stub();
+
+    if next >= count && is_running {
         1
     } else {
+        DbgPrint(
+            c"[HAL] device interrupts go to processors %I64x\n"
+                .as_ptr()
+                .cast(),
+            (&raw const HalpDefaultInterruptAffinity).read_volatile() as u64,
+        );
         0
     }
 }

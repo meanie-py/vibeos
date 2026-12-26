@@ -48,11 +48,11 @@ pub static mut MixerContext: MIXER_CONTEXT =
 static mut WdmAudMixerEventListLock: ntdll_sys::nt::RTL_CRITICAL_SECTION = unsafe { core::mem::zeroed() };
 static mut WdmAudMixerEventListLockReady: i32 = 0;
 
-unsafe extern "C" fn MixerEventListAcquire() {
+pub(crate) unsafe extern "C" fn MixerEventListAcquire() {
     ntdll_sys::nt::RtlEnterCriticalSection(core::ptr::addr_of_mut!(WdmAudMixerEventListLock));
 }
 
-unsafe extern "C" fn MixerEventListRelease() {
+pub(crate) unsafe extern "C" fn MixerEventListRelease() {
     ntdll_sys::nt::RtlLeaveCriticalSection(core::ptr::addr_of_mut!(WdmAudMixerEventListLock));
 }
 
@@ -479,6 +479,7 @@ pub unsafe extern "C" fn WdmAudInitUserModeMixer() -> BOOL {
 
     /* library is now initialized */
     MMixerLibraryInitialized = (TRUE as i32);
+    crate::wdmaud_drv::notices::report_changes(core::ptr::addr_of_mut!(MixerContext));
 
     /* completed successfully */
     return (TRUE) as BOOL;
@@ -698,7 +699,19 @@ pub unsafe extern "C" fn WdmAudCloseSoundDeviceByMMixer(mut SoundDeviceInstance:
     SND_ASSERT!(Result == MMSYSERR_NOERROR);
 
     if (DeviceType) as u32 == MIXER_DEVICE_TYPE {
-        /* no op */
+        /* no more change notices for this instance, which the caller frees */
+        for MixerId in 0..MMixerGetCount(core::ptr::addr_of_mut!(MixerContext)) {
+            MMixerClose(
+                core::ptr::addr_of_mut!(MixerContext),
+                MixerId,
+                SoundDeviceInstance as PVOID,
+                Some(MixerEventCallback),
+            );
+        }
+        /* an instance whose open failed has no handle */
+        if !(*SoundDeviceInstance).Handle.is_null() {
+            crate::wdmaud_drv::notices::mixer_closed();
+        }
         return MMSYSERR_NOERROR;
     } else if (DeviceType) as u32 == WAVE_IN_DEVICE_TYPE || (DeviceType) as u32 == WAVE_OUT_DEVICE_TYPE {
         /* make sure the pin is stopped */
@@ -805,6 +818,7 @@ pub unsafe extern "C" fn WdmAudSetMixerDeviceFormatByMMixer(mut Instance: PSOUND
         core::ptr::addr_of_mut!((*Instance).Handle),
     ) as ::core::ffi::c_uint == MM_STATUS_SUCCESS as ::core::ffi::c_uint
     {
+        crate::wdmaud_drv::notices::mixer_opened();
         return MMSYSERR_NOERROR as MMRESULT;
     }
     return MMSYSERR_BADDEVICEID as MMRESULT;

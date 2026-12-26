@@ -643,8 +643,21 @@ unsafe extern "C" fn compress_MSZIP(fci: *mut FCI_Int) -> u16 {
     (*fci).data_out[0] = b'C';
     (*fci).data_out[1] = b'K';
     deflate(&raw mut stream, Z_FINISH);
+    let packed = (core::mem::size_of::<[u8; 2 * 32768]>() as u32) - stream.avail_out;
     deflateEnd(&raw mut stream);
-    (stream.total_out as u32 + 2) as u16
+    // An MSZIP block has at most 32768 + 12 bytes, and Windows refuses a cabinet with a larger one.
+    // The C relies on its zlib staying below that; zlib-rs goes 2 over with data it can't pack.
+    // One stored block (final, length, its complement) is never longer than what deflate made of
+    // such data, and it is what Windows' cabinet.dll writes.
+    let size = (*fci).cdata_in;
+    if packed > size as u32 + 7 {
+        (*fci).data_out[2] = 1;
+        (&mut (*fci).data_out)[3..5].copy_from_slice(&size.to_le_bytes());
+        (&mut (*fci).data_out)[5..7].copy_from_slice(&(!size).to_le_bytes());
+        core::ptr::copy_nonoverlapping((*fci).data_in.as_ptr(), (*fci).data_out.as_mut_ptr().add(7), size as usize);
+        return size + 7;
+    }
+    packed as u16
 }
 
 unsafe fn write_data_blocks(

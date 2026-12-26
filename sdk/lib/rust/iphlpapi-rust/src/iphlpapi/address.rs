@@ -89,7 +89,7 @@ pub unsafe extern "system" fn GetAdaptersAddresses(
         core::ptr::write_bytes(ptr, 0, remaining_size as usize);
     }
 
-    status = openTcpFile(&mut tcp_file, FILE_READ_DATA);
+    status = openTcpFile(&mut tcp_file, TCP_FILE_QUERY);
     if !NT_SUCCESS(status) {
         ERR!(
             "Could not open handle to tcpip.sys. Status %08x\n",
@@ -1253,7 +1253,7 @@ pub unsafe extern "system" fn NhpAllocateAndGetInterfaceInfoFromStack(
 
     'error: {
         // open the tcpip driver
-        status = openTcpFile(&mut tcp_file, FILE_READ_DATA);
+        status = openTcpFile(&mut tcp_file, TCP_FILE_QUERY);
         if !NT_SUCCESS(status) {
             return RtlNtStatusToDosError(status);
         }

@@ -1,0 +1,12 @@
+# Tests fsrtl-rust's run lists (largemcb.rs) on the host, with a pool that can run dry.
+# `kernel` takes the place of ntkrnl-sys, which only builds for Windows targets.
+[package]
+name = "fsrtl-mcb-test"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+fsrtl-mcb-test-kernel = { path = "kernel" }
+generictable = { path = "../generictable" }
+splaytree = { path = "../splaytree" }

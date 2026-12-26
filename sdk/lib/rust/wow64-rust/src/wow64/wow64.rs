@@ -2037,6 +2037,9 @@ unsafe extern "C" fn Wow64pBuildLoaderApcFrame(mut FrameTop: PBYTE, RunCtx: *con
 }
 
 unsafe extern "system" fn Wow64pGuestThreadStart(Parameter: PVOID) -> ULONG {
+    /* The kernel frees this 64-bit stack with the thread, however the thread ends. */
+    (*(NtCurrentTeb() as *mut ntdll_sys::nt::_TEB)).FreeStackOnTermination = 1;
+
     let mut Seed: WOW64_THREAD_SEED = *(Parameter as *mut WOW64_THREAD_SEED);
     let mut RunCtx: WOW64_CONTEXT = core::mem::zeroed();
     let mut StartCtx: WOW64_CONTEXT = core::mem::zeroed();

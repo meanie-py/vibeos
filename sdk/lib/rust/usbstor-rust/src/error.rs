@@ -245,6 +245,8 @@ pub unsafe extern "system" fn USBSTOR_ResetDeviceWorkItemRoutine(
     });
 
     USBSTOR_QueueNextRequest(FdoDevice);
+    // The hold of the request whose failure queued this reset.
+    crate::queue::hold_release(FdoDevice);
 }
 
 #[no_mangle]
@@ -262,6 +264,9 @@ pub unsafe extern "system" fn USBSTOR_QueueResetPipe(FDODeviceExtension: PFDO_DE
     );
 }
 
+/// The work item takes over the failed request's hold on the FDO (`queue::FdoStorage`). There
+/// is never more than one: that request held the StartIo slot, and only the work item's
+/// USBSTOR_QueueNextRequest releases it.
 #[no_mangle]
 pub unsafe extern "system" fn USBSTOR_QueueResetDevice(FDODeviceExtension: PFDO_DEVICE_EXTENSION) {
 

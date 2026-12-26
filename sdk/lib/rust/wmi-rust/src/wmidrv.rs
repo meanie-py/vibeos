@@ -18,6 +18,8 @@ use ntkrnl_sys::ddk::{
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
+use crate::guidobj::WMIP_GUID_OBJECT;
+
 #[cfg(target_arch = "x86")]
 extern "fastcall" {
     fn IofCompleteRequest(Irp: PIRP, PriorityBoost: i8);
@@ -51,13 +53,16 @@ const IRP_MJ_DEVICE_CONTROL: usize = 0x0e;
 const IRP_MJ_CLEANUP: usize = 0x12;
 const IRP_MJ_SYSTEM_CONTROL: usize = 0x17;
 const IRP_MJ_SHUTDOWN: usize = 0x10;
-const IOCTL_WMI_REGISTER_GUIDS: ULONG = 0x228000;
-const IOCTL_WMI_UNREGISTER_GUIDS: ULONG = 0x228004;
-const IOCTL_WMI_RECEIVE_NOTIFICATIONS: ULONG = 0x228008;
-const IOCTL_WMI_OPEN_GUID_FOR_EVENTS: ULONG = 0x22800c;
-const IOCTL_WMI_SET_MARK: ULONG = 0x228010;
-const IOCTL_WMI_TRACE_EVENT: ULONG = 0x228014;
-const IOCTL_WMI_TRACE_USER_MESSAGE: ULONG = 0x228018;
+// reactos/wmiioctl.h; verify_constants compares these with it.
+const IOCTL_WMI_TRACE_EVENT: ULONG = 0x22808F;
+const IOCTL_WMI_TRACE_USER_MESSAGE: ULONG = 0x2280A3;
+const IOCTL_WMI_SET_MARK: ULONG = 0x2200A4;
+const IOCTL_WMI_OPEN_GUID_FOR_EVENTS: ULONG = 0x224140;
+const IOCTL_WMI_RECEIVE_NOTIFICATIONS: ULONG = 0x228144;
+const IOCTL_WMI_REGISTER_GUIDS: ULONG = 0x22414C;
+const IOCTL_WMI_UNREGISTER_GUIDS: ULONG = 0x22415C;
+const IOCTL_WMI_5a: ULONG = 0x228168;
+const REGISTER_GUIDS_RESULT: ULONG = 24;
 const WMIREG_ACTION_REGISTER: ULONG = 1;
 const SPECIFIC_RIGHTS_ALL: ACCESS_MASK = 0x0000ffff;
 const DO_DEVICE_INITIALIZING: ULONG = 0x00000080;
@@ -153,10 +158,17 @@ struct WMIP_IRP_CONTEXT {
     GuidObjectListHead: LIST_ENTRY,
 }
 
-#[repr(C)]
-struct WMIP_GUID_OBJECT {
-    IrpLink: LIST_ENTRY,
-    Irp: PIRP,
+/// The request's own context: it stands in the four words the IRP keeps for its driver.
+fn irp_context(Irp: PIRP) -> *mut WMIP_IRP_CONTEXT {
+    const _: () = assert!(
+        core::mem::size_of::<WMIP_IRP_CONTEXT>() <= core::mem::size_of::<[PVOID; 4]>()
+            && core::mem::align_of::<WMIP_IRP_CONTEXT>() <= core::mem::align_of::<PVOID>()
+    );
+    Irp.wrapping_byte_add(core::mem::offset_of!(
+        _IRP,
+        Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext
+    ))
+    .cast()
 }
 
 #[no_mangle]
@@ -277,6 +289,11 @@ pub unsafe extern "system" fn WmipRegisterGuids(
         return STATUS_UNSUCCESSFUL;
     }
 
+    // The result needs its full length.
+    if *OutputLength < REGISTER_GUIDS_RESULT {
+        return STATUS_UNSUCCESSFUL;
+    }
+
     if (*RegisterGuids).RegInfo.GuidCount == 0 || (*RegisterGuids).RegInfo.GuidCount > 0x10000 {
         return STATUS_UNSUCCESSFUL;
     }
@@ -308,7 +325,7 @@ pub unsafe extern "system" fn WmipRegisterGuids(
 
     (*Result).Handle = GuidObjectHandle;
     (*Result).TraceHandle = 0;
-    *OutputLength = 24;
+    *OutputLength = REGISTER_GUIDS_RESULT;
 
     STATUS_SUCCESS
 }
@@ -327,13 +344,13 @@ pub unsafe extern "system" fn WmipUnregisterGuids(
 #[no_mangle]
 pub unsafe extern "system" fn WmipClearIrpObjectList(Irp: PIRP) {
     let Irp = opaque_ptr(Irp);
-    let IrpContext = (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[0] as *mut WMIP_IRP_CONTEXT;
+    let IrpContext = irp_context(Irp);
 
     let mut ListEntry = (*IrpContext).GuidObjectListHead.Flink;
     while ListEntry != core::ptr::addr_of_mut!((*IrpContext).GuidObjectListHead) {
         let GuidObject = CONTAINING_RECORD!(ListEntry, WMIP_GUID_OBJECT, IrpLink);
 
-        ntkrnl_sys::ASSERT!((*GuidObject).Irp == Irp);
+        ntkrnl_sys::ASSERT!((*GuidObject).Irp == Irp as PVOID);
         (*GuidObject).Irp = core::ptr::null_mut();
 
         let NextEntry = (*ListEntry).Flink;
@@ -375,17 +392,19 @@ pub unsafe extern "system" fn WmipReceiveNotifications(
         return STATUS_INVALID_DEVICE_REQUEST;
     }
 
-    let IrpContext = (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[0] as *mut WMIP_IRP_CONTEXT;
-    WmipInitializeIrpContext(IrpContext);
+    WmipInitializeIrpContext(irp_context(Irp));
 
+    // Marked before the cancel routine is set, and not touched after it unless we get the routine
+    // back: from then on a cancel may complete the request at any time. A request that is marked
+    // has to be answered with STATUS_PENDING, so one that is already cancelled is completed here.
+    IoMarkIrpPending(Irp);
     IoSetCancelRoutine(Irp, Some(WmipNotificationIrpCancel));
-
     if (*Irp).Cancel != 0 && IoSetCancelRoutine(Irp, None).is_some() {
-        STATUS_CANCELLED
-    } else {
-        IoMarkIrpPending(Irp);
-        STATUS_PENDING
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
+        (*Irp).IoStatus.Information = 0;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT);
     }
+    STATUS_PENDING
 }
 
 #[no_mangle]
@@ -465,7 +484,9 @@ pub unsafe extern "system" fn WmipIoControl(
             WmipRegisterGuids(DeviceObject, Buffer, InputLength, &mut OutputLength)
         }
 
+        // This code, 5a and SET_MARK have no result: 0 bytes.
         IOCTL_WMI_UNREGISTER_GUIDS => {
+            OutputLength = 0;
             WmipUnregisterGuids(Buffer, InputLength, &mut OutputLength)
         }
 
@@ -473,13 +494,17 @@ pub unsafe extern "system" fn WmipIoControl(
             WmipReceiveNotifications(Irp, Buffer, InputLength, &mut OutputLength)
         }
 
-        0x228168 => STATUS_SUCCESS,
+        IOCTL_WMI_5a => {
+            OutputLength = 0;
+            STATUS_SUCCESS
+        }
 
         IOCTL_WMI_OPEN_GUID_FOR_EVENTS => {
             WmipOpenGuidForEvents(Buffer, InputLength, &mut OutputLength)
         }
 
         IOCTL_WMI_SET_MARK => {
+            OutputLength = 0;
             if InputLength < core::mem::offset_of!(WMI_SET_MARK, Mark) as ULONG {
                 STATUS_UNSUCCESSFUL
             } else {

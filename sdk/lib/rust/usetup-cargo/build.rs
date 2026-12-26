@@ -167,9 +167,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:c:zlib_solo", "engine:chkstk", "import:setuplib", "import:ntdll", "engine:inflib_rust"],
-        "x86_64" => &["body", "engine:c:zlib_solo", "engine:chkstk", "import:setuplib", "import:ntdll", "engine:inflib_rust"],
-        "aarch64" => &["body", "engine:c:zlib_solo", "engine:chkstk", "import:setuplib", "import:ntdll", "engine:inflib_rust"],
+        "x86" => &["body", "engine:chkstk", "import:setuplib", "import:ntdll", "engine:inflib_rust"],
+        "x86_64" => &["body", "engine:chkstk", "import:setuplib", "import:ntdll", "engine:inflib_rust"],
+        "aarch64" => &["body", "engine:chkstk", "import:setuplib", "import:ntdll", "engine:inflib_rust"],
         _ => unreachable!(),
     };
 

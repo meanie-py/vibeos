@@ -582,7 +582,7 @@ unsafe extern "C" fn PrintJobDetails(pszComputerName: PWSTR, ulJobId: ULONG) -> 
         }
     } else {
         CurrentTime = GetTimeAsJobTime();
-        if CurrentTime > (*pBuffer).JobTime as DWORD_PTR {
+        if CurrentTime > (*pBuffer).JobTime {
             LoadStringW(
                 core::ptr::null_mut(),
                 IDS_TOMORROW,
@@ -790,7 +790,7 @@ unsafe extern "C" fn PrintAllJobs(pszComputerName: PWSTR) -> INT {
             }
         } else {
             CurrentTime = GetTimeAsJobTime();
-            if CurrentTime > (*pBuffer.add(i as usize)).JobTime as DWORD_PTR {
+            if CurrentTime > (*pBuffer.add(i as usize)).JobTime {
                 LoadStringW(
                     core::ptr::null_mut(),
                     IDS_TOMORROW as UINT,
@@ -810,9 +810,8 @@ unsafe extern "C" fn PrintAllJobs(pszComputerName: PWSTR) -> INT {
         JobTimeToTimeString(
             addr_of_mut!(szTimeBuffer) as PWSTR,
             (_countof!(szTimeBuffer)) as INT,
-            ((*pBuffer.add(i as usize)).JobTime / (3600000 as DWORD)) as WORD,
-            (((*pBuffer.add(i as usize)).JobTime % (3600000 as DWORD))
-                / (60000 as DWORD)) as WORD,
+            ((*pBuffer.add(i as usize)).JobTime / 3600000) as WORD,
+            (((*pBuffer.add(i as usize)).JobTime % 3600000) / 60000) as WORD,
         );
 
         ConPrintf(
@@ -848,8 +847,7 @@ unsafe extern "C" fn AddJob(
 
     InfoBuffer.JobTime = (ulJobHour as DWORD_PTR)
         .wrapping_mul(3600000 as DWORD_PTR)
-        .wrapping_add((ulJobMinute as DWORD_PTR).wrapping_mul(60000 as DWORD_PTR))
-        as DWORD;
+        .wrapping_add((ulJobMinute as DWORD_PTR).wrapping_mul(60000 as DWORD_PTR));
     InfoBuffer.DaysOfMonth = ulDaysOfMonth as DWORD;
     InfoBuffer.DaysOfWeek = ucDaysOfWeek;
     InfoBuffer.Flags = ((if bInteractiveJob != 0 {

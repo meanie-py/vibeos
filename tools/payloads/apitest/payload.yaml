@@ -45,6 +45,8 @@ binaries:
     dest: bin/apitest-cwd.txt
 
 test:
+  # Every failed check is compared with tools/conformance-baseline/<arch>/apitest.txt; worse fails.
+  conformance_table: true
   # Without this, winlogon's tour of stock i386 applets runs beside the suites, and each applet's
   # window takes the foreground: user32 SwitchToThisWindow failed in 11 of 80 runs
   # (20261223-142711-NX5Htp and the next three boots) and in none of 40 with this.

@@ -1,0 +1,19 @@
+# exitstorm — many short processes whose threads end together with them, six at a time for 90 s.
+# csrss keeps every process and its threads in lists; a wrong step there ends the system with
+# CRITICAL_PROCESS_DIED (0xF4).
+#   tools/payloads/exitstorm/build.sh amd64
+#   VIBEOS_PAYLOAD=exitstorm ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload exitstorm --payload-only --smp 4
+name: exitstorm
+description: many short processes with several threads ending at once
+arches: [amd64, arm64]
+build_hint: "tools/payloads/exitstorm/build.sh {arch}"
+binaries:
+  - src: tools/payloads/exitstorm/exitstorm-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/exitstorm.exe
+test:
+  launch_marker: "[EXITSTORM] done"
+  pass_marker: "[EXITSTORM] PASS"
+  launch_idle_secs: 60
+  launch_drain_secs: 300
