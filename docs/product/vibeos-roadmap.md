@@ -1548,6 +1548,15 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **A changed resource header is not built into existing modules (2026-12-26, CRT).** `reactos-link/src/rc.rs`
+  records the folder an `.rc` file is in, not what it includes from elsewhere (`version.rc`, the manifests,
+  shared headers, icons of another module). After a change to such a file ninja says "no work to do", and the cell
+  cache restores the old module even when the output is gone or the build is `--clean` (shown with `version.rc`
+  and ping.exe). Up to 516 of the 536 amd64 modules with resources read such a file. The only wrong content
+  found so far is the commit text on the System page (`sysdm.cpl`). Until the fix lands (branch `rc-inputs`),
+  don't change shared resource files; a build that must show such a change needs `VIBEOS_CELL_CACHE=0` and
+  `--clean`.
+
 - **The arm64 kernel has no stack probe (2026-12-25, CRT; no failure known).** Its `__chkstk`
   (`ntoskrnl-rust/src/ke/arm64/kiinit.rs`) is an empty function, so a frame over a page is not touched
   page by page and can step over a guard page; two or three functions of the linked kernel call it, under Rust 1.92
