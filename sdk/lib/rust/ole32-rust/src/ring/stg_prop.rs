@@ -2327,10 +2327,19 @@ unsafe fn PropertyStorage_WriteDictionaryToStream(
         let padding: DWORD = (core::mem::size_of::<DWORD>() as DWORD)
             .wrapping_sub(closure.bytesWritten % core::mem::size_of::<DWORD>() as DWORD);
         TRACE!(b"adding %d bytes of padding\n\0".as_ptr() as LPCSTR, padding);
+        hr = WritePadding((*This).stm, padding);
         *sectionOffset = (*sectionOffset).wrapping_add(padding);
     }
 
     hr
+}
+
+/// The up to three bytes behind a value that isn't a multiple of 4 long are zeros in the stream,
+/// behind the last value too, as Windows stores them.
+unsafe fn WritePadding(stm: *mut IStream, size: DWORD) -> HRESULT {
+    let zeros = [0u8; 4];
+    let mut count: ULONG = 0;
+    IStream_Write(stm, zeros.as_ptr().cast(), size.min(4) as ULONG, &raw mut count)
 }
 
 unsafe fn PropertyStorage_WritePropertyToStream(
@@ -2736,6 +2745,7 @@ unsafe fn PropertyStorage_WritePropertyToStream(
                 let padding: DWORD = (::core::mem::size_of::<DWORD>() as DWORD)
                     - (bytesWritten % (::core::mem::size_of::<DWORD>() as DWORD));
                 TRACE!(b"adding %ld bytes of padding\n\0".as_ptr() as LPCSTR, padding);
+                hr = WritePadding((*This).stm, padding);
                 *sectionOffset = (*sectionOffset).wrapping_add(padding);
             }
         }

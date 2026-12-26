@@ -1927,6 +1927,10 @@ pub unsafe extern "system" fn CoRegisterInitializeSpy(
         return E_INVALIDARG;
     }
 
+    // As on Windows 11, whatever fails from here on leaves a cookie of -1.
+    (*cookie).HighPart = u32::MAX;
+    (*cookie).LowPart = u32::MAX;
+
     let mut spy = spy;
     let hr = ((*(*spy).lpVtbl).QueryInterface)(
         spy,
