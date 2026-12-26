@@ -102,7 +102,10 @@ impl Name {
                 at += 1;
             }
         };
-        "Local\\WdmAudMixer".bytes().chain(text.bytes()).for_each(&mut put);
+        "Local\\WdmAudMixer"
+            .bytes()
+            .chain(text.bytes())
+            .for_each(&mut put);
         for &n in numbers {
             put(b'.');
             for shift in (0..8).rev() {
@@ -128,14 +131,25 @@ impl Shared {
     /// `create` is for a listener; a process that only reports a change uses what is there.
     fn open(create: bool) -> Option<Shared> {
         let size = size_of::<Table>();
-        let mut shared = Shared { mutex: null_mut(), map: null_mut(), table: null_mut() };
+        let mut shared = Shared {
+            mutex: null_mut(),
+            map: null_mut(),
+            table: null_mut(),
+        };
         // SAFETY: plain calls with names that outlive them; every result is checked, and what
         // was opened is closed by Drop.
         unsafe {
             let name = Name::new("Changes", &[]);
             shared.map = if create {
                 let any: HANDLE = usize::MAX as HANDLE;
-                CreateFileMappingW(any, null_mut(), PAGE_READWRITE, 0, size as DWORD, name.ptr())
+                CreateFileMappingW(
+                    any,
+                    null_mut(),
+                    PAGE_READWRITE,
+                    0,
+                    size as DWORD,
+                    name.ptr(),
+                )
             } else {
                 OpenFileMappingW(FILE_MAP_WRITE, 0, name.ptr())
             };
@@ -207,12 +221,19 @@ unsafe extern "system" fn report(context: PVOID, _mixer: HANDLE, kind: ULONG, va
         return;
     };
     let from = GetCurrentProcessId();
-    let change = Change { from, mixer: context as usize as u32, kind, value };
+    let change = Change {
+        from,
+        mixer: context as usize as u32,
+        kind,
+        value,
+    };
     shared.with(|table| {
         // SAFETY: the table is mapped, and both indexes are inside it.
         unsafe {
             let count = addr_of!((*table).count).read_volatile();
-            let slot = addr_of_mut!((*table).changes).cast::<Change>().add(count as usize % CHANGES);
+            let slot = addr_of_mut!((*table).changes)
+                .cast::<Change>()
+                .add(count as usize % CHANGES);
             slot.write_volatile(change);
             addr_of_mut!((*table).count).write_volatile(count.wrapping_add(1));
             for i in 0..LISTENERS {
@@ -250,7 +271,10 @@ pub unsafe fn mixer_opened() {
     if OPEN.fetch_add(1, SeqCst) != 0 {
         return;
     }
-    let me = Listener { process: GetCurrentProcessId(), generation: GENERATION.load(SeqCst) };
+    let me = Listener {
+        process: GetCurrentProcessId(),
+        generation: GENERATION.load(SeqCst),
+    };
     // Without the table this process hears of its own changes only.
     let Some(shared) = Shared::open(true) else {
         return;
@@ -262,7 +286,8 @@ pub unsafe fn mixer_opened() {
     }
     let mut module: HMODULE = null_mut();
     let here = mixer_opened as unsafe fn() as usize as LPCWSTR;
-    let memory = HeapAlloc(GetProcessHeap(), 0, size_of::<Listening>() as SIZE_T).cast::<Listening>();
+    let memory =
+        HeapAlloc(GetProcessHeap(), 0, size_of::<Listening>() as SIZE_T).cast::<Listening>();
     if memory.is_null() || GetModuleHandleExW(FROM_ADDRESS, here, &mut module) == 0 {
         if !memory.is_null() {
             HeapFree(GetProcessHeap(), 0, memory.cast());
@@ -284,7 +309,13 @@ pub unsafe fn mixer_opened() {
             addr_of!((*table).count).read_volatile()
         }
     });
-    memory.write(Listening { shared, event, me, seen: seen.unwrap_or(0), module });
+    memory.write(Listening {
+        shared,
+        event,
+        me,
+        seen: seen.unwrap_or(0),
+        module,
+    });
     let thread = CreateThread(null_mut(), 0, Some(listen), memory.cast(), 0, null_mut());
     if thread.is_null() {
         end(memory);
@@ -300,7 +331,10 @@ pub unsafe fn mixer_closed() {
         return;
     }
     let generation = GENERATION.fetch_add(1, SeqCst);
-    wake(Listener { process: GetCurrentProcessId(), generation });
+    wake(Listener {
+        process: GetCurrentProcessId(),
+        generation,
+    });
 }
 
 /// Take the listener off the table and free what it owns.
@@ -349,7 +383,10 @@ unsafe fn relay(listening: &mut Listening) {
             let new = (count.wrapping_sub(seen) as usize).min(CHANGES);
             for (i, change) in changes.iter_mut().take(new).enumerate() {
                 let at = count.wrapping_sub((new - i) as u32) as usize % CHANGES;
-                *change = addr_of!((*table).changes).cast::<Change>().add(at).read_volatile();
+                *change = addr_of!((*table).changes)
+                    .cast::<Change>()
+                    .add(at)
+                    .read_volatile();
             }
             (count, new)
         }

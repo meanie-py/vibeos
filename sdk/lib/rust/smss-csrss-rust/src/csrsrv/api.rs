@@ -751,7 +751,8 @@ pub unsafe extern "system" fn CsrCaptureArguments(
         return 0u8;
     }
 
-    PointerCount = core::ptr::read_volatile(core::ptr::addr_of!((*ClientCaptureBuffer).PointerCount));
+    PointerCount =
+        core::ptr::read_volatile(core::ptr::addr_of!((*ClientCaptureBuffer).PointerCount));
     SizeOfBufferThroughOffsetsArray =
         core::mem::offset_of!(_CSR_CAPTURE_BUFFER, PointerOffsetsArray)
             + (PointerCount as usize * core::mem::size_of::<PVOID>());

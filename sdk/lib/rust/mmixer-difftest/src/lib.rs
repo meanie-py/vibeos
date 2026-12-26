@@ -186,8 +186,22 @@ mod tests {
             cbDetails: case.cb_details,
             paDetails: if case.null_details { std::ptr::null_mut() } else { values.as_mut_ptr().cast() },
         };
-        let (mut ctx, mut info, mut line) = (MIXER_CONTEXT { unused: 0 }, MIXER_INFO { unused: 0 }, MIXERLINE_EXT { Line: MIXERLINEW { dwLineID: 55 } });
-        let status = f(&mut ctx, &mut info, 9, case.set as ULONG, &mut control, &mut details, &mut line);
+        let (mut ctx, mut info, mut line) = (
+            MIXER_CONTEXT { unused: 0 },
+            MIXER_INFO { unused: 0 },
+            MIXERLINE_EXT {
+                Line: MIXERLINEW { dwLineID: 55 },
+            },
+        );
+        let status = f(
+            &mut ctx,
+            &mut info,
+            9,
+            case.set as ULONG,
+            &mut control,
+            &mut details,
+            &mut line,
+        );
         let (sets, notifies) = FIXTURE.with(|fx| {
             let fx = fx.borrow();
             (fx.sets.clone(), fx.notifies.clone())
@@ -226,10 +240,17 @@ mod tests {
                         let c = run(ref_MMixerSetGetVolumeControlDetails, &case);
                         let rust = run(shipping(), &case);
                         let ctx = format!("range {lo}..{hi} input {input:?}");
-                        assert_eq!((rust.status, &rust.values, &rust.sets), (c.status, &c.values, &c.sets), "{ctx}");
+                        assert_eq!(
+                            (rust.status, &rust.values, &rust.sets),
+                            (c.status, &c.values, &c.sets),
+                            "{ctx}"
+                        );
                         // Windows 11 announces the line as well; the C only the control.
                         assert_eq!(c.notifies, [(MM_MIXM_CONTROL_CHANGE, 77)]);
-                        assert_eq!(rust.notifies, [(MM_MIXM_CONTROL_CHANGE, 77), (MM_MIXM_LINE_CHANGE, 55)]);
+                        assert_eq!(
+                            rust.notifies,
+                            [(MM_MIXM_CONTROL_CHANGE, 77), (MM_MIXM_LINE_CHANGE, 55)]
+                        );
                     }
                 }
             }

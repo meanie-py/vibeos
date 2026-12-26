@@ -233,12 +233,17 @@ unsafe fn USER32_GetResourceTable(peimage: LPBYTE, pesize: DWORD, retptr: *mut L
     if (*mz_header).e_lfanew as DWORD >= pesize {
         return 0;
     }
-    if (peimage.offset((*mz_header).e_lfanew as isize) as *const DWORD).read_unaligned() == IMAGE_NT_SIGNATURE {
+    if (peimage.offset((*mz_header).e_lfanew as isize) as *const DWORD).read_unaligned()
+        == IMAGE_NT_SIGNATURE
+    {
         return IMAGE_NT_SIGNATURE;
     }
 
-    if (peimage.offset((*mz_header).e_lfanew as isize) as *const UINT16).read_unaligned() == IMAGE_OS2_SIGNATURE as UINT16 {
-        let ne_header: *mut IMAGE_OS2_HEADER = peimage.offset((*mz_header).e_lfanew as isize) as *mut IMAGE_OS2_HEADER;
+    if (peimage.offset((*mz_header).e_lfanew as isize) as *const UINT16).read_unaligned()
+        == IMAGE_OS2_SIGNATURE as UINT16
+    {
+        let ne_header: *mut IMAGE_OS2_HEADER =
+            peimage.offset((*mz_header).e_lfanew as isize) as *mut IMAGE_OS2_HEADER;
 
         if (*ne_header).ne_magic != IMAGE_OS2_SIGNATURE as UINT16 {
             return 0;
