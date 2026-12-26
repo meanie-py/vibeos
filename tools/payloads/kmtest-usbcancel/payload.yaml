@@ -18,5 +18,6 @@ binaries:
 
 test:
   launch_marker: "[KMTEST-SWEEP] done"
+  pass_marker: "[KMTEST:END IoUsbStorCancel pass=17 fail=0 skip=0]"
   launch_drain_secs: 900
   qemu_extra_args: "-blockdev driver=null-co,node-name=storm2,size=268435456,read-zeroes=on -device usb-storage,bus=xhci.0,drive=storm2,id=storm2dev"
