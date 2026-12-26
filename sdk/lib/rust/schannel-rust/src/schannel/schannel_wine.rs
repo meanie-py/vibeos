@@ -1267,6 +1267,9 @@ pub unsafe extern "system" fn schan_InitializeSecurityContextW(
 
         ctx = schan_get_object((*phContext).dwLower, SCHAN_HANDLE_CTX)
             as *mut schan_context;
+        if ctx.is_null() {
+            return SEC_E_INVALID_HANDLE;
+        }
     }
 
     (*ctx).req_ctx_attr = fContextReq;
@@ -1429,6 +1432,9 @@ unsafe extern "system" fn schan_QueryContextAttributesW(
         return SEC_E_INVALID_HANDLE;
     }
     ctx = schan_get_object((*context_handle).dwLower, SCHAN_HANDLE_CTX) as *mut schan_context;
+    if ctx.is_null() {
+        return SEC_E_INVALID_HANDLE;
+    }
 
     match attribute {
         SECPKG_ATTR_STREAM_SIZES => {
@@ -1602,6 +1608,9 @@ unsafe extern "system" fn schan_EncryptMessage(
         return SEC_E_INVALID_HANDLE;
     }
     ctx = schan_get_object((*context_handle).dwLower, SCHAN_HANDLE_CTX) as *mut schan_context;
+    if ctx.is_null() {
+        return SEC_E_INVALID_HANDLE;
+    }
 
     dump_buffer_desc(message as *mut SecBufferDesc);
 
@@ -1766,6 +1775,9 @@ unsafe extern "system" fn schan_DecryptMessage(
         return SEC_E_INVALID_HANDLE;
     }
     ctx = schan_get_object((*context_handle).dwLower, SCHAN_HANDLE_CTX) as *mut schan_context;
+    if ctx.is_null() {
+        return SEC_E_INVALID_HANDLE;
+    }
 
     dump_buffer_desc(message);
 
