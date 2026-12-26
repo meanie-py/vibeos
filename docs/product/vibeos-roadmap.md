@@ -2672,8 +2672,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 - **`WM_PRINT` with PRF_NONCLIENT|PRF_CHILDREN draws only a blank client background (OPEN,
   found 2026-12-05 by research).** Printing that dialog into a bitmap gave a grey client
   area: no caption, no frame and no controls (arm64 `20261205-003124-x0tc6p`, top-left of
-  the shot). Owed: `DefWindowProc`/`DefDlgProc` WM_PRINT, and the PRF_CHILDREN walk.
-  **Owner:** none. **Plan:** this entry. **Next:** handle PRF_NONCLIENT and PRF_CHILDREN in win32k-rust `defwnd.rs`, which only prints a FIXME. **Done when:** printing that dialog to a bitmap shows its caption, frame and controls.
+  the shot). Pictures taken on time show the same: an empty grey area with black strips
+  along its right and bottom edges (amd64 `20261226-052932-A3mdQO`, and from a committed tree amd64
+  `20261226-064858-QV1SXg` and arm64 `20261226-063948-vBuLdI`). win32k-rust `defwnd.rs`
+  still only prints a FIXME for PRF_CHILDREN and PRF_NONCLIENT. Owed: `DefWindowProc`/`DefDlgProc`
+  WM_PRINT, and the PRF_CHILDREN walk.
+  **Owner:** rpi-bringup, after the token work. **Plan:** this entry. **Next:** make the probe check the printed bitmap's pixels itself, on Windows 11 first, then handle PRF_NONCLIENT and PRF_CHILDREN in `defwnd.rs`. **Done when:** the probe's pixel check finds the dialog's caption, frame and controls in the printed bitmap, as it does on Windows 11.
 - **widl outputs did not depend on the headers their IDL includes (PARTLY FIXED 2026-12-05,
   research).** Editing windns.h never regenerated dnsrslvr's RPC stubs on a warm build, so
   names crossed the wire under the old layout (gates build warm too). widl and wpp now take
