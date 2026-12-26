@@ -216,7 +216,7 @@ expand-rust 5
 explorer-rust 782
 explorer-sys 24
 extrac32-rust 8
-fastfat-rust 468
+fastfat-rust 480
 faultrep-rust 5
 fc-rust 55
 fdebug-rust 19
