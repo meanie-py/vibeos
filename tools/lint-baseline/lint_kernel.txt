@@ -220,7 +220,7 @@
            *OutMdl = MdlPvoid;
            *OutMdl = core::ptr::null_mut();
            *OutProcessId = (*CurrentThread).Cid.UniqueProcess;
-           *OutputLength = 24;
+           *OutputLength = REGISTER_GUIDS_RESULT;
            *OutputSecurityDescriptor =
            *PageFrameIndex = MiRemoveZeroPage(MI_GET_NEXT_COLOR());
            *PageTable = ((*Pde).PageFrameNumber() << PAGE_SHIFT) as PHARDWARE_PTE;
