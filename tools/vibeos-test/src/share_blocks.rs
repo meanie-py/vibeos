@@ -161,13 +161,14 @@ fn walk(
     (dirs, files)
 }
 
-/// Where `f` lies on the disk; None when part of it is not there yet or it has no plain blocks.
-fn layout(f: &File) -> Option<Layout> {
+/// Where `f` lies on the disk, and how many of its bytes there other files use too; None when part of it is not there yet or it has no plain blocks.
+fn layout(f: &File) -> Option<(Layout, u64)> {
     const FS_IOC_FIEMAP: u64 = 0xC020_660B;
     // Unknown, delayed, encoded, encrypted, not aligned, inline, tail, unwritten.
     const ODD: u32 = 0x2 | 0x4 | 0x8 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800;
+    const SHARED: u32 = 0x2000;
     let mut all: Layout = vec![];
-    let mut from = 0u64;
+    let (mut from, mut shared) = (0u64, 0u64);
     loop {
         // struct fiemap (4 words) and room for 32 struct fiemap_extent (7 words each).
         let mut b = [0u64; 4 + 7 * 32];
@@ -184,17 +185,20 @@ fn layout(f: &File) -> Option<Layout> {
             if flags & ODD != 0 {
                 return None;
             }
+            if flags & SHARED != 0 {
+                shared += e[2];
+            }
             match all.last_mut() {
                 Some((pos, at, len)) if *pos + *len == e[0] && *at + *len == e[1] => *len += e[2],
                 _ => all.push((e[0], e[1], e[2])),
             }
             from = e[0] + e[2];
             if flags & 1 != 0 {
-                return Some(all);
+                return Some((all, shared));
             }
         }
         if n == 0 {
-            return (!all.is_empty()).then_some(all);
+            return (!all.is_empty()).then_some((all, shared));
         }
     }
 }
@@ -404,9 +408,13 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     });
     // One group per place on the disk: its files are identical without reading them.
     let mut places: HashMap<(u64, Layout), Vec<usize>> = HashMap::new();
+    let mut shared = HashMap::new();
     for (i, map) in maps {
         match map {
-            Some(map) => places.entry((twins[i].size, map)).or_default().push(i),
+            Some((map, bytes)) => {
+                shared.insert(i, bytes);
+                places.entry((twins[i].size, map)).or_default().push(i);
+            }
             None => r.unreadable += 1,
         }
     }
@@ -465,9 +473,18 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
             continue;
         }
         r.read_matched += size * group.len() as u64;
-        // Kept: the place most files use already, then the one in the fewest pieces.
+        // A place that one of our files uses, and some file that is not among ours: the store's,
+        // or another worktree's. Taking ours off it frees nothing.
+        let outside = |p: usize| match places[p].1[..] {
+            [only] => shared[&only],
+            _ => 0,
+        };
+        // Kept: such a place, since only the others' blocks become free (two worktrees gave
+        // 19.1 GiB without this rule and 22.9 with it, 2026-12-26); then the one most files
+        // use already, then the one in the fewest pieces.
         group.sort_by_key(|p| {
             (
+                std::cmp::Reverse(outside(*p)),
                 std::cmp::Reverse(places[*p].1.len()),
                 places[*p].0 .1.len(),
                 *p,
@@ -485,7 +502,8 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         seen.add(&on_disk(kept));
         for p in &group[1..] {
             let ((_, map), users) = &places[*p];
-            let (bytes, users) = (seen.add(&on_disk(map)), users.len() as u64);
+            let bytes = seen.add(&on_disk(map)).saturating_sub(outside(*p));
+            let users = users.len() as u64;
             let c = &mut r.classes[class(size)];
             c.bytes += bytes;
             c.to_share += users;
@@ -531,7 +549,7 @@ mod tests {
         File::open(p).unwrap().sync_all().unwrap();
     }
     fn at_disk(p: &Path) -> Layout {
-        layout(&File::open(p).unwrap()).unwrap()
+        layout(&File::open(p).unwrap()).unwrap().0
     }
 
     #[test]
@@ -820,6 +838,54 @@ mod tests {
         }
         let first = |p: &Path| at_disk(p).first().map(|e| e.0);
         assert_eq!((first(&a), first(&b)), (Some(0), Some(BLOCK)));
+    }
+
+    #[test]
+    fn a_copy_stays_on_blocks_that_somebody_outside_uses_too() {
+        let t = tempfile::tempdir().unwrap();
+        let at = |n: &str| t.path().join(n);
+        for (n, bytes) in [
+            ("store/x", [1u8; 65_536]),
+            ("a/x", [1; 65_536]),
+            ("a/link-y", [1; 65_536]),
+        ] {
+            write(&at(n), &bytes);
+        }
+        std::fs::create_dir(at("b")).unwrap();
+        if !crate::cell_cache::clone_file(&File::open(at("store/x")).unwrap(), &at("b/x")).unwrap()
+        {
+            return; // this file system does not share blocks
+        }
+        let store = at_disk(&at("store/x"));
+        // Two files of ours have a place of their own together, and still go to the store's.
+        std::fs::remove_file(at("a/link-y")).unwrap();
+        assert!(
+            crate::cell_cache::clone_file(&File::open(at("a/x")).unwrap(), &at("a/link-y"))
+                .unwrap()
+        );
+        let options = |apply| Options {
+            skip: &[],
+            min: 1,
+            threads: 2,
+            memory: None,
+            apply,
+            log: None,
+        };
+        let roots = [at("a"), at("b")];
+        let plan = run(&roots, options(None)).unwrap();
+        assert_eq!((plan.total(), plan.classes[1].to_share), (65_536, 2));
+        run(&roots, options(Some(&|| None))).unwrap();
+        for n in ["a/x", "a/link-y", "b/x", "store/x"] {
+            assert_eq!(at_disk(&at(n)), store, "{n}");
+        }
+        // Ours lies with one outsider, its twin with another: moving it frees nothing.
+        write(&at("other/z"), &[1; 65_536]);
+        std::fs::remove_file(at("a/link-y")).unwrap();
+        std::fs::remove_file(at("a/x")).unwrap();
+        assert!(
+            crate::cell_cache::clone_file(&File::open(at("other/z")).unwrap(), &at("a/x")).unwrap()
+        );
+        assert_eq!(run(&roots, options(None)).unwrap().total(), 0);
     }
 
     #[test]
