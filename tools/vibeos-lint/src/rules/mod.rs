@@ -137,6 +137,7 @@ pub mod dropped_prints;
 pub mod dropped_probes;
 pub mod dropped_seh_pairs;
 pub mod extern_static_width;
+pub mod generator_inputs;
 pub mod crt_time_width;
 pub mod nt_version_sync;
 pub mod cpp_secondary_base_cast;
@@ -1074,6 +1075,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // the MBR magic from past the sector (no disk looked partitioned); setuplib's boot sectors
         // shifted every BPB field. Baseline: freeldr's PNP_DOCK_INFO and ACPI_BIOS_DATA, whose
         // field offsets are identical either way (only trailing padding differs).
+        // A binding generator whose flags come from a C file that is gone: three could not run
+        // when a header change needed them (2026-12-25).
+        Box::new(generator_inputs::GeneratorInputs),
         Box::new(pack_drift::PackDrift),
         // A hand-written prelude `const` (outside the port's generated blocks) whose value is not
         // what the module's own C compiles to, asked of clang under the TU's real compile command

@@ -4633,6 +4633,11 @@ UNCOVERED: dict[str, str] = {
         "unpacked PARTITION_SECTOR and must not flag a packed one or a struct outside a "
         "pshpack region."
     ),
+    "scan_generator_inputs": (
+        "covered in tools/vibeos-lint/src/rules/generator_inputs.rs on a temporary tree: it must "
+        "flag a NINJA_RULE whose C file is gone or that no CMake file compiles, and a named path "
+        "that does not exist, and not win32k-sys's flags_probe.c form."
+    ),
     "scan_ptr_typedef_indirection": (
         "its pairing is body_audit's -- every module whose CMakeLists links a Rust crate, its "
         "flipped-out TUs (from the build's compiled-TU set) against its crates' sources -- so a "
