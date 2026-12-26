@@ -4557,6 +4557,13 @@ UNCOVERED: dict[str, str] = {
         "a good notice, a file that is gone and C deleted since; "
         "tools/vibeos-lint/src/rules/rust_notices.rs has what counts as a new translation."
     ),
+    "scan_retired_c_edit": (
+        "it is a native Rust rule that judges a branch's commits, which no --path fixture has. Its "
+        "cases are the unit tests in tools/vibeos-lint/src/rules/retired_c_edit.rs, each a small "
+        "git repository: a fix in the C alone, two branches that cross in either order and in one "
+        "batch, and a port, a comment, a stated reason and a flip after the fix, which pass. "
+        "Replayed on 24dbdad6614, which merged winmm's flip with a fix to its C, it names both."
+    ),
     "winetest_pairs_fresh": (
         "its known-good input is the generator's own output, which a fixture would have to "
         "freeze a copy of; the renderer's cases (import/com/replace reach, forwarders, skips, "
@@ -4632,6 +4639,16 @@ UNCOVERED: dict[str, str] = {
         "diskpart's "
         "unpacked PARTITION_SECTOR and must not flag a packed one or a struct outside a "
         "pshpack region."
+    ),
+    "scan_generator_inputs": (
+        "covered in tools/vibeos-lint/src/rules/generator_inputs.rs on a temporary tree: it must "
+        "flag a NINJA_RULE whose C file is gone or that no CMake file compiles, and a named path "
+        "that does not exist, and not win32k-sys's flags_probe.c form."
+    ),
+    "scan_typedef_align": (
+        "covered in tools/vibeos-lint/src/rules/typedef_align.rs, header against island: it must "
+        "flag a type that lost `typedef __ALIGNED(16) struct _W` in each spelling, and not one "
+        "whose C aligns the struct or a field."
     ),
     "scan_ptr_typedef_indirection": (
         "its pairing is body_audit's -- every module whose CMakeLists links a Rust crate, its "

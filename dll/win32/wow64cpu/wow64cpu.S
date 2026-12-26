@@ -46,6 +46,11 @@
 #define WCTX_Eip      HEX(B8)
 #define WCTX_EFlags   HEX(C0)
 #define WCTX_Esp      HEX(C4)
+#define WCTX_Ext      HEX(CC)   /* ExtendedRegisters: a 512-byte FXSAVE image */
+
+/* CpuArea+4 (== ctx-12): what BTCpuSetContext asks of the next guest entry.
+ * Kept in sync with wow64cpu.rs (CPU_CTX_*). */
+#define CPU_CTX_LOAD_FP 2       /* load the FPU and SSE registers from the context */
 
 EXTERN Wow64CpuDispatch:PROC
 
@@ -76,10 +81,25 @@ PUBLIC BTCpuSimulate
     .endprolog
     mov r15, rcx                        /* pin ctx across guest execution */
 
-    /* Clear the REPLACED flag (CpuArea+4 == ctx-12): a fresh guest entry
-     * always resumes THIS exact context, so any pending "skip fixup" signal
-     * from a context-replacing service has already been consumed by the
-     * dispatch that set it. Leaving it set would poison the next syscall. */
+    /* A context set with CONTEXT_EXTENDED_REGISTERS brings its own FPU and SSE
+     * registers. FXRSTOR needs 16-byte alignment, which the context does not
+     * have, so go through the stack. Any other entry keeps the live registers:
+     * a system service is a call to the guest, and may change xmm0-7. */
+    test dword ptr [r15 - 12], CPU_CTX_LOAD_FP
+    jz EnterGuestKeepFp
+    sub rsp, 512
+    and rsp, -16
+    lea rsi, [r15 + WCTX_Ext]
+    mov rdi, rsp
+    mov ecx, 64
+    rep movsq
+    fxrstor [rsp]
+EnterGuestKeepFp:
+
+    /* Clear the flags (CpuArea+4 == ctx-12): a fresh guest entry always
+     * resumes THIS exact context, so whatever a context-replacing service
+     * asked for has been done. Leaving them set would poison the next
+     * syscall. */
     mov dword ptr [r15 - 12], 0
 
     /* Guest data segments (gs deliberately left alone). */

@@ -1226,7 +1226,10 @@ pub unsafe extern "C" fn ClasspSendMediaStateIrp(
         .unwrap_or_else(|e| e);
 
     if irpInUse != 0 {
-        let timeInUse = atomic_in_use.fetch_add(1, Ordering::SeqCst) + 1;
+        // How long it has been under way. Counted apart from MediaChangeIrpInUse, which has to
+        // be 1 when the request completes.
+        let time_in_use = AtomicI32::from_ptr(&raw mut (*Info).MediaChangeIrpTimeInUse);
+        let timeInUse = time_in_use.fetch_add(1, Ordering::SeqCst) + 1;
         TracePrint(
             TRACE_LEVEL_VERBOSE,
             TRACE_FLAG_MCN,

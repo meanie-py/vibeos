@@ -438,6 +438,10 @@ pub struct VmConfig {
     pub min_boot_bytes: usize,
     #[serde(default = "default_settle")]
     pub desktop_settle_seconds: f64,
+    /// The selected payloads' `shot_prefix`es: a picture asked for during the settle is taken then,
+    /// beside the live log, where payload.rs `take_shots` finds it.
+    #[serde(default)]
+    pub shot_prefixes: Vec<String>,
     #[serde(default)]
     pub hang_silence_seconds: f64,
     #[serde(default = "default_lifetime")]
@@ -685,6 +689,7 @@ impl Vm {
                 "qmp_timeout",
                 "min_boot_bytes",
                 "desktop_settle_seconds",
+                "shot_prefixes",
                 "hang_silence_seconds",
                 "required_milestones",
                 "memory",
@@ -1886,7 +1891,9 @@ impl Vm {
                 return Err(e);
             }
         }
-        if self.config.desktop_settle_seconds > 0.0 {
+        if self.config.desktop_settle_seconds > 0.0 && !self.config.shot_prefixes.is_empty() {
+            self.settle_with_shots()?;
+        } else if self.config.desktop_settle_seconds > 0.0 {
             match self.serial.read_until_idle(
                 dur(self.config.desktop_settle_seconds)?,
                 dur(self.config.desktop_settle_seconds + 10.0)?,
@@ -1899,6 +1906,42 @@ impl Vm {
             }
         }
         Ok(self.boot_output.clone())
+    }
+    /// The settle of `read_until_idle`, reading in small steps so that a payload's picture is taken
+    /// while what it shows is still on the screen.
+    fn settle_with_shots(&mut self) -> Result<()> {
+        let idle = dur(self.config.desktop_settle_seconds)?;
+        let end = Instant::now() + dur(self.config.desktop_settle_seconds + 10.0)?;
+        let mut last = Instant::now();
+        // Requests from before the marker are as old as the boot wait; those stay late.
+        let mut seen = self.asked_shots()?;
+        while last.elapsed() < idle && Instant::now() < end {
+            let text = self.serial.read_available(Duration::from_millis(200))?;
+            if text.is_empty() {
+                continue;
+            }
+            last = Instant::now();
+            self.boot_output.push_str(&text);
+            let asked = self.asked_shots()?;
+            for name in asked.iter().filter(|n| !seen.contains(n)) {
+                let path = self.config.live_log.with_file_name(format!("{name}.ppm"));
+                if let Err(e) = self.screendump(&path) {
+                    eprintln!(
+                        "[payload] screenshot {name} FAILED during the boot wait: {}",
+                        e.message
+                    );
+                }
+            }
+            seen = asked;
+        }
+        Ok(())
+    }
+    fn asked_shots(&self) -> Result<Vec<String>> {
+        let mut names = Vec::new();
+        for prefix in &self.config.shot_prefixes {
+            names.extend(crate::payload::shot_names(prefix, &self.boot_output)?);
+        }
+        Ok(names)
     }
     fn drain_paused(&mut self) -> Result<String> {
         let mut out = String::new();
@@ -2932,6 +2975,7 @@ impl VmManager {
 
 /// Where stalls leave guest RAM, one directory per worktree: Windows QEMU can write there and
 /// it is not the build disk. `VIBEOS_HANG_RAM_DIR` moves it, `VIBEOS_HANG_RAM=0` turns it off.
+/// A bugcheck in a payload's run leaves one only with `VIBEOS_CRASH_RAM=1` (payload.rs).
 const HANG_RAM_DIR: &str = "/mnt/c/temp/vibeos-hang-ram";
 const HANG_RAM_KEEP: usize = 5;
 const HANG_RAM_MIN_FREE: u64 = 50 << 30;

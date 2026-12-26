@@ -3,8 +3,9 @@
 # Format: [@arch[,arch]] <crate>: <symbol>      # rationale
 #
 # The symbol is the ARCH-NEUTRAL name the scanner prints: no i386 `_` decoration, no
-# `@N` stdcall suffix, no `17h<hash>E` legacy-mangling hash, no `.llvm.<n>` ThinLTO
-# suffix. An unscoped entry applies to every arch; `@amd64,arm64` limits it to those.
+# `@N` stdcall suffix, no `.llvm.<n>` ThinLTO suffix, and a Rust function as its path
+# (`krate::module::function`), whichever way the compiler mangled it. An unscoped entry
+# applies to every arch; `@amd64,arm64` limits it to those.
 # Scope an entry to the arches where the site EXISTS, because a stale entry fails the
 # lint on the arch where it went stale.
 #
@@ -22,10 +23,10 @@
 # unrelated kernel change). That shows up here as ungraded or stale -- which is the gate
 # noticing, not a false alarm. Re-scope the entry against the new evidence.
 
-@amd64,arm64 rtl-rust: _ZN7network4pure11format_ipv6E
-@amd64 rtl-rust: _ZN11rtl_strings7core_rs8dos8dot312get_checksumE
-* : _ZN7network4pure11format_ipv6E
-@i386,amd64 * : _ZN11rtl_strings7core_rs8dos8dot312get_checksumE
+@amd64,arm64 rtl-rust: network::pure::format_ipv6
+@amd64 rtl-rust: rtl_strings::core_rs::dos8dot3::get_checksum
+* : network::pure::format_ipv6
+@i386,amd64 * : rtl_strings::core_rs::dos8dot3::get_checksum
 # NOT ARRAYS AT ALL -- both index a runtime-length SLICE (`out: &mut [C]` at
 # network/src/lib.rs:662, `buf: &[u16]` at rtl-strings dos8dot3.rs:29), and the
 # constant length is BRANCH-DERIVED: LLVM emits `cmp $1, %len; je` into a block that
@@ -39,21 +40,21 @@
 # ---- cargo-linked images (the boot path) ------------------------------------------------
 
 @amd64,arm64 ntkrnlmp-cargo: KeInitializeProcess
-@amd64,arm64 * : _ZN7ex_rust7sysinfo26QSI_SystemNumaProcessorMapE
-@amd64 * : _ZN7ex_rust7sysinfo29QSI_SystemNumaAvailableMemoryE
+@amd64,arm64 * : ex_rust::sysinfo::QSI_SystemNumaProcessorMap
+@amd64 * : ex_rust::sysinfo::QSI_SystemNumaAvailableMemory
 # KeNodeBlock is a genuine one-element array: `PKNODE KeNodeBlock[1] = { &KiNode0 };`
 # (ke/krnlinit.c) -- one NUMA node, no allocation behind it (test 1: NO). The index is a
 # runtime node number the optimizer cannot bound, so the check survives and is correct.
 # procobj.rs:242 (KeInitializeProcess's ideal-node walk, SMP kernel only), sysinfo.rs
 # 2182/2229. Graded first in the roadmap's flexible-array entry.
 
-@amd64 * : _ZN9kdbg_rust8i386_dis12Disassembler20disassemble_internalE
+@amd64 * : kdbg_rust::i386_dis::Disassembler::disassemble_internal
 # X86_64_TABLE is `[[Dis386; 2]; 1]` (kdbg-rust i386_dis.rs:404), binutils' one-row
 # x86_64_table, indexed by the opcode entry's runtime bytemode2 (i386_dis.rs:3346). A real
 # static table, nothing allocated; the check is correct.
 
-* : _ZN7zlib_rs7inflate8inftrees13inflate_tableE
-@amd64,arm64 * : _ZN7smoltcp4wire4ipv44Repr4emitE
+* : zlib_rs::inflate::inftrees::inflate_table
+@amd64,arm64 * : smoltcp::wire::ipv4::Repr::emit
 # Third-party crates from the cargo registry, both indexing SLICES: zlib-rs writes
 # `table[1]` on a `&mut [Code]` (inftrees.rs:70), smoltcp `data[field::DSCP_ECN]` on the
 # packet buffer (wire/ipv4.rs:411). Branch-derived constants; correct checks.
@@ -71,7 +72,7 @@ comctl32-cargo: THEMING_ScrollbarSubclassProc
 #   placeholder; a bogus prop index is out of bounds in the C too.
 
 # ---- d3dwine-rust -------------------------------------------------------------------------
-* : _ZN12d3dwine_rust7d3dwine12shader_spirv27shader_spirv_compile_shaderE
+* : d3dwine_rust::d3dwine::shader_spirv::shader_spirv_compile_shader
 # NOT a flexible array: shader_spirv.c:110 `enum vkd3d_shader_spirv_extension extensions[1];`
 # is a fixed one-slot array inside the per-compile args struct (no over-allocation), and
 # the C asserts `extension_count <= ARRAY_SIZE(extensions)` right after filling it. A

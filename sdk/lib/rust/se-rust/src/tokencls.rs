@@ -925,7 +925,14 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                 required_length = core::mem::size_of::<TOKEN_ORIGIN>() as ULONG;
 
                 if TokenInformationLength >= required_length {
-                    if let Err(s) = probe_write_user(to, TOKEN_ORIGIN { OriginatingLogonSession: (*token).AuthenticationId }, info_mode) {
+                    // The session that asked for this logon. The C reports the token's own session.
+                    if let Err(s) = probe_write_user(
+                        to,
+                        TOKEN_ORIGIN {
+                            OriginatingLogonSession: (*token).OriginatingLogonSession,
+                        },
+                        info_mode,
+                    ) {
                         return s;
                     }
                 } else {

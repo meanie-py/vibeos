@@ -17,3 +17,7 @@ panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 win32macros-rust = { path = "../win32macros-rust" }
 atlclasses-rust = { path = "../atlclasses-rust", features = ["bstr", "com", "dll", "path"] }
+# zlib (zlib-rs) under its C names, for minizip, which is still C and leaves zalloc null: malloc then.
+libz-rs-sys = { version = "0.6.10", default-features = false, features = ["export-symbols", "c-allocator"] }
+# libz-rs-sys links `alloc`, which wants a global allocator; zlib-rs itself uses malloc.
+process-heap-rust = { path = "../process-heap-rust" }

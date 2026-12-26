@@ -49,7 +49,6 @@ sdk/lib/rust/freeldr-rust/src/setupldr.rs:739: call-literal-vs-c UNRESOLVED FrLd
 sdk/lib/rust/freeldr-rust/src/setupldr.rs:755: call-literal-vs-c UNRESOLVED FrLdrHeapFree arg1: 0x544F4F42 where C passes TAG_BOOT_OPTIONS
 sdk/lib/rust/freeldr-rust/src/setupldr.rs:758: call-literal-vs-c UNRESOLVED FrLdrHeapFree arg1: 0x544F4F42 where C passes TAG_BOOT_OPTIONS
 sdk/lib/rust/fsrtl-rust/src/stackovf.rs:153: call-literal-vs-c UNRESOLVED PsCreateSystemThread arg1: 0x1FFFFF where C passes THREAD_ALL_ACCESS
-sdk/lib/rust/fsrtl-rust/src/unc.rs:214: call-literal-vs-c UNRESOLVED NtFsControlFile arg5: 0x00140044 where C passes FSCTL_MUP_REGISTER_PROVIDER
 sdk/lib/rust/iomgr-rust/src/iotimer.rs:121: call-literal-vs-c MISMATCH ExAllocatePoolWithTag arg2: 0x546D4F49u32 where C passes TAG_IO_TIMER=[1297370953]
 sdk/lib/rust/kd-rust/src/kdio.rs:485: call-literal-vs-c UNRESOLVED KeSetEvent arg1: 0i32 where C passes IO_NO_INCREMENT
 sdk/lib/rust/kdbg-rust/src/kdb_symbols.rs:426: call-literal-vs-c UNRESOLVED KeSetEvent arg1: 0i32 where C passes IO_NO_INCREMENT

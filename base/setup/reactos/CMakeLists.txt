@@ -14,5 +14,5 @@ add_cargo_module(reactos reactos-cargo reactos.exe
     BODY_CRATE reactos-rust
     NO_CD
     DELAY_IMPORTS
-    EXTRA_DEPENDS uuid_sources psdk uuid zlib_solo libadvapi32 libgdi32 libuser32 libcomctl32 libshlwapi libsetupapi libmsvcrt libkernel32 libntdll)
+    EXTRA_DEPENDS uuid_sources psdk uuid libadvapi32 libgdi32 libuser32 libcomctl32 libshlwapi libsetupapi libmsvcrt libkernel32 libntdll)
 add_cargo_cd_file(reactos DESTINATION reactos NO_CAB FOR bootcd)

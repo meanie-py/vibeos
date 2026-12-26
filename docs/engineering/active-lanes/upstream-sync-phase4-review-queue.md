@@ -43,13 +43,14 @@ Our Rust twin was translated from the pre-merge header, took two `DWORD`s, and *
 uninitialized stack pointer. Fixed: correct signature, `*ppv = NULL`, `E_NOTIMPL` — so the
 caller takes the failure path it already has. The real body (upstream's `CreateNotifyObject`
 + delegate to `pItem->pControl`) needs `CreateNotifyObject` and the `pItem`/`pControl` fields,
-none of which exist in `netcfgx-rust` yet. **That port is still owed.**
+which `netcfgx-rust` has by now (`CreateNotifyObject` in `inetcfgcomp_iface.rs`).
 
-**2. `SetSearchPathMode` is now settable but is not enforced.** `kernel32-rust` gained the
+**2. `SetSearchPathMode` was settable but not enforced (done since: `client/path.rs` reads the flag
+and `SafeProcessSearchMode`).** `kernel32-rust` gained the
 export (validation and the permanent-flag lock are faithful, and match the apitest), but our
 `BasepComputeProcessPath` was translated from the pre-merge C and does not read the flag —
-upstream's does, including a registry read of the safe-search-mode value. So safe DLL search
-order can be requested and is silently ignored. **Security-relevant; owed.**
+upstream's does, including a registry read of the safe-search-mode value. At the time a
+requested search order had no effect.
 
 
 ## Leads the LINT sweep produced for free
@@ -305,10 +306,10 @@ A few headline items:
 
 Owned by smp-bringup since 2026-11-06. Ported then: `34bf566dd91` (install type, Server Core,
 `InstallationType` registry value, unattend key), the Gecko removal of `a4b6fe9630e`, and the island
-regeneration. Still owed, each verified absent from the Rust: `30b02d038e0` (GuiUnattended
-`DetachedProgram`, SetupParams `UserExecute`), `2885d40937f` (ComputerName `*` = random),
-`InstallOptionalComponents` + `SaveSettings` (`a4b6fe9630e`, `6117b1bdefe`, `55f9484b958`), and the
-Back/Next visibility changes (`ShowDlgItem(ID_WIZBACK)`) on the Welcome/Process/Finish pages.
+regeneration. Since then `30b02d038e0`
+(`DetachedProgram`, `UserExecute`) and `2885d40937f` (ComputerName `*`) are in the Rust. Still owed:
+`InstallOptionalComponents` + `SaveSettings` (`a4b6fe9630e`, `6117b1bdefe`, `55f9484b958`). To
+re-check: the Back/Next visibility changes, of which `wizard.rs` has at least one page.
 
 | +/- | C file | Rust |
 |---|---|---|

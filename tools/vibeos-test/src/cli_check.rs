@@ -174,17 +174,9 @@ pub fn lint_fingerprint(repo: &Path) -> Result<String> {
 /// published that binary under the new sources' key, one rule short (2026-12-21). Callers
 /// run cargo only when the source hash changed, so the dates have nothing to add.
 fn drop_own_fingerprints(target_dir: &Path, crates: &[&str]) -> Result<()> {
-    let dir = target_dir.join("release/.fingerprint");
-    let entries = match fs::read_dir(&dir) {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e.into()),
-    };
-    for entry in entries {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.rsplit_once('-').is_some_and(|(krate, _)| crates.contains(&krate)) {
-            fs::remove_dir_all(entry.path())?;
+    for unit in vibeos_build::cell_manifest::cargo_unit::units(&target_dir.join("release"))? {
+        if crates.contains(&unit.pkg.as_str()) {
+            fs::remove_dir_all(unit.fingerprint)?;
         }
     }
     Ok(())
@@ -1155,12 +1147,17 @@ fn lint_width(argv: &[String], cpus: usize) -> usize {
 /// The broker's `--cpus` for a vibeos-lint `argv`. The binary rules are a few seconds of work
 /// on a warm tree (3.8-11.8 s, 2026-12-21), yet a fixed-width ticket waited 18-75 s under
 /// build load to gather three slots at once, so they are elastic (`1-N`): they start on
-/// whatever is free, up to their width. The whole-tree source lint keeps its fixed width;
-/// narrowed, it runs for minutes.
+/// whatever is free, up to their width.
+///
+/// The whole-tree source lint starts on two (`2-8`) and grows (`--grow`). It kept a fixed width
+/// while a narrow start was for the whole run; beside two builds it then waited out the 120 s
+/// aging line before its first slot (2026-12-25).
 fn lint_cpus_arg(argv: &[String], cpus: usize) -> String {
     let width = lint_width(argv, cpus);
     if argv.iter().any(|a| a == "--binary-rules") && width > 1 {
         format!("1-{width}")
+    } else if width > 2 {
+        format!("2-{width}")
     } else {
         width.to_string()
     }
@@ -1998,15 +1995,16 @@ fn a_binary_rule_run_holds_no_more_slots_than_it_has_rules() {
 }
 
 #[test]
-fn the_binary_rules_take_an_elastic_ticket_and_the_source_lint_a_fixed_one() {
+fn the_binary_rules_start_on_any_slot_and_the_source_lint_on_two_and_grows() {
     let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let binary = v(&["vibeos-lint", "--binary-rules", "a,b,c,d", "--arch", "i386"]);
     assert_eq!(lint_cpus_arg(&binary, 18), "1-3");
     assert_eq!(lint_cpus_arg(&binary, 1), "1", "one CPU: nothing to stretch");
     let source = v(&["vibeos-lint", "--root", "/r"]);
-    assert_eq!(lint_cpus_arg(&source, 18), "8");
+    assert_eq!(lint_cpus_arg(&source, 18), "2-8");
+    assert_eq!(lint_cpus_arg(&source, 2), "2");
     // Only the lint that reads its width again from the ticket may be given more slots.
     let ticket = |argv| lint_ticket("host-jobs".into(), argv, 18).join(" ");
-    assert!(ticket(source).starts_with("host-jobs --kind lint --cpus 8 --grow -- vibeos-lint"));
+    assert!(ticket(source).starts_with("host-jobs --kind lint --cpus 2-8 --grow -- vibeos-lint"));
     assert!(ticket(binary).starts_with("host-jobs --kind lint --cpus 1-3 -- vibeos-lint"));
 }

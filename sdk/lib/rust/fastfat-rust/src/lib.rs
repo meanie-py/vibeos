@@ -126,6 +126,7 @@ pub mod allocsup;
 pub mod cachesup;
 pub mod cleanup;
 pub mod close;
+pub mod cluster_map; // a file's MCB is checked before it is used
 pub mod create;
 pub mod devctrl;
 pub mod deviosup;
@@ -135,6 +136,7 @@ pub mod fileid;    // fatprocs.h FatGenerateFileId* macros (were bugcheck stubs)
 pub mod dumpsup;
 pub mod ea;
 pub mod easup;
+pub mod fat_writes; // FAT writes under way, and flushes waiting for them (no C file)
 pub mod fatdata;
 pub mod fatinit;
 pub mod fileinfo;
@@ -156,3 +158,4 @@ pub mod verfysup;
 pub mod volinfo;
 pub mod workque;
 pub mod write;
+pub mod write_stop; // a disk checker repairs the system volume

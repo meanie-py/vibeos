@@ -513,14 +513,12 @@ TestTrimWithLockedProcess(VOID)
  * With none free the address space is refused already; so some get further, up to the PEB.
  */
 #define NO_PAGE_PROGRAMS 48
-/* Exported, but in no header */
-NTKERNELAPI
-NTSTATUS
-NTAPI
-PsCreateSystemProcess(
+/* Exported by our kernel only: an import would keep the whole test driver from loading on Windows */
+typedef NTSTATUS (NTAPI *PCREATE_SYSTEM_PROCESS)(
     _Out_ PHANDLE ProcessHandle,
     _In_ ACCESS_MASK DesiredAccess,
     _In_opt_ POBJECT_ATTRIBUTES ObjectAttributes);
+static PCREATE_SYSTEM_PROCESS CreateSystemProcess;
 
 #define NO_PAGE_THREADS 64
 #define NO_PAGE_PROCESSES 16
@@ -608,7 +606,7 @@ NoPageCreator(
 
     while (Ctx->ProcessCount < NO_PAGE_PROCESSES)
     {
-        Status = PsCreateSystemProcess(&Handle, PROCESS_ALL_ACCESS, &ObjectAttributes);
+        Status = CreateSystemProcess(&Handle, PROCESS_ALL_ACCESS, &ObjectAttributes);
         if (!NT_SUCCESS(Status))
             break;
         Ctx->Processes[Ctx->ProcessCount++] = Handle;
@@ -808,7 +806,12 @@ TestCreateWithoutPages(VOID)
     ULONG First = 0, Processes = 0, Round;
     LONG Lost = 0, PerRound = MAXLONG;
     ULONGLONG Start = KeQueryInterruptTime();
+    UNICODE_STRING Name = RTL_CONSTANT_STRING(L"PsCreateSystemProcess");
     PKMT_RESPONSE Response;
+
+    CreateSystemProcess = (PCREATE_SYSTEM_PROCESS)MmGetSystemRoutineAddress(&Name);
+    if (skip(CreateSystemProcess != NULL, "No PsCreateSystemProcess\n"))
+        return;
 
     /* The user part opens what it needs while there is memory for it */
     Response = KmtUserModeCallback(CreatePrograms, (PVOID)0);

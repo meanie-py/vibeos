@@ -399,8 +399,22 @@ fn drop_cargo_fingerprints(root: &Path, tools: Option<&Path>) -> Result<usize> {
             if !at(&entry.path(), entry.file_type())?.is_dir() || entry.file_name() == ".git" {
                 continue;
             }
-            if entry.file_name() == ".fingerprint" {
-                at(&entry.path(), fs::remove_dir_all(entry.path()))?;
+            use vibeos_build::cell_manifest::cargo_unit::unit_dirs;
+            let own = match entry.file_name() == "build" {
+                true => unit_dirs(&dir), // cargo 1.100: each unit's is in its own dir
+                false => vec![],
+            };
+            if entry.file_name() == ".fingerprint" || !own.is_empty() {
+                let mut prints: Vec<PathBuf> = own
+                    .into_iter()
+                    .map(|(_, u)| u.join("fingerprint"))
+                    .collect();
+                if prints.is_empty() {
+                    prints.push(entry.path());
+                }
+                for print in prints.iter().filter(|p| p.exists()) {
+                    at(print, fs::remove_dir_all(print))?;
+                }
                 if tools.is_some_and(|t| dir.starts_with(t)) {
                     drop_units(&dir)?;
                 }
@@ -424,7 +438,7 @@ fn drop_cargo_fingerprints(root: &Path, tools: Option<&Path>) -> Result<usize> {
 /// seeded lane `scan_dropped_shim_members` could not judge such a cell. Where the records do
 /// not name one either, all stay.
 fn drop_unlinked_units(repo: &Path, new: &Path, trees: &[PathBuf]) -> Result<usize> {
-    use vibeos_build::cell_manifest::cargo_unit::{linked_unit, unit_hash};
+    use vibeos_build::cell_manifest::cargo_unit::{linked_unit, script_runs, units};
     let names = |dir: &Path| -> Vec<String> {
         let list = fs::read_dir(dir).into_iter().flatten().flatten();
         list.map(|e| e.file_name().to_string_lossy().into_owned()).collect()
@@ -434,23 +448,20 @@ fn drop_unlinked_units(repo: &Path, new: &Path, trees: &[PathBuf]) -> Result<usi
         for triple in names(&repo.join(tree)) {
             let release = tree.join(triple).join("release");
             let here = repo.join(&release);
-            let mut units: BTreeMap<String, Vec<String>> = BTreeMap::new();
-            for unit in names(&here.join("build")) {
-                let ran = here.join("build").join(&unit).join("output").is_file();
-                if let Some((krate, _)) = unit.rsplit_once('-').filter(|(k, _)| ran && unit_hash(&unit, k).is_some()) {
-                    units.entry(krate.to_owned()).or_default().push(unit);
-                }
+            let mut ran: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for (krate, unit, _) in script_runs(&here) {
+                ran.entry(krate).or_default().push(unit);
             }
-            units.retain(|_, u| u.len() > 1);
-            if units.is_empty() {
+            ran.retain(|_, u| u.len() > 1);
+            if ran.is_empty() {
                 continue;
             }
-            let prints = names(&here.join(".fingerprint"));
-            for (krate, units) in units {
+            let prints = at(&here, units(&here))?;
+            for (krate, units) in ran {
                 let bins: BTreeSet<String> = prints
                     .iter()
-                    .filter(|p| unit_hash(p, &krate).is_some())
-                    .flat_map(|p| names(&here.join(".fingerprint").join(p)))
+                    .filter(|p| p.pkg == krate)
+                    .flat_map(|p| names(&p.fingerprint))
                     .filter_map(|f| Some(f.strip_prefix("bin-")?.strip_suffix(".json")?.to_owned()))
                     .collect();
                 let images = bins.iter().flat_map(|b| ["exe", "efi", "dll", "sys"].map(|x| (b, here.join(format!("{b}.{x}")))));
@@ -639,27 +650,82 @@ pub fn discard_interrupted(repo: &Path, arch: &str) -> Result<usize> {
     discard_partial(repo, arch)
 }
 
+/// The stable rustc that built `have`, if none of it is by the one `rust-toolchain.toml` names
+/// now: this worktree can never use that output again, so `--seed` may replace it. Cargo writes
+/// the compiler into every target dir. Nightly ones (i386 kernel cells) have a pin of their own
+/// and say nothing. None as well where nothing says so: then the build is left alone.
+fn other_channel(repo: &Path, have: &[PathBuf]) -> Option<String> {
+    let text = fs::read_to_string(repo.join("rust-toolchain.toml")).ok()?;
+    let now = vibeos_build::toolchain_pin::parse_channel(&text)?;
+    let mut old = BTreeSet::new();
+    for tree in have {
+        let Ok(info) = fs::read_to_string(repo.join(tree).join(".rustc_info.json")) else {
+            continue;
+        };
+        for word in info.split("rustc ").skip(1).filter_map(|t| t.split_once(" (")).map(|(w, _)| w) {
+            if word.starts_with(|c: char| c.is_ascii_digit()) && !word.contains('-') {
+                old.insert(word.to_owned());
+            }
+        }
+    }
+    (!old.is_empty() && !old.contains(now)).then(|| old.into_iter().collect::<Vec<_>>().join(", "))
+}
+
 /// Start this worktree's `arch` build from the published one. The caller holds the build
 /// dir's lock. Every refusal comes before anything is written. Headers-only output, of any
 /// arch, is discarded first: `check` makes it in a worktree that has built nothing, and it
 /// would both block the seed and, read as another build, keep the sources' new dates and so
-/// rebuild everything. `check` makes it again.
+/// rebuild everything. `check` makes it again. So are builds by another stable rustc than the one
+/// pinned now (`other_channel`), of every arch: beside one of them no source could be dated old,
+/// and the seed would build again all that the merge touched. Any other build is refused.
 pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Value> {
-    provision_then(repo, arch, root, store, || ())
+    provision_then(repo, arch, root, store, &hold_build, || ())
+}
+
+fn hold_build(dir: &Path) -> Result<Option<File>> {
+    crate::cli_build_door::acquire_build_dir(dir, 0.0, json!({"arch": "seed"})).map_err(|e| e.to_string())
 }
 
 /// `released` runs once the snapshot is no longer locked: a test publishes the next one there.
-fn provision_then(repo: &Path, arch: &str, root: &Path, store: &Path, released: impl FnOnce()) -> Result<Value> {
+/// `hold` locks another arch's build dir, or gives None while a build runs there.
+fn provision_then(
+    repo: &Path,
+    arch: &str,
+    root: &Path,
+    store: &Path,
+    hold: &dyn Fn(&Path) -> Result<Option<File>>,
+    released: impl FnOnce(),
+) -> Result<Value> {
     let mut steps = Steps::new();
     let _tree = worktree_lock(repo, false)?;
     discard_partial(repo, arch)?;
     let light: Vec<&str> = ARCHES.into_iter().filter(|a| headers_only(repo, a)).collect();
-    if let Some(have) = trees(repo, arch)?.first().filter(|_| !light.contains(&arch)) {
+    let have = if light.contains(&arch) { vec![] } else { trees(repo, arch)? };
+    let mut old = BTreeMap::new();
+    for a in ARCHES.into_iter().filter(|a| !light.contains(a)) {
+        let there = trees(repo, a)?;
+        if let Some(rustc) = other_channel(repo, &there) {
+            old.insert(a, (rustc, there));
+        }
+    }
+    if let Some(have) = have.first().filter(|_| !old.contains_key(arch)) {
         return Err(format!(
             "{} already exists; --seed only starts a build that is not there. To start over: \
              rm -rf build-{arch} {TARGETS}/{{body-storage,cell-link}}-v1-{arch}-*",
             have.display()
         ));
+    }
+    if let Some((rustc, _)) = old.get("i386").filter(|_| arch != "i386") {
+        return Err(format!(
+            "build-i386 is by rustc {rustc}, which rust-toolchain.toml no longer names, and goes with this seed: \
+             seed i386 first (./vibeos-cli build --arch i386 --seed)"
+        ));
+    }
+    let mut builds = Vec::new();
+    for a in old.keys().filter(|a| **a != arch) {
+        builds.push(hold(&repo.join(format!("build-{a}")))?.ok_or(format!(
+            "a build is running in build-{a}, whose output is by a rustc this tree no longer uses and goes with this seed: try again after it"
+        ))?);
     }
     let held = lock(root, arch)?;
     steps.did("prepare");
@@ -690,6 +756,16 @@ fn provision_then(repo: &Path, arch: &str, root: &Path, store: &Path, released: 
             let path = repo.join(tree);
             at(&path, fs::remove_dir_all(&path))?;
         }
+    }
+    for (a, (rustc, gone)) in &old {
+        println!("[seed] removing this worktree's {a} build: it is by rustc {rustc}, and rust-toolchain.toml names another");
+        for tree in gone {
+            let path = repo.join(tree);
+            at(&path, fs::remove_dir_all(&path))?;
+        }
+    }
+    if !old.is_empty() {
+        steps.did("remove the old builds");
     }
     let alone = !others(repo)?;
     let trees = published;
@@ -1004,7 +1080,7 @@ mod tests {
             }
             let first = publish(&a, "i386", &seeds, &store).unwrap();
             let mut ran = false;
-            let got = provision_then(&b, "i386", &seeds, &store, || {
+            let got = provision_then(&b, "i386", &seeds, &store, &hold_build, || {
                 ran = true;
                 // Not `publish` alone: it would wait here for ever if the lane still held it. More
                 // than one try: what another test starts holds every open lock until its exec.
@@ -1263,6 +1339,76 @@ mod tests {
         assert!(b.join("build-i386/a.o").exists());
     }
 
+    /// After a toolchain bump every lane has a build it can never use again.
+    #[test]
+    fn a_build_by_another_toolchain_is_replaced_and_no_other() {
+        let (_tmp, a, b, seeds) = lanes();
+        let store = seeds.join("store");
+        write(&a, "rust-toolchain.toml", "[toolchain]\nchannel = \"1.100.1\"\n");
+        run(&a, &["add", "-A"]);
+        run(&a, &["commit", "-qm", "bump"]);
+        let head = git_line(&a, &["rev-parse", "HEAD"]).unwrap();
+        write(&a, "build-i386/.vibeos-build-stamp.json", &json!({"head_sha": head}).to_string());
+        run(&b, &["checkout", "-q", "--detach", &head]);
+        let shard = |n: &str, rustc: &str| {
+            let text = json!({"outputs": {"1": {"stdout": format!("rustc {rustc} (abc 2026-01-01)\nhost: x\n")}}}).to_string();
+            write(&b, &format!("{TARGETS}/{n}/.rustc_info.json"), &text);
+        };
+        let seed = || provision(&b, "i386", &seeds, &store);
+        write(&b, "build-i386/mine.o", "old");
+        shard("cell-link-v1-i386-7", "1.92.0");
+        // Refusals come first: nothing goes while there is no seed to take its place.
+        assert!(seed().unwrap_err().contains("no published i386 build"));
+        assert!(b.join("build-i386/mine.o").exists());
+        publish(&a, "i386", &seeds, &store).unwrap();
+        // Part of it by the present compiler, or nothing that says by which: a build to keep.
+        shard("cell-link-v1-i386-8", "1.100.1");
+        assert!(seed().unwrap_err().contains("already exists"));
+        shard("cell-link-v1-i386-8", "1.92.0-nightly");
+        fs::remove_dir_all(b.join(TARGETS).join("cell-link-v1-i386-7")).unwrap();
+        assert!(seed().unwrap_err().contains("already exists"));
+        assert!(b.join("build-i386/mine.o").exists());
+        // All of its stable part by the old one: it goes, and so does amd64's, or the seed's sources
+        // could not be dated old. arm64's is by the present one and stays.
+        shard("cell-link-v1-i386-7", "1.92.0");
+        shard("cell-link-v1-amd64-7", "1.92.0");
+        write(&b, "build-amd64/mine.o", "old");
+        let with = |arch: &str, busy: bool| {
+            let hold = |dir: &Path| {
+                assert!(dir.ends_with("build-amd64"), "{}", dir.display());
+                Ok((!busy).then(|| tempfile::tempfile().unwrap()))
+            };
+            provision_then(&b, arch, &seeds, &store, &hold, || ())
+        };
+        assert!(with("i386", true).unwrap_err().contains("a build is running in build-amd64"));
+        assert!(with("amd64", false).unwrap_err().contains("seed i386 first"));
+        assert!(b.join("build-i386/mine.o").exists() && b.join("build-amd64/mine.o").exists());
+        with("i386", false).unwrap();
+        assert!(!b.join("build-i386/mine.o").exists() && b.join("build-i386/a.o").exists());
+        assert!(!b.join("build-amd64").exists());
+        for n in ["i386-7", "i386-8", "amd64-7"] {
+            assert!(!b.join(TARGETS).join(format!("cell-link-v1-{n}")).exists(), "{n}");
+        }
+        assert_eq!(mtime(&b.join("src/a.c")), OLD, "nothing else was built here");
+    }
+    #[test]
+    fn a_present_build_beside_an_old_one_stays() {
+        let (_tmp, a, b, seeds) = lanes();
+        write(&a, "rust-toolchain.toml", "channel = \"1.100.1\"\n");
+        run(&a, &["add", "-A"]);
+        run(&a, &["commit", "-qm", "bump"]);
+        let head = git_line(&a, &["rev-parse", "HEAD"]).unwrap();
+        write(&a, "build-i386/.vibeos-build-stamp.json", &json!({"head_sha": head}).to_string());
+        run(&b, &["checkout", "-q", "--detach", &head]);
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        for (n, rustc) in [("i386-7", "1.92.0"), ("arm64-7", "1.100.1")] {
+            write(&b, &format!("{TARGETS}/cell-link-v1-{n}/.rustc_info.json"), &format!("rustc {rustc} (abc)"));
+        }
+        provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        assert!(!b.join(TARGETS).join("cell-link-v1-i386-7").exists());
+        assert!(b.join(TARGETS).join("cell-link-v1-arm64-7").exists());
+        assert!(mtime(&b.join("src/a.c")) > OLD, "arm64's build may have read it: not made older");
+    }
     #[test]
     fn refusals_name_their_reason_and_leave_the_worktree_alone() {
         let (tmp, a, b, seeds) = lanes();

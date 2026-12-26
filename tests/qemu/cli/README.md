@@ -102,7 +102,9 @@ provenance stamp.
   what differs (i386: a usable build in 3.5 minutes, against 110 cold). It only starts a build
   that is not there. It refuses, with the reason, when this arch already has outputs here, no
   snapshot is published, the snapshot's commit is not an ancestor of HEAD, or the toolchain
-  differs. After merging master, build warm: seeding again costs 10 to 20 minutes an arch.
+  differs. After a Rust toolchain bump one command is enough, i386 first: output that only another
+  stable rustc made can't be used again, so the seed removes it, for every arch, and says so. It
+  stops if a build is running in one of them. After merging master, build warm: seeding again costs 10 to 20 minutes an arch.
   It is worth that where a tree's build output has grown by tens of GB that no other tree
   shares. With nothing running in the tree, delete `build-i386`, `build-amd64`, `build-arm64`
   and `sdk/lib/rust/target` (keep `.cache` and `.responses`), then seed i386 first.
@@ -385,11 +387,20 @@ all included), then auto-triage on failure.
 
   `a76,el2,mem` boots green on arm64 as of 2026-10-04. amd64 `mem` sees only
   4 GiB until the roadmap's "amd64 RAM above 4 GiB" bug is fixed.
+- A payload run that hangs leaves the guest's RAM behind (an ELF of ~550 MB under
+  `/mnt/c/temp/vibeos-hang-ram/<worktree>/`; the run's `guest-ram.txt` names it, the
+  newest five are kept). `VIBEOS_CRASH_RAM=1` does the same after a bugcheck, for a
+  crash whose cause is in a structure and not on the serial line. Copy the image and
+  the binaries of that build away before the next build. `VIBEOS_HANG_RAM=0` turns
+  both off, `VIBEOS_HANG_RAM_DIR` moves them.
 - `--tripwire "SPECIALPOOL=Gla5"` arms per-boot kernel debug knobs via QEMU
   fw_cfg (no media rebuild; kernel side `ntoskrnl-rust/src/tripwire.rs`) —
   special pool turns silent pool corruption into an immediate symbolicated
   bugcheck at the corrupting store. The `special-pool` stage says what it did
   not cover. Full recipe: field manual §9.18.
+- `--tripwire "POOLFAIL=Gla4/50"` makes every 50th allocation of pool tag `Gla4` (win32k's
+  regions) fail, from the pool or a paged lookaside list, to see how its owner copes. The
+  serial log counts them: `[POOLFAIL] failure 3, allocation 150`.
 - `--timing` stamps every live-log serial line with elapsed seconds
   (`VIBEOS_SERIAL_TIMESTAMPS=1`, serial_client.py tee — never touches the
   marker-matching buffer) and prints a boot-phase report after the boot:

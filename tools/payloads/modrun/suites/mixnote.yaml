@@ -1,0 +1,15 @@
+# No oracle. On Windows 11 each process has its own mixer volume, so a process hears of its own
+# changes only; here all share the sound card's. Which messages a change sends is Windows 11's.
+# A mixer that is open hears of another process's change; one that was closed does not.
+module: mixnote
+variants:
+  rust: '%SystemRoot%\bin\modrun\mixnote.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/mixnote-{arch}.exe', dest: bin/modrun/mixnote.exe}
+cases:
+  - id: all
+    expect:
+      - 'mute, open: set=0 control=told line=told stray=0'
+      - 'volume, open: set=0 control=told line=told stray=0'
+      - 'volume, closed: set=0 control=silent line=silent stray=0'
+      - 'probe done'

@@ -1,0 +1,26 @@
+# Wine's cabinet conformance suite, run by the apitest sweep runner.
+#
+# cabinet.dll is Rust (cabinet-rust), and it packs through the crate zlib-rs: the suite makes
+# cabinets with FCI, unpacks them with FDI and Extract, and reads damaged ones.
+name: cabinetwinetest
+description: Wine cabinet conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests cabinet && bash tools/payloads/cabinetwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/cabinetwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/cabinetwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/cabinetwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/cabinet/cabinet_winetest.exe
+    dest: bin/cabinet_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

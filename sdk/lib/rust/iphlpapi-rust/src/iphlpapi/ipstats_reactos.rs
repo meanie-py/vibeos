@@ -503,7 +503,7 @@ pub unsafe extern "C" fn getNumRoutes() -> u32 {
     let mut tcpFile: HANDLE = core::ptr::null_mut();
     let mut status: NTSTATUS;
 
-    status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), FILE_READ_DATA);
+    status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), TCP_FILE_QUERY);
     if !NT_SUCCESS(status) {
         return 0;
     }
@@ -550,7 +550,7 @@ pub unsafe extern "C" fn HexDump(Data: PCHAR, Len: DWORD) {
 pub unsafe extern "C" fn getRouteTable() -> *mut RouteTable {
     let total_num_routes = getNumRoutes();
     let mut tcp_file: HANDLE = core::ptr::null_mut();
-    let status = openTcpFile(&mut tcp_file, FILE_READ_DATA);
+    let status = openTcpFile(&mut tcp_file, TCP_FILE_QUERY);
     if !NT_SUCCESS(status) {
         return core::ptr::null_mut();
     }
@@ -616,7 +616,7 @@ pub unsafe extern "C" fn getNumArpEntries() -> u32 {
     let mut IpArpTable: *mut MIB_IPNETROW = core::ptr::null_mut();
     let mut returnSize: u32 = 0;
 
-    status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), FILE_READ_DATA);
+    status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), TCP_FILE_QUERY);
     if !NT_SUCCESS(status) {
         return 0;
     }
@@ -669,7 +669,7 @@ pub unsafe extern "C" fn getArpTable() -> PMIB_IPNETTABLE {
     let mut AdapterArpTable: *mut MIB_IPNETROW;
     let mut CurrIdx: i32 = 0;
 
-    status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), FILE_READ_DATA);
+    status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), TCP_FILE_QUERY);
     if !NT_SUCCESS(status) {
         return core::ptr::null_mut();
     }
@@ -725,7 +725,7 @@ pub unsafe extern "C" fn getArpTable() -> PMIB_IPNETTABLE {
 #[no_mangle]
 pub unsafe extern "C" fn getNumUdpEntries() -> u32 {
     let mut tcpFile: *mut core::ffi::c_void = core::ptr::null_mut();
-    let status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), FILE_READ_DATA);
+    let status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), TCP_FILE_QUERY);
     if !NT_SUCCESS(status) {
         return 0;
     }
@@ -779,7 +779,7 @@ pub unsafe extern "C" fn getUdpTable(Class: usize) -> *mut core::ffi::c_void {
 
     let mut tcpFile: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut status: i32;
-    status = openTcpFile(&mut tcpFile as *mut *mut core::ffi::c_void, FILE_READ_DATA);
+    status = openTcpFile(&mut tcpFile as *mut *mut core::ffi::c_void, TCP_FILE_QUERY);
     if !NT_SUCCESS(status) {
         return core::ptr::null_mut();
     }
@@ -859,7 +859,7 @@ pub unsafe extern "C" fn getNumTcpEntries() -> u32 {
     let mut IpTcpTable: *mut MIB_TCPROW = core::ptr::null_mut();
     let mut returnSize: u32 = 0;
 
-    status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), FILE_READ_DATA);
+    status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), TCP_FILE_QUERY);
     if !NT_SUCCESS(status) {
         return 0;
     }
@@ -914,7 +914,7 @@ pub unsafe extern "C" fn getTcpTable(Class: u32) -> *mut core::ffi::c_void {
 
     totalNumber = getNumTcpEntries();
 
-    status = openTcpFile(&raw mut tcpFile, FILE_READ_DATA);
+    status = openTcpFile(&raw mut tcpFile, TCP_FILE_QUERY);
     if !NT_SUCCESS(status) {
         return core::ptr::null_mut();
     }

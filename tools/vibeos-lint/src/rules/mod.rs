@@ -125,6 +125,7 @@ pub mod safe_probe_deref;
 pub mod doc_sections;
 pub mod orphan_modules;
 pub mod pack_drift;
+pub mod typedef_align;
 pub mod comment_named_literals;
 pub mod const_vs_clang;
 pub mod struct_vs_clang;
@@ -137,6 +138,7 @@ pub mod dropped_prints;
 pub mod dropped_probes;
 pub mod dropped_seh_pairs;
 pub mod extern_static_width;
+pub mod generator_inputs;
 pub mod crt_time_width;
 pub mod nt_version_sync;
 pub mod cpp_secondary_base_cast;
@@ -231,6 +233,7 @@ pub mod lint_rules_accounted;
 pub mod list_walk_cursor_after_loop;
 pub mod marshalgen_audit;
 pub mod mask_vs_c;
+pub mod retired_c_edit;
 pub mod rust_notices;
 pub mod scan_cmake_linked_rust;
 pub mod smoke_markers_pinned;
@@ -316,6 +319,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(generated_manifests_fresh::GeneratedManifestsFresh),
         Box::new(winetest_pairs_fresh::WinetestPairsFresh),
         Box::new(rust_notices::RustNotices),
+        Box::new(retired_c_edit::RetiredCEdit),
         // The GUID data crates are generated from the C `<lib>_c` reference archives
         // (`tools/codegen guid-lib`); hand-kept tables had drifted three ways. A finding is a
         // crate whose defs.rs is not what build-<arch> generates, or a missing archive (cannot
@@ -1070,11 +1074,18 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // counter, cdrom's media-change IOCTL, desk/netapi32/userenv arguments. Baseline: the
         // pool-tag pairs (allocated and freed with the same tag) and the UNRESOLVED names.
         Box::new(call_literal_vs_c::CallLiteralVsC),
+        // A binding generator whose flags come from a C file that is gone: three could not run
+        // when a header change needed them (2026-12-25).
+        Box::new(generator_inputs::GeneratorInputs),
         // A struct the C declares under pshpack that its Rust port lays out unpacked. diskpart read
         // the MBR magic from past the sector (no disk looked partitioned); setuplib's boot sectors
         // shifted every BPB field. Baseline: freeldr's PNP_DOCK_INFO and ACPI_BIOS_DATA, whose
         // field offsets are identical either way (only trailing padding differs).
         Box::new(pack_drift::PackDrift),
+        // A typedef the C aligns (`typedef __ALIGNED(16) struct _FOO`) whose Rust type has no such
+        // `repr(align)`: bindgen drops it. EX_PUSH_LOCK_WAIT_BLOCK, and the 32-bit hang of its
+        // user-mode sibling (2026-12-25).
+        Box::new(typedef_align::TypedefAlign),
         // A hand-written prelude `const` (outside the port's generated blocks) whose value is not
         // what the module's own C compiles to, asked of clang under the TU's real compile command
         // on every built arch, modulo the declared width. The facts seal and `port macros` only

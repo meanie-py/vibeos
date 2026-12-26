@@ -616,6 +616,7 @@ is a lead.
   - The older `upstream-sync-2 @ 4d813f10aaa` (batch 286) is still queued separately at the integrator.
 - **DX spend: $2.3557 total, Haiku only** ($2.35 for the buys, $0.0044 for d3dwine macros, $0.0013 for an accidental d3d11 re-buy of three hand ports). Everything else was hand-ported or replayed from the bank for $0.
 - **Banks:** every DX Rust file is banked at its 11.23 state, whole-module where the file carries hand fixes (d3dwine 32, dxgi 8, d3d11 device.rs, ddraw.rs). Functions 11.23 deleted are archived under `~/vibeos-rust-staging/port/<stem>/removed-upstream-11.23/`.
+- **Before a sync of a module's Rust, list our own commits to it:** `tools/codegen upstream own sdk/lib/rust/<crate>/src`. **After it, run the same with `--base <the commit before the sync>`:** it names each line those commits wrote that the files no longer hold. Put the fix back, or know why it isn't needed (respelled lines are listed too). Two syncs dropped a fix this way and nothing failed: d3d9's check of the texture stage (11.23) and ole32's string terminator (11.19).
 - **After a sync, run** `python3 tools/wine_pin.py residue <module> --rust <crate>/src --base <pre-sync rev>`. It lists the Rust functions the C dropped and the dispatch tables whose order changed; wined3d's CS op table was the case it was built for. It reports 0/0 on all seven modules now.
 - **Next:**
   1. Watch the integrator's verdict. A smoke or link failure on the DX tip is this lane's to fix.

@@ -166,6 +166,10 @@ pub unsafe extern "system" fn CsrInsertThread(
     Process: PCSR_PROCESS,
     Thread: PCSR_THREAD,
 ) -> NTSTATUS {
+    // CsrDestroyProcess has marked its threads or is about to; a new one would stay behind.
+    if ((*Process).Flags & CsrProcessTerminating) != 0 {
+        return STATUS_THREAD_IS_TERMINATING;
+    }
     let mut ThreadInfo: ULONG = 0;
     let Status = NtQueryInformationThread(
         (*Thread).ThreadHandle,
@@ -334,9 +338,12 @@ pub unsafe extern "system" fn CsrCreateRemoteThread(
 
     Status = CsrInsertThread(CsrProcess, CsrThread);
     if Status < 0 {
-        if (*CsrThread).ThreadHandle != hThread {
-            NtClose((*CsrThread).ThreadHandle);
+        UnProtectHandle(ThreadHandle);
+        if ThreadHandle != hThread {
+            NtClose(ThreadHandle);
         }
+        // The thread's reference; CsrUnlockProcess drops the one from the lookup.
+        CsrLockedDereferenceProcess(CsrProcess);
         CsrUnlockProcess(CsrProcess);
         CsrDeallocateThread(CsrThread);
         return Status;
@@ -400,6 +407,8 @@ pub unsafe extern "system" fn CsrCreateThread(
 
     Status = CsrInsertThread(CsrProcess, CsrThread);
     if Status < 0 {
+        // The handle stays the caller's, who closes it.
+        UnProtectHandle(hThread);
         CsrUnlockProcess(CsrProcess);
         CsrDeallocateThread(CsrThread);
         return Status;

@@ -20,6 +20,7 @@ pub mod wdmaud_drv {
     pub mod wdmaud;
     pub mod mixer;
     pub mod mmixer;
+    pub mod notices;
     pub mod legacy;
 }
 

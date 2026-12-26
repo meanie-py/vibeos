@@ -344,7 +344,7 @@ fn delete_runs(f: &Fleet, root: &Path, delete: &[(PathBuf, u64)]) -> Option<(u64
     Some((freed, failures))
 }
 
-/// The disk images of kept installs that passed (`run_retention::install_images`), under the
+/// The disk images of kept runs that passed (`run_retention::run_images`), under the
 /// same guards as `delete_runs`.
 fn delete_images(f: &Fleet, root: &Path, runs: &[(PathBuf, u64)]) -> Option<(u64, usize)> {
     let (mut freed, mut failures) = (0u64, 0usize);
@@ -358,7 +358,7 @@ fn delete_images(f: &Fleet, root: &Path, runs: &[(PathBuf, u64)]) -> Option<(u64
             println!("  FAILED {}: not a run dir directly under {}", run.display(), root.display());
             continue;
         }
-        let (bytes, failed) = vibeos_build::run_retention::retire_install_images(run);
+        let (bytes, failed) = vibeos_build::run_retention::retire_images(run);
         freed += bytes;
         failures += failed.len();
         for line in failed {
@@ -368,11 +368,69 @@ fn delete_images(f: &Fleet, root: &Path, runs: &[(PathBuf, u64)]) -> Option<(u64
     Some((freed, failures))
 }
 
-/// `prune --runs`: CLI run dirs past the retention window, and the disk images of passed
-/// installs after half a day.
+/// Packs the request records of finished builds (`condense_records`), under the same guards.
+fn pack_records(f: &Fleet, root: &Path, dirs: &[(PathBuf, u64)]) -> Option<(u64, usize)> {
+    let (mut freed, mut failures) = (0u64, 0usize);
+    for (d, _) in dirs {
+        if f.kill_switch() {
+            println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
+            return None;
+        }
+        let packed = if d.starts_with(root) && resolve(d) == resolve(root).join(d.strip_prefix(root).unwrap_or(d)) {
+            crate::condense_records::condense(d)
+        } else {
+            Err(std::io::Error::other(format!("not under {}", root.display())))
+        };
+        match packed {
+            Ok(bytes) => freed += bytes,
+            Err(e) => {
+                failures += 1;
+                println!("  FAILED {}: {e}", d.display());
+            }
+        }
+    }
+    Some((freed, failures))
+}
+
+/// Where the notes are whose runs stay: this tree's docs with the roadmap, the expected results of
+/// tests and payloads (they name the Windows 11 run they come from), and what the lanes keep.
+fn notes(f: &Fleet) -> Vec<PathBuf> {
+    let home = PathBuf::from(f.env.get("HOME").cloned().unwrap_or_default());
+    let in_repo = ["docs", "tools/payloads", "tools/conformance-baseline"].map(|d| f.repo.join(d));
+    in_repo.into_iter().chain([home.join("vibeos-rust-staging")]).collect()
+}
+
+/// Command outputs and test folders from the plan, each of which must stand directly in `parent`.
+fn delete_scraps(f: &Fleet, parent: &Path, dirs: &[(PathBuf, u64)]) -> Option<(u64, usize)> {
+    let (mut freed, mut failures) = (0u64, 0usize);
+    for (d, size) in dirs {
+        if f.kill_switch() {
+            println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
+            return None;
+        }
+        // Tests make folders read-only, which a plain removal stops at.
+        let removed = if d.is_symlink() || d.parent() != Some(parent) {
+            Err(std::io::Error::other(format!("not a folder directly under {}", parent.display())))
+        } else {
+            crate::tooling::writable(d).and_then(|()| std::fs::remove_dir_all(d))
+        };
+        match removed {
+            Ok(()) => freed += size,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                failures += 1;
+                println!("  FAILED {}: {e}", d.display());
+            }
+        }
+    }
+    Some((freed, failures))
+}
+
+/// `prune --runs`: CLI run dirs past the retention window, the disk images of passed runs
+/// after half a day, and what single commands and our tests left behind.
 fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     let root = runs_root(f);
-    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days})) {
+    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days, "scraps": true, "named_in": notes(f)})) {
         Ok(p) => p,
         Err(e) => {
             println!("PRUNE_REFUSED: {}", e.message);
@@ -389,8 +447,33 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     println!("  {mark} {}  {:5} runs", fmt_size(delete.iter().map(|(_, s)| s).sum()), delete.len());
     let images = planned(&plan, "images");
     if !images.is_empty() {
-        println!("  {mark} {}  {:5} passed installs' disk images (their logs stay)", fmt_size(images.iter().map(|(_, s)| s).sum()), images.len());
+        println!("  {mark} {}  {:5} passed runs' disk images (their logs stay)", fmt_size(images.iter().map(|(_, s)| s).sum()), images.len());
     }
+    let (commands, temps, logs) = (planned(&plan, "commands"), planned(&plan, "temps"), planned(&plan, "logs"));
+    let records = planned(&plan, "records");
+    let sum = |l: &[(PathBuf, u64)]| fmt_size(l.iter().map(|(_, s)| s).sum());
+    if !records.is_empty() {
+        println!("  {} {}  {:5} finished builds' request records, into one packed file each", if apply { "PACK  " } else { "would pack" }, sum(&records), records.len());
+    }
+    if !commands.is_empty() {
+        println!("  {mark} {}  {:5} outputs of commands outside a run (passed 3 days, others 14)", sum(&commands), commands.len());
+    }
+    if !temps.is_empty() {
+        println!("  {mark} {}  {:5} temp folders of our tests, a day old and in nobody's use", sum(&temps), temps.len());
+    }
+    for (log, size) in &logs {
+        println!("  {} {}  {} (kept once, as .previous)", if apply { "ROTATE" } else { "would rotate" }, fmt_size(*size), log.display());
+    }
+    let list = root.join(if apply { "prune-runs-applied.txt" } else { "prune-runs-planned.txt" });
+    let lines: String = [("run", &delete), ("images", &images), ("command", &commands), ("test folder", &temps), ("log", &logs), ("pack", &records)]
+        .iter()
+        .flat_map(|(what, l)| l.iter().map(move |(p, size)| format!("{what}\t{size}\t{}\n", p.display())))
+        .collect();
+    if let Err(e) = std::fs::write(&list, lines) {
+        println!("PRUNE_REFUSED: cannot write the list: {}", py_oserror(&e, &list));
+        return Ok(2);
+    }
+    println!("  list   {}", list.display());
     if !apply {
         println!("\n  → re-run with --apply to delete.");
         return Ok(0);
@@ -401,8 +484,30 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     let Some((image_bytes, image_failures)) = delete_images(f, &root, &images) else {
         return Ok(2);
     };
-    println!("\n  freed {} ({} runs, the disk images of {} more).", fmt_size(freed + image_bytes), delete.len() - failures, images.len());
-    Ok(u8::from(failures + image_failures > 0))
+    let Some((command_bytes, command_failures)) = delete_scraps(f, &root.join("gate-commands/commands"), &commands) else {
+        return Ok(2);
+    };
+    let tmp = PathBuf::from(plan["tmp"].as_str().unwrap_or("/tmp"));
+    let Some((temp_bytes, temp_failures)) = delete_scraps(f, &tmp, &temps) else {
+        return Ok(2);
+    };
+    let Some((record_bytes, record_failures)) = pack_records(f, &root, &records) else {
+        return Ok(2);
+    };
+    let (mut log_bytes, mut log_failures) = (0, 0);
+    for (log, _) in &logs {
+        match vibeos_build::run_retention::rotate_command_log(log) {
+            Ok(bytes) => log_bytes += bytes,
+            Err(e) => {
+                log_failures += 1;
+                println!("  FAILED {}: {}", log.display(), py_oserror(&e, log));
+            }
+        }
+    }
+    println!("\n  freed {} ({} runs, the disk images of {} more, {} command outputs, {} test folders, {} builds' records packed).",
+        fmt_size(freed + image_bytes + command_bytes + temp_bytes + record_bytes + log_bytes), delete.len() - failures, images.len(),
+        commands.len() - command_failures, temps.len() - temp_failures, records.len() - record_failures);
+    Ok(u8::from(failures + image_failures + command_failures + temp_failures + record_failures + log_failures > 0))
 }
 
 /// The trim plan of every worktree that has one, and how many could not be planned. A tree
@@ -494,11 +599,15 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     let (mut old_runs, mut old_images) = (Vec::new(), Vec::new());
     let runs_dir = runs_root(f);
     if only.is_empty() {
-        if let Ok(plan) = prune_op(f.repo, "runs_plan", json!({"root": runs_dir, "now": now(), "max_age_days": null})) {
+        let plan = prune_op(f.repo, "runs_plan", json!({"root": runs_dir, "now": now(), "max_age_days": null, "named_in": notes(f)}));
+        if let Err(e) = &plan {
+            println!("  no CLI run goes: {e}");
+        }
+        if let Ok(plan) = plan {
             old_runs = runs_delete(&plan);
             old_images = planned(&plan, "images");
             if !old_images.is_empty() {
-                println!("  {}  {}  (disk images of {} passed installs)", fmt_size(old_images.iter().map(|(_, s)| s).sum()),
+                println!("  {}  {}  (disk images of {} passed runs)", fmt_size(old_images.iter().map(|(_, s)| s).sum()),
                     runs_dir.display(), old_images.len());
             }
             if !old_runs.is_empty() {
@@ -635,8 +744,6 @@ fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<
     println!("  left out: {}", if skip.is_empty() { "no worktree".into() } else { skip.iter().map(|w| name(w)).collect::<Vec<_>>().join(", ") });
     let runs = PathBuf::from(f.env.get("VIBEOS_ARTIFACT_ROOT").map_or("/tmp/vibeos-cli", String::as_str));
     std::fs::create_dir_all(&runs)?;
-    let at = runs.join("share-blocks.jsonl");
-    let mut log = std::io::BufWriter::new(std::fs::File::create(&at)?);
     let free = vibeos_build::diskspace::free_bytes(f.repo)?;
     let brake = share_brake(runs.clone());
     if apply {
@@ -644,7 +751,9 @@ fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<
             return Err(refused(format!("{why}; --share works between two gates")));
         }
     }
-    let r = sb::run(&roots, sb::Options { skip: &skip, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log) })?;
+    let at = if apply { list_of_this_run(&runs)? } else { runs.join("share-blocks.jsonl") };
+    let mut log = std::io::BufWriter::new(std::fs::File::create(&at)?);
+    let r = sb::run(&roots, sb::Options { skip: &skip, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log), memory: Some((&runs.join("share-blocks.hashes"), !only.is_empty())) })?;
     std::io::Write::flush(&mut log)?;
     println!("\n  file size              files   would share       freed");
     for (i, c) in r.classes.iter().enumerate().filter(|(_, c)| c.files > 0) {
@@ -661,8 +770,8 @@ fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<
         println!("  {place:<24}{:>12}", fmt_size(*bytes).trim());
     }
     println!("\n  total {}; those files lie in {} pieces, {} once shared", fmt_size(r.total()).trim(), r.pieces.0, r.pieces.1);
-    println!("  read {} of files with a twin and {} of files without (a next pass reads only the latter)",
-        fmt_size(r.read_matched).trim(), fmt_size(r.read_unmatched).trim());
+    println!("  compared {} of files with a twin and {} without; read {} of it, the rest was known from an earlier run",
+        fmt_size(r.read_matched).trim(), fmt_size(r.read_unmatched).trim(), fmt_size(r.read).trim());
     println!("  took {:.0} s to list, {:.0} s for the block maps, {:.0} s to read, {:.0} s to share", r.walk_s, r.maps_s, r.read_s, r.share_s);
     if r.unreadable > 0 {
         println!("  {} files left out: not readable, or not on the disk yet", r.unreadable);
@@ -674,9 +783,26 @@ fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<
         let now = vibeos_build::diskspace::free_bytes(f.repo)?;
         println!("  shared {}; {} files left alone because they had changed; free space {} -> {}",
             fmt_size(r.shared).trim(), r.refused, fmt_size(free).trim(), fmt_size(now).trim());
+        println!("  read {} of the shared files again: {} as before, {} changed by somebody else meanwhile, {} WRONG",
+            r.checked + r.changed + r.wrong.len() as u64, r.checked, r.changed, r.wrong.len());
     }
     println!("  every group of identical files: {}", at.display());
-    Ok(0)
+    Ok(u8::from(!r.wrong.is_empty()))
+}
+/// Each sharing run keeps its list, to show afterwards which files it touched; the next one
+/// used to overwrite it. The four newest stay.
+fn list_of_this_run(runs: &Path) -> Result<PathBuf> {
+    const KEPT: usize = 4;
+    let mut lists: Vec<PathBuf> = std::fs::read_dir(runs)?
+        .filter_map(|e| Some(e.ok()?.path()))
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("share-blocks-") && n.ends_with(".jsonl")))
+        .collect();
+    lists.sort();
+    for old in lists.iter().rev().skip(KEPT - 1) {
+        std::fs::remove_file(old)?;
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    Ok(runs.join(format!("share-blocks-{now}.jsonl")))
 }
 /// Before each group of files to share: waits for a calm host, or says why to stop. Sharing
 /// reads both files again, and builds come first. The fleet's usual load is about 1.3 per CPU,
@@ -959,6 +1085,19 @@ mod tests {
         assert_eq!(plans.iter().map(|(p, _)| p).collect::<Vec<_>>(), [&good]);
         assert_eq!(unreadable, 1, "a removed worktree is not a failure");
     }
+    #[test]
+    fn each_sharing_run_keeps_its_list() {
+        let t = tempfile::tempdir().unwrap();
+        for n in ["share-blocks.jsonl", "share-blocks.hashes", "share-blocks-1000000000001.jsonl", "share-blocks-1000000000002.jsonl", "share-blocks-1000000000003.jsonl", "share-blocks-1000000000004.jsonl"] {
+            std::fs::write(t.path().join(n), "").unwrap();
+        }
+        let new = list_of_this_run(t.path()).unwrap();
+        assert!(!new.exists() && new > t.path().join("share-blocks-1000000000004.jsonl"));
+        let mut left: Vec<_> = std::fs::read_dir(t.path()).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(left, ["share-blocks-1000000000002.jsonl", "share-blocks-1000000000003.jsonl", "share-blocks-1000000000004.jsonl", "share-blocks.hashes", "share-blocks.jsonl"]);
+    }
+
     #[test]
     fn exclude_keeps_a_tree_out_and_a_misspelt_name_stops_the_run() {
         let fleet: Vec<PathBuf> = ["vibeos", "vibeos-gicv3", "vibeos-fex"].iter().map(|n| PathBuf::from("/w").join(n)).collect();

@@ -37,6 +37,60 @@ unsafe fn ASSERT_IRQL_EQUAL(Irql: KIRQL) {
 
 const USBSTOR_FDO_FLAGS_IRP_LIST_FREEZE: u32 = 0x00000002;
 
+use ntkrnl_sys::ddk::{
+    IoAcquireRemoveLockEx, IoInitializeRemoveLockEx, IoReleaseRemoveLockAndWaitEx,
+    IoReleaseRemoveLockEx, KeRemoveEntryDeviceQueue, IO_REMOVE_LOCK_COMMON_BLOCK, PIO_REMOVE_LOCK,
+};
+
+const SRB_STATUS_NO_DEVICE: UCHAR = 0x08;
+const STATUS_DEVICE_DOES_NOT_EXIST: NTSTATUS = 0xC00000C0u32 as NTSTATUS;
+
+/// What an FDO's device extension really holds: the C's structure, and the remove lock that
+/// the C lacks ("FIXME: wait for devices finished processing").
+///
+/// USBSTOR_QueueAddIrp takes a hold for each request. It is given back after the last use of
+/// the FDO on the request's behalf, which comes AFTER the request is complete: starting the
+/// next one, or the reset work item, which takes the hold over from the request that failed.
+/// USBSTOR_FdoHandleRemoveDevice waits until there are none.
+#[repr(C)]
+pub struct FdoStorage {
+    Extension: FDO_DEVICE_EXTENSION,
+    RemoveLock: IO_REMOVE_LOCK_COMMON_BLOCK,
+}
+
+const REMOVE_LOCK_SIZE: ULONG = core::mem::size_of::<IO_REMOVE_LOCK_COMMON_BLOCK>() as ULONG;
+
+unsafe fn remove_lock(Fdo: PDEVICE_OBJECT) -> PIO_REMOVE_LOCK {
+    (&raw mut (*((*Fdo).DeviceExtension as *mut FdoStorage)).RemoveLock).cast()
+}
+
+pub unsafe fn hold_initialize(Fdo: PDEVICE_OBJECT) {
+    IoInitializeRemoveLockEx(remove_lock(Fdo), 0, 0, 0, REMOVE_LOCK_SIZE);
+}
+
+/// False once the FDO is being removed.
+unsafe fn hold_acquire(Fdo: PDEVICE_OBJECT) -> bool {
+    IoAcquireRemoveLockEx(
+        remove_lock(Fdo),
+        core::ptr::null_mut(),
+        c"".as_ptr(),
+        0,
+        REMOVE_LOCK_SIZE,
+    ) >= 0
+}
+
+/// The FDO may be gone when this returns.
+pub unsafe fn hold_release(Fdo: PDEVICE_OBJECT) {
+    IoReleaseRemoveLockEx(remove_lock(Fdo), core::ptr::null_mut(), REMOVE_LOCK_SIZE);
+}
+
+/// Refuse new requests, and wait until every hold has been given back.
+pub unsafe fn hold_wait(Fdo: PDEVICE_OBJECT) {
+    if hold_acquire(Fdo) {
+        IoReleaseRemoveLockAndWaitEx(remove_lock(Fdo), core::ptr::null_mut(), REMOVE_LOCK_SIZE);
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn USBSTOR_QueueInitialize(mut FDODeviceExtension: PFDO_DEVICE_EXTENSION) {
     if (*FDODeviceExtension).Common.IsFDO == 0 {
@@ -58,11 +112,17 @@ pub unsafe extern "C" fn USBSTOR_QueueInitialize(mut FDODeviceExtension: PFDO_DE
     );
 }
 
+/// The FDO whose queue a request is in. IoCancelIrp hands a cancel routine the device object of
+/// the request's current stack location, which is the disk's PDO; the queue, its count and the
+/// hold are the FDO's. Diverges from the C, which takes the argument for the FDO.
+unsafe fn fdo_of(Irp: PIRP) -> PDEVICE_OBJECT {
+    let Pdo = (*IoGetCurrentIrpStackLocation(Irp)).DeviceObject;
+    (*((*Pdo).DeviceExtension as PPDO_DEVICE_EXTENSION)).LowerDeviceObject
+}
+
 #[no_mangle]
-pub unsafe extern "system" fn USBSTOR_CancelIo(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-) {
+pub unsafe extern "system" fn USBSTOR_CancelIo(_DeviceObject: PDEVICE_OBJECT, Irp: PIRP) {
+    let DeviceObject = fdo_of(Irp);
     let mut FDODeviceExtension: PFDO_DEVICE_EXTENSION;
 
     FDODeviceExtension = (*DeviceObject).DeviceExtension as PFDO_DEVICE_EXTENSION;
@@ -87,19 +147,31 @@ pub unsafe extern "system" fn USBSTOR_CancelIo(
     } else {
     };
 
+    // Diverges from the C, which completes the request whether or not it is in the device
+    // queue, and leaves it there. If it isn't, it is on its way into or out of the queue, and
+    // USBSTOR_StartIo, which looks at Irp->Cancel, completes it. The cancel lock is held for
+    // every step in or out of that queue.
+    let was_waiting = KeRemoveEntryDeviceQueue(
+        &raw mut (*DeviceObject).DeviceQueue,
+        &raw mut (*Irp).Tail.Overlay.__bindgen_anon_1.DeviceQueueEntry,
+    ) != 0;
     IoReleaseCancelSpinLock((*Irp).CancelIrql);
+    if !was_waiting {
+        return;
+    }
     (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
 
     USBSTOR_QueueTerminateRequest(DeviceObject, Irp);
     IoCompleteRequest(Irp, IO_NO_INCREMENT as CCHAR);
 
-    // USBSTOR_StartIo clears this cancel routine on entry, so the request was still
-    // waiting in the device queue: it never held the StartIo slot.
+    // It was still waiting in the device queue: it never held the StartIo slot.
     queue_next_request(DeviceObject, false);
+    hold_release(DeviceObject);
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn USBSTOR_Cancel(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) {
+pub unsafe extern "system" fn USBSTOR_Cancel(_DeviceObject: PDEVICE_OBJECT, Irp: PIRP) {
+    let DeviceObject = fdo_of(Irp);
     let mut FDODeviceExtension: PFDO_DEVICE_EXTENSION;
 
     FDODeviceExtension = (*DeviceObject).DeviceExtension as PFDO_DEVICE_EXTENSION;
@@ -118,7 +190,10 @@ pub unsafe extern "system" fn USBSTOR_Cancel(DeviceObject: PDEVICE_OBJECT, Irp: 
 
     // This request was waiting on the IrpList, never in the StartIo slot.
     queue_next_request(DeviceObject, false);
+    hold_release(DeviceObject);
 }
+/// Nonzero: the caller has nothing left to do (the request waits on the list, or is already
+/// complete). Zero: the caller starts it.
 #[no_mangle]
 pub unsafe extern "C" fn USBSTOR_QueueAddIrp(
     DeviceObject: PDEVICE_OBJECT,
@@ -137,6 +212,15 @@ pub unsafe extern "C" fn USBSTOR_QueueAddIrp(
 
     IoMarkIrpPending(Irp);
 
+    if !hold_acquire(DeviceObject) {
+        (*Request).SrbStatus = SRB_STATUS_NO_DEVICE;
+        (*Request).DataTransferLength = 0;
+        (*Irp).IoStatus.Information = 0;
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_DEVICE_DOES_NOT_EXIST;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT as CCHAR);
+        return 1;
+    }
+
     // Diverges from the C, which links the IRP onto IrpListHead, drops IrpListLock, and only
     // THEN takes the cancel lock and sets USBSTOR_Cancel. On SMP the active SRB can complete on
     // another CPU inside that gap: USBSTOR_QueueNextRequest pops this IRP, starts it, and it
@@ -146,6 +230,14 @@ pub unsafe extern "C" fn USBSTOR_QueueAddIrp(
     // re-split so a free block's LIST_ENTRY sat at IRP+0x60. Here the cancel routine is set,
     // and ActiveSrb claimed, BEFORE the IRP is visible to anyone, under both locks, in the
     // order USBSTOR_Cancel takes them (cancel lock, then IrpListLock).
+    // USBSTOR_CancelIo asks whether the request is in the device queue. Not yet.
+    (*Irp)
+        .Tail
+        .Overlay
+        .__bindgen_anon_1
+        .DeviceQueueEntry
+        .Inserted = 0;
+
     IoAcquireCancelSpinLock(core::ptr::addr_of_mut!((*Irp).CancelIrql));
     KeAcquireSpinLockAtDpcLevel(core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK);
 
@@ -179,10 +271,13 @@ pub unsafe extern "C" fn USBSTOR_QueueAddIrp(
 
     // check if the irp has already been cancelled (the routine takes IrpListLock itself and
     // releases the cancel lock we still hold)
-    if (*Irp).Cancel as i32 != 0 && OldDriverCancel.is_none() {
-        // cancel irp
-        (*Irp).CancelRoutine.expect("non-null function pointer")(DeviceObject, Irp);
-        return 0;
+    if SrbProcessing != 0 && (*Irp).Cancel != 0 && OldDriverCancel.is_none() {
+        // cancel irp. Diverges from the C, which returns FALSE here, and the caller then
+        // starts the request that the cancel routine has completed. A request that is not on
+        // the list is started, and USBSTOR_StartIo completes it.
+        IoSetCancelRoutine(Irp, None);
+        USBSTOR_Cancel(DeviceObject, Irp);
+        return 1;
     }
 
     IoReleaseCancelSpinLock((*Irp).CancelIrql);
@@ -198,16 +293,53 @@ pub unsafe extern "C" fn USBSTOR_RemoveIrp(DeviceObject: PDEVICE_OBJECT) -> PIRP
 
     FDODeviceExtension = (*DeviceObject).DeviceExtension as PFDO_DEVICE_EXTENSION;
 
-    with_token::<AtMostDispatch, _>(|mut run| {
-        run.with_spin_lock((&raw mut (*FDODeviceExtension).IrpListLock).cast(), || {
-            let head = &raw mut (*FDODeviceExtension).IrpListHead;
-            if IsListEmpty(head) {
-                return core::ptr::null_mut();
-            }
-            let entry = RemoveHeadList(head);
-            entry.wrapping_byte_sub(core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry)).cast::<IRP>()
-        })
-    })
+    with_queue_locked(FDODeviceExtension, || pop_first(FDODeviceExtension))
+}
+
+/// Run `f` under the cancel lock and IrpListLock, in the order USBSTOR_Cancel takes them.
+unsafe fn with_queue_locked<R>(
+    FDODeviceExtension: PFDO_DEVICE_EXTENSION,
+    f: impl FnOnce() -> R,
+) -> R {
+    let mut OldLevel: KIRQL = 0;
+    IoAcquireCancelSpinLock(&raw mut OldLevel);
+    KeAcquireSpinLockAtDpcLevel(
+        core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK
+    );
+    let result = f();
+    KeReleaseSpinLockFromDpcLevel(
+        core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK
+    );
+    IoReleaseCancelSpinLock(OldLevel);
+    result
+}
+
+/// Take the first request off the list, or null.
+/// Diverges from the C, which leaves USBSTOR_Cancel set on a request that is no longer on the
+/// list; that routine unlinks it. IoStartPacket sets the next cancel routine, and
+/// USBSTOR_StartIo looks at Irp->Cancel for a cancel that comes in between.
+unsafe fn pop_first(FDODeviceExtension: PFDO_DEVICE_EXTENSION) -> PIRP {
+    // nolint: unlocked-list-pop IrpListHead: both callers run it inside with_queue_locked
+    let head = &raw mut (*FDODeviceExtension).IrpListHead;
+    if IsListEmpty(head) {
+        return core::ptr::null_mut();
+    }
+    let entry = RemoveHeadList(head);
+    let Irp = entry
+        .wrapping_byte_sub(core::mem::offset_of!(
+            IRP,
+            Tail.Overlay.__bindgen_anon_2.ListEntry
+        ))
+        .cast::<IRP>();
+    IoSetCancelRoutine(Irp, None);
+    Irp
+}
+
+unsafe fn request_of(Irp: PIRP) -> PSCSI_REQUEST_BLOCK {
+    (*IoGetCurrentIrpStackLocation(Irp))
+        .Parameters
+        .Others
+        .Argument1 as PSCSI_REQUEST_BLOCK
 }
 #[no_mangle]
 pub unsafe extern "C" fn USBSTOR_QueueWaitForPendingRequests(DeviceObject: PDEVICE_OBJECT) {
@@ -272,9 +404,6 @@ pub unsafe extern "C" fn USBSTOR_QueueNextRequest(DeviceObject: PDEVICE_OBJECT) 
 
 unsafe fn queue_next_request(DeviceObject: PDEVICE_OBJECT, retired_slot_owner: bool) {
     let mut FDODeviceExtension: PFDO_DEVICE_EXTENSION;
-    let Irp: PIRP;
-    let IoStack: PIO_STACK_LOCATION;
-    let Request: PSCSI_REQUEST_BLOCK;
 
     FDODeviceExtension = (*DeviceObject).DeviceExtension as PFDO_DEVICE_EXTENSION;
     // ASSERT(FDODeviceExtension->Common.IsFDO);
@@ -295,30 +424,40 @@ unsafe fn queue_next_request(DeviceObject: PDEVICE_OBJECT, retired_slot_owner: b
     // the IRP whose SRB is ActiveSrb, IrpPendingCount = 1 + the IrpList. Releasing the
     // slot starts the claimant if it is already queued; if it has not reached
     // IoStartPacket yet, that call now finds the queue idle and starts it itself.
-    if !(*FDODeviceExtension).ActiveSrb.is_null() {
+    //
+    // The look at ActiveSrb and the claim are one step under the lock; the C takes the lock
+    // for the list alone, and two callers can each find ActiveSrb free and start a request.
+    let next = with_queue_locked(FDODeviceExtension, || {
+        if !(*FDODeviceExtension).ActiveSrb.is_null() {
+            return None;
+        }
+        let Irp = pop_first(FDODeviceExtension);
+        if !Irp.is_null() {
+            (*FDODeviceExtension).ActiveSrb = request_of(Irp);
+        }
+        Some(Irp)
+    });
+
+    let Some(Irp) = next else {
         // A cancel routine retires a request that never held the slot, and ActiveSrb
         // may be RUNNING in it: releasing the slot there would start a second command.
         if retired_slot_owner {
             IoStartNextPacket(DeviceObject, TRUE as BOOLEAN);
         }
         return;
-    }
-
-    // remove first irp from list
-    Irp = USBSTOR_RemoveIrp(DeviceObject);
+    };
 
     // is there an irp pending
     if Irp.is_null() {
         // no work to do
-        IoStartNextPacket(DeviceObject, TRUE as BOOLEAN);
+        if retired_slot_owner {
+            IoStartNextPacket(DeviceObject, TRUE as BOOLEAN);
+        }
         return;
     }
 
-    IoStack = IoGetCurrentIrpStackLocation(Irp);
-    Request = (*IoStack).Parameters.Others.Argument1 as PSCSI_REQUEST_BLOCK;
+    let Request = request_of(Irp);
     // ASSERT(Request);
-
-    (*FDODeviceExtension).ActiveSrb = Request;
 
     // start next packet
     IoStartPacket(
@@ -327,14 +466,15 @@ unsafe fn queue_next_request(DeviceObject: PDEVICE_OBJECT, retired_slot_owner: b
         (*Request).__bindgen_anon_1.QueueSortKey.as_mut() as *mut ULONG,
         core::mem::transmute::<unsafe extern "system" fn(PDEVICE_OBJECT, PIRP), PDRIVER_CANCEL>(USBSTOR_CancelIo),
     );
-    IoStartNextPacket(DeviceObject, TRUE as BOOLEAN);
+    // Otherwise the slot is somebody else's, who releases it, or was free, and the request
+    // above has it now.
+    if retired_slot_owner {
+        IoStartNextPacket(DeviceObject, TRUE as BOOLEAN);
+    }
 }
 #[no_mangle]
 pub unsafe extern "C" fn USBSTOR_QueueRelease(DeviceObject: PDEVICE_OBJECT) {
     let mut FDODeviceExtension: PFDO_DEVICE_EXTENSION;
-    let mut Irp: PIRP;
-    let mut IoStack: PIO_STACK_LOCATION;
-    let mut Request: PSCSI_REQUEST_BLOCK;
 
     FDODeviceExtension = (*DeviceObject).DeviceExtension as PFDO_DEVICE_EXTENSION;
     if (*FDODeviceExtension).Common.IsFDO == 0 {
@@ -354,29 +494,14 @@ pub unsafe extern "C" fn USBSTOR_QueueRelease(DeviceObject: PDEVICE_OBJECT) {
         })
     });
 
-    // grab newest irp
-    Irp = USBSTOR_RemoveIrp(DeviceObject);
-
-    if Irp.is_null() {
-        return;
-    }
-
-    IoStack = IoGetCurrentIrpStackLocation(Irp);
-    Request = (*IoStack).Parameters.Others.Argument1 as PSCSI_REQUEST_BLOCK;
-
-    IoStartPacket(
-        DeviceObject,
-        Irp,
-        (*Request).__bindgen_anon_1.QueueSortKey.as_mut() as *mut ULONG,
-        core::mem::transmute::<unsafe extern "system" fn(PDEVICE_OBJECT, PIRP), PDRIVER_CANCEL>(USBSTOR_CancelIo),
-    );
+    // Diverges from the C, which starts the first waiting request here without making it
+    // ActiveSrb, even while another one runs.
+    queue_next_request(DeviceObject, false);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn USBSTOR_StartIo(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) {
     const USBSTOR_FDO_FLAGS_DEVICE_RESETTING: ULONG = 0x1;
-    const SRB_STATUS_NO_DEVICE: UCHAR = 0x08;
-    const STATUS_DEVICE_DOES_NOT_EXIST: NTSTATUS = 0xC00000C0u32 as NTSTATUS;
 
     let mut IoStack: PIO_STACK_LOCATION;
     let mut Request: PSCSI_REQUEST_BLOCK;
@@ -401,6 +526,7 @@ pub unsafe extern "system" fn USBSTOR_StartIo(DeviceObject: PDEVICE_OBJECT, Irp:
         USBSTOR_QueueTerminateRequest(DeviceObject, Irp);
         IoCompleteRequest(Irp, IO_NO_INCREMENT as CCHAR);
         USBSTOR_QueueNextRequest(DeviceObject);
+        hold_release(DeviceObject);
         return;
     }
 
@@ -432,6 +558,7 @@ pub unsafe extern "system" fn USBSTOR_StartIo(DeviceObject: PDEVICE_OBJECT, Irp:
         USBSTOR_QueueTerminateRequest(DeviceObject, Irp);
         IoCompleteRequest(Irp, IO_NO_INCREMENT as CCHAR);
         USBSTOR_QueueNextRequest(DeviceObject);
+        hold_release(DeviceObject);
         return;
     }
 

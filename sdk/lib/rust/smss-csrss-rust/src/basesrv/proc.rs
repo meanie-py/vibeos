@@ -282,6 +282,9 @@ pub unsafe extern "system" fn BaseSrvCreateThread(
             &mut CreateThreadRequest.ClientId,
             1u8,
         );
+        if Status < 0 {
+            NtClose(ThreadHandle);
+        }
     }
 
     // Unlock the process and return

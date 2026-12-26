@@ -1,0 +1,8 @@
+[package]
+name = "fsrtl-mcb-test-kernel"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "ntkrnl_sys"

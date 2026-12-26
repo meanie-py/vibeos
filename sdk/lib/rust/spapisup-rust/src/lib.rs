@@ -12,6 +12,9 @@
 #![allow(unused_assignments, static_mut_refs)]
 #![allow(clippy::all)]
 
+// Called by its C names only, so named here to have it linked.
+extern crate libz_rs_sys;
+
 pub mod types; // bindgen island, per arch (gen_driver_types.sh spapisup)
 #[macro_use]
 pub mod prelude;

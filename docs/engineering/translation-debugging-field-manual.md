@@ -1452,6 +1452,16 @@ winetest timed out under the Rust AND the C advpack, because both build their te
 through it). `scan_list_walk_freed_step` (`vibeos-cli check`) flags a top-level call to a
 `*free*` function on the node itself, followed by that step.
 
+### A C `switch` without `default` translated with `_ => return` drops everything it didn't name
+**Symptom:** a program that lets the console read its line (`set /p`, `getchar`, `sort`) shows nothing typed and never
+gets the line, while cmd's own prompt works, because cmd edits its line itself. **Cause:** `LineInputKeyDown` handles
+arrows and function keys in a `switch` whose cases all return; letters and Enter match no case and go on to the code
+below. The Rust `match` had to name the rest and said `_ => return`. **Fix:** `_ => {}`. When a `match` arm for "the
+rest" leaves the function, look for the `default:` in the C. **Search:** compare the count of returning `_` arms with
+the C's `default` labels per function; on 2026-12-26 this was the only case among the functions with the same name in
+both. **Witness:** modrun's `lineinput` suite. **Why it lasted seven months:**
+no test let the console read a line (con32 turns line mode off, ucrtdiff redirects stdin).
+
 ### Loop lowering that changes the loop: switch `break` leaves the loop, `for` lost its step
 - **A switch `break` that now leaves the loop.** Symptom: a loop over a list/array stops after
   the first element of one kind (mf's session_check_topology leaked one node reference per
@@ -9349,6 +9359,13 @@ a short cycle of the **same 3-5 return addresses** *is* the bug. Symbolicate wit
 `tfstack` return addresses above it; look for the repeating cycle there. Builds before 2026-12-22
 faulted on that read instead: a `0x50` in `KeBugCheckWithTf` right after the `0x7F` is the reporter.
 
+### A crash at a null pointer once memory runs out
+Look above it for `[POOL] no room`: a caller used an allocation that failed. Don't fill the memory
+again to get back there. Find the tag of the missing object and boot with
+`--tripwire "POOLFAIL=<tag>/<n>"`: every n-th allocation of that tag fails, and the log says which.
+Which caller gets the failure can still differ between boots with several threads; vary n to
+reach more of them. Must-succeed requests and nonpaged lookaside lists' cached blocks never fail.
+
 ### Wild control transfer INTO a mapped DATA view `[§9.17]`
 A rare amd64 post-marker `0x50` whose PC is in a driver region but **symbolicates to garbage**
 means the boot **executed data**: a corrupted function pointer/vtable in the win32k/GDI dispatch
@@ -9695,6 +9712,21 @@ across.**
   crash the unlocked build may not (kmtest IoPnpEventStorm: ~2.8M unlocked inserts, no crash): a
   null negative control is a fact to record, not a reason to drop the fix.
 
+### 0xF4 with csrss.exe: a list walk whose saved next entry was freed
+
+**Symptom.** BUGCHECK 0xF4 with csrss.exe as programs with several threads end. Before it, csrss faults
+at an address on its own heap (0xC000001D or 0xC0000005): it has called into data.
+**Cause.** CsrDestroyProcess saved the next thread and then gave up the current one. When a thread's last
+reference goes, csrss lets go of its process lock to close the handle. Meanwhile other threads can free
+the saved entry, and the walk then takes a wait block out of freed memory.
+**Fix.** Go back to the list head after every thread, mark each one before the lock can go, hold a
+reference on the process, and take no new threads into a process that is ending.
+**Seen** in 20261226-041648-gfZqML, 045309-tXR4ej and 051038-LeR9nx. **To reproduce:** the `exitstorm`
+payload with a 2 ms wait after CsrReleaseProcessLock in CsrThreadRefcountZero: first boot
+(20261226-063522-QbZcq0). With the fix and the same wait, three boots ran clean.
+**Lesson.** Saving `Flink` first protects only against freeing the *current* entry. If anything in the
+loop's body can release the lock, no saved pointer into the list is good afterwards.
+
 ### One lock word, two protocols: a plain spinlock on a QUEUED lock wedges a CPU in the release
 **Symptom.** At `-smp 4` the amd64 Chrome payload wedged 3 of 3 boots shortly after chrome.exe
 spawned (desktop boots passed); serial stopped mid-line. `hang-cpustate.txt`: one CPU at
@@ -9980,6 +10012,32 @@ for the key;** a diagnostic that bugchecks is held to the kernel's own correctne
 *which* CPU's list a thread is wrongly linked into, its state and owning PRCB, plus the corrupted
 link *value*, turned "the list is torn" into a traceable invariant ("a Running `CurrentThread` is
 simultaneously linked in a ready list"), from which the upstream writer followed.
+
+
+### A program with many threads dies in ntdll at an address ending in 058 (64-bit) or 02c (32-bit)
+
+**Symptom.** 0xC0000005 in ntdll.dll while a DLL loads, at `<page>058` in a 64-bit or `<page>02c` in a
+32-bit process. The page belongs to no DLL, stack or heap.
+**Cause.** The offset is ThreadLocalStoragePointer in the TEB of another thread. When a DLL with
+thread-local data loads, ntdll walks all threads of the process and gives each a block
+(`ldr/tlsdyn.rs`). A thread that ends leaves the loader first and loses its TEB in the kernel a little
+later. In between, the loader lock doesn't hold it, and the walk found it alive and then read its TEB.
+**Fix.** The walk goes through NtReadVirtualMemory and NtWriteVirtualMemory and checks the thread id it
+read. Every started thread has a TLS vector and clears the pointer under the lock when it leaves, so a
+thread without one is skipped.
+**Seen** in 20261226-020645-QhCqEC (`tlsprobe` payload, 4 processors), in a build that also unloaded
+such DLLs and so walked far more often. Not reproduced without unloading: `tlsprobe` ran seven
+boots with the walk as it was and never hit it (20261226-054906-x4ulnr to 20261226-061919-cSQUI9).
+**Lesson.** "Is it alive?" followed by a read is no protection: ask what keeps the thing alive until the
+read is done. And a null that can mean both "nothing yet" and "gone" can't be a guard.
+
+### A program dies when a thread ends, in an FLS callback that reads thread-local data
+
+**Symptom.** 0xC0000005 in the program's own callback, called from LdrShutdownThread, as a thread ends.
+**Cause.** FLS callbacks may still use the thread's TLS data, so it has to outlive them. With LdrpFreeTls
+ahead of the callbacks, they read freed memory.
+**Fix.** LdrShutdownThread runs the callbacks first and frees the TLS data after them.
+**Seen** in 20261226-032753-oPu9if (`tlsprobe`, first boot, 64 and 32 bit).
 
 ---
 
@@ -12273,8 +12331,8 @@ refuted at once).
 20.26, 20.34 and 20.41 s in a payload boot, eleven rising by about 45 ms in a net boot. The boot
 takes no longer than its neighbours, and QEMU's own trace shows no gap.
 
-**Cause.** The pytest harness runs `loadvm ready` before every test (`restore_vm` in
-`tests/qemu/conftest.py`), skipped ones included. That puts back RAM and the tick count, but the
+**Cause.** The pytest harness ran `loadvm ready` before every test (`restore_vm` in
+`tests/qemu/conftest.py`), skipped ones included; since 2026-12-25 before every test but the first. That puts back RAM and the tick count, but the
 guest's TSC, and so `KeQueryPerformanceCounter`, reads as if it had kept running. Whatever was in
 flight at the `savevm` finishes again after each restore, and seems to have lasted since the
 snapshot. Tests skipped for a check the payload doesn't declare no longer restore (`224efd066e2`).
@@ -12283,6 +12341,23 @@ x86 only: on arm64 the counter goes back with RAM and the ticks (measured under 
 **How to tell.** Log `KeQueryTickCount` beside the performance counter: 20480 ms against 2 ticks is
 a restore. The same start time printed twice, or any line repeated with the same stack address, is
 one too. Evidence: `20261223-033516-n4FhC2-smoke-i386/payload8`.
+
+### A TCP connection hangs once per boot, right after the desktop is up
+
+**Symptom.** A payload's first download stops halfway and fails with 10060 after about 80 s; every
+later one is complete. In a packet capture the guest's ACK goes back by one to three segments and
+stays there, while a probe inside the guest never sees its own numbers go back.
+
+**Cause.** The harness, not the network stack: `loadvm ready` just after `savevm ready` rewound the
+guest by some 50 ms, and the peer had already dropped what the guest had acknowledged. Anything open
+to the outside across a restore breaks this way. The first test now takes the guest as it is
+(`rewind_to_ready`); a payload with several checks still restores before the later ones.
+
+**How to tell.** Compare the time of the jump with `seconds` in `payload/<arch>_boot.json`, and
+count something in the guest's own memory: if every counter agrees and only the capture disagrees,
+the whole guest went back. Capture with `VIBEOS_QEMU_EXTRA_ARGS="-netdev user,id=n -device
+virtio-net-pci,netdev=n -object filter-dump,id=c,netdev=n,file=/mnt/c/temp/x.pcap"`.
+Evidence: `20261225-165140-jVFSaF-smoke-arm64`; reproducer `tools/payloads/httpsget`.
 
 ### After a `loadvm`, processes run another image's code while RAM is right
 
