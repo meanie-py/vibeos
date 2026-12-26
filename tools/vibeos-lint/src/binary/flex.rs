@@ -47,7 +47,7 @@ struct Hit {
     symbol: String,
     context: Vec<String>,
 }
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Setup {
     length: Option<u64>,
     loc: Option<(String, i64)>,
@@ -115,29 +115,36 @@ fn rx(p: &str) -> &'static Regex {
     })
 }
 
+/// The name the allowlist has a symbol under. Only the new mangling says which copy of a
+/// generic function it is (`function::<u16>`); an entry has always stood for all of them.
+fn graded_name(symbol: String, arch: &str, decorated: bool) -> String {
+    let name = crate::binary::normalize_symbol(symbol, arch, decorated);
+    without_arguments(&name).to_owned()
+}
+
+/// A function's path without its own generic arguments, `krate::function::<u16>`'s last part.
+fn without_arguments(name: &str) -> &str {
+    let mut depth = 0;
+    for (at, byte) in name.bytes().enumerate().rev() {
+        match byte {
+            // The `>` of `fn() -> u8` closes nothing.
+            b'>' if at > 0 && name.as_bytes()[at - 1] == b'-' => {}
+            b'>' => depth += 1,
+            b'<' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return name[..at]
+                .strip_suffix("::")
+                .filter(|_| byte == b'<')
+                .unwrap_or(name);
+        }
+    }
+    name
+}
+
 fn hex(s: &str) -> Option<u64> {
     u64::from_str_radix(s, 16).ok()
-}
-fn normalize_symbol(mut s: String, arch: &str, decorated: bool) -> String {
-    if decorated && arch == "i386" && (s.starts_with('_') || s.starts_with('@')) {
-        s.remove(0);
-    }
-    if let Some(i) = s.rfind('@') {
-        if s[i + 1..].bytes().all(|b| b.is_ascii_digit()) && i + 1 < s.len() {
-            s.truncate(i);
-        }
-    }
-    if let Some(i) = s.rfind(".llvm.") {
-        if s[i + 6..].bytes().all(|b| b.is_ascii_digit()) {
-            s.truncate(i);
-        }
-    }
-    if s.starts_with("_R") {
-        let re = rx(r"Cs[0-9A-Za-z]+_");
-        return re.replace_all(&s, "C").into_owned();
-    }
-    let h = rx(r"17h[0-9a-f]{16}E$");
-    h.replace(&s, "E").into_owned()
 }
 fn parse_allowlist(path: &Path, arch: &str) -> BTreeSet<(String, String)> {
     let mut out = BTreeSet::new();
@@ -164,7 +171,7 @@ fn parse_allowlist(path: &Path, arch: &str) -> BTreeSet<(String, String)> {
         };
         out.insert((
             c.trim().to_owned(),
-            normalize_symbol(s.trim().to_owned(), arch, false),
+            graded_name(s.trim().to_owned(), arch, false),
         ));
     }
     out
@@ -797,6 +804,41 @@ fn feed_64(st: &mut Setup, line: &str, arch: &str, linked: bool) -> &'static str
     }
     ""
 }
+/// The address an instruction line of a listing stands at.
+fn line_address(line: &str) -> Option<u64> {
+    hex(line.trim_start().split_once(':')?.0)
+}
+
+/// Where an unconditional direct jump goes.
+fn jump_target(line: &str) -> Option<u64> {
+    rx(r"\t(?:jmp|b)\s+0x([0-9a-f]+)\b")
+        .captures(line)
+        .and_then(|c| hex(&c[1]))
+}
+
+/// The state at the bounds-check call that the jump `line` leads to with the arguments set up
+/// so far. Checks that share their call (Rust 1.100 merges them on i386) push their own
+/// arguments and jump to it, or to a push before it.
+fn through_jump(st: &Setup, line: &str, body: &[&str], arch: &str, linked: bool) -> Option<Setup> {
+    let mut st = st.clone();
+    let mut to = jump_target(line)?;
+    for _ in 0..4 {
+        let at = body.iter().position(|l| line_address(l) == Some(to))?;
+        let (last, verdict) = body[at..].iter().find_map(|l| {
+            let verdict = match arch {
+                "i386" => feed_i386(&mut st, l, linked),
+                _ => feed_64(&mut st, l, arch, linked),
+            };
+            (!verdict.is_empty()).then_some((l, verdict))
+        })?;
+        if verdict == "call" {
+            return Some(st);
+        }
+        to = jump_target(last)?;
+    }
+    None
+}
+
 fn scan_listing_inner(
     listing: &str,
     arch: &str,
@@ -812,7 +854,9 @@ fn scan_listing_inner(
     let others = members.values().cloned().collect::<Vec<_>>();
     let mut window = Vec::<String>::new();
     let mut hits = Vec::new();
-    for line in listing.lines() {
+    let lines: Vec<&str> = listing.lines().collect();
+    let mut body: &[&str] = &[];
+    for (at, line) in lines.iter().copied().enumerate() {
         if let Some(name) = member_name(line) {
             sym = "?".into();
             st = Setup::default();
@@ -824,6 +868,11 @@ fn scan_listing_inner(
             sym = c[1].into();
             st = Setup::default();
             window.clear();
+            let rest = &lines[at + 1..];
+            let end = rest
+                .iter()
+                .position(|l| sym_re.is_match(l) || member_name(l).is_some());
+            body = &rest[..end.unwrap_or(rest.len())];
             continue;
         }
         if explain {
@@ -832,11 +881,16 @@ fn scan_listing_inner(
                 window.remove(0);
             }
         }
-        let verdict = if arch == "i386" {
+        let mut verdict = if arch == "i386" {
             feed_i386(&mut st, line, linked)
         } else {
             feed_64(&mut st, line, arch, linked)
         };
+        if verdict == "reset" {
+            if let Some(at_call) = through_jump(&st, line, body, arch, linked) {
+                (st, verdict) = (at_call, "call");
+            }
+        }
         if verdict == "call" {
             if st.length == Some(1) {
                 let mut context = Vec::new();
@@ -959,13 +1013,7 @@ fn run_internal(ctx: &BinaryContext, explain: Option<&str>) -> Result<CheckOutpu
                 .map(|(c, p)| {
                     scan_file_memo(ctx, p, explain.is_some()).map(|hits| {
                         hits.into_iter()
-                            .map(|h| {
-                                (
-                                    c.clone(),
-                                    normalize_symbol(h.symbol, &ctx.arch, true),
-                                    h.context,
-                                )
-                            })
+                            .map(|h| (c.clone(), graded_name(h.symbol, &ctx.arch, true), h.context))
                             .collect::<Vec<_>>()
                     })
                 })
@@ -1135,6 +1183,36 @@ build other.exe: C x
         );
         assert!(scan_listing(&blocked, "arm64").is_empty());
     }
+    /// Rust 1.100's i386 ntdll, `format_ipv6`: checks that share one call.
+    #[test]
+    fn a_check_that_jumps_to_a_shared_call_is_found() {
+        let listing = |to: &str| {
+            format!(
+                "7e093d00 <Victim>:\n\
+                 7e093d45: 68 5c 29 0f 7e               \tpushl\t$0x7e0f295c\n\
+                 7e093d4a: 57                           \tpushl\t%edi\n\
+                 7e093d4b: 57                           \tpushl\t%edi\n\
+                 7e093d4c: e8 ab d8 f7 ff               \tcalll\t0x7e0115fc <core::panicking::panic_bounds_check>\n\
+                 7e093d51: 83 c4 0c                     \taddl\t$0xc, %esp\n\
+                 7e093d54: 0f 0b                        \tud2\n\
+                 7e093dae: 68 6c 29 0f 7e               \tpushl\t$0x7e0f296c\n\
+                 7e093db3: 6a 01                        \tpushl\t$0x1\n\
+                 7e093db5: 6a 01                        \tpushl\t$0x1\n\
+                 7e093db7: eb 93                        \tjmp\t0x{to} <Victim+0x4cc>\n"
+            )
+        };
+        let found = |l: &str| scan_listing(l, "i386").len();
+        assert_eq!(found(&listing("7e093d4c")), 1);
+        assert_eq!(found(&listing("7e093d51")), 0, "behind the call");
+        assert_eq!(found(&listing("7e0aaaaa")), 0, "out of the function");
+        assert_eq!(found(&listing("7e093db7")), 0, "to itself");
+        let two = "7e093e00: e9 47 ff ff ff               \tjmp\t0x7e093d4c <Victim+0x4cc>\n";
+        assert_eq!(
+            found(&(listing("7e093e00") + two)),
+            1,
+            "through a second jump"
+        );
+    }
     #[test]
     fn i386_requires_middle_literal_and_only_panic_call() {
         let wrong_len = FLEX.replace("pushl\t$0x1\n    1007", "pushl\t$0x2\n    1007");
@@ -1145,12 +1223,12 @@ build other.exe: C x
     #[test]
     fn v0_symbol_drops_crate_disambiguator_and_llvm_suffix() {
         assert_eq!(
-            normalize_symbol(
+            graded_name(
                 "__RNvNtCs6vQPevndiDL_7ex_rust7sysinfo26QSI_SystemNumaProcessorMap.llvm.42".into(),
                 "i386",
                 true
             ),
-            "_RNvNtC7ex_rust7sysinfo26QSI_SystemNumaProcessorMap"
+            "ex_rust::sysinfo::QSI_SystemNumaProcessorMap"
         );
     }
     #[test]
@@ -1168,36 +1246,59 @@ build other.exe: C x
     }
     #[test]
     fn wildcard_allowlist_grades_the_function_in_each_image() {
-        let graded = BTreeSet::from([("*".into(), "_ZN7network4pure11format_ipv6E".into())]);
-        assert!(is_graded(
-            &graded,
-            "ntdll-cargo",
-            "_ZN7network4pure11format_ipv6E"
-        ));
-        assert!(!is_graded(
-            &graded,
-            "ntdll-cargo",
-            "_ZN7network4pure5otherE"
-        ));
+        let graded = BTreeSet::from([("*".into(), "network::pure::format_ipv6".into())]);
+        let found = |s: &str| graded_name(s.into(), "i386", true);
+        for (symbol, want) in [
+            ("__ZN7network4pure11format_ipv617hb6081ba0f0486feeE", true),
+            ("__RNvNtCs9hUOmQ8kXcA_7network4pure11format_ipv6", true),
+            (
+                "__RINvNtCs9hUOmQ8kXcA_7network4pure11format_ipv6tEB4_",
+                true,
+            ),
+            ("__RINvNtCs9hUOmQ8kXcA_7network4pure5othertEB4_", false),
+            ("__ZN7network4pure5other17hb6081ba0f0486feeE", false),
+            ("__RNvNtCs9hUOmQ8kXcA_7network4pure5other", false),
+        ] {
+            assert_eq!(
+                is_graded(&graded, "ntdll-cargo", &found(symbol)),
+                want,
+                "{symbol}"
+            );
+        }
     }
     #[test]
     fn arch_normalization_strips_hash_and_decoration() {
         assert_eq!(
-            normalize_symbol("__ZN17foo3bar17hb6081ba0f0486feeE@24".into(), "i386", true),
-            "_ZN17foo3barE"
+            graded_name("__ZN3foo3bar17hb6081ba0f0486feeE@24".into(), "i386", true),
+            "foo::bar"
         );
+        let method = "_RNvMNtCs9hUOmQ8kXcA_4wire4ipv4NtB2_4Repr4emit";
         assert_eq!(
-            normalize_symbol("_Private".into(), "amd64", true),
-            "_Private"
+            graded_name(method.into(), "amd64", true),
+            "wire::ipv4::Repr::emit"
         );
+        for (name, want) in [
+            ("a::Repr::emit::<&mut [u8]>", "a::Repr::emit"),
+            ("a::call::<fn(u8) -> b::Vec<u8>>", "a::call"),
+            (
+                "<a::T<u8> as b::Of<c::U>>::get",
+                "<a::T<u8> as b::Of<c::U>>::get",
+            ),
+            ("a::plain", "a::plain"),
+            ("<a::T>", "<a::T>"),
+            ("", ""),
+        ] {
+            assert_eq!(without_arguments(name), want);
+        }
+        assert_eq!(graded_name("_Private".into(), "amd64", true), "_Private");
         assert_eq!(
-            normalize_symbol("@ftGetFontUnicodeRanges@8".into(), "i386", true),
+            graded_name("@ftGetFontUnicodeRanges@8".into(), "i386", true),
             "ftGetFontUnicodeRanges"
         );
         // Preserve the Python order: @N is stripped before .llvm.N, so this unusual
         // combined suffix is not silently normalized as a different spelling.
         assert_eq!(
-            normalize_symbol("__ZN4foo17habcdef0123456789E@8.llvm.2".into(), "i386", true),
+            graded_name("__ZN4foo17habcdef0123456789E@8.llvm.2".into(), "i386", true),
             "_ZN4foo17habcdef0123456789E@8"
         );
     }

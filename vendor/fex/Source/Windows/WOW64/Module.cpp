@@ -194,6 +194,22 @@ void HandleImageUnmap(uint64_t Address, uint64_t Size) {
 } // namespace
 
 namespace Context {
+// VIBEOS PATCH: the bits of MXCSR that the JIT models (OpDispatchBuilder::RestoreMXCSRState).
+static constexpr uint32_t MXCSRMask = 0xFFC0;
+
+// VIBEOS PATCH: guest code runs with its rounding mode and FTZ in the host's FPCR, which only LDMXCSR
+// and FXRSTOR write. After a context was loaded, put the calling thread's there too, as the JIT's
+// SetRoundingMode does. (DAZ goes into FPCR.FIZ on every entry to the JIT.)
+void LoadHostRoundingMode(const FEXCore::Core::CPUState& State) {
+  const uint64_t RC = (State.mxcsr >> 13) & 0b11; // 01 is down, 10 up: the other way round in FPCR
+  const uint64_t RMode = ((RC & 1) << 1) | (RC >> 1);
+  const uint64_t FZ = (State.mxcsr >> 15) & 1;
+  uint64_t FPCR;
+  asm volatile("mrs %0, fpcr" : "=r"(FPCR));
+  FPCR = (FPCR & ~((3ULL << 22) | (1ULL << 24))) | (RMode << 22) | (FZ << 24);
+  asm volatile("msr fpcr, %0" : : "r"(FPCR));
+}
+
 void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread, uint64_t WowTEB, WOW64_CONTEXT* Context) {
   auto& State = Thread->CurrentFrame->State;
 
@@ -234,6 +250,7 @@ void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread, uint64_
   CTX->SetXMMRegistersFromState(Thread, reinterpret_cast<const __uint128_t*>(XSave->XmmRegisters), nullptr);
   memcpy(State.mm, XSave->FloatRegisters, sizeof(State.mm));
 
+  State.mxcsr = XSave->MxCsr & MXCSRMask; // VIBEOS PATCH
   State.FCW = XSave->ControlWord;
   State.flags[FEXCore::X86State::X87FLAG_IE_LOC] = XSave->StatusWord & 1;
   State.flags[FEXCore::X86State::X87FLAG_C0_LOC] = (XSave->StatusWord >> 8) & 1;
@@ -275,6 +292,7 @@ void StoreWowContextFromState(FEXCore::Core::InternalThreadState* Thread, WOW64_
   CTX->ReconstructXMMRegisters(Thread, reinterpret_cast<__uint128_t*>(XSave->XmmRegisters), nullptr);
   memcpy(XSave->FloatRegisters, State.mm, sizeof(State.mm));
 
+  XSave->MxCsr = State.mxcsr; // VIBEOS PATCH
   XSave->ControlWord = State.FCW;
   XSave->StatusWord = (State.flags[FEXCore::X86State::X87FLAG_TOP_LOC] << 11) | (State.flags[FEXCore::X86State::X87FLAG_C0_LOC] << 8) |
                       (State.flags[FEXCore::X86State::X87FLAG_C1_LOC] << 9) | (State.flags[FEXCore::X86State::X87FLAG_C2_LOC] << 10) |
@@ -334,10 +352,6 @@ WOW64_CONTEXT ReconstructWowContext(TLS TLS, CONTEXT* Context) {
     .ContextFlags = WOW64_CONTEXT_ALL,
   };
 
-  auto* XSave = reinterpret_cast<XSAVE_FORMAT*>(WowContext.ExtendedRegisters);
-  XSave->ControlWord = 0x27f;
-  XSave->MxCsr = 0x1f80;
-
   Context::StoreWowContextFromState(TLS.ThreadState(), &WowContext);
   return WowContext;
 }
@@ -371,6 +385,7 @@ void LockJITContext(TLS TLS) {
     WOW64_CONTEXT* WowContext;
     RtlWow64GetCurrentCpuArea(nullptr, reinterpret_cast<void**>(&WowContext), nullptr);
     Context::LoadStateFromWowContext(TLS.ThreadState(), GetWowTEB(NtCurrentTeb()), WowContext);
+    LoadHostRoundingMode(TLS.ThreadState()->CurrentFrame->State); // VIBEOS PATCH
   }
 }
 
@@ -767,6 +782,9 @@ NTSTATUS BTCpuSetContext(HANDLE Thread, HANDLE Process, void* Unknown, WOW64_CON
   }
 
   Context::LoadStateFromWowContext(TLS.ThreadState(), GetWowTEB(TLS.TEB), &TmpContext);
+  if (Thread == GetCurrentThread()) {
+    Context::LoadHostRoundingMode(TLS.ThreadState()->CurrentFrame->State); // VIBEOS PATCH
+  }
   return STATUS_SUCCESS;
 }
 
