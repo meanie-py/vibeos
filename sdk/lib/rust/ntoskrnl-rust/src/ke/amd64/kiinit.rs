@@ -753,7 +753,12 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
         0,
     ) != 0
     {
-        while (*(core::ptr::addr_of!(KiFreezeExecutionLock) as *const KSPIN_LOCK)) & 1 != 0 {}
+        // Volatile: every turn reads the lock again.
+        while core::ptr::read_volatile(
+            core::ptr::addr_of!(KiFreezeExecutionLock) as *const KSPIN_LOCK
+        ) & 1
+            != 0
+        {}
     }
 
     HalInitializeProcessor(Cpu as u32, KeLoaderBlock);

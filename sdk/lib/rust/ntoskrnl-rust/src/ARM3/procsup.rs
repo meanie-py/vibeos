@@ -120,7 +120,7 @@ unsafe fn MiCreatePebOrTebCapped(
     (*Vad).FirstPrototypePte = core::ptr::null_mut();
 
     if Size == core::mem::size_of::<PEB>() as ULONG && HighestAddressCap == 0 {
-        KeQueryTickCount(core::ptr::addr_of_mut!(CurrentTime) as *mut i64);
+        crate::ke::clock::KeQueryTickCount(core::ptr::addr_of_mut!(CurrentTime));
         CurrentTime.__bindgen_anon_1.LowPart &= ((_64K / PAGE_SIZE) - 1) as u32;
 
         RandomBase = MM_HIGHEST_VAD_ADDRESS as ULONG_PTR + 1;

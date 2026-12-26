@@ -1035,13 +1035,11 @@ and 48 have no C function of that name. Of the rows whose C has a body, these ar
 - `NtPowerInformation` has no `PlatformInformation` (0x42), which `cdrom` asks for at every start. The C lacks it
   too; the kernel prints "PowerInformationLevel 0x42 is UNIMPLEMENTED" and the driver carries on.
 
-Of the ones that only return a constant, these are left. Upstream wrote the first four after we had
+Of the ones that only return a constant, these are left. Upstream wrote the first two after we had
 translated the stubs, so the C to translate is in the tree:
 
 - `pcix`: remove, stop, power and device state (#9637; `pdo.rs`, `fdo.rs`, `power.rs`).
 - `acpi`: `AcpiOsInitialize` and `AcpiOsTerminate`, the root pointer the boot loader hands over (#8980).
-- `shell32`: `DAD_SetDragImage`, `DAD_DragEnterEx`, `DAD_DragLeave` (#9256).
-- `shell32`: `PathIsSlowW`.
 - `classpnp`: three sense-data helpers of `scsi.h`, `ScsiValidateBlockCommandSenseDescriptor`,
   `ScsiValidateInformationSenseDescriptor` and `ScsiConvertToFixedSenseFormat`; and the names its debug
   output prints for commands, sense codes and SRB states.
@@ -1064,6 +1062,10 @@ A wider one-off search, which also counts C that is deleted from the tree, found
   5000, message duration 5, caret timeout 5000. The on/off ones are set through `pvParam`.
 - A console line read with echo off: on Enter, Windows 11 (build 26300) moves the cursor to the next line, ours
   stays (`LineInputKeyDown`, as in the C). Small; decide with the next change there. Owner: upstream-sync.
+- `QueueUserWorkItem` with `WT_EXECUTEINPERSISTENTTHREAD` fails with ERROR_INVALID_FUNCTION and nothing
+  runs: `RtlpInitializeTimerThread` (`rtl-threadpool`, and the C before it) only returns
+  STATUS_NOT_IMPLEMENTED. It needs a thread that never ends and takes the items as APCs. Done when modrun's
+  procpool suite expects `persistent: queued=200 finished=1 ran=200`. Owner: upstream-sync.
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. (`KiSaveProcessorControlState` and its Restore are written, tested in QEMU, and untested on a
@@ -1853,13 +1855,18 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   with its own `%TEMP%`, and fail on the live CD without it. `cmd_apitest` `attrib` and
   `ws2_32_apitest` `gethostname` needed the writable start folder itself. arm64
   is not affected: it runs from a RAM disk that can be written, and all three folders work there
-  (224957-rbfizG). Windows PE runs from a writable RAM disk too, so its TEMP works. An option, not a
+  (224957-rbfizG). The URL cache fails for the same reason: its folders (INetCache, History,
+  INetCookies) are in the profile, and creating a file or folder in them gives error 5 (probe on the
+  live desktop, 2026-12-26, image of `20261226-014010-4TPSqt`). So `wininet_winetest urlcache` fails from
+  `CreateUrlCacheEntry` on, later checks read the buffer that call didn't fill, and urlmon logs "Could not
+  get cache file". Windows PE runs from a writable RAM disk too, so its TEMP works. An option, not a
   decision: a small RAM disk only for TEMP and the user's profile. It would take its whole size from
   memory on every live boot (32 MB, say; what programs need has not been measured). The user's own
   profile folder needs the same place: until then the logged-on user works in `X:\Users\Default`.
   **Owner:** rpi-bringup. **Plan:** this entry. **Next:** measure what Explorer, a browser and two
   installers write, then send control-plane a short design for the RAM disk and its size. **Done when:**
-  livehive creates a file in `%TEMP%` and `%APPDATA%` on the amd64 live CD.
+  livehive creates a file in `%TEMP%` and `%APPDATA%` on the amd64 live CD, and `CreateUrlCacheEntry`
+  succeeds there.
 - **A deleted desktop's heap is never freed (OPEN, filed 2026-12-22 by rpi-bringup).** Desktops are
   deleted since `win32k-desktop-delete`, but `IntFreeDesktopHeap` (win32k `desktop.rs`) is a stub, as
   in the C ("Disable until unmapping works in mm"), so each one leaks its session view and section.
@@ -2210,16 +2217,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   Suspect: GC deciding a lease's holder is alive (pid reuse, or the kill not yet reaped) at a
   grace of 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
   **Owner:** none. **Plan:** this entry. **Next:** loop the test under load and log the lease holder's pid state when GC runs. **Done when:** the cause is fixed and the test passes a loaded loop.
-- **wininet urlcache reads garbage entry fields, Rust AND pre-flip C (OPEN, found 2026-12-10).**
-  Wine's urlcache subtest fails urlcache.c:405/409/433 (and sometimes 438) on both halves of
-  the wininet pair, with values that change run to run on the SAME binary. The C half reported
-  type 0x08, then 0x02; ExemptDelta 3, then 7143533; headers size 1246056. So it is an
-  uninitialised read in logic both share, not a translation bug. The C is
-  `dll/win32/wininet/urlcache.c`; the Rust is wininet-rust urlcache.rs. Runs (amd64):
-  `20261210-183407-lj1n4y` and `20261212-000805-tasrUs` (C), `20261210-182322-MlK6zh`
-  (Rust). Start from how the test's entry is created (CommitUrlCacheEntry) and which fields
-  the cache file never writes.
-  **Owner:** none. **Plan:** this entry. **Next:** trace which entry fields `CommitUrlCacheEntry` never writes. **Done when:** urlcache.c:405/409/433/438 pass, or give the same values on every run.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
@@ -2408,7 +2405,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (`20261225-193859-NCgdHV`, `20261225-192558-F7TAne`), so the logon is not the cause. smp-bringup found two
   faults, one in the kernel's timers and one in usbport, and lands the fixes. **Owner:** smp-bringup. **Plan:** this
   entry. **Next:** land them. **Done when:** usbstorm passes on them with and without a logon.
-- **Thirteen modrun cases that fail on master with no entry of their own (OPEN, found 2026-12-24,
+- **Modrun cases that fail on master with no entry of their own (OPEN, found 2026-12-24,
   rpi-bringup).** Seen while the live CD's logon default was compared, so none depends on it: they fail
   the same with and without a logon. Runs: amd64 `20261224-052241-syV0hg` and `20261224-054152-mnWTxr`,
   arm64 `20261224-085320-fCmfkE` and `20261224-090712-mDIdS8`. No cause has been looked for,
@@ -2416,15 +2413,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   *Both arches, Rust against the C:*
   - `advapi32_vista.reg`: RegLoadMUIString gives 13 where the C returns the text (plain and expanded
     strings), and 2 where it loads a resource string or reports 1010.
-  - `d3d9.device-invalid`: the Rust panics (`e0525354`), the C finishes.
   - `itss.probe`: the display name of `::/no-such.html` differs. Both are wrong: the C cuts it to
     `::/no-`, the Rust has other text after that.
-  - `mediabtns.middle`, `.balance`, `.ceiling`, `.silence`: the volume and mute keys change nothing in
-    the Rust; in the C they do. Cause (2026-12-25, upstream-sync, checked by the analyst): `winmm.dll` is
-    all Rust, and its `*GetNumDevs` never look for a driver again, so Explorer, which opens its mixer before the
-    sound card is there, keeps a mixer with no device although audiosrv announces it. The C got that rescan on
-    2026-12-08 (`e59b95a16dd`) while winmm was replaced by Rust translated from the older text, so it never
-    reached the Rust. The C variant of the case builds its own mixer and does not go through Explorer.
   - `setupapi.logic`: the version queries return 120 (not implemented) in the C and the values in the
     Rust. The Rust looks right, so the case needs an expectation instead of the comparison.
   - `shell32.classic` (no C to compare): the expected `csidl programs` line never comes.
@@ -2434,15 +2424,18 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     check whether the arm64 run gets a formatted `C:` at all.
   - `setuplib.probe`: "system set" where the C says "system none".
   - `wintrust.probe`: a link with an unknown tag decodes; in the C it fails with 234.
-  **Owner:** none, except `mediabtns.*` and `d3d9.device-invalid`: upstream-sync. **Plan:** this entry.
+  *arm64 half still open:* `mediabtns.middle`, `.balance`, `.ceiling`, `.silence` (fixed by 8cf0df183c2)
+  and `d3d9.device-invalid` (fixed by 8ed9336fccb) pass on amd64 (63330374310, `20261226-004847-e3q4FW`)
+  and have not been run again on arm64.
+  **Owner:** none, except those: upstream-sync, for the arm64 run. **Plan:** this entry.
   **Done when:** each case passes or has an entry with its cause.
-- **Volume Control: an open window doesn't follow the volume keys, and its lines have no names (OPEN,
-  2026-12-25, upstream-sync).** Seen in a live boot with an AC97: the keys change the mixer and the tray
-  icon, and a window opened afterwards shows the new state, but one already open keeps the old. No
-  control-change notification has been seen to arrive there; where it gets lost isn't known. The master
-  line is titled "No Name", the others have an empty title. **Owner:** none. **Plan:** this entry.
-  **Next:** ask `mixerGetLineInfo` for the names the driver gives. **Done when:** the open window
-  follows a key press, and each line shows its name.
+- **Volume Control: the line for played sound has no name (OPEN, 2026-12-26, upstream-sync).** Seen on a live
+  desktop with an AC97: Volume Control, CD Audio, Line In and Microphone have their names, the fifth column
+  has an empty title. Its pin (`PIN_WAVEOUT_SOURCE` in vendor/ac97/mintopo.cpp) has the category
+  KSCATEGORY_AUDIO and no name of its own, and ks.inf registers no name for that category; "Wave" is there
+  for the legacy audio connector only. mmixer already treats the two alike when it picks the line's type.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** see which name Windows 11 gives such a line.
+  **Done when:** each line shows its name.
 - **`reg query` prints one garbage subkey after a key's values (OPEN, seen 2026-12-25, upstream-sync).**
   For `HKLM\...\ShellServiceObjectDelayLoad`, which has a value and no subkeys, a last line
   `(null)\` with a stray character follows. Not looked into; reg.exe or the enumeration of subkeys.
@@ -2528,26 +2521,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     (`ExpRealTimeIsUniversal`), and QEMU's x86 CMOS holds UTC. So 21:38 EST shows as 2:38 AM.
     Picking a zone at setup, or letting the Date/Time panel stick, is what would fix it.
   **Owner:** none. **Plan:** this entry. **Next:** make a VibeOS `.ico` for `boot/bootdata/icon.ico` and a banner for the install dialog. **Done when:** the live CD's X: icon and "Installing devices" dialog show VibeOS art.
-- **i386 + amd64 URL cache: CreateUrlCacheEntry/CommitUrlCacheEntry fail ERROR_ACCESS_DENIED
-  (OPEN, found 2026-12-08 by ieflip).** In `wininet_winetest urlcache` on i386, urlcache.c:419 `CommitUrlCacheEntry
-  failed with error 5`, then GetUrlCacheEntryInfo (:423/:427) fails 5 too. Every later check
-  reads a buffer the failed calls never filled, and the test process access-violates
-  formatting a garbage `lpszFileExtension` (:449) or later (:74). Identical with Rust wininet
-  (`20261208-151801-BK7tKk-smoke-i386`) and the genuine C wininet oracle
-  (`20261208-131843-s9egCl-smoke-i386`), so it is not the port. arm64 OK: Rust urlcache
-  389/0/0. amd64 fails too, from the FIRST call (urlcache.c:380 `CreateUrlCacheEntry failed with
-  error 5`), identically under Rust (`20261208-203641-v8sm9D-smoke-amd64`) and C
-  (`20261208-210504-uucoZD-smoke-amd64`); the C urlmon there also logs "Could not get cache file"
-  and fails url.c:1937 and protocol.c:3237 `CreateUrlCacheEntryA failed: 5`. Downstream: urlmon's i386 `url` subtest logs "Could not get cache file" and its
-  ProtocolStream_Seek returns E_FAIL (url.c:1937/1938/1943,
-  `20261208-141350-CQym83-smoke-i386`). Hypothesis, UNVERIFIED and WEAKENED: the `http` subtest,
-  which runs just before and is TIMEOUT-killed on i386 (not on arm64), leaves index.dat or the
-  cache mutex/mapping held. On amd64 `http` ends by itself (NO-END, not killed) and the cache
-  still fails, so a kill is not required; the arch split (arm64 works, x86 both fail) points
-  at something x86-specific under the cache's file/mapping/mutex calls. Cheap discriminator: run the `urlcache` subtest alone, without
-  `http` before it. If it passes, chase handle cleanup on process termination; if it still
-  fails 5, chase the cache's CreateFile/CreateFileMapping/mutex calls on i386.
-  **Owner:** upstream-sync. **Plan:** this entry. **Next:** run the `urlcache` subtest alone on amd64, without `http` before it. **Done when:** `CreateUrlCacheEntry` and `CommitUrlCacheEntry` succeed there on i386 and amd64.
 - **Every process that ends keeps a few pages** (found 2026-12-23 by CRT with the `nothread`
   payload, and by research before that). 2 pages per process on amd64: 400 per 200
   processes. Ordinary processes lose the same: 376 to 400
