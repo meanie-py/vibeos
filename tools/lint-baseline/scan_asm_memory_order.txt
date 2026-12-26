@@ -1,0 +1,93 @@
+sdk/lib/rust/acpi-rust/src/system.rs:61: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/acpi-rust/src/system.rs:67: asm-memory-order `sti` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/beep-rust/src/beep.rs:48: asm-memory-order `mov cr8, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/beep-rust/src/beep.rs:59: asm-memory-order `mov cr8, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/blrtl-rust/src/lib.rs:32: asm-memory-order `wfe` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/cdrom-rust/src/ddk_shims.rs:515: asm-memory-order `mov cr8, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/cdrom-rust/src/ddk_shims.rs:519: asm-memory-order `mov cr8, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/cmlib-rust/src/lib.rs:56: asm-memory-order `wfe` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/cport-rust/src/lib.rs:274: asm-memory-order `wfe` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/arm64_debug.rs:117: asm-memory-order `wfe` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/frldr.rs:185: asm-memory-order `wfe` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/i386bug.rs:143: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/lib.rs:349: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/lib.rs:414: asm-memory-order `wfe` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/machpc.rs:372: asm-memory-order `sti` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/machpc.rs:376: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/uefildr.rs:239: asm-memory-order `hlt` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/winldr_amd64.rs:106: asm-memory-order `ltr {0:x}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/winldr_amd64.rs:75: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/winldr_amd64.rs:79: asm-memory-order `popfq` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/winldr_amd64.rs:83: asm-memory-order `mov cr3, {0}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/freeldr-rust/src/winldr_arm64.rs:145: asm-memory-order `wfi` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/arm64/gic3.rs:145: asm-memory-order `msr $, {0}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/arm64/halstubs.rs:591: asm-memory-order `wfi` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/arm64/halstubs.rs:774: asm-memory-order `wfi` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/arm64/profile.rs:36: asm-memory-order `isb` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/lib.rs:128: asm-memory-order `wfe` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/apic.rs:322: asm-memory-order `popfq` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/apic.rs:336: asm-memory-order `popfd` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/apic.rs:341: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/apic.rs:346: asm-memory-order `sti` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/apic.rs:372: asm-memory-order `wrmsr` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/apic.rs:394: asm-memory-order `mov cr8, {0}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/misc.rs:102: asm-memory-order `popfd` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/misc.rs:108: asm-memory-order `popfq` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/misc.rs:113: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/misc.rs:135: asm-memory-order `mov cr3, {:e}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/misc.rs:141: asm-memory-order `mov cr3, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/misc.rs:163: asm-memory-order `mov cr4, {:e}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/misc.rs:169: asm-memory-order `mov cr4, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/pcibus.rs:340: asm-memory-order `mov cr8, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/processor.rs:32: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/processor.rs:58: asm-memory-order `sti` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/rtctimer.rs:127: asm-memory-order `popfq` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/rtctimer.rs:146: asm-memory-order `popfd` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/rtctimer.rs:151: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/rtctimer.rs:83: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/smp_processor.rs:156: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/smp_processor.rs:160: asm-memory-order `sti` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/spinlock.rs:75: asm-memory-order `popfd` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/spinlock.rs:81: asm-memory-order `popfq` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/spinlock.rs:86: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/tsc.rs:70: asm-memory-order `popfq` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/tsc.rs:89: asm-memory-order `popfd` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/tsc.rs:94: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/tsc.rs:99: asm-memory-order `sti` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/kdbg-rust/src/kdb.rs:239: asm-memory-order `popfd` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/kdbg-rust/src/kdb.rs:251: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/kdbg-rust/src/kdb.rs:273: asm-memory-order `popfq` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/kdbg-rust/src/kdb.rs:285: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ke-macros/src/lib.rs:1148: asm-memory-order `sti` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ke-macros/src/lib.rs:1155: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ke-macros/src/lib.rs:1188: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ke-macros/src/lib.rs:1295: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ksecdd-rust/src/entropy.rs:104: asm-memory-order `isb` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntkrnl-sys/src/inline/ke.rs:201: asm-memory-order `msr daifset, #2` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntkrnl-sys/src/inline/ke.rs:219: asm-memory-order `sti` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntkrnl-sys/src/inline/ke.rs:227: asm-memory-order `msr daifclr, #2` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntkrnl-sys/src/inline/ke_amd64.rs:123: asm-memory-order `wrmsr` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntkrnl-sys/src/inline/ke_amd64.rs:53: asm-memory-order `mov cr0, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntkrnl-sys/src/inline/ke_amd64.rs:58: asm-memory-order `mov cr3, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntkrnl-sys/src/inline/ke_amd64.rs:63: asm-memory-order `mov cr4, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntkrnl-sys/src/inline/ke_amd64.rs:68: asm-memory-order `mov cr8, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/arm64_dbg.rs:140: asm-memory-order `msr daifset, #2` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/arm64_dbg.rs:154: asm-memory-order `msr daif, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/kiinit.rs:208: asm-memory-order `msr cpacr_el1, {t}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/stubs.rs:2042: asm-memory-order `isb` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/stubs.rs:2056: asm-memory-order `isb` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/stubs.rs:530: asm-memory-order `isb` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/trap.rs:1280: asm-memory-order `msr daifclr, #2` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/trap.rs:1292: asm-memory-order `msr daifset, #2` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/usercall.rs:91: asm-memory-order `msr daifset, #3` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/bug.rs:1410: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/bug.rs:1412: asm-memory-order `msr daifset, #2` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/bug.rs:2125: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/bug.rs:2127: asm-memory-order `msr daifset, #2` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/dpc.rs:840: asm-memory-order `msr daif, {0}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/dpc.rs:869: asm-memory-order `msr daif, {0}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/po-rust/src/poshtdwn.rs:320: asm-memory-order `msr daifset, #2` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/scsiport-rust/src/inlines.rs:64: asm-memory-order `mov cr8, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/scsiport-rust/src/inlines.rs:85: asm-memory-order `mov cr8, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/usbport-rust/src/glue.rs:144: asm-memory-order `mov cr8, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/usbport-rust/src/glue.rs:149: asm-memory-order `mov cr8, {}` with options(nomem): the compiler may move memory accesses across it

@@ -4362,6 +4362,13 @@ UNCOVERED: dict[str, str] = {
         "and a header naming a directory that moved must be flagged; a tree still carrying "
         "its patch must not."
     ),
+    "scan_asm_memory_order": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/asm_memory_order.rs: each listed instruction with nomem, "
+        "readonly or pure must be flagged, also behind a label, a macro's register or a second "
+        "options(); without one of them, and for a plain read, it must not."
+    ),
     "scan_smp_blocks": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
