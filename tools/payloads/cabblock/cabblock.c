@@ -186,7 +186,8 @@ int main(int argc, char **argv)
     BYTE *all, *end;
     unsigned i, total = 0;
 
-    if (argc < 2 && GetTempPathA(sizeof dir, dir)) SetCurrentDirectoryA(dir);
+    /* The live CD's %TEMP% is on the CD; the smoke test attaches a disk with C:\TEMP. */
+    if (argc < 2 && !SetCurrentDirectoryA("C:\\TEMP") && GetTempPathA(sizeof dir, dir)) SetCurrentDirectoryA(dir);
     dll = LoadLibraryA(argc < 2 ? "cabinet.dll" : ".\\cabinet.dll");
     if (!dll) { say("done VERDICT=FAIL no cabinet.dll\n"); return 1; }
     for (i = 0; i < COUNT; i++) total += files[i].size;
@@ -194,7 +195,7 @@ int main(int argc, char **argv)
     for (i = 0; i < COUNT; i++) {
         FILE *f = fopen(files[i].name, "wb");
         BYTE *p = content(i);
-        if (f) { fwrite(p, 1, files[i].size, f); fclose(f); }
+        if (!f || fwrite(p, 1, files[i].size, f) != files[i].size || fclose(f)) { say("done VERDICT=FAIL cannot write %s\n", files[i].name); return 1; }
         memcpy(end, p, files[i].size);
         end += files[i].size;
         free(p);
