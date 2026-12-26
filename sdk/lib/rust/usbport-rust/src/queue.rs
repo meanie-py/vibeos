@@ -1121,11 +1121,24 @@ pub unsafe extern "system" fn USBPORT_QueuePendingUrbToEndpoint(
 
     Transfer = (*Urb).__bindgen_anon_1.UrbControlTransfer.hca.Reserved8[0] as PUSBPORT_TRANSFER;
     //FIXME USBPORT_ResetEndpointIdle();
-    InsertTailList(
-        core::ptr::addr_of_mut!((*Endpoint).PendingTransferList),
-        core::ptr::addr_of_mut!((*Transfer).TransferLink),
-    );
+
+    // Diverges from the C, which inserts under no lock and sets the status afterwards.
+    // USBPORT_FlushPendingTransfers removes under EndpointSpinLock, on any CPU, and
+    // InsertTailList makes the entry reachable (head->Flink) before it writes head->Blink.
+    // A removal between the two leaves head->Blink on a transfer that is gone; the next insert
+    // then links itself behind that one, head->Flink stays empty, and the request is never
+    // found again: one of two USB disks stopped for good that way (usbstorm, amd64-bios -smp 2,
+    // memory image of 20261225-220200-lHy61C). The status comes first because the URB can be
+    // complete as soon as the lock is released.
     (*Urb).__bindgen_anon_1.UrbHeader.Status = USBD_STATUS_PENDING;
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*Endpoint).EndpointSpinLock).cast(), || {
+            InsertTailList(
+                &raw mut (*Endpoint).PendingTransferList,
+                &raw mut (*Transfer).TransferLink,
+            );
+        })
+    });
 }
 
 #[no_mangle]
@@ -1213,13 +1226,25 @@ pub unsafe extern "system" fn USBPORT_QueuePendingTransferIrp(mut Irp: PIRP) {
     (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_PENDING;
     IoMarkIrpPending(Irp);
 
-    IoSetCancelRoutine(Irp, cb!(USBPORT_CancelPendingTransferIrp));
+    // Diverges from the C, which takes no lock here. PendingIrpTable is one table for all
+    // endpoints, and everyone who removes from it holds FlushPendingTransferSpinLock; two
+    // unlocked inserts can take the same slot. The cancel routine waits for the same lock, so
+    // it finds the IRP in the table and on the list, or neither. Lock order as in
+    // USBPORT_FlushPendingTransfers: this one, then EndpointSpinLock.
+    let cancelled = with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).FlushPendingTransferSpinLock).cast(), || {
+            IoSetCancelRoutine(Irp, cb!(USBPORT_CancelPendingTransferIrp));
 
-    if (*Irp).Cancel as i32 != 0 && !IoSetCancelRoutine(Irp, None).is_none() {
+            if (*Irp).Cancel as i32 != 0 && !IoSetCancelRoutine(Irp, None).is_none() {
+                return true;
+            }
+            USBPORT_InsertIrpInTable((*FdoExtension).PendingIrpTable, Irp);
+            USBPORT_QueuePendingUrbToEndpoint(Endpoint, Urb);
+            false
+        })
+    });
+    if cancelled {
         USBPORT_CompleteTransfer(Urb, USBD_STATUS_CANCELED);
-    } else {
-        USBPORT_InsertIrpInTable((*FdoExtension).PendingIrpTable, Irp);
-        USBPORT_QueuePendingUrbToEndpoint(Endpoint, Urb);
     }
 }
 

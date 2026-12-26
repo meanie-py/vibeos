@@ -448,6 +448,7 @@ pub unsafe extern "system" fn DriverEntry(
 
     ExInitializeSListHead(core::ptr::addr_of_mut!(FatCloseContextSList) as *mut SLIST_HEADER);
     ExInitializeFastMutex(&raw mut FatCloseQueueMutex);
+    crate::fat_writes::initialize();
     KeInitializeEvent(&raw mut FatReserveEvent, _EVENT_TYPE_SynchronizationEvent, 1); // TRUE
 
     IoRegisterFileSystem(FatDiskFileSystemDeviceObject);

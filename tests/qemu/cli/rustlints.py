@@ -50,8 +50,22 @@ def lock_holders(path: Path) -> list[str]:
     return held
 
 
+def at_work(holders: list[str]) -> bool:
+    """Whether a holder has a child process: the build it holds the lock for, or its place in the
+    queue for one. On a full host a `check` queued 8 minutes there (2026-12-26)."""
+    for holder in holders:
+        for task in Path("/proc", holder.split()[0], "task").glob("*/children"):
+            try:
+                if task.read_text().strip():
+                    return True
+            except OSError:
+                continue  # it ended meanwhile
+    return False
+
+
 def lock_exclusive(lock, path: Path) -> None:
-    """flock(LOCK_EX) that names its holder after LOCK_REPORT_S and fails loud at LOCK_GIVE_UP_S."""
+    """flock(LOCK_EX) that names its holder after LOCK_REPORT_S and fails loud at LOCK_GIVE_UP_S,
+    unless the holder is at work."""
     start = time.monotonic()
     reported = False
     while True:
@@ -61,16 +75,18 @@ def lock_exclusive(lock, path: Path) -> None:
         except BlockingIOError:
             pass
         waited = time.monotonic() - start
-        if waited >= LOCK_GIVE_UP_S:
+        if waited >= LOCK_GIVE_UP_S and not at_work(lock_holders(path)):
             raise RuntimeError(
                 f"vibeos-lint: waited {waited:.0f} s for {path}; held by: "
                 f"{'; '.join(lock_holders(path)) or 'unknown'}"
             )
         if waited >= LOCK_REPORT_S and not reported:
             reported = True
+            holders = lock_holders(path)
+            work = " (building the lint tool, or waiting for a slot to)" if at_work(holders) else ""
             print(
                 f"[rustlints] waiting {waited:.0f} s for {path}; held by: "
-                f"{'; '.join(lock_holders(path)) or 'unknown'}",
+                f"{'; '.join(holders) or 'unknown'}{work}",
                 file=sys.stderr,
                 flush=True,
             )
