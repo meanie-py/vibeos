@@ -6856,6 +6856,19 @@
             },
             {
               "kind": "_StoreTrueAction",
+              "dest": "new",
+              "options": [
+                "--new"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
               "dest": "runs",
               "options": [
                 "--runs"

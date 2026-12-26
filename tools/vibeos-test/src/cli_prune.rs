@@ -748,7 +748,7 @@ fn lock_targets(f: &Fleet, only: &[String]) -> Result<Vec<PathBuf>> {
 
 /// `prune --share`: identical files use the same disk blocks from then on. With `--only`, just
 /// those worktrees; else every worktree but the excluded ones, the seeds and the store.
-fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<u8> {
+fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String]) -> Result<u8> {
     use crate::share_blocks as sb;
     let all = f.git_worktrees()?;
     let trees = Fleet::select(all.clone(), only, exclude)?;
@@ -764,7 +764,19 @@ fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<
     let runs = PathBuf::from(f.env.get("VIBEOS_ARTIFACT_ROOT").map_or("/tmp/vibeos-cli", String::as_str));
     std::fs::create_dir_all(&runs)?;
     let free = vibeos_build::diskspace::free_bytes(f.repo)?;
-    let brake = share_brake(runs.clone());
+    // `--new` goes on where the last whole round began; without one it is a whole round itself.
+    let stamp = runs.join("share-blocks.last");
+    let left_out: Vec<String> = skip.iter().map(|w| name(w)).collect();
+    let since = if new { last_round(&read(&stamp).unwrap_or_default(), &left_out) } else { None };
+    if new {
+        match since {
+            Some(t) => println!("  only files changed since {} and their twins", clock(t)),
+            None => println!("  no earlier round covers these trees, so this one looks at every file"),
+        }
+    }
+    let began = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64);
+    let hold = PathBuf::from(f.env.get("HOME").cloned().unwrap_or_default()).join("vibeos-rust-staging/handoff/BUILD-HOLD");
+    let brake = share_brake(runs.clone(), hold);
     if apply {
         if let Some(why) = brake() {
             return Err(refused(format!("{why}; --share works between two gates")));
@@ -772,7 +784,7 @@ fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<
     }
     let at = if apply { list_of_this_run(&runs)? } else { runs.join("share-blocks.jsonl") };
     let mut log = std::io::BufWriter::new(std::fs::File::create(&at)?);
-    let r = sb::run(&roots, sb::Options { skip: &skip, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log), memory: Some((&runs.join("share-blocks.hashes"), !only.is_empty())) })?;
+    let r = sb::run(&roots, sb::Options { skip: &skip, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log), memory: Some((&runs.join("share-blocks.hashes"), !only.is_empty() || since.is_some())), since })?;
     std::io::Write::flush(&mut log)?;
     println!("\n  file size              files   would share       freed");
     for (i, c) in r.classes.iter().enumerate().filter(|(_, c)| c.files > 0) {
@@ -806,6 +818,18 @@ fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<
             r.checked + r.changed + r.wrong.len() as u64, r.checked, r.changed, r.wrong.len());
     }
     println!("  every group of identical files: {}", at.display());
+    if apply {
+        let whole = r.stopped.is_none() && r.wrong.is_empty() && only.is_empty();
+        if whole {
+            std::fs::write(&stamp, std::iter::once(began.to_string()).chain(left_out).collect::<Vec<_>>().join("\n"))?;
+        }
+        let line = format!("{}  {}: shared {}, free {} -> {}, {} checked, {} wrong{}  {}", clock(began), if since.is_some() { "new files" } else { "all files" },
+            fmt_size(r.shared).trim(), fmt_size(free).trim(), fmt_size(vibeos_build::diskspace::free_bytes(f.repo)?).trim(), r.checked, r.wrong.len(),
+            if whole { "" } else { ", not a whole round" }, at.display());
+        let history = runs.join("share-blocks.history");
+        std::io::Write::write_all(&mut std::fs::OpenOptions::new().create(true).append(true).open(&history)?, format!("{line}\n").as_bytes())?;
+        println!("  this round, also in {}:\n  {line}", history.display());
+    }
     Ok(u8::from(!r.wrong.is_empty()))
 }
 /// Each sharing run keeps its list, to show afterwards which files it touched; the next one
@@ -826,7 +850,17 @@ fn list_of_this_run(runs: &Path) -> Result<PathBuf> {
 /// Before each group of files to share: waits for a calm host, or says why to stop. Sharing
 /// reads both files again, and builds come first. The fleet's usual load is about 1.3 per CPU,
 /// so only more than 2 counts as busy: a lower limit would never let it finish.
-fn share_brake(runs: PathBuf) -> impl Fn() -> Option<String> {
+/// When the last whole round began, from its note: the time, then the worktrees it left out, one
+/// per line. None if it left out one that is looked at now, whose files nobody has compared yet.
+fn last_round(note: &str, left_out: &[String]) -> Option<i64> {
+    let mut lines = note.lines();
+    let began = lines.next()?.parse().ok()?;
+    lines.all(|w| left_out.iter().any(|l| l == w)).then_some(began)
+}
+fn clock(nanos: i64) -> String {
+    chrono::DateTime::from_timestamp_nanos(nanos).with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()
+}
+fn share_brake(runs: PathBuf, hold: PathBuf) -> impl Fn() -> Option<String> {
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
     let busy = move || {
         let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
@@ -838,6 +872,9 @@ fn share_brake(runs: PathBuf) -> impl Fn() -> Option<String> {
             // Looking for a gate lists every run folder.
             if looked.get().is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
                 looked.set(Some(Instant::now()));
+                if hold.exists() {
+                    return Some("the integrator holds all builds (BUILD-HOLD)".into());
+                }
                 if let Some(gate) = crate::store_gc::running_gate(&runs) {
                     return Some(format!("a gate or a landing is running ({gate})"));
                 }
@@ -860,6 +897,9 @@ const SHARE_FROM: u64 = 16 << 10;
 
 /// `prune._unhonoured`: a selector the requested mode cannot honour is refused, never widened.
 fn unhonoured(args: &Value) -> Option<String> {
+    if args["new"] == true && args["share"] != true {
+        return Some("--new goes with --share only".into());
+    }
     let mode = ["pin_owner", "unpin_owner", "runs", "trim", "share"].into_iter().find(|m| args[*m] == true)?;
     let flag = format!("--{}", mode.replace('_', "-"));
     for sel in ["only", "exclude"] {
@@ -898,7 +938,7 @@ pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             return trim(&f, apply, args["idle_hours"].as_f64().unwrap_or(0.0), &only, &exclude);
         }
         if args["share"] == true {
-            return share(&f, apply, &only, &exclude);
+            return share(&f, apply, args["new"] == true, &only, &exclude);
         }
         let o = Opts {
             apply,
@@ -1103,6 +1143,23 @@ mod tests {
         });
         assert_eq!(plans.iter().map(|(p, _)| p).collect::<Vec<_>>(), [&good]);
         assert_eq!(unreadable, 1, "a removed worktree is not a failure");
+    }
+    #[test]
+    fn a_round_over_new_files_needs_an_earlier_one_over_the_same_trees() {
+        let out = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(last_round("", &[]), None);
+        assert_eq!(last_round("17", &[]), Some(17));
+        assert_eq!(last_round("17\nx\ny", &out(&["y", "x", "z"])), Some(17), "leaving out more is fine");
+        assert_eq!(last_round("17\nx\ny", &out(&["x"])), None, "y was never compared");
+        for other in [json!({"trim": true, "new": true}), json!({"new": true})] {
+            assert!(unhonoured(&other).unwrap().starts_with("--new goes with --share"));
+        }
+        assert_eq!(unhonoured(&json!({"share": true, "new": true})), None);
+        // A hold ends a round, and lets it go on when it is lifted.
+        let t = tempfile::tempdir().unwrap();
+        let hold = t.path().join("BUILD-HOLD");
+        std::fs::write(&hold, "").unwrap();
+        assert!(share_brake(t.path().to_owned(), hold)().unwrap().contains("BUILD-HOLD"));
     }
     #[test]
     fn each_sharing_run_keeps_its_list() {

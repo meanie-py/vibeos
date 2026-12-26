@@ -40,6 +40,8 @@ struct Found {
     dir: u32,
     name: Box<std::ffi::OsStr>,
     size: u64,
+    /// Its ctime in nanoseconds: when it was written, renamed or linked last.
+    changed: i64,
 }
 
 #[derive(Default, Debug, Clone, PartialEq)]
@@ -147,6 +149,7 @@ fn walk(
                             dir: (level.start + i) as u32,
                             name: e.file_name().into_boxed_os_str(),
                             size: m.len(),
+                            changed: m.ctime() * 1_000_000_000 + m.ctime_nsec(),
                         },
                     ));
                 }
@@ -408,6 +411,9 @@ pub struct Options<'a> {
     /// Where hashes are kept between runs, and whether files that this run does not come
     /// across stay in there: yes when it looks at a part of the trees only.
     pub memory: Option<(&'a Path, bool)>,
+    /// Only groups with a file that changed at or after this time (nanoseconds since 1970): the
+    /// rest was looked at by the round that began then.
+    pub since: Option<i64>,
 }
 
 /// Finds identical files under `roots` and, if asked to, shares them.
@@ -419,6 +425,7 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         apply,
         mut log,
         memory,
+        since,
     } = o;
     let known = Memory::load(memory.map(|m| m.0));
     let mut r = Report::default();
@@ -440,7 +447,9 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         *by_size.entry(f.size).or_default() += 1;
     }
     let path = |f: &Found| dirs[f.dir as usize].join(&*f.name);
-    let twins: Vec<Found> = files.into_iter().filter(|f| by_size[&f.size] > 1).collect();
+    let is_new = |f: &Found| since.is_none_or(|s| f.changed >= s);
+    let new_sizes: std::collections::HashSet<u64> = files.iter().filter(|f| is_new(f)).map(|f| f.size).collect();
+    let twins: Vec<Found> = files.into_iter().filter(|f| by_size[&f.size] > 1 && new_sizes.contains(&f.size)).collect();
 
     let t = Instant::now();
     let maps = each(threads, twins.len(), |i| {
@@ -511,6 +520,9 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     for ((size, hash), mut group) in same {
         if group.len() < 2 {
             r.read_unmatched += size;
+            continue;
+        }
+        if !group.iter().flat_map(|p| &places[*p].1).any(|i| is_new(&twins[*i])) {
             continue;
         }
         r.read_matched += size * group.len() as u64;
@@ -652,6 +664,7 @@ mod tests {
                 apply: if apply { Some(&|| None) } else { None },
                 log: None,
                 memory: None,
+                since: None,
             };
             run(&roots, o).unwrap()
         };
@@ -663,6 +676,7 @@ mod tests {
             apply: None,
             log: Some(&mut log),
             memory: None,
+            since: None,
         };
         run(&roots, o).unwrap();
         let line: serde_json::Value = serde_json::from_slice(&log).unwrap();
@@ -747,6 +761,7 @@ mod tests {
                 apply: Some(apply),
                 log: None,
                 memory: None,
+                since: None,
             };
             run(&[dir.to_owned()], o).unwrap()
         };
@@ -830,6 +845,7 @@ mod tests {
                 apply,
                 log: None,
                 memory: Some((&at, keep_rest)),
+                since: None,
             };
             run(&[dir.clone()], o).unwrap()
         };
@@ -886,6 +902,31 @@ mod tests {
         assert_eq!(len(), all);
         go(None, false);
         assert_eq!(len(), 0);
+    }
+
+    #[test]
+    fn a_later_round_takes_only_groups_with_a_new_file() {
+        let t = tempfile::tempdir().unwrap();
+        let at = |n: &str| t.path().join(n);
+        let changed = |n: &str| at(n).metadata().map(|m| m.ctime() * 1_000_000_000 + m.ctime_nsec()).unwrap();
+        // Two old pairs of one size, told apart only by reading them; then a third copy of one.
+        for (n, b) in [("a1", 1u8), ("a2", 1), ("b1", 2), ("b2", 2)] {
+            write(&at(n), &vec![b; 50_000]);
+        }
+        let last = ["a1", "a2", "b1", "b2"].map(changed).into_iter().max().unwrap();
+        let round = |since| {
+            let mut log = vec![];
+            let o = Options { skip: &[], min: 1, threads: 1, apply: None, log: Some(&mut log), memory: None, since: Some(since) };
+            let r = run(&[t.path().to_owned()], o).unwrap();
+            (r.read, String::from_utf8(log).unwrap())
+        };
+        assert_eq!(round(last + 1), (0, String::new()), "nothing new, nothing read");
+        while changed("a1") <= last {
+            write(&at("a1"), &vec![1; 50_000]);
+        }
+        let (_, log) = round(last + 1);
+        assert!(log.lines().count() == 1 && log.contains("/a1") && log.contains("/a2"), "{log}");
+        assert_eq!(round(0).1.lines().count(), 2);
     }
 
     #[test]
@@ -971,6 +1012,7 @@ mod tests {
             min: 1,
             threads: 2,
             memory: None,
+            since: None,
             apply,
             log: None,
         };

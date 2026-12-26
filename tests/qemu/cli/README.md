@@ -1027,7 +1027,7 @@ and CPU slots are released when the processes end. `--dry-run` lists what it wou
 cannot be combined with pids, `--stale`, `--overdue` or `--all`, which select QEMUs. A
 process in this worktree's build mount that belongs to no build is reported and left alone.
 
-### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim] [--share]`
+### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim] [--share [--new]]`
 Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**, the tools'
 own cargo trees (`.cache/<tool>/{target,test-target}`, not vibeos-bench's) included.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
@@ -1092,6 +1092,10 @@ and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refus
 above 2 per CPU. It prints the worktrees it leaves out, the savings by file size and place, and
 writes every group of identical files to `/tmp/vibeos-cli/share-blocks.jsonl`. `--only` and
 `--exclude` work as for `--trim`; with `--only`, the seeds and the store are left out too.
+`--share --new` takes only groups with a file that changed since the last whole round began, which
+is what a regular round needs; it looks at every file if that round left out a tree that is
+looked at now. A `BUILD-HOLD` stops a round like a gate does. Each round with `--apply` adds a line
+to `/tmp/vibeos-cli/share-blocks.history`: what it shared, the free space, how many files it read again.
 
 `--trim` is the other half: it cuts every tree's cargo target back to what its
 build can still read, so a lane's target dir stops growing past its ~32 G fresh
