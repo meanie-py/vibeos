@@ -375,6 +375,15 @@ fn require_net(t: &Value, arch: &str, name: &str) -> Result<()> {
     }
     Ok(())
 }
+/// `VIBEOS_CRASH_RAM=1`: a bugcheck leaves the guest's RAM behind, like a stall does. Off by
+/// default, because an image is ~550 MB and most crashes name their cause on the serial line; a
+/// null pointer in a freed structure does not (usbport's DoneTransfer, 2026-12-25).
+fn save_crash(h: &mut dyn Host, name: &str, wanted: bool) -> Result<()> {
+    if wanted {
+        h.call("payload_save_hang", json!({"phase":format!("payload {name}: the guest crashed")}))?;
+    }
+    Ok(())
+}
 fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     let t = &a["spec"]["test"];
     let arch = s(a, "arch");
@@ -430,11 +439,16 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
             )));
         }
     }
-    if !out.contains(marker) && !(!fail.is_empty() && out.contains(fail)) {
-        h.call(
-            "payload_save_hang",
-            json!({"phase":format!("payload {name}: launch_marker never appeared")}),
-        )?;
+    let crash_ram = std::env::var("VIBEOS_CRASH_RAM").is_ok_and(|v| v == "1");
+    if !out.contains(marker) {
+        if fail.is_empty() || !out.contains(fail) {
+            h.call(
+                "payload_save_hang",
+                json!({"phase":format!("payload {name}: launch_marker never appeared")}),
+            )?;
+        } else {
+            save_crash(h, name, crash_ram)?;
+        }
     }
     if !out.contains(marker) {
         let tail: String = out
@@ -463,14 +477,19 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     if let Some(at) = (!fail.is_empty()).then(|| out.find(fail)).flatten() {
         let line = out[at..].lines().next().unwrap_or(fail);
         let after = out.find(marker).is_some_and(|m| m < at);
+        save_crash(h, name, crash_ram)?;
         return Err(assertion(format!(
             "--payload {name}: the guest hit {line:?} {} — a crash is a fail whatever the payload printed",
             if after { format!("AFTER {marker:?}") } else { "during the run".into() }
         )));
     }
-    let allow_timeouts = t["allow_timeouts"].as_bool().unwrap_or(false);
-    if let Some(problem) = sweep_problem(&out, allow_timeouts) {
+    if let Some(problem) = sweep_problem(&out, t) {
         return Err(assertion(format!("--payload {name}: {problem}")));
+    }
+    if t["kmtests_must_pass"].as_bool() == Some(true) {
+        if let Some(problem) = kmtest_problem(&out) {
+            return Err(assertion(format!("--payload {name}: {problem}")));
+        }
     }
     let ratchet = root
         .join("tools/payloads")
@@ -856,7 +875,17 @@ fn child_failures(text: &str) -> u64 {
 /// a suite that never started, or (unless the payload declares `allow_timeouts: true`) a suite
 /// the sweep had to kill for running out of time. A killed suite has no result, and the Chrome
 /// payload read as a pass through three hung Chrome runs until 2026-12-05.
-fn sweep_problem(out: &str, allow_timeouts: bool) -> Option<String> {
+/// Two more settings of the payload's `test:` section: `crashes_fail: true` fails the run when a
+/// step ends with an exception code (a sweep of upstream suites has known ones, so it is not the
+/// default), and `silent_steps` lists the starts of command lines that print nothing when they work.
+fn sweep_problem(out: &str, test: &Value) -> Option<String> {
+    let allow_timeouts = test["allow_timeouts"].as_bool().unwrap_or(false);
+    let silent_steps: Vec<&str> = test["silent_steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
     let line = out
         .lines()
         .rev()
@@ -889,6 +918,7 @@ fn sweep_problem(out: &str, allow_timeouts: bool) -> Option<String> {
         .lines()
         .filter_map(|l| l.strip_prefix("[APITEST-SWEEP] result ")?.trim().strip_suffix(" PASS"))
         .filter(|item| !out.contains(&format!("[APITEST:{item}]")))
+        .filter(|item| !silent_steps.iter().any(|start| item.starts_with(start)))
         .collect();
     if !silent.is_empty() {
         return Some(format!(
@@ -897,6 +927,27 @@ fn sweep_problem(out: &str, allow_timeouts: bool) -> Option<String> {
             silent.join("\n"),
             line.trim()
         ));
+    }
+    if test["crashes_fail"].as_bool().unwrap_or(false) {
+        let crashed: Vec<&str> = out
+            .lines()
+            .filter_map(|l| l.strip_prefix("[APITEST-SWEEP] exit "))
+            .filter(|l| {
+                l.rsplit_once(" code=")
+                    .and_then(|(_, rest)| rest.split_whitespace().next()?.parse::<i32>().ok())
+                    // 0xC0000005, and 0x80000003 for a failed CHECK; not a plain -1.
+                    .is_some_and(|code| matches!((code as u32) >> 28, 0x8 | 0xC))
+            })
+            .map(str::trim)
+            .collect();
+        if !crashed.is_empty() {
+            return Some(format!(
+                "{} step(s) ended with an exception code (`crashes_fail`):\n{}\n{}",
+                crashed.len(),
+                crashed.join("\n"),
+                line.trim()
+            ));
+        }
     }
     let timeouts = field("timeouts").unwrap_or(0);
     if timeouts > 0 && !allow_timeouts {
@@ -913,6 +964,26 @@ fn sweep_problem(out: &str, allow_timeouts: bool) -> Option<String> {
         ));
     }
     None
+}
+/// For a payload that declares `kmtests_must_pass: true`: a kernel test that failed a check, or
+/// that began and never ended. The sweep's launch marker only says that the runner finished.
+fn kmtest_problem(out: &str) -> Option<String> {
+    let begun = out.matches("[KMTEST:BEGIN ").count();
+    let ends: Vec<&str> = out.lines().filter(|l| l.contains("[KMTEST:END ")).collect();
+    if begun == 0 || ends.len() != begun {
+        return Some(format!(
+            "{begun} kernel test(s) began and {} ended",
+            ends.len()
+        ));
+    }
+    let bad: Vec<&str> = out
+        .lines()
+        .filter(|l| {
+            l.contains(": Test failed: ") || (l.contains("[KMTEST:END ") && !l.contains(" fail=0 "))
+        })
+        .map(str::trim)
+        .collect();
+    (!bad.is_empty()).then(|| format!("kernel tests failed:\n{}", bad.join("\n")))
 }
 fn renders(h: &mut dyn Host, a: &Value) -> Result<Value> {
     let r = &a["spec"]["test"]["renders"];
@@ -1343,35 +1414,118 @@ mod tests {
     #[test]
     fn sweep_that_started_nothing_is_not_a_pass() {
         let ok = "[APITEST:k] fiber: 180 tests executed\n[APITEST-SWEEP] done total=1 launched=0 subtests=1 failstart=0 timeouts=0\n";
-        assert_eq!(sweep_problem(ok, false), None);
+        assert_eq!(sweep_problem(ok, &json!({})), None);
         let failed = "[APITEST-SWEEP] launch FAILED kernel32_winetest.exe (staging to C:\\TEMP\\k.exe err=3)\n[APITEST-SWEEP] done total=1 launched=0 subtests=1 failstart=1 timeouts=0\n";
-        let p = sweep_problem(failed, false).unwrap();
+        let p = sweep_problem(failed, &json!({})).unwrap();
         assert!(p.contains("1 of 1 suite(s) never started") && p.contains("err=3"), "{p}");
         let empty = "[APITEST-SWEEP] done total=0 launched=0 subtests=0 failstart=0 timeouts=0\n";
-        assert!(sweep_problem(empty, false).unwrap().contains("empty"));
-        assert_eq!(sweep_problem("no sweep here\n", false), None, "non-sweep payloads are untouched");
-        assert!(sweep_problem("[APITEST-SWEEP] done garbled\n", false).unwrap().contains("unparseable"));
+        assert!(sweep_problem(empty, &json!({})).unwrap().contains("empty"));
+        assert_eq!(
+            sweep_problem("no sweep here\n", &json!({})),
+            None,
+            "non-sweep payloads are untouched"
+        );
+        assert!(sweep_problem("[APITEST-SWEEP] done garbled\n", &json!({}))
+            .unwrap()
+            .contains("unparseable"));
+    }
+    #[test]
+    fn a_crash_saves_guest_ram_only_when_asked() {
+        let mut h = Script::new(1., &[]);
+        save_crash(&mut h, "x", false).unwrap();
+        assert!(h.calls.is_empty());
+        save_crash(&mut h, "x", true).unwrap();
+        assert_eq!(h.calls.len(), 1);
+        assert_eq!(h.calls[0].0, "payload_save_hang");
+        // vm.rs saves RAM for phases that begin with "payload "
+        assert!(s(&h.calls[0].1, "phase").starts_with("payload x"));
+    }
+    #[test]
+    fn a_kernel_test_must_end_without_a_failure() {
+        let ok = "[KMTEST:BEGIN MmMdl]\n[KMTEST:END MmMdl pass=9 fail=0 skip=0]\n";
+        assert_eq!(kmtest_problem(ok), None);
+        let bad = "[KMTEST:BEGIN MmMdl]\nMmMdl.c:8: Test failed: 3 pages\n[KMTEST:END MmMdl pass=9 fail=1 skip=0]\n";
+        let p = kmtest_problem(&format!("{ok}{bad}")).unwrap();
+        assert!(p.contains("3 pages") && p.contains("fail=1"), "{p}");
+        assert!(kmtest_problem(&format!("{ok}[KMTEST:BEGIN MmMdl]\n"))
+            .unwrap()
+            .contains("2 kernel test(s) began and 1 ended"));
+        assert!(kmtest_problem("").is_some());
     }
     #[test]
     fn a_test_that_exited_0_in_silence_is_not_a_pass() {
         let done = "[APITEST-SWEEP] done total=1 launched=0 subtests=2 failstart=0 timeouts=0\n";
         let ran = "[APITEST:a.exe x] x: 3 tests executed\n[APITEST-SWEEP] result a.exe x PASS\n";
-        assert_eq!(sweep_problem(&format!("{ran}{done}"), false), None);
+        assert_eq!(sweep_problem(&format!("{ran}{done}"), &json!({})), None);
         let silent = format!("{ran}[APITEST-SWEEP] result a.exe y PASS\n{done}");
-        let p = sweep_problem(&silent, true).unwrap();
+        let p = sweep_problem(&silent, &json!({"allow_timeouts":true})).unwrap();
         assert!(p.contains("1 test(s) exited 0 and printed nothing") && p.contains("a.exe y"), "{p}");
         // A failure is already graded as one.
         let failed = format!("{ran}[APITEST-SWEEP] result a.exe y FAIL\n{done}");
-        assert_eq!(sweep_problem(&failed, false), None);
+        assert_eq!(sweep_problem(&failed, &json!({})), None);
+    }
+    #[test]
+    fn a_payload_may_name_steps_that_work_in_silence() {
+        let out = "[APITEST-SWEEP] result cmake.exe -E tar cf a b PASS\n\
+                   [APITEST-SWEEP] done total=1 launched=0 subtests=1 failstart=0 timeouts=0\n";
+        assert!(sweep_problem(out, &json!({})).is_some());
+        assert_eq!(
+            sweep_problem(out, &json!({"silent_steps":["cmake.exe -E tar cf "]})),
+            None
+        );
+        assert!(sweep_problem(
+            out,
+            &json!({"silent_steps":["cmake.exe -E make_directory "]})
+        )
+        .is_some());
+    }
+    #[test]
+    fn a_crashed_step_fails_the_payload_that_asks_for_it() {
+        let run = |code: &str| {
+            format!(
+                "[APITEST-SWEEP] exit chrome.exe --dump code={code} ms=3422\n\
+                 [APITEST-SWEEP] done total=1 launched=0 subtests=1 failstart=0 timeouts=0\n"
+            )
+        };
+        let strict = json!({"crashes_fail":true});
+        for code in ["-1073741819", "-2147483645"] {
+            let p = sweep_problem(&run(code), &strict).unwrap();
+            assert!(
+                p.contains("1 step(s) ended with an exception code") && p.contains(code),
+                "{p}"
+            );
+            assert_eq!(
+                sweep_problem(&run(code), &json!({})),
+                None,
+                "known crashes of other sweeps"
+            );
+        }
+        for code in ["0", "1", "3", "-1"] {
+            assert_eq!(
+                sweep_problem(&run(code), &strict),
+                None,
+                "{code} is not an exception"
+            );
+        }
     }
     #[test]
     fn a_sweep_that_killed_a_suite_for_time_is_not_a_pass() {
         let hung = "[APITEST-SWEEP] TIMEOUT chrome\\chrome.exe --headless (420s) - terminated, silent for 300s\n\
                     [APITEST-SWEEP] done total=30 launched=30 subtests=30 failstart=0 timeouts=1\n";
-        let p = sweep_problem(hung, false).unwrap();
-        assert!(p.contains("1 of 30 suite(s) timed out") && p.contains("chrome.exe"), "{p}");
-        assert!(p.contains("silent for 300s"), "hung or slow must reach the verdict: {p}");
-        assert_eq!(sweep_problem(hung, true), None, "allow_timeouts keeps the old grading");
+        let p = sweep_problem(hung, &json!({})).unwrap();
+        assert!(
+            p.contains("1 of 30 suite(s) timed out") && p.contains("chrome.exe"),
+            "{p}"
+        );
+        assert!(
+            p.contains("silent for 300s"),
+            "hung or slow must reach the verdict: {p}"
+        );
+        assert_eq!(
+            sweep_problem(hung, &json!({"allow_timeouts":true})),
+            None,
+            "allow_timeouts keeps the old grading"
+        );
     }
     #[test]
     fn chatty_wall_clock_budget_and_idle_are_distinct() {

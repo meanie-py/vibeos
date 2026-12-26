@@ -296,14 +296,16 @@ unsafe extern "C" fn Wow64pCbTlsSlot() -> *mut PVOID {
 }
 
 #[cfg(target_arch = "x86_64")] // `#ifdef _M_AMD64` in the C
+/// Takes back REPLACED (bit 0 of CPU area +4), so that the interrupted system service returns to
+/// the guest as usual. LOAD_FP (bit 1) stays: that entry gives the guest back its own control
+/// words, whatever the callback or APC left in the registers. The C clears the whole word, which
+/// had no other bit.
 unsafe extern "C" fn Wow64pClearCpuResumeFlag() {
     let Tls: *mut PBYTE = (NtCurrentTeb() as PBYTE).offset(WOW64_TEB_TLSSLOTS_OFFSET as isize) as *mut PBYTE;
     let CpuArea: PBYTE = *Tls.offset(WOW64_TLS_CPURESERVED_SLOT as isize);
     if !CpuArea.is_null() {
-        core::ptr::write_volatile(
-            (CpuArea.offset(4 as isize)) as *mut ULONG,
-            0 as ULONG,
-        );
+        let Flags = CpuArea.offset(4 as isize) as *mut ULONG;
+        core::ptr::write_volatile(Flags, core::ptr::read_volatile(Flags) & !1);
     }
 }
 

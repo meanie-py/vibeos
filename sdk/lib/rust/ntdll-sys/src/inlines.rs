@@ -146,3 +146,22 @@ pub unsafe fn RtlInitEmptyUnicodeString(
     (*UnicodeString).MaximumLength = BufferSize;
     (*UnicodeString).Buffer = Buffer;
 }
+
+/// What NtQueryInformationProcess(ProcessBasicInformation) gives for this length
+/// (xdk/pstypes.h, which the bindgen wrapper does not include).
+#[repr(C)]
+pub struct PROCESS_EXTENDED_BASIC_INFORMATION {
+    pub Size: crate::nt::SIZE_T,
+    pub BasicInfo: crate::nt::PROCESS_BASIC_INFORMATION,
+    pub Flags: crate::nt::ULONG,
+}
+const _: () = assert!(
+    core::mem::size_of::<PROCESS_EXTENDED_BASIC_INFORMATION>() == 8 * core::mem::size_of::<usize>()
+);
+
+impl PROCESS_EXTENDED_BASIC_INFORMATION {
+    /// Whether the process runs, or ran until it ended, under WoW64.
+    pub fn is_wow64(&self) -> bool {
+        self.Flags & 1 << 1 != 0
+    }
+}

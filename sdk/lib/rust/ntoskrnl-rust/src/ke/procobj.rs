@@ -131,7 +131,7 @@ unsafe fn kthread_get_kernel_apc_disable(t: *const _KTHREAD) -> i16 {
 /// type-size argument is unused — the record base is ptr - field_offset;
 /// kept in the signature so the translated call sites read like the C.
 #[inline(always)]
-unsafe fn CONTAINING_RECORD(ptr: PVOID, _type_size: usize, field_offset: usize) -> PVOID {
+fn CONTAINING_RECORD(ptr: PVOID, _type_size: usize, field_offset: usize) -> PVOID {
     (ptr as usize - field_offset) as PVOID
 }
 

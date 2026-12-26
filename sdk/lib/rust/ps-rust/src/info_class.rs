@@ -101,7 +101,7 @@ type C_BOOLEAN = BOOLEAN;
 
 #[no_mangle]
 pub static PsProcessInfoClass: [INFORMATION_CLASS_INFO; 47] = [
-    /*  0 ProcessBasicInformation              */ iqs_same::<PROCESS_BASIC_INFORMATION, ULONG>(ICIF_QUERY),
+    /*  0 ProcessBasicInformation              */ iqs_same::<PROCESS_BASIC_INFORMATION, ULONG>(ICIF_QUERY | ICIF_QUERY_SIZE_VARIABLE),
     /*  1 ProcessQuotaLimits                   */ iqs_same::<QUOTA_LIMITS, ULONG>(ICIF_QUERY | ICIF_SET | ICIF_SIZE_VARIABLE),
     /*  2 ProcessIoCounters                    */ iqs_same::<IO_COUNTERS, ULONG>(ICIF_QUERY),
     /*  3 ProcessVmCounters                    */ iqs_same::<VM_COUNTERS, ULONG>(ICIF_QUERY | ICIF_QUERY_SIZE_VARIABLE),

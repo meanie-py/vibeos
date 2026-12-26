@@ -88,13 +88,31 @@ KiInvalidSystemThreadStartupExit:
  * At this point SP points at the KTRAP_FRAME that was set up by
  * KiInitializeContextThread with the user-mode context.
  *
- * We jump to KiExceptionExit which sets SP = x0 and does KiTrapReturn → eret,
+ * This is an exit to user mode like any other, so pending APCs are delivered first, as
+ * amd64 does on this path. A thread terminated before it ever ran has its exit queued as
+ * a user APC here: without this it would start in ntdll's loader, take the loader lock
+ * and exit at its first system call still holding it.
+ *
+ * We then jump to KiExceptionExit which sets SP = x0 and does KiTrapReturn → eret,
  * transitioning to EL0 (user mode) because SPSR M[3:0] == 0 (EL0t).
  */
 .globl KiUserThreadStartupExit
 KiUserThreadStartupExit:
-    mov     x0, sp
-    mov     x1, #0          /* No ExceptionFrame */
+    /* A KEXCEPTION_FRAME of zeros (0x60 bytes, KEXCEPTION_FRAME_LENGTH in trap.S): the APC
+     * code reads the callee-saved registers from it, and the thread starts with it. */
+    stp     xzr, xzr, [sp, #-0x60]!
+    stp     xzr, xzr, [sp, #0x10]
+    stp     xzr, xzr, [sp, #0x20]
+    stp     xzr, xzr, [sp, #0x30]
+    stp     xzr, xzr, [sp, #0x40]
+    stp     xzr, xzr, [sp, #0x50]
+    add     x0, sp, #0x60   /* TrapFrame */
+    mov     x1, sp          /* ExceptionFrame */
+    /* An APC queued after this returns and before the eret is not lost: it stays pending
+     * until the thread's next exit to user mode, as after a system call. */
+    bl      KiDeliverUserApcArm64
+    add     x0, sp, #0x60
+    mov     x1, sp
     b       KiExceptionExit
 
 

@@ -111,6 +111,10 @@ extern "C" {
     pub fn fs_close(write: ::core::ffi::c_int) -> ::core::ffi::c_int; // vfatlib.c
     pub fn fs_dismount(); // vfatlib.c
     pub fn fs_flush(state_byte: i32) -> NTSTATUS; // vendor/dosfstools/io.c
+    pub fn fs_finish() -> NTSTATUS; // vendor/dosfstools/io.c
+    pub fn fs_marked() -> i32; // vendor/dosfstools/io.c
+    pub fn fs_forget(); // vendor/dosfstools/io.c
+    pub fn fs_stop_writes(Stop: BOOLEAN) -> NTSTATUS; // vendor/dosfstools/io.c
     pub fn fs_read(pos: i64, size: i32, data: *mut core::ffi::c_void);
     pub fn fs_write(pos: i64, size: i32, data: *mut core::ffi::c_void);
     pub fn fs_safe(on: i32); // vendor/dosfstools/io.c

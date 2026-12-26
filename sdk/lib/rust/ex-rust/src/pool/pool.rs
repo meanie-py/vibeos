@@ -414,6 +414,13 @@ pub unsafe extern "system" fn MiAllocatePoolPages(
 
             // Lock PFN database
             let old_irql = MiAcquirePfnLock();
+            // The allocation fails when no page is free for the page tables.
+            if MmAvailablePages < page_table_count as PFN_NUMBER {
+                MiReleasePfnLock(old_irql);
+                KeReleaseGuardedMutex(&raw mut MmPagedPoolMutex as PKGUARDED_MUTEX);
+                MiReturnPagedPoolCommitment(size_in_pages as usize);
+                return null_mut();
+            }
             let mut remaining = page_table_count;
             while remaining > 0 {
                 ntkrnl_sys::MI_SET_USAGE!(MI_USAGE_PAGED_POOL);
