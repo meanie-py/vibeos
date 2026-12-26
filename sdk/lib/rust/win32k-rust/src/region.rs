@@ -1730,248 +1730,101 @@ pub unsafe extern "C" fn GreCreateFrameRgn(
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]
-unsafe extern "fastcall" fn REGION_bXformRgn(
-    prgn: PREGION,
-    pmx: PMATRIX,
-) -> BOOL {
-    let mut xo: EXFORMOBJ = core::mem::zeroed(); // 8B on 64-bit: holds the pmx XFORMOBJ_vInit writes (XFORMOBJ itself is 4B → OOB)
-    let mut i: ULONG;
-    let mut cjSize: ULONG;
-    let mut ppt: PPOINT;
-    let mut pcPoints: PULONG;
-    let mut rect: RECT = core::mem::zeroed();
-    let bResult: BOOL;
-
-    if (*prgn).rdh.nCount < 1 {
-        return if ((*pmx).flAccel & XFORM_UNITY) != 0 { 1 } else { 0 };
-    }
-
-    if ((*pmx).flAccel & XFORM_SCALE) != 0 {
-        if ((*pmx).flAccel & XFORM_UNITY) != 0 {
-            return REGION_bOffsetRgn(prgn, ((*pmx).fxDx + 8) / 16, ((*pmx).fxDy + 8) / 16) as BOOL;
-        } else {
-            XFORMOBJ_vInit((core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ), pmx);
-
-            if EXFORMOBJ_bApplyXform(
-                (core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ),
-                XF_LTOL,
-                2,
-                core::ptr::addr_of_mut!((*prgn).rdh.rcBound) as *mut core::ffi::c_void,
-                core::ptr::addr_of_mut!(rect) as *mut core::ffi::c_void,
-            ) == 0
-            {
-                return 0;
-            }
-
-            if EXFORMOBJ_bApplyXform(
-                (core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ),
-                XF_LTOL,
-                (*prgn).rdh.nCount * 2,
-                (*prgn).Buffer as *mut core::ffi::c_void,
-                (*prgn).Buffer as *mut core::ffi::c_void,
-            ) == 0
-            {
-                NT_ASSERT!(0);
-            }
-
-            RECTL_vSetEmptyRect(core::ptr::addr_of_mut!((*prgn).rdh.rcBound));
-
-            i = 0;
-            while i < (*prgn).rdh.nCount {
-                RECTL_vMakeWellOrdered((*prgn).Buffer.add(i as usize));
-
-                if RECTL_bUnionRect(
-                    core::ptr::addr_of_mut!((*prgn).rdh.rcBound),
-                    core::ptr::addr_of_mut!((*prgn).rdh.rcBound),
-                    (*prgn).Buffer.add(i as usize),
-                ) == 0
-                {
-                    return 0;
-                }
-                i += 1;
-            }
-
-            i = 0;
-            while i < (*prgn).rdh.nCount - 1 {
-                NT_ASSERT!((*(*prgn).Buffer.add(i as usize)).top <= (*(*prgn).Buffer.add(i as usize)).bottom);
-                NT_ASSERT!((*(*prgn).Buffer.add((i + 1) as usize)).top >= (*(*prgn).Buffer.add(i as usize)).top);
-                i += 1;
-            }
-
-            return 1;
-        }
-    } else {
-        cjSize = (*prgn).rdh.nCount * (4 * core::mem::size_of::<POINT>() as u32 + core::mem::size_of::<ULONG>() as u32);
-        ppt = ExAllocatePoolWithTag(PagedPool, cjSize as SIZE_T, 0x6e526747u32) as PPOINT;
-        // SAFETY: the point and count arrays share this one temporary allocation.
-        let Some(ppt) = kernel_safety::PoolBuffer::adopt(ppt, 0x6e526747u32, ExFreePoolWithTag) else {
-            return 0;
-        };
-
-        pcPoints = ppt.as_ptr().add((4 * (*prgn).rdh.nCount) as usize) as PULONG;
-        i = 0;
-        while i < (*prgn).rdh.nCount {
-            *pcPoints.add(i as usize) = 4;
-            (*ppt.as_ptr().add((4 * i + 0) as usize)).x = (*(*prgn).Buffer.add(i as usize)).left;
-            (*ppt.as_ptr().add((4 * i + 0) as usize)).y = (*(*prgn).Buffer.add(i as usize)).top;
-            (*ppt.as_ptr().add((4 * i + 1) as usize)).x = (*(*prgn).Buffer.add(i as usize)).right;
-            (*ppt.as_ptr().add((4 * i + 1) as usize)).y = (*(*prgn).Buffer.add(i as usize)).top;
-            (*ppt.as_ptr().add((4 * i + 2) as usize)).x = (*(*prgn).Buffer.add(i as usize)).right;
-            (*ppt.as_ptr().add((4 * i + 2) as usize)).y = (*(*prgn).Buffer.add(i as usize)).bottom;
-            (*ppt.as_ptr().add((4 * i + 3) as usize)).x = (*(*prgn).Buffer.add(i as usize)).left;
-            (*ppt.as_ptr().add((4 * i + 3) as usize)).y = (*(*prgn).Buffer.add(i as usize)).bottom;
-            i += 1;
-        }
-
-        XFORMOBJ_vInit((core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ), pmx);
-
-        if EXFORMOBJ_bApplyXform(
-            (core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ),
-            XF_LTOL,
-            (*prgn).rdh.nCount * 2,
-            ppt.as_ptr() as *mut core::ffi::c_void,
-            ppt.as_ptr() as *mut core::ffi::c_void,
-        ) == 0
-        {
-            drop(ppt);
-            return 0;
-        }
-
-        bResult = REGION_SetPolyPolygonRgn(
-            prgn,
-            ppt.as_ptr(),
-            pcPoints,
-            (*prgn).rdh.nCount,
-            WINDING as INT,
-        );
-
-        drop(ppt);
-
-        return bResult;
-    }
+unsafe extern "fastcall" fn REGION_bXformRgn(prgn: PREGION, pmx: PMATRIX) -> BOOL {
+    transform_region(prgn, pmx)
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
-unsafe extern "C" fn REGION_bXformRgn(
-    prgn: PREGION,
-    pmx: PMATRIX,
-) -> BOOL {
-    let mut xo: EXFORMOBJ = core::mem::zeroed(); // 8B on 64-bit: holds the pmx XFORMOBJ_vInit writes (XFORMOBJ itself is 4B → OOB)
-    let mut i: ULONG;
-    let mut cjSize: ULONG;
-    let mut ppt: PPOINT;
-    let mut pcPoints: PULONG;
-    let mut rect: RECT = core::mem::zeroed();
-    let bResult: BOOL;
+unsafe extern "C" fn REGION_bXformRgn(prgn: PREGION, pmx: PMATRIX) -> BOOL {
+    transform_region(prgn, pmx)
+}
 
-    if (*prgn).rdh.nCount < 1 {
-        return if ((*pmx).flAccel & XFORM_UNITY) != 0 { 1 } else { 0 };
+/// Transforms a region in place. Scaled rectangles stay rectangles; any other transform turns
+/// each one into a polygon, and so does mirroring, which reverses the order of the bands.
+unsafe fn transform_region(prgn: PREGION, pmx: PMATRIX) -> BOOL {
+    let accel = (*pmx).flAccel;
+    let count = (*prgn).rdh.nCount;
+    if count < 1 {
+        return (accel & XFORM_UNITY != 0) as BOOL;
+    }
+    if accel & XFORM_SCALE != 0 && accel & XFORM_UNITY != 0 {
+        return REGION_bOffsetRgn(prgn, ((*pmx).fxDx + 8) / 16, ((*pmx).fxDy + 8) / 16) as BOOL;
     }
 
-    if ((*pmx).flAccel & XFORM_SCALE) != 0 {
-        if ((*pmx).flAccel & XFORM_UNITY) != 0 {
-            return REGION_bOffsetRgn(prgn, ((*pmx).fxDx + 8) / 16, ((*pmx).fxDy + 8) / 16) as BOOL;
+    // An EXFORMOBJ, not an XFORMOBJ: XFORMOBJ_vInit stores the matrix pointer in it.
+    let mut xo: EXFORMOBJ = core::mem::zeroed();
+    let pxo = core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ;
+    XFORMOBJ_vInit(pxo, pmx);
+
+    if accel & XFORM_SCALE != 0 {
+        let mut bounds = (*prgn).rdh.rcBound;
+        let p = core::ptr::addr_of_mut!(bounds) as *mut core::ffi::c_void;
+        if EXFORMOBJ_bApplyXform(pxo, XF_LTOL, 2, p, p) == 0 {
+            return 0;
+        }
+        if bounds.left <= bounds.right && bounds.top <= bounds.bottom {
+            return scale_region(prgn, pxo);
+        }
+    }
+
+    let Some(size) = count.checked_mul((4 * core::mem::size_of::<POINT>() + core::mem::size_of::<ULONG>()) as u32) else {
+        return 0;
+    };
+    let points = ExAllocatePoolWithTag(PagedPool, size as SIZE_T, TAG_REGION) as PPOINT;
+    // SAFETY: the points and the counts behind them share this one temporary allocation.
+    let Some(points) = kernel_safety::PoolBuffer::adopt(points, TAG_REGION, ExFreePoolWithTag) else {
+        return 0;
+    };
+    let point_counts = points.as_ptr().add(4 * count as usize) as PULONG;
+    for i in 0..count as usize {
+        let r = *(*prgn).Buffer.add(i);
+        let corners = [(r.left, r.top), (r.right, r.top), (r.right, r.bottom), (r.left, r.bottom)];
+        for (k, (x, y)) in corners.into_iter().enumerate() {
+            *points.as_ptr().add(4 * i + k) = POINT { x, y };
+        }
+        *point_counts.add(i) = 4;
+    }
+
+    let p = points.as_ptr() as *mut core::ffi::c_void;
+    if EXFORMOBJ_bApplyXform(pxo, XF_LTOL, count * 4, p, p) == 0 {
+        return 0;
+    }
+    REGION_SetPolyPolygonRgn(prgn, points.as_ptr(), point_counts, count, WINDING as INT)
+}
+
+/// Scales the rectangles of a region without mirroring; those that shrink to nothing are left out.
+unsafe fn scale_region(prgn: PREGION, pxo: *mut XFORMOBJ) -> BOOL {
+    let rects = (*prgn).Buffer;
+    let count = (*prgn).rdh.nCount;
+    let p = rects as *mut core::ffi::c_void;
+    if EXFORMOBJ_bApplyXform(pxo, XF_LTOL, count * 2, p, p) == 0 {
+        return 0;
+    }
+
+    let mut kept = 0;
+    let mut bounds: RECTL = core::mem::zeroed();
+    for i in 0..count as usize {
+        let r = *rects.add(i);
+        if r.left >= r.right || r.top >= r.bottom {
+            continue;
+        }
+        bounds = if kept == 0 {
+            r
         } else {
-            XFORMOBJ_vInit(core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ , pmx);
-
-            if EXFORMOBJ_bApplyXform(
-                core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ ,
-                XF_LTOL,
-                2,
-                core::ptr::addr_of_mut!((*prgn).rdh.rcBound) as *mut core::ffi::c_void,
-                core::ptr::addr_of_mut!(rect) as *mut core::ffi::c_void,
-            ) == 0
-            {
-                return 0;
+            RECTL {
+                left: bounds.left.min(r.left),
+                top: bounds.top.min(r.top),
+                right: bounds.right.max(r.right),
+                bottom: bounds.bottom.max(r.bottom),
             }
-
-            if EXFORMOBJ_bApplyXform(
-                core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ ,
-                XF_LTOL,
-                (*prgn).rdh.nCount * 2,
-                (*prgn).Buffer as *mut core::ffi::c_void,
-                (*prgn).Buffer as *mut core::ffi::c_void,
-            ) == 0
-            {
-                NT_ASSERT!(0);
-            }
-
-            RECTL_vSetEmptyRect(core::ptr::addr_of_mut!((*prgn).rdh.rcBound));
-
-            i = 0;
-            while i < (*prgn).rdh.nCount {
-                RECTL_vMakeWellOrdered((*prgn).Buffer.add(i as usize));
-
-                if RECTL_bUnionRect(
-                    core::ptr::addr_of_mut!((*prgn).rdh.rcBound),
-                    core::ptr::addr_of_mut!((*prgn).rdh.rcBound),
-                    (*prgn).Buffer.add(i as usize),
-                ) == 0
-                {
-                    return 0;
-                }
-                i += 1;
-            }
-
-            i = 0;
-            while i < (*prgn).rdh.nCount - 1 {
-                NT_ASSERT!((*(*prgn).Buffer.add(i as usize)).top <= (*(*prgn).Buffer.add(i as usize)).bottom);
-                NT_ASSERT!((*(*prgn).Buffer.add((i + 1) as usize)).top >= (*(*prgn).Buffer.add(i as usize)).top);
-                i += 1;
-            }
-
-            return 1;
-        }
-    } else {
-        cjSize = (*prgn).rdh.nCount * (4 * core::mem::size_of::<POINT>() as u32 + core::mem::size_of::<ULONG>() as u32);
-        ppt = ExAllocatePoolWithTag(PagedPool, cjSize as SIZE_T, 0x6e526747u32) as PPOINT;
-        // SAFETY: the point and count arrays share this one temporary allocation.
-        let Some(ppt) = kernel_safety::PoolBuffer::adopt(ppt, 0x6e526747u32, ExFreePoolWithTag) else {
-            return 0;
         };
-
-        pcPoints = ppt.as_ptr().add((4 * (*prgn).rdh.nCount) as usize) as PULONG;
-        i = 0;
-        while i < (*prgn).rdh.nCount {
-            *pcPoints.add(i as usize) = 4;
-            (*ppt.as_ptr().add((4 * i + 0) as usize)).x = (*(*prgn).Buffer.add(i as usize)).left;
-            (*ppt.as_ptr().add((4 * i + 0) as usize)).y = (*(*prgn).Buffer.add(i as usize)).top;
-            (*ppt.as_ptr().add((4 * i + 1) as usize)).x = (*(*prgn).Buffer.add(i as usize)).right;
-            (*ppt.as_ptr().add((4 * i + 1) as usize)).y = (*(*prgn).Buffer.add(i as usize)).top;
-            (*ppt.as_ptr().add((4 * i + 2) as usize)).x = (*(*prgn).Buffer.add(i as usize)).right;
-            (*ppt.as_ptr().add((4 * i + 2) as usize)).y = (*(*prgn).Buffer.add(i as usize)).bottom;
-            (*ppt.as_ptr().add((4 * i + 3) as usize)).x = (*(*prgn).Buffer.add(i as usize)).left;
-            (*ppt.as_ptr().add((4 * i + 3) as usize)).y = (*(*prgn).Buffer.add(i as usize)).bottom;
-            i += 1;
-        }
-
-        XFORMOBJ_vInit(core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ , pmx);
-
-        if EXFORMOBJ_bApplyXform(
-            core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ ,
-            XF_LTOL,
-            (*prgn).rdh.nCount * 2,
-            ppt.as_ptr() as *mut core::ffi::c_void,
-            ppt.as_ptr() as *mut core::ffi::c_void,
-        ) == 0
-        {
-            drop(ppt);
-            return 0;
-        }
-
-        bResult = REGION_SetPolyPolygonRgn(
-            prgn,
-            ppt.as_ptr(),
-            pcPoints,
-            (*prgn).rdh.nCount,
-            WINDING as INT,
-        );
-
-        drop(ppt);
-
-        return bResult;
+        *rects.add(kept) = r;
+        kept += 1;
     }
+    (*prgn).rdh.nCount = kept as u32;
+    (*prgn).rdh.rcBound = bounds;
+    1
 }
 #[cfg(target_arch = "x86")]
 #[no_mangle]
@@ -4225,7 +4078,7 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
         return core::ptr::null_mut();
     }
 
-    if (Count < core::mem::size_of::<RGNDATAHEADER>() as u32 + nCount * core::mem::size_of::<RECT>() as u32) ||
+    if ((Count as u64) < core::mem::size_of::<RGNDATAHEADER>() as u64 + nCount as u64 * core::mem::size_of::<RECT>() as u64) ||
        (iType != RDH_RECTANGLES) ||
        (dwSize != core::mem::size_of::<RGNDATAHEADER>() as u32) {
         return core::ptr::null_mut();
@@ -4306,11 +4159,7 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
             };
 
             if ret != DDI_ERROR {
-                if EXFORMOBJ_bApplyXform((core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ),
-                                        XF_LTOL,
-                                        (*Region).rdh.nCount * 2,
-                                        (*Region).Buffer as *mut core::ffi::c_void,
-                                        (*Region).Buffer as *mut core::ffi::c_void) != 0 {
+                if (*Region).rdh.nCount == 0 || REGION_bXformRgn(Region, core::ptr::addr_of_mut!(matrix)) != 0 {
                     Status = STATUS_SUCCESS;
                 }
             }
@@ -4373,7 +4222,7 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
         return core::ptr::null_mut();
     }
 
-    if (Count < core::mem::size_of::<RGNDATAHEADER>() as u32 + nCount * core::mem::size_of::<RECT>() as u32) ||
+    if ((Count as u64) < core::mem::size_of::<RGNDATAHEADER>() as u64 + nCount as u64 * core::mem::size_of::<RECT>() as u64) ||
        (iType != RDH_RECTANGLES) ||
        (dwSize != core::mem::size_of::<RGNDATAHEADER>() as u32) {
         return core::ptr::null_mut();
@@ -4454,11 +4303,7 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
             };
 
             if ret != DDI_ERROR {
-                if EXFORMOBJ_bApplyXform(core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ ,
-                                        XF_LTOL,
-                                        (*Region).rdh.nCount * 2,
-                                        (*Region).Buffer as *mut core::ffi::c_void,
-                                        (*Region).Buffer as *mut core::ffi::c_void) != 0 {
+                if (*Region).rdh.nCount == 0 || REGION_bXformRgn(Region, core::ptr::addr_of_mut!(matrix)) != 0 {
                     Status = STATUS_SUCCESS;
                 }
             }
