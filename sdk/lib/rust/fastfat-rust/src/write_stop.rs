@@ -11,6 +11,7 @@ use core::ffi::c_void;
 use core::ptr::{addr_of_mut, null_mut};
 use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering::SeqCst};
 
+use ntkrnl_sys::constants::IRP_MJ_WRITE;
 use ntkrnl_sys::ddk::{
     CcIsThereDirtyData, IoGetCurrentIrpStackLocation, SeSinglePrivilegeCheck, ZwClose, ZwOpenKey,
     LUID, NTSTATUS, OBJECT_ATTRIBUTES, PFILE_OBJECT, PIRP, UNICODE_STRING,
@@ -65,6 +66,11 @@ pub fn is_owner(vcb: *const VCB, file: PFILE_OBJECT) -> bool {
 pub unsafe fn refuses(vcb: *const VCB, irp: PIRP) -> bool {
     is_stopped(vcb)
         && (irp.is_null() || !is_owner(vcb, (*IoGetCurrentIrpStackLocation(irp)).FileObject))
+}
+
+/// The same for a request that may also be a read.
+pub unsafe fn refuses_request(irp_context: PIRP_CONTEXT, vcb: *const VCB, irp: PIRP) -> bool {
+    u32::from((*irp_context).MajorFunction) == IRP_MJ_WRITE as u32 && refuses(vcb, irp)
 }
 
 /// The owner has written at `position`. The boot sector alone, where it first marks the volume,
