@@ -7,8 +7,9 @@
 //! A palette counts the DCs and saved states that hold it, in `PalObj.ulReserved`; it can't be
 //! deleted while there are any.
 use crate::gdiobj::{same_gdi_handle, DC_LockDc, DC_UnlockDc};
+use core::ffi::c_void;
 use core::ptr::{addr_of_mut, null_mut};
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use win32k_sys::win32k::*;
 
 /// Puts `new` in `slot` with a reference of its own and gives back the reference of what was there.
@@ -44,9 +45,12 @@ pub(crate) unsafe fn DC_vSelectSurface(pdc: PDC, psurfNew: PSURFACE) {
 
 /// Makes `pdc` the owner of the bitmap; false when it belongs to another DC.
 pub(crate) unsafe fn claim_bitmap(pdc: PDC, psurf: PSURFACE) -> bool {
-    let hdc = (*pdc).BaseObject.hHmgr as *mut core::ffi::c_void;
-    let owner = InterlockedCompareExchangePointer(addr_of_mut!((*psurf).hdc) as *mut _, hdc, null_mut());
-    owner.is_null() || same_gdi_handle(owner, hdc)
+    let hdc = (*pdc).BaseObject.hHmgr as *mut c_void;
+    let owner = AtomicPtr::from_ptr(addr_of_mut!((*psurf).hdc) as *mut *mut c_void);
+    match owner.compare_exchange(null_mut(), hdc, Ordering::AcqRel, Ordering::Acquire) {
+        Ok(_) => true,
+        Err(other) => same_gdi_handle(other, hdc),
+    }
 }
 
 /// Ends the DC's ownership of a bitmap that neither it nor its saved states hold any more.
