@@ -683,6 +683,12 @@ pub unsafe extern "system" fn FatFlushFat(
         ReturnStatus = Iosb.__bindgen_anon_1.Status;
     }
 
+    // A sector that another thread is writing just now is no longer on the list of dirty ones.
+    let earlier = crate::fat_writes::wait_for_earlier(Vcb);
+    if NT_SUCCESS(ReturnStatus) {
+        ReturnStatus = earlier;
+    }
+
     ReturnStatus
 }
 #[no_mangle]
@@ -829,6 +835,11 @@ pub unsafe extern "system" fn FatFlushFatEntries(
         ByteCount,
         core::ptr::addr_of_mut!(Iosb),
     );
+
+    let earlier = crate::fat_writes::wait_for_earlier(Vcb);
+    if Iosb.__bindgen_anon_1.Status >= 0 {
+        Iosb.__bindgen_anon_1.Status = earlier;
+    }
 
     if Iosb.__bindgen_anon_1.Status >= 0 {
         Iosb.__bindgen_anon_1.Status = FatHijackIrpAndFlushDevice(
