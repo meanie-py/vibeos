@@ -1517,17 +1517,18 @@ pub unsafe extern "system" fn FatAllocateDiskSpace(
 
         FatUnlockFreeClusterBitMap(Vcb);
 
-        FatAddMcbEntry(
-            Vcb,
-            Mcb,
-            0u32,
-            FatGetLboFromIndex(Vcb, StartingCluster),
-            *ByteCount,
-        );
-
         crate::seh::try_finally(
             &mut (),
             |_| {
+                // The C adds the run before the try, since an empty Mcb always has room for one.
+                FatAddMcbEntry(
+                    Vcb,
+                    Mcb,
+                    0u32,
+                    FatGetLboFromIndex(Vcb, StartingCluster),
+                    *ByteCount,
+                );
+
                 // Update the fat.
                 FatAllocateClusters(IrpContext, Vcb, StartingCluster, ClusterCount);
             },
@@ -1789,6 +1790,11 @@ pub unsafe extern "system" fn FatAllocateDiskSpace(
                     // Abnormal termination or exact match failure — unwind
                     *ByteCount = 0;
 
+                    // All the clusters were taken off the free count at the start. The runs that
+                    // are done come back to it with FatDeallocateDiskSpace, the rest here. The C
+                    // gives back the last run only, and the volume seems fuller each time.
+                    let NotAllocated = ClusterCount - (*p_CurrentVbo >> LogOfBytesPerCluster);
+
                     if (*p_LockedBitMap) == 0 {
                         FatLockFreeClusterBitMap(Vcb);
 
@@ -1806,12 +1812,13 @@ pub unsafe extern "system" fn FatAllocateDiskSpace(
                         }
 
                         (*(*p_Window)).ClustersFree += *p_ClustersFound ;
-                        (*Vcb).AllocationSupport.NumberOfFreeClusters += *p_ClustersFound ;
+                        (*Vcb).AllocationSupport.NumberOfFreeClusters += NotAllocated;
 
                         FatUnlockFreeClusterBitMap(Vcb);
 
                         FatRemoveMcbEntry(Vcb, Mcb, *p_CurrentVbo , *p_BytesFound );
                     } else {
+                        (*Vcb).AllocationSupport.NumberOfFreeClusters += NotAllocated;
                         FatUnlockFreeClusterBitMap(Vcb);
                     }
 
