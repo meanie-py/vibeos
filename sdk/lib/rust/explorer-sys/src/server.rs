@@ -33,6 +33,8 @@ use winsrv_sys::winsrv::{
 /// `IDC_ARROW` (winuser.h) as MAKEINTRESOURCE — the default class cursor
 /// DECLARE_WND_CLASS_EX loads.
 const IDC_ARROW: LPCWSTR = 32512 as usize as LPCWSTR;
+/// winerror.h
+const ERROR_CLASS_ALREADY_EXISTS: DWORD = 1410;
 
 // ---------------------------------------------------------------------------
 // Interlocked refcount — CComObjectRootEx AddRef/Release use
@@ -59,9 +61,10 @@ pub unsafe fn interlocked_decrement(p: *mut i32) -> i32 {
 // Window-class registration — DECLARE_WND_CLASS_EX(name, style, bkgnd)
 // ---------------------------------------------------------------------------
 
-/// Register `class_name` once (idempotent). ATL registers a CWindowImpl's
-/// class lazily on first `Create()`; we mirror that with a GetClassInfoExW
-/// probe so repeated instantiations don't fail with ERROR_CLASS_ALREADY_EXISTS.
+/// Register `class_name` for this module, once: a second call for the same class finds it there
+/// already. ATL asks GetClassInfoExW first instead, but that also answers for the global classes
+/// of other modules, and the tray's `SysPager` is comctl32's pager control too: the window must
+/// be ours. A module's own class goes before a global one of the same name.
 /// `bkgnd_color` is a `COLOR_*` index (as in DECLARE_WND_CLASS_EX); the brush
 /// is `(HBRUSH)(color + 1)`, exactly what ATL stores. Pass `bkgnd_color < 0`
 /// for no background brush.
@@ -73,12 +76,6 @@ pub unsafe fn register_class_once(
     style: UINT,
     bkgnd_color: i32,
 ) -> bool {
-    let mut existing: WNDCLASSEXW = core::mem::zeroed();
-    existing.cbSize = core::mem::size_of::<WNDCLASSEXW>() as UINT;
-    if winsrv_sys::winsrv::GetClassInfoExW(hinst, class_name, &mut existing) != 0 {
-        return true; // already registered — reuse
-    }
-
     let mut wc: WNDCLASSEXW = core::mem::zeroed();
     wc.cbSize = core::mem::size_of::<WNDCLASSEXW>() as UINT;
     wc.style = style;
@@ -92,6 +89,7 @@ pub unsafe fn register_class_once(
     wc.hCursor = winsrv_sys::winsrv::LoadCursorW(core::ptr::null_mut(), IDC_ARROW);
     wc.lpszClassName = class_name;
     winsrv_sys::winsrv::RegisterClassExW(&wc) != 0
+        || winsrv_sys::winsrv::GetLastError() == ERROR_CLASS_ALREADY_EXISTS
 }
 
 // ---------------------------------------------------------------------------
