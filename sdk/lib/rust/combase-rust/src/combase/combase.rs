@@ -2529,6 +2529,9 @@ pub unsafe extern "system" fn CoRegisterInitializeSpy(
         return E_INVALIDARG;
     }
 
+    // As on Windows 11, whatever fails from here on leaves a cookie of -1.
+    (*cookie).QuadPart = u64::MAX as _;
+
     hr = com_get_tlsdata(&mut tlsdata);
     if hr < 0 {
         return hr;
