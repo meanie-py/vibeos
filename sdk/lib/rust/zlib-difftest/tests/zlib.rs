@@ -291,3 +291,32 @@ fn errors_are_the_same() {
         }
     }
 }
+
+/// A caller that reads a stream in steps, as setup's cabinet code does. avail_in and avail_out
+/// give the lengths of each step in both; total_out does so only in the C once the caller has
+/// set it to 0, because zlib-rs stores its own count of the whole stream there.
+#[test]
+fn steps_are_counted_from_avail() {
+    let data = &corpus()[5].1;
+    let packed = deflate_all(&C, data, 6, -15, 8, 0, 1 << 20, 1 << 20);
+    unsafe {
+        for z in [&C, &RUST] {
+            let (mut i, mut out, mut used) = (stream(), Vec::new(), 0);
+            assert_eq!((z.inflate_init2)(&mut i, -15, c_version(), SIZE), 0);
+            for step in [512u32, 512, 100_000, 1, 4096, 1 << 20] {
+                let mut part = vec![0u8; step as usize];
+                (i.next_in, i.avail_in) = (packed[used..].as_ptr(), (packed.len() - used) as u32);
+                (i.next_out, i.avail_out) = (part.as_mut_ptr(), step);
+                (i.total_in, i.total_out) = (0, 0);
+                let before = i.avail_in;
+                assert!((0..=1).contains(&(z.inflate)(&mut i, 2)), "{}", z.name);
+                let wrote = (step - i.avail_out) as usize;
+                used += (before - i.avail_in) as usize;
+                out.extend_from_slice(&part[..wrote]);
+                assert_eq!(i.total_out as usize, if z.name == "C" { wrote } else { out.len() }, "{}", z.name);
+            }
+            assert_eq!((z.inflate_end)(&mut i), 0);
+            assert!(out == *data && used == packed.len(), "{}", z.name);
+        }
+    }
+}
