@@ -225,8 +225,11 @@ Item 5 needs builds, so it waits for the hold to lift.
   anything), the second with `--clean` builds from the cell cache. It was three until 2026-12-26
   (control-plane). In place of the third, every arch needs a clean comparison of two builds
   (`--artifact-store-verify`, and all linked images by SHA-256) before the bump lands. amd64
-  (`20261226-102837-fUj0NN`) and i386 (`20261226-151749-O02qSG`) have one with 0 differences. If
-  arm64's is missing or not clean by then, the third gate stays.
+  (`20261226-102837-fUj0NN`), i386 (`20261226-151749-O02qSG`) and arm64 (`20261226-172906-J0uj7j`,
+  against the fill `20261226-164740-8fN6ze`) each have one with 0 differences.
+- Before the first gate, amd64 and arm64 boot with 1.100 on the final commit, arm64 with the WoW64
+  lanes as well. A comparison of two builds shows that they are the same, not that they work: arm64's
+  was clean, and its images stopped at winlogon's first user callback (`20261226-181244-rLhEMi`).
 - Between the two gates (lint-rs, 2026-12-24), one whole build from the
   cache per arch, with the cell cache on, at the gate's commit and with 200G free:
   `./vibeos-cli build --arch <a> --clean`, then `./vibeos-cli check --strict --scope arch --arch <a>`.
