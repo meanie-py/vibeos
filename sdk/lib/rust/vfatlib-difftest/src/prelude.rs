@@ -43,6 +43,8 @@ pub struct DOS_FS {
     pub cluster_owner: *mut c_void,
     pub label: *mut c_char,
 }
+pub type PBOOLEAN = *mut BOOLEAN;
+pub const STATUS_ACCESS_DENIED: NTSTATUS = 0xC0000022_u32 as NTSTATUS;
 extern "C" {
     pub fn file_unused();
     pub fn fix_bad(fs: *mut DOS_FS);
@@ -50,6 +52,10 @@ extern "C" {
     pub fn fs_close(write: c_int) -> c_int;
     pub fn fs_dismount();
     pub fn fs_flush(state_byte: i32) -> NTSTATUS; // vendor/dosfstools/io.c
+    pub fn fs_finish() -> NTSTATUS; // vendor/dosfstools/io.c
+    pub fn fs_marked() -> i32; // vendor/dosfstools/io.c
+    pub fn fs_forget(); // vendor/dosfstools/io.c
+    pub fn fs_stop_writes(Stop: BOOLEAN) -> NTSTATUS; // vendor/dosfstools/io.c
     pub fn fs_read(pos: i64, size: i32, data: *mut core::ffi::c_void);
     pub fn fs_write(pos: i64, size: i32, data: *mut core::ffi::c_void);
     pub fn fs_safe(on: i32); // vendor/dosfstools/io.c

@@ -387,6 +387,14 @@ that, these items in this order (item 9 was added 2026-12-18):
      [`bindgen-consolidation-plan.md`](../engineering/bindgen-consolidation-plan.md). **Next:** its
      stage 0 (hash check and census). **Done when:** no module keeps a private copy of a shared
      type.
+   - **Retired C without a known Rust file.** `scan_retired_c_edit` fails a branch that fixes such C
+     and not its Rust, but for 88 files of `tools/cohab-registry.json` (66 still on disk, among them
+     `ntoskrnl/mm/section.c`, `ntoskrnl/ke/x86x64/cpuinfo.c` and four of consrv) no list names the
+     Rust, so it prints a note only. The files:
+     `~/vibeos-rust-staging/upstream-sync/retired-c-without-known-rust.txt`.
+     **Owner:** none; whoever changes one adds its row. **Plan:** this entry. **Next:**
+     `tools/codegen rust-notices --add <rs> <c>` for the kernel's. **Done when:** the rule has no
+     file left to note.
    - **C oracles.** difftest, modrun and `c_oracle` grade Rust against the C it replaced. Exit:
      build oracles from a pinned "C baseline" commit instead of the live tree, then delete a
      module's translated C once its own tests stand alone. Deleting translated C changes the
@@ -1604,6 +1612,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     before and after 100 threads, and name what is new; then the same for killed 64-bit threads,
     on Windows 11 too, which may also keep a killed thread's stack. **Done when** the 32-bit case
     loses as little as the 64-bit one, and the killed ones are fixed or known to match Windows 11.
+- **A 32-bit program cannot read or write another thread's context (OPEN, 2026-12-25).**
+  `GetThreadContext` and `SetThreadContext` on another thread fail with not-implemented under WoW64,
+  on purpose: `BTCpuGet/SetContext` act on the calling thread. Debuggers, garbage collectors and
+  profilers use both. The `ssekeep` payload prints `refused` for it, and Windows 11 passes that part.
+  - **Owner:** research. **Plan:** this entry. **Next:** on amd64 read a suspended thread's native
+    context; if its CS is 0x23 convert that, else take the context in its CPU area. FEX has its own
+    call for it. **Done when** `ssekeep` grades both calls, on amd64 and arm64.
+- **A 64-bit program's CONTEXT has no x87 state on amd64 (OPEN, 2026-12-25).**
+  `KeTrapFrameToContext` and `KeContextToTrapFrame` carry MXCSR and the SSE registers only. So a user
+  APC that changes the x87 control word changes it for the code it interrupted, which it does not on
+  Windows 11 (`ssekeep`, "left by a changing APC", `20261225-110106-e44v1x`). x64 code rarely uses x87.
+  - **Owner:** research. **Plan:** this entry. **Next:** save and load `FltSave`'s x87 part, after
+    checking every place of ours that builds a CONTEXT by hand. **Done when** `ssekeep` grades it.
 - **Three differences from Windows 11 in A and W window procedures (OPEN, 2026-12-24).** Measured
   with the `ctlansi` payload (`tools/payloads/ctlansi`, which lists the first two as known gaps and
   fails once one comes right) and Wine's user32 `dialog` test. Nothing reads past a text's end:
@@ -2250,12 +2271,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   written with generic rights therefore grants less here. **Owner:** rpi-bringup. **Plan:** its own change after
   the logon default, with a test that compares every object type's mapping with Windows. **Done when:** that
   test passes on amd64 and arm64 and every other difference it shows is fixed or explained.
-- **Six payloads have not run with a user logged on (OPEN, 2026-12-25, rpi-bringup).** Since the live CD
-  logs Administrator on, they start under that account. usbstorm (needs `--arch amd64-bios --smp 2`),
-  waveprobe, fgswitch and fatprobe follow right after that change has landed; chrome and
-  hostapps take up to an hour each and get one run. The other payloads whose sources open system
-  processes, use raw disks or load drivers were compared with and without a logon. **Owner:** rpi-bringup.
-  **Plan:** this entry. **Done when:** all six ran as Administrator and every difference is explained.
+- **usbstorm still has to be compared with a user logged on (OPEN, 2026-12-25, rpi-bringup).** The other five of
+  the six payloads left over from the logon default ran as Administrator: fatprobe, waveprobe and fgswitch
+  pass both ways, chrome's differences are the two chrome entries below, and hostapps ended all 43
+  steps with exit code 0 (`20261225-150611-2jIgZf`; its FAIL was the harness, which took six silent CMake
+  steps for ones that never ran, fixed with `silent_steps`). usbstorm fails with and without a logon
+  (`20261225-120211-gsUW5D`, `20261225-120211-jyNDMq`). **Owner:** rpi-bringup. **Plan:** this entry. **Next:** two pairs
+  of usbstorm runs on a quiet machine (`--arch amd64-bios --smp 2`). **Done when:** they show whether the
+  logon changes its result.
 - **Thirteen modrun cases that fail on master with no entry of their own (OPEN, found 2026-12-24,
   rpi-bringup).** Seen while the live CD's logon default was compared, so none depends on it: they fail
   the same with and without a logon. Runs: amd64 `20261224-052241-syV0hg` and `20261224-054152-mnWTxr`,
@@ -2284,6 +2307,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - `wintrust.probe`: a link with an unknown tag decodes; in the C it fails with 234.
   **Owner:** none, except `mediabtns.*` and `d3d9.device-invalid`: upstream-sync. **Plan:** this entry.
   **Done when:** each case passes or has an entry with its cause.
+- **Volume Control: an open window doesn't follow the volume keys, and its lines have no names (OPEN,
+  2026-12-25, upstream-sync).** Seen in a live boot with an AC97: the keys change the mixer and the tray
+  icon, and a window opened afterwards shows the new state, but one already open keeps the old. No
+  control-change notification has been seen to arrive there; where it gets lost isn't known. The master
+  line is titled "No Name", the others have an empty title. **Owner:** none. **Plan:** this entry.
+  **Next:** ask `mixerGetLineInfo` for the names the driver gives. **Done when:** the open window
+  follows a key press, and each line shows its name.
+- **`reg query` prints one garbage subkey after a key's values (OPEN, seen 2026-12-25, upstream-sync).**
+  For `HKLM\...\ShellServiceObjectDelayLoad`, which has a value and no subkeys, a last line
+  `(null)\` with a stray character follows. Not looked into; reg.exe or the enumeration of subkeys.
+  **Owner:** none. **Plan:** this entry. **Done when:** the output ends with the value.
 - **nslookup.localhost passes in some boots and fails in others (OPEN, seen 2026-12-24, rpi-bringup).**
   It changed between runs of the same code with and without a logon. Not looked into further; a program
   that reads on when a reply has no answers is the first thing to check. **Owner:** none.
@@ -2570,6 +2604,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (`payload/amd64-uefi_serial.log:180680`). One `SPECIALPOOL=pMrM` boot of the same payload,
   routing verified, did not recur (`20261205-095657-YU6kXG`); re-arm it whenever Chrome boots.
   **Owner:** none (the entry says only "Mm"). **Plan:** this entry. **Next:** re-arm `SPECIALPOOL=pMrM` on the next Chrome boots. **Done when:** the writer is caught and fixed.
+- **amd64 `--payload chrome`: sandboxed Chrome children die at start-up in ntdll (OPEN, filed 2026-12-25 by
+  rpi-bringup).** In the sandboxed step some child processes end with an execute fault at ntdll+0x4950,
+  the start of `LdrOpenImageFileOptionsKey`, called from `LdrpInitializeExecutionOptions`; csrss ends each
+  with 0x80. The step still exits 0 and renders its page, so only the `[KI-EXC] chrome.exe` lines show it:
+  4 and 2 as Administrator (`20261225-144518-Ya1XWe`, `20261225-155955-W9X4Mb`), 7 without a logon (`20261225-154604-tppcAf`). The bytes at the
+  address are the right code. **Guess, not checked:** the sandbox patches system call stubs on the same page,
+  which is then left without execute permission. **Owner:** graviton-spike (12d). **Plan:**
+  [`chrome-sandbox-quest.md`](../engineering/active-lanes/chrome-sandbox-quest.md). **Next:** log every
+  protection change of that page in a child that dies. **Done when:** a sandboxed run has no such line.
+- **amd64 `--payload chrome`: one crash on `https://example.com/` (OPEN, seen once, filed 2026-12-25 by
+  rpi-bringup).** Exit 0xC0000005 after 3.4 s, no sandbox, as Administrator (`20261225-144518-Ya1XWe`). The same
+  step then passed once without a logon (`20261225-154604-tppcAf`) and once as Administrator
+  (`20261225-155955-W9X4Mb`), so nothing ties it to the logon. No address: the payload did not print that step's
+  dump. It does now, and a crashed step fails the run (`crashes_fail`). **Owner:** rpi-bringup. **Plan:** this
+  entry. **Next:** read the dump when it happens again. **Done when:** the cause is fixed.
 - **amd64 `--payload chrome`: Chrome runs time out, its crashpad handler stuck in `NtClose`
   (OPEN, graviton-spike, 2026-12-04/05).** A dump-without-crashing suspends the browser while
   crashpad writes it; the dump never finishes (0-byte .dmp), so the browser's children give up
@@ -2909,6 +2958,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
   **Done when:** CcPinRead_drv.c:662 passes.
 
+- **An installed amd64 system runs without its paging file (OPEN, seen in a VM, 2026-12-25).** The
+  registry asks for `C:\pagefile.sys 0 0` (sized by the system), and C: had 3.5 GB free. After a boot
+  to the desktop the file isn't on the disk, and fastfat never saw a paging file opened. Nothing in
+  the serial log says why: smss drops the status of `SmpCreatePagingFiles` (`sminit.rs`). Not
+  looked into further.
+  **Owner:** fex. **Plan:** this entry. **Next:** log each descriptor's status in smss, and boot an
+  installed system.
+  **Done when:** `pagefile.sys` exists after the first boot of an installed system, and a refusal to
+  create it names its status in the log.
 - **A flush or a write-through doesn't reach every disk (OPEN, from reading the drivers, 2026-12-24).**
   uniata, NVMe and virtio disks flush; for uniata that was counted at QEMU's disk. Still open:
   - Write-through: classpnp sets the ForceUnitAccess bit, and uniata, NVMe and virtio-blk ignore it.
@@ -3086,6 +3144,24 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   --arch arm64 --payload netprobe`.
   **Owner:** smp-bringup. **Plan:** this entry. **Next:** rerun the repro on current master, then bisect from c3344edcee7 if it still stalls. **Done when:** arm64 netprobe prints `VERDICT=PASS` in repeated runs.
 
+- **TCP downloads get one packet per round trip. OPEN** (2026-12-25). Every netstack driver sets
+  `max_burst_size = Some(1)` (`device.rs`, `e1000.rs`, `gem.rs`, `genet.rs`, `ndisphy.rs`), and smoltcp
+  then announces a window of one segment (`iface/packet.rs`), so the other side sends one packet of
+  about 1,460 bytes per round trip. httpsget's 2.4 MB takes about 26 s on arm64 under TCG (about
+  92 KB/s; `20261225-165140-jVFSaF` and the runs before it); a server 50 ms away would give about
+  29 KB/s whatever the CPU. Each connection's receive buffer is 8,192 bytes (`tditrans.rs`, about five
+  full packets) and virtio has 16 receive buffers, so a larger window has to be sized per driver:
+  four connections of five packets each could already overrun virtio.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** measure before and after with the same
+  server and a set delay of 50 ms between the guest and QEMU's network (QEMU's user network answers
+  the guest's TCP itself, so a slow server on the host would not show it; say which kind of delay and
+  in which direction), on amd64 under WHPX and arm64 under TCG; check the receive buffers of all five
+  drivers; try a larger window on virtio and e1000. **Done when:** each driver announces a window
+  sized by its receive buffers; several connections at once lose no packets on amd64 and arm64;
+  downloads are measurably faster with a delay of 50 ms between the guest and QEMU's network; and
+  httpsget's 2.4 MB takes at most 9 s over http and https on arm64 under TCG (about 270 KB/s, three
+  times today), in 5 boots, every byte checked, no failed round.
+
 - **Windows-host QEMU launch fails all three attempts: conformance `L:no-guest-serial`, smoke
   `LAUNCH_FAIL` (FLAKE, host side, partly fixed 2026-10-11).** About 4% of conformance rounds
   over 10-10/11 (10 artifacts under `~/vibeos-flake-farm/fails/auto/*L_no-guest-serial`, every
@@ -3231,17 +3307,28 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Repairs** need a volume that can be locked: `chkdsk D: /F` makes all of them, `autochk /R *` only
   those that lose nothing (lost clusters become files, a broken FAT copy is replaced, the free count,
   the dirty bit). Before its first write it sets bit 7 beside the dirty bit, "tried"; a volume that
-  still has it is reported on and left alone. C: is in use at boot too (`c0000022`) and is refused.
+  still has it is reported on and left alone.
+  C: can't be locked, so autochk first looks without writing. If a repair is due and loses nothing,
+  fastfat flushes and stops writing (`write_stop.rs`), autochk looks again, repairs, reads all of it
+  back and restarts the machine. No restart without the mark on the disk, so it can't go round.
   Tried with `/R` in one boot (amd64, 2026-12-25) on eight 64 MB partitions: dirty bit, free count and
   lost clusters were repaired, fsck.fat was satisfied, the lost file came back whole; clean,
   cross-linked, differing FATs, tried before and NTFS got no write at all. Without `/R` nothing was
-  written anywhere. Host tests (vfatlib-difftest) fail every single write and read in turn.
+  written anywhere. C: of a fresh install, also with `/R`: dirty bit and lost clusters were repaired,
+  the machine restarted and reached the desktop; clean, cross-linked and tried before went on to the
+  desktop without a restart. QEMU's disk saw mark, flush, repairs, flush, clean boot sector, flush.
+  From those recorded writes, every state that a power cut during the repair can leave was built (28
+  for the two repairs of C:): each was untouched, marked as tried, or sound. An install with uniata
+  from before its flush fix sent none of the flushes, and 3 of 24 states claimed to be clean and
+  weren't: the order rests on a disk driver that flushes.
+  Host tests (vfatlib-difftest) fail every single write and read in turn, and do the power cuts too.
   The entry's first test had set the wrong mark: what counts is bit 0 of byte 0x41 (FAT32) or 0x25
   (FAT12/16) of the boot sector, not the "clean" bits in the FATs.
-  **Owner:** fex. **Plan:** this entry. **Next:** repair C: before the paging file and the registry are
-  written, flush, and restart at once; then cut the power under a write load many times and compare
-  the files. **Done when:** that has lost no file and the user has decided whether repairs are on by
-  default.
+  A first try at power cuts under a write load says nothing yet about repairs: of 80 states 79 were
+  damaged in ways that are only reported, mostly by the open part of the FlushFileBuffers entry above.
+  **Owner:** fex. **Plan:** this entry. **Next:** once that is fixed, cut the power under a write load
+  many times, repair, and compare the files that weren't being written. **Done when:** that has lost
+  no file and the user has decided whether repairs are on by default.
 
 - **amd64: one BUGCHECK 0x1E (c0000006) creating a process** (FIX LANDED, NOT YET REPRODUCED,
   2026-10-08; seen once in eight `modrun` boots, `/tmp/vibeos-cli/20261007-225948-ecqnwhgp-smoke-amd64`).
@@ -4252,9 +4339,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   blame-the-next-one artifact. Worth chasing as ONE investigation into process
   creation/teardown rather than as per-subtest quarantine entries — note `msvcrt` is fully
   translated, so our Rust CRT is in the frame alongside the kernel's process paths.
-  **Owner:** conformance. **Plan:** the wedge-cluster entry below. **Next:** nothing here until a fresh
-  wedge: all nine subtests were released in 4f949135af8 (2026-12-04) and the full sweep reached
-  `done`. **Done when:** closed together with the wedge-cluster entry.
+  Same picture as the wedge-cluster entry below; a new hang in these subtests counts for both.
+  2026-12-25: alone on master `d308c1b0a35` (amd64, an image with only these tests), 15 repeats of each
+  subtest in 5 boots, no hang and no bugcheck; the longest took 55.5 s of the 120 s limit (`attrib`).
+  Runs: `20261225-152005-SlSWQ3`, `20261225-152008-YInBZW`, `20261225-153201-Myx0Dc`, `20261225-153204-x9gfxr`, `20261225-154013-gqZu9w`. Supporting evidence only: the old hangs were in full sweeps.
+  **Owner:** conformance. **Plan:** this entry. **Next:** find the old rate (September sweeps that reached
+  these subtests, and the hangs in them) and count full amd64 sweeps since `4f949135af8` (released
+  2026-12-04) that reached them, naming the search. **Done when:** by the flake rule, counted over full amd64 sweeps (not solo images): enough clean sweeps that
+  8 hangs were expected at the old rate. With no September rate, the sweeps of that time and their hits give a
+  rough one, and the entry says so; with neither, 30 clean full sweeps.
 
 - **`cmd_apitest` wedges the guest — three of its six subtests, reproducibly. OPEN**
   (2026-09-23). `attrib`, `exit` and `pushd` each stop the apitest sweep dead; one boot sat
@@ -4268,9 +4361,37 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   spawns `cmd.exe`; the iphlpapi tests talk to services). That is an inference from the shape,
   not observed. All five are quarantined at subtest granularity so the other ~60 suites can be
   characterised.
-  **Owner:** none. **Plan:** the wedge-cluster entry below. **Next:** nothing here until a fresh
-  wedge: all three subtests were released in 4f949135af8 (2026-12-04); `attrib` timed out once but
-  the sweep went on. **Done when:** closed together with the wedge-cluster entry.
+  Same picture as the wedge-cluster entry below; a new hang in these subtests counts for both.
+  `attrib` timed out once after the release, but the sweep went on. 2026-12-25: the three subtests
+  are among the 15-repeat solo runs of the entry above, with no hang.
+  **Owner:** conformance (with the entry above). **Plan:** this entry. **Next:** counted with the entry
+  above, since `4f949135af8`. **Done when:** by the flake rule, counted over full amd64 sweeps (not solo images): enough clean sweeps that
+  8 hangs were expected at the old rate. With no September rate, the sweeps of that time and their hits give a
+  rough one, and the entry says so; with neither, 30 clean full sweeps.
+
+- **Subtests that finish since the hangs are gone, without a baseline. OPEN** (2026-12-25). Four
+  subtests released from the quarantine on 2026-12-04 now run to the end but fail some of their
+  checks, with the same counts in 4 boots on master `d308c1b0a35` (amd64, solo image): `cmd_apitest`
+  `attrib` 114 of 610, `cmd_apitest` `pushd` 6 of 195, `msvcrt_apitest` `static_construct` 2 of 28,
+  `user32_apitest` `GetUserObjectInformation` 208 of 2041. `apitest.txt` has no rows for them, so a new
+  failure in them would not show. Whether these failures are ours is not known yet.
+  Runs: `20261225-152005-SlSWQ3`, `20261225-152008-YInBZW`, `20261225-153201-Myx0Dc`, `20261225-153204-x9gfxr`, `20261225-154013-gqZu9w`.
+  **Owner:** conformance. **Plan:** this entry. **Next:** record today's counts as the baseline in
+  `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
+  continues from there.
+
+- **DLLs loaded at runtime stay in memory after the last FreeLibrary if they have thread-local data.
+  OPEN** (2026-12-25). Since `244c0422339` (2026-11-05) ntdll keeps every such DLL until the process
+  ends (`ldr/tlsdyn.rs`), a deliberate stopgap: a thread created after an unload would copy its
+  thread-local template from unmapped memory. About two thirds of the DLLs in an amd64 build have
+  thread-local data, so most of our DLLs never leave, and mistakes in unloading (a thread or callback
+  still running in the DLL) have stayed hidden; they are expected to show with the fix.
+  `msvcrt_apitest` `static_construct` fails 2 of 28 checks because of it (Windows passes all 28).
+  **Owner:** conformance. **Plan:** this entry. **Next:** build and boot branch `tls-dll-unload`, whose
+  `tlsprobe` checks that the DLL is gone after the last FreeLibrary, starts a thread and waits for it,
+  loads the DLL again and checks for fresh values, then runs 200 load/unload rounds. **Done when:**
+  `static_construct` passes, `tlsprobe` gives Windows' answers for unload and reload, the full sweep
+  shows no new crash or hang against the eight sweeps of 531's code, and Chrome and the hostapps payload run through.
 
 - **THE APITEST WEDGE CLUSTER: the "bounded `WaitForSingleObject` that never times out"
   root cause is FALSIFIED. The timeout DOES fire. OPEN, and back to un-attributed**
@@ -4459,10 +4580,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   critical process died; distinct from the ScrollDC crash above in both bugcheck class and
   faulting module, so `user32_apitest`'s failures are genuinely independent bugs rather than
   one suite-wide cause — which is why it is quarantined per-subtest and NOT as a suite.
-  **Owner:** conformance. **Plan:** this entry. **Next:** the subtest has been out of the quarantine
-  since d1e957df5ab (2026-12-04, 65 subtests, no crash), so repeat it alone on amd64. **Done
-  when:** the dying critical process is identified and fixed, or enough repeats pass to close this
-  as not reproducing.
+  2026-12-25: alone on master `d308c1b0a35` (amd64), 15 repeats in 5 boots, no bugcheck, at most
+  1.2 s each. Runs: `20261225-152005-SlSWQ3`, `20261225-152008-YInBZW`, `20261225-153201-Myx0Dc`, `20261225-153204-x9gfxr`, `20261225-154013-gqZu9w`. Supporting evidence only: the old crash was in a full sweep.
+  **Owner:** conformance. **Plan:** this entry. **Next:** find the old rate (the one sighting of
+  2026-09-23 and the sweeps of that time) and count full amd64 sweeps since `d1e957df5ab` (out of the
+  quarantine 2026-12-04) that reached the subtest, naming the search. **Done when:** the dying
+  critical process is identified and fixed, or, by the flake rule, counted over full amd64 sweeps:
+  enough clean sweeps that 8 bugchecks were expected at the old rate. With no September rate, the
+  sweeps of that time and their hits give a rough one, and the entry says so; with neither, 30
+  clean full sweeps.
 
 - **Wine's conformance suites now run under WoW64, and the first two subtests found
   four separate bugs. OPEN** (2026-09-21). `user32:wsprintf` passes clean (46 tests, 0

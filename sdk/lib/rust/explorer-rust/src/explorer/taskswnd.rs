@@ -57,6 +57,10 @@ const MAX_TASKS_COUNT: WORD = 0x7FFF;
 const TASK_ITEM_ARRAY_ALLOC: WORD = 64;
 const TIMER_ID_VALIDATE_RUDE_APP: UINT_PTR = 5;
 const VALIDATE_RUDE_INTERVAL: UINT = 1000;
+/// Ours, not in the C: see OnWinMMDeviceChange.
+const TIMER_ID_WINMM_RETRY: UINT_PTR = 6;
+/// Just over the second in which winmm does not look for drivers again (MMDRV_GetNumRescan).
+const WINMM_RETRY_INTERVAL: UINT = 1100;
 const VALIDATE_RUDE_MAX_COUNT: INT = 5;
 
 // --- undocshell.h RegisterShellHook types ---
@@ -1895,6 +1899,11 @@ unsafe fn OnCreate(this: *mut CTaskSwitchWnd, _uMsg: UINT, _wParam: WPARAM, _lPa
 /// An audio device was added or removed: re-open the mixer.
 unsafe fn OnWinMMDeviceChange(this: *mut CTaskSwitchWnd, _uMsg: UINT, _wParam: WPARAM, _lParam: LPARAM, _bHandled: *mut BOOL) -> LRESULT {
     mediabtns::Initialize(&mut (*this).m_Mixer);
+    // winmm looks for drivers at most once a second. A device announced inside that second is
+    // not seen yet, and nobody may announce it again: ask once more when the second is over.
+    if (*this).m_Mixer.m_hMixer.is_null() {
+        SetTimer((*this).m_hWnd, TIMER_ID_WINMM_RETRY, WINMM_RETRY_INTERVAL, None);
+    }
     1
 }
 
@@ -1902,6 +1911,7 @@ unsafe fn OnDestroy(this: *mut CTaskSwitchWnd, _uMsg: UINT, _wParam: WPARAM, _lP
     (*this).m_IsDestroying = 1;
 
     KillTimer((*this).m_hWnd, TIMER_ID_VALIDATE_RUDE_APP);
+    KillTimer((*this).m_hWnd, TIMER_ID_WINMM_RETRY);
 
     RegisterShellHook((*this).m_hWnd, RSH_DEREGISTER);
 
@@ -2551,6 +2561,11 @@ unsafe fn OnTimer(this: *mut CTaskSwitchWnd, _uMsg: UINT, wParam: WPARAM, _lPara
         (*this).m_nRudeAppValidationCounter += 1;
         if (*this).m_nRudeAppValidationCounter < VALIDATE_RUDE_MAX_COUNT && hwndRude.is_null() {
             SetTimer((*this).m_hWnd, wParam as UINT_PTR, VALIDATE_RUDE_INTERVAL, None);
+        }
+    } else if wParam as UINT_PTR == TIMER_ID_WINMM_RETRY {
+        KillTimer((*this).m_hWnd, TIMER_ID_WINMM_RETRY);
+        if (*this).m_Mixer.m_hMixer.is_null() {
+            mediabtns::Initialize(&mut (*this).m_Mixer);
         }
     }
     1

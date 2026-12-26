@@ -299,6 +299,8 @@ class QemuVM:
     accel: str = ""
     # Set by the `vm` fixture when savevm is impossible: tests then share one live VM.
     no_ready_snapshot: bool = False
+    # True from the `ready` save until the first test starts: the guest has only run on since.
+    ready_unused: bool = False
 
     def __init__(
         self,
