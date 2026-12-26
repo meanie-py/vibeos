@@ -461,7 +461,13 @@ class QemuVM:
         # snapshot into its boot output and returns it. Adopt it: every loadvm resumes AFTER
         # those bytes, so the wait_for_boot copy would lose them for every _boot_output
         # reader (test_payload's live grader lost modrun's first case this way, 6Lc7Fl).
-        boot_output = self._call("save_snapshot", name=name)
+        # A refused savevm (WHPX) has drained them all the same, so adopt it then too:
+        # 20261226-124040-P2HkdW lost a payload's PASS line that way.
+        try:
+            boot_output = self._call("save_snapshot", name=name)
+        except RuntimeError:
+            self._boot_output = self._call("handles")["boot_output"]
+            raise
         if isinstance(boot_output, str):
             self._boot_output = boot_output
 
