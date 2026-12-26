@@ -351,6 +351,10 @@ mod smp_impl {
                     b"[SMP] AP %lu NEVER SIGNALED (trampoline fault / SIPI lost?) - continuing without it\n\0",
                     processor_count
                 );
+                // It may still run on this memory: keep it.
+                ap_info = core::ptr::null_mut();
+                kernel_stack = core::ptr::null_mut();
+                dpc_stack = core::ptr::null_mut();
                 break;
             }
 
