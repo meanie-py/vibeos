@@ -1344,7 +1344,6 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
         RtlDeactivateActivationContextUnsafeFast(core::ptr::addr_of_mut!(ActCtx));
     }
 
-    LdrpFreeTls();
     drop(loader);
 
     if !(*Teb).TlsExpansionSlots.is_null() {
@@ -1384,6 +1383,11 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
         RtlFreeHeap(RtlGetProcessHeap(), 0, pFlsData as PVOID);
         (*Teb).FlsData = core::ptr::null_mut();
     }
+
+    // Last: the FLS callbacks above may still read the thread's thread-locals.
+    let loader = super::enter_loader_section(false);
+    LdrpFreeTls();
+    drop(loader);
 
     if (*Teb).HasFiberData != 0 {
         RtlFreeHeap(RtlGetProcessHeap(), 0, (*Teb).NtTib.__bindgen_anon_1.FiberData);
