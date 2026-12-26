@@ -1740,8 +1740,9 @@ unsafe extern "C" fn REGION_bXformRgn(prgn: PREGION, pmx: PMATRIX) -> BOOL {
     transform_region(prgn, pmx)
 }
 
-/// Transforms a region in place. Scaled rectangles stay rectangles; any other transform turns
-/// each one into a polygon, and so does mirroring, which reverses the order of the bands.
+/// Transforms a region in place. Scaled rectangles stay rectangles; any other transform is applied
+/// to the outline, so that parts that touch still do, and so is mirroring, which reverses the
+/// order of the bands.
 unsafe fn transform_region(prgn: PREGION, pmx: PMATRIX) -> BOOL {
     let accel = (*pmx).flAccel;
     let count = (*prgn).rdh.nCount;
@@ -1768,29 +1769,144 @@ unsafe fn transform_region(prgn: PREGION, pmx: PMATRIX) -> BOOL {
         }
     }
 
-    let Some(size) = count.checked_mul((4 * core::mem::size_of::<POINT>() + core::mem::size_of::<ULONG>()) as u32) else {
+    // One allocation for everything the outline needs, per rectangle: four corners, four points,
+    // two sides and a count.
+    let n = count as usize;
+    let each = 4 * (core::mem::size_of::<Corner>() + core::mem::size_of::<POINT>()) + 3 * core::mem::size_of::<u32>();
+    let Some(size) = n.checked_mul(each).filter(|&size| size <= i32::MAX as usize) else {
         return 0;
     };
-    let points = ExAllocatePoolWithTag(PagedPool, size as SIZE_T, TAG_REGION) as PPOINT;
-    // SAFETY: the points and the counts behind them share this one temporary allocation.
-    let Some(points) = kernel_safety::PoolBuffer::adopt(points, TAG_REGION, ExFreePoolWithTag) else {
+    let memory = ExAllocatePoolWithTag(PagedPool, size as SIZE_T, TAG_REGION) as *mut Corner;
+    // SAFETY: a fresh allocation that nothing else frees.
+    let Some(memory) = kernel_safety::PoolBuffer::adopt(memory, TAG_REGION, ExFreePoolWithTag) else {
         return 0;
     };
-    let point_counts = points.as_ptr().add(4 * count as usize) as PULONG;
-    for i in 0..count as usize {
-        let r = *(*prgn).Buffer.add(i);
-        let corners = [(r.left, r.top), (r.right, r.top), (r.right, r.bottom), (r.left, r.bottom)];
-        for (k, (x, y)) in corners.into_iter().enumerate() {
-            *points.as_ptr().add(4 * i + k) = POINT { x, y };
+    let corners = memory.as_ptr();
+    core::ptr::write_bytes(corners as *mut u8, 0, size);
+    let points = corners.add(4 * n) as *mut POINT;
+    let sides = points.add(4 * n) as *mut u32;
+    let counts = sides.add(2 * n);
+    // SAFETY: the parts lie behind each other in the zeroed allocation, all with 4-byte alignment,
+    // and the region is locked.
+    let polygons = trace_outline(
+        core::slice::from_raw_parts((*prgn).Buffer, n),
+        core::slice::from_raw_parts_mut(corners, 4 * n),
+        core::slice::from_raw_parts_mut(sides, 2 * n),
+        core::slice::from_raw_parts_mut(points, 4 * n),
+        core::slice::from_raw_parts_mut(counts, n),
+    );
+    let total: u32 = core::slice::from_raw_parts(counts, polygons).iter().sum();
+
+    let p = points as *mut core::ffi::c_void;
+    if EXFORMOBJ_bApplyXform(pxo, XF_LTOL, total, p, p) == 0 {
+        return 0;
+    }
+    REGION_SetPolyPolygonRgn(prgn, points, counts, polygons as ULONG, ALTERNATE as INT)
+}
+
+/// A corner of a region's outline, and the corners at the other ends of its two edges.
+#[derive(Copy, Clone)]
+struct Corner {
+    at: POINT,
+    across: u32,
+    along: u32,
+}
+
+/// Traces the outline of `rects`, a region's rectangles in bands: `points` gets the corners and
+/// `counts` the number in each polygon. Returns the number of polygons.
+///
+/// `corners` and `points` have room for four and `sides` for two entries per rectangle.
+fn trace_outline(
+    rects: &[RECTL],
+    corners: &mut [Corner],
+    sides: &mut [u32],
+    points: &mut [POINT],
+    counts: &mut [u32],
+) -> usize {
+    let side = |s: usize| if s % 2 == 0 { rects[s / 2].left } else { rects[s / 2].right };
+    let band_end = |from: usize| {
+        let same = |r: &&RECTL| r.top == rects[from].top;
+        from + rects[from..].iter().take_while(same).count()
+    };
+
+    // The corners on each horizontal line, from the sides that end and begin there. A side is
+    // 2 * rectangle, plus 1 for the right one; `sides` has the corner at its upper end.
+    let mut used = 0;
+    let mut upper = 0..0;
+    loop {
+        let start = upper.end;
+        let next = if start < rects.len() { start..band_end(start) } else { start..start };
+        if upper.is_empty() && next.is_empty() {
+            break;
         }
-        *point_counts.add(i) = 4;
+        let touch = !upper.is_empty() && !next.is_empty() && rects[upper.start].bottom == rects[start].top;
+        let lines = if touch || upper.is_empty() || next.is_empty() {
+            [(upper.clone(), next.clone()), (0..0, 0..0)]
+        } else {
+            [(upper.clone(), 0..0), (0..0, next.clone())]
+        };
+        for (above, below) in lines {
+            let y = match (above.is_empty(), below.is_empty()) {
+                (true, true) => continue,
+                (false, _) => rects[above.start].bottom,
+                (true, false) => rects[below.start].top,
+            };
+            let first = used;
+            let (mut a, mut b) = (2 * above.start, 2 * below.start);
+            loop {
+                let (more_a, more_b) = (a < 2 * above.end, b < 2 * below.end);
+                if !more_a && !more_b {
+                    break;
+                }
+                // Right sides first: where two rectangles touch at a corner, each keeps its own.
+                let key = |s: usize| (side(s), s % 2 == 0);
+                if more_a && more_b && key(a) == key(b) {
+                    sides[b] = sides[a];
+                    a += 1;
+                    b += 1;
+                    continue;
+                }
+                let corner = used as u32;
+                let from_above = more_a && (!more_b || key(a) < key(b));
+                let s = if from_above { a } else { b };
+                corners[used] = Corner { at: POINT { x: side(s), y }, across: 0, along: 0 };
+                if from_above {
+                    corners[used].along = sides[a];
+                    corners[sides[a] as usize].along = corner;
+                    a += 1;
+                } else {
+                    sides[b] = corner;
+                    b += 1;
+                }
+                used += 1;
+            }
+            for pair in (first..used).step_by(2) {
+                corners[pair].across = pair as u32 + 1;
+                corners[pair + 1].across = pair as u32;
+            }
+        }
+        upper = next;
     }
 
-    let p = points.as_ptr() as *mut core::ffi::c_void;
-    if EXFORMOBJ_bApplyXform(pxo, XF_LTOL, count * 4, p, p) == 0 {
-        return 0;
+    const DONE: u32 = u32::MAX;
+    let (mut polygons, mut n) = (0, 0);
+    for first in 0..used {
+        let start = n;
+        let mut i = first;
+        while corners[i].across != DONE {
+            let j = corners[i].along as usize;
+            points[n] = corners[i].at;
+            points[n + 1] = corners[j].at;
+            n += 2;
+            corners[i].across = DONE;
+            i = core::mem::replace(&mut corners[j].across, DONE) as usize;
+        }
+        if n != start {
+            counts[polygons] = (n - start) as u32;
+            polygons += 1;
+        }
     }
-    REGION_SetPolyPolygonRgn(prgn, points.as_ptr(), point_counts, count, WINDING as INT)
+    polygons
 }
 
 /// Scales the rectangles of a region without mirroring; those that shrink to nothing are left out.
