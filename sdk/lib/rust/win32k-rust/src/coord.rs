@@ -52,10 +52,20 @@ use crate::xformobj::{EXFORMOBJ_iSetXform, EXFORMOBJ_iCombine, EXFORMOBJ_iInvers
 }
 
 // ── coord.h FORCEINLINE helpers (no exported symbol → local Rust impls) ──────
-// INTERNAL_APPLY_MATRIX: apply `matrix` to `count` points in place, FALSE as soon as a
-// coordinate does not fit a LONG. The crate's one copy (line.rs's now forwards here).
+/// Takes `count` points from logical to device units in place; FALSE as soon as a coordinate
+/// doesn't fit a LONG.
+pub(crate) unsafe fn apply_world_to_device(matrix: PMATRIX, points: LPPOINT, count: INT) -> BOOL {
+    apply_matrix(matrix, points, count, crate::floatobj::to_device_long)
+}
+
+/// The way back, from device to logical units.
+pub(crate) unsafe fn apply_device_to_world(matrix: PMATRIX, points: LPPOINT, count: INT) -> BOOL {
+    apply_matrix(matrix, points, count, crate::floatobj::to_logical_long)
+}
+
+/// INTERNAL_APPLY_MATRIX, the crate's one copy; `to_long` rounds a coordinate.
 #[inline(always)]
-pub(crate) unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, count: INT) -> BOOL {
+unsafe fn apply_matrix(matrix: PMATRIX, points: LPPOINT, count: INT, to_long: unsafe fn(FLOATOBJ, *mut i32) -> bool) -> BOOL {
     let mut count = count as u32;
     while count != 0 {
         count -= 1;
@@ -75,8 +85,8 @@ pub(crate) unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, cou
         FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).x);
         FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!(tmp));
         FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efDy));
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(x), core::ptr::addr_of_mut!((*p).x)) == 0 { return FALSE as BOOL; }
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(y), core::ptr::addr_of_mut!((*p).y)) == 0 { return FALSE as BOOL; }
+        if !to_long(x, core::ptr::addr_of_mut!((*p).x)) { return FALSE as BOOL; }
+        if !to_long(y, core::ptr::addr_of_mut!((*p).y)) { return FALSE as BOOL; }
     }
     TRUE as BOOL
 }
@@ -139,6 +149,12 @@ pub unsafe extern "C" fn DC_vFixIsotropicMapping(pdc: PDC) {
     DC_vFixIsotropicMapping_impl(pdc)
 }
 
+/// `product / divisor` to the nearest number, with the sign of `like`.
+fn divide_rounded(product: i64, divisor: LONG, like: LONG) -> LONG {
+    let divisor = i64::from(divisor).abs();
+    ((product + divisor / 2) / divisor * i64::from(like.signum())) as LONG
+}
+
 unsafe fn DC_vFixIsotropicMapping_impl(pdc: PDC) {
 
     let pdcattr: PDC_ATTR = (*pdc).pdcattr;
@@ -157,11 +173,9 @@ unsafe fn DC_vFixIsotropicMapping_impl(pdc: PDC) {
     let fy: i64 = (szlWindowExt.cy as i64 * szlViewportExt.cx as i64).abs();
 
     if fx < fy {
-        let s: i64 = if (szlWindowExt.cy ^ szlViewportExt.cx) > 0 { 1 } else { -1 };
-        (*pdcattr).szlViewportExt.cx = (fx * s / szlWindowExt.cy as i64) as i32;
+        (*pdcattr).szlViewportExt.cx = divide_rounded(fx, szlWindowExt.cy, szlViewportExt.cx);
     } else if fx > fy {
-        let s: i64 = if (szlWindowExt.cx ^ szlViewportExt.cy) > 0 { 1 } else { -1 };
-        (*pdcattr).szlViewportExt.cy = (fy * s / szlWindowExt.cx as i64) as i32;
+        (*pdcattr).szlViewportExt.cy = divide_rounded(fy, szlWindowExt.cx, szlViewportExt.cy);
     }
 
     (*(*pdc).pdcattr).flXform &= !PAGE_EXTENTS_CHANGED;
@@ -479,10 +493,10 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
 
         match iMode as u32 {
             GdiDpToLp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxDeviceToWorld(pdc), Points.as_ptr(), Count);
+                ret = apply_device_to_world(DC_pmxDeviceToWorld(pdc), Points.as_ptr(), Count);
             }
             GdiLpToDp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
+                ret = apply_world_to_device(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
             }
             _ => {
                 EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -568,10 +582,10 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
 
         match iMode as u32 {
             GdiDpToLp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxDeviceToWorld(pdc), Points.as_ptr(), Count);
+                ret = apply_device_to_world(DC_pmxDeviceToWorld(pdc), Points.as_ptr(), Count);
             }
             GdiLpToDp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
+                ret = apply_world_to_device(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
             }
             _ => {
                 EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -3471,13 +3485,13 @@ pub unsafe extern "system" fn NtGdiGetDCPoint(
 /// coord.h `INTERNAL_LPTODP`: the world-to-device matrix as it stands (no update).
 #[inline(always)]
 pub(crate) unsafe fn INTERNAL_LPTODP(dc: PDC, points: LPPOINT, count: u32) -> u8 {
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*dc).pdcattr).mxWorldToDevice), points, count as INT) as u8
+    apply_world_to_device(core::ptr::addr_of_mut!((*(*dc).pdcattr).mxWorldToDevice), points, count as INT) as u8
 }
 
 /// coord.h `INTERNAL_DPTOLP`.
 #[inline(always)]
 pub(crate) unsafe fn INTERNAL_DPTOLP(dc: PDC, points: LPPOINT, count: u32) -> u8 {
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*dc).pdcattr).mxDeviceToWorld), points, count as INT) as u8
+    apply_device_to_world(core::ptr::addr_of_mut!((*(*dc).pdcattr).mxDeviceToWorld), points, count as INT) as u8
 }
 
 /// coord.h `IntLPtoDP`: refresh the world-to-device xform, then apply it.

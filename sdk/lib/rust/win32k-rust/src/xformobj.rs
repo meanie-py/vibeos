@@ -287,19 +287,9 @@ pub unsafe extern "fastcall" fn MX_IsInvertible(pmx: PMATRIX) -> BOOL {
 #[inline(always)]
 #[no_mangle]
 pub unsafe extern "C" fn MX_IsInvertible(pmx: PMATRIX) -> BOOL {
-    let mut foDet: FLOATOBJ = core::mem::zeroed();
-    MulSub(
-        &mut foDet,
-        &mut (*pmx).efM11,
-        &mut (*pmx).efM22,
-        &mut (*pmx).efM12,
-        &mut (*pmx).efM21,
-    );
-    if FLOATOBJ_Equal0(&mut foDet) != 0 {
-        0
-    } else {
-        1
-    }
+    // In f64: the product of two small factors is 0 in f32.
+    let [m11, m12, m21, m22] = [(*pmx).efM11, (*pmx).efM12, (*pmx).efM21, (*pmx).efM22].map(f64::from);
+    (m11 * m22 - m12 * m21 != 0.0) as BOOL
 }
 
 #[cfg(target_arch = "x86")]

@@ -1,7 +1,6 @@
 use win32k_sys::win32k::*;
 use core::ffi::c_void;
 use crate::brushbody::pbrushbody;
-use crate::floatobj::*;
 
 // KeSave/RestoreFloatingPointState: imported from ntoskrnl on i386, FORCEINLINE no-ops on
 // amd64 and arm64 (the C never reaches amd64's KxSave export). ntkrnl-sys ports that split once.
@@ -37,43 +36,15 @@ unsafe fn PATH_IsPathOpen(dclevel: *mut c_void) -> i32 {
 }
 
 // IntLPtoDP is `static inline` (coord.h) — no symbol. Inline it and its
-// callee chain (INTERNAL_LPTODP → INTERNAL_APPLY_MATRIX), using the shared
-// per-arch FLOATOBJ shim.
-#[inline(always)]
-unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, mut count: u32) -> u8 {
-    while count != 0 {
-        count -= 1;
-        let p = points.offset(count as isize);
-        let mut x: FLOATOBJ = core::mem::zeroed();
-        let mut y: FLOATOBJ = core::mem::zeroed();
-        let mut tmp: FLOATOBJ;
-        // x = x * efM11 + y * efM21 + efDx
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(x), (*p).x);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efM11));
-        tmp = (*matrix).efM21;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).y);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efDx));
-        // y = x * efM12 + y * efM22 + efDy
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(y), (*p).y);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efM22));
-        tmp = (*matrix).efM12;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).x);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efDy));
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(x), core::ptr::addr_of_mut!((*p).x)) == 0 { return 0; }
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(y), core::ptr::addr_of_mut!((*p).y)) == 0 { return 0; }
-    }
-    1
-}
+// callee chain (INTERNAL_LPTODP → INTERNAL_APPLY_MATRIX).
 #[inline(always)]
 unsafe fn IntLPtoDP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> i32 {
     DC_vUpdateWorldToDevice(pdc);
-    INTERNAL_APPLY_MATRIX(
+    crate::coord::apply_world_to_device(
         core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX,
         ppt,
-        count as u32,
-    ) as i32
+        count as INT,
+    )
 }
 
 // ---- file-scope preamble (translated) ----

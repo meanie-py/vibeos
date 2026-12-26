@@ -114,7 +114,50 @@ pub unsafe fn FLOATOBJ_GetFix(pf: *const FLOATOBJ) -> i32 { (*pf * 16.0) as i32 
 pub unsafe fn FLOATOBJ_IsLong(pf: *const FLOATOBJ) -> u32 { ((((*pf) as i32) as f32) == *pf) as u32 }
 #[cfg(not(target_arch = "x86"))]
 #[inline(always)]
-pub unsafe fn FLOATOBJ_bConvertToLong(pf: *const FLOATOBJ, pl: *mut i32) -> i32 { *pl = *pf as i32; 1 }
+pub unsafe fn FLOATOBJ_bConvertToLong(pf: *const FLOATOBJ, pl: *mut i32) -> i32 {
+    // To the nearest number, a half away from zero, as the i386 one does.
+    let v = f64::from(*pf);
+    let rounded = if v < 0.0 { v - 0.5 } else { v + 0.5 };
+    store_long(rounded as i64, v, pl) as i32
+}
+
+/// Stores `value` when it is a 32-bit number; false otherwise, also when `source` isn't a number.
+#[cfg(not(target_arch = "x86"))]
+unsafe fn store_long(value: i64, source: f64, pl: *mut i32) -> bool {
+    match i32::try_from(value) {
+        Ok(n) if !source.is_nan() => {
+            *pl = n;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// A coordinate in device units: Windows keeps them in 1/16 units and rounds a half up from there.
+#[cfg(not(target_arch = "x86"))]
+pub(crate) unsafe fn to_device_long(value: FLOATOBJ, pl: *mut i32) -> bool {
+    let fix = f64::from(value) * 16.0;
+    let fix = if fix < 0.0 { fix - 0.5 } else { fix + 0.5 } as i64;
+    store_long(fix.saturating_add(8) >> 4, f64::from(value), pl)
+}
+
+/// A coordinate in logical units, rounded to the nearest number, a half up.
+#[cfg(not(target_arch = "x86"))]
+pub(crate) unsafe fn to_logical_long(value: FLOATOBJ, pl: *mut i32) -> bool {
+    let v = f64::from(value) + 0.5;
+    let cut = v as i64;
+    store_long(if (cut as f64) > v { cut - 1 } else { cut }, v, pl)
+}
+
+#[cfg(target_arch = "x86")]
+pub(crate) unsafe fn to_device_long(value: FLOATOBJ, pl: *mut i32) -> bool {
+    FLOATOBJ_bConvertToLong(&value, pl) != 0
+}
+
+#[cfg(target_arch = "x86")]
+pub(crate) unsafe fn to_logical_long(value: FLOATOBJ, pl: *mut i32) -> bool {
+    FLOATOBJ_bConvertToLong(&value, pl) != 0
+}
 #[cfg(not(target_arch = "x86"))]
 #[inline(always)]
 pub unsafe fn FLOATOBJ_Set0(pf: *mut core::ffi::c_void) { *(pf as *mut f32) = 0.0; }
