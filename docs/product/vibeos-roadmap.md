@@ -1087,6 +1087,14 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
 `IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
 
 ### Owed work (moved from closed docs)
+- [ ] **acpica-sys bindings are older than the vendored ACPICA** *(filed 2026-12-26)*. The bindings in
+  `acpica-sys/src/bindgen_*.rs` say `ACPI_CA_VERSION` 0x20221020; `vendor/acpica`, which is what gets
+  compiled, is 0x20260408, and seven constants differ between the two. None of those constants is used
+  in code, and the structures and prototypes acpi-rust uses that were checked (`ACPI_TABLE_FADT`,
+  `ACPI_OBJECT`, the function signatures) have the same layout, so nothing is known to be affected
+  today. Not every structure was compared.
+  **Owner:** none. **Plan:** this entry. **Next:** after the Rust 1.100 bump, regenerate the bindings
+  from `vendor/acpica` and diff. **Done when:** the bindings match the vendored source.
 - [ ] **`repro verify`, run for real** *(filed 2026-12-24)*. Whether two builds of one commit give the
   same bytes is unproven: until this date `build --clean` left most cells' images in place, so the
   comparison could be of an image with itself. The command is fixed and unit-tested, not yet run on
