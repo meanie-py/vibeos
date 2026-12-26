@@ -3764,10 +3764,8 @@ unsafe fn MiLockVirtualMemory(
     let Va = core::ptr::addr_of_mut!(CurrentVa);
     if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
         while (*Va as ULONG_PTR) < (EndAddress as ULONG_PTR) {
-            // black_box: the byte is not used, but the touch must happen.
-            let mut touched = 0u8;
-            ntkrnl_sys::rtl::RtlCopyMemory(core::ptr::addr_of_mut!(touched).cast(), *Va, 1);
-            core::hint::black_box(touched);
+            // Volatile: the byte is not used, but the touch must happen.
+            let _ = core::ptr::read_volatile(*Va as *const u8);
             *Va = ((*Va as ULONG_PTR) + PAGE_SIZE) as PVOID;
         }
     }) {
