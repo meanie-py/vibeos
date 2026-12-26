@@ -122,12 +122,34 @@ static void write_one(const char *name, const GUID *format)
     IStream_Release(stream);
 }
 
+/* On the LiveCD startup programs run while syssetup still registers the COM classes; it sets this
+ * value when it is through (tools/payloads/modrun/modrun.c). An installed system has them. */
+static void wait_for_registration(void)
+{
+    WCHAR root[MAX_PATH];
+    DWORD done = 0, size = sizeof(done), start = GetTickCount();
+
+    GetWindowsDirectoryW(root, MAX_PATH);
+    if (root[0] != 'X' && root[0] != 'x') return;
+    while (RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup", L"VibeosRegistrationDone", RRF_RT_REG_DWORD, NULL, &done, &size) || !done)
+    {
+        if (GetTickCount() - start > 240000)
+        {
+            DbgPrint("[WICZLIB] the COM classes are still not registered\n");
+            return;
+        }
+        size = sizeof(done);
+        Sleep(500);
+    }
+}
+
 int main(void)
 {
     HRESULT hr;
 
     DbgPrint("[WICZLIB] start bits=%d\n", (int)sizeof(void *) * 8);
     make();
+    wait_for_registration();
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     hr = CoCreateInstance(&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &IID_IWICImagingFactory, (void **)&factory);
     CHECK(hr == S_OK, "no factory: %08lx\n", hr);

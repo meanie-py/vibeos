@@ -12,7 +12,7 @@ python3 "$HERE/pictures.py" > "$HERE/pictures.h"
 for A in $ARCHES; do
     # GUI subsystem + classic msvcrt, same recipe and reasons as ../regdiff/build.sh.
     "$TC/${CC[$A]}" -O2 -o "$HERE/wiczlib-$A.exe" "$HERE/wiczlib.c" \
-        -lmsvcrt-os -lntdll -lkernel32 -luser32 -lole32 -lwindowscodecs -luuid \
+        -lmsvcrt-os -lntdll -lkernel32 -luser32 -ladvapi32 -lole32 -lwindowscodecs -luuid \
         -Wl,--subsystem,windows -Wl,-e,mainCRTStartup
     # Headers + import table read directly (tools/payloads/pecheck.py): the old
     # `objdump -p | grep -q` under pipefail passed or failed at random on SIGPIPE.
