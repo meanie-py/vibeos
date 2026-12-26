@@ -3257,9 +3257,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   Host tests (vfatlib-difftest) fail every single write and read in turn, and do the power cuts too.
   The entry's first test had set the wrong mark: what counts is bit 0 of byte 0x41 (FAT32) or 0x25
   (FAT12/16) of the boot sector, not the "clean" bits in the FATs.
-  **Owner:** fex. **Plan:** this entry. **Next:** cut the power under a write load many times, repair,
-  and compare the files that weren't being written. **Done when:** that has lost no file and the user has decided whether repairs are on by
-  default.
+  A first try at power cuts under a write load says nothing yet about repairs: of 80 states 79 were
+  damaged in ways that are only reported, mostly by the open part of the FlushFileBuffers entry above.
+  **Owner:** fex. **Plan:** this entry. **Next:** once that is fixed, cut the power under a write load
+  many times, repair, and compare the files that weren't being written. **Done when:** that has lost
+  no file and the user has decided whether repairs are on by default.
 
 - **amd64: one BUGCHECK 0x1E (c0000006) creating a process** (FIX LANDED, NOT YET REPRODUCED,
   2026-10-08; seen once in eight `modrun` boots, `/tmp/vibeos-cli/20261007-225948-ecqnwhgp-smoke-amd64`).
