@@ -1961,17 +1961,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261220-084113-UFAmZ9`, gdi32_winetest `font`).
   **Owner:** upstream-sync. **Plan:** this entry. **Next:** confirm on master: the fix landed with
   `font-charmap-lock`. **Done when:** `fontgrade` finishes gdi32_winetest `font` with no hung thread.
-- **The System and OEM bitmap fonts are not in the image (OPEN, 2026-12-26).** The registry names
-  `vgasys.fon` for System (`hivesft.inf`), but the tree has no such file. `vgaoem.fon` is in
-  `media/fonts` but left out of the build (`media/fonts/CMakeLists.txt`, upstream's CORE-17327), so
-  `gdi32_apitest` `CreateFontIndirect` finds no `OEM_CHARSET` font where Windows has one. vgaoem.fon is
-  not shipped while its licence is unclear: the copyright strings in the font name authors that the
-  XFree86 notice in `media/fonts/doc/vgaoem/` doesn't cover.
-  **Owner:** none. **Plan:** this entry. **Next:** see whether Wine's `system.fon` would do for System,
-  and under what licence; find what licence covers the authors vgaoem.fon names. **Done when:** both
-  fonts are on the live CD under a licence we can name, and `CreateFontIndirect`'s `OEM_CHARSET` checks
-  pass.
-
+- **The System, Fixed and OEM bitmap fonts are not in the image (OPEN, 2026-12-26).** The registry
+  names `vgasys.fon` for System and `vgafix.fon` for Fixed (`hivesft.inf`), but the tree has neither.
+  `vgaoem.fon` is in `media/fonts` but left out of the build (`media/fonts/CMakeLists.txt`, upstream's
+  CORE-17327), so `gdi32_apitest` `CreateFontIndirect` finds no `OEM_CHARSET` font where Windows has one.
+  vgaoem.fon is not shipped because its licence isn't documented. When upstream shipped it in 2020,
+  text disappeared in Firefox, and upstream took it out again.
+  **Owner:** upstream-sync, after the 1.100 batch. **Plan:** this entry. **Next:** System and Fixed from
+  Wine's `fonts/system.sfd` and `fonts/fixedsys.sfd` with its `sfnt2fon`, made at build time as Wine
+  makes `vgasys.fon` and `vgafix.fon`. Wine's files are LGPL 2.1 or later, so the .sfd sources, their
+  copyright lines and the licence text come along. The converter is a generator in `tools/vibeos-codegen`
+  if that is a small job; otherwise Wine's tool as it is, listed in `vendor.yaml`. OEM stays out until
+  there is a code page 437 bitmap source whose licence is documented; not the existing vgaoem.fon.
+  **Done when:** System and Fixed are on the live CD with their licence text; the text height and width
+  of `SYSTEM_FONT` and `SYSTEM_FIXED_FONT` match Windows 11; and no program loses its text (Firefox is
+  the known example).
 - **What Wine's `registry` and `time` suites report on amd64 (OPEN, filed 2026-12-20, owner:
   upstream-sync).** First run of both here, so there is no earlier baseline: payload `timezone`,
   `20261220-101009-zo2qJ0`. advapi32 `registry`: 1021 failures, of which 420 were the dynamic time
@@ -4433,6 +4437,30 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
   continues from there.
 
+- **137 apitest subtests that Windows 11 passes fail here (OPEN, 2026-12-26; a list to measure
+  against, not one bug).** In eight full amd64 sweeps (531's code, built with `fdc7ae227ad`; the runs are
+  in the closed spawn/teardown entry in `known-bugs-closed.md`), 137 subtests that Windows 11 passes in
+  full fail at least one check in every sweep. None fails in only some sweeps. Counted by failed checks,
+  not by exit code. The rows, with failed checks per sweep:
+  [`apitest-amd64-vs-windows11.md`](../engineering/apitest-amd64-vs-windows11.md).
+  - Three are test setup and not judged: `user32_apitest` `LoadImageGCC`, `ntdll_apitest` `NtReadFile`
+    and `NtWriteFile` write below `%SystemRoot%`, which is the read-only CD in a sweep. Of the other 134,
+    `cmd_apitest` `pushd` and four of `cd`'s seven failures are test setup too (`C:\Program Files`).
+  - 13 break off, so their later checks are not seen. Six in `shlwapi_apitest` stop on 0x80000100 inside
+    shlwapi: `CharUpperNoDBCS`, `IStreamPidl`, `MapWin32ErrorToSTG`, `NextPath`, `SHGetFileDescription`
+    and `SHInvokeCommandsOnContextMenu`. Seven stop on 0xC0000005: `ntdll_apitest` `_vsnprintf`,
+    `_vsnwprintf`, `sprintf` and `NtQueryVolumeInformationFile`, `kernel32_apitest` `SystemFirmware`,
+    `shlwapi_apitest` `SHPropertyBag`, and the setup row `LoadImageGCC`.
+  - `user32_apitest` `SetCursorPos` is a real bug: the low-level mouse hook is called twice for one
+    movement.
+  - Account and session differ. Windows: a local administrator, elevated, session 1, on the console
+    (`20261226-041016-5lHnCL`). Ours: Administrator, logged on automatically on the live CD; session 0
+    from reading the code, not printed. No failure message points at that, but a row that depends on it
+    without saying so would not show; a failure only the account explains isn't our bug.
+  - Good small first ones: `msvcrt_apitest` `static_construct` (cause in the entry below).
+  **Owner:** conformance. **Plan:** this entry and the list. **Next:** make the sweep report compare a sweep
+  with the list. **Done when:** the list is on master and the sweep report flags a row that gets worse.
+  The failures themselves aren't part of it.
 - **DLLs loaded at runtime stay in memory after the last FreeLibrary if they have thread-local data.
   OPEN** (2026-12-25). Since `244c0422339` (2026-11-05) ntdll keeps every such DLL until the process
   ends (`ldr/tlsdyn.rs`), a deliberate stopgap: a thread created after an unload would copy its
