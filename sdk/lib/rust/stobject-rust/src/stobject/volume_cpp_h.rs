@@ -6,6 +6,7 @@ pub static CPP_COM_WSTR_BC817FFFA4AA: [WCHAR; 3] = [0x002F, 0x0074, 0x0000];
 pub static CPP_COM_WSTR_FB213D92F063: [WCHAR; 19] = [0x0077, 0x0069, 0x006E, 0x006D, 0x006D, 0x005F, 0x0064, 0x0065, 0x0076, 0x0069, 0x0063, 0x0065, 0x0063, 0x0068, 0x0061, 0x006E, 0x0067, 0x0065, 0x0000];
 
 use core::ffi::c_void;
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 // ---- file-scope preamble (translated) ----
 pub static mut g_hIconVolume: HICON = core::ptr::null_mut();
@@ -15,6 +16,12 @@ pub static mut g_mixerLineID: DWORD = 0;
 pub static mut g_muteControlID: DWORD = 0;
 pub static mut g_mmDeviceChange: UINT = 0;
 static mut g_IsMute: BOOL = 0;
+/// Whether the icon is in the tray: it is there while there is a mixer.
+static ICON_SHOWN: AtomicBool = AtomicBool::new(false);
+/// The next free number after HOTPLUG_DEVICE_TIMER_ID.
+const VOLUME_RETRY_TIMER_ID: UINT_PTR = 6;
+/// Just over the second in which winmm does not look for drivers again (MMDRV_GetNumRescan).
+const VOLUME_RETRY_INTERVAL: UINT = 1100;
 
 unsafe extern "system" fn Volume_FindMixerControl(pSysTray: *mut CSysTray) -> HRESULT {
     let mut result: MMRESULT = 0;
@@ -27,6 +34,11 @@ unsafe extern "system" fn Volume_FindMixerControl(pSysTray: *mut CSysTray) -> HR
     }
     g_hMixer = core::ptr::null_mut();
 
+    // This is the call that makes winmm look for a driver that was not up yet.
+    if waveOutGetNumDevs() == 0 {
+        return S_FALSE;
+    }
+
     result = waveOutMessage(
         UlongToHandle!(WAVE_MAPPER) as HWAVEOUT,
         DRVM_MAPPER_PREFERRED_GET,
@@ -38,10 +50,6 @@ unsafe extern "system" fn Volume_FindMixerControl(pSysTray: *mut CSysTray) -> HR
     }
 
     if waveOutId == (1 as DWORD).wrapping_neg() {
-        if waveOutGetNumDevs() == 0 {
-            return S_FALSE;
-        }
-
         mixerId = 0;
     } else {
         result = mixerGetID(
@@ -134,20 +142,28 @@ pub unsafe extern "C" fn Volume_IsMute() -> HRESULT {
 }
 #[no_mangle]
 pub unsafe extern "system" fn Volume_Init(pSysTray: *mut CSysTray) -> HRESULT {
-    let mut hr: HRESULT;
-    let mut strTooltip: [u16; 128] = [0u16; 128];
-
-    if (g_hMixer as usize) == 0 {
-        hr = Volume_FindMixerControl(pSysTray);
-        if ((hr) < 0) {
-            return hr;
-        }
-
+    if g_mmDeviceChange == 0 {
         g_mmDeviceChange = RegisterWindowMessageW(CPP_COM_WSTR_FB213D92F063.as_ptr());
+    }
+    if g_hMixer.is_null() {
+        Volume_FindMixerControl(pSysTray);
     }
 
     g_hIconVolume = LoadIcon(g_hInstance, MAKEINTRESOURCE!(IDI_VOLUME));
     g_hIconMute = LoadIcon(g_hInstance, MAKEINTRESOURCE!(IDI_VOLMUTE));
+
+    // No sound card is no error: InitIcons goes on to the other icons, and the card may still
+    // come (Volume_OnDeviceChange).
+    Volume_ShowIcon(pSysTray)
+}
+
+/// Puts the icon in the tray if there is a mixer, and takes it out if there is none.
+unsafe fn Volume_ShowIcon(pSysTray: *mut CSysTray) -> HRESULT {
+    let mut strTooltip: [u16; 128] = [0u16; 128];
+
+    if g_hMixer.is_null() {
+        return Volume_Shutdown(pSysTray);
+    }
 
     Volume_IsMute();
 
@@ -158,8 +174,14 @@ pub unsafe extern "system" fn Volume_Init(pSysTray: *mut CSysTray) -> HRESULT {
         icon = g_hIconVolume;
     }
 
-    LoadStringW(g_hInstance, IDS_VOL_VOLUME, strTooltip.as_mut_ptr(), _countof!(strTooltip) as i32);
-    return (*pSysTray).NotifyIcon((NIM_ADD) as INT, ID_ICON_VOLUME, icon, strTooltip.as_ptr(), 0);
+    let tooltip = if g_IsMute != 0 { IDS_VOL_MUTED } else { IDS_VOL_VOLUME };
+    LoadStringW(g_hInstance, tooltip, strTooltip.as_mut_ptr(), _countof!(strTooltip) as i32);
+    let code = if ICON_SHOWN.load(Relaxed) { NIM_MODIFY } else { NIM_ADD };
+    let hr = (*pSysTray).NotifyIcon(code as INT, ID_ICON_VOLUME, icon, strTooltip.as_ptr(), 0);
+    if hr >= 0 {
+        ICON_SHOWN.store(true, Relaxed);
+    }
+    hr
 }
 #[no_mangle]
 pub unsafe extern "system" fn Volume_Update(pSysTray: *mut CSysTray) -> HRESULT {
@@ -168,7 +190,7 @@ pub unsafe extern "system" fn Volume_Update(pSysTray: *mut CSysTray) -> HRESULT 
     PrevState = g_IsMute;
     Volume_IsMute();
 
-    if PrevState != g_IsMute {
+    if PrevState != g_IsMute && ICON_SHOWN.load(Relaxed) {
         let mut strTooltip: [u16; 128] = [0; 128];
         let icon: HICON;
         if g_IsMute != 0 {
@@ -187,11 +209,23 @@ pub unsafe extern "system" fn Volume_Update(pSysTray: *mut CSysTray) -> HRESULT 
 
 #[no_mangle]
 pub unsafe extern "system" fn Volume_Shutdown(pSysTray: *mut CSysTray) -> HRESULT {
+    if !ICON_SHOWN.swap(false, Relaxed) {
+        return S_OK;
+    }
     return (*pSysTray).NotifyIcon((NIM_DELETE) as INT, ID_ICON_VOLUME, core::ptr::null_mut(), core::ptr::null(), 0);
 }
 #[no_mangle]
 pub unsafe extern "C" fn Volume_OnDeviceChange(pSysTray: *mut CSysTray, wParam: WPARAM, lParam: LPARAM) -> HRESULT {
-    return Volume_FindMixerControl(pSysTray);
+    Volume_FindMixerControl(pSysTray);
+    // winmm looks for drivers at most once a second. A device announced inside that second is
+    // not seen yet, and nobody may announce it again: ask once more when the second is over.
+    if g_hMixer.is_null() {
+        SetTimer((*pSysTray).GetHWnd(), VOLUME_RETRY_TIMER_ID, VOLUME_RETRY_INTERVAL, None);
+    }
+    if (*pSysTray).IsServiceEnabled(VOLUME_SERVICE_FLAG) != 0 {
+        Volume_ShowIcon(pSysTray);
+    }
+    S_OK
 }
 
 unsafe extern "C" fn _RunVolume(bTray: BOOL) {
@@ -268,6 +302,16 @@ pub unsafe extern "system" fn Volume_Message(pSysTray: *mut CSysTray, uMsg: UINT
         }
 
         _ if uMsg == WM_TIMER => {
+            if wParam as UINT_PTR == VOLUME_RETRY_TIMER_ID {
+                KillTimer((*pSysTray).GetHWnd(), VOLUME_RETRY_TIMER_ID);
+                if g_hMixer.is_null() {
+                    Volume_FindMixerControl(pSysTray);
+                    if (*pSysTray).IsServiceEnabled(VOLUME_SERVICE_FLAG) != 0 {
+                        Volume_ShowIcon(pSysTray);
+                    }
+                }
+                return S_OK;
+            }
             if wParam == (VOLUME_TIMER_ID as _) {
                 KillTimer((*pSysTray).GetHWnd(), (VOLUME_TIMER_ID as _));
                 _RunVolume((TRUE) as BOOL);
