@@ -2263,12 +2263,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   written with generic rights therefore grants less here. **Owner:** rpi-bringup. **Plan:** its own change after
   the logon default, with a test that compares every object type's mapping with Windows. **Done when:** that
   test passes on amd64 and arm64 and every other difference it shows is fixed or explained.
-- **Six payloads have not run with a user logged on (OPEN, 2026-12-25, rpi-bringup).** Since the live CD
-  logs Administrator on, they start under that account. usbstorm (needs `--arch amd64-bios --smp 2`),
-  waveprobe, fgswitch and fatprobe follow right after that change has landed; chrome and
-  hostapps take up to an hour each and get one run. The other payloads whose sources open system
-  processes, use raw disks or load drivers were compared with and without a logon. **Owner:** rpi-bringup.
-  **Plan:** this entry. **Done when:** all six ran as Administrator and every difference is explained.
+- **usbstorm still has to be compared with a user logged on (OPEN, 2026-12-25, rpi-bringup).** The other five of
+  the six payloads left over from the logon default ran as Administrator: fatprobe, waveprobe and fgswitch
+  pass both ways, chrome's differences are the two chrome entries below, and hostapps ended all 43
+  steps with exit code 0 (`20261225-150611-2jIgZf`; its FAIL was the harness, which took six silent CMake
+  steps for ones that never ran, fixed with `silent_steps`). usbstorm fails with and without a logon
+  (`20261225-120211-gsUW5D`, `20261225-120211-jyNDMq`). **Owner:** rpi-bringup. **Plan:** this entry. **Next:** two pairs
+  of usbstorm runs on a quiet machine (`--arch amd64-bios --smp 2`). **Done when:** they show whether the
+  logon changes its result.
 - **Thirteen modrun cases that fail on master with no entry of their own (OPEN, found 2026-12-24,
   rpi-bringup).** Seen while the live CD's logon default was compared, so none depends on it: they fail
   the same with and without a logon. Runs: amd64 `20261224-052241-syV0hg` and `20261224-054152-mnWTxr`,
@@ -2583,6 +2585,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (`payload/amd64-uefi_serial.log:180680`). One `SPECIALPOOL=pMrM` boot of the same payload,
   routing verified, did not recur (`20261205-095657-YU6kXG`); re-arm it whenever Chrome boots.
   **Owner:** none (the entry says only "Mm"). **Plan:** this entry. **Next:** re-arm `SPECIALPOOL=pMrM` on the next Chrome boots. **Done when:** the writer is caught and fixed.
+- **amd64 `--payload chrome`: sandboxed Chrome children die at start-up in ntdll (OPEN, filed 2026-12-25 by
+  rpi-bringup).** In the sandboxed step some child processes end with an execute fault at ntdll+0x4950,
+  the start of `LdrOpenImageFileOptionsKey`, called from `LdrpInitializeExecutionOptions`; csrss ends each
+  with 0x80. The step still exits 0 and renders its page, so only the `[KI-EXC] chrome.exe` lines show it:
+  4 and 2 as Administrator (`20261225-144518-Ya1XWe`, `20261225-155955-W9X4Mb`), 7 without a logon (`20261225-154604-tppcAf`). The bytes at the
+  address are the right code. **Guess, not checked:** the sandbox patches system call stubs on the same page,
+  which is then left without execute permission. **Owner:** graviton-spike (12d). **Plan:**
+  [`chrome-sandbox-quest.md`](../engineering/active-lanes/chrome-sandbox-quest.md). **Next:** log every
+  protection change of that page in a child that dies. **Done when:** a sandboxed run has no such line.
+- **amd64 `--payload chrome`: one crash on `https://example.com/` (OPEN, seen once, filed 2026-12-25 by
+  rpi-bringup).** Exit 0xC0000005 after 3.4 s, no sandbox, as Administrator (`20261225-144518-Ya1XWe`). The same
+  step then passed once without a logon (`20261225-154604-tppcAf`) and once as Administrator
+  (`20261225-155955-W9X4Mb`), so nothing ties it to the logon. No address: the payload did not print that step's
+  dump. It does now, and a crashed step fails the run (`crashes_fail`). **Owner:** rpi-bringup. **Plan:** this
+  entry. **Next:** read the dump when it happens again. **Done when:** the cause is fixed.
 - **amd64 `--payload chrome`: Chrome runs time out, its crashpad handler stuck in `NtClose`
   (OPEN, graviton-spike, 2026-12-04/05).** A dump-without-crashing suspends the browser while
   crashpad writes it; the dump never finishes (0-byte .dmp), so the browser's children give up
