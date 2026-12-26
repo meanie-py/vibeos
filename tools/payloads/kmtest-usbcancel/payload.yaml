@@ -1,0 +1,22 @@
+# kmtest-usbcancel: requests that wait in usbstor's queue are cancelled (kmtest IoUsbStorCancel).
+# Kept off the conformance sweep lists, because it needs a USB disk and takes 30 s. It reuses the
+# kmtest payload's sweep runner (build it with tools/payloads/kmtest/build.sh {arch}).
+# Run it at --smp 2 or more: on one CPU a cancel rarely meets a request that is being started.
+# amd64: boot amd64-bios, as usbstorm does.
+name: kmtest-usbcancel
+description: cancelled requests in usbstor's queue (kmtest IoUsbStorCancel)
+
+arches: [amd64, arm64]
+build_hint: "tools/payloads/kmtest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/kmtest/kmtest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/kmtest-sweep.exe
+  - src: tools/payloads/kmtest-usbcancel/cancel-tests.txt
+    dest: bin/kmtest-tests.txt
+
+test:
+  launch_marker: "[KMTEST-SWEEP] done"
+  launch_drain_secs: 900
+  qemu_extra_args: "-blockdev driver=null-co,node-name=storm2,size=268435456,read-zeroes=on -device usb-storage,bus=xhci.0,drive=storm2,id=storm2dev"
