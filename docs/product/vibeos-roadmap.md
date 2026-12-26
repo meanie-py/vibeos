@@ -4509,15 +4509,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   process, and use it in `tlsdyn.rs`. **Done when:** ntdll's walk writes to no other thread itself, and
   `tlsprobe` passes its rounds with killed threads in 64 and 32 bit.
 
-- **On arm64 every ended 32-bit thread keeps about 1.1 MB of FEX's memory, so a machine with 512 MB runs
-  out. OPEN** (2026-12-26). `thrstorm`'s 32-bit part starts and ends 5,000 threads. On arm64 with the
-  default 512 MB the commit limit is reached on the way and the program ends with 0xC0000005
-  (20261226-111159-0WJ2iY); with `--vm-memory 8G` it passes (20261226-113212-JXdgXr). The thread's two
-  stacks go with it on both arches; what stays is the emulator's part, because wow64's NtTerminateThread
-  doesn't call BTCpuThreadTerm. **Owner:** `fex` (branch fex-thread-end). **Limit named by fex:** a thread
-  ended by another process never gets to that call, so its part stays until its thread ID is used again.
-  **Done when:** `thrstorm` passes on arm64 with the default memory.
-
 - **A stack that can't grow because memory has run out trips an ASSERT(false). OPEN, small** (2026-12-26).
   `ARM3/pagfault.rs:166`: the commit for the next guard page fails with 0xC000012D, which any program can
   meet at the commit limit (20261226-111159-0WJ2iY); the thread then gets STATUS_STACK_OVERFLOW, but the
