@@ -1,9 +1,9 @@
 # Replacing the vendored C: crates where they fit, translation where they don't
 
-**Status: SCOPING, 2026-12-12** (rechecked 2026-12-20: no crate swap has landed since). Owner: none.
-**Next:** P0 in §8. Roadmap Phase 1, item 2
+**Status: P1 started, 2026-12-25:** zlib is zlib-rs in every module we ship (§4 item 1), the rest is
+scoping. Owner: rustconv-speedrun. **Next:** the rest of P0 in §8, then a design for the image codecs. Roadmap Phase 1, item 2
 ([`../product/vibeos-roadmap.md`](../product/vibeos-roadmap.md), "Phase 1 — after the remainder").
-Nothing has been built, translated or bought for this doc. Every number says whether it was
+Nothing had been built, translated or bought when §§1–5 were measured. Every number says whether it was
 measured or inferred, and how.
 
 **Summary.** `vendor.yaml` holds 38 trees with **1,548,659** lines of `.c`/`.cpp` on disk.
@@ -123,7 +123,14 @@ Value counts three things: built lines removed, whether the code parses untruste
 security weight), and whether it sits on the boot path or in the kernel. Effort is consumer
 rework plus crate maturity plus `no_std` friction.
 
-1. **zlib → zlib-rs.** *Effort: tiny.* Already shipping: `cabinet-rust` has used `libz-rs-sys`
+1. **zlib → zlib-rs. DONE 2026-12-25** (libz-rs-sys 0.6.10). zipfldr, rapps and both setup programs
+   carry the crate in their body; libpng.dll and libtiff.dll, which are still C, link `zlib-rust`,
+   the crate as a static library. libxml2 no longer builds its `.xml.gz` support, its only use
+   of zlib. `zlib-difftest` grades the crate against vendor/zlib: each reads what the other wrote,
+   and both answer alike on good, cut-off and damaged streams. Two things differ from the C:
+   level 1 packs up to 37% larger (the fixed codes, for speed; nothing of ours asks for level 1),
+   and `c-allocator` needs a global allocator although it never uses it, because the crate then
+   links `alloc`. As planned before the swap: *Effort: tiny.* Already shipping: `cabinet-rust` has used `libz-rs-sys`
    0.6.3 since 2026-06-13 (`default-features = false, features = ["export-symbols"]`,
    `sdk/lib/rust/cabinet-rust/Cargo.toml`), and it is in `tools/rust-crates.yaml` with
    `ships: true`. `export-symbols` emits the plain C names, so the remaining C consumers
@@ -265,7 +272,8 @@ Today vendored C is excluded from every denominator (`port_audit.rs::classify` r
   replaces the crate claims in §4, which come from memory and were not checked for this doc.
   (b) A **user-mode `GlobalAlloc`** crate over the process heap. No guest DLL has one today:
   only `mi-rust` and `netstack-rust` (kernel) define a `#[global_allocator]`, and zlib-rs
-  avoided needing one. png, zune-*, rustls and skrifa all need `alloc`. (c) The missing modrun
+  avoided needing one. png, zune-*, rustls and skrifa all need `alloc`. *Done 2026-12-25:*
+  `process-heap-rust`, with its out-of-memory paths tested on the host. (c) The missing modrun
   suites (windowscodecs, schannel). (d) Drop bcrypt's dead mbedtls import. (e) Add the §7
   ledger row. *Exit:* a probe table committed, the allocator crate landed with a
   mutant-tested OOM path, and both suites green on the C.
