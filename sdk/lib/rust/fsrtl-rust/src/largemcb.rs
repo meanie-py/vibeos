@@ -93,14 +93,16 @@ unsafe extern "system" fn McbMappingAllocate(Table: PRTL_GENERIC_TABLE, Bytes: C
 const SPARE_BYTES: usize = (5 * core::mem::size_of::<PVOID>()).next_multiple_of(8)
     + core::mem::size_of::<LARGE_MCB_MAPPING_ENTRY>();
 
-unsafe fn spare_of(mcb: PBASE_MCB_INTERNAL) -> *mut PVOID {
-    &raw mut (*(*mcb).Mapping.cast::<RUN_LIST>()).Spare
+fn spare_of(mapping: PLARGE_MCB_MAPPING) -> *mut PVOID {
+    mapping
+        .wrapping_byte_add(core::mem::offset_of!(RUN_LIST, Spare))
+        .cast()
 }
 
 /// Gets the memory for one new entry before a change begins. No change needs more than one, so
 /// after this none can fail halfway and lose runs. The C changes first and ignores a failure.
 unsafe fn reserve(mcb: PBASE_MCB_INTERNAL) -> Result<(), NoMemory> {
-    let spare = spare_of(mcb);
+    let spare = spare_of((*mcb).Mapping);
     if (*spare).is_null() {
         *spare = ExAllocatePoolWithTag((*mcb).PoolType as u32, SPARE_BYTES, 0x4C4D4342);
     }
@@ -115,14 +117,10 @@ unsafe fn reserve(mcb: PBASE_MCB_INTERNAL) -> Result<(), NoMemory> {
 }
 
 /// `table` is the first member of the run list.
-unsafe fn built_in_of(table: PRTL_GENERIC_TABLE) -> PVOID {
-    (&raw mut (*table.cast::<RUN_LIST>()).BuiltIn).cast()
-}
-
-unsafe fn free_entry(table: PRTL_GENERIC_TABLE, entry: PVOID) {
-    if entry != built_in_of(table) {
-        ExFreePoolWithTag(entry, 0x4C4D4342);
-    }
+fn built_in_of(table: PRTL_GENERIC_TABLE) -> PVOID {
+    table
+        .wrapping_byte_add(core::mem::offset_of!(RUN_LIST, BuiltIn))
+        .cast()
 }
 
 /// The run list is as it was. The exported functions raise STATUS_INSUFFICIENT_RESOURCES for it,
@@ -137,7 +135,9 @@ unsafe fn or_raise<R>(result: Result<R, NoMemory>) -> R {
 }
 
 unsafe extern "system" fn McbMappingFree(Table: PRTL_GENERIC_TABLE, Buffer: PVOID) {
-    free_entry(Table, Buffer);
+    if Buffer != built_in_of(Table) {
+        ExFreePoolWithTag(Buffer, 0x4C4D4342);
+    }
 }
 
 unsafe extern "system" fn McbMappingCompare(
@@ -403,7 +403,7 @@ pub unsafe extern "system" fn FsRtlInitializeBaseMcb(OpaqueMcb: PBASE_MCB, PoolT
         ) as PLARGE_MCB_MAPPING;
     }
 
-    *spare_of(mcb) = core::ptr::null_mut();
+    *spare_of((*mcb).Mapping) = core::ptr::null_mut();
     (*mcb).PoolType = PoolType as USHORT;
     (*mcb).PairCount = 0;
     (*mcb).MaximumPairCount = MAXIMUM_PAIR_COUNT;
@@ -937,9 +937,9 @@ pub unsafe extern "system" fn FsRtlTruncateLargeMcb(Mcb: PLARGE_MCB, Vbn: LONGLO
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlUninitializeBaseMcb(Mcb: PBASE_MCB) {
     FsRtlResetBaseMcb(Mcb);
-    let spare = *spare_of(Mcb as PBASE_MCB_INTERNAL);
+    let spare = *spare_of((*Mcb).Mapping.cast());
     if !spare.is_null() {
-        free_entry((*Mcb).Mapping.cast(), spare);
+        McbMappingFree((*Mcb).Mapping.cast(), spare);
     }
 
     if (*Mcb).PoolType as u32 == PagedPool  {

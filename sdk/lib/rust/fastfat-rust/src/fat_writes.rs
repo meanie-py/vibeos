@@ -88,7 +88,14 @@ pub(crate) unsafe fn changed(vcb: *mut VCB, first: u32, last: u32, bcbs: &[[*mut
     let sector = 1u32 << (*vcb).AllocationSupport.LogOfBytesPerSector;
     let start = first & !(sector - 1);
     let length = (last & !(sector - 1)) + sector - start;
-    add(vcb, start, length);
+    // On this list it doesn't raise (add_to_list): a change that is made can't be taken back.
+    FatAddMcbEntry(
+        vcb,
+        &raw mut (*vcb).DirtyFatMcb,
+        start,
+        start.into(),
+        length,
+    );
     // The list first: a write of a dirty page that finds nothing on it cleans the page.
     for bcb in bcbs.iter().map(|b| b[0]).take_while(|b| !b.is_null()) {
         CcSetDirtyPinnedData(bcb, core::ptr::null_mut());
@@ -101,18 +108,6 @@ fn list_incomplete() {
             DbgPrint(c"[FASTFAT] no memory to note a changed FAT sector; whole FAT pages are written from now on\n".as_ptr());
         }
     }
-}
-
-/// Puts sectors on the list. It doesn't raise: neither a change that is made nor a write that is
-/// over can be taken back.
-unsafe fn add(vcb: *mut VCB, start: u32, length: u32) {
-    FatAddMcbEntry(
-        vcb,
-        &raw mut (*vcb).DirtyFatMcb,
-        start,
-        start as i64,
-        length,
-    );
 }
 
 /// Changes the list, and does without it if there is no memory for that.
@@ -252,7 +247,14 @@ pub(crate) unsafe fn begin(write: *mut FatWrite, vcb: *mut VCB, start: u32, coun
 pub(crate) unsafe fn finish(write: *mut FatWrite, status: NTSTATUS) {
     let vcb = (*write).vcb;
     if status < 0 {
-        add(vcb, (*write).start, (*write).length);
+        let (start, length) = ((*write).start, (*write).length);
+        FatAddMcbEntry(
+            vcb,
+            &raw mut (*vcb).DirtyFatMcb,
+            start,
+            start.into(),
+            length,
+        );
     }
     locked(|| {
         let mut link = &raw mut WRITES;
