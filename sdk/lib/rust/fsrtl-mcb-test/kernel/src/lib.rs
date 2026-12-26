@@ -28,23 +28,26 @@ pub mod pool {
         LIVE.load(SeqCst)
     }
 
+    /// Room for the block's size, in front of it.
+    const HEADER: usize = 16;
+
     pub(crate) unsafe fn get(bytes: usize) -> *mut core::ffi::c_void {
         if DRY.load(SeqCst) {
             return core::ptr::null_mut();
         }
         LIVE.fetch_add(1, SeqCst);
-        let all = alloc(Layout::from_size_align(bytes + 16, 16).unwrap());
+        let all = alloc(Layout::from_size_align(bytes + HEADER, HEADER).unwrap());
         all.cast::<usize>().write(bytes);
         // Whoever reads before writing gets no zeros.
-        all.add(16).write_bytes(0xA5, bytes);
-        all.add(16).cast()
+        all.add(HEADER).write_bytes(0xA5, bytes);
+        all.add(HEADER).cast()
     }
 
     pub(crate) unsafe fn put(block: *mut core::ffi::c_void) {
         LIVE.fetch_sub(1, SeqCst);
-        let all = block.cast::<u8>().sub(16);
+        let all = block.cast::<u8>().sub(HEADER);
         let bytes = all.cast::<usize>().read();
-        dealloc(all, Layout::from_size_align(bytes + 16, 16).unwrap());
+        dealloc(all, Layout::from_size_align(bytes + HEADER, HEADER).unwrap());
     }
 }
 
