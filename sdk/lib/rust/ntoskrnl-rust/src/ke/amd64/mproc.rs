@@ -26,7 +26,7 @@ pub unsafe extern "system" fn KeStartAllProcessors() {
 // SMP build: the real implementation.
 // ---------------------------------------------------------------------------
 #[cfg(feature = "smp")]
-pub use smp_impl::KeStartAllProcessors;
+pub use smp_impl::{claim_place, stop_if_given_up, KeStartAllProcessors};
 
 #[cfg(feature = "smp")]
 mod smp_impl {
@@ -59,6 +59,7 @@ mod smp_impl {
     // Rust-defined kernel globals — imported (not extern'd) so the LTO=false
     // firewall keeps a single definition, matching kiinit.rs / i386 mproc.rs.
     use crate::ke::krnlinit::KeLoaderBlock;
+    use core::sync::atomic::{AtomicU32, Ordering};
     use crate::ke::processor::{KeMaximumProcessors, KeNumprocSpecified, KeBootprocSpecified};
 
     // Size of the shared double-fault / NMI IST stack per AP.
@@ -72,6 +73,45 @@ mod smp_impl {
     const KGDT64_SYS_TSS: u16 = 0x0040;
 
     const INITIAL_MXCSR: u32 = 0x1F80;
+
+    /// The place of the processor that is being started. One is started at a time.
+    static PLACE: AtomicU32 = AtomicU32::new(PLACE_OPEN);
+    const PLACE_OPEN: u32 = 0;
+    const PLACE_TAKEN: u32 = 1;
+    const PLACE_WITHDRAWN: u32 = 2;
+
+    fn halt() -> ! {
+        // SAFETY: interrupts stay off, and nothing after this runs.
+        unsafe { core::arch::asm!("cli", "2:", "hlt", "jmp 2b", options(noreturn, nomem, nostack)) }
+    }
+
+    /// A processor that arrives after the system went on without it stops here.
+    pub fn stop_if_given_up() {
+        if PLACE.load(Ordering::SeqCst) == PLACE_WITHDRAWN {
+            halt();
+        }
+    }
+
+    /// Called by a starting processor before it puts itself in any mask. Does not return if the
+    /// system went on without it.
+    pub fn claim_place() {
+        if PLACE.compare_exchange(PLACE_OPEN, PLACE_TAKEN, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            halt();
+        }
+    }
+
+    /// Go on without processor `number`: false if it has taken its place. Undoes what it did
+    /// before that: it counted itself, and it may hold KiFreezeExecutionLock, which nobody else
+    /// takes while a processor is being started.
+    unsafe fn give_up(number: u32) -> bool {
+        if PLACE.compare_exchange(PLACE_OPEN, PLACE_WITHDRAWN, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            return false;
+        }
+        crate::ke::processor::KeNumberProcessors = number as _;
+        *(core::ptr::addr_of_mut!(KiProcessorBlock) as *mut PKPRCB).add(number as usize) = core::ptr::null_mut();
+        core::ptr::addr_of_mut!(super::super::kiinit::KiFreezeExecutionLock).write_volatile(0);
+        true
+    }
     const EFLAGS_INTERRUPT_MASK: u64 = 0x200;
 
     // ------------------------------------------------------------------
@@ -323,6 +363,7 @@ mod smp_impl {
                 core::ptr::addr_of_mut!((*pcr).Prcb) as PVOID
             );
 
+            PLACE.store(PLACE_OPEN, Ordering::SeqCst);
             if HalStartNextProcessor(KeLoaderBlock as *mut _, processor_state) == 0 {
                 crate::dbg_print!(
                     b"[SMP] HalStartNextProcessor returned FALSE for %lu; stopping\n\0",
@@ -338,15 +379,28 @@ mod smp_impl {
             // CPUs, not hang the BSP forever. A time, not a number of spins: a spin takes
             // many times longer on an emulator. Ten seconds are generous for a loaded host.
             let mut waited_us: u32 = 0;
+            let mut given_up = false;
             const AP_START_LIMIT_US: u32 = 10_000_000;
             const AP_START_STEP_US: u32 = 10;
-            while core::ptr::read_volatile(core::ptr::addr_of!((*KeLoaderBlock).Prcb)) != 0
-                && waited_us < AP_START_LIMIT_US
-            {
+            while core::ptr::read_volatile(core::ptr::addr_of!((*KeLoaderBlock).Prcb)) != 0 {
                 KeStallExecutionProcessor(AP_START_STEP_US);
                 waited_us += AP_START_STEP_US;
+                if waited_us == AP_START_LIMIT_US && give_up(processor_count) {
+                    given_up = true;
+                    break;
+                }
+                // It took its place, so others count on it already, and then it stopped.
+                if waited_us == 2 * AP_START_LIMIT_US {
+                    KeBugCheckEx(
+                        ntkrnl_sys::bugcodes::MULTIPROCESSOR_CONFIGURATION_NOT_SUPPORTED,
+                        processor_count as usize,
+                        0,
+                        0,
+                        0,
+                    );
+                }
             }
-            if core::ptr::read_volatile(core::ptr::addr_of!((*KeLoaderBlock).Prcb)) != 0 {
+            if given_up {
                 crate::dbg_print!(
                     b"[SMP] AP %lu NEVER SIGNALED (trampoline fault / SIPI lost?) - continuing without it\n\0",
                     processor_count

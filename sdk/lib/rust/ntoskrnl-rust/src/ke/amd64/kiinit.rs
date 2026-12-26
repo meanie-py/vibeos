@@ -720,6 +720,11 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
 
     FrLdrDbgPrint = core::mem::transmute((*LoaderBlock).u.I386.CommonDataArea);
 
+    #[cfg(feature = "smp")]
+    if KeNumberProcessors != 0 {
+        super::mproc::stop_if_given_up();
+    }
+
     Cpu = KeNumberProcessors as i8;
     KeNumberProcessors += 1;
 
@@ -757,6 +762,12 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
     }
 
     HalInitializeProcessor(Cpu as u32, KeLoaderBlock);
+
+    // From here on this processor puts itself in the masks the others use.
+    #[cfg(feature = "smp")]
+    if Cpu != 0 {
+        super::mproc::claim_place();
+    }
 
     if Cpu == 0 {
         // KD init MUST follow HalInitializeProcessor: a PCI-based KD transport's
