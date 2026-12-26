@@ -1537,6 +1537,13 @@ Open items moved out of docs archived that day. None has an owner.
   a literal from June (`shell32_main.rs`). Both should take the text from the build, as the
   System page does through `revision.h`, without making every build of the module depend on the commit.
 
+- **Without a build tree, modules are built again every time (2026-12-26, CRT; found, not fixed).** Two builds in a
+  row with `VIBEOS_FORCE_CMAKE_OFF` and no `.sdk-recipe` build msrle32, sysdm and ping twice: `native_deps` records
+  the headers generated below OUT_DIR (`xdk-gen/ddk/{ntddk,wdm,ntifs}.h`, `xdk-gen/psdk/ntdef.h`; for ping also
+  `objs/libconutils.a`), which are new in every run. The code is older than `rc-inputs`, but the version before it was
+  not run for comparison. The remedy is the one `rc.rs` uses: leave generated headers to their templates, which are
+  recorded. The normal build does not take this path.
+
 - **The arm64 kernel has no stack probe (2026-12-25, CRT; no failure known).** Its `__chkstk`
   (`ntoskrnl-rust/src/ke/arm64/kiinit.rs`) is an empty function, so a frame over a page is not touched
   page by page and can step over a guard page; two or three functions of the linked kernel call it, under Rust 1.92
