@@ -9695,6 +9695,21 @@ across.**
   crash the unlocked build may not (kmtest IoPnpEventStorm: ~2.8M unlocked inserts, no crash): a
   null negative control is a fact to record, not a reason to drop the fix.
 
+### 0xF4 with csrss.exe: a list walk whose saved next entry was freed
+
+**Symptom.** BUGCHECK 0xF4 with csrss.exe as programs with several threads end. Before it, csrss faults
+at an address on its own heap (0xC000001D or 0xC0000005): it has called into data.
+**Cause.** CsrDestroyProcess saved the next thread and then gave up the current one. When a thread's last
+reference goes, csrss lets go of its process lock to close the handle. Meanwhile other threads can free
+the saved entry, and the walk then takes a wait block out of freed memory.
+**Fix.** Go back to the list head after every thread, mark each one before the lock can go, hold a
+reference on the process, and take no new threads into a process that is ending.
+**Seen** in 20261226-041648-gfZqML, 045309-tXR4ej and 051038-LeR9nx. **To reproduce:** the `exitstorm`
+payload with a 2 ms wait after CsrReleaseProcessLock in CsrThreadRefcountZero: first boot
+(20261226-063522-QbZcq0). With the fix and the same wait, three boots ran clean.
+**Lesson.** Saving `Flink` first protects only against freeing the *current* entry. If anything in the
+loop's body can release the lock, no saved pointer into the list is good afterwards.
+
 ### One lock word, two protocols: a plain spinlock on a QUEUED lock wedges a CPU in the release
 **Symptom.** At `-smp 4` the amd64 Chrome payload wedged 3 of 3 boots shortly after chrome.exe
 spawned (desktop boots passed); serial stopped mid-line. `hang-cpustate.txt`: one CPU at
