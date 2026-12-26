@@ -2292,6 +2292,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - `wintrust.probe`: a link with an unknown tag decodes; in the C it fails with 234.
   **Owner:** none, except `mediabtns.*` and `d3d9.device-invalid`: upstream-sync. **Plan:** this entry.
   **Done when:** each case passes or has an entry with its cause.
+- **Volume Control: an open window doesn't follow the volume keys, and its lines have no names (OPEN,
+  2026-12-25, upstream-sync).** Seen in a live boot with an AC97: the keys change the mixer and the tray
+  icon, and a window opened afterwards shows the new state, but one already open keeps the old. No
+  control-change notification has been seen to arrive there; where it gets lost isn't known. The master
+  line is titled "No Name", the others have an empty title. **Owner:** none. **Plan:** this entry.
+  **Next:** ask `mixerGetLineInfo` for the names the driver gives. **Done when:** the open window
+  follows a key press, and each line shows its name.
+- **`reg query` prints one garbage subkey after a key's values (OPEN, seen 2026-12-25, upstream-sync).**
+  For `HKLM\...\ShellServiceObjectDelayLoad`, which has a value and no subkeys, a last line
+  `(null)\` with a stray character follows. Not looked into; reg.exe or the enumeration of subkeys.
+  **Owner:** none. **Plan:** this entry. **Done when:** the output ends with the value.
 - **nslookup.localhost passes in some boots and fails in others (OPEN, seen 2026-12-24, rpi-bringup).**
   It changed between runs of the same code with and without a logon. Not looked into further; a program
   that reads on when a reply has no answers is the first thing to check. **Owner:** none.

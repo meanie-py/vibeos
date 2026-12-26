@@ -61,7 +61,19 @@ fn blamed(porcelain: &str) -> Vec<(String, usize, String)> {
 pub fn commits(root: &Path, dir: &str, since: Option<&str>, to: &str) -> Result<String, String> {
     let range = since.map_or(to.to_owned(), |s| format!("{s}..{to}"));
     let spec = format!(":(glob){}/**/*.rs", dir.trim_end_matches('/'));
-    git(root, &["log", "--no-merges", "--diff-filter=MRT", "--date=short", "--format=%h %cd %s", &range, "--", &spec])
+    git(
+        root,
+        &[
+            "log",
+            "--no-merges",
+            "--diff-filter=MRT",
+            "--date=short",
+            "--format=%h %cd %s",
+            &range,
+            "--",
+            &spec,
+        ],
+    )
 }
 
 /// Lines of ours at `base` that today's files don't hold: file -> commit -> (line, text).
@@ -69,15 +81,44 @@ type Lost = BTreeMap<String, BTreeMap<String, Vec<(usize, String)>>>;
 
 pub fn lost(root: &Path, dir: &str, since: Option<&str>, base: &str) -> Result<Lost, String> {
     let recent: Option<BTreeSet<String>> = match since {
-        Some(s) => Some(git(root, &["rev-list", &format!("{s}..{base}")])?.lines().map(String::from).collect()),
+        Some(s) => Some(
+            git(root, &["rev-list", &format!("{s}..{base}")])?
+                .lines()
+                .map(String::from)
+                .collect(),
+        ),
         None => None,
     };
     let mut out = Lost::new();
-    for f in git(root, &["ls-tree", "-r", "--name-only", "--full-tree", base, "--", dir])?.lines() {
+    for f in git(
+        root,
+        &[
+            "ls-tree",
+            "-r",
+            "--name-only",
+            "--full-tree",
+            base,
+            "--",
+            dir,
+        ],
+    )?
+    .lines()
+    {
         if !f.ends_with(".rs") {
             continue;
         }
-        let ranges = removed_ranges(&git(root, &["diff", "-U0", "--no-ext-diff", "--no-renames", base, "--", f])?);
+        let ranges = removed_ranges(&git(
+            root,
+            &[
+                "diff",
+                "-U0",
+                "--no-ext-diff",
+                "--no-renames",
+                base,
+                "--",
+                f,
+            ],
+        )?);
         if ranges.is_empty() {
             continue;
         }
@@ -86,8 +127,22 @@ pub fn lost(root: &Path, dir: &str, since: Option<&str>, base: &str) -> Result<L
         // A line may have been joined to another or split since.
         let now = squeeze(&now);
         // --follow for a file that moved; without it for one it takes for a copy of another.
-        let mut added = git(root, &["log", "--follow", "--diff-filter=A", "--format=%H", base, "--", f])?;
-        added += &git(root, &["log", "--diff-filter=A", "--format=%H", base, "--", f])?;
+        let mut added = git(
+            root,
+            &[
+                "log",
+                "--follow",
+                "--diff-filter=A",
+                "--format=%H",
+                base,
+                "--",
+                f,
+            ],
+        )?;
+        added += &git(
+            root,
+            &["log", "--diff-filter=A", "--format=%H", base, "--", f],
+        )?;
         let mut args = vec!["blame", "--line-porcelain"];
         args.extend(ranges.iter().map(String::as_str));
         args.extend([base, "--", f]);
@@ -102,7 +157,11 @@ pub fn lost(root: &Path, dir: &str, since: Option<&str>, base: &str) -> Result<L
             {
                 continue;
             }
-            out.entry(f.to_owned()).or_default().entry(commit).or_default().push((line, text));
+            out.entry(f.to_owned())
+                .or_default()
+                .entry(commit)
+                .or_default()
+                .push((line, text));
         }
     }
     Ok(out)
@@ -110,13 +169,18 @@ pub fn lost(root: &Path, dir: &str, since: Option<&str>, base: &str) -> Result<L
 
 pub fn run(root: &Path, dir: &str, since: Option<&str>, base: Option<&str>) -> Result<u8, String> {
     if !root.join(dir).is_dir() {
-        return Err(format!("{dir} is no directory here: name the module's Rust, sdk/lib/rust/<crate>/src"));
+        return Err(format!(
+            "{dir} is no directory here: name the module's Rust, sdk/lib/rust/<crate>/src"
+        ));
     }
     let Some(base) = base else {
         let list = commits(root, dir, since, "HEAD")?;
         print!("{list}");
-        println!("{} commits. After the sync: the same command with --base {}", list.lines().count(),
-            git(root, &["rev-parse", "--short", "HEAD"])?.trim());
+        println!(
+            "{} commits. After the sync: the same command with --base {}",
+            list.lines().count(),
+            git(root, &["rev-parse", "--short", "HEAD"])?.trim()
+        );
         return Ok(0);
     };
     let lost = lost(root, dir, since, base)?;
@@ -124,7 +188,14 @@ pub fn run(root: &Path, dir: &str, since: Option<&str>, base: Option<&str>) -> R
     for (f, by) in &lost {
         println!("{f}");
         for (commit, lines) in by {
-            println!("  {}", git(root, &["show", "-s", "--date=short", "--format=%h %cd %s", commit])?.trim());
+            println!(
+                "  {}",
+                git(
+                    root,
+                    &["show", "-s", "--date=short", "--format=%h %cd %s", commit]
+                )?
+                .trim()
+            );
             for (at, text) in lines {
                 println!("    {at}: {}", text.trim());
             }
@@ -149,23 +220,46 @@ mod tests {
             std::fs::create_dir_all(root.join("m/src")).unwrap();
             std::fs::write(root.join("m/src/a.rs"), text).unwrap();
             run(&["add", "-A"]);
-            run(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", msg]);
+            run(&[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-qm",
+                msg,
+            ]);
             run(&["rev-parse", "HEAD"])
         };
         run(&["init", "-q"]);
-        let first = commit("fn a() {\n    old_body();\n}\nfn b() {\n    other();\n}\n", "translate");
+        let first = commit(
+            "fn a() {\n    old_body();\n}\nfn b() {\n    other();\n}\n",
+            "translate",
+        );
         let fix = commit(
             "fn a() {\n    // why\n    check_stage();\n    old_body();\n}\nfn b() {\n    kept_fix();\n    other();\n}\n",
             "two fixes",
         );
         // Not committed: the check runs on the sync as it stands.
-        std::fs::write(root.join("m/src/a.rs"), "fn b() {\n  kept_fix( );\n}\nfn a() {\n    new_body();\n}\n").unwrap();
+        std::fs::write(
+            root.join("m/src/a.rs"),
+            "fn b() {\n  kept_fix( );\n}\nfn a() {\n    new_body();\n}\n",
+        )
+        .unwrap();
         let got = lost(root, "m/src", None, &fix).unwrap();
-        assert_eq!(got["m/src/a.rs"], BTreeMap::from([(fix.clone(), vec![(3, "    check_stage();".to_owned())])]));
+        assert_eq!(
+            got["m/src/a.rs"],
+            BTreeMap::from([(fix.clone(), vec![(3, "    check_stage();".to_owned())])])
+        );
         assert!(lost(root, "m/src", Some(&fix), &fix).unwrap().is_empty());
         let list = commits(root, "m/src", None, "HEAD").unwrap();
-        assert!(list.contains("two fixes") && !list.contains("translate"), "{list}");
-        assert!(commits(root, "m/src", Some(&first), "HEAD").unwrap().contains("two fixes"));
+        assert!(
+            list.contains("two fixes") && !list.contains("translate"),
+            "{list}"
+        );
+        assert!(commits(root, "m/src", Some(&first), "HEAD")
+            .unwrap()
+            .contains("two fixes"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

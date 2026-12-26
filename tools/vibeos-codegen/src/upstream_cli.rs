@@ -449,7 +449,9 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
             }
             s if s.starts_with('-') => return Err(format!("unknown upstream option {s}\n{HELP}")),
             s if sub.is_none() => sub = Some(s.to_string()),
-            s if matches!(sub.as_deref(), Some("show" | "own")) && o.commit.is_none() => o.commit = Some(s.to_string()),
+            s if matches!(sub.as_deref(), Some("show" | "own")) && o.commit.is_none() => {
+                o.commit = Some(s.to_string())
+            }
             s => return Err(format!("unexpected argument {s}\n{HELP}")),
         }
     }
@@ -467,7 +469,10 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
         Some("pending") => pending(&o),
         Some("show") => show(&o),
         Some("own") => {
-            let dir = o.commit.as_deref().ok_or("own needs the module's Rust: sdk/lib/rust/<crate>/src")?;
+            let dir = o
+                .commit
+                .as_deref()
+                .ok_or("own needs the module's Rust: sdk/lib/rust/<crate>/src")?;
             vibeos_codegen::upstream_own::run(&o.root, dir, o.since.as_deref(), base.as_deref())
         }
         _ => Err(format!("upstream needs a subcommand\n{HELP}")),

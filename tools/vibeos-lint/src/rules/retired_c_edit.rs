@@ -56,7 +56,10 @@ fn is_ancestor(root: &Path, a: &str, b: &str) -> Result<bool, String> {
     match out.status.code() {
         Some(0) => Ok(true),
         Some(1) => Ok(false),
-        _ => Err(format!("git merge-base: {}", String::from_utf8_lossy(&out.stderr).trim())),
+        _ => Err(format!(
+            "git merge-base: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )),
     }
 }
 
@@ -77,7 +80,8 @@ fn commits(log: &str) -> Vec<(String, Vec<(char, String)>)> {
         if let Some(hash) = line.strip_prefix('@') {
             out.push((hash.to_owned(), vec![]));
         } else if let (Some((status, path)), Some(last)) = (line.split_once('\t'), out.last_mut()) {
-            last.1.push((status.chars().next().unwrap_or('?'), path.to_owned()));
+            last.1
+                .push((status.chars().next().unwrap_or('?'), path.to_owned()));
         }
     }
     out
@@ -90,35 +94,55 @@ fn is_live(root: &Path, c: &str) -> Result<bool, String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(root)
-        .args(["grep", "-F", "-e", name, "--", "*CMakeLists.txt", "*.cmake", ":!*c_oracle.cmake"])
+        .args([
+            "grep",
+            "-F",
+            "-e",
+            name,
+            "--",
+            "*CMakeLists.txt",
+            "*.cmake",
+            ":!*c_oracle.cmake",
+        ])
         .output()
         .map_err(|e| format!("git: {e}"))?;
     if !matches!(out.status.code(), Some(0 | 1)) {
-        return Err(format!("git grep: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!(
+            "git grep: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
     let text = String::from_utf8_lossy(&out.stdout);
-    Ok(text.lines().filter_map(|l| l.split_once(':')).any(|(cmake, line)| {
-        let at = cmake.rsplit_once('/').map_or("", |(d, _)| d);
-        let code = line.split('#').next().unwrap_or_default();
-        code.split(|ch: char| ch.is_whitespace() || "()\"".contains(ch)).any(|word| {
-            let Some(path) = word.strip_suffix(name) else { return false };
-            match path.strip_prefix("${REACTOS_SOURCE_DIR}/") {
-                Some(path) => path.trim_end_matches('/') == dir,
-                None if path.starts_with("${CMAKE_CURRENT_SOURCE_DIR}/") || !path.contains('$') => {
-                    let rel = path.trim_start_matches("${CMAKE_CURRENT_SOURCE_DIR}/");
-                    (path.is_empty() || path.ends_with('/'))
-                        && [at, rel.trim_end_matches('/')]
-                            .iter()
-                            .filter(|p| !p.is_empty())
-                            .copied()
-                            .collect::<Vec<_>>()
-                            .join("/")
-                            == dir
-                }
-                None => path.ends_with('/'),
-            }
-        })
-    }))
+    Ok(text
+        .lines()
+        .filter_map(|l| l.split_once(':'))
+        .any(|(cmake, line)| {
+            let at = cmake.rsplit_once('/').map_or("", |(d, _)| d);
+            let code = line.split('#').next().unwrap_or_default();
+            code.split(|ch: char| ch.is_whitespace() || "()\"".contains(ch))
+                .any(|word| {
+                    let Some(path) = word.strip_suffix(name) else {
+                        return false;
+                    };
+                    match path.strip_prefix("${REACTOS_SOURCE_DIR}/") {
+                        Some(path) => path.trim_end_matches('/') == dir,
+                        None if path.starts_with("${CMAKE_CURRENT_SOURCE_DIR}/")
+                            || !path.contains('$') =>
+                        {
+                            let rel = path.trim_start_matches("${CMAKE_CURRENT_SOURCE_DIR}/");
+                            (path.is_empty() || path.ends_with('/'))
+                                && [at, rel.trim_end_matches('/')]
+                                    .iter()
+                                    .filter(|p| !p.is_empty())
+                                    .copied()
+                                    .collect::<Vec<_>>()
+                                    .join("/")
+                                    == dir
+                        }
+                        None => path.ends_with('/'),
+                    }
+                })
+        }))
 }
 
 /// Each translated C file's `.rs`, and the C that only rust-notices.tsv names.
@@ -132,9 +156,17 @@ struct Twins {
 
 fn findings(root: &Path, mainline: &str, twins: &Twins) -> Result<Vec<String>, String> {
     let rust_of = &twins.rust_of;
-    let base = git(root, &["merge-base", "HEAD", mainline])?.trim().to_owned();
+    let base = git(root, &["merge-base", "HEAD", mainline])?
+        .trim()
+        .to_owned();
     let range = format!("{base}..HEAD");
-    const LOG: [&str; 5] = ["log", "--no-merges", "--no-renames", "--name-status", "--format=@%H"];
+    const LOG: [&str; 5] = [
+        "log",
+        "--no-merges",
+        "--no-renames",
+        "--name-status",
+        "--format=@%H",
+    ];
     let log = |range: &str| git(root, &[&LOG[..], &[range]].concat()).map(|t| commits(&t));
     let branch = log(&range)?;
     let mut c_of: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
@@ -174,14 +206,21 @@ fn findings(root: &Path, mainline: &str, twins: &Twins) -> Result<Vec<String>, S
         .lines()
         .map(str::to_owned)
         .collect();
-    let dirty_c = dirty.iter().filter(|p| rust_of.contains_key(*p) && root.join(p).is_file());
+    let dirty_c = dirty
+        .iter()
+        .filter(|p| rust_of.contains_key(*p) && root.join(p).is_file());
     if edits.is_empty() && dirty_c.clone().next().is_none() {
         return Ok(vec![]);
     }
 
     let excuses = git(
         root,
-        &["log", "--no-merges", "--format=%(trailers:key=C-only,valueonly)", &range],
+        &[
+            "log",
+            "--no-merges",
+            "--format=%(trailers:key=C-only,valueonly)",
+            &range,
+        ],
     )?;
     let excused: BTreeSet<&str> = excuses
         .lines()
@@ -189,7 +228,11 @@ fn findings(root: &Path, mainline: &str, twins: &Twins) -> Result<Vec<String>, S
         .filter(|(_, why)| !why.trim().is_empty())
         .map(|(c, _)| c)
         .collect();
-    let upstream = git(root, &["rev-parse", "--verify", "--quiet", "upstream/master"]).ok();
+    let upstream = git(
+        root,
+        &["rev-parse", "--verify", "--quiet", "upstream/master"],
+    )
+    .ok();
     let mut out = vec![];
     let mut report = |c: &str, what: &str| {
         out.push(format!(
@@ -204,7 +247,11 @@ fn findings(root: &Path, mainline: &str, twins: &Twins) -> Result<Vec<String>, S
             continue;
         }
         'commits: for hash in hashes {
-            for port in rust_of[c].iter().filter_map(|r| ports.get(r.as_str())).flatten() {
+            for port in rust_of[c]
+                .iter()
+                .filter_map(|r| ports.get(r.as_str()))
+                .flatten()
+            {
                 if hash == port || is_ancestor(root, hash, port)? {
                     continue 'commits;
                 }
@@ -214,7 +261,16 @@ fn findings(root: &Path, mainline: &str, twins: &Twins) -> Result<Vec<String>, S
                     continue;
                 }
             }
-            let show = ["show", "-w", "--ignore-blank-lines", "--format=", "-U0", hash, "--", c];
+            let show = [
+                "show",
+                "-w",
+                "--ignore-blank-lines",
+                "--format=",
+                "-U0",
+                hash,
+                "--",
+                c,
+            ];
             if changes_code(&git(root, &show)?)
                 && !(twins.unregistered.contains(c) && is_live(root, c)?)
             {
@@ -238,21 +294,41 @@ fn findings(root: &Path, mainline: &str, twins: &Twins) -> Result<Vec<String>, S
 }
 
 fn twins(root: &Path) -> Result<Twins, String> {
-    let text = std::fs::read_to_string(root.join(REGISTRY)).map_err(|e| format!("{REGISTRY}: {e}"))?;
-    let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{REGISTRY}: {e}"))?;
-    let rows = json.as_object().ok_or("cohab-registry.json is not a mapping")?;
+    let text =
+        std::fs::read_to_string(root.join(REGISTRY)).map_err(|e| format!("{REGISTRY}: {e}"))?;
+    let json: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{REGISTRY}: {e}"))?;
+    let rows = json
+        .as_object()
+        .ok_or("cohab-registry.json is not a mapping")?;
     let mut out = Twins::default();
     for (c, row) in rows {
-        for rs in row["rust_files"].as_array().into_iter().flatten().filter_map(|r| r.as_str()) {
+        for rs in row["rust_files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|r| r.as_str())
+        {
             // A table split over several files is `<name>/mod.rs` now.
             let split = format!("{}/mod.rs", rs.trim_end_matches(".rs"));
-            let rs = if root.join(rs).is_file() || !root.join(&split).is_file() { rs } else { &split };
-            out.rust_of.entry(c.clone()).or_default().push(rs.to_owned());
+            let rs = if root.join(rs).is_file() || !root.join(&split).is_file() {
+                rs
+            } else {
+                &split
+            };
+            out.rust_of
+                .entry(c.clone())
+                .or_default()
+                .push(rs.to_owned());
         }
     }
     out.unmapped.extend(rows.keys().cloned());
     for row in load(root)?.rows {
-        for c in row.sources.iter().filter(|c| !c.contains(':') && !c.ends_with(".h")) {
+        for c in row
+            .sources
+            .iter()
+            .filter(|c| !c.contains(':') && !c.ends_with(".h"))
+        {
             if !rows.contains_key(c) {
                 out.unregistered.insert(c.clone());
             }
@@ -263,9 +339,16 @@ fn twins(root: &Path) -> Result<Twins, String> {
         }
     }
     let has_rust = |c: &String| {
-        out.rust_of.get(c).is_some_and(|rs| rs.iter().any(|r| root.join(r).is_file()))
+        out.rust_of
+            .get(c)
+            .is_some_and(|rs| rs.iter().any(|r| root.join(r).is_file()))
     };
-    let unmapped = out.unmapped.iter().filter(|c| !has_rust(c)).cloned().collect();
+    let unmapped = out
+        .unmapped
+        .iter()
+        .filter(|c| !has_rust(c))
+        .cloned()
+        .collect();
     out.unmapped = unmapped;
     Ok(out)
 }
@@ -273,8 +356,19 @@ fn twins(root: &Path) -> Result<Twins, String> {
 /// A line per file of `unmapped` that the branch changes: a note, for nothing says which Rust to
 /// look at.
 fn notes(root: &Path, mainline: &str, twins: &Twins) -> Result<Vec<String>, String> {
-    let base = git(root, &["merge-base", "HEAD", mainline])?.trim().to_owned();
-    let touched = git(root, &["diff", "--name-only", "--no-renames", "--diff-filter=M", &base])?;
+    let base = git(root, &["merge-base", "HEAD", mainline])?
+        .trim()
+        .to_owned();
+    let touched = git(
+        root,
+        &[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--diff-filter=M",
+            &base,
+        ],
+    )?;
     Ok(touched
         .lines()
         .filter(|c| twins.unmapped.contains(*c))
@@ -345,7 +439,15 @@ mod tests {
         }
         fn found(&self) -> Vec<String> {
             let rust_of = BTreeMap::from([(C.to_owned(), vec![RS.to_owned()])]);
-            findings(self.0.path(), "main", &Twins { rust_of, ..Twins::default() }).unwrap()
+            findings(
+                self.0.path(),
+                "main",
+                &Twins {
+                    rust_of,
+                    ..Twins::default()
+                },
+            )
+            .unwrap()
         }
     }
     const FIXED: (&str, &str) = (C, "int f(void)\n{\n    return 2;\n}\n");
@@ -359,7 +461,11 @@ mod tests {
         r.git(&["merge", "-q", "main"]);
         assert!(r.found().is_empty());
         r.write(FIXED.0, FIXED.1);
-        assert!(r.found()[0].contains("an uncommitted edit"), "{:?}", r.found());
+        assert!(
+            r.found()[0].contains("an uncommitted edit"),
+            "{:?}",
+            r.found()
+        );
         r.commit("fix f", &[]);
         assert!(r.found()[0].contains("(fix f)"), "{:?}", r.found());
         r.commit("port it", &[(RS, "fn f() -> i32 { 2 }\n")]);
@@ -373,7 +479,11 @@ mod tests {
             r.commit("fix f", &[FIXED]);
             r.git(&["checkout", "-q", "-b", "flip", "main"]);
             r.commit("translate and flip", &[(RS, "fn f() -> i32 { 1 }\n")]);
-            let (first, second) = if fix_lands_first { ("work", "flip") } else { ("flip", "work") };
+            let (first, second) = if fix_lands_first {
+                ("work", "flip")
+            } else {
+                ("flip", "work")
+            };
             r.git(&["checkout", "-q", "main"]);
             r.git(&["merge", "-q", first]);
             r.git(&["checkout", "-q", second]);
@@ -399,11 +509,20 @@ mod tests {
         r.commit("flip", &[(RS, "fn f() -> i32 { 2 }\n")]);
         r.git(&["checkout", "-q", "work"]);
         r.git(&["merge", "-q", "main"]);
-        r.commit("note", &[(C, "/* Ours. */\nint f(void)\n{\n    return 1;\n}\n")]);
+        r.commit(
+            "note",
+            &[(C, "/* Ours. */\nint f(void)\n{\n    return 1;\n}\n")],
+        );
         assert!(r.found().is_empty(), "{:?}", r.found());
-        r.commit("the C says 2 like its Rust\n\nC-only: dll/m/a.c\n", &[FIXED]);
+        r.commit(
+            "the C says 2 like its Rust\n\nC-only: dll/m/a.c\n",
+            &[FIXED],
+        );
         assert_eq!(r.found().len(), 1, "a reason is needed");
-        r.commit("why\n\nC-only: dll/m/a.c the Rust has it already\nCo-Authored-By: x <x@x>\n", &[]);
+        r.commit(
+            "why\n\nC-only: dll/m/a.c the Rust has it already\nCo-Authored-By: x <x@x>\n",
+            &[],
+        );
         assert!(r.found().is_empty(), "{:?}", r.found());
     }
 
@@ -416,11 +535,20 @@ mod tests {
             r.git(&["rm", "-q", cmake]);
             live
         };
-        assert!(live("dll/m/CMakeLists.txt", "add_library(m\n    a.c\n    b.c)\n"));
+        assert!(live(
+            "dll/m/CMakeLists.txt",
+            "add_library(m\n    a.c\n    b.c)\n"
+        ));
         assert!(live("dll/CMakeLists.txt", "add_library(m m/a.c)\n"));
-        assert!(live("x/x.cmake", "list(APPEND S \"${REACTOS_SOURCE_DIR}/dll/m/a.c\")\n"));
+        assert!(live(
+            "x/x.cmake",
+            "list(APPEND S \"${REACTOS_SOURCE_DIR}/dll/m/a.c\")\n"
+        ));
         assert!(live("x/x.cmake", "list(APPEND S ${M_DIR}/a.c)\n"));
-        assert!(!live("dll/m/CMakeLists.txt", "    # a.c  # replaced by Rust\n    aa.c data.c\n"));
+        assert!(!live(
+            "dll/m/CMakeLists.txt",
+            "    # a.c  # replaced by Rust\n    aa.c data.c\n"
+        ));
         assert!(!live("dll/n/CMakeLists.txt", "add_library(n a.c)\n"));
         assert!(!live("dll/m/c_oracle.cmake", "add_library(m_c a.c)\n"));
     }
@@ -428,7 +556,10 @@ mod tests {
     #[test]
     fn a_change_to_c_without_a_known_rust_is_a_note() {
         let r = Repo::new();
-        let twins = Twins { unmapped: BTreeSet::from([C.to_owned()]), ..Twins::default() };
+        let twins = Twins {
+            unmapped: BTreeSet::from([C.to_owned()]),
+            ..Twins::default()
+        };
         r.git(&["checkout", "-q", "-b", "side"]);
         assert!(notes(r.0.path(), "main", &twins).unwrap().is_empty());
         r.commit("fix", &[(C, "int a(void) { return 9; }\n")]);
