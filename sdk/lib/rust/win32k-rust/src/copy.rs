@@ -119,26 +119,6 @@ pub unsafe fn publish_to_user(
     bytes == 0 || KmProtectedCopyMemory(dst, src as PVOID, bytes) != 0
 }
 
-/// The page touches of `ProbeForWrite`, for callers whose result depends on them: one byte in
-/// every page of `[address, address + bytes)` is read and written back. False if a page is not
-/// writable. Range-check with `SafeProbeForWrite` first; the buffer can still change
-/// afterwards, so the real access goes through `publish_to_user` as well.
-pub unsafe fn touch_for_write(address: *mut core::ffi::c_void, bytes: usize) -> bool {
-    const PAGE: usize = 0x1000;
-    let start = address as usize;
-    let mut done = 0;
-    while done < bytes {
-        let at = (start + done) as PVOID;
-        let mut byte = 0u8;
-        let held = core::ptr::addr_of_mut!(byte) as PVOID;
-        if KmProtectedCopyMemory(held, at, 1) == 0 || KmProtectedCopyMemory(at, held, 1) == 0 {
-            return false;
-        }
-        done += PAGE - (start + done) % PAGE;
-    }
-    true
-}
-
 /// Zero a user buffer fault-tolerantly. `RtlZeroMemory` straight into user memory
 /// is the same hazard as a raw store: it is a plain `memset` with no fault handler,
 /// so a partially-mapped buffer that passed the validate-only probe bugchecks
