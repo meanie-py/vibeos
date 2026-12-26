@@ -11,7 +11,7 @@
 use crate::allocsup::FatLookupFileAllocation;
 use crate::ddk_shims::{FsRtlLookupLargeMcbEntry, FsRtlTruncateLargeMcb};
 use crate::externs::DbgPrint;
-use crate::fsctrl::FatGetNextMcbEntry;
+use crate::fsctrl::{FatGetNextMcbEntry, FatLookupMcbEntry};
 use crate::glue::STATUS_FILE_CORRUPT_ERROR;
 use crate::seh::FatRaiseStatus;
 use crate::types::{FCB, IO_RUN, IRP_CONTEXT, VCB};
@@ -157,9 +157,35 @@ pub unsafe fn paging_runs_are_right(fcb: *mut FCB, first: u32, last: u32) -> boo
 /// Makes sure the map holds the whole file, and raises if it can't. Whoever goes through the map
 /// run by run calls this before changing anything.
 pub unsafe fn make_whole(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB) {
+    make_right(irp_context, fcb, |_| 0..u32::MAX)
+}
+
+/// The same for the run at `vbo` and its neighbours, without going through the whole map. A move
+/// needs no more than these for one piece, and does this once per piece.
+pub unsafe fn make_whole_around(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB, vbo: u32) {
+    make_right(irp_context, fcb, |fcb| {
+        let (mut lbo, mut index) = (0u64, 0u32);
+        // The entry before the piece; the piece lies in one run, and one more follows.
+        FatLookupMcbEntry(
+            (*fcb).Vcb.cast(),
+            (&raw mut (*fcb).Mcb).cast(),
+            vbo.saturating_sub(1),
+            &mut lbo,
+            core::ptr::null_mut(),
+            &mut index,
+        );
+        index..index.saturating_add(3)
+    })
+}
+
+unsafe fn make_right(
+    irp_context: *mut IRP_CONTEXT,
+    fcb: *mut FCB,
+    entries: impl Fn(*mut FCB) -> core::ops::Range<u32>,
+) {
     for _ in 0..3 {
         read_to_end(irp_context, fcb);
-        let Some(wrong) = first_wrong(fcb) else {
+        let Some(wrong) = first_wrong(fcb, entries(fcb)) else {
             return;
         };
         forget_from(fcb, wrong);
@@ -200,9 +226,8 @@ unsafe fn read_to_end(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB) {
     );
 }
 
-unsafe fn first_wrong(fcb: *mut FCB) -> Option<u32> {
-    let mut index = 0;
-    loop {
+unsafe fn first_wrong(fcb: *mut FCB, entries: core::ops::Range<u32>) -> Option<u32> {
+    for index in entries {
         let (mut vbo, mut lbo, mut bytes) = (0u32, 0u64, 0u32);
         if FatGetNextMcbEntry(
             (*fcb).Vcb.cast(),
@@ -218,6 +243,6 @@ unsafe fn first_wrong(fcb: *mut FCB) -> Option<u32> {
         if !is_right(fcb, lbo, bytes) {
             return Some(vbo);
         }
-        index += 1;
     }
+    None
 }

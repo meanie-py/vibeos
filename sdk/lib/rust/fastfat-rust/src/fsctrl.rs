@@ -1577,6 +1577,8 @@ pub unsafe extern "system" fn FatMoveFile(
             BufferSize = 1u32 << ClusterShift;
         }
 
+            let mut map_checked = false;
+
         // Main processing loop
         while ByteCount != 0 {
             let mut TempVbo: VBO = 0;
@@ -1604,8 +1606,14 @@ pub unsafe extern "system" fn FatMoveFile(
                 *p_buffer = FsRtlAllocatePoolWithTag(NonPagedPoolNx, BufferSize, TAG_DEFRAG_BUFFER);
             }
 
-                // The splice points come from the map, run by run.
-                crate::cluster_map::make_whole(IrpContext, FcbOrDcb);
+                // The splice points come from the map, run by run. The whole map is checked once, and after
+                // that the runs around each piece.
+                if map_checked {
+                    crate::cluster_map::make_whole_around(IrpContext, FcbOrDcb, FileOffset);
+                } else {
+                    crate::cluster_map::make_whole(IrpContext, FcbOrDcb);
+                    map_checked = true;
+                }
 
             (FatComputeMoveFileParameter)(
                 IrpContext,
@@ -1806,7 +1814,7 @@ pub unsafe extern "system" fn FatMoveFile(
             *p_status = (FatHijackIrpAndFlushDevice)((IrpContext).cast(), Irp, (*Vcb).TargetDeviceObject);
             if !NT_SUCCESS(*p_status) {
                 FatNormalizeAndRaiseStatus(IrpContext, *p_status);
-            }
+                }
 
             // Event release and reacquire
             KeSetEvent(p_stack_event as *mut KEVENT as *mut c_void, 0, 0);
