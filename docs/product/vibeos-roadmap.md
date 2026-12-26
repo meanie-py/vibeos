@@ -2250,6 +2250,61 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   written with generic rights therefore grants less here. **Owner:** rpi-bringup. **Plan:** its own change after
   the logon default, with a test that compares every object type's mapping with Windows. **Done when:** that
   test passes on amd64 and arm64 and every other difference it shows is fixed or explained.
+- **usbstorm fails on amd64-bios with two CPUs (OPEN, seen 2026-12-25, rpi-bringup).** Eight threads read
+  two USB disks at full load for 8 minutes. One run each at 757a9e94f35, on a busy host:
+  - Nobody logged on (`20261225-120211-jyNDMq`): all eight readers are even up to t=247 s. The report
+    headed t=288 s breaks off after reader 7, and nothing more comes from the payload. In it, readers 2, 4
+    and 6 have hardly moved since 247 s, while 1 and 5 have about 93,600 reads and 3 and 7 about 185,000.
+    csrss held the win32k user lock for 164 s, and the kernel reported a work queue deadlock.
+  - Administrator logged on (`20261225-120211-gsUW5D`): disk 1 stops at 76,630 reads after about 2 minutes.
+    Disk 0 reads on to the end without errors, but single reads take up to 128 s; on both disks one read
+    took 32 s. Verdict: two starved reader threads. kbswitch and explorer held the user lock for 78 s and
+    82 s. thread32.exe ran at the same time, and its rung 8 timed out in WaitForMultipleObjects; whether
+    that belongs to this is open.
+  **On 531 (d2c6f63f2e6), no other lane building:** both ways hang within the storm's first progress interval, and
+  only `DPC routine > 1 sec` follows, which here means a second of DPC time has added up, not one routine (`20261225-192558-F7TAne` without, `20261225-193859-NCgdHV` with a logon). In both,
+  CPU 0 loops at DISPATCH_LEVEL in usbport (`USBPORT_EndpointWorker`, `USBPORT_MapTransfer`,
+  `USBPORT_FlushMapTransfers` on the stack) while CPU 1 is halted. Transfers do get through:
+  in the first run's memory image the readers had switched more than 160,000 times, the last time just then.
+  Neither the logon nor other lanes' load is needed for it.
+  **Cause (smp-bringup, from the two memory images):** CPU 0 never leaves `KiRetireDpcList`. Each completed
+  USB transfer starts the next queued read, the readers on CPU 1 refill the queue, and the kernel looks at
+  expired timers only before it starts on the queue. The payload's main thread was still in a `Sleep(1000)`
+  that had ended 740 s earlier, so no progress lines came. The thread CPU 0 had interrupted, and in the first run
+  csrss, waited as long. The C has the same gap. Whether this also explains the long user lock
+  times of the first pair isn't shown.
+  A third run of that image, with USBPORT_EPSTATS and other lanes building, passed
+  (`20261225-195403-Z5VhYe`), but its longest reads took 42 s and 26 s. So a pass alone doesn't prove a fix.
+  **Before the fix, with the limits in usbstorm (835cfa45892):** red (`20261225-200858-plz6Vw`): longest
+  `Sleep(1000)` 96.7 s, longest read 84.1 s on disk 1 and 301 s on disk 0. Disk 0
+  delivered nothing from t=309 s on, as disk 1 did in `20261225-120211-gsUW5D`.
+  **Two faults fixed on branch dpc-timers; usbstorm is still red with two CPUs:**
+  - Timers: `KiRetireDpcList` looks at expired timers after every DPC. That alone doesn't end the starvation.
+  - A disk that stops for good: usbport put a request on its endpoint's pending list with no lock held, but
+    removes it under two; the C does the same. A removal on the other CPU in the middle of the insert left the
+    list's tail on a transfer that was gone, and the next request was linked where nobody looks. Shown in the memory
+    image of `20261225-220200-lHy61C` (disk 0 stopped at t=353 s). Insert and removal now take the same locks.
+  - `20261225-215930-N2Te0Z`, with the timer fix only, crashed in `USBPORT_DoneTransfer` on a transfer without an
+    endpoint. Probably the same list fault, which also wrote into freed memory; not shown on its own.
+  With both fixes (255177fe908), five runs with two CPUs had no crash and no stopped disk, one of them with special
+  pool on usbport's allocations (all but two of 4104 bytes). Longest `Sleep(1000)` / longest read:
+  `20261225-223658-8FxTft` 27.5 s / 127.8 s and `20261225-225611-c5LUv3` 1.0 s / 60.0 s without a logon;
+  `20261225-224632-Dau56o` 11.4 s / 33.9 s, `20261225-230543-EOPxw3` 3.9 s / 18.7 s and, with special pool,
+  `20261225-231855-qhp6Wv` 82.1 s / 100.8 s with one. So it is red both ways. **With one CPU it passes**
+  (`20261225-232800-38yVSp`): 1.1 s / 0.3 s.
+  **Why threads starve:** CPU 0 spends all its time in DPCs and interrupts, so threads queued there wait for another
+  CPU to take them, and only an idle one does (`ki_idle_schedule`). The live CD's own 32-bit boot tests run during the
+  storm: `Thread32.c` rung 8 starts four threads that wait for each other with `Sleep(0)`, and `Fault32.c` rung 3b runs
+  two busy threads. They keep CPU 1 from ever going idle. Two runs with both CPUs' registers sampled about four times a
+  second (`VIBEOS_QEMU_PC_SAMPLE=0.25`: `20261225-235410-gZHZ1c`, `20261226-000343-JzOgY0`) show it: in the windows
+  with long reads CPU 1 is not halted in a single sample or hardly any, and is largely in `NtDelayExecution`,
+  `NtYieldExecution` and 32-bit user code; hardly any sample waits for a spin lock. While CPU 1 is halted 60 to 70% of
+  the time, no read takes long. In JzOgY0 thread32.exe hung in rung 8 until winlogon ended it after 90 s. Any program
+  that keeps the other CPUs busy would do the same.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** a busy CPU also takes a thread that has been ready on another
+  CPU for too long; then see whether a limit on completions per DPC, or letting threads run while DPCs are still
+  queued, is needed at all. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
+  logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s.
 - **Six payloads have not run with a user logged on (OPEN, 2026-12-25, rpi-bringup).** Since the live CD
   logs Administrator on, they start under that account. usbstorm (needs `--arch amd64-bios --smp 2`),
   waveprobe, fgswitch and fatprobe follow right after that change has landed; chrome and
