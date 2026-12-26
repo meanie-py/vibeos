@@ -2338,7 +2338,16 @@ pub unsafe extern "system" fn FatSplitAllocation(
                     if found == 0 {
                         break;
                     }
-                    FatAddMcbEntry(Vcb, Mcb, TargetVbo, Lbo, ByteCount);
+                    // Not FatAddMcbEntry: it checks that the map has no gap, and there is one until the
+                    // last run is back.
+                    let shift = (*Vcb).AllocationSupport.LogOfBytesPerSector as u32;
+                    let sectors = ByteCount.div_ceil(1 << shift);
+                    crate::ddk_shims::FsRtlAddLargeMcbEntry(
+                        Mcb,
+                        (TargetVbo >> shift) as i64,
+                        Lbo >> shift,
+                        sectors as i64,
+                    );
                     FatRemoveMcbEntry((Vcb).cast(), RemainingMcb, SourceVbo, ByteCount);
                     TargetVbo += ByteCount;
                     SourceVbo += ByteCount;
