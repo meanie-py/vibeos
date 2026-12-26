@@ -2684,6 +2684,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   errors or a stale typelib rather than silent wire corruption. Converting them changes
   every widl command line, so every lane pays one regeneration, which is why it waited.
   **Owner:** none. **Plan:** this entry. **Next:** give `generate_idl_iids` and `add_idl_reg_objects` the same `_widl_depfile` call. **Done when:** editing an included header regenerates both outputs on a warm build.
+- **Cancel routines of ten drivers: each request is cancelled or completed exactly once
+  (OPEN, found 2026-12-26 by analyst, by reading).** The cancel routines and their start and
+  completion paths in storport, serial, afd, ks, portcls, ndisuio, mountmgr, beep, wmi and
+  usbhub3 were read. The owners have the list of what to fix.
+  **Owner:** research, one branch `cancel-routines`, for ks, portcls, mountmgr and afd;
+  smp-bringup, with the eject branch, for usbhub3 and beep; serial, ndisuio and wmi
+  unassigned (wmi's may go to research with the wmi fix). After batch 536. **Plan:** this
+  entry. **Next:** each owner re-reads their part of the list before fixing. **Done when:**
+  each fix lands with a test that fails without it where QEMU can open the device (AFD, beep,
+  sound): many requests cancelled at random moments on 2 processors, counting completions,
+  as smp-bringup's IoUsbStorCancel kernel test does.
 - **AFD close vs a completion routine already blocked on the FCB mutex (FIXED in the Rust
   2026-12-10, smp-bringup; never reproduced, so the fix is by construction, not by A/B).**
   `AfdCloseSocket` now drains before it frees (`afd_close_drain`, afd-rust main.rs). It
