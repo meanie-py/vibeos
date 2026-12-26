@@ -545,7 +545,9 @@ pub unsafe extern "system" fn USBPORT_CancelPendingTransferIrp(
     Endpoint = (*Transfer).Endpoint;
 
     FdoDevice = (*Endpoint).FdoDevice;
-    FdoExtension = (*DeviceObject).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
+    // Diverges from the C, which takes DeviceObject for the FDO. It is the root hub's PDO, where
+    // the request was sent; the lock is the FDO's.
+    FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
     IoReleaseCancelSpinLock((*Irp).CancelIrql);
 
