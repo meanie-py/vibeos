@@ -1220,6 +1220,12 @@ pub unsafe extern "system" fn schan_InitializeSecurityContextW(
         let mut buffer: *mut SecBuffer = ::core::ptr::null_mut::<SecBuffer>();
         let mut idx: ::core::ffi::c_int = 0;
 
+        // Before the input is looked at, as on Windows 11.
+        ctx = schan_get_object((*phContext).dwLower, SCHAN_HANDLE_CTX) as *mut schan_context;
+        if ctx.is_null() {
+            return SEC_E_INVALID_HANDLE;
+        }
+
         if pInput.is_null() {
             return SEC_E_INCOMPLETE_MESSAGE;
         }
@@ -1264,9 +1270,6 @@ pub unsafe extern "system" fn schan_InitializeSecurityContextW(
         }
 
         TRACE!("Using expected_size %lu.\n", expected_size);
-
-        ctx = schan_get_object((*phContext).dwLower, SCHAN_HANDLE_CTX)
-            as *mut schan_context;
     }
 
     (*ctx).req_ctx_attr = fContextReq;
@@ -1429,6 +1432,9 @@ unsafe extern "system" fn schan_QueryContextAttributesW(
         return SEC_E_INVALID_HANDLE;
     }
     ctx = schan_get_object((*context_handle).dwLower, SCHAN_HANDLE_CTX) as *mut schan_context;
+    if ctx.is_null() {
+        return SEC_E_INVALID_HANDLE;
+    }
 
     match attribute {
         SECPKG_ATTR_STREAM_SIZES => {
@@ -1602,6 +1608,9 @@ unsafe extern "system" fn schan_EncryptMessage(
         return SEC_E_INVALID_HANDLE;
     }
     ctx = schan_get_object((*context_handle).dwLower, SCHAN_HANDLE_CTX) as *mut schan_context;
+    if ctx.is_null() {
+        return SEC_E_INVALID_HANDLE;
+    }
 
     dump_buffer_desc(message as *mut SecBufferDesc);
 
@@ -1766,6 +1775,9 @@ unsafe extern "system" fn schan_DecryptMessage(
         return SEC_E_INVALID_HANDLE;
     }
     ctx = schan_get_object((*context_handle).dwLower, SCHAN_HANDLE_CTX) as *mut schan_context;
+    if ctx.is_null() {
+        return SEC_E_INVALID_HANDLE;
+    }
 
     dump_buffer_desc(message);
 

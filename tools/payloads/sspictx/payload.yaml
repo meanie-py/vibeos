@@ -1,0 +1,18 @@
+# sspictx: the TLS provider's context calls, with a context's handle and with another one.
+#   VIBEOS_PAYLOAD=sspictx ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload sspictx
+name: sspictx
+description: "a handle that isn't a TLS context gives SEC_E_INVALID_HANDLE"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/sspictx/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/sspictx/sspictx-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/sspictx.exe
+
+test:
+  launch_marker: "[SSPICTX] done"
+  pass_marker: "[SSPICTX] done PASS"
+  launch_drain_secs: 300

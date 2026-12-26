@@ -1,13 +1,10 @@
 # Rust 1.100 bump: plan
 
-**Status (2026-12-25): planned; waiting on cut step 7.** Owner of the bump: CRT;
-the §3a prep was the same lane's (2026-12-18, `x64-primary-plan.md` "Cut plan").
-- **The i386 kernel is gone** (`cf86ca76914`, 2026-12-24), but §3b item 7 is not cleared by that: the
-  `-sse,-sse2` flag is still applied to i386 builds (`sdk/lib/rust/.cargo/config.toml:6,25`,
-  `sdk/cmake/gcc.cmake:1149`). Dropping it is `x64-primary-plan.md` cut step 7, owned with the
-  retirement by the `research` lane (user, 2026-12-20).
-- **§3a:** branch `rust-1100-prep` is on master since `dd14ba05320` (2026-12-20). Item 1's `trim.rs`
-  reader was deferred there, and item 5 waits for builds.
+**Status (2026-12-25): the trial is running; §2a has its results.** Owner of the bump: CRT.
+- **What stood in the way is gone:** the i386 kernel (`cf86ca76914`, 2026-12-24), and cut step 7,
+  the `-sse,-sse2` flag (branch `i386-sse2`, owner `research`), is in the trial.
+- **What 1.92 can take already** is on branch `rust-1100-prep-2`: the lints that read symbol names,
+  the readers of cargo's folders, and the bugs the trial found.
 - **Done when** the bump commit meets §5.
 
 **Written 2026-12-12.** Research only: no build, cargo or rustc run was made to write it.
@@ -59,6 +56,38 @@ fresh worktree. That was provisioning, not the toolchain. Since fixed by `7da4b8
 **Not measured, because the builds stopped first:** whether 1.100 introduces new warnings in the OS
 crates (the `rust_ub_deny` ratchet is the one that can fail), any codegen change, and boot.
 
+## 2a. The trial (2026-12-25)
+
+Branch `rust-1.100-trial-2` (never merged): 1.100.1 on batch 531 plus cut step 7, in its own
+worktree with its own caches. Runs are under `/tmp/vibeos-cli/`, logs and the list for the bump
+commit in `~/vibeos-rust-staging/rust-1.100-trial/`.
+
+- **i386 builds** (`20261225-195946-pv8GFt`, 2,212 images). **amd64 builds and boots to the
+  desktop** (`20261225-211842-PzRbQu`, smoke `20261225-214849-Q8k68b`). **arm64 builds
+  and boots** (`20261225-215937-uAxkcY`, resumed; smoke `20261225-235140-VTBhEd`).
+- **Symbol names are v0 by default** (`_RNv…`). Lints that compared mangled names now compare
+  readable ones, so one list serves both.
+- **rustc puts a `ud2` behind every call that never returns.** `scan_ud2` therefore reported
+  3,887 traps on amd64, and i386's jump tables hold distances instead of addresses. The lint now
+  knows by exact name which functions never return, each with the definition that shows it, and
+  finds the traps nothing can reach. Left: 28 on amd64, 23 on i386 and none on arm64, every one looked at. Of
+  those, 7 and 13 are bugs that 1.92 has too, fixed on `rust-1100-prep-2`; the rest are table
+  slots that cannot occur, for `KNOWN_SITES` in the bump commit.
+- **`compiler_builtins` has its own arm64 `__chkstk`**, the same seven instructions as ours, and
+  msvcrt and ucrtbase could not link with both. The bump commit removes
+  `crt-shared-rust/src/chkstk_arm64.rs`. No export changed.
+- **i386's bounds checks share calls**: several push their arguments and jump to one call.
+  `scan_flex_array_panic` stopped at the jump and missed them; it follows it now. It is clean on
+  all three arches.
+- **A program's file name lost its hash**, so `freeldr_pe`'s export name no longer fitted; the
+  binary is renamed.
+- **The whole-cell cache records nothing under 1.100** with 1.92's readers, which look for the build script's output in `build/<pkg>-<hash>`.
+- **Cargo holds `.cargo-lock` shared for a whole build**, beside two new locks it holds alone.
+  Taking the first one exclusively still keeps every cargo out, which is what `trim` does.
+
+Still open: two rebuilds on top of the fixes (the proof of the two trap lists), the 32-bit test
+lanes against a 1.92 build of cut step 7, a warm build from the cell cache, and sizes.
+
 ## 3. Blockers
 
 ### 3a. Independent of the i386 kernel: fix now, on 1.92
@@ -76,10 +105,8 @@ the dir hash equal to the file hash. Also `cli_inventory` (report labels),
 `audit-captures.sh` (globs both) and `ntdll-gated-oracle/run.sh` (asks cargo for the test
 exe, no layout at all). Not needed: `replay_sample.rs` ("fingerprint" there means guest RAM)
 and `cli_build_checks.rs:322` (a test fixture; the isolation check is layout-agnostic).
-**Deferred on purpose: `trim.rs`.** On the 1.100 layout it finds no `.fingerprint` profile,
-so it trims nothing (fails safe: disk grows, nothing is wrongly deleted). A deletion tool
-should learn a new layout against a full real 1.100 tree, so teach it right after the bump,
-before disk pressure matters. Item 6 done: the tripwire now lists every config site (CMakeLists,
+`trim.rs` waited for a full real 1.100 tree and learned the layout from the trial's: 7,737 units,
+every dependency reference resolved, no unit in use planned (2026-12-25). Item 6 done: the tripwire now lists every config site (CMakeLists,
 61 builtin-triple `build.rs`, gcc.cmake, `.cargo/config.toml` and the listed tool sources).
 Item 5 needs builds, so it waits for the hold to lift.
 
@@ -155,10 +182,6 @@ Item 5 needs builds, so it waits for the hold to lift.
   `ke-macros/src/lib.rs:612,1169` (stdcall ABI bug), `cnt-difftest/tests/diff.rs:1`
   (`#![no_builtins]`), `crt-portable-rust/src/lib.rs:23` (loop-idiom), and the
   `unnecessary_transmutes` postprocessors in the `*-sys` crates.
-- `stable-toolchain-plan.md` says 1.97 switched to v0 symbol mangling by default. **Not verified
-  here.** If it is true, `tools/flex_array_allowlist.txt` keys on legacy `_ZN…E` names and its
-  entries stop matching: they would surface as new findings (loud, not silent). Check it with
-  `scan_flex_array_panic` on the first green 1.100 build.
 - **Ride along: `[profile.dev] incremental = false`** in `sdk/lib/rust/Cargo.toml`. Lanes'
   debug `cargo check` runs (`rustconv check`, island/prelude tools, hand-run cargo) leave ~11G
   of `incremental/` per triple in each worktree; one lane reached 58G of `<triple>/debug`

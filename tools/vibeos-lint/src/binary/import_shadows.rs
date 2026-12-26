@@ -47,7 +47,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use vibeos_build::cell_manifest::cargo_unit::{linked_unit, unit_hash};
+use vibeos_build::cell_manifest::cargo_unit::{linked_unit, named_in, script_runs};
 use vibeos_build::cell_manifest::link_facts::{self, add_defs, Defs};
 
 const RULE: &str = "scan_import_shadows";
@@ -160,8 +160,7 @@ fn restored_unit(marker: &str, krate: &str) -> Result<Option<String>, String> {
     let named: BTreeSet<&str> = marker
         .split_whitespace()
         .filter_map(|w| w.split_once("/release/build/"))
-        .filter_map(|(_, rest)| rest.split('/').next())
-        .filter(|name| unit_hash(name, krate).is_some())
+        .filter_map(|(_, rest)| named_in(rest, krate))
         .collect();
     match named.len() {
         0 => Ok(None),
@@ -192,19 +191,15 @@ fn unit_of(root: &Path, arch: &str, krate: &str, pes: &[PathBuf]) -> Result<(Pat
     let target = root.join("sdk/lib/rust/target");
     fs::read_dir(&target).map_err(|e| format!("{}: {e}", target.display()))?;
     let shard = format!("cell-link-v1-{arch}-");
-    let mut found: BTreeMap<PathBuf, BTreeSet<String>> = BTreeMap::new();
+    let mut found: BTreeMap<PathBuf, BTreeMap<String, PathBuf>> = BTreeMap::new();
     for s in entries(&target)
         .iter()
         .filter(|s| file_name(s).starts_with(&shard))
     {
         for release in entries(s).into_iter().map(|triple| triple.join("release")) {
-            for u in entries(&release.join("build")) {
-                let ran = fs::metadata(u.join("output")).is_ok_and(|m| m.len() > 0);
-                if ran && unit_hash(&file_name(&u), krate).is_some() {
-                    found
-                        .entry(release.clone())
-                        .or_default()
-                        .insert(file_name(&u));
+            for (pkg, id, output) in script_runs(&release) {
+                if pkg == krate && fs::metadata(&output).is_ok_and(|m| m.len() > 0) {
+                    found.entry(release.clone()).or_default().insert(id, output);
                 }
             }
         }
@@ -222,8 +217,12 @@ fn unit_of(root: &Path, arch: &str, krate: &str, pes: &[PathBuf]) -> Result<(Pat
             .collect();
         let named = |release: &Path| {
             let dir = release.strip_prefix(&target).unwrap_or(release).display();
-            beside.contains(&format!("/{dir}/build/{krate}-"))
-                || beside.lines().any(|l| l.starts_with("out\t") && l.contains(&format!("/{dir}/")))
+            ['-', '/']
+                .iter()
+                .any(|sep| beside.contains(&format!("/{dir}/build/{krate}{sep}")))
+                || beside
+                    .lines()
+                    .any(|l| l.starts_with("out\t") && l.contains(&format!("/{dir}/")))
         };
         if found.keys().filter(|r| named(r)).count() == 1 {
             found.retain(|r, _| named(r));
@@ -244,18 +243,18 @@ fn unit_of(root: &Path, arch: &str, krate: &str, pes: &[PathBuf]) -> Result<(Pat
         // A lone unit stands in for one that is not here: `scan_cell` takes the restored
         // image's own bodies, and the rest of the line is the same files.
         Ok(marker) => {
-            restored_unit(&marker, krate)?.filter(|u| units.len() > 1 || units.contains(u))
+            restored_unit(&marker, krate)?.filter(|u| units.len() > 1 || units.contains_key(u))
         }
         Err(_) => linked_unit(&release, krate, bin, &image)?,
     };
     let unit = match named {
-        Some(u) if units.contains(&u) => u,
+        Some(u) if units.contains_key(&u) => u,
         Some(u) => {
             return Err(format!(
                 "its image was linked in {u}, which has no output here"
             ))
         }
-        None if units.len() == 1 => units.into_iter().next().unwrap_or_default(),
+        None if units.len() == 1 => units.keys().next().cloned().unwrap_or_default(),
         None => {
             return Err(format!(
                 "{} build-script units, and nothing records which one its image was linked in",
@@ -263,7 +262,7 @@ fn unit_of(root: &Path, arch: &str, krate: &str, pes: &[PathBuf]) -> Result<(Pat
             ))
         }
     };
-    Ok((release.join("build").join(unit).join("output"), image))
+    Ok((units[&unit].clone(), image))
 }
 
 /// The archives on a link line, in order, with canonical paths mapped into `root`.

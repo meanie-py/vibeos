@@ -5900,6 +5900,17 @@ unsafe extern "C" fn TREEVIEW_Create(hwnd: HWND, lpcs: *const CREATESTRUCTW) -> 
     (*infoPtr).uItemHeight = TREEVIEW_NaturalHeight(infoPtr);
 
     (*infoPtr).root = TREEVIEW_AllocateItem(infoPtr) as HTREEITEM;
+    if (*infoPtr).root.is_null() {
+        // Without its root item there is no tree: the window isn't created.
+        SetWindowLongPtrW(hwnd, 0, 0);
+        DPA_Destroy((*infoPtr).items);
+        DeleteObject((*infoPtr).hDefaultFont as HGDIOBJ);
+        DeleteObject((*infoPtr).hBoldFont as HGDIOBJ);
+        DeleteObject((*infoPtr).hUnderlineFont as HGDIOBJ);
+        DeleteObject((*infoPtr).hBoldUnderlineFont as HGDIOBJ);
+        heap_free(infoPtr as *mut ::core::ffi::c_void);
+        return -1;
+    }
     (*(*infoPtr).root).state = TVIS_EXPANDED as UINT;
     (*(*infoPtr).root).iLevel = -(1 as core::ffi::c_int);
     (*(*infoPtr).root).visibleOrder = -(1 as LONG);
@@ -6467,7 +6478,9 @@ unsafe extern "system" fn TREEVIEW_WindowProc(
             TREEVIEW_VerifyTree(infoPtr);
         } else {
             if uMsg == WM_CREATE {
-                TREEVIEW_Create(hwnd, lParam as LPCREATESTRUCTW as *const CREATESTRUCTW);
+                if TREEVIEW_Create(hwnd, lParam as LPCREATESTRUCTW as *const CREATESTRUCTW) == -1 {
+                    return -1;
+                }
             } else {
                 break 'def;
             }

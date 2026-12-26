@@ -3866,6 +3866,9 @@ unsafe fn MENU_ShowPopup(pwndOwner: PWND, menu: PMENU, id: UINT, mut flags: UINT
     ptx.y = y;
 
     monitor = UserMonitorFromPoint(core::mem::transmute(ptx), MONITOR_DEFAULTTONEAREST as u32);
+    if monitor.is_null() {
+        return FALSE as BOOL; // no monitor to show it on
+    }
 
     if x + width > (*monitor).rcMonitor.right {
         x = (*monitor).rcMonitor.right - width;
