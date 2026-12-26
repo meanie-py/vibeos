@@ -9,8 +9,10 @@ name = "freeldr-cargo"
 version = "0.1.0"
 edition = "2021"
 
+# The linker writes the output's name into the export table, and pefixup only has the room of
+# that name: cargo 1.100 adds no hash to it, so it must be as long as the final name.
 [[bin]]
-name = "freeldr"
+name = "freeldr_pe"
 path = "src/main.rs"
 
 [dependencies]
