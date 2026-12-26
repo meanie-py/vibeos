@@ -1,4 +1,5 @@
 use win32k_sys::win32k::*;
+use crate::coord::{CoordLPtoDP, IntDPtoLP, IntLPtoDP};
 use core::ffi::c_void;
 use crate::brushbody::pbrushbody;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
@@ -61,20 +62,6 @@ pub(crate) unsafe fn IntIsEffectiveWidePen(pbr: PBRUSH) -> BOOL {
     (((*b).lWidth > 1)
         && (((*b).flAttrs & BR_IS_OLDSTYLEPEN) != 0
             || ((*b).ulPenStyle & PS_TYPE_MASK) == PS_GEOMETRIC)) as BOOL
-}
-
-// coord.h transform chain: crate::coord's single port, in this file's types.
-#[inline(always)]
-unsafe fn IntLPtoDP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    crate::coord::IntLPtoDP(pdc, ppt, count as u32) as BOOL
-}
-#[inline(always)]
-unsafe fn IntDPtoLP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    crate::coord::IntDPtoLP(pdc, ppt, count as u32) as BOOL
-}
-#[inline(always)]
-unsafe fn CoordLPtoDP(pdc: *mut DC, ppt: LPPOINT) -> BOOL {
-    crate::coord::CoordLPtoDP(pdc, ppt) as BOOL
 }
 
 // ProbeArrayForRead — FORCEINLINE (reactos probe.h). Validate-only under

@@ -1,29 +1,10 @@
+use crate::coord::{IntDPtoLP, IntLPtoDP};
 use win32k_sys::win32k::*;
 
 use core::ffi::c_void;
 use ntkrnl_sys::base::STATUS_SUCCESS;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
-// IntLPtoDP/IntDPtoLP (coord.h `static inline`) + INTERNAL_APPLY_MATRIX (FORCEINLINE):
-// no exported symbols — reimplement inline (mirrors dcutil.rs). DC_vUpdate* come via glob.
-#[inline(always)]
-unsafe fn IntLPtoDP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    DC_vUpdateWorldToDevice(pdc);
-    crate::coord::apply_world_to_device(
-        core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX,
-        ppt,
-        count as INT,
-    )
-}
-#[inline(always)]
-unsafe fn IntDPtoLP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    DC_vUpdateDeviceToWorld(pdc);
-    crate::coord::apply_device_to_world(
-        core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxDeviceToWorld) as PMATRIX,
-        ppt,
-        count as INT,
-    )
-}
 // IntSysCreateRectpRgnIndirect(prc) macro → IntSysCreateRectpRgn(l,t,r,b) (region.h)
 #[inline(always)]
 unsafe fn IntSysCreateRectpRgnIndirect(prc: *const RECTL) -> PREGION {

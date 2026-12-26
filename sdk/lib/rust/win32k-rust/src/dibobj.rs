@@ -1,3 +1,4 @@
+use crate::coord::IntLPtoDP;
 use crate::dib_helpers::abs;
 use crate::rect::RECTL_vSetRect;
 use crate::surface::gajBitsPerFormat;
@@ -25,22 +26,36 @@ const TAG_GBMI: u32 = u32::from_le_bytes(*b"GBmi");
 #[inline(always)] unsafe fn RtlZeroMemory(d: *mut c_void, n: usize) { core::ptr::write_bytes(d as *mut u8, 0, n); }
 
 // ---- FORCEINLINE / macro helpers (no exported symbol) ----
-#[inline(always)] fn RGB(r: u8, g: u8, b: u8) -> COLORREF { ((r as u32) | ((g as u32) << 8) | ((b as u32) << 16)) as COLORREF }
-#[inline(always)] fn WIN32_ROP3_TO_ENG_ROP4(dwRop4: u32) -> u32 { ((dwRop4 & 0x00FF0000) >> 16) | ((dwRop4 & 0x00FF0000) >> 8) }
-#[inline(always)] unsafe fn RECTL_vOffsetRect(prcl: *mut RECTL, cx: i32, cy: i32) { (*prcl).left += cx; (*prcl).right += cx; (*prcl).top += cy; (*prcl).bottom += cy; }
-#[inline(always)] unsafe fn SURFACE_ShareLockSurface(h: HBITMAP) -> PSURFACE { GDIOBJ_ShareLockObj(h as HGDIOBJ, GDI_OBJECT_TYPE_BITMAP as DWORD) as PSURFACE }
-#[inline(always)] unsafe fn SURFACE_ShareUnlockSurface(p: PSURFACE) { GDIOBJ_vDereferenceObject(p as POBJ); }
-#[inline(always)] unsafe fn PALETTE_ShareUnlockPalette(p: PPALETTE) { GDIOBJ_vDereferenceObject(core::ptr::addr_of_mut!((*p).BaseObject)); }
-#[inline(always)] unsafe fn PALETTE_UnlockPalette(p: PPALETTE) { GDIOBJ_vUnlockObject(p as POBJ); }
-// IntLPtoDP (coord.h static inline) + INTERNAL_APPLY_MATRIX (FORCEINLINE) — no symbols; mirror dcutil.rs.
 #[inline(always)]
-unsafe fn IntLPtoDP(pdc: PDC, ppt: *mut POINTL, count: u32) -> BOOL {
-    DC_vUpdateWorldToDevice(pdc);
-    crate::coord::apply_world_to_device(
-        core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX,
-        ppt as LPPOINT,
-        count as INT,
-    )
+fn RGB(r: u8, g: u8, b: u8) -> COLORREF {
+    ((r as u32) | ((g as u32) << 8) | ((b as u32) << 16)) as COLORREF
+}
+#[inline(always)]
+fn WIN32_ROP3_TO_ENG_ROP4(dwRop4: u32) -> u32 {
+    ((dwRop4 & 0x00FF0000) >> 16) | ((dwRop4 & 0x00FF0000) >> 8)
+}
+#[inline(always)]
+unsafe fn RECTL_vOffsetRect(prcl: *mut RECTL, cx: i32, cy: i32) {
+    (*prcl).left += cx;
+    (*prcl).right += cx;
+    (*prcl).top += cy;
+    (*prcl).bottom += cy;
+}
+#[inline(always)]
+unsafe fn SURFACE_ShareLockSurface(h: HBITMAP) -> PSURFACE {
+    GDIOBJ_ShareLockObj(h as HGDIOBJ, GDI_OBJECT_TYPE_BITMAP as DWORD) as PSURFACE
+}
+#[inline(always)]
+unsafe fn SURFACE_ShareUnlockSurface(p: PSURFACE) {
+    GDIOBJ_vDereferenceObject(p as POBJ);
+}
+#[inline(always)]
+unsafe fn PALETTE_ShareUnlockPalette(p: PPALETTE) {
+    GDIOBJ_vDereferenceObject(core::ptr::addr_of_mut!((*p).BaseObject));
+}
+#[inline(always)]
+unsafe fn PALETTE_UnlockPalette(p: PPALETTE) {
+    GDIOBJ_vUnlockObject(p as POBJ);
 }
 
 // more macro/FORCEINLINE helpers
@@ -632,7 +647,7 @@ pub unsafe extern "system" fn NtGdiSetDIBitsToDeviceInternal(
         rcDest.left = XDest;
         rcDest.top = YDest;
         if bTransformCoordinates != 0 {
-            IntLPtoDP(pDC, core::ptr::addr_of_mut!(rcDest) as *mut POINTL, 2);
+            IntLPtoDP(pDC, core::ptr::addr_of_mut!(rcDest) as LPPOINT, 2);
         }
         rcDest.left += (*pDC).ptlDCOrig.x;
         rcDest.top += (*pDC).ptlDCOrig.y;
@@ -1442,7 +1457,7 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
 
     sizel.cx = cxDst;
     sizel.cy = cyDst;
-    IntLPtoDP(pdc, core::ptr::addr_of_mut!(sizel) as *mut POINTL, 1);
+    IntLPtoDP(pdc, core::ptr::addr_of_mut!(sizel) as LPPOINT, 1);
     DC_UnlockDc(pdc);
 
     if !pjInit.is_null() && cjMaxBits > 0 {
@@ -1552,7 +1567,7 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
             rcDst.top = yDst;
             rcDst.right = rcDst.left + cxDst;
             rcDst.bottom = rcDst.top + cyDst;
-            IntLPtoDP(pdc, core::ptr::addr_of_mut!(rcDst) as *mut POINTL, 2);
+            IntLPtoDP(pdc, core::ptr::addr_of_mut!(rcDst) as LPPOINT, 2);
             RECTL_vOffsetRect(
                 core::ptr::addr_of_mut!(rcDst),
                 (*pdc).ptlDCOrig.x,

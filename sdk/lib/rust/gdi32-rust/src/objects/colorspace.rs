@@ -22,21 +22,6 @@ extern "system" {
     ) -> NTSTATUS;
 }
 
-/// The description of a colour space, or `None` with the last error set.
-unsafe fn log_color_space(hcs: HCOLORSPACE) -> Option<LOGCOLORSPACEW> {
-    let size = core::mem::size_of::<LOGCOLORSPACEW>() as INT;
-    let mut lcs: LOGCOLORSPACEW = core::mem::zeroed();
-    let is_color_space =
-        GDI_HANDLE_GET_TYPE(hcs as HGDIOBJ) as u32 == GDI_OBJECT_TYPE_COLORSPACE as u32;
-    if is_color_space
-        && NtGdiExtGetObjectW(hcs as _, size, core::ptr::addr_of_mut!(lcs) as LPVOID) == size
-    {
-        return Some(lcs);
-    }
-    SetLastError(ERROR_INVALID_PARAMETER);
-    None
-}
-
 /*
  * @implemented
  */
@@ -50,9 +35,11 @@ pub unsafe extern "system" fn GetLogColorSpaceA(
         SetLastError(ERROR_INSUFFICIENT_BUFFER);
         return FALSE;
     }
-    let Some(lcs) = log_color_space(hColorSpace) else {
+    let size = core::mem::size_of::<LOGCOLORSPACEW>() as DWORD;
+    let mut lcs: LOGCOLORSPACEW = core::mem::zeroed();
+    if GetLogColorSpaceW(hColorSpace, &mut lcs, size) == FALSE {
         return FALSE;
-    };
+    }
 
     let mut lcsa: LOGCOLORSPACEA = core::mem::zeroed();
     lcsa.lcsSignature = lcs.lcsSignature;
@@ -94,9 +81,20 @@ pub unsafe extern "system" fn GetLogColorSpaceW(
         SetLastError(ERROR_INSUFFICIENT_BUFFER);
         return FALSE;
     }
-    let Some(lcs) = log_color_space(hColorSpace) else {
+    let size = core::mem::size_of::<LOGCOLORSPACEW>() as INT;
+    let mut lcs: LOGCOLORSPACEW = core::mem::zeroed();
+    let is_color_space =
+        GDI_HANDLE_GET_TYPE(hColorSpace as HGDIOBJ) as u32 == GDI_OBJECT_TYPE_COLORSPACE as u32;
+    if !is_color_space
+        || NtGdiExtGetObjectW(
+            hColorSpace as _,
+            size,
+            core::ptr::addr_of_mut!(lcs) as LPVOID,
+        ) != size
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;
-    };
+    }
     lpBuffer.write_unaligned(lcs);
     1
 }

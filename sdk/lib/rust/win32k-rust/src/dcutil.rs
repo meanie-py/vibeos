@@ -1,22 +1,35 @@
+use crate::coord::{IntDPtoLP, IntLPtoDP};
 use win32k_sys::win32k::*;
 
 use core::ffi::c_void;
-// are all static inline / macros (no symbols). Inline via the FLOATOBJ shim.
 #[inline(always)]
-unsafe fn IntLPtoDP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    DC_vUpdateWorldToDevice(pdc);
-    crate::coord::apply_world_to_device(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX, ppt, count as INT)
+unsafe fn RECTL_bIsEmptyRect(prcl: *const RECTL) -> u8 {
+    (((*prcl).left >= (*prcl).right) || ((*prcl).top >= (*prcl).bottom)) as u8
 }
 #[inline(always)]
-unsafe fn IntDPtoLP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    DC_vUpdateDeviceToWorld(pdc);
-    crate::coord::apply_device_to_world(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxDeviceToWorld) as PMATRIX, ppt, count as INT)
+fn max(a: i32, b: i32) -> i32 {
+    if a > b {
+        a
+    } else {
+        b
+    }
 }
-#[inline(always)] unsafe fn RECTL_bIsEmptyRect(prcl: *const RECTL) -> u8 { (((*prcl).left >= (*prcl).right) || ((*prcl).top >= (*prcl).bottom)) as u8 }
-#[inline(always)] fn max(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
-#[inline(always)] fn min(a: i32, b: i32) -> i32 { if a < b { a } else { b } }
-#[cfg(target_arch = "x86")] extern "fastcall" { fn CLIPPING_UpdateGCRegion(pdc: PDC); }
-#[cfg(not(target_arch = "x86"))] extern "C" { fn CLIPPING_UpdateGCRegion(pdc: PDC); }
+#[inline(always)]
+fn min(a: i32, b: i32) -> i32 {
+    if a < b {
+        a
+    } else {
+        b
+    }
+}
+#[cfg(target_arch = "x86")]
+extern "fastcall" {
+    fn CLIPPING_UpdateGCRegion(pdc: PDC);
+}
+#[cfg(not(target_arch = "x86"))]
+extern "C" {
+    fn CLIPPING_UpdateGCRegion(pdc: PDC);
+}
 
 // ── DC-lifecycle shared preamble (hand-added; macros/consts rustconv can't see) ──
 use ntkrnl_sys::base::STATUS_SUCCESS;

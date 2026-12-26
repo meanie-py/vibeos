@@ -1,4 +1,5 @@
 use crate::brushbody::pbrushbody;
+use crate::coord::IntLPtoDP;
 use core::ffi::c_void;
 use win32k_sys::win32k::*;
 
@@ -33,18 +34,6 @@ unsafe fn PEN_ShareUnlockPen(ppen: PBRUSH) { GDIOBJ_vDereferenceObject(ppen as P
 unsafe fn PATH_IsPathOpen(dclevel: *mut c_void) -> i32 {
     let d = dclevel as *mut _DCLEVEL;
     ((!(*d).hPath.is_null()) && ((*d).flPath & DCPATH_ACTIVE) != 0) as i32
-}
-
-// IntLPtoDP is `static inline` (coord.h) — no symbol. Inline it and its
-// callee chain (INTERNAL_LPTODP → INTERNAL_APPLY_MATRIX).
-#[inline(always)]
-unsafe fn IntLPtoDP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> i32 {
-    DC_vUpdateWorldToDevice(pdc);
-    crate::coord::apply_world_to_device(
-        core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX,
-        ppt,
-        count as INT,
-    )
 }
 
 // ---- file-scope preamble (translated) ----

@@ -1,4 +1,5 @@
 use crate::brushbody::pbrushbody;
+use crate::coord::IntLPtoDP;
 use crate::rect::RECTL_vSetRect;
 use core::ffi::c_void;
 use ntkrnl_sys::base::STATUS_SUCCESS;
@@ -74,17 +75,6 @@ unsafe fn RECTL_bIsEmptyRect(rc: *const RECTL) -> BOOL {
 #[inline(always)]
 unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, n: usize) {
     core::ptr::copy(src as *const u8, dst as *mut u8, n);
-}
-
-// coord.h transform chain (static inline / macros — no symbols).
-#[inline(always)]
-unsafe fn IntLPtoDP(pdc: PDC, points: PPOINT, count: i32) -> BOOL {
-    DC_vUpdateWorldToDevice(pdc);
-    crate::coord::apply_world_to_device(
-        core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX,
-        points as LPPOINT,
-        count as INT,
-    )
 }
 
 // ---- file-scope preamble (translated) ----

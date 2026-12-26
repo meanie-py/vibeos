@@ -3496,41 +3496,41 @@ pub unsafe extern "system" fn NtGdiGetDCPoint(
 
 /// coord.h `INTERNAL_LPTODP`: the world-to-device matrix as it stands (no update).
 #[inline(always)]
-pub(crate) unsafe fn INTERNAL_LPTODP(dc: PDC, points: LPPOINT, count: u32) -> u8 {
+pub(crate) unsafe fn INTERNAL_LPTODP(dc: PDC, points: LPPOINT, count: INT) -> BOOL {
     apply_world_to_device(
         core::ptr::addr_of_mut!((*(*dc).pdcattr).mxWorldToDevice),
         points,
-        count as INT,
-    ) as u8
+        count,
+    )
 }
 
 /// coord.h `INTERNAL_DPTOLP`.
 #[inline(always)]
-pub(crate) unsafe fn INTERNAL_DPTOLP(dc: PDC, points: LPPOINT, count: u32) -> u8 {
+pub(crate) unsafe fn INTERNAL_DPTOLP(dc: PDC, points: LPPOINT, count: INT) -> BOOL {
     apply_device_to_world(
         core::ptr::addr_of_mut!((*(*dc).pdcattr).mxDeviceToWorld),
         points,
-        count as INT,
-    ) as u8
+        count,
+    )
 }
 
 /// coord.h `IntLPtoDP`: refresh the world-to-device xform, then apply it.
 #[inline(always)]
-pub(crate) unsafe fn IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: u32) -> u8 {
+pub(crate) unsafe fn IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL {
     DC_vUpdateWorldToDevice(pdc);
     INTERNAL_LPTODP(pdc, ppt, count)
 }
 
 /// coord.h `IntDPtoLP`.
 #[inline(always)]
-pub(crate) unsafe fn IntDPtoLP(pdc: PDC, ppt: LPPOINT, count: u32) -> u8 {
+pub(crate) unsafe fn IntDPtoLP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL {
     DC_vUpdateDeviceToWorld(pdc);
     INTERNAL_DPTOLP(pdc, ppt, count)
 }
 
 /// coord.h `#define CoordLPtoDP(pdc, ppt) INTERNAL_LPTODP(pdc, ppt, 1)`.
 #[inline(always)]
-pub(crate) unsafe fn CoordLPtoDP(pdc: PDC, ppt: LPPOINT) -> u8 {
+pub(crate) unsafe fn CoordLPtoDP(pdc: PDC, ppt: LPPOINT) -> BOOL {
     INTERNAL_LPTODP(pdc, ppt, 1)
 }
 
