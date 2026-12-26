@@ -2626,6 +2626,9 @@ pub unsafe extern "system" fn USBPORT_MapTransfer(
     Urb = (*Transfer).Urb;
     Endpoint = (*Transfer).Endpoint;
     TransferLength = (*Transfer).TransferParameters.TransferBufferLength;
+    // Read now: once the transfer is on TransferList, another CPU can complete it, and the URB
+    // is its owner's again. The C reads it at the end.
+    DeviceHandle = (*Urb).__bindgen_anon_1.UrbHeader.UsbdDeviceHandle as PUSBPORT_DEVICE_HANDLE;
 
     Mdl = (*Urb).__bindgen_anon_1.UrbControlTransfer.TransferBufferMDL;
     CurrentVa = MmGetMdlVirtualAddress(Mdl) as ULONG_PTR;
@@ -2793,9 +2796,6 @@ pub unsafe extern "system" fn USBPORT_MapTransfer(
         }
     }
 
-    DeviceHandle = (*Urb).__bindgen_anon_1.UrbHeader.UsbdDeviceHandle as PUSBPORT_DEVICE_HANDLE;
-    InterlockedDecrement(core::ptr::addr_of_mut!((*DeviceHandle).DeviceHandleLock) as *mut core::ffi::c_long);
-
     if USBPORT_EndpointWorker(Endpoint, 0 as BOOLEAN) != 0 {
         USBPORT_InvalidateEndpointHandler(
             FdoDevice,
@@ -2803,6 +2803,12 @@ pub unsafe extern "system" fn USBPORT_MapTransfer(
             INVALIDATE_ENDPOINT_WORKER_THREAD as ULONG,
         );
     }
+
+    // After the last use of the endpoint: USBPORT_RemoveDevice waits for this count before it
+    // closes the endpoints.
+    InterlockedDecrement(
+        core::ptr::addr_of_mut!((*DeviceHandle).DeviceHandleLock) as *mut core::ffi::c_long
+    );
 
     // This transfer is done with DeviceObject->Queue.Wcb (the HAL read its context before
     // calling here): release it, and map whatever queued meanwhile. See FlushMapTransfers.

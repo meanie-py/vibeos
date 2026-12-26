@@ -3462,7 +3462,7 @@ typedef struct _IMAGE_SYMBOL {
       DWORD Short;
       DWORD Long;
     } Name;
-    PBYTE LongName[2];
+    DWORD LongName[2]; /* offsets, not pointers: 18 bytes on every arch */
   } N;
   DWORD Value;
   SHORT SectionNumber;

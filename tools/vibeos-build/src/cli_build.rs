@@ -980,6 +980,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             json!([]),
         )?;
     }
+    b.mechanism("cells_unrecorded", json!({}))?;
     if cold && !partial && b.mechanism("clean_check", json!({"since": since}))? != true {
         return b.finish();
     }

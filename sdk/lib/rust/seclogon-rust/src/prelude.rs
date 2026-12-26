@@ -103,6 +103,8 @@ pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FU
 // ==== port externs: C functions declared outside the island -- c2rust signature, clang calling convention (generated -- `rustconv port resolve`) ====
 extern "system" {
     pub fn LogonUserW(_: LPWSTR, _: LPWSTR, _: LPWSTR, _: DWORD, _: DWORD, _: PHANDLE) -> BOOL; // rpcserver.c
+    pub fn RpcImpersonateClient(BindingHandle: handle_t) -> RPC_STATUS;
+    pub fn RpcRevertToSelf() -> RPC_STATUS;
 }
 pub use win32macros_rust::WINE_ERR as ERR; // sdk alias
 pub use crate::prelude::LogonUserW as LogonUser; // sdk alias

@@ -2341,5 +2341,5 @@ pub unsafe extern "C" fn UnparseCommand(
 // The CRT is cdecl, Win32 is stdcall, and the C source does not say which is which —
 // a wrong guess is a silent i386 stack walk on every call. The .spec is the truth.
 extern "system" {
-    fn RtlAssert(assertion: PVOID, file: PVOID, line: ULONG, message: LPCSTR) -> !;
+    fn RtlAssert(assertion: PVOID, file: PVOID, line: ULONG, message: LPCSTR);
 }

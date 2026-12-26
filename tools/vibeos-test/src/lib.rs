@@ -9,6 +9,7 @@ pub mod callback;
 pub mod firmware;
 pub mod characterize;
 pub mod checkpoint;
+pub mod condense_records;
 pub mod config;
 pub mod conformance;
 pub mod conformance_run;
