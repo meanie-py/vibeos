@@ -30,10 +30,13 @@
 //!
 //! The baseline's rows with `align_of` alone date from 2026-12-25, when alignment was first
 //! compared; size and every offset of those types agree. Sixteen are LESS strict than the C
-//! (rtl-heap's six on i386, freeldr's four, ACPI's two, CDB, PCI_COMMON_CONFIG, PROPVARIANT,
-//! FILE_STANDARD_INFORMATION): they are views of buffers that exist already, or locals whose
-//! callee asks for 4 bytes. A new one matters where Rust declares the object and somebody
-//! relies on the address. The others are STRICTER, for want of a `packed`: harmless while the
+//! (rtl-heap's six on i386, freeldr's four, ACPI's two, CDB, PCI_COMMON_CONFIG,
+//! FILE_STANDARD_INFORMATION, PROPVARIANT). Most are views of buffers that exist already;
+//! inflib's FILE_STANDARD_INFORMATION is a local, whose callee asks for 4 bytes. shell32's
+//! PROPVARIANT has locals too, on i386, and not every use of them was followed: look again
+//! when i386 may assume SSE2 (step 7 of the i386 plan), since the compiler may then use
+//! instructions that need the alignment. A new one matters where Rust declares the object and
+//! somebody relies on the address. The others are STRICTER, for want of a `packed`: harmless while the
 //! pointer is aligned, undefined behaviour where it points into a file's bytes, as user32's
 //! `NE_TYPEINFO` and the OS/2 headers can; those want `repr(C, packed(N))`.
 //!

@@ -1307,6 +1307,10 @@ tree built no rostests. So, in order:
      `20261221-070206-jtyEJR`); appstorm32 52/55 (`20261221-075235-9Vwjge`), all 50
      ratchet entries still PASS and `dxdiag`, `iexplore` newly pass (cmd, drwtsn32, msconfig
      fail, outside the ratchet as before).
+   - **Owed with step 7:** look again at the types that Rust aligns less strictly than the C on
+     i386 (rtl-heap's six and shell32's `PROPVARIANT`, 4 against 8; rows of
+     `tools/lint-baseline/scan_struct_vs_clang.txt`). With SSE2 the compiler may use
+     instructions that need the alignment, and not every `PROPVARIANT` local was followed.
    - **Difftests:** host `difftest` OK (`20261221-070705-ZA11HR`). The libm/musl bodies D2
      pulls into i386 are the same Rust source the host run grades. An i686 run, the only way
      to grade the `cfg(target_arch = "x86")` arms, does not build today: `cnt-difftest` and
