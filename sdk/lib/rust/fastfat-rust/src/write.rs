@@ -14,24 +14,23 @@ use crate::externs::PsUpdateDiskCounters;
 use crate::externs::CcPurgeCacheSection;
 use crate::externs::RtlAssert;
 // fastfat's own functions: the definition is the declaration.
-use crate::resrcsup::FatAcquireExclusiveFcb;
-use crate::resrcsup::FatAcquireSharedFcb;
-use crate::strucsup::FatCreateIrpContext;
+use crate::cachesup::FatUnpinRepinnedBcbs;
+use crate::ddk_shims::FsRtlCheckOplock;
+use crate::deviosup::FatMapUserBuffer;
+use crate::deviosup::FatSingleAsync;
+use crate::dirsup::FatSetFileSizeInDirent;
+use crate::fatdata::FatIsIrpTopLevel;
 use crate::filobsup::FatDecodeFileObject;
 use crate::flush::FatFlushFat;
-use crate::fatdata::FatIsIrpTopLevel;
 use crate::fsctrl::FatLookupMcbEntry;
-use crate::deviosup::FatMapUserBuffer;
+use crate::resrcsup::FatAcquireExclusiveFcb;
+use crate::resrcsup::FatAcquireSharedFcb;
 use crate::seh::FatNormalizeAndRaiseStatus;
+use crate::seh::FatRaiseStatus;
+use crate::strucsup::FatCreateIrpContext;
+use crate::verfysup::FatVerifyFcb;
 use crate::workque::FatOplockComplete;
 use crate::workque::FatPrePostIrp;
-use crate::seh::FatRaiseStatus;
-use crate::fsctrl::{FatAddMcbEntry, FatRemoveMcbEntry};
-use crate::dirsup::FatSetFileSizeInDirent;
-use crate::deviosup::FatSingleAsync;
-use crate::cachesup::FatUnpinRepinnedBcbs;
-use crate::verfysup::FatVerifyFcb;
-use crate::ddk_shims::FsRtlCheckOplock;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::interlocked::*;
@@ -39,7 +38,6 @@ use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::rtl::*;
-use ntkrnl_sys::ddk::{ExAcquireFastMutex, ExReleaseFastMutex, FAST_MUTEX};
 use ntkrnl_sys::ddk::{CcCanIWrite, CcFlushCache, CcCopyWrite, CcSetFileSizes, CcSetReadAheadGranularity, KeWaitForSingleObject, _KWAIT_REASON_Executive, KEVENT, KeClearEvent, ObfReferenceObject as ObReferenceObject, ExAcquireSharedStarveExclusive, ExConvertExclusiveToSharedLite, KeInitializeTimer, KeInitializeDpc, KeSetTimer, PCC_FILE_SIZES, ExAcquireResourceExclusiveLite, ExAcquireResourceSharedLite, ExFreePool, ExQueueWorkItem, ExReleaseResourceLite, _IO_STATUS_BLOCK, IoGetCurrentIrpStackLocation, IoGetTopLevelIrp, IoMarkIrpPending, IoSetTopLevelIrp, KeGetCurrentProcessorNumber, KeInitializeEvent, LARGE_INTEGER, _EVENT_TYPE_NotificationEvent, PCC_POST_DEFERRED_WRITE, PETHREAD, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP, PsGetCurrentThread, PsGetThreadProcess, LARGE_MCB, SECTION_OBJECT_POINTERS, EPROCESS, ETHREAD, IRP, IO_STACK_LOCATION, FILE_OBJECT};
 use ntkrnl_sys::inline::ex::ExInitializeWorkItem;
 const CriticalWorkQueue: u32 = 0; // _WORK_QUEUE_TYPE_CriticalWorkQueue
@@ -341,55 +339,6 @@ fn NT_ERROR(s: NTSTATUS) -> bool {
     ((s as u32) >> 30) == 3
 }
 
-/// Held while the sectors of one write are picked from `DirtyFatMcb` and taken off it, for all
-/// volumes. Never held over I/O. Initialized in DriverEntry.
-pub(crate) static mut DIRTY_FAT_MUTEX: FAST_MUTEX = unsafe { core::mem::zeroed() };
-
-/// Takes the dirty FAT sectors in `start..start + count` off the list and returns the range from
-/// the first to the last of them, or None if there is none.
-///
-/// The C takes them off after the write. Here a FAT entry can change while its page is being
-/// written; its note went with the others, and the next write of the page found nothing to do.
-/// The caller puts the range back if the write fails.
-unsafe fn take_dirty_fat(Vcb: PVCB, start: VBO, count: u32) -> Option<(VBO, u32)> {
-    let end = start + count;
-    let mut first: Option<VBO> = None;
-    let mut last_end = start;
-    let (p_first, p_last_end) = (&raw mut first, &raw mut last_end);
-
-    ExAcquireFastMutex(&raw mut DIRTY_FAT_MUTEX);
-    crate::seh::try_finally(
-        &mut (),
-        |_| {
-            let mut at = start;
-            while at < end {
-                let mut lbo: LBO = 0;
-                let mut run: u32 = 0;
-                // No run holds `at`: nothing is dirty from here on.
-                if FatLookupMcbEntry(Vcb, &raw mut (*Vcb).DirtyFatMcb, at, &mut lbo, &mut run, core::ptr::null_mut()) == 0
-                    || run == 0
-                {
-                    break;
-                }
-                let run_end = at.saturating_add(run).min(end);
-                // A hole has the Lbo 0, which no FAT sector has: that is the boot sector.
-                if lbo != 0 {
-                    if (*p_first).is_none() {
-                        *p_first = Some(at);
-                    }
-                    *p_last_end = run_end;
-                }
-                at = run_end;
-            }
-            if let Some(first) = *p_first {
-                FatRemoveMcbEntry(Vcb, &mut (*Vcb).DirtyFatMcb, first, *p_last_end - first);
-            }
-        },
-        |_, _| ExReleaseFastMutex(&raw mut DIRTY_FAT_MUTEX),
-    );
-    first.map(|first| (first, last_end - first))
-}
-
 #[no_mangle]
 pub unsafe extern "system" fn FatCommonWrite(
     IrpContext: PIRP_CONTEXT,
@@ -569,21 +518,27 @@ pub unsafe extern "system" fn FatCommonWrite(
         let mut StackIoRuns: [IO_RUN; 2] = core::array::from_fn(|_| core::mem::zeroed());
         let IoRuns: PIO_RUN;
         if (*Vcb).Bpb.Fats > 2 {
-            IoRuns = FsRtlAllocatePoolWithTag((PagedPool) as u32, (*Vcb).Bpb.Fats as u32 * core::mem::size_of::<IO_RUN>() as u32, TAG_IO_RUNS) as *mut IO_RUN;
+            IoRuns = FsRtlAllocatePoolWithTag(
+                (PagedPool) as u32,
+                (*Vcb).Bpb.Fats as u32 * core::mem::size_of::<IO_RUN>() as u32,
+                TAG_IO_RUNS,
+            ) as *mut IO_RUN;
         } else {
             IoRuns = StackIoRuns.as_mut_ptr();
         }
 
-        let Some((first, length)) = take_dirty_fat(Vcb, StartingVbo, ByteCount) else {
+        let mut under_way = crate::fat_writes::FatWrite::new();
+        let p_under_way = &raw mut under_way;
+        if !crate::fat_writes::begin(p_under_way, Vcb, StartingVbo, ByteCount) {
             if IoRuns != StackIoRuns.as_mut_ptr() {
                 ExFreePool(IoRuns as *mut c_void);
             }
             DebugTrace!(0, 0x2, b"No dirty fat sectors in the write range.\n\0".as_ptr() as *const i8, 0);
             FatCompleteRequest(IrpContext, Irp, STATUS_SUCCESS);
             return STATUS_SUCCESS;
-        };
-        StartingDirtyVbo = first;
-        WriteLength = length;
+        }
+        StartingDirtyVbo = (*p_under_way).start;
+        WriteLength = (*p_under_way).length;
 
         RaiseIosb.__bindgen_anon_1.Status = STATUS_SUCCESS;
         RaiseIosb.Information = ByteCount as _;
@@ -618,10 +573,14 @@ pub unsafe extern "system" fn FatCommonWrite(
                     if IoRuns != p_stack_io_runs {
                         ExFreePool(IoRuns as *mut c_void);
                     }
-                    // Not written, or not all of it: the sectors are dirty as before.
-                    if abnormal || !NT_SUCCESS((*Irp).IoStatus.__bindgen_anon_1.Status) {
-                        FatAddMcbEntry(Vcb, &raw mut (*Vcb).DirtyFatMcb, StartingDirtyVbo, StartingDirtyVbo as _, WriteLength);
-                    }
+                    crate::fat_writes::finish(
+                        p_under_way,
+                        if abnormal {
+                            crate::seh::STATUS_UNEXPECTED_IO_ERROR
+                        } else {
+                            (*Irp).IoStatus.__bindgen_anon_1.Status
+                        },
+                    );
                 },
             );
 
