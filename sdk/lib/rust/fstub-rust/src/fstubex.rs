@@ -135,6 +135,7 @@ const PARTITION_STYLE_RAW: PARTITION_STYLE = 2;
 // IOCTL_DISK_GET_DRIVE_GEOMETRY_EX = CTL_CODE(IOCTL_DISK_BASE=0x07, 0x28, METHOD_BUFFERED=0, FILE_ANY_ACCESS=0)
 //  = (0x07 << 16) | (0 << 14) | (0x28 << 2) | 0 = 0x000700A0
 const IOCTL_DISK_GET_DRIVE_GEOMETRY_EX: ULONG = 0x000700A0;
+const IOCTL_DISK_GET_PARTITION_INFO_EX: ULONG = 0x0007_0048;
 
 // SL_OVERRIDE_VERIFY_VOLUME from xdk/iotypes.h
 const SL_OVERRIDE_VERIFY_VOLUME: UCHAR = 0x02;
@@ -1744,7 +1745,7 @@ pub unsafe extern "system" fn IoGetBootDiskInformation(
 
                         KeInitializeEvent(core::ptr::addr_of_mut!(Event), 0, 0u8);
                         Irp = IoBuildDeviceIoControlRequest(
-                            0x7049C,
+                            IOCTL_DISK_GET_PARTITION_INFO_EX,
                             DeviceObject,
                             core::ptr::null_mut(),
                             0,
@@ -1810,7 +1811,7 @@ pub unsafe extern "system" fn IoGetBootDiskInformation(
 
                         KeInitializeEvent(core::ptr::addr_of_mut!(Event), 0, 0u8);
                         Irp = IoBuildDeviceIoControlRequest(
-                            0x7049C,
+                            IOCTL_DISK_GET_PARTITION_INFO_EX,
                             DeviceObject,
                             core::ptr::null_mut(),
                             0,
