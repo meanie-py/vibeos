@@ -2994,116 +2994,94 @@ unsafe extern "C" fn REGION_FreeStorage(
     }
 }
 
+/// Makes `reg` the region of the scan converter's spans, two points each, sorted by y and then x.
+///
+/// Spans that touch are one rectangle, and equal rows below each other are one band, so equal
+/// areas have equal rectangles.
 unsafe fn REGION_PtsToRegion(
-    mut numFullPtBlocks: INT,
+    numFullPtBlocks: INT,
     iCurPtBlock: INT,
     FirstPtBlock: *mut POINTBLOCK,
     reg: PREGION,
 ) -> INT {
-    let mut rects: *mut RECTL;
-    let mut pts: *mut POINT;
-    let mut CurPtBlock: *mut POINTBLOCK;
-    let mut i: INT;
-    let extents: *mut RECTL;
-    let temp: *mut RECTL;
-    let mut numRects: INT;
-
-    extents = core::ptr::addr_of_mut!((*reg).rdh.rcBound);
-
-    numRects = ((numFullPtBlocks * NUMPTSTOBUFFER as INT) + iCurPtBlock) >> 1;
-
-    if numRects == 0 {
-        numRects = 1;
-    }
-
-    temp = ExAllocatePoolWithTag(PagedPool, (numRects * core::mem::size_of::<RECT>() as INT) as SIZE_T, TAG_REGION) as *mut RECTL;
-    if temp.is_null() {
+    let spans = (numFullPtBlocks as usize * NUMPTSTOBUFFER as usize + iCurPtBlock as usize) / 2;
+    let rects = ExAllocatePoolWithTag(
+        PagedPool,
+        (spans.max(1) * core::mem::size_of::<RECTL>()) as SIZE_T,
+        TAG_REGION,
+    ) as *mut RECTL;
+    if rects.is_null() {
         return 0;
     }
 
-    if !(*reg).Buffer.is_null() {
-        let mut xDest = temp;
-        let mut xSrc = (*reg).Buffer;
-        let mut xRects = (*reg).rdh.nCount as UINT;
-        while xRects > 0 {
-            *xDest = *xSrc;
-            xDest = xDest.offset(1);
-            xSrc = xSrc.offset(1);
-            xRects -= 1;
+    let mut count = 0;
+    let mut band = 0; // the first rectangle of the row that is being read
+    let mut above = 0; // the first rectangle of the band above it
+    let mut block = FirstPtBlock;
+    for n in 0..spans {
+        let k = 2 * n % NUMPTSTOBUFFER as usize;
+        if n != 0 && k == 0 {
+            block = (*block).next;
         }
-        if (*reg).Buffer != core::ptr::addr_of_mut!((*reg).rdh.rcBound) {
-            ExFreePoolWithTag((*reg).Buffer as *mut core::ffi::c_void, TAG_REGION);
-        }
-    }
-    (*reg).Buffer = temp;
-
-    (*reg).rdh.nCount = numRects as u32;
-    CurPtBlock = FirstPtBlock;
-    rects = (*reg).Buffer.offset(-1);
-    numRects = 0;
-    (*extents).left = LARGE_COORDINATE;
-    (*extents).right = SMALL_COORDINATE;
-
-    while numFullPtBlocks >= 0 {
-        i = NUMPTSTOBUFFER as INT >> 1;
-        if numFullPtBlocks == 0 {
-            i = iCurPtBlock >> 1;
+        let points = core::ptr::addr_of!((*block).pts) as *const POINT;
+        let (from, to) = (*points.add(k), *points.add(k + 1));
+        if from.x >= to.x {
+            continue;
         }
 
-        pts = (*CurPtBlock).pts.as_mut_ptr();
-        while i > 0 {
-            if (*pts).x == (*pts.offset(1)).x {
-                pts = pts.offset(2);
-                i -= 1;
+        if count > band {
+            let last = rects.add(count - 1);
+            if (*last).top != from.y {
+                (above, count) = REGION_close_row(rects, above, band, count);
+                band = count;
+            } else if from.x <= (*last).right {
+                (*last).right = (*last).right.max(to.x);
                 continue;
             }
-
-            if (numRects != 0 && (*pts).x == (*rects).left) &&
-                ((*pts).y == (*rects).bottom) &&
-                ((*pts.offset(1)).x == (*rects).right) &&
-                ((numRects == 1) || ((*rects.offset(-1)).top != (*rects).top)) &&
-                (i != 0 && (*pts.offset(2)).y > (*pts.offset(1)).y) {
-                (*rects).bottom = (*pts.offset(1)).y + 1;
-                pts = pts.offset(2);
-                i -= 1;
-                continue;
-            }
-
-            numRects += 1;
-            rects = rects.offset(1);
-            (*rects).left = (*pts).x;
-            (*rects).top = (*pts).y;
-            (*rects).right = (*pts.offset(1)).x;
-            (*rects).bottom = (*pts.offset(1)).y + 1;
-
-            if (*rects).left < (*extents).left {
-                (*extents).left = (*rects).left;
-            }
-            if (*rects).right > (*extents).right {
-                (*extents).right = (*rects).right;
-            }
-
-            pts = pts.offset(2);
-            i -= 1;
         }
+        // SAFETY: at most one rectangle per span, and the buffer has room for all of them.
+        *rects.add(count) = RECTL { left: from.x, top: from.y, right: to.x, bottom: from.y + 1 };
+        count += 1;
+    }
+    (_, count) = REGION_close_row(rects, above, band, count);
 
-        CurPtBlock = (*CurPtBlock).next;
-        numFullPtBlocks -= 1;
+    let mut bounds: RECTL = core::mem::zeroed();
+    if count != 0 {
+        bounds = *rects;
+        bounds.bottom = (*rects.add(count - 1)).bottom;
+        for i in 1..count {
+            bounds.left = bounds.left.min((*rects.add(i)).left);
+            bounds.right = bounds.right.max((*rects.add(i)).right);
+        }
     }
 
-    if numRects != 0 {
-        (*extents).top = (*(*reg).Buffer).top;
-        (*extents).bottom = (*rects).bottom;
-    } else {
-        (*extents).left = 0;
-        (*extents).top = 0;
-        (*extents).right = 0;
-        (*extents).bottom = 0;
+    let old = (*reg).Buffer;
+    if !old.is_null() && old != core::ptr::addr_of_mut!((*reg).rdh.rcBound) {
+        ExFreePoolWithTag(old as *mut core::ffi::c_void, TAG_REGION);
     }
-
-    (*reg).rdh.nCount = numRects as u32;
-
+    (*reg).Buffer = rects;
+    (*reg).rdh.nCount = count as u32;
+    (*reg).rdh.rcBound = bounds;
     1
+}
+
+/// Ends the row `band..count`: it extends the band `above..band` when it continues it.
+/// Returns the start of the lowest band and the number of rectangles.
+unsafe fn REGION_close_row(rects: *mut RECTL, above: usize, band: usize, count: usize) -> (usize, usize) {
+    let width = count - band;
+    let continues = width != 0
+        && band - above == width
+        && (0..width).all(|i| {
+            let (a, b) = (*rects.add(above + i), *rects.add(band + i));
+            a.bottom == b.top && a.left == b.left && a.right == b.right
+        });
+    if !continues {
+        return (band, count);
+    }
+    for i in 0..width {
+        (*rects.add(above + i)).bottom = (*rects.add(band + i)).bottom;
+    }
+    (above, band)
 }
 
 unsafe fn REGION_CreateETandAET(
@@ -3426,8 +3404,7 @@ unsafe extern "fastcall" fn REGION_SetPolyPolygonRgn(
         }
     }
 
-    REGION_PtsToRegion(numFullPtBlocks as INT, iPts, &mut FirstPtBlock, prgn);
-    bResult = 1;
+    bResult = REGION_PtsToRegion(numFullPtBlocks as INT, iPts, &mut FirstPtBlock, prgn);
     }
 
     {
@@ -3659,8 +3636,7 @@ unsafe extern "C" fn REGION_SetPolyPolygonRgn(
         }
     }
 
-    REGION_PtsToRegion(numFullPtBlocks as INT, iPts, &mut FirstPtBlock, prgn);
-    bResult = 1;
+    bResult = REGION_PtsToRegion(numFullPtBlocks as INT, iPts, &mut FirstPtBlock, prgn);
     }
 
     {
