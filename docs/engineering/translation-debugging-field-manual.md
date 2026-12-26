@@ -9994,9 +9994,18 @@ later. In between, the loader lock doesn't hold it, and the walk found it alive 
 read. Every started thread has a TLS vector and clears the pointer under the lock when it leaves, so a
 thread without one is skipped.
 **Seen** in 20261226-020645-QhCqEC (`tlsprobe` payload, 4 processors), in a build that also unloaded
-such DLLs and so walked far more often.
+such DLLs and so walked far more often. Not reproduced without unloading: `tlsprobe` ran seven
+boots with the walk as it was and never hit it (20261226-054906-x4ulnr to 20261226-061919-cSQUI9).
 **Lesson.** "Is it alive?" followed by a read is no protection: ask what keeps the thing alive until the
 read is done. And a null that can mean both "nothing yet" and "gone" can't be a guard.
+
+### A program dies when a thread ends, in an FLS callback that reads thread-local data
+
+**Symptom.** 0xC0000005 in the program's own callback, called from LdrShutdownThread, as a thread ends.
+**Cause.** FLS callbacks may still use the thread's TLS data, so it has to outlive them. With LdrpFreeTls
+ahead of the callbacks, they read freed memory.
+**Fix.** LdrShutdownThread runs the callbacks first and frees the TLS data after them.
+**Seen** in 20261226-032753-oPu9if (`tlsprobe`, first boot, 64 and 32 bit).
 
 ---
 

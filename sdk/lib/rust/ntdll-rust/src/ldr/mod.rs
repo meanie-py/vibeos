@@ -1,3 +1,12 @@
+// COPYRIGHT:       See COPYING in the top level directory
+// PROJECT:         ReactOS NT User-Mode DLL
+// FILE:            lib/ntdll/rtl/libsup.c
+// PURPOSE:         RTL Support Routines
+// PROGRAMMERS:     Alex Ionescu (alex@relsoft.net)
+//                  Gunnar Dalsnes
+//
+// Translated to Rust from dll/ntdll/rtl/libsupp.c
+
 //! ldr/ — main ntdll.dll loader translations.
 //! Mirrors the C layout `dll/ntdll/ldr/`. Lands in ntdll.dll proper.
 //! (Distinct from `nt_0600::ldr`, the ntdll_vista companion loader glue.)

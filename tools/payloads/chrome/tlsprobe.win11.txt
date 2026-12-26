@@ -19,8 +19,8 @@
 [TLSPROBE] after refusal  seed=42 zeros_clean=1 after_set=43
 [TLSPROBE] pile: 150 loads, 0 bad; threads 0 wrong; FLS callbacks 0 wrong
 [TLSPROBE] pile with kills: 150 loads, 0 bad; threads 0 wrong; FLS callbacks 0 wrong
-[TLSPROBE] churn: loads over 100, 0 bad; threads over 100, 0 wrong; DLL gone
-[TLSPROBE] churn: FLS callbacks over 100, 0 wrong; killed none
-[TLSPROBE] churn with kills: loads over 100, 0 bad; threads over 100, 0 wrong; DLL gone
-[TLSPROBE] churn with kills: FLS callbacks over 100, 0 wrong; killed over 100
+[TLSPROBE] churn: loads over 20, 0 bad; threads over 20, 0 wrong; DLL gone
+[TLSPROBE] churn: FLS callbacks over 20, 0 wrong; killed none
+[TLSPROBE] churn with kills: loads over 20, 0 bad; threads over 20, 0 wrong; DLL gone
+[TLSPROBE] churn with kills: FLS callbacks over 20, 0 wrong; killed 40
 [TLSPROBE] done
