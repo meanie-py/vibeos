@@ -396,6 +396,9 @@ all included), then auto-triage on failure.
   special pool turns silent pool corruption into an immediate symbolicated
   bugcheck at the corrupting store. The `special-pool` stage says what it did
   not cover. Full recipe: field manual §9.18.
+- `--tripwire "POOLFAIL=Gla4/50"` makes every 50th allocation of pool tag `Gla4` (win32k's
+  regions) fail, from the pool or a paged lookaside list, to see how its owner copes. The
+  serial log counts them: `[POOLFAIL] failure 3, allocation 150`.
 - `--timing` stamps every live-log serial line with elapsed seconds
   (`VIBEOS_SERIAL_TIMESTAMPS=1`, serial_client.py tee — never touches the
   marker-matching buffer) and prints a boot-phase report after the boot:
