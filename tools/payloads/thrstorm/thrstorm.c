@@ -1,6 +1,8 @@
 /* What thousands of ended threads leave in one program's address space, in 64 and 32 bit:
  *   normal   THREADS threads that return
- *   killed   KILLED threads the parent ends with TerminateThread, so nothing inside can clean up
+ *   killed   KILLED threads the parent ends with TerminateThread, so nothing inside can clean up:
+ *            every other one is running its own code, the rest are inside a system call
+ *   fibers   threads terminated while they run on a second fiber, which is deleted afterwards
  *   middle   CUT processes that end while all their threads still run; there it's the free commit
  * No argument: the parent. "count": a child that does the first two. "live": a child for the third. */
 #include <windows.h>
@@ -20,6 +22,8 @@ static HANDLE ready, go; static SHARED *shared;
 static DWORD WINAPI nothing(void *p) { return (DWORD)(ULONG_PTR)p; }
 static DWORD WINAPI forever(void *p) { InterlockedIncrement((LONG *)p); Sleep(INFINITE); return 0; }
 
+static DWORD WINAPI spin(void *p) { volatile LONG n = 0; InterlockedIncrement((LONG *)p); for (;;) n++; }
+
 static void space(SIZE_T *reserve, SIZE_T *commit, int *blocks)
 {
     MEMORY_BASIC_INFORMATION m; char *a = NULL; void *last = NULL;
@@ -35,11 +39,36 @@ static void space(SIZE_T *reserve, SIZE_T *commit, int *blocks)
         a = (char *)m.BaseAddress + m.RegionSize;
     }
 }
+static BOOL there(void *p) { MEMORY_BASIC_INFORMATION m; return VirtualQuery(p, &m, sizeof m) && m.State != MEM_FREE; }
+typedef struct { void *fiber[2]; char *stack[2]; volatile LONG up; } FIBERS;
+static VOID CALLBACK second(void *p) { FIBERS *f = p; char here; f->stack[1] = &here; InterlockedIncrement(&f->up); Sleep(INFINITE); }
+static DWORD WINAPI fibers(void *p)
+{
+    FIBERS *f = p; char here; f->stack[0] = &here;
+    f->fiber[0] = ConvertThreadToFiber(p); f->fiber[1] = CreateFiber(0, second, p);
+    if (!f->fiber[0] || !f->fiber[1]) { InterlockedDecrement(&f->up); return 1; }
+    SwitchToFiber(f->fiber[1]); return 0;
+}
+static int fiber_case(void)
+{
+    int i, left = 0;
+    for (i = 0; i < 20; i++)
+    {
+        FIBERS f = { 0 }; HANDLE t = CreateThread(NULL, 0, fibers, &f, 0, NULL); if (!t) return 1;
+        while (!f.up) Sleep(1);
+        if (f.up < 0) { DbgPrint("[THRSTORM] %d-bit fibers: can't be set up\n", BITS); return 1; }
+        TerminateThread(t, 9); WaitForSingleObject(t, INFINITE); CloseHandle(t);
+        DeleteFiber(f.fiber[1]); left += there(f.stack[1]); /* not fiber[0]: Windows 11 crashes on that */
+    }
+    DbgPrint("[THRSTORM] %d-bit fibers %d: %s, stacks still there: %d\n", BITS, i, left ? "STAY" : "ok", left);
+    return left != 0;
+}
+#define PER(a, b) (ULONG)(n && a > b ? (a - b) / 1024 / n : 0), (ULONG)(n && a > b ? (a - b) * 100 / 1024 / n % 100 : 0)
 static int compare(const char *what, int n, SIZE_T r, SIZE_T c, int b, SIZE_T limit)
 {
     SIZE_T r2, c2; int b2, ok; space(&r2, &c2, &b2); ok = r2 <= r + limit;
-    DbgPrint("[THRSTORM] %d-bit %s %d: %s, reserved %lu -> %lu KB, committed %lu -> %lu KB, blocks %d -> %d\n", BITS, what, n,
-        ok ? "ok" : "GROWS", (ULONG)(r >> 10), (ULONG)(r2 >> 10), (ULONG)(c >> 10), (ULONG)(c2 >> 10), b, b2);
+    DbgPrint("[THRSTORM] %d-bit %s %d: %s, reserved %lu -> %lu KB, committed %lu -> %lu KB, blocks %d -> %d; per thread %lu.%02lu KB reserved, %lu.%02lu KB committed\n", BITS, what, n,
+        ok ? "ok" : "GROWS", (ULONG)(r >> 10), (ULONG)(r2 >> 10), (ULONG)(c >> 10), (ULONG)(c2 >> 10), b, b2, PER(r2, r), PER(c2, c));
     return !ok;
 }
 static int count(void)
@@ -60,7 +89,7 @@ static int count(void)
         up = 0;
         for (j = 0; j < BATCH; j++)
         {
-            DWORD id; t[j] = CreateThread(NULL, 0, forever, (void *)&up, 0, &id);
+            DWORD id; t[j] = CreateThread(NULL, 0, j % 2 ? spin : forever, (void *)&up, 0, &id);
             if (!t[j]) { DbgPrint("[THRSTORM] %d-bit thread %d to be killed can't start: error %lu\n", BITS, i + j, GetLastError()); bad = 1; break; }
             shared->tid[j] = id;
         }
@@ -71,6 +100,7 @@ static int count(void)
         if (bad) break;
     }
     bad |= compare("killed", i, r, c, b, 8 << 20);
+    bad |= fiber_case();
     return bad;
 }
 static int live(void)
