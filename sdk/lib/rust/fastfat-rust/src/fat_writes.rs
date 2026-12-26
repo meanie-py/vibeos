@@ -231,7 +231,7 @@ pub(crate) unsafe fn begin(write: *mut FatWrite, vcb: *mut VCB, start: u32, coun
         }
         if let Some(first) = first {
             // A run that goes on behind the range is split, and its rest needs memory. Without it the
-            // sectors stay on the list and are written once more.
+            // sectors stay on the list, and whole FAT pages are written from then on.
             let sector = 1u32 << (*vcb).AllocationSupport.LogOfBytesPerSector;
             let goes_on = listed(vcb, last_end, sector);
             change_list(|| {
