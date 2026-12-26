@@ -14,7 +14,7 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   payload's requests only after the boot wait, 30 s on arm64, and `fontsel` held its dialog for 10 s. In
   `20261226-041935-bkIvGA` the picture was requested at serial line 2396, `fontsel` was done at 2702, and the
   `cmd.exe` that covers the dialog's place was created at 2815. That run stands in for `20261205-001759-JHRnRp`,
-  whose own log was not checked. The harness now takes a picture when the guest asks, also during the boot wait;
+  whose own log was not checked. The harness now takes a picture when the guest asks, also during the boot wait (`aa1d920d3d4`);
   one asked for before the boot marker has `-late` in its name and proves nothing. On `aa1d920d3d4`,
   arm64 (`20261226-063948-vBuLdI`, `fontsel` PASS), the picture shows the dialog above Notepad.
   The window order has its own payload now, `topmost`: 96 of 96 checks pass on Windows 11
@@ -37,11 +37,13 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   took "no box yet" for "gone". Two amd64 runs, both `fontsel` PASS with the picture taken when the guest asked:
   in `20261226-052932-A3mdQO` (uncommitted tree) PlugPlay starts at serial line 2190, before the request at 2225,
   and the box is in the picture, behind the dialog; in `20261226-064858-QV1SXg` (`aa1d920d3d4`) the request at 2346
-  comes before PlugPlay at 2377, and there is no box. The 32-bit `fontsel` on amd64 passes too (`20261226-085901-VnWFqv`). For the
+  comes before PlugPlay at 2377, and there is no box. The 32-bit `fontsel` on amd64 passes too
+  (`20261226-085901-VnWFqv`; its payload.yaml and build.sh were changed locally to take the i386 exe, not committed). For the
   original runs this is inferred, since they no longer exist: the box stays up long after `fontsel` is done, so a late picture shows
   it without the dialog. Pictures were late on x86: in amd64 appstorm `20261225-024813-EUds6P`,
   `shot-01-notepad` was requested at line 7949, but its taskbar shows programs whose pictures were requested at
-  14414-15435. Payloads now wait for setup's own mark that it is finished (`tools/payloads/setupdone.h`).*
+  14414-15435. Payloads now wait for setup's own mark that it is finished (`tools/payloads/setupdone.h`,
+  `56d4ce282ee`).*
 - **Process SPAWN and CRT TEARDOWN can wedge the whole guest. OPEN, and it probably subsumes
   several existing apitest quarantine entries** (2026-09-23). Nine quarantined subtests across
   three suites cluster on one theme rather than nine defects: `msvcrt_apitest` `system` /
