@@ -596,10 +596,11 @@ static void remove_scratch(const char *dir, const char *from, int *left, int *st
         ++*stuck;
 }
 
-/* A new directory for each suite, so that no suite sees files of an earlier one. */
+/* A new directory for each suite, so that no suite sees files of an earlier one. %TEMP% is `t` in it:
+ * on Windows the two are different places, and a suite may depend on that. */
 static void own_scratch(const char *bindir, const char *suite)
 {
-    static char current[MAX_PATH];
+    static char current[MAX_PATH], temp[MAX_PATH];
     int copied = 0, failed = 0, left = 0, stuck = 0;
     DWORD start = GetTickCount();
     BOOL made;
@@ -607,16 +608,21 @@ static void own_scratch(const char *bindir, const char *suite)
     if (!g_scratch_base[0] || !strcmp(current, suite))
         return;
     if (current[0])
+    {
+        remove_scratch(temp, "", &left, &stuck);
         remove_scratch(g_child_cwd, bindir, &left, &stuck);
+    }
     lstrcpynA(current, suite, sizeof(current));
     _snprintf(g_child_cwd, sizeof(g_child_cwd), "%s\\%s", g_scratch_base, suite);
     if (strrchr(g_child_cwd, '.'))
         *strrchr(g_child_cwd, '.') = 0;
     made = CreateDirectoryA(g_child_cwd, NULL);
     copy_helpers(bindir, g_child_cwd, TRUE, &copied, &failed);
-    SetEnvironmentVariableA("TEMP", g_child_cwd);
-    SetEnvironmentVariableA("TMP", g_child_cwd);
-    emit("[APITEST-SWEEP] child cwd=TEMP=%s%s: %d helpers copied, %d failed; before it %d left behind, %d not removed (%lu ms)\n",
+    _snprintf(temp, sizeof(temp), "%s\\t", g_child_cwd);
+    CreateDirectoryA(temp, NULL);
+    SetEnvironmentVariableA("TEMP", temp);
+    SetEnvironmentVariableA("TMP", temp);
+    emit("[APITEST-SWEEP] child cwd=%s%s, TEMP=its t: %d helpers copied, %d failed; before it %d left behind, %d not removed (%lu ms)\n",
          g_child_cwd, made ? "" : " (NOT NEW)", copied, failed, left, stuck, GetTickCount() - start);
 }
 
