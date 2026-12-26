@@ -28751,48 +28751,63 @@ pub unsafe extern "C" fn NLS_RegOpenKey(hRootKey: HANDLE, szKeyName: LPCWSTR) ->
 
     hkey
 }
-#[no_mangle]
-pub unsafe extern "C" fn NLS_RegEnumValue(
+/// What `NLS_RegEnumValue` found at an index.
+pub enum RegValue {
+    /// Name and data are in the caller's buffers, each with a 0 behind it.
+    Read,
+    /// There is a value, but its name or data doesn't fit with a 0 behind it.
+    TooLong,
+    /// There are no more values.
+    End,
+}
+
+/// Read the value at `ulIndex` of `hKey`.
+pub unsafe fn NLS_RegEnumValue(
     hKey: HANDLE,
     ulIndex: UINT,
-    szValueName: LPWSTR,
-    valueNameSize: ULONG,
-    szValueData: LPWSTR,
-    valueDataSize: ULONG,
-) -> BOOL {
-    let mut buffer: [u8; 80] = [0; 80];
-    let info: *mut KEY_VALUE_FULL_INFORMATION = buffer.as_mut_ptr() as *mut KEY_VALUE_FULL_INFORMATION;
+    szValueName: &mut [WCHAR],
+    szValueData: &mut [WCHAR],
+) -> RegValue {
+    let mut buffer = [0u32; 20];
     let mut dwLen: DWORD = 0;
 
-    if NtEnumerateValueKey(
+    let status = NtEnumerateValueKey(
         hKey,
         ulIndex as ULONG,
         KeyValueFullInformation,
         buffer.as_mut_ptr() as PVOID,
-        core::mem::size_of::<[u8; 80]>() as ULONG,
+        core::mem::size_of_val(&buffer) as ULONG,
         core::ptr::addr_of_mut!(dwLen),
-    ) != STATUS_SUCCESS
-        || (*info).NameLength > valueNameSize
-        || (*info).DataLength > valueDataSize
-    {
-        return 0;
+    );
+    if status == STATUS_BUFFER_OVERFLOW {
+        return RegValue::TooLong;
+    }
+    if status != STATUS_SUCCESS {
+        return RegValue::End;
     }
 
-    core::ptr::copy_nonoverlapping(
-        core::ptr::addr_of_mut!((*info).Name) as *const u8,
-        szValueName as *mut u8,
-        (*info).NameLength as usize,
-    );
-    *szValueName.offset(((*info).NameLength as usize / core::mem::size_of::<WCHAR>()) as isize) = 0;
+    let info = buffer.as_ptr() as *const KEY_VALUE_FULL_INFORMATION;
+    let name = (*info).NameLength as usize / core::mem::size_of::<WCHAR>();
+    let data = (*info).DataLength as usize / core::mem::size_of::<WCHAR>();
+    if name >= szValueName.len() || data >= szValueData.len() {
+        return RegValue::TooLong;
+    }
 
+    let start = buffer.as_ptr() as *const u8;
     core::ptr::copy_nonoverlapping(
-        buffer.as_ptr().offset((*info).DataOffset as isize),
-        szValueData as *mut u8,
-        (*info).DataLength as usize,
+        start.add(core::mem::offset_of!(KEY_VALUE_FULL_INFORMATION, Name)),
+        szValueName.as_mut_ptr() as *mut u8,
+        name * core::mem::size_of::<WCHAR>(),
     );
-    *szValueData.offset(((*info).DataLength as usize / core::mem::size_of::<WCHAR>()) as isize) = 0;
+    szValueName[name] = 0;
+    core::ptr::copy_nonoverlapping(
+        start.add((*info).DataOffset as usize),
+        szValueData.as_mut_ptr() as *mut u8,
+        data * core::mem::size_of::<WCHAR>(),
+    );
+    szValueData[data] = 0;
 
-    1
+    RegValue::Read
 }
 
 unsafe fn NLS_RegGetDword(hKey: HANDLE, szValueName: LPCWSTR, lpVal: *mut DWORD) -> BOOL {
@@ -28897,15 +28912,12 @@ unsafe fn NLS_EnumSystemLanguageGroups(lpProcs: *mut ENUMLANGUAGEGROUP_CALLBACKS
     }
 
     while bContinue != 0 {
-        if NLS_RegEnumValue(
-            hKey,
-            ulIndex,
-            szNumber.as_mut_ptr(),
-            core::mem::size_of::<[WCHAR; 10]>() as ULONG,
-            szValue.as_mut_ptr(),
-            core::mem::size_of::<[WCHAR; 4]>() as ULONG,
-        ) != 0
-        {
+        let entry = NLS_RegEnumValue(hKey, ulIndex, &mut szNumber, &mut szValue);
+        if matches!(entry, RegValue::TooLong) {
+            ulIndex = ulIndex.wrapping_add(1);
+            continue;
+        }
+        if matches!(entry, RegValue::Read) {
             let bInstalled: BOOL = (szValue[0] == b'1' as WCHAR) as BOOL;
             let lgrpid: LGRPID = strtoulW(szNumber.as_mut_ptr(), core::ptr::null_mut(), 16);
 
@@ -29102,15 +29114,12 @@ unsafe fn NLS_EnumLanguageGroupLocales(lpProcs: *mut ENUMLANGUAGEGROUPLOCALE_CAL
     }
 
     while bContinue != 0 {
-        if NLS_RegEnumValue(
-            hKey,
-            ulIndex,
-            szNumber.as_mut_ptr(),
-            core::mem::size_of::<[WCHAR; 10]>() as ULONG,
-            szValue.as_mut_ptr(),
-            core::mem::size_of::<[WCHAR; 4]>() as ULONG,
-        ) != 0
-        {
+        let entry = NLS_RegEnumValue(hKey, ulIndex, &mut szNumber, &mut szValue);
+        if matches!(entry, RegValue::TooLong) {
+            ulIndex = ulIndex.wrapping_add(1);
+            continue;
+        }
+        if matches!(entry, RegValue::Read) {
             lgrpid = strtoulW(szValue.as_ptr(), core::ptr::null_mut(), 16);
 
             TRACE!("lcid %s, grpid %d (%smatched)\n", debugstr_w(szNumber.as_ptr()), lgrpid, if lgrpid == (*lpProcs).lgrpid { b"\0".as_ptr() } else { b"not \0".as_ptr() });
@@ -29539,6 +29548,7 @@ unsafe fn NLS_EnumSystemCodePages(lpProcs: *mut ENUMSYSTEMCODEPAGES_CALLBACKS) -
     }
 
     match (*lpProcs).dwFlags {
+        0 => (*lpProcs).dwFlags = CP_SUPPORTED,
         CP_INSTALLED | CP_SUPPORTED => {}
         _ => {
             SetLastError(ERROR_INVALID_FLAGS);
@@ -29556,18 +29566,15 @@ unsafe fn NLS_EnumSystemCodePages(lpProcs: *mut ENUMSYSTEMCODEPAGES_CALLBACKS) -
     }
 
     while bContinue != 0 {
-        if NLS_RegEnumValue(
-            hKey,
-            ulIndex,
-            szNumber.as_mut_ptr(),
-            core::mem::size_of::<[WCHAR; 6]>() as ULONG,
-            szValue.as_mut_ptr(),
-            core::mem::size_of_val(&szValue) as ULONG,
-        ) != 0
-        {
-            if (*lpProcs).dwFlags == CP_SUPPORTED
-                || ((*lpProcs).dwFlags == CP_INSTALLED && wcslen(szValue.as_mut_ptr()) > 2)
-            {
+        let entry = NLS_RegEnumValue(hKey, ulIndex, &mut szNumber, &mut szValue);
+        if matches!(entry, RegValue::TooLong) {
+            ulIndex = ulIndex.wrapping_add(1);
+            continue;
+        }
+        if matches!(entry, RegValue::Read) {
+            // ACP, OEMCP and MACCP lie in the same key. Windows takes a name that starts with a digit.
+            let bNumber = (b'0' as WCHAR..=b'9' as WCHAR).contains(&szNumber[0]);
+            if bNumber && ((*lpProcs).dwFlags == CP_SUPPORTED || wcslen(szValue.as_mut_ptr()) > 2) {
                 if (*lpProcs).procW.is_some() {
                     bContinue = (*lpProcs).procW.unwrap()(szNumber.as_mut_ptr());
                 } else {

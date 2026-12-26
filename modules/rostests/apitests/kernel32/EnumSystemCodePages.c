@@ -97,8 +97,78 @@ RunEnumTests(
     }
 }
 
+static const struct
+{
+    PCWSTR Name;
+    BOOL bListed;
+} ExtraNames[] =
+{
+    { L"12345", TRUE },    /* the longest name that is taken */
+    { L"123456", FALSE },  /* one more: passed over, the names behind it still come */
+    { L"1234567", FALSE },
+    { L"ABC", FALSE },
+    { L"x12", FALSE },
+    { L"12x", TRUE },
+};
+static ULONG cntExtra[_countof(ExtraNames)];
+
+static
+BOOL
+CALLBACK
+ExtraNamesProc(
+    LPWSTR lpCodePageString)
+{
+    int i;
+
+    cntLast++;
+    for (i = 0; i < _countof(ExtraNames); i++)
+    {
+        if (!wcscmp(lpCodePageString, ExtraNames[i].Name))
+            cntExtra[i]++;
+    }
+    return TRUE;
+}
+
+static
+VOID
+Test_ExtraNames(VOID)
+{
+    static const WCHAR File[] = L"c_1252.nls";
+    ULONG cntBefore;
+    HKEY hKey;
+    BOOL ret;
+    int i;
+
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage",
+                      0, KEY_QUERY_VALUE | KEY_SET_VALUE, &hKey) != ERROR_SUCCESS)
+    {
+        skip("The code page key can't be written\n");
+        return;
+    }
+
+    cntLast = 0;
+    EnumSystemCodePagesW(ExtraNamesProc, CP_SUPPORTED);
+    cntBefore = cntLast;
+
+    for (i = 0; i < _countof(ExtraNames); i++)
+        RegSetValueExW(hKey, ExtraNames[i].Name, 0, REG_SZ, (const BYTE *)File, sizeof(File));
+
+    cntLast = 0;
+    ret = EnumSystemCodePagesW(ExtraNamesProc, CP_SUPPORTED);
+    ok(ret, "EnumSystemCodePagesW failed\n");
+    ok(cntLast == cntBefore + 2, "%lu names, expected %lu\n", cntLast, cntBefore + 2);
+    for (i = 0; i < _countof(ExtraNames); i++)
+    {
+        ok(cntExtra[i] == ExtraNames[i].bListed, "'%S' came %lu times, expected %d\n",
+           ExtraNames[i].Name, cntExtra[i], ExtraNames[i].bListed);
+        RegDeleteValueW(hKey, ExtraNames[i].Name);
+    }
+    RegCloseKey(hKey);
+}
+
 START_TEST(EnumSystemCodePages)
 {
     RunEnumTests(FALSE);
     RunEnumTests(TRUE);
+    Test_ExtraNames();
 }
