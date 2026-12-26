@@ -3355,6 +3355,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** fex. **Next:** fastfat refuses such a position (branch `fat-map-gaps`); then the list gets its
   memory before it removes anything and reports the failure, and fastfat checks for it where a file grows.
   **Done when:** a host test that lets every allocation fail in turn finds the list unchanged or complete.
+- **On arm64, each ended thread of a 32-bit program keeps about 1.1 MB (OPEN, found 2026-12-26; owner:
+  fex).** 100 threads, one after another, each returning normally, take the system's free commit from
+  149,924 K to 33,464 K (run `20261226-025509-fHWWiD`, program thr32; Windows 11 loses none). A long
+  test hits the commit limit, and allocations and new threads then fail. Which memory stays is not known
+  yet; FEX's thread end (`BTCpuThreadTerm`) has early exits that report nothing. amd64 is being
+  measured (conformance).
+  Until this is fixed, the payload `ssekeep` stops on arm64 before these lines, which have never been
+  graded there (run `20261226-043349-3uyLON`): suspend and resume; x87 word after a changing APC; x87
+  word after a changing callback; MXCSR after a changing APC; MXCSR after a changing callback; control
+  words, APC; control words, sent message; control words, kernel callback; control words, callback
+  after a wait. Run them as part of the fix: `tools/payloads/ssekeep/build.sh`, then
+  `VIBEOS_FEX=1 VIBEOS_PAYLOAD=ssekeep ./vibeos-cli build --arch arm64` and
+  `./vibeos-cli smoke --arch arm64 --payload ssekeep`.
 - **A failed disk write can trip an assert in classpnp (OPEN, found 2026-12-26).** `xferpkt.rs:1276`: a
   finished packet's sense buffer is not its own. Seen only with 2 processors, after a test host had begun
   to reject writes. Comes with the FAT driver from before the flush fix (2 of 3 runs) as well as with
