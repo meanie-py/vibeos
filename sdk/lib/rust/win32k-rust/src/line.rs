@@ -335,6 +335,16 @@ pub unsafe extern "C" fn IntGetCurrentPositionEx(dc: PDC, pt: LPPOINT) {
     }
 }
 
+/// Makes the end of a line, in logical units, the DC's current position.
+unsafe fn line_ends_at(dc: PDC, x: i32, y: i32) {
+    let pdcattr = (*dc).pdcattr;
+    (*pdcattr).ptlCurrent.x = x;
+    (*pdcattr).ptlCurrent.y = y;
+    (*pdcattr).ptfxCurrent = (*pdcattr).ptlCurrent;
+    CoordLPtoDP(dc, core::ptr::addr_of_mut!((*pdcattr).ptfxCurrent) as LPPOINT);
+    (*pdcattr).ulDirty_ &= !(DIRTY_PTLCURRENT | DIRTY_PTFXCURRENT | DIRTY_STYLESTATE);
+}
+
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn IntGdiLineTo(dc: PDC, XEnd: i32, YEnd: i32) -> BOOL {
@@ -355,8 +365,9 @@ pub unsafe extern "fastcall" fn IntGdiLineTo(dc: PDC, XEnd: i32, YEnd: i32) -> B
     } else {
         psurf = (*dc).dclevel.pSurface;
         if psurf.is_null() {
-            EngSetLastError(ERROR_INVALID_HANDLE);
-            return 0;
+            // Nothing to draw on, as in an information DC: only the position moves.
+            line_ends_at(dc, XEnd, YEnd);
+            return 1;
         }
 
         Points[0].x = (*pdcattr).ptlCurrent.x;
@@ -421,11 +432,7 @@ pub unsafe extern "fastcall" fn IntGdiLineTo(dc: PDC, XEnd: i32, YEnd: i32) -> B
     }
 
     if Ret != 0 {
-        (*pdcattr).ptlCurrent.x = XEnd;
-        (*pdcattr).ptlCurrent.y = YEnd;
-        (*pdcattr).ptfxCurrent = (*pdcattr).ptlCurrent;
-        CoordLPtoDP(dc, core::ptr::addr_of_mut!((*pdcattr).ptfxCurrent) as LPPOINT);
-        (*pdcattr).ulDirty_ &= !(DIRTY_PTLCURRENT | DIRTY_PTFXCURRENT | DIRTY_STYLESTATE);
+        line_ends_at(dc, XEnd, YEnd);
     }
 
     Ret
@@ -451,8 +458,9 @@ pub unsafe extern "C" fn IntGdiLineTo(dc: PDC, XEnd: i32, YEnd: i32) -> BOOL {
     } else {
         psurf = (*dc).dclevel.pSurface;
         if psurf.is_null() {
-            EngSetLastError(ERROR_INVALID_HANDLE);
-            return 0;
+            // Nothing to draw on, as in an information DC: only the position moves.
+            line_ends_at(dc, XEnd, YEnd);
+            return 1;
         }
 
         Points[0].x = (*pdcattr).ptlCurrent.x;
@@ -517,11 +525,7 @@ pub unsafe extern "C" fn IntGdiLineTo(dc: PDC, XEnd: i32, YEnd: i32) -> BOOL {
     }
 
     if Ret != 0 {
-        (*pdcattr).ptlCurrent.x = XEnd;
-        (*pdcattr).ptlCurrent.y = YEnd;
-        (*pdcattr).ptfxCurrent = (*pdcattr).ptlCurrent;
-        CoordLPtoDP(dc, core::ptr::addr_of_mut!((*pdcattr).ptfxCurrent) as LPPOINT);
-        (*pdcattr).ulDirty_ &= !(DIRTY_PTLCURRENT | DIRTY_PTFXCURRENT | DIRTY_STYLESTATE);
+        line_ends_at(dc, XEnd, YEnd);
     }
 
     Ret

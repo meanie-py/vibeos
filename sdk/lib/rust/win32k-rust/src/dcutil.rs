@@ -813,7 +813,7 @@ pub unsafe extern "system" fn NtGdiGetDCDword(
         }
 
         GdiGetIsMemDc => {
-            SafeResult = (*pdc.raw()).dctype;
+            SafeResult = ((*pdc.raw()).dctype == DCTYPE_MEMORY as u32) as DWORD;
         }
 
         GdiGetMapMode => {
