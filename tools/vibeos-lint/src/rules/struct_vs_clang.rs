@@ -10,7 +10,8 @@
 //! * **C side** — the twin discovery, compile commands and probe of `scan_const_vs_clang`:
 //!   `sizeof(T)` and `__builtin_offsetof(T, field)` are integer constant expressions, so the
 //!   same duplicate-`case` (C) / undefined-template (C++) diagnostic prints their values, for
-//!   every name of a crate in ONE clang run per TU per arch. `T` is tried both as a typedef
+//!   every name of a crate in ONE clang run per TU per arch. `_Alignof(T)` too: of the typedef
+//!   as well as the tag, since `typedef __ALIGNED(16) struct _FOO {...} FOO;` aligns `FOO` only. `T` is tried both as a typedef
 //!   and as a tag (`struct _FOO`), and only a complete record type counts as a match (the
 //!   `offsetof` of a member that does not exist must say "no member named").
 //! * **Rust side** — the compiler, not a text model: every candidate crate is mirrored into a
@@ -441,6 +442,13 @@ enum Slot {
     Size,
     /// `offsetof` of a member no type has: "no member named" proves a complete record.
     Record,
+    /// `_Alignof(T)`: an alignment written on the typedef belongs to the typedef's name alone.
+    Align,
+    /// For a Rust `_FOO`: is `FOO` a record of the same size, so its typedef, and how is it
+    /// aligned. The C declares its variables by that name.
+    AliasSize,
+    AliasRecord,
+    AliasAlign,
     /// C++ only: `__is_standard_layout(T)` -- a class with a vtable or bases is laid out by
     /// the C++ ABI, and a Rust object standing in for it is not a transcription of a C struct.
     StdLayout,
@@ -457,6 +465,12 @@ fn forms(s: &HandStruct, cxx: bool) -> Vec<String> {
     }
 }
 
+/// The typedef that goes with a tag by the headers' habit: `FOO` for `_FOO`.
+fn alias(name: &str) -> Option<&str> {
+    let alias = name.strip_prefix('_')?;
+    alias.starts_with(|c: char| c.is_ascii_uppercase()).then_some(alias)
+}
+
 /// The probe expressions for `sites`, with what each one asks.
 fn c_exprs(sites: &[&HandStruct], cxx: bool) -> (Vec<String>, Vec<(usize, usize, Slot)>) {
     let mut exprs = Vec::new();
@@ -467,6 +481,17 @@ fn c_exprs(sites: &[&HandStruct], cxx: bool) -> (Vec<String>, Vec<(usize, usize,
             slots.push((si, fi, Slot::Size));
             exprs.push(format!("__builtin_offsetof({form}, vibeos_no_such_member)"));
             slots.push((si, fi, Slot::Record));
+            let align = if cxx { "alignof" } else { "_Alignof" };
+            exprs.push(format!("{align}({form})"));
+            slots.push((si, fi, Slot::Align));
+            if let (Some(alias), 0) = (alias(&s.name), fi) {
+                exprs.push(format!("sizeof({alias})"));
+                slots.push((si, fi, Slot::AliasSize));
+                exprs.push(format!("__builtin_offsetof({alias}, vibeos_no_such_member)"));
+                slots.push((si, fi, Slot::AliasRecord));
+                exprs.push(format!("{align}({alias})"));
+                slots.push((si, fi, Slot::AliasAlign));
+            }
             if cxx {
                 exprs.push(format!("__is_standard_layout({form})"));
                 slots.push((si, fi, Slot::StdLayout));
@@ -487,6 +512,8 @@ pub struct CLayout {
     /// `FOO` or `struct _FOO`.
     pub form: String,
     pub size: i128,
+    /// The strictest of its C names' alignments; None if clang gave none.
+    pub align: Option<i128>,
     /// Per Rust field: its C offset, or why there is none (bit-field, no such member).
     pub offsets: Vec<Result<i128, String>>,
     /// A C++ class that is not standard-layout (vtable, base classes).
@@ -502,7 +529,8 @@ fn c_layout(s: &HandStruct, cxx: bool, got: &[(Slot, usize, &Outcome)]) -> Optio
                 .find(|(sl, f, _)| *sl == slot && *f == fi)
                 .map(|t| t.2)
         };
-        let record = matches!(of(Slot::Record), Some(Outcome::NotInteger(m)) if m.starts_with("no member named"));
+        let complete = |o: Option<&Outcome>| matches!(o, Some(Outcome::NotInteger(m)) if m.starts_with("no member named"));
+        let record = complete(of(Slot::Record));
         let Some(Outcome::Value(size)) = of(Slot::Size) else {
             continue;
         };
@@ -525,9 +553,20 @@ fn c_layout(s: &HandStruct, cxx: bool, got: &[(Slot, usize, &Outcome)]) -> Optio
             })
             .collect();
         let cxx_abi = matches!(of(Slot::StdLayout), Some(Outcome::Value(0)));
+        let value = |f: usize, slot: Slot| {
+            got.iter().find(|(sl, x, _)| *sl == slot && *x == f).and_then(|t| match t.2 {
+                Outcome::Value(v) => Some(*v),
+                _ => None,
+            })
+        };
+        let aliased = value(0, Slot::AliasSize) == Some(*size)
+            && complete(got.iter().find(|(sl, _, _)| *sl == Slot::AliasRecord).map(|t| t.2));
+        let align = value(fi, Slot::Align)
+            .map(|a| a.max(value(0, Slot::AliasAlign).filter(|_| aliased).unwrap_or(0)));
         return Some(CLayout {
             form,
             size: *size,
+            align,
             offsets,
             cxx_abi,
         });
@@ -818,6 +857,7 @@ const SENTINEL: &str = "const _: [(); 0] = [(); 1];";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum What {
     Size,
+    Align,
     Field(usize),
 }
 
@@ -833,6 +873,10 @@ pub fn probe_line(name: &str, fields: &[String], l: &Line) -> String {
     match l.what {
         What::Size => format!(
             "const _: [(); {}] = [(); ::core::mem::size_of::<super::{name}>()];",
+            l.expect
+        ),
+        What::Align => format!(
+            "const _: [(); {}] = [(); ::core::mem::align_of::<super::{name}>()];",
             l.expect
         ),
         What::Field(k) => format!(
@@ -1652,6 +1696,15 @@ fn manifest_build_script(manifest: &str) -> Option<bool> {
     None
 }
 
+/// What of a C record the Rust type is held to, for the probe and for the report alike.
+fn held_to(c: &CLayout) -> Vec<(What, i128)> {
+    let offsets = c.offsets.iter().enumerate();
+    std::iter::once((What::Size, c.size))
+        .chain(c.align.map(|a| (What::Align, a)))
+        .chain(offsets.filter_map(|(k, o)| Some((What::Field(k), *o.as_ref().ok()?))))
+        .collect()
+}
+
 /// Every crate's Rust-side diagnostics on `arch`, keyed by content and shared fleet-wide
 /// (`facts_store`): a crate checked anywhere with the same inputs is not checked again.
 ///
@@ -1687,27 +1740,11 @@ fn rust_side(
                 let Some((c, _)) = cs[ui].got.get(&si).and_then(|m| m.get(arch)) else {
                     continue;
                 };
-                let v = per_file.entry(site.file.clone()).or_default();
-                v.push((
-                    si,
-                    Line {
-                        site: si,
-                        what: What::Size,
-                        expect: c.size,
-                    },
-                ));
-                for (k, o) in c.offsets.iter().enumerate() {
-                    if let Ok(off) = o {
-                        v.push((
-                            si,
-                            Line {
-                                site: si,
-                                what: What::Field(k),
-                                expect: *off,
-                            },
-                        ));
-                    }
-                }
+                per_file.entry(site.file.clone()).or_default().extend(
+                    held_to(c)
+                        .into_iter()
+                        .map(|(what, expect)| (si, Line { site: si, what, expect })),
+                );
             }
             if per_file.is_empty() {
                 return None;
@@ -2135,20 +2172,14 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
                         field_notes.insert(format!("{} ({why})", s.fields[k]));
                     }
                 }
-                let mut whats = vec![(What::Size, cl.size)];
-                whats.extend(
-                    cl.offsets
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(k, o)| o.as_ref().ok().map(|v| (What::Field(k), *v))),
-                );
-                for (what, cv) in whats {
+                for (what, cv) in held_to(cl) {
                     let Some((file, line)) = job.at.get(&(si, what)) else {
                         continue;
                     };
                     let sentinel = job.files[file].1;
                     let label = match what {
                         What::Size => "size_of".to_owned(),
+                        What::Align => "align_of".to_owned(),
                         What::Field(k) => format!("offset_of({})", s.fields[k]),
                     };
                     match read_line(d, &file.display().to_string(), *line, sentinel) {
@@ -2662,6 +2693,49 @@ pub struct CF { #[cfg(target_arch = "x86")] pub a: u8 }
         assert_eq!(c_layout(&s, false, &got), None);
     }
 
+    /// `typedef __ALIGNED(16) struct _WAIT {...} WAIT;`: the tag keeps its fields' alignment.
+    #[test]
+    fn an_alignment_written_on_the_typedef_counts() {
+        let layout = |name: &str, alias: (i128, bool, i128)| {
+            let s = HandStruct {
+                name: name.into(),
+                union: false,
+                line: 1,
+                fields: vec![],
+                arches: None,
+                cfg_unknown: false,
+                skip: None,
+                waived: false,
+            };
+            let (exprs, slots) = c_exprs(&[&s], false);
+            let record = Outcome::NotInteger("no member named 'vibeos_no_such_member'".into());
+            let outcomes: Vec<Outcome> = exprs
+                .iter()
+                .map(|e| match e.as_str() {
+                    "sizeof(struct _WAIT)" | "sizeof(WAIT)" if name == "WAIT" || !e.contains("(W") => Outcome::Value(48),
+                    "sizeof(WAIT)" => Outcome::Value(alias.0),
+                    "_Alignof(struct _WAIT)" => Outcome::Value(8),
+                    "_Alignof(WAIT)" => Outcome::Value(alias.2),
+                    e if e.starts_with("__builtin_offsetof(WAIT") && !alias.1 => Outcome::Undeclared,
+                    e if e.starts_with("__builtin_offsetof(WAIT") || e.contains("(struct _WAIT") => record.clone(),
+                    _ => Outcome::Undeclared,
+                })
+                .collect();
+            let got: Vec<_> = slots.iter().zip(&outcomes).map(|((_, f, sl), o)| (*sl, *f, o)).collect();
+            c_layout(&s, false, &got).unwrap()
+        };
+        // The Rust type has the typedef's name, or the tag's.
+        assert_eq!(layout("WAIT", (48, true, 16)).align, Some(16));
+        let tag = layout("_WAIT", (48, true, 16));
+        assert_eq!((tag.form.as_str(), tag.align), ("struct _WAIT", Some(16)));
+        assert_eq!(held_to(&tag), [(What::Size, 48), (What::Align, 16)]);
+        // A `WAIT` that is something else says nothing about `_WAIT`.
+        assert_eq!(layout("_WAIT", (64, true, 16)).align, Some(8));
+        assert_eq!(layout("_WAIT", (48, false, 16)).align, Some(8));
+        assert_eq!(alias("_WAIT"), Some("WAIT"));
+        assert_eq!((alias("WAIT"), alias("__m128"), alias("_heapinfo")), (None, None, None));
+    }
+
     #[test]
     fn probe_lines_and_rustc_readback() {
         let fields = vec!["r#type".to_owned()];
@@ -2677,6 +2751,10 @@ pub struct CF { #[cfg(target_arch = "x86")] pub a: u8 }
         assert_eq!(
             size,
             "const _: [(); 24] = [(); ::core::mem::size_of::<super::FOO>()];"
+        );
+        assert_eq!(
+            probe_line("FOO", &fields, &Line { site: 0, what: What::Align, expect: 16 }),
+            "const _: [(); 16] = [(); ::core::mem::align_of::<super::FOO>()];"
         );
         let off = probe_line(
             "FOO",
@@ -2862,6 +2940,7 @@ local = { path = "vendored/local" }
                             CLayout {
                                 form: "S".into(),
                                 size: 8,
+                                align: Some(4),
                                 offsets: vec![Ok(0), Ok(4), Ok(8)],
                                 cxx_abi: false,
                             },
@@ -2911,11 +2990,11 @@ local = { path = "vendored/local" }
             "a and b disagree on knob's features: two groups, got {runs}"
         );
         assert_eq!(mismatches(&first, "a-rust"), 0, "a alone sees a u32 Word");
-        // b's u64 Word: a@0 b@8 p@12, 16 bytes; size, b and p all differ.
+        // b's u64 Word: a@0 b@8 p@12, 16 bytes; size, alignment, b and p all differ.
         assert_eq!(
             mismatches(&first, "b-rust"),
-            3,
-            "b's wide Word moves b, p and the size"
+            4,
+            "b's wide Word moves b, p, the size and the alignment"
         );
 
         let b = lane("lane-b");
@@ -2962,7 +3041,7 @@ local = { path = "vendored/local" }
         );
         let (wide, runs) = run(&b, &both, Some(&store));
         assert!(runs > 0, "a feature flip re-checks");
-        assert_eq!(mismatches(&wide, "a-rust"), 3, "and sees the wide Word");
+        assert_eq!(mismatches(&wide, "a-rust"), 4, "and sees the wide Word");
         edit(
             "sdk/lib/rust/a-rust/Cargo.toml",
             ", features = [\"wide\"]",
