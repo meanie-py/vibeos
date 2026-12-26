@@ -325,6 +325,34 @@ pub unsafe extern "system" fn ApicStartApplicationProcessor(
     // begins at CS = vector<<8, IP = 0  ->  linear vector<<12 == StartupLoc.
     let sipi_vector = (StartupLoc >> 12) & 0xFF;
 
+    send_init(lapic_id);
+
+    // ---- 3. SIPI x2 (edge-triggered startup) ----
+    // A discrete 82489DX local APIC (version < 0x10) has no STARTUP IPI (MP Spec B.4,
+    // upstream e34b04c3037); send none rather than a reserved message type.
+    if (apic_read(0x0030 /* APIC_VER */) & 0xFF) < 0x10 {
+        return;
+    }
+    let dest = lapic_id << ICR_DEST_SHIFT;
+    let sipi: u64 = (sipi_vector << ICR_VECTOR_SHIFT)
+        | (APIC_MT_STARTUP << ICR_MT_SHIFT)
+        | (APIC_DM_PHYSICAL << ICR_DM_SHIFT)
+        | (APIC_LEVEL_ASSERT << ICR_LEVEL_SHIFT)
+        | (APIC_TGM_EDGE << ICR_TGM_SHIFT)
+        | (APIC_DSH_DESTINATION << ICR_DSH_SHIFT)
+        | dest;
+
+    apic_write_icr(sipi);
+    apic_wait_delivery();
+    crude_stall(STALL_200US);
+
+    apic_write_icr(sipi);
+    apic_wait_delivery();
+    crude_stall(STALL_200US);
+}
+
+/// INIT to one processor: it stops what it does and waits for a startup message.
+unsafe fn send_init(lapic_id: u64) {
     let dest = lapic_id << ICR_DEST_SHIFT;
 
     // ---- 1. INIT assert (level-triggered, assert) ----
@@ -351,28 +379,6 @@ pub unsafe extern "system" fn ApicStartApplicationProcessor(
 
     // ~10ms after INIT before the first SIPI.
     crude_stall(STALL_10MS);
-
-    // ---- 3. SIPI x2 (edge-triggered startup) ----
-    // A discrete 82489DX local APIC (version < 0x10) has no STARTUP IPI (MP Spec B.4,
-    // upstream e34b04c3037); send none rather than a reserved message type.
-    if (apic_read(0x0030 /* APIC_VER */) & 0xFF) < 0x10 {
-        return;
-    }
-    let sipi: u64 = (sipi_vector << ICR_VECTOR_SHIFT)
-        | (APIC_MT_STARTUP << ICR_MT_SHIFT)
-        | (APIC_DM_PHYSICAL << ICR_DM_SHIFT)
-        | (APIC_LEVEL_ASSERT << ICR_LEVEL_SHIFT)
-        | (APIC_TGM_EDGE << ICR_TGM_SHIFT)
-        | (APIC_DSH_DESTINATION << ICR_DSH_SHIFT)
-        | dest;
-
-    apic_write_icr(sipi);
-    apic_wait_delivery();
-    crude_stall(STALL_200US);
-
-    apic_write_icr(sipi);
-    apic_wait_delivery();
-    crude_stall(STALL_200US);
 }
 
 // ===========================================================================
@@ -401,6 +407,14 @@ pub unsafe extern "system" fn ApicStartApplicationProcessor(
 // ===========================================================================
 static NEXT_PROCESSOR: AtomicU32 = AtomicU32::new(1); // 0 == BSP, already up
 
+/// The last processor that got as far as HalInitializeProcessor. They are started one at a time.
+static LAST_ARRIVED: AtomicU32 = AtomicU32::new(0);
+
+/// Processor `number` runs in HalInitializeProcessor, so it has left the trampoline.
+pub(crate) fn processor_arrived(number: u32) {
+    LAST_ARRIVED.store(number, Ordering::Release);
+}
+
 // What identity_map_stub put in the System address space, for the teardown
 // once every AP is up: the self-map address of the highest table entry it
 // installed (0 if it only wrote a PTE into tables that were already there),
@@ -419,7 +433,8 @@ unsafe extern "system" {
 /// track, and MmGetPfnForProcess read it back as unmapped (MEMORY_MANAGEMENT
 /// on every BIOS boot with RAM above 4 GiB, where those pages are reported as
 /// firmware memory). Every AP has left the trampoline by the time the kernel
-/// asks for one more processor and is told there is none.
+/// asks for one more processor and is told there is none, or asks whether all
+/// were started (HalAllProcessorsStarted) after it stopped starting them.
 unsafe fn identity_unmap_stub() {
     let top = STUB_TOP_ENTRY;
     let pte = STUB_PTE;
@@ -665,12 +680,25 @@ pub unsafe extern "C" fn HalpSetupProcessorsTable(NTProcessorNumber: u32) {
 // ===========================================================================
 // HalAllProcessorsStarted — MP-aware. TRUE once every enumerated AP has been
 // handed a start request. (up/processor.rs returns TRUE unconditionally; this
-// replaces it for MP builds.)
+// replaces it for MP builds.) The kernel asks once, when it is done starting
+// processors, so this also takes the trampoline's mapping down.
 // ===========================================================================
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn HalAllProcessorsStarted() -> BOOLEAN {
     let count = (&raw const HalpApicInfoTable.ProcessorCount).read_volatile();
-    if NEXT_PROCESSOR.load(Ordering::Relaxed) >= count {
+    let next = NEXT_PROCESSOR.load(Ordering::Relaxed);
+
+    // The kernel starts no more after this. One it went on without may still be in the
+    // trampoline: INIT takes it out before the mapping it runs on goes.
+    let last = next - 1;
+    if last > LAST_ARRIVED.load(Ordering::Acquire) {
+        let ident = (*(&raw const HalpProcessorIdentity)).add(last as usize);
+        (*ident).ProcessorStarted = 0;
+        send_init((*ident).LapicId as u64);
+    }
+    identity_unmap_stub();
+
+    if next >= count {
         1
     } else {
         0

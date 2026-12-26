@@ -43,11 +43,19 @@ unsafe fn is_locked() -> bool {
         && read_msr(0xBD) & 1 != 0
 }
 
-/// Stops this processor for good. KeStartAllProcessors gives up on it and frees its stack, so
-/// this touches no memory.
+/// Stops this processor for good. KeStartAllProcessors gives up on it, and HalAllProcessorsStarted
+/// sends it an INIT.
 fn halt() -> ! {
     // SAFETY: interrupts stay off and nothing after this runs.
-    unsafe { core::arch::asm!("cli", "2:", "hlt", "jmp 2b", options(noreturn, nomem, nostack)) }
+    unsafe {
+        core::arch::asm!(
+            "cli",
+            "2:",
+            "hlt",
+            "jmp 2b",
+            options(noreturn, nomem, nostack)
+        )
+    }
 }
 
 /// Called on processor `cpu` with interrupts off.
@@ -78,14 +86,22 @@ pub(crate) unsafe fn leave_x2apic(cpu: u32) {
             // A bugcheck would send the other processors an IPI, and this one can't. The system
             // runs without it. (One with a large ID is never started: madt.rs.)
             DbgPrint(
-                c"[HAL] processor %u (APIC ID %u) can't leave x2APIC mode: left out\n".as_ptr().cast(),
+                c"[HAL] processor %u (APIC ID %u) can't leave x2APIC mode: left out\n"
+                    .as_ptr()
+                    .cast(),
                 cpu,
                 id,
             );
             halt();
         }
         // The loader has refused such a machine already, with a message on the screen.
-        KeBugCheckEx(HAL_INITIALIZATION_FAILED, 0x2A71C, base as usize, id as usize, cpu as usize);
+        KeBugCheckEx(
+            HAL_INITIALIZATION_FAILED,
+            0x2A71C,
+            base as usize,
+            id as usize,
+            cpu as usize,
+        );
     }
     write_msr(MSR_APIC_BASE, base & !(ENABLE | X2APIC));
     write_msr(MSR_APIC_BASE, base & !X2APIC | ENABLE);
@@ -99,7 +115,9 @@ pub(crate) unsafe fn leave_x2apic(cpu: u32) {
 pub(crate) unsafe fn report(cpu: u32) {
     if ARRIVED.load(Ordering::Relaxed) & (1 << cpu) != 0 {
         DbgPrint(
-            c"[HAL] processor %u arrived in x2APIC mode; now in xAPIC mode (APIC base %I64x)\n".as_ptr().cast(),
+            c"[HAL] processor %u arrived in x2APIC mode; now in xAPIC mode (APIC base %I64x)\n"
+                .as_ptr()
+                .cast(),
             cpu,
             read_msr(MSR_APIC_BASE),
         );

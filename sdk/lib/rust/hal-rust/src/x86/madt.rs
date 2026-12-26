@@ -379,7 +379,9 @@ pub unsafe extern "system" fn HalpParseApicTables(LoaderBlock: PLOADER_PARAMETER
 pub unsafe extern "system" fn HalpPrintApicTables() {
     if HalpMadtLargeIds != 0 {
         ntkrnl_sys::driver_ddk::DbgPrint(
-            c"[HAL] left out %lu processors whose APIC ID needs x2APIC mode\n".as_ptr().cast(),
+            c"[HAL] left out %lu processors whose APIC ID needs x2APIC mode\n"
+                .as_ptr()
+                .cast(),
             HalpMadtLargeIds,
         );
     }

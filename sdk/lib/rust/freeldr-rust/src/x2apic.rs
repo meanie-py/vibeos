@@ -35,7 +35,9 @@ pub unsafe fn refusal() -> Option<&'static core::ffi::CStr> {
         // Going on would pass a test that tests nothing.
         return Some(c"X2APIC test: this processor has no x2APIC mode. Run it with KVM.");
     }
-    if !test_locked && (__cpuid(1).edx & (1 << 9) == 0 || rdmsr(MSR_APIC_BASE) & APIC_BASE_X2APIC == 0) {
+    if !test_locked
+        && (__cpuid(1).edx & (1 << 9) == 0 || rdmsr(MSR_APIC_BASE) & APIC_BASE_X2APIC == 0)
+    {
         return None;
     }
     dbgcon_str(b"[FLDR] the firmware left the local APIC in x2APIC mode\r\n");
@@ -43,7 +45,9 @@ pub unsafe fn refusal() -> Option<&'static core::ffi::CStr> {
         return Some(c"This computer's firmware locked the processors in x2APIC mode, which is not supported yet.\nTurn x2APIC off in the firmware setup, if it has that setting.");
     }
     if rdmsr(MSR_X2APIC_ID) as u32 > XAPIC_MAX_ID {
-        return Some(c"The boot processor's APIC ID needs x2APIC mode, which is not supported yet.");
+        return Some(
+            c"The boot processor's APIC ID needs x2APIC mode, which is not supported yet.",
+        );
     }
     None
 }
@@ -61,7 +65,9 @@ fn fwcfg_read(out: &mut [u8]) {
 
 fn fwcfg_select(key: u16) {
     // SAFETY: called under a hypervisor only; fw_cfg's selector port changes nothing else.
-    unsafe { core::arch::asm!("out dx, ax", in("dx") 0x510u16, in("ax") key, options(nomem, nostack)) };
+    unsafe {
+        core::arch::asm!("out dx, ax", in("dx") 0x510u16, in("ax") key, options(nomem, nostack))
+    };
 }
 
 /// Whether QEMU was given this token (`vibeos-cli smoke --tripwire`).
@@ -87,7 +93,9 @@ fn has_tripwire(token: &[u8]) -> bool {
             let size = size.min(text.len());
             fwcfg_select(u16::from_be_bytes([entry[4], entry[5]]));
             fwcfg_read(&mut text[..size]);
-            return text[..size].split(|c| b" ;\n\0".contains(c)).any(|t| t == token);
+            return text[..size]
+                .split(|c| b" ;\n\0".contains(c))
+                .any(|t| t == token);
         }
     }
     false
