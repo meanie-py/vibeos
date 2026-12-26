@@ -61,6 +61,7 @@ pub unsafe extern "system" fn VfatChkdsk(
         Verbose != 0,
         CheckOnlyIfDirty != 0,
         ScanDrive != 0,
+        core::ptr::null_mut(),
         ExitStatus,
     )
 }
@@ -69,12 +70,20 @@ pub unsafe extern "system" fn VfatChkdsk(
 /// only if every repair the volume needs loses nothing: clusters of no file become files, a
 /// broken FAT copy is replaced, the free count, the dirty bit. It also leaves alone a volume on
 /// which an earlier repair did not finish. Both are `STATUS_DISK_CORRUPT_ERROR`.
+///
+/// The system volume can't be locked. There fastfat stops writing instead, but only once a first
+/// look has shown that the volume needs a repair and may have it. If `Restart` is TRUE afterwards,
+/// the volume has been written to, whatever the answer: fastfat no longer knows what is on it, the
+/// handle stays open so that nobody verifies it, and the caller must restart the machine at once.
+/// The volume is then either repaired or marked as tried, so this can't happen at every boot.
 #[no_mangle]
 pub unsafe extern "system" fn VfatRepairUnattended(
     DriveRoot: PUNICODE_STRING,
     Callback: PFMIFSCALLBACK,
+    Restart: PBOOLEAN,
     ExitStatus: PULONG,
 ) -> BOOLEAN {
+    *Restart = 0;
     chkdsk(
         DriveRoot,
         Callback,
@@ -82,6 +91,7 @@ pub unsafe extern "system" fn VfatRepairUnattended(
         false,
         false,
         false,
+        Restart,
         ExitStatus,
     )
 }
@@ -100,6 +110,7 @@ unsafe fn chkdsk(
     Verbose: bool,
     CheckOnlyIfDirty: bool,
     ScanDrive: bool,
+    Restart: PBOOLEAN,
     ExitStatus: PULONG,
 ) -> BOOLEAN {
     let Write = Repair != Repair::None;
@@ -121,15 +132,12 @@ unsafe fn chkdsk(
         return 0;
     }
 
+    let mut System = false;
     if Write {
         Status = fs_lock(1);
-        if Status < 0 {
-            if let Some(Report) = Callback {
-                Report(VOLUMEINUSE, 0, core::ptr::null_mut());
-            }
-            fs_close(0);
-            *ExitStatus = Status as ULONG;
-            return 0;
+        System = Status == STATUS_ACCESS_DENIED && !Restart.is_null();
+        if Status < 0 && !System {
+            return in_use(Callback, Status, ExitStatus);
         }
     }
 
@@ -153,22 +161,47 @@ unsafe fn chkdsk(
         DriveRoot,
         Repair,
         ScanDrive,
-        Changed: false,
-        Damaged: false,
-        Refused: false,
-        Written: STATUS_SUCCESS,
+        Act: !System,
+        ..Pass::NONE
     };
-    Status = run_guarded(check, (&raw mut Pass).cast());
-    if Status >= 0 {
-        Status = Pass.Written;
+    Status = Pass.run();
+    if System && Status >= 0 && Pass.Changed && !Pass.Refused {
+        // What fastfat still had to write may change the picture, so everything is read again.
+        Status = fs_stop_writes(1);
+        if Status < 0 {
+            return in_use(Callback, Status, ExitStatus);
+        }
+        Pass.Act = true;
+        Status = Pass.run();
+    }
+    if Status >= 0 && fs_marked() != 0 {
+        // Only what is on the disk counts: the volume is clean once another look finds nothing
+        // but the two bits in its boot sector.
+        let mut Look = Pass {
+            DriveRoot,
+            ..Pass::NONE
+        };
+        Status = Look.run();
+        if Status >= 0 && fs_changed_from(512) != 0 {
+            Status = STATUS_DISK_CORRUPT_ERROR as NTSTATUS;
+        }
+        if Status >= 0 {
+            Status = fs_finish();
+        }
     }
 
-    if Write {
-        // What the file system has cached is older than what was just written.
-        fs_dismount();
-        fs_lock(0);
+    if System && fs_marked() != 0 {
+        *Restart = 1;
+    } else {
+        if System {
+            fs_stop_writes(0);
+        } else if Write {
+            // What the file system has cached is older than what was just written.
+            fs_dismount();
+            fs_lock(0);
+        }
+        fs_close(0);
     }
-    fs_close(0);
 
     if Status < 0 {
         *ExitStatus = Status as ULONG;
@@ -190,14 +223,50 @@ unsafe fn chkdsk(
     1
 }
 
+unsafe fn in_use(Callback: PFMIFSCALLBACK, Status: NTSTATUS, ExitStatus: PULONG) -> BOOLEAN {
+    if let Some(Report) = Callback {
+        Report(VOLUMEINUSE, 0, core::ptr::null_mut());
+    }
+    fs_close(0);
+    *ExitStatus = Status as ULONG;
+    0
+}
+
+/// One look at the whole volume, and what it found.
 struct Pass {
     DriveRoot: PUNICODE_STRING,
     Repair: Repair,
     ScanDrive: bool,
+    /// Whether the repairs are made too.
+    Act: bool,
     Changed: bool,
     Damaged: bool,
     Refused: bool,
     Written: NTSTATUS,
+}
+
+impl Pass {
+    const NONE: Pass = Pass {
+        DriveRoot: core::ptr::null_mut(),
+        Repair: Repair::None,
+        ScanDrive: false,
+        Act: false,
+        Changed: false,
+        Damaged: false,
+        Refused: false,
+        Written: STATUS_SUCCESS,
+    };
+
+    unsafe fn run(&mut self) -> NTSTATUS {
+        fs_forget();
+        (self.Changed, self.Damaged, self.Refused) = (false, false, false);
+        let Status = run_guarded(check, core::ptr::from_mut(self).cast());
+        if Status < 0 {
+            Status
+        } else {
+            self.Written
+        }
+    }
 }
 
 /// The check itself, and the writing. The checker may give up anywhere in here.
@@ -205,7 +274,7 @@ unsafe extern "C" fn check(Context: *mut core::ffi::c_void) {
     let Pass = &mut *Context.cast::<Pass>();
     let mut Volume: DOS_FS = core::mem::zeroed();
     let fs = &raw mut Volume;
-    if Pass.Repair == Repair::None {
+    if !Pass.Act {
         VfatPrint(c"Only checking: the changes named below are not made.\n".as_ptr() as PCHAR);
     }
     read_boot(fs);
@@ -250,7 +319,7 @@ unsafe extern "C" fn check(Context: *mut core::ffi::c_void) {
             Pass.Refused = true;
         }
     }
-    if Pass.Changed && Pass.Repair != Repair::None && !Pass.Refused {
+    if Pass.Changed && Pass.Repair != Repair::None && Pass.Act && !Pass.Refused {
         VfatPrint(c"Performing changes.\n".as_ptr() as PCHAR);
         mark_fat_clean(fs);
         Pass.Written = fs_flush(StateByte);

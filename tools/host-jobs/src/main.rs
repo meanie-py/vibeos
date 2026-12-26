@@ -4,6 +4,7 @@ mod admission;
 mod build_policy;
 mod cache_memory;
 mod grow;
+mod lanes;
 mod memory;
 mod profiles;
 mod steps;
@@ -364,7 +365,7 @@ impl Broker {
             .create_new(true)
             .open(&path)?;
         lock(&file, false)?;
-        let meta=format!("\"pid\":{pid},\"created_ms\":{born},\"job_class\":{},\"kind\":{},\"cwd\":{},\"repo\":{},\"owner_pid\":{},\"launcher_pid\":{},\"run_dir\":{},\"cpu_limit\":{},\"link_limit\":{},\"argv\":[{}]",quote(&class),quote(kind),quote(&env::current_dir()?.to_string_lossy()),quote(&env::var("VIBEOS_JOB_REPO").unwrap_or_default()),quote(&env::var("VIBEOS_JOB_OWNER_PID").unwrap_or_default()),quote(&env::var("VIBEOS_JOB_LAUNCHER_PID").unwrap_or_default()),quote(&env::var("VIBEOS_JOB_RUN").unwrap_or_default()),self.slots,self.links,args.iter().map(|s|quote(&s.to_string_lossy())).collect::<Vec<_>>().join(","));
+        let meta=format!("\"pid\":{pid},\"created_ms\":{born},\"job_class\":{},\"kind\":{},\"cwd\":{},\"repo\":{},\"lane\":{},\"owner_pid\":{},\"launcher_pid\":{},\"run_dir\":{},\"cpu_limit\":{},\"link_limit\":{},\"argv\":[{}]",quote(&class),quote(kind),quote(&env::current_dir()?.to_string_lossy()),quote(&env::var("VIBEOS_JOB_REPO").unwrap_or_default()),quote(&lanes::own()),quote(&env::var("VIBEOS_JOB_OWNER_PID").unwrap_or_default()),quote(&env::var("VIBEOS_JOB_LAUNCHER_PID").unwrap_or_default()),quote(&env::var("VIBEOS_JOB_RUN").unwrap_or_default()),self.slots,self.links,args.iter().map(|s|quote(&s.to_string_lossy())).collect::<Vec<_>>().join(","));
         let meta = format!(
             "{meta},\"memory_kib\":{estimate},\"memory_budget_kib\":{},\"memory_headroom_kib\":{},\"profile\":{}",
             self.memory.budget,
@@ -407,7 +408,7 @@ impl Broker {
             mutex_path: self.root.join("jobs.lock"),
         })
     }
-    fn rows(&self) -> io::Result<Vec<(PathBuf, u64, u8, String, String)>> {
+    fn rows(&self) -> io::Result<Vec<Row>> {
         let mut rows = Vec::new();
         for entry in fs::read_dir(self.root.join("jobs"))? {
             let p = entry?.path();
@@ -577,7 +578,7 @@ impl Broker {
             let key = format!("{kind}_slot");
             let mut free = Vec::new();
             for index in 0..count {
-                let taken = |r: &(PathBuf, u64, u8, String, String)| {
+                let taken = |r: &Row| {
                     if kind == "cpu" {
                         held_slots(&r.4).contains(&index)
                     } else {
@@ -593,6 +594,8 @@ impl Broker {
             Ok(free)
         };
         let growing = growing.and_then(|p| rows.iter().find(|r| r.0 == p)).map(|r| r.4.clone());
+        let mut share = grow::Share::load(&self.root, &rows, now());
+        let mut lanes = lanes::Lanes::of(&rows);
         let mut cpus = free("cpu", max_cpu)?;
         let mut links = free("link", max_link)?;
         let leases = positive("VIBEOS_HOST_CPU_LEASES", self.leases)?;
@@ -658,7 +661,13 @@ impl Broker {
         // (/tmp/vibeos-cli/20261210-131625-pm6otG-build-arm64). Cached keys also make the
         // order immune to any other live state a future key might read.
         let sorted_at = now();
-        rows.sort_by_cached_key(|r| (dispatch_order(&r.4, r.2, r.1, sorted_at), r.0.clone()));
+        let first = lanes::first_of_idle(&rows);
+        rows.sort_by_cached_key(|r| {
+            let rank = if first.contains(&r.0) { 0 } else { r.2 };
+            let key = dispatch_order(&r.4, rank, r.1, sorted_at);
+            // Before `short`, or a lane whose steps are not learned yet waits behind them all.
+            ((key.0, key.1, key.2, key.3, !first.contains(&r.0)), key, r.0.clone())
+        });
         // The first aged ticket memory alone holds back, and what was admitted behind it.
         let mut blocked_head: Option<usize> = None;
         // Whether a wide ticket already holds the free slots it saw (`holds_slots`).
@@ -708,7 +717,19 @@ impl Broker {
         let mut queue: std::collections::VecDeque<_> =
             rows.into_iter().map(|r| (r, None::<PutOff>)).collect();
         let (mut lane_hold, mut draining) = (Vec::new(), false);
-        while let Some(((path, born, rank, kind, body), put_off)) = queue.pop_front() {
+        // Tickets of a lane that already has its share while another lane waits. They are decided
+        // after everybody else's, on what is left, so the limit never idles a slot.
+        let mut over_share = std::collections::VecDeque::new();
+        let mut last = false;
+        loop {
+            let Some(((path, born, rank, kind, body), put_off)) = queue.pop_front() else {
+                if last || over_share.is_empty() {
+                    break;
+                }
+                last = true;
+                queue.append(&mut over_share);
+                continue;
+            };
             if !body.contains("\"state\":\"waiting\"") {
                 continue;
             }
@@ -729,7 +750,7 @@ impl Broker {
                 }
             } else if draining {
                 continue;
-            } else {
+            } else if !last {
                 seen += 1;
             }
             let name = ticket_name(&path);
@@ -738,12 +759,33 @@ impl Broker {
             let link_limit = number(&body, "link_limit").unwrap_or(self.links);
             let requested_w = weight(&body);
             let landing = is_landing(&body);
-            let mut usable: Vec<usize> = cpus
-                .iter()
-                .copied()
-                .filter(|i| *i < cpu_limit)
-                .take(requested_w)
-                .collect();
+            let min_w = number(&body, "cpu_min").unwrap_or(requested_w).clamp(1, requested_w);
+            // What its lane may still take while other lanes wait: `None` is no limit.
+            let allowed = if last || landing || is_nested(&body) {
+                None
+            } else {
+                lanes.room(lanes::of(&body), cpu_limit, if land_present { reserve } else { 0 }, min_w)
+            };
+            if allowed == Some(0) {
+                waits.set(&name, born, "lane_share");
+                over_share.push_back(((path, born, rank, kind, body), None));
+                continue;
+            }
+            // Free slots this ticket leaves to a running job that is still growing.
+            let kept = if share.binds(landing, is_nested(&body), min_w) {
+                share.kept(cpus.len(), |lane, landing| {
+                    let room =
+                        cpu_room(active_cpu, active_lanes, cpu_limit, reserve, landing, land_present);
+                    let hold_back = if land_present { reserve } else { 0 };
+                    let own = lanes.room(lane, cpu_limit, hold_back, 1).filter(|_| !landing);
+                    own.map_or(room, |own| own.min(room))
+                })
+            } else {
+                0
+            };
+            let mut usable: Vec<usize> =
+                cpus.iter().copied().filter(|i| *i < cpu_limit).collect();
+            usable.truncate(usable.len().saturating_sub(kept).min(requested_w));
             if kind == "link" && active_links >= link_limit {
                 *why.entry("link_cap").or_default() += 1;
                 waits.set(&name, born, "link_cap");
@@ -770,7 +812,9 @@ impl Broker {
                     reserve,
                     landing,
                     land_present,
-                );
+                )
+                .saturating_sub(kept)
+                .min(allowed.unwrap_or(usize::MAX));
                 let unfloored = lane_room.min(usable.len());
                 let lane_room = if landing && lane_waiting && !floor_waived {
                     // Of the slots really free: a leaked or foreign lock takes them from the
@@ -783,7 +827,6 @@ impl Broker {
                 };
                 let room = lane_room.min(usable.len());
                 let aged = now().saturating_sub(born) >= aged_ms() && !is_nested(&body);
-                let min_w = number(&body, "cpu_min").unwrap_or(requested_w).clamp(1, requested_w);
                 let width = granted_width(requested_w, min_w, room, aged);
                 let request = admission::requested(&body);
                 let floored =
@@ -823,9 +866,16 @@ impl Broker {
                         aged,
                     )
                     .filter(|_| hold_unclaimed > 0 && fits_memory);
-                    let reason = if let Some(w) = with_hold {
+                    let reason = if last {
+                        "lane_share"
+                    } else if let Some(w) = with_hold {
                         hold_unclaimed -= w.min(hold_unclaimed);
                         "behind_wide_hold"
+                    } else if kept > 0
+                        && granted_width(requested_w, min_w, room + kept, aged).is_some()
+                    {
+                        // The next free slot is a growing job's turn.
+                        "grow_share"
                     } else if floor_waived {
                         // Lane tickets started on the slots it was turned away from.
                         "lane_floor"
@@ -846,7 +896,7 @@ impl Broker {
                     };
                     *why.entry(reason).or_default() += 1;
                     waits.set(&name, born, reason);
-                    if !slot_head && holds_slots(min_w, is_nested(&body), fits_memory) {
+                    if !last && !slot_head && holds_slots(min_w, is_nested(&body), fits_memory) {
                         slot_head = true;
                         usable.truncate(room);
                         held_for_wide = usable.len();
@@ -921,6 +971,7 @@ impl Broker {
                         }
                         // After a put-off ticket come only others like it, which have their own.
                         if !floor_waived
+                            && !last
                             && holds_memory_head(landing, now().saturating_sub(born), drain_after_ms)
                         {
                             blocked_head = Some(weight);
@@ -983,8 +1034,12 @@ impl Broker {
             grant.push('}');
             fs::write(path, grant)?;
             if lend.is_none() {
+                if share.binds(landing, is_nested(&body), 1) {
+                    share.passed_over(w);
+                }
                 active_cpu += w;
                 if !landing {
+                    lanes.started(lanes::of(&body), w);
                     active_lanes += w;
                 }
             }
@@ -1015,21 +1070,34 @@ impl Broker {
             .reap_after
             .store(now() + 1000, Ordering::Release);
         self.wakeup.dispatched(requested);
+        let room_of = |limit: usize, landing: bool| {
+            cpu_room(active_cpu, active_lanes, limit, reserve, landing, land_present)
+        };
+        let kept = share.kept(cpus.len(), |lane, landing| {
+            let limit = self.slots * (leases - held) / leases;
+            let hold_back = if land_present { reserve } else { 0 };
+            let own = lanes.room(lane, limit, hold_back, 1).filter(|_| !landing);
+            own.unwrap_or(usize::MAX).min(room_of(limit, landing))
+        });
         let Some(body) = growing else {
+            share.save(&self.root, kept, 0);
             return Ok(Vec::new());
         };
         let cpu_limit =
             number(&body, "cpu_limit").unwrap_or(self.slots) * (leases - held) / leases;
-        let room = cpu_room(
-            active_cpu,
-            active_lanes,
-            cpu_limit,
-            reserve,
-            is_landing(&body),
-            land_present,
-        );
+        // What is kept for the oldest growing job is not another one's to take.
+        let others = if share.is_for(&body) { 0 } else { kept };
+        let room = room_of(cpu_limit, is_landing(&body)).saturating_sub(others);
         let more = number(&body, "cpu_weight_requested").unwrap_or(0).saturating_sub(weight(&body));
-        Ok(cpus.into_iter().filter(|i| *i < cpu_limit).take(room.min(more)).collect())
+        cpus.truncate(cpus.len() - others);
+        let slots: Vec<usize> =
+            cpus.into_iter().filter(|i| *i < cpu_limit).take(room.min(more)).collect();
+        if share.is_for(&body) {
+            share.save(&self.root, kept.saturating_sub(slots.len()), slots.len());
+        } else {
+            share.save(&self.root, kept, 0);
+        }
+        Ok(slots)
     }
     /// Re-estimate a WAITING ticket from its profile now, at most every
     /// REESTIMATE_INTERVAL, and rewrite its request if that changed. The estimate made at
@@ -1395,6 +1463,8 @@ fn parent_pid(pid: u32) -> Option<u32> {
         .parse()
         .ok()
 }
+/// A ticket in the queue: its file, creation time, rank, kind and body.
+type Row = (PathBuf, u64, u8, String, String);
 fn held_slots(body: &str) -> Vec<usize> {
     numbers(body, "cpu_slots").unwrap_or_else(|| number(body, "cpu_slot").into_iter().collect())
 }
@@ -1722,6 +1792,7 @@ fn run() -> io::Result<i32> {
     let grow = grow && granted < cpus;
     if grow {
         cmd.env("VIBEOS_HOST_JOB_TICKET", &ticket.path);
+        ticket.meta.push_str(&format!(",\"cpu_grows_to\":{cpus}"));
     }
     // Daemons retain inherited descriptors, and any command may start one: a cargo cell edge
     // or a `cargo build` reaches sccache through RUSTC_WRAPPER, and the server it spawns
