@@ -17,7 +17,7 @@ static void SAY(const char *Format, ...)
     va_list args;
     DWORD n;
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
-    int len = lstrlenA(lstrcpyA(line, "[GDIOWN] "));
+    int len = lstrlenA(lstrcpyA(line, sizeof(void *) == 4 ? "[GDIOWN32] " : "[GDIOWN] "));
     va_start(args, Format);
     wvsprintfA(line + len, Format, args);
     va_end(args);
@@ -342,6 +342,34 @@ static void rounding(void)
     DeleteDC(a);
 }
 
+/* Runs the 32-bit build of this test, where the image has one. */
+static void in_32_bits(void)
+{
+    char path[MAX_PATH];
+    STARTUPINFOA si = { sizeof(si) };
+    PROCESS_INFORMATION pi;
+    DWORD code = STILL_ACTIVE;
+
+    if (sizeof(void *) == 4 || !GetWindowsDirectoryA(path, sizeof(path)))
+        return;
+    lstrcpyA(path + 2, "\\gdiown\\gdiown32.exe");
+    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES)
+    {
+        SAY("skip: no 32-bit build in the image\n");
+        return;
+    }
+    if (!CreateProcessA(path, NULL, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
+    {
+        is("start the 32-bit build, last error", GetLastError(), 0);
+        return;
+    }
+    WaitForSingleObject(pi.hProcess, 60000);
+    GetExitCodeProcess(pi.hProcess, &code);
+    is("exit code of the 32-bit build", code, 0);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+}
+
 int main(void)
 {
     bitmaps();
@@ -352,6 +380,7 @@ int main(void)
     colorspaces();
     regions();
     rounding();
+    in_32_bits();
     SAY("done VERDICT=%s (%d of %d checks failed)\n", failures ? "FAIL" : "PASS", failures, checks);
     return failures != 0;
 }
