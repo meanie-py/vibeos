@@ -690,7 +690,8 @@ pub unsafe extern "system" fn HalAllProcessorsStarted() -> BOOLEAN {
     let last = next - 1;
     let ident = (*(&raw const HalpProcessorIdentity)).add(last as usize);
     let mask: usize = 1 << last;
-    if KeQueryActiveProcessors() as usize & mask == 0 && (*ident).ProcessorStarted != 0 {
+    let is_running = KeQueryActiveProcessors() as usize & mask != 0;
+    if !is_running && (*ident).ProcessorStarted != 0 {
         send_init((*ident).LapicId as u64);
         (*ident).ProcessorStarted = 0;
         for set in [
@@ -702,7 +703,7 @@ pub unsafe extern "system" fn HalAllProcessorsStarted() -> BOOLEAN {
     }
     identity_unmap_stub();
 
-    if next >= count {
+    if next >= count && is_running {
         1
     } else {
         DbgPrint(
