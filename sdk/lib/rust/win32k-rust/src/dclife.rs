@@ -441,7 +441,7 @@ pub unsafe extern "system" fn DC_vInitDc(
     (*pdc).dcattr.IcmBrushColor = CLR_INVALID as i32;
     (*pdc).dcattr.IcmPenColor = CLR_INVALID as i32;
     (*pdc).dcattr.pvLIcm = core::ptr::null_mut();
-    (*pdc).dcattr.hColorSpace = core::ptr::null_mut();
+    (*pdc).dcattr.hColorSpace = crate::icm::hStockColorSpace;
     (*pdc).dclevel.pColorSpace = core::ptr::null_mut();
     (*pdc).pClrxFormLnk = core::ptr::null_mut();
 
@@ -646,7 +646,7 @@ pub unsafe extern "system" fn DC_vInitDc(
     (*pdc).dcattr.IcmBrushColor = CLR_INVALID as i32;
     (*pdc).dcattr.IcmPenColor = CLR_INVALID as i32;
     (*pdc).dcattr.pvLIcm = core::ptr::null_mut();
-    (*pdc).dcattr.hColorSpace = core::ptr::null_mut();
+    (*pdc).dcattr.hColorSpace = crate::icm::hStockColorSpace;
     (*pdc).dclevel.pColorSpace = core::ptr::null_mut();
     (*pdc).pClrxFormLnk = core::ptr::null_mut();
 

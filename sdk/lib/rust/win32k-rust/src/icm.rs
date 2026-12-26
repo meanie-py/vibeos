@@ -56,6 +56,18 @@ unsafe extern "C" fn IntGdiCreateColorSpace(
 }
 
 /// The sRGB colour space behind the stock object; null when out of memory.
+/// Copies the description of a colour space; a buffer that is too small gets nothing.
+pub(crate) unsafe fn COLORSPACE_GetObject(pcs: PCOLORSPACE, count: i32, buffer: *mut core::ffi::c_void) -> i32 {
+    let size = core::mem::size_of::<LOGCOLORSPACEW>() as i32;
+    if !buffer.is_null() {
+        if count < size {
+            return 0;
+        }
+        (buffer as *mut LOGCOLORSPACEW).write_unaligned((*pcs).lcsColorSpace);
+    }
+    size
+}
+
 pub(crate) unsafe fn create_stock_color_space() -> HCOLORSPACE {
     const LCS_S_RGB: u32 = u32::from_be_bytes(*b"sRGB");
     let mut lcs: LOGCOLORSPACEEXW = core::mem::zeroed();

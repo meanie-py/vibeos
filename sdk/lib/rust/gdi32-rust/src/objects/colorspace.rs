@@ -3,6 +3,7 @@
 // NEEDS-IMPORT: SetLastError — kernel32 WINAPI; declared extern "system" below.
 
 use win32k_sys::win32k::*;
+use crate::gdihelp::*;
 
 // win32k_sys's FALSE/TRUE are bindgen u32 (#define), but BOOL is i32 — shadow with a
 // BOOL-typed local so `return FALSE` type-checks against the i32 BOOL returns.
@@ -12,34 +13,85 @@ const FALSE: BOOL = 0;
 //    kernel32   VOID WINAPI SetLastError(DWORD) → extern "system"
 extern "system" {
     fn SetLastError(dwErrCode: DWORD);
+    fn RtlUnicodeToMultiByteN(
+        MultiByteString: *mut CHAR,
+        MaxBytesInMultiByteString: ULONG,
+        BytesInMultiByteString: *mut ULONG,
+        UnicodeString: *const WCHAR,
+        BytesInUnicodeString: ULONG,
+    ) -> NTSTATUS;
+}
+
+/// The description of a colour space, or `None` with the last error set.
+unsafe fn log_color_space(hcs: HCOLORSPACE) -> Option<LOGCOLORSPACEW> {
+    let size = core::mem::size_of::<LOGCOLORSPACEW>() as INT;
+    let mut lcs: LOGCOLORSPACEW = core::mem::zeroed();
+    let is_color_space = GDI_HANDLE_GET_TYPE(hcs as HGDIOBJ) as u32 == GDI_OBJECT_TYPE_COLORSPACE as u32;
+    if is_color_space && NtGdiExtGetObjectW(hcs as _, size, core::ptr::addr_of_mut!(lcs) as LPVOID) == size {
+        return Some(lcs);
+    }
+    SetLastError(ERROR_INVALID_PARAMETER);
+    None
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 #[no_mangle]
 pub unsafe extern "system" fn GetLogColorSpaceA(
-    _a0: HCOLORSPACE,
-    _a1: LPLOGCOLORSPACEA,
-    _a2: DWORD,
+    hColorSpace: HCOLORSPACE,
+    lpBuffer: LPLOGCOLORSPACEA,
+    nSize: DWORD,
 ) -> BOOL {
-    // UNIMPLEMENTED;
-    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
-    FALSE
+    if lpBuffer.is_null() || (nSize as usize) < core::mem::size_of::<LOGCOLORSPACEA>() {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return FALSE;
+    }
+    let Some(lcs) = log_color_space(hColorSpace) else {
+        return FALSE;
+    };
+
+    let mut lcsa: LOGCOLORSPACEA = core::mem::zeroed();
+    lcsa.lcsSignature = lcs.lcsSignature;
+    lcsa.lcsVersion = lcs.lcsVersion;
+    lcsa.lcsSize = core::mem::size_of::<LOGCOLORSPACEA>() as DWORD;
+    lcsa.lcsCSType = lcs.lcsCSType;
+    lcsa.lcsIntent = lcs.lcsIntent;
+    lcsa.lcsEndpoints = lcs.lcsEndpoints;
+    lcsa.lcsGammaRed = lcs.lcsGammaRed;
+    lcsa.lcsGammaGreen = lcs.lcsGammaGreen;
+    lcsa.lcsGammaBlue = lcs.lcsGammaBlue;
+    let len = lcs.lcsFilename.iter().position(|&c| c == 0).unwrap_or(lcs.lcsFilename.len());
+    // The last byte stays 0.
+    RtlUnicodeToMultiByteN(
+        lcsa.lcsFilename.as_mut_ptr(),
+        lcsa.lcsFilename.len() as ULONG - 1,
+        core::ptr::null_mut(),
+        lcs.lcsFilename.as_ptr(),
+        (len * core::mem::size_of::<WCHAR>()) as ULONG,
+    );
+    lpBuffer.write_unaligned(lcsa);
+    1
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 #[no_mangle]
 pub unsafe extern "system" fn GetLogColorSpaceW(
-    _a0: HCOLORSPACE,
-    _a1: LPLOGCOLORSPACEW,
-    _a2: DWORD,
+    hColorSpace: HCOLORSPACE,
+    lpBuffer: LPLOGCOLORSPACEW,
+    nSize: DWORD,
 ) -> BOOL {
-    // UNIMPLEMENTED;
-    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
-    FALSE
+    if lpBuffer.is_null() || (nSize as usize) < core::mem::size_of::<LOGCOLORSPACEW>() {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return FALSE;
+    }
+    let Some(lcs) = log_color_space(hColorSpace) else {
+        return FALSE;
+    };
+    lpBuffer.write_unaligned(lcs);
+    1
 }
 
 /*
