@@ -1417,6 +1417,12 @@ pub unsafe extern "system" fn FatMultipleAsync(
 
     IrpSp = IoGetCurrentIrpStackLocation(MasterIrp as *mut _IRP);
     IsAWrite = ((*(IrpSp as *mut _IO_STACK_LOCATION)).MajorFunction == (IRP_MJ_WRITE) as u8) as i32;
+    if IsAWrite != 0 && crate::write_stop::refuses((Vcb).cast(), (MasterIrp).cast()) {
+        FatRaiseStatus(
+            (IrpContext).cast(),
+            crate::write_stop::STATUS_MEDIA_WRITE_PROTECTED,
+        );
+    }
     Length = (*(IrpSp as *mut _IO_STACK_LOCATION)).Parameters.Read.Length;
 
     // _SEH2_TRY { .. } _SEH2_FINALLY { unwind the associated Irps on a raise }
@@ -1612,6 +1618,14 @@ pub unsafe extern "system" fn FatSingleAsync(
     DebugTrace!(0, (Dbg) as i32, b"Lbo           = %08lx\n\0".as_ptr() as *const i8, Lbo);
     DebugTrace!(0, (Dbg) as i32, b"ByteCount     = %08lx\n\0".as_ptr() as *const i8, ByteCount);
     DebugTrace!(0, (Dbg) as i32, b"Irp           = %p\n\0".as_ptr() as *const i8, Irp as *const core::ffi::c_void);
+
+    // Again, as late as possible: the stop may have come since FatCommonWrite looked.
+    if crate::write_stop::refuses_request((IrpContext).cast(), (Vcb).cast(), (Irp).cast()) {
+        FatRaiseStatus(
+            (IrpContext).cast(),
+            crate::write_stop::STATUS_MEDIA_WRITE_PROTECTED,
+        );
+    }
 
     if (*(Vcb as *mut _VCB)).VerifyThread == KeGetCurrentThread() as *mut _ {
         SetFlag!((*(IrpContext as *mut _IRP_CONTEXT)).Flags, IRP_CONTEXT_FLAG_OVERRIDE_VERIFY);
