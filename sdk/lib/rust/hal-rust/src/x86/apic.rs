@@ -110,7 +110,7 @@ const IOAPIC_REDTBL: UCHAR = 0x10;
 const IOAPIC_VER: UCHAR = 0x01;
 
 // MSR + physical addresses.
-const MSR_APIC_BASE: u32 = 0x0000001B;
+pub(super) const MSR_APIC_BASE: u32 = 0x0000001B;
 const IOAPIC_PHYS_BASE: u64 = 0xFEC00000;
 
 // Vector + IRQL constants (apicp.h, _M_AMD64 branch).
@@ -352,7 +352,7 @@ unsafe fn yield_processor() {
 }
 
 #[inline(always)]
-unsafe fn read_msr(msr: u32) -> u64 {
+pub(super) unsafe fn read_msr(msr: u32) -> u64 {
     let lo: u32;
     let hi: u32;
     core::arch::asm!(
@@ -366,7 +366,7 @@ unsafe fn read_msr(msr: u32) -> u64 {
 }
 
 #[inline(always)]
-unsafe fn write_msr(msr: u32, value: u64) {
+pub(super) unsafe fn write_msr(msr: u32, value: u64) {
     let lo = value as u32;
     let hi = (value >> 32) as u32;
     core::arch::asm!(

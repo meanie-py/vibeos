@@ -64,6 +64,9 @@ pub unsafe extern "system" fn HalpInitProcessor(
         if ProcessorNumber == 0 {
             HalpParseApicTables(LoaderBlock);
         }
+        // Not on i386: its native kernel is being retired.
+        #[cfg(all(target_arch = "x86_64", not(feature = "minihal")))]
+        crate::x86::x2apic::leave_x2apic(ProcessorNumber as u32);
         HalpSetupProcessorsTable(ProcessorNumber as u32);
         ApicInitializeLocalApic(ProcessorNumber);
         HalInitializeProfiling();
@@ -84,6 +87,8 @@ pub unsafe extern "C" fn HalpInitPhase0(_LoaderBlock: PLOADER_PARAMETER_BLOCK) {
         // C's DPRINT1 about HAL build type dropped — debug-only print.
 
         HalpPrintApicTables();
+        #[cfg(all(target_arch = "x86_64", not(feature = "minihal")))]
+        crate::x86::x2apic::report(0);
 
         HalpEnableInterruptHandler(
             IDT_INTERNAL,
