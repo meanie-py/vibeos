@@ -908,13 +908,7 @@ pub unsafe extern "C" fn USBSTOR_PdoHandlePnp(
                 }
             }
         }
-        // Diverges from the C, which refuses while the disk is claimed. classpnp claims a disk
-        // when it is added and lets go of it only when it is removed. Somebody who still has
-        // the disk open refuses further up: the volume mounted on it.
-        IRP_MN_QUERY_REMOVE_DEVICE => {
-            Status = STATUS_SUCCESS;
-        }
-        IRP_MN_QUERY_STOP_DEVICE => {
+        IRP_MN_QUERY_REMOVE_DEVICE | IRP_MN_QUERY_STOP_DEVICE => {
             if (*DeviceExtension).Claimed != 0 {
                 Status = STATUS_UNSUCCESSFUL;
                 // DPRINT1("[USBSTOR] Request %x fails because device is still claimed\n", IoStack->MinorFunction);
