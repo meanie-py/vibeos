@@ -221,7 +221,11 @@ unsafe fn DC_vGetPageToDevice_impl(pdc: PDC, pmx: *mut MATRIX) {
         FLOATOBJ_SetLong(core::ptr::addr_of_mut!((*pmx).efM11), 1);
     }
 
-    if szlWindowExt.cy != 0 {
+    // In the isotropic mode, a viewport without a width has no height either.
+    let no_size = (*pdcattr).iMapMode == MM_ISOTROPIC as INT && (*pszlViewPortExt).cx == 0;
+    if no_size {
+        FLOATOBJ_SetLong(core::ptr::addr_of_mut!((*pmx).efM22), 0);
+    } else if szlWindowExt.cy != 0 {
         FLOATOBJ_SetLong(core::ptr::addr_of_mut!((*pmx).efM22), (*pszlViewPortExt).cy);
         FLOATOBJ_DivLong(core::ptr::addr_of_mut!((*pmx).efM22), szlWindowExt.cy);
     } else {
