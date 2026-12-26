@@ -28,26 +28,36 @@ pub mod pool {
         LIVE.load(SeqCst)
     }
 
-    /// Room for the block's size, in front of it.
-    const HEADER: usize = 16;
+    /// In front of every block.
+    #[repr(C, align(16))]
+    struct Before {
+        bytes: usize,
+    }
+
+    fn layout(bytes: usize) -> Layout {
+        Layout::new::<Before>()
+            .extend(Layout::from_size_align(bytes, 16).unwrap())
+            .unwrap()
+            .0
+    }
 
     pub(crate) unsafe fn get(bytes: usize) -> *mut core::ffi::c_void {
         if DRY.load(SeqCst) {
             return core::ptr::null_mut();
         }
         LIVE.fetch_add(1, SeqCst);
-        let all = alloc(Layout::from_size_align(bytes + HEADER, HEADER).unwrap());
-        all.cast::<usize>().write(bytes);
+        let before = alloc(layout(bytes)).cast::<Before>();
+        before.write(Before { bytes });
+        let block = before.add(1).cast::<u8>();
         // Whoever reads before writing gets no zeros.
-        all.add(HEADER).write_bytes(0xA5, bytes);
-        all.add(HEADER).cast()
+        block.write_bytes(0xA5, bytes);
+        block.cast()
     }
 
     pub(crate) unsafe fn put(block: *mut core::ffi::c_void) {
         LIVE.fetch_sub(1, SeqCst);
-        let all = block.cast::<u8>().sub(HEADER);
-        let bytes = all.cast::<usize>().read();
-        dealloc(all, Layout::from_size_align(bytes + HEADER, HEADER).unwrap());
+        let before = block.cast::<Before>().sub(1);
+        dealloc(before.cast(), layout((*before).bytes));
     }
 }
 
