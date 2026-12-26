@@ -78,15 +78,8 @@ pub fn unit_dirs(release: &Path) -> Vec<(String, PathBuf)> {
 pub fn units(release: &Path) -> std::io::Result<Vec<Unit>> {
     let register = release.join(".fingerprint");
     let old = match fs::read_dir(&register) {
-        // Beside a target dir's triples lies the file CACHEDIR.TAG.
-        Err(e)
-            if matches!(
-                e.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-            ) =>
-        {
-            vec![]
-        }
+        // Beside a target dir's triples lies the file CACHEDIR.TAG: no profile in it.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound || !release.is_dir() => vec![],
         Err(e) => {
             return Err(std::io::Error::new(
                 e.kind(),
