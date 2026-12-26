@@ -3419,6 +3419,13 @@ pub unsafe extern "system" fn CreateProcessWithLogonW(
 
     if Response.dwError != ERROR_SUCCESS {
         SetLastError(Response.dwError);
+    } else if !lpProcessInformation.is_null() {
+        // The C drops these: the caller read its own uninitialised structure, and the handles
+        // that the service put into this process stayed open.
+        (*lpProcessInformation).hProcess = Response.hProcess as HANDLE;
+        (*lpProcessInformation).hThread = Response.hThread as HANDLE;
+        (*lpProcessInformation).dwProcessId = Response.dwProcessId;
+        (*lpProcessInformation).dwThreadId = Response.dwThreadId;
     }
 
     (Response.dwError == ERROR_SUCCESS) as BOOL
