@@ -147,8 +147,9 @@ pub unsafe extern "C" fn coff_process_info(msc_dbg: *const msc_debug_info) -> BO
     let mut ret: BOOL = FALSE;
     let mut addr: ULONG64 = 0;
 
-    assert!(core::mem::size_of::<IMAGE_SYMBOL>() == IMAGE_SIZEOF_SYMBOL as usize);
-    assert!(core::mem::size_of::<IMAGE_LINENUMBER>() == IMAGE_SIZEOF_LINENUMBER as usize);
+    const _: () = assert!(core::mem::size_of::<IMAGE_SYMBOL>() == IMAGE_SIZEOF_SYMBOL as usize);
+    const _: () =
+        assert!(core::mem::size_of::<IMAGE_LINENUMBER>() == IMAGE_SIZEOF_LINENUMBER as usize);
 
     coff_files.files = core::ptr::null_mut();
     coff_files.nfiles_alloc = 0;
