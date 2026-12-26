@@ -267,6 +267,28 @@ def test_a_round_with_no_guest_serial_is_not_a_lost_boot():
     assert flakes.conformance_signatures({"shape": "L:no-guest-serial"}) == ["L:no-guest-serial"]
 
 
+def test_the_first_test_takes_the_guest_as_it_is(monkeypatch):
+    from types import SimpleNamespace
+    from typing import Any
+
+    from tests.qemu import conftest
+
+    for name in ("VIBEOS_QEMU_RR", "VIBEOS_QEMU_USB_STICK_KEEP"):
+        monkeypatch.delenv(name, raising=False)
+    loads: list[str] = []
+    vm: Any = SimpleNamespace(
+        ready_unused=True,
+        no_ready_snapshot=False,
+        _nvme_enabled=lambda: False,
+        restore_snapshot=loads.append,
+    )
+    conftest.rewind_to_ready(vm)
+    assert loads == []
+    conftest.rewind_to_ready(vm)
+    conftest.rewind_to_ready(vm)
+    assert loads == ["ready", "ready"]
+
+
 def test_every_gated_boot_path_launches_through_the_retry(tmp_path):
     from pathlib import Path
 

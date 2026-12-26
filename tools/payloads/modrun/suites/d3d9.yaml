@@ -46,9 +46,8 @@ cases:
     args: gl
     expect: ['renderer gl', 'create device hr=00000000', 'r triangle readback hr=00000000', 'probe done']
     timeout: 900
-  # Only the out-of-range stage. The C indexes texture_states[8] unchecked and returns the
-  # neighbouring slot; the Rust rejects the stage and leaves the value alone. (Before that fix
-  # the Rust panicked here: index out of bounds, len 8, index 8.)
+  # A stage past the last one. Windows 11 takes it for the last stage, for reading and for
+  # writing, and so do we (measured 2026-12-25, winref run 20261225-101630-fZYAUv).
   - id: device-invalid
     variants:
       c: '%SystemRoot%\bin\modrun\gl_c\d3d9_c.exe'
@@ -57,6 +56,6 @@ cases:
     expect: ['renderer gl', 'create device hr=00000000', 'probe done']
     timeout: 600
     diverge:
-    - why: "the C reads texture_states[8], past the state block; the Rust rejects stage 8"
-      c: '^tss 8\.'
-      rust: '^tss 8\.\d+ hr=00000000 v=deadbeef$'
+    - why: 'the Rust takes a stage past the last one for the last one, as Windows 11 does'
+      c: '^tss (8|set 9)'
+      rust: '^tss (8\.\d+ hr=00000000 v=[0-9a-f]+|8 is 7: 1|set 9 reads 7 from 7)$'

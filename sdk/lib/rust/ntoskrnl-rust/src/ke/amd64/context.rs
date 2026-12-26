@@ -46,6 +46,35 @@ extern "system" {
     static MmHighestUserAddress: *mut core::ffi::c_void;
 }
 
+/// The MXCSR bits this processor defines, as FXSAVE reports them (0 there means 0xFFBF: every bit
+/// but DAZ).
+fn mxcsr_mask() -> ULONG {
+    use core::sync::atomic::{AtomicU32, Ordering};
+    const MASK_OFFSET: usize = 28;
+    static MASK: AtomicU32 = AtomicU32::new(0);
+
+    #[repr(C, align(16))]
+    struct FxImage([u8; 512]);
+
+    let known = MASK.load(Ordering::Relaxed);
+    if known != 0 {
+        return known;
+    }
+    let mut image = FxImage([0; 512]);
+    // SAFETY: FXSAVE writes 512 bytes to a 16-byte aligned buffer and changes no register.
+    unsafe {
+        core::arch::asm!("fxsave [{}]", in(reg) image.0.as_mut_ptr(), options(nostack, preserves_flags));
+    }
+    let mut field = [0u8; 4];
+    field.copy_from_slice(&image.0[MASK_OFFSET..MASK_OFFSET + 4]);
+    let mask = match u32::from_ne_bytes(field) {
+        0 => 0xFFBF,
+        mask => mask,
+    };
+    MASK.store(mask, Ordering::Relaxed);
+    mask
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn KeContextToTrapFrame(
     Context: PCONTEXT,
@@ -85,7 +114,7 @@ pub unsafe extern "system" fn KeContextToTrapFrame(
     }
 
     if ContextFlags & CONTEXT_FLOATING_POINT != 0 {
-        (*TrapFrame).MxCsr = (*Context).MxCsr;
+        (*TrapFrame).MxCsr = (*Context).MxCsr & mxcsr_mask();
         (*TrapFrame).Xmm0 = (*Context).__bindgen_anon_1.__bindgen_anon_1.Xmm0;
         (*TrapFrame).Xmm1 = (*Context).__bindgen_anon_1.__bindgen_anon_1.Xmm1;
         (*TrapFrame).Xmm2 = (*Context).__bindgen_anon_1.__bindgen_anon_1.Xmm2;
