@@ -500,13 +500,15 @@ static DWORD WINAPI pump(LPVOID param)
  * another. Opt-in, for suites that create files relative to it: the i386 media
  * boots from a CDFS image, so X:\ (bindir and %TEMP% included) refuses every
  * write with ERROR_ACCESS_DENIED, and such a suite reports its own environment
- * as failures. TEMP/TMP follow it (below). The regular apitest sweep stages no such file -- its suites may
- * read testdata relative to bindir.
+ * as failures. TEMP/TMP follow it (below).
  *
  * A second line `stage` also copies each suite exe into that directory (clearing
  * the ReadOnly attribute CopyFile carries over from CDFS -- Windows does the same)
  * and runs the copy, for suites that reopen argv[0] for writing: kernel32's
  * version test patches its own PE header in copies of itself.
+ *
+ * A second line `helpers` copies what lies beside the suites (testdata\, helper programs,
+ * manifests) into that directory: some suites look for these relative to it.
  *
  * The first line may be `@scratch`: the boot's writable scratch directory, which is
  * not the same place on every arch. x86 boots get an IDE temp disk as C: (C:\TEMP);
@@ -521,11 +523,51 @@ static DWORD WINAPI pump(LPVOID param)
 static char g_child_cwd[MAX_PATH];
 static BOOL g_stage_exe;
 
+/* Copy the files of from\sub to to\sub, but not the suites and the sweep's own lists: a suite finds
+ * its helpers beside it or in the working directory, as when that was bindir. */
+static void copy_helpers(const char *from, const char *to, const char *sub, int *copied, int *failed)
+{
+    char src[MAX_PATH], dst[MAX_PATH];
+    WIN32_FIND_DATAA fd;
+    HANDLE find;
+
+    _snprintf(src, sizeof(src), "%s%s\\*", from, sub);
+    _snprintf(dst, sizeof(dst), "%s%s", to, sub);
+    CreateDirectoryA(dst, NULL);
+    find = FindFirstFileA(src, &fd);
+    if (find == INVALID_HANDLE_VALUE)
+        return;
+    do
+    {
+        size_t n = strlen(fd.cFileName);
+
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            continue;
+        if (!sub[0] && ((n > 12 && !_stricmp(fd.cFileName + n - 12, "_apitest.exe")) ||
+                        !_strnicmp(fd.cFileName, "apitest-", 8)))
+            continue;
+        _snprintf(src, sizeof(src), "%s%s\\%s", from, sub, fd.cFileName);
+        _snprintf(dst, sizeof(dst), "%s%s\\%s", to, sub, fd.cFileName);
+        SetFileAttributesA(dst, FILE_ATTRIBUTE_NORMAL);
+        /* CopyFile carries ReadOnly over from CDFS. */
+        if (CopyFileA(src, dst, FALSE) && SetFileAttributesA(dst, FILE_ATTRIBUTE_NORMAL))
+            ++*copied;
+        else
+        {
+            ++*failed;
+            emit("[APITEST-SWEEP] helper NOT COPIED %s err=%lu\n", src, GetLastError());
+        }
+    } while (FindNextFileA(find, &fd));
+    FindClose(find);
+}
+
 static void load_child_cwd(const char *bindir)
 {
     char path[MAX_PATH];
     FILE *f;
     size_t n;
+    int copied = 0, failed = 0;
+    BOOL helpers = FALSE;
 
     lstrcpynA(g_child_cwd, bindir, sizeof(g_child_cwd));
     _snprintf(path, sizeof(path), "%s\\apitest-cwd.txt", bindir);
@@ -538,8 +580,11 @@ static void load_child_cwd(const char *bindir)
         n = strlen(g_child_cwd);
         while (n && (g_child_cwd[n - 1] == '\n' || g_child_cwd[n - 1] == '\r' || g_child_cwd[n - 1] == ' '))
             g_child_cwd[--n] = 0;
-        if (fgets(opt, sizeof(opt), f) && !strncmp(opt, "stage", 5))
-            g_stage_exe = TRUE;
+        if (fgets(opt, sizeof(opt), f))
+        {
+            g_stage_exe = !strncmp(opt, "stage", 5);
+            helpers = !strncmp(opt, "helpers", 7);
+        }
     }
     fclose(f);
     if (!strcmp(g_child_cwd, "@scratch"))
@@ -556,6 +601,11 @@ static void load_child_cwd(const char *bindir)
     SetEnvironmentVariableA("TEMP", g_child_cwd);
     SetEnvironmentVariableA("TMP", g_child_cwd);
     emit("[APITEST-SWEEP] child cwd=TEMP=%s%s\n", g_child_cwd, g_stage_exe ? " (exe staged)" : "");
+    if (!helpers)
+        return;
+    copy_helpers(bindir, g_child_cwd, "", &copied, &failed);
+    copy_helpers(bindir, g_child_cwd, "\\testdata", &copied, &failed);
+    emit("[APITEST-SWEEP] helpers copied: %d, failed: %d\n", copied, failed);
 }
 
 /* How long the last run_child took, for the exit lines, and how long the child had been silent
