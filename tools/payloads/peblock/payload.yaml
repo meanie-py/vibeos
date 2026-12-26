@@ -1,0 +1,20 @@
+# peblock — path calls must give the PEB lock back; if one keeps it, every other thread of the program waits
+# for good as soon as it needs a path, the environment or a DLL. 64 and 32 bit.
+#   tools/payloads/peblock/build.sh amd64
+#   VIBEOS_PAYLOAD=peblock ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload peblock --payload-only
+name: peblock
+description: file calls with relative paths give the PEB lock back
+arches: [amd64, arm64]
+build_hint: "tools/payloads/peblock/build.sh {arch}"
+binaries:
+  - src: tools/payloads/peblock/peblock-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/peblock.exe
+  - src: tools/payloads/peblock/peblock-i386.exe
+    root: image
+    dest: peblock/peblock32.exe
+test:
+  launch_marker: "[PEBLOCK] done"
+  pass_marker: "[PEBLOCK] PASS"
+  launch_drain_secs: 600
