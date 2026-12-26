@@ -214,7 +214,8 @@ bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ di
   by XFS reflink, then dates your sources by content and builds only what differs. It took
   210 s to a usable build where a cold one takes over 100 min. Each integrator landing
   publishes a fresh i386 snapshot (`land --direct`, stage `seed:i386`). `--seed` refuses when
-  the build dir already exists, there's no snapshot, the snapshot's commit isn't behind
+  the build dir already exists (unless another stable rustc made all of it: then the seed
+  removes that output for every arch, i386 has to be seeded first), there's no snapshot, the snapshot's commit isn't behind
   HEAD, the toolchain differs, or store archives it needs were collected; then build
   normally. amd64 and arm64 have no published snapshot yet, so build those normally.
 - **After merging master, build warm** (plain `build --arch X`). Don't delete a build dir
