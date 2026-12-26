@@ -17,10 +17,10 @@
 [TLSPROBE] LoadLibrary ok
 [TLSPROBE] tls callbacks run at load: 1
 [TLSPROBE] after refusal  seed=42 zeros_clean=1 after_set=43
-[TLSPROBE] pile: 150 loads, 0 bad; threads 0 wrong; FLS callbacks 0 wrong
-[TLSPROBE] pile with kills: 150 loads, 0 bad; threads 0 wrong; FLS callbacks 0 wrong
+[TLSPROBE] pile: 150 loads, 0 bad; threads 0 wrong, 0 not started; FLS callbacks 0 wrong, upper slot 0 wrong
+[TLSPROBE] pile with kills: 150 loads, 0 bad; threads 0 wrong, 0 not started; FLS callbacks 0 wrong, upper slot 0 wrong
 [TLSPROBE] churn: loads over 20, 0 bad; threads over 20, 0 wrong; DLL gone
-[TLSPROBE] churn: FLS callbacks over 20, 0 wrong; killed none
+[TLSPROBE] churn: FLS callbacks over 20, 0 wrong, upper slot 0 wrong; killed none; 0 threads not started
 [TLSPROBE] churn with kills: loads over 20, 0 bad; threads over 20, 0 wrong; DLL gone
-[TLSPROBE] churn with kills: FLS callbacks over 20, 0 wrong; killed 40
+[TLSPROBE] churn with kills: FLS callbacks over 20, 0 wrong, upper slot 0 wrong; killed 40; 0 threads not started
 [TLSPROBE] done
