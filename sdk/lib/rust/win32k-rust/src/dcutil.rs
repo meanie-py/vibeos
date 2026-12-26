@@ -1325,14 +1325,8 @@ pub unsafe extern "C" fn TranslateCOLORREF(pdc: PDC, crColor: COLORREF) -> u32 {
         crColor = PALETTE_ulGetRGBColorFromIndex(ppalDC, index);
     }
     else if (crColor & 0x02000000) != 0 {
-        if (*pdc).dclevel.hpal != (*(*(&raw const StockObjects)).as_ptr().add(DEFAULT_PALETTE as usize)) as _ {
-            ppalDC = (*pdc).dclevel.ppal;
-            index = PALETTE_ulGetNearestIndex(ppalDC, crColor & 0xFFFFFF);
-            crColor = PALETTE_ulGetRGBColorFromIndex(ppalDC, index);
-        }
-        else {
-            crColor = crColor & 0x00FFFFFF;
-        }
+        // PALETTERGB: the DC's palette plays no part.
+        crColor &= 0x00FFFFFF;
     }
     else if (crColor & 0x10FF0000) == 0x10FF0000 {
         if ((*(*psurfDC).ppal).flFlags & PAL_INDEXED) != 0 {
@@ -1343,7 +1337,8 @@ pub unsafe extern "C" fn TranslateCOLORREF(pdc: PDC, crColor: COLORREF) -> u32 {
             return index;
         }
         else {
-            crColor = crColor & 0x00FFFFFF;
+            // DIBINDEX without a colour table is black.
+            crColor = 0;
         }
     }
     else {
