@@ -125,6 +125,7 @@ pub mod safe_probe_deref;
 pub mod doc_sections;
 pub mod orphan_modules;
 pub mod pack_drift;
+pub mod typedef_align;
 pub mod comment_named_literals;
 pub mod const_vs_clang;
 pub mod struct_vs_clang;
@@ -1077,6 +1078,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // shifted every BPB field. Baseline: freeldr's PNP_DOCK_INFO and ACPI_BIOS_DATA, whose
         // field offsets are identical either way (only trailing padding differs).
         Box::new(pack_drift::PackDrift),
+        // A typedef the C aligns (`typedef __ALIGNED(16) struct _FOO`) whose Rust type has no such
+        // `repr(align)`: bindgen drops it. EX_PUSH_LOCK_WAIT_BLOCK, and the 32-bit hang of its
+        // user-mode sibling (2026-12-25).
+        Box::new(typedef_align::TypedefAlign),
         // A hand-written prelude `const` (outside the port's generated blocks) whose value is not
         // what the module's own C compiles to, asked of clang under the TU's real compile command
         // on every built arch, modulo the declared width. The facts seal and `port macros` only

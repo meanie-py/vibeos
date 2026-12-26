@@ -230,6 +230,11 @@ def _pin(args, repo: Path) -> int:
     return 0
 
 
+def note_dirs(repo: Path) -> list[Path]:
+    """Where a run that is named stays: the docs, and what the lanes write down."""
+    return [repo / "docs", Path.home() / "vibeos-rust-staging"]
+
+
 def _runs(args, repo: Path) -> int:
     """`--runs`: drop CLI run dirs past the retention window. Like --trim it needs no quiet
     fleet and no pinned owner: the plan (tools/vibeos-build/src/run_retention.rs) keeps every
@@ -242,6 +247,7 @@ def _runs(args, repo: Path) -> int:
                 "root": str(artifacts.ARTIFACT_ROOT),
                 "now": _num(time.time()),
                 "max_age_days": _num(getattr(args, "max_age_days", None)),
+                "named_in": [str(d) for d in note_dirs(repo)],
             },
         )
     except native.NativeError as exc:

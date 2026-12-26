@@ -351,7 +351,8 @@ fn start_trial(root: &Path, repo: &Path, label: &str, a: &Value, args: &Value) -
     Ok((t, traced, env.into_iter().map(|(k, v)| (k, crate::tooling_trace::short(&v))).collect()))
 }
 
-/// A pytest run's `--basetemp` folder, removed when dropped. Some tests copy a source tree and make
+/// A check's own temp folder: its TMPDIR, and a pytest run's `--basetemp`. Removed when dropped.
+/// Tests of ours that forget theirs left ~50,000 folders in /tmp by 2026-12-25. Some tests copy a source tree and make
 /// the copy read-only, and a plain removal stops at the first such folder and says nothing: 1,668
 /// folders of 18 GB were left in /tmp that way (2026-12-23).
 ///
@@ -369,6 +370,12 @@ impl BaseTemp {
     }
     fn run(&self) -> PathBuf {
         self.dir.as_ref().expect("closed only by value").path().join("run")
+    }
+    /// The check's TMPDIR. A short name: tests make sockets below it, whose paths end at 107 bytes.
+    fn tmp(&self) -> Result<PathBuf> {
+        let tmp = self.dir.as_ref().expect("closed only by value").path().join("t");
+        std::fs::create_dir_all(&tmp)?;
+        Ok(tmp)
     }
     /// Removes it, or says why that failed.
     fn close(mut self) -> std::io::Result<()> {
@@ -417,7 +424,7 @@ fn remove(t: tempfile::TempDir) -> std::io::Result<()> {
 }
 /// Gives the owner access to every folder under `dir`. Links are left alone, not followed: tests
 /// make some that point outside.
-fn writable(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn writable(dir: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let mode = std::fs::symlink_metadata(dir)?.permissions().mode();
     if mode & 0o700 != 0o700 {
@@ -432,39 +439,50 @@ fn writable(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-pub fn check(repo: &Path, a: &Value) -> Result<Value> {
+/// What `check` runs for the planned check `a`, and the temp folder made for it.
+fn prepared(repo: &Path, a: &Value) -> Result<(Value, Option<BaseTemp>)> {
     let label = s(a, "label", "");
     let mut cmd = a["cmd"].clone();
-    let temp = if label.starts_with("pytest:") {
-        let t = BaseTemp::new()?;
+    // A traced check keeps its environment: the receipt it may be skipped on holds its TMPDIR.
+    let temp = if crate::tooling_trace::traced(label) { None } else { Some(BaseTemp::new()?) };
+    if let Some(t) = temp.as_ref().filter(|_| label.starts_with("pytest:")) {
         cmd.as_array_mut()
             .ok_or("invalid tooling argv")?
             .extend([json!("--basetemp"), json!(t.run())]);
-        Some(t)
-    } else {
-        None
-    };
+    }
     let mut args = a.clone();
     args["argv"] = cmd;
     args["repo"] = json!(repo);
     args["cwd"] = a.get("cwd").cloned().unwrap_or(json!(repo));
     args["stage"] = json!(label);
-    if let Some(pp) = a["env_pp"].as_str() {
+    let pp = a["env_pp"].as_str();
+    if pp.is_some() || temp.is_some() {
         let mut env: BTreeMap<String, String> = serde_json::from_value(
             a.get("environment")
                 .cloned()
                 .unwrap_or_else(|| json!(std::env::vars().collect::<BTreeMap<_, _>>())),
         )?;
-        env.insert(
-            "PYTHONPATH".into(),
-            format!(
-                "{}:{}",
-                repo.join(pp).display(),
-                repo.join("tools/pytest_plugins").display()
-            ),
-        );
+        if let Some(pp) = pp {
+            env.insert(
+                "PYTHONPATH".into(),
+                format!(
+                    "{}:{}",
+                    repo.join(pp).display(),
+                    repo.join("tools/pytest_plugins").display()
+                ),
+            );
+        }
+        if let Some(t) = &temp {
+            env.insert("TMPDIR".into(), t.tmp()?.display().to_string());
+        }
         args["env"] = json!(env);
     }
+    Ok((args, temp))
+}
+
+pub fn check(repo: &Path, a: &Value) -> Result<Value> {
+    let label = s(a, "label", "");
+    let (mut args, temp) = prepared(repo, a)?;
     // The check runs traced, unless this lane may skip it on a receipt (tooling_trace.rs).
     // A fault of the trial's own never fails the check: it is said in the output instead.
     let mut trial = None;
@@ -1026,6 +1044,35 @@ mod trial_tests {
         let gone = BaseTemp::new().unwrap();
         std::fs::remove_dir_all(gone.run().parent().unwrap()).unwrap();
         assert!(gone.close().is_err());
+    }
+
+    /// What a check leaves in its temp folder goes with it, whatever kind of check it is.
+    #[test]
+    fn a_check_has_a_temp_folder_of_its_own_that_goes_with_it() {
+        let t = tempfile::tempdir().unwrap();
+        let said = t.path().join("said");
+        let script = "mkdir -p \"$TMPDIR/left\" && chmod 555 \"$TMPDIR/left\" && printf '%s %s' \"$TMPDIR\" \"$KEPT\" > \"$0\"";
+        let run = |label: &str| {
+            let a = json!({"label":label,"cmd":["sh","-c",script,said],
+                "environment":{"PATH":std::env::var("PATH").unwrap(),"KEPT":"yes","TMPDIR":t.path()}});
+            let (args, temp) = prepared(t.path(), &a).unwrap();
+            let env = if args["env"].is_null() { &a["environment"] } else { &args["env"] };
+            let argv: Vec<String> = serde_json::from_value(args["argv"].clone()).unwrap();
+            let env: BTreeMap<String, String> = serde_json::from_value(env.clone()).unwrap();
+            let ran = std::process::Command::new(&argv[0]).args(&argv[1..]).env_clear().envs(env).status();
+            assert!(ran.unwrap().success());
+            if let Some(temp) = temp {
+                temp.close().unwrap();
+            }
+            let text = std::fs::read_to_string(&said).unwrap();
+            let (tmp, kept) = text.split_once(' ').unwrap();
+            assert_eq!(kept, "yes", "it keeps the rest of its environment");
+            PathBuf::from(tmp)
+        };
+        let own = run("rust:some-tests");
+        assert!(own != t.path() && !own.exists() && !own.parent().unwrap().exists(), "{own:?}");
+        // The one check whose receipt holds its environment.
+        assert_eq!(run("pyright:tools/rustconv/rustconv"), t.path());
     }
 
     /// This test's binary run again, with a folder like the one a test leaves, and then killed.
