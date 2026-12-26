@@ -1809,12 +1809,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   5, or 3 where the folder isn't on the CD. This is so with and without a logon (livehive payload,
   20261223-221154-58EKEu and 221707-PY7K22). Settings in the registry do work for the session. arm64
   is not affected: it runs from a RAM disk that can be written, and all three folders work there
-  (224957-rbfizG). Windows PE runs from a writable RAM disk too, so its TEMP works. An option, not a
+  (224957-rbfizG). The URL cache fails for the same reason: its folders (INetCache, History,
+  INetCookies) are in the profile, and creating a file or folder in them gives error 5 (probe on the
+  live desktop, 2026-12-26, image of `20261226-014010-4TPSqt`). So `wininet_winetest urlcache` fails from
+  `CreateUrlCacheEntry` on, later checks read the buffer that call didn't fill, and urlmon logs "Could not
+  get cache file". Windows PE runs from a writable RAM disk too, so its TEMP works. An option, not a
   decision: a small RAM disk only for TEMP and the user's profile. It would take its whole size from
   memory on every live boot (32 MB, say; what programs need has not been measured). **Owner:** rpi-bringup.
   **Plan:** this entry. **Next:** measure what Explorer, a browser and two installers write, then send
   control-plane a short design for the RAM disk and its size. **Done when:** livehive creates a file in
-  `%TEMP%` and `%APPDATA%` on the amd64 live CD.
+  `%TEMP%` and `%APPDATA%` on the amd64 live CD, and `CreateUrlCacheEntry` succeeds there.
 - **A deleted desktop's heap is never freed (OPEN, filed 2026-12-22 by rpi-bringup).** Desktops are
   deleted since `win32k-desktop-delete`, but `IntFreeDesktopHeap` (win32k `desktop.rs`) is a stub, as
   in the C ("Disable until unmapping works in mm"), so each one leaks its session view and section.
@@ -2150,16 +2154,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   Suspect: GC deciding a lease's holder is alive (pid reuse, or the kill not yet reaped) at a
   grace of 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
   **Owner:** none. **Plan:** this entry. **Next:** loop the test under load and log the lease holder's pid state when GC runs. **Done when:** the cause is fixed and the test passes a loaded loop.
-- **wininet urlcache reads garbage entry fields, Rust AND pre-flip C (OPEN, found 2026-12-10).**
-  Wine's urlcache subtest fails urlcache.c:405/409/433 (and sometimes 438) on both halves of
-  the wininet pair, with values that change run to run on the SAME binary. The C half reported
-  type 0x08, then 0x02; ExemptDelta 3, then 7143533; headers size 1246056. So it is an
-  uninitialised read in logic both share, not a translation bug. The C is
-  `dll/win32/wininet/urlcache.c`; the Rust is wininet-rust urlcache.rs. Runs (amd64):
-  `20261210-183407-lj1n4y` and `20261212-000805-tasrUs` (C), `20261210-182322-MlK6zh`
-  (Rust). Start from how the test's entry is created (CommitUrlCacheEntry) and which fields
-  the cache file never writes.
-  **Owner:** none. **Plan:** this entry. **Next:** trace which entry fields `CommitUrlCacheEntry` never writes. **Done when:** urlcache.c:405/409/433/438 pass, or give the same values on every run.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
@@ -2396,26 +2390,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     (`ExpRealTimeIsUniversal`), and QEMU's x86 CMOS holds UTC. So 21:38 EST shows as 2:38 AM.
     Picking a zone at setup, or letting the Date/Time panel stick, is what would fix it.
   **Owner:** none. **Plan:** this entry. **Next:** make a VibeOS `.ico` for `boot/bootdata/icon.ico` and a banner for the install dialog. **Done when:** the live CD's X: icon and "Installing devices" dialog show VibeOS art.
-- **i386 + amd64 URL cache: CreateUrlCacheEntry/CommitUrlCacheEntry fail ERROR_ACCESS_DENIED
-  (OPEN, found 2026-12-08 by ieflip).** In `wininet_winetest urlcache` on i386, urlcache.c:419 `CommitUrlCacheEntry
-  failed with error 5`, then GetUrlCacheEntryInfo (:423/:427) fails 5 too. Every later check
-  reads a buffer the failed calls never filled, and the test process access-violates
-  formatting a garbage `lpszFileExtension` (:449) or later (:74). Identical with Rust wininet
-  (`20261208-151801-BK7tKk-smoke-i386`) and the genuine C wininet oracle
-  (`20261208-131843-s9egCl-smoke-i386`), so it is not the port. arm64 OK: Rust urlcache
-  389/0/0. amd64 fails too, from the FIRST call (urlcache.c:380 `CreateUrlCacheEntry failed with
-  error 5`), identically under Rust (`20261208-203641-v8sm9D-smoke-amd64`) and C
-  (`20261208-210504-uucoZD-smoke-amd64`); the C urlmon there also logs "Could not get cache file"
-  and fails url.c:1937 and protocol.c:3237 `CreateUrlCacheEntryA failed: 5`. Downstream: urlmon's i386 `url` subtest logs "Could not get cache file" and its
-  ProtocolStream_Seek returns E_FAIL (url.c:1937/1938/1943,
-  `20261208-141350-CQym83-smoke-i386`). Hypothesis, UNVERIFIED and WEAKENED: the `http` subtest,
-  which runs just before and is TIMEOUT-killed on i386 (not on arm64), leaves index.dat or the
-  cache mutex/mapping held. On amd64 `http` ends by itself (NO-END, not killed) and the cache
-  still fails, so a kill is not required; the arch split (arm64 works, x86 both fail) points
-  at something x86-specific under the cache's file/mapping/mutex calls. Cheap discriminator: run the `urlcache` subtest alone, without
-  `http` before it. If it passes, chase handle cleanup on process termination; if it still
-  fails 5, chase the cache's CreateFile/CreateFileMapping/mutex calls on i386.
-  **Owner:** upstream-sync. **Plan:** this entry. **Next:** run the `urlcache` subtest alone on amd64, without `http` before it. **Done when:** `CreateUrlCacheEntry` and `CommitUrlCacheEntry` succeed there on i386 and amd64.
 - **Every process that ends keeps a few pages** (found 2026-12-23 by CRT with the `nothread`
   payload, and by research before that). 2 pages per process on amd64: 400 per 200
   processes. Ordinary processes lose the same: 376 to 400
