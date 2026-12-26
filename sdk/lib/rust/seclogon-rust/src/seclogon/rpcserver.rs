@@ -100,7 +100,13 @@ pub unsafe extern "system" fn SeclCreateProcessWithLogonW(
             core::mem::size_of::<PROFILEINFOW>(),
         );
 
-        /* Logon */
+        /* Logon, on behalf of the caller: the new token records whose session asked for it.
+        The C logs on as this service. */
+        dwError = RpcImpersonateClient(hBinding) as ULONG;
+        if dwError != ERROR_SUCCESS as ULONG {
+            WARN!("RpcImpersonateClient() failed with Error %lu\n", dwError);
+            break 'done;
+        }
         rc = LogonUser(
             (*pRequest).Username as LPWSTR,
             (*pRequest).Domain as LPWSTR,
@@ -109,8 +115,15 @@ pub unsafe extern "system" fn SeclCreateProcessWithLogonW(
             LOGON32_PROVIDER_DEFAULT as DWORD,
             core::ptr::addr_of_mut!(hToken),
         );
+        let logon_error = GetLastError() as ULONG;
+        let reverted = RpcRevertToSelf() as ULONG;
+        if reverted != ERROR_SUCCESS as ULONG {
+            dwError = reverted;
+            WARN!("RpcRevertToSelf() failed with Error %lu\n", dwError);
+            break 'done;
+        }
         if rc == FALSE as BOOL {
-            dwError = GetLastError() as ULONG;
+            dwError = logon_error;
             WARN!("LogonUser() failed with Error %lu\n", dwError);
             break 'done;
         }

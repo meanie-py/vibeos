@@ -39,7 +39,50 @@ pub static AdvapiTokenSourceName: [CHAR; 9] = [b'A' as CHAR, b'd' as CHAR, b'v' 
 pub static mut LsaHandle: HANDLE = core::ptr::null_mut();
 pub static mut AuthenticationPackage: ULONG = 0;
 
+/// Connects to lsass as this process even if the thread impersonates: the connection is kept for every
+/// later caller, and the impersonated user may not be allowed to make it. Whom a logon is asked for on
+/// behalf of goes with each request, not with the connection. The C connects as whoever comes first.
 unsafe fn OpenLogonLsaHandle() -> NTSTATUS {
+    let current_thread = -2isize as HANDLE;
+    let mut impersonated: HANDLE = core::ptr::null_mut();
+    let mut none: HANDLE = core::ptr::null_mut();
+    let size = core::mem::size_of::<HANDLE>() as ULONG;
+
+    let mut status = NtOpenThreadToken(
+        current_thread,
+        TOKEN_IMPERSONATE as ACCESS_MASK,
+        1,
+        &mut impersonated,
+    );
+    if status == STATUS_NO_TOKEN {
+        return ConnectLogonLsaHandle();
+    }
+    if !NT_SUCCESS(status) {
+        return status;
+    }
+    status = NtSetInformationThread(
+        current_thread,
+        ThreadImpersonationToken,
+        &raw mut none as PVOID,
+        size,
+    );
+    if NT_SUCCESS(status) {
+        status = ConnectLogonLsaHandle();
+        let restored = NtSetInformationThread(
+            current_thread,
+            ThreadImpersonationToken,
+            &raw mut impersonated as PVOID,
+            size,
+        );
+        if !NT_SUCCESS(restored) {
+            status = restored;
+        }
+    }
+    NtClose(impersonated);
+    status
+}
+
+unsafe fn ConnectLogonLsaHandle() -> NTSTATUS {
     let mut LogonProcessName: LSA_STRING = core::mem::zeroed();
     let mut PackageName: LSA_STRING = core::mem::zeroed();
     let mut SecurityMode: LSA_OPERATIONAL_MODE = 0;

@@ -7,6 +7,7 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <winioctl.h>
+#include <tlhelp32.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -183,16 +184,40 @@ static int cached_count(int from, int to)
 }
 
 static volatile LONG cache_stop;
+static HANDLE borrowed; /* winlogon's token, where the user has no SeTcbPrivilege */
 
 static DWORD WINAPI cache_user(void *arg)
 {
     int n = 0;
+    if (borrowed) SetThreadToken(NULL, borrowed);
     while (!cache_stop)
     {
         if (arg) NtApphelpCacheControl(CACHE_READ, NULL);
         else { cached(CACHE_UPDATE, n % 40); cached(CACHE_REMOVE, (n + 20) % 40); n++; }
     }
     return 0;
+}
+
+/* An administrator does not hold SeTcbPrivilege, but may act with winlogon's token, which does. The
+ * token goes to this thread and to cache_user's. NULL if any step is refused. */
+static HANDLE system_token(void)
+{
+    PROCESSENTRY32 entry = { sizeof(entry) };
+    HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0), process = NULL, token, copy = NULL;
+    BOOL more;
+
+    for (more = Process32First(list, &entry); more && !process; more = Process32Next(list, &entry))
+        if (!lstrcmpiA(entry.szExeFile, "winlogon.exe"))
+            process = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, entry.th32ProcessID);
+    CloseHandle(list);
+    if (!process) return NULL;
+    if (OpenProcessToken(process, TOKEN_DUPLICATE | TOKEN_QUERY, &token))
+    {
+        DuplicateTokenEx(token, TOKEN_ALL_ACCESS, NULL, SecurityImpersonation, TokenImpersonation, &copy);
+        CloseHandle(token);
+    }
+    CloseHandle(process);
+    return copy;
 }
 
 static BOOL running_as_system(void)
@@ -221,15 +246,16 @@ static void compatibility_cache(void)
     check("compatibility cache, no such service", (ULONG)NtApphelpCacheControl(6, NULL), 0xC000000D);
     if (sizeof(void *) == 4) return; /* the rest passes a structure: once, from the 64-bit program */
 
-    /* Changing the cache takes SeTcbPrivilege, which SYSTEM has and an administrator does not:
-     * payload.yaml boots once more without a logon for this part. SYSTEM without it is a failure. */
+    /* Changing the cache takes SeTcbPrivilege, which SYSTEM has and an administrator does not. */
     ULONG status = RtlAdjustPrivilege(7 /* SeTcbPrivilege */, TRUE, FALSE, &was);
     if (status == 0xC0000061 && !running_as_system()) {
-        DbgPrint(TAG "%s INFO compatibility cache, changes: NOT RUN as this user, only in the boot without a logon\n", BITS);
-        return;
+        check("compatibility cache, a change without the privilege", cached(CACHE_UPDATE, 1), 0xC0000022);
+        borrowed = system_token();
+        check("compatibility cache, winlogon's token for this thread", borrowed && SetThreadToken(NULL, borrowed), 1);
+        status = RtlAdjustPrivilege(7, TRUE, TRUE, &was);
     }
     check("compatibility cache, SeTcbPrivilege", status, 0);
-    if (status) return;
+    if (status) { RevertToSelf(); return; }
     /* The shutdown before this boot saved number 9999, if this disk has run the program before. */
     DbgPrint(TAG "%s INFO compatibility cache, entry from an earlier boot: %s\n",
              BITS, cached(CACHE_LOOKUP, 9999) ? "none" : "found");
@@ -257,6 +283,7 @@ static void compatibility_cache(void)
     NtApphelpCacheControl(CACHE_FLUSH, NULL);
     check("flushed after that", cached_count(0, CACHE_MAX + 10), 0);
     check("one entry for the next boot", cached(CACHE_UPDATE, 9999), 0);
+    RevertToSelf();
 }
 
 /* ---- partition tables, on the empty disk the harness adds ---- */

@@ -1834,10 +1834,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   is not affected: it runs from a RAM disk that can be written, and all three folders work there
   (224957-rbfizG). Windows PE runs from a writable RAM disk too, so its TEMP works. An option, not a
   decision: a small RAM disk only for TEMP and the user's profile. It would take its whole size from
-  memory on every live boot (32 MB, say; what programs need has not been measured). **Owner:** rpi-bringup.
-  **Plan:** this entry. **Next:** measure what Explorer, a browser and two installers write, then send
-  control-plane a short design for the RAM disk and its size. **Done when:** livehive creates a file in
-  `%TEMP%` and `%APPDATA%` on the amd64 live CD.
+  memory on every live boot (32 MB, say; what programs need has not been measured). The user's own
+  profile folder needs the same place: until then the logged-on user works in `X:\Users\Default`.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** measure what Explorer, a browser and two
+  installers write, then send control-plane a short design for the RAM disk and its size. **Done when:**
+  livehive creates a file in `%TEMP%` and `%APPDATA%` on the amd64 live CD.
 - **A deleted desktop's heap is never freed (OPEN, filed 2026-12-22 by rpi-bringup).** Desktops are
   deleted since `win32k-desktop-delete`, but `IntFreeDesktopHeap` (win32k `desktop.rs`) is a stub, as
   in the C ("Disable until unmapping works in mm"), so each one leaks its session view and section.
@@ -1878,6 +1879,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   too; if it does, only the sweep is wrong. **Decision (user, 2026-12-23):** the live CD logs
   Administrator on by default, as a step towards more correct behaviour. The boot option
   `/NOLOGON` (`VIBEOS_QEMU_NOLOGON=1`) keeps the way without a logon, for debugging an early boot.
+  The user's folder is `X:\Users\Default` on purpose: a read-only CD has no room for a copy of the profile.
   **Owner:** rpi-bringup. **Plan:** this entry. As Administrator the children on another desktop
   fail 4 checks, not 42 (`20261224-083015-E5ZhnG`). **Next:** find out which 4, and whether Windows
   sends a SYSTEM process to the service station here. **Done when:** the child passes, or each of
@@ -2302,12 +2304,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (2026-07-26)", where SP was 80 KB below StackLimit. The run is pinned; a copy with the matching
   kernel is in `~/vibeos-rust-staging/arm64-mmmdl-0a/`. **Owner:** smp-bringup. **Plan:** this entry.
   **Done when:** the cause is fixed, or explained by a fix that has landed.
-- **Generic access to a token means something else than on Windows (OPEN, 2026-12-25, rpi-bringup).** Windows 11
-  26300 maps a token's read, write and execute to 0x2001A, 0x201E0 and 0x20005 (`NtQueryObject`, all types);
-  `SepTokenMapping` in `se-rust/src/token.rs` has 0x20008, 0x200E0 and 0x20000, as the C had. An access list
-  written with generic rights therefore grants less here. **Owner:** rpi-bringup. **Plan:** its own change after
-  the logon default, with a test that compares every object type's mapping with Windows. **Done when:** that
-  test passes on amd64 and arm64 and every other difference it shows is fixed or explained.
 - **usbstorm fails on amd64-bios with two CPUs (OPEN, seen 2026-12-25, rpi-bringup).** Eight threads read
   two USB disks at full load for 8 minutes. One run each at 757a9e94f35, on a busy host:
   - Nobody logged on (`20261225-120211-jyNDMq`): all eight readers are even up to t=247 s. The report
@@ -2368,14 +2364,29 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   CPU for too long; then see whether a limit on completions per DPC, or letting threads run while DPCs are still
   queued, is needed at all. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
   logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s.
+- **Generic access to other object types may differ from Windows (OPEN, 2026-12-25, rpi-bringup).** For tokens
+  it did: Windows 11 26300 maps a token's read, write and execute to 0x2001A, 0x201E0 and 0x20005
+  (`NtQueryObject`, all types), and `SepTokenMapping` has the same values since the `tokenrights` payload,
+  which checks them. **Owner:** rpi-bringup. **Plan:** compare every object type's mapping with Windows
+  and list the differences before any is changed. **Done when:** a test makes that comparison on amd64 and
+  arm64, and every difference is fixed or explained.
+- **A token's origin (FIXED, 2026-12-25, rpi-bringup).** The query for a token's origin returned the token's own
+  logon session. It now returns the session that asked for the logon, as on Windows 11; the Secondary Logon
+  service asks on behalf of its caller. Found on the way: `CreateProcessWithLogonW` never returned the new
+  process's handles and ids. The C has both.
+  The `tokenrights` payload passes with and without a logon (`20261225-221228-iMU9Yx`), and on Windows 11 as
+  an administrator (`20261225-151814-cHDXkL`). **Open:** run there as SYSTEM, a child process of an ordinary
+  user can't start another one with `CreateProcessWithLogonW` (error 127). That isn't understood yet, so
+  that part has only our result.
 - **usbstorm still has to be compared with a user logged on (OPEN, 2026-12-25, rpi-bringup).** The other five of
   the six payloads left over from the logon default ran as Administrator: fatprobe, waveprobe and fgswitch
   pass both ways, chrome's differences are the two chrome entries below, and hostapps ended all 43
   steps with exit code 0 (`20261225-150611-2jIgZf`; its FAIL was the harness, which took six silent CMake
-  steps for ones that never ran, fixed with `silent_steps`). usbstorm fails with and without a logon
-  (`20261225-120211-gsUW5D`, `20261225-120211-jyNDMq`). **Owner:** rpi-bringup. **Plan:** this entry. **Next:** two pairs
-  of usbstorm runs on a quiet machine (`--arch amd64-bios --smp 2`). **Done when:** they show whether the
-  logon changes its result.
+  steps for ones that never ran, fixed with `silent_steps`). usbstorm fails with and without a logon,
+  on a busy host (`20261225-120211-gsUW5D`, `20261225-120211-jyNDMq`) and with no other lane building
+  (`20261225-193859-NCgdHV`, `20261225-192558-F7TAne`), so the logon is not the cause. smp-bringup found two
+  faults, one in the kernel's timers and one in usbport, and lands the fixes. **Owner:** smp-bringup. **Plan:** this
+  entry. **Next:** land them. **Done when:** usbstorm passes on them with and without a logon.
 - **Thirteen modrun cases that fail on master with no entry of their own (OPEN, found 2026-12-24,
   rpi-bringup).** Seen while the live CD's logon default was compared, so none depends on it: they fail
   the same with and without a logon. Runs: amd64 `20261224-052241-syV0hg` and `20261224-054152-mnWTxr`,
@@ -2777,6 +2788,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the letter n and stores nothing. The formatter is `cnt-rust`'s `streamout`, which the kernel, HAL,
   boot loader and many drivers also link, so check their use first. **Done when:** `ntdll_apitest
   sprintf` finishes and `crtvalue` grades ntdll's `%n`.
+- **Five apitests end early here and finish on Windows 11 (OPEN, filed 2026-12-25 by rpi-bringup).**
+  `kernel32_apitest SystemFirmware`, `ntdll_apitest NtQueryVolumeInformationFile` and `user32_apitest
+  LoadImageGCC` end with 0xC0000005; `setupapi_apitest SetupDiInstallClassExA` and
+  `SetupInstallServicesFromInfSectionEx` end with exit code 3. The same with and without a logon (amd64
+  `20261225-112220-KosOFv`, `20261225-112220-W8GhPU`; Windows 11 `20261225-112223-3fgNOb`). No cause has been
+  looked for. `_vsnprintf`, `_vsnwprintf` and `sprintf` end early too; the entry above covers them.
+  **Owner:** none. **Plan:** this entry. **Done when:** all five run to their end.
 - **ntdll exports that programs import and we lack (OPEN, filed 2026-12-22 by the CRT lane).** The
   import tables of about 37,000 installed Windows program files and 9,500 of Windows 11's own were
   compared with our export lists. 641 missing names, besides the C runtime's, have an importer;

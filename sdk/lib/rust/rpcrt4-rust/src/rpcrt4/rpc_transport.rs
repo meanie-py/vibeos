@@ -1713,12 +1713,13 @@ unsafe extern "C" fn rpcrt4_conn_np_impersonate_client(conn: *mut RpcConnection)
     ret = ImpersonateNamedPipeClient((*npc).pipe);
     if ret == 0 {
         let error: DWORD = GetLastError();
-        WARN!("ImpersonateNamedPipeClient failed with error %lu\n", error);
+        ERR!("ImpersonateNamedPipeClient failed with error %lu\n", error);
         match error {
             ERROR_CANNOT_IMPERSONATE => {
                 return (RPC_S_NO_CONTEXT_AVAILABLE) as RPC_STATUS;
             }
-            _ => {}
+            // The C returns success here; report the failure.
+            _ => return error as RPC_STATUS,
         }
     }
     return RPC_S_OK;

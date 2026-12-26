@@ -406,7 +406,7 @@ unsafe fn LsapCreateDatabaseObjects() -> NTSTATUS {
     Status
 }
 
-unsafe fn LsapUpdateDatabase() -> i32 {
+fn LsapUpdateDatabase() -> i32 {
     STATUS_SUCCESS
 }
 
