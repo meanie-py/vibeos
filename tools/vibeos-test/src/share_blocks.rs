@@ -171,7 +171,7 @@ fn walk(
 }
 
 /// Where `f` lies on the disk, and how many of its bytes there other files use too; None when part of it is not there yet or it has no plain blocks.
-fn layout(f: &File) -> Option<(Layout, u64)> {
+pub(crate) fn layout(f: &File) -> Option<(Layout, u64)> {
     const FS_IOC_FIEMAP: u64 = 0xC020_660B;
     // Unknown, delayed, encoded, encrypted, not aligned, inline, tail, unwritten.
     const ODD: u32 = 0x2 | 0x4 | 0x8 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800;
@@ -927,6 +927,26 @@ mod tests {
         let (_, log) = round(last + 1);
         assert!(log.lines().count() == 1 && log.contains("/a1") && log.contains("/a2"), "{log}");
         assert_eq!(round(0).1.lines().count(), 2);
+
+        // A new copy that carries an old date, as cp -p and rsync leave it, is new all the same.
+        let last = ["a1", "a2", "b1", "b2"].map(changed).into_iter().max().unwrap();
+        while std::fs::metadata(at("b3")).is_err() || changed("b3") <= last {
+            write(&at("b3"), &vec![2; 50_000]);
+            File::open(at("b3")).unwrap().set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1000)).unwrap();
+        }
+        let (_, log) = round(last + 1);
+        assert!(log.lines().count() == 1 && log.contains("/b3"), "{log}");
+
+        // Sharing leaves ctime alone, so a round does not make its own files new, and the next one
+        // can start where this one began: nothing written meanwhile is missed.
+        let before = ["a1", "a2", "b1", "b2", "b3"].map(changed);
+        let o = Options { skip: &[], min: 1, threads: 1, apply: Some(&|| None), log: None, memory: None, since: None };
+        let r = run(&[t.path().to_owned()], o).unwrap();
+        if r.shared == 0 {
+            eprintln!("no shared blocks on {}: ctime after sharing not tested", t.path().display());
+            return;
+        }
+        assert_eq!(["a1", "a2", "b1", "b2", "b3"].map(changed), before);
     }
 
     #[test]
