@@ -123,6 +123,17 @@ fn cmake_off_forced() -> bool {
     env::var_os("VIBEOS_FORCE_CMAKE_OFF").is_some()
 }
 
+/// The xdk headers that native-hpp generates below sdk/include, (template, out-relative):
+/// sdk/include/xdk/CMakeLists.txt.
+const XDK_HEADERS: &[(&str, &str)] = &[
+    ("winnt.template.h", "psdk/winnt.h"),
+    ("ntdef.template.h", "psdk/ntdef.h"),
+    ("devioctl.template.h", "psdk/devioctl.h"),
+    ("wdm.template.h", "ddk/wdm.h"),
+    ("ntddk.template.h", "ddk/ntddk.h"),
+    ("ntifs.template.h", "ddk/ntifs.h"),
+];
+
 /// Append one command line to this package's trace file (if tracing is on).
 fn trace_command(cmd: &Command) {
     let dir = match env::var_os("VIBEOS_LINK_TRACE") {
@@ -3057,16 +3068,7 @@ impl Linker {
     fn generate_xdk_headers_into(&self, out: &Path) {
         let hpp = self.compile_host_tool("sdk/tools/hpp/hpp.c", "native-hpp");
         let xdk_src = self.repo_root.join("sdk/include/xdk");
-        // (template, out-relative) — mirrors sdk/include/xdk/CMakeLists.txt.
-        const HEADERS: &[(&str, &str)] = &[
-            ("winnt.template.h", "psdk/winnt.h"),
-            ("ntdef.template.h", "psdk/ntdef.h"),
-            ("devioctl.template.h", "psdk/devioctl.h"),
-            ("wdm.template.h", "ddk/wdm.h"),
-            ("ntddk.template.h", "ddk/ntddk.h"),
-            ("ntifs.template.h", "ddk/ntifs.h"),
-        ];
-        for (tmpl, rel) in HEADERS {
+        for (tmpl, rel) in XDK_HEADERS {
             let dst = out.join(rel);
             std::fs::create_dir_all(dst.parent().unwrap()).expect("mkdir xdk-gen");
             // Write to a temp path then atomically rename into place: a later

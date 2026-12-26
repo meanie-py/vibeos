@@ -12,7 +12,7 @@
 //! commands and refuses a command it cannot rebuild token for token, so the `.res` is
 //! byte-identical to the one cmake compiled.
 
-use super::{native_deps, rc_inputs, trace_command, Linker};
+use super::{native_deps, rc_inputs, trace_command, Linker, XDK_HEADERS};
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -205,11 +205,8 @@ impl Linker {
         }
         inputs.sort();
         inputs.dedup();
-        for input in inputs {
-            println!(
-                "cargo:rerun-if-changed={}",
-                staged_source(&input, &root).display()
-            );
+        for input in inputs.iter().filter_map(|i| recorded_input(i, &root)) {
+            println!("cargo:rerun-if-changed={}", input.display());
         }
         dst
     }
@@ -223,17 +220,29 @@ const STAGED_HEADERS: &[&str] = &[
     REVISION_H,
 ];
 
-/// The original of a header staged below OUT_DIR: the copy is new in every run, and the cell
-/// cache does not look at a cell's own output directory.
-fn staged_source(input: &Path, root: &Path) -> PathBuf {
-    match input.strip_prefix(root) {
-        Ok(rel)
-            if root.ends_with("cmake-off-build")
-                && STAGED_HEADERS.iter().any(|h| rel == Path::new(h)) =>
-        {
-            PathBuf::from(env::var_os("VIBEOS_GEN_DIR").expect("staged from VIBEOS_GEN_DIR"))
-                .join(rel)
-        }
-        _ => input.to_path_buf(),
+/// The input to record for a file that windres read. Without a build tree the headers lie below
+/// OUT_DIR, new in every run, and the cell cache does not look there: a staged one stands for
+/// its original, and an xdk one is left to its templates, which `generate_xdk_headers_into`
+/// records.
+fn recorded_input(input: &Path, root: &Path) -> Option<PathBuf> {
+    if !root.ends_with("cmake-off-build") {
+        return Some(input.to_path_buf());
     }
+    let Ok(rel) = input.strip_prefix(root) else {
+        return Some(input.to_path_buf());
+    };
+    if STAGED_HEADERS.iter().any(|h| rel == Path::new(h)) {
+        let gen = env::var_os("VIBEOS_GEN_DIR").expect("staged from VIBEOS_GEN_DIR");
+        return Some(PathBuf::from(gen).join(rel));
+    }
+    let xdk = rel
+        .strip_prefix("sdk/include")
+        .is_ok_and(|r| XDK_HEADERS.iter().any(|(_, h)| r == Path::new(h)));
+    if !xdk {
+        panic!(
+            "{} is generated, and its source is not known here",
+            input.display()
+        );
+    }
+    None
 }

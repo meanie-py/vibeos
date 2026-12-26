@@ -27,7 +27,12 @@ pub fn statement_files(verbose: &str) -> Result<Vec<&str>, String> {
         let Some((kind, rest)) = line.split_once(" (") else {
             continue;
         };
-        if kind.is_empty() || !kind.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        // Indented lines are parts of a dialog or a menu; a kind of several words still counts.
+        if !kind.starts_with(|c: char| c.is_ascii_alphanumeric())
+            || !kind
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b' ')
+        {
             continue;
         }
         if IN_SCRIPT.contains(&kind) {
@@ -124,6 +129,7 @@ mod tests {
     fn a_report_that_cannot_be_read_is_an_error() {
         for report in [
             "Font (1): \"a.fnt\"\n",
+            "Message Table (1): \"a.bin\"\n",
             "Icon (1)\n",
             "Icon (1): \n",
             "Icon (1): \"\"\n",
