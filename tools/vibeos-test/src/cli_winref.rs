@@ -317,6 +317,8 @@ struct VmOpts {
     irqchip: String,
     accel: String,
     show: bool,
+    net: bool,
+    sound: bool,
 }
 
 impl VmOpts {
@@ -329,6 +331,8 @@ impl VmOpts {
             irqchip: or("irqchip", "on"),
             accel: or("accel", "tcg"),
             show: args["show"] == true,
+            net: args["net"] == true,
+            sound: args["sound"] == true,
         }
     }
 }
@@ -441,7 +445,7 @@ fn boot(
         "uid": uid, "code": win_path(&p.code)?, "vars": win_path(vars_fd)?,
         "disk": win_path(disk)?, "cds": cds, "qmp_port": qmp_port, "console_port": console.port,
         "cpus": vm.cpus, "mem": vm.mem, "cpu": vm.cpu, "irqchip": vm.irqchip, "accel": vm.accel,
-        "show": vm.show, "no_reboot": b.no_reboot,
+        "show": vm.show, "no_reboot": b.no_reboot, "net": vm.net, "sound": vm.sound,
     }))?)?;
     // stdout and stderr share one pipe, drained as it fills (Python read it only at exit).
     let mut fds = [0 as libc::c_int; 2];
