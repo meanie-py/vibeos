@@ -1517,6 +1517,13 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **The arm64 kernel has no stack probe (2026-12-25, CRT; no failure known).** Its `__chkstk`
+  (`ntoskrnl-rust/src/ke/arm64/kiinit.rs`) is an empty function, so a frame over a page is not touched
+  page by page and can step over a guard page; two or three functions of the linked kernel call it, under Rust 1.92
+  as under 1.100, whose own probe the linker does not take there. The kernel also doesn't export the
+  name on arm64 (`ntoskrnl.spec` says x86_64 only); whether Windows' arm64 kernel does is not
+  measured. Look that up first, then use the real probe and boot it.
+
 - **0x1A `MmDeleteRmap mapping-not-in-list` again, with 0x19, 0x0A, 0x1E and 0x26 (REOPENED 2026-12-23,
   one cause fixed, smp-bringup).** `PspDeleteProcess` tested CreateReported where the C tests
   HasAddressSpace, so a process that never ran a thread was freed with its pages, reverse-map
