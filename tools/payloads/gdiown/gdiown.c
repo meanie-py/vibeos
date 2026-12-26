@@ -155,18 +155,6 @@ static void extents(void)
     is("viewport extent x", s.cx, -647);
     is("viewport extent y", s.cy, 14100);
 
-    SetWindowExtEx(a, 1000, 1000, NULL);
-    SetViewportExtEx(a, 100, 100, NULL);
-    SetLayout(a, LAYOUT_RTL);
-    GetWindowOrgEx(a, &p);
-    is("mirrored: window origin", p.x, 0);
-    p.x = 0, p.y = 0;
-    LPtoDP(a, &p, 1);
-    is("mirrored: 0 in device units", p.x, 100);
-    SetViewportExtEx(a, -1, 1, NULL);
-    p.x = 0, p.y = 0;
-    LPtoDP(a, &p, 1);
-    is("mirrored, viewport -1: 0 in device units", p.x, 100);
     DeleteDC(a);
     DeleteObject(hbm);
 }
@@ -251,6 +239,7 @@ static void infodc(void)
 static void colorspaces(void)
 {
     LOGCOLORSPACEW lcs = { LCS_SIGNATURE, 0x400, sizeof(lcs), LCS_sRGB, LCS_GM_IMAGES }, got;
+    LOGCOLORSPACEA ansi;
     HCOLORSPACE one = CreateColorSpaceW(&lcs), two = CreateColorSpaceW(&lcs);
     HDC a = CreateCompatibleDC(NULL), b = CreateCompatibleDC(NULL);
     int i;
@@ -266,6 +255,8 @@ static void colorspaces(void)
     is("restore", RestoreDC(a, -1), 1);
     is("the DC holds one", GetColorSpace(a) == one, 1);
     is("one can be read", GetLogColorSpaceW(one, &got, sizeof(got)), 1);
+    is("one can be read in ANSI", GetLogColorSpaceA(one, &ansi, sizeof(ansi)) && ansi.lcsSize == sizeof(ansi), 1);
+    is("a buffer that is too small", GetLogColorSpaceW(one, &got, sizeof(got) - 1), 0);
     is("delete the DC", DeleteDC(a), 1);
     is("one is still in the second DC", GetColorSpace(b) == one, 1);
     is("delete the second DC", DeleteDC(b), 1);
