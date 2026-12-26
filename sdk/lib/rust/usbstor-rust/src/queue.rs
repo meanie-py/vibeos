@@ -112,11 +112,17 @@ pub unsafe extern "C" fn USBSTOR_QueueInitialize(mut FDODeviceExtension: PFDO_DE
     );
 }
 
+/// The FDO whose queue a request is in. IoCancelIrp hands a cancel routine the device object of
+/// the request's current stack location, which is the disk's PDO; the queue, its count and the
+/// hold are the FDO's. Diverges from the C, which takes the argument for the FDO.
+unsafe fn fdo_of(Irp: PIRP) -> PDEVICE_OBJECT {
+    let Pdo = (*IoGetCurrentIrpStackLocation(Irp)).DeviceObject;
+    (*((*Pdo).DeviceExtension as PPDO_DEVICE_EXTENSION)).LowerDeviceObject
+}
+
 #[no_mangle]
-pub unsafe extern "system" fn USBSTOR_CancelIo(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-) {
+pub unsafe extern "system" fn USBSTOR_CancelIo(_DeviceObject: PDEVICE_OBJECT, Irp: PIRP) {
+    let DeviceObject = fdo_of(Irp);
     let mut FDODeviceExtension: PFDO_DEVICE_EXTENSION;
 
     FDODeviceExtension = (*DeviceObject).DeviceExtension as PFDO_DEVICE_EXTENSION;
@@ -164,7 +170,8 @@ pub unsafe extern "system" fn USBSTOR_CancelIo(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn USBSTOR_Cancel(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) {
+pub unsafe extern "system" fn USBSTOR_Cancel(_DeviceObject: PDEVICE_OBJECT, Irp: PIRP) {
+    let DeviceObject = fdo_of(Irp);
     let mut FDODeviceExtension: PFDO_DEVICE_EXTENSION;
 
     FDODeviceExtension = (*DeviceObject).DeviceExtension as PFDO_DEVICE_EXTENSION;
