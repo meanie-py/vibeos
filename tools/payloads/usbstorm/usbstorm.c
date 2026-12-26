@@ -16,7 +16,8 @@
  *
  * A pass is the guest surviving DURATION_MS with zero read errors, reads on every disk, and no
  * Sleep(1000) or single read over LATE_MS; a failure is a read error, a starved disk or
- * thread, a late timer or read, or a bugcheck (0xD0B1E being the race itself).
+ * thread, a late timer or read, or a bugcheck (0xD0B1E being the race itself). A disk that
+ * stops altogether keeps the payload from ending (STOPPED_MS).
  */
 #include <windows.h>
 #include <winioctl.h>
@@ -36,6 +37,11 @@ ULONG __cdecl DbgPrint(const char *Format, ...);
  * at the kernel; do not raise it to get a pass. */
 #define LATE_MS 5000
 
+/* A disk that delivers nothing for this long has stopped, as opposed to being slow: on 2026-12-25
+ * one stood still from t=309 s to the end while the other went on. The payload then never
+ * ends, so the harness reaches its time limit and saves the guest's memory in that state. */
+#define STOPPED_MS 60000
+
 #define MAX_DISKS 4
 #define MIN_DISKS 2
 
@@ -54,6 +60,7 @@ static int ndisks;
 /* Per thread: reads, and the CPU it last ran a read on. A disk that falls behind is only
  * evidence about the disk if its threads are not all on one CPU. */
 static volatile LONG thread_reads[THREADS + 1], thread_cpu[THREADS + 1];
+static DWORD thread_tid[THREADS + 1];
 /* Tick count at which a thread's current read began, 0 between reads: a read that has not come
  * back yet is in no maximum, and the one that never does is the one to report. */
 static volatile LONG read_since[THREADS + 1];
@@ -115,6 +122,44 @@ static void note_pending_reads(void)
         if (since)
             note_max(&disks[disk_of(t)].max_ms, (LONG)(GetTickCount() - (DWORD)since));
     }
+}
+
+/* Called every second. Returns nonzero once a disk has stopped, and from then on. */
+static int watch_disks(DWORD start)
+{
+    static struct {
+        LONG reads;
+        DWORD since;
+        int stopped;
+    } seen[MAX_DISKS];
+    static int any;
+    DWORD now = GetTickCount();
+
+    for (int d = 0; d < ndisks; d++) {
+        LONG n = disks[d].reads;
+        if (n != seen[d].reads || !seen[d].since) {
+            if (seen[d].stopped)
+                SAY("t=%lus disk %d MOVES AGAIN after %lu s\n", (now - start) / 1000, d,
+                    (now - seen[d].since) / 1000);
+            seen[d].reads = n;
+            seen[d].since = now ? now : 1;
+            seen[d].stopped = 0;
+        } else if (!seen[d].stopped && now - seen[d].since >= STOPPED_MS) {
+            SAY("t=%lus disk %d STOPPED: no read came back for %lu s, %ld reads; not ending, so "
+                "that the harness saves the memory\n", (now - start) / 1000, d,
+                (now - seen[d].since) / 1000, n);
+            for (ULONG t = 1; t <= THREADS; t++)
+                if (disk_of(t) == d) {
+                    LONG begun = read_since[t];
+                    SAY("  thread %lu: tid %lu, %ld reads, last on cpu %ld, current read %ld ms\n", t,
+                        thread_tid[t], thread_reads[t], thread_cpu[t],
+                        begun ? (LONG)(now - (DWORD)begun) : 0);
+                }
+            seen[d].stopped = 1;
+            any = 1;
+        }
+    }
+    return any;
 }
 
 /* The target, and why: the rig attaches livecd.iso as `-drive format=raw` behind a
@@ -247,12 +292,14 @@ int main(void)
     say_cpu_split(ntqsi, si.dwNumberOfProcessors); /* baseline, prints the boot-to-now split */
     start = GetTickCount();
     for (int i = 0; i < THREADS; i++)
-        th[i] = CreateThread(NULL, 0, reader, (LPVOID)(ULONG_PTR)(i + 1), 0, NULL);
-    while (GetTickCount() - start < DURATION_MS) {
+        th[i] = CreateThread(NULL, 0, reader, (LPVOID)(ULONG_PTR)(i + 1), 0,
+                             &thread_tid[i + 1]);
+    while (GetTickCount() - start < DURATION_MS || watch_disks(start)) {
         QueryPerformanceCounter(&q0);
         Sleep(1000);
         QueryPerformanceCounter(&q1);
         note_max(&max_sleep, (LONG)((q1.QuadPart - q0.QuadPart) * 1000 / qpf.QuadPart));
+        watch_disks(start);
         if (GetTickCount() - start >= next) {
             SAY("t=%lus reads=%ld MiB=%I64d errors=%ld per-disk=%ld/%ld\n",
                 (GetTickCount() - start) / 1000, reads, bytes >> 20, errors, disks[0].reads,
