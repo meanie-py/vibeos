@@ -392,10 +392,12 @@ fn pack_records(f: &Fleet, root: &Path, dirs: &[(PathBuf, u64)]) -> Option<(u64,
     Some((freed, failures))
 }
 
-/// Where the notes are whose runs stay: this tree's docs with the roadmap, and what the lanes keep.
+/// Where the notes are whose runs stay: this tree's docs with the roadmap, the expected results of
+/// tests and payloads (they name the Windows 11 run they come from), and what the lanes keep.
 fn notes(f: &Fleet) -> Vec<PathBuf> {
     let home = PathBuf::from(f.env.get("HOME").cloned().unwrap_or_default());
-    vec![f.repo.join("docs"), home.join("vibeos-rust-staging")]
+    let in_repo = ["docs", "tools/payloads", "tools/conformance-baseline"].map(|d| f.repo.join(d));
+    in_repo.into_iter().chain([home.join("vibeos-rust-staging")]).collect()
 }
 
 /// Command outputs and test folders from the plan, each of which must stand directly in `parent`.
