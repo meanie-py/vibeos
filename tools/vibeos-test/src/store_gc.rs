@@ -401,18 +401,20 @@ mod tests {
         let fifo = std::ffi::CString::new(go.to_str().unwrap()).unwrap();
         // SAFETY: a path of our own.
         assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
-        // A lock of the gate's, in a file that a program it starts would inherit.
+        // A lease of the gate's, in a file that a program it starts would inherit.
         use std::os::fd::AsRawFd;
         let lease = t.path().join("lease");
         let held = fs::File::create(&lease).unwrap();
-        held.lock().unwrap();
         // SAFETY: our own open file.
         assert_eq!(unsafe { libc::fcntl(held.as_raw_fd(), libc::F_SETFD, 0) }, 0);
         let mut child = hand_over(&program, Path::new("/tree"), Path::new("/store"), &log).unwrap();
         assert!(child.try_wait().unwrap().is_none(), "it returned while that one still ran");
         assert_eq!(fs::read_link(format!("/proc/{}/cwd", child.id())).unwrap(), Path::new("/"));
+        // Its own files, not a lock on the lease: what another test starts meanwhile inherits it too.
+        let open: Vec<_> = fs::read_dir(format!("/proc/{}/fd", child.id())).unwrap()
+            .filter_map(|e| fs::read_link(e.unwrap().path()).ok()).collect();
+        assert!(open.contains(&log) && !open.contains(&lease), "it holds on to the gate's lease: {open:?}");
         drop(held);
-        fs::File::open(&lease).unwrap().try_lock().expect("it holds on to the gate's lock");
         fs::write(&go, "go\n").unwrap();
         assert!(child.wait().unwrap().success());
         let text = fs::read_to_string(&log).unwrap();
