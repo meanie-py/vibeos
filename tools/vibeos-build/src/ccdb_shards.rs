@@ -146,8 +146,9 @@ fn targets_in(value: &str, into: &mut Vec<String>) {
 pub const BY_TARGET: &str = "by-target";
 
 /// `inputs` without the shards whose targets are named themselves. reactos-link's
-/// `source_for` always declares a shard together with its target's own file, so a shard with
-/// such a file beside it adds only its neighbours. A shard without one stays.
+/// `source_for` declares a shard that has entries only together with its target's own file, so
+/// a shard with such a file beside it adds only its neighbours. A shard without one stays: it
+/// was empty when a target without entries was looked up in it.
 pub fn without_covered_shards(inputs: Vec<String>) -> Vec<String> {
     let covered: BTreeSet<String> = inputs
         .iter()
