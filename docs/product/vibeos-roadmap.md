@@ -3883,6 +3883,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   rather than WORKS (Windows always has a loopback interface). That wants a smoltcp loopback
   device in the engine, worth doing alongside the Pi's GENET driver.
   **Owner:** none. **Plan:** this entry. **Next:** add a loopback device to netstack's engine that runs with no NIC; only this is owed. **Done when:** a loopback send and receive works with no driven NIC.
+- **A folder moved to another folder stays half moved when its own first cluster can't be read
+  (OPEN, found 2026-12-27).** `FatSetRenameInfo` writes the entry in the new parent and deletes the
+  old one before it reads the page with the folder's `..`. If that read fails, the program gets
+  `ERROR_IO_DEVICE`, but the folder is in its new place and `..` still points to the old parent
+  (`fsck.fat`: "Invalid '..' entry in the second slot"). Its files are there. fileinfo.c has the same
+  order. Seen on amd64, FAT32, with a disk that refuses reads of that one cluster.
+  **Owner:** fex. **Plan:** this entry. **Next:** read and pin the `..` page before the first entry
+  changes. **Done when:** the same test leaves the folder in the old place and `fsck.fat -n` finds
+  nothing.
+
 - **fastfat: the free-dirent bitmap goes stale, then every create in that directory raises
   STATUS_FILE_CORRUPT_ERROR** (OPEN, 2026-10-04). Wine's ole32 `storage32` test (olewinetest
   payload, amd64) drives about 100,000 raises in 120 s. They are caught, so the test times out
