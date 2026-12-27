@@ -727,7 +727,7 @@ commands. Python entry points adapt CLI options and reports.
 capture, serial arrival-time reports, read-only HTTP ranges and TFTP transfers.
 HTTP and TFTP run as Windows executables because the Pi cannot reach WSL NAT.
 `tools/bench-infra --windows-path` builds the Windows LLVM target; install its
-pinned standard library with `rustup target add --toolchain 1.92.0
+pinned standard library with `rustup target add --toolchain 1.100.1
 x86_64-pc-windows-gnullvm`. The Linux and Windows caches have separate publication
 locks and source receipts. Native bench tests run through `check-tooling`.
 

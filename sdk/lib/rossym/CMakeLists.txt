@@ -31,8 +31,7 @@ if(CMAKE_CROSSCOMPILING)
     # with no precompiled-core deps, which is what keeps the cohab archive safe.
     if(ARCH STREQUAL "i386")
         set(RUST_TARGET "i686-pc-windows-gnu")
-        # i386 kernel runs no-SSE (CR4.OSFXSR unset in Phase 0).
-        set(ROSSYM_RUST_ENV "RUSTFLAGS=-C target-feature=-sse,-sse2")
+        set(ROSSYM_RUST_ENV "RUSTFLAGS=")
     elseif(ARCH STREQUAL "amd64")
         set(RUST_TARGET "x86_64-pc-windows-gnu")
         set(ROSSYM_RUST_ENV "RUSTFLAGS=")

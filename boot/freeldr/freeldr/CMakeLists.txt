@@ -131,7 +131,7 @@ endif()
 # cargo links (uefildr-cargo / rosload-cargo, below in uefi.cmake / rosload.cmake)
 # build it DIRECTLY via reactos-link `.rust_staticlib("freeldr-rust")` with the
 # per-loader feature set (uefi,uefildr-rust-entry / rosload) and `.rust_user_target()`
-# (standard target + i386 -sse,-sse2, exactly as the retired custom_commands did).
+# (standard target, exactly as the retired custom_commands did).
 # This kept only ONE source of the freeldr-rust .a per loader and removed three
 # `cargo build -p freeldr-rust` custom_commands (default/uefi/rosload variants;
 # the default `libfreeldr_rust.a` had no consumers since the BIOS prune).

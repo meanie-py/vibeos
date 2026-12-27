@@ -317,7 +317,7 @@ pub unsafe extern "system" fn PopShutdownHandler() {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     core::arch::asm!("cli");
     #[cfg(target_arch = "aarch64")]
-    core::arch::asm!("msr daifset, #2", options(nomem, nostack));
+    core::arch::asm!("msr daifset, #2", options(nostack));
 
     if InbvIsBootDriverInstalled() != 0 {
         if InbvCheckDisplayOwnership() == 0 {
