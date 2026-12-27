@@ -6,6 +6,7 @@
  *                     printers, network settings, and a program started as the administrator, by API and by runas.exe
  *   userlogon admin   started by "user": says who it runs as, by its exit code
  */
+#define COBJMACROS
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
@@ -13,12 +14,14 @@
 #include <commctrl.h>
 #include <iphlpapi.h>
 #include <lm.h>
+#include <msctf.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <userenv.h>
+#include <wincrypt.h>
 #include <winspool.h>
 
 ULONG __cdecl DbgPrint(const char *, ...);
@@ -334,6 +337,59 @@ static void may_do(void)
         CloseServiceHandle(manager);
 }
 
+/* What ordinary programs look up in the machine's part of the registry. The user is the first to ask, as on
+ * a system where no administrator has started such a program. */
+static void lookups(void)
+{
+    static const struct { const char *name; int folder; } common[] =
+    {
+        { "the folder of all users' data", CSIDL_COMMON_APPDATA },
+        { "the Start menu of all users", CSIDL_COMMON_PROGRAMS },
+        { "the desktop of all users", CSIDL_COMMON_DESKTOPDIRECTORY },
+        { "the folder of the programs", CSIDL_PROGRAM_FILES },
+    };
+    ITfInputProcessorProfiles *profiles = NULL;
+    IEnumTfLanguageProfiles *languages = NULL;
+    const CERT_CONTEXT *certificate = NULL;
+    HCERTSTORE store;
+    HCRYPTPROV provider = 0;
+    char folder[MAX_PATH];
+    int count = 0;
+    HRESULT hr;
+    unsigned i;
+
+    store = CertOpenSystemStoreA(0, "ROOT");
+    check("the store of root certificates, error", store ? 0 : GetLastError(), 0);
+    while (store && (certificate = CertEnumCertificatesInStore(store, certificate)))
+        count++;
+    say("%d root certificates", count);
+    check("it has some", count > 0, TRUE);
+    if (store)
+        CertCloseStore(store, 0);
+
+    check("a cryptographic provider, error",
+          CryptAcquireContextA(&provider, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT) ? 0 : GetLastError(), 0);
+    if (provider)
+        CryptReleaseContext(provider, 0);
+
+    CoInitialize(NULL);
+    hr = CoCreateInstance(&CLSID_TF_InputProcessorProfiles, NULL, CLSCTX_INPROC_SERVER,
+                          &IID_ITfInputProcessorProfiles, (void **)&profiles);
+    check("the text services, result", hr, S_OK);
+    if (SUCCEEDED(hr))
+    {
+        hr = ITfInputProcessorProfiles_EnumLanguageProfiles(profiles, 0, &languages);
+        check("the list of input languages, result", hr, S_OK);
+        if (SUCCEEDED(hr))
+            IEnumTfLanguageProfiles_Release(languages);
+        ITfInputProcessorProfiles_Release(profiles);
+    }
+    CoUninitialize();
+
+    for (i = 0; i < ARRAYSIZE(common); i++)
+        check(common[i].name, SHGetFolderPathA(NULL, common[i].folder, NULL, SHGFP_TYPE_CURRENT, folder), S_OK);
+}
+
 static void printers(void)
 {
     static BYTE buffer[32768];
@@ -535,6 +591,7 @@ int main(int argc, char **argv)
     desktop();
     who_am_i();
     may_do();
+    lookups();
     printers();
     network();
     configuration(FALSE);
