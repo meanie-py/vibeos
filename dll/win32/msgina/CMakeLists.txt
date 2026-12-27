@@ -21,8 +21,7 @@ list(APPEND SOURCE
     )
 
 # Builds libmsgina_rust.a from the workspace crate (STANDARD user-mode per-arch
-# targets; i386 gets -sse,-sse2 via sdk/lib/rust/.cargo/config.toml — the user-mode
-# no-SSE rule). Inbound Wlx* dispatch ABI from winlogon-sys; outbound Win32/LSA calls
+# targets). Inbound Wlx* dispatch ABI from winlogon-sys; outbound Win32/LSA calls
 # resolve at link via the importlibs below.
 
 # msgina.dll is all Rust (msgina-rust) and cargo links it:

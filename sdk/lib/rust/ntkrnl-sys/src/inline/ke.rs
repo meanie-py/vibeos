@@ -202,7 +202,7 @@ pub unsafe fn KeDisableInterrupts() -> BOOLEAN {
         "mrs {}, daif",
         "msr daifset, #2",
         out(reg) flags,
-        options(nomem, nostack),
+        options(nostack),
     );
     // I bit (bit 7): 0 = enabled, 1 = disabled
     if flags & 0x80 == 0 { 1 } else { 0 }
@@ -216,7 +216,7 @@ pub unsafe fn KeDisableInterrupts() -> BOOLEAN {
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub unsafe fn KeRestoreInterrupts(were_enabled: BOOLEAN) {
     if were_enabled != 0 {
-        core::arch::asm!("sti", options(nomem, nostack));
+        core::arch::asm!("sti", options(nostack));
     }
 }
 
@@ -224,7 +224,7 @@ pub unsafe fn KeRestoreInterrupts(were_enabled: BOOLEAN) {
 #[cfg(target_arch = "aarch64")]
 pub unsafe fn KeRestoreInterrupts(were_enabled: BOOLEAN) {
     if were_enabled != 0 {
-        core::arch::asm!("msr daifclr, #2", options(nomem, nostack));
+        core::arch::asm!("msr daifclr, #2", options(nostack));
     }
 }
 

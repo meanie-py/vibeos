@@ -48,7 +48,9 @@ def command(root, *arguments):
 
 
 @pytest.fixture
-def fixture(tmp_path):
+def fixture(tmp_path, monkeypatch):
+    # The checkout has no rust-toolchain.toml: without this, rustup takes the host's default.
+    monkeypatch.setenv("RUSTUP_TOOLCHAIN", PIN)
     root = tmp_path / "checkout"
     write(
         root,

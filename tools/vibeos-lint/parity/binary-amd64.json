@@ -125,18 +125,6 @@
       "python_sha256": "c58bc8ba6c543cc2b7c8d1d56868c9d65e398f3bc5e5a7fd11f8459afe275048",
       "rust_sha256": "c58bc8ba6c543cc2b7c8d1d56868c9d65e398f3bc5e5a7fd11f8459afe275048",
       "exact": true
-    },
-    "scan_i386_sse_abi": {
-      "python": 4,
-      "rust": 4,
-      "python_exit": 0,
-      "rust_exit": 0,
-      "python_seconds": 0.9466912990028504,
-      "python_only": [],
-      "rust_only": [],
-      "python_sha256": "92d4cad2d3aefcd9396e95edcbdf81497fbc26c66d94dffd6cfaf3931aee2324",
-      "rust_sha256": "92d4cad2d3aefcd9396e95edcbdf81497fbc26c66d94dffd6cfaf3931aee2324",
-      "exact": true
     }
   }
 }

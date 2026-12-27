@@ -1277,7 +1277,7 @@ pub unsafe extern "C" fn KiEL0IrqPreempt(
     if KeGetCurrentIrql() != PASSIVE_LEVEL {
         return;
     }
-    core::arch::asm!("msr daifclr, #2", options(nomem, nostack));
+    core::arch::asm!("msr daifclr, #2", options(nostack));
     let OldIrql = KfRaiseIrql(DISPATCH_LEVEL);
     KfLowerIrql(OldIrql);
     // The lower above drains the APC only if this CPU's software APC bit is set;
@@ -1289,7 +1289,7 @@ pub unsafe extern "C" fn KiEL0IrqPreempt(
     }
     // Last, because the kernel APC just run may have been the one that queued it.
     KiDeliverUserApcArm64(TrapFrame, ExceptionFrame);
-    core::arch::asm!("msr daifset, #2", options(nomem, nostack));
+    core::arch::asm!("msr daifset, #2", options(nostack));
 }
 
 /// True while KiIrqHandler is retiring DPCs in IRQ exception context. A
