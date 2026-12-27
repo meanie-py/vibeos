@@ -3444,6 +3444,27 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   three downloads got no answer: QEMU acknowledged their requests, and the server in WSL never saw them.
   **Owner:** rpi-bringup.
 
+- **The end of a TCP connection. FIXED** (2026-12-27; "netstack: recv learns that the peer has closed",
+  "netstack: a closed connection still delivers what was sent", "netstack, afd: SO_LINGER with zero resets
+  the connection"). A program that read until the connection closed waited for ever, and closing a
+  connection could drop the last bytes sent (99,749 of 100,000 arrived, `20261227-040754-1G2xa3`). The
+  payload sendorder tests both, against the answers of Windows 11 (`20261227-072439-tyK2yL`); green on amd64
+  in `20261227-072937-ZcyxbG`.
+  **Owner:** rpi-bringup.
+
+- **A program that exits right after sending can lose its last 8 KB. OPEN** (2026-12-27, read in the code).
+  AFD holds up to 8 KB that netstack has not taken yet, and `AfdCloseSocket` cancels that send. closesocket
+  waits for it, so only a program that ends without closing is affected, and only while the peer reads slowly.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** a sendorder case whose reader is slow; measure
+  Windows 11. **Done when:** it gets every byte Windows 11 delivers.
+
+- **From about the seventh download at once, a connection gets a 4 KB window. OPEN** (2026-12-27). The first
+  ones take a third of what is left each. With a 50 ms round trip twelve downloads took 85 s on e1000 while
+  most of its 256 buffers were free, though one of the first was done in 9 s (`20261227-055726-vQa2H4`);
+  without delay they take 10.5 s. The old driver needed longer than that for one.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** a minimum that depends on the ring. **Done when:**
+  twelve at once with 50 ms take half as long on e1000, and no segment is sent twice.
+
 - **virtio-net holds 64 received frames; QEMU's queue takes 256. OPEN** (2026-12-27). So a connection's
   window on virtio is at most 23 KB, against 64 KB on e1000, and a download with a 50 ms round trip takes
   14 s instead of 3. With 256 the kernel stack overflowed in netstack's self-test (BUGCHECK 0x50,
