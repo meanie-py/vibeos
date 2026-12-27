@@ -2481,11 +2481,25 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261226-002228-Qnyseu`): longest `Sleep(1000)` 1.04 s, longest wait of a spinning thread 1.7 s. One CPU spent
   up to 67% of a 30 s interval in DPCs while they spun, and up to 98% later. But its longest read took 41 s. Whether the request or the reading thread waited is open, and so is
   whether 5 s is a fair limit for a read.
+  **Old and new kernel on a quiet host** (2026-12-27, two CPUs, 480 s, in turn; old = master 7df5166886d, new =
+  3689089aa35; "up to" means that the run's reports stopped there, so its values are lower bounds):
+  | Run | Storm finished | Longest `Sleep(1000)` | Longest read | Reads per second |
+  |---|---|---|---|---|
+  | old `20261227-061537-r5IKSb` | no, no report at all | ? | ? | ? |
+  | old `20261227-064739-bm7mPU` | no, up to 31 s | 31.5 s | 30.8 s | 1,591 |
+  | old `20261227-070100-qJIPrc` | no, up to 405 s | 382 s | 18.2 s | 1,681 |
+  | new `20261227-062901-5BU49O` | yes | 1.08 s | 7.9 s | 1,539 |
+  | new `20261227-063821-uOsDWJ` | yes | 1.01 s | 15.5 s | 1,531 |
+  | new `20261227-071423-Nwhkmi` | yes | 1.28 s | 62.8 s | 1,526 |
+
+  So timers are served in time now, and reads are slower, against only two old values: 4 to 6% over the first 31 s
+  (new 1,493 to 1,521 per second) and 9% over the first 405 s (new 1,526 to 1,538). Why isn't known.
   **A lead for amd64, not a number** (iostorm, two CPUs, WHPX, one run each on a busy host): with ours
   (`20261226-154018-hXlNHd`) a finished read waited up to 46 s for its thread and a spinning thread up to 34 s; on Windows 11
   (`20261226-155305-veijhp`) a spinning thread waited 1.2 s at most, though single requests took up to 41 s in the driver stack.
   **Owner:** smp-bringup. **Plan:** this entry. **Next:** a thread per CPU takes over the DPCs that a drain leaves
-  behind (in work), so that the thread underneath goes on. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
+  behind (in work), so that the thread underneath goes on. Find the cause of the slower reads with it, since it
+  changes the same path: reads per second must be at least master's above. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
   logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s. (One `usbunplug` boot passing on arm64
   was part of this; three have.)
 - **arm64: an unplugged USB disk is sometimes noticed only after more than a minute (OPEN, found 2026-12-26,
