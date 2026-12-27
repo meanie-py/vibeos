@@ -890,7 +890,11 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                     (*psurf).SurfObj.sizlBitmap.cy
                 };
                 (*Info).bmiHeader.biPlanes = 1;
-                (*Info).bmiHeader.biBitCount = BitsPerFormat((*psurf).SurfObj.iBitmapFormat) as WORD;
+                (*Info).bmiHeader.biBitCount = if bitmap_type == 0 {
+                    (*pbmci).bmciHeader.bcBitCount
+                } else {
+                    BitsPerFormat((*psurf).SurfObj.iBitmapFormat) as WORD
+                };
                 (*Info).bmiHeader.biSizeImage = DIB_GetDIBImageBytes(
                     (*Info).bmiHeader.biWidth,
                     (*Info).bmiHeader.biHeight,
