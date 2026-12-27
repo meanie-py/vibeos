@@ -848,7 +848,7 @@ pub unsafe extern "system" fn NtGdiMaskBlt(
             &mut SourcePoint,
             &mut MaskPoint,
             &mut (*DCDest).eboFill.BrushObject,
-            &mut (*pbrushbody((*DCDest).dclevel.pbrFill)).ptOrigin,
+            &mut (*DCDest).ptlFillOrigin,
             rop4,
         );
 
@@ -1069,7 +1069,7 @@ pub unsafe extern "system" fn NtGdiMaskBlt(
             &mut SourcePoint,
             &mut MaskPoint,
             &mut (*DCDest).eboFill.BrushObject,
-            &mut (*pbrushbody((*DCDest).dclevel.pbrFill)).ptOrigin,
+            &mut (*DCDest).ptlFillOrigin,
             rop4,
         );
 
@@ -1456,8 +1456,7 @@ unsafe fn IntPatBlt_impl(
         IntUpdateBoundsRect(pdc, core::ptr::addr_of_mut!(DestRect));
     }
 
-    BrushOrigin.x = (*pbrushbody(pbrush)).ptOrigin.x + (*pdc).ptlDCOrig.x;
-    BrushOrigin.y = (*pbrushbody(pbrush)).ptOrigin.y + (*pdc).ptlDCOrig.y;
+    BrushOrigin = (*pdc).ptlFillOrigin;
 
     DC_vPrepareDCsForBlit(
         pdc,
@@ -1793,6 +1792,19 @@ pub unsafe extern "C" fn IntGdiFillRgn(
         return 1;
     }
 
+    // An empty brush paints nothing, and the caller is told so.
+    if pbrFill.is_null() && (*(*pdc).pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY) != 0 {
+        DC_vUpdateFillBrush(pdc);
+    }
+    let brush = if pbrFill.is_null() {
+        (*pdc).dclevel.pbrFill
+    } else {
+        pbrFill
+    };
+    if (*pbrushbody(brush)).flAttrs & BR_IS_NULL != 0 {
+        return 0;
+    }
+
     prgnClip = IntSysCreateRectpRgn(0, 0, 0, 0);
     if prgnClip.is_null() {
         return 0;
@@ -1801,6 +1813,11 @@ pub unsafe extern "C" fn IntGdiFillRgn(
     if REGION_LPTODP(pdc, prgnClip, prgn) == 0 {
         REGION_Delete(prgnClip);
         return 0;
+    }
+
+    // The clip region below has to have SelectClipRgn's last change in it.
+    if (*pdc).fs as u32 & DC_DIRTY_RAO != 0 {
+        crate::cliprgn::CLIPPING_UpdateGCRegion(pdc);
     }
 
     if !(*pdc).prgnRao.is_null() {
@@ -1844,19 +1861,9 @@ pub unsafe extern "C" fn IntGdiFillRgn(
     );
 
     if !pbrFill.is_null() {
-        EBRUSHOBJ_vInit(
-            &mut eboFill,
-            pbrFill,
-            (*pdc).dclevel.pSurface as _ ,
-            0x00FFFFFF,
-            0,
-            core::ptr::null_mut(),
-        );
+        EBRUSHOBJ_vInitFromDC(&mut eboFill, pbrFill, pdc);
         pbo = core::ptr::addr_of_mut!(eboFill.BrushObject);
     } else {
-        if (*(*pdc).pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY) != 0 {
-            DC_vUpdateFillBrush(pdc);
-        }
         pbo = core::ptr::addr_of_mut!((*pdc).eboFill.BrushObject);
     }
 
@@ -1869,6 +1876,9 @@ pub unsafe extern "C" fn IntGdiFillRgn(
         &mut (*pdc).ptlFillOrigin,
         mix,
     );
+    if !pbrFill.is_null() {
+        EBRUSHOBJ_vCleanup(&mut eboFill);
+    }
 
     DC_vFinishBlit(pdc, core::ptr::null_mut());
     REGION_Delete(prgnClip);

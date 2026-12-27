@@ -4708,6 +4708,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "gdishapes-rust"
+version = "0.1.0"
+
+[[package]]
 name = "gendib-difftest"
 version = "0.1.0"
 dependencies = [
@@ -13746,6 +13750,7 @@ dependencies = [
 name = "win32k-rust"
 version = "0.1.0"
 dependencies = [
+ "gdishapes-rust",
  "kernel-safety",
  "ntkrnl-sys",
  "ntprintf",

@@ -1,10 +1,14 @@
-use win32k_sys::win32k::*;
-use core::ffi::c_void;
 use crate::brushbody::pbrushbody;
 use crate::floatobj::*;
-use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
-use ntkrnl_sys::base::STATUS_SUCCESS;
+use crate::paint::mix_to_rop4;
+use crate::path::PATH_AddEntry;
+use crate::polyfill::fill_polygons;
 use crate::rect::RECTL_vSetRect;
+use crate::shapedraw::{device_rect, device_size, is_wide_pen, paint, shape_rop4, Runs, Shape};
+use core::ffi::c_void;
+use ntkrnl_sys::base::STATUS_SUCCESS;
+use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use win32k_sys::win32k::*;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 
@@ -36,10 +40,9 @@ extern "C" {
 fn NT_SUCCESS(status: NTSTATUS) -> bool { status >= 0 }
 // ROP2_TO_MIX(Rop2) = ((Rop2)<<8)|(Rop2)  [inteng.h]
 #[inline(always)]
-fn ROP2_TO_MIX(rop2: u32) -> u32 { (rop2 << 8) | rop2 }
-// ROP4_FROM_INDEX(i) = (i) | ((i) << 8)  [inteng.h]
-#[inline(always)]
-fn ROP4_FROM_INDEX(index: u32) -> u32 { index | (index << 8) }
+fn ROP2_TO_MIX(rop2: u32) -> u32 {
+    (rop2 << 8) | rop2
+}
 // BRUSH_ShareLockBrush / BRUSH_ShareUnlockBrush (brush.h macros).
 #[inline(always)]
 unsafe fn BRUSH_ShareLockBrush(hbrush: HBRUSH) -> PBRUSH {
@@ -56,15 +59,7 @@ unsafe fn PATH_UnlockPath(ppath: POBJ) { GDIOBJ_vDereferenceObject(ppath); }
 #[inline(always)]
 unsafe fn PATH_IsPathOpen(dclevel: *mut c_void) -> i32 {
     let d = dclevel as *mut _DCLEVEL;
-    (((!(*d).hPath.is_null()) && ((*d).flPath & DCPATH_ACTIVE) != 0)) as i32
-}
-// IntIsEffectiveWidePen (pen.h macro) — inline via BRUSHBODY view.
-#[inline(always)]
-unsafe fn IntIsEffectiveWidePen(pbr: PBRUSH) -> BOOL {
-    let b = pbrushbody(pbr);
-    (((*b).lWidth > 1)
-        && (((*b).flAttrs & BR_IS_OLDSTYLEPEN) != 0
-            || ((*b).ulPenStyle & PS_TYPE_MASK) == PS_GEOMETRIC)) as BOOL
+    ((!(*d).hPath.is_null()) && ((*d).flPath & DCPATH_ACTIVE) != 0) as i32
 }
 // RECTL_vSetRect / RECTL_bIsEmptyRect (rect.h FORCEINLINE).
 #[inline(always)]
@@ -124,350 +119,134 @@ fn max(a: i32, b: i32) -> i32 {
     if a > b { a } else { b }
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntGdiPolygon(
-    dc: PDC,
-    Points: PPOINT,
-    Count: i32,
-) -> BOOL {
-    let mut psurf: *mut SURFACE;
-    let mut pbrLine: PBRUSH;
-    let mut pbrFill: PBRUSH;
-    let mut ret: BOOL = 0;
-    let mut DestRect: RECTL = core::mem::zeroed();
-    let mut i: i32;
-    let mut CurrentPoint: i32;
-    let pdcattr: PDC_ATTR;
-    let mut BrushOrigin: POINTL;
-    let mut pPath: PPATH;
-
-    if Points.is_null() || Count < 2 {
+/// Polygon and PolyPolygon: one fill for all the polygons, then each one's outline. The points are
+/// logical ones and are overwritten. The DC is prepared for a blit.
+unsafe fn IntGdiPolyPolygon(dc: PDC, points: LPPOINT, counts: *mut u32, count: i32) -> BOOL {
+    if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
+        return PATH_PolyPolygon(dc, points as *const POINTL, counts as PINT, count as u32);
+    }
+    let counts = core::slice::from_raw_parts(counts, count.max(0) as usize);
+    let total: usize = counts.iter().map(|n| *n as usize).sum();
+    if points.is_null() || counts.iter().any(|n| *n < 2) || i32::try_from(total).is_err() {
         EngSetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }
-
-    pdcattr = (*dc).pdcattr;
-
-    IntLPtoDP(dc, Points, Count);
-    CurrentPoint = 0;
-    while CurrentPoint < Count {
-        (*Points.offset(CurrentPoint as isize)).x += (*dc).ptlDCOrig.x;
-        (*Points.offset(CurrentPoint as isize)).y += (*dc).ptlDCOrig.y;
-        CurrentPoint += 1;
-    }
-
-    DestRect.left = (*Points.offset(0)).x;
-    DestRect.right = (*Points.offset(0)).x;
-    DestRect.top = (*Points.offset(0)).y;
-    DestRect.bottom = (*Points.offset(0)).y;
-
-    CurrentPoint = 1;
-    while CurrentPoint < Count {
-        DestRect.left = min(DestRect.left, (*Points.offset(CurrentPoint as isize)).x);
-        DestRect.right = max(DestRect.right, (*Points.offset(CurrentPoint as isize)).x);
-        DestRect.top = min(DestRect.top, (*Points.offset(CurrentPoint as isize)).y);
-        DestRect.bottom = max(DestRect.bottom, (*Points.offset(CurrentPoint as isize)).y);
-        CurrentPoint += 1;
-    }
-
-    if (*pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY) != 0 {
+    let attr = (*dc).pdcattr;
+    if (*attr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY) != 0 {
         DC_vUpdateFillBrush(dc);
     }
-
-    if (*pdcattr).ulDirty_ & (DIRTY_LINE | DC_PEN_DIRTY) != 0 {
+    if (*attr).ulDirty_ & (DIRTY_LINE | DC_PEN_DIRTY) != 0 {
         DC_vUpdateLineBrush(dc);
     }
-
-    pbrFill = (*dc).dclevel.pbrFill;
-    pbrLine = (*dc).dclevel.pbrLine;
-    psurf = (*dc).dclevel.pSurface;
-    if psurf.is_null() {
+    if (*dc).dclevel.pSurface.is_null() {
         return 1;
     }
+    let points = core::slice::from_raw_parts_mut(points, total);
+    IntLPtoDP(dc, points.as_mut_ptr(), total as i32);
 
-    if (*pbrushbody(pbrFill)).flAttrs & BR_IS_NULL == 0 {
-        BrushOrigin = *(core::ptr::addr_of!((*pbrushbody(pbrFill)).ptOrigin) as PPOINTL);
-        BrushOrigin.x += (*dc).ptlDCOrig.x;
-        BrushOrigin.y += (*dc).ptlDCOrig.y;
-        ret = IntFillPolygon(
-            dc,
-            psurf,
-            core::ptr::addr_of_mut!((*dc).eboFill.BrushObject),
-            Points as *mut POINTL,
-            Count,
-            DestRect,
-            core::ptr::addr_of_mut!(BrushOrigin),
-        );
+    let origin = (*dc).ptlDCOrig;
+    for p in points.iter_mut() {
+        p.x = p.x.saturating_add(origin.x);
+        p.y = p.y.saturating_add(origin.y);
     }
 
-    if (*pbrushbody(pbrLine)).flAttrs & BR_IS_NULL == 0 {
-        if IntIsEffectiveWidePen(pbrLine) != 0 {
-            PATH_Delete((*dc).dclevel.hPath);
-            (*dc).dclevel.hPath = core::ptr::null_mut();
-
-            pPath = PATH_CreatePath(Count + 1);
-            (*dc).dclevel.flPath |= DCPATH_ACTIVE;
-            (*dc).dclevel.hPath = (*pPath).BaseObject.hHmgr;
-            (*pPath).pos = core::mem::transmute(*Points.offset(0));
-            IntLPtoDP(dc, core::ptr::addr_of_mut!((*pPath).pos) as PPOINT, 1);
-
-            PATH_MoveTo(dc, pPath);
-            i = 1;
-            while i < Count {
-                PATH_LineTo(dc, (*Points.offset(i as isize)).x, (*Points.offset(i as isize)).y);
-                i += 1;
-            }
-            PATH_LineTo(dc, (*Points.offset(0)).x, (*Points.offset(0)).y);
-
-            (*pPath).state = PATH_Closed;
-            (*dc).dclevel.flPath &= !DCPATH_ACTIVE;
-
-            ret = PATH_StrokePath(dc, pPath);
-
-            PATH_UnlockPath(pPath as POBJ);
-            PATH_Delete((*dc).dclevel.hPath);
-            (*dc).dclevel.hPath = core::ptr::null_mut();
-        } else {
-            i = 0;
-            while i < Count - 1 {
-                ret = IntEngLineTo(
-                    core::ptr::addr_of_mut!((*psurf).SurfObj),
-                    core::ptr::addr_of_mut!((*dc).co) as *mut CLIPOBJ,
-                    core::ptr::addr_of_mut!((*dc).eboLine.BrushObject),
-                    (*Points.offset(i as isize)).x,
-                    (*Points.offset(i as isize)).y,
-                    (*Points.offset((i + 1) as isize)).x,
-                    (*Points.offset((i + 1) as isize)).y,
-                    core::ptr::addr_of_mut!(DestRect),
-                    ROP2_TO_MIX((*pdcattr).jROP2 as u32),
-                );
-                if ret == 0 {
-                    break;
-                }
-                i += 1;
-            }
-            if ret != 0 {
-                ret = IntEngLineTo(
-                    core::ptr::addr_of_mut!((*psurf).SurfObj),
-                    core::ptr::addr_of_mut!((*dc).co) as *mut CLIPOBJ,
-                    core::ptr::addr_of_mut!((*dc).eboLine.BrushObject),
-                    (*Points.offset((Count - 1) as isize)).x,
-                    (*Points.offset((Count - 1) as isize)).y,
-                    (*Points.offset(0)).x,
-                    (*Points.offset(0)).y,
-                    core::ptr::addr_of_mut!(DestRect),
-                    ROP2_TO_MIX((*pdcattr).jROP2 as u32),
-                );
-            }
+    let line = (*dc).dclevel.pbrLine;
+    let has_line = (*pbrushbody(line)).flAttrs & BR_IS_NULL == 0;
+    let filled = (*pbrushbody((*dc).dclevel.pbrFill)).flAttrs & BR_IS_NULL == 0;
+    if has_line && is_wide_pen(dc, line) {
+        return BOOL::from(wide_polygon(dc, points, counts, filled));
+    }
+    let mut ok = true;
+    if filled {
+        let brush = core::ptr::addr_of_mut!((*dc).eboFill.BrushObject);
+        let runs = Runs::new(dc, brush, (*dc).ptlFillOrigin, shape_rop4(dc));
+        let winding = (*attr).jFillMode as u32 == WINDING;
+        ok = fill_polygons(dc, points.as_mut_ptr(), counts, winding, runs);
+    }
+    if has_line {
+        let mut rest = &points[..];
+        for &count in counts {
+            let (polygon, next) = rest.split_at(count as usize);
+            rest = next;
+            ok &= outline(dc, polygon);
         }
     }
-
-    ret
+    BOOL::from(ok)
 }
 
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntGdiPolygon(
-    dc: PDC,
-    Points: PPOINT,
-    Count: i32,
-) -> BOOL {
-    let mut psurf: *mut SURFACE;
-    let mut pbrLine: PBRUSH;
-    let mut pbrFill: PBRUSH;
-    let mut ret: BOOL = 0;
-    let mut DestRect: RECTL = core::mem::zeroed();
-    let mut i: i32;
-    let mut CurrentPoint: i32;
-    let pdcattr: PDC_ATTR;
-    let mut BrushOrigin: POINTL;
-    let mut pPath: PPATH;
-
-    if Points.is_null() || Count < 2 {
-        EngSetLastError(ERROR_INVALID_PARAMETER);
-        return 0;
+/// Polygons with a wide pen, on the surface. The fill leaves out what the pen covers.
+pub(crate) unsafe fn wide_polygon(dc: PDC, points: &[POINT], counts: &[u32], filled: bool) -> bool {
+    let path = polygon_path(points, counts, (*dc).ptlDCOrig);
+    if path.is_null() {
+        return false;
     }
-
-    pdcattr = (*dc).pdcattr;
-
-    IntLPtoDP(dc, Points, Count);
-    CurrentPoint = 0;
-    while CurrentPoint < Count {
-        (*Points.offset(CurrentPoint as isize)).x += (*dc).ptlDCOrig.x;
-        (*Points.offset(CurrentPoint as isize)).y += (*dc).ptlDCOrig.y;
-        CurrentPoint += 1;
-    }
-
-    DestRect.left = (*Points.offset(0)).x;
-    DestRect.right = (*Points.offset(0)).x;
-    DestRect.top = (*Points.offset(0)).y;
-    DestRect.bottom = (*Points.offset(0)).y;
-
-    CurrentPoint = 1;
-    while CurrentPoint < Count {
-        DestRect.left = min(DestRect.left, (*Points.offset(CurrentPoint as isize)).x);
-        DestRect.right = max(DestRect.right, (*Points.offset(CurrentPoint as isize)).x);
-        DestRect.top = min(DestRect.top, (*Points.offset(CurrentPoint as isize)).y);
-        DestRect.bottom = max(DestRect.bottom, (*Points.offset(CurrentPoint as isize)).y);
-        CurrentPoint += 1;
-    }
-
-    if (*pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY) != 0 {
-        DC_vUpdateFillBrush(dc);
-    }
-
-    if (*pdcattr).ulDirty_ & (DIRTY_LINE | DC_PEN_DIRTY) != 0 {
-        DC_vUpdateLineBrush(dc);
-    }
-
-    pbrFill = (*dc).dclevel.pbrFill;
-    pbrLine = (*dc).dclevel.pbrLine;
-    psurf = (*dc).dclevel.pSurface;
-    if psurf.is_null() {
-        return 1;
-    }
-
-    if (*pbrushbody(pbrFill)).flAttrs & BR_IS_NULL == 0 {
-        BrushOrigin = *(core::ptr::addr_of!((*pbrushbody(pbrFill)).ptOrigin) as PPOINTL);
-        BrushOrigin.x += (*dc).ptlDCOrig.x;
-        BrushOrigin.y += (*dc).ptlDCOrig.y;
-        ret = IntFillPolygon(
-            dc,
-            psurf,
-            core::ptr::addr_of_mut!((*dc).eboFill.BrushObject),
-            Points as *mut POINTL,
-            Count,
-            DestRect,
-            core::ptr::addr_of_mut!(BrushOrigin),
-        );
-    }
-
-    if (*pbrushbody(pbrLine)).flAttrs & BR_IS_NULL == 0 {
-        if IntIsEffectiveWidePen(pbrLine) != 0 {
-            PATH_Delete((*dc).dclevel.hPath);
-            (*dc).dclevel.hPath = core::ptr::null_mut();
-
-            pPath = PATH_CreatePath(Count + 1);
-            (*dc).dclevel.flPath |= DCPATH_ACTIVE;
-            (*dc).dclevel.hPath = (*pPath).BaseObject.hHmgr;
-            (*pPath).pos = core::mem::transmute(*Points.offset(0));
-            IntLPtoDP(dc, core::ptr::addr_of_mut!((*pPath).pos) as PPOINT, 1);
-
-            PATH_MoveTo(dc, pPath);
-            i = 1;
-            while i < Count {
-                PATH_LineTo(dc, (*Points.offset(i as isize)).x, (*Points.offset(i as isize)).y);
-                i += 1;
-            }
-            PATH_LineTo(dc, (*Points.offset(0)).x, (*Points.offset(0)).y);
-
-            (*pPath).state = PATH_Closed;
-            (*dc).dclevel.flPath &= !DCPATH_ACTIVE;
-
-            ret = PATH_StrokePath(dc, pPath);
-
-            PATH_UnlockPath(pPath as POBJ);
-            PATH_Delete((*dc).dclevel.hPath);
-            (*dc).dclevel.hPath = core::ptr::null_mut();
-        } else {
-            i = 0;
-            while i < Count - 1 {
-                ret = IntEngLineTo(
-                    core::ptr::addr_of_mut!((*psurf).SurfObj),
-                    core::ptr::addr_of_mut!((*dc).co) as *mut CLIPOBJ,
-                    core::ptr::addr_of_mut!((*dc).eboLine.BrushObject),
-                    (*Points.offset(i as isize)).x,
-                    (*Points.offset(i as isize)).y,
-                    (*Points.offset((i + 1) as isize)).x,
-                    (*Points.offset((i + 1) as isize)).y,
-                    core::ptr::addr_of_mut!(DestRect),
-                    ROP2_TO_MIX((*pdcattr).jROP2 as u32),
-                );
-                if ret == 0 {
-                    break;
-                }
-                i += 1;
-            }
-            if ret != 0 {
-                ret = IntEngLineTo(
-                    core::ptr::addr_of_mut!((*psurf).SurfObj),
-                    core::ptr::addr_of_mut!((*dc).co) as *mut CLIPOBJ,
-                    core::ptr::addr_of_mut!((*dc).eboLine.BrushObject),
-                    (*Points.offset((Count - 1) as isize)).x,
-                    (*Points.offset((Count - 1) as isize)).y,
-                    (*Points.offset(0)).x,
-                    (*Points.offset(0)).y,
-                    core::ptr::addr_of_mut!(DestRect),
-                    ROP2_TO_MIX((*pdcattr).jROP2 as u32),
-                );
-            }
-        }
-    }
-
-    ret
+    let ok = crate::path::stroke_and_fill(dc, path, filled) != 0;
+    let handle = (*path).BaseObject.hHmgr;
+    PATH_UnlockPath(path as POBJ);
+    PATH_Delete(handle);
+    ok
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntGdiPolyPolygon(
-    dc: *mut DC,
-    Points: LPPOINT,
-    PolyCounts: *mut u32,
-    Count: i32,
-) -> i32 {
-    if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
-        return PATH_PolyPolygon(dc, Points as *const POINTL, PolyCounts as PINT, Count as u32);
+/// The polygons as a closed path, which is relative to the DC's origin. Null if there is no memory
+/// for it.
+unsafe fn polygon_path(points: &[POINT], counts: &[u32], origin: POINTL) -> PPATH {
+    let path = PATH_CreatePath(points.len() as i32);
+    if path.is_null() {
+        return path;
     }
-
-    let mut count = Count;
-    let mut points = Points;
-    let mut poly_counts = PolyCounts;
-
-    loop {
-        count -= 1;
-        if count < 0 {
-            break;
+    let mut left = points.iter();
+    for &count in counts {
+        for (i, p) in left.by_ref().take(count as usize).enumerate() {
+            let kind = match i as u32 {
+                0 => PT_MOVETO,
+                i if i + 1 == count => PT_LINETO | PT_CLOSEFIGURE,
+                _ => PT_LINETO,
+            };
+            let p = POINT {
+                x: p.x.saturating_sub(origin.x),
+                y: p.y.saturating_sub(origin.y),
+            };
+            if PATH_AddEntry(path, &p, kind as u8) == 0 {
+                let handle = (*path).BaseObject.hHmgr;
+                PATH_UnlockPath(path as POBJ);
+                PATH_Delete(handle);
+                return core::ptr::null_mut();
+            }
         }
-
-        if IntGdiPolygon(dc, points, *poly_counts as i32) == 0 {
-            return 0;
-        }
-
-        points = points.offset(*poly_counts as isize);
-        poly_counts = poly_counts.offset(1);
     }
-
-    1
+    (*path).state = PATH_Closed;
+    path
 }
 
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntGdiPolyPolygon(
-    dc: *mut DC,
-    Points: LPPOINT,
-    PolyCounts: *mut u32,
-    Count: i32,
-) -> i32 {
-    if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
-        return PATH_PolyPolygon(dc, Points as *const POINTL, PolyCounts as PINT, Count as u32);
+/// A polygon's outline with a thin pen.
+pub(crate) unsafe fn outline(dc: PDC, polygon: &[POINT]) -> bool {
+    let mut bounds = RECTL {
+        left: i32::MAX,
+        top: i32::MAX,
+        right: i32::MIN,
+        bottom: i32::MIN,
+    };
+    for p in polygon {
+        bounds.left = bounds.left.min(p.x);
+        bounds.top = bounds.top.min(p.y);
+        bounds.right = bounds.right.max(p.x);
+        bounds.bottom = bounds.bottom.max(p.y);
     }
-
-    let mut count = Count;
-    let mut points = Points;
-    let mut poly_counts = PolyCounts;
-
-    loop {
-        count -= 1;
-        if count < 0 {
-            break;
-        }
-
-        if IntGdiPolygon(dc, points, *poly_counts as i32) == 0 {
-            return 0;
-        }
-
-        points = points.offset(*poly_counts as isize);
-        poly_counts = poly_counts.offset(1);
-    }
-
-    1
+    let mix = ROP2_TO_MIX((*(*dc).pdcattr).jROP2 as u32);
+    let next = polygon.iter().skip(1).chain(polygon.first());
+    polygon.iter().zip(next).all(|(from, to)| {
+        IntEngLineTo(
+            core::ptr::addr_of_mut!((*(*dc).dclevel.pSurface).SurfObj),
+            core::ptr::addr_of_mut!((*dc).co) as *mut CLIPOBJ,
+            core::ptr::addr_of_mut!((*dc).eboLine.BrushObject),
+            from.x,
+            from.y,
+            to.x,
+            to.y,
+            &mut bounds,
+            mix,
+        ) != 0
+    })
 }
 
 #[cfg(target_arch = "x86")]
@@ -482,7 +261,15 @@ pub unsafe extern "fastcall" fn IntPolygon(hdc: HDC, Point: *mut POINT, Count: i
         return 0;
     }
 
-    bResult = IntGdiPolygon(pdc, Point, Count);
+    let mut count = Count.max(0) as u32;
+    DC_vPrepareDCsForBlit(
+        pdc,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+    );
+    bResult = IntGdiPolyPolygon(pdc, Point, &mut count, 1);
+    DC_vFinishBlit(pdc, core::ptr::null_mut());
 
     DC_UnlockDc(pdc);
     bResult
@@ -500,7 +287,15 @@ pub unsafe extern "C" fn IntPolygon(hdc: HDC, Point: *mut POINT, Count: i32) -> 
         return 0;
     }
 
-    bResult = IntGdiPolygon(pdc, Point, Count);
+    let mut count = Count.max(0) as u32;
+    DC_vPrepareDCsForBlit(
+        pdc,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+    );
+    bResult = IntGdiPolyPolygon(pdc, Point, &mut count, 1);
+    DC_vFinishBlit(pdc, core::ptr::null_mut());
 
     DC_UnlockDc(pdc);
     bResult
@@ -513,151 +308,24 @@ pub unsafe extern "system" fn NtGdiEllipse(
     Right: i32,
     Bottom: i32,
 ) -> i32 {
-    let mut dc: PDC;
-    let mut pdcattr: PDC_ATTR;
-    let mut RectBounds: RECTL = core::mem::zeroed();
-    let mut pbrush: PBRUSH;
-    let mut ret: i32 = 1;
-    let mut PenWidth: i32;
-    let mut PenOrigWidth: i32;
-    let mut RadiusX: i32;
-    let mut RadiusY: i32;
-    let mut CenterX: i32;
-    let mut CenterY: i32;
-    let mut pFillBrushObj: PBRUSH;
-    let mut tmpFillBrushObj: BRUSH = core::mem::zeroed();
-    let mut Left = Left;
-    let mut Top = Top;
-    let mut Right = Right;
-    let mut Bottom = Bottom;
-
-    dc = DC_LockDc(hDC);
+    let dc: PDC = DC_LockDc(hDC);
     if dc.is_null() {
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }
 
-    if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
-        ret = PATH_Ellipse(dc, Left, Top, Right, Bottom);
-        DC_UnlockDc(dc);
-        return ret;
-    }
-
-    if (Left == Right) || (Top == Bottom) {
-        DC_UnlockDc(dc);
-        return 1;
-    }
-
-    if Right < Left {
-        let tmp = Right;
-        Right = Left;
-        Left = tmp;
-    }
-    if Bottom < Top {
-        let tmp = Bottom;
-        Bottom = Top;
-        Top = tmp;
-    }
-
-    pdcattr = (*dc).pdcattr;
-
-    if (*pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY) != 0 {
-        DC_vUpdateFillBrush(dc);
-    }
-
-    if (*pdcattr).ulDirty_ & (DIRTY_LINE | DC_PEN_DIRTY) != 0 {
-        DC_vUpdateLineBrush(dc);
-    }
-
-    pbrush = PEN_ShareLockPen((*pdcattr).hpen as HPEN);
-    if pbrush.is_null() {
-        DC_UnlockDc(dc);
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        return 0;
-    }
-
-    PenOrigWidth = (*pbrushbody(pbrush)).lWidth;
-    PenWidth = PenOrigWidth;
-    if (*pbrushbody(pbrush)).ulPenStyle == PS_NULL {
-        PenWidth = 0;
-    }
-
-    if (*pbrushbody(pbrush)).ulPenStyle == PS_INSIDEFRAME {
-        if 2 * PenWidth > (Right - Left) {
-            PenWidth = (Right - Left + 1) / 2;
-        }
-        if 2 * PenWidth > (Bottom - Top) {
-            PenWidth = (Bottom - Top + 1) / 2;
-        }
-        Left += PenWidth / 2;
-        Right -= (PenWidth - 1) / 2;
-        Top += PenWidth / 2;
-        Bottom -= (PenWidth - 1) / 2;
-    }
-
-    if PenWidth == 0 {
-        PenWidth = 1;
-    }
-    (*pbrushbody(pbrush)).lWidth = PenWidth;
-
-    RectBounds.left = Left;
-    RectBounds.right = Right;
-    RectBounds.top = Top;
-    RectBounds.bottom = Bottom;
-
-    IntLPtoDP(dc, core::ptr::addr_of_mut!(RectBounds) as LPPOINT, 2);
-
-    RectBounds.left += (*dc).ptlDCOrig.x;
-    RectBounds.right += (*dc).ptlDCOrig.x;
-    RectBounds.top += (*dc).ptlDCOrig.y;
-    RectBounds.bottom += (*dc).ptlDCOrig.y;
-
-    RadiusX = max((RectBounds.right - RectBounds.left) / 2, 2);
-    RadiusY = max((RectBounds.bottom - RectBounds.top) / 2, 2);
-    CenterX = (RectBounds.right + RectBounds.left) / 2;
-    CenterY = (RectBounds.bottom + RectBounds.top) / 2;
-
-    pFillBrushObj = BRUSH_ShareLockBrush((*pdcattr).hbrush as HBRUSH);
-    if pFillBrushObj.is_null() {
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        ret = 0;
+    let ret = if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
+        PATH_Ellipse(dc, Left, Top, Right, Bottom)
+    } else if Left == Right || Top == Bottom {
+        1
     } else {
-        RtlCopyMemory(
-            core::ptr::addr_of_mut!(tmpFillBrushObj) as *mut core::ffi::c_void,
-            pFillBrushObj as *mut core::ffi::c_void,
-            core::mem::size_of::<BRUSH>(),
-        );
-        (*pbrushbody(core::ptr::addr_of_mut!(tmpFillBrushObj))).ptOrigin.x += (*dc).ptlDCOrig.x;
-        (*pbrushbody(core::ptr::addr_of_mut!(tmpFillBrushObj))).ptOrigin.y += (*dc).ptlDCOrig.y;
-
-        DC_vPrepareDCsForBlit(dc, core::ptr::addr_of_mut!(RectBounds), core::ptr::null_mut(), core::ptr::null_mut());
-
-        ret = IntFillEllipse(
+        paint(
             dc,
-            CenterX - RadiusX,
-            CenterY - RadiusY,
-            RadiusX * 2,
-            RadiusY * 2,
-            core::ptr::addr_of_mut!(tmpFillBrushObj),
-        );
-        BRUSH_ShareUnlockBrush(pFillBrushObj);
+            device_rect(dc, Left, Top, Right, Bottom),
+            Shape::Ellipse,
+        )
+    };
 
-        if ret != 0 {
-            ret = IntDrawEllipse(
-                dc,
-                CenterX - RadiusX,
-                CenterY - RadiusY,
-                RadiusX * 2,
-                RadiusY * 2,
-                pbrush,
-            );
-        }
-
-        DC_vFinishBlit(dc, core::ptr::null_mut());
-    }
-
-    (*pbrushbody(pbrush)).lWidth = PenOrigWidth;
-    PEN_ShareUnlockPen(pbrush);
     DC_UnlockDc(dc);
     ret
 }
@@ -881,202 +549,6 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
     return Ret as usize;
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntRectangle(
-    dc: PDC,
-    LeftRect: i32,
-    TopRect: i32,
-    RightRect: i32,
-    BottomRect: i32,
-) -> i32 {
-    IntRectangle_impl(dc, LeftRect, TopRect, RightRect, BottomRect)
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntRectangle(
-    dc: PDC,
-    LeftRect: i32,
-    TopRect: i32,
-    RightRect: i32,
-    BottomRect: i32,
-) -> i32 {
-    IntRectangle_impl(dc, LeftRect, TopRect, RightRect, BottomRect)
-}
-
-unsafe fn IntRectangle_impl(
-    dc: PDC,
-    LeftRect: i32,
-    TopRect: i32,
-    RightRect: i32,
-    BottomRect: i32,
-) -> i32 {
-    let mut psurf: *mut SURFACE = core::ptr::null_mut();
-    let mut pbrLine: PBRUSH;
-    let mut pbrFill: PBRUSH;
-    let mut ret: i32 = 0;
-    let mut DestRect: RECTL = core::mem::zeroed();
-    let mut Mix: MIX;
-    let pdcattr: PDC_ATTR;
-    let mut BrushOrigin: POINTL = core::mem::zeroed();
-    let mut pPath: PPATH;
-
-    pdcattr = (*dc).pdcattr;
-
-    if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
-        return PATH_Rectangle(dc, LeftRect, TopRect, RightRect, BottomRect);
-    }
-
-    DestRect.left = min(LeftRect, RightRect);
-    DestRect.right = max(LeftRect, RightRect);
-    DestRect.top = min(TopRect, BottomRect);
-    DestRect.bottom = max(TopRect, BottomRect);
-
-    IntLPtoDP(dc, &mut DestRect as *mut RECTL as LPPOINT, 2);
-
-    DestRect.left += (*dc).ptlDCOrig.x;
-    DestRect.right += (*dc).ptlDCOrig.x;
-    DestRect.top += (*dc).ptlDCOrig.y;
-    DestRect.bottom += (*dc).ptlDCOrig.y;
-
-    if ((*dc).fs as u32 & (DC_ACCUM_APP | DC_ACCUM_WMGR)) != 0 {
-        IntUpdateBoundsRect(dc, &mut DestRect);
-    }
-
-    if (*pdcattr).iGraphicsMode == GM_COMPATIBLE as i32 {
-        DestRect.right -= 1;
-        DestRect.bottom -= 1;
-    }
-
-    DC_vPrepareDCsForBlit(dc, &mut DestRect, core::ptr::null_mut(), core::ptr::null_mut());
-
-    if ((*pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY)) != 0 {
-        DC_vUpdateFillBrush(dc);
-    }
-
-    if ((*pdcattr).ulDirty_ & (DIRTY_LINE | DC_PEN_DIRTY)) != 0 {
-        DC_vUpdateLineBrush(dc);
-    }
-
-    pbrFill = (*dc).dclevel.pbrFill;
-    pbrLine = (*dc).dclevel.pbrLine;
-    if pbrLine.is_null() {
-        ret = 0;
-        DC_vFinishBlit(dc, core::ptr::null_mut());
-        return ret;
-    }
-
-    psurf = (*dc).dclevel.pSurface;
-    if psurf.is_null() {
-        ret = 1;
-        DC_vFinishBlit(dc, core::ptr::null_mut());
-        return ret;
-    }
-
-    if !pbrFill.is_null() {
-        if ((*pbrushbody(pbrFill)).flAttrs & BR_IS_NULL) == 0 {
-            BrushOrigin = *(core::ptr::addr_of!((*pbrushbody(pbrFill)).ptOrigin) as PPOINTL);
-            BrushOrigin.x += (*dc).ptlDCOrig.x;
-            BrushOrigin.y += (*dc).ptlDCOrig.y;
-            ret = IntEngBitBlt(
-                &mut (*psurf).SurfObj,
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
-                &(*dc).co as *const _ as *mut CLIPOBJ,
-                core::ptr::null_mut(),
-                &mut DestRect,
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
-                &mut (*dc).eboFill.BrushObject,
-                &mut BrushOrigin,
-                ROP4_FROM_INDEX(R3_OPINDEX_PATCOPY),
-            );
-        }
-    }
-
-    ret = 1;
-
-    if ((*pbrushbody(pbrLine)).flAttrs & BR_IS_NULL) == 0 {
-        if IntIsEffectiveWidePen(pbrLine) != 0 {
-            PATH_Delete((*dc).dclevel.hPath);
-            (*dc).dclevel.hPath = core::ptr::null_mut();
-
-            pPath = PATH_CreatePath(5);
-            (*dc).dclevel.flPath |= DCPATH_ACTIVE;
-            (*dc).dclevel.hPath = (*pPath).BaseObject.hHmgr;
-            (*pPath).pos.x = LeftRect;
-            (*pPath).pos.y = TopRect;
-            IntLPtoDP(dc, core::ptr::addr_of_mut!((*pPath).pos) as PPOINT, 1);
-
-            PATH_MoveTo(dc, pPath);
-            PATH_LineTo(dc, RightRect, TopRect);
-            PATH_LineTo(dc, RightRect, BottomRect);
-            PATH_LineTo(dc, LeftRect, BottomRect);
-            PATH_LineTo(dc, LeftRect, TopRect);
-
-            (*pPath).state = PATH_Closed;
-            (*dc).dclevel.flPath &= !DCPATH_ACTIVE;
-
-            ret = PATH_StrokePath(dc, pPath);
-
-            PATH_UnlockPath(pPath as POBJ);
-            PATH_Delete((*dc).dclevel.hPath);
-            (*dc).dclevel.hPath = core::ptr::null_mut();
-        } else {
-            Mix = ROP2_TO_MIX((*pdcattr).jROP2 as u32);
-            ret = ret & IntEngLineTo(
-                &mut (*psurf).SurfObj,
-                &(*dc).co as *const _ as *mut CLIPOBJ,
-                &mut (*dc).eboLine.BrushObject,
-                DestRect.left,
-                DestRect.top,
-                DestRect.right,
-                DestRect.top,
-                &mut DestRect,
-                Mix,
-            );
-
-            ret = ret & IntEngLineTo(
-                &mut (*psurf).SurfObj,
-                &(*dc).co as *const _ as *mut CLIPOBJ,
-                &mut (*dc).eboLine.BrushObject,
-                DestRect.right,
-                DestRect.top,
-                DestRect.right,
-                DestRect.bottom,
-                &mut DestRect,
-                Mix,
-            );
-
-            ret = ret & IntEngLineTo(
-                &mut (*psurf).SurfObj,
-                &(*dc).co as *const _ as *mut CLIPOBJ,
-                &mut (*dc).eboLine.BrushObject,
-                DestRect.right,
-                DestRect.bottom,
-                DestRect.left,
-                DestRect.bottom,
-                &mut DestRect,
-                Mix,
-            );
-
-            ret = ret & IntEngLineTo(
-                &mut (*psurf).SurfObj,
-                &(*dc).co as *const _ as *mut CLIPOBJ,
-                &mut (*dc).eboLine.BrushObject,
-                DestRect.left,
-                DestRect.bottom,
-                DestRect.left,
-                DestRect.top,
-                &mut DestRect,
-                Mix,
-            );
-        }
-    }
-
-    DC_vFinishBlit(dc, core::ptr::null_mut());
-
-    ret
-}
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiRectangle(
     hDC: HDC,
@@ -1108,12 +580,29 @@ pub unsafe extern "system" fn NtGdiRectangle(
         DestCoords[3].y = BottomRect;
 
         {
-            ret = IntGdiPolyPolygon(dc, DestCoords.as_mut_ptr() as *mut POINT, core::ptr::addr_of_mut!(PolyCounts), 1);
+            DC_vPrepareDCsForBlit(
+                dc,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+            );
+            ret = IntGdiPolyPolygon(
+                dc,
+                DestCoords.as_mut_ptr() as *mut POINT,
+                core::ptr::addr_of_mut!(PolyCounts),
+                1,
+            );
+            DC_vFinishBlit(dc, core::ptr::null_mut());
         }
     } else {
-        {
-            ret = IntRectangle(dc, LeftRect, TopRect, RightRect, BottomRect);
-        }
+        ret = if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
+            PATH_Rectangle(dc, LeftRect, TopRect, RightRect, BottomRect)
+        } else {
+            crate::shapedraw::rectangle(
+                dc,
+                device_rect(dc, LeftRect, TopRect, RightRect, BottomRect),
+            )
+        };
     }
 
     DC_UnlockDc(dc);
@@ -1121,8 +610,7 @@ pub unsafe extern "system" fn NtGdiRectangle(
     ret
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntRoundRect(
+unsafe fn IntRoundRect(
     dc: PDC,
     Left: i32,
     Top: i32,
@@ -1130,161 +618,22 @@ unsafe extern "fastcall" fn IntRoundRect(
     Bottom: i32,
     xCurveDiameter: i32,
     yCurveDiameter: i32,
-) -> u8 {
-    IntRoundRect_impl(dc, Left, Top, Right, Bottom, xCurveDiameter, yCurveDiameter)
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntRoundRect(
-    dc: PDC,
-    Left: i32,
-    Top: i32,
-    Right: i32,
-    Bottom: i32,
-    xCurveDiameter: i32,
-    yCurveDiameter: i32,
-) -> u8 {
-    IntRoundRect_impl(dc, Left, Top, Right, Bottom, xCurveDiameter, yCurveDiameter)
-}
-
-unsafe fn IntRoundRect_impl(
-    dc: PDC,
-    mut Left: i32,
-    mut Top: i32,
-    mut Right: i32,
-    mut Bottom: i32,
-    xCurveDiameter: i32,
-    yCurveDiameter: i32,
-) -> u8 {
-
-    let pdcattr: PDC_ATTR;
-    let pbrLine: PBRUSH;
-    let pbrFill: PBRUSH;
-    let mut RectBounds: RECTL = core::mem::zeroed();
-    let mut PenWidth: i32;
-    let PenOrigWidth: i32;
-    let mut ret: u8 = 1u8;
-    let mut brushTemp: BRUSH = core::mem::zeroed();
-
+) -> BOOL {
     if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
-        return PATH_RoundRect(dc, Left, Top, Right, Bottom, xCurveDiameter, yCurveDiameter) as u8;
+        return PATH_RoundRect(dc, Left, Top, Right, Bottom, xCurveDiameter, yCurveDiameter)
+            as BOOL;
     }
 
-    if (Left == Right) || (Top == Bottom) {
-        return 1u8;
+    if Left == Right || Top == Bottom {
+        return 1;
     }
 
-    let xCurveDiameter = max(abs(xCurveDiameter), 1);
-    let yCurveDiameter = max(abs(yCurveDiameter), 1);
-
-    if Right < Left {
-        let tmp = Right;
-        Right = Left;
-        Left = tmp;
-    }
-    if Bottom < Top {
-        let tmp = Bottom;
-        Bottom = Top;
-        Top = tmp;
-    }
-
-    pdcattr = (*dc).pdcattr;
-
-    if ((*pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY)) != 0 {
-        DC_vUpdateFillBrush(dc);
-    }
-
-    if ((*pdcattr).ulDirty_ & (DIRTY_LINE | DC_PEN_DIRTY)) != 0 {
-        DC_vUpdateLineBrush(dc);
-    }
-
-    pbrLine = PEN_ShareLockPen((*pdcattr).hpen as HPEN);
-    if pbrLine.is_null() {
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        return 0u8;
-    }
-
-    PenOrigWidth = (*pbrushbody(pbrLine)).lWidth;
-    PenWidth = PenOrigWidth;
-    if (*pbrushbody(pbrLine)).ulPenStyle == PS_NULL {
-        PenWidth = 0;
-    }
-
-    if (*pbrushbody(pbrLine)).ulPenStyle == PS_INSIDEFRAME {
-        if 2 * PenWidth > (Right - Left) {
-            PenWidth = (Right - Left + 1) / 2;
-        }
-        if 2 * PenWidth > (Bottom - Top) {
-            PenWidth = (Bottom - Top + 1) / 2;
-        }
-        Left += PenWidth / 2;
-        Right -= (PenWidth - 1) / 2;
-        Top += PenWidth / 2;
-        Bottom -= (PenWidth - 1) / 2;
-    }
-
-    if PenWidth == 0 {
-        PenWidth = 1;
-    }
-    (*pbrushbody(pbrLine)).lWidth = PenWidth;
-
-    RectBounds.left = Left;
-    RectBounds.top = Top;
-    RectBounds.right = Right;
-    RectBounds.bottom = Bottom;
-
-    IntLPtoDP(dc, core::ptr::addr_of_mut!(RectBounds) as LPPOINT, 2);
-
-    RectBounds.left += (*dc).ptlDCOrig.x;
-    RectBounds.top += (*dc).ptlDCOrig.y;
-    RectBounds.right += (*dc).ptlDCOrig.x;
-    RectBounds.bottom += (*dc).ptlDCOrig.y;
-
-    pbrFill = BRUSH_ShareLockBrush((*pdcattr).hbrush as HBRUSH);
-    if pbrFill.is_null() {
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        ret = 0u8;
-    } else {
-        DC_vPrepareDCsForBlit(dc, core::ptr::addr_of_mut!(RectBounds), core::ptr::null_mut(), core::ptr::null_mut());
-
-        RtlCopyMemory(
-            core::ptr::addr_of_mut!(brushTemp) as *mut core::ffi::c_void,
-            pbrFill as *const core::ffi::c_void,
-            core::mem::size_of::<BRUSH>(),
-        );
-        (*pbrushbody(core::ptr::addr_of_mut!(brushTemp))).ptOrigin.x += RectBounds.left - Left;
-        (*pbrushbody(core::ptr::addr_of_mut!(brushTemp))).ptOrigin.y += RectBounds.top - Top;
-        ret = IntFillRoundRect(
-            dc,
-            RectBounds.left,
-            RectBounds.top,
-            RectBounds.right,
-            RectBounds.bottom,
-            xCurveDiameter,
-            yCurveDiameter,
-            core::ptr::addr_of_mut!(brushTemp),
-        ) as u8;
-        BRUSH_ShareUnlockBrush(pbrFill);
-
-        if ret != 0 {
-            ret = IntDrawRoundRect(
-                dc,
-                RectBounds.left,
-                RectBounds.top,
-                RectBounds.right,
-                RectBounds.bottom,
-                xCurveDiameter,
-                yCurveDiameter,
-                pbrLine,
-            ) as u8;
-        }
-
-        DC_vFinishBlit(dc, core::ptr::null_mut());
-    }
-
-    (*pbrushbody(pbrLine)).lWidth = PenOrigWidth;
-    PEN_ShareUnlockPen(pbrLine);
-    ret
+    let (w, h) = device_size(dc, xCurveDiameter, yCurveDiameter);
+    paint(
+        dc,
+        device_rect(dc, Left, Top, Right, Bottom),
+        Shape::RoundRect(w, h),
+    )
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiRoundRect(
@@ -1302,7 +651,7 @@ pub unsafe extern "system" fn NtGdiRoundRect(
     if dc.is_null() {
         EngSetLastError(ERROR_INVALID_HANDLE);
     } else {
-        ret = IntRoundRect(dc, LeftRect, TopRect, RightRect, BottomRect, Width, Height) as BOOL;
+        ret = IntRoundRect(dc, LeftRect, TopRect, RightRect, BottomRect, Width, Height);
         DC_UnlockDc(dc);
     }
 

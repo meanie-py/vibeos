@@ -1,3 +1,4 @@
+use crate::shapedraw::{is_null_pen, is_wide_pen};
 // Phase 2c wave 18: path.c (+ split2/3 = one TU) -> 61 fns. FLIPPED, GREEN x3.
 // The FORCEINLINE / macro / arch-divergent eng helpers this file calls (FLOATOBJ_*,
 // XFORMOBJ_*, MatrixS2XForm/XFormToMatrix, Coord*/Int*toLP, RECTL_vSetRect/lGet*,
@@ -15,35 +16,143 @@ use win32k_sys::win32k::*;
 #[inline(always)] unsafe fn w32r_KeSaveFloatingPointState(p: *mut core::ffi::c_void) -> NTSTATUS { crate::float::KeSaveFloatingPointState(p as _) as _ }
 #[inline(always)] unsafe fn w32r_KeRestoreFloatingPointState(p: *mut core::ffi::c_void) { crate::float::KeRestoreFloatingPointState(p as _); }
 use crate::rect::RECTL_vSetRect as w32r_RECTL_vSetRect;
-#[inline(always)] unsafe fn w32r_DC_pszlViewportExt(pdc: PDC) -> PSIZEL { crate::coord::DC_pszlViewportExt(pdc as _) as _ }
-#[inline(always)] unsafe fn w32r_pgef(n: i32) -> *mut FLOATOBJ { (match n { 1 => core::ptr::addr_of!(crate::floatobj::gef1), 2 => core::ptr::addr_of!(crate::floatobj::gef2), 16 => core::ptr::addr_of!(crate::floatobj::gef16), _ => core::ptr::addr_of!(crate::floatobj::gef0) }) as *mut FLOATOBJ }
-#[inline(always)] unsafe fn w32r_XFORMOBJ_vInit(pxo: *mut EXFORMOBJ, pmx: *mut MATRIX) { crate::coord::XFORMOBJ_vInit(pxo as _, pmx as _); }
-#[inline(always)] unsafe fn w32r_XFORMOBJ_bApplyXform(pxo: *mut EXFORMOBJ, iMode: ULONG, cPoints: ULONG, pvOut: PPOINTL, pvIn: PPOINTL) -> BOOL { crate::coord::XFORMOBJ_bApplyXform(pxo as _, iMode as _, cPoints as _, pvOut as _, pvIn as _) as _ }
-#[inline(always)] unsafe fn w32r_MatrixS2XForm(pxform: *mut XFORML, pmx: *mut MATRIX) { crate::coord::MatrixToXForm(pxform as _, pmx as _); }
-#[inline(always)] unsafe fn w32r_XFormToMatrix(pmx: *mut MATRIX, pxform: *mut XFORML) { crate::coord::XFormToMatrix(pmx as _, pxform as _); }
-#[inline(always)] unsafe fn w32r_IntIsEffectiveWidePen(pbrLine: PBRUSH) -> BOOL { crate::line::IntIsEffectiveWidePen(pbrLine as _) as _ }
-#[inline(always)] unsafe fn w32r_IntDPtoLP(pdc: PDC, ppt: PPOINTL, count: UINT) -> BOOLEAN { crate::coord::IntDPtoLP(pdc as _, ppt as _, count as _) as _ }
-#[inline(always)] unsafe fn w32r_ftGdiGetGlyphOutline(pdc: PDC, wch: WCHAR, format: UINT, pgm: LPGLYPHMETRICS, cjBuf: ULONG, pvBuf: PVOID, pmat2: *const MAT2, bIgnoreRotation: BOOL) -> ULONG { crate::freetype::ftGdiGetGlyphOutline(pdc as _, wch as _, format as _, pgm as _, cjBuf as _, pvBuf as _, pmat2 as _, bIgnoreRotation as _) as _ }
-#[inline(always)] unsafe fn w32r_FLOATOBJ_Add(pf: *mut FLOATOBJ, pf1: *mut FLOATOBJ) { crate::floatobj::FLOATOBJ_Add(pf as _, pf1 as _); }
-#[inline(always)] unsafe fn w32r_FLOATOBJ_AddLong(pf: *mut FLOATOBJ, l: LONG) { crate::floatobj::FLOATOBJ_AddLong(pf as _, l as _); }
-#[inline(always)] unsafe fn w32r_FLOATOBJ_Div(pf: *mut FLOATOBJ, pf1: *mut FLOATOBJ) { crate::floatobj::FLOATOBJ_Div(pf as _, pf1 as _); }
-#[inline(always)] unsafe fn w32r_FLOATOBJ_MulLong(pf: *mut FLOATOBJ, l: LONG) { crate::floatobj::FLOATOBJ_MulLong(pf as _, l as _); }
-#[inline(always)] unsafe fn w32r_FLOATOBJ_SetFloat(pf: *mut FLOATOBJ, f: FLOATL) { crate::floatobj::FLOATOBJ_SetFloat(pf as _, f as _); }
-#[inline(always)] unsafe fn w32r_FLOATOBJ_bConvertToLong(pf: *mut FLOATOBJ, pl: *mut LONG) -> BOOLEAN { crate::floatobj::FLOATOBJ_bConvertToLong(pf as _, pl as _) as _ }
-#[inline(always)] unsafe fn w32r_FLOATOBJ_SetLong(pf: PFLOATOBJ, l: i32) { crate::floatobj::FLOATOBJ_SetLong(pf as _, l as _); }
-#[inline(always)] unsafe fn w32r_FLOATOBJ_DivLong(pf: PFLOATOBJ, l: i32) { crate::floatobj::FLOATOBJ_DivLong(pf as _, l as _); }
-#[inline(always)] unsafe fn w32r_FLOATOBJ_Sub(pf: PFLOATOBJ, pf2: PFLOATOBJ) { crate::floatobj::FLOATOBJ_Sub(pf as _, pf2 as _); }
-#[inline(always)] unsafe fn w32r_FLOATOBJ_GetFloat(pf: PFLOATOBJ) -> FLOATL { crate::floatobj::FLOATOBJ_GetFloat(pf as _) as _ }
-#[inline(always)] unsafe fn w32r_SafeProbeForWrite(Address: *mut core::ffi::c_void, Length: u32, Alignment: u32) -> i32 { crate::safe_user_io::SafeProbeForWrite(Address as _, Length as _, Alignment as _) as _ }
-#[inline(always)] unsafe fn w32r_IntLPtoDP(dc: *mut DC, points: *mut POINT, count: INT) -> BOOL { crate::coord::IntLPtoDP(dc as _, points as _, count as _) as _ }
-#[inline(always)] unsafe fn w32r_CoordLPtoDP(dc: PDC, pt: *mut POINT) { crate::coord::CoordLPtoDP(dc as _, pt as _); }
-#[inline(always)] unsafe fn w32r_RECTL_lGetWidth(rect: *mut RECTL) -> LONG { crate::dib_helpers::RECTL_lGetWidth(rect as _) as _ }
-#[inline(always)] unsafe fn w32r_RECTL_lGetHeight(rect: *mut RECTL) -> LONG { crate::dib_helpers::RECTL_lGetHeight(rect as _) as _ }
-#[inline(always)] unsafe fn w32r_INTERNAL_LPTODP(dc: PDC, p: *mut POINT, count: INT) { crate::coord::INTERNAL_LPTODP(dc as _, p as _, count as _); }
-#[inline(always)] unsafe fn w32r_GDI_HANDLE_GET_TYPE(hobj: *mut core::ffi::c_void) -> DWORD { (hobj as usize & GDI_HANDLE_TYPE_MASK as usize) as DWORD }
-use ntkrnl_sys::base::NT_SUCCESS;
-use core::ffi::{c_void, c_uint};
+#[inline(always)]
+unsafe fn w32r_DC_pszlViewportExt(pdc: PDC) -> PSIZEL {
+    crate::coord::DC_pszlViewportExt(pdc as _) as _
+}
+#[inline(always)]
+unsafe fn w32r_pgef(n: i32) -> *mut FLOATOBJ {
+    (match n {
+        1 => core::ptr::addr_of!(crate::floatobj::gef1),
+        2 => core::ptr::addr_of!(crate::floatobj::gef2),
+        16 => core::ptr::addr_of!(crate::floatobj::gef16),
+        _ => core::ptr::addr_of!(crate::floatobj::gef0),
+    }) as *mut FLOATOBJ
+}
+#[inline(always)]
+unsafe fn w32r_XFORMOBJ_vInit(pxo: *mut EXFORMOBJ, pmx: *mut MATRIX) {
+    crate::coord::XFORMOBJ_vInit(pxo as _, pmx as _);
+}
+#[inline(always)]
+unsafe fn w32r_XFORMOBJ_bApplyXform(
+    pxo: *mut EXFORMOBJ,
+    iMode: ULONG,
+    cPoints: ULONG,
+    pvOut: PPOINTL,
+    pvIn: PPOINTL,
+) -> BOOL {
+    crate::coord::XFORMOBJ_bApplyXform(pxo as _, iMode as _, cPoints as _, pvOut as _, pvIn as _)
+        as _
+}
+#[inline(always)]
+unsafe fn w32r_MatrixS2XForm(pxform: *mut XFORML, pmx: *mut MATRIX) {
+    crate::coord::MatrixToXForm(pxform as _, pmx as _);
+}
+#[inline(always)]
+unsafe fn w32r_XFormToMatrix(pmx: *mut MATRIX, pxform: *mut XFORML) {
+    crate::coord::XFormToMatrix(pmx as _, pxform as _);
+}
+#[inline(always)]
+unsafe fn w32r_IntDPtoLP(pdc: PDC, ppt: PPOINTL, count: UINT) -> BOOLEAN {
+    crate::coord::IntDPtoLP(pdc as _, ppt as _, count as _) as _
+}
+#[inline(always)]
+unsafe fn w32r_ftGdiGetGlyphOutline(
+    pdc: PDC,
+    wch: WCHAR,
+    format: UINT,
+    pgm: LPGLYPHMETRICS,
+    cjBuf: ULONG,
+    pvBuf: PVOID,
+    pmat2: *const MAT2,
+    bIgnoreRotation: BOOL,
+) -> ULONG {
+    crate::freetype::ftGdiGetGlyphOutline(
+        pdc as _,
+        wch as _,
+        format as _,
+        pgm as _,
+        cjBuf as _,
+        pvBuf as _,
+        pmat2 as _,
+        bIgnoreRotation as _,
+    ) as _
+}
+#[inline(always)]
+unsafe fn w32r_FLOATOBJ_Add(pf: *mut FLOATOBJ, pf1: *mut FLOATOBJ) {
+    crate::floatobj::FLOATOBJ_Add(pf as _, pf1 as _);
+}
+#[inline(always)]
+unsafe fn w32r_FLOATOBJ_AddLong(pf: *mut FLOATOBJ, l: LONG) {
+    crate::floatobj::FLOATOBJ_AddLong(pf as _, l as _);
+}
+#[inline(always)]
+unsafe fn w32r_FLOATOBJ_Div(pf: *mut FLOATOBJ, pf1: *mut FLOATOBJ) {
+    crate::floatobj::FLOATOBJ_Div(pf as _, pf1 as _);
+}
+#[inline(always)]
+unsafe fn w32r_FLOATOBJ_MulLong(pf: *mut FLOATOBJ, l: LONG) {
+    crate::floatobj::FLOATOBJ_MulLong(pf as _, l as _);
+}
+#[inline(always)]
+unsafe fn w32r_FLOATOBJ_SetFloat(pf: *mut FLOATOBJ, f: FLOATL) {
+    crate::floatobj::FLOATOBJ_SetFloat(pf as _, f as _);
+}
+#[inline(always)]
+unsafe fn w32r_FLOATOBJ_bConvertToLong(pf: *mut FLOATOBJ, pl: *mut LONG) -> BOOLEAN {
+    crate::floatobj::FLOATOBJ_bConvertToLong(pf as _, pl as _) as _
+}
+#[inline(always)]
+unsafe fn w32r_FLOATOBJ_SetLong(pf: PFLOATOBJ, l: i32) {
+    crate::floatobj::FLOATOBJ_SetLong(pf as _, l as _);
+}
+#[inline(always)]
+unsafe fn w32r_FLOATOBJ_DivLong(pf: PFLOATOBJ, l: i32) {
+    crate::floatobj::FLOATOBJ_DivLong(pf as _, l as _);
+}
+#[inline(always)]
+unsafe fn w32r_FLOATOBJ_Sub(pf: PFLOATOBJ, pf2: PFLOATOBJ) {
+    crate::floatobj::FLOATOBJ_Sub(pf as _, pf2 as _);
+}
+#[inline(always)]
+unsafe fn w32r_FLOATOBJ_GetFloat(pf: PFLOATOBJ) -> FLOATL {
+    crate::floatobj::FLOATOBJ_GetFloat(pf as _) as _
+}
+#[inline(always)]
+unsafe fn w32r_SafeProbeForWrite(
+    Address: *mut core::ffi::c_void,
+    Length: u32,
+    Alignment: u32,
+) -> i32 {
+    crate::safe_user_io::SafeProbeForWrite(Address as _, Length as _, Alignment as _) as _
+}
+#[inline(always)]
+unsafe fn w32r_IntLPtoDP(dc: *mut DC, points: *mut POINT, count: INT) -> BOOL {
+    crate::coord::IntLPtoDP(dc as _, points as _, count as _) as _
+}
+#[inline(always)]
+unsafe fn w32r_CoordLPtoDP(dc: PDC, pt: *mut POINT) {
+    crate::coord::CoordLPtoDP(dc as _, pt as _);
+}
+#[inline(always)]
+unsafe fn w32r_RECTL_lGetWidth(rect: *mut RECTL) -> LONG {
+    crate::dib_helpers::RECTL_lGetWidth(rect as _) as _
+}
+#[inline(always)]
+unsafe fn w32r_RECTL_lGetHeight(rect: *mut RECTL) -> LONG {
+    crate::dib_helpers::RECTL_lGetHeight(rect as _) as _
+}
+#[inline(always)]
+unsafe fn w32r_INTERNAL_LPTODP(dc: PDC, p: *mut POINT, count: INT) {
+    crate::coord::INTERNAL_LPTODP(dc as _, p as _, count as _);
+}
+#[inline(always)]
+unsafe fn w32r_GDI_HANDLE_GET_TYPE(hobj: *mut core::ffi::c_void) -> DWORD {
+    (hobj as usize & GDI_HANDLE_TYPE_MASK as usize) as DWORD
+}
 use core::cmp::min;
+use core::ffi::{c_uint, c_void};
+use ntkrnl_sys::base::NT_SUCCESS;
 
 // usize-accepting wrappers over the ddk/rtl primitives (arch SIZE_T = u32 on i386);
 // lets the translated `count * size_of()` (usize) call sites pass without per-site casts.
@@ -1920,11 +2029,58 @@ pub unsafe extern "C" fn PATH_FillPathEx(
     PATH_FillPathEx_impl(dc, pPath, pbrFill)
 }
 
-unsafe fn PATH_FillPathEx_impl(
-    dc: PDC,
-    pPath: PPATH,
-    pbrFill: PBRUSH,
-) -> BOOL {
+unsafe fn PATH_FillPathEx_impl(dc: PDC, pPath: PPATH, pbrFill: PBRUSH) -> BOOL {
+    let region = path_region(pPath, (*(*dc).pdcattr).jFillMode as INT);
+    if region.is_null() {
+        return 0;
+    }
+    paint_device_region(dc, region, pbrFill);
+    REGION_Delete(region);
+    1
+}
+
+/// What a path covers, in device units. Null if there is no region for it.
+unsafe fn path_region(path: PPATH, mode: INT) -> PREGION {
+    let region = IntSysCreateRectpRgn(0, 0, 0, 0);
+    if region.is_null() {
+        EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
+    } else if PATH_PathToRegion(path, mode, region) == 0 {
+        REGION_Delete(region);
+        return core::ptr::null_mut();
+    }
+    region
+}
+
+/// Fills the path, if `filled`, and draws it with the DC's pen. As on Windows 11 a wide pen has no
+/// fill under it, which modes like R2_XORPEN would show; a thin one is drawn over the fill.
+pub(crate) unsafe fn stroke_and_fill(dc: PDC, path: PPATH, filled: bool) -> BOOL {
+    let line = (*dc).dclevel.pbrLine;
+    if filled && is_wide_pen(dc, line) {
+        let widened = PATH_WidenPathEx(dc, path);
+        if !widened.is_null() {
+            let pen = path_region(widened, WINDING as INT);
+            PATH_Delete((*widened).BaseObject.hHmgr);
+            if !pen.is_null() {
+                let fill = path_region(path, (*(*dc).pdcattr).jFillMode as INT);
+                if !fill.is_null() {
+                    IntGdiCombineRgn(fill, fill, pen, RGN_DIFF as INT);
+                    paint_device_region(dc, fill, (*dc).dclevel.pbrFill);
+                    REGION_Delete(fill);
+                }
+                paint_device_region(dc, pen, line);
+                REGION_Delete(pen);
+                return 1;
+            }
+        }
+    }
+    if filled && PATH_FillPath(dc, path) == 0 {
+        return 0;
+    }
+    PATH_StrokePath(dc, path)
+}
+
+/// Paints a region that is in device units already.
+unsafe fn paint_device_region(dc: PDC, region: PREGION, brush: PBRUSH) {
     let mapMode: INT;
     let graphicsMode: INT;
     let ptViewportExt: SIZE;
@@ -1932,20 +2088,7 @@ unsafe fn PATH_FillPathEx_impl(
     let ptViewportOrg: POINTL;
     let ptWindowOrg: POINTL;
     let mut xform: XFORML = core::mem::zeroed();
-    let Rgn: PREGION;
     let pdcattr: PDC_ATTR = (*dc).pdcattr;
-
-    /* Allocate a temporary region */
-    Rgn = IntSysCreateRectpRgn(0, 0, 0, 0);
-    if Rgn.is_null() {
-        EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
-        return 0;
-    }
-
-    if PATH_PathToRegion(pPath, (*pdcattr).jFillMode as _, Rgn) == 0 {
-        REGION_Delete(Rgn);
-        return 0;
-    }
 
     /* Save the information about the old mapping mode */
     mapMode = (*pdcattr).iMapMode;
@@ -1972,8 +2115,7 @@ unsafe fn PATH_FillPathEx_impl(
     (*pdcattr).iGraphicsMode = graphicsMode;
 
     /* Paint the region */
-    IntGdiFillRgn(dc, Rgn, pbrFill);
-    REGION_Delete(Rgn);
+    IntGdiFillRgn(dc, region, brush);
     /* Restore the old mapping mode */
     IntGdiSetMapMode(dc, mapMode);
     (*pdcattr).szlViewportExt = ptViewportExt;
@@ -1985,7 +2127,6 @@ unsafe fn PATH_FillPathEx_impl(
     (*pdcattr).iGraphicsMode = GM_ADVANCED as INT;
     GreModifyWorldTransform(dc, core::ptr::addr_of_mut!(xform), MWT_SET);
     (*pdcattr).iGraphicsMode = graphicsMode2;
-    1
 }
 
 #[cfg(target_arch = "x86")]
@@ -1998,6 +2139,34 @@ pub unsafe extern "fastcall" fn PATH_StrokePath(dc: *mut DC, pPath: PPATH) -> BO
 #[no_mangle]
 pub unsafe extern "C" fn PATH_StrokePath(dc: *mut DC, pPath: PPATH) -> BOOL {
     PATH_StrokePath_impl(dc, pPath)
+}
+
+/// One-pixel lines between points in device units, which move by the DC's origin.
+unsafe fn thin_polyline(dc: PDC, points: &mut [POINT]) {
+    if (*dc).dclevel.pSurface.is_null() || is_null_pen((*dc).dclevel.pbrLine) {
+        return;
+    }
+    let origin = (*dc).ptlDCOrig;
+    for p in points.iter_mut() {
+        p.x = p.x.saturating_add(origin.x);
+        p.y = p.y.saturating_add(origin.y);
+    }
+    let mode = (*(*dc).pdcattr).jROP2 as MIX;
+    DC_vPrepareDCsForBlit(
+        dc,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+    );
+    crate::lineto::IntEngPolyline(
+        core::ptr::addr_of_mut!((*(*dc).dclevel.pSurface).SurfObj),
+        core::ptr::addr_of_mut!((*dc).co) as *mut CLIPOBJ,
+        core::ptr::addr_of_mut!((*dc).eboLine.BrushObject),
+        points.as_mut_ptr(),
+        points.len() as LONG,
+        mode | mode << 8,
+    );
+    DC_vFinishBlit(dc, core::ptr::null_mut());
 }
 
 unsafe fn PATH_StrokePath_impl(dc: *mut DC, pPath: PPATH) -> BOOL {
@@ -2019,7 +2188,7 @@ unsafe fn PATH_StrokePath_impl(dc: *mut DC, pPath: PPATH) -> BOOL {
     let pNewPath: PPATH;
 
     pbrLine = (*dc).dclevel.pbrLine;
-    if w32r_IntIsEffectiveWidePen(pbrLine) != 0 {
+    if is_wide_pen(dc, pbrLine) {
         pNewPath = PATH_WidenPathEx(dc, pPath);
         if !pNewPath.is_null() {
             jOldFillMode = (*pdcattr).jFillMode as _;
@@ -2075,7 +2244,10 @@ unsafe fn PATH_StrokePath_impl(dc: *mut DC, pPath: PPATH) -> BOOL {
             let flag = *(*pPath).pFlags.offset(i as isize);
             if flag == PT_MOVETO as u8 {
                 if nLinePts >= 2 {
-                    IntGdiPolyline(dc, pLinePts as _, nLinePts);
+                    thin_polyline(
+                        dc,
+                        core::slice::from_raw_parts_mut(pLinePts, nLinePts as usize),
+                    );
                 }
                 nLinePts = 0;
                 *pLinePts.offset(nLinePts as isize) = core::mem::transmute(*(*pPath).pPoints.offset(i as isize));
@@ -2143,7 +2315,10 @@ unsafe fn PATH_StrokePath_impl(dc: *mut DC, pPath: PPATH) -> BOOL {
             i += 1;
         }
         if nLinePts >= 2 {
-            IntGdiPolyline(dc, pLinePts as _, nLinePts);
+            thin_polyline(
+                dc,
+                core::slice::from_raw_parts_mut(pLinePts, nLinePts as usize),
+            );
         }
 
         ret = TRUE as _;
@@ -2675,6 +2850,8 @@ unsafe fn PATH_WidenPathEx_impl(dc: *mut DC, pPath: PPATH) -> PPATH {
         return core::ptr::null_mut();
     }
 
+    // The path has device coordinates.
+    let penWidth = crate::shapedraw::scaled_pen_width(dc, penWidth as i32) as UINT;
     IntGdiWidenPath(pPath, penWidth, penStyle, (*dc).dclevel.laPath.eMiterLimit as _)
 }
 
@@ -3762,10 +3939,7 @@ pub unsafe extern "system" fn NtGdiStrokeAndFillPath(hDC: HDC) -> BOOL {
     if (*pNewPath).state != PATH_Closed as _ {
         EngSetLastError(ERROR_CAN_NOT_COMPLETE);
     } else if (*pNewPath).numEntriesUsed != 0 {
-        bRet = PATH_FillPath(pDc, pNewPath);
-        if bRet != (FALSE as _) {
-            bRet = PATH_StrokePath(pDc, pNewPath);
-        }
+        bRet = stroke_and_fill(pDc, pNewPath, true);
     } else {
         bRet = (TRUE as _);
     }
@@ -3820,10 +3994,7 @@ pub unsafe extern "system" fn NtGdiStrokeAndFillPath(hDC: HDC) -> BOOL {
     if (*pNewPath).state != PATH_Closed as _ {
         EngSetLastError(ERROR_CAN_NOT_COMPLETE);
     } else if (*pNewPath).numEntriesUsed != 0 {
-        bRet = PATH_FillPath(pDc, pNewPath);
-        if bRet != (FALSE as _) {
-            bRet = PATH_StrokePath(pDc, pNewPath);
-        }
+        bRet = stroke_and_fill(pDc, pNewPath, true);
     } else {
         bRet = TRUE as _;
     }
