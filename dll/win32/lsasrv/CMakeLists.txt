@@ -16,7 +16,7 @@ add_pch(lsasrv_c lsasrv.h "")
 
 # --- Rust cohabitation (lsa-stub) -----------------------------------------
 # Build liblsa_stub.a from the workspace crate (STANDARD user-mode per-arch
-# gnu targets; i386 gets -sse,-sse2 via sdk/lib/rust/.cargo/config.toml). The
+# gnu targets). The
 # crate's build.rs runs widl + reads decorations from build-<arch> -- so it
 # DEPENDS on native-widl (the host tool) and lsasrv_c (forces the rpc files +
 # compile_commands entry to exist).

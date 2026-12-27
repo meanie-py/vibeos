@@ -506,11 +506,11 @@ The first implementation exposes these commands through the existing CLI:
 - **Per-arch recipe.** A body is eligible on a builtin triple only (x86_64-pc-windows-gnu,
   i686-pc-windows-gnu, aarch64-pc-windows-gnullvm), with exactly the RUSTFLAGS
   reactos-link gives it there (`FLAGS` in `tools/artifact_executor.py`: frame pointers
-  for kernel-mode bodies, `-sse,-sse2` for every i386 body). Target and flags are part
+  for kernel-mode bodies). Target and flags are part
   of the action context, so the worker compiles exactly that. The amd64 recipe is
   byte-identical to the pilot's, so its actions stay hits. reactos-link keeps a copy of
   the flags table (`artifact_store.rs`, held equal by `test_artifact_config.py`): a
-  body on a custom target JSON (the i386 kernel, `i686-kernel`) or with other flags
+  body with other flags
   takes the private path instead of failing at the store. So does a build with no
   vibeos-cli supervisor (a raw `canon-run.sh ninja`), with a cargo warning.
 - **Requested-target config.** The request audit holds the requested triple's

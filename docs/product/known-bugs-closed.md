@@ -2,6 +2,73 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **A changed resource header is not built into existing modules (2026-12-26, CRT; FIXED 2026-12-26: `9bee4cee7c1`).** `reactos-link/src/rc.rs`
+  recorded the folder an `.rc` file is in, not what it includes from elsewhere (`version.rc`, the manifests,
+  shared headers, icons of another module). After a change to such a file ninja said "no work to do", and the cell
+  cache restored the old module even when the output is gone or the build is `--clean` (shown with `version.rc`
+  and ping.exe). Up to 516 of the 536 amd64 modules with resources read such a file. The only wrong content
+  found so far is the commit text on the System page (`sysdm.cpl`).
+  The list now comes from windres itself (`rc_inputs.rs`), and one that cannot be read fails the build. The commit
+  text has its own header, `revision.h`, so that a new commit builds only sysdm's resources again.
+
+- **54 i386 crates build on an SSE/ABI combination rustc is phasing out (CLOSED
+  2026-12-25)** (2026-09-13, research lane; tripwire 2026-10-08). They pass `-C target-feature=-sse,-sse2` while targeting the
+  BUILTIN `i686-pc-windows-gnu`, whose spec declares `rustc-abi: x86-sse2`. Both the pinned
+  stable (1.92.0) and the pinned nightly (2025-12-14) emit: *"target feature `sse2` must be
+  enabled to ensure that the ABI of the current target can be implemented correctly … this was
+  previously accepted by the compiler but is being phased out; **it will become a hard error in
+  a future release**"* (rust-lang#116344). **Not broken today and not urgent — the trigger is a
+  toolchain bump**, which is exactly when it will fire, and the pin exists so bumps are
+  deliberate. Verified: 55 CMakeLists carry the flag and **all 55** use the builtin triple, none
+  the custom `i686-kernel.json`. The fix already exists in-tree: that json sets
+  `rustc-abi: x86-softfloat`, which is the sanctioned way to disable SSE on i386, and the kernel
+  `*-cargo` cells are on it. **Answered 2026-09-13 by reading the link graph, which kills the
+  obvious remedy:** at least 52 of the 55 genuinely need SSE off, so "split by KIND and let
+  user-mode drop the flag" buys almost nothing. 42 are plainly kernel-side
+  (`drivers/`, `hal/`, `ntoskrnl/`, `win32ss/drivers|reactx`). Ten more are `sdk/lib/*` STATIC
+  LIBRARIES whose kind is decided by their consumers, not their path — `ntoskrnl/CMakeLists.txt:89`
+  links `csq arbiter cmlib ntlsalib rtl`, so those land inside the kernel image and must be
+  no-SSE however user-ish `sdk/lib/rtl` looks. **Classifying these by directory is the wrong
+  oracle**; the question is link-graph reachability into a kernel PE. Only `concfg`, `msvcrt`
+  and `ucrtbase` are candidates for simply dropping the flag (no kernel-side consumer found);
+  ucrtbase DID drop it (2026-10-03, for the `libm` crate -- see its CMakeLists).
+  So the fix for the other 52 is the softfloat ABI the kernel json already carries, not a KIND
+  split.
+  **Re-derived from the live tree 2026-10-08 (research lane):** still latent, now with a
+  tripwire. The one-command check was run — `rustc 1.92.0 --target i686-pc-windows-gnu
+  -C target-feature=-sse,-sse2` on a trivial crate still **warns and exits 0**, so nothing is
+  broken. The count is now **54** CMakeLists (ucrtbase dropped out as noted); all 54 verified to
+  pair the flag with the builtin triple and none with a json. The feasibility of the "move to
+  the softfloat json" remedy was pinned as fact, not inferred: a custom json needs cargo to
+  rebuild `core`, i.e. `-Z build-std` = **nightly** (`gcc.cmake:789`,
+  `ntoskrnl-cargo/build-and-test.sh:43`). The 54 build on **stable** via
+  `cargo build --target i686-pc-windows-gnu` + `RUSTFLAGS` (per-CMakeLists `add_custom_command`,
+  not `add_cargo_module`), so the migration is: convert each into a build-std cargo cell on a
+  softfloat json — the model the i386 `*-cargo` cells already use. That is a large,
+  nightly-widening change for no live bug, hence **deferred by design** until the warning
+  becomes an error. A 54-crate migration is NOT warranted while rustc only warns.
+  **Tripwire landed** so the bump cannot break i386 silently: `tools/scan_i386_sse_abi.py` +
+  `tools/test_scan_i386_sse_abi.py`, wired into `check-tooling`. It compiles the exact doomed
+  combo and, the moment the pinned rustc turns rust-lang#116344 into a hard error, fails the
+  land preflight with ONE actionable message (the migration recipe + the full crate list)
+  instead of 54 cryptic build errors. Run `python tools/scan_i386_sse_abi.py` any time for the
+  current verdict (`OK_LATENT` / `TRIPPED_HARD_ERROR` / `ABI_CHANGED`) and `--list` for the 54.
+  *Re-scoped 2026-12-25: the native i386 kernel and its drivers were deleted in batch 527 (`cf86ca76914`), so only i386 user mode still passes `-sse,-sse2` (`sdk/lib/rust/.cargo/config.toml:6,25`, `sdk/cmake/gcc.cmake:1149`). Dropping it is `x64-primary-plan.md` cut step 7.*
+  **Owner:** none. **Plan:** this entry. **Next:** at the next toolchain bump, read the
+  `scan_i386_sse_abi` tripwire (now in `tools/vibeos-lint/src/binary.rs`); 14 CMakeLists carried
+  the flag on 2026-12-20. **Done when:** no i386 cell disables SSE on a builtin triple (cut step 7).
+  *Closed 2026-12-25 (cut step 7): no build passes `-sse,-sse2`; i386 user mode has the builtin triple's SSE2. The tripwire went with it, and `scan_nightly_surface` refuses the flag.*
+- **A 32-bit program crashes at the first system call through a gdi32 or user32 that is not at its preferred
+  address (2026-12-26, CRT; FIXED 2026-12-26, branch `wow64-moved-dll`).** Both DLLs call the 64-bit host through
+  their own `Wow64Transition` pointer, which has a base relocation. The host stored its address there as soon as the
+  DLL was mapped, and the 32-bit loader then added the distance the DLL had moved. Seen with `reg32` on arm64
+  (`20261226-203405-hZIgfa`, three boots of three): built with Rust 1.100, a gdi32 with debug data reached into
+  advapi32's address and was moved by 0x84930000, and the program jumped to 0x380000 + 0x84930000. The host now
+  stores the address less that distance when the loader is going to relocate the pointer
+  (`wow64-rust/src/wow64/transition_slot.rs`). Test: the `moveddll` payload, with Rust 1.92 on amd64
+  and arm64: without the fix `20261226-215835-3dNOMQ` and `20261226-220543-ewzKA9`, with it `20261226-221031-4mzWgI` and
+  `20261226-221701-gx3Br9`.
+
 - **A visible topmost dialog from a Startup-launched process never reaches the screen (CLOSED
   2026-12-26, a late picture; found 2026-12-05 by research, `fontsel` on arm64).** `CreateDialogIndirectParamW`, then
   `SetWindowPos(HWND_TOPMOST)`, `ShowWindow` twice and `SetForegroundWindow`: the dialog

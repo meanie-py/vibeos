@@ -44,6 +44,7 @@
 #include <stdlib.h>
 #include <windows.h>
 #include <reactos/buildno.h>
+#include <reactos/revision.h>
 
 #include "rosperf.h"
 

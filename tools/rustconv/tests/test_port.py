@@ -2519,7 +2519,6 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     # dsound was made body-less (cargo links its C from dsound_shims) BEFORE it was
     # translated: the classic flip found no add_library(dsound MODULE ..) list and refused.
     monkeypatch.setattr(port, "REPO", tmp_path)
-    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: True)
     monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
     (tmp_path / "dll/ds").mkdir(parents=True)
     state = {
@@ -2547,10 +2546,7 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
         '        .c_from_compile_db("ds_shims", &["dll/ds/a.c", "dll/ds/b.c"])\n'
     )
     out = port._flip_cell_build_rs(build_rs, state, new)
-    assert (
-        '.rust_staticlib("ds-rust")' in out
-        and '"x86" => Some("-C target-feature=+sse,+sse2")' in out
-    )
+    assert '    Linker::new(target_json)\n        .rust_staticlib("ds-rust")\n' in out
     assert '.c_from_compile_db("ds_shims", &["dll/ds/rust_cohab_stub.c"])' in out
     assert '&["engine:uuid", "body", "import:ntdll", "engine:oldnames"]' in out
     assert port._flip_cell_build_rs(out, state, new) == out
@@ -2560,7 +2556,6 @@ def test_a_cell_already_linking_its_body_still_drops_the_flipped_c(tmp_path, mon
     # jscript-cargo linked jscript-rust (for decode_source) while replaying every C TU; the
     # "already links the crate" early return left all 26 flipped TUs in the cell's compile.
     monkeypatch.setattr(port, "REPO", tmp_path)
-    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
     monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
     (tmp_path / "dll/js").mkdir(parents=True)
     state = {
@@ -2619,7 +2614,6 @@ def test_a_kept_source_from_another_module_dir_stays_live(tmp_path, monkeypatch)
     # d3d10 keeps d3dcompiler_43's blob.c etc. as C, spelled ${REACTOS_SOURCE_DIR}/dll/...:
     # the flip refused "lists no live source" and left the CMakeLists half-flipped.
     monkeypatch.setattr(port, "REPO", tmp_path)
-    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
     state = {"stem": "ds", "crate": "ds-rust", "target": "ds", "module_dir": "dll/ds"}
     state |= {"tus": ["dll/ds/a.c"], "usermode": True}
     new = (
@@ -2639,7 +2633,6 @@ def test_a_tu_listed_twice_leaves_every_list(tmp_path, monkeypatch):
     # rpcrt4 names cstub.c in a SEH-flags set() AND in its shims list. Commenting only the
     # first mention left the C live in the shims list beside its Rust: a duplicate link.
     monkeypatch.setattr(port, "REPO", tmp_path)
-    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
     monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
     (tmp_path / "dll/ds").mkdir(parents=True)
     state = {
@@ -2669,7 +2662,6 @@ def test_a_body_less_flip_keeps_generated_sources_and_a_closing_paren_on_the_las
     # sources. The build.rs half refused it ("lists no live source"), leaving the CMake half
     # flipped and build.rs still compiling every C TU.
     monkeypatch.setattr(port, "REPO", tmp_path)
-    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
     monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
     state = {
         "stem": "q",
@@ -2739,7 +2731,6 @@ def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypa
     out = port._flip_cell_build_rs(build_rs, state, new)
     assert '"x86" => &["engine:c:libcntpr", "body", "import:ntoskrnl"]' in out
     assert '"x86_64" => &["engine:c:libcntpr", "body", "import:ntoskrnl"]' in out
-    assert '"x86" => Some("-C target-feature=-sse,-sse2")' in out
     assert '.rust_staticlib("h-rust")\n        .rust_user_target()\n' in out
     assert port._flip_cell_build_rs(out, state, new) == out
 

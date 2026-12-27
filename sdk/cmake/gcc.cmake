@@ -1011,8 +1011,7 @@ function(add_cargo_module _target _crate _output)
     # after every kernel edit. Keep graph/config changes explicit.
     reactos_rust_workspace_inputs(_ws_inputs "${_ws}" Cargo.toml Cargo.lock)
     list(APPEND _srcs ${_ws_inputs}
-        "${_ws}/.cargo/config.toml" "${REACTOS_SOURCE_DIR}/rust-toolchain.toml"
-        "${REACTOS_SOURCE_DIR}/.rust-nightly")
+        "${_ws}/.cargo/config.toml" "${REACTOS_SOURCE_DIR}/rust-toolchain.toml")
 
     # Kind-specific post-link (cmake passes these as the target's POST_BUILD).
     set(_postlink)
@@ -1109,47 +1108,30 @@ function(add_cargo_module _target _crate _output)
         set(_postdep native-pefixup)
     endif()
 
-    # i386 ONLY: the pinned nightly, single-sourced from `.rust-nightly` at the repo
-    # root (bump it THERE, not here). `-Z build-std` + the custom `x86-softfloat`
-    # kernel json need nightly; amd64/arm64 are on pinned STABLE via
-    # rust-toolchain.toml (no RUSTUP_TOOLCHAIN override → the toolchain file wins).
-    # See docs/engineering/stable-toolchain-plan.md.
-    set(_toolchain_env "")
-    if(ARCH STREQUAL "i386" AND NOT _i386_user)
-        file(STRINGS "${CMAKE_SOURCE_DIR}/.rust-nightly" _rust_nightly LIMIT_COUNT 1)
-        set(_toolchain_env RUSTUP_TOOLCHAIN=${_rust_nightly})
-    else()
-        # Builtin-triple (stable) cells: restore what the custom kernel json used to
-        # carry and neutralise what it used to strip.
-        #   force-frame-pointers=yes : the json said `frame-pointer: always`; the
-        #       builtin triples default to may-omit (x86_64) / non-leaf (aarch64).
-        #       The kernel debug toolkit walks the frame chain (inspect.sh bt).
-        #   link-self-contained=no (amd64 ONLY) : x86_64-pc-windows-gnu declares
-        #       `crt-objects-fallback: mingw`, so without this rustc prepends the
-        #       user-mode CRT startup objects (crt2.o / dllcrt2.o) to a kernel module.
-        #       Objects can't be shadowed by a stub archive, so this is the only lever.
-        #       aarch64-pc-windows-gnullvm does NOT allow the flag ("not supported on
-        #       this target" — its self-contained mode is fixed, and it links no CRT
-        #       objects), and passing it is a hard rustc error at bin-link time.
-        #       (The CRT *libraries* both triples name in late-link-args — -lmsvcrt
-        #       -lgcc -lkernel32 … — are walled off by reactos-link's stub archives.)
-        # (The linker itself is pinned to llvm-mingw's clang in
-        # sdk/lib/rust/.cargo/config.toml — a `linker` key, so it COMPOSES with this
-        # env RUSTFLAGS instead of being clobbered by it. Keep this in sync with
-        # tests/qemu/cli/lints.py, tools/cargo_orchestrate.py and
-        # sdk/lib/rust/cargo-cell-args.sh, which re-run the same cargo links.)
-        set(_rustflags "-C force-frame-pointers=yes")
-        if(ARCH STREQUAL "amd64" OR _i386_user)
-            set(_rustflags "${_rustflags} -C link-self-contained=no")
-        endif()
-        if(_i386_user)
-            # The bodies' i386 policy (reactos-link restates it for them): no SSE in
-            # our own user-mode code. Under the builtin triple this is the combination
-            # rustc is phasing out (tools/scan_i386_sse_abi.py tracks it).
-            set(_rustflags "${_rustflags} -C target-feature=-sse,-sse2")
-        endif()
-        set(_toolchain_env "RUSTFLAGS=${_rustflags}")
+    # Restore what the custom kernel json used to
+    # carry and neutralise what it used to strip.
+    #   force-frame-pointers=yes : the json said `frame-pointer: always`; the
+    #       builtin triples default to may-omit (x86_64) / non-leaf (aarch64).
+    #       The kernel debug toolkit walks the frame chain (inspect.sh bt).
+    #   link-self-contained=no (not arm64) : the *-pc-windows-gnu triples declare
+    #       `crt-objects-fallback: mingw`, so without this rustc prepends the
+    #       user-mode CRT startup objects (crt2.o / dllcrt2.o) to a kernel module.
+    #       Objects can't be shadowed by a stub archive, so this is the only lever.
+    #       aarch64-pc-windows-gnullvm does NOT allow the flag ("not supported on
+    #       this target" — its self-contained mode is fixed, and it links no CRT
+    #       objects), and passing it is a hard rustc error at bin-link time.
+    #       (The CRT *libraries* both triples name in late-link-args — -lmsvcrt
+    #       -lgcc -lkernel32 … — are walled off by reactos-link's stub archives.)
+    # (The linker itself is pinned to llvm-mingw's clang in
+    # sdk/lib/rust/.cargo/config.toml — a `linker` key, so it COMPOSES with this
+    # env RUSTFLAGS instead of being clobbered by it. Keep this in sync with
+    # tests/qemu/cli/lints.py, tools/cargo_orchestrate.py and
+    # sdk/lib/rust/cargo-cell-args.sh, which re-run the same cargo links.)
+    set(_rustflags "-C force-frame-pointers=yes")
+    if(NOT ARCH STREQUAL "arm64")
+        set(_rustflags "${_rustflags} -C link-self-contained=no")
     endif()
+    set(_toolchain_env "RUSTFLAGS=${_rustflags}")
 
     # Cargo exports native and nested-Rust inputs through the outer depfile.
     set(_cargo_depfile "${_cargo_target_dir}/${_stem}/release/${_bin}.d")
@@ -1471,45 +1453,13 @@ function(generate_import_lib _libname _dllname _spec_file __version_arg __dbg_ar
     add_dependencies(${_libname}_delayed ${_libname}_delayed_implib_target)
 endfunction()
 
-# spec2def's stubs are Rust: one `rustc --emit=obj` per module, no cargo. amd64 and
-# arm64 compile on pinned stable against the builtin triples' prebuilt core. i386
-# compiles on the pinned nightly against a pentium/x86-softfloat json (the one the
-# i386 user-mode cells used until they moved to the builtin triple), whose core comes
-# from one `-Z build-std` run (tools/spec-stubs-core) shared by every module. Stable
-# i686 cannot stand in: it requires sse2 and the C here is -march=pentium.
+# spec2def's stubs are Rust: one `rustc --emit=obj` per module, no cargo, on pinned stable
+# against the builtin triples' prebuilt core.
 set(SPEC_STUBS_RUSTC_FLAGS
     --edition 2021 --crate-type=lib --emit=obj
     -C opt-level=2 -C panic=abort -C force-frame-pointers=yes)
-set(SPEC_STUBS_RUSTC_ENV)
-set(SPEC_STUBS_RUSTC_DEPENDS)
 if(ARCH STREQUAL "i386")
-    file(STRINGS "${REACTOS_SOURCE_DIR}/.rust-nightly" _spec_stubs_nightly LIMIT_COUNT 1)
-    set(_spec_stubs_json "${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/i686-kernel.json")
-    set(_spec_stubs_target_dir "${CMAKE_BINARY_DIR}/spec-stubs-core/${_spec_stubs_nightly}")
-    set(_spec_stubs_sysroot "${CMAKE_BINARY_DIR}/spec-stubs-core/sysroot")
-    set(_spec_stubs_stamp "${_spec_stubs_sysroot}.stamp")
-    # cached.cmake: the build-std run, or the same sysroot from the host store.
-    add_custom_command(
-        OUTPUT ${_spec_stubs_stamp}
-        COMMAND ${CMAKE_COMMAND} -DNIGHTLY=${_spec_stubs_nightly}
-            -DSRC=${REACTOS_SOURCE_DIR}/tools/spec-stubs-core -DJSON=${_spec_stubs_json}
-            -DTARGET_DIR=${_spec_stubs_target_dir} -DSYSROOT=${_spec_stubs_sysroot}
-            -P ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/cached.cmake
-        COMMAND ${CMAKE_COMMAND} -E touch ${_spec_stubs_stamp}
-        DEPENDS ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/Cargo.toml
-            ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/Cargo.lock
-            ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/src/lib.rs
-            ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/sysroot.cmake
-            ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/cached.cmake
-            ${_spec_stubs_json} ${REACTOS_SOURCE_DIR}/.rust-nightly
-        WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
-        COMMENT "Building core for spec2def's i386 Rust stubs"
-        VERBATIM)
-    add_custom_target(spec-stubs-core DEPENDS ${_spec_stubs_stamp})
-    list(APPEND SPEC_STUBS_RUSTC_FLAGS
-        --target ${_spec_stubs_json} -Z unstable-options --sysroot ${_spec_stubs_sysroot})
-    set(SPEC_STUBS_RUSTC_ENV RUSTUP_TOOLCHAIN=${_spec_stubs_nightly})
-    set(SPEC_STUBS_RUSTC_DEPENDS spec-stubs-core ${_spec_stubs_stamp})
+    list(APPEND SPEC_STUBS_RUSTC_FLAGS --target i686-pc-windows-gnu)
 elseif(ARCH STREQUAL "amd64")
     list(APPEND SPEC_STUBS_RUSTC_FLAGS --target x86_64-pc-windows-gnu)
 elseif(ARCH STREQUAL "arm64")
@@ -1528,9 +1478,8 @@ function(add_rust_object OUT_VAR SRC)
     add_custom_command(
         OUTPUT ${_obj}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/rust-objects
-        COMMAND ${CMAKE_COMMAND} -E env ${SPEC_STUBS_RUSTC_ENV}
-            rustc ${SPEC_STUBS_RUSTC_FLAGS} ${SRC} -o ${_obj}
-        DEPENDS ${SRC} ${SPEC_STUBS_RUSTC_DEPENDS}
+        COMMAND rustc ${SPEC_STUBS_RUSTC_FLAGS} ${SRC} -o ${_obj}
+        DEPENDS ${SRC}
         WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
         COMMENT "Compiling ${_name}"
         VERBATIM)
@@ -1615,9 +1564,8 @@ function(spec2def _dllname _spec_file)
         set(_stubs_obj ${CMAKE_CURRENT_BINARY_DIR}/${_file}_stubs.rs.obj)
         add_custom_command(
             OUTPUT ${_stubs_obj}
-            COMMAND ${CMAKE_COMMAND} -E env ${SPEC_STUBS_RUSTC_ENV}
-                rustc ${SPEC_STUBS_RUSTC_FLAGS} ${_stubs_src} -o ${_stubs_obj}
-            DEPENDS ${_stubs_src} ${SPEC_STUBS_RUSTC_DEPENDS}
+            COMMAND rustc ${SPEC_STUBS_RUSTC_FLAGS} ${_stubs_src} -o ${_stubs_obj}
+            DEPENDS ${_stubs_src}
             WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
             COMMENT "Compiling ${_file}_stubs.rs"
             VERBATIM)
