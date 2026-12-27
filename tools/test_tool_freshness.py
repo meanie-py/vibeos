@@ -47,6 +47,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("VIBEOS_LINT_BIN_STORE", "VIBEOS_TEST_BIN_STORE", "VIBEOS_CODEGEN_BIN_STORE"):
         monkeypatch.setenv(name, str(tmp_path / "store" / name))
     monkeypatch.delenv("CARGO_TARGET_DIR", raising=False)
+    monkeypatch.setenv("VIBEOS_IN_HOLD", "1")  # not the host's quiet time, but the test's own
     root = tmp_path / "repo"
     for name in ("rust-toolchain.toml", "tools/vendor-grants.json", "tools/gate-arches.txt"):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -180,6 +181,32 @@ def no_cargo(tmp_path: Path) -> dict[str, str]:
     stub.write_text("#!/bin/sh\necho 'cargo ran' >&2\nexit 1\n")
     stub.chmod(0o755)
     return dict(os.environ, PATH=f"{stub.parent}:{os.environ['PATH']}")
+
+
+@pytest.mark.parametrize("launcher", ["test-infra", "build-infra", "bench-infra", "codegen"])
+def test_in_a_quiet_time_a_launcher_compiles_only_for_the_lane_whose_slot_it_is(
+    repo: Path, tmp_path: Path, launcher: str
+) -> None:
+    """A `fmt` in a tree just moved to a new master compiled the CLI in a measurement."""
+    tool = repo / "tools" / launcher
+    assert answer(tool) == "old"
+    hold = tmp_path / "home/vibeos-rust-staging/handoff/BUILD-HOLD"
+    hold.parent.mkdir(parents=True)
+    hold.write_text("quiet until CRT is done\nmore\n")
+    env = no_cargo(tmp_path) | {"HOME": str(tmp_path / "home"), "VIBEOS_IN_HOLD": ""}
+
+    def call(**more: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([tool], env=env | more, capture_output=True, text=True)
+
+    built = call()
+    assert (built.returncode, built.stdout.strip()) == (0, "old"), built.stderr
+    set_answer(repo, "new")
+    refused = call()
+    assert refused.returncode == 2 and "cargo ran" not in refused.stderr
+    assert "quiet until CRT is done" in refused.stderr and "VIBEOS_IN_HOLD=1" in refused.stderr
+    assert "cargo ran" in call(VIBEOS_IN_HOLD="1").stderr, "the lane with the slot"
+    hold.unlink()
+    assert "cargo ran" in call().stderr, "the hold is over"
 
 
 def test_a_worktree_takes_the_generator_another_built(repo: Path, tmp_path: Path) -> None:
