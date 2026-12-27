@@ -128,6 +128,11 @@ extern "system" {
     static SePublicDefaultUnrestrictedSd: PVOID;
     static MmSectionObjectType: PVOID;
     static mut CmNtGlobalFlag: ULONG;
+    static CmTsEnabled: ULONG;
+    static CmTsAppCompat: ULONG;
+    static CmSuiteBuffer: [WCHAR; 128];
+    static CmSuiteBufferLength: ULONG;
+    static CmSuiteBufferType: ULONG;
     static mut SharedUserData: *mut _KUSER_SHARED_DATA;
     static mut ExpTimeRefreshLock: ERESOURCE;
     static mut ExpEnvironmentLock: FAST_MUTEX;
@@ -770,6 +775,54 @@ fn ExComputeTickCountMultiplier(ClockIncrement: ULONG) -> ULONG {
     (MsIncrement << 24) | MsRemainder
 }
 
+/// The VER_SUITE_* flag of each name in ProductOptions\ProductSuite.
+const SUITES: [(&[u8], ULONG); 16] = [
+    (b"Small Business", 0x0001),
+    (b"Enterprise", 0x0002),
+    (b"BackOffice", 0x0004),
+    (b"CommunicationServer", 0x0008),
+    (b"Terminal Server", VER_SUITE_TERMINAL),
+    (b"Small Business(Restricted)", 0x0020),
+    (b"EmbeddedNT", 0x0040),
+    (b"DataCenter", 0x0080),
+    (b"Personal", 0x0200),
+    (b"Blade", 0x0400),
+    (b"Embedded(Restricted)", 0x0800),
+    (b"Security Appliance", 0x1000),
+    (b"Storage Server", 0x2000),
+    (b"Compute Server", 0x4000),
+    (b"WH Server", 0x8000),
+    (b"PhoneNT", 0x10000),
+];
+const VER_SUITE_TERMINAL: ULONG = 0x0010;
+const VER_SUITE_SINGLEUSERTS: ULONG = 0x0100;
+const VER_SUITE_MULTIUSERTS: ULONG = 0x20000;
+
+/// The product suite flags for the names in `suites` (a REG_MULTI_SZ) and the state of Terminal
+/// Server, which decides over its own flags whatever the names say.
+fn suite_mask(suites: &[WCHAR], ts_enabled: bool, ts_app_compat: bool) -> ULONG {
+    let mut mask = 0;
+    for name in suites
+        .split(|&c| c == 0)
+        .take_while(|name| !name.is_empty())
+    {
+        for (known, flag) in SUITES {
+            if name
+                .iter()
+                .copied()
+                .eq(known.iter().map(|&c| WCHAR::from(c)))
+            {
+                mask |= flag;
+            }
+        }
+    }
+    match (ts_enabled, ts_app_compat) {
+        (false, _) => mask & !VER_SUITE_TERMINAL,
+        (true, false) => mask | VER_SUITE_TERMINAL | VER_SUITE_SINGLEUSERTS,
+        (true, true) => mask | VER_SUITE_TERMINAL | VER_SUITE_MULTIUSERTS,
+    }
+}
+
 unsafe fn ExpInitSystemPhase0() -> BOOLEAN {
     ExpResourceInitialization();
     ExInitializeFastMutex(core::ptr::addr_of_mut!(ExpEnvironmentLock));
@@ -778,7 +831,13 @@ unsafe fn ExpInitSystemPhase0() -> BOOLEAN {
     ExInitializeResourceLite(core::ptr::addr_of_mut!(ExpFirmwareTableResource));
     crate::sysinfo::ExpCaptureAcpiRootTable();
     ExInitializeResourceLite(core::ptr::addr_of_mut!(ExpTimeRefreshLock));
-    ExSuiteMask = 0xFFFFFFFF;
+    let length = CmSuiteBufferLength as usize / core::mem::size_of::<WCHAR>();
+    let suites: &[WCHAR] = match (*core::ptr::addr_of!(CmSuiteBuffer)).get(..length) {
+        Some(names) if CmSuiteBufferType == REG_MULTI_SZ => names,
+        _ => &[],
+    };
+    ExSuiteMask = suite_mask(suites, CmTsEnabled != 0, CmTsAppCompat != 0);
+    (*SharedUserData).SuiteMask = ExSuiteMask;
     1u8
 }
 

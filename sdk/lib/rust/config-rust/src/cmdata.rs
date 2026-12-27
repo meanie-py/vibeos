@@ -74,6 +74,13 @@ const IOMGR_CONTROL_VECTOR: SubVector<1> = SubVector({
     (core::mem::size_of::<[WCHAR; 128]>()) as ULONG;
 #[no_mangle] pub static mut CmSuiteBufferType: ULONG = 0;
 
+// Windows 11 has neither value and still counts as a terminal server for a single user, so that is
+// what missing values mean.
+#[no_mangle]
+pub static mut CmTsEnabled: ULONG = 1;
+#[no_mangle]
+pub static mut CmTsAppCompat: ULONG = 0;
+
 #[no_mangle] pub static mut CmControlHive: _CMHIVE = unsafe { core::mem::zeroed() };
 
 #[no_mangle] pub static mut CmpConfigurationAreaSize: ULONG = 4096 * 4; // PAGE_SIZE * 4
@@ -427,9 +434,19 @@ const CMDATA_LOCAL_CV: [_CM_SYSTEM_CONTROL_VECTOR; 50] = { [
     // ResourceTimeoutCount moved to ex/resource.rs::RESOURCE_CONTROL_VECTOR
     // CriticalSectionTimeout, HeapSegment*, HeapDeCommit* moved to ARM3/{mminit,helpers}.rs
     // ProductType moved to ARM3/mminit.rs::MMINIT_CONTROL_VECTOR
-    cv!("Terminal Server", "TSEnabled", core::ptr::addr_of_mut!(DummyData)),
-    cv!("Terminal Server", "TSAppCompat", core::ptr::addr_of_mut!(DummyData)),
-    cv!("ProductOptions", "ProductSuite",
+        cv!(
+            "Terminal Server",
+            "TSEnabled",
+            core::ptr::addr_of_mut!(CmTsEnabled)
+        ),
+        cv!(
+            "Terminal Server",
+            "TSAppCompat",
+            core::ptr::addr_of_mut!(CmTsAppCompat)
+        ),
+        cv!(
+            "ProductOptions",
+            "ProductSuite",
         core::ptr::addr_of_mut!(CmSuiteBuffer),
         core::ptr::addr_of_mut!(CmSuiteBufferLength),
         core::ptr::addr_of_mut!(CmSuiteBufferType)),
