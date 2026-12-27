@@ -467,8 +467,12 @@ unsafe extern "system" fn CallDibBitBlt(
             return 0;
         }
         let (at, origin) = (&BltInfo.DestRect, &mut BltInfo.BrushOrigin);
-        origin.x = at.left.wrapping_sub(at.left.wrapping_sub(origin.x).rem_euclid(size.cx));
-        origin.y = at.top.wrapping_sub(at.top.wrapping_sub(origin.y).rem_euclid(size.cy));
+        origin.x = at
+            .left
+            .wrapping_sub(at.left.wrapping_sub(origin.x).rem_euclid(size.cx));
+        origin.y = at
+            .top
+            .wrapping_sub(at.top.wrapping_sub(origin.y).rem_euclid(size.cy));
     }
 
     Result = DibFunctionsForBitmapFormat[(*OutputObj).iBitmapFormat as usize]

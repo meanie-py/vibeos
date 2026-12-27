@@ -17,7 +17,7 @@ pub(crate) enum Shape {
 }
 
 /// Sends runs to the engine; runs of the same width under each other go as one rectangle.
-struct Runs {
+pub(crate) struct Runs {
     surface: *mut SURFOBJ,
     clip: *mut CLIPOBJ,
     brush: *mut BRUSHOBJ,
@@ -28,7 +28,20 @@ struct Runs {
 }
 
 impl Runs {
-    unsafe fn add(&mut self, y: i32, x0: i32, x1: i32) {
+    /// Runs on the DC's surface, which is prepared for a blit, inside its clip region.
+    pub(crate) unsafe fn new(dc: PDC, brush: *mut BRUSHOBJ, origin: POINTL, rop: ROP4) -> Self {
+        Runs {
+            surface: addr_of_mut!((*(*dc).dclevel.pSurface).SurfObj),
+            clip: addr_of_mut!((*dc).co) as *mut CLIPOBJ,
+            brush,
+            origin,
+            rop,
+            waiting: core::mem::zeroed(),
+            ok: true,
+        }
+    }
+
+    pub(crate) unsafe fn add(&mut self, y: i32, x0: i32, x1: i32) {
         let w = &mut self.waiting;
         if (w.bottom, w.left, w.right) == (y, x0, x1) {
             w.bottom += 1;
@@ -41,6 +54,12 @@ impl Runs {
             right: x1,
             bottom: y + 1,
         };
+    }
+
+    /// Sends what is still waiting. True if the engine took every run.
+    pub(crate) unsafe fn finish(mut self) -> bool {
+        self.send();
+        self.ok
     }
 
     unsafe fn send(&mut self) {
@@ -172,27 +191,18 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
     );
     let filled = (*fill).flAttrs & BR_IS_NULL == 0 && !is_arc;
     let origin = (*dc).ptlFillOrigin;
-    let runs = |brush: *mut BRUSHOBJ| Runs {
-        surface: addr_of_mut!((*surface).SurfObj),
-        clip,
-        brush,
-        origin,
-        rop,
-        waiting: core::mem::zeroed(),
-        ok: true,
-    };
     let mut ok = true;
 
     if filled {
-        let mut runs = runs(addr_of_mut!((*dc).eboFill.BrushObject));
+        let brush = addr_of_mut!((*dc).eboFill.BrushObject);
+        let mut runs = Runs::new(dc, brush, origin, rop);
         let emit = &mut |y, x0, x1| runs.add(y, x0, x1);
         match shape {
             Shape::Ellipse => fill_ellipse(r, pen, rows.clone(), emit),
             Shape::RoundRect(w, h) => fill_round_rect(r, w, h, pen, rows.clone(), emit),
             Shape::Arc(a) => fill_arc(r, a, pen, rows.clone(), emit),
         }
-        runs.send();
-        ok = runs.ok;
+        ok = runs.finish();
     }
     if ok && pen != Pen::None {
         // A thin dashed pen: the curve is solid (the runs come row by row, a dash needs the order
@@ -203,7 +213,7 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
             _ => None,
         };
         let brush = addr_of_mut!((*dc).eboLine.BrushObject);
-        let mut runs = runs(brush);
+        let mut runs = Runs::new(dc, brush, origin, rop);
         let emit = &mut |y, x0, x1| runs.add(y, x0, x1);
         match shape {
             Shape::Ellipse => outline_ellipse(r, pen, filled, rows, emit),
@@ -217,8 +227,7 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
                 outline_arc(r, Arc { kind, ..a }, pen, filled, rows, emit)
             }
         }
-        runs.send();
-        ok = runs.ok;
+        ok = runs.finish();
         if let Some(a) = sides {
             if let (Some(start), Some(end)) = (on_curve(r, a.start), on_curve(r, a.end)) {
                 let mut bounds = RECTL {

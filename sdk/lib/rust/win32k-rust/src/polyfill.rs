@@ -1,19 +1,20 @@
+use crate::shapedraw::Runs;
+use core::ptr::addr_of;
 use win32k_sys::win32k::*;
 
-extern "C" {
-    // memset is a real CRT symbol (libcntpr); keep it.
-    fn memset(s: *mut core::ffi::c_void, c: i32, n: usize) -> *mut core::ffi::c_void;
-}
-// abs/max macros + ROP4_FROM_INDEX macro (inteng.h) — inline.
+// abs/max macros — inline.
 #[inline(always)]
 fn abs(x: i32) -> i32 { x.abs() }
 #[inline(always)]
-fn max(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
+fn max(a: i32, b: i32) -> i32 {
+    if a > b {
+        a
+    } else {
+        b
+    }
+}
 
 // ---- file-scope preamble (translated) ----
-#[inline(always)]
-fn ROP4_FROM_INDEX(index: u32) -> u32 { index | (index << 8) }
-
 pub const FILL_EDGE_ALLOC_TAG: u32 = 0x45465044;
 
 #[repr(C)]
@@ -182,20 +183,8 @@ unsafe extern "C" fn POLYGONFILL_MakeEdge(From: POINT, To: POINT) -> *mut FILL_E
     rc
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn FILL_EDGE_Compare(Edge1: *mut FILL_EDGE, Edge2: *mut FILL_EDGE) -> INT {
-    let e1 = (*Edge1).XIntercept[0] + (*Edge1).XIntercept[1];
-    let e2 = (*Edge2).XIntercept[0] + (*Edge2).XIntercept[1];
-    
-    e1 - e2
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn FILL_EDGE_Compare(Edge1: *mut FILL_EDGE, Edge2: *mut FILL_EDGE) -> INT {
-    let e1 = (*Edge1).XIntercept[0] + (*Edge1).XIntercept[1];
-    let e2 = (*Edge2).XIntercept[0] + (*Edge2).XIntercept[1];
-    
-    e1 - e2
+unsafe fn FILL_EDGE_Compare(Edge1: *mut FILL_EDGE, Edge2: *mut FILL_EDGE) -> INT {
+    (*Edge1).XIntercept[0].cmp(&(*Edge2).XIntercept[0]) as INT
 }
 
 #[cfg(target_arch = "x86")]
@@ -254,118 +243,41 @@ unsafe extern "C" fn POLYGONFILL_ActiveListInsert(activehead: *mut *mut FILL_EDG
     (*pPrev).pNext = NewEdge;
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn POLYGONFILL_MakeEdgeList(Points: PPOINT, Count: i32) -> *mut FILL_EDGE_LIST {
-
-    let mut CurPt: i32 = 0;
-    let mut list: *mut FILL_EDGE_LIST = core::ptr::null_mut();
-    let mut e: *mut FILL_EDGE = core::ptr::null_mut();
-
-    if Points.is_null() || 2 > Count {
+/// The edges of all the polygons, `counts` points each, in one list.
+unsafe fn make_edge_list(points: PPOINT, counts: &[u32]) -> *mut FILL_EDGE_LIST {
+    let total = counts.iter().try_fold(0u32, |sum, n| sum.checked_add(*n));
+    let bytes = total.and_then(|n| n.checked_mul(core::mem::size_of::<*mut FILL_EDGE>() as u32));
+    let Some(bytes) = bytes.filter(|n| *n != 0 && !points.is_null()) else {
         return core::ptr::null_mut();
-    }
-
-    'fail: loop {
-        list = EngAllocMem(FL_ZERO_MEMORY, core::mem::size_of::<FILL_EDGE_LIST>() as u32, FILL_EDGE_ALLOC_TAG) as *mut FILL_EDGE_LIST;
-        if list.is_null() {
-            break 'fail;
-        }
-        (*list).Count = 0;
-        (*list).Edges = EngAllocMem(FL_ZERO_MEMORY, (Count as usize * core::mem::size_of::<*mut FILL_EDGE>()) as u32, FILL_EDGE_ALLOC_TAG) as *mut *mut FILL_EDGE;
-        if (*list).Edges.is_null() {
-            break 'fail;
-        }
-
-        memset((*list).Edges as *mut core::ffi::c_void, 0, Count as usize * core::mem::size_of::<*mut FILL_EDGE>());
-
-        CurPt = 1;
-        while CurPt < Count {
-            e = POLYGONFILL_MakeEdge(*Points.offset((CurPt - 1) as isize), *Points.offset(CurPt as isize));
-            if e.is_null() {
-                break 'fail;
-            }
-
-            if (*e).absdy == 0 {
-                EngFreeMem(e as *mut core::ffi::c_void);
-            } else {
-                *(*list).Edges.offset((*list).Count as isize) = e;
-                (*list).Count += 1;
-            }
-            CurPt += 1;
-        }
-        e = POLYGONFILL_MakeEdge(*Points.offset((CurPt - 1) as isize), *Points.offset(0));
-        if e.is_null() {
-            break 'fail;
-        }
-
-        if (*e).absdy == 0 {
-            EngFreeMem(e as *mut core::ffi::c_void);
-        } else {
-            *(*list).Edges.offset((*list).Count as isize) = e;
-            (*list).Count += 1;
-        }
+    };
+    let size = core::mem::size_of::<FILL_EDGE_LIST>() as u32;
+    let list = EngAllocMem(FL_ZERO_MEMORY, size, FILL_EDGE_ALLOC_TAG) as *mut FILL_EDGE_LIST;
+    if list.is_null() {
         return list;
     }
-
-    POLYGONFILL_DestroyEdgeList(list);
-    return core::ptr::null_mut();
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn POLYGONFILL_MakeEdgeList(Points: PPOINT, Count: i32) -> *mut FILL_EDGE_LIST {
-
-    let mut CurPt: i32 = 0;
-    let mut list: *mut FILL_EDGE_LIST = core::ptr::null_mut();
-    let mut e: *mut FILL_EDGE = core::ptr::null_mut();
-
-    if Points.is_null() || 2 > Count {
+    (*list).Edges = EngAllocMem(FL_ZERO_MEMORY, bytes, FILL_EDGE_ALLOC_TAG) as *mut *mut FILL_EDGE;
+    if (*list).Edges.is_null() {
+        POLYGONFILL_DestroyEdgeList(list);
         return core::ptr::null_mut();
     }
-
-    'fail: loop {
-        list = EngAllocMem(FL_ZERO_MEMORY, core::mem::size_of::<FILL_EDGE_LIST>() as u32, FILL_EDGE_ALLOC_TAG) as *mut FILL_EDGE_LIST;
-        if list.is_null() {
-            break 'fail;
-        }
-        (*list).Count = 0;
-        (*list).Edges = EngAllocMem(FL_ZERO_MEMORY, (Count as usize * core::mem::size_of::<*mut FILL_EDGE>()) as u32, FILL_EDGE_ALLOC_TAG) as *mut *mut FILL_EDGE;
-        if (*list).Edges.is_null() {
-            break 'fail;
-        }
-
-        memset((*list).Edges as *mut core::ffi::c_void, 0, Count as usize * core::mem::size_of::<*mut FILL_EDGE>());
-
-        CurPt = 1;
-        while CurPt < Count {
-            e = POLYGONFILL_MakeEdge(*Points.offset((CurPt - 1) as isize), *Points.offset(CurPt as isize));
-            if e.is_null() {
-                break 'fail;
+    let mut first = points;
+    for &count in counts {
+        for i in 0..count as usize {
+            let (from, to) = (*first.add(i), *first.add((i + 1) % count as usize));
+            if from.y == to.y {
+                continue;
             }
-
-            if (*e).absdy == 0 {
-                EngFreeMem(e as *mut core::ffi::c_void);
-            } else {
-                *(*list).Edges.offset((*list).Count as isize) = e;
-                (*list).Count += 1;
+            let edge = POLYGONFILL_MakeEdge(from, to);
+            if edge.is_null() {
+                POLYGONFILL_DestroyEdgeList(list);
+                return core::ptr::null_mut();
             }
-            CurPt += 1;
-        }
-        e = POLYGONFILL_MakeEdge(*Points.offset((CurPt - 1) as isize), *Points.offset(0));
-        if e.is_null() {
-            break 'fail;
-        }
-
-        if (*e).absdy == 0 {
-            EngFreeMem(e as *mut core::ffi::c_void);
-        } else {
-            *(*list).Edges.offset((*list).Count as isize) = e;
+            *(*list).Edges.add((*list).Count as usize) = edge;
             (*list).Count += 1;
         }
-        return list;
+        first = first.add(count as usize);
     }
-
-    POLYGONFILL_DestroyEdgeList(list);
-    return core::ptr::null_mut();
+    list
 }
 
 /// Where the edge crosses the scan line, as the first pixel at or right of it. A run goes from its
@@ -377,8 +289,9 @@ unsafe fn POLYGONFILL_UpdateScanline(pEdge: *mut FILL_EDGE, Scanline: i32) {
     if e.dy == 0 {
         return;
     }
-    let (down, dx, dy) = (i128::from(Scanline) - i128::from(e.FromY), i128::from(e.dx), i128::from(e.dy));
-    let x = e.FromX.wrapping_add(-(-down * dx).div_euclid(dy) as i32);
+    let [x0, y0, x1, y1, y] = [e.FromX, e.FromY, e.ToX, e.ToY, Scanline].map(i128::from);
+    let (down, dx, dy) = (y - y0, x1 - x0, y1 - y0);
+    let x = (x0 - (-down * dx).div_euclid(dy)) as i32;
     e.XIntercept = [x, x];
 }
 }
@@ -579,7 +492,7 @@ pub unsafe extern "system" fn FillPolygon(
         MIX,
     );
 
-    list = POLYGONFILL_MakeEdgeList(Points, Count);
+    list = make_edge_list(Points, &[Count.max(0) as u32]);
     if list.is_null() {
         return 0;
     }
@@ -602,92 +515,64 @@ pub unsafe extern "system" fn FillPolygon(
     return 1;
 }
 
-/// Fills with the given mix. The brush covers the runs between the edges of each scan line.
-pub(crate) unsafe fn fill_polygon(
+/// Fills polygons as one shape, the overlaps as the fill mode says. The DC is prepared for a blit.
+pub(crate) unsafe fn fill_polygons(
     dc: PDC,
-    psurf: *mut SURFACE,
-    BrushObj: *mut BRUSHOBJ,
-    Points: PPOINT,
-    Count: i32,
-    DestRect: RECTL,
-    BrushOrigin: *mut POINTL,
-    rop: ROP4,
-) -> u8 {
-
-    let mut list: *mut FILL_EDGE_LIST = core::ptr::null_mut();
-    let mut ActiveHead: *mut FILL_EDGE = core::ptr::null_mut();
-    let mut pLeft: *mut FILL_EDGE;
-    let mut pRight: *mut FILL_EDGE;
-    let mut ScanLine: i32;
-
-    list = POLYGONFILL_MakeEdgeList(Points, Count);
+    points: PPOINT,
+    counts: &[u32],
+    winding: bool,
+    mut runs: Runs,
+) -> bool {
+    let list = make_edge_list(points, counts);
     if list.is_null() {
-        return 0u8;
+        return false;
     }
-
-    ScanLine = DestRect.top;
-    while ScanLine < DestRect.bottom {
-        POLYGONFILL_BuildActiveList(ScanLine, list, &mut ActiveHead);
-
-        if ActiveHead.is_null() {
-            POLYGONFILL_DestroyEdgeList(list);
-            return 0u8;
-        }
-
-        pLeft = ActiveHead;
-        pRight = (*pLeft).pNext;
-
-        while !pRight.is_null() {
-            let x1 = (*pLeft).XIntercept[0];
-            let x2 = (*pRight).XIntercept[1];
-
-            if x2 > x1 {
-                let mut LineRect: RECTL = core::mem::zeroed();
-                LineRect.top = ScanLine;
-                LineRect.bottom = ScanLine + 1;
-                LineRect.left = x1;
-                LineRect.right = x2;
-
-                IntEngBitBlt(
-                    &mut (*psurf).SurfObj,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    core::ptr::addr_of!((*dc).co) as *mut CLIPOBJ,
-                    core::ptr::null_mut(),
-                    &mut LineRect,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    BrushObj,
-                    BrushOrigin,
-                    rop,
-                );
+    let edges = core::slice::from_raw_parts((*list).Edges, (*list).Count as usize);
+    let rows = edges
+        .iter()
+        .fold((i32::MAX, i32::MIN), |(top, bottom), &e| {
+            (top.min((*e).FromY), bottom.max((*e).ToY))
+        });
+    let clip = addr_of!((*dc).co) as *const CLIPOBJ;
+    let rows = rows.0.max((*clip).rclBounds.top)..rows.1.min((*clip).rclBounds.bottom);
+    let mut active: *mut FILL_EDGE = core::ptr::null_mut();
+    for y in rows {
+        POLYGONFILL_BuildActiveList(y, list, &mut active);
+        let (mut depth, mut start, mut edge) = (0i32, 0, active);
+        while !edge.is_null() {
+            let x = (*edge).XIntercept[0];
+            let outside = depth == 0;
+            depth = if winding {
+                depth.wrapping_add((*edge).YDirection)
+            } else {
+                depth ^ 1
+            };
+            if outside {
+                start = x;
+            } else if depth == 0 && x > start {
+                runs.add(y, start, x);
             }
-
-            pLeft = (*pRight).pNext;
-            pRight = if !pLeft.is_null() { (*pLeft).pNext } else { core::ptr::null_mut() };
+            edge = (*edge).pNext;
         }
-
-        ScanLine += 1;
     }
-
     POLYGONFILL_DestroyEdgeList(list);
-
-    1u8
+    runs.finish()
 }
 
 fastcall_fn! {
 #[no_mangle]
 pub unsafe fn IntFillPolygon(
     dc: PDC,
-    psurf: *mut SURFACE,
+    _psurf: *mut SURFACE,
     BrushObj: *mut BRUSHOBJ,
     Points: PPOINT,
     Count: i32,
-    DestRect: RECTL,
+    _DestRect: RECTL,
     BrushOrigin: *mut POINTL,
-) -> u8 {
-    let rop = ROP4_FROM_INDEX(R3_OPINDEX_PATCOPY);
-    fill_polygon(dc, psurf, BrushObj, Points, Count, DestRect, BrushOrigin, rop)
+) -> BOOL {
+    let rop = R3_OPINDEX_PATCOPY | R3_OPINDEX_PATCOPY << 8;
+    let runs = Runs::new(dc, BrushObj, *BrushOrigin, rop);
+    BOOL::from(fill_polygons(dc, Points, &[Count.max(0) as u32], false, runs))
 }
 }
 
