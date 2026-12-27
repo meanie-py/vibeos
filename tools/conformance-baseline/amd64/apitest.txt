@@ -704,6 +704,7 @@ iphlpapi_apitest.exe icmp FAIL-EXIT pass=7 fail=2 skip=1 exit=2
     assert icmp.c:76
     assert icmp.c:78
 kernel32_apitest.exe ActCtxWithXmlNamespaces OK pass=3 fail=0 skip=0 exit=0
+kernel32_apitest.exe BoolResults OK pass=44 fail=0 skip=0 exit=0
 kernel32_apitest.exe ConsoleCP OK pass=860 fail=0 skip=3 exit=0
 kernel32_apitest.exe CreateProcess OK pass=2 fail=0 skip=0 exit=0
 kernel32_apitest.exe DefaultActCtx FAIL-EXIT pass=4 fail=4 skip=4 exit=4
