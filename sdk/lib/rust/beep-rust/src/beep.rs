@@ -45,7 +45,7 @@ unsafe fn beep_raise_to_dispatch(old: *mut KIRQL) {
         let cr8: u64;
         core::arch::asm!("mov {}, cr8", out(reg) cr8, options(nomem, nostack, preserves_flags));
         *old = cr8 as KIRQL;
-        core::arch::asm!("mov cr8, {}", in(reg) DISPATCH_LEVEL as u64, options(nomem, nostack, preserves_flags));
+        core::arch::asm!("mov cr8, {}", in(reg) DISPATCH_LEVEL as u64, options(nostack, preserves_flags));
     }
 }
 #[inline]
@@ -56,7 +56,7 @@ unsafe fn beep_lower_irql(old: KIRQL) {
     }
     #[cfg(target_arch = "x86_64")]
     {
-        core::arch::asm!("mov cr8, {}", in(reg) old as u64, options(nomem, nostack, preserves_flags));
+        core::arch::asm!("mov cr8, {}", in(reg) old as u64, options(nostack, preserves_flags));
     }
 }
 

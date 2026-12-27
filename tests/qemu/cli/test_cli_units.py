@@ -1147,7 +1147,7 @@ def test_workspace_cargo_target_per_arch(tmp_path: Path):
     # can't see it, so --clean needs this to be genuinely cold (§9.6b / task #41).
     repo = tmp_path
     assert provenance.workspace_cargo_target(repo, "i386") is None  # absent -> None
-    stem = repo / "sdk" / "lib" / "rust" / "target" / "i686-kernel"
+    stem = repo / "sdk" / "lib" / "rust" / "target" / "i686-pc-windows-gnu"
     stem.mkdir(parents=True)
     assert provenance.workspace_cargo_target(repo, "i386") == stem
     # arch alias + per-arch stem resolution
@@ -2082,8 +2082,8 @@ def test_cache_env_overlay_shape(tmp_path):
     assert e["RUSTC_WRAPPER"] == "/usr/local/bin/sccache"
     assert e["CARGO_INCREMENTAL"] == "0"
     assert e["SCCACHE_DIR"] == str(tmp_path / "sccache")
-    # critical safety: we never set RUSTFLAGS (would clobber config.toml's
-    # load-bearing i386 -sse,-sse2 kernel guard).
+    # critical safety: we never set RUSTFLAGS (it would replace
+    # what a cell's own recipe sets).
     assert "RUSTFLAGS" not in e
 
 

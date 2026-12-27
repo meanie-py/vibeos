@@ -1,0 +1,5 @@
+ntoskrnl/ke/thrdobj.c:1494: smp-block KeQueryTotalCycleTimeThread: no Rust item of that name in a crate with the smp feature
+ntoskrnl/mm/ARM3/sysldr.c:2934: smp-block MmVerifyImageIsOkForMpUse: no Rust item of that name in a crate with the smp feature
+sdk/lib/rust/ex-rust/src/init.rs:1301: smp-block Phase1InitializationDiscard: 2 CONFIG_SMP in the C (ntoskrnl/ex/init.c:1776, ntoskrnl/ex/init.c:1812), 1 smp cfg here
+sdk/lib/rust/ex-rust/src/init.rs:867: smp-block ExpLoadBootSymbols: 1 CONFIG_SMP in the C (ntoskrnl/ex/init.c:899), 0 smp cfg here
+sdk/lib/rust/ntoskrnl-rust/src/ke/processor.rs:12: smp-block KeMaximumProcessors: 1 CONFIG_SMP in the C (ntoskrnl/ke/processor.c:21), 0 smp cfg here

@@ -380,6 +380,12 @@ kernel32 apitest `Win10Surface`, Windows 11 95/0 first, guest 96/0 on amd64 and 
 corpus imports is built: mfplat, mf, mfreadwrite, evr, wevtapi, ndfapi, dcomp, qwave, tbs
 (gap: 9 modules -> 0; functions 5 -> 1, ucrtbase `_except1`). rtworkq and dxva2 are built
 at every DLL_EXPORT_VERSION, and rtworkq is synced to 11.19 to match mfplat.
+*Correction 2026-12-26:* "every module" leaves out the redistributables. `win10_surface gap` sorts
+`vcruntime*`, `msvcp*`, `msvcr*`, `concrt*`, `mfc*` and the like into a separate `redistributables` list
+(`tools/vibeos-codegen/src/win10_surface.rs`, `redist()`), and that list was never reported. `vcruntime140`,
+`vcruntime140_1` and `msvcp140` are not in the tree, and installed programs import them without shipping a
+copy. They are Wine intake's pilot now (`wine-upstream-intake-plan.md`). **Small item, owner (proposed)
+research:** whoever next works in `win10_surface.rs` has the report show the redistributables too.
 - **Media Foundation has no codecs.** Wine decodes through winegstreamer (a Unix-side
   GStreamer bridge we cannot use), so attributes, media types, buffers, samples, work
   queues, the session, topology loader, sample grabber, sinks and the source reader all

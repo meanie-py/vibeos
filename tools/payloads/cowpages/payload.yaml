@@ -1,0 +1,17 @@
+# cowpages: writes to a copy-on-write view stay private to it, page by page. Passes on Windows 11.
+#   ./vibeos-cli smoke --arch {arch} --payload cowpages
+name: cowpages
+description: "a write to a copy-on-write view changes exactly the page written to, and only in that view"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/cowpages/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/cowpages/cowpages-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/cowpages.exe
+
+test:
+  launch_marker: "[COWPAGES] done"
+  pass_marker: "[COWPAGES] done PASS"
+  launch_drain_secs: 300

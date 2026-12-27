@@ -9,7 +9,7 @@ spec2def(classpnp.sys classpnp.spec ADD_IMPORTLIB)
 # per the never-delete rule). The 60 classpnp.spec exports (Class*) + the PE
 # DriverEntry come from libclasspnp_rust.a. Replaces the MODULE link +
 # rust_classpnp custom_command. classpnp-cargo's build.rs (reactos-link,
-# ModuleKind::KernelDll, user-target body + i386 -sse,-sse2) EXPORTS via
+# ModuleKind::KernelDll, user-target body) EXPORTS via
 # spec2def(classpnp.spec), imports ntoskrnl + hal, and reuses the C floor
 # ntoskrnl_vista / libcntpr / pseh / chkstk (i386+arm64) / cntpr_rust / memcmp.
 # BOOT-CRITICAL (disk.sys / cdrom.sys are

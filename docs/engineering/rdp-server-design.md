@@ -1,6 +1,6 @@
 # RDP server: remote desktop for headless boards
 
-Status: proposed 2026-10-08, not started (rechecked 2026-12-20). Owner: none. Roadmap: `docs/product/vibeos-roadmap.md`, quest 10g.
+Status: proposed 2026-10-08; tier 0 done, tier 1 not started (rechecked 2026-12-26). Owner: none. Roadmap: `docs/product/vibeos-roadmap.md`, quest 10g.
 
 The Pi 4, the Pi 5 and Graviton usually run with no monitor, and the remote-desktop
 client every Windows machine already has is `mstsc`. So VibeOS should *serve* RDP.
@@ -57,6 +57,8 @@ The cost to check first: `ironrdp-server` 0.13 is built on **tokio** and
    schannel (mbedTLS) instead of rustls. More glue, no std dependency.
 
 Settle 1 vs 2 by trying 1 first: it is a day of work and its answer is useful anyway.
+**Rust `std` in the guest is approved (the user, 2026-12-25).** What's left is proving it works: the
+`std` hello and the tokio echo in the guest.
 
 ## Tiers
 
@@ -64,6 +66,8 @@ Settle 1 vs 2 by trying 1 first: it is a day of work and its answer is useful an
 framebuffer, and Graviton has no GPU at all. Add a memory-backed display (a miniport whose
 "framebuffer" is RAM at a configured mode), selected when firmware hands over no GOP. It is
 needed by any remote display, RDP or VNC.
+*Done:* when the firmware hands over no framebuffer, sysfb falls back to a 1024x768, 32-bit frame in
+non-paged pool that nothing scans out (`sysfb-rust/src/sysfb.rs`, `SysFbHeadless`). The mode is fixed.
 
 **1. Shadow the console over RDP.** A service (`rdpsvc`) that:
 - listens on 3389 and runs the IronRDP acceptor;
@@ -74,13 +78,19 @@ needed by any remote display, RDP or VNC.
   Winlogon desktop.
 
 Hard parts:
-- **Ctrl+Alt+Del** cannot be synthesized with `SendInput` by design. The service needs a
-  privileged path that raises the SAS to winlogon (Windows has `SendSAS` for this).
+- **Ctrl+Alt+Del**: tier 1 needs `SendSAS` for the service, and winlogon takes the sequence from win32k.
 - **Desktop switching**: the service must reattach when the input desktop changes.
 - **Security**: start with TLS-only security and let the user log in at winlogon's screen
   (mstsc warns, then connects). NLA needs server-side CredSSP over our NTLM/Kerberos in
   lsass. Owed, not skipped: a box reachable on 3389 without NLA is exposed to anyone who can
   reach the login screen.
+
+Order: (1) the `std` and tokio proof, which decides the library; (2) the SAS work, before the service, so
+`rdpsvc` never depends on an injected key combination; (3) capture and input, polling for desktop switches
+and diffing full frames; (4) later, a desktop-switch event and dirty rectangles. The service is off by default,
+uses TLS from its first version, and needs NLA before it is recommended outside the home network.
+Tier 1 needs no session space: it shadows session 0's console. Suspected, not checked: whether WinSta0's
+ACL lets the SYSTEM service attach, and whether MuSession code beyond session 0 is needed.
 
 This tier is the deliverable: the Pis and Graviton reachable from any Windows machine.
 

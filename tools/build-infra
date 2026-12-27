@@ -37,7 +37,9 @@ if [[ ! -x "$cache/vibeos-build" || ! -f "$cache/source.sha256" || $(<"$cache/so
     # The source hash changed, so our own crates are rebuilt whatever their dates say: cargo
     # judges by date, and `build --seed` dates every unchanged source to 2001, so after a
     # merge and a seed it kept the OLD binary (cli_check.rs drop_own_fingerprints).
-    rm -rf "$cache"/target/release/.fingerprint/vibeos-{test,build,bench}-*
+    # Cargo 1.92 keeps them in .fingerprint/<pkg>-<hash>, 1.100 in build/<pkg>/<hash>/fingerprint.
+    rm -rf "$cache"/target/release/.fingerprint/vibeos-{test,build,bench}-* \
+        "$cache"/target/release/build/vibeos-{test,build,bench}/*/fingerprint
     cargo build --quiet --offline --locked --release --jobs 1 \
         --manifest-path "$repo/tools/vibeos-build/Cargo.toml" --target-dir "$cache/target"
     )

@@ -89,7 +89,7 @@ const TXD_CMD_RS: u8 = 1 << 3;
 const TXD_STAT_DD: u8 = 1 << 0;
 
 // ------------------------------------------------------------------- layout
-const N_RX: usize = 32;
+const N_RX: usize = 256;
 const N_TX: usize = 32;
 const BUF_SIZE: usize = 2048;
 const FRAME_MAX: usize = 1536;
@@ -383,7 +383,7 @@ pub fn bringup() -> Option<E1000> {
             wr(MTA_BASE + i * 4, 0);
         }
 
-        // RX ring: descriptors (32 * 16 = 512B) then buffers, one arena.
+        // RX ring: descriptors (256 * 16 = 4 KB) then buffers, one arena.
         let rx_bytes = N_RX * core::mem::size_of::<RxDesc>() + N_RX * BUF_SIZE;
         let (rx_va, rx_pa) = match dma_arena(rx_bytes) {
             Some(x) => x,
@@ -535,7 +535,7 @@ impl Device for E1000Phy {
         let mut caps = DeviceCapabilities::default();
         caps.medium = Medium::Ethernet;
         caps.max_transmission_unit = 1500;
-        caps.max_burst_size = Some(1);
+        caps.max_burst_size = Some(N_RX - 1);
         caps
     }
 }

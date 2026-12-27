@@ -12,7 +12,7 @@ function(vibeos_codegen_dependencies out)
         ${REACTOS_SOURCE_DIR}/tools/codegen
         ${REACTOS_SOURCE_DIR}/tools/vibeos-codegen/Cargo.toml
         ${REACTOS_SOURCE_DIR}/tools/vibeos-codegen/Cargo.lock
-        ${REACTOS_SOURCE_DIR}/rust-toolchain.toml)
+        ${RUST_TOOLCHAIN_INPUTS})
     set_property(GLOBAL PROPERTY VIBEOS_CODEGEN_DEPENDENCIES "${__deps}")
     set(${out} ${__deps} PARENT_SCOPE)
 endfunction()

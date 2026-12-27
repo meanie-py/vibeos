@@ -28,7 +28,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${KERNEL32_SHARED_RUST_TARGET_DIR}/${KERNEL32_RUST_TARGET}/release/libkernel32_shared_rust.a
         ${KERNEL32_SHARED_RUST_LIB}
-    DEPENDS ${KERNEL32_SHARED_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${KERNEL32_SHARED_RUST_SRCS}
             ${KERNEL32_RUST_WORKSPACE_DIR}/kernel32-shared-rust/Cargo.toml
     WORKING_DIRECTORY ${KERNEL32_RUST_WORKSPACE_DIR}
     COMMENT "Building kernel32-shared-rust (${KERNEL32_RUST_TARGET})"
@@ -53,7 +53,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${KERNEL32_VISTA_RUST_TARGET_DIR}/${KERNEL32_RUST_TARGET}/release/libkernel32_vista_rust.a
         ${KERNEL32_VISTA_RUST_LIB}
-    DEPENDS ${KERNEL32_VISTA_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${KERNEL32_VISTA_RUST_SRCS}
             ${KERNEL32_RUST_WORKSPACE_DIR}/kernel32-vista-rust/Cargo.toml
     WORKING_DIRECTORY ${KERNEL32_RUST_WORKSPACE_DIR}
     COMMENT "Building kernel32-vista-rust (${KERNEL32_RUST_TARGET})"
@@ -78,8 +78,7 @@ endif()
 #
 # kernel32-rust cohab: client/proc.c (the CreateProcessInternalW path) → Rust.
 # Builds libkernel32_rust.a from the workspace crate (STANDARD user-mode per-arch
-# targets; i386 gets -sse,-sse2 via sdk/lib/rust/.cargo/config.toml — the user-mode
-# no-SSE rule). The crate's #[no_mangle] symbols are the sole providers of proc.c's
+# targets). The crate's #[no_mangle] symbols are the sole providers of proc.c's
 # functions+globals now that the C TU is commented out (conutils-style cohab; no
 # --allow-multiple-definition needed since every proc.c symbol was removed).
 #

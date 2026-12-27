@@ -337,7 +337,7 @@ unsafe fn KeRaiseIrql(new_irql: KIRQL, old_irql: PKIRQL) {
     core::arch::asm!("mov {}, cr8", out(reg) old, options(nomem, nostack, preserves_flags));
     *old_irql = old as KIRQL;
     let new = new_irql as u64;
-    core::arch::asm!("mov cr8, {}", in(reg) new, options(nomem, nostack, preserves_flags));
+    core::arch::asm!("mov cr8, {}", in(reg) new, options(nostack, preserves_flags));
 }
 
 // The HAL's own acquire, because the Ke* export doesn't link under `--features minihal`. It excludes

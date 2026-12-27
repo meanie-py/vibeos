@@ -12,8 +12,7 @@
 //! spec2def-generated mlang.def. mlang.spec has `stub`-only entries → the
 //! spec2def-generated mlang_stubs.c is compiled + linked via `.spec_stubs()`.
 //! mlang-rust builds with the STANDARD user target (Win32Dll → kernel_rust=false);
-//! the engine restates the i386 no-SSE baseline (matching cmake's
-//! MLANG_RUST_RUSTFLAGS -sse,-sse2). rust_cohab_stub.c (wine TRACE/WARN/FIXME +
+//! rust_cohab_stub.c (wine TRACE/WARN/FIXME +
 //! IsEqualGUID/IsEqualIID + min + vtbl dispatch that
 //! mlang-rust calls) is header-free → compiled in-cargo via c_shims.
 //!

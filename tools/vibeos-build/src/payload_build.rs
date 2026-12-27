@@ -193,6 +193,9 @@ const OWN_FOLDER: [&str; 4] = [
     "$(cd $(dirname $0) && pwd)",
     "$(cd $(dirname ${BASH_SOURCE[0]}) && pwd)",
 ];
+/// The user's cache, as scripts write it without their quotes. What is unpacked below it comes
+/// from an archive with a pinned hash, which stands in the script: nobody edits it as a source.
+const USER_CACHE: &str = "${XDG_CACHE_HOME:-$HOME/.cache}/";
 /// The folders a script's variables stand for: `$ROOT`, `$HERE`, and what it assigns from them
 /// in one plain line, such as `SRC="$ROOT/tools/payloads/chrome"`.
 fn script_folders(root: &Path, script: &Path, text: &str) -> Vec<(String, String)> {
@@ -220,7 +223,17 @@ fn script_folders(root: &Path, script: &Path, text: &str) -> Vec<(String, String
             continue;
         }
         let value = expand(&value.replace('"', ""), &known);
-        if value.starts_with('/') && !value.contains(|c: char| "$ ;|&()`".contains(c)) {
+        let below_cache = value.strip_prefix(USER_CACHE);
+        let unclear = if below_cache.is_some() {
+            " ;|&()`"
+        } else {
+            "$ ;|&()`"
+        };
+        if (value.starts_with('/') || below_cache.is_some())
+            && !below_cache
+                .unwrap_or(&value)
+                .contains(|c: char| unclear.contains(c))
+        {
             known.push((name.to_owned(), value));
         }
     }
@@ -299,7 +312,7 @@ fn unfollowed(root: &Path, script: &Path, text: &str) -> Option<String> {
                 .any(|x| word.ends_with(x));
             if source && word.contains('$') {
                 let path = expand(word, &known);
-                if path.contains('$') && !path.starts_with(&own) {
+                if path.contains('$') && !path.starts_with(&own) && !path.starts_with(USER_CACHE) {
                     return Some(format!("{}: {word}", i + 1));
                 }
             }
@@ -1339,6 +1352,9 @@ mod tests {
             let e = sources_hash(&root, "tlsprobe").unwrap_err().to_string();
             assert!(e.contains("build.sh:2: $"), "{e}");
         }
+        // An archive unpacked below the user's cache, in a folder named by a hash.
+        let text = "C=\"${XDG_CACHE_HOME:-$HOME/.cache}/mesa\"\nW=\"$C/$KEY/work\"\nsed -i s/a/b/ \"$W/src/a.h\"\n";
+        assert_eq!(unfollowed(&root, &script, text), None);
         // Its own folder is hashed whole, and a comment names nothing.
         let text = "# cc $W/a.c\ncc \"$HERE/$W.c\" \"$HERE\"/p/*.c\n";
         assert_eq!(unfollowed(&root, &script, text), None);
@@ -1349,19 +1365,27 @@ mod tests {
             .join("../..")
             .canonicalize()
             .unwrap();
-        let mut seen = 0;
+        let mut left: Vec<_> = fs::read_dir(root.join("tools/payloads"))
+            .unwrap()
+            .map(|e| e.unwrap().path().join("build.sh"))
+            .collect();
+        let mut seen = HashSet::new();
         let mut bad = Vec::new();
-        for e in fs::read_dir(root.join("tools/payloads")).unwrap() {
-            let script = e.unwrap().path().join("build.sh");
+        // And the scripts those name: modrun's names build-mesa.sh.
+        while let Some(script) = left.pop().map(|p| resolved(&root, &p.to_string_lossy())) {
+            if script.extension().is_none_or(|x| x != "sh") || !seen.insert(script.clone()) {
+                continue;
+            }
             let Ok(text) = fs::read_to_string(&script) else {
                 continue;
             };
-            seen += 1;
             bad.extend(
                 unfollowed(&root, &script, &text).map(|at| format!("{}:{at}", script.display())),
             );
+            left.extend(script_files(&root, &script, &text));
         }
-        assert!(seen > 50, "{seen} scripts");
+        assert!(seen.len() > 50, "{} scripts", seen.len());
+        assert!(seen.iter().any(|s| s.ends_with("build-mesa.sh")));
         assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
     #[test]

@@ -63,51 +63,25 @@ pub fn topo(cells: &BTreeMap<String, Cell>, targets: &[String]) -> Result<Vec<Ce
     }
     Ok(out)
 }
-fn stem(arch: &str) -> Result<&'static str> {
+/// Every arch links on its builtin triple, which also names cargo's output dir.
+pub fn cell_stem(arch: &str) -> Result<&'static str> {
     match arch {
-        "i386" => Ok("i686-kernel"),
+        "i386" => Ok("i686-pc-windows-gnu"),
         "amd64" => Ok("x86_64-pc-windows-gnu"),
         "arm64" => Ok("aarch64-pc-windows-gnullvm"),
         _ => Err(Error::new(format!("unsupported architecture: {arch}"))),
     }
 }
-pub fn target_json(root: &Path, cell: &Cell, arch: &str) -> Result<PathBuf> {
-    Ok(root
-        .join("sdk/lib/rust")
-        .join(&cell.crate_name)
-        .join(format!("{}.json", stem(arch)?)))
-}
-pub fn build_std(root: &Path, cell: &Cell, arch: &str) -> Result<bool> {
-    crate::arch(arch)?;
-    Ok(arch == "i386"
-        && !["win32dll", "win32exe"].contains(&cell.kind.as_str())
-        && target_json(root, cell, arch)?.exists())
-}
-pub fn cell_stem(root: &Path, cell: &Cell, arch: &str) -> Result<&'static str> {
-    if arch == "i386" && !build_std(root, cell, arch)? {
-        Ok("i686-pc-windows-gnu")
-    } else {
-        stem(arch)
-    }
-}
-pub fn cargo_target_dir(root: &Path, cell: &Cell, arch: &str) -> Result<PathBuf> {
-    let dir = root.join("sdk/lib/rust/target");
-    if !build_std(root, cell, arch)? {
-        return Ok(dir);
-    }
-    let digest = format!(
-        "{:x}",
-        Sha256::digest(fs::read(target_json(root, cell, arch)?)?)
-    );
-    Ok(dir.join(format!("orchestrate-{arch}-{}", &digest[..12])))
+pub fn cargo_target_dir(root: &Path) -> PathBuf {
+    root.join("sdk/lib/rust/target")
 }
 pub fn built_exe(root: &Path, cell: &Cell, arch: &str) -> Result<PathBuf> {
     let bin = cell
         .crate_name
         .strip_suffix("-cargo")
         .unwrap_or(&cell.crate_name);
-    Ok(cargo_target_dir(root, cell, arch)?
-        .join(cell_stem(root, cell, arch)?)
+    Ok(cargo_target_dir(root)
+        .join(cell_stem(arch)?)
         .join("release")
         .join(format!("{bin}.exe")))
 }
@@ -200,18 +174,8 @@ pub fn manifest_plan(
             "--target".into(),
             target_path,
         ];
-        match c.get("build_std").and_then(Value::as_bool) {
-            Some(true) => argv.extend(
-                [
-                    "-Z",
-                    "build-std=core,alloc,compiler_builtins",
-                    "-Z",
-                    "build-std-features=compiler-builtins-mem",
-                ]
-                .map(String::from),
-            ),
-            Some(false) => (),
-            None => return Err(Error::new("manifest: invalid build_std")),
+        if c.get("build_std").and_then(Value::as_bool) != Some(false) {
+            return Err(Error::new("manifest: invalid build_std"));
         }
         argv.extend(["-p".into(), name.into()]);
         if c["bins"] == "all" {
@@ -862,6 +826,9 @@ pub fn configure_gen(root: &Path, arch: &str, gen: &Path, seed: Option<&Path>) -
         })
     })
 }
+/// The headers of version.cmake's configure step; each has a template `<name>.cmake`.
+const VERSION_HEADERS: [&str; 3] = ["version.h", "buildno.h", "revision.h"];
+
 fn configure_gen_with<F>(
     root: &Path,
     arch: &str,
@@ -875,17 +842,16 @@ where
     use std::process::Command;
     crate::arch(arch)?;
     let dirs = ["sdk/include/reactos", "host-tools/bin/sdk/include/reactos"];
-    if dirs.iter().all(|d| {
-        ["version.h", "buildno.h"]
-            .iter()
-            .all(|h| gen.join(d).join(h).exists())
-    }) {
+    if dirs
+        .iter()
+        .all(|d| VERSION_HEADERS.iter().all(|h| gen.join(d).join(h).exists()))
+    {
         return Ok(());
     }
     if let Some(seed) = seed {
         for d in dirs {
             fs::create_dir_all(gen.join(d))?;
-            for h in ["version.h", "buildno.h"] {
+            for h in VERSION_HEADERS {
                 fs::copy(seed.join(d).join(h), gen.join(d).join(h))?;
             }
         }
@@ -994,7 +960,7 @@ where
             },
         );
         fs::create_dir_all(gen.join(dir))?;
-        for h in ["version.h", "buildno.h"] {
+        for h in VERSION_HEADERS {
             let text =
                 fs::read_to_string(root.join("sdk/include/reactos").join(format!("{h}.cmake")))?;
             for c in template.captures_iter(&text) {
@@ -1141,7 +1107,7 @@ mod manifest_tests {
         let root = tmp.path();
         let cells = root.join("sdk/lib/rust/cells");
         fs::create_dir_all(&cells).unwrap();
-        fs::write(cells.join("i386.jsonl"), r#"{"bins":["driver"],"build_std":true,"crate":"driver-cargo","env":{"RUSTUP_TOOLCHAIN":"nightly"},"outputs":[{"bin":"driver","out":"drivers/driver.sys","post":["pefixup --kerneldll","fix_lld_forwarding"]}],"target":"sdk/lib/rust/driver-cargo/i686-kernel.json","target_dir":"cell-link-v1-i386-1"}
+        fs::write(cells.join("i386.jsonl"), r#"{"bins":["driver"],"build_std":false,"crate":"driver-cargo","env":{"RUSTFLAGS":"-C x"},"outputs":[{"bin":"driver","out":"drivers/driver.sys","post":["pefixup --kerneldll","fix_lld_forwarding"]}],"target":"i686-pc-windows-gnu","target_dir":"cell-link-v1-i386-1"}
 "#).unwrap();
         let out = root.join("out");
         let gen = root.join("gen");
@@ -1155,13 +1121,7 @@ mod manifest_tests {
                 "build".into(),
                 "--release".into(),
                 "--target".into(),
-                root.join("sdk/lib/rust/driver-cargo/i686-kernel.json")
-                    .to_string_lossy()
-                    .into_owned(),
-                "-Z".into(),
-                "build-std=core,alloc,compiler_builtins".into(),
-                "-Z".into(),
-                "build-std-features=compiler-builtins-mem".into(),
+                "i686-pc-windows-gnu".into(),
                 "-p".into(),
                 "driver-cargo".into(),
                 "--bin".into(),
@@ -1174,16 +1134,15 @@ mod manifest_tests {
         );
         assert_eq!(
             p[0].outputs[0].source,
-            root.join("sdk/lib/rust/target/cell-link-v1-i386-1/i686-kernel/release/driver.exe")
+            root.join(
+                "sdk/lib/rust/target/cell-link-v1-i386-1/i686-pc-windows-gnu/release/driver.exe"
+            )
         );
         assert_eq!(
             p[0].outputs[0].post,
             vec!["pefixup --kerneldll", "fix_lld_forwarding"]
         );
-        assert_eq!(p[0].env["RUSTUP_TOOLCHAIN"], "nightly");
-        assert!(p[0]
-            .argv
-            .contains(&"build-std=core,alloc,compiler_builtins".to_owned()));
+        assert_eq!(p[0].env["RUSTFLAGS"], "-C x");
         assert_eq!(p[0].env["CARGO_BUILD_JOBS"], "1");
         assert_eq!(p[0].env["VIBEOS_FORCE_CMAKE_OFF"], "1");
         assert_eq!(p[0].outputs[0].destination, out.join("drivers/driver.sys"));
@@ -1192,7 +1151,17 @@ mod manifest_tests {
         let bad = fs::read_to_string(&path)
             .unwrap()
             .replace("pefixup --kerneldll", "pefixup --kerneldll --extra");
-        fs::write(path, bad).unwrap();
+        fs::write(&path, &bad).unwrap();
+        assert!(manifest_plan(root, "i386", &out, &gen, None, false).is_err());
+        // No cell builds its own core.
+        let good = bad.replace("pefixup --kerneldll --extra", "pefixup --kerneldll");
+        fs::write(&path, &good).unwrap();
+        assert!(manifest_plan(root, "i386", &out, &gen, None, false).is_ok());
+        fs::write(
+            &path,
+            good.replace("\"build_std\":false", "\"build_std\":true"),
+        )
+        .unwrap();
         assert!(manifest_plan(root, "i386", &out, &gen, None, false).is_err());
     }
 }
@@ -1289,15 +1258,8 @@ pub fn legacy_plan(
     force_off: bool,
 ) -> Result<ManifestPlan> {
     let ws = root.join("sdk/lib/rust");
-    let target_dir = cargo_target_dir(root, cell, arch)?;
-    let std = build_std(root, cell, arch)?;
-    let target = if std {
-        target_json(root, cell, arch)?
-            .to_string_lossy()
-            .into_owned()
-    } else {
-        cell_stem(root, cell, arch)?.into()
-    };
+    let target_dir = cargo_target_dir(root);
+    let target = cell_stem(arch)?.into();
     let mut argv = vec![
         "cargo".into(),
         "build".into(),
@@ -1306,32 +1268,11 @@ pub fn legacy_plan(
         target,
     ];
     let mut env = BTreeMap::new();
-    if std {
-        argv.extend(
-            [
-                "-Z",
-                "build-std=core,alloc,compiler_builtins",
-                "-Z",
-                "build-std-features=compiler-builtins-mem",
-            ]
-            .map(String::from),
-        );
-        env.insert(
-            "RUSTUP_TOOLCHAIN".into(),
-            fs::read_to_string(root.join(".rust-nightly"))?
-                .trim()
-                .into(),
-        );
-    } else {
-        let mut flags = "-C force-frame-pointers=yes".to_owned();
-        if ["amd64", "i386"].contains(&arch) {
-            flags.push_str(" -C link-self-contained=no");
-        }
-        if arch == "i386" {
-            flags.push_str(" -C target-feature=-sse,-sse2");
-        }
-        env.insert("RUSTFLAGS".into(), flags);
+    let mut flags = "-C force-frame-pointers=yes".to_owned();
+    if arch != "arm64" {
+        flags.push_str(" -C link-self-contained=no");
     }
+    env.insert("RUSTFLAGS".into(), flags);
     env.insert(
         "CARGO_TARGET_DIR".into(),
         target_dir.to_string_lossy().into_owned(),
@@ -1389,39 +1330,6 @@ pub fn legacy_plan(
         }],
         log: out.join("logs").join(format!("{}.log", cell.crate_name)),
     })
-}
-
-#[cfg(test)]
-mod isolation_tests {
-    use super::*;
-    #[test]
-    fn custom_target_bytes_isolate_core_builds() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        let mut a = legacy_cells()
-            .into_iter()
-            .find(|c| c.target == "ntoskrnl")
-            .unwrap();
-        let mut b = a.clone();
-        b.crate_name = "other-cargo".into();
-        for (c, bytes) in [(&a, b"soft".as_slice()), (&b, b"hard".as_slice())] {
-            let path = target_json(root, c, "i386").unwrap();
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, bytes).unwrap();
-        }
-        assert_ne!(
-            cargo_target_dir(root, &a, "i386").unwrap(),
-            cargo_target_dir(root, &b, "i386").unwrap()
-        );
-        fs::write(target_json(root, &b, "i386").unwrap(), b"soft").unwrap();
-        assert_eq!(
-            cargo_target_dir(root, &a, "i386").unwrap(),
-            cargo_target_dir(root, &b, "i386").unwrap()
-        );
-        a.kind = "win32dll".into();
-        assert!(!build_std(root, &a, "i386").unwrap());
-        assert_eq!(cell_stem(root, &a, "i386").unwrap(), "i686-pc-windows-gnu");
-    }
 }
 
 fn checked(cmd: &mut std::process::Command) -> Result<()> {
@@ -1844,6 +1752,7 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8> {
                 for path in [
                     "sdk/include/reactos/version.h",
                     "sdk/include/reactos/buildno.h",
+                    "sdk/include/reactos/revision.h",
                     ".sdk-recipe",
                 ] {
                     match fs::remove_file(gen.join(path)) {
@@ -2061,16 +1970,8 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
     match op {
         "cargo_orchestrate_cells" => Ok(serde_json::to_value(legacy_cells())?),
         "cargo_orchestrate_ensure_host_jobs" => Ok(serde_json::to_value(ensure_host_jobs(root)?)?),
-        "cargo_orchestrate_build_std" => Ok(serde_json::json!(build_std(root, &cell()?, arch()?)?)),
-        "cargo_orchestrate_cell_stem" => Ok(serde_json::json!(cell_stem(root, &cell()?, arch()?)?)),
-        "cargo_orchestrate_target_json" => {
-            Ok(serde_json::json!(target_json(root, &cell()?, arch()?)?))
-        }
-        "cargo_orchestrate_target_dir" => Ok(serde_json::json!(cargo_target_dir(
-            root,
-            &cell()?,
-            arch()?
-        )?)),
+        "cargo_orchestrate_cell_stem" => Ok(serde_json::json!(cell_stem(arch()?)?)),
+        "cargo_orchestrate_target_dir" => Ok(serde_json::json!(cargo_target_dir(root))),
         "cargo_orchestrate_built_exe" => Ok(serde_json::json!(built_exe(root, &cell()?, arch()?)?)),
         "cargo_orchestrate_legacy_plan" => {
             let out = PathBuf::from(string(kw, "out")?);
@@ -2250,9 +2151,10 @@ mod version_parity_tests {
             "@KERNEL_VERSION@|@DLL_VERSION_STR@|@CMAKE_C_COMPILER_ID@|@CMAKE_C_COMPILER_VERSION@\n",
         )
         .unwrap();
+        fs::write(src.join("buildno.h.cmake"), "@REACTOS_DLL_VERSION_MAJOR@\n").unwrap();
         fs::write(
-            src.join("buildno.h.cmake"),
-            "@KERNEL_VERSION_BUILD@|@COMMIT_HASH@|@REVISION@|@REACTOS_DLL_VERSION_MAJOR@\n",
+            src.join("revision.h.cmake"),
+            "@KERNEL_VERSION_BUILD@|@COMMIT_HASH@|@REVISION@\n",
         )
         .unwrap();
         let gen = root.join("gen");
@@ -2292,7 +2194,11 @@ mod version_parity_tests {
         for dir in ["sdk/include/reactos", "host-tools/bin/sdk/include/reactos"] {
             assert_eq!(
                 fs::read_to_string(gen.join(dir).join("buildno.h")).unwrap(),
-                "20260102|abcdef|r123|43\n"
+                "43\n"
+            );
+            assert_eq!(
+                fs::read_to_string(gen.join(dir).join("revision.h")).unwrap(),
+                "20260102|abcdef|r123\n"
             );
         }
         configure_gen_with(root, "i386", &gen, None, |_, _| {
@@ -2331,26 +2237,30 @@ mod legacy_parity_tests {
     fn frozen_legacy_commands_for_all_architectures() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        fs::write(root.join(".rust-nightly"), "nightly-pinned\n").unwrap();
         let cell = legacy_cells()
             .into_iter()
             .find(|c| c.target == "ntoskrnl")
             .unwrap();
-        let target = target_json(root, &cell, "i386").unwrap();
-        fs::create_dir_all(target.parent().unwrap()).unwrap();
-        fs::write(&target, b"soft").unwrap();
         let ws = root.join("sdk/lib/rust");
         let out = root.join("out");
-        for (arch, stem, flags) in [
+        for (arch, stem, flags, post) in [
+            (
+                "i386",
+                "i686-pc-windows-gnu",
+                "-C force-frame-pointers=yes -C link-self-contained=no",
+                vec!["pefixup --kernel", "fix_lld_forwarding"],
+            ),
             (
                 "amd64",
                 "x86_64-pc-windows-gnu",
                 "-C force-frame-pointers=yes -C link-self-contained=no",
+                vec!["pefixup --kernel"],
             ),
             (
                 "arm64",
                 "aarch64-pc-windows-gnullvm",
                 "-C force-frame-pointers=yes",
+                vec!["pefixup --kernel"],
             ),
         ] {
             let p = legacy_plan(root, &cell, arch, &out, None, false).unwrap();
@@ -2369,32 +2279,8 @@ mod legacy_parity_tests {
                 ]
             );
             assert_eq!(p.env["RUSTFLAGS"], flags);
-            assert_eq!(p.outputs[0].post, vec!["pefixup --kernel"]);
+            assert_eq!(p.outputs[0].post, post);
         }
-        let p = legacy_plan(root, &cell, "i386", &out, None, false).unwrap();
-        assert_eq!(
-            p.argv,
-            vec![
-                "cargo".to_owned(),
-                "build".into(),
-                "--release".into(),
-                "--target".into(),
-                target.to_string_lossy().into_owned(),
-                "-Z".into(),
-                "build-std=core,alloc,compiler_builtins".into(),
-                "-Z".into(),
-                "build-std-features=compiler-builtins-mem".into(),
-                "--manifest-path".into(),
-                ws.join("Cargo.toml").to_string_lossy().into_owned(),
-                "-p".into(),
-                "ntoskrnl-cargo".into()
-            ]
-        );
-        assert_eq!(p.env["RUSTUP_TOOLCHAIN"], "nightly-pinned");
-        assert_eq!(
-            p.outputs[0].post,
-            vec!["pefixup --kernel", "fix_lld_forwarding"]
-        );
         let user = legacy_cells()
             .into_iter()
             .find(|c| c.target == "ntdll")
@@ -2403,7 +2289,7 @@ mod legacy_parity_tests {
         assert_eq!(p.argv[4], "i686-pc-windows-gnu");
         assert_eq!(
             p.env["RUSTFLAGS"],
-            "-C force-frame-pointers=yes -C link-self-contained=no -C target-feature=-sse,-sse2"
+            "-C force-frame-pointers=yes -C link-self-contained=no"
         );
         assert_eq!(p.outputs[0].post, vec!["fix_lld_forwarding"]);
     }

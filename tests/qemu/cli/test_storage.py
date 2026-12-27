@@ -13,7 +13,7 @@ def test_clean_nested_targets_keeps_other_arch_and_host(tmp_path: Path):
         root / "storage-pilot-v1-amd64-rustlib",
         root / "body-storage-v1-amd64-example-0-rustlib",
     ):
-        for stem in ("release", "i686-kernel", "i686-pc-windows-gnu", "x86_64-pc-windows-gnu"):
+        for stem in ("release", "i686-pc-windows-gnu", "x86_64-pc-windows-gnu"):
             (parent / stem).mkdir(parents=True)
     amd64 = provenance.workspace_cargo_targets(tmp_path, "amd64")
     assert len(amd64) == 4
