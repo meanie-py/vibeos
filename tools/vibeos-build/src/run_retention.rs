@@ -733,6 +733,7 @@ mod tests {
             size: 1,
             pinned: false,
             named: false,
+            meant: false,
             live: false,
             keep_disk: summary.contains("keep_disk"),
             summary: summary.into(),
@@ -1032,7 +1033,7 @@ mod tests {
         ] {
             make(name, summary);
         }
-        let asked = make("20261220-100008-gggggg-install-smoke-amd64-uefi", json!({"verdict": "OK", "keep_disk": true}));
+        make("20261220-100008-gggggg-install-smoke-amd64-uefi", json!({"verdict": "OK", "keep_disk": true}));
         let pinned = make("20261220-100009-hhhhhh-smoke-arm64", json!({"verdict": "OK"}));
         for run in [&pinned, &pin] {
             fs::write(run.join(".pin"), "lane: evidence\n").unwrap();
