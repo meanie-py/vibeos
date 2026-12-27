@@ -1090,13 +1090,17 @@ TestIrpHandler(
         }
         else if (TestTestId >= 7)
         {
+            LONG Now;
+
             Buffer = MapAndLockUserBuffer(Irp, Length);
             ok(Buffer != NULL, "Null pointer!\n");
             if (Buffer != NULL && Offset.QuadPart == 0)
             {
                 LastWritten = *(PULONG)Buffer;
                 InterlockedIncrement(&PageWrites);
-                WritesMost = max(WritesMost, InterlockedIncrement(&WritesNow));
+                Now = InterlockedIncrement(&WritesNow);
+                if (Now > WritesMost)
+                    WritesMost = Now;
                 if (HoldWrite)
                 {
                     KeSetEvent(&WriteStarted, IO_NO_INCREMENT, FALSE);

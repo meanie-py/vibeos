@@ -4,8 +4,8 @@
 #   ReactOS hides them from kmtest's own list. Why the ones with failures differ from Windows:
 #   CcCopyRead, CcCopyWrite: one cause. A cache miss reads a 16 KB cluster, for speed; the tests
 #   expect Windows' single 4 KB page, so the reads and page-sized writes they count differ.
-#   CcPinRead 790: a pin stops at the end of its 256 KB view, as in the C (OPEN, roadmap).
-#   CcPinRead 856: Windows still writes a dirty pin when the file is cut to 0 bytes; we drop it.
+#   CcPinRead 872: a pin stops at the end of its 256 KB view, as in the C (OPEN, roadmap).
+#   CcPinRead 944: Windows still writes a dirty pin when the file is cut to 0 bytes; we drop it.
 #   Every caller here that passes 0 has a deleted, bad or dismounted file, with nothing to keep.
 # 2026-10-16: ObTypes 773/9 -> 763/19, LOWERED BY DESIGN (x3 sweeps, all three arches alike). The
 #   Process, Thread and Job types now carry the Windows 11 masks measured on real hardware
@@ -462,9 +462,9 @@ MmFlushImage OK pass=15 fail=0 skip=0 exit=0
 ExTimer OK pass=26 fail=0 skip=0 exit=0
 CcSetFileSizes OK pass=1348 fail=0 skip=0 exit=0
 CcMapData OK pass=405 fail=0 skip=5 exit=0
-CcPinRead OK pass=978 fail=2 skip=6 exit=0
-    assert CcPinRead_drv.c:790
-    assert CcPinRead_drv.c:856
+CcPinRead OK pass=1039 fail=2 skip=6 exit=0
+    assert CcPinRead_drv.c:872
+    assert CcPinRead_drv.c:944
 CcPinMappedData OK pass=171 fail=0 skip=0 exit=0
 CcCopyRead OK pass=234 fail=10 skip=0 exit=0
     assert CcCopyRead_drv.c:223

@@ -2324,9 +2324,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   fix loses a folder again, this is the first suspect. Waiting for the first write is safe only if
   every writer holds the file's lock or, like the page-out, merely tries for it: fastfat flushes in
   places while it holds PagingIoResource exclusively, which a writer without the lock would wait for.
-  **Owner:** conformance. **Plan:** this entry. **Next:** run branch `page-one-write` (kernel and
-  kmtest CcPinRead, test 8, written but not run): red without the kernel change, green with it, then
-  a run with little memory and writers and flushers at the same time. **Done when:** that test shows one write of a page at a time, and a flush returns
+  **Owner:** conformance. **Plan:** this entry. **Next:** runs with
+  little memory and writers and flushers at the same time on branch `page-one-write`; kmtest
+  CcPinRead, test 8, is red without its kernel change (`20261227-151033-byqu8u`) and green with it.
+  **Done when:** that test shows one write of a page at a time, and a flush returns
   only after the last change is written.
 - **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
   2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
@@ -3356,10 +3357,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
 - **A pin of more than 256 KB is cut short (OPEN, found by kmtest CcPinRead 2026-12-22).** `CcPinRead`
   returns success for a range longer than one cache view, but pins and marks dirty only the first
-  256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:790). Nobody has
+  256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:872). Nobody has
   checked whether a file system here asks for that much. **Owner:** none. **Plan:** this entry.
   **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
-  **Done when:** CcPinRead_drv.c:790 passes.
+  **Done when:** CcPinRead_drv.c:872 passes.
 
 - **An installed amd64 system runs without its paging file (OPEN, seen in a VM, 2026-12-25).** The
   registry asks for `C:\pagefile.sys 0 0` (sized by the system), and C: had 3.5 GB free. After a boot
