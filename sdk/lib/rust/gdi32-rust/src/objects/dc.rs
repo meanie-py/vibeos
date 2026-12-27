@@ -34,6 +34,7 @@ const TRUE: BOOL = 1;
 
 // ── handle-type constants (ntgdihdl.h / GDILoObjType), as `usize` for compare ──
 const LO_DC_TYPE: usize = GDILoObjType_GDILoObjType_LO_DC_TYPE as usize;
+const LO_ALTDC_TYPE: usize = GDILoObjType_GDILoObjType_LO_ALTDC_TYPE as usize;
 const LO_METADC16_TYPE: usize = GDILoObjType_GDILoObjType_LO_METADC16_TYPE as usize;
 const LO_REGION_TYPE: usize = GDILoObjType_GDILoObjType_LO_REGION_TYPE as usize;
 const LO_BITMAP_TYPE: usize = GDILoObjType_GDILoObjType_LO_BITMAP_TYPE as usize;
@@ -439,11 +440,17 @@ pub unsafe extern "system" fn CreateICA(
 pub unsafe extern "system" fn DeleteDC(hdc: HDC) -> BOOL {
     let hType: usize = GDI_HANDLE_GET_TYPE(hdc as HGDIOBJ);
 
-    if hType != LO_DC_TYPE {
+    let valid = GdiValidateHandle(hdc as HGDIOBJ) != FALSE;
+    if hType == LO_ALTDC_TYPE && valid {
         return METADC_RosGlueDeleteDC(hdc);
     }
-
-    if GdiValidateHandle(hdc as HGDIOBJ) == FALSE {
+    // Only CloseMetaFile ends the DC of an old metafile. Other objects aren't DCs. Measured on
+    // Windows 11: a DC handle that is no longer valid leaves the last error alone.
+    if hType != LO_DC_TYPE {
+        SetLastError(ERROR_INVALID_HANDLE);
+        return FALSE;
+    }
+    if !valid {
         return FALSE;
     }
 
@@ -1464,6 +1471,17 @@ pub unsafe extern "system" fn GetHFONT(hdc: HDC) -> HFONT {
 
 #[no_mangle]
 pub unsafe extern "system" fn GdiSelectBitmap(hdc: HDC, hbmp: HBITMAP) -> HBITMAP {
+    match GDI_HANDLE_GET_TYPE(hdc as HGDIOBJ) {
+        LO_DC_TYPE if GdiValidateHandle(hdc as HGDIOBJ) == FALSE => {
+            SetLastError(ERROR_INVALID_PARAMETER);
+            return core::ptr::null_mut();
+        }
+        LO_DC_TYPE | LO_ALTDC_TYPE | LO_METADC16_TYPE => {}
+        _ => {
+            SetLastError(ERROR_INVALID_HANDLE);
+            return core::ptr::null_mut();
+        }
+    }
     NtGdiSelectBitmap(hdc, hbmp)
 }
 

@@ -496,6 +496,42 @@ static void in_32_bits(void)
     CloseHandle(pi.hProcess);
 }
 
+/* The last error of a call, or 0x5a5a when it sets none. */
+#define ERR(call) (SetLastError(0x5a5a), (void)(call), (LONG)GetLastError())
+
+/* What a call says about a DC that isn't one, isn't one any more, or belongs to a metafile. */
+static void refused(void)
+{
+    HDC mem = CreateCompatibleDC(NULL), gone = CreateCompatibleDC(NULL), meta, emf;
+    HBRUSH brush = CreateSolidBrush(RGB(1, 2, 3)), old = CreateSolidBrush(RGB(3, 2, 1));
+    HBITMAP bm = CreateBitmap(4, 4, 1, 1, NULL);
+
+    DeleteDC(gone);
+    DeleteObject(old);
+    is("DeleteDC of nothing", ERR(DeleteDC(NULL)), ERROR_INVALID_HANDLE);
+    is("DeleteDC of a deleted DC", ERR(DeleteDC(gone)), 0x5a5a);
+    is("DeleteDC of a deleted brush", ERR(DeleteDC((HDC)old)), ERROR_INVALID_HANDLE);
+    is("DeleteDC of a brush", DeleteDC((HDC)brush), 0);
+    is("its error", ERR(DeleteDC((HDC)brush)), ERROR_INVALID_HANDLE);
+    is("the brush is still there", GetObjectType(brush), OBJ_BRUSH);
+    is("DeleteDC of a bitmap", ERR(DeleteDC((HDC)bm)), ERROR_INVALID_HANDLE);
+    is("the bitmap is still there", GetObjectType(bm), OBJ_BITMAP);
+    is("bitmap into no DC", ERR(SelectObject(NULL, bm)), ERROR_INVALID_HANDLE);
+    is("bitmap into a brush", ERR(SelectObject((HDC)brush, bm)), ERROR_INVALID_HANDLE);
+    is("bitmap into a deleted DC", ERR(SelectObject(gone, bm)), ERROR_INVALID_PARAMETER);
+    is("bitmap into a memory DC", SelectObject(mem, bm) != NULL, 1);
+    is("DeleteDC", DeleteDC(mem), 1);
+
+    meta = CreateMetaFileW(NULL);
+    is("DeleteDC of a metafile", DeleteDC(meta), 0);
+    is("its error", ERR(DeleteDC(meta)), ERROR_INVALID_HANDLE);
+    is("close and delete the metafile", DeleteMetaFile(CloseMetaFile(meta)), 1);
+    emf = CreateEnhMetaFileW(NULL, NULL, NULL, NULL);
+    is("DeleteDC of an enhanced metafile", DeleteDC(emf), 1);
+    is("DeleteDC again", DeleteDC(emf), 0);
+    is("delete the brush and the bitmap", DeleteObject(brush) + DeleteObject(bm), 2);
+}
+
 int main(void)
 {
     bitmaps();
@@ -507,6 +543,7 @@ int main(void)
     regions();
     painted_regions();
     rounding();
+    refused();
     in_32_bits();
     SAY("done VERDICT=%s (%d of %d checks failed)\n", failures ? "FAIL" : "PASS", failures, checks);
     return failures != 0;

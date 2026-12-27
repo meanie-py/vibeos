@@ -4573,6 +4573,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
   continues from there.
 
+- **A DC keeps working after ReleaseDC. OPEN, small** (2026-12-26). For `GetDC(NULL)` followed by
+  `ReleaseDC`, Windows 11 refuses `SelectObject` with a region, `OffsetClipRgn` and `ExtTextOutW` on
+  the old handle; here they succeed, because win32k keeps the DC for the next `GetDC`. A program that
+  uses a DC too long draws on the screen here and doesn't on Windows. Measured with one program on both
+  (ours: 20261226-230652-lw01pN, Windows: 20261226-203444-H45rgP). It also showed that `ExtTextOutW`
+  leaves the last error 0 on Windows when it succeeds or the DC is gone; ours leaves it alone or sets
+  0x57. No known program depends on either. **Owner:** none. **Next:** what `DceReleaseDC` would have
+  to do so that the handle is refused until `GetDC` returns it again. **Done when:** `gdiown` checks it.
 - **FrameRgn draws a frame of the wrong width when the DC scales or turns. OPEN, small** (2026-12-26).
   Without a transform, mirrored, moved, at half size or turned by 90 degrees it matches Windows 11; in 10
   of 20 measured cases it doesn't (20261226-212509-yI40y5; Windows: 20261226-190849-9ySxhW, copied to
