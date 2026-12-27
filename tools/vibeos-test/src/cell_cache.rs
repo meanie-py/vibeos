@@ -1290,12 +1290,13 @@ pub fn without_dir(text: &str, dir: Option<&str>) -> String {
 
 fn input_list(spec: &Spec, dep_text: &str, roots: &Roots, scope: &Scope) -> Vec<String> {
     let outs: BTreeSet<String> = spec.outs.iter().map(|o| roots.norm(o)).collect();
-    spec.inputs.iter().cloned().chain(depfile_inputs(dep_text))
+    let list = spec.inputs.iter().cloned().chain(depfile_inputs(dep_text))
         .map(|p| roots.norm(&p))
         .filter(|p| !outs.contains(p) && !under(&roots.expand(p), &scope.target_dir))
         .collect::<BTreeSet<_>>()
         .into_iter()
-        .collect()
+        .collect();
+    vibeos_build::ccdb_shards::without_covered_shards(list)
 }
 
 /// Clock lag between a file's mtime and `started`, the cell's own stamp from
@@ -1660,6 +1661,29 @@ mod tests {
         assert!(!go(&f, &env2).hit);
         assert!(go(&f, &env2).hit);
         assert_eq!(runs(&f), 6);
+    }
+
+    /// sfc_shims and advpack_apitest share bucket 0a8: the tree next door builds the API tests.
+    #[test]
+    fn a_neighbour_in_the_compile_command_shard_does_not_miss() {
+        let mut f = fixture();
+        let dir = f.root.join("build-amd64/CMakeFiles/reactos-link-ccdb");
+        let (shard, own) = (dir.join("0a8.json"), dir.join("by-target/sfc_shims.json"));
+        fs::create_dir_all(own.parent().unwrap()).unwrap();
+        fs::write(&shard, "[sfc]").unwrap();
+        fs::write(&own, "[sfc]").unwrap();
+        f.spec.inputs.extend([&shard, &own].map(|p| p.to_string_lossy().into_owned()));
+        let env = BTreeMap::new();
+        assert!(!go(&f, &env).hit);
+        fs::write(&shard, "[sfc,advpack_apitest]").unwrap();
+        assert!(go(&f, &env).hit, "only the neighbour changed");
+        fs::write(&own, "[sfc v2]").unwrap();
+        assert!(!go(&f, &env).hit, "the target's own command changed");
+        // Without the target's file, as a tree from before it, the shard decides.
+        f.spec.inputs.pop();
+        assert!(!go(&f, &env).hit);
+        fs::write(&shard, "[sfc]").unwrap();
+        assert!(!go(&f, &env).hit);
     }
 
     #[test]
