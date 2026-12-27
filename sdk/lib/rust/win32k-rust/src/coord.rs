@@ -63,6 +63,21 @@ pub(crate) unsafe fn apply_device_to_world(matrix: PMATRIX, points: LPPOINT, cou
     apply_matrix(matrix, points, count, crate::floatobj::to_logical_long)
 }
 
+/// DPtoLP: a coordinate that doesn't fit a LONG stays as it was and the rest is converted, as on
+/// Windows 11. FALSE, with the points untouched, only when the transform has no inverse.
+unsafe fn device_points_to_logical(pdc: PDC, points: LPPOINT, count: INT) -> BOOL {
+    unsafe fn fits_or_stays(value: FLOATOBJ, pl: *mut i32) -> bool {
+        crate::floatobj::to_logical_long(value, pl);
+        true
+    }
+    let matrix = DC_pmxDeviceToWorld(pdc);
+    // Still marked after the update: nothing could be computed.
+    if (*(*pdc).pdcattr).flXform & DEVICE_TO_WORLD_INVALID as core::ffi::c_ulong != 0 {
+        return FALSE as BOOL;
+    }
+    apply_matrix(matrix, points, count, fits_or_stays)
+}
+
 /// INTERNAL_APPLY_MATRIX, the crate's one copy; `to_long` rounds a coordinate.
 #[inline(always)]
 unsafe fn apply_matrix(
@@ -505,7 +520,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
 
         match iMode as u32 {
             GdiDpToLp => {
-                ret = apply_device_to_world(DC_pmxDeviceToWorld(pdc), Points.as_ptr(), Count);
+                ret = device_points_to_logical(pdc, Points.as_ptr(), Count);
             }
             GdiLpToDp => {
                 ret = apply_world_to_device(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
@@ -594,7 +609,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
 
         match iMode as u32 {
             GdiDpToLp => {
-                ret = apply_device_to_world(DC_pmxDeviceToWorld(pdc), Points.as_ptr(), Count);
+                ret = device_points_to_logical(pdc, Points.as_ptr(), Count);
             }
             GdiLpToDp => {
                 ret = apply_world_to_device(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);

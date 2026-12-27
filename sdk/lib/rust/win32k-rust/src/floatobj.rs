@@ -150,7 +150,15 @@ pub(crate) unsafe fn to_device_long(value: FLOATOBJ, pl: *mut i32) -> bool {
 pub(crate) unsafe fn to_logical_long(value: FLOATOBJ, pl: *mut i32) -> bool {
     let v = f64::from(value) + 0.5;
     let cut = v as i64;
-    store_long(if (cut as f64) > v { cut - 1 } else { cut }, v, pl)
+    store_long(
+        if (cut as f64) > v {
+            cut.saturating_sub(1)
+        } else {
+            cut
+        },
+        v,
+        pl,
+    )
 }
 
 #[cfg(target_arch = "x86")]
