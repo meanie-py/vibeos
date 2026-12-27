@@ -43,7 +43,11 @@ pub struct Key {
 
 impl Key {
     pub fn new(stream: Stream, module: &str, change: &str) -> Key {
-        Key { stream: stream.name().into(), module: module.into(), change: change.into() }
+        Key {
+            stream: stream.name().into(),
+            module: module.into(),
+            change: change.into(),
+        }
     }
 }
 
@@ -62,7 +66,9 @@ impl Entry {
     fn check(&self) -> Result<(), String> {
         let blank = |s: &Option<String>| s.as_deref().is_none_or(|t| t.trim().is_empty());
         match self.status {
-            Status::Ported if blank(&self.commit) => Err("ported needs --commit <our commit>".into()),
+            Status::Ported if blank(&self.commit) => {
+                Err("ported needs --commit <our commit>".into())
+            }
             Status::Declined if blank(&self.why) => Err("declined needs --why <reason>".into()),
             Status::Pending if blank(&self.why) => Err("pending needs --why <what is owed>".into()),
             Status::Declined | Status::Pending if self.commit.is_some() => {
@@ -88,19 +94,31 @@ impl Ledger {
             if name != "change" {
                 return Err(format!("unknown table {name:?}"));
             }
-            for row in rows.as_array().ok_or("`change` is not an array of tables")? {
+            for row in rows
+                .as_array()
+                .ok_or("`change` is not an array of tables")?
+            {
                 let row = row.as_table().ok_or("a change is not a table")?;
-                let known = ["stream", "module", "change", "status", "date", "subject", "commit", "why"];
+                let known = [
+                    "stream", "module", "change", "status", "date", "subject", "commit", "why",
+                ];
                 if let Some(k) = row.keys().find(|k| !known.contains(&k.as_str())) {
                     return Err(format!("unknown key {k:?}"));
                 }
                 let opt = |k: &str| match row.get(k) {
                     None => Ok(None),
-                    Some(v) => v.as_str().map(|s| Some(s.to_string())).ok_or(format!("{k} is not a string")),
+                    Some(v) => v
+                        .as_str()
+                        .map(|s| Some(s.to_string()))
+                        .ok_or(format!("{k} is not a string")),
                 };
                 let need = |k: &str| opt(k)?.ok_or(format!("a change has no {k}"));
                 let stream = Stream::parse(&need("stream")?)?;
-                let key = Key::new(stream, &opt("module")?.unwrap_or_default(), &need("change")?);
+                let key = Key::new(
+                    stream,
+                    &opt("module")?.unwrap_or_default(),
+                    &need("change")?,
+                );
                 let entry = Entry {
                     status: Status::parse(&need("status")?)?,
                     date: need("date")?,
@@ -121,7 +139,10 @@ impl Ledger {
     pub fn set(&mut self, key: Key, entry: Entry) -> Result<(), String> {
         entry.check().map_err(|e| format!("{}: {e}", key.change))?;
         if (key.stream == Stream::Wine.name()) == key.module.is_empty() {
-            return Err(format!("{}: a Wine change belongs to a module, a ReactOS change to none", key.change));
+            return Err(format!(
+                "{}: a Wine change belongs to a module, a ReactOS change to none",
+                key.change
+            ));
         }
         self.0.insert(key, entry);
         Ok(())
@@ -136,7 +157,9 @@ impl Ledger {
         let mut v: Vec<_> = self
             .0
             .iter()
-            .filter(|(k, e)| k.stream == stream.name() && k.module == module && e.status == Status::Pending)
+            .filter(|(k, e)| {
+                k.stream == stream.name() && k.module == module && e.status == Status::Pending
+            })
             .collect();
         v.sort_by_key(|(k, e)| (&e.date, &k.change));
         v
@@ -144,7 +167,11 @@ impl Ledger {
 
     /// Those of `changes` that have no entry.
     pub fn unsettled<'a>(&self, stream: Stream, module: &str, changes: &[&'a str]) -> Vec<&'a str> {
-        changes.iter().copied().filter(|c| self.get(&Key::new(stream, module, c)).is_none()).collect()
+        changes
+            .iter()
+            .copied()
+            .filter(|c| self.get(&Key::new(stream, module, c)).is_none())
+            .collect()
     }
 
     pub fn render(&self) -> String {
@@ -175,7 +202,12 @@ impl Ledger {
 
 /// `baseline.toml` with one cursor moved. Everything else in the file stays as it is; a module
 /// that has none yet gets its table at the end.
-pub fn with_cursor(text: &str, stream: Stream, module: &str, cursor: &str) -> Result<String, String> {
+pub fn with_cursor(
+    text: &str,
+    stream: Stream,
+    module: &str,
+    cursor: &str,
+) -> Result<String, String> {
     let table = match stream {
         Stream::ReactOs => "[reactos]".to_string(),
         Stream::Wine => format!("[wine.{}]", quote(module)),
@@ -244,9 +276,21 @@ mod tests {
     #[test]
     fn what_is_written_reads_back() {
         let mut l = Ledger::default();
-        l.set(Key::new(Stream::ReactOs, "", "aa"), entry(Status::Ported, Some("11"), None)).unwrap();
-        l.set(Key::new(Stream::Wine, "dll/win32/msi", "bb"), entry(Status::Declined, None, Some("no use"))).unwrap();
-        l.set(Key::new(Stream::Wine, "dll/win32/sxs", "bb"), entry(Status::Pending, None, Some("later"))).unwrap();
+        l.set(
+            Key::new(Stream::ReactOs, "", "aa"),
+            entry(Status::Ported, Some("11"), None),
+        )
+        .unwrap();
+        l.set(
+            Key::new(Stream::Wine, "dll/win32/msi", "bb"),
+            entry(Status::Declined, None, Some("no use")),
+        )
+        .unwrap();
+        l.set(
+            Key::new(Stream::Wine, "dll/win32/sxs", "bb"),
+            entry(Status::Pending, None, Some("later")),
+        )
+        .unwrap();
         assert_eq!(Ledger::parse(&l.render()).unwrap(), l);
     }
 
@@ -254,22 +298,43 @@ mod tests {
     fn an_outcome_needs_its_evidence() {
         let mut l = Ledger::default();
         let k = Key::new(Stream::ReactOs, "", "aa");
-        assert!(l.set(k.clone(), entry(Status::Ported, None, Some("done"))).is_err());
-        assert!(l.set(k.clone(), entry(Status::Declined, None, Some(" "))).is_err());
-        assert!(l.set(k.clone(), entry(Status::Pending, None, None)).is_err());
-        assert!(l.set(k, entry(Status::Declined, Some("11"), Some("no"))).is_err());
-        assert!(l.set(Key::new(Stream::Wine, "", "aa"), entry(Status::Ported, Some("1"), None)).is_err());
+        assert!(l
+            .set(k.clone(), entry(Status::Ported, None, Some("done")))
+            .is_err());
+        assert!(l
+            .set(k.clone(), entry(Status::Declined, None, Some(" ")))
+            .is_err());
+        assert!(l
+            .set(k.clone(), entry(Status::Pending, None, None))
+            .is_err());
+        assert!(l
+            .set(k, entry(Status::Declined, Some("11"), Some("no")))
+            .is_err());
+        assert!(l
+            .set(
+                Key::new(Stream::Wine, "", "aa"),
+                entry(Status::Ported, Some("1"), None)
+            )
+            .is_err());
     }
 
     #[test]
     fn unsettled_and_owed_are_per_module() {
         let mut l = Ledger::default();
-        l.set(Key::new(Stream::Wine, "a/msi", "bb"), entry(Status::Pending, None, Some("later"))).unwrap();
+        l.set(
+            Key::new(Stream::Wine, "a/msi", "bb"),
+            entry(Status::Pending, None, Some("later")),
+        )
+        .unwrap();
         assert_eq!(l.unsettled(Stream::Wine, "a/msi", &["bb", "cc"]), ["cc"]);
         assert_eq!(l.unsettled(Stream::Wine, "a/sxs", &["bb"]), ["bb"]);
         assert_eq!(l.owed(Stream::Wine, "a/msi").len(), 1);
         assert!(l.owed(Stream::Wine, "a/sxs").is_empty());
-        l.set(Key::new(Stream::Wine, "a/msi", "bb"), entry(Status::Ported, Some("1"), None)).unwrap();
+        l.set(
+            Key::new(Stream::Wine, "a/msi", "bb"),
+            entry(Status::Ported, Some("1"), None),
+        )
+        .unwrap();
         assert!(l.owed(Stream::Wine, "a/msi").is_empty());
     }
 
@@ -277,8 +342,12 @@ mod tests {
     fn unknown_or_double_rows_stop() {
         let row = "[[change]]\nstream = \"reactos\"\nchange = \"aa\"\ndate = \"d\"\nsubject = \"s\"\nstatus = \"declined\"\nwhy = \"w\"\n";
         assert!(Ledger::parse(row).is_ok());
-        assert!(Ledger::parse(&format!("{row}{row}")).unwrap_err().contains("twice"));
-        assert!(Ledger::parse(&format!("{row}wy = \"typo\"\n")).unwrap_err().contains("wy"));
+        assert!(Ledger::parse(&format!("{row}{row}"))
+            .unwrap_err()
+            .contains("twice"));
+        assert!(Ledger::parse(&format!("{row}wy = \"typo\"\n"))
+            .unwrap_err()
+            .contains("wy"));
     }
 
     #[test]
@@ -289,7 +358,9 @@ mod tests {
         let u = with_cursor(&t, Stream::Wine, "dll/win32/msi", "wine-12.0").unwrap();
         assert_eq!(u, t.replace("wine-10.0", "wine-12.0"));
         let u = with_cursor(&u, Stream::ReactOs, "", "bbb").unwrap();
-        assert!(u.contains("[reactos]\ncursor = \"bbb\"\n") && u.contains("winesync = \"Wine-10.0\""));
+        assert!(
+            u.contains("[reactos]\ncursor = \"bbb\"\n") && u.contains("winesync = \"Wine-10.0\"")
+        );
         assert!(with_cursor("[reactos]\nx = 1\n", Stream::ReactOs, "", "a").is_err());
     }
 }

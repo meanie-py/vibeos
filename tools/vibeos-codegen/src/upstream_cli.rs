@@ -26,10 +26,11 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use vibeos_codegen::upstream::{
-    classify, latest_release, parse_registry, parse_winesync, parse_winesync_cfg, rust_fn_lines,
-    touched_functions, wine_dir_candidates, wine_tag, Class, DirMap, Owner, Stream,
+    classify, latest_release, parse_winesync, parse_winesync_cfg, rust_fn_lines, touched_functions,
+    wine_dir_candidates, wine_tag, Class, DirMap, Stream,
 };
 use vibeos_codegen::upstream_ledger::{with_cursor, Entry, Key, Ledger, Status};
+use vibeos_codegen::upstream_locate::Locator;
 
 pub const NAMES: &[&str] = &["upstream"];
 
@@ -124,11 +125,11 @@ fn fetch(stream: Stream) -> Result<(), String> {
     Ok(())
 }
 
-/// The repo-side inputs: WINESYNC, the winesync cfgs, the cohab registry, our tracked files.
+/// The repo-side inputs: WINESYNC, the winesync cfgs, who has the code of our C files, our tracked files.
 struct Tree {
     winesync: Vec<(String, String)>,
     cfg_pairs: Vec<(String, String)>,
-    registry: BTreeMap<String, Owner>,
+    locator: Locator,
     files: HashSet<String>,
 }
 
@@ -150,9 +151,17 @@ fn load_tree(root: &Path) -> Result<Tree, String> {
             cfg_pairs.extend(parse_winesync_cfg(&t));
         }
     }
-    let registry = parse_registry(&read("tools/cohab-registry.json")?)?;
-    let files = git(root, &["ls-files"])?.lines().map(String::from).collect();
-    Ok(Tree { winesync, cfg_pairs, registry, files })
+    let locator = Locator::new(root)?;
+    let files = git(root, &["ls-files"])?
+        .lines()
+        .map(String::from)
+        .collect();
+    Ok(Tree {
+        winesync,
+        cfg_pairs,
+        locator,
+        files,
+    })
 }
 
 /// The Wine <-> ours directory map. The winesync cfgs are authoritative; every other WINESYNC
@@ -340,6 +349,7 @@ fn pending(o: &Opts) -> Result<u8, String> {
         }
     };
     let exists = |p: &str| tree.files.contains(p);
+    let place = |c: &str| tree.locator.place(c);
     let list = changes(&dir, &range, &scope)?;
     let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut rows = Vec::new();
@@ -354,18 +364,13 @@ fn pending(o: &Opts) -> Result<u8, String> {
         let classes: Vec<(String, Class)> = c
             .paths
             .iter()
-            .map(|p| (p.clone(), classify(stream, p, &dirs, &tree.registry, &exists)))
-            .collect();
+            .map(|p| Ok((p.clone(), classify(stream, p, &dirs, &place, &exists)?)))
+            .collect::<Result<_, String>>()?;
         let only_wine = classes.iter().all(|(_, k)| matches!(k, Class::WineOwned { .. }));
         for (_, k) in &classes {
             *counts.entry(k.tag()).or_default() += 1;
         }
-        let needs_port = classes.iter().any(|(_, k)| matches!(k, Class::Rust { .. }));
         if only_wine && !o.all {
-            continue;
-        }
-        if !o.all && !needs_port && stream == Stream::ReactOs && classes.iter().all(|(_, k)| matches!(k, Class::Live { .. } | Class::WineOwned { .. })) {
-            // a pure merge of live files is listed only with --all
             continue;
         }
         shown += 1;
@@ -386,7 +391,8 @@ fn pending(o: &Opts) -> Result<u8, String> {
                     "files": classes.iter().map(|(p, k)| {
                         let (ours, rust) = match k {
                             Class::Rust { ours, owner } => (Some(ours.clone()), owner.rust_files.clone()),
-                            Class::Live { ours } | Class::Header { ours } | Class::WineOwned { ours } => (Some(ours.clone()), vec![]),
+                            Class::Live { ours } | Class::Header { ours } | Class::WineOwned { ours }
+                            | Class::Unlocated { ours, .. } | Class::LeftOut { ours, .. } => (Some(ours.clone()), vec![]),
                             Class::Unmapped => (None, vec![]),
                         };
                         serde_json::json!({"upstream": p, "class": k.tag(), "ours": ours, "rust": rust})
@@ -423,6 +429,18 @@ fn pending(o: &Opts) -> Result<u8, String> {
                     let via = if ours != p { format!(" ({ours})") } else { String::new() };
                     println!("    {:<9} {p}{via}", k.tag());
                 }
+                Class::Unlocated { ours, crate_name } => {
+                    let via = if ours != p {
+                        format!(" ({ours})")
+                    } else {
+                        String::new()
+                    };
+                    let hint = crate_name
+                        .as_ref()
+                        .map_or(String::new(), |k| format!(", maybe in {k}"));
+                    println!("    unlocated {p}{via} -> no Rust file found{hint}");
+                }
+                Class::LeftOut { ours: _, why } => println!("    left-out  {p}: {why}"),
                 Class::Unmapped => println!("    unmapped  {p}"),
             }
         }
@@ -432,7 +450,7 @@ fn pending(o: &Opts) -> Result<u8, String> {
         "{} {range}: {} commits, {shown} listed{}, {settled} settled, {} owed from before; paths: {}",
         stream.name(),
         list.len(),
-        if o.all { "" } else { " (pure live/wine-owned merges hidden; --all lists them)" },
+        if o.all { "" } else { " (those with only wine-owned files hidden; --all lists them)" },
         owed.len(),
         summary.join(", ")
     );
@@ -620,13 +638,14 @@ fn show(o: &Opts) -> Result<u8, String> {
     println!("{} {}", stream.name(), head.trim_end());
     let patch = git(&dir, &["show", "--format=", "--patch", "-M", commit])?;
     let exists = |p: &str| tree.files.contains(p);
+    let place = |c: &str| tree.locator.place(c);
     for file_diff in patch.split("\ndiff --git ").map(|s| s.trim_start_matches("diff --git ")) {
         if file_diff.trim().is_empty() {
             continue;
         }
         let header = file_diff.lines().next().unwrap_or("");
         let path = header.rsplit(" b/").next().unwrap_or(header).to_string();
-        let class = classify(stream, &path, &dirs, &tree.registry, &exists);
+        let class = classify(stream, &path, &dirs, &place, &exists)?;
         println!("\n==== {path}  [{}]", class.tag());
         if let Class::Rust { ours, owner } = &class {
             if ours != &path {

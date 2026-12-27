@@ -88,7 +88,7 @@ Blob fetches go through git, so the GitLab-API per-file cache retires.
   - Lists every upstream change past the cursor that touches a mapped file, plus the ledger's `pending` entries.
   - ReactOS: non-merge commits in `cursor..upstream/master`, filtered by the map.
   - Wine: commits in `cursor-tag..target-tag` touching the module's directories.
-  - Each change is classified: `rust` (owned by Rust, needs a port), `live-c` (we still compile that C, so plain merge or apply), `wine-owned` (ReactOS stream only, skipped), `header` (headers are their own verdict, see §3), or `unmapped`.
+  - Each file is classified: `rust` (owned by Rust, needs a port), `live` (the build reaches it as it is, so plain merge or apply), `unlocated` (C that is no longer compiled and whose Rust we can't name: look first), `left-out` (tools/upstream-c-map.toml says why), `wine-owned` (ReactOS stream only, skipped), `header` (headers are their own verdict, see §3), or `unmapped`.
 - `upstream show <change>`:
   - The upstream diff, split by file, with the owning Rust file(s) and the Rust functions that correspond to the changed C functions.
   - This is the porting worksheet, the thing done by hand this lane with `wine_commits.py` and `git merge-file`.
@@ -139,7 +139,8 @@ The four blockers, ranked:
 - `pending --stream reactos --since 539b424a612` lists 49 commits, 36 of their paths owned by Rust (e.g. d352c31cca0's TIF_SYSTEMTHREAD in win32k csr/input/main/painting).
 - `ledger` takes several commits with one outcome. `advance --since <rev>` starts a cursor that isn't there yet; neither `ledger.toml` nor `baseline.toml` is in the repo so far.
 - Of the ReactOS changes from `539b424a612` to `bf0fd180e3f` (27 December), 104 need an entry before the cursor can move there.
-- Next: `map.toml`/`baseline.toml` generation, then `oracle`.
+- `src/upstream_locate.rs` finds the Rust of a C file, from tools/upstream-c-map.toml, the cohab registry, the comments in the CMake files and the functions a file defines. It follows `add_subdirectory`, so a directory nobody adds is not `live`. Compared on 2026-12-26: of 2,694 C files that five builds compile, it calls 2,690 `live`; of the 3,714 in the registry, it answers for all but 44.
+- Next: freeze its answers into `map.toml` when the C baseline is tagged, then `oracle`.
 
 Smaller items:
 
