@@ -71,7 +71,7 @@
 //!   the new layout, and a seed drops the register. 9 GB were left that way in each of two
 //!   seeded lanes (2026-12-27). That part is all or nothing for a worktree: one such file
 //!   younger than the window, a cargo at work or a build of the worktree under way, and
-//!   everything stays. The worktrees in `off_limits.txt` are never judged by it.
+//!   everything stays.
 //!
 //! * CARGO LIVENESS: a whole cargo dir (an ad-hoc triple or `debug/` dir, a port staging
 //!   `target-*`, a worktree's `tools/<tool>/target`) is idle when no cargo holds any of its
@@ -667,15 +667,6 @@ pub fn off_limits_trees() -> Vec<&'static str> {
         .collect()
 }
 
-/// By the name git registered the worktree under as well as its dir's: a build may see the
-/// tree at the canonical path.
-fn off_limits(worktree: &Path) -> bool {
-    let git = fs::read_to_string(worktree.join(".git")).unwrap_or_default();
-    let registered = git.trim().rsplit('/').next().unwrap_or("").to_owned();
-    let dir = fs::canonicalize(worktree).map(|p| name_of(&p)).unwrap_or_default();
-    off_limits_trees().iter().any(|t| *t == registered || *t == dir)
-}
-
 /// This process and those it runs under.
 fn own_line() -> Vec<u32> {
     let mut line = vec![std::process::id()];
@@ -742,7 +733,7 @@ fn older_idle(idle_hours: f64) -> f64 {
 /// `.fingerprint/` and `build/<pkg>-<hash>/`), or nothing unless all of it is idle and nobody
 /// builds here. 1.100 makes no `deps/` and no `.fingerprint/`, and reads neither.
 fn older_cargos_units(worktree: &Path, now: f64, idle: f64, locks: &Path, own: &[u32]) -> Result<Vec<PathBuf>> {
-    if !pins_new_cargo(worktree) || off_limits(worktree) || builds_elsewhere(worktree, locks, own)? {
+    if !pins_new_cargo(worktree) || builds_elsewhere(worktree, locks, own)? {
         return Ok(vec![]);
     }
     let mut profiles = Vec::new();
@@ -1910,23 +1901,19 @@ mod tests {
     }
 
     #[test]
-    fn a_worktree_that_is_off_limits_keeps_what_an_older_cargo_left() {
-        let t = tempfile::tempdir().unwrap();
+    fn a_trim_of_its_own_treats_an_off_limits_tree_like_any_other() {
+        // `prune` is what keeps other trees' trims out of them; this is the one after a build.
         assert_eq!(off_limits_trees(), ["vibeos-gicv3", "vibeos-unsafe"]);
+        let t = tempfile::tempdir().unwrap();
         for tree in off_limits_trees() {
-            // Under its own name, and at the path builds run at, where only git's file names it.
-            for dir in [tree, "vibeos"] {
-                let wt = t.path().join(tree).join(dir);
-                fs::create_dir_all(&wt).unwrap();
-                let want = older_tree(&wt, "1.100.1");
-                let git = |name: &str| fs::write(wt.join(".git"), format!("gitdir: /x/.git/worktrees/{name}\n")).unwrap();
-                git(tree);
-                assert_eq!(going(&wt), NOTHING, "{tree} at {dir}");
-                if dir == "vibeos" {
-                    git("vibeos-lint");
-                    assert_eq!(going(&wt), want);
-                }
-            }
+            let wt = t.path().join(tree);
+            fs::create_dir_all(&wt).unwrap();
+            older_tree(&wt, "1.92.0");
+            assert_eq!(going(&wt), NOTHING, "{tree} before it moves to 1.100");
+            let want = older_tree(&wt, "1.100.1");
+            assert_eq!(going(&wt), want, "{tree}");
+            age(&want[2], 23.0 * 3600.0);
+            assert_eq!(going(&wt), NOTHING, "{tree} with a young file");
         }
     }
 
