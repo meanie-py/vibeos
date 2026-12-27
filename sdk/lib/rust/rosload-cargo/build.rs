@@ -133,15 +133,11 @@ fn main() {
         .import_lib("boot/freeldr/freeldr/freeldr.spec", "freeldr.sys", "freeldr");
 
     if arch == "x86" {
-        // i386 freeldr runs in protected mode before CR4.OSFXSR — no SSE.
-        // Build freeldr-rust with -sse,-sse2 (the retired custom_command's i386
-        // RUSTFLAGS; amd64 ran empty → SSE on, as in long mode).
-        linker = linker.rust_build_rustflags("-C target-feature=-sse,-sse2");
         // The C halstub.c always linked the Rust HAL dispatch tables as a
         // source object; as archive members they'd be GC'd. Pull them.
         linker = linker.force_undefined(&["_HalDispatchTable", "_HalPrivateDispatchTable"]);
         // hal-rust minihal variant (i386-only) built directly (was reused cmake
-        // libhal_rust_mini.a). build_rust_crate keys the i386 -sse,-sse2. The
+        // libhal_rust_mini.a). The
         // systimer.S asm half (libmini_hal.a) stays reused via the libs above.
         linker = linker.rust_lib("hal-rust", &["minihal"], true);
     }

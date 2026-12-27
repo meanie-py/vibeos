@@ -1,7 +1,6 @@
 //! `cnt_libm`: set when the floating-point crates (`libm`, `musl-math`) can build for this
-//! target -- everything except the BUILTIN i686 triple with -sse,-sse2, where rustc rejects
-//! their Rust-ABI f64 functions (i386 ntdll/win32k cells and libcntpr). The i386 kernel
-//! cells' x86-softfloat json reports `soft-float` and qualifies. Cargo.toml's
+//! target -- everything except an i686 without SSE2, where rustc rejects
+//! their Rust-ABI f64 functions. Every target we build qualifies. Cargo.toml's
 //! `[target.'cfg(...)'.dependencies]` states the same condition; this names it once for
 //! the source.
 fn main() {

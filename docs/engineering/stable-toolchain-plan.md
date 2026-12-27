@@ -1,9 +1,10 @@
 # Stable-everywhere toolchain — kill the nightly surface (i386 kernel retires via wow64)
 
-**Status (2026-12-25): landed 2026-07-12; reference.** The i386 kernel cells are gone: the native i386
-kernel was deleted on 2026-12-24 (`cf86ca76914`; the retirement is the `research` lane's, not wow64's as
-older text below says). The one nightly use left is the i386 spec stubs (`tools/spec-stubs-core`), until
-i386 user mode drops `-sse,-sse2` (`x64-primary-plan.md`, cut step 7). The next pin move is [`rust-1.100-bump-plan.md`](rust-1.100-bump-plan.md).
+**Status (2026-12-25): landed 2026-07-12, finished by cut step 7; reference.** No OS build uses nightly.
+The i386 kernel cells went with the native i386 kernel (`cf86ca76914`), and the last user, the i386
+spec stubs, builds the builtin triple with SSE2 (`x64-primary-plan.md`, cut step 7). Text below that
+names `.rust-nightly` or `i686-kernel.json` is history. The next pin move is
+[`rust-1.100-bump-plan.md`](rust-1.100-bump-plan.md).
 
 **Lane:** `stable-toolchain` (worktree `vibeos-stable-toolchain`). **Opened:** 2026-07-12.
 **Goal:** get the tree onto **stable rustc**. Two independent axes (see below); i386

@@ -18,8 +18,7 @@
 //! Unlike the kernelmodedrivers, framebuf does NOT import ntoskrnl/hal — only
 //! win32k (which itself imports ntoskrnl).
 //! Cohab body built with the user
-//! target -sse,-sse2; the kernel softfloat json here is correct for a
-//! kernel-mode display driver.
+//! target.
 //!
 //! Run `ninja` in build-<arch>/ first (the cargo link reuses cmake's
 //! liblibcntpr.a/libcntpr_rust.a + the spec2def host tool + win32k.spec).
