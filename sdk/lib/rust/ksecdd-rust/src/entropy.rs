@@ -101,7 +101,7 @@ mod imp {
 mod imp {
     pub unsafe fn counter() -> u64 {
         let v: u64;
-        core::arch::asm!("isb", "mrs {}, cntvct_el0", out(reg) v, options(nomem, nostack));
+        core::arch::asm!("isb", "mrs {}, cntvct_el0", out(reg) v, options(nostack));
         v
     }
 

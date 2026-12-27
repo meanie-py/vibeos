@@ -114,7 +114,7 @@ pub unsafe extern "C" fn FrLdrBugCheckWithMessage(
     _Format: PSTR,
 ) -> ! {
     loop {
-        core::arch::asm!("wfe", options(nomem, nostack));
+        core::arch::asm!("wfe", options(nostack));
     }
 }
 

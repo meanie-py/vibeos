@@ -88,7 +88,7 @@ pub unsafe extern "C" fn KiUserModeCallout(CalloutFrame: PKCALLOUT_FRAME) -> NTS
     // IRQs stay masked until the eret: KiExceptionExit moves SP to the frame, and FPCR and FPSR
     // below must still be this thread's then. eret reloads PSTATE.DAIF from the frame's Spsr (=0),
     // so the mask never reaches user mode (same argument as KiTrapReturn's daifset).
-    core::arch::asm!("msr daifset, #3", options(nomem, nostack, preserves_flags));
+    core::arch::asm!("msr daifset, #3", options(nostack, preserves_flags));
 
     core::ptr::copy_nonoverlapping(
         TrapFrame as *const u8,

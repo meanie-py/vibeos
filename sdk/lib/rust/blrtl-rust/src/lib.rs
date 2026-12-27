@@ -29,7 +29,7 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
         }
         #[cfg(target_arch = "aarch64")]
         unsafe {
-            core::arch::asm!("wfe", options(nomem, nostack));
+            core::arch::asm!("wfe", options(nostack));
         }
     }
 }
