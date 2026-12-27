@@ -2647,6 +2647,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   which an ordinary user may not do on Windows 11 either (`20261226-125712-LqxnoQ`). Their queries need no such
   right, and no longer ask for it. Changing the configuration still takes an administrator; the `userlogon`
   payload checks that and counts both calls.
+- **An ordinary user has no root certificates and no list of input languages (FIXED, 2026-12-27, rpi-bringup).** On
+  an installed system `CertOpenSystemStore("ROOT")` gave a user 0 certificates and `EnumLanguageProfiles` failed
+  with E_FAIL (`20261227-105928-jlo4u2`): both asked for write access to the machine's registry, and only an
+  administrator's first program filled the root store. Setup fills it now, and both only read. With the change:
+  149 certificates and the list (`20261227-111427-95Bspi`). userlogon checks both.
+- **"Open with": an ordinary user's "always use this program" isn't kept (OPEN, 2026-12-27, owner rpi-bringup).**
+  `COpenWithList` (shell32) writes the choice below HKEY_CLASSES_ROOT, where an ordinary user may not write, and
+  says nothing. Read in the code, not tested. **Next:** see where Windows 11 keeps the choice of a user, then keep
+  it there and look there first. **Done when:** userlogon chooses a program for an extension as an ordinary user
+  and a file of that kind opens with it.
+- **A download stood still while an ordinary thread waited 4.9 s (OPEN, seen once, 2026-12-27, rpi-bringup).** In
+  `20261227-073722-4j0Vhr` one of 12 downloads stopped, and a thread of ordinary priority once waited up to
+  4,859 ms for a processor. user32_winetest ran beside it, as it did in two runs without such a wait. The cause
+  isn't known. **Next:** repeat httpsget with and without the 32-bit suite beside it. **Done when:** the wait is
+  explained, or ten such runs show none above 1 s.
 - **Setting a route has no effect (OPEN, 2026-12-26, owner rpi-bringup).** `CreateIpForwardEntry` fails with 0xc0000001 for
   Administrator (`20261226-142531-aHfs7R`): `route_reactos.rs` passes the route's interface index, which
   counts adapters from 1, to `getNthIpEntity`, which counts IP entities from 0, and there is one. `DeleteIpForwardEntry`
