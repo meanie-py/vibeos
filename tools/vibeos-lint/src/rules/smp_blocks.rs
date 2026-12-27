@@ -347,8 +347,8 @@ impl Rule for SmpBlocks {
         let mut out = vec![];
         for a in wants {
             let need = a.lines.len();
-            let at = a.lines.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
-            let c_at = format!("{}:{at}", a.file.display());
+            // Each line with its file: the baseline ignores the number of a `file:line` only.
+            let c_at = a.lines.iter().map(|l| format!("{}:{l}", a.file.display())).collect::<Vec<_>>().join(", ");
             let mut report = |rust: String, line: String, item: Option<&Item>| {
                 match list.get(&(a.file.display().to_string(), a.name.clone(), rust.clone())) {
                     None => out.push(line),
@@ -426,6 +426,10 @@ mod tests {
         let got = run(&[(C, two), (R, "fn KiT(Dpc: PKDPC) {\n    #[cfg(feature = \"smp\")]\n    Lock();\n    Work();\n}\n")]);
         assert_eq!(got.len(), 1);
         assert!(got[0].contains("2 CONFIG_SMP") && got[0].contains("1 smp cfg"), "{got:?}");
+        // Lines added above it are not a new finding.
+        let moved = run(&[(C, &format!("\n\n{two}")), (R, "fn KiT(Dpc: PKDPC) {\n    #[cfg(feature = \"smp\")]\n    Lock();\n    Work();\n}\n")]);
+        assert_ne!(got, moved);
+        assert_eq!(crate::verdict::finding_key(&got[0]), crate::verdict::finding_key(&moved[0]));
     }
     #[test]
     fn a_block_with_nothing_to_do_does_not_count() {
