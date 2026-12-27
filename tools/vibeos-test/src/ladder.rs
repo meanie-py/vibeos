@@ -815,15 +815,50 @@ pub fn media_missing_runtime(
     }
     missing
 }
+/// The hashes `guest_builder` wrote beside a program it built, by path of the source.
+fn recorded_sources(exe: &Path) -> Option<BTreeMap<String, String>> {
+    let mut name = exe.as_os_str().to_owned();
+    name.push(".sources");
+    let text = fs::read_to_string(name).ok()?;
+    Some(
+        text.lines()
+            .filter_map(|l| l.split_once("  "))
+            .map(|(hash, path)| (path.to_owned(), hash.to_owned()))
+            .collect(),
+    )
+}
 pub fn newer_than(repo: &Path, guest: &str, exe: &Path, sources: &[String]) -> Result<Vec<String>> {
+    changed_since(repo, guest, exe, sources, false)
+}
+/// `recorded`: the program's builder writes a record of its sources, so a missing one counts.
+fn changed_since(
+    repo: &Path,
+    guest: &str,
+    exe: &Path,
+    sources: &[String],
+    recorded: bool,
+) -> Result<Vec<String>> {
     let built = fs::metadata(exe)?.modified()?;
+    let record = recorded_sources(exe).unwrap_or_default();
     let mut out = Vec::new();
     for rel in sources {
         let source = repo.join(rel);
         if !source.is_file() {
             out.push(format!("{guest} (source {rel} missing)"));
-        } else if fs::metadata(source)?.modified()? > built {
-            out.push(format!("{guest} ({rel} is newer)"));
+        } else if let Some(hash) = record.get(rel) {
+            if *hash != crate::record_replay::sha256(&source)? {
+                out.push(format!("{guest} ({rel} has changed)"));
+            }
+        } else {
+            let dated = fs::metadata(source)?.modified()?;
+            if dated > built {
+                out.push(format!("{guest} ({rel} is newer)"));
+            } else if recorded && dated == std::time::UNIX_EPOCH + crate::cli_seed::OLD {
+                // The date `build --seed` gives every source says nothing about its age.
+                out.push(format!(
+                    "{guest} (no record of the {rel} it was built from)"
+                ));
+            }
         }
     }
     Ok(out)
@@ -846,7 +881,7 @@ pub fn stale_guests(c: &Config, repo: &Path) -> Result<Vec<String>> {
         };
         let mut sources = vec![source.clone(), c.guest_builder.clone()];
         sources.extend(c.guest_helpers.get(g).cloned().unwrap_or_default());
-        out.extend(newer_than(repo, g, &exe, &sources)?);
+        out.extend(changed_since(repo, g, &exe, &sources, true)?);
     }
     for (g, (exe, sources)) in &c.optional_source {
         let exe = repo.join(exe);
@@ -1169,6 +1204,29 @@ mod tests {
                  [PROC-TERM] PID=9 ExitStatus=0x0000600D\n";
         assert!(!verdicts(r).unwrap().contains_key("x"));
         assert_eq!(verdicts(r).unwrap().get("y"), Some(&0x600d));
+    }
+    #[test]
+    fn a_changed_source_is_seen_by_its_content_where_a_seed_set_the_date() {
+        let d = tempfile::tempdir().unwrap();
+        let (exe, src) = (d.path().join("g.exe"), d.path().join("g.c"));
+        fs::write(&exe, b"").unwrap();
+        let write = |text: &str| {
+            fs::write(&src, text).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&src)
+                .unwrap()
+                .set_modified(std::time::UNIX_EPOCH + crate::cli_seed::OLD)
+                .unwrap();
+        };
+        let stale = || changed_since(d.path(), "g", &exe, &["g.c".into()], true).unwrap();
+        write("one");
+        assert_eq!(stale(), ["g (no record of the g.c it was built from)"]);
+        let hash = crate::record_replay::sha256(&src).unwrap();
+        fs::write(d.path().join("g.exe.sources"), format!("{hash}  g.c\n")).unwrap();
+        assert!(stale().is_empty());
+        write("two");
+        assert_eq!(stale(), ["g (g.c has changed)"]);
     }
     #[test]
     fn an_absent_x64_guest_is_owed_and_deferred_until_build_amd64_has_importlibs() {

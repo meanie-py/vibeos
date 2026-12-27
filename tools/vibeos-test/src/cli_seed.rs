@@ -960,6 +960,18 @@ fn set_mtime(path: &Path, when: SystemTime) -> Result<()> {
     at(path, if rc == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) })
 }
 
+/// Sources of programs that a seed doesn't hold: FEX and its ladder programs (build-fex-*), the
+/// kmtest sweep, ucrtdiff's case list. What was built from them here may be of any age, so they
+/// never get the old date. With it, the ladder graded a spawn64.exe from before its source's last
+/// change (20261226-220939-AXMjj5), and ninja would have kept an outdated FEX the same way.
+const NOT_IN_A_SEED: [&str; 5] = [
+    "vendor/fex/",
+    "tools/fex/",
+    "sdk/include/reactos/wowx64/",
+    "tools/payloads/kmtest/",
+    "tools/vibeos-codegen/src/ucrt_cases/",
+];
+
 /// Date the sources against `commit`. `alone`: no other build here. With one, a file may
 /// have changed back to the seed's content after that build read it, so nothing is made
 /// older; leaving a newer date only costs a rebuild. Returns (dated old, changed).
@@ -981,6 +993,16 @@ fn date_sources(repo: &Path, commit: &str, alone: bool) -> Result<(usize, usize)
         let tracked = git_paths(repo, &["ls-files", "-z"])?;
         let dirs: BTreeSet<PathBuf> = tracked.iter().flat_map(|p| above(p)).collect();
         for p in tracked.difference(&changed).chain(dirs.difference(&hot)) {
+            if NOT_IN_A_SEED.iter().any(|dir| p.starts_with(dir)) {
+                // An earlier seed may have dated it: it then counts as changed, once.
+                let path = repo.join(p);
+                let date =
+                    std::os::unix::fs::MetadataExt::mtime(&at(&path, path.symlink_metadata())?);
+                if date == OLD.as_secs() as i64 {
+                    set_mtime(&path, now)?;
+                }
+                continue;
+            }
             set_mtime(&repo.join(p), UNIX_EPOCH + OLD)?;
             dated += 1;
         }
@@ -1350,6 +1372,30 @@ mod tests {
         assert!(b.join(".cache/t/release/.fingerprint/x-1/lib-x").exists());
         assert_eq!(mtime(&b.join("src/a.c")), before);
         assert!(mtime(&b.join("lib/c.c")) > mtime(&b.join("build-i386/a.o")));
+    }
+
+    #[test]
+    fn sources_of_programs_outside_the_seed_keep_a_true_date() {
+        let (_tmp, a, b, seeds) = lanes();
+        write(&a, "tools/fex/g.c", "g");
+        run(&a, &["add", "-A"]);
+        run(&a, &["commit", "-qm", "a ladder program"]);
+        let head = git_line(&a, &["rev-parse", "HEAD"]).unwrap();
+        write(
+            &a,
+            "build-i386/.vibeos-build-stamp.json",
+            &json!({"head_sha": head}).to_string(),
+        );
+        run(&b, &["checkout", "-q", "--detach", &head]);
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        let g = b.join("tools/fex/g.c");
+        let before = mtime(&g);
+        provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        assert_eq!(mtime(&b.join("src/a.c")), OLD);
+        assert_eq!(mtime(&g), before, "left alone");
+        set_mtime(&g, UNIX_EPOCH + OLD).unwrap();
+        date_sources(&b, &head, true).unwrap();
+        assert!(mtime(&g) >= before, "an earlier seed's date goes");
     }
 
     #[test]
