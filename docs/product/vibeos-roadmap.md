@@ -1611,6 +1611,15 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Stopping Seclogon cuts off the other RPC services in its svchost (2026-12-27, upstream-sync; measured on amd64, not fixed).**
+  With Seclogon and Schedule in one process (pid 396), `NetScheduleJobEnum` answers 0 before `net stop seclogon`,
+  3221356567 (0xC0020017) while it is stopped, and 0 again after `net start seclogon`; Schedule reads RUNNING throughout.
+  Seclogon starts and stops its interface through svchost's `StartRpcServer`/`StopRpcServer`, which count the users and call
+  `RpcMgmtStopServerListening` at zero (`svchost-rust/src/svchost/rpcsrv.rs`). schedsvc, srvsvc, wkssvc, browser and dhcpcsvc
+  call `RpcServerListen` themselves, so they aren't counted, and each calls `RpcMgmtStopServerListening` for the whole process
+  when it stops (from reading; only Seclogon with Schedule is measured). **Owner:** upstream-sync. **Plan:** these five take
+  the shared functions through `SvchostPushServiceGlobals`, as Seclogon does. **Next:** a branch of its own after
+  `schedsvc-jobs`. **Done when:** a payload suite stops each of them in turn and the others still answer.
 - **`ver` and the shell32 version text show fixed old dates (2026-12-26, CRT; found, not fixed).** cmd's
   `KERNEL_VERSION_BUILD_STR` is a bindgen constant from October (`cmd-rust/src/types_<arch>.rs`), shell32's
   a literal from June (`shell32_main.rs`). Both should take the text from the build, as the
