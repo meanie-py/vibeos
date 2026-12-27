@@ -2,6 +2,14 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **Modrun cases `mediabtns.middle`, `.balance`, `.ceiling`, `.silence` and `d3d9.device-invalid` (CLOSED
+  2026-12-26; part of "Modrun cases that fail on master with no entry of their own", found 2026-12-24 by rpi-bringup).**
+  They failed in the modrun comparison. **Owner:** upstream-sync.
+  *Closed 2026-12-26: fixed by `8cf0df183c2` (mediabtns: winmm looks for devices again) and `8ed9336fccb` (d3d9: a
+  declared difference, the Windows 11 behaviour). amd64 passes on master `63330374310` (`20261226-004847-e3q4FW`).
+  arm64 passes 14 of 14 (`d3d9.device-invalid`, `.device`, `.logic` and the four `mediabtns` cases, C and Rust each)
+  in `20261226-124436-R4AmEL`. That run was on a test tree (`877532f57b6`: 534 with `volatile-reads` and three other
+  branches for 535), not on master; both fixes and `volatile-reads` (`947493eed8d`) are on master since 535.*
 - **A visible topmost dialog from a Startup-launched process never reaches the screen (CLOSED
   2026-12-26, a late picture; found 2026-12-05 by research, `fontsel` on arm64).** `CreateDialogIndirectParamW`, then
   `SetWindowPos(HWND_TOPMOST)`, `ShowWindow` twice and `SetForegroundWindow`: the dialog

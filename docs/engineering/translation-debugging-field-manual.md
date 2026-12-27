@@ -6177,6 +6177,16 @@ The three directions:
 
 For FS-driver translations, `_SEH2_TRY`/`_FINALLY`/`_EXCEPT` lower to a `'seh:` labelled block returning `Result`, with the finally path on both exits. `try_return` must actually branch.
 
+### `_SEH2_LEAVE` or `goto` out of a loop written as a bare `break`
+
+**Symptom:** an error is lost, or a function reports success after a failure, in code that leaves a loop early.
+**Cause:** in the C, `_SEH2_LEAVE`, `leave`, `try_return` or `goto Cleanup` inside a loop skip the code that follows the loop.
+The Rust writes a plain `break` (or `break 'label`), which lands exactly on that code: often the line that sets
+`Status = STATUS_SUCCESS` or writes the terminator. It also runs the other way round: a C `break` that only ends the loop
+became a `return` that skips the closing work. A read of the whole Rust tree on 2026-12-26 found seven such places,
+among them `IoGetDeviceInterfaces` (partial list reported as success) and `IopCreateArcNamesDisk` (errors lost).
+**Check:** for every `break` that leaves a loop early, see what the C's jump skips, and whether the Rust lands before or after it.
+
 ## Stale artifacts & false greens
 
 ### A resource upstream MOVED: the flipped Rust still loads it and draws nothing
@@ -8872,6 +8882,25 @@ green suite; the real DLL's equivalent is usually a **TEB slot**, per-thread by 
 same file's last-error slot is a single `static DWORD` modelling "a single TEB slot": one writer/one
 reader by design, correct only while no two threads race a failure through it.
 
+### A constant whose value rustfmt wrapped to the next line is invisible to a line-by-line check
+
+**Symptom:** an audit that greps `const NAME: T = VALUE;` one line at a time reports "all equal to the header",
+and a wrong constant is still in the tree. **Cause:** rustfmt moves a long value onto the next line
+(`const IOCTL_X: u32 =` / `    0x000B_0004;`), so the line holds the name without the value and the check skips it
+without saying so. On 2026-12-26 the control-code audit's first run saw 1184 IOCTL/FSCTL constants; read file by file it
+saw 1263, and three of the new 79 were wrong: kbdclass's indicator-translation and set-indicators codes swapped, and its
+set-typematic code wrong, so keyboard lights and the key repeat rate never reached the driver. The GUID audit missed
+c2rust's `0x... as c_long as c_uint` form the same way (about 1250 constants). **Fix in the check:** read each file
+whole, and count every `const` of the prefix you audit; a constant seen but not parsed is reported, never dropped.
+
+### A body written so it passes against the difftest harness's allocator
+
+**Symptom:** a function that must grow a buffer always returns `STATUS_NO_MEMORY` (apitest `RtlpEnsureBufferSize`,
+8 checks), while its difftest is green. **Cause:** the harness's allocator returns NULL, so a body that never allocates
+and returns `STATUS_NO_MEMORY` agrees with the C under the harness. The C allocates, copies and swaps the buffer.
+A comment such as `// alloc → NULL` in place of the allocation is the sign. **Check:** a green difftest says nothing
+about a path the harness can't take; compare the Rust with the C there by reading, and look for a test that grows the buffer.
+
 ## Cohab flip & cold-link mechanics
 
 ### A C++ overload of a CRT name, exported unmangled, takes over the CRT's
@@ -11328,6 +11357,15 @@ inherited from real-metal code are full of fixed settle delays (uniata's 12 × `
 2.85 s/boot). **Fix:** gate them on the driver's **own** VM detection. Recipe: permanent `DbgPrint`
 phase markers at the suspect boundaries, then read the timestamps.
 
+### A C macro written out by hand: `IS_KEY_DOWN` read as one bit per key
+
+**Symptom:** `GetAsyncKeyState` returned the wrong state for almost every key (apitest `keybd_event`, 16 checks;
+fixed in `70147f68ae1`, which uses the macro).
+**Cause:** win32k's key tables hold two bits per key (down and toggled; `IS_KEY_DOWN` uses byte `vk*2/8`, bit `(vk%4)*2`).
+The translated reader wrote the test out by hand as `table[vk/8] & (1 << (vk%8))`, one bit per key, so it read another
+key's bit. The writer side used the macro and was right. **Check:** where the C uses a macro and the Rust has a formula
+in its place, compare the formula with the macro's definition, not with what the name suggests.
+
 ---
 
 ## Drivers & real-hardware bring-up
@@ -12304,6 +12342,16 @@ boot was running fine and invisible; the real failure was ~20 lines later, in `R
 **Fix.** Before believing a last-line-is-the-crash-site story, check whether the NEXT code uses a
 different print path: put one probe on the channel the log demonstrably carries immediately after
 the suspect line. If it prints, the line is a channel boundary, not a fault; keep the probe.
+
+### Other threads hang: a return that keeps a lock held
+
+**Symptom:** a call returns normally, and later other threads of the process (or users of the same object) wait for ever.
+**Cause:** a function takes a lock and has several returns; all release it except one, usually an early error or
+special-case return. Example: the PEB lock in the path conversion behind `RtlDosPathNameToRelativeNtPathName_U`, for a
+relative path that resolves exactly to the current directory. The ones found so far are the same in the C, so a
+translation check won't show them. **Check:** for each return, walk back through the open blocks; if the nearest lock
+event on that path is an acquire and another return releases first, read it. `?` returns and RAII guards need a
+separate look.
 
 ## Harness flakes, contention & host starvation
 
