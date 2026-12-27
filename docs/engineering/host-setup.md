@@ -22,7 +22,6 @@ hours spent debugging the wrong thing.
 | Need | Probe with | How it fails when absent |
 |---|---|---|
 | rust toolchain (pinned stable) | `rustc --version` | everything |
-| pinned nightly (`.rust-nightly`) | `rustup run $(cat .rust-nightly) rustc -V` | i386 `-Z build-std` cell only |
 | **rustfmt**, for BOTH toolchains | `rustfmt --version` | **silent**: bindgen emits an unformatted token stream, `postprocess_bindgen.py`'s regexes match nothing, `bindgen_common.rs` is never written, `test_bindgen_generation` fails on a missing file |
 | rust target `i686-unknown-linux-gnu` | `rustup target list --installed` | `msvcrt-seh-difftest`: "can't find crate for `core`" |
 | rust targets `i686-pc-windows-gnu`, `x86_64-pc-windows-gnu`, `aarch64-pc-windows-gnullvm` | same | the arch will not build |

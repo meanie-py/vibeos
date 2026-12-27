@@ -9,7 +9,7 @@
 # Workflow:
 #   1. cmake builds everything into build-i386/ as usual (sibling libs +
 #      ntoskrnl import lib).
-#   2. cargo build -p hal-cargo --target i686-kernel.json picks up those
+#   2. cargo build -p hal-cargo --target <triple> picks up those
 #      artifacts via build.rs and produces .../release/hal.dll.
 #   3. Post-link tooling (pefixup, build-infra fix-lld-forwarding) runs separately.
 #

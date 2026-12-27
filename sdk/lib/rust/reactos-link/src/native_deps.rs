@@ -3,19 +3,33 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::{Command, ExitStatus, Output};
 
 /// Admit native execution at the subprocess boundary. Cargo coordinators must
 /// never hold a slot while waiting for their nested compilers.
 pub fn scheduled_status(command: &mut Command) -> std::io::Result<ExitStatus> {
-    let Some(runner) = std::env::var_os("VIBEOS_HOST_JOBS") else {
-        return command.status();
-    };
+    match scheduled(command) {
+        Some(mut admitted) => admitted.status(),
+        None => command.status(),
+    }
+}
+
+/// `scheduled_status` for a tool whose report the caller reads.
+pub fn scheduled_output(command: &mut Command) -> std::io::Result<Output> {
+    match scheduled(command) {
+        Some(mut admitted) => admitted.output(),
+        None => command.output(),
+    }
+}
+
+/// The command wrapped in the host-jobs runner, when there is one.
+fn scheduled(command: &Command) -> Option<Command> {
+    let runner = std::env::var_os("VIBEOS_HOST_JOBS")?;
     let name = Path::new(command.get_program())
         .file_name()
         .unwrap_or_default();
     if name == "cargo" || command.get_program() == runner {
-        return command.status();
+        return None;
     }
     let name = name.to_string_lossy();
     let compiling = command
@@ -47,7 +61,7 @@ pub fn scheduled_status(command: &mut Command) -> std::io::Result<ExitStatus> {
             scheduled.env_remove(key);
         }
     }
-    scheduled.status()
+    Some(scheduled)
 }
 
 /// Reuse generator output only within this build-script invocation. A persisted
@@ -148,7 +162,7 @@ pub fn compile(build: &cc::Build, source: &Path) -> Vec<PathBuf> {
     objects
 }
 
-fn prepare(source: &Path) -> PathBuf {
+pub fn prepare(source: &Path) -> PathBuf {
     let mut hash = DefaultHasher::new();
     source.hash(&mut hash);
     let depfile = PathBuf::from(std::env::var_os("OUT_DIR").expect("native compile needs OUT_DIR"))
@@ -163,19 +177,29 @@ fn prepare(source: &Path) -> PathBuf {
 }
 
 fn watch(depfile: &Path, base: &Path) {
-    let raw = std::fs::read_to_string(&depfile)
-        .unwrap_or_else(|e| panic!("read compiler depfile {}: {e}", depfile.display()));
-    let inputs = parse(&raw).unwrap_or_else(|e| panic!("{}: {e}", depfile.display()));
-    for input in inputs {
-        // A compile-db entry's cwd differs from Cargo's build-script cwd.
-        let input = base.join(input);
-        assert!(
-            input.is_file(),
-            "native prerequisite missing: {}",
-            input.display()
-        );
+    for input in read(depfile, base) {
         println!("cargo:rerun-if-changed={}", input.display());
     }
+}
+
+/// The prerequisites in `depfile`, resolved against the compiler's directory `base`.
+pub fn read(depfile: &Path, base: &Path) -> Vec<PathBuf> {
+    let raw = std::fs::read_to_string(depfile)
+        .unwrap_or_else(|e| panic!("read compiler depfile {}: {e}", depfile.display()));
+    let inputs = parse(&raw).unwrap_or_else(|e| panic!("{}: {e}", depfile.display()));
+    inputs
+        .into_iter()
+        .map(|input| {
+            // A compile-db entry's cwd differs from Cargo's build-script cwd.
+            let input = base.join(input);
+            assert!(
+                input.is_file(),
+                "native prerequisite missing: {}",
+                input.display()
+            );
+            input
+        })
+        .collect()
 }
 
 /// Parse the single Make rule emitted by GCC/Clang with our fixed `-MT`.

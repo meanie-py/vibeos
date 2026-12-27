@@ -46,8 +46,7 @@ def test_inert_target_configs_are_permitted_and_only_files_are_watched(config_re
     path = write_config(
         config_repo / "sdk/lib/rust/.cargo",
         '[target.x86_64-pc-windows-gnu]\nlinker="unused-for-staticlib"\n'
-        '[target.i686-pc-windows-gnu]\nrustflags=["-C","target-feature=-sse,-sse2"]\n'
-        '[target.i686-kernel]\nlinker="other-target"\n'
+        '[target.i686-pc-windows-gnu]\nrustflags=["-C","opt-level=3"]\n'
         '[target.aarch64-pc-windows-gnullvm]\nlinker="other-target"\n',
     )
     report = guard.audit_scope(config_repo, environment={})
@@ -190,7 +189,7 @@ def test_a_requested_target_s_config_rustflags_are_refused_unless_the_request_re
     # worker reads no config, so an applying entry would compile something else.
     write_config(
         config_repo / "sdk/lib/rust/.cargo",
-        '[target.i686-pc-windows-gnu]\nrustflags=["-C","target-feature=-sse,-sse2"]\n',
+        '[target.i686-pc-windows-gnu]\nrustflags=["-C","opt-level=3"]\n',
     )
     cwd = config_repo / "sdk/lib/rust/body"
     request = dict(cargo_cwd=cwd, environment={}, target="i686-pc-windows-gnu")

@@ -969,8 +969,11 @@ folds existing pairs, refusing any whose bodies differ by more than cast decorat
 - **`[T; 0]` extern-array decl** `[§9.35]` — Rust bounds-checks the *declared* length, so the C
   unsized-extern idiom panics at index 0. Declare the real per-arch size.
 
-### i386 no-SSE float ABI: an `f32`/`f64` value cannot cross a fn boundary
-i686 usermode crates build `-sse,-sse2`, so rustc rejects any float **passed by value**, checked
+### i386 no-SSE float ABI: an `f32`/`f64` value cannot cross a fn boundary (retired)
+**No build does this any more:** i386 user mode has SSE2 (cut step 7), so a plain `f32`/`f64`
+signature is right on every arch, and the shapes below only explain older code. What still holds:
+two FP units exist on i386, and the x87 status and control words are not MXCSR.
+While i686 user-mode crates built `-sse,-sse2`, rustc rejected any float **passed by value**, checked
 at the *definition* (`#[inline(always)]` does not help). Fine: float math inside a body (x87),
 float pointers, float struct fields. Fixes:
 - **Internal C float helper → `macro_rules!`, not a fn** (`GDI_ROUND`, `_fmul`, `_lrintf`);
@@ -6179,6 +6182,16 @@ The three directions:
 
 For FS-driver translations, `_SEH2_TRY`/`_FINALLY`/`_EXCEPT` lower to a `'seh:` labelled block returning `Result`, with the finally path on both exits. `try_return` must actually branch.
 
+### `_SEH2_LEAVE` or `goto` out of a loop written as a bare `break`
+
+**Symptom:** an error is lost, or a function reports success after a failure, in code that leaves a loop early.
+**Cause:** in the C, `_SEH2_LEAVE`, `leave`, `try_return` or `goto Cleanup` inside a loop skip the code that follows the loop.
+The Rust writes a plain `break` (or `break 'label`), which lands exactly on that code: often the line that sets
+`Status = STATUS_SUCCESS` or writes the terminator. It also runs the other way round: a C `break` that only ends the loop
+became a `return` that skips the closing work. A read of the whole Rust tree on 2026-12-26 found seven such places,
+among them `IoGetDeviceInterfaces` (partial list reported as success) and `IopCreateArcNamesDisk` (errors lost).
+**Check:** for every `break` that leaves a loop early, see what the C's jump skips, and whether the Rust lands before or after it.
+
 ## Stale artifacts & false greens
 
 ### A resource upstream MOVED: the flipped Rust still loads it and draws nothing
@@ -8874,6 +8887,25 @@ green suite; the real DLL's equivalent is usually a **TEB slot**, per-thread by 
 same file's last-error slot is a single `static DWORD` modelling "a single TEB slot": one writer/one
 reader by design, correct only while no two threads race a failure through it.
 
+### A constant whose value rustfmt wrapped to the next line is invisible to a line-by-line check
+
+**Symptom:** an audit that greps `const NAME: T = VALUE;` one line at a time reports "all equal to the header",
+and a wrong constant is still in the tree. **Cause:** rustfmt moves a long value onto the next line
+(`const IOCTL_X: u32 =` / `    0x000B_0004;`), so the line holds the name without the value and the check skips it
+without saying so. On 2026-12-26 the control-code audit's first run saw 1184 IOCTL/FSCTL constants; read file by file it
+saw 1263, and three of the new 79 were wrong: kbdclass's indicator-translation and set-indicators codes swapped, and its
+set-typematic code wrong, so keyboard lights and the key repeat rate never reached the driver. The GUID audit missed
+c2rust's `0x... as c_long as c_uint` form the same way (about 1250 constants). **Fix in the check:** read each file
+whole, and count every `const` of the prefix you audit; a constant seen but not parsed is reported, never dropped.
+
+### A body written so it passes against the difftest harness's allocator
+
+**Symptom:** a function that must grow a buffer always returns `STATUS_NO_MEMORY` (apitest `RtlpEnsureBufferSize`,
+8 checks), while its difftest is green. **Cause:** the harness's allocator returns NULL, so a body that never allocates
+and returns `STATUS_NO_MEMORY` agrees with the C under the harness. The C allocates, copies and swaps the buffer.
+A comment such as `// alloc → NULL` in place of the allocation is the sign. **Check:** a green difftest says nothing
+about a path the harness can't take; compare the Rust with the C there by reading, and look for a test that grows the buffer.
+
 ## Cohab flip & cold-link mechanics
 
 ### A C++ overload of a CRT name, exported unmangled, takes over the CRT's
@@ -10344,8 +10376,16 @@ of this section.)
   (`KeGetBugMessageText` validation). **In any arm64 crash log count the bugchecks; a second one is
   usually the reporter and the first is the real one.**
 - **ISR-queued DPCs never ran at desktop** `[§9.20]`: device-DPC delivery was gated on a starved
-  `TimerRequest` flag; `KeInsertQueueDpc` returned 1 and nothing drained. `KiRetireDeviceDpcs` now
-  drains `DpcData[DPC_NORMAL]` unconditionally.
+  `TimerRequest` flag; `KeInsertQueueDpc` returned 1 and nothing drained. The interrupt exit
+  drains `DpcData[DPC_NORMAL]` with a request waiting too, though then only one batch per clock tick.
+- **arm64 silent for minutes under device load, the guest clock still ticking**: CPU 0 ran only DPCs. The
+  counters tell it apart: ticks go on at 100/s, the current thread and `Prcb->TimerRequest` keep the same
+  value from sample to sample. Two loops did it: the DISPATCH softint looked at timers once and then
+  drained until the queue was empty, and the interrupt exit drained while the device already had its
+  next interrupt ready, so the thread was interrupted again before its first instruction. Bounding the exit's
+  drain wasn't enough (178 s of silence left). It now leaves the DPCs to thread context while a timer
+  request waits, apart from one batch per clock tick. QEMU finishes a transfer in no guest time, so
+  expect this there first.
 - **Desktop timer freeze = three stacked bugs** `[§9.21]`: `KeDelayExecutionThread` was still a
   busy-yield stub, explorer's main thread spun on a stuck `QS_PAINT` wake bit, and DISPATCH
   software-interrupt delivery was unimplemented.
@@ -11308,8 +11348,15 @@ win32k is the largest single flip surface and its failures are stereotyped:
   race and prints move it. *(Not reproducing as of 2026-07-17 across 20 boots; a tripwire is
   armed — re-open only on a `[MSGINA] 9.12-TRIPWIRE` serial line.)*
 - **Intermittent csrss self-terminate → 0xF4** was a thread-hash bucket off-by-one.
-- **arm64 0xF4 winlogon death right after `[WIN32K] shell ready`** — a distinct, historical
-  shape worth recognising.
+- **arm64 0xF4 winlogon death right after `[WIN32K] shell ready`**: a flood of user faults at
+  `KiUserCallbackDispatcher+0x70` with an x18 that is no TEB. `KiUserModeCallout` built the
+  callback's trap frame inside its own live stack frame, so the copy overwrote whatever the
+  compiler kept there: the pointer to the current thread with Rust 1.100, probably also the "x18
+  not copied" and broken-Spsr crashes of July 2026. `KiCallUserMode` now reserves the space first.
+  **Code that builds a frame at an address computed from its caller's stack pointer needs that
+  space reserved in the caller; nothing in Rust can keep the compiler's own slots out of it.** To
+  recognise it, compare the bad value with memory near the interrupted PC: here x18 was
+  `[PC + 0xB0]`, the `Teb` offset applied to a user PC.
 
 ### A dialog procedure's WM_NOTIFY answer is lost unless it goes to DWLP_MSGRESULT
 **Symptom:** a property page's `PSN_APPLY` handler returns `PSNRET_INVALID` (the user said
@@ -11329,6 +11376,15 @@ WM_NOTIFY (0x4E), so it never stored the result.
 inherited from real-metal code are full of fixed settle delays (uniata's 12 × `AtapiSoftReset` cost
 2.85 s/boot). **Fix:** gate them on the driver's **own** VM detection. Recipe: permanent `DbgPrint`
 phase markers at the suspect boundaries, then read the timestamps.
+
+### A C macro written out by hand: `IS_KEY_DOWN` read as one bit per key
+
+**Symptom:** `GetAsyncKeyState` returned the wrong state for almost every key (apitest `keybd_event`, 16 checks;
+fixed in `70147f68ae1`, which uses the macro).
+**Cause:** win32k's key tables hold two bits per key (down and toggled; `IS_KEY_DOWN` uses byte `vk*2/8`, bit `(vk%4)*2`).
+The translated reader wrote the test out by hand as `table[vk/8] & (1 << (vk%8))`, one bit per key, so it read another
+key's bit. The writer side used the macro and was right. **Check:** where the C uses a macro and the Rust has a formula
+in its place, compare the formula with the macro's definition, not with what the name suggests.
 
 ---
 
@@ -12306,6 +12362,16 @@ boot was running fine and invisible; the real failure was ~20 lines later, in `R
 **Fix.** Before believing a last-line-is-the-crash-site story, check whether the NEXT code uses a
 different print path: put one probe on the channel the log demonstrably carries immediately after
 the suspect line. If it prints, the line is a channel boundary, not a fault; keep the probe.
+
+### Other threads hang: a return that keeps a lock held
+
+**Symptom:** a call returns normally, and later other threads of the process (or users of the same object) wait for ever.
+**Cause:** a function takes a lock and has several returns; all release it except one, usually an early error or
+special-case return. Example: the PEB lock in the path conversion behind `RtlDosPathNameToRelativeNtPathName_U`, for a
+relative path that resolves exactly to the current directory. The ones found so far are the same in the C, so a
+translation check won't show them. **Check:** for each return, walk back through the open blocks; if the nearest lock
+event on that path is an acquire and another return releases first, read it. `?` returns and RAII guards need a
+separate look.
 
 ## Harness flakes, contention & host starvation
 

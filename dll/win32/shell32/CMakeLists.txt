@@ -29,8 +29,7 @@ list(APPEND shell32_rc_deps ${CMAKE_CURRENT_BINARY_DIR}/shell32_shldisp.tlb)
 # Rust translation of the shell32 wine-derived .c sources, built as a staticlib and cohab-
 # linked into shell32.dll with the translated .c commented out of PCH_SKIP_SOURCE above
 # (per-file flip, mirrors dll/win32/gdi32 / kernel32 / win32ss/user/user32). User-mode
-# STANDARD per-arch targets; i386 gets -sse,-sse2 via sdk/lib/rust/.cargo/config.toml
-# (user-mode no-SSE rule). The crate's #[no_mangle] symbols are the sole providers of the
+# STANDARD per-arch targets. The crate's #[no_mangle] symbols are the sole providers of the
 # commented-out .c functions, so no --allow-multiple-definition is needed. Imports (Reg*/
 # SHQueryValueEx*/...) resolve via shell32's existing advapi32/shlwapi/kernel32 importlibs.
 

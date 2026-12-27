@@ -3549,7 +3549,7 @@ unsafe extern "C" fn Wow64Manual_NtMapViewOfSection(a: *mut ULONG) -> NTSTATUS {
             /* Guest DLLs carrying their own win32ksys syscall stubs
              * (gdi32/user32) export a per-module Wow64Transition slot that
              * must point at the BOP, same as ntdll32's. */
-            Wow64pPatchTransitionSlot(Base, Size);
+            Wow64pPatchTransitionSlot(Base, Size, St);
         }
     } else {
         DbgPrint(

@@ -7,22 +7,15 @@ use std::fs;
 use std::path::Path;
 
 use crate::cli_run::{Run, Stage};
+use vibeos_build::cli_build_entry::GENERATED_HEADERS;
 use vibeos_build::{Error, Result};
 
 const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
-/// Marks that `build --headers-only` ran here: its configure, an SDK header, and an RPC client
-/// header, which it did not make before 2026-12-20. A full build makes them all too.
-const NEEDED: [&str; 4] = [
-    "compile_commands.json",
-    "build.ninja",
-    "sdk/include/psdk/winnt.h",
-    "dll/win32/advapi32/winreg_c.h",
-];
 /// Over the build's own 3600 s ninja budget, its disk wait and its queueing.
 const TIMEOUT: u64 = 4 * 3600;
 
 fn missing(repo: &Path) -> Vec<&'static str> {
-    let has = |a: &&str| NEEDED.iter().all(|f| repo.join(format!("build-{a}")).join(f).is_file());
+    let has = |a: &&str| GENERATED_HEADERS.iter().all(|f| repo.join(format!("build-{a}")).join(f).is_file());
     ARCHES.into_iter().filter(|a| !has(a)).collect()
 }
 
@@ -100,7 +93,7 @@ mod tests {
 
     fn make(repo: &Path, arch: &str) {
         let build = repo.join(format!("build-{arch}"));
-        for f in NEEDED {
+        for f in GENERATED_HEADERS {
             fs::create_dir_all(build.join(f).parent().unwrap()).unwrap();
             fs::write(build.join(f), "").unwrap();
         }

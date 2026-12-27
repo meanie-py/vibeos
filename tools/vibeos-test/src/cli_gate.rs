@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{mpsc, Arc, Mutex};
-use vibeos_build::{build_policy::Environment, cli_artifacts, warmth, Error, Result};
+use vibeos_build::{build_policy::Environment, cli_artifacts, cli_build_entry, warmth, Error, Result};
 
 /// What every host (the coordinator's and each child's) shares.
 struct Shared {
@@ -29,6 +29,9 @@ struct Shared {
     python: String,
     env: Environment,
     run: Mutex<Option<Run>>,
+    /// The artifact store its builds use, and when the gate started.
+    store: PathBuf,
+    started: std::time::SystemTime,
 }
 
 impl Shared {
@@ -292,6 +295,9 @@ pub(crate) fn check_once(
         python: crate::cli_tooling::wrapper_python(repo, env),
         env: env.clone(),
         run: Mutex::new(None),
+        // `finalize` alone reads these two, and a check of its own has none.
+        store: PathBuf::new(),
+        started: std::time::SystemTime::now(),
     });
     child(
         &shared,
@@ -638,6 +644,13 @@ impl Host for GateHost {
                 let mut run = guard.take().ok_or("run finalized twice")?;
                 update(&mut run, &a);
                 drop(guard);
+                if crate::store_gc::collected_since(&self.shared.store, self.shared.started) {
+                    run.add(Stage::new(
+                        "store-gc",
+                        "ok",
+                        "the store was collected during this gate; its builds may have waited (their logs say why)",
+                    ));
+                }
                 Ok(json!(run.finalize(&self.shared.repo)?))
             }
             "command" => self.shared.parent_command(&a),
@@ -663,12 +676,21 @@ fn update(run: &mut Run, a: &Value) {
     }
 }
 
+/// The store this gate's builds use, which is the one to collect after it.
+fn store_of(env: &Environment, args: &Value) -> PathBuf {
+    match args["artifact_store"].as_str().filter(|s| !s.is_empty()) {
+        Some(named) => PathBuf::from(named),
+        None => cli_build_entry::default_store(&json!({"env": env, "home": env.get("HOME")})),
+    }
+}
+
 /// `vibeos-cli gate`.
 pub fn gate(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     let raw = args["arches"].as_str().unwrap_or("");
     let label = crate::gate_run::arches(raw)?.join("+");
     let run = Run::new("gate", &label)?;
     let run_dir = run.dir.clone();
+    let store = store_of(env, args);
     let (tx, rx) = mpsc::channel();
     let mut env = env.clone();
     env.remove(warmth::GATE_TREE);
@@ -684,6 +706,8 @@ pub fn gate(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         python: crate::cli_tooling::wrapper_python(repo, env),
         env: env.clone(),
         run: Mutex::new(Some(run)),
+        store: store.clone(),
+        started: std::time::SystemTime::now(),
     });
     let mut host = GateHost {
         shared: shared.clone(),
@@ -710,7 +734,7 @@ pub fn gate(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     for t in std::mem::take(&mut host.threads) {
         let _ = t.join();
     }
-    match result {
+    let verdict = match result {
         Ok(v) => Ok(v.as_u64().unwrap_or(1) as u8),
         Err(error) => {
             let unfinished = shared.run.lock().ok().and_then(|mut g| g.take());
@@ -727,7 +751,10 @@ pub fn gate(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             }
             Err(error)
         }
-    }
+    };
+    // Green or red: the verdict and the stamp are written, and its builds started none.
+    crate::store_gc::after_gate(repo, &store, &run_dir.join("full.log"));
+    verdict
 }
 
 /// The hooks in `tools/git-hooks` whose installed copy is missing or different. The copies are
@@ -760,6 +787,15 @@ fn stale_hooks(repo: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_store_named_on_the_command_line_is_the_one_collected_after_the_gate() {
+        let env = Environment::from([("HOME".into(), "/h".into()), ("VIBEOS_ARTIFACT_STORE_ROOT".into(), "/env".into())]);
+        assert_eq!(store_of(&env, &json!({"artifact_store": "/named"})), Path::new("/named"));
+        assert_eq!(store_of(&env, &json!({"artifact_store": null})), Path::new("/env"));
+        let home = Environment::from([("HOME".into(), "/h".into())]);
+        assert_eq!(store_of(&home, &json!({})), Path::new("/h/vibeos-artifact-store"));
+    }
 
     #[test]
     fn hooks_that_are_missing_or_old_are_named() {
