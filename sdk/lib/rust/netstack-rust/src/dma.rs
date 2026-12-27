@@ -42,9 +42,9 @@ static ADAPTER: AtomicPtr<DMA_ADAPTER> = AtomicPtr::new(ptr::null_mut());
 
 /// A frame bounce slot: a virtio-net buffer (crate::device::BUF_LEN) fits one.
 pub const FRAME_SLOT: usize = 2048;
-/// Every receive buffer stays shared while it is queued (device::QUEUE_SIZE of them),
+/// Every receive buffer stays shared while it is queued (device::RX_QUEUE_SIZE of them),
 /// with room for as many frames in flight the other way.
-const FRAME_SLOTS: usize = 64;
+const FRAME_SLOTS: usize = 128;
 static mut POOL_VA: usize = 0;
 static mut POOL_DEVICE: u64 = 0;
 /// Which buffer each slot bounces (its address; 0 free), and how many slots it spans.

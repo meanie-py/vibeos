@@ -163,6 +163,12 @@ pub unsafe extern "system" fn HeapUnlock(hHeap: HANDLE) -> BOOL {
     return RtlUnlockHeap(hHeap) as BOOL;
 }
 
+/// Its own function and not a forward to ntdll: RtlFreeHeap returns one byte, and a BOOL is four.
+#[no_mangle]
+pub unsafe extern "system" fn HeapFree(hHeap: HANDLE, dwFlags: DWORD, lpMem: LPVOID) -> BOOL {
+    RtlFreeHeap(hHeap, dwFlags, lpMem) as BOOL
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn HeapCompact(
     hHeap: HANDLE,

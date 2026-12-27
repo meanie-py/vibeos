@@ -4,6 +4,7 @@ add_subdirectory(redirptest)
 add_message_headers(ANSI FormatMessage.mc)
 
 list(APPEND SOURCE
+    BoolResults.c
     ConsoleCP.c
     CreateProcess.c
     DefaultActCtx.c

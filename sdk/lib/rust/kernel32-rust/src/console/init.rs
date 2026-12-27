@@ -97,10 +97,7 @@ pub unsafe extern "system" fn PropDialogHandler(lpThreadParameter: LPVOID) -> DW
     AlreadyDisplayingProps = 0;
     return Status as DWORD;
 }
-unsafe fn ParseShellInfo(
-    lpszShellInfo: LPCWSTR,
-    lpszKeyword: LPCWSTR,
-) -> INT {
+fn ParseShellInfo(lpszShellInfo: LPCWSTR, lpszKeyword: LPCWSTR) -> INT {
     // DPRINT removed
     return 0;
 }
