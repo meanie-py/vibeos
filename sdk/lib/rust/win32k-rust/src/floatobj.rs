@@ -108,7 +108,11 @@ pub unsafe fn FLOATOBJ_Equal0(pf: *const FLOATOBJ) -> u32 { (*pf == 0.0) as u32 
 pub unsafe fn FLOATOBJ_Equal1(pf: *const FLOATOBJ) -> u32 { (*pf == 1.0) as u32 }
 #[cfg(not(target_arch = "x86"))]
 #[inline(always)]
-pub unsafe fn FLOATOBJ_GetFix(pf: *const FLOATOBJ) -> i32 { (*pf * 16.0) as i32 }
+pub unsafe fn FLOATOBJ_GetFix(pf: *const FLOATOBJ) -> i32 {
+    // To the nearest 1/16, as Windows 11 does; the C cuts the rest off.
+    let fix = f64::from(*pf) * 16.0;
+    (if fix < 0.0 { fix - 0.5 } else { fix + 0.5 }) as i32
+}
 #[cfg(not(target_arch = "x86"))]
 #[inline(always)]
 pub unsafe fn FLOATOBJ_IsLong(pf: *const FLOATOBJ) -> u32 { ((((*pf) as i32) as f32) == *pf) as u32 }
