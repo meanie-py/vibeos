@@ -226,7 +226,7 @@ IoCreateFile OK pass=106 fail=7 skip=1 exit=0
     assert IoCreateFile.c:566
     assert IoCreateFile_user.c:31
     assert IoCreateFile_user.c:41
-IoDeviceInterface OK pass=8 fail=0 skip=40 exit=0
+IoDeviceInterface OK pass=32 fail=0 skip=40 exit=0
 IoEvent OK pass=82 fail=10 skip=0 exit=0
     assert IoEvent.c:52
     assert IoEvent.c:68

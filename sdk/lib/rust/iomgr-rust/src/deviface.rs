@@ -903,6 +903,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
 
                 Status = ZwQueryValueKey(DeviceKey, &mut DeviceInstanceName, 2, PartialInfo as PVOID, NeededLength, &mut NeededLength);
                     if Status < 0 {
+                        DPRINT1!("ZwQueryValueKey #2 failed (%x)\n", Status);
                         ExFreePool(PartialInfo as PVOID);
                         fail!();
                 }
@@ -932,7 +933,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
                     DeviceKey = core::ptr::null_mut();
                     continue;
                 }
-        }
+            }
 
         let mut j = 0u32;
         loop {
@@ -1000,6 +1001,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
                     }
                     continue;
                 } else if Status < 0 {
+                        DPRINT1!("ZwOpenKey() failed with status 0x%08lx\n", Status);
                         fail!();
                 }
 
@@ -1023,11 +1025,13 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
 
                     Status = ZwQueryValueKey(ControlKey, &mut LinkedName, 2, PartialInfo as PVOID, NeededLength, &mut NeededLength);
                         if Status < 0 {
+                            DPRINT1!("ZwQueryValueKey #2 failed (%x)\n", Status);
                             ExFreePool(PartialInfo as PVOID);
                             fail!();
                     }
 
                         if (*PartialInfo).Type != REG_DWORD || (*PartialInfo).DataLength != 4 {
+                            DPRINT1!("Bad registry read\n");
                             ExFreePool(PartialInfo as PVOID);
                             Status = STATUS_UNSUCCESSFUL;
                             fail!();
@@ -1053,6 +1057,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
                         continue;
                     }
                 } else {
+                        DPRINT1!("ZwQueryValueKey #1 failed (%x)\n", Status);
                         if Status >= 0 {
                             Status = STATUS_UNSUCCESSFUL;
                         }
