@@ -1128,10 +1128,14 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   `KiFindIdealProcessor`, with no comment saying why. Today's callers pass one-bit masks, so nothing differs yet.
   **Owner (proposed):** smp-bringup.
 - A boot driver marked for uniprocessor systems is not refused on the MP kernel: the C stops with
-  `UP_DRIVER_ON_MP_SYSTEM`, the Rust has the check only as a comment and `MmVerifyImageIsOkForMpUse` is not
-  defined. **Owner (proposed):** smp-bringup.
+  `UP_DRIVER_ON_MP_SYSTEM`, the Rust (`ExpLoadBootSymbols`) has the check only as a comment and
+  `MmVerifyImageIsOkForMpUse` is not defined. **Owner:** smp-bringup.
 - `KeMaximumProcessors` is 32, the C's is 64, so an amd64 machine with more than 32 CPUs uses 32.
-- The boot options `NUMPROC`, `BOOTPROC` and `MAXPROC` are not read.
+  **Owner:** smp-bringup, together with a test with more than 32 CPUs.
+- The boot options `NUMPROC`, `BOOTPROC` and `MAXPROC` are not read, and the boot banner doesn't say
+  "MultiProcessor Kernel" (both `Phase1InitializationDiscard`). **Owner:** smp-bringup.
+- `KeQueryTotalCycleTimeThread` has no Rust function. The C one has a branch for a thread that is running on another
+  CPU, whose cycles would need an IPI (a FIXME there as well). **Owner:** smp-bringup.
 - Suspected, arm64: the HAL doesn't check that the kernel and the HAL are both UP or both MP, and thawing the
   other CPUs after a freeze doesn't wait for them to run again (amd64 waits). **Owner (proposed):** smp-bringup.
 - `MiIsUserPde` on 64-bit takes an upper bound one level too high, and `MAXIMUM_PAGEFILE_SIZE` is one page
