@@ -2469,18 +2469,23 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
   In `MELhRg` the long reads are single threads: thread 8, later thread 2, both last seen on CPU 0, read nothing for
   a minute while the other three on the same disk went on at 14 ms a read. CPU 0 was in DPCs and interrupts all the
-  time, CPU 1 idle for 38%. An idle CPU takes ready threads from the other's queue, so these were probably not in it:
-  either standby on CPU 0, or the running thread that the DPC loop had interrupted. Not shown yet. If it is the
-  latter, neither placing ready threads better nor moving them helps; only a limit on the DPC loop does.
+  time, CPU 1 idle for 38%. An idle CPU takes ready threads from the other's queue, so these were probably not in it.
+  **Cause, shown for the new kernel** in the memory of a storm that hung the same way (`20261226-172146-Wcgulh`, two
+  CPUs, iostorm, not usbstorm): the stuck reader is CPU 0's running thread. The DPC loop runs on top of it
+  (`KiSwapThread`, `KiDispatchSoftwareIntArm64`, a USBPORT DPC), and its finished read waits as an APC that can't
+  be delivered before the loop ends. Placing or moving ready threads doesn't help there; only an end to the DPC
+  loop does. For the old kernel this isn't shown.
   An unplugged USB disk took 36.6 s to go away in `20261226-050041-n2tVZK` (round 4): the hub handled the port
   change only when `Fault32.c` rung 3b had ended.
   **Windows 11 on the same storm** (two CPUs, four threads spinning with `Sleep(0)`, WHPX, one run, busy host,
   `20261226-002228-Qnyseu`): longest `Sleep(1000)` 1.04 s, longest wait of a spinning thread 1.7 s. One CPU spent
   up to 67% of a 30 s interval in DPCs while they spun, and up to 98% later. But its longest read took 41 s. Whether the request or the reading thread waited is open, and so is
   whether 5 s is a fair limit for a read.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** a busy CPU also takes a thread that has been ready on another
-  CPU for too long; then see whether a limit on completions per DPC, or letting threads run while DPCs are still
-  queued, is needed at all. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
+  **A lead for amd64, not a number** (iostorm, two CPUs, WHPX, one run each on a busy host): with ours
+  (`20261226-154018-hXlNHd`) a finished read waited up to 46 s for its thread and a spinning thread up to 34 s; on Windows 11
+  (`20261226-155305-veijhp`) a spinning thread waited 1.2 s at most, though single requests took up to 41 s in the driver stack.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** a thread per CPU takes over the DPCs that a drain leaves
+  behind (in work), so that the thread underneath goes on. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
   logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s. (One `usbunplug` boot passing on arm64
   was part of this; three have.)
 - **arm64: an unplugged USB disk is sometimes noticed only after more than a minute (OPEN, found 2026-12-26,
