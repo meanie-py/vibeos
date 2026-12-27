@@ -101,6 +101,7 @@ KeNmi
 KeProcessor
 KeSpinLock
 KeTimer
+KsCancelQueue
 MmMapIoSpaceEx
 MmMdl
 MmGrowStack

@@ -122,6 +122,7 @@ KeMutex
 KeProcessor
 KeSpinLock
 KeTimer
+KsCancelQueue
 MmMapIoSpaceEx
 MmMdl
 MmGrowStack
