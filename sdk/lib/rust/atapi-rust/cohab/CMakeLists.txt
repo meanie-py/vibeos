@@ -13,7 +13,7 @@ rust_storage_target(ATAPI_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-atap
 set(ATAPI_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/libatapi_rust.a")
 if(ARCH STREQUAL "i386")
     set(ATAPI_RUST_TARGET "i686-pc-windows-gnu")
-    set(ATAPI_RUST_RUSTFLAGS "-C target-feature=-sse,-sse2")
+    set(ATAPI_RUST_RUSTFLAGS "")
 elseif(ARCH STREQUAL "amd64")
     set(ATAPI_RUST_TARGET "x86_64-pc-windows-gnu")
     set(ATAPI_RUST_RUSTFLAGS "")

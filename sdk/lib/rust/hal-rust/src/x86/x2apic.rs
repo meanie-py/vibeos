@@ -81,7 +81,7 @@ pub(crate) unsafe fn leave_x2apic(cpu: u32) {
                 "2:",
                 "hlt",
                 "jmp 2b",
-                options(noreturn, nomem, nostack)
+                options(noreturn, nostack)
             );
         }
         // The loader has refused such a machine already, with a message on the screen.

@@ -50,11 +50,8 @@ Override the kernel-oriented guidance above where it conflicts:
    u16`), because byte `0xFF` becoming `0xFFFF == WEOF` is behaviour the C has
    and callers depend on. Do not "clean it up" to an unsigned widen.
 
-8. **i386 is pre-SSE (`-march=pentium`, `-sse,-sse2`).** `extern "C" fn -> f64` is
-   fine (the C ABI returns `double` in x87 `ST(0)`). What hard-errors is a
-   *Rust*-ABI `-> f64` and the SSE-pulling `f64`/`f32` std methods: use bit tests
-   over the raw `u64`/`u32` pattern instead of `is_infinite()` / `is_nan()` /
-   `f64::from_bits`.
+8. **i386 returns floats in x87 `ST(0)`.** A function that C calls and that returns
+   `double` or `float` must be `extern "C"`; a *Rust*-ABI `-> f64` returns elsewhere.
 
 9. **Exports are `cdecl` on every arch.** msvcrt's spec is `@ cdecl`, so a
    `#[no_mangle] pub unsafe extern "C" fn` is correct on i386 too — do NOT use
