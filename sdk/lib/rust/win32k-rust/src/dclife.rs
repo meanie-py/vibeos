@@ -1372,7 +1372,10 @@ pub unsafe extern "system" fn NtGdiDeleteObjectApp(hobj: HANDLE) -> BOOL {
     }
 
     if owner != GDI_OBJ_HMGR_POWNED {
-        EngSetLastError(ERROR_INVALID_HANDLE);
+        // Windows 11 sets no error, except for a handle of a DC's type.
+        if !hobj.is_null() && GDI_HANDLE_GET_TYPE(hobj) == GDI_OBJECT_TYPE_DC {
+            EngSetLastError(ERROR_BUSY);
+        }
         return 0;
     }
 

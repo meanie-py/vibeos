@@ -506,10 +506,7 @@ pub unsafe extern "system" fn NtGdiOffsetClipRgn(hdc: HDC, xOffset: i32, yOffset
     let mut iComplexity: i32 = 0;
     let mut apt: [POINTL; 2] = core::mem::zeroed();
 
-    let Some(pdc) = crate::dcutil::try_lock_dc(hdc) else {
-        if hdc.is_null() {
-            EngSetLastError(ERROR_INVALID_HANDLE);
-        }
+    let Some(pdc) = crate::dcutil::lock_dc(hdc) else {
         return ERROR as i32;
     };
 

@@ -443,6 +443,10 @@ pub unsafe extern "system" fn DeleteDC(hdc: HDC) -> BOOL {
         return METADC_RosGlueDeleteDC(hdc);
     }
 
+    if GdiValidateHandle(hdc as HGDIOBJ) == FALSE {
+        return FALSE;
+    }
+
     //if ( ghICM || pdcattr->pvLIcm )
     //    IcmDeleteLocalDC( hdc, pdcattr, NULL );
 
@@ -1529,7 +1533,7 @@ pub unsafe extern "system" fn GdiSelectPen(hdc: HDC, hpen: HPEN) -> HPEN {
     /* Get the DC attribute */
     let pdcattr: PDC_ATTR = GdiGetDcAttr(hdc);
     if pdcattr.is_null() {
-        SetLastError(ERROR_INVALID_HANDLE);
+        SetLastError(ERROR_INVALID_PARAMETER);
         return core::ptr::null_mut();
     }
 
