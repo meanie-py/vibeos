@@ -165,15 +165,12 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
         })
     );
     let filled = (*fill).flAttrs & BR_IS_NULL == 0 && !is_arc;
-    let origin = (*dc).ptlDCOrig;
-    let runs = |body: *const BrushBodyView, brush: *mut BRUSHOBJ| Runs {
+    let origin = (*dc).ptlFillOrigin;
+    let runs = |brush: *mut BRUSHOBJ| Runs {
         surface: addr_of_mut!((*surface).SurfObj),
         clip,
         brush,
-        origin: POINTL {
-            x: (*body).ptOrigin.x.wrapping_add(origin.x),
-            y: (*body).ptOrigin.y.wrapping_add(origin.y),
-        },
+        origin,
         rop: mix_to_rop4(mix),
         waiting: core::mem::zeroed(),
         ok: true,
@@ -181,7 +178,7 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
     let mut ok = true;
 
     if filled {
-        let mut runs = runs(fill, addr_of_mut!((*dc).eboFill.BrushObject));
+        let mut runs = runs(addr_of_mut!((*dc).eboFill.BrushObject));
         let emit = &mut |y, x0, x1| runs.add(y, x0, x1);
         match shape {
             Shape::Ellipse => fill_ellipse(r, pen, rows.clone(), emit),
@@ -200,7 +197,7 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
             _ => None,
         };
         let brush = addr_of_mut!((*dc).eboLine.BrushObject);
-        let mut runs = runs(line, brush);
+        let mut runs = runs(brush);
         let emit = &mut |y, x0, x1| runs.add(y, x0, x1);
         match shape {
             Shape::Ellipse => outline_ellipse(r, pen, filled, rows, emit),

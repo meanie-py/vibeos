@@ -187,9 +187,7 @@ unsafe extern "fastcall" fn IntGdiPolygon(
     }
 
     if (*pbrushbody(pbrFill)).flAttrs & BR_IS_NULL == 0 {
-        BrushOrigin = *(core::ptr::addr_of!((*pbrushbody(pbrFill)).ptOrigin) as PPOINTL);
-        BrushOrigin.x += (*dc).ptlDCOrig.x;
-        BrushOrigin.y += (*dc).ptlDCOrig.y;
+        BrushOrigin = (*dc).ptlFillOrigin;
         ret = IntFillPolygon(
             dc,
             psurf,
@@ -328,9 +326,7 @@ unsafe extern "C" fn IntGdiPolygon(
     }
 
     if (*pbrushbody(pbrFill)).flAttrs & BR_IS_NULL == 0 {
-        BrushOrigin = *(core::ptr::addr_of!((*pbrushbody(pbrFill)).ptOrigin) as PPOINTL);
-        BrushOrigin.x += (*dc).ptlDCOrig.x;
-        BrushOrigin.y += (*dc).ptlDCOrig.y;
+        BrushOrigin = (*dc).ptlFillOrigin;
         ret = IntFillPolygon(
             dc,
             psurf,
@@ -848,9 +844,7 @@ unsafe fn IntRectangle_impl(
 
     if !pbrFill.is_null() {
         if ((*pbrushbody(pbrFill)).flAttrs & BR_IS_NULL) == 0 {
-            BrushOrigin = *(core::ptr::addr_of!((*pbrushbody(pbrFill)).ptOrigin) as PPOINTL);
-            BrushOrigin.x += (*dc).ptlDCOrig.x;
-            BrushOrigin.y += (*dc).ptlDCOrig.y;
+            BrushOrigin = (*dc).ptlFillOrigin;
             ret = IntEngBitBlt(
                 &mut (*psurf).SurfObj,
                 core::ptr::null_mut(),

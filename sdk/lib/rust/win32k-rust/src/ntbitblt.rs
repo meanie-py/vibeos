@@ -848,7 +848,7 @@ pub unsafe extern "system" fn NtGdiMaskBlt(
             &mut SourcePoint,
             &mut MaskPoint,
             &mut (*DCDest).eboFill.BrushObject,
-            &mut (*pbrushbody((*DCDest).dclevel.pbrFill)).ptOrigin,
+            &mut (*DCDest).ptlFillOrigin,
             rop4,
         );
 
@@ -1069,7 +1069,7 @@ pub unsafe extern "system" fn NtGdiMaskBlt(
             &mut SourcePoint,
             &mut MaskPoint,
             &mut (*DCDest).eboFill.BrushObject,
-            &mut (*pbrushbody((*DCDest).dclevel.pbrFill)).ptOrigin,
+            &mut (*DCDest).ptlFillOrigin,
             rop4,
         );
 
@@ -1456,8 +1456,7 @@ unsafe fn IntPatBlt_impl(
         IntUpdateBoundsRect(pdc, core::ptr::addr_of_mut!(DestRect));
     }
 
-    BrushOrigin.x = (*pbrushbody(pbrush)).ptOrigin.x + (*pdc).ptlDCOrig.x;
-    BrushOrigin.y = (*pbrushbody(pbrush)).ptOrigin.y + (*pdc).ptlDCOrig.y;
+    BrushOrigin = (*pdc).ptlFillOrigin;
 
     DC_vPrepareDCsForBlit(
         pdc,
