@@ -865,6 +865,11 @@ pages/`, named by page. A plain `amd64-uefi` install also answers setup's questi
 page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
 always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmware in that resolution.
 
+**The disk's folders.** After the last stage the test reads the finished disk's FAT16 or FAT32
+volume and fails on a folder without a first cluster, one that does not begin with `.` and `..`
+naming itself and its parent, a cluster in two files, or a broken chain. By hand, on any install
+disk: `python tests/qemu/fat_folders.py DISK.qcow2` (it writes a raw copy beside the disk first).
+
 **The real board's layout** (daily-driver plan D1): `--target nvme|usb` installs onto, and
 boots, an NVMe disk (behind a PCI bridge, as on the board; see below) or a USB mass-storage
 disk on its own qemu-xhci (`usb` is amd64-bios only); `--input xhci` takes the i8042 away and
