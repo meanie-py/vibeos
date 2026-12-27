@@ -152,7 +152,7 @@ unsafe fn SatisfySuperAccept(FCB: PAFD_FCB, Irp: PIRP, Qelt: PAFD_TDI_OBJECT_QEL
         }
 
         // C: _SEH2_TRY { MmProbeAndLockPages } _SEH2_EXCEPT { Status = code; ExFreePool; goto end }
-        // TCP eventually calls MmUnlockPages and IoFreeMdl on this MDL.
+        // Once locked, the MDL belongs to TdiQueryInformation.
         let ProbeStatus = ntkrnl_sys::probe::MmTryProbeAndLockPages(
             Mdl,
             KernelMode as _,
@@ -160,6 +160,7 @@ unsafe fn SatisfySuperAccept(FCB: PAFD_FCB, Irp: PIRP, Qelt: PAFD_TDI_OBJECT_QEL
         );
         if !NT_SUCCESS(ProbeStatus) {
             Status = ProbeStatus;
+            ntkrnl_sys::ddk::IoFreeMdl(Mdl);
             ExFreePoolWithTag(Buffer as PVOID, TAG_BUFT);
             break 'end;
         }

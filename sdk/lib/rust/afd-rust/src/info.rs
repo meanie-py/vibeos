@@ -1,5 +1,5 @@
-use crate::types::*;
 use crate::glue::*;
+use crate::types::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ex::*;
@@ -280,6 +280,7 @@ pub unsafe extern "system" fn AfdGetSockName(
         Status = ntkrnl_sys::probe::MmTryProbeAndLockPages(Mdl, (*Irp).RequestorMode, 2 /* IoModifyAccess */);
 
         if NT_SUCCESS(Status) {
+            // The MDL is TdiQueryInformation's from here on
             Status = TdiQueryInformation(
                 if (*FCB).Connection.Object != core::ptr::null_mut() {
                     (*FCB).Connection.Object
@@ -289,9 +290,7 @@ pub unsafe extern "system" fn AfdGetSockName(
                 TDI_QUERY_ADDRESS_INFO as LONG,
                 Mdl,
             );
-        }
-
-        if !NT_SUCCESS(Status) && (*Irp).MdlAddress != Mdl {
+        } else {
             IoFreeMdl(Mdl);
         }
     } else {
