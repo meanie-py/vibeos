@@ -727,6 +727,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_line_added_inside_a_condition_never_splits_it() {
+        // ke/dpc.rs, 2026-12-26: `||` stands at the end of each line, rustfmt moves it to the
+        // front of the next. Whichever line is the change, no line goes without its neighbours.
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("lib.rs");
+        let lines = [
+            "fn f() {\n",
+            "    if ((*Dpc).Importance == HighImportance as u8) ||\n",
+            "        ((*Dpc).Importance == MediumHighImportance as u8) ||\n",
+            "        ((*DpcData).DpcQueueDepth >= (*Prcb).MaximumDpcQueueDepth as _)\n",
+            "    {\n",
+            "        g();\n",
+            "    }\n",
+            "}\n",
+        ];
+        let cur = lines.concat();
+        let fmt = |s: &str| String::from_utf8(rustfmt(t.path(), &file, "2021", s.as_bytes()).unwrap()).unwrap();
+        let formatted = fmt(&cur);
+        assert!(formatted.contains("\n        || ((*Dpc)"), "{formatted}");
+        for changed in 1..4 {
+            let touched: Vec<bool> = (0..lines.len()).map(|n| n == changed).collect();
+            for wide in [false, true] {
+                let (text, ..) = merge(&cur, &formatted, &touched, wide);
+                assert!(text == cur || text == formatted, "line {changed}: {text}");
+            }
+        }
+    }
+
+    #[test]
     fn a_sorted_and_wrapped_import_passes_the_check_before_writing() {
         // The merge's last resort moves an import; `same_code` must accept that with the real
         // rustfmt, and still see a moved operator in the same file.
