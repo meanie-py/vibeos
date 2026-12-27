@@ -1,8 +1,9 @@
-use win32k_sys::win32k::*;
-use ntkrnl_sys::ddk::PsGetCurrentProcessWin32Process;
-use ntkrnl_sys::driver_ddk::DbgPrint;
-use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use crate::rgnfill::{scan_edges, sorted_edges, trace_outline, Bands, Corner, Edge};
 use ntkrnl_sys::base::STATUS_SUCCESS;
+use ntkrnl_sys::ddk::PsGetCurrentProcessWin32Process;
+use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use ntkrnl_sys::driver_ddk::DbgPrint;
+use win32k_sys::win32k::*;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 use core::ffi::c_void;
 
@@ -1731,49 +1732,52 @@ pub unsafe extern "C" fn GreCreateFrameRgn(
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 unsafe extern "fastcall" fn REGION_bXformRgn(prgn: PREGION, pmx: PMATRIX) -> BOOL {
-    transform_region(prgn, pmx)
+    transform_region(prgn, pmx, Corners::Exact)
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 unsafe extern "C" fn REGION_bXformRgn(prgn: PREGION, pmx: PMATRIX) -> BOOL {
-    transform_region(prgn, pmx)
+    transform_region(prgn, pmx, Corners::Exact)
 }
 
-/// Transforms a region in place. Scaled rectangles stay rectangles; any other transform is applied
-/// to the outline, so that parts that touch still do, and so is mirroring, which reverses the
-/// order of the bands.
-unsafe fn transform_region(prgn: PREGION, pmx: PMATRIX) -> BOOL {
+/// Where the corners of a transformed region go.
+#[derive(Copy, Clone, PartialEq)]
+enum Corners {
+    /// As they are, in 1/16 of a pixel: for painting.
+    Exact,
+    /// On whole pixels, and so is the translation before that: for ExtCreateRegion.
+    WholePixels,
+}
+
+/// Transforms a region in place, by its outline, so that parts that touch still do.
+unsafe fn transform_region(prgn: PREGION, pmx: PMATRIX, corners: Corners) -> BOOL {
+    const PIXEL: i32 = 16;
+    let to_pixel = |fix: i32| fix.saturating_add(PIXEL / 2) & !(PIXEL - 1);
+
     let accel = (*pmx).flAccel;
     let count = (*prgn).rdh.nCount;
     if count < 1 {
         return (accel & XFORM_UNITY != 0) as BOOL;
     }
-    if accel & XFORM_SCALE != 0 && accel & XFORM_UNITY != 0 {
-        return REGION_bOffsetRgn(prgn, ((*pmx).fxDx + 8) / 16, ((*pmx).fxDy + 8) / 16) as BOOL;
+    // A copy, because the translation may change.
+    let mut mx = *pmx;
+    if corners == Corners::WholePixels {
+        mx.fxDx = to_pixel(mx.fxDx);
+        mx.fxDy = to_pixel(mx.fxDy);
+    }
+    if accel & XFORM_SCALE != 0 && accel & XFORM_UNITY != 0 && (mx.fxDx | mx.fxDy) % PIXEL == 0 {
+        return REGION_bOffsetRgn(prgn, mx.fxDx / PIXEL, mx.fxDy / PIXEL) as BOOL;
     }
 
-    // An EXFORMOBJ, not an XFORMOBJ: XFORMOBJ_vInit stores the matrix pointer in it.
-    let mut xo: EXFORMOBJ = core::mem::zeroed();
-    let pxo = core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ;
-    XFORMOBJ_vInit(pxo, pmx);
-
-    if accel & XFORM_SCALE != 0 {
-        let mut bounds = (*prgn).rdh.rcBound;
-        let p = core::ptr::addr_of_mut!(bounds) as *mut core::ffi::c_void;
-        if EXFORMOBJ_bApplyXform(pxo, XF_LTOL, 2, p, p) == 0 {
-            return 0;
-        }
-        if bounds.left <= bounds.right && bounds.top <= bounds.bottom {
-            return scale_region(prgn, pxo);
-        }
-    }
-
-    // One allocation for everything the outline needs, per rectangle: four corners, four points,
-    // two sides and a count.
+    // One allocation for everything the outline needs, per rectangle: four corners, edges and
+    // points, two numbers for each of the four edges, two sides and a count.
     let n = count as usize;
-    let each = 4 * (core::mem::size_of::<Corner>() + core::mem::size_of::<POINT>())
-        + 3 * core::mem::size_of::<u32>();
+    let each = 4
+        * (core::mem::size_of::<Corner>()
+            + core::mem::size_of::<Edge>()
+            + core::mem::size_of::<POINT>())
+        + 11 * core::mem::size_of::<u32>();
     let Some(size) = n
         .checked_mul(each)
         .filter(|&size| size <= i32::MAX as usize)
@@ -1786,181 +1790,56 @@ unsafe fn transform_region(prgn: PREGION, pmx: PMATRIX) -> BOOL {
     else {
         return 0;
     };
-    let corners = memory.as_ptr();
-    core::ptr::write_bytes(corners as *mut u8, 0, size);
-    let points = corners.add(4 * n) as *mut POINT;
-    let sides = points.add(4 * n) as *mut u32;
+    let vertices = memory.as_ptr();
+    core::ptr::write_bytes(vertices as *mut u8, 0, size);
+    let edges = vertices.add(4 * n) as *mut Edge;
+    let points = edges.add(4 * n) as *mut POINT;
+    let active = points.add(4 * n) as *mut u32;
+    let xs = active.add(4 * n) as *mut i32;
+    let sides = xs.add(4 * n) as *mut u32;
     let counts = sides.add(2 * n);
     // SAFETY: the parts lie behind each other in the zeroed allocation, all with 4-byte alignment,
     // and the region is locked.
+    let edges = core::slice::from_raw_parts_mut(edges, 4 * n);
+    let points = core::slice::from_raw_parts_mut(points, 4 * n);
+    let active = core::slice::from_raw_parts_mut(active, 4 * n);
+    let xs = core::slice::from_raw_parts_mut(xs, 4 * n);
+    let counts = core::slice::from_raw_parts_mut(counts, n);
     let polygons = trace_outline(
         core::slice::from_raw_parts((*prgn).Buffer, n),
-        core::slice::from_raw_parts_mut(corners, 4 * n),
+        core::slice::from_raw_parts_mut(vertices, 4 * n),
         core::slice::from_raw_parts_mut(sides, 2 * n),
-        core::slice::from_raw_parts_mut(points, 4 * n),
-        core::slice::from_raw_parts_mut(counts, n),
+        points,
+        counts,
     );
-    let total: u32 = core::slice::from_raw_parts(counts, polygons).iter().sum();
+    let counts = &counts[..polygons];
+    let total: u32 = counts.iter().sum();
+    let points = &mut points[..total as usize];
 
-    let p = points as *mut core::ffi::c_void;
-    if EXFORMOBJ_bApplyXform(pxo, XF_LTOL, total, p, p) == 0 {
+    // An EXFORMOBJ, not an XFORMOBJ: XFORMOBJ_vInit stores the matrix pointer in it.
+    let mut xo: EXFORMOBJ = core::mem::zeroed();
+    let pxo = core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ;
+    XFORMOBJ_vInit(pxo, &mut mx);
+    let p = points.as_mut_ptr() as *mut core::ffi::c_void;
+    if EXFORMOBJ_bApplyXform(pxo, XF_LTOFX, total, p, p) == 0 {
         return 0;
     }
-    REGION_SetPolyPolygonRgn(prgn, points, counts, polygons as ULONG, ALTERNATE as INT)
-}
-
-/// A corner of a region's outline, and the corners at the other ends of its two edges.
-#[derive(Copy, Clone)]
-struct Corner {
-    at: POINT,
-    across: u32,
-    along: u32,
-}
-
-/// Traces the outline of `rects`, a region's rectangles in bands: `points` gets the corners and
-/// `counts` the number in each polygon. Returns the number of polygons.
-///
-/// `corners` and `points` have room for four and `sides` for two entries per rectangle.
-fn trace_outline(
-    rects: &[RECTL],
-    corners: &mut [Corner],
-    sides: &mut [u32],
-    points: &mut [POINT],
-    counts: &mut [u32],
-) -> usize {
-    let side = |s: usize| {
-        if s % 2 == 0 {
-            rects[s / 2].left
-        } else {
-            rects[s / 2].right
-        }
-    };
-    let band_end = |from: usize| {
-        let same = |r: &&RECTL| r.top == rects[from].top;
-        from + rects[from..].iter().take_while(same).count()
-    };
-
-    // The corners on each horizontal line, from the sides that end and begin there. A side is
-    // 2 * rectangle, plus 1 for the right one; `sides` has the corner at its upper end.
-    let mut used = 0;
-    let mut upper = 0..0;
-    loop {
-        let start = upper.end;
-        let next = if start < rects.len() {
-            start..band_end(start)
-        } else {
-            start..start
-        };
-        if upper.is_empty() && next.is_empty() {
-            break;
-        }
-        let touch =
-            !upper.is_empty() && !next.is_empty() && rects[upper.start].bottom == rects[start].top;
-        let lines = if touch || upper.is_empty() || next.is_empty() {
-            [(upper.clone(), next.clone()), (0..0, 0..0)]
-        } else {
-            [(upper.clone(), 0..0), (0..0, next.clone())]
-        };
-        for (above, below) in lines {
-            let y = match (above.is_empty(), below.is_empty()) {
-                (true, true) => continue,
-                (false, _) => rects[above.start].bottom,
-                (true, false) => rects[below.start].top,
+    if corners == Corners::WholePixels {
+        for p in points.iter_mut() {
+            *p = POINT {
+                x: to_pixel(p.x),
+                y: to_pixel(p.y),
             };
-            let first = used;
-            let (mut a, mut b) = (2 * above.start, 2 * below.start);
-            loop {
-                let (more_a, more_b) = (a < 2 * above.end, b < 2 * below.end);
-                if !more_a && !more_b {
-                    break;
-                }
-                // Right sides first: where two rectangles touch at a corner, each keeps its own.
-                let key = |s: usize| (side(s), s % 2 == 0);
-                if more_a && more_b && key(a) == key(b) {
-                    sides[b] = sides[a];
-                    a += 1;
-                    b += 1;
-                    continue;
-                }
-                let corner = used as u32;
-                let from_above = more_a && (!more_b || key(a) < key(b));
-                let s = if from_above { a } else { b };
-                corners[used] = Corner {
-                    at: POINT { x: side(s), y },
-                    across: 0,
-                    along: 0,
-                };
-                if from_above {
-                    corners[used].along = sides[a];
-                    corners[sides[a] as usize].along = corner;
-                    a += 1;
-                } else {
-                    sides[b] = corner;
-                    b += 1;
-                }
-                used += 1;
-            }
-            for pair in (first..used).step_by(2) {
-                corners[pair].across = pair as u32 + 1;
-                corners[pair + 1].across = pair as u32;
-            }
         }
-        upper = next;
     }
 
-    const DONE: u32 = u32::MAX;
-    let (mut polygons, mut n) = (0, 0);
-    for first in 0..used {
-        let start = n;
-        let mut i = first;
-        while corners[i].across != DONE {
-            let j = corners[i].along as usize;
-            points[n] = corners[i].at;
-            points[n + 1] = corners[j].at;
-            n += 2;
-            corners[i].across = DONE;
-            i = core::mem::replace(&mut corners[j].across, DONE) as usize;
-        }
-        if n != start {
-            counts[polygons] = (n - start) as u32;
-            polygons += 1;
-        }
-    }
-    polygons
-}
-
-/// Scales the rectangles of a region without mirroring; those that shrink to nothing are left out.
-unsafe fn scale_region(prgn: PREGION, pxo: *mut XFORMOBJ) -> BOOL {
-    let rects = (*prgn).Buffer;
-    let count = (*prgn).rdh.nCount;
-    let p = rects as *mut core::ffi::c_void;
-    if EXFORMOBJ_bApplyXform(pxo, XF_LTOL, count * 2, p, p) == 0 {
-        return 0;
-    }
-
-    let mut kept = 0;
-    let mut bounds: RECTL = core::mem::zeroed();
-    for i in 0..count as usize {
-        let r = *rects.add(i);
-        if r.left >= r.right || r.top >= r.bottom {
-            continue;
-        }
-        bounds = if kept == 0 {
-            r
-        } else {
-            RECTL {
-                left: bounds.left.min(r.left),
-                top: bounds.top.min(r.top),
-                right: bounds.right.max(r.right),
-                bottom: bounds.bottom.max(r.bottom),
-            }
-        };
-        *rects.add(kept) = r;
-        kept += 1;
-    }
-    (*prgn).rdh.nCount = kept as u32;
-    (*prgn).rdh.rcBound = bounds;
-    1
+    let used = sorted_edges(points, counts, edges);
+    let edges = &edges[..used];
+    let mut room = 0;
+    scan_edges(edges, active, xs, |_| room += 1);
+    REGION_fill(prgn, room, |bands| {
+        scan_edges(edges, active, xs, |r| bands.add(r))
+    })
 }
 #[cfg(target_arch = "x86")]
 #[no_mangle]
@@ -3131,9 +3010,6 @@ unsafe extern "C" fn REGION_FreeStorage(
 }
 
 /// Makes `reg` the region of the scan converter's spans, two points each, sorted by y and then x.
-///
-/// Spans that touch are one rectangle, and equal rows below each other are one band, so equal
-/// areas have equal rectangles.
 unsafe fn REGION_PtsToRegion(
     numFullPtBlocks: INT,
     iCurPtBlock: INT,
@@ -3141,60 +3017,43 @@ unsafe fn REGION_PtsToRegion(
     reg: PREGION,
 ) -> INT {
     let spans = (numFullPtBlocks as usize * NUMPTSTOBUFFER as usize + iCurPtBlock as usize) / 2;
-    let rects = ExAllocatePoolWithTag(
-        PagedPool,
-        (spans.max(1) * core::mem::size_of::<RECTL>()) as SIZE_T,
-        TAG_REGION,
-    ) as *mut RECTL;
+    let mut block = FirstPtBlock;
+    REGION_fill(reg, spans, |bands| {
+        for n in 0..spans {
+            let k = 2 * n % NUMPTSTOBUFFER as usize;
+            if n != 0 && k == 0 {
+                block = (*block).next;
+            }
+            let points = core::ptr::addr_of!((*block).pts) as *const POINT;
+            let (from, to) = (*points.add(k), *points.add(k + 1));
+            bands.add(RECTL {
+                left: from.x,
+                top: from.y,
+                right: to.x,
+                bottom: from.y + 1,
+            });
+        }
+    })
+}
+
+/// Replaces the rectangles of `reg` by those that `add` puts into the bands, at most `room`.
+unsafe fn REGION_fill(reg: PREGION, room: usize, add: impl FnOnce(&mut Bands)) -> INT {
+    let room = room.max(1);
+    let Some(size) = room
+        .checked_mul(core::mem::size_of::<RECTL>())
+        .filter(|&size| size <= i32::MAX as usize)
+    else {
+        return 0;
+    };
+    let rects = ExAllocatePoolWithTag(PagedPool, size as SIZE_T, TAG_REGION) as *mut RECTL;
     if rects.is_null() {
         return 0;
     }
-
-    let mut count = 0;
-    let mut band = 0; // the first rectangle of the row that is being read
-    let mut above = 0; // the first rectangle of the band above it
-    let mut block = FirstPtBlock;
-    for n in 0..spans {
-        let k = 2 * n % NUMPTSTOBUFFER as usize;
-        if n != 0 && k == 0 {
-            block = (*block).next;
-        }
-        let points = core::ptr::addr_of!((*block).pts) as *const POINT;
-        let (from, to) = (*points.add(k), *points.add(k + 1));
-        if from.x >= to.x {
-            continue;
-        }
-
-        if count > band {
-            let last = rects.add(count - 1);
-            if (*last).top != from.y {
-                (above, count) = REGION_close_row(rects, above, band, count);
-                band = count;
-            } else if from.x <= (*last).right {
-                (*last).right = (*last).right.max(to.x);
-                continue;
-            }
-        }
-        // SAFETY: at most one rectangle per span, and the buffer has room for all of them.
-        *rects.add(count) = RECTL {
-            left: from.x,
-            top: from.y,
-            right: to.x,
-            bottom: from.y + 1,
-        };
-        count += 1;
-    }
-    (_, count) = REGION_close_row(rects, above, band, count);
-
-    let mut bounds: RECTL = core::mem::zeroed();
-    if count != 0 {
-        bounds = *rects;
-        bounds.bottom = (*rects.add(count - 1)).bottom;
-        for i in 1..count {
-            bounds.left = bounds.left.min((*rects.add(i)).left);
-            bounds.right = bounds.right.max((*rects.add(i)).right);
-        }
-    }
+    core::ptr::write_bytes(rects, 0, room);
+    // SAFETY: a new, zeroed allocation of that many rectangles.
+    let mut bands = Bands::new(core::slice::from_raw_parts_mut(rects, room));
+    add(&mut bands);
+    let (count, bounds) = bands.finish();
 
     let old = (*reg).Buffer;
     if !old.is_null() && old != core::ptr::addr_of_mut!((*reg).rdh.rcBound) {
@@ -3204,30 +3063,6 @@ unsafe fn REGION_PtsToRegion(
     (*reg).rdh.nCount = count as u32;
     (*reg).rdh.rcBound = bounds;
     1
-}
-
-/// Ends the row `band..count`: it extends the band `above..band` when it continues it.
-/// Returns the start of the lowest band and the number of rectangles.
-unsafe fn REGION_close_row(
-    rects: *mut RECTL,
-    above: usize,
-    band: usize,
-    count: usize,
-) -> (usize, usize) {
-    let width = count - band;
-    let continues = width != 0
-        && band - above == width
-        && (0..width).all(|i| {
-            let (a, b) = (*rects.add(above + i), *rects.add(band + i));
-            a.bottom == b.top && a.left == b.left && a.right == b.right
-        });
-    if !continues {
-        return (band, count);
-    }
-    for i in 0..width {
-        (*rects.add(above + i)).bottom = (*rects.add(band + i)).bottom;
-    }
-    (above, band)
 }
 
 unsafe fn REGION_CreateETandAET(
@@ -4285,7 +4120,11 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
 
             if ret != DDI_ERROR {
                 if (*Region).rdh.nCount == 0
-                    || REGION_bXformRgn(Region, core::ptr::addr_of_mut!(matrix)) != 0
+                    || transform_region(
+                        Region,
+                        core::ptr::addr_of_mut!(matrix),
+                        Corners::WholePixels,
+                    ) != 0
                 {
                     Status = STATUS_SUCCESS;
                 }
@@ -4434,7 +4273,11 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
 
             if ret != DDI_ERROR {
                 if (*Region).rdh.nCount == 0
-                    || REGION_bXformRgn(Region, core::ptr::addr_of_mut!(matrix)) != 0
+                    || transform_region(
+                        Region,
+                        core::ptr::addr_of_mut!(matrix),
+                        Corners::WholePixels,
+                    ) != 0
                 {
                     Status = STATUS_SUCCESS;
                 }

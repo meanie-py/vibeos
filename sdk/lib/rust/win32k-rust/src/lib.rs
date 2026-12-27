@@ -179,6 +179,7 @@ pub mod gdikdbgext; // [Phase 2c wave 26: ntgdi/gdikdbgext.c — KDBG GDI debugg
 // 68 fns (REGION_* rect-set algebra, edge-table polygon scan-conversion,
 // NtGdi{CombineRgn,Create*Rgn,EqualRgn,ExtCreateRegion,GetRegionData,...}).
 pub mod region;
+mod rgnfill;
 // Phase 2c geometry wave 5: DC lifecycle (device-context object mgmt tier)
 pub mod dclife;
 pub mod dcobjs;
