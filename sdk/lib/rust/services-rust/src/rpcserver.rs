@@ -10,6 +10,7 @@ use winsrv_sys::winsrv::*;
 use winsrv_sys::nt::{STATUS_BUFFER_TOO_SMALL, STATUS_SUCCESS};
 use crate::types::*;
 use crate::svcctl::*;
+use crate::database::{ScmGetServiceFromStatusHandle, ScmStatusHandle};
 use crate::wstr;
 use core::ffi::c_void;
 
@@ -1177,7 +1178,7 @@ pub unsafe extern "system" fn RControlService(
             (*(*lpService).lpImage).hControlPipe,
             (*lpService).lpServiceName,
             dwControl,
-            lpService as SERVICE_STATUS_HANDLE,
+            ScmStatusHandle(lpService),
         );
 
         RtlCopyMemory(
@@ -1536,7 +1537,7 @@ unsafe fn ScmStopThread_impl(pParam: *mut core::ffi::c_void) -> DWORD {
             (*(*lpService).lpImage).hControlPipe,
             [0u16].as_ptr(),
             SERVICE_CONTROL_STOP,
-            lpService as *mut core::ffi::c_void,
+            ScmStatusHandle(lpService),
         );
     }
 
@@ -1609,11 +1610,10 @@ pub unsafe extern "system" fn RSetServiceStatus(
     let mut szLogBuffer: [WCHAR; 80] = [0; 80];
     let mut uID: UINT = 0;
 
-    if hServiceStatus == 0 {
+    lpService = ScmGetServiceFromStatusHandle(hServiceStatus as usize);
+    if lpService.is_null() {
         return ERROR_INVALID_HANDLE;
     }
-
-    lpService = hServiceStatus as PSERVICE;
 
     /* Check current state */
     if ScmIsValidServiceState((*lpServiceStatus).dwCurrentState) == 0 {
@@ -1768,11 +1768,10 @@ pub unsafe extern "system" fn RI_ScSetServiceBitsW(
         return ERROR_INVALID_PARAMETER;
     }
 
-    if hServiceStatus == 0 {
+    pService = ScmGetServiceFromStatusHandle(hServiceStatus as usize);
+    if pService.is_null() {
         return ERROR_INVALID_HANDLE;
     }
-
-    pService = hServiceStatus as PSERVICE;
 
     if bSetBitsOn != 0 {
         (*pService).dwServiceBits |= dwServiceBits;
@@ -6255,8 +6254,10 @@ pub unsafe extern "system" fn RI_ScSendPnPMessage(
     let dwCurrentState: DWORD;
     let mut dwError: DWORD = ERROR_SUCCESS;
 
-    /* FIXME: Verify the status handle */
-    pService = hServiceStatus as PSERVICE;
+    pService = ScmGetServiceFromStatusHandle(hServiceStatus as usize);
+    if pService.is_null() {
+        return ERROR_INVALID_HANDLE;
+    }
 
     /* Fail, if the service is a driver */
     if (*pService).Status.dwServiceType & SERVICE_DRIVER != 0 {
@@ -6379,7 +6380,7 @@ pub unsafe extern "system" fn RI_ScValidatePnPService(
         return ERROR_SERVICE_DOES_NOT_EXIST;
     }
 
-    *phServiceStatus = pService as RPC_SERVICE_STATUS_HANDLE;
+    *phServiceStatus = ScmStatusHandle(pService) as RPC_SERVICE_STATUS_HANDLE;
 
     ERROR_SUCCESS
 }
