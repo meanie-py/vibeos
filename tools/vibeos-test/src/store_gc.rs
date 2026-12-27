@@ -218,6 +218,8 @@ fn run_folders() -> PathBuf {
 /// a process of its own, which writes to `log`. Nobody waits for it, and its outcome is no part of
 /// theirs. After a gate inside a landing that process finds the landing running and puts it off;
 /// the landing starts one itself once its seeds are published.
+/// A gate that starts within minutes of this one can still have to wait for it: once it runs, it
+/// does not look again whether one has begun.
 /// Never fails: says what kept it from starting.
 pub fn after_gate(root: &Path, store: &Path, log: &Path) {
     if std::env::var("VIBEOS_STORE_GC").as_deref() == Ok("0") || !store.join("v1").is_dir() {
@@ -235,10 +237,16 @@ fn hand_over(program: &Path, root: &Path, store: &Path, log: &Path) -> Result<st
     let mut command = std::process::Command::new(program);
     command.arg("--root").arg(root).arg("store-gc").arg(store);
     command.stdin(std::process::Stdio::null()).stdout(out.try_clone()?).stderr(out);
-    // SAFETY: setsid is async-signal-safe. In a session of its own, neither a Ctrl-C nor the end
-    // of the terminal that ran the gate reaches it.
+    // Not in the gate's tree, where it would keep a mount busy.
+    command.current_dir("/");
+    // SAFETY: both are async-signal-safe. In a session of its own, neither a Ctrl-C nor the end of
+    // the terminal that ran the gate reaches it. And it must not hold on to a lock or a lease of
+    // the gate's: whatever file the gate or its caller left open closes when the program starts.
     unsafe {
-        command.pre_exec(|| if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
+        command.pre_exec(|| {
+            let closed = libc::syscall(libc::SYS_close_range, 3, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC);
+            if libc::setsid() < 0 || closed < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
+        });
     }
     Ok(command.spawn()?)
 }
@@ -393,8 +401,18 @@ mod tests {
         let fifo = std::ffi::CString::new(go.to_str().unwrap()).unwrap();
         // SAFETY: a path of our own.
         assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+        // A lock of the gate's, in a file that a program it starts would inherit.
+        use std::os::fd::AsRawFd;
+        let lease = t.path().join("lease");
+        let held = fs::File::create(&lease).unwrap();
+        held.lock().unwrap();
+        // SAFETY: our own open file.
+        assert_eq!(unsafe { libc::fcntl(held.as_raw_fd(), libc::F_SETFD, 0) }, 0);
         let mut child = hand_over(&program, Path::new("/tree"), Path::new("/store"), &log).unwrap();
         assert!(child.try_wait().unwrap().is_none(), "it returned while that one still ran");
+        assert_eq!(fs::read_link(format!("/proc/{}/cwd", child.id())).unwrap(), Path::new("/"));
+        drop(held);
+        fs::File::open(&lease).unwrap().try_lock().expect("it holds on to the gate's lock");
         fs::write(&go, "go\n").unwrap();
         assert!(child.wait().unwrap().success());
         let text = fs::read_to_string(&log).unwrap();
