@@ -10,8 +10,7 @@
 #                   linker is pinned in sdk/lib/rust/.cargo/config.toml.
 #   i386 user     → (KIND win32dll / win32exe, or a kernel kind whose crate has no
 #                   i686-kernel.json: the generated drivers) the builtin
-#                   `i686-pc-windows-gnu` on stable, like amd64, plus the bodies'
-#                   `-sse,-sse2`.
+#                   `i686-pc-windows-gnu` on stable, like amd64.
 #   i386 kernel   → the custom `i686-kernel.json` + nightly `-Z build-std`. It
 #                   needs `rustc-abi: x86-softfloat`, which no builtin triple
 #                   offers. Retired by the wow64 lane, not fixed here.
@@ -29,7 +28,7 @@
 #     out="sdk/lib/rust/target/$CELL_STEM/release/ntdll.exe"
 #
 # Sets: CELL_TARGET (--target value)  CELL_STEM (cargo's target/<stem>/ subdir)
-#       CELL_STD (the -Z build-std args, or empty)  CELL_TOOLCHAIN (+<nightly>, or empty)
+#       CELL_STD (the -Z build-std args, or empty)  CELL_TOOLCHAIN (empty: pinned stable)
 #       and EXPORTS RUSTFLAGS on the stable arches.
 
 cell_args() {
@@ -46,15 +45,14 @@ cell_args() {
             CELL_TARGET="$CELL_STEM"
             CELL_STD=""
             CELL_TOOLCHAIN=""
-            RUSTFLAGS="-C force-frame-pointers=yes -C link-self-contained=no -C target-feature=-sse,-sse2"
+            RUSTFLAGS="-C force-frame-pointers=yes -C link-self-contained=no"
             export RUSTFLAGS
             ;;
         i386)
             CELL_STEM="i686-kernel"
             CELL_TARGET="$_crate/i686-kernel.json"
             CELL_STD="-Z build-std=core,alloc,compiler_builtins -Z build-std-features=compiler-builtins-mem"
-            # Pinned nightly, single-sourced from the repo root.
-            CELL_TOOLCHAIN="+$(cat "${VIBEOS_ROOT:-.}/.rust-nightly")"
+            CELL_TOOLCHAIN=""
             ;;
         amd64)
             CELL_STEM="x86_64-pc-windows-gnu"

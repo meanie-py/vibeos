@@ -31,6 +31,7 @@ using namespace std;
 
 #include <ndk/rtlfuncs.h>
 #include <reactos/buildno.h>
+#include <reactos/revision.h>
 
 /* Class includes */
 #include "auto_array_ptr.h"

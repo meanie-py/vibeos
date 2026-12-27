@@ -47,7 +47,7 @@ list(APPEND SOURCE
 
 # --- Rust cohabitation (advapi32-rust) ------------------------------------
 # Build libadvapi32_rust.a from the workspace crate (STANDARD user-mode per-arch
-# targets; i386 gets -sse,-sse2 via sdk/lib/rust/.cargo/config.toml). The
+# targets). The
 # #[no_mangle] bodies replace the commented-out .c TUs above; lld first-match
 # (--allow-multiple-definition) lets the Rust staticlib's panic_handler/
 # eh_personality coexist with whatever the C cohab pulls in.

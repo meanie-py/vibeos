@@ -4,8 +4,7 @@ spec2def(version.dll version.spec ADD_IMPORTLIB)
 #
 # version-rust cohab: the entire version.c body (GetFileVersionInfo*/VerQueryValue*/
 # VerFindFile*/VerInstallFile*) → Rust. Builds libversion_rust.a from the workspace
-# crate (STANDARD user-mode per-arch targets; i386 gets -sse,-sse2 via
-# sdk/lib/rust/.cargo/config.toml — the user-mode no-SSE rule). The crate's
+# crate (STANDARD user-mode per-arch targets). The crate's
 # #[no_mangle] symbols are the sole providers of version.c's functions now that the
 # C TU is commented out (conutils-style cohab; no --allow-multiple-definition needed
 # since every version.c symbol was removed).

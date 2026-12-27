@@ -2,6 +2,7 @@
 #include <freeldr.h>
 
 #include <reactos/buildno.h>
+#include <reactos/revision.h>
 #include <debug.h>
 
 typedef struct _FRAME

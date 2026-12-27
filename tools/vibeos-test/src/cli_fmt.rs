@@ -295,12 +295,29 @@ fn merge(cur: &str, formatted: &str, touched: &[bool], wide: bool) -> (String, u
     let mut units: Vec<(Range<usize>, Range<usize>, bool)> = Vec::new();
     for op in similar::capture_diff_slices(similar::Algorithm::Myers, &ka, &kb) {
         let (old, new) = (op.old_range(), op.new_range());
-        // Equal keys (a whitespace-only rewrite, or none) and same-length replacements:
-        // each line was rewritten in place, so decide per line. A reflow stays one unit.
-        let paired = op.tag() == similar::DiffTag::Equal
-            || (op.tag() == similar::DiffTag::Replace && old.len() == new.len());
-        if paired {
+        // Equal keys (a whitespace-only rewrite, or none): each line was rewritten in place, so
+        // decide per line. A reflow stays one unit.
+        if op.tag() == similar::DiffTag::Equal {
             units.extend(old.zip(new).map(|(i, j)| (i..i + 1, j..j + 1, hit(i))));
+            continue;
+        }
+        // A same-length replacement too, but only where the text up to the cut is the same: rustfmt
+        // moves a trailing `||` to the next line, and half of that move made `(a) ||` / `|| (b)` /
+        // `(c)`, which parses, as a closure (2026-12-26).
+        if op.tag() == similar::DiffTag::Replace && old.len() == new.len() {
+            let text = |k: &[String]| k.concat().replace(',', "");
+            let mut from = 0;
+            for n in 1..=old.len() {
+                let (i, j) = (
+                    old.start + from..old.start + n,
+                    new.start + from..new.start + n,
+                );
+                if n == old.len() || text(&ka[i.clone()]) == text(&kb[j.clone()]) {
+                    let take = i.clone().any(hit);
+                    units.push((i, j, take));
+                    from = n;
+                }
+            }
             continue;
         }
         let take = if old.is_empty() {
@@ -533,6 +550,18 @@ fn changed_token(before: &str, after: &str) -> Option<String> {
     changed.first().map(|t| t.to_string())
 }
 
+/// Is `text`, `cur` with a part of its formatting, still the same code? Counting tokens doesn't see
+/// one that changed places. Either the code stands in the same order as before, or (where imports
+/// were sorted) formatting the rest of it comes to what formatting `cur` came to.
+fn same_code(cur: &str, text: &str, again: &str, formatted: &str) -> bool {
+    let code = |t: &str| -> String {
+        t.chars()
+            .filter(|c| !c.is_whitespace() && *c != ',')
+            .collect()
+    };
+    again == formatted || code(cur) == code(text)
+}
+
 /// What this file looked like at `base`; None when it was not there (every line is the change).
 fn at_base(repo: &Path, file: &Path, base: &str) -> Option<String> {
     let rel = file.strip_prefix(repo).ok()?;
@@ -607,7 +636,13 @@ pub fn fmt(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
                     "not written: formatting would change how often `{token}` appears"
                 )));
             }
-            rustfmt(repo, file, &edition, text.as_bytes())?;
+            let again = rustfmt(repo, file, &edition, text.as_bytes())?;
+            if !whole && !same_code(&cur, &text, &String::from_utf8_lossy(&again), &formatted) {
+                return Err(Error::new(
+                    "not written: formatting only this change would alter the code; format the \
+                     place by hand, or the whole file with --whole-file",
+                ));
+            }
             if !check {
                 std::fs::write(file, &text)?;
             }
@@ -778,6 +813,35 @@ mod tests {
         let (text, applied, _) = merge(cur, formatted, &touched, false);
         assert!(text.ends_with("keep();\nolder(\n    x,\n);\n"), "{text}");
         assert_eq!(applied, 1);
+    }
+
+    #[test]
+    fn an_operator_that_changes_lines_is_not_split_from_its_neighbours() {
+        let base = "fn f() {\n    if (a) ||\n        (c)\n    {\n    }\n    x( 1 );\n}\n";
+        let cur = base.replace("(a) ||\n", "(a) ||\n        (b) ||\n");
+        let formatted =
+            "fn f() {\n    if (a)\n        || (b)\n        || (c)\n    {\n    }\n    x(1);\n}\n";
+        let touched = touched_lines(base, &cur);
+        assert_eq!(touched.iter().filter(|t| **t).count(), 1);
+        let (text, applied, skipped) = merge(&cur, formatted, &touched, false);
+        assert_eq!(text, formatted.replace("x(1)", "x( 1 )"));
+        assert_eq!((applied, skipped), (1, 1));
+        // Lines that only gained a comma are still decided one by one.
+        let (cur, new) = ("f(\n a\n b\n)\n", "f(\n a,\n b,\n)\n");
+        let text = merge(cur, new, &[false, true, false, false], false).0;
+        assert_eq!(text, "f(\n a,\n b\n)\n");
+        // The second line of defence: as many tokens as before, in another order.
+        let (cur, bad) = ("if (a) ||\n(b) ||\n(c)\n", "if (a) ||\n|| (b)\n(c)\n");
+        assert_eq!(changed_token(cur, bad), None);
+        assert!(!same_code(cur, bad, "other", "formatted"));
+        let good = "if (a)\n|| (b)\n|| (c)\n";
+        assert!(same_code(cur, good, "other", "formatted"));
+        assert!(same_code(
+            "use b;\nuse a;\n",
+            "use a;\nuse b;\n",
+            "same",
+            "same"
+        ));
     }
 
     #[test]

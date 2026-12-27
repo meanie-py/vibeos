@@ -54,16 +54,8 @@ def _arg(cell):
 CELLS = {c.target: c for c in map(_cell, invoke("cargo_orchestrate_cells", {}))}
 
 
-def build_std(cell: Cell, arch: str) -> bool:
-    return invoke("cargo_orchestrate_build_std", {"cell": _arg(cell), "arch": arch})
-
-
 def cell_stem(cell: Cell, arch: str) -> str:
     return invoke("cargo_orchestrate_cell_stem", {"cell": _arg(cell), "arch": arch})
-
-
-def target_json(root: Path, cell: Cell, arch: str) -> Path:
-    return Path(invoke("cargo_orchestrate_target_json", {"cell": _arg(cell), "arch": arch}, root))
 
 
 def cargo_target_dir(root: Path, cell: Cell, arch: str) -> Path:

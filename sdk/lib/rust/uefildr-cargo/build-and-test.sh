@@ -6,8 +6,8 @@
 # 1. Run cmake/ninja once so the sibling
 #    static libs + libfreeldr_rust_uefi.a exist (cmake does the heavy
 #    lifting; cargo just drives the final EFI link).
-# 2. Drive the cargo build of `uefildr-cargo` against the custom per-arch
-#    kernel target json. build.rs links the cmake-built inputs via
+# 2. Drive the cargo build of `uefildr-cargo` on the
+#    builtin per-arch triple. build.rs links the cmake-built inputs via
 #    reactos-link's ModuleKind::EfiApplication.
 # 3. Post-build: rename uefildr.exe -> uefildr.efi and strip .rossym +
 #    all symbols (matches the cmake POST_BUILD).
@@ -29,10 +29,9 @@ esac
 
 cd "$(dirname "$0")/../../../.."  # → repo root
 
-# Shared cargo-invocation policy (builtin triple on amd64/arm64, nightly +
-# build-std on i386). Sets CELL_TARGET / CELL_STEM / CELL_STD / CELL_TOOLCHAIN.
-VIBEOS_ROOT="$PWD" . sdk/lib/rust/cargo-cell-args.sh
-cell_args "$ARCH" uefildr-cargo || exit 1
+# Shared cargo-invocation policy (builtin triple, stable). Sets CELL_TARGET / CELL_STEM.
+. sdk/lib/rust/cargo-cell-args.sh
+cell_args "$ARCH" || exit 1
 
 REPO="$(pwd)"
 STRIP="$REPO/.build-tools/llvm-mingw/bin/llvm-strip"
@@ -43,10 +42,6 @@ if [ ! -d "$BUILD_DIR" ]; then
   echo "$BUILD_DIR/ does not exist — run cmake first." >&2
   exit 1
 fi
-if ! rustup toolchain list 2>&1 | grep -q nightly; then
-  echo "nightly toolchain required for build-std." >&2
-  exit 1
-fi
 
 # ---- 1. cmake/ninja produces the prebuilt inputs -------------------------
 echo "[1/4] Refreshing cmake-built inputs (ninja uefildr, $ARCH) ..."
@@ -55,10 +50,8 @@ echo "[1/4] Refreshing cmake-built inputs (ninja uefildr, $ARCH) ..."
 # ---- 2. Cargo-driven EFI link -------------------------------------------
 echo "[2/4] Cargo build (uefildr-cargo, $ARCH) ..."
 cd sdk/lib/rust
-# shellcheck disable=SC2086  # CELL_TOOLCHAIN/CELL_STD are deliberately word-split
-cargo $CELL_TOOLCHAIN build --release \
+cargo build --release \
     --target "$CELL_TARGET" \
-    $CELL_STD \
     -p uefildr-cargo --bin uefildr
 
 CARGO_EXE="$(pwd)/target/$CELL_STEM/release/uefildr.exe"

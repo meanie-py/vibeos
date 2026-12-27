@@ -1,9 +1,5 @@
-# Kernel code must not use SSE/FP registers on i386.
-# CR4.OSFXSR is not set until Phase 1 (KiInitMachineDependent),
-# but pool init runs in Phase 0 (MmArmInitSystem).
 [target.i686-pc-windows-gnu]
 linker = "/home/curi/Projects/os-playground/vibeos/.build-tools/llvm-mingw/bin/i686-w64-mingw32-clang"
-rustflags = ["-C", "target-feature=-sse,-sse2"]
 
 # Custom kernel target for the cargo-driven build PoC. Uses
 # i686-pc-windows-gnu's underlying ABI but strips the late-link-args
@@ -22,11 +18,10 @@ linker = "/home/curi/Projects/os-playground/vibeos/.build-tools/llvm-mingw/bin/i
 # runs at an odd ESP; an interrupt there builds an odd KTRAP_FRAME and the next
 # checked deref of it panics (reactos-link sets the same for nested bodies).
 rustflags = [
-    "-C", "target-feature=-sse,-sse2",
     "-Zub-checks=no",
 ]
 
-# amd64 / arm64: the `*-cargo` cells link the BUILTIN triples on pinned STABLE —
+# Every arch: the `*-cargo` cells link the BUILTIN triples on pinned STABLE —
 # no custom json, no `-Z build-std` (stable-toolchain-plan.md, Axis B). The
 # builtin spec names a plain `*-w64-mingw32-gcc` linker that isn't on PATH, so
 # point it at llvm-mingw's clang, exactly as the retired `{x86_64,aarch64}-kernel`

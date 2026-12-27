@@ -9,7 +9,7 @@ spec2def(hidparse.sys hidparse.spec ADD_IMPORTLIB)
 # translated to Rust (sdk/lib/rust/hidparser-rust, a sibling static lib). Both
 # kept on disk per the never-delete rule. Replaces the MODULE link +
 # rust_hidparse / rust_hidparser custom_commands. hidparse-cargo's build.rs
-# (reactos-link, ModuleKind::KernelDll, user-target body + i386 -sse,-sse2)
+# (reactos-link, ModuleKind::KernelDll, user-target body)
 # links hidparser-rust as a sibling rust_lib, EXPORTS the HidP_* API via
 # spec2def(hidparse.spec), imports ntoskrnl, and reuses memcmp.
 # hid.dll links a user-mode build of the same crate. The

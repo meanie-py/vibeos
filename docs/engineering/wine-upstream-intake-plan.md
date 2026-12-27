@@ -4,8 +4,8 @@
 Phase 2 is not started: nothing in `vendor.yaml` or `port_audit` carries an intake flag. Phase 3 is running,
 module by module at Wine 11.23 (for example sxs `1cc5f4bdcb2`, wmic `c5498c2ae18`, riched20 `a9f9aaab045`).
 Owner: upstream-sync for Phase 3, whose plan is now
-[active-lanes/upstream-sync-plan.md](active-lanes/upstream-sync-plan.md); none for Phase 2.
-**Next:** Phase 2's pilot DLL.
+[active-lanes/upstream-sync-plan.md](active-lanes/upstream-sync-plan.md); CRT for Phase 2's pilot.
+**Next:** Phase 2's pilot, `vcruntime140` with `vcruntime140_1` (owner CRT, after its open work, no date).
 
 **Decided 2026-10-12 (user).** Upstream Wine becomes the source of truth for everything
 Wine-derived. We translate the latest Wine, not the copy ReactOS synced. DLLs ReactOS never
@@ -74,9 +74,26 @@ Caveat: matching is by module name, so something ReactOS carries under another n
   `intake: true` flag so it is translation debt, not third-party code.
 - **`port_audit.py` gets an "Intake (awaiting translation)" row**, counted in the core
   denominator, so the coverage number stays honest when C comes in.
-- **Pilot first:** one leaf DLL end to end (taskschd or webservices: DLL-level import-closed,
-  no unix side), then the Media Foundation cluster as one block (with `mfuuid`/
-  `wmcodecdspuuid` static GUID libs), then the MSVC runtimes.
+- **Pilot first (changed 2026-12-26):** `vcruntime140` with its small sibling `vcruntime140_1`, then
+  `msvcp140`. Reason: programs ask for them. Installed MSVC programs import `VCRUNTIME140`,
+  `VCRUNTIME140_1` and `MSVCP140` without shipping a copy, and the demand went unseen because
+  `win10_surface gap` puts these DLLs in its separate `redistributables` list, which nobody reported.
+  The pair is small (about 1.6K lines at Wine 11.19), has no unix side, and most of `vcruntime140`'s
+  exports forward to our ucrtbase; `vcruntime140_1` brings `__CxxFrameHandler4`, which our ucrtbase has as
+  a stub. It also exercises what intake needs anyway: `PARENTSRC`, C++ translation units and `-arch=` spec rows.
+  **Owner:** CRT, after its open work, no date.
+  - **First step: C++ exceptions.** Whether our C++ exception handling holds for real MSVC programs decides
+    whether the pilot is worth anything. So the pilot starts with a test program built with MSVC (or
+    clang-cl) that throws and catches across functions and DLLs, with destructors and with
+    `__CxxFrameHandler4`, run on Windows 11 and on vibeos.
+  - **Moved down:** taskschd needs Wine's `schedsvc` (its `SchRpc*` server; ours is ReactOS's ATSvc
+    service), so on its own it isn't a working leaf. webservices is a clean leaf, but no program we
+    know of asks for it; it is the fallback if the pilot must not touch the CRT.
+  - Then the Media Foundation cluster as one block (with `mfuuid`/`wmcodecdspuuid` static GUID libs),
+    then the other MSVC runtimes.
+- **Later, a page of its own: Microsoft's redistributable.** Many programs bring `vc_redist`, which puts
+  Microsoft's DLLs into System32. Does the installer run on vibeos, does it replace our file, and does its
+  version check see ours as newer or older? Not part of the pilot.
 - **Each intake DLL's unresolved functions feed the API work.** Build it, then run
   `tools/win10_surface.py gap` over the built PE: every import we don't export, ranked. That
   is the same burn-down the research lane is running for the Windows 11 retarget
