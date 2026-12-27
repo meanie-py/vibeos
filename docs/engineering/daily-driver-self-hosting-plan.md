@@ -170,7 +170,7 @@ Windows builds. Building our own toolchains for VibeOS would be a separate and l
   reaching that took 12 runtime blockers (`modern-windows-compat-roadmap.md`, Rung 1).
   `tools/win10_surface.py` already ranks import gaps.
 - **Not tried:** `rustc`, `cargo`, `clang`, `ld.lld`, `ninja`, `python`, `git`. **No guest
-  code uses Rust `std` yet**; the user approved it on 2026-12-26 (`rdp-server-design.md`). Its first
+  code uses Rust `std` yet**; the user approved it on 2026-12-25 (`rdp-server-design.md`). Its first
   step, a `std` hello in the guest, is the same first rung as here.
 - **Floor.** Current rustc requires Windows 10 APIs for its Windows hosts: Rust 1.78 raised
   the minimum [I, from release notes]. The NT 10.0.22631 retarget landed (`558865d4c44`), so

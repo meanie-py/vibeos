@@ -57,7 +57,7 @@ The cost to check first: `ironrdp-server` 0.13 is built on **tokio** and
    schannel (mbedTLS) instead of rustls. More glue, no std dependency.
 
 Settle 1 vs 2 by trying 1 first: it is a day of work and its answer is useful anyway.
-**Rust `std` in the guest is approved (the user, 2026-12-26).** What's left is proving it works: the
+**Rust `std` in the guest is approved (the user, 2026-12-25).** What's left is proving it works: the
 `std` hello and the tokio echo in the guest.
 
 ## Tiers

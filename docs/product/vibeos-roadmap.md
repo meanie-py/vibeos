@@ -451,7 +451,7 @@ that, these items in this order (item 9 was added 2026-12-18):
     - `sdk/lib/rust/win32k-rust/src/drawing.rs` carries a third-party licence with a no-sale clause, and is to be
       replaced. **Owner:** control-plane. The test and a table of Windows 11's results: upstream-sync. The new
       file is written by a fresh agent with no history, from a folder holding only the interface, that table and
-      published sources. It starts once the table is there.
+      published sources. The table and its host test exist, and that agent started on 2026-12-26.
     - Code with no licence grant: Rust that is already translated stays where a compatible interface needs it
       (the user named ucrt, which has difftests), since another rewrite would only give Rust again; a vendored
       library without a grant is to be replaced. control-plane's reading, not the user's words: ucrt and the
@@ -461,7 +461,8 @@ that, these items in this order (item 9 was added 2026-12-18):
       `ddk/wmilib.h` (wmilib, USB hub, storage IDE), `psdk/wmistr.h` (storage class drivers, WDF, the kernel's
       WMI and `ex/sysinfo.c`) and `ddk/wmidata.h` (storage class drivers, dmilib, the kernel's WMI and
       `ex/sysinfo.c`, i8042prt). **Owner:** none.
-    **Owner:** none, apart from those named. **Next:** the Windows 11 table for `drawing.rs`.
+    **Owner:** none, apart from those named. **Next:** connect the new `drawing.rs` in place of the old one
+    (upstream-sync).
 12. **Replace UniATA with the pciide/pciidex/atapi stack (control-plane, 2026-12-26).** The stack is in the tree
     and built as Rust, behind `build --ata-stack`. Its licences fit: the pciidex core and pciide are
     GPL-2.0, like vibeos; six chipset files are BSD-2-Clause and need their notices kept. It drives AHCI
@@ -918,7 +919,7 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
   check its hash (no code yet). **Done when:** freeldr boots a board from the network and refuses a
   payload with a wrong hash.
 - **10g.** **Owner:** none. Comes after the work replacing outside C libraries. **Plan:**
-  [`rdp-server-design.md`](../engineering/rdp-server-design.md). Rust `std` in the guest is approved (2026-12-26).
+  [`rdp-server-design.md`](../engineering/rdp-server-design.md). Rust `std` in the guest is approved (2026-12-25).
   **Next:** a Rust `std` hello and a tokio echo in the guest. **Done when:** `mstsc` shows and drives the console of
   a headless board.
 - **10h.** **Owner:** none. **Plan:** [`sysfb-pnp-design.md`](../engineering/sysfb-pnp-design.md). **Next:**
