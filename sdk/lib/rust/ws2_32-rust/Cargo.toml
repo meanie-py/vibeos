@@ -12,8 +12,7 @@
 # hot path (~12 of 187 exports), not the breadth. The deterministic auditors
 # (export_audit vs the .spec, audit_abi, table_audit) carry the rest.
 #
-# User-mode DLL: standard per-arch targets (i686/x86_64 gnu, aarch64 gnullvm) with i386
-# -sse,-sse2 (user-mode no-SSE rule). Nt*/Rtl* FFI from ntdll-sys; the winsock/ws2spi
+# User-mode DLL: standard per-arch targets (i686/x86_64 gnu, aarch64 gnullvm). Nt*/Rtl* FFI from ntdll-sys; the winsock/ws2spi
 # surface AND the module's private object model (TCATALOG/NSCATALOG/WSPROCESS/WSTHREAD/
 # WSSOCKET/WSASYNCBLOCK from inc/ws2_32p.h) are bindgen-GENERATED per arch into the
 # `types` module by tools/rustconv/gen_driver_types.sh — not hand-transcribed, because

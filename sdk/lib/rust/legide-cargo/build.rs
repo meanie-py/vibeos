@@ -30,16 +30,7 @@ fn main() {
     let rc_flags: &[&str] = &[];
     let rc_defines: &[&str] = &["WINVER=0x502", "_WIN32_WINNT=0x502"];
 
-    // cmake built the body with these RUSTFLAGS (its rust_staticlib_variant ENV).
-    let body_rustflags = match arch.as_str() {
-        "x86" => Some("-C target-feature=-sse,-sse2"),
-        _ => None,
-    };
-    let mut link = Linker::new(target_json);
-    if let Some(flags) = body_rustflags {
-        link = link.rust_build_rustflags(flags);
-    }
-    link
+    Linker::new(target_json)
         .rust_staticlib("legide-rust")
         .rust_user_target()
         .rc("drivers/storage/ide/legide/legide.rc", rc_includes, rc_flags, rc_defines)

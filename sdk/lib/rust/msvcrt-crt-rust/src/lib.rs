@@ -1196,12 +1196,7 @@ pub unsafe extern "C" fn _wcsnset(s: *mut u16, c: u16, n: usize) -> *mut u16 {
 ///
 /// **HOST-ONLY (`cfg(target_os = "linux")`).** This exists solely so
 /// msvcrt-difftest can grade the float parser; it is never part of msvcrt.dll.
-/// It must not be compiled for the Windows targets, because i386 msvcrt builds
-/// with `-C target-feature=-sse,-sse2` (the ReactOS baseline) and an `f64`
-/// return needs SSE for the ABI:
-///
-///   error: this function definition uses SIMD vector type `f64` which (with
-///   the chosen ABI) requires the `sse` target feature, which is not enabled
+/// It must not be compiled for the Windows targets.
 ///
 /// # Safety
 /// `s` must be a valid NUL-terminated C string; `end` may be NULL.
@@ -4076,8 +4071,7 @@ pub unsafe extern "C" fn wcsxfrm(dest: *mut u16, src: *const u16, len: usize) ->
 //
 // ── i386 works too — via x87 ST(0), the way cnt-rust already does it ──
 //
-// i386 msvcrt is `-march=pentium` (pre-SSE) and the i686 user target carries
-// `-C target-feature=-sse,-sse2`. The KEY fact (learned from cnt-rust/src/cabi/strtod.rs
+// This was written when i386 was built without SSE. The KEY fact (learned from cnt-rust/src/cabi/strtod.rs
 // and core_rs/floatcvt.rs, which shipped this painstakingly): an `extern "C" fn -> f64`
 // returns via the x87 `ST(0)` register, needs NO SSE, and IS the i386 C ABI msvcrt's
 // callers expect — so it compiles on no-SSE i386. What hard-errors on no-SSE i386 is a

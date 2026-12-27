@@ -98,8 +98,7 @@ endfunction()
 # target dir: rust_storage_target allows one owner per crate artifact, and a crate built
 # with several feature sets (crt-startup-rust's personalities) needs one per set. Extra
 # arguments are extra DEPENDS, for sources the crate compiles from outside itself; after
-# ENV, environment for cargo (`RUSTFLAGS=...`: i386 user code that needs SSE2, as the
-# workspace config gives i686 -sse,-sse2).
+# ENV, environment for cargo (`RUSTFLAGS=...`).
 function(rust_staticlib_variant name crate features defaults)
     cmake_parse_arguments(_V "" "" "ENV" ${ARGN})
     set(_ws "${CMAKE_SOURCE_DIR}/sdk/lib/rust")

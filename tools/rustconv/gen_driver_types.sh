@@ -3927,9 +3927,10 @@ case "$DRIVER" in
     # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
     BLOCKLIST_FUNCS=1
     DRIVER_DIR="${SRC}/base/shell/cmd"
-    WRAPPER_INC=$'#include "precomp.h"\n#include <direct.h> // For _getdrive().\n#include <cjkcode.h>\n#include <reactos/buildno.h>\n#include <reactos/version.h>\n#include <ndk/psfuncs.h>'
+    WRAPPER_INC=$'#include "precomp.h"\n#include <direct.h> // For _getdrive().\n#include <cjkcode.h>\n#include <reactos/buildno.h>\n#include <reactos/revision.h>\n#include <reactos/version.h>\n#include <ndk/psfuncs.h>'
     ALLOW_FILES=( --allowlist-file '.*[/\\]cjkcode\.h' --allowlist-file '.*[/\\]conutils\.h'
                   --allowlist-file '.*[/\\]reactos[/\\]buildno\.h'
+                  --allowlist-file '.*[/\\]reactos[/\\]revision\.h'
                   --allowlist-file '.*[/\\]reactos[/\\]version\.h'
                   --allowlist-file '.*[/\\]shellapi\.h'
                   --allowlist-file '.*[/\\]strsafe\.h'

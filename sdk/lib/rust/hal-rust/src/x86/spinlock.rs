@@ -72,18 +72,18 @@ unsafe fn read_eflags() -> ULONG_PTR {
 #[cfg(target_arch = "x86")]
 #[inline(always)]
 unsafe fn write_eflags(f: ULONG_PTR) {
-    unsafe { core::arch::asm!("push {:e}", "popfd", in(reg) f as u32, options(nomem)); }
+    unsafe { core::arch::asm!("push {:e}", "popfd", in(reg) f as u32); }
 }
 
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 unsafe fn write_eflags(f: ULONG_PTR) {
-    unsafe { core::arch::asm!("push {}", "popfq", in(reg) f as u64, options(nomem)); }
+    unsafe { core::arch::asm!("push {}", "popfq", in(reg) f as u64); }
 }
 
 #[inline(always)]
 unsafe fn disable_interrupts() {
-    unsafe { core::arch::asm!("cli", options(nomem, nostack)); }
+    unsafe { core::arch::asm!("cli", options(nostack)); }
 }
 
 // ---------------------------------------------------------------------------

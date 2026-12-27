@@ -11,7 +11,7 @@
 //! _DriverEntry@8 / DriverEntry; base 0x10000 (x86) / 0x7FFB00000000 (arm64);
 //! EXPORTS the HidP_* API via the spec2def-generated hidparse.def (hidclass
 //! etc. import it); imports ntoskrnl only; reuses libmemcmp.a. Both rust crates
-//! build with the standard user target + i386 -sse,-sse2 (the sibling
+//! build with the standard user target (the sibling
 //! hidparser-rust gets the i386 no-SSE baseline automatically via the engine's
 //! user-target path). The cmake `spec2def(hidparse.sys hidparse.spec
 //! ADD_IMPORTLIB)` STAYS.
@@ -41,15 +41,12 @@ fn main() {
         o => panic!("hidparse-cargo: unsupported arch {o} (i386/amd64/arm64 only)"),
     };
 
-    let mut linker = Linker::new(target_json)
+    let linker = Linker::new(target_json)
         .rust_staticlib("hidparse-rust")
         .rust_user_target()
         // hidparser_km parser library (translated) — a sibling static lib in
         // the same link, built user-target like the body.
         .rust_lib("hidparser-rust", &[], true);
-    if arch == "x86" {
-        linker = linker.rust_build_rustflags("-C target-feature=-sse,-sse2");
-    }
     linker
         .spec2def("drivers/hid/hidparse/hidparse.spec", "hidparse.sys")
         // memcmp comes from compiler-builtins-mem (build-std); libmemcmp.a dropped.

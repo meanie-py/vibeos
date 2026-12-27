@@ -46,7 +46,9 @@ if [[ ! -x "$cache/$name" || ! -f "$cache/source.sha256" || $(<"$cache/source.sh
         # The source hash changed, so our own crates are rebuilt whatever their dates say: cargo
         # judges by date, and `build --seed` dates every unchanged source to 2001, so after a
         # merge and a seed it kept the OLD binary (cli_check.rs drop_own_fingerprints).
-        rm -rf "$target"/{release,x86_64-pc-windows-gnullvm/release}/.fingerprint/vibeos-bench-*
+        # Cargo 1.92 keeps them in .fingerprint/<pkg>-<hash>, 1.100 in build/<pkg>/<hash>/fingerprint.
+        rm -rf "$target"/{release,x86_64-pc-windows-gnullvm/release}/.fingerprint/vibeos-bench-* \
+            "$target"/{release,x86_64-pc-windows-gnullvm/release}/build/vibeos-bench/*/fingerprint
         cargo build --quiet --offline --locked --release --jobs 1 --manifest-path "$repo/tools/vibeos-bench/Cargo.toml" --target-dir "$target" "${extra[@]}"
     )
     [[ $(source_key) == "$key" ]] || { echo 'bench-infra: sources changed during provisioning; retry after edits finish' >&2; exit 2; }
