@@ -651,6 +651,7 @@ pub fn before_frame(frame: &[u8], sockets: &mut SocketSet<'static>, state: &mut 
                 tcp::SocketBuffer::new(vec![0u8; SHADOW_BUF]),
             );
             sock.set_timeout(Some(HANDSHAKE_TIMEOUT));
+            sock.set_ack_delay(None);
             if sock.listen(dport).is_ok() {
                 lp.shadows.push(sockets.add(sock));
             }
@@ -797,10 +798,13 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
         }
         Cmd::Connect { conn_id, ip, port, irp } => {
             // Fresh tcp socket for this connection.
-            let sock = tcp::Socket::new(
+            let mut sock = tcp::Socket::new(
                 tcp::SocketBuffer::new(vec![0u8; 8192]),
                 tcp::SocketBuffer::new(vec![0u8; 8192]),
             );
+            // Off: smoltcp sends an ACK at once only for more than one segment, and the sender may be
+            // waiting for this one. The 10 ms delay, rounded up to a tick, cost 10 to 20 ms per packet.
+            sock.set_ack_delay(None);
             let handle = sockets.add(sock);
             // Connect FROM the port the associated address object was bound to, as Windows
             // does (kmtest TcpIpConnect binds 54321 and checks accept() sees it); only an

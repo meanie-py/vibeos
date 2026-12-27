@@ -3346,12 +3346,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 - **TCP downloads get one packet per round trip. OPEN** (2026-12-25). Every netstack driver sets
   `max_burst_size = Some(1)` (`device.rs`, `e1000.rs`, `gem.rs`, `genet.rs`, `ndisphy.rs`), and smoltcp
   then announces a window of one segment (`iface/packet.rs`), so the other side sends one packet of
-  about 1,460 bytes per round trip. httpsget's 2.4 MB takes about 26 s on arm64 under TCG (about
-  92 KB/s; `20261225-165140-jVFSaF` and the runs before it); a server 50 ms away would give about
-  29 KB/s whatever the CPU. Each connection's receive buffer is 8,192 bytes (`tditrans.rs`, about five
+  about 1,460 bytes per round trip. a server 50 ms away gives about 29 KB/s
+  whatever the CPU. (The 26 s httpsget took for 2.4 MB on arm64 came from the delayed ACK, fixed 2026-12-26: http median
+  26.5 s before, 1.7 s after, and 40.2 s and 7.1 s on amd64 under WHPX; `20261226-215929-9LzWFp`,
+  `20261226-220502-hh5Lbd`, `20261226-211924-6RlE2U`, `20261226-212918-GoAzOg`.) Each connection's receive buffer is 8,192 bytes (`tditrans.rs`, about five
   full packets) and virtio has 16 receive buffers, so a larger window has to be sized per driver:
   four connections of five packets each could already overrun virtio.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** measure before and after with the same
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** measure before and after with the same
   server and a set delay of 50 ms between the guest and QEMU's network (QEMU's user network answers
   the guest's TCP itself, so a slow server on the host would not show it; say which kind of delay and
   in which direction), on amd64 under WHPX and arm64 under TCG; check the receive buffers of all five
