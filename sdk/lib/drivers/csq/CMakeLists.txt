@@ -13,7 +13,7 @@ rust_storage_target(CSQ_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-csq-ta
 set(CSQ_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/libcsq_rust.a")
 if(ARCH STREQUAL "i386")
     set(CSQ_RUST_TARGET "i686-pc-windows-gnu")
-    set(CSQ_RUST_RUSTFLAGS "-C target-feature=-sse,-sse2")
+    set(CSQ_RUST_RUSTFLAGS "")
 elseif(ARCH STREQUAL "amd64")
     set(CSQ_RUST_TARGET "x86_64-pc-windows-gnu")
     set(CSQ_RUST_RUSTFLAGS "")

@@ -5,7 +5,7 @@
 //! becomes a manifest:
 //!
 //! ```ignore
-//! reactos_link::Linker::new("i686-kernel.json")
+//! reactos_link::Linker::new("i686-pc-windows-gnu")
 //!     .rust_staticlib("hal-rust")
 //!     .asm(&["hal/halx86/generic/systimer.S", ..],
 //!          reactos_link::AsmDefineSet::Hal)
@@ -97,28 +97,6 @@ mod artifact_store;
 /// ks*.inc as absent. Lets the cmake-off path be exercised + byte-verified against
 /// the cmake artifact without physically moving build-dir files aside (what the
 /// `--verify` gate and manual testing otherwise need). Off → normal behaviour.
-/// The pinned nightly toolchain name, single-sourced from `.rust-nightly` at the
-/// repo root (the stable half is pinned by `rust-toolchain.toml` beside it).
-///
-/// HARD FAIL if it's missing: a silent fallback to a floating `nightly` is exactly
-/// the failure this pin exists to prevent — upstream has already removed the
-/// `VaListImpl`/`as_va_list()` c_variadic API this tree is written against, so an
-/// unpinned toolchain is one `rustup update` away from a confusing build break.
-fn pinned_nightly(repo_root: &Path) -> String {
-    let pin = repo_root.join(".rust-nightly");
-    let name = std::fs::read_to_string(&pin).unwrap_or_else(|e| {
-        panic!(
-            "reactos-link: cannot read the pinned nightly at {}: {e}\n\
-             build-std needs a PINNED nightly; refusing to fall back to a floating one.",
-            pin.display()
-        )
-    });
-    let name = name.trim().to_string();
-    assert!(!name.is_empty(), "reactos-link: {} is empty", pin.display());
-    println!("cargo:rerun-if-changed={}", pin.display());
-    name
-}
-
 fn cmake_off_forced() -> bool {
     env::var_os("VIBEOS_FORCE_CMAKE_OFF").is_some()
 }
@@ -328,11 +306,8 @@ struct ArchCfg {
     name: &'static str,
     /// llvm-mingw target triple / binary prefix (`<triple>-clang`).
     triple: &'static str,
-    /// Standard *user-mode* Rust target triple (hardfloat, precompiled std —
-    /// NO build-std). Tier-B sibling crates (rtl-rust/utf8/cnt-rust-lib/…) are
-    /// USER-mode and MUST build with this, exactly like cmake — building them
-    /// against the kernel json (`x86-softfloat`) corrupts cnt-rust-lib's
-    /// by-value f64 ABI and crashes i386 boot (2026-06-02).
+    /// Standard *user-mode* Rust target triple (hardfloat, precompiled std).
+    /// Tier-B sibling crates (rtl-rust/utf8/cnt-rust-lib/…) build with this, like cmake.
     rust_user_target: &'static str,
     /// spec2def `-a=` value.
     spec2def: &'static str,
@@ -490,64 +465,24 @@ fn defines(set: AsmDefineSet, arch: &ArchCfg) -> Vec<(&'static str, Option<&'sta
     v
 }
 
-#[derive(Clone)]
-enum RustTarget {
-    Json(PathBuf),
-    Builtin(String),
-}
-
-impl RustTarget {
-    fn new(manifest_dir: &Path, target_spec: &str) -> Self {
-        if target_spec.ends_with(".json") {
-            Self::Json(manifest_dir.join(target_spec))
-        } else {
-            Self::Builtin(target_spec.to_string())
-        }
-    }
-
-    fn arg(&self) -> String {
-        match self {
-            Self::Json(path) => path.display().to_string(),
-            Self::Builtin(triple) => triple.clone(),
-        }
-    }
-
-    fn stem(&self) -> &str {
-        match self {
-            Self::Json(path) => path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .expect("target json stem"),
-            Self::Builtin(triple) => triple.as_str(),
-        }
-    }
-
-    fn is_json(&self) -> bool {
-        matches!(self, Self::Json(_))
-    }
-}
-
 /// Builder for one cargo-driven module link.
 pub struct Linker {
     repo_root: PathBuf,
     manifest_dir: PathBuf,
     build_dir: PathBuf,
     pkg_name: String,
-    target: RustTarget,
+    /// The builtin Rust target triple.
+    target: String,
     arch: ArchCfg,
     rust_crate: Option<String>,
     rust_features: Vec<String>,
     /// Force the `rust_staticlib` main body to build the STANDARD user-mode
-    /// target (`arch.rust_user_target`, stable, NO build-std) even for a
-    /// kernel-ish module kind (EfiApplication/NativeExe). FreeLDR's body
-    /// (freeldr-rust) is built exactly like cmake did it — standard target,
-    /// not the `x86-softfloat` kernel json — because the pre-boot loader has
-    /// SSE disabled and the kernel json's softfloat ABI would diverge from the
-    /// hardfloat+`-sse,-sse2` codegen the working binary ships.
+    /// target (`arch.rust_user_target`) even for a
+    /// kernel-ish module kind (EfiApplication/NativeExe), as cmake built FreeLDR's
+    /// body (freeldr-rust).
     rust_user_target: bool,
     /// `RUSTFLAGS` for the `rust_staticlib` main-body cargo build. Mirrors a
-    /// cmake `RUSTFLAGS=…` env on the custom_command — e.g. freeldr-rust's i386
-    /// `-C target-feature=-sse,-sse2`. Only consulted in the `kernel=false`
+    /// cmake `RUSTFLAGS=…` env on the custom_command. Only consulted in the `kernel=false`
     /// (user-target) build path; `None` → no override.
     rust_build_rustflags: Option<String>,
     /// Flags APPENDED to each `rust_lib` sibling's own RUSTFLAGS (after the per-crate
@@ -564,7 +499,7 @@ pub struct Linker {
     /// cargo-built alongside the main one — Tier-B of the ntdll cargo-drive
     /// (replaces reuse of cmake-built `librtl_rust.a`/`libutf8.a`/… with a
     /// direct cargo build). All share the main's `target/<pkg>-rustlib` dir so
-    /// build-std compiles core/alloc once.
+    /// shared dependencies compile once.
     rust_libs: Vec<(String, Vec<String>, bool)>,
     c_shims: Vec<String>,
     /// Extra clang flags applied to every `c_shims` compile (on top of
@@ -655,12 +590,9 @@ pub struct Linker {
 }
 
 impl Linker {
-    /// `target_spec` is either a target json path relative to the consumer crate
-    /// dir (e.g. `"i686-kernel.json"`) or a builtin Rust target triple (e.g.
-    /// `"aarch64-pc-windows-gnullvm"`). Json kernel targets use nightly
-    /// build-std; builtin targets use stable/precompiled std. Arch is taken from
-    /// `CARGO_CFG_TARGET_ARCH` (x86 / x86_64 / aarch64).
-    pub fn new(target_spec: &str) -> Linker {
+    /// `target` is a builtin Rust target triple (e.g. `"aarch64-pc-windows-gnullvm"`).
+    /// Arch is taken from `CARGO_CFG_TARGET_ARCH` (x86 / x86_64 / aarch64).
+    pub fn new(target: &str) -> Linker {
         small_workspace::leave();
         let target_arch = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
         fix_compile_date();
@@ -676,17 +608,13 @@ impl Linker {
         // cmake-off branch, or fails naming what it needs.
         let build_dir = repo_root.join(format!("build-{}", arch.name));
         let pkg_name = env::var("CARGO_PKG_NAME").expect("CARGO_PKG_NAME");
-        let target = RustTarget::new(&manifest_dir, target_spec);
         println!("cargo:rerun-if-changed=build.rs");
-        if let RustTarget::Json(path) = &target {
-            println!("cargo:rerun-if-changed={}", path.display());
-        }
         Linker {
             repo_root,
             manifest_dir,
             build_dir,
             pkg_name,
-            target,
+            target: target.to_string(),
             arch,
             rust_crate: None,
             rust_features: Vec::new(),
@@ -868,8 +796,7 @@ impl Linker {
     }
 
     /// Workspace crate (`crate-type = ["staticlib"]`) that is the module
-    /// body. build.rs shells out to build it (custom target json +
-    /// build-std nightly) since cargo can't link a staticlib as a dep.
+    /// body. build.rs shells out to build it since cargo can't link a staticlib as a dep.
     pub fn rust_staticlib(mut self, crate_name: &str) -> Self {
         self.rust_crate = Some(crate_name.to_string());
         self
@@ -885,18 +812,16 @@ impl Linker {
     }
 
     /// Build the `rust_staticlib` main body with the STANDARD user-mode target
-    /// (stable, no build-std) instead of the kernel json — see
+    /// — see
     /// `rust_user_target` field. Used by the freeldr loaders so freeldr-rust is
-    /// built byte-for-byte as cmake did (the custom_command this replaces ran
-    /// `cargo build --target i686-pc-windows-gnu`, NOT the kernel json).
+    /// built byte-for-byte as cmake did.
     pub fn rust_user_target(mut self) -> Self {
         self.rust_user_target = true;
         self
     }
 
     /// `RUSTFLAGS` for the `rust_staticlib` main-body build (user-target path).
-    /// Mirrors the cmake custom_command's `RUSTFLAGS=…` env — e.g. freeldr-rust
-    /// i386 `-C target-feature=-sse,-sse2` (pre-boot has no SSE). Caller sets it
+    /// Mirrors the cmake custom_command's `RUSTFLAGS=…` env. Caller sets it
     /// per-arch. Chainable.
     pub fn rust_build_rustflags(mut self, flags: &str) -> Self {
         self.rust_build_rustflags = Some(flags.to_string());
@@ -904,7 +829,7 @@ impl Linker {
     }
 
     /// `RUSTFLAGS` appended to every `.rust_lib()` sibling build, after that crate's own
-    /// defaults (i386 no-SSE, cnt-rust-lib's `-C no-prepopulate-passes`), which it never
+    /// defaults (cnt-rust-lib's `-C no-prepopulate-passes`), which it never
     /// replaces. For a size-capped image whose siblings would otherwise build at the
     /// workspace opt-level, e.g. the BIOS freeldr's `-C opt-level=z`. Chainable.
     pub fn rust_lib_rustflags(mut self, flags: &str) -> Self {
@@ -1391,9 +1316,8 @@ impl Linker {
     pub fn link(self, kind: ModuleKind) {
         let llvm_mingw = self.repo_root.join(".build-tools/llvm-mingw");
         let clang = llvm_mingw.join(format!("bin/{}-clang", self.arch.triple));
-        // Output dir stem = cargo's target-name subdir: json file stem for a
-        // custom target, or the full triple for a builtin target.
-        let target_stem = self.target.stem().to_string();
+        // Cargo's target-name subdir.
+        let target_stem = self.target.clone();
 
         // Extra watched dirs (body-crate path-deps in other workspace crates).
         for dir in &self.rust_watch_dirs {
@@ -1429,18 +1353,10 @@ impl Linker {
 
         // ---- Rust staticlib(s) (per-crate target dir) ----------------
         // A Win32Dll is USER-mode: its main body crate AND its rust_lib
-        // siblings build the STANDARD user-mode target (hardfloat, precompiled
-        // std, no build-std) on the default toolchain — exactly like cmake
-        // (`ntdll-rust` builds `i686-pc-windows-gnu`, NOT the kernel json).
-        // Building a user-mode crate against the `x86-softfloat` kernel json
-        // corrupts the by-value f64 ABI and crashes boot. Kernel modules
-        // (ntoskrnl/HAL/uefildr) normally build the custom kernel json with `-Z
-        // build-std` on nightly. A kernel-ish module may also opt into a builtin
-        // target triple; that path uses stable/precompiled std like cmake. The
-        // main crate goes first, then siblings.
+        // siblings build the STANDARD user-mode target the way cmake did; a kernel
+        // module's body adds frame pointers. The main crate goes first, then siblings.
         // `.rust_user_target()` (the freeldr loaders) forces the user-target
-        // path even for an EfiApplication/NativeExe — freeldr-rust is built
-        // standard-target + `-sse,-sse2` exactly as cmake's custom_command did.
+        // path even for an EfiApplication/NativeExe.
         // Win32Dll/Win32Exe (ntdll, lsass, userinit, …) are user-mode too.
         let kernel_rust = !matches!(kind, ModuleKind::Win32Dll { .. } | ModuleKind::Win32Exe { .. })
             && !self.rust_user_target;
@@ -1670,13 +1586,10 @@ impl Linker {
             self.emit_import_lib(lib);
         }
         } // end else (no link_order)
-        // memcmp FALLBACK, builtin targets only (stable-toolchain Axis B).
+          // memcmp FALLBACK (stable-toolchain Axis B).
         //
         // The PRECOMPILED `core` calls `memcmp` (core::slice::cmp, reached from
-        // e.g. `str` pattern search). `-Z build-std` used to supply it via
-        // `-Z build-std-features=compiler-builtins-mem`, and every cell that moved
-        // to build-std DROPPED its libmemcmp.a for exactly that reason. Dropping
-        // build-std brings the need back.
+          // e.g. `str` pattern search).
         //
         // Most mem* are fine: ntoskrnl.spec exports memcpy/memset/memmove on every
         // arch — but `memcmp` ONLY on x86_64 (`@ cdecl -arch=x86_64 memcmp()`). So
@@ -1688,7 +1601,7 @@ impl Linker {
         // still-undefined symbol, so any cell that already defines memcmp (libcntpr
         // in ntoskrnl, win32k's Rust memcmp, amd64's ntoskrnl import) keeps its own
         // and this contributes nothing. Only a cell with a genuine gap pulls it.
-        if !self.target.is_json() {
+        {
             let mut memcmp_a = self.build_dir.join("sdk/lib/crt/libmemcmp.a");
             if cmake_off_forced() || !memcmp_a.exists() {
                 // No cmake build: the same Rust body as the cells' engine:crate:memcmp-rust
@@ -1717,7 +1630,7 @@ impl Linker {
 
         // ---- BUILTIN-TARGET CRT NEUTRALISATION (stable-toolchain Axis B) ----
         // On a builtin triple the target spec carries the user-mode mingw CRT
-        // plumbing our old custom kernel json existed to strip:
+        // plumbing, which no module of ours links:
         //   late-link-args:  -lmsvcrt -lmingwex -lmingw32 -lgcc -luser32 -lkernel32
         //   late-link-args-static: -lgcc_eh -l:libpthread.a   (+ -lgcc_s dynamic)
         //   crt-objects-fallback: mingw   (crt2.o / dllcrt2.o, rsbegin.o / rsend.o)
@@ -1727,8 +1640,7 @@ impl Linker {
         // enough — it only stops clang adding its defaults, not these explicit -l.
         //
         // This is deliberately a HARD WALL, not a convenience: an empty libmsvcrt.a
-        // means a symbol we fail to provide (e.g. memcpy, which used to come from
-        // build-std's `compiler-builtins-mem`) is a LOUD undefined-symbol link
+        // means a symbol we fail to provide (e.g. memcpy) is a LOUD undefined-symbol link
         // error naming it — instead of being silently satisfied by the user-mode
         // CRT, which would graft an msvcrt.dll IMPORT onto a kernel driver and
         // fail far away at boot. Kernel modules get mem* from the ntoskrnl import
@@ -1738,7 +1650,7 @@ impl Linker {
         // stub cannot shadow an object — killed by `-C link-self-contained=no` in
         // add_cargo_module's RUSTFLAGS. amd64 only: aarch64-pc-windows-gnullvm
         // rejects that flag and links no CRT objects to begin with.
-        if !self.target.is_json() {
+        {
             let stub_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR")).join("crt-stubs");
             std::fs::create_dir_all(&stub_dir).expect("crt-stubs dir");
             for lib in [
@@ -2015,14 +1927,11 @@ impl Linker {
     /// private target's archive in legacy mode. `default_features=false` →
     /// `--no-default-features`.
     ///
-    /// `kernel=true` (the main module body, e.g. ntoskrnl-rust / ntdll-rust):
-    /// builds the custom kernel json with `-Z build-std` on nightly.
+    /// `kernel=true` (the main module body, e.g. ntoskrnl-rust):
+    /// builds `target` with frame pointers.
     /// `kernel=false` (Tier-B user-mode sibling, e.g. rtl-rust / cnt-rust-lib):
     /// builds the STANDARD user-mode target (`arch.rust_user_target`,
-    /// hardfloat, precompiled std) on the default toolchain, NO build-std —
-    /// exactly as cmake builds these. Using the kernel json for a user-mode
-    /// sibling corrupts cnt-rust-lib's by-value f64 ABI (`x86-softfloat`) and
-    /// crashes i386 boot.
+    /// hardfloat, precompiled std), exactly as cmake builds these.
     ///
     /// Separate Cargo invocations preserve feature selection. Shared body storage
     /// holds a shard lock until the archive is copied into this consumer's OUT_DIR;
@@ -2114,7 +2023,6 @@ impl Linker {
         let shared_pilot = storage_pilot
             && storage::pilot_member(&self.pkg_name, crate_name)
             && self.arch.name == "amd64"
-            && !self.target.is_json()
             && target_stem == "x86_64-pc-windows-gnu"
             && kernel
             && default_features
@@ -2130,32 +2038,16 @@ impl Linker {
                 crate_name.replace('-', "_")
             )
         });
-        // Kernel json targets: the env CARGO (the pinned nightly, set by the outer
-        // cargo) drives build-std. Builtin kernel targets and user-mode siblings run
-        // the plain `cargo` rustup proxy, matching cmake's precompiled-std path — the
-        // env scrub below strips the outer nightly's RUSTUP_TOOLCHAIN/RUSTC, so the
-        // proxy resolves the PINNED STABLE from the repo-root rust-toolchain.toml.
-        // (It used to say `rustup run stable`, which named the FLOATING `stable`
-        // channel and so ignored the pin — a `rustup update` silently swapped the
-        // compiler under the user-mode siblings.)
-        let kernel_build_std = kernel && self.target.is_json();
-        let mut cmd = if kernel_build_std {
-            small_workspace::cargo(&self.repo_root, env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        } else {
-            small_workspace::cargo(&self.repo_root, "cargo")
-        };
+        // The plain `cargo` rustup proxy: the env scrub below strips the outer cargo's
+        // RUSTUP_TOOLCHAIN/RUSTC, so the proxy resolves the PINNED STABLE from the
+        // repo-root rust-toolchain.toml.
+        let mut cmd = small_workspace::cargo(&self.repo_root, "cargo");
         cmd.arg(if staticlib { "rustc" } else { "build" })
             .arg("--release")
             .arg("--target");
         // out_stem = the subdir cargo writes under.
         let out_stem: String = if kernel {
-            cmd.arg(self.target.arg());
-            if kernel_build_std {
-                cmd.arg("-Z")
-                    .arg("build-std=core,alloc,compiler_builtins")
-                    .arg("-Z")
-                    .arg("build-std-features=compiler-builtins-mem");
-            }
+            cmd.arg(&self.target);
             target_stem.to_string()
         } else {
             cmd.arg(self.arch.rust_user_target);
@@ -2175,18 +2067,8 @@ impl Linker {
             .arg(workspace.join("Cargo.toml"))
             .env("CARGO_TARGET_DIR", &tgt_dir);
         if kernel {
-            if kernel_build_std {
-                // build-std needs nightly — the PINNED one (`.rust-nightly`), never a
-                // floating `nightly`: upstream has already removed the c_variadic API
-                // this tree is written against, so an unpinned `rustup update` breaks
-                // the build. Bump the pin there, not here.
-                cmd.env("RUSTUP_TOOLCHAIN", pinned_nightly(&self.repo_root));
-            } else {
-                // The outer cargo may still be nightly/build-std. Scrub its env
-                // so the stable builtin-target cargo behaves like cmake's fresh
-                // cargo process.
-                compiler_env::scrub_outer_compiler(&mut cmd);
-            }
+            // Scrub the outer cargo's env so this one behaves like a fresh process.
+            compiler_env::scrub_outer_compiler(&mut cmd);
             // The CRT-class kernel siblings (rtl-rust + cnt-rust-lib) need the
             // EXACT per-crate RUSTFLAGS cmake gives them, or LLVM's default
             // pre-pass pipeline miscompiles them (the captures(none)/DCE class
@@ -2195,33 +2077,10 @@ impl Linker {
             // 1.3MB instead of cmake's 6.1MB (over-optimized) and hung the kernel
             // right after ACPI init. Mirror cmake EXACTLY:
             //   - rtl-rust    (sdk/lib/rtl/CMakeLists.txt): i386 →
-            //       `-sse,-sse2 -C no-prepopulate-passes`; amd64/arm64 → none.
-            //   - cnt-rust-lib (sdk/lib/crt/libcntpr.cmake): i386 →
-            //       `-sse,-sse2 -C no-prepopulate-passes`; amd64/arm64 →
+            //       `-C no-prepopulate-passes`; amd64/arm64 → none.
+            //   - cnt-rust-lib (sdk/lib/crt/libcntpr.cmake): every arch →
             //       `-C no-prepopulate-passes`.
-            // The kernel json is x86-softfloat (ABI only); i386 codegen still
-            // needs SSE OFF, so re-state target-feature=-sse,-sse2 here. An env
-            // RUSTFLAGS OVERRIDES `.cargo/config.toml`'s `[target.i686-kernel]`
-            // copy of that flag, so it must be repeated; scrub any inherited
-            // encoded flags first so this RUSTFLAGS wins. Only these CRT-class
-            // children are affected — the main kernel-rust build (which booted
-            // fine without it) keeps the config-supplied flags.
-            // env RUSTFLAGS OVERRIDES `.cargo/config.toml`'s `[target.i686-kernel]`
-            // copy of `-sse,-sse2`, so every kernel crate built here must
-            // RE-STATE the i386 no-SSE baseline (i386 kernel runs no-SSE — Phase
-            // 0 leaves CR4.OSFXSR unset). amd64/arm64 kernel targets carry no
-            // config rustflags, so there's nothing to preserve there.
-            let sse = if self.arch.name == "i386" {
-                "-C target-feature=-sse,-sse2 "
-            } else {
-                ""
-            };
-            // The CRT-class crates additionally need `-C no-prepopulate-passes`
-            // or LLVM's default pre-passes miscompile them (captures(none)/DCE —
-            // e.g. memset DCE'd to a spin; rtl-rust over-optimized 1.3MB-vs-6.1MB
-            // and hung the kernel after ACPI). Mirrors sdk/lib/rtl/CMakeLists.txt
-            // + sdk/lib/crt/libcntpr.cmake: rtl-rust on i386 only; cnt-rust-lib
-            // on every arch.
+            // Scrub any inherited encoded flags first so this RUSTFLAGS wins.
             //
             // (#38/#35) The cmlib-rust no-prepop guard was REMOVED 2026-06-18: it was
             // added on the hypothesis that the #35 x86-ungate blocker was a
@@ -2235,27 +2094,6 @@ impl Linker {
                 ("rtl-rust", "i386") | ("cnt-rust-lib", _) => "-C no-prepopulate-passes ",
                 _ => "",
             };
-            // Match cmake's lint POSTURE: cmake builds the kernel rust on STABLE
-            // (standard target, no build-std), where the kernel translation's
-            // lints are warn-level and ship fine. The cargo-drive REQUIRES nightly
-            // (for the softfloat kernel json's build-std) and the current nightly
-            // ESCALATES several lints to deny on ntoskrnl-rust's (mostly amd64)
-            // code — pre-existing translation-cleanup items, NOT cargo-drive
-            // regressions (the code is exactly what cmake ships). Allow them so
-            // the nightly build keeps cmake parity; real compile errors (type/ABI
-            // mismatches) still fail. NOTE: `--cap-lints allow` is NOT usable here
-            // — it makes rustc's `--print=file-names` build-std target probe emit
-            // nothing ("output of --print=file-names missing"). Per-lint `-A` is
-            // probe-safe, so allow them individually. (A whole-kernel lint cleanup
-            // would let these be dropped.)
-            //   - clashing_extern_declarations: ABI-compatible extern fns
-            //     re-declared with divergent pointee types (DefaultQueryInfoBufferCheck).
-            //   - static_mut_refs: `&mut STATIC` (Rust 2024 deny) in WMI/driver glue.
-            let allow = if kernel_build_std {
-                "-A clashing_extern_declarations -A static_mut_refs"
-            } else {
-                ""
-            };
             // Opt-in post-opt LLVM-IR emission for the captures(none) audit
             // (tools/scan_captures.py). Adds per-CGU .ll files next to the
             // normal artifacts in this crate's -rustlib target dir; the emit
@@ -2265,64 +2103,29 @@ impl Linker {
             } else {
                 ""
             };
-            // BUILTIN-TARGET CODEGEN RESTORE (stable-toolchain Axis B). The custom
-            // kernel json set `frame-pointer: always`; the builtin triples do not
+            // BUILTIN-TARGET CODEGEN RESTORE (stable-toolchain Axis B). The
+            // builtin triples do not always keep frame pointers
             // (x86_64-pc-windows-gnu defaults to may-omit, aarch64-pc-windows-gnullvm
             // to non-leaf). Frame pointers are load-bearing here — the kernel debug
             // toolkit's stack walk (`qemu/inspect.sh bt`, triage-bugcheck) and the
             // bugcheck stack trace both chase the frame chain — so restore them
             // explicitly rather than inherit the target default.
-            //
-            // The json's other two non-default opts need no action: `panic-strategy:
-            // abort` is already the workspace `[profile.release] panic = "abort"`, and
-            // `requires-uwtable: true` is set by the builtin triples too (so Rust
-            // frames keep their .pdata/.xdata — field manual §9.35).
-            //
-            // NOT restorable on stable: `function-sections: false` (it is `-Z
-            // function-sections`, nightly-only). x86_64-pc-windows-gnu sets it false
-            // anyway, so only arm64 flips to per-function sections. That is benign
-            // for the KernelDll/Win32Dll kinds (no --gc-sections; Win32Dll forces
-            // --no-gc-sections) and is covered by the ×3 gate for the Exe kinds.
-            let frame_ptr = if self.target.is_json() {
-                "" // the json already says frame-pointer: always
-            } else {
-                "-C force-frame-pointers=yes "
-            };
-            // i386 kernel bodies keep debug_assert! but drop rustc's UB checks
-            // (`-Z ub-checks`, nightly -- this build-std path is the sanctioned
-            // nightly user). Their entry point, core's check_language_ub, is a LEAF
-            // function with a 1-byte local, and LLVM keeps the x86 stack aligned only
-            // in functions that make calls: it runs with ESP odd. An interrupt there
-            // pushes its frame at an odd address (i386 hardware does not realign,
-            // amd64's does), and the next checked KTRAP_FRAME deref -- armed
-            // hal-rust's KiEnterInterruptTrap -- panics on a "misaligned pointer"
-            // the checks themselves produced. amd64 and arm64 keep the UB checks.
-            let ub_checks = if kernel_build_std && self.arch.name == "i386" {
-                " -Zub-checks=no"
-            } else {
-                ""
-            };
-            let rustflags = format!("{sse}{frame_ptr}{no_prepop}{emit_ir}{allow}{ub_checks}");
+            let frame_ptr = "-C force-frame-pointers=yes ";
+            let rustflags = format!("{frame_ptr}{no_prepop}{emit_ir}");
             cmd.env_remove("CARGO_ENCODED_RUSTFLAGS");
             cmd.env_remove("CARGO_BUILD_RUSTFLAGS");
             if !rustflags.is_empty() {
                 cmd.env("RUSTFLAGS", rustflags);
             }
         } else {
-            // User-mode siblings build on the rustup DEFAULT (stable) via the
-            // `rustup run stable cargo` above. But the outer `cargo +nightly`
-            // (ntdll-cargo) injects a full cargo/rustc env into build scripts —
-            // RUSTC pointing at the NIGHTLY rustc, RUSTUP_TOOLCHAIN=nightly,
-            // encoded build-std rustflags — all of which override the stable
-            // toolchain and reintroduce the missing-std E0463. Scrub them so
+            // User-mode siblings build on the pinned toolchain too. The outer cargo
+            // injects a full cargo/rustc env into build scripts; scrub it so
             // the child cargo starts clean, exactly like cmake's fresh process.
             compiler_env::scrub_outer_compiler(&mut cmd);
             // Run from the cmake build dir, exactly like cmake's custom_command.
             // Cargo discovers `.cargo/config.toml` by CWD, not by --manifest-path:
             // from here the workspace `sdk/lib/rust/.cargo/config.toml` is NOT
-            // found, so its `[target.i686-pc-windows-gnu] -sse,-sse2` rustflags
-            // don't apply — cnt-rust's `float` feature needs SSE, and cmake
-            // builds it with SSE for this exact reason.
+            // found.
             // With no cmake build, an empty build-<arch> (gitignored) is the same place for
             // config discovery, and it is the cwd the artifact store audits.
             std::fs::create_dir_all(&self.build_dir).expect("mkdir build-<arch> for nested cargo");
@@ -2331,31 +2134,17 @@ impl Linker {
             // per-fn cgu-split CRT shims miscompile under LLVM's default
             // pre-passes (corrupted printf/streamout + mem/string ops). On
             // arm64 that corrupted ntdll's own DbgPrint (status 0xc000003a
-            // printed as 0xc) + the heap path → smss BUGCHECK 0x6A. i386
-            // additionally disables SSE (cnt is built no-float there). This
+            // printed as 0xc) + the heap path → smss BUGCHECK 0x6A. This
             // mirrors sdk/lib/crt/libcntpr.cmake's per-arch RUSTFLAGS exactly;
             // the RUSTFLAGS scrub above dropped the inherited copy and
             // .cargo/config.toml isn't found from build_dir, so set it here.
             // See memory feedback_cnt_rust_no_prepopulate_amd64_arm64.
             //
-            // An explicit `rustflags` (the main body's .rust_build_rustflags(),
-            // e.g. freeldr-rust i386 `-sse,-sse2`) wins; otherwise restate the
-            // i386 no-SSE baseline that `.cargo/config.toml` would have supplied
-            // if this child cargo ran from the workspace. User-mode callbacks
-            // can execute before the i386 SSE state is usable; ntdll-rust hit
-            // STATUS_ILLEGAL_INSTRUCTION on compiler-emitted `xorps`.
+            // An explicit `rustflags` (the main body's .rust_build_rustflags()) wins.
             if let Some(rf) = rustflags {
                 cmd.env("RUSTFLAGS", rf);
             } else {
-                // c-r-p generalized this: every i386 Rust crate builds no-SSE
-                // (kernel/loader code runs pre-CR4.OSFXSR), and cnt-rust-lib adds
-                // -C no-prepopulate-passes on every arch. This subsumes the old
-                // explicit cport-rust/hal-rust/cmlib-rust i386 match — cmlib-rust
-                // (the CM hive cohab lib) gets -sse,-sse2 via the generic i386 rule.
                 let mut parts: Vec<&str> = Vec::new();
-                if self.arch.name == "i386" {
-                    parts.push("-C target-feature=-sse,-sse2");
-                }
                 if crate_name == "cnt-rust-lib" {
                     parts.push("-C no-prepopulate-passes");
                 }
@@ -2371,22 +2160,11 @@ impl Linker {
         }
         println!("cargo:rerun-if-env-changed=VIBEOS_RUST_BODY_SHARDS");
         let shards = body_storage::parse_shards(env::var("VIBEOS_RUST_BODY_SHARDS").ok().as_deref());
-        // Target JSON basenames are not identities: i686-kernel has distinct ABI
-        // variants. Partition by the actual spec and the pinned compiler, not the pin
+        // Partition by the target and the pinned compiler, not the pin
         // file's bytes: see `body_storage::compiler`. Cargo itself
         // fingerprints features; keep them out of this key to reuse dependencies.
-        let target_identity = match (&self.target, kernel) {
-            (RustTarget::Json(path), true) => {
-                println!("cargo:rerun-if-changed={}", path.display());
-                std::fs::read(path).expect("read nested Cargo target spec")
-            }
-            _ => out_stem.as_bytes().to_vec(),
-        };
-        let pin_file = self.repo_root.join(if kernel_build_std {
-            ".rust-nightly"
-        } else {
-            "rust-toolchain.toml"
-        });
+        let target_identity = out_stem.as_bytes().to_vec();
+        let pin_file = self.repo_root.join("rust-toolchain.toml");
         println!("cargo:rerun-if-changed={}", pin_file.display());
         let pin = std::fs::read_to_string(&pin_file).expect("read nested Cargo toolchain pin");
         let pin = body_storage::compiler(&pin)
@@ -2687,14 +2465,11 @@ impl Linker {
             }
             // The `rust_staticlib_variant` crates (and the hand-rolled custom commands
             // that do the same): `cargo build -p <crate>` with these features and the
-            // user-mode flags, which on i386 are the `-sse,-sse2` .cargo/config.toml
-            // gave cmake's build from the workspace.
+            // user-mode flags.
             "conutils_rust" => self.engine_crate("conutils-rust", &[], true),
             "delayimp_rust" => self.engine_crate("delayimp-rust", &[], true),
             "evtlib_rust" => self.engine_crate("evtlib-rust", &[], true),
             "hid_hidparser_rust" => self.engine_crate("hidparser-rust", &["user"], false),
-            // sdk/lib/inflib's custom command: RUSTFLAGS -sse,-sse2 on i386 (what the
-            // config gives too), empty elsewhere (no config rustflags there either).
             "inflib_rust" => self.engine_crate("inflib-rust", &[], true),
             "cryptlib_rust" => self.engine_crate("cryptlib-rust", &[], true),
             "sptilib_rust" => self.engine_crate("sptilib-rust", &[], true),
@@ -2714,7 +2489,7 @@ impl Linker {
             "ntoskrnl_vista_rust" => self.engine_crate("ntoskrnl_vista-rust", &[], true),
             "ntoskrnl_vista_utf8" => self.engine_crate("utf8", &[], true),
             // libcntpr.cmake: `float` on amd64/arm64 only; the user-target build adds
-            // its `-C no-prepopulate-passes` (and i386's -sse,-sse2) for cnt-rust-lib.
+            // its `-C no-prepopulate-passes` for cnt-rust-lib.
             "cntpr_rust" => {
                 let feats: &[&str] = if i386 { &[] } else { &["float"] };
                 self.engine_crate("cnt-rust-lib", feats, true)
@@ -2742,10 +2517,10 @@ impl Linker {
             }
             // concfg-rust is an rlib (winsrv-rust's dependency); cmake builds the
             // console CPL's archive with `cargo rustc --crate-type staticlib
-            // --features standalone`, and on i386 RUSTFLAGS `-sse,-sse2
-            // -C no-prepopulate-passes` (win32ss/user/winsrv/concfg/CMakeLists.txt).
+            // --features standalone`, and on i386 RUSTFLAGS
+            // `-C no-prepopulate-passes` (win32ss/user/winsrv/concfg/CMakeLists.txt).
             "concfg_rust" => {
-                let flags = i386.then_some("-C target-feature=-sse,-sse2 -C no-prepopulate-passes");
+                let flags = i386.then_some("-C no-prepopulate-passes");
                 let stem = self.arch.rust_user_target;
                 self.build_rust_crate_as("concfg-rust", &["standalone"], true, stem, false, flags, true)
             }

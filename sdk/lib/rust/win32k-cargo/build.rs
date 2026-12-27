@@ -14,11 +14,8 @@
 //!   base   i386/amd64 `0x00010000`; arm64 `0x7FFB00000000`.
 //!
 //! The Rust body (`win32k-kernel-rust` → libwin32k_kernel_rust.a) builds with
-//! the STANDARD user-mode target via `.rust_user_target()` — i386
-//! `i686-pc-windows-gnu` + `RUSTFLAGS=-C target-feature=-sse,-sse2` — exactly
-//! the cmake custom_command's proven configuration (NOT the softfloat kernel
-//! json; switching targets would change codegen of the entire translated
-//! body). win32k has no C left (2026-12-12): its last residue, napi.h's syscall
+//! the STANDARD user-mode target via `.rust_user_target()`, as
+//! the cmake custom_command did. win32k has no C left (2026-12-12): its last residue, napi.h's syscall
 //! tables and gendib's DIB routines, is generated Rust (`tools/codegen w32k-napi`,
 //! `tools/codegen gendib`). Only i386's dib/floatobj asm remains, assembled here.
 //!
@@ -26,7 +23,7 @@
 //! reuses are all dropped: libpseh.a + liblibcntpr.a (win32k references nothing
 //! from pseh; the libcntpr C-variadic floor is compiled in-cargo via
 //! c_from_compile_db), and now libcntpr_rust.a (→ `.rust_lib("cnt-rust-lib")`),
-//! libmemcmp.a (→ compiler-builtins-mem via build-std) and libchkstk.a (→
+//! libmemcmp.a (→ reactos-link's memcmp fallback) and libchkstk.a (→
 //! clang_rt.builtins) — the classpnp-cargo fully-cargo-native CRT pattern. The
 //! version resource is the
 //! checked-in per-arch `data/win32k-<arch>.rc.res` (byte-identical to cmake's
