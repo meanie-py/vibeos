@@ -360,6 +360,7 @@ unsafe extern "system" fn IDirectSoundBufferImpl_GetCurrentPosition(
     if !(*This).hwbuf.is_null() {
         hres = IDsDriverBuffer_GetPosition((*This).hwbuf as *mut IDsDriverBuffer, playpos, writepos);
         if hres != DS_OK as HRESULT {
+            RtlReleaseResource(core::ptr::addr_of_mut!((*This).lock));
             WARN!("IDsDriverBuffer_GetPosition failed\n");
             return hres;
         }

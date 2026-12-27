@@ -1141,7 +1141,6 @@ pub unsafe extern "system" fn ReconcileThisDatabaseWithMasterWorker(Parameter: *
 
                     Status = AddRemoteDatabaseEntry(DatabaseHandle, DatabaseEntry);
                     if !NT_SUCCESS(Status) {
-                        FreePool(DatabaseEntry as *mut core::ffi::c_void);
                         break 'free_unique_id;
                     }
 
