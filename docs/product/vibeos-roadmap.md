@@ -2565,7 +2565,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   its own route today).
   **Done when:** a default route set, read back and deleted through iphlpapi behaves as on Windows 11, `route add` works,
   and DHCP and a fixed address both still reach the network.
-- **TCP and IP options of a socket have no effect (OPEN, 2026-12-26, no owner).** `setsockopt` succeeds for TCP_NODELAY,
+- **TCP and IP options of a socket have no effect (OPEN, 2026-12-26, rpi-bringup).** `setsockopt` succeeds for TCP_NODELAY,
   SO_KEEPALIVE, IP_TTL, IP_DONTFRAGMENT and IP_HDRINCL, but `wshtcpip` only queues them, sends the queue at `bind()`
   and ignores the answer. netstack acknowledges them without applying them. A browser or another Winsock
   program gets no error; it only runs without the option. Sending them also needs write access to `\Device\Tcp`,
@@ -3444,23 +3444,63 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   is the banked ZwAllocateVirtualMemory failure at line 613 on amd64 and arm64.
   **Owner:** none. **Plan:** this entry. **Next:** charge page-table pages in `ARM3/commit.rs` when a range is reserved. **Done when:** ZwAllocateVirtualMemory line 613 passes on amd64 and arm64.
 
-- **TCP downloads get one packet per round trip. OPEN** (2026-12-25). Every netstack driver sets
-  `max_burst_size = Some(1)` (`device.rs`, `e1000.rs`, `gem.rs`, `genet.rs`, `ndisphy.rs`), and smoltcp
-  then announces a window of one segment (`iface/packet.rs`), so the other side sends one packet of
-  about 1,460 bytes per round trip. httpsget's 2.4 MB takes about 26 s on arm64 under TCG (about
-  92 KB/s; `20261225-165140-jVFSaF` and the runs before it); a server 50 ms away would give about
-  29 KB/s whatever the CPU. Each connection's receive buffer is 8,192 bytes (`tditrans.rs`, about five
-  full packets) and virtio has 16 receive buffers, so a larger window has to be sized per driver:
-  four connections of five packets each could already overrun virtio.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** measure before and after with the same
-  server and a set delay of 50 ms between the guest and QEMU's network (QEMU's user network answers
-  the guest's TCP itself, so a slow server on the host would not show it; say which kind of delay and
-  in which direction), on amd64 under WHPX and arm64 under TCG; check the receive buffers of all five
-  drivers; try a larger window on virtio and e1000. **Done when:** each driver announces a window
-  sized by its receive buffers; several connections at once lose no packets on amd64 and arm64;
-  downloads are measurably faster with a delay of 50 ms between the guest and QEMU's network; and
-  httpsget's 2.4 MB takes at most 9 s over http and https on arm64 under TCG (about 270 KB/s, three
-  times today), in 5 boots, every byte checked, no failed round.
+- **TCP downloads get one packet per round trip. FIXED** (2026-12-27; "netstack: announce a TCP window
+  sized by the receive buffers", "netstack: acknowledge received TCP data at once", "netstack: the worker
+  runs above ordinary programs", "afd: a send larger than the send window sends all of it"). httpsget,
+  2.4 MB, medians, every byte checked, no segment sent twice in any capture:
+  - arm64 under TCG, no delay: http 26.5 s before, 2.0 s now; https 26.6 s before, 2.9 s now.
+  - 50 ms added by QEMU's filter-buffer in both directions, http: amd64 (e1000) 86 s before, 3.2 s now;
+    arm64 (virtio) 85 s before, 14.2 s now. Four downloads at once: 86 and 85 s before, 11 and 29 s now.
+  - Uploads: before, one stopped after 8 KB. Now 0.5 s on amd64 and 0.7 s on arm64, with the delay 2.1 and 7.1 s.
+  A connection's two buffers take at most 128 KB (16 KB before), 200 connections 2.5 to 2.8 MB (3.2 MB
+  before; both computed). Runs: `20261227-013416-dTqfqN` (amd64, delay; its net suite failed on a virtio
+  queue of 256, now 64), `20261227-014542-e1YKz5`, `20261227-015645-pNfDLa`, `20261227-020239-NgJyjh`,
+  `20261227-024443-pJxmOj`, `20261227-025112-0I7bKF`, `20261227-023942-o67UI2` (arm64, delay); before:
+  `20261227-004025-a5DYCJ`, `20261227-020942-FqZycP`. In a sixth arm64 boot, `20261227-024708-Hc45bY`,
+  three downloads got no answer: QEMU acknowledged their requests, and the server in WSL never saw them.
+  **Owner:** rpi-bringup.
+
+- **The end of a TCP connection. FIXED** (2026-12-27; "netstack: recv learns that the peer has closed",
+  "netstack: a closed connection still delivers what was sent", "netstack, afd: SO_LINGER with zero resets
+  the connection"). A program that read until the connection closed waited for ever, and closing a
+  connection could drop the last bytes sent (99,749 of 100,000 arrived, `20261227-040754-1G2xa3`). The
+  payload sendorder tests both, against the answers of Windows 11 (`20261227-072439-tyK2yL`); green on amd64
+  in `20261227-072937-ZcyxbG`.
+  **Owner:** rpi-bringup.
+
+- **A program that exits right after sending can lose its last 8 KB. OPEN** (2026-12-27, read in the code).
+  AFD holds up to 8 KB that netstack has not taken yet, and `AfdCloseSocket` cancels that send. closesocket
+  waits for it, so only a program that ends without closing is affected, and only while the peer reads slowly.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** a sendorder case whose reader is slow; measure
+  Windows 11. **Done when:** it gets every byte Windows 11 delivers.
+
+- **From about the seventh download at once, a connection gets a 4 KB window. OPEN** (2026-12-27). The first
+  ones take a third of what is left each. With a 50 ms round trip twelve downloads took 85 s on e1000 while
+  most of its 256 buffers were free, though one of the first was done in 9 s (`20261227-055726-vQa2H4`);
+  without delay they take 10.5 s. The old driver needed longer than that for one.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** a minimum that depends on the ring. **Done when:**
+  twelve at once with 50 ms take half as long on e1000, and no segment is sent twice.
+
+- **virtio-net holds 64 received frames; QEMU's queue takes 256. OPEN** (2026-12-27). So a connection's
+  window on virtio is at most 23 KB, against 64 KB on e1000, and a download with a 50 ms round trip takes
+  14 s instead of 3. With 256 the kernel stack overflowed in netstack's self-test (BUGCHECK 0x50,
+  `20261227-013416-dTqfqN`): virtio-drivers 0.13 keeps the queue's shadow descriptors in an array by value and
+  builds it on the stack.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** put the array on the heap in the crate (and offer
+  that upstream). **Done when:** virtio has 256 receive buffers and the net suite passes on amd64 and arm64.
+
+- **Connections that programs in vibeos accept have 2 KB buffers. OPEN** (2026-12-27, read in the code, not
+  measured). `SHADOW_BUF` in netstack's `tditrans.rs`: a server running in vibeos sends and receives at most
+  2 KB per round trip. The buffers exist for every place in the backlog, so they can't simply be larger.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** measure a download from httpd in the guest with
+  50 ms. **Done when:** an accepted connection gets buffers like one that connects.
+
+- **The first https download after a boot pauses 4 to 9 s. OPEN** (2026-12-27). On the wire the TLS handshake
+  is finished and the guest sends nothing for that long before its request (httpsget, amd64 and arm64, every
+  boot, e.g. `20261226-224444-wVrOlJ`); later rounds don't pause.
+  **Owner:** none. **Plan:** this entry. **Next:** see where the thread is in that time (wininet's
+  certificate check in crypt32 is the first suspect, not shown). **Done when:** the cause is known and the first
+  https request goes out within a second.
 
 - **Windows-host QEMU launch fails all three attempts: conformance `L:no-guest-serial`, smoke
   `LAUNCH_FAIL` (FLAKE, host side, partly fixed 2026-10-11).** About 4% of conformance rounds
