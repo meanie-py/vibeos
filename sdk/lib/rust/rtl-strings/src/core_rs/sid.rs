@@ -77,19 +77,12 @@ pub fn equal_prefix(
     subs1[..n] == subs2[..n]
 }
 
-/// `RtlConvertSidToUnicodeString` text builder — the exact genuine
-/// `swprintf` chain into the WCHAR Buffer[256]:
+/// The text of a SID, as Windows 11 writes it: `S-1-`, the identifier authority in decimal, or from 2^32
+/// on as `0x` with capital digits and no leading zeros, then `-` and each sub-authority in decimal.
 ///
-/// ```text
-/// "S-1-"
-/// IdentifierAuthority[0]==0 && [1]==0  → "%lu"   of
-///     (V[2]<<24 | V[3]<<16 | V[4]<<8 | V[5])   (u32, no pad)
-/// else                                 → "0x%02hx"×6  (lowercase)
-/// for each subauthority                → "-%u"  (u32, no pad)
-/// ```
+/// The C differs for the large authorities: `0x` and all twelve digits in small letters.
 ///
-/// Returns the count of u16 written (NOT incl NUL) = the genuine
-/// `wcs - Buffer`. `out` must hold ≥ 256 (genuine stack buffer).
+/// Returns the number of u16 written, without a terminator. `out` must hold 256.
 pub fn convert_text(auth: &[u8; 6], subs: &[u32], out: &mut [u16]) -> usize {
     let mut n = 0usize;
     let put = |out: &mut [u16], n: &mut usize, b: u8| {
@@ -109,9 +102,9 @@ pub fn convert_text(auth: &[u8; 6], subs: &[u32], out: &mut [u16]) -> usize {
     } else {
         put(out, &mut n, b'0');
         put(out, &mut n, b'x');
-        for &a in auth.iter() {
-            put(out, &mut n, hex_lc(a >> 4));
-            put(out, &mut n, hex_lc(a & 0xF));
+        let nibbles = auth.iter().flat_map(|&a| [a >> 4, a & 0xF]);
+        for nibble in nibbles.skip_while(|&x| x == 0) {
+            put(out, &mut n, b"0123456789ABCDEF"[nibble as usize]);
         }
     }
 
@@ -120,15 +113,6 @@ pub fn convert_text(auth: &[u8; 6], subs: &[u32], out: &mut [u16]) -> usize {
         write_u32_dec(out, &mut n, s);
     }
     n
-}
-
-#[inline]
-fn hex_lc(nib: u8) -> u8 {
-    if nib < 10 {
-        b'0' + nib
-    } else {
-        b'a' + (nib - 10)
-    }
 }
 
 fn write_u32_dec(out: &mut [u16], n: &mut usize, v: u32) {
