@@ -345,12 +345,16 @@ pub unsafe extern "system" fn CsrDestroyProcess(Cid: *mut _CLIENT_ID, _ExitStatu
         return STATUS_THREAD_IS_TERMINATING;
     }
     (*CsrProcess).Flags |= CsrProcessTerminating;
-    let mut NextEntry = (*CsrProcess).ThreadList.Flink;
-    while NextEntry != core::ptr::addr_of_mut!((*CsrProcess).ThreadList) as PLIST_ENTRY {
+    CsrLockedReferenceProcess(CsrProcess);
+    // Back to the head after each thread: dropping its last reference lets go of the process lock, and
+    // other threads of the list can be freed meanwhile.
+    let ListHead = core::ptr::addr_of_mut!((*CsrProcess).ThreadList) as PLIST_ENTRY;
+    let mut NextEntry = (*ListHead).Flink;
+    while NextEntry != ListHead {
         let CsrThread =
             ((NextEntry as usize) - core::mem::offset_of!(CSR_THREAD, Link)) as PCSR_THREAD;
-        NextEntry = (*NextEntry).Flink;
         if ((*CsrThread).Flags & CsrThreadTerminated) != 0 {
+            NextEntry = (*NextEntry).Flink;
             continue;
         }
         (*CsrThread).Flags |= CsrThreadTerminated;
@@ -367,8 +371,9 @@ pub unsafe extern "system" fn CsrDestroyProcess(Cid: *mut _CLIENT_ID, _ExitStatu
         }
         CsrReleaseWaitLock();
         CsrLockedDereferenceThread(CsrThread);
+        NextEntry = (*ListHead).Flink;
     }
-    CsrReleaseProcessLock();
+    CsrUnlockProcess(CsrProcess);
     STATUS_SUCCESS
 }
 

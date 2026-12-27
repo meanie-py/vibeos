@@ -1,0 +1,21 @@
+# zlib-rust: zlib-rs with zlib's C names, as a static library for the modules that are still C
+# (libpng.dll, libtiff.dll) and so have no Rust body to carry the crate. A module with a body
+# depends on libz-rs-sys itself: two Rust libraries in one binary are two of everything
+# (docs/engineering/one-rust-graph-plan.md).
+[package]
+name = "zlib-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[lib]
+name = "zlib_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+# c-allocator: a z_stream without zalloc gets memory from the module's malloc, as with the C.
+libz-rs-sys = { version = "0.6.10", default-features = false, features = ["export-symbols", "c-allocator"] }
+panic-common = { path = "../panic-common", features = ["user"] }
+# libz-rs-sys links `alloc`, which wants a global allocator; zlib-rs itself uses malloc.
+process-heap-rust = { path = "../process-heap-rust" }

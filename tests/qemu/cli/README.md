@@ -102,7 +102,9 @@ provenance stamp.
   what differs (i386: a usable build in 3.5 minutes, against 110 cold). It only starts a build
   that is not there. It refuses, with the reason, when this arch already has outputs here, no
   snapshot is published, the snapshot's commit is not an ancestor of HEAD, or the toolchain
-  differs. After merging master, build warm: seeding again costs 10 to 20 minutes an arch.
+  differs. After a Rust toolchain bump one command is enough, i386 first: output that only another
+  stable rustc made can't be used again, so the seed removes it, for every arch, and says so. It
+  stops if a build is running in one of them. After merging master, build warm: seeding again costs 10 to 20 minutes an arch.
   It is worth that where a tree's build output has grown by tens of GB that no other tree
   shares. With nothing running in the tree, delete `build-i386`, `build-amd64`, `build-arm64`
   and `sdk/lib/rust/target` (keep `.cache` and `.responses`), then seed i386 first.

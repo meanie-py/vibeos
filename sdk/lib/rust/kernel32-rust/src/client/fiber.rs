@@ -138,6 +138,8 @@ pub unsafe extern "system" fn ConvertThreadToFiberEx(
     /* Associate the fiber to the current thread */
     (*Teb).NtTib.__bindgen_anon_1.FiberData = Fiber as LPVOID;
     (*Teb).HasFiberData = TRUE as BOOLEAN;
+    /* From here the stack belongs to the fiber; ExitThread asks for its release itself */
+    (*Teb).FreeStackOnTermination = 0;
 
     /* Return opaque fiber data */
     return Fiber as LPVOID;

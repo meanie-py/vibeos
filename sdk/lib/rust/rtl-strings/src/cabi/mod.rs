@@ -10674,6 +10674,7 @@ mod path_wave {
 
                         if HaveRelative == 0 {
                             (*RelativeName).ContainingDirectory = (*CurrentDirectory).Handle;
+                            RtlReleasePebLock();
                             return Status;
                         }
 

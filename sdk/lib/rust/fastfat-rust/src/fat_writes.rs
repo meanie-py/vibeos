@@ -16,6 +16,7 @@ use crate::fsctrl::{FatAddMcbEntry, FatLookupMcbEntry, FatRemoveMcbEntry};
 use crate::types::VCB;
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use ntkrnl_sys::base::STATUS_INSUFFICIENT_RESOURCES;
 use ntkrnl_sys::ddk::CcSetDirtyPinnedData;
 use ntkrnl_sys::ddk::{
     ExAcquireFastMutex, ExReleaseFastMutex, KeInitializeEvent, KeSetEvent, KeWaitForSingleObject,
@@ -87,7 +88,14 @@ pub(crate) unsafe fn changed(vcb: *mut VCB, first: u32, last: u32, bcbs: &[[*mut
     let sector = 1u32 << (*vcb).AllocationSupport.LogOfBytesPerSector;
     let start = first & !(sector - 1);
     let length = (last & !(sector - 1)) + sector - start;
-    add(vcb, start, length);
+    // On this list it doesn't raise (add_to_list): a change that is made can't be taken back.
+    FatAddMcbEntry(
+        vcb,
+        &raw mut (*vcb).DirtyFatMcb,
+        start,
+        start.into(),
+        length,
+    );
     // The list first: a write of a dirty page that finds nothing on it cleans the page.
     for bcb in bcbs.iter().map(|b| b[0]).take_while(|b| !b.is_null()) {
         CcSetDirtyPinnedData(bcb, core::ptr::null_mut());
@@ -102,23 +110,21 @@ fn list_incomplete() {
     }
 }
 
-/// Puts sectors on the list. It must not raise: neither a change that is made nor a write that is
-/// over can be taken back.
-unsafe fn add(vcb: *mut VCB, start: u32, length: u32) {
-    let caught = crate::seh::try_except(
+/// Changes the list, and does without it if there is no memory for that.
+unsafe fn change_list(change: impl FnOnce()) {
+    if crate::seh::try_except(
         &mut (),
-        |_| {
-            FatAddMcbEntry(
-                vcb,
-                &raw mut (*vcb).DirtyFatMcb,
-                start,
-                start as i64,
-                length,
-            );
+        |_| change(),
+        |_, pointers| {
+            if crate::seh::exception_code(pointers) as i32 == STATUS_INSUFFICIENT_RESOURCES {
+                crate::seh::EXCEPTION_EXECUTE_HANDLER
+            } else {
+                crate::seh::EXCEPTION_CONTINUE_SEARCH
+            }
         },
-        |_, _| crate::seh::EXCEPTION_EXECUTE_HANDLER,
-    );
-    if caught.is_err() {
+    )
+    .is_err()
+    {
         list_incomplete();
     }
 }
@@ -133,20 +139,25 @@ unsafe fn listed(vcb: *mut VCB, start: u32, length: u32) -> bool {
         && run >= length
 }
 
-/// `FsRtlAddLargeMcbEntry` on the list, for FatAddMcbEntry. An MCB reports success even if it had no
-/// memory for the entry, and has then lost the neighbours it wanted to join with it. So look, and
+/// `FsRtlAddLargeMcbEntry` on the list, for FatAddMcbEntry. Without memory it raises, or in other
+/// kernels reports success and has lost the neighbours it wanted to join with the entry. So look, and
 /// under the lock, or a write could take the sectors before the look.
+///
+/// It is no failure for the caller, which may be backing out of a change: every sector counts as
+/// dirty then.
 pub(crate) unsafe fn add_to_list(vcb: *mut VCB, sector: u32, count: u32) -> u8 {
-    let mut result = 0;
+    let mut result = 1;
     let p_result = &raw mut result;
     let shift = (*vcb).AllocationSupport.LogOfBytesPerSector;
     locked(|| {
-        *p_result = FsRtlAddLargeMcbEntry(
-            &raw mut (*vcb).DirtyFatMcb,
-            sector.into(),
-            sector.into(),
-            count.into(),
-        );
+        change_list(|| {
+            *p_result = FsRtlAddLargeMcbEntry(
+                &raw mut (*vcb).DirtyFatMcb,
+                sector.into(),
+                sector.into(),
+                count.into(),
+            );
+        });
         if !listed(vcb, sector << shift, count << shift) {
             list_incomplete();
         }
@@ -214,11 +225,13 @@ pub(crate) unsafe fn begin(write: *mut FatWrite, vcb: *mut VCB, start: u32, coun
             at = run_end;
         }
         if let Some(first) = first {
-            // The write is on the list of writes only after this, in case it raises. A run that goes
-            // on behind the range is split, and its rest needs memory.
+            // A run that goes on behind the range is split, and its rest needs memory. Without it the
+            // sectors stay on the list, and whole FAT pages are written from then on.
             let sector = 1u32 << (*vcb).AllocationSupport.LogOfBytesPerSector;
             let goes_on = listed(vcb, last_end, sector);
-            FatRemoveMcbEntry(vcb, &raw mut (*vcb).DirtyFatMcb, first, last_end - first);
+            change_list(|| {
+                FatRemoveMcbEntry(vcb, &raw mut (*vcb).DirtyFatMcb, first, last_end - first)
+            });
             if goes_on && !listed(vcb, last_end, sector) {
                 list_incomplete();
             }
@@ -234,7 +247,14 @@ pub(crate) unsafe fn begin(write: *mut FatWrite, vcb: *mut VCB, start: u32, coun
 pub(crate) unsafe fn finish(write: *mut FatWrite, status: NTSTATUS) {
     let vcb = (*write).vcb;
     if status < 0 {
-        add(vcb, (*write).start, (*write).length);
+        let (start, length) = ((*write).start, (*write).length);
+        FatAddMcbEntry(
+            vcb,
+            &raw mut (*vcb).DirtyFatMcb,
+            start,
+            start.into(),
+            length,
+        );
     }
     locked(|| {
         let mut link = &raw mut WRITES;

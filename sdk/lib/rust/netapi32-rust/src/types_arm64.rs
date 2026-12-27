@@ -3709,7 +3709,7 @@ pub type LPUSER_OTHER_INFO = *mut _USER_OTHER_INFO;
 #[repr(C)]
 pub struct _AT_ENUM {
     pub JobId: DWORD,
-    pub JobTime: DWORD,
+    pub JobTime: DWORD_PTR,
     pub DaysOfMonth: DWORD,
     pub DaysOfWeek: UCHAR,
     pub Flags: UCHAR,
@@ -3720,7 +3720,7 @@ pub type PAT_ENUM = *mut _AT_ENUM;
 pub type LPAT_ENUM = *mut _AT_ENUM;
 #[repr(C)]
 pub struct _AT_INFO {
-    pub JobTime: DWORD,
+    pub JobTime: DWORD_PTR,
     pub DaysOfMonth: DWORD,
     pub DaysOfWeek: UCHAR,
     pub Flags: UCHAR,

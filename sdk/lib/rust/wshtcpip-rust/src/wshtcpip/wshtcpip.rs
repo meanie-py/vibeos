@@ -499,7 +499,7 @@ pub unsafe extern "system" fn WSHNotify(
         }
 
         WSH_NOTIFY_BIND => {
-            Status = openTcpFile(core::ptr::addr_of_mut!(TcpCC), FILE_READ_DATA);
+            Status = openTcpFile(core::ptr::addr_of_mut!(TcpCC), TCP_FILE_QUERY);
             if Status != STATUS_SUCCESS {
                 return WSAEINVAL as INT;
             }

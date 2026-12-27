@@ -41,6 +41,10 @@ macro_rules! w {
     }};
 }
 
+// xdk/iotypes.h
+const FSCTL_SET_COMPRESSION: u32 = 0x0009C040; // CTL_CODE(FILE_DEVICE_FILE_SYSTEM, 16, METHOD_BUFFERED, FILE_READ_DATA | FILE_WRITE_DATA)
+const FSCTL_MARK_AS_SYSTEM_HIVE: u32 = 0x0009004F; // CTL_CODE(FILE_DEVICE_FILE_SYSTEM, 19, METHOD_NEITHER, FILE_ANY_ACCESS)
+
 // TAG constants (from sdk/lib/cmlib/cmlib.h). C uses big-endian char literals;
 // 'vHMC' → bytes 'C','M','H','v' in memory → little-endian u32.
 const TAG_CMHIVE: u32 = u32::from_le_bytes(*b"CMHv");
@@ -529,7 +533,7 @@ pub unsafe extern "system" fn CmpOpenHiveFiles(
             None,
             core::ptr::null_mut(),
             &mut IoStatusBlock,
-            0x0009C0C8,
+            FSCTL_MARK_AS_SYSTEM_HIVE,
             core::ptr::null_mut(),
             0,
             core::ptr::null_mut(),
@@ -569,7 +573,7 @@ pub unsafe extern "system" fn CmpOpenHiveFiles(
         None,
         core::ptr::null_mut(),
         &mut IoStatusBlock,
-        0x0009C040,
+        FSCTL_SET_COMPRESSION,
         &mut CompressionState as *mut u16 as *mut core::ffi::c_void,
         core::mem::size_of::<u16>() as u32,
         core::ptr::null_mut(),
@@ -683,7 +687,7 @@ pub unsafe extern "system" fn CmpOpenHiveFiles(
             None,
             core::ptr::null_mut(),
             &mut IoStatusBlock,
-            0x0009C0C8,
+            FSCTL_MARK_AS_SYSTEM_HIVE,
             core::ptr::null_mut(),
             0,
             core::ptr::null_mut(),
@@ -718,7 +722,7 @@ pub unsafe extern "system" fn CmpOpenHiveFiles(
             None,
             core::ptr::null_mut(),
             &mut IoStatusBlock,
-            0x0009C040,
+            FSCTL_SET_COMPRESSION,
             &mut CompressionState as *mut u16 as *mut core::ffi::c_void,
             core::mem::size_of::<u16>() as u32,
             core::ptr::null_mut(),

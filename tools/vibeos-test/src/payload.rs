@@ -182,10 +182,11 @@ struct Observer<'a> {
     taken: usize,
     samples: usize,
     driven: bool,
+    late: bool,
 }
 impl Observer<'_> {
     fn output(&mut self, h: &mut dyn Host, text: &str) -> Result<()> {
-        self.taken = take_shots(h, self.args, text, self.taken)?;
+        self.taken = take_shots(h, self.args, text, self.taken, self.late)?;
         // `drive_on`: a payload that needs real device input prints `marker` when it is ready
         // for it, and gets `steps` once.
         let on = &self.args["drive_on"];
@@ -290,28 +291,56 @@ fn drain(h: &mut dyn Host, a: &Value, mut observer: Option<&mut Observer<'_>>) -
     };
     Ok(json!({"output":out,"reason":reason}))
 }
-fn take_shots(h: &mut dyn Host, a: &Value, text: &str, mut taken: usize) -> Result<usize> {
-    let prefix = s(a, "prefix");
+/// The file stem of each picture `text` asks for, in order: `shot-01-<name>`.
+pub(crate) fn shot_names(prefix: &str, text: &str) -> Result<Vec<String>> {
     if prefix.is_empty() {
-        return Ok(taken);
+        return Ok(Vec::new());
     }
     let re = regex::Regex::new(&format!(
         r"{}([A-Za-z0-9_.\-]+)\r?\n",
         regex::escape(prefix)
     ))?;
-    for cap in re.captures_iter(text).skip(taken) {
+    let names = re.captures_iter(text).enumerate();
+    Ok(names
+        .map(|(i, cap)| format!("shot-{:02}-{}", i + 1, &cap[1]))
+        .collect())
+}
+/// `late`: the lines came while the harness still waited for the boot. The VM takes those pictures
+/// during its settle (vm.rs `settle_with_shots`), so they lie here already. One that doesn't is
+/// taken now, up to 30 s late, and its name says so: a dialog that had closed by then was filed as
+/// a window-order bug (fontsel on arm64, 2026-12-05).
+fn take_shots(
+    h: &mut dyn Host,
+    a: &Value,
+    text: &str,
+    mut taken: usize,
+    late: bool,
+) -> Result<usize> {
+    for name in shot_names(s(a, "prefix"), text)?.into_iter().skip(taken) {
         taken += 1;
-        let name = &cap[1];
-        let ppm = Path::new(s(a, "artifact_dir")).join(format!("shot-{taken:02}-{name}.ppm"));
+        let mut ppm = Path::new(s(a, "artifact_dir")).join(format!("{name}.ppm"));
+        let on_time = !late || ppm.is_file();
+        if !on_time {
+            ppm = ppm.with_file_name(format!("{name}-late.ppm"));
+        }
         let png = ppm.with_extension("png");
         let capture = (|| -> Result<()> {
-            shot(h, &ppm)?;
+            if !ppm.is_file() {
+                shot(h, &ppm)?;
+            }
             crate::screenshot::convert(&ppm, &png)?;
             fs::remove_file(&ppm)?;
             Ok(())
         })();
         match capture {
-            Ok(()) => say(h, format!("[payload] screenshot {}", png.display()))?,
+            Ok(()) if on_time => say(h, format!("[payload] screenshot {}", png.display()))?,
+            Ok(()) => say(
+                h,
+                format!(
+                    "[payload] screenshot {} is LATE: the guest asked during the boot wait, so it may show something else",
+                    png.display()
+                ),
+            )?,
             Err(e) => say(h, format!("[payload] screenshot {name} FAILED: {e}"))?,
         }
     }
@@ -408,8 +437,10 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
         taken: 0,
         samples: 0,
         driven: false,
+        late: true,
     };
     observer.output(h, &out)?;
+    observer.late = false;
     // `progress_stall_secs` arms the progress watchdog in `drain`; the progress line defaults
     // to the launch marker's tag ("[APPSTORM] " for "[APPSTORM] done").
     let stall = number(t, "progress_stall_secs", 0.)?;
@@ -489,6 +520,30 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     if t["kmtests_must_pass"].as_bool() == Some(true) {
         if let Some(problem) = kmtest_problem(&out) {
             return Err(assertion(format!("--payload {name}: {problem}")));
+        }
+    }
+    if t["conformance_table"].as_bool() == Some(true) {
+        // One table per machine, whatever the firmware ("amd64-uefi"). An arch without one is not graded.
+        let table = root
+            .join("tools/conformance-baseline")
+            .join(arch.split('-').next().unwrap_or(arch))
+            .join(format!("{name}.txt"));
+        if table.is_file() {
+            let text = std::fs::read_to_string(&table)
+                .map_err(|e| Error::new(format!("{}: {e}", table.display())))?;
+            let (report, worse) = grade_table(&text, &out)?;
+            say(
+                h,
+                format!("\n[payload] {name} table ({}):\n{report}", table.display()),
+            )?;
+            if !worse.is_empty() {
+                return Err(assertion(format!(
+                    "--payload {name}: {} result(s) worse than {}:\n  {}",
+                    worse.len(),
+                    table.display(),
+                    worse.join("\n  ")
+                )));
+            }
         }
     }
     let ratchet = root
@@ -651,6 +706,67 @@ fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
         }
     );
     (report, regressions)
+}
+/// A payload with `conformance_table: true` is graded check by check against
+/// `tools/conformance-baseline/<arch>/<name>.txt`: a failed check the table doesn't have, fewer
+/// passed checks, or a subtest that no longer finishes is worse. A list cut down with
+/// `gen_suites.py --only` runs few suites, so a missing row counts only if its suite was run whole;
+/// the report says how many rows had no run. A row named by a `# setup: <suite> <subtest>: <reason>`
+/// line fails because of how the sweep is set up, not because of the system; it is reported, never
+/// worse. Returns (report, what is worse).
+fn grade_table(table: &str, out: &str) -> Result<(String, Vec<String>)> {
+    let (results, _) = crate::conformance::parse_apitest(out)?;
+    let base = crate::conformance::load_baseline_text(table)?;
+    let whole: std::collections::BTreeSet<&str> = out
+        .lines()
+        .filter_map(|l| {
+            l.split_once("[APITEST-SWEEP] suite ")?
+                .1
+                .split_whitespace()
+                .next()
+        })
+        .collect();
+    let setup: Vec<&str> = table
+        .lines()
+        .filter_map(|l| Some(l.strip_prefix("# setup: ")?.split_once(": ")?.0))
+        .collect();
+    let (mut worse, mut not_run) = (Vec::new(), 0);
+    for line in crate::conformance::compare(&results, &base, None)? {
+        let suite = line.split(' ').next().unwrap_or("");
+        if line.ends_with(") but never launched") && !whole.contains(suite) {
+            not_run += 1;
+        } else if !setup
+            .iter()
+            .any(|row| line.strip_prefix(row).is_some_and(|l| l.starts_with(':')))
+        {
+            worse.push(line);
+        }
+    }
+    let rows = base.as_object().map_or(0, |m| m.len());
+    let new = results
+        .iter()
+        .filter(|r| base.get(&r.name).is_none())
+        .count();
+    let better: Vec<&str> = results
+        .iter()
+        .filter(|r| {
+            let b = &base[r.name.as_str()];
+            let bad = |s: Option<&str>| crate::conformance::is_bad(s);
+            !b.is_null()
+                && !bad(r.status.as_deref())
+                && (bad(b["status"].as_str())
+                    || b["fail"].as_i64().is_some_and(|f| (r.fail as i64) < f))
+        })
+        .map(|r| r.name.as_str())
+        .collect();
+    let report = format!(
+        "  {} of {rows} row(s) ran, {} worse, {not_run} not in this run, {new} not in the table, {} not judged (setup); better (if a fix did it, write it down): {}",
+        results.len() - new,
+        worse.len(),
+        setup.len(),
+        if better.is_empty() { "none".to_string() } else { better.join(", ") }
+    );
+    Ok((report, worse))
 }
 /// The sweep's subtests that died: `[APITEST-SWEEP] exit <suite> <subtest> code=N` with no
 /// `<subtest>: N tests executed (...)` line from that subtest. The exit code can't say it: a
@@ -1358,7 +1474,8 @@ pub fn dispatch(root: &Path, r: &Value, h: &mut dyn Host) -> Result<Value> {
             h,
             a,
             s(a, "output"),
-            a["taken"].as_u64().unwrap_or(0) as usize
+            a["taken"].as_u64().unwrap_or(0) as usize,
+            a["late"] == true
         )?)),
         "payload_sample" => Ok(json!(sample_silence(
             h,
@@ -1635,6 +1752,52 @@ mod tests {
         assert_eq!(grade_ratchet("shell tray", twice, "[APPSTORM] ").1.len(), 1);
     }
     #[test]
+    fn a_table_fails_on_a_new_failed_check_and_on_a_lost_subtest() {
+        let table = "# notes\nu.exe a FAIL-EXIT pass=8 fail=2 skip=0 exit=2\n    assert a.c:1\n    assert a.c:2\n\
+                     u.exe b OK pass=3 fail=0 skip=0 exit=0\nv.exe c OK pass=1 fail=0 skip=0 exit=0\n";
+        let run = |lines: &str, b: &str| {
+            format!(
+                "[APITEST-SWEEP] suite u.exe subtests=2\n[APITEST-SWEEP] launch u.exe a\n{lines}\
+                 [APITEST-SWEEP] exit u.exe a code=1\n{b}[APITEST-SWEEP] done total=1 launched=1\n"
+            )
+        };
+        let b = "[APITEST-SWEEP] launch u.exe b\n[APITEST:u.exe b] b: 3 tests executed (0 marked as todo, 0 failures), 0 skipped.\n\
+                 [APITEST-SWEEP] exit u.exe b code=0\n";
+        let summary = |fail: u32| {
+            format!("[APITEST:u.exe a] a: 10 tests executed (0 marked as todo, {fail} failures), 0 skipped.\n")
+        };
+        let known = "[APITEST:u.exe a] a.c:1: Test failed: x\n";
+
+        // One failed check less. v.exe was not run at all: said, not failed.
+        let (report, worse) =
+            grade_table(table, &run(&format!("{known}{}", summary(1)), b)).unwrap();
+        assert!(worse.is_empty(), "{worse:?}");
+        assert!(
+            report.contains("1 not in this run") && report.contains("write it down): u.exe a"),
+            "{report}"
+        );
+
+        // As many failed checks as before, but another one.
+        let other = format!(
+            "{known}[APITEST:u.exe a] a.c:9: Test failed: y\n{}",
+            summary(2)
+        );
+        let (_, worse) = grade_table(table, &run(&other, b)).unwrap();
+        assert_eq!(worse, vec!["u.exe a: NEW failing assertion a.c:9"]);
+
+        // The same new failed check in a row that the setup breaks.
+        let marked = format!("# setup: u.exe a: writes to the CD\n{table}");
+        let (report, worse) = grade_table(&marked, &run(&other, b)).unwrap();
+        assert!(
+            worse.is_empty() && report.contains("1 not judged (setup)"),
+            "{worse:?} {report}"
+        );
+
+        // The suite ran whole, and one of its subtests is gone.
+        let (_, worse) = grade_table(table, &run(&format!("{known}{}", summary(1)), "")).unwrap();
+        assert_eq!(worse, vec!["u.exe b: in baseline (OK) but never launched"]);
+    }
+    #[test]
     fn a_subtest_that_dies_without_a_summary_needs_a_crash_row() {
         // 20261221-173631-CZJJP5: dialog overflowed its stack, exited 128, and the run passed.
         let out = "[APITEST:u.exe class] class: 930 tests executed (0 marked as todo, 26 failures), 2 skipped.\n\
@@ -1809,6 +1972,32 @@ mod tests {
         assert_eq!(events[0][1]["data"], json!({"axis":"y","value":-3}));
         assert_eq!(events[2][0]["data"], json!({"button":"left","down":false}));
         assert!(sent(&["[RAW] done\n"]).is_empty(), "never ready, never driven");
+    }
+    #[test]
+    fn a_picture_asked_for_during_the_boot_wait_is_named_late() {
+        let spec = json!({"test":{"launch_marker":"[X] done","launch_drain_secs":30.,"shot_prefix":"[X] shot "}});
+        let mut host = Script::new(1., &["[X] shot b\n", "[X] done\n"]);
+        let a = json!({"spec":spec,"arch":"arm64","name":"x","boot_output":"[X] shot a\n",
+                       "artifact_dir":"/nonexistent","callback_clock":true});
+        launch(Path::new("."), &mut host, &a).unwrap();
+        let shots = host
+            .calls
+            .iter()
+            .filter(|(op, _)| op == "payload_screendump");
+        let names: Vec<_> = shots
+            .map(|(_, a)| s(a, "path").rsplit('/').next().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, ["shot-01-a-late.ppm", "shot-02-b.ppm"]);
+
+        // Taken by the VM during its settle: it isn't taken again, and it isn't late.
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("shot-01-a.ppm"), b"P6\n1 1\n255\nabc").unwrap();
+        let mut host = Script::new(1., &["[X] done\n"]);
+        let mut a = a;
+        a["artifact_dir"] = json!(dir.path());
+        launch(Path::new("."), &mut host, &a).unwrap();
+        assert!(host.calls.iter().all(|(op, _)| op != "payload_screendump"));
+        assert!(dir.path().join("shot-01-a.png").is_file());
     }
     #[test]
     fn a_payload_that_stops_progressing_fails_fast_though_the_guest_keeps_talking() {

@@ -995,11 +995,6 @@ pub unsafe fn KeLowerIrql(new_irql: KIRQL) {
 }
 
 #[inline]
-pub unsafe fn KeQueryTickCount(tick_count: *mut i64) {
-    *tick_count = 0;
-}
-
-#[inline]
 pub fn NtCurrentProcess() -> PVOID {
     -1isize as PVOID
 }

@@ -1,0 +1,15 @@
+# libz-rs-sys (zlib-rs), the zlib our binaries ship, against the genuine vendor/zlib C on the host.
+# Each side reads what the other wrote; both read the same good, cut-off and damaged streams with
+# the same buffer sizes and must answer alike. The C is built with Z_PREFIX (z_deflate, ...).
+#   cargo test --release -p zlib-difftest
+[package]
+name = "zlib-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+libz-rs-sys = { version = "0.6.10", default-features = false, features = ["c-allocator"] }
+
+[build-dependencies]
+cc = "1"

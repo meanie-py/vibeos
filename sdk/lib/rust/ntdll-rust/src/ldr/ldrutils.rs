@@ -2,9 +2,10 @@
 // globals; reads/writes through `static mut` are expected and intentional.
 #![allow(static_mut_refs)]
 
-use ntdll_sys::nt::*;
-use core::mem::offset_of;
 use super::resources::{import_capacity, HeapBlock};
+use super::RtlGetProcessHeap;
+use core::mem::offset_of;
+use ntdll_sys::nt::*;
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -134,12 +135,6 @@ extern "system" {
 // C runtime — cdecl, NOT NTAPI.
 extern "C" {
     fn wcslen(s: *const WCHAR) -> usize;
-}
-
-/// `RtlGetProcessHeap` — FORCEINLINE in rtlfuncs.h (no exported symbol).
-#[inline(always)]
-unsafe fn RtlGetProcessHeap() -> PVOID {
-    (*NtCurrentPeb()).ProcessHeap
 }
 
 /// `RtlInitEmptyUnicodeString` — FORCEINLINE in rtlfuncs.h (no exported symbol).

@@ -491,8 +491,12 @@ pub unsafe extern "system" fn USBPORT_FindIrpInTable(
             ix = ix.wrapping_add(1);
         }
 
+        // Diverges from the C, which goes to the next table and then asks whether THAT one has
+        // a successor: it looks through a null pointer after the only table, and never searches
+        // the last one. Not finding the IRP is normal: a cancel can come just after the transfer
+        // was taken off the table to be completed.
         IrpTable = (*IrpTable).LinkNextTable as PUSBPORT_IRP_TABLE;
-        if (*IrpTable).LinkNextTable.is_null() {
+        if IrpTable.is_null() {
             break;
         }
     }
@@ -541,7 +545,9 @@ pub unsafe extern "system" fn USBPORT_CancelPendingTransferIrp(
     Endpoint = (*Transfer).Endpoint;
 
     FdoDevice = (*Endpoint).FdoDevice;
-    FdoExtension = (*DeviceObject).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
+    // Diverges from the C, which takes DeviceObject for the FDO. It is the root hub's PDO, where
+    // the request was sent; the lock is the FDO's.
+    FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
     IoReleaseCancelSpinLock((*Irp).CancelIrql);
 

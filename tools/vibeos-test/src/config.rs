@@ -899,6 +899,7 @@ fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig
             1000
         },
         desktop_settle_seconds: settle,
+        shot_prefixes: Vec::new(),
         hang_silence_seconds: silence,
         max_lifetime: number(&env, "VIBEOS_QEMU_MAX_LIFETIME", 1800)? as f64,
         env: env.clone(),
