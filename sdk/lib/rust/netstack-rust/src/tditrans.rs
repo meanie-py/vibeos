@@ -16,7 +16,7 @@ use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
 use smoltcp::iface::{Interface, SocketHandle, SocketSet};
 use smoltcp::phy::ChecksumCapabilities;
 use smoltcp::socket::{icmp, tcp, udp};
-use smoltcp::wire::{Icmpv4Packet, Icmpv4Repr, IpAddress, Ipv4Address};
+use smoltcp::wire::{Icmpv4Packet, Icmpv4Repr, IpAddress, IpEndpoint, Ipv4Address};
 
 use ntkrnl_sys::ddk::{
     IoAcquireCancelSpinLock, IoReleaseCancelSpinLock, IofCompleteRequest, KIRQL, NTSTATUS,
@@ -525,7 +525,33 @@ struct Conn {
     ended: bool,
     /// What had arrived and was not yet received at TIME-WAIT, whose end empties the socket.
     rest: Vec<u8>,
+    /// AFD asked for the connection to end, so closing it lets the data already sent arrive.
+    disconnected: bool,
 }
+
+/// A closed connection whose last data and FIN, or whose reset, are still on their way.
+struct Closing {
+    socket: SocketHandle,
+    /// The program ended with the connection open: it is reset once the peer has what was sent,
+    /// as on Windows 11.
+    reset: bool,
+    local_port: u16,
+    /// What the peer has not yet acknowledged, and when it stops being worth waiting for.
+    unsent: usize,
+    until_ms: i64,
+}
+
+/// How long a closed connection waits without progress. A peer may leave data unread for a long time,
+/// such as a paused download; one that has everything has only its own end to send.
+const fn closing_ms(unsent: usize) -> i64 {
+    if unsent > 0 { 600_000 } else { 60_000 }
+}
+/// Then for a reset to leave; also how long TIME-WAIT is kept, in case the last ACK was lost.
+const LAST_PACKET_MS: i64 = 1000;
+/// Each keeps its buffers, so peers that never answer must not pile up: past this many, the one
+/// with the least time left is reset for each new one: first those whose peer has everything, then the
+/// one longest without progress.
+const CLOSING_MAX: usize = 200;
 
 /// An in-flight ICMP echo IOCTL awaiting its reply (or timeout).
 struct PendingPing {
@@ -609,12 +635,17 @@ const _: () = {
     assert!(window_for(128, 46720) == 31146 && window_for(128, usize::MAX) == WINDOW_MIN);
 };
 
-/// The windows of all connections that can receive.
-fn windows_in_use(sockets: &SocketSet<'static>) -> usize {
+/// The windows of all connections that can receive. A closed one takes no more data: the first
+/// that comes after its own has arrived resets it.
+fn windows_in_use(sockets: &SocketSet<'static>, closing: &[Closing]) -> usize {
     sockets
         .iter()
-        .filter_map(|(_, s)| match s {
-            smoltcp::socket::Socket::Tcp(t) if t.is_active() => Some(t.recv_capacity()),
+        .filter_map(|(h, s)| match s {
+            smoltcp::socket::Socket::Tcp(t)
+                if t.is_active() && !closing.iter().any(|c| c.socket == h) =>
+            {
+                Some(t.recv_capacity())
+            }
             _ => None,
         })
         .sum()
@@ -734,6 +765,7 @@ pub struct TdiState {
     icmp: Option<SocketHandle>,
     icmp_seq: u16,
     pings: Vec<PendingPing>,
+    closing: Vec<Closing>,
 }
 
 impl TdiState {
@@ -746,6 +778,7 @@ impl TdiState {
             icmp: None,
             icmp_seq: 0,
             pings: Vec::new(),
+            closing: Vec::new(),
         }
     }
 
@@ -775,6 +808,7 @@ pub fn pump(
     }
     crate::watch::phase(crate::watch::Phase::Bridge, 0);
     bridge(sockets, state);
+    finish_closing(sockets, state);
     pump_icmp(sockets, state);
     publish_endpoints(iface, sockets, state);
 }
@@ -852,6 +886,7 @@ fn apply(
                 connected: false,
                 ended: false,
                 rest: Vec::new(),
+                disconnected: false,
             });
         }
         Cmd::SetEvent { addr_id, ev_type, handler, context } => {
@@ -873,7 +908,7 @@ fn apply(
         }
         Cmd::Connect { conn_id, ip, port, irp } => {
             // Fresh tcp socket for this connection.
-            let want = window_for(rx_frames, windows_in_use(sockets));
+            let want = window_for(rx_frames, windows_in_use(sockets, &state.closing));
             let Some((rx, tx)) = buffer(want).zip(buffer(want.max(TX_BUF_MIN))) else {
                 unsafe { complete(irp, STATUS_INSUFFICIENT_RESOURCES, 0) };
                 return;
@@ -893,6 +928,16 @@ fn apply(
                 .map(|a| a.local_port)
                 .unwrap_or(0);
             let local = if bound != 0 { bound } else { 50000u16.wrapping_add((conn_id & 0x3fff) as u16) };
+            // An older connection between the same two ends would take the new one's packets.
+            let peer = IpEndpoint::new(IpAddress::v4(ip[0], ip[1], ip[2], ip[3]), port);
+            state.closing.retain(|c| {
+                let same = c.local_port == local
+                    && sockets.get::<tcp::Socket>(c.socket).remote_endpoint() == Some(peer);
+                if same {
+                    sockets.remove(c.socket);
+                }
+                !same
+            });
             let r = sockets.get_mut::<tcp::Socket>(handle).connect(
                 iface.context(),
                 (IpAddress::v4(ip[0], ip[1], ip[2], ip[3]), port),
@@ -1015,6 +1060,7 @@ fn apply(
         }
         Cmd::Disconnect { conn_id, irp } => {
             if let Some(c) = state.conn(conn_id) {
+                c.disconnected = true;
                 if let Some(h) = c.handle {
                     sockets.get_mut::<tcp::Socket>(h).close();
                 }
@@ -1092,10 +1138,20 @@ fn apply(
         }
         Cmd::CloseConn { id } => {
             if let Some(pos) = state.conns.iter().position(|c| c.id == id) {
-                if let Some(h) = state.conns[pos].handle {
-                    sockets.remove(h);
+                let conn = state.conns.swap_remove(pos);
+                if let Some(h) = conn.handle {
+                    let s = sockets.get::<tcp::Socket>(h);
+                    let (local_port, unsent) =
+                        (s.local_endpoint().map_or(0, |e| e.port), s.send_queue());
+                    let until_ms = now().total_millis() + closing_ms(unsent);
+                    state.closing.push(Closing {
+                        socket: h,
+                        reset: !conn.disconnected,
+                        local_port,
+                        unsent,
+                        until_ms,
+                    });
                 }
-                state.conns.swap_remove(pos);
             }
         }
         Cmd::CloseAddr { id } => {
@@ -1334,8 +1390,8 @@ unsafe fn complete_ping_timeout(p: &PendingPing) {
     }
 }
 
-/// An ephemeral port (49152-65535) that no address object or listen backlog holds, starting
-/// from one derived from the address id so successive binds spread out.
+/// An ephemeral port (49152-65535) that no address object, listen backlog or closing connection
+/// holds, starting from one derived from the address id so successive binds spread out.
 fn ephemeral_port(state: &TdiState, id: u64) -> u16 {
     let base = (id & 0x3fff) as u16;
     (0..0x4000u16)
@@ -1343,6 +1399,7 @@ fn ephemeral_port(state: &TdiState, id: u64) -> u16 {
         .find(|&p| {
             !state.addrs.iter().any(|a| a.local_port == p)
                 && !state.listen_ports.iter().any(|lp| lp.port == p)
+                && !state.closing.iter().any(|c| c.local_port == p)
         })
         .unwrap_or(49152 + base)
 }
@@ -1801,6 +1858,64 @@ fn deliver_received(s: &mut tcp::Socket, c: &mut Conn) {
             unsafe { complete(irp, status, 0) };
         }
     }
+}
+
+/// Lets closed connections finish: the peer still gets what was sent before the close.
+fn finish_closing(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
+    use tcp::State;
+    let now_ms = now().total_millis();
+    let open = |sockets: &SocketSet<'static>, c: &Closing| {
+        sockets.get::<tcp::Socket>(c.socket).state() != State::Closed
+    };
+    for _ in CLOSING_MAX..state.closing.iter().filter(|c| open(sockets, c)).count() {
+        let Some(h) = state
+            .closing
+            .iter()
+            .filter(|c| open(sockets, c))
+            .min_by_key(|c| c.until_ms)
+            .map(|c| c.socket)
+        else {
+            break;
+        };
+        sockets.get_mut::<tcp::Socket>(h).abort();
+    }
+    state.closing.retain_mut(|c| {
+        let s = sockets.get_mut::<tcp::Socket>(c.socket);
+        if s.can_recv() {
+            if s.state() == State::FinWait2 {
+                // The peer has all our data and goes on sending: tell it that nobody reads.
+                s.abort();
+            } else {
+                let _ = s.recv(|b| (b.len(), ()));
+            }
+        }
+        if s.send_queue() < c.unsent {
+            c.unsent = s.send_queue();
+            c.until_ms = now_ms + closing_ms(c.unsent);
+        }
+        if c.reset && c.unsent == 0 {
+            s.abort();
+        }
+        if matches!(s.state(), State::Closed | State::TimeWait) {
+            c.until_ms = c.until_ms.min(now_ms + LAST_PACKET_MS);
+        }
+        let over = now_ms >= c.until_ms;
+        let done = match s.state() {
+            // smoltcp drops the endpoint once the reset has left.
+            State::Closed => over || s.remote_endpoint().is_none(),
+            State::TimeWait => over,
+            _ => {
+                if over {
+                    s.abort();
+                }
+                false
+            }
+        };
+        if done {
+            sockets.remove(c.socket);
+        }
+        !done
+    });
 }
 
 /// Upcall AFD's TDI_EVENT_RECEIVE handler for all currently-available stream data
