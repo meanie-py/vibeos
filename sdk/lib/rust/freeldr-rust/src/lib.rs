@@ -281,6 +281,8 @@ pub mod winldr_amd64;
 pub mod winldr_arm64;
 pub mod wlmemory;
 pub mod wlregistry;
+#[cfg(target_arch = "x86_64")]
+pub mod x2apic;
 
 // 🟢 sweep — setup/legacy unit (ntldr/{setupldr,inffile,headless}.c +
 // arch/i386/{drivemap,i386bug}.c + lib/fs/pxe.c). setupldr/inffile/

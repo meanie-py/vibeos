@@ -175,7 +175,7 @@ unsafe extern "C" fn getNumInterfacesInt(onlyNonLoopback: BOOL) -> DWORD {
     let mut entitySet: *mut TDIEntityID = core::ptr::null_mut();
     let mut status: NTSTATUS;
 
-    status = openTcpFile(&mut tcpFile, FILE_READ_DATA);
+    status = openTcpFile(&mut tcpFile, TCP_FILE_QUERY);
     if !NT_SUCCESS(status) {
         return 0;
     }
@@ -330,7 +330,7 @@ pub unsafe extern "C" fn getInterfaceNameByIndex(index: u32) -> PCHAR {
     let mut tcpFile: HANDLE = core::ptr::null_mut();
     let mut interfaceName: PCHAR = core::ptr::null_mut();
 
-    let status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), FILE_READ_DATA);
+    let status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), TCP_FILE_QUERY);
     if NT_SUCCESS(status) {
         let status = getInterfaceInfoByIndex(tcpFile, index, core::ptr::addr_of_mut!(ifInfo));
         if NT_SUCCESS(status) {
@@ -359,7 +359,7 @@ pub unsafe extern "C" fn consumeInterfaceName(name: *const u8) {
 pub unsafe extern "C" fn getInterfaceIndexByName(name: *const core::ffi::c_char, index: *mut DWORD) -> NTSTATUS {
     let mut ifInfo: IFInfo = core::mem::zeroed();
     let mut tcpFile: HANDLE = core::ptr::null_mut();
-    let mut status = openTcpFile(&mut tcpFile, FILE_READ_DATA);
+    let mut status = openTcpFile(&mut tcpFile, TCP_FILE_QUERY);
     if NT_SUCCESS(status) {
         status = getInterfaceInfoByName(tcpFile, name as *mut core::ffi::c_char, &mut ifInfo);
         if NT_SUCCESS(status) {
@@ -377,7 +377,7 @@ pub unsafe extern "C" fn getInterfaceIndexTableInt(nonLoopbackOnly: i32) -> *mut
     let mut ret: *mut InterfaceIndexTable = core::ptr::null_mut();
     let mut tcpFile: HANDLE = core::ptr::null_mut();
 
-    let status: NTSTATUS = openTcpFile(&mut tcpFile as *mut HANDLE, FILE_READ_DATA);
+    let status: NTSTATUS = openTcpFile(&mut tcpFile as *mut HANDLE, TCP_FILE_QUERY);
     if NT_SUCCESS(status) {
         let status2 = getInterfaceInfoSet(
             tcpFile,
@@ -453,7 +453,7 @@ pub unsafe extern "C" fn getAddrByIndexOrName(name: *mut core::ffi::c_char, inde
     let mut status = STATUS_SUCCESS;
     let mut addrOut: u32 = INADDR_ANY as u32;
 
-    status = unsafe { openTcpFile(core::ptr::addr_of_mut!(tcpFile), FILE_READ_DATA) };
+    status = unsafe { openTcpFile(core::ptr::addr_of_mut!(tcpFile), TCP_FILE_QUERY) };
 
     if NT_SUCCESS(status) {
         status = unsafe { getIPAddrEntryForIf(tcpFile, name, index, core::ptr::addr_of_mut!(ifInfo)) };
@@ -516,7 +516,7 @@ pub unsafe extern "C" fn getInterfacePhysicalByName(
 ) -> u32 {
     let mut tcpFile: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut info: IFInfo = core::mem::zeroed();
-    let status = openTcpFile(&mut tcpFile, FILE_READ_DATA) as u32;
+    let status = openTcpFile(&mut tcpFile, TCP_FILE_QUERY) as u32;
 
     if NT_SUCCESS(status as i32) {
         let status = getInterfaceInfoByName(tcpFile, name as *mut core::ffi::c_char, &mut info) as u32;
@@ -536,7 +536,7 @@ pub unsafe extern "C" fn getInterfacePhysicalByIndex(
 ) -> NTSTATUS {
     let mut tcp_file: HANDLE = core::ptr::null_mut();
     let mut info: IFInfo = core::mem::zeroed();
-    let mut status = openTcpFile(core::ptr::addr_of_mut!(tcp_file), FILE_READ_DATA);
+    let mut status = openTcpFile(core::ptr::addr_of_mut!(tcp_file), TCP_FILE_QUERY);
     if NT_SUCCESS(status) {
         status = getInterfaceInfoByIndex(tcp_file, index, &mut info);
         if NT_SUCCESS(status) {
@@ -570,7 +570,7 @@ pub unsafe extern "C" fn getInterfaceStatusByIndex(index: u32, status: *mut u32)
 pub unsafe extern "C" fn getInterfaceEntryByName(name: *const core::ffi::c_char, entry: PMIB_IFROW) -> u32 {
     let mut tcpFile: HANDLE = core::ptr::null_mut();
     let mut info: IFInfo = core::mem::zeroed();
-    let mut status = openTcpFile(&mut tcpFile, FILE_READ_DATA);
+    let mut status = openTcpFile(&mut tcpFile, TCP_FILE_QUERY);
     if NT_SUCCESS(status) {
         status = getInterfaceInfoByName(tcpFile, name as *mut core::ffi::c_char, &mut info);
         if NT_SUCCESS(status) {
@@ -592,7 +592,7 @@ pub unsafe extern "C" fn getInterfaceEntryByName(name: *const core::ffi::c_char,
 pub unsafe extern "C" fn getInterfaceEntryByIndex(index: u32, entry: PMIB_IFROW) -> u32 {
     let mut tcpFile: HANDLE = core::ptr::null_mut();
     let mut info: IFInfo = core::mem::zeroed();
-    let status = openTcpFile(&mut tcpFile, FILE_READ_DATA);
+    let status = openTcpFile(&mut tcpFile, TCP_FILE_QUERY);
     if NT_SUCCESS(status) {
         let status = getInterfaceInfoByIndex(tcpFile, index, &mut info);
         if NT_SUCCESS(status) {

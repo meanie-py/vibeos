@@ -33,6 +33,12 @@ list(APPEND WINLOGON_C_RESIDUE
 add_library(winlogon_c OBJECT ${WINLOGON_C_RESIDUE} winlogon.h)
 add_pch(winlogon_c winlogon.h "")
 
+# Compiles nothing: winlogon's C flags, for sdk/lib/rust/winlogon-sys/generate_bindings.sh and
+# verify_sizes.py to take from build.ninja. EXCLUDE_FROM_ALL, and nothing links it.
+add_library(winlogon_bindgen_flags OBJECT EXCLUDE_FROM_ALL
+    ${REACTOS_SOURCE_DIR}/sdk/lib/rust/winlogon-sys/flags_probe.c)
+add_dependencies(winlogon_bindgen_flags psdk)
+
 # winlogon.rc is LOAD-BEARING (the winlogon.ico application icon), so it cannot
 # be omitted. winlogon-cargo compiles it in-cargo through reactos-link's .rc().
 # winlogon is win32gui WITHOUT UNICODE, so — unlike userinit — no UNICODE define

@@ -47,9 +47,8 @@ The 14 live CONFIRMED pairs collapse into 12 distinct findings (#1–#12), becau
 spans two files and the two `device.c` lock commits form one finding. The 2 dormant pairs are #13. Most of the NOT-A-FIX volume comes from the
 arbiter-library rewrite (`9ffc373bf62` → `b69ae8bdb87`, 33 pairs), from partition and disk
 refactors, and from formatting commits. None of it has correctness content for us. The arbiter
-rewrite is a feature we have not adopted: our `arbiter-rust` translates the pre-rewrite library, and
-`pnpmgr-rust/src/arb/*.rs` calls that library through its own old API, so the code is consistent
-with itself.
+rewrite was a feature we had not adopted at the time of this review; it was ported on 2026-10-10
+(`935f586bdc4`).
 
 ## CONFIRMED — detail and proposed diffs
 

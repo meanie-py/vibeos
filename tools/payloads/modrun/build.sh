@@ -21,8 +21,14 @@ python3 "$(dirname "$HERE")/pecheck.py" "$HERE/modrun-$A.exe" --tag modrun --gui
 for SRC in "$HERE"/probes/*.c; do
     [ -e "$SRC" ] || continue
     OUT="${SRC%.c}-$A.exe"
-    "$TC/${CC[$A]}" -O1 -o "$OUT" "$SRC" -lmsvcrt-os -lnetapi32 -lsecur32 -lcfgmgr32 -lshell32 -lshlwapi -lole32 -loleaut32 -luuid -ladvapi32 -luser32 -lgdi32 -lcomctl32 -lws2_32 -lkernel32 \
+    "$TC/${CC[$A]}" -O1 -o "$OUT" "$SRC" -lmsvcrt-os -lntdll -lnetapi32 -lsecur32 -lcfgmgr32 -lshell32 -lshlwapi -lole32 -loleaut32 -luuid -ladvapi32 -luser32 -lversion -lwinmm -lgdi32 -lcomctl32 -lws2_32 -lkernel32 \
         -Wl,--subsystem,console
+    python3 "$(dirname "$HERE")/pecheck.py" "$OUT" --tag modrun-probe --forbid-dll api-ms-win-crt
+done
+# Probes that also run as a 32-bit program (suite <name>32).
+for NAME in lineinput; do
+    OUT="$HERE/probes/${NAME}32-$A.exe"
+    "$TC/${CC[i386]}" -O1 -o "$OUT" "$HERE/probes/$NAME.c" -lmsvcrt-os -lkernel32 -Wl,--subsystem,console
     python3 "$(dirname "$HERE")/pecheck.py" "$OUT" --tag modrun-probe --forbid-dll api-ms-win-crt
 done
 # The d3d `gl` cases stage a modern software GL beside their probes (the system opengl32 is

@@ -195,6 +195,14 @@ pub fn rewrite_accel(
             continue;
         }
         if a == "-cpu" && args.get(i + 1).is_some_and(|x| x == "host") {
+            // The X2APIC tests need the feature, and the emulator's default processor has none.
+            let x2apic = env.get("VIBEOS_TRIPWIRE").is_some_and(|v| {
+                v.split([' ', ';'])
+                    .any(|t| matches!(t, "X2APIC" | "X2APICLOCKEDAP"))
+            });
+            if accel == "tcg" && x2apic {
+                out.extend(["-cpu".into(), "qemu64,+x2apic".into()]);
+            }
             i += 2;
             continue;
         }
@@ -517,6 +525,11 @@ mod tests {
         assert_eq!(
             rewrite_accel(&args, "whpx", "amd64", &BTreeMap::new()),
             vec!["-accel", "whpx,kernel-irqchip=on"]
+        );
+        let x2apic = BTreeMap::from([("VIBEOS_TRIPWIRE".to_string(), "QUIET X2APIC".to_string())]);
+        assert_eq!(
+            rewrite_accel(&args, "tcg", "amd64", &x2apic),
+            vec!["-accel", "tcg", "-cpu", "qemu64,+x2apic"]
         );
         assert_eq!(resolve_accel("arm64", "whpx", Some(true)), "tcg");
         let (a, ids) = rewrite_netdev(

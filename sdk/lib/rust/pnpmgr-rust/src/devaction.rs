@@ -2001,6 +2001,7 @@ unsafe fn PiIrpSendRemoveCheckVpb(
 
     let mut vpbDevObj = DeviceObject;
     let mut targetDevice = DeviceObject;
+    let mut volume: PDEVICE_OBJECT = core::ptr::null_mut();
 
     loop {
         if !(*vpbDevObj).Vpb.is_null() {
@@ -2017,6 +2018,10 @@ unsafe fn PiIrpSendRemoveCheckVpb(
 
             if isMounted {
                 targetDevice = (*(*vpbDevObj).Vpb).DeviceObject;
+                // Diverges from the C, which takes no reference: the last close dismounts and
+                // deletes the volume, on any CPU, as soon as the lock is released.
+                volume = targetDevice;
+                ObReferenceObject(volume as PVOID);
             }
 
             IoReleaseVpbSpinLock(oldIrql);
@@ -2043,7 +2048,25 @@ unsafe fn PiIrpSendRemoveCheckVpb(
         ..core::mem::zeroed()
     };
 
-    IopSynchronousCall(targetDevice, &stack as *const _ as *mut _, &mut info as *mut _)
+    let status = IopSynchronousCall(
+        targetDevice,
+        &stack as *const _ as *mut _,
+        &mut info as *mut _,
+    );
+
+    // A REMOVE can't be refused, and the callers don't look at the status: say so here.
+    if status < 0 && MinorFunction == IRP_MN_REMOVE_DEVICE {
+        DPRINT1!(
+            "REMOVE_DEVICE for %p failed in %wZ: 0x%x\n",
+            DeviceObject,
+            core::ptr::addr_of!((*(*targetDevice).DriverObject).DriverName),
+            status as u32
+        );
+    }
+    if !volume.is_null() {
+        ObDereferenceObject(volume as PVOID);
+    }
+    status
 }
 
 extern "C" {
@@ -2359,20 +2382,22 @@ pub(crate) unsafe fn config_flags(InstanceKey: HANDLE) -> ULONG {
     flags
 }
 
+use ntkrnl_sys::ddk::ObReferenceObjectSafe;
+
 /// A pool-backed list of device nodes, each holding a reference on its PDO so that a bus
 /// driver deleting a child PDO during the removal cannot free a node still in the list.
-struct NodeList {
+pub(crate) struct NodeList {
     items: *mut PDEVICE_NODE,
-    len: usize,
+    pub(crate) len: usize,
     cap: usize,
 }
 
 impl NodeList {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         NodeList { items: core::ptr::null_mut(), len: 0, cap: 0 }
     }
 
-    unsafe fn get(&self, i: usize) -> PDEVICE_NODE {
+    pub(crate) unsafe fn get(&self, i: usize) -> PDEVICE_NODE {
         *self.items.add(i)
     }
 
@@ -2381,8 +2406,9 @@ impl NodeList {
     }
 
     /// Append `node` unless it is already listed. NonPaged, because the children are
-    /// gathered under the device tree spin lock.
-    unsafe fn push_new(&mut self, node: PDEVICE_NODE) -> NTSTATUS {
+    /// gathered under the device tree spin lock. A node whose PDO has lost its last reference
+    /// is on its way out (IopFreeDeviceNode takes it off the tree under that lock): left out.
+    pub(crate) unsafe fn push_new(&mut self, node: PDEVICE_NODE) -> NTSTATUS {
         if self.contains(node) {
             return STATUS_SUCCESS;
         }
@@ -2403,13 +2429,15 @@ impl NodeList {
             self.items = items;
             self.cap = cap;
         }
-        ObReferenceObject((*node).PhysicalDeviceObject as PVOID);
+        if ObReferenceObjectSafe((*node).PhysicalDeviceObject as PVOID) == 0 {
+            return STATUS_SUCCESS;
+        }
         *self.items.add(self.len) = node;
         self.len += 1;
         STATUS_SUCCESS
     }
 
-    unsafe fn release(&mut self) {
+    pub(crate) unsafe fn release(&mut self) {
         for i in 0..self.len {
             ObDereferenceObject((*self.get(i)).PhysicalDeviceObject as PVOID);
         }

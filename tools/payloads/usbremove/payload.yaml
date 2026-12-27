@@ -1,0 +1,17 @@
+# usbremove — a USB disk is unplugged while idle, ejected, and unplugged with a FAT volume on it
+# (see usbremove.c). amd64-bios only, as usbunplug, and with the same host side: before the smoke,
+#   python3 tools/payloads/usbunplug/unplug.py --fat <image under /mnt/c>   (creates the image)
+# and give QEMU that image:
+#   VIBEOS_QEMU_EXTRA_ARGS="-blockdev driver=file,filename=<image as C:/...>,node-name=fat -device usb-storage,bus=xhci.0,drive=fat,id=fatdev"
+name: usbremove
+description: a usb-storage disk removed while idle, by an eject and with a FAT volume on it
+build_hint: "tools/payloads/usbremove/build.sh {arch}"
+binaries:
+  - src: tools/payloads/usbremove/usbremove-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/usbremove.exe
+test:
+  launch_marker: "[UNPLUG] done"
+  pass_marker: "[UNPLUG] done VERDICT=PASS"
+  launch_drain_secs: 1500
+  qemu_extra_args: "-blockdev driver=null-co,node-name=storm2,size=268435456,read-zeroes=on -device usb-storage,bus=xhci.0,drive=storm2,id=storm2dev -chardev socket,id=qmpx,host=127.0.0.1,port=47611,server=off -mon chardev=qmpx,mode=control"

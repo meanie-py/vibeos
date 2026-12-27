@@ -22,11 +22,10 @@ RES="${SRC}/.build-tools/llvm-mingw/lib/clang/19/include"
 OUT_DIR="${SCRIPT_DIR}/src"
 WRAPPER="${SCRIPT_DIR}/wrapper.h"
 
-# The ninja build statement we lift DEFINES/INCLUDES/FLAGS from.
-# A TU that is still COMPILED as C. The original rule's .c went to Rust when the module
-# was cohab-flipped, the grep below then found nothing, and bindgen ran with no
-# -I/-D at all (host mingw headers) -- so this island could not be regenerated.
-NINJA_RULE='subsystems/csr/csrlib/CMakeFiles/csrlib.dir/csrlib_rust_stub.c.obj:'
+# The ninja build statement we take DEFINES/INCLUDES/FLAGS from: flags_probe.c, which the
+# never-built `ntdll_bindgen_flags` target (subsystems/csr/csrlib/CMakeLists.txt) names for this only.
+# Twice a rule this script read went away with the C file it compiled.
+NINJA_RULE='ntdll-sys/flags_probe.c.obj:'
 
 # Type/var allowlist '.+' (struct field types chain everywhere).
 # Function allowlist: user-mode Native API families + the SM/CSR/BASE
@@ -56,6 +55,12 @@ run_bindgen() {
         echo "!! ${ARCH}: no DEFINES/INCLUDES for $NINJA_RULE in $NINJA" >&2
         exit 1
     fi
+    # Builds run at the canonical path (tools/canon-run.sh mounts the tree at /tmp/vibeos), so
+    # build.ninja's paths name the mount, which is not there outside a build: map them back.
+    local CANON="${VIBEOS_CANON:-/tmp/vibeos}"
+    DEFINES=${DEFINES//"${CANON}/"/"${BUILD_ROOT}/"}
+    INCLUDES=${INCLUDES//"${CANON}/"/"${BUILD_ROOT}/"}
+    RAWFLAGS=${RAWFLAGS//"${CANON}/"/"${BUILD_ROOT}/"}
     # Drop codegen/PCH-only flags that break or are irrelevant to bindgen
     # parsing. NEVER add -fms-compatibility.
     SANITIZED=$(echo "$RAWFLAGS" | tr ' ' '\n' \

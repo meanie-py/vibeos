@@ -40,7 +40,7 @@ Owner: `wow64-amd64` lane.
   action (76/15) and install (837/28) now finish inside the sweep cap; on 12-05 both hung on
   the Rust and the C alike. Run: `20261211-235702-RyxhQ4`.
 - The wininet pair differs only in urlcache values that move run to run on the C itself. That
-  is filed in the roadmap registry ("wininet urlcache reads garbage entry fields").
+  is because the cache can't write on the live CD (roadmap: "Programs on the amd64 and i386 live CD can't save files").
 Gotcha it cost five hours to learn: `--winetests` is part of the configure, and a different
 suite set changes compile_commands.json, so every cargo cell relinks. Build every payload
 of one grading session with the same `--winetests a,b` list.
