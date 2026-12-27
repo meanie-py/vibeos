@@ -2942,10 +2942,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 - **Cancel routines of ten drivers: each request is cancelled or completed exactly once
   (OPEN, found 2026-12-26 by analyst, by reading).** The cancel routines and their start and
   completion paths in storport, serial, afd, ks, portcls, ndisuio, mountmgr, beep, wmi and
-  usbhub3 were read. The owners have the list of what to fix.
-  **Owner:** research, one branch `cancel-routines`, for ks, portcls, mountmgr and afd;
-  smp-bringup, with the eject branch, for usbhub3 and beep; serial, ndisuio and wmi
-  unassigned (wmi's may go to research with the wmi fix). After batch 536. **Plan:** this
+  usbhub3 were read. The owners have the list of what to fix. Done: wmi, ks and portcls (kernel
+  test KsCancelQueue, and waveprobe stops streams with buffers waiting) and mountmgr.
+  **Owner:** research for afd, on its own branch; smp-bringup, with the eject branch, for
+  usbhub3 and beep; serial and ndisuio unassigned. **Plan:** this
   entry. **Next:** each owner re-reads their part of the list before fixing. **Done when:**
   each fix lands with a test that fails without it where QEMU can open the device (AFD, beep,
   sound): many requests cancelled at random moments on 2 processors, counting completions,

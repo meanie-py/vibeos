@@ -505,7 +505,7 @@ pl011-rust 9
 pnpmgr-rust 278
 po-rust 72
 portcls-difftest 9
-portcls-rust 2671
+portcls-rust 2670
 powercfg-rust 49
 powrprof-rust 58
 prefix 4
