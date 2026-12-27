@@ -346,112 +346,72 @@ pub unsafe extern "C" fn DIB_1BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
     return 1u8;
 }
 
+/// Blits with any raster operation: 32 pixels at a time where the destination starts a DWORD, else
+/// one by one. Bit 7 of a byte is its leftmost pixel.
 #[no_mangle]
 pub unsafe extern "C" fn DIB_1BPP_BitBlt(BltInfo: PBLTINFO) -> u8 {
+    let info = &*BltInfo;
+    let rect = info.DestRect;
+    let uses_source = ROP4_USES_SOURCE(info.Rop4) != 0;
+    let uses_pattern = ROP4_USES_PATTERN(info.Rop4) != 0;
+    let pattern_size = if uses_pattern && !info.PatternSurface.is_null() {
+        Some((*info.PatternSurface).sizlBitmap)
+    } else {
+        None
+    };
+    let solid = if uses_pattern && pattern_size.is_none() && !info.Brush.is_null() {
+        (*info.Brush).iSolidColor & 1
+    } else {
+        0
+    };
 
-    let mut DestX: i32;
-    let mut DestY: i32;
-    let mut SourceX: i32;
-    let mut SourceY: i32;
-    let mut PatternY: i32 = 0;
-    let mut Dest: u32;
-    let mut Source: u32 = 0;
-    let mut Pattern: u32 = 0;
-    let mut Index: u32;
-    let UsesSource: u32;
-    let UsesPattern: u32;
-    let mut DestBits: *mut u32;
-    let RoundedRight: i32;
+    for y in rect.top..rect.bottom {
+        let source_y = info.SourcePoint.y + (y - rect.top);
+        let source = |x: i32| match uses_source {
+            true => {
+                let source_x = info.SourcePoint.x + (x - rect.left);
+                DIB_GetSource(
+                    info.SourceSurface,
+                    source_x,
+                    source_y,
+                    info.XlateSourceToDest,
+                ) & 1
+            }
+            false => 0,
+        };
+        let pattern = |x: i32| match pattern_size {
+            Some(size) => {
+                let (px, py) = (x - info.BrushOrigin.x, y - info.BrushOrigin.y);
+                DIB_GetSourceIndex(
+                    info.PatternSurface,
+                    px.rem_euclid(size.cx),
+                    py.rem_euclid(size.cy),
+                ) & 1
+            }
+            None => solid,
+        };
+        let row = ((*info.DestSurface).pvScan0 as PBYTE)
+            .offset(y as isize * (*info.DestSurface).lDelta as isize);
 
-    UsesSource = ROP4_USES_SOURCE((*BltInfo).Rop4);
-    UsesPattern = ROP4_USES_PATTERN((*BltInfo).Rop4);
-
-    RoundedRight = (*BltInfo).DestRect.right -
-        (((*BltInfo).DestRect.right - (*BltInfo).DestRect.left) & 31);
-    SourceY = (*BltInfo).SourcePoint.y;
-
-    if UsesPattern != 0 {
-        if !(*BltInfo).PatternSurface.is_null() {
-            PatternY = ((*BltInfo).DestRect.top - (*BltInfo).BrushOrigin.y) %
-                (*(*BltInfo).PatternSurface).sizlBitmap.cy;
-        } else {
-            if !(*BltInfo).Brush.is_null() {
-                Pattern = (*(*BltInfo).Brush).iSolidColor;
+        let mut x = rect.left;
+        while x < rect.right {
+            if x & 31 == 0 && rect.right - x >= 32 {
+                // The bit of pixel x + i in the DWORD as it lies in memory.
+                let (mut s, mut p) = (0u32, 0u32);
+                for i in 0..32 {
+                    s |= source(x + i) << (i ^ 7);
+                    p |= pattern(x + i) << (i ^ 7);
+                }
+                let word = row.offset((x >> 3) as isize) as *mut u32;
+                word.write_unaligned(DIB_DoRop(info.Rop4, word.read_unaligned(), s, p));
+                x += 32;
+            } else {
+                let dest = DIB_1BPP_GetPixel(info.DestSurface, x, y);
+                let result = DIB_DoRop(info.Rop4, dest, source(x), pattern(x));
+                DIB_1BPP_PutPixel(info.DestSurface, x, y, result & 1);
+                x += 1;
             }
         }
-    }
-
-    DestY = (*BltInfo).DestRect.top;
-    while DestY < (*BltInfo).DestRect.bottom {
-        DestX = (*BltInfo).DestRect.left;
-        SourceX = (*BltInfo).SourcePoint.x;
-        DestBits = (((*(*BltInfo).DestSurface).pvScan0 as PBYTE)
-            .offset(((*BltInfo).DestRect.left >> 3) as isize)
-            .offset((DestY * (*(*BltInfo).DestSurface).lDelta) as isize)) as *mut u32;
-
-        if (DestX & 31) != 0 {
-        }
-
-        while DestX < RoundedRight {
-            Dest = *DestBits;
-
-            if UsesSource != 0 {
-                Source = 0;
-                Index = 0;
-                while Index < 8 {
-                    Source |= DIB_GetSource((*BltInfo).SourceSurface, SourceX + Index as i32, SourceY, (*BltInfo).XlateSourceToDest) << (7 - Index);
-                    Source |= DIB_GetSource((*BltInfo).SourceSurface, SourceX + Index as i32 + 8, SourceY, (*BltInfo).XlateSourceToDest) << (8 + (7 - Index));
-                    Source |= DIB_GetSource((*BltInfo).SourceSurface, SourceX + Index as i32 + 16, SourceY, (*BltInfo).XlateSourceToDest) << (16 + (7 - Index));
-                    Source |= DIB_GetSource((*BltInfo).SourceSurface, SourceX + Index as i32 + 24, SourceY, (*BltInfo).XlateSourceToDest) << (24 + (7 - Index));
-                    Index += 1;
-                }
-            }
-
-            if !(*BltInfo).PatternSurface.is_null() {
-                Pattern = 0;
-                Index = 0;
-                while Index < 8 {
-                    Pattern |= DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX - (*BltInfo).BrushOrigin.x + Index as i32) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY) << (7 - Index);
-                    Pattern |= DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX - (*BltInfo).BrushOrigin.x + Index as i32 + 8) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY) << (8 + (7 - Index));
-                    Pattern |= DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX - (*BltInfo).BrushOrigin.x + Index as i32 + 16) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY) << (16 + (7 - Index));
-                    Pattern |= DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX - (*BltInfo).BrushOrigin.x + Index as i32 + 24) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY) << (24 + (7 - Index));
-                    Index += 1;
-                }
-            }
-
-            *DestBits = DIB_DoRop((*BltInfo).Rop4, Dest, Source, Pattern);
-
-            DestX += 32;
-            DestBits = DestBits.offset(1);
-            SourceX += 32;
-        }
-
-        if DestX < (*BltInfo).DestRect.right {
-            while DestX < (*BltInfo).DestRect.right {
-                Dest = DIB_1BPP_GetPixel((*BltInfo).DestSurface, DestX, DestY);
-
-                if UsesSource != 0 {
-                    Source = DIB_GetSource((*BltInfo).SourceSurface, SourceX, SourceY, (*BltInfo).XlateSourceToDest);
-                }
-
-                if !(*BltInfo).PatternSurface.is_null() {
-                    Pattern = DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX - (*BltInfo).BrushOrigin.x) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY);
-                }
-
-                DIB_1BPP_PutPixel((*BltInfo).DestSurface, DestX, DestY, DIB_DoRop((*BltInfo).Rop4, Dest, Source, Pattern) & 0xF);
-
-                DestX += 1;
-                SourceX += 1;
-            }
-        }
-
-        SourceY += 1;
-        if !(*BltInfo).PatternSurface.is_null() {
-            PatternY += 1;
-            PatternY %= (*(*BltInfo).PatternSurface).sizlBitmap.cy;
-        }
-
-        DestY += 1;
     }
 
     1u8
