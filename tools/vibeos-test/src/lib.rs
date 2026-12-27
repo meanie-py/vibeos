@@ -30,6 +30,7 @@ pub mod protocol;
 pub mod publication;
 pub mod screenshot;
 pub mod share_blocks;
+mod disk_map;
 pub mod smoke;
 pub mod smoke_checks;
 pub mod smoke_evidence;

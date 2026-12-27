@@ -362,6 +362,25 @@ fn merge(cur: &str, formatted: &str, touched: &[bool], wide: bool) -> (String, u
             }
         }
     }
+    // A long import that rustfmt sorts and wraps at once shares no whole line with its new form
+    // (config-rust's ntapi.rs, 2026-12-26). The last resort goes by words: while one appears more or
+    // less often than before, every unit that changes its count goes along.
+    while wide {
+        let mut text = String::new();
+        for (old, new, take) in &units {
+            text.extend(if *take { &b[new.clone()] } else { &a[old.clone()] }.iter().copied());
+        }
+        let Some(token) = changed_token(cur, &text) else { break };
+        let mut more = false;
+        for (old, new, take) in units.iter_mut().filter(|u| !u.2) {
+            if occurrences(&a[old.clone()], &token) != occurrences(&b[new.clone()], &token) {
+                (*take, more) = (true, true);
+            }
+        }
+        if !more {
+            break;
+        }
+    }
     let (mut out, mut applied, mut skipped) = (String::new(), 0, 0);
     for (old, new, take) in units {
         if a[old.clone()] == b[new.clone()] {
@@ -507,6 +526,15 @@ fn parse(repo: &Path, files: &[PathBuf]) -> Result<u8> {
         .status()?;
     // Killed or refused is not "some files do not parse".
     Ok(status.code().map_or(2, |c| c.clamp(0, 255) as u8))
+}
+
+/// How often the word `token` stands in `lines`.
+fn occurrences(lines: &[&str], token: &str) -> usize {
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let whole = |l: &str, at: usize| {
+        !word(token.chars().next()) || !(word(l[..at].chars().next_back()) || word(l[at + token.len()..].chars().next()))
+    };
+    lines.iter().map(|l| l.match_indices(token).filter(|(at, _)| whole(l, *at)).count()).sum()
 }
 
 /// A token `before` and `after` do not hold equally often, or None: the formatter moves code, it
@@ -697,6 +725,21 @@ pub fn fmt(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_import_that_moves_and_is_wrapped_goes_whole() {
+        // The first line is the edit. rustfmt sorts `b` up and wraps it, so no line of it stays.
+        let base = "use z::{one, two};\nuse m::x;\nuse b::{MASK, LONG_NAME, OTHER};\nfn  a(){}\n";
+        let cur = "use z::one;\nuse m::x;\nuse b::{MASK, LONG_NAME, OTHER};\nfn  a(){}\n";
+        let formatted = "use b::{\n    LONG_NAME, MASK, OTHER,\n};\nuse m::x;\nuse z::one;\nfn a() {}\n";
+        let touched = touched_lines(base, cur);
+        // Whatever the lines alone lead to, the last resort loses and doubles nothing.
+        let (text, ..) = merge(cur, formatted, &touched, true);
+        assert_eq!(changed_token(cur, &text), None, "{text}");
+        assert!(text.ends_with("use z::one;\nfn  a(){}\n"), "the function is not part of it: {text}");
+        assert_eq!(occurrences(&["MASK MASKS A_MASK MASK;\n"], "MASK"), 2);
+        assert_eq!(occurrences(&["a |b| c\n"], "|"), 2);
+    }
 
     #[test]
     fn only_the_formatter_hunks_inside_the_change_are_applied() {
