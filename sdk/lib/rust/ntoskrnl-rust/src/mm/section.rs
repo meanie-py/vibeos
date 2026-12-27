@@ -1963,7 +1963,7 @@ pub unsafe extern "system" fn MmFlushSegment(
     let mut have_lock = false;
     let mut status = STATUS_SUCCESS;
 
-    while flush_start.QuadPart < flush_end.QuadPart {
+    while flush_start.QuadPart < flush_end.QuadPart { // nolint: dowhile-continue (`continue` looks at the same page again)
         // Peek: a standby page is never dirty, and claiming each one would empty the standby list of the
         // file's pages on every unmap.
         let entry = crate::mm::section_table::MiPeekPageEntrySectionSegment(segment, &mut flush_start);
