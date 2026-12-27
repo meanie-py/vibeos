@@ -1420,6 +1420,7 @@ unsafe fn ObpCloseHandle(mut handle: HANDLE, access_mode: KPROCESSOR_MODE) -> NT
             && handle != NtCurrentProcess()
             && handle != NtCurrentThread()
         {
+            crate::badclose::report(handle, access_mode);
             if access_mode != 0i8 {
                 if !(*(process as *mut _EPROCESS)).DebugPort.is_null()
                     || PsVibeStrictHandleChecks(process as PVOID) != 0

@@ -13,6 +13,7 @@
 
 pub use dbgprint_rust::dbg_print;
 
+mod badclose;
 pub mod devicemap;
 mod dos_name;
 mod ownership;
