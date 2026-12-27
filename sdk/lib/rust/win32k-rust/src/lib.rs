@@ -163,12 +163,14 @@ pub mod floatobj;
 // engine fns on i386 / f32 ops on amd64+arm64), stockobj (BRUSHBODY PEN view
 // + FLOATOBJ_SetLong + type fixes).
 pub mod stockobj; pub mod arc; pub mod xformobj;
-// Wave 3 (drawing/output primitives, atop the geometry/math waves): drawing
-// (Int{Draw,Fill}{Arc,Ellipse,RoundRect,Rect} via IntEngBitBlt + BRUSHBODY
-// PEN view), line (NtGdi{LineTo,MoveTo,PolyDraw} + IntGdiPoly* + LPtoDP/DPtoLP
-// coord chain), fillshap (NtGdi{Ellipse,Rectangle,RoundRect,PolyPolyDraw,
-// GradientFill,ExtFloodFill} + IntGdiPolygon, user-POINT[] probe paths).
-pub mod drawing; pub mod line; pub mod fillshap;
+// Wave 3 (drawing/output primitives, atop the geometry/math waves): line
+// (NtGdi{LineTo,MoveTo,PolyDraw} + IntGdiPoly* + LPtoDP/DPtoLP coord chain),
+// fillshap (NtGdi{Ellipse,Rectangle,RoundRect,PolyPolyDraw,GradientFill,
+// ExtFloodFill} + IntGdiPolygon, user-POINT[] probe paths), shapedraw
+// (ellipses, arcs and round rectangles from gdishapes-rust to the engine).
+pub mod fillshap;
+pub mod line;
+pub(crate) mod shapedraw;
 // Phase 2c geometry wave 24: GDI batch-flush processor (gdibatch.c).
 // DoDeviceSync / SynchronizeDriver / GdiFlushUserBatch (FASTCALL dual-cfg)
 // + NtGdiFlush / NtGdiFlushUserBatch (stdcall). Full switch (9 cases) translated.

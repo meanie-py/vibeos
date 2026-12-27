@@ -1,7 +1,8 @@
-use win32k_sys::win32k::*;
-use core::ffi::c_void;
 use crate::brushbody::pbrushbody;
-use crate::floatobj::*;
+use crate::shapedraw::{device_points, device_rect, draw, Shape};
+use core::ffi::c_void;
+use gdishapes_rust::{Arc, ArcKind};
+use win32k_sys::win32k::*;
 
 // KeSave/RestoreFloatingPointState: imported from ntoskrnl on i386, FORCEINLINE no-ops on
 // amd64 and arm64 (the C never reaches amd64's KxSave export). ntkrnl-sys ports that split once.
@@ -15,8 +16,6 @@ fn NT_SUCCESS(status: NTSTATUS) -> bool { status >= 0 }
 fn ROP2_TO_MIX(rop2: u8) -> MIX { ((rop2 as MIX) << 8) | (rop2 as MIX) }
 
 extern "C" {
-    fn atan2(y: f64, x: f64) -> f64;
-    fn abs(x: i32) -> i32;
     fn cos(x: f64) -> f64;
     fn sin(x: f64) -> f64;
 }
@@ -36,46 +35,6 @@ unsafe fn PATH_IsPathOpen(dclevel: *mut c_void) -> i32 {
     ((!(*d).hPath.is_null()) && ((*d).flPath & DCPATH_ACTIVE) != 0) as i32
 }
 
-// IntLPtoDP is `static inline` (coord.h) — no symbol. Inline it and its
-// callee chain (INTERNAL_LPTODP → INTERNAL_APPLY_MATRIX), using the shared
-// per-arch FLOATOBJ shim.
-#[inline(always)]
-unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, mut count: u32) -> u8 {
-    while count != 0 {
-        count -= 1;
-        let p = points.offset(count as isize);
-        let mut x: FLOATOBJ = core::mem::zeroed();
-        let mut y: FLOATOBJ = core::mem::zeroed();
-        let mut tmp: FLOATOBJ;
-        // x = x * efM11 + y * efM21 + efDx
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(x), (*p).x);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efM11));
-        tmp = (*matrix).efM21;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).y);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efDx));
-        // y = x * efM12 + y * efM22 + efDy
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(y), (*p).y);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efM22));
-        tmp = (*matrix).efM12;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).x);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efDy));
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(x), core::ptr::addr_of_mut!((*p).x)) == 0 { return 0; }
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(y), core::ptr::addr_of_mut!((*p).y)) == 0 { return 0; }
-    }
-    1
-}
-#[inline(always)]
-unsafe fn IntLPtoDP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> i32 {
-    DC_vUpdateWorldToDevice(pdc);
-    INTERNAL_APPLY_MATRIX(
-        core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX,
-        ppt,
-        count as u32,
-    ) as i32
-}
-
 // ---- file-scope preamble (translated) ----
 // No file-scope declarations to translate.
 // The provided C preamble contains only:
@@ -88,380 +47,45 @@ union gxf_long {
     f: f32,
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntArc(
+/// Draws an arc, chord or pie. The DC is prepared for a blit.
+unsafe fn IntArc(
     dc: *mut DC,
-    mut Left: i32,
-    mut Top: i32,
-    mut Right: i32,
-    mut Bottom: i32,
+    Left: i32,
+    Top: i32,
+    Right: i32,
+    Bottom: i32,
     XRadialStart: i32,
     YRadialStart: i32,
     XRadialEnd: i32,
     YRadialEnd: i32,
     arctype: ARCTYPE,
 ) -> BOOL {
-    let pdcattr: PDC_ATTR;
-    let mut RectBounds: RECTL = core::mem::zeroed();
-    let mut RectSEpts: RECTL = core::mem::zeroed();
-    let pbrPen: PBRUSH;
-    let psurf: *mut SURFACE;
-    let mut ret: BOOL = 1;
-    let mut PenWidth: i32;
-    let PenOrigWidth: i32;
-    let mut AngleStart: f64;
-    let mut AngleEnd: f64;
-    let CenterX: i32;
-    let CenterY: i32;
-
-    if Right < Left {
-        let tmp = Right;
-        Right = Left;
-        Left = tmp;
-    }
-    if Bottom < Top {
-        let tmp = Bottom;
-        Bottom = Top;
-        Top = tmp;
-    }
-
-    if (Left == Right) || (Top == Bottom) {
+    if Left == Right || Top == Bottom {
         return 1;
     }
 
-    if (arctype == GdiTypeChord) || (arctype == GdiTypePie) {
-        if (Right - Left == 1) || (Bottom - Top == 1) {
-            return 1;
-        }
-    }
-
-    pdcattr = (*dc).pdcattr;
-
-    pbrPen = PEN_ShareLockPen((*pdcattr).hpen as HPEN);
-    if pbrPen.is_null() {
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        return 0;
-    }
-
-    PenOrigWidth = (*pbrushbody(pbrPen)).lWidth;
-    PenWidth = PenOrigWidth;
-    if (*pbrushbody(pbrPen)).ulPenStyle == PS_NULL {
-        PenWidth = 0;
-    }
-
-    if (*pbrushbody(pbrPen)).ulPenStyle == PS_INSIDEFRAME {
-        if 2 * PenWidth > (Right - Left) {
-            PenWidth = (Right - Left + 1) / 2;
-        }
-        if 2 * PenWidth > (Bottom - Top) {
-            PenWidth = (Bottom - Top + 1) / 2;
-        }
-        Left += PenWidth / 2;
-        Right -= (PenWidth - 1) / 2;
-        Top += PenWidth / 2;
-        Bottom -= (PenWidth - 1) / 2;
-    }
-
-    if PenWidth == 0 {
-        PenWidth = 1;
-    }
-    (*pbrushbody(pbrPen)).lWidth = PenWidth;
-
-    RectBounds.left = Left;
-    RectBounds.right = Right;
-    RectBounds.top = Top;
-    RectBounds.bottom = Bottom;
-
-    RectSEpts.left = XRadialStart;
-    RectSEpts.top = YRadialStart;
-    RectSEpts.right = XRadialEnd;
-    RectSEpts.bottom = YRadialEnd;
-
-    IntLPtoDP(dc, &mut RectBounds as *mut RECTL as LPPOINT, 2);
-    IntLPtoDP(dc, &mut RectSEpts as *mut RECTL as LPPOINT, 2);
-
-    RectBounds.left += (*dc).ptlDCOrig.x;
-    RectBounds.right += (*dc).ptlDCOrig.x;
-    RectBounds.top += (*dc).ptlDCOrig.y;
-    RectBounds.bottom += (*dc).ptlDCOrig.y;
-
-    RectSEpts.left += (*dc).ptlDCOrig.x;
-    RectSEpts.top += (*dc).ptlDCOrig.y;
-    RectSEpts.right += (*dc).ptlDCOrig.x;
-    RectSEpts.bottom += (*dc).ptlDCOrig.y;
-
-    CenterX = (RectBounds.right + RectBounds.left) / 2;
-    CenterY = (RectBounds.bottom + RectBounds.top) / 2;
-    AngleEnd = atan2((RectSEpts.bottom - CenterY) as f64, (RectSEpts.right - CenterX) as f64) * (360.0 / (M_PI * 2.0));
-    AngleStart = atan2((RectSEpts.top - CenterY) as f64, (RectSEpts.left - CenterX) as f64) * (360.0 / (M_PI * 2.0));
-
-    if AngleEnd == AngleStart {
-        AngleStart = AngleEnd + 360.0;
-    }
-
-    if (arctype == GdiTypePie) || (arctype == GdiTypeChord) {
-        ret = IntFillArc(
-            dc,
-            RectBounds.left,
-            RectBounds.top,
-            abs(RectBounds.right - RectBounds.left),
-            abs(RectBounds.bottom - RectBounds.top),
-            AngleStart,
-            AngleEnd,
-            arctype,
-        );
-    }
-
-    if ret != 0 {
-        ret = IntDrawArc(
-            dc,
-            RectBounds.left,
-            RectBounds.top,
-            abs(RectBounds.right - RectBounds.left),
-            abs(RectBounds.bottom - RectBounds.top),
-            AngleStart,
-            AngleEnd,
-            arctype,
-            pbrPen,
-        );
-    }
-
-    psurf = (*dc).dclevel.pSurface;
-    if psurf.is_null() {
-        PEN_ShareUnlockPen(pbrPen);
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        return 0;
-    }
-
-    if arctype == GdiTypePie {
-        ret = ret & IntEngLineTo(
-            core::ptr::addr_of_mut!((*psurf).SurfObj),
-            core::ptr::addr_of_mut!((*dc).co) as *mut CLIPOBJ,
-            core::ptr::addr_of_mut!((*dc).eboLine.BrushObject),
-            CenterX,
-            CenterY,
-            RectSEpts.left,
-            RectSEpts.top,
-            core::ptr::addr_of_mut!(RectBounds),
-            ROP2_TO_MIX((*pdcattr).jROP2),
-        );
-        ret = ret & IntEngLineTo(
-            core::ptr::addr_of_mut!((*psurf).SurfObj),
-            core::ptr::addr_of_mut!((*dc).co) as *mut CLIPOBJ,
-            core::ptr::addr_of_mut!((*dc).eboLine.BrushObject),
-            RectSEpts.right,
-            RectSEpts.bottom,
-            CenterX,
-            CenterY,
-            core::ptr::addr_of_mut!(RectBounds),
-            ROP2_TO_MIX((*pdcattr).jROP2),
-        );
-    }
-    if arctype == GdiTypeChord {
-        ret = ret & IntEngLineTo(
-            core::ptr::addr_of_mut!((*psurf).SurfObj),
-            core::ptr::addr_of_mut!((*dc).co) as *mut CLIPOBJ,
-            core::ptr::addr_of_mut!((*dc).eboLine.BrushObject),
-            RectSEpts.right,
-            RectSEpts.bottom,
-            RectSEpts.left,
-            RectSEpts.top,
-            core::ptr::addr_of_mut!(RectBounds),
-            ROP2_TO_MIX((*pdcattr).jROP2),
-        );
-    }
-
-    (*pbrushbody(pbrPen)).lWidth = PenOrigWidth;
-    PEN_ShareUnlockPen(pbrPen);
-    ret
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntArc(
-    dc: *mut DC,
-    mut Left: i32,
-    mut Top: i32,
-    mut Right: i32,
-    mut Bottom: i32,
-    XRadialStart: i32,
-    YRadialStart: i32,
-    XRadialEnd: i32,
-    YRadialEnd: i32,
-    arctype: ARCTYPE,
-) -> BOOL {
-    let pdcattr: PDC_ATTR;
-    let mut RectBounds: RECTL = core::mem::zeroed();
-    let mut RectSEpts: RECTL = core::mem::zeroed();
-    let pbrPen: PBRUSH;
-    let psurf: *mut SURFACE;
-    let mut ret: BOOL = 1;
-    let mut PenWidth: i32;
-    let PenOrigWidth: i32;
-    let mut AngleStart: f64;
-    let mut AngleEnd: f64;
-    let CenterX: i32;
-    let CenterY: i32;
-
-    if Right < Left {
-        let tmp = Right;
-        Right = Left;
-        Left = tmp;
-    }
-    if Bottom < Top {
-        let tmp = Bottom;
-        Bottom = Top;
-        Top = tmp;
-    }
-
-    if (Left == Right) || (Top == Bottom) {
-        return 1;
-    }
-
-    if (arctype == GdiTypeChord) || (arctype == GdiTypePie) {
-        if (Right - Left == 1) || (Bottom - Top == 1) {
-            return 1;
-        }
-    }
-
-    pdcattr = (*dc).pdcattr;
-
-    pbrPen = PEN_ShareLockPen((*pdcattr).hpen as HPEN);
-    if pbrPen.is_null() {
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        return 0;
-    }
-
-    PenOrigWidth = (*pbrushbody(pbrPen)).lWidth;
-    PenWidth = PenOrigWidth;
-    if (*pbrushbody(pbrPen)).ulPenStyle == PS_NULL {
-        PenWidth = 0;
-    }
-
-    if (*pbrushbody(pbrPen)).ulPenStyle == PS_INSIDEFRAME {
-        if 2 * PenWidth > (Right - Left) {
-            PenWidth = (Right - Left + 1) / 2;
-        }
-        if 2 * PenWidth > (Bottom - Top) {
-            PenWidth = (Bottom - Top + 1) / 2;
-        }
-        Left += PenWidth / 2;
-        Right -= (PenWidth - 1) / 2;
-        Top += PenWidth / 2;
-        Bottom -= (PenWidth - 1) / 2;
-    }
-
-    if PenWidth == 0 {
-        PenWidth = 1;
-    }
-    (*pbrushbody(pbrPen)).lWidth = PenWidth;
-
-    RectBounds.left = Left;
-    RectBounds.right = Right;
-    RectBounds.top = Top;
-    RectBounds.bottom = Bottom;
-
-    RectSEpts.left = XRadialStart;
-    RectSEpts.top = YRadialStart;
-    RectSEpts.right = XRadialEnd;
-    RectSEpts.bottom = YRadialEnd;
-
-    IntLPtoDP(dc, &mut RectBounds as *mut RECTL as LPPOINT, 2);
-    IntLPtoDP(dc, &mut RectSEpts as *mut RECTL as LPPOINT, 2);
-
-    RectBounds.left += (*dc).ptlDCOrig.x;
-    RectBounds.right += (*dc).ptlDCOrig.x;
-    RectBounds.top += (*dc).ptlDCOrig.y;
-    RectBounds.bottom += (*dc).ptlDCOrig.y;
-
-    RectSEpts.left += (*dc).ptlDCOrig.x;
-    RectSEpts.top += (*dc).ptlDCOrig.y;
-    RectSEpts.right += (*dc).ptlDCOrig.x;
-    RectSEpts.bottom += (*dc).ptlDCOrig.y;
-
-    CenterX = (RectBounds.right + RectBounds.left) / 2;
-    CenterY = (RectBounds.bottom + RectBounds.top) / 2;
-    AngleEnd = atan2((RectSEpts.bottom - CenterY) as f64, (RectSEpts.right - CenterX) as f64) * (360.0 / (M_PI * 2.0));
-    AngleStart = atan2((RectSEpts.top - CenterY) as f64, (RectSEpts.left - CenterX) as f64) * (360.0 / (M_PI * 2.0));
-
-    if AngleEnd == AngleStart {
-        AngleStart = AngleEnd + 360.0;
-    }
-
-    if (arctype == GdiTypePie) || (arctype == GdiTypeChord) {
-        ret = IntFillArc(
-            dc,
-            RectBounds.left,
-            RectBounds.top,
-            abs(RectBounds.right - RectBounds.left),
-            abs(RectBounds.bottom - RectBounds.top),
-            AngleStart,
-            AngleEnd,
-            arctype,
-        );
-    }
-
-    if ret != 0 {
-        ret = IntDrawArc(
-            dc,
-            RectBounds.left,
-            RectBounds.top,
-            abs(RectBounds.right - RectBounds.left),
-            abs(RectBounds.bottom - RectBounds.top),
-            AngleStart,
-            AngleEnd,
-            arctype,
-            pbrPen,
-        );
-    }
-
-    psurf = (*dc).dclevel.pSurface;
-    if psurf.is_null() {
-        PEN_ShareUnlockPen(pbrPen);
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        return 0;
-    }
-
-    if arctype == GdiTypePie {
-        ret = ret & IntEngLineTo(
-            core::ptr::addr_of_mut!((*psurf).SurfObj),
-            core::ptr::addr_of_mut!((*dc).co) as *mut CLIPOBJ,
-            core::ptr::addr_of_mut!((*dc).eboLine.BrushObject),
-            CenterX,
-            CenterY,
-            RectSEpts.left,
-            RectSEpts.top,
-            core::ptr::addr_of_mut!(RectBounds),
-            ROP2_TO_MIX((*pdcattr).jROP2),
-        );
-        ret = ret & IntEngLineTo(
-            core::ptr::addr_of_mut!((*psurf).SurfObj),
-            core::ptr::addr_of_mut!((*dc).co) as *mut CLIPOBJ,
-            core::ptr::addr_of_mut!((*dc).eboLine.BrushObject),
-            RectSEpts.right,
-            RectSEpts.bottom,
-            CenterX,
-            CenterY,
-            core::ptr::addr_of_mut!(RectBounds),
-            ROP2_TO_MIX((*pdcattr).jROP2),
-        );
-    }
-    if arctype == GdiTypeChord {
-        ret = ret & IntEngLineTo(
-            core::ptr::addr_of_mut!((*psurf).SurfObj),
-            core::ptr::addr_of_mut!((*dc).co) as *mut CLIPOBJ,
-            core::ptr::addr_of_mut!((*dc).eboLine.BrushObject),
-            RectSEpts.right,
-            RectSEpts.bottom,
-            RectSEpts.left,
-            RectSEpts.top,
-            core::ptr::addr_of_mut!(RectBounds),
-            ROP2_TO_MIX((*pdcattr).jROP2),
-        );
-    }
-
-    (*pbrushbody(pbrPen)).lWidth = PenOrigWidth;
-    PEN_ShareUnlockPen(pbrPen);
-    ret
+    let ends = [(XRadialStart, YRadialStart), (XRadialEnd, YRadialEnd)];
+    let [start, end] = device_points(dc, ends);
+    let kind = if arctype == GdiTypeChord {
+        ArcKind::Chord
+    } else if arctype == GdiTypePie {
+        ArcKind::Pie
+    } else {
+        ArcKind::Arc
+    };
+    // The direction is the one on the surface: a mapping that mirrors doesn't turn it round.
+    let clockwise = (*dc).dclevel.flPath & DCPATH_CLOCKWISE != 0;
+    let arc = Arc {
+        kind,
+        start,
+        end,
+        clockwise,
+    };
+    draw(
+        dc,
+        device_rect(dc, Left, Top, Right, Bottom),
+        Shape::Arc(arc),
+    )
 }
 
 #[cfg(target_arch = "x86")]

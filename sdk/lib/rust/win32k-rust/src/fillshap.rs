@@ -1,10 +1,11 @@
-use win32k_sys::win32k::*;
-use core::ffi::c_void;
 use crate::brushbody::pbrushbody;
 use crate::floatobj::*;
-use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
-use ntkrnl_sys::base::STATUS_SUCCESS;
 use crate::rect::RECTL_vSetRect;
+use crate::shapedraw::{device_rect, paint, Shape};
+use core::ffi::c_void;
+use ntkrnl_sys::base::STATUS_SUCCESS;
+use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use win32k_sys::win32k::*;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 
@@ -513,151 +514,24 @@ pub unsafe extern "system" fn NtGdiEllipse(
     Right: i32,
     Bottom: i32,
 ) -> i32 {
-    let mut dc: PDC;
-    let mut pdcattr: PDC_ATTR;
-    let mut RectBounds: RECTL = core::mem::zeroed();
-    let mut pbrush: PBRUSH;
-    let mut ret: i32 = 1;
-    let mut PenWidth: i32;
-    let mut PenOrigWidth: i32;
-    let mut RadiusX: i32;
-    let mut RadiusY: i32;
-    let mut CenterX: i32;
-    let mut CenterY: i32;
-    let mut pFillBrushObj: PBRUSH;
-    let mut tmpFillBrushObj: BRUSH = core::mem::zeroed();
-    let mut Left = Left;
-    let mut Top = Top;
-    let mut Right = Right;
-    let mut Bottom = Bottom;
-
-    dc = DC_LockDc(hDC);
+    let dc: PDC = DC_LockDc(hDC);
     if dc.is_null() {
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }
 
-    if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
-        ret = PATH_Ellipse(dc, Left, Top, Right, Bottom);
-        DC_UnlockDc(dc);
-        return ret;
-    }
-
-    if (Left == Right) || (Top == Bottom) {
-        DC_UnlockDc(dc);
-        return 1;
-    }
-
-    if Right < Left {
-        let tmp = Right;
-        Right = Left;
-        Left = tmp;
-    }
-    if Bottom < Top {
-        let tmp = Bottom;
-        Bottom = Top;
-        Top = tmp;
-    }
-
-    pdcattr = (*dc).pdcattr;
-
-    if (*pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY) != 0 {
-        DC_vUpdateFillBrush(dc);
-    }
-
-    if (*pdcattr).ulDirty_ & (DIRTY_LINE | DC_PEN_DIRTY) != 0 {
-        DC_vUpdateLineBrush(dc);
-    }
-
-    pbrush = PEN_ShareLockPen((*pdcattr).hpen as HPEN);
-    if pbrush.is_null() {
-        DC_UnlockDc(dc);
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        return 0;
-    }
-
-    PenOrigWidth = (*pbrushbody(pbrush)).lWidth;
-    PenWidth = PenOrigWidth;
-    if (*pbrushbody(pbrush)).ulPenStyle == PS_NULL {
-        PenWidth = 0;
-    }
-
-    if (*pbrushbody(pbrush)).ulPenStyle == PS_INSIDEFRAME {
-        if 2 * PenWidth > (Right - Left) {
-            PenWidth = (Right - Left + 1) / 2;
-        }
-        if 2 * PenWidth > (Bottom - Top) {
-            PenWidth = (Bottom - Top + 1) / 2;
-        }
-        Left += PenWidth / 2;
-        Right -= (PenWidth - 1) / 2;
-        Top += PenWidth / 2;
-        Bottom -= (PenWidth - 1) / 2;
-    }
-
-    if PenWidth == 0 {
-        PenWidth = 1;
-    }
-    (*pbrushbody(pbrush)).lWidth = PenWidth;
-
-    RectBounds.left = Left;
-    RectBounds.right = Right;
-    RectBounds.top = Top;
-    RectBounds.bottom = Bottom;
-
-    IntLPtoDP(dc, core::ptr::addr_of_mut!(RectBounds) as LPPOINT, 2);
-
-    RectBounds.left += (*dc).ptlDCOrig.x;
-    RectBounds.right += (*dc).ptlDCOrig.x;
-    RectBounds.top += (*dc).ptlDCOrig.y;
-    RectBounds.bottom += (*dc).ptlDCOrig.y;
-
-    RadiusX = max((RectBounds.right - RectBounds.left) / 2, 2);
-    RadiusY = max((RectBounds.bottom - RectBounds.top) / 2, 2);
-    CenterX = (RectBounds.right + RectBounds.left) / 2;
-    CenterY = (RectBounds.bottom + RectBounds.top) / 2;
-
-    pFillBrushObj = BRUSH_ShareLockBrush((*pdcattr).hbrush as HBRUSH);
-    if pFillBrushObj.is_null() {
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        ret = 0;
+    let ret = if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
+        PATH_Ellipse(dc, Left, Top, Right, Bottom)
+    } else if Left == Right || Top == Bottom {
+        1
     } else {
-        RtlCopyMemory(
-            core::ptr::addr_of_mut!(tmpFillBrushObj) as *mut core::ffi::c_void,
-            pFillBrushObj as *mut core::ffi::c_void,
-            core::mem::size_of::<BRUSH>(),
-        );
-        (*pbrushbody(core::ptr::addr_of_mut!(tmpFillBrushObj))).ptOrigin.x += (*dc).ptlDCOrig.x;
-        (*pbrushbody(core::ptr::addr_of_mut!(tmpFillBrushObj))).ptOrigin.y += (*dc).ptlDCOrig.y;
-
-        DC_vPrepareDCsForBlit(dc, core::ptr::addr_of_mut!(RectBounds), core::ptr::null_mut(), core::ptr::null_mut());
-
-        ret = IntFillEllipse(
+        paint(
             dc,
-            CenterX - RadiusX,
-            CenterY - RadiusY,
-            RadiusX * 2,
-            RadiusY * 2,
-            core::ptr::addr_of_mut!(tmpFillBrushObj),
-        );
-        BRUSH_ShareUnlockBrush(pFillBrushObj);
+            device_rect(dc, Left, Top, Right, Bottom),
+            Shape::Ellipse,
+        )
+    };
 
-        if ret != 0 {
-            ret = IntDrawEllipse(
-                dc,
-                CenterX - RadiusX,
-                CenterY - RadiusY,
-                RadiusX * 2,
-                RadiusY * 2,
-                pbrush,
-            );
-        }
-
-        DC_vFinishBlit(dc, core::ptr::null_mut());
-    }
-
-    (*pbrushbody(pbrush)).lWidth = PenOrigWidth;
-    PEN_ShareUnlockPen(pbrush);
     DC_UnlockDc(dc);
     ret
 }
@@ -1121,8 +995,7 @@ pub unsafe extern "system" fn NtGdiRectangle(
     ret
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntRoundRect(
+unsafe fn IntRoundRect(
     dc: PDC,
     Left: i32,
     Top: i32,
@@ -1130,161 +1003,22 @@ unsafe extern "fastcall" fn IntRoundRect(
     Bottom: i32,
     xCurveDiameter: i32,
     yCurveDiameter: i32,
-) -> u8 {
-    IntRoundRect_impl(dc, Left, Top, Right, Bottom, xCurveDiameter, yCurveDiameter)
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntRoundRect(
-    dc: PDC,
-    Left: i32,
-    Top: i32,
-    Right: i32,
-    Bottom: i32,
-    xCurveDiameter: i32,
-    yCurveDiameter: i32,
-) -> u8 {
-    IntRoundRect_impl(dc, Left, Top, Right, Bottom, xCurveDiameter, yCurveDiameter)
-}
-
-unsafe fn IntRoundRect_impl(
-    dc: PDC,
-    mut Left: i32,
-    mut Top: i32,
-    mut Right: i32,
-    mut Bottom: i32,
-    xCurveDiameter: i32,
-    yCurveDiameter: i32,
-) -> u8 {
-
-    let pdcattr: PDC_ATTR;
-    let pbrLine: PBRUSH;
-    let pbrFill: PBRUSH;
-    let mut RectBounds: RECTL = core::mem::zeroed();
-    let mut PenWidth: i32;
-    let PenOrigWidth: i32;
-    let mut ret: u8 = 1u8;
-    let mut brushTemp: BRUSH = core::mem::zeroed();
-
+) -> BOOL {
     if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
-        return PATH_RoundRect(dc, Left, Top, Right, Bottom, xCurveDiameter, yCurveDiameter) as u8;
+        return PATH_RoundRect(dc, Left, Top, Right, Bottom, xCurveDiameter, yCurveDiameter)
+            as BOOL;
     }
 
-    if (Left == Right) || (Top == Bottom) {
-        return 1u8;
+    if Left == Right || Top == Bottom {
+        return 1;
     }
 
-    let xCurveDiameter = max(abs(xCurveDiameter), 1);
-    let yCurveDiameter = max(abs(yCurveDiameter), 1);
-
-    if Right < Left {
-        let tmp = Right;
-        Right = Left;
-        Left = tmp;
-    }
-    if Bottom < Top {
-        let tmp = Bottom;
-        Bottom = Top;
-        Top = tmp;
-    }
-
-    pdcattr = (*dc).pdcattr;
-
-    if ((*pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY)) != 0 {
-        DC_vUpdateFillBrush(dc);
-    }
-
-    if ((*pdcattr).ulDirty_ & (DIRTY_LINE | DC_PEN_DIRTY)) != 0 {
-        DC_vUpdateLineBrush(dc);
-    }
-
-    pbrLine = PEN_ShareLockPen((*pdcattr).hpen as HPEN);
-    if pbrLine.is_null() {
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        return 0u8;
-    }
-
-    PenOrigWidth = (*pbrushbody(pbrLine)).lWidth;
-    PenWidth = PenOrigWidth;
-    if (*pbrushbody(pbrLine)).ulPenStyle == PS_NULL {
-        PenWidth = 0;
-    }
-
-    if (*pbrushbody(pbrLine)).ulPenStyle == PS_INSIDEFRAME {
-        if 2 * PenWidth > (Right - Left) {
-            PenWidth = (Right - Left + 1) / 2;
-        }
-        if 2 * PenWidth > (Bottom - Top) {
-            PenWidth = (Bottom - Top + 1) / 2;
-        }
-        Left += PenWidth / 2;
-        Right -= (PenWidth - 1) / 2;
-        Top += PenWidth / 2;
-        Bottom -= (PenWidth - 1) / 2;
-    }
-
-    if PenWidth == 0 {
-        PenWidth = 1;
-    }
-    (*pbrushbody(pbrLine)).lWidth = PenWidth;
-
-    RectBounds.left = Left;
-    RectBounds.top = Top;
-    RectBounds.right = Right;
-    RectBounds.bottom = Bottom;
-
-    IntLPtoDP(dc, core::ptr::addr_of_mut!(RectBounds) as LPPOINT, 2);
-
-    RectBounds.left += (*dc).ptlDCOrig.x;
-    RectBounds.top += (*dc).ptlDCOrig.y;
-    RectBounds.right += (*dc).ptlDCOrig.x;
-    RectBounds.bottom += (*dc).ptlDCOrig.y;
-
-    pbrFill = BRUSH_ShareLockBrush((*pdcattr).hbrush as HBRUSH);
-    if pbrFill.is_null() {
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        ret = 0u8;
-    } else {
-        DC_vPrepareDCsForBlit(dc, core::ptr::addr_of_mut!(RectBounds), core::ptr::null_mut(), core::ptr::null_mut());
-
-        RtlCopyMemory(
-            core::ptr::addr_of_mut!(brushTemp) as *mut core::ffi::c_void,
-            pbrFill as *const core::ffi::c_void,
-            core::mem::size_of::<BRUSH>(),
-        );
-        (*pbrushbody(core::ptr::addr_of_mut!(brushTemp))).ptOrigin.x += RectBounds.left - Left;
-        (*pbrushbody(core::ptr::addr_of_mut!(brushTemp))).ptOrigin.y += RectBounds.top - Top;
-        ret = IntFillRoundRect(
-            dc,
-            RectBounds.left,
-            RectBounds.top,
-            RectBounds.right,
-            RectBounds.bottom,
-            xCurveDiameter,
-            yCurveDiameter,
-            core::ptr::addr_of_mut!(brushTemp),
-        ) as u8;
-        BRUSH_ShareUnlockBrush(pbrFill);
-
-        if ret != 0 {
-            ret = IntDrawRoundRect(
-                dc,
-                RectBounds.left,
-                RectBounds.top,
-                RectBounds.right,
-                RectBounds.bottom,
-                xCurveDiameter,
-                yCurveDiameter,
-                pbrLine,
-            ) as u8;
-        }
-
-        DC_vFinishBlit(dc, core::ptr::null_mut());
-    }
-
-    (*pbrushbody(pbrLine)).lWidth = PenOrigWidth;
-    PEN_ShareUnlockPen(pbrLine);
-    ret
+    let (w, h) = (xCurveDiameter, yCurveDiameter);
+    paint(
+        dc,
+        device_rect(dc, Left, Top, Right, Bottom),
+        Shape::RoundRect(w, h),
+    )
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiRoundRect(
@@ -1302,7 +1036,7 @@ pub unsafe extern "system" fn NtGdiRoundRect(
     if dc.is_null() {
         EngSetLastError(ERROR_INVALID_HANDLE);
     } else {
-        ret = IntRoundRect(dc, LeftRect, TopRect, RightRect, BottomRect, Width, Height) as BOOL;
+        ret = IntRoundRect(dc, LeftRect, TopRect, RightRect, BottomRect, Width, Height);
         DC_UnlockDc(dc);
     }
 

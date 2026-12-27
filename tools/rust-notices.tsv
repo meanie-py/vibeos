@@ -4562,7 +4562,6 @@ sdk/lib/rust/win32k-rust/src/dib_stretchblt.rs	8d3c33ee41e1e3c6a75f442cd890b25d3
 sdk/lib/rust/win32k-rust/src/dibobj.rs	8d3c33ee41e1e3c6a75f442cd890b25d3cf46410^:win32ss/gdi/ntgdi/dibobj.c	-
 sdk/lib/rust/win32k-rust/src/display.rs	8d3c33ee41e1e3c6a75f442cd890b25d3cf46410^:win32ss/user/ntuser/display.c	-
 sdk/lib/rust/win32k-rust/src/draw.rs	8d3c33ee41e1e3c6a75f442cd890b25d3cf46410^:win32ss/user/ntuser/draw.c	-
-sdk/lib/rust/win32k-rust/src/drawing.rs	8d3c33ee41e1e3c6a75f442cd890b25d3cf46410^:win32ss/gdi/ntgdi/drawing.c	-
 sdk/lib/rust/win32k-rust/src/driverobj.rs	8d3c33ee41e1e3c6a75f442cd890b25d3cf46410^:win32ss/gdi/eng/driverobj.c	-
 sdk/lib/rust/win32k-rust/src/drvdbg.rs	win32ss/gdi/eng/drvdbg.c	-
 sdk/lib/rust/win32k-rust/src/engbrush.rs	8d3c33ee41e1e3c6a75f442cd890b25d3cf46410^:win32ss/gdi/eng/engbrush.c	-
