@@ -23,9 +23,9 @@ use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::ddk::{
     HalRequestSoftwareInterrupt, KiDispatchException, MmAccessFault, MmIsAddressValid,
-    MmMapIoSpace, NtYieldExecution, KPROCESSOR_MODE, KSYSTEM_TIME, PKSERVICE_TABLE_DESCRIPTOR,
-    PKTHREAD, PKTRAP_FRAME, PTEB, SCHAR, _EXCEPTION_RECORD as EXCEPTION_RECORD,
-    _KSERVICE_TABLE_DESCRIPTOR, _KTHREAD, _KTRAP_FRAME,
+    MmMapIoSpace, NtYieldExecution, _EXCEPTION_RECORD as EXCEPTION_RECORD,
+    _KSERVICE_TABLE_DESCRIPTOR, _KTHREAD, _KTRAP_FRAME, KPROCESSOR_MODE, KSYSTEM_TIME,
+    PKSERVICE_TABLE_DESCRIPTOR, PKTHREAD, PKTRAP_FRAME, PTEB, SCHAR,
 };
 
 // NOTE: origin/master's KiCaptureCalleeSaved (a bl-preserving asm helper that
