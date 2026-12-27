@@ -49,6 +49,9 @@ tooling:
    plus `commit_end` / `dirty_end` if they changed under it. Media can lag HEAD, so
    commands that boot it (smoke, farm, stress, conformance) add `media_source`: the commit
    the media was built from, or `commit: null` and `why` when no build stamp vouches for it.
+   While a run works, its verdict is `RUNNING` with its pid. One ended by SIGTERM, Ctrl-C or
+   a hangup says `STOPPED`, with `signal` and `stopped_epoch`; after SIGKILL it keeps saying
+   `RUNNING` under a dead pid. Either way `incomplete` is true and nothing is proven.
 
 The CLI is also a *control plane*, not a reimplementation: the `debug` verbs
 **wrap the proven `qemu/*.sh` toolkit** rather than re-porting it. Use whichever
@@ -63,9 +66,10 @@ layer fits — see "Relationship to `qemu/`" below.
 `build --arch X --headers-only` prepares host tools and generated SDK/assembly headers
 for compiler-based generators without linking the OS or staging guest payloads. It
 retains the build lock, configure and resource guards, reports a partial `build-headers`
-run, and invalidates any boot stamp before mutation. It cannot be combined with
-`--clean`, `--extra-target`, build checks, artifact-store or shard options. A later
-full build is required before smoke testing. `check` and `check-tooling` run it
+run, and invalidates any boot stamp before mutation. If the dir's last full build is of
+today's sources and its headers are all there, it does nothing and the stamp stays. It
+cannot be combined with `--clean`, `--extra-target`, build checks, artifact-store or shard
+options. Otherwise a later full build is required before smoke testing. `check` and `check-tooling` run it
 themselves for each arch whose build dir lacks those headers (minutes each, once per
 worktree), so building one arch is enough before either.
 
