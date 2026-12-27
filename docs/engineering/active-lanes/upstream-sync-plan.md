@@ -221,8 +221,8 @@ is a lead.
 
 **Order, agreed by the user (2026-12-26):** NLS, then the win32k shapes, then the upstream tool, then the
 ReactOS changes, then the fonts (groups 26 and 13), then Wine 12.0 once it is final, DLL by DLL, most
-used first. Everything waits for batch 536 (Rust 1.100). After it lands, stay on 535 until CRT's
-instructions for the switch arrive.
+used first. Rust 1.100 landed in 536 (`7df5166886d`). Stay on 535 until CRT's instructions for the
+switch arrive. From then on every code request is built and checked on the 1.100 master.
 
 | branch | what | state |
 |---|---|---|
@@ -230,14 +230,17 @@ instructions for the switch arrive.
 | `payload-cache-folder` | the winetest cache folder | same batch |
 | `after-1100` | NLS names, GetClipBox's test, RPC pointer sizes | build anew on the 1.100 master, one merge each |
 | `upstream-ledger` | `upstream ledger` and `advance`, the outcome of 104 changes, this document | check and check-tooling once more on the tip |
-| `bad-close` | our own programs' double closes, the BADCLOSE=1 option | before the handle table fix |
+| `shapes` | gdishapes-rust instead of drawing.rs; brush origins, transparent hatches, SetROP2 and fill modes for filled shapes | second request, after `after-1100`; measured against Windows 11 with the CD in `~/vibeos-rust-staging/upstream-sync/tools/cd/shapes` (`q/sha.sh`, `shapes/cmp.py`, `shapes/linecmp.py`); conflicts by hand with conformance's `gdi-group` in arc.rs and fillshap.rs, and its rounding of coordinates needs the mapping probe again |
+| `bad-close` | our own programs' double closes, the BADCLOSE=1 option | before the handle table fix; still to do: check once more, the 32-bit programs with BADCLOSE=1 |
 | `ros-ke-fixes` | handle table, device queue, timers, quantum | the timer and quantum commits go on top of smp-bringup's `dpc-small`; the handle table fix lands by itself after `bad-close` |
-| `ros-answers`, `ros-missing`, `ros-diskpart`, `ros-rest` | ReactOS changes | `ros-rest` contains the other three |
+| `ros-answers`, `ros-missing`, `ros-diskpart`, `ros-rest` | ReactOS changes | `ros-rest` contains the other three; still to do: one disk with GPT, the payloads of `ros-missing` once more, check, check-tooling, the unsafe rows |
 
 - **Tests to run and results so far:** `~/vibeos-rust-staging/upstream-sync/` (one file per topic;
   `ros-tail-outcomes.md` has the outcome of each ReactOS change, `shapes/` the finished drawing code).
 - **After landing:** record the ReactOS changes with `tools/codegen upstream ledger <hash…> ported
   --stream reactos --commit <ours>`.
+- **Docs still owed,** one list: `~/vibeos-rust-staging/upstream-sync/small-doc-fixes.md`. It has the Norwegian
+  texts too (128 resource scripts the build leaves out; low priority, after the code pages).
 - **Open for the user:** the Christmas boot logo, the `oracle` step and the C baseline tag.
 
 ## Earlier RESUME HERE (2026-12-18; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
