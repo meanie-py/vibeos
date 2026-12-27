@@ -52,6 +52,7 @@ extern "system" {
     // MIDL allocator (lsasrv.c, __RPC_USER = stdcall; real symbol is the
     // uppercase MIDL_user_allocate that lsa_s.c references).
     fn MIDL_user_allocate(len: usize) -> *mut core::ffi::c_void;
+    fn MIDL_user_free(ptr: *mut core::ffi::c_void);
     // rpcrt4 (RPC_ENTRY = stdcall).
     fn RpcServerRegisterIf(
         IfSpec: *mut core::ffi::c_void,
@@ -101,20 +102,18 @@ unsafe fn DsRolepGetBasicInfo(domain_info: *mut PDSROLER_PRIMARY_DOMAIN_INFORMAT
     }
 
     let dom = &(*policy_info).PolicyAccountDomainInfo;
-    let size = size_of::<_DSROLER_PRIMARY_DOMAIN_INFO_BASIC>()
-        + dom.DomainName.Length as usize
-        + size_of::<u16>();
-
-    let buffer = MIDL_user_allocate(size) as *mut _DSROLER_PRIMARY_DOMAIN_INFO_BASIC;
-    if buffer.is_null() {
+    let buffer = MIDL_user_allocate(size_of::<_DSROLER_PRIMARY_DOMAIN_INFO_BASIC>())
+        as *mut _DSROLER_PRIMARY_DOMAIN_INFO_BASIC;
+    // The name has a block of its own: the RPC runtime frees it and then the structure.
+    let flat = MIDL_user_allocate(dom.DomainName.Length as usize + size_of::<u16>()) as *mut u16;
+    if buffer.is_null() || flat.is_null() {
+        MIDL_user_free(buffer as *mut core::ffi::c_void);
+        MIDL_user_free(flat as *mut core::ffi::c_void);
         LsaIFree_LSAPR_POLICY_INFORMATION(POLICY_ACCOUNT_DOMAIN_INFORMATION, policy_info);
         return ERROR_OUTOFMEMORY;
     }
 
     (*buffer).MachineRole = _DSROLE_MACHINE_ROLE_DsRole_RoleStandaloneWorkstation;
-    // DomainNameFlat = (LPWSTR)((LPBYTE)Buffer + sizeof(DSROLER_PRIMARY_DOMAIN_INFO_BASIC))
-    let flat =
-        (buffer as *mut u8).add(size_of::<_DSROLER_PRIMARY_DOMAIN_INFO_BASIC>()) as *mut u16;
     (*buffer).DomainNameFlat = flat;
     wcscpy(flat, dom.DomainName.Buffer);
 

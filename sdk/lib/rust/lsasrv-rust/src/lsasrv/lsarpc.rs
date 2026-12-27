@@ -1277,6 +1277,8 @@ pub unsafe extern "system" fn LsarLookupNames(
             LsapGetRelativeIdFromSid((*TranslatedSidsEx2.Sids.add(i as usize)).Sid as PSID);
         (*(*TranslatedSids).Sids.add(i as usize)).DomainIndex =
             (*TranslatedSidsEx2.Sids.add(i as usize)).DomainIndex;
+        /* Each SID has a block of its own, and this reply doesn't hand it on. */
+        MIDL_user_free((*TranslatedSidsEx2.Sids.add(i as usize)).Sid as *mut _);
         i += 1;
     }
 
@@ -3588,7 +3590,7 @@ pub unsafe extern "system" fn LsarRetrievePrivateData(
     let mut SecretObject: PLSA_DB_OBJECT = core::ptr::null_mut();
     let mut EncCurrentValue: PLSAPR_CR_CIPHER_VALUE = core::ptr::null_mut();
     let mut CurrentValueLength: ULONG = 0;
-    let CurrentValue: PBYTE;
+    let mut CurrentValue: PBYTE = core::ptr::null_mut();
     let mut Status: NTSTATUS;
 
     TRACE!(
@@ -3656,9 +3658,9 @@ pub unsafe extern "system" fn LsarRetrievePrivateData(
             break 'done;
         }
 
-        EncCurrentValue = midl_user_allocate(
-            core::mem::size_of::<LSAPR_CR_CIPHER_VALUE>() + CurrentValueLength as usize,
-        ) as PLSAPR_CR_CIPHER_VALUE;
+        /* The value stays in a block of its own: the RPC runtime frees it and then the structure. */
+        EncCurrentValue = midl_user_allocate(core::mem::size_of::<LSAPR_CR_CIPHER_VALUE>())
+            as PLSAPR_CR_CIPHER_VALUE;
         if EncCurrentValue.is_null() {
             Status = STATUS_INSUFFICIENT_RESOURCES;
             break 'done;
@@ -3667,12 +3669,7 @@ pub unsafe extern "system" fn LsarRetrievePrivateData(
         (*EncCurrentValue).Length =
             (CurrentValueLength as usize - core::mem::size_of::<u16>()) as ULONG;
         (*EncCurrentValue).MaximumLength = CurrentValueLength as ULONG;
-        (*EncCurrentValue).Buffer = EncCurrentValue.add(1) as PBYTE;
-        RtlCopyMemory(
-            (*EncCurrentValue).Buffer as *mut _,
-            CurrentValue as *const _,
-            CurrentValueLength as usize,
-        );
+        (*EncCurrentValue).Buffer = CurrentValue;
     }
 
     if NT_SUCCESS(Status) {
@@ -3686,6 +3683,10 @@ pub unsafe extern "system" fn LsarRetrievePrivateData(
 
         if !EncCurrentValue.is_null() {
             midl_user_free(EncCurrentValue as *mut _);
+        }
+
+        if !CurrentValue.is_null() {
+            midl_user_free(CurrentValue as *mut _);
         }
     }
 
@@ -3951,6 +3952,8 @@ pub unsafe extern "system" fn LsarLookupNames2(
         dst.RelativeId = LsapGetRelativeIdFromSid(src.Sid as PSID);
         dst.DomainIndex = src.DomainIndex;
         dst.Flags = src.Flags;
+        /* Each SID has a block of its own, and this reply doesn't hand it on. */
+        MIDL_user_free(src.Sid as *mut core::ffi::c_void);
         i += 1;
     }
 
