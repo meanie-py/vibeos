@@ -727,6 +727,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_sorted_and_wrapped_import_passes_the_check_before_writing() {
+        // The merge's last resort moves an import; `same_code` must accept that with the real
+        // rustfmt, and still see a moved operator in the same file.
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("lib.rs");
+        let names = (0..9).rev().map(|i| format!("CONSTANT_NUMBER_{i}")).collect::<Vec<_>>().join(", ");
+        let base = format!("use z::{{one, two}};\nuse m::x;\nuse b::{{{names}}};\n\nconst K: u8 = 1;\n\nfn  a(){{ let q = 1+2 ; }}\n");
+        let cur = base.replace("{one, two}", "one");
+        let fmt = |s: &str| String::from_utf8(rustfmt(t.path(), &file, "2021", s.as_bytes()).unwrap()).unwrap();
+        let formatted = fmt(&cur);
+        assert!(formatted.starts_with("use b::{\n"), "sorted and wrapped: {formatted}");
+        let (text, ..) = merge(&cur, &formatted, &touched_lines(&base, &cur), true);
+        assert_eq!(changed_token(&cur, &text), None, "{text}");
+        assert!(text.starts_with("use b::{\n") && text.ends_with("fn  a(){ let q = 1+2 ; }\n"), "{text}");
+        assert!(same_code(&cur, &text, &fmt(&text), &formatted), "{text}");
+        let bad = text.replace("1+2 ;", "12+ ;");
+        assert!(!same_code(&cur, &bad, &bad, &formatted));
+    }
+
+    #[test]
     fn an_import_that_moves_and_is_wrapped_goes_whole() {
         // The first line is the edit. rustfmt sorts `b` up and wraps it, so no line of it stays.
         let base = "use z::{one, two};\nuse m::x;\nuse b::{MASK, LONG_NAME, OTHER};\nfn  a(){}\n";
