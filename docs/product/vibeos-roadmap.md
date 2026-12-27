@@ -167,13 +167,14 @@ Every class below is already **0-NEW-gated** by `vibeos-cli check`; the *stock* 
 
 ## Phase 1 — after the remainder (decided 2026-12-11)
 
-**Before Phase 1: the Rust 1.100 bump.** **Owner:** none. **Plan:** [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md).
-**Next:** its §3a items, which need only 1.92 (the diagnostics check landed in `966c8ac7b33`).
-**Done when:** `rust-toolchain.toml` pins 1.100 and the gate is green.
+**Before Phase 1: the Rust 1.100 bump. Done 2026-12-27 (batch 536, `7df5166886d`).** `rust-toolchain.toml`
+pins 1.100.1, and everything is built with it. Both gates were green (`20261227-022402-MHRmSV`,
+`20261227-031739-VZQ3Jh`), and so were the installs (`20261227-033847-rI2JvV`, `20261227-034759-lUnHPe`).
+32-bit user mode uses SSE2 (cut step 7, `162822783b0`). **Plan:** [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md).
 
 **Order (user, 2026-12-11).** Everything above Phase 1 finishes first: the i386 kernel
-retirement (§9; owner `research`, user 2026-12-20; the kernel was deleted on 2026-12-24 and cut
-step 7, SSE2 for i386 user mode, is left), then the Rust 1.100 bump, which step 7 unblocks ([`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md): most of its blockers are fixable now, on 1.92), and the Wine/DirectX
+retirement (§9; owner `research`, user 2026-12-20; done: the kernel was deleted on 2026-12-24,
+and i386 user mode has SSE2 since cut step 7), then the Rust 1.100 bump, which that unblocked ([`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md): most of its blockers are fixable now, on 1.92), and the Wine/DirectX
 translation tail (Tier 3, §7b). Upstream tracking (§7a) runs alongside all of it. After
 that, these items in this order (item 9 was added 2026-12-18):
 
@@ -420,7 +421,7 @@ that, these items in this order (item 9 was added 2026-12-18):
    - **C-variadic trampolines.** They need not wait for Rust 1.100: `varargs-rust`'s `va_entry!`
      defines the same entry points in Rust on 1.92, and 20 shim files moved onto it on 2026-12-21
      (`9c573aa7054`, `2402160b1b7`); rustconv now writes `va_entry!` instead of a shim. The bump
-     (C-variadic definitions are stable in 1.100; it waits on cut step 7 of the i386 retirement, §9) then
+     (C-variadic definitions are stable in 1.100; cut step 7, §9, cleared its i386 blocker) then
      retires the thunks.
      Vendored C is item 2.
      **Owner:** none. **Plan:** [`retire-c-plan.md`](../engineering/retire-c-plan.md)
@@ -446,6 +447,37 @@ that, these items in this order (item 9 was added 2026-12-18):
     `mspl_problems`) refuses MS-PL code that `vendor.yaml` does not list.
     **Owner:** none. **Plan:** this item. **Next:** a replacement for any one of the five.
     **Done when:** no MS-PL tree or translation of one is in the tree.
+
+11. **Code with a licence that doesn't fit, or none (decided 2026-12-26).**
+    - `sdk/lib/rust/win32k-rust/src/drawing.rs` carries a third-party licence with a no-sale clause, and is to be
+      replaced. **Owner:** control-plane. The test and a table of Windows 11's results: upstream-sync. The new
+      file is written by a fresh agent with no history, from a folder holding only the interface, that table and
+      published sources. The table and its host test exist, and that agent started on 2026-12-26.
+    - Code with no licence grant: Rust that is already translated stays where a compatible interface needs it
+      (the user named ucrt, which has difftests), since another rewrite would only give Rust again; a vendored
+      library without a grant is to be replaced. control-plane's reading, not the user's words: ucrt and the
+      portcls file stay, UniATA goes on the replacement list, and the old code stays until its replacement works.
+    - Five shared headers have no licence grant and are used beyond the storage drivers: `ddk/ata.h` (storage
+      IDE and port drivers, freeldr), `ddk/acpiioct.h` (audio, USB xHCI and hub3, PCI, ACPI, an apitest),
+      `ddk/wmilib.h` (wmilib, USB hub, storage IDE), `psdk/wmistr.h` (storage class drivers, WDF, the kernel's
+      WMI and `ex/sysinfo.c`) and `ddk/wmidata.h` (storage class drivers, dmilib, the kernel's WMI and
+      `ex/sysinfo.c`, i8042prt). **Owner:** none.
+    **Owner:** none, apart from those named. **Next:** connect the new `drawing.rs` in place of the old one
+    (upstream-sync).
+12. **Replace UniATA with the pciide/pciidex/atapi stack (control-plane, 2026-12-26).** The stack is in the tree
+    and built as Rust, behind `build --ata-stack`. Its licences fit: the pciidex core and pciide are
+    GPL-2.0, like vibeos; six chipset files are BSD-2-Clause and need their notices kept. It drives AHCI
+    itself, with hotplug. Chips without code of their own use the generic driver, which is enough for
+    the machines we target; legacy ISA IDE went with the native i386 kernel. In order:
+    1. Copyright notices in the stack's Rust, as part of the notices run: `tools/rust-notices.tsv` lists
+       every translated C file of it, the BSD ones included.
+    2. `txtsetup.sif` for the new stack (setup loads only UniATA today), then an install from CD on it: IDE
+       and AHCI, amd64, then arm64.
+    3. A gate lane on the new stack, so it doesn't go stale (the last recorded boot is from 2026-10-09).
+    4. A list of tested chips for DMA, like UniATA's, before it runs on a real machine.
+    5. Then the default, with the HighPoint entries in `hivesys.inf` and `hdc.inf`. UniATA goes only after
+       the stack has been the default for a while.
+    **Owner:** none yet. **Plan:** this item. **Next:** step 1. **Done when:** UniATA is out of the tree.
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), MSVC tail (§11), and the rest of the final bosses (§12). Dropped 2026-12-12:
@@ -802,26 +834,25 @@ both hosts and x64 guests on arm64.
 owns it and resumes once the build-speed results are in (user, 2026-12-20).** The plan of record is
 `docs/engineering/active-lanes/x64-primary-plan.md` (what retires: the i386 kernel, HAL and
 boot path; what stays: the i386 user-mode DLLs WoW64 runs). The blocker below is met: WoW64 has run stock i386 binaries on both
-hosts since 2026-07-26 (`docs/engineering/active-lanes/wow64-plan.md`). Two things now
-make it urgent rather than tidy:
-- **It blocks every Rust bump.** Rust 1.100 hard-errors on `-C target-feature=-sse,-sse2`
+hosts since 2026-07-26 (`docs/engineering/active-lanes/wow64-plan.md`). Two things
+made it urgent rather than tidy, both cleared by cut step 7:
+- **It blocked every Rust bump.** Rust 1.100 hard-errors on `-C target-feature=-sse,-sse2`
   on the builtin `i686-pc-windows-gnu` triple ("target feature `sse2` must be enabled to
   ensure that the ABI of the current target can be implemented correctly"). Our i386
   kernel-ish bodies (win32k body, freeldr, cmlib, libcntpr, pci/hidparse/swenum/processr/
-  classpnp/usbd) build exactly that way, because the i386 kernel does not save XMM across
+  classpnp/usbd) built exactly that way, because the i386 kernel did not save XMM across
   traps. Gate evidence: `rust-1.100` branch, 2026-12-10, CARGO_CHECK_FAIL on all arches (only i386 on `-sse,-sse2`; amd64/arm64 failed on cargo 1.100's new build-dir layout, fixable now; see [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md)).
   The bump retires `varargs-rust`'s `va_entry!` thunks (C-variadic definitions are stable
   in 1.100); the C trampolines themselves are already moving onto those thunks on 1.92
   (20 shim files moved on 2026-12-21).
 - **It was most of the nightly use.** The i386 kernel cells built with `-Z build-std` on
   `.rust-nightly` until they were deleted on 2026-12-24. The i386 spec stubs (`sdk/cmake/gcc.cmake`,
-  `tools/spec-stubs-core`), which user-mode DLLs need too (corrected 2026-12-20), still do. The
-  toolchain is stable-only once they move to the builtin triple.
+  `tools/spec-stubs-core`), which user-mode DLLs need too, did so until cut step 7 moved them to the
+  builtin triple. The toolchain is stable-only.
 
 What we give up, accepted: native boot on 32-bit-only hardware (netbooks, P4-era retro
 boxes), and 32-bit kernel drivers (as on x64 Windows). NTVDM goes too: the user
-decided on 2026-12-12 not to carry it, and it is no longer in the tree. i386 *user-mode* DLLs stay: WoW64 needs them, and they can drop
-`-sse,-sse2` once no kernel body shares their triple.
+decided on 2026-12-12 not to carry it, and it is no longer in the tree. i386 *user-mode* DLLs stay: WoW64 needs them.
 
 After WoW64/WoWARM64 thunking is working:
 - Stop maintaining native i386 kernel builds
@@ -835,13 +866,13 @@ After WoW64/WoWARM64 thunking is working:
 2026-12-23; `tools/gate-arches.txt` is amd64 and arm64), the tools refuse to boot it (`24ef5b21314`,
 2026-12-24), and the native i386 kernel, HAL, boot loader and drivers are deleted (`cf86ca76914`,
 batch 527, landed 2026-12-25; commit dated 2026-12-24; 211 files; the commit before is tagged `i386-kernel-final`, `231ff199509`).
-i386 is still built, as user mode for WoW64. Left: step 7, dropping `-sse,-sse2` from i386 user mode
-and moving the spec stubs to the builtin triple. That retires `.rust-nightly` and unblocks Rust 1.100.
+i386 is still built, as user mode for WoW64. Step 7 gives it SSE2: no build passes
+`-sse,-sse2`, the spec stubs build the builtin triple, and `.rust-nightly` is gone. That unblocks Rust 1.100.
 **Owner:** research. **Plan:**
 [`x64-primary-plan.md`](../engineering/active-lanes/x64-primary-plan.md),
-[`wow64-guest-set-plan.md`](../engineering/wow64-guest-set-plan.md). **Next:** cut step 7.
-**Done when:** step 7 has landed: no i386 build passes `-sse,-sse2` and no build uses the nightly
-toolchain, with amd64 still passing its 32-bit lanes.
+[`wow64-guest-set-plan.md`](../engineering/wow64-guest-set-plan.md). **Next:** the leftovers
+listed at the end of the plan's step 6. About 100 build files still pass `+sse,+sse2` for i386, which the
+triple now implies; drop it with the next change that rebuilds i386. **Done when:** neither is left.
 
 **Size: L** — The removal itself is straightforward once thunking works. The risk is discovering implicit i386 dependencies scattered across win32ss, user-mode DLLs, etc.
 
@@ -867,7 +898,7 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
 | 10d | **Real NIC** (replace virtio-net; interrupt-driven miniport → netstack). First target: the Pi 4's GENET (BCM2711). Next: the Pi 5's Cadence GEM (behind RP1) and the OptiPlex's Intel I217-LM (e1000e class; `e1000` covers only 8254x) | [`../engineering/archive/real-nic-networking-quest.md`](../engineering/archive/real-nic-networking-quest.md) | M–L | **Pi 4 GENET works** (2026-10-05: DHCP, ping, TCP on the LAN; polled). **Pi 5 GEM works** (2026-10-08: the HAL synthesizes `VIBEOS\RP1GEM` because the firmware's ACPI omits it; netstack's `gem.rs`, polled; 1 Gb/s link, DHCP, ping, 1 MiB TCP echo intact at 60 KiB/s, the same as GENET). Its MAC is the board's own, from the VideoCore mailbox. **GEM interrupt-driven** (2026-10-08): RP1 signals legacy INTA under this UEFI, so enabling `MSIX_CFG(6)` puts the GEM on INTID 261 beside the xHCIs; ping RTT 0.29 ms (polled GENET: 4.7 ms), 300/300; TCP echo 3.7-6.2 MB/s, 8 MiB intact (polled: 60 KiB/s). **GENET interrupt-driven** (2026-10-09): RX-done on INTRL2_0, masked in the ISR and unmasked after the worker's pass (as Linux does around NAPI); ping RTT 0.56 ms, 300/300 (polled: 4.7-9.9 ms); 1 MiB TCP echo intact at 1.6 MB/s (polled: 60 KiB/s). An 8 MiB echo stalls on both, polled and interrupt (bug registry). **QEMU NICs interrupt-driven everywhere** (2026-10-09): virtio-net's INTx on arm64 too (GIC INTID from the board's GPEX routing; was x86-only), and e1000 (QEMU's default x86 NIC, so every x86 smoke) on its INTx. **I217 works** (2026-10-11, `7cbdc9b4e80`; interrupt-driven 2026-10-13, `66fcaafffcf`). Next: bulk throughput (daily-driver rung D4) |
 | 10e | **Verified network boot in freeldr** — freeldr fetches the kernel/ramdisk itself over HTTP through UEFI's HTTP/TCP protocols, and **refuses to boot any payload whose SHA-256 does not match** a signed/pinned manifest (treat it as prod: a netboot that trusts whatever answers on the LAN is a remote-code-execution path). Motivation: on the Pi 4 the 140 MB ramdisk costs ~17 min per kernel iteration, and the network is not the limit (iPXE pulls it in 19 s): it is writing it to and reading it from the SD card through the firmware (`docs/engineering/pi4-bench.md`). Fetching into RAM skips the card entirely. Interim: iPXE `sanboot` of the boot image | — | M | proposed 2026-09-26 |
 | 10f | **Maybe: bring legacy BIOS boot back (loader only)** for i386 and amd64. The BIOS prune (`85102c111a3`..`5ca4d482d32`, 2026-05-29) assumed BIOS no longer mattered. That holds for amd64 PCs from about 2012 on, but almost every real 32-bit PC is BIOS-only, so without it i386 boots on no physical hardware; SeaBIOS is also the default in plain QEMU and Proxmox, and on coreboot/Libreboot machines such as the owner's OptiPlex 9020 (a candidate x64 bench: COM1, NVMe boot through SeaBIOS). **Scope: the loader, not the emulator.** The PC-AT machine layer survives in `freeldr-rust` (`machpc`, `pcmem`, `pcdisk`, `pcvesa`, `pchw`, `pxe`); restore the real-mode entry (`arch/realmode/*`) and `pcat.cmake` from git, wire `freeldr.sys` into the cargo-driven loader link (`ab763550984`), and repair four months of drift in the BIOS-only paths. The loader hands the kernel a VESA framebuffer like UEFI's GOP one, so fast486, HAL x86bios and videoprt INT10 stay retired. **Add a SeaBIOS smoke cell for i386 and amd64**, or it rots again. Quick experiment first: OpenCore's OpenDuet (UEFI loaded from disk by a legacy BIOS) runs today's `uefildr.efi` with no OS change. | — | M | **amd64 half LANDED 2026-10-05** (`75286adca6a`: freeldr.sys back, all-Rust, gated as `smoke:amd64-bios`; `31eb1adf63d` really-SeaBIOS). The i386 half is not pursued and is moot once the native i386 kernel is removed. |
-| 10g | **RDP server for headless boards** (Pi 4, Pi 5, Graviton): serve the desktop to `mstsc` with **IronRDP** as the protocol engine. Tier 0 is a memory-backed display for boards with no GOP; tier 1 a service that shadows the console (capture, bitmap encode, `SendInput`, a SAS path for Ctrl+Alt+Del). First step: Rust `std` (tokio) in guest user mode, which `ironrdp-server` needs; the sans-IO crates plus schannel are the fallback. Multi-session Terminal Services is a separate, later tier | [`../engineering/rdp-server-design.md`](../engineering/rdp-server-design.md) | L | proposed 2026-10-08 |
+| 10g | **RDP server for headless boards** (Pi 4, Pi 5, Graviton): serve the desktop to `mstsc` with **IronRDP** as the protocol engine. Tier 0 is a memory-backed display for boards with no GOP; tier 1 a service that shadows the console (capture, bitmap encode, `SendInput`, a SAS path for Ctrl+Alt+Del). First step: Rust `std` (tokio) in guest user mode, which `ironrdp-server` needs; the sans-IO crates plus schannel are the fallback. Multi-session Terminal Services is a separate, later tier | [`../engineering/rdp-server-design.md`](../engineering/rdp-server-design.md) | L | proposed 2026-10-08; tier 0 done (sysfb's headless frame) |
 | 10h | **sysfb as a PnP display driver**: bind the PCI display controller (BasicDisplay's lowest-rank class match), claim it only if the firmware framebuffer lies in its BARs, allocate `\Device\VideoN`, STOP/REMOVE hand-off so a vendor GPU driver can take over, refuse S3/S4 while active; a root-enumerated instance keeps ramfb/DT/headless working. Small fixes first: colour bits from the pixel masks, honour `FrameBufferOffset`. | [`../engineering/sysfb-pnp-design.md`](../engineering/sysfb-pnp-design.md) | M | steps 0-4 done 2026-11-08 (`0c70d79db74`); step 5 done on the Pi 5 and the OptiPlex 2026-12-13; the Pi 4 is owed |
 
 **Owners and next steps (2026-12-20).** 10c and 10f are closed.
@@ -888,8 +919,9 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
 - **10e.** **Owner:** none. **Plan:** this entry. **Next:** fetch one file over UEFI HTTP in freeldr and
   check its hash (no code yet). **Done when:** freeldr boots a board from the network and refuses a
   payload with a wrong hash.
-- **10g.** **Owner:** none. **Plan:** [`rdp-server-design.md`](../engineering/rdp-server-design.md).
-  **Next:** a Rust `std` hello in the guest. **Done when:** `mstsc` shows and drives the console of
+- **10g.** **Owner:** none. Comes after the work replacing outside C libraries. **Plan:**
+  [`rdp-server-design.md`](../engineering/rdp-server-design.md). Rust `std` in the guest is approved (2026-12-25).
+  **Next:** a Rust `std` hello and a tokio echo in the guest. **Done when:** `mstsc` shows and drives the console of
   a headless board.
 - **10h.** **Owner:** none. **Plan:** [`sysfb-pnp-design.md`](../engineering/sysfb-pnp-design.md). **Next:**
   step 5 on the Pi 4. **Done when:** sysfbprobe passes on all three boards.
@@ -1088,6 +1120,26 @@ real Pi.)
 Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapFontFileFD`,
 `IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
 
+### SMP blocks and page-table bits: reading of 2026-12-26
+
+A reading of every `CONFIG_SMP` block in the ntoskrnl and hal C against the Rust (all 70 are there, apart
+from those below), and of the 64-bit page-table helpers. Nothing was run.
+- `KeSetSystemAffinityThread` picks the ideal processor with `KeFindNextRightSetAffinity`, where the C uses
+  `KiFindIdealProcessor`, with no comment saying why. Today's callers pass one-bit masks, so nothing differs yet.
+  **Owner (proposed):** smp-bringup.
+- A boot driver marked for uniprocessor systems is not refused on the MP kernel: the C stops with
+  `UP_DRIVER_ON_MP_SYSTEM`, the Rust has the check only as a comment and `MmVerifyImageIsOkForMpUse` is not
+  defined. **Owner (proposed):** smp-bringup.
+- `KeMaximumProcessors` is 32, the C's is 64, so an amd64 machine with more than 32 CPUs uses 32.
+- The boot options `NUMPROC`, `BOOTPROC` and `MAXPROC` are not read.
+- Suspected, arm64: the HAL doesn't check that the kernel and the HAL are both UP or both MP, and thawing the
+  other CPUs after a freeze doesn't wait for them to run again (amd64 waits). **Owner (proposed):** smp-bringup.
+- `MiIsUserPde` on 64-bit takes an upper bound one level too high, and `MAXIMUM_PAGEFILE_SIZE` is one page
+  smaller than the C's. **Owner (proposed):** research.
+- Helper variants nobody calls (the x86/amd64 cache-attribute shims, arm64's second dirty test, `MMPTE::write`
+  without an arm64 arm) are removed by whoever next works in their file.
+- On purpose, stays: amd64 `PTE_WRITECOPY` carries NX, as on Windows; the C's has no NX.
+
 ### Owed work (moved from closed docs)
 - [ ] **acpica-sys bindings are older than the vendored ACPICA** *(filed 2026-12-26)*. The bindings in
   `acpica-sys/src/bindgen_*.rs` say `ACPI_CA_VERSION` 0x20221020; `vendor/acpica`, which is what gets
@@ -1271,8 +1323,8 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   measured **+0.4% amd64 / −2.9% arm64** (the feared ~2.4× never materialised). (3) `c_variadic`
   → C `va_start` shims + a `varargs-rust` wrapper; zero of the 184 call sites changed.
   (4) `linkage` → the `hal-cargo` use was vestigial, just deleted. Toolchain now pinned
-  (`rust-toolchain.toml` + `.rust-nightly`). **i386 kernel is the sole remaining nightly cell**,
-  hard-blocked upstream on `rustc-abi=x86-softfloat` — it RETIRES with the wow64 lane, not fixed.
+  (`rust-toolchain.toml`). The last nightly users, the i386 kernel cells and the i386 spec stubs, went
+  with the i386 kernel (2026-12-24) and cut step 7.
 - [ ] **One self-jump function left (30 in July)** *(found by the new
   `tools/scan_self_recursive.py`; baselined in `tools/lint-baseline/scan_self_recursive.txt`,
   gate fails on NEW ones)*: functions whose first instruction jumps to their own entry — the CPU
@@ -1306,6 +1358,13 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   **Owner:** research. **Plan:**
   [`immutable-build-artifacts.md`](../engineering/immutable-build-artifacts.md). **Next:** wait for
   the broader caching pass. **Done when:** the four crates are cached, or the user drops this.
+- [ ] **A store reference without its action should cost one rebuild, not stop everybody** *(LOW
+  priority, 2026-12-25)*: today one such reference fails the preflight of every build of its lane
+  (`Store::restore_refs`) and every collection (`gc`). Nothing is known to leave one behind:
+  `artifact_store.rs` syncs an action before a reference to it. Better: drop just that reference
+  with a clear line, and let the build make the action again.
+  **Owner:** none. **Plan:** this entry. **Next:** decide in `restore_refs` and `gc` when a missing
+  action is safe to drop. **Done when:** a test removes an action and the next build succeeds.
 - [ ] **A lane that already runs wide jobs can still hold every CPU slot for a while** *(LOW
   priority, 2026-12-25)*: the broker's limit per lane (`tools/host-jobs/src/lanes.rs`) bounds what
   a lane starts while others wait. It takes nothing back, and it leaves no slot idle. In a replay
@@ -1429,6 +1488,10 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 - [ ] RDP NLA/CredSSP "owed, not skipped" — source docs/engineering/rdp-server-design.md:82 — roadmap row 10g exists but no NLA tracking
   **Owner:** none. **Plan:** [`rdp-server-design.md`](../engineering/rdp-server-design.md).
   **Next:** after tier 1 works with TLS. **Done when:** `mstsc` connects with NLA required.
+- [ ] The `mstsc` client is built without CredSSP (`WITH_CREDSSP` is never defined, `vendor/rdesktop/iso.c`), so it
+  can't connect to a server that requires NLA, and no test connects it to any server.
+  **Owner:** none. **Next:** a test that connects `mstsc` to an RDP server. **Done when:** it connects to a
+  server that requires NLA.
 - [ ] Latent `KDDEBUG` compile break in kdcom-serial-rust / kdgdb-rust; sweep for C constants mistranslated as `extern static` (maybe a lint rule) — source docs/engineering/stable-toolchain-plan.md:112-131 — no KDDEBUG hit in roadmap/lanes
   Still latent 2026-12-20.
   **Owner:** none. **Plan:** [`stable-toolchain-plan.md`](../engineering/stable-toolchain-plan.md).
@@ -1548,14 +1611,23 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
-- **A changed resource header is not built into existing modules (2026-12-26, CRT).** `reactos-link/src/rc.rs`
-  records the folder an `.rc` file is in, not what it includes from elsewhere (`version.rc`, the manifests,
-  shared headers, icons of another module). After a change to such a file ninja says "no work to do", and the cell
-  cache restores the old module even when the output is gone or the build is `--clean` (shown with `version.rc`
-  and ping.exe). Up to 516 of the 536 amd64 modules with resources read such a file. The only wrong content
-  found so far is the commit text on the System page (`sysdm.cpl`). Until the fix lands (branch `rc-inputs`),
-  don't change shared resource files; a build that must show such a change needs `VIBEOS_CELL_CACHE=0` and
-  `--clean`.
+- **`ver` and the shell32 version text show fixed old dates (2026-12-26, CRT; found, not fixed).** cmd's
+  `KERNEL_VERSION_BUILD_STR` is a bindgen constant from October (`cmd-rust/src/types_<arch>.rs`), shell32's
+  a literal from June (`shell32_main.rs`). Both should take the text from the build, as the
+  System page does through `revision.h`, without making every build of the module depend on the commit.
+
+- **Without a build tree, modules are built again every time (2026-12-26, CRT; found, not fixed).** Two builds in a
+  row with `VIBEOS_FORCE_CMAKE_OFF` and no `.sdk-recipe` build msrle32, sysdm and ping twice: `native_deps` records
+  the headers generated below OUT_DIR (`xdk-gen/ddk/{ntddk,wdm,ntifs}.h`, `xdk-gen/psdk/ntdef.h`; for ping also
+  `objs/libconutils.a`), which are new in every run. The code is older than `rc-inputs`, but the version before it was
+  not run for comparison. The remedy is the one `rc.rs` uses: leave generated headers to their templates, which are
+  recorded. The normal build does not take this path.
+
+- **On arm64, `scan_ud2` does not look for `brk` or `udf` (2026-12-26, CRT; a gap in the check, no failure known).** On
+  i386 and amd64 it reports every unexpected `ud2`; on arm64 only a branch to itself. Its "0" there says
+  nothing about a trap instruction in a place that should not have one. **Next:** count both instructions in the
+  arm64 images, sort the intended ones (`__fastfail`, breakpoints, `abort`) by function as for `ud2`, and only then
+  let the check fail on the rest.
 
 - **FDI's notification has another layout than Windows' on 64 bits (2026-12-26, rustconv-speedrun).**
   `fdi.h` declares `FDINOTIFICATION` under `pshpack4`, and cabinet-rust follows it (`ec4f8a36b2a`).
@@ -1642,6 +1714,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   partitioning tool is told a refused or failed write worked.
   - **Owner:** research. **Plan:** this entry. **Next:** return the status, and check what the
     installer and mountmgr do with a failure. **Done when** a refused table gives the program an error.
+- **`vibeos-cli ps` and `kill --stale` don't see Windows reference VMs (OPEN, 2026-12-26).** A VM that
+  `winref run` started and whose starter is gone runs on unseen; one did for two days (`20261224-060812-wa9DA1`).
+  - **Owner:** research. **Plan:** this entry. **Next:** give these VMs the owner record that QEMUs have. **Done
+    when** `ps` lists one with its owner, and `kill --stale` stops it once the starter is gone.
 - **Constants passed as call arguments are checked in a sixth of the files (OPEN, 2026-12-23).**
   `scan_call_literal_vs_c` compares with the C copy inside a Rust file, and 1,251 of 7,818 have one.
   Against the real C, about 100,000 functions have one match, and about 9,600 have several.
@@ -1662,17 +1738,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     before and after 100 threads, and name what is new; then the same for killed 64-bit threads,
     on Windows 11 too, which may also keep a killed thread's stack. **Done when** the 32-bit case
     loses as little as the 64-bit one, and the killed ones are fixed or known to match Windows 11.
-- **A 32-bit program cannot read or write another thread's context (OPEN, 2026-12-25).**
-  `GetThreadContext` and `SetThreadContext` on another thread fail with not-implemented under WoW64,
-  on purpose: `BTCpuGet/SetContext` act on the calling thread. Debuggers, garbage collectors and
-  profilers use both. The `ssekeep` payload prints `refused` for it, and Windows 11 passes that part.
-  - **Owner:** research. **Plan:** this entry. **Next:** on amd64 read a suspended thread's native
-    context; if its CS is 0x23 convert that, else take the context in its CPU area. FEX has its own
-    call for it. **Done when** `ssekeep` grades both calls, on amd64 and arm64.
 - **A 64-bit program's CONTEXT has no x87 state on amd64 (OPEN, 2026-12-25).**
   `KeTrapFrameToContext` and `KeContextToTrapFrame` carry MXCSR and the SSE registers only. So a user
   APC that changes the x87 control word changes it for the code it interrupted, which it does not on
   Windows 11 (`ssekeep`, "left by a changing APC", `20261225-110106-e44v1x`). x64 code rarely uses x87.
+  - MXCSR differs in one case: SetThreadContext on another thread with 1FBF or 1FC0 leaves 1F80 on Windows 11.
   - **Owner:** research. **Plan:** this entry. **Next:** save and load `FltSave`'s x87 part, after
     checking every place of ours that builds a CONTEXT by hand. **Done when** `ssekeep` grades it.
 - **Three differences from Windows 11 in A and W window procedures (OPEN, 2026-12-24).** Measured
@@ -2265,9 +2335,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261224-170820-58T9TE`). Two causes, both in `wow64-rust/src/wow64/wow64_manual.rs`: `NtGetContextThread` and
   `NtSetContextThread` refuse any thread but the caller, because the 32-bit registers are kept by the CPU layer of
   the thread itself; and `NtQueryInformationThread` doesn't convert class 6 (`ThreadDescriptorTableEntry`), so
-  `GetThreadSelectorEntry` fails with 87. Debug registers aren't kept at all. **Owner:** CRT. **Plan:** this entry.
-  **Next:** class 6 first, which needs no register state: answer it from the fixed 32-bit selectors.
-  **Done when:** those checks pass in 32 bit.
+  `GetThreadSelectorEntry` fails with 87. Debug registers aren't kept at all. Debuggers, garbage collectors and
+  profilers use both; the `ssekeep` payload prints `refused` for the registers, which Windows 11 gives it.
+  **Owner:** CRT. **Plan:** this entry. **Next:** class 6 first, which needs no register state: answer it from the
+  fixed 32-bit selectors. Then on amd64 read the suspended thread's native context: if its CS is 0x23 convert that,
+  else take the context in its CPU area. FEX has its own call for it.
+  **Done when:** those checks pass in 32 bit, and `ssekeep` grades both calls on amd64 and arm64.
 - **Two thread pool waits behave differently from what the kernel32 winetest `thread` expects (OPEN, found
   2026-12-24; cause not traced).** `UnregisterWait` called from inside the wait's own callback fails with 997
   (`thread.c:1402`, 100 times in the loop; marked as a known gap for Wine too), and a callback registered with
@@ -2529,10 +2602,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     check whether the arm64 run gets a formatted `C:` at all.
   - `setuplib.probe`: "system set" where the C says "system none".
   - `wintrust.probe`: a link with an unknown tag decodes; in the C it fails with 234.
-  *arm64 half still open:* `mediabtns.middle`, `.balance`, `.ceiling`, `.silence` (fixed by 8cf0df183c2)
-  and `d3d9.device-invalid` (fixed by 8ed9336fccb) pass on amd64 (63330374310, `20261226-004847-e3q4FW`)
-  and have not been run again on arm64.
-  **Owner:** none, except those: upstream-sync, for the arm64 run. **Plan:** this entry.
+  `mediabtns.*` and `d3d9.device-invalid` pass on both arches now: see known-bugs-closed.md.
+  **Owner:** none. **Plan:** this entry.
   **Done when:** each case passes or has an entry with its cause.
 - **Volume Control: the line for played sound has no name (OPEN, 2026-12-26, upstream-sync).** Seen on a live
   desktop with an AC97: Volume Control, CD Audio, Line In and Microphone have their names, the fifth column
@@ -3330,6 +3401,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   point; surviving it here needs a pagefile on ramdisk boots or bigger media, not a FEX fix.
   Plain `VIBEOS_FEX=1` media and appstorm64 at 1088M and 2G are clean.
   **Owner:** none. **Plan:** [wow64-x64-guest-design.md](../engineering/wow64-x64-guest-design.md). **Next:** decide between a pagefile on ramdisk boots and bigger media. **Done when:** appstorm64 and the ladder pass on 1G appstorm64 media.
+
+- **arm64 FEX: 32-bit programs do not see most floating-point exception flags (open, found
+  2026-12-26).** FEX's `GetMXCSR` leaves out the flag bits, so MXCSR reads as if no SSE instruction
+  ever raised one, and an invalid SSE operation gives arm64's positive NaN instead of the negative
+  one. Of the x87 flags FEX keeps Invalid only, and `fld m64` of a signalling NaN does not raise
+  that. Programs that use SSE have always met this; since the i386 DLLs are built with SSE2 it holds
+  for their own arithmetic too. ntdll's, msvcrt's and ucrtbase's maths functions therefore take the
+  NaN and Invalid of a domain error from the x87. What remains in ntdll, exact to the row in
+  `tools/payloads/ntpow`: `pow`'s Zero-divide, Overflow and Underflow (864 rows), and Invalid of
+  `_CIlog`, `_CIsin`, `_CIcos` and `_CIsqrt` for a signalling NaN, whose argument arrives loaded.
+  **Owner:** fex. **Plan:** none. **Next:** read the flags from FPSR, which `ldmxcsr`, `fxrstor` and FEX's own arithmetic must then keep apart; raise Invalid in `fld`. **Done when:** ntpow fails on arm64 because these rows pass, and they leave its `KNOWN` list and `FEX_ROWS`.
+
+- **mountmgr: unloading it while a unique ID request is waiting is not tested yet (open,
+  2026-12-26).** **Owner:** research. **Plan:** none. **Next:** a test that holds such a request open. **Done when:** that test passes.
 
 - **MM: finding free user address space is linear in the VAD count (open, found 2026-10-12).**
   `MiFindEmptyAddressRangeInTree` (`ARM3/vadnode.rs`, as ReactOS's C) walks every VAD in
@@ -5038,53 +5123,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `tools/vibeos-test/src/verdict.rs`). **Done when:** the field manual carries it and this entry
   is closed.
 
-- **54 i386 crates build on an SSE/ABI combination rustc is phasing out — OPEN, latent,
-  TRIPWIRE-GUARDED** (2026-09-13, research lane; tripwire 2026-10-08). They pass `-C target-feature=-sse,-sse2` while targeting the
-  BUILTIN `i686-pc-windows-gnu`, whose spec declares `rustc-abi: x86-sse2`. Both the pinned
-  stable (1.92.0) and the pinned nightly (2025-12-14) emit: *"target feature `sse2` must be
-  enabled to ensure that the ABI of the current target can be implemented correctly … this was
-  previously accepted by the compiler but is being phased out; **it will become a hard error in
-  a future release**"* (rust-lang#116344). **Not broken today and not urgent — the trigger is a
-  toolchain bump**, which is exactly when it will fire, and the pin exists so bumps are
-  deliberate. Verified: 55 CMakeLists carry the flag and **all 55** use the builtin triple, none
-  the custom `i686-kernel.json`. The fix already exists in-tree: that json sets
-  `rustc-abi: x86-softfloat`, which is the sanctioned way to disable SSE on i386, and the kernel
-  `*-cargo` cells are on it. **Answered 2026-09-13 by reading the link graph, which kills the
-  obvious remedy:** at least 52 of the 55 genuinely need SSE off, so "split by KIND and let
-  user-mode drop the flag" buys almost nothing. 42 are plainly kernel-side
-  (`drivers/`, `hal/`, `ntoskrnl/`, `win32ss/drivers|reactx`). Ten more are `sdk/lib/*` STATIC
-  LIBRARIES whose kind is decided by their consumers, not their path — `ntoskrnl/CMakeLists.txt:89`
-  links `csq arbiter cmlib ntlsalib rtl`, so those land inside the kernel image and must be
-  no-SSE however user-ish `sdk/lib/rtl` looks. **Classifying these by directory is the wrong
-  oracle**; the question is link-graph reachability into a kernel PE. Only `concfg`, `msvcrt`
-  and `ucrtbase` are candidates for simply dropping the flag (no kernel-side consumer found);
-  ucrtbase DID drop it (2026-10-03, for the `libm` crate -- see its CMakeLists).
-  So the fix for the other 52 is the softfloat ABI the kernel json already carries, not a KIND
-  split.
-  **Re-derived from the live tree 2026-10-08 (research lane):** still latent, now with a
-  tripwire. The one-command check was run — `rustc 1.92.0 --target i686-pc-windows-gnu
-  -C target-feature=-sse,-sse2` on a trivial crate still **warns and exits 0**, so nothing is
-  broken. The count is now **54** CMakeLists (ucrtbase dropped out as noted); all 54 verified to
-  pair the flag with the builtin triple and none with a json. The feasibility of the "move to
-  the softfloat json" remedy was pinned as fact, not inferred: a custom json needs cargo to
-  rebuild `core`, i.e. `-Z build-std` = **nightly** (`gcc.cmake:789`,
-  `ntoskrnl-cargo/build-and-test.sh:43`). The 54 build on **stable** via
-  `cargo build --target i686-pc-windows-gnu` + `RUSTFLAGS` (per-CMakeLists `add_custom_command`,
-  not `add_cargo_module`), so the migration is: convert each into a build-std cargo cell on a
-  softfloat json — the model the i386 `*-cargo` cells already use. That is a large,
-  nightly-widening change for no live bug, hence **deferred by design** until the warning
-  becomes an error. A 54-crate migration is NOT warranted while rustc only warns.
-  **Tripwire landed** so the bump cannot break i386 silently: `tools/scan_i386_sse_abi.py` +
-  `tools/test_scan_i386_sse_abi.py`, wired into `check-tooling`. It compiles the exact doomed
-  combo and, the moment the pinned rustc turns rust-lang#116344 into a hard error, fails the
-  land preflight with ONE actionable message (the migration recipe + the full crate list)
-  instead of 54 cryptic build errors. Run `python tools/scan_i386_sse_abi.py` any time for the
-  current verdict (`OK_LATENT` / `TRIPPED_HARD_ERROR` / `ABI_CHANGED`) and `--list` for the 54.
-  *Re-scoped 2026-12-25: the native i386 kernel and its drivers were deleted in batch 527 (`cf86ca76914`), so only i386 user mode still passes `-sse,-sse2` (`sdk/lib/rust/.cargo/config.toml:6,25`, `sdk/cmake/gcc.cmake:1149`). Dropping it is `x64-primary-plan.md` cut step 7.*
-  **Owner:** none. **Plan:** this entry. **Next:** at the next toolchain bump, read the
-  `scan_i386_sse_abi` tripwire (now in `tools/vibeos-lint/src/binary.rs`); 14 CMakeLists carried
-  the flag on 2026-12-20. **Done when:** no i386 cell disables SSE on a builtin triple (cut step 7).
-
 - **A 32-bit guest doing real file I/O BUGCHECKs the arm64 kernel — OPEN** (2026-09-13).
   Found on the first writable-volume run of `sqlite32.exe`, the third-party stress guest
   (`tools/stress/sqlite/build.sh`). Real SQLite creating and writing a database on arm64:
@@ -6544,8 +6582,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
 ## Priority Order (2026-12-11)
 
-1. **Phase 0 remainder:** finish the i386 retirement with cut step 7 (§9; owner `research`;
-   the kernel itself was deleted in batch 527, landed 2026-12-25) → Rust 1.100 → the Wine/DirectX
+1. **Phase 0 remainder:** the i386 retirement (§9; done: kernel in batch 527, SSE2 user mode with
+   cut step 7) → Rust 1.100 → the Wine/DirectX
    translation tail (Tier 3, §7b; translated by 2026-12-19, so what is left is grading and Wine
    syncs). Upstream tracking (§7a) runs throughout; Tier 4 debt is
    burned opportunistically.

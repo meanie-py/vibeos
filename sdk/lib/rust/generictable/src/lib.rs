@@ -640,7 +640,7 @@ mod tests {
             assert_eq!(core::mem::size_of::<SplayLinks>(), 12);
             assert_eq!(core::mem::size_of::<ListEntry>(), 8);
             // LONGLONG UserData is 8-aligned under the Windows i386 ABI (and our
-            // i686-kernel target), leaving a 4-byte gap after ListEntry: 24, not
+            // i686 kernel target), leaving a 4-byte gap after ListEntry: 24, not
             // 20. A SysV i686 host aligns i64 to 4, so derive it rather than pin.
             let a = core::mem::align_of::<i64>();
             assert_eq!(user_data_offset() as usize, (20 + a - 1) & !(a - 1));

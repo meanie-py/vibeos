@@ -15,21 +15,15 @@ _spec.loader.exec_module(co)
 
 
 def test_no_i386_cell_has_a_target_of_its_own():
-    """The i386 kernel cells had an i686-kernel.json each, soft-float in the kernel and hard-float
-    in win32k. They went with that kernel. Two such files in one CARGO_TARGET_DIR would share
-    target/i686-kernel/, and cargo does not fingerprint a target json's contents: a cell that
-    brings one back needs a target dir per variant again."""
+    """Every i386 cell links on the builtin triple. A cell with its own target json would share
+    target/<json name>/ with every other such cell, and cargo does not fingerprint a target
+    json's contents: bringing one back needs a target dir per variant."""
     cells = [c for c in co.CELLS.values() if "i386" in c.arches]
     assert cells
-    assert [c.target for c in cells if co.build_std(c, "i386")] == []
     assert {co.cell_stem(c, "i386") for c in cells} == {"i686-pc-windows-gnu"}
 
 
-def test_the_builtin_triple_cells_keep_the_shared_target_dir():
+def test_the_cells_keep_the_shared_target_dir():
     for arch in ("i386", "amd64", "arm64"):
-        dirs = {
-            co.cargo_target_dir(REPO, c, arch)
-            for c in co.CELLS.values()
-            if arch in c.arches and not co.build_std(c, arch)
-        }
+        dirs = {co.cargo_target_dir(REPO, c, arch) for c in co.CELLS.values() if arch in c.arches}
         assert dirs == {REPO / "sdk/lib/rust/target"}

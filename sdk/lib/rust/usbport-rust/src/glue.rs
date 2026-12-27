@@ -141,12 +141,12 @@ pub unsafe fn KeRaiseIrql(NewIrql: KIRQL, OldIrql: *mut KIRQL) {
     let old: u64;
     core::arch::asm!("mov {}, cr8", out(reg) old, options(nomem, nostack));
     *OldIrql = old as KIRQL;
-    core::arch::asm!("mov cr8, {}", in(reg) NewIrql as u64, options(nomem, nostack));
+    core::arch::asm!("mov cr8, {}", in(reg) NewIrql as u64, options(nostack));
 }
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 pub unsafe fn KeLowerIrql(NewIrql: KIRQL) {
-    core::arch::asm!("mov cr8, {}", in(reg) NewIrql as u64, options(nomem, nostack));
+    core::arch::asm!("mov cr8, {}", in(reg) NewIrql as u64, options(nostack));
 }
 #[cfg(target_arch = "aarch64")]
 extern "C" {
