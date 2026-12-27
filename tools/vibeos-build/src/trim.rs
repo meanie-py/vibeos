@@ -66,6 +66,10 @@
 //!
 //! * THE OLDER CARGO LAYOUT: a profile that cargo 1.100 builds in never reads the units an
 //!   earlier cargo left beside its own; they go once all of them are idle past the window.
+//!   In a worktree pinned to such a cargo that holds for every profile of its OS targets, with
+//!   or without a register: one whose cells all come from the cell cache never gets a unit of
+//!   the new layout, and a seed drops the register. 9 GB were left that way in each of two
+//!   seeded lanes (2026-12-27).
 //!
 //! * CARGO LIVENESS: a whole cargo dir (an ad-hoc triple or `debug/` dir, a port staging
 //!   `target-*`, a worktree's `tools/<tool>/target`) is idle when no cargo holds any of its
@@ -616,6 +620,54 @@ fn keep_referenced(profiles: &[PathBuf], dead: &mut BTreeMap<PathBuf, BTreeSet<S
 }
 
 pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<TrimPlan> {
+    plan_target_of(target_root, now, idle_hours, false)
+}
+
+/// Whether the tree's pinned cargo keeps its units as `build/<pkg>/<hash>/`, as 1.100 and later do.
+fn pins_new_cargo(worktree: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(worktree.join("rust-toolchain.toml")) else {
+        return false;
+    };
+    let mut parts = crate::toolchain_pin::parse_channel(&text).unwrap_or("").split('.');
+    let mut number = || parts.next().and_then(|p| p.parse::<u32>().ok());
+    matches!((number(), number()), (Some(major), Some(minor)) if (major, minor) >= (1, 100))
+}
+
+/// What a cargo before 1.100 left in each profile under `target_root` (`deps/`, `.fingerprint/`
+/// and `build/<pkg>-<hash>/`), where all of it is idle. 1.100 makes no `deps/` and no
+/// `.fingerprint/`, and reads neither.
+fn older_cargos_units(target_root: &Path, now: f64, idle: f64) -> Result<Vec<PathBuf>> {
+    let mut profiles = Vec::new();
+    walk(target_root, &mut |dir, dirs| {
+        if dir.join(".cargo-lock").is_file() {
+            profiles.push(dir.to_path_buf());
+        }
+        dirs.retain(|d| !HASHED_SUBDIRS.contains(&d.as_str()));
+    });
+    let mut out = Vec::new();
+    for prof in profiles {
+        let mut here = Vec::new();
+        for sub in ["deps", "build", ".fingerprint"].map(|s| prof.join(s)).iter().filter(|d| real_dir(d)) {
+            here.extend(sorted_entries(sub)?.into_iter().filter(|p| HASH.is_match(&name_of(p))));
+        }
+        let mut all_idle = true;
+        for p in &here {
+            all_idle = match newest_mtime(p) {
+                Err(e) if not_found(&e) => continue,
+                t => now - t? >= idle,
+            };
+            if !all_idle {
+                break;
+            }
+        }
+        if all_idle {
+            out.append(&mut here);
+        }
+    }
+    Ok(out)
+}
+
+fn plan_target_of(target_root: &Path, now: f64, idle_hours: f64, new_cargo: bool) -> Result<TrimPlan> {
     let mut plan = TrimPlan::default();
     if !target_root.is_dir() {
         return Ok(plan);
@@ -644,6 +696,15 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
         .filter(|prof| !adhoc.iter().any(|d| prof == d || under(prof, d))) // going whole
         .collect();
     plan_superseded(&profiles, now, idle, &IDENTITY, &mut plan)?;
+    if new_cargo {
+        let planned: BTreeSet<PathBuf> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
+        for p in older_cargos_units(target_root, now, idle)? {
+            if !planned.contains(&p) && !adhoc.iter().any(|d| under(&p, d)) {
+                let sz = size(&p)?;
+                plan.paths.push((p, sz));
+            }
+        }
+    }
     Ok(plan)
 }
 
@@ -1077,8 +1138,9 @@ fn idle_body_shards(worktree: &Path, target_root: &Path, now: f64) -> Result<Vec
 
 pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimPlan> {
     let mut plan = TrimPlan::default();
+    let new_cargo = pins_new_cargo(worktree);
     for rel in TARGET_RELDIRS {
-        let sub = plan_target(&worktree.join(rel), now, idle_hours)?;
+        let sub = plan_target_of(&worktree.join(rel), now, idle_hours, new_cargo)?;
         plan.paths.extend(sub.paths);
         plan.superseded_units += sub.superseded_units;
         plan.adhoc_dirs += sub.adhoc_dirs;
@@ -1657,6 +1719,53 @@ mod tests {
         let plan = plan_target(t.path(), now(), 24.0).unwrap();
         assert!(apply(t.path(), &plan).unwrap().failures.is_empty());
         assert!(new.exists());
+    }
+
+    #[test]
+    fn a_tree_pinned_to_1_100_keeps_no_idle_units_of_an_older_cargo() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let target = wt.join("sdk/lib/rust/target");
+        // Three cells' own dirs, none ever built in by 1.100: one idle, one idle whose register a
+        // seed dropped, and one with a unit used an hour ago.
+        let [idle, seeded, used] = ["cell-1", "cell-2", "cell-3"].map(|c| target.join(c).join("release"));
+        unit(&idle, "l", DIR_A, 0x11, "lib", &[], 3.0 * DAY);
+        unit(&seeded, "m", DIR_B, 0x22, "lib", &[], 3.0 * DAY);
+        fs::remove_dir_all(seeded.join(".fingerprint")).unwrap();
+        unit(&used, "l", DIR_A, 0x11, "lib", &[], 3.0 * DAY);
+        unit(&used, "n", DIR_C, 0x33, "lib", &[], 3600.0);
+        for prof in [&idle, &seeded, &used] {
+            fs::write(prof.join(".cargo-lock"), "").unwrap();
+            fs::write(prof.join("libl.rlib"), "what the build reads").unwrap();
+        }
+        let new = own_dir(&seeded, "z", DIR_C, 0x44, &[], 3.0 * DAY);
+        let pinned = |text: &str| {
+            fs::write(wt.join("rust-toolchain.toml"), text).unwrap();
+            let plan = plan_worktree(wt, now(), 24.0).unwrap();
+            let mut v: Vec<_> = plan.paths.iter().map(|p| p.0.clone()).collect();
+            v.sort();
+            (v, plan)
+        };
+        for older in ["", "channel = \"1.92.0\"\n", "channel = \"1.99.9\"\n", "channel = \"nightly-2026-12-01\"\n"] {
+            assert_eq!(pinned(older).0, Vec::<PathBuf>::new(), "{older}");
+        }
+        let want = [
+            idle.join(format!(".fingerprint/l-{DIR_A}")),
+            idle.join(format!("deps/libl-{DIR_A}.rlib")),
+            seeded.join(format!("deps/libm-{DIR_B}.rlib")),
+        ];
+        assert_eq!(pinned("channel = \"2.0.0\"\n").0, want);
+        // What a build's depfile still lists stays, whatever the pin.
+        fs::create_dir_all(wt.join("build-amd64")).unwrap();
+        let d = wt.join("build-amd64/x.dll.d");
+        fs::write(&d, format!("x.dll: /tmp/vibeos/sdk/lib/rust/target/cell-1/release/deps/libl-{DIR_A}.rlib\n")).unwrap();
+        assert_eq!(pinned("channel = \"1.100.1\"\n").0, [want[0].clone(), want[2].clone()]);
+        fs::remove_file(d).unwrap();
+        let (got, plan) = pinned("channel = \"1.100.1\"\n");
+        assert_eq!(got, want);
+        assert!(apply(wt, &plan).unwrap().failures.is_empty());
+        assert!(want.iter().all(|p| !p.exists()) && new.exists() && used.join(format!("deps/libl-{DIR_A}.rlib")).exists());
+        assert!([idle, seeded, used].iter().all(|p| p.join("libl.rlib").exists()));
     }
 
     #[test]
