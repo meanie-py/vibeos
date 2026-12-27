@@ -12,8 +12,14 @@ pub use shapes::*;
 /// be drawn.
 pub fn on_curve(r: Rect, p: (i32, i32)) -> Option<(i32, i32)> {
     // Twice the middle and twice the half axes, to stay with whole numbers.
-    let (w, h) = (r.right as i128 - r.left as i128, r.bottom as i128 - r.top as i128);
-    let (mx, my) = (r.left as i128 + r.right as i128, r.top as i128 + r.bottom as i128);
+    let (w, h) = (
+        r.right as i128 - r.left as i128,
+        r.bottom as i128 - r.top as i128,
+    );
+    let (mx, my) = (
+        r.left as i128 + r.right as i128,
+        r.top as i128 + r.bottom as i128,
+    );
     let (dx, dy) = (2 * p.0 as i128 - mx, 2 * p.1 as i128 - my);
     if w <= 0 || h <= 0 || w >= 1 << 27 || h >= 1 << 27 {
         return None;

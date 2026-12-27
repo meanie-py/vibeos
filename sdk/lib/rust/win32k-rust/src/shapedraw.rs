@@ -35,7 +35,12 @@ impl Runs {
             return;
         }
         self.send();
-        self.waiting = RECTL { left: x0, top: y, right: x1, bottom: y + 1 };
+        self.waiting = RECTL {
+            left: x0,
+            top: y,
+            right: x1,
+            bottom: y + 1,
+        };
     }
 
     unsafe fn send(&mut self) {
@@ -61,7 +66,12 @@ impl Runs {
 /// can turn it round.
 pub(crate) unsafe fn device_rect(dc: PDC, left: i32, top: i32, right: i32, bottom: i32) -> Rect {
     let [a, b] = device_points(dc, [(left, top), (right, bottom)]);
-    Rect { left: a.0.min(b.0), top: a.1.min(b.1), right: a.0.max(b.0), bottom: a.1.max(b.1) }
+    Rect {
+        left: a.0.min(b.0),
+        top: a.1.min(b.1),
+        right: a.0.max(b.0),
+        bottom: a.1.max(b.1),
+    }
 }
 
 pub(crate) unsafe fn device_points(dc: PDC, p: [(i32, i32); 2]) -> [(i32, i32); 2] {
@@ -92,7 +102,11 @@ unsafe fn shape_pen(dc: PDC, pen: *const BrushBodyView) -> Pen {
         let sum = across.unsigned_abs() as u64 + down.unsigned_abs() as u64;
         width = (sum.div_ceil(2)).clamp(1, i32::MAX as u64) as i32;
     }
-    if style == PS_INSIDEFRAME { Pen::InsideFrame(width) } else { Pen::Solid(width) }
+    if style == PS_INSIDEFRAME {
+        Pen::InsideFrame(width)
+    } else {
+        Pen::Solid(width)
+    }
 }
 
 /// Whether the pen's width counts at all: a cosmetic pen is one pixel wide in any mapping.
@@ -131,7 +145,11 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
     }
     let attr = (*dc).pdcattr;
     let front = (*attr).jROP2 as MIX;
-    let back = if (*attr).jBkMode as u32 == OPAQUE { front } else { R2_NOP };
+    let back = if (*attr).jBkMode as u32 == OPAQUE {
+        front
+    } else {
+        R2_NOP
+    };
     let mix = front | back << 8;
     let clip = addr_of_mut!((*dc).co) as *mut CLIPOBJ;
     let rows = (*clip).rclBounds.top..(*clip).rclBounds.bottom;
@@ -139,7 +157,13 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
     let fill = pbrushbody((*dc).dclevel.pbrFill);
     let line = pbrushbody((*dc).dclevel.pbrLine);
     let pen = shape_pen(dc, line);
-    let is_arc = matches!(shape, Shape::Arc(Arc { kind: ArcKind::Arc, .. }));
+    let is_arc = matches!(
+        shape,
+        Shape::Arc(Arc {
+            kind: ArcKind::Arc,
+            ..
+        })
+    );
     let filled = (*fill).flAttrs & BR_IS_NULL == 0 && !is_arc;
     let origin = (*dc).ptlDCOrig;
     let runs = |body: *const BrushBodyView, brush: *mut BRUSHOBJ| Runs {
@@ -182,7 +206,11 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
             Shape::Ellipse => outline_ellipse(r, pen, filled, rows, emit),
             Shape::RoundRect(w, h) => outline_round_rect(r, w, h, pen, filled, rows, emit),
             Shape::Arc(a) => {
-                let kind = if sides.is_some() { ArcKind::Arc } else { a.kind };
+                let kind = if sides.is_some() {
+                    ArcKind::Arc
+                } else {
+                    a.kind
+                };
                 outline_arc(r, Arc { kind, ..a }, pen, filled, rows, emit)
             }
         }
@@ -190,8 +218,12 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
         ok = runs.ok;
         if let Some(a) = sides {
             if let (Some(start), Some(end)) = (on_curve(r, a.start), on_curve(r, a.end)) {
-                let mut bounds =
-                    RECTL { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+                let mut bounds = RECTL {
+                    left: r.left,
+                    top: r.top,
+                    right: r.right,
+                    bottom: r.bottom,
+                };
                 let mut side = |from: (i32, i32), to: (i32, i32)| {
                     IntEngLineTo(
                         addr_of_mut!((*surface).SurfObj),
@@ -206,7 +238,10 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
                     ) != 0
                 };
                 if a.kind == ArcKind::Pie {
-                    let middle = (r.left + (r.right - r.left) / 2, r.top + (r.bottom - r.top) / 2);
+                    let middle = (
+                        r.left + (r.right - r.left) / 2,
+                        r.top + (r.bottom - r.top) / 2,
+                    );
                     ok &= side(end, middle) & side(middle, start);
                 } else {
                     ok &= side(end, start);
