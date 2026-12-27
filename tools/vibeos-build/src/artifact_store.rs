@@ -214,6 +214,9 @@ thread_local! {
     /// Runs once in `gc`, between listing the stages and the first look at one.
     static AFTER_STAGE_LIST: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
         const { std::cell::RefCell::new(None) };
+    /// Runs once in `gc`, between the first look at a stage and asking for its action's lock.
+    static BEFORE_STAGE_LOCK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
     static GC_HELD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static SYNCS_UNDER_LOCK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static EVENTS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(vec![]) };
@@ -2330,18 +2333,29 @@ impl Store {
     /// killed build left; it used to stay for ever, and an unreadable one stopped every
     /// collection after it. One that parses and is wrong is no torn write, and still does.
     fn stage_state(&self, stage: &Path, now: f64, grace_seconds: f64) -> StoreResult<StageState> {
+        #[cfg(test)]
+        BEFORE_STAGE_LOCK.with(|f| {
+            if let Some(f) = f.borrow_mut().take() {
+                f()
+            }
+        });
         let named = stage_key(stage);
         if let Some(k) = named {
             if held(&self.action_lock(k)?)? {
                 return Ok(StageState::Kept);
             }
         }
+        // Looked at after the lock: the build may have finished since the caller's look, and
+        // taken its stage along. One that is there now stays as it is, so this look serves below.
+        let Some(info) = unless_gone(fs::symlink_metadata(stage))? else {
+            return Ok(StageState::Kept);
+        };
         let over = |changed: f64| now - changed >= grace_seconds;
         let path = stage.join("producer.json");
         let raw = unless_gone(fs::read(&path))?;
         let whole = raw.is_some_and(|raw| serde_json::from_slice::<Value>(&raw).is_ok());
         if !whole && (named.is_some() || !exists(&path)) {
-            let mut changed = mtime(&fs::metadata(stage)?);
+            let mut changed = mtime(&info);
             if let Some(m) = unless_gone(fs::symlink_metadata(&path))? {
                 changed = changed.max(mtime(&m));
             }
@@ -2359,7 +2373,7 @@ impl Store {
         }
         if held(&self.action_lock(k)?)?
             || (owner_alive(&producer["owner"])? && !exists(&stage.join("failure.json")))
-            || !over(mtime(&fs::metadata(stage)?))
+            || !over(mtime(&info))
         {
             return Ok(StageState::Kept);
         }
@@ -3743,6 +3757,19 @@ mod tests {
         assert!(AFTER_STAGE_LIST.with(|h| h.borrow().is_none()));
         assert_eq!(report["staging"], json!([]));
         assert!(!whole.exists() && half.exists());
+        // Gone between that look and the question for the action's lock, which is free by then.
+        let late = stage(&format!("{}-{}", "0".repeat(64), "1".repeat(32)), "{}");
+        let l = late.clone();
+        BEFORE_STAGE_LOCK.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move || {
+                let _ = fs::remove_dir_all(l);
+            }))
+        });
+        // The only stage left, so the hook's one run is for it.
+        fs::remove_dir_all(&half).unwrap();
+        let report = store.gc(true, 0.0, None).unwrap();
+        assert!(!late.exists() && BEFORE_STAGE_LOCK.with(|h| h.borrow().is_none()));
+        assert_eq!((&report["staging"], &report["torn_stages"]), (&json!([]), &json!([])));
         // A file among the stages is still an error.
         fs::write(staging.join("d"), "").unwrap();
         assert!(store.gc(true, 0.0, None).unwrap_err().message.contains("non-directory"));
