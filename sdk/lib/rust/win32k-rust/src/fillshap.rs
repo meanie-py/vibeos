@@ -1,8 +1,8 @@
 use crate::brushbody::pbrushbody;
 use crate::floatobj::*;
-use crate::rect::RECTL_vSetRect;
 use crate::paint::mix_to_rop4;
 use crate::polyfill::fill_polygon;
+use crate::rect::RECTL_vSetRect;
 use crate::shapedraw::{device_rect, device_size, paint, shape_rop4, Shape};
 use core::ffi::c_void;
 use ntkrnl_sys::base::STATUS_SUCCESS;
@@ -39,7 +39,9 @@ extern "C" {
 fn NT_SUCCESS(status: NTSTATUS) -> bool { status >= 0 }
 // ROP2_TO_MIX(Rop2) = ((Rop2)<<8)|(Rop2)  [inteng.h]
 #[inline(always)]
-fn ROP2_TO_MIX(rop2: u32) -> u32 { (rop2 << 8) | rop2 }
+fn ROP2_TO_MIX(rop2: u32) -> u32 {
+    (rop2 << 8) | rop2
+}
 // BRUSH_ShareLockBrush / BRUSH_ShareUnlockBrush (brush.h macros).
 #[inline(always)]
 unsafe fn BRUSH_ShareLockBrush(hbrush: HBRUSH) -> PBRUSH {

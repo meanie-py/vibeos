@@ -108,7 +108,9 @@ fn ROP4_FGND(rop4: u32) -> u32 { rop4 & 0x00FF }
 #[inline(always)]
 fn ROP4_BKGND(rop4: u32) -> u32 { (rop4 & 0xFF00) >> 8 }
 #[inline(always)]
-fn NT_SUCCESS(s: i32) -> bool { s >= 0 }
+fn NT_SUCCESS(s: i32) -> bool {
+    s >= 0
+}
 
 // Inline-expand of `GDIDEVFUNCS(SurfObj)` from `win32ss/gdi/eng/surface.h:106`:
 //   ((PDEVOBJ *)((SurfObj)->hdev))->DriverFunctions
@@ -326,7 +328,8 @@ unsafe extern "system" fn BltMask(
         while x < (*prclDest).right {
             let bit = 0x80u8 >> (mask.x & 7);
             // A hatch's lines are its zero bits.
-            Rop4_local = if (*line.offset((mask.x >> 3) as isize) & bit != 0) != pptlMask.is_null() {
+            Rop4_local = if (*line.offset((mask.x >> 3) as isize) & bit != 0) != pptlMask.is_null()
+            {
                 fgndRop
             } else {
                 bkgndRop
