@@ -27,6 +27,8 @@ from tools import build_infra_compat as native
 
 from . import artifacts, canon, hostlock, maintenance, trim
 
+TOOL_REPO = Path(__file__).resolve().parents[3]
+
 # The decisions are native: tools/vibeos-build/src/prune.rs (which trees are live or building,
 # the protection gates, sizes, the retention budget). This module keeps the maintenance lock,
 # the printout and the delete loop, which rechecks liveness before every directory.
@@ -110,6 +112,25 @@ def _select(worktrees: list[Path], only) -> list[Path]:
             f"--only names no worktree: {', '.join(unknown)} (have: {', '.join(sorted(names))})"
         )
     return [names[n] for n in only]
+
+
+def _keep_out(repo: Path, worktrees: list[Path], only) -> list[Path]:
+    """Those a trim started from `repo` may plan for; see off_limits.txt."""
+    text = (TOOL_REPO / "tools/vibeos-build/src/off_limits.txt").read_text()
+    never = {line.split("#")[0].strip() for line in text.splitlines()} - {""}
+    out = [wt for wt in worktrees if wt.name in never and wt.resolve() != repo.resolve()]
+    if only and out:
+        raise maintenance.MaintenanceError(
+            f"{out[0].name} is off limits to a trim from another tree: "
+            "it stands in tools/vibeos-build/src/off_limits.txt"
+        )
+    if out:
+        names = ", ".join(wt.name for wt in out)
+        print(
+            f"prune: skipped {names}: off limits to the fleet's tools "
+            "(tools/vibeos-build/src/off_limits.txt)"
+        )
+    return [wt for wt in worktrees if wt not in out]
 
 
 def prune(args, repo: Path) -> int:
@@ -297,6 +318,7 @@ def _trim(args, repo: Path) -> int:
     if not worktrees:
         print("prune: no git worktrees found")
         return 1
+    worktrees = _keep_out(repo, worktrees, only)
     idle = float(getattr(args, "idle_hours", 0) or 24)
     if not math.isfinite(idle) or idle < 1:
         print("PRUNE_REFUSED: --trim needs --idle-hours >= 1")

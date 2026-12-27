@@ -71,7 +71,7 @@
 //!   the new layout, and a seed drops the register. 9 GB were left that way in each of two
 //!   seeded lanes (2026-12-27). That part is all or nothing for a worktree: one such file
 //!   younger than the window, a cargo at work or a build of the worktree under way, and
-//!   everything stays. `OFF_LIMITS` worktrees are never judged by it.
+//!   everything stays. The worktrees in `off_limits.txt` are never judged by it.
 //!
 //! * CARGO LIVENESS: a whole cargo dir (an ad-hoc triple or `debug/` dir, a port staging
 //!   `target-*`, a worktree's `tools/<tool>/target`) is idle when no cargo holds any of its
@@ -658,9 +658,14 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
     Ok(plan)
 }
 
-/// Worktrees the rule for an older cargo's units never judges, not even in the trim after a
-/// build of their own: the user keeps the fleet's tools from deleting there (2026-12-27).
-const OFF_LIMITS: [&str; 2] = ["vibeos-gicv3", "vibeos-unsafe"];
+/// The worktrees in `off_limits.txt`, which says what keeps out of them.
+pub fn off_limits_trees() -> Vec<&'static str> {
+    include_str!("off_limits.txt")
+        .lines()
+        .map(|l| l.split('#').next().unwrap_or("").trim())
+        .filter(|l| !l.is_empty())
+        .collect()
+}
 
 /// By the name git registered the worktree under as well as its dir's: a build may see the
 /// tree at the canonical path.
@@ -668,7 +673,7 @@ fn off_limits(worktree: &Path) -> bool {
     let git = fs::read_to_string(worktree.join(".git")).unwrap_or_default();
     let registered = git.trim().rsplit('/').next().unwrap_or("").to_owned();
     let dir = fs::canonicalize(worktree).map(|p| name_of(&p)).unwrap_or_default();
-    OFF_LIMITS.iter().any(|t| *t == registered || *t == dir)
+    off_limits_trees().iter().any(|t| *t == registered || *t == dir)
 }
 
 /// This process and those it runs under.
@@ -725,6 +730,12 @@ fn pins_new_cargo(worktree: &Path) -> bool {
     let mut parts = crate::toolchain_pin::parse_channel(&text).unwrap_or("").split('.');
     let mut number = || parts.next().and_then(|p| p.parse::<u32>().ok());
     matches!((number(), number()), (Some(major), Some(minor)) if (major, minor) >= (1, 100))
+}
+
+/// The window for an older cargo's units, in seconds: a day even where a short disk has cut
+/// `default_idle_hours` to 3, or a lane that switches branches would compile them all again.
+fn older_idle(idle_hours: f64) -> f64 {
+    idle_hours.max(24.0) * 3600.0
 }
 
 /// What a cargo before 1.100 left in the profiles of the worktree's OS targets (`deps/`,
@@ -1202,7 +1213,7 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
         plan.kept_units += sub.kept_units;
     }
     let going: BTreeSet<PathBuf> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
-    for p in older_cargos_units(worktree, now, idle_hours * 3600.0, &hostlock_dir(), &own_line())? {
+    for p in older_cargos_units(worktree, now, older_idle(idle_hours), &hostlock_dir(), &own_line())? {
         if !p.ancestors().any(|a| going.contains(a)) {
             let sz = size(&p)?;
             plan.paths.push((p.clone(), sz));
@@ -1861,6 +1872,8 @@ mod tests {
         unit(&other, "n", DIR_C, 0x33, "lib", &[], 23.0 * 3600.0);
         fs::write(other.join(".cargo-lock"), "").unwrap();
         assert_eq!(going(wt), NOTHING);
+        // Nor with the short window of a short disk.
+        assert!(plan_worktree(wt, now(), 3.0).unwrap().older.is_empty());
     }
 
     #[test]
@@ -1899,7 +1912,8 @@ mod tests {
     #[test]
     fn a_worktree_that_is_off_limits_keeps_what_an_older_cargo_left() {
         let t = tempfile::tempdir().unwrap();
-        for tree in OFF_LIMITS {
+        assert_eq!(off_limits_trees(), ["vibeos-gicv3", "vibeos-unsafe"]);
+        for tree in off_limits_trees() {
             // Under its own name, and at the path builds run at, where only git's file names it.
             for dir in [tree, "vibeos"] {
                 let wt = t.path().join(tree).join(dir);

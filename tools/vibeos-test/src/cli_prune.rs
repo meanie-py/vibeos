@@ -548,12 +548,29 @@ fn plan_each(worktrees: &[PathBuf], plan: impl Fn(&Path) -> Result<Value> + Sync
     (plans, unreadable)
 }
 
+/// The worktrees a trim started from `repo` may plan for, and the off-limits ones it leaves
+/// out. Leaving those out hung on somebody remembering `--exclude` (2026-12-27).
+fn keep_out(repo: &Path, trees: Vec<PathBuf>, only: &[String]) -> Result<(Vec<PathBuf>, Vec<String>)> {
+    let never = vibeos_build::trim::off_limits_trees();
+    let (out, go): (Vec<PathBuf>, Vec<PathBuf>) =
+        trees.into_iter().partition(|w| never.contains(&name(w).as_str()) && resolve(w) != resolve(repo));
+    let out: Vec<String> = out.iter().map(|w| name(w)).collect();
+    match out.iter().find(|n| only.contains(n)) {
+        Some(n) => Err(refused(format!("{n} is off limits to a trim from another tree: it stands in tools/vibeos-build/src/off_limits.txt"))),
+        None => Ok((go, out)),
+    }
+}
+
 /// `prune --trim`: superseded cargo units + idle ad-hoc target trees.
 fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[String]) -> Result<u8> {
     let worktrees = Fleet::select(f.git_worktrees()?, only, exclude)?;
     if worktrees.is_empty() {
         println!("prune: no git worktrees found");
         return Ok(1);
+    }
+    let (worktrees, out) = keep_out(f.repo, worktrees, only)?;
+    if !out.is_empty() {
+        println!("prune: skipped {}: off limits to the fleet's tools (tools/vibeos-build/src/off_limits.txt)", out.join(", "));
     }
     let idle = if idle_hours == 0.0 {
         let free = vibeos_build::diskspace::free_bytes(f.repo)?;
@@ -753,9 +770,9 @@ fn lock_targets(f: &Fleet, only: &[String]) -> Result<Vec<PathBuf>> {
 fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String]) -> Result<u8> {
     use crate::share_blocks as sb;
     let all = f.git_worktrees()?;
-    let never = never_shared();
+    let never = vibeos_build::trim::off_limits_trees();
     if let Some(n) = only.iter().find(|n| never.contains(&n.as_str())) {
-        return Err(refused(format!("{n} is never shared: it stands in tools/vibeos-test/src/share_never.txt")));
+        return Err(refused(format!("{n} is never shared: it stands in tools/vibeos-build/src/off_limits.txt")));
     }
     let mut trees = Fleet::select(all.clone(), only, exclude)?;
     trees.retain(|w| !never.contains(&name(w).as_str()));
@@ -844,10 +861,6 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String])
         println!("  this round, also in {}:\n  {line}", history.display());
     }
     Ok(u8::from(!r.wrong.is_empty()))
-}
-/// Worktrees that `--share` leaves out whatever it is told.
-fn never_shared() -> Vec<&'static str> {
-    include_str!("share_never.txt").lines().map(|l| l.split('#').next().unwrap_or("").trim()).filter(|l| !l.is_empty()).collect()
 }
 /// Each sharing run keeps its list, to show afterwards which files it touched; the next one
 /// used to overwrite it. The four newest stay.
@@ -1226,8 +1239,15 @@ mod tests {
         }
     }
     #[test]
-    fn some_trees_are_never_shared() {
-        assert_eq!(never_shared(), ["vibeos-gicv3", "vibeos-unsafe"]);
+    fn a_trim_from_another_tree_leaves_the_off_limits_trees_out() {
+        let fleet: Vec<PathBuf> = ["vibeos", "vibeos-gicv3", "vibeos-fex"].iter().map(|n| PathBuf::from("/w").join(n)).collect();
+        let (go, out) = keep_out(Path::new("/w/vibeos-fex"), fleet.clone(), &[]).unwrap();
+        assert_eq!((go, out), (vec![fleet[0].clone(), fleet[2].clone()], vec!["vibeos-gicv3".to_owned()]));
+        // Asked for by name: refused, not quietly dropped.
+        let e = keep_out(Path::new("/w/vibeos-fex"), vec![fleet[1].clone()], &["vibeos-gicv3".into()]).unwrap_err();
+        assert!(e.message.contains("vibeos-gicv3 is off limits"), "{}", e.message);
+        // From the tree itself, by its own lane.
+        assert_eq!(keep_out(&fleet[1], fleet.clone(), &[]).unwrap(), (fleet, vec![]));
     }
     #[test]
     fn each_sharing_run_keeps_its_list() {

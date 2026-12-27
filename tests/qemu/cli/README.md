@@ -1102,13 +1102,16 @@ then on, across the worktrees, the seeds and the artifact store (two trees: 17.8
 while it holds both, so a file being written is left alone; contents, dates and permissions stay,
 and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refuses to start and
 stops while a gate, an install smoke or a landing runs, and waits while the load is above 2 per CPU.
-The trees in `tools/vibeos-test/src/share_never.txt` are always left out. It prints the worktrees it leaves out, the savings by file size and place, and
+The trees in `tools/vibeos-build/src/off_limits.txt` are always left out. It prints the worktrees it leaves out, the savings by file size and place, and
 writes every group of identical files to `/tmp/vibeos-cli/share-blocks.jsonl`. `--only` and
 `--exclude` work as for `--trim`; with `--only`, the seeds and the store are left out too.
 `--share --new` takes only groups with a file that changed since the last whole round began, which
 is what a regular round needs; it looks at every file if that round left out a tree that is
 looked at now. A `BUILD-HOLD` stops a round like a gate does. Each round with `--apply` adds a line
 to `/tmp/vibeos-cli/share-blocks.history`: what it shared, the free space, how many files it read again.
+
+`--trim` leaves the trees in `tools/vibeos-build/src/off_limits.txt` out, and says so, unless it
+is started in that tree; naming one with `--only` from elsewhere is refused.
 
 `--trim` is the other half: it cuts every tree's cargo target back to what its
 build can still read, so a lane's target dir stops growing past its ~32 G fresh

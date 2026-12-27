@@ -193,6 +193,27 @@ def test_trim_only_touches_nothing_outside_the_selected_worktrees(tmp_path, monk
     assert "--only names no worktree" in capsys.readouterr().out
 
 
+def test_a_trim_from_another_tree_leaves_the_off_limits_trees_out(tmp_path, monkeypatch, capsys):
+    from . import trim
+
+    own, off = tmp_path / "lane-a", tmp_path / "vibeos-unsafe"
+    planned = []
+    monkeypatch.setattr(prune, "git_worktrees", lambda _: [own, off])
+    monkeypatch.setattr(
+        trim, "plan_worktree", lambda wt, idle_hours=24: planned.append(wt) or trim.TrimPlan()
+    )
+    monkeypatch.setattr(trim, "plan_port_staging", lambda idle_hours=24: trim.TrimPlan())
+    args = SimpleNamespace(trim=True, apply=False, only=None, idle_hours=24)
+    assert prune.prune(args, own) == 0
+    assert planned == [own]
+    assert "skipped vibeos-unsafe: off limits" in capsys.readouterr().out
+    args.only = ["vibeos-unsafe"]
+    assert prune.prune(args, own) == 2
+    assert "vibeos-unsafe is off limits" in capsys.readouterr().out
+    assert prune.prune(args, off) == 0
+    assert planned == [own, off]
+
+
 def test_a_selector_a_mode_cannot_honour_is_refused_not_widened(capsys):
     for args in (
         SimpleNamespace(runs=True, only=["x"]),
