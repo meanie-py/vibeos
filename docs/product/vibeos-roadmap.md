@@ -2723,10 +2723,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - An adapter's own metric is 1 or 2, and `route add` doesn't add it to the metric it is given.
   - With two adapters, only the primary one's routes steer connections: all sockets live there.
   - `route -p` stores a route that nothing reads at the next start.
-  - Not tested: a fixed address, and a DHCP client that sets its route itself.
 
-  **Next:** the DHCP part (netstack owns the address, the service is its front end). **Done when:** DHCP and a fixed
-  address both reach the network with the routes that Windows shows for them.
+  **Next:** `route -p` and the adapter's metric. **Done when:** `route print` with one adapter and with two shows what
+  Windows 11 shows, and a persistent route is there after a restart.
+- **A fixed IP address has no effect (OPEN, 2026-12-27, owner rpi-bringup).** iphlpapi's `AddIPAddress` and `DeleteIPAddress`
+  send `IOCTL_SET_IP_ADDRESS` and `IOCTL_DELETE_IP_ADDRESS`, and netstack handles neither, so an adapter only ever has
+  the address of its own DHCP client. Read in the code, not measured. **Next:** after the DHCP part, in which netstack
+  owns the address and the DHCP service becomes its front end. **Done when:** a fixed address set in the
+  adapter's properties is in use at once and after a restart, no DHCP request goes out meanwhile, and switching back gets a lease.
 - **TCP and IP options of a socket have no effect (OPEN, 2026-12-26, rpi-bringup).** `setsockopt` succeeds for TCP_NODELAY,
   SO_KEEPALIVE, IP_TTL, IP_DONTFRAGMENT and IP_HDRINCL, but `wshtcpip` only queues them, sends the queue at `bind()`
   and ignores the answer. netstack acknowledges them without applying them. A browser or another Winsock
