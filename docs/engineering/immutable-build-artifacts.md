@@ -64,7 +64,9 @@ already shares the compiles of.
 **Maintenance, since (2026-10-16):**
 - **GC runs itself.** A green `vibeos-cli build` collects the store at most once a day
   (`last-gc` stamp in the store root; a non-blocking claim, so lanes never queue on
-  it). `gc-disabled` in the store root turns it off for every lane; `VIBEOS_STORE_GC=0`
+  it). None starts while a gate or a landing runs, in any lane, unless less than 140 GiB
+  is free on disk; the gate or landing starts an overdue one when it is over, as a process
+  nobody waits for, with its lines at the end of that run's `full.log`. `gc-disabled` in the store root turns it off for every lane; `VIBEOS_STORE_GC=0`
   for one build. The first apply took the store from 9.1 G to 7.4 G.
 - **Refs die with their consumer.** A ref whose worktree is gone, or whose cargo `out`
   directory has since been replaced, stops rooting anything once older than the grace
