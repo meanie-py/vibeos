@@ -32,6 +32,7 @@ use crate::time::now;
 const STATUS_SUCCESS: NTSTATUS = 0;
 const STATUS_TIMEOUT: NTSTATUS = 0x0000_0102;
 const STATUS_CONNECTION_REFUSED: NTSTATUS = 0xC000_0236u32 as NTSTATUS;
+const STATUS_INSUFFICIENT_RESOURCES: NTSTATUS = 0xC000_009Au32 as NTSTATUS;
 const STATUS_IO_TIMEOUT: NTSTATUS = 0xC000_00B5u32 as NTSTATUS;
 /// Windows' default connect timeout: the initial SYN plus two retries (3s, 6s, 12s).
 const CONNECT_TIMEOUT_MS: i64 = 21_000;
@@ -362,6 +363,28 @@ pub fn alloc_id() -> u64 {
 /// the inbox after that, so a command posted then would never be seen.
 static ENGINE_DEAD: AtomicBool = AtomicBool::new(false);
 
+/// Set by `post`, so that the worker sees a command at once instead of at its next timeout.
+struct Wake(UnsafeCell<core::mem::MaybeUninit<ntkrnl_sys::ddk::KEVENT>>);
+unsafe impl Sync for Wake {}
+static WAKE: Wake = Wake(UnsafeCell::new(core::mem::MaybeUninit::uninit()));
+static WAKE_READY: AtomicBool = AtomicBool::new(false);
+
+/// The event for the worker to wait on; the worker calls this once, before its loop.
+pub fn wake_event() -> *mut ntkrnl_sys::ddk::KEVENT {
+    let event = WAKE.0.get() as *mut ntkrnl_sys::ddk::KEVENT;
+    if !WAKE_READY.load(Ordering::Acquire) {
+        unsafe {
+            ntkrnl_sys::ddk::KeInitializeEvent(
+                event,
+                ntkrnl_sys::ddk::_EVENT_TYPE_SynchronizationEvent as _,
+                0,
+            )
+        };
+        WAKE_READY.store(true, Ordering::Release);
+    }
+    event
+}
+
 /// Post a command from the TDI dispatch (any thread).
 pub fn post(cmd: Cmd) {
     unsafe {
@@ -369,6 +392,10 @@ pub fn post(cmd: Cmd) {
             let _lock = SpinLockGuard::acquire(INBOX.lock.get());
             if !ENGINE_DEAD.load(Ordering::Relaxed) {
                 (*INBOX.queue.get()).push(cmd);
+                drop(_lock);
+                if WAKE_READY.load(Ordering::Acquire) {
+                    ntkrnl_sys::ddk::KeSetEvent(WAKE.0.get() as _, 0, 0);
+                }
                 return;
             }
         }
@@ -567,6 +594,53 @@ const _: () = {
 /// A handshake the peer never finishes gives its place back after this long.
 const HANDSHAKE_TIMEOUT: smoltcp::time::Duration = smoltcp::time::Duration::from_secs(20);
 
+const WINDOW_MIN: usize = 4096;
+/// Without window scaling, and smoltcp's clamp to the NIC's frames compares unscaled values.
+const WINDOW_MAX: usize = 65535;
+const TX_BUF_MIN: usize = 8192;
+
+/// The receive buffer, and so the window, of a new connection, when the open ones have `in_use` bytes.
+/// Every peer may fill its window at once and the NIC has `rx_frames` buffers for all of them, a
+/// quarter of them kept for other traffic. Each new connection takes a third of what is left, so the
+/// sum stays within the NIC's buffers until connections get the minimum.
+const fn window_for(rx_frames: usize, in_use: usize) -> usize {
+    let third = (rx_frames * 1460 * 3 / 4).saturating_sub(in_use) / 3;
+    if third < WINDOW_MIN {
+        WINDOW_MIN
+    } else if third > WINDOW_MAX {
+        WINDOW_MAX
+    } else {
+        third
+    }
+}
+const _: () = {
+    assert!(
+        window_for(1, 0) == WINDOW_MIN
+            && window_for(128, 0) == 46720
+            && window_for(256, 0) == WINDOW_MAX
+    );
+    assert!(window_for(128, 46720) == 31146 && window_for(128, usize::MAX) == WINDOW_MIN);
+};
+
+/// The windows of all connections that can receive.
+fn windows_in_use(sockets: &SocketSet<'static>) -> usize {
+    sockets
+        .iter()
+        .filter_map(|(_, s)| match s {
+            smoltcp::socket::Socket::Tcp(t) if t.is_active() => Some(t.recv_capacity()),
+            _ => None,
+        })
+        .sum()
+}
+
+/// A zeroed buffer, or None: a `vec!` that finds no pool stops the system.
+fn buffer(len: usize) -> Option<Vec<u8>> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(len).ok()?;
+    v.resize(len, 0);
+    Some(v)
+}
+
 /// Per-connection buffer (rx and tx each). 2KiB holds a request; larger responses stream via
 /// the pended-send path across pumps.
 const SHADOW_BUF: usize = 2048;
@@ -698,13 +772,19 @@ impl TdiState {
 
 /// Called by the worker each poll iteration: drain the inbox, apply commands,
 /// then reconcile pended IRPs against socket state.
-pub fn pump(iface: &mut Interface, sockets: &mut SocketSet<'static>, state: &mut TdiState) {
+/// `rx_frames`: how many frames the NIC can hold for us, which bounds the TCP windows.
+pub fn pump(
+    iface: &mut Interface,
+    sockets: &mut SocketSet<'static>,
+    state: &mut TdiState,
+    rx_frames: usize,
+) {
     let mut cmds = Vec::new();
     drain_into(&mut cmds);
     for cmd in cmds.drain(..) {
         // The command's discriminant, for the watchdog (crate::watch).
         crate::watch::phase(crate::watch::Phase::Apply, cmd_kind(&cmd));
-        apply(cmd, iface, sockets, state);
+        apply(cmd, iface, sockets, state, rx_frames);
     }
     crate::watch::phase(crate::watch::Phase::Bridge, 0);
     bridge(sockets, state);
@@ -736,7 +816,13 @@ fn cmd_kind(cmd: &Cmd) -> usize {
     }
 }
 
-fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, state: &mut TdiState) {
+fn apply(
+    cmd: Cmd,
+    iface: &mut Interface,
+    sockets: &mut SocketSet<'static>,
+    state: &mut TdiState,
+    rx_frames: usize,
+) {
     match cmd {
         Cmd::CreateAddr { id, ip, port } => {
             // Windows picks the ephemeral port at bind(), so getsockname reports it and a
@@ -798,10 +884,12 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
         }
         Cmd::Connect { conn_id, ip, port, irp } => {
             // Fresh tcp socket for this connection.
-            let mut sock = tcp::Socket::new(
-                tcp::SocketBuffer::new(vec![0u8; 8192]),
-                tcp::SocketBuffer::new(vec![0u8; 8192]),
-            );
+            let want = window_for(rx_frames, windows_in_use(sockets));
+            let Some((rx, tx)) = buffer(want).zip(buffer(want.max(TX_BUF_MIN))) else {
+                unsafe { complete(irp, STATUS_INSUFFICIENT_RESOURCES, 0) };
+                return;
+            };
+            let mut sock = tcp::Socket::new(tcp::SocketBuffer::new(rx), tcp::SocketBuffer::new(tx));
             // Off: smoltcp sends an ACK at once only for more than one segment, and the sender may be
             // waiting for this one. The 10 ms delay, rounded up to a tick, cost 10 to 20 ms per packet.
             sock.set_ack_delay(None);
