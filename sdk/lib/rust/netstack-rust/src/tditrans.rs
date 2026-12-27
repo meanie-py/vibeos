@@ -521,6 +521,10 @@ struct Conn {
     /// 2026-07-08.
     send_q: Vec<(usize, usize, usize, usize)>,
     connected: bool,
+    /// The peer has sent all it had. smoltcp forgets that when TIME-WAIT ends.
+    ended: bool,
+    /// What had arrived and was not yet received at TIME-WAIT, whose end empties the socket.
+    rest: Vec<u8>,
 }
 
 /// An in-flight ICMP echo IOCTL awaiting its reply (or timeout).
@@ -846,6 +850,8 @@ fn apply(
                 recv: Vec::new(),
                 send_q: Vec::new(),
                 connected: false,
+                ended: false,
+                rest: Vec::new(),
             });
         }
         Cmd::SetEvent { addr_id, ev_type, handler, context } => {
@@ -1706,19 +1712,9 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
             // AFD model: upcall the registered TDI_EVENT_RECEIVE handler.
             indicate_receive(s, handler, context, conn_ctx);
         } else {
-            // Legacy IRP-receive model (kernel self-test before the event path).
-            while !state.conns[ci].recv.is_empty() && s.can_recv() {
-                let (irp, buf, len) = state.conns[ci].recv.remove(0);
-                let got = with_pending(irp, || {
-                    let dst = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, len) };
-                    s.recv_slice(dst)
-                });
-                match got {
-                    Some(Ok(n)) => unsafe { complete(irp, STATUS_SUCCESS, n) },
-                    Some(Err(_)) => unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) },
-                    None => {} // cancelled
-                }
-            }
+            // AFD's way: a waiting TDI_RECEIVE. (The event handler above has only the kernel
+            // self-test as a user, which does not look for the end of the stream.)
+            deliver_received(s, &mut state.conns[ci]);
         }
     }
 
@@ -1754,6 +1750,55 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
             deliver_datagrams_event(s, handler, context);
         } else {
             deliver_datagrams_irp(s, &mut state.addrs[ai].recv_dg);
+        }
+    }
+}
+
+/// Completes a connection's waiting receives: first with all that has arrived, then, when nothing
+/// more can come, with 0 bytes if the peer has ended its stream and an error if the connection broke.
+fn deliver_received(s: &mut tcp::Socket, c: &mut Conn) {
+    use tcp::State;
+    if matches!(
+        s.state(),
+        State::CloseWait | State::LastAck | State::Closing | State::TimeWait
+    ) {
+        c.ended = true;
+    }
+    if s.state() == State::TimeWait && s.can_recv() {
+        // No pool: the next pass tries again.
+        if let Some(mut rest) = buffer(s.recv_queue()) {
+            let n = s.recv_slice(&mut rest).unwrap_or(0);
+            rest.truncate(n);
+            c.rest = rest;
+        }
+    }
+    while !c.recv.is_empty() && (!c.rest.is_empty() || s.can_recv()) {
+        let (irp, buf, len) = c.recv.remove(0);
+        let got = with_pending(irp, || {
+            let dst = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, len) };
+            if c.rest.is_empty() {
+                return s.recv_slice(dst).unwrap_or(0);
+            }
+            let n = len.min(c.rest.len());
+            dst[..n].copy_from_slice(&c.rest[..n]);
+            c.rest.drain(..n);
+            n
+        });
+        // None: cancelled.
+        if let Some(n) = got {
+            unsafe { complete(irp, STATUS_SUCCESS, n) };
+        }
+    }
+    if c.connected && c.rest.is_empty() && !s.may_recv() {
+        // A FIN and a reset can arrive together, and only this shows the FIN then.
+        c.ended |= matches!(s.recv(|_| (0, ())), Err(tcp::RecvError::Finished));
+        let status = if c.ended {
+            STATUS_SUCCESS
+        } else {
+            STATUS_CONNECTION_RESET
+        };
+        for (irp, _, _) in c.recv.drain(..) {
+            unsafe { complete(irp, status, 0) };
         }
     }
 }
