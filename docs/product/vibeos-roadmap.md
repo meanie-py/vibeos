@@ -2342,6 +2342,18 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `install-smoke --arch amd64-bios --target nvme --input xhci --memory 32G --smp 8`, then
   `fsck.fat -n` the stage-1 disk (extract the partition at 1 MiB).
   **Owner:** fex. **Plan:** this entry. **Next:** repeat the NVMe install recipe above and run `fsck.fat -n` on each stage-1 disk. **Done when:** the cause is fixed and repeated NVMe installs all leave a clean FAT.
+- **Deleting a file's data section can deadlock with a flush of the same file (OPEN, found 2026-12-27
+  by fex by reading; not seen).** When the last reference goes, `MmDereferenceSegmentWithLock`
+  (`mm/section.rs`) sets INDELETE, and `FreeSegmentPage` then writes the pages that are still dirty,
+  without the file's lock. fastfat flushes in places while it holds PagingIoResource exclusively
+  (`read.rs`, `write.rs`, `fileinfo.rs`); that flush waits in `MiGrabDataSection` for INDELETE to end,
+  and the write waits for PagingIoResource. It takes a page that is still dirty at the last reference,
+  for example after a failed write. Taking the file's lock in `FreeSegmentPage` doesn't help, because
+  INDELETE is already set. A write that fails there also loses its page without a word.
+  **Owner:** conformance. **Plan:** this entry. **Next:** after `page-one-write`: write the dirty pages
+  under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
+  **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
+  thread flushes the file under PagingIoResource finishes, and the page is on the disk.
 - **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
   cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
   import` / `from macro_contract import` give 5 errors in check-tooling
