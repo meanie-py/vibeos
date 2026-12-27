@@ -948,9 +948,15 @@ unsafe fn handle_tdi(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS {
             STATUS_PENDING
         }
         tdi::TDI_DISCONNECT => {
+            let p = params as *const tdi::TDI_REQUEST_KERNEL;
+            let abort = (*p).RequestFlags & tdi::TDI_DISCONNECT_ABORT != 0;
             IoMarkIrpPending(irp);
             if let Some(tok) = tditrans::pend(irp) {
-                tditrans::post(tditrans::Cmd::Disconnect { conn_id: id, irp: tok });
+                tditrans::post(tditrans::Cmd::Disconnect {
+                    conn_id: id,
+                    irp: tok,
+                    abort,
+                });
             }
             STATUS_PENDING
         }

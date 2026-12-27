@@ -292,7 +292,12 @@ pub enum Cmd {
     SetDefaultRoute { gw: [u8; 4], add: bool },
     Send { conn_id: u64, irp: usize, data: usize, len: usize },
     Receive { conn_id: u64, irp: usize, buf: usize, len: usize },
-    Disconnect { conn_id: u64, irp: usize },
+    /// `abort`: end the connection with a reset instead of after what was sent.
+    Disconnect {
+        conn_id: u64,
+        irp: usize,
+        abort: bool,
+    },
     // Connectionless (UDP) datagram path — rides on the ADDRESS object.
     SendDatagram { addr_id: u64, irp: usize, data: usize, len: usize, ip: [u8; 4], port: u16 },
     ReceiveDatagram { addr_id: u64, irp: usize, buf: usize, len: usize, ret_info: usize },
@@ -1058,11 +1063,20 @@ fn apply(
                 unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
             }
         }
-        Cmd::Disconnect { conn_id, irp } => {
+        Cmd::Disconnect {
+            conn_id,
+            irp,
+            abort,
+        } => {
             if let Some(c) = state.conn(conn_id) {
                 c.disconnected = true;
                 if let Some(h) = c.handle {
-                    sockets.get_mut::<tcp::Socket>(h).close();
+                    let s = sockets.get_mut::<tcp::Socket>(h);
+                    if abort {
+                        s.abort()
+                    } else {
+                        s.close()
+                    }
                 }
             }
             unsafe { complete(irp, STATUS_SUCCESS, 0) };

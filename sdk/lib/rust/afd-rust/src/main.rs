@@ -937,7 +937,13 @@ unsafe fn AfdDisconnect(
         {
             return UnlockAndMaybeComplete(FCB, STATUS_SUCCESS, Irp, 0);
         } else {
-            Flags = TDI_DISCONNECT_ABORT as u16;
+            // The C aborts here for shutdown(SD_BOTH) too. Windows 11 ends that one in order, after
+            // the data already sent.
+            Flags = if ((*DisReq).DisconnectType & AFD_DISCONNECT_ABORT) != 0 {
+                TDI_DISCONNECT_ABORT as u16
+            } else {
+                TDI_DISCONNECT_RELEASE as u16
+            };
         }
     }
 
