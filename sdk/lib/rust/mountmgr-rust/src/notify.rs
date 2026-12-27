@@ -660,10 +660,11 @@ pub unsafe extern "C" fn IssueUniqueIdChangeNotifyWorker(
         (*WorkItem).StackSize as i8,
     );
 
-    let event_ptr: *mut i32 = &raw mut (*WorkItem).Event as *mut i32;
-    if core::sync::atomic::AtomicI32::from_ptr(event_ptr)
-        .swap(0, core::sync::atomic::Ordering::SeqCst)
-        != 0
+    // The unload waits on this event and frees the item itself; RemoveWorkItem reads the field
+    // again and sets the event, so it is only looked at here.
+    if !core::sync::atomic::AtomicPtr::from_ptr(&raw mut (*WorkItem).Event)
+        .load(core::sync::atomic::Ordering::SeqCst)
+        .is_null()
     {
         ObDereferenceObject(FileObject as *mut core::ffi::c_void);
         ObDereferenceObject(DeviceObject as *mut core::ffi::c_void);

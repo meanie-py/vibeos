@@ -44,7 +44,7 @@ set(SOURCE_C_ORACLE
 )
 add_library(msxml3_c MODULE EXCLUDE_FROM_ALL ${SOURCE_C_ORACLE} ${PCH_SKIP_SOURCE_C_ORACLE} version.rc ${CMAKE_CURRENT_BINARY_DIR}/msxml3_stubs.c ${CMAKE_CURRENT_BINARY_DIR}/msxml3.def)
 set_module_type(msxml3_c win32dll)
-target_link_libraries(msxml3_c libxml2 iconv-static uuid wine wine_dll_register zlib)
+target_link_libraries(msxml3_c libxml2 iconv-static uuid wine wine_dll_register)
 if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
 target_compile_options(msxml3_c PRIVATE -Wno-incompatible-function-pointer-types)
 endif()
