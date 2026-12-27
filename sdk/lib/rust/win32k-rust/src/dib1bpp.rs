@@ -372,7 +372,7 @@ pub unsafe extern "C" fn DIB_1BPP_BitBlt(BltInfo: PBLTINFO) -> u8 {
 
     if UsesPattern != 0 {
         if !(*BltInfo).PatternSurface.is_null() {
-            PatternY = ((*BltInfo).DestRect.top + (*BltInfo).BrushOrigin.y) %
+            PatternY = ((*BltInfo).DestRect.top - (*BltInfo).BrushOrigin.y) %
                 (*(*BltInfo).PatternSurface).sizlBitmap.cy;
         } else {
             if !(*BltInfo).Brush.is_null() {
@@ -411,10 +411,10 @@ pub unsafe extern "C" fn DIB_1BPP_BitBlt(BltInfo: PBLTINFO) -> u8 {
                 Pattern = 0;
                 Index = 0;
                 while Index < 8 {
-                    Pattern |= DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX + (*BltInfo).BrushOrigin.x + Index as i32) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY) << (7 - Index);
-                    Pattern |= DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX + (*BltInfo).BrushOrigin.x + Index as i32 + 8) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY) << (8 + (7 - Index));
-                    Pattern |= DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX + (*BltInfo).BrushOrigin.x + Index as i32 + 16) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY) << (16 + (7 - Index));
-                    Pattern |= DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX + (*BltInfo).BrushOrigin.x + Index as i32 + 24) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY) << (24 + (7 - Index));
+                    Pattern |= DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX - (*BltInfo).BrushOrigin.x + Index as i32) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY) << (7 - Index);
+                    Pattern |= DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX - (*BltInfo).BrushOrigin.x + Index as i32 + 8) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY) << (8 + (7 - Index));
+                    Pattern |= DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX - (*BltInfo).BrushOrigin.x + Index as i32 + 16) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY) << (16 + (7 - Index));
+                    Pattern |= DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX - (*BltInfo).BrushOrigin.x + Index as i32 + 24) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY) << (24 + (7 - Index));
                     Index += 1;
                 }
             }
@@ -435,7 +435,7 @@ pub unsafe extern "C" fn DIB_1BPP_BitBlt(BltInfo: PBLTINFO) -> u8 {
                 }
 
                 if !(*BltInfo).PatternSurface.is_null() {
-                    Pattern = DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX + (*BltInfo).BrushOrigin.x) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY);
+                    Pattern = DIB_GetSourceIndex((*BltInfo).PatternSurface, (DestX - (*BltInfo).BrushOrigin.x) % (*(*BltInfo).PatternSurface).sizlBitmap.cx, PatternY);
                 }
 
                 DIB_1BPP_PutPixel((*BltInfo).DestSurface, DestX, DestY, DIB_DoRop((*BltInfo).Rop4, Dest, Source, Pattern) & 0xF);

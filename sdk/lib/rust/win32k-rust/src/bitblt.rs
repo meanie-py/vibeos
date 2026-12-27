@@ -456,6 +456,18 @@ unsafe extern "system" fn CallDibBitBlt(
 
     RECTL_vMakeWellOrdered(core::ptr::addr_of_mut!(BltInfo.DestRect));
 
+    // The format code takes a remainder of the distance to the origin, which must not be negative:
+    // of the repeating origins, give it the last one at or before the target.
+    if !psoPattern.is_null() {
+        let size = (*psoPattern).sizlBitmap;
+        if size.cx <= 0 || size.cy <= 0 {
+            return 0;
+        }
+        let (at, origin) = (&BltInfo.DestRect, &mut BltInfo.BrushOrigin);
+        origin.x = at.left.wrapping_sub(at.left.wrapping_sub(origin.x).rem_euclid(size.cx));
+        origin.y = at.top.wrapping_sub(at.top.wrapping_sub(origin.y).rem_euclid(size.cy));
+    }
+
     Result = DibFunctionsForBitmapFormat[(*OutputObj).iBitmapFormat as usize]
         .DIB_BitBlt.unwrap()(core::ptr::addr_of_mut!(BltInfo));
 
