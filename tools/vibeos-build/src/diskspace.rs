@@ -381,8 +381,11 @@ fn reserved_on(leases: &[Value], device: &str) -> u64 {
 
 /// What one unfinished ninja edge may still write. MEASURED 2026-12-19 over 13 live builds: 4.6
 /// to 16.5 MiB an edge in the six past their first 100 edges (configure and headers weigh on
-/// the rest).
-pub const EDGE_BYTES: u64 = 20 << 20;
+/// the rest). It was 20 until 2026-12-27: of 2,105 warm builds in five days ten wrote more than
+/// they held, the largest of them (685 to 789 steps, where most cells were new) by up to 1.3 GiB.
+/// With 24, five of the ten still do, all near 110 steps and by at most 0.6 GiB, and a build
+/// holds 0.4 GiB more on average.
+pub const EDGE_BYTES: u64 = 24 << 20;
 /// What a build holds until it ends: the ISO, the staged trees and the closing stages. Measured
 /// 2026-12-20: 2.17 GiB written after the sample with one edge left. With 3 GiB here, 22 of
 /// 1,148 builds wrote more than steps x EDGE_BYTES plus this; with 5, six did, two of which
@@ -1358,6 +1361,10 @@ mod tests {
         assert_eq!(planned_bytes(26 * G, Some(100)), 100 * EDGE_BYTES + TAIL_BYTES);
         assert_eq!(planned_bytes(26 * G, Some(5000)), 26 * G, "never past the budget");
         assert_eq!(planned_bytes(26 * G, None), 26 * G, "an unknown count is not a small one");
+        // MEASURED: (steps, GiB written) of the large builds that 20 MiB a step was too little for.
+        for (steps, wrote) in [(684, 19.2), (685, 19.6), (756, 21.0), (789, 21.1)] {
+            assert!(planned_bytes(26 * G, Some(steps)) as f64 > wrote * GIB, "{steps} steps wrote {wrote} GiB");
+        }
     }
 
     #[test]
