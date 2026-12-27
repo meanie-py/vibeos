@@ -775,7 +775,13 @@ pub unsafe extern "C" fn MMixerSetGetMuteControlDetails(
         (*Input).fValue = Value;
         return Status;
     } else {
-        /* notify wdmaud clients MM_MIXM_LINE_CHANGE dwLineID */
+        /* as on Windows 11, a change is announced for the control and for its line */
+        MMixerNotifyControlChange(
+            MixerContext,
+            MixerInfo,
+            MM_MIXM_CONTROL_CHANGE as ULONG,
+            (*MixerControl).Control.dwControlID as ULONG,
+        );
         MMixerNotifyControlChange(
             MixerContext,
             MixerInfo,
@@ -1203,12 +1209,18 @@ pub unsafe extern "C" fn MMixerSetGetVolumeControlDetails(
     }
 
     if bSet != 0 {
-        /* Notify clients of a line change */
+        /* as on Windows 11, a change is announced for the control and for its line */
         MMixerNotifyControlChange(
             MixerContext,
             MixerInfo,
             MM_MIXM_CONTROL_CHANGE as ULONG,
             (*MixerControl).Control.dwControlID as ULONG,
+        );
+        MMixerNotifyControlChange(
+            MixerContext,
+            MixerInfo,
+            MM_MIXM_LINE_CHANGE as ULONG,
+            (*MixerLine).Line.dwLineID as ULONG,
         );
     }
     return Status;

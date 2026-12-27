@@ -25,8 +25,7 @@ const IRP_MN_QUERY_CAPABILITIES: u8 = 0x09;
 
 // ---- file-scope preamble (translated) ----
 // #define NDEBUG
-unsafe fn USBSTOR_DumpDeviceDescriptor(mut DeviceDescriptor: PUSB_DEVICE_DESCRIPTOR) {
-}
+fn USBSTOR_DumpDeviceDescriptor(mut DeviceDescriptor: PUSB_DEVICE_DESCRIPTOR) {}
 #[no_mangle]
 pub unsafe extern "C" fn USBSTOR_FdoHandleDeviceRelations(
     DeviceExtension: PFDO_DEVICE_EXTENSION,
@@ -114,7 +113,10 @@ pub unsafe extern "C" fn USBSTOR_FdoHandleRemoveDevice(
     let mut Status: NTSTATUS;
     let mut Index: ULONG;
 
-    // FIXME: wait for devices finished processing
+    // The C has "FIXME: wait for devices finished processing" here. The wait comes before the
+    // IRP goes down, because a reset that is still running talks to the lower device.
+    crate::queue::hold_wait(DeviceObject);
+
     Index = 0 as ULONG;
     while Index < USB_MAXCHILDREN as ULONG {
         if !(*DeviceExtension).ChildPDO[Index as usize].is_null() {

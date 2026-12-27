@@ -189,6 +189,8 @@ pub static mut HalpProcessorIdentity: PPROCESSOR_IDENTITY =
 // ----------------------------------------------------------------------------
 
 static mut HalpMadtIgnoredEntries: ULONG = 0;
+/// Processors left out because their APIC ID needs x2APIC mode.
+static mut HalpMadtLargeIds: ULONG = 0;
 static mut HalpMadtTruncated: BOOLEAN = 0;
 
 unsafe fn HalpMadtAddProcessor(ApicId: ULONG, ProcessorId: ULONG, Flags: ULONG) {
@@ -197,7 +199,7 @@ unsafe fn HalpMadtAddProcessor(ApicId: ULONG, ProcessorId: ULONG, Flags: ULONG) 
     }
     // LapicId holds 8 bits and 0xFF is the broadcast id (no x2APIC support yet).
     if ApicId >= 0xFF {
-        HalpMadtIgnoredEntries += 1;
+        HalpMadtLargeIds += 1;
         return;
     }
     let base = (&raw mut HalpStaticProcessorIdentity).cast::<PROCESSOR_IDENTITY>();
@@ -369,13 +371,20 @@ pub unsafe extern "system" fn HalpParseApicTables(LoaderBlock: PLOADER_PARAMETER
 }
 
 // ----------------------------------------------------------------------------
-// HalpPrintApicTables — debug-only printer.  Under NDEBUG (always in this
-// build) this is a no-op; we still export the symbol so callers link cleanly.
+// HalpPrintApicTables — what the parser couldn't say, since it runs before
+// debug output works. The C's dump of the whole table is DBG-only.
 // ----------------------------------------------------------------------------
 
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn HalpPrintApicTables() {
-    // DPRINT1 is omitted in release builds; nothing to do.
+    if HalpMadtLargeIds != 0 {
+        ntkrnl_sys::driver_ddk::DbgPrint(
+            c"[HAL] left out %lu processors whose APIC ID needs x2APIC mode\n"
+                .as_ptr()
+                .cast(),
+            HalpMadtLargeIds,
+        );
+    }
 }
 
 // ============================================================================

@@ -26,7 +26,7 @@ pub unsafe extern "system" fn KeStartAllProcessors() {
 // SMP build: the real implementation.
 // ---------------------------------------------------------------------------
 #[cfg(feature = "smp")]
-pub use smp_impl::KeStartAllProcessors;
+pub use smp_impl::{claim_place, late_ticks, place_withdrawn, KeStartAllProcessors, LATE_COUNT, LATE_MASK};
 
 #[cfg(feature = "smp")]
 mod smp_impl {
@@ -50,7 +50,9 @@ mod smp_impl {
         PKPROCESSOR_STATE,
         PKTHREAD,
         ExAllocatePoolZero,
+        HalAllProcessorsStarted,
         HalStartNextProcessor,
+        KeStallExecutionProcessor,
         MmCreateKernelStack,
         MmDeleteKernelStack,
     };
@@ -58,6 +60,7 @@ mod smp_impl {
     // Rust-defined kernel globals — imported (not extern'd) so the LTO=false
     // firewall keeps a single definition, matching kiinit.rs / i386 mproc.rs.
     use crate::ke::krnlinit::KeLoaderBlock;
+    use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
     use crate::ke::processor::{KeMaximumProcessors, KeNumprocSpecified, KeBootprocSpecified};
 
     // Size of the shared double-fault / NMI IST stack per AP.
@@ -71,6 +74,43 @@ mod smp_impl {
     const KGDT64_SYS_TSS: u16 = 0x0040;
 
     const INITIAL_MXCSR: u32 = 0x1F80;
+
+    /// The place of the processor that is being started. One is started at a time.
+    static PLACE: AtomicU32 = AtomicU32::new(PLACE_OPEN);
+    const PLACE_OPEN: u32 = 0;
+    const PLACE_TAKEN: u32 = 1;
+    const PLACE_WITHDRAWN: u32 = 2;
+
+    fn settle_place(outcome: u32) -> bool {
+        PLACE.compare_exchange(PLACE_OPEN, outcome, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+    }
+
+    /// The system went on without the processor that is starting: it must stop.
+    pub fn place_withdrawn() -> bool {
+        PLACE.load(Ordering::SeqCst) == PLACE_WITHDRAWN
+    }
+
+    /// Called by a starting processor before it puts itself in any mask. If this is false, the
+    /// system went on without it, and it must stop.
+    #[must_use]
+    pub fn claim_place() -> bool {
+        settle_place(PLACE_TAKEN)
+    }
+
+    /// The tests of a processor that arrives after the system went on without it (`--tripwire`):
+    /// it waits there, longer than KeStartAllProcessors does. APLATECOUNT: before it counts
+    /// itself. APLATEMASK: after HalInitializeProcessor.
+    static LATE_AT: AtomicU32 = AtomicU32::new(0);
+    static LATE_TICKS: AtomicU64 = AtomicU64::new(0);
+    pub const LATE_COUNT: u32 = 1;
+    pub const LATE_MASK: u32 = 2;
+    const LATE_HUNDREDTHS: u64 = 1300;
+
+    /// How long a starting processor waits at this place, in ticks of its time stamp counter; it
+    /// has no calibrated stall yet.
+    pub fn late_ticks(at: u32) -> u64 {
+        if LATE_AT.load(Ordering::SeqCst) == at { LATE_TICKS.load(Ordering::SeqCst) } else { 0 }
+    }
     const EFLAGS_INTERRUPT_MASK: u64 = 0x200;
 
     // ------------------------------------------------------------------
@@ -159,6 +199,22 @@ mod smp_impl {
     // CODE_SEG("INIT")
     #[no_mangle]
     pub unsafe extern "system" fn KeStartAllProcessors() {
+        let has = |token: &[u8]| crate::tripwire::VibeTripwireHasToken(token.as_ptr(), token.len()) != 0;
+        let late_at = if has(b"APLATECOUNT") {
+            LATE_COUNT
+        } else if has(b"APLATEMASK") {
+            LATE_MASK
+        } else {
+            0
+        };
+        if late_at != 0 {
+            let start = core::arch::x86_64::_rdtsc();
+            KeStallExecutionProcessor(10_000);
+            let ticks = core::arch::x86_64::_rdtsc().wrapping_sub(start);
+            LATE_TICKS.store(ticks * LATE_HUNDREDTHS, Ordering::SeqCst);
+            LATE_AT.store(late_at, Ordering::SeqCst);
+        }
+
         let mut kernel_stack: PVOID = core::ptr::null_mut();
         let mut dpc_stack: PVOID = core::ptr::null_mut();
         let mut ap_info: *mut APINFO = core::ptr::null_mut();
@@ -322,6 +378,7 @@ mod smp_impl {
                 core::ptr::addr_of_mut!((*pcr).Prcb) as PVOID
             );
 
+            PLACE.store(PLACE_OPEN, Ordering::SeqCst);
             if HalStartNextProcessor(KeLoaderBlock as *mut _, processor_state) == 0 {
                 crate::dbg_print!(
                     b"[SMP] HalStartNextProcessor returned FALSE for %lu; stopping\n\0",
@@ -334,22 +391,59 @@ mod smp_impl {
             // KiSystemStartup (Cpu != 0) zeroes LoaderBlock->Prcb once it has
             // latched its PRCB. BOUNDED: a wedged AP (trampoline fault, SIPI
             // lost) must degrade to a loud serial report + continue as fewer
-            // CPUs, not hang the BSP forever. ~10^9 pause iterations is
-            // multiple seconds on any host — generous for QEMU's instant APs.
-            let mut spins: u64 = 0;
-            const AP_START_SPIN_LIMIT: u64 = 1_000_000_000;
+            // CPUs, not hang the BSP forever. A time, not a number of spins: a spin takes
+            // many times longer on an emulator. Ten seconds are generous for a loaded host.
+            let mut waited_us: u32 = 0;
+            let mut given_up = false;
+            const AP_START_LIMIT_US: u32 = 10_000_000;
+            const AP_START_STEP_US: u32 = 10;
             while core::ptr::read_volatile(core::ptr::addr_of!((*KeLoaderBlock).Prcb)) != 0 {
-                core::arch::asm!("pause", options(nomem, nostack));
-                spins += 1;
-                if spins >= AP_START_SPIN_LIMIT {
+                KeStallExecutionProcessor(AP_START_STEP_US);
+                waited_us += AP_START_STEP_US;
+                // Go on without it, unless it has taken its place.
+                if waited_us == AP_START_LIMIT_US && settle_place(PLACE_WITHDRAWN) {
+                    given_up = true;
                     break;
                 }
+                // It took its place, so others count on it already, and then it stopped.
+                if waited_us == 2 * AP_START_LIMIT_US {
+                    KeBugCheckEx(
+                        ntkrnl_sys::bugcodes::MULTIPROCESSOR_CONFIGURATION_NOT_SUPPORTED,
+                        processor_count as usize,
+                        0,
+                        0,
+                        0,
+                    );
+                }
             }
-            if spins >= AP_START_SPIN_LIMIT {
+            if given_up {
                 crate::dbg_print!(
                     b"[SMP] AP %lu NEVER SIGNALED (trampoline fault / SIPI lost?) - continuing without it\n\0",
                     processor_count
                 );
+                // The HAL stops it. Then undo what it may have done until now: it counted itself, and
+                // it may hold KiFreezeExecutionLock, which nobody else takes while a processor is
+                // being started.
+                let _ = HalAllProcessorsStarted();
+                crate::ke::processor::KeNumberProcessors = processor_count as _;
+                *(core::ptr::addr_of_mut!(KiProcessorBlock) as *mut PKPRCB).add(processor_count as usize) =
+                    core::ptr::null_mut();
+                core::ptr::addr_of_mut!(super::super::kiinit::KiFreezeExecutionLock).write_volatile(0);
+                if LATE_AT.load(Ordering::SeqCst) != 0 {
+                    for _ in 0..500 {
+                        KeStallExecutionProcessor(10_000);
+                    }
+                    crate::dbg_print!(
+                        b"[SMP] late test: %d processors, block of %lu: %p\n\0",
+                        crate::ke::processor::KeNumberProcessors as i32,
+                        processor_count,
+                        *(core::ptr::addr_of!(KiProcessorBlock) as *const PKPRCB).add(processor_count as usize)
+                    );
+                }
+                // It may have been stopped while it used this memory: keep it.
+                ap_info = core::ptr::null_mut();
+                kernel_stack = core::ptr::null_mut();
+                dpc_stack = core::ptr::null_mut();
                 break;
             }
 

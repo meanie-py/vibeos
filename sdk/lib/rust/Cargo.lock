@@ -4521,6 +4521,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "fsrtl-mcb-test"
+version = "0.1.0"
+dependencies = [
+ "fsrtl-mcb-test-kernel",
+ "generictable",
+ "splaytree",
+]
+
+[[package]]
+name = "fsrtl-mcb-test-kernel"
+version = "0.1.0"
+
+[[package]]
 name = "fsrtl-rust"
 version = "0.1.0"
 dependencies = [
