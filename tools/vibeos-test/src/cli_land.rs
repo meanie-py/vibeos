@@ -1451,6 +1451,7 @@ fn direct_body(repo: &Path, env: &Environment, args: &Value, run: &mut Run) -> R
 /// `vibeos-cli land --direct`.
 pub fn land_direct(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     let mut run = Run::new("land", "master")?;
+    let log = run.dir.join("full.log");
     if let Err(e) = direct_body(repo, env, args, &mut run) {
         let (cls, msg) = match e {
             Abort::Busy(m) => ("LAND_LOCK_BUSY", m),
@@ -1460,7 +1461,13 @@ pub fn land_direct(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         let first = msg.lines().next().unwrap_or("").to_owned();
         run.add(Stage::new("land", "fail", first).salient(vec![msg]));
     }
-    run.finalize(repo)
+    let code = run.finalize(repo);
+    // After the seeds: publishing them needs the store's lock too.
+    let store = vibeos_build::cli_build_entry::default_store(
+        &json!({"env": full_env(&[]), "home": env.get("HOME")}),
+    );
+    crate::store_gc::after_gate(repo, &store, &log);
+    code
 }
 
 #[cfg(test)]

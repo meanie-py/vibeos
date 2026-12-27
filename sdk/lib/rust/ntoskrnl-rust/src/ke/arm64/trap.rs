@@ -22,19 +22,10 @@ use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::ddk::{
-    MmAccessFault, MmIsAddressValid, MmMapIoSpace,
-    _EXCEPTION_RECORD as EXCEPTION_RECORD,
-    _KTRAP_FRAME,
-    _KTHREAD,
-    _KSERVICE_TABLE_DESCRIPTOR,
-    KPROCESSOR_MODE,
-    PKTHREAD,
-    PKTRAP_FRAME,
-    PKSERVICE_TABLE_DESCRIPTOR,
-    PTEB,
-    SCHAR,
-    KiDispatchException,
-    NtYieldExecution,
+    HalRequestSoftwareInterrupt, KiDispatchException, MmAccessFault, MmIsAddressValid,
+    MmMapIoSpace, NtYieldExecution, _EXCEPTION_RECORD as EXCEPTION_RECORD,
+    _KSERVICE_TABLE_DESCRIPTOR, _KTHREAD, _KTRAP_FRAME, KPROCESSOR_MODE, KSYSTEM_TIME,
+    PKSERVICE_TABLE_DESCRIPTOR, PKTHREAD, PKTRAP_FRAME, PTEB, SCHAR,
 };
 
 // NOTE: origin/master's KiCaptureCalleeSaved (a bl-preserving asm helper that
@@ -1202,29 +1193,40 @@ pub unsafe extern "C" fn KiIrqHandler(TrapFrame: PKTRAP_FRAME) {
      * this quest. Re-attempting exception-context timer retire is gated on
      * making SVC entry re-enable IRQs (quest doc, landmine #2).
      *
-     * Deliberately NOT gated on TimerRequest == 0: TimerRequest's only
-     * consumer is the idle loop, and a busy thread that never blocks starves
-     * idle indefinitely — TimerRequest then sits non-zero forever and a
-     * TimerRequest gate here turns that into a dead device-DPC pipeline
-     * (2026-07-06: exactly how virtio-input's ISR-queued DPCs never ran at
-     * desktop). Device-DPC delivery must not depend on timer bookkeeping. */
+     * While a timer request waits, at most one batch of DPCs runs here per clock tick, and the
+     * rest are left to thread context, where the timers run too. A device that has its next
+     * interrupt ready as soon as the DPC has started the next transfer otherwise interrupts
+     * the thread again before its first instruction, and the timers wait for as long as the
+     * load lasts (minutes, with a USB disk under QEMU). Left alone, the device goes quiet and
+     * the thread goes on. Never none at all: a thread in the kernel that doesn't lower its
+     * IRQL would hold back every device (2026-07-06: virtio-input's DPCs at the desktop). */
     let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     let CurrentIrql = KeGetCurrentIrql();
     let DpcQueueDepth = (*Prcb).DpcData[0].DpcQueueDepth;
     let CanRetireDeviceDpcs = CurrentIrql < DISPATCH_LEVEL
         || (CurrentIrql == DISPATCH_LEVEL && (*Prcb).CurrentThread == (*Prcb).IdleThread);
 
-    if CanRetireDeviceDpcs
-        && (*Prcb).DpcRoutineActive == 0
-        && DpcQueueDepth != 0
-    {
+    if CanRetireDeviceDpcs && (*Prcb).DpcRoutineActive == 0 && DpcQueueDepth != 0 {
+        let Tick =
+            (*(core::ptr::addr_of!(crate::ke::clock::KeTickCount) as *const KSYSTEM_TIME)).LowPart;
+        let LastTick = LAST_BATCH_TICK[(*Prcb).Number as usize]
+            .swap(Tick, core::sync::atomic::Ordering::Relaxed);
+        if (*Prcb).TimerRequest != 0 && LastTick == Tick {
+            HalRequestSoftwareInterrupt(DISPATCH_LEVEL);
+            return;
+        }
         let OldIrql = HalpEnterInterruptIrql(DISPATCH_LEVEL);
-        KI_IN_IRQ_EXCEPTION_RETIRE.store(true, core::sync::atomic::Ordering::SeqCst);
-        KiRetireDeviceDpcs(Prcb);
-        KI_IN_IRQ_EXCEPTION_RETIRE.store(false, core::sync::atomic::Ordering::SeqCst);
+        let Cpu = 1u64 << (*Prcb).Number;
+        KI_IN_IRQ_EXCEPTION_RETIRE.fetch_or(Cpu, core::sync::atomic::Ordering::SeqCst);
+        KiRetireDeviceDpcs(Prcb, true);
+        KI_IN_IRQ_EXCEPTION_RETIRE.fetch_and(!Cpu, core::sync::atomic::Ordering::SeqCst);
         HalpExitInterruptIrql(OldIrql);
     }
 }
+
+/// The clock tick in which each CPU's KiIrqHandler last ran or left DPCs.
+static LAST_BATCH_TICK: [core::sync::atomic::AtomicU32; MAXIMUM_PROCESSORS as usize] =
+    [const { core::sync::atomic::AtomicU32::new(0) }; MAXIMUM_PROCESSORS as usize];
 
 /// Preemption point for an IRQ that interrupted EL0, run by `KiEL0IrqEntry` after
 /// `KiIrqHandler` and before the user's NEON state is restored.
@@ -1271,7 +1273,14 @@ pub unsafe extern "C" fn KiEL0IrqPreempt(
     let Thread = KeGetCurrentThread() as PKTHREAD;
     let KernelApc = kt_ApcState(Thread).KernelApcPending != 0;
     let UserApc = kt_ApcState(Thread).UserApcPending != 0;
-    if (*Prcb).QuantumEnd == 0 && (*Prcb).NextThread.is_null() && !KernelApc && !UserApc {
+    // Timers and the DPCs KiIrqHandler left: a thread that stays in user mode gets to them only here.
+    let Dispatch = (*Prcb).TimerRequest != 0 || (*Prcb).DpcData[0].DpcQueueDepth != 0;
+    if (*Prcb).QuantumEnd == 0
+        && (*Prcb).NextThread.is_null()
+        && !KernelApc
+        && !UserApc
+        && !Dispatch
+    {
         return;
     }
     if KeGetCurrentIrql() != PASSIVE_LEVEL {
@@ -1292,13 +1301,13 @@ pub unsafe extern "C" fn KiEL0IrqPreempt(
     core::arch::asm!("msr daifset, #2", options(nostack));
 }
 
-/// True while KiIrqHandler is retiring DPCs in IRQ exception context. A
+/// One bit per CPU, set while its KiIrqHandler is retiring DPCs in IRQ exception context. A
 /// context switch in that window is FATAL (the switched-to thread inherits
 /// exception-entry DAIF, masking interrupts forever) — KiSwapContextResume
 /// self-reports it with the culprit visible on serial. Diagnostic tooling for
 /// the interrupt quest; keep (the check is two loads on the switch path).
-pub static KI_IN_IRQ_EXCEPTION_RETIRE: core::sync::atomic::AtomicBool =
-    core::sync::atomic::AtomicBool::new(false);
+pub static KI_IN_IRQ_EXCEPTION_RETIRE: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
 
 #[no_mangle]
 pub unsafe extern "C" fn KiSErrorHandler(TrapFrame: PKTRAP_FRAME) {
