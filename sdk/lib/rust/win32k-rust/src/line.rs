@@ -1,8 +1,8 @@
 use crate::brushbody::pbrushbody;
 use crate::shapedraw::is_wide_pen;
-use win32k_sys::win32k::*;
 use core::ffi::c_void;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use win32k_sys::win32k::*;
 
 // Not in ntkrnl_sys::base; declared per-file, as the crate does elsewhere.
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;

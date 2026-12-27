@@ -230,18 +230,20 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
     let origin = (*dc).ptlFillOrigin;
     let mut ok = true;
 
+    let mut outlined = pen == Pen::None;
     if filled {
-        let brush = addr_of_mut!((*dc).eboFill.BrushObject);
-        let mut runs = Runs::new(dc, brush, origin, rop);
+        let mut runs = Runs::new(dc, addr_of_mut!((*dc).eboFill.BrushObject), origin, rop);
+        let mut edge = Runs::new(dc, addr_of_mut!((*dc).eboLine.BrushObject), origin, rop);
         let emit = &mut |y, x0, x1| runs.add(y, x0, x1);
-        match shape {
-            Shape::Ellipse => fill_ellipse(r, pen, rows.clone(), emit),
-            Shape::RoundRect(w, h) => fill_round_rect(r, w, h, pen, rows.clone(), emit),
-            Shape::Arc(a) => fill_arc(r, a, pen, rows.clone(), emit),
-        }
-        ok = runs.finish();
+        let line = &mut |y, x0, x1| edge.add(y, x0, x1);
+        outlined |= match shape {
+            Shape::Ellipse => fill_ellipse(r, pen, rows.clone(), emit, line),
+            Shape::RoundRect(w, h) => fill_round_rect(r, w, h, pen, rows.clone(), emit, line),
+            Shape::Arc(a) => fill_arc(r, a, pen, rows.clone(), emit, line),
+        };
+        ok = runs.finish() & edge.finish();
     }
-    if ok && pen != Pen::None {
+    if ok && !outlined {
         // A thin dashed pen: the curve is solid (the runs come row by row, a dash needs the order
         // along the curve), and the line code draws the straight sides, which it can dash.
         let thin = matches!(pen, Pen::Solid(w) if w <= 1);

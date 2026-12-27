@@ -35,11 +35,13 @@ pub struct Arc {
 pub type Emit<'a> = &'a mut dyn FnMut(i32, i32, i32);
 
 // `rows`: only these rows are visited and emitted, whatever the height of the shape. They look the same as in the whole drawing.
-pub fn fill_ellipse(r: Rect, pen: Pen, rows: Range<i32>, emit: Emit) {
-    if let Some((b, t)) = frame(r, pen) {
+/// The fills look at the pen first where they stay out from under it. They then hand its runs to `line`, the same as the outline
+/// function's with `filled`, and return true: the outline is done.
+pub fn fill_ellipse(r: Rect, pen: Pen, rows: Range<i32>, emit: Emit, line: Emit) -> bool {
+    frame(r, pen).is_some_and(|(b, t)| {
         let path = ellipse(b);
-        path.fill(&path, t, rows, emit)
-    }
+        path.fill(&path, t, rows, emit, line)
+    })
 }
 /// `filled`, here and below: whether the same call also fills the shape with a brush. Pass false for a hollow brush. Windows picks
 /// the vertices of a wide pen differently in the two cases (measured).
@@ -48,10 +50,10 @@ pub fn outline_ellipse(r: Rect, pen: Pen, filled: bool, rows: Range<i32>, emit: 
         ellipse(b).stroke(t, filled, rows, emit)
     }
 }
-pub fn fill_arc(r: Rect, a: Arc, pen: Pen, rows: Range<i32>, emit: Emit) {
-    if let Some((b, t)) = frame(r, pen) {
-        arc(r, b, a, true).fill(&arc(r, b, a, t == Stroke::Solid), t, rows, emit)
-    }
+pub fn fill_arc(r: Rect, a: Arc, pen: Pen, rows: Range<i32>, emit: Emit, line: Emit) -> bool {
+    frame(r, pen).is_some_and(|(b, t)| {
+        arc(r, b, a, true).fill(&arc(r, b, a, t == Stroke::Solid), t, rows, emit, line)
+    })
 }
 /// `filled` is always false for `ArcKind::Arc`: Arc has no brush.
 pub fn outline_arc(r: Rect, a: Arc, pen: Pen, filled: bool, rows: Range<i32>, emit: Emit) {
@@ -59,11 +61,19 @@ pub fn outline_arc(r: Rect, a: Arc, pen: Pen, filled: bool, rows: Range<i32>, em
         arc(r, b, a, t == Stroke::Solid).stroke(t, filled, rows, emit)
     }
 }
-pub fn fill_round_rect(r: Rect, ew: i32, eh: i32, pen: Pen, rows: Range<i32>, emit: Emit) {
-    if let Some((b, t)) = frame(r, pen) {
+pub fn fill_round_rect(
+    r: Rect,
+    ew: i32,
+    eh: i32,
+    pen: Pen,
+    rows: Range<i32>,
+    emit: Emit,
+    line: Emit,
+) -> bool {
+    frame(r, pen).is_some_and(|(b, t)| {
         let path = round_rect(r, b, ew, eh);
-        path.fill(&path, t, rows, emit)
-    }
+        path.fill(&path, t, rows, emit, line)
+    })
 }
 pub fn outline_round_rect(
     r: Rect,
@@ -1001,24 +1011,32 @@ impl Path {
     }
     /// Fills the shape, leaving out what its wide pen covers: with R2_XORPEN and the like the brush doesn't show under the
     /// pen. A thin pen goes over the fill, except around a rectangle. All as on Windows 11.
-    fn fill(&self, outline: &Path, how: Stroke, rows: Range<i32>, emit: Emit) {
+    /// The pen's runs then go to `line`, and the result is true.
+    fn fill(&self, outline: &Path, how: Stroke, rows: Range<i32>, emit: Emit, line: Emit) -> bool {
         let nib = match how {
             Stroke::Thin if self.square => Tool::Thin,
-            Stroke::Nothing | Stroke::Thin => return self.draw(&Tool::Fill, rows, emit),
-            Stroke::Wide(w) => Tool::Wide(Nib::new(w, true)),
-            Stroke::Solid => return,
-        };
-        let Some(mut inner) = self.scan(&Tool::Fill, rows.clone()) else {
-            return;
-        };
-        let mut pen = outline.scan(&nib, rows);
-        for y in inner.rows.clone() {
-            let mut left = inner.row(y);
-            if let Some(pen) = pen.as_mut().filter(|p| p.rows.contains(&y)) {
-                left = left.without(&pen.row(y));
+            Stroke::Nothing | Stroke::Thin => {
+                self.draw(&Tool::Fill, rows, emit);
+                return false;
             }
-            left.send(y as i32, emit);
+            Stroke::Wide(w) => Tool::Wide(Nib::new(w, true)),
+            Stroke::Solid => return false,
+        };
+        let mut inner = self.scan(&Tool::Fill, rows.clone());
+        let Some(mut pen) = outline.scan(&nib, rows.clone()) else {
+            // The outline has nothing in these rows.
+            self.draw(&Tool::Fill, rows, emit);
+            return true;
+        };
+        // The pen reaches at least as far up and down as what it runs around.
+        for y in pen.rows.clone() {
+            let covered = pen.row(y);
+            if let Some(inner) = inner.as_mut().filter(|i| i.rows.contains(&y)) {
+                inner.row(y).without(&covered).send(y as i32, emit);
+            }
+            covered.send(y as i32, line);
         }
+        true
     }
     fn draw(&self, tool: &Tool, rows: Range<i32>, emit: Emit) {
         if let Some(mut scan) = self.scan(tool, rows) {

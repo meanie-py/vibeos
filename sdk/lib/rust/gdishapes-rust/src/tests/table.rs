@@ -102,6 +102,10 @@ impl Picture {
     }
 }
 fn draw(c: &Case, at: i32, pad: i32) -> Picture {
+    draw_how(c, at, pad, true)
+}
+/// `together`: with the outline that comes with the fill, if one does.
+fn draw_how(c: &Case, at: i32, pad: i32, together: bool) -> Picture {
     let n = |k: &str| c.f[k].parse::<i32>().unwrap();
     let (w, h) = (n("w"), n("h"));
     let mut pic = Picture {
@@ -140,21 +144,32 @@ fn draw(c: &Case, at: i32, pad: i32) -> Picture {
         "chord" => ArcKind::Chord,
         _ => ArcKind::Pie,
     };
-    for (on, col) in [(c.f["fill"] == "1", b'f'), (pen != Pen::None, b'p')] {
-        if !on {
-            continue;
-        }
-        let all = at - pad..at + h + pad;
-        let e = &mut |y, x0, x1| pic.put(y, x0, x1, col, at - pad);
-        match (c.kind.as_str(), col) {
-            ("ellipse", b'f') => fill_ellipse(r, pen, all.clone(), e),
-            ("ellipse", _) => outline_ellipse(r, pen, c.f["fill"] == "1", all.clone(), e),
-            ("roundrect", b'f') => fill_round_rect(r, n("ew"), n("eh"), pen, all.clone(), e),
-            ("roundrect", _) => {
-                outline_round_rect(r, n("ew"), n("eh"), pen, c.f["fill"] == "1", all.clone(), e)
+    let filled = c.f["fill"] == "1";
+    let all = at - pad..at + h + pad;
+    let mut done = pen == Pen::None;
+    if filled {
+        let mut line = vec![];
+        let l = &mut |y, x0, x1| line.push((y, x0, x1));
+        let e = &mut |y, x0, x1| pic.put(y, x0, x1, b'f', at - pad);
+        let brought = match c.kind.as_str() {
+            "ellipse" => fill_ellipse(r, pen, all.clone(), e, l),
+            "roundrect" => fill_round_rect(r, n("ew"), n("eh"), pen, all.clone(), e, l),
+            _ => fill_arc(r, arc(kind), pen, all.clone(), e, l),
+        };
+        assert!(brought || line.is_empty());
+        if together && brought {
+            done = true;
+            for (y, x0, x1) in line {
+                pic.put(y, x0, x1, b'p', at - pad)
             }
-            (_, b'f') => fill_arc(r, arc(kind), pen, all.clone(), e),
-            _ => outline_arc(r, arc(kind), pen, c.f["fill"] == "1", all.clone(), e),
+        }
+    }
+    if !done {
+        let e = &mut |y, x0, x1| pic.put(y, x0, x1, b'p', at - pad);
+        match c.kind.as_str() {
+            "ellipse" => outline_ellipse(r, pen, filled, all, e),
+            "roundrect" => outline_round_rect(r, n("ew"), n("eh"), pen, filled, all, e),
+            _ => outline_arc(r, arc(kind), pen, filled, all, e),
         }
     }
     pic
@@ -282,4 +297,15 @@ fn advanced_mode_takes_in_the_far_edges() {
         (cases, pixels) = (cases + 1, pixels + n);
     }
     assert_eq!((cases, pixels), (43, 0));
+}
+
+/// Where the fill brings the outline, it's the one the outline function draws.
+#[test]
+fn the_fill_brings_the_outline() {
+    for table in ["windows11-shapes.txt", "windows11-shapes-2.txt"] {
+        for c in load(table).iter().filter(|c| c.f["fill"] == "1") {
+            let [one, two] = [true, false].map(|t| draw_how(c, 20, 12, t));
+            assert!(one.p == two.p && one.twice == two.twice, "{}", c.name);
+        }
+    }
 }

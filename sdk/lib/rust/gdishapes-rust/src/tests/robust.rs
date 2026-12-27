@@ -76,13 +76,13 @@ fn all(
     let mut sum = 0;
     let filled = (a.0 ^ e.1) & 1 == 1;
     sum += check(&n("fill_ellipse"), limit, seen, &|m| {
-        fill_ellipse(r, pen, rows.0..rows.1, m)
+        fill_ellipse(r, pen, rows.0..rows.1, m, &mut |_, _, _| ());
     });
     sum += check(&n("outline_ellipse"), limit, seen, &|m| {
         outline_ellipse(r, pen, filled, rows.0..rows.1, m)
     });
     sum += check(&n("fill_round_rect"), limit, seen, &|m| {
-        fill_round_rect(r, e.0, e.1, pen, rows.0..rows.1, m)
+        fill_round_rect(r, e.0, e.1, pen, rows.0..rows.1, m, &mut |_, _, _| ());
     });
     sum += check(&n("outline_round_rect"), limit, seen, &|m| {
         outline_round_rect(r, e.0, e.1, pen, filled, rows.0..rows.1, m)
@@ -96,7 +96,7 @@ fn all(
                 clockwise,
             };
             sum += check(&n("fill_arc"), limit, seen, &|m| {
-                fill_arc(r, c, pen, rows.0..rows.1, m)
+                fill_arc(r, c, pen, rows.0..rows.1, m, &mut |_, _, _| ());
             });
             sum += check(&n("outline_arc"), limit, seen, &|m| {
                 outline_arc(r, c, pen, filled, rows.0..rows.1, m)
@@ -127,11 +127,19 @@ impl Shape {
         };
         let filled = self.e.0 & 1 == 1;
         match self.kind {
-            0 => fill_ellipse(r, pen, rows, m),
+            0 => drop(fill_ellipse(r, pen, rows, m, &mut |_, _, _| ())),
             1 => outline_ellipse(r, pen, filled, rows, m),
-            2 => fill_round_rect(r, e.0, e.1, pen, rows, m),
+            2 => drop(fill_round_rect(
+                r,
+                e.0,
+                e.1,
+                pen,
+                rows,
+                m,
+                &mut |_, _, _| (),
+            )),
             3 => outline_round_rect(r, e.0, e.1, pen, filled, rows, m),
-            k if k % 2 == 0 => fill_arc(r, c, pen, rows, m),
+            k if k % 2 == 0 => drop(fill_arc(r, c, pen, rows, m, &mut |_, _, _| ())),
             _ => outline_arc(r, c, pen, filled, rows, m),
         }
     }
