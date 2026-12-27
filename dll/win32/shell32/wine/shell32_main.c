@@ -44,6 +44,7 @@
 
 #include <reactos/version.h>
 #include <reactos/buildno.h>
+#include <reactos/revision.h>
 #include <reactos/rosbrand.h>
 
 WINE_DEFAULT_DEBUG_CHANNEL(shell);

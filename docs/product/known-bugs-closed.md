@@ -2,6 +2,15 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **A changed resource header is not built into existing modules (2026-12-26, CRT; FIXED 2026-12-26: `9bee4cee7c1`).** `reactos-link/src/rc.rs`
+  recorded the folder an `.rc` file is in, not what it includes from elsewhere (`version.rc`, the manifests,
+  shared headers, icons of another module). After a change to such a file ninja said "no work to do", and the cell
+  cache restored the old module even when the output is gone or the build is `--clean` (shown with `version.rc`
+  and ping.exe). Up to 516 of the 536 amd64 modules with resources read such a file. The only wrong content
+  found so far is the commit text on the System page (`sysdm.cpl`).
+  The list now comes from windres itself (`rc_inputs.rs`), and one that cannot be read fails the build. The commit
+  text has its own header, `revision.h`, so that a new commit builds only sysdm's resources again.
+
 - **54 i386 crates build on an SSE/ABI combination rustc is phasing out (CLOSED
   2026-12-25)** (2026-09-13, research lane; tripwire 2026-10-08). They pass `-C target-feature=-sse,-sse2` while targeting the
   BUILTIN `i686-pc-windows-gnu`, whose spec declares `rustc-abi: x86-sse2`. Both the pinned
