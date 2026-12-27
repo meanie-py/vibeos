@@ -1,0 +1,18 @@
+# netroute — routes set through iphlpapi and route.exe steer the traffic (see netroute.c).
+#   tools/payloads/netroute/build.sh amd64
+#   tools/payloads/netroute/target.py &      # accepts the connections
+#   ./vibeos-cli smoke --arch amd64 --payload netroute
+name: netroute
+description: "Routes that a program sets steer the traffic"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/netroute/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/netroute/netroute-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/netroute.exe
+
+test:
+  launch_marker: "[NETROUTE] done"
+  pass_marker: "[NETROUTE] done VERDICT=PASS"

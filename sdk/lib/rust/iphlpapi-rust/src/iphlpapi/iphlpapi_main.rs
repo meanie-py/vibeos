@@ -1099,15 +1099,7 @@ pub unsafe extern "system" fn GetIpForwardTable(
         (*pIpForwardTable).dwNumEntries = routes.len() as DWORD;
         let rows = core::ptr::addr_of_mut!((*pIpForwardTable).table) as PMIB_IPFORWARDROW;
         for (i, route) in routes.iter().enumerate() {
-            let mut row: MIB_IPFORWARDROW = core::mem::zeroed();
-            row.dwForwardDest = route.ire_dest;
-            row.dwForwardMask = route.ire_mask;
-            row.dwForwardNextHop = route.ire_gw;
-            row.dwForwardIfIndex = route.ire_index as IF_INDEX;
-            row.__bindgen_anon_1.bindgen_union_field = route.ire_type;
-            row.__bindgen_anon_2.bindgen_union_field = route.ire_proto;
-            row.dwForwardMetric1 = route.ire_metric1;
-            rows.add(i).write(row);
+            rows.add(i).write(forward_row(route));
         }
         if bOrder != 0 {
             qsort(
@@ -3498,64 +3490,43 @@ pub unsafe extern "system" fn GetBestRoute(
     dwSourceAddr: DWORD,
     pBestRoute: PMIB_IPFORWARDROW,
 ) -> DWORD {
-
-    let mut table: PMIB_IPFORWARDTABLE = core::ptr::null_mut();
-    let ret: DWORD;
-
     if pBestRoute.is_null() {
         return ERROR_INVALID_PARAMETER;
     }
-
-    AllocateAndGetIpForwardTableFromStack(
-        core::ptr::addr_of_mut!(table),
-        FALSE,
-        GetProcessHeap(),
-        0,
-    );
-
-    if !table.is_null() {
-        let mut ndx: DWORD = 0;
-        let mut minMaskSize: DWORD = 255;
-        let mut matchedNdx: DWORD = 0;
-
-        while ndx < (*table).dwNumEntries {
-            let table_entry = (core::ptr::addr_of_mut!((*table).table) as *mut MIB_IPFORWARDROW).offset(ndx as isize);
-
-            if (dwDestAddr & (*table_entry).dwForwardMask)
-                == ((*table_entry).dwForwardDest & (*table_entry).dwForwardMask)
-            {
-                let mut hostMaskSize: DWORD = 0;
-
-                if _BitScanForward(
-                    core::ptr::addr_of_mut!(hostMaskSize) as *mut ::core::ffi::c_ulong,
-                    ntohl((*table_entry).dwForwardMask as ::core::ffi::c_ulong),
-                ) == 0
-                {
-                    hostMaskSize = 32;
-                }
-
-                if hostMaskSize < minMaskSize {
-                    minMaskSize = hostMaskSize;
-                    matchedNdx = ndx;
-                }
+    // The longest prefix, and of two alike the cheaper one. DIVERGES from the C, which reported success
+    // with any route when none led there.
+    let best = with_routes(|routes| {
+        routes
+            .iter()
+            .filter(|r| dwDestAddr & r.ire_mask == r.ire_dest)
+            .max_by_key(|r| (u32::from_be(r.ire_mask), core::cmp::Reverse(r.ire_metric1)))
+            .map(|r| forward_row(r))
+    });
+    match best {
+        Ok(Some(mut row)) => {
+            // Windows names no gateway for what the adapter reaches itself.
+            if row.__bindgen_anon_1.bindgen_union_field == MIB_IPROUTE_TYPE_DIRECT as DWORD {
+                row.dwForwardNextHop = 0;
             }
-            ndx = ndx.wrapping_add(1);
+            pBestRoute.write(row);
+            ERROR_SUCCESS
         }
-
-        let matched_entry = (core::ptr::addr_of_mut!((*table).table) as *mut MIB_IPFORWARDROW).offset(matchedNdx as isize);
-        core::ptr::copy_nonoverlapping(
-            matched_entry,
-            pBestRoute,
-            1,
-        );
-
-        HeapFree(GetProcessHeap(), 0, table as LPVOID);
-        ret = ERROR_SUCCESS;
-    } else {
-        ret = ERROR_OUTOFMEMORY;
+        Ok(None) => ERROR_NETWORK_UNREACHABLE,
+        Err(status) => RtlNtStatusToDosError(status),
     }
+}
 
-    ret
+/// A route as programs see it.
+unsafe fn forward_row(route: &IPRouteEntry) -> MIB_IPFORWARDROW {
+    let mut row: MIB_IPFORWARDROW = core::mem::zeroed();
+    row.dwForwardDest = route.ire_dest;
+    row.dwForwardMask = route.ire_mask;
+    row.dwForwardNextHop = route.ire_gw;
+    row.dwForwardIfIndex = route.ire_index as IF_INDEX;
+    row.__bindgen_anon_1.bindgen_union_field = route.ire_type;
+    row.__bindgen_anon_2.bindgen_union_field = route.ire_proto;
+    row.dwForwardMetric1 = route.ire_metric1;
+    row
 }
 // ---- 83_GetBestInterface.rs ----
 #[no_mangle]

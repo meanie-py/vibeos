@@ -37,6 +37,8 @@ const STATUS_ACCESS_DENIED: NTSTATUS = 0xC000_0022u32 as NTSTATUS;
 const STATUS_OBJECT_NAME_NOT_FOUND: NTSTATUS = 0xC000_0034u32 as NTSTATUS;
 
 const MIB_IPPROTO_LOCAL: u32 = 2;
+const MIB_IPROUTE_TYPE_DIRECT: u32 = 3;
+const MIB_IPROUTE_TYPE_INDIRECT: u32 = 4;
 
 const FILE_DEVICE_NETWORK: u32 = 0x0000_0012;
 
@@ -596,8 +598,12 @@ unsafe fn mib_ip_stats(irp: PIRP, out_buf: *mut u8, out_len: usize) -> NTSTATUS 
     info.ipsi_forwarding = 2; // not forwarding
     info.ipsi_defaultttl = 128;
     info.ipsi_numif = crate::netcfg::count().max(1) as u32;
-    info.ipsi_numaddr = slots.clone().filter(|&i| crate::netcfg::configured_of(i)).count() as u32;
-    info.ipsi_numroutes = slots.map(crate::routes::count).sum::<usize>() as u32;
+    info.ipsi_numaddr = slots
+        .clone()
+        .filter(|&i| crate::netcfg::configured_of(i))
+        .count() as u32;
+    info.ipsi_numroutes =
+        slots.map(crate::routes::count).sum::<usize>() as u32 + 3 * info.ipsi_numaddr;
     complete_query(irp, out_buf, out_len, as_bytes(&info))
 }
 
@@ -623,20 +629,51 @@ unsafe fn mib_ip_addrtable(irp: PIRP, out_buf: *mut u8, out_len: usize) -> NTSTA
     complete_query(irp, out_buf, out_len, &buf[..n * E])
 }
 
-/// IPRouteEntry[] — the route table: each lease's default route and the routes that programs set.
+/// IPRouteEntry[] — the route table: of each adapter the lease's default route, the routes that programs
+/// set, and what its address brings along: its own network, itself and the broadcast. Windows lists
+/// loopback and multicast routes as well.
 unsafe fn mib_ip_routetable(irp: PIRP, out_buf: *mut u8, out_len: usize) -> NTSTATUS {
     let mut bytes = Vec::new();
     for i in 0..crate::netcfg::count() {
-        for r in crate::routes::of(i).iter().flatten() {
+        let mut list = |dest, mask, gw, metric, ty, proto| {
             let mut e: IpRouteEntry = core::mem::zeroed();
-            e.ire_dest = r.dest;
-            e.ire_mask = r.mask;
-            e.ire_gw = r.gateway;
+            e.ire_dest = dest;
+            e.ire_mask = mask;
+            e.ire_gw = gw;
             e.ire_index = i as u32 + 1;
-            e.ire_metric1 = r.metric;
-            e.ire_type = 4; // MIB_IPROUTE_TYPE_INDIRECT (remote)
-            e.ire_proto = r.proto;
+            e.ire_metric1 = metric;
+            e.ire_type = ty;
+            e.ire_proto = proto;
             bytes.extend_from_slice(as_bytes(&e));
+        };
+        for r in crate::routes::of(i).iter().flatten() {
+            list(
+                r.dest,
+                r.mask,
+                r.gateway,
+                r.metric,
+                MIB_IPROUTE_TYPE_INDIRECT,
+                r.proto,
+            );
+        }
+        if crate::netcfg::configured_of(i) {
+            let (address, mask) = (crate::netcfg::ipv4_of(i), crate::netcfg::mask_of(i));
+            // Windows adds 256 to the adapter's own metric, too.
+            let metric = crate::routes::metric_of(i) + 256;
+            for (dest, mask) in [
+                (address & mask, mask),
+                (address, u32::MAX),
+                (crate::netcfg::broadcast_of(i), u32::MAX),
+            ] {
+                list(
+                    dest,
+                    mask,
+                    address,
+                    metric,
+                    MIB_IPROUTE_TYPE_DIRECT,
+                    MIB_IPPROTO_LOCAL,
+                );
+            }
         }
     }
     complete_query(irp, out_buf, out_len, &bytes)

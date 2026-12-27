@@ -2715,14 +2715,18 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   4,859 ms for a processor. user32_winetest ran beside it, as it did in two runs without such a wait. The cause
   isn't known. **Next:** repeat httpsget with and without the 32-bit suite beside it. **Done when:** the wait is
   explained, or ten such runs show none above 1 s.
-- **Setting a route has no effect (OPEN, 2026-12-26, owner rpi-bringup).** `CreateIpForwardEntry` fails with 0xc0000001 for
-  Administrator (`20261226-142531-aHfs7R`): `route_reactos.rs` passes the route's interface index, which
-  counts adapters from 1, to `getNthIpEntity`, which counts IP entities from 0, and there is one. `DeleteIpForwardEntry`
-  does the same, and also sends the mask 255.255.255.255, so netstack wouldn't take the route for the default one.
-  The DHCP client sets its default route this way too, so a fix changes what it does (netstack finds
-  its own route today).
-  **Done when:** a default route set, read back and deleted through iphlpapi behaves as on Windows 11, `route add` works,
-  and DHCP and a fixed address both still reach the network.
+- **Routes: what still differs from Windows 11 (OPEN, 2026-12-27, owner rpi-bringup).** Programs can list, add,
+  change and delete routes, and the routes steer the traffic (payload `netroute`,
+  `20261227-182350-Ll7NCs`; errors as an administrator and as a user in `userlogon`,
+  `20261227-174630-BIdVWY`). What is missing:
+  - The table has no loopback and multicast routes, and an adapter's own network can't be deleted (1168).
+  - An adapter's own metric is 1 or 2, and `route add` doesn't add it to the metric it is given.
+  - With two adapters, only the primary one's routes steer connections: all sockets live there.
+  - `route -p` stores a route that nothing reads at the next start.
+  - Not tested: a fixed address, and a DHCP client that sets its route itself.
+
+  **Next:** the DHCP part (netstack owns the address, the service is its front end). **Done when:** DHCP and a fixed
+  address both reach the network with the routes that Windows shows for them.
 - **TCP and IP options of a socket have no effect (OPEN, 2026-12-26, rpi-bringup).** `setsockopt` succeeds for TCP_NODELAY,
   SO_KEEPALIVE, IP_TTL, IP_DONTFRAGMENT and IP_HDRINCL, but `wshtcpip` only queues them, sends the queue at `bind()`
   and ignores the answer. netstack acknowledges them without applying them. A browser or another Winsock
