@@ -1128,10 +1128,14 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   `KiFindIdealProcessor`, with no comment saying why. Today's callers pass one-bit masks, so nothing differs yet.
   **Owner (proposed):** smp-bringup.
 - A boot driver marked for uniprocessor systems is not refused on the MP kernel: the C stops with
-  `UP_DRIVER_ON_MP_SYSTEM`, the Rust has the check only as a comment and `MmVerifyImageIsOkForMpUse` is not
-  defined. **Owner (proposed):** smp-bringup.
+  `UP_DRIVER_ON_MP_SYSTEM`, the Rust (`ExpLoadBootSymbols`) has the check only as a comment and
+  `MmVerifyImageIsOkForMpUse` is not defined. **Owner:** smp-bringup.
 - `KeMaximumProcessors` is 32, the C's is 64, so an amd64 machine with more than 32 CPUs uses 32.
-- The boot options `NUMPROC`, `BOOTPROC` and `MAXPROC` are not read.
+  **Owner:** smp-bringup, together with a test with more than 32 CPUs.
+- The boot options `NUMPROC`, `BOOTPROC` and `MAXPROC` are not read, and the boot banner doesn't say
+  "MultiProcessor Kernel" (both `Phase1InitializationDiscard`). **Owner:** smp-bringup.
+- `KeQueryTotalCycleTimeThread` has no Rust function. The C one has a branch for a thread that is running on another
+  CPU, whose cycles would need an IPI (a FIXME there as well). **Owner:** smp-bringup.
 - Suspected, arm64: the HAL doesn't check that the kernel and the HAL are both UP or both MP, and thawing the
   other CPUs after a freeze doesn't wait for them to run again (amd64 waits). **Owner (proposed):** smp-bringup.
 - `MiIsUserPde` on 64-bit takes an upper bound one level too high, and `MAXIMUM_PAGEFILE_SIZE` is one page
@@ -2520,20 +2524,73 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   In a silence CPU 0 still counts 99 to 100 ticks a second, so it takes its clock interrupts, and queues 3,600 to 4,900 DPCs
   a second, no more than otherwise. But it stays on the same thread, a timer request is pending in every sample, and
   a DPC is running in 72 to 96% of them; CPU 1 is mostly idle. arm64 runs these DPCs on the way out of the
-  interrupt (`KiRetireDeviceDpcs`), which by design never looks at timers. `20261226-082931-xLqPpD` (branch) was
-  silent for almost ten minutes until it was ended. Open: why CPU 0 doesn't get back to its thread for so long.
-  Found by reading: `KI_IN_IRQ_EXCEPTION_RETIRE` is one flag for all CPUs, so one CPU can change whether another
-  runs its DPCs with interrupts masked.
+  interrupt (`KiRetireDeviceDpcs`), which by design never looks at timers.
+  **Cause and fix (branch arm64-dpc-timers, 076c5c437f2):** two loops kept CPU 0 in DPCs. The DISPATCH software
+  interrupt looked at timers once and then ran DPCs until the queue was empty (shown in one memory image so far,
+  a silence of `20261226-114006-cREHu2`). The interrupt exit did the same, and with the device's next interrupt
+  already waiting, the thread was interrupted again before it got anywhere. The first loop now looks at timers before
+  each DPC. The exit runs only what was queued on entry, and while a timer request waits one such batch per clock tick,
+  leaving the rest to thread context. Without that last step silences of up to 178 s remained
+  (`20261226-122257-YQHlKm`). Old kernel (a9f092a3138) and new in turn, two CPUs, TCG, busy host:
+  | Boot | Longest silence | Rounds complete, end |
+  |---|---|---|
+  | old `20261226-123344-JF9wkx` | 230 s | 1; disk not gone after 296 s |
+  | new `20261226-130258-9VTBb4` | 21 s | 8; pass |
+  | old `20261226-130738-ZQpBGj` | 1174 s (until the end) | 1; time limit |
+  | new `20261226-133447-O8haMF` | 30 s | 8; pass |
+  | old `20261226-134215-f1BsM1` | 145 s | 5; disk not back after 195 s |
+  | new `20261226-140711-4q31Zl` | 42 s | 8; pass |
+  | old `20261226-141219-mZO9ca` | 126 s | 0; disk not back after 259 s |
+
+  In the new boots no sample shows a waiting timer request. But in two of them one disk was only noticed as gone
+  after 65 and 81 s: see the entry below.
+  **usbstorm still fails on arm64 with it** (two CPUs, 5 s limit each):
+  | Run | Longest `Sleep(1000)` | Longest read | Reads per second |
+  |---|---|---|---|
+  | old `20261226-150722-8Ft8m8` | 317 s | 22.1 s | 1,291 |
+  | new `20261226-143853-AxnovS`, passes | 1.0 s | 1.1 s | 1,157 |
+  | new `20261226-152942-13uvGD` | 1.6 s | 58.2 s | 1,020 |
+  | new `20261226-154030-MELhRg` | 5.2 s | 70.4 s | 911 |
+
+  In `MELhRg` the long reads are single threads: thread 8, later thread 2, both last seen on CPU 0, read nothing for
+  a minute while the other three on the same disk went on at 14 ms a read. CPU 0 was in DPCs and interrupts all the
+  time, CPU 1 idle for 38%. An idle CPU takes ready threads from the other's queue, so these were probably not in it.
+  **Cause, shown for the new kernel** in the memory of a storm that hung the same way (`20261226-172146-Wcgulh`, two
+  CPUs, iostorm, not usbstorm): the stuck reader is CPU 0's running thread. The DPC loop runs on top of it
+  (`KiSwapThread`, `KiDispatchSoftwareIntArm64`, a USBPORT DPC), and its finished read waits as an APC that can't
+  be delivered before the loop ends. Placing or moving ready threads doesn't help there; only an end to the DPC
+  loop does. For the old kernel this isn't shown.
   An unplugged USB disk took 36.6 s to go away in `20261226-050041-n2tVZK` (round 4): the hub handled the port
   change only when `Fault32.c` rung 3b had ended.
   **Windows 11 on the same storm** (two CPUs, four threads spinning with `Sleep(0)`, WHPX, one run, busy host,
   `20261226-002228-Qnyseu`): longest `Sleep(1000)` 1.04 s, longest wait of a spinning thread 1.7 s. One CPU spent
   up to 67% of a 30 s interval in DPCs while they spun, and up to 98% later. But its longest read took 41 s. Whether the request or the reading thread waited is open, and so is
   whether 5 s is a fair limit for a read.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** a busy CPU also takes a thread that has been ready on another
-  CPU for too long; then see whether a limit on completions per DPC, or letting threads run while DPCs are still
-  queued, is needed at all. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
-  logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s; and one `usbunplug` boot passes on arm64.
+  **Old and new kernel on a quiet host** (2026-12-27, two CPUs, 480 s, in turn; old = master 7df5166886d, new =
+  3689089aa35; "up to" means that the run's reports stopped there, so its values are lower bounds):
+  | Run | Storm finished | Longest `Sleep(1000)` | Longest read | Reads per second |
+  |---|---|---|---|---|
+  | old `20261227-061537-r5IKSb` | no, no report at all | ? | ? | ? |
+  | old `20261227-064739-bm7mPU` | no, up to 31 s | 31.5 s | 30.8 s | 1,591 |
+  | old `20261227-070100-qJIPrc` | no, up to 405 s | 382 s | 18.2 s | 1,681 |
+  | new `20261227-062901-5BU49O` | yes | 1.08 s | 7.9 s | 1,539 |
+  | new `20261227-063821-uOsDWJ` | yes | 1.01 s | 15.5 s | 1,531 |
+  | new `20261227-071423-Nwhkmi` | yes | 1.28 s | 62.8 s | 1,526 |
+
+  So timers are served in time now, and reads are slower, against only two old values: 4 to 6% over the first 31 s
+  (new 1,493 to 1,521 per second) and 9% over the first 405 s (new 1,526 to 1,538). Why isn't known.
+  **A lead for amd64, not a number** (iostorm, two CPUs, WHPX, one run each on a busy host): with ours
+  (`20261226-154018-hXlNHd`) a finished read waited up to 46 s for its thread and a spinning thread up to 34 s; on Windows 11
+  (`20261226-155305-veijhp`) a spinning thread waited 1.2 s at most, though single requests took up to 41 s in the driver stack.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** a thread per CPU takes over the DPCs that a drain leaves
+  behind (in work), so that the thread underneath goes on. Find the cause of the slower reads with it, since it
+  changes the same path: reads per second must be at least master's above. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
+  logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s. (One `usbunplug` boot passing on arm64
+  was part of this; three have.)
+- **arm64: an unplugged USB disk is sometimes noticed only after more than a minute (OPEN, found 2026-12-26,
+  smp-bringup).** 65 s and 81 s in `20261226-130258-9VTBb4` and `20261226-133447-O8haMF` (`usbunplug`, two CPUs); all
+  eight rounds still passed. It may be the starvation in the usbstorm entry above. That is settled only when the
+  delays are gone with its fix. **Done when:** the cause is known, and no disk takes over 30 s in eight boots.
 - **A USB disk can't be ejected (OPEN, found 2026-12-26, smp-bringup).** usbstor's PDO refuses every
   `IRP_MN_QUERY_REMOVE_DEVICE` while the disk is claimed, and classpnp claims a disk from when it is added until it
   is removed; the C does the same. Lifting that alone is wrong: an eject then went through with a handle open, because
