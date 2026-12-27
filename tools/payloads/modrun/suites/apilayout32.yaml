@@ -1,11 +1,10 @@
 # apilayout as a 32-bit program under WoW64; the expected lines are the same in 32 bits.
-# probes/apilayout-i386.exe comes from `modrun/build.sh i386`.
 module: apilayout32
-arches: [amd64]
+arches: [amd64, arm64]
 variants:
   rust: '%SystemRoot%\bin\modrun\apilayout32.exe'
 stage:
-  - {src: 'tools/payloads/modrun/probes/apilayout-i386.exe', dest: bin/modrun/apilayout32.exe}
+  - {src: 'tools/payloads/modrun/probes/apilayout32-{arch}.exe', dest: bin/modrun/apilayout32.exe}
 cases:
   - id: all
     expect:
