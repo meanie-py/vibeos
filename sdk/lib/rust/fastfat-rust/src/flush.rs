@@ -31,7 +31,7 @@ use crate::fatdata::FatProcessException;
 use crate::seh::FatResetExceptionState;
 use crate::deviosup::FatToggleMediaEjectDisable;
 use crate::allocsup::FatTruncateFileAllocation;
-use crate::cachesup::FatUnpinRepinnedBcbs;
+use crate::cachesup::{FatSetDirtyBcb, FatUnpinRepinnedBcbs};
 use crate::verfysup::FatVerifyFcb;
 use crate::verfysup::FatVerifyVcb;
 use crate::verfysup::IsFileDeleted;
@@ -524,6 +524,9 @@ pub unsafe extern "system" fn FatFlushDirectory(
 
                             if (**p_dirent).FileSize != CorrectedFileSize {
                                 (**p_dirent).FileSize = CorrectedFileSize;
+                                // The C doesn't mark the page, so the size could stay in memory.
+                                // Not reversible: that would hold the Bcb over the flush below.
+                                FatSetDirtyBcb(IrpContext, (*p_dirent_bcb).cast(), Vcb, 0);
                             }
 
                             FatUnpinBcb(IrpContext, p_dirent_bcb as *mut *mut core::ffi::c_void);
