@@ -222,6 +222,7 @@ int main(int argc, char **argv)
     static WCHAR prefix[] = L"\\WmiGoid\\01234567-89ab-cdef-0123-456789abcdef";
     UNICODE_STRING name = {sizeof good - 2, sizeof good, good}, wrong = {sizeof prefix - 2, sizeof prefix, prefix}, cut = {sizeof good - 4, sizeof good, good};
     OBJECT_ATTRIBUTES oa = {.Length = sizeof oa, .ObjectName = &name};
+    SYSTEM_INFO si;
     OBJECT_ATTRIBUTES oa_wrong = {.Length = sizeof oa, .ObjectName = &wrong}, oa_cut = {.Length = sizeof oa, .ObjectName = &cut};
     struct { OBJECT_ATTRIBUTES *oa; ULONG u[5], pad; ULONG size, next, path, mof, guids, pad2, more[4]; } reg = {&oa};
     struct { OBJECT_ATTRIBUTES *oa; ACCESS_MASK access; ULONG u[2]; } ev = {&oa, 4};
@@ -234,6 +235,9 @@ int main(int argc, char **argv)
 
     dev = open_device(FILE_READ_DATA | FILE_WRITE_DATA | SYNCHRONIZE);
     if (!dev) { SAY("done VERDICT=FAIL\n"); return 1; }
+    /* Its threads spin while they wait for each other: on one processor that takes hours. */
+    GetSystemInfo(&si);
+    if (si.dwNumberOfProcessors < 2) { SAY("needs two processors, run it with --smp 2\n"); SAY("done VERDICT=FAIL\n"); return 1; }
     if (argc > 1) /* the child: ends with requests waiting */
     {
         HANDLE up = OpenEventA(EVENT_MODIFY_STATE, FALSE, "notifyreq-up");
