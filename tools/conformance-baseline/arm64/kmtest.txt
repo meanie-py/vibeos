@@ -276,6 +276,7 @@ KeIrql OK pass=128 fail=0 skip=0 exit=0
 KeMutex OK pass=1122 fail=0 skip=0 exit=0
 KeSpinLock OK pass=155 fail=0 skip=0 exit=0
 KeTimer OK pass=54 fail=0 skip=0 exit=0
+KeTimerDpc OK pass=4 fail=0 skip=0 exit=0
 MmMapIoSpaceEx OK pass=10 fail=0 skip=0 exit=0
 MmMapLockedPagesSpecifyCache OK pass=16743 fail=0 skip=0 exit=0
 MmMdl OK pass=567 fail=0 skip=0 exit=0

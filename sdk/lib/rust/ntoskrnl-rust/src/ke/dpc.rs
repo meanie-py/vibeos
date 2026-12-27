@@ -11,7 +11,10 @@ use ntkrnl_sys::ddk::{
     KOBJECTS, KDPC_IMPORTANCE, ULARGE_INTEGER, FAST_MUTEX, KDPC,
     KAFFINITY,
     HalRequestSoftwareInterrupt, KeDisableInterrupts, KeRestoreInterrupts,
-    KeSetSystemAffinityThread, KeRevertToUserAffinityThread,
+};
+use ntkrnl_sys::ddk::{
+    KeInitializeEvent, KeWaitForSingleObject, KEVENT,
+    _EVENT_TYPE_SynchronizationEvent as SynchronizationEvent, _KWAIT_REASON_Executive as Executive,
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
@@ -118,6 +121,7 @@ const ThreadedDpcObject: KOBJECTS = 0x18;
 const DpcObject: KOBJECTS = 19;
 
 const HighImportance: KDPC_IMPORTANCE = 2;
+const MediumHighImportance: KDPC_IMPORTANCE = 3;
 const MediumImportance: KDPC_IMPORTANCE = 1;
 const LowImportance: KDPC_IMPORTANCE = 0;
 
@@ -262,7 +266,7 @@ pub unsafe extern "system" fn KiTimerExpiration(
                     while KiInsertTreeTimer(Timer, Interval) == 0 {}
                 }
 
-                if !TimerDpc.is_null() {
+                if !TimerDpc.is_null() && !ki_queue_timer_dpc(TimerDpc, Prcb, &SystemTime) {
                     DpcEntry[DpcCalls as usize].Dpc = TimerDpc;
                     DpcEntry[DpcCalls as usize].Routine = (*TimerDpc).DeferredRoutine;
                     DpcEntry[DpcCalls as usize].Context = (*TimerDpc).DeferredContext;
@@ -358,6 +362,29 @@ pub unsafe extern "system" fn KiTimerExpiration(
 
 }
 
+/// Queues an expired timer's DPC if this processor may not run it itself, and says whether it did.
+/// That is a DPC with another target processor, or a threaded one where those are enabled.
+unsafe fn ki_queue_timer_dpc(Dpc: PKDPC, Prcb: PKPRCB, SystemTime: &ULARGE_INTEGER) -> bool {
+    #[cfg(feature = "smp")]
+    {
+        let Number = (*Dpc).Number as ULONG;
+        let Elsewhere =
+            Number >= MAXIMUM_PROCESSORS && Number - MAXIMUM_PROCESSORS != (*Prcb).Number as ULONG;
+        let Threaded = (*Dpc).Type == ThreadedDpcObject as u8 && (*Prcb).ThreadDpcEnable != 0;
+        if Elsewhere || Threaded {
+            KeInsertQueueDpc(
+                Dpc,
+                SystemTime.__bindgen_anon_1.LowPart as PVOID,
+                SystemTime.__bindgen_anon_1.HighPart as PVOID,
+            );
+            return true;
+        }
+    }
+    #[cfg(not(feature = "smp"))]
+    let _ = (Dpc, Prcb, SystemTime);
+    false
+}
+
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn KiTimerListExpire(
@@ -415,7 +442,7 @@ unsafe fn KiTimerListExpire_body(ExpiredListHead: PLIST_ENTRY, OldIrql: KIRQL) {
             while KiInsertTreeTimer(Timer, Interval) == 0 {}
         }
 
-        if !TimerDpc.is_null() {
+        if !TimerDpc.is_null() && !ki_queue_timer_dpc(TimerDpc, Prcb, &SystemTime) {
             DpcEntry[DpcCalls as usize].Dpc = TimerDpc;
             DpcEntry[DpcCalls as usize].Routine = (*TimerDpc).DeferredRoutine;
             DpcEntry[DpcCalls as usize].Context = (*TimerDpc).DeferredContext;
@@ -977,7 +1004,9 @@ pub unsafe extern "system" fn KeInsertQueueDpc(
                     // POLL its DPC queue. Ours halt (arm64 wfi, x86 hlt via
                     // IdleFunction) and never set Sleeping, so a skipped IPI
                     // left the DPC waiting for that CPU's next clock tick.
+                    // MediumHigh differs from Medium only in this: it doesn't wait for the other CPU.
                     if ((*Dpc).Importance == HighImportance as u8) ||
+                        ((*Dpc).Importance == MediumHighImportance as u8) ||
                         ((*DpcData).DpcQueueDepth >= (*Prcb).MaximumDpcQueueDepth as _)
                     {
                         (*Prcb).DpcInterruptRequested = 1;
@@ -1039,33 +1068,50 @@ pub unsafe extern "system" fn KeRemoveQueueDpc(Dpc: PKDPC) -> BOOLEAN {
     Removed
 }
 
+unsafe extern "system" fn KiFlushMarkerDpc(
+    _Dpc: *mut ntkrnl_sys::ke::KDPC,
+    Event: PVOID,
+    _SystemArgument1: PVOID,
+    _SystemArgument2: PVOID,
+) {
+    KeSetEvent(Event, 0, 0);
+}
+
+/// Waits until every DPC queued before the call has finished, on all processors.
+///
+/// A processor runs its DPCs one after another, timer expiry included. So a marker DPC at the end of
+/// its queue runs only once everything ahead of it is done, the DPC that was already running too.
+/// (The queue's depth can't stand in for that: it goes down before the DPC runs.)
+///
+/// Two rounds, because a timer expiry that was under way on one processor can queue the timer's DPC
+/// on another whose marker has already run.
 #[no_mangle]
 pub unsafe extern "system" fn KeFlushQueuedDpcs() {
-    let mut ProcessorIndex: ULONG;
-    let mut TargetPrcb: PKPRCB;
-
-    for ProcessorIndex in 0..KeNumberProcessors {
-        TargetPrcb = *(core::ptr::addr_of!(KiProcessorBlock) as *const *mut _KPRCB).add(ProcessorIndex as usize);
-
-        if ((*TargetPrcb).DpcData[DPC_NORMAL].DpcQueueDepth > 0) ||
-           ((*TargetPrcb).DpcData[DPC_THREADED].DpcQueueDepth > 0)
-        {
-            // PRCB: stale-ok, leaving a CPU retires its DPCs, so a stale pointer only misplaces a nudge
-            if TargetPrcb == KeGetCurrentPrcb() {
-                HalRequestSoftwareInterrupt(DISPATCH_LEVEL);
-            } else {
-                KeSetSystemAffinityThread((*TargetPrcb).SetMember);
-            }
-        }
+    if ntkrnl_sys::guards::irql_current() >= DISPATCH_LEVEL as KIRQL {
+        // The caller breaks the rule (PASSIVE_LEVEL) and can't wait here, so ask for this
+        // processor's DPCs and say so.
+        crate::dbg_print!(b"KeFlushQueuedDpcs at DISPATCH_LEVEL: nothing is flushed\n\0");
+        HalRequestSoftwareInterrupt(DISPATCH_LEVEL);
+        return;
     }
 
-    let thread = ntkrnl_sys::mm::KeGetCurrentThread() as PKTHREAD;
-    #[cfg(target_arch = "x86")]
-    let saa = (*thread).__bindgen_anon_7.__bindgen_anon_1.SystemAffinityActive;
-    #[cfg(not(target_arch = "x86"))]
-    let saa = (*thread).__bindgen_anon_5.__bindgen_anon_1.SystemAffinityActive;
-    if saa != 0 {
-        KeRevertToUserAffinityThread();
+    let mut Event: KEVENT = core::mem::zeroed();
+    let mut Dpc: KDPC = core::mem::zeroed();
+    let Event = &raw mut Event;
+    let Dpc = &raw mut Dpc;
+    KeInitializeEvent(Event, SynchronizationEvent, 0);
+    KeInitializeDpc(Dpc, KiFlushMarkerDpc, Event as PVOID);
+    // At the tail, but another processor doesn't leave it for its next clock tick
+    KeSetImportanceDpc(Dpc, MediumHighImportance);
+
+    let Processors = KeNumberProcessors as ULONG;
+    let Rounds = if Processors > 1 { 2 } else { 1 };
+    for _ in 0..Rounds {
+        for Processor in 0..Processors {
+            KeSetTargetProcessorDpc(Dpc, Processor as i8);
+            KeInsertQueueDpc(Dpc, core::ptr::null_mut(), core::ptr::null_mut());
+            KeWaitForSingleObject(Event as PVOID, Executive, KernelMode as i8, 0, core::ptr::null_mut());
+        }
     }
 }
 

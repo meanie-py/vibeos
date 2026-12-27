@@ -68,6 +68,7 @@ KMT_TESTFUNC Test_KeNmi;
 KMT_TESTFUNC Test_KeProcessor;
 KMT_TESTFUNC Test_KeSpinLock;
 KMT_TESTFUNC Test_KeTimer;
+KMT_TESTFUNC Test_KeTimerDpc;
 KMT_TESTFUNC Test_KernelType;
 KMT_TESTFUNC Test_MmFlushImage;
 KMT_TESTFUNC Test_MmMapIoSpaceEx;
@@ -182,6 +183,7 @@ const KMT_TEST TestList[] =
     { "KeProcessor",                        Test_KeProcessor },
     { "KeSpinLock",                         Test_KeSpinLock },
     { "KeTimer",                            Test_KeTimer },
+    { "KeTimerDpc",                         Test_KeTimerDpc },
     { "-KernelType",                        Test_KernelType },
     { "MmFlushImage",                       Test_MmFlushImage },
     { "MmMapIoSpaceEx",                     Test_MmMapIoSpaceEx },

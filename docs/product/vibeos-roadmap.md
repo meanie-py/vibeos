@@ -3391,6 +3391,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   httpsget's 2.4 MB takes at most 9 s over http and https on arm64 under TCG (about 270 KB/s, three
   times today), in 5 boots, every byte checked, no failed round.
 
+- **httpsget: the first download gets no answer (FLAKE, count 1, seen 2026-12-26).** arm64 under TCG, 2 CPUs,
+  run 20261226-185536-WhThQF, kernel a9f092a3138: `http round 1: no answer, err=12030 after 60390ms`. The guest's
+  log shows the connection to 10.0.2.2:18080 established, but the server on the host never logged that request.
+  The nine downloads after it were complete, and so were all ten in each of the five other boots of the same
+  comparison. Whether the request left the guest isn't known.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** on the next hit, capture the network traffic of the first
+  connection (QEMU's `filter-dump`). **Done when:** it is known who loses the request, and it is fixed.
+
 - **Windows-host QEMU launch fails all three attempts: conformance `L:no-guest-serial`, smoke
   `LAUNCH_FAIL` (FLAKE, host side, partly fixed 2026-10-11).** About 4% of conformance rounds
   over 10-10/11 (10 artifacts under `~/vibeos-flake-farm/fails/auto/*L_no-guest-serial`, every
@@ -3402,11 +3410,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   launches in the same minute succeed. Field manual: "`L:no-guest-serial`: the guest never ran".
   **Owner:** none. **Plan:** this entry. **Next:** log the WSL interop state when all three attempts of a round fail. **Done when:** the launch failure is explained, and such rounds stop.
 
-- **kmtest ExTimer.c:136, "Incorrect count of TimerApcRoutine calls: 0, should be 1" (FLAKE, count 1, seen
+- **kmtest ExTimer.c:136, "Incorrect count of TimerApcRoutine calls: 0, should be 1" (FLAKE, first seen
   2026-12-24).** arm64 conformance in gate 523, run 20261224-091622-a2oT6l; the repeat passed. Likely
   reason, not proven: the timer is signalled first, and its DPC queues the APC only after that, so with
   several processors the waiting thread can count 0 calls and cancel the timer in between.
-  **Owner:** smp-bringup, if it comes back. **Plan:** this entry. **Next:** find out whether Windows 11 has
+  Rate on arm64 under TCG with 2 CPUs and a busy host (2026-12-26, 20 runs per boot): 1 of 80 with the
+  kernel at 94784e3a8fc (runs rkmZP9, rh3x33, G6OVAv, 2Ux6bF), 0 of 80 with the DPC changes on top, taken
+  before they were committed (W7LhKT, LZAD49, Vo9HPb, 5Q7Khb), which failed once in an earlier run (NXDogy).
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** find out whether Windows 11 has
   the same order. If it does, the test must wait for the APC; if not, the kernel is wrong. **Done when:** the
   order is known and the test or the kernel follows it.
 - **`apc32.exe` rung 4 "APC to a waiting thread lost" (FLAKE, open).** The WoW64 ladder's
