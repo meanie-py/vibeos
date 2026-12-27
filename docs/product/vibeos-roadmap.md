@@ -2909,10 +2909,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   with 0x80. The step still exits 0 and renders its page, so only the `[KI-EXC] chrome.exe` lines show it:
   4 and 2 as Administrator (`20261225-144518-Ya1XWe`, `20261225-155955-W9X4Mb`), 7 without a logon (`20261225-154604-tppcAf`),
   and 3 in conformance's `20261226-075542-krKzoB`. The bytes at the
-  address are the right code. **Guess, not checked:** the sandbox patches system call stubs on the same page,
-  which is then left without execute permission. **Owner:** graviton-spike (12d). **Plan:**
-  [`chrome-sandbox-quest.md`](../engineering/active-lanes/chrome-sandbox-quest.md). **Next:** log every
-  protection change of that page in a child that dies. **Done when:** a sandboxed run has no such line.
+  address are the right code. **Cause:** the page protection
+  after a stub is patched, fixed 2026-12-27; the run with the fix is still to come. **Owner:** graviton-spike (12d). **Plan:**
+  [`chrome-sandbox-quest.md`](../engineering/active-lanes/chrome-sandbox-quest.md). **Next:** run `--payload chrome` with the fix.
+  **Done when:** a sandboxed run has no such line.
 - **amd64 `--payload chrome`: one crash on `https://example.com/` (OPEN, seen once, filed 2026-12-25 by
   rpi-bringup).** Exit 0xC0000005 after 3.4 s, no sandbox, as Administrator (`20261225-144518-Ya1XWe`). The same
   step then passed once without a logon (`20261225-154604-tppcAf`) and once as Administrator
