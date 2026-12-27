@@ -26,13 +26,19 @@ extern "C" {
 
 // ---- file-scope preamble (translated) ----
 /// The bytes a pending send still has to put into the send window (IoStatus.Information counts those
-/// it has put there). A send that may be partial never waits with some left.
+/// it has put there). Of these, DriverContext[3] counts the ones not yet acknowledged by the transport.
 unsafe fn bytes_left(irp: PIRP) -> usize {
     let req = GetLockedData(irp, IoGetCurrentIrpStackLocation(irp)) as PAFD_SEND_INFO;
     let total: usize = (0..(*req).BufferCount as usize)
         .map(|i| (*(*req).BufferArray.add(i)).len as usize)
         .sum();
     total.saturating_sub((*irp).IoStatus.Information as usize)
+}
+
+/// Whether a send takes what fits and completes with a short count. An overlapped one never does: it
+/// completes when all of it is sent, on a non-blocking socket too.
+fn may_be_partial(afd_flags: DWORD, socket_non_blocking: bool) -> bool {
+    afd_flags & AFD_OVERLAPPED == 0 && (afd_flags & AFD_IMMEDIATE != 0 || socket_non_blocking)
 }
 
 /// Whether the last pending send still has bytes to copy: a later one must not overtake them.
@@ -145,7 +151,14 @@ unsafe extern "system" fn SendComplete(
         SendReq = (GetLockedData(NextIrp, NextIrpSp)) as _;
 
         TotalBytesCopied = (*NextIrp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[3] as SIZE_T;
-        ASSERT!(TotalBytesCopied != 0);
+        if TotalBytesCopied == 0 {
+            // It still waits for room, so the rest of what was sent belonged to a cancelled send.
+            InsertHeadList(
+                core::ptr::addr_of_mut!((*FCB).PendingIrpList[FUNCTION_SEND as usize]),
+                core::ptr::addr_of_mut!((*NextIrp).Tail.Overlay.__bindgen_anon_2.ListEntry),
+            );
+            break;
+        }
 
         if TotalBytesCopied > SendLength as SIZE_T {
             TotalBytesCopied -= SendLength as SIZE_T;
@@ -164,9 +177,7 @@ unsafe extern "system" fn SendComplete(
 
         ASSERT!((*NextIrp).IoStatus.Information != 0);
 
-        if bytes_left(NextIrp) != 0
-            && ((*SendReq).AfdFlags & AFD_IMMEDIATE) == 0
-            && (*FCB).NonBlocking == 0
+        if bytes_left(NextIrp) != 0 && !may_be_partial((*SendReq).AfdFlags, (*FCB).NonBlocking != 0)
         {
             // Larger than the send window: it goes on below with its next bytes. The C completed it here
             // with a short count, which a blocking send() never returns on Windows.
@@ -222,8 +233,7 @@ unsafe extern "system" fn SendComplete(
         if SendLength as SIZE_T > SpaceAvail {
             if Skip == 0
                 && SendLength as SIZE_T <= (*FCB).Send.Size as SIZE_T
-                && ((*SendReq).AfdFlags & AFD_IMMEDIATE) == 0
-                && (*FCB).NonBlocking == 0
+                && !may_be_partial((*SendReq).AfdFlags, (*FCB).NonBlocking != 0)
             {
                 (*FCB).PollState &= !AFD_EVENT_SEND;
 
@@ -276,7 +286,13 @@ unsafe extern "system" fn SendComplete(
                 .Overlay
                 .__bindgen_anon_1
                 .__bindgen_anon_1
-                .DriverContext[3] = TotalBytesCopied as PVOID;
+                .DriverContext[3] = ((*NextIrp)
+                .Tail
+                .Overlay
+                .__bindgen_anon_1
+                .__bindgen_anon_1
+                .DriverContext[3] as SIZE_T
+                + TotalBytesCopied) as PVOID; // it may have bytes in the window already
         }
     }
 
@@ -553,28 +569,25 @@ pub unsafe extern "system" fn AfdConnectedSocketWriteData(
 
     // A blocking or overlapped send waits its turn and completes when all of it is sent; only a
     // non-blocking one takes what fits.
-    let Partial = ((*SendReq).AfdFlags & AFD_IMMEDIATE) != 0 || (*FCB).NonBlocking != 0;
+    let Partial = may_be_partial((*SendReq).AfdFlags, (*FCB).NonBlocking != 0);
     if send_waiting(FCB) {
         SpaceAvail = 0;
     }
-    if SendLength > SpaceAvail {
-        if (SendLength <= (*FCB).Send.Size || SpaceAvail == 0) && !Partial {
-            (*FCB).PollState &= !AFD_EVENT_SEND;
-            (*Irp).IoStatus.Information = 0;
-            return LeaveIrpUntilLater(FCB, Irp, FUNCTION_SEND);
+    if SendLength > SpaceAvail && (SpaceAvail == 0 || (SendLength <= (*FCB).Send.Size && !Partial))
+    {
+        (*FCB).PollState &= !AFD_EVENT_SEND;
+        if Partial {
+            UnlockBuffers((*SendReq).BufferArray, (*SendReq).BufferCount, (0u8) as _);
+            return UnlockAndMaybeComplete(FCB, STATUS_CANT_WAIT, Irp, 0);
         }
-
-        if SpaceAvail == 0 {
-            (*FCB).PollState &= !AFD_EVENT_SEND;
-
-            if ((*SendReq).AfdFlags & AFD_OVERLAPPED) == 0 {
-                UnlockBuffers((*SendReq).BufferArray, (*SendReq).BufferCount, (0u8) as _);
-                return UnlockAndMaybeComplete(FCB, STATUS_CANT_WAIT, Irp, 0);
-            } else {
-                (*Irp).IoStatus.Information = 0;
-                return LeaveIrpUntilLater(FCB, Irp, FUNCTION_SEND);
-            }
-        }
+        (*Irp).IoStatus.Information = 0;
+        (*Irp)
+            .Tail
+            .Overlay
+            .__bindgen_anon_1
+            .__bindgen_anon_1
+            .DriverContext[3] = core::ptr::null_mut();
+        return LeaveIrpUntilLater(FCB, Irp, FUNCTION_SEND);
     }
 
     i = 0;
