@@ -799,6 +799,8 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
         MaximumLength: 26,
         Buffer: SYMBOLIC_LINK_W.as_ptr() as *mut u16,
     };
+    // A UNICODE_STRING's sizes are 16 bits wide.
+    const MAX_LIST_BYTES: usize = 0xFFFE;
     let mut InterfaceKey = core::ptr::null_mut();
     let mut DeviceKey = core::ptr::null_mut();
     let mut ReferenceKey = core::ptr::null_mut();
@@ -832,25 +834,34 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
         return Status;
     }
 
+    // Every error of the search leaves through here, so the caller gets its status and what the
+    // round had open is closed below. Only a complete list is handed out.
+    'cleanup: {
+        macro_rules! fail {
+            () => {{
+                DPRINT1!("IoGetDeviceInterfaces: Status 0x%08lx\n", Status);
+                break 'cleanup;
+            }};
+        }
     loop {
         let mut Size = 0u32;
         Status = ZwEnumerateKey(InterfaceKey, i, 0, core::ptr::null_mut(), 0, &mut Size);
         if Status == STATUS_NO_MORE_ENTRIES {
             break;
         } else if Status < 0 && Status != STATUS_BUFFER_TOO_SMALL {
-            break;
+                fail!();
         }
 
         DeviceBi = ExAllocatePool(PagedPool, Size as _) as PKEY_BASIC_INFORMATION;
         if DeviceBi.is_null() {
             Status = STATUS_INSUFFICIENT_RESOURCES;
-            break;
+                fail!();
         }
 
         Status = ZwEnumerateKey(InterfaceKey, i, 0, DeviceBi as PVOID, Size, &mut Size);
         i += 1;
         if Status < 0 {
-            break;
+                fail!();
         }
 
         KeyName.Length = (*DeviceBi).NameLength as u16;
@@ -867,7 +878,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
 
         Status = ZwOpenKey(&mut DeviceKey, KEY_ENUMERATE_SUB_KEYS, &mut ObjectAttributes);
         if Status < 0 {
-            break;
+                fail!();
         }
 
         if !PhysicalDeviceObject.is_null() {
@@ -887,14 +898,13 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
                 let PartialInfo = ExAllocatePool(NonPagedPool, NeededLength as _) as PKEY_VALUE_PARTIAL_INFORMATION;
                 if PartialInfo.is_null() {
                     Status = STATUS_INSUFFICIENT_RESOURCES;
-                    break;
+                        fail!();
                 }
 
                 Status = ZwQueryValueKey(DeviceKey, &mut DeviceInstanceName, 2, PartialInfo as PVOID, NeededLength, &mut NeededLength);
-                if Status < 0 {
-                    DPRINT1!("ZwQueryValueKey #2 failed (%x)\n", Status);
-                    ExFreePool(PartialInfo as PVOID);
-                    break;
+                    if Status < 0 {
+                        ExFreePool(PartialInfo as PVOID);
+                        fail!();
                 }
 
                 if (*PartialInfo).DataLength == (*InstanceDevicePath).Length as u32 {
@@ -909,11 +919,18 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
                 }
                 ExFreePool(PartialInfo as PVOID);
 
-                if FoundRightPDO == 0 {
-                    continue;
+                } else if Status < 0 && Status != STATUS_OBJECT_NAME_NOT_FOUND {
+                    fail!();
                 }
-            } else {
-                break;
+
+                // Another device, or one that has no instance yet: go on with the next. (The C ends
+                // the whole search at a device without the value.)
+                if FoundRightPDO == 0 {
+                    ExFreePool(DeviceBi as PVOID);
+                    DeviceBi = core::ptr::null_mut();
+                    ZwClose(DeviceKey);
+                    DeviceKey = core::ptr::null_mut();
+                    continue;
             }
         }
 
@@ -924,19 +941,19 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
             if Status == STATUS_NO_MORE_ENTRIES {
                 break;
             } else if Status < 0 && Status != STATUS_BUFFER_TOO_SMALL {
-                break;
+                    fail!();
             }
 
             ReferenceBi = ExAllocatePool(PagedPool, RefSize as _) as PKEY_BASIC_INFORMATION;
             if ReferenceBi.is_null() {
                 Status = STATUS_INSUFFICIENT_RESOURCES;
-                break;
+                    fail!();
             }
 
             Status = ZwEnumerateKey(DeviceKey, j, 0, ReferenceBi as PVOID, RefSize, &mut RefSize);
             j += 1;
             if Status < 0 {
-                break;
+                    fail!();
             }
 
             KeyName.Length = (*ReferenceBi).NameLength as u16;
@@ -959,7 +976,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
 
             Status = ZwOpenKey(&mut ReferenceKey, KEY_QUERY_VALUE, &mut ObjectAttributes);
             if Status < 0 {
-                break;
+                    fail!();
             }
 
             if (Flags & DEVICE_INTERFACE_INCLUDE_NONACTIVE) == 0 {
@@ -983,8 +1000,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
                     }
                     continue;
                 } else if Status < 0 {
-                    DPRINT1!("ZwOpenKey() failed with status 0x%08lx\n", Status);
-                    break;
+                        fail!();
                 }
 
                 let mut LinkedName: _UNICODE_STRING = core::mem::zeroed();
@@ -1002,20 +1018,19 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
                     let PartialInfo = ExAllocatePool(NonPagedPool, NeededLength as _) as PKEY_VALUE_PARTIAL_INFORMATION;
                     if PartialInfo.is_null() {
                         Status = STATUS_INSUFFICIENT_RESOURCES;
-                        break;
+                            fail!();
                     }
 
                     Status = ZwQueryValueKey(ControlKey, &mut LinkedName, 2, PartialInfo as PVOID, NeededLength, &mut NeededLength);
-                    if Status < 0 {
-                        DPRINT1!("ZwQueryValueKey #2 failed (%x)\n", Status);
-                        ExFreePool(PartialInfo as PVOID);
-                        break;
+                        if Status < 0 {
+                            ExFreePool(PartialInfo as PVOID);
+                            fail!();
                     }
 
-                    if (*PartialInfo).Type != REG_DWORD || (*PartialInfo).DataLength != 4 {
-                        DPRINT1!("Bad registry read\n");
-                        ExFreePool(PartialInfo as PVOID);
-                        break;
+                        if (*PartialInfo).Type != REG_DWORD || (*PartialInfo).DataLength != 4 {
+                            ExFreePool(PartialInfo as PVOID);
+                            Status = STATUS_UNSUCCESSFUL;
+                            fail!();
                     }
 
                     let mut LinkedValue = 0u32;
@@ -1038,33 +1053,42 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
                         continue;
                     }
                 } else {
-                    DPRINT1!("ZwQueryValueKey #1 failed (%x)\n", Status);
-                    break;
+                        if Status >= 0 {
+                            Status = STATUS_UNSUCCESSFUL;
+                        }
+                        fail!();
                 }
             }
 
             let mut BipSize = 0u32;
             Status = ZwQueryValueKey(ReferenceKey, &mut SymbolicLink, 2, core::ptr::null_mut(), 0, &mut BipSize);
             if Status < 0 && Status != STATUS_BUFFER_TOO_SMALL {
-                break;
+                    fail!();
             }
 
             bip = ExAllocatePool(PagedPool, BipSize as _) as PKEY_VALUE_PARTIAL_INFORMATION;
             if bip.is_null() {
                 Status = STATUS_INSUFFICIENT_RESOURCES;
-                break;
+                    fail!();
             }
 
             Status = ZwQueryValueKey(ReferenceKey, &mut SymbolicLink, 2, bip as PVOID, BipSize, &mut BipSize);
             if Status < 0 {
-                break;
+                    fail!();
             } else if (*bip).Type != REG_SZ {
                 Status = STATUS_UNSUCCESSFUL;
-                break;
+                    fail!();
             } else if (*bip).DataLength < 10 {
                 Status = STATUS_UNSUCCESSFUL;
-                break;
+                    fail!();
             }
+
+                // The name, its NUL and the NUL that ends the list fit into the buffer.
+                let Needed = ReturnBuffer.Length as usize + (*bip).DataLength as usize + 4;
+                if Needed > MAX_LIST_BYTES {
+                    Status = STATUS_INSUFFICIENT_RESOURCES;
+                    fail!();
+                }
 
             KeyName.Length = (*bip).DataLength as u16;
             KeyName.MaximumLength = KeyName.Length;
@@ -1074,15 +1098,13 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
             const DOSDEV_PREFIX: [u16; 4] = [0x5C, 0x3F, 0x3F, 0x5C];
             core::ptr::copy_nonoverlapping(DOSDEV_PREFIX.as_ptr(), KeyName.Buffer, 4);
 
-            if ReturnBuffer.Length as usize + KeyName.Length as usize + 2 > ReturnBuffer.MaximumLength as usize {
-                let NewMax = core::cmp::max(
-                    2 * ReturnBuffer.MaximumLength as usize,
-                    ReturnBuffer.Length as usize + KeyName.Length as usize + 4,
-                );
+                if Needed > ReturnBuffer.MaximumLength as usize {
+                    let NewMax = core::cmp::max(2 * ReturnBuffer.MaximumLength as usize, Needed)
+                        .min(MAX_LIST_BYTES);
                 let NewBuffer = ExAllocatePool(PagedPool, NewMax as _) as *mut u16;
                 if NewBuffer.is_null() {
                     Status = STATUS_INSUFFICIENT_RESOURCES;
-                    break;
+                        fail!();
                 }
 
                 if !ReturnBuffer.Buffer.is_null() {
@@ -1099,7 +1121,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
 
             Status = RtlAppendUnicodeStringToString(&mut ReturnBuffer, &KeyName);
             if Status < 0 {
-                break;
+                    fail!();
             }
 
             ReturnBuffer.Length += 2;
@@ -1136,25 +1158,17 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
         }
     }
 
-    if ReturnBuffer.Length >= ReturnBuffer.MaximumLength {
-        let NewBuffer = ExAllocatePool(PagedPool, (ReturnBuffer.MaximumLength as usize + 2) as _) as *mut u16;
-        if NewBuffer.is_null() {
+        // No interface: the list is only its final NUL.
+        if ReturnBuffer.Buffer.is_null() {
+            ReturnBuffer.Buffer = ExAllocatePool(PagedPool, 2) as *mut u16;
+            if ReturnBuffer.Buffer.is_null() {
             Status = STATUS_INSUFFICIENT_RESOURCES;
-        } else {
-            if !ReturnBuffer.Buffer.is_null() {
-                core::ptr::copy_nonoverlapping(
-                    ReturnBuffer.Buffer as *const u8,
-                    NewBuffer as *mut u8,
-                    ReturnBuffer.Length as usize,
-                );
-                ExFreePool(ReturnBuffer.Buffer as PVOID);
-            }
-            ReturnBuffer.Buffer = NewBuffer;
-            ReturnBuffer.MaximumLength += 2;
+                fail!();
         }
+            ReturnBuffer.MaximumLength = 2;
     }
 
-    if !ReturnBuffer.Buffer.is_null() {
+        // There is room for it: see `Needed`.
         *ReturnBuffer.Buffer.add((ReturnBuffer.Length / 2) as usize) = 0;
         *SymbolicLinkList = ReturnBuffer.Buffer;
         Status = STATUS_SUCCESS;
