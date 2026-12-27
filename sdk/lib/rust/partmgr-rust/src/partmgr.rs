@@ -378,10 +378,14 @@ pub unsafe extern "C" fn PartMgrUpdatePartitionDevices(
                 (*partExt).__bindgen_anon_1.Mbr.as_mut().PartitionType = (*partEntry).__bindgen_anon_1.Mbr.PartitionType;
                 (*partExt).__bindgen_anon_1.Mbr.as_mut().BootIndicator = (*partEntry).__bindgen_anon_1.Mbr.BootIndicator;
             } else {
-                (*partExt).__bindgen_anon_1.Gpt.as_mut().PartitionType = (*partEntry).__bindgen_anon_1.Gpt.PartitionType;
-                (*partExt).__bindgen_anon_1.Gpt.as_mut().PartitionId = (*partEntry).__bindgen_anon_1.Gpt.PartitionId;
-                (*partExt).__bindgen_anon_1.Gpt.as_mut().Attributes = (*partEntry).__bindgen_anon_1.Gpt.Attributes as u64;
-                (*partExt).__bindgen_anon_1.Gpt.as_mut().Name = (*partEntry).__bindgen_anon_1.Gpt.Name;
+                (*partExt).__bindgen_anon_1.Gpt.as_mut().PartitionType =
+                    (*partEntry).__bindgen_anon_1.Gpt.PartitionType;
+                (*partExt).__bindgen_anon_1.Gpt.as_mut().PartitionId =
+                    (*partEntry).__bindgen_anon_1.Gpt.PartitionId;
+                (*partExt).__bindgen_anon_1.Gpt.as_mut().Attributes =
+                    (*partEntry).__bindgen_anon_1.Gpt.Attributes as u64;
+                (*partExt).__bindgen_anon_1.Gpt.as_mut().Name =
+                    (*partEntry).__bindgen_anon_1.Gpt.Name;
             }
             (*partExt).OnDiskNumber = partNumber;
             (*partEntry).PartitionNumber = partNumber;
