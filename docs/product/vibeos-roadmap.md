@@ -1557,17 +1557,6 @@ Open items moved out of docs archived that day. None has an owner.
   don't change shared resource files; a build that must show such a change needs `VIBEOS_CELL_CACHE=0` and
   `--clean`.
 
-- **FDI's notification has another layout than Windows' on 64 bits (2026-12-26, rustconv-speedrun).**
-  `fdi.h` declares `FDINOTIFICATION` under `pshpack4`, and cabinet-rust follows it (`ec4f8a36b2a`).
-  Measured on amd64 with one program and each `cabinet.dll`: `pv` is at offset 32 in Windows 11's
-  (natural alignment) and at 28 in ours. So a 64-bit program built for Windows that unpacks through
-  FDI reads the wrong name and handle from ours; a test program built with mingw's header crashed.
-  arm64 is not measured. To do, after the Rust 1.100 bump, as one request: compare every other
-  structure under that `pshpack4` in `fdi.h` and `fci.h` with Windows; then change the headers,
-  cabinet-rust and its layout asserts, and every caller in the same commit (setupapi, msi, cabview,
-  rapps, and the generated types of advpack, urlmon and d3dxof), or our own DLLs disagree. The
-  `cabblock` payload finds `pv` by its value and accepts both layouts; make it use the header then.
-
 - **The arm64 kernel has no stack probe (2026-12-25, CRT; no failure known).** Its `__chkstk`
   (`ntoskrnl-rust/src/ke/arm64/kiinit.rs`) is an empty function, so a frame over a page is not touched
   page by page and can step over a guard page; two or three functions of the linked kernel call it, under Rust 1.92
