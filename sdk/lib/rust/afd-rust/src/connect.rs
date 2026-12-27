@@ -1,3 +1,4 @@
+use crate::lock::copy_to_caller;
 use crate::types::*;
 // The crate's own functions: the definition is the declaration.
 use crate::lock::LockRequest;
@@ -7,7 +8,6 @@ use ntkrnl_sys::constants::*;
 use ntkrnl_sys::driver_ddk::*;
 use ntkrnl_sys::ex::*;
 use ntkrnl_sys::mm::*;
-use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ddk::{IRP, KPROCESSOR_MODE, PDEVICE_OBJECT, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP};
 use ntkrnl_sys::inline::tier1::{IoGetCurrentIrpStackLocation, IoSetCancelRoutine};
 
@@ -47,13 +47,19 @@ pub unsafe extern "system" fn AfdGetConnectOptions(
         BufferSize = (*FCB).FilledConnectOptions;
     }
 
-    core::ptr::copy_nonoverlapping(
-        (*FCB).ConnectOptions as *const u8,
-        (*Irp).UserBuffer as *mut u8,
+    let Status = copy_to_caller(
+        Irp,
+        (*Irp).UserBuffer,
+        (*FCB).ConnectOptions as _,
         BufferSize as usize,
     );
 
-    UnlockAndMaybeComplete(FCB, STATUS_SUCCESS, Irp, BufferSize as UINT)
+    UnlockAndMaybeComplete(
+        FCB,
+        Status,
+        Irp,
+        if NT_SUCCESS(Status) { BufferSize } else { 0 },
+    )
 }
 
 #[no_mangle]
@@ -173,13 +179,19 @@ pub unsafe extern "system" fn AfdGetConnectData(
         BufferSize = (*FCB).FilledConnectData;
     }
 
-    core::ptr::copy_nonoverlapping(
-        (*FCB).ConnectData as *const u8,
-        (*Irp).UserBuffer as *mut u8,
+    let Status = copy_to_caller(
+        Irp,
+        (*Irp).UserBuffer,
+        (*FCB).ConnectData as _,
         BufferSize as usize,
     );
 
-    UnlockAndMaybeComplete(FCB, STATUS_SUCCESS, Irp, BufferSize as UINT)
+    UnlockAndMaybeComplete(
+        FCB,
+        Status,
+        Irp,
+        if NT_SUCCESS(Status) { BufferSize } else { 0 },
+    )
 }
 
 #[no_mangle]
@@ -876,11 +888,21 @@ pub unsafe extern "system" fn AfdStreamSocketSuperConnect(
             return UnlockAndMaybeComplete(FCB, STATUS_NO_MEMORY, Irp, 0);
         }
 
-        RtlCopyMemory(
+        if let Err(Status) = ntkrnl_sys::probe::safe_copy_from_user(
             (*FCB).OnConnectSendBuffer,
             (*Irp).UserBuffer,
             BufferSize as usize,
-        );
+            1,
+            (*Irp).RequestorMode,
+        ) {
+            ExFreePoolWithTag(
+                (*FCB).OnConnectSendBuffer as PVOID,
+                TAG_AFD_SUPER_CONNECT_BUFFER,
+            );
+            (*FCB).OnConnectSendBuffer = core::ptr::null_mut();
+            (*FCB).OnConnectSendBufferSize = 0;
+            return UnlockAndMaybeComplete(FCB, Status, Irp, 0);
+        }
     }
 
     if ((*FCB).Flags & AFD_ENDPOINT_CONNECTIONLESS) != 0 {

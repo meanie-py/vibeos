@@ -1,4 +1,5 @@
 use crate::glue::*;
+use crate::lock::copy_to_caller;
 use crate::types::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -320,12 +321,12 @@ pub unsafe extern "system" fn AfdGetPeerName(
 
     let Status: NTSTATUS;
     if (*IrpSp).Parameters.DeviceIoControl.OutputBufferLength >= TaLengthOfTransportAddress((*FCB).RemoteAddress) {
-        RtlCopyMemory(
+        Status = copy_to_caller(
+            Irp,
             (*Irp).UserBuffer,
-            (*FCB).RemoteAddress as *mut core::ffi::c_void,
+            (*FCB).RemoteAddress as _,
             TaLengthOfTransportAddress((*FCB).RemoteAddress) as usize,
         );
-        Status = STATUS_SUCCESS;
     } else {
         AFD_DbgPrint!(MIN_TRACE, b"Buffer too small\n\0".as_ptr() as PCHAR);
         Status = STATUS_BUFFER_TOO_SMALL;

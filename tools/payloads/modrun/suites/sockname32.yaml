@@ -1,0 +1,23 @@
+# No oracle: the lines of `states` are Windows 11's (build 26300), the same in 64 and 32 bits.
+# Which address a socket gives in each state.
+module: sockname32
+variants:
+  rust: '%SystemRoot%\bin\modrun\sockname32.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/sockname32-{arch}.exe', dest: bin/modrun/sockname32.exe}
+cases:
+  - id: states
+    arches: [amd64]
+    expect:
+      - 'tcp unbound: error 10022'
+      - 'tcp unbound peer: error 10057'
+      - 'tcp bound: 127.0.0.1 21071 (16 bytes)'
+      - 'tcp listening: 127.0.0.1 21071 (16 bytes)'
+      - 'tcp bound to any: 0.0.0.0 some (16 bytes)'
+      - 'tcp connected: 127.0.0.1 some (16 bytes)'
+      - 'tcp connected peer: 127.0.0.1 21071 (16 bytes)'
+      - 'tcp accepted: 127.0.0.1 21071 (16 bytes)'
+      - 'tcp accepted peer: 127.0.0.1 some (16 bytes)'
+      - 'udp unbound: error 10022'
+      - 'udp bound: 127.0.0.1 21072 (16 bytes)'
+      - 'probe done'
