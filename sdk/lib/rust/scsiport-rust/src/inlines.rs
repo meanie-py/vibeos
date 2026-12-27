@@ -61,7 +61,7 @@ unsafe fn KfRaiseIrql(NewIrql: KIRQL) -> KIRQL {
     let old: u64;
     core::arch::asm!("mov {}, cr8", out(reg) old, options(nomem, nostack));
     let new = NewIrql as u64;
-    core::arch::asm!("mov cr8, {}", in(reg) new, options(nomem, nostack));
+    core::arch::asm!("mov cr8, {}", in(reg) new, options(nostack));
     old as KIRQL
 }
 #[cfg(target_arch = "aarch64")]
@@ -82,7 +82,7 @@ pub unsafe fn KeLowerIrql(NewIrql: KIRQL) { KfLowerIrql(NewIrql) }
 #[inline(always)]
 pub unsafe fn KeLowerIrql(NewIrql: KIRQL) {
     let new = NewIrql as u64;
-    core::arch::asm!("mov cr8, {}", in(reg) new, options(nomem, nostack));
+    core::arch::asm!("mov cr8, {}", in(reg) new, options(nostack));
 }
 #[cfg(target_arch = "aarch64")]
 mod lower_irql { unsafe extern "C" { pub fn KeLowerIrql(NewIrql: super::KIRQL); } }

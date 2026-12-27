@@ -53,7 +53,7 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
         }
         #[cfg(target_arch = "aarch64")]
         unsafe {
-            core::arch::asm!("wfe", options(nomem, nostack));
+            core::arch::asm!("wfe", options(nostack));
         }
         #[cfg(not(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64")))]
         core::hint::spin_loop();

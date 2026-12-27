@@ -142,7 +142,7 @@ pub unsafe extern "C" fn Arm64LoaderFaultEntry() -> ! {
     crate::frldr::dbgcon_hex8(((esr >> 26) & 0x3F) as u32);
     crate::frldr::dbgcon_str(b"\r\n");
     loop {
-        core::arch::asm!("wfi", options(nomem, nostack));
+        core::arch::asm!("wfi", options(nostack));
     }
 }
 
