@@ -1,8 +1,9 @@
 # Rust 1.100 bump: plan
 
 **Status (2026-12-25): the trial is running; §2a has its results.** Owner of the bump: CRT.
-- **What stood in the way is gone:** the i386 kernel (`cf86ca76914`, 2026-12-24), and cut step 7,
-  the `-sse,-sse2` flag (branch `i386-sse2`, owner `research`), is in the trial.
+- **What stood in the way is gone:** the i386 kernel (`cf86ca76914`, 2026-12-24), and cut step 7:
+  no build passes `-sse,-sse2`, the nightly pin and the spec stubs' own target are gone (§3b item 7),
+  and i386 user mode builds the builtin `i686-pc-windows-gnu` with SSE2, on 1.92 too.
 - **What 1.92 can take already** is on branch `rust-1100-prep-2`: the lints that read symbol names,
   the readers of cargo's folders, and the bugs the trial found.
 - **Done when** the bump commit meets §5.
