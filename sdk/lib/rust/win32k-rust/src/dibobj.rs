@@ -831,7 +831,14 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
             break 'done;
         } else if bitmap_type == 0 {
             pbmci = Info as *mut BITMAPCOREINFO;
-            (*pbmci).bmciHeader.bcBitCount = BitsPerFormat((*psurf).SurfObj.iBitmapFormat) as WORD;
+            if bpp == 0 {
+                // The old header knows no 16 or 32 bits.
+                (*pbmci).bmciHeader.bcBitCount =
+                    match BitsPerFormat((*psurf).SurfObj.iBitmapFormat) as WORD {
+                        depth @ (1 | 4 | 8) => depth,
+                        _ => 24,
+                    };
+            }
             Info = DIB_ConvertBitmapInfo(pbmci as *const BITMAPINFO, Usage);
             if Info.is_null() {
                 ScanLines = 0;
@@ -907,14 +914,16 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                 break 'done;
             }
             1 | 4 | 8 => {
-                (*Info).bmiHeader.biClrUsed = 1u32 << bpp;
+                // The table has room for this many.
+                let table = 1u32 << bpp;
+                (*Info).bmiHeader.biClrUsed = table;
 
                 if !(*psurf).hSecure.is_null()
                     && BitsPerFormat((*psurf).SurfObj.iBitmapFormat) as WORD == bpp
                 {
                     if Usage == DIB_RGB_COLORS {
-                        let colors = core::cmp::min((*(*psurf).ppal).NumColors, 256);
-                        if colors != 256 {
+                        let colors = core::cmp::min((*(*psurf).ppal).NumColors, table);
+                        if colors != table {
                             (*Info).bmiHeader.biClrUsed = colors;
                         }
                         i = 0;
@@ -931,7 +940,7 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                     } else {
                         let words = rgbQuads as *mut WORD;
                         i = 0;
-                        while i < 256 {
+                        while u32::from(i) < table {
                             *words.add(i as usize) = i;
                             i += 1;
                         }
@@ -940,7 +949,7 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                     if Usage == DIB_PAL_COLORS {
                         let words = rgbQuads as *mut WORD;
                         i = 0;
-                        while i < 256 {
+                        while u32::from(i) < table {
                             *words.add(i as usize) = i;
                             i += 1;
                         }
@@ -954,7 +963,7 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                             break 'done;
                         }
                         i = 0;
-                        while (i as u32) < (*pDcPal).NumColors {
+                        while u32::from(i) < core::cmp::min((*pDcPal).NumColors, table) {
                             (*rgbQuads.add(i as usize)).rgbRed =
                                 (*(*pDcPal).IndexedColors.add(i as usize)).peRed;
                             (*rgbQuads.add(i as usize)).rgbGreen =
@@ -1276,7 +1285,8 @@ pub unsafe extern "system" fn NtGdiGetDIBitsInternal(
         cjMaxInfo = maxSize;
     }
 
-    cjAlloc = maxSize;
+    // The colours lie behind the header, whose size may be anything up to cjMaxInfo.
+    cjAlloc = maxSize + (256 * core::mem::size_of::<RGBQUAD>()) as UINT;
 
     pbmiSafe = ExAllocatePoolWithTag(PagedPool, cjAlloc as _, u32::from_le_bytes(*b"GBmi")) as PBITMAPINFO;
     if pbmiSafe.is_null() {
@@ -2072,6 +2082,7 @@ pub unsafe extern "system" fn NtGdiCreateDIBSection(
                 ) {
                     Status = STATUS_ACCESS_VIOLATION;
                 }
+                (*hdr).bmiHeader.biSize = biSize;
                 // The palette-dependent extent, computed from the kernel copy.
                 let full = if NT_SUCCESS(Status) {
                     DIB_BitmapInfoSize(hdr, Usage as u16)
@@ -2092,13 +2103,21 @@ pub unsafe extern "system" fn NtGdiCreateDIBSection(
                         if pbmiFull.is_null() {
                             Status = STATUS_INSUFFICIENT_RESOURCES;
                         } else {
+                            // The header is read once: only what follows it comes from the caller.
+                            let read = biSize as usize;
+                            core::ptr::copy_nonoverlapping(
+                                hdr as *const u8,
+                                pbmiFull as *mut u8,
+                                read,
+                            );
                             Status =
                                 SafeProbeForRead(bmi as *const core::ffi::c_void, full, 1);
                             if NT_SUCCESS(Status)
                                 && !crate::copy::capture_from_user(
-                                    pbmiFull as *mut core::ffi::c_void,
-                                    bmi as *const core::ffi::c_void,
-                                    full,
+                                    (pbmiFull as *mut u8).add(read) as *mut core::ffi::c_void,
+                                    (bmi as *const u8).wrapping_add(read)
+                                        as *const core::ffi::c_void,
+                                    full - read,
                                 )
                             {
                                 Status = STATUS_ACCESS_VIOLATION;
