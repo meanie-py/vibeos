@@ -1564,12 +1564,22 @@ fn cargo_check(
                 .map(|(_, r)| PathBuf::from(r.split(['#', '?']).next().unwrap_or(r)))
                 .or_else(|| registry_dir(&pkg))
                 .unwrap_or_default();
-            let output = Path::new(v["out_dir"].as_str().unwrap_or(""))
-                .parent()
-                .map(|p| p.join("output"));
-            let text = output
-                .and_then(|o| std::fs::read_to_string(o).ok())
-                .unwrap_or_default();
+            let unit = Path::new(v["out_dir"].as_str().unwrap_or("")).parent();
+            // What it printed: cargo 1.92 keeps that beside `out/` in `output`, 1.100 in `run/stdout`.
+            // Without it a result would be shared although nothing tells when it is out of date.
+            let text = unit
+                .and_then(|u| {
+                    ["output", "run/stdout"]
+                        .iter()
+                        .find_map(|o| std::fs::read(u.join(o)).ok())
+                })
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .ok_or_else(|| {
+                    format!(
+                        "scan_struct_vs_clang: no output of {pkg}'s build script beside {}",
+                        v["out_dir"]
+                    )
+                })?;
             let mut s = BuildScript {
                 pkg,
                 files: Vec::new(),
