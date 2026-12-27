@@ -4,7 +4,7 @@
 · written 2026-09-20 by the control plane · **owner: the user**
 
 **Status (2026-12-20):** in progress. The Tier-5 queue has landed, so condition (a) of the C baseline is met. No
-baseline tag exists yet. `ledger` and `advance` are built (2026-12-26). **Next:** `map.toml` and `baseline.toml` (§4 step 4), then the
+baseline tag exists yet. `ledger` and `advance` are built (2026-12-26). **Next:** `map.toml` (§4 step 4), then the
 tag. **Done when** the flipped C is deleted (§4 step 7).
 
 ## THE PLAN FROM HERE (2026-12-18): a C baseline, then sync by porting diffs
@@ -137,8 +137,9 @@ The four blockers, ranked:
 - The clones are 111M (ReactOS) and 129M (Wine) under `~/.cache/vibeos/upstream/`, and fetching both takes about 5 minutes.
 - `pending --stream wine --module dll/win32/riched20` reproduces the hand-found riched20 list: 8 commits to port into Rust, plus 3 test commits mapped to our winetests directory.
 - `pending --stream reactos --since 539b424a612` lists 49 commits, 36 of their paths owned by Rust (e.g. d352c31cca0's TIF_SYSTEMTHREAD in win32k csr/input/main/painting).
-- `ledger` takes several commits with one outcome. `advance --since <rev>` starts a cursor that isn't there yet; neither `ledger.toml` nor `baseline.toml` is in the repo so far.
-- Of the ReactOS changes from `539b424a612` to `bf0fd180e3f` (27 December), 104 need an entry before the cursor can move there.
+- `ledger` takes several commits with one outcome. `advance --since <rev>` starts a cursor that isn't there yet.
+- ReactOS stands at `bf0fd180e3f` since 2026-12-26: 104 entries in `tools/upstream/ledger.toml`, 26 ported, 44 pending, 34 declined ("nothing to port" is declined with that reason). `pending --stream reactos` lists what is owed. Wine has no cursor there yet.
+- Order for the pending ones: first where a program gets a wrong answer or a success that did nothing (cb948330c37 with 9d8020a9058, ae91d9b5eea, 733c7c79664, 35807b95fa1, and 1a3f374a7af, WMILIB, a piece of work of its own), then missing functions (273ecaea66b, 7ccaa2cc2fe, 830034cec88 with 8d56a2b5e41), then diskpart as one package on scratch disk images, then the rest.
 - `src/upstream_locate.rs` finds the Rust of a C file, from tools/upstream-c-map.toml, the cohab registry, the comments in the CMake files and the functions a file defines. It follows `add_subdirectory`, so a directory nobody adds is not `live`. Compared on 2026-12-26: of 2,694 C files that five builds compile, it calls 2,690 `live`; of the 3,714 in the registry, it answers for all but 44.
 - Next: freeze its answers into `map.toml` when the C baseline is tagged, then `oracle`.
 
@@ -423,8 +424,7 @@ is a lead.
     - Ported: 68f7531d27 (ATAPI/PCIIDEX): name buffers, PIO flag, 64-bit DMA flag, early exit on an
       empty AHCI port, device removal by identity. Also fixed here, still wrong upstream: removing
       the first device popped its own link, leaving the channel's list pointing at it.
-    - Nothing to port: a9f9b6b356 (our pool has no second check), c3f1155194 (NT6 export level
-      only), e5473c12b9 (our KiIpiHandlerAmd64 already lowers the IRQL before it returns).
+    - Nothing to port: a9f9b6b356 (our pool has no second check), e5473c12b9 (our KiIpiHandlerAmd64 already lowers the IRQL before it returns).
     - Ported: d23b007a88 (acledit BOOLEAN layout), 710bdd139a and ffc14c5149 (netsh).
     - Ported: 0336b34609 (SetupQueryInfVersionInformationA/W), 30b22592d2 (bn-BD keyboard layout).
     - Ported: 538afdde7f and 10f851ef8e (HAL APIC line vectors, self interrupts).
@@ -503,7 +503,9 @@ is a lead.
       the ACPI driver is meant for acpi_new. With it: HalConvertDeviceIdtToIrql and reporting
       every interrupt in HalpQueryResources. Read in outline only: e1774fe3d5 (legacy
       translators), which has the same consumer.
-    - Every commit in 539b424a612..d352c31cca0 has a verdict above; what is owed is named there.
+    - Not ported: c3f1155194. Windows 11 accepts CopyImage flag 0x10000
+      (`20261226-220529-AYznhq`), ours refuses it.
+    - `tools/upstream/ledger.toml` now has the outcome of every one of these.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
