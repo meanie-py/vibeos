@@ -2301,6 +2301,31 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   manual: "C 12 vs Rust 16 for a COM impl struct".
   **Owner:** none. **Plan:** this entry. **Next:** check how the MS SDK's `shlobj_core.h` orders its packing and includes. **Done when:** the includes sit outside the pack, a full gate passes and the two shell32 baseline rows are gone.
 
+- **A UEFI install lost what was in `C:\Users` (PROBABLY FIXED 2026-12-27; one of ten installs of
+  f17f859d192).** After the restart `C:\Users` pointed to a new, almost empty folder; the original
+  with Default and Public was still on the disk with no entry pointing to it, and
+  `LoadUserProfileW` failed (`20261227-103535-OKmE9M`). The logs of 182 older installs don't show
+  that error; their disks weren't checked. The likely cause was a gap in the cache: fastfat marks a
+  pinned folder entry dirty, looks for free clusters and only then writes the first cluster into the
+  entry. A flush in between wrote the old entry and cleaned the page, and the change stayed in memory
+  only. Now the unpin marks the page again (`cc-rust/src/pin.rs`). kmtest CcPinRead, test 7, is red
+  without that (`20261227-110522-G9bFYK`) and green with it (`20261227-111923-Skx5YM`, arm64 `20261227-115029-zTHl1T`). That proves
+  the gap, not that it was the cause in OKmE9M.
+  **Owner:** conformance. **Plan:** this entry. **Next:** check the disk of every install (each
+  folder's first cluster, `.` and `..`, clusters used twice, both copies of the FAT). **Done when:**
+  about 30 installs with the fix pass that check; one that fails it reopens the search.
+- **Two writes of one page of a file can be under way at the same time (OPEN, found 2026-12-27 by
+  reading; no failure seen).** `MmCheckDirtySegment` (`mm/section.rs`) unlocks the segment while it
+  writes. If the page is marked dirty again meanwhile, another flush starts a second write without
+  waiting for the first; if the older one reached the disk last, the change would be lost. The one
+  that ends first also takes the write mark away from the other. Simply waiting for the first write
+  can deadlock: the page-out sets the mark and then asks for the file's lock, which a flusher may
+  hold.
+  **Owner:** conformance. **Plan:** this entry. **Next:** a kmtest whose driver holds the first write
+  back, marks the page again and flushes from a second thread; then let a flush that finds a write
+  under way leave the page dirty, and make only the callers that promise data on disk wait, without
+  the file's lock. **Done when:** that test shows one write of a page at a time, and a flush returns
+  only after the last change is written.
 - **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
   2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
   first boot died at once: autochk exited 1, fastfat raised STATUS_FILE_CORRUPT_ERROR and smss's
@@ -3317,10 +3342,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
 - **A pin of more than 256 KB is cut short (OPEN, found by kmtest CcPinRead 2026-12-22).** `CcPinRead`
   returns success for a range longer than one cache view, but pins and marks dirty only the first
-  256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:662). Nobody has
+  256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:790). Nobody has
   checked whether a file system here asks for that much. **Owner:** none. **Plan:** this entry.
   **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
-  **Done when:** CcPinRead_drv.c:662 passes.
+  **Done when:** CcPinRead_drv.c:790 passes.
 
 - **An installed amd64 system runs without its paging file (OPEN, seen in a VM, 2026-12-25).** The
   registry asks for `C:\pagefile.sys 0 0` (sized by the system), and C: had 3.5 GB free. After a boot

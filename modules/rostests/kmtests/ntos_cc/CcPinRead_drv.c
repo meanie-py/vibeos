@@ -42,6 +42,10 @@ ULONG WriteLength;
 /* Test 7: the first value of the page in the last write, and the number of writes */
 static ULONG LastWritten;
 static LONG PageWrites;
+/* ...and a write that waits after it has taken the data */
+static BOOLEAN HoldWrite;
+static KEVENT WriteStarted;
+static KEVENT WriteMayEnd;
 
 NTSTATUS
 TestEntry(
@@ -418,13 +422,26 @@ FlushInAnotherThread(IN PVOID Context)
     KeSetEvent(&Flush->Done, IO_NO_INCREMENT, FALSE);
 }
 
+typedef enum _CHANGE_CASE
+{
+    ChangeThenUnpin,
+    ChangeThenUnpinRepinned,
+    /* Another owner of the same BCB unpins it before the flush */
+    ChangeByLastOwner,
+    /* The change comes while the page is being written */
+    ChangeDuringWrite,
+    ChangeCases
+} CHANGE_CASE;
+
 /* A page may be marked dirty first and changed afterwards, as long as it stays pinned.
  * A flush in between runs in a thread of its own: it may write the page at once, or wait
  * until the page is unpinned. Whichever it does, the change has to reach the file. */
 static
 VOID
-ChangeAfterSetDirty(BOOLEAN Repin)
+ChangeAfterSetDirty(CHANGE_CASE Case)
 {
+    PVOID OtherBcb;
+    BOOLEAN Repin = (Case == ChangeThenUnpinRepinned);
     BOOLEAN Ret;
     PULONG Buffer;
     PVOID Bcb;
@@ -434,15 +451,16 @@ ChangeAfterSetDirty(BOOLEAN Repin)
     IO_STATUS_BLOCK Iosb;
     LARGE_INTEGER Timeout;
     LONG WritesBefore;
-    ULONG First = Repin ? 0x33333333 : 0x11111111;
-    ULONG Second = Repin ? 0x44444444 : 0x22222222;
+    ULONG First = 0x11111111 * (2 * Case + 1);
+    ULONG Second = 0x11111111 * (2 * Case + 2);
+    ULONG PinFlags = PIN_WAIT | (Case == ChangeByLastOwner ? 0 : PIN_EXCLUSIVE);
 
     KeInitializeEvent(&Flush.Done, NotificationEvent, FALSE);
     Flush.Offset.QuadPart = 0;
 
     Ret = FALSE;
     KmtStartSeh();
-    Ret = CcPinRead(TestFileObject, &Flush.Offset, PAGE_SIZE, PIN_WAIT | PIN_EXCLUSIVE, &Bcb, (PVOID *)&Buffer);
+    Ret = CcPinRead(TestFileObject, &Flush.Offset, PAGE_SIZE, PinFlags, &Bcb, (PVOID *)&Buffer);
     KmtEndSeh(STATUS_SUCCESS);
     if (skip(Ret == TRUE, "CcPinRead failed\n"))
         return;
@@ -451,15 +469,35 @@ ChangeAfterSetDirty(BOOLEAN Repin)
     CcSetDirtyPinnedData(Bcb, NULL);
     if (Repin)
         CcRepinBcb(Bcb);
+    if (Case == ChangeByLastOwner)
+    {
+        Ret = FALSE;
+        KmtStartSeh();
+        Ret = CcPinRead(TestFileObject, &Flush.Offset, PAGE_SIZE, PIN_WAIT, &OtherBcb, (PVOID *)&Buffer);
+        KmtEndSeh(STATUS_SUCCESS);
+        if (!skip(Ret == TRUE, "CcPinRead failed\n"))
+        {
+            ok_eq_pointer(OtherBcb, Bcb);
+            CcUnpinData(OtherBcb);
+        }
+    }
+
+    KeInitializeEvent(&WriteStarted, NotificationEvent, FALSE);
+    KeInitializeEvent(&WriteMayEnd, NotificationEvent, FALSE);
+    HoldWrite = (Case == ChangeDuringWrite);
 
     Thread = KmtStartThread(FlushInAnotherThread, &Flush);
     Timeout.QuadPart = -2 * 1000 * 1000 * 10LL;
-    Status = KeWaitForSingleObject(&Flush.Done, Executive, KernelMode, FALSE, &Timeout);
+    Status = KeWaitForSingleObject(HoldWrite ? &WriteStarted : &Flush.Done,
+                                   Executive, KernelMode, FALSE, &Timeout);
     trace("Flush of a pinned page: %s, last written %08lx\n",
-          Status == STATUS_SUCCESS ? "done" : "waits for the pin", LastWritten);
+          Status != STATUS_SUCCESS ? "waits for the pin" : HoldWrite ? "is writing" : "done",
+          LastWritten);
 
     *Buffer = Second;
     CcUnpinData(Bcb);
+    HoldWrite = FALSE;
+    KeSetEvent(&WriteMayEnd, IO_NO_INCREMENT, FALSE);
     KmtFinishThread(Thread, NULL);
 
     if (Repin)
@@ -772,10 +810,12 @@ PerformTest(
                 }
                 else if (TestId == 7)
                 {
+                    CHANGE_CASE Case;
+
                     LastWritten = 0;
                     PageWrites = 0;
-                    ChangeAfterSetDirty(FALSE);
-                    ChangeAfterSetDirty(TRUE);
+                    for (Case = ChangeThenUnpin; Case < ChangeCases; Case++)
+                        ChangeAfterSetDirty(Case);
                 }
             }
         }
@@ -968,6 +1008,11 @@ TestIrpHandler(
             {
                 LastWritten = *(PULONG)Buffer;
                 InterlockedIncrement(&PageWrites);
+                if (HoldWrite)
+                {
+                    KeSetEvent(&WriteStarted, IO_NO_INCREMENT, FALSE);
+                    KeWaitForSingleObject(&WriteMayEnd, Executive, KernelMode, FALSE, NULL);
+                }
             }
         }
         else
