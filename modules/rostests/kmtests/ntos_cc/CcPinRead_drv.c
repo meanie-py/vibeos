@@ -39,6 +39,10 @@ static BOOLEAN TS = FALSE;
 LARGE_INTEGER WriteOffset;
 ULONG WriteLength;
 
+/* Test 7: the first value of the page in the last write, and the number of writes */
+static ULONG LastWritten;
+static LONG PageWrites;
+
 NTSTATUS
 TestEntry(
     _In_ PDRIVER_OBJECT DriverObject,
@@ -395,6 +399,92 @@ PinInAnotherThreadExclusive(IN PVOID Context)
     return;
 }
 
+typedef struct _FLUSH_CONTEXT
+{
+    KEVENT Done;
+    LARGE_INTEGER Offset;
+} FLUSH_CONTEXT, *PFLUSH_CONTEXT;
+
+static
+VOID
+NTAPI
+FlushInAnotherThread(IN PVOID Context)
+{
+    PFLUSH_CONTEXT Flush = Context;
+
+    FsRtlEnterFileSystem();
+    CcFlushCache(TestFileObject->SectionObjectPointer, &Flush->Offset, PAGE_SIZE, NULL);
+    FsRtlExitFileSystem();
+    KeSetEvent(&Flush->Done, IO_NO_INCREMENT, FALSE);
+}
+
+/* A page may be marked dirty first and changed afterwards, as long as it stays pinned.
+ * A flush in between runs in a thread of its own: it may write the page at once, or wait
+ * until the page is unpinned. Whichever it does, the change has to reach the file. */
+static
+VOID
+ChangeAfterSetDirty(BOOLEAN Repin)
+{
+    BOOLEAN Ret;
+    PULONG Buffer;
+    PVOID Bcb;
+    PKTHREAD Thread;
+    NTSTATUS Status;
+    FLUSH_CONTEXT Flush;
+    IO_STATUS_BLOCK Iosb;
+    LARGE_INTEGER Timeout;
+    LONG WritesBefore;
+    ULONG First = Repin ? 0x33333333 : 0x11111111;
+    ULONG Second = Repin ? 0x44444444 : 0x22222222;
+
+    KeInitializeEvent(&Flush.Done, NotificationEvent, FALSE);
+    Flush.Offset.QuadPart = 0;
+
+    Ret = FALSE;
+    KmtStartSeh();
+    Ret = CcPinRead(TestFileObject, &Flush.Offset, PAGE_SIZE, PIN_WAIT | PIN_EXCLUSIVE, &Bcb, (PVOID *)&Buffer);
+    KmtEndSeh(STATUS_SUCCESS);
+    if (skip(Ret == TRUE, "CcPinRead failed\n"))
+        return;
+
+    *Buffer = First;
+    CcSetDirtyPinnedData(Bcb, NULL);
+    if (Repin)
+        CcRepinBcb(Bcb);
+
+    Thread = KmtStartThread(FlushInAnotherThread, &Flush);
+    Timeout.QuadPart = -2 * 1000 * 1000 * 10LL;
+    Status = KeWaitForSingleObject(&Flush.Done, Executive, KernelMode, FALSE, &Timeout);
+    trace("Flush of a pinned page: %s, last written %08lx\n",
+          Status == STATUS_SUCCESS ? "done" : "waits for the pin", LastWritten);
+
+    *Buffer = Second;
+    CcUnpinData(Bcb);
+    KmtFinishThread(Thread, NULL);
+
+    if (Repin)
+    {
+        CcUnpinRepinnedBcb(Bcb, TRUE, &Iosb);
+        ok_eq_hex(Iosb.Status, STATUS_SUCCESS);
+    }
+    else
+    {
+        CcFlushCache(TestFileObject->SectionObjectPointer, &Flush.Offset, PAGE_SIZE, NULL);
+    }
+    ok_eq_hex(LastWritten, Second);
+
+    /* Nothing changed since: another pin and flush write nothing */
+    WritesBefore = PageWrites;
+    Ret = FALSE;
+    KmtStartSeh();
+    Ret = CcPinRead(TestFileObject, &Flush.Offset, PAGE_SIZE, PIN_WAIT, &Bcb, (PVOID *)&Buffer);
+    KmtEndSeh(STATUS_SUCCESS);
+    if (!skip(Ret == TRUE, "CcPinRead failed\n"))
+        CcUnpinData(Bcb);
+    CcFlushCache(TestFileObject->SectionObjectPointer, &Flush.Offset, PAGE_SIZE, NULL);
+    ok_eq_long(PageWrites, WritesBefore);
+}
+
 static
 VOID
 PerformTest(
@@ -429,7 +519,7 @@ PerformTest(
             TestFileObject->SectionObjectPointer = &Fcb->SectionObjectPointers;
 
             KmtStartSeh();
-            if (TestId < 6)
+            if (TestId != 6)
             {
                 CcInitializeCacheMap(TestFileObject, &FileSizes, PinAccess, &Callbacks, NULL);
             }
@@ -680,6 +770,13 @@ PerformTest(
                         CcUnpinData(Bcb);
                     }
                 }
+                else if (TestId == 7)
+                {
+                    LastWritten = 0;
+                    PageWrites = 0;
+                    ChangeAfterSetDirty(FALSE);
+                    ChangeAfterSetDirty(TRUE);
+                }
             }
         }
     }
@@ -837,7 +934,7 @@ TestIrpHandler(
         Offset = IoStack->Parameters.Write.ByteOffset;
         Length = IoStack->Parameters.Write.Length;
 
-        ok((TestTestId == 5) || (TestTestId == 6), "Unexpected test id: %d\n", TestTestId);
+        ok((TestTestId >= 5) && (TestTestId <= 7), "Unexpected test id: %d\n", TestTestId);
         ok_eq_pointer(DeviceObject, TestDeviceObject);
         ok_eq_pointer(IoStack->FileObject, TestFileObject);
 
@@ -861,6 +958,16 @@ TestIrpHandler(
             {
                 WriteOffset = Offset;
                 WriteLength = Length;
+            }
+        }
+        else if (TestTestId == 7)
+        {
+            Buffer = MapAndLockUserBuffer(Irp, Length);
+            ok(Buffer != NULL, "Null pointer!\n");
+            if (Buffer != NULL && Offset.QuadPart == 0)
+            {
+                LastWritten = *(PULONG)Buffer;
+                InterlockedIncrement(&PageWrites);
             }
         }
         else
