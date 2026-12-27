@@ -125,6 +125,72 @@ unsafe fn TranslateRects(RectEnum: *mut RECT_ENUM, Translate: *mut POINTL) {
     }
 }
 
+/// A pen's colour on a surface, and what the drawing mode makes of it.
+struct Ink {
+    pixel: ULONG,
+    /// Bit 2 * pen + destination is the result for a bit of the pen's and one of the surface's.
+    table: ULONG,
+    /// The bits of a pixel on this surface.
+    mask: ULONG,
+}
+
+impl Ink {
+    /// `mode` is one of the R2_ values, 1 to 16; anything else overwrites.
+    unsafe fn new(surface: *mut SURFOBJ, pixel: ULONG, mode: ULONG) -> Self {
+        let mask = match (*surface).iBitmapFormat {
+            BMF_1BPP => 1,
+            BMF_4BPP => 0xf,
+            BMF_8BPP => 0xff,
+            BMF_16BPP => 0xffff,
+            BMF_24BPP => 0xff_ffff,
+            _ => ULONG::MAX,
+        };
+        let table = match mode {
+            1..=16 => mode - 1,
+            _ => R2_COPYPEN - 1,
+        };
+        Ink { pixel, table, mask }
+    }
+
+    fn over(&self, dest: ULONG) -> ULONG {
+        let (pen, table) = (self.pixel, self.table);
+        let part = |bit: u32, bits: ULONG| if table >> bit & 1 != 0 { bits } else { 0 };
+        (part(0, !pen & !dest) | part(1, !pen & dest) | part(2, pen & !dest) | part(3, pen & dest))
+            & self.mask
+    }
+
+    /// The result, if it is the same on every pixel.
+    fn fixed(&self) -> Option<ULONG> {
+        let same = (self.table >> 1 ^ self.table) & 0b101 == 0;
+        same.then(|| self.over(0))
+    }
+
+    unsafe fn put(&self, surface: *mut SURFOBJ, x: LONG, y: LONG) {
+        let format = &DibFunctionsForBitmapFormat[(*surface).iBitmapFormat as usize];
+        let pixel = match self.fixed() {
+            Some(pixel) => pixel,
+            None => self.over((format.DIB_GetPixel)(surface, x, y)),
+        };
+        (format.DIB_PutPixel)(surface, x, y, pixel);
+    }
+
+    unsafe fn row(&self, surface: *mut SURFOBJ, left: LONG, right: LONG, y: LONG) {
+        let format = &DibFunctionsForBitmapFormat[(*surface).iBitmapFormat as usize];
+        match self.fixed() {
+            Some(pixel) => (format.DIB_HLine)(surface, left, right, y, pixel),
+            None => (left..right).for_each(|x| self.put(surface, x, y)),
+        }
+    }
+
+    unsafe fn column(&self, surface: *mut SURFOBJ, x: LONG, top: LONG, bottom: LONG) {
+        let format = &DibFunctionsForBitmapFormat[(*surface).iBitmapFormat as usize];
+        match self.fixed() {
+            Some(pixel) => (format.DIB_VLine)(surface, x, top, bottom, pixel),
+            None => (top..bottom).for_each(|y| self.put(surface, x, y)),
+        }
+    }
+}
+
 /// The error a line starts with, by whether its minor coordinate grows. Where the line runs exactly
 /// between two pixels it takes the one with the smaller coordinate, in every direction (measured on
 /// Windows 11).
@@ -196,6 +262,7 @@ unsafe fn nwtose_body(
     OutputObj: *mut SURFOBJ,
     Clip: *mut CLIPOBJ,
     pbo: *mut BRUSHOBJ,
+    ink: &Ink,
     mut x: LONG,
     mut y: LONG,
     deltax: LONG,
@@ -203,7 +270,6 @@ unsafe fn nwtose_body(
     Translate: *mut POINTL,
 ) {
     let mut RectEnum: RECT_ENUM = core::mem::zeroed();
-    let Pixel: ULONG = (*pbo).iSolidColor;
     let pebo: PEBRUSHOBJ = pbo as PEBRUSHOBJ;
     let pulStyles: *mut ULONG = (*brushbody((*pebo).pbrush)).pStyle;
     let cStyles: ULONG = (*brushbody((*pebo).pbrush)).dwStyleCount;
@@ -246,9 +312,7 @@ unsafe fn nwtose_body(
         }
         if ClipRect < RectEnum.arcl.as_mut_ptr().add(RectEnum.c as usize) {
             if ((*ClipRect).left <= x && (*ClipRect).top <= y) && ((iStyle & 1) == 0) {
-                (DibFunctionsForBitmapFormat[(*OutputObj).iBitmapFormat as usize].DIB_PutPixel)(
-                    OutputObj, x, y, Pixel,
-                );
+                ink.put(OutputObj, x, y);
             }
             if deltax < deltay {
                 y += 1;
@@ -278,38 +342,11 @@ unsafe fn nwtose_body(
     }
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn NWtoSE(
-    OutputObj: *mut SURFOBJ,
-    Clip: *mut CLIPOBJ,
-    pbo: *mut BRUSHOBJ,
-    x: LONG,
-    y: LONG,
-    deltax: LONG,
-    deltay: LONG,
-    Translate: *mut POINTL,
-) {
-    nwtose_body(OutputObj, Clip, pbo, x, y, deltax, deltay, Translate)
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe fn NWtoSE(
-    OutputObj: *mut SURFOBJ,
-    Clip: *mut CLIPOBJ,
-    pbo: *mut BRUSHOBJ,
-    x: LONG,
-    y: LONG,
-    deltax: LONG,
-    deltay: LONG,
-    Translate: *mut POINTL,
-) {
-    nwtose_body(OutputObj, Clip, pbo, x, y, deltax, deltay, Translate)
-}
-
 unsafe fn swtone_body(
     OutputObj: *mut SURFOBJ,
     Clip: *mut CLIPOBJ,
     pbo: *mut BRUSHOBJ,
+    ink: &Ink,
     mut x: LONG,
     mut y: LONG,
     deltax: LONG,
@@ -317,7 +354,6 @@ unsafe fn swtone_body(
     Translate: *mut POINTL,
 ) {
     let mut RectEnum: RECT_ENUM = core::mem::zeroed();
-    let Pixel: ULONG = (*pbo).iSolidColor;
     let pebo: PEBRUSHOBJ = pbo as PEBRUSHOBJ;
     let pulStyles: *mut ULONG = (*brushbody((*pebo).pbrush)).pStyle;
     let cStyles: ULONG = (*brushbody((*pebo).pbrush)).dwStyleCount;
@@ -360,9 +396,7 @@ unsafe fn swtone_body(
         }
         if ClipRect < RectEnum.arcl.as_mut_ptr().add(RectEnum.c as usize) {
             if ((*ClipRect).left <= x && y < (*ClipRect).bottom) && ((iStyle & 1) == 0) {
-                (DibFunctionsForBitmapFormat[(*OutputObj).iBitmapFormat as usize].DIB_PutPixel)(
-                    OutputObj, x, y, Pixel,
-                );
+                ink.put(OutputObj, x, y);
             }
             if deltax < deltay {
                 y -= 1;
@@ -392,38 +426,11 @@ unsafe fn swtone_body(
     }
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn SWtoNE(
-    OutputObj: *mut SURFOBJ,
-    Clip: *mut CLIPOBJ,
-    pbo: *mut BRUSHOBJ,
-    x: LONG,
-    y: LONG,
-    deltax: LONG,
-    deltay: LONG,
-    Translate: *mut POINTL,
-) {
-    swtone_body(OutputObj, Clip, pbo, x, y, deltax, deltay, Translate)
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe fn SWtoNE(
-    OutputObj: *mut SURFOBJ,
-    Clip: *mut CLIPOBJ,
-    pbo: *mut BRUSHOBJ,
-    x: LONG,
-    y: LONG,
-    deltax: LONG,
-    deltay: LONG,
-    Translate: *mut POINTL,
-) {
-    swtone_body(OutputObj, Clip, pbo, x, y, deltax, deltay, Translate)
-}
-
 unsafe fn netosw_body(
     OutputObj: *mut SURFOBJ,
     Clip: *mut CLIPOBJ,
     pbo: *mut BRUSHOBJ,
+    ink: &Ink,
     mut x: LONG,
     mut y: LONG,
     deltax: LONG,
@@ -431,7 +438,6 @@ unsafe fn netosw_body(
     Translate: *mut POINTL,
 ) {
     let mut RectEnum: RECT_ENUM = core::mem::zeroed();
-    let Pixel: ULONG = (*pbo).iSolidColor;
     let pebo: PEBRUSHOBJ = pbo as PEBRUSHOBJ;
     let pulStyles: *mut ULONG = (*brushbody((*pebo).pbrush)).pStyle;
     let cStyles: ULONG = (*brushbody((*pebo).pbrush)).dwStyleCount;
@@ -474,9 +480,7 @@ unsafe fn netosw_body(
         }
         if ClipRect < RectEnum.arcl.as_mut_ptr().add(RectEnum.c as usize) {
             if (x < (*ClipRect).right && (*ClipRect).top <= y) && ((iStyle & 1) == 0) {
-                (DibFunctionsForBitmapFormat[(*OutputObj).iBitmapFormat as usize].DIB_PutPixel)(
-                    OutputObj, x, y, Pixel,
-                );
+                ink.put(OutputObj, x, y);
             }
             if deltax < deltay {
                 y += 1;
@@ -506,38 +510,11 @@ unsafe fn netosw_body(
     }
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn NEtoSW(
-    OutputObj: *mut SURFOBJ,
-    Clip: *mut CLIPOBJ,
-    pbo: *mut BRUSHOBJ,
-    x: LONG,
-    y: LONG,
-    deltax: LONG,
-    deltay: LONG,
-    Translate: *mut POINTL,
-) {
-    netosw_body(OutputObj, Clip, pbo, x, y, deltax, deltay, Translate)
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe fn NEtoSW(
-    OutputObj: *mut SURFOBJ,
-    Clip: *mut CLIPOBJ,
-    pbo: *mut BRUSHOBJ,
-    x: LONG,
-    y: LONG,
-    deltax: LONG,
-    deltay: LONG,
-    Translate: *mut POINTL,
-) {
-    netosw_body(OutputObj, Clip, pbo, x, y, deltax, deltay, Translate)
-}
-
 unsafe fn setonw_body(
     OutputObj: *mut SURFOBJ,
     Clip: *mut CLIPOBJ,
     pbo: *mut BRUSHOBJ,
+    ink: &Ink,
     mut x: LONG,
     mut y: LONG,
     deltax: LONG,
@@ -545,7 +522,6 @@ unsafe fn setonw_body(
     Translate: *mut POINTL,
 ) {
     let mut RectEnum: RECT_ENUM = core::mem::zeroed();
-    let Pixel: ULONG = (*pbo).iSolidColor;
     let pebo: PEBRUSHOBJ = pbo as PEBRUSHOBJ;
     let pulStyles: *mut ULONG = (*brushbody((*pebo).pbrush)).pStyle;
     let cStyles: ULONG = (*brushbody((*pebo).pbrush)).dwStyleCount;
@@ -588,9 +564,7 @@ unsafe fn setonw_body(
         }
         if ClipRect < RectEnum.arcl.as_mut_ptr().add(RectEnum.c as usize) {
             if (x < (*ClipRect).right && y < (*ClipRect).bottom) && ((iStyle & 1) == 0) {
-                (DibFunctionsForBitmapFormat[(*OutputObj).iBitmapFormat as usize].DIB_PutPixel)(
-                    OutputObj, x, y, Pixel,
-                );
+                ink.put(OutputObj, x, y);
             }
             if deltax < deltay {
                 y -= 1;
@@ -620,34 +594,6 @@ unsafe fn setonw_body(
     }
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn SEtoNW(
-    OutputObj: *mut SURFOBJ,
-    Clip: *mut CLIPOBJ,
-    pbo: *mut BRUSHOBJ,
-    x: LONG,
-    y: LONG,
-    deltax: LONG,
-    deltay: LONG,
-    Translate: *mut POINTL,
-) {
-    setonw_body(OutputObj, Clip, pbo, x, y, deltax, deltay, Translate)
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe fn SEtoNW(
-    OutputObj: *mut SURFOBJ,
-    Clip: *mut CLIPOBJ,
-    pbo: *mut BRUSHOBJ,
-    x: LONG,
-    y: LONG,
-    deltax: LONG,
-    deltay: LONG,
-    Translate: *mut POINTL,
-) {
-    setonw_body(OutputObj, Clip, pbo, x, y, deltax, deltay, Translate)
-}
-
 // ---------------------------------------------------------------------------
 // EngLineTo — APIENTRY (= NTAPI = stdcall on i386, cdecl on amd64/arm64)
 // spec: `@ stdcall EngLineTo(ptr ptr ptr long long long long ptr long)`
@@ -662,9 +608,8 @@ unsafe fn eng_lineto_body(
     mut x2: LONG,
     mut y2: LONG,
     RectBounds: *mut RECTL,
-    _mix: MIX,
+    mix: MIX,
 ) -> BOOL {
-    let Pixel: ULONG = (*pbo).iSolidColor;
     let mut OutputObj: *mut SURFOBJ = core::ptr::null_mut();
     let mut DestRect: RECTL = core::mem::zeroed();
     let mut Translate: POINTL = core::mem::zeroed();
@@ -674,7 +619,9 @@ unsafe fn eng_lineto_body(
     let pebo: PEBRUSHOBJ = pbo as PEBRUSHOBJ;
     let cStyles: ULONG = (*brushbody((*pebo).pbrush)).dwStyleCount;
 
-    if x1 == x2 && y1 == y2 {
+    // The high byte of the mix is for a dashed line's gaps, which stay as they are.
+    let mode = mix & 0xff;
+    if (x1 == x2 && y1 == y2) || mode == R2_NOP {
         return 1;
     }
 
@@ -697,6 +644,7 @@ unsafe fn eng_lineto_body(
         return 0;
     }
 
+    let ink = Ink::new(OutputObj, (*pbo).iSolidColor, mode);
     if Clip.is_null() {
         Clip = EngCreateClip();
         pcoPriv = Clip;
@@ -755,12 +703,11 @@ unsafe fn eng_lineto_body(
                     && long_max(hx, RectEnum.arcl[i as usize].left + Translate.x)
                         < long_min(hx + deltax, RectEnum.arcl[i as usize].right + Translate.x)
                 {
-                    (DibFunctionsForBitmapFormat[(*OutputObj).iBitmapFormat as usize].DIB_HLine)(
+                    ink.row(
                         OutputObj,
                         long_max(hx, RectEnum.arcl[i as usize].left + Translate.x),
                         long_min(hx + deltax, RectEnum.arcl[i as usize].right + Translate.x),
                         y1,
-                        Pixel,
                     );
                 }
                 i += 1;
@@ -785,12 +732,11 @@ unsafe fn eng_lineto_body(
                     && RectEnum.arcl[i as usize].top + Translate.y <= vy + deltay
                     && vy < RectEnum.arcl[i as usize].bottom + Translate.y
                 {
-                    (DibFunctionsForBitmapFormat[(*OutputObj).iBitmapFormat as usize].DIB_VLine)(
+                    ink.column(
                         OutputObj,
                         x1,
                         long_max(vy, RectEnum.arcl[i as usize].top + Translate.y),
                         long_min(vy + deltay, RectEnum.arcl[i as usize].bottom + Translate.y),
-                        Pixel,
                     );
                 }
                 i += 1;
@@ -802,15 +748,55 @@ unsafe fn eng_lineto_body(
     } else {
         if 0 < xchange {
             if 0 < ychange {
-                NWtoSE(OutputObj, Clip, pbo, x, y, deltax, deltay, &mut Translate);
+                nwtose_body(
+                    OutputObj,
+                    Clip,
+                    pbo,
+                    &ink,
+                    x,
+                    y,
+                    deltax,
+                    deltay,
+                    &mut Translate,
+                );
             } else {
-                SWtoNE(OutputObj, Clip, pbo, x, y, deltax, deltay, &mut Translate);
+                swtone_body(
+                    OutputObj,
+                    Clip,
+                    pbo,
+                    &ink,
+                    x,
+                    y,
+                    deltax,
+                    deltay,
+                    &mut Translate,
+                );
             }
         } else {
             if 0 < ychange {
-                NEtoSW(OutputObj, Clip, pbo, x, y, deltax, deltay, &mut Translate);
+                netosw_body(
+                    OutputObj,
+                    Clip,
+                    pbo,
+                    &ink,
+                    x,
+                    y,
+                    deltax,
+                    deltay,
+                    &mut Translate,
+                );
             } else {
-                SEtoNW(OutputObj, Clip, pbo, x, y, deltax, deltay, &mut Translate);
+                setonw_body(
+                    OutputObj,
+                    Clip,
+                    pbo,
+                    &ink,
+                    x,
+                    y,
+                    deltax,
+                    deltay,
+                    &mut Translate,
+                );
             }
         }
     }
