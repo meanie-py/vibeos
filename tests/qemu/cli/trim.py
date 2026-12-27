@@ -91,6 +91,7 @@ class TrimPlan:
     idle_caches: int = 0
     # Those of `paths` that trim_apply looks up in cargo's register once more.
     unregistered: list[str] = field(default_factory=list)
+    older: list[str] = field(default_factory=list)  # an older cargo's; looked at again too
     kept_units: int = 0  # superseded twins kept because a live unit links them
 
     @property
@@ -107,6 +108,7 @@ def _plan(value: dict) -> TrimPlan:
         retired_dirs=value["retired_dirs"],
         idle_caches=value.get("idle_caches", 0),
         unregistered=value.get("unregistered", []),
+        older=value.get("older", []),
         kept_units=value.get("kept_units", 0),
     )
 
@@ -148,6 +150,7 @@ def apply(worktree: Path, plan: TrimPlan) -> tuple[int, int]:
         "retired_dirs": plan.retired_dirs,
         "idle_caches": plan.idle_caches,
         "unregistered": plan.unregistered,
+        "older": plan.older,
     }
     result = native.call("trim_apply", {"root": str(worktree), "plan": plan_json})
     for line in result["failures"]:

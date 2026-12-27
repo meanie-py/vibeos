@@ -580,10 +580,10 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     println!();
     for (wt, p) in &plans {
         if p["paths"].as_array().is_some_and(|a| !a.is_empty()) {
-            println!("  {}  {}  ({} superseded units, {} ad-hoc dirs, {} dead custom targets, {} retired layouts, {} idle caches, {} stale incremental, {} unregistered)",
+            println!("  {}  {}  ({} superseded units, {} ad-hoc dirs, {} dead custom targets, {} retired layouts, {} idle caches, {} stale incremental, {} unregistered, {} paths from an older cargo)",
                 fmt_size(total(p)), name(wt), n(p, "superseded_units"), n(p, "adhoc_dirs"), n(p, "dead_targets"),
                 n(p, "retired_dirs"), n(p, "idle_caches"), n(p, "stale_incremental"),
-                p["unregistered"].as_array().map_or(0, Vec::len));
+                p["unregistered"].as_array().map_or(0, Vec::len), p["older"].as_array().map_or(0, Vec::len));
         }
     }
     // The rustconv port staging root is shared by every lane, so it is outside any --only.
