@@ -1615,7 +1615,9 @@ Open items moved out of docs archived that day. None has an owner.
   upstream-sync).** `SetPrinter` answers ERROR_INVALID_FUNCTION without doing anything, and
   `AddPrinter` does the same (spoolsv-rust `printers.rs`, as in the C). `StartDocPrinter` fails
   with 3 (path not found) on the live CD. Its spool folder may simply not be writable there; an
-  installed system is unchecked. **Done when** a program adds a printer, changes it and prints a
+  installed system is unchecked. From a 32-bit program these have no test yet:
+  the job structures, PRINTER_INFO levels other than 2, SPLCLIENT_INFO_2, AddPort, ConfigurePort and
+  PrinterMessageBox (modrun suite `rpcifaces32` covers the rest). **Done when** a program adds a printer, changes it and prints a
   document on an installed system.
 - **netsh: what Windows 11 does and ours doesn't yet (OPEN, 2026-12-27, no owner).** Scripts, aliases
   and exit codes behave as on Windows (`20261227-050547-aflfFD`, `20261227-050858-3Jcslr`,
