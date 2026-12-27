@@ -1,7 +1,7 @@
 use crate::brushbody::pbrushbody;
 use crate::floatobj::*;
 use crate::rect::RECTL_vSetRect;
-use crate::shapedraw::{device_rect, paint, Shape};
+use crate::shapedraw::{device_rect, device_size, paint, Shape};
 use core::ffi::c_void;
 use ntkrnl_sys::base::STATUS_SUCCESS;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
@@ -1013,7 +1013,7 @@ unsafe fn IntRoundRect(
         return 1;
     }
 
-    let (w, h) = (xCurveDiameter, yCurveDiameter);
+    let (w, h) = device_size(dc, xCurveDiameter, yCurveDiameter);
     paint(
         dc,
         device_rect(dc, Left, Top, Right, Bottom),

@@ -71,6 +71,12 @@ pub(crate) unsafe fn device_points(dc: PDC, p: [(i32, i32); 2]) -> [(i32, i32); 
     points.map(|p| (p.x.saturating_add(origin.x), p.y.saturating_add(origin.y)))
 }
 
+/// A width and height in logical units, on the surface.
+pub(crate) unsafe fn device_size(dc: PDC, width: i32, height: i32) -> (i32, i32) {
+    let [a, b] = device_points(dc, [(0, 0), (width, height)]);
+    (b.0.saturating_sub(a.0), b.1.saturating_sub(a.1))
+}
+
 /// The pen as the shapes take it.
 unsafe fn shape_pen(pen: *const BrushBodyView) -> Pen {
     let style = (*pen).ulPenStyle & PS_STYLE_MASK;
