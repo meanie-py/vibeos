@@ -217,26 +217,35 @@ is a lead.
 > devaction.rs (NULL_TERMINATE | ALLOCATE_NULL_STRING). Worth reporting upstream; on a sync,
 > keep our fix if their C still has it.
 
-## RESUME HERE (2026-12-27, Sunday; several branches, all from 535 = `017c433b5d7`)
+## RESUME HERE (2026-12-27, Sunday; Rust 1.100, master `cbadcadd20a` = batch 537)
 
 **Order, agreed by the user (2026-12-26):** NLS, then the win32k shapes, then the upstream tool, then the
 ReactOS changes, then the fonts (groups 26 and 13), then Wine 12.0 once it is final, DLL by DLL, most
-used first. Rust 1.100 landed in 536 (`7df5166886d`). Stay on 535 until CRT's instructions for the
-switch arrive. From then on every code request is built and checked on the 1.100 master.
+used first. The wide lines come between the upstream tool and the ReactOS changes.
+
+**The switch to 1.100** happens in the worktree `vibeos-d3dx9` only, until merge-integrator allows a second
+one. The seeds for i386 (`20261227-080822-vuALAj`) and amd64 (`20261227-083916-lm2Nm1`) are good. arm64
+(`20261227-093417-xvX5Q7`) failed to link afd.sys because of a change on `ros-answers`; the fix is committed
+(`adaec4a2814`, on `ros-rest` `0b491e04271`) but not built. Next: ordinary builds of arm64, i386 and amd64,
+run ids to CRT, then a modrun image of plain master for merge-integrator (proof for `payload-cache-folder`).
+Check `~/vibeos-rust-staging/handoff/BUILD-HOLD` before any build.
 
 | branch | what | state |
 |---|---|---|
-| `gpt-partition-name` | partmgr copies a GPT partition's name as one name | accepted for the first batch after 1.100 |
-| `payload-cache-folder` | the winetest cache folder | same batch |
-| `after-1100` | NLS names, GetClipBox's test, RPC pointer sizes | build anew on the 1.100 master, one merge each |
-| `upstream-ledger` | `upstream ledger` and `advance`, the outcome of 104 changes, this document | check and check-tooling once more on the tip |
-| `shapes` | gdishapes-rust instead of drawing.rs; brush origins, transparent hatches, SetROP2 and fill modes for filled shapes | second request, after `after-1100`; measured against Windows 11 with the CD in `~/vibeos-rust-staging/upstream-sync/tools/cd/shapes` (`q/sha.sh`, `shapes/cmp.py`, `shapes/linecmp.py`); conflicts by hand with conformance's `gdi-group` in arc.rs and fillshap.rs, and its rounding of coordinates needs the mapping probe again |
-| `bad-close` | our own programs' double closes, the BADCLOSE=1 option | before the handle table fix; still to do: check once more, the 32-bit programs with BADCLOSE=1 |
-| `ros-ke-fixes` | handle table, device queue, timers, quantum | the timer and quantum commits go on top of smp-bringup's `dpc-small`; the handle table fix lands by itself after `bad-close` |
-| `ros-answers`, `ros-missing`, `ros-diskpart`, `ros-rest` | ReactOS changes | `ros-rest` contains the other three; still to do: one disk with GPT, the payloads of `ros-missing` once more, check, check-tooling, the unsafe rows |
+| `nls-1100` (`5b1c6830dbe`) | NLS names, GetClipBox's test, RPC pointer sizes; replaces `after-1100` | merged on the 1.100 master, one merge each, not built. Needs an amd64 image without the last merge (`e00bfbf6fde`) as "before", one with it, and an arm64 run |
+| `shapes` (`151157f978f`) | gdishapes-rust instead of drawing.rs; brush origins, hatches, drawing modes, wide pens, GM_ADVANCED | code done, tested on 1.92 only. Needs master merged, a clean amd64 image, an arm64 smoke, the i386 build, all probes again, and times: a 20-pixel round rectangle with a 5-wide pen below 200 microseconds in the guest. Whichever of this and conformance's `gdi-group` lands second reruns the mapping and polygon probes |
+| `upstream-ledger` | `upstream ledger` and `advance`, the outcome of 104 changes, this document | master merged; check and check-tooling on the tip |
+| wide lines | LineTo, polylines, polygon outlines and paths with the gdishapes pen | not started, own branch |
+| `bad-close` | our own programs' double closes, the BADCLOSE=1 option | before `handle-reuse`; still to do: check once more, the 32-bit programs with BADCLOSE=1 |
+| `ke-timers` (`927f0b5eabb`) | device queue, timers, quantum, on smp-bringup's `f7ed01f5520` (batch 538) | not built; the kernel test rows come from new runs with 1, 2 and 4 processors |
+| `handle-reuse` (`64ed12c8f58`) | the handle table fix | not built; by itself, after `bad-close` |
+| `ros-answers`, `ros-missing`, `ros-diskpart`, `ros-rest` | ReactOS changes | `ros-rest` contains the code of the other three. A disk converted to GPT boots, netsh is compared with Windows 11. Still to do: the payloads of `ros-missing` once more, check, check-tooling, the unsafe rows |
+
+`ros-ke-fixes` is replaced by `ke-timers` and `handle-reuse`.
 
 - **Tests to run and results so far:** `~/vibeos-rust-staging/upstream-sync/` (one file per topic;
-  `ros-tail-outcomes.md` has the outcome of each ReactOS change, `shapes/` the finished drawing code).
+  `ros-tail-outcomes.md` has the outcome of each ReactOS change; `shapes/`, `netsh/` and `gptdisk/` hold
+  the measurements, `tools/` the scripts and test CDs).
 - **After landing:** record the ReactOS changes with `tools/codegen upstream ledger <hash…> ported
   --stream reactos --commit <ours>`.
 - **Docs still owed,** one list: `~/vibeos-rust-staging/upstream-sync/small-doc-fixes.md`. It has the Norwegian
