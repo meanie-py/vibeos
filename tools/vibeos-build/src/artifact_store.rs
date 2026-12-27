@@ -2061,6 +2061,9 @@ impl Store {
     /// bound one by one, the three builds of a gate waited 24,700 times for each other
     /// (20261227-031739).
     pub fn bind_all(&self, lane: &str, rows: &[(&str, &str)], s: &Session) -> StoreResult<()> {
+        if rows.is_empty() {
+            return Ok(());
+        }
         struct Row<'a> {
             path: PathBuf,
             action: &'a str,
