@@ -49,6 +49,9 @@ tooling:
    plus `commit_end` / `dirty_end` if they changed under it. Media can lag HEAD, so
    commands that boot it (smoke, farm, stress, conformance) add `media_source`: the commit
    the media was built from, or `commit: null` and `why` when no build stamp vouches for it.
+   While a run works, its verdict is `RUNNING` with its pid. One ended by SIGTERM, Ctrl-C or
+   a hangup says `STOPPED`, with `signal` and `stopped_epoch`; after SIGKILL it keeps saying
+   `RUNNING` under a dead pid. Either way `incomplete` is true and nothing is proven.
 
 The CLI is also a *control plane*, not a reimplementation: the `debug` verbs
 **wrap the proven `qemu/*.sh` toolkit** rather than re-porting it. Use whichever
