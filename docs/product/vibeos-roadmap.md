@@ -2355,6 +2355,23 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
   **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
   thread flushes the file under PagingIoResource finishes, and the page is on the disk.
+- **A window activated from another thread gets the focus only later (OPEN, seen 2026-12-27 by
+  merge-integrator in 2 of 16 wow64-wine boots of batch 539, amd64, 2 CPUs; in none of 30 boots
+  before it, which is no proof that it is new).** `co_IntSetForegroundMessageQueue`
+  (`win32k-rust/src/focus.rs`) makes the other thread's queue foreground at once, but only posts the
+  activation (POSTEVENT_SAW), and the focus is set at the end of `co_IntSetActiveWindow` in that thread.
+  - **oleacc `main` main.c:1074** (`20261227-171436-ScHisY`): a second thread calls ShowWindow and
+    reads the focus right after. ShowWindow doesn't wait, so GetGUIThreadInfo(0) finds the new queue
+    without a focus. Clear from the code.
+  - **user32 `menu` menu.c:658** (`20261227-172801-JKsXIK`), TrackPopupMenu returns 0: LIKELY the same,
+    not shown. A deactivation posted earlier (POSTEVENT_DAW) would arrive in the menu loop,
+    `IntDeactivateWindow` sends WM_CANCELMODE to the capture window, and `MENU_EndMenu` ends the menu.
+    Which thread took the foreground is unknown.
+
+  **Owner:** conformance. **Plan:** this entry. **Next:** loop both tests on amd64 with 2 CPUs under
+  load; log who took the foreground when a menu is cancelled; measure on Windows 11 whether the focus is
+  always there when ShowWindow returns. **Done when:** the cause of the menu line is shown, and both
+  tests pass 200 rounds under load.
 - **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
   cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
   import` / `from macro_contract import` give 5 errors in check-tooling
