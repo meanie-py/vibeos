@@ -36,6 +36,36 @@ pub type PKSSTREAM_DATA = *mut KSSTREAM_DATA;
 
 
 
+/// Unmaps a stream request's buffers and frees what `AddMapping` allocated for it.
+unsafe fn free_stream_data(Irp: PIRP) {
+    let StreamData = (*Irp)
+        .Tail
+        .Overlay
+        .__bindgen_anon_1
+        .__bindgen_anon_1
+        .DriverContext[STREAM_DATA_OFFSET as usize] as PKSSTREAM_DATA;
+    let mut Mdl = (*Irp).MdlAddress;
+    for Index in 0..(*StreamData).StreamHeaderCount as usize {
+        MmUnmapLockedPages(*(*StreamData).Data.add(Index), Mdl);
+        Mdl = (*Mdl).Next;
+    }
+    FreeItem((*StreamData).Data.cast(), TAG_PORTCLASS);
+    if !(*StreamData).Tags.is_null() {
+        FreeItem((*StreamData).Tags.cast(), TAG_PORTCLASS);
+    }
+    FreeItem(StreamData.cast(), TAG_PORTCLASS);
+}
+
+/// The cancel routine of a queued stream request. With the status set beforehand, `KsCancelRoutine`
+/// only takes the request off its queue and releases the locks.
+unsafe extern "system" fn CancelStreamIrp(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) {
+    (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
+    KsCancelRoutine(DeviceObject, Irp);
+    free_stream_data(Irp);
+    (*Irp).IoStatus.Information = 0;
+    IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);
+}
+
 unsafe extern "C" fn RemoveHeadList_IRP(QueueHead: PLIST_ENTRY) -> PIRP {
     let mut Irp: PIRP;
     let mut CurEntry: PLIST_ENTRY;
@@ -206,7 +236,7 @@ impl CIrpQueue {
         if (*this_).m_TagSupportEnabled != 0 {
             // allocate array for storing the pointers of the data */
             (*StreamData).Tags = AllocateItem(NonPagedPool, (core::mem::size_of::<KSSTREAM_TAG>() * (StreamPageCount) as usize) as SIZE_T, TAG_PORTCLASS) as PKSSTREAM_TAG;
-            if (*StreamData).Data.is_null() {
+            if (*StreamData).Tags.is_null() {
                 // out of memory
                 FreeItem(((*StreamData).Data).cast(), TAG_PORTCLASS);
                 FreeItem((StreamData).cast(), TAG_PORTCLASS);
@@ -256,7 +286,13 @@ impl CIrpQueue {
         IoMarkIrpPending(Irp);
 
         // add irp to cancelable queue
-        KsAddIrpToCancelableQueue(core::ptr::addr_of_mut!((*this_).m_IrpList), core::ptr::addr_of_mut!((*this_).m_IrpListLock), Irp, KsListEntryTail, None);
+        KsAddIrpToCancelableQueue(
+            core::ptr::addr_of_mut!((*this_).m_IrpList),
+            core::ptr::addr_of_mut!((*this_).m_IrpListLock),
+            Irp,
+            KsListEntryTail,
+            Some(CancelStreamIrp),
+        );
 
         // done
         return STATUS_SUCCESS;
@@ -275,6 +311,7 @@ impl CIrpQueue {
                 Offset = (*this_).m_CurrentOffset;
             } else {
                 // irp has been cancelled
+                free_stream_data((*this_).m_Irp);
                 (*(*this_).m_Irp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
                 IoCompleteRequest((*this_).m_Irp, (IO_NO_INCREMENT as i8));
                 Irp = core::ptr::null_mut();
@@ -335,8 +372,6 @@ impl CIrpQueue {
         let mut StreamData: *mut KSSTREAM_DATA;
         let mut Size: ULONG;
         let mut IoStack: PIO_STACK_LOCATION;
-        let mut Index: ULONG;
-        let mut Mdl: PMDL;
 
         // sanity check
 
@@ -396,7 +431,7 @@ impl CIrpQueue {
                     core::ptr::addr_of_mut!((*this_).m_IrpListLock),
                     (*this_).m_Irp,
                     KsListEntryTail,
-                    None,
+                    Some(CancelStreamIrp),
                 );
 
                 // clear current irp
@@ -409,24 +444,7 @@ impl CIrpQueue {
                 return;
             }
 
-            Mdl = (*(*this_).m_Irp).MdlAddress;
-            Index = 0;
-            while Index < (*StreamData).StreamHeaderCount {
-                MmUnmapLockedPages(*(*StreamData).Data.add(Index as usize), Mdl);
-                Mdl = (*Mdl).Next;
-                Index += 1;
-            }
-
-            // free stream data array
-            FreeItem(((*StreamData).Data).cast(), TAG_PORTCLASS);
-
-            if (*this_).m_TagSupportEnabled != 0 {
-                // free tag array
-                FreeItem(((*StreamData).Tags).cast(), TAG_PORTCLASS);
-            }
-
-            // free stream data
-            FreeItem((StreamData).cast(), TAG_PORTCLASS);
+            free_stream_data((*this_).m_Irp);
 
             // get io stack
             IoStack = IoGetCurrentIrpStackLocation((*this_).m_Irp);
@@ -523,7 +541,13 @@ impl CIrpQueue {
         // is there an active irp
         if !(*this_).m_Irp.is_null() {
             // re-insert it to cancelable queue
-            KsAddIrpToCancelableQueue(core::ptr::addr_of_mut!((*this_).m_IrpList), core::ptr::addr_of_mut!((*this_).m_IrpListLock), (*this_).m_Irp, KsListEntryTail, None);
+            KsAddIrpToCancelableQueue(
+                core::ptr::addr_of_mut!((*this_).m_IrpList),
+                core::ptr::addr_of_mut!((*this_).m_IrpListLock),
+                (*this_).m_Irp,
+                KsListEntryTail,
+                Some(CancelStreamIrp),
+            );
             //set it to zero
             (*this_).m_Irp = core::ptr::null_mut();
         }
@@ -716,7 +740,7 @@ impl CIrpQueue {
                     core::ptr::addr_of_mut!((*this_).m_IrpListLock),
                     Irp,
                     KsListEntryTail,
-                    None,
+                    Some(CancelStreamIrp),
                 );
 
                 // done
