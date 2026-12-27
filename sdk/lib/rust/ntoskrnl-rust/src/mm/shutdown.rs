@@ -4,16 +4,9 @@ use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ob::*;
 
 use ntkrnl_sys::ddk::{
-    _LARGE_INTEGER,
-    _MMPAGING_FILE,
-    MmCheckDirtySegment,
-    MmDereferenceSegment,
-    MmGetLRUFirstUserPage,
-    MmGetLRUNextUserPage,
-    MmGetSectionAssociation,
+    KeDelayExecutionThread, MmCheckDirtySegment, MmDereferenceSegment, MmGetLRUFirstUserPage,
+    MmGetLRUNextUserPage, MmGetSectionAssociation, ZwClose, _LARGE_INTEGER, _MMPAGING_FILE,
     PMM_SECTION_SEGMENT,
-    ZwClose,
-    KeDelayExecutionThread,
 };
 
 use super::section::IS_WRITE_SSE;
