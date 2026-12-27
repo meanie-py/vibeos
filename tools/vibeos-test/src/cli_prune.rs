@@ -753,7 +753,12 @@ fn lock_targets(f: &Fleet, only: &[String]) -> Result<Vec<PathBuf>> {
 fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String]) -> Result<u8> {
     use crate::share_blocks as sb;
     let all = f.git_worktrees()?;
-    let trees = Fleet::select(all.clone(), only, exclude)?;
+    let never = never_shared();
+    if let Some(n) = only.iter().find(|n| never.contains(&n.as_str())) {
+        return Err(refused(format!("{n} is never shared: it stands in tools/vibeos-test/src/share_never.txt")));
+    }
+    let mut trees = Fleet::select(all.clone(), only, exclude)?;
+    trees.retain(|w| !never.contains(&name(w).as_str()));
     let skip: Vec<PathBuf> = all.iter().filter(|w| !trees.contains(w)).cloned().collect();
     let mut roots = trees.clone();
     if only.is_empty() {
@@ -769,6 +774,9 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String])
     // `--new` goes on where the last whole round began; without one it is a whole round itself.
     let stamp = runs.join("share-blocks.last");
     let left_out: Vec<String> = skip.iter().map(|w| name(w)).collect();
+    // Blocks that these use as well don't become free. Trees that are never shared aren't even
+    // looked at, and with --only looking at all the others would take longer than the round.
+    let beside: Vec<PathBuf> = if only.is_empty() { skip.iter().filter(|w| !never.contains(&name(w).as_str())).cloned().collect() } else { vec![] };
     let since = if new { last_round(&read(&stamp).unwrap_or_default(), &left_out) } else { None };
     if new {
         match since {
@@ -786,7 +794,7 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String])
     }
     let at = if apply { list_of_this_run(&runs)? } else { runs.join("share-blocks.jsonl") };
     let mut log = std::io::BufWriter::new(std::fs::File::create(&at)?);
-    let r = sb::run(&roots, sb::Options { skip: &skip, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log), memory: Some((&runs.join("share-blocks.hashes"), !only.is_empty() || since.is_some())), since })?;
+    let r = sb::run(&roots, sb::Options { skip: &skip, beside: &beside, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log), memory: Some((&runs.join("share-blocks.hashes"), !only.is_empty() || since.is_some())), since })?;
     std::io::Write::flush(&mut log)?;
     println!("\n  file size              files   would share       freed");
     for (i, c) in r.classes.iter().enumerate().filter(|(_, c)| c.files > 0) {
@@ -801,6 +809,9 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String])
     places.sort_by_key(|(_, b)| std::cmp::Reverse(**b));
     for (place, bytes) in places {
         println!("  {place:<24}{:>12}", fmt_size(*bytes).trim());
+    }
+    if beside.len() < skip.len() {
+        println!("\n  may be less: files of {} that already share blocks with these weren't looked at", if only.is_empty() { never.join(" and ") } else { "the other worktrees, the seeds and the store".into() });
     }
     println!("\n  total {}; those files lie in {} pieces, {} once shared", fmt_size(r.total()).trim(), r.pieces.0, r.pieces.1);
     println!("  compared {} of files with a twin and {} without; read {} of it, the rest was known from an earlier run",
@@ -833,6 +844,10 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String])
         println!("  this round, also in {}:\n  {line}", history.display());
     }
     Ok(u8::from(!r.wrong.is_empty()))
+}
+/// Worktrees that `--share` leaves out whatever it is told.
+fn never_shared() -> Vec<&'static str> {
+    include_str!("share_never.txt").lines().map(|l| l.split('#').next().unwrap_or("").trim()).filter(|l| !l.is_empty()).collect()
 }
 /// Each sharing run keeps its list, to show afterwards which files it touched; the next one
 /// used to overwrite it. The four newest stay.
@@ -868,17 +883,15 @@ fn share_brake(runs: PathBuf, hold: PathBuf) -> impl Fn() -> Option<String> {
         let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
         load.split(' ').next().and_then(|l| l.parse::<f64>().ok()).is_some_and(|l| l > 2.0 * cpus)
     };
+    let stop = share_stop(runs, hold);
     let looked = std::cell::Cell::new(None::<Instant>);
     move || {
         loop {
             // Looking for a gate lists every run folder.
             if looked.get().is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
                 looked.set(Some(Instant::now()));
-                if hold.exists() {
-                    return Some("the integrator holds all builds (BUILD-HOLD)".into());
-                }
-                if let Some(gate) = crate::store_gc::running_gate(&runs) {
-                    return Some(format!("a gate or a landing is running ({gate})"));
+                if let Some(why) = stop() {
+                    return Some(why);
                 }
             }
             if !busy() {
@@ -886,6 +899,15 @@ fn share_brake(runs: PathBuf, hold: PathBuf) -> impl Fn() -> Option<String> {
             }
             std::thread::sleep(Duration::from_secs(5));
         }
+    }
+}
+/// What a sharing round makes way for, also when it starts in the middle of one.
+fn share_stop(runs: PathBuf, hold: PathBuf) -> impl Fn() -> Option<String> {
+    move || {
+        if hold.exists() {
+            return Some("the integrator holds all builds (BUILD-HOLD)".into());
+        }
+        crate::store_gc::running(&runs, &["gate", "land", "install-smoke"]).map(|run| format!("a gate, an install smoke or a landing is running ({run})"))
     }
 }
 /// The worktrees, seeds, store and run folders, for `disk-status --map`.
@@ -1177,6 +1199,35 @@ mod tests {
         let hold = t.path().join("BUILD-HOLD");
         std::fs::write(&hold, "").unwrap();
         assert!(share_brake(t.path().to_owned(), hold)().unwrap().contains("BUILD-HOLD"));
+    }
+    #[test]
+    fn a_round_that_is_going_stops_for_a_hold_a_gate_an_install_smoke_and_a_landing() {
+        let t = tempfile::tempdir().unwrap();
+        let hold = t.path().join("BUILD-HOLD");
+        let me = std::process::id();
+        let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
+        let start: u64 = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19).unwrap().parse().unwrap();
+        for what in ["hold", "gate", "install-smoke", "land"] {
+            let brake = share_stop(t.path().to_owned(), hold.clone());
+            assert_eq!(brake(), None, "{what}: nothing is going on yet");
+            let run = t.path().join(format!("1-a-{what}-x"));
+            if what == "hold" {
+                std::fs::write(&hold, "").unwrap();
+            } else {
+                std::fs::create_dir(&run).unwrap();
+                let summary = json!({"command": what, "verdict": "RUNNING", "pid": me, "pid_start_ticks": start});
+                std::fs::write(run.join("summary.json"), summary.to_string()).unwrap();
+            }
+            let why = brake().expect(what);
+            assert!(why.contains(if what == "hold" { "BUILD-HOLD" } else { what }), "{why}");
+            let _ = std::fs::remove_file(&hold);
+            let _ = std::fs::remove_dir_all(&run);
+            assert_eq!(brake(), None, "{what}: over");
+        }
+    }
+    #[test]
+    fn some_trees_are_never_shared() {
+        assert_eq!(never_shared(), ["vibeos-gicv3", "vibeos-unsafe"]);
     }
     #[test]
     fn each_sharing_run_keeps_its_list() {

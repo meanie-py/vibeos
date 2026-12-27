@@ -410,6 +410,9 @@ fn share(from: &File, to: &File, size: u64) -> std::io::Result<u64> {
 pub struct Options<'a> {
     /// Folders to leave out, with all they hold.
     pub skip: &'a [PathBuf],
+    /// Folders whose files stay as they are, but whose blocks count: one that a file in there uses
+    /// too doesn't become free. Without them 12.5 of 167 GiB were counted that stayed (2026-12-26).
+    pub beside: &'a [PathBuf],
     /// Smaller files are left out.
     pub min: u64,
     pub threads: usize,
@@ -431,6 +434,7 @@ pub struct Options<'a> {
 pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     let Options {
         skip,
+        beside,
         min,
         threads,
         apply,
@@ -491,6 +495,20 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     for (_, users) in &mut places {
         users.sort_by_cached_key(|i| path(&twins[*i]));
     }
+    // Places that a file beside ours uses. The block map says "shared", but not with whom.
+    let (their_dirs, theirs) = walk(beside, &[], min, threads);
+    let ours: HashMap<&(u64, Layout), usize> = places.iter().enumerate().map(|(n, (place, _))| (place, n)).collect();
+    let taken: std::collections::HashSet<usize> = each(threads, theirs.len(), |i| {
+        let f = &theirs[i];
+        if sizes.get(&f.size).is_none_or(|n| *n < 2) {
+            return None;
+        }
+        let (map, _) = layout(&File::open(their_dirs[f.dir as usize].join(&*f.name)).ok()?)?;
+        ours.get(&&(f.size, map)).copied()
+    })
+    .into_iter()
+    .collect();
+    drop(ours);
     r.maps_s = t.elapsed().as_secs_f64();
 
     let t = Instant::now();
@@ -539,9 +557,10 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         r.read_matched += size * group.len() as u64;
         // A place that one of our files uses, and some file that is not among ours: the store's,
         // or another worktree's. Taking ours off it frees nothing. Where two of ours lie together
-        // with an outsider, the block map does not tell: that place counts as ours alone.
+        // with an outsider, the block map does not tell: only the files `beside` ours do.
         let outside = |p: usize| match places[p].1[..] {
             [only] => shared[&only],
+            [first, ..] if taken.contains(&p) => shared[&first],
             _ => 0,
         };
         // Kept: such a place, since only the others' blocks become free (two worktrees gave
@@ -670,6 +689,7 @@ mod tests {
         let go = |skip: &[PathBuf], min, apply| {
             let o = Options {
                 skip,
+                beside: &[],
                 min,
                 threads: 2,
                 apply: if apply { Some(&|| None) } else { None },
@@ -682,6 +702,7 @@ mod tests {
         let mut log = vec![];
         let o = Options {
             skip: &[],
+            beside: &[],
             min: 1000,
             threads: 2,
             apply: None,
@@ -767,6 +788,7 @@ mod tests {
         let all = |dir: &Path, apply: &dyn Fn() -> Option<String>| {
             let o = Options {
                 skip: &[],
+                beside: &[],
                 min: 1,
                 threads: 1,
                 apply: Some(apply),
@@ -839,6 +861,47 @@ mod tests {
     }
 
     #[test]
+    fn a_block_that_a_left_out_tree_uses_too_does_not_count_as_freed() {
+        let t = tempfile::tempdir().unwrap();
+        let at = |n: &str| t.path().join(n);
+        let bytes: Vec<u8> = (0..300_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        // Two places, each used by two of our files and one in a tree that is left out.
+        for n in ["a/1", "a/2", "out/a", "b/1", "b/2", "out/b"] {
+            write(&at(n), &bytes);
+        }
+        for (from, to) in [
+            ("out/a", "a/1"),
+            ("out/a", "a/2"),
+            ("out/b", "b/1"),
+            ("out/b", "b/2"),
+        ] {
+            let (from, to) = (File::open(at(from)).unwrap(), File::open(at(to)).unwrap());
+            if share(&from, &to, 300_000).is_err() {
+                eprintln!("no shared blocks on {}: nothing tested", t.path().display());
+                return;
+            }
+        }
+        let count = |beside: &[PathBuf]| {
+            let o = Options {
+                skip: &[],
+                beside,
+                min: 1,
+                threads: 2,
+                apply: None,
+                log: None,
+                memory: None,
+                since: None,
+            };
+            run(&[at("a"), at("b")], o).unwrap().total()
+        };
+        assert!(count(&[]) >= 300_000, "the block map alone doesn't tell");
+        assert_eq!(count(&[at("out")]), 0);
+        std::fs::remove_file(at("out/b")).unwrap();
+        assert!(count(&[at("out")]) >= 300_000, "now that place becomes free");
+        assert!(at("out/a").exists() && at_disk(&at("out/a")) == at_disk(&at("a/1")));
+    }
+
+    #[test]
     fn the_next_run_reads_only_what_changed_and_a_wrong_memory_harms_nothing() {
         let t = tempfile::tempdir().unwrap();
         let (dir, at) = (t.path().join("files"), t.path().join("hashes"));
@@ -851,6 +914,7 @@ mod tests {
         let go = |apply: Option<&dyn Fn() -> Option<String>>, keep_rest| {
             let o = Options {
                 skip: &[],
+                beside: &[],
                 min: 1,
                 threads: 2,
                 apply,
@@ -927,7 +991,7 @@ mod tests {
         let last = ["a1", "a2", "b1", "b2"].map(changed).into_iter().max().unwrap();
         let round = |since| {
             let mut log = vec![];
-            let o = Options { skip: &[], min: 1, threads: 1, apply: None, log: Some(&mut log), memory: None, since: Some(since) };
+            let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: None, log: Some(&mut log), memory: None, since: Some(since) };
             let r = run(&[t.path().to_owned()], o).unwrap();
             (r.read, String::from_utf8(log).unwrap())
         };
@@ -951,7 +1015,7 @@ mod tests {
         // Sharing leaves ctime alone, so a round does not make its own files new, and the next one
         // can start where this one began: nothing written meanwhile is missed.
         let before = ["a1", "a2", "b1", "b2", "b3"].map(changed);
-        let o = Options { skip: &[], min: 1, threads: 1, apply: Some(&|| None), log: None, memory: None, since: None };
+        let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: Some(&|| None), log: None, memory: None, since: None };
         let r = run(&[t.path().to_owned()], o).unwrap();
         if r.shared == 0 {
             eprintln!("no shared blocks on {}: ctime after sharing not tested", t.path().display());
@@ -1040,6 +1104,7 @@ mod tests {
         );
         let options = |apply| Options {
             skip: &[],
+            beside: &[],
             min: 1,
             threads: 2,
             memory: None,

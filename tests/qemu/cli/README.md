@@ -1096,8 +1096,9 @@ owner; the kill switch still stops it. Dry-run unless `--apply`.
 then on, across the worktrees, the seeds and the artifact store (two trees: 17.8 GiB in 71 s,
 2026-12-25). It finds them by content, and the kernel compares them again itself (FIDEDUPERANGE)
 while it holds both, so a file being written is left alone; contents, dates and permissions stay,
-and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refuses to start and stops while a gate or a landing runs, and waits while the load is
-above 2 per CPU. It prints the worktrees it leaves out, the savings by file size and place, and
+and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refuses to start and
+stops while a gate, an install smoke or a landing runs, and waits while the load is above 2 per CPU.
+The trees in `tools/vibeos-test/src/share_never.txt` are always left out. It prints the worktrees it leaves out, the savings by file size and place, and
 writes every group of identical files to `/tmp/vibeos-cli/share-blocks.jsonl`. `--only` and
 `--exclude` work as for `--trim`; with `--only`, the seeds and the store are left out too.
 `--share --new` takes only groups with a file that changed since the last whole round began, which
