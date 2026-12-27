@@ -65,10 +65,10 @@ mod tests {
     use super::*;
 
     const PREFERRED: u32 = 0x7c06_0000;
-    const SLOT: u32 = 0x204c;
+    const SLOT_RVA: u32 = 0x204c;
     const TARGET: u32 = 0x0038_0000;
 
-    /// A mapped DLL whose second relocation block has an entry for `SLOT`.
+    /// A mapped DLL whose second relocation block has an entry for `SLOT_RVA`.
     fn dll() -> Vec<u8> {
         let mut image = vec![0u8; 0x4000];
         let mut put = |at: usize, bytes: &[u8]| image[at..at + bytes.len()].copy_from_slice(bytes);
@@ -95,14 +95,14 @@ mod tests {
     #[test]
     fn a_moved_dll_ends_with_the_target_in_its_slot() {
         for base in [0x0099_0000u32, 0x7c1e_0000] {
-            let value = value_before_relocation(&dll(), SLOT, base, true, TARGET);
+            let value = value_before_relocation(&dll(), SLOT_RVA, base, true, TARGET);
             assert_eq!(relocated(value, base), TARGET, "{base:#x}");
         }
     }
 
     #[test]
     fn a_dll_at_its_base_gets_the_target_itself() {
-        assert_eq!(value_before_relocation(&dll(), SLOT, PREFERRED, false, TARGET), TARGET);
+        assert_eq!(value_before_relocation(&dll(), SLOT_RVA, PREFERRED, false, TARGET), TARGET);
     }
 
     #[test]
@@ -114,7 +114,7 @@ mod tests {
         program[0x80 + 23] = 0;
         let mut no_directory = dll();
         no_directory[0x80 + 160..0x80 + 168].fill(0);
-        for (image, slot) in [(stripped, SLOT), (program, SLOT), (no_directory, SLOT), (dll(), SLOT + 4)] {
+        for (image, slot) in [(stripped, SLOT_RVA), (program, SLOT_RVA), (no_directory, SLOT_RVA), (dll(), SLOT_RVA + 4)] {
             assert_eq!(value_before_relocation(&image, slot, base, true, TARGET), TARGET);
         }
     }
@@ -126,7 +126,7 @@ mod tests {
         let mut beyond = dll();
         beyond[0x80 + 160..0x80 + 164].copy_from_slice(&0xffff_fff0u32.to_le_bytes());
         for image in [empty_block, beyond, vec![0; 16], Vec::new()] {
-            assert_eq!(value_before_relocation(&image, SLOT, 0x0099_0000, true, TARGET), TARGET);
+            assert_eq!(value_before_relocation(&image, SLOT_RVA, 0x0099_0000, true, TARGET), TARGET);
         }
     }
 }
