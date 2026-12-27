@@ -136,13 +136,8 @@ pub(crate) unsafe fn paint(dc: PDC, r: Rect, shape: Shape) -> BOOL {
     ret
 }
 
-/// Draws the shape with the DC's brush and pen. The DC is prepared for a blit.
-pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
-    let surface = (*dc).dclevel.pSurface;
-    if surface.is_null() {
-        EngSetLastError(ERROR_INTERNAL_ERROR);
-        return 0;
-    }
+/// The DC's SetROP2 mode, and nothing between the lines of a hatch if the background is transparent.
+pub(crate) unsafe fn shape_rop4(dc: PDC) -> ROP4 {
     let attr = (*dc).pdcattr;
     let front = (*attr).jROP2 as MIX;
     let back = if (*attr).jBkMode as u32 == OPAQUE {
@@ -150,7 +145,18 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
     } else {
         R2_NOP
     };
-    let mix = front | back << 8;
+    mix_to_rop4(front | back << 8)
+}
+
+/// Draws the shape with the DC's brush and pen. The DC is prepared for a blit.
+pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
+    let surface = (*dc).dclevel.pSurface;
+    if surface.is_null() {
+        EngSetLastError(ERROR_INTERNAL_ERROR);
+        return 0;
+    }
+    let front = (*(*dc).pdcattr).jROP2 as MIX;
+    let rop = shape_rop4(dc);
     let clip = addr_of_mut!((*dc).co) as *mut CLIPOBJ;
     let rows = (*clip).rclBounds.top..(*clip).rclBounds.bottom;
 
@@ -171,7 +177,7 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
         clip,
         brush,
         origin,
-        rop: mix_to_rop4(mix),
+        rop,
         waiting: core::mem::zeroed(),
         ok: true,
     };
@@ -231,7 +237,7 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
                         to.0,
                         to.1,
                         addr_of_mut!(bounds),
-                        mix,
+                        front | front << 8,
                     ) != 0
                 };
                 if a.kind == ArcKind::Pie {

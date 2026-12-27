@@ -1,7 +1,9 @@
 use crate::brushbody::pbrushbody;
 use crate::floatobj::*;
 use crate::rect::RECTL_vSetRect;
-use crate::shapedraw::{device_rect, device_size, paint, Shape};
+use crate::paint::mix_to_rop4;
+use crate::polyfill::fill_polygon;
+use crate::shapedraw::{device_rect, device_size, paint, shape_rop4, Shape};
 use core::ffi::c_void;
 use ntkrnl_sys::base::STATUS_SUCCESS;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
@@ -38,9 +40,6 @@ fn NT_SUCCESS(status: NTSTATUS) -> bool { status >= 0 }
 // ROP2_TO_MIX(Rop2) = ((Rop2)<<8)|(Rop2)  [inteng.h]
 #[inline(always)]
 fn ROP2_TO_MIX(rop2: u32) -> u32 { (rop2 << 8) | rop2 }
-// ROP4_FROM_INDEX(i) = (i) | ((i) << 8)  [inteng.h]
-#[inline(always)]
-fn ROP4_FROM_INDEX(index: u32) -> u32 { index | (index << 8) }
 // BRUSH_ShareLockBrush / BRUSH_ShareUnlockBrush (brush.h macros).
 #[inline(always)]
 unsafe fn BRUSH_ShareLockBrush(hbrush: HBRUSH) -> PBRUSH {
@@ -188,15 +187,16 @@ unsafe extern "fastcall" fn IntGdiPolygon(
 
     if (*pbrushbody(pbrFill)).flAttrs & BR_IS_NULL == 0 {
         BrushOrigin = (*dc).ptlFillOrigin;
-        ret = IntFillPolygon(
+        ret = BOOL::from(fill_polygon(
             dc,
             psurf,
             core::ptr::addr_of_mut!((*dc).eboFill.BrushObject),
-            Points as *mut POINTL,
+            Points,
             Count,
             DestRect,
             core::ptr::addr_of_mut!(BrushOrigin),
-        );
+            shape_rop4(dc),
+        ));
     }
 
     if (*pbrushbody(pbrLine)).flAttrs & BR_IS_NULL == 0 {
@@ -327,15 +327,16 @@ unsafe extern "C" fn IntGdiPolygon(
 
     if (*pbrushbody(pbrFill)).flAttrs & BR_IS_NULL == 0 {
         BrushOrigin = (*dc).ptlFillOrigin;
-        ret = IntFillPolygon(
+        ret = BOOL::from(fill_polygon(
             dc,
             psurf,
             core::ptr::addr_of_mut!((*dc).eboFill.BrushObject),
-            Points as *mut POINTL,
+            Points,
             Count,
             DestRect,
             core::ptr::addr_of_mut!(BrushOrigin),
-        );
+            shape_rop4(dc),
+        ));
     }
 
     if (*pbrushbody(pbrLine)).flAttrs & BR_IS_NULL == 0 {
@@ -845,6 +846,12 @@ unsafe fn IntRectangle_impl(
     if !pbrFill.is_null() {
         if ((*pbrushbody(pbrFill)).flAttrs & BR_IS_NULL) == 0 {
             BrushOrigin = (*dc).ptlFillOrigin;
+            // Windows 11: a mode that doesn't use the brush covers the whole rectangle, also with a
+            // transparent hatch. The other shapes leave the space between the lines alone.
+            let rop = match (*pdcattr).jROP2 as u32 {
+                R2_BLACK | R2_NOT | R2_WHITE => mix_to_rop4(ROP2_TO_MIX((*pdcattr).jROP2 as u32)),
+                _ => shape_rop4(dc),
+            };
             ret = IntEngBitBlt(
                 &mut (*psurf).SurfObj,
                 core::ptr::null_mut(),
@@ -856,7 +863,7 @@ unsafe fn IntRectangle_impl(
                 core::ptr::null_mut(),
                 &mut (*dc).eboFill.BrushObject,
                 &mut BrushOrigin,
-                ROP4_FROM_INDEX(R3_OPINDEX_PATCOPY),
+                rop,
             );
         }
     }

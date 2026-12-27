@@ -9,10 +9,11 @@ extern "C" {
 fn abs(x: i32) -> i32 { x.abs() }
 #[inline(always)]
 fn max(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
+
+// ---- file-scope preamble (translated) ----
 #[inline(always)]
 fn ROP4_FROM_INDEX(index: u32) -> u32 { index | (index << 8) }
 
-// ---- file-scope preamble (translated) ----
 pub const FILL_EDGE_ALLOC_TAG: u32 = 0x45465044;
 
 #[repr(C)]
@@ -627,9 +628,8 @@ pub unsafe extern "system" fn FillPolygon(
     return 1;
 }
 
-#[cfg(target_arch = "x86")]
-#[no_mangle]
-pub unsafe extern "fastcall" fn IntFillPolygon(
+/// Fills with the given mix. The brush covers the runs between the edges of each scan line.
+pub(crate) unsafe fn fill_polygon(
     dc: PDC,
     psurf: *mut SURFACE,
     BrushObj: *mut BRUSHOBJ,
@@ -637,6 +637,7 @@ pub unsafe extern "fastcall" fn IntFillPolygon(
     Count: i32,
     DestRect: RECTL,
     BrushOrigin: *mut POINTL,
+    rop: ROP4,
 ) -> u8 {
 
     let mut list: *mut FILL_EDGE_LIST = core::ptr::null_mut();
@@ -684,7 +685,7 @@ pub unsafe extern "fastcall" fn IntFillPolygon(
                     core::ptr::null_mut(),
                     BrushObj,
                     BrushOrigin,
-                    ROP4_FROM_INDEX(R3_OPINDEX_PATCOPY),
+                    rop,
                 );
             }
 
@@ -700,9 +701,9 @@ pub unsafe extern "fastcall" fn IntFillPolygon(
     1u8
 }
 
-#[cfg(not(target_arch = "x86"))]
+fastcall_fn! {
 #[no_mangle]
-pub unsafe extern "C" fn IntFillPolygon(
+pub unsafe fn IntFillPolygon(
     dc: PDC,
     psurf: *mut SURFACE,
     BrushObj: *mut BRUSHOBJ,
@@ -711,66 +712,9 @@ pub unsafe extern "C" fn IntFillPolygon(
     DestRect: RECTL,
     BrushOrigin: *mut POINTL,
 ) -> u8 {
-
-    let mut list: *mut FILL_EDGE_LIST = core::ptr::null_mut();
-    let mut ActiveHead: *mut FILL_EDGE = core::ptr::null_mut();
-    let mut pLeft: *mut FILL_EDGE;
-    let mut pRight: *mut FILL_EDGE;
-    let mut ScanLine: i32;
-
-    list = POLYGONFILL_MakeEdgeList(Points, Count);
-    if list.is_null() {
-        return 0u8;
-    }
-
-    ScanLine = DestRect.top;
-    while ScanLine < DestRect.bottom {
-        POLYGONFILL_BuildActiveList(ScanLine, list, &mut ActiveHead);
-
-        if ActiveHead.is_null() {
-            POLYGONFILL_DestroyEdgeList(list);
-            return 0u8;
-        }
-
-        pLeft = ActiveHead;
-        pRight = (*pLeft).pNext;
-
-        while !pRight.is_null() {
-            let x1 = (*pLeft).XIntercept[0];
-            let x2 = (*pRight).XIntercept[1];
-
-            if x2 > x1 {
-                let mut LineRect: RECTL = core::mem::zeroed();
-                LineRect.top = ScanLine;
-                LineRect.bottom = ScanLine + 1;
-                LineRect.left = x1;
-                LineRect.right = x2;
-
-                IntEngBitBlt(
-                    &mut (*psurf).SurfObj,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    core::ptr::addr_of!((*dc).co) as *mut CLIPOBJ,
-                    core::ptr::null_mut(),
-                    &mut LineRect,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    BrushObj,
-                    BrushOrigin,
-                    ROP4_FROM_INDEX(R3_OPINDEX_PATCOPY),
-                );
-            }
-
-            pLeft = (*pRight).pNext;
-            pRight = if !pLeft.is_null() { (*pLeft).pNext } else { core::ptr::null_mut() };
-        }
-
-        ScanLine += 1;
-    }
-
-    POLYGONFILL_DestroyEdgeList(list);
-
-    1u8
+    let rop = ROP4_FROM_INDEX(R3_OPINDEX_PATCOPY);
+    fill_polygon(dc, psurf, BrushObj, Points, Count, DestRect, BrushOrigin, rop)
+}
 }
 
 
