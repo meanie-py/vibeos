@@ -676,13 +676,21 @@ fn update(run: &mut Run, a: &Value) {
     }
 }
 
+/// The store this gate's builds use, which is the one to collect after it.
+fn store_of(env: &Environment, args: &Value) -> PathBuf {
+    match args["artifact_store"].as_str().filter(|s| !s.is_empty()) {
+        Some(named) => PathBuf::from(named),
+        None => cli_build_entry::default_store(&json!({"env": env, "home": env.get("HOME")})),
+    }
+}
+
 /// `vibeos-cli gate`.
 pub fn gate(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     let raw = args["arches"].as_str().unwrap_or("");
     let label = crate::gate_run::arches(raw)?.join("+");
     let run = Run::new("gate", &label)?;
     let run_dir = run.dir.clone();
-    let store = cli_build_entry::default_store(&json!({"env": env, "home": env.get("HOME")}));
+    let store = store_of(env, args);
     let (tx, rx) = mpsc::channel();
     let mut env = env.clone();
     env.remove(warmth::GATE_TREE);
@@ -779,6 +787,15 @@ fn stale_hooks(repo: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_store_named_on_the_command_line_is_the_one_collected_after_the_gate() {
+        let env = Environment::from([("HOME".into(), "/h".into()), ("VIBEOS_ARTIFACT_STORE_ROOT".into(), "/env".into())]);
+        assert_eq!(store_of(&env, &json!({"artifact_store": "/named"})), Path::new("/named"));
+        assert_eq!(store_of(&env, &json!({"artifact_store": null})), Path::new("/env"));
+        let home = Environment::from([("HOME".into(), "/h".into())]);
+        assert_eq!(store_of(&home, &json!({})), Path::new("/h/vibeos-artifact-store"));
+    }
 
     #[test]
     fn hooks_that_are_missing_or_old_are_named() {
