@@ -226,6 +226,7 @@ fn wait_for_store(store: &Path) -> Result<()> {
 /// Only the cells whose output dirs `files`, laid out as `to` will be, holds: a publisher leaves
 /// some out of its snapshot, and one counted all the same would fail every seed from it.
 /// `before_first` runs once, before the first is moved in, and not at all if none has to be.
+/// Returns the consumers whose references `to` now shares.
 ///
 /// Not a Store method because artifact_store.rs is part of the artifact identity: a change
 /// there rebuilds every cell in every lane.
@@ -236,16 +237,16 @@ fn share_archives(
     files: &Path,
     arch: &str,
     before_first: impl FnOnce() -> Result<()>,
-) -> Result<usize> {
+) -> Result<BTreeSet<String>> {
     use vibeos_build::artifact_store as st;
     if !store.join("v1").is_dir() {
-        return Ok(0);
+        return Ok(BTreeSet::new());
     }
     let said = |e: st::StoreError| format!("artifact store: {e}");
     let store = st::Store::new(store).map_err(said)?;
     let (from, to) = (from.display().to_string(), to.display().to_string());
     let cell = format!("/cell-link-v1-{arch}-");
-    let (mut bound, mut moves) = (0, vec![]);
+    let (mut bound, mut moves) = (BTreeSet::new(), vec![]);
     for r in store.list_refs(&from).map_err(said)? {
         let field = |k: &str| r[k].as_str().ok_or(format!("a store reference has no {k}"));
         let (consumer, action) = (field("consumer")?, field("action_key")?);
@@ -255,7 +256,7 @@ fn share_archives(
         if !consumer.contains(&cell) || !alive(&r)? || !alive(&there)? {
             continue;
         }
-        bound += 1;
+        bound.insert(consumer.to_owned());
         let path = store.ref_path(&to, consumer).map_err(said)?;
         let mut mine = r.clone();
         mine["lane"] = json!(to);
@@ -309,6 +310,59 @@ fn share_archives(
         }
     }
     done
+}
+
+/// Remove the references lane `of` holds for `arch` cells that are not in `keep`. Returns how many.
+///
+/// A snapshot's lane keeps its name from landing to landing, and `share_archives` only adds. One
+/// from an earlier snapshot whose output dir is still copied, though the publisher holds no
+/// reference for it, was counted by every seed and not by the publisher: 13 such made all
+/// lanes refuse 536's i386 snapshot (2026-12-27). They also kept archives nobody needs.
+/// `before_first` runs once, before the first goes, and not at all if none has to.
+///
+/// Not `Store::release_ref`, which locks and syncs for each: this does so per batch. In place of
+/// the consumer's lock that takes, the caller holds the seed's lock exclusively, so no lane is
+/// seeding from this snapshot and nobody else binds in its name.
+fn drop_other_refs(
+    store: &Path,
+    of: &Path,
+    arch: &str,
+    keep: &BTreeSet<String>,
+    before_first: impl FnOnce() -> Result<()>,
+) -> Result<usize> {
+    use vibeos_build::artifact_store as st;
+    if !store.join("v1").is_dir() {
+        return Ok(0);
+    }
+    let said = |e: st::StoreError| format!("artifact store: {e}");
+    let store = st::Store::new(store).map_err(said)?;
+    let of = of.display().to_string();
+    let cell = format!("/cell-link-v1-{arch}-");
+    let mut gone = vec![];
+    // Only this lane's own: `list_refs` compares the whole name.
+    for r in store.list_refs(&of).map_err(said)? {
+        let consumer = r["consumer"]
+            .as_str()
+            .ok_or("a store reference has no consumer")?;
+        if consumer.contains(&cell) && !keep.contains(consumer) {
+            gone.push(store.ref_path(&of, consumer).map_err(said)?);
+        }
+    }
+    if gone.is_empty() {
+        return Ok(0);
+    }
+    before_first()?;
+    for batch in gone.chunks(REF_BATCH) {
+        let _gc = store.gc_lock().map_err(said)?;
+        for path in batch {
+            match fs::remove_file(path) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {} // a collection was first
+                r => at(path, r)?,
+            }
+        }
+        st::fsync_dir(&store.base.join("refs")).map_err(said)?;
+    }
+    Ok(gone.len())
 }
 
 /// Whether an action and all it depends on are in the store with every output. The caller
@@ -557,11 +611,14 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     steps.did("drop fingerprints");
     wait_for_store(store)?;
     steps.did("wait for the store's lock");
-    let archives = share_archives(store, repo, &live, &new, arch, withdraw)?;
+    let shared = share_archives(store, repo, &live, &new, arch, withdraw)?;
     steps.did("store references");
+    // Withdraws the snapshot too: if nothing was new above, it still stands.
+    let refs_dropped = drop_other_refs(store, &live, arch, &shared, withdraw)?;
+    steps.did("drop old references");
     let mut record = json!({
         "schema": SCHEMA, "arch": arch, "commit": commit, "toolchain": toolchain(repo)?,
-        "worktree": repo, "trees": trees, "archives": archives,
+        "worktree": repo, "trees": trees, "archives": shared.len(), "old_references_dropped": refs_dropped,
         "livecd_sha256": built["boot_media_sha"],
         "untracked_glob_inputs": untracked_glob_inputs(repo, arch)?,
         "fingerprint_dirs_dropped": fingerprints_dropped,
@@ -609,7 +666,13 @@ pub fn publish_landed(repo: &Path, arch: &str, gated: bool, root: &Path, store: 
                 ),
             )
         }
-        Ok(r) => ("ok", format!("published {} for build --seed; seconds: {}", r["commit"], r["seconds"])),
+        Ok(r) => (
+            "ok",
+            format!(
+                "published {} for build --seed; {} old store references removed; seconds: {}",
+                r["commit"], r["old_references_dropped"], r["seconds"]
+            ),
+        ),
         Err(e) if !gated => ("skip", format!("no gate, so the last snapshot stays: {e}")),
         Err(e) => ("warn", format!("landed, but new worktrees still get the last snapshot: {e}")),
     };
@@ -795,7 +858,7 @@ fn provision_then(
         steps.did("name this worktree");
         wait_for_store(store)?;
         steps.did("wait for the store's lock");
-        let archives = share_archives(store, &seed, repo, repo, arch, || Ok(()))?;
+        let archives = share_archives(store, &seed, repo, repo, arch, || Ok(()))?.len();
         if json!(archives) != record["archives"] {
             return Err(format!("the snapshot has {} store archives, but only {archives} are still there", record["archives"]));
         }
@@ -1562,7 +1625,12 @@ mod tests {
             calls.set(calls.get() + 1);
             Ok(())
         };
-        assert_eq!(share_archives(&at, &a, &b, &a, "i386", count).unwrap(), n);
+        assert_eq!(
+            share_archives(&at, &a, &b, &a, "i386", count)
+                .unwrap()
+                .len(),
+            n
+        );
         assert_eq!(calls.get(), 1);
         let refs = store.list_refs(&lane).unwrap();
         assert_eq!(refs.len(), n);
@@ -1575,9 +1643,69 @@ mod tests {
         assert_eq!(fs::metadata(&moved).unwrap().modified().unwrap(), before);
         assert_eq!(fs::read(&moved).unwrap().len(), bytes.len());
         // Nothing to change: nothing is withdrawn, and no temporary file stays.
-        assert_eq!(share_archives(&at, &a, &b, &a, "i386", count).unwrap(), n);
+        assert_eq!(
+            share_archives(&at, &a, &b, &a, "i386", count)
+                .unwrap()
+                .len(),
+            n
+        );
         assert_eq!(calls.get(), 1);
         assert!(fs::read_dir(at.join("v1/refs")).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with('.')));
+    }
+
+    #[test]
+    fn a_publish_removes_the_references_only_an_older_snapshot_had() {
+        let (tmp, a, b, seeds) = lanes();
+        let (store, made) = referenced(tmp.path(), &a, 4);
+        let at = tmp.path().join("store");
+        assert_eq!(
+            publish(&a, "i386", &seeds, &at).unwrap()["old_references_dropped"],
+            0
+        );
+        let live = seeds.join("i386");
+        let (lane, seed) = (a.display().to_string(), live.display().to_string());
+        // Another arch's under the snapshot's name, and one of a lane whose name starts with it.
+        let other = cell(1).replace("-i386-", "-amd64-");
+        let near = format!("{seed}-2");
+        let mut session = store.session().unwrap();
+        session.bind(&seed, &other, &made[0].action_key).unwrap();
+        session.bind(&near, &cell(1), &made[0].action_key).unwrap();
+        session.close().unwrap();
+        // The publisher lets go of two; the output dir of the first stays and is copied again.
+        for c in [1, 2] {
+            let guard = store.consumer_guard(&lane, &cell(c)).unwrap();
+            store.release_ref(&lane, &cell(c), &guard).unwrap();
+        }
+        fs::remove_dir_all(a.join("sdk/lib/rust/target/cell-link-v1-i386-0/o2")).unwrap();
+        let held = |l: &str| -> Vec<String> {
+            store
+                .list_refs(l)
+                .unwrap()
+                .iter()
+                .map(|r| r["consumer"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        // The snapshot is withdrawn before any goes, though no reference is new.
+        let keep = [cell(0), cell(3)].into();
+        let e = drop_other_refs(&at, &live, "i386", &keep, || Err("stopped".into())).unwrap_err();
+        assert!(e == "stopped" && held(&seed).len() == 5, "{e}");
+        let record = publish(&a, "i386", &seeds, &at).unwrap();
+        assert_eq!(
+            (&record["archives"], &record["old_references_dropped"]),
+            (&json!(2), &json!(2))
+        );
+        assert!(live
+            .join("sdk/lib/rust/target/cell-link-v1-i386-0/o1")
+            .is_dir());
+        assert_eq!(held(&seed), [other, cell(0), cell(3)]);
+        assert_eq!(held(&near), [cell(1)]);
+        // A lane that seeds keeps the references of its own.
+        let mine = b.display().to_string();
+        let mut session = store.session().unwrap();
+        session.bind(&mine, &cell(9), &made[0].action_key).unwrap();
+        session.close().unwrap();
+        assert_eq!(provision(&b, "i386", &seeds, &at).unwrap()["archives"], 2);
+        assert_eq!(held(&mine), [cell(0), cell(3), cell(9)]);
     }
 
     #[test]
