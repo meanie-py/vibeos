@@ -14,11 +14,11 @@ How I checked liveness:
 - The relevant `sdk/lib/rtl/CMakeLists.txt` entries are commented out.
 - `sdk/lib/{evtlib,cportlib,drivers/arbiter}` and `drivers/base/{kdgdb,kdvm}` each build a stub TU
   plus a Rust archive.
-- **The BIOS loader no longer exists.** `boot/freeldr/freeldr/CMakeLists.txt:101` says "BIOS
-  freeldr.sys was pruned". `machpc.rs:1907` gates the PC `MachInit` on `not(feature = "uefi")`, and
-  uefildr links freeldr-rust with `["uefi", …]` (`uefildr-cargo/build.rs:215`). As a result, the PC
-  modules (`pcvideo.rs`, `pcdisk.rs`, `hwdisk.rs`, `freeldr.rs` BootMain) are compiled into the
-  UEFI archive but are unreachable. Findings in those modules are marked **dormant**.
+- **The BIOS loader exists again.** This was written while it was pruned, so findings in
+  `pcvideo.rs`, `pcdisk.rs`, `hwdisk.rs` and `freeldr.rs` BootMain were marked **dormant**.
+  freeldr.sys came back on 2026-10-05, amd64 only (`boot/freeldr/freeldr/pcat.cmake`). Both
+  dormant findings (#13) are fixed: e87a74f1312 in `freeldr.rs`, bd881161ac2 in `pcvideo.rs`.
+  The disk and partition code is CRT's since 2026-12-26.
 
 ## Status (2026-09-30)
 

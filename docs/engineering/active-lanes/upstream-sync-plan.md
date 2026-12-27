@@ -217,7 +217,30 @@ is a lead.
 > devaction.rs (NULL_TERMINATE | ALLOCATE_NULL_STRING). Worth reporting upstream; on a sync,
 > keep our fix if their C still has it.
 
-## RESUME HERE (2026-12-18; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
+## RESUME HERE (2026-12-27, Sunday; several branches, all from 535 = `017c433b5d7`)
+
+**Order, agreed by the user (2026-12-26):** NLS, then the win32k shapes, then the upstream tool, then the
+ReactOS changes, then the fonts (groups 26 and 13), then Wine 12.0 once it is final, DLL by DLL, most
+used first. Everything waits for batch 536 (Rust 1.100). After it lands, stay on 535 until CRT's
+instructions for the switch arrive.
+
+| branch | what | state |
+|---|---|---|
+| `gpt-partition-name` | partmgr copies a GPT partition's name as one name | accepted for the first batch after 1.100 |
+| `payload-cache-folder` | the winetest cache folder | same batch |
+| `after-1100` | NLS names, GetClipBox's test, RPC pointer sizes | build anew on the 1.100 master, one merge each |
+| `upstream-ledger` | `upstream ledger` and `advance`, the outcome of 104 changes, this document | check and check-tooling once more on the tip |
+| `bad-close` | our own programs' double closes, the BADCLOSE=1 option | before the handle table fix |
+| `ros-ke-fixes` | handle table, device queue, timers, quantum | the timer and quantum commits go on top of smp-bringup's `dpc-small`; the handle table fix lands by itself after `bad-close` |
+| `ros-answers`, `ros-missing`, `ros-diskpart`, `ros-rest` | ReactOS changes | `ros-rest` contains the other three |
+
+- **Tests to run and results so far:** `~/vibeos-rust-staging/upstream-sync/` (one file per topic;
+  `ros-tail-outcomes.md` has the outcome of each ReactOS change, `shapes/` the finished drawing code).
+- **After landing:** record the ReactOS changes with `tools/codegen upstream ledger <hash…> ported
+  --stream reactos --commit <ours>`.
+- **Open for the user:** the Christmas boot logo, the `oracle` step and the C baseline tag.
+
+## Earlier RESUME HERE (2026-12-18; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
 - **Landed:**
   - 426: the WOW64 CLI diagnostic.

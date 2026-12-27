@@ -1548,6 +1548,22 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Printers can't be changed, added or printed to through spoolsv (OPEN, 2026-12-27, owner
+  upstream-sync).** `SetPrinter` answers ERROR_INVALID_FUNCTION without doing anything, and
+  `AddPrinter` does the same (spoolsv-rust `printers.rs`, as in the C). `StartDocPrinter` fails
+  with 3 (path not found) on the live CD. Its spool folder may simply not be writable there; an
+  installed system is unchecked. **Done when** a program adds a printer, changes it and prints a
+  document on an installed system.
+- **SetThreadStackGuarantee does nothing (OPEN, 2026-12-26, no owner).** It answers success, never
+  sets the TEB's GuaranteedStackBytes, and returns 0 as the old size where Windows 11 returns the
+  0x5000 set before (`20261226-220239-IISgzu`; kernel32-rust `client/thread.rs`). **Done when** the
+  guarantee is kept on a stack overflow.
+- **No WMI data from drivers (OPEN, 2026-12-26, no owner).** WMILIB is a stub (upstream has a
+  library since 1a3f374a7af), and `IoWMIRegistrationControl` answers success without asking the
+  driver what it offers. The library and the kernel side (registration, queries, events) are one
+  piece of work. **Done when** a program reads a disk driver's WMI data as on Windows 11.
+- **All programs share one volume (possible feature, 2026-12-26).** On Windows 11 each process has
+  its own mixer volume and hears only of its own changes; here all share the card's mixer.
 - **A changed resource header is not built into existing modules (2026-12-26, CRT).** `reactos-link/src/rc.rs`
   records the folder an `.rc` file is in, not what it includes from elsewhere (`version.rc`, the manifests,
   shared headers, icons of another module). After a change to such a file ninja says "no work to do", and the cell
@@ -1777,6 +1793,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Unchecked:** nothing here reads the DMAR table. Firmware that uses x2APIC often turns
     interrupt remapping on; if it leaves that on, old-format device interrupts may be blocked
     even in xAPIC mode.
+  - If the INIT for a processor that was given up hits it in the middle of a debug print, that
+    print's lock stays held and the boot processor waits at its next print. Only a machine with a
+    processor that doesn't start in time can get there.
   **Next:** find out what firmware leaves of interrupt remapping at handover (DMAR, GSTS.IRES),
   and turn it off or program it. **Done when:** amd64 boots with x2APIC left on, on all
   processors, with device interrupts.
