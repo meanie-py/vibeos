@@ -245,6 +245,32 @@ impl Edge {
     }
 }
 
+/// Sorts by `key` in place, with n log n steps for any input. The library's sort has a path that
+/// panics, which a driver can't have.
+fn heap_sort<T>(items: &mut [T], key: impl Fn(&T) -> i32) {
+    let sift_down = |items: &mut [T], mut at: usize| loop {
+        let mut child = 2 * at + 1;
+        if child >= items.len() {
+            return;
+        }
+        if child + 1 < items.len() && key(&items[child]) < key(&items[child + 1]) {
+            child += 1;
+        }
+        if key(&items[at]) >= key(&items[child]) {
+            return;
+        }
+        items.swap(at, child);
+        at = child;
+    };
+    for at in (0..items.len() / 2).rev() {
+        sift_down(items, at);
+    }
+    for end in (1..items.len()).rev() {
+        items.swap(0, end);
+        sift_down(&mut items[..end], 0);
+    }
+}
+
 /// Fills `edges` from polygons with corners in 1/16 of a pixel, sorted by their first row.
 /// Returns their number; there is at most one for each point.
 pub(crate) fn sorted_edges(points: &[POINT], counts: &[u32], edges: &mut [Edge]) -> usize {
@@ -268,7 +294,7 @@ pub(crate) fn sorted_edges(points: &[POINT], counts: &[u32], edges: &mut [Edge])
             }
         }
     }
-    edges[..n].sort_unstable_by_key(|e| e.top);
+    heap_sort(&mut edges[..n], |e| e.top);
     n
 }
 
@@ -316,7 +342,7 @@ pub(crate) fn scan_edges(
             });
         }
         let xs = &mut xs[..used];
-        xs.sort_unstable();
+        heap_sort(xs, |&x| x);
         for pair in xs.chunks_exact(2) {
             emit(RECTL {
                 left: pair[0],
