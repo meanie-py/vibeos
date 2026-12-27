@@ -1442,6 +1442,9 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   Unverified 2026-12-20.
   **Owner:** none. **Plan:** this entry. **Next:** read the resolve path against the guarded
   one. **Done when:** the sibling path has the guard or a note says why not.
+- [ ] **arm64 ignores the `NOEXECUTE=` boot option**: `KiInitMachineDependent` (`ke/arm64/kiinit.rs`) always sets the NX policy to opt-in. amd64 reads `ALWAYSON`, `OPTOUT`, `OPTIN` and `ALWAYSOFF` from the load options (`ke/amd64/kiinit.rs`). Done when both read them through one function.
+- [ ] **`FlushViewOfFile` writes nothing.** `MmFlushVirtualMemory` (`ARM3/virtual.rs`) is a stub that returns success, as in the C. A mapped file's changes reach the disk when the view is unmapped or the pages are written for another reason. Found by reading, 2026-12-27. **Owner:** none. **Next:** find the view's section and flush the range, taking the file's lock before `CcFlushCache` takes `FlushCacheLock`. **Done when:** a test changes a mapped page, flushes the view without unmapping it, and finds the change on the disk.
+- [ ] **User pages on amd64 don't carry the execute protection yet.** **Owner:** fex. **Done when:** viewprot passes on amd64 and is in the gate's amd64 list.
 - [ ] **Probe fix for a kernel return with a user-VA Pc, and the arm64 frame-based target-mode test** (deferred because editing .rs aborted a running soak; re-soak is the only way to tell cause from corruption). *Source:* `archive/smp-bringup-quest.md:2324,2359`. *Evidence:* low-med; `[KSTKW]` exists, the `PreviousMode`-vs-frame follow-up is in no live doc.
   Unverified 2026-12-20.
   **Owner:** none. **Plan:** this entry. **Next:** re-read the two archived notes against
@@ -3007,8 +3010,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   4 and 2 as Administrator (`20261225-144518-Ya1XWe`, `20261225-155955-W9X4Mb`), 7 without a logon (`20261225-154604-tppcAf`),
   and 3 in conformance's `20261226-075542-krKzoB`. The bytes at the
   address are the right code. **Cause:** the page protection
-  after a stub is patched, fixed 2026-12-27; the run with the fix is still to come. **Owner:** graviton-spike (12d). **Plan:**
-  [`chrome-sandbox-quest.md`](../engineering/active-lanes/chrome-sandbox-quest.md). **Next:** run `--payload chrome` with the fix.
+  after a stub is patched, fixed 2026-12-27 (6e69026ce32). One run with the fix, as Administrator, has no such line and
+  exit 0 in the sandboxed step (`20261227-092835-sh4FkJ`). **Owner:** rpi-bringup. **Plan:**
+  [`chrome-sandbox-quest.md`](../engineering/active-lanes/chrome-sandbox-quest.md). **Next:** five runs, one with a page over the network.
   **Done when:** a sandboxed run has no such line.
 - **amd64 `--payload chrome`: one crash on `https://example.com/` (OPEN, seen once, filed 2026-12-25 by
   rpi-bringup).** Exit 0xC0000005 after 3.4 s, no sandbox, as Administrator (`20261225-144518-Ya1XWe`). The same
@@ -3299,6 +3303,30 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   page tables" (commit accounting). Artifact: `/tmp/vibeos-cli/20261122-112536-sYri3V-smoke-amd64`.
   modrun keeps 1.5G.
   **Owner:** none. **Plan:** this entry. **Next:** repeat the 512M recipe and find which allocation waits instead of failing. **Done when:** the process gets a failed allocation and ends, not a 50-minute timeout.
+- **A program ends with 0xC0000006 when no page is free for its own memory at that moment (open,
+  found 2026-12-27, amd64).** `MmArmAccessFault` waits for one pass of the balancer, tries again if
+  enough pages are free then, and otherwise fails the fault; only a process the system depends on
+  waits up to 30 s (`mm/fault_reserve.rs`). Pages of mapped files are different: `MmAccessFaultInner`
+  tries those again until there is a page. Windows waits in both cases. It is on purpose here: with no
+  paging file, waiting everywhere once stood the whole machine still (the comment in the code names
+  the run). In 24 boots of payload `reclaimtlb` with 1 GB and two processors, 22 had at least
+  one program that ended this way, up to 4 in one: 23 programs in 12 boots of batch 535 (for example
+  `20261227-091157-9zEmeL`), 25 in 12 boots with the page protection work of the same day (for example
+  `20261227-085437-iGv6Kh`). Early versions of the test lost their own process that way, too
+  (`20261227-020240-YF8i37`).
+  A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
+- **Payload `reclaimtlb` sometimes gives no result before the time limit (open, found 2026-12-27,
+  amd64, 1 GB, two processors).** The program starts, uses up the memory, and nothing comes from it for
+  the 12 minutes the test waits; the system goes on running. 1 of 12 boots of batch 535
+  (`20261227-083232-KLBlwx`, processors idle) and 2 of 12 with the page protection work of the same day
+  (`20261227-080809-YeBHz5`, `20261227-092128-On19hu`, processors busy). A passing boot needs 4 to 9
+  minutes in all. **Cause (memory images of all three):** both processes of the test wait for a page of a
+  mapped file (`MmAccessFault`, `MmRebalanceMemoryConsumersAndWait`), which is tried again without a
+  limit. The test holds about 905 MB in private pages, no page is on standby, and with no paging file in
+  use nothing can be written out; only the test could release memory, and it can't run on. That the
+  missing page is one of its program's code is inferred, not read from the image. **Owner:** research.
+  **Plan:** the entry above:
+  it needs private memory to be written out. **Next:** repeat these boots once that is in. **Done when:** 24 boots in a row give a result.
 - **arm64 kmtest: `MiIncrementPageTableReferences` counts a page table past 512 (open, found
   2026-11-01, one occurrence, recovered on retry).** A kernel Rust panic in the kmtest sweep:
   `assertion failed: new_val <= ntkrnl_sys::mm::PTE_PER_PAGE as u32` at

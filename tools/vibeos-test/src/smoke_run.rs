@@ -1975,7 +1975,7 @@ mod tests {
         let amd64 = json!({"run_dir":dir.path(),"args":{"arch":"amd64","ladder":true,"no_net":true},"env":{}});
         let _ = smoke(dir.path(), &amd64, &mut host);
         assert_ne!(host.state["classification"], "LADDER_MEDIA_HAS_PAYLOAD");
-        // ...but only on amd64: arm64 has no co-booted probe, so tebswitch32 there is a payload.
+        // ...but only on amd64: it isn't one of arm64's co-booted probes, so there it is a payload.
         let mut host = PreflightHost {
             state: json!({"classification":"","stages":[],"extra":{}}),
             fresh: true,
