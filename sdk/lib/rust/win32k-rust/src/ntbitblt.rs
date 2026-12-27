@@ -1792,6 +1792,19 @@ pub unsafe extern "C" fn IntGdiFillRgn(
         return 1;
     }
 
+    // An empty brush paints nothing, and the caller is told so.
+    if pbrFill.is_null() && (*(*pdc).pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY) != 0 {
+        DC_vUpdateFillBrush(pdc);
+    }
+    let brush = if pbrFill.is_null() {
+        (*pdc).dclevel.pbrFill
+    } else {
+        pbrFill
+    };
+    if (*pbrushbody(brush)).flAttrs & BR_IS_NULL != 0 {
+        return 0;
+    }
+
     prgnClip = IntSysCreateRectpRgn(0, 0, 0, 0);
     if prgnClip.is_null() {
         return 0;
@@ -1851,9 +1864,6 @@ pub unsafe extern "C" fn IntGdiFillRgn(
         EBRUSHOBJ_vInitFromDC(&mut eboFill, pbrFill, pdc);
         pbo = core::ptr::addr_of_mut!(eboFill.BrushObject);
     } else {
-        if (*(*pdc).pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY) != 0 {
-            DC_vUpdateFillBrush(pdc);
-        }
         pbo = core::ptr::addr_of_mut!((*pdc).eboFill.BrushObject);
     }
 
