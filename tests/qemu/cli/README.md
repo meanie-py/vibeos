@@ -1097,7 +1097,12 @@ before: 37 G / 5829 runs on 2026-11-22) older than `--max-age-days` (default 3,
 at least 1). It keeps the newest run of each command+arch, any run whose
 summary.json is still `incomplete` under a live pid, any run holding a `.pin` file,
 and any run a kept run's summary.json names (a gate's per-arch children). Only
-`<ts>-<tag>-<command>` dirs are candidates. Failures that matter are already in the
+`<ts>-<tag>-<command>` dirs are candidates. A failed run stays 14 days. A kept smoke, install or gate
+loses its disk images a day after it passed or a week after it failed; logs, screenshots and
+summary stay. Its images stay with it for `--keep-disk` (14 days), a `.pin` that says who and
+until when, or a note that names it: an `.md` file, the docs, or anything in `research/landings`,
+`handoff` or `analyst` of `~/vibeos-rust-staging`. Saved console output keeps the logs alone. The
+list the dry run writes says per run what would go and what names it. Failures that matter are already in the
 durable farm (`preserve_failure`), so like `--trim` it needs no quiet fleet or pinned
 owner; the kill switch still stops it. Dry-run unless `--apply`.
 
@@ -1137,7 +1142,7 @@ a lane's `.cache/binary-facts-rust` and check-tooling's `cargo test` trees
 once nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
 2026-11-29). In use, the facts cache bounds itself: a hit refreshes its record, and
 an hourly sweep evicts records unused for `VIBEOS_BINARY_CACHE_DAYS` (7) and then the
-oldest down to `VIBEOS_BINARY_CACHE_GIB` (8).
+oldest down to `VIBEOS_BINARY_CACHE_GIB` (16).
 
 ### `retention [--enable | --disable | --run]`
 

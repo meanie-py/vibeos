@@ -642,6 +642,10 @@ real incidents.
    absolute path to the *main* repo root writes to the **main** checkout. Resolve
    `$W=<worktree toplevel>` once and prefix every path with it. Verify isolation after the first
    edit: `git -C <worktree> status` shows it, `git -C <mainrepo> status` does not.
+   The same goes for cargo run by hand: leave its output where cargo puts it in your worktree
+   (`tools/<tool>/target`, `sdk/lib/rust/target`). The trim clears those when they are idle. It
+   sees neither a `--target-dir` in the session's scratch folder nor one under another name:
+   60 GiB lay in scratch folders, much of it such output (2026-12-27).
 3. **Provision `build-<arch>` with `./vibeos-cli build --arch <a>`** — it's just a fresh
    configure now. Builds run at the CANONICAL PATH (`/tmp/vibeos`, a per-build bind mount, see
    `tools/canon-run.sh`), so a build dir carries no worktree-specific paths and ccache/sccache
