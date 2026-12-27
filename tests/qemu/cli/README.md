@@ -1100,7 +1100,7 @@ and any run a kept run's summary.json names (a gate's per-arch children). Only
 `<ts>-<tag>-<command>` dirs are candidates. A failed run stays 14 days. A kept smoke, install or gate
 loses its disk images a day after it passed or a week after it failed; logs, screenshots and
 summary stay. Its images stay with it for `--keep-disk` (14 days), a `.pin` that says who and
-until when, or a note that names it: an `.md` file, the docs, or anything in `research/landings`,
+until when, or a note that names it, in full or by its six random characters: an `.md` file, the docs, or anything in `research/landings`,
 `handoff` or `analyst` of `~/vibeos-rust-staging`. Saved console output keeps the logs alone. The
 list the dry run writes says per run what would go and what names it. Failures that matter are already in the
 durable farm (`preserve_failure`), so like `--trim` it needs no quiet fleet or pinned

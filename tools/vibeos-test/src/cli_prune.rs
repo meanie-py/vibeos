@@ -409,6 +409,10 @@ fn staging(f: &Fleet) -> PathBuf {
 fn evidence(f: &Fleet) -> [PathBuf; 3] {
     ["research/landings", "handoff", "analyst"].map(|d| staging(f).join(d))
 }
+/// The integrator's journal lists nearly every run by its short name; that asks for none.
+fn journals(f: &Fleet) -> [PathBuf; 1] {
+    [staging(f).join("handoff/merge-integrator.md")]
+}
 
 /// Command outputs and test folders from the plan, each of which must stand directly in `parent`.
 fn delete_scraps(f: &Fleet, parent: &Path, dirs: &[(PathBuf, u64)]) -> Option<(u64, usize)> {
@@ -440,7 +444,7 @@ fn delete_scraps(f: &Fleet, parent: &Path, dirs: &[(PathBuf, u64)]) -> Option<(u
 /// after half a day, and what single commands and our tests left behind.
 fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     let root = runs_root(f);
-    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days, "scraps": true, "named_in": notes(f), "printed_in": [staging(f)], "evidence_in": evidence(f)})) {
+    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days, "scraps": true, "named_in": notes(f), "printed_in": [staging(f)], "evidence_in": evidence(f), "journals": journals(f)})) {
         Ok(p) => p,
         Err(e) => {
             println!("PRUNE_REFUSED: {}", e.message);
@@ -657,7 +661,7 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     let (mut old_runs, mut old_images) = (Vec::new(), Vec::new());
     let runs_dir = runs_root(f);
     if only.is_empty() {
-        let plan = prune_op(f.repo, "runs_plan", json!({"root": runs_dir, "now": now(), "max_age_days": null, "named_in": notes(f), "printed_in": [staging(f)], "evidence_in": evidence(f)}));
+        let plan = prune_op(f.repo, "runs_plan", json!({"root": runs_dir, "now": now(), "max_age_days": null, "named_in": notes(f), "printed_in": [staging(f)], "evidence_in": evidence(f), "journals": journals(f)}));
         if let Err(e) = &plan {
             println!("  no CLI run goes: {e}");
         }

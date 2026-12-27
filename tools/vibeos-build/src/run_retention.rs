@@ -421,8 +421,11 @@ fn texts(dir: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
 ///
 /// Each name comes with one file it stands in. The second map is what a person meant to keep:
 /// under a folder of `printed` that is an `.md` file, or anything in a folder of `evidence`.
+/// People often write a run's six random characters alone (`224957-rbfizG`), so there each of
+/// `tags` counts as a word, too; not in a file of `journals`, which lists nearly every run.
 type Names = BTreeMap<String, PathBuf>;
-fn named_in(dirs: &[PathBuf], printed: &[PathBuf], evidence: &[PathBuf]) -> std::io::Result<[Names; 2]> {
+fn named_in(dirs: &[PathBuf], printed: &[PathBuf], evidence: &[PathBuf], journals: &[PathBuf], tags: &BTreeSet<&str>) -> std::io::Result<[Names; 2]> {
+    let word = regex::bytes::Regex::new(r"(?-u)\b[A-Za-z0-9]{6}\b").unwrap();
     let mut files = Vec::new();
     for dir in dirs {
         texts(dir, &mut files)?;
@@ -443,6 +446,10 @@ fn named_in(dirs: &[PathBuf], printed: &[PathBuf], evidence: &[PathBuf]) -> std:
                 break;
             }
             found.extend(names_in(&text).map(|n| (n, path.clone())));
+            if meant(path) && !journals.contains(path) {
+                let words = word.find_iter(&text).filter_map(|m| std::str::from_utf8(m.as_bytes()).ok());
+                found.extend(words.filter(|w| tags.contains(w)).map(|w| (w.to_owned(), path.clone())));
+            }
             text.drain(..text.len().saturating_sub(OVERLAP));
         }
         Ok(())
@@ -644,16 +651,20 @@ pub fn dispatch_plan(a: &Value) -> Result<Value> {
                 .map_err(|_| crate::Error::classified("budget", format!("{key} must list folders"))),
         }
     };
-    let [named, meant] = named_in(&dirs, &folders("printed_in")?, &folders("evidence_in")?)
-        .map_err(|e| crate::Error::classified("budget", format!("cannot read what names a run: {e}")))?;
     let mut runs = scan(&root, &proc_root);
-    let mut because: BTreeMap<PathBuf, String> = BTreeMap::new();
-    for r in &mut runs {
-        let name = r.path.file_name().unwrap_or_default().to_string_lossy();
-        // `<date>-<time>-<random>`, as `run_name` has it.
+    // Each run's own name, and those of the runs inside a gate.
+    let names: Vec<Vec<String>> = runs.iter().map(|r| {
         let inside = if r.key.starts_with("gate-") { runs_inside(&r.path) } else { Vec::new() };
+        std::iter::once(r.path.file_name().unwrap_or_default().to_string_lossy().into_owned()).chain(inside).collect()
+    }).collect();
+    // `<date>-<time>-<random>`, as `run_name` has it.
+    let tags = names.iter().flatten().filter_map(|n| n.get(16..22)).collect();
+    let [named, meant] = named_in(&dirs, &folders("printed_in")?, &folders("evidence_in")?, &folders("journals")?, &tags)
+        .map_err(|e| crate::Error::classified("budget", format!("cannot read what names a run: {e}")))?;
+    let mut because: BTreeMap<PathBuf, String> = BTreeMap::new();
+    for (r, names) in runs.iter_mut().zip(&names) {
         let among = |ids: &Names| {
-            std::iter::once(&*name).chain(inside.iter().map(String::as_str)).find_map(|n| ids.get(n.get(..22)?).cloned())
+            names.iter().find_map(|n| ids.get(n.get(..22)?).or_else(|| ids.get(n.get(16..22)?)).cloned())
         };
         let by = among(&named);
         r.named = by.is_some();
@@ -1092,29 +1103,34 @@ mod tests {
         for tag in ["noted1", "output", "indocs"] {
             make(tag, "OK");
         }
-        make("proofs", "OK");
+        for tag in ["proofs", "rbfizG", "Longer", "diary1", "echoed"] {
+            make(tag, "OK");
+        }
         make("failed", "FAIL");
         make("zzlast", "OK");
         for dir in [&repo, &lanes] {
             fs::create_dir(dir).unwrap();
         }
-        fs::write(lanes.join("plan.md"), "20261101-100000-noted1").unwrap();
+        fs::write(lanes.join("plan.md"), "20261101-100000-noted1. Boot 100000-rbfizG hung. No Longerword.").unwrap();
+        fs::write(lanes.join("journal.md"), "diary1").unwrap();
+        fs::write(lanes.join("short.log"), "echoed").unwrap();
         fs::write(lanes.join("smoke.log"), "live log /tmp/vibeos-cli/20261101-100000-output-smoke-amd64/boot0").unwrap();
         fs::create_dir(lanes.join("landings")).unwrap();
         fs::write(lanes.join("landings/boot.log"), "20261101-100000-proofs").unwrap();
         fs::write(repo.join("list.txt"), "20261101-100000-indocs").unwrap();
         let plan = |days: f64, printed: Value| {
             let at = crate::trim::now() + days * 86400.0;
-            dispatch_plan(&json!({"root":root,"now":at,"named_in":[repo, lanes],"printed_in":printed,"evidence_in":[lanes.join("landings")]})).unwrap()
+            dispatch_plan(&json!({"root":root,"now":at,"named_in":[repo, lanes],"printed_in":printed,"evidence_in":[lanes.join("landings")],"journals":[lanes.join("journal.md")]})).unwrap()
         };
         let tags = |v: &Value| v.as_array().unwrap().iter()
             .map(|x| x[0].as_str().unwrap().split("100000-").nth(1).unwrap()[..6].to_owned()).collect::<Vec<_>>();
         let p = plan(5.0, json!([lanes]));
-        assert_eq!((tags(&p["images"]), tags(&p["delete"])), (vec!["output".into(), "zzlast".into()], vec![]));
+        assert_eq!((tags(&p["images"]), tags(&p["delete"])), (vec!["output".to_owned(), "zzlast".into()], ["Longer", "diary1", "echoed"].map(String::from).to_vec()));
         assert_eq!(p["images"][0][2], json!(format!("named in {}", lanes.join("smoke.log").display())));
         assert_eq!(tags(&plan(5.0, Value::Null)["images"]), ["zzlast"], "nobody said which folders hold output");
         assert_eq!(tags(&plan(8.0, json!([lanes]))["images"]), ["failed", "output", "zzlast"], "a week for one that failed");
-        assert_eq!(tags(&plan(15.0, json!([lanes]))["delete"]), ["failed"]);
+        assert!(!tags(&p["delete"]).contains(&"failed".to_owned()));
+        assert!(tags(&plan(15.0, json!([lanes]))["delete"]).contains(&"failed".to_owned()));
     }
     #[test]
     fn request_records_are_packed_a_day_after_the_build_ended() {
