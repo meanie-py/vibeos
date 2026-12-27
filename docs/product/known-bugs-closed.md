@@ -2,6 +2,17 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **A 32-bit program crashes at the first system call through a gdi32 or user32 that is not at its preferred
+  address (2026-12-26, CRT; FIXED 2026-12-26, branch `wow64-moved-dll`).** Both DLLs call the 64-bit host through
+  their own `Wow64Transition` pointer, which has a base relocation. The host stored its address there as soon as the
+  DLL was mapped, and the 32-bit loader then added the distance the DLL had moved. Seen with `reg32` on arm64
+  (`20261226-203405-hZIgfa`, three boots of three): built with Rust 1.100, a gdi32 with debug data reached into
+  advapi32's address and was moved by 0x84930000, and the program jumped to 0x380000 + 0x84930000. The host now
+  stores the address less that distance when the loader is going to relocate the pointer
+  (`wow64-rust/src/wow64/transition_slot.rs`). Test: the `moveddll` payload, with Rust 1.92 on amd64
+  and arm64: without the fix `20261226-215835-3dNOMQ` and `20261226-220543-ewzKA9`, with it `20261226-221031-4mzWgI` and
+  `20261226-221701-gx3Br9`.
+
 - **A visible topmost dialog from a Startup-launched process never reaches the screen (CLOSED
   2026-12-26, a late picture; found 2026-12-05 by research, `fontsel` on arm64).** `CreateDialogIndirectParamW`, then
   `SetWindowPos(HWND_TOPMOST)`, `ShowWindow` twice and `SetForegroundWindow`: the dialog
