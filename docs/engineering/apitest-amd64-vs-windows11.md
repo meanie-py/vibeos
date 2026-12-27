@@ -99,7 +99,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `gdi32_apitest` | `GetGlyphOutline` | 355 | 1684 | 287 of them expected: our font files (below) |
 | `gdi32_apitest` | `GetStockObject` | 2 | 29 |  |
 | `gdi32_apitest` | `GetTextFace` | 2 | 48 |  |
-| `gdi32_apitest` | `GetTextMetrics` | 46 | 864 | 38 of them expected: our font files (below) |
+| `gdi32_apitest` | `GetTextMetrics` | 46 | 864 | 37 of them expected: our font files (below) |
 | `gdi32_apitest` | `LPtoDP` | 6 | 3219 |  |
 | `gdi32_apitest` | `PaintRgn` | 1 | 14 |  |
 | `gdi32_apitest` | `SelectObject` | 1 | 32 |  |
@@ -204,7 +204,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `ws2_32_apitest` | `getservbyport` | 10 | 130 |  |
 | `ws2_32_apitest` | `open_osfhandle` | 1 | 7 |  |
 
-## Expected differences: our Tahoma and Marlett are not Microsoft's (325 checks in 2 rows)
+## Expected differences: our Tahoma and Marlett are not Microsoft's (324 checks in 2 rows)
 
 `GetGlyphOutline` and `GetTextMetrics` compare with numbers that Windows gets from Microsoft's Tahoma and
 Marlett. We ship other fonts under those names: `media/fonts/tahoma.ttf`, a look-alike based on Bitstream Vera
@@ -219,7 +219,7 @@ neither the fonts nor the font code).
 |---|---|---|
 | `GetGlyphOutline` | 265 | glyph box, origin and cell width for Tahoma and Marlett at −12 and −14 |
 | `GetGlyphOutline` | 22 | `GGO_BITMAP` buffer size, which follows from the box height |
-| `GetTextMetrics` | 38 | width of "This is a test." in Tahoma: from Tahoma's bitmaps at 8 to 16 pixels, otherwise from its outline widths |
+| `GetTextMetrics` | 37 | width of "This is a test." in Tahoma, at every height but +1: from Tahoma's bitmaps at 8 to 16 pixels, otherwise from its outline widths |
 
 Not expected, and still counted as failures: in `GetGlyphOutline`, 66 checks where `GGO_METRICS` returns 1
 while Windows returns a size whose rule is not known yet, and 2 where `GetGlyphOutlineWow` is a placeholder;
