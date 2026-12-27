@@ -38,7 +38,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${SAM_STUB_TARGET_DIR}/${SAM_STUB_RUST_TARGET}/release/libsam_stub.a
         ${SAM_STUB_LIB}
-    DEPENDS ${SAM_STUB_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${SAM_STUB_SRCS}
             ${SAM_STUB_WORKSPACE_DIR}/sam-stub/Cargo.toml
             ${SAM_STUB_WORKSPACE_DIR}/sam-stub/build.rs
             native-widl

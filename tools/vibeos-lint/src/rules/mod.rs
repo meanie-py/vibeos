@@ -151,6 +151,7 @@ pub mod inline_flag_literals;
 pub mod macro_fn_shadow;
 pub mod nightly_surface;
 pub mod build_event_on_custom_target;
+pub mod cargo_rule_toolchain_dep;
 pub mod rawdylib_linkname;
 pub mod res_id_vs_c;
 pub mod ptr_long_narrowed;
@@ -301,6 +302,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // drove this to zero and a concurrent lane re-introduced it the same day.
         Box::new(nightly_surface::NightlySurface),
         Box::new(build_event_on_custom_target::BuildEventOnCustomTarget),
+        // A cargo/rustc rule in CMake lists rust-toolchain.toml, or its library outlives a
+        // compiler change (1.92 archives in 1.100 trees, 2026-12-27). Baseline EMPTY.
+        Box::new(cargo_rule_toolchain_dep::CargoRuleToolchainDep),
         // Cargo-drive ratchet: a fully-Rust module is linked by a cargo cell, not by cmake
         // around a placeholder stub. A newly flipped module, or a refused one the generator has
         // learned to handle, is a NEW finding until `cargo_cell_gen.py --convert` moves it.
