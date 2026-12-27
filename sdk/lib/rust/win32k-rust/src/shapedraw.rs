@@ -77,14 +77,27 @@ pub(crate) unsafe fn device_size(dc: PDC, width: i32, height: i32) -> (i32, i32)
     (b.0.saturating_sub(a.0), b.1.saturating_sub(a.1))
 }
 
-/// The pen as the shapes take it.
-unsafe fn shape_pen(pen: *const BrushBodyView) -> Pen {
+/// The pen as the shapes take it. Its width scales with the mapping, as on Windows 11. Where the
+/// mapping stretches the two axes differently Windows' pen is an ellipse; this one is round, of
+/// the mean width.
+unsafe fn shape_pen(dc: PDC, pen: *const BrushBodyView) -> Pen {
     let style = (*pen).ulPenStyle & PS_STYLE_MASK;
     if (*pen).flAttrs & BR_IS_NULL != 0 || style == PS_NULL {
         return Pen::None;
     }
-    let width = (*pen).lWidth;
+    let mut width = (*pen).lWidth;
+    if width > 0 && is_wide_kind(pen) {
+        let (across, _) = device_size(dc, width, 0);
+        let (_, down) = device_size(dc, 0, width);
+        let sum = across.unsigned_abs() as u64 + down.unsigned_abs() as u64;
+        width = (sum.div_ceil(2)).clamp(1, i32::MAX as u64) as i32;
+    }
     if style == PS_INSIDEFRAME { Pen::InsideFrame(width) } else { Pen::Solid(width) }
+}
+
+/// Whether the pen's width counts at all: a cosmetic pen is one pixel wide in any mapping.
+unsafe fn is_wide_kind(pen: *const BrushBodyView) -> bool {
+    (*pen).flAttrs & BR_IS_OLDSTYLEPEN != 0 || (*pen).ulPenStyle & PS_TYPE_MASK == PS_GEOMETRIC
 }
 
 /// Prepares the DC, draws the shape with its brush and pen, and finishes.
@@ -93,7 +106,7 @@ pub(crate) unsafe fn paint(dc: PDC, r: Rect, shape: Shape) -> BOOL {
         DC_vUpdateLineBrush(dc);
     }
     // What the pen can reach, for the mouse pointer.
-    let reach = match shape_pen(pbrushbody((*dc).dclevel.pbrLine)) {
+    let reach = match shape_pen(dc, pbrushbody((*dc).dclevel.pbrLine)) {
         Pen::Solid(w) => w.max(1),
         _ => 1,
     };
@@ -125,7 +138,7 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
 
     let fill = pbrushbody((*dc).dclevel.pbrFill);
     let line = pbrushbody((*dc).dclevel.pbrLine);
-    let pen = shape_pen(line);
+    let pen = shape_pen(dc, line);
     let is_arc = matches!(shape, Shape::Arc(Arc { kind: ArcKind::Arc, .. }));
     let filled = (*fill).flAttrs & BR_IS_NULL == 0 && !is_arc;
     let origin = (*dc).ptlDCOrig;
