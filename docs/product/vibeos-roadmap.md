@@ -2313,18 +2313,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the gap, not that it was the cause in OKmE9M.
   **Owner:** conformance. **Plan:** this entry. **Next:** check the disk of every install (each
   folder's first cluster, `.` and `..`, clusters used twice, both copies of the FAT). **Done when:**
-  about 30 installs with the fix pass that check; one that fails it reopens the search.
+  about 30 installs with the fix pass that check; one that fails it reopens the search. Clean so far: 5 (JvZeyg, 8FTdEM,
+  BGgFYz, BeLdeE, KwQ9bO).
 - **Two writes of one page of a file can be under way at the same time (OPEN, found 2026-12-27 by
   reading; no failure seen).** `MmCheckDirtySegment` (`mm/section.rs`) unlocks the segment while it
   writes. If the page is marked dirty again meanwhile, another flush starts a second write without
   waiting for the first; if the older one reached the disk last, the change would be lost. The one
-  that ends first also takes the write mark away from the other. Simply waiting for the first write
-  can deadlock: the page-out sets the mark and then asks for the file's lock, which a flusher may
-  hold.
-  **Owner:** conformance. **Plan:** this entry. **Next:** a kmtest whose driver holds the first write
-  back, marks the page again and flushes from a second thread; then let a flush that finds a write
-  under way leave the page dirty, and make only the callers that promise data on disk wait, without
-  the file's lock. **Done when:** that test shows one write of a page at a time, and a flush returns
+  that ends first also takes the write mark away from the other. A flush also returns while somebody
+  else is still writing the page. It would fit the damage of OKmE9M too: if an install with the pin
+  fix loses a folder again, this is the first suspect. Waiting for the first write is safe only if
+  every writer holds the file's lock or, like the page-out, merely tries for it: fastfat flushes in
+  places while it holds PagingIoResource exclusively, which a writer without the lock would wait for.
+  **Owner:** conformance. **Plan:** this entry. **Next:** run branch `page-one-write` (kernel and
+  kmtest CcPinRead, test 8, written but not run): red without the kernel change, green with it, then
+  a run with little memory and writers and flushers at the same time. **Done when:** that test shows one write of a page at a time, and a flush returns
   only after the last change is written.
 - **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
   2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's

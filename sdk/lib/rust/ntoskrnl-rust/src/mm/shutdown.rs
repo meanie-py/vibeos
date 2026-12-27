@@ -13,7 +13,10 @@ use ntkrnl_sys::ddk::{
     MmGetSectionAssociation,
     PMM_SECTION_SEGMENT,
     ZwClose,
+    KeDelayExecutionThread,
 };
+
+use super::section::IS_WRITE_SSE;
 
 unsafe fn MiShutdownSystem() {
     let mut i: ULONG;
@@ -42,6 +45,7 @@ unsafe fn MiShutdownSystem() {
     loop {
         let mut dirty: BOOLEAN = 0u8;
         let mut dirty_pages: u32 = 0;
+        let mut being_written = false;
         pass += 1;
 
         let mut page: PFN_NUMBER = MmGetLRUFirstUserPage() as PFN_NUMBER;
@@ -61,7 +65,11 @@ unsafe fn MiShutdownSystem() {
                         &segment_offset.QuadPart as *const i64 as *const u64,
                     );
 
-                    if !IS_SWAP_FROM_SSE(entry) && IS_DIRTY_SSE(entry) {
+                    // Somebody else is writing this page: look again on the next pass.
+                    if entry != 0 && !IS_SWAP_FROM_SSE(entry) && IS_WRITE_SSE(entry) {
+                        dirty = 1u8;
+                        being_written = true;
+                    } else if !IS_SWAP_FROM_SSE(entry) && IS_DIRTY_SSE(entry) {
                         dirty = 1u8;
                         dirty_pages += 1;
                         if (pass == 3 || pass == 4) && dirty_pages <= 8 {
@@ -94,6 +102,10 @@ unsafe fn MiShutdownSystem() {
         }
         if dirty == 0 {
             break;
+        }
+        if being_written {
+            let mut one_ms = _LARGE_INTEGER { QuadPart: -10_000 };
+            KeDelayExecutionThread(0i8, 0u8, &mut one_ms);
         }
     }
 }

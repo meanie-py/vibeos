@@ -1121,6 +1121,8 @@ pub unsafe extern "system" fn CcFlushCache(
         (*io_status).Information = 0;
     }
 
+    // Order: the file's lock first, then FlushCacheLock. A caller that shares the file with others holds
+    // the file's lock already; CcRosFlushVacb and MmFlushSegment only take it once more.
     KeAcquireGuardedMutex(core::ptr::addr_of_mut!((*shared_cache_map).FlushCacheLock));
 
     while flush_start < flush_end {
