@@ -201,6 +201,34 @@ fn clean_commit(repo: &Path) -> Result<String> {
 
 /// References moved into place per hold of the store's lock, which every lane's build takes.
 const REF_BATCH: usize = 256;
+/// A lane's references for one arch: consumer and action.
+type Shared = BTreeMap<String, String>;
+/// In a snapshot: the references its cells need, one a line. A count alone could hide one that is
+/// gone behind one too many.
+const REFERENCES: &str = "store-refs.json";
+
+/// Refuse a seed whose lane does not hold every reference the snapshot was published with. More
+/// than those do no harm. A snapshot from before 2026-12-27 has only their number.
+fn all_there(snapshot: &Path, record: &Value, held: &Shared) -> Result<()> {
+    let path = snapshot.join(REFERENCES);
+    if record["references"] != REFERENCES {
+        if json!(held.len()) != record["archives"] {
+            return Err(format!("the snapshot has {} store archives, but only {} are still there", record["archives"], held.len()));
+        }
+        return Ok(());
+    }
+    let wanted: Shared = serde_json::from_slice(&at(&path, fs::read(&path))?).map_err(|e| format!("{}: {e}", path.display()))?;
+    let gone: Vec<&String> = wanted.iter().filter(|(c, a)| held.get(*c) != Some(*a)).map(|(c, _)| c).collect();
+    match gone.first() {
+        None => Ok(()),
+        Some(first) => Err(format!(
+            "{} of the snapshot's {} store archives are no longer held for it, the first for {first}: \
+             build without --seed; the next landing publishes a new one",
+            gone.len(),
+            wanted.len()
+        )),
+    }
+}
 /// Threads that sync reference files, which is nearly all of the time: 7,257 took 50 s with 8
 /// and 21 s with 32, and `Store::bind` 41 ms each (busy host, 2026-12-23).
 const REF_WRITERS: usize = 32;
@@ -226,7 +254,7 @@ fn wait_for_store(store: &Path) -> Result<()> {
 /// Only the cells whose output dirs `files`, laid out as `to` will be, holds: a publisher leaves
 /// some out of its snapshot, and one counted all the same would fail every seed from it.
 /// `before_first` runs once, before the first is moved in, and not at all if none has to be.
-/// Returns the consumers whose references `to` now shares.
+/// Returns the references `to` now shares: each consumer with its action.
 ///
 /// Not a Store method because artifact_store.rs is part of the artifact identity: a change
 /// there rebuilds every cell in every lane.
@@ -237,16 +265,16 @@ fn share_archives(
     files: &Path,
     arch: &str,
     before_first: impl FnOnce() -> Result<()>,
-) -> Result<BTreeSet<String>> {
+) -> Result<Shared> {
     use vibeos_build::artifact_store as st;
     if !store.join("v1").is_dir() {
-        return Ok(BTreeSet::new());
+        return Ok(Shared::new());
     }
     let said = |e: st::StoreError| format!("artifact store: {e}");
     let store = st::Store::new(store).map_err(said)?;
     let (from, to) = (from.display().to_string(), to.display().to_string());
     let cell = format!("/cell-link-v1-{arch}-");
-    let (mut bound, mut moves) = (BTreeSet::new(), vec![]);
+    let (mut bound, mut moves) = (Shared::new(), vec![]);
     for r in store.list_refs(&from).map_err(said)? {
         let field = |k: &str| r[k].as_str().ok_or(format!("a store reference has no {k}"));
         let (consumer, action) = (field("consumer")?, field("action_key")?);
@@ -256,7 +284,7 @@ fn share_archives(
         if !consumer.contains(&cell) || !alive(&r)? || !alive(&there)? {
             continue;
         }
-        bound.insert(consumer.to_owned());
+        bound.insert(consumer.to_owned(), action.to_owned());
         let path = store.ref_path(&to, consumer).map_err(said)?;
         let mut mine = r.clone();
         mine["lane"] = json!(to);
@@ -327,7 +355,7 @@ fn drop_other_refs(
     store: &Path,
     of: &Path,
     arch: &str,
-    keep: &BTreeSet<String>,
+    keep: &Shared,
     before_first: impl FnOnce() -> Result<()>,
 ) -> Result<usize> {
     use vibeos_build::artifact_store as st;
@@ -344,7 +372,7 @@ fn drop_other_refs(
         let consumer = r["consumer"]
             .as_str()
             .ok_or("a store reference has no consumer")?;
-        if consumer.contains(&cell) && !keep.contains(consumer) {
+        if consumer.contains(&cell) && !keep.contains_key(consumer) {
             gone.push(store.ref_path(&of, consumer).map_err(said)?);
         }
     }
@@ -618,13 +646,15 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     steps.did("drop old references");
     let mut record = json!({
         "schema": SCHEMA, "arch": arch, "commit": commit, "toolchain": toolchain(repo)?,
-        "worktree": repo, "trees": trees, "archives": shared.len(), "old_references_dropped": refs_dropped,
+        "worktree": repo, "trees": trees, "archives": shared.len(), "references": REFERENCES, "old_references_dropped": refs_dropped,
         "livecd_sha256": built["boot_media_sha"],
         "untracked_glob_inputs": untracked_glob_inputs(repo, arch)?,
         "fingerprint_dirs_dropped": fingerprints_dropped,
         "unlinked_units_dropped": units_dropped,
         "published": SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
     });
+    let path = new.join(REFERENCES);
+    at(&path, fs::write(&path, json!(shared).to_string()))?;
     let path = new.join("seed.json");
     at(&path, fs::write(&path, format!("{record}\n")))?;
     if live.exists() {
@@ -858,10 +888,9 @@ fn provision_then(
         steps.did("name this worktree");
         wait_for_store(store)?;
         steps.did("wait for the store's lock");
-        let archives = share_archives(store, &seed, repo, repo, arch, || Ok(()))?.len();
-        if json!(archives) != record["archives"] {
-            return Err(format!("the snapshot has {} store archives, but only {archives} are still there", record["archives"]));
-        }
+        let shared = share_archives(store, &seed, repo, repo, arch, || Ok(()))?;
+        all_there(&seed, &record, &shared)?;
+        let archives = shared.len();
         steps.did("store references");
         // From here only this worktree is read: its files are its own, its references hold its
         // archives, and `commit` was read above. A landing waits for this to publish the next.
@@ -1686,7 +1715,7 @@ mod tests {
                 .collect()
         };
         // The snapshot is withdrawn before any goes, though no reference is new.
-        let keep = [cell(0), cell(3)].into();
+        let keep = [cell(0), cell(3)].map(|c| (c, made[0].action_key.clone())).into();
         let e = drop_other_refs(&at, &live, "i386", &keep, || Err("stopped".into())).unwrap_err();
         assert!(e == "stopped" && held(&seed).len() == 5, "{e}");
         let record = publish(&a, "i386", &seeds, &at).unwrap();
@@ -1706,6 +1735,43 @@ mod tests {
         session.close().unwrap();
         assert_eq!(provision(&b, "i386", &seeds, &at).unwrap()["archives"], 2);
         assert_eq!(held(&mine), [cell(0), cell(3), cell(9)]);
+    }
+
+    /// One archive is gone and an old one has come in its place: the number is right.
+    #[test]
+    fn a_seed_asks_for_its_references_by_name() {
+        let (tmp, a, b, seeds) = lanes();
+        let (store, made) = referenced(tmp.path(), &a, 3);
+        let at = tmp.path().join("store");
+        publish(&a, "i386", &seeds, &at).unwrap();
+        let live = seeds.join("i386");
+        let seed = live.display().to_string();
+        let mut session = store.session().unwrap();
+        let mut bind = |c: usize, n: usize| session.bind(&seed, &cell(c), &made[n].action_key).unwrap();
+        // One too many alone does no harm.
+        write(&live, "sdk/lib/rust/target/cell-link-v1-i386-0/o7/f", "");
+        bind(7, 0);
+        assert!(provision(&b, "i386", &seeds, &at).is_ok());
+        let again = |why: &str| {
+            for t in super::trees(&b, "i386").unwrap() {
+                fs::remove_dir_all(b.join(t)).unwrap();
+            }
+            let e = provision(&b, "i386", &seeds, &at).unwrap_err();
+            assert!(e.contains("1 of the snapshot's 3 store archives") && e.contains(&cell(1)), "{why}: {e}");
+        };
+        let guard = store.consumer_guard(&seed, &cell(1)).unwrap();
+        store.release_ref(&seed, &cell(1), &guard).unwrap();
+        drop(guard);
+        again("gone, with one too many");
+        bind(1, 1);
+        again("another archive under its name");
+        // A snapshot from before has no names: its number decides, as it did.
+        let path = live.join("seed.json");
+        let mut record: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        record.as_object_mut().unwrap().remove("references");
+        let held = |n: usize| (0..n).map(|c| (cell(c), String::new())).collect::<Shared>();
+        assert!(all_there(&live, &record, &held(3)).is_ok());
+        assert!(all_there(&live, &record, &held(4)).unwrap_err().contains("has 3 store archives"));
     }
 
     #[test]
