@@ -64,6 +64,12 @@ pub unsafe extern "system" fn BaseThreadStartup(
     lpParameter: LPVOID,
 ) {
     crate::client::except::run_under_top_level_handler(move || {
+        // Set now and not only in ExitThread, so that the stack also goes when the thread is terminated.
+        // A fiber starts here too, but its stack belongs to the fiber.
+        if (*NtCurrentTeb()).HasFiberData == 0 {
+            (*NtCurrentTeb()).FreeStackOnTermination = 1u8;
+        }
+
         // Legacy check which is still used today for Win32 threads
         if (*NtCurrentTeb()).NtTib.__bindgen_anon_1.Version == (30 << 8) {
             // This registers the termination port with CSRSS

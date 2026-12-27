@@ -1,0 +1,20 @@
+# keystate: GetAsyncKeyState after every key pressed and released by keybd_event, SendInput and
+# mouse_event: exactly the wanted keys are down. The wanted answers are Windows 11's:
+# `vibeos-cli winref run <dir>` runs the same program there.
+#   tools/payloads/keystate/build.sh <arch>
+#   VIBEOS_PAYLOAD=keystate ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload keystate
+name: keystate
+description: GetAsyncKeyState says which key a program pressed, as on Windows 11
+
+build_hint: "tools/payloads/keystate/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/keystate/keystate-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/keystate.exe
+
+test:
+  launch_marker: "[KEYSTATE] done"
+  pass_marker: "[KEYSTATE] done VERDICT=PASS"
+  launch_drain_secs: 300

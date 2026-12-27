@@ -18,7 +18,6 @@ pub(crate) mod cohab;
 mod drift;
 mod flex;
 mod freeldr;
-mod i386_abi;
 mod import_shadows;
 mod imports;
 mod ir;
@@ -51,7 +50,6 @@ pub const RULES: &[&str] = &[
     "verify_layout",
     "verify_cohab_coverage",
     "verify_arm64_unwind",
-    "scan_i386_sse_abi",
     "lint_wide_strings",
     "scan_bind_all_matches",
     "scan_captures",
@@ -295,16 +293,36 @@ fn env_f64(name: &str, default: f64) -> f64 {
         .unwrap_or(default)
 }
 
-/// Findings records are small; drop those unused for `CACHE_DAYS` (a rule or build change
-/// leaves its old records behind).
+/// Drop the small records (digests, findings) unused for `CACHE_DAYS`: a rule or build change
+/// leaves its old ones behind. One slice of them an hour, for the whole host: the directories
+/// hold a million files, and a process that noted one new digest used to look at each of them,
+/// 20 to 60 s after every build (2026-12-26).
 fn sweep_findings(dir: &Path) {
+    let now = std::time::SystemTime::now();
+    if !sweep_is_due(dir) {
+        return;
+    }
     let max_age =
         Duration::from_secs_f64(env_f64("VIBEOS_BINARY_CACHE_DAYS", CACHE_DAYS) * 86400.0);
-    let now = std::time::SystemTime::now();
+    let hour = now.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() / 3600;
+    sweep_slice(dir, now, max_age, hour % SWEEP_SLICES);
+}
+/// All slices take 64 hours, which is little beside `CACHE_DAYS`.
+const SWEEP_SLICES: u64 = 64;
+
+/// The names are hashes, so their first byte divides them evenly. Whatever has another name (a
+/// dead writer's `.tmp`) is in every slice.
+fn sweep_slice(dir: &Path, now: std::time::SystemTime, max_age: Duration, slice: u64) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for e in entries.flatten() {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        let first = name.get(..2).and_then(|n| u64::from_str_radix(n, 16).ok());
+        if name == ".swept" || first.is_some_and(|n| n % SWEEP_SLICES != slice) {
+            continue;
+        }
         let old = e
             .metadata()
             .and_then(|m| m.modified())
@@ -316,16 +334,21 @@ fn sweep_findings(dir: &Path) {
     }
 }
 
-/// Sweep at most hourly per cache (a `.swept` stamp), so a check's hundreds of lint
-/// processes do not each walk the directory.
-fn sweep_if_due(cache: &Path) {
+/// Whether nobody has swept `cache` for an hour (its `.swept` stamp); if so, the caller does.
+fn sweep_is_due(cache: &Path) -> bool {
     let stamp = cache.join(".swept");
     let due = fs::metadata(&stamp)
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.elapsed().ok())
         .is_none_or(|age| age > Duration::from_secs(3600));
-    if !due || File::create(&stamp).is_err() {
+    due && File::create(&stamp).is_ok()
+}
+
+/// Sweep at most hourly per cache (a `.swept` stamp), so a check's hundreds of lint
+/// processes do not each walk the directory.
+fn sweep_if_due(cache: &Path) {
+    if !sweep_is_due(cache) {
         return;
     }
     let days = env_f64("VIBEOS_BINARY_CACHE_DAYS", CACHE_DAYS);
@@ -1067,7 +1090,6 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "verify_cohab_coverage" => cohab::run(ctx),
             "verify_arm64_unwind" => unwind::run(ctx),
             "lint_wide_strings" => wide_strings::run(ctx),
-            "scan_i386_sse_abi" => i386_abi::run(ctx),
             "scan_bind_all_matches" => bindall::run(ctx),
             "scan_captures" => ir::captures(ctx, &ctx.inputs),
             "scan_ir_mismatch" => ir::mismatch(ctx, &ctx.inputs, ctx.include_declarations),
@@ -1224,11 +1246,12 @@ mod tests {
         std::thread::sleep(Duration::from_millis(2100)); // past the racy window for ctime
         let (_, _, first) = ctx.digest(&file).unwrap();
         let dir = ctx.facts.join("digests-v1");
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "the digest is recorded");
+        let records = || fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| !p.ends_with(".swept"));
+        assert_eq!(records().count(), 1, "the digest is recorded");
 
         // Poison the record: a fresh process that trusts it returns the poisoned value,
         // which proves the record, not the bytes, answered.
-        let rec = fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+        let rec = records().next().unwrap();
         let poisoned = fs::read_to_string(&rec).unwrap().replace(&first, &"0".repeat(64));
         fs::write(&rec, poisoned).unwrap();
         let fresh = || BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
@@ -1413,14 +1436,25 @@ mod tests {
         let script = "#!/bin/sh\nfor f; do :; done\ncat \"$f\"\n";
         write_tool(&tool, script);
         let t = tool.to_str().unwrap();
-        let records = || fs::read_dir(ctx.facts.join("findings-v2")).map_or(0, |d| d.count());
+        // Without the sweep's own stamp, which sits in the same folder.
+        let paths = || -> Vec<PathBuf> {
+            fs::read_dir(ctx.facts.join("findings-v2")).map_or_else(
+                |_| Vec::new(),
+                |d| {
+                    d.map(|e| e.unwrap().path())
+                        .filter(|p| !p.ends_with(".swept"))
+                        .collect()
+                },
+            )
+        };
+        let records = || paths().len();
         let fresh = || BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
         let found = scan(&ctx, "rule v1", t, &bin);
         assert_eq!(records(), 1);
         assert_eq!(scan(&fresh(), "rule v1", t, &bin), found, "a remembered finding is reported");
 
         // The record answers, not a rescan: a poisoned one comes back as poisoned.
-        let path = fs::read_dir(ctx.facts.join("findings-v2")).unwrap().next().unwrap().unwrap().path();
+        let path = paths().remove(0);
         let good = fs::read_to_string(&path).unwrap();
         let mut poisoned: Value = serde_json::from_str(&good).unwrap();
         poisoned["value"] = json!("poisoned");
@@ -1502,6 +1536,39 @@ mod tests {
             fresh.command(tool.to_str().unwrap(), &args).unwrap(),
             "changed"
         );
+    }
+    #[test]
+    fn small_records_are_swept_a_slice_an_hour_and_all_in_the_end() {
+        let dir = std::env::temp_dir().join(format!("vibeos-small-sweep-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let day = Duration::from_secs(86400);
+        let now = std::time::SystemTime::now();
+        let put = |name: &str, age: Duration| {
+            fs::write(dir.join(name), "{}").unwrap();
+            File::options().write(true).open(dir.join(name)).unwrap().set_modified(now - age).unwrap();
+        };
+        for n in 0..=255 {
+            put(&format!("{n:02x}old.json"), day * 30);
+            put(&format!("{n:02x}new.json"), day);
+        }
+        put(".00.1.tmp", day * 30);
+        let left = || fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect::<Vec<_>>();
+        sweep_slice(&dir, now, day * 7, 5);
+        let old: Vec<String> = left().into_iter().filter(|n| n.contains("old")).collect();
+        assert_eq!(old.len(), 252, "one slice: 05, 45, 85 and c5");
+        assert!(!old.contains(&"45old.json".to_string()) && !left().contains(&".00.1.tmp".to_string()));
+        (0..SWEEP_SLICES).for_each(|slice| sweep_slice(&dir, now, day * 7, slice));
+        assert!(left().iter().all(|n| n.contains("new")) && left().len() == 256, "{:?}", left());
+
+        // The next one within the hour does nothing.
+        assert!(sweep_is_due(&dir));
+        assert!(!sweep_is_due(&dir));
+        File::options().write(true).open(dir.join(".swept")).unwrap().set_modified(now - Duration::from_secs(3700)).unwrap();
+        sweep_slice(&dir, now, day * 0, 0);
+        assert!(left().contains(&".swept".to_string()), "a sweep spares its own stamp");
+        assert!(sweep_is_due(&dir));
+        let _ = fs::remove_dir_all(&dir);
     }
     #[test]
     fn the_cache_sweep_evicts_unused_then_oldest_and_spares_held_records() {

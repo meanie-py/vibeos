@@ -1,3 +1,12 @@
+// COPYRIGHT:       See COPYING in the top level directory
+// PROJECT:         ReactOS NT User-Mode DLL
+// FILE:            lib/ntdll/rtl/libsup.c
+// PURPOSE:         RTL Support Routines
+// PROGRAMMERS:     Alex Ionescu (alex@relsoft.net)
+//                  Gunnar Dalsnes
+//
+// Translated to Rust from dll/ntdll/rtl/libsupp.c
+
 //! ldr/ — main ntdll.dll loader translations.
 //! Mirrors the C layout `dll/ntdll/ldr/`. Lands in ntdll.dll proper.
 //! (Distinct from `nt_0600::ldr`, the ntdll_vista companion loader glue.)
@@ -9,6 +18,12 @@ pub mod ldrinit;
 pub mod ldrapi;
 mod resources;
 pub mod tlsdyn;
+
+/// FORCEINLINE in rtlfuncs.h, so no export to import.
+#[inline(always)]
+unsafe fn RtlGetProcessHeap() -> ntdll_sys::nt::PVOID {
+    (*ntdll_sys::nt::NtCurrentPeb()).ProcessHeap
+}
 
 /// Own one direct entry into the process loader critical section.
 ///

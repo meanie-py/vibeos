@@ -486,6 +486,10 @@ pub fn grade_dir(dir: &Path, serial: &str, arch: &str) -> Result<(Vec<String>, V
         .map(|m| m[1].to_owned())
         .collect::<BTreeSet<_>>();
     let finished = serial.contains("[MODRUN] done cases=");
+    let fatal = serial
+        .lines()
+        .find_map(|l| l.split_once("[MODRUN] FATAL: "))
+        .map(|(_, why)| why.trim());
     let mut report = Vec::new();
     let mut failures = Vec::new();
     for c in cases(dir, arch)? {
@@ -496,7 +500,7 @@ pub fn grade_dir(dir: &Path, serial: &str, arch: &str) -> Result<(Vec<String>, V
         for (v, _) in &c.variants {
             let key = (c.id.clone(), v.clone());
             let Some((rc, ms, flags)) = exits.get(&key) else {
-                why.push(if finished&&!announced.contains(&c.id){format!("{v}: not on the media (the suite changed after it was built; rebuild with VIBEOS_PAYLOAD=modrun ./vibeos-cli build --arch <arch>)")}else{format!("{v}: never finished (no exit line: guest died, or modrun stopped)")});
+                why.push(if let Some(fatal)=fatal{format!("{v}: never ran: {fatal}")}else if finished&&!announced.contains(&c.id){format!("{v}: not on the media (the suite changed after it was built; rebuild with VIBEOS_PAYLOAD=modrun ./vibeos-cli build --arch <arch>)")}else{format!("{v}: never finished (no exit line: guest died, or modrun stopped)")});
                 continue;
             };
             if rc == "LAUNCH" {

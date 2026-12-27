@@ -1,0 +1,26 @@
+# lineinput.yaml with a 32-bit program: the same probe, the same lines on Windows 11.
+module: lineinput32
+variants:
+  rust: '%SystemRoot%\bin\modrun\lineinput32.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/lineinput32-{arch}.exe', dest: bin/modrun/lineinput32.exe}
+cases:
+  - id: lines
+    arches: [amd64]
+    expect:
+      - "letters: 1 'hello<13><10>'"
+      - "echo: 'hello', cursor 0,1"
+      - "only Enter: 1 '<13><10>'"
+      - "backspace: 1 'abc<13><10>'"
+      - "insert: 1 'abc<13><10>'"
+      - "home and delete: 1 'ac<13><10>'"
+      - "escape: 1 'kept<13><10>'"
+      - "first part: 1 'abc'"
+      - "second part: 1 'de<13>'"
+      - "third part: 1 '<10>'"
+      - "long line, first part: 1, 200 characters, end 'xxxx'"
+      - "long line, second part: 1, 104 characters, end 'yz<13><10>'"
+      - "Ctrl+A: 1 'a<1>b<13><10>'"
+      - "no echo: 1 'hidden<13><10>'"
+      - "without lines: 1 'raw'"
+      - 'probe done'

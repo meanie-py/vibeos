@@ -19,6 +19,8 @@ use ntkrnl_sys::ddk::{
 // NOT ntoskrnl exports — the bindgen extern decls link undefined. Use the inlines.
 use ntkrnl_sys::inline::tier1::{IoGetCurrentIrpStackLocation, IoMarkIrpPending};
 
+use ntkrnl_sys::probe::{safe_copy_from_user, safe_copy_to_user};
+
 use crate::serial::nsprint;
 use crate::tdi::{self, TdiFileKind};
 use crate::tditrans;
@@ -321,11 +323,11 @@ fn entities(out: &mut [TdiEntityId; 3 + 2 * crate::netcfg::ADAPTER_SLOTS]) -> us
 /// Handle IOCTL_TCP_QUERY_INFORMATION_EX (METHOD_NEITHER): input is a
 /// TCP_REQUEST_QUERY_INFORMATION_EX in Type3InputBuffer, output goes to
 /// Irp->UserBuffer, and the byte count rides back in IoStatus.Information.
-/// Runs synchronously in the caller's thread context, so the usermode buffers
-/// are valid here.
+/// Runs synchronously in the caller's thread context, so the caller's addresses
+/// mean the same here; the copies check them for a user-mode caller.
 unsafe fn handle_query_info_ex(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS {
     let dic = &(*stack).Parameters.DeviceIoControl;
-    let in_buf = dic.Type3InputBuffer as *const TdiObjectId;
+    let in_buf = dic.Type3InputBuffer;
     let in_len = dic.InputBufferLength as usize;
     let out_buf = (*irp).UserBuffer as *mut u8;
     let out_len = dic.OutputBufferLength as usize;
@@ -339,7 +341,23 @@ unsafe fn handle_query_info_ex(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS
         return STATUS_INVALID_PARAMETER;
     }
 
-    let id = core::ptr::read_unaligned(in_buf);
+    // One copy, and everything below works on it.
+    let mut id = TdiObjectId {
+        toi_entity: TdiEntityId { tei_entity: 0, tei_instance: 0 },
+        toi_class: 0,
+        toi_type: 0,
+        toi_id: 0,
+    };
+    if let Err(status) = safe_copy_from_user(
+        core::ptr::addr_of_mut!(id).cast(),
+        in_buf as *const core::ffi::c_void,
+        core::mem::size_of::<TdiObjectId>(),
+        1,
+        (*irp).RequestorMode,
+    ) {
+        complete_now(irp, status, 0);
+        return status;
+    }
     let ent = id.toi_entity.tei_entity;
 
     // ENTITY_LIST — the full entity-id array (what wshtcpip's bind path needs).
@@ -403,11 +421,21 @@ unsafe fn handle_query_info_ex(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS
 /// with STATUS_SUCCESS — tdilib's enum.c needs NT_SUCCESS to read the size and
 /// re-query. When the buffer fits, copy the payload. Both the probe and the
 /// real call report the same `need`, which is how tdilib's stabilization loop
-/// detects it got everything.
+/// detects it got everything. An output buffer that can't be written fails the
+/// request.
 unsafe fn complete_query(irp: PIRP, out_buf: *mut u8, out_len: usize, data: &[u8]) -> NTSTATUS {
     let need = data.len();
     if !out_buf.is_null() && out_len >= need {
-        core::ptr::copy_nonoverlapping(data.as_ptr(), out_buf, need);
+        if let Err(status) = safe_copy_to_user(
+            out_buf.cast(),
+            data.as_ptr().cast(),
+            need,
+            1,
+            (*irp).RequestorMode,
+        ) {
+            complete_now(irp, status, 0);
+            return status;
+        }
     }
     complete_now(irp, STATUS_SUCCESS, need);
     STATUS_SUCCESS

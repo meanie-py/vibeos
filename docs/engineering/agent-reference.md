@@ -214,7 +214,8 @@ bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ di
   by XFS reflink, then dates your sources by content and builds only what differs. It took
   210 s to a usable build where a cold one takes over 100 min. Each integrator landing
   publishes a fresh i386 snapshot (`land --direct`, stage `seed:i386`). `--seed` refuses when
-  the build dir already exists, there's no snapshot, the snapshot's commit isn't behind
+  the build dir already exists (unless another stable rustc made all of it: then the seed
+  removes that output for every arch, i386 has to be seeded first), there's no snapshot, the snapshot's commit isn't behind
   HEAD, the toolchain differs, or store archives it needs were collected; then build
   normally. amd64 and arm64 have no published snapshot yet, so build those normally.
 - **After merging master, build warm** (plain `build --arch X`). Don't delete a build dir
@@ -308,12 +309,9 @@ nightly, and it is how nightly crept back in the same day the lane removed it. B
 now hard-gated by `scan_nightly_surface` (`vibeos-cli check`), so you'll get a loud failure
 rather than a surprise.
 
-The one sanctioned nightly user is the **i386 spec stubs** (`tools/spec-stubs-core`): they
-need `-Z build-std` + `i686-kernel.json` for `rustc-abi: x86-softfloat` (no builtin triple
-provides a no-SSE `core`), pinned in `.rust-nightly`, until i386 user mode may assume SSE2.
-The i386 kernel cells that also used it were deleted with the native i386 kernel
-(`cf86ca76914`, 2026-12-24).
-amd64/arm64 build the **builtin triples** with rustup's precompiled std.
+No OS build uses nightly: i386 user mode builds the **builtin** `i686-pc-windows-gnu` with its
+default SSE2, and the same lint refuses a `-sse` target feature.
+Every arch builds a **builtin triple** with rustup's precompiled std.
 
 If you think you need a nightly feature, you almost certainly don't:
 - **`c_variadic`** — needed only to *DEFINE* a C-variadic fn. *Declaring* and *calling* one

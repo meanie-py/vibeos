@@ -1195,6 +1195,9 @@ unsafe extern "C" fn Wow64pAllocBelow2G(mut Size: SIZE_T, mut Protect: ULONG, Wh
     return Base;
 }
 
+/// NtMapViewOfSection's success for an image that is not at the base in its header.
+const STATUS_IMAGE_NOT_AT_BASE: NTSTATUS = 0x4000_0003;
+
 unsafe extern "C" fn Wow64pMapNtdll32() -> PVOID {
     static mut PathBuf: [WCHAR; 280] = [0; 280];
     let mut SystemRoot: *const WCHAR = (0x7FFE0000 as PBYTE)
@@ -1313,6 +1316,14 @@ unsafe extern "C" fn Wow64pMapNtdll32() -> PVOID {
         );
         return core::ptr::null_mut();
     }
+    if Status == STATUS_IMAGE_NOT_AT_BASE {
+        // Nothing relocates it: the loader that would is this DLL.
+        DbgPrint(
+            b"[FEX-WOW64C] FAIL: ntdll32 mapped at %p, not at its base\n\0" as *const u8 as PCSTR,
+            Base,
+        );
+        return core::ptr::null_mut();
+    }
     Wow64pNtdll32Size = ViewSize;
     DbgPrint(
         b"[FEX-WOW64C] ntdll32 mapped at %p size=%zx\n\0" as *const u8 as PCSTR,
@@ -1411,7 +1422,8 @@ unsafe extern "C" fn Wow64pFindExport32(
     return NULL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn Wow64pPatchTransitionSlot(Base: PVOID, Size: SIZE_T) {
+/// `MapStatus` is what mapping the view returned: it decides whether the guest relocates the image.
+pub unsafe extern "C" fn Wow64pPatchTransitionSlot(Base: PVOID, Size: SIZE_T, MapStatus: NTSTATUS) {
     let mut B: PBYTE = Base as PBYTE;
     let mut Nt: PIMAGE_NT_HEADERS32 = core::ptr::null_mut();
     let mut Slot: PULONG = core::ptr::null_mut();
@@ -1450,13 +1462,24 @@ pub unsafe extern "C" fn Wow64pPatchTransitionSlot(Base: PVOID, Size: SIZE_T) {
         b"Wow64Transition\0".as_ptr() as *const i8,
     ) as PULONG;
     if !Slot.is_null() {
-        *Slot = Wow64pBopCode as ULONG_PTR as ULONG;
+        // SAFETY: the view is an image mapping of at least `ImgSize` bytes (checked above), and the
+        // guest thread that maps it is in this call, so nothing writes to it.
+        let Image = core::slice::from_raw_parts(B as *const u8, ImgSize as usize);
+        let Value = super::transition_slot::value_before_relocation(
+            Image,
+            (Slot as usize).wrapping_sub(B as usize) as u32,
+            Base as usize as u32,
+            MapStatus == STATUS_IMAGE_NOT_AT_BASE,
+            Wow64pBopCode as usize as u32,
+        );
+        *Slot = Value as ULONG;
         DbgPrint(
-            b"[FEX-WOW64C] Wow64Transition slot %p (module %p) patched -> BOP %p\n\0".as_ptr()
+            b"[FEX-WOW64C] Wow64Transition slot %p (module %p) patched -> BOP %p (stored %08lx)\n\0" as *const u8
                 as PCSTR,
             Slot,
             Base,
             Wow64pBopCode,
+            Value as ULONG,
         );
     }
 
@@ -2037,6 +2060,9 @@ unsafe extern "C" fn Wow64pBuildLoaderApcFrame(mut FrameTop: PBYTE, RunCtx: *con
 }
 
 unsafe extern "system" fn Wow64pGuestThreadStart(Parameter: PVOID) -> ULONG {
+    /* The kernel frees this 64-bit stack with the thread, however the thread ends. */
+    (*(NtCurrentTeb() as *mut ntdll_sys::nt::_TEB)).FreeStackOnTermination = 1;
+
     let mut Seed: WOW64_THREAD_SEED = *(Parameter as *mut WOW64_THREAD_SEED);
     let mut RunCtx: WOW64_CONTEXT = core::mem::zeroed();
     let mut StartCtx: WOW64_CONTEXT = core::mem::zeroed();

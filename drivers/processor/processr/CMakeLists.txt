@@ -4,7 +4,7 @@
 # processr.c/misc.c/pnp.c are translated to Rust (sdk/lib/rust/processr-rust,
 # kept on disk per the never-delete rule). Replaces the MODULE link +
 # rust_processr custom_command. processr-cargo's build.rs (reactos-link,
-# ModuleKind::KernelDll, user-target body + i386 -sse,-sse2) imports hal +
+# ModuleKind::KernelDll, user-target body) imports hal +
 # ntoskrnl and reuses memcmp. The cpu.inf
 # install stays.
 

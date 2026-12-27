@@ -33,6 +33,7 @@ pub mod wow64 {
     mod raw_input;
     pub(crate) mod runtime_data;
     mod security_descriptor;
+    mod transition_slot;
     mod wait_handles;
     pub mod wow64_manual;
     pub mod wow64_automarshal;

@@ -268,7 +268,6 @@ def compare_binary(
         *rustlints.binary_names(arch),
         "committed_drift",
         "verify_cohab_coverage",
-        "scan_i386_sse_abi",
         "lint_wide_strings",
         "scan_captures",
         "scan_ir_mismatch",
@@ -326,8 +325,6 @@ def compare_binary(
             args = [str(p) for p in inputs or []] + ["--check"]
         elif name == "verify_cohab_coverage":
             args = ["--arch", arch, "--check"]
-        elif name == "scan_i386_sse_abi":
-            args = []
         elif name == "lint_wide_strings":
             args = ["--check", *[str(p) for p in (inputs or [root / "sdk/lib/rust"])]]
         elif name == "committed_drift":

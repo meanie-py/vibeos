@@ -105,9 +105,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:uuid", "engine:c:zlib_solo", "import:setuplib", "import:advapi32", "import:gdi32", "import:user32", "import:comctl32", "import:shlwapi", "import:setupapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
-        "x86_64" => &["body", "engine:uuid", "engine:c:zlib_solo", "import:setuplib", "import:advapi32", "import:gdi32", "import:user32", "import:comctl32", "import:shlwapi", "import:setupapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
-        "aarch64" => &["body", "engine:uuid", "engine:c:zlib_solo", "import:setuplib", "import:advapi32", "import:gdi32", "import:user32", "import:comctl32", "import:shlwapi", "import:setupapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
+        "x86" => &["body", "engine:uuid", "import:setuplib", "import:advapi32", "import:gdi32", "import:user32", "import:comctl32", "import:shlwapi", "import:setupapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
+        "x86_64" => &["body", "engine:uuid", "import:setuplib", "import:advapi32", "import:gdi32", "import:user32", "import:comctl32", "import:shlwapi", "import:setupapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
+        "aarch64" => &["body", "engine:uuid", "import:setuplib", "import:advapi32", "import:gdi32", "import:user32", "import:comctl32", "import:shlwapi", "import:setupapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
         _ => unreachable!(),
     };
 

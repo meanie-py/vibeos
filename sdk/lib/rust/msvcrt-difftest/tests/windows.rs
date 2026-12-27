@@ -46,12 +46,19 @@ unsafe extern "C" fn host_export(name: *const c_char) -> *mut c_void {
         "sscanf" => sscanf2 as *mut c_void,
         "swscanf" => swscanf2 as *mut c_void,
         "_strcmpi" => return host_export(c"_stricmp".as_ptr()), // an alias in msvcrt.spec
+        // rustc knows this one's signature.
+        "memcmp" => {
+            extern "C" {
+                fn memcmp(a: *const c_void, b: *const c_void, n: usize) -> i32;
+            }
+            memcmp as *mut c_void
+        }
         _ => exports!(name,
             _errno atoi atol _wtoi _wtol _atoi64 _wtoi64 strtol strtoul wcstol wcstoul
             _strtoi64 _strtoui64 _wcstoi64 _wcstoui64 atof _wtof strtod wcstod
             _itoa _ltoa _ultoa _itow _ltow _ultow _i64toa _ui64toa _i64tow _ui64tow
             _ecvt _fcvt _gcvt
-            strcmp _stricmp wcscmp _wcsicmp strncmp _strnicmp memcmp _memicmp wcsncmp _wcsnicmp
+            strcmp _stricmp wcscmp _wcsicmp strncmp _strnicmp _memicmp wcsncmp _wcsnicmp
             strstr strpbrk wcsstr wcspbrk strspn strcspn wcsspn wcscspn strchr strrchr wcschr wcsrchr
             _strlwr _strupr _strrev _wcslwr _wcsupr _wcsrev strncpy strncat wcsncpy wcsncat
             strcpy_s strcat_s wcscpy_s wcscat_s strtok wcstok

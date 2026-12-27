@@ -82,6 +82,16 @@ UP=""    # --up: boot-select the UP entry. The MP pair is the DEFAULT (2026-09-1
 STRIP_CACHE="$BUILD_DIR/boot/stripped"
 STRIP_OBJCOPY="$PROJECT_DIR/.build-tools/llvm-mingw/bin/llvm-objcopy"
 
+# Copy the i386 DLL $1 to syswow64/$2 without its debug data, as on the CD: that data makes the
+# image larger in memory too, and a DLL that reaches into the next one's address gets moved.
+stage_wow64_dll() {
+    local twin
+    twin=$("$PROJECT_DIR/tools/build-infra" strip-cd-media --file "$1" \
+        --cache "$STRIP_CACHE" --objcopy "$STRIP_OBJCOPY") || {
+        echo "[!] VIBEOS_FEX=1: stripping $1 failed"; exit 1; }
+    mcopy -o -i "$RAMDISK_IMG" "$twin" "::/reactos/syswow64/$2" || exit 1
+}
+
 # mcopy cannot create parent directories, so every deep destination needs its
 # path components made first. Probe-then-create, because `mmd` prompts on an
 # existing directory when stdout is a tty and vibeos-cli runs this under a PTY.
@@ -455,7 +465,7 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging wow64probe.exe + syswow64/ntdll.dll"
             mcopy -o -i "$RAMDISK_IMG" "$WOW64PROBE" ::/reactos/system32/wow64probe.exe
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
-            mcopy -o -i "$RAMDISK_IMG" "$NTDLL32" ::/reactos/syswow64/ntdll.dll
+            stage_wow64_dll "$NTDLL32" ntdll.dll
         else
             fex_soft "VIBEOS_FEX=1: wow64probe not staged ($WOW64PROBE / $NTDLL32 missing) — Phase B probe skipped"
         fi
@@ -468,8 +478,8 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
         if [ -f "$KERNEL32_32" ] && [ -f "$NTDLLVISTA32" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/kernel32.dll + ntdll_vista.dll (i386)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
-            mcopy -o -i "$RAMDISK_IMG" "$KERNEL32_32" ::/reactos/syswow64/kernel32.dll
-            mcopy -o -i "$RAMDISK_IMG" "$NTDLLVISTA32" ::/reactos/syswow64/ntdll_vista.dll
+            stage_wow64_dll "$KERNEL32_32" kernel32.dll
+            stage_wow64_dll "$NTDLLVISTA32" ntdll_vista.dll
         else
             fex_soft "VIBEOS_FEX=1: i386 kernel32/ntdll_vista missing ($KERNEL32_32 / $NTDLLVISTA32) — guest loader will stall at kernel32"
         fi
@@ -481,8 +491,8 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
         if [ -f "$GDI32_32" ] && [ -f "$USER32_32" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/gdi32.dll + user32.dll (i386)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
-            mcopy -o -i "$RAMDISK_IMG" "$GDI32_32" ::/reactos/syswow64/gdi32.dll
-            mcopy -o -i "$RAMDISK_IMG" "$USER32_32" ::/reactos/syswow64/user32.dll
+            stage_wow64_dll "$GDI32_32" gdi32.dll
+            stage_wow64_dll "$USER32_32" user32.dll
         else
             fex_soft "VIBEOS_FEX=1: i386 gdi32/user32 missing — gui32 guest will stall at import"
         fi
@@ -520,10 +530,7 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             }
             echo "$CLOSURE" | while IFS=$'\t' read -r name path; do
                 [ -n "$name" ] || continue
-                twin=$("$PROJECT_DIR/tools/build-infra" strip-cd-media --file "$path" \
-                    --cache "$STRIP_CACHE" --objcopy "$STRIP_OBJCOPY") || {
-                    echo "[!] VIBEOS_FEX=1: stripping $path failed"; exit 1; }
-                mcopy -o -i "$RAMDISK_IMG" "$twin" "::/reactos/syswow64/$name" || exit 1
+                stage_wow64_dll "$path" "$name"
             done || exit 1
             echo "[*]   staged $(echo "$CLOSURE" | wc -l) SysWOW64 modules"
             # testgui.exe — the M11 guest: a STOCK, unmodified ReactOS i386 GUI

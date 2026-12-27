@@ -138,6 +138,7 @@ pub mod dropped_prints;
 pub mod dropped_probes;
 pub mod dropped_seh_pairs;
 pub mod extern_static_width;
+pub mod generator_inputs;
 pub mod crt_time_width;
 pub mod nt_version_sync;
 pub mod cpp_secondary_base_cast;
@@ -294,8 +295,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(verify_constants_enums::VerifyConstantsEnums),
         Box::new(lint_kernel::LintKernel),
         // Stable-toolchain RATCHET: no `#![feature(...)]` in the workspace, no
-        // RUSTC_BOOTSTRAP in the build graph. The i386 `-Z build-std` cell (gcc.cmake,
-        // RUSTUP_TOOLCHAIN from .rust-nightly) is the ONE sanctioned nightly user.
+        // RUSTC_BOOTSTRAP in the build graph, and no `-sse` target feature
+        // (rustc 1.100 refuses it on the builtin i686 triple).
         // Baseline is EMPTY, so any finding is NEW and fails. Exists because the lane
         // drove this to zero and a concurrent lane re-introduced it the same day.
         Box::new(nightly_surface::NightlySurface),
@@ -1073,6 +1074,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // counter, cdrom's media-change IOCTL, desk/netapi32/userenv arguments. Baseline: the
         // pool-tag pairs (allocated and freed with the same tag) and the UNRESOLVED names.
         Box::new(call_literal_vs_c::CallLiteralVsC),
+        // A binding generator whose flags come from a C file that is gone: three could not run
+        // when a header change needed them (2026-12-25).
+        Box::new(generator_inputs::GeneratorInputs),
         // A struct the C declares under pshpack that its Rust port lays out unpacked. diskpart read
         // the MBR magic from past the sector (no disk looked partitioned); setuplib's boot sectors
         // shifted every BPB field. Baseline: freeldr's PNP_DOCK_INFO and ACPI_BIOS_DATA, whose

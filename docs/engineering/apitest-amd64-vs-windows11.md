@@ -23,6 +23,17 @@ only the two setup rows below; that is a text search, not a test.
 **Failed checks** is the count in each sweep (one number when all eight agree). "Breaks off" means the
 test stopped with that exception, so its later checks are not seen.
 
+## Owners (2026-12-26, after batch 536)
+
+Rows that share a cause are handed out together. Each owner has the reading behind their rows.
+
+| Rows | Area | Owner |
+|---|---|---|
+| `gdi32_apitest` `GetTextFace`, `EnumFontFamilies`, `CreateFontIndirect` | fonts: System bitmap font and the face chosen for an unknown name | upstream-sync, with the System and Fixed fonts |
+| `gdi32_apitest` `SelectObject`; `win32u_apitest` `NtGdiDeleteObjectApp`, `NtGdiOffsetClipRgn`, `NtGdiExtTextOutW` | last error set by GDI calls | conformance |
+| `win32u_apitest` `NtGdiRestoreDC`, `NtGdiSaveDC`, `NtGdiSelectPen`, `NtUserSelectPalette` | selecting objects into a device context | conformance |
+| `ntdll_apitest` `NtNotifyChangeMultipleKeys` | registry change notification | research |
+
 ## Main list (134)
 
 | Suite | Subtest | Failed checks | Windows passes | Note |

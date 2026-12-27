@@ -544,6 +544,7 @@ fn scan(f: &SourceFile, out: &mut Vec<String>) -> Result<(), String> {
         "kernel-safety/src/models.rs"
             | "kernel-safety/tests/misuse.rs"
             | "kernel-safety-loom/src/irp_model.rs"
+            | "fsrtl-mcb-test/kernel/src/lib.rs"
     ) || !["with_token", "conjure", "remint_at_ffi_entry"]
         .iter()
         .any(|s| f.text.contains(s))

@@ -191,6 +191,7 @@ def _launch(
     show: bool,
     no_reboot: bool = False,
     net: bool = False,
+    sound: bool = False,
 ) -> subprocess.Popen:
     p = _paths()
     args = _native(
@@ -211,6 +212,7 @@ def _launch(
         show=show,
         no_reboot=no_reboot,
         net=net,
+        sound=sound,
     )
     return subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
@@ -293,6 +295,7 @@ def _boot(
         show=args.show,
         no_reboot=no_reboot,
         net=getattr(args, "net", False),
+        sound=getattr(args, "sound", False),
     )
     try:
         try:
@@ -1100,6 +1103,12 @@ def add_parser(sub) -> None:
         help="give this run a user-mode NIC (QEMU slirp, DNS at 10.0.2.3) for probes that need "
         "a real network, such as DNS RCODEs. Off by default: the base image never sees one, "
         "and the overlay is discarded either way",
+    )
+    r.add_argument(
+        "--sound",
+        action="store_true",
+        help="give this run an HD Audio card that plays nowhere, for probes of the mixer and "
+        "wave calls",
     )
     vm_opts(r)
     for suite, what in (("kmtest", "kernel-mode"), ("apitest", "user-mode")):

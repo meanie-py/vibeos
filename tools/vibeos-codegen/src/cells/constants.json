@@ -99,7 +99,6 @@
     "win32ss/user/winsrv/concfg/libconcfg_rust.a": "engine:concfg_rust",
     "win32ss/libwin32ksys.a": "engine:c:win32ksys",
     "dll/opengl/mesa/libmesa.a": "engine:c:mesa",
-    "sdk/lib/3rdparty/zlib/libzlib_solo.a": "engine:c:zlib_solo",
     "sdk/lib/inflib/libinflib_rust.a": "engine:inflib_rust",
     "sdk/lib/crt/libmemcmp.a": "engine:c:memcmp",
     "sdk/lib/crt/liblibcntpr.a": "engine:c:libcntpr",

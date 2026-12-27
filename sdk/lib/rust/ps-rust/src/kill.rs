@@ -809,6 +809,22 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
                 );
             }
 
+            // A 32-bit program's thread has two stacks: the one above, which wow64.dll runs on, and its own.
+            #[cfg(not(target_arch = "x86"))]
+            if let Some(teb32) = ntkrnl_sys::wow64::teb32_of_current(teb_ptr) {
+                if (*teb32).FreeStackOnTermination != 0 {
+                    dummy = 0;
+                    deallocation_stack = (*teb32).DeallocationStack as usize as PVOID;
+
+                    ZwFreeVirtualMemory(
+                        NtCurrentProcess() as HANDLE,
+                        core::ptr::addr_of_mut!(deallocation_stack),
+                        core::ptr::addr_of_mut!(dummy) as PSIZE_T,
+                        MEM_RELEASE,
+                    );
+                }
+            }
+
             let dbg_handle = (*teb_ptr).DbgSsReserved[1];
             if !dbg_handle.is_null() {
                 ObCloseHandle(dbg_handle, UserMode);

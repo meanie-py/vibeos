@@ -1,11 +1,9 @@
 # Rust 1.100 bump: plan
 
-**Status (2026-12-25): the trial is running; §2a has its results.** Owner of the bump: CRT.
-- **What stood in the way is gone:** the i386 kernel (`cf86ca76914`, 2026-12-24), and cut step 7,
-  the `-sse,-sse2` flag (branch `i386-sse2`, owner `research`), is in the trial.
-- **What 1.92 can take already** is on branch `rust-1100-prep-2`: the lints that read symbol names,
-  the readers of cargo's folders, and the bugs the trial found.
-- **Done when** the bump commit meets §5.
+**Status (2026-12-26): the switch is on branch `rust-1.100-bump`, for batch 536.** Owner: CRT. §2a has the
+trial's results, §5 what the bump commit must meet. The i386 kernel is gone, and i386 user mode builds
+the builtin `i686-pc-windows-gnu` with SSE2 (§3b item 7). Two old bugs showed only with 1.100 and are fixed
+ahead of it: the arm64 callback frame and the moved 32-bit DLL (`known-bugs-closed.md`).
 
 **Written 2026-12-12.** Research only: no build, cargo or rustc run was made to write it.
 Evidence is the `rust-1.100` branch (`240188fe016`, worktree `vibeos-rust1100`) and its gate run
@@ -219,15 +217,24 @@ Item 5 needs builds, so it waits for the hold to lift.
 
 - `./vibeos-cli check` with 0 NEW findings, and `./vibeos-cli check-tooling` green: the tripwire
   test is replaced, not skipped.
-- FULL `./vibeos-cli gate` on all three arches, **×3**, on a clean tree, from `--clean` builds
-  (incremental output from 1.92 must not mask anything), including the WoW64 ladder on amd64 and
-  arm64.
-- Between the first and the second of those gates (lint-rs, 2026-12-24), one whole build from the
+- FULL `./vibeos-cli gate` on all three arches, **twice**, on a clean tree, including the WoW64
+  ladder on amd64 and arm64: the first with cold builds (incremental output from 1.92 must not mask
+  anything), the second with `--clean` builds from the cell cache. It was three until 2026-12-26
+  (control-plane). In place of the third, every arch needs a clean comparison of two builds
+  (`--artifact-store-verify`, and all linked images by SHA-256) before the bump lands. amd64
+  (`20261226-102837-fUj0NN`), i386 (`20261226-151749-O02qSG`) and arm64 (`20261226-172906-J0uj7j`,
+  against the fill `20261226-164740-8fN6ze`) each have one with 0 differences.
+- Before the first gate, amd64 and arm64 boot with 1.100 on the final commit, arm64 with the WoW64
+  lanes as well. A comparison of two builds shows that they are the same, not that they work: arm64's
+  was clean, and its images stopped at winlogon's first user callback (`20261226-181244-rLhEMi`). The
+  32-bit ladder then found a moved gdi32 (`20261226-203405-hZIgfa`).
+- Between the two gates (lint-rs, 2026-12-24), one whole build from the
   cache per arch, with the cell cache on, at the gate's commit and with 200G free:
   `./vibeos-cli build --arch <a> --clean`, then `./vibeos-cli check --strict --scope arch --arch <a>`.
   Expected: nearly every cell a `cell-cache: hit`, and `scan_import_shadows` green without a
   "JUDGED ONLY N of M cells" line; that rule can judge a restored cell only if its last real link
-  recorded what it needs, and the first gate links every cell. Until it has passed, the first gate
+  recorded what it needs, and a cold build with the final commit's toolchain linked every cell
+  (`grep -c 'without link facts'` in its full.log is 0). Until this test has passed, the first gate
   starts from build dirs that didn't exist before, not from `--clean`. Needs lint-rs's
   `shadows-from-cache` on master; a run with that line goes to lint-rs.
 - The miscompile battery (`rust-toolchain.toml`'s own condition): `scan_ud2`, `scan_captures`,
