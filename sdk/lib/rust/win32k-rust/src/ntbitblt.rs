@@ -1802,6 +1802,11 @@ pub unsafe extern "C" fn IntGdiFillRgn(
         return 0;
     }
 
+    // The clip region below has to have SelectClipRgn's last change in it.
+    if (*pdc).fs as u32 & DC_DIRTY_RAO != 0 {
+        crate::cliprgn::CLIPPING_UpdateGCRegion(pdc);
+    }
+
     if !(*pdc).prgnRao.is_null() {
         IntGdiCombineRgn(prgnClip, prgnClip, (*pdc).prgnRao, RGN_AND as _);
     } else {
@@ -1843,14 +1848,7 @@ pub unsafe extern "C" fn IntGdiFillRgn(
     );
 
     if !pbrFill.is_null() {
-        EBRUSHOBJ_vInit(
-            &mut eboFill,
-            pbrFill,
-            (*pdc).dclevel.pSurface as _ ,
-            0x00FFFFFF,
-            0,
-            core::ptr::null_mut(),
-        );
+        EBRUSHOBJ_vInitFromDC(&mut eboFill, pbrFill, pdc);
         pbo = core::ptr::addr_of_mut!(eboFill.BrushObject);
     } else {
         if (*(*pdc).pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY) != 0 {
@@ -1868,6 +1866,9 @@ pub unsafe extern "C" fn IntGdiFillRgn(
         &mut (*pdc).ptlFillOrigin,
         mix,
     );
+    if !pbrFill.is_null() {
+        EBRUSHOBJ_vCleanup(&mut eboFill);
+    }
 
     DC_vFinishBlit(pdc, core::ptr::null_mut());
     REGION_Delete(prgnClip);
