@@ -731,6 +731,10 @@ fn native_link(slot: usize) -> Option<alloc::boxed::Box<Link>> {
 
 unsafe extern "system" fn worker(_context: PVOID) {
     nsprint!("[NETSTACK] M2/M3 engine: starting smoltcp poll loop\n");
+    // Base priority 8 + 4 = 12, like the system's delayed worker threads: at 8 the worker waited 10 to
+    // 60 ms for busy programs while the sender waited for its ACK. (KeSetPriorityThread sets only the
+    // current priority, which falls back to the base.)
+    ntkrnl_sys::ddk::KeSetBasePriorityThread(ntkrnl_sys::ddk::PsGetCurrentThread() as _, 4);
 
     // Adapters: the NIC netstack drives itself (virtio-net, the e1000s, the Pi's
     // GENET and GEM), and whatever NDIS miniport binds (M11), now or minutes into
