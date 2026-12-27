@@ -11,6 +11,7 @@ fn ends_on_the_curve() {
         top: 0,
         right: 100,
         bottom: 60,
+        closed: false,
     };
     assert_eq!(on_curve(r, (1000, 30)), Some((100, 30)));
     assert_eq!(on_curve(r, (50, -7)), Some((50, 0)));
@@ -21,7 +22,8 @@ fn ends_on_the_curve() {
                 left: 5,
                 top: 5,
                 right: 5,
-                bottom: 9
+                bottom: 9,
+                closed: false,
             },
             (0, 0)
         ),
@@ -36,6 +38,7 @@ fn ends_on_the_curve() {
                     top: left,
                     right,
                     bottom: right,
+                    closed: false,
                 };
                 if let Some((a, b)) = on_curve(r, (x, 9)) {
                     assert!(a >= left && a <= right && b >= left && b <= right);

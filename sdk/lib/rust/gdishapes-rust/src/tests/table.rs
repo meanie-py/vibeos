@@ -21,6 +21,8 @@ fn unpack(name: &str) -> String {
 }
 struct Case {
     name: String,
+    /// How many pixels come out differently with R2_XORPEN: those drawn twice.
+    twice: usize,
     f: BTreeMap<String, String>,
     kind: String,
     rows: Vec<Vec<u8>>,
@@ -50,6 +52,10 @@ fn load(name: &str) -> Vec<Case> {
                 .collect();
             out.push(Case {
                 kind: name.split(' ').next().unwrap().into(),
+                twice: h
+                    .split(' ')
+                    .find_map(|w| w.strip_prefix("xor="))
+                    .map_or(0, |n| n.parse().unwrap()),
                 name,
                 f,
                 rows: vec![],
@@ -79,6 +85,7 @@ struct Picture {
     h: usize,
     p: Vec<u8>,
     outside: usize,
+    twice: usize,
 }
 impl Picture {
     fn put(&mut self, y: i32, x0: i32, x1: i32, c: u8, start: i32) {
@@ -87,7 +94,9 @@ impl Picture {
             if a < 0 || b < 0 || a as usize >= self.w || b as usize >= self.h {
                 self.outside += 1
             } else {
-                self.p[b as usize * self.w + a as usize] = c
+                let p = &mut self.p[b as usize * self.w + a as usize];
+                self.twice += (*p != b'.') as usize;
+                *p = c
             }
         }
     }
@@ -100,6 +109,7 @@ fn draw(c: &Case, at: i32, pad: i32) -> Picture {
         h: (h + 2 * pad) as usize,
         p: vec![],
         outside: 0,
+        twice: 0,
     };
     pic.p = vec![b'.'; pic.w * pic.h];
     let r = Rect {
@@ -107,6 +117,7 @@ fn draw(c: &Case, at: i32, pad: i32) -> Picture {
         top: at,
         right: at + w,
         bottom: at + h,
+        closed: c.f["mode"] == "a",
     };
     let i = c.f["pen"].find(|x: char| x.is_ascii_digit()).unwrap();
     let pw: i32 = c.f["pen"][i..].parse().unwrap();
@@ -181,7 +192,7 @@ fn diff(c: &Case, p: &Picture) -> (usize, String) {
 /// `exact`: how many cases are the same to the pixel; `pixels`: how many pixels differ in the rest.
 fn compare(name: &str, at: i32, pad: i32, cases: usize, exact: usize, pixels: usize) {
     let all = load(name);
-    // GM_ADVANCED (mode=a) counts the right and bottom edges in; win32k doesn't draw that yet.
+    // GM_ADVANCED (mode=a) has a test of its own.
     let used: Vec<&Case> = all.iter().filter(|c| c.f["mode"] == "c").collect();
     let mut kinds: BTreeMap<String, [usize; 3]> = BTreeMap::new();
     let mut worst = vec![];
@@ -220,6 +231,7 @@ fn the_comparison_counts() {
             h: n("h"),
             p: vec![b'.'; n("w") * n("h")],
             outside: 0,
+            twice: 0,
         };
         for (y, r) in c.rows.iter().enumerate() {
             for (x, v) in r.iter().enumerate() {
@@ -238,4 +250,36 @@ fn as_windows_11_first_table() {
 #[test]
 fn as_windows_11_second_table() {
     compare("windows11-shapes-2.txt", 40, 32, 3176, 2634, 923)
+}
+/// Pixels drawn twice, which R2_XORPEN and the like show: how many Windows has, how many we have.
+fn twice(name: &str, at: i32, pad: i32) -> [usize; 4] {
+    let mut sums = [0; 4];
+    for c in load(name).iter().filter(|c| c.f["mode"] == "c") {
+        let i = c.f["pen"].find(|x: char| x.is_ascii_digit()).unwrap();
+        let wide = c.f["pen"][i..].parse::<i32>().unwrap() > 1;
+        let k = if wide { 0 } else { 2 };
+        sums[k] += c.twice;
+        sums[k + 1] += draw(c, at, pad).twice;
+    }
+    println!("{name}: drawn twice, wide pens then others, Windows and ours: {sums:?}");
+    sums
+}
+#[test]
+fn nothing_under_a_wide_pen() {
+    // Windows has 7,887 in both tables, ours none.
+    assert_eq!(twice("windows11-shapes.txt", 20, 12)[1], 0);
+    assert_eq!(twice("windows11-shapes-2.txt", 40, 32)[1], 0);
+}
+#[test]
+fn advanced_mode_takes_in_the_far_edges() {
+    let (mut cases, mut pixels) = (0, 0);
+    for c in load("windows11-shapes.txt")
+        .iter()
+        .filter(|c| c.f["mode"] == "a")
+    {
+        let n = diff(c, &draw(c, 20, 12)).0;
+        println!("{n:4} {}", c.name);
+        (cases, pixels) = (cases + 1, pixels + n);
+    }
+    assert_eq!((cases, pixels), (43, 0));
 }

@@ -59,6 +59,17 @@ those of the two segments, each open end half a pen. Everything is filled with t
 Not measured, so guesses: unfilled chords and pies with any wide pen, unfilled ellipses and round rectangles with wide pens other than 2 and 4; widths 10, 11, 13 to 19 and above 20
 except 50. Half a pen has at most 64 vertices, so above a width of about 2000 pixels its corners are flatter than the rest of the algorithm would make them.
 
+## GM_ADVANCED
+In this mode the right and bottom edge belong to the shape (`Rect::closed`). With a pen the box is the rectangle itself, without one it is wider by
+a quarter of a pixel on every side; a pen of style PS_INSIDEFRAME draws as in the compatible mode. All 43 measured shapes come out exactly.
+
+## Fill and pen together
+The fill leaves out every pixel a wide pen covers, so a mode like R2_XORPEN shows no brush under the pen. Windows 11 draws 7,887 pixels twice
+in the tables' 2,907 filled shapes with a wide pen (at most 87 in one; which ones was not measured); here there are none. A pen of width 0 or 1 is drawn over the
+fill, which reaches under it, as on Windows; around a rectangle (corners without a width or height) the fill leaves it out too. Windows draws
+parts of some thin outlines twice, all but the ends of an ellipse one pixel wide or high (198 pixels of 200), so with R2_XORPEN they disappear.
+Here each pixel comes once.
+
 ## Speed
 Every curve piece lies in one quadrant, so it is monotone in y. Each piece keeps a cursor that moves down with the rows. Runs are merged before
 they are handed out, so no pixel comes twice.

@@ -62,6 +62,19 @@ impl Runs {
         self.ok
     }
 
+    /// One rectangle, if it is not empty.
+    pub(crate) unsafe fn rect(&mut self, left: i32, top: i32, right: i32, bottom: i32) {
+        if left < right && top < bottom {
+            self.send();
+            self.waiting = RECTL {
+                left,
+                top,
+                right,
+                bottom,
+            };
+        }
+    }
+
     unsafe fn send(&mut self) {
         if self.waiting.top < self.waiting.bottom {
             self.ok &= IntEngBitBlt(
@@ -90,6 +103,7 @@ pub(crate) unsafe fn device_rect(dc: PDC, left: i32, top: i32, right: i32, botto
         top: a.1.min(b.1),
         right: a.0.max(b.0),
         bottom: a.1.max(b.1),
+        closed: (*(*dc).pdcattr).iGraphicsMode == GM_ADVANCED as i32,
     }
 }
 
@@ -116,10 +130,7 @@ unsafe fn shape_pen(dc: PDC, pen: *const BrushBodyView) -> Pen {
     }
     let mut width = (*pen).lWidth;
     if width > 0 && is_wide_kind(pen) {
-        let (across, _) = device_size(dc, width, 0);
-        let (_, down) = device_size(dc, 0, width);
-        let sum = across.unsigned_abs() as u64 + down.unsigned_abs() as u64;
-        width = (sum.div_ceil(2)).clamp(1, i32::MAX as u64) as i32;
+        width = scaled_pen_width(dc, width);
     }
     if style == PS_INSIDEFRAME {
         Pen::InsideFrame(width)
@@ -128,9 +139,35 @@ unsafe fn shape_pen(dc: PDC, pen: *const BrushBodyView) -> Pen {
     }
 }
 
+/// A wide pen's width in pixels: the mean of what the mapping makes of it along the two axes.
+pub(crate) unsafe fn scaled_pen_width(dc: PDC, width: i32) -> i32 {
+    let (across, _) = device_size(dc, width, 0);
+    let (_, down) = device_size(dc, 0, width);
+    let sum = across.unsigned_abs() as u64 + down.unsigned_abs() as u64;
+    sum.div_ceil(2).clamp(1, i32::MAX as u64) as i32
+}
+
+/// Whether lines with this pen cover more than one pixel across, which the mapping has a say in.
+pub(crate) unsafe fn is_wide_pen(dc: PDC, pen: PBRUSH) -> bool {
+    let pen = pbrushbody(pen);
+    (*pen).lWidth > 0 && is_wide_kind(pen) && scaled_pen_width(dc, (*pen).lWidth) > 1
+}
+
+pub(crate) unsafe fn is_null_pen(pen: PBRUSH) -> bool {
+    (*pbrushbody(pen)).flAttrs & BR_IS_NULL != 0
+}
+
 /// Whether the pen's width counts at all: a cosmetic pen is one pixel wide in any mapping.
 unsafe fn is_wide_kind(pen: *const BrushBodyView) -> bool {
     (*pen).flAttrs & BR_IS_OLDSTYLEPEN != 0 || (*pen).ulPenStyle & PS_TYPE_MASK == PS_GEOMETRIC
+}
+
+/// Prepares the DC for drawing inside `bounds`, for GetBoundsRect and for the mouse pointer.
+unsafe fn prepare(dc: PDC, mut bounds: RECTL) {
+    if (*dc).fs as u32 & (DC_ACCUM_APP | DC_ACCUM_WMGR) != 0 {
+        IntUpdateBoundsRect(dc, addr_of_mut!(bounds));
+    }
+    DC_vPrepareDCsForBlit(dc, addr_of!(bounds), null_mut(), null_mut());
 }
 
 /// Prepares the DC, draws the shape with its brush and pen, and finishes.
@@ -149,7 +186,7 @@ pub(crate) unsafe fn paint(dc: PDC, r: Rect, shape: Shape) -> BOOL {
         right: r.right.saturating_add(reach),
         bottom: r.bottom.saturating_add(reach),
     };
-    DC_vPrepareDCsForBlit(dc, addr_of!(bounds), null_mut(), null_mut());
+    prepare(dc, bounds);
     let ret = draw(dc, r, shape);
     DC_vFinishBlit(dc, null_mut());
     ret
@@ -262,4 +299,121 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
         }
     }
     ok as BOOL
+}
+
+/// Rectangle with the DC's brush and pen; `r` as device_rect gives it. As on Windows 11 the brush
+/// stays out from under the pen, and a pen made with CreatePen has square corners.
+pub(crate) unsafe fn rectangle(dc: PDC, r: Rect) -> BOOL {
+    let attr = (*dc).pdcattr;
+    if (*attr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY) != 0 {
+        DC_vUpdateFillBrush(dc);
+    }
+    if (*attr).ulDirty_ & (DIRTY_LINE | DC_PEN_DIRTY) != 0 {
+        DC_vUpdateLineBrush(dc);
+    }
+    let line = pbrushbody((*dc).dclevel.pbrLine);
+    let pen = shape_pen(dc, line);
+    // The last column and row the pen's centre runs along.
+    let (last_x, last_y) = match r.closed {
+        true => (r.right, r.bottom),
+        false => (r.right.saturating_sub(1), r.bottom.saturating_sub(1)),
+    };
+    // How far the pen reaches before and after its centre, and inside the shape.
+    let (outer, inner) = match pen {
+        Pen::None => {
+            let all = (r.left, r.top, last_x, last_y);
+            (all, all)
+        }
+        Pen::InsideFrame(w) if w > 1 => (
+            (r.left, r.top, r.right, r.bottom),
+            (
+                r.left.saturating_add(w),
+                r.top.saturating_add(w),
+                r.right.saturating_sub(w),
+                r.bottom.saturating_sub(w),
+            ),
+        ),
+        Pen::Solid(w) | Pen::InsideFrame(w) => {
+            let before = w.max(1) / 2;
+            let after = w.max(1) - before;
+            (
+                (
+                    r.left.saturating_sub(before),
+                    r.top.saturating_sub(before),
+                    last_x.saturating_add(after),
+                    last_y.saturating_add(after),
+                ),
+                (
+                    r.left.saturating_add(after),
+                    r.top.saturating_add(after),
+                    last_x.saturating_sub(before),
+                    last_y.saturating_sub(before),
+                ),
+            )
+        }
+    };
+    let bounds = RECTL {
+        left: outer.0,
+        top: outer.1,
+        right: outer.2,
+        bottom: outer.3,
+    };
+    prepare(dc, bounds);
+    let ok = if (*dc).dclevel.pSurface.is_null() || r.left > last_x || r.top > last_y {
+        true
+    } else {
+        rectangle_parts(dc, (r.left, r.top, last_x, last_y), outer, inner, pen)
+    };
+    DC_vFinishBlit(dc, null_mut());
+    ok as BOOL
+}
+
+type Edges = (i32, i32, i32, i32);
+
+unsafe fn rectangle_parts(dc: PDC, centre: Edges, outer: Edges, inner: Edges, pen: Pen) -> bool {
+    let line = pbrushbody((*dc).dclevel.pbrLine);
+    let corners = [
+        (centre.0, centre.1),
+        (centre.2, centre.1),
+        (centre.2, centre.3),
+        (centre.0, centre.3),
+    ]
+    .map(|(x, y)| POINT { x, y });
+    let thin = !matches!(pen, Pen::None | Pen::Solid(2..) | Pen::InsideFrame(2..));
+    let filled = (*pbrushbody((*dc).dclevel.pbrFill)).flAttrs & BR_IS_NULL == 0;
+    if pen != Pen::None && !thin && (*line).flAttrs & BR_IS_OLDSTYLEPEN == 0 {
+        // ExtCreatePen's joins and dashes are the path's business.
+        return crate::fillshap::wide_polygon(dc, &corners, &[4], filled);
+    }
+
+    let mut ok = true;
+    if filled {
+        // A mode that doesn't use the brush covers the space between a hatch's lines too, also with
+        // a transparent background. The other shapes leave it alone. Both as on Windows 11.
+        let mode = (*(*dc).pdcattr).jROP2 as MIX;
+        let rop = match mode {
+            R2_BLACK | R2_NOT | R2_WHITE => mix_to_rop4(mode | mode << 8),
+            _ => shape_rop4(dc),
+        };
+        let brush = addr_of_mut!((*dc).eboFill.BrushObject);
+        let mut runs = Runs::new(dc, brush, (*dc).ptlFillOrigin, rop);
+        runs.rect(inner.0, inner.1, inner.2, inner.3);
+        ok = runs.finish();
+    }
+    if thin {
+        ok &= crate::fillshap::outline(dc, &corners);
+    } else if pen != Pen::None {
+        let brush = addr_of_mut!((*dc).eboLine.BrushObject);
+        let mut runs = Runs::new(dc, brush, (*dc).ptlFillOrigin, shape_rop4(dc));
+        if inner.0 < inner.2 && inner.1 < inner.3 {
+            runs.rect(outer.0, outer.1, outer.2, inner.1);
+            runs.rect(outer.0, inner.1, inner.0, inner.3);
+            runs.rect(inner.2, inner.1, outer.2, inner.3);
+            runs.rect(outer.0, inner.3, outer.2, outer.3);
+        } else {
+            runs.rect(outer.0, outer.1, outer.2, outer.3);
+        }
+        ok &= runs.finish();
+    }
+    ok
 }

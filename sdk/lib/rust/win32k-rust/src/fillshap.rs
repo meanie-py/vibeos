@@ -4,7 +4,7 @@ use crate::paint::mix_to_rop4;
 use crate::path::PATH_AddEntry;
 use crate::polyfill::fill_polygons;
 use crate::rect::RECTL_vSetRect;
-use crate::shapedraw::{device_rect, device_size, paint, shape_rop4, Runs, Shape};
+use crate::shapedraw::{device_rect, device_size, is_wide_pen, paint, shape_rop4, Runs, Shape};
 use core::ffi::c_void;
 use ntkrnl_sys::base::STATUS_SUCCESS;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
@@ -59,15 +59,7 @@ unsafe fn PATH_UnlockPath(ppath: POBJ) { GDIOBJ_vDereferenceObject(ppath); }
 #[inline(always)]
 unsafe fn PATH_IsPathOpen(dclevel: *mut c_void) -> i32 {
     let d = dclevel as *mut _DCLEVEL;
-    (((!(*d).hPath.is_null()) && ((*d).flPath & DCPATH_ACTIVE) != 0)) as i32
-}
-// IntIsEffectiveWidePen (pen.h macro) — inline via BRUSHBODY view.
-#[inline(always)]
-unsafe fn IntIsEffectiveWidePen(pbr: PBRUSH) -> BOOL {
-    let b = pbrushbody(pbr);
-    (((*b).lWidth > 1)
-        && (((*b).flAttrs & BR_IS_OLDSTYLEPEN) != 0
-            || ((*b).ulPenStyle & PS_TYPE_MASK) == PS_GEOMETRIC)) as BOOL
+    ((!(*d).hPath.is_null()) && ((*d).flPath & DCPATH_ACTIVE) != 0) as i32
 }
 // RECTL_vSetRect / RECTL_bIsEmptyRect (rect.h FORCEINLINE).
 #[inline(always)]
@@ -152,33 +144,26 @@ unsafe fn IntGdiPolyPolygon(dc: PDC, points: LPPOINT, counts: *mut u32, count: i
     let points = core::slice::from_raw_parts_mut(points, total);
     IntLPtoDP(dc, points.as_mut_ptr(), total as i32);
 
-    // A wide outline goes through a path, which has no DC origin in its points.
-    let line = (*dc).dclevel.pbrLine;
-    let has_line = (*pbrushbody(line)).flAttrs & BR_IS_NULL == 0;
-    let path = if has_line && IntIsEffectiveWidePen(line) != 0 {
-        polygon_path(points, counts)
-    } else {
-        core::ptr::null_mut()
-    };
     let origin = (*dc).ptlDCOrig;
     for p in points.iter_mut() {
         p.x = p.x.saturating_add(origin.x);
         p.y = p.y.saturating_add(origin.y);
     }
 
+    let line = (*dc).dclevel.pbrLine;
+    let has_line = (*pbrushbody(line)).flAttrs & BR_IS_NULL == 0;
+    let filled = (*pbrushbody((*dc).dclevel.pbrFill)).flAttrs & BR_IS_NULL == 0;
+    if has_line && is_wide_pen(dc, line) {
+        return BOOL::from(wide_polygon(dc, points, counts, filled));
+    }
     let mut ok = true;
-    if (*pbrushbody((*dc).dclevel.pbrFill)).flAttrs & BR_IS_NULL == 0 {
+    if filled {
         let brush = core::ptr::addr_of_mut!((*dc).eboFill.BrushObject);
         let runs = Runs::new(dc, brush, (*dc).ptlFillOrigin, shape_rop4(dc));
         let winding = (*attr).jFillMode as u32 == WINDING;
         ok = fill_polygons(dc, points.as_mut_ptr(), counts, winding, runs);
     }
-    if !path.is_null() {
-        ok &= PATH_StrokePath(dc, path) != 0;
-        let handle = (*path).BaseObject.hHmgr;
-        PATH_UnlockPath(path as POBJ);
-        PATH_Delete(handle);
-    } else if has_line {
+    if has_line {
         let mut rest = &points[..];
         for &count in counts {
             let (polygon, next) = rest.split_at(count as usize);
@@ -189,8 +174,22 @@ unsafe fn IntGdiPolyPolygon(dc: PDC, points: LPPOINT, counts: *mut u32, count: i
     BOOL::from(ok)
 }
 
-/// The polygons as a closed path. Null if there is no memory for it.
-unsafe fn polygon_path(points: &[POINT], counts: &[u32]) -> PPATH {
+/// Polygons with a wide pen, on the surface. The fill leaves out what the pen covers.
+pub(crate) unsafe fn wide_polygon(dc: PDC, points: &[POINT], counts: &[u32], filled: bool) -> bool {
+    let path = polygon_path(points, counts, (*dc).ptlDCOrig);
+    if path.is_null() {
+        return false;
+    }
+    let ok = crate::path::stroke_and_fill(dc, path, filled) != 0;
+    let handle = (*path).BaseObject.hHmgr;
+    PATH_UnlockPath(path as POBJ);
+    PATH_Delete(handle);
+    ok
+}
+
+/// The polygons as a closed path, which is relative to the DC's origin. Null if there is no memory
+/// for it.
+unsafe fn polygon_path(points: &[POINT], counts: &[u32], origin: POINTL) -> PPATH {
     let path = PATH_CreatePath(points.len() as i32);
     if path.is_null() {
         return path;
@@ -203,7 +202,11 @@ unsafe fn polygon_path(points: &[POINT], counts: &[u32]) -> PPATH {
                 i if i + 1 == count => PT_LINETO | PT_CLOSEFIGURE,
                 _ => PT_LINETO,
             };
-            if PATH_AddEntry(path, p, kind as u8) == 0 {
+            let p = POINT {
+                x: p.x.saturating_sub(origin.x),
+                y: p.y.saturating_sub(origin.y),
+            };
+            if PATH_AddEntry(path, &p, kind as u8) == 0 {
                 let handle = (*path).BaseObject.hHmgr;
                 PATH_UnlockPath(path as POBJ);
                 PATH_Delete(handle);
@@ -216,7 +219,7 @@ unsafe fn polygon_path(points: &[POINT], counts: &[u32]) -> PPATH {
 }
 
 /// A polygon's outline with a thin pen.
-unsafe fn outline(dc: PDC, polygon: &[POINT]) -> bool {
+pub(crate) unsafe fn outline(dc: PDC, polygon: &[POINT]) -> bool {
     let mut bounds = RECTL {
         left: i32::MAX,
         top: i32::MAX,
@@ -546,206 +549,6 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
     return Ret as usize;
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntRectangle(
-    dc: PDC,
-    LeftRect: i32,
-    TopRect: i32,
-    RightRect: i32,
-    BottomRect: i32,
-) -> i32 {
-    IntRectangle_impl(dc, LeftRect, TopRect, RightRect, BottomRect)
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntRectangle(
-    dc: PDC,
-    LeftRect: i32,
-    TopRect: i32,
-    RightRect: i32,
-    BottomRect: i32,
-) -> i32 {
-    IntRectangle_impl(dc, LeftRect, TopRect, RightRect, BottomRect)
-}
-
-unsafe fn IntRectangle_impl(
-    dc: PDC,
-    LeftRect: i32,
-    TopRect: i32,
-    RightRect: i32,
-    BottomRect: i32,
-) -> i32 {
-    let mut psurf: *mut SURFACE = core::ptr::null_mut();
-    let mut pbrLine: PBRUSH;
-    let mut pbrFill: PBRUSH;
-    let mut ret: i32 = 0;
-    let mut DestRect: RECTL = core::mem::zeroed();
-    let mut Mix: MIX;
-    let pdcattr: PDC_ATTR;
-    let mut BrushOrigin: POINTL = core::mem::zeroed();
-    let mut pPath: PPATH;
-
-    pdcattr = (*dc).pdcattr;
-
-    if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
-        return PATH_Rectangle(dc, LeftRect, TopRect, RightRect, BottomRect);
-    }
-
-    DestRect.left = min(LeftRect, RightRect);
-    DestRect.right = max(LeftRect, RightRect);
-    DestRect.top = min(TopRect, BottomRect);
-    DestRect.bottom = max(TopRect, BottomRect);
-
-    IntLPtoDP(dc, &mut DestRect as *mut RECTL as LPPOINT, 2);
-
-    DestRect.left += (*dc).ptlDCOrig.x;
-    DestRect.right += (*dc).ptlDCOrig.x;
-    DestRect.top += (*dc).ptlDCOrig.y;
-    DestRect.bottom += (*dc).ptlDCOrig.y;
-
-    if ((*dc).fs as u32 & (DC_ACCUM_APP | DC_ACCUM_WMGR)) != 0 {
-        IntUpdateBoundsRect(dc, &mut DestRect);
-    }
-
-    if (*pdcattr).iGraphicsMode == GM_COMPATIBLE as i32 {
-        DestRect.right -= 1;
-        DestRect.bottom -= 1;
-    }
-
-    DC_vPrepareDCsForBlit(dc, &mut DestRect, core::ptr::null_mut(), core::ptr::null_mut());
-
-    if ((*pdcattr).ulDirty_ & (DIRTY_FILL | DC_BRUSH_DIRTY)) != 0 {
-        DC_vUpdateFillBrush(dc);
-    }
-
-    if ((*pdcattr).ulDirty_ & (DIRTY_LINE | DC_PEN_DIRTY)) != 0 {
-        DC_vUpdateLineBrush(dc);
-    }
-
-    pbrFill = (*dc).dclevel.pbrFill;
-    pbrLine = (*dc).dclevel.pbrLine;
-    if pbrLine.is_null() {
-        ret = 0;
-        DC_vFinishBlit(dc, core::ptr::null_mut());
-        return ret;
-    }
-
-    psurf = (*dc).dclevel.pSurface;
-    if psurf.is_null() {
-        ret = 1;
-        DC_vFinishBlit(dc, core::ptr::null_mut());
-        return ret;
-    }
-
-    if !pbrFill.is_null() {
-        if ((*pbrushbody(pbrFill)).flAttrs & BR_IS_NULL) == 0 {
-            BrushOrigin = (*dc).ptlFillOrigin;
-            // Windows 11: a mode that doesn't use the brush covers the whole rectangle, also with a
-            // transparent hatch. The other shapes leave the space between the lines alone.
-            let rop = match (*pdcattr).jROP2 as u32 {
-                R2_BLACK | R2_NOT | R2_WHITE => mix_to_rop4(ROP2_TO_MIX((*pdcattr).jROP2 as u32)),
-                _ => shape_rop4(dc),
-            };
-            ret = IntEngBitBlt(
-                &mut (*psurf).SurfObj,
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
-                &(*dc).co as *const _ as *mut CLIPOBJ,
-                core::ptr::null_mut(),
-                &mut DestRect,
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
-                &mut (*dc).eboFill.BrushObject,
-                &mut BrushOrigin,
-                rop,
-            );
-        }
-    }
-
-    ret = 1;
-
-    if ((*pbrushbody(pbrLine)).flAttrs & BR_IS_NULL) == 0 {
-        if IntIsEffectiveWidePen(pbrLine) != 0 {
-            PATH_Delete((*dc).dclevel.hPath);
-            (*dc).dclevel.hPath = core::ptr::null_mut();
-
-            pPath = PATH_CreatePath(5);
-            (*dc).dclevel.flPath |= DCPATH_ACTIVE;
-            (*dc).dclevel.hPath = (*pPath).BaseObject.hHmgr;
-            (*pPath).pos.x = LeftRect;
-            (*pPath).pos.y = TopRect;
-            IntLPtoDP(dc, core::ptr::addr_of_mut!((*pPath).pos) as PPOINT, 1);
-
-            PATH_MoveTo(dc, pPath);
-            PATH_LineTo(dc, RightRect, TopRect);
-            PATH_LineTo(dc, RightRect, BottomRect);
-            PATH_LineTo(dc, LeftRect, BottomRect);
-            PATH_LineTo(dc, LeftRect, TopRect);
-
-            (*pPath).state = PATH_Closed;
-            (*dc).dclevel.flPath &= !DCPATH_ACTIVE;
-
-            ret = PATH_StrokePath(dc, pPath);
-
-            PATH_UnlockPath(pPath as POBJ);
-            PATH_Delete((*dc).dclevel.hPath);
-            (*dc).dclevel.hPath = core::ptr::null_mut();
-        } else {
-            Mix = ROP2_TO_MIX((*pdcattr).jROP2 as u32);
-            ret = ret & IntEngLineTo(
-                &mut (*psurf).SurfObj,
-                &(*dc).co as *const _ as *mut CLIPOBJ,
-                &mut (*dc).eboLine.BrushObject,
-                DestRect.left,
-                DestRect.top,
-                DestRect.right,
-                DestRect.top,
-                &mut DestRect,
-                Mix,
-            );
-
-            ret = ret & IntEngLineTo(
-                &mut (*psurf).SurfObj,
-                &(*dc).co as *const _ as *mut CLIPOBJ,
-                &mut (*dc).eboLine.BrushObject,
-                DestRect.right,
-                DestRect.top,
-                DestRect.right,
-                DestRect.bottom,
-                &mut DestRect,
-                Mix,
-            );
-
-            ret = ret & IntEngLineTo(
-                &mut (*psurf).SurfObj,
-                &(*dc).co as *const _ as *mut CLIPOBJ,
-                &mut (*dc).eboLine.BrushObject,
-                DestRect.right,
-                DestRect.bottom,
-                DestRect.left,
-                DestRect.bottom,
-                &mut DestRect,
-                Mix,
-            );
-
-            ret = ret & IntEngLineTo(
-                &mut (*psurf).SurfObj,
-                &(*dc).co as *const _ as *mut CLIPOBJ,
-                &mut (*dc).eboLine.BrushObject,
-                DestRect.left,
-                DestRect.bottom,
-                DestRect.left,
-                DestRect.top,
-                &mut DestRect,
-                Mix,
-            );
-        }
-    }
-
-    DC_vFinishBlit(dc, core::ptr::null_mut());
-
-    ret
-}
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiRectangle(
     hDC: HDC,
@@ -792,9 +595,14 @@ pub unsafe extern "system" fn NtGdiRectangle(
             DC_vFinishBlit(dc, core::ptr::null_mut());
         }
     } else {
-        {
-            ret = IntRectangle(dc, LeftRect, TopRect, RightRect, BottomRect);
-        }
+        ret = if PATH_IsPathOpen(core::ptr::addr_of_mut!((*dc).dclevel) as *mut c_void) != 0 {
+            PATH_Rectangle(dc, LeftRect, TopRect, RightRect, BottomRect)
+        } else {
+            crate::shapedraw::rectangle(
+                dc,
+                device_rect(dc, LeftRect, TopRect, RightRect, BottomRect),
+            )
+        };
     }
 
     DC_UnlockDc(dc);

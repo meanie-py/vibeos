@@ -9,6 +9,8 @@ pub struct Rect {
     pub top: i32,
     pub right: i32,
     pub bottom: i32,
+    /// The right and bottom edges belong to the shape, as in GM_ADVANCED.
+    pub closed: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pen {
@@ -34,8 +36,9 @@ pub type Emit<'a> = &'a mut dyn FnMut(i32, i32, i32);
 
 // `rows`: only these rows are visited and emitted, whatever the height of the shape. They look the same as in the whole drawing.
 pub fn fill_ellipse(r: Rect, pen: Pen, rows: Range<i32>, emit: Emit) {
-    if let Some((b, _)) = frame(r, pen) {
-        ellipse(b).draw(&Tool::Fill, rows, emit)
+    if let Some((b, t)) = frame(r, pen) {
+        let path = ellipse(b);
+        path.fill(&path, t, rows, emit)
     }
 }
 /// `filled`, here and below: whether the same call also fills the shape with a brush. Pass false for a hollow brush. Windows picks
@@ -46,8 +49,8 @@ pub fn outline_ellipse(r: Rect, pen: Pen, filled: bool, rows: Range<i32>, emit: 
     }
 }
 pub fn fill_arc(r: Rect, a: Arc, pen: Pen, rows: Range<i32>, emit: Emit) {
-    if let Some((b, _)) = frame(r, pen) {
-        arc(r, b, a, true).draw(&Tool::Fill, rows, emit)
+    if let Some((b, t)) = frame(r, pen) {
+        arc(r, b, a, true).fill(&arc(r, b, a, t == Stroke::Solid), t, rows, emit)
     }
 }
 /// `filled` is always false for `ArcKind::Arc`: Arc has no brush.
@@ -57,8 +60,9 @@ pub fn outline_arc(r: Rect, a: Arc, pen: Pen, filled: bool, rows: Range<i32>, em
     }
 }
 pub fn fill_round_rect(r: Rect, ew: i32, eh: i32, pen: Pen, rows: Range<i32>, emit: Emit) {
-    if let Some((b, _)) = frame(r, pen) {
-        round_rect(r, b, ew, eh).draw(&Tool::Fill, rows, emit)
+    if let Some((b, t)) = frame(r, pen) {
+        let path = round_rect(r, b, ew, eh);
+        path.fill(&path, t, rows, emit)
     }
 }
 pub fn outline_round_rect(
@@ -114,12 +118,13 @@ fn frame(r: Rect, pen: Pen) -> Option<(Bounds, Stroke)> {
         return None;
     }
     let wide = |p: i32| (p as i64).min(MAX_PEN);
+    let (far, more) = if r.closed { (0, 32) } else { (16, 0) };
     let (before, after, stroke) = match pen {
-        Pen::None => (-4, 28, Stroke::Nothing),
+        Pen::None => (-4, 28 - more, Stroke::Nothing),
         Pen::InsideFrame(p) if p > 1 && w.min(h) < p as i64 * 16 => (0, 0, Stroke::Solid),
         Pen::InsideFrame(p) if p > 1 => (wide(p) * 8, wide(p) * 8, Stroke::Wide(wide(p))),
-        Pen::Solid(p) if p > 1 => (0, 16, Stroke::Wide(wide(p))),
-        _ => (0, 16, Stroke::Thin),
+        Pen::Solid(p) if p > 1 => (0, far, Stroke::Wide(wide(p))),
+        _ => (0, far, Stroke::Thin),
     };
     let b = Bounds {
         x0: x + before,
@@ -576,6 +581,20 @@ impl Runs {
             }
         }
     }
+    fn without(&self, other: &Runs) -> Runs {
+        let mut left = Runs {
+            r: [(0, 0); 24],
+            n: 0,
+        };
+        for &(mut x0, x1) in self.r.iter().take(self.n) {
+            for &(a, b) in other.r.iter().take(other.n) {
+                left.add(x0, a.min(x1));
+                x0 = x0.max(b);
+            }
+            left.add(x0, x1);
+        }
+        left
+    }
     fn has(&self, x0: i64, x1: i64) -> bool {
         self.r.iter().take(self.n).any(|r| r.0 <= x0 && r.1 > x1)
     }
@@ -980,8 +999,36 @@ impl Path {
             Stroke::Solid => self.draw(&Tool::Fill, rows, emit),
         }
     }
-    /// Goes down row by row. Every piece is monotone in y, so its segments come into play and leave in order.
+    /// Fills the shape, leaving out what its wide pen covers: with R2_XORPEN and the like the brush doesn't show under the
+    /// pen. A thin pen goes over the fill, except around a rectangle. All as on Windows 11.
+    fn fill(&self, outline: &Path, how: Stroke, rows: Range<i32>, emit: Emit) {
+        let nib = match how {
+            Stroke::Thin if self.square => Tool::Thin,
+            Stroke::Nothing | Stroke::Thin => return self.draw(&Tool::Fill, rows, emit),
+            Stroke::Wide(w) => Tool::Wide(Nib::new(w, true)),
+            Stroke::Solid => return,
+        };
+        let Some(mut inner) = self.scan(&Tool::Fill, rows.clone()) else {
+            return;
+        };
+        let mut pen = outline.scan(&nib, rows);
+        for y in inner.rows.clone() {
+            let mut left = inner.row(y);
+            if let Some(pen) = pen.as_mut().filter(|p| p.rows.contains(&y)) {
+                left = left.without(&pen.row(y));
+            }
+            left.send(y as i32, emit);
+        }
+    }
     fn draw(&self, tool: &Tool, rows: Range<i32>, emit: Emit) {
+        if let Some(mut scan) = self.scan(tool, rows) {
+            for y in scan.rows.clone() {
+                scan.row(y).send(y as i32, emit);
+            }
+        }
+    }
+    /// The rows of `rows` that the tool can reach. None if there are none.
+    fn scan<'a>(&'a self, tool: &'a Tool, rows: Range<i32>) -> Option<Scan<'a>> {
         let all = self.pieces();
         let reach = if let Tool::Wide(n) = tool {
             n.reach
@@ -989,9 +1036,7 @@ impl Path {
             16
         } + 16;
         let ends = || all.iter().flat_map(|p| [p.p[0].1, p.p[3].1]);
-        let (Some(top), Some(bottom)) = (ends().min(), ends().max()) else {
-            return;
-        };
+        let (top, bottom) = (ends().min()?, ends().max()?);
         if let Tool::Fill = tool {
             // a shape without a column to fill can still be billions of rows high
             let columns = || {
@@ -999,7 +1044,7 @@ impl Path {
                     .flat_map(|p| [(p.p[0].0 + 15) >> 4, (p.p[3].0 + 15) >> 4])
             };
             if columns().min() == columns().max() {
-                return;
+                return None;
             }
         }
         let first = self.next(0, 0).map(|(k, s)| (k, s.t0)); // None: the whole path is one point
@@ -1008,89 +1053,115 @@ impl Path {
             (((bottom + reach) >> 4) + 1).min(rows.end as i64),
         );
         if from >= to {
-            return;
+            return None;
         }
         let mut now: [Option<Seg>; 8] = [None; 8];
-        let mut hint = 0;
         for (s, p) in now.iter_mut().zip(all) {
             *s = p.enter(16 * from - reach)
         }
-        for y in from..to {
-            let mut out = Runs {
-                r: [(0, 0); 24],
-                n: 0,
-            };
-            let (mut x, mut n) = ([0i64; 24], 0);
-            for (k, (cur, p)) in now.iter_mut().zip(all).enumerate() {
-                let back = !p.down();
-                let onward = |s: &Seg| p.seg(if back { s.t0 } else { s.t1 }, back);
-                while let Some(s) = cur {
-                    if s.a.1.max(s.b.1) + reach >= 16 * y {
-                        break;
-                    }
-                    *cur = onward(s)
+        Some(Scan {
+            path: self,
+            tool,
+            reach,
+            rows: from..to,
+            now,
+            hint: 0,
+            first,
+        })
+    }
+}
+
+/// Goes down a path row by row. Every piece is monotone in y, so its segments come into play and leave in order.
+struct Scan<'a> {
+    path: &'a Path,
+    tool: &'a Tool,
+    reach: i64,
+    rows: Range<i64>,
+    now: [Option<Seg>; 8],
+    /// The pen vertex used last.
+    hint: usize,
+    /// The path's first segment.
+    first: Option<(usize, i64)>,
+}
+impl Scan<'_> {
+    /// The runs of row `y`, which is below the one asked for before.
+    fn row(&mut self, y: i64) -> Runs {
+        let (path, tool, reach, first) = (self.path, self.tool, self.reach, self.first);
+        let (all, now, hint) = (path.pieces(), &mut self.now, &mut self.hint);
+        let mut out = Runs {
+            r: [(0, 0); 24],
+            n: 0,
+        };
+        let (mut x, mut n) = ([0i64; 24], 0);
+        for (k, (cur, p)) in now.iter_mut().zip(all).enumerate() {
+            let back = !p.down();
+            let onward = |s: &Seg| p.seg(if back { s.t0 } else { s.t1 }, back);
+            while let Some(s) = cur {
+                if s.a.1.max(s.b.1) + reach >= 16 * y {
+                    break;
                 }
-                let (mut it, mut count) = (*cur, 0);
-                while let Some(s) = it {
-                    if s.a.1.min(s.b.1) - reach > 16 * y {
-                        break;
-                    }
-                    match tool {
-                        Tool::Fill => {
-                            if let Some(mut c) = cross(s.a, s.b, 16 * y, 16) {
-                                for v in x.iter_mut().take(n) {
-                                    if c < *v {
-                                        core::mem::swap(&mut c, v)
-                                    }
-                                } // stays sorted
-                                if let Some(v) = x.get_mut(n) {
-                                    *v = c;
-                                    n += 1
+                *cur = onward(s)
+            }
+            let (mut it, mut count) = (*cur, 0);
+            while let Some(s) = it {
+                if s.a.1.min(s.b.1) - reach > 16 * y {
+                    break;
+                }
+                match tool {
+                    Tool::Fill => {
+                        if let Some(mut c) = cross(s.a, s.b, 16 * y, 16) {
+                            for v in x.iter_mut().take(n) {
+                                if c < *v {
+                                    core::mem::swap(&mut c, v)
                                 }
+                            } // stays sorted
+                            if let Some(v) = x.get_mut(n) {
+                                *v = c;
+                                n += 1
                             }
                         }
-                        Tool::Thin => thin(&s, y, &mut out),
-                        Tool::Wide(nib) => nib.draw(
-                            self,
-                            k,
-                            &s,
-                            !self.closed && first == Some((k, s.t0)),
-                            &mut hint,
-                            y,
-                            &mut out,
-                        ),
                     }
-                    it = match tool {
-                        _ if count >= MANY => {
-                            // the row lies near a long stretch of the curve
-                            let t = if back { s.t0 } else { s.t1 };
-                            if let (Tool::Wide(nib), true) = (tool, count.is_power_of_two()) {
-                                nib.bridge(p, t, back, hint, y, &mut out)
-                            }
-                            p.seg(p.skip(t, back, reach, reach - 24, y, &out), back)
+                    Tool::Thin => thin(&s, y, &mut out),
+                    Tool::Wide(nib) => nib.draw(
+                        path,
+                        k,
+                        &s,
+                        !path.closed && first == Some((k, s.t0)),
+                        hint,
+                        y,
+                        &mut out,
+                    ),
+                }
+                it = match tool {
+                    _ if count >= MANY => {
+                        // the row lies near a long stretch of the curve
+                        let t = if back { s.t0 } else { s.t1 };
+                        if let (Tool::Wide(nib), true) = (tool, count.is_power_of_two()) {
+                            nib.bridge(p, t, back, *hint, y, &mut out)
                         }
-                        _ => onward(&s),
-                    };
-                    count += 1;
-                }
+                        p.seg(p.skip(t, back, reach, reach - 24, y, &out), back)
+                    }
+                    _ => onward(&s),
+                };
+                count += 1;
             }
-            if let (Tool::Wide(nib), None) = (tool, first) {
-                nib.fan(
-                    self.piece[0].p[0],
-                    0,
-                    2 * nib.n,
-                    false,
-                    Fan::Dot,
-                    y,
-                    &mut out,
-                )
-            }
-            for c in x.get(..n).unwrap_or(&[]).chunks_exact(2) {
-                if let [a, b] = c {
-                    out.add(*a, *b)
-                }
-            }
-            out.send(y as i32, emit);
         }
+        if let (Tool::Wide(nib), None) = (tool, first) {
+            nib.fan(
+                path.piece[0].p[0],
+                0,
+                2 * nib.n,
+                false,
+                Fan::Dot,
+                y,
+                &mut out,
+            )
+        }
+        for c in x.get(..n).unwrap_or(&[]).chunks_exact(2) {
+            if let [a, b] = c {
+                out.add(*a, *b)
+            }
+        }
+        out
     }
 }

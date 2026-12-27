@@ -158,6 +158,7 @@ impl Shape {
                 top,
                 right,
                 bottom,
+                closed: false,
             },
             pen: pens[(rnd() % pens.len() as u64) as usize],
             a: (p.0, q.1),
@@ -276,6 +277,7 @@ fn run(whole: bool, less: u64) {
                     top: e(),
                     right: e(),
                     bottom: e(),
+                    closed: false,
                 },
                 (e(), e()),
                 (e(), e()),
@@ -310,6 +312,7 @@ fn run(whole: bool, less: u64) {
                         top: l,
                         right: 50,
                         bottom: r,
+                        closed: false,
                     }
                 } else {
                     Rect {
@@ -317,6 +320,7 @@ fn run(whole: bool, less: u64) {
                         top: 0,
                         right: r,
                         bottom: 50,
+                        closed: false,
                     }
                 };
                 outline_ellipse(
@@ -353,6 +357,7 @@ fn run(whole: bool, less: u64) {
                         top: 0,
                         right: 3000,
                         bottom: 2000,
+                        closed: false,
                     },
                     Pen::Solid(p),
                     filled,
@@ -365,6 +370,7 @@ fn run(whole: bool, less: u64) {
                     top: 0,
                     right: 40000,
                     bottom: 40000,
+                    closed: false,
                 };
                 let (mut a, mut b) = (vec![], vec![]);
                 for y in (-9000..49000).step_by(997) {
@@ -399,7 +405,8 @@ fn run(whole: bool, less: u64) {
                             left: l,
                             top: t,
                             right: r,
-                            bottom: b
+                            bottom: b,
+                            closed: false,
                         },
                         p,
                         (0, 0),
@@ -425,6 +432,7 @@ fn run(whole: bool, less: u64) {
                 top: 11,
                 right: w - 7,
                 bottom: h + 11,
+                closed: false,
             };
             let mid = (w / 2 - 7, h / 2 + 11);
             let p = d(24);
@@ -470,6 +478,7 @@ fn run(whole: bool, less: u64) {
                     top: 0,
                     right: L / 2 - 1,
                     bottom: 1000,
+                    closed: false,
                 },
                 Pen::Solid(1),
             ),
@@ -480,6 +489,7 @@ fn run(whole: bool, less: u64) {
                     top: 0,
                     right: L / 2 - 1,
                     bottom: 1000,
+                    closed: false,
                 },
                 Pen::Solid(5),
             ),
@@ -490,6 +500,7 @@ fn run(whole: bool, less: u64) {
                     top: 0,
                     right: 100000,
                     bottom: 100000,
+                    closed: false,
                 },
                 Pen::Solid(1),
             ),
@@ -500,6 +511,7 @@ fn run(whole: bool, less: u64) {
                     top: 0,
                     right: 100000,
                     bottom: 100000,
+                    closed: false,
                 },
                 Pen::Solid(40),
             ),
@@ -510,6 +522,7 @@ fn run(whole: bool, less: u64) {
                     top: 0,
                     right: 20000,
                     bottom: 20000,
+                    closed: false,
                 },
                 Pen::InsideFrame(3000),
             ),
@@ -550,6 +563,7 @@ fn run(whole: bool, less: u64) {
             top: 11,
             right: d(size) - 6,
             bottom: d(size) + 12,
+            closed: false,
         };
         let q = Shape {
             r,
@@ -633,6 +647,7 @@ fn run(whole: bool, less: u64) {
                             top: -L / 2,
                             right: w,
                             bottom: L / 2 - 1,
+                            closed: false,
                         },
                         pen,
                         a: (-5, 100),
