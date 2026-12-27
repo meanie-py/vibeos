@@ -52,7 +52,9 @@ pub fn outline_ellipse(r: Rect, pen: Pen, filled: bool, rows: Range<i32>, emit: 
 }
 pub fn fill_arc(r: Rect, a: Arc, pen: Pen, rows: Range<i32>, emit: Emit, line: Emit) -> bool {
     frame(r, pen).is_some_and(|(b, t)| {
-        arc(r, b, a, true).fill(&arc(r, b, a, t == Stroke::Solid), t, rows, emit, line)
+        let mut outline = arc(r, b, a, t == Stroke::Solid);
+        outline.tag = 8;
+        arc(r, b, a, true).fill(&outline, t, rows, emit, line)
     })
 }
 /// `filled` is always false for `ArcKind::Arc`: Arc has no brush.
@@ -167,6 +169,8 @@ struct Path {
     n: usize,
     closed: bool,
     square: bool,
+    /// Added to the number of a piece in a Memo that two paths share.
+    tag: usize,
 }
 /// One segment of a flattened piece, in the direction of the path.
 #[derive(Clone, Copy)]
@@ -289,6 +293,64 @@ impl Piece {
     }
 }
 
+/// The segments and pen vertices found last. A segment comes up again in every row near it, and finding it costs far more than
+/// drawing one row of it.
+struct Memo {
+    slot: [Slot; Memo::SLOTS],
+    /// Piece, span, where the search for the pen vertex started, and the vertex.
+    vertex: [((usize, i64, i64, usize), usize); Memo::SLOTS],
+}
+#[derive(Clone, Copy)]
+struct Slot {
+    piece: usize,
+    t: i64,
+    back: bool,
+    seg: Option<Seg>,
+}
+impl Memo {
+    /// A power of two. The whole of it, 4 KB, lies on the kernel stack.
+    const SLOTS: usize = 32;
+    fn new() -> Memo {
+        let none = Slot {
+            piece: usize::MAX,
+            t: 0,
+            back: false,
+            seg: None,
+        };
+        Memo {
+            slot: [none; Memo::SLOTS],
+            vertex: [((usize::MAX, 0, 0, 0), 0); Memo::SLOTS],
+        }
+    }
+    /// Short segments lie next to each other, long ones start at the high bits.
+    fn place(piece: usize, t: i64) -> usize {
+        ((t >> 15) ^ (t >> 10)) as usize ^ (piece * 9)
+    }
+    /// `p.seg(t, back)` for piece number `piece`, which is `p`.
+    fn seg(&mut self, piece: usize, p: &Piece, t: i64, back: bool) -> Option<Seg> {
+        let slot = &mut self.slot[(Memo::place(piece, t) ^ (back as usize * 4)) % Memo::SLOTS];
+        if (slot.piece, slot.t, slot.back) != (piece, t, back) {
+            *slot = Slot {
+                piece,
+                t,
+                back,
+                seg: p.seg(t, back),
+            };
+        }
+        slot.seg
+    }
+    /// `nib.pick(p, s, from)` for piece number `piece`, which is `p`. Of two vertices that lie equally far out it is the first one
+    /// from `from`, so that is part of the key.
+    fn pick(&mut self, nib: &Nib, piece: usize, p: &Piece, s: &Seg, from: usize) -> usize {
+        let key = (piece, s.t0, s.t1, from);
+        let v = &mut self.vertex[(Memo::place(piece, s.t0) ^ (from * 2)) % Memo::SLOTS];
+        if v.0 != key {
+            *v = (key, nib.pick(p, s, from));
+        }
+        v.1
+    }
+}
+
 impl Path {
     fn new() -> Path {
         Path {
@@ -296,6 +358,7 @@ impl Path {
             n: 0,
             closed: true,
             square: false,
+            tag: 0,
         }
     }
     fn add(&mut self, p: Piece) {
@@ -314,7 +377,7 @@ impl Path {
         self.piece.get(..self.n).unwrap_or(&[])
     }
     /// The first segment with a length at or after `t` in piece `k`, and the number of its piece.
-    fn next(&self, k: usize, t: i64) -> Option<(usize, Seg)> {
+    fn next(&self, k: usize, t: i64, memo: &mut Memo) -> Option<(usize, Seg)> {
         let all = self.pieces();
         let turns = if self.closed {
             all.len() + 1
@@ -323,7 +386,7 @@ impl Path {
         };
         let mut t = t;
         for (_, (i, p)) in (0..turns).zip(all.iter().enumerate().cycle().skip(k)) {
-            while let Some(s) = p.seg(t, false) {
+            while let Some(s) = memo.seg(i + self.tag, p, t, false) {
                 if s.a != s.b {
                     return Some((i, s));
                 }
@@ -909,6 +972,7 @@ impl Nib {
         s: &Seg,
         start: bool,
         hint: &mut usize,
+        memo: &mut Memo,
         y: i64,
         out: &mut Runs,
     ) {
@@ -936,7 +1000,7 @@ impl Nib {
         ) {
             return;
         }
-        let i = self.pick(p, s, *hint);
+        let i = memo.pick(self, k + path.tag, p, s, *hint);
         *hint = i;
         let v = self.tip(i).side;
         let mut row = Span::new(y);
@@ -953,8 +1017,8 @@ impl Nib {
             return;
         }
         let next = path
-            .next(k, s.t1)
-            .and_then(|(l, n)| Some(self.pick(path.pieces().get(l)?, &n, i)));
+            .next(k, s.t1, memo)
+            .and_then(|(l, n)| Some(memo.pick(self, l + path.tag, path.pieces().get(l)?, &n, i)));
         match next.map(|n| (n + all - i) % all.max(1)) {
             None => self.fan(s.b, i, half, false, Fan::End, y, out),
             Some(0) => {}
@@ -1022,31 +1086,33 @@ impl Path {
             Stroke::Wide(w) => Tool::Wide(Nib::new(w, true)),
             Stroke::Solid => return false,
         };
-        let mut inner = self.scan(&Tool::Fill, rows.clone());
-        let Some(mut pen) = outline.scan(&nib, rows.clone()) else {
+        let memo = &mut Memo::new();
+        let mut inner = self.scan(&Tool::Fill, rows.clone(), memo);
+        let Some(mut pen) = outline.scan(&nib, rows.clone(), memo) else {
             // The outline has nothing in these rows.
             self.draw(&Tool::Fill, rows, emit);
             return true;
         };
         // The pen reaches at least as far up and down as what it runs around.
         for y in pen.rows.clone() {
-            let covered = pen.row(y);
+            let covered = pen.row(y, memo);
             if let Some(inner) = inner.as_mut().filter(|i| i.rows.contains(&y)) {
-                inner.row(y).without(&covered).send(y as i32, emit);
+                inner.row(y, memo).without(&covered).send(y as i32, emit);
             }
             covered.send(y as i32, line);
         }
         true
     }
     fn draw(&self, tool: &Tool, rows: Range<i32>, emit: Emit) {
-        if let Some(mut scan) = self.scan(tool, rows) {
+        let memo = &mut Memo::new();
+        if let Some(mut scan) = self.scan(tool, rows, memo) {
             for y in scan.rows.clone() {
-                scan.row(y).send(y as i32, emit);
+                scan.row(y, memo).send(y as i32, emit);
             }
         }
     }
     /// The rows of `rows` that the tool can reach. None if there are none.
-    fn scan<'a>(&'a self, tool: &'a Tool, rows: Range<i32>) -> Option<Scan<'a>> {
+    fn scan<'a>(&'a self, tool: &'a Tool, rows: Range<i32>, memo: &mut Memo) -> Option<Scan<'a>> {
         let all = self.pieces();
         let reach = if let Tool::Wide(n) = tool {
             n.reach
@@ -1065,7 +1131,7 @@ impl Path {
                 return None;
             }
         }
-        let first = self.next(0, 0).map(|(k, s)| (k, s.t0)); // None: the whole path is one point
+        let first = self.next(0, 0, memo).map(|(k, s)| (k, s.t0)); // None: the whole path is one point
         let (from, to) = (
             ((top - reach) >> 4).max(rows.start as i64),
             (((bottom + reach) >> 4) + 1).min(rows.end as i64),
@@ -1103,7 +1169,7 @@ struct Scan<'a> {
 }
 impl Scan<'_> {
     /// The runs of row `y`, which is below the one asked for before.
-    fn row(&mut self, y: i64) -> Runs {
+    fn row(&mut self, y: i64, memo: &mut Memo) -> Runs {
         let (path, tool, reach, first) = (self.path, self.tool, self.reach, self.first);
         let (all, now, hint) = (path.pieces(), &mut self.now, &mut self.hint);
         let mut out = Runs {
@@ -1113,12 +1179,14 @@ impl Scan<'_> {
         let (mut x, mut n) = ([0i64; 24], 0);
         for (k, (cur, p)) in now.iter_mut().zip(all).enumerate() {
             let back = !p.down();
-            let onward = |s: &Seg| p.seg(if back { s.t0 } else { s.t1 }, back);
+            let onward = |s: &Seg, memo: &mut Memo| {
+                memo.seg(k + path.tag, p, if back { s.t0 } else { s.t1 }, back)
+            };
             while let Some(s) = cur {
                 if s.a.1.max(s.b.1) + reach >= 16 * y {
                     break;
                 }
-                *cur = onward(s)
+                *cur = onward(s, memo)
             }
             let (mut it, mut count) = (*cur, 0);
             while let Some(s) = it {
@@ -1146,6 +1214,7 @@ impl Scan<'_> {
                         &s,
                         !path.closed && first == Some((k, s.t0)),
                         hint,
+                        memo,
                         y,
                         &mut out,
                     ),
@@ -1159,7 +1228,7 @@ impl Scan<'_> {
                         }
                         p.seg(p.skip(t, back, reach, reach - 24, y, &out), back)
                     }
-                    _ => onward(&s),
+                    _ => onward(&s, memo),
                 };
                 count += 1;
             }
