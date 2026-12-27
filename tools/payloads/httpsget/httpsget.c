@@ -1,7 +1,8 @@
 /* httpsget: wininet downloads from the host (server.py), so no result depends on the internet.
- * Each round fetches SIZE bytes over http and over https and checks every byte. Then: uploads (the
- * server checks them), a reader that pauses with a full window, and 4 and then MANY downloads at once, with the
- * longest a thread of normal priority was kept from running meanwhile.
+ * Each round fetches SIZE bytes over http and over https and checks every byte. Then: downloads whose
+ * end is the server closing the connection, uploads (the server checks them), a reader that pauses with
+ * a full window, and 4 and then MANY downloads at once, with the longest a thread of normal priority was
+ * kept from running meanwhile.
  * Verdict: "[HTTPSGET] done VERDICT=PASS|FAIL". */
 #include <windows.h>
 #include <wininet.h>
@@ -35,7 +36,7 @@ static BYTE pattern(DWORD at) /* the server repeats a 64 KB block */
     return (BYTE)(at * 31 + (at >> 8));
 }
 
-static void fetch(const char *kind, int round, BOOL tls, DWORD pause)
+static void fetch(const char *kind, int round, BOOL tls, BOOL until_close, DWORD pause)
 {
     BYTE buf[4096];
     HINTERNET conn, req = NULL;
@@ -43,7 +44,7 @@ static void fetch(const char *kind, int round, BOOL tls, DWORD pause)
     BOOL ok = FALSE;
     char path[32];
 
-    sprintf(path, "/%d", SIZE);
+    sprintf(path, until_close ? "/close/%d" : "/%d", SIZE);
     conn = InternetConnectA(session, "10.0.2.2", tls ? 18443 : 18080, NULL, NULL, INTERNET_SERVICE_HTTP, 0, 0);
     if (conn)
         req = HttpOpenRequestA(conn, "GET", path, NULL, NULL, NULL,
@@ -109,7 +110,7 @@ static void upload(int round)
 
 static DWORD WINAPI parallel(void *n)
 {
-    fetch("parallel http", (int)(INT_PTR)n, FALSE, 0);
+    fetch("parallel http", (int)(INT_PTR)n, FALSE, FALSE, 0);
     return 0;
 }
 
@@ -158,12 +159,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         InternetSetOptionA(NULL, INTERNET_OPTION_MAX_CONNS_PER_SERVER, &most, sizeof most);
         InternetSetOptionA(NULL, INTERNET_OPTION_MAX_CONNS_PER_1_0_SERVER, &most, sizeof most);
         for (round = 1; round <= ROUNDS; round++) {
-            fetch("http", round, FALSE, 0);
-            fetch("https", round, TRUE, 0);
+            fetch("http", round, FALSE, FALSE, 0);
+            fetch("https", round, TRUE, FALSE, 0);
         }
+        fetch("http until close", 1, FALSE, TRUE, 0);
+        fetch("https until close", 1, TRUE, TRUE, 0);
         upload(1);
         upload(2);
-        fetch("paused http", 1, FALSE, PAUSE);
+        fetch("paused http", 1, FALSE, FALSE, PAUSE);
         at_once(4);
         at_once(MANY);
     }

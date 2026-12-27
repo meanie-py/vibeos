@@ -36,10 +36,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         print(f"upload of {len(body)}: {'good' if good else 'BAD'}", flush=True)
 
     def do_GET(self) -> None:
-        size = int(self.path.strip("/") or 0)
+        # /close/SIZE has no length: the end of the connection is the end of the file.
+        until_close = self.path.startswith("/close/")
+        size = int(self.path.removeprefix("/close").strip("/") or 0)
         block = bytes((i * 31 + (i >> 8)) & 0xFF for i in range(0x10000))
         self.send_response(200)
-        self.send_header("Content-Length", str(size))
+        if until_close:
+            self.send_header("Connection", "close")  # also ends the connection here
+        else:
+            self.send_header("Content-Length", str(size))
         self.end_headers()
         start, sent = time.monotonic(), 0
         try:
