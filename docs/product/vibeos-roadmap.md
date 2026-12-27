@@ -167,9 +167,10 @@ Every class below is already **0-NEW-gated** by `vibeos-cli check`; the *stock* 
 
 ## Phase 1 — after the remainder (decided 2026-12-11)
 
-**Before Phase 1: the Rust 1.100 bump.** **Owner:** none. **Plan:** [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md).
-**Next:** its §3a items, which need only 1.92 (the diagnostics check landed in `966c8ac7b33`).
-**Done when:** `rust-toolchain.toml` pins 1.100 and the gate is green.
+**Before Phase 1: the Rust 1.100 bump. Done 2026-12-27 (batch 536, `7df5166886d`).** `rust-toolchain.toml`
+pins 1.100.1, and everything is built with it. Both gates were green (`20261227-022402-MHRmSV`,
+`20261227-031739-VZQ3Jh`), and so were the installs (`20261227-033847-rI2JvV`, `20261227-034759-lUnHPe`).
+32-bit user mode uses SSE2 (cut step 7, `162822783b0`). **Plan:** [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md).
 
 **Order (user, 2026-12-11).** Everything above Phase 1 finishes first: the i386 kernel
 retirement (§9; owner `research`, user 2026-12-20; done: the kernel was deleted on 2026-12-24,
