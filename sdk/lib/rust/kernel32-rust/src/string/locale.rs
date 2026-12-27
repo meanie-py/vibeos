@@ -29535,6 +29535,25 @@ pub unsafe extern "system" fn EnumUILanguagesW(
     return 1;
 }
 
+unsafe fn NLS_ReportCodePage(lpProcs: *const ENUMSYSTEMCODEPAGES_CALLBACKS, szNumber: &mut [WCHAR; 6]) -> BOOL {
+    if let Some(procW) = (*lpProcs).procW {
+        return procW(szNumber.as_mut_ptr());
+    }
+
+    let mut szNumberA: [i8; 6] = [0; 6];
+    WideCharToMultiByte(
+        CP_ACP,
+        0,
+        szNumber.as_ptr(),
+        -1,
+        szNumberA.as_mut_ptr(),
+        core::mem::size_of::<[i8; 6]>() as i32,
+        core::ptr::null(),
+        core::ptr::null_mut(),
+    );
+    (*lpProcs).procA.unwrap()(szNumberA.as_mut_ptr())
+}
+
 unsafe fn NLS_EnumSystemCodePages(lpProcs: *mut ENUMSYSTEMCODEPAGES_CALLBACKS) -> BOOL {
     let mut szNumber: [WCHAR; 6] = [0; 6];
     let mut szValue: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
@@ -29566,41 +29585,24 @@ unsafe fn NLS_EnumSystemCodePages(lpProcs: *mut ENUMSYSTEMCODEPAGES_CALLBACKS) -
     }
 
     while bContinue != 0 {
-        let entry = NLS_RegEnumValue(hKey, ulIndex, &mut szNumber, &mut szValue);
-        if matches!(entry, RegValue::TooLong) {
-            ulIndex = ulIndex.wrapping_add(1);
-            continue;
-        }
-        if matches!(entry, RegValue::Read) {
-            // ACP, OEMCP and MACCP lie in the same key. Windows takes a name that starts with a digit.
-            let bNumber = (b'0' as WCHAR..=b'9' as WCHAR).contains(&szNumber[0]);
-            if bNumber && ((*lpProcs).dwFlags == CP_SUPPORTED || wcslen(szValue.as_mut_ptr()) > 2) {
-                if (*lpProcs).procW.is_some() {
-                    bContinue = (*lpProcs).procW.unwrap()(szNumber.as_mut_ptr());
-                } else {
-                    let mut szNumberA: [i8; 6] = [0; 6];
-
-                    WideCharToMultiByte(
-                        CP_ACP,
-                        0,
-                        szNumber.as_ptr(),
-                        -1,
-                        szNumberA.as_mut_ptr(),
-                        core::mem::size_of::<[i8; 6]>() as i32,
-                        core::ptr::null(),
-                        core::ptr::null_mut(),
-                    );
-                    bContinue = (*lpProcs).procA.unwrap()(szNumberA.as_mut_ptr());
+        match NLS_RegEnumValue(hKey, ulIndex, &mut szNumber, &mut szValue) {
+            RegValue::Read => {
+                // ACP, OEMCP and MACCP lie in the same key. Windows takes a name that starts with a digit.
+                let bNumber = (b'0' as WCHAR..=b'9' as WCHAR).contains(&szNumber[0]);
+                if bNumber && ((*lpProcs).dwFlags == CP_SUPPORTED || wcslen(szValue.as_mut_ptr()) > 2) {
+                    bContinue = NLS_ReportCodePage(lpProcs, &mut szNumber);
                 }
             }
-
-            ulIndex = ulIndex.wrapping_add(1);
-        } else {
-            bContinue = 0;
+            RegValue::TooLong => {}
+            _ => break,
         }
+        ulIndex = ulIndex.wrapping_add(1);
+    }
 
-        if bContinue == 0 {
-            break;
+    // UTF-7 and UTF-8 have no table and no value in the key. Windows lists them behind the others.
+    for number in [b"65000\0", b"65001\0"] {
+        if bContinue != 0 {
+            bContinue = NLS_ReportCodePage(lpProcs, &mut number.map(WCHAR::from));
         }
     }
 

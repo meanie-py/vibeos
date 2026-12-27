@@ -166,9 +166,67 @@ Test_ExtraNames(VOID)
     RegCloseKey(hKey);
 }
 
+/* UTF-7 and UTF-8 have no value in the registry and come last; 38598 is Hebrew in logical order, with 28598's table */
+static ULONG cp38598, cp65000, cp65001;
+
+static
+BOOL
+CALLBACK
+PositionProc(
+    LPWSTR lpCodePageString)
+{
+    cntLast++;
+    if (!wcscmp(lpCodePageString, L"38598")) cp38598 = cntLast;
+    if (!wcscmp(lpCodePageString, L"65000")) cp65000 = cntLast;
+    if (!wcscmp(lpCodePageString, L"65001")) cp65001 = cntLast;
+    return TRUE;
+}
+
+static
+BOOL
+CALLBACK
+StopProc(
+    LPWSTR lpCodePageString)
+{
+    cntLast++;
+    return FALSE;
+}
+
+static
+VOID
+Test_UnicodeAndHebrew(VOID)
+{
+    static const DWORD Flags[] = { CP_INSTALLED, CP_SUPPORTED, 0 };
+    WCHAR Wide[2] = { 0 };
+    CPINFO Info;
+    BOOL ret;
+    int i;
+
+    for (i = 0; i < _countof(Flags); i++)
+    {
+        cntLast = cp38598 = cp65000 = cp65001 = 0;
+        ret = EnumSystemCodePagesW(PositionProc, Flags[i]);
+        ok(ret, "flags %lu: EnumSystemCodePagesW failed\n", Flags[i]);
+        ok(cp38598 != 0, "flags %lu: 38598 is missing\n", Flags[i]);
+        ok(cp65000 == cntLast - 1, "flags %lu: 65000 is number %lu of %lu\n", Flags[i], cp65000, cntLast);
+        ok(cp65001 == cntLast, "flags %lu: 65001 is number %lu of %lu\n", Flags[i], cp65001, cntLast);
+    }
+
+    cntLast = 0;
+    ret = EnumSystemCodePagesW(StopProc, CP_SUPPORTED);
+    ok(ret, "EnumSystemCodePagesW failed\n");
+    ok(cntLast == 1, "%lu calls after the first returned FALSE, expected 1\n", cntLast);
+
+    ok(IsValidCodePage(38598), "38598 is not valid\n");
+    ok(GetCPInfo(38598, &Info) && Info.MaxCharSize == 1, "GetCPInfo(38598) failed\n");
+    ret = MultiByteToWideChar(38598, 0, "\xe0", 1, Wide, 1);
+    ok(ret == 1 && Wide[0] == 0x05d0, "alef came as %x (%d)\n", Wide[0], ret);
+}
+
 START_TEST(EnumSystemCodePages)
 {
     RunEnumTests(FALSE);
     RunEnumTests(TRUE);
     Test_ExtraNames();
+    Test_UnicodeAndHebrew();
 }
