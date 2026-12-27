@@ -560,6 +560,17 @@ Each bug class it finds becomes a gated `check` scanner over every body. The fir
   population splits: ~440 agree with the C mechanically, ~650 have no C arch `#if` to
   compare (Rust-only cfgs — those still need reading). Per-function, not per-block, so a
   Rust-only block in a function with an unrelated C `#if` is flagged: read, then `nolint`.
+- `scan_asm_memory_order`: inline asm that changes interrupts, IRQL, page or descriptor tables,
+  or is a barrier or a wait, with `options(nomem)`, `readonly` or `pure`. The compiler may then
+  move loads and stores across it. The fix is to drop the option. Reading the interrupt state
+  may keep `nomem`, but not `pure`. Port input and output aren't judged yet.
+- `scan_smp_blocks`: the other way round for `CONFIG_SMP`: a block of the C whose function (or
+  variable, or macro) has fewer `feature = "smp"` cfgs in the Rust than the C has blocks. It
+  follows a wrapper to its `X_body`/`X_impl`/inline twin and asks each per-arch definition by
+  itself. Its baseline is NOT empty: those are blocks still to be translated. A difference on
+  purpose goes into `tools/smp_block_exceptions.txt` with the place where the Rust does it
+  instead. It counts blocks and doesn't read them, so green isn't a comparison: a different
+  call inside an existing block (KeSetSystemAffinityThread) stays invisible.
 
 `scan_duplicate_symbols` (also EMPTY-baselined) is the link-level one. Every PE links with
 `--allow-multiple-definition`, so two definitions of one symbol resolve by archive order and

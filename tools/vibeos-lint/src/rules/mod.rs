@@ -126,6 +126,7 @@ pub mod doc_sections;
 pub mod orphan_modules;
 pub mod pack_drift;
 pub mod typedef_align;
+pub mod smp_blocks;
 pub mod comment_named_literals;
 pub mod const_vs_clang;
 pub mod struct_vs_clang;
@@ -180,6 +181,7 @@ pub mod cache_key_env;
 pub mod const_within_crate;
 
 pub mod call_literal_vs_c;
+pub mod asm_memory_order;
 pub mod cfg_vs_c;
 pub mod dead_gate_vs_c;
 pub mod undeclared_cfg;
@@ -595,6 +597,12 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(store_on_failure::StoreOnFailure),
         Box::new(bool_width::BoolWidth),
         Box::new(cfg_vs_c::CfgVsC),
+        // The other way round: a CONFIG_SMP block of the C that no Rust twin has. Two in ke/dpc.c were
+        // never translated, and timer DPCs for another CPU ran on this one (February to December 2026).
+        Box::new(smp_blocks::SmpBlocks),
+        // `cli`, `mov cr3`, `dsb` and the like with options(nomem): the compiler may then move loads and
+        // stores across them.
+        Box::new(asm_memory_order::AsmMemoryOrder),
         Box::new(undeclared_cfg::UndeclaredCfg),
         Box::new(duplicate_conditions::DuplicateConditions),
         Box::new(place_over_nullable::PlaceOverNullable),
