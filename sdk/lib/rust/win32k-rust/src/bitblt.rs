@@ -325,7 +325,8 @@ unsafe extern "system" fn BltMask(
         x = (*prclDest).left;
         while x < (*prclDest).right {
             let bit = 0x80u8 >> (mask.x & 7);
-            Rop4_local = if *line.offset((mask.x >> 3) as isize) & bit != 0 {
+            // A hatch's lines are its zero bits.
+            Rop4_local = if (*line.offset((mask.x >> 3) as isize) & bit != 0) != pptlMask.is_null() {
                 fgndRop
             } else {
                 bkgndRop
