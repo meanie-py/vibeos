@@ -235,7 +235,8 @@ Resolve them; do not bounce them. You can read both sides and both lanes' intent
 While `~/vibeos-rust-staging/handoff/BUILD-HOLD` exists, `tools/{test,build,bench}-infra` and
 `tools/codegen` (so `vibeos-cli` too) refuse to compile themselves; copies already built, or in
 the shared store, still run. The lane whose slot it is, and a gate that sets the file itself,
-run with `VIBEOS_IN_HOLD=1`. The file's first line is shown to whoever is refused.
+run with `VIBEOS_IN_HOLD=1`. The file's first line and
+its age are shown to whoever is refused. `kill`, `ps` and `host-status` always get through.
 
 ## Recovered cells
 

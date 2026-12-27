@@ -193,10 +193,12 @@ def test_in_a_quiet_time_a_launcher_compiles_only_for_the_lane_whose_slot_it_is(
     hold = tmp_path / "home/vibeos-rust-staging/handoff/BUILD-HOLD"
     hold.parent.mkdir(parents=True)
     hold.write_text("quiet until CRT is done\nmore\n")
+    set_at = time.time() - (3 * 60 + 25) * 60 - 5
+    os.utime(hold, (set_at, set_at))
     env = no_cargo(tmp_path) | {"HOME": str(tmp_path / "home"), "VIBEOS_IN_HOLD": ""}
 
-    def call(**more: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([tool], env=env | more, capture_output=True, text=True)
+    def call(*args: str, **more: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([tool, *args], env=env | more, capture_output=True, text=True)
 
     built = call()
     assert (built.returncode, built.stdout.strip()) == (0, "old"), built.stderr
@@ -204,6 +206,10 @@ def test_in_a_quiet_time_a_launcher_compiles_only_for_the_lane_whose_slot_it_is(
     refused = call()
     assert refused.returncode == 2 and "cargo ran" not in refused.stderr
     assert "quiet until CRT is done" in refused.stderr and "VIBEOS_IN_HOLD=1" in refused.stderr
+    assert re.search(r"set 3 h 2[5-9] min ago", refused.stderr), refused.stderr
+    assert "cargo ran" not in call("cli", "fmt").stderr
+    for command in ("kill", "ps", "host-status"):  # boots go on during a gate
+        assert ("cargo ran" in call("cli", command).stderr) == (launcher == "test-infra")
     assert "cargo ran" in call(VIBEOS_IN_HOLD="1").stderr, "the lane with the slot"
     hold.unlink()
     assert "cargo ran" in call().stderr, "the hold is over"
