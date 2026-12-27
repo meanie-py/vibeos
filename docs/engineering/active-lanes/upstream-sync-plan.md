@@ -217,22 +217,28 @@ is a lead.
 > devaction.rs (NULL_TERMINATE | ALLOCATE_NULL_STRING). Worth reporting upstream; on a sync,
 > keep our fix if their C still has it.
 
-## RESUME HERE (2026-12-27, Sunday; Rust 1.100, master `cbadcadd20a` = batch 537)
+## RESUME HERE (2026-12-27, Sunday evening; Rust 1.100, master `a7eb216013d` = batch 538)
 
 **Order, agreed by the user (2026-12-26):** NLS, then the win32k shapes, then the upstream tool, then the
 ReactOS changes, then the fonts (groups 26 and 13), then Wine 12.0 once it is final, DLL by DLL, most
 used first. The wide lines come between the upstream tool and the ReactOS changes.
 
-**The switch to 1.100** happens in the worktree `vibeos-d3dx9` only, until merge-integrator allows a second
-one. The seeds for i386 (`20261227-080822-vuALAj`) and amd64 (`20261227-083916-lm2Nm1`) are good. arm64
-(`20261227-093417-xvX5Q7`) failed to link afd.sys because of a change on `ros-answers`; the fix is committed
-(`adaec4a2814`, on `ros-rest` `0b491e04271`) but not built. Next: ordinary builds of arm64, i386 and amd64,
-run ids to CRT, then a modrun image of plain master for merge-integrator (proof for `payload-cache-folder`).
-Check `~/vibeos-rust-staging/handoff/BUILD-HOLD` before any build.
+**Rust 1.100** is in use in the worktree `vibeos-d3dx9` only, until merge-integrator allows a second one.
+All three arches build there (arm64 `20261227-101833-8EZyv3`, i386 `20261227-103424-G1SrSq`, amd64
+`20261227-103817-w1ls7Q`; arm64 smoke `20261227-103440-sY491V`). After batch 538 came a quiet time without
+builds and boots. Check `~/vibeos-rust-staging/handoff/BUILD-HOLD` before any build.
+
+**Open right now:** `rpcifaces32.jobs` times out in the payload smokes of `nls-1100`
+(`20261227-113608-twHTcW`, `20261227-114457-6Ty3vs`, `20261227-125029-qhdH7a`). What is known, what is
+ruled out and the next steps are in `~/vibeos-rust-staging/upstream-sync/rpc5/STATE.md`; `rpc-own-blocks`
+goes first.
 
 | branch | what | state |
 |---|---|---|
-| `nls-1100` (`5b1c6830dbe`) | NLS names, GetClipBox's test, RPC pointer sizes; replaces `after-1100` | merged on the 1.100 master, one merge each, not built. Needs an amd64 image without the last merge (`e00bfbf6fde`) as "before", one with it, and an arm64 run |
+| `rpc-own-blocks` (`535a4f0c96e`) | every string in an RPC reply has a block of its own; suite `rpcblocks` | not compiled. A request of its own, before `rpc-int3264` |
+| `heap-validate` (`2b6445df4f1`) | RtlValidateHeap accepts two guard entries in a row | not compiled |
+| `schedsvc-jobs` (`5deaba28f01`) | a scheduled job runs at its time | built and booted; still to do: a test that a job really starts at its time, a roadmap entry; a request of its own |
+| `nls-1100` (`b9249d208f6`) | NLS names, GetClipBox's test, RPC pointer sizes, `schedsvc-jobs`; one merge each | i386 `20261227-124101-jApo6M` and amd64 `20261227-124255-mU6Ypq` built; waits for the crash above. "Before" run without the RPC change: `20261227-112333-t1tgAh`. Then arm64, check, check-tooling |
 | `shapes` (`151157f978f`) | gdishapes-rust instead of drawing.rs; brush origins, hatches, drawing modes, wide pens, GM_ADVANCED | code done, tested on 1.92 only. Needs master merged, a clean amd64 image, an arm64 smoke, the i386 build, all probes again, and times: a 20-pixel round rectangle with a 5-wide pen below 200 microseconds in the guest. Whichever of this and conformance's `gdi-group` lands second reruns the mapping and polygon probes |
 | `upstream-ledger` | `upstream ledger` and `advance`, the outcome of 104 changes, this document | master merged; check and check-tooling on the tip |
 | wide lines | LineTo, polylines, polygon outlines and paths with the gdishapes pen | not started, own branch |

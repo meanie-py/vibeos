@@ -4902,6 +4902,14 @@ heap, so the overrun faults at the culprit store (crypt32 `CRYPT_CopyChainToElem
 allocated the wrong struct). Use a separate file: the payload compiler regenerates the generated
 suite list whenever the manifest is newer.
 
+### An RPC server's reply: every embedded pointer needs a block of its own
+
+rpcrt4 frees every pointer embedded in a reply by itself and then the structure. So a server allocates
+each string or value separately with `midl_user_allocate`, and frees them one by one when the call
+fails. One block for a structure and its strings is right only for a Win32 API whose caller frees one
+buffer. A `[size_is] BYTE *` buffer (services' query calls) is one block and stays one. modrun suite
+`rpcblocks`.
+
 ### `pow(2, x)` in an `exp2` body calls itself, and a `static mut` base does not stop it
 
 **Symptom.** A thread spins at 100% in `exp2` inside the module itself; or code that scales by a
