@@ -285,9 +285,24 @@ pub enum Cmd {
     },
     /// getsockname: report the local address of a connection or address object
     /// into the IRP's MDL (out/out_len), then complete.
-    QueryAddress { id: u64, irp: usize, out: usize, out_len: usize },
-    Send { conn_id: u64, irp: usize, data: usize, len: usize },
-    Receive { conn_id: u64, irp: usize, buf: usize, len: usize },
+    QueryAddress {
+        id: u64,
+        irp: usize,
+        out: usize,
+        out_len: usize,
+    },
+    Send {
+        conn_id: u64,
+        irp: usize,
+        data: usize,
+        len: usize,
+    },
+    Receive {
+        conn_id: u64,
+        irp: usize,
+        buf: usize,
+        len: usize,
+    },
     /// `abort`: end the connection with a reset instead of after what was sent.
     Disconnect {
         conn_id: u64,

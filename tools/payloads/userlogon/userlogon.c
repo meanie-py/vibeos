@@ -89,7 +89,6 @@ static void folders(void)
 static void configuration(BOOL may)
 {
     BYTE request[64] = { 0 }; /* TCP_REQUEST_SET_INFORMATION_EX */
-    MIB_IPFORWARDROW route = { 0 };
     OBJECT_ATTRIBUTES attributes;
     UNICODE_STRING name;
     IO_STATUS_BLOCK io;
@@ -115,9 +114,6 @@ static void configuration(BOOL may)
         check("a change through that handle, status", status, 0xc0000022);
         CloseHandle(device);
     }
-    /* An administrator's fails too, for another reason (roadmap, "Setting a route"). */
-    if (!may)
-        check("setting a route, error", CreateIpForwardEntry(&route), refused);
 }
 
 /* What Winsock and the list of adapters say; also run by the administrator, to compare. */
@@ -151,10 +147,11 @@ static int listed(const MIB_IPFORWARDROW *want, BOOL any_gateway, MIB_IPFORWARDR
     static BYTE buffer[16384];
     MIB_IPFORWARDTABLE *table = (void *)buffer;
     ULONG size = sizeof buffer, i;
+    DWORD error = GetIpForwardTable(table, &size, TRUE);
     int n = 0;
 
-    if (GetIpForwardTable(table, &size, TRUE))
-        return -1;
+    if (error)
+        return error == ERROR_NO_DATA ? 0 : -1;
     for (i = 0; i < table->dwNumEntries; i++)
     {
         MIB_IPFORWARDROW *row = &table->table[i];
@@ -177,6 +174,8 @@ static void routes(BOOL may)
     check("a default route is listed", listed(&none, TRUE, &first) > 0, TRUE);
     if (listed(&none, TRUE, &first) <= 0)
         return;
+    check("its type", first.dwForwardType, 4 /* over a gateway */);
+    check("its protocol", first.dwForwardProto, MIB_IPPROTO_NETMGMT);
     route = first;
     route.dwForwardDest = inet_addr("198.51.100.0");
     route.dwForwardMask = inet_addr("255.255.255.0");
@@ -190,6 +189,8 @@ static void routes(BOOL may)
     check("a route over an adapter that isn't there, error", CreateIpForwardEntry(&r), ERROR_FILE_NOT_FOUND);
     r = route; r.dwForwardMask = inet_addr("255.0.255.0");
     check("a route whose mask has a hole, error", CreateIpForwardEntry(&r), ERROR_INVALID_PARAMETER);
+    r = route; r.dwForwardProto = MIB_IPPROTO_LOCAL;
+    check("a route of the protocol local, error", CreateIpForwardEntry(&r), ERROR_INVALID_PARAMETER);
     r = route; r.dwForwardDest = inet_addr("198.51.100.7");
     check("a route to more than its mask covers, error", CreateIpForwardEntry(&r), may ? ERROR_INVALID_PARAMETER : denied);
     r = route;

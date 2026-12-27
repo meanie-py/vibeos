@@ -72,14 +72,20 @@ fn with<R>(slot: usize, body: impl FnOnce(&mut Table) -> R) -> R {
     }
 }
 
-fn change<R>(slot: usize, body: impl FnOnce(&mut Table) -> Result<R, NTSTATUS>) -> Result<R, NTSTATUS> {
+fn change<R>(
+    slot: usize,
+    body: impl FnOnce(&mut Table) -> Result<R, NTSTATUS>,
+) -> Result<R, NTSTATUS> {
     let done = with(slot, body)?;
     SHARED.changed[slot].store(true, Ordering::Release);
     Ok(done)
 }
 
 fn insert(table: &mut Table, route: Route) -> Result<(), NTSTATUS> {
-    let free = table.iter_mut().find(|r| r.is_none()).ok_or(STATUS_INSUFFICIENT_RESOURCES)?;
+    let free = table
+        .iter_mut()
+        .find(|r| r.is_none())
+        .ok_or(STATUS_INSUFFICIENT_RESOURCES)?;
     *free = Some(route);
     Ok(())
 }
@@ -90,7 +96,11 @@ pub fn add(slot: usize, route: Route) -> Result<(), NTSTATUS> {
         return Err(STATUS_INVALID_PARAMETER);
     }
     change(slot, |table| {
-        if table.iter().flatten().any(|r| r.is(route.dest, route.mask, route.gateway)) {
+        if table
+            .iter()
+            .flatten()
+            .any(|r| r.is(route.dest, route.mask, route.gateway))
+        {
             return Err(STATUS_OBJECT_NAME_COLLISION);
         }
         insert(table, route)
@@ -98,9 +108,18 @@ pub fn add(slot: usize, route: Route) -> Result<(), NTSTATUS> {
 }
 
 /// Gives a route that is there another metric.
-pub fn set_metric(slot: usize, dest: u32, mask: u32, gateway: u32, metric: u32) -> Result<(), NTSTATUS> {
+pub fn set_metric(
+    slot: usize,
+    dest: u32,
+    mask: u32,
+    gateway: u32,
+    metric: u32,
+) -> Result<(), NTSTATUS> {
     change(slot, |table| {
-        let found = table.iter_mut().flatten().find(|r| r.is(dest, mask, gateway));
+        let found = table
+            .iter_mut()
+            .flatten()
+            .find(|r| r.is(dest, mask, gateway));
         found.ok_or(STATUS_NOT_FOUND)?.metric = metric;
         Ok(())
     })
@@ -109,7 +128,9 @@ pub fn set_metric(slot: usize, dest: u32, mask: u32, gateway: u32, metric: u32) 
 /// Removes a route, whatever its metric.
 pub fn remove(slot: usize, dest: u32, mask: u32, gateway: u32) -> Result<(), NTSTATUS> {
     change(slot, |table| {
-        let found = table.iter_mut().find(|r| r.is_some_and(|r| r.is(dest, mask, gateway)));
+        let found = table
+            .iter_mut()
+            .find(|r| r.is_some_and(|r| r.is(dest, mask, gateway)));
         *found.ok_or(STATUS_NOT_FOUND)? = None;
         Ok(())
     })
@@ -127,7 +148,14 @@ pub fn set_lease(slot: usize, gateway: u32) {
         if gateway == 0 || table.iter().flatten().any(|r| r.is(0, 0, gateway)) {
             return Ok(());
         }
-        let route = Route { dest: 0, mask: 0, gateway, metric: metric_of(slot), proto: 3, leased: true };
+        let route = Route {
+            dest: 0,
+            mask: 0,
+            gateway,
+            metric: metric_of(slot),
+            proto: 3,
+            leased: true,
+        };
         // A lease must not fail for a table full of a program's routes.
         if insert(table, route).is_err() {
             table[PER_ADAPTER - 1] = Some(route);
@@ -138,7 +166,11 @@ pub fn set_lease(slot: usize, gateway: u32) {
 
 /// An adapter's own metric, the lowest that a route over it may have: the primary one goes first.
 pub fn metric_of(slot: usize) -> u32 {
-    if slot == crate::netcfg::primary() { 1 } else { 2 }
+    if slot == crate::netcfg::primary() {
+        1
+    } else {
+        2
+    }
 }
 
 /// The primary adapter is now `slot`: the leases' routes get their adapters' new metrics.
@@ -146,7 +178,11 @@ pub fn primary_is(slot: usize) {
     for i in 0..ADAPTER_SLOTS {
         let metric = if i == slot { 1 } else { 2 };
         let _ = change(i, |table| {
-            table.iter_mut().flatten().filter(|r| r.leased).for_each(|r| r.metric = metric);
+            table
+                .iter_mut()
+                .flatten()
+                .filter(|r| r.leased)
+                .for_each(|r| r.metric = metric);
             Ok(())
         });
     }

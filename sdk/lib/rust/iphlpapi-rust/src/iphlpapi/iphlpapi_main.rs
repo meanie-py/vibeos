@@ -55,26 +55,18 @@ pub unsafe extern "system" fn AddIPAddress(
     ));
 }
 // ---- 03_getInterfaceGatewayByIndex.rs ----
+/// The gateway of the adapter's cheapest default route, or 0.
 unsafe fn getInterfaceGatewayByIndex(index: DWORD) -> DWORD {
-    let numRoutes: DWORD = getNumRoutes();
-    let table: *mut RouteTable = getRouteTable();
-    if table.is_null() {
-        return 0;
-    }
-
-    let mut retVal: DWORD = 0;
-    let mut ndx: DWORD = 0;
-    while ndx < numRoutes {
-        if (*(*table).routes.as_ptr().add(ndx as usize)).ifIndex == index
-            && (*(*table).routes.as_ptr().add(ndx as usize)).dest == 0
-        {
-            retVal = (*(*table).routes.as_ptr().add(ndx as usize)).gateway;
-        }
-        ndx = ndx.wrapping_add(1);
-    }
-
-    HeapFree(GetProcessHeap(), 0, table as PVOID);
-    retVal
+    with_routes(|routes| {
+        let default =
+            |r: &&IPRouteEntry| r.ire_index == index && r.ire_dest == 0 && r.ire_mask == 0;
+        routes
+            .iter()
+            .filter(default)
+            .min_by_key(|r| r.ire_metric1)
+            .map_or(0, |r| r.ire_gw)
+    })
+    .unwrap_or(0)
 }
 // ---- 04_CreateIpForwardEntry.rs ----
 #[no_mangle]
@@ -1092,77 +1084,45 @@ pub unsafe extern "system" fn GetIpForwardTable(
     );
 
     if pdwSize.is_null() {
-        ret = ERROR_INVALID_PARAMETER;
-    } else {
-        let numRoutes: DWORD = getNumRoutes();
-        let mut sizeNeeded: ULONG = (core::mem::size_of::<MIB_IPFORWARDTABLE>() as usize)
-            .wrapping_add(
-                ((numRoutes as usize).wrapping_sub(1))
-                    .wrapping_mul(core::mem::size_of::<MIB_IPFORWARDROW>()),
-            ) as ULONG;
-
-        if pIpForwardTable.is_null() || *pdwSize < sizeNeeded {
-            *pdwSize = sizeNeeded;
-            ret = ERROR_INSUFFICIENT_BUFFER;
-        } else {
-            let table: *mut RouteTable = getRouteTable();
-            if !table.is_null() {
-                sizeNeeded = (core::mem::size_of::<MIB_IPFORWARDTABLE>() as usize).wrapping_add(
-                    (((*table).numRoutes as usize).wrapping_sub(1))
-                        .wrapping_mul(core::mem::size_of::<MIB_IPFORWARDROW>()),
-                ) as ULONG;
-
-                if *pdwSize < sizeNeeded {
-                    *pdwSize = sizeNeeded;
-                    ret = ERROR_INSUFFICIENT_BUFFER;
-                } else {
-                    (*pIpForwardTable).dwNumEntries = (*table).numRoutes;
-                    let mut ndx: DWORD = 0;
-                    while ndx < numRoutes {
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize)).dwForwardIfIndex =
-                            (*(*table).routes.as_ptr().add(ndx as usize)).ifIndex as IF_INDEX;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize)).dwForwardDest =
-                            (*(*table).routes.as_ptr().add(ndx as usize)).dest;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize)).dwForwardMask =
-                            (*(*table).routes.as_ptr().add(ndx as usize)).mask;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize)).dwForwardPolicy = 0;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize)).dwForwardNextHop =
-                            (*(*table).routes.as_ptr().add(ndx as usize)).gateway;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize))
-                            .__bindgen_anon_1
-                            .bindgen_union_field = MIB_IPROUTE_TYPE_DIRECT as DWORD;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize))
-                            .__bindgen_anon_2
-                            .bindgen_union_field = MIB_IPPROTO_LOCAL as DWORD;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize)).dwForwardAge = 0;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize)).dwForwardNextHopAS = 0;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize)).dwForwardMetric1 =
-                            (*(*table).routes.as_ptr().add(ndx as usize)).metric;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize)).dwForwardMetric2 = 0;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize)).dwForwardMetric3 = 0;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize)).dwForwardMetric4 = 0;
-                        (*(*pIpForwardTable).table.as_mut_ptr().add(ndx as usize)).dwForwardMetric5 = 0;
-                        ndx = ndx.wrapping_add(1);
-                    }
-                    if bOrder != 0 {
-                        qsort(
-                            core::ptr::addr_of_mut!((*pIpForwardTable).table) as PVOID,
-                            (*pIpForwardTable).dwNumEntries as usize,
-                            core::mem::size_of::<MIB_IPFORWARDROW>(),
-                            Some(IpForwardTableSorter),
-                        );
-                    }
-                    ret = NO_ERROR;
-                }
-                HeapFree(GetProcessHeap(), 0, table as PVOID);
-            } else {
-                ret = ERROR_OUTOFMEMORY;
-            }
-        }
+        return ERROR_INVALID_PARAMETER;
     }
+    ret = with_routes(|routes| {
+        if routes.is_empty() {
+            return ERROR_NO_DATA;
+        }
+        let needed = core::mem::offset_of!(MIB_IPFORWARDTABLE, table)
+            + routes.len() * core::mem::size_of::<MIB_IPFORWARDROW>();
+        if pIpForwardTable.is_null() || (*pdwSize as usize) < needed {
+            *pdwSize = needed as ULONG;
+            return ERROR_INSUFFICIENT_BUFFER;
+        }
+        (*pIpForwardTable).dwNumEntries = routes.len() as DWORD;
+        let rows = core::ptr::addr_of_mut!((*pIpForwardTable).table) as PMIB_IPFORWARDROW;
+        for (i, route) in routes.iter().enumerate() {
+            let mut row: MIB_IPFORWARDROW = core::mem::zeroed();
+            row.dwForwardDest = route.ire_dest;
+            row.dwForwardMask = route.ire_mask;
+            row.dwForwardNextHop = route.ire_gw;
+            row.dwForwardIfIndex = route.ire_index as IF_INDEX;
+            row.__bindgen_anon_1.bindgen_union_field = route.ire_type;
+            row.__bindgen_anon_2.bindgen_union_field = route.ire_proto;
+            row.dwForwardMetric1 = route.ire_metric1;
+            rows.add(i).write(row);
+        }
+        if bOrder != 0 {
+            qsort(
+                rows as PVOID,
+                routes.len(),
+                core::mem::size_of::<MIB_IPFORWARDROW>(),
+                Some(IpForwardTableSorter),
+            );
+        }
+        NO_ERROR
+    })
+    .unwrap_or_else(|status| RtlNtStatusToDosError(status));
 
     TRACE!((b"returning %ld\n\0".as_ptr() as *const i8), ret);
-    return ret;
+    ret
 }
 // ---- 27_IpNetTableSorter.rs ----
 unsafe extern "C" fn IpNetTableSorter(
