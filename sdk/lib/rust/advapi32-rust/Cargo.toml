@@ -2,8 +2,7 @@
 # registry, services/SCM, security/SID/ACL, crypto, eventlog, logon). staticlib →
 # libadvapi32_rust.a, cohab-linked into the cmake-built advapi32.dll with the translated
 # .c files commented out (per-file flip, like kernel32-rust / lsasrv-rust). User-mode
-# DLL: builds for the STANDARD per-arch targets (i686/x86_64 gnu, aarch64 gnullvm) with
-# i386 -sse,-sse2 (the user-mode no-SSE rule). Imports resolve to ntdll.dll / kernel32.dll
+# DLL: builds for the STANDARD per-arch targets (i686/x86_64 gnu, aarch64 gnullvm). Imports resolve to ntdll.dll / kernel32.dll
 # / rpcrt4.dll / secur32.dll at runtime; the FFI decls come from ntdll-sys (Nt*/Rtl*/Ldr*)
 # plus advapi32's own substrate modules (security/RPC-client types).
 #

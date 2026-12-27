@@ -1806,10 +1806,10 @@ mod tests {
         );
         let src = crate_dir.join("src/file with space.rs");
         write(&src, "");
-        let tool_crate = root.join("tools/spec-stubs-core");
+        let tool_crate = root.join("tools/some-tool");
         write(
             &tool_crate.join("Cargo.toml"),
-            "[package]\nname = \"spec-stubs-core\"\n",
+            "[package]\nname = \"some-tool\"\n",
         );
         write(&tool_crate.join("src/lib.rs"), "");
         let untracked = root.join("untracked/Cargo.toml");
@@ -1818,7 +1818,7 @@ mod tests {
             &root,
             &[
                 "sdk/lib/rust/crate-rust/Cargo.toml",
-                "tools/spec-stubs-core/Cargo.toml",
+                "tools/some-tool/Cargo.toml",
             ],
         );
         unit(
@@ -1832,10 +1832,10 @@ mod tests {
         let target = root.join("build-i386/t/i686/release");
         let fp = target.join(".fingerprint/crate-rust-2222222222222222");
         let packages = package_dirs(&root);
-        assert_eq!(packages.get("spec-stubs-core").unwrap(), &tool_crate);
+        assert_eq!(packages.get("some-tool").unwrap(), &tool_crate);
         assert!(!packages.contains_key("untracked-crate"));
         assert_eq!(
-            resolve_dep("src/lib.rs", &root, "spec-stubs-core", &packages).unwrap(),
+            resolve_dep("src/lib.rs", &root, "some-tool", &packages).unwrap(),
             tool_crate.join("src/lib.rs")
         );
         assert!(unit_staleness(&fp, &root, &packages).is_empty());

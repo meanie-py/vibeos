@@ -10,8 +10,7 @@
 //! (from libmsvcrtex.a); image base 0x79160000 (i386) / 0x7ff90000000
 //! (amd64/arm64); lld-default subsystem (GUI 6.0); exports via the
 //! spec2def-generated cabinet.def. cabinet-rust builds with the STANDARD user
-//! target (Win32Dll → kernel_rust=false); the engine restates the i386 no-SSE
-//! baseline (matching cmake's CABINET_RUST_RUSTFLAGS -sse,-sse2). rust_cohab_stub.c
+//! target (Win32Dll → kernel_rust=false). rust_cohab_stub.c
 //! (the wine TRACE/WARN/ERR/FIXME no-ops + HRESULT_FROM_WIN32 that cabinet-rust
 //! calls) is header-free → compiled in-cargo via c_shims. The cmake
 //! `spec2def(cabinet.dll cabinet.spec ADD_IMPORTLIB)` STAYS.

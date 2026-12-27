@@ -10,7 +10,7 @@ set(CONCFG_RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
 rust_storage_target(CONCFG_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-target" concfg-rust)
 if(ARCH STREQUAL "i386")
     set(CONCFG_RUST_TARGET "i686-pc-windows-gnu")
-    set(CONCFG_RUST_EXTRA_ENV "RUSTFLAGS=-C target-feature=-sse,-sse2 -C no-prepopulate-passes")
+    set(CONCFG_RUST_EXTRA_ENV "RUSTFLAGS=-C no-prepopulate-passes")
 elseif(ARCH STREQUAL "amd64")
     set(CONCFG_RUST_TARGET "x86_64-pc-windows-gnu")
     set(CONCFG_RUST_EXTRA_ENV "")
@@ -34,7 +34,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${CONCFG_RUST_TARGET_DIR}/${CONCFG_RUST_TARGET}/release/libconcfg_rust.a
         ${CONCFG_RUST_LIB}
-    DEPENDS ${CONCFG_RUST_SOURCES}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${CONCFG_RUST_SOURCES}
         ${CONCFG_RUST_WORKSPACE_DIR}/concfg-rust/Cargo.toml
         ${CONCFG_RUST_WORKSPACE_DIR}/winsrv-sys/src/lib.rs
     COMMENT "Building concfg-rust staticlib (${CONCFG_RUST_TARGET})"

@@ -50,22 +50,22 @@ pub unsafe fn __readcr8() -> ULONG_PTR {
 
 #[inline]
 pub unsafe fn __writecr0(val: ULONG_PTR) {
-    asm!("mov cr0, {}", in(reg) val as u64, options(nomem, nostack));
+    asm!("mov cr0, {}", in(reg) val as u64, options(nostack));
 }
 
 #[inline]
 pub unsafe fn __writecr3(val: ULONG_PTR) {
-    asm!("mov cr3, {}", in(reg) val as u64, options(nomem, nostack));
+    asm!("mov cr3, {}", in(reg) val as u64, options(nostack));
 }
 
 #[inline]
 pub unsafe fn __writecr4(val: ULONG_PTR) {
-    asm!("mov cr4, {}", in(reg) val as u64, options(nomem, nostack));
+    asm!("mov cr4, {}", in(reg) val as u64, options(nostack));
 }
 
 #[inline]
 pub unsafe fn __writecr8(val: ULONG_PTR) {
-    asm!("mov cr8, {}", in(reg) val as u64, options(nomem, nostack));
+    asm!("mov cr8, {}", in(reg) val as u64, options(nostack));
 }
 
 // ============================================================================
@@ -125,7 +125,7 @@ pub unsafe fn __writemsr(reg: ULONG, val: u64) {
         in("ecx") reg,
         in("eax") val as u32,
         in("edx") (val >> 32) as u32,
-        options(nomem, nostack),
+        options(nostack),
     );
 }
 

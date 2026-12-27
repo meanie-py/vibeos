@@ -34,7 +34,7 @@ fn timer(set: Option<u64>) -> bool {
         core::arch::asm!("mrs {0}, cntp_ctl_el0", out(reg) control, options(nomem, nostack, preserves_flags));
         if let Some(ticks) = set {
             core::arch::asm!("msr cntp_tval_el0, {0}", "msr cntp_ctl_el0, {1}", "isb",
-                in(reg) ticks, in(reg) (ticks != 0) as u64, options(nomem, nostack, preserves_flags));
+                in(reg) ticks, in(reg) (ticks != 0) as u64, options(nostack, preserves_flags));
         }
     }
     control & 1 != 0

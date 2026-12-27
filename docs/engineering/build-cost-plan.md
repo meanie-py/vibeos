@@ -51,6 +51,9 @@ worktree had a usable build 210 s into the run (119 s cloning and dating sources
 **Publishing.** `land --direct` publishes i386 right after its push, from the build its gate just made, and after releasing the land lock. It waits
 for the push because `--seed` needs a commit every lane can have behind it. A landing that skipped its gate (docs only) keeps the last snapshot. A failure
 is a warning: the landing stands, and the last snapshot keeps serving. `build --publish-seed` does the same by hand. `gate` alone never publishes.
+Since batch 537 (`cbadcadd20a`), publishing also removes that arch's references that the new snapshot does not hold. Before, references of older
+snapshots stayed under the lane's name, and 13 of them made every lane refuse 536's i386 snapshot. The landing's seed line says how many went:
+2418 on i386 at 537's landing (gate `20261227-050138-Yq6EU4`).
 On disk a fresh snapshot is reflinked and costs almost nothing (30.28 GiB shared, 0.06 GiB its own, by FIEMAP, 2026-12-20; `du` shows the apparent
 size). As the build it was cloned from moves on, the snapshot keeps the old blocks alive, so its real cost grows towards that full size until the
 next publish replaces it.

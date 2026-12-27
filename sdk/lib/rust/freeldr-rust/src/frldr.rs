@@ -182,7 +182,7 @@ extern "C" fn BugCheck(_message: *const i8) -> ! {
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         unsafe { core::arch::asm!("hlt"); }
         #[cfg(target_arch = "aarch64")]
-        unsafe { core::arch::asm!("wfe", options(nomem, nostack)); }
+        unsafe { core::arch::asm!("wfe", options(nostack)); }
         #[cfg(not(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64")))]
         core::hint::spin_loop();
     }

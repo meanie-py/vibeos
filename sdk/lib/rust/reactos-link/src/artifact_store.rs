@@ -4,9 +4,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The builtin triple each architecture's eligible bodies build on. A body on a custom
-/// target JSON (the i386 kernel's `i686-kernel`) needs build-std, which the store's
-/// worker recipe does not model, so it keeps the ordinary path.
+/// The builtin triple each architecture's eligible bodies build on.
 fn builtin_target(arch: &str) -> Option<&'static str> {
     match arch {
         "amd64" => Some("x86_64-pc-windows-gnu"),
@@ -21,10 +19,8 @@ fn builtin_target(arch: &str) -> Option<&'static str> {
 /// holds this copy to. A body built with anything else keeps the ordinary path.
 fn audited_flags(arch: &str, kernel: bool) -> Option<&'static str> {
     Some(match (arch, kernel) {
-        ("amd64" | "arm64", false) => "",
-        ("amd64" | "arm64", true) => "-C force-frame-pointers=yes",
-        ("i386", false) => "-C target-feature=-sse,-sse2",
-        ("i386", true) => "-C target-feature=-sse,-sse2 -C force-frame-pointers=yes",
+        ("amd64" | "arm64" | "i386", false) => "",
+        ("amd64" | "arm64" | "i386", true) => "-C force-frame-pointers=yes",
         _ => return None,
     })
 }
@@ -79,8 +75,7 @@ pub fn get(
         _ => panic!("VIBEOS_ARTIFACT_STORE_MODE must be ON or OFF"),
     }
     // Every body goes to the store when its build is one the worker's recipe models;
-    // the helper's discovery then decides whether its graph is. The rest (a custom
-    // target JSON, other flags, a crate-type override, IR emission) build privately.
+    // the helper's discovery then decides whether its graph is. The rest (other flags, a crate-type override, IR emission) build privately.
     if builtin_target(arch) != Some(target)
         || audited_flags(arch, kernel) != Some(flags.trim())
         || staticlib

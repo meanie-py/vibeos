@@ -106,7 +106,9 @@ function(setup_host_tools)
         ${REACTOS_SOURCE_DIR}/sdk/include/*.h
         # Rust host tools (cargo inside the sub-build); src + manifests only, never target/.
         ${REACTOS_SOURCE_DIR}/tools/spec2def/src/*)
+    # The sub-build's own rules name the toolchain file too, but only this makes it run at all.
     list(APPEND _host_tools_srcs
+        ${RUST_TOOLCHAIN_INPUTS}
         ${REACTOS_SOURCE_DIR}/tools/spec2def/Cargo.toml
         ${REACTOS_SOURCE_DIR}/tools/spec2def/Cargo.lock)
     ExternalProject_Add_StepDependencies(host-tools build ${_host_tools_srcs})

@@ -32,7 +32,10 @@ pub mod pool {
     #[repr(C, align(16))]
     struct Before {
         bytes: usize,
+        /// `HANDED_OUT` until the block is freed.
+        mark: usize,
     }
+    const HANDED_OUT: usize = 0x4D43_4221;
 
     fn layout(bytes: usize) -> Layout {
         Layout::new::<Before>()
@@ -47,7 +50,10 @@ pub mod pool {
         }
         LIVE.fetch_add(1, SeqCst);
         let before = alloc(layout(bytes)).cast::<Before>();
-        before.write(Before { bytes });
+        before.write(Before {
+            bytes,
+            mark: HANDED_OUT,
+        });
         let block = before.add(1).cast::<u8>();
         // Whoever reads before writing gets no zeros.
         block.write_bytes(0xA5, bytes);
@@ -57,6 +63,8 @@ pub mod pool {
     pub(crate) unsafe fn put(block: *mut core::ffi::c_void) {
         LIVE.fetch_sub(1, SeqCst);
         let before = block.cast::<Before>().sub(1);
+        assert_eq!((*before).mark, HANDED_OUT, "not a block of the pool");
+        (*before).mark = 0;
         dealloc(before.cast(), layout((*before).bytes));
     }
 }

@@ -2491,6 +2491,15 @@ pub unsafe extern "system" fn RegQueryInfoKeyW(
     ErrorCode
 }
 
+// VALENT as measured on Windows 11, 64- and 32-bit.
+const _: () = {
+    let wide = cfg!(target_pointer_width = "64");
+    assert!(core::mem::size_of::<VALENTW>() == if wide { 32 } else { 16 });
+    assert!(core::mem::offset_of!(VALENTW, ve_valueptr) == if wide { 16 } else { 8 });
+    assert!(core::mem::offset_of!(VALENTW, ve_type) == if wide { 24 } else { 12 });
+    assert!(core::mem::size_of::<VALENTA>() == core::mem::size_of::<VALENTW>());
+};
+
 #[no_mangle]
 pub unsafe extern "system" fn RegQueryMultipleValuesA(
     hKey: HKEY,
@@ -2500,7 +2509,6 @@ pub unsafe extern "system" fn RegQueryMultipleValuesA(
     ldwTotsize: LPDWORD,
 ) -> LONG {
     let maxBytes: DWORD = *ldwTotsize;
-    let mut bufptr: LPSTR = lpValueBuf;
     let mut ErrorCode: LONG;
 
     if maxBytes >= (1024 * 1024) {
@@ -2511,6 +2519,8 @@ pub unsafe extern "system" fn RegQueryMultipleValuesA(
 
     let mut i: ULONG = 0;
     while i < num_vals {
+        // As on Windows 11, every value starts at a multiple of 4.
+        let start = (*ldwTotsize).saturating_add(3) & !3;
         (*val_list.add(i as usize)).ve_valuelen = 0;
         ErrorCode = RegQueryValueExA(
             hKey,
@@ -2525,29 +2535,31 @@ pub unsafe extern "system" fn RegQueryMultipleValuesA(
         }
 
         if !lpValueBuf.is_null()
-            && *ldwTotsize + (*val_list.add(i as usize)).ve_valuelen <= maxBytes
+            && start.saturating_add((*val_list.add(i as usize)).ve_valuelen) <= maxBytes
         {
+            let bufptr = (lpValueBuf as LPBYTE).add(start as usize);
             ErrorCode = RegQueryValueExA(
                 hKey,
                 (*val_list.add(i as usize)).ve_valuename,
                 core::ptr::null_mut(),
                 core::ptr::addr_of_mut!((*val_list.add(i as usize)).ve_type),
-                bufptr as LPBYTE,
+                bufptr,
                 core::ptr::addr_of_mut!((*val_list.add(i as usize)).ve_valuelen),
             );
             if ErrorCode != ERROR_SUCCESS as LONG {
                 return ErrorCode;
             }
 
-            (*val_list.add(i as usize)).ve_valueptr = bufptr as DWORD;
-
-            bufptr = bufptr.add((*val_list.add(i as usize)).ve_valuelen as usize);
+            (*val_list.add(i as usize)).ve_valueptr = bufptr as DWORD_PTR;
         }
 
-        *ldwTotsize += (*val_list.add(i as usize)).ve_valuelen;
+        *ldwTotsize = start.saturating_add((*val_list.add(i as usize)).ve_valuelen);
 
         i += 1;
     }
+
+    // Only the ANSI function counts the last value in whole DWORDs.
+    *ldwTotsize = (*ldwTotsize).saturating_add(3) & !3;
 
     if !lpValueBuf.is_null() && *ldwTotsize <= maxBytes {
         ERROR_SUCCESS as LONG
@@ -2565,7 +2577,6 @@ pub unsafe extern "system" fn RegQueryMultipleValuesW(
     ldwTotsize: LPDWORD,
 ) -> LONG {
     let maxBytes: DWORD = *ldwTotsize;
-    let mut bufptr: LPSTR = lpValueBuf as LPSTR;
     let mut ErrorCode: LONG;
 
     if maxBytes >= (1024 * 1024) {
@@ -2576,6 +2587,8 @@ pub unsafe extern "system" fn RegQueryMultipleValuesW(
 
     let mut i: ULONG = 0;
     while i < num_vals {
+        // As on Windows 11, every value starts at a multiple of 4.
+        let start = (*ldwTotsize).saturating_add(3) & !3;
         (*val_list.offset(i as isize)).ve_valuelen = 0;
         ErrorCode = RegQueryValueExW(
             hKey,
@@ -2590,26 +2603,25 @@ pub unsafe extern "system" fn RegQueryMultipleValuesW(
         }
 
         if !lpValueBuf.is_null()
-            && *ldwTotsize + (*val_list.offset(i as isize)).ve_valuelen <= maxBytes
+            && start.saturating_add((*val_list.offset(i as isize)).ve_valuelen) <= maxBytes
         {
+            let bufptr = (lpValueBuf as LPBYTE).add(start as usize);
             ErrorCode = RegQueryValueExW(
                 hKey,
                 (*val_list.offset(i as isize)).ve_valuename,
                 core::ptr::null_mut(),
                 core::ptr::addr_of_mut!((*val_list.offset(i as isize)).ve_type),
-                bufptr as LPBYTE,
+                bufptr,
                 core::ptr::addr_of_mut!((*val_list.offset(i as isize)).ve_valuelen),
             );
             if ErrorCode != ERROR_SUCCESS as LONG {
                 return ErrorCode;
             }
 
-            (*val_list.offset(i as isize)).ve_valueptr = bufptr as DWORD;
-
-            bufptr = bufptr.offset((*val_list.offset(i as isize)).ve_valuelen as isize);
+            (*val_list.offset(i as isize)).ve_valueptr = bufptr as DWORD_PTR;
         }
 
-        *ldwTotsize += (*val_list.offset(i as isize)).ve_valuelen;
+        *ldwTotsize = start.saturating_add((*val_list.offset(i as isize)).ve_valuelen);
 
         i += 1;
     }

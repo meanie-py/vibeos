@@ -113,9 +113,27 @@ static inline ULONG GetNTDDIVersion(VOID)
 #define ok_hr(status, expected)                 ok_hex(status, expected)
 #define ok_hr_(file, line, status, expected)    ok_hex_(file, line, status, expected)
 
-#define ok_eq_print(value, expected, spec)  ok((value) == (expected), #value " = " spec ", expected " spec "\n", value, expected)
-#define ok_eq_print_(file, line, value, expected, spec)  ok_(file,line)((value) == (expected), #value " = " spec ", expected " spec "\n", value, expected)
+/* Each argument is evaluated once: a call with side effects may stand in any of these. */
+#ifdef __cplusplus
+#define OK_ONCE(name, value)                auto name = (value)
+#else /* The conditional makes a pointer of an array, and a plain integer of a bit-field. */
+#define OK_ONCE(name, value)                __auto_type name = (1 ? (value) : (value))
+#endif
+#define ok_eq_print(value, expected, spec) do { \
+    OK_ONCE(ok_got_, value); \
+    OK_ONCE(ok_want_, expected); \
+    ok(ok_got_ == ok_want_, #value " = " spec ", expected " spec "\n", ok_got_, ok_want_); \
+} while (0)
+#define ok_eq_print_(file, line, value, expected, spec) do { \
+    OK_ONCE(ok_got_, value); \
+    OK_ONCE(ok_want_, expected); \
+    ok_(file, line)(ok_got_ == ok_want_, #value " = " spec ", expected " spec "\n", ok_got_, ok_want_); \
+} while (0)
+#ifdef __cplusplus /* NULL is an integer there. */
+#define ok_eq_pointer(value, expected)      ok_eq_print((const void *)(value), (const void *)(expected), "%p")
+#else
 #define ok_eq_pointer(value, expected)      ok_eq_print(value, expected, "%p")
+#endif
 #define ok_eq_int(value, expected)          ok_eq_print(value, expected, "%d")
 #define ok_eq_uint(value, expected)         ok_eq_print(value, expected, "%u")
 #define ok_eq_long(value, expected)         ok_eq_print(value, expected, "%ld")
@@ -136,16 +154,30 @@ static inline ULONG GetNTDDIVersion(VOID)
 #define ok_eq_hex(value, expected)          ok_eq_print((unsigned long)value, (unsigned long)expected, "0x%08lx")
 #define ok_bool_true(value, desc)           ok((value) == TRUE, desc " FALSE, expected TRUE\n")
 #define ok_bool_false(value, desc)          ok((value) == FALSE, desc " TRUE, expected FALSE\n")
-#define ok_eq_bool(value, expected)         ok((value) == (expected), #value " = %s, expected %s\n", \
-                                                 (value) ? "TRUE" : "FALSE",                             \
-                                                 (expected) ? "TRUE" : "FALSE")
-#define ok_eq_str(value, expected)          ok(!strcmp(value, expected), #value " = \"%s\", expected \"%s\"\n", value, expected)
-#define ok_eq_wstr(value, expected)         ok(!wcscmp(value, expected), #value " = \"%ls\", expected \"%ls\"\n", value, expected)
+#define ok_eq_bool(value, expected) do { \
+    OK_ONCE(ok_got_, value); \
+    OK_ONCE(ok_want_, expected); \
+    ok(ok_got_ == ok_want_, #value " = %s, expected %s\n", ok_got_ ? "TRUE" : "FALSE", ok_want_ ? "TRUE" : "FALSE"); \
+} while (0)
+#define ok_eq_str(value, expected) do { \
+    OK_ONCE(ok_got_, value); \
+    OK_ONCE(ok_want_, expected); \
+    ok(!strcmp(ok_got_, ok_want_), #value " = \"%s\", expected \"%s\"\n", ok_got_, ok_want_); \
+} while (0)
+#define ok_eq_wstr(value, expected) do { \
+    OK_ONCE(ok_got_, value); \
+    OK_ONCE(ok_want_, expected); \
+    ok(!wcscmp(ok_got_, ok_want_), #value " = \"%ls\", expected \"%ls\"\n", ok_got_, ok_want_); \
+} while (0)
 #define ok_eq_tag(value, expected)          ok_eq_print(value, expected, "0x%08lx")
 
 #define ok_eq_hex_(file, line, value, expected) ok_eq_print_(file, line, value, expected, "0x%08lx")
 #define ok_eq_hex64_(file, line, value, expected) ok_eq_print_(file, line, value, expected, "%I64x")
 #define ok_eq_hex64(value, expected)        ok_eq_print((unsigned long long)value, (unsigned long long)expected, "%I64x")
-#define ok_eq_xmm(value, expected)          ok((value).Low == (expected).Low, #value " = %I64x'%08I64x, expected %I64x'%08I64x\n", (value).Low, (value).High, (expected).Low, (expected).High)
+#define ok_eq_xmm(value, expected) do { \
+    OK_ONCE(ok_got_, value); \
+    OK_ONCE(ok_want_, expected); \
+    ok(ok_got_.Low == ok_want_.Low, #value " = %I64x'%08I64x, expected %I64x'%08I64x\n", ok_got_.Low, ok_got_.High, ok_want_.Low, ok_want_.High); \
+} while (0)
 
 #endif /* _APITEST_H */

@@ -18,7 +18,6 @@ pub(crate) mod cohab;
 mod drift;
 mod flex;
 mod freeldr;
-mod i386_abi;
 mod import_shadows;
 mod imports;
 mod ir;
@@ -51,7 +50,6 @@ pub const RULES: &[&str] = &[
     "verify_layout",
     "verify_cohab_coverage",
     "verify_arm64_unwind",
-    "scan_i386_sse_abi",
     "lint_wide_strings",
     "scan_bind_all_matches",
     "scan_captures",
@@ -1092,7 +1090,6 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "verify_cohab_coverage" => cohab::run(ctx),
             "verify_arm64_unwind" => unwind::run(ctx),
             "lint_wide_strings" => wide_strings::run(ctx),
-            "scan_i386_sse_abi" => i386_abi::run(ctx),
             "scan_bind_all_matches" => bindall::run(ctx),
             "scan_captures" => ir::captures(ctx, &ctx.inputs),
             "scan_ir_mismatch" => ir::mismatch(ctx, &ctx.inputs, ctx.include_declarations),
@@ -1439,14 +1436,25 @@ mod tests {
         let script = "#!/bin/sh\nfor f; do :; done\ncat \"$f\"\n";
         write_tool(&tool, script);
         let t = tool.to_str().unwrap();
-        let records = || fs::read_dir(ctx.facts.join("findings-v2")).map_or(0, |d| d.count());
+        // Without the sweep's own stamp, which sits in the same folder.
+        let paths = || -> Vec<PathBuf> {
+            fs::read_dir(ctx.facts.join("findings-v2")).map_or_else(
+                |_| Vec::new(),
+                |d| {
+                    d.map(|e| e.unwrap().path())
+                        .filter(|p| !p.ends_with(".swept"))
+                        .collect()
+                },
+            )
+        };
+        let records = || paths().len();
         let fresh = || BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
         let found = scan(&ctx, "rule v1", t, &bin);
         assert_eq!(records(), 1);
         assert_eq!(scan(&fresh(), "rule v1", t, &bin), found, "a remembered finding is reported");
 
         // The record answers, not a rescan: a poisoned one comes back as poisoned.
-        let path = fs::read_dir(ctx.facts.join("findings-v2")).unwrap().next().unwrap().unwrap().path();
+        let path = paths().remove(0);
         let good = fs::read_to_string(&path).unwrap();
         let mut poisoned: Value = serde_json::from_str(&good).unwrap();
         poisoned["value"] = json!("poisoned");

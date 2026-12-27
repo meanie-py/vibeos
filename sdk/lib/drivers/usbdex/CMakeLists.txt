@@ -14,7 +14,7 @@ rust_storage_target(USBDEX_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-usb
 set(USBDEX_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/libusbdex_rust.a")
 if(ARCH STREQUAL "i386")
     set(USBDEX_RUST_TARGET "i686-pc-windows-gnu")
-    set(USBDEX_RUST_RUSTFLAGS "-C target-feature=-sse,-sse2")
+    set(USBDEX_RUST_RUSTFLAGS "")
 elseif(ARCH STREQUAL "amd64")
     set(USBDEX_RUST_TARGET "x86_64-pc-windows-gnu")
     set(USBDEX_RUST_RUSTFLAGS "")
@@ -34,7 +34,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${USBDEX_RUST_TARGET_DIR}/${USBDEX_RUST_TARGET}/release/libusbdex_rust.a
         ${USBDEX_RUST_LIB}
-    DEPENDS ${USBDEX_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${USBDEX_RUST_SRCS}
             ${USBDEX_RUST_WORKSPACE_DIR}/usbdex-rust/Cargo.toml
     WORKING_DIRECTORY ${USBDEX_RUST_WORKSPACE_DIR}
     COMMENT "Building usbdex-rust (${USBDEX_RUST_TARGET})"

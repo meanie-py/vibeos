@@ -211,7 +211,7 @@ pub unsafe extern "system" fn KiSystemStartup(
         "msr cpacr_el1, {t}",
         "isb",
         t = out(reg) _,
-        options(nomem, nostack),
+        options(nostack),
     );
 
     // Publish the firmware-discovered platform addresses BEFORE the first debug

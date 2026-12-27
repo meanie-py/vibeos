@@ -16,25 +16,19 @@ OBJDUMP=".build-tools/llvm-mingw/bin/llvm-objdump"
 SPEC="dll/ntdll/nt_0600/ntdll_vista.spec"
 
 arch="${1:-i386}"
-# Shared cargo-invocation policy (builtin triple on amd64/arm64, nightly +
-# build-std on i386). Sets CELL_TARGET / CELL_STEM / CELL_STD / CELL_TOOLCHAIN.
-VIBEOS_ROOT="$PWD" . sdk/lib/rust/cargo-cell-args.sh
-cell_args "$arch" ntdll_vista-cargo || { echo "usage: $0 [i386|amd64|arm64]" >&2; exit 2; }
+# Shared cargo-invocation policy (builtin triple, stable). Sets CELL_TARGET / CELL_STEM.
+. sdk/lib/rust/cargo-cell-args.sh
+cell_args "$arch" || { echo "usage: $0 [i386|amd64|arm64]" >&2; exit 2; }
 
 if [ ! -d "build-$arch" ]; then echo "build-$arch/ missing — run cmake first." >&2; exit 1; fi
-if [ -n "$CELL_STD" ]; then
-  rustup toolchain list 2>&1 | grep -q nightly || { echo "nightly + rust-src required (i386 build-std)." >&2; exit 1; }
-fi
 
 echo "[1/3] Refreshing cmake-built inputs (build-$arch: ntdll_vista → sibling .a) ..."
 ( cd "build-$arch" && ninja ntdll_vista >/dev/null )
 
 echo "[2/3] Cargo build (ntdll-rust[vista] + ntdll_vista-cargo, $CELL_STEM) ..."
 cd sdk/lib/rust
-# shellcheck disable=SC2086  # CELL_TOOLCHAIN/CELL_STD are deliberately word-split
-cargo $CELL_TOOLCHAIN build --release \
+cargo build --release \
     --target "$CELL_TARGET" \
-    $CELL_STD \
     -p ntdll_vista-cargo --bin ntdll_vista
 cd ../../..
 

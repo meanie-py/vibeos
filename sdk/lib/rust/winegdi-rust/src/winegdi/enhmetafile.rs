@@ -10,6 +10,14 @@ use crate::winegdi::rosglue::free_gdi_handle;
 use crate::prelude::*;
 use core::ffi::c_void;
 
+// The record as Windows 11 writes it, in 64 and 32 bits alike: the pen at byte 28, its hatch 32-bit.
+const _: () = {
+    assert!(core::mem::size_of::<EMREXTCREATEPEN>() == 56);
+    assert!(core::mem::offset_of!(EMREXTCREATEPEN, elp) == 28);
+    assert!(core::mem::offset_of!(EXTLOGPEN32, elpNumEntries) == 20);
+    assert!(core::mem::offset_of!(EXTLOGPEN32, elpStyleEntry) == 24);
+};
+
 extern "system" {
     fn GetVersion() -> DWORD;
 }
@@ -2248,7 +2256,8 @@ pub unsafe extern "system" fn PlayEnhMetaFileRecord(
             let lb: LOGBRUSH = LOGBRUSH {
                 lbStyle: (*pPen).elp.elpBrushStyle,
                 lbColor: (*pPen).elp.elpColor,
-                lbHatch: (*pPen).elp.elpHatch,
+                // EXTLOGPEN32.elpHatch is a ULONG; LOGBRUSH.lbHatch is a ULONG_PTR.
+                lbHatch: (*pPen).elp.elpHatch as ULONG_PTR,
             };
 
             if (*pPen).offBmi != 0 || (*pPen).offBits != 0 {

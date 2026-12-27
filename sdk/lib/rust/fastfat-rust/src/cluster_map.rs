@@ -1,7 +1,7 @@
 //! A file's cluster map (its MCB) has to be right before anything is read or written through it.
 //!
-//! The kernel's run list can lose a run when it gets no memory for it. The list then reports a
-//! gap, which `FatLookupMcbEntry` hands on as "found, at position 0": the volume's boot sector.
+//! A run list can lose a run when it gets no memory for it. Our kernel raises instead; others report
+//! a gap afterwards, which `FatLookupMcbEntry` hands on as "found, at position 0": the boot sector.
 //! No file data lies outside the data area, so a run there, or none, is a wrong entry. The FAT
 //! has the right answer: the map is dropped from the wrong entry on and read from the FAT again.
 //!
@@ -202,7 +202,8 @@ unsafe fn make_right(
     FatRaiseStatus(irp_context, STATUS_INSUFFICIENT_RESOURCES as i32);
 }
 
-/// Takes over from the FAT where the file lies from `vbo` on, after its chain was changed there.
+/// Ends the map at `vbo`, after the file's chain was changed from there on. The next lookup, or
+/// `read_to_end`, takes the rest from the FAT. It only cuts, so this needs no memory.
 ///
 /// Page reads don't wait for a file that is being moved. Taking the moved piece out of the map and
 /// putting it back would leave a gap for them to find; a map that ends early sends them to the FAT.
@@ -210,15 +211,14 @@ unsafe fn make_right(
 /// Nor can they be kept out with `PagingIoResource` while the piece moves: a page write waits for
 /// the move with its page locked, and a page read of that page would wait for the write, the move
 /// for the read, and the write for the move.
-pub unsafe fn read_again_from(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB, vbo: u32) {
+pub unsafe fn end_at(fcb: *mut FCB, vbo: u32) {
     let sector = i64::from(vbo >> (*(*fcb).Vcb).AllocationSupport.LogOfBytesPerSector);
     FsRtlTruncateLargeMcb((&raw mut (*fcb).Mcb).cast(), sector);
-    read_to_end(irp_context, fcb);
 }
 
 /// Looks up the file's last byte, and returns whether the map holds it then. If the size isn't
 /// known yet, that is the lookup that finds it.
-unsafe fn read_to_end(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB) -> bool {
+pub unsafe fn read_to_end(irp_context: *mut IRP_CONTEXT, fcb: *mut FCB) -> bool {
     let size = (*fcb).Header.AllocationSize.__bindgen_anon_1.LowPart;
     if size == 0 {
         return true;

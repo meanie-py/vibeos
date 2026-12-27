@@ -1813,8 +1813,8 @@ pub unsafe extern "system" fn FatMoveFile(
             (FatMoveFileNeedsWriteThrough)(IrpContext, FcbOrDcb, OldWriteThroughFlags);
 
                 // The Fat has the new chain already. No lookup may lead to the old clusters once they
-                // are free.
-                crate::cluster_map::read_again_from(IrpContext, FcbOrDcb, FileOffset);
+                // are free. Reading the new chain can fail; it waits until they are.
+                crate::cluster_map::end_at(FcbOrDcb, FileOffset);
 
             FatDeallocateDiskSpace(IrpContext, Vcb, p_source_mcb, 0);
             FatUnpinRepinnedBcbs(IrpContext);
@@ -1823,6 +1823,8 @@ pub unsafe extern "system" fn FatMoveFile(
             if !NT_SUCCESS(*p_status) {
                 FatNormalizeAndRaiseStatus(IrpContext, *p_status);
                 }
+
+                crate::cluster_map::read_to_end(IrpContext, FcbOrDcb);
 
             // Event release and reacquire
             KeSetEvent(p_stack_event as *mut KEVENT as *mut c_void, 0, 0);

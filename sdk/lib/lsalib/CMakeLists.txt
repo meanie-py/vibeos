@@ -22,7 +22,7 @@ rust_storage_target(NTLSALIB_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-l
 set(NTLSALIB_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/liblsalib_rust.a")
 if(ARCH STREQUAL "i386")
     set(NTLSALIB_RUST_TARGET "i686-pc-windows-gnu")
-    set(NTLSALIB_RUST_RUSTFLAGS "-C target-feature=-sse,-sse2")
+    set(NTLSALIB_RUST_RUSTFLAGS "")
 elseif(ARCH STREQUAL "amd64")
     set(NTLSALIB_RUST_TARGET "x86_64-pc-windows-gnu")
     set(NTLSALIB_RUST_RUSTFLAGS "")
@@ -42,7 +42,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${NTLSALIB_RUST_TARGET_DIR}/${NTLSALIB_RUST_TARGET}/release/liblsalib_rust.a
         ${NTLSALIB_RUST_LIB}
-    DEPENDS ${LSALIB_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${LSALIB_RUST_SRCS}
             ${NTLSALIB_RUST_WORKSPACE_DIR}/lsalib-rust/Cargo.toml
     WORKING_DIRECTORY ${NTLSALIB_RUST_WORKSPACE_DIR}
     COMMENT "Building lsalib-rust (${NTLSALIB_RUST_TARGET})"

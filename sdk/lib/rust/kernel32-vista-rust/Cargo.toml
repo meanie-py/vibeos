@@ -3,8 +3,7 @@
 # libkernel32_vista_rust.a, linked into BOTH kernel32.dll and kernel32_vista.dll
 # (the C kernel32_vista_static target is dropped). kernel32_vista's DllMain is here
 # behind the `dllmain` feature, which only kernel32_vista.dll's link sets: unconditional,
-# it would collide with kernel32-rust's DllMain in kernel32.dll (this .a links into both). User-mode: STANDARD per-arch targets
-# + i386 -sse,-sse2 (workspace .cargo/config.toml). Imports → ntdll.dll (Rtl*/Nt*),
+# it would collide with kernel32-rust's DllMain in kernel32.dll (this .a links into both). User-mode: STANDARD per-arch targets. Imports → ntdll.dll (Rtl*/Nt*),
 # kernel32.dll (Filename*/Base*/GetVolume*), kernel32-shared-rust (Filename*/BaseSetLastNTError).
 # See docs/engineering/kernel32-shared-vista-rust-plan.md.
 [package]

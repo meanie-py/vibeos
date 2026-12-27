@@ -31,6 +31,8 @@ pub const TDI_EVENT_CONNECT: i32 = 0;
 pub const TDI_EVENT_DISCONNECT: i32 = 1;
 pub const TDI_EVENT_ERROR: i32 = 2;
 pub const TDI_EVENT_RECEIVE: i32 = 3;
+/// TDI_DISCONNECT request flag (tdi.h).
+pub const TDI_DISCONNECT_ABORT: u32 = 2;
 pub const TDI_EVENT_RECEIVE_DATAGRAM: i32 = 4;
 pub const TDI_EVENT_RECEIVE_EXPEDITED: i32 = 5;
 pub const TDI_EVENT_SEND_POSSIBLE: i32 = 6;

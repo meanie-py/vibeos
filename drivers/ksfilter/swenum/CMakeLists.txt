@@ -4,7 +4,7 @@
 # swenum.c (the KS software bus enumerator) is translated to Rust
 # (sdk/lib/rust/swenum-rust, kept on disk per the never-delete rule). Replaces
 # the MODULE link + rust_swenum custom_command. swenum-cargo's build.rs
-# (reactos-link, ModuleKind::KernelDll, user-target body + i386 -sse,-sse2)
+# (reactos-link, ModuleKind::KernelDll, user-target body)
 # imports ks (ks.sys — the Ks* bus-enum entry points) + ntoskrnl + hal and
 # reuses memcmp.
 

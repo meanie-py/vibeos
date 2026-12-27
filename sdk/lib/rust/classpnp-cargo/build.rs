@@ -13,7 +13,7 @@
 //! ntoskrnl + hal; reuses the C floor ntoskrnl_vista / libcntpr / pseh /
 //! chkstk (i386+arm64 only — amd64 takes __chkstk from clang_rt.builtins) /
 //! cntpr_rust / memcmp, C-first in the link group. classpnp-rust builds with
-//! the standard user target + i386 -sse,-sse2 (.rust_user_target()). The cmake
+//! the standard user target (.rust_user_target()). The cmake
 //! `spec2def(classpnp.sys classpnp.spec ADD_IMPORTLIB)` STAYS (consumers link
 //! the libclasspnp import lib independently).
 //!
@@ -59,7 +59,7 @@ fn main() {
     // (compiler-builtins-mem). The cold-link is the oracle (clean ×3).
     let static_libs: Vec<&str> = vec![];
 
-    let mut linker = Linker::new(target_json)
+    let linker = Linker::new(target_json)
         .rust_staticlib("classpnp-rust")
         .rust_user_target()
         // cnt-rust-lib (libcntpr's Rust half) built as a cargo-native sibling
@@ -82,9 +82,6 @@ fn main() {
             "drivers/storage/class/classpnp/rust_cohab_stub.c",
             "sdk/lib/pseh/dummy.c",
         ]);
-    if arch == "x86" {
-        linker = linker.rust_build_rustflags("-C target-feature=-sse,-sse2");
-    }
     linker
         .spec2def("drivers/storage/class/classpnp/classpnp.spec", "classpnp.sys")
         .static_libs(&static_libs)

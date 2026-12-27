@@ -13,7 +13,7 @@ rust_storage_target(ARBITER_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-ar
 set(ARBITER_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/libarbiter_rust.a")
 if(ARCH STREQUAL "i386")
     set(ARBITER_RUST_TARGET "i686-pc-windows-gnu")
-    set(ARBITER_RUST_RUSTFLAGS "-C target-feature=-sse,-sse2")
+    set(ARBITER_RUST_RUSTFLAGS "")
 elseif(ARCH STREQUAL "amd64")
     set(ARBITER_RUST_TARGET "x86_64-pc-windows-gnu")
     set(ARBITER_RUST_RUSTFLAGS "")
@@ -33,7 +33,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${ARBITER_RUST_TARGET_DIR}/${ARBITER_RUST_TARGET}/release/libarbiter_rust.a
         ${ARBITER_RUST_LIB}
-    DEPENDS ${ARBITER_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${ARBITER_RUST_SRCS}
             ${ARBITER_RUST_WORKSPACE_DIR}/arbiter-rust/Cargo.toml
     WORKING_DIRECTORY ${ARBITER_RUST_WORKSPACE_DIR}
     COMMENT "Building arbiter-rust (${ARBITER_RUST_TARGET})"

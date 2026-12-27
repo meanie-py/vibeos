@@ -16,8 +16,7 @@ if(CMAKE_CROSSCOMPILING)
     rust_storage_target(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/inflib-rust-target" inflib-rust)
     if(ARCH STREQUAL "i386")
         set(RUST_TARGET "i686-pc-windows-gnu")
-        # i386 kernel runs no-SSE (CR4.OSFXSR unset in Phase 0).
-        set(INFLIB_RUST_ENV "RUSTFLAGS=-C target-feature=-sse,-sse2")
+        set(INFLIB_RUST_ENV "RUSTFLAGS=")
     elseif(ARCH STREQUAL "amd64")
         set(RUST_TARGET "x86_64-pc-windows-gnu")
         set(INFLIB_RUST_ENV "RUSTFLAGS=")
@@ -39,7 +38,7 @@ if(CMAKE_CROSSCOMPILING)
         COMMAND ${CMAKE_COMMAND} -E copy
             ${RUST_TARGET_DIR}/${RUST_TARGET}/release/libinflib_rust.a
             ${RUST_INFLIB_LIB}
-        DEPENDS
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS}
             ${INFLIB_RUST_SOURCES}
             ${RUST_WORKSPACE_DIR}/inflib-rust/Cargo.toml
             ${RUST_WORKSPACE_INPUTS}
