@@ -2056,7 +2056,8 @@ impl Store {
     /// with one lease rewrite. Each reference is a file of its own, so a process killed between two
     /// renames leaves the first ones: whole, verified, and only keeping bodies a little longer.
     /// Its caller had not answered yet, so nobody took the cell for bound; the next bind of the
-    /// same rows adds the rest. A cell that the cell cache restores names 12 bodies on average:
+    /// same rows adds the rest. Too many references for a while are harmless; what must never be
+    /// is a cell that counts as restored while its bodies can be collected. A cell that the cell cache restores names 12 bodies on average:
     /// bound one by one, the three builds of a gate waited 24,700 times for each other
     /// (20261227-031739).
     pub fn bind_all(&self, lane: &str, rows: &[(&str, &str)], s: &Session) -> StoreResult<()> {
