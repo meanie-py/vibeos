@@ -6,13 +6,13 @@
 
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types)]
 
-use winsrv_sys::winsrv::*;
-use winsrv_sys::nt::{STATUS_BUFFER_TOO_SMALL, STATUS_SUCCESS};
-use crate::types::*;
-use crate::svcctl::*;
 use crate::database::{ScmGetServiceFromStatusHandle, ScmStatusHandle};
+use crate::svcctl::*;
+use crate::types::*;
 use crate::wstr;
 use core::ffi::c_void;
+use winsrv_sys::nt::{STATUS_BUFFER_TOO_SMALL, STATUS_SUCCESS};
+use winsrv_sys::winsrv::*;
 
 type wchar_t = u16;
 // rpcdce.h
@@ -1178,7 +1178,7 @@ pub unsafe extern "system" fn RControlService(
             (*(*lpService).lpImage).hControlPipe,
             (*lpService).lpServiceName,
             dwControl,
-            ScmStatusHandle(lpService),
+            ScmStatusHandle(&*lpService),
         );
 
         RtlCopyMemory(
@@ -1537,7 +1537,7 @@ unsafe fn ScmStopThread_impl(pParam: *mut core::ffi::c_void) -> DWORD {
             (*(*lpService).lpImage).hControlPipe,
             [0u16].as_ptr(),
             SERVICE_CONTROL_STOP,
-            ScmStatusHandle(lpService),
+            ScmStatusHandle(&*lpService),
         );
     }
 
@@ -6380,7 +6380,7 @@ pub unsafe extern "system" fn RI_ScValidatePnPService(
         return ERROR_SERVICE_DOES_NOT_EXIST;
     }
 
-    *phServiceStatus = ScmStatusHandle(pService) as RPC_SERVICE_STATUS_HANDLE;
+    *phServiceStatus = ScmStatusHandle(&*pService) as RPC_SERVICE_STATUS_HANDLE;
 
     ERROR_SUCCESS
 }
