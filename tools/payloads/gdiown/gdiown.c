@@ -689,6 +689,40 @@ static void one_bit(void)
     DeleteDC(b);
 }
 
+/* Device points whose logical ones don't fit into 32 bits, and a transform without an inverse. */
+static void far_points(void)
+{
+    static const struct { float x, y; POINT in[3], out[3]; BOOL ok; } cases[] = {
+        { 1e-8f, .5f, { { 1, 7 }, { 100, 8 }, { -100, 9 } }, { { 100000000, 14 }, { 100, 16 }, { -100, 18 } }, TRUE },
+        { .5f, 1e-8f, { { 7, 1 }, { 8, 100 }, { 9, -100 } }, { { 14, 100000000 }, { 16, 100 }, { 18, -100 } }, TRUE },
+        { 1e-19f, 1, { { 100, 50 }, { -100, 50 }, { 0, 0 } }, { { 100, 50 }, { -100, 50 }, { 0, 0 } }, TRUE },
+        { 1e-30f, 1, { { 100, 50 }, { -100, 50 }, { 0, 0 } }, { { 100, 50 }, { -100, 50 }, { 0, 0 } }, TRUE },
+        { 1e-25f, 1e-25f, { { 100, 50 }, { -100, 50 }, { 5, 0 } }, { { 100, 50 }, { -100, 50 }, { 5, 0 } }, FALSE },
+    };
+    HDC dc = CreateCompatibleDC(NULL);
+    unsigned int i, k;
+
+    SetGraphicsMode(dc, GM_ADVANCED);
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    {
+        XFORM x = { cases[i].x, 0, 0, cases[i].y, 0, 0 };
+        POINT p[3];
+
+        memcpy(p, cases[i].in, sizeof(p));
+        SetWorldTransform(dc, &x);
+        SetLastError(0x5a5a);
+        SAY("far points %u\n", i);
+        is("DPtoLP", DPtoLP(dc, p, 3), cases[i].ok);
+        is("its error", GetLastError(), 0x5a5a);
+        for (k = 0; k < 3; k++)
+        {
+            is("x", p[k].x, cases[i].out[k].x);
+            is("y", p[k].y, cases[i].out[k].y);
+        }
+    }
+    DeleteDC(dc);
+}
+
 int main(void)
 {
     bitmaps();
@@ -704,6 +738,7 @@ int main(void)
     large_region();
     core_header();
     one_bit();
+    far_points();
     in_32_bits();
     SAY("done VERDICT=%s (%d of %d checks failed)\n", failures ? "FAIL" : "PASS", failures, checks);
     return failures != 0;
