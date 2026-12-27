@@ -1797,6 +1797,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - Built in, then not rebuilt: the resource of `sysdm.cpl` takes it from `buildno.h`, which each
     configure writes and the cell does not watch, so it keeps the commit of its last build.
     Watching the header would rebuild it for every commit, as it did `msvcrt`.
+    `revision.h` and `buildno.h` are themselves only as new as the tree's last configure, so two
+    trees at one commit can differ in this file alone (536's comparisons, 2026-12-27).
   - **Owner:** lint-rs. **Plan:** this entry. **Next:** read the revision at run time from one place
     instead of building it into each program; not urgent. **Done:** all three name the commit of the
     image they run in, and a new commit rebuilds none of them.
