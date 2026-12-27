@@ -1611,6 +1611,20 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Norwegian texts never get into the image (2026-12-27, lint-rs; found, not fixed; low priority).** 128 resource
+  scripts carry Norwegian texts: 87 under `#ifdef LANGUAGE_NB_NO` and 41 under `LANGUAGE_NO_NO`.
+  `sdk/cmake/localization.cmake` defines only `LANGUAGE_NN_NO` (lines 216 and 280), which no resource script asks
+  for, so none of them is built. Setup offers Norwegian (Bokmål), but usetup shows English texts for it too.
+  **Owner:** upstream-sync, after its code page work (control-plane). **Plan:** this entry.
+  **Next:** (1) define both names, for "all languages" and for Norwegian alone; (2) get the 128 files to compile,
+  since they may never have been compiled here; (3) look for a module with both an nb and a no file, whose
+  resources would collide (no single script asks for both, but modules with several scripts are not checked);
+  (4) the texts are tagged three ways (96 files `SUBLANG_NEUTRAL`, 28 `SUBLANG_NORWEGIAN_BOKMAL`, 4
+  `SUBLANG_DEFAULT`), and all must be found for a Bokmål user: compare the fallback with Windows 11.
+  **Done when:** a Norwegian installation shows Norwegian menus and dialogs. The request gives the image's growth in
+  MB, because the install CD is nearly full. A lint rule from lint-rs reports languages the build does not define,
+  with these 128 as its baseline.
+
 - **`ver` and the shell32 version text show fixed old dates (2026-12-26, CRT; found, not fixed).** cmd's
   `KERNEL_VERSION_BUILD_STR` is a bindgen constant from October (`cmd-rust/src/types_<arch>.rs`), shell32's
   a literal from June (`shell32_main.rs`). Both should take the text from the build, as the
