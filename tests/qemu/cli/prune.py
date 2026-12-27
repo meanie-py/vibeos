@@ -115,13 +115,13 @@ def _select(worktrees: list[Path], only) -> list[Path]:
 
 
 def _keep_out(repo: Path, worktrees: list[Path], only) -> list[Path]:
-    """Those a trim started from `repo` may plan for; see off_limits.txt."""
+    """Those a prune or trim started from `repo` may plan for; see off_limits.txt."""
     text = (TOOL_REPO / "tools/vibeos-build/src/off_limits.txt").read_text()
     never = {line.split("#")[0].strip() for line in text.splitlines()} - {""}
     out = [wt for wt in worktrees if wt.name in never and wt.resolve() != repo.resolve()]
     if only and out:
         raise maintenance.MaintenanceError(
-            f"{out[0].name} is off limits to a trim from another tree: "
+            f"{out[0].name} is off limits to a prune from another tree: "
             "it stands in tools/vibeos-build/src/off_limits.txt"
         )
     if out:
@@ -366,7 +366,8 @@ def _prune(args, repo: Path) -> int:
     if not worktrees:
         print("prune: no git worktrees found")
         return 1
-    worktrees = _select(worktrees, getattr(args, "only", None))
+    only = getattr(args, "only", None)
+    worktrees = _keep_out(repo, _select(worktrees, only), only)
     if getattr(args, "apply", False):
         control = maintenance.hostlock.HOSTLOCK_DIR.resolve()
         if any(control.is_relative_to(wt.resolve()) for wt in worktrees):

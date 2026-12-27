@@ -1,6 +1,8 @@
 # Worktrees the fleet's own tools keep out of, by name, whatever they are told. The user
-# decides who is on this list. `prune --share` never shares their files. `prune --trim`
-# started from another tree skips them, and refuses to have one named with --only. The trim
-# after a build of their own still runs, without the rule for an older cargo's units.
+# decides who is on this list. `prune --share` never shares their files. A full `prune`
+# or `prune --trim` started from another tree skips them, and refuses to have one named with
+# --only. The trim after a build of their own still runs, without the rule for an older
+# cargo's units. Outside the trees nothing changes: their run dirs and their entries in the
+# shared caches age like everybody's.
 vibeos-gicv3
 vibeos-unsafe

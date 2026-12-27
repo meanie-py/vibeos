@@ -1110,8 +1110,8 @@ is what a regular round needs; it looks at every file if that round left out a t
 looked at now. A `BUILD-HOLD` stops a round like a gate does. Each round with `--apply` adds a line
 to `/tmp/vibeos-cli/share-blocks.history`: what it shared, the free space, how many files it read again.
 
-`--trim` leaves the trees in `tools/vibeos-build/src/off_limits.txt` out, and says so, unless it
-is started in that tree; naming one with `--only` from elsewhere is refused.
+A full prune and `--trim` leave the trees in `tools/vibeos-build/src/off_limits.txt` out, and
+say so, unless started in that tree; naming one with `--only` from elsewhere is refused.
 
 `--trim` is the other half: it cuts every tree's cargo target back to what its
 build can still read, so a lane's target dir stops growing past its ~32 G fresh

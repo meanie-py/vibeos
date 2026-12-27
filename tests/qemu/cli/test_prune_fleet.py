@@ -55,6 +55,19 @@ def test_only_prunes_an_idle_lane_while_another_lane_works(fleet):
     assert (lanes["busy"] / "build-amd64").exists()
 
 
+def test_a_full_prune_from_another_tree_leaves_the_off_limits_trees_alone(fleet, tmp_path, capsys):
+    owner, lanes, _ = fleet
+    off = lanes["vibeos-unsafe"] = tmp_path / "vibeos-unsafe"
+    (off / "build-amd64").mkdir(parents=True)
+    (off / "build-amd64/x.o").write_bytes(b"regenerable")
+    assert prune.prune(_apply(["vibeos-unsafe"]), owner) == 2
+    assert "vibeos-unsafe is off limits" in capsys.readouterr().out
+    assert prune.prune(_apply(None), owner) == 0
+    assert "skipped vibeos-unsafe: off limits" in capsys.readouterr().out
+    assert (off / "build-amd64/x.o").exists()
+    assert not (lanes["idle"] / "build-amd64").exists(), "the others are pruned as before"
+
+
 def test_a_lane_predating_worktree_locks_falls_back_to_the_host_lock(fleet, capsys):
     owner, lanes, _ = fleet
     with maintenance.activity(lanes["busy"]):

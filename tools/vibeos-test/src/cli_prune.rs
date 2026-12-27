@@ -223,7 +223,7 @@ fn full_prune(f: &Fleet, o: &Opts) -> Result<u8> {
         println!("prune: no git worktrees found");
         return Ok(1);
     }
-    let worktrees = Fleet::select(all, &o.only, &o.exclude)?;
+    let worktrees = allowed(f.repo, Fleet::select(all, &o.only, &o.exclude)?, &o.only)?;
     if o.apply {
         let control = resolve(&f.hostlock);
         if worktrees.iter().any(|wt| control.starts_with(resolve(wt))) {
@@ -548,17 +548,26 @@ fn plan_each(worktrees: &[PathBuf], plan: impl Fn(&Path) -> Result<Value> + Sync
     (plans, unreadable)
 }
 
-/// The worktrees a trim started from `repo` may plan for, and the off-limits ones it leaves
-/// out. Leaving those out hung on somebody remembering `--exclude` (2026-12-27).
+/// The worktrees a prune or trim started from `repo` may plan for, and the off-limits ones it
+/// leaves out. Leaving those out hung on somebody remembering `--exclude` (2026-12-27).
 fn keep_out(repo: &Path, trees: Vec<PathBuf>, only: &[String]) -> Result<(Vec<PathBuf>, Vec<String>)> {
     let never = vibeos_build::trim::off_limits_trees();
     let (out, go): (Vec<PathBuf>, Vec<PathBuf>) =
         trees.into_iter().partition(|w| never.contains(&name(w).as_str()) && resolve(w) != resolve(repo));
     let out: Vec<String> = out.iter().map(|w| name(w)).collect();
     match out.iter().find(|n| only.contains(n)) {
-        Some(n) => Err(refused(format!("{n} is off limits to a trim from another tree: it stands in tools/vibeos-build/src/off_limits.txt"))),
+        Some(n) => Err(refused(format!("{n} is off limits to a prune from another tree: it stands in tools/vibeos-build/src/off_limits.txt"))),
         None => Ok((go, out)),
     }
+}
+
+/// [`keep_out`], with its line of output.
+fn allowed(repo: &Path, trees: Vec<PathBuf>, only: &[String]) -> Result<Vec<PathBuf>> {
+    let (trees, out) = keep_out(repo, trees, only)?;
+    if !out.is_empty() {
+        println!("prune: skipped {}: off limits to the fleet's tools (tools/vibeos-build/src/off_limits.txt)", out.join(", "));
+    }
+    Ok(trees)
 }
 
 /// `prune --trim`: superseded cargo units + idle ad-hoc target trees.
@@ -568,10 +577,7 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
         println!("prune: no git worktrees found");
         return Ok(1);
     }
-    let (worktrees, out) = keep_out(f.repo, worktrees, only)?;
-    if !out.is_empty() {
-        println!("prune: skipped {}: off limits to the fleet's tools (tools/vibeos-build/src/off_limits.txt)", out.join(", "));
-    }
+    let worktrees = allowed(f.repo, worktrees, only)?;
     let idle = if idle_hours == 0.0 {
         let free = vibeos_build::diskspace::free_bytes(f.repo)?;
         let idle = vibeos_build::trim::default_idle_hours(free);
@@ -1239,7 +1245,39 @@ mod tests {
         }
     }
     #[test]
-    fn a_trim_from_another_tree_leaves_the_off_limits_trees_out() {
+    fn a_full_prune_deletes_nothing_in_an_off_limits_tree() {
+        let t = tempfile::tempdir().unwrap();
+        let at = |n: &str| t.path().join(n);
+        let git = |args: &[&str]| {
+            let who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null"];
+            let out = std::process::Command::new("git").arg("-C").arg(at("own")).args(who).args(args).output().unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        std::fs::create_dir_all(at("own")).unwrap();
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "x"]);
+        for n in ["lane", "vibeos-unsafe"] {
+            git(&["worktree", "add", "-q", "--detach", at(n).to_str().unwrap()]);
+            std::fs::create_dir_all(at(n).join("build-amd64")).unwrap();
+            std::fs::write(at(n).join("build-amd64/x.o"), "regenerable").unwrap();
+        }
+        std::fs::create_dir_all(at("host")).unwrap();
+        std::fs::write(at("host/maintenance-owner"), at("own").display().to_string()).unwrap();
+        let (own, env) = (at("own"), Environment::default());
+        let f = Fleet { repo: &own, env: &env, hostlock: at("host") };
+        let run = |only: &[&str]| {
+            full_prune(&f, &Opts {
+                apply: true, allow_self: false, include_integration: false, retain_gib: None, min_free_gib: None,
+                idle_hours: 0.0, only: only.iter().map(|s| s.to_string()).collect(), exclude: vec![],
+            })
+        };
+        assert!(run(&["vibeos-unsafe"]).unwrap_err().message.contains("vibeos-unsafe is off limits"));
+        assert_eq!(run(&[]).unwrap(), 0);
+        assert!(at("vibeos-unsafe/build-amd64/x.o").exists());
+        assert!(!at("lane/build-amd64").exists(), "the others are pruned as before");
+    }
+    #[test]
+    fn a_prune_from_another_tree_leaves_the_off_limits_trees_out() {
         let fleet: Vec<PathBuf> = ["vibeos", "vibeos-gicv3", "vibeos-fex"].iter().map(|n| PathBuf::from("/w").join(n)).collect();
         let (go, out) = keep_out(Path::new("/w/vibeos-fex"), fleet.clone(), &[]).unwrap();
         assert_eq!((go, out), (vec![fleet[0].clone(), fleet[2].clone()], vec!["vibeos-gicv3".to_owned()]));
