@@ -6,6 +6,7 @@ use ntkrnl_sys::driver_ddk::DbgPrint;
 use win32k_sys::win32k::*;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 use core::ffi::c_void;
+use core::ops::ControlFlow;
 
 // Sibling Rust modules (same crate) — `use`, do NOT re-extern: re-declaring an
 // in-crate #[no_mangle] fn with a different ABI string causes an IR-level
@@ -1750,6 +1751,12 @@ enum Corners {
     WholePixels,
 }
 
+/// More rectangles than this, counted before equal rows are joined, and a transform fails. Each row
+/// of a slanted side takes one, so this also ends the work on a region that is millions of rows
+/// high. Windows 11 refuses 1,000 such rectangles of 10,000 rows, and accepts a single one of any
+/// height.
+const MAX_TRANSFORMED_RECTS: usize = 1 << 22;
+
 /// Transforms a region in place, by its outline, so that parts that touch still do.
 unsafe fn transform_region(prgn: PREGION, pmx: PMATRIX, corners: Corners) -> BOOL {
     const PIXEL: i32 = 16;
@@ -1836,9 +1843,23 @@ unsafe fn transform_region(prgn: PREGION, pmx: PMATRIX, corners: Corners) -> BOO
     let used = sorted_edges(points, counts, edges);
     let edges = &edges[..used];
     let mut room = 0;
-    scan_edges(edges, active, xs, |_| room += 1);
+    let counted = scan_edges(edges, active, xs, |_| {
+        room += 1;
+        if room > MAX_TRANSFORMED_RECTS {
+            return ControlFlow::Break(());
+        }
+        ControlFlow::Continue(())
+    });
+    if counted.is_break() {
+        EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return 0;
+    }
     REGION_fill(prgn, room, |bands| {
-        scan_edges(edges, active, xs, |r| bands.add(r))
+        // Goes to the end: `add` never breaks.
+        let _ = scan_edges(edges, active, xs, |r| {
+            bands.add(r);
+            ControlFlow::Continue(())
+        });
     })
 }
 #[cfg(target_arch = "x86")]
@@ -4007,6 +4028,8 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
     let mut dwSize: u32 = 0;
     let mut rects: *mut RECT = core::ptr::null_mut();
     let mut Status: i32 = STATUS_SUCCESS;
+    // The error of a refused transform.
+    let mut refused = 0;
     let mut matrix: MATRIX = core::mem::zeroed();
     let mut xo: EXFORMOBJ = core::mem::zeroed(); // 8B on 64-bit: holds the pmx XFORMOBJ_vInit writes (XFORMOBJ itself is 4B → OOB)
 
@@ -4086,7 +4109,6 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
                     REGION_UnlockRgn(Region);
                     GreDeleteObject(hRgn as HGDIOBJ);
                     hRgn = core::ptr::null_mut();
-                    Status = STATUS_SUCCESS;
                     break;
                 }
             }
@@ -4097,15 +4119,13 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
         }
 
         if !Xform.is_null() && !hRgn.is_null() {
-            let ret: u32;
-
-            Status = ERROR_INVALID_PARAMETER as i32;
+            refused = ERROR_INVALID_PARAMETER;
             XFORMOBJ_vInit((core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ), core::ptr::addr_of_mut!(matrix));
             // Xform is the caller's and nothing probed it: iSetXform read its six
             // floats raw, so a kernel address leaked into the region's transform.
-            // Capture it; a fault takes the DDI_ERROR exit (ERROR_INVALID_PARAMETER).
+            // Capture it; a fault is ERROR_INVALID_PARAMETER.
             let mut xform_local: XFORML = core::mem::zeroed();
-            ret = if crate::safe_user_io::copy_from_user(
+            if crate::safe_user_io::copy_from_user(
                 core::ptr::addr_of_mut!(xform_local).cast(),
                 Xform as *const core::ffi::c_void,
                 core::mem::size_of::<XFORML>(),
@@ -4113,12 +4133,15 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
             )
             .is_ok()
             {
-                EXFORMOBJ_iSetXform((core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ), &mut xform_local)
-            } else {
-                DDI_ERROR
-            };
-
-            if ret != DDI_ERROR {
+                refused = ERROR_NOT_ENOUGH_MEMORY;
+                if EXFORMOBJ_iSetXform(
+                    (core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ),
+                    &mut xform_local,
+                ) == DDI_ERROR
+                {
+                    // Nothing is left of an area under a transform without a determinant.
+                    REGION_SetRectRgn(Region, 0, 0, 0, 0);
+                }
                 if (*Region).rdh.nCount == 0
                     || transform_region(
                         Region,
@@ -4126,14 +4149,14 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
                         Corners::WholePixels,
                     ) != 0
                 {
-                    Status = STATUS_SUCCESS;
+                    refused = 0;
                 }
             }
         }
     }
 
-    if !NT_SUCCESS(Status) {
-        EngSetLastError(ERROR_INVALID_PARAMETER);
+    if refused != 0 {
+        EngSetLastError(refused);
         REGION_UnlockRgn(Region);
         GreDeleteObject(hRgn as HGDIOBJ);
         return core::ptr::null_mut();
@@ -4160,6 +4183,8 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
     let mut dwSize: u32 = 0;
     let mut rects: *mut RECT = core::ptr::null_mut();
     let mut Status: i32 = STATUS_SUCCESS;
+    // The error of a refused transform.
+    let mut refused = 0;
     let mut matrix: MATRIX = core::mem::zeroed();
     let mut xo: EXFORMOBJ = core::mem::zeroed(); // 8B on 64-bit: holds the pmx XFORMOBJ_vInit writes (XFORMOBJ itself is 4B → OOB)
 
@@ -4239,7 +4264,6 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
                     REGION_UnlockRgn(Region);
                     GreDeleteObject(hRgn as HGDIOBJ);
                     hRgn = core::ptr::null_mut();
-                    Status = STATUS_SUCCESS;
                     break;
                 }
             }
@@ -4250,15 +4274,13 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
         }
 
         if !Xform.is_null() && !hRgn.is_null() {
-            let ret: u32;
-
-            Status = ERROR_INVALID_PARAMETER as i32;
+            refused = ERROR_INVALID_PARAMETER;
             XFORMOBJ_vInit(core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ , core::ptr::addr_of_mut!(matrix));
             // Xform is the caller's and nothing probed it: iSetXform read its six
             // floats raw, so a kernel address leaked into the region's transform.
-            // Capture it; a fault takes the DDI_ERROR exit (ERROR_INVALID_PARAMETER).
+            // Capture it; a fault is ERROR_INVALID_PARAMETER.
             let mut xform_local: XFORML = core::mem::zeroed();
-            ret = if crate::safe_user_io::copy_from_user(
+            if crate::safe_user_io::copy_from_user(
                 core::ptr::addr_of_mut!(xform_local).cast(),
                 Xform as *const core::ffi::c_void,
                 core::mem::size_of::<XFORML>(),
@@ -4266,12 +4288,15 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
             )
             .is_ok()
             {
-                EXFORMOBJ_iSetXform(core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ, &mut xform_local)
-            } else {
-                DDI_ERROR
-            };
-
-            if ret != DDI_ERROR {
+                refused = ERROR_NOT_ENOUGH_MEMORY;
+                if EXFORMOBJ_iSetXform(
+                    core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ,
+                    &mut xform_local,
+                ) == DDI_ERROR
+                {
+                    // Nothing is left of an area under a transform without a determinant.
+                    REGION_SetRectRgn(Region, 0, 0, 0, 0);
+                }
                 if (*Region).rdh.nCount == 0
                     || transform_region(
                         Region,
@@ -4279,14 +4304,14 @@ pub unsafe extern "system" fn NtGdiExtCreateRegion(
                         Corners::WholePixels,
                     ) != 0
                 {
-                    Status = STATUS_SUCCESS;
+                    refused = 0;
                 }
             }
         }
     }
 
-    if !NT_SUCCESS(Status) {
-        EngSetLastError(ERROR_INVALID_PARAMETER);
+    if refused != 0 {
+        EngSetLastError(refused);
         REGION_UnlockRgn(Region);
         GreDeleteObject(hRgn as HGDIOBJ);
         return core::ptr::null_mut();

@@ -3,6 +3,7 @@
 //! Measured on Windows 11 with 20 transforms: a pixel belongs to a polygon when the point at its
 //! upper left corner lies inside, with the corners of the polygon in 1/16 of a pixel.
 
+use core::ops::ControlFlow;
 use win32k_sys::win32k::*;
 
 /// Collects rectangles that come sorted by row and then from left to right. Those that touch are
@@ -299,13 +300,13 @@ pub(crate) fn sorted_edges(points: &[POINT], counts: &[u32], edges: &mut [Edge])
 }
 
 /// Calls `emit` with the area between the edges, sorted by row and then from left to right.
-/// `active` and `xs` have room for one entry per edge.
+/// `active` and `xs` have room for one entry per edge. Stops when `emit` breaks.
 pub(crate) fn scan_edges(
     edges: &[Edge],
     active: &mut [u32],
     xs: &mut [i32],
-    mut emit: impl FnMut(RECTL),
-) {
+    mut emit: impl FnMut(RECTL) -> ControlFlow<()>,
+) -> ControlFlow<()> {
     let mut next = 0;
     let mut used = 0;
     let mut y = i32::MIN;
@@ -321,7 +322,7 @@ pub(crate) fn scan_edges(
         if used == 0 {
             match edges.get(next) {
                 Some(edge) => y = edge.top,
-                None => return,
+                None => return ControlFlow::Continue(()),
             }
         }
         while next < edges.len() && edges[next].top <= y {
@@ -349,7 +350,7 @@ pub(crate) fn scan_edges(
                 top: y,
                 right: pair[1],
                 bottom: end,
-            });
+            })?;
         }
         y = end;
     }
