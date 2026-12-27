@@ -525,7 +525,7 @@ static void refused(void)
     meta = CreateMetaFileW(NULL);
     is("DeleteDC of a metafile", DeleteDC(meta), 0);
     is("its error", ERR(DeleteDC(meta)), ERROR_INVALID_HANDLE);
-    is("close and delete the metafile", DeleteMetaFile(CloseMetaFile(meta)), 1);
+    is("close and delete the metafile", DeleteMetaFile(CloseMetaFile(meta)) != 0, 1);
     emf = CreateEnhMetaFileW(NULL, NULL, NULL, NULL);
     is("DeleteDC of an enhanced metafile", DeleteDC(emf), 1);
     is("DeleteDC again", DeleteDC(emf), 0);
