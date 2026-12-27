@@ -532,6 +532,81 @@ static void refused(void)
     is("delete the brush and the bitmap", DeleteObject(brush) + DeleteObject(bm), 2);
 }
 
+/* Many tall rectangles under a slanting transform, and transforms without an area. */
+static void large_region(void)
+{
+    enum { COUNT = 5000 };
+    static const XFORM tall = { 1, 0, .3f, 1000, 0, 0 }, none = { 0, 0, 0, 0, 0, 0 }, flat = { 1, 1, 1, 1, 0, 0 };
+    DWORD size = sizeof(RGNDATAHEADER) + COUNT * sizeof(RECT);
+    RGNDATA *data = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, size);
+    HRGN rgn;
+    RECT box;
+    int i;
+
+    data->rdh.dwSize = sizeof(RGNDATAHEADER);
+    data->rdh.iType = RDH_RECTANGLES;
+    data->rdh.nCount = COUNT;
+    data->rdh.nRgnSize = COUNT * sizeof(RECT);
+    for (i = 0; i < COUNT; i++)
+        SetRect(&((RECT *)data->Buffer)[i], 0, i * 20, 10, i * 20 + 10);
+    SetRect(&data->rdh.rcBound, 0, 0, 10, COUNT * 20 - 10);
+    is("a region with too many rows", ExtCreateRegion(&tall, size, data) == NULL, 1);
+
+    data->rdh.nCount = 1;
+    data->rdh.nRgnSize = sizeof(RECT);
+    is("a region under zeros", ERR(rgn = ExtCreateRegion(&none, size, data)), 0x5a5a);
+    is("its kind", GetRgnBox(rgn, &box), NULLREGION);
+    DeleteObject(rgn);
+    is("a region on a line", ERR(rgn = ExtCreateRegion(&flat, size, data)), 0x5a5a);
+    is("its kind", GetRgnBox(rgn, &box), NULLREGION);
+    DeleteObject(rgn);
+    HeapFree(GetProcessHeap(), 0, data);
+}
+
+/* Pixels with the old header, which says the depth the caller wants. */
+static void core_header(void)
+{
+    static const WORD depths[] = { 1, 4, 8, 24 };
+    static const LONG pixels[] = { 1804486160, 355464550, -1687137542, 1601963360 };
+    struct { BITMAPCOREHEADER h; BYTE colours[256 * 3]; DWORD after; } info;
+    BYTE bits[4 * 8];
+    HDC mem = CreateCompatibleDC(NULL);
+    HBITMAP bm = CreateBitmap(4, 4, 1, 32, NULL);
+    HGDIOBJ old = SelectObject(mem, bm);
+    int i, j;
+
+    PatBlt(mem, 0, 0, 4, 4, WHITENESS);
+    SetPixel(mem, 1, 3, RGB(255, 0, 0));
+    SelectObject(mem, old);
+    for (i = 0; i < 4; i++)
+    {
+        LONG sum = 0;
+
+        memset(&info, 0, sizeof(info));
+        memset(bits, 0x55, sizeof(bits));
+        info.h.bcSize = sizeof(info.h);
+        info.h.bcWidth = 4;
+        info.h.bcHeight = 4;
+        info.h.bcPlanes = 1;
+        info.h.bcBitCount = depths[i];
+        info.after = 0x12345678;
+        SAY("core header %d\n", depths[i]);
+        is("lines", GetDIBits(mem, bm, 0, 1, bits, (BITMAPINFO *)&info, DIB_RGB_COLORS), 1);
+        for (j = 0; j < (int)sizeof(bits); j++)
+            sum = sum * 31 + bits[j];
+        is("pixels", sum, pixels[i]);
+        is("depth", info.h.bcBitCount, depths[i]);
+        is("behind the colours", info.after, 0x12345678);
+    }
+    memset(&info, 0, sizeof(info));
+    info.h.bcSize = sizeof(info.h);
+    is("query with the old header", GetDIBits(mem, bm, 0, 0, NULL, (BITMAPINFO *)&info, DIB_RGB_COLORS), 1);
+    is("its depth", info.h.bcBitCount, 24);
+    is("its width", info.h.bcWidth, 4);
+    DeleteDC(mem);
+    DeleteObject(bm);
+}
+
 int main(void)
 {
     bitmaps();
@@ -544,6 +619,8 @@ int main(void)
     painted_regions();
     rounding();
     refused();
+    large_region();
+    core_header();
     in_32_bits();
     SAY("done VERDICT=%s (%d of %d checks failed)\n", failures ? "FAIL" : "PASS", failures, checks);
     return failures != 0;
