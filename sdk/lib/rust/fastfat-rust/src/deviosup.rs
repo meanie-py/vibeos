@@ -539,6 +539,17 @@ const IoWriteAccess: u32 = 1; // LOCK_OPERATION: _LOCK_OPERATION_IoWriteAccess
 const NonPagedPoolNxCacheAligned: u32 = 4;
                                            // NonPagedPoolCacheAligned` (= 4, pooltype.h)
 const TAG_IO_BUFFER: u32 = 0x4F746146; // nolint: const-contradiction ('OtaF' -- fastfat/nodetype.h; cdfs' is 'fbdC')
+/// Fails a paging file request whose clusters aren't known. The FAT can't be read on this path.
+unsafe fn refuse_paging_io(Irp: PIRP, Vbo: u32) {
+    DbgPrint(
+        c"[FASTFAT] refused: the paging file's cluster map is wrong near %lx\n".as_ptr(),
+        Vbo,
+    );
+    (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_INSUFFICIENT_RESOURCES as i32;
+    (*Irp).IoStatus.Information = 0;
+    ntkrnl_sys::driver_ddk::IoCompleteRequest(Irp, 0);
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn FatPagingFileIo(Irp: PIRP, Fcb: PFCB) {
 
@@ -614,6 +625,12 @@ pub unsafe extern "system" fn FatPagingFileIo(Irp: PIRP, Fcb: PFCB) {
         );
     }
 
+    // Nothing has been sent yet, so the request can still fail as a whole.
+    if !crate::cluster_map::in_data_area((*Fcb).Vcb, NextLbo, NextByteCount) {
+        refuse_paging_io(Irp, Vbo);
+        return;
+    }
+
     if NextByteCount >= ByteCount {
         DebugTrace!(0, (Dbg as u32) as i32, c"Passing Irp on to Disk Driver\n".as_ptr() as *const i8, 0);
 
@@ -655,6 +672,11 @@ pub unsafe extern "system" fn FatPagingFileIo(Irp: PIRP, Fcb: PFCB) {
 
     if MustSucceed == 0 {
         FatBugCheck((Vbo.wrapping_add(ByteCount).wrapping_sub(1)) as ULONG_PTR, 1, 0);
+    }
+
+    if !crate::cluster_map::paging_runs_are_right(Fcb, FirstIndex, LastIndex) {
+        refuse_paging_io(Irp, Vbo);
+        return;
     }
 
     CurrentIndex = FirstIndex;
@@ -1054,79 +1076,45 @@ pub unsafe extern "system" fn FatNonCachedIo(
 
         FatSingleAsync(IrpContext, (*FcbOrDcb).Vcb, NextLbo as i64, ByteCount, Irp);
     } else {
-        let mut LastLbo: u64 = 0;
-        let mut LastByteCount: u32 = 0;
-        let mut LastIsAllocated: u8 = 0;
-        let mut LastIndex: u32 = 0;
-        FatLookupFileAllocation(
+        let mut stack_io_runs: [IO_RUN; FAT_MAX_IO_RUNS_ON_STACK] = core::mem::zeroed();
+        let mut io_runs_ptr: *mut IO_RUN = stack_io_runs.as_mut_ptr();
+        NextRun = crate::cluster_map::runs(
             IrpContext,
             FcbOrDcb,
-            StartingVbo + ByteCount - 1,
-            &mut LastLbo as *mut u64 as *mut i64,
-            &mut LastByteCount as *mut u32,
-            &mut LastIsAllocated as *mut u8,
-            &mut EndOnMax as *mut u8,
-            (&mut LastIndex as *mut u32 as *mut c_void).cast(),
+            StartingVbo,
+            ByteCount,
+            io_runs_ptr,
+            FAT_MAX_IO_RUNS_ON_STACK as u32,
         );
-
-        if LastIsAllocated == 0 {
-            FatPopUpFileCorrupt(IrpContext, FcbOrDcb);
-            FatRaiseStatus(IrpContext, STATUS_FILE_CORRUPT_ERROR);
-        }
-
-        let NeededCount = (LastIndex - FirstIndex + 1) as usize;
-        let mut stack_io_runs: [IO_RUN; FAT_MAX_IO_RUNS_ON_STACK] = core::mem::zeroed();
-        let mut io_runs_ptr: *mut IO_RUN;
-        if NeededCount > FAT_MAX_IO_RUNS_ON_STACK {
+        if NextRun as usize > FAT_MAX_IO_RUNS_ON_STACK {
+            let room = NextRun;
             io_runs_ptr = FsRtlAllocatePoolWithTag(
                 PagedPool,
-                (NeededCount * core::mem::size_of::<IO_RUN>()) as u32,
+                (room as usize * core::mem::size_of::<IO_RUN>()) as u32,
                 TAG_IO_RUNS,
             ) as *mut IO_RUN;
-        } else {
-            io_runs_ptr = stack_io_runs.as_mut_ptr();
-        }
-
-        NT_ASSERT!((LastIndex != FirstIndex) as i32);
-
-        let mut CurrentIndex = FirstIndex;
-        while CurrentIndex <= LastIndex {
-            NT_ASSERT!((NextByteCount != 0) as i32);
-            NT_ASSERT!((ByteCount != 0) as i32);
-
-            if NextByteCount > ByteCount {
-                NextByteCount = ByteCount;
-            }
-
-            let run_ptr = io_runs_ptr.add(NextRun as usize);
-            (*run_ptr).Vbo = StartingVbo;
-            (*run_ptr).Lbo = NextLbo as i64;
-            (*run_ptr).Offset = BufferOffset;
-            (*run_ptr).ByteCount = NextByteCount;
-            NextRun += 1;
-
-            StartingVbo += NextByteCount;
-            BufferOffset += NextByteCount;
-            ByteCount -= NextByteCount;
-
-            CurrentIndex += 1;
-            if CurrentIndex <= LastIndex {
-                NT_ASSERT!((ByteCount != 0) as i32);
-
-                let mut NextVbo: u32 = 0; // placeholder, value unused
-                FatGetNextMcbEntry(
-                    ((*FcbOrDcb).Vcb as *mut c_void).cast(),
-                    (&mut (*FcbOrDcb).Mcb as *mut _ as *mut c_void).cast(),
-                    CurrentIndex,
-                    &mut NextVbo as *mut u32,
-                    &mut NextLbo as *mut u64,
-                    &mut NextByteCount as *mut u32,
-                );
-
-                // NextVbo == StartingVbo assertion is assumed satisfied by MCB structure;
-                // we skip the assert because we don't have NextVbo variable.
-                // NT_ASSERT(NextVbo == StartingVbo);
-            }
+            let p_io_runs = io_runs_ptr;
+            crate::seh::try_finally(
+                &mut NextRun,
+                |found| {
+                    *found = crate::cluster_map::runs(
+                        IrpContext,
+                        FcbOrDcb,
+                        StartingVbo,
+                        ByteCount,
+                        p_io_runs,
+                        room,
+                    );
+                    if *found > room {
+                        FatRaiseStatus(IrpContext, STATUS_INSUFFICIENT_RESOURCES);
+                    }
+                },
+                |_, abnormal| {
+                    if abnormal {
+                        ExFreePool(p_io_runs as *mut core::ffi::c_void);
+                    }
+                },
+            );
         }
 
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
@@ -1417,6 +1405,12 @@ pub unsafe extern "system" fn FatMultipleAsync(
 
     IrpSp = IoGetCurrentIrpStackLocation(MasterIrp as *mut _IRP);
     IsAWrite = ((*(IrpSp as *mut _IO_STACK_LOCATION)).MajorFunction == (IRP_MJ_WRITE) as u8) as i32;
+    if IsAWrite != 0 && crate::write_stop::refuses((Vcb).cast(), (MasterIrp).cast()) {
+        FatRaiseStatus(
+            (IrpContext).cast(),
+            crate::write_stop::STATUS_MEDIA_WRITE_PROTECTED,
+        );
+    }
     Length = (*(IrpSp as *mut _IO_STACK_LOCATION)).Parameters.Read.Length;
 
     // _SEH2_TRY { .. } _SEH2_FINALLY { unwind the associated Irps on a raise }
@@ -1612,6 +1606,14 @@ pub unsafe extern "system" fn FatSingleAsync(
     DebugTrace!(0, (Dbg) as i32, b"Lbo           = %08lx\n\0".as_ptr() as *const i8, Lbo);
     DebugTrace!(0, (Dbg) as i32, b"ByteCount     = %08lx\n\0".as_ptr() as *const i8, ByteCount);
     DebugTrace!(0, (Dbg) as i32, b"Irp           = %p\n\0".as_ptr() as *const i8, Irp as *const core::ffi::c_void);
+
+    // Again, as late as possible: the stop may have come since FatCommonWrite looked.
+    if crate::write_stop::refuses_request((IrpContext).cast(), (Vcb).cast(), (Irp).cast()) {
+        FatRaiseStatus(
+            (IrpContext).cast(),
+            crate::write_stop::STATUS_MEDIA_WRITE_PROTECTED,
+        );
+    }
 
     if (*(Vcb as *mut _VCB)).VerifyThread == KeGetCurrentThread() as *mut _ {
         SetFlag!((*(IrpContext as *mut _IRP_CONTEXT)).Flags, IRP_CONTEXT_FLAG_OVERRIDE_VERIFY);

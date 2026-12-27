@@ -11,6 +11,10 @@
 #![allow(unused_assignments, static_mut_refs)]
 #![allow(clippy::all)]
 
+// Called by its C names only, by minizip too, so named here to have it linked.
+extern crate libz_rs_sys;
+extern crate process_heap_rust; // the global allocator `alloc` wants
+
 pub mod types; // bindgen island, per arch (gen_driver_types.sh rapps)
 #[macro_use]
 pub mod gdiplus_flat; // GDI+ flat API the gdiplus*.h wrappers call (see the file)

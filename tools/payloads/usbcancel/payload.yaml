@@ -1,0 +1,14 @@
+# usbcancel — requests to a USB disk are cancelled while it is read (see usbcancel.c).
+# amd64-bios only, as usbstorm.
+name: usbcancel
+description: CancelIo, closed handles and ended processes on a usb-storage disk
+build_hint: "tools/payloads/usbcancel/build.sh {arch}"
+binaries:
+  - src: tools/payloads/usbcancel/usbcancel-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/usbcancel.exe
+test:
+  launch_marker: "[USBCANCEL] done"
+  pass_marker: "[USBCANCEL] done VERDICT=PASS"
+  launch_drain_secs: 900
+  qemu_extra_args: "-blockdev driver=null-co,node-name=storm2,size=268435456,read-zeroes=on -device usb-storage,bus=xhci.0,drive=storm2,id=storm2dev"

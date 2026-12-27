@@ -20,6 +20,9 @@ use super::pool as pool_pages;
 extern "C" {
     fn DbgPrint(format: *const i8, ...) -> i32;
 }
+extern "system" {
+    fn VibePoolFail(tag: ULONG) -> u8;
+}
 
 // ============================================================================
 // Pool block access helpers (macros from C)
@@ -1203,8 +1206,17 @@ unsafe fn exp_allocate_pool_unaligned(
 ) -> PVOID {
     exp_check_pool_irql_level(pool_type, number_of_bytes, null_mut());
 
-    // Check for special pool
-    if ExpPoolFlags & (POOL_FLAG_VERIFIER | POOL_FLAG_SPECIAL_POOL) != 0 {
+    // Check for special pool, and for a tag whose allocations a tripwire makes fail
+    if ExpPoolFlags & (POOL_FLAG_VERIFIER | POOL_FLAG_SPECIAL_POOL | POOL_FLAG_FAIL_TAG) != 0 {
+        if ExpPoolFlags & POOL_FLAG_FAIL_TAG != 0
+            && pool_type & MUST_SUCCEED_POOL_MASK == 0
+            && VibePoolFail(tag) != 0
+        {
+            if pool_type & POOL_RAISE_IF_ALLOCATION_FAILURE as POOL_TYPE != 0 {
+                ExRaiseStatus(STATUS_INSUFFICIENT_RESOURCES);
+            }
+            return null_mut();
+        }
         if ExpPoolFlags & POOL_FLAG_SPECIAL_POOL != 0 {
             if MmUseSpecialPool(number_of_bytes, tag) != 0 {
                 let entry = MmAllocateSpecialPool(number_of_bytes, tag, pool_type, 2);

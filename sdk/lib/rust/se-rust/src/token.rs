@@ -199,9 +199,6 @@ const TAG_ACL: ULONG = 0x63416553;
 
 const REG_DWORD: ULONG = 4;
 
-const TOKEN_READ: ACCESS_MASK = 0x20008;
-const TOKEN_WRITE: ACCESS_MASK = 0x200e0;
-const TOKEN_EXECUTE: ACCESS_MASK = 0x20000;
 // xdk/setypes.h:958: _WIN32_WINNT 0x502 > 0x400, so TOKEN_ADJUST_SESSIONID (0x100) is in.
 const TOKEN_ALL_ACCESS: ACCESS_MASK = 0xf01ff;
 const TOKEN_QUERY: ACCESS_MASK = 0x8;
@@ -258,10 +255,12 @@ pub static mut SeSystemAuthenticationId: LUID = SYSTEM_LUID;
 #[no_mangle]
 pub static mut SeAnonymousAuthenticationId: LUID = ANONYMOUS_LOGON_LUID;
 
+// Windows 11's values. The C uses TOKEN_READ, TOKEN_WRITE and TOKEN_EXECUTE, which are what programs
+// ask for by name and leave out part of what the generic rights stand for.
 static mut SepTokenMapping: _GENERIC_MAPPING = _GENERIC_MAPPING {
-    GenericRead: TOKEN_READ,
-    GenericWrite: TOKEN_WRITE,
-    GenericExecute: TOKEN_EXECUTE,
+    GenericRead: 0x0002_001A,
+    GenericWrite: 0x0002_01E0,
+    GenericExecute: 0x0002_0005,
     GenericAll: TOKEN_ALL_ACCESS,
 };
 

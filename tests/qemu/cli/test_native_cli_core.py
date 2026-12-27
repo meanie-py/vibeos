@@ -81,9 +81,10 @@ print(mine.name)
 def test_external_adapter_distinguishes_failed_launch_from_program_exit_127(tmp_path):
     from . import gate
 
+    out = tmp_path / "out"  # not the host's /tmp/vibeos-cli/gate-commands
     with pytest.raises(OSError, match="cannot launch"):
-        gate._execute([str(tmp_path / "absent-command")], cwd=tmp_path)
-    result = gate._execute([sys.executable, "-c", "raise SystemExit(127)"], cwd=tmp_path)
+        gate._execute([str(tmp_path / "absent-command")], cwd=tmp_path, root=out)
+    result = gate._execute([sys.executable, "-c", "raise SystemExit(127)"], cwd=tmp_path, root=out)
     assert result.returncode == 127
 
 

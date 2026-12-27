@@ -484,13 +484,22 @@ static void device(IDirect3D9 *d3d, HWND hwnd)
     printf("available mem nonzero %d\n", IDirect3DDevice9_GetAvailableTextureMem(dev) != 0);
     if (dx_invalid)
     {
-        /* Stage 8 is past the state block: the C reads the neighbouring slot as the value. */
+        /* A stage past the last one is the last one: every state of 8 is that of 7, and what
+         * is written to 9 is read back from 7. */
+        DWORD last, same = 1;
         for (s = 0; s < 34; s++)
         {
             v = 0xdeadbeef;
             hr = IDirect3DDevice9_GetTextureStageState(dev, 8, (D3DTEXTURESTAGESTATETYPE)s, &v);
             printf("tss 8.%lu hr=%08lx v=%lx\n", s, (unsigned long)hr, v);
+            last = 0xdeadbeef;
+            IDirect3DDevice9_GetTextureStageState(dev, 7, (D3DTEXTURESTAGESTATETYPE)s, &last);
+            same &= last == v;
         }
+        IDirect3DDevice9_SetTextureStageState(dev, 9, D3DTSS_COLOROP, D3DTOP_ADD);
+        IDirect3DDevice9_GetTextureStageState(dev, 7, D3DTSS_COLOROP, &v);
+        printf("tss 8 is 7: %lu\n", same);
+        printf("tss set 9 reads %lu from 7\n", v);
         printf("device release %lu\n", IDirect3DDevice9_Release(dev));
         return;
     }

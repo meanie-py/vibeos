@@ -127,6 +127,14 @@ pub fn marker(
 fn canonical(repo: &Path) -> PathBuf {
     repo.canonicalize().unwrap_or_else(|_| repo.to_owned())
 }
+/// What this run's processes waited for the artifact store's one lock (`artifact_store::GcLock`):
+/// how often, together and at most. None if the run never asked for it, or never had to wait.
+fn store_lock_waits(dir: &Path) -> Option<Value> {
+    let text = fs::read_to_string(dir.join(crate::artifact_store::WAITS)).ok()?;
+    let ms: Vec<u64> = text.lines().filter_map(|l| l.parse().ok()).collect();
+    let longest = *ms.iter().max()?;
+    Some(json!({"waits":ms.len(),"total_ms":ms.iter().sum::<u64>(),"longest_ms":longest}))
+}
 /// How many uncommitted paths a summary names; the rest are only counted.
 const DIRTY_PATHS: usize = 20;
 /// `commit` (full HEAD SHA), `dirty` (anything uncommitted, untracked files included) and,
@@ -525,6 +533,9 @@ pub fn finalize(a: &Value) -> Result<Value> {
     if let Some(door) = state.get("door").filter(|d| !d.is_null()) {
         summary["door"] = door.clone();
     }
+    if let Some(waits) = store_lock_waits(&dir) {
+        summary["store_lock"] = waits;
+    }
     pretty(&dir.join("summary.json"), &summary)?;
     if !matches!(text(&state, "verdict", "OK"), "OK" | "WARN") {
         if let Some(farm) = a["farm"].as_str() {
@@ -741,7 +752,56 @@ pub fn dispatch(_root: &Path, request: &Value) -> Result<Value> {
     }
 }
 
+/// Outputs up to this size stay on the disk; `large_outputs` names the others.
+const SMALL_OUTPUT: u64 = 64 << 10;
+
+/// The large outputs of a successful command of no run: which to remove once the caller has
+/// them, and what the journal says in their place. Nobody reads them again, and one lookup in
+/// the kernel's symbol table is a megabyte.
+fn large_outputs(entry: &mut Value, outputs: [(&str, &Path); 2]) -> Result<Vec<PathBuf>> {
+    let mut large = vec![];
+    for (name, path) in outputs {
+        let bytes = fs::metadata(path)?.len();
+        if bytes > SMALL_OUTPUT {
+            entry[format!("{name}_removed")] = json!({"bytes": bytes, "sha256": sha(path)?});
+            large.push(path.to_owned());
+        }
+    }
+    Ok(large)
+}
+/// A command's output in its run's full.log. With `shared`, the log of all commands of no run,
+/// it says only where the output is (that log had grown to 14 GB of copies), or that it is one
+/// of those removed.
+fn log_output(
+    log: &mut dyn Write,
+    out: &Path,
+    err: &Path,
+    shared: Option<&[PathBuf]>,
+) -> Result<()> {
+    if let Some(removed) = shared {
+        for path in [out, err] {
+            let bytes = fs::metadata(path)?.len();
+            if removed.iter().any(|r| r == path) {
+                writeln!(
+                    log,
+                    "{bytes} bytes, not kept: commands.jsonl has their sha256"
+                )?;
+            } else if bytes > 0 {
+                writeln!(log, "{bytes} bytes in {}", path.display())?;
+            }
+        }
+        return Ok(());
+    }
+    std::io::copy(&mut File::open(out)?, log)?;
+    if fs::metadata(err)?.len() > 0 {
+        log.write_all(b"\n--- stderr ---\n")?;
+        std::io::copy(&mut File::open(err)?, log)?;
+    }
+    Ok(())
+}
 pub fn command(a: &Value) -> Result<Value> {
+    // A command of no run goes to a place that every lane shares and nothing prunes.
+    let of_no_run = a["dir"].is_null();
     let dir = a["dir"].as_str().map(PathBuf::from).unwrap_or_else(|| {
         std::env::temp_dir()
             .join("vibeos-cli")
@@ -862,6 +922,22 @@ pub fn command(a: &Value) -> Result<Value> {
         timing["load_factor"] = json!((e.factor * 100.0).round() / 100.0);
         timing["load_extension_seconds"] = json!(e.granted.as_secs());
     }
+    let capture = a["capture"] != false;
+    let (stdout, stderr) = if capture {
+        (crate::read(&out_path)?, crate::read(&err_path)?)
+    } else {
+        Default::default()
+    };
+    let mut entry = timing.clone();
+    entry["cmd"] = json!(argv);
+    entry["cwd"] = a.get("cwd").cloned().unwrap_or(json!(""));
+    entry["stdout_path"] = json!(out_path);
+    entry["stderr_path"] = json!(err_path);
+    let large = if of_no_run && capture && code == 0 && !timed_out {
+        large_outputs(&mut entry, [("stdout", &out_path), ("stderr", &err_path)])?
+    } else {
+        vec![]
+    };
     let lock = OpenOptions::new()
         .create(true)
         .append(true)
@@ -878,28 +954,26 @@ pub fn command(a: &Value) -> Result<Value> {
         "\n=== {label}: {} — exit {code}, {seconds:.1}s ===",
         argv.join(" ")
     )?;
-    std::io::copy(&mut File::open(&out_path)?, &mut log)?;
-    if fs::metadata(&err_path)?.len() > 0 {
-        log.write_all(b"\n--- stderr ---\n")?;
-        std::io::copy(&mut File::open(&err_path)?, &mut log)?;
-    }
+    log_output(
+        &mut log,
+        &out_path,
+        &err_path,
+        of_no_run.then_some(&large[..]),
+    )?;
     log.flush()?;
     let mut journal = OpenOptions::new()
         .create(true)
         .append(true)
         .open(dir.join("commands.jsonl"))?;
-    let mut entry = timing.clone();
-    entry["cmd"] = json!(argv);
-    entry["cwd"] = a.get("cwd").cloned().unwrap_or(json!(""));
-    entry["stdout_path"] = json!(out_path);
-    entry["stderr_path"] = json!(err_path);
     writeln!(journal, "{}", serde_json::to_string(&entry)?)?;
     drop(journal);
     drop(log);
     drop(lock);
-    let capture = a["capture"] != false;
+    for path in large {
+        fs::remove_file(path)?;
+    }
     Ok(
-        json!({"returncode":code,"timed_out":timed_out,"launch_error":launch_error,"stdout":if capture{crate::read(&out_path)?}else{String::new()},"stderr":if capture{crate::read(&err_path)?}else{String::new()},"stdout_path":out_path,"stderr_path":err_path,"timing":timing}),
+        json!({"returncode":code,"timed_out":timed_out,"launch_error":launch_error,"stdout":stdout,"stderr":stderr,"stdout_path":out_path,"stderr_path":err_path,"timing":timing}),
     )
 }
 pub fn worker(argv: &[String]) -> Result<u8> {
@@ -917,6 +991,37 @@ pub fn worker(argv: &[String]) -> Result<u8> {
 #[cfg(test)]
 mod tree_tests {
     use super::*;
+    #[test]
+    fn a_commands_output_is_copied_into_its_runs_log_and_only_named_in_the_shared_one() {
+        let t = tempfile::tempdir().unwrap();
+        let (out, err) = (t.path().join("stdout.log"), t.path().join("stderr.log"));
+        fs::write(&out, "witness\n").unwrap();
+        fs::write(&err, "").unwrap();
+        let log = |shared: Option<&[PathBuf]>| {
+            let mut log = vec![];
+            log_output(&mut log, &out, &err, shared).unwrap();
+            String::from_utf8(log).unwrap()
+        };
+        assert_eq!(log(None), "witness\n");
+        assert_eq!(log(Some(&[])), format!("8 bytes in {}\n", out.display()));
+        fs::write(&err, "oops").unwrap();
+        assert_eq!(log(None), "witness\n\n--- stderr ---\noops");
+        assert!(log(Some(&[])).ends_with(&format!("4 bytes in {}\n", err.display())));
+        assert!(log(Some(&[out.clone()])).starts_with("8 bytes, not kept"));
+    }
+    #[test]
+    fn only_large_outputs_are_removed_and_the_journal_says_what_they_were() {
+        let t = tempfile::tempdir().unwrap();
+        let (out, err) = (t.path().join("stdout.log"), t.path().join("stderr.log"));
+        fs::write(&out, vec![b'x'; SMALL_OUTPUT as usize + 1]).unwrap();
+        fs::write(&err, vec![b'x'; SMALL_OUTPUT as usize]).unwrap();
+        let mut entry = json!({"exit": 0});
+        let large = large_outputs(&mut entry, [("stdout", &out), ("stderr", &err)]).unwrap();
+        assert_eq!(large, [out.clone()]);
+        assert_eq!(entry["stdout_removed"]["bytes"], SMALL_OUTPUT + 1);
+        assert_eq!(entry["stdout_removed"]["sha256"], sha(&out).unwrap());
+        assert!(entry.get("stderr_removed").is_none());
+    }
     fn sh(repo: &Path, args: &[&str]) -> String {
         let out = Command::new("git")
             .arg("-C")
@@ -971,6 +1076,18 @@ mod tree_tests {
         assert_eq!((&s["commit"], &s["dirty"]), (&json!(head), &json!(false)));
         assert_eq!(s["worktree"], json!(t.path().canonicalize().unwrap()));
         assert!(s.get("commit_end").is_none() && s.get("dirty_paths").is_none());
+    }
+    #[test]
+    fn a_summary_says_what_the_run_waited_for_the_store_lock() {
+        let (t, _) = repo();
+        let root = tempfile::tempdir().unwrap();
+        let dir = start(root.path(), t.path());
+        assert!(finish(&dir, Some(t.path())).get("store_lock").is_none(), "it never waited");
+        let dir = start(root.path(), t.path());
+        // The last line is what a killed process may leave.
+        fs::write(dir.join(crate::artifact_store::WAITS), "41\n7\n1200\n\n").unwrap();
+        let s = finish(&dir, Some(t.path()));
+        assert_eq!(s["store_lock"], json!({"waits":3,"total_ms":1248,"longest_ms":1200}));
     }
     #[test]
     fn a_commit_or_edit_during_the_run_is_recorded_as_the_end_state() {

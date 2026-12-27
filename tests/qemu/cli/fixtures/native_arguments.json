@@ -4250,6 +4250,7 @@
       "timeout": 1800.0,
       "keep": false,
       "net": false,
+      "sound": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4276,6 +4277,7 @@
       "timeout": 2.0,
       "keep": false,
       "net": false,
+      "sound": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4320,6 +4322,7 @@
       "timeout": 1800.0,
       "keep": true,
       "net": false,
+      "sound": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4345,6 +4348,33 @@
       "timeout": 1800.0,
       "keep": false,
       "net": true,
+      "sound": false,
+      "cpus": 4,
+      "mem": "8G",
+      "cpu": "EPYC",
+      "show": false,
+      "accel": "tcg",
+      "irqchip": "on"
+    }
+  },
+  {
+    "argv": [
+      "winref",
+      "run",
+      "fixture",
+      "--sound"
+    ],
+    "arguments": {
+      "cmd": "winref",
+      "winref_cmd": "run",
+      "fn": {
+        "callable": "tests.qemu.cli.winref:command"
+      },
+      "payload": "fixture",
+      "timeout": 1800.0,
+      "keep": false,
+      "net": false,
+      "sound": true,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4371,6 +4401,7 @@
       "timeout": 1800.0,
       "keep": false,
       "net": false,
+      "sound": false,
       "cpus": 2,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4416,6 +4447,7 @@
       "timeout": 1800.0,
       "keep": false,
       "net": false,
+      "sound": false,
       "cpus": 4,
       "mem": "fixture",
       "cpu": "EPYC",
@@ -4451,6 +4483,7 @@
       "timeout": 1800.0,
       "keep": false,
       "net": false,
+      "sound": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "fixture",
@@ -4485,6 +4518,7 @@
       "timeout": 1800.0,
       "keep": false,
       "net": false,
+      "sound": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4511,6 +4545,7 @@
       "timeout": 1800.0,
       "keep": false,
       "net": false,
+      "sound": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4546,6 +4581,7 @@
       "timeout": 1800.0,
       "keep": false,
       "net": false,
+      "sound": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -12979,10 +13015,12 @@
     ],
     "arguments": {
       "cmd": "disk-status",
-      "sizes": false,
       "fn": {
         "callable": "tests.qemu.cli.diskspace:command"
-      }
+      },
+      "map": false,
+      "since_hours": 24,
+      "sizes": false
     }
   },
   {
@@ -12992,10 +13030,12 @@
     ],
     "arguments": {
       "cmd": "disk-status",
-      "sizes": true,
       "fn": {
         "callable": "tests.qemu.cli.diskspace:command"
-      }
+      },
+      "map": false,
+      "since_hours": 24,
+      "sizes": true
     }
   },
   {
@@ -13172,25 +13212,26 @@
       "prune"
     ],
     "arguments": {
-      "cmd": "prune",
       "apply": false,
-      "self": false,
-      "retain_gib": null,
-      "idle_hours": 0,
-      "include_integration": false,
-      "min_free_gib": null,
-      "only": null,
+      "cmd": "prune",
       "exclude": null,
-      "wait_minutes": 0,
-      "trim": false,
-      "share": false,
-      "runs": false,
-      "max_age_days": null,
-      "pin_owner": false,
-      "unpin_owner": false,
       "fn": {
         "callable": "tests.qemu.cli.prune:prune"
-      }
+      },
+      "idle_hours": 0,
+      "include_integration": false,
+      "max_age_days": null,
+      "min_free_gib": null,
+      "new": false,
+      "only": null,
+      "pin_owner": false,
+      "retain_gib": null,
+      "runs": false,
+      "self": false,
+      "share": false,
+      "trim": false,
+      "unpin_owner": false,
+      "wait_minutes": 0
     }
   },
   {
@@ -13199,25 +13240,26 @@
       "--apply"
     ],
     "arguments": {
-      "cmd": "prune",
       "apply": true,
-      "self": false,
-      "retain_gib": null,
-      "idle_hours": 0,
-      "include_integration": false,
-      "min_free_gib": null,
-      "only": null,
+      "cmd": "prune",
       "exclude": null,
-      "wait_minutes": 0,
-      "trim": false,
-      "share": false,
-      "runs": false,
-      "max_age_days": null,
-      "pin_owner": false,
-      "unpin_owner": false,
       "fn": {
         "callable": "tests.qemu.cli.prune:prune"
-      }
+      },
+      "idle_hours": 0,
+      "include_integration": false,
+      "max_age_days": null,
+      "min_free_gib": null,
+      "new": false,
+      "only": null,
+      "pin_owner": false,
+      "retain_gib": null,
+      "runs": false,
+      "self": false,
+      "share": false,
+      "trim": false,
+      "unpin_owner": false,
+      "wait_minutes": 0
     }
   },
   {
@@ -13226,25 +13268,26 @@
       "--self"
     ],
     "arguments": {
-      "cmd": "prune",
       "apply": false,
-      "self": true,
-      "retain_gib": null,
-      "idle_hours": 0,
-      "include_integration": false,
-      "min_free_gib": null,
-      "only": null,
+      "cmd": "prune",
       "exclude": null,
-      "wait_minutes": 0,
-      "trim": false,
-      "share": false,
-      "runs": false,
-      "max_age_days": null,
-      "pin_owner": false,
-      "unpin_owner": false,
       "fn": {
         "callable": "tests.qemu.cli.prune:prune"
-      }
+      },
+      "idle_hours": 0,
+      "include_integration": false,
+      "max_age_days": null,
+      "min_free_gib": null,
+      "new": false,
+      "only": null,
+      "pin_owner": false,
+      "retain_gib": null,
+      "runs": false,
+      "self": true,
+      "share": false,
+      "trim": false,
+      "unpin_owner": false,
+      "wait_minutes": 0
     }
   },
   {
@@ -13254,25 +13297,26 @@
       "2"
     ],
     "arguments": {
-      "cmd": "prune",
       "apply": false,
-      "self": false,
-      "retain_gib": 2.0,
-      "idle_hours": 0,
-      "include_integration": false,
-      "min_free_gib": null,
-      "only": null,
+      "cmd": "prune",
       "exclude": null,
-      "wait_minutes": 0,
-      "trim": false,
-      "share": false,
-      "runs": false,
-      "max_age_days": null,
-      "pin_owner": false,
-      "unpin_owner": false,
       "fn": {
         "callable": "tests.qemu.cli.prune:prune"
-      }
+      },
+      "idle_hours": 0,
+      "include_integration": false,
+      "max_age_days": null,
+      "min_free_gib": null,
+      "new": false,
+      "only": null,
+      "pin_owner": false,
+      "retain_gib": 2.0,
+      "runs": false,
+      "self": false,
+      "share": false,
+      "trim": false,
+      "unpin_owner": false,
+      "wait_minutes": 0
     }
   },
   {
@@ -13297,25 +13341,26 @@
       "2"
     ],
     "arguments": {
-      "cmd": "prune",
       "apply": false,
-      "self": false,
-      "retain_gib": null,
-      "idle_hours": 2.0,
-      "include_integration": false,
-      "min_free_gib": null,
-      "only": null,
+      "cmd": "prune",
       "exclude": null,
-      "wait_minutes": 0,
-      "trim": false,
-      "share": false,
-      "runs": false,
-      "max_age_days": null,
-      "pin_owner": false,
-      "unpin_owner": false,
       "fn": {
         "callable": "tests.qemu.cli.prune:prune"
-      }
+      },
+      "idle_hours": 2.0,
+      "include_integration": false,
+      "max_age_days": null,
+      "min_free_gib": null,
+      "new": false,
+      "only": null,
+      "pin_owner": false,
+      "retain_gib": null,
+      "runs": false,
+      "self": false,
+      "share": false,
+      "trim": false,
+      "unpin_owner": false,
+      "wait_minutes": 0
     }
   },
   {
@@ -13339,25 +13384,26 @@
       "--include-integration"
     ],
     "arguments": {
-      "cmd": "prune",
       "apply": false,
-      "self": false,
-      "retain_gib": null,
-      "idle_hours": 0,
-      "include_integration": true,
-      "min_free_gib": null,
-      "only": null,
+      "cmd": "prune",
       "exclude": null,
-      "wait_minutes": 0,
-      "trim": false,
-      "share": false,
-      "runs": false,
-      "max_age_days": null,
-      "pin_owner": false,
-      "unpin_owner": false,
       "fn": {
         "callable": "tests.qemu.cli.prune:prune"
-      }
+      },
+      "idle_hours": 0,
+      "include_integration": true,
+      "max_age_days": null,
+      "min_free_gib": null,
+      "new": false,
+      "only": null,
+      "pin_owner": false,
+      "retain_gib": null,
+      "runs": false,
+      "self": false,
+      "share": false,
+      "trim": false,
+      "unpin_owner": false,
+      "wait_minutes": 0
     }
   },
   {
@@ -13367,25 +13413,26 @@
       "2"
     ],
     "arguments": {
-      "cmd": "prune",
       "apply": false,
-      "self": false,
-      "retain_gib": null,
-      "idle_hours": 0,
-      "include_integration": false,
-      "min_free_gib": 2.0,
-      "only": null,
+      "cmd": "prune",
       "exclude": null,
-      "wait_minutes": 0,
-      "trim": false,
-      "share": false,
-      "runs": false,
-      "max_age_days": null,
-      "pin_owner": false,
-      "unpin_owner": false,
       "fn": {
         "callable": "tests.qemu.cli.prune:prune"
-      }
+      },
+      "idle_hours": 0,
+      "include_integration": false,
+      "max_age_days": null,
+      "min_free_gib": 2.0,
+      "new": false,
+      "only": null,
+      "pin_owner": false,
+      "retain_gib": null,
+      "runs": false,
+      "self": false,
+      "share": false,
+      "trim": false,
+      "unpin_owner": false,
+      "wait_minutes": 0
     }
   },
   {
@@ -13410,27 +13457,28 @@
       "fixture"
     ],
     "arguments": {
-      "cmd": "prune",
       "apply": false,
-      "self": false,
-      "retain_gib": null,
+      "cmd": "prune",
+      "exclude": null,
+      "fn": {
+        "callable": "tests.qemu.cli.prune:prune"
+      },
       "idle_hours": 0,
       "include_integration": false,
+      "max_age_days": null,
       "min_free_gib": null,
+      "new": false,
       "only": [
         "fixture"
       ],
-      "exclude": null,
-      "wait_minutes": 0,
-      "trim": false,
-      "share": false,
-      "runs": false,
-      "max_age_days": null,
       "pin_owner": false,
+      "retain_gib": null,
+      "runs": false,
+      "self": false,
+      "share": false,
+      "trim": false,
       "unpin_owner": false,
-      "fn": {
-        "callable": "tests.qemu.cli.prune:prune"
-      }
+      "wait_minutes": 0
     }
   },
   {
@@ -13447,25 +13495,26 @@
       "2"
     ],
     "arguments": {
-      "cmd": "prune",
       "apply": false,
-      "self": false,
-      "retain_gib": null,
-      "idle_hours": 0,
-      "include_integration": false,
-      "min_free_gib": null,
-      "only": null,
+      "cmd": "prune",
       "exclude": null,
-      "wait_minutes": 2.0,
-      "trim": false,
-      "share": false,
-      "runs": false,
-      "max_age_days": null,
-      "pin_owner": false,
-      "unpin_owner": false,
       "fn": {
         "callable": "tests.qemu.cli.prune:prune"
-      }
+      },
+      "idle_hours": 0,
+      "include_integration": false,
+      "max_age_days": null,
+      "min_free_gib": null,
+      "new": false,
+      "only": null,
+      "pin_owner": false,
+      "retain_gib": null,
+      "runs": false,
+      "self": false,
+      "share": false,
+      "trim": false,
+      "unpin_owner": false,
+      "wait_minutes": 2.0
     }
   },
   {
@@ -13489,25 +13538,26 @@
       "--trim"
     ],
     "arguments": {
-      "cmd": "prune",
       "apply": false,
-      "self": false,
-      "retain_gib": null,
-      "idle_hours": 0,
-      "include_integration": false,
-      "min_free_gib": null,
-      "only": null,
+      "cmd": "prune",
       "exclude": null,
-      "wait_minutes": 0,
-      "trim": true,
-      "share": false,
-      "runs": false,
-      "max_age_days": null,
-      "pin_owner": false,
-      "unpin_owner": false,
       "fn": {
         "callable": "tests.qemu.cli.prune:prune"
-      }
+      },
+      "idle_hours": 0,
+      "include_integration": false,
+      "max_age_days": null,
+      "min_free_gib": null,
+      "new": false,
+      "only": null,
+      "pin_owner": false,
+      "retain_gib": null,
+      "runs": false,
+      "self": false,
+      "share": false,
+      "trim": true,
+      "unpin_owner": false,
+      "wait_minutes": 0
     }
   },
   {
@@ -14090,5 +14140,103 @@
       "i386"
     ],
     "code": 2
+  },
+  {
+    "argv": [
+      "disk-status",
+      "--map"
+    ],
+    "arguments": {
+      "cmd": "disk-status",
+      "fn": {
+        "callable": "tests.qemu.cli.diskspace:command"
+      },
+      "map": true,
+      "since_hours": 24,
+      "sizes": false
+    }
+  },
+  {
+    "argv": [
+      "disk-status",
+      "--map",
+      "--since-hours",
+      "6"
+    ],
+    "arguments": {
+      "cmd": "disk-status",
+      "fn": {
+        "callable": "tests.qemu.cli.diskspace:command"
+      },
+      "map": true,
+      "since_hours": 6.0,
+      "sizes": false
+    }
+  },
+  {
+    "argv": [
+      "disk-status",
+      "--since-hours"
+    ],
+    "code": 2
+  },
+  {
+    "argv": [
+      "prune",
+      "--share",
+      "--new"
+    ],
+    "arguments": {
+      "apply": false,
+      "cmd": "prune",
+      "exclude": null,
+      "fn": {
+        "callable": "tests.qemu.cli.prune:prune"
+      },
+      "idle_hours": 0,
+      "include_integration": false,
+      "max_age_days": null,
+      "min_free_gib": null,
+      "new": true,
+      "only": null,
+      "pin_owner": false,
+      "retain_gib": null,
+      "runs": false,
+      "self": false,
+      "share": true,
+      "trim": false,
+      "unpin_owner": false,
+      "wait_minutes": 0
+    }
+  },
+  {
+    "argv": [
+      "prune",
+      "--share",
+      "--new",
+      "--apply"
+    ],
+    "arguments": {
+      "apply": true,
+      "cmd": "prune",
+      "exclude": null,
+      "fn": {
+        "callable": "tests.qemu.cli.prune:prune"
+      },
+      "idle_hours": 0,
+      "include_integration": false,
+      "max_age_days": null,
+      "min_free_gib": null,
+      "new": true,
+      "only": null,
+      "pin_owner": false,
+      "retain_gib": null,
+      "runs": false,
+      "self": false,
+      "share": true,
+      "trim": false,
+      "unpin_owner": false,
+      "wait_minutes": 0
+    }
   }
 ]

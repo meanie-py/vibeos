@@ -33,7 +33,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${CSQ_RUST_TARGET_DIR}/${CSQ_RUST_TARGET}/release/libcsq_rust.a
         ${CSQ_RUST_LIB}
-    DEPENDS ${CSQ_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${CSQ_RUST_SRCS}
             ${CSQ_RUST_WORKSPACE_DIR}/csq-rust/Cargo.toml
     WORKING_DIRECTORY ${CSQ_RUST_WORKSPACE_DIR}
     COMMENT "Building csq-rust (${CSQ_RUST_TARGET})"

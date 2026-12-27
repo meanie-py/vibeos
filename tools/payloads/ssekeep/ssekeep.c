@@ -20,6 +20,7 @@ ULONG __cdecl DbgPrint(const char *format, ...);
 #define SI "%%esi"
 #define DI "%%edi"
 #define XMM_FLAGS CONTEXT_EXTENDED_REGISTERS
+#define SET_CONTEXT_MXCSR(c, v) (*(DWORD *)((c)->ExtendedRegisters + 24) = (v))
 #define XMM_AREA(c) ((c)->ExtendedRegisters + 160)
 #define PC Eip
 #else
@@ -27,6 +28,7 @@ ULONG __cdecl DbgPrint(const char *format, ...);
 #define SI "%%rsi"
 #define DI "%%rdi"
 #define XMM_FLAGS CONTEXT_FLOATING_POINT
+#define SET_CONTEXT_MXCSR(c, v) ((c)->MxCsr = (c)->FltSave.MxCsr = (v))
 #define XMM_AREA(c) ((unsigned char *)&(c)->Xmm0)
 #define PC Rip
 #endif
@@ -150,7 +152,11 @@ static LONG CALLBACK handler(EXCEPTION_POINTERS *p)
     if (p->ExceptionRecord->ExceptionCode != EXCEPTION_ILLEGAL_INSTRUCTION) return EXCEPTION_CONTINUE_SEARCH;
     if ((c->ContextFlags & XMM_FLAGS) != XMM_FLAGS) handler_saw_wrong++;
     if (memcmp(XMM_AREA(c), &expect, sizeof expect)) handler_saw_wrong++;
-    if (handler_edits) memcpy(XMM_AREA(c), &put, sizeof put);
+    if (handler_edits)
+    {
+        memcpy(XMM_AREA(c), &put, sizeof put);
+        SET_CONTEXT_MXCSR(c, 0x5f80); /* round up */
+    }
     handler_mxcsr = get_mxcsr();
     memset(&junk, 0xee, sizeof junk);
     __asm__ __volatile__(LOAD_ALL : : "S"(&junk) : CLOBBERS);
@@ -164,7 +170,8 @@ static LONG CALLBACK handler(EXCEPTION_POINTERS *p)
 static void faults(int edits)
 {
     REGS out;
-    int i, wrong = 0;
+    int i, wrong = 0, mxcsr_wrong = 0, sum_wrong = 0;
+    const unsigned int after = edits ? 0x5f80 : 0x3f80;
     void *h = AddVectoredExceptionHandler(1, handler);
     handler_edits = edits;
     handler_saw_wrong = 0;
@@ -175,11 +182,20 @@ static void faults(int edits)
         set_mxcsr(0x3f80); /* round down */
         __asm__ __volatile__(LOAD_ALL "ud2\n" STORE_ALL : : "S"(&expect), "D"(&out) : CLOBBERS);
         if (memcmp(edits ? &put : &expect, &out, sizeof out)) wrong++;
-        if ((get_mxcsr() & ~0x3f) != 0x3f80) wrong++;
+        if ((get_mxcsr() & ~0x3f) != after) mxcsr_wrong++;
+        {
+            /* Not only the word: the processor has to round that way. */
+            volatile double a = 1.0, b = 3.0, q = a / b;
+            unsigned long long bits;
+            memcpy(&bits, (void *)&q, sizeof bits);
+            if (bits != (edits ? 0x3fd5555555555556ull : 0x3fd5555555555555ull)) sum_wrong++;
+        }
         set_mxcsr(0x1f80);
     }
     RemoveVectoredExceptionHandler(h);
     say(edits ? "handler changes the registers" : "fault and return", wrong, handler_mxcsr);
+    say(edits ? "handler changes MXCSR" : "MXCSR after a fault", mxcsr_wrong, after);
+    say(edits ? "rounding the handler asked for" : "rounding after a fault", sum_wrong, after);
     say(edits ? "handler sees them (changing)" : "handler sees them", handler_saw_wrong, 0);
 }
 
@@ -240,6 +256,7 @@ static int inner_changes;
 static unsigned int inner_mxcsr;
 static unsigned short inner_cw;
 static double inner_sum;
+static unsigned int wait_mxcsr;
 
 static void inner(void)
 {
@@ -263,6 +280,16 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b)
     return DefWindowProcA(w, m, a, b);
 }
 static DWORD WINAPI sender(void *w) { SendMessageA((HWND)w, WM_USER, 0, 0); return 0; }
+/* Lets the receiver wait first, and has control words of its own. */
+static DWORD WINAPI late_sender(void *w)
+{
+    set_mxcsr(MX_CHANGED);
+    set_cw(CW_CHANGED);
+    Sleep(1);
+    SendMessageA((HWND)w, WM_USER, 0, 0);
+    PostMessageA((HWND)w, WM_USER + 1, 0, 0);
+    return 0;
+}
 
 static int control_kept(unsigned int mx, unsigned short cw)
 {
@@ -276,7 +303,7 @@ static void calls(void)
     MSG msg;
     unsigned int left[2];
     unsigned short left_cw[2];
-    int i, apc_wrong = 0, send_wrong = 0, cross_wrong = 0;
+    int i, apc_wrong = 0, send_wrong = 0, cross_wrong = 0, wait_wrong = 0;
     const unsigned int mx = MX_DOWN;
     const unsigned short cw = CW_UP;
 
@@ -305,6 +332,19 @@ static void calls(void)
         if (!control_kept(mx, cw)) cross_wrong++;
         CloseHandle(t);
     }
+    /* GetMessage waits and then calls the procedure, all in one system call: other threads have run
+     * on this processor since the caller's words were last in its registers. */
+    for (i = 0; i < 50; i++)
+    {
+        HANDLE t = CreateThread(NULL, 0, late_sender, w, 0, NULL);
+        set_mxcsr(mx);
+        set_cw(cw);
+        while (GetMessageA(&msg, w, 0, 0) > 0 && msg.message != WM_USER + 1) DispatchMessageA(&msg);
+        if (!control_kept(mx, cw)) wait_wrong++;
+        WaitForSingleObject(t, INFINITE);
+        CloseHandle(t);
+    }
+    wait_mxcsr = inner_mxcsr;
     /* A callee that changes the words itself: what the interrupted code has afterwards. */
     inner_changes = 1;
     set_mxcsr(mx);
@@ -343,6 +383,7 @@ static void calls(void)
     say("control words, APC", apc_wrong, inner_mxcsr);
     say("control words, sent message", send_wrong, inner_mxcsr);
     say("control words, kernel callback", cross_wrong, inner_mxcsr);
+    say("control words, callback after a wait", wait_wrong, wait_mxcsr);
 }
 
 static DWORD WINAPI fresh(void *unused) { return (get_mxcsr() << 16) | get_cw(); }

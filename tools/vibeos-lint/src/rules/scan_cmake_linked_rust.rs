@@ -1798,7 +1798,7 @@ add_custom_target(rust_foo DEPENDS ${{LIB}})
         // eight INTERFACE-only C targets left (wine, getopt, aux_klib, dmilib, scrnsave,
         // skiplist16, tzlib, udmihelp; seven with deps rows), 2026-12-21: see
         // engine_replay_targets.
-        assert_eq!(libs.len(), 45);
+        assert_eq!(libs.len(), 44);
         assert_eq!(
             libs.get("sdk/lib/drivers/sound/stdunk/libstdunk_rust.a")
                 .map(String::as_str),

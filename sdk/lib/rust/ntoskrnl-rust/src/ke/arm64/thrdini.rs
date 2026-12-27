@@ -159,6 +159,8 @@ pub unsafe extern "system" fn KiSwapContextResume(
         if daif & 0x80 != 0
             && crate::ke::arm64::trap::KI_IN_IRQ_EXCEPTION_RETIRE
                 .load(core::sync::atomic::Ordering::SeqCst)
+                & (1u64 << (*ntkrnl_sys::cpu::pinned_prcb()).Number)
+                != 0
         {
             static SWAP_MASKED: core::sync::atomic::AtomicU32 =
                 core::sync::atomic::AtomicU32::new(0);

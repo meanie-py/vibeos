@@ -1,0 +1,20 @@
+# sendorder: several sends under way on one TCP connection (overlapped, from two threads, on blocking and
+# non-blocking sockets, smaller and larger than AFD's send window) arrive once and in order, and each
+# reports its full length. It connects to itself, so `vibeos-cli winref run <dir>` runs the same program.
+#   tools/payloads/sendorder/build.sh <arch>
+#   VIBEOS_PAYLOAD=sendorder ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload sendorder
+name: sendorder
+description: several sends at once on one connection arrive complete and in order, as on Windows 11
+
+build_hint: "tools/payloads/sendorder/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/sendorder/sendorder-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/sendorder.exe
+
+test:
+  launch_marker: "[SENDORDER] done"
+  pass_marker: "[SENDORDER] done VERDICT=PASS"
+  launch_drain_secs: 300

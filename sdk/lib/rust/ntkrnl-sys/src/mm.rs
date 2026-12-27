@@ -54,6 +54,8 @@ pub const POOL_FLAG_CHECK_DEADLOCK: ULONG = 0x10;
 pub const POOL_FLAG_SPECIAL_POOL: ULONG = 0x20;
 pub const POOL_FLAG_DBGPRINT_ON_FAILURE: ULONG = 0x40;
 pub const POOL_FLAG_CRASH_ON_FAILURE: ULONG = 0x80;
+/// Ours: the POOLFAIL tripwire is armed (ntoskrnl-rust tripwire.rs).
+pub const POOL_FLAG_FAIL_TAG: ULONG = 0x100;
 
 // BAD_POOL_HEADER sub-codes
 pub const POOL_CORRUPTED_LIST: ULONG = 3;

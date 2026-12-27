@@ -49,6 +49,9 @@ tooling:
    plus `commit_end` / `dirty_end` if they changed under it. Media can lag HEAD, so
    commands that boot it (smoke, farm, stress, conformance) add `media_source`: the commit
    the media was built from, or `commit: null` and `why` when no build stamp vouches for it.
+   While a run works, its verdict is `RUNNING` with its pid. One ended by SIGTERM, Ctrl-C or
+   a hangup says `STOPPED`, with `signal` and `stopped_epoch`; after SIGKILL it keeps saying
+   `RUNNING` under a dead pid. Either way `incomplete` is true and nothing is proven.
 
 The CLI is also a *control plane*, not a reimplementation: the `debug` verbs
 **wrap the proven `qemu/*.sh` toolkit** rather than re-porting it. Use whichever
@@ -63,9 +66,10 @@ layer fits — see "Relationship to `qemu/`" below.
 `build --arch X --headers-only` prepares host tools and generated SDK/assembly headers
 for compiler-based generators without linking the OS or staging guest payloads. It
 retains the build lock, configure and resource guards, reports a partial `build-headers`
-run, and invalidates any boot stamp before mutation. It cannot be combined with
-`--clean`, `--extra-target`, build checks, artifact-store or shard options. A later
-full build is required before smoke testing. `check` and `check-tooling` run it
+run, and invalidates any boot stamp before mutation. If the dir's last full build is of
+today's sources and its headers are all there, it does nothing and the stamp stays. It
+cannot be combined with `--clean`, `--extra-target`, build checks, artifact-store or shard
+options. Otherwise a later full build is required before smoke testing. `check` and `check-tooling` run it
 themselves for each arch whose build dir lacks those headers (minutes each, once per
 worktree), so building one arch is enough before either.
 
@@ -102,7 +106,9 @@ provenance stamp.
   what differs (i386: a usable build in 3.5 minutes, against 110 cold). It only starts a build
   that is not there. It refuses, with the reason, when this arch already has outputs here, no
   snapshot is published, the snapshot's commit is not an ancestor of HEAD, or the toolchain
-  differs. After merging master, build warm: seeding again costs 10 to 20 minutes an arch.
+  differs. After a Rust toolchain bump one command is enough, i386 first: output that only another
+  stable rustc made can't be used again, so the seed removes it, for every arch, and says so. It
+  stops if a build is running in one of them. After merging master, build warm: seeding again costs 10 to 20 minutes an arch.
   It is worth that where a tree's build output has grown by tens of GB that no other tree
   shares. With nothing running in the tree, delete `build-i386`, `build-amd64`, `build-arm64`
   and `sdk/lib/rust/target` (keep `.cache` and `.responses`), then seed i386 first.
@@ -385,11 +391,20 @@ all included), then auto-triage on failure.
 
   `a76,el2,mem` boots green on arm64 as of 2026-10-04. amd64 `mem` sees only
   4 GiB until the roadmap's "amd64 RAM above 4 GiB" bug is fixed.
+- A payload run that hangs leaves the guest's RAM behind (an ELF of ~550 MB under
+  `/mnt/c/temp/vibeos-hang-ram/<worktree>/`; the run's `guest-ram.txt` names it, the
+  newest five are kept). `VIBEOS_CRASH_RAM=1` does the same after a bugcheck, for a
+  crash whose cause is in a structure and not on the serial line. Copy the image and
+  the binaries of that build away before the next build. `VIBEOS_HANG_RAM=0` turns
+  both off, `VIBEOS_HANG_RAM_DIR` moves them.
 - `--tripwire "SPECIALPOOL=Gla5"` arms per-boot kernel debug knobs via QEMU
   fw_cfg (no media rebuild; kernel side `ntoskrnl-rust/src/tripwire.rs`) —
   special pool turns silent pool corruption into an immediate symbolicated
   bugcheck at the corrupting store. The `special-pool` stage says what it did
   not cover. Full recipe: field manual §9.18.
+- `--tripwire "POOLFAIL=Gla4/50"` makes every 50th allocation of pool tag `Gla4` (win32k's
+  regions) fail, from the pool or a paged lookaside list, to see how its owner copes. The
+  serial log counts them: `[POOLFAIL] failure 3, allocation 150`.
 - `--timing` stamps every live-log serial line with elapsed seconds
   (`VIBEOS_SERIAL_TIMESTAMPS=1`, serial_client.py tee — never touches the
   marker-matching buffer) and prints a boot-phase report after the boot:
@@ -752,7 +767,7 @@ in gating order, in `$GIT_COMMON_DIR/vibeos-land-queue.json`, which every worktr
 A malformed queue or a sha that is not a commit here is refused whole. `land --direct`
 drops the slots its push landed; a queue not rewritten for 6 h is reported STALE.
 
-### `disk-status [--sizes]`
+### `disk-status [--sizes] [--map [--since-hours N]]`
 
 JSON report of filesystem headroom and live disk reservations. `--sizes` also
 measures this lane's build/target directories and the shared compiler caches;
@@ -766,6 +781,12 @@ Admission refusals are infrastructure failures, not code regressions. These are
 cooperative estimates, not filesystem quotas: legacy lanes and other writers
 remain unaccounted for. `retention --enable` can install bounded hourly cleanup
 after a quiet-fleet compatibility check; `disk-status` reports timer activity.
+
+`--map` answers who holds the disk. Files share blocks here (hard links, seeds, `prune --share`), so
+`du` counts the same bytes many times; the map counts each block once, with everybody who uses it.
+"Only here" is what deleting there would free, "new" what was written in the last N hours (24)
+on blocks that no older file uses. Read-only, at the lowest priority, takes minutes; the whole
+result is in `/tmp/vibeos-cli/disk-map.json`.
 
 ### `host-policy [--apply | --rollback | --pause | --resume]`
 
@@ -1018,7 +1039,7 @@ and CPU slots are released when the processes end. `--dry-run` lists what it wou
 cannot be combined with pids, `--stale`, `--overdue` or `--all`, which select QEMUs. A
 process in this worktree's build mount that belongs to no build is reported and left alone.
 
-### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim] [--share]`
+### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim] [--share [--new]]`
 Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**, the tools'
 own cargo trees (`.cache/<tool>/{target,test-target}`, not vibeos-bench's) included.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
@@ -1079,10 +1100,15 @@ owner; the kill switch still stops it. Dry-run unless `--apply`.
 then on, across the worktrees, the seeds and the artifact store (two trees: 17.8 GiB in 71 s,
 2026-12-25). It finds them by content, and the kernel compares them again itself (FIDEDUPERANGE)
 while it holds both, so a file being written is left alone; contents, dates and permissions stay,
-and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refuses to start and stops while a gate or a landing runs, and waits while the load is
-above 2 per CPU. It prints the worktrees it leaves out, the savings by file size and place, and
+and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refuses to start and
+stops while a gate, an install smoke or a landing runs, and waits while the load is above 2 per CPU.
+The trees in `tools/vibeos-test/src/share_never.txt` are always left out. It prints the worktrees it leaves out, the savings by file size and place, and
 writes every group of identical files to `/tmp/vibeos-cli/share-blocks.jsonl`. `--only` and
 `--exclude` work as for `--trim`; with `--only`, the seeds and the store are left out too.
+`--share --new` takes only groups with a file that changed since the last whole round began, which
+is what a regular round needs; it looks at every file if that round left out a tree that is
+looked at now. A `BUILD-HOLD` stops a round like a gate does. Each round with `--apply` adds a line
+to `/tmp/vibeos-cli/share-blocks.history`: what it shared, the free space, how many files it read again.
 
 `--trim` is the other half: it cuts every tree's cargo target back to what its
 build can still read, so a lane's target dir stops growing past its ~32 G fresh

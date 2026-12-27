@@ -1,15 +1,942 @@
 # apitest conformance baseline — parse_apitest_serial.py format
-# M5's first slice (2026-12-04): ntdll_apitest only, amd64. Seeded from one sweep of
-# `characterize.py --arch amd64 --rounds 1 --only ntdll_apitest.exe --ignore-quarantine`;
-# two more sweeps were byte-identical (140 rows, every assert). The `assert?` and
-# `count-varies:` marks were added later, each on a measured flip: NtCreateThread's x87
-# state, and NtQueryInformationProcess :169/:166, the UserTime/KernelTime "values must have
-# increased" checks. Those need a clock tick charged to that mode between two reads;
-# :166 failed once in a full sweep on a loaded host (2026-12-04) and passed in 3 runs alone
-# right after. Not a gate stage yet. Compare a run with
+# amd64, all 66 suites, from eight full sweeps of one build (531 = d2c6f63f2e6 plus the apitest payload's
+# own folders, run 20261225-234401-j0vr6D and the seven after it, 2026-12-26). 765 of the 771 rows were the
+# same in all eight; a check that failed in only some is `assert?`, and pass= is the lowest count seen.
+# A sweep with `--payload apitest` compares itself with this table and fails on anything worse.
+# Which of these Windows 11 passes: ../win11-amd64/apitest.txt.
+# `count-varies:` marks were measured one by one. NtCreateThread: x87 state. NtQueryInformationProcess :169/:166:
+# the UserTime/KernelTime "values must have increased" checks need a clock tick charged to that mode between two reads.
+# `setup:` rows are not judged: the sweep's setup breaks them.
+# setup: user32_apitest.exe LoadImageGCC: writes below %SystemRoot%, which is the read-only live CD in a sweep; the test doesn't check the open and crashes, and on Windows it returns at once
+# setup: ntdll_apitest.exe NtReadFile: writes below %SystemRoot%, which is the read-only live CD in a sweep
+# setup: ntdll_apitest.exe NtWriteFile: writes below %SystemRoot%, which is the read-only live CD in a sweep
+# shell32 CShellLink: one failure is the setup's, a suite folder name of more than 8 letters.
+# Re-seed a row after a fix:
 #   python tools/conformance/parse_apitest_serial.py <serial.log> --baseline <this file>
-# (exit 1 on any regression; a pre-fix serial reports NtCreateThread FAIL-EXIT -> CRASH).
-ntdll_apitest.exe DllLoadNotification OK pass=0 fail=0 skip=1 exit=0
+acpi_apitest.exe Bus_PDO_EvalMethod FAIL-EXIT pass=326 fail=9 skip=0 exit=9
+    assert Bus_PDO_EvalMethod.c:857
+    assert Bus_PDO_EvalMethod.c:924
+    assert Bus_PDO_EvalMethod.c:955
+    assert Bus_PDO_EvalMethod.c:962
+acpi_apitest.exe Bus_PDO_QueryResourceRequirements OK pass=169 fail=0 skip=0 exit=0
+advapi32_apitest.exe CreateService OK pass=29 fail=0 skip=0 exit=0
+advapi32_apitest.exe DuplicateTokenEx OK pass=15 fail=0 skip=0 exit=0
+advapi32_apitest.exe HKEY_CLASSES_ROOT OK pass=158 fail=0 skip=0 exit=0
+advapi32_apitest.exe Hash OK pass=42 fail=0 skip=0 exit=0
+advapi32_apitest.exe IsTextUnicode FAIL-EXIT pass=76 fail=6 skip=0 exit=6
+    assert IsTextUnicode.c:157
+    assert IsTextUnicode.c:168
+    assert IsTextUnicode.c:179
+    assert IsTextUnicode.c:186
+    assert IsTextUnicode.c:193
+    assert IsTextUnicode.c:200
+advapi32_apitest.exe LockServiceDatabase FAIL-EXIT pass=101 fail=13 skip=0 exit=13
+    assert LockServiceDatabase.c:145
+    assert LockServiceDatabase.c:190
+    assert LockServiceDatabase.c:196
+    assert LockServiceDatabase.c:391
+    assert LockServiceDatabase.c:427
+    assert LockServiceDatabase.c:428
+    assert LockServiceDatabase.c:441
+    assert LockServiceDatabase.c:649
+    assert LockServiceDatabase.c:685
+    assert LockServiceDatabase.c:686
+    assert LockServiceDatabase.c:699
+    assert LockServiceDatabase.c:80
+    assert LockServiceDatabase.c:89
+advapi32_apitest.exe QueryServiceConfig2 OK pass=46 fail=0 skip=0 exit=0
+advapi32_apitest.exe RegCreateKeyEx OK pass=21 fail=0 skip=0 exit=0
+advapi32_apitest.exe RegEnumKey OK pass=25 fail=0 skip=0 exit=0
+advapi32_apitest.exe RegEnumValueW OK pass=47 fail=0 skip=0 exit=0
+advapi32_apitest.exe RegOpenKeyExW FAIL-EXIT pass=4 fail=1 skip=0 exit=1
+    assert RegOpenKeyExW.c:37
+advapi32_apitest.exe RegQueryInfoKey OK pass=66 fail=0 skip=0 exit=0
+advapi32_apitest.exe RegQueryValueExW OK pass=102 fail=0 skip=0 exit=0
+advapi32_apitest.exe RtlEncryptMemory OK pass=29 fail=0 skip=0 exit=0
+advapi32_apitest.exe SaferIdentifyLevel FAIL-EXIT pass=31 fail=1 skip=0 exit=1
+    assert SaferIdentifyLevel.c:31
+advapi32_apitest.exe ServiceArgs OK pass=817 fail=0 skip=0 exit=0
+advapi32_apitest.exe ServiceEnv OK pass=17 fail=0 skip=0 exit=0
+advapi32_apitest.exe ServiceNetwork FAIL-EXIT pass=20 fail=4 skip=0 exit=4
+    assert svchlp.c:259
+advapi32_apitest.exe StringSecurityDescriptor FAIL-EXIT pass=14 fail=1 skip=0 exit=1
+    assert StringSecurityDescriptor.c:71
+advapi32_apitest.exe eventlog_supp FAIL-EXIT pass=0 fail=1 skip=0 exit=1
+    assert eventlog.c:52
+advpack_apitest.exe <single> FAIL-EXIT pass=582 fail=28 skip=0 exit=28
+    assert DelNode.c:449
+    assert DelNode.c:537
+afd_apitest.exe send FAIL-EXIT pass=4 fail=7 skip=0 exit=7
+    assert send.c:36
+    assert send.c:44
+    assert send.c:47
+    assert send.c:50
+    assert send.c:75
+    assert send.c:83
+    assert send.c:86
+afd_apitest.exe windowsize FAIL-EXIT pass=92 fail=15 skip=0 exit=15
+    assert windowsize.c:106
+    assert windowsize.c:117
+    assert windowsize.c:120
+    assert windowsize.c:131
+    assert windowsize.c:134
+    assert windowsize.c:145
+    assert windowsize.c:148
+    assert windowsize.c:159
+    assert windowsize.c:162
+    assert windowsize.c:234
+    assert windowsize.c:280
+    assert windowsize.c:283
+    assert windowsize.c:294
+    assert windowsize.c:297
+    assert windowsize.c:63
+apisets_apitest.exe <single> OK pass=4484 fail=0 skip=0 exit=0
+apphelp_apitest.exe apphelp FAIL-EXIT pass=37038 fail=57 skip=1 exit=57
+    assert apphelp.c:1030
+    assert apphelp.c:1063
+    assert apphelp.c:1084
+    assert apphelp.c:1102
+    assert apphelp.c:1127
+    assert apphelp.c:1146
+    assert apphelp.c:1147
+    assert apphelp.c:1148
+    assert apphelp.c:1149
+    assert apphelp.c:1150
+    assert apphelp.c:1151
+    assert apphelp.c:1152
+    assert apphelp.c:1153
+    assert apphelp.c:1154
+    assert apphelp.c:1155
+    assert apphelp.c:1156
+    assert apphelp.c:1157
+    assert apphelp.c:1158
+    assert apphelp.c:1161
+    assert apphelp.c:1162
+    assert apphelp.c:1163
+    assert apphelp.c:1164
+    assert apphelp.c:1166
+    assert apphelp.c:1167
+    assert apphelp.c:1168
+    assert apphelp.c:1169
+    assert apphelp.c:1172
+    assert apphelp.c:1173
+    assert apphelp.c:1174
+    assert apphelp.c:1175
+    assert apphelp.c:1177
+    assert apphelp.c:1178
+    assert apphelp.c:1179
+    assert apphelp.c:1180
+    assert apphelp.c:1183
+    assert apphelp.c:1184
+    assert apphelp.c:1185
+    assert apphelp.c:1186
+    assert apphelp.c:227
+    assert apphelp.c:306
+    assert apphelp.c:422
+    assert apphelp.c:478
+    assert apphelp.c:562
+    assert apphelp.c:983
+apphelp_apitest.exe db FAIL-EXIT pass=909 fail=1 skip=2 exit=1
+    assert db.cpp:1889
+apphelp_apitest.exe env OK pass=1 fail=0 skip=2 exit=0
+apphelp_apitest.exe layerapi FAIL-EXIT pass=643 fail=33 skip=3 exit=33
+    assert layerapi.c:360
+    assert layerapi.c:363
+    assert layerapi.c:366
+    assert layerapi.c:369
+    assert layerapi.c:372
+    assert layerapi.c:402
+    assert layerapi.c:405
+    assert layerapi.c:408
+    assert layerapi.c:429
+    assert layerapi.c:432
+    assert layerapi.c:435
+    assert layerapi.c:439
+    assert layerapi.c:442
+    assert layerapi.c:445
+    assert layerapi.c:471
+    assert layerapi.c:475
+    assert layerapi.c:479
+    assert layerapi.c:494
+    assert layerapi.c:499
+apphelp_apitest.exe register OK pass=158 fail=0 skip=0 exit=0
+appshim_apitest.exe dispmode OK pass=20 fail=0 skip=5 exit=0
+appshim_apitest.exe forcedxsetup FAIL-EXIT pass=0 fail=2 skip=0 exit=2
+    assert forcedxsetup.c:195
+    assert forcedxsetup.c:196
+appshim_apitest.exe genral_hooks FAIL-EXIT pass=2 fail=5 skip=0 exit=5
+    assert genral_hooks.c:105
+    assert genral_hooks.c:106
+    assert genral_hooks.c:135
+appshim_apitest.exe globalmemorystatus FAIL-EXIT pass=0 fail=2 skip=0 exit=2
+    assert globmemstatus.c:82
+    assert globmemstatus.c:83
+appshim_apitest.exe ignorefreelib FAIL-EXIT pass=15 fail=3 skip=0 exit=3
+    assert ignorefreelib.c:118
+    assert ignorefreelib.c:125
+    assert ignorefreelib.c:129
+appshim_apitest.exe ignoreloadlib FAIL-EXIT pass=0 fail=2 skip=0 exit=2
+    assert ignoreloadlib.c:264
+    assert ignoreloadlib.c:265
+appshim_apitest.exe layer_hooks FAIL-EXIT pass=0 fail=16 skip=0 exit=16
+    assert layer_hooks.c:117
+    assert layer_hooks.c:118
+    assert layer_hooks.c:147
+appshim_apitest.exe versionlie OK pass=0 fail=0 skip=23 exit=0
+atl_apitest.exe AtlObjMap FAIL-EXIT pass=8 fail=4 skip=0 exit=4
+    assert AtlObjMap.cpp:52
+    assert AtlObjMap.cpp:53
+    assert AtlObjMap.cpp:56
+    assert AtlObjMap.cpp:57
+atl_apitest.exe CAtlArray OK pass=48 fail=0 skip=0 exit=0
+atl_apitest.exe CAtlFileMapping OK pass=75 fail=0 skip=0 exit=0
+atl_apitest.exe CAtlList OK pass=33 fail=0 skip=0 exit=0
+atl_apitest.exe CComBSTR OK pass=97 fail=0 skip=0 exit=0
+atl_apitest.exe CComHeapPtr OK pass=30 fail=0 skip=0 exit=0
+atl_apitest.exe CComObject OK pass=21 fail=0 skip=0 exit=0
+atl_apitest.exe CComQIPtr OK pass=21 fail=0 skip=0 exit=0
+atl_apitest.exe CComVariant OK pass=181 fail=0 skip=0 exit=0
+atl_apitest.exe CHeapPtrList OK pass=11 fail=0 skip=0 exit=0
+atl_apitest.exe CImage FAIL-EXIT pass=683 fail=16 skip=0 exit=16
+    assert CImage.cpp:265
+    assert CImage.cpp:271
+    assert CImage.cpp:273
+    assert CImage.cpp:394
+    assert CImage.cpp:426
+    assert CImage.cpp:462
+    assert CImage.cpp:490
+atl_apitest.exe CPath OK pass=164 fail=0 skip=0 exit=0
+atl_apitest.exe CRegKey OK pass=66 fail=0 skip=0 exit=0
+atl_apitest.exe CSimpleArray OK pass=53 fail=0 skip=0 exit=0
+atl_apitest.exe CSimpleMap OK pass=69 fail=0 skip=0 exit=0
+atl_apitest.exe CString OK pass=538 fail=0 skip=0 exit=0
+atl_apitest.exe SubclassWindow OK pass=133 fail=0 skip=0 exit=0
+atl_apitest.exe atlconv OK pass=97 fail=0 skip=0 exit=0
+atl_apitest.exe atltypes OK pass=109 fail=0 skip=0 exit=0
+browseui_apitest.exe ACListISF FAIL-EXIT pass=507 fail=21 skip=0 exit=21
+    assert ACListISF.cpp:231
+    assert ACListISF.cpp:252
+    assert ACListISF.cpp:253
+    assert ACListISF.cpp:268
+    assert ACListISF.cpp:269
+    assert ACListISF.cpp:311
+    assert ACListISF.cpp:317
+    assert ACListISF.cpp:324
+    assert ACListISF.cpp:329
+    assert ACListISF.cpp:333
+    assert ACListISF.cpp:338
+    assert ACListISF.cpp:343
+    assert ACListISF.cpp:349
+    assert ACListISF.cpp:354
+    assert ACListISF.cpp:544
+    assert ACListISF.cpp:570
+browseui_apitest.exe IACLCustomMRU OK pass=331 fail=0 skip=0 exit=0
+browseui_apitest.exe IACLHistory OK pass=9 fail=0 skip=0 exit=0
+browseui_apitest.exe IAutoComplete NO-END pass=0 fail=0 skip=0 exit=-1073741819
+browseui_apitest.exe SHEnumClassesOfCategories FAIL-EXIT pass=33 fail=15 skip=0 exit=15
+    assert SHEnumClassesOfCategories.cpp:102
+    assert SHEnumClassesOfCategories.cpp:128
+    assert SHEnumClassesOfCategories.cpp:137
+    assert SHEnumClassesOfCategories.cpp:174
+    assert SHEnumClassesOfCategories.cpp:180
+    assert SHEnumClassesOfCategories.cpp:186
+    assert SHEnumClassesOfCategories.cpp:192
+    assert SHEnumClassesOfCategories.cpp:198
+    assert SHEnumClassesOfCategories.cpp:206
+    assert SHEnumClassesOfCategories.cpp:212
+    assert SHEnumClassesOfCategories.cpp:218
+    assert SHEnumClassesOfCategories.cpp:224
+    assert SHEnumClassesOfCategories.cpp:230
+    assert SHEnumClassesOfCategories.cpp:239
+    assert SHEnumClassesOfCategories.cpp:93
+browseui_apitest.exe SHExplorerParseCmdLine FAIL-EXIT pass=2232 fail=94 skip=0 exit=94
+    assert SHExplorerParseCmdLine.c:102
+    assert SHExplorerParseCmdLine.c:106
+    assert SHExplorerParseCmdLine.c:110
+    assert SHExplorerParseCmdLine.c:115
+    assert SHExplorerParseCmdLine.c:123
+    assert SHExplorerParseCmdLine.c:130
+    assert SHExplorerParseCmdLine.c:131
+    assert SHExplorerParseCmdLine.c:167
+    assert SHExplorerParseCmdLine.c:97
+cmd_apitest.exe attrib OK pass=610 fail=0 skip=0 exit=0
+cmd_apitest.exe cd FAIL-EXIT pass=20 fail=7 skip=0 exit=7
+    assert cmd.c:460
+    assert cmd.c:464
+    assert cmd.c:468
+cmd_apitest.exe echo OK pass=8 fail=0 skip=0 exit=0
+cmd_apitest.exe exit OK pass=21 fail=0 skip=0 exit=0
+cmd_apitest.exe fc FAIL-EXIT pass=285 fail=25 skip=0 exit=25
+    assert fc.c:572
+    assert fc.c:576
+cmd_apitest.exe pushd FAIL-EXIT pass=189 fail=6 skip=0 exit=6
+    assert cmd.c:464
+    assert cmd.c:468
+com_apitest.exe browseui OK pass=0 fail=0 skip=1 exit=0
+com_apitest.exe certmgr FAIL-EXIT pass=4 fail=5 skip=5 exit=5
+    assert com_apitest.c:612
+    assert com_apitest.c:690
+    assert com_apitest.c:750
+com_apitest.exe combase FAIL-EXIT pass=922 fail=2 skip=1 exit=2
+    assert com_apitest.c:713
+    assert com_apitest.c:750
+com_apitest.exe explorerframe FAIL-EXIT pass=5485 fail=24 skip=5 exit=24
+    assert com_apitest.c:612
+    assert com_apitest.c:629
+    assert com_apitest.c:644
+    assert com_apitest.c:690
+    assert com_apitest.c:713
+    assert com_apitest.c:728
+    assert com_apitest.c:750
+com_apitest.exe ieframe FAIL-EXIT pass=3637 fail=54 skip=10 exit=54
+    assert com_apitest.c:612
+    assert com_apitest.c:629
+    assert com_apitest.c:644
+    assert com_apitest.c:690
+    assert com_apitest.c:713
+    assert com_apitest.c:762
+com_apitest.exe interfaces FAIL-EXIT pass=1970 fail=73 skip=0 exit=73
+    assert com_apitest.c:860
+    assert com_apitest.c:865
+com_apitest.exe netcfgx FAIL-EXIT pass=921 fail=2 skip=1 exit=2
+    assert com_apitest.c:713
+    assert com_apitest.c:750
+com_apitest.exe netshell FAIL-EXIT pass=1975 fail=19 skip=18 exit=19
+    assert com_apitest.c:612
+    assert com_apitest.c:728
+    assert com_apitest.c:762
+com_apitest.exe ole32 OK pass=3 fail=0 skip=0 exit=0
+com_apitest.exe prnfldr FAIL-EXIT pass=913 fail=9 skip=1 exit=9
+    assert com_apitest.c:629
+    assert com_apitest.c:644
+    assert com_apitest.c:713
+    assert com_apitest.c:750
+com_apitest.exe shdocvw FAIL-EXIT pass=906 fail=20 skip=3 exit=20
+    assert com_apitest.c:612
+    assert com_apitest.c:629
+    assert com_apitest.c:690
+    assert com_apitest.c:713
+    assert com_apitest.c:728
+    assert com_apitest.c:750
+com_apitest.exe shell32 FAIL-EXIT pass=24762 fail=147 skip=55 exit=147
+    assert com_apitest.c:612
+    assert com_apitest.c:629
+    assert com_apitest.c:644
+    assert com_apitest.c:690
+    assert com_apitest.c:713
+    assert com_apitest.c:728
+    assert com_apitest.c:762
+com_apitest.exe windows_storage FAIL-EXIT pass=5491 fail=56 skip=7 exit=56
+    assert com_apitest.c:612
+    assert com_apitest.c:629
+    assert com_apitest.c:644
+    assert com_apitest.c:690
+    assert com_apitest.c:713
+    assert com_apitest.c:728
+com_apitest.exe zipfldr FAIL-EXIT pass=2768 fail=14 skip=5 exit=14
+    assert com_apitest.c:612
+    assert com_apitest.c:629
+    assert com_apitest.c:644
+    assert com_apitest.c:690
+    assert com_apitest.c:762
+comctl32_apitest.exe ImageListApi OK pass=18 fail=0 skip=0 exit=0
+comctl32_apitest.exe buttonv6 FAIL-EXIT pass=314 fail=33 skip=1 exit=33
+    assert button.c:746
+    assert button.c:762
+    assert button.c:780
+    assert button.c:788
+    assert button.c:792
+    assert button.c:796
+    assert button.c:799
+    assert button.c:807
+comctl32_apitest.exe propsheetv6 OK pass=20 fail=0 skip=0 exit=0
+comctl32_apitest.exe toolbarv6 OK pass=59 fail=0 skip=0 exit=0
+comctl32_apitest.exe tooltipv6 OK pass=1 fail=0 skip=0 exit=0
+comdlg32_apitest.exe <single> OK pass=23 fail=0 skip=0 exit=0
+crypt32_apitest.exe <single> OK pass=35 fail=0 skip=0 exit=0
+dbghelp_apitest.exe pdb FAIL-EXIT pass=121 fail=28 skip=0 exit=28
+    assert pdb.c:408
+    assert pdb.c:446
+    assert pdb.c:447
+    assert pdb.c:448
+    assert pdb.c:454
+    assert pdb.c:559
+dbghelp_apitest.exe rsym FAIL-EXIT pass=124 fail=9 skip=0 exit=9
+    assert rsym.c:101
+    assert rsym.c:110
+    assert rsym.c:119
+    assert rsym.c:159
+    assert rsym.c:172
+    assert rsym.c:184
+    assert rsym.c:196
+    assert rsym.c:238
+    assert rsym.c:245
+dciman32_apitest.exe <single> OK pass=0 fail=0 skip=0 exit=0
+delayimp_globalhook_apitest.exe <single> OK pass=396 fail=0 skip=0 exit=0
+delayimp_nohook_apitest.exe <single> OK pass=18 fail=0 skip=0 exit=0
+delayimp_runtimehook_apitest.exe <single> OK pass=396 fail=0 skip=0 exit=0
+dnsapi_apitest.exe <single> OK pass=178 fail=0 skip=0 exit=0
+fontext_apitest.exe GetDisplayNameOf FAIL-EXIT pass=28 fail=2 skip=0 exit=2
+    assert GetDisplayNameOf.cpp:165
+    assert GetDisplayNameOf.cpp:166
+fontext_apitest.exe shellext FAIL-EXIT pass=14 fail=2 skip=0 exit=2
+    assert shellext.cpp:135
+    assert shellext.cpp:148
+gdi32_apitest.exe AddFontMemResourceEx FAIL-EXIT pass=129 fail=23 skip=0 exit=23
+    assert AddFontMemResourceEx.c:249
+    assert AddFontMemResourceEx.c:253
+    assert AddFontMemResourceEx.c:254
+    assert AddFontMemResourceEx.c:255
+    assert AddFontMemResourceEx.c:256
+    assert AddFontMemResourceEx.c:257
+    assert AddFontMemResourceEx.c:258
+    assert AddFontMemResourceEx.c:263
+    assert AddFontMemResourceEx.c:264
+    assert AddFontMemResourceEx.c:265
+    assert AddFontMemResourceEx.c:266
+    assert AddFontMemResourceEx.c:270
+    assert AddFontMemResourceEx.c:271
+    assert AddFontMemResourceEx.c:338
+gdi32_apitest.exe AddFontResource FAIL-EXIT pass=22 fail=2 skip=0 exit=2
+    assert AddFontResource.c:91
+    assert AddFontResource.c:93
+gdi32_apitest.exe AddFontResourceEx OK pass=10 fail=0 skip=0 exit=0
+gdi32_apitest.exe BeginPath OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe CombineRgn OK pass=890 fail=0 skip=0 exit=0
+gdi32_apitest.exe CombineTransform FAIL-EXIT pass=455 fail=2 skip=0 exit=2
+    assert CombineTransform.c:180
+    assert CombineTransform.c:181
+gdi32_apitest.exe CreateBitmap OK pass=390 fail=0 skip=0 exit=0
+gdi32_apitest.exe CreateBitmapIndirect OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe CreateCompatibleDC OK pass=10 fail=0 skip=0 exit=0
+gdi32_apitest.exe CreateDIBPatternBrush OK pass=50 fail=0 skip=0 exit=0
+gdi32_apitest.exe CreateDIBSection OK pass=12 fail=0 skip=0 exit=0
+gdi32_apitest.exe CreateDIBitmap FAIL-EXIT pass=8600 fail=140 skip=0 exit=140
+    assert CreateDIBitmap.c:161
+    assert CreateDIBitmap.c:184
+    assert CreateDIBitmap.c:232
+    assert CreateDIBitmap.c:238
+    assert CreateDIBitmap.c:518
+    assert CreateDIBitmap.c:520
+gdi32_apitest.exe CreateFont OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe CreateFontIndirect FAIL-EXIT pass=91 fail=3 skip=31 exit=3
+    assert CreateFontIndirect.c:167
+    assert CreateFontIndirect.c:253
+    assert CreateFontIndirect.c:271
+gdi32_apitest.exe CreateHalftonePalette OK pass=24 fail=0 skip=0 exit=0
+gdi32_apitest.exe CreateIconIndirect OK pass=158 fail=0 skip=0 exit=0
+gdi32_apitest.exe CreatePen OK pass=34 fail=0 skip=0 exit=0
+gdi32_apitest.exe CreateRectRgn OK pass=0 fail=0 skip=0 exit=0
+gdi32_apitest.exe DPtoLP FAIL-EXIT pass=3217 fail=2 skip=0 exit=2
+    assert DPtoLP.c:435
+gdi32_apitest.exe EngAcquireSemaphore OK pass=10 fail=0 skip=0 exit=0
+gdi32_apitest.exe EngCreateSemaphore OK pass=11 fail=0 skip=0 exit=0
+gdi32_apitest.exe EngReleaseSemaphore OK pass=11 fail=0 skip=0 exit=0
+gdi32_apitest.exe EnumFontFamilies FAIL-EXIT pass=334 fail=32 skip=0 exit=32
+    assert EnumFontFamilies.c:169
+    assert EnumFontFamilies.c:170
+    assert EnumFontFamilies.c:174
+    assert EnumFontFamilies.c:175
+    assert EnumFontFamilies.c:180
+    assert EnumFontFamilies.c:181
+gdi32_apitest.exe ExcludeClipRect OK pass=38 fail=0 skip=0 exit=0
+gdi32_apitest.exe ExtCreatePen OK pass=102 fail=0 skip=0 exit=0
+gdi32_apitest.exe ExtCreateRegion FAIL-EXIT pass=23 fail=4 skip=0 exit=4
+    assert ExtCreateRegion.c:113
+    assert ExtCreateRegion.c:114
+    assert ExtCreateRegion.c:120
+gdi32_apitest.exe FrameRgn OK pass=69 fail=0 skip=0 exit=0
+gdi32_apitest.exe GdiConvertBitmap OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe GdiConvertBrush OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe GdiConvertDC OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe GdiConvertFont OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe GdiConvertPalette OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe GdiConvertRegion OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe GdiDeleteLocalDC OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe GdiGetCharDimensions OK pass=2 fail=0 skip=0 exit=0
+gdi32_apitest.exe GdiGetLocalBrush OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe GdiGetLocalDC OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe GdiReleaseLocalDC OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe GdiSetAttrs OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe GetCharWidth OK pass=108 fail=0 skip=0 exit=0
+gdi32_apitest.exe GetClipBox OK pass=63 fail=0 skip=0 exit=0
+gdi32_apitest.exe GetClipRgn OK pass=4 fail=0 skip=0 exit=0
+gdi32_apitest.exe GetCurrentObject OK pass=56 fail=0 skip=0 exit=0
+gdi32_apitest.exe GetDIBColorTable OK pass=25 fail=0 skip=0 exit=0
+gdi32_apitest.exe GetDIBits OK pass=294 fail=0 skip=0 exit=0
+gdi32_apitest.exe GetFontResourceInfoW FAIL-EXIT pass=231 fail=1 skip=1 exit=1
+    assert GetFontResourceInfoW.c:228
+gdi32_apitest.exe GetGlyphIndices OK pass=83 fail=0 skip=0 exit=0
+gdi32_apitest.exe GetGlyphOutline FAIL-EXIT pass=1329 fail=355 skip=0 exit=255
+    assert GetGlyphOutline.c:346
+    assert GetGlyphOutline.c:351
+    assert GetGlyphOutline.c:352
+    assert GetGlyphOutline.c:353
+    assert GetGlyphOutline.c:354
+    assert GetGlyphOutline.c:355
+    assert GetGlyphOutline.c:432
+    assert GetGlyphOutline.c:435
+gdi32_apitest.exe GetObject OK pass=346 fail=0 skip=0 exit=0
+gdi32_apitest.exe GetPixel OK pass=8 fail=0 skip=0 exit=0
+gdi32_apitest.exe GetRandomRgn FAIL-EXIT pass=62 fail=4 skip=0 exit=4
+    assert GetRandomRgn.c:164
+    assert GetRandomRgn.c:165
+    assert GetRandomRgn.c:166
+    assert GetRandomRgn.c:167
+gdi32_apitest.exe GetStockObject FAIL-EXIT pass=27 fail=2 skip=0 exit=2
+    assert GetStockObject.c:15
+    assert GetStockObject.c:45
+gdi32_apitest.exe GetTextExtentExPoint OK pass=16 fail=0 skip=0 exit=0
+gdi32_apitest.exe GetTextFace FAIL-EXIT pass=46 fail=2 skip=0 exit=2
+    assert GetTextFace.c:133
+    assert GetTextFace.c:138
+gdi32_apitest.exe GetTextMetrics FAIL-EXIT pass=386 fail=46 skip=2 exit=46
+    assert GetTextMetrics.c:180
+    assert GetTextMetrics.c:181
+    assert GetTextMetrics.c:184
+    assert GetTextMetrics.c:185
+    assert GetTextMetrics.c:186
+    assert GetTextMetrics.c:187
+    assert GetTextMetrics.c:188
+    assert GetTextMetrics.c:189
+    assert GetTextMetrics.c:190
+    assert GetTextMetrics.c:191
+    assert GetTextMetrics.c:198
+    assert GetTextMetrics.c:200
+    assert GetTextMetrics.c:209
+    assert GetTextMetrics.c:210
+    assert GetTextMetrics.c:211
+    assert GetTextMetrics.c:212
+    assert GetTextMetrics.c:213
+    assert GetTextMetrics.c:214
+    assert GetTextMetrics.c:215
+    assert GetTextMetrics.c:216
+    assert GetTextMetrics.c:217
+    assert GetTextMetrics.c:221
+    assert GetTextMetrics.c:223
+gdi32_apitest.exe LPtoDP FAIL-EXIT pass=3213 fail=6 skip=0 exit=6
+    assert LPtoDP.c:412
+gdi32_apitest.exe MaskBlt OK pass=65 fail=0 skip=0 exit=0
+gdi32_apitest.exe NtGdiAddFontResource OK pass=8 fail=0 skip=0 exit=0
+gdi32_apitest.exe OffsetClipRgn OK pass=18 fail=0 skip=0 exit=0
+gdi32_apitest.exe OffsetRgn OK pass=17 fail=0 skip=0 exit=0
+gdi32_apitest.exe PaintRgn FAIL-EXIT pass=13 fail=1 skip=0 exit=1
+    assert PaintRgn.c:53
+gdi32_apitest.exe PatBlt OK pass=302 fail=0 skip=0 exit=0
+gdi32_apitest.exe PolyTo OK pass=85 fail=0 skip=0 exit=0
+gdi32_apitest.exe RealizePalette OK pass=5 fail=0 skip=0 exit=0
+gdi32_apitest.exe Rectangle OK pass=41 fail=0 skip=0 exit=0
+gdi32_apitest.exe SelectObject FAIL-EXIT pass=31 fail=1 skip=0 exit=1
+    assert SelectObject.c:119
+gdi32_apitest.exe SetBoundsRect OK pass=10 fail=0 skip=0 exit=0
+gdi32_apitest.exe SetBrushOrgEx OK pass=23 fail=0 skip=0 exit=0
+gdi32_apitest.exe SetDCPenColor OK pass=9 fail=0 skip=0 exit=0
+gdi32_apitest.exe SetDIBits OK pass=17 fail=0 skip=0 exit=0
+gdi32_apitest.exe SetDIBitsToDevice FAIL-EXIT pass=78 fail=2 skip=0 exit=2
+    assert SetDIBitsToDevice.c:549
+    assert SetDIBitsToDevice.c:550
+gdi32_apitest.exe SetLayout FAIL-EXIT pass=587 fail=520 skip=0 exit=255
+    assert SetLayout.c:104
+    assert SetLayout.c:166
+    assert SetLayout.c:174
+    assert SetLayout.c:187
+    assert SetLayout.c:204
+    assert SetLayout.c:98
+gdi32_apitest.exe SetMapMode OK pass=86 fail=0 skip=0 exit=0
+gdi32_apitest.exe SetPixel OK pass=66 fail=0 skip=0 exit=0
+gdi32_apitest.exe SetSysColors OK pass=44 fail=0 skip=0 exit=0
+gdi32_apitest.exe SetWindowExtEx FAIL-EXIT pass=88 fail=1 skip=0 exit=1
+    assert SetWindowExtEx.c:181
+gdi32_apitest.exe SetWorldTransform FAIL-EXIT pass=25 fail=3 skip=0 exit=3
+    assert SetWorldTransform.c:91
+    assert SetWorldTransform.c:97
+    assert SetWorldTransform.c:98
+gdi32_apitest.exe StretchBlt OK pass=95 fail=0 skip=0 exit=0
+gdi32_apitest.exe TextTransform FAIL-EXIT pass=2955 fail=125 skip=0 exit=125
+    assert TextTransform.c:387
+    assert TextTransform.c:391
+imm32_apitest.exe ImmEnumInputContext FAIL-EXIT pass=1 fail=21 skip=0 exit=21
+    assert ImmEnumInputContext.c:110
+    assert ImmEnumInputContext.c:112
+    assert ImmEnumInputContext.c:113
+    assert ImmEnumInputContext.c:116
+    assert ImmEnumInputContext.c:119
+    assert ImmEnumInputContext.c:121
+    assert ImmEnumInputContext.c:122
+    assert ImmEnumInputContext.c:124
+    assert ImmEnumInputContext.c:127
+    assert ImmEnumInputContext.c:128
+    assert ImmEnumInputContext.c:130
+    assert ImmEnumInputContext.c:131
+    assert ImmEnumInputContext.c:80
+    assert ImmEnumInputContext.c:81
+    assert ImmEnumInputContext.c:83
+    assert ImmEnumInputContext.c:84
+    assert ImmEnumInputContext.c:88
+    assert ImmEnumInputContext.c:89
+    assert ImmEnumInputContext.c:91
+    assert ImmEnumInputContext.c:94
+    assert ImmEnumInputContext.c:95
+imm32_apitest.exe ImmGetImeInfoEx FAIL-EXIT pass=16 fail=8 skip=0 exit=8
+    assert ImmGetImeInfoEx.c:101
+    assert ImmGetImeInfoEx.c:102
+    assert ImmGetImeInfoEx.c:103
+    assert ImmGetImeInfoEx.c:67
+    assert ImmGetImeInfoEx.c:79
+    assert ImmGetImeInfoEx.c:80
+    assert ImmGetImeInfoEx.c:81
+    assert ImmGetImeInfoEx.c:90
+imm32_apitest.exe ImmIsUIMessage OK pass=512 fail=0 skip=0 exit=0
+imm32_apitest.exe JapanImeConvTestA OK pass=0 fail=0 skip=1 exit=0
+imm32_apitest.exe JapanImeConvTestW OK pass=0 fail=0 skip=1 exit=0
+imm32_apitest.exe KLID OK pass=5 fail=0 skip=0 exit=0
+imm32_apitest.exe clientimc NO-END pass=0 fail=0 skip=0 exit=-1073741819
+imm32_apitest.exe himc FAIL-EXIT pass=16 fail=21 skip=6 exit=21
+    assert himc.c:101
+    assert himc.c:103
+    assert himc.c:124
+    assert himc.c:126
+    assert himc.c:129
+    assert himc.c:132
+    assert himc.c:134
+    assert himc.c:150
+    assert himc.c:183
+    assert himc.c:19
+    assert himc.c:23
+    assert himc.c:43
+    assert himc.c:45
+    assert himc.c:63
+    assert himc.c:76
+    assert himc.c:86
+    assert himc.c:88
+imm32_apitest.exe imcc OK pass=15 fail=0 skip=0 exit=0
+iphlpapi_apitest.exe GetExtendedTcpTable FAIL-EXIT pass=3 fail=8 skip=4 exit=8
+    assert GetExtendedTcpTable.c:105
+    assert GetExtendedTcpTable.c:139
+    assert GetExtendedTcpTable.c:153
+    assert GetExtendedTcpTable.c:164
+    assert GetExtendedTcpTable.c:220
+    assert GetExtendedTcpTable.c:253
+    assert GetExtendedTcpTable.c:316
+    assert GetExtendedTcpTable.c:91
+iphlpapi_apitest.exe GetExtendedUdpTable FAIL-EXIT pass=0 fail=4 skip=2 exit=4
+    assert GetExtendedUdpTable.c:108
+    assert GetExtendedUdpTable.c:139
+    assert GetExtendedUdpTable.c:85
+    assert GetExtendedUdpTable.c:97
+iphlpapi_apitest.exe GetInterfaceName OK pass=3 fail=0 skip=1 exit=0
+iphlpapi_apitest.exe GetNetworkParams OK pass=16 fail=0 skip=0 exit=0
+iphlpapi_apitest.exe GetOwnerModuleFromTcpEntry FAIL-EXIT pass=0 fail=1 skip=1 exit=1
+    assert GetOwnerModuleFromTcpEntry.c:89
+iphlpapi_apitest.exe GetOwnerModuleFromUdpEntry FAIL-EXIT pass=0 fail=1 skip=1 exit=1
+    assert GetOwnerModuleFromUdpEntry.c:83
+iphlpapi_apitest.exe SendARP FAIL-EXIT pass=23 fail=69 skip=0 exit=69
+    assert SendARP.c:100
+    assert SendARP.c:102
+    assert SendARP.c:106
+    assert SendARP.c:110
+    assert SendARP.c:114
+    assert SendARP.c:193
+    assert SendARP.c:197
+    assert SendARP.c:201
+    assert SendARP.c:205
+    assert SendARP.c:209
+    assert SendARP.c:213
+    assert SendARP.c:217
+    assert SendARP.c:221
+    assert SendARP.c:225
+    assert SendARP.c:229
+    assert SendARP.c:233
+    assert SendARP.c:237
+    assert SendARP.c:282
+    assert SendARP.c:295
+    assert SendARP.c:307
+    assert SendARP.c:31
+    assert SendARP.c:319
+    assert SendARP.c:331
+    assert SendARP.c:344
+    assert SendARP.c:35
+    assert SendARP.c:356
+    assert SendARP.c:368
+    assert SendARP.c:380
+    assert SendARP.c:39
+    assert SendARP.c:392
+    assert SendARP.c:404
+    assert SendARP.c:416
+    assert SendARP.c:417
+    assert SendARP.c:428
+    assert SendARP.c:429
+    assert SendARP.c:441
+    assert SendARP.c:453
+    assert SendARP.c:465
+    assert SendARP.c:466
+    assert SendARP.c:477
+    assert SendARP.c:478
+    assert SendARP.c:490
+    assert SendARP.c:491
+    assert SendARP.c:512
+    assert SendARP.c:524
+    assert SendARP.c:536
+    assert SendARP.c:537
+    assert SendARP.c:548
+    assert SendARP.c:549
+    assert SendARP.c:562
+    assert SendARP.c:574
+    assert SendARP.c:586
+    assert SendARP.c:587
+    assert SendARP.c:598
+    assert SendARP.c:599
+    assert SendARP.c:612
+    assert SendARP.c:624
+    assert SendARP.c:636
+    assert SendARP.c:637
+    assert SendARP.c:648
+    assert SendARP.c:649
+    assert SendARP.c:661
+    assert SendARP.c:673
+    assert SendARP.c:685
+    assert SendARP.c:686
+    assert SendARP.c:697
+    assert SendARP.c:698
+    assert SendARP.c:92
+    assert SendARP.c:96
+iphlpapi_apitest.exe icmp FAIL-EXIT pass=7 fail=2 skip=1 exit=2
+    assert icmp.c:76
+    assert icmp.c:78
+kernel32_apitest.exe ActCtxWithXmlNamespaces OK pass=3 fail=0 skip=0 exit=0
+kernel32_apitest.exe BoolResults OK pass=44 fail=0 skip=0 exit=0
+kernel32_apitest.exe ConsoleCP OK pass=860 fail=0 skip=3 exit=0
+kernel32_apitest.exe CreateProcess OK pass=2 fail=0 skip=0 exit=0
+kernel32_apitest.exe DefaultActCtx FAIL-EXIT pass=4 fail=4 skip=4 exit=4
+    assert DefaultActCtx.c:122
+    assert DefaultActCtx.c:40
+    assert DefaultActCtx.c:62
+    assert DefaultActCtx.c:83
+kernel32_apitest.exe DeviceIoControl FAIL-EXIT pass=73 fail=8 skip=0 exit=8
+    assert DeviceIoControl.c:125
+    assert DeviceIoControl.c:131
+    assert DeviceIoControl.c:137
+    assert DeviceIoControl.c:191
+    assert DeviceIoControl.c:197
+    assert DeviceIoControl.c:203
+    assert DeviceIoControl.c:235
+    assert DeviceIoControl.c:248
+kernel32_apitest.exe DnsHostnameToComputerName OK pass=71 fail=0 skip=0 exit=0
+kernel32_apitest.exe EnumSystemCodePages FAIL-EXIT pass=500 fail=18 skip=0 exit=18
+    assert EnumSystemCodePages.c:22
+    assert EnumSystemCodePages.c:82
+    assert EnumSystemCodePages.c:83
+    assert EnumSystemCodePages.c:96
+kernel32_apitest.exe FLS NO-END pass=0 fail=0 skip=0 exit=87
+kernel32_apitest.exe FindActCtxSectionStringW FAIL-EXIT pass=150 fail=11 skip=1 exit=11
+    assert FindActCtxSectionStringW.c:136
+    assert FindActCtxSectionStringW.c:150
+    assert FindActCtxSectionStringW.c:209
+    assert FindActCtxSectionStringW.c:210
+    assert FindActCtxSectionStringW.c:273
+    assert FindActCtxSectionStringW.c:328
+kernel32_apitest.exe FindFiles FAIL-EXIT pass=357 fail=10 skip=0 exit=10
+    assert FindFiles.c:142
+    assert FindFiles.c:153
+    assert FindFiles.c:160
+    assert FindFiles.c:333
+    assert FindFiles.c:344
+    assert FindFiles.c:351
+kernel32_apitest.exe FormatMessage OK pass=11 fail=0 skip=0 exit=0
+kernel32_apitest.exe GetCPInfo OK pass=23 fail=0 skip=0 exit=0
+kernel32_apitest.exe GetComputerNameEx FAIL-EXIT pass=250 fail=10 skip=2 exit=10
+    assert GetComputerNameEx.c:26
+    assert GetComputerNameEx.c:397
+    assert GetComputerNameEx.c:403
+    assert GetComputerNameEx.c:413
+    assert GetComputerNameEx.c:419
+    assert GetComputerNameEx.c:498
+    assert GetComputerNameEx.c:504
+    assert GetComputerNameEx.c:514
+    assert GetComputerNameEx.c:520
+kernel32_apitest.exe GetCurrentDirectory OK pass=32 fail=0 skip=0 exit=0
+kernel32_apitest.exe GetDriveType OK pass=15 fail=0 skip=0 exit=0
+kernel32_apitest.exe GetEnvironmentVariable NO-END pass=0 fail=0 skip=0 exit=-1073741819
+kernel32_apitest.exe GetFinalPathNameByHandle NO-END pass=0 fail=0 skip=0 exit=-1073741819
+kernel32_apitest.exe GetLocaleInfo OK pass=11 fail=0 skip=0 exit=0
+kernel32_apitest.exe GetModuleFileName OK pass=3 fail=0 skip=0 exit=0
+kernel32_apitest.exe GetStringTypeW OK pass=130 fail=0 skip=0 exit=0
+kernel32_apitest.exe GetVolumeInformation OK pass=21 fail=0 skip=0 exit=0
+kernel32_apitest.exe InitOnce OK pass=21 fail=0 skip=0 exit=0
+kernel32_apitest.exe IoCancelEx OK pass=42 fail=0 skip=0 exit=0
+kernel32_apitest.exe IsDBCSLeadByteEx OK pass=15 fail=0 skip=0 exit=0
+kernel32_apitest.exe JapaneseCalendar OK pass=42 fail=0 skip=0 exit=0
+kernel32_apitest.exe JobObject OK pass=99 fail=0 skip=0 exit=0
+kernel32_apitest.exe LCMapString OK pass=13 fail=0 skip=0 exit=0
+kernel32_apitest.exe LoadLibraryExW OK pass=27 fail=0 skip=0 exit=0
+kernel32_apitest.exe LocaleNameToLCID OK pass=81 fail=0 skip=0 exit=0
+kernel32_apitest.exe MailslotRead OK pass=7 fail=0 skip=0 exit=0
+kernel32_apitest.exe MultiByteToWideChar OK pass=586 fail=0 skip=67 exit=0
+kernel32_apitest.exe Pipes OK pass=22 fail=0 skip=0 exit=0
+kernel32_apitest.exe PrivMoveFileIdentityW FAIL-EXIT pass=20 fail=1 skip=0 exit=1
+    assert PrivMoveFileIdentityW.c:103
+kernel32_apitest.exe QueueUserAPC OK pass=80 fail=0 skip=0 exit=0
+kernel32_apitest.exe ReadFile FAIL-EXIT pass=65 fail=3 skip=0 exit=3
+    assert ReadFile.c:131
+    assert ReadFile.c:170
+    assert ReadFile.c:181
+kernel32_apitest.exe SetComputerNameExW FAIL-EXIT pass=1146 fail=82 skip=0 exit=82
+    assert SetComputerNameExW.c:55
+    assert SetComputerNameExW.c:56
+kernel32_apitest.exe SetConsoleWindowInfo FAIL-EXIT pass=0 fail=1 skip=0 exit=1
+    assert SetConsoleWindowInfo.c:115
+kernel32_apitest.exe SetCurrentDirectory OK pass=28 fail=0 skip=0 exit=0
+kernel32_apitest.exe SetSearchPathMode OK pass=26 fail=0 skip=0 exit=0
+kernel32_apitest.exe SetUnhandledExceptionFilter FAIL-EXIT pass=8 fail=1 skip=0 exit=1
+    assert SetUnhandledExceptionFilter.c:198
+kernel32_apitest.exe SystemFirmware NO-END pass=0 fail=0 skip=0 exit=-1073741819
+kernel32_apitest.exe TerminateProcess OK pass=51 fail=0 skip=0 exit=0
+kernel32_apitest.exe TunnelCache FAIL-EXIT pass=15 fail=1 skip=1 exit=1
+    assert TunnelCache.c:180
+    assert TunnelCache.c:249
+kernel32_apitest.exe UEFIFirmware FAIL-EXIT pass=2 fail=1 skip=1 exit=1
+    assert UEFIFirmware.c:72
+kernel32_apitest.exe WideCharToMultiByte OK pass=563 fail=0 skip=0 exit=0
+kernel32_apitest.exe Win10Surface OK pass=156 fail=0 skip=0 exit=0
+kernel32_apitest.exe Win8Surface OK pass=49 fail=0 skip=0 exit=0
+kernel32_apitest.exe WriteFile FAIL-EXIT pass=41 fail=3 skip=0 exit=3
+    assert WriteFile.c:105
+    assert WriteFile.c:126
+    assert WriteFile.c:137
+kernel32_apitest.exe dosdev FAIL-EXIT pass=140 fail=6 skip=0 exit=6
+    assert dosdev.c:110
+    assert dosdev.c:237
+    assert dosdev.c:263
+    assert dosdev.c:70
+    assert dosdev.c:71
+    assert dosdev.c:91
+kernel32_apitest.exe interlck OK pass=14 fail=0 skip=0 exit=0
+kernel32_apitest.exe lstrcpynW OK pass=6 fail=0 skip=0 exit=0
+kernel32_apitest.exe lstrlen OK pass=8 fail=0 skip=0 exit=0
+loadconfig_apitest.exe <single> OK pass=4 fail=0 skip=1 exit=0
+localspl_apitest.exe fpEnumPrinters OK pass=0 fail=0 skip=1 exit=0
+localspl_apitest.exe fpGetPrintProcessorDirectory OK pass=0 fail=0 skip=1 exit=0
+localspl_apitest.exe fpSetJob OK pass=0 fail=0 skip=1 exit=0
+localspl_apitest.exe service OK pass=0 fail=0 skip=1 exit=0
+mi_apitest.exe <single> OK pass=209 fail=0 skip=0 exit=0
+mountmgr_apitest.exe QueryDosVolumePaths OK pass=67 fail=0 skip=0 exit=0
+mountmgr_apitest.exe QueryPoints OK pass=5 fail=0 skip=0 exit=0
+msgina_apitest.exe <single> OK pass=28 fail=0 skip=0 exit=0
+msptcha_apitest.exe <single> OK pass=138 fail=0 skip=0 exit=0
+msvcrt_apitest.exe CommandLine OK pass=49 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _finite OK pass=56 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _isnan OK pass=56 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _mbsnbcat OK pass=29 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _mbsncat OK pass=29 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _mbsncmp FAIL-EXIT pass=9 fail=2 skip=0 exit=2
+    assert _mbsncmp.c:49
+    assert _mbsncmp.c:53
+msvcrt_apitest.exe _mbsstr FAIL-EXIT pass=11 fail=3 skip=0 exit=3
+    assert _mbsstr.c:22
+    assert _mbsstr.c:27
+    assert _mbsstr.c:32
+msvcrt_apitest.exe _snprintf OK pass=29 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _snwprintf OK pass=29 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _stricmp OK pass=5 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _strlwr OK pass=3 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _strnicmp OK pass=7 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _strupr OK pass=3 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _vscprintf OK pass=4 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _vscwprintf OK pass=4 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _vsnprintf OK pass=13 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _vsnwprintf OK pass=12 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _wcsicmp OK pass=15 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _wcslwr OK pass=3 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _wcsnicmp OK pass=7 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _wcsupr OK pass=3 fail=0 skip=0 exit=0
+msvcrt_apitest.exe _wsystem OK pass=18 fail=0 skip=0 exit=0
+msvcrt_apitest.exe acos FAIL-EXIT pass=216 fail=14 skip=0 exit=14
+    assert acos.c:201
+msvcrt_apitest.exe asin OK pass=230 fail=0 skip=0 exit=0
+msvcrt_apitest.exe atan OK pass=226 fail=0 skip=0 exit=0
+msvcrt_apitest.exe atexit OK pass=3 fail=0 skip=0 exit=0
+    assert atexit.c:19
+    assert atexit.c:26
+msvcrt_apitest.exe ceil OK pass=48 fail=0 skip=0 exit=0
+msvcrt_apitest.exe cos OK pass=214 fail=0 skip=0 exit=0
+msvcrt_apitest.exe crtdata FAIL-EXIT pass=114 fail=3 skip=0 exit=3
+    assert crtdata.c:270
+    assert crtdata.c:627
+msvcrt_apitest.exe exp OK pass=226 fail=0 skip=0 exit=0
+msvcrt_apitest.exe fabs FAIL-EXIT pass=36 fail=4 skip=0 exit=4
+    assert fabs.c:65
+msvcrt_apitest.exe floor OK pass=48 fail=0 skip=0 exit=0
+msvcrt_apitest.exe fpcontrol FAIL-EXIT pass=99 fail=16 skip=0 exit=16
+    assert fpcontrol.c:251
+    assert fpcontrol.c:252
+    assert fpcontrol.c:253
+msvcrt_apitest.exe ieee FAIL-EXIT pass=276 fail=10 skip=0 exit=10
+    assert ieee.c:283
+    assert ieee.c:341
+    assert ieee.c:379
+    assert ieee.c:435
+    assert ieee.c:493
+    assert ieee.c:531
+    assert ieee.c:785
+    assert ieee.c:823
+    assert ieee.c:933
+    assert ieee.c:971
+msvcrt_apitest.exe log OK pass=108 fail=0 skip=0 exit=0
+msvcrt_apitest.exe log10 OK pass=108 fail=0 skip=0 exit=0
+msvcrt_apitest.exe mbstowcs OK pass=8 fail=0 skip=0 exit=0
+msvcrt_apitest.exe mbtowc OK pass=9 fail=0 skip=0 exit=0
+msvcrt_apitest.exe popen OK pass=4 fail=0 skip=0 exit=0
+msvcrt_apitest.exe rand_s OK pass=2 fail=0 skip=0 exit=0
+msvcrt_apitest.exe setjmp NO-END pass=0 fail=0 skip=0 exit=-1073741819
+msvcrt_apitest.exe sin OK pass=214 fail=0 skip=0 exit=0
+msvcrt_apitest.exe splitpath FAIL-EXIT pass=39 fail=4 skip=0 exit=4
+    assert splitpath.c:42
+    assert splitpath.c:43
+    assert splitpath.c:44
+    assert splitpath.c:45
+msvcrt_apitest.exe sprintf OK pass=95 fail=0 skip=0 exit=0
+msvcrt_apitest.exe sqrt OK pass=238 fail=0 skip=0 exit=0
+msvcrt_apitest.exe static_construct FAIL-EXIT pass=26 fail=2 skip=0 exit=2
+    assert static_construct.cpp:105
+    assert static_construct.cpp:106
+msvcrt_apitest.exe static_init OK pass=2 fail=0 skip=0 exit=0
+msvcrt_apitest.exe strcpy OK pass=0 fail=0 skip=0 exit=0
+msvcrt_apitest.exe strlen FAIL-EXIT pass=5 fail=2 skip=0 exit=2
+    assert strlen.c:42
+msvcrt_apitest.exe strtoul OK pass=102 fail=0 skip=0 exit=0
+msvcrt_apitest.exe system OK pass=18 fail=0 skip=0 exit=0
+msvcrt_apitest.exe tan OK pass=236 fail=0 skip=0 exit=0
+msvcrt_apitest.exe wcstombs OK pass=8 fail=0 skip=0 exit=0
+msvcrt_apitest.exe wcstoul OK pass=102 fail=0 skip=0 exit=0
+msvcrt_apitest.exe wctomb OK pass=12 fail=0 skip=0 exit=0
+netapi32_apitest.exe <single> OK pass=2 fail=0 skip=0 exit=0
+netshell_apitest.exe <single> OK pass=262156 fail=0 skip=0 exit=0
+npfs_apitest.exe <single> FAIL-EXIT pass=21 fail=19 skip=0 exit=19
+    assert GetConnectionAttributes.c:105
+    assert GetConnectionAttributes.c:114
+    assert GetConnectionAttributes.c:115
+    assert GetConnectionAttributes.c:116
+    assert GetConnectionAttributes.c:126
+    assert GetConnectionAttributes.c:135
+    assert GetConnectionAttributes.c:136
+    assert GetConnectionAttributes.c:137
+    assert GetConnectionAttributes.c:145
+    assert GetConnectionAttributes.c:146
+    assert GetConnectionAttributes.c:147
+    assert GetConnectionAttributes.c:157
+    assert GetConnectionAttributes.c:166
+    assert GetConnectionAttributes.c:167
+    assert GetConnectionAttributes.c:168
+    assert GetConnectionAttributes.c:188
+    assert GetConnectionAttributes.c:197
+    assert GetConnectionAttributes.c:215
+    assert GetConnectionAttributes.c:235
+ntdll_apitest.exe DllLoadNotification FAIL-EXIT pass=7 fail=5 skip=0 exit=5
+    assert DllLoadNotification.c:201
+    assert DllLoadNotification.c:204
+    assert DllLoadNotification.c:211
+    assert DllLoadNotification.c:213
+    assert DllLoadNotification.c:223
 ntdll_apitest.exe LdrEnumResources NO-END pass=0 fail=0 skip=0 exit=-1073741819
 ntdll_apitest.exe LdrFindResource_U OK pass=1 fail=0 skip=0 exit=0
 ntdll_apitest.exe LdrLoadDll NO-END pass=0 fail=0 skip=0 exit=-1073741819
@@ -30,7 +957,6 @@ ntdll_apitest.exe NtCreateProfile FAIL-EXIT pass=55 fail=2 skip=0 exit=2
     assert NtCreateProfile.c:210
     assert NtCreateProfile.c:50
 ntdll_apitest.exe NtCreateThread FAIL-EXIT pass=103 fail=47 skip=0 exit=47
-    count-varies: the new thread's x87 state (103/47 alone, 96/54 in the full 675-subtest sweep; a REAL gap, owed: the test wants FltSave all-initial and gets StatusWord 0x20 and ST=1.0 left by code that ran in the thread before its first capture)
     assert NtCreateThread.c:185
     assert NtCreateThread.c:214
     assert? NtCreateThread.c:216
@@ -43,23 +969,17 @@ ntdll_apitest.exe NtCreateThread FAIL-EXIT pass=103 fail=47 skip=0 exit=47
     assert NtCreateThread.c:237
     assert NtCreateThread.c:331
     assert NtCreateThread.c:343
+    count-varies: the new thread's x87 state (103/47 alone, 96/54 in the full 675-subtest sweep; a REAL gap, owed: the test wants FltSave all-initial and gets StatusWord 0x20 and ST=1.0 left by code that ran in the thread before its first capture)
 ntdll_apitest.exe NtDeleteKey OK pass=19 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtDuplicateObject OK pass=3 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtDuplicateToken OK pass=2 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtFilterToken OK pass=4 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtFreeVirtualMemory OK pass=74 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtGetCurrentProcessorNumberEx OK pass=6 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtGetNlsSectionPtr OK pass=43 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtImpersonateAnonymousToken OK pass=6 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtLoadUnloadKey OK pass=0 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtMapViewOfSection NO-END pass=0 fail=0 skip=0 exit=-1073741819
-    assert NtMapViewOfSection.c:127
-    assert NtMapViewOfSection.c:161
-    assert NtMapViewOfSection.c:204
-    assert NtMapViewOfSection.c:308
-    assert NtMapViewOfSection.c:317
-    assert NtMapViewOfSection.c:399
-    assert NtMapViewOfSection.c:415
-    assert NtMapViewOfSection.c:88
 ntdll_apitest.exe NtMutant OK pass=2 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtNotifyChangeMultipleKeys FAIL-EXIT pass=13 fail=18 skip=0 exit=18
     assert NtNotifyChangeMultipleKeys.c:112
@@ -83,34 +1003,30 @@ ntdll_apitest.exe NtNotifyChangeMultipleKeys FAIL-EXIT pass=13 fail=18 skip=0 ex
 ntdll_apitest.exe NtOpenKey FAIL-EXIT pass=4 fail=1 skip=0 exit=1
     assert NtOpenKey.c:48
 ntdll_apitest.exe NtOpenProcessToken OK pass=9 fail=0 skip=0 exit=0
-ntdll_apitest.exe NtOpenThreadToken FAIL-EXIT pass=16 fail=2 skip=0 exit=2
-    assert NtOpenThreadToken.c:50
+ntdll_apitest.exe NtOpenThreadToken OK pass=22 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtProtectVirtualMemory NO-END pass=0 fail=0 skip=0 exit=-1073741819
 ntdll_apitest.exe NtQueryInformationFile OK pass=6 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQueryInformationProcess FAIL-EXIT pass=180 fail=8 skip=33 exit=8
-    assert NtQueryInformationProcess.c:625
-    assert probelib.c:131
-    assert? NtQueryInformationProcess.c:169
     assert? NtQueryInformationProcess.c:166
+    assert? NtQueryInformationProcess.c:169
+    assert probelib.c:131
 ntdll_apitest.exe NtQueryInformationThread FAIL-EXIT pass=253 fail=46 skip=0 exit=46
     assert NtQueryInformationThread.c:204
     assert NtQueryInformationThread.c:690
     assert NtQueryInformationThread.c:714
     assert NtQueryInformationThread.c:725
-ntdll_apitest.exe NtQueryInformationToken FAIL-EXIT pass=45 fail=3 skip=0 exit=3
+ntdll_apitest.exe NtQueryInformationToken FAIL-EXIT pass=46 fail=2 skip=0 exit=2
     assert NtQueryInformationToken.c:115
-    assert NtQueryInformationToken.c:159
-    assert NtQueryInformationToken.c:356
+    assert NtQueryInformationToken.c:779
 ntdll_apitest.exe NtQueryKey OK pass=99 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQueryObject OK pass=14 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQueryOpenSubKeys OK pass=8 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQuerySection FAIL-EXIT pass=45 fail=1 skip=0 exit=1
     assert NtQuerySection.c:107
 ntdll_apitest.exe NtQuerySystemEnvironmentValue OK pass=30 fail=0 skip=0 exit=0
-ntdll_apitest.exe NtQuerySystemInformation OK pass=2 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtQuerySystemInformation OK pass=23 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQueryValueKey OK pass=18 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQueryVolumeInformationFile NO-END pass=0 fail=0 skip=0 exit=-1073741819
-    assert NtQueryVolumeInformationFile.c:122
 ntdll_apitest.exe NtReadFile FAIL-EXIT pass=1 fail=17 skip=0 exit=17
     assert NtReadFile.c:109
     assert NtReadFile.c:122
@@ -129,7 +1045,7 @@ ntdll_apitest.exe NtReadFile FAIL-EXIT pass=1 fail=17 skip=0 exit=17
     assert NtReadFile.c:264
     assert NtReadFile.c:266
     assert NtReadFile.c:97
-ntdll_apitest.exe NtSaveKey OK pass=1 fail=0 skip=1 exit=0
+ntdll_apitest.exe NtSaveKey OK pass=5 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtSetDefaultLocale FAIL-EXIT pass=3 fail=7 skip=0 exit=7
     assert NtSetDefaultLocale.c:28
     assert NtSetDefaultLocale.c:31
@@ -139,17 +1055,12 @@ ntdll_apitest.exe NtSetDefaultLocale FAIL-EXIT pass=3 fail=7 skip=0 exit=7
     assert NtSetDefaultLocale.c:43
     assert NtSetDefaultLocale.c:46
 ntdll_apitest.exe NtSetInformationFile OK pass=2 fail=0 skip=0 exit=0
-ntdll_apitest.exe NtSetInformationProcess FAIL-EXIT pass=129 fail=7 skip=33 exit=7
-    assert NtSetInformationProcess.c:266
-    assert NtSetInformationProcess.c:79
+ntdll_apitest.exe NtSetInformationProcess FAIL-EXIT pass=131 fail=5 skip=33 exit=5
     assert probelib.c:234
-ntdll_apitest.exe NtSetInformationThread FAIL-EXIT pass=85 fail=92 skip=0 exit=92
-    assert NtSetInformationThread.c:93
+ntdll_apitest.exe NtSetInformationThread FAIL-EXIT pass=89 fail=88 skip=0 exit=88
     assert probelib.c:434
-ntdll_apitest.exe NtSetInformationToken FAIL-EXIT pass=27 fail=3 skip=0 exit=3
-    assert NtSetInformationToken.c:210
+ntdll_apitest.exe NtSetInformationToken FAIL-EXIT pass=29 fail=1 skip=0 exit=1
     assert NtSetInformationToken.c:252
-    assert NtSetInformationToken.c:282
 ntdll_apitest.exe NtSetValueKey OK pass=0 fail=0 skip=1 exit=0
 ntdll_apitest.exe NtSetVolumeInformationFile OK pass=2 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtStartProfile FAIL-EXIT pass=5 fail=4 skip=0 exit=4
@@ -157,8 +1068,7 @@ ntdll_apitest.exe NtStartProfile FAIL-EXIT pass=5 fail=4 skip=0 exit=4
     assert NtStartProfile.c:110
     assert NtStartProfile.c:112
     assert NtStartProfile.c:93
-ntdll_apitest.exe NtSystemInformation FAIL-EXIT pass=96 fail=3 skip=0 exit=3
-    assert SystemInfo.c:138
+ntdll_apitest.exe NtSystemInformation FAIL-EXIT pass=97 fail=2 skip=0 exit=2
     assert SystemInfo.c:228
     assert SystemInfo.c:244
 ntdll_apitest.exe NtUnloadDriver FAIL-EXIT pass=5 fail=8 skip=0 exit=8
@@ -206,7 +1116,7 @@ ntdll_apitest.exe RtlCaptureContext FAIL-EXIT pass=265 fail=10 skip=0 exit=10
     assert RtlCaptureContext.c:153
     assert RtlCaptureContext.c:155
 ntdll_apitest.exe RtlComputePrivatizedDllName_U OK pass=82 fail=0 skip=0 exit=0
-ntdll_apitest.exe RtlCopyMappedMemory NO-END pass=0 fail=0 skip=0 exit=-531475628
+ntdll_apitest.exe RtlCopyMappedMemory NO-END pass=0 fail=0 skip=0 exit=-1073741819
 ntdll_apitest.exe RtlCriticalSection NO-END pass=0 fail=0 skip=0 exit=-1073741819
 ntdll_apitest.exe RtlDebugInformation FAIL-EXIT pass=35 fail=1 skip=0 exit=1
     assert RtlDebugInformation.c:76
@@ -221,21 +1131,7 @@ ntdll_apitest.exe RtlDosSearchPath_Ustr FAIL-EXIT pass=354 fail=2 skip=0 exit=2
     assert RtlDosSearchPath_Ustr.c:94
 ntdll_apitest.exe RtlFirstFreeAce OK pass=32 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlFls NO-END pass=0 fail=0 skip=0 exit=-1073741819
-    assert RtlFls.c:596
-    assert RtlFls.c:597
-    assert RtlFls.c:598
-    assert RtlFls.c:602
-    assert RtlFls.c:603
-    assert RtlFls.c:604
-    assert RtlFls.c:606
-    assert RtlFls.c:663
-    assert RtlFls.c:664
-    assert RtlFls.c:665
-    assert RtlFls.c:670
-    assert RtlFls.c:671
-ntdll_apitest.exe RtlGenerate8dot3Name FAIL-EXIT pass=386 fail=4 skip=0 exit=4
-    assert RtlGenerate8dot3Name.c:137
-    assert RtlGenerate8dot3Name.c:147
+ntdll_apitest.exe RtlGenerate8dot3Name OK pass=390 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlGetFullPathName_U OK pass=89 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlGetFullPathName_Ustr OK pass=0 fail=0 skip=1 exit=0
 ntdll_apitest.exe RtlGetFullPathName_UstrEx NO-END pass=0 fail=0 skip=0 exit=-1073741819
@@ -258,60 +1154,13 @@ ntdll_apitest.exe RtlHandle OK pass=36911 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlImageDirectoryEntryToData OK pass=4 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlImageRvaToVa NO-END pass=0 fail=0 skip=0 exit=-1073741819
 ntdll_apitest.exe RtlInitializeContext NO-END pass=0 fail=0 skip=0 exit=-531475628
-    assert RtlInitializeContext.c:100
-    assert RtlInitializeContext.c:101
-    assert RtlInitializeContext.c:102
-    assert RtlInitializeContext.c:103
-    assert RtlInitializeContext.c:104
-    assert RtlInitializeContext.c:105
-    assert RtlInitializeContext.c:106
-    assert RtlInitializeContext.c:107
-    assert RtlInitializeContext.c:109
-    assert RtlInitializeContext.c:120
-    assert RtlInitializeContext.c:135
-    assert RtlInitializeContext.c:136
-    assert RtlInitializeContext.c:138
-    assert RtlInitializeContext.c:139
-    assert RtlInitializeContext.c:140
-    assert RtlInitializeContext.c:141
-    assert RtlInitializeContext.c:142
-    assert RtlInitializeContext.c:143
-    assert RtlInitializeContext.c:71
-    assert RtlInitializeContext.c:72
-    assert RtlInitializeContext.c:73
-    assert RtlInitializeContext.c:74
-    assert RtlInitializeContext.c:75
-    assert RtlInitializeContext.c:76
-    assert RtlInitializeContext.c:77
-    assert RtlInitializeContext.c:79
-    assert RtlInitializeContext.c:80
-    assert RtlInitializeContext.c:81
-    assert RtlInitializeContext.c:82
-    assert RtlInitializeContext.c:83
-    assert RtlInitializeContext.c:84
-    assert RtlInitializeContext.c:86
-    assert RtlInitializeContext.c:87
-    assert RtlInitializeContext.c:88
-    assert RtlInitializeContext.c:89
-    assert RtlInitializeContext.c:90
-    assert RtlInitializeContext.c:91
-    assert RtlInitializeContext.c:94
-    assert RtlInitializeContext.c:95
-    assert RtlInitializeContext.c:96
-    assert RtlInitializeContext.c:98
-    assert RtlInitializeContext.c:99
 ntdll_apitest.exe RtlInitializeNtUserPfn FAIL-EXIT pass=12 fail=1 skip=0 exit=1
     assert RtlInitializeNtUserPfn.c:89
 ntdll_apitest.exe RtlIntSafe OK pass=188 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlIsNameInExpression OK pass=372 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlIsNameLegalDOS8Dot3 FAIL-EXIT pass=5 fail=1 skip=0 exit=1
     assert RtlIsNameLegalDOS8Dot3.c:28
-ntdll_apitest.exe RtlLocale FAIL-EXIT pass=5676 fail=10 skip=0 exit=10
-    assert RtlLocale.c:1014
-    assert RtlLocale.c:1027
-    assert RtlLocale.c:687
-    assert RtlLocale.c:747
-    assert RtlLocale.c:866
+ntdll_apitest.exe RtlLocale OK pass=5698 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlMemIoResource OK pass=190 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlMemoryStream NO-END pass=0 fail=0 skip=0 exit=-531475628
 ntdll_apitest.exe RtlMultipleAllocateHeap NO-END pass=0 fail=0 skip=0 exit=-1073741819
@@ -322,21 +1171,15 @@ ntdll_apitest.exe RtlQueryTimeZoneInformation OK pass=18 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlReAllocateHeap OK pass=1938 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlRemovePrivileges OK pass=0 fail=0 skip=1 exit=0
 ntdll_apitest.exe RtlRetrieveNtUserPfn NO-END pass=0 fail=0 skip=0 exit=-1073741819
-    assert RtlRetrieveNtUserPfn.c:101
-    assert RtlRetrieveNtUserPfn.c:105
-    assert RtlRetrieveNtUserPfn.c:106
-    assert RtlRetrieveNtUserPfn.c:117
-    assert RtlRetrieveNtUserPfn.c:92
-    assert RtlRetrieveNtUserPfn.c:97
-    assert RtlRetrieveNtUserPfn.c:99
 ntdll_apitest.exe RtlUnhandledExceptionFilter OK pass=23 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlUnicodeStringToAnsiString OK pass=8 fail=0 skip=0 exit=0
-ntdll_apitest.exe RtlUnicodeStringToCountedOemString FAIL-EXIT pass=68 fail=4 skip=0 exit=4
-    assert RtlUnicodeStringToCountedOemString.c:119
-    assert RtlUnicodeStringToCountedOemString.c:127
+ntdll_apitest.exe RtlUnicodeStringToCountedOemString FAIL-EXIT pass=58 fail=4 skip=0 exit=4
+    assert RtlUnicodeStringToCountedOemString.c:121
     assert RtlUnicodeStringToCountedOemString.c:129
-    assert RtlUnicodeStringToCountedOemString.c:130
+    assert RtlUnicodeStringToCountedOemString.c:131
+    assert RtlUnicodeStringToCountedOemString.c:132
 ntdll_apitest.exe RtlUnicodeToOemN NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe RtlUpcaseUnicodeChar OK pass=1110 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlUpcaseUnicodeStringToCountedOemString FAIL-EXIT pass=4 fail=1 skip=0 exit=1
     assert RtlUpcaseUnicodeStringToCountedOemString.c:25
 ntdll_apitest.exe RtlValidateUnicodeString OK pass=21 fail=0 skip=0 exit=0
@@ -351,15 +1194,14 @@ ntdll_apitest.exe RtlpEnsureBufferSize FAIL-EXIT pass=188 fail=8 skip=1 exit=8
     assert RtlpEnsureBufferSize.c:163
     assert RtlpEnsureBufferSize.c:166
     assert RtlpEnsureBufferSize.c:167
-ntdll_apitest.exe RtlxUnicodeStringToAnsiSize FAIL-EXIT pass=7 fail=1 skip=0 exit=1
-    assert RtlxUnicodeStringToAnsiSize.c:30
-ntdll_apitest.exe RtlxUnicodeStringToOemSize FAIL-EXIT pass=7 fail=1 skip=0 exit=1
+ntdll_apitest.exe RtlxUnicodeStringToAnsiSize OK pass=8 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlxUnicodeStringToOemSize FAIL-EXIT pass=6 fail=2 skip=0 exit=2
     assert RtlxUnicodeStringToOemSize.c:30
 ntdll_apitest.exe StackOverflow NO-END pass=0 fail=0 skip=0 exit=-1073741571
-    assert StackOverflow.c:121
-    assert StackOverflow.c:85
 ntdll_apitest.exe TimerResolution OK pass=9 fail=0 skip=0 exit=0
 ntdll_apitest.exe UserModeException NO-END pass=0 fail=0 skip=0 exit=-1073741795
+ntdll_apitest.exe Win10Exports OK pass=391 fail=0 skip=0 exit=0
+ntdll_apitest.exe Wnf OK pass=2192 fail=0 skip=0 exit=0
 ntdll_apitest.exe _snprintf FAIL-EXIT pass=28 fail=1 skip=0 exit=1
     assert _sntprintf.h:62
 ntdll_apitest.exe _snwprintf FAIL-EXIT pass=28 fail=1 skip=0 exit=1
@@ -379,9 +1221,7 @@ ntdll_apitest.exe _strnicmp FAIL-EXIT pass=3 fail=4 skip=0 exit=4
 ntdll_apitest.exe _strupr OK pass=3 fail=0 skip=0 exit=0
 ntdll_apitest.exe _vscwprintf OK pass=4 fail=0 skip=0 exit=0
 ntdll_apitest.exe _vsnprintf NO-END pass=0 fail=0 skip=0 exit=-1073741819
-    assert _vsnprintf.c:40
 ntdll_apitest.exe _vsnwprintf NO-END pass=0 fail=0 skip=0 exit=-1073741819
-    assert _vsnwprintf.c:40
 ntdll_apitest.exe _wcsicmp FAIL-EXIT pass=11 fail=4 skip=0 exit=4
     assert _wcsicmp.c:38
     assert _wcsicmp.c:40
@@ -395,9 +1235,36 @@ ntdll_apitest.exe _wcsnicmp FAIL-EXIT pass=3 fail=4 skip=0 exit=4
     assert _wcsnicmp.c:57
 ntdll_apitest.exe _wcsupr FAIL-EXIT pass=2 fail=1 skip=0 exit=1
     assert _wcsupr.c:41
-ntdll_apitest.exe load_notifications FAIL-EXIT pass=3 fail=2 skip=1 exit=2
-    assert load_notifications.c:312
-    assert load_notifications.c:328
+ntdll_apitest.exe load_notifications FAIL-EXIT pass=12 fail=27 skip=0 exit=27
+    assert load_notifications.c:110
+    assert load_notifications.c:111
+    assert load_notifications.c:113
+    assert load_notifications.c:131
+    assert load_notifications.c:135
+    assert load_notifications.c:136
+    assert load_notifications.c:138
+    assert load_notifications.c:143
+    assert load_notifications.c:144
+    assert load_notifications.c:146
+    assert load_notifications.c:165
+    assert load_notifications.c:167
+    assert load_notifications.c:171
+    assert load_notifications.c:172
+    assert load_notifications.c:174
+    assert load_notifications.c:192
+    assert load_notifications.c:194
+    assert load_notifications.c:198
+    assert load_notifications.c:199
+    assert load_notifications.c:201
+    assert load_notifications.c:219
+    assert load_notifications.c:221
+    assert load_notifications.c:225
+    assert load_notifications.c:226
+    assert load_notifications.c:228
+    assert load_notifications.c:50
+    assert load_notifications.c:54
+    assert load_notifications.c:73
+    assert load_notifications.c:77
 ntdll_apitest.exe mbstowcs OK pass=8 fail=0 skip=0 exit=0
 ntdll_apitest.exe setjmp NO-END pass=0 fail=0 skip=0 exit=-1073741819
 ntdll_apitest.exe sprintf NO-END pass=0 fail=0 skip=0 exit=-1073741819
@@ -407,3 +1274,959 @@ ntdll_apitest.exe strlen FAIL-EXIT pass=5 fail=2 skip=0 exit=2
 ntdll_apitest.exe strtoul OK pass=102 fail=0 skip=0 exit=0
 ntdll_apitest.exe wcstombs OK pass=8 fail=0 skip=0 exit=0
 ntdll_apitest.exe wcstoul OK pass=102 fail=0 skip=0 exit=0
+ole32_apitest.exe <single> FAIL-EXIT pass=192 fail=2 skip=0 exit=2
+    assert initializespy.cpp:269
+    assert initializespy.cpp:270
+opengl32_apitest.exe sw_extensions OK pass=9 fail=0 skip=0 exit=0
+opengl32_apitest.exe sw_pixelformat FAIL-EXIT pass=21093 fail=2376 skip=0 exit=255
+    assert sw_pixelformat.c:168
+    assert sw_pixelformat.c:169
+    assert sw_pixelformat.c:170
+    assert sw_pixelformat.c:171
+    assert sw_pixelformat.c:172
+    assert sw_pixelformat.c:173
+    assert sw_pixelformat.c:174
+    assert sw_pixelformat.c:177
+    assert sw_pixelformat.c:178
+    assert sw_pixelformat.c:179
+    assert sw_pixelformat.c:180
+    assert sw_pixelformat.c:181
+partmgr_apitest.exe <single> OK pass=36 fail=0 skip=0 exit=0
+pefile_apitest.exe <single> OK pass=9 fail=0 skip=0 exit=0
+powrprof_apitest.exe <single> OK pass=103 fail=0 skip=2 exit=0
+psapi_apitest.exe GetDeviceDriverBaseName FAIL-EXIT pass=6 fail=6 skip=0 exit=6
+    assert psapi.c:177
+    assert psapi.c:178
+    assert psapi.c:179
+    assert psapi.c:187
+    assert psapi.c:188
+    assert psapi.c:189
+psapi_apitest.exe GetDeviceDriverFileName FAIL-EXIT pass=6 fail=6 skip=0 exit=6
+    assert psapi.c:118
+    assert psapi.c:119
+    assert psapi.c:120
+    assert psapi.c:128
+    assert psapi.c:129
+    assert psapi.c:130
+rtl_unittest.exe RtlCaptureContext FAIL-EXIT pass=265 fail=10 skip=0 exit=10
+    assert RtlCaptureContext.c:127
+    assert RtlCaptureContext.c:128
+    assert RtlCaptureContext.c:141
+    assert RtlCaptureContext.c:143
+    assert RtlCaptureContext.c:145
+    assert RtlCaptureContext.c:147
+    assert RtlCaptureContext.c:149
+    assert RtlCaptureContext.c:151
+    assert RtlCaptureContext.c:153
+    assert RtlCaptureContext.c:155
+rtl_unittest.exe RtlIntSafe OK pass=188 fail=0 skip=0 exit=0
+rtl_unittest.exe RtlVirtualUnwind OK pass=55 fail=0 skip=0 exit=0
+setupapi_apitest.exe SetupDiGetActualModelsSection OK pass=19 fail=0 skip=0 exit=0
+setupapi_apitest.exe SetupDiInstallClassExA FAIL-EXIT pass=22 fail=13 skip=0 exit=13
+    assert SetupDiInstallClassExA.c:101
+    assert SetupDiInstallClassExA.c:119
+    assert SetupDiInstallClassExA.c:137
+    assert SetupDiInstallClassExA.c:155
+    assert SetupDiInstallClassExA.c:173
+    assert SetupDiInstallClassExA.c:189
+    assert SetupDiInstallClassExA.c:201
+    assert SetupDiInstallClassExA.c:213
+    assert SetupDiInstallClassExA.c:225
+    assert SetupDiInstallClassExA.c:237
+    assert SetupDiInstallClassExA.c:65
+    assert SetupDiInstallClassExA.c:77
+    assert SetupDiInstallClassExA.c:88
+setupapi_apitest.exe SetupInstallServicesFromInfSectionEx OK pass=40 fail=0 skip=0 exit=0
+setupapi_apitest.exe devclass OK pass=80 fail=0 skip=0 exit=0
+sfc_apitest.exe SfcGetFiles OK pass=14 fail=0 skip=0 exit=0
+sfc_apitest.exe SfcIsFileProtected FAIL-EXIT pass=6 fail=17 skip=0 exit=17
+    assert SfcIsFileProtected.c:87
+shdocvw_apitest.exe MRUList OK pass=1 fail=0 skip=2 exit=0
+shdocvw_apitest.exe WinList FAIL-EXIT pass=5 fail=11 skip=0 exit=11
+    assert WinList.cpp:119
+    assert WinList.cpp:124
+    assert WinList.cpp:140
+    assert WinList.cpp:141
+    assert WinList.cpp:27
+    assert WinList.cpp:31
+    assert WinList.cpp:35
+    assert WinList.cpp:52
+    assert WinList.cpp:53
+    assert WinList.cpp:71
+    assert WinList.cpp:76
+shell32_apitest.exe AddCommas NO-END pass=0 fail=0 skip=0 exit=-1073741819
+shell32_apitest.exe AssocCreateElement FAIL-EXIT pass=13 fail=17 skip=0 exit=17
+    assert AssocCreateElement.cpp:174
+    assert AssocCreateElement.cpp:226
+    assert AssocCreateElement.cpp:255
+    assert AssocCreateElement.cpp:329
+    assert AssocCreateElement.cpp:420
+    assert AssocCreateElement.cpp:464
+    assert AssocCreateElement.cpp:514
+    assert AssocCreateElement.cpp:522
+    assert AssocCreateElement.cpp:86
+shell32_apitest.exe CFSFolder FAIL-EXIT pass=23 fail=18 skip=0 exit=18
+    assert CFSFolder.cpp:123
+    assert CFSFolder.cpp:128
+    assert CFSFolder.cpp:134
+    assert CFSFolder.cpp:139
+    assert CFSFolder.cpp:142
+    assert CFSFolder.cpp:147
+    assert CFSFolder.cpp:154
+    assert CFSFolder.cpp:158
+    assert CFSFolder.cpp:165
+    assert CFSFolder.cpp:166
+    assert CFSFolder.cpp:171
+    assert CFSFolder.cpp:45
+    assert CFSFolder.cpp:51
+    assert CFSFolder.cpp:62
+    assert CFSFolder.cpp:91
+    assert CFSFolder.cpp:93
+shell32_apitest.exe CIDLData FAIL-EXIT pass=54 fail=20 skip=0 exit=20
+    assert CIDLData.cpp:187
+    assert CIDLData.cpp:230
+    assert CIDLData.cpp:231
+    assert CIDLData.cpp:261
+    assert CIDLData.cpp:295
+    assert CIDLData.cpp:319
+    assert CIDLData.cpp:329
+    assert CIDLData.cpp:349
+    assert CIDLData.cpp:350
+    assert CIDLData.cpp:378
+    assert CIDLData.cpp:379
+    assert CIDLData.cpp:53
+    assert CIDLData.cpp:54
+    assert CIDLData.cpp:55
+    assert CIDLData.cpp:56
+    assert CIDLData.cpp:57
+shell32_apitest.exe CMyComputer FAIL-EXIT pass=2 fail=3 skip=0 exit=3
+    assert CMyComputer.cpp:31
+    assert CMyComputer.cpp:34
+    assert CMyComputer.cpp:35
+shell32_apitest.exe CShellDesktop FAIL-EXIT pass=91 fail=4 skip=0 exit=4
+    assert CShellDesktop.cpp:145
+    assert CShellDesktop.cpp:146
+    assert CShellDesktop.cpp:149
+    assert CShellDesktop.cpp:150
+shell32_apitest.exe CShellDispatch OK pass=30 fail=0 skip=2 exit=0
+shell32_apitest.exe CShellItem FAIL-EXIT pass=17 fail=1 skip=0 exit=1
+    assert CShellItem.cpp:77
+shell32_apitest.exe CShellLink FAIL-EXIT pass=159 fail=30 skip=0 exit=30
+    assert CShellLink.cpp:180
+    assert CShellLink.cpp:209
+    assert CShellLink.cpp:212
+    assert CShellLink.cpp:397
+    assert CShellLink.cpp:403
+    assert CShellLink.cpp:450
+    assert CShellLink.cpp:456
+shell32_apitest.exe CheckEscapes OK pass=98 fail=0 skip=0 exit=0
+shell32_apitest.exe CommandLineToArgvW OK pass=50 fail=0 skip=0 exit=0
+shell32_apitest.exe Control_RunDLLW OK pass=149 fail=0 skip=0 exit=0
+shell32_apitest.exe DragDrop OK pass=0 fail=0 skip=1 exit=0
+shell32_apitest.exe ExtractIconEx FAIL-EXIT pass=9 fail=3 skip=0 exit=3
+    assert ExtractIconEx.cpp:123
+    assert ExtractIconEx.cpp:127
+shell32_apitest.exe FindExecutable OK pass=0 fail=0 skip=1 exit=0
+shell32_apitest.exe GUIDFromString NO-END pass=0 fail=0 skip=0 exit=-1073741819
+shell32_apitest.exe GetDisplayNameOf OK pass=5 fail=0 skip=0 exit=0
+shell32_apitest.exe ILCreateFromPath OK pass=5 fail=0 skip=0 exit=0
+shell32_apitest.exe ILIsEqual FAIL-EXIT pass=14 fail=2 skip=0 exit=2
+    assert ItemIDList.cpp:307
+    assert ItemIDList.cpp:334
+shell32_apitest.exe IQueryAssociations OK pass=38 fail=0 skip=0 exit=0
+shell32_apitest.exe IShellFolderViewCB FAIL-EXIT pass=16 fail=22 skip=0 exit=22
+    assert IShellFolderViewCB.cpp:516
+    assert IShellFolderViewCB.cpp:564
+    assert IShellFolderViewCB.cpp:580
+    assert IShellFolderViewCB.cpp:605
+    assert IShellFolderViewCB.cpp:606
+    assert IShellFolderViewCB.cpp:630
+    assert IShellFolderViewCB.cpp:631
+shell32_apitest.exe Int64ToString OK pass=68 fail=0 skip=0 exit=0
+shell32_apitest.exe LockServer OK pass=14 fail=0 skip=0 exit=0
+shell32_apitest.exe PIDL FAIL-EXIT pass=6 fail=4 skip=0 exit=4
+    assert ItemIDList.cpp:243
+    assert ItemIDList.cpp:251
+shell32_apitest.exe PathIsEqualOrSubFolder OK pass=15 fail=0 skip=0 exit=0
+shell32_apitest.exe PathIsSlow FAIL-EXIT pass=24 fail=7 skip=0 exit=7
+    assert PathIsSlow.cpp:35
+    assert PathIsSlow.cpp:38
+    assert PathIsSlow.cpp:40
+    assert PathIsSlow.cpp:42
+    assert PathIsSlow.cpp:71
+    assert PathIsSlow.cpp:73
+    assert PathIsSlow.cpp:75
+shell32_apitest.exe PathIsTemporary FAIL-EXIT pass=10 fail=2 skip=0 exit=2
+    assert PathIsTemporary.cpp:27
+    assert PathIsTemporary.cpp:52
+shell32_apitest.exe PathMakeUniqueName FAIL-EXIT pass=16 fail=5 skip=0 exit=5
+    assert PathMakeUniqueName.cpp:107
+    assert PathMakeUniqueName.cpp:115
+    assert PathMakeUniqueName.cpp:46
+    assert PathMakeUniqueName.cpp:91
+    assert PathMakeUniqueName.cpp:99
+shell32_apitest.exe PathProcessCommand FAIL-EXIT pass=8 fail=12 skip=0 exit=12
+    assert PathProcessCommand.cpp:110
+    assert PathProcessCommand.cpp:111
+    assert PathProcessCommand.cpp:52
+    assert PathProcessCommand.cpp:53
+    assert PathProcessCommand.cpp:58
+    assert PathProcessCommand.cpp:59
+    assert PathProcessCommand.cpp:64
+    assert PathProcessCommand.cpp:65
+    assert PathProcessCommand.cpp:70
+    assert PathProcessCommand.cpp:71
+    assert PathProcessCommand.cpp:98
+    assert PathProcessCommand.cpp:99
+shell32_apitest.exe PathResolve OK pass=0 fail=0 skip=1 exit=0
+shell32_apitest.exe RealShellExecuteEx OK pass=0 fail=0 skip=1 exit=0
+shell32_apitest.exe RegenerateUserEnvironment OK pass=8 fail=0 skip=0 exit=0
+shell32_apitest.exe SHAppBarMessage OK pass=85 fail=0 skip=0 exit=0
+shell32_apitest.exe SHChangeNotify FAIL-EXIT pass=81 fail=81 skip=0 exit=81
+    assert SHChangeNotify.cpp:131
+    assert SHChangeNotify.cpp:307
+    assert SHChangeNotify.cpp:317
+    assert SHChangeNotify.cpp:327
+    assert SHChangeNotify.cpp:337
+    assert SHChangeNotify.cpp:347
+    assert SHChangeNotify.cpp:357
+    assert SHChangeNotify.cpp:367
+    assert SHChangeNotify.cpp:377
+shell32_apitest.exe SHCreateDataObject FAIL-EXIT pass=86 fail=13 skip=0 exit=13
+    assert SHCreateDataObject.cpp:263
+    assert SHCreateDataObject.cpp:297
+    assert SHCreateDataObject.cpp:321
+    assert SHCreateDataObject.cpp:331
+    assert SHCreateDataObject.cpp:351
+    assert SHCreateDataObject.cpp:352
+    assert SHCreateDataObject.cpp:380
+    assert SHCreateDataObject.cpp:381
+    assert SHCreateDataObject.cpp:56
+    assert SHCreateDataObject.cpp:57
+    assert SHCreateDataObject.cpp:58
+    assert SHCreateDataObject.cpp:59
+    assert SHCreateDataObject.cpp:60
+shell32_apitest.exe SHCreateFileDataObject FAIL-EXIT pass=86 fail=13 skip=0 exit=13
+    assert SHCreateFileDataObject.cpp:265
+    assert SHCreateFileDataObject.cpp:299
+    assert SHCreateFileDataObject.cpp:323
+    assert SHCreateFileDataObject.cpp:333
+    assert SHCreateFileDataObject.cpp:353
+    assert SHCreateFileDataObject.cpp:354
+    assert SHCreateFileDataObject.cpp:382
+    assert SHCreateFileDataObject.cpp:383
+    assert SHCreateFileDataObject.cpp:58
+    assert SHCreateFileDataObject.cpp:59
+    assert SHCreateFileDataObject.cpp:60
+    assert SHCreateFileDataObject.cpp:61
+    assert SHCreateFileDataObject.cpp:62
+shell32_apitest.exe SHCreateFileExtractIconW FAIL-EXIT pass=207 fail=172 skip=0 exit=172
+    assert SHCreateFileExtractIconW.cpp:127
+    assert SHCreateFileExtractIconW.cpp:136
+    assert SHCreateFileExtractIconW.cpp:165
+    assert SHCreateFileExtractIconW.cpp:180
+    assert SHCreateFileExtractIconW.cpp:181
+    assert SHCreateFileExtractIconW.cpp:205
+    assert SHCreateFileExtractIconW.cpp:217
+    assert SHCreateFileExtractIconW.cpp:222
+shell32_apitest.exe SHDefExtractIcon FAIL-EXIT pass=5 fail=2 skip=0 exit=2
+    assert ExtractIconEx.cpp:219
+shell32_apitest.exe SHEnumerateUnreadMailAccountsW OK pass=3 fail=0 skip=0 exit=0
+shell32_apitest.exe SHEvaluateSystemCommandTemplate TIMEOUT pass=0 fail=0 skip=0
+shell32_apitest.exe SHGetAttributesFromDataObject FAIL-EXIT pass=73 fail=4 skip=0 exit=4
+    assert SHGetAttributesFromDataObject.cpp:151
+    assert SHGetAttributesFromDataObject.cpp:252
+    assert SHGetAttributesFromDataObject.cpp:253
+    assert SHGetAttributesFromDataObject.cpp:259
+shell32_apitest.exe SHGetComputerDisplayNameW OK pass=0 fail=0 skip=1 exit=0
+shell32_apitest.exe SHGetFileInfo OK pass=24 fail=0 skip=0 exit=0
+shell32_apitest.exe SHGetNewLinkInfo FAIL-EXIT pass=31 fail=9 skip=0 exit=9
+    assert CShellLink.cpp:528
+    assert CShellLink.cpp:529
+    assert CShellLink.cpp:530
+shell32_apitest.exe SHGetUnreadMailCountW OK pass=17 fail=0 skip=0 exit=0
+shell32_apitest.exe SHGetUserDisplayName OK pass=4 fail=0 skip=0 exit=0
+shell32_apitest.exe SHIsBadInterfacePtr OK pass=4 fail=0 skip=0 exit=0
+shell32_apitest.exe SHLimitInputEdit NO-END pass=0 fail=0 skip=0 exit=-1073741819
+shell32_apitest.exe SHParseDisplayName FAIL-EXIT pass=114 fail=40 skip=0 exit=40
+    assert SHParseDisplayName.cpp:173
+    assert SHParseDisplayName.cpp:177
+    assert SHParseDisplayName.cpp:181
+    assert SHParseDisplayName.cpp:193
+shell32_apitest.exe SHRestricted OK pass=0 fail=0 skip=1 exit=0
+shell32_apitest.exe SHSetUnreadMailCountW OK pass=10 fail=0 skip=0 exit=0
+shell32_apitest.exe SHShouldShowWizards FAIL-EXIT pass=1 fail=3 skip=0 exit=3
+    assert SHShouldShowWizards.cpp:102
+    assert SHShouldShowWizards.cpp:106
+    assert SHShouldShowWizards.cpp:116
+shell32_apitest.exe SHSimpleIDListFromPath OK pass=22 fail=0 skip=0 exit=0
+shell32_apitest.exe She NO-END pass=0 fail=0 skip=0 exit=-1073741819
+shell32_apitest.exe ShellExecuteEx FAIL-EXIT pass=3 fail=1 skip=0 exit=1
+    assert ShellExecuteEx.cpp:563
+shell32_apitest.exe ShellFolder FAIL-EXIT pass=79 fail=1 skip=0 exit=1
+    assert ShellFolder.cpp:120
+shell32_apitest.exe ShellHook FAIL-EXIT pass=410 fail=204 skip=0 exit=204
+    assert ShellHook.cpp:305
+shell32_apitest.exe ShellItemArray OK pass=130 fail=0 skip=0 exit=0
+shell32_apitest.exe ShellState FAIL-EXIT pass=71 fail=7 skip=0 exit=7
+    assert ShellState.cpp:310
+    assert ShellState.cpp:349
+    assert ShellState.cpp:402
+    assert ShellState.cpp:411
+    assert ShellState.cpp:623
+    assert ShellState.cpp:628
+    assert ShellState.cpp:630
+shell32_apitest.exe StrRStr OK pass=0 fail=0 skip=1 exit=0
+shell32_apitest.exe menu FAIL-EXIT pass=77 fail=18 skip=0 exit=18
+    assert menu.cpp:153
+    assert menu.cpp:197
+    assert menu.cpp:198
+    assert menu.cpp:199
+    assert menu.cpp:269
+    assert menu.cpp:270
+    assert menu.cpp:373
+    assert menu.cpp:410
+shlwapi_apitest.exe AssocQueryKey FAIL-EXIT pass=116 fail=4 skip=0 exit=4
+    assert AssocQueryKey.c:179
+    assert AssocQueryKey.c:184
+    assert AssocQueryKey.c:196
+shlwapi_apitest.exe AssocQueryString OK pass=20 fail=0 skip=0 exit=0
+shlwapi_apitest.exe CharUpperNoDBCS NO-END pass=0 fail=0 skip=0 exit=-2147483392
+shlwapi_apitest.exe IShellFolderHelpers FAIL-EXIT pass=18 fail=1 skip=1 exit=1
+    assert IShellFolderHelpers.cpp:293
+shlwapi_apitest.exe IStreamPidl NO-END pass=0 fail=0 skip=0 exit=-2147483392
+shlwapi_apitest.exe IsOS OK pass=0 fail=0 skip=1 exit=0
+shlwapi_apitest.exe IsQSForward NO-END pass=0 fail=0 skip=0 exit=-1073741819
+shlwapi_apitest.exe MapWin32ErrorToSTG NO-END pass=0 fail=0 skip=0 exit=-2147483392
+shlwapi_apitest.exe NextPath NO-END pass=0 fail=0 skip=0 exit=-2147483392
+shlwapi_apitest.exe PathFileExistsDefExtAndAttributesW OK pass=11 fail=0 skip=0 exit=0
+shlwapi_apitest.exe PathFindOnPath FAIL-EXIT pass=243 fail=12 skip=0 exit=12
+    assert PathFindOnPath.c:291
+shlwapi_apitest.exe PathIsUNC FAIL-EXIT pass=19 fail=2 skip=0 exit=2
+    assert PathIsUNC.c:44
+    assert PathIsUNC.c:59
+shlwapi_apitest.exe PathIsUNCServer FAIL-EXIT pass=9 fail=1 skip=0 exit=1
+    assert PathIsUNCServer.c:43
+shlwapi_apitest.exe PathIsUNCServerShare OK pass=10 fail=0 skip=0 exit=0
+shlwapi_apitest.exe PathUnExpandEnvStrings FAIL-EXIT pass=18 fail=1 skip=0 exit=1
+    assert PathUnExpandEnvStrings.c:84
+shlwapi_apitest.exe PathUnExpandEnvStringsForUser FAIL-EXIT pass=35 fail=9 skip=0 exit=9
+    assert PathUnExpandEnvStringsForUser.c:100
+    assert PathUnExpandEnvStringsForUser.c:105
+    assert PathUnExpandEnvStringsForUser.c:109
+    assert PathUnExpandEnvStringsForUser.c:113
+    assert PathUnExpandEnvStringsForUser.c:118
+    assert PathUnExpandEnvStringsForUser.c:74
+    assert PathUnExpandEnvStringsForUser.c:79
+    assert PathUnExpandEnvStringsForUser.c:87
+    assert PathUnExpandEnvStringsForUser.c:92
+shlwapi_apitest.exe QuerySourceCreateFromKey OK pass=0 fail=0 skip=1 exit=0
+shlwapi_apitest.exe SHAreIconsEqual OK pass=16 fail=0 skip=0 exit=0
+shlwapi_apitest.exe SHGetFileDescription NO-END pass=0 fail=0 skip=0 exit=-2147483392
+shlwapi_apitest.exe SHGetRestriction OK pass=70 fail=0 skip=0 exit=0
+shlwapi_apitest.exe SHInvokeCommandsOnContextMenu NO-END pass=0 fail=0 skip=0 exit=-2147483392
+shlwapi_apitest.exe SHLoadIndirectString OK pass=13 fail=0 skip=0 exit=0
+shlwapi_apitest.exe SHLoadRegUIString OK pass=15 fail=0 skip=0 exit=0
+shlwapi_apitest.exe SHPropertyBag NO-END pass=0 fail=0 skip=0 exit=-1073741819
+shlwapi_apitest.exe StrDup OK pass=5 fail=0 skip=0 exit=0
+shlwapi_apitest.exe StrFormatByteSizeW OK pass=36 fail=0 skip=0 exit=0
+shlwapi_apitest.exe StrToInt OK pass=70 fail=0 skip=0 exit=0
+spoolss_apitest.exe AlignRpcPtr OK pass=19 fail=0 skip=0 exit=0
+spoolss_apitest.exe MarshallDownStructuresArray OK pass=25 fail=0 skip=0 exit=0
+spoolss_apitest.exe MarshallUpStructuresArray OK pass=8 fail=0 skip=0 exit=0
+spoolss_apitest.exe PackStrings OK pass=6 fail=0 skip=0 exit=0
+spoolss_apitest.exe ReallocSplStr NO-END pass=0 fail=0 skip=0 exit=-1073741819
+spoolss_apitest.exe SplInitializeWinSpoolDrv OK pass=10 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe _finite OK pass=56 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe _isnan OK pass=56 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe _wsystem OK pass=18 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe acos FAIL-EXIT pass=216 fail=14 skip=0 exit=14
+    assert acos.c:201
+ucrtbase_apitest.exe asin OK pass=230 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe atan OK pass=226 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe ceil OK pass=48 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe cos OK pass=214 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe exp OK pass=226 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe log OK pass=108 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe log10 OK pass=108 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe round OK pass=56 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe setjmp NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ucrtbase_apitest.exe sin OK pass=214 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe sqrt OK pass=238 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe system OK pass=18 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe tan OK pass=236 fail=0 skip=0 exit=0
+ucrtbase_apitest.exe wctomb OK pass=12 fail=0 skip=0 exit=0
+umkm_apitest.exe SystemCall FAIL-EXIT pass=451 fail=1 skip=0 exit=1
+    assert SystemCall.c:255
+umkm_apitest.exe XStateConfig OK pass=203 fail=0 skip=0 exit=0
+umkm_apitest.exe XStateSave OK pass=29 fail=0 skip=2 exit=0
+user32_apitest.exe AttachThreadInput OK pass=276 fail=0 skip=0 exit=0
+user32_apitest.exe ButtonPress OK pass=53 fail=0 skip=0 exit=0
+user32_apitest.exe CharFuncs NO-END pass=0 fail=0 skip=0 exit=-1073741819
+user32_apitest.exe CloseWindow OK pass=38 fail=0 skip=0 exit=0
+user32_apitest.exe CopyImage FAIL-EXIT pass=159 fail=3 skip=0 exit=3
+    assert CopyImage.c:61
+user32_apitest.exe CreateDialog FAIL-EXIT pass=3 fail=1 skip=0 exit=1
+    assert CreateDialog.c:84
+user32_apitest.exe CreateIconFromResourceEx FAIL-EXIT pass=28 fail=1 skip=0 exit=1
+    assert CreateIconFromResourceEx.c:89
+user32_apitest.exe CreateWindowEx FAIL-EXIT pass=394 fail=82 skip=0 exit=82
+    assert CreateWindowEx.c:1105
+    assert CreateWindowEx.c:1119
+user32_apitest.exe DM_REPOSITION OK pass=42 fail=0 skip=0 exit=0
+user32_apitest.exe DeferWindowPos FAIL-EXIT pass=312 fail=38 skip=0 exit=38
+    assert DeferWindowPos.c:184
+    assert DeferWindowPos.c:310
+    assert DeferWindowPos.c:322
+    assert DeferWindowPos.c:336
+    assert DeferWindowPos.c:362
+    assert DeferWindowPos.c:430
+    assert DeferWindowPos.c:437
+    assert DeferWindowPos.c:447
+    assert DeferWindowPos.c:448
+    assert DeferWindowPos.c:452
+    assert DeferWindowPos.c:457
+    assert DeferWindowPos.c:471
+    assert DeferWindowPos.c:472
+    assert DeferWindowPos.c:477
+    assert DeferWindowPos.c:482
+    assert DeferWindowPos.c:486
+    assert DeferWindowPos.c:487
+    assert DeferWindowPos.c:492
+user32_apitest.exe DestroyCursorIcon OK pass=13 fail=0 skip=0 exit=0
+user32_apitest.exe DrawIconEx OK pass=11 fail=0 skip=0 exit=0
+user32_apitest.exe DrawText FAIL-EXIT pass=1079 fail=2 skip=0 exit=2
+    assert DrawText.c:363
+    assert DrawText.c:396
+user32_apitest.exe EmptyClipboard OK pass=24 fail=0 skip=0 exit=0
+user32_apitest.exe EnumDisplaySettings OK pass=40 fail=0 skip=0 exit=0
+user32_apitest.exe GW_ENABLEDPOPUP FAIL-EXIT pass=8 fail=2 skip=0 exit=2
+    assert GW_ENABLEDPOPUP.c:27
+    assert GW_ENABLEDPOPUP.c:60
+user32_apitest.exe GetClassInfo FAIL-EXIT pass=48 fail=5 skip=0 exit=5
+    assert GetClassInfo.c:104
+    assert GetClassInfo.c:106
+    assert GetClassInfo.c:110
+    assert GetClassInfo.c:30
+    assert GetClassInfo.c:35
+user32_apitest.exe GetDCEx FAIL-EXIT pass=127 fail=3 skip=0 exit=3
+    assert GetDCEx.c:445
+    assert? GetDCEx.c:464
+    assert GetDCEx.c:465
+user32_apitest.exe GetIconInfo FAIL-EXIT pass=351 fail=4 skip=0 exit=4
+    assert GetIconInfo.c:238
+user32_apitest.exe GetKeyState FAIL-EXIT pass=13 fail=1 skip=0 exit=1
+    assert GetKeyState.c:40
+user32_apitest.exe GetMessageTime OK pass=29 fail=0 skip=0 exit=0
+user32_apitest.exe GetPeekMessage OK pass=6 fail=0 skip=0 exit=0
+user32_apitest.exe GetScrollBarInfo OK pass=19 fail=0 skip=0 exit=0
+user32_apitest.exe GetSetWindowInt OK pass=28 fail=0 skip=0 exit=0
+user32_apitest.exe GetSystemMetrics FAIL-EXIT pass=14 fail=87 skip=0 exit=87
+    assert GetSystemMetrics.c:101
+    assert GetSystemMetrics.c:105
+    assert GetSystemMetrics.c:109
+    assert GetSystemMetrics.c:113
+    assert GetSystemMetrics.c:117
+    assert GetSystemMetrics.c:121
+    assert GetSystemMetrics.c:125
+    assert GetSystemMetrics.c:129
+    assert GetSystemMetrics.c:133
+    assert GetSystemMetrics.c:137
+    assert GetSystemMetrics.c:141
+    assert GetSystemMetrics.c:145
+    assert GetSystemMetrics.c:149
+    assert GetSystemMetrics.c:153
+    assert GetSystemMetrics.c:157
+    assert GetSystemMetrics.c:161
+    assert GetSystemMetrics.c:165
+    assert GetSystemMetrics.c:169
+    assert GetSystemMetrics.c:173
+    assert GetSystemMetrics.c:177
+    assert GetSystemMetrics.c:181
+    assert GetSystemMetrics.c:185
+    assert GetSystemMetrics.c:189
+    assert GetSystemMetrics.c:193
+    assert GetSystemMetrics.c:197
+    assert GetSystemMetrics.c:201
+    assert GetSystemMetrics.c:205
+    assert GetSystemMetrics.c:209
+    assert GetSystemMetrics.c:214
+    assert GetSystemMetrics.c:218
+    assert GetSystemMetrics.c:222
+    assert GetSystemMetrics.c:226
+    assert GetSystemMetrics.c:230
+    assert GetSystemMetrics.c:234
+    assert GetSystemMetrics.c:238
+    assert GetSystemMetrics.c:242
+    assert GetSystemMetrics.c:246
+    assert GetSystemMetrics.c:250
+    assert GetSystemMetrics.c:254
+    assert GetSystemMetrics.c:258
+    assert GetSystemMetrics.c:262
+    assert GetSystemMetrics.c:266
+    assert GetSystemMetrics.c:270
+    assert GetSystemMetrics.c:274
+    assert GetSystemMetrics.c:278
+    assert GetSystemMetrics.c:282
+    assert GetSystemMetrics.c:286
+    assert GetSystemMetrics.c:290
+    assert GetSystemMetrics.c:294
+    assert GetSystemMetrics.c:298
+    assert GetSystemMetrics.c:302
+    assert GetSystemMetrics.c:307
+    assert GetSystemMetrics.c:311
+    assert GetSystemMetrics.c:315
+    assert GetSystemMetrics.c:319
+    assert GetSystemMetrics.c:323
+    assert GetSystemMetrics.c:329
+    assert GetSystemMetrics.c:335
+    assert GetSystemMetrics.c:339
+    assert GetSystemMetrics.c:34
+    assert GetSystemMetrics.c:343
+    assert GetSystemMetrics.c:347
+    assert GetSystemMetrics.c:351
+    assert GetSystemMetrics.c:355
+    assert GetSystemMetrics.c:360
+    assert GetSystemMetrics.c:361
+    assert GetSystemMetrics.c:368
+    assert GetSystemMetrics.c:373
+    assert GetSystemMetrics.c:377
+    assert GetSystemMetrics.c:38
+    assert GetSystemMetrics.c:381
+    assert GetSystemMetrics.c:385
+    assert GetSystemMetrics.c:389
+    assert GetSystemMetrics.c:42
+    assert GetSystemMetrics.c:46
+    assert GetSystemMetrics.c:50
+    assert GetSystemMetrics.c:55
+    assert GetSystemMetrics.c:60
+    assert GetSystemMetrics.c:64
+    assert GetSystemMetrics.c:68
+    assert GetSystemMetrics.c:72
+    assert GetSystemMetrics.c:76
+    assert GetSystemMetrics.c:80
+    assert GetSystemMetrics.c:84
+    assert GetSystemMetrics.c:88
+    assert GetSystemMetrics.c:92
+    assert GetSystemMetrics.c:96
+user32_apitest.exe GetUserObjectInformation FAIL-EXIT pass=1833 fail=208 skip=0 exit=208
+    assert GetUserObjectInformation.c:126
+    assert GetUserObjectInformation.c:127
+    assert GetUserObjectInformation.c:132
+    assert GetUserObjectInformation.c:133
+    assert GetUserObjectInformation.c:138
+    assert GetUserObjectInformation.c:139
+    assert GetUserObjectInformation.c:161
+    assert GetUserObjectInformation.c:162
+    assert GetUserObjectInformation.c:165
+    assert GetUserObjectInformation.c:166
+    assert GetUserObjectInformation.c:168
+    assert GetUserObjectInformation.c:169
+    assert GetUserObjectInformation.c:200
+    assert GetUserObjectInformation.c:201
+    assert GetUserObjectInformation.c:213
+    assert GetUserObjectInformation.c:214
+    assert GetUserObjectInformation.c:226
+    assert GetUserObjectInformation.c:227
+    assert GetUserObjectInformation.c:239
+    assert GetUserObjectInformation.c:240
+    assert GetUserObjectInformation.c:261
+    assert GetUserObjectInformation.c:262
+    assert GetUserObjectInformation.c:277
+    assert GetUserObjectInformation.c:362
+    assert GetUserObjectInformation.c:363
+    assert GetUserObjectInformation.c:397
+    assert GetUserObjectInformation.c:398
+user32_apitest.exe GetWindowPlacement OK pass=40 fail=0 skip=0 exit=0
+user32_apitest.exe IconFileEntries OK pass=2656 fail=0 skip=0 exit=0
+user32_apitest.exe InitializeLpkHooks OK pass=1 fail=0 skip=0 exit=0
+user32_apitest.exe IsServerSideWindow OK pass=6 fail=0 skip=0 exit=0
+user32_apitest.exe KbdLayout FAIL-EXIT pass=118 fail=16 skip=0 exit=16
+    assert KbdLayout.c:58
+user32_apitest.exe KeyMenu OK pass=14 fail=0 skip=0 exit=0
+user32_apitest.exe LoadImage OK pass=47 fail=0 skip=0 exit=0
+user32_apitest.exe LoadImageGCC NO-END pass=0 fail=0 skip=0 exit=-1073741819
+user32_apitest.exe LookupIconIdFromDirectoryEx FAIL-EXIT pass=40 fail=21 skip=0 exit=21
+    assert LookupIconIdFromDirectoryEx.c:115
+user32_apitest.exe MenuItemFromPoint OK pass=7 fail=0 skip=0 exit=0
+user32_apitest.exe MenuUI FAIL-EXIT pass=93 fail=38 skip=0 exit=38
+    assert MenuUI.c:295
+    assert MenuUI.c:298
+    assert MenuUI.c:303
+    assert MenuUI.c:304
+    assert MenuUI.c:305
+    assert MenuUI.c:312
+    assert MenuUI.c:317
+    assert MenuUI.c:318
+    assert MenuUI.c:324
+    assert MenuUI.c:325
+    assert MenuUI.c:371
+    assert MenuUI.c:429
+    assert MenuUI.c:468
+    assert MenuUI.c:471
+    assert MenuUI.c:474
+    assert MenuUI.c:479
+    assert MenuUI.c:480
+    assert MenuUI.c:481
+    assert MenuUI.c:486
+    assert MenuUI.c:487
+    assert MenuUI.c:488
+    assert MenuUI.c:505
+    assert MenuUI.c:571
+    assert MenuUI.c:578
+    assert MenuUI.c:584
+    assert MenuUI.c:623
+    assert MenuUI.c:658
+    assert MenuUI.c:663
+    assert MenuUI.c:664
+    assert MenuUI.c:665
+    assert MenuUI.c:670
+    assert MenuUI.c:671
+    assert MenuUI.c:712
+    assert MenuUI.c:713
+    assert MenuUI.c:714
+    assert MenuUI.c:719
+    assert MenuUI.c:720
+    assert MenuUI.c:724
+user32_apitest.exe MessageStateAnalyzer FAIL-EXIT pass=27 fail=10 skip=0 exit=10
+    assert MessageStateAnalyzer.c:162
+    assert MessageStateAnalyzer.c:166
+    assert MessageStateAnalyzer.c:246
+    assert MessageStateAnalyzer.c:89
+user32_apitest.exe NcPaintRgn OK pass=22 fail=0 skip=0 exit=0
+user32_apitest.exe NextDlgItem OK pass=123 fail=0 skip=0 exit=0
+user32_apitest.exe PointArguments OK pass=32 fail=0 skip=0 exit=0
+user32_apitest.exe PrivateExtractIcons OK pass=101 fail=0 skip=0 exit=0
+user32_apitest.exe RealGetWindowClass OK pass=36 fail=0 skip=0 exit=0
+user32_apitest.exe RedrawWindow FAIL-EXIT pass=30 fail=13 skip=0 exit=13
+    assert RedrawWindow.c:428
+user32_apitest.exe RegisterClassEx OK pass=77 fail=0 skip=0 exit=0
+user32_apitest.exe RegisterHotKey OK pass=65 fail=0 skip=0 exit=0
+user32_apitest.exe ScrollBarRedraw OK pass=48 fail=0 skip=0 exit=0
+user32_apitest.exe ScrollBarWndExtra OK pass=4 fail=0 skip=0 exit=0
+user32_apitest.exe ScrollDC OK pass=11 fail=0 skip=0 exit=0
+user32_apitest.exe ScrollWindowEx OK pass=19 fail=0 skip=0 exit=0
+user32_apitest.exe SendMessageTimeout OK pass=143 fail=0 skip=0 exit=0
+user32_apitest.exe SetActiveWindow OK pass=34 fail=0 skip=0 exit=0
+user32_apitest.exe SetCursorPos FAIL-EXIT pass=18 fail=1 skip=0 exit=1
+    assert SetCursorPos.c:145
+user32_apitest.exe SetFocus OK pass=49 fail=0 skip=0 exit=0
+user32_apitest.exe SetParent OK pass=79 fail=0 skip=0 exit=0
+user32_apitest.exe SetProp FAIL-EXIT pass=65560 fail=5 skip=0 exit=5
+    assert SetProp.c:155
+    assert SetProp.c:21
+    assert SetProp.c:39
+    assert SetProp.c:52
+user32_apitest.exe SetScrollInfo OK pass=456 fail=0 skip=0 exit=0
+user32_apitest.exe SetScrollRange OK pass=22 fail=0 skip=0 exit=0
+user32_apitest.exe SetWindowPlacement OK pass=8 fail=0 skip=0 exit=0
+user32_apitest.exe ShowWindow OK pass=235 fail=0 skip=0 exit=0
+user32_apitest.exe SwitchToThisWindow OK pass=37 fail=0 skip=0 exit=0
+user32_apitest.exe SystemMenu FAIL-EXIT pass=84 fail=2 skip=0 exit=2
+    assert SystemMenu.c:724
+user32_apitest.exe SystemParametersInfo FAIL-EXIT pass=102 fail=17 skip=1 exit=17
+    assert SystemParametersInfo.c:128
+    assert SystemParametersInfo.c:134
+    assert SystemParametersInfo.c:140
+user32_apitest.exe TrackMouseEvent FAIL-EXIT pass=167 fail=7 skip=0 exit=7
+    assert TrackMouseEvent.c:430
+    assert TrackMouseEvent.c:431
+    assert TrackMouseEvent.c:432
+    assert TrackMouseEvent.c:436
+    assert TrackMouseEvent.c:437
+user32_apitest.exe TrackPopupMenuEx FAIL-EXIT pass=47 fail=1 skip=0 exit=1
+    assert TrackPopupMenuEx.c:46
+user32_apitest.exe UserHandleGrantAccess OK pass=67 fail=0 skip=0 exit=0
+user32_apitest.exe VirtualKey FAIL-EXIT pass=17 fail=1 skip=0 exit=1
+    assert VirtualKey.c:52
+user32_apitest.exe WndProc OK pass=16 fail=0 skip=0 exit=0
+user32_apitest.exe desktop FAIL-EXIT pass=124 fail=24 skip=0 exit=24
+    assert desktop.c:307
+    assert desktop.c:309
+    assert desktop.c:310
+    assert desktop.c:315
+    assert desktop.c:320
+    assert desktop.c:325
+    assert desktop.c:328
+    assert desktop.c:333
+    assert desktop.c:338
+    assert desktop.c:342
+    assert desktop.c:343
+    assert desktop.c:345
+    assert desktop.c:346
+    assert desktop.c:351
+    assert desktop.c:355
+    assert desktop.c:371
+    assert desktop.c:375
+    assert desktop.c:379
+    assert desktop.c:389
+    assert desktop.c:391
+    assert desktop.c:392
+    assert desktop.c:395
+    assert desktop.c:399
+    assert desktop.c:93
+user32_apitest.exe keybd_event FAIL-EXIT pass=16 fail=16 skip=0 exit=16
+    assert keybd_event.c:16
+    assert keybd_event.c:20
+user32_apitest.exe wsprintfApi NO-END pass=0 fail=0 skip=0 exit=-1073741819
+user32_dynamic_apitest.exe <single> FAIL-EXIT pass=40 fail=3 skip=0 exit=3
+    assert load.c:118
+    assert load.c:82
+    assert load.c:90
+userenv_apitest.exe GetProfileDirs OK pass=42 fail=0 skip=0 exit=0
+userenv_apitest.exe LoadUserProfile OK pass=12 fail=0 skip=0 exit=0
+utildll_apitest.exe <single> FAIL-EXIT pass=0 fail=1 skip=1 exit=1
+    assert CachedGetUserFromSid.c:74
+uxtheme_apitest.exe CloseThemeData OK pass=1 fail=0 skip=0 exit=0
+uxtheme_apitest.exe DrawThemeParentBackground FAIL-EXIT pass=39 fail=1 skip=2 exit=1
+    assert DrawThemeParentBackground.c:183
+uxtheme_apitest.exe GetThemeParseErrorInfo FAIL-EXIT pass=5 fail=7 skip=0 exit=7
+    assert GetThemeParseErrorInfo.c:70
+    assert GetThemeParseErrorInfo.c:81
+    assert GetThemeParseErrorInfo.c:82
+    assert GetThemeParseErrorInfo.c:85
+    assert GetThemeParseErrorInfo.c:89
+    assert GetThemeParseErrorInfo.c:90
+    assert GetThemeParseErrorInfo.c:91
+uxtheme_apitest.exe SetThemeAppProperties OK pass=0 fail=0 skip=1 exit=0
+uxtheme_apitest.exe SetWindowTheme OK pass=14 fail=0 skip=2 exit=0
+uxtheme_apitest.exe ThemeRegion OK pass=0 fail=0 skip=1 exit=0
+version_apitest.exe GetFileVersionInfoSize OK pass=4 fail=0 skip=0 exit=0
+version_apitest.exe VerQueryValue OK pass=34 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiArcInternal OK pass=12 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiBitBlt OK pass=347 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiCombineRgn OK pass=14 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiCreateBitmap FAIL-EXIT pass=88 fail=2 skip=0 exit=2
+    assert NtGdiCreateBitmap.c:50
+    assert NtGdiCreateBitmap.c:55
+win32u_apitest.exe NtGdiCreateCompatibleBitmap OK pass=0 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiCreateCompatibleDC OK pass=5 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiCreateDIBSection FAIL-EXIT pass=77 fail=29 skip=0 exit=29
+    assert NtGdiCreateDIBSection.c:108
+    assert NtGdiCreateDIBSection.c:109
+    assert NtGdiCreateDIBSection.c:110
+    assert NtGdiCreateDIBSection.c:128
+    assert NtGdiCreateDIBSection.c:137
+    assert NtGdiCreateDIBSection.c:143
+    assert NtGdiCreateDIBSection.c:144
+    assert NtGdiCreateDIBSection.c:157
+    assert NtGdiCreateDIBSection.c:164
+    assert NtGdiCreateDIBSection.c:173
+    assert NtGdiCreateDIBSection.c:232
+    assert NtGdiCreateDIBSection.c:289
+    assert NtGdiCreateDIBSection.c:290
+    assert NtGdiCreateDIBSection.c:302
+    assert NtGdiCreateDIBSection.c:303
+    assert NtGdiCreateDIBSection.c:317
+    assert NtGdiCreateDIBSection.c:318
+    assert NtGdiCreateDIBSection.c:319
+    assert NtGdiCreateDIBSection.c:326
+    assert NtGdiCreateDIBSection.c:327
+    assert NtGdiCreateDIBSection.c:335
+    assert NtGdiCreateDIBSection.c:336
+    assert NtGdiCreateDIBSection.c:337
+    assert NtGdiCreateDIBSection.c:344
+    assert NtGdiCreateDIBSection.c:345
+    assert NtGdiCreateDIBSection.c:366
+    assert NtGdiCreateDIBSection.c:367
+    assert NtGdiCreateDIBSection.c:377
+    assert NtGdiCreateDIBSection.c:378
+win32u_apitest.exe NtGdiDdCreateDirectDrawObject FAIL-EXIT pass=4 fail=1 skip=0 exit=1
+    assert NtGdiDdCreateDirectDrawObject.c:35
+win32u_apitest.exe NtGdiDdDeleteDirectDrawObject FAIL-EXIT pass=5 fail=1 skip=0 exit=1
+    assert NtGdiDdDeleteDirectDrawObject.c:35
+win32u_apitest.exe NtGdiDeleteObjectApp FAIL-EXIT pass=58 fail=4 skip=0 exit=4
+    assert NtGdiDeleteObjectApp.c:129
+    assert NtGdiDeleteObjectApp.c:20
+    assert NtGdiDeleteObjectApp.c:62
+    assert NtGdiDeleteObjectApp.c:72
+win32u_apitest.exe NtGdiDoPalette FAIL-EXIT pass=52 fail=8 skip=0 exit=8
+    assert NtGdiDoPalette.c:100
+    assert NtGdiDoPalette.c:104
+    assert NtGdiDoPalette.c:146
+    assert NtGdiDoPalette.c:151
+    assert NtGdiDoPalette.c:175
+    assert NtGdiDoPalette.c:187
+    assert NtGdiDoPalette.c:92
+    assert NtGdiDoPalette.c:96
+win32u_apitest.exe NtGdiEngCreatePalette FAIL-EXIT pass=4 fail=1 skip=0 exit=1
+    assert NtGdiEngCreatePalette.c:22
+win32u_apitest.exe NtGdiEnumFontOpen OK pass=0 fail=0 skip=1 exit=0
+win32u_apitest.exe NtGdiExcludeClipRect OK pass=4 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiExtSelectClipRgn OK pass=26 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiExtTextOutW FAIL-EXIT pass=21 fail=15 skip=0 exit=15
+    assert NtGdiExtTextOutW.c:100
+    assert NtGdiExtTextOutW.c:42
+    assert NtGdiExtTextOutW.c:57
+    assert NtGdiExtTextOutW.c:76
+    assert NtGdiExtTextOutW.c:77
+    assert NtGdiExtTextOutW.c:82
+    assert NtGdiExtTextOutW.c:84
+    assert NtGdiExtTextOutW.c:86
+    assert NtGdiExtTextOutW.c:88
+    assert NtGdiExtTextOutW.c:89
+    assert NtGdiExtTextOutW.c:91
+    assert NtGdiExtTextOutW.c:92
+    assert NtGdiExtTextOutW.c:97
+    assert NtGdiExtTextOutW.c:98
+    assert NtGdiExtTextOutW.c:99
+win32u_apitest.exe NtGdiGetBitmapBits OK pass=18 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiGetDIBitsInternal FAIL-EXIT pass=20 fail=13 skip=0 exit=13
+    assert NtGdiGetDIBitsInternal.c:104
+    assert NtGdiGetDIBitsInternal.c:105
+    assert NtGdiGetDIBitsInternal.c:106
+    assert NtGdiGetDIBitsInternal.c:107
+    assert NtGdiGetDIBitsInternal.c:117
+    assert NtGdiGetDIBitsInternal.c:121
+    assert NtGdiGetDIBitsInternal.c:122
+    assert NtGdiGetDIBitsInternal.c:123
+    assert NtGdiGetDIBitsInternal.c:124
+    assert NtGdiGetDIBitsInternal.c:132
+    assert NtGdiGetDIBitsInternal.c:78
+    assert NtGdiGetDIBitsInternal.c:88
+    assert NtGdiGetDIBitsInternal.c:98
+win32u_apitest.exe NtGdiGetRandomRgn OK pass=35 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiGetStockObject FAIL-EXIT pass=71 fail=3 skip=0 exit=3
+    assert NtGdiGetStockObject.c:121
+    assert NtGdiGetStockObject.c:122
+    assert NtGdiGetStockObject.c:123
+win32u_apitest.exe NtGdiIntersectClipRect OK pass=4 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiLineTo OK pass=293 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiOffsetClipRgn FAIL-EXIT pass=3 fail=1 skip=0 exit=1
+    assert NtGdiOffsetClipRgn.c:28
+win32u_apitest.exe NtGdiPolyPolyDraw FAIL-EXIT pass=55 fail=5 skip=0 exit=5
+    assert NtGdiPolyPolyDraw.c:123
+    assert NtGdiPolyPolyDraw.c:201
+    assert NtGdiPolyPolyDraw.c:88
+    assert NtGdiPolyPolyDraw.c:93
+    assert NtGdiPolyPolyDraw.c:98
+win32u_apitest.exe NtGdiRestoreDC FAIL-EXIT pass=80 fail=1 skip=0 exit=1
+    assert NtGdiRestoreDC.c:87
+win32u_apitest.exe NtGdiSaveDC FAIL-EXIT pass=24 fail=2 skip=0 exit=2
+    assert NtGdiSaveDC.c:65
+    assert NtGdiSaveDC.c:73
+win32u_apitest.exe NtGdiSelectBitmap OK pass=16 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiSelectBrush FAIL-EXIT pass=12 fail=1 skip=0 exit=1
+    assert NtGdiSelectBrush.c:41
+win32u_apitest.exe NtGdiSelectFont OK pass=11 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiSelectPen FAIL-EXIT pass=16 fail=1 skip=0 exit=1
+    assert NtGdiSelectPen.c:42
+win32u_apitest.exe NtGdiSetBitmapBits FAIL-EXIT pass=205 fail=2 skip=0 exit=2
+    assert NtGdiSetBitmapBits.c:122
+    assert NtGdiSetBitmapBits.c:99
+win32u_apitest.exe NtGdiSetDIBitsToDeviceInternal OK pass=4 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiSetPixel FAIL-EXIT pass=108 fail=10 skip=0 exit=10
+    assert NtGdiSetPixel.c:218
+    assert NtGdiSetPixel.c:335
+    assert NtGdiSetPixel.c:337
+    assert NtGdiSetPixel.c:339
+    assert NtGdiSetPixel.c:44
+    assert NtGdiSetPixel.c:46
+    assert NtGdiSetPixel.c:50
+    assert NtGdiSetPixel.c:54
+    assert NtGdiSetPixel.c:61
+    assert NtGdiSetPixel.c:71
+win32u_apitest.exe NtGdiTransformPoints FAIL-EXIT pass=194 fail=4 skip=0 exit=4
+    assert NtGdiTransformPoints.c:177
+    assert NtGdiTransformPoints.c:178
+    assert NtGdiTransformPoints.c:279
+    assert NtGdiTransformPoints.c:280
+win32u_apitest.exe NtUserConvertMemHandle OK pass=2 fail=0 skip=0 exit=0
+win32u_apitest.exe NtUserCountClipboardFormats OK pass=1 fail=0 skip=0 exit=0
+win32u_apitest.exe NtUserCreateAcceleratorTable FAIL-EXIT pass=21 fail=3 skip=0 exit=3
+    assert NtUserCreateAcceleratorTable.c:34
+    assert NtUserCreateAcceleratorTable.c:52
+    assert NtUserCreateAcceleratorTable.c:88
+win32u_apitest.exe NtUserCreateWindowEx FAIL-EXIT pass=62 fail=2 skip=0 exit=2
+    assert NtUserCreateWindowEx.c:211
+    assert NtUserCreateWindowEx.c:227
+win32u_apitest.exe NtUserEnumDisplaySettings FAIL-EXIT pass=457 fail=5 skip=0 exit=5
+    assert NtUserEnumDisplaySettings.c:71
+    assert NtUserEnumDisplaySettings.c:73
+    assert NtUserEnumDisplaySettings.c:75
+    assert NtUserEnumDisplaySettings.c:77
+    assert NtUserEnumDisplaySettings.c:91
+win32u_apitest.exe NtUserFindExistingCursorIcon OK pass=0 fail=0 skip=0 exit=0
+win32u_apitest.exe NtUserGetAsyncKeyState FAIL-EXIT pass=21 fail=1 skip=0 exit=1
+    assert NtUserGetAsyncKeyState.c:18
+win32u_apitest.exe NtUserGetClassInfo OK pass=0 fail=0 skip=1 exit=0
+win32u_apitest.exe NtUserGetCursorInfo OK pass=10 fail=0 skip=0 exit=0
+win32u_apitest.exe NtUserGetKeyboardLayoutName OK pass=6 fail=0 skip=0 exit=0
+win32u_apitest.exe NtUserGetThreadState FAIL-EXIT pass=94 fail=2 skip=0 exit=2
+    assert NtUserGetThreadState.c:212
+    assert NtUserGetThreadState.c:87
+win32u_apitest.exe NtUserGetTitleBarInfo OK pass=5 fail=0 skip=0 exit=0
+win32u_apitest.exe NtUserProcessConnect FAIL-EXIT pass=0 fail=1 skip=1 exit=1
+    assert NtUserProcessConnect.c:30
+win32u_apitest.exe NtUserRedrawWindow OK pass=1 fail=0 skip=0 exit=0
+win32u_apitest.exe NtUserSBGetParms FAIL-EXIT pass=8 fail=8 skip=0 exit=8
+    assert NtUserSBGetParms.c:26
+    assert NtUserSBGetParms.c:27
+    assert NtUserSBGetParms.c:35
+    assert NtUserSBGetParms.c:43
+    assert NtUserSBGetParms.c:51
+    assert NtUserSBGetParms.c:59
+    assert NtUserSBGetParms.c:74
+    assert NtUserSBGetParms.c:81
+win32u_apitest.exe NtUserScrollDC FAIL-EXIT pass=16 fail=1 skip=0 exit=1
+    assert NtUserScrollDC.c:76
+win32u_apitest.exe NtUserSelectPalette FAIL-EXIT pass=11 fail=2 skip=0 exit=2
+    assert NtUserSelectPalette.c:91
+    assert NtUserSelectPalette.c:95
+win32u_apitest.exe NtUserSetTimer OK pass=5 fail=0 skip=0 exit=0
+win32u_apitest.exe NtUserSystemParametersInfo OK pass=109 fail=0 skip=0 exit=0
+win32u_apitest.exe NtUserToUnicodeEx OK pass=405 fail=0 skip=0 exit=0
+win32u_apitest.exe NtUserUpdatePerUserSystemParameters FAIL-EXIT pass=0 fail=6 skip=0 exit=6
+    assert NtUserUpdatePerUserSystemParameters.c:19
+    assert NtUserUpdatePerUserSystemParameters.c:20
+    assert NtUserUpdatePerUserSystemParameters.c:21
+    assert NtUserUpdatePerUserSystemParameters.c:22
+    assert NtUserUpdatePerUserSystemParameters.c:23
+    assert NtUserUpdatePerUserSystemParameters.c:24
+winhttp_apitest.exe <single> FAIL-EXIT pass=19 fail=1 skip=0 exit=1
+    assert WinHttpOpen.c:103
+wininet_apitest.exe <single> FAIL-EXIT pass=16 fail=1 skip=0 exit=1
+    assert InternetOpen.c:95
+winprint_apitest.exe <single> OK pass=30 fail=0 skip=0 exit=0
+winspool_apitest.exe ClosePrinter OK pass=2 fail=0 skip=0 exit=0
+winspool_apitest.exe EnumPrintProcessorDatatypes OK pass=26 fail=0 skip=0 exit=0
+winspool_apitest.exe EnumPrinters OK pass=291 fail=0 skip=0 exit=0
+winspool_apitest.exe GetDefaultPrinterA OK pass=9 fail=0 skip=0 exit=0
+winspool_apitest.exe GetDefaultPrinterW OK pass=9 fail=0 skip=0 exit=0
+winspool_apitest.exe GetPrintProcessorDirectoryA OK pass=20 fail=0 skip=0 exit=0
+winspool_apitest.exe GetPrintProcessorDirectoryW OK pass=20 fail=0 skip=0 exit=0
+winspool_apitest.exe GetPrinter OK pass=81 fail=0 skip=0 exit=0
+winspool_apitest.exe GetPrinterData FAIL-EXIT pass=86 fail=1 skip=0 exit=1
+    assert GetPrinterData.c:187
+winspool_apitest.exe IsValidDevmodeA OK pass=114 fail=0 skip=0 exit=0
+winspool_apitest.exe IsValidDevmodeW OK pass=114 fail=0 skip=0 exit=0
+winspool_apitest.exe OpenPrinter OK pass=4 fail=0 skip=0 exit=0
+winspool_apitest.exe StartDocPrinter OK pass=8 fail=0 skip=0 exit=0
+wlanapi_apitest.exe <single> FAIL-EXIT pass=31 fail=1 skip=0 exit=1
+    assert wlanapi.c:71
+ws2_32_apitest.exe WSAAsync OK pass=24 fail=0 skip=0 exit=0
+ws2_32_apitest.exe WSAIoctl FAIL-EXIT pass=10 fail=1 skip=0 exit=1
+    assert WSAIoctl.c:209
+ws2_32_apitest.exe WSARecv NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ws2_32_apitest.exe WSAStartup OK pass=395 fail=0 skip=0 exit=0
+ws2_32_apitest.exe bind NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ws2_32_apitest.exe broadcast OK pass=16 fail=0 skip=0 exit=0
+ws2_32_apitest.exe close OK pass=17 fail=0 skip=0 exit=0
+ws2_32_apitest.exe getaddrinfo NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ws2_32_apitest.exe gethostname OK pass=26 fail=0 skip=0 exit=0
+ws2_32_apitest.exe getnameinfo OK pass=27 fail=0 skip=0 exit=0
+ws2_32_apitest.exe getservbyname FAIL-EXIT pass=104 fail=8 skip=0 exit=8
+    assert getservbyname.c:107
+ws2_32_apitest.exe getservbyport FAIL-EXIT pass=104 fail=10 skip=0 exit=10
+    assert getservbyport.c:105
+ws2_32_apitest.exe ioctlsocket NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ws2_32_apitest.exe nonblocking OK pass=0 fail=0 skip=1 exit=0
+ws2_32_apitest.exe nostartup OK pass=5 fail=0 skip=0 exit=0
+ws2_32_apitest.exe open_osfhandle FAIL-EXIT pass=6 fail=1 skip=0 exit=1
+    assert open_osfhandle.c:44
+ws2_32_apitest.exe recv NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ws2_32_apitest.exe send OK pass=29 fail=0 skip=0 exit=0
+wscript_apitest.exe <single> OK pass=5 fail=0 skip=0 exit=0
+zipfldr_apitest.exe EnumObjects OK pass=0 fail=0 skip=1 exit=0
+zipfldr_apitest.exe EnumParentDir OK pass=69 fail=0 skip=0 exit=0
+zipfldr_apitest.exe IDataObject OK pass=0 fail=0 skip=1 exit=0

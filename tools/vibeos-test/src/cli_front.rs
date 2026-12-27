@@ -520,11 +520,63 @@ pub(crate) fn temp_dir(env: &Environment) -> PathBuf {
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()))
 }
 
+/// The mount point that shows all of the disk `path` lies on: /home and /tmp can be parts of one.
+fn whole_disk(mountinfo: &str, dev: &str, path: &Path) -> Option<PathBuf> {
+    let mounts = || {
+        mountinfo.lines().filter_map(|l| {
+            let f: Vec<&str> = l.split(' ').collect();
+            (f.get(2) == Some(&dev) && f.len() > 4).then(|| (f[3], Path::new(f[4])))
+        })
+    };
+    let part = || mounts().filter(|(_, at)| path.starts_with(at)).max_by_key(|(_, at)| at.as_os_str().len());
+    mounts().find(|(root, _)| *root == "/").or_else(part).map(|(_, at)| at.to_owned())
+}
+
+/// `disk-status --map`: every worktree, cache and store with what it holds and what only it holds.
+/// Reads the block map of every file on the disk, so it takes minutes, at the lowest priority.
+fn disk_map(repo: &Path, env: &Environment, hours: f64) -> Result<u8> {
+    use crate::disk_map::{report, table, Parts, Place};
+    use std::os::unix::fs::MetadataExt;
+    let dev = repo.metadata()?.dev();
+    let dev = format!("{}:{}", libc::major(dev), libc::minor(dev));
+    let root = whole_disk(&fs::read_to_string("/proc/self/mountinfo")?, &dev, repo)
+        .ok_or("no mount point found for this worktree's disk")?;
+    let home = PathBuf::from(env.get("HOME").cloned().unwrap_or_default());
+    let cache = build_policy::cache_make(repo, env)?;
+    let mut places = crate::cli_prune::known_places(repo, env)?;
+    let mut add = |name: &str, at: PathBuf, levels| places.push(Place { name: name.into(), at, parts: Parts::Folders(levels) });
+    add("ccache", cache.ccache_dir, 0);
+    add("sccache", cache.sccache_dir, 0);
+    add("lint facts", build_policy::lint_facts_dir(repo, env)?, 1);
+    add("~/vibeos-rust-staging", home.join("vibeos-rust-staging"), 1);
+    add("~/.cache", home.join(".cache"), 2);
+    add("~, the rest", home, 2);
+    add("/tmp", temp_dir(env), 1);
+    // SAFETY: getuid only reads.
+    add("session folders", temp_dir(env).join(format!("claude-{}/s", unsafe { libc::getuid() })), 1);
+    // SAFETY: lowers this process's own priority, for the processor and for the disk.
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, 0, 19);
+        libc::syscall(libc::SYS_ioprio_set, 1, 0, 2 << 13 | 7);
+    }
+    println!("[disk-map] reading the block maps of every file under {}; this takes minutes", root.display());
+    let since = chrono::Local::now() - chrono::Duration::seconds((hours * 3600.) as i64);
+    let r = report(&root, &places, since.timestamp(), 8)?;
+    println!("{}", table(&r, &since.format("%Y-%m-%d %H:%M").to_string()));
+    let out = PathBuf::from(env.get("VIBEOS_ARTIFACT_ROOT").map_or("/tmp/vibeos-cli", String::as_str)).join("disk-map.json");
+    fs::write(&out, serde_json::to_string_pretty(&r)?)?;
+    println!("[disk-map] all of it: {}", out.display());
+    Ok(0)
+}
+
 /// `vibeos-cli disk-status`: headroom per backing volume, live reservations, and with
 /// `--sizes` this lane's outputs and the shared caches. A refusal prints the same
 /// `DISK_ADMISSION_FAIL:` line the conductor classifies as infrastructure, never code.
 fn disk_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     use vibeos_build::diskspace;
+    if args["map"] == true {
+        return disk_map(repo, env, args["since_hours"].as_f64().unwrap_or(24.));
+    }
     let report = || -> Result<Value> {
         let hostlock = hostlock_dir(env);
         let backing_file = Path::new(diskspace::BACKING_FILE);
@@ -609,9 +661,24 @@ fn git(repo: &Path, args: &[&str]) -> Result<Git> {
     }
 }
 
-fn integration_batch(repo: &Path) -> Result<Option<String>> {
-    let g = git(repo, &["rev-parse", "--verify", "-q", INTEGRATION_BRANCH])?;
-    Ok((g.ok && !g.stdout.is_empty()).then_some(g.stdout))
+/// The integrator's current batch, name and commit: the `integration-<n>` with the highest
+/// number. Before batches had numbers the branch was called `integration`.
+fn integration_batch(repo: &Path) -> Result<Option<(String, String)>> {
+    let refs = git(repo, &["for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads/integration*"])?;
+    Ok(newest_batch(&refs.stdout))
+}
+fn newest_batch(refs: &str) -> Option<(String, String)> {
+    refs.lines()
+        .filter_map(|l| {
+            let (name, sha) = l.split_once(' ')?;
+            let n = match name.strip_prefix(INTEGRATION_BRANCH)? {
+                "" => 0,
+                rest => rest.strip_prefix('-')?.parse::<u32>().ok()?,
+            };
+            Some((n, name.to_owned(), sha.to_owned()))
+        })
+        .max()
+        .map(|(_, name, sha)| (name, sha))
 }
 
 /// `land-status --tip <sha>`: where did THIS commit get to? Answers about one commit,
@@ -811,10 +878,10 @@ fn explain_tip(repo: &Path, tip: &str) -> Result<u8> {
         println!("  LANDED: {short} is an ancestor of origin/master. The work is on mainline.");
         return Ok(0);
     }
-    if let Some(batch) = integration_batch(repo)? {
+    if let Some((branch, batch)) = integration_batch(repo)? {
         if git(repo, &["merge-base", "--is-ancestor", &tip, &batch])?.ok {
             println!(
-                "  IN BATCH: {short} is merged into the integrator's `{INTEGRATION_BRANCH}` @ \
+                "  IN BATCH: {short} is merged into the integrator's `{branch}` @ \
                  {}, which is not on origin/master yet: gating, or about to.",
                 &batch[..12.min(batch.len())]
             );
@@ -893,7 +960,7 @@ fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         let report = json!({
             "lander": holder,
             "lock_queue": waiters,
-            INTEGRATION_BRANCH: batch,
+            INTEGRATION_BRANCH: batch.map(|b| b.1),
             "accepted_queue": queue,
         });
         println!("{}", serde_json::to_string_pretty(&report)?);
@@ -921,9 +988,9 @@ fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             field(w, "kind", "?")
         );
     }
-    if let Some(b) = batch {
+    if let Some((branch, b)) = batch {
         println!(
-            "  {INTEGRATION_BRANCH}: {} (the integrator's current batch)",
+            "  {branch}: {} (the integrator's current batch)",
             &b[..12.min(b.len())]
         );
     }
@@ -2409,6 +2476,15 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn the_current_batch_is_the_integration_branch_with_the_highest_number() {
+        let name = |refs| newest_batch(refs).map(|b| b.0);
+        assert_eq!(name(""), None);
+        assert_eq!(name("integration aa\n").as_deref(), Some("integration"));
+        let refs = "integration aa\nintegration-1000 bb\nintegration-531 cc\nintegration-notes dd\nintegrations-2000 ee\n";
+        assert_eq!(newest_batch(refs), Some(("integration-1000".into(), "bb".into())));
+    }
+
+    #[test]
     fn only_a_passed_unpinned_install_not_asked_to_keep_its_disks_loses_them() {
         let dir = tempfile::tempdir().unwrap();
         let disk = dir.path().join("pytest/install0/finished.qcow2");
@@ -2509,6 +2585,15 @@ mod tests {
     }
 
     use super::*;
+    #[test]
+    fn the_map_starts_where_the_whole_disk_is_mounted() {
+        let info = "30 1 8:64 /home /home rw - xfs /dev/sde rw\n31 1 8:64 / /data rw - xfs /dev/sde rw\n32 1 8:16 / / rw - ext4 /dev/sdb rw\n";
+        assert_eq!(whole_disk(info, "8:64", Path::new("/home/a/tree")), Some("/data".into()));
+        let part = "30 1 8:64 /home /home rw - xfs /dev/sde rw\n31 1 8:64 /tmp /tmp rw - xfs /dev/sde rw\n";
+        assert_eq!(whole_disk(part, "8:64", Path::new("/home/a/tree")), Some("/home".into()));
+        assert_eq!(whole_disk(part, "8:16", Path::new("/home/a/tree")), None);
+    }
+
 
     #[test]
     fn path_typed_arguments_reach_the_doors_as_strings() {

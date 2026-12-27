@@ -1,0 +1,14 @@
+# No oracle: the version is what Windows 11 (build 26300) answers for the same file. It finds no
+# icon in it, so the icon's values are those of the file itself.
+# The icon and the version of a 16-bit program whose header starts at an even and at an odd address.
+module: nefile
+variants:
+  rust: '%SystemRoot%\bin\modrun\nefile.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/nefile-{arch}.exe', dest: bin/modrun/nefile.exe}
+cases:
+  - id: all
+    expect:
+      - 'even: icons=1 extracted=1 width=32 color=ff version=30002.50004 product=Sixteen'
+      - 'odd: icons=1 extracted=1 width=32 color=ff version=30002.50004 product=Sixteen'
+      - 'probe done'

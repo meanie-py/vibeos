@@ -8,7 +8,7 @@ use crate::winmm::lolvldrv::MMDRV_Close;
 use crate::winmm::lolvldrv::MMDRV_Exit;
 use crate::winmm::lolvldrv::MMDRV_Free;
 use crate::winmm::lolvldrv::MMDRV_Get;
-use crate::winmm::lolvldrv::MMDRV_GetNum;
+use crate::winmm::lolvldrv::MMDRV_GetNumRescan;
 use crate::winmm::lolvldrv::MMDRV_GetRelated;
 use crate::winmm::lolvldrv::MMDRV_Init;
 use crate::winmm::lolvldrv::MMDRV_Message;
@@ -256,8 +256,8 @@ unsafe extern "C" fn MIXER_GetDev(hmix: HMIXEROBJ, dwFlags: DWORD, lplpwm: *mut 
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn mixerGetNumDevs() -> UINT {
-    return MMDRV_GetNum(MMDRV_MIXER);
+pub extern "system" fn mixerGetNumDevs() -> UINT {
+    return MMDRV_GetNumRescan(MMDRV_MIXER);
 }
 
 #[no_mangle]
@@ -749,8 +749,8 @@ pub unsafe extern "system" fn mixerMessage(hmix: HMIXER, uMsg: UINT, dwParam1: D
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn auxGetNumDevs() -> UINT {
-    return MMDRV_GetNum(MMDRV_AUX);
+pub extern "system" fn auxGetNumDevs() -> UINT {
+    return MMDRV_GetNumRescan(MMDRV_AUX);
 }
 
 #[no_mangle]
@@ -840,8 +840,8 @@ pub unsafe extern "system" fn auxOutMessage(uDeviceID: UINT, uMessage: UINT, dw1
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn midiOutGetNumDevs() -> UINT {
-    return MMDRV_GetNum(MMDRV_MIDIOUT as UINT);
+pub extern "system" fn midiOutGetNumDevs() -> UINT {
+    return MMDRV_GetNumRescan(MMDRV_MIDIOUT as UINT);
 }
 
 #[no_mangle]
@@ -1212,8 +1212,8 @@ pub unsafe extern "system" fn midiOutMessage(hMidiOut: HMIDIOUT, uMessage: UINT,
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn midiInGetNumDevs() -> UINT {
-    return MMDRV_GetNum(MMDRV_MIDIIN);
+pub extern "system" fn midiInGetNumDevs() -> UINT {
+    return MMDRV_GetNumRescan(MMDRV_MIDIIN);
 }
 
 #[no_mangle]
@@ -2316,8 +2316,8 @@ unsafe extern "C" fn WAVE_Open(mut lphndl: *mut HANDLE, mut uDeviceID: UINT, mut
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn waveOutGetNumDevs() -> UINT {
-    return MMDRV_GetNum(MMDRV_WAVEOUT);
+pub extern "system" fn waveOutGetNumDevs() -> UINT {
+    return MMDRV_GetNumRescan(MMDRV_WAVEOUT);
 }
 
 #[no_mangle]
@@ -2717,8 +2717,8 @@ pub unsafe extern "system" fn waveOutMessage(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn waveInGetNumDevs() -> UINT {
-    return MMDRV_GetNum(MMDRV_WAVEIN);
+pub extern "system" fn waveInGetNumDevs() -> UINT {
+    return MMDRV_GetNumRescan(MMDRV_WAVEIN);
 }
 
 #[no_mangle]

@@ -162,13 +162,14 @@ unsafe fn RtlpStartWorkerThread(StartRoutine: PTHREAD_START_ROUTINE) -> NTSTATUS
     let Status: NTSTATUS;
     let mut ThreadHandle: HANDLE = core::ptr::null_mut();
     let mut Timeout: LARGE_INTEGER = core::mem::zeroed();
-    let WorkerInitialized: LONG = 0;
+    // The new thread sets it to 1.
+    let mut WorkerInitialized: LONG = 0;
 
     Timeout.QuadPart = -10000i64;
 
     Status = (RtlpStartThreadFunc.unwrap())(
         StartRoutine,
-        core::ptr::addr_of!(WorkerInitialized) as PVOID,
+        core::ptr::addr_of_mut!(WorkerInitialized) as PVOID,
         core::ptr::addr_of_mut!(ThreadHandle),
     );
     if NT_SUCCESS(Status) {

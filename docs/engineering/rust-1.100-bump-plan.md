@@ -1,13 +1,9 @@
 # Rust 1.100 bump: plan
 
-**Status (2026-12-25): planned; the i386 blocker is cleared.** Owner of the bump: CRT;
-the §3a prep was the same lane's (2026-12-18, `x64-primary-plan.md` "Cut plan").
-- **§3b item 7 is done:** cut step 7 dropped `-sse,-sse2`, the nightly pin and the spec stubs' own
-  target. i386 user mode builds the builtin `i686-pc-windows-gnu` with SSE2, on 1.92. The text
-  below describes the tree before that.
-- **§3a:** branch `rust-1100-prep` is on master since `dd14ba05320` (2026-12-20). Item 1's `trim.rs`
-  reader was deferred there, and item 5 waits for builds.
-- **Done when** the bump commit meets §5.
+**Status (2026-12-26): the switch is on branch `rust-1.100-bump`, for batch 536.** Owner: CRT. §2a has the
+trial's results, §5 what the bump commit must meet. The i386 kernel is gone, and i386 user mode builds
+the builtin `i686-pc-windows-gnu` with SSE2 (§3b item 7). Two old bugs showed only with 1.100 and are fixed
+ahead of it: the arm64 callback frame and the moved 32-bit DLL (`known-bugs-closed.md`).
 
 **Written 2026-12-12.** Research only: no build, cargo or rustc run was made to write it.
 Evidence is the `rust-1.100` branch (`240188fe016`, worktree `vibeos-rust1100`) and its gate run
@@ -58,6 +54,38 @@ fresh worktree. That was provisioning, not the toolchain. Since fixed by `7da4b8
 **Not measured, because the builds stopped first:** whether 1.100 introduces new warnings in the OS
 crates (the `rust_ub_deny` ratchet is the one that can fail), any codegen change, and boot.
 
+## 2a. The trial (2026-12-25)
+
+Branch `rust-1.100-trial-2` (never merged): 1.100.1 on batch 531 plus cut step 7, in its own
+worktree with its own caches. Runs are under `/tmp/vibeos-cli/`, logs and the list for the bump
+commit in `~/vibeos-rust-staging/rust-1.100-trial/`.
+
+- **i386 builds** (`20261225-195946-pv8GFt`, 2,212 images). **amd64 builds and boots to the
+  desktop** (`20261225-211842-PzRbQu`, smoke `20261225-214849-Q8k68b`). **arm64 builds
+  and boots** (`20261225-215937-uAxkcY`, resumed; smoke `20261225-235140-VTBhEd`).
+- **Symbol names are v0 by default** (`_RNv…`). Lints that compared mangled names now compare
+  readable ones, so one list serves both.
+- **rustc puts a `ud2` behind every call that never returns.** `scan_ud2` therefore reported
+  3,887 traps on amd64, and i386's jump tables hold distances instead of addresses. The lint now
+  knows by exact name which functions never return, each with the definition that shows it, and
+  finds the traps nothing can reach. Left: 28 on amd64, 23 on i386 and none on arm64, every one looked at. Of
+  those, 7 and 13 are bugs that 1.92 has too, fixed on `rust-1100-prep-2`; the rest are table
+  slots that cannot occur, for `KNOWN_SITES` in the bump commit.
+- **`compiler_builtins` has its own arm64 `__chkstk`**, the same seven instructions as ours, and
+  msvcrt and ucrtbase could not link with both. The bump commit removes
+  `crt-shared-rust/src/chkstk_arm64.rs`. No export changed.
+- **i386's bounds checks share calls**: several push their arguments and jump to one call.
+  `scan_flex_array_panic` stopped at the jump and missed them; it follows it now. It is clean on
+  all three arches.
+- **A program's file name lost its hash**, so `freeldr_pe`'s export name no longer fitted; the
+  binary is renamed.
+- **The whole-cell cache records nothing under 1.100** with 1.92's readers, which look for the build script's output in `build/<pkg>-<hash>`.
+- **Cargo holds `.cargo-lock` shared for a whole build**, beside two new locks it holds alone.
+  Taking the first one exclusively still keeps every cargo out, which is what `trim` does.
+
+Still open: two rebuilds on top of the fixes (the proof of the two trap lists), the 32-bit test
+lanes against a 1.92 build of cut step 7, a warm build from the cell cache, and sizes.
+
 ## 3. Blockers
 
 ### 3a. Independent of the i386 kernel: fix now, on 1.92
@@ -75,10 +103,8 @@ the dir hash equal to the file hash. Also `cli_inventory` (report labels),
 `audit-captures.sh` (globs both) and `ntdll-gated-oracle/run.sh` (asks cargo for the test
 exe, no layout at all). Not needed: `replay_sample.rs` ("fingerprint" there means guest RAM)
 and `cli_build_checks.rs:322` (a test fixture; the isolation check is layout-agnostic).
-**Deferred on purpose: `trim.rs`.** On the 1.100 layout it finds no `.fingerprint` profile,
-so it trims nothing (fails safe: disk grows, nothing is wrongly deleted). A deletion tool
-should learn a new layout against a full real 1.100 tree, so teach it right after the bump,
-before disk pressure matters. Item 6 done: the tripwire now lists every config site (CMakeLists,
+`trim.rs` waited for a full real 1.100 tree and learned the layout from the trial's: 7,737 units,
+every dependency reference resolved, no unit in use planned (2026-12-25). Item 6 done: the tripwire now lists every config site (CMakeLists,
 61 builtin-triple `build.rs`, gcc.cmake, `.cargo/config.toml` and the listed tool sources).
 Item 5 needs builds, so it waits for the hold to lift.
 
@@ -154,10 +180,6 @@ Item 5 needs builds, so it waits for the hold to lift.
   `ke-macros/src/lib.rs:612,1169` (stdcall ABI bug), `cnt-difftest/tests/diff.rs:1`
   (`#![no_builtins]`), `crt-portable-rust/src/lib.rs:23` (loop-idiom), and the
   `unnecessary_transmutes` postprocessors in the `*-sys` crates.
-- `stable-toolchain-plan.md` says 1.97 switched to v0 symbol mangling by default. **Not verified
-  here.** If it is true, `tools/flex_array_allowlist.txt` keys on legacy `_ZN…E` names and its
-  entries stop matching: they would surface as new findings (loud, not silent). Check it with
-  `scan_flex_array_panic` on the first green 1.100 build.
 - **Ride along: `[profile.dev] incremental = false`** in `sdk/lib/rust/Cargo.toml`. Lanes'
   debug `cargo check` runs (`rustconv check`, island/prelude tools, hand-run cargo) leave ~11G
   of `incremental/` per triple in each worktree; one lane reached 58G of `<triple>/debug`
@@ -173,8 +195,8 @@ Item 5 needs builds, so it waits for the hold to lift.
    delta, in `vibeos-rust1100` after merging master. Fix the sites it finds on 1.92 where they are
    real bugs. Lints that are new in 1.100 cannot fire on 1.92, so record them for the bump commit.
 2. **i386 kernel retirement** (`x64-primary-plan.md`, roadmap §9; owner: `research`). The kernel was
-   deleted on 2026-12-24 (`cf86ca76914`); cut step 7 (§3b item 7) followed: no `-sse` flag anywhere, `cells/i386.jsonl`
-   regenerated, SSE2 code generation for i386 user mode.
+   deleted on 2026-12-24 (`cf86ca76914`); what is left is cut step 7, which is §3b item 7: no `-sse` flag anywhere, `cells/i386.jsonl` regenerated, i386 user-mode
+   green on the WoW64 ladder with SSE2 code generation.
 3. **The bump commit:** the `channel` line, plus whatever lint fixes item 5 queued, plus baseline
    updates justified one by one in the message. Rebuild `vibeos-rust1100` from current master
    rather than reviving `240188fe016`'s base.
@@ -195,15 +217,24 @@ Item 5 needs builds, so it waits for the hold to lift.
 
 - `./vibeos-cli check` with 0 NEW findings, and `./vibeos-cli check-tooling` green: the tripwire
   test is replaced, not skipped.
-- FULL `./vibeos-cli gate` on all three arches, **×3**, on a clean tree, from `--clean` builds
-  (incremental output from 1.92 must not mask anything), including the WoW64 ladder on amd64 and
-  arm64.
-- Between the first and the second of those gates (lint-rs, 2026-12-24), one whole build from the
+- FULL `./vibeos-cli gate` on all three arches, **twice**, on a clean tree, including the WoW64
+  ladder on amd64 and arm64: the first with cold builds (incremental output from 1.92 must not mask
+  anything), the second with `--clean` builds from the cell cache. It was three until 2026-12-26
+  (control-plane). In place of the third, every arch needs a clean comparison of two builds
+  (`--artifact-store-verify`, and all linked images by SHA-256) before the bump lands. amd64
+  (`20261226-102837-fUj0NN`), i386 (`20261226-151749-O02qSG`) and arm64 (`20261226-172906-J0uj7j`,
+  against the fill `20261226-164740-8fN6ze`) each have one with 0 differences.
+- Before the first gate, amd64 and arm64 boot with 1.100 on the final commit, arm64 with the WoW64
+  lanes as well. A comparison of two builds shows that they are the same, not that they work: arm64's
+  was clean, and its images stopped at winlogon's first user callback (`20261226-181244-rLhEMi`). The
+  32-bit ladder then found a moved gdi32 (`20261226-203405-hZIgfa`).
+- Between the two gates (lint-rs, 2026-12-24), one whole build from the
   cache per arch, with the cell cache on, at the gate's commit and with 200G free:
   `./vibeos-cli build --arch <a> --clean`, then `./vibeos-cli check --strict --scope arch --arch <a>`.
   Expected: nearly every cell a `cell-cache: hit`, and `scan_import_shadows` green without a
   "JUDGED ONLY N of M cells" line; that rule can judge a restored cell only if its last real link
-  recorded what it needs, and the first gate links every cell. Until it has passed, the first gate
+  recorded what it needs, and a cold build with the final commit's toolchain linked every cell
+  (`grep -c 'without link facts'` in its full.log is 0). Until this test has passed, the first gate
   starts from build dirs that didn't exist before, not from `--clean`. Needs lint-rs's
   `shadows-from-cache` on master; a run with that line goes to lint-rs.
 - The miscompile battery (`rust-toolchain.toml`'s own condition): `scan_ud2`, `scan_captures`,

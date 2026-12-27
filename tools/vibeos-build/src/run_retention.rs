@@ -11,12 +11,19 @@
 //! - it is the newest run of its command+arch, whatever its age (the "latest" a lane reads);
 //! - it carries a `.pin` file;
 //! - its summary.json is `incomplete` and names a pid that is still alive (a running command);
-//! - a KEPT run's summary.json names it (a gate keeps the child runs it reports).
+//! - a KEPT run's summary.json names it (a gate keeps the child runs it reports);
+//! - a text file under one of the caller's `named_in` folders names it, or a run inside it (a
+//!   gate's smoke): the docs, the roadmap, and the lanes' notes in `~/vibeos-rust-staging`;
+//! - it was asked to keep its disks (`--keep-disk`) and is younger than `KEPT_DISK_DAYS`.
 //!
-//! A kept install-smoke run that passed still loses its disk images after `IMAGE_HOURS`: two
-//! disks and a CD copy, about 1.3 GB, against a few MB for its logs and pages (58 GB of the
-//! 123 under the root, 2026-12-23). The run itself drops them when it passes
-//! (`cli_front.rs install_smoke`); this is for runs from before that.
+//! A kept smoke, install-smoke or gate that passed still loses its disk images after
+//! `IMAGE_HOURS`; logs, pages and summary stay. 659 such smokes held 20.7 GB, most of it whole
+//! copies of the CD (2026-12-26), and nobody booted from another run's image. What did not
+//! pass keeps everything, also inside a gate that did. An install drops its disks as it passes
+//! (`cli_front.rs install_smoke`).
+//!
+//! `--runs` also takes what else our tools leave in /tmp (`scraps`): the outputs of single
+//! commands that ran outside a run, and temp folders of our tests that nobody uses any more.
 //!
 //! The Python facade (`tests/qemu/cli/prune.py`) prints the plan and deletes.
 use crate::Result;
@@ -28,10 +35,31 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub const DEFAULT_MAX_AGE_DAYS: f64 = 3.0;
-/// How long a passed install keeps the disk images it was not asked to keep.
-pub const IMAGE_HOURS: f64 = 12.0;
+/// How long a passed run keeps the disk images it was not asked to keep.
+pub const IMAGE_HOURS: f64 = 24.0;
+/// A finished build's request records are packed into one file after this.
+pub const RECORD_HOURS: f64 = 24.0;
+/// How long a run keeps the disks somebody asked it to keep, and itself with them.
+pub const KEPT_DISK_DAYS: f64 = 14.0;
 /// What a run that lost its images says, in its output and its summary.json.
 pub const IMAGES_REMOVED: &str = "disk images removed because the run passed; --keep-disk keeps them";
+
+/// How long the output of a command outside a run stays when the command failed.
+pub const FAILED_COMMAND_DAYS: f64 = 14.0;
+/// How long a test's temp folder stays. A test that still runs also shows in /proc.
+pub const TEST_TEMP_DAYS: f64 = 1.0;
+/// A log of commands outside a run is set aside at this size; the one before it goes.
+pub const COMMAND_LOG_BYTES: u64 = 64 << 20;
+/// The temp folders of our own tests and VMs, by the name each is made with (`prefix`,
+/// `temp_dir().join`). Nothing with a general name like `tmp.*`: it may be anybody's.
+const TEST_TEMPS: &[&str] = &[
+    "guidlib-test-",
+    "module-facts-",
+    "pytest-tooling-",
+    "vibeos-binary-",
+    "vibeos-verdict-",
+    "vibeos-vm-",
+];
 
 fn run_name() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
@@ -47,7 +75,11 @@ pub struct Run {
     pub newest_mtime: f64,
     pub size: u64,
     pub pinned: bool,
+    /// Its id stands in the docs or in a lane's notes.
+    pub named: bool,
     pub live: bool,
+    /// `--keep-disk`.
+    pub keep_disk: bool,
     pub summary: String,
 }
 
@@ -97,10 +129,79 @@ pub fn install_images(run: &Path) -> Vec<(PathBuf, u64)> {
     found
 }
 
-/// Remove a run's disk images: the bytes freed and what could not be removed.
+fn summary_of(run: &Path) -> Option<Value> {
+    serde_json::from_str(&fs::read_to_string(run.join("summary.json")).ok()?).ok()
+}
+fn passed(summary: &Value) -> bool {
+    summary["incomplete"] != true && matches!(summary["verdict"].as_str(), Some("OK" | "WARN"))
+}
+/// Every disk image of a passed run. A run inside it that did not pass, or is pinned, keeps
+/// its own. Links are never followed.
+pub fn run_images(run: &Path) -> Vec<(PathBuf, u64)> {
+    fn walk(dir: &Path, found: &mut Vec<(PathBuf, u64)>) {
+        for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let (path, Ok(m)) = (e.path(), e.metadata()) else { continue };
+            let kind = path.extension().and_then(|x| x.to_str());
+            if m.is_dir() {
+                let run = path.join("summary.json").exists() || run_name().is_match(&e.file_name().to_string_lossy());
+                if !run || (!path.join(".pin").exists() && summary_of(&path).is_some_and(|v| passed(&v))) {
+                    walk(&path, found);
+                }
+            } else if m.is_file() && matches!(kind, Some("iso" | "img" | "qcow2" | "raw" | "vhd" | "vhdx")) {
+                found.push((path, std::os::unix::fs::MetadataExt::blocks(&m) * 512));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    if real_dir(run).is_some() {
+        walk(run, &mut found);
+    }
+    found.sort();
+    found
+}
+/// The folders of request records of builds that have ended, in this run or in a gate's lanes.
+fn record_dirs(run: &Path) -> Vec<(PathBuf, u64)> {
+    fn walk(dir: &Path, depth: u32, found: &mut Vec<(PathBuf, u64)>) {
+        for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = e.path();
+            if real_dir(&path).is_none() {
+                continue;
+            }
+            if dir.file_name().is_some_and(|n| n == "artifact-supervisor") {
+                let records = path.join("activity");
+                let ended = summary_of(&path).is_some_and(|v| v["finished_ns"].is_number());
+                if ended && real_dir(&records).is_some() {
+                    // In blocks: most of these files are far smaller than what they take.
+                    let files = fs::read_dir(&records).into_iter().flatten().flatten();
+                    let size = files.filter_map(|e| e.metadata().ok()).map(|m| std::os::unix::fs::MetadataExt::blocks(&m) * 512).sum();
+                    found.push((records, size));
+                }
+            } else if depth > 0 {
+                walk(&path, depth - 1, found);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(run, 3, &mut found);
+    found.sort();
+    found
+}
+/// The names of the runs inside a gate's folder.
+fn runs_inside(gate: &Path) -> Vec<String> {
+    let dirs = |p: &Path| fs::read_dir(p).into_iter().flatten().flatten().filter(|e| real_dir(&e.path()).is_some());
+    dirs(gate).flat_map(|step| dirs(&step.path()).collect::<Vec<_>>())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| run_name().is_match(n))
+        .collect()
+}
+
+/// Remove an install's disk images: the bytes freed and what could not be removed.
 pub fn remove_install_images(run: &Path) -> (u64, Vec<String>) {
+    remove(install_images(run))
+}
+fn remove(images: Vec<(PathBuf, u64)>) -> (u64, Vec<String>) {
     let (mut freed, mut failures) = (0, Vec::new());
-    for (image, size) in install_images(run) {
+    for (image, size) in images {
         match fs::remove_file(&image) {
             Ok(()) => freed += size,
             Err(e) => failures.push(format!("{}: {e}", image.display())),
@@ -109,15 +210,15 @@ pub fn remove_install_images(run: &Path) -> (u64, Vec<String>) {
     (freed, failures)
 }
 
-/// `remove_install_images` for a finished run: its summary.json says so. The dates stay as they
+/// Remove the images of a finished run; its summary.json says so. The dates stay as they
 /// were, or the run would count as recent again and outlive its window.
-pub fn retire_install_images(run: &Path) -> (u64, Vec<String>) {
-    let (freed, mut failures) = remove_install_images(run);
+pub fn retire_images(run: &Path) -> (u64, Vec<String>) {
+    let (freed, mut failures) = remove(run_images(run));
     let summary = run.join("summary.json");
     let note = || -> std::io::Result<()> {
         let dates = [fs::metadata(&summary)?.modified()?, fs::metadata(run)?.modified()?];
         let mut v: Value = serde_json::from_str(&fs::read_to_string(&summary)?)?;
-        v["install_images"] = json!(IMAGES_REMOVED);
+        v["images"] = json!(IMAGES_REMOVED);
         let tmp = run.join("summary.json.tmp");
         fs::write(&tmp, serde_json::to_string_pretty(&v)? + "\n")?;
         fs::rename(&tmp, &summary)?;
@@ -132,16 +233,16 @@ pub fn retire_install_images(run: &Path) -> (u64, Vec<String>) {
     (freed, failures)
 }
 
-/// Whether a kept run is a passed install that nobody asked to keep the disks of.
+/// Whether a kept run passed and is past the time its images stay.
 fn images_expired(r: &Run, now: f64) -> bool {
     let v: Value = serde_json::from_str(&r.summary).unwrap_or(Value::Null);
-    r.key.starts_with("install-smoke-")
+    let hours = if v["keep_disk"] == true { KEPT_DISK_DAYS * 24.0 } else { IMAGE_HOURS };
+    ["smoke-", "install-smoke-", "gate-"].iter().any(|k| r.key.starts_with(k))
         && !r.live
         && !r.pinned
-        && v["incomplete"] != true
-        && v["verdict"] == "OK"
-        && v["keep_disk"] != true
-        && now - r.newest_mtime >= IMAGE_HOURS * 3600.0
+        && !r.named
+        && passed(&v)
+        && now - r.newest_mtime >= hours * 3600.0
 }
 
 fn pid_alive(proc_root: &Path, pid: u64) -> bool {
@@ -180,16 +281,24 @@ pub fn scan(root: &Path, proc_root: &Path) -> Vec<Run> {
             && v["pid"].as_u64().is_some_and(|p| pid_alive(proc_root, p));
         runs.push(Run {
             pinned: path.join(".pin").exists(),
-            size: tree_size(&path),
+            named: false,
+            size: 0,
             key: c[2].to_string(),
             stamp: c[1].to_string(),
             newest_mtime: newest,
             path,
             live,
+            keep_disk: v["keep_disk"] == true,
             summary,
         });
     }
     runs.sort_by(|a, b| a.path.cmp(&b.path));
+    let share = runs.len().div_ceil(8).max(1);
+    std::thread::scope(|s| {
+        for part in runs.chunks_mut(share) {
+            s.spawn(|| part.iter_mut().for_each(|r| r.size = tree_size(&r.path)));
+        }
+    });
     runs
 }
 
@@ -217,6 +326,10 @@ pub fn decide(runs: &[Run], now: f64, max_age_days: f64) -> Vec<(&Run, Option<&'
                 Some("newest of its command")
             } else if r.newest_mtime >= cutoff {
                 Some("recent")
+            } else if r.named {
+                Some("named in the docs or a lane's notes")
+            } else if r.keep_disk && now - r.newest_mtime < KEPT_DISK_DAYS * 86400.0 {
+                Some("asked to keep its disks")
             } else {
                 None
             }
@@ -241,6 +354,233 @@ pub fn decide(runs: &[Run], now: f64, max_age_days: f64) -> Vec<(&Run, Option<&'
     runs.iter().zip(reason).collect()
 }
 
+/// What a text can name: a run by its time and random part, a command's output, a test folder.
+fn a_name() -> &'static regex::bytes::Regex {
+    static RE: OnceLock<regex::bytes::Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        let scraps = format!(r"(?:cmd-|{})[A-Za-z0-9._()-]+", TEST_TEMPS.join("|"));
+        regex::bytes::Regex::new(&format!(r"[0-9]{{8}}-[0-9]{{6}}-[A-Za-z0-9_]{{6}}|{scraps}")).unwrap()
+    })
+}
+fn names_in(text: &[u8]) -> impl Iterator<Item = String> + '_ {
+    a_name().find_iter(text).map(|m| {
+        // The dot that ends a sentence is no part of the name.
+        String::from_utf8_lossy(m.as_bytes()).trim_end_matches('.').to_owned()
+    })
+}
+/// The command outputs and test folders that the runs which stay name.
+fn named_by(kept: &[&Run]) -> BTreeSet<String> {
+    kept.iter().flat_map(|r| names_in(r.summary.as_bytes())).collect()
+}
+/// Every text file under `dir`. Build folders and the answers of paid translations name no run.
+fn texts(dir: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    let entries = match fs::read_dir(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for e in entries {
+        let e = e?;
+        let kind = e.file_type()?;
+        let name = e.file_name().to_string_lossy().into_owned();
+        if kind.is_file() {
+            found.push(e.path());
+        } else if kind.is_dir() && !name.starts_with("target") && name != ".git" && name != ".responses" {
+            texts(&e.path(), found)?;
+        }
+    }
+    Ok(())
+}
+/// What the text files under `dirs` name. A file that cannot be read is an error: what it
+/// names would be deleted.
+fn named_in(dirs: &[PathBuf]) -> std::io::Result<BTreeSet<String>> {
+    let mut files = Vec::new();
+    for dir in dirs {
+        texts(dir, &mut files)?;
+    }
+    let read = |path: &PathBuf, found: &mut BTreeSet<String>| -> std::io::Result<()> {
+        use std::io::Read;
+        const OVERLAP: usize = 256; // longer than any name
+        let mut file = match fs::File::open(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            file => file?,
+        };
+        let mut text = Vec::new();
+        for first in std::iter::once(true).chain(std::iter::repeat(false)) {
+            let read = file.by_ref().take(4 << 20).read_to_end(&mut text)?;
+            if read == 0 || (first && text.iter().take(8192).any(|b| *b == 0)) {
+                break;
+            }
+            found.extend(names_in(&text));
+            text.drain(..text.len().saturating_sub(OVERLAP));
+        }
+        Ok(())
+    };
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        let workers: Vec<_> = (0..4)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut found = BTreeSet::new();
+                    while let Some(path) = files.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                        read(path, &mut found)
+                            .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
+                    }
+                    Ok::<_, std::io::Error>(found)
+                })
+            })
+            .collect();
+        let mut all = BTreeSet::new();
+        for w in workers {
+            all.extend(w.join().expect("a reader panicked")?);
+        }
+        Ok(all)
+    })
+}
+fn real_dir(p: &Path) -> Option<fs::Metadata> {
+    fs::symlink_metadata(p).ok().filter(|m| m.is_dir())
+}
+
+/// Outputs of single commands under `<root>/gate-commands` that may go: 3 days old when the
+/// command passed, 14 when it failed, timed out or left no word. One that a kept run names stays.
+fn old_commands(
+    root: &Path,
+    now: f64,
+    days: f64,
+    asked: &BTreeSet<String>,
+) -> Vec<(PathBuf, u64)> {
+    let dir = root.join("gate-commands/commands");
+    if real_dir(&root.join("gate-commands")).is_none() || real_dir(&dir).is_none() {
+        return Vec::new();
+    }
+    // `exit.json` says how the command ended, but not that it was stopped; the log does.
+    let mut failed = BTreeSet::new();
+    for log in ["commands.previous.jsonl", "commands.jsonl"] {
+        let text = fs::read_to_string(root.join("gate-commands").join(log)).unwrap_or_default();
+        for v in text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
+            let sub = v["stdout_path"].as_str().and_then(|p| Path::new(p).parent()?.file_name());
+            if let Some(sub) = sub.filter(|_| v["exit"] != 0 || v["timed_out"] == true) {
+                failed.insert(sub.to_owned());
+            }
+        }
+    }
+    let mut old = Vec::new();
+    for e in fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let (path, name) = (e.path(), e.file_name());
+        let shown = name.to_string_lossy();
+        let Some(meta) = real_dir(&path).filter(|_| shown.starts_with("cmd-")) else {
+            continue;
+        };
+        let exit = fs::read_to_string(path.join("exit.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+        let passed = exit.is_some_and(|v| v["exit_code"] == 0) && !failed.contains(&name);
+        let limit = if passed { days } else { days.max(FAILED_COMMAND_DAYS) };
+        let inside = fs::read_dir(&path).into_iter().flatten().flatten();
+        let newest = inside
+            .filter_map(|f| fs::symlink_metadata(f.path()).ok())
+            .fold(mtime(&meta), |a, m| a.max(mtime(&m)));
+        let asked = asked.contains(shown.as_ref()) || path.join(".pin").exists();
+        if now - newest >= limit * 86400.0 && !asked {
+            old.push((path.clone(), tree_size(&path)));
+        }
+    }
+    old.sort();
+    old
+}
+
+/// Every path a process of ours stands in, has open or was started with. None if /proc cannot
+/// be read: then nothing is known to be unused.
+fn in_use(proc_root: &Path) -> Option<BTreeSet<PathBuf>> {
+    let mut used = BTreeSet::new();
+    let mut read = false;
+    for e in fs::read_dir(proc_root).ok()?.flatten() {
+        if e.file_name().to_string_lossy().parse::<u32>().is_err() {
+            continue;
+        }
+        let p = e.path();
+        read |= p.join("cmdline").exists();
+        used.extend(["cwd", "root"].iter().filter_map(|l| fs::read_link(p.join(l)).ok()));
+        for fd in fs::read_dir(p.join("fd")).into_iter().flatten().flatten() {
+            used.extend(fs::read_link(fd.path()).ok());
+        }
+        // Arguments name a folder in many ways (`--basetemp=/tmp/x/run`): from its first slash.
+        for raw in ["cmdline", "environ"].iter().filter_map(|f| fs::read(p.join(f)).ok()) {
+            for word in raw.split(|b| *b == 0) {
+                let word = String::from_utf8_lossy(word);
+                for part in word.split([':', ',', '=', ' ', '\'', '"']).filter(|w| w.starts_with('/')) {
+                    used.insert(PathBuf::from(part));
+                }
+            }
+        }
+    }
+    read.then_some(used)
+}
+
+/// Temp folders of our tests that may go: ours, a day old and in no process's use.
+fn test_temps(
+    tmp: &Path,
+    proc_root: &Path,
+    uid: u32,
+    now: f64,
+    asked: &BTreeSet<String>,
+) -> Vec<(PathBuf, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let mut old: Vec<PathBuf> = Vec::new();
+    for e in fs::read_dir(tmp).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !TEST_TEMPS.iter().any(|t| name.starts_with(t))
+            || asked.contains(&name)
+            || e.path().join(".pin").exists()
+        {
+            continue;
+        }
+        let limit = TEST_TEMP_DAYS * 86400.0;
+        if real_dir(&e.path()).is_some_and(|m| m.uid() == uid && now - mtime(&m) >= limit) {
+            old.push(e.path());
+        }
+    }
+    let Some(used) = in_use(proc_root).filter(|_| !old.is_empty()) else {
+        return Vec::new();
+    };
+    // Paths order by their parts, so `dir` and what is below it come first from `dir` on.
+    old.retain(|dir| !used.range(dir.clone()..).next().is_some_and(|p| p.starts_with(dir)));
+    old.sort();
+    old.into_iter()
+        .map(|p| {
+            let size = tree_size(&p);
+            (p, size)
+        })
+        .collect()
+}
+
+/// The logs of commands outside a run that have grown past `COMMAND_LOG_BYTES`.
+fn big_command_logs(root: &Path) -> Vec<(PathBuf, u64)> {
+    ["commands.jsonl", "full.log"]
+        .iter()
+        .filter_map(|n| {
+            let p = root.join("gate-commands").join(n);
+            let m = fs::symlink_metadata(&p).ok()?;
+            (m.is_file() && m.len() > COMMAND_LOG_BYTES).then_some((p, m.len()))
+        })
+        .collect()
+}
+/// Set such a log aside as `<name>.previous.<ext>`, under the lock its writers append with.
+/// The bytes freed: the previous one's.
+pub fn rotate_command_log(log: &Path) -> std::io::Result<u64> {
+    use std::os::fd::AsRawFd;
+    let lock = fs::File::options().create(true).append(true).open(log.with_file_name("report.lock"))?;
+    // SAFETY: an flock on a descriptor this function holds.
+    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let (stem, ext) = (log.file_stem().unwrap_or_default(), log.extension().unwrap_or_default());
+    let previous =
+        log.with_file_name(format!("{}.previous.{}", stem.to_string_lossy(), ext.to_string_lossy()));
+    let freed = fs::symlink_metadata(&previous).map_or(0, |m| m.len());
+    fs::rename(log, previous)?;
+    Ok(freed)
+}
+
 pub fn dispatch_plan(a: &Value) -> Result<Value> {
     let root = PathBuf::from(a["root"].as_str().unwrap_or("/tmp/vibeos-cli"));
     let proc_root = PathBuf::from(a["proc_root"].as_str().unwrap_or("/proc"));
@@ -260,18 +600,35 @@ pub fn dispatch_plan(a: &Value) -> Result<Value> {
             "--max-age-days must be at least 1",
         ));
     }
-    let runs = scan(&root, &proc_root);
+    let dirs: Vec<PathBuf> = serde_json::from_value(a["named_in"].clone())
+        .map_err(|_| crate::Error::classified("budget", "named_in must list the folders whose notes keep runs"))?;
+    let named = named_in(&dirs)
+        .map_err(|e| crate::Error::classified("budget", format!("cannot read what names a run: {e}")))?;
+    let mut runs = scan(&root, &proc_root);
+    for r in &mut runs {
+        let name = r.path.file_name().unwrap_or_default().to_string_lossy();
+        // `<date>-<time>-<random>`, as `run_name` has it.
+        let named = |name: &str| name.get(..22).is_some_and(|id| named.contains(id));
+        r.named = named(&name) || (r.key.starts_with("gate-") && runs_inside(&r.path).iter().any(|n| named(n)));
+    }
     let mut kept: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
     let mut delete = Vec::new();
     let mut images = Vec::new();
+    let mut records = Vec::new();
+    let mut staying = Vec::new();
     for (r, why) in decide(&runs, now, days) {
         match why {
             Some(w) => {
+                staying.push(r);
                 if images_expired(r, now) {
-                    let size: u64 = install_images(&r.path).iter().map(|x| x.1).sum();
+                    let size: u64 = run_images(&r.path).iter().map(|x| x.1).sum();
                     if size > 0 {
                         images.push(json!([r.path, size]));
                     }
+                }
+                // Packing loses nothing, so runs that a note names are packed too.
+                if a["scraps"] == true && !r.live && !r.pinned && now - r.newest_mtime >= RECORD_HOURS * 3600.0 {
+                    records.extend(record_dirs(&r.path).into_iter().map(|(p, size)| json!([p, size])));
                 }
                 let k = kept.entry(w).or_default();
                 k.0 += 1;
@@ -280,12 +637,35 @@ pub fn dispatch_plan(a: &Value) -> Result<Value> {
             None => delete.push(json!([r.path, r.size])),
         }
     }
-    Ok(json!({
+    // Somebody may boot from one all the same: no images go from a run that a process names,
+    // nor any where /proc says nothing.
+    if !images.is_empty() {
+        let used = in_use(&proc_root);
+        images.retain(|x| {
+            let run = PathBuf::from(x[0].as_str().unwrap_or_default());
+            used.as_ref().is_some_and(|u| !u.range(run.clone()..).next().is_some_and(|p| p.starts_with(&run)))
+        });
+    }
+    let tmp = a["tmp"].as_str().map_or_else(std::env::temp_dir, PathBuf::from);
+    let asked = named_by(&staying);
+    // SAFETY: no arguments, cannot fail.
+    let uid = unsafe { libc::getuid() };
+    let mut plan = json!({
         "delete": delete,
         "images": images,
         "kept": kept.iter().map(|(w, (n, sz))| json!([w, n, sz])).collect::<Vec<_>>(),
         "max_age_days": days,
-    }))
+    });
+    // Asked for by `prune --runs` alone: a budget run and the Python door take runs only.
+    if a["scraps"] == true {
+        plan["records"] = json!(records);
+        plan["commands"] = json!(old_commands(&root, now, days, &asked.union(&named).cloned().collect()));
+        // Not `named`: a listing of /tmp among the notes would keep every one of them.
+        plan["temps"] = json!(test_temps(&tmp, &proc_root, uid, now, &asked));
+        plan["tmp"] = json!(tmp);
+        plan["logs"] = json!(big_command_logs(&root));
+    }
+    Ok(plan)
 }
 
 #[cfg(test)]
@@ -301,7 +681,9 @@ mod tests {
             newest_mtime: 100.0 * 86400.0 - age_days * 86400.0,
             size: 1,
             pinned: false,
+            named: false,
             live: false,
+            keep_disk: summary.contains("keep_disk"),
             summary: summary.into(),
         }
     }
@@ -396,45 +778,241 @@ mod tests {
     }
 
     #[test]
-    fn a_passed_install_loses_its_images_after_the_window_and_nothing_else() {
+    fn command_outputs_go_after_three_days_and_failed_ones_after_fourteen() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("gate-commands/commands");
+        let now = crate::trim::now();
+        let old = |p: &Path, days: f64| {
+            let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(now - days * 86400.0);
+            fs::File::open(p).unwrap().set_modified(at).unwrap();
+        };
+        let make = |name: &str, exit: &str, days: f64| {
+            let p = dir.join(name);
+            fs::create_dir_all(&p).unwrap();
+            fs::write(p.join("exit.json"), exit).unwrap();
+            old(&p.join("exit.json"), days);
+            old(&p, days);
+            p
+        };
+        let ok = r#"{"exit_code":0}"#;
+        let gone = make("cmd-passed", ok, 3.1);
+        make("cmd-recent", ok, 2.9);
+        make("cmd-failed", r#"{"exit_code":127}"#, 13.0);
+        let failed = make("cmd-failold", r#"{"exit_code":1}"#, 14.1);
+        make("cmd-silent", "", 13.0);
+        make("cmd-stopped", ok, 13.0);
+        make("cmd-named", ok, 20.0);
+        let pinned = make("cmd-pinned", ok, 20.0);
+        fs::write(pinned.join(".pin"), "").unwrap();
+        old(&pinned.join(".pin"), 20.0);
+        old(&pinned, 20.0);
+        let written = make("cmd-written", ok, 20.0);
+        fs::write(written.join("stdout.log"), "just now").unwrap();
+        old(&written, 20.0);
+        make("other", ok, 20.0);
+        let elsewhere = t.path().join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, dir.join("cmd-link")).unwrap();
+        let row = json!({"stdout_path":dir.join("cmd-stopped/stdout.log"),"exit":0,"timed_out":true});
+        fs::write(t.path().join("gate-commands/commands.jsonl"), format!("{row}\nnot json\n")).unwrap();
+        let kept = run("20261220-101010-abcdef-smoke-amd64", 0.0, "see gate-commands/commands/cmd-named/stdout.log");
+        let asked = named_by(&[&kept]);
+        let plan = old_commands(t.path(), now, 3.0, &asked);
+        assert_eq!(plan.into_iter().map(|x| x.0).collect::<Vec<_>>(), [failed, gone]);
+    }
+    fn gone_paths(plan: &Value) -> Vec<String> {
+        plan["delete"].as_array().unwrap().iter().map(|x| x[0].as_str().unwrap().to_owned()).collect()
+    }
+    #[test]
+    fn disks_that_somebody_asked_for_stay_two_weeks() {
+        let names = ["20261201-100000-aaaaaa", "20261202-100000-bbbbbb", "20261203-100000-cccccc"].map(|n| format!("{n}-install-smoke-amd64-uefi"));
+        let runs = [run(&names[0], 15.0, r#""keep_disk""#), run(&names[1], 13.0, r#""keep_disk""#), run(&names[2], 5.0, "")];
+        let why: Vec<_> = kept(&runs).into_iter().map(|x| x.1).collect();
+        assert_eq!(why, [None, Some("asked to keep its disks"), Some("newest of its command")]);
+    }
+    #[test]
+    fn a_run_that_a_note_names_stays_with_its_images() {
+        let t = tempfile::tempdir().unwrap();
+        let (root, notes) = (t.path().join("runs"), t.path().join("notes"));
+        fs::create_dir_all(notes.join("lane/target-x")).unwrap();
+        fs::create_dir_all(notes.join(".responses")).unwrap();
+        let ids = ["aaaaaa", "bbbbbb", "cccccc", "dddddd", "eeeeee", "ffffff"].map(|r| format!("20261101-100000-{r}"));
+        for id in &ids {
+            let run = root.join(format!("{id}-install-smoke-amd64-uefi"));
+            fs::create_dir_all(run.join("pytest/install0")).unwrap();
+            fs::write(run.join("pytest/install0/finished.qcow2"), "disk").unwrap();
+            fs::write(run.join("summary.json"), r#"{"verdict":"OK"}"#).unwrap();
+        }
+        fs::write(notes.join("lane/plan.md"), format!("See `{}`.", ids[0])).unwrap();
+        // Across the border between two reads.
+        let mut long = vec![b'.'; (4 << 20) - 10];
+        long.extend(ids[1].as_bytes());
+        fs::write(notes.join("lane/long.log"), long).unwrap();
+        fs::write(notes.join("lane/program"), format!("\0{}", ids[2])).unwrap();
+        fs::write(notes.join("lane/target-x/log"), &ids[3]).unwrap();
+        fs::write(notes.join(".responses/answer.json"), &ids[4]).unwrap();
+        let plan = |dirs: Value| {
+            let at = crate::trim::now() + 5.0 * 86400.0;
+            dispatch_plan(&json!({"root":root,"now":at,"named_in":dirs}))
+        };
+        let gone = |p: &Value, what: &str| p[what].as_array().unwrap().iter()
+            .map(|x| x[0].as_str().unwrap().split("100000-").nth(1).unwrap()[..6].to_owned()).collect::<Vec<_>>();
+        let p = plan(json!([notes, t.path().join("not there")])).unwrap();
+        assert_eq!(gone(&p, "delete"), ["cccccc", "dddddd", "eeeeee"]);
+        assert_eq!(gone(&p, "images"), ["ffffff"], "the newest stays, but nobody named it");
+        let why: Vec<_> = p["kept"].as_array().unwrap().iter().map(|k| (k[0].as_str().unwrap(), &k[1])).collect();
+        assert_eq!(why, [("named in the docs or a lane's notes", &json!(2)), ("newest of its command", &json!(1))]);
+        // A note keeps a command's output too, but a listing of /tmp keeps no test folder.
+        let tmp = t.path().join("tmp");
+        for dir in [root.join("gate-commands/commands/cmd-noted"), tmp.join("vibeos-vm-listed")] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        fs::write(notes.join("lane/ls.txt"), "See cmd-noted. And vibeos-vm-listed").unwrap();
+        let at = crate::trim::now() + 30.0 * 86400.0;
+        let p = dispatch_plan(&json!({"root":root,"now":at,"named_in":[notes],"scraps":true,"tmp":tmp})).unwrap();
+        assert_eq!(p["commands"], json!([]));
+        assert_eq!(p["temps"][0][0], json!(tmp.join("vibeos-vm-listed")));
+        // A note about a gate's smoke keeps the gate.
+        for gate in ["20261102-100000-gate01", "20261102-100000-gate02", "20261103-100000-gate03"] {
+            fs::create_dir_all(root.join(format!("{gate}-gate-all/smoke-amd64-a1/{gate}-smoke-amd64").replacen("/20261102-1", "/20261102-2", 1))).unwrap();
+        }
+        fs::write(notes.join("lane/gate.md"), "20261102-200000-gate01").unwrap();
+        let p = plan(json!([notes])).unwrap();
+        assert!(gone_paths(&p).iter().any(|d| d.contains("gate02")) && !gone_paths(&p).iter().any(|d| d.contains("gate01")));
+        assert!(plan(Value::Null).is_err(), "a caller must say where the notes are");
+        // Not a folder: what it names is unknown.
+        assert!(plan(json!([notes.join("lane/plan.md")])).is_err());
+    }
+    #[test]
+    fn only_our_own_unused_test_folders_go() {
+        let t = tempfile::tempdir().unwrap();
+        let (tmp, proc_root) = (t.path().join("tmp"), t.path().join("proc"));
+        let now = crate::trim::now() + 2.0 * 86400.0; // Everything here is two days old then.
+        let make = |name: &str| {
+            fs::create_dir_all(tmp.join(name).join("run")).unwrap();
+            tmp.join(name)
+        };
+        // SAFETY: no arguments, cannot fail.
+        let me = unsafe { libc::getuid() };
+        let gone = make("pytest-tooling-old");
+        let tool = make("vibeos-binary-7-1-tool");
+        let first = make("guidlib-test-9-a");
+        make("guidlib-test-9-a-dup");
+        for name in [
+            "vibeos-binary-7-1", "pytest-tooling-cwd", "pytest-tooling-open", "pytest-tooling-argument",
+            "vibeos-vm-named", "tmp.AbCdEf", ".tmpAbCdEf", "claude-1000",
+        ] {
+            make(name);
+        }
+        fs::write(make("vibeos-vm-pin").join(".pin"), "").unwrap();
+        std::os::unix::fs::symlink(make("target"), tmp.join("vibeos-vm-link")).unwrap();
+        let p = proc_root.join("42");
+        fs::create_dir_all(p.join("fd")).unwrap();
+        std::os::unix::fs::symlink(tmp.join("pytest-tooling-cwd/run"), p.join("cwd")).unwrap();
+        std::os::unix::fs::symlink(tmp.join("pytest-tooling-open/run/log"), p.join("fd/3")).unwrap();
+        let arguments = format!("python\0--basetemp={}/run\0", tmp.join("pytest-tooling-argument").display());
+        fs::write(p.join("cmdline"), arguments).unwrap();
+        let tools = format!(
+            "TOOLS={}:/bin\0A={}\0",
+            tmp.join("vibeos-binary-7-1").display(),
+            tmp.join("guidlib-test-9-a-dup/x").display()
+        );
+        fs::write(p.join("environ"), tools).unwrap();
+        let asked = named_by(&[&run("20261220-101010-abcdef-smoke-amd64", 0.0, "sockets in /tmp/vibeos-vm-named/qmp.sock")]);
+        let plan = |uid, now| -> Vec<PathBuf> {
+            test_temps(&tmp, &proc_root, uid, now, &asked).into_iter().map(|x| x.0).collect()
+        };
+        assert_eq!(plan(me, now), [first, gone, tool]);
+        assert!(plan(me + 1, now).is_empty(), "another user's");
+        assert!(plan(me, now - 1.5 * 86400.0).is_empty(), "half a day old");
+        fs::remove_dir_all(&p).unwrap();
+        assert!(plan(me, now).is_empty(), "/proc says nothing about anybody");
+    }
+    #[test]
+    fn a_full_command_log_is_set_aside_and_the_one_before_goes() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("gate-commands");
+        fs::create_dir(&dir).unwrap();
+        let log = dir.join("commands.jsonl");
+        fs::write(&log, "new").unwrap();
+        assert!(big_command_logs(t.path()).is_empty());
+        fs::write(dir.join("commands.previous.jsonl"), "older").unwrap();
+        fs::File::options().write(true).open(&log).unwrap().set_len(COMMAND_LOG_BYTES + 1).unwrap();
+        assert_eq!(big_command_logs(t.path()), [(log.clone(), COMMAND_LOG_BYTES + 1)]);
+        assert_eq!(rotate_command_log(&log).unwrap(), 5);
+        assert!(!log.exists());
+        assert_eq!(fs::metadata(dir.join("commands.previous.jsonl")).unwrap().len(), COMMAND_LOG_BYTES + 1);
+    }
+    #[test]
+    fn a_passed_run_loses_its_images_after_the_window_and_nothing_else() {
         let t = tempfile::tempdir().unwrap();
         let outside = t.path().join("outside.iso");
         fs::write(&outside, "mine").unwrap();
-        let make = |name: &str, summary: Value| {
-            let run = t.path().join("runs").join(name);
-            let inner = run.join("pytest/install0");
+        let fill = |run: &Path, inner: &str, summary: Value| {
+            let inner = run.join(inner);
             fs::create_dir_all(inner.join("pages")).unwrap();
-            for f in ["install.qcow2", "finished.qcow2", "bootcd-bus.iso", "serial.log", "pages/1.png"] {
+            for f in ["finished.qcow2", "nologon-livecd.iso", "serial.log", "pages/1.png"] {
                 fs::write(inner.join(f), "x".repeat(5000)).unwrap();
             }
             std::os::unix::fs::symlink(&outside, inner.join("linked.iso")).unwrap();
-            std::os::unix::fs::symlink(&inner, run.join("pytest/installcurrent")).unwrap();
+            std::os::unix::fs::symlink(&inner, run.join("current")).unwrap();
             fs::write(run.join("summary.json"), summary.to_string()).unwrap();
+        };
+        let make = |name: &str, summary: Value| {
+            let run = t.path().join("runs").join(name);
+            fill(&run, if name.contains("install") { "pytest/install0" } else { "boot0" }, summary);
             run
         };
         let passed = make("20261220-100000-aaaaaa-install-smoke-amd64-bios", json!({"verdict": "OK"}));
+        let warned = make("20261220-100001-bbbbbb-smoke-amd64", json!({"verdict": "WARN"}));
+        let gate = make("20261220-100002-cccccc-gate-amd64", json!({"verdict": "OK"}));
+        let inside = |step: &str, tag: &str, summary| {
+            let run = gate.join(step).join(format!("20261220-100003-{tag}-smoke-amd64"));
+            fill(&run, "boot0", summary);
+            run
+        };
+        let good = inside("smoke-amd64-a2", "inner1", json!({"verdict": "OK"}));
+        let red = inside("smoke-amd64-a1", "inner2", json!({"verdict": "FAIL"}));
+        let pin = inside("smoke-amd64-bios-a1", "inner3", json!({"verdict": "OK"}));
         for (name, summary) in [
-            ("20261220-100001-bbbbbb-install-smoke-amd64-bios", json!({"verdict": "FAIL"})),
-            ("20261220-100002-cccccc-install-smoke-amd64-bios", json!({"verdict": "OK", "keep_disk": true})),
-            ("20261220-100003-dddddd-install-smoke-amd64-bios", json!({"verdict": "RUNNING", "incomplete": true})),
-            ("20261220-100004-eeeeee-smoke-amd64", json!({"verdict": "OK"})),
+            ("20261220-100005-dddddd-install-smoke-arm64", json!({"verdict": "FAIL"})),
+            ("20261220-100006-eeeeee-smoke-i386", json!({"verdict": "RUNNING", "incomplete": true})),
+            ("20261220-100007-ffffff-checkpoint-capture", json!({"verdict": "OK"})),
         ] {
             make(name, summary);
         }
-        let pinned = make("20261220-100005-ffffff-install-smoke-amd64-bios", json!({"verdict": "OK"}));
-        fs::write(pinned.join(".pin"), "").unwrap();
-        let plan = |hours: f64| {
+        let asked = make("20261220-100008-gggggg-install-smoke-amd64-uefi", json!({"verdict": "OK", "keep_disk": true}));
+        let pinned = make("20261220-100009-hhhhhh-smoke-arm64", json!({"verdict": "OK"}));
+        for run in [&pinned, &pin] {
+            fs::write(run.join(".pin"), "").unwrap();
+        }
+        let proc_root = t.path().join("proc");
+        fs::create_dir_all(proc_root.join("42")).unwrap();
+        let command = |line: String| fs::write(proc_root.join("42/cmdline"), line).unwrap();
+        command("sh\0".into());
+        let runs = t.path().join("runs");
+        let plan = |hours: f64, proc_root: &Path| {
             let at = crate::trim::now() + hours * 3600.0;
-            dispatch_plan(&json!({"root": t.path().join("runs"), "now": at})).unwrap()
+            dispatch_plan(&json!({"named_in":[],"root":runs,"now":at,"proc_root":proc_root})).unwrap()
         };
-        assert_eq!(plan(11.0)["images"], json!([]));
-        let due = plan(13.0);
-        assert_eq!(due["delete"], json!([]));
-        assert_eq!(due["images"].as_array().unwrap().len(), 1);
-        assert_eq!(due["images"][0][0], json!(passed));
+        let due = |hours: f64| -> Vec<PathBuf> {
+            let p = plan(hours, &proc_root);
+            assert_eq!(p["delete"], json!([]));
+            p["images"].as_array().unwrap().iter().map(|x| PathBuf::from(x[0].as_str().unwrap())).collect()
+        };
+        assert!(due(23.0).is_empty());
+        assert_eq!(due(25.0), [&passed, &warned, &gate].map(Clone::clone));
+        assert_eq!(due(24.0 * 14.0 + 1.0), [&passed, &warned, &gate, &asked].map(Clone::clone));
+        command(format!("qemu\0file={}/boot0/nologon-livecd.iso,format=raw\0", warned.display()));
+        assert_eq!(due(25.0), [&passed, &gate].map(Clone::clone), "a process uses one");
+        assert_eq!(plan(25.0, &t.path().join("no proc"))["images"], json!([]));
+        command("sh\0".into());
+        assert!(retire_images(&gate).1.is_empty());
+        let has = |run: &Path| run.join("boot0/finished.qcow2").exists();
+        assert_eq!([&gate, &good, &red, &pin].map(|r| has(r)), [false, false, true, true]);
         let date = fs::metadata(passed.join("summary.json")).unwrap().modified().unwrap();
-        let (freed, failures) = retire_install_images(&passed);
-        assert!(freed >= 15000 && failures.is_empty(), "{freed} {failures:?}");
+        let (freed, failures) = retire_images(&passed);
+        assert!(freed >= 10000 && failures.is_empty(), "{freed} {failures:?}");
         let mut left: Vec<_> = fs::read_dir(passed.join("pytest/install0")).unwrap().flatten()
             .map(|e| e.file_name().into_string().unwrap()).collect();
         left.sort();
@@ -443,7 +1021,36 @@ mod tests {
         let summary = passed.join("summary.json");
         assert_eq!(fs::metadata(&summary).unwrap().modified().unwrap(), date);
         let v: Value = serde_json::from_str(&fs::read_to_string(&summary).unwrap()).unwrap();
-        assert_eq!((&v["verdict"], &v["install_images"]), (&json!("OK"), &json!(IMAGES_REMOVED)));
-        assert_eq!(plan(13.0)["images"], json!([]));
+        assert_eq!((&v["verdict"], &v["images"]), (&json!("OK"), &json!(IMAGES_REMOVED)));
+        assert_eq!(due(25.0), [warned]);
+    }
+    #[test]
+    fn request_records_are_packed_a_day_after_the_build_ended() {
+        let t = tempfile::tempdir().unwrap();
+        let runs = t.path().join("runs");
+        let make = |name: &str, summary: Value, finished: Value| -> PathBuf {
+            let supervisor = runs.join(name).join("artifact-supervisor/artifact-supervisor-x");
+            fs::create_dir_all(supervisor.join("activity")).unwrap();
+            fs::write(supervisor.join("activity/1.json"), "{}").unwrap();
+            fs::write(supervisor.join("summary.json"), json!({"finished_ns": finished}).to_string()).unwrap();
+            fs::write(runs.join(name).join("summary.json"), summary.to_string()).unwrap();
+            supervisor.join("activity")
+        };
+        let red = make("20261220-100000-aaaaaa-build-amd64", json!({"verdict": "FAIL"}), json!(5));
+        make("20261220-100001-bbbbbb-build-amd64", json!({"verdict": "FAIL"}), json!(null));
+        make("20261220-100002-cccccc-build-amd64", json!({"incomplete": true, "pid": 42}), json!(5));
+        let pinned = make("20261220-100003-dddddd-build-amd64", json!({"verdict": "OK"}), json!(5));
+        fs::write(pinned.ancestors().nth(3).unwrap().join(".pin"), "").unwrap();
+        let proc_root = t.path().join("proc");
+        fs::create_dir_all(proc_root.join("42")).unwrap();
+        let due = |hours: f64, scraps: bool| -> Value {
+            let at = crate::trim::now() + hours * 3600.0;
+            let tmp = t.path().join("tmp");
+            dispatch_plan(&json!({"named_in":[],"root":runs,"now":at,"proc_root":proc_root,"scraps":scraps,"tmp":tmp})).unwrap()["records"].clone()
+        };
+        assert_eq!(due(23.0, true), json!([]));
+        assert_eq!(due(25.0, false), json!(null), "the budget run takes runs only");
+        let found = due(25.0, true);
+        assert_eq!((found.as_array().unwrap().len(), &found[0][0]), (1, &json!(red)));
     }
 }

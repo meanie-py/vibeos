@@ -220,6 +220,7 @@ list(APPEND KMTEST_DRV_SOURCE
     ntos_io/IoIrp.c
     ntos_io/IoMdl.c
     ntos_io/IoTimer.c
+    ntos_io/IoUsbStorCancel.c
     ntos_io/IoVolume.c
     ntos_kd/KdSystemDebugControl.c
     ntos_ke/KeApc.c
@@ -234,6 +235,7 @@ list(APPEND KMTEST_DRV_SOURCE
     ntos_ke/KeProcessor.c
     ntos_ke/KeSpinLock.c
     ntos_ke/KeTimer.c
+    ntos_ke/KeTimerDpc.c
     ntos_mm/MmFlushImage.c
     ntos_mm/MmMapIoSpaceEx.c
     ntos_mm/MmMdl.c

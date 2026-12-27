@@ -32,7 +32,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         ${CARDLIB_RUST_TARGET_DIR}/${CARDLIB_RUST_TARGET}/release/libcardlib_rust.a
         ${CARDLIB_RUST_LIB}
-    DEPENDS ${CARDLIB_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${CARDLIB_RUST_SRCS}
             ${CARDLIB_RUST_WORKSPACE_DIR}/cardlib-rust/Cargo.toml
     WORKING_DIRECTORY ${CARDLIB_RUST_WORKSPACE_DIR}
     COMMENT "Building cardlib-rust (${CARDLIB_RUST_TARGET})"

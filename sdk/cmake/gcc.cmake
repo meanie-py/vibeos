@@ -982,7 +982,7 @@ function(add_cargo_module _target _crate _output)
     # after every kernel edit. Keep graph/config changes explicit.
     reactos_rust_workspace_inputs(_ws_inputs "${_ws}" Cargo.toml Cargo.lock)
     list(APPEND _srcs ${_ws_inputs}
-        "${_ws}/.cargo/config.toml" "${REACTOS_SOURCE_DIR}/rust-toolchain.toml")
+        "${_ws}/.cargo/config.toml" ${RUST_TOOLCHAIN_INPUTS})
 
     # Kind-specific post-link (cmake passes these as the target's POST_BUILD).
     set(_postlink)
@@ -1449,7 +1449,7 @@ function(add_rust_object OUT_VAR SRC)
         OUTPUT ${_obj}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/rust-objects
         COMMAND rustc ${SPEC_STUBS_RUSTC_FLAGS} ${SRC} -o ${_obj}
-        DEPENDS ${SRC}
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${SRC}
         WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
         COMMENT "Compiling ${_name}"
         VERBATIM)
@@ -1535,7 +1535,7 @@ function(spec2def _dllname _spec_file)
         add_custom_command(
             OUTPUT ${_stubs_obj}
             COMMAND rustc ${SPEC_STUBS_RUSTC_FLAGS} ${_stubs_src} -o ${_stubs_obj}
-            DEPENDS ${_stubs_src}
+            DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${_stubs_src}
             WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
             COMMENT "Compiling ${_file}_stubs.rs"
             VERBATIM)

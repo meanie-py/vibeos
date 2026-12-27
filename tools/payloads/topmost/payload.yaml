@@ -1,0 +1,23 @@
+# topmost: does a topmost window stay above a normal window that another program opens after it? The
+# z-order, WS_EX_TOPMOST of both and a pixel of the overlap are checked after each step.
+#   tools/payloads/topmost/build.sh <arch>
+#   VIBEOS_PAYLOAD=topmost ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload topmost
+# On Windows 11 every line is ok (20261226-043141-ZwBzoY: `vibeos-cli winref run` on a folder with
+# topmost-amd64.exe and a run.cmd that starts it).
+name: topmost
+description: a topmost window stays above windows that other programs open later
+arches: [arm64, amd64]
+
+build_hint: "tools/payloads/topmost/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/topmost/topmost-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/topmost.exe
+
+test:
+  quiet: true
+  launch_marker: "[TOPMOST] done"
+  pass_marker: "[TOPMOST] done VERDICT=PASS"
+  launch_drain_secs: 600

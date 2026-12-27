@@ -1,10 +1,6 @@
 
 include_directories(
-    ${REACTOS_SOURCE_DIR}/vendor/libwin-iconv
-    # our include/libxml/xmlversion.h still defines LIBXML_ZLIB_ENABLED, so tree.c
-    # includes <zlib.h>; upstream dropped this line in the same commit that made the
-    # library STATIC. Keep it until the zlib switch is turned off deliberately.
-    ${REACTOS_SOURCE_DIR}/vendor/zlib/include)
+    ${REACTOS_SOURCE_DIR}/vendor/libwin-iconv)
 
 add_definitions(
     -D__MINGW32__

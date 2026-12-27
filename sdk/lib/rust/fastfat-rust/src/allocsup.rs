@@ -444,31 +444,34 @@ pub unsafe extern "system" fn FatLookupFileAllocation(
         Index,
     ) != 0
     {
-        *Allocated = 1;
+        if crate::cluster_map::is_right(FcbOrDcb, *Lbo as u64, *ByteCount) {
+            *Allocated = 1;
 
-        NT_ASSERT!(((*ByteCount != 0) as BOOLEAN) as i32);
+            NT_ASSERT!(((*ByteCount != 0) as BOOLEAN) as i32);
 
-        //
-        //  Detect the overflow case, trim and claim the condition.
-        //
+            //
+            //  Detect the overflow case, trim and claim the condition.
+            //
 
-        if Vbo.wrapping_add(*ByteCount) == 0 {
-            *EndOnMax = 1;
+            if Vbo.wrapping_add(*ByteCount) == 0 {
+                *EndOnMax = 1;
+            }
+
+            DebugTrace!(0, Dbg, b"Found run in Mcb.\n\0".as_ptr() as *const i8, 0,);
+            DebugTrace!(
+                -1,
+                Dbg,
+                b"FatLookupFileAllocation -> (VOID)\n\0".as_ptr() as *const i8,
+                0,
+            );
+            return;
         }
 
-        DebugTrace!(
-            0,
-            Dbg,
-            b"Found run in Mcb.\n\0".as_ptr() as *const i8,
-            0,
-        );
-        DebugTrace!(
-            -1,
-            Dbg,
-            b"FatLookupFileAllocation -> (VOID)\n\0".as_ptr() as *const i8,
-            0,
-        );
-        return;
+        //
+        //  The entry is wrong: a run is missing here. Look in the Fat instead.
+        //
+
+        crate::cluster_map::forget_from(FcbOrDcb, Vbo);
     }
 
     //
@@ -521,6 +524,7 @@ pub unsafe extern "system" fn FatLookupFileAllocation(
         core::ptr::addr_of_mut!(CurrentLbo),
         core::ptr::addr_of_mut!(Runs),
     ) != 0
+        && crate::cluster_map::last_is_right(FcbOrDcb, CurrentLbo as u64)
     {
         DebugTrace!(
             0,
@@ -825,6 +829,16 @@ pub unsafe extern "system" fn FatLookupFileAllocation(
                                     FirstVboOfCurrentRun = CurrentVbo;
                                     FirstLboOfCurrentRun = CurrentLbo;
                                 }
+                            } else if FirstLboOfCurrentRun == 0 {
+                                //
+                                //  The Mcb may end in the middle of a run (cluster_map.rs); the
+                                //  C's never does, and it would leave out the rest of that run.
+                                //  The Mcb joins the two parts, so this is no run of its own.
+                                //
+
+                                FirstVboOfCurrentRun = CurrentVbo;
+                                FirstLboOfCurrentRun = CurrentLbo;
+                                Runs = Runs.wrapping_sub(1);
                             }
                         }
 
@@ -848,6 +862,8 @@ pub unsafe extern "system" fn FatLookupFileAllocation(
                 *Lbo = FirstLboOfCurrentRun + (Vbo.wrapping_sub(FirstVboOfCurrentRun) as i64);
 
                 *ByteCount = CurrentVbo.wrapping_sub(Vbo);
+
+                crate::cluster_map::demand(IrpContext, FcbOrDcb, Vbo, *Lbo as u64, *ByteCount);
 
                 if !Index.is_null() {
                     //
@@ -932,6 +948,9 @@ pub unsafe extern "system" fn FatAddFileAllocation(
         b"InitialAllocation = %08lx.\n\0".as_ptr() as *const i8,
         (*FcbOrDcb).Header.AllocationSize.__bindgen_anon_1.LowPart as usize,
     );
+
+    // The new clusters are linked to the map's last one; that has to be the file's last one.
+    crate::cluster_map::make_end_right(IrpContext, FcbOrDcb);
 
     // The finally reads the unwind state through raw pointers.
     let p_dirent = core::ptr::addr_of_mut!(dirent);
@@ -1185,6 +1204,9 @@ pub unsafe extern "system" fn FatTruncateFileAllocation(
         DebugTrace!(-1, (Dbg) as u32, b"FatTruncateFileAllocation -> (VOID)\n\0".as_ptr() as *const i8, (0i32) as usize);
         return;
     }
+
+    // The clusters to free come from the map; a wrong entry would free someone else's.
+    crate::cluster_map::make_whole(IrpContext, FcbOrDcb);
 
     UnwindInitialAllocationSize = (*FcbOrDcb).Header.AllocationSize.__bindgen_anon_1.LowPart;
     UnwindInitialFirstClusterOfFile = (*FcbOrDcb).FirstClusterOfFile;
@@ -1495,17 +1517,18 @@ pub unsafe extern "system" fn FatAllocateDiskSpace(
 
         FatUnlockFreeClusterBitMap(Vcb);
 
-        FatAddMcbEntry(
-            Vcb,
-            Mcb,
-            0u32,
-            FatGetLboFromIndex(Vcb, StartingCluster),
-            *ByteCount,
-        );
-
         crate::seh::try_finally(
             &mut (),
             |_| {
+                // The C adds the run before the try, since an empty Mcb always has room for one.
+                FatAddMcbEntry(
+                    Vcb,
+                    Mcb,
+                    0u32,
+                    FatGetLboFromIndex(Vcb, StartingCluster),
+                    *ByteCount,
+                );
+
                 // Update the fat.
                 FatAllocateClusters(IrpContext, Vcb, StartingCluster, ClusterCount);
             },
@@ -1767,6 +1790,11 @@ pub unsafe extern "system" fn FatAllocateDiskSpace(
                     // Abnormal termination or exact match failure — unwind
                     *ByteCount = 0;
 
+                    // All the clusters were taken off the free count at the start. The runs that
+                    // are done come back to it with FatDeallocateDiskSpace, the rest here. The C
+                    // gives back the last run only, and the volume seems fuller each time.
+                    let NotAllocated = ClusterCount - (*p_CurrentVbo >> LogOfBytesPerCluster);
+
                     if (*p_LockedBitMap) == 0 {
                         FatLockFreeClusterBitMap(Vcb);
 
@@ -1784,12 +1812,13 @@ pub unsafe extern "system" fn FatAllocateDiskSpace(
                         }
 
                         (*(*p_Window)).ClustersFree += *p_ClustersFound ;
-                        (*Vcb).AllocationSupport.NumberOfFreeClusters += *p_ClustersFound ;
+                        (*Vcb).AllocationSupport.NumberOfFreeClusters += NotAllocated;
 
                         FatUnlockFreeClusterBitMap(Vcb);
 
                         FatRemoveMcbEntry(Vcb, Mcb, *p_CurrentVbo , *p_BytesFound );
                     } else {
+                        (*Vcb).AllocationSupport.NumberOfFreeClusters += NotAllocated;
                         FatUnlockFreeClusterBitMap(Vcb);
                     }
 
@@ -1869,6 +1898,10 @@ pub unsafe extern "system" fn FatDeallocateDiskSpace(
 
             for McbIndex in 0..RunsInMcb {
                 FatGetNextMcbEntry(Vcb, Mcb, McbIndex, &mut Vbo, &mut Lbo, &mut ByteCount);
+                // No clusters are known here (cluster_map.rs): they stay allocated.
+                if !crate::cluster_map::in_data_area(Vcb, Lbo as u64, 1) {
+                    continue;
+                }
 
                 // Assert no holes
                 // NT_ASSERT(Lbo != 0) - we'll skip as debug-only; could add assert!()
@@ -1903,6 +1936,12 @@ pub unsafe extern "system" fn FatDeallocateDiskSpace(
                             ByteCountToZero = ByteCount;
 
                             while ByteCountToZero != 0 {
+                                // These writes go past the checks of the others. Not an error:
+                                // that the clusters are freed doesn't reach the disk either.
+                                if crate::write_stop::is_stopped((Vcb).cast()) {
+                                    break 'inner_try;
+                                }
+
                                 KeClearEvent(&mut IoEvent);
 
                                 IoIrp = IoBuildSynchronousFsdRequest(
@@ -1993,6 +2032,10 @@ pub unsafe extern "system" fn FatDeallocateDiskSpace(
             *p_McbIndex = 0;
             while *p_McbIndex < RunsInMcb {
                 FatGetNextMcbEntry(Vcb, Mcb, *p_McbIndex, &mut Vbo, &mut Lbo, p_ByteCount);
+                if !crate::cluster_map::in_data_area(Vcb, Lbo as u64, 1) {
+                    *p_McbIndex += 1;
+                    continue;
+                }
 
                 // NT_ASSERT(Lbo != 0)
 
@@ -2038,6 +2081,9 @@ pub unsafe extern "system" fn FatDeallocateDiskSpace(
                 let mut count: u32 = 0;
 
                 FatGetNextMcbEntry(Vcb, Mcb, McbIndex, &mut Vbo, &mut Lbo, p_ByteCount);
+                if !crate::cluster_map::in_data_area(Vcb, Lbo as u64, 1) {
+                    continue;
+                }
 
                 if *p_ByteCount == 0xFFFFFFFF_u32 {
                     ClusterCount = 1u32 << (32u32 - LogOfBytesPerCluster as u32);
@@ -2161,6 +2207,9 @@ pub unsafe extern "system" fn FatDeallocateDiskSpace(
 
                 for Index in 0..=*p_McbIndex {
                     FatGetNextMcbEntry(Vcb, Mcb, Index, &mut LocalVbo, &mut LocalLbo, p_ByteCount);
+                    if !crate::cluster_map::in_data_area(Vcb, LocalLbo as u64, 1) {
+                        continue;
+                    }
 
                     if *p_ByteCount == 0xFFFFFFFF_u32 {
                         Clusters = 1 << (32 - LogOfBytesPerCluster);
@@ -2624,6 +2673,12 @@ pub unsafe extern "system" fn FatSetFatEntry(
                 ReleaseMutex = 1; // TRUE
 
                 FatSet12BitEntry(PinnedFat, FatIndex, FatEntry);
+                crate::fat_writes::changed(
+                    Vcb,
+                    OffsetIntoVolumeFile,
+                    OffsetIntoVolumeFile + 1,
+                    &[[Bcb.cast(), core::ptr::null_mut()]],
+                );
 
                 FatUnlockFreeClusterBitMap(Vcb);
                 ReleaseMutex = 0; // FALSE
@@ -2662,6 +2717,12 @@ pub unsafe extern "system" fn FatSetFatEntry(
                 } else {
                     *PinnedFatEntry32 = FatEntry;
                 }
+                crate::fat_writes::changed(
+                    Vcb,
+                    OffsetIntoVolumeFile,
+                    OffsetIntoVolumeFile,
+                    &[[Bcb.cast(), core::ptr::null_mut()]],
+                );
 
                 #[cfg(target_arch = "alpha")]
                 {
@@ -2696,6 +2757,12 @@ pub unsafe extern "system" fn FatSetFatEntry(
                 }
 
                 *PinnedFatEntry = FatEntry as u16;
+                crate::fat_writes::changed(
+                    Vcb,
+                    OffsetIntoVolumeFile,
+                    OffsetIntoVolumeFile,
+                    &[[Bcb.cast(), core::ptr::null_mut()]],
+                );
 
                 #[cfg(target_arch = "alpha")]
                 {
@@ -2837,6 +2904,7 @@ pub unsafe extern "system" fn FatSetFatRun(
                     Cluster,
                     if ChainTogether != 0 { ((FAT_CLUSTER_LAST & 0xfff) as u16) as u32 } else { (FAT_CLUSTER_AVAILABLE as u16) as u32 },
                 );
+                crate::fat_writes::changed(Vcb, StartSectorLbo, FinalSectorLbo, &SavedBcbs);
 
                 FatUnlockFreeClusterBitMap(Vcb);
                 ReleaseMutex = 0;
@@ -2928,6 +2996,7 @@ pub unsafe extern "system" fn FatSetFatRun(
                     if (ClusterCount <= MAXCOUNTCLUS) && (ChainTogether != 0) {
                         *FatEntry.sub(1) = FAT_CLUSTER_LAST;
                     }
+                    crate::fat_writes::changed(Vcb, StartSectorLbo, FinalSectorLbo, &SavedBcbs);
 
                     {
                         let mut i = 0;
@@ -3017,6 +3086,7 @@ pub unsafe extern "system" fn FatSetFatRun(
                 if ChainTogether != 0 {
                     *FatEntry.sub(1) = FAT_CLUSTER_LAST as u16;
                 }
+                crate::fat_writes::changed(Vcb, StartSectorLbo, FinalSectorLbo, &SavedBcbs);
             }
         },
         |_, abnormal| {

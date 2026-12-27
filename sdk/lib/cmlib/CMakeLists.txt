@@ -108,7 +108,7 @@ if(CMAKE_CROSSCOMPILING)
         COMMAND ${CMAKE_COMMAND} -E copy
             ${RUST_TARGET_DIR}/${RUST_TARGET}/release/libcmlib_rust.a
             ${RUST_CMLIB_LIB}
-        DEPENDS
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS}
             ${CMLIB_RUST_SOURCES}
             ${RUST_WORKSPACE_DIR}/cmlib-rust/Cargo.toml
             ${RUST_WORKSPACE_INPUTS}

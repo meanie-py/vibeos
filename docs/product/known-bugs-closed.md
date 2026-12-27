@@ -2,6 +2,15 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **A changed resource header is not built into existing modules (2026-12-26, CRT; FIXED 2026-12-26: `9bee4cee7c1`).** `reactos-link/src/rc.rs`
+  recorded the folder an `.rc` file is in, not what it includes from elsewhere (`version.rc`, the manifests,
+  shared headers, icons of another module). After a change to such a file ninja said "no work to do", and the cell
+  cache restored the old module even when the output is gone or the build is `--clean` (shown with `version.rc`
+  and ping.exe). Up to 516 of the 536 amd64 modules with resources read such a file. The only wrong content
+  found so far is the commit text on the System page (`sysdm.cpl`).
+  The list now comes from windres itself (`rc_inputs.rs`), and one that cannot be read fails the build. The commit
+  text has its own header, `revision.h`, so that a new commit builds only sysdm's resources again.
+
 - **54 i386 crates build on an SSE/ABI combination rustc is phasing out (CLOSED
   2026-12-25)** (2026-09-13, research lane; tripwire 2026-10-08). They pass `-C target-feature=-sse,-sse2` while targeting the
   BUILTIN `i686-pc-windows-gnu`, whose spec declares `rustc-abi: x86-sse2`. Both the pinned
@@ -49,6 +58,196 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   `scan_i386_sse_abi` tripwire (now in `tools/vibeos-lint/src/binary.rs`); 14 CMakeLists carried
   the flag on 2026-12-20. **Done when:** no i386 cell disables SSE on a builtin triple (cut step 7).
   *Closed 2026-12-25 (cut step 7): no build passes `-sse,-sse2`; i386 user mode has the builtin triple's SSE2. The tripwire went with it, and `scan_nightly_surface` refuses the flag.*
+- **A 32-bit program crashes at the first system call through a gdi32 or user32 that is not at its preferred
+  address (2026-12-26, CRT; FIXED 2026-12-26, branch `wow64-moved-dll`).** Both DLLs call the 64-bit host through
+  their own `Wow64Transition` pointer, which has a base relocation. The host stored its address there as soon as the
+  DLL was mapped, and the 32-bit loader then added the distance the DLL had moved. Seen with `reg32` on arm64
+  (`20261226-203405-hZIgfa`, three boots of three): built with Rust 1.100, a gdi32 with debug data reached into
+  advapi32's address and was moved by 0x84930000, and the program jumped to 0x380000 + 0x84930000. The host now
+  stores the address less that distance when the loader is going to relocate the pointer
+  (`wow64-rust/src/wow64/transition_slot.rs`). Test: the `moveddll` payload, with Rust 1.92 on amd64
+  and arm64: without the fix `20261226-215835-3dNOMQ` and `20261226-220543-ewzKA9`, with it `20261226-221031-4mzWgI` and
+  `20261226-221701-gx3Br9`.
+
+- **Modrun cases `mediabtns.middle`, `.balance`, `.ceiling`, `.silence` and `d3d9.device-invalid` (CLOSED
+  2026-12-26; part of "Modrun cases that fail on master with no entry of their own", found 2026-12-24 by rpi-bringup).**
+  They failed in the modrun comparison. **Owner:** upstream-sync.
+  *Closed 2026-12-26: fixed by `8cf0df183c2` (mediabtns: winmm looks for devices again) and `8ed9336fccb` (d3d9: a
+  declared difference, the Windows 11 behaviour). amd64 passes on master `63330374310` (`20261226-004847-e3q4FW`).
+  arm64 passes 14 of 14 (`d3d9.device-invalid`, `.device`, `.logic` and the four `mediabtns` cases, C and Rust each)
+  in `20261226-124436-R4AmEL`. That run was on a test tree (`877532f57b6`: 534 with `volatile-reads` and three other
+  branches for 535), not on master; both fixes and `volatile-reads` (`947493eed8d`) are on master since 535.*
+- **A visible topmost dialog from a Startup-launched process never reaches the screen (CLOSED
+  2026-12-26, a late picture; found 2026-12-05 by research, `fontsel` on arm64).** `CreateDialogIndirectParamW`, then
+  `SetWindowPos(HWND_TOPMOST)`, `ShowWindow` twice and `SetForegroundWindow`: the dialog
+  reports visible, not iconic, at (232,200)-(568,371), and was foreground at first. But the
+  screenshot shows Notepad, inactive, drawn over it, and by the shot the foreground had moved
+  to another window (`20261205-001759-JHRnRp`). Owed: z-order and foreground handling in
+  win32k for TOPMOST popups.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** trace z-order and foreground changes for the fontsel dialog in win32k. **Done when:** a capture shows the topmost dialog above Notepad.
+  *Closed 2026-12-26: not a window bug, the picture was taken after the dialog had closed. The harness read a
+  payload's requests only after the boot wait, 30 s on arm64, and `fontsel` held its dialog for 10 s. In
+  `20261226-041935-bkIvGA` the picture was requested at serial line 2396, `fontsel` was done at 2702, and the
+  `cmd.exe` that covers the dialog's place was created at 2815. That run stands in for `20261205-001759-JHRnRp`,
+  whose own log was not checked. The harness now takes a picture when the guest asks, also during the boot wait (`aa1d920d3d4`);
+  one asked for before the boot marker has `-late` in its name and proves nothing. On `aa1d920d3d4`,
+  arm64 (`20261226-063948-vBuLdI`, `fontsel` PASS), the picture shows the dialog above Notepad.
+  The window order has its own payload now, `topmost`: 96 of 96 checks pass on Windows 11
+  (`20261226-043141-ZwBzoY`), arm64 (`20261226-045021-PJUxar`) and amd64 (`20261226-050354-f5WCEP`). Note: in an
+  earlier Windows 11 run (`20261226-042619-gubQ8r`) WS_EX_TOPMOST was missing once after SetWindowPos, unexplained.
+  The dialog's title bar is grey in vBuLdI; that may simply be correct, since setup opens a window at that moment.*
+- **x86 payload screenshots show a window that no longer exists (CLOSED 2026-12-26, the window did
+  exist; found 2026-12-04 by
+  research, `fontsel` payload).** On amd64 and i386, every `[X] shot` capture after first
+  boot shows the "Please wait... Installing devices" box and its taskbar button, with only
+  the tray clock redrawing. Yet `EnumWindows` on WinSta0\Default finds no such window, and the
+  probe's own dialog is visible and foreground at the moment of the shot (amd64
+  `20261204-225733-0rUki3`, i386 `20261204-234809-WyqMXz`). arm64 captures are live. Either
+  the box's region is never invalidated or redrawn after it is destroyed, or the x86
+  capture path reads a stale surface. Owed: tell those apart by painting on the screen DC,
+  as the fontsel probe now does, on x86.
+  **Owner:** none. **Plan:** this entry. **Next:** paint on the screen DC on x86 and compare it with the capture. **Done when:** x86 captures after first boot match what `EnumWindows` reports.
+  *Closed 2026-12-26: the window did exist. The probe looked before syssetup opened it. `CommonInstall`
+  (syssetup-rust `install.rs`) creates the thread that shows the box just before it starts PlugPlay, and `fontsel`
+  took "no box yet" for "gone". Two amd64 runs, both `fontsel` PASS with the picture taken when the guest asked:
+  in `20261226-052932-A3mdQO` (uncommitted tree) PlugPlay starts at serial line 2190, before the request at 2225,
+  and the box is in the picture, behind the dialog; in `20261226-064858-QV1SXg` (`aa1d920d3d4`) the request at 2346
+  comes before PlugPlay at 2377, and there is no box. The 32-bit `fontsel` on amd64 passes too
+  (`20261226-085901-VnWFqv`; its payload.yaml and build.sh were changed locally to take the i386 exe, not committed). For the
+  original runs this is inferred, since they no longer exist: the box stays up long after `fontsel` is done, so a late picture shows
+  it without the dialog. Pictures were late on x86: in amd64 appstorm `20261225-024813-EUds6P`,
+  `shot-01-notepad` was requested at line 7949, but its taskbar shows programs whose pictures were requested at
+  14414-15435. Payloads now wait for setup's own mark that it is finished (`tools/payloads/setupdone.h`,
+  `56d4ce282ee`).*
+- **The kernel's run list lost entries when memory was short (FIXED 2026-12-26: `5cbb06c506d`).**
+  `FsRtlAddLargeMcbEntry` and `FsRtlRemoveLargeMcbEntry` took runs out first, ignored a failed insert and
+  reported success; same in the C. The memory comes first now, and without it the list stays as it was and
+  STATUS_INSUFFICIENT_RESOURCES is raised. Test: `fsrtl-mcb-test` (check-tooling, `rust:fsrtl-mcb`), a pool
+  that runs dry at random; it fails without the reservation. Found beside it: a run joined the one behind
+  it without being its neighbour on the disk (`19a11c22730`), `FsRtlSplitLargeMcb` lost the lower half of the
+  run it cut (`5cbb06c506d`), and a lookup took n * n / 2 steps (`60350733ea7`); kmtest `FsRtlMcb` covers the first two, graded on
+  Windows 11 (`20261226-050455-uhFFmX`).
+- **Unplugging a USB disk while it is read crashes or hangs the guest. FIXED 2026-12-26 (smp-bringup, branch usbstor-remove).**
+  Payload `usbunplug`, amd64-bios, two CPUs: four readers on each of two USB disks, one of which is unplugged and
+  plugged in again eight times.
+  | Before (commit) | Run | Rounds survived | End |
+  |---|---|---|---|
+  | 532 | `20261226-035901-jO9HDj` | 8 | passed |
+  | 532 | `20261226-040602-e1ObB8` | 2 | hang |
+  | 532 | `20261226-043952-hmaJrH` | 1 | hang, one reader never came back |
+  | 532 | `20261226-041144-Q1gT6Z` | 0 | 0x1E in `ObfReferenceObject` |
+  | 532 | `20261226-041332-Ex4gni` | 1 | a disk stopped: the usbport list fault that 255177fe908 fixed, not this one |
+  | 0accb3fc0a3 | `20261226-023614-ALSkgL` | 2 | 0x1E, usbstor+0x23F6E (`queue_next_request`) |
+  | ab64fc9ab00 | `20261226-021928-x1Wt0F` | 1 | 0xA, ntkrnlmp+0x2742C (`ObfReferenceObject` from `IoQueueWorkItem`) |
+  | ab64fc9ab00 | `20261226-022109-vcpjE8` | 3 | 0x1E, usbstor+0x23F6E |
+
+  **Cause of the crashes:** `PiIrpSendRemoveCheckVpb` sends a disk's removal to the volume mounted on the disk. For
+  an open `\\.\PhysicalDriveN` that is a RAW volume, and RAW had no PnP handler. So classpnp never heard of the
+  removal and went on sending requests to a usbstor device that was being deleted, which gives both addresses
+  above. The two hangs were not traced on their own; neither came back in the nine boots
+  below. RAW now passes the requests on (fa108f41b1b). With that commit alone, three boots passed
+  (`20261226-045517-LJQQdV`, `20261226-045905-lwz2Bi`, `20261226-050041-n2tVZK`) and one crashed in
+  round 7 at ntkrnlmp+0xD8C53 (`IopFreeDeviceNode`, `20261226-045318-1TI3Pm`): an open handle keeps the disk's
+  device node alive after its parent's, and the parent pointer dangled (c48fc4ef032).
+  Fixed with it: usbstor's removal waits for each request's last use of the device (c0cd0c7cdc1); usbstor runs one request at a
+  time and completes each once (1895ed1273e); a walk through the device tree holds its nodes (907d018812b).
+  **Cancelled requests on a USB disk** (kmtest `IoUsbStorCancel`, payload `kmtest-usbcancel`; `usbcancel` for programs) had three faults:
+  usbport looked for the request past its last table (c8c312308f2, before: `20261226-052929-E56xFM`);
+  usbstor took the disk's PDO for the FDO, so its count of pending requests never went down and the disk
+  stopped answering (fc6cde4089a, before: `20261226-054134-Zd0Ssk`, `20261226-054547-KUMzv0`; 19,878 counted and
+  3 on the list in the memory image of `20261226-055402-ezSqP2`), and usbport did the same with a lock (4f1f1991d86, found by reading).
+  **After:** on 9262244f1f8, eight boots in a row with two CPUs and one with four passed all eight rounds, and classpnp got
+  its removal in each of the 72: `20261226-074607-LL5eT7`, `20261226-074933-FO30jK`, `20261226-075403-leHT9G`,
+  `20261226-075840-vXrlth`, `20261226-080341-uAn0d2`, `20261226-080655-HxlzEV`, `20261226-080827-ok5gSj`,
+  `20261226-081006-rvf0fh`; four CPUs `20261226-082114-DHsgDw`. Cancel test 17 of 17 on 3ccf11e6478 (`20261226-064625-Qg79He`), `usbcancel`
+  passed (`20261226-064225-Xfe4P3`: 33,576 reads, none lost or wrong). `usbremove` (unplugged idle, and with a FAT volume mounted) passed on 244e8e0c595
+  (`20261226-071608-NnZ3YI`). Ejecting is a separate open entry in the roadmap.
+  Eight more in a row passed on a9f092a3138: `20261226-092451-UWTFKb`, `20261226-093028-k02kji`, `20261226-093206-QNGg75`,
+  `20261226-093638-8Sd3Zc`, `20261226-093835-Dw68sf`, `20261226-094016-8gwMXX`, `20261226-094259-YB4uSc`, `20261226-094855-BZWa8j`.
+  On arm64 no boot got through all eight rounds, with or without the fix: see usbstorm in the roadmap.
+- **Process SPAWN and CRT TEARDOWN can wedge the whole guest. OPEN, and it probably subsumes
+  several existing apitest quarantine entries** (2026-09-23). Nine quarantined subtests across
+  three suites cluster on one theme rather than nine defects: `msvcrt_apitest` `system` /
+  `_wsystem` (which spawn `cmd.exe`), `atexit` / `static_construct` (CRT teardown at process
+  exit), and `cmd_apitest` `attrib` / `exit` / `pushd` (`cmd.exe` spawning children).
+  **The discriminator that makes this a GUEST bug and not a harness one:** the sweep's own
+  120-second per-subtest timeout never fires at these wedges — verified in four separate
+  rounds. The sweep is an ordinary user-mode process, so if it cannot even time out and
+  terminate its child, it is not running either; the box is dead, not the harness waiting.
+  A few `services.exe` restarts follow the wedge and then the serial goes silent for good, and
+  the wedged child emits no test output at all. Unlike the `kernel32_apitest` cluster, the
+  PREDECESSOR differs every time (`_wcsupr`, `atan`, `sqrt`, `strtoul`), so this is not the
+  blame-the-next-one artifact. Worth chasing as ONE investigation into process
+  creation/teardown rather than as per-subtest quarantine entries — note `msvcrt` is fully
+  translated, so our Rust CRT is in the frame alongside the kernel's process paths.
+  Same picture as the wedge-cluster entry below; a new hang in these subtests counts for both.
+  2026-12-25: alone on master `d308c1b0a35` (amd64, an image with only these tests), 15 repeats of each
+  subtest in 5 boots, no hang and no bugcheck; the longest took 55.5 s of the 120 s limit (`attrib`).
+  Runs: `20261225-152005-SlSWQ3`, `20261225-152008-YInBZW`, `20261225-153201-Myx0Dc`, `20261225-153204-x9gfxr`, `20261225-154013-gqZu9w`. Supporting evidence only: the old hangs were in full sweeps.
+  **Owner:** conformance. **Plan:** this entry. **Next:** find the old rate (September sweeps that reached
+  these subtests, and the hangs in them) and count full amd64 sweeps since `4f949135af8` (released
+  2026-12-04) that reached them, naming the search. **Done when:** by the flake rule, counted over full amd64 sweeps (not solo images): enough clean sweeps that
+  8 hangs were expected at the old rate. With no September rate, the sweeps of that time and their hits give a
+  rough one, and the entry says so; with neither, 30 clean full sweeps.
+  *Closed 2026-12-26 as no longer reproducing, cause NOT found, by this registry's rule for flakes: 8 clean
+  sweeps, about 8 expected. Old rate, rough (the September logs are gone): about one hang per full sweep, from
+  `883338b6b17` (eight rounds, all silent) and `12ba5459ff2` (six in a row); the hang came at a position in
+  the sweep, not in one subtest. Since then 8 full amd64 sweeps reached `done` with no hang and no bugcheck:
+  `20261225-234401-j0vr6D`, `20261226-000629-bSh8Kx`, `20261226-000730-sEijii`,
+  `20261226-002857-2db62B`, `20261226-002957-4RtpC3`, `20261226-005129-9yesE9`,
+  `20261226-005229-kOOkUQ`, `20261226-011637-sA2FsN`.
+  All eight are 531's code, built with `fdc7ae227ad`; five files in tools/ differ, none of them in the system. All eight have the same image and no uncommitted changes. In each, one subtest
+  (`shell32_apitest SHEvaluateSystemCommandTemplate`) reached the 120-second limit and the sweep ended it and
+  went on, which is not this signature. Unlike the older sweeps, each suite now starts in a writable folder
+  of its own; a pair without it and with an earlier form (`20261225-224656-7D4kLY`,
+  `20261225-224308-qTe7bV`) shows these subtests run at least as many checks there, and `cmd_apitest`
+  `attrib` fails 0 checks instead of 114. Search: conformance's `apitest-reach.py`. If it comes back, the
+  signature is a sweep that stops while its 120-second limit never fires.*
+- **`cmd_apitest` wedges the guest — three of its six subtests, reproducibly. OPEN**
+  (2026-09-23). `attrib`, `exit` and `pushd` each stop the apitest sweep dead; one boot sat
+  silent for 77 minutes after `[APITEST-SWEEP] launch cmd_apitest.exe attrib` with QEMU alive
+  and the serial not growing. For `pushd` the sweep's own 120s per-subtest timeout DID fire and
+  terminated the child (`[EXIT-THR] image=CMD_APITEST.EXE exit_status=0xdead`, which is
+  sweep.c's `TerminateProcess(.., 0xDEAD)`), and then the sweep still never printed its
+  `TIMEOUT`/`exit` line — so at least that one wedges the sweep PARENT, not only the child.
+  Plausible shared cause with the two quarantined `iphlpapi GetOwnerModuleFrom*Entry` stalls:
+  a grandchild inheriting the pipe's write end, so the pump never sees EOF (`cmd_apitest`
+  spawns `cmd.exe`; the iphlpapi tests talk to services). That is an inference from the shape,
+  not observed. All five are quarantined at subtest granularity so the other ~60 suites can be
+  characterised.
+  Same picture as the wedge-cluster entry below; a new hang in these subtests counts for both.
+  `attrib` timed out once after the release, but the sweep went on. 2026-12-25: the three subtests
+  are among the 15-repeat solo runs of the entry above, with no hang.
+  **Owner:** conformance (with the entry above). **Plan:** this entry. **Next:** counted with the entry
+  above, since `4f949135af8`. **Done when:** by the flake rule, counted over full amd64 sweeps (not solo images): enough clean sweeps that
+  8 hangs were expected at the old rate. With no September rate, the sweeps of that time and their hits give a
+  rough one, and the entry says so; with neither, 30 clean full sweeps.
+  *Closed 2026-12-26 with the entry above, on the same 8 clean full amd64 sweeps (about 8 hangs expected at
+  the rough old rate): `attrib`, `exit` and `pushd` ran to the end in all eight. What they still fail is in
+  the entry "Subtests that finish since the hangs are gone, without a baseline".*
+- **arm64 netprobe: wininet's HTTP fetches stall on a TDI timeout (REGRESSION, FIXED 2026-12-26: `63062071b75`;
+  found 2026-10-11).** netprobe passed on all three arches on 2026-10-04 (c3344edcee7). On
+  master 02f758b050b, arm64 gets through DNS, TCP connect, the root store and the ISRG chain
+  (`error=0x0`), then `[NETSTACK] TDI op timed out - IRP still pending` and `TDI server: LISTEN
+  did not complete 0xc00000b5`, and `[NETPROBE] done` never prints
+  (`/tmp/vibeos-cli/20261011-201305-fesp_tnx-smoke-arm64`). With the 64-commit upstream merge
+  on top it reaches `https ... status 200` and stalls in the 2.4 MB body read, twice in two
+  runs; amd64 and i386 PASS on the same tree. Suspects in the window: arm64 virtio-net going
+  interrupt-driven (4ee0d6a84b3, 10-09) and the SMMU domains for netstack (19c127935ee).
+  Repro: `VIBEOS_PAYLOAD=netprobe ./vibeos-cli build --arch arm64 && ./vibeos-cli smoke
+  --arch arm64 --payload netprobe`.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** rerun the repro on current master, then bisect from c3344edcee7 if it still stalls. **Done when:** arm64 netprobe prints `VERDICT=PASS` in repeated runs.
+  *Closed 2026-12-26: fixed by `f52ae4ab840` (smp-bringup), on master with batch 532 as merge `63062071b75`.
+  Cause, shown for httpsget: the test tool loaded the `ready` snapshot right after saving it, which set the guest
+  back about 50 ms while QEMU's network side went on, and the open connection then stalled. The first payload test
+  now takes the guest as it is. That netprobe's older stalls had this same cause is likely, but not shown;
+  netprobe passes now. Runs on `f52ae4ab840`, arm64 (the tree's only uncommitted path was an untracked payload
+  folder, `tools/payloads/fpmisc/`, used by neither payload): netprobe `VERDICT=PASS` in 3 of 3,
+  `20261225-210729-dX7ScM`, `20261225-210931-oJ0xGB`, `20261225-211204-rNeqR8`; httpsget 40 of 40 downloads in 4
+  boots, `20261225-201103-NElY8U`, `20261225-201654-xyA6T7`, `20261225-202315-aKCIEb`, `20261225-202925-Jgqemi`.
+  Gate `20261225-233331-0PVWJo` on master `63330374310`: `smoke:arm64`, `stortest:arm64` and `ladder:arm64-fex`
+  passed. Still possible: a payload with an outside connection open across a restore can stall the same way;
+  later checks of a multi-check payload still restore.*
 - **winlogon stops dead after a guest exits, and a 60-SECOND WaitForSingleObject timeout
   never fires. OPEN, and it invalidates the amd64 `--ladder` verdict** (2026-09-21).
   Signature: the kernel prints `[EXIT-THR] image=marshal32.exe exit_status=0x600d` — the
