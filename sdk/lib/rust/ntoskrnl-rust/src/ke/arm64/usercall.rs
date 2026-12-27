@@ -46,6 +46,9 @@ const KERNEL_STACK_SIZE: ULONG_PTR = 0xC000; // 48KB — matches xdk/arm64/ke.h 
 const USER_MODE: KPROCESSOR_MODE = 1;
 const OriginalApcEnvironment: u8 = 0;
 
+// KTRAP_FRAME_LENGTH in usercall_asm.S, the space KiCallUserMode reserves for the callback's trap frame.
+const _: () = assert!(core::mem::size_of::<KTRAP_FRAME>() == 0x160);
+
 #[no_mangle]
 pub unsafe extern "C" fn KiUserModeCallout(CalloutFrame: PKCALLOUT_FRAME) -> NTSTATUS {
     let CurrentThread: PKTHREAD = KiGetCurrentThread();
@@ -59,6 +62,8 @@ pub unsafe extern "C" fn KiUserModeCallout(CalloutFrame: PKCALLOUT_FRAME) -> NTS
     let TrapFrameSize = core::mem::size_of::<KTRAP_FRAME>() as ULONG_PTR;
     let InitialStack: ULONG_PTR = ALIGN_DOWN_BY(CalloutFrame as ULONG_PTR, 16);
 
+    // Counted from InitialStack, not from below the callback's trap frame: the eret pops that frame, so
+    // the callback's next entry into the kernel starts at InitialStack again.
     if (InitialStack - KERNEL_STACK_SIZE) < (*CurrentThread).StackLimit as ULONG_PTR {
         let Status = MmGrowKernelStack(InitialStack as PVOID);
         if Status < 0 {
@@ -77,26 +82,14 @@ pub unsafe extern "C" fn KiUserModeCallout(CalloutFrame: PKCALLOUT_FRAME) -> NTS
 
     let CallbackTrapFrame: PKTRAP_FRAME = (InitialStack - TrapFrameSize) as PKTRAP_FRAME;
 
-    // The callback frame is carved BELOW our own live SP (this function's
-    // frame sits at [CalloutFrame - F, CalloutFrame); the carve-out spans
-    // [CalloutFrame - 0x160, CalloutFrame)). An IRQ taken between the copy
-    // below and KiExceptionExit's `mov sp` pushes ITS trap frame at
-    // [SP - 0x160, SP) — inside the carve-out — clobbering the low-offset
-    // fields: Spsr (+0xA0) is exposed while Pc (+0x158) survives. Observed
-    // live 2026-07-11: eret to KiUserCallbackDispatcher with Spsr=0x102085
-    // (IRQ-frame fragment) → Illegal Execution State → 0x1E/C000001D flake.
-    // Mask IRQs for the window; eret reloads PSTATE.DAIF from the frame's
-    // Spsr (=0), so the mask never leaks into the resumed user context
-    // (same argument as KiTrapReturn's daifset).
+    // KiCallUserMode reserved this space before the call, so the frame lies above this function's
+    // own stack and writing it can't touch a local the compiler keeps there.
+    //
+    // IRQs stay masked until the eret: KiExceptionExit moves SP to the frame, and FPCR and FPSR
+    // below must still be this thread's then. eret reloads PSTATE.DAIF from the frame's Spsr (=0),
+    // so the mask never reaches user mode (same argument as KiTrapReturn's daifset).
     core::arch::asm!("msr daifset, #3", options(nomem, nostack, preserves_flags));
 
-    // Snapshot the trap frame into the callback frame. A typed struct
-    // assignment (`*dst = *src`) of this union-bearing KTRAP_FRAME was
-    // observed to NOT copy the X[18] (x18) slot on arm64 — the callback
-    // frame's x18 stayed kernel-stack garbage, so KiTrapReturn ereted into
-    // KeUserCallbackDispatcher with a bogus x18; ntdll then read TEB->PEB via
-    // [x18+0x60] == NULL → AV → recursive KiUserExceptionDispatcher stack
-    // overflow → winlogon death → BUGCHECK 0xF4. Force a full byte copy.
     core::ptr::copy_nonoverlapping(
         TrapFrame as *const u8,
         CallbackTrapFrame as *mut u8,
@@ -104,7 +97,6 @@ pub unsafe extern "C" fn KiUserModeCallout(CalloutFrame: PKCALLOUT_FRAME) -> NTS
     );
 
     // x18 is the arm64 platform (TEB) register; the dispatcher relies on it.
-    // Set it authoritatively from the thread's TEB regardless of the copy.
     (*CallbackTrapFrame).__bindgen_anon_3.X[18] = (*CurrentThread).Teb as u64;
 
     (*CallbackTrapFrame).Pc = KeUserCallbackDispatcher as u64;
