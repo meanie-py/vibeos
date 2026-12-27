@@ -1729,7 +1729,7 @@ pub unsafe extern "system" fn RtlpEnsureBufferSize(
         return STATUS_NO_MEMORY;
     }
     if flags & RTL_SKIP_BUFFER_COPY == 0 {
-        core::ptr::copy_nonoverlapping((*buffer).Buffer, new_buffer, (*buffer).Size);
+        core::ptr::copy((*buffer).Buffer, new_buffer, (*buffer).Size);
     }
     // The static buffer is the caller's own.
     if (*buffer).Buffer != (*buffer).StaticBuffer {
