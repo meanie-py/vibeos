@@ -1,6 +1,6 @@
 /* httpsget: wininet downloads from the host (server.py), so no result depends on the internet.
  * Each round fetches SIZE bytes over http and over https and checks every byte. Then: uploads (the
- * server checks them), a reader that pauses with a full window, and PARALLEL downloads at once, with the
+ * server checks them), a reader that pauses with a full window, and 4 and then MANY downloads at once, with the
  * longest a thread of normal priority was kept from running meanwhile.
  * Verdict: "[HTTPSGET] done VERDICT=PASS|FAIL". */
 #include <windows.h>
@@ -12,7 +12,7 @@
 
 #define SIZE 2400000
 #define ROUNDS 5
-#define PARALLEL 4
+#define MANY 12
 #define PAUSE 5000
 
 static LONG failures;
@@ -126,10 +126,25 @@ static DWORD WINAPI ticker(void *longest) /* wakes every millisecond, like a win
     return 0;
 }
 
+static void at_once(int count)
+{
+    HANDLE thread[MANY], tick;
+    DWORD longest = 0, start;
+    int i;
+
+    ticking = 1;
+    tick = CreateThread(NULL, 0, ticker, &longest, 0, NULL);
+    start = GetTickCount();
+    for (i = 0; i < count; i++)
+        thread[i] = CreateThread(NULL, 0, parallel, (void *)(INT_PTR)(i + 1), 0, NULL);
+    WaitForMultipleObjects(count, thread, TRUE, INFINITE);
+    ticking = 0;
+    WaitForSingleObject(tick, INFINITE);
+    say("%d at once: %lums, a normal thread waited at most %lums\n", count, GetTickCount() - start, longest);
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
-    HANDLE thread[PARALLEL], tick;
-    DWORD longest = 0, start;
     int round;
 
     session = InternetOpenA("httpsget", INTERNET_OPEN_TYPE_DIRECT, NULL, NULL, 0);
@@ -139,7 +154,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         failures++;
     } else {
         /* wininet allows two connections to one server. */
-        DWORD most = PARALLEL;
+        DWORD most = MANY;
         InternetSetOptionA(NULL, INTERNET_OPTION_MAX_CONNS_PER_SERVER, &most, sizeof most);
         InternetSetOptionA(NULL, INTERNET_OPTION_MAX_CONNS_PER_1_0_SERVER, &most, sizeof most);
         for (round = 1; round <= ROUNDS; round++) {
@@ -149,15 +164,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         upload(1);
         upload(2);
         fetch("paused http", 1, FALSE, PAUSE);
-        ticking = 1;
-        tick = CreateThread(NULL, 0, ticker, &longest, 0, NULL);
-        start = GetTickCount();
-        for (round = 0; round < PARALLEL; round++)
-            thread[round] = CreateThread(NULL, 0, parallel, (void *)(INT_PTR)(round + 1), 0, NULL);
-        WaitForMultipleObjects(PARALLEL, thread, TRUE, INFINITE);
-        ticking = 0;
-        WaitForSingleObject(tick, INFINITE);
-        say("%d at once: %lums, a normal thread waited at most %lums\n", PARALLEL, GetTickCount() - start, longest);
+        at_once(4);
+        at_once(MANY);
     }
     say("done VERDICT=%s failures=%ld\n", failures ? "FAIL" : "PASS", failures);
     return 0;
