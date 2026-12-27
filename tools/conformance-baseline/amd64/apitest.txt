@@ -59,8 +59,7 @@ advapi32_apitest.exe ServiceArgs OK pass=817 fail=0 skip=0 exit=0
 advapi32_apitest.exe ServiceEnv OK pass=17 fail=0 skip=0 exit=0
 advapi32_apitest.exe ServiceNetwork FAIL-EXIT pass=20 fail=4 skip=0 exit=4
     assert svchlp.c:259
-advapi32_apitest.exe StringSecurityDescriptor FAIL-EXIT pass=14 fail=1 skip=0 exit=1
-    assert StringSecurityDescriptor.c:71
+advapi32_apitest.exe StringSecurityDescriptor OK pass=209 fail=0 skip=0 exit=0
 advapi32_apitest.exe eventlog_supp FAIL-EXIT pass=0 fail=1 skip=0 exit=1
     assert eventlog.c:52
 advpack_apitest.exe <single> FAIL-EXIT pass=582 fail=28 skip=0 exit=28

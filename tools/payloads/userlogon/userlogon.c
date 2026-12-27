@@ -174,6 +174,33 @@ static void set_value(const WCHAR *path, const WCHAR *name, const WCHAR *value)
     check("writing a value", error, 0);
 }
 
+/* A service or a driver opened with some access. */
+static DWORD open_service(const char *name, DWORD access)
+{
+    SC_HANDLE manager = OpenSCManagerA(NULL, NULL, SC_MANAGER_CONNECT), service;
+    DWORD error;
+
+    if (!manager)
+        return GetLastError();
+    service = OpenServiceA(manager, name, access);
+    error = service ? 0 : GetLastError();
+    if (service)
+        CloseServiceHandle(service);
+    CloseServiceHandle(manager);
+    return error;
+}
+
+/* What setup asks for to configure one, and what anybody may see. */
+static void services(DWORD change)
+{
+    const DWORD all = DELETE | WRITE_DAC | SERVICE_QUERY_CONFIG | SERVICE_CHANGE_CONFIG;
+
+    check("a driver's configuration, error", open_service("Null", SERVICE_QUERY_CONFIG), 0);
+    check("changing a driver, error", open_service("Null", all), change);
+    check("a service's configuration, error", open_service("DHCP", SERVICE_QUERY_CONFIG), 0);
+    check("changing a service, error", open_service("DHCP", all), change);
+}
+
 static void setup(void)
 {
     WCHAR command[MAX_PATH + 16];
@@ -184,6 +211,7 @@ static void setup(void)
     folders();
     network();
     configuration(TRUE);
+    services(0);
     add_user(user, DOMAIN_ALIAS_RID_USERS);
     add_user(admin, DOMAIN_ALIAS_RID_ADMINS);
     set_value(WINLOGON, L"AutoAdminLogon", L"1");
@@ -293,6 +321,15 @@ static void may_do(void)
     say("a file in %s: error %lu", folder, make_file(folder));
     manager = OpenSCManagerA(NULL, NULL, SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE);
     check("the list of services, error", manager ? 0 : GetLastError(), 0);
+    if (manager)
+        CloseServiceHandle(manager);
+    services(ERROR_ACCESS_DENIED);
+    /* What only an administrator may do. */
+    check("a new key in HKLM\\Software, error", make_key(HKEY_LOCAL_MACHINE, "Software\\userlogon"), ERROR_ACCESS_DENIED);
+    check("a new key among the services, error",
+          make_key(HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Services\\userlogon"), ERROR_ACCESS_DENIED);
+    manager = OpenSCManagerA(NULL, NULL, SC_MANAGER_CREATE_SERVICE);
+    check("the right to create a service, error", manager ? 0 : GetLastError(), ERROR_ACCESS_DENIED);
     if (manager)
         CloseServiceHandle(manager);
 }

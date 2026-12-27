@@ -11,7 +11,7 @@ acpi-rust 283
 acppage-rust 146
 activeds-rust 68
 actxprxy-rust 32
-advapi32-rust 701
+advapi32-rust 700
 advapi32_vista-rust 1
 advpack-rust 95
 afd-rust 112
@@ -96,7 +96,7 @@ compress 9
 compstui-rust 22
 concfg-rust 31
 condrv-rust 6
-config-rust 336
+config-rust 335
 conime-rust 82
 console-rust 44
 control-rust 8
