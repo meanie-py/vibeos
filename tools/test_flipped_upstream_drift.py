@@ -307,6 +307,22 @@ def test_a_row_survives_the_deletion_of_its_c_and_of_the_comment(repo, monkeypat
     assert "1 of the sources are no longer in our tree" in capsys.readouterr().out
 
 
+def test_c_on_disk_keeps_the_rust_its_deleted_comment_named(repo, monkeypatch):
+    """The i386 kernel's removal deleted rosload.cmake; headless.c and headless.rs stayed."""
+    body = "int EmsInit(int a)\n{\n    return a;\n}\n"
+    note = "# ems.c  # replaced by Rust (loader-rust/src/serial.rs)\n"
+    _commit(repo, "start", {"boot/ems.c": body, "boot/rosload.cmake": note})
+    _commit(repo, "port", {"sdk/lib/rust/loader-rust/src/serial.rs": "pub fn ems_init() {}\n"})
+    _commit(repo, "upstream fix", {"boot/ems.c": body.replace("return a", "return a + 1")})
+    subprocess.run(["git", "-C", str(repo), "branch", "up"], check=True, capture_output=True)
+    kept = f.git("rev-parse", "HEAD")
+
+    _commit(repo, "retire the loader", {"boot/rosload.cmake": None})
+    assert _run(monkeypatch, "--doc", "queue.md", "--c-tag", kept) == 0
+    rows = [x for x in (repo / "queue.md").read_text().splitlines() if x.startswith("| `boot/")]
+    assert len(rows) == 1 and "serial.rs" in rows[0] and "| rust |" in rows[0]
+
+
 def test_a_queue_row_that_would_vanish_is_an_error_and_nothing_is_written(
     repo, monkeypatch, capsys
 ):

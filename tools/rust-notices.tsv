@@ -2719,6 +2719,7 @@ sdk/lib/rust/ntdll-rust/src/ldr/ldrapi.rs	dll/ntdll/ldr/ldrapi.c	-
 sdk/lib/rust/ntdll-rust/src/ldr/ldrinit.rs	dll/ntdll/ldr/ldrinit.c	-
 sdk/lib/rust/ntdll-rust/src/ldr/ldrpe.rs	dll/ntdll/ldr/ldrpe.c	-
 sdk/lib/rust/ntdll-rust/src/ldr/ldrutils.rs	dll/ntdll/ldr/ldrutils.c	-
+sdk/lib/rust/ntdll-rust/src/ldr/mod.rs	dll/ntdll/rtl/libsupp.c	4fe4076dd32c04ef
 sdk/lib/rust/ntdll-rust/src/ldr/verifier.rs	dll/ntdll/ldr/verifier.c	-
 sdk/lib/rust/ntdll-rust/src/nt_0600/ldr/ldrinit.rs	dll/ntdll/ldr/ldrinit.c	-
 sdk/lib/rust/ntdll-rust/src/nt_0600/ldr/ldrnotify.rs	dll/ntdll/nt_0600/ldr/ldrnotify.c	-

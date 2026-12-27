@@ -17,7 +17,6 @@ LONG WINAPI RtlAdjustPrivilege(ULONG, BOOLEAN, BOOLEAN, BOOLEAN *);
 LONG WINAPI NtSetInformationToken(HANDLE, ULONG, void *, ULONG);
 
 #define TAG "[TOKENRIGHTS] "
-#define SHARED "C:\\Users\\Public\\tokenrights"
 #define SE_DEBUG 20
 #define SE_IMPERSONATE 29
 #define NOT_HELD 0xC0000061 /* STATUS_PRIVILEGE_NOT_HELD */
@@ -25,6 +24,20 @@ LONG WINAPI NtSetInformationToken(HANDLE, ULONG, void *, ULONG);
 
 static WCHAR first[] = L"tokenrights1", second[] = L"tokenrights2", password[] = L"Made-Up-4-Test!";
 static const char *who = "main";
+static WCHAR program[MAX_PATH];
+
+/* What the two other processes report to the one that started them. In memory: arm64's test machine
+ * has no disk that can be written. */
+struct reports
+{
+    struct report
+    {
+        ULONG from, session, failures; /* the session that asked for this logon, this session */
+        DWORD pid;
+        LONG ready;
+    } child, wait;
+};
+static struct reports *reports;
 static int failures;
 
 static void say(const char *format, ...)
@@ -135,12 +148,11 @@ static HANDLE start_as(WCHAR *user, const WCHAR *mode, DWORD *pid)
 {
     STARTUPINFOW start = { sizeof start };
     PROCESS_INFORMATION info;
-    WCHAR command[100];
+    WCHAR command[MAX_PATH + 20];
 
-    lstrcpyW(command, L"\"C:\\Users\\Public\\tokenrights.exe\" ");
-    lstrcatW(command, mode);
+    wsprintfW(command, L"\"%s\" %s", program, mode);
     if (!CreateProcessWithLogonW(user, L".", password, 0, NULL, command, CREATE_NO_WINDOW, NULL,
-                                 L"C:\\Users\\Public", &start, &info))
+                                 L"C:\\", &start, &info))
     {
         check("CreateProcessWithLogonW", GetLastError(), 0);
         return NULL;
@@ -149,45 +161,55 @@ static HANDLE start_as(WCHAR *user, const WCHAR *mode, DWORD *pid)
     return info.hProcess;
 }
 
-/* For the process that started this one: the session that asked for this logon, this session, failures. */
-static void report(const char *name, HANDLE me)
+/* Main makes them, for every user; the others open them. */
+static void open_reports(int make)
 {
-    char temporary[MAX_PATH];
-    FILE *file;
+    SECURITY_DESCRIPTOR everyone;
+    SECURITY_ATTRIBUTES access = { sizeof access, &everyone, FALSE };
+    HANDLE section;
 
-    snprintf(temporary, sizeof temporary, "%s.tmp", name);
-    file = fopen(temporary, "w");
-    if (!file)
+    InitializeSecurityDescriptor(&everyone, SECURITY_DESCRIPTOR_REVISION);
+    SetSecurityDescriptorDacl(&everyone, TRUE, NULL, FALSE);
+    section = make ? CreateFileMappingA(INVALID_HANDLE_VALUE, &access, PAGE_READWRITE, 0, sizeof *reports, "tokenrights")
+                   : OpenFileMappingA(FILE_MAP_WRITE, FALSE, "tokenrights");
+    reports = section ? MapViewOfFile(section, FILE_MAP_WRITE, 0, 0, sizeof *reports) : NULL;
+    if (!reports)
     {
-        say("%s cannot write %s", who, temporary);
-        return;
+        say("%s cannot open the reports, error %lu", who, GetLastError());
+        ExitProcess(1);
     }
-    fprintf(file, "%lu %lu %d", origin(me), session(me), failures);
-    fclose(file);
-    rename(temporary, name);
 }
 
-static int reported(const char *name, ULONG *from, ULONG *session)
+static void report(struct report *to, HANDLE me)
 {
-    int tries, failed = 1;
-    FILE *file = NULL;
+    to->from = origin(me);
+    to->session = session(me);
+    to->failures = failures;
+    to->pid = GetCurrentProcessId();
+    InterlockedExchange(&to->ready, 1);
+}
 
-    for (tries = 0; tries < 150 && !(file = fopen(name, "r")); tries++)
+/* How many of its checks failed; 1 if it never reported. */
+static ULONG reported(struct report *from)
+{
+    int tries;
+
+    for (tries = 0; tries < 150; tries++)
+    {
+        if (InterlockedCompareExchange(&from->ready, 1, 1))
+            return from->failures;
         Sleep(200);
-    if (!file || fscanf(file, "%lu %lu %d", from, session, &failed) != 3)
-        failed = 1;
-    if (file)
-        fclose(file);
-    return failed;
+    }
+    return 1;
 }
 
 static int child(void)
 {
     HANDLE me, winlogon, other;
-    ULONG from = 0, theirs = 0;
     DWORD pid = 0;
 
     who = "child";
+    open_reports(FALSE);
     OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_ADJUST_DEFAULT, &me);
     winlogon = open_winlogon();
     check("reads the system's token", winlogon ? opened(winlogon, GENERIC_READ) : 0, 0);
@@ -195,11 +217,11 @@ static int child(void)
     other = start_as(second, L"wait", &pid);
     if (other)
     {
-        check("the process it started reports, failures", reported(SHARED "2.txt", &from, &theirs), 0);
-        check("the process it started, its origin", from, session(me));
+        check("the process it started reports, failures", reported(&reports->wait), 0);
+        check("the process it started, its origin", reports->wait.from, session(me));
         check("its handle is that process", GetProcessId(other), pid);
     }
-    report(SHARED "1.txt", me);
+    report(&reports->child, me);
     Sleep(30000); /* main takes the other process's token */
     return 0;
 }
@@ -216,33 +238,30 @@ static void add_user(WCHAR *name)
 /* Another session's logon: an ordinary user's process asks for it. */
 static void others_logon(ULONG mine, int system)
 {
-    ULONG from = 0, theirs = 0;
     DWORD pid = 0;
-    char path[MAX_PATH];
     HANDLE process, token;
+    static const WCHAR shared[] = L"C:\\Users\\Public\\tokenrights.exe";
 
-    GetModuleFileNameA(NULL, path, sizeof path);
-    CreateDirectoryA("C:\\Users", NULL);
-    CreateDirectoryA("C:\\Users\\Public", NULL);
-    if (!CopyFileA(path, SHARED ".exe", FALSE))
-        say("cannot copy itself, error %lu", GetLastError());
-    remove(SHARED "1.txt");
-    remove(SHARED "2.txt");
-    remove(SHARED "2.pid");
+    /* On Windows the others can't read the folder this runs from. On the live CD they can. */
+    if (CopyFileW(program, shared, FALSE))
+        lstrcpyW(program, shared);
+    say("the others run %ls", program);
+    open_reports(TRUE);
     process = start_as(first, L"child", &pid);
     if (!process)
         return;
     check("handle of the process it started", GetProcessId(process), pid);
-    check("child's failures", reported(SHARED "1.txt", &from, &theirs), 0);
-    check("process started as another user, its origin", from, mine);
+    check("child's failures", reported(&reports->child), 0);
+    if (!reports->child.ready && GetExitCodeProcess(process, &pid))
+        say("child never reported; its exit code: 0x%lx", pid);
+    check("process started as another user, its origin", reports->child.from, mine);
     if (!system)
     {
         say("acting as another session's user: NOT RUN as this user, only in the boot without a logon");
         return;
     }
-    /* What the third user's process wrote: its process id in place of an origin. */
-    reported(SHARED "2.pid", &pid, &theirs);
-    process = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, pid);
+    reported(&reports->wait);
+    process = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, reports->wait.pid);
     if (OpenProcessToken(process, TOKEN_QUERY | TOKEN_DUPLICATE, &token))
     {
         check("acts as another session's user, with the privilege", level(token, TRUE), 2);
@@ -259,20 +278,15 @@ int main(int argc, char **argv)
     ULONG mine;
     int system;
 
+    GetModuleFileNameW(NULL, program, MAX_PATH);
     if (argc > 1 && !strcmp(argv[1], "child"))
         return child();
     OpenProcessToken(GetCurrentProcess(), TOKEN_ALL_ACCESS, &me);
     if (argc > 1) /* "wait" */
     {
-        FILE *file = fopen(SHARED "2.pid", "w");
-
         who = "wait";
-        if (file)
-        {
-            fprintf(file, "%lu 0 0", GetCurrentProcessId());
-            fclose(file);
-        }
-        report(SHARED "2.txt", me);
+        open_reports(FALSE);
+        report(&reports->wait, me);
         Sleep(30000);
         return 0;
     }

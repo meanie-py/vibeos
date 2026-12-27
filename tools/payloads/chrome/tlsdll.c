@@ -19,4 +19,5 @@ static void NTAPI on_tls(PVOID h, DWORD reason, PVOID r) { (void)h; (void)r; if 
 extern "C"
 #endif
 __attribute__((section(".CRT$XLB"), used)) PIMAGE_TLS_CALLBACK tlsdll_callback = on_tls;
-BOOL WINAPI DllMain(HINSTANCE h, DWORD r, LPVOID p) { (void)h; (void)r; (void)p; return TRUE; }
+/* TLSDLL_REFUSE in the environment: this load fails. */
+BOOL WINAPI DllMain(HINSTANCE h, DWORD r, LPVOID p) { (void)h; (void)p; return r != DLL_PROCESS_ATTACH || !GetEnvironmentVariableA("TLSDLL_REFUSE", NULL, 0); }

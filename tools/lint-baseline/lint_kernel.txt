@@ -143,6 +143,7 @@
            *InOutBufferSize = ResultSize;
            *Index = HvAllocateCell(
            *Index = i;
+           *Index = index;
            *IndexIsCached = 0u8;
            *IndexIsCached = 1u8;
            *Information = IoStatusBlock.Information as PVOID;
@@ -158,7 +159,6 @@
            *LayoutInfo = Buffer;
            *Lbn = (*run).StartingLbn.QuadPart;
            *Lbn = -1;
-           *Lbn = last_lbn + (Vbn - last_vbn);
            *Lbn = ll_lbn as ULONG;
            *LdrEntry = Entry;
            *Length = SdLength;
@@ -220,7 +220,7 @@
            *OutMdl = MdlPvoid;
            *OutMdl = core::ptr::null_mut();
            *OutProcessId = (*CurrentThread).Cid.UniqueProcess;
-           *OutputLength = 24;
+           *OutputLength = REGISTER_GUIDS_RESULT;
            *OutputSecurityDescriptor =
            *PageFrameIndex = MiRemoveZeroPage(MI_GET_NEXT_COLOR());
            *PageTable = ((*Pde).PageFrameNumber() << PAGE_SHIFT) as PHARDWARE_PTE;
@@ -285,8 +285,8 @@
            *SectorCount = (*run).RunEndVbn.QuadPart - (*run).RunStartVbn.QuadPart;
            *SectorCount = (*run).RunStartVbn.QuadPart - *Vbn;
            *SectorCount = ll_sector_count as ULONG;
-           *SectorCountFromLbn = last_vbn + count - Vbn;
-           *SectorCountFromStartingLbn = last_vbn + count - last_vbn;
+           *SectorCountFromLbn = end - Vbn;
+           *SectorCountFromStartingLbn = end - start;
            *SectorSizeInfo = info;
            *SecurityDescriptor = ExAllocatePoolWithTag(PagedPool, Length as usize, TAG_SEC_QUERY);
            *SecurityDescriptor = ObpReferenceSecurityDescriptor(Header);
@@ -303,7 +303,7 @@
            *StackEnd = PAGE_ALIGN(*StackBegin) as ULONG_PTR;
            *StackHigh = DpcStack;
            *StackLow = DpcStack - KERNEL_STACK_SIZE as ULONG_PTR;
-           *StartingLbn = last_lbn;
+           *StartingLbn = lbn;
            *Status = IopMountVolume(
            *Status = STATUS_ACCESS_DENIED as i32;
            *Status = STATUS_BUFFER_OVERFLOW;

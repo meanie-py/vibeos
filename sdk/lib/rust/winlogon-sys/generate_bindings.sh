@@ -17,12 +17,10 @@ RES="${SRC}/.build-tools/llvm-mingw/lib/clang/19/include"
 OUT_DIR="${SCRIPT_DIR}/src"
 WRAPPER="${SCRIPT_DIR}/wrapper.h"
 
-# The ninja build statement we lift DEFINES/INCLUDES/FLAGS from. Must be a
-# still-compiled TU (environment.c is now flipped to Rust → no .obj rule).
-# A TU that is still COMPILED as C. The original rule's .c went to Rust when the module
-# was cohab-flipped, the grep below then found nothing, and bindgen ran with no
-# -I/-D at all (host mingw headers) -- so this island could not be regenerated.
-NINJA_RULE='base/system/winlogon/CMakeFiles/winlogon_c.dir/winlogon_rust_stub.c.obj:'
+# The ninja build statement we take DEFINES/INCLUDES/FLAGS from: flags_probe.c, which the
+# never-built `winlogon_bindgen_flags` target (base/system/winlogon/CMakeLists.txt) names for this only.
+# Twice a rule this script read went away with the C file it compiled.
+NINJA_RULE='winlogon-sys/flags_probe.c.obj:'
 
 # Type/var allowlist '.+' (struct field types chain everywhere).
 # Function allowlist: broad Win32 + GINA + native families the winlogon
@@ -50,6 +48,12 @@ run_bindgen() {
         echo "!! ${ARCH}: no DEFINES/INCLUDES for $NINJA_RULE in $NINJA" >&2
         exit 1
     fi
+    # Builds run at the canonical path (tools/canon-run.sh mounts the tree at /tmp/vibeos), so
+    # build.ninja's paths name the mount, which is not there outside a build: map them back.
+    local CANON="${VIBEOS_CANON:-/tmp/vibeos}"
+    DEFINES=${DEFINES//"${CANON}/"/"${BUILD_ROOT}/"}
+    INCLUDES=${INCLUDES//"${CANON}/"/"${BUILD_ROOT}/"}
+    RAWFLAGS=${RAWFLAGS//"${CANON}/"/"${BUILD_ROOT}/"}
     SANITIZED=$(echo "$RAWFLAGS" | tr ' ' '\n' \
         | grep -vE '^-g|^-O|^-Winvalid-pch|^-ffile-prefix-map|^-include-pch|\.pch$|^-fno-omit|^-mstackrealign|^-fno-optimize|^-march|^-mtune' \
         | grep -vE '^-Xclang$|^-include$|cmake_pch' | tr '\n' ' ')

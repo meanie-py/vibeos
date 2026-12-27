@@ -1,0 +1,16 @@
+# trayicons: the icons beside the clock (explorer-rust syspager.rs, stobject-rust). modrun boots
+# with a sound card (payload.yaml), so the volume icon belongs there.
+# No oracle: the probe reads the running Explorer.
+module: trayicons
+variants:
+  rust: '%SystemRoot%\bin\modrun\trayicons.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/trayicons-{arch}.exe', dest: bin/modrun/trayicons.exe}
+cases:
+  - id: volume
+    expect:
+      - 'sound card: present'
+      - 'notification area: found'
+      - 'volume icon: visible'
+      - 'icons outside: 0'
+      - 'probe done'

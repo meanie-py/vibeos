@@ -27,6 +27,7 @@ mod tests {
     const MM_STATUS_UNSUCCESSFUL: u32 = 6;
     const KSPROPERTY_AUDIO_VOLUMELEVEL: u32 = 4;
     const MM_MIXM_CONTROL_CHANGE: u32 = 0x3D1;
+    const MM_MIXM_LINE_CHANGE: ULONG = 0x3D0;
 
     #[repr(C)]
     pub struct MIXER_CONTEXT {
@@ -39,8 +40,12 @@ mod tests {
     }
     type LPMIXER_INFO = *mut MIXER_INFO;
     #[repr(C)]
+    pub struct MIXERLINEW {
+        dwLineID: DWORD,
+    }
+    #[repr(C)]
     pub struct MIXERLINE_EXT {
-        unused: i32,
+        Line: MIXERLINEW,
     }
     type LPMIXERLINE_EXT = *mut MIXERLINE_EXT;
     #[repr(C)]
@@ -181,8 +186,22 @@ mod tests {
             cbDetails: case.cb_details,
             paDetails: if case.null_details { std::ptr::null_mut() } else { values.as_mut_ptr().cast() },
         };
-        let (mut ctx, mut info, mut line) = (MIXER_CONTEXT { unused: 0 }, MIXER_INFO { unused: 0 }, MIXERLINE_EXT { unused: 0 });
-        let status = f(&mut ctx, &mut info, 9, case.set as ULONG, &mut control, &mut details, &mut line);
+        let (mut ctx, mut info, mut line) = (
+            MIXER_CONTEXT { unused: 0 },
+            MIXER_INFO { unused: 0 },
+            MIXERLINE_EXT {
+                Line: MIXERLINEW { dwLineID: 55 },
+            },
+        );
+        let status = f(
+            &mut ctx,
+            &mut info,
+            9,
+            case.set as ULONG,
+            &mut control,
+            &mut details,
+            &mut line,
+        );
         let (sets, notifies) = FIXTURE.with(|fx| {
             let fx = fx.borrow();
             (fx.sets.clone(), fx.notifies.clone())
@@ -220,8 +239,18 @@ mod tests {
                         let case = Case { range: Some((lo, hi)), set: true, input: &input, hardware: &[], cb_details: 4, null_details: false };
                         let c = run(ref_MMixerSetGetVolumeControlDetails, &case);
                         let rust = run(shipping(), &case);
-                        assert_eq!(rust, c, "range {lo}..{hi} input {input:?}");
-                        assert_eq!(rust.notifies, vec![(MM_MIXM_CONTROL_CHANGE, 77)]);
+                        let ctx = format!("range {lo}..{hi} input {input:?}");
+                        assert_eq!(
+                            (rust.status, &rust.values, &rust.sets),
+                            (c.status, &c.values, &c.sets),
+                            "{ctx}"
+                        );
+                        // Windows 11 announces the line as well; the C only the control.
+                        assert_eq!(c.notifies, [(MM_MIXM_CONTROL_CHANGE, 77)]);
+                        assert_eq!(
+                            rust.notifies,
+                            [(MM_MIXM_CONTROL_CHANGE, 77), (MM_MIXM_LINE_CHANGE, 55)]
+                        );
                     }
                 }
             }

@@ -131,6 +131,8 @@ pub unsafe extern "C" fn MSZipCodecUncompress(
 ) -> u32 {
     let mut Magic: u16;
     let mut Status: i32;
+    // The bytes before the deflate data that this call uses up as well.
+    let mut Header: i32 = 0;
 
     if *InputLength > 0 {
         Magic = *(InputBuffer as *mut u16);
@@ -148,16 +150,19 @@ pub unsafe extern "C" fn MSZipCodecUncompress(
         if (Status) as u32 != Z_OK {
             return CS_BADSTREAM;
         }
-        (*Codec).ZStream.total_in = 2;
+        Header = 2;
     } else {
         (*Codec).ZStream.avail_in = -*InputLength as u32;
         (*Codec).ZStream.next_in = InputBuffer as *mut u8;
         (*Codec).ZStream.next_out = OutputBuffer as *mut u8;
         (*Codec).ZStream.avail_out = (abs(*OutputLength)) as u32;
-        (*Codec).ZStream.total_in = 0;
     }
 
-    (*Codec).ZStream.total_out = 0;
+    // Count what this call reads and writes from avail_in and avail_out. The C sets total_in and
+    // total_out to 0 before each call and reads them back, but they belong to the library:
+    // zlib-rs keeps its own count of the whole stream and stores that in total_out.
+    let AvailIn: u32 = (*Codec).ZStream.avail_in;
+    let AvailOut: u32 = (*Codec).ZStream.avail_out;
     Status = inflate(&mut (*Codec).ZStream, (Z_SYNC_FLUSH) as i32);
     if (Status) as u32 != Z_OK && (Status) as u32 != Z_STREAM_END {
         if Status == Z_MEM_ERROR {
@@ -173,8 +178,8 @@ pub unsafe extern "C" fn MSZipCodecUncompress(
         }
     }
 
-    *InputLength = (*Codec).ZStream.total_in as i32;
-    *OutputLength = (*Codec).ZStream.total_out as i32;
+    *InputLength = Header + (AvailIn - (*Codec).ZStream.avail_in) as i32;
+    *OutputLength = (AvailOut - (*Codec).ZStream.avail_out) as i32;
 
     return CS_SUCCESS;
 }
