@@ -108,10 +108,7 @@ pub mod seh_i386;
 // four bodies and one `__ASM_GLOBAL_FUNC` — because that is genuinely all the 64-bit
 // dispatcher cannot say portably. Both carry their asm inline instead of a `seh_*` companion;
 // one thunk does not earn a module.
-#[cfg(all(feature = "cpp", target_arch = "x86_64"))]
-pub mod except_x86_64;
 #[cfg(all(feature = "cpp", target_arch = "aarch64"))]
 pub mod except_arm64;
-// The arm64 stack probe both CRT DLLs need now that they link without clang_rt.
-#[cfg(all(target_arch = "aarch64", target_os = "windows"))]
-mod chkstk_arm64;
+#[cfg(all(feature = "cpp", target_arch = "x86_64"))]
+pub mod except_x86_64;

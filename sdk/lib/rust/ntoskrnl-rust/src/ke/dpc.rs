@@ -837,7 +837,7 @@ pub unsafe extern "system" fn KiDispatchPreemptArm64() {
     if (*Prcb).QuantumEnd != 0 {
         (*Prcb).QuantumEnd = 0u8;
         KiQuantumEnd();
-        core::arch::asm!("msr daif, {0}", in(reg) daif, options(nomem, nostack));
+        core::arch::asm!("msr daif, {0}", in(reg) daif, options(nostack));
         return;
     }
 
@@ -866,7 +866,7 @@ pub unsafe extern "system" fn KiDispatchPreemptArm64() {
     *kt_WaitIrql(OldThread) = APC_LEVEL;
 
     KiSwapContext(APC_LEVEL, OldThread);
-    core::arch::asm!("msr daif, {0}", in(reg) daif, options(nomem, nostack));
+    core::arch::asm!("msr daif, {0}", in(reg) daif, options(nostack));
 }
 
 unsafe fn KiInitializeDpc(

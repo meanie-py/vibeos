@@ -106,7 +106,7 @@ def test_crt_mem_over_compiler_builtins_is_fine():
     stderr = """\
 ld.lld: warning: duplicate symbol: _memcpy
 >>> defined at /vibeos/sdk/lib/crt/mem/memcpy.c:9
->>>            /tmp/vibeos/sdk/lib/rust/target/ntoskrnl-cargo-i386-cargo-link/i686-kernel/release/build/x/out/memcpy.o
+>>>            /tmp/vibeos/sdk/lib/rust/target/ntoskrnl-cargo-i386-cargo-link/i686-pc-windows-gnu/release/build/x/out/memcpy.o
 >>> defined at src/macros.rs:415
 >>>            libcompiler_builtins-a041ab404c42ddb5.rlib(compiler_builtins-a041ab404c42ddb5.compiler_builtins.644fedaf30b7597b-cgu.136.rcgu.o)
 """

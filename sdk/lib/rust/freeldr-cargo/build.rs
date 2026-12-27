@@ -56,8 +56,7 @@ fn main() {
     // cnt-rust-lib features mirror sdk/lib/crt/libcntpr.cmake: i386 builds
     // WITHOUT `float` (no-SSE pre-boot, no by-value f64 ABI); amd64/arm64 with
     // `float`. build_rust_crate's cnt-rust-lib special case supplies the exact
-    // per-arch RUSTFLAGS (i386 -sse,-sse2 -C no-prepopulate-passes; else
-    // -C no-prepopulate-passes). Same .rust_lib() path ntdll-cargo uses.
+    // RUSTFLAGS (-C no-prepopulate-passes). Same .rust_lib() path ntdll-cargo uses.
     // `freeldr`: the loader's own iswctype (freeldr-rust) is the only one.
     let cnt_feats: &[&str] = if arch == "x86" { &["freeldr"] } else { &["float", "freeldr"] };
 

@@ -2,7 +2,7 @@
 # staticlib → libmsgina_rust.a, cohab-linked into the cmake-built msgina.dll with the
 # translated .c files commented out (per-file flip, like kernel32-rust / user32-rust).
 # User-mode DLL: builds for the STANDARD per-arch targets (i686/x86_64 gnu, aarch64
-# gnullvm) with i386 -sse,-sse2 (the user-mode no-SSE rule).
+# gnullvm).
 #
 # msgina is loaded directly by winlogon (the Wlx* GINA dispatch ABI) and is on the
 # `shell ready` smoke chain: winlogon must load+call GINA before launching

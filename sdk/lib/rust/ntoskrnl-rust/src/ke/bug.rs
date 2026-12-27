@@ -1407,9 +1407,9 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
     }
 
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    core::arch::asm!("cli", options(nomem, nostack));
+    core::arch::asm!("cli", options(nostack));
     #[cfg(target_arch = "aarch64")]
-    core::arch::asm!("msr daifset, #2", options(nomem, nostack));
+    core::arch::asm!("msr daifset, #2", options(nostack));
     KeRaiseIrql(HIGH_LEVEL, &mut OldIrql);
     // Interrupts off and HIGH_LEVEL from here on: this thread stays on this CPU.
     let Prcb = ntkrnl_sys::cpu::pinned_prcb();
@@ -2122,9 +2122,9 @@ pub unsafe extern "system" fn KeBugCheck(BugCheckCode: ULONG) -> ! {
 pub unsafe extern "system" fn KeEnterKernelDebugger() {
     KiHardwareTrigger = 1;
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    core::arch::asm!("cli", options(nomem, nostack));
+    core::arch::asm!("cli", options(nostack));
     #[cfg(target_arch = "aarch64")]
-    core::arch::asm!("msr daifset, #2", options(nomem, nostack));
+    core::arch::asm!("msr daifset, #2", options(nostack));
 
     if InterlockedDecrement(&raw mut KeBugCheckCount as *mut _ as *mut LONG) == 0 {
         if (KdDebuggerEnabled == 0) && (KdPitchDebugger == 0) {
