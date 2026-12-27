@@ -2784,9 +2784,8 @@ def crt_math_inline(name: str) -> str | None:
     params = ", ".join(f"{v}: f32" for v in "xy"[:arity])
     dparams = ", ".join(f"{v}: f64" for v in "xy"[:arity])
     args = ", ".join(f"{v} as f64" for v in "xy"[:arity])
-    # extern "C", not the Rust ABI: the i686 cells build with `-sse,-sse2`, where rustc
-    # refuses an f32 argument through the Rust ABI (it needs SSE); the C ABI passes it on the
-    # x87 stack, as every translated REAL function already does.
+    # extern "C", as every translated REAL function: on i686 the C ABI returns a float on the
+    # x87 stack.
     return (
         "#[inline(always)]\n"
         f'pub unsafe extern "C" fn {name}({params}) -> f32 {{\n'

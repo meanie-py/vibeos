@@ -3919,21 +3919,6 @@ def flip_cmake(cml: str, state: dict) -> str:
             text,
             re.M,
         )
-        # User code only: kernel code must never touch SSE state (ftfd is kernel and
-        # pulls doubles; it passes them by bit pattern instead).
-        if state.get("usermode", True) and _crate_uses_float(crate):
-            # The workspace builds i686 with -sse,-sse2 (kernel code must not touch SSE
-            # state), and rustc then rejects any function passing f32/f64 by value: sndrec32's
-            # `fseconds_total() -> f32`. User code re-enables it for its own build only, the
-            # oleaut32/msvcrt pattern; the extern "system" float return ABI (st0) is unchanged.
-            env = f"{stem.upper()}_RUST_ENV"
-            head = (
-                f"# {crate} passes floats by value: i386 user code needs SSE (see oleaut32).\n"
-                f"set({env})\n"
-                f'if(ARCH STREQUAL "i386")\n'
-                f'    set({env} ENV "RUSTFLAGS=-C target-feature=+sse,+sse2")\n'
-                "endif()\n" + head.replace('"" TRUE)\n', f'"" TRUE ${{{env}}})\n')
-            )
         tail = (
             f"add_dependencies({target} rust_{variant})\n"
             f"target_link_libraries({target} {kw.group(1) + ' ' if kw else ''}"
@@ -4192,20 +4177,6 @@ def _kernel_body_imports_ntoskrnl(out: str) -> str:
     return re.sub(_ARCH_LIST, add, out)
 
 
-_SSE_BODY_HEAD = (
-    "    // The body passes floats by value: i386 user code needs SSE (see oleaut32).\n"
-    "    let body_rustflags = match arch.as_str() {\n"
-    '        "x86" => Some("-C target-feature=+sse,+sse2"),\n'
-    "        _ => None,\n"
-    "    };\n"
-    "    let mut link = Linker::new(target_json);\n"
-    "    if let Some(flags) = body_rustflags {\n"
-    "        link = link.rust_build_rustflags(flags);\n"
-    "    }\n"
-    "    link\n"
-)
-
-
 _PANIC_COMMON_CALL = '    panic_common::panic_common(env!("CARGO_PKG_NAME"), info)\n'
 
 
@@ -4264,30 +4235,10 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     )
     if "    Linker::new(target_json)\n" not in out:
         raise PortError(f"flip: {target}'s cell has no `Linker::new(target_json)` to extend")
-    if state.get("usermode", True) is False:
-        # A kernel body, as beep-cargo and the other 55 kernel cells build theirs: the
-        # standard target (no nightly build-std), and on i386 no SSE -- kernel code may not
-        # touch the FPU/SSE state it never saved.
-        head = (
-            "    // cmake built a kernel body with these RUSTFLAGS: i386 kernel code has no SSE.\n"
-            "    let body_rustflags = match arch.as_str() {\n"
-            '        "x86" => Some("-C target-feature=-sse,-sse2"),\n'
-            "        _ => None,\n"
-            "    };\n"
-            "    let mut link = Linker::new(target_json);\n"
-            "    if let Some(flags) = body_rustflags {\n"
-            "        link = link.rust_build_rustflags(flags);\n"
-            "    }\n"
-            "    link\n"
-        )
-    elif state.get("usermode", True) and _crate_uses_float(crate):
-        head = _SSE_BODY_HEAD
-    else:
-        head = "    Linker::new(target_json)\n"
     user_target = "        .rust_user_target()\n" if state.get("usermode", True) is False else ""
     out = out.replace(
         "    Linker::new(target_json)\n",
-        head + f'        .rust_staticlib("{crate}")\n' + user_target,
+        "    Linker::new(target_json)\n" + f'        .rust_staticlib("{crate}")\n' + user_target,
         1,
     )
     # A cell generated body-less has no `"body"` in its link order at all, and reactos-link
@@ -4331,19 +4282,6 @@ def _insert_body(m: re.Match[str]) -> str:
     at = next((i for i, x in enumerate(items) if x.startswith('"import:')), len(items))
     items.insert(at, '"body"')
     return m.group(1) + ", ".join(items) + m.group(3)
-
-
-def _crate_uses_float(crate: str) -> bool:
-    from tools.source_walk import source_files
-
-    src = REPO / "sdk" / "lib" / "rust" / crate / "src"
-    if not src.is_dir():
-        return False
-    return any(
-        re.search(r"\b(?:f32|f64)\b", p.read_text(errors="replace"))
-        for p in source_files(src)
-        if p.suffix == ".rs" and not p.name.startswith("types")
-    )
 
 
 def _stub_name(state: dict) -> str:

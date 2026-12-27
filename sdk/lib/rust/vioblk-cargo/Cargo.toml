@@ -2,8 +2,7 @@
 # build.rs is a manifest for the shared `reactos-link` engine; the Rust body is the
 # `vioblk-rust` staticlib, whose `DriverEntry` is the PE entry point. Cargo-driven rather
 # than a cmake staticlib link for the same reason as netstack: `virtio-drivers` pulls in
-# `zerocopy`, whose f32/f64-by-value functions are an ABI error on i686 without SSE — the
-# i386 leg needs the build-std soft-float kernel target (i686-kernel.json).
+# `zerocopy`, whose f32/f64-by-value functions are an ABI error on i686 without SSE.
 
 [package]
 name = "vioblk-cargo"

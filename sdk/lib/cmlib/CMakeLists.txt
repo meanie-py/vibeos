@@ -84,8 +84,7 @@ if(CMAKE_CROSSCOMPILING)
     # shims; the smoke ud2 scan guards against any cmlib regression of that kind.)
     if(ARCH STREQUAL "i386")
         set(RUST_TARGET "i686-pc-windows-gnu")
-        # i386 kernel runs no-SSE (CR4.OSFXSR unset in Phase 0).
-        set(CMLIB_RUST_ENV "RUSTFLAGS=-C target-feature=-sse,-sse2")
+        set(CMLIB_RUST_ENV "RUSTFLAGS=")
     elseif(ARCH STREQUAL "amd64")
         set(RUST_TARGET "x86_64-pc-windows-gnu")
         # explicit empty assignment (not "") so `cmake -E env` gets a valid
@@ -109,7 +108,7 @@ if(CMAKE_CROSSCOMPILING)
         COMMAND ${CMAKE_COMMAND} -E copy
             ${RUST_TARGET_DIR}/${RUST_TARGET}/release/libcmlib_rust.a
             ${RUST_CMLIB_LIB}
-        DEPENDS
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS}
             ${CMLIB_RUST_SOURCES}
             ${RUST_WORKSPACE_DIR}/cmlib-rust/Cargo.toml
             ${RUST_WORKSPACE_INPUTS}

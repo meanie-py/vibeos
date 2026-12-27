@@ -154,11 +154,11 @@ unsafe fn apic_write(reg: ULONG, value: ULONG) {
 
 #[inline(always)]
 unsafe fn cli() {
-    core::arch::asm!("cli", options(nomem, nostack));
+    core::arch::asm!("cli", options(nostack));
 }
 #[inline(always)]
 unsafe fn sti() {
-    core::arch::asm!("sti", options(nomem, nostack));
+    core::arch::asm!("sti", options(nostack));
 }
 #[inline(always)]
 unsafe fn yield_processor() {

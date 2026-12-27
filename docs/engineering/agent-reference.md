@@ -309,12 +309,9 @@ nightly, and it is how nightly crept back in the same day the lane removed it. B
 now hard-gated by `scan_nightly_surface` (`vibeos-cli check`), so you'll get a loud failure
 rather than a surprise.
 
-The one sanctioned nightly user is the **i386 spec stubs** (`tools/spec-stubs-core`): they
-need `-Z build-std` + `i686-kernel.json` for `rustc-abi: x86-softfloat` (no builtin triple
-provides a no-SSE `core`), pinned in `.rust-nightly`, until i386 user mode may assume SSE2.
-The i386 kernel cells that also used it were deleted with the native i386 kernel
-(`cf86ca76914`, 2026-12-24).
-amd64/arm64 build the **builtin triples** with rustup's precompiled std.
+No OS build uses nightly: i386 user mode builds the **builtin** `i686-pc-windows-gnu` with its
+default SSE2, and the same lint refuses a `-sse` target feature.
+Every arch builds a **builtin triple** with rustup's precompiled std.
 
 If you think you need a nightly feature, you almost certainly don't:
 - **`c_variadic`** — needed only to *DEFINE* a C-variadic fn. *Declaring* and *calling* one
@@ -563,6 +560,20 @@ Each bug class it finds becomes a gated `check` scanner over every body. The fir
   population splits: ~440 agree with the C mechanically, ~650 have no C arch `#if` to
   compare (Rust-only cfgs — those still need reading). Per-function, not per-block, so a
   Rust-only block in a function with an unrelated C `#if` is flagged: read, then `nolint`.
+- `scan_asm_memory_order`: inline asm that changes interrupts, IRQL, page or descriptor tables,
+  or is a barrier or a wait, with `options(nomem)`, `readonly` or `pure`. The compiler may then
+  move loads and stores across it. The fix is to drop the option. Reading the interrupt state
+  may keep `nomem`, but not `pure`. Port input and output aren't judged yet.
+- `scan_smp_blocks`: the other way round for `CONFIG_SMP`: a block of the C whose function (or
+  variable, or macro) has fewer `feature = "smp"` cfgs in the Rust than the C has blocks. It
+  follows a wrapper to its `X_body`/`X_impl`/inline twin and asks each per-arch definition by
+  itself. Its baseline is NOT empty: those are blocks still to be translated. A difference on
+  purpose goes into `tools/smp_block_exceptions.txt` with the place where the Rust does it
+  instead. It counts blocks and doesn't read them, so green isn't a comparison: a different
+  call inside an existing block (KeSetSystemAffinityThread) stays invisible.
+- `scan_rc_language`: an `#ifdef LANGUAGE_…` in a resource script that sdk/cmake/localization.cmake
+  never defines. The translation is then in the tree but not in the image, and nothing says so.
+  Its baseline is Norwegian alone (roadmap) and may only shrink.
 
 `scan_duplicate_symbols` (also EMPTY-baselined) is the link-level one. Every PE links with
 `--allow-multiple-definition`, so two definitions of one symbol resolve by archive order and

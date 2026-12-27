@@ -74,8 +74,7 @@ graph cannot give individual crates their own target or arbitrary `-C` flags:
 - **Target.** The CRT-class siblings (`cnt-rust-lib`, `rtl-rust`, `utf8`) must build on the
   user-mode hardfloat target. Building them against the i386 kernel JSON (`x86-softfloat`)
   corrupted cnt-rust-lib's by-value `f64` ABI and crashed i386 boot (2026-06-02).
-- **Flags.** `rtl-rust` and `cnt-rust-lib` get `-C no-prepopulate-passes` (plus `-sse,-sse2`
-  on i386). Without it LLVM's default pre-pass pipeline miscompiled them: memset DCE'd to a
+- **Flags.** `rtl-rust` and `cnt-rust-lib` get `-C no-prepopulate-passes`. Without it LLVM's default pre-pass pipeline miscompiled them: memset DCE'd to a
   spin, output writes elided under `captures(none)`, a kernel hang after ACPI init.
   `[profile.*.package.X]` can set opt-level and codegen-units per crate, not these flags.
 - **Feature isolation.** Per-crate target dirs exist so cargo does not unify features
@@ -106,7 +105,7 @@ These can only join one graph once the reasons above go away:
 1. Find and fix whatever `-C no-prepopulate-passes` is hiding. If it is the `captures(none)`
    class, it may already be toolchain-fixed on LLVM ≥ 21 (see the roadmap's `lint_kernel`
    note); that decision covers both.
-2. The softfloat/hardfloat split is i386-only. The i386 kernel went on 2026-12-24 (`cf86ca76914`); what is left of the split is the spec stubs' softfloat target, which cut step 7 retires (roadmap §9; owner: `research`).
+2. The softfloat/hardfloat split is i386-only. The i386 kernel went on 2026-12-24 (`cf86ca76914`) and the spec stubs' softfloat target with cut step 7, so the split is gone.
 
 Until then, **narrow the guard instead of widening it.** Allow a panic-runtime twin only when
 one side is a declared CRT-class archive, and hard-fail any twin in a binary that should be

@@ -72,15 +72,15 @@ static mut TssBasePage: ULONG_PTR = 0;
 // implementations.
 #[inline]
 unsafe fn _disable() {
-    core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
+    core::arch::asm!("cli", options(nostack, preserves_flags));
 }
 #[inline]
 unsafe fn __writeeflags(flags: ULONG_PTR) {
-    core::arch::asm!("push {0}; popfq", in(reg) flags, options(nomem));
+    core::arch::asm!("push {0}; popfq", in(reg) flags);
 }
 #[inline]
 unsafe fn __writecr3(val: ULONG64) {
-    core::arch::asm!("mov cr3, {0}", in(reg) val, options(nomem, nostack, preserves_flags));
+    core::arch::asm!("mov cr3, {0}", in(reg) val, options(nostack, preserves_flags));
 }
 #[inline]
 unsafe fn __readmsr(msr: u32) -> u64 {
@@ -103,7 +103,7 @@ unsafe fn __sidt(descriptor: PVOID) {
 }
 #[inline]
 unsafe fn __ltr(selector: USHORT) {
-    core::arch::asm!("ltr {0:x}", in(reg) selector, options(nomem, nostack, preserves_flags));
+    core::arch::asm!("ltr {0:x}", in(reg) selector, options(nostack, preserves_flags));
 }
 
 // internal/amd64/intrin_i.h FORCEINLINE GDT helpers

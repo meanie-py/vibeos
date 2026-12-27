@@ -109,6 +109,24 @@ pub unsafe extern "system" fn GetVersion() -> DWORD {
         | major;
 }
 
+/// Its own function and not a forward to ntdll: RtlGetProductInfo returns one byte, and a BOOL is four.
+#[no_mangle]
+pub unsafe extern "system" fn GetProductInfo(
+    dwOSMajorVersion: DWORD,
+    dwOSMinorVersion: DWORD,
+    dwSpMajorVersion: DWORD,
+    dwSpMinorVersion: DWORD,
+    pdwReturnedProductType: PDWORD,
+) -> BOOL {
+    RtlGetProductInfo(
+        dwOSMajorVersion,
+        dwOSMinorVersion,
+        dwSpMajorVersion,
+        dwSpMinorVersion,
+        pdwReturnedProductType,
+    ) as BOOL
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn GetVersionExW(
     lpVersionInformation: LPOSVERSIONINFOW,
