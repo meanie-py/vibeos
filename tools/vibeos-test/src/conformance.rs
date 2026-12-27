@@ -1140,6 +1140,16 @@ pub fn cli_baseline_write(
     base: &Value,
     only: Option<&[String]>,
 ) -> Result<usize> {
+    // Named rows go into the file as it stands: its comments, markers and other rows stay, with or
+    // without `--baseline`. Only a new file, or a rewrite of every row, is written from scratch.
+    if let Some(only) = only.filter(|names| !names.is_empty() && path.is_file()) {
+        let merged = merge_rows(&fs::read_to_string(path)?, results, only, None);
+        let text = merged["text"]
+            .as_str()
+            .ok_or_else(|| Error::new(merged["refusal"].as_str().unwrap_or("not merged")))?;
+        fs::write(path, text)?;
+        return Ok(only.iter().collect::<BTreeSet<_>>().len());
+    }
     let mut rows = BTreeMap::new();
     if kind == "apitest" {
         for (name, b) in base.as_object().into_iter().flatten() {
@@ -1518,6 +1528,30 @@ mod tests {
             strip_host_timestamps("[+  1.000] A\r[+  1.001] \n[+  2.000] B\r\n"),
             "A\nB\n"
         );
+    }
+    #[test]
+    fn writing_named_rows_leaves_the_rest_of_the_file_alone() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("floor.txt");
+        let before = "# from eight sweeps\n# setup: a.exe One: read-only disk\na.exe One FAIL-EXIT pass=2 fail=1 skip=0\n    assert f.c:9\na.exe Two OK pass=3 fail=0 skip=0\n    count-varies: free-RAM\n";
+        let mut r = TestResult::new("a.exe One", false);
+        r.status = Some("OK".into());
+        r.pass = 3;
+        for kind in ["apitest", "kmtest"] {
+            fs::write(&path, before).unwrap();
+            // No `base`: the caller left `--baseline` out.
+            let write = |only: &str| {
+                cli_baseline_write(&path, kind, &[r.clone()], &json!({}), Some(&[only.into()]))
+            };
+            assert_eq!(write("a.exe One").unwrap(), 1);
+            let after = fs::read_to_string(&path).unwrap();
+            assert_eq!(
+                after,
+                before.replace("FAIL-EXIT pass=2 fail=1 skip=0\n    assert f.c:9", "OK pass=3 fail=0 skip=0")
+            );
+            assert!(write("a.exe Two").is_err(), "a test that didn't run");
+            assert_eq!(fs::read_to_string(&path).unwrap(), after);
+        }
     }
     #[test]
     fn explicit_apitest_baseline_write_keeps_unselected_named_rows_and_bistable_ids() {
