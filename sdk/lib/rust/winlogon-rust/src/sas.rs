@@ -1582,11 +1582,14 @@ unsafe fn DispatchSAS(Session: PWLSESSION, dwSasType: DWORD) {
     DoGenericAction(Session, wlxAction);
 }
 
-pub unsafe fn RegisterHotKeys(
-    Session: PWLSESSION,
-    hwndSAS: HWND,
-) -> BOOL {
-    if RegisterHotKey(hwndSAS, IDHK_CTRL_ALT_DEL as i32, (MOD_CONTROL | MOD_ALT) as u32, VK_DELETE as u32) == 0 {
+pub unsafe fn RegisterHotKeys(Session: PWLSESSION, hwndSAS: HWND) -> BOOL {
+    if RegisterHotKey(
+        hwndSAS,
+        IDHK_CTRL_ALT_DEL as i32,
+        (MOD_CONTROL | MOD_ALT) as u32,
+        VK_DELETE as u32,
+    ) == 0
+    {
         return 0;
     }
 

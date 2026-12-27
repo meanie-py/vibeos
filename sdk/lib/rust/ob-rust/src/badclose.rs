@@ -22,7 +22,7 @@ extern "system" {
 }
 
 const MODULES: usize = 96;
-const STACK_WORDS: usize = 512;
+const SCANNED_WORDS: usize = 512;
 const FRAMES: usize = 12;
 
 /// Types whose every bit pattern is a value.
@@ -137,7 +137,7 @@ impl Layout {
     fn print_stack(&self, pid: HANDLE, first: usize, stack: usize, ldr: usize) {
         let mut modules = [Module::default(); MODULES];
         let count = self.modules(ldr, &mut modules);
-        let words = (0..STACK_WORDS).map_while(|i| self.word_at(stack + i * self.word));
+        let words = (0..SCANNED_WORDS).map_while(|i| self.word_at(stack + i * self.word));
         let frames = core::iter::once(first).chain(words).filter_map(|address| {
             let module = modules[..count]
                 .iter()
