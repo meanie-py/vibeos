@@ -11,7 +11,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
 
 use smoltcp::iface::{Interface, SocketHandle, SocketSet};
 use smoltcp::phy::ChecksumCapabilities;
@@ -363,27 +363,9 @@ pub fn alloc_id() -> u64 {
 /// the inbox after that, so a command posted then would never be seen.
 static ENGINE_DEAD: AtomicBool = AtomicBool::new(false);
 
-/// Set by `post`, so that the worker sees a command at once instead of at its next timeout.
-struct Wake(UnsafeCell<core::mem::MaybeUninit<ntkrnl_sys::ddk::KEVENT>>);
-unsafe impl Sync for Wake {}
-static WAKE: Wake = Wake(UnsafeCell::new(core::mem::MaybeUninit::uninit()));
-static WAKE_READY: AtomicBool = AtomicBool::new(false);
-
-/// The event for the worker to wait on; the worker calls this once, before its loop.
-pub fn wake_event() -> *mut ntkrnl_sys::ddk::KEVENT {
-    let event = WAKE.0.get() as *mut ntkrnl_sys::ddk::KEVENT;
-    if !WAKE_READY.load(Ordering::Acquire) {
-        unsafe {
-            ntkrnl_sys::ddk::KeInitializeEvent(
-                event,
-                ntkrnl_sys::ddk::_EVENT_TYPE_SynchronizationEvent as _,
-                0,
-            )
-        };
-        WAKE_READY.store(true, Ordering::Release);
-    }
-    event
-}
+/// The event the worker waits on, set by `post` so that it sees a command at once instead of at its
+/// next timeout. Null until the worker has made it.
+pub static WAKE: AtomicPtr<ntkrnl_sys::ddk::KEVENT> = AtomicPtr::new(core::ptr::null_mut());
 
 /// Post a command from the TDI dispatch (any thread).
 pub fn post(cmd: Cmd) {
@@ -393,8 +375,9 @@ pub fn post(cmd: Cmd) {
             if !ENGINE_DEAD.load(Ordering::Relaxed) {
                 (*INBOX.queue.get()).push(cmd);
                 drop(_lock);
-                if WAKE_READY.load(Ordering::Acquire) {
-                    ntkrnl_sys::ddk::KeSetEvent(WAKE.0.get() as _, 0, 0);
+                let wake = WAKE.load(Ordering::Acquire);
+                if !wake.is_null() {
+                    ntkrnl_sys::ddk::KeSetEvent(wake, 0, 0);
                 }
                 return;
             }
@@ -909,16 +892,16 @@ fn apply(
                 (IpAddress::v4(ip[0], ip[1], ip[2], ip[3]), port),
                 local,
             );
-            if let Some(c) = state.conn(conn_id) {
+            let conn = state.conn(conn_id).map(|c| {
                 c.handle = Some(handle);
-                if r.is_ok() {
+                c
+            });
+            match conn {
+                Some(c) if r.is_ok() => {
                     c.connect_irp = irp;
                     c.connect_ms = crate::time::now().total_millis();
-                } else {
-                    unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
                 }
-            } else {
-                unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                _ => unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) },
             }
         }
         Cmd::Listen {

@@ -736,6 +736,18 @@ unsafe extern "system" fn worker(_context: PVOID) {
     // current priority, which falls back to the base.)
     ntkrnl_sys::ddk::KeSetBasePriorityThread(ntkrnl_sys::ddk::PsGetCurrentThread() as _, 4);
 
+    // Lives as long as the system; `post` sets it.
+    let wake = alloc::boxed::Box::leak(alloc::boxed::Box::new(core::mem::zeroed::<
+        ntkrnl_sys::ddk::KEVENT,
+    >()));
+    ntkrnl_sys::ddk::KeInitializeEvent(
+        wake,
+        ntkrnl_sys::ddk::_EVENT_TYPE_SynchronizationEvent as _,
+        0,
+    );
+    let wake: *mut ntkrnl_sys::ddk::KEVENT = wake;
+    crate::tditrans::WAKE.store(wake, core::sync::atomic::Ordering::Release);
+
     // Adapters: the NIC netstack drives itself (virtio-net, the e1000s, the Pi's
     // GENET and GEM), and whatever NDIS miniport binds (M11), now or minutes into
     // boot (PnP installs a downloaded driver's device late), side by side: the Pi 5's
@@ -1106,7 +1118,7 @@ unsafe extern "system" fn worker(_context: PVOID) {
         let mut pending: Option<i64> = None;
         let mut events: [PVOID; crate::netcfg::ADAPTER_SLOTS + 1] =
             [null_mut(); crate::netcfg::ADAPTER_SLOTS + 1];
-        events[0] = crate::tditrans::wake_event() as PVOID;
+        events[0] = wake as PVOID;
         let mut nevents = 1usize;
         let mut polled = false;
         for (i, link) in links.iter_mut().enumerate() {

@@ -19,6 +19,11 @@ import time
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
+    def setup(self) -> None:
+        # A request the guest sent and this log lacks was lost on the host (20261227-024708-Hc45bY).
+        print(f"connection from {self.client_address}", flush=True)
+        super().setup()
+
     def do_POST(self) -> None:
         size = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(size)

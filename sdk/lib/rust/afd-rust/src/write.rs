@@ -52,14 +52,6 @@ unsafe extern "system" fn SendComplete(
     Irp: PIRP,
     Context: PVOID,
 ) -> NTSTATUS {
-    send_complete_impl(DeviceObject, Irp, Context)
-}
-
-unsafe fn send_complete_impl(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: PVOID,
-) -> NTSTATUS {
     let Status = (*Irp).IoStatus.__bindgen_anon_1.Status;
     let FCB = Context as PAFD_FCB;
     let mut NextIrpEntry: PLIST_ENTRY;
@@ -318,14 +310,6 @@ unsafe fn send_complete_impl(
     STATUS_SUCCESS
 }
 unsafe extern "system" fn PacketSocketSendComplete(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: PVOID,
-) -> NTSTATUS {
-    packet_socket_send_complete_impl(DeviceObject, Irp, Context)
-}
-
-unsafe fn packet_socket_send_complete_impl(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     Context: PVOID,
