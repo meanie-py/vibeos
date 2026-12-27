@@ -787,9 +787,8 @@ impl CIrpQueue {
 
         return STATUS_SUCCESS;
     }
-    pub unsafe fn GetCurrentIrpOffset(&mut self) -> ULONG {
-        let this_: *mut Self = self;
-        (*this_).m_CurrentOffset
+    pub fn GetCurrentIrpOffset(&mut self) -> ULONG {
+        self.m_CurrentOffset
     }
     pub unsafe fn GetAcquiredTagRange(&mut self, FirstTag: *mut PVOID, LastTag: *mut PVOID) -> BOOLEAN {
         let this_: *mut Self = self;
