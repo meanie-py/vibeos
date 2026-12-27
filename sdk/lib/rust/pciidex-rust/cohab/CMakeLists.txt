@@ -18,7 +18,7 @@ rust_storage_target(PCIIDEX_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-pc
 set(PCIIDEX_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/libpciidex_rust.a")
 if(ARCH STREQUAL "i386")
     set(PCIIDEX_RUST_TARGET "i686-pc-windows-gnu")
-    set(PCIIDEX_RUST_RUSTFLAGS "-C target-feature=-sse,-sse2")
+    set(PCIIDEX_RUST_RUSTFLAGS "")
 elseif(ARCH STREQUAL "amd64")
     set(PCIIDEX_RUST_TARGET "x86_64-pc-windows-gnu")
     set(PCIIDEX_RUST_RUSTFLAGS "")
@@ -38,7 +38,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${PCIIDEX_RUST_TARGET_DIR}/${PCIIDEX_RUST_TARGET}/release/libpciidex_rust.a
         ${PCIIDEX_RUST_LIB}
-    DEPENDS ${PCIIDEX_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${PCIIDEX_RUST_SRCS}
             ${PCIIDEX_RUST_WORKSPACE_DIR}/pciidex-rust/Cargo.toml
     WORKING_DIRECTORY ${PCIIDEX_RUST_WORKSPACE_DIR}
     COMMENT "Building pciidex-rust (${PCIIDEX_RUST_TARGET})"

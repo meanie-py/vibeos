@@ -7,8 +7,8 @@
 # 1. Run cmake/ninja once so the prebuilt rosload.dir objects + sibling
 #    static libs + libfreeldr_rust_rosload.a + the freeldr import lib exist
 #    (cmake does the heavy lifting; cargo just drives the final link).
-# 2. Drive the cargo build of `rosload-cargo` against the custom per-arch
-#    kernel target json. build.rs links the cmake-built inputs via
+# 2. Drive the cargo build of `rosload-cargo` on the
+#    builtin per-arch triple. build.rs links the cmake-built inputs via
 #    reactos-link's ModuleKind::NativeExe.
 # 3. rosload.exe needs no post-build (cmake POST_BUILD = `:`), so the cargo
 #    binary is used as-is.
@@ -29,10 +29,9 @@ esac
 
 cd "$(dirname "$0")/../../../.."  # → repo root
 
-# Shared cargo-invocation policy (builtin triple on amd64, nightly + build-std
-# on i386). Sets CELL_TARGET / CELL_STEM / CELL_STD / CELL_TOOLCHAIN.
-VIBEOS_ROOT="$PWD" . sdk/lib/rust/cargo-cell-args.sh
-cell_args "$ARCH" rosload-cargo || exit 1
+# Shared cargo-invocation policy (builtin triple, stable). Sets CELL_TARGET / CELL_STEM.
+. sdk/lib/rust/cargo-cell-args.sh
+cell_args "$ARCH" || exit 1
 
 REPO="$(pwd)"
 BUILD_DIR="build-$ARCH"
@@ -40,10 +39,6 @@ BUILD_DIR="build-$ARCH"
 # ---- 0. Sanity checks -----------------------------------------------------
 if [ ! -d "$BUILD_DIR" ]; then
   echo "$BUILD_DIR/ does not exist — run cmake first." >&2
-  exit 1
-fi
-if ! rustup toolchain list 2>&1 | grep -q nightly; then
-  echo "nightly toolchain required for build-std." >&2
   exit 1
 fi
 
@@ -54,10 +49,8 @@ echo "[1/3] Refreshing cmake-built inputs (ninja rosload, $ARCH) ..."
 # ---- 2. Cargo-driven native link ----------------------------------------
 echo "[2/3] Cargo build (rosload-cargo, $ARCH) ..."
 cd sdk/lib/rust
-# shellcheck disable=SC2086  # CELL_TOOLCHAIN/CELL_STD are deliberately word-split
-cargo $CELL_TOOLCHAIN build --release \
+cargo build --release \
     --target "$CELL_TARGET" \
-    $CELL_STD \
     -p rosload-cargo --bin rosload
 
 CARGO_EXE="$(pwd)/target/$CELL_STEM/release/rosload.exe"

@@ -44,6 +44,7 @@ pub use advapi32_sys::{
     RPC_STATUS, handle_t, RPC_UNICODE_STRING, PRPC_UNICODE_STRING,
     // winreg RPC + registry (HKEY/PHKEY come from ntdll_sys::nt — base type)
     PREGISTRY_SERVER_NAME, REGSAM,
+    VALENTA, PVALENTA, VALENTW, PVALENTW,
     // wine/crypt
     ustring,
     // consts

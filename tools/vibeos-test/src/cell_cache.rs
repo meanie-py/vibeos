@@ -847,17 +847,17 @@ fn bind_store_refs(rows: &[u8], env: &BTreeMap<String, String>) -> Result<bool> 
     let store = vibeos_build::artifact_store::Store::new(Path::new(field("store_root")?)).map_err(|e| Error::from(e.to_string()))?;
     let session = store.attach_session(field("session_token")?).map_err(|e| Error::from(e.to_string()))?;
     let lane = field("repo")?;
+    let mut wanted = Vec::new();
     for line in std::str::from_utf8(rows).map_err(|e| Error::from(e.to_string()))?.lines().filter(|l| !l.is_empty()) {
         let v: serde_json::Value = serde_json::from_str(line)?;
         let (Some(consumer), Some(action)) = (v["consumer"].as_str(), v["action_key"].as_str()) else {
             return Err(format!("store refs row: {line}").into());
         };
         let consumer = format!("cell-cache:{}", consumer.strip_prefix("cargo:").unwrap_or(consumer));
-        if store.bind(lane, &consumer, action, &session).is_err() {
-            return Ok(false);
-        }
+        wanted.push((consumer, action.to_owned()));
     }
-    Ok(true)
+    let wanted: Vec<(&str, &str)> = wanted.iter().map(|(c, a)| (c.as_str(), a.as_str())).collect();
+    Ok(store.bind_all(lane, &wanted, &session).is_ok())
 }
 const PRIVATE_BODY: &str = "/out/body-storage/";
 

@@ -142,7 +142,7 @@ pub(crate) fn ensure_early_bases() {
 
 macro_rules! icc_write {
     ($reg:literal, $v:expr) => {
-        core::arch::asm!(concat!("msr ", $reg, ", {0}"), in(reg) $v as u64, options(nomem, nostack, preserves_flags))
+        core::arch::asm!(concat!("msr ", $reg, ", {0}"), in(reg) $v as u64, options(nostack, preserves_flags))
     };
 }
 macro_rules! icc_read {

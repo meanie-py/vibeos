@@ -64,7 +64,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageChops
 
-from tests.qemu import hive_rights, ovmf, setupscreen
+from tests.qemu import hive_rights, ovmf, setupcab, setupscreen
 from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
@@ -163,6 +163,7 @@ _TEST_PASSWORD = "vibetestpw7x3q"  # made up for this test
 # a program started as an administrator. It takes the persist probe's place.
 _USER = os.environ.get("VIBEOS_INSTALL_USER", "0") == "1"
 _USER_DONE = "[USERLOGON] done VERDICT="
+_USER_FAIL = f"{_USER_DONE}FAIL"
 _USER_LOGON = "[WINLOGON] logged on as vibeuser, shell started"
 _USER_AS_ADMIN = "[USERLOGON] started as administrator: 1"
 # What a service prints when it cannot act as its caller; an ordinary user can't be the cause.
@@ -1001,7 +1002,7 @@ def _wait_marker(vm: QemuVM) -> str:
                 out += vm.serial.read_until("\n", timeout=10)
             except (TimeoutError, ConnectionError):
                 pass
-            if out.count(_SMSS) < need and _PERSIST_FAIL not in out:
+            if out.count(_SMSS) < need and _PERSIST_FAIL not in out and _USER_FAIL not in out:
                 seen = out
                 continue
         except TimeoutError:
@@ -1139,6 +1140,26 @@ def _system_volume_lba(first: bytes) -> int:
     ]
     assert len(active) == 1, f"the installed MBR has {len(active)} active partitions"
     return int.from_bytes(active[0][8:12], "little")
+
+
+def _check_copied_files(arch: str, disk: Path, work: Path) -> list[str]:
+    """Every file text setup unpacked from reactos.cab, against the cabinet, by size and hash.
+    Setup skips a file it cannot copy and still says it succeeded."""
+    build = _build(arch)
+    inf = build / "boot" / "bootdata" / "packages" / "reactos.inf"
+    wanted = setupcab.installed_files(build / "reactos.cab", inf)
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+
+        def fetch(image: str, env: dict[str, str]) -> None:
+            args = ["mcopy", "-s", "-n", "-Q", "-i", image, "::/ReactOS", tmp]
+            subprocess.run(args, check=True, env=env, stdout=subprocess.DEVNULL)
+
+        _mtools(disk, fetch, write=False)
+        wrong = setupcab.differences(wanted, Path(tmp) / "ReactOS")
+    print(f"[install] {len(wanted) - len(wrong)} of {len(wanted)} files are as in reactos.cab")
+    if not wrong:
+        return []
+    return [f"stage 1: {len(wrong)} of {len(wanted)} files differ from reactos.cab: {wrong[:20]}"]
 
 
 def _check_vbr(arch: str, disk: Path) -> None:
@@ -1500,6 +1521,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         _check_intx(serial, "stage 1 (text setup)")
         problems += _check_flushes(arch, root / "setup", "stage 1 (text setup)", True)
         _check_vbr(arch, install_disk)
+        problems += _check_copied_files(arch, install_disk, root)
         if _by_keyboard(arch):
             _answer_gui_setup(install_disk, root)
 
@@ -1534,7 +1556,10 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         # What the installed system wrote is evidence (its registry, its logs), and a
         # windows-host boot runs on a staged copy that goes with the VM.
         _pause(vm)
-        shutil.copyfile(_staged_disk(vm), root / "finished.qcow2")
+        # In blocks: copyfile() asks for the whole disk in one sendfile(), which a Windows drive
+        # refuses with ENOMEM when memory is short.
+        with open(_staged_disk(vm), "rb") as disk, open(root / "finished.qcow2", "wb") as copy:
+            shutil.copyfileobj(disk, copy, 4 << 20)
     finally:
         vm.stop()
     boots = serial.count(_SMSS)

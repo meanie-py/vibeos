@@ -263,10 +263,8 @@ pub unsafe extern "system" fn WSHIoctl_GetInterfaceList(
         core::mem::size_of::<IntfIDItem>() as usize,
     ) as *mut IntfIDItem;
     list_init(core::ptr::addr_of_mut!((*IntfIDList).entry));
-    Status = openTcpFile(
-        core::ptr::addr_of_mut!(TcpFile),
-        (FILE_READ_DATA | FILE_WRITE_DATA) as ACCESS_MASK,
-    );
+    // The C asks for read and write access, but this only sends queries.
+    Status = openTcpFile(core::ptr::addr_of_mut!(TcpFile), TCP_FILE_QUERY);
     if !NT_SUCCESS(Status) {
         res = RtlNtStatusToDosError(Status) as INT;
     } else if AllocAndGetEntityArray(TcpFile, hHeap, core::ptr::addr_of_mut!(outEntityID), core::ptr::addr_of_mut!(outIDCount)) == 0 {

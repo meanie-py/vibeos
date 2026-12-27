@@ -13,7 +13,7 @@ add_pch(samsrv_c samsrv.h "")
 
 # --- Rust cohabitation (sam-stub) -----------------------------------------
 # Build libsam_stub.a from the workspace crate (STANDARD user-mode per-arch
-# gnu targets; i386 gets -sse,-sse2 via sdk/lib/rust/.cargo/config.toml). The
+# gnu targets). The
 # crate's build.rs runs widl + reads decorations from build-<arch> -- so it
 # DEPENDS on native-widl (the host tool) and samsrv_c (forces the rpc files +
 # compile_commands entry to exist).
@@ -38,7 +38,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${SAM_STUB_TARGET_DIR}/${SAM_STUB_RUST_TARGET}/release/libsam_stub.a
         ${SAM_STUB_LIB}
-    DEPENDS ${SAM_STUB_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${SAM_STUB_SRCS}
             ${SAM_STUB_WORKSPACE_DIR}/sam-stub/Cargo.toml
             ${SAM_STUB_WORKSPACE_DIR}/sam-stub/build.rs
             native-widl

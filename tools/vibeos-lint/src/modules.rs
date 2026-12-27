@@ -41,13 +41,27 @@ pub fn normalize(path: &Path) -> PathBuf {
     out
 }
 
+/// Where the raw string whose opening quote is at `quote` ends; None for an ordinary string.
+fn raw_string_end(bytes: &[u8], quote: usize) -> Option<usize> {
+    let hashes = bytes[..quote].iter().rev().take_while(|&&b| b == b'#').count();
+    let before = bytes[..quote - hashes].strip_suffix(b"r")?;
+    let before = before.strip_suffix(b"b").or(before.strip_suffix(b"c")).unwrap_or(before);
+    if before.last().is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_') {
+        return None;
+    }
+    let end: Vec<u8> = std::iter::once(b'"').chain(std::iter::repeat_n(b'#', hashes)).collect();
+    Some(bytes[quote + 1..].windows(end.len()).position(|w| w == end).map_or(bytes.len(), |n| quote + 1 + n + end.len()))
+}
+
 /// Comments disappear; quoted strings remain verbatim, as in the legacy walk.
 pub fn strip_comments(text: &str) -> String {
     let bytes = text.as_bytes();
     let (mut pos, mut start) = (0, 0);
     let mut out = String::new();
     while pos < bytes.len() {
-        if bytes[pos] == b'"' {
+        if let Some(end) = (bytes[pos] == b'"').then(|| raw_string_end(bytes, pos)).flatten() {
+            pos = end;
+        } else if bytes[pos] == b'"' {
             pos += 1;
             while pos < bytes.len() {
                 if bytes[pos] == b'\\' {
@@ -357,6 +371,9 @@ mod tests {
         );
         assert_eq!(strip_comments("α /* unterminated"), "α  ");
         assert_eq!(strip_comments("\"unterminated\\"), "\"unterminated\\");
+        // In a raw string a backslash escapes nothing, and a quote may stand inside the hashes.
+        assert_eq!(strip_comments("f(br\"\\\"); // gone\nmod a;"), "f(br\"\\\"); \nmod a;");
+        assert_eq!(strip_comments("r#\"a \" // kept\"# // gone"), "r#\"a \" // kept\"# ");
     }
     #[test]
     fn raw_names_inline_modules_cfg_paths_and_includes() {

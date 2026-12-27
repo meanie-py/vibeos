@@ -7,7 +7,7 @@ use crate::artifact_ref_owners::{lane_id, name_id, Lane, Name, Owners};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::CString,
-    fs::{self, File, OpenOptions},
+    fs::{File, OpenOptions},
     io::{Read, Seek, SeekFrom, Write},
     os::{
         fd::AsRawFd,
@@ -19,6 +19,41 @@ use std::{
     path::{Component, Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
+/// `std::fs` whose errors name the operation and the path. "No such file or directory" alone did
+/// not say which of a store's 200,000 files was meant (2026-12-27).
+mod fs {
+    pub use std::fs::*;
+    use std::{fs, io::Result, path::Path};
+
+    /// The error keeps its kind; its OS code is in the text only.
+    pub fn at<T>(what: &str, p: &Path, r: Result<T>) -> Result<T> {
+        r.map_err(|e| std::io::Error::new(e.kind(), format!("{what} {}: {e}", p.display())))
+    }
+    macro_rules! named {
+        ($($name:ident -> $out:ty;)*) => {$(
+            pub fn $name(p: impl AsRef<Path>) -> Result<$out> {
+                at(stringify!($name), p.as_ref(), fs::$name(p.as_ref()))
+            }
+        )*};
+    }
+    named! {
+        create_dir -> ();
+        metadata -> Metadata;
+        read -> Vec<u8>;
+        read_dir -> ReadDir;
+        read_to_string -> String;
+        remove_dir_all -> ();
+        remove_file -> ();
+        symlink_metadata -> Metadata;
+    }
+    pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<()> {
+        let to = to.as_ref();
+        at(&format!("rename to {} from", to.display()), from.as_ref(), fs::rename(&from, to))
+    }
+    pub fn set_permissions(p: impl AsRef<Path>, to: Permissions) -> Result<()> {
+        at("set_permissions", p.as_ref(), fs::set_permissions(p.as_ref(), to))
+    }
+}
 pub const SCHEMA: &str = "vibeos-artifact-store-v1";
 /// How long a blob's recorded hash is trusted before the blob is hashed again (verify_blob).
 const VERIFIED_TTL_SECONDS: f64 = 7.0 * 86400.0;
@@ -156,12 +191,60 @@ pub fn owner_alive(v: &Value) -> StoreResult<bool> {
 pub fn exists(p: &Path) -> bool {
     fs::symlink_metadata(p).is_ok()
 }
+/// Every disk sync of this file passes here: one takes ~20 ms on the build disk, and while
+/// `gc.lock` is held every other lane's store requests wait for it (`syncs_under_lock`).
+fn synced() {
+    #[cfg(test)]
+    GC_HELD.with(|held| {
+        if held.get() > 0 {
+            SYNCS_UNDER_LOCK.with(|n| n.set(n.get() + 1));
+        }
+    });
+}
+#[cfg(test)]
+thread_local! {
+    static BEFORE_BODY_COMPARE: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+    static AFTER_BODY_COMPARE: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+    static BEFORE_COMPARE_LOCK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+    static BEFORE_INDEX_LOCK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+    /// Runs once in `gc`, between listing the stages and the first look at one.
+    static AFTER_STAGE_LIST: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+    /// Runs once in `gc`, between the first look at a stage and asking for its action's lock.
+    static BEFORE_STAGE_LOCK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+    /// Runs once in `bind_all`, between the first read of the references and the lock.
+    static BEFORE_BIND_LOCK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+    static HELD_FOR: std::cell::RefCell<Vec<std::time::Duration>> = const { std::cell::RefCell::new(Vec::new()) };
+    static HELD_SINCE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    /// How often this thread has taken `gc.lock`.
+    static GC_HOLDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static CRASH_AFTER_REF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static GC_HELD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static SYNCS_UNDER_LOCK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static EVENTS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(vec![]) };
+}
+/// Tests ask in which order things become durable: every folder sync and index rename.
+fn noted(_what: &str, _p: &Path) {
+    #[cfg(test)]
+    EVENTS.with(|e| {
+        let folder = if _what == "rename" { _p.parent().unwrap() } else { _p };
+        e.borrow_mut().push(format!("{_what} {}", folder.file_name().unwrap().to_string_lossy()));
+    });
+}
 pub fn fsync_dir(p: &Path) -> StoreResult<()> {
-    let file = OpenOptions::new()
+    noted("sync", p);
+    let file = fs::at("open", p, OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_DIRECTORY | libc::O_CLOEXEC | libc::O_NOFOLLOW)
-        .open(p)?;
-    file.sync_all()?;
+        .open(p))?;
+    synced();
+    fs::at("sync", p, file.sync_all())?;
     Ok(())
 }
 pub fn mkdir(p: &Path) -> StoreResult<()> {
@@ -225,7 +308,7 @@ pub fn read(p: &Path) -> StoreResult<Vec<u8>> {
     let mut f = open_regular(p)?;
     let before = stamp(&f.metadata()?);
     let mut b = vec![];
-    f.read_to_end(&mut b)?;
+    fs::at("read", p, f.read_to_end(&mut b))?;
     if before != stamp(&f.metadata()?) {
         return Err(corrupt(format!(
             "file changed during read: {}",
@@ -271,7 +354,7 @@ pub fn digest_file(p: &Path) -> StoreResult<(String, u64)> {
     let mut size = 0;
     let mut b = vec![0; 1024 * 1024];
     loop {
-        let n = f.read(&mut b)?;
+        let n = fs::at("read", p, f.read(&mut b))?;
         if n == 0 {
             break;
         }
@@ -315,25 +398,25 @@ fn write_record(record: &Path, r: &Value) -> StoreResult<()> {
     mkdir(record.parent().unwrap())?;
     let name = record.file_name().unwrap().to_string_lossy();
     let temporary = record.with_file_name(format!(".{name}.{}", random_hex(8)?));
-    let mut f = OpenOptions::new()
+    let mut f = fs::at("open", &temporary, OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o444)
         .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW)
-        .open(&temporary)?;
-    f.write_all(&canonical(r)?)?;
+        .open(&temporary))?;
+    fs::at("write", &temporary, f.write_all(&canonical(r)?))?;
     drop(f);
     fs::rename(&temporary, record)?;
     Ok(())
 }
-pub fn same_bytes(a: &Path, b: &Path) -> StoreResult<bool> {
-    let mut a = open_regular(a)?;
-    let mut b = open_regular(b)?;
+pub fn same_bytes(first: &Path, second: &Path) -> StoreResult<bool> {
+    let mut a = open_regular(first)?;
+    let mut b = open_regular(second)?;
     let mut x = vec![0; 1024 * 1024];
     let mut y = vec![0; 1024 * 1024];
     loop {
-        let an = a.read(&mut x)?;
-        let bn = b.read(&mut y)?;
+        let an = fs::at("read", first, a.read(&mut x))?;
+        let bn = fs::at("read", second, b.read(&mut y))?;
         if x[..an] != y[..bn] {
             return Ok(false);
         }
@@ -343,6 +426,16 @@ pub fn same_bytes(a: &Path, b: &Path) -> StoreResult<bool> {
     }
 }
 pub fn rename_noreplace(src: &Path, dst: &Path) -> StoreResult<bool> {
+    let renamed = rename_noreplace_unsynced(src, dst)?;
+    if renamed {
+        fsync_dir(dst.parent().unwrap())?;
+        if src.parent() != dst.parent() {
+            fsync_dir(src.parent().unwrap())?;
+        }
+    }
+    Ok(renamed)
+}
+fn rename_noreplace_unsynced(src: &Path, dst: &Path) -> StoreResult<bool> {
     let a = CString::new(src.as_os_str().as_bytes()).map_err(|_| error("NUL in store path"))?;
     let b = CString::new(dst.as_os_str().as_bytes()).map_err(|_| error("NUL in store path"))?;
     let rc = unsafe {
@@ -355,31 +448,28 @@ pub fn rename_noreplace(src: &Path, dst: &Path) -> StoreResult<bool> {
         )
     };
     if rc == 0 {
-        fsync_dir(dst.parent().unwrap())?;
-        if src.parent() != dst.parent() {
-            fsync_dir(src.parent().unwrap())?;
-        }
         return Ok(true);
     }
     let e = std::io::Error::last_os_error();
     if e.raw_os_error() == Some(libc::EEXIST) {
         return Ok(false);
     }
-    Err(error(format!("atomic no-replace publication failed: {e}")))
+    Err(error(format!("rename to {} from {}: {e}", dst.display(), src.display())))
 }
 pub fn write_new(p: &Path, payload: &[u8]) -> StoreResult<()> {
     #[cfg(test)]
     if FAIL_ACTION_WRITE.with(|v| v.get()) && p.file_name().is_some_and(|n| n == "action.json") {
         return Err(std::io::Error::from_raw_os_error(libc::ENOSPC).into());
     }
-    let mut f = OpenOptions::new()
+    let mut f = fs::at("open", p, OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
         .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW)
-        .open(p)?;
-    f.write_all(payload)?;
-    f.sync_all()?;
+        .open(p))?;
+    fs::at("write", p, f.write_all(payload))?;
+    synced();
+    fs::at("sync", p, f.sync_all())?;
     fs::set_permissions(p, fs::Permissions::from_mode(0o444))?;
     Ok(())
 }
@@ -410,28 +500,121 @@ pub fn remove_private_tree(p: &Path) -> StoreResult<()> {
     Ok(())
 }
 pub fn replace_json(p: &Path, v: &Value) -> StoreResult<()> {
-    let temporary = p.with_file_name(format!(
-        ".{}.{}",
-        p.file_name().unwrap().to_string_lossy(),
-        random_hex(16)?
-    ));
+    let temporary = beside(p)?;
     write_new(&temporary, &canonical(v)?)?;
     fs::rename(&temporary, p)?;
     fsync_dir(p.parent().unwrap())
 }
+/// A new version of the JSON file `path`, on disk under another name. Writing it is the slow part,
+/// so it happens before `gc.lock` is taken; `commit` only renames. The caller syncs the folder
+/// after the lock.
+struct Prepared {
+    temporary: PathBuf,
+    path: PathBuf,
+}
+impl Prepared {
+    fn new(path: &Path, v: &Value) -> StoreResult<Self> {
+        let temporary = beside(path)?;
+        write_new(&temporary, &canonical(v)?)?;
+        Ok(Self { temporary, path: path.to_owned() })
+    }
+    fn commit(self) -> StoreResult<()> {
+        noted("rename", &self.path);
+        Ok(fs::rename(&self.temporary, &self.path)?)
+    }
+}
+impl Drop for Prepared {
+    /// Not committed: it was not needed. After `commit` the name is gone.
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.temporary);
+    }
+}
+fn beside(p: &Path) -> StoreResult<PathBuf> {
+    Ok(p.with_file_name(format!(".{}.{}", p.file_name().unwrap().to_string_lossy(), random_hex(16)?)))
+}
+/// Replace a supervisor lease, without a disk sync. It only counts while the process that owns it
+/// lives, so it need not outlive a power loss; what one leaves may be torn, and `gc` sets that
+/// aside (`torn_lease`).
+fn replace_lease(p: &Path, v: &Value) -> StoreResult<()> {
+    let temporary = beside(p)?;
+    let mut f = fs::at("open", &temporary, OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o444)
+        .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW)
+        .open(&temporary))?;
+    fs::at("write", &temporary, f.write_all(&canonical(v)?))?;
+    drop(f);
+    Ok(fs::rename(&temporary, p)?)
+}
+/// When this machine started, in seconds since the epoch.
+fn booted() -> StoreResult<f64> {
+    fs::read_to_string("/proc/stat")?
+        .lines()
+        .find_map(|l| l.strip_prefix("btime ")?.trim().parse().ok())
+        .ok_or_else(|| error("no btime in /proc/stat"))
+}
+/// `gc.lock`, held.
+#[derive(Debug)]
+pub struct GcLock {
+    _file: FileLock,
+}
+impl GcLock {
+    fn acquire(p: &Path) -> StoreResult<Self> {
+        let asked = std::time::Instant::now();
+        let file = match FileLock::acquire(p, true)? {
+            Some(file) => file,
+            None => FileLock::acquire(p, false)?.unwrap(),
+        };
+        note_wait(asked.elapsed());
+        #[cfg(test)]
+        {
+            GC_HELD.with(|n| n.set(n.get() + 1));
+            GC_HOLDS.with(|n| n.set(n.get() + 1));
+            HELD_SINCE.with(|h| h.set(Some(std::time::Instant::now())));
+        }
+        Ok(Self { _file: file })
+    }
+}
+#[cfg(test)]
+impl Drop for GcLock {
+    fn drop(&mut self) {
+        GC_HELD.with(|n| n.set(n.get() - 1));
+        if let Some(since) = HELD_SINCE.with(|h| h.take()) {
+            HELD_FOR.with(|h| h.borrow_mut().push(since.elapsed()));
+        }
+    }
+}
+/// Add a wait for `gc.lock` to the run it happened in, for the build's summary: 40 processes
+/// queued there with most CPU slots free, and nothing showed it (2026-12-25). One short append,
+/// so lines of several processes do not mix. Losing one loses a number, never a build.
+fn note_wait(waited: std::time::Duration) {
+    if waited.as_millis() == 0 {
+        return;
+    }
+    let Some(run) = std::env::var_os("VIBEOS_JOB_RUN").filter(|r| !r.is_empty()) else {
+        return;
+    };
+    let file = OpenOptions::new().create(true).append(true).open(Path::new(&run).join(WAITS));
+    if let Ok(mut f) = file {
+        let _ = f.write_all(format!("{}\n", waited.as_millis()).as_bytes());
+    }
+}
+/// Milliseconds waited for `gc.lock`, a line each, in the run folder.
+pub const WAITS: &str = "store-lock-waits";
 #[derive(Debug)]
 pub struct FileLock {
     file: File,
 }
 impl FileLock {
     pub fn acquire(p: &Path, nonblocking: bool) -> StoreResult<Option<Self>> {
-        let f = OpenOptions::new()
+        let f = fs::at("open", p, OpenOptions::new()
             .create(true)
             .read(true)
             .write(true)
             .mode(0o600)
             .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW)
-            .open(p)?;
+            .open(p))?;
         if !f.metadata()?.is_file() {
             return Err(corrupt(format!("lock is not regular: {}", p.display())));
         }
@@ -446,7 +629,7 @@ impl FileLock {
             if nonblocking && e.kind() == std::io::ErrorKind::WouldBlock {
                 return Ok(None);
             }
-            return Err(e.into());
+            return Err(fs::at::<()>("lock", p, Err(e)).unwrap_err().into());
         }
         Ok(Some(Self { file: f }))
     }
@@ -583,8 +766,8 @@ impl Session {
                 return Err(session_error("fork child cannot close supervisor session"));
             }
             let _gc = self.store.gc_lock()?;
+            // Not synced: one that a power loss brings back has a dead owner.
             unlink_missing(&self.store.lease_path(&self.identifier)?)?;
-            fsync_dir(&self.store.base.join("leases"))?;
             self.lock.take();
         }
         self.closed = true;
@@ -701,10 +884,35 @@ fn prove_owners() -> bool {
 }
 fn children(directory: &Path) -> StoreResult<Vec<PathBuf>> {
     let mut v = fs::read_dir(directory)?
-        .map(|e| e.map(|e| e.path()))
+        .map(|e| fs::at("read_dir", directory, e.map(|e| e.path())))
         .collect::<std::io::Result<Vec<_>>>()?;
     v.sort();
     Ok(v)
+}
+/// How often a body that is replaced under the comparison is compared again (`publish_outputs`).
+const BODY_TRIES: usize = 8;
+/// What a collection does with a stage.
+enum StageState {
+    Kept,
+    Abandoned,
+    /// Its build was killed before `producer.json` was whole.
+    Torn,
+}
+/// The action whose build made this stage, if the name has exactly the form `stage` gives it.
+fn stage_key(stage: &Path) -> Option<&str> {
+    let (k, random) = stage.file_name()?.to_str()?.rsplit_once('-')?;
+    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    (random.len() == 32 && random.bytes().all(hex)).then_some(())?;
+    key(k).ok()
+}
+/// What was found, or None if it is gone. A build that is done removes its stage and its
+/// temporary files without `gc.lock`, so one that was listed under it may be gone at the look.
+fn unless_gone<T>(found: std::io::Result<T>) -> StoreResult<Option<T>> {
+    match found {
+        Ok(t) => Ok(Some(t)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
 }
 fn unlink_missing(p: &Path) -> StoreResult<()> {
     match fs::remove_file(p) {
@@ -827,8 +1035,10 @@ impl Store {
             .join(key(k)?)
             .join("conflict.json"))
     }
-    pub fn gc_lock(&self) -> StoreResult<FileLock> {
-        Ok(FileLock::acquire(&self.base.join("locks/gc.lock"), false)?.unwrap())
+    /// The one lock between consumers and `gc`, for the whole fleet. Hold it for reads, checks and
+    /// renames only: no disk sync (`synced`).
+    pub fn gc_lock(&self) -> StoreResult<GcLock> {
+        GcLock::acquire(&self.base.join("locks/gc.lock"))
     }
     pub fn session(&self) -> StoreResult<Session> {
         self.session_with_owner(owner()?)
@@ -852,7 +1062,7 @@ impl Store {
         };
         {
             let _gc = self.gc_lock()?;
-            replace_json(
+            replace_lease(
                 &self.lease_path(&session.identifier)?,
                 &json!({"schema":SCHEMA,"id":session.identifier,"owner":session.owner,"capability_sha256":hash(session.token.as_bytes()),"actions":[],"forced_actions":{}}),
             )?;
@@ -955,8 +1165,8 @@ impl Store {
     fn pin_locked(&self, s: &Session, k: &str) -> StoreResult<()> {
         self.pin_all_locked(s, [k])
     }
-    /// Pin several actions in one lease rewrite. Each rewrite re-reads the whole pin list and
-    /// fsyncs the lease and its directory, so pinning a lane's ~1,330 restored actions one by
+    /// Pin several actions in one lease rewrite. Each rewrite re-reads the whole pin list (and
+    /// synced the lease and its directory then), so pinning a lane's ~1,330 restored actions one by
     /// one was quadratic and cost ~30 s of every build's preflight.
     fn pin_all_locked<'k>(
         &self,
@@ -966,7 +1176,7 @@ impl Store {
         let mut record = self.session_record(s)?;
         // session_record validates the canonical sorted inventory even on a hit.
         // Both lookup and bind pin the action under the fleet-wide GC lock.
-        // Only a new pin needs a durable lease and directory sync.
+        // Only a new pin rewrites the lease.
         let pins = array(&record["actions"], "pins")?;
         let mut added = BTreeSet::new();
         for k in keys {
@@ -980,12 +1190,12 @@ impl Store {
         }
         added.extend(pins.iter().map(|v| v.as_str().unwrap()));
         record["actions"] = json!(added);
-        replace_json(&self.lease_path(&s.identifier)?, &record)
+        replace_lease(&self.lease_path(&s.identifier)?, &record)
     }
     fn mark_forced_locked(&self, s: &Session, k: &str, status: &str) -> StoreResult<()> {
         let mut record = self.session_record(s)?;
         record["forced_actions"][k] = json!(status);
-        replace_json(&self.lease_path(&s.identifier)?, &record)
+        replace_lease(&self.lease_path(&s.identifier)?, &record)
     }
     fn quarantine_corruption_locked(&self, k: &str, err: &StoreError) -> StoreResult<()> {
         let folder = self
@@ -1282,6 +1492,16 @@ impl Store {
         }
         Ok(summary)
     }
+    /// Everything below action `k`, whose own manifest `m` the caller has just read. By summary:
+    /// reading 40 manifests of ~145 KB took 30-40 ms, with the whole fleet waiting for the lock.
+    /// `k` stays on the active path, to find a cycle through a child.
+    fn verify_dependencies_locked(&self, k: &str, m: &Value) -> StoreResult<()> {
+        let (mut cache, mut visiting) = (BTreeMap::new(), BTreeSet::from([k.to_owned()]));
+        for d in array(&m["dependency_actions"], "dependencies")? {
+            self.verify_summary_tree_locked(text(d, "dependency")?, &mut cache, &mut visiting)?;
+        }
+        Ok(())
+    }
     fn verify_tree(&self, k: &str) -> StoreResult<Value> {
         self.verify_tree_locked(k, &mut BTreeMap::new(), &mut BTreeSet::new())
     }
@@ -1310,7 +1530,8 @@ impl Store {
     }
     pub fn lookup(&self, k: &str, s: &Session) -> StoreResult<Handle> {
         let _gc = self.gc_lock()?;
-        let m = self.verify_tree(k)?;
+        let m = self.manifest_locked(k, false, false, true)?.unwrap();
+        self.verify_dependencies_locked(k, &m)?;
         self.pin_locked(s, k)?;
         self.handle(m, true, false, false)
     }
@@ -1365,13 +1586,7 @@ impl Store {
             let _gc = self.gc_lock()?;
             self.pin_locked(s, &k)?;
             if let Some(previous) = self.manifest_locked(&k, true, false, true)? {
-                // The root and its blobs were just verified under this same lock.
-                // Keep it on the active path to detect a cycle through a child.
-                let mut visiting = BTreeSet::from([k.clone()]);
-                let mut cache = BTreeMap::new();
-                for dep in array(&previous["dependency_actions"], "dependencies")? {
-                    self.verify_tree_locked(text(dep, "dependency")?, &mut cache, &mut visiting)?;
-                }
+                self.verify_dependencies_locked(&k, &previous)?;
                 let record = self.session_record(s)?;
                 let forced = record["forced_actions"][&k].as_str();
                 let satisfied = forced == Some("verified")
@@ -1449,20 +1664,23 @@ impl Store {
             }
             let target = tx.stage.join(format!("output-{}", outputs.len()));
             let mut incoming = open_regular(&source)?;
-            let mut outgoing = OpenOptions::new()
+            let mut outgoing = fs::at("open", &target, OpenOptions::new()
                 .create_new(true)
                 .write(true)
-                .open(&target)?;
+                .open(&target))?;
             let before = stamp(&incoming.metadata()?);
-            clone_or_copy(&mut incoming, &mut outgoing)?;
+            clone_or_copy(&mut incoming, &mut outgoing).map_err(|e| {
+                StoreError::new(e.kind, format!("copy {} to {}: {}", source.display(), target.display(), e.message))
+            })?;
             if before != stamp(&incoming.metadata()?) {
                 return Err(error(format!(
                     "builder output changed during copy: {}",
                     source.display()
                 )));
             }
-            outgoing.flush()?;
-            outgoing.sync_all()?;
+            fs::at("write", &target, outgoing.flush())?;
+            synced();
+            fs::at("sync", &target, outgoing.sync_all())?;
             fs::set_permissions(&target, fs::Permissions::from_mode(0o444))?;
             let (digest, size) = digest_file(&target)?;
             outputs.push(json!({"name":n,"role":output.role,"sha256":digest,"bytes":size}));
@@ -1485,34 +1703,72 @@ impl Store {
             let digest = text(&output["sha256"], "digest")?;
             let destination = self.blob(digest)?;
             mkdir(destination.parent().unwrap())?;
-            let published = rename_noreplace(&candidate, &destination)?;
+            // `publish_new` holds no lock here, so `gc` may remove a body that nothing names yet
+            // while it is looked at: then this one takes its place.
+            let mut tries = 0;
+            while !rename_noreplace(&candidate, &destination)? {
+                let there = || -> StoreResult<Option<[i128; 5]>> {
+                    Ok(unless_gone(fs::symlink_metadata(&destination))?.map(|m| stamp(&m)))
+                };
+                let compared = there()?;
+                #[cfg(test)]
+                BEFORE_BODY_COMPARE.with(|f| {
+                    if let Some(f) = f.borrow_mut().take() {
+                        f()
+                    }
+                });
+                let same = self.same_body(&candidate, &destination, output);
+                #[cfg(test)]
+                AFTER_BODY_COMPARE.with(|f| {
+                    if let Some(f) = f.borrow_mut().take() {
+                        f()
+                    }
+                });
+                match same {
+                    Ok(()) => {
+                        // Whoever put it there may not have synced its folder yet.
+                        fsync_dir(destination.parent().unwrap())?;
+                        fs::remove_file(&candidate)?;
+                        fsync_dir(stage)?;
+                        break;
+                    }
+                    Err(e) if e.kind == "BlobCollision" => return Err(e),
+                    // Gone, or gone and put there again by another build: not the one compared.
+                    Err(e) if there()? != compared => {
+                        tries += 1;
+                        if tries == BODY_TRIES {
+                            return Err(error(format!(
+                                "{} was replaced {tries} times while it was compared; the last time: {}",
+                                destination.display(),
+                                e.message
+                            )));
+                        }
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
             #[cfg(test)]
-            if published && CRASH_AFTER_BLOB.with(|v| v.get()) {
+            if CRASH_AFTER_BLOB.with(|v| v.get()) {
                 std::process::exit(73);
             }
-            if !published {
-                if digest_file(&destination)?
-                    != (
-                        digest.to_owned(),
-                        output["bytes"]
-                            .as_u64()
-                            .ok_or_else(|| corrupt("invalid output size"))?,
-                    )
-                {
-                    return Err(corrupt(format!(
-                        "existing blob has wrong identity: {}",
-                        destination.display()
-                    )));
-                }
-                if !same_bytes(&candidate, &destination)? {
-                    return Err(StoreError::new(
-                        "BlobCollision",
-                        format!("different bytes claim digest {digest}"),
-                    ));
-                }
-                fs::remove_file(&candidate)?;
-                fsync_dir(stage)?;
-            }
+        }
+        Ok(())
+    }
+    /// The body in place is what `output` says and what this build made.
+    fn same_body(&self, candidate: &Path, destination: &Path, output: &Value) -> StoreResult<()> {
+        let digest = text(&output["sha256"], "digest")?;
+        let bytes = output["bytes"].as_u64().ok_or_else(|| corrupt("invalid output size"))?;
+        if digest_file(destination)? != (digest.to_owned(), bytes) {
+            return Err(corrupt(format!(
+                "existing blob has wrong identity: {}",
+                destination.display()
+            )));
+        }
+        if !same_bytes(candidate, destination)? {
+            return Err(StoreError::new(
+                "BlobCollision",
+                format!("different bytes claim digest {digest}"),
+            ));
         }
         Ok(())
     }
@@ -1548,9 +1804,22 @@ impl Store {
         s: &Session,
     ) -> StoreResult<Handle> {
         let candidate = self.prepare(tx, built)?;
+        // The action lock is held, so nobody else can index this key now.
+        if !tx.repair && !exists(&self.action_path(&tx.key)?) {
+            let handle = self.publish_new(tx, built, candidate, s)?;
+            remove_private_tree(&tx.stage)?;
+            fsync_dir(&self.base.join("staging"))?;
+            return Ok(handle);
+        }
+        #[cfg(test)]
+        BEFORE_COMPARE_LOCK.with(|f| {
+            if let Some(f) = f.borrow_mut().take() {
+                f()
+            }
+        });
         let handle;
         {
-            let _gc = self.gc_lock()?;
+            let gc = self.gc_lock()?;
             self.session_record(s)?;
             if tx.repair {
                 let original = tx
@@ -1617,28 +1886,78 @@ impl Store {
                     }
                     handle = self.handle(previous, false, true, true)?;
                 } else {
-                    for d in array(&candidate["dependency_actions"], "dependencies")? {
-                        self.verify_tree(text(d, "dependency")?)?;
-                    }
-                    self.publish_outputs(&tx.stage, &candidate)?;
-                    let temporary = tx.stage.join("action.json");
-                    write_new(&temporary, &canonical(&candidate)?)?;
-                    if !rename_noreplace(&temporary, &self.action_path(&tx.key)?)? {
-                        return Err(corrupt(
-                            "action index appeared despite exclusive producer lock",
-                        ));
-                    }
-                    self.pin_locked(s, &tx.key)?;
-                    if tx.verify {
-                        self.mark_forced_locked(s, &tx.key, "built")?;
-                    }
-                    handle = self.handle(candidate, false, false, false)?;
+                    // Gone since `exists` above: then this build is the one to publish it.
+                    drop(gc);
+                    handle = self.publish_new(tx, built, candidate, s)?;
                 }
             }
         }
         remove_private_tree(&tx.stage)?;
         fsync_dir(&self.base.join("staging"))?;
         Ok(handle)
+    }
+    /// Before a reference or a dependent action is renamed into place, everything it names must be
+    /// on disk: whoever indexed that action may still be about to sync it (`publish_new`). A name
+    /// without its action after a power loss would stop every later build of the lane, and `gc`.
+    /// Costs next to nothing when the folder is already clean.
+    fn sync_actions(&self) -> StoreResult<()> {
+        fsync_dir(&self.base.join("actions"))
+    }
+    /// Index an action nobody has indexed. Its bodies and its manifest are on disk before the lock
+    /// is taken, bodies in their final place, so an indexed action never lacks one, not even after
+    /// a power loss. Until then nothing refers to those bodies and `gc` may take one: under the
+    /// lock they are looked for, and if one is gone all are staged again from the scratch folder.
+    fn publish_new(
+        &self,
+        tx: &BuildTransaction,
+        built: &BuildResult,
+        mut candidate: Value,
+        s: &Session,
+    ) -> StoreResult<Handle> {
+        let temporary = tx.stage.join("action.json");
+        loop {
+            self.publish_outputs(&tx.stage, &candidate)?;
+            write_new(&temporary, &canonical(&candidate)?)?;
+            if !array(&candidate["dependency_actions"], "dependencies")?.is_empty() {
+                self.sync_actions()?;
+            }
+            #[cfg(test)]
+            BEFORE_INDEX_LOCK.with(|f| {
+                if let Some(f) = f.borrow_mut().take() {
+                    f()
+                }
+            });
+            let gc = self.gc_lock()?;
+            self.session_record(s)?;
+            if self.manifest_locked(&tx.key, true, false, true)?.is_some() {
+                return Err(corrupt("action index appeared despite exclusive producer lock"));
+            }
+            let mut complete = true;
+            for o in array(&candidate["outputs"], "outputs")? {
+                complete &= exists(&self.blob(text(&o["sha256"], "digest")?)?);
+            }
+            if !complete {
+                drop(gc);
+                fs::remove_file(&temporary)?;
+                for i in 0..array(&candidate["outputs"], "outputs")?.len() {
+                    unlink_missing(&tx.stage.join(format!("output-{i}")))?;
+                }
+                candidate = self.prepare(tx, built)?;
+                continue;
+            }
+            self.verify_dependencies_locked(&tx.key, &candidate)?;
+            noted("rename", &self.action_path(&tx.key)?);
+            if !rename_noreplace_unsynced(&temporary, &self.action_path(&tx.key)?)? {
+                return Err(corrupt("action index appeared despite exclusive producer lock"));
+            }
+            self.pin_locked(s, &tx.key)?;
+            if tx.verify {
+                self.mark_forced_locked(s, &tx.key, "built")?;
+            }
+            drop(gc);
+            fsync_dir(&self.base.join("actions"))?;
+            return self.handle(candidate, false, false, false);
+        }
     }
     fn record_failure(&self, tx: &BuildTransaction, kind: &str, message: &str) -> StoreResult<()> {
         if exists(&tx.stage) {
@@ -1730,28 +2049,96 @@ impl Store {
         })
     }
     pub fn bind(&self, lane: &str, consumer: &str, k: &str, s: &Session) -> StoreResult<PathBuf> {
-        let _consumer = self.consumer_guard(lane, consumer)?;
-        let _gc = self.gc_lock()?;
-        // A binding only needs the verified closure. Summary validation still
-        // checks conflicts and every referenced blob, including on a warm hit.
-        self.verify_summary_tree_locked(k, &mut BTreeMap::new(), &mut BTreeSet::new())?;
-        self.pin_locked(s, k)?;
-        let path = self.ref_path(lane, consumer)?;
-        if exists(&path) {
-            let current = read_json(&path)?;
-            self.validate_ref(&path, &current)?;
-            if current["lane"] == lane
-                && current["consumer"] == consumer
-                && current["action_key"] == k
-            {
-                return Ok(path);
+        self.bind_all(lane, &[(consumer, k)], s)?;
+        self.ref_path(lane, consumer)
+    }
+    /// Bind every (consumer, action) of `rows`, or none of them, under one hold of `gc.lock` and
+    /// with one lease rewrite. Each reference is a file of its own, so a process killed between two
+    /// renames leaves the first ones: whole, verified, and only keeping bodies a little longer.
+    /// Its caller had not answered yet, so nobody took the cell for bound; the next bind of the
+    /// same rows adds the rest. Too many references for a while are harmless; what must never be
+    /// is a cell that counts as restored while its bodies can be collected. A cell that the cell cache restores names 12 bodies on average:
+    /// bound one by one, the three builds of a gate waited 24,700 times for each other
+    /// (20261227-031739).
+    pub fn bind_all(&self, lane: &str, rows: &[(&str, &str)], s: &Session) -> StoreResult<()> {
+        struct Row<'a> {
+            path: PathBuf,
+            action: &'a str,
+            wanted: Value,
+            unchanged: bool,
+        }
+        let mut by_consumer = BTreeMap::new();
+        for (consumer, k) in rows {
+            if by_consumer.insert(*consumer, key(k)?).is_some_and(|other| other != *k) {
+                return Err(error(format!("two actions for one consumer: {consumer}")));
             }
         }
-        replace_json(
-            &path,
-            &json!({"schema":SCHEMA,"lane":lane,"consumer":consumer,"action_key":key(k)?}),
-        )?;
-        Ok(path)
+        // In the consumers' order, so two calls cannot each hold what the other waits for.
+        let mut guards = vec![];
+        let mut refs = vec![];
+        for (consumer, k) in by_consumer {
+            guards.push(self.consumer_guard(lane, consumer)?);
+            let path = self.ref_path(lane, consumer)?;
+            let wanted = json!({"schema":SCHEMA,"lane":lane,"consumer":consumer,"action_key":k});
+            // The consumer guard keeps everybody but `gc` off this reference, so what is read here
+            // still holds under the lock unless `gc` removed it: then go round again.
+            let unchanged = read_json(&path).is_ok_and(|current| current == wanted);
+            refs.push(Row { path, action: k, wanted, unchanged });
+        }
+        loop {
+            if refs.iter().any(|r| !r.unchanged) {
+                self.sync_actions()?;
+            }
+            let mut prepared = vec![];
+            for r in &refs {
+                prepared.push(if r.unchanged { None } else { Some(Prepared::new(&r.path, &r.wanted)?) });
+            }
+            #[cfg(test)]
+            BEFORE_BIND_LOCK.with(|f| {
+                if let Some(f) = f.borrow_mut().take() {
+                    f()
+                }
+            });
+            let gc = self.gc_lock()?;
+            // A binding only needs the verified closure. Summary validation still
+            // checks conflicts and every referenced blob, including on a warm hit.
+            let mut cache = BTreeMap::new();
+            for r in &refs {
+                self.verify_summary_tree_locked(r.action, &mut cache, &mut BTreeSet::new())?;
+            }
+            self.pin_all_locked(s, refs.iter().map(|r| r.action))?;
+            let mut again = false;
+            for (r, new) in refs.iter_mut().zip(&mut prepared) {
+                if exists(&r.path) {
+                    let current = read_json(&r.path)?;
+                    self.validate_ref(&r.path, &current)?;
+                    if current == r.wanted {
+                        *new = None;
+                        continue;
+                    }
+                }
+                again |= new.is_none();
+                r.unchanged = false;
+            }
+            if again {
+                continue;
+            }
+            let mut changed = false;
+            for new in prepared.into_iter().flatten() {
+                new.commit()?;
+                changed = true;
+                #[cfg(test)]
+                if CRASH_AFTER_REF.with(|v| v.get()) {
+                    std::process::exit(74);
+                }
+            }
+            drop(gc);
+            if changed {
+                // A power loss before this loses the references, as if the build had not come so far.
+                fsync_dir(&self.base.join("refs"))?;
+            }
+            return Ok(());
+        }
     }
     pub fn release_ref(
         &self,
@@ -1770,8 +2157,9 @@ impl Store {
             ));
         }
         guard.lock.as_ref().unwrap().file.metadata()?;
-        let _gc = self.gc_lock()?;
+        let gc = self.gc_lock()?;
         unlink_missing(&self.ref_path(lane, consumer)?)?;
+        drop(gc);
         fsync_dir(&self.base.join("refs"))
     }
     fn validate_ref(&self, p: &Path, v: &Value) -> StoreResult<()> {
@@ -1802,7 +2190,7 @@ impl Store {
     /// taken, without those the owner list has under another lane; a name's owner never
     /// changes. Under the lock the names are listed again and what is new or has changed
     /// since is read, so nothing bound, released or collected in between is missed.
-    fn lane_refs(&self, lane: &str, prove: bool) -> StoreResult<(FileLock, Vec<Value>)> {
+    fn lane_refs(&self, lane: &str, prove: bool) -> StoreResult<(GcLock, Vec<Value>)> {
         let mut owners = Owners::load(self.base.join("ref-owners-v1.bin"));
         let (before, learned, listed) =
             self.read_lane_refs(lane, &owners, &LaneRefs::new(), prove, false)?;
@@ -1951,8 +2339,14 @@ impl Store {
             let mut blocks = m.blocks() * 512;
             let mut pending = vec![root];
             while let Some(dir) = pending.pop() {
-                for path in children(&dir)? {
-                    let info = fs::symlink_metadata(&path)?;
+                let entries = match children(&dir) {
+                    Err(_) if !exists(&dir) => continue,
+                    entries => entries?,
+                };
+                for path in entries {
+                    let Some(info) = unless_gone(fs::symlink_metadata(&path))? else {
+                        continue;
+                    };
                     let scratch_link =
                         ["staging", "quarantine"].contains(&role) && info.file_type().is_symlink();
                     if !(info.is_file() || info.is_dir() || scratch_link) {
@@ -1983,6 +2377,77 @@ impl Store {
         report["allocated_bytes"] = json!(allocated);
         report["unique_inodes"] = json!(seen.len());
         Ok(report)
+    }
+    /// Is this lease what a power loss left of one (`replace_lease`)? Only if it does not parse,
+    /// nobody holds its lock and it is older than this boot, so no running build can own it. Any
+    /// other unreadable lease stops the collection, which cannot know what it pinned.
+    fn torn_lease(&self, p: &Path) -> StoreResult<bool> {
+        let raw = read(p)?;
+        if serde_json::from_slice::<Value>(&raw).is_ok() {
+            return Ok(false);
+        }
+        let id = p.file_stem().and_then(|n| n.to_str()).unwrap_or_default();
+        if held(&self.lease_lock(id)?)? || mtime(&fs::metadata(p)?) >= booted()? {
+            return Err(corrupt(format!(
+                "unreadable lease of this boot or of a running build: {}",
+                p.display()
+            )));
+        }
+        Ok(true)
+    }
+    /// Whether a build still works in this stage, or left it more than the grace ago.
+    ///
+    /// A build makes, fills and removes its stage without `gc.lock`, but under its action's lock
+    /// (`begin_build`, `begin_repair`). So that lock is asked first, by the stage's name: once it
+    /// is free, nobody writes here. A producer that is missing or does not parse is then what a
+    /// killed build left; it used to stay for ever, and an unreadable one stopped every
+    /// collection after it. One that parses and is wrong is no torn write, and still does.
+    fn stage_state(&self, stage: &Path, now: f64, grace_seconds: f64) -> StoreResult<StageState> {
+        #[cfg(test)]
+        BEFORE_STAGE_LOCK.with(|f| {
+            if let Some(f) = f.borrow_mut().take() {
+                f()
+            }
+        });
+        let named = stage_key(stage);
+        if let Some(k) = named {
+            if held(&self.action_lock(k)?)? {
+                return Ok(StageState::Kept);
+            }
+        }
+        // Looked at after the lock: the build may have finished since the caller's look, and
+        // taken its stage along. One that is there now stays as it is, so this look serves below.
+        let Some(info) = unless_gone(fs::symlink_metadata(stage))? else {
+            return Ok(StageState::Kept);
+        };
+        let over = |changed: f64| now - changed >= grace_seconds;
+        let path = stage.join("producer.json");
+        let raw = unless_gone(fs::read(&path))?;
+        let whole = raw.is_some_and(|raw| serde_json::from_slice::<Value>(&raw).is_ok());
+        if !whole && (named.is_some() || !exists(&path)) {
+            let mut changed = mtime(&info);
+            if let Some(m) = unless_gone(fs::symlink_metadata(&path))? {
+                changed = changed.max(mtime(&m));
+            }
+            // Without a producer and under another name: not from `stage`, so not ours to judge.
+            let torn = named.is_some() && over(changed);
+            return Ok(if torn { StageState::Torn } else { StageState::Kept });
+        }
+        let producer = read_json(&path)?;
+        let k = text(&producer["action_key"], "producer action")?;
+        if producer["schema"] != SCHEMA || named.is_some_and(|n| n != k) {
+            return Err(corrupt(format!(
+                "invalid staging producer: {}",
+                stage.display()
+            )));
+        }
+        if held(&self.action_lock(k)?)?
+            || (owner_alive(&producer["owner"])? && !exists(&stage.join("failure.json")))
+            || !over(mtime(&info))
+        {
+            return Ok(StageState::Kept);
+        }
+        Ok(StageState::Abandoned)
     }
     pub fn gc(
         &self,
@@ -2017,10 +2482,14 @@ impl Store {
             return Err(error("GC grace must be finite and nonnegative"));
         }
         let now = now();
-        let mut report = json!({"apply":apply,"actions":[],"blobs":[],"staging":[],"stale_leases":[],"dead_refs":[],"protected_actions":[],"lease_anomalies":[]});
+        let mut report = json!({"apply":apply,"actions":[],"blobs":[],"staging":[],"torn_stages":[],"stale_leases":[],"torn_leases":[],"dead_refs":[],"protected_actions":[],"lease_anomalies":[]});
         let _gc = self.gc_lock()?;
         let mut roots = BTreeSet::new();
         for p in sorted_json(&self.base.join("leases"))? {
+            if self.torn_lease(&p)? {
+                push_path(&mut report, "torn_leases", &p);
+                continue;
+            }
             let lease = read_json(&p)?;
             self.validate_lease(&lease)?;
             let id = text(&lease["id"], "lease id")?;
@@ -2153,35 +2622,37 @@ impl Store {
                 push_path(&mut report, "blobs", &p);
             }
         }
-        for stage in children(&self.base.join("staging"))? {
-            if !fs::symlink_metadata(&stage)?.is_dir() {
+        let stages = children(&self.base.join("staging"))?;
+        #[cfg(test)]
+        AFTER_STAGE_LIST.with(|f| {
+            if let Some(f) = f.borrow_mut().take() {
+                f()
+            }
+        });
+        for stage in stages {
+            let Some(info) = unless_gone(fs::symlink_metadata(&stage))? else {
+                continue;
+            };
+            if !info.is_dir() {
                 return Err(corrupt(format!(
                     "non-directory staging object: {}",
                     stage.display()
                 )));
             }
-            let producer = stage.join("producer.json");
-            if !exists(&producer) {
-                continue;
-            }
-            let producer = read_json(&producer)?;
-            if producer["schema"] != SCHEMA {
-                return Err(corrupt(format!(
-                    "invalid staging producer: {}",
-                    stage.display()
-                )));
-            }
-            if held(&self.action_lock(text(&producer["action_key"], "producer action")?)?)? {
-                continue;
-            }
-            if owner_alive(&producer["owner"])? && !exists(&stage.join("failure.json")) {
-                continue;
-            }
-            if now - mtime(&fs::metadata(&stage)?) >= grace_seconds {
-                push_path(&mut report, "staging", &stage);
+            match self.stage_state(&stage, now, grace_seconds)? {
+                StageState::Kept => {}
+                StageState::Abandoned => push_path(&mut report, "staging", &stage),
+                StageState::Torn => push_path(&mut report, "torn_stages", &stage),
             }
         }
         if apply {
+            for p in array(&report["torn_leases"], "torn leases")? {
+                let p = Path::new(text(p, "torn lease")?);
+                let name = p.file_name().unwrap().to_string_lossy();
+                let kept = self.base.join("quarantine").join(format!("{name}.{}", random_hex(8)?));
+                fs::rename(p, &kept)?;
+                eprintln!("store: lease {name} was left unreadable before this machine started; nobody holds it; moved to {}", kept.display());
+            }
             for p in array(&report["dead_refs"], "dead refs")? {
                 unlink_missing(Path::new(text(p, "dead ref")?))?;
             }
@@ -2217,8 +2688,17 @@ impl Store {
                     .ok_or_else(|| corrupt("invalid blob filename"))?;
                 unlink_missing(&self.verified_path(digest)?)?;
             }
-            for p in array(&report["staging"], "staging")? {
-                remove_private_tree(Path::new(text(p, "stage")?))?;
+            for role in ["staging", "torn_stages"] {
+                for p in array(&report[role], role)? {
+                    let stage = Path::new(text(p, "stage")?);
+                    match remove_private_tree(stage) {
+                        Err(e) if exists(stage) => return Err(e),
+                        _ => {}
+                    }
+                    if role == "torn_stages" {
+                        eprintln!("store: stage {} was left by a build that was killed before its producer.json was whole; removed", stage.display());
+                    }
+                }
             }
             for p in [
                 self.base.join("actions"),
@@ -2712,7 +3192,7 @@ mod tests {
     #[test]
     fn restore_refs_summaries_stand_in_for_unchanged_manifests_only() {
         let (_root, store) = fixture();
-        let mut session = store.session().unwrap();
+        let session = store.session().unwrap();
         let h = store
             .lookup_or_build(
                 &json!({"summary":true}),
@@ -2756,7 +3236,7 @@ mod tests {
     #[test]
     fn restore_refs_summary_records_still_check_blobs_and_conflicts() {
         let (_root, store) = fixture();
-        let mut session = store.session().unwrap();
+        let session = store.session().unwrap();
         let h = store
             .lookup_or_build(
                 &json!({"summary-blob":true}),
@@ -2941,6 +3421,534 @@ mod tests {
         assert!(!handle.blob_path().unwrap().exists());
     }
 
+    /// 40 processes queued at `gc.lock` on 2026-12-25 because each holder synced the disk twice
+    /// under it, ~41 ms. Every path a build takes, cold and warm: none may sync there.
+    #[test]
+    fn no_disk_sync_happens_under_the_gc_lock() {
+        let (_root, store) = fixture();
+        let zero = |what: &str| {
+            assert_eq!(SYNCS_UNDER_LOCK.with(|n| n.replace(0)), 0, "{what} synced under gc.lock");
+            assert_eq!(GC_HELD.with(|n| n.get()), 0, "{what} kept gc.lock");
+        };
+        zero("nothing yet");
+        let mut session = store.session().unwrap();
+        zero("opening a session");
+        let attached = store.attach_session(&session.token).unwrap();
+        zero("attaching");
+        let (plain, forced) = (
+            BuildOptions::default(),
+            BuildOptions { verify: true, verify_once_per_session: true, require_verified: false },
+        );
+        let base = store
+            .lookup_or_build(&json!({"base":1}), |p| build(p, b"base"), &attached, &plain)
+            .unwrap();
+        zero("publishing a new action");
+        let on_base = |p: &Path| {
+            let mut out = build(p, b"base")?; // The same body as `base`'s: already in the store.
+            out.dependency_actions = vec![base.action_key.clone()];
+            Ok(out)
+        };
+        let top = store.lookup_or_build(&json!({"top":1}), on_base, &attached, &forced).unwrap();
+        zero("publishing one with a dependency and a known body");
+        for (what, consumer, key) in [
+            ("a first binding", "cell", &base.action_key),
+            ("the same binding", "cell", &base.action_key),
+            ("a changed binding", "cell", &top.action_key),
+        ] {
+            store.bind("lane", consumer, key, &attached).unwrap();
+            zero(what);
+        }
+        let mut second = store.session().unwrap();
+        second.pin(&base.action_key).unwrap();
+        zero("a lookup by another session");
+        assert!(store.lookup_or_build(&json!({"top":1}), on_base, &second, &plain).unwrap().hit);
+        zero("a hit");
+        store.restore_refs("lane", &second).unwrap();
+        store.list_refs("lane").unwrap();
+        store.inspect_manifest(&top.action_key, Some(&second)).unwrap();
+        zero("restoring");
+        let guard = store.consumer_guard("lane", "cell").unwrap();
+        store.release_ref("lane", "cell", &guard).unwrap();
+        zero("releasing");
+        second.close().unwrap();
+        session.close().unwrap();
+        zero("closing");
+    }
+
+    /// A hit looks at its dependencies by their summaries; a dependency damaged since must not
+    /// pass, whether its body went or its manifest was rewritten.
+    #[test]
+    fn a_hit_on_a_damaged_dependency_fails() {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                VERIFIED_RACY_OVERRIDE.with(|v| v.set(None));
+            }
+        }
+        let _reset = Reset;
+        VERIFIED_RACY_OVERRIDE.with(|v| v.set(Some(-1.0))); // Record summaries at once.
+        for body_goes in [true, false] {
+            let (_root, store) = fixture();
+            let session = store.session().unwrap();
+            let plain = BuildOptions::default();
+            let base = store
+                .lookup_or_build(&json!({"base":1}), |p| build(p, b"base"), &session, &plain)
+                .unwrap();
+            let on_base = |p: &Path| {
+                let mut out = build(p, b"top")?;
+                out.dependency_actions = vec![base.action_key.clone()];
+                Ok(out)
+            };
+            let top = store.lookup_or_build(&json!({"top":1}), on_base, &session, &plain).unwrap();
+            assert!(store.lookup_or_build(&json!({"top":1}), on_base, &session, &plain).unwrap().hit);
+            assert!(store.lookup(&top.action_key, &session).unwrap().hit);
+            let record = store.base.join("verified/actions").join(&base.action_key[..2]);
+            assert!(exists(&record.join(format!("{}.json", base.action_key))), "no summary was used");
+            if body_goes {
+                fs::remove_file(base.blob_path().unwrap()).unwrap();
+            } else {
+                let manifest = store.action_path(&base.action_key).unwrap();
+                let mut m = read_json(&manifest).unwrap();
+                m["outputs"][0]["bytes"] = json!(5);
+                fs::remove_file(&manifest).unwrap();
+                write_new(&manifest, &canonical(&m).unwrap()).unwrap();
+            }
+            let again = store.lookup_or_build(&json!({"top":1}), on_base, &session, &plain);
+            assert_eq!(again.unwrap_err().kind, "CorruptStore", "body_goes {body_goes}");
+            assert!(store.lookup(&top.action_key, &session).is_err());
+        }
+    }
+
+    /// A body is in place before its action is indexed, and until then `gc` may take it.
+    #[test]
+    fn a_body_collected_before_its_action_is_indexed_is_published_again() {
+        let (_root, store) = fixture();
+        let session = store.session().unwrap();
+        let collector = store.clone();
+        BEFORE_INDEX_LOCK.with(|f| {
+            *f.borrow_mut() = Some(Box::new(move || {
+                let report = collector.gc(true, 0.0, None).unwrap();
+                assert_eq!(report["blobs"].as_array().unwrap().len(), 1, "it took the body");
+            }))
+        });
+        let made = store
+            .lookup_or_build(&json!({"a":1}), |p| build(p, b"taken"), &session, &BuildOptions::default())
+            .unwrap();
+        assert_eq!(fs::read(made.blob_path().unwrap()).unwrap(), b"taken");
+        store.gc(true, 0.0, None).unwrap();
+        assert!(store.lookup(&made.action_key, &session).unwrap().hit);
+        assert!(children(&store.base.join("staging")).unwrap().is_empty());
+    }
+
+    /// The same while the body that is already there is compared.
+    #[test]
+    fn a_body_collected_while_it_is_compared_is_published_again() {
+        let (_root, store) = fixture();
+        let session = store.session().unwrap();
+        let plain = BuildOptions::default();
+        let made = |id: u32| {
+            store
+                .lookup_or_build(&json!({"a":id}), |p| build(p, b"same"), &session, &plain)
+                .unwrap()
+        };
+        let blob = made(1).blob_path().unwrap().to_owned();
+        let gone = blob.clone();
+        BEFORE_BODY_COMPARE
+            .with(|f| *f.borrow_mut() = Some(Box::new(move || fs::remove_file(gone).unwrap())));
+        assert_eq!(made(2).blob_path().unwrap(), blob);
+        assert_eq!(fs::read(&blob).unwrap(), b"same");
+        assert!(BEFORE_BODY_COMPARE.with(|f| f.borrow().is_none()), "it was compared");
+    }
+
+    /// And when another build has put the body back by the time this one asks whether it is there.
+    #[test]
+    fn a_body_put_back_right_after_it_was_collected_is_compared_again() {
+        let (root, store) = fixture();
+        let session = store.session().unwrap();
+        let plain = BuildOptions::default();
+        let made = |id: u32| {
+            store.lookup_or_build(&json!({"a":id}), |p| build(p, b"same"), &session, &plain)
+        };
+        let blob = made(1).unwrap().blob_path().unwrap().to_owned();
+        let (goes, comes, copy) = (blob.clone(), blob.clone(), root.path().join("copy"));
+        fs::copy(&blob, &copy).unwrap();
+        BEFORE_BODY_COMPARE
+            .with(|f| *f.borrow_mut() = Some(Box::new(move || fs::remove_file(goes).unwrap())));
+        AFTER_BODY_COMPARE
+            .with(|f| *f.borrow_mut() = Some(Box::new(move || fs::rename(copy, comes).unwrap())));
+        assert_eq!(made(2).unwrap().blob_path().unwrap(), blob);
+        assert!(AFTER_BODY_COMPARE.with(|f| f.borrow().is_none()), "the order was forced");
+        assert_eq!(fs::read(&blob).unwrap(), b"same");
+        // One that stays and is wrong is an error, and says which file.
+        fs::set_permissions(&blob, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::write(&blob, "other").unwrap();
+        let e = made(3).unwrap_err();
+        assert!(e.message.contains(&blob.display().to_string()), "{e:?}");
+    }
+
+    #[test]
+    fn a_failed_file_operation_names_the_path() {
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("absent/x.json");
+        let named = |r: StoreResult<()>| {
+            let e = r.unwrap_err();
+            assert!(e.message.contains(p.to_str().unwrap()), "{e:?}");
+        };
+        named(fs::metadata(&p).map(drop).map_err(Into::into));
+        named(fs::rename(&p, t.path().join("y")).map_err(Into::into));
+        named(write_new(&p, b""));
+        named(read(&p).map(drop));
+        named(fsync_dir(&p));
+        named(FileLock::acquire(&p, true).map(drop));
+        named(remove_private_tree(&p));
+        named(rename_noreplace(&p, &t.path().join("y")).map(drop));
+        let e = fs::metadata(&p).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::NotFound, "callers still tell the kinds apart");
+    }
+
+    /// What a restored cell binds: one hold of the lock however many bodies, and all or none.
+    #[test]
+    fn many_references_are_bound_under_one_lock_and_all_or_none() {
+        let (_root, store) = fixture();
+        let session = store.session().unwrap();
+        let plain = BuildOptions::default();
+        let made: Vec<String> = (0..12)
+            .map(|n| {
+                let body = format!("body {n}");
+                let d = json!({"n":n});
+                store.lookup_or_build(&d, |p| build(p, body.as_bytes()), &session, &plain).unwrap().action_key
+            })
+            .collect();
+        let consumers: Vec<String> = (0..12).map(|n| format!("cell-cache:{n}")).collect();
+        let rows: Vec<(&str, &str)> =
+            consumers.iter().map(String::as_str).zip(made.iter().map(String::as_str)).collect();
+        let fresh = store.session().unwrap();
+        let pins = || {
+            let record = store.session_record(&fresh).unwrap();
+            record["actions"].as_array().unwrap().len()
+        };
+        let holds = |f: &dyn Fn()| {
+            let before = GC_HOLDS.with(|n| n.get());
+            f();
+            GC_HOLDS.with(|n| n.get()) - before
+        };
+
+        // One that is not there: nothing is bound, and nothing pinned.
+        let mut bad = rows.clone();
+        let absent = "f".repeat(64);
+        bad[7].1 = &absent;
+        assert!(store.bind_all("lane", &bad, &fresh).is_err());
+        assert_eq!((store.list_refs("lane").unwrap().len(), pins()), (0, 0));
+        assert_eq!(children(&store.base.join("refs")).unwrap().len(), 0, "no temporary file stays");
+        // Two actions for one consumer make no sense; the same row twice does.
+        assert!(store.bind_all("lane", &[rows[0], (rows[0].0, rows[1].1)], &fresh).is_err());
+        store.bind_all("lane", &[rows[0], rows[0]], &fresh).unwrap();
+
+        assert_eq!(holds(&|| store.bind_all("lane", &rows, &fresh).unwrap()), 1, "one is there already");
+        let bound = store.list_refs("lane").unwrap();
+        assert_eq!((bound.len(), pins()), (12, 12));
+        for r in &bound {
+            let n = consumers.iter().position(|c| r["consumer"] == **c).unwrap();
+            assert_eq!(r["action_key"], *made[n]);
+        }
+        assert_eq!(holds(&|| store.bind_all("lane", &rows, &fresh).unwrap()), 1, "all are there");
+        store.bind_all("lane", &[], &fresh).unwrap();
+        // They hold what they name.
+        assert_eq!(store.gc(true, 0.0, None).unwrap()["actions"], json!([]));
+    }
+
+    /// Not a check: prints how long `gc.lock` is held, one by one and in one go.
+    /// `cargo test --release -- --ignored --nocapture how_long_a_bind_holds`
+    #[test]
+    #[ignore = "a measurement"]
+    fn how_long_a_bind_holds_the_lock() {
+        let (_root, store) = fixture();
+        let session = store.session().unwrap();
+        let plain = BuildOptions::default();
+        let keys: Vec<String> = (0..1000)
+            .map(|n| {
+                let body = format!("body {n}").repeat(100);
+                let made = store.lookup_or_build(&json!({"n":n}), |p| build(p, body.as_bytes()), &session, &plain);
+                made.unwrap().action_key
+            })
+            .collect();
+        // 27 is the most bodies a cell had on 2026-12-27; a lane's session pins some 1,300 actions.
+        for many in [12, 27, 200] {
+            for pinned in [0, 700] {
+                let bind = |tag: &str, step: usize| {
+                    let fresh = store.session().unwrap();
+                    let before: Vec<&str> = keys[300..300 + pinned].iter().map(String::as_str).collect();
+                    let gc = store.gc_lock().unwrap();
+                    store.pin_all_locked(&fresh, before).unwrap();
+                    drop(gc);
+                    let names: Vec<String> = (0..many).map(|i| format!("{tag}-{many}-{pinned}-{i}")).collect();
+                    let rows: Vec<_> = names.iter().map(String::as_str).zip(keys.iter().map(String::as_str)).collect();
+                    HELD_FOR.with(|h| h.borrow_mut().clear());
+                    let clock = std::time::Instant::now();
+                    for part in rows.chunks(step) {
+                        store.bind_all("lane", part, &fresh).unwrap();
+                    }
+                    let took = clock.elapsed();
+                    let held = HELD_FOR.with(|h| h.borrow().clone());
+                    (took, held.iter().sum::<std::time::Duration>(), held.iter().max().copied().unwrap())
+                };
+                // The first pass verifies the bodies and records that; it is not counted.
+                bind("warm", many);
+                let one = bind("one", 1);
+                let all = bind("all", many);
+                println!("{many} rows, {pinned} pinned before: one by one {:.0?}, held {:.1?}, longest {:.1?}; in one go {:.0?}, held {:.1?}", one.0, one.1, one.2, all.0, all.1);
+            }
+        }
+    }
+
+    /// `gc` takes a reference between the first read and the lock: it is written again, with the
+    /// others untouched.
+    #[test]
+    fn a_reference_collected_while_many_are_bound_is_written_again() {
+        let (_root, store) = fixture();
+        let session = store.session().unwrap();
+        let made = store
+            .lookup_or_build(&json!({"a":1}), |p| build(p, b"x"), &session, &BuildOptions::default())
+            .unwrap();
+        let rows = [("one", made.action_key.as_str()), ("two", made.action_key.as_str())];
+        store.bind_all("lane", &rows, &session).unwrap();
+        let goes = store.ref_path("lane", "two").unwrap();
+        let g = goes.clone();
+        BEFORE_BIND_LOCK.with(|f| *f.borrow_mut() = Some(Box::new(move || fs::remove_file(g).unwrap())));
+        store.bind_all("lane", &rows, &session).unwrap();
+        assert!(goes.exists());
+        assert_eq!(store.list_refs("lane").unwrap().len(), 2);
+    }
+
+    /// After a power loss a name must never be there without what it names, whoever made that:
+    /// what is named is synced before the name appears.
+    #[test]
+    fn what_a_name_points_to_is_durable_before_the_name() {
+        let (_root, store) = fixture();
+        let session = store.session().unwrap();
+        let plain = BuildOptions::default();
+        let base = store
+            .lookup_or_build(&json!({"base":1}), |p| build(p, b"body"), &session, &plain)
+            .unwrap();
+        let shard = base.blob_path().unwrap().parent().unwrap().file_name().unwrap().to_owned();
+        let shard = format!("sync {}", shard.to_string_lossy());
+        let events = || EVENTS.with(|e| std::mem::take(&mut *e.borrow_mut()));
+        let before = |events: &[String], first: &str, then: &str| {
+            let at = |what: &str| events.iter().position(|e| e == what);
+            let (a, b) = (at(first), at(then));
+            assert!(a.is_some() && b.is_some() && a < b, "{first} before {then}: {events:?}");
+        };
+        events();
+        let top = |p: &Path| {
+            let mut out = build(p, b"body")?; // Already there, perhaps not synced by its maker.
+            out.dependency_actions = vec![base.action_key.clone()];
+            Ok(out)
+        };
+        let top = store.lookup_or_build(&json!({"top":1}), top, &session, &plain).unwrap();
+        let seen = events();
+        before(&seen, &shard, "rename actions");
+        before(&seen, "sync actions", "rename actions");
+        store.bind("lane", "cell", &top.action_key, &session).unwrap();
+        before(&events(), "sync actions", "rename refs");
+    }
+
+    /// An action that goes while a verifying build compares it is published, not an error.
+    #[test]
+    fn an_action_gone_during_its_verification_is_published() {
+        let (_root, store) = fixture();
+        let session = store.session().unwrap();
+        let descriptor = json!({"a":1});
+        let options =
+            BuildOptions { verify: true, verify_once_per_session: false, require_verified: false };
+        let made = store
+            .lookup_or_build(&descriptor, |p| build(p, b"x"), &session, &BuildOptions::default())
+            .unwrap();
+        let manifest = store.action_path(&made.action_key).unwrap();
+        let BeginBuild::Build(tx) = store.begin_build(&descriptor, &session, &options).unwrap()
+        else {
+            panic!("a verifying build compiles")
+        };
+        let built = build(&tx.scratch, b"x").unwrap();
+        // Between the look without the lock and the one under it.
+        let goes = manifest.clone();
+        BEFORE_COMPARE_LOCK
+            .with(|f| *f.borrow_mut() = Some(Box::new(move || fs::remove_file(goes).unwrap())));
+        assert!(!store.finish_build(tx, built, &session).unwrap().hit);
+        assert!(exists(&manifest));
+        assert!(!exists(&store.base.join("quarantine").join(&made.action_key)));
+        assert!(store.lookup(&made.action_key, &session).unwrap().hit);
+    }
+
+    /// Only what a power loss can leave is set aside: a lease that does not parse, of an earlier
+    /// boot, that nobody holds. Any other one stops the collection before it removes anything.
+    #[test]
+    fn a_torn_lease_is_quarantined_only_when_no_running_build_can_own_it() {
+        let (_root, store) = fixture();
+        let mut session = store.session().unwrap();
+        let made = store
+            .lookup_or_build(&json!({"a":1}), |p| build(p, b"pinned"), &session, &BuildOptions::default())
+            .unwrap();
+        let lease = store.lease_path(&session.identifier).unwrap();
+        let tear = |before_boot: bool| {
+            unlink_missing(&lease).unwrap();
+            fs::write(&lease, [0u8; 64]).unwrap();
+            if before_boot {
+                let at = UNIX_EPOCH + std::time::Duration::from_secs_f64(booted().unwrap() - 60.0);
+                File::options().write(true).open(&lease).unwrap().set_modified(at).unwrap();
+            }
+        };
+        tear(true);
+        assert_eq!(store.gc(true, 0.0, None).unwrap_err().kind, "CorruptStore", "its lock is held");
+        assert!(made.blob_path().unwrap().exists() && lease.exists());
+        session.abandon();
+        tear(false);
+        assert_eq!(store.gc(true, 0.0, None).unwrap_err().kind, "CorruptStore", "from this boot");
+        assert!(made.blob_path().unwrap().exists() && lease.exists());
+        tear(true);
+        assert_eq!(store.gc(false, 0.0, None).unwrap()["torn_leases"], json!([lease]));
+        assert!(lease.exists(), "a dry run moves nothing");
+        store.gc(true, 0.0, None).unwrap();
+        assert!(!lease.exists());
+        let kept = children(&store.base.join("quarantine")).unwrap();
+        assert_eq!(kept.iter().map(|p| fs::read(p).unwrap()).collect::<Vec<_>>(), [vec![0u8; 64]]);
+    }
+
+    /// `gc` without grace, over and over, against processes that publish, bind, look up, rebind and
+    /// release: what a session pinned or a reference names is never gone, also when some are
+    /// killed at any point.
+    #[test]
+    fn gc_never_takes_what_eight_processes_use_while_some_are_killed() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("store");
+        let store = Store::new(&path).unwrap();
+        let spawn = |n: usize| {
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "artifact_store::tests::consumer_worker", "--ignored"])
+                .env("VIBEOS_STORE_TEST_WORKER", format!("{n}"))
+                .env("VIBEOS_STORE_TEST_CRASH_ROOT", &path)
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap()
+        };
+        let mut steady: Vec<_> = (0..6).map(spawn).collect();
+        let (mut collections, mut killed, mut next) = (0, 0, 6);
+        let mut victims = [spawn(100), spawn(101)];
+        while steady.iter_mut().any(|c| c.try_wait().unwrap().is_none()) {
+            store.gc(true, 0.0, None).unwrap();
+            collections += 1;
+            // Kills land wherever the victim is: a different number of collections each time.
+            if collections % (3 + killed % 5) == 0 {
+                let v = &mut victims[killed % 2];
+                let _ = v.kill();
+                v.wait().unwrap();
+                *v = spawn(100 + next);
+                (killed, next) = (killed + 1, next + 1);
+            }
+        }
+        for v in &mut victims {
+            let _ = v.kill();
+            v.wait().unwrap();
+        }
+        for (n, c) in steady.iter_mut().enumerate() {
+            assert!(c.wait().unwrap().success(), "consumer {n} lost something it used");
+        }
+        assert!(collections > 20 && killed > 4, "{collections} collections, {killed} killed");
+        // Everything still referenced is whole, and nothing else is left.
+        store.gc(true, 0.0, None).unwrap();
+        let refs = read_refs(&store).unwrap();
+        for (_, r) in &refs {
+            store.verify_tree(r["action_key"].as_str().unwrap()).unwrap();
+        }
+        let held: BTreeSet<_> = refs.iter().map(|(_, r)| r["action_key"].as_str().unwrap()).collect();
+        assert_eq!(sorted_json(&store.base.join("actions")).unwrap().len(), held.len());
+        assert!(sorted_json(&store.base.join("leases")).unwrap().is_empty());
+    }
+
+    #[test]
+    #[ignore = "subprocess; invoked by gc_never_takes_what_eight_processes_use_while_some_are_killed"]
+    fn consumer_worker() {
+        let root = std::env::var_os("VIBEOS_STORE_TEST_CRASH_ROOT").expect("private test root");
+        let me: usize = std::env::var("VIBEOS_STORE_TEST_WORKER").unwrap().parse().unwrap();
+        let store = Store::new(Path::new(&root)).unwrap();
+        for round in 0..12 {
+            let session = store.session().unwrap();
+            let mut keys = vec![];
+            for i in 0..5 {
+                // Every action is wanted by several processes, and two share each body.
+                let id = (me + round * 7 + i * 3) % 40;
+                let body = format!("body {}", id / 2);
+                let made = store
+                    .lookup_or_build(
+                        &json!({"shared":id}),
+                        |p| build(p, body.as_bytes()),
+                        &session,
+                        &BuildOptions::default(),
+                    )
+                    .unwrap();
+                assert_eq!(fs::read(made.blob_path().unwrap()).unwrap(), body.as_bytes());
+                let (lane, consumer) = (format!("lane-{me}"), format!("cell-{i}"));
+                store.bind(&lane, &consumer, &made.action_key, &session).unwrap();
+                let again = store.lookup(&made.action_key, &session).unwrap();
+                assert_eq!(fs::read(again.blob_path().unwrap()).unwrap(), body.as_bytes());
+                if (round + i) % 4 == 0 {
+                    let guard = store.consumer_guard(&lane, &consumer).unwrap();
+                    store.release_ref(&lane, &consumer, &guard).unwrap();
+                    // Released, but still pinned by this session.
+                    store.lookup(&made.action_key, &session).unwrap();
+                }
+                keys.push((format!("many-{i}"), made.action_key));
+            }
+            // What a restored cell does, by a session that has pinned nothing yet.
+            let rows: Vec<(&str, &str)> = keys.iter().map(|(c, k)| (c.as_str(), k.as_str())).collect();
+            let restoring = store.session().unwrap();
+            store.bind_all(&format!("cells-{me}"), &rows, &restoring).unwrap();
+            drop(session);
+            for (_, k) in &keys {
+                let h = store.lookup(k, &restoring).unwrap();
+                fs::read(h.blob_path().unwrap()).unwrap();
+            }
+        }
+    }
+
+    /// Killed after the first of three renames: one reference is there and whole, no temporary
+    /// file is in the way, the collection still works, and the next bind adds the others.
+    #[test]
+    fn a_bind_that_is_killed_halfway_harms_nothing_and_the_next_one_completes_it() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("store");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "artifact_store::tests::bind_crash_worker", "--ignored"])
+            .env("VIBEOS_STORE_TEST_CRASH_ROOT", &path)
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(74));
+        let store = Store::new(&path).unwrap();
+        let left = store.list_refs("lane").unwrap();
+        assert_eq!(left.len(), 1);
+        store.verify_tree(left[0]["action_key"].as_str().unwrap()).unwrap();
+        let report = store.gc(true, 3600.0, None).unwrap();
+        assert_eq!((&report["actions"], &report["stale_leases"].as_array().unwrap().len()), (&json!([]), &1));
+        let session = store.session().unwrap();
+        let k = left[0]["action_key"].as_str().unwrap();
+        store.bind_all("lane", &[("one", k), ("two", k), ("three", k)], &session).unwrap();
+        assert_eq!(store.list_refs("lane").unwrap().len(), 3);
+    }
+
+    #[test]
+    #[ignore = "subprocess; invoked by a_bind_that_is_killed_halfway"]
+    fn bind_crash_worker() {
+        let root = std::env::var_os("VIBEOS_STORE_TEST_CRASH_ROOT").expect("private test root");
+        let store = Store::new(Path::new(&root)).unwrap();
+        let session = store.session().unwrap();
+        let made = store
+            .lookup_or_build(&json!({"a":1}), |p| build(p, b"x"), &session, &BuildOptions::default())
+            .unwrap();
+        CRASH_AFTER_REF.with(|v| v.set(true));
+        let k = made.action_key.as_str();
+        let _ = store.bind_all("lane", &[("one", k), ("two", k), ("three", k)], &session);
+        panic!("crash hook did not exit");
+    }
+
     #[test]
     #[ignore = "subprocess crash worker; invoked by publication_crash_exposes_no_index"]
     fn crash_worker() {
@@ -2957,6 +3965,108 @@ mod tests {
             )
             .unwrap();
         panic!("crash hook did not exit");
+    }
+
+    /// A build that finishes removes its stage without the collection's lock (2026-12-27: `gc`
+    /// failed with ENOENT, and a failed one keeps the next away for 6 hours).
+    #[test]
+    fn a_stage_that_its_build_removes_meanwhile_does_not_stop_the_collection() {
+        let (_root, store) = fixture();
+        let staging = store.base.join("staging");
+        let stage = |name: &str, producer: &str| {
+            let dir = staging.join(name);
+            fs::create_dir(&dir).unwrap();
+            fs::write(dir.join("producer.json"), producer).unwrap();
+            dir
+        };
+        let after_list = |f: Box<dyn FnOnce()>| AFTER_STAGE_LIST.with(|h| *h.borrow_mut() = Some(f));
+        // Gone whole, and half gone: `remove_dir_all` has unlinked the producer, not the folder.
+        let (whole, half) = (stage("a", "{}"), stage("b", "{}"));
+        let (w, h) = (whole.clone(), half.clone());
+        after_list(Box::new(move || {
+            fs::remove_dir_all(w).unwrap();
+            fs::remove_file(h.join("producer.json")).unwrap();
+        }));
+        let report = store.gc(true, 0.0, None).unwrap();
+        assert!(AFTER_STAGE_LIST.with(|h| h.borrow().is_none()));
+        assert_eq!(report["staging"], json!([]));
+        assert!(!whole.exists() && half.exists());
+        // Gone between that look and the question for the action's lock, which is free by then.
+        let late = stage(&format!("{}-{}", "0".repeat(64), "1".repeat(32)), "{}");
+        let l = late.clone();
+        BEFORE_STAGE_LOCK.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move || {
+                let _ = fs::remove_dir_all(l);
+            }))
+        });
+        // The only stage left, so the hook's one run is for it.
+        fs::remove_dir_all(&half).unwrap();
+        let report = store.gc(true, 0.0, None).unwrap();
+        assert!(!late.exists() && BEFORE_STAGE_LOCK.with(|h| h.borrow().is_none()));
+        assert_eq!((&report["staging"], &report["torn_stages"]), (&json!([]), &json!([])));
+        // A file among the stages is still an error.
+        fs::write(staging.join("d"), "").unwrap();
+        assert!(store.gc(true, 0.0, None).unwrap_err().message.contains("non-directory"));
+    }
+
+    /// Killed between making its stage and a whole producer.json: collected once the action's
+    /// lock is free and the grace is over, but only under a name `stage` gives.
+    #[test]
+    fn a_stage_with_a_torn_or_missing_producer_is_collected_when_its_build_is_gone() {
+        let (_root, store) = fixture();
+        let staging = store.base.join("staging");
+        let k = "0".repeat(64);
+        let stage = |name: &str, producer: Option<&str>| {
+            let dir = staging.join(name);
+            fs::create_dir(&dir).unwrap();
+            if let Some(p) = producer {
+                fs::write(dir.join("producer.json"), p).unwrap();
+            }
+            dir
+        };
+        let ours = |n: char| format!("{k}-{}", n.to_string().repeat(32));
+        let stages = [
+            stage(&ours('1'), None),
+            stage(&ours('2'), Some("")),
+            stage(&ours('3'), Some("{\"action_key\":\"00")),
+        ];
+        let torn = |r: Value| r["torn_stages"].as_array().unwrap().len();
+        let building = FileLock::acquire(&store.action_lock(&k).unwrap(), true).unwrap().unwrap();
+        assert_eq!(torn(store.gc(true, 0.0, None).unwrap()), 0, "its build may be writing");
+        drop(building);
+        assert_eq!(torn(store.gc(true, 3600.0, None).unwrap()), 0, "within the grace");
+        // The folder is old, its producer is not: the newer one counts.
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+        for s in &stages {
+            File::open(s).unwrap().set_modified(old).unwrap();
+        }
+        let report = store.gc(false, 3600.0, None).unwrap();
+        assert_eq!(report["torn_stages"], json!([stages[0]]));
+        let report = store.gc(true, 0.0, None).unwrap();
+        assert_eq!(report["torn_stages"], json!(stages));
+        assert_eq!(report["staging"], json!([]), "counted apart");
+        assert!(stages.iter().all(|s| !s.exists()));
+
+        // Whole but wrong, or torn under another name: not understood, so it stops there.
+        let theirs = |key: &str, schema: &str| {
+            let p = json!({"schema":schema,"action_key":key,"owner":owner().unwrap()});
+            String::from_utf8(canonical(&p).unwrap()).unwrap()
+        };
+        for (name, producer) in [
+            (ours('4'), theirs(&k, "another")),
+            (ours('5'), theirs(&"1".repeat(64), SCHEMA)),
+            (format!("{k}-1"), String::new()),
+            ("x".to_owned(), "{".to_owned()),
+        ] {
+            let dir = stage(&name, Some(&producer));
+            assert!(store.gc(true, 0.0, None).is_err(), "{name}");
+            assert!(dir.exists());
+            fs::remove_dir_all(dir).unwrap();
+        }
+        // Another name and no producer: left alone, as before.
+        let other = stage("y", None);
+        assert_eq!(torn(store.gc(true, 0.0, None).unwrap()), 0);
+        assert!(other.exists());
     }
 
     #[test]

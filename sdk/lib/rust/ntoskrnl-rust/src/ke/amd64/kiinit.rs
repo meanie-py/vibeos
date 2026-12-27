@@ -720,6 +720,29 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
 
     FrLdrDbgPrint = core::mem::transmute((*LoaderBlock).u.I386.CommonDataArea);
 
+    #[cfg(feature = "smp")]
+    if KeNumberProcessors != 0 && super::mproc::place_withdrawn() {
+        core::arch::asm!(
+            "cli",
+            "2:",
+            "hlt",
+            "jmp 2b",
+            options(noreturn, nostack)
+        );
+    }
+
+    #[cfg(feature = "smp")]
+    let wait_if_late = |at: u32| {
+        let start = core::arch::x86_64::_rdtsc();
+        while core::arch::x86_64::_rdtsc().wrapping_sub(start) < super::mproc::late_ticks(at) {
+            core::hint::spin_loop();
+        }
+    };
+    #[cfg(feature = "smp")]
+    if KeNumberProcessors != 0 {
+        wait_if_late(super::mproc::LATE_COUNT);
+    }
+
     Cpu = KeNumberProcessors as i8;
     KeNumberProcessors += 1;
 
@@ -762,6 +785,23 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
     }
 
     HalInitializeProcessor(Cpu as u32, KeLoaderBlock);
+
+    #[cfg(feature = "smp")]
+    if Cpu != 0 {
+        wait_if_late(super::mproc::LATE_MASK);
+    }
+
+    // From here on this processor puts itself in the masks the others use.
+    #[cfg(feature = "smp")]
+    if Cpu != 0 && !super::mproc::claim_place() {
+        core::arch::asm!(
+            "cli",
+            "2:",
+            "hlt",
+            "jmp 2b",
+            options(noreturn, nostack)
+        );
+    }
 
     if Cpu == 0 {
         // KD init MUST follow HalInitializeProcessor: a PCI-based KD transport's

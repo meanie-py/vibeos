@@ -23,9 +23,7 @@
 # stays asm). See `docs/engineering/static-libs-translation-audit.md`.
 #
 # Built as a sibling rlib/staticlib via reactos-link's `.rust_lib(
-# "crt-startup-rust", …)` (kernel=false → standard user target; i386
-# gets `-sse,-sse2` from sdk/lib/rust/.cargo/config.toml, matching the
-# C msvcrtex codegen). The msvcrt + kernel32 imports it references
+# "crt-startup-rust", …)` (kernel=false → standard user target). The msvcrt + kernel32 imports it references
 # resolve through the consumer's import libs, exactly as the C did.
 
 [package]

@@ -35,12 +35,8 @@ add_compile_definitions(
 # strict: one graph, so no duplicate symbol at all, and a symbol the Rust lacks is an
 # undefined-symbol error rather than a silent C fallback.
 #
-# i386 builds the crate with SSE2 (the cell's body RUSTFLAGS), unlike every other i386
-# Rust module here: no kernel-side consumer links this archive (the -sse,-sse2 baseline
-# exists for the ones that do), and Microsoft's own x86 ucrtbase.dll is built /arch:SSE2,
-# as is every MSVC-built program that loads it. It is also the only way to use the `libm`
-# crate: under -sse rustc refuses a Rust-ABI function that passes an f64, and libm is all
-# Rust-ABI.
+# i386 builds the crate with SSE2, as every i386 module here: Microsoft's own x86 ucrtbase.dll
+# is built /arch:SSE2, as is every MSVC-built program that loads it. The `libm` crate needs it.
 #
 # RESTORE_BODY_ARCHIVES: verify_ucrtbase_cohab and `tools/codegen ucrt-burndown` read the body
 # archive and the stub object this link read, which a cell-cache hit otherwise leaves out.

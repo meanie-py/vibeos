@@ -281,6 +281,8 @@ pub mod winldr_amd64;
 pub mod winldr_arm64;
 pub mod wlmemory;
 pub mod wlregistry;
+#[cfg(target_arch = "x86_64")]
+pub mod x2apic;
 
 // 🟢 sweep — setup/legacy unit (ntldr/{setupldr,inffile,headless}.c +
 // arch/i386/{drivemap,i386bug}.c + lib/fs/pxe.c). setupldr/inffile/
@@ -346,7 +348,7 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     unsafe {
         use crate::frldr::DbgPrint;
-        core::arch::asm!("cli", options(nomem, nostack));
+        core::arch::asm!("cli", options(nostack));
         for &b in b"FREELDR-RUST-PANIC\n" {
             core::arch::asm!("out dx, al", in("dx") 0xe9u16, in("al") b);
         }
@@ -411,7 +413,7 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         unsafe { core::arch::asm!("hlt"); }
         #[cfg(target_arch = "aarch64")]
-        unsafe { core::arch::asm!("wfe", options(nomem, nostack)); }
+        unsafe { core::arch::asm!("wfe", options(nostack)); }
         #[cfg(not(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64")))]
         core::hint::spin_loop();
     }

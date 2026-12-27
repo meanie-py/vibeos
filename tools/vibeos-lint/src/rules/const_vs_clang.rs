@@ -1781,6 +1781,9 @@ pub(crate) fn stale_commands(root: &Path, arch: &str) -> Option<String> {
         let path = match input.strip_prefix(&format!("{CANON}/")) {
             Some(rest) if rest.starts_with("build-") => continue,
             Some(rest) => root.join(rest),
+            // The root folder stands in for a build tree that doesn't exist yet (vibeos-build,
+            // ninja.rs, require_configured).
+            None if input == CANON => continue,
             None => build.join(&input), // an absolute path replaces `build`
         };
         match std::fs::metadata(&path).and_then(|m| m.modified()) {
@@ -3593,7 +3596,7 @@ mod tests {
         std::fs::create_dir_all(root.join("build-amd64")).unwrap();
         std::fs::write(
             root.join("build-amd64/build.ninja"),
-            "rule x\nbuild build.ninja: RERUN_CMAKE CMakeFiles/v | /tmp/vibeos/a/CMakeLists.txt /tmp/vibeos/with$ space.cmake /tmp/vibeos/build-i386/x.exe || /tmp/vibeos/order-only\n",
+            "rule x\nbuild build.ninja: RERUN_CMAKE CMakeFiles/v | /tmp/vibeos /tmp/vibeos/a/CMakeLists.txt /tmp/vibeos/with$ space.cmake /tmp/vibeos/build-i386/x.exe || /tmp/vibeos/order-only\n",
         )
         .unwrap();
         at("build-amd64/CMakeFiles/v", 50);

@@ -63,7 +63,7 @@ cacls-rust 14
 calc-rust 169
 cardlib-rust 96
 cards-rust 8
-cc-rust 119
+cc-rust 122
 cdfs-rust 396
 cdfslib-rust 1
 cdrom-rust 385
@@ -235,7 +235,7 @@ format-rust 8
 framebuf-rust 24
 framedyn-rust 353
 freeldr-cargo 2
-freeldr-rust 1063
+freeldr-rust 1070
 fs_rec-rust 41
 fsrtl-mcb-test 15
 fsrtl-rust 230
@@ -252,7 +252,7 @@ gendib-difftest 13
 generictable 51
 getopt-rust 16
 getuname-rust 2
-hal-rust 868
+hal-rust 871
 handle 6
 hdaudbus-rust 66
 hdwwiz-rust 21
@@ -510,6 +510,7 @@ powercfg-rust 49
 powrprof-rust 58
 prefix 4
 printui-rust 6
+process-heap-rust 17
 processr-rust 9
 profmap-rust 3
 progman-rust 70
@@ -821,3 +822,4 @@ xinput9_1_0-rust 1
 xmllite-rust 278
 xolehlp-rust 60
 zipfldr-rust 533
+zlib-difftest 16

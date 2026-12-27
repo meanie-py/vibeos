@@ -1000,7 +1000,7 @@ pub type REGSAM = ACCESS_MASK;
 pub struct value_entA {
     pub ve_valuename: LPSTR,
     pub ve_valuelen: DWORD,
-    pub ve_valueptr: DWORD,
+    pub ve_valueptr: DWORD_PTR,
     pub ve_type: DWORD,
 }
 pub type VALENTA = value_entA;
@@ -1010,7 +1010,7 @@ pub type PVALENTA = *mut value_entA;
 pub struct value_entW {
     pub ve_valuename: LPWSTR,
     pub ve_valuelen: DWORD,
-    pub ve_valueptr: DWORD,
+    pub ve_valueptr: DWORD_PTR,
     pub ve_type: DWORD,
 }
 pub type VALENTW = value_entW;

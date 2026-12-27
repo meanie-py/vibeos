@@ -1377,6 +1377,21 @@ pub unsafe extern "system" fn NtUserGetObjectInformation(
         }
     }
     Status = SafeProbeForWrite(pvInformation, nLength as SIZE_T, 1);
+    // All of the buffer has to be writable, also what the answer doesn't need, and that is
+    // checked before the handle and before *nLengthNeeded is written.
+    // As in `ProbeForWrite`: one byte in every page is read and written back.
+    let mut touched = 0;
+    while NT_SUCCESS(Status) && touched < nLength as usize {
+        let at = pvInformation.wrapping_byte_add(touched);
+        let mut byte = 0u8;
+        let held = &raw mut byte as PVOID;
+        if !crate::copy::capture_from_user(held, at, 1)
+            || !crate::copy::publish_to_user(at, held, 1)
+        {
+            Status = STATUS_ACCESS_VIOLATION;
+        }
+        touched += 0x1000 - at as usize % 0x1000;
+    }
     if !NT_SUCCESS(Status) {
         SetLastNtError(Status);
         return 0;
