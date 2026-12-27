@@ -1305,6 +1305,13 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   **Owner:** research. **Plan:**
   [`immutable-build-artifacts.md`](../engineering/immutable-build-artifacts.md). **Next:** wait for
   the broader caching pass. **Done when:** the four crates are cached, or the user drops this.
+- [ ] **A store reference without its action should cost one rebuild, not stop everybody** *(LOW
+  priority, 2026-12-25)*: today one such reference fails the preflight of every build of its lane
+  (`Store::restore_refs`) and every collection (`gc`). Nothing is known to leave one behind:
+  `artifact_store.rs` syncs an action before a reference to it. Better: drop just that reference
+  with a clear line, and let the build make the action again.
+  **Owner:** none. **Plan:** this entry. **Next:** decide in `restore_refs` and `gc` when a missing
+  action is safe to drop. **Done when:** a test removes an action and the next build succeeds.
 - [ ] **A lane that already runs wide jobs can still hold every CPU slot for a while** *(LOW
   priority, 2026-12-25)*: the broker's limit per lane (`tools/host-jobs/src/lanes.rs`) bounds what
   a lane starts while others wait. It takes nothing back, and it leaves no slot idle. In a replay

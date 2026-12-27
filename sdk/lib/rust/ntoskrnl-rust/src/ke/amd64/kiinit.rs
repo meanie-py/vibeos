@@ -727,7 +727,7 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
             "2:",
             "hlt",
             "jmp 2b",
-            options(noreturn, nomem, nostack)
+            options(noreturn, nostack)
         );
     }
 
@@ -799,7 +799,7 @@ pub unsafe extern "system" fn KiSystemStartup(LoaderBlock: PLOADER_PARAMETER_BLO
             "2:",
             "hlt",
             "jmp 2b",
-            options(noreturn, nomem, nostack)
+            options(noreturn, nostack)
         );
     }
 
