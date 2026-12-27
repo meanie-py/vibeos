@@ -125,6 +125,17 @@ unsafe fn TranslateRects(RectEnum: *mut RECT_ENUM, Translate: *mut POINTL) {
     }
 }
 
+/// The error a line starts with, by whether its minor coordinate grows. Where the line runs exactly
+/// between two pixels it takes the one with the smaller coordinate, in every direction (measured on
+/// Windows 11).
+fn start_error(delta: LONG, minor_grows: bool) -> LONG {
+    if minor_grows {
+        (delta - 1) >> 1
+    } else {
+        delta >> 1
+    }
+}
+
 unsafe fn HandleStyles(
     pbo: *mut BRUSHOBJ,
     Translate: *mut POINTL,
@@ -211,7 +222,7 @@ unsafe fn nwtose_body(
     let mut ClipRect: *mut RECTL = RectEnum.arcl.as_mut_ptr();
     let delta: LONG = long_max(deltax, deltay);
     let mut i: LONG = 0;
-    let mut error: LONG = delta >> 1;
+    let mut error: LONG = start_error(delta, true);
 
     while i < delta
         && (ClipRect < RectEnum.arcl.as_mut_ptr().add(RectEnum.c as usize) || EnumMore != 0)
@@ -325,7 +336,7 @@ unsafe fn swtone_body(
     let mut ClipRect: *mut RECTL = RectEnum.arcl.as_mut_ptr();
     let delta: LONG = long_max(deltax, deltay);
     let mut i: LONG = 0;
-    let mut error: LONG = delta >> 1;
+    let mut error: LONG = start_error(delta, deltax < deltay);
 
     while i < delta
         && (ClipRect < RectEnum.arcl.as_mut_ptr().add(RectEnum.c as usize) || EnumMore != 0)
@@ -439,7 +450,7 @@ unsafe fn netosw_body(
     let mut ClipRect: *mut RECTL = RectEnum.arcl.as_mut_ptr();
     let delta: LONG = long_max(deltax, deltay);
     let mut i: LONG = 0;
-    let mut error: LONG = delta >> 1;
+    let mut error: LONG = start_error(delta, deltax >= deltay);
 
     while i < delta
         && (ClipRect < RectEnum.arcl.as_mut_ptr().add(RectEnum.c as usize) || EnumMore != 0)
@@ -553,7 +564,7 @@ unsafe fn setonw_body(
     let mut ClipRect: *mut RECTL = RectEnum.arcl.as_mut_ptr();
     let delta: LONG = long_max(deltax, deltay);
     let mut i: LONG = 0;
-    let mut error: LONG = delta >> 1;
+    let mut error: LONG = start_error(delta, false);
 
     while i < delta
         && (ClipRect < RectEnum.arcl.as_mut_ptr().add(RectEnum.c as usize) || EnumMore != 0)
@@ -663,6 +674,10 @@ unsafe fn eng_lineto_body(
     let pebo: PEBRUSHOBJ = pbo as PEBRUSHOBJ;
     let cStyles: ULONG = (*brushbody((*pebo).pbrush)).dwStyleCount;
 
+    if x1 == x2 && y1 == y2 {
+        return 1;
+    }
+
     if x1 < x2 {
         DestRect.left = x1;
         DestRect.right = x2;
@@ -700,10 +715,6 @@ unsafe fn eng_lineto_body(
     let y: LONG = y1;
     let mut deltax: LONG = x2 - x1;
     let mut deltay: LONG = y2 - y1;
-
-    if deltax == 0 && deltay == 0 {
-        return 1;
-    }
 
     let xchange: LONG;
     let hx: LONG;
