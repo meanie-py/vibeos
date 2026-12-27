@@ -50,7 +50,9 @@ found. **Don't invent time or session budgets.**
 and summary stay as long as the note names it. Its disk images go a day after it passed, by
 themselves. If somebody still needs the disk, say so at once:
 `./vibeos-cli pin <run> "who and why" --until YYYY-MM-DD` (its six random characters are enough).
-A failed run that a note names keeps its images, too.
+A failed run that a note names keeps its images, too. That clean-up makes way for gates, install
+smokes, landings and a build hold (`~/vibeos-rust-staging/handoff/BUILD-HOLD`), not for a
+measurement that sets no hold: it cannot see one.
 
 **A fact that survives a compaction has lost its evidence.** Summarization preserves the
 CLAIM and drops the provenance, so a stale line reads as current: an OOM kill nobody logged, a

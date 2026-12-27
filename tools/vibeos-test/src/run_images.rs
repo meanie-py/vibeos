@@ -23,7 +23,8 @@ const MOST_BYTES: u64 = 60 * GIB;
 const MOST_RUNS: usize = 500;
 /// When the last round began, whatever came of it.
 const STAMP: &str = "images-removed.last";
-/// Why the last round removed nothing though something had expired; every build repeats it.
+/// Why the last round removed nothing though something had expired. Every tree's builds repeat it
+/// until one round goes through, here or by hand: one person has to look, once.
 const REFUSED: &str = "images-removed.refused";
 /// One line per run that lost its images. Only ever appended to.
 const LOG: &str = "images-removed.tsv";
@@ -89,9 +90,14 @@ fn run(
     let bytes: u64 = images.iter().map(|x| x.1).sum();
     let gib = |n: u64| format!("{:.1} GiB", n as f64 / GIB as f64);
     if bytes > MOST_BYTES || images.len() > MOST_RUNS {
+        let mut largest = images.clone();
+        largest.sort_by_key(|x| std::cmp::Reverse(x.1));
+        let largest: String = largest.iter().take(5).map(|(run, b)| format!("\n    {}  {}", gib(*b), run.display())).collect();
         let why = format!(
-            "no test run lost its disk images: {} of {} runs would have gone at once, and more than {} or {MOST_RUNS} runs looks like a mistake. \
-             Look at `vibeos-cli prune --runs`; with --apply it removes them",
+            "the daily clean-up removed no disk images of test runs: {} of {} runs would have gone at once, and more than {} or {MOST_RUNS} runs \
+             may be a mistake. After some days without work it is normal, since everything expires together. The largest:{largest}\n  \
+             See them all: vibeos-cli prune --runs. If that looks right, run it once, in any tree: vibeos-cli prune --runs --apply. \
+             That ends this warning everywhere",
             gib(bytes), images.len(), gib(MOST_BYTES)
         );
         fs::write(root.join(REFUSED), &why)?;
@@ -307,7 +313,9 @@ mod tests {
         let refused = h.root().join(REFUSED);
         for plan in [vec![(a.clone(), MOST_BYTES + 1)], vec![(a.clone(), 1); MOST_RUNS + 1]] {
             let _ = fs::remove_file(h.root().join(STAMP));
-            assert!(h.round(&|| None, plan).contains("looks like a mistake"));
+            let said = h.round(&|| None, plan);
+            assert!(said.contains("may be a mistake") && said.contains(A) && said.contains("prune --runs --apply"), "{said}");
+            assert!(said.lines().count() < 9, "not all 501 of them: {said}");
             assert!(a.join("cd.iso").exists() && refused.exists());
         }
         fs::remove_file(h.root().join(STAMP)).unwrap();
