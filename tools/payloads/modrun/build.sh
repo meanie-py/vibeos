@@ -26,7 +26,7 @@ for SRC in "$HERE"/probes/*.c; do
     python3 "$(dirname "$HERE")/pecheck.py" "$OUT" --tag modrun-probe --forbid-dll api-ms-win-crt
 done
 # Probes that also run as a 32-bit program (suite <name>32).
-for NAME in lineinput; do
+for NAME in lineinput fiberlayout; do
     OUT="$HERE/probes/${NAME}32-$A.exe"
     "$TC/${CC[i386]}" -O1 -o "$OUT" "$HERE/probes/$NAME.c" -lmsvcrt-os -lkernel32 -Wl,--subsystem,console
     python3 "$(dirname "$HERE")/pecheck.py" "$OUT" --tag modrun-probe --forbid-dll api-ms-win-crt
