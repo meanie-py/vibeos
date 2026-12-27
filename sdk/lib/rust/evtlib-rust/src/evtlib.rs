@@ -1599,8 +1599,13 @@ pub unsafe extern "system" fn ElfBackupFile(
 
     let mut i = (*LogFile).Header.OldestRecordNumber;
     'outer: loop {
-        if i >= (*LogFile).Header.CurrentRecordNumber {
-            // All records written — write EOF record below
+        // 0 past the last record, and for one that isn't in the log: the backup ends there.
+        let RecOffset = if i < (*LogFile).Header.CurrentRecordNumber {
+            ElfpOffsetByNumber(LogFile, i)
+        } else {
+            0
+        };
+        if RecOffset == 0 {
             let mut EofRec: EVENTLOGEOF = core::mem::zeroed();
             core::ptr::copy_nonoverlapping(
                 &EOFRecord as *const EVENTLOGEOF as *const u8,
@@ -1635,11 +1640,6 @@ pub unsafe extern "system" fn ElfBackupFile(
             break 'outer;
         }
 
-        let RecOffset = ElfpOffsetByNumber(LogFile, i);
-        if RecOffset == 0 {
-            break 'outer;
-        }
-
         FileOffset.QuadPart = RecOffset as i64;
         let mut RecBuf: EVENTLOGRECORD = core::mem::zeroed();
         let mut ReadLength: usize = 0;
@@ -1661,6 +1661,7 @@ pub unsafe extern "system" fn ElfBackupFile(
             TAG_ELF_BUF,
         );
         if Buffer.is_null() {
+            Status = STATUS_NO_MEMORY;
             break 'outer;
         }
 
