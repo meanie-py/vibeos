@@ -236,7 +236,7 @@ pub unsafe extern "C" fn Reboot() -> ! {
     // Fallback dead-loop if runtime services are missing or fail to respond.
     loop {
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        core::arch::asm!("hlt", options(nomem, nostack));
+        core::arch::asm!("hlt", options(nostack));
     }
 }
 

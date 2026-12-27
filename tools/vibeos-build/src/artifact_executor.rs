@@ -142,6 +142,26 @@ impl Default for ExecutorOptions {
         }
     }
 }
+/// A replay line without the number in `<crate>.long-type-<number>.txt`, the file rustc writes a
+/// type to that is too long for its message. rustc picks another number on every run, and two
+/// builds of one body must publish the same bytes.
+fn without_long_type_number(line: &str) -> String {
+    const MARK: &str = ".long-type-";
+    let mut parts = line.split(MARK);
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let rest = part.trim_start_matches(|c: char| c.is_ascii_digit());
+        if rest.len() < part.len() && rest.starts_with(".txt") {
+            out.push_str(".long-type");
+            out.push_str(rest);
+        } else {
+            out.push_str(MARK);
+            out.push_str(part);
+        }
+    }
+    out
+}
+
 /// Every unit's rustc diagnostics from a finished worker target dir, as `diagnostics.jsonl`:
 /// one line per cargo unit, `{"unit": "<pkg>-<hash>", "messages": [<rustc JSON>...]}`.
 /// They come from cargo's own replay cache (`.fingerprint/<unit>/output-*`), the same
@@ -196,7 +216,9 @@ pub fn collect_diagnostics(target: &Path, destination: &Path) -> Result<Value> {
                     .lines()
                     .filter(|l| !l.trim().is_empty())
                 {
-                    found.push(serde_json::from_str::<Value>(line).map_err(|e| {
+                    found.push(
+                        serde_json::from_str::<Value>(&without_long_type_number(line)).map_err(
+                            |e| {
                         fail(format!(
                             "{}: replay line is not JSON: {e}",
                             f.path().display()
@@ -1996,6 +2018,34 @@ mod tests {
             serde_json::from_str(fs::read_to_string(&out).unwrap().lines().next().unwrap())
                 .unwrap();
         assert_eq!(row["unit"], "beep-rust-0123456789abcdef");
+    }
+
+    #[test]
+    fn two_builds_with_a_type_too_long_for_its_message_give_the_same_record() {
+        let record = |number: &str| {
+            let t = tempfile::tempdir().unwrap();
+            let unit = t
+                .path()
+                .join("target/release/build/shell32-rust/0123456789abcdef");
+            fs::create_dir_all(unit.join("fingerprint")).unwrap();
+            let line = json!({"message": format!(
+                "the full name for the type has been written to '/target/x.long-type-{number}.txt', not to y.long-type-a.txt"
+            )});
+            fs::write(
+                unit.join("fingerprint/output-lib-shell32_rust"),
+                format!("{line}\n"),
+            )
+            .unwrap();
+            let out = t.path().join("diagnostics.jsonl");
+            collect_diagnostics(&t.path().join("target"), &out).unwrap();
+            fs::read_to_string(&out).unwrap()
+        };
+        let first = record("7013146793716951926");
+        assert_eq!(first, record("3018113451492162859"));
+        assert!(
+            first.contains("'/target/x.long-type.txt', not to y.long-type-a.txt"),
+            "{first}"
+        );
     }
 
     #[test]

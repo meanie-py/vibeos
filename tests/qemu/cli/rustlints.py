@@ -109,8 +109,10 @@ def drop_own_fingerprints(target_dir: Path) -> None:
     """Make cargo rebuild our own crates whatever their dates (cli_check.rs
     drop_own_fingerprints has the incident)."""
     for crate in ("vibeos-lint", "vibeos-codegen", "vibeos-build"):
-        for entry in (target_dir / "release/.fingerprint").glob(f"{crate}-*"):
-            shutil.rmtree(entry)
+        # cargo 1.92's folders, and 1.100's
+        for units in (f".fingerprint/{crate}-*", f"build/{crate}/*/fingerprint"):
+            for entry in (target_dir / "release").glob(units):
+                shutil.rmtree(entry)
 
 
 def require_source_key(binary: Path, key: str, what: str) -> None:

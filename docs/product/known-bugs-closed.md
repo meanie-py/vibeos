@@ -2,6 +2,15 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **A changed resource header is not built into existing modules (2026-12-26, CRT; FIXED 2026-12-26: `9bee4cee7c1`).** `reactos-link/src/rc.rs`
+  recorded the folder an `.rc` file is in, not what it includes from elsewhere (`version.rc`, the manifests,
+  shared headers, icons of another module). After a change to such a file ninja said "no work to do", and the cell
+  cache restored the old module even when the output is gone or the build is `--clean` (shown with `version.rc`
+  and ping.exe). Up to 516 of the 536 amd64 modules with resources read such a file. The only wrong content
+  found so far is the commit text on the System page (`sysdm.cpl`).
+  The list now comes from windres itself (`rc_inputs.rs`), and one that cannot be read fails the build. The commit
+  text has its own header, `revision.h`, so that a new commit builds only sysdm's resources again.
+
 - **54 i386 crates build on an SSE/ABI combination rustc is phasing out (CLOSED
   2026-12-25)** (2026-09-13, research lane; tripwire 2026-10-08). They pass `-C target-feature=-sse,-sse2` while targeting the
   BUILTIN `i686-pc-windows-gnu`, whose spec declares `rustc-abi: x86-sse2`. Both the pinned
@@ -49,6 +58,25 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   `scan_i386_sse_abi` tripwire (now in `tools/vibeos-lint/src/binary.rs`); 14 CMakeLists carried
   the flag on 2026-12-20. **Done when:** no i386 cell disables SSE on a builtin triple (cut step 7).
   *Closed 2026-12-25 (cut step 7): no build passes `-sse,-sse2`; i386 user mode has the builtin triple's SSE2. The tripwire went with it, and `scan_nightly_surface` refuses the flag.*
+- **A 32-bit program crashes at the first system call through a gdi32 or user32 that is not at its preferred
+  address (2026-12-26, CRT; FIXED 2026-12-26, branch `wow64-moved-dll`).** Both DLLs call the 64-bit host through
+  their own `Wow64Transition` pointer, which has a base relocation. The host stored its address there as soon as the
+  DLL was mapped, and the 32-bit loader then added the distance the DLL had moved. Seen with `reg32` on arm64
+  (`20261226-203405-hZIgfa`, three boots of three): built with Rust 1.100, a gdi32 with debug data reached into
+  advapi32's address and was moved by 0x84930000, and the program jumped to 0x380000 + 0x84930000. The host now
+  stores the address less that distance when the loader is going to relocate the pointer
+  (`wow64-rust/src/wow64/transition_slot.rs`). Test: the `moveddll` payload, with Rust 1.92 on amd64
+  and arm64: without the fix `20261226-215835-3dNOMQ` and `20261226-220543-ewzKA9`, with it `20261226-221031-4mzWgI` and
+  `20261226-221701-gx3Br9`.
+
+- **Modrun cases `mediabtns.middle`, `.balance`, `.ceiling`, `.silence` and `d3d9.device-invalid` (CLOSED
+  2026-12-26; part of "Modrun cases that fail on master with no entry of their own", found 2026-12-24 by rpi-bringup).**
+  They failed in the modrun comparison. **Owner:** upstream-sync.
+  *Closed 2026-12-26: fixed by `8cf0df183c2` (mediabtns: winmm looks for devices again) and `8ed9336fccb` (d3d9: a
+  declared difference, the Windows 11 behaviour). amd64 passes on master `63330374310` (`20261226-004847-e3q4FW`).
+  arm64 passes 14 of 14 (`d3d9.device-invalid`, `.device`, `.logic` and the four `mediabtns` cases, C and Rust each)
+  in `20261226-124436-R4AmEL`. That run was on a test tree (`877532f57b6`: 534 with `volatile-reads` and three other
+  branches for 535), not on master; both fixes and `volatile-reads` (`947493eed8d`) are on master since 535.*
 - **A visible topmost dialog from a Startup-launched process never reaches the screen (CLOSED
   2026-12-26, a late picture; found 2026-12-05 by research, `fontsel` on arm64).** `CreateDialogIndirectParamW`, then
   `SetWindowPos(HWND_TOPMOST)`, `ShowWindow` twice and `SetForegroundWindow`: the dialog

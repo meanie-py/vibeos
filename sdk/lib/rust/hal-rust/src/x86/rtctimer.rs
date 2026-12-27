@@ -80,7 +80,7 @@ unsafe extern "system" {
 unsafe fn KiEndInterrupt(Irql: KIRQL, TrapFrame: PKTRAP_FRAME) {
     #[cfg(target_arch = "x86_64")]
     ntkrnl_sys::ASSERT!((*TrapFrame).__bindgen_anon_4.ErrorCode == 0xc10c4);
-    core::arch::asm!("cli", options(nomem, nostack));
+    core::arch::asm!("cli", options(nostack));
     HalEndSystemInterrupt(Irql, TrapFrame);
 }
 
@@ -128,7 +128,6 @@ unsafe fn write_eflags(f: ULONG_PTR) {
         "push {0}",
         "popfq",
         in(reg) f,
-        options(nomem),
     );
 }
 
@@ -143,12 +142,12 @@ unsafe fn read_eflags() -> ULONG_PTR {
 #[cfg(target_arch = "x86")]
 #[inline(always)]
 unsafe fn write_eflags(f: ULONG_PTR) {
-    core::arch::asm!("push {0:e}", "popfd", in(reg) f, options(nomem));
+    core::arch::asm!("push {0:e}", "popfd", in(reg) f);
 }
 
 #[inline(always)]
 unsafe fn cli() {
-    core::arch::asm!("cli", options(nomem, nostack));
+    core::arch::asm!("cli", options(nostack));
 }
 
 // ----------------------------------------------------------------------------

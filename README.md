@@ -192,7 +192,7 @@ Bench docs: `docs/engineering/pi4-bench.md`, `pi5-bench.md`, `optiplex-bench.md`
 ## Building (for the curious)
 
 Builds from Linux or WSL2. Requires [`llvm-mingw`](https://github.com/mstorsjo/llvm-mingw)
-(20250114, LLVM 19), Rust 1.92 stable (pinned in `rust-toolchain.toml`, with the
+(20250114, LLVM 19), Rust 1.100 stable (pinned in `rust-toolchain.toml`, with the
 `aarch64-pc-windows-gnullvm`, `x86_64-pc-windows-gnu` and `i686-pc-windows-gnu` targets), and
 `qemu-system-{aarch64,x86_64,i386}`. amd64 needs an i386 build first because its media stages
 SysWOW64 from it. See

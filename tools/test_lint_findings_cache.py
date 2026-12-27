@@ -102,7 +102,7 @@ def _outputs(build: Path) -> list[Path]:
     found = []
     for top, dirs, files in os.walk(build):
         # Cargo's own bookkeeping, thousands of small files.
-        dirs[:] = [d for d in dirs if d not in (".fingerprint", "incremental")]
+        dirs[:] = [d for d in dirs if d not in (".fingerprint", "fingerprint", "incremental")]
         found += [Path(top, name) for name in files if not name.lower().endswith(LEFTOVERS)]
     return found
 

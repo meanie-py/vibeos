@@ -140,7 +140,7 @@ pub unsafe extern "C" fn FrLdrBugCheckWithMessage(
     }
 
     loop {
-        core::arch::asm!("cli", "hlt", options(nomem, nostack, preserves_flags));
+        core::arch::asm!("cli", "hlt", options(nostack, preserves_flags));
     }
 }
 

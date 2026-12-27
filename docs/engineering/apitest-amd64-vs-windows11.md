@@ -33,6 +33,37 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `gdi32_apitest` `SelectObject`; `win32u_apitest` `NtGdiDeleteObjectApp`, `NtGdiOffsetClipRgn`, `NtGdiExtTextOutW` | last error set by GDI calls | conformance |
 | `win32u_apitest` `NtGdiRestoreDC`, `NtGdiSaveDC`, `NtGdiSelectPen`, `NtUserSelectPalette` | selecting objects into a device context | conformance |
 | `ntdll_apitest` `NtNotifyChangeMultipleKeys` | registry change notification | research |
+| `shlwapi_apitest` `CharUpperNoDBCS`, `IStreamPidl`, `MapWin32ErrorToSTG`, `NextPath`, `SHGetFileDescription`, `SHInvokeCommandsOnContextMenu` | exports that are still placeholders; the test breaks off | conformance |
+| `ntdll_apitest` `_snprintf`, `_snwprintf`, `_vsnprintf`, `_vsnwprintf`, `sprintf` | the printf family inside ntdll behaves like Windows XP | CRT, after measuring on Windows 11 |
+| `kernel32_apitest` `SystemFirmware` | firmware table query; the test breaks off | conformance |
+| `ntdll_apitest` `NtQueryVolumeInformationFile` | the CD file system reports 0 bytes when a short buffer only earns a warning | conformance |
+| `shlwapi_apitest` `SHPropertyBag` | the property bag in memory follows Windows XP, not Vista and later | conformance |
+| `imm32_apitest` `ImmEnumInputContext`, `ImmGetImeInfoEx`, `himc`; `user32_apitest` `MessageStateAnalyzer` | no default input context for a thread | conformance |
+| `iphlpapi_apitest` `GetExtendedTcpTable`, `GetExtendedUdpTable`, `GetOwnerModuleFromTcpEntry`, `GetOwnerModuleFromUdpEntry` | connection tables empty: the network driver doesn't answer | conformance |
+| `gdi32_apitest` `DPtoLP`, `LPtoDP`; `win32u_apitest` `NtGdiTransformPoints` | coordinates cut off instead of rounded | conformance, one GDI branch with the next two rows |
+| GDI one by one: `gdi32_apitest` `CombineTransform`, `ExtCreateRegion`, `GetStockObject`, `PaintRgn`, `SetLayout`, `SetWindowExtEx`, `SetWorldTransform`; `win32u_apitest` `NtGdiCreateDIBSection`, `NtGdiEngCreatePalette`, `NtGdiGetDIBitsInternal`, `NtGdiSetPixel` | right-to-left layout, rotated regions, stock colour space, DIB and pixel edge cases | conformance |
+| `kernel32_apitest` `ReadFile`, `WriteFile` | last error after a successful `GetOverlappedResult` | conformance |
+| `advapi32_apitest` `RegOpenKeyExW`; `ntdll_apitest` `NtOpenKey`, `NtCreateProfile` | unaligned pointers refused | conformance |
+| `msvcrt_apitest` `acos`; `ucrtbase_apitest` `acos` | `acosf` one bit off for very small inputs and at −1 | CRT |
+| `shlwapi_apitest` `PathIsUNC`, `PathIsUNCServer`, `PathUnExpandEnvStrings`, `PathUnExpandEnvStringsForUser` | `\\?\` paths taken as network paths; folding paths back into variables | conformance |
+| `ntdll_apitest` `RtlIsNameLegalDOS8Dot3`, `RtlUpcaseUnicodeStringToCountedOemString` | upper-casing into the OEM code page | conformance |
+| `ws2_32_apitest` `getservbyname`, `getservbyport` | service aliases lost when the services file is read | conformance |
+| `winhttp_apitest`, `wininet_apitest` (whole suites) | Winsock loaded at start instead of on first use | rustconv-speedrun |
+| `cmd_apitest` `cd` (line 54, `cd ""`) | an empty name gives an error | conformance |
+| `ntdll_apitest` `NtCreateThread`, `RtlCaptureContext` | a new thread's floating-point state; parts are QEMU's | smp-bringup, after its scheduler change |
+| `user32_apitest` `keybd_event`, `VirtualKey` | `GetAsyncKeyState` read the key table wrongly; `MapVirtualKey` for right Ctrl | rpi-bringup |
+| `gdi32_apitest` `AddFontMemResourceEx`, `GetFontResourceInfoW`, `GetGlyphOutline`, `GetTextMetrics`, `TextTransform` | font details: rotation, outline metrics; our Tahoma and Marlett are clones with their own metrics | upstream-sync |
+| `user32_apitest` `CopyImage`, `CreateDialog`, `CreateWindowEx`, `DrawText`, `GW_ENABLEDPOPUP`, `GetDCEx`, `RedrawWindow`, `SetCursorPos`, `SetProp`; `win32u_apitest` `NtUserProcessConnect`, `NtUserScrollDC`, `NtUserUpdatePerUserSystemParameters` | windows and messages, one by one | rpi-bringup |
+| `kernel32_apitest` `EnumSystemCodePages` | code page list | upstream-sync |
+| `kernel32_apitest` `PrivMoveFileIdentityW`, `GetComputerNameEx`, `dosdev`, `FindFiles`, `SetUnhandledExceptionFilter` | kernel32 one by one | CRT (computer-name values on the live CD: none yet) |
+| `kernel32_apitest` `TunnelCache`, `UEFIFirmware` | firmware variables not implemented; one row may be QEMU or FAT | none yet |
+| `ntdll_apitest` `DllLoadNotification`, `NtAcceptConnectPort`, `NtQuerySection`, `NtUnloadDriver`, `RtlDosSearchPath_Ustr`, `RtlInitializeNtUserPfn`, `RtlpEnsureBufferSize` | ntdll one by one | research |
+| `msvcrt_apitest` `crtdata`, `fabs`, `ieee`, `splitpath`; `dbghelp_apitest` `rsym` | C runtime one by one; symbol flags | CRT (`static_construct`: with the TLS unload work) |
+| `npfs_apitest` | named pipe limits | fex, after its repair work |
+| `advapi32_apitest` `StringSecurityDescriptor` | security descriptor strings | rpi-bringup |
+| `acpi_apitest` `Bus_PDO_EvalMethod` | ACPI method evaluation | research, last |
+| `cmd_apitest` `fc`; `advpack_apitest`; `ole32_apitest`; `fontext_apitest` `GetDisplayNameOf`, `shellext`; `setupapi_apitest` `SetupDiInstallClassExA`; `sfc_apitest` `SfcIsFileProtected`; `shdocvw_apitest` `WinList`; `shlwapi_apitest` `IShellFolderHelpers`, `PathFindOnPath`; `ws2_32_apitest` `open_osfhandle`; `uxtheme_apitest` `GetThemeParseErrorInfo` | one per module (with the Fonts folder names) | rustconv-speedrun |
+| `com_apitest` (six rows), `apphelp_apitest`, `appshim_apitest` | missing COM classes; program compatibility | none (left out for now) |
 
 ## Main list (134)
 
@@ -65,10 +96,10 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `gdi32_apitest` | `EnumFontFamilies` | 32 | 364 |  |
 | `gdi32_apitest` | `ExtCreateRegion` | 4 | 27 |  |
 | `gdi32_apitest` | `GetFontResourceInfoW` | 1 | 295 | runs more checks since the writable folder (1 of 232 fail; before, 0 of 174) |
-| `gdi32_apitest` | `GetGlyphOutline` | 355 | 1684 |  |
+| `gdi32_apitest` | `GetGlyphOutline` | 355 | 1684 | 287 of them expected: our font files (below) |
 | `gdi32_apitest` | `GetStockObject` | 2 | 29 |  |
 | `gdi32_apitest` | `GetTextFace` | 2 | 48 |  |
-| `gdi32_apitest` | `GetTextMetrics` | 46 | 864 |  |
+| `gdi32_apitest` | `GetTextMetrics` | 46 | 864 | 37 of them expected: our font files (below) |
 | `gdi32_apitest` | `LPtoDP` | 6 | 3219 |  |
 | `gdi32_apitest` | `PaintRgn` | 1 | 14 |  |
 | `gdi32_apitest` | `SelectObject` | 1 | 32 |  |
@@ -172,6 +203,28 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `ws2_32_apitest` | `getservbyname` | 8 | 122 |  |
 | `ws2_32_apitest` | `getservbyport` | 10 | 130 |  |
 | `ws2_32_apitest` | `open_osfhandle` | 1 | 7 |  |
+
+## Expected differences: our Tahoma and Marlett are not Microsoft's (324 checks in 2 rows)
+
+`GetGlyphOutline` and `GetTextMetrics` compare with numbers that Windows gets from Microsoft's Tahoma and
+Marlett. We ship other fonts under those names: `media/fonts/tahoma.ttf`, a look-alike based on Bitstream Vera
+(`media/fonts/doc/Tahoma/LICENSE.txt`), and `media/fonts/Marlett.ttf`, made for ReactOS. Their heights match
+Microsoft's, their widths and glyph outlines don't, and Tahoma has its own bitmaps for 8 to 16 pixels.
+Microsoft's files can't be shipped, so these checks are expected to differ. The face chosen is right, and each
+of our values follows from our font files: the analyst read the files' tables with a small program of its own
+and got every one of our failing numbers (sweep `20261226-000629-bSh8Kx`, 531's code; batch 536 changed
+neither the fonts nor the font code).
+
+| Subtest | Checks | What differs |
+|---|---|---|
+| `GetGlyphOutline` | 265 | glyph box, origin and cell width for Tahoma and Marlett at −12 and −14 |
+| `GetGlyphOutline` | 22 | `GGO_BITMAP` buffer size, which follows from the box height |
+| `GetTextMetrics` | 37 | width of "This is a test." in Tahoma, at every height but +1: from Tahoma's bitmaps at 8 to 16 pixels, otherwise from its outline widths |
+
+Not expected, and still counted as failures: in `GetGlyphOutline`, 66 checks where `GGO_METRICS` returns 1
+while Windows returns a size whose rule is not known yet, and 2 where `GetGlyphOutlineWow` is a placeholder;
+in `GetTextMetrics`, 5 for `lfHeight` +1 (only −1 is raised to 2), 3 for +3 and 1 for the internal leading
+at +32.
 
 ## Setup, not judged (3)
 

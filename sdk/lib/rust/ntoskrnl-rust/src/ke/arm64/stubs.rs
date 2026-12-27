@@ -527,7 +527,7 @@ pub unsafe extern "system" fn KeFlushEntireTb(Invalid: BOOLEAN, AllProcessors: B
     core::arch::asm!("dsb ishst", options(nostack));
     core::arch::asm!("tlbi vmalle1is", options(nostack));
     core::arch::asm!("dsb ish", options(nostack));
-    core::arch::asm!("isb", options(nomem, nostack));
+    core::arch::asm!("isb", options(nostack));
 }
 
 #[no_mangle]
@@ -2039,7 +2039,7 @@ pub unsafe extern "system" fn KiSwapProcess(NewProcess: PKPROCESS, OldProcess: P
     core::arch::asm!("msr ttbr1_el1, {}", in(reg) NewPageTable, options(nostack));
     core::arch::asm!("tlbi vmalle1is", options(nostack));
     core::arch::asm!("dsb ish", options(nostack));
-    core::arch::asm!("isb", options(nomem, nostack));
+    core::arch::asm!("isb", options(nostack));
 }
 
 #[no_mangle]
@@ -2053,7 +2053,7 @@ pub unsafe extern "system" fn KeFlushCurrentTb() {
     core::arch::asm!("dsb nshst", options(nostack));
     core::arch::asm!("tlbi vmalle1", options(nostack));
     core::arch::asm!("dsb nsh", options(nostack));
-    core::arch::asm!("isb", options(nomem, nostack));
+    core::arch::asm!("isb", options(nostack));
 }
 
 /// Zero whole pages with `dc zva` (one cache-line block per instruction), the

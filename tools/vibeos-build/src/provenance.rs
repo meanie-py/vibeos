@@ -2440,9 +2440,8 @@ mod index_copy_controls {
     }
     #[test]
     fn an_excluded_file_the_build_reads_is_put_back_into_the_staleness_hash() {
-        // An .rc that pulls a .md in as RCDATA: windres emits no depfile, so reactos-link's
-        // watch_tree declares every file beside the .rc, and the cell's link depfile names
-        // notes.md. `*.md` is excluded from the source hash, so without the re-include an
+        // An .rc that pulls a .md in as RCDATA: reactos-link declares the files windres
+        // reports, so the cell's link depfile names notes.md. `*.md` is excluded from the source hash, so without the re-include an
         // edit to it would leave the media "fresh" while the build reruns.
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();

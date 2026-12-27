@@ -1,0 +1,21 @@
+# moveddll: a 32-bit program occupies the addresses of gdi32 and user32, loads them, and calls them.
+# Both must reach the 64-bit host through their own Wow64Transition pointer after a relocation.
+#   tools/payloads/moveddll/build.sh
+#   VIBEOS_PAYLOAD=moveddll ./vibeos-cli build --arch amd64      (arm64: VIBEOS_FEX=1 as well)
+#   ./vibeos-cli smoke --arch amd64 --payload moveddll
+name: moveddll
+description: "WoW64: gdi32 and user32 work when they can't have their preferred address"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/moveddll/build.sh"
+
+binaries:
+  - src: tools/payloads/moveddll/moveddll-i386.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/moveddll.exe
+
+test:
+  launch_marker: "[MOVEDDLL] done"
+  pass_marker: "[MOVEDDLL] done VERDICT=PASS"
+  launch_drain_secs: 240
