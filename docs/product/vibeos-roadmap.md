@@ -1617,6 +1617,14 @@ Open items moved out of docs archived that day. None has an owner.
   with 3 (path not found) on the live CD. Its spool folder may simply not be writable there; an
   installed system is unchecked. **Done when** a program adds a printer, changes it and prints a
   document on an installed system.
+- **netsh: what Windows 11 does and ours doesn't yet (OPEN, 2026-12-27, no owner).** Scripts, aliases
+  and exit codes behave as on Windows (`20261227-050547-aflfFD`, `20261227-050858-3Jcslr`,
+  `20261227-054457-ztMDPx`). Missing:
+  - `interface show interface` prints "InterfaceShowInterface(): Not implemented yet!" and answers
+    success, also with an argument that Windows refuses with the command's help.
+  - The usage line has no `-u` and `-p` (log on to the remote computer as another user).
+  - Some message texts differ, such as the one for a script that can't be opened.
+  - **Done when** the three runs' scripts print the interfaces and refuse a wrong argument.
 - **SetThreadStackGuarantee does nothing (OPEN, 2026-12-26, no owner).** It answers success, never
   sets the TEB's GuaranteedStackBytes, and returns 0 as the old size where Windows 11 returns the
   0x5000 set before (`20261226-220239-IISgzu`; kernel32-rust `client/thread.rs`). **Done when** the
