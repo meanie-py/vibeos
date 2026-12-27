@@ -18,10 +18,14 @@ cases:
     args: names
     timeout: 120
     expect: ['policy: ok', 'group: ok', 'one of two: ok', 'probe done']
+  - id: members
+    args: members
+    timeout: 120
+    expect: ['group: ok', 'one of two: ok', 'nobody: ok', 'user: ok', 'delete: ok', 'probe done']
   - id: role
     args: role
     timeout: 120
-    expect: ['role: ok', 'probe done']
+    expect: ['workgroup: ok', 'role: ok', 'probe done']
   - id: jobs
     args: jobs
     timeout: 120

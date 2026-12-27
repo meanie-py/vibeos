@@ -17,9 +17,9 @@ const ERROR_OUTOFMEMORY: u32 = 14;
 const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
 // ntsecapi.h
 const POLICY_VIEW_LOCAL_INFORMATION: u32 = 1;
-// POLICY_INFORMATION_CLASS::PolicyAccountDomainInformation
-const POLICY_ACCOUNT_DOMAIN_INFORMATION: u32 =
-    _POLICY_INFORMATION_CLASS_PolicyAccountDomainInformation as u32;
+// POLICY_INFORMATION_CLASS::PolicyPrimaryDomainInformation
+const POLICY_PRIMARY_DOMAIN_INFORMATION: u32 =
+    _POLICY_INFORMATION_CLASS_PolicyPrimaryDomainInformation as u32;
 // DSROLE_PRIMARY_DOMAIN_INFO_LEVEL
 const DS_ROLE_PRIMARY_DOMAIN_INFO_BASIC: u32 =
     _DSROLE_PRIMARY_DOMAIN_INFO_LEVEL_DsRolePrimaryDomainInfoBasic as u32;
@@ -62,7 +62,6 @@ extern "system" {
 }
 
 extern "C" {
-    fn wcscpy(dst: *mut u16, src: *const u16) -> *mut u16;
     // The dssetup RPC server interface spec — exported by the (still-C)
     // generated dssetup_s.c.
     static dssetup_v0_0_s_ifspec: *mut core::ffi::c_void;
@@ -93,7 +92,7 @@ unsafe fn DsRolepGetBasicInfo(domain_info: *mut PDSROLER_PRIMARY_DOMAIN_INFORMAT
     let mut policy_info: PLSAPR_POLICY_INFORMATION = null_mut();
     let status = LsarQueryInformationPolicy(
         policy_handle,
-        POLICY_ACCOUNT_DOMAIN_INFORMATION,
+        POLICY_PRIMARY_DOMAIN_INFORMATION,
         &mut policy_info,
     );
     LsarClose(&mut policy_handle as *mut LSA_HANDLE);
@@ -101,23 +100,32 @@ unsafe fn DsRolepGetBasicInfo(domain_info: *mut PDSROLER_PRIMARY_DOMAIN_INFORMAT
         return ERROR_OUTOFMEMORY;
     }
 
-    let dom = &(*policy_info).PolicyAccountDomainInfo;
+    /* The workgroup, as long as the computer is in no domain. */
+    let name = &(*policy_info).PolicyPrimaryDomInfo.Name;
+    let length = if name.Buffer.is_null() {
+        0
+    } else {
+        name.Length as usize / size_of::<u16>()
+    };
     let buffer = MIDL_user_allocate(size_of::<_DSROLER_PRIMARY_DOMAIN_INFO_BASIC>())
         as *mut _DSROLER_PRIMARY_DOMAIN_INFO_BASIC;
     // The name has a block of its own: the RPC runtime frees it and then the structure.
-    let flat = MIDL_user_allocate(dom.DomainName.Length as usize + size_of::<u16>()) as *mut u16;
+    let flat = MIDL_user_allocate((length + 1) * size_of::<u16>()) as *mut u16;
     if buffer.is_null() || flat.is_null() {
         MIDL_user_free(buffer as *mut core::ffi::c_void);
         MIDL_user_free(flat as *mut core::ffi::c_void);
-        LsaIFree_LSAPR_POLICY_INFORMATION(POLICY_ACCOUNT_DOMAIN_INFORMATION, policy_info);
+        LsaIFree_LSAPR_POLICY_INFORMATION(POLICY_PRIMARY_DOMAIN_INFORMATION, policy_info);
         return ERROR_OUTOFMEMORY;
     }
 
     (*buffer).MachineRole = _DSROLE_MACHINE_ROLE_DsRole_RoleStandaloneWorkstation;
     (*buffer).DomainNameFlat = flat;
-    wcscpy(flat, dom.DomainName.Buffer);
+    if length != 0 {
+        core::ptr::copy_nonoverlapping(name.Buffer as *const u16, flat, length);
+    }
+    *flat.add(length) = 0;
 
-    LsaIFree_LSAPR_POLICY_INFORMATION(POLICY_ACCOUNT_DOMAIN_INFORMATION, policy_info);
+    LsaIFree_LSAPR_POLICY_INFORMATION(POLICY_PRIMARY_DOMAIN_INFORMATION, policy_info);
 
     write_volatile(domain_info, buffer as PDSROLER_PRIMARY_DOMAIN_INFORMATION);
     ERROR_SUCCESS

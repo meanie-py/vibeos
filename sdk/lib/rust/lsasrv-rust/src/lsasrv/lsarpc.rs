@@ -1284,7 +1284,8 @@ pub unsafe extern "system" fn LsarLookupNames(
 
     MIDL_user_free(TranslatedSidsEx2.Sids as *mut _);
 
-    STATUS_SUCCESS
+    /* STATUS_SOME_NOT_MAPPED when a name was not found. */
+    Status
 }
 
 #[no_mangle]
@@ -3959,7 +3960,8 @@ pub unsafe extern "system" fn LsarLookupNames2(
 
     MIDL_user_free(TranslatedSidsEx2.Sids as *mut core::ffi::c_void);
 
-    STATUS_SUCCESS
+    /* STATUS_SOME_NOT_MAPPED when a name was not found. */
+    Status
 }
 
 #[no_mangle]

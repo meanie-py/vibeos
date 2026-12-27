@@ -1,7 +1,7 @@
 /* Replies in which a structure points to strings or values, asked for many times: NetServerGetInfo
  * (srvsvc), LsaRetrievePrivateData, LsaLookupNames and DsRoleGetPrimaryDomainInformation (lsasrv),
  * NetScheduleJobEnum (schedsvc). Every answer must be complete and right.
- * Usage: rpcblocks server|private|names|role|jobs */
+ * Usage: rpcblocks server|private|names|members|role|jobs */
 #define UNICODE
 #define _UNICODE
 #define _WIN32_WINNT 0x0601
@@ -75,18 +75,33 @@ static void names(void)
     }
     say(good == ROUNDS, "one of two", "%08lx round=%lu good=%lu", s, i, good); LsaClose(h);
 }
-/* The computer's role and the name of its account domain. */
+/* A new local group: one member's name exists, the other doesn't. */
+static void members(void)
+{
+    LOCALGROUP_INFO_0 g = {L"rpcblocks"}; LOCALGROUP_MEMBERS_INFO_3 m[2]; WCHAR user[64]; DWORD n = 64, r, some, one, none;
+    if (!GetUserName(user, &n)) return;
+    m[0].lgrmi3_domainandname = user; m[1].lgrmi3_domainandname = L"rpcblocks-nobody";
+    NetLocalGroupDel(NULL, g.lgrpi0_name); r = NetLocalGroupAdd(NULL, 0, (BYTE *)&g, NULL); if (!say(!r, "group", "r=%lu", r)) return;
+    some = NetLocalGroupAddMembers(NULL, g.lgrpi0_name, 3, (BYTE *)m, 2); say(some == ERROR_NO_SUCH_MEMBER, "one of two", "r=%lu", some);
+    none = NetLocalGroupAddMembers(NULL, g.lgrpi0_name, 3, (BYTE *)&m[1], 1); say(none == ERROR_NO_SUCH_MEMBER, "nobody", "r=%lu", none);
+    one = NetLocalGroupAddMembers(NULL, g.lgrpi0_name, 3, (BYTE *)m, 1); say(!one, "user", "r=%lu", one);
+    r = NetLocalGroupDel(NULL, g.lgrpi0_name); say(!r, "delete", "r=%lu", r);
+}
+/* The computer's role and the name of its workgroup, which the policy has too (empty on a live system). */
 static void role(void)
 {
-    DWORD i, r = 0, same = 0, n = 64; WCHAR name[64]; GetComputerName(name, &n);
+    LSA_HANDLE h = policy(POLICY_VIEW_LOCAL_INFORMATION); POLICY_PRIMARY_DOMAIN_INFO *p = NULL; DWORD i, r = 0, same = 0; NTSTATUS s;
+    if (!h) return;
+    s = LsaQueryInformationPolicy(h, PolicyPrimaryDomainInformation, (void **)&p); if (!say(!s && p, "workgroup", "%08lx", s)) return;
     for (i = 0; i < ROUNDS; i++) {
-        DSROLE_PRIMARY_DOMAIN_INFO_BASIC *b = NULL;
+        DSROLE_PRIMARY_DOMAIN_INFO_BASIC *b = NULL; DWORD n = p->Name.Length / sizeof(WCHAR);
         if ((r = DsRoleGetPrimaryDomainInformation(NULL, DsRolePrimaryDomainInfoBasic, (BYTE **)&b))) break;
-        same += b->MachineRole == DsRole_RoleStandaloneWorkstation && b->DomainNameFlat && *b->DomainNameFlat;
-        if (!i) printf("flat=%ls computer=%ls\n", b->DomainNameFlat, name);
+        same += b->MachineRole == DsRole_RoleStandaloneWorkstation && b->DomainNameFlat && lstrlen(b->DomainNameFlat) == (int)n &&
+                !memcmp(b->DomainNameFlat, p->Name.Buffer, n * sizeof(WCHAR));
+        if (!i) printf("flat=%ls\n", b->DomainNameFlat);
         DsRoleFreeMemory(b);
     }
-    say(!r && same == ROUNDS, "role", "r=%lu round=%lu same=%lu", r, i, same);
+    say(!r && same == ROUNDS, "role", "r=%lu round=%lu same=%lu", r, i, same); LsaFreeMemory(p); LsaClose(h);
 }
 /* Five jobs with commands of different length, read whole and in parts. */
 static void jobs(void)
@@ -118,7 +133,7 @@ static void jobs(void)
 }
 int main(int argc, char **argv)
 {
-    static const struct { const char *name; void (*run)(void); } parts[] = {{"server", server}, {"private", private}, {"names", names}, {"role", role}, {"jobs", jobs}};
+    static const struct { const char *name; void (*run)(void); } parts[] = {{"server", server}, {"private", private}, {"names", names}, {"members", members}, {"role", role}, {"jobs", jobs}};
     unsigned i;
     for (i = 0; i < sizeof(parts) / sizeof(*parts); i++) if (argc > 1 && !strcmp(argv[1], parts[i].name)) parts[i].run();
     printf("probe done\n"); return 0;
