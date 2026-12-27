@@ -180,7 +180,11 @@ pub struct AFD_SUPER_ACCEPT_INFO {
 #[inline(always)] pub unsafe fn FD_SET(fd: SOCKET, set: *mut fd_set) {
     let s = &mut *set;
     let n = s.fd_count as usize;
-    if n < s.fd_array.len() { s.fd_array[n] = fd; s.fd_count += 1; }
+    // Once each, like the C macro: select() counts the entries, and a connected socket has two reasons to be here.
+    if n < s.fd_array.len() && !s.fd_array[..n].contains(&fd) {
+        s.fd_array[n] = fd;
+        s.fd_count += 1;
+    }
 }
 
 // --- Win32/CRT/Rtl APIs referenced across modules (linked from kernel32/ntdll at DLL link) -
