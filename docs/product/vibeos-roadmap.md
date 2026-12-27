@@ -2105,6 +2105,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** a recurrence is explained, or conformance's two-processor sweeps since batch 521
   stay clean for a month.
 
+- **Dashed pens don't match Windows (OPEN, 2026-12-27, no owner).** The thin outlines of ellipses,
+  round rectangles and arcs are solid with a dashed pen, because gdishapes gives its runs row by row
+  and a dash needs the order along the curve. Straight dashed lines have other dash lengths than
+  Windows, and with an opaque background the gaps stay empty instead of taking the background
+  colour. **Done when** `windash.exe` gives Windows 11's 280 pictures
+  (`~/vibeos-rust-staging/upstream-sync/shapes/windows11-dashes.txt`; 16 match today).
+- **Shapes: what still differs from Windows 11 (OPEN, 2026-12-27, no owner, low).** 727 of 6,892
+  measured shapes differ by 1 to 8 pixels, 1,308 pixels in all; ALGORITHM.md in gdishapes-rust says
+  where. In GM_ADVANCED Windows includes the right and bottom edge, ours doesn't. Where a mapping
+  stretches the axes differently, Windows' wide pen is an ellipse; ours is round, of the mean width.
 - **amd64 win32k BUGCHECK 0x1E in ftGdiGetTextCharsetInfo under 32-bit wordpad (OPEN, found
   2026-12-18 by fex, 1 of 12 appstorm32 boots at `--smp 2`).** Run 6 of
   `/tmp/vibeos-cli/20261218-093343-SXFUwf-smoke-amd64` (`payload6/amd64-uefi_serial.log:11444`):
