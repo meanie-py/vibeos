@@ -228,23 +228,22 @@ All three arches build there (arm64 `20261227-101833-8EZyv3`, i386 `20261227-103
 `20261227-103817-w1ls7Q`; arm64 smoke `20261227-103440-sY491V`). After batch 538 came a quiet time without
 builds and boots. Check `~/vibeos-rust-staging/handoff/BUILD-HOLD` before any build.
 
-**Open right now:** `rpcifaces32.jobs` times out in the payload smokes of `nls-1100`
-(`20261227-113608-twHTcW`, `20261227-114457-6Ty3vs`, `20261227-125029-qhdH7a`). What is known, what is
-ruled out and the next steps are in `~/vibeos-rust-staging/upstream-sync/rpc5/STATE.md`; `rpc-own-blocks`
-goes first.
+**Waiting for others:** `rpc-own-blocks` is with merge-integrator, for the batch after 539. The full
+`check` of its final commit is still owed (build hold); check-tooling and four payload smokes are green.
 
 | branch | what | state |
 |---|---|---|
-| `rpc-own-blocks` (`535a4f0c96e`) | every string in an RPC reply has a block of its own; suite `rpcblocks` | not compiled. A request of its own, before `rpc-int3264` |
+| `rpc-own-blocks` (`26385d123a9`) | every string in an RPC reply has a block of its own; a name lookup says when a name was not found; suite `rpcblocks` | requested; payload smoke `20261227-165403-ZVFeD3` |
 | `heap-validate` (`2b6445df4f1`) | RtlValidateHeap accepts two guard entries in a row | not compiled |
-| `schedsvc-jobs` (`5deaba28f01`) | a scheduled job runs at its time | built and booted; still to do: a test that a job really starts at its time, a roadmap entry; a request of its own |
-| `nls-1100` (`b9249d208f6`) | NLS names, GetClipBox's test, RPC pointer sizes, `schedsvc-jobs`; one merge each | i386 `20261227-124101-jApo6M` and amd64 `20261227-124255-mU6Ypq` built; waits for the crash above. "Before" run without the RPC change: `20261227-112333-t1tgAh`. Then arm64, check, check-tooling |
+| `schedsvc-jobs` (`8ee552ced4c`) | a scheduled job runs at its time; suite `schedjob` | the fix is built and booted; the suite is not run yet. Then a roadmap entry and a request of its own |
+| `nls-1100-2` (`7ea5eebf6c1`; `nls-1100` is the same with older commits of `rpc-own-blocks`) | NLS names, GetClipBox's test, RPC pointer sizes, `schedsvc-jobs`; one merge each | contains `rpc-own-blocks`; amd64 `20261227-164724-nFtPUK` built, all RPC suites green. Still to do: arm64 build and suites, GetClipBox and EnumSystemCodePages in the guest, check, check-tooling |
 | `shapes` (`151157f978f`) | gdishapes-rust instead of drawing.rs; brush origins, hatches, drawing modes, wide pens, GM_ADVANCED | code done, tested on 1.92 only. Needs master merged, a clean amd64 image, an arm64 smoke, the i386 build, all probes again, and times: a 20-pixel round rectangle with a 5-wide pen below 200 microseconds in the guest. Whichever of this and conformance's `gdi-group` lands second reruns the mapping and polygon probes |
 | `upstream-ledger` | `upstream ledger` and `advance`, the outcome of 104 changes, this document | master merged; check and check-tooling on the tip |
 | wide lines | LineTo, polylines, polygon outlines and paths with the gdishapes pen | not started, own branch |
 | `bad-close` | our own programs' double closes, the BADCLOSE=1 option | before `handle-reuse`; still to do: check once more, the 32-bit programs with BADCLOSE=1 |
 | `ke-timers` (`927f0b5eabb`) | device queue, timers, quantum, on smp-bringup's `f7ed01f5520` (batch 538) | not built; the kernel test rows come from new runs with 1, 2 and 4 processors |
 | `handle-reuse` (`64ed12c8f58`) | the handle table fix | not built; by itself, after `bad-close` |
+| `boot-holidays` (`45cc3b74e0f`) | holiday boot logos: design, roadmap entry | approved by the user; the code comes after the shapes. Draft picture: `~/vibeos-rust-staging/upstream-sync/boot-holidays/` |
 | `ros-answers`, `ros-missing`, `ros-diskpart`, `ros-rest` | ReactOS changes | `ros-rest` contains the code of the other three. A disk converted to GPT boots, netsh is compared with Windows 11. Still to do: the payloads of `ros-missing` once more, check, check-tooling, the unsafe rows |
 
 `ros-ke-fixes` is replaced by `ke-timers` and `handle-reuse`.
@@ -256,7 +255,7 @@ goes first.
   --stream reactos --commit <ours>`.
 - **Docs still owed,** one list: `~/vibeos-rust-staging/upstream-sync/small-doc-fixes.md`. It has the Norwegian
   texts too (128 resource scripts the build leaves out; low priority, after the code pages).
-- **Open for the user:** the Christmas boot logo, the `oracle` step and the C baseline tag.
+- **Open for the user:** the `oracle` step and the C baseline tag.
 
 ## Earlier RESUME HERE (2026-12-18; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
