@@ -3752,6 +3752,17 @@ pub unsafe fn handle_query_section_match(
             Sbi.Attributes |= SEC_BASED;
         }
 
+        // An image section keeps NULL, as in the C ("not supported yet").
+        if (*Section).u.Flags.Image() == 0 {
+            Sbi.BaseAddress = if MiIsRosSectionObject(Section) != 0 {
+                (*((*Section).Segment as PMM_SECTION_SEGMENT))
+                    .Image
+                    .VirtualAddress as PVOID
+            } else {
+                (*(*Section).Segment).BasedAddress
+            };
+        }
+
         if let Err(status) = write_section_result(SectionInformation, &Sbi) {
             return status;
         }
