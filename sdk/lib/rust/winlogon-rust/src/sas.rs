@@ -1582,7 +1582,7 @@ unsafe fn DispatchSAS(Session: PWLSESSION, dwSasType: DWORD) {
     DoGenericAction(Session, wlxAction);
 }
 
-unsafe fn RegisterHotKeys(
+pub unsafe fn RegisterHotKeys(
     Session: PWLSESSION,
     hwndSAS: HWND,
 ) -> BOOL {
