@@ -571,6 +571,9 @@ Each bug class it finds becomes a gated `check` scanner over every body. The fir
   purpose goes into `tools/smp_block_exceptions.txt` with the place where the Rust does it
   instead. It counts blocks and doesn't read them, so green isn't a comparison: a different
   call inside an existing block (KeSetSystemAffinityThread) stays invisible.
+- `scan_rc_language`: an `#ifdef LANGUAGE_…` in a resource script that sdk/cmake/localization.cmake
+  never defines. The translation is then in the tree but not in the image, and nothing says so.
+  Its baseline is Norwegian alone (roadmap) and may only shrink.
 
 `scan_duplicate_symbols` (also EMPTY-baselined) is the link-level one. Every PE links with
 `--allow-multiple-definition`, so two definitions of one symbol resolve by archive order and

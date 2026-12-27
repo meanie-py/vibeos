@@ -4376,6 +4376,13 @@ UNCOVERED: dict[str, str] = {
         "Rust, in one of several definitions, behind a forwarder or outside any function must "
         "be flagged; a translated one, a declaration and an ASSERT must not."
     ),
+    "scan_rc_language": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/rc_language.rs: a misspelt, hyphenated or undefined "
+        "LANGUAGE_ name in an #if must be flagged; a defined one, a LANGUAGE statement and a "
+        "comment must not."
+    ),
     "scan_interlocked_plain_store": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
