@@ -264,7 +264,8 @@ unsafe extern "fastcall" fn IntGdiAngleArc(
         y2,
     );
 
-    (*pDC).dclevel.flPath |= arcdir & DCPATH_CLOCKWISE;
+    // The C only ORs the old direction in, so a negative sweep would turn the DC for good.
+    (*pDC).dclevel.flPath = (*pDC).dclevel.flPath & !DCPATH_CLOCKWISE | arcdir;
 
     if result != 0 {
         IntGdiMoveToEx(pDC, x2, y2, core::ptr::null_mut());
@@ -314,7 +315,8 @@ unsafe extern "C" fn IntGdiAngleArc(
         y2,
     );
 
-    (*pDC).dclevel.flPath |= arcdir & DCPATH_CLOCKWISE;
+    // The C only ORs the old direction in, so a negative sweep would turn the DC for good.
+    (*pDC).dclevel.flPath = (*pDC).dclevel.flPath & !DCPATH_CLOCKWISE | arcdir;
 
     if result != 0 {
         IntGdiMoveToEx(pDC, x2, y2, core::ptr::null_mut());
