@@ -4573,6 +4573,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
   continues from there.
 
+- **A region that is millions of rows high can't be slanted here. DELIBERATE, not a bug** (2026-12-27).
+  `ExtCreateRegion` and painting stop at 4 million rectangles (`MAX_TRANSFORMED_RECTS` in win32k's
+  region.rs) and fail with error 8. Windows 11 takes a single slanted rectangle of 100 million rows and
+  works on it for 5 to 11 s; 1,000 rectangles of 10,000 rows each it refuses with error 8 too
+  (20261227-000623-DZI2hM, copied to `~/vibeos-rust-staging/stub-audit/bigrgn/`). The limit bounds the
+  time a call spends in the kernel with the region locked. Raise it only for a program that needs it.
 - **A DC keeps working after ReleaseDC. OPEN, small** (2026-12-26). For `GetDC(NULL)` followed by
   `ReleaseDC`, Windows 11 refuses `SelectObject` with a region, `OffsetClipRgn` and `ExtTextOutW` on
   the old handle; here they succeed, because win32k keeps the DC for the next `GetDC`. A program that
