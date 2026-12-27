@@ -55,11 +55,14 @@ fn holds_pin(list: &str, text: &str) -> bool {
         })
 }
 
-/// `(line, output)` of each rule in a CMake file that runs cargo or rustc without the pin.
+/// `(line, output)` of each rule in a CMake file that runs cargo or rustc without the pin. The
+/// step dependencies of an external project count as one: they alone decide whether the build
+/// inside it runs, and spec2def there is Rust.
 pub fn unpinned(text: &str) -> Vec<(usize, String)> {
     static RULE: OnceLock<Regex> = OnceLock::new();
     static RUNS: OnceLock<Regex> = OnceLock::new();
     static DEPENDS: OnceLock<Regex> = OnceLock::new();
+    static STEPS: OnceLock<Regex> = OnceLock::new();
     let text = uncommented(text);
     let mut out = Vec::new();
     for m in re(&RULE, r"(?i)\badd_custom_(?:command|target)\s*\(").find_iter(&text) {
@@ -74,6 +77,13 @@ pub fn unpinned(text: &str) -> Vec<(usize, String)> {
         );
         if !depends.captures_iter(args).any(|d| holds_pin(&d[1], &text)) {
             let what = args.split_whitespace().nth(1).unwrap_or("?").to_owned();
+            out.push((text[..m.start()].matches('\n').count() + 1, what));
+        }
+    }
+    for m in re(&STEPS, r"\bExternalProject_Add_StepDependencies\s*\(").find_iter(&text) {
+        let args = arguments(&text[m.end()..]);
+        if !holds_pin(args, &text) {
+            let what = args.split_whitespace().next().unwrap_or("?").to_owned();
             out.push((text[..m.start()].matches('\n').count() + 1, what));
         }
     }
@@ -166,6 +176,16 @@ mod tests {
         // Another list has it: this rule does not.
         let other = filled.replace("_srcs", "_others");
         assert_eq!(unpinned(&format!("{other}{used}")).len(), 1);
+    }
+
+    #[test]
+    fn a_build_inside_the_build_starts_for_the_pin() {
+        let t = "list(APPEND _tools a/Cargo.toml)\nExternalProject_Add_StepDependencies(host-tools build ${_tools})\n";
+        assert_eq!(unpinned(t), [(2, "host-tools".to_owned())]);
+        assert_eq!(
+            unpinned(&t.replace("a/Cargo", "${RUST_TOOLCHAIN_INPUTS} a/Cargo")),
+            []
+        );
     }
 
     #[test]
