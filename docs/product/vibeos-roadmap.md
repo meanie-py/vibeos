@@ -4573,6 +4573,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
   continues from there.
 
+- **browseui's auto-complete thread can use its object after it is gone. OPEN** (2026-12-27, conformance).
+  `browseui_apitest IAutoComplete` ended with c0000005 in five of six full sweeps, always at
+  `browseui.dll+55964`: `CAutoComplete::DoThreadWork` reads `m_hWnd` of the object after sorting its list
+  (20261227-002240-G29pMj). The sixth ran to the end with 4 failures (20261227-020558-6C7LuF). The thread
+  is started with the bare pointer and holds no reference, in the C++ as well. By reading, not proven:
+  the test releases the object meanwhile. A reference for the thread would do, but the last release must
+  not then destroy the windows from the thread. **Done when** the test runs to the end in ten boots.
 - **A region that is millions of rows high can't be slanted here. DELIBERATE, not a bug** (2026-12-27).
   `ExtCreateRegion` and painting stop at 4 million rectangles (`MAX_TRANSFORMED_RECTS` in win32k's
   region.rs) and fail with error 8. Windows 11 takes a single slanted rectangle of 100 million rows and
