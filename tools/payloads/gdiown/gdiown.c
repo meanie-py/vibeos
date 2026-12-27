@@ -607,6 +607,88 @@ static void core_header(void)
     DeleteObject(bm);
 }
 
+/* Colours copied into a bitmap with one bit for each pixel. */
+static void one_bit(void)
+{
+    static const DWORD colours[16] = { 0xffffff, 0xffffffff, 0x7f7f7f, 0x808080, 0xff0000, 0xff00, 0xff, 0xffff00,
+                                       0xff00ff, 0xffff, 0xc0c0c0, 0x404040, 0x7f8080, 0x80807e, 0x010101, 0xfefefe };
+    static const RGBQUAD tables[][2] = { { { 0, 0, 0 }, { 255, 255, 255 } }, { { 255, 255, 255 }, { 0, 0, 0 } },
+                                         { { 0, 0, 255 }, { 255, 0, 0 } }, { { 128, 128, 128 }, { 0, 255, 255 } } };
+    static const WORD depths[] = { 4, 8, 16, 24, 32 };
+    static const LONG want[5][4] = { { 0xd1e9, 0x2e16, 0x248, 0x100 }, { 0xd1e9, 0x2e16, 0x248, 0x100 },
+                                     { 0xd1ed, 0x2e12, 0x248, 0x100 }, { 0xd1e9, 0x2e16, 0x248, 0x100 },
+                                     { 0xd1e9, 0x2e16, 0x248, 0x100 } };
+    struct { BITMAPINFOHEADER h; RGBQUAD q[256]; } from, to;
+    HDC a = CreateCompatibleDC(NULL), b = CreateCompatibleDC(NULL);
+    HBITMAP source, target;
+    HGDIOBJ old_a, old_b;
+    void *in, *out;
+    int d, t, i;
+
+    memset(&from, 0, sizeof(from));
+    memset(&to, 0, sizeof(to));
+    for (i = 0; i < 16; i++)
+        *(DWORD *)&from.q[i] = colours[i] & 0xffffff;
+    from.h.biSize = to.h.biSize = sizeof(BITMAPINFOHEADER);
+    from.h.biWidth = to.h.biWidth = 16;
+    from.h.biHeight = to.h.biHeight = -1;
+    from.h.biPlanes = to.h.biPlanes = to.h.biBitCount = 1;
+    SetBkColor(a, RGB(255, 0, 0));
+    for (d = 0; d < 5; d++)
+    {
+        from.h.biBitCount = depths[d];
+        source = CreateDIBSection(NULL, (BITMAPINFO *)&from, DIB_RGB_COLORS, &in, NULL, 0);
+        for (i = 0; i < 16; i++)
+        {
+            DWORD c = colours[i];
+
+            if (depths[d] == 4)
+                ((BYTE *)in)[i / 2] |= i << (i & 1 ? 0 : 4);
+            else if (depths[d] == 8)
+                ((BYTE *)in)[i] = i;
+            else if (depths[d] == 16)
+                ((WORD *)in)[i] = (c >> 9 & 0x7c00) | (c >> 6 & 0x3e0) | (c >> 3 & 0x1f);
+            else
+                memcpy((BYTE *)in + i * depths[d] / 8, &c, depths[d] / 8);
+        }
+        old_a = SelectObject(a, source);
+        for (t = 0; t < 4; t++)
+        {
+            LONG got;
+
+            memcpy(to.q, tables[t], sizeof(tables[t]));
+            target = CreateDIBSection(NULL, (BITMAPINFO *)&to, DIB_RGB_COLORS, &out, NULL, 0);
+            old_b = SelectObject(b, target);
+            BitBlt(b, 0, 0, 16, 1, a, 0, 0, SRCCOPY);
+            GdiFlush();
+            got = ((BYTE *)out)[0] << 8 | ((BYTE *)out)[1];
+            SelectObject(b, old_b);
+            DeleteObject(target);
+            SAY("one bit from %d, table %d\n", depths[d], t);
+            is("copied", got, want[d][t]);
+        }
+        SelectObject(a, old_a);
+        DeleteObject(source);
+    }
+
+    /* A bitmap without a table has the background colour of the source as 1, bit for bit. */
+    source = CreateBitmap(16, 1, 1, 32, colours);
+    target = CreateBitmap(16, 1, 1, 1, NULL);
+    old_a = SelectObject(a, source);
+    old_b = SelectObject(b, target);
+    SetBkColor(a, RGB(255, 255, 255));
+    BitBlt(b, 0, 0, 16, 1, a, 0, 0, SRCCOPY);
+    i = 0;
+    GetBitmapBits(target, 2, &i);
+    is("without a table", i, 0x80);
+    SelectObject(a, old_a);
+    SelectObject(b, old_b);
+    DeleteObject(source);
+    DeleteObject(target);
+    DeleteDC(a);
+    DeleteDC(b);
+}
+
 int main(void)
 {
     bitmaps();
@@ -621,6 +703,7 @@ int main(void)
     refused();
     large_region();
     core_header();
+    one_bit();
     in_32_bits();
     SAY("done VERDICT=%s (%d of %d checks failed)\n", failures ? "FAIL" : "PASS", failures, checks);
     return failures != 0;
