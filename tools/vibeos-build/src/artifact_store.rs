@@ -217,6 +217,14 @@ thread_local! {
     /// Runs once in `gc`, between the first look at a stage and asking for its action's lock.
     static BEFORE_STAGE_LOCK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
         const { std::cell::RefCell::new(None) };
+    /// Runs once in `bind_all`, between the first read of the references and the lock.
+    static BEFORE_BIND_LOCK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+    static HELD_FOR: std::cell::RefCell<Vec<std::time::Duration>> = const { std::cell::RefCell::new(Vec::new()) };
+    static HELD_SINCE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    /// How often this thread has taken `gc.lock`.
+    static GC_HOLDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static CRASH_AFTER_REF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static GC_HELD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static SYNCS_UNDER_LOCK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static EVENTS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(vec![]) };
@@ -560,7 +568,11 @@ impl GcLock {
         };
         note_wait(asked.elapsed());
         #[cfg(test)]
-        GC_HELD.with(|n| n.set(n.get() + 1));
+        {
+            GC_HELD.with(|n| n.set(n.get() + 1));
+            GC_HOLDS.with(|n| n.set(n.get() + 1));
+            HELD_SINCE.with(|h| h.set(Some(std::time::Instant::now())));
+        }
         Ok(Self { _file: file })
     }
 }
@@ -568,6 +580,9 @@ impl GcLock {
 impl Drop for GcLock {
     fn drop(&mut self) {
         GC_HELD.with(|n| n.set(n.get() - 1));
+        if let Some(since) = HELD_SINCE.with(|h| h.take()) {
+            HELD_FOR.with(|h| h.borrow_mut().push(since.elapsed()));
+        }
     }
 }
 /// Add a wait for `gc.lock` to the run it happened in, for the build's summary: 40 processes
@@ -2034,40 +2049,94 @@ impl Store {
         })
     }
     pub fn bind(&self, lane: &str, consumer: &str, k: &str, s: &Session) -> StoreResult<PathBuf> {
-        let _consumer = self.consumer_guard(lane, consumer)?;
-        let path = self.ref_path(lane, consumer)?;
-        let wanted = json!({"schema":SCHEMA,"lane":lane,"consumer":consumer,"action_key":key(k)?});
-        // The consumer guard keeps everybody but `gc` off this reference, so what is read here
-        // still holds under the lock unless `gc` removed it: then go round again.
-        let mut unchanged = read_json(&path).is_ok_and(|current| current == wanted);
+        self.bind_all(lane, &[(consumer, k)], s)?;
+        self.ref_path(lane, consumer)
+    }
+    /// Bind every (consumer, action) of `rows`, or none of them, under one hold of `gc.lock` and
+    /// with one lease rewrite. Each reference is a file of its own, so a process killed between two
+    /// renames leaves the first ones: whole, verified, and only keeping bodies a little longer.
+    /// Its caller had not answered yet, so nobody took the cell for bound; the next bind of the
+    /// same rows adds the rest. A cell that the cell cache restores names 12 bodies on average:
+    /// bound one by one, the three builds of a gate waited 24,700 times for each other
+    /// (20261227-031739).
+    pub fn bind_all(&self, lane: &str, rows: &[(&str, &str)], s: &Session) -> StoreResult<()> {
+        struct Row<'a> {
+            path: PathBuf,
+            action: &'a str,
+            wanted: Value,
+            unchanged: bool,
+        }
+        let mut by_consumer = BTreeMap::new();
+        for (consumer, k) in rows {
+            if by_consumer.insert(*consumer, key(k)?).is_some_and(|other| other != *k) {
+                return Err(error(format!("two actions for one consumer: {consumer}")));
+            }
+        }
+        // In the consumers' order, so two calls cannot each hold what the other waits for.
+        let mut guards = vec![];
+        let mut refs = vec![];
+        for (consumer, k) in by_consumer {
+            guards.push(self.consumer_guard(lane, consumer)?);
+            let path = self.ref_path(lane, consumer)?;
+            let wanted = json!({"schema":SCHEMA,"lane":lane,"consumer":consumer,"action_key":k});
+            // The consumer guard keeps everybody but `gc` off this reference, so what is read here
+            // still holds under the lock unless `gc` removed it: then go round again.
+            let unchanged = read_json(&path).is_ok_and(|current| current == wanted);
+            refs.push(Row { path, action: k, wanted, unchanged });
+        }
         loop {
-            let prepared = if unchanged {
-                None
-            } else {
+            if refs.iter().any(|r| !r.unchanged) {
                 self.sync_actions()?;
-                Some(Prepared::new(&path, &wanted)?)
-            };
+            }
+            let mut prepared = vec![];
+            for r in &refs {
+                prepared.push(if r.unchanged { None } else { Some(Prepared::new(&r.path, &r.wanted)?) });
+            }
+            #[cfg(test)]
+            BEFORE_BIND_LOCK.with(|f| {
+                if let Some(f) = f.borrow_mut().take() {
+                    f()
+                }
+            });
             let gc = self.gc_lock()?;
             // A binding only needs the verified closure. Summary validation still
             // checks conflicts and every referenced blob, including on a warm hit.
-            self.verify_summary_tree_locked(k, &mut BTreeMap::new(), &mut BTreeSet::new())?;
-            self.pin_locked(s, k)?;
-            if exists(&path) {
-                let current = read_json(&path)?;
-                self.validate_ref(&path, &current)?;
-                if current == wanted {
-                    return Ok(path);
+            let mut cache = BTreeMap::new();
+            for r in &refs {
+                self.verify_summary_tree_locked(r.action, &mut cache, &mut BTreeSet::new())?;
+            }
+            self.pin_all_locked(s, refs.iter().map(|r| r.action))?;
+            let mut again = false;
+            for (r, new) in refs.iter_mut().zip(&mut prepared) {
+                if exists(&r.path) {
+                    let current = read_json(&r.path)?;
+                    self.validate_ref(&r.path, &current)?;
+                    if current == r.wanted {
+                        *new = None;
+                        continue;
+                    }
+                }
+                again |= new.is_none();
+                r.unchanged = false;
+            }
+            if again {
+                continue;
+            }
+            let mut changed = false;
+            for new in prepared.into_iter().flatten() {
+                new.commit()?;
+                changed = true;
+                #[cfg(test)]
+                if CRASH_AFTER_REF.with(|v| v.get()) {
+                    std::process::exit(74);
                 }
             }
-            let Some(prepared) = prepared else {
-                unchanged = false;
-                continue;
-            };
-            prepared.commit()?;
             drop(gc);
-            // A power loss before this loses the reference, as if the build had not come so far.
-            fsync_dir(&self.base.join("refs"))?;
-            return Ok(path);
+            if changed {
+                // A power loss before this loses the references, as if the build had not come so far.
+                fsync_dir(&self.base.join("refs"))?;
+            }
+            return Ok(());
         }
     }
     pub fn release_ref(
@@ -3536,6 +3605,120 @@ mod tests {
         assert_eq!(e.kind(), std::io::ErrorKind::NotFound, "callers still tell the kinds apart");
     }
 
+    /// What a restored cell binds: one hold of the lock however many bodies, and all or none.
+    #[test]
+    fn many_references_are_bound_under_one_lock_and_all_or_none() {
+        let (_root, store) = fixture();
+        let session = store.session().unwrap();
+        let plain = BuildOptions::default();
+        let made: Vec<String> = (0..12)
+            .map(|n| {
+                let body = format!("body {n}");
+                let d = json!({"n":n});
+                store.lookup_or_build(&d, |p| build(p, body.as_bytes()), &session, &plain).unwrap().action_key
+            })
+            .collect();
+        let consumers: Vec<String> = (0..12).map(|n| format!("cell-cache:{n}")).collect();
+        let rows: Vec<(&str, &str)> =
+            consumers.iter().map(String::as_str).zip(made.iter().map(String::as_str)).collect();
+        let fresh = store.session().unwrap();
+        let pins = || {
+            let record = store.session_record(&fresh).unwrap();
+            record["actions"].as_array().unwrap().len()
+        };
+        let holds = |f: &dyn Fn()| {
+            let before = GC_HOLDS.with(|n| n.get());
+            f();
+            GC_HOLDS.with(|n| n.get()) - before
+        };
+
+        // One that is not there: nothing is bound, and nothing pinned.
+        let mut bad = rows.clone();
+        let absent = "f".repeat(64);
+        bad[7].1 = &absent;
+        assert!(store.bind_all("lane", &bad, &fresh).is_err());
+        assert_eq!((store.list_refs("lane").unwrap().len(), pins()), (0, 0));
+        assert_eq!(children(&store.base.join("refs")).unwrap().len(), 0, "no temporary file stays");
+        // Two actions for one consumer make no sense; the same row twice does.
+        assert!(store.bind_all("lane", &[rows[0], (rows[0].0, rows[1].1)], &fresh).is_err());
+        store.bind_all("lane", &[rows[0], rows[0]], &fresh).unwrap();
+
+        assert_eq!(holds(&|| store.bind_all("lane", &rows, &fresh).unwrap()), 1, "one is there already");
+        let bound = store.list_refs("lane").unwrap();
+        assert_eq!((bound.len(), pins()), (12, 12));
+        for r in &bound {
+            let n = consumers.iter().position(|c| r["consumer"] == **c).unwrap();
+            assert_eq!(r["action_key"], *made[n]);
+        }
+        assert_eq!(holds(&|| store.bind_all("lane", &rows, &fresh).unwrap()), 1, "all are there");
+        store.bind_all("lane", &[], &fresh).unwrap();
+        // They hold what they name.
+        assert_eq!(store.gc(true, 0.0, None).unwrap()["actions"], json!([]));
+    }
+
+    /// Not a check: prints how long `gc.lock` is held, one by one and in one go.
+    /// `cargo test --release -- --ignored --nocapture how_long_a_bind_holds`
+    #[test]
+    #[ignore = "a measurement"]
+    fn how_long_a_bind_holds_the_lock() {
+        let (_root, store) = fixture();
+        let session = store.session().unwrap();
+        let plain = BuildOptions::default();
+        let keys: Vec<String> = (0..1000)
+            .map(|n| {
+                let body = format!("body {n}").repeat(100);
+                let made = store.lookup_or_build(&json!({"n":n}), |p| build(p, body.as_bytes()), &session, &plain);
+                made.unwrap().action_key
+            })
+            .collect();
+        // 27 is the most bodies a cell had on 2026-12-27; a lane's session pins some 1,300 actions.
+        for many in [12, 27, 200] {
+            for pinned in [0, 700] {
+                let bind = |tag: &str, step: usize| {
+                    let fresh = store.session().unwrap();
+                    let before: Vec<&str> = keys[300..300 + pinned].iter().map(String::as_str).collect();
+                    let gc = store.gc_lock().unwrap();
+                    store.pin_all_locked(&fresh, before).unwrap();
+                    drop(gc);
+                    let names: Vec<String> = (0..many).map(|i| format!("{tag}-{many}-{pinned}-{i}")).collect();
+                    let rows: Vec<_> = names.iter().map(String::as_str).zip(keys.iter().map(String::as_str)).collect();
+                    HELD_FOR.with(|h| h.borrow_mut().clear());
+                    let clock = std::time::Instant::now();
+                    for part in rows.chunks(step) {
+                        store.bind_all("lane", part, &fresh).unwrap();
+                    }
+                    let took = clock.elapsed();
+                    let held = HELD_FOR.with(|h| h.borrow().clone());
+                    (took, held.iter().sum::<std::time::Duration>(), held.iter().max().copied().unwrap())
+                };
+                // The first pass verifies the bodies and records that; it is not counted.
+                bind("warm", many);
+                let one = bind("one", 1);
+                let all = bind("all", many);
+                println!("{many} rows, {pinned} pinned before: one by one {:.0?}, held {:.1?}, longest {:.1?}; in one go {:.0?}, held {:.1?}", one.0, one.1, one.2, all.0, all.1);
+            }
+        }
+    }
+
+    /// `gc` takes a reference between the first read and the lock: it is written again, with the
+    /// others untouched.
+    #[test]
+    fn a_reference_collected_while_many_are_bound_is_written_again() {
+        let (_root, store) = fixture();
+        let session = store.session().unwrap();
+        let made = store
+            .lookup_or_build(&json!({"a":1}), |p| build(p, b"x"), &session, &BuildOptions::default())
+            .unwrap();
+        let rows = [("one", made.action_key.as_str()), ("two", made.action_key.as_str())];
+        store.bind_all("lane", &rows, &session).unwrap();
+        let goes = store.ref_path("lane", "two").unwrap();
+        let g = goes.clone();
+        BEFORE_BIND_LOCK.with(|f| *f.borrow_mut() = Some(Box::new(move || fs::remove_file(g).unwrap())));
+        store.bind_all("lane", &rows, &session).unwrap();
+        assert!(goes.exists());
+        assert_eq!(store.list_refs("lane").unwrap().len(), 2);
+    }
+
     /// After a power loss a name must never be there without what it names, whoever made that:
     /// what is named is synced before the name appears.
     #[test]
@@ -3688,6 +3871,7 @@ mod tests {
         let store = Store::new(Path::new(&root)).unwrap();
         for round in 0..12 {
             let session = store.session().unwrap();
+            let mut keys = vec![];
             for i in 0..5 {
                 // Every action is wanted by several processes, and two share each body.
                 let id = (me + round * 7 + i * 3) % 40;
@@ -3711,8 +3895,57 @@ mod tests {
                     // Released, but still pinned by this session.
                     store.lookup(&made.action_key, &session).unwrap();
                 }
+                keys.push((format!("many-{i}"), made.action_key));
+            }
+            // What a restored cell does, by a session that has pinned nothing yet.
+            let rows: Vec<(&str, &str)> = keys.iter().map(|(c, k)| (c.as_str(), k.as_str())).collect();
+            let restoring = store.session().unwrap();
+            store.bind_all(&format!("cells-{me}"), &rows, &restoring).unwrap();
+            drop(session);
+            for (_, k) in &keys {
+                let h = store.lookup(k, &restoring).unwrap();
+                fs::read(h.blob_path().unwrap()).unwrap();
             }
         }
+    }
+
+    /// Killed after the first of three renames: one reference is there and whole, no temporary
+    /// file is in the way, the collection still works, and the next bind adds the others.
+    #[test]
+    fn a_bind_that_is_killed_halfway_harms_nothing_and_the_next_one_completes_it() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("store");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "artifact_store::tests::bind_crash_worker", "--ignored"])
+            .env("VIBEOS_STORE_TEST_CRASH_ROOT", &path)
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(74));
+        let store = Store::new(&path).unwrap();
+        let left = store.list_refs("lane").unwrap();
+        assert_eq!(left.len(), 1);
+        store.verify_tree(left[0]["action_key"].as_str().unwrap()).unwrap();
+        let report = store.gc(true, 3600.0, None).unwrap();
+        assert_eq!((&report["actions"], &report["stale_leases"].as_array().unwrap().len()), (&json!([]), &1));
+        let session = store.session().unwrap();
+        let k = left[0]["action_key"].as_str().unwrap();
+        store.bind_all("lane", &[("one", k), ("two", k), ("three", k)], &session).unwrap();
+        assert_eq!(store.list_refs("lane").unwrap().len(), 3);
+    }
+
+    #[test]
+    #[ignore = "subprocess; invoked by a_bind_that_is_killed_halfway"]
+    fn bind_crash_worker() {
+        let root = std::env::var_os("VIBEOS_STORE_TEST_CRASH_ROOT").expect("private test root");
+        let store = Store::new(Path::new(&root)).unwrap();
+        let session = store.session().unwrap();
+        let made = store
+            .lookup_or_build(&json!({"a":1}), |p| build(p, b"x"), &session, &BuildOptions::default())
+            .unwrap();
+        CRASH_AFTER_REF.with(|v| v.set(true));
+        let k = made.action_key.as_str();
+        let _ = store.bind_all("lane", &[("one", k), ("two", k), ("three", k)], &session);
+        panic!("crash hook did not exit");
     }
 
     #[test]
