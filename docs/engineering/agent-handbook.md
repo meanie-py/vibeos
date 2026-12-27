@@ -46,6 +46,12 @@ progress on *anything*, and then say exactly what you need.
 don't bail at the big number. Kernel hangs and BUGCHECKs are ~1 root cause; keep going until
 found. **Don't invent time or session budgets.**
 
+**A note keeps a run's logs, a pin keeps its disk.** When you cite a run, its logs, screenshots
+and summary stay as long as the note names it. Its disk images go a day after it passed, by
+themselves. If somebody still needs the disk, say so at once:
+`./vibeos-cli pin <run> "who and why" --until YYYY-MM-DD` (its six random characters are enough).
+A failed run that a note names keeps its images, too.
+
 **A fact that survives a compaction has lost its evidence.** Summarization preserves the
 CLAIM and drops the provenance, so a stale line reads as current: an OOM kill nobody logged, a
 WSL death that happened two days ago, a "lane owes a HANG_TIMEOUT investigation" verdict that
