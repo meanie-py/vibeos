@@ -1,126 +1,94 @@
 use crate::prelude::*;
 use core::ffi::c_void;
 
-// ---- file-scope preamble (translated) ----
-pub const IP_FORWARD_ADD: u32 = 3;
-pub const IP_FORWARD_DEL: u32 = 2;
-#[no_mangle]
-pub unsafe extern "C" fn createIpForwardEntry(
-    pRoute: *mut MIB_IPFORWARDROW,
-) -> u32 {
-    let mut tcpFile: HANDLE = core::ptr::null_mut();
-    let mut status: NTSTATUS = openTcpFile(
-        &mut tcpFile as *mut HANDLE,
-        FILE_READ_DATA | FILE_WRITE_DATA,
-    );
+// What the driver is asked to do with the route (ire_type). SET is ours: the C had no such request.
+const IP_FORWARD_DEL: u32 = 2;
+const IP_FORWARD_ADD: u32 = 3;
+const IP_FORWARD_SET: u32 = 4;
 
-    let mut req: TCP_REQUEST_SET_INFORMATION_EX_ROUTE_ENTRY = core::mem::zeroed();
-    let mut id: TDIEntityID = core::mem::zeroed();
-    let mut returnSize: u32 = 0;
-
-    if NT_SUCCESS(status) {
-        status = getNthIpEntity(tcpFile, (*pRoute).dwForwardIfIndex, &mut id as *mut TDIEntityID);
-
-        if NT_SUCCESS(status) {
-            req.Req.as_mut().ID.toi_class = INFO_CLASS_PROTOCOL;
-            req.Req.as_mut().ID.toi_type = INFO_TYPE_PROVIDER;
-            req.Req.as_mut().ID.toi_id = IP_MIB_ARPTABLE_ENTRY_ID;
-            req.Req.as_mut().ID.toi_entity.tei_instance = id.tei_instance;
-            req.Req.as_mut().ID.toi_entity.tei_entity = CL_NL_ENTITY;
-            req.Req.as_mut().BufferSize = core::mem::size_of::<IPRouteEntry>() as u32;
-            let rte = req.Req.as_mut().Buffer.as_mut_ptr() as *mut IPRouteEntry;
-
-            (*rte).ire_dest = (*pRoute).dwForwardDest;
-            (*rte).ire_mask = (*pRoute).dwForwardMask;
-            (*rte).ire_gw = (*pRoute).dwForwardNextHop;
-            (*rte).ire_index = (*pRoute).dwForwardIfIndex;
-            (*rte).ire_type = IP_FORWARD_ADD;
-            (*rte).ire_proto = *(*pRoute).__bindgen_anon_2.dwForwardProto.as_ref();
-            (*rte).ire_age = (*pRoute).dwForwardAge;
-            (*rte).ire_metric1 = (*pRoute).dwForwardMetric1;
-            (*rte).ire_metric2 = (*pRoute).dwForwardMetric2;
-            (*rte).ire_metric3 = (*pRoute).dwForwardMetric3;
-            (*rte).ire_metric4 = (*pRoute).dwForwardMetric4;
-            (*rte).ire_metric5 = (*pRoute).dwForwardMetric5;
-
-            status = DeviceIoControl(
-                tcpFile,
-                IOCTL_TCP_SET_INFORMATION_EX,
-                &mut req as *mut _ as *mut core::ffi::c_void,
-                core::mem::size_of::<TCP_REQUEST_SET_INFORMATION_EX_ROUTE_ENTRY>() as u32,
-                core::ptr::null_mut(),
-                0,
-                &mut returnSize as *mut u32,
-                core::ptr::null_mut(),
-            );
-        }
-
-        closeTcpFile(tcpFile);
+/// Sends the route to the driver, which knows the adapters and the routes and checks the caller's rights.
+/// The errors are Windows 11's.
+unsafe fn program(route: &MIB_IPFORWARDROW, action: u32) -> u32 {
+    let mut file: HANDLE = core::ptr::null_mut();
+    let status = openTcpFile(&mut file, FILE_READ_DATA | FILE_WRITE_DATA);
+    if !NT_SUCCESS(status) {
+        return RtlNtStatusToDosError(status);
     }
 
+    // There is one IP entity for all adapters; dwForwardIfIndex says which adapter is meant.
+    let mut entity: TDIEntityID = core::mem::zeroed();
+    let status = getNthIpEntity(file, 0, &mut entity);
+    let mut error = RtlNtStatusToDosError(status);
     if NT_SUCCESS(status) {
-        NO_ERROR as u32
+        let mut request: TCP_REQUEST_SET_INFORMATION_EX_ROUTE_ENTRY = core::mem::zeroed();
+        let set = request.Req.as_mut();
+        set.ID.toi_class = INFO_CLASS_PROTOCOL;
+        set.ID.toi_type = INFO_TYPE_PROVIDER;
+        set.ID.toi_id = IP_MIB_ARPTABLE_ENTRY_ID;
+        set.ID.toi_entity.tei_instance = entity.tei_instance;
+        set.ID.toi_entity.tei_entity = CL_NL_ENTITY;
+        set.BufferSize = core::mem::size_of::<IPRouteEntry>() as u32;
+
+        let mut entry: IPRouteEntry = core::mem::zeroed();
+        entry.ire_dest = route.dwForwardDest;
+        entry.ire_mask = route.dwForwardMask;
+        entry.ire_gw = route.dwForwardNextHop;
+        entry.ire_index = route.dwForwardIfIndex;
+        entry.ire_type = action;
+        entry.ire_proto = *route.__bindgen_anon_2.dwForwardProto.as_ref();
+        entry.ire_age = route.dwForwardAge;
+        entry.ire_metric1 = route.dwForwardMetric1;
+        entry.ire_metric2 = route.dwForwardMetric2;
+        entry.ire_metric3 = route.dwForwardMetric3;
+        entry.ire_metric4 = route.dwForwardMetric4;
+        entry.ire_metric5 = route.dwForwardMetric5;
+        (set.Buffer.as_mut_ptr() as *mut IPRouteEntry).write_unaligned(entry);
+
+        let mut returned: u32 = 0;
+        error = NO_ERROR;
+        if DeviceIoControl(
+            file,
+            IOCTL_TCP_SET_INFORMATION_EX,
+            &mut request as *mut _ as *mut c_void,
+            core::mem::size_of_val(&request) as u32,
+            core::ptr::null_mut(),
+            0,
+            &mut returned,
+            core::ptr::null_mut(),
+        ) == 0
+        {
+            error = GetLastError();
+        }
+    }
+    closeTcpFile(file);
+
+    if error == ERROR_ALREADY_EXISTS {
+        ERROR_OBJECT_ALREADY_EXISTS
     } else {
-        status as u32
+        error
     }
 }
+
+#[no_mangle]
+pub unsafe extern "C" fn createIpForwardEntry(pRoute: *mut MIB_IPFORWARDROW) -> u32 {
+    // Less than any adapter's own metric.
+    if (*pRoute).dwForwardMetric1 == 0 {
+        return ERROR_BAD_ARGUMENTS;
+    }
+    program(&*pRoute, IP_FORWARD_ADD)
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn setIpForwardEntry(pRoute: *mut MIB_IPFORWARDROW) -> u32 {
-    0u32
+    if (*pRoute).dwForwardMetric1 == 0 {
+        return ERROR_BAD_ARGUMENTS;
+    }
+    program(&*pRoute, IP_FORWARD_SET)
 }
+
 #[no_mangle]
 pub unsafe extern "C" fn deleteIpForwardEntry(pRoute: *mut MIB_IPFORWARDROW) -> u32 {
-    let mut tcp_file: HANDLE = core::ptr::null_mut();
-    let mut status: i32 = openTcpFile(&mut tcp_file, FILE_READ_DATA | FILE_WRITE_DATA);
-    let mut id: TDIEntityID = core::mem::zeroed();
-    let mut return_size: u32 = 0;
-
-    if NT_SUCCESS(status) {
-        status = getNthIpEntity(tcp_file, (*pRoute).dwForwardIfIndex, &mut id);
-
-        if NT_SUCCESS(status) {
-            let mut req: TCP_REQUEST_SET_INFORMATION_EX_ROUTE_ENTRY = core::mem::zeroed();
-            // Initialize with TCP_REQUEST_SET_INFORMATION_INIT – but zero is fine for now
-            // Actually the macro is undefined, so we rely on zeroed and set required fields.
-            // However, the macro might have fixed values; we'll set all needed fields explicitly.
-            req.Req.as_mut().ID.toi_class = INFO_CLASS_PROTOCOL;
-            req.Req.as_mut().ID.toi_type = INFO_TYPE_PROVIDER;
-            req.Req.as_mut().ID.toi_id = IP_MIB_ARPTABLE_ENTRY_ID;
-            req.Req.as_mut().ID.toi_entity.tei_instance = id.tei_instance;
-            req.Req.as_mut().ID.toi_entity.tei_entity = CL_NL_ENTITY;
-            req.Req.as_mut().BufferSize = core::mem::size_of::<IPRouteEntry>() as u32;
-
-            let rte: *mut IPRouteEntry = req.Req.as_mut().Buffer.as_mut_ptr() as *mut IPRouteEntry;
-
-            (*rte).ire_dest = (*pRoute).dwForwardDest;
-            (*rte).ire_mask = INADDR_NONE;
-            (*rte).ire_gw = (*pRoute).dwForwardNextHop;
-            (*rte).ire_index = (*pRoute).dwForwardIfIndex;
-            (*rte).ire_type = IP_FORWARD_DEL;
-            (*rte).ire_proto = *(*pRoute).__bindgen_anon_2.dwForwardProto.as_ref();
-            (*rte).ire_age = (*pRoute).dwForwardAge;
-            (*rte).ire_metric1 = (*pRoute).dwForwardMetric1;
-            (*rte).ire_metric2 = INADDR_NONE;
-            (*rte).ire_metric3 = INADDR_NONE;
-            (*rte).ire_metric4 = INADDR_NONE;
-            (*rte).ire_metric5 = INADDR_NONE;
-
-            status = DeviceIoControl(
-                tcp_file,
-                IOCTL_TCP_SET_INFORMATION_EX,
-                (&req as *const _ as *const core::ffi::c_void as *mut c_void),
-                core::mem::size_of_val(&req) as u32,
-                core::ptr::null_mut(),
-                0,
-                &mut return_size as *mut u32,
-                core::ptr::null_mut(),
-            ) as i32;
-        }
-
-        closeTcpFile(tcp_file);
-    }
-
-    if NT_SUCCESS(status) { NO_ERROR } else { status as u32 }
+    program(&*pRoute, IP_FORWARD_DEL)
 }
 
 

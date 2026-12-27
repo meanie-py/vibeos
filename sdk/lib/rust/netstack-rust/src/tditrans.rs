@@ -16,7 +16,7 @@ use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
 use smoltcp::iface::{Interface, SocketHandle, SocketSet};
 use smoltcp::phy::ChecksumCapabilities;
 use smoltcp::socket::{icmp, tcp, udp};
-use smoltcp::wire::{Icmpv4Packet, Icmpv4Repr, IpAddress, IpEndpoint, Ipv4Address};
+use smoltcp::wire::{Icmpv4Packet, Icmpv4Repr, IpAddress, IpEndpoint};
 
 use ntkrnl_sys::ddk::{
     IoAcquireCancelSpinLock, IoReleaseCancelSpinLock, IofCompleteRequest, KIRQL, NTSTATUS,
@@ -286,10 +286,6 @@ pub enum Cmd {
     /// getsockname: report the local address of a connection or address object
     /// into the IRP's MDL (out/out_len), then complete.
     QueryAddress { id: u64, irp: usize, out: usize, out_len: usize },
-    /// IOCTL_TCP_SET_INFORMATION_EX route programming (M9 item 4): add or remove
-    /// the IPv4 default route via `gw`. The dispatch acks the IRP synchronously;
-    /// this only reprograms the worker-owned interface routing table.
-    SetDefaultRoute { gw: [u8; 4], add: bool },
     Send { conn_id: u64, irp: usize, data: usize, len: usize },
     Receive { conn_id: u64, irp: usize, buf: usize, len: usize },
     /// `abort`: end the connection with a reset instead of after what was sent.
@@ -456,7 +452,6 @@ unsafe fn fail_dead(cmd: Cmd) {
         | Cmd::CreateConn { .. }
         | Cmd::SetEvent { .. }
         | Cmd::Associate { .. }
-        | Cmd::SetDefaultRoute { .. }
         | Cmd::CloseConn { .. }
         | Cmd::CloseAddr { .. }
         // The cancel routine already completed this IRP; completing it again would
@@ -819,7 +814,7 @@ pub fn pump(
 }
 
 /// The command's kind for the watchdog (crate::watch): 1-based, in `Cmd`'s declaration order
-/// (1 CreateAddr, 2 CreateConn, 3 SetEvent, 4 Associate, 5 Connect, 6 Listen, 7 QueryAddress, 8 SetDefaultRoute, 9 Send, 10 Receive, 11 Disconnect, 12 SendDatagram, 13 ReceiveDatagram, 14 CloseConn, 15 CloseAddr, 16 Cancel, 17 IcmpEcho).
+/// (1 CreateAddr, 2 CreateConn, 3 SetEvent, 4 Associate, 5 Connect, 6 Listen, 7 QueryAddress, 9 Send, 10 Receive, 11 Disconnect, 12 SendDatagram, 13 ReceiveDatagram, 14 CloseConn, 15 CloseAddr, 16 Cancel, 17 IcmpEcho).
 fn cmd_kind(cmd: &Cmd) -> usize {
     match cmd {
         Cmd::CreateAddr { .. } => 1,
@@ -829,7 +824,6 @@ fn cmd_kind(cmd: &Cmd) -> usize {
         Cmd::Connect { .. } => 5,
         Cmd::Listen { .. } => 6,
         Cmd::QueryAddress { .. } => 7,
-        Cmd::SetDefaultRoute { .. } => 8,
         Cmd::Send { .. } => 9,
         Cmd::Receive { .. } => 10,
         Cmd::Disconnect { .. } => 11,
@@ -1036,16 +1030,6 @@ fn apply(
                 None => (STATUS_ADDRESS_NOT_ASSOCIATED, 0),
             };
             unsafe { complete(irp, status, written) };
-        }
-        Cmd::SetDefaultRoute { gw, add } => {
-            if add {
-                let r = Ipv4Address::new(gw[0], gw[1], gw[2], gw[3]);
-                let _ = iface.routes_mut().add_default_ipv4_route(r);
-                nsprint!("[NETSTACK] route: default via {}.{}.{}.{}\n", gw[0], gw[1], gw[2], gw[3]);
-            } else {
-                iface.routes_mut().remove_default_ipv4_route();
-                nsprint!("[NETSTACK] route: default removed\n");
-            }
         }
         Cmd::Send { conn_id, irp, data, len } => {
             // Queue; the bridge drains into the socket as tx space frees and
