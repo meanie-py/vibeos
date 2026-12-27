@@ -308,6 +308,32 @@ mod reaffirm_tests {
     }
 }
 
+/// The cmake options a build's arguments set: `(on or off, on or left alone, text)`.
+fn cmake_options(args: &Value) -> (Value, [(&'static str, &'static str); 2], Value) {
+    let flags = json!({"VIBEOS_LOCKDEP":args["lockdep"]==true,"VIBEOS_CSWITCHDEP":args["cswitchdep"]==true,"VIBEOS_UP_DEFAULT_BOOT":args["up_kernel"]==true,"VIBEOS_PIC_HAL":args["hal_pic"]==true,"VIBEOS_ATA_STACK":args["ata_stack"]==true,"ENABLE_ROSTESTS":args["rostests"]==true,"VIBEOS_WINETEST_SWEEP":args["winetest_sweep"]==true,"VIBEOS_WOW64_NO_STAGE":args["no_wow64_stage"]==true});
+    let sticky = [
+        ("ENABLE_ROSTESTS_KMTESTS", "kmtests"),
+        ("ENABLE_ROSTESTS_APITESTS", "apitests"),
+    ];
+    let values = json!({"VIBEOS_WINETEST_SKIP":s(args,"winetest_skip","").trim(),"VIBEOS_WINETEST_ONLY":s(args,"winetest_only","").trim(),"ROSTESTS_WINETESTS":winetest_suites(&s(args,"winetests",""))});
+    (flags, sticky, values)
+}
+
+/// Whether `args` ask for something that `build` is not: an option it is not configured with, or
+/// one to turn off by `--reconcile-sticky`. An option that it has and they do not name is no
+/// reason to configure: what it adds does no harm to the headers.
+pub(crate) fn asks_for_more(build: &Path, args: &Value) -> bool {
+    let (flags, sticky, values) = cmake_options(args);
+    let has = |key: &str, want: &str| crate::build_policy::cmake_value(build, key) == want;
+    let on = |v: &Value| v == true;
+    flags.as_object().into_iter().flatten().any(|(k, v)| on(v) && !has(k, "ON"))
+        || sticky.iter().any(|(k, arg)| {
+            if on(&args[*arg]) { !has(k, "ON") } else { on(&args["reconcile_sticky"]) && has(k, "ON") }
+        })
+        || values.as_object().into_iter().flatten()
+            .any(|(k, v)| v.as_str().is_some_and(|v| !v.is_empty() && !has(k, v)))
+}
+
 pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a["args"].clone();
     let arch = s(a, "arch", "").to_owned();
@@ -364,11 +390,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         b.classify(s(&iso, "classification", ""))?;
         return b.finish();
     }
-    let flags = json!({"VIBEOS_LOCKDEP":args["lockdep"]==true,"VIBEOS_CSWITCHDEP":args["cswitchdep"]==true,"VIBEOS_UP_DEFAULT_BOOT":args["up_kernel"]==true,"VIBEOS_PIC_HAL":args["hal_pic"]==true,"VIBEOS_ATA_STACK":args["ata_stack"]==true,"ENABLE_ROSTESTS":args["rostests"]==true,"VIBEOS_WINETEST_SWEEP":args["winetest_sweep"]==true,"VIBEOS_WOW64_NO_STAGE":args["no_wow64_stage"]==true});
-    let sticky_flags = [
-        ("ENABLE_ROSTESTS_KMTESTS", "kmtests"),
-        ("ENABLE_ROSTESTS_APITESTS", "apitests"),
-    ];
+    let (flags, sticky_flags, values) = cmake_options(&args);
     let sticky = sticky_flags
         .into_iter()
         .filter(|(_, k)| args[*k] == true)
@@ -379,7 +401,6 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .filter(|(_, k)| args[*k] != true)
         .map(|(k, _)| k)
         .collect::<Vec<_>>();
-    let values = json!({"VIBEOS_WINETEST_SKIP":s(&args,"winetest_skip","").trim(),"VIBEOS_WINETEST_ONLY":s(&args,"winetest_only","").trim(),"ROSTESTS_WINETESTS":winetest_suites(&s(&args,"winetests",""))});
     let wrapped = b.mechanism(
         "canonize",
         json!({"flags":flags,"sticky":sticky,"values":values,
