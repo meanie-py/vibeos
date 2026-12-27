@@ -4,7 +4,7 @@
 · written 2026-09-20 by the control plane · **owner: the user**
 
 **Status (2026-12-20):** in progress. The Tier-5 queue has landed, so condition (a) of the C baseline is met. No
-baseline tag exists yet. **Next:** `ledger`/`advance`, then `map.toml` and `baseline.toml` (§4 step 4), then the
+baseline tag exists yet. `ledger` and `advance` are built (2026-12-26). **Next:** `map.toml` and `baseline.toml` (§4 step 4), then the
 tag. **Done when** the flipped C is deleted (§4 step 7).
 
 ## THE PLAN FROM HERE (2026-12-18): a C baseline, then sync by porting diffs
@@ -133,11 +133,13 @@ The four blockers, ranked:
   - Acceptance test for `upstream oracle` (this lane): `check` against the tree it makes gives the same findings as against the C in the repo.
 - **Blocker 4:** port_audit's coverage is restated as **live C per surface, with 0 as the goal**. It is counted from link evidence: a TU counts only if a livecd/bootcd link reads its archive. It needs no twin denominator, so deleting flipped C cannot move it. Owner: **CRT**. DONE: `51cd088dc4e`, on master in batch 466 (`1ad456c6f4a`); its test adds and deletes an out-of-build .c and requires byte-identical `--json`.
 
-**Status of the tool.** `tools/codegen upstream fetch|pending|show` exists (2026-12-18):
+**Status of the tool.** `tools/codegen upstream fetch|pending|show` exists (2026-12-18), `ledger|advance` too (2026-12-26):
 - The clones are 111M (ReactOS) and 129M (Wine) under `~/.cache/vibeos/upstream/`, and fetching both takes about 5 minutes.
 - `pending --stream wine --module dll/win32/riched20` reproduces the hand-found riched20 list: 8 commits to port into Rust, plus 3 test commits mapped to our winetests directory.
 - `pending --stream reactos --since 539b424a612` lists 49 commits, 36 of their paths owned by Rust (e.g. d352c31cca0's TIF_SYSTEMTHREAD in win32k csr/input/main/painting).
-- Next: `ledger`/`advance`, then `map.toml`/`baseline.toml` generation, then `oracle`.
+- `ledger` takes several commits with one outcome. `advance --since <rev>` starts a cursor that isn't there yet; neither `ledger.toml` nor `baseline.toml` is in the repo so far.
+- Of the ReactOS changes from `539b424a612` to `bf0fd180e3f` (27 December), 104 need an entry before the cursor can move there.
+- Next: `map.toml`/`baseline.toml` generation, then `oracle`.
 
 Smaller items:
 

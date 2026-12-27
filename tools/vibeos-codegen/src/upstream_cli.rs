@@ -1,4 +1,4 @@
-//! `tools/codegen upstream fetch|pending|show|own`: the git half of the upstream-sync tool
+//! `tools/codegen upstream fetch|pending|show|ledger|advance|own`: the git half of the upstream-sync tool
 //! (plan: docs/engineering/active-lanes/upstream-sync-plan.md, "THE PLAN FROM HERE"; the pure
 //! logic is `vibeos_codegen::upstream`).
 //!
@@ -6,6 +6,8 @@
 //!     tools/codegen upstream pending --stream reactos [--since REV] [--to REV] [--all] [--json]
 //!     tools/codegen upstream pending --stream wine --module dll/win32/riched20 [--since TAG] [--to TAG]
 //!     tools/codegen upstream show <commit> [--stream reactos|wine]
+//!     tools/codegen upstream ledger <commit>... ported|declined|pending [--commit OURS] [--why TEXT]
+//!     tools/codegen upstream advance --stream reactos --to REV [--since REV]
 //!     tools/codegen upstream own <crate>/src [--since REV] [--base REV]
 //!
 //! Upstream lives in one blobless bare clone per stream under `$VIBEOS_UPSTREAM_CACHE`
@@ -13,6 +15,9 @@
 //! all of them, never pointed at by anything in the repo. Commit and tree history is local;
 //! file contents are fetched by git on demand (`show`), so the old per-file GitLab cache is
 //! not needed.
+//!
+//! `pending` leaves out what the ledger has as ported or declined (`--all` shows it), and lists
+//! what the ledger has as pending, also behind the cursor.
 //!
 //! Cursors come from `tools/upstream/baseline.toml` once the C baseline exists. Before it:
 //! ReactOS needs `--since`, and a Wine module falls back to the tag its WINESYNC entry names,
@@ -24,6 +29,7 @@ use vibeos_codegen::upstream::{
     classify, latest_release, parse_registry, parse_winesync, parse_winesync_cfg, rust_fn_lines,
     touched_functions, wine_dir_candidates, wine_tag, Class, DirMap, Owner, Stream,
 };
+use vibeos_codegen::upstream_ledger::{with_cursor, Entry, Key, Ledger, Status};
 
 pub const NAMES: &[&str] = &["upstream"];
 
@@ -32,6 +38,12 @@ const HELP: &str = "usage:
   tools/codegen upstream pending --stream reactos [--since REV] [--to REV] [--all] [--json]
   tools/codegen upstream pending --stream wine --module <our dir> [--since TAG] [--to TAG] [--json]
   tools/codegen upstream show <commit> [--stream reactos|wine]
+  tools/codegen upstream ledger <commit>... ported --commit <ours> [--why TEXT] [--module <our dir>]
+  tools/codegen upstream ledger <commit>... declined|pending --why TEXT [--module <our dir>]
+      records what became of upstream changes in tools/upstream/ledger.toml (--module: Wine)
+  tools/codegen upstream advance --stream reactos|wine [--module <our dir>] --to REV [--since REV]
+      moves the cursor in tools/upstream/baseline.toml; refuses while a change has no ledger
+      entry. --since names the start when there is no cursor yet
   tools/codegen upstream own sdk/lib/rust/<crate>/src [--since REV] [--base REV]
       our own commits to a module's Rust; with --base <before the sync>, their lines that are gone
 ";
@@ -178,8 +190,8 @@ fn dir_map(tree: &Tree, wine: Option<&Path>) -> Result<(DirMap, Vec<String>), St
 
 /// `tools/upstream/baseline.toml`'s cursor for a stream (and module), if the baseline exists.
 fn baseline_cursor(root: &Path, stream: Stream, module: Option<&str>) -> Result<Option<String>, String> {
-    let p = root.join("tools/upstream/baseline.toml");
-    let Ok(text) = std::fs::read_to_string(&p) else { return Ok(None) };
+    let p = root.join(BASELINE);
+    let text = read_or_empty(&p)?;
     let v: toml::Value = toml::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
     let table = match (stream, module) {
         (Stream::ReactOs, _) => v.get("reactos"),
@@ -187,6 +199,29 @@ fn baseline_cursor(root: &Path, stream: Stream, module: Option<&str>) -> Result<
         (Stream::Wine, None) => None,
     };
     Ok(table.and_then(|t| t.get("cursor")).and_then(|c| c.as_str()).map(String::from))
+}
+
+const LEDGER: &str = "tools/upstream/ledger.toml";
+const BASELINE: &str = "tools/upstream/baseline.toml";
+
+/// A file that may not exist yet. Any other failure to read it stops.
+fn read_or_empty(p: &Path) -> Result<String, String> {
+    match std::fs::read_to_string(p) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        r => r.map_err(|e| format!("{}: {e}", p.display())),
+    }
+}
+
+fn load_ledger(root: &Path) -> Result<Ledger, String> {
+    let p = root.join(LEDGER);
+    Ledger::parse(&read_or_empty(&p)?).map_err(|e| format!("{}: {e}", p.display()))
+}
+
+fn store(root: &Path, rel: &str, text: &str) -> Result<(), String> {
+    let p = root.join(rel);
+    let dir = p.parent().ok_or("no parent directory")?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))
 }
 
 struct Change {
@@ -222,6 +257,22 @@ fn latest_wine_release(dir: &Path) -> Result<String, String> {
         .ok_or_else(|| "the wine clone has no release tags: run `upstream fetch --stream wine`".into())
 }
 
+/// The Wine directories of one of our modules, its winetests directory included.
+fn module_scope(dirs: &DirMap, module: &str) -> Result<Vec<String>, String> {
+    let mut scope = dirs.wine_dirs_of(module);
+    let tests = format!(
+        "modules/rostests/winetests/{}",
+        module.rsplit('/').next().unwrap_or(module)
+    );
+    scope.extend(dirs.wine_dirs_of(&tests));
+    if scope.is_empty() {
+        return Err(format!(
+            "{module} has no Wine directory (not in WINESYNC.txt or sdk/tools/winesync)"
+        ));
+    }
+    Ok(scope)
+}
+
 struct Opts {
     root: PathBuf,
     stream: Option<Stream>,
@@ -231,12 +282,20 @@ struct Opts {
     all: bool,
     json: bool,
     commit: Option<String>,
+    more: Vec<String>,
+    ours: Option<String>,
+    why: Option<String>,
 }
 
 fn pending(o: &Opts) -> Result<u8, String> {
     let stream = o.stream.ok_or("pending needs --stream reactos|wine")?;
     let tree = load_tree(&o.root)?;
     let dir = existing_clone(stream)?;
+    let ledger = load_ledger(&o.root)?;
+    let scope_module = match stream {
+        Stream::ReactOs => "",
+        Stream::Wine => o.module.as_deref().unwrap_or("").trim_end_matches('/'),
+    };
     let (range, scope, dirs) = match stream {
         Stream::ReactOs => {
             let since = match (&o.since, baseline_cursor(&o.root, stream, None)?) {
@@ -256,13 +315,7 @@ fn pending(o: &Opts) -> Result<u8, String> {
             let module = o.module.as_deref().ok_or("pending --stream wine needs --module <our dir>")?;
             let module = module.trim_end_matches('/');
             let (dirs, _) = dir_map(&tree, Some(&dir))?;
-            let mut scope = dirs.wine_dirs_of(module);
-            // its winetests directory follows the module
-            let tests = format!("modules/rostests/winetests/{}", module.rsplit('/').next().unwrap_or(module));
-            scope.extend(dirs.wine_dirs_of(&tests));
-            if scope.is_empty() {
-                return Err(format!("{module} has no Wine directory (not in WINESYNC.txt or sdk/tools/winesync)"));
-            }
+            let scope = module_scope(&dirs, module)?;
             let since = match (&o.since, baseline_cursor(&o.root, stream, Some(module))?) {
                 (Some(s), _) => s.clone(),
                 (None, Some(c)) => c,
@@ -291,7 +344,13 @@ fn pending(o: &Opts) -> Result<u8, String> {
     let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut rows = Vec::new();
     let mut shown = 0usize;
+    let mut settled = 0usize;
     for c in &list {
+        let known = ledger.get(&Key::new(stream, scope_module, &c.sha));
+        if !o.all && known.is_some_and(|e| e.status != Status::Pending) {
+            settled += 1;
+            continue;
+        }
         let classes: Vec<(String, Class)> = c
             .paths
             .iter()
@@ -310,14 +369,20 @@ fn pending(o: &Opts) -> Result<u8, String> {
             continue;
         }
         shown += 1;
-        rows.push((c, classes));
+        rows.push((c, classes, known));
     }
+    // owed from before the cursor
+    let owed: Vec<_> = ledger
+        .owed(stream, scope_module)
+        .into_iter()
+        .filter(|(k, _)| list.iter().all(|c| c.sha != k.change))
+        .collect();
     if o.json {
         let arr: Vec<serde_json::Value> = rows
             .iter()
-            .map(|(c, classes)| {
+            .map(|(c, classes, known)| {
                 serde_json::json!({
-                    "sha": c.sha, "date": c.date, "subject": c.subject,
+                    "ledger": known.map(|e| e.status.name()), "sha": c.sha, "date": c.date, "subject": c.subject,
                     "files": classes.iter().map(|(p, k)| {
                         let (ours, rust) = match k {
                             Class::Rust { ours, owner } => (Some(ours.clone()), owner.rust_files.clone()),
@@ -330,12 +395,24 @@ fn pending(o: &Opts) -> Result<u8, String> {
             })
             .collect();
         let doc = serde_json::json!({"stream": stream.name(), "range": range, "commits": list.len(),
-                                     "listed": shown, "paths_by_class": counts, "changes": arr});
+                                     "listed": shown, "settled": settled,
+                                     "owed_before": owed.iter().map(|(k, e)| serde_json::json!({
+                                         "sha": k.change, "date": e.date, "subject": e.subject, "why": e.why,
+                                     })).collect::<Vec<_>>(),
+                                     "paths_by_class": counts, "changes": arr});
         println!("{}", serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?);
         return Ok(0);
     }
-    for (c, classes) in &rows {
-        println!("{} {} {}", &c.sha[..c.sha.len().min(11)], c.date, c.subject);
+    for (k, e) in &owed {
+        println!("{} {} {}", short(&k.change), e.date, e.subject);
+        println!("    owed      {}", e.why.as_deref().unwrap_or(""));
+    }
+    for (c, classes, known) in &rows {
+        println!("{} {} {}", short(&c.sha), c.date, c.subject);
+        if let Some(e) = known {
+            let more = e.why.as_deref().or(e.commit.as_deref()).unwrap_or("");
+            println!("    ledger    {}: {more}", e.status.name());
+        }
         for (p, k) in classes {
             match k {
                 Class::Rust { ours, owner } => {
@@ -352,11 +429,171 @@ fn pending(o: &Opts) -> Result<u8, String> {
     }
     let summary: Vec<String> = counts.iter().map(|(k, n)| format!("{k} {n}")).collect();
     println!(
-        "{} {range}: {} commits, {shown} listed{}; paths: {}",
+        "{} {range}: {} commits, {shown} listed{}, {settled} settled, {} owed from before; paths: {}",
         stream.name(),
         list.len(),
         if o.all { "" } else { " (pure live/wine-owned merges hidden; --all lists them)" },
+        owed.len(),
         summary.join(", ")
+    );
+    Ok(0)
+}
+
+fn short(sha: &str) -> &str {
+    sha.get(..11).unwrap_or(sha)
+}
+
+/// A commit's full id, if it is on the stream's branch (or `HEAD`, for our own tree).
+fn commit_on(dir: &Path, rev: &str, branch: &str) -> Result<String, String> {
+    let sha = git(
+        dir,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &format!("{rev}^{{commit}}"),
+        ],
+    )
+    .map_err(|_| format!("{rev} is no commit in {}", dir.display()))?
+    .trim()
+    .to_string();
+    git(dir, &["merge-base", "--is-ancestor", &sha, branch])
+        .map_err(|_| format!("{rev} is not on {branch} in {}", dir.display()))?;
+    Ok(sha)
+}
+
+/// The module option as the ledger has it: a Wine module, nothing for ReactOS.
+fn module_of(o: &Opts, stream: Stream) -> Result<String, String> {
+    match (stream, &o.module) {
+        (Stream::ReactOs, None) => Ok(String::new()),
+        (Stream::ReactOs, Some(_)) => Err("--module is for the Wine stream".into()),
+        (Stream::Wine, Some(m)) => Ok(m.trim_end_matches('/').to_string()),
+        (Stream::Wine, None) => {
+            Err("a Wine change is recorded per module: pass --module <our dir>".into())
+        }
+    }
+}
+
+fn record(o: &Opts) -> Result<u8, String> {
+    let mut words: Vec<&String> = o.commit.iter().chain(&o.more).collect();
+    let status = Status::parse(words.pop().ok_or("ledger needs <commit>... <outcome>")?)?;
+    if words.is_empty() {
+        return Err("ledger needs at least one upstream commit".into());
+    }
+    let stream = o.stream.unwrap_or(if o.module.is_some() {
+        Stream::Wine
+    } else {
+        Stream::ReactOs
+    });
+    let module = module_of(o, stream)?;
+    let dir = existing_clone(stream)?;
+    let scope = match stream {
+        Stream::ReactOs => Vec::new(),
+        Stream::Wine => module_scope(&dir_map(&load_tree(&o.root)?, Some(&dir))?.0, &module)?,
+    };
+    let ours = o
+        .ours
+        .as_deref()
+        .map(|c| commit_on(&o.root, c, "HEAD"))
+        .transpose()?;
+    let mut ledger = load_ledger(&o.root)?;
+    for w in &words {
+        let sha = commit_on(&dir, w, stream.branch())?;
+        let list = changes(&dir, &format!("{sha}^!"), &scope)?;
+        let [c] = list.as_slice() else {
+            return Err(format!(
+                "{w} is a merge or doesn't touch {module}: nothing to record"
+            ));
+        };
+        let entry = Entry {
+            status,
+            date: c.date.clone(),
+            subject: c.subject.clone(),
+            commit: ours.clone(),
+            why: o.why.clone(),
+        };
+        ledger.set(Key::new(stream, &module, &c.sha), entry)?;
+        println!("{} {}: {}", short(&c.sha), status.name(), c.subject);
+    }
+    store(&o.root, LEDGER, &ledger.render())?;
+    Ok(0)
+}
+
+fn advance(o: &Opts) -> Result<u8, String> {
+    let stream = o.stream.ok_or("advance needs --stream reactos|wine")?;
+    let module = module_of(o, stream)?;
+    let to = o.to.as_deref().ok_or("advance needs --to <rev>")?;
+    let dir = existing_clone(stream)?;
+    let from = match (baseline_cursor(&o.root, stream, Some(&module))?, &o.since) {
+        (Some(c), None) => c,
+        (None, Some(s)) => s.clone(),
+        (Some(c), Some(_)) => {
+            return Err(format!(
+                "the cursor is {c}; --since is only for a first cursor"
+            ))
+        }
+        (None, None) => {
+            return Err(format!(
+                "no cursor in {BASELINE} yet: pass --since <rev> to start from"
+            ))
+        }
+    };
+    let (from_sha, to_sha) = (
+        commit_on(&dir, &from, stream.branch())?,
+        commit_on(&dir, to, stream.branch())?,
+    );
+    git(&dir, &["merge-base", "--is-ancestor", &from_sha, &to_sha])
+        .map_err(|_| format!("{to} doesn't follow the cursor {from}"))?;
+    let tree = load_tree(&o.root)?;
+    let (dirs, _) = dir_map(&tree, (stream == Stream::Wine).then_some(dir.as_path()))?;
+    let scope = match stream {
+        Stream::ReactOs => Vec::new(),
+        Stream::Wine => module_scope(&dirs, &module)?,
+    };
+    let list = changes(&dir, &format!("{from_sha}..{to_sha}"), &scope)?;
+    // what only touches Wine's code is Wine's to report
+    let ours: Vec<&str> = list
+        .iter()
+        .filter(|c| {
+            stream == Stream::Wine
+                || c.paths.is_empty()
+                || !c.paths.iter().all(|p| dirs.is_wine_derived(p))
+        })
+        .map(|c| c.sha.as_str())
+        .collect();
+    let open = load_ledger(&o.root)?.unsettled(stream, &module, &ours);
+    if !open.is_empty() {
+        for c in list.iter().filter(|c| open.contains(&c.sha.as_str())) {
+            eprintln!("  {} {} {}", short(&c.sha), c.date, c.subject);
+        }
+        return Err(format!(
+            "{} of {} changes up to {to} have no entry in {LEDGER}; the cursor stays at {from}",
+            open.len(),
+            ours.len()
+        ));
+    }
+    // a Wine cursor is a release tag, a ReactOS cursor a commit
+    let cursor = match stream {
+        Stream::ReactOs => to_sha.as_str(),
+        Stream::Wine if vibeos_codegen::upstream::release_version(to).is_some() => to,
+        Stream::Wine => return Err(format!("{to} is no Wine release tag")),
+    };
+    let text = read_or_empty(&o.root.join(BASELINE))?;
+    store(
+        &o.root,
+        BASELINE,
+        &with_cursor(&text, stream, &module, cursor)?,
+    )?;
+    println!(
+        "{}{}: {from} -> {cursor}, {} changes settled",
+        stream.name(),
+        if module.is_empty() {
+            String::new()
+        } else {
+            format!(" {module}")
+        },
+        ours.len()
     );
     Ok(0)
 }
@@ -428,6 +665,9 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
         all: false,
         json: false,
         commit: None,
+        more: Vec::new(),
+        ours: None,
+        why: None,
     };
     let mut sub = None;
     let mut base = None;
@@ -441,6 +681,8 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
             "--since" => o.since = Some(val("--since")?),
             "--base" => base = Some(val("--base")?),
             "--to" => o.to = Some(val("--to")?),
+            "--commit" => o.ours = Some(val("--commit")?),
+            "--why" => o.why = Some(val("--why")?),
             "--all" => o.all = true,
             "--json" => o.json = true,
             "-h" | "--help" => {
@@ -449,9 +691,12 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
             }
             s if s.starts_with('-') => return Err(format!("unknown upstream option {s}\n{HELP}")),
             s if sub.is_none() => sub = Some(s.to_string()),
-            s if matches!(sub.as_deref(), Some("show" | "own")) && o.commit.is_none() => {
+            s if matches!(sub.as_deref(), Some("show" | "own" | "ledger"))
+                && o.commit.is_none() =>
+            {
                 o.commit = Some(s.to_string())
             }
+            s if sub.as_deref() == Some("ledger") => o.more.push(s.to_string()),
             s => return Err(format!("unexpected argument {s}\n{HELP}")),
         }
     }
@@ -468,6 +713,8 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
         }
         Some("pending") => pending(&o),
         Some("show") => show(&o),
+        Some("ledger") => record(&o),
+        Some("advance") => advance(&o),
         Some("own") => {
             let dir = o
                 .commit
