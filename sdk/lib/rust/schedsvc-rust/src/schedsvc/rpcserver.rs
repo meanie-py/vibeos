@@ -93,6 +93,9 @@ pub unsafe extern "system" fn NetrJobAdd(
         /* Calculate the next start time */
         CalculateNextStartTime(pJob);
 
+        /* Return the new job ID. Without the lock the job may already be deleted again. */
+        *pJobId = (*pJob).JobId;
+
         /* Release the job list lock */
     });
 
@@ -100,9 +103,6 @@ pub unsafe extern "system" fn NetrJobAdd(
     if !Events[1 as usize].is_null() {
         SetEvent(Events[1 as usize]);
     }
-
-    /* Return the new job ID */
-    *pJobId = (*pJob).JobId;
 
     return ERROR_SUCCESS as NET_API_STATUS;
 }
@@ -144,20 +144,10 @@ pub unsafe extern "system" fn NetrJobDel(mut ServerName: ATSVC_HANDLE, mut MinJo
             CurrentJob = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
 
             if (*CurrentJob).JobId >= MinJobId && (*CurrentJob).JobId <= MaxJobId {
-                /* Remove the job from the registry */
-                DeleteJob(CurrentJob);
-
                 NextEntry = (*JobEntry).Flink as PLIST_ENTRY;
-                if RemoveEntryList(JobEntry) {
-                    dwJobCount = dwJobCount.wrapping_sub(1);
-                    HeapFree(
-                        GetProcessHeap(),
-                        0,
-                        CurrentJob as PVOID,
-                    );
-                    JobEntry = NextEntry;
-                    continue;
-                }
+                DeleteJob(CurrentJob);
+                JobEntry = NextEntry;
+                continue;
             }
 
             JobEntry = (*JobEntry).Flink as PLIST_ENTRY;
