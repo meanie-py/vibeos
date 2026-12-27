@@ -751,11 +751,17 @@ fn unreachable_traps(listing: &str, image: &[u8], arch: &str) -> HashSet<u64> {
                 hit.extend(distances.get(&entry).into_iter().flatten());
                 continue;
             }
-            // An entry is the distance from its table's start, which stands before it.
+            // An entry is the distance from its table's start, which stands before it, on a
+            // boundary of its own: text that a `lea` takes has any address, and then the number
+            // is there by chance.
             let here = at + 4 * i as u64;
             for &trap in found.keys() {
                 let table = trap.wrapping_sub(entry as i32 as u64);
-                if table <= here && here - table < LONGEST_TABLE && tables.contains(&table) {
+                if table % 4 == 0
+                    && table <= here
+                    && here - table < LONGEST_TABLE
+                    && tables.contains(&table)
+                {
                     hit.insert(trap);
                 }
             }
@@ -1349,6 +1355,13 @@ mod tests {
         );
         let listing = format!("{listing}00401040 <_g>:\n  401040:\tc3\tret\n");
         assert_eq!(dead("amd64", &listing, &entries), (true, true));
+        // Nor is it one of a table that would start between two entries.
+        let entry = 0x40_1011u32.wrapping_sub(0x40_103e);
+        let listing = code(
+            &format!("401006:\t48\tlea    0x39(%rip),%rcx        # 40103e <.rdata>\n  {table}"),
+            "ret",
+        );
+        assert_eq!(dead("amd64", &listing, &entry.to_le_bytes()), (true, true));
         // Nor is it one where no code takes a table's start.
         assert_eq!(dead("amd64", &code("", "ret"), &entries), (true, true));
         // A jump through a register that no known form explains leaves the trap unexpected.
