@@ -122,53 +122,49 @@ pub unsafe fn FLOATOBJ_bConvertToLong(pf: *const FLOATOBJ, pl: *mut i32) -> i32 
     // To the nearest number, a half away from zero, as the i386 one does.
     let v = f64::from(*pf);
     let rounded = if v < 0.0 { v - 0.5 } else { v + 0.5 };
-    store_long(rounded as i64, v, pl) as i32
+    match as_long(rounded as i64, v) {
+        Some(long) => {
+            *pl = long;
+            1
+        }
+        None => 0,
+    }
 }
 
-/// Stores `value` when it is a 32-bit number; false otherwise, also when `source` isn't a number.
+/// `value` when it is a 32-bit number, and not when `source` isn't a number.
 #[cfg(not(target_arch = "x86"))]
-unsafe fn store_long(value: i64, source: f64, pl: *mut i32) -> bool {
-    match i32::try_from(value) {
-        Ok(n) if !source.is_nan() => {
-            *pl = n;
-            true
-        }
-        _ => false,
-    }
+fn as_long(value: i64, source: f64) -> Option<i32> {
+    i32::try_from(value).ok().filter(|_| !source.is_nan())
 }
 
 /// A coordinate in device units: Windows keeps them in 1/16 units and rounds a half up from there.
 #[cfg(not(target_arch = "x86"))]
-pub(crate) unsafe fn to_device_long(value: FLOATOBJ, pl: *mut i32) -> bool {
+pub(crate) fn to_device_long(value: FLOATOBJ) -> Option<i32> {
     let fix = f64::from(value) * 16.0;
     let fix = if fix < 0.0 { fix - 0.5 } else { fix + 0.5 } as i64;
-    store_long(fix.saturating_add(8) >> 4, f64::from(value), pl)
+    as_long(fix.saturating_add(8) >> 4, f64::from(value))
 }
 
 /// A coordinate in logical units, rounded to the nearest number, a half up.
 #[cfg(not(target_arch = "x86"))]
-pub(crate) unsafe fn to_logical_long(value: FLOATOBJ, pl: *mut i32) -> bool {
+pub(crate) fn to_logical_long(value: FLOATOBJ) -> Option<i32> {
     let v = f64::from(value) + 0.5;
     let cut = v as i64;
-    store_long(
-        if (cut as f64) > v {
-            cut.saturating_sub(1)
-        } else {
-            cut
-        },
-        v,
-        pl,
-    )
+    let below = if (cut as f64) > v { 1 } else { 0 };
+    as_long(cut.saturating_sub(below), v)
 }
 
 #[cfg(target_arch = "x86")]
-pub(crate) unsafe fn to_device_long(value: FLOATOBJ, pl: *mut i32) -> bool {
-    FLOATOBJ_bConvertToLong(&value, pl) != 0
+pub(crate) fn to_device_long(value: FLOATOBJ) -> Option<i32> {
+    let mut long = 0;
+    // SAFETY: both pointers are to locals.
+    let fits = unsafe { FLOATOBJ_bConvertToLong(&value, &mut long) } != 0;
+    fits.then_some(long)
 }
 
 #[cfg(target_arch = "x86")]
-pub(crate) unsafe fn to_logical_long(value: FLOATOBJ, pl: *mut i32) -> bool {
-    FLOATOBJ_bConvertToLong(&value, pl) != 0
+pub(crate) fn to_logical_long(value: FLOATOBJ) -> Option<i32> {
+    to_device_long(value)
 }
 #[cfg(not(target_arch = "x86"))]
 #[inline(always)]

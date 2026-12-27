@@ -54,37 +54,55 @@ use crate::xformobj::{EXFORMOBJ_iSetXform, EXFORMOBJ_iCombine, EXFORMOBJ_iInvers
 // ── coord.h FORCEINLINE helpers (no exported symbol → local Rust impls) ──────
 /// Takes `count` points from logical to device units in place; FALSE as soon as a coordinate
 /// doesn't fit a LONG.
+/// On purpose not as Windows 11, whose LPtoDP then returns TRUE with a number left over from the
+/// point before (20261227-021747-SOjWOM).
 pub(crate) unsafe fn apply_world_to_device(matrix: PMATRIX, points: LPPOINT, count: INT) -> BOOL {
-    apply_matrix(matrix, points, count, crate::floatobj::to_device_long)
+    apply_matrix(
+        matrix,
+        points,
+        count,
+        crate::floatobj::to_device_long,
+        false,
+    )
 }
 
 /// The way back, from device to logical units.
 pub(crate) unsafe fn apply_device_to_world(matrix: PMATRIX, points: LPPOINT, count: INT) -> BOOL {
-    apply_matrix(matrix, points, count, crate::floatobj::to_logical_long)
+    apply_matrix(
+        matrix,
+        points,
+        count,
+        crate::floatobj::to_logical_long,
+        false,
+    )
 }
 
 /// DPtoLP: a coordinate that doesn't fit a LONG stays as it was and the rest is converted, as on
 /// Windows 11. FALSE, with the points untouched, only when the transform has no inverse.
 unsafe fn device_points_to_logical(pdc: PDC, points: LPPOINT, count: INT) -> BOOL {
-    unsafe fn fits_or_stays(value: FLOATOBJ, pl: *mut i32) -> bool {
-        crate::floatobj::to_logical_long(value, pl);
-        true
-    }
     let matrix = DC_pmxDeviceToWorld(pdc);
     // Still marked after the update: nothing could be computed.
     if (*(*pdc).pdcattr).flXform & DEVICE_TO_WORLD_INVALID as core::ffi::c_ulong != 0 {
         return FALSE as BOOL;
     }
-    apply_matrix(matrix, points, count, fits_or_stays)
+    apply_matrix(
+        matrix,
+        points,
+        count,
+        crate::floatobj::to_logical_long,
+        true,
+    )
 }
 
-/// INTERNAL_APPLY_MATRIX, the crate's one copy; `to_long` rounds a coordinate.
+/// INTERNAL_APPLY_MATRIX, the crate's one copy; `to_long` rounds a coordinate. One that
+/// doesn't fit stays as it was with `misfits_stay`, and ends the call otherwise.
 #[inline(always)]
 unsafe fn apply_matrix(
     matrix: PMATRIX,
     points: LPPOINT,
     count: INT,
-    to_long: unsafe fn(FLOATOBJ, *mut i32) -> bool,
+    to_long: fn(FLOATOBJ) -> Option<i32>,
+    misfits_stay: bool,
 ) -> BOOL {
     let mut count = count as u32;
     while count != 0 {
@@ -108,11 +126,15 @@ unsafe fn apply_matrix(
             core::ptr::addr_of_mut!(y),
             core::ptr::addr_of_mut!((*matrix).efDy),
         );
-        if !to_long(x, core::ptr::addr_of_mut!((*p).x)) {
-            return FALSE as BOOL;
+        match to_long(x) {
+            Some(long) => (*p).x = long,
+            None if misfits_stay => {}
+            None => return FALSE as BOOL,
         }
-        if !to_long(y, core::ptr::addr_of_mut!((*p).y)) {
-            return FALSE as BOOL;
+        match to_long(y) {
+            Some(long) => (*p).y = long,
+            None if misfits_stay => {}
+            None => return FALSE as BOOL,
         }
     }
     TRUE as BOOL
