@@ -560,6 +560,9 @@ Each bug class it finds becomes a gated `check` scanner over every body. The fir
   population splits: ~440 agree with the C mechanically, ~650 have no C arch `#if` to
   compare (Rust-only cfgs — those still need reading). Per-function, not per-block, so a
   Rust-only block in a function with an unrelated C `#if` is flagged: read, then `nolint`.
+- `scan_rc_language`: an `#ifdef LANGUAGE_…` in a resource script that sdk/cmake/localization.cmake
+  never defines. The translation is then in the tree but not in the image, and nothing says so.
+  Its baseline is Norwegian alone (roadmap) and may only shrink.
 
 `scan_duplicate_symbols` (also EMPTY-baselined) is the link-level one. Every PE links with
 `--allow-multiple-definition`, so two definitions of one symbol resolve by archive order and

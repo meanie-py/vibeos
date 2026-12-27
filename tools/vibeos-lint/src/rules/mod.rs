@@ -181,6 +181,7 @@ pub mod const_within_crate;
 
 pub mod call_literal_vs_c;
 pub mod cfg_vs_c;
+pub mod rc_language;
 pub mod dead_gate_vs_c;
 pub mod undeclared_cfg;
 pub mod duplicate_conditions;
@@ -595,6 +596,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(store_on_failure::StoreOnFailure),
         Box::new(bool_width::BoolWidth),
         Box::new(cfg_vs_c::CfgVsC),
+        // A translation under a language the build never defines, so its texts are not in the image.
+        Box::new(rc_language::RcLanguage),
         Box::new(undeclared_cfg::UndeclaredCfg),
         Box::new(duplicate_conditions::DuplicateConditions),
         Box::new(place_over_nullable::PlaceOverNullable),
