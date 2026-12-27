@@ -54,6 +54,7 @@ sdk/lib/rust/hal-rust/src/x86/tsc.rs:70: asm-memory-order `popfq` with options(n
 sdk/lib/rust/hal-rust/src/x86/tsc.rs:89: asm-memory-order `popfd` with options(nomem): the compiler may move memory accesses across it
 sdk/lib/rust/hal-rust/src/x86/tsc.rs:94: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
 sdk/lib/rust/hal-rust/src/x86/tsc.rs:99: asm-memory-order `sti` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/hal-rust/src/x86/x2apic.rs:79: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
 sdk/lib/rust/kdbg-rust/src/kdb.rs:239: asm-memory-order `popfd` with options(nomem): the compiler may move memory accesses across it
 sdk/lib/rust/kdbg-rust/src/kdb.rs:251: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
 sdk/lib/rust/kdbg-rust/src/kdb.rs:273: asm-memory-order `popfq` with options(nomem): the compiler may move memory accesses across it
@@ -73,6 +74,8 @@ sdk/lib/rust/ntkrnl-sys/src/inline/ke_amd64.rs:63: asm-memory-order `mov cr4, {}
 sdk/lib/rust/ntkrnl-sys/src/inline/ke_amd64.rs:68: asm-memory-order `mov cr8, {}` with options(nomem): the compiler may move memory accesses across it
 sdk/lib/rust/ntoskrnl-rust/src/arm64_dbg.rs:140: asm-memory-order `msr daifset, #2` with options(nomem): the compiler may move memory accesses across it
 sdk/lib/rust/ntoskrnl-rust/src/arm64_dbg.rs:154: asm-memory-order `msr daif, {}` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/kiinit.rs:725: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
+sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/kiinit.rs:797: asm-memory-order `cli` with options(nomem): the compiler may move memory accesses across it
 sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/kiinit.rs:208: asm-memory-order `msr cpacr_el1, {t}` with options(nomem): the compiler may move memory accesses across it
 sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/stubs.rs:2042: asm-memory-order `isb` with options(nomem): the compiler may move memory accesses across it
 sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/stubs.rs:2056: asm-memory-order `isb` with options(nomem): the compiler may move memory accesses across it
