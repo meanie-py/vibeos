@@ -677,7 +677,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${RUST_TARGET_DIR}/${RUST_TARGET}/release/libcnt_rust_lib.a
         ${RUST_CNT_LIB}
-    DEPENDS
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS}
             ${CNT_RUST_SOURCES}
             ${RUST_WORKSPACE_DIR}/cnt-rust-lib/Cargo.toml
             ${RUST_WORKSPACE_DIR}/cnt-ctype/Cargo.toml

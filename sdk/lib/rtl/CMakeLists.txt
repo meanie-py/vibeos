@@ -172,7 +172,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${RUST_TARGET_DIR}/${RUST_TARGET}/release/librtl_rust.a
         ${RUST_RTL_RUST_LIB}
-    DEPENDS
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS}
             ${RUST_WORKSPACE_DIR}/access/src/lib.rs
             ${RUST_WORKSPACE_DIR}/access/Cargo.toml
             ${RUST_WORKSPACE_DIR}/avltable/src/lib.rs
@@ -376,7 +376,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${RUST_TARGET_DIR}/${RUST_TARGET}/release/libutf8.a
         ${RUST_UTF8_LIB}
-    DEPENDS ${RUST_WORKSPACE_DIR}/utf8/src/lib.rs
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${RUST_WORKSPACE_DIR}/utf8/src/lib.rs
             ${RUST_WORKSPACE_DIR}/utf8/src/conv.rs
             ${RUST_WORKSPACE_DIR}/utf8/Cargo.toml
             ${RUST_WORKSPACE_INPUTS}

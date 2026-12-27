@@ -3307,6 +3307,19 @@ CONTROLS: list[Control] = [
         },
     ),
     Control(
+        # Libraries built by Rust 1.92 stayed in trees that had moved to 1.100 (2026-12-27).
+        name="cargo_rule_toolchain_dep",
+        script="tools/vibeos-lint/src/rules/cargo_rule_toolchain_dep.rs",
+        bad={
+            "sdk/lib/x/CMakeLists.txt": "add_custom_command(OUTPUT ${X_LIB}\n"
+            "    COMMAND cargo build -p x-rust\n    DEPENDS ${X_SRCS})\n"
+        },
+        good={
+            "sdk/lib/x/CMakeLists.txt": "add_custom_command(OUTPUT ${X_LIB}\n"
+            "    COMMAND cargo build -p x-rust\n    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${X_SRCS})\n"
+        },
+    ),
+    Control(
         # windowscodecs' DllGetClassObject bound to ole32's import thunk (2026-12-05).
         name="cell_body_before_imports",
         script="tools/vibeos-lint/src/rules/cell_body_before_imports.rs",
