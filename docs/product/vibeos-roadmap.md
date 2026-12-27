@@ -2313,8 +2313,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the gap, not that it was the cause in OKmE9M.
   **Owner:** conformance. **Plan:** this entry. **Next:** check the disk of every install (each
   folder's first cluster, `.` and `..`, clusters used twice, both copies of the FAT). **Done when:**
-  about 30 installs with the fix pass that check; one that fails it reopens the search. Clean so far: 5 (JvZeyg, 8FTdEM,
-  BGgFYz, BeLdeE, KwQ9bO).
+  about 30 installs with the fix pass that check; one that fails it reopens the search. Clean so far: 8 (JvZeyg, 8FTdEM,
+  BGgFYz, BeLdeE, KwQ9bO, koczrT; with 512 MB: ACny2Y, IVsSbP).
 - **Two writes of one page of a file can be under way at the same time (OPEN, found 2026-12-27 by
   reading; no failure seen).** `MmCheckDirtySegment` (`mm/section.rs`) unlocks the segment while it
   writes. If the page is marked dirty again meanwhile, another flush starts a second write without

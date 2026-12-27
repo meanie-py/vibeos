@@ -501,14 +501,14 @@ pub unsafe extern "C" fn CcRosFlushDirtyPages(
 
             (*shared_cache_map).OpenCount -= 1;
             if (*shared_cache_map).OpenCount == 0 {
-                CcRosDeleteFileCache((*shared_cache_map).FileObject, shared_cache_map, core::ptr::addr_of_mut!(old_irql));
+                CcRosDeleteFileCache((*shared_cache_map).FileObject, shared_cache_map, core::ptr::addr_of_mut!(old_irql)); // nolint: irql-balance (it drops the lock before it writes)
             }
 
             continue;
         }
 
         let mut iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
-        status = CcRosFlushVacb(current, &mut iosb);
+        status = CcRosFlushVacb(current, &mut iosb); // nolint: irql-balance (the lock is held only on the path that ended in `continue`)
 
         ((*(*shared_cache_map).Callbacks).ReleaseFromLazyWrite.unwrap())((*shared_cache_map).LazyWriteContext);
 
@@ -519,7 +519,7 @@ pub unsafe extern "C" fn CcRosFlushDirtyPages(
 
         (*shared_cache_map).OpenCount -= 1;
         if (*shared_cache_map).OpenCount == 0 {
-            CcRosDeleteFileCache((*shared_cache_map).FileObject, shared_cache_map, core::ptr::addr_of_mut!(old_irql));
+            CcRosDeleteFileCache((*shared_cache_map).FileObject, shared_cache_map, core::ptr::addr_of_mut!(old_irql)); // nolint: irql-balance (it drops the lock before it writes)
         }
 
         if status >= 0 || status == 0xC0000011u32 as i32 || status == 0xC00000A2u32 as i32 {
@@ -1222,7 +1222,7 @@ pub unsafe extern "C" fn CcRosReleaseFileCache(file_object: PFILE_OBJECT) -> NTS
 
             (*shared_cache_map).OpenCount -= 1;
             if (*shared_cache_map).OpenCount == 0 {
-                CcRosDeleteFileCache(file_object, shared_cache_map, core::ptr::addr_of_mut!(old_irql));
+                CcRosDeleteFileCache(file_object, shared_cache_map, core::ptr::addr_of_mut!(old_irql)); // nolint: irql-balance (it drops the lock before it writes)
             }
         }
     }

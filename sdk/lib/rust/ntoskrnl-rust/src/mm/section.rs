@@ -1890,8 +1890,10 @@ pub unsafe extern "system" fn MmMakeSegmentDirty(
 
 /// Writes the dirty pages of a range of a file and waits for those somebody else is writing.
 ///
-/// Waiting can't close a circle. The write it waits for was begun either under the file's lock, which
-/// the file system takes again without blocking, or by the page-out, which only tries for that lock.
+/// Waiting can't close a circle. The write it waits for was begun by one of three: under the file's
+/// lock, which the file system takes again without blocking; by the page-out, which only tries for that
+/// lock; or by the lazy writer, which on fastfat holds only the file's paging resource, shared, and from
+/// before the write mark, so nobody who holds it exclusively can be waiting for that write.
 /// This function takes the lock itself before it writes or waits: a writer without it could be stuck
 /// behind a caller that holds the file's paging resource exclusively and waits here.
 #[no_mangle]
