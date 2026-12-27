@@ -931,7 +931,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
                     ZwClose(DeviceKey);
                     DeviceKey = core::ptr::null_mut();
                     continue;
-            }
+                }
         }
 
         let mut j = 0u32;
