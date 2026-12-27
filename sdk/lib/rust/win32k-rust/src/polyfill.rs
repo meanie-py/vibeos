@@ -368,44 +368,18 @@ unsafe extern "C" fn POLYGONFILL_MakeEdgeList(Points: PPOINT, Count: i32) -> *mu
     return core::ptr::null_mut();
 }
 
+/// Where the edge crosses the scan line, as the first pixel at or right of it. A run goes from its
+/// left edge up to, but not including, its right edge, so neighbours never overlap (measured on
+/// Windows 11).
 fastcall_fn! {
 unsafe fn POLYGONFILL_UpdateScanline(pEdge: *mut FILL_EDGE, Scanline: i32) {
-    if (*pEdge).dy == 0 {
+    let e = &mut *pEdge;
+    if e.dy == 0 {
         return;
     }
-
-    if (*pEdge).xmajor != 0 {
-        let mut steps: i32;
-
-        steps = ((*pEdge).ErrorMax - (*pEdge).Error - 1) / (*pEdge).absdy;
-        if steps != 0 {
-            let x1: i32 = (*pEdge).x;
-            (*pEdge).x += steps * (*pEdge).XDirection;
-            (*pEdge).Error += steps * (*pEdge).absdy;
-            (*pEdge).XIntercept[0] = core::cmp::min(x1, (*pEdge).x);
-            (*pEdge).XIntercept[1] = core::cmp::max(x1, (*pEdge).x);
-        } else {
-            (*pEdge).XIntercept[0] = (*pEdge).x;
-            (*pEdge).XIntercept[1] = (*pEdge).x;
-        }
-
-        (*pEdge).x += (*pEdge).XDirection;
-        (*pEdge).Error += (*pEdge).absdy;
-
-        (*pEdge).Error -= (*pEdge).absdx;
-        (*pEdge).y += 1;
-    } else {
-        (*pEdge).XIntercept[0] = (*pEdge).x;
-        (*pEdge).XIntercept[1] = (*pEdge).x;
-
-        (*pEdge).Error += (*pEdge).absdx;
-        (*pEdge).y += 1;
-
-        if (*pEdge).Error >= (*pEdge).ErrorMax {
-            (*pEdge).Error -= (*pEdge).ErrorMax;
-            (*pEdge).x += (*pEdge).XDirection;
-        }
-    }
+    let (down, dx, dy) = (i128::from(Scanline) - i128::from(e.FromY), i128::from(e.dx), i128::from(e.dy));
+    let x = e.FromX.wrapping_add(-(-down * dx).div_euclid(dy) as i32);
+    e.XIntercept = [x, x];
 }
 }
 
