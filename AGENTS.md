@@ -173,7 +173,7 @@ bounds its output and triages failures. Full guide: `tests/qemu/cli/README.md`.
 
 ```bash
 ./vibeos-cli build  --arch amd64 [--clean]  # always pass --arch; --clean before trusting green
-./vibeos-cli build  --arch amd64 --seed     # a NEW worktree: clone the last landed build
+./vibeos-cli build  --arch i386 --seed      # a NEW worktree: clone the last landed build; amd64 after it
 ./vibeos-cli smoke  --arch amd64            # the verdict
 ./vibeos-cli check                          # source lints vs tools/lint-baseline/
 ./vibeos-cli check-tooling                  # ruff/pyright/pytest, tooling cargo tests, Miri
