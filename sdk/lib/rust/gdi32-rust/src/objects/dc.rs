@@ -1259,7 +1259,8 @@ pub unsafe extern "system" fn SetPolyFillMode(hdc: HDC, iPolyFillMode: INT) -> I
     }
 
     iOldPolyFillMode = (*dcattr_f!(pdcattr, lFillMode));
-    (*dcattr_f!(pdcattr, lFillMode)) = iPolyFillMode;
+    (*dcattr_f!(pdcattr, jFillMode)) = iPolyFillMode as BYTE; // Processed
+    (*dcattr_f!(pdcattr, lFillMode)) = iPolyFillMode; // Raw
 
     iOldPolyFillMode
 }
