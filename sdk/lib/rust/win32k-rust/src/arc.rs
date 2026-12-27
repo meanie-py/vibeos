@@ -411,6 +411,8 @@ pub unsafe extern "system" fn NtGdiArcInternal(
 
     status = KeSaveFloatingPointState(core::ptr::addr_of_mut!(FloatSave) as *mut _);
     if !NT_SUCCESS(status) {
+        // Not in the C: the DC was prepared above.
+        DC_vFinishBlit(dc, core::ptr::null_mut());
         DC_UnlockDc(dc);
         return 0;
     }
