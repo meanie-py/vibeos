@@ -393,6 +393,10 @@ add_dependencies({package}_target reactos_cargo_compile_db)
     build(["-DCOMMAND_FLAG=ON"], [3, 2, 1], ["true", "true", "false"])
     build([], [3, 2, 1], ["true", "true", "false"])
     assert (root / "build/CMakeFiles/reactos-link-ccdb/count").read_text() == "4096\n"
+    # The target's own file is what the reader read, and what the cell cache keys on.
+    own = root / "build/CMakeFiles/reactos-link-ccdb/by-target/sample.json"
+    assert "sample.c" in own.read_text() and "other.c" not in own.read_text()
+    assert "by-target/sample.json" in (root / "build/reads_sample.d").read_text()
 
 
 def test_adding_a_workspace_crate_relinks_nothing(tmp_path):

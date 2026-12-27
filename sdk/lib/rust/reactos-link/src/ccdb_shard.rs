@@ -5,14 +5,16 @@
 //! change. Watching the whole database relinked every cell on any configure that added or
 //! dropped a target (a `--winetests` switch queued 568 edges and outran a two-hour budget).
 //! A shard holds every entry that mentions the target's dir, so a lookup's answer is the
-//! same as from the whole database. Standalone (no crate imports) so
+//! same as from the whole database. Beside the shards, `by-target/<target>.json` holds the
+//! target's entries alone. Both are declared: Ninja knows only the shards, and the cell cache
+//! keys on the target's own file, which a neighbour in the shard does not change. Standalone (no crate imports) so
 //! tools/test_nested_cargo_deps.py can build it into its fixture with `#[path]`.
 use std::path::{Path, PathBuf};
 
-/// The file to read for `target`, after declaring it (and the shard count) as a
-/// build-script input. The whole database when there are no shards (a tree configured
-/// before them) or they lag it (Cargo run outside Ninja after a reconfigure): correct,
-/// only coarser.
+/// The file to read for `target`, after declaring it, its shard and the shard count as
+/// build-script inputs. The whole database when the target has no file (a tree configured
+/// before them, or a target without entries) or the shards lag the database (Cargo run
+/// outside Ninja after a reconfigure): correct, only coarser.
 pub fn source_for(build_dir: &Path, target: &str) -> PathBuf {
     let db = build_dir.join("compile_commands.json");
     let dir = build_dir.join("CMakeFiles/reactos-link-ccdb");
@@ -21,11 +23,14 @@ pub fn source_for(build_dir: &Path, target: &str) -> PathBuf {
     let snapshot = build_dir.join("reactos-link-compile-commands.json");
     let fresh = || matches!((std::fs::read(&db), std::fs::read(&snapshot)), (Ok(a), Ok(b)) if a == b);
     match count {
-        Some(n) if n > 0 && fresh() => {
-            let shard = dir.join(format!("{}.json", shard_name(target, n)));
+        // Without the target's own file the shard may not be declared: the cell cache would
+        // leave it out if another lookup of the same cell named a target of that shard.
+        Some(n) if n > 0 && fresh() && dir.join(format!("by-target/{target}.json")).is_file() => {
+            let own = dir.join(format!("by-target/{target}.json"));
             println!("cargo:rerun-if-changed={}", count_path.display());
-            println!("cargo:rerun-if-changed={}", shard.display());
-            shard
+            println!("cargo:rerun-if-changed={}", dir.join(format!("{}.json", shard_name(target, n))).display());
+            println!("cargo:rerun-if-changed={}", own.display());
+            own
         }
         _ => {
             println!("cargo:rerun-if-changed={}", db.display());
