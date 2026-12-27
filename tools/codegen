@@ -73,7 +73,9 @@ if [[ ! -x "$bin" ]]; then
     # Our own crates are rebuilt whatever their dates say: `build --seed` dates every unchanged
     # source to 2001, so after a merge and a seed cargo kept the OLD binary (cli_check.rs
     # drop_own_fingerprints).
-    rm -rf "$cache"/target/debug/.fingerprint/vibeos-{codegen,build}-*
+    # Cargo 1.92 keeps them in .fingerprint/<pkg>-<hash>, 1.100 in build/<pkg>/<hash>/fingerprint.
+    rm -rf "$cache"/target/debug/.fingerprint/vibeos-{codegen,build}-* \
+        "$cache"/target/debug/build/vibeos-{codegen,build}/*/fingerprint
     (
     # Callers may be inside a cross-build environment or outside the checkout.
     unset RUSTUP_TOOLCHAIN RUSTC CARGO_BUILD_RUSTC RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_TARGET

@@ -236,7 +236,7 @@ unsafe fn __readeflags() -> ULONG_PTR {
 #[cfg(target_arch = "x86")]
 #[inline(always)]
 unsafe fn __writeeflags(value: ULONG_PTR) {
-    core::arch::asm!("push {}", "popfd", in(reg) value, options(nomem, nostack));
+    core::arch::asm!("push {}", "popfd", in(reg) value, options(nostack));
 }
 
 #[cfg(target_arch = "x86")]
@@ -248,7 +248,7 @@ unsafe fn __sidt(dest: PVOID) {
 #[cfg(target_arch = "x86")]
 #[inline(always)]
 unsafe fn _disable() {
-    core::arch::asm!("cli", options(nomem, nostack));
+    core::arch::asm!("cli", options(nostack));
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -270,7 +270,7 @@ unsafe fn __readeflags() -> ULONG_PTR {
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 unsafe fn __writeeflags(value: ULONG_PTR) {
-    core::arch::asm!("push {}", "popfq", in(reg) value, options(nomem, nostack));
+    core::arch::asm!("push {}", "popfq", in(reg) value, options(nostack));
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -282,7 +282,7 @@ unsafe fn __sidt(dest: PVOID) {
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 unsafe fn _disable() {
-    core::arch::asm!("cli", options(nomem, nostack));
+    core::arch::asm!("cli", options(nostack));
 }
 
 // =============================================================================

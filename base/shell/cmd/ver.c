@@ -23,6 +23,7 @@
 
 #include "precomp.h"
 #include <reactos/buildno.h>
+#include <reactos/revision.h>
 #include <reactos/version.h>
 
 OSVERSIONINFO osvi;

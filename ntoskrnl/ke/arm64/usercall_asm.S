@@ -29,6 +29,8 @@
 .equ CfOutputLength,  0x68
 .equ CfSize,          0x90   /* 144 bytes, 16-byte aligned */
 
+.equ KTRAP_FRAME_LENGTH, 0x160  /* checked against the type in usercall.rs */
+
 
 /*
  * NTSTATUS
@@ -75,12 +77,18 @@ KiCallUserMode:
 
     /* Call KiUserModeCallout(CalloutFrame = sp).
      * On success this does NOT return (erets to user mode).
-     * On failure (stack growth) it returns NTSTATUS in x0. */
+     * On failure (stack growth) it returns NTSTATUS in x0.
+     *
+     * It builds the callback's KTRAP_FRAME directly below the KCALLOUT_FRAME.
+     * Reserve that space here, so that its own stack frame, and that of an
+     * interrupt it takes, lie below the KTRAP_FRAME and not inside it. */
     mov     x0, sp
+    sub     sp, sp, #KTRAP_FRAME_LENGTH
     bl      KiUserModeCallout
 
     /* If we reach here, KiUserModeCallout returned an error.
      * Fall through to restore and return the error status. */
+    add     sp, sp, #KTRAP_FRAME_LENGTH
 
 /* === LONGJMP TARGET ===
  * Reached via KiCallbackReturn: sp = KCALLOUT_FRAME, x0 = status */

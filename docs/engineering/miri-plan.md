@@ -115,8 +115,8 @@ blocks: `rtl-strings` (76 tests, 347 `unsafe`, 6 `asm!`, 17 extern blocks), `str
 ## Toolchain decision
 
 Miri uses the dated nightly in `.rust-miri` for host checks only. Kani also has a
-separate checking toolchain. The stable build pin, i386 exception in `.rust-nightly`
-and `scan_nightly_surface` stay unchanged. Preserve fixes with stable regression tests
+separate checking toolchain. The stable build pin and `scan_nightly_surface`
+stay unchanged. Preserve fixes with stable regression tests
 where possible.
 
 ## Plan

@@ -1848,7 +1848,7 @@ dll/win32/kernel32/CMakeLists.txt	1	# client/version.c — replaced by Rust (ker
 dll/win32/kernel32/CMakeLists.txt	1	# client/virtmem.c — replaced by Rust
 dll/win32/kernel32/CMakeLists.txt	1	# kernel32-rust cohab: client/proc.c (the CreateProcessInternalW path) → Rust.
 dll/win32/kernel32/CMakeLists.txt	1	# kernel32_vista/DllMain.c stays C (a #[no_mangle] DllMain here would collide with
-dll/win32/kernel32/CMakeLists.txt	1	# no-SSE rule). The crate's #[no_mangle] symbols are the sole providers of proc.c's
+dll/win32/kernel32/CMakeLists.txt	1	# targets). The crate's #[no_mangle] symbols are the sole providers of proc.c's
 dll/win32/kernel32/CMakeLists.txt	1	# wine/actctx.c — replaced by Rust
 dll/win32/kernel32/CMakeLists.txt	1	# wine/comm.c — replaced by Rust (kernel32-rust/src/wine/comm.rs); cohab-linked via libkernel32_rust.a
 dll/win32/kernel32/CMakeLists.txt	1	# wine/lzexpand.c — replaced by Rust (kernel32-rust/src/wine/lzexpand.rs); cohab-linked via libkernel32_rust.a

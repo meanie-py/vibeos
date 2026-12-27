@@ -58,13 +58,13 @@ fn ACPI_FAILURE(s: ACPI_STATUS) -> bool {
 #[inline]
 unsafe fn _disable() {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
+    core::arch::asm!("cli", options(nostack, preserves_flags));
     // arm64: no-op (FIXME(integrator) if real masking is required)
 }
 #[inline]
 unsafe fn _enable() {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    core::arch::asm!("sti", options(nomem, nostack, preserves_flags));
+    core::arch::asm!("sti", options(nostack, preserves_flags));
     // arm64: no-op (FIXME(integrator) if real masking is required)
 }
 

@@ -1,4 +1,4 @@
-option(NO_REACTOS_BUILDNO "If true, disables the generation of buildno.h and version.h for each configure" OFF)
+option(NO_REACTOS_BUILDNO "If true, disables the generation of buildno.h, revision.h and version.h for each configure" OFF)
 
 if (NOT NO_REACTOS_BUILDNO)
     string(TIMESTAMP KERNEL_VERSION_BUILD %Y%m%d UTC)
@@ -69,3 +69,4 @@ endif()
 
 configure_file(sdk/include/reactos/version.h.cmake ${REACTOS_BINARY_DIR}/sdk/include/reactos/version.h)
 configure_file(sdk/include/reactos/buildno.h.cmake ${REACTOS_BINARY_DIR}/sdk/include/reactos/buildno.h)
+configure_file(sdk/include/reactos/revision.h.cmake ${REACTOS_BINARY_DIR}/sdk/include/reactos/revision.h)

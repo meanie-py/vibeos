@@ -4,7 +4,7 @@
 # Negotiate). staticlib → libsecur32_rust.a, cohab-linked into the cmake-built
 # secur32.dll with the translated .c files commented out (per-file flip, like
 # advapi32-rust / kernel32-rust). User-mode DLL: builds for the STANDARD per-arch
-# targets (i686/x86_64 gnu, aarch64 gnullvm) with i386 -sse,-sse2. Imports resolve
+# targets (i686/x86_64 gnu, aarch64 gnullvm). Imports resolve
 # to ntdll.dll / kernel32.dll / advapi32.dll / netapi32.dll at runtime; the FFI
 # decls come from ntdll-sys (Nt*/Rtl*/Ldr*) plus secur32's own substrate
 # (secur32-sys: SSPI/LSA-LPC/NTLM-MSV/wincred types).

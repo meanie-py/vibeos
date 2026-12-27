@@ -115,8 +115,8 @@ serial on the bench lease.
 ### 2.1 What the build uses today
 
 The build is a Linux-hosted cross build ([`host-setup.md`](host-setup.md), 14+ host
-dependencies). Pinned rustc/cargo **1.92.0** (`rust-toolchain.toml`) plus a pinned nightly for
-the i386 spec stubs (the i386 kernel cells it also served were deleted on 2026-12-24); llvm-mingw **clang/lld 19.1.7**; cmake, ninja, ccache, sccache; bindgen
+dependencies). Pinned rustc/cargo **1.100.1** (`rust-toolchain.toml`; no build of the OS uses
+nightly); llvm-mingw **clang/lld 19.1.7**; cmake, ninja, ccache, sccache; bindgen
 + libclang; bison, flex; GNU `windmc`/`windres`; mtools, dosfstools, xorriso; Python (the
 whole `vibeos-cli`/rustconv layer); git. `tools/canon-run.sh` runs every build inside an
 `unshare --map-root-user --mount` namespace bind-mounted at `/tmp/vibeos`. That mechanism
@@ -170,8 +170,8 @@ Windows builds. Building our own toolchains for VibeOS would be a separate and l
   reaching that took 12 runtime blockers (`modern-windows-compat-roadmap.md`, Rung 1).
   `tools/win10_surface.py` already ranks import gaps.
 - **Not tried:** `rustc`, `cargo`, `clang`, `ld.lld`, `ninja`, `python`, `git`. **No guest
-  code uses Rust `std` today** (`rdp-server-design.md`). Its first step, a `std` hello in the
-  guest, is the same first rung as here.
+  code uses Rust `std` yet**; the user approved it on 2026-12-25 (`rdp-server-design.md`). Its first
+  step, a `std` hello in the guest, is the same first rung as here.
 - **Floor.** Current rustc requires Windows 10 APIs for its Windows hosts: Rust 1.78 raised
   the minimum [I, from release notes]. The NT 10.0.22631 retarget landed (`558865d4c44`), so
   version checks pass. Missing APIs will surface the way Chrome's did. Git for Windows sits on

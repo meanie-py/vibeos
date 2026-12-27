@@ -71,7 +71,6 @@ unsafe fn write_eflags(f: ULONG_PTR) {
         "push {0}",
         "popfq",
         in(reg) f,
-        options(nomem),
     );
 }
 
@@ -86,17 +85,17 @@ unsafe fn read_eflags() -> ULONG_PTR {
 #[cfg(target_arch = "x86")]
 #[inline(always)]
 unsafe fn write_eflags(f: ULONG_PTR) {
-    core::arch::asm!("push {0:e}", "popfd", in(reg) f, options(nomem));
+    core::arch::asm!("push {0:e}", "popfd", in(reg) f);
 }
 
 #[inline(always)]
 unsafe fn cli() {
-    core::arch::asm!("cli", options(nomem, nostack));
+    core::arch::asm!("cli", options(nostack));
 }
 
 #[inline(always)]
 unsafe fn sti() {
-    core::arch::asm!("sti", options(nomem, nostack));
+    core::arch::asm!("sti", options(nostack));
 }
 
 #[inline(always)]
