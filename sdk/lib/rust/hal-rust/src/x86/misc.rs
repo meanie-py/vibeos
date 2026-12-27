@@ -99,18 +99,18 @@ unsafe fn read_eflags() -> ULONG_PTR {
 #[cfg(target_arch = "x86")]
 #[inline(always)]
 unsafe fn write_eflags(f: ULONG_PTR) {
-    unsafe { core::arch::asm!("push {:e}", "popfd", in(reg) f as u32, options(nomem)); }
+    unsafe { core::arch::asm!("push {:e}", "popfd", in(reg) f as u32); }
 }
 
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 unsafe fn write_eflags(f: ULONG_PTR) {
-    unsafe { core::arch::asm!("push {}", "popfq", in(reg) f as u64, options(nomem)); }
+    unsafe { core::arch::asm!("push {}", "popfq", in(reg) f as u64); }
 }
 
 #[inline(always)]
 unsafe fn disable_interrupts() {
-    unsafe { core::arch::asm!("cli", options(nomem, nostack)); }
+    unsafe { core::arch::asm!("cli", options(nostack)); }
 }
 
 #[cfg(target_arch = "x86")]
@@ -132,13 +132,13 @@ unsafe fn read_cr3() -> ULONG_PTR {
 #[cfg(target_arch = "x86")]
 #[inline(always)]
 unsafe fn write_cr3(v: ULONG_PTR) {
-    unsafe { core::arch::asm!("mov cr3, {:e}", in(reg) v as u32, options(nomem, nostack, preserves_flags)); }
+    unsafe { core::arch::asm!("mov cr3, {:e}", in(reg) v as u32, options(nostack, preserves_flags)); }
 }
 
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 unsafe fn write_cr3(v: ULONG_PTR) {
-    unsafe { core::arch::asm!("mov cr3, {}", in(reg) v as u64, options(nomem, nostack, preserves_flags)); }
+    unsafe { core::arch::asm!("mov cr3, {}", in(reg) v as u64, options(nostack, preserves_flags)); }
 }
 
 #[cfg(target_arch = "x86")]
@@ -160,13 +160,13 @@ unsafe fn read_cr4() -> ULONG_PTR {
 #[cfg(target_arch = "x86")]
 #[inline(always)]
 unsafe fn write_cr4(v: ULONG_PTR) {
-    unsafe { core::arch::asm!("mov cr4, {:e}", in(reg) v as u32, options(nomem, nostack, preserves_flags)); }
+    unsafe { core::arch::asm!("mov cr4, {:e}", in(reg) v as u32, options(nostack, preserves_flags)); }
 }
 
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 unsafe fn write_cr4(v: ULONG_PTR) {
-    unsafe { core::arch::asm!("mov cr4, {}", in(reg) v as u64, options(nomem, nostack, preserves_flags)); }
+    unsafe { core::arch::asm!("mov cr4, {}", in(reg) v as u64, options(nostack, preserves_flags)); }
 }
 
 /// `__cpuid(out[4], leaf)` — execute `cpuid` with EAX=leaf, return EAX/EBX/ECX/EDX.

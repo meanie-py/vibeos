@@ -13,6 +13,8 @@ fn main() {
         old: u16,
         cw: u16,
         after: u16,
+        status: u16,
+        mxcsr: u32,
     }
 
     const MAGN: u64 = 0x7fff_ffff_ffff_ffff;
@@ -41,10 +43,24 @@ fn main() {
             }
             // By hand: passing or returning a signalling NaN as an f64 may quiet it, and the
             // control word must be the row's only across the call.
-            let mut c = Call { x, y, got: 0, old: 0, cw, after: 0 };
+            let mut c = Call {
+                x,
+                y,
+                got: 0,
+                old: 0,
+                cw,
+                after: 0,
+                status: 0,
+                mxcsr: 0x7f80,
+            };
             unsafe {
                 asm!(
+                    "fnclex",
                     "fnstcw word ptr [edi + 24]",
+                    // A caller's own MXCSR, rounding toward zero, must not reach the result.
+                    "push 0x7f80",
+                    "ldmxcsr dword ptr [esp]",
+                    "add esp, 4",
                     "fldcw word ptr [edi + 26]",
                     "push dword ptr [edi + 12]",
                     "push dword ptr [edi + 8]",
@@ -54,6 +70,11 @@ fn main() {
                     "add esp, 16",
                     "fstp qword ptr [edi + 16]",
                     "fnstcw word ptr [edi + 28]",
+                    "fnstsw word ptr [edi + 30]",
+                    "stmxcsr dword ptr [edi + 32]",
+                    "push 0x1f80",
+                    "ldmxcsr dword ptr [esp]",
+                    "add esp, 4",
                     "fnclex",
                     "fldcw word ptr [edi + 24]",
                     in("edi") &raw mut c,
@@ -67,10 +88,17 @@ fn main() {
             let special = (want & MAGN == 0 && flags & 0x10 == 0) || want & MAGN >= F64_INF;
             let d = if (got ^ want) >> 63 != 0 { (got & MAGN) + (want & MAGN) } else { got.abs_diff(want) };
             off += usize::from(d == 1);
-            if d > u64::from(!special) || after != cw {
+            // As ntpow.c: none that Windows does not raise, and all it raises but Inexact.
+            let raised = u64::from(c.status);
+            let flags_differ = raised & !flags & 0x3d != 0 || flags & !raised & 0x1d != 0;
+            if d > u64::from(!special) || after != cw || flags_differ || c.mxcsr != 0x7f80 {
                 bad += 1;
                 if bad <= 20 {
-                    eprintln!("cw {cw:#05x}->{after:#05x} pow({x:#018x}, {y:#018x}) = {got:#018x}, Windows {want:#018x}");
+                    eprintln!(
+                        "cw {cw:#05x}->{after:#05x} pow({x:#018x}, {y:#018x}) = {got:#018x}, Windows {want:#018x}; \
+                         flags {:#04x}, Windows {flags:#04x}; mxcsr {:#06x}",
+                        raised & 0x3d, c.mxcsr
+                    );
                 }
             }
         }

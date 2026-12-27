@@ -628,15 +628,11 @@ reactos_rust_workspace_inputs(RUST_WORKSPACE_INPUTS "${RUST_WORKSPACE_DIR}" Carg
 rust_storage_target(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/cnt-rust-target" cnt-rust-lib)
 if(ARCH STREQUAL "i386")
     set(RUST_TARGET "i686-pc-windows-gnu")
-    # i386 kernel runs no-SSE (CR4.OSFXSR unset in Phase 0). cnt-rust is
-    # built WITHOUT the `float` feature — but that now gates ONLY the
-    # core_rs forbid-unsafe surface (floatcvt/scanf/float-printf) which
-    # genuinely can't be bitcast no-SSE. The whole math surface
-    # (sin/cos/exp/… + f32 twins) is compiled unconditionally: it is
-    # no-SSE-safe via `extern "C"` x87 returns + the fb64/fb32 transmute
-    # shims (see cabi/math.rs), and the Wave MATH-i386 block above
-    # REMOVE_ITEMs the C/asm it replaces.
-    set(RUST_EXTRA_ENV "RUSTFLAGS=-C target-feature=-sse,-sse2 -C no-prepopulate-passes")
+    # i386 is built WITHOUT the `float` feature, which gates ONLY the
+    # core_rs forbid-unsafe surface (floatcvt/scanf/float-printf). The whole math
+    # surface (sin/cos/exp/… + f32 twins) is compiled unconditionally, and the
+    # Wave MATH-i386 block above REMOVE_ITEMs the C/asm it replaces.
+    set(RUST_EXTRA_ENV "RUSTFLAGS=-C no-prepopulate-passes")
     set(CNT_RUST_FEATURES "")
 elseif(ARCH STREQUAL "amd64")
     set(RUST_TARGET "x86_64-pc-windows-gnu")

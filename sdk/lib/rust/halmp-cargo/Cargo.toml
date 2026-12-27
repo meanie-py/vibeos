@@ -11,11 +11,6 @@
 # differs (hal-rust's `smp` feature + the output name). `src/main.rs` is shared
 # with hal-cargo the same way — it is a GC anchor for the HalInitSystem entry
 # plus the loud panic handler, identical for both flavors by construction.
-#
-# `i686-kernel.json` IS a copy (byte-identical to hal-cargo's): cmake's
-# add_cargo_module builds the i386 `--target` path as
-# `${workspace}/${crate}/i686-kernel.json`, so every cell must carry its own —
-# the established pattern across all 42 cargo cells.
 
 [package]
 name = "halmp-cargo"

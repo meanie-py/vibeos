@@ -95,11 +95,10 @@ varargs-rust = { path = "../varargs-rust" }
 
 # The math engines (src/cabi/math.rs): the `libm` crate (MIT) for log10/fmod, and our
 # port of musl's current exp/exp2/log/pow (`musl-math`, MIT), which round to the nearest
-# double far more often than libm's FreeBSD versions. Not on the builtin i686 triple with
-# -sse,-sse2 (the i386 ntdll/win32k cells and libcntpr): there rustc rejects their
+# double far more often than libm's FreeBSD versions. Not on an i686 without
+# SSE2 (none of our targets): there rustc rejects their
 # Rust-ABI f64 functions outright, and cnt-rust keeps its own extern-"C" bodies or leaves
-# the symbol to the x87 asm. The i386 kernel's `x86-softfloat` json reports `soft-float`
-# and builds both fine. build.rs names this condition `cnt_libm` for the source.
+# the symbol to the x87 asm. build.rs names this condition `cnt_libm` for the source.
 [target.'cfg(not(all(target_arch = "x86", not(target_feature = "sse2"), not(target_feature = "soft-float"))))'.dependencies]
 libm = "0.2.16"
 musl-math = { path = "../musl-math" }

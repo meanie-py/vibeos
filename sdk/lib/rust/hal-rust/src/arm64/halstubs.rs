@@ -588,7 +588,7 @@ pub unsafe extern "system" fn HalMakeBeep(Frequency: ddk::ULONG) -> ddk::BOOLEAN
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn HalProcessorIdle() {
     unsafe {
-        core::arch::asm!("wfi", options(nomem, nostack));
+        core::arch::asm!("wfi", options(nostack));
     }
 }
 
@@ -771,7 +771,7 @@ pub unsafe extern "system" fn HalRequestSoftwareInterrupt(Request: ddk::KIRQL) {
 pub unsafe extern "system" fn HalReturnToFirmware(Action: ddk::_FIRMWARE_REENTRY) -> ! {
     loop {
         unsafe {
-            core::arch::asm!("wfi", options(nomem, nostack));
+            core::arch::asm!("wfi", options(nostack));
         }
     }
 }

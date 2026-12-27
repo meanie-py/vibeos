@@ -16,8 +16,7 @@ add_asm_files(user32_asm ${ASM_SOURCE})
 # --- user32-rust cohab staticlib (libuser32_rust.a) -------------------------------------
 # Rust translation of the user32 sources, built as a staticlib and cohab-linked into
 # user32.dll with the translated .c commented out of SOURCE above (per-file flip, mirrors
-# dll/win32/kernel32 / kernel32-rust). User-mode STANDARD per-arch targets; i386 gets
-# -sse,-sse2 via sdk/lib/rust/.cargo/config.toml (user-mode no-SSE rule). The crate's
+# dll/win32/kernel32 / kernel32-rust). User-mode STANDARD per-arch targets. The crate's
 # #[no_mangle] symbols are the sole providers of the commented-out .c functions, so no
 # --allow-multiple-definition is needed. NtUser* imports resolve via the win32ksys importlib.
 

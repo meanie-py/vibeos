@@ -969,8 +969,11 @@ folds existing pairs, refusing any whose bodies differ by more than cast decorat
 - **`[T; 0]` extern-array decl** `[§9.35]` — Rust bounds-checks the *declared* length, so the C
   unsized-extern idiom panics at index 0. Declare the real per-arch size.
 
-### i386 no-SSE float ABI: an `f32`/`f64` value cannot cross a fn boundary
-i686 usermode crates build `-sse,-sse2`, so rustc rejects any float **passed by value**, checked
+### i386 no-SSE float ABI: an `f32`/`f64` value cannot cross a fn boundary (retired)
+**No build does this any more:** i386 user mode has SSE2 (cut step 7), so a plain `f32`/`f64`
+signature is right on every arch, and the shapes below only explain older code. What still holds:
+two FP units exist on i386, and the x87 status and control words are not MXCSR.
+While i686 user-mode crates built `-sse,-sse2`, rustc rejected any float **passed by value**, checked
 at the *definition* (`#[inline(always)]` does not help). Fine: float math inside a body (x87),
 float pointers, float struct fields. Fixes:
 - **Internal C float helper → `macro_rules!`, not a fn** (`GDI_ROUND`, `_fmul`, `_lrintf`);
@@ -11306,8 +11309,15 @@ win32k is the largest single flip surface and its failures are stereotyped:
   race and prints move it. *(Not reproducing as of 2026-07-17 across 20 boots; a tripwire is
   armed — re-open only on a `[MSGINA] 9.12-TRIPWIRE` serial line.)*
 - **Intermittent csrss self-terminate → 0xF4** was a thread-hash bucket off-by-one.
-- **arm64 0xF4 winlogon death right after `[WIN32K] shell ready`** — a distinct, historical
-  shape worth recognising.
+- **arm64 0xF4 winlogon death right after `[WIN32K] shell ready`**: a flood of user faults at
+  `KiUserCallbackDispatcher+0x70` with an x18 that is no TEB. `KiUserModeCallout` built the
+  callback's trap frame inside its own live stack frame, so the copy overwrote whatever the
+  compiler kept there: the pointer to the current thread with Rust 1.100, probably also the "x18
+  not copied" and broken-Spsr crashes of July 2026. `KiCallUserMode` now reserves the space first.
+  **Code that builds a frame at an address computed from its caller's stack pointer needs that
+  space reserved in the caller; nothing in Rust can keep the compiler's own slots out of it.** To
+  recognise it, compare the bad value with memory near the interrupted PC: here x18 was
+  `[PC + 0xB0]`, the `Teb` offset applied to a user PC.
 
 ### A dialog procedure's WM_NOTIFY answer is lost unless it goes to DWLP_MSGRESULT
 **Symptom:** a property page's `PSN_APPLY` handler returns `PSNRET_INVALID` (the user said

@@ -2,7 +2,7 @@
 # the "kernel32_shared" static lib that is linked into BOTH kernel32.dll AND
 # kernel32_vista.dll. Built once → libkernel32_shared_rust.a, linked into both
 # DLLs' cmake link lines (the C kernel32_shared target is dropped). User-mode:
-# STANDARD per-arch targets (i686/x86_64 gnu, aarch64 gnullvm) + i386 -sse,-sse2
+# STANDARD per-arch targets (i686/x86_64 gnu, aarch64 gnullvm)
 # inherited from the workspace .cargo/config.toml. Imports resolve to ntdll.dll
 # (Rtl*) and the host kernel32.dll (AreFileApisANSI/SetLastError) at runtime.
 [package]
