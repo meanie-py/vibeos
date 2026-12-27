@@ -33,10 +33,7 @@ fn acknowledged(text: &str, line: usize) -> bool {
         .is_some_and(|l| l.contains("nolint: match-arm-break"))
 }
 fn noise() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"//[^\n]*|/\*.*?\*/|b?"(?:\\.|[^"\\])*"|b?'(?:\\.|[^'\\\n])'"#).unwrap()
-    })
+    &crate::twins::RS_IGNORED
 }
 fn tokens() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();

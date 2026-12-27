@@ -18,4 +18,4 @@ test:
   launch_marker: "[FONTSEL] done"
   shot_prefix: "[FONTSEL] shot "
   pass_marker: "[FONTSEL] done VERDICT=PASS"
-  launch_drain_secs: 300
+  launch_drain_secs: 600

@@ -87,6 +87,7 @@ pub struct CONVCONTEXT {
     pub iCodePage: INT,
     pub dwLangID: DWORD,
     pub dwSecurity: DWORD,
+    pub qos: SECURITY_QUALITY_OF_SERVICE,
 }
 
 // CONVINFO (ddeml.h)
@@ -94,7 +95,7 @@ pub struct CONVCONTEXT {
 #[derive(Copy, Clone)]
 pub struct CONVINFO {
     pub cb: DWORD,
-    pub hUser: DWORD,
+    pub hUser: DWORD_PTR,
     pub hConvPartner: HCONV,
     pub hszSvcPartner: HSZ,
     pub hszServiceReq: HSZ,
@@ -111,6 +112,14 @@ pub struct CONVINFO {
     pub hwndPartner: HWND,
 }
 pub type PCONVINFO = *mut CONVINFO;
+// Measured on Windows 11, 64- and 32-bit.
+const _: () = {
+    let wide = cfg!(target_pointer_width = "64");
+    assert!(core::mem::size_of::<CONVINFO>() == if wide { 144 } else { 96 });
+    assert!(core::mem::offset_of!(CONVINFO, hUser) == if wide { 8 } else { 4 });
+    assert!(core::mem::offset_of!(CONVINFO, hszTopic) == if wide { 40 } else { 20 });
+    assert!(core::mem::offset_of!(CONVINFO, hwnd) == if wide { 128 } else { 88 });
+};
 
 // DDEDATA (dde.h): unsigned short unused:12, fResponse:1, fRelease:1, reserved:1, fAckReq:1;
 //                  short cfFormat; BYTE Value[1];
@@ -271,7 +280,7 @@ pub struct WDML_XACT {
     pub ddeMsg: UINT,
     pub hDdeData: HDDEDATA,
     pub dwTimeout: DWORD,
-    pub hUser: DWORD,
+    pub hUser: DWORD_PTR,
     pub wType: UINT,
     pub wFmt: UINT,
     pub hszItem: HSZ,
@@ -292,7 +301,7 @@ pub struct WDML_CONV {
     pub hwndClient: HWND,
     pub hwndServer: HWND,
     pub transactions: *mut WDML_XACT,
-    pub hUser: DWORD,
+    pub hUser: DWORD_PTR,
     pub wStatus: DWORD,
     pub wConvst: DWORD,
 }
@@ -2378,7 +2387,7 @@ pub unsafe extern "C" fn WDML_PostAck(
 
 /// DdeSetUserHandle (USER32.@)
 #[no_mangle]
-pub unsafe extern "system" fn DdeSetUserHandle(hConv: HCONV, id: DWORD, hUser: DWORD) -> BOOL {
+pub unsafe extern "system" fn DdeSetUserHandle(hConv: HCONV, id: DWORD, hUser: DWORD_PTR) -> BOOL {
     let pConv = WDML_GetConv(hConv, FALSE as BOOL);
     if pConv.is_null() {
         return FALSE as BOOL;

@@ -1,0 +1,16 @@
+# cabblock — no MSZIP block that cabinet.dll writes is larger than Windows accepts.
+#   ./vibeos-cli smoke --arch {arch} --payload cabblock
+name: cabblock
+description: "cabinet.dll packs data that cannot be compressed in blocks Windows accepts"
+
+build_hint: "tools/payloads/cabblock/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/cabblock/cabblock-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/cabblock.exe
+
+test:
+  launch_marker: "[CABBLOCK] done"
+  pass_marker: "[CABBLOCK] done VERDICT=PASS"
+  launch_drain_secs: 300

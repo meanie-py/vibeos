@@ -6595,6 +6595,21 @@ pub type LPEXTLOGPEN = *mut tagEXTLOGPEN;
 pub type NPEXTLOGPEN = *mut tagEXTLOGPEN;
 #[derive(Copy, Clone)]
 #[repr(C)]
+pub struct tagEXTLOGPEN32 {
+    pub elpPenStyle: DWORD,
+    pub elpWidth: DWORD,
+    pub elpBrushStyle: UINT,
+    pub elpColor: COLORREF,
+    pub elpHatch: ULONG,
+    pub elpNumEntries: DWORD,
+    pub elpStyleEntry: [DWORD; 1usize],
+}
+pub type EXTLOGPEN32 = tagEXTLOGPEN32;
+pub type PEXTLOGPEN32 = *mut tagEXTLOGPEN32;
+pub type LPEXTLOGPEN32 = *mut tagEXTLOGPEN32;
+pub type NPEXTLOGPEN32 = *mut tagEXTLOGPEN32;
+#[derive(Copy, Clone)]
+#[repr(C)]
 pub struct tagEMREXTCREATEPEN {
     pub emr: EMR,
     pub ihPen: DWORD,
@@ -6602,7 +6617,7 @@ pub struct tagEMREXTCREATEPEN {
     pub cbBmi: DWORD,
     pub offBits: DWORD,
     pub cbBits: DWORD,
-    pub elp: EXTLOGPEN,
+    pub elp: EXTLOGPEN32,
 }
 pub type EMREXTCREATEPEN = tagEMREXTCREATEPEN;
 pub type PEMREXTCREATEPEN = *mut tagEMREXTCREATEPEN;

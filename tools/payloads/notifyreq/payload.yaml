@@ -1,0 +1,22 @@
+# notifyreq: the control codes of the WMI device, each with a buffer of the right size and one that
+# is too small, and notification requests that wait at the WMI device and at the mount manager until
+# they are cancelled or their handle is closed.
+#   tools/payloads/notifyreq/build.sh
+#   VIBEOS_PAYLOAD=notifyreq ./vibeos-cli build --arch amd64
+#   VIBEOS_QEMU_SMP=2 ./vibeos-cli smoke --arch amd64 --payload notifyreq
+name: notifyreq
+description: WMI control codes, and waiting requests at WMI and the mount manager
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/notifyreq/build.sh"
+
+binaries:
+  - src: tools/payloads/notifyreq/notifyreq-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/notifyreq.exe
+
+test:
+  quiet: true
+  launch_marker: "[NOTIFYREQ] done"
+  pass_marker: "[NOTIFYREQ] done VERDICT=PASS"
+  launch_drain_secs: 600

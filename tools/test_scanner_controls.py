@@ -4640,6 +4640,11 @@ UNCOVERED: dict[str, str] = {
         "unpacked PARTITION_SECTOR and must not flag a packed one or a struct outside a "
         "pshpack region."
     ),
+    "scan_generator_inputs": (
+        "covered in tools/vibeos-lint/src/rules/generator_inputs.rs on a temporary tree: it must "
+        "flag a NINJA_RULE whose C file is gone or that no CMake file compiles, and a named path "
+        "that does not exist, and not win32k-sys's flags_probe.c form."
+    ),
     "scan_typedef_align": (
         "covered in tools/vibeos-lint/src/rules/typedef_align.rs, header against island: it must "
         "flag a type that lost `typedef __ALIGNED(16) struct _W` in each spelling, and not one "
