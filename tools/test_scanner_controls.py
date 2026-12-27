@@ -3307,6 +3307,19 @@ CONTROLS: list[Control] = [
         },
     ),
     Control(
+        # Libraries built by Rust 1.92 stayed in trees that had moved to 1.100 (2026-12-27).
+        name="cargo_rule_toolchain_dep",
+        script="tools/vibeos-lint/src/rules/cargo_rule_toolchain_dep.rs",
+        bad={
+            "sdk/lib/x/CMakeLists.txt": "add_custom_command(OUTPUT ${X_LIB}\n"
+            "    COMMAND cargo build -p x-rust\n    DEPENDS ${X_SRCS})\n"
+        },
+        good={
+            "sdk/lib/x/CMakeLists.txt": "add_custom_command(OUTPUT ${X_LIB}\n"
+            "    COMMAND cargo build -p x-rust\n    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${X_SRCS})\n"
+        },
+    ),
+    Control(
         # windowscodecs' DllGetClassObject bound to ole32's import thunk (2026-12-05).
         name="cell_body_before_imports",
         script="tools/vibeos-lint/src/rules/cell_body_before_imports.rs",
@@ -4361,6 +4374,27 @@ UNCOVERED: dict[str, str] = {
         "tools/vibeos-lint/src/rules/vendor_patch_fresh.rs: an edit inside a patched region "
         "and a header naming a directory that moved must be flagged; a tree still carrying "
         "its patch must not."
+    ),
+    "scan_asm_memory_order": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/asm_memory_order.rs: each listed instruction with nomem, "
+        "readonly or pure must be flagged, also behind a label, a macro's register or a second "
+        "options(); without one of them, and for a plain read, it must not."
+    ),
+    "scan_smp_blocks": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/smp_blocks.rs: a CONFIG_SMP block without a cfg in the "
+        "Rust, in one of several definitions, behind a forwarder or outside any function must "
+        "be flagged; a translated one, a declaration and an ASSERT must not."
+    ),
+    "scan_rc_language": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/rc_language.rs: a misspelt, hyphenated or undefined "
+        "LANGUAGE_ name in an #if must be flagged; a defined one, a LANGUAGE statement and a "
+        "comment must not."
     ),
     "scan_interlocked_plain_store": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "

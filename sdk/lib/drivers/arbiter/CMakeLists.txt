@@ -33,7 +33,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${ARBITER_RUST_TARGET_DIR}/${ARBITER_RUST_TARGET}/release/libarbiter_rust.a
         ${ARBITER_RUST_LIB}
-    DEPENDS ${ARBITER_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${ARBITER_RUST_SRCS}
             ${ARBITER_RUST_WORKSPACE_DIR}/arbiter-rust/Cargo.toml
     WORKING_DIRECTORY ${ARBITER_RUST_WORKSPACE_DIR}
     COMMENT "Building arbiter-rust (${ARBITER_RUST_TARGET})"
