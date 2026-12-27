@@ -618,8 +618,8 @@ stream = "reactos"
 change = "aef513f924a967f676dff4e312201b134fb89197"
 date = "2026-12-23"
 subject = "[RTL] Fix ntdll:RtlLocale crash on vista exports"
-status = "pending"
-why = "Windows 11 checks a NULL lcid before the name and answers C00000F0 (20261226-220239-IISgzu); ours: rtl-sync locale.rs:810"
+status = "declined"
+why = "nothing to port: ours already answers C00000F0 for a NULL lcid before it looks at the name, as Windows 11 does"
 
 [[change]]
 stream = "reactos"
