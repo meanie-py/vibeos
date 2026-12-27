@@ -167,9 +167,10 @@ Every class below is already **0-NEW-gated** by `vibeos-cli check`; the *stock* 
 
 ## Phase 1 — after the remainder (decided 2026-12-11)
 
-**Before Phase 1: the Rust 1.100 bump.** **Owner:** none. **Plan:** [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md).
-**Next:** its §3a items, which need only 1.92 (the diagnostics check landed in `966c8ac7b33`).
-**Done when:** `rust-toolchain.toml` pins 1.100 and the gate is green.
+**Before Phase 1: the Rust 1.100 bump. Done 2026-12-27 (batch 536, `7df5166886d`).** `rust-toolchain.toml`
+pins 1.100.1, and everything is built with it. Both gates were green (`20261227-022402-MHRmSV`,
+`20261227-031739-VZQ3Jh`), and so were the installs (`20261227-033847-rI2JvV`, `20261227-034759-lUnHPe`).
+32-bit user mode uses SSE2 (cut step 7, `162822783b0`). **Plan:** [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md).
 
 **Order (user, 2026-12-11).** Everything above Phase 1 finishes first: the i386 kernel
 retirement (§9; owner `research`, user 2026-12-20; done: the kernel was deleted on 2026-12-24,
@@ -446,6 +447,37 @@ that, these items in this order (item 9 was added 2026-12-18):
     `mspl_problems`) refuses MS-PL code that `vendor.yaml` does not list.
     **Owner:** none. **Plan:** this item. **Next:** a replacement for any one of the five.
     **Done when:** no MS-PL tree or translation of one is in the tree.
+
+11. **Code with a licence that doesn't fit, or none (decided 2026-12-26).**
+    - `sdk/lib/rust/win32k-rust/src/drawing.rs` carries a third-party licence with a no-sale clause, and is to be
+      replaced. **Owner:** control-plane. The test and a table of Windows 11's results: upstream-sync. The new
+      file is written by a fresh agent with no history, from a folder holding only the interface, that table and
+      published sources. The table and its host test exist, and that agent started on 2026-12-26.
+    - Code with no licence grant: Rust that is already translated stays where a compatible interface needs it
+      (the user named ucrt, which has difftests), since another rewrite would only give Rust again; a vendored
+      library without a grant is to be replaced. control-plane's reading, not the user's words: ucrt and the
+      portcls file stay, UniATA goes on the replacement list, and the old code stays until its replacement works.
+    - Five shared headers have no licence grant and are used beyond the storage drivers: `ddk/ata.h` (storage
+      IDE and port drivers, freeldr), `ddk/acpiioct.h` (audio, USB xHCI and hub3, PCI, ACPI, an apitest),
+      `ddk/wmilib.h` (wmilib, USB hub, storage IDE), `psdk/wmistr.h` (storage class drivers, WDF, the kernel's
+      WMI and `ex/sysinfo.c`) and `ddk/wmidata.h` (storage class drivers, dmilib, the kernel's WMI and
+      `ex/sysinfo.c`, i8042prt). **Owner:** none.
+    **Owner:** none, apart from those named. **Next:** connect the new `drawing.rs` in place of the old one
+    (upstream-sync).
+12. **Replace UniATA with the pciide/pciidex/atapi stack (control-plane, 2026-12-26).** The stack is in the tree
+    and built as Rust, behind `build --ata-stack`. Its licences fit: the pciidex core and pciide are
+    GPL-2.0, like vibeos; six chipset files are BSD-2-Clause and need their notices kept. It drives AHCI
+    itself, with hotplug. Chips without code of their own use the generic driver, which is enough for
+    the machines we target; legacy ISA IDE went with the native i386 kernel. In order:
+    1. Copyright notices in the stack's Rust, as part of the notices run: `tools/rust-notices.tsv` lists
+       every translated C file of it, the BSD ones included.
+    2. `txtsetup.sif` for the new stack (setup loads only UniATA today), then an install from CD on it: IDE
+       and AHCI, amd64, then arm64.
+    3. A gate lane on the new stack, so it doesn't go stale (the last recorded boot is from 2026-10-09).
+    4. A list of tested chips for DMA, like UniATA's, before it runs on a real machine.
+    5. Then the default, with the HighPoint entries in `hivesys.inf` and `hdc.inf`. UniATA goes only after
+       the stack has been the default for a while.
+    **Owner:** none yet. **Plan:** this item. **Next:** step 1. **Done when:** UniATA is out of the tree.
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), MSVC tail (§11), and the rest of the final bosses (§12). Dropped 2026-12-12:
@@ -866,7 +898,7 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
 | 10d | **Real NIC** (replace virtio-net; interrupt-driven miniport → netstack). First target: the Pi 4's GENET (BCM2711). Next: the Pi 5's Cadence GEM (behind RP1) and the OptiPlex's Intel I217-LM (e1000e class; `e1000` covers only 8254x) | [`../engineering/archive/real-nic-networking-quest.md`](../engineering/archive/real-nic-networking-quest.md) | M–L | **Pi 4 GENET works** (2026-10-05: DHCP, ping, TCP on the LAN; polled). **Pi 5 GEM works** (2026-10-08: the HAL synthesizes `VIBEOS\RP1GEM` because the firmware's ACPI omits it; netstack's `gem.rs`, polled; 1 Gb/s link, DHCP, ping, 1 MiB TCP echo intact at 60 KiB/s, the same as GENET). Its MAC is the board's own, from the VideoCore mailbox. **GEM interrupt-driven** (2026-10-08): RP1 signals legacy INTA under this UEFI, so enabling `MSIX_CFG(6)` puts the GEM on INTID 261 beside the xHCIs; ping RTT 0.29 ms (polled GENET: 4.7 ms), 300/300; TCP echo 3.7-6.2 MB/s, 8 MiB intact (polled: 60 KiB/s). **GENET interrupt-driven** (2026-10-09): RX-done on INTRL2_0, masked in the ISR and unmasked after the worker's pass (as Linux does around NAPI); ping RTT 0.56 ms, 300/300 (polled: 4.7-9.9 ms); 1 MiB TCP echo intact at 1.6 MB/s (polled: 60 KiB/s). An 8 MiB echo stalls on both, polled and interrupt (bug registry). **QEMU NICs interrupt-driven everywhere** (2026-10-09): virtio-net's INTx on arm64 too (GIC INTID from the board's GPEX routing; was x86-only), and e1000 (QEMU's default x86 NIC, so every x86 smoke) on its INTx. **I217 works** (2026-10-11, `7cbdc9b4e80`; interrupt-driven 2026-10-13, `66fcaafffcf`). Next: bulk throughput (daily-driver rung D4) |
 | 10e | **Verified network boot in freeldr** — freeldr fetches the kernel/ramdisk itself over HTTP through UEFI's HTTP/TCP protocols, and **refuses to boot any payload whose SHA-256 does not match** a signed/pinned manifest (treat it as prod: a netboot that trusts whatever answers on the LAN is a remote-code-execution path). Motivation: on the Pi 4 the 140 MB ramdisk costs ~17 min per kernel iteration, and the network is not the limit (iPXE pulls it in 19 s): it is writing it to and reading it from the SD card through the firmware (`docs/engineering/pi4-bench.md`). Fetching into RAM skips the card entirely. Interim: iPXE `sanboot` of the boot image | — | M | proposed 2026-09-26 |
 | 10f | **Maybe: bring legacy BIOS boot back (loader only)** for i386 and amd64. The BIOS prune (`85102c111a3`..`5ca4d482d32`, 2026-05-29) assumed BIOS no longer mattered. That holds for amd64 PCs from about 2012 on, but almost every real 32-bit PC is BIOS-only, so without it i386 boots on no physical hardware; SeaBIOS is also the default in plain QEMU and Proxmox, and on coreboot/Libreboot machines such as the owner's OptiPlex 9020 (a candidate x64 bench: COM1, NVMe boot through SeaBIOS). **Scope: the loader, not the emulator.** The PC-AT machine layer survives in `freeldr-rust` (`machpc`, `pcmem`, `pcdisk`, `pcvesa`, `pchw`, `pxe`); restore the real-mode entry (`arch/realmode/*`) and `pcat.cmake` from git, wire `freeldr.sys` into the cargo-driven loader link (`ab763550984`), and repair four months of drift in the BIOS-only paths. The loader hands the kernel a VESA framebuffer like UEFI's GOP one, so fast486, HAL x86bios and videoprt INT10 stay retired. **Add a SeaBIOS smoke cell for i386 and amd64**, or it rots again. Quick experiment first: OpenCore's OpenDuet (UEFI loaded from disk by a legacy BIOS) runs today's `uefildr.efi` with no OS change. | — | M | **amd64 half LANDED 2026-10-05** (`75286adca6a`: freeldr.sys back, all-Rust, gated as `smoke:amd64-bios`; `31eb1adf63d` really-SeaBIOS). The i386 half is not pursued and is moot once the native i386 kernel is removed. |
-| 10g | **RDP server for headless boards** (Pi 4, Pi 5, Graviton): serve the desktop to `mstsc` with **IronRDP** as the protocol engine. Tier 0 is a memory-backed display for boards with no GOP; tier 1 a service that shadows the console (capture, bitmap encode, `SendInput`, a SAS path for Ctrl+Alt+Del). First step: Rust `std` (tokio) in guest user mode, which `ironrdp-server` needs; the sans-IO crates plus schannel are the fallback. Multi-session Terminal Services is a separate, later tier | [`../engineering/rdp-server-design.md`](../engineering/rdp-server-design.md) | L | proposed 2026-10-08 |
+| 10g | **RDP server for headless boards** (Pi 4, Pi 5, Graviton): serve the desktop to `mstsc` with **IronRDP** as the protocol engine. Tier 0 is a memory-backed display for boards with no GOP; tier 1 a service that shadows the console (capture, bitmap encode, `SendInput`, a SAS path for Ctrl+Alt+Del). First step: Rust `std` (tokio) in guest user mode, which `ironrdp-server` needs; the sans-IO crates plus schannel are the fallback. Multi-session Terminal Services is a separate, later tier | [`../engineering/rdp-server-design.md`](../engineering/rdp-server-design.md) | L | proposed 2026-10-08; tier 0 done (sysfb's headless frame) |
 | 10h | **sysfb as a PnP display driver**: bind the PCI display controller (BasicDisplay's lowest-rank class match), claim it only if the firmware framebuffer lies in its BARs, allocate `\Device\VideoN`, STOP/REMOVE hand-off so a vendor GPU driver can take over, refuse S3/S4 while active; a root-enumerated instance keeps ramfb/DT/headless working. Small fixes first: colour bits from the pixel masks, honour `FrameBufferOffset`. | [`../engineering/sysfb-pnp-design.md`](../engineering/sysfb-pnp-design.md) | M | steps 0-4 done 2026-11-08 (`0c70d79db74`); step 5 done on the Pi 5 and the OptiPlex 2026-12-13; the Pi 4 is owed |
 
 **Owners and next steps (2026-12-20).** 10c and 10f are closed.
@@ -887,8 +919,9 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
 - **10e.** **Owner:** none. **Plan:** this entry. **Next:** fetch one file over UEFI HTTP in freeldr and
   check its hash (no code yet). **Done when:** freeldr boots a board from the network and refuses a
   payload with a wrong hash.
-- **10g.** **Owner:** none. **Plan:** [`rdp-server-design.md`](../engineering/rdp-server-design.md).
-  **Next:** a Rust `std` hello in the guest. **Done when:** `mstsc` shows and drives the console of
+- **10g.** **Owner:** none. Comes after the work replacing outside C libraries. **Plan:**
+  [`rdp-server-design.md`](../engineering/rdp-server-design.md). Rust `std` in the guest is approved (2026-12-25).
+  **Next:** a Rust `std` hello and a tokio echo in the guest. **Done when:** `mstsc` shows and drives the console of
   a headless board.
 - **10h.** **Owner:** none. **Plan:** [`sysfb-pnp-design.md`](../engineering/sysfb-pnp-design.md). **Next:**
   step 5 on the Pi 4. **Done when:** sysfbprobe passes on all three boards.
@@ -1086,6 +1119,26 @@ real Pi.)
 
 Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapFontFileFD`,
 `IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
+
+### SMP blocks and page-table bits: reading of 2026-12-26
+
+A reading of every `CONFIG_SMP` block in the ntoskrnl and hal C against the Rust (all 70 are there, apart
+from those below), and of the 64-bit page-table helpers. Nothing was run.
+- `KeSetSystemAffinityThread` picks the ideal processor with `KeFindNextRightSetAffinity`, where the C uses
+  `KiFindIdealProcessor`, with no comment saying why. Today's callers pass one-bit masks, so nothing differs yet.
+  **Owner (proposed):** smp-bringup.
+- A boot driver marked for uniprocessor systems is not refused on the MP kernel: the C stops with
+  `UP_DRIVER_ON_MP_SYSTEM`, the Rust has the check only as a comment and `MmVerifyImageIsOkForMpUse` is not
+  defined. **Owner (proposed):** smp-bringup.
+- `KeMaximumProcessors` is 32, the C's is 64, so an amd64 machine with more than 32 CPUs uses 32.
+- The boot options `NUMPROC`, `BOOTPROC` and `MAXPROC` are not read.
+- Suspected, arm64: the HAL doesn't check that the kernel and the HAL are both UP or both MP, and thawing the
+  other CPUs after a freeze doesn't wait for them to run again (amd64 waits). **Owner (proposed):** smp-bringup.
+- `MiIsUserPde` on 64-bit takes an upper bound one level too high, and `MAXIMUM_PAGEFILE_SIZE` is one page
+  smaller than the C's. **Owner (proposed):** research.
+- Helper variants nobody calls (the x86/amd64 cache-attribute shims, arm64's second dirty test, `MMPTE::write`
+  without an arm64 arm) are removed by whoever next works in their file.
+- On purpose, stays: amd64 `PTE_WRITECOPY` carries NX, as on Windows; the C's has no NX.
 
 ### Owed work (moved from closed docs)
 - [ ] **acpica-sys bindings are older than the vendored ACPICA** *(filed 2026-12-26)*. The bindings in
@@ -1435,6 +1488,10 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 - [ ] RDP NLA/CredSSP "owed, not skipped" — source docs/engineering/rdp-server-design.md:82 — roadmap row 10g exists but no NLA tracking
   **Owner:** none. **Plan:** [`rdp-server-design.md`](../engineering/rdp-server-design.md).
   **Next:** after tier 1 works with TLS. **Done when:** `mstsc` connects with NLA required.
+- [ ] The `mstsc` client is built without CredSSP (`WITH_CREDSSP` is never defined, `vendor/rdesktop/iso.c`), so it
+  can't connect to a server that requires NLA, and no test connects it to any server.
+  **Owner:** none. **Next:** a test that connects `mstsc` to an RDP server. **Done when:** it connects to a
+  server that requires NLA.
 - [ ] Latent `KDDEBUG` compile break in kdcom-serial-rust / kdgdb-rust; sweep for C constants mistranslated as `extern static` (maybe a lint rule) — source docs/engineering/stable-toolchain-plan.md:112-131 — no KDDEBUG hit in roadmap/lanes
   Still latent 2026-12-20.
   **Owner:** none. **Plan:** [`stable-toolchain-plan.md`](../engineering/stable-toolchain-plan.md).
@@ -2598,10 +2655,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     check whether the arm64 run gets a formatted `C:` at all.
   - `setuplib.probe`: "system set" where the C says "system none".
   - `wintrust.probe`: a link with an unknown tag decodes; in the C it fails with 234.
-  *arm64 half still open:* `mediabtns.middle`, `.balance`, `.ceiling`, `.silence` (fixed by 8cf0df183c2)
-  and `d3d9.device-invalid` (fixed by 8ed9336fccb) pass on amd64 (63330374310, `20261226-004847-e3q4FW`)
-  and have not been run again on arm64.
-  **Owner:** none, except those: upstream-sync, for the arm64 run. **Plan:** this entry.
+  `mediabtns.*` and `d3d9.device-invalid` pass on both arches now: see known-bugs-closed.md.
+  **Owner:** none. **Plan:** this entry.
   **Done when:** each case passes or has an entry with its cause.
 - **Volume Control: the line for played sound has no name (OPEN, 2026-12-26, upstream-sync).** Seen on a live
   desktop with an AC97: Volume Control, CD Audio, Line In and Microphone have their names, the fifth column
