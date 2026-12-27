@@ -1,14 +1,8 @@
 # Pinned Rust toolchain — the DEFAULT (stable) channel used by every cargo build
 # that does NOT set RUSTUP_TOOLCHAIN explicitly. That is the whole driver / user-DLL
 # staticlib fleet (drivers/**, dll/**, win32ss/** — they call plain `cargo build`
-# with a BUILTIN target triple, never build-std).
-#
-# The only exceptions are i386: sdk/cmake/gcc.cmake sets RUSTUP_TOOLCHAIN from
-# `.rust-nightly` (env beats this file) for the i386 kernel-kind cells (crates with an
-# `i686-kernel.json`; i386 user-mode cells stay on this pin) and for the i386 spec-stub
-# core (tools/spec-stubs-core), because both need `-Z build-std` with a soft-float
-# target JSON. amd64 and arm64 never use nightly. The exceptions retire with the
-# i386 kernel (docs/engineering/stable-toolchain-plan.md).
+# with a BUILTIN target triple, never build-std). No build of the OS uses nightly
+# (docs/engineering/stable-toolchain-plan.md).
 #
 # WHY AN EXACT VERSION, NOT "stable": until 2026-07-12 nothing pinned the toolchain
 # at all, so `nightly` floated to whatever rustup last installed and the build was
@@ -18,7 +12,7 @@
 # deliberately, re-running the miscompile tripwires (scan_ud2, scan_captures,
 # verify_sacred_primitives) as AGENTS.md requires.
 [toolchain]
-channel = "1.92.0"
+channel = "1.100.1"
 profile = "minimal"
 # rustfmt: `vibeos-cli fmt` and rustconv's c_body_checks. Declared so a fresh install (or a
 # bump) is complete; until 2026-12 these extras were hand-added to the 1.92 install only.
@@ -26,6 +20,8 @@ components = ["rustfmt"]
 targets = [
     "x86_64-pc-windows-gnu",
     "i686-pc-windows-gnu",
+    # guest programs that use std: with -gnu every panic aborts
+    "i686-pc-windows-gnullvm",
     "aarch64-pc-windows-gnullvm",
     # tools/bench-infra
     "x86_64-pc-windows-gnullvm",

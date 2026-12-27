@@ -35,7 +35,7 @@ int main(int n, char **v) {
         for prefix in ("sdk/include/reactos", "host-tools/bin/sdk/include/reactos"):
             path = root / "build-i386" / prefix
             path.mkdir(parents=True)
-            for header in ("version.h", "buildno.h"):
+            for header in ("version.h", "buildno.h", "revision.h"):
                 (path / header).write_text("fixture")
         cells = []
         for name in ("one", "two"):

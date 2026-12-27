@@ -126,8 +126,7 @@ fn main() {
     // cnt-rust-lib features mirror sdk/lib/crt/libcntpr.cmake: i386 builds
     // WITHOUT `float` (no-SSE pre-boot, no by-value f64 ABI); amd64/arm64 with
     // `float`. build_rust_crate's cnt-rust-lib special case supplies the exact
-    // per-arch RUSTFLAGS (i386 -sse,-sse2 -C no-prepopulate-passes; else
-    // -C no-prepopulate-passes). Same .rust_lib() path ntdll-cargo uses.
+    // RUSTFLAGS (-C no-prepopulate-passes). Same .rust_lib() path ntdll-cargo uses.
     // `freeldr`: the loader's own iswctype (freeldr-rust) is the only one.
     let cnt_feats: &[&str] = if arch == "x86" { &["freeldr"] } else { &["float", "freeldr"] };
 
@@ -135,8 +134,7 @@ fn main() {
         // freeldr-rust body built DIRECTLY by reactos-link (was the cmake
         // custom_command → libfreeldr_rust_uefi.a). .rust_user_target() builds
         // it on the STANDARD target (i686/x86_64-pc-windows-gnu / aarch64-
-        // gnullvm, stable, no build-std) exactly as the custom_command did —
-        // NOT the x86-softfloat kernel json, whose float ABI would diverge.
+        // gnullvm, stable) exactly as the custom_command did.
         .rust_staticlib("freeldr-rust")
         .rust_features(&["uefi", "uefildr-rust-entry"])
         .rust_user_target()
@@ -157,21 +155,13 @@ fn main() {
         // cnt cohabitation twin built directly (was reused cmake libcntpr_rust.a).
         .rust_lib("cnt-rust-lib", cnt_feats, true)
         // cport-rust (NS16550 serial) built directly (was reused cmake
-        // libcport_rust.a). Default features, all arches; build_rust_crate keys
-        // the i386 -sse,-sse2 (cmake got it from .cargo/config.toml).
+        // libcport_rust.a). Default features, all arches.
         .rust_lib("cport-rust", &[], true)
         .static_libs(&libs)
-        .c_shims(&[
-            "boot/freeldr/freeldr/lib/cmlib_loader_stubs.c",
-        ]);
-    // i386 freeldr runs in protected mode before CR4.OSFXSR — no SSE. Build
-    // freeldr-rust with -sse,-sse2 (the retired custom_command's i386 RUSTFLAGS;
-    // amd64/arm64 ran with empty RUSTFLAGS → SSE on, as in long mode).
+        .c_shims(&["boot/freeldr/freeldr/lib/cmlib_loader_stubs.c"]);
     if arch == "x86" {
-        linker = linker.rust_build_rustflags("-C target-feature=-sse,-sse2");
         // hal-rust minihal variant (i386-only) built directly (was reused cmake
-        // libhal_rust_mini.a). Default features + `minihal`; build_rust_crate
-        // keys the i386 -sse,-sse2 (cmake's HAL_RUST_EXTRA_ENV). The systimer.S
+        // libhal_rust_mini.a). Default features + `minihal`. The systimer.S
         // asm half (libmini_hal.a) is still reused via static_libs above.
         linker = linker.rust_lib("hal-rust", &["minihal"], true);
     }

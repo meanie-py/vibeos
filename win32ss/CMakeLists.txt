@@ -235,7 +235,7 @@ add_dependencies(win32k_bindgen_flags bugcodes xdk asm)
 
 # ── win32k.sys: cargo-driven link ──────────────────────────────────────
 # The Rust body (win32k-kernel-rust → libwin32k_kernel_rust.a) is built by
-# the reactos-link engine with the user hardfloat target + i386 -sse,-sse2
+# the reactos-link engine with the user hardfloat target
 # (.rust_user_target() — the same proven config the old rust_win32k
 # custom_command used), NOT the softfloat kernel json. Replaces
 # add_library(win32k MODULE) + set_module_type(kernelmodedriver) +

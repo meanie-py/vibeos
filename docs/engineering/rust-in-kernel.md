@@ -195,19 +195,15 @@ fix) [ntoskrnl/ntkrnlmp]; **kernelmodedriver** = `native-pefixup
 `aarch64-pc-windows-gnullvm` — the BUILTIN triples on pinned **stable**, precompiled std,
 **no `-Z build-std`**, plus `RUSTFLAGS=-C force-frame-pointers=yes` (and amd64-only
 `-C link-self-contained=no`). **i386 user-mode kinds** (win32dll / win32exe) →
-`i686-pc-windows-gnu` on stable the same way, plus `-C target-feature=-sse,-sse2`
+`i686-pc-windows-gnu` on stable the same way, with its default SSE2
 (reactos-link stubs rsbegin.o's EH-frame registration and clears large-address-aware).
-**i386 kernel kinds** are gone: the native i386 kernel was deleted in `cf86ca76914`
-(2026-12-24), and no crate has an `i686-kernel.json` any more. The `gcc.cmake` arm and
-`cargo-cell-args.sh` branch for them (`<crate>/i686-kernel.json` + pinned nightly +
-`-Z build-std`) are still in the tree but match no cell. The `<stem>` (cargo's
+**i386 kernel kinds** are gone with the native i386 kernel (`cf86ca76914`), and so are the
+`i686-kernel.json` target and its nightly `-Z build-std`. The `<stem>` (cargo's
 `target/<stem>/` subdir) is the target triple.
 
 win32k.sys (the largest module after ntoskrnl) is the kernelmodedriver
 template: `ModuleKind::KernelDll` already equals the kernelmodedriver link-flag
-set; the Rust body (`win32k-kernel-rust`) builds with `.rust_user_target()` +
-i386 `.rust_build_rustflags("-C target-feature=-sse,-sse2")` (the proven cmake
-custom_command config, NOT the softfloat kernel json); the 21-file C residue
+set; the Rust body (`win32k-kernel-rust`) builds with `.rust_user_target()`; the 21-file C residue
 (+ i386 dib/floatobj asm) stays cmake-compiled as `add_library(win32k_residue
 STATIC)` and is reused via `static_libs` placed FIRST in the group, preserving
 the C-before-Rust cohab first-match order the old objects-then-archives link
@@ -267,8 +263,6 @@ kerneldll base. **No spec2def** (drivers have no exports). Recipe:
 `add_cargo_module(<t> <t>-cargo <t>.sys KIND kerneldll BODY_CRATE <t>-rust
 DESTINATION reactos/system32/drivers [EXTRA_DEPENDS …] [NO_CD])`. The version
 `.rc` is dropped; `add_registry_inf(…)` stays in cmake (independent of the link).
-Softfloat `i686-kernel.json` is correct for kernel drivers (no float crosses the
-ntoskrnl FFI boundary — contrast user-mode DLLs which need the standard target).
 
 Driver FFI playbook (per-arch export resolution is the gauntlet — verify against
 the real binary):
@@ -357,21 +351,11 @@ staticlib) that every consumer links via `extern crate`:
 
 Builders on `Linker` (`reactos-link/src/lib.rs`) that the cutovers added/use:
 
-- **`rust_user_target()`** — force the `rust_staticlib` main body onto the
-  STANDARD user target (`i686`/`x86_64-pc-windows-gnu`, `aarch64-gnullvm`, stable,
-  no build-std) even for a kernel-ish module. NEEDED for the freeldr loaders: the
-  *link* uses the kernel json (x86-softfloat ABI) but the body must build
-  standard-target like cmake did, or the float ABI diverges. (Phase-2 user-mode
-  cargo builds must also use the standard target, never the softfloat kernel json.)
-- **`rust_build_rustflags(s)`** — RUSTFLAGS for the main-body build. **i386
-  `-C target-feature=-sse,-sse2` must be stated EXPLICITLY**: `build_rust_crate`'s
-  `kernel=false` path runs from the build dir (cwd ≠ workspace), so the workspace
-  `.cargo/config.toml [target.i686-pc-windows-gnu]` `-sse,-sse2` is NOT discovered.
-  Any standard-target i386 leaf (cnt-rust-lib, cport-rust, hal-mini) must re-state
-  it. (rustflags discipline across agents: kernel-target crates go in
-  ntoskrnl-cargo's `crt_rustflags` match in the `kernel=true` branch; user-target
-  crates in the `rustflags`/cnt else-if of the `kernel=false` branch — different
-  branches auto-merge.)
+- **`rust_user_target()`** — build the `rust_staticlib` main body as user-mode code, even for a
+  kernel-ish module such as the freeldr loaders. Every body is on the arch's builtin triple.
+- **`rust_build_rustflags(s)`** — extra RUSTFLAGS for the main-body build. The body builds from the
+  build dir (cwd ≠ workspace), so the workspace `.cargo/config.toml` is NOT discovered: state here
+  whatever a body needs.
 - **`rust_watch(&[dirs])`** — emits `rerun-if-changed` for each built crate's src
   dir + Cargo.toml, including PATH-DEPS in other workspace crates. Closes the
   stale-`.a` class (cargo would otherwise skip rebuilding the body and link a
@@ -676,7 +660,7 @@ For a driver built as its own `.sys` (vs a `.c`-in-DLL swap), the lightweight me
 
 - New crate `<drv>-rust/`, `crate-type = ["staticlib"]`. Dep `ntkrnl-sys` (or `win32k-sys` for a GDI display driver — and *only* win32k-sys; a second direct ntkrnl-sys path builds it twice → E0432). Own `#[panic_handler]`, forwarding to `panic_common`, which brings `rust_eh_personality` (never define one: `scan_own_eh_personality`). Add to workspace `members`; no `extern crate` in the umbrella needed.
 - Cohab CMake mirrors `arm64input/CMakeLists.txt`: cargo-build custom command → copy `.a`; `add_library(<drv> MODULE rust_cohab_stub.c)`; comment `.c` sources `# replaced by Rust`; `target_link_libraries`. `rust_cohab_stub.c` is a one-liner `typedef int <drv>_cohab_placeholder;` (a MODULE needs ≥1 source). Keep the `.c` on disk.
-- **Per-arch `RUST_TARGET`** — select per-arch like `hal/halx86/CMakeLists.txt` (i386 `+ -C target-feature=-sse,-sse2`); don't arch-gate the crate.
+- **Per-arch `RUST_TARGET`** — select per-arch like `hal/halx86/CMakeLists.txt`; don't arch-gate the crate.
 
 ### Compile-clean ≠ complete — verify export & runtime coverage
 

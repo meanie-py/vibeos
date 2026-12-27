@@ -150,10 +150,9 @@ about 40 s). The arches the gate boots, and that a push stamp needs, are listed 
   every retry (fixing one recovered five of six CDefView bodies at $0).
 - **Do the work yourself:** save, run, commit and install things rather than asking the user to.
 - **Rust is on pinned stable.** No `#![feature(...)]`, and no `RUSTC_BOOTSTRAP=1` in a
-  CMakeLists (it silently unlocks nightly); `scan_nightly_surface` gates both. The only nightly
-  users (`.rust-nightly`) are the i386 kernel-kind cells (crates with an `i686-kernel.json`), which
-  retire with the i386 kernel, and the i386 spec stubs (`tools/spec-stubs-core`), which go once i386
-  user mode may assume SSE2.
+  CMakeLists (it silently unlocks nightly); `scan_nightly_surface` gates both, and a
+  `-sse` target feature: 32-bit user mode uses the builtin i686 triple with its SSE2, and rustc 1.100
+  refuses to turn it off. No OS build uses nightly.
 - Miri (`.rust-miri`; `check-tooling` runs it under both aliasing models) and Kani
   (`VIBEOS_KANI=1`) are host-check toolchains only: keep them out of OS builds.
 - **Translate a C debug macro as `macro_rules!`, never a no-op `fn`**: an out-of-line no-op is

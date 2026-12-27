@@ -43,8 +43,8 @@ pub fn enabled(shards: usize, emit_ir: bool) -> bool {
     shards != 0 && !emit_ir
 }
 
-/// The exact compiler a pin file names: the `channel` of rust-toolchain.toml, or the one line
-/// of `.rust-nightly`. It is all of either file that reaches a body, so it alone is in the
+/// The exact compiler a pin file names: the `channel` of rust-toolchain.toml, or a bare
+/// name. It is all of the file that reaches a body, so it alone is in the
 /// storage key: keyed on the file's bytes, a comment and some host targets renamed every
 /// folder and left each lane a second full generation (2026-12-20).
 ///
@@ -295,13 +295,14 @@ mod tests {
         // A lane whose trim is from before this form also trims trees that write it. It judges
         // only a pin in brackets (the file's bytes), and leaves any other to the idle rule.
         let recorded = configuration(b"x|y", "1.92.0", &["-C a|b"]);
-        assert_eq!(recorded.splitn(3, '|').nth(1), Some("\"1.92.0\""), "{recorded}");
-        // The tree's own two pins, which must differ: a nightly cell never shares a folder.
+        assert_eq!(
+            recorded.splitn(3, '|').nth(1),
+            Some("\"1.92.0\""),
+            "{recorded}"
+        );
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
-        let pin = |file: &str| fs::read_to_string(root.join(file)).unwrap();
-        let (stable, nightly) = (pin("rust-toolchain.toml"), pin(".rust-nightly"));
-        assert!(compiler(&stable).is_some_and(|c| !c.starts_with("nightly")));
-        assert!(compiler(&nightly).is_some_and(|c| c.starts_with("nightly-")));
+        let pin = fs::read_to_string(root.join("rust-toolchain.toml")).unwrap();
+        assert!(compiler(&pin).is_some_and(|c| !c.starts_with("nightly")));
     }
 
     struct TestDirectory(PathBuf);

@@ -1,8 +1,7 @@
 # kernel32-rust — Rust translation of dll/win32/kernel32 (the Win32 base API DLL).
 # staticlib → libkernel32_rust.a, cohab-linked into the cmake-built kernel32.dll with the
 # translated .c files commented out (per-file flip, like ntdll-rust). User-mode DLL:
-# builds for the STANDARD per-arch targets (i686/x86_64 gnu, aarch64 gnullvm) with
-# i386 -sse,-sse2 (the user-mode no-SSE rule — SSE leaking into user-mode ntdll/kernel32
+# builds for the STANDARD per-arch targets (i686/x86_64 gnu, aarch64 gnullvm) (the user-mode no-SSE rule — SSE leaking into user-mode ntdll/kernel32
 # caused the i386 taskbar deadlock). Imports resolve to ntdll.dll at runtime; the FFI
 # decls come from ntdll-sys (Nt*/Rtl*/Ldr*/Csr* + BASE_* csr message types).
 #
