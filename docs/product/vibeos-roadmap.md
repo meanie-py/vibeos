@@ -1145,6 +1145,13 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
 - On purpose, stays: amd64 `PTE_WRITECOPY` carries NX, as on Windows; the C's has no NX.
 
 ### Owed work (moved from closed docs)
+- [ ] **Holiday boot logos, Christmas first** *(filed 2026-12-27, approved by the user)*. One table of
+  holidays, each with its dates, where it applies and its picture, so that New Year, Valentine's Day or a
+  local holiday is an entry and a picture later. Christmas is our own logo with a red hat.
+  **Owner:** upstream-sync, after `rpc-own-blocks` and the shapes request. **Plan:**
+  [`boot-holidays-design.md`](../engineering/boot-holidays-design.md). **Next:** the table, the fixed
+  date rule and the switch, with host tests. **Done when:** a boot dated 25 December shows the hat, one on
+  an ordinary day and one with the switch at 0 don't.
 - [ ] **acpica-sys bindings are older than the vendored ACPICA** *(filed 2026-12-26)*. The bindings in
   `acpica-sys/src/bindgen_*.rs` say `ACPI_CA_VERSION` 0x20221020; `vendor/acpica`, which is what gets
   compiled, is 0x20260408, and seven constants differ between the two. None of those constants is used
