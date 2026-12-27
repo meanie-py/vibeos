@@ -127,6 +127,14 @@ pub fn marker(
 fn canonical(repo: &Path) -> PathBuf {
     repo.canonicalize().unwrap_or_else(|_| repo.to_owned())
 }
+/// What this run's processes waited for the artifact store's one lock (`artifact_store::GcLock`):
+/// how often, together and at most. None if the run never asked for it, or never had to wait.
+fn store_lock_waits(dir: &Path) -> Option<Value> {
+    let text = fs::read_to_string(dir.join(crate::artifact_store::WAITS)).ok()?;
+    let ms: Vec<u64> = text.lines().filter_map(|l| l.parse().ok()).collect();
+    let longest = *ms.iter().max()?;
+    Some(json!({"waits":ms.len(),"total_ms":ms.iter().sum::<u64>(),"longest_ms":longest}))
+}
 /// How many uncommitted paths a summary names; the rest are only counted.
 const DIRTY_PATHS: usize = 20;
 /// `commit` (full HEAD SHA), `dirty` (anything uncommitted, untracked files included) and,
@@ -524,6 +532,9 @@ pub fn finalize(a: &Value) -> Result<Value> {
     // without this "the first native-smoke gate" is an inference no artifact can settle.
     if let Some(door) = state.get("door").filter(|d| !d.is_null()) {
         summary["door"] = door.clone();
+    }
+    if let Some(waits) = store_lock_waits(&dir) {
+        summary["store_lock"] = waits;
     }
     pretty(&dir.join("summary.json"), &summary)?;
     if !matches!(text(&state, "verdict", "OK"), "OK" | "WARN") {
@@ -1065,6 +1076,18 @@ mod tree_tests {
         assert_eq!((&s["commit"], &s["dirty"]), (&json!(head), &json!(false)));
         assert_eq!(s["worktree"], json!(t.path().canonicalize().unwrap()));
         assert!(s.get("commit_end").is_none() && s.get("dirty_paths").is_none());
+    }
+    #[test]
+    fn a_summary_says_what_the_run_waited_for_the_store_lock() {
+        let (t, _) = repo();
+        let root = tempfile::tempdir().unwrap();
+        let dir = start(root.path(), t.path());
+        assert!(finish(&dir, Some(t.path())).get("store_lock").is_none(), "it never waited");
+        let dir = start(root.path(), t.path());
+        // The last line is what a killed process may leave.
+        fs::write(dir.join(crate::artifact_store::WAITS), "41\n7\n1200\n\n").unwrap();
+        let s = finish(&dir, Some(t.path()));
+        assert_eq!(s["store_lock"], json!({"waits":3,"total_ms":1248,"longest_ms":1200}));
     }
     #[test]
     fn a_commit_or_edit_during_the_run_is_recorded_as_the_end_state() {
