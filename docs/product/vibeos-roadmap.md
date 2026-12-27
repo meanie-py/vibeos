@@ -4573,6 +4573,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
   continues from there.
 
+- **FrameRgn draws a frame of the wrong width when the DC scales or turns. OPEN, small** (2026-12-26).
+  Without a transform, mirrored, moved, at half size or turned by 90 degrees it matches Windows 11; in 10
+  of 20 measured cases it doesn't (20261226-212509-yI40y5; Windows: 20261226-190849-9ySxhW, copied to
+  `~/vibeos-rust-staging/stub-audit/paintrgn/`). We make the frame first and transform it. At a scale of
+  1.3 Windows' picture fits a frame made afterwards: its height is the exact 1.3, its width is rounded up
+  to whole pixels. The turned cases aren't understood. No known program or apitest row depends on it.
+  **Owner:** none. **Next:** find a rule that fits all 20 cases on the host, then `NtGdiFrameRgn`.
+  **Done when:** `gdiown` checks the frame in all 20 (`painted_regions`, the zeros in its table).
 - **137 apitest subtests that Windows 11 passes fail here (OPEN, 2026-12-26; a list to measure
   against, not one bug).** In eight full amd64 sweeps (531's code, built with `fdc7ae227ad`; the runs are
   in the closed spawn/teardown entry in `known-bugs-closed.md`), 137 subtests that Windows 11 passes in
