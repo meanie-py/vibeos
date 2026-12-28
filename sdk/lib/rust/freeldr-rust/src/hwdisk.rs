@@ -130,7 +130,7 @@ unsafe extern "C" fn DiskOpen(Path: PCHAR, _OpenMode: OPENMODE, FileId: *mut ULO
     let DriveType: CONFIGURATION_TYPE;
     let mut DriveNumber: UCHAR = 0;
     let mut DrivePartition: ULONG = 0;
-    let SectorSize: ULONG;
+    let mut Geometry: GEOMETRY = core::mem::zeroed();
     let mut SectorOffset: ULONGLONG = 0;
     let mut SectorCount: ULONGLONG = 0;
     let mut PartitionTableEntry: PARTITION_TABLE_ENTRY = core::mem::zeroed();
@@ -145,11 +145,23 @@ unsafe extern "C" fn DiskOpen(Path: PCHAR, _OpenMode: OPENMODE, FileId: *mut ULO
     }
 
     DriveType = DiskGetConfigType(DriveNumber);
-    if DriveType == CdromController {
-        SectorSize = 2048;
-    } else {
-        SectorSize = 512;
+    if MachDiskGetDriveGeometry(DriveNumber, &mut Geometry) == 0 {
+        return EIO;
     }
+
+    let IsCd = DriveType == CdromController;
+    let Some(SectorSize) = crate::sector::drive_sector_size(
+        IsCd,
+        Geometry.BytesPerSector,
+        DiskReadBufferSize as usize,
+    ) else {
+        ERR!(
+            "DiskOpen(): drive 0x%x has sectors of %lu bytes\n",
+            DriveNumber as usize,
+            Geometry.BytesPerSector as usize
+        );
+        return EIO;
+    };
 
     if DrivePartition != 0xff && DrivePartition != 0 {
         if DiskGetPartitionEntry(DriveNumber, SectorSize, DrivePartition, &mut PartitionTableEntry) == 0 {
@@ -159,15 +171,6 @@ unsafe extern "C" fn DiskOpen(Path: PCHAR, _OpenMode: OPENMODE, FileId: *mut ULO
         SectorOffset = (PartitionTableEntry.SectorCountBeforePartition) as u64 ;
         SectorCount = (PartitionTableEntry.PartitionSectorCount) as u64 ;
     } else {
-        let mut Geometry: GEOMETRY = core::mem::zeroed();
-        if MachDiskGetDriveGeometry(DriveNumber, &mut Geometry) == 0 {
-            return EINVAL;
-        }
-
-        if SectorSize != Geometry.BytesPerSector {
-            ERR!("SectorSize (%lu) != Geometry.BytesPerSector (%lu), expect problems!\n");
-        }
-
         SectorOffset = 0;
         SectorCount = Geometry.Sectors;
     }
