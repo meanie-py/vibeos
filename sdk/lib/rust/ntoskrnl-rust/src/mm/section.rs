@@ -1310,12 +1310,20 @@ pub unsafe extern "system" fn MmCanFileBeTruncated(
     }
     // A section that the cache is about to let go of is no reason to refuse. That needs none of the locks
     // the caller holds. The limit is only a safeguard, about a second.
-    for _ in 0..100 {
+    for tries in 0..=100 {
         if can_be_truncated(SectionObjectPointer, NewFileSize) != 0 {
             return 1u8;
         }
         if CcRosIsBeingTornDown(SectionObjectPointer) == 0 {
             break;
+        }
+        if tries == 100 {
+            ntkrnl_sys::driver_ddk::DbgPrint(
+                c"[MM] the cache still holds a section of %p after 100 waits: refused as mapped
+".as_ptr(),
+                SectionObjectPointer,
+            );
+            return 0u8;
         }
         KeDelayExecutionThread(0i8, 0u8, &raw mut TINY_TIME);
     }

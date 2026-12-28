@@ -8,6 +8,7 @@
  * Old data behind a short write is counted but doesn't fail the test: the documentation of SetEndOfFile
  * leaves the contents between the old and the new end undefined, and Windows 11 (26300, NTFS) shows it too,
  * 11 times in about 26,600 short rounds, only without a flush. Compare the share between two kernels.
+ * First it asks what a program's own mapping forbids: that must stay refused, as on Windows.
  * Runs on the first FAT volume named USBFAT, else in the TEMP directory. The same program runs on Windows.
  */
 #include <windows.h>
@@ -142,9 +143,75 @@ static DWORD WINAPI writer(LPVOID index)
     return 0;
 }
 
+/* What a program's own mapping forbids. Windows 11's answers (26300, NTFS). */
+enum { SECTION_ONLY, SECTION_AND_VIEW, VIEW_ONLY, UNMAPPED, STATES };
+enum { REPLACE, SHORTER, SAME, LONGER, REMOVE, ACTIONS };
+static const char *const state_name[STATES] = { "section", "section and view", "view", "nothing" };
+static const char *const action_name[ACTIONS] = { "CREATE_ALWAYS", "a shorter end", "the same end", "a longer end",
+                                                  "DeleteFile" };
+static const LONG windows[STATES][ACTIONS] = {
+    { 1224, 1224, 0, 0, 0 }, { 1224, 1224, 0, 0, 0 }, { 1224, 1224, 0, 0, 0 }, { 0, 0, 0, 0, 0 },
+};
+
+static LONG mapped_files(void)
+{
+    static BYTE data[0x4000];
+    WCHAR path[MAX_PATH];
+    LONG bad = 0;
+    DWORD n;
+    wsprintfW(path, L"%sMAPPED.BIN", folder);
+    for (int state = 0; state < STATES; state++)
+        for (int action = 0; action < ACTIONS; action++) {
+            DWORD error = 0, share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+            static const LONG ends[ACTIONS] = { 0, 0x1000, 0x4000, 0x6000, 0 };
+            HANDLE f = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, share, NULL, CREATE_ALWAYS, 0, NULL), g, section;
+            BYTE *view;
+            WriteFile(f, data, sizeof(data), &n, NULL); /* through the cache: it has a section of its own */
+            section = CreateFileMappingW(f, NULL, PAGE_READWRITE, 0, 0, NULL);
+            view = MapViewOfFile(section, FILE_MAP_WRITE, 0, 0, 0);
+            if (f == INVALID_HANDLE_VALUE || !section || !view) {
+                say("mapped: cannot make the file, error %lu", GetLastError());
+                return 1;
+            }
+            view[0] = 1;
+            if (state == SECTION_ONLY || state == UNMAPPED)
+                UnmapViewOfFile(view);
+            if (state == VIEW_ONLY || state == UNMAPPED)
+                CloseHandle(section);
+            CloseHandle(f);
+            if (action == REMOVE)
+                error = DeleteFileW(path) ? 0 : GetLastError();
+            else {
+                g = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, share, NULL,
+                                action == REPLACE ? CREATE_ALWAYS : OPEN_EXISTING, 0, NULL);
+                if (g == INVALID_HANDLE_VALUE)
+                    error = GetLastError();
+                else {
+                    if (action != REPLACE) {
+                        SetFilePointer(g, ends[action], NULL, FILE_BEGIN);
+                        error = SetEndOfFile(g) ? 0 : GetLastError();
+                    }
+                    CloseHandle(g);
+                }
+            }
+            if (state == SECTION_AND_VIEW || state == VIEW_ONLY)
+                UnmapViewOfFile(view);
+            if (state == SECTION_AND_VIEW || state == SECTION_ONLY)
+                CloseHandle(section);
+            DeleteFileW(path);
+            if ((LONG)error != windows[state][action]) {
+                say("mapped: %s, then %s: error %lu, Windows %ld", state_name[state], action_name[action], error,
+                    windows[state][action]);
+                bad++;
+            }
+        }
+    say("mapped: %ld of %d answers differ from Windows", bad, STATES * ACTIONS);
+    return bad;
+}
+
 int main(void)
 {
-    LONG bad = 0;
+    LONG bad = 0, mapped;
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
     if (GetProcAddress(ntdll, "wine_get_version") == NULL)
         debug_print = (void *)GetProcAddress(ntdll, "DbgPrint");
@@ -158,6 +225,7 @@ int main(void)
         }
     }
     say("writing to %ls", folder);
+    mapped = mapped_files();
     for (int phase = 0; phase < 2; phase++) {
         HANDLE thread[THREADS];
         LONG before = rounds;
@@ -181,6 +249,6 @@ int main(void)
     say("%ld overwrites, %ld read back, %ld refused as mapped (1224), %ld other failures, %ld with wrong contents"
         " (%ld of them old data, in %ld short rounds)",
         rounds, checked, refused, bad - refused, wrong, old_data, checked_short);
-    say("done VERDICT=%s", bad || wrong != old_data || !rounds || !checked ? "FAIL" : "PASS");
-    return bad || wrong != old_data;
+    say("done VERDICT=%s", mapped || bad || wrong != old_data || !rounds || !checked ? "FAIL" : "PASS");
+    return mapped || bad || wrong != old_data;
 }

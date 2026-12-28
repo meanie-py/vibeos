@@ -401,16 +401,28 @@ unsafe fn first_dirty_view(shared_cache_map: PROS_SHARED_CACHE_MAP, offset: LONG
     found
 }
 
-/// Writes the dirty views of a cache map that nobody has open any more. Called and left with the master lock
-/// held, and drops it for each write. Each view is tried once: where a write fails, its pages stay dirty and
-/// are written when the segment goes.
+/// Writes the dirty views of a cache map that only its caller has open any more. Called and left with the
+/// master lock held, and drops it for each write. Comes back when nothing is dirty, so that the caller can hide
+/// the map before anybody dirties a view again; when somebody else has the map open, who is then the last one;
+/// or after a pass in which a view couldn't be written. Its pages stay dirty and are written when the segment
+/// goes.
 unsafe fn write_dirty_views(shared_cache_map: PROS_SHARED_CACHE_MAP, old_irql: *mut KIRQL) {
     let file_object = (*shared_cache_map).FileObject;
     // As in MmFlushSegment: without a context there is no file lock.
     let has_lock = !(*file_object).FsContext.is_null();
     let mut offset: LONGLONG = 0;
+    let mut failed = false;
 
-    while !first_dirty_view(shared_cache_map, offset).is_null() {
+    while (*shared_cache_map).OpenCount == 1 {
+        if first_dirty_view(shared_cache_map, offset).is_null() {
+            // The end of a pass. A view before this point may have been dirtied again meanwhile.
+            if offset == 0 || failed {
+                return;
+            }
+            offset = 0;
+            continue;
+        }
+
         KeReleaseQueuedSpinLock(LockQueueMasterLock as _, *old_irql);
         // The file lock first, then a reference on the view: an overwrite holds that lock, and its purge stops
         // at a view in use.
@@ -434,8 +446,11 @@ unsafe fn write_dirty_views(shared_cache_map: PROS_SHARED_CACHE_MAP, old_irql: *
                 VACB_MAPPING_GRANULARITY,
                 &mut iosb
             );
-            if status < 0 && was_marked != 0 {
-                CcRosMarkDirtyVacb(vacb);
+            if status < 0 {
+                failed = true;
+                if was_marked != 0 {
+                    CcRosMarkDirtyVacb(vacb);
+                }
             }
             CcRosVacbDecRefCount(vacb);
         } else {
