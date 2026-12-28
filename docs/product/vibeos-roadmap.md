@@ -2717,7 +2717,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   explained, or ten such runs show none above 1 s.
 - **Routes: what still differs from Windows 11 (OPEN, 2026-12-27, owner rpi-bringup).** Programs can list, add,
   change and delete routes, and the routes steer the traffic (payload `netroute`,
-  `20261227-182350-Ll7NCs`; errors as an administrator and as a user in `userlogon`,
+  `20261227-182350-Ll7NCs`; with two adapters `20261228-015729-pW95Lw`; errors as an administrator and as a user in `userlogon`,
   `20261227-174630-BIdVWY`). What is missing:
   - The table has no loopback and multicast routes, and an adapter's own network can't be deleted (1168).
   - An adapter's own metric is 1 or 2, and `route add` doesn't add it to the metric it is given.
