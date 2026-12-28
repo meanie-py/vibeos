@@ -1,0 +1,156 @@
+/* overwrite — replaces files with CREATE_ALWAYS again and again while the cache still writes the old ones.
+ *
+ * Four threads, a file each, a minute per phase: closed without a flush, then flushed before the close.
+ * Every round writes its own pattern. The file is read back before every tenth overwrite, by which time
+ * the lazy writer may have been at it. Nobody maps a file, so no step may fail. Each failed step is
+ * counted by its error, apart from contents that differ.
+ * Runs on the first FAT volume named USBFAT, else in the TEMP directory. The same program runs on Windows.
+ */
+#include <windows.h>
+#include <stdio.h>
+#include <stdarg.h>
+
+#define THREADS 4
+#define BYTES 0x100000
+#define PHASE_MS 60000
+
+enum { OPEN, WRITE, FLUSH, REOPEN, READ, STEPS };
+static const char *const step_name[STEPS] = { "CreateFile(CREATE_ALWAYS)", "WriteFile", "FlushFileBuffers",
+                                              "CreateFile(OPEN_EXISTING)", "ReadFile" };
+static volatile LONG failed[STEPS], refused, wrong, rounds, checked, running, flushing, shown;
+static WCHAR folder[MAX_PATH];
+static ULONG (__cdecl *debug_print)(const char *, ...);
+
+static void say(const char *format, ...)
+{
+    char line[400];
+    va_list args;
+    va_start(args, format);
+    _vsnprintf(line, sizeof(line) - 1, format, args);
+    va_end(args);
+    line[sizeof(line) - 1] = 0;
+    if (debug_print)
+        debug_print("[OVERWRITE] %s\n", line);
+    printf("[OVERWRITE] %s\n", line);
+    fflush(stdout);
+}
+
+static void fail(int step, int me, DWORD round)
+{
+    DWORD error = GetLastError();
+    InterlockedIncrement(&failed[step]);
+    if (error == ERROR_USER_MAPPED_FILE)
+        InterlockedIncrement(&refused);
+    if (InterlockedIncrement(&shown) <= 20)
+        say("file %d round %lu: %s failed, error %lu", me, round, step_name[step], error);
+}
+
+static void check(const WCHAR *path, BYTE *seen, int me, DWORD round)
+{
+    DWORD n = 0, i;
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) {
+        fail(REOPEN, me, round);
+        return;
+    }
+    if (!ReadFile(f, seen, BYTES, &n, NULL))
+        fail(READ, me, round);
+    else {
+        const DWORD *word = (const DWORD *)seen;
+        for (i = 0; i < n / 4 && word[i] == (round << 18 | i); i++)
+            ;
+        if (n != BYTES || i != BYTES / 4) {
+            InterlockedIncrement(&wrong);
+            if (InterlockedIncrement(&shown) <= 20)
+                say("file %d round %lu: %lu bytes, first difference at %lu: %08lx, expected %08lx", me, round, n,
+                    i * 4, i < n / 4 ? word[i] : 0, round << 18 | i);
+        }
+        InterlockedIncrement(&checked);
+    }
+    CloseHandle(f);
+}
+
+static DWORD WINAPI writer(LPVOID index)
+{
+    int me = (int)(INT_PTR)index, good = 0;
+    BYTE *data = VirtualAlloc(NULL, 2 * BYTES, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    WCHAR path[MAX_PATH];
+    DWORD round = 0, last = 0, n;
+    if (!data) {
+        InterlockedIncrement(&failed[OPEN]);
+        return 1;
+    }
+    wsprintfW(path, L"%sOVER%d.BIN", folder, me);
+    while (running) {
+        if (good && round % 10 == 0)
+            check(path, data + BYTES, me, last);
+        round++;
+        good = 0;
+        for (DWORD i = 0; i < BYTES / 4; i++)
+            ((DWORD *)data)[i] = round << 18 | i;
+        HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        if (f == INVALID_HANDLE_VALUE) {
+            fail(OPEN, me, round);
+            Sleep(10);
+            continue;
+        }
+        n = 0;
+        if (!WriteFile(f, data, BYTES, &n, NULL) || n != BYTES)
+            fail(WRITE, me, round);
+        else if (flushing && !FlushFileBuffers(f))
+            fail(FLUSH, me, round);
+        else
+            good = 1;
+        CloseHandle(f);
+        last = round;
+        InterlockedIncrement(&rounds);
+        if (me & 1)
+            Sleep(round * 37 % 1100); /* let the lazy writer start at different moments */
+    }
+    if (good)
+        check(path, data + BYTES, me, last);
+    DeleteFileW(path);
+    return 0;
+}
+
+int main(void)
+{
+    LONG bad = 0;
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    if (GetProcAddress(ntdll, "wine_get_version") == NULL)
+        debug_print = (void *)GetProcAddress(ntdll, "DbgPrint");
+    GetTempPathW(MAX_PATH, folder);
+    for (WCHAR letter = 'C'; letter <= 'Z'; letter++) {
+        WCHAR root[] = { letter, ':', '\\', 0 }, name[64];
+        if ((GetLogicalDrives() >> (letter - 'A') & 1) && GetVolumeInformationW(root, name, 64, NULL, NULL, NULL, NULL, 0)
+            && !lstrcmpiW(name, L"USBFAT")) {
+            lstrcpyW(folder, root);
+            break;
+        }
+    }
+    say("writing to %ls", folder);
+    for (int phase = 0; phase < 2; phase++) {
+        HANDLE thread[THREADS];
+        LONG before = rounds;
+        flushing = phase;
+        running = 1;
+        for (int i = 0; i < THREADS; i++)
+            thread[i] = CreateThread(NULL, 0, writer, (LPVOID)(INT_PTR)i, 0, NULL);
+        Sleep(PHASE_MS);
+        running = 0;
+        for (int i = 0; i < THREADS; i++) {
+            WaitForSingleObject(thread[i], INFINITE);
+            CloseHandle(thread[i]);
+        }
+        say("%s: %ld overwrites", phase ? "flushed" : "not flushed", rounds - before);
+    }
+    for (int i = 0; i < STEPS; i++) {
+        if (failed[i])
+            say("%s: %ld failures", step_name[i], failed[i]);
+        bad += failed[i];
+    }
+    say("%ld overwrites, %ld read back, %ld refused as mapped (1224), %ld other failures, %ld with wrong contents",
+        rounds, checked, refused, bad - refused, wrong);
+    say("done VERDICT=%s", bad || wrong || !rounds || !checked ? "FAIL" : "PASS");
+    return bad || wrong;
+}

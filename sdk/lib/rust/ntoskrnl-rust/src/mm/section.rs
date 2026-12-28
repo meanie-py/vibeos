@@ -1305,6 +1305,27 @@ pub unsafe extern "system" fn MmCanFileBeTruncated(
     SectionObjectPointer: PSECTION_OBJECT_POINTERS,
     NewFileSize: PLARGE_INTEGER,
 ) -> BOOLEAN {
+    extern "C" {
+        fn CcRosIsBeingTornDown(SectionObjectPointer: PSECTION_OBJECT_POINTERS) -> BOOLEAN;
+    }
+    // A section that the cache is about to let go of is no reason to refuse. That needs none of the locks
+    // the caller holds. The limit is only a safeguard, about a second.
+    for _ in 0..100 {
+        if can_be_truncated(SectionObjectPointer, NewFileSize) != 0 {
+            return 1u8;
+        }
+        if CcRosIsBeingTornDown(SectionObjectPointer) == 0 {
+            break;
+        }
+        KeDelayExecutionThread(0i8, 0u8, &raw mut TINY_TIME);
+    }
+    can_be_truncated(SectionObjectPointer, NewFileSize)
+}
+
+unsafe fn can_be_truncated(
+    SectionObjectPointer: PSECTION_OBJECT_POINTERS,
+    NewFileSize: PLARGE_INTEGER,
+) -> BOOLEAN {
     let NewFileSize = opaque_ptr(NewFileSize);
     if !(*SectionObjectPointer).ImageSectionObject.is_null() {
         return 0u8;
