@@ -457,10 +457,6 @@ that, these items in this order (item 9 was added 2026-12-18):
     **Done when:** no MS-PL tree or translation of one is in the tree.
 
 11. **Code with a licence that doesn't fit, or none (decided 2026-12-26).**
-    - `sdk/lib/rust/win32k-rust/src/drawing.rs` carries a third-party licence with a no-sale clause, and is to be
-      replaced. **Owner:** control-plane. The test and a table of Windows 11's results: upstream-sync. The new
-      file is written by a fresh agent with no history, from a folder holding only the interface, that table and
-      published sources. The table and its host test exist, and that agent started on 2026-12-26.
     - Code with no licence grant: Rust that is already translated stays where a compatible interface needs it
       (the user named ucrt, which has difftests), since another rewrite would only give Rust again; a vendored
       library without a grant is to be replaced. control-plane's reading, not the user's words: ucrt and the
@@ -470,8 +466,7 @@ that, these items in this order (item 9 was added 2026-12-18):
       `ddk/wmilib.h` (wmilib, USB hub, storage IDE), `psdk/wmistr.h` (storage class drivers, WDF, the kernel's
       WMI and `ex/sysinfo.c`) and `ddk/wmidata.h` (storage class drivers, dmilib, the kernel's WMI and
       `ex/sysinfo.c`, i8042prt). **Owner:** none.
-    **Owner:** none, apart from those named. **Next:** connect the new `drawing.rs` in place of the old one
-    (upstream-sync).
+    **Owner:** none.
 12. **Replace UniATA with the pciide/pciidex/atapi stack (control-plane, 2026-12-26).** The stack is in the tree
     and built as Rust, behind `build --ata-stack`. Its licences fit: the pciidex core and pciide are
     GPL-2.0, like vibeos; six chipset files are BSD-2-Clause and need their notices kept. It drives AHCI
@@ -2228,6 +2223,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     of the mean width.
   - Wide lines and the wide outlines of polygons and paths come from path.rs (PATH_WidenPath), whose
     corners and ends are not Windows' pixel for pixel.
+- **Large curved shapes with a wide pen are slow (OPEN, 2026-12-28, no owner, low).** Time per shape on amd64 with a solid
+  brush, before gdishapes-rust and with it, on a loaded machine: pie of 200 pixels with pen 5, 0.3 and 1.7 ms; ellipse of
+  200 pixels with pen 5, 1.2 and 3.9 ms; at 680 pixels with a pen, 2 to 4 times as long, 4 to 13 ms (round rectangle, ellipse and
+  pie). Smaller ones come from the store of the last shapes and are about as fast as before or faster. **Next:** draw a wide outline in
+  whole spans, where neighbouring rows differ only in where the edge lies, instead of working out each row; a larger
+  store would only move the limit. **Measure:** `shapetime.exe` (`~/vibeos-rust-staging/upstream-sync/shapes/win/shapetime.c`).
+  **Done when** none of them takes more than twice the old time (`shapes/before-2/st.txt` there).
 - **amd64 win32k BUGCHECK 0x1E in ftGdiGetTextCharsetInfo under 32-bit wordpad (OPEN, found
   2026-12-18 by fex, 1 of 12 appstorm32 boots at `--smp 2`).** Run 6 of
   `/tmp/vibeos-cli/20261218-093343-SXFUwf-smoke-amd64` (`payload6/amd64-uefi_serial.log:11444`):
