@@ -1,10 +1,10 @@
-use win32k_sys::win32k::*;
-use core::ffi::c_void;
 use crate::brushbody::pbrushbody;
-use crate::floatobj::*;
-use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
-use ntkrnl_sys::base::STATUS_SUCCESS;
+use crate::coord::IntLPtoDP;
 use crate::rect::RECTL_vSetRect;
+use core::ffi::c_void;
+use ntkrnl_sys::base::STATUS_SUCCESS;
+use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use win32k_sys::win32k::*;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 
@@ -75,38 +75,6 @@ unsafe fn RECTL_bIsEmptyRect(rc: *const RECTL) -> BOOL {
 #[inline(always)]
 unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, n: usize) {
     core::ptr::copy(src as *const u8, dst as *mut u8, n);
-}
-
-// coord.h transform chain (static inline / macros — no symbols).
-#[inline(always)]
-unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, mut count: u32) -> u8 {
-    while count != 0 {
-        count -= 1;
-        let p = points.offset(count as isize);
-        let mut x: FLOATOBJ = core::mem::zeroed();
-        let mut y: FLOATOBJ = core::mem::zeroed();
-        let mut tmp: FLOATOBJ;
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(x), (*p).x);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efM11));
-        tmp = (*matrix).efM21;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).y);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efDx));
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(y), (*p).y);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efM22));
-        tmp = (*matrix).efM12;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).x);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efDy));
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(x), core::ptr::addr_of_mut!((*p).x)) == 0 { return 0; }
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(y), core::ptr::addr_of_mut!((*p).y)) == 0 { return 0; }
-    }
-    1
-}
-#[inline(always)]
-unsafe fn IntLPtoDP(pdc: PDC, points: PPOINT, count: i32) -> BOOL {
-    DC_vUpdateWorldToDevice(pdc);
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX, points as LPPOINT, count as u32) as BOOL
 }
 
 // ---- file-scope preamble (translated) ----

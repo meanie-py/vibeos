@@ -1068,7 +1068,11 @@ TestIrpHandler(
 
         ok(FlagOn(Irp->Flags, IRP_NOCACHE), "Not coming from Cc\n");
 
-        ok_irql(PASSIVE_LEVEL);
+        /* The page-out may get to a dirty page before the lazy writer does; it writes at APC_LEVEL. */
+        if (IoGetTopLevelIrp() == (PIRP)FSRTL_MOD_WRITE_TOP_LEVEL_IRP)
+            ok(KeGetCurrentIrql() <= APC_LEVEL, "IRQL is %d\n", KeGetCurrentIrql());
+        else
+            ok_irql(PASSIVE_LEVEL);
 
         if (TestTestId == 5)
         {

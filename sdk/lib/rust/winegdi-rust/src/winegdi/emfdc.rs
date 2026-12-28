@@ -3386,9 +3386,6 @@ pub unsafe extern "system" fn CreateEnhMetaFileW(
     //if (!(ret = NtGdiCreateMetafileDC( hdc ))) return 0;
     dc_attr = alloc_dc_ptr(OBJ_ENHMETADC as WORD) as *mut WINEDC;
     if dc_attr.is_null() {
-        if !(*dc_attr).hdc.is_null() {
-            DeleteDC((*dc_attr).hdc);
-        }
         return (0 as usize) as HDC;
     }
 
