@@ -864,6 +864,8 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
             }
         }
 
+        CapturedLpcRequest.u1.s1.TotalLength =
+            crate::incoming::delivered_total(CapturedLpcRequest.u1.s1.DataLength);
         Status = LpcpMoveMessageChecked(
             core::ptr::addr_of_mut!((*Message).Request),
             core::ptr::addr_of_mut!(CapturedLpcRequest),

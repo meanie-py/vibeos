@@ -18,6 +18,14 @@ impl Header for PORT_MESSAGE {
     }
 }
 
+/// Windows delivers header plus data as the total, whatever room the sender counted after the
+/// data (measured on Windows 11, x64). The sender's own total is checked before this. The C
+/// passes the sender's total on. Every caller has checked that header plus `data` bytes fit in
+/// the sender's SHORT total.
+pub(crate) fn delivered_total(data: i16) -> i16 {
+    size_of::<PORT_MESSAGE>() as i16 + data
+}
+
 pub(crate) struct Incoming<M> {
     message: M,
     mode: KPROCESSOR_MODE,
@@ -105,6 +113,7 @@ impl Incoming<Bounded<PORT_MESSAGE>> {
                 .message
                 .copy(|p, n| safe_copy_from_user(payload.cast(), p.cast(), n, 1, self.mode))?;
             payload.add(bytes).write_bytes(0, pad);
+            header.u1.s1.TotalLength = delivered_total(header.u1.s1.DataLength);
             (*dst).u2.ZeroInit = 0;
             crate::reply::LpcpMoveMessageHeader(dst, &raw mut header, kind, client);
             Ok(())

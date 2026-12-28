@@ -5,15 +5,10 @@
 //! loader-internal `LdrpSendDllNotifications`. A process-global linked list of
 //! registered callbacks, guarded by a critical section.
 //!
-//! UNGATED (compiled into BOTH the default `ntdll.dll` and the `vista`
-//! `ntdll_vista.dll` builds), mirroring `nt_0600::ldr::ldrinit` (`LdrpHeap`).
-//! The C lived in `ntdll_vista_static`, which is statically linked into BOTH
-//! DLLs, so each kept its own registry copy. Both audiences need symbols here:
-//!   * `LdrpSendDllNotifications` is called by the MAIN ntdll.dll loader
-//!     (ldrutils.rs on load, ldrapi.rs on unload) — needed in the default build.
-//!   * `LdrRegisterDllNotification` / `LdrUnregisterDllNotification` are
-//!     exported by `ntdll_vista.spec` (and by ntdll.spec only at 0x600+, above
-//!     our 0x502 matrix) — needed in the vista build.
+//! There is one registry, `ntdll.dll`'s: its loader calls `LdrpSendDllNotifications`
+//! (ldrutils.rs on load, ldrapi.rs on unload), so its spec exports the two public calls and
+//! ntdll_vista.spec forwards them there. The C linked this file into both DLLs, each with a
+//! list of its own, and callbacks registered in ntdll_vista's were never called.
 //!
 //! Translation notes (vs. the C):
 //!   * The C static-initializes the critical section (`LockCount = -1`) and the
