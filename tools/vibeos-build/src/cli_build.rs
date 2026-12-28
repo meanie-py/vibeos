@@ -516,6 +516,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     if b.arch == "amd64" && !partial && args["no_wow64_stage"] != true {
+        b.stage("prepare", "ok", "source tree name, options, payloads, environment", 0, json!([]))?;
         wow64_closure_check(&mut b)?;
     }
     if b.arch == "arm64" && !partial && b.mechanism("refresh_cpu", json!({}))? != true {
@@ -1015,6 +1016,9 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
     } else {
         b.helper("binary_lints", json!({"strict":args["strict"]==true}))?;
+        // Each lint adds its own stage, without a time: they run as one. Until 2026-12-27 theirs
+        // was counted as `build-index`, a quarter of all build time.
+        b.stage("binary-lints", "ok", "the time of all lints on built files", 0, json!([]))?;
     }
     let index = repo.join("qemu/build-index.sh");
     if index.is_file() {

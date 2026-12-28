@@ -146,6 +146,11 @@ provenance stamp.
   `VIBEOS_CELL_CACHE=0` links them all. C objects stay. The
   stamp records which mode was used; warm builds are flagged because cargo
   incremental *can mask regressions*.
+  The host helpers in `sdk/lib/rust/target` stay, so measure a cold build in a fresh tree.
+- **Where the time went:** `summary.json` gives each stage its seconds. `start` is everything
+  before the build proper (the wait for the build folder, the artifact store), `prepare` the
+  options, payloads and environment, `binary-lints` all lints on built files together (each
+  lint's own stage carries its findings, not its time).
 - **Cache is MANDATORY** (disable with `--no-cache` / `VIBEOS_BUILD_CACHE=0`):
   C/C++ through ccache, Rust through sccache, dirs keyed off `VIBEOS_ROOT` (the
   worktree-parent). With the canonical path, hits are shared **across worktrees
