@@ -115,6 +115,8 @@ pub struct BinaryContext {
     pub facts: PathBuf,
     commands: Mutex<HashMap<String, Cached>>,
     digests: Mutex<HashMap<PathBuf, (Stamp, String)>>,
+    /// Names looked up through PATH by `executable_or_file`, found or not.
+    tools: Mutex<HashMap<String, Option<PathBuf>>>,
 }
 struct Extraction {
     tool: PathBuf,
@@ -255,14 +257,6 @@ pub fn executable(name: &str) -> Option<PathBuf> {
     paths
         .into_iter()
         .find(|p| p.is_file() && fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o111 != 0))
-}
-/// The file a memo's parameter names: a path, or a tool found through PATH.
-fn executable_or_file(text: &str) -> Option<PathBuf> {
-    let path = PathBuf::from(text);
-    if path.is_absolute() {
-        return path.is_file().then_some(path);
-    }
-    executable(text)
 }
 /// Records unused for this many days are evicted (`VIBEOS_BINARY_CACHE_DAYS`).
 const CACHE_DAYS: f64 = 7.0;
@@ -467,6 +461,7 @@ impl BinaryContext {
             facts,
             commands: Mutex::new(HashMap::new()),
             digests: Mutex::new(HashMap::new()),
+            tools: Mutex::default(),
         }
     }
     /// `text` with this worktree's root replaced by `ROOT_TOKEN`; None when the text holds
@@ -655,6 +650,17 @@ impl BinaryContext {
             .map(|(k, v)| (k, self.keyed(&v)))
             .collect()
     }
+    /// The file a memo's parameter names: a path, or a tool found through PATH. Each name is
+    /// looked up once: PATH holds 50 Windows folders under WSL, and searching them all for
+    /// `amd64`, for each of a check's thousands of memos, took longer than the check.
+    fn executable_or_file(&self, text: &str) -> Option<PathBuf> {
+        let path = PathBuf::from(text);
+        if path.is_absolute() {
+            return path.is_file().then_some(path);
+        }
+        let mut tools = self.tools.lock().unwrap();
+        tools.entry(text.to_owned()).or_insert_with(|| executable(text)).clone()
+    }
     /// The content of each file among a memo's `params`. Every lane builds the same modules at
     /// the same places in its tree: named by those alone, a record was replaced by the next
     /// lane with another version, and each found only its own last run (2 s, or 18 to 23 s
@@ -663,7 +669,7 @@ impl BinaryContext {
         let values = params.as_object().into_iter().flat_map(|o| o.values());
         values
             .filter_map(Value::as_str)
-            .filter_map(executable_or_file)
+            .filter_map(|text| self.executable_or_file(text))
             .map(|p| Ok(self.digest(&p)?.2))
             .collect()
     }
