@@ -2,6 +2,7 @@
 
 import json
 import os
+import signal
 import socket
 import stat
 import threading
@@ -10,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.qemu import vm as vm_module
 from tests.qemu.qmp_client import QmpClient
 from tests.qemu.serial_client import SerialClient
 from tools.qemu_infra_compat import DedicatedSession, NativeError
@@ -229,3 +231,79 @@ def test_default_windows_tcg_same_arch_admission_stays_parallel(fake_config, tmp
         two = session.call("vm_handles", {"id": second})["admission"]
         assert one["arch_slot"] is None and two["arch_slot"] is None
         assert one["global_slot"] != two["global_slot"]
+
+
+def test_a_vm_that_waits_for_a_slot_notes_how_the_wait_ended(fake_config, tmp_path):
+    """What tells a run that got no VM from a run whose tests failed."""
+    fake_config["env"].update(
+        VIBEOS_QEMU_MAX_CONCURRENT="1", VIBEOS_ARTIFACT_DIR=str(tmp_path / "first")
+    )
+    note = tmp_path / "second" / "vm-slot.json"
+    (tmp_path / "first").mkdir()
+    note.parent.mkdir()
+
+    def state():
+        # Rewritten in place, so a read can meet it empty.
+        try:
+            return json.loads(note.read_text())["state"]
+        except (FileNotFoundError, json.JSONDecodeError):
+            return None
+
+    with DedicatedSession() as holder, DedicatedSession() as queued:
+        first = create(holder, fake_config)
+        holder.call("vm_admit", {"id": first})
+        assert json.loads((tmp_path / "first/vm-slot.json").read_text())["state"] == "granted"
+        fake_config["work_dir"] = str(tmp_path / "work2")
+        fake_config["env"].update(
+            VIBEOS_ARTIFACT_DIR=str(note.parent), VIBEOS_QEMU_QUEUE_TIMEOUT="0.2"
+        )
+        refused = create(queued, fake_config)
+        with pytest.raises(NativeError, match=r"no free QEMU slot after 0\.2s"):
+            queued.call("vm_admit", {"id": refused})
+        assert state() == "refused"
+        fake_config["env"].update(VIBEOS_QEMU_QUEUE_TIMEOUT="1800")
+        second = create(queued, fake_config)
+        waiter = threading.Thread(target=queued.call, args=("vm_admit", {"id": second}))
+        waiter.start()
+        try:
+            while state() != "waiting":  # pytest's own limit bounds it
+                time.sleep(0.02)
+        finally:
+            holder.call("vm_stop", {"id": first})
+        waiter.join()
+        assert state() == "granted"
+
+
+def test_a_vm_without_a_slot_is_not_tried_again(monkeypatch):
+    """Each further attempt would wait as long as the first."""
+    monkeypatch.setattr(vm_module, "LAUNCH_RETRY_SECONDS", 0.0)
+    made = []
+
+    class NoPlace(vm_module.QemuVM):
+        def __init__(self):
+            made.append(self)
+
+        def _call(self, operation, **kwargs):
+            raise TimeoutError("CPU admission timed out for amd64")
+
+        def stop(self):
+            pass
+
+    _vm, attempts, error = vm_module.launch_with_retry(NoPlace, {}, lambda _line: None, "fixture")
+    assert (attempts, len(made)) == (1, 1)
+    assert isinstance(error, vm_module.NoSlotError)
+
+
+@pytest.mark.timeout(240, method="signal")
+def test_the_time_limit_stands_still_while_a_vm_waits_and_then_starts_afresh():
+    def left():
+        return signal.getitimer(signal.ITIMER_REAL)[0]
+
+    assert 0 < left() <= 240
+    signal.setitimer(signal.ITIMER_REAL, 100)  # as if much of it were used up
+    with vm_module.QemuVM.waiting_for_slot():
+        assert left() == 0
+    assert 100 < left() <= 240
+    with pytest.raises(RuntimeError), vm_module.QemuVM.waiting_for_slot():
+        raise RuntimeError("no place")
+    assert 100 < left() <= 240

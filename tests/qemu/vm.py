@@ -5,9 +5,11 @@ VM launch policy, admission, media preparation, protocol parsing and cleanup liv
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -419,12 +421,23 @@ class QemuVM:
             accel = argv[argv.index("-accel") + 1] if "-accel" in argv else ""
             self.accel = accel.split(",")[0]
 
+    #: Entered around the wait for the host's places, by a caller whose time limit must not
+    #: run meanwhile (conftest.py).
+    waiting_for_slot: Callable[[], contextlib.AbstractContextManager[Any]] = staticmethod(
+        contextlib.nullcontext
+    )
+
     def start(self):
+        try:
+            with self.waiting_for_slot():
+                self._call("admit")
+        except (RuntimeError, TimeoutError) as exc:
+            self.stop()
+            raise NoSlotError(str(exc)) from exc
         if isinstance(self.config, ArchConfig) and (
             type(self.config).qemu_args is not ArchConfig.qemu_args
             or type(self.config).prepare_args is not ArchConfig.prepare_args
         ):
-            self._call("admit")
             prepare = (
                 self.config.prepare_args
                 if type(self.config).prepare_args is not ArchConfig.prepare_args
@@ -549,6 +562,10 @@ def reap_orphan_qemus(*, dry_run=False):
     return _call("reap_orphan_qemus", dry_run=dry_run)
 
 
+class NoSlotError(RuntimeError):
+    """The host had no place for the VM within the time it may wait for one."""
+
+
 def launch_with_retry(make_vm, timings, log, label):
     state: dict[str, Any] = {"vm": None, "error": None}
 
@@ -562,7 +579,7 @@ def launch_with_retry(make_vm, timings, log, label):
             return {"timings": state["vm"].launch_timings}
         except Exception as exc:
             state["error"] = exc
-            return {"error": str(exc)}
+            return {"error": str(exc), "retry": not isinstance(exc, NoSlotError)}
 
     def stop(_):
         try:
