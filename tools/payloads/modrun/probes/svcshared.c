@@ -1,5 +1,6 @@
 /* The services of one svchost share its RPC server: while one of them is stopped, the others answer.
- * svcshared run: stops and starts each service in turn and asks the others each time. */
+ * svcshared run: stops and starts each service in turn and asks the others each time. Browser depends on
+ * lanmanserver and lanmanworkstation, which can't be stopped while it runs: it stops first and starts last. */
 #include <windows.h>
 #include <winsvc.h>
 #include <lm.h>
@@ -69,6 +70,19 @@ static BOOL reach(SC_HANDLE service, DWORD wanted)
     return FALSE;
 }
 
+static void stop(SC_HANDLE service, const char *name)
+{
+    SERVICE_STATUS status;
+    if (!ControlService(service, SERVICE_CONTROL_STOP, &status)) printf("%s stops: error %lu\n", name, GetLastError());
+    else printf("%s stops: %s\n", name, reach(service, SERVICE_STOPPED) ? "ok" : "no");
+}
+
+static void start(SC_HANDLE service, const char *name)
+{
+    StartServiceW(service, 0, NULL);
+    printf("%s starts: %s\n", name, reach(service, SERVICE_RUNNING) ? "ok" : "no");
+}
+
 /* Asks every service but `without`; COUNT asks all. */
 static void ask_all(const char *when, const char *who, DWORD without)
 {
@@ -85,6 +99,7 @@ static void ask_all(const char *when, const char *who, DWORD without)
 int main(void)
 {
     SC_HANDLE manager = OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT), handles[COUNT];
+    SC_HANDLE browser = OpenServiceA(manager, "Browser", SERVICE_START | SERVICE_STOP | SERVICE_QUERY_STATUS);
     DWORD state, first = 0;
     BOOL shared = TRUE;
 
@@ -98,18 +113,22 @@ int main(void)
         if (!i) first = pid;
         shared &= pid == first;
     }
+    StartServiceW(browser, 0, NULL);
+    if (!reach(browser, SERVICE_RUNNING)) printf("Browser doesn't run: %lu\n", GetLastError());
+    shared &= process_of(browser, &state) == first;
     printf("one process: %s\n", shared ? "ok" : "no");
     ask_all("before", "all", COUNT);
+    stop(browser, "Browser");
+    ask_all("stopped", "Browser", COUNT);
     for (DWORD i = 0; i < COUNT; i++)
     {
-        SERVICE_STATUS status;
-        BOOL stopped = ControlService(handles[i], SERVICE_CONTROL_STOP, &status) && reach(handles[i], SERVICE_STOPPED);
-        printf("%s stops: %s\n", services[i].name, stopped ? "ok" : "no");
+        stop(handles[i], services[i].name);
         ask_all("stopped", services[i].name, i);
-        StartServiceW(handles[i], 0, NULL);
-        printf("%s starts: %s\n", services[i].name, reach(handles[i], SERVICE_RUNNING) ? "ok" : "no");
+        start(handles[i], services[i].name);
         ask_all("back", services[i].name, COUNT);
     }
+    start(browser, "Browser");
+    ask_all("back", "Browser", COUNT);
     printf("probe done\n");
     return 0;
 }

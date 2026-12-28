@@ -12,6 +12,8 @@ cases:
     expect:
       - 'one process: ok'
       - 'all before: ok'
+      - 'Browser stops: ok'
+      - 'Browser stopped: ok'
       - 'Schedule stops: ok'
       - 'Schedule stopped: ok'
       - 'Schedule starts: ok'
@@ -28,4 +30,6 @@ cases:
       - 'Seclogon stopped: ok'
       - 'Seclogon starts: ok'
       - 'Seclogon back: ok'
+      - 'Browser starts: ok'
+      - 'Browser back: ok'
       - 'probe done'
