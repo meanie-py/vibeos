@@ -373,7 +373,9 @@ static mut TEARDOWNS: *mut Teardown = core::ptr::null_mut();
 /// Whether the cache is about to let go of a section of this file. Until that section no longer counts, the
 /// cache takes no file lock and writes nothing, so a file system may wait for it with the file locked.
 #[no_mangle]
-pub unsafe extern "C" fn CcRosIsBeingTornDown(section_objects: PSECTION_OBJECT_POINTERS) -> BOOLEAN {
+pub unsafe extern "C" fn CcRosIsBeingTornDown(
+    section_objects: PSECTION_OBJECT_POINTERS,
+) -> BOOLEAN {
     let old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
     let mut current = TEARDOWNS;
     while !current.is_null() && (*current).section_objects != section_objects {
@@ -391,13 +393,17 @@ unsafe fn first_dirty_view(shared_cache_map: PROS_SHARED_CACHE_MAP, offset: LONG
     KeAcquireSpinLockAtDpcLevel(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _);
     let mut entry = (*head).Flink;
     while entry != head && found.is_null() {
-        let vacb = (entry as *const u8).offset(-(core::mem::offset_of!(ROS_VACB, CacheMapVacbListEntry) as isize)) as PROS_VACB;
+        let vacb = (entry as *const u8)
+            .offset(-(core::mem::offset_of!(ROS_VACB, CacheMapVacbListEntry) as isize))
+            as PROS_VACB;
         if (*vacb).Dirty != 0 && (*vacb).FileOffset.QuadPart >= offset {
             found = vacb;
         }
         entry = (*entry).Flink;
     }
-    KeReleaseSpinLockFromDpcLevel(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _);
+    KeReleaseSpinLockFromDpcLevel(
+        core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _
+    );
     found
 }
 
@@ -426,7 +432,11 @@ unsafe fn write_dirty_views(shared_cache_map: PROS_SHARED_CACHE_MAP, old_irql: *
         KeReleaseQueuedSpinLock(LockQueueMasterLock as _, *old_irql);
         // The file lock first, then a reference on the view: an overwrite holds that lock, and its purge stops
         // at a view in use.
-        let locked = if has_lock { FsRtlAcquireFileForCcFlushEx(file_object) } else { STATUS_SUCCESS };
+        let locked = if has_lock {
+            FsRtlAcquireFileForCcFlushEx(file_object)
+        } else {
+            STATUS_SUCCESS
+        };
         *old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
         if locked < 0 {
             return;
@@ -444,7 +454,7 @@ unsafe fn write_dirty_views(shared_cache_map: PROS_SHARED_CACHE_MAP, old_irql: *
                 (*file_object).SectionObjectPointer,
                 core::ptr::addr_of_mut!((*vacb).FileOffset),
                 VACB_MAPPING_GRANULARITY,
-                &mut iosb
+                &mut iosb,
             );
             if status < 0 {
                 failed = true;
@@ -509,7 +519,10 @@ unsafe fn CcRosDeleteFileCache(
     }
 
     // From here until the section is let go nothing may write or take a file lock: see CcRosIsBeingTornDown.
-    let mut teardown = Teardown { next: TEARDOWNS, section_objects: (*file_object).SectionObjectPointer };
+    let mut teardown = Teardown {
+        next: TEARDOWNS,
+        section_objects: (*file_object).SectionObjectPointer,
+    };
     let this = core::ptr::addr_of_mut!(teardown);
     TEARDOWNS = this;
 
@@ -850,10 +863,7 @@ pub unsafe extern "C" fn CcRosMarkDirtyVacb(vacb: PROS_VACB) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn CcRosUnmarkDirtyVacb(
-    vacb: PROS_VACB,
-    lock_views: BOOLEAN
-) -> BOOLEAN {
+pub unsafe extern "C" fn CcRosUnmarkDirtyVacb(vacb: PROS_VACB, lock_views: BOOLEAN) -> BOOLEAN {
     let mut old_irql: KIRQL = 0;
     let shared_cache_map: PROS_SHARED_CACHE_MAP;
 

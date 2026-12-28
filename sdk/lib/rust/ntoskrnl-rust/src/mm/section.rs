@@ -1320,7 +1320,8 @@ pub unsafe extern "system" fn MmCanFileBeTruncated(
         if tries == 100 {
             ntkrnl_sys::driver_ddk::DbgPrint(
                 c"[MM] the cache still holds a section of %p after 100 waits: refused as mapped
-".as_ptr(),
+"
+                .as_ptr(),
                 SectionObjectPointer,
             );
             return 0u8;
