@@ -48,6 +48,10 @@ const MANAGER_SDDL: &[u16] = crate::wstr!(
 );
 pub static mut pManagerSD: PSECURITY_DESCRIPTOR = null_mut();
 
+/// For the call that only the system itself makes: CR is SERVICE_USER_DEFINED_CONTROL.
+const SYSTEM_SDDL: &[u16] = crate::wstr!("O:SYG:SYD:(A;;CR;;;SY)");
+pub static mut pSystemSD: PSECURITY_DESCRIPTOR = null_mut();
+
 extern "system" {
     fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
         text: *const u16,
@@ -346,14 +350,19 @@ pub unsafe extern "C" fn ScmInitializeSecurity() -> DWORD {
     if dwError != ERROR_SUCCESS {
         return dwError;
     }
-    if ConvertStringSecurityDescriptorToSecurityDescriptorW(
-        MANAGER_SDDL.as_ptr(),
-        1,
-        &raw mut pManagerSD,
-        null_mut(),
-    ) == 0
-    {
-        return GetLastError();
+    for (text, descriptor) in [
+        (MANAGER_SDDL, &raw mut pManagerSD),
+        (SYSTEM_SDDL, &raw mut pSystemSD),
+    ] {
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            text.as_ptr(),
+            1,
+            descriptor,
+            null_mut(),
+        ) == 0
+        {
+            return GetLastError();
+        }
     }
 
     ERROR_SUCCESS
