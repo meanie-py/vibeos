@@ -763,12 +763,9 @@ pub unsafe extern "system" fn CcZeroData(
         return 1;
     }
 
-    if (*start_offset).QuadPart < (*shared_cache_map).ValidDataLength.QuadPart &&
-       (*end_offset).QuadPart >= (*shared_cache_map).ValidDataLength.QuadPart {
-        (*shared_cache_map).ValidDataLength = *start_offset;
-        return 1;
-    }
-
+    // The C only lowers the map's ValidDataLength when that lies in the range, and writes no zeros. But a
+    // flush raises it to the end of the view, past what was written, and the file system takes success to mean
+    // that the range is zeroed: it then counts the file as valid to the range's end.
     while write_offset.QuadPart < (*end_offset).QuadPart {
         let vacb_offset = (write_offset.QuadPart % VACB_MAPPING_GRANULARITY as LONGLONG) as ULONG;
         let vacb_length = core::cmp::min(length, (VACB_MAPPING_GRANULARITY - vacb_offset) as LONGLONG) as ULONG;
