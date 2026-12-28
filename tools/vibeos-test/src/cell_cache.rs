@@ -543,6 +543,45 @@ impl Cache {
         fs::rename(&tmp, &dst)?;
         Ok(h)
     }
+    /// `put_blob` of a file: the blob shares the file's disk blocks where it can.
+    fn put_file(&self, src: &Path) -> Result<String> {
+        let bytes = fs::read(src)?;
+        let h = sha(&bytes);
+        let dst = self.blob(&h);
+        if !dst.is_file() {
+            fs::create_dir_all(dst.parent().unwrap())?;
+            let tmp = dst.with_extension(format!("tmp.{}", std::process::id()));
+            // Judged by the clone's own bytes: `src` may have changed since it was read.
+            if clone_file(&fs::File::open(src)?, &tmp)? && hash_file(&tmp)? == h {
+                fs::File::open(&tmp)?.sync_all()?;
+                fs::set_permissions(&tmp, fs::Permissions::from_mode(0o444))?;
+                fs::rename(&tmp, &dst)?;
+                return Ok(h);
+            }
+            let _ = fs::remove_file(&tmp);
+        }
+        self.put_blob(&bytes)
+    }
+    /// Blob `id` at `dst`, sharing its disk blocks where it can. A later write to `dst` gets
+    /// blocks of its own, so the blob stays as it is; a hard link would let it be changed.
+    fn restore(&self, dst: &Path, id: &str) -> Result<()> {
+        // Opened before it is read and checked: a blob is never written in place, so the same
+        // inode still under its name has the bytes that were checked.
+        let blob = fs::File::open(self.blob(id))?;
+        let bytes = self.read_blob(id)?;
+        if fs::read(dst).is_ok_and(|old| old == bytes) {
+            return Ok(());
+        }
+        fs::create_dir_all(dst.parent().unwrap())?;
+        let tmp = dst.with_extension(format!("cellcache.{}", std::process::id()));
+        let same = blob.metadata()?.ino() == fs::metadata(self.blob(id))?.ino();
+        if !(same && clone_file(&blob, &tmp)?) {
+            fs::write(&tmp, bytes)?;
+        }
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
+        fs::rename(&tmp, dst)?;
+        Ok(())
+    }
     fn lists(&self, action: &str) -> Vec<(SystemTime, Vec<String>)> {
         let Ok(rd) = fs::read_dir(self.action_dir(action)) else { return vec![] };
         let mut v: Vec<_> = rd
@@ -597,19 +636,23 @@ fn touch(p: &Path) {
     }
 }
 
-/// Write `bytes` to `dst` unless it already holds exactly them (restat then sees the
-/// old mtime and prunes the edge's consumers).
-fn restore(dst: &Path, bytes: &[u8]) -> Result<()> {
-    if fs::read(dst).is_ok_and(|old| old == bytes) {
-        return Ok(());
+/// A new file `dst` that shares all disk blocks with `src` (a reflink). False, with the reason
+/// said once, where the file system cannot: the caller writes the bytes instead. Cell outputs
+/// lay on the disk once in the cache and once more in every tree (2026-12-25).
+pub(crate) fn clone_file(src: &fs::File, dst: &Path) -> Result<bool> {
+    use std::os::fd::AsRawFd;
+    let _ = fs::remove_file(dst);
+    let new = fs::File::options().write(true).create_new(true).open(dst)?;
+    // SAFETY: FICLONE takes the source's descriptor by value; both files are open.
+    if unsafe { libc::ioctl(new.as_raw_fd(), libc::FICLONE, src.as_raw_fd()) } == 0 {
+        return Ok(true);
     }
-    fs::create_dir_all(dst.parent().unwrap())?;
-    let tmp = dst.with_extension(format!("cellcache.{}", std::process::id()));
-    let _ = fs::remove_file(&tmp);
-    fs::write(&tmp, bytes)?;
-    fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
-    fs::rename(&tmp, dst)?;
-    Ok(())
+    let why = std::io::Error::last_os_error();
+    drop(new);
+    fs::remove_file(dst)?;
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| eprintln!("{} cannot share disk blocks with its source ({why}): copied", dst.display()));
+    Ok(false)
 }
 
 fn run_chain(spec: &Spec) -> Result<i32> {
@@ -654,8 +697,7 @@ fn named_units<'a>(dep_text: &'a str, krate: &str) -> BTreeSet<&'a str> {
     dep_text
         .split("/release/build/")
         .skip(1)
-        .filter_map(|rest| rest.split('/').next())
-        .filter(|name| cargo_unit::unit_hash(name, krate).is_some())
+        .filter_map(|rest| cargo_unit::named_in(rest, krate))
         .collect()
 }
 
@@ -674,7 +716,14 @@ fn needs_mark(spec: &Spec, dep_text: &str) -> bool {
 /// cargo's own (cargo_unit::linked_unit), checked against any OUT_DIR the depfile names. Err
 /// when they name none or disagree: the newest unit is not evidence, since a tree that went
 /// back to an older profile reuses the older unit (2026-12-23).
-fn linked_unit(spec: &Spec, krate: &str, release: &Path, dep_text: &str) -> std::result::Result<PathBuf, String> {
+///
+/// Returns the unit's dir and the file that holds what the script printed.
+fn linked_unit(
+    spec: &Spec,
+    krate: &str,
+    release: &Path,
+    dep_text: &str,
+) -> std::result::Result<(PathBuf, PathBuf), String> {
     let image = Path::new(&spec.outs[0]);
     let bin = image.file_stem().unwrap_or_default().to_string_lossy();
     let named = named_units(dep_text, krate);
@@ -684,10 +733,13 @@ fn linked_unit(spec: &Spec, krate: &str, release: &Path, dep_text: &str) -> std:
         None if named.len() == 1 => named.into_iter().collect(),
         None => return Err("nothing records which build-script unit it was linked in".into()),
     };
-    let dir = release.join("build").join(unit);
-    match dir.join("output").is_file() {
-        true => Ok(dir),
-        false => Err(format!("{} has no build-script output", dir.display())),
+    let dir = release.join("build").join(&unit);
+    match cargo_unit::script_runs(release)
+        .into_iter()
+        .find(|(_, id, _)| *id == unit)
+    {
+        Some((_, _, output)) => Ok((dir, output)),
+        None => Err(format!("{} has no build-script output", dir.display())),
     }
 }
 
@@ -698,7 +750,7 @@ fn linked_objs(spec: &Spec, dep_text: &str) -> Result<std::result::Result<Vec<Pa
         return Ok(Ok(vec![]));
     };
     let objs = match linked_unit(spec, krate, release, dep_text) {
-        Ok(unit) => unit.join("out/objs"),
+        Ok((unit, _)) => unit.join("out/objs"),
         Err(why) => return Ok(Err(why)),
     };
     if !objs.is_dir() {
@@ -723,7 +775,7 @@ fn import_facts(spec: &Spec, roots: &Roots, dep_text: &str) -> std::result::Resu
     let (Some(krate), Some(release)) = (cell_crate(spec), Path::new(&spec.outs[0]).parent()) else {
         return Err("no crate named".into());
     };
-    let output = linked_unit(spec, krate, release, dep_text)?.join("output");
+    let (_, output) = linked_unit(spec, krate, release, dep_text)?;
     let line = fs::read_to_string(&output).map_err(|e| format!("{}: {e}", output.display()))?;
     let archives: Vec<PathBuf> =
         link_facts::link_archives(&line).map(|a| roots.expand(&roots.norm(a)).into()).collect();
@@ -754,7 +806,11 @@ fn store_refs(dep_text: &str, scope: &Scope) -> Result<Option<Vec<u8>>> {
     let mut named = BTreeSet::new();
     // <cell>/<triple>/release/build/<unit>/out/body-storage/refs/<ref>.json
     for triple in list(cell.into()) {
-        for unit in list(triple.join("release/build")) {
+        let release = triple.join("release");
+        let own = cargo_unit::unit_dirs(&release)
+            .into_iter()
+            .map(|(_, dir)| dir);
+        for unit in list(release.join("build")).into_iter().chain(own) {
             for f in list(unit.join("out/body-storage/refs")).into_iter().filter(|f| f.extension().is_some_and(|x| x == "json")) {
                 let v: serde_json::Value = serde_json::from_slice(&fs::read(&f)?)?;
                 let (Some(consumer), Some(action), Some(archive)) =
@@ -791,33 +847,34 @@ fn bind_store_refs(rows: &[u8], env: &BTreeMap<String, String>) -> Result<bool> 
     let store = vibeos_build::artifact_store::Store::new(Path::new(field("store_root")?)).map_err(|e| Error::from(e.to_string()))?;
     let session = store.attach_session(field("session_token")?).map_err(|e| Error::from(e.to_string()))?;
     let lane = field("repo")?;
+    let mut wanted = Vec::new();
     for line in std::str::from_utf8(rows).map_err(|e| Error::from(e.to_string()))?.lines().filter(|l| !l.is_empty()) {
         let v: serde_json::Value = serde_json::from_str(line)?;
         let (Some(consumer), Some(action)) = (v["consumer"].as_str(), v["action_key"].as_str()) else {
             return Err(format!("store refs row: {line}").into());
         };
         let consumer = format!("cell-cache:{}", consumer.strip_prefix("cargo:").unwrap_or(consumer));
-        if store.bind(lane, &consumer, action, &session).is_err() {
-            return Ok(false);
-        }
+        wanted.push((consumer, action.to_owned()));
     }
-    Ok(true)
+    let wanted: Vec<(&str, &str)> = wanted.iter().map(|(c, a)| (c.as_str(), a.as_str())).collect();
+    Ok(store.bind_all(lane, &wanted, &session).is_ok())
 }
 const PRIVATE_BODY: &str = "/out/body-storage/";
 
 /// Whether nothing a cargo unit compiled from changed since, by its own dep-info as cargo
 /// judges it. The cell's depfile cannot say: it also names `<crate>/../cnt-rust/Cargo.toml`
 /// and source dirs, and one touched long after the body was built refused user32 for good.
-fn unit_is_current(unit: &Path, workspace: &Path) -> bool {
+fn unit_is_current(unit: &cargo_unit::Unit, release: &Path, workspace: &Path) -> bool {
     let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
-    let Some(built) = modified(&unit.join("invoked.timestamp")) else { return false };
-    let id = unit.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let (Some((_, hash)), Some(release)) = (id.rsplit_once('-'), unit.parent().and_then(Path::parent)) else {
+    let Some(built) = modified(&unit.fingerprint.join("invoked.timestamp")) else {
         return false;
     };
-    let dep_info = fs::read_dir(release.join("deps")).into_iter().flatten().flatten().map(|e| e.path())
-        .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().ends_with(&format!("-{hash}.d"))));
-    let Some(text) = dep_info.and_then(|p| fs::read_to_string(p).ok()) else { return false };
+    let Some(text) = unit
+        .dep_info(release)
+        .and_then(|p| fs::read_to_string(p).ok())
+    else {
+        return false;
+    };
     // A relative source is relative to the workspace cargo ran in.
     depfile_inputs(text.lines().next().unwrap_or_default()).iter()
         .all(|d| modified(&workspace.join(d)).is_some_and(|t| t <= built))
@@ -853,13 +910,21 @@ fn private_warnings(spec: &Spec, dep_text: &str, scope: &Scope) -> Result<Option
     let shard = format!("body-storage-v1-{arch}-");
     let mut rows = BTreeMap::new();
     for dir in list(target.into()).into_iter().filter(|d| name(d).starts_with(&shard)) {
-        for unit in list(dir).into_iter().flat_map(|triple| list(triple.join("release/.fingerprint"))) {
-            let id = name(&unit);
-            let Some((krate, _)) = id.rsplit_once('-') else { continue };
-            if !crates.contains(krate) || !unit_is_current(&unit, Path::new(target).parent().unwrap()) {
+        let releases = list(dir).into_iter().map(|triple| triple.join("release"));
+        let units = releases
+            .map(|r| Ok((cargo_unit::units(&r)?, r)))
+            .collect::<Result<Vec<_>>>()?;
+        for (unit, release) in units
+            .iter()
+            .flat_map(|(units, r)| units.iter().map(move |u| (u, r)))
+        {
+            let (id, krate) = (unit.id(), unit.pkg.as_str());
+            if !crates.contains(krate)
+                || !unit_is_current(unit, release, Path::new(target).parent().unwrap())
+            {
                 continue; // not this cell's, or left over from an earlier edit
             }
-            let files = list(unit);
+            let files = list(unit.fingerprint.clone());
             if !files.iter().any(|f| name(f).starts_with("lib-") && name(f).ends_with(".json")) {
                 continue; // a build script's unit
             }
@@ -1076,12 +1141,11 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
             }
         }
         for (o, b) in spec.outs.iter().zip(&outs) {
-            let bytes = cache.read_blob(b)?;
             fs::create_dir_all(Path::new(o).parent().unwrap())?;
             // The marker holds the depfile as recorded, so a check can still see what the
             // restored one leaves out (vibeos-lint's rust_ub_deny reads the store blobs).
             fs::write(restored_marker(o), &text)?;
-            restore(Path::new(o), &bytes)?;
+            cache.restore(Path::new(o), b)?;
         }
         if let Some(dir) = restored_objs(spec) {
             if dir.exists() {
@@ -1090,7 +1154,7 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
             // Made even when empty: "this cell built no such archive" is an answer.
             fs::create_dir_all(&dir)?;
             for (id, name) in objs.iter().filter_map(|o| o.split_once('\t')) {
-                restore(&dir.join(name), &cache.read_blob(id)?)?;
+                cache.restore(&dir.join(name), id)?;
             }
         }
         // A fresh consumer has neither the producer's Cargo intermediates
@@ -1226,12 +1290,13 @@ pub fn without_dir(text: &str, dir: Option<&str>) -> String {
 
 fn input_list(spec: &Spec, dep_text: &str, roots: &Roots, scope: &Scope) -> Vec<String> {
     let outs: BTreeSet<String> = spec.outs.iter().map(|o| roots.norm(o)).collect();
-    spec.inputs.iter().cloned().chain(depfile_inputs(dep_text))
+    let list = spec.inputs.iter().cloned().chain(depfile_inputs(dep_text))
         .map(|p| roots.norm(&p))
         .filter(|p| !outs.contains(p) && !under(&roots.expand(p), &scope.target_dir))
         .collect::<BTreeSet<_>>()
         .into_iter()
-        .collect()
+        .collect();
+    vibeos_build::ccdb_shards::without_covered_shards(list)
 }
 
 /// Clock lag between a file's mtime and `started`, the cell's own stamp from
@@ -1285,11 +1350,11 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
     };
     let mut blobs = vec![];
     for o in &spec.outs {
-        blobs.push(cache.put_blob(&fs::read(o)?)?);
+        blobs.push(cache.put_file(Path::new(o))?);
     }
     for a in objs {
         let name = a.file_name().unwrap().to_string_lossy().into_owned();
-        blobs.push(format!("{}\t{name}", cache.put_blob(&fs::read(&a)?)?));
+        blobs.push(format!("{}\t{name}", cache.put_file(&a)?));
     }
     if needs_mark(spec, &dep_text) {
         blobs.push(format!("{}\t{BY_RECORD}", cache.put_blob(b"cargo\n")?));
@@ -1302,11 +1367,11 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
                        out/body-storage archive".into());
         }
         if let Some(stubs) = stubs_object(&found[0]) {
-            blobs.push(format!("{}\t{STUBS_OBJECT}", cache.put_blob(&fs::read(stubs)?)?));
+            blobs.push(format!("{}\t{STUBS_OBJECT}", cache.put_file(Path::new(&stubs))?));
         }
         for a in found {
             let name = a.file_name().unwrap().to_string_lossy().into_owned();
-            blobs.push(format!("{}\t{BODY_DIR}{name}", cache.put_blob(&fs::read(&a)?)?));
+            blobs.push(format!("{}\t{BODY_DIR}{name}", cache.put_file(&a)?));
         }
     }
     if let Some(rows) = private_warnings(spec, &dep_text, scope)? {
@@ -1374,6 +1439,60 @@ mod tests {
 
     fn roots(canon: &Path, real: Option<&Path>) -> Roots {
         Roots { canon: canon.to_string_lossy().into(), real: real.map(|r| r.to_string_lossy().into()) }
+    }
+
+    /// The physical start of each extent of `p`.
+    fn extents(p: &Path) -> Vec<u64> {
+        use std::os::fd::AsRawFd;
+        let f = fs::File::open(p).unwrap();
+        f.sync_all().unwrap();
+        // struct fiemap (32 bytes) and room for 64 struct fiemap_extent (56 bytes each).
+        let mut b = vec![0u64; 4 + 7 * 64];
+        b[1] = u64::MAX;
+        b[3] = 64;
+        const FS_IOC_FIEMAP: u64 = 0xC020_660B;
+        let rc = unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_FIEMAP as _, b.as_mut_ptr()) };
+        assert_eq!(rc, 0, "{}", std::io::Error::last_os_error());
+        let n = (b[2] >> 32) as usize;
+        (0..n).map(|i| b[4 + 7 * i + 1]).collect()
+    }
+
+    #[test]
+    fn tree_and_cache_share_disk_blocks_and_a_write_to_one_leaves_the_other() {
+        let t = tempfile::tempdir().unwrap();
+        let cache = Cache { dir: t.path().join("cells"), blind_wait: BLIND_WAIT };
+        let (made, back) = (t.path().join("made.exe"), t.path().join("deep/back.exe"));
+        let bytes: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+        fs::write(&made, &bytes).unwrap();
+        let can = clone_file(&fs::File::open(&made).unwrap(), &t.path().join("probe")).unwrap();
+        let id = cache.put_file(&made).unwrap();
+        // As old as can be: a restored file is dated now, not with the blob's date, or ninja
+        // would find it older than its inputs.
+        let blob = cache.blob(&id);
+        fs::File::open(&blob).unwrap().set_modified(SystemTime::UNIX_EPOCH).unwrap();
+        let started = SystemTime::now() - Duration::from_secs(2);
+        cache.restore(&back, &id).unwrap();
+        assert!(fs::metadata(&back).unwrap().modified().unwrap() >= started);
+        assert_eq!((fs::read(&blob).unwrap(), fs::read(&back).unwrap()), (bytes.clone(), bytes.clone()));
+        assert_eq!(fs::metadata(&blob).unwrap().permissions().mode() & 0o777, 0o444);
+        assert_eq!(fs::metadata(&back).unwrap().permissions().mode() & 0o777, 0o755);
+        assert_ne!(fs::metadata(&blob).unwrap().ino(), fs::metadata(&back).unwrap().ino());
+        if can {
+            assert_eq!(extents(&made), extents(&blob));
+            assert_eq!(extents(&blob), extents(&back));
+        } else {
+            eprintln!("no shared blocks on {}: only the copies were tested", t.path().display());
+        }
+        // Linking steps rewrite the output in place.
+        use std::io::{Seek, Write};
+        let mut f = fs::File::options().write(true).open(&back).unwrap();
+        f.seek(std::io::SeekFrom::Start(5000)).unwrap();
+        f.write_all(b"patched").unwrap();
+        assert!(cache.read_blob(&id).unwrap() == bytes, "the blob is untouched");
+        // A damaged blob is refused, not handed on.
+        fs::set_permissions(&blob, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::write(&blob, "other").unwrap();
+        assert!(cache.restore(&back, &id).is_err());
     }
 
     #[test]
@@ -1542,6 +1661,29 @@ mod tests {
         assert!(!go(&f, &env2).hit);
         assert!(go(&f, &env2).hit);
         assert_eq!(runs(&f), 6);
+    }
+
+    /// sfc_shims and advpack_apitest share bucket 0a8: the tree next door builds the API tests.
+    #[test]
+    fn a_neighbour_in_the_compile_command_shard_does_not_miss() {
+        let mut f = fixture();
+        let dir = f.root.join("build-amd64/CMakeFiles/reactos-link-ccdb");
+        let (shard, own) = (dir.join("0a8.json"), dir.join("by-target/sfc_shims.json"));
+        fs::create_dir_all(own.parent().unwrap()).unwrap();
+        fs::write(&shard, "[sfc]").unwrap();
+        fs::write(&own, "[sfc]").unwrap();
+        f.spec.inputs.extend([&shard, &own].map(|p| p.to_string_lossy().into_owned()));
+        let env = BTreeMap::new();
+        assert!(!go(&f, &env).hit);
+        fs::write(&shard, "[sfc,advpack_apitest]").unwrap();
+        assert!(go(&f, &env).hit, "only the neighbour changed");
+        fs::write(&own, "[sfc v2]").unwrap();
+        assert!(!go(&f, &env).hit, "the target's own command changed");
+        // Without the target's file, as a tree from before it, the shard decides.
+        f.spec.inputs.pop();
+        assert!(!go(&f, &env).hit);
+        fs::write(&shard, "[sfc]").unwrap();
+        assert!(!go(&f, &env).hit);
     }
 
     #[test]

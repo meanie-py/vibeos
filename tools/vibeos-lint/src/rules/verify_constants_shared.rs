@@ -32,6 +32,7 @@ pub const FIXED_ORDER: &[&str] = &[
     "sdk/include/ndk/iotypes.h",
     "sdk/include/reactos/drivers/ntddrdsk.h",
     "sdk/include/reactos/srmp.h",
+    "sdk/include/reactos/wmiioctl.h",
     "sdk/include/psdk/ntiologc.h",
     "sdk/include/reactos/exeformat.h",
     "sdk/lib/rust/reactos-link/committed-headers/bugcodes.h",

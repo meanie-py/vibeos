@@ -17,8 +17,7 @@ if(CMAKE_CROSSCOMPILING)
     rust_storage_target(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/evtlib-rust-target" evtlib-rust)
     if(ARCH STREQUAL "i386")
         set(RUST_TARGET "i686-pc-windows-gnu")
-        # i386 kernel runs no-SSE (CR4.OSFXSR unset in Phase 0).
-        set(EVTLIB_RUST_ENV "RUSTFLAGS=-C target-feature=-sse,-sse2")
+        set(EVTLIB_RUST_ENV "RUSTFLAGS=")
     elseif(ARCH STREQUAL "amd64")
         set(RUST_TARGET "x86_64-pc-windows-gnu")
         set(EVTLIB_RUST_ENV "RUSTFLAGS=")
@@ -40,7 +39,7 @@ if(CMAKE_CROSSCOMPILING)
         COMMAND ${CMAKE_COMMAND} -E copy
             ${RUST_TARGET_DIR}/${RUST_TARGET}/release/libevtlib_rust.a
             ${RUST_EVTLIB_LIB}
-        DEPENDS
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS}
             ${EVTLIB_RUST_SOURCES}
             ${RUST_WORKSPACE_DIR}/evtlib-rust/Cargo.toml
             ${RUST_WORKSPACE_INPUTS}

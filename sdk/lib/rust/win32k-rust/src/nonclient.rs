@@ -909,7 +909,10 @@ unsafe fn DefWndDoSizeMove_impl(pwnd: PWND, wParam: WORD) {
                             hrgnOrig = core::ptr::null_mut();
                         }
 
-                        UpdateThreadWindows((*UserGetDesktopWindow()).spwndChild, pti, hrgnOrig);
+                        let desktop = UserGetDesktopWindow();
+                        if !desktop.is_null() {
+                            UpdateThreadWindows((*desktop).spwndChild, pti, hrgnOrig);
+                        }
 
                         if !hrgnOrig.is_null() {
                             GreDeleteObject(hrgnOrig as *mut _);

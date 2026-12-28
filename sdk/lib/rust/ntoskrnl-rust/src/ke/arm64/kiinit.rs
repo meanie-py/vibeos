@@ -211,7 +211,7 @@ pub unsafe extern "system" fn KiSystemStartup(
         "msr cpacr_el1, {t}",
         "isb",
         t = out(reg) _,
-        options(nomem, nostack),
+        options(nostack),
     );
 
     // Publish the firmware-discovered platform addresses BEFORE the first debug
@@ -797,7 +797,13 @@ pub extern "system" fn _aullshr() {}
 //
 #[no_mangle]
 pub unsafe extern "system" fn KiInitMachineDependent() {
-    // ARM64-specific hardware initialization — stub
+    // As on amd64. Left at 0 this means "always off", and ntdll then lets every program run code
+    // from pages that aren't executable.
+    const NX_SUPPORT_POLICY_OPTIN: u8 = 2;
+    (*SharedUserData)
+        .__bindgen_anon_1
+        .__bindgen_anon_1
+        .set_NXSupportPolicy(NX_SUPPORT_POLICY_OPTIN);
 }
 
 // CODE_SEG("INIT")

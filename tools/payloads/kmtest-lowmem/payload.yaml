@@ -1,0 +1,28 @@
+# kmtest-lowmem: kmtest MmGrowStack and MmMdl twice on a small machine. They take every free page
+# and grow a kernel stack, or create threads, processes and programs, meanwhile; with 1 GB they
+# get there in a few seconds, and the second run starts from what the first one left. The sweep
+# lists run both too, among ~100 others and with the arch's normal memory. It reuses the kmtest
+# payload's sweep runner
+# (tools/payloads/kmtest/build.sh {arch}).
+#
+#   VIBEOS_PAYLOAD=kmtest-lowmem ./vibeos-cli build --arch amd64 --kmtests
+#   ./vibeos-cli smoke --arch amd64 --payload kmtest-lowmem --payload-only
+name: kmtest-lowmem
+description: kmtest MmGrowStack and MmMdl on a 1 GB machine, off the conformance lists
+
+build_hint: "tools/payloads/kmtest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/kmtest/kmtest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/kmtest-sweep.exe
+  - src: tools/payloads/kmtest-lowmem/lowmem-tests.txt
+    dest: bin/kmtest-tests.txt
+
+test:
+  vm_memory: 1G
+  # Winlogon's applets would start during the test and take 5,000 pages while it counts them
+  quiet: true
+  launch_marker: "[KMTEST-SWEEP] done"
+  launch_drain_secs: 900
+  kmtests_must_pass: true

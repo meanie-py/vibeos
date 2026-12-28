@@ -1848,7 +1848,7 @@ dll/win32/kernel32/CMakeLists.txt	1	# client/version.c — replaced by Rust (ker
 dll/win32/kernel32/CMakeLists.txt	1	# client/virtmem.c — replaced by Rust
 dll/win32/kernel32/CMakeLists.txt	1	# kernel32-rust cohab: client/proc.c (the CreateProcessInternalW path) → Rust.
 dll/win32/kernel32/CMakeLists.txt	1	# kernel32_vista/DllMain.c stays C (a #[no_mangle] DllMain here would collide with
-dll/win32/kernel32/CMakeLists.txt	1	# no-SSE rule). The crate's #[no_mangle] symbols are the sole providers of proc.c's
+dll/win32/kernel32/CMakeLists.txt	1	# targets). The crate's #[no_mangle] symbols are the sole providers of proc.c's
 dll/win32/kernel32/CMakeLists.txt	1	# wine/actctx.c — replaced by Rust
 dll/win32/kernel32/CMakeLists.txt	1	# wine/comm.c — replaced by Rust (kernel32-rust/src/wine/comm.rs); cohab-linked via libkernel32_rust.a
 dll/win32/kernel32/CMakeLists.txt	1	# wine/lzexpand.c — replaced by Rust (kernel32-rust/src/wine/lzexpand.rs); cohab-linked via libkernel32_rust.a
@@ -4262,7 +4262,6 @@ vendor/libtiff/CMakeLists.txt	1	#tif_ojpeg.c
 vendor/libtiff/CMakeLists.txt	1	#tif_stream.cxx
 vendor/libtiff/CMakeLists.txt	1	#tif_webp.c
 vendor/libtiff/CMakeLists.txt	1	#tif_zstd.c
-vendor/libxml2/CMakeLists.txt	1	# our include/libxml/xmlversion.h still defines LIBXML_ZLIB_ENABLED, so tree.c
 vendor/libxslt/CMakeLists.txt	1	# Pre-defining HAVE_STAT here makes security.c's `#ifndef HAVE_STAT` guard
 vendor/libxslt/CMakeLists.txt	1	# This tree supplies its own CRT, so security.c's HAVE__STAT->stat()->_stat()
 vendor/mbedtls/CMakeLists.txt	1	# 3.x rewrote aesni.c from inline asm to AES-NI/PCLMUL intrinsics, which the compiler

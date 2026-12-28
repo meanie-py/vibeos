@@ -1145,14 +1145,14 @@ pub unsafe extern "fastcall" fn KiExitV86Trap(
 
         // Raise to APC level and enable interrupts.
         let old_irql = KfRaiseIrql(APC_LEVEL);
-        core::arch::asm!("sti", options(nomem, nostack));
+        core::arch::asm!("sti", options(nostack));
 
         // Deliver APCs.
         KiDeliverApc(USER_MODE, core::ptr::null_mut(), TrapFrame);
 
         // Restore IRQL and disable interrupts again.
         KfLowerIrql(old_irql);
-        core::arch::asm!("cli", options(nomem, nostack));
+        core::arch::asm!("cli", options(nostack));
     }
 
     // If we got here, we're still in a valid V8086 context, so quit it.
@@ -1185,7 +1185,7 @@ pub unsafe extern "C" fn KiEndInterrupt(
         fn KiEoiHelper(TrapFrame: PKTRAP_FRAME) -> !;
     }
 
-    core::arch::asm!("cli", options(nomem, nostack));
+    core::arch::asm!("cli", options(nostack));
     HalEndSystemInterrupt(irql, trap_frame);
     KiEoiHelper(trap_frame)
 }
@@ -1292,7 +1292,7 @@ pub unsafe extern "system" fn KiExitSystemCallDebugChecks(
     if old_irql != PASSIVE_LEVEL {
         // Forcibly put us in a sane state.
         (*pcr).Irql = PASSIVE_LEVEL;
-        core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
+        core::arch::asm!("cli", options(nostack, preserves_flags));
         KeBugCheckEx(
             IRQL_GT_ZERO_AT_SYSTEM_SERVICE,
             SystemCall as ntkrnl_sys::base::ULONG_PTR,

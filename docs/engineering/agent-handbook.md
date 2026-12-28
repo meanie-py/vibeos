@@ -222,7 +222,7 @@ listview.c once crossed the 100K price tier silently and burned ~$1 for nothing.
 Each line is a batch that actually bounced. Run these BEFORE messaging the integrator, never
 while your lane sits in its queue.
 
-- **Build and smoke ONE arch** (user rule, 2026-12-20): the arch the change targets, or i386 when
+- **Build and smoke ONE arch** (user rule, 2026-12-20): the arch the change targets, or amd64 when
   it targets none. Add `./vibeos-cli check` and `./vibeos-cli check-tooling`, then send the request.
   The integrator's batch gate builds and smokes all three arches, so a lane that does it too pays
   for the same evidence twice and holds build and boot slots other lanes need. Build several arches
@@ -405,8 +405,12 @@ wasted >$100 here.
 - **Never Ctrl-C / kill a `translate` or `submit` mid-call** to "adjust something." Kill it at
   function 35/40 and you re-pay all 35 on retry. Let it finish, *then* re-run.
 - Output streams to `tools/rustconv/.responses/<ts>-<file>/` (gitignored, in-repo, survives
-  kills/reboots). That is the **canonical copy**. Don't delete a `.responses/` dir holding
-  unintegrated work.
+  kills/reboots). That is the **canonical copy**. A bank with
+  unintegrated work stays whole: `translate` uses it as a cache and would pay again. Once
+  `rustconv bank-audit` is clean it may go, after its records are archived in
+  `~/vibeos-rust-staging/responses-records/`: `outcomes.jsonl` and every `result`, `accounting`,
+  `meta` and `manifest` JSON, plus the paths that docs or tools name. `outcomes.jsonl` alone is not
+  enough: in one bank 5,527 of 12,367 attempts were missing from it (2026-12-23).
 - **Never park paid artifacts in `/tmp`** — a reboot wipes them. In-flight translations live in
   `~/vibeos-rust-staging/`.
 - **A branch isn't done while its paid output sits unintegrated in its worktree.** Integrate it,
@@ -432,12 +436,9 @@ wasted >$100 here.
 New code must compile on stable. **Do not add `#![feature(...)]`, and do not add
 `RUSTC_BOOTSTRAP=1` to a CMakeLists** — that env var silently unlocks nightly and is how nightly
 crept back in the same day it was removed. Both are hard-gated by `scan_nightly_surface`
-(`vibeos-cli check`). There is one sanctioned nightly user, the i386 spec stubs (below); the i386
-*kernel-kind* cells that also used it went with the native i386 kernel (`cf86ca76914`,
-2026-12-24). i386 user-mode cells (`KIND win32dll`/`win32exe`,
-ntdll included) link the builtin `i686-pc-windows-gnu` on stable like amd64, but the spec
-stubs of every i386 module (`tools/spec-stubs-core`) still build on nightly. They go once i386 user
-mode may assume SSE2. If you think you need a nightly feature, you almost
+(`vibeos-cli check`). No OS build uses nightly; the last
+user, the i386 spec stubs, moved to the builtin `i686-pc-windows-gnu` triple with SSE2 (cut step 7).
+The same lint refuses a `-sse` target feature, which rustc 1.100 rejects on that triple. If you think you need a nightly feature, you almost
 certainly don't — see the reference doc for the `c_variadic` and `linkage` workarounds.
 
 Two traps that are real bugs we ate (field manual §9.65):
@@ -599,6 +600,11 @@ class the next cannot see. Rationale and measurements: field manual **§9.117**,
    already in its baseline. Drop a line from that baseline when you convert one. `rustconv`
    puts the C's copyright notice on what it writes; a hand translation needs
    `tools/codegen rust-notices --add <rs> <c>...` (`scan_rust_notices` fails without it).
+   From then on, fix the Rust: the C compiles to nothing. A fix to winmm's C crossed its flip on
+   another branch, merged cleanly, and the volume keys stayed dead for two weeks (2026-12).
+   `scan_retired_c_edit` fails a branch that changes such C and not its Rust, also when two
+   branches cross; where the Rust needs nothing, end a commit message with the line
+   `C-only: <path> <reason>`.
 5. **Grade the logic smoke never reaches** with `rustconv difftest-contract` — shipping Rust vs
    the genuine C on the host, mutants required, $0 (whole Wine TUs via
    `"c_host_profile": "reactos-amd64"`). It found shipping bugs in 4 of its first 10 new

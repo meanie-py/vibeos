@@ -1387,7 +1387,7 @@ pub unsafe extern "system" fn PackageNameAndPublisherIdFromFamilyName(
  * never made.
  * ------------------------------------------------------------------------- */
 
-unsafe fn pss_bad_handle(handle: HANDLE) -> DWORD {
+fn pss_bad_handle(handle: HANDLE) -> DWORD {
     if handle.is_null() {
         ERROR_INVALID_PARAMETER_
     } else {

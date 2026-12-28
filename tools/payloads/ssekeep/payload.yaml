@@ -1,0 +1,24 @@
+# ssekeep: a program's SSE registers and control words survive preemption, faults, context reads and
+# writes, APCs and window callbacks, 32-bit and 64-bit (Windows 11 gives the same results). On arm64
+# the 32-bit program runs under FEX and the 64-bit one checks FPCR.
+#   tools/payloads/ssekeep/build.sh
+#   VIBEOS_PAYLOAD=ssekeep ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload ssekeep
+name: ssekeep
+description: SSE registers and floating-point control words are kept, 64-bit and WoW64
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/ssekeep/build.sh"
+
+binaries:
+  - src: tools/payloads/ssekeep/ssekeep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/ssekeep.exe
+  - src: tools/payloads/ssekeep/ssekeep-i386.exe
+    root: image
+    dest: ssekeep/ssekeep32.exe
+
+test:
+  launch_marker: "[SSEKEEP] done"
+  pass_marker: "[SSEKEEP] done VERDICT=PASS"
+  launch_drain_secs: 300

@@ -101,8 +101,11 @@ KeNmi
 KeProcessor
 KeSpinLock
 KeTimer
+KeTimerDpc
+KsCancelQueue
 MmMapIoSpaceEx
 MmMdl
+MmGrowStack
 MmSection
 MmUnmapFlush
 MmFlushImage

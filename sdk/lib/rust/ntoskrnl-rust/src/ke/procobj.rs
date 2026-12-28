@@ -55,15 +55,6 @@ unsafe fn kthread_set_quantum_reset(t: *mut _KTHREAD, val: u8) {
     { (*t).__bindgen_anon_7.__bindgen_anon_2.QuantumReset = val; }
 }
 
-/// Read Thread->Quantum (SCHAR on all arches).
-#[inline(always)]
-unsafe fn kthread_get_quantum(t: *const _KTHREAD) -> i8 {
-    #[cfg(target_arch = "x86")]
-    { (*t).__bindgen_anon_9.__bindgen_anon_1.Quantum }
-    #[cfg(not(target_arch = "x86"))]
-    { (*t).__bindgen_anon_7.__bindgen_anon_1.Quantum }
-}
-
 /// Write Thread->Quantum.
 #[inline(always)]
 unsafe fn kthread_set_quantum(t: *mut _KTHREAD, val: i8) {
@@ -100,15 +91,6 @@ unsafe fn kthread_saved_apc_state_ptr(t: *mut _KTHREAD) -> *mut ntkrnl_sys::ddk:
     { core::ptr::addr_of_mut!((*t).__bindgen_anon_6.SavedApcState) }
 }
 
-/// Read SavedApcState.Process.
-#[inline(always)]
-unsafe fn kthread_saved_apc_state_process(t: *const _KTHREAD) -> PKPROCESS {
-    #[cfg(target_arch = "x86")]
-    { (*t).__bindgen_anon_8.SavedApcState.Process }
-    #[cfg(not(target_arch = "x86"))]
-    { (*t).__bindgen_anon_6.SavedApcState.Process }
-}
-
 /// Write SavedApcState.Process.
 #[inline(always)]
 unsafe fn kthread_set_saved_apc_state_process(t: *mut _KTHREAD, val: PKPROCESS) {
@@ -131,7 +113,7 @@ unsafe fn kthread_get_kernel_apc_disable(t: *const _KTHREAD) -> i16 {
 /// type-size argument is unused — the record base is ptr - field_offset;
 /// kept in the signature so the translated call sites read like the C.
 #[inline(always)]
-unsafe fn CONTAINING_RECORD(ptr: PVOID, _type_size: usize, field_offset: usize) -> PVOID {
+fn CONTAINING_RECORD(ptr: PVOID, _type_size: usize, field_offset: usize) -> PVOID {
     (ptr as usize - field_offset) as PVOID
 }
 

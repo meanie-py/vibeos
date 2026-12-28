@@ -3673,7 +3673,7 @@ pub type PNETLOGON_INFO_3 = *mut _NETLOGON_INFO_3;
 #[repr(C)]
 pub struct _AT_ENUM {
     pub JobId: DWORD,
-    pub JobTime: DWORD,
+    pub JobTime: DWORD_PTR,
     pub DaysOfMonth: DWORD,
     pub DaysOfWeek: UCHAR,
     pub Flags: UCHAR,
@@ -3685,7 +3685,7 @@ pub type LPAT_ENUM = *mut _AT_ENUM;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _AT_INFO {
-    pub JobTime: DWORD,
+    pub JobTime: DWORD_PTR,
     pub DaysOfMonth: DWORD,
     pub DaysOfWeek: UCHAR,
     pub Flags: UCHAR,

@@ -69,6 +69,112 @@ pub struct _COPY_PROGRESS_CONTEXT {
 pub type COPY_PROGRESS_CONTEXT = _COPY_PROGRESS_CONTEXT;
 pub type PCOPY_PROGRESS_CONTEXT = *mut _COPY_PROGRESS_CONTEXT;
 
+/// The path under which a 64-bit process finds a file that a 32-bit one names, on the process
+/// heap. Only WoW64 redirects the Windows folder's system32, so only paths in the Windows folder
+/// can differ; the folder's own name, asked of the open folder, tells.
+///
+/// The session manager, which does the delayed renames, is a 64-bit process.
+#[cfg(target_arch = "x86")]
+unsafe fn path_for_64_bit(Path: &_UNICODE_STRING) -> Option<_UNICODE_STRING> {
+    const CHAR: usize = core::mem::size_of::<WCHAR>();
+    const NT_PREFIX: usize = 4; // \??\
+    let mut Wow64: ULONG_PTR = 0;
+    let Status = NtQueryInformationProcess(
+        NtCurrentProcess(),
+        ProcessWow64Information,
+        &mut Wow64 as *mut _ as PVOID,
+        core::mem::size_of::<ULONG_PTR>() as ULONG,
+        core::ptr::null_mut(),
+    );
+    if !NT_SUCCESS(Status) || Wow64 == 0 {
+        return None;
+    }
+    let Path = core::slice::from_raw_parts(Path.Buffer, Path.Length as usize / CHAR);
+    let Windows = &(*(USER_SHARED_DATA as usize as *const _KUSER_SHARED_DATA)).NtSystemRoot;
+    let Windows = &Windows[..Windows.iter().position(|&c| c == 0)?];
+    let Lower = |c: u16| {
+        if (0x41..=0x5A).contains(&c) {
+            c + 0x20
+        } else {
+            c
+        }
+    };
+    let Inside = Path.get(NT_PREFIX..NT_PREFIX + Windows.len())?;
+    if !Inside
+        .iter()
+        .zip(Windows)
+        .all(|(&a, &b)| Lower(a) == Lower(b))
+    {
+        return None;
+    }
+    let Leaf = Path.iter().rposition(|&c| c == '\\' as u16)?;
+    if Leaf < NT_PREFIX + Windows.len() {
+        return None;
+    }
+
+    // With its last backslash, so that system32 itself is redirected as the files in it are.
+    let mut Folder = _UNICODE_STRING {
+        Length: ((Leaf + 1) * CHAR) as USHORT,
+        MaximumLength: ((Leaf + 1) * CHAR) as USHORT,
+        Buffer: Path.as_ptr() as PWSTR,
+    };
+    let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
+    let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
+    let mut Handle: HANDLE = core::ptr::null_mut();
+    InitializeObjectAttributes(
+        &mut ObjectAttributes,
+        &mut Folder,
+        OBJ_CASE_INSENSITIVE,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+    );
+    let Status = NtOpenFile(
+        &mut Handle,
+        FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+        &mut ObjectAttributes,
+        &mut IoStatusBlock,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        FILE_SYNCHRONOUS_IO_NONALERT | FILE_DIRECTORY_FILE | FILE_OPEN_FOR_BACKUP_INTENT,
+    );
+    if !NT_SUCCESS(Status) {
+        return None;
+    }
+    // FILE_NAME_INFORMATION: the length in bytes, then the path from the volume's root.
+    let mut Name = [0u32; 1 + MAX_PATH as usize];
+    let Status = NtQueryInformationFile(
+        Handle,
+        &mut IoStatusBlock,
+        Name.as_mut_ptr() as PVOID,
+        core::mem::size_of_val(&Name) as ULONG,
+        FileNameInformation,
+    );
+    NtClose(Handle);
+    if !NT_SUCCESS(Status) {
+        return None;
+    }
+    let Name =
+        core::slice::from_raw_parts(Name.as_ptr().add(1) as *const u16, Name[0] as usize / CHAR);
+
+    let Drive = &Path[..NT_PREFIX + 2]; // \??\C:
+    let Chars = Drive.len() + Name.len() + Path.len() - Leaf;
+    let Bytes = u16::try_from((Chars + 1) * CHAR).ok()?;
+    let Buffer = RtlAllocateHeap(RtlGetProcessHeap(), HEAP_ZERO_MEMORY, Bytes as SIZE_T) as PWSTR;
+    if Buffer.is_null() {
+        return None;
+    }
+    let New = core::slice::from_raw_parts_mut(Buffer, Chars);
+    let (To, Rest) = New.split_at_mut(Drive.len());
+    To.copy_from_slice(Drive);
+    let (To, Rest) = Rest.split_at_mut(Name.len());
+    To.copy_from_slice(Name);
+    Rest.copy_from_slice(&Path[Leaf..]);
+    Some(_UNICODE_STRING {
+        Length: Bytes - CHAR as u16,
+        MaximumLength: Bytes,
+        Buffer,
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn BasepMoveFileDelayed(
     ExistingPath: PUNICODE_STRING,
@@ -873,6 +979,14 @@ pub unsafe extern "system" fn MoveFileWithProgressW(
 
         /* Handle postponed renaming */
         if DelayUntilReboot != 0 {
+            #[cfg(target_arch = "x86")]
+            for Path in [&mut ExistingPathU, &mut NewPathU] {
+                if let Some(Real) = path_for_64_bit(Path) {
+                    RtlFreeHeap(RtlGetProcessHeap(), 0, Path.Buffer as PVOID);
+                    *Path = Real;
+                }
+            }
+
             /* If new file exists and we're allowed to replace, then mark the path with ! */
             if ReplaceIfExists != 0 && NewPathU.Length != 0 {
                 NewBuffer = RtlAllocateHeap(
@@ -1448,8 +1562,8 @@ pub unsafe extern "system" fn PrivMoveFileIdentityW(
         SourceAccess |= DELETE;
     }
 
-    // _SEH2_TRY
-    {
+    // _SEH2_TRY; `break 'leave` is _SEH2_LEAVE
+    'leave: {
         /* We will loop twice:
          * First we attempt to open with FILE_WRITE_DATA for notification.
          * If it fails and we have flag for non-trackable files, we retry
@@ -1475,7 +1589,7 @@ pub unsafe extern "system" fn PrivMoveFileIdentityW(
              * or if we cannot move on non-trackable files, fail.
              */
             if (SourceAccess & FILE_WRITE_DATA) == 0 || (dwFlags & PRIV_ALLOW_NON_TRACKABLE) == 0 {
-                break; // _SEH2_LEAVE
+                break 'leave;
             }
 
             if !RelativeSource.is_null() {
@@ -1523,7 +1637,7 @@ pub unsafe extern "system" fn PrivMoveFileIdentityW(
              * or if we cannot move on non-trackable files, fail.
              */
             if (DestAccess & FILE_WRITE_DATA) == 0 || (dwFlags & PRIV_ALLOW_NON_TRACKABLE) == 0 {
-                break; // _SEH2_LEAVE
+                break 'leave;
             }
 
             if !RelativeDestination.is_null() {
@@ -1573,9 +1687,7 @@ pub unsafe extern "system" fn PrivMoveFileIdentityW(
 
         if !NT_SUCCESS(Status) {
             if (dwFlags & PRIV_ALLOW_NON_TRACKABLE) == 0 {
-                // _SEH2_LEAVE — but we're in a block, so we just skip to finally
-                // Actually we need to handle the finally block. We'll use a flag.
-                // For now, just continue to the finally section.
+                break 'leave;
             }
 
             /* Remember the failure for later notification */

@@ -29,6 +29,7 @@ extern "C" {
 }
 extern "system" {
     fn CryptRegisterOIDFunction( dwEncodingType: DWORD, pszFuncName: LPCSTR, pszOID: LPCSTR, pwszDll: LPCWSTR, pszOverrideFuncName: LPCSTR, ) -> BOOL;
+    fn CertOpenSystemStoreA(hProv: usize, szSubSystemProtocol: LPCSTR) -> *mut c_void;
 }
 
 // ---- file-scope preamble (translated) ----
@@ -2077,6 +2078,15 @@ pub unsafe extern "system" fn DllRegisterServer() -> HRESULT {
         CryptReleaseContext(crypt_provider, 0);
     } else {
         ERR!("Failed to acquire cryptographic context: %lu\n", GetLastError());
+    }
+
+    /* The first look into the machine's root store fills it with the certificates that come with the
+     * system. Setup, which may write there, does that here: an ordinary user could not. */
+    let roots = CertOpenSystemStoreA(0, c"Root".as_ptr() as LPCSTR);
+    if roots.is_null() {
+        ERR!("Failed to open the root store: %lu\n", GetLastError());
+    } else {
+        CertCloseStore(roots, 0);
     }
 
     /* If CryptRegisterRes is not S_OK it will always overrule the return value. */

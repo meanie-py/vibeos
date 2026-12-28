@@ -98,8 +98,7 @@ endfunction()
 # target dir: rust_storage_target allows one owner per crate artifact, and a crate built
 # with several feature sets (crt-startup-rust's personalities) needs one per set. Extra
 # arguments are extra DEPENDS, for sources the crate compiles from outside itself; after
-# ENV, environment for cargo (`RUSTFLAGS=...`: i386 user code that needs SSE2, as the
-# workspace config gives i686 -sse,-sse2).
+# ENV, environment for cargo (`RUSTFLAGS=...`).
 function(rust_staticlib_variant name crate features defaults)
     cmake_parse_arguments(_V "" "" "ENV" ${ARGN})
     set(_ws "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
@@ -127,7 +126,7 @@ function(rust_staticlib_variant name crate features defaults)
             cargo build --release --target ${_triple} -p ${crate} ${_feat}
                 --manifest-path ${_ws}/Cargo.toml
         COMMAND ${CMAKE_COMMAND} -E copy ${_dir}/${_triple}/release/lib${_artifact}.a ${_lib}
-        DEPENDS ${_srcs} ${_ws}/${crate}/Cargo.toml ${_V_UNPARSED_ARGUMENTS}
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${_srcs} ${_ws}/${crate}/Cargo.toml ${_V_UNPARSED_ARGUMENTS}
         WORKING_DIRECTORY ${_ws}
         COMMENT "Building ${crate} [${features}] (${_triple})"
         VERBATIM)
@@ -168,7 +167,7 @@ function(guid_data_library name)
             cargo build --release --target ${_triple} -p ${name}-rust
                 --manifest-path ${_ws}/Cargo.toml
         COMMAND ${CMAKE_COMMAND} -E copy ${_dir}/${_triple}/release/lib${_artifact}.rlib ${_lib}
-        DEPENDS ${_srcs} ${_ws}/${name}-rust/Cargo.toml
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${_srcs} ${_ws}/${name}-rust/Cargo.toml
         WORKING_DIRECTORY ${_ws}
         COMMENT "Building GUID data ${name}-rust (${_triple})"
         VERBATIM)

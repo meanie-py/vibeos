@@ -1,0 +1,14 @@
+# usbunplug — a USB disk is unplugged while it is read, and plugged in again (see usbunplug.c).
+# Needs the host side: unplug.py must listen before the smoke starts. amd64-bios only, as usbstorm.
+name: usbunplug
+description: a usb-storage disk removed and re-added under load, eight times
+build_hint: "tools/payloads/usbunplug/build.sh {arch}"
+binaries:
+  - src: tools/payloads/usbunplug/usbunplug-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/usbunplug.exe
+test:
+  launch_marker: "[UNPLUG] done"
+  pass_marker: "[UNPLUG] done VERDICT=PASS"
+  launch_drain_secs: 1500
+  qemu_extra_args: "-blockdev driver=null-co,node-name=storm2,size=268435456,read-zeroes=on -device usb-storage,bus=xhci.0,drive=storm2,id=storm2dev -chardev socket,id=qmpx,host=127.0.0.1,port=47611,server=off -mon chardev=qmpx,mode=control"

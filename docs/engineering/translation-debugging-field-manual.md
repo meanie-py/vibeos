@@ -969,8 +969,11 @@ folds existing pairs, refusing any whose bodies differ by more than cast decorat
 - **`[T; 0]` extern-array decl** `[§9.35]` — Rust bounds-checks the *declared* length, so the C
   unsized-extern idiom panics at index 0. Declare the real per-arch size.
 
-### i386 no-SSE float ABI: an `f32`/`f64` value cannot cross a fn boundary
-i686 usermode crates build `-sse,-sse2`, so rustc rejects any float **passed by value**, checked
+### i386 no-SSE float ABI: an `f32`/`f64` value cannot cross a fn boundary (retired)
+**No build does this any more:** i386 user mode has SSE2 (cut step 7), so a plain `f32`/`f64`
+signature is right on every arch, and the shapes below only explain older code. What still holds:
+two FP units exist on i386, and the x87 status and control words are not MXCSR.
+While i686 user-mode crates built `-sse,-sse2`, rustc rejected any float **passed by value**, checked
 at the *definition* (`#[inline(always)]` does not help). Fine: float math inside a body (x87),
 float pointers, float struct fields. Fixes:
 - **Internal C float helper → `macro_rules!`, not a fn** (`GDI_ROUND`, `_fmul`, `_lrintf`);
@@ -1451,6 +1454,16 @@ cabinet's `free_folder` did this, which spun every `FCIFlushCabinet` (advpack's 
 winetest timed out under the Rust AND the C advpack, because both build their test cabinet
 through it). `scan_list_walk_freed_step` (`vibeos-cli check`) flags a top-level call to a
 `*free*` function on the node itself, followed by that step.
+
+### A C `switch` without `default` translated with `_ => return` drops everything it didn't name
+**Symptom:** a program that lets the console read its line (`set /p`, `getchar`, `sort`) shows nothing typed and never
+gets the line, while cmd's own prompt works, because cmd edits its line itself. **Cause:** `LineInputKeyDown` handles
+arrows and function keys in a `switch` whose cases all return; letters and Enter match no case and go on to the code
+below. The Rust `match` had to name the rest and said `_ => return`. **Fix:** `_ => {}`. When a `match` arm for "the
+rest" leaves the function, look for the `default:` in the C. **Search:** compare the count of returning `_` arms with
+the C's `default` labels per function; on 2026-12-26 this was the only case among the functions with the same name in
+both. **Witness:** modrun's `lineinput` suite. **Why it lasted seven months:**
+no test let the console read a line (con32 turns line mode off, ucrtdiff redirects stdin).
 
 ### Loop lowering that changes the loop: switch `break` leaves the loop, `for` lost its step
 - **A switch `break` that now leaves the loop.** Symptom: a loop over a list/array stops after
@@ -6167,6 +6180,16 @@ The three directions:
 
 For FS-driver translations, `_SEH2_TRY`/`_FINALLY`/`_EXCEPT` lower to a `'seh:` labelled block returning `Result`, with the finally path on both exits. `try_return` must actually branch.
 
+### `_SEH2_LEAVE` or `goto` out of a loop written as a bare `break`
+
+**Symptom:** an error is lost, or a function reports success after a failure, in code that leaves a loop early.
+**Cause:** in the C, `_SEH2_LEAVE`, `leave`, `try_return` or `goto Cleanup` inside a loop skip the code that follows the loop.
+The Rust writes a plain `break` (or `break 'label`), which lands exactly on that code: often the line that sets
+`Status = STATUS_SUCCESS` or writes the terminator. It also runs the other way round: a C `break` that only ends the loop
+became a `return` that skips the closing work. A read of the whole Rust tree on 2026-12-26 found seven such places,
+among them `IoGetDeviceInterfaces` (partial list reported as success) and `IopCreateArcNamesDisk` (errors lost).
+**Check:** for every `break` that leaves a loop early, see what the C's jump skips, and whether the Rust lands before or after it.
+
 ## Stale artifacts & false greens
 
 ### A resource upstream MOVED: the flipped Rust still loads it and draws nothing
@@ -8862,6 +8885,25 @@ green suite; the real DLL's equivalent is usually a **TEB slot**, per-thread by 
 same file's last-error slot is a single `static DWORD` modelling "a single TEB slot": one writer/one
 reader by design, correct only while no two threads race a failure through it.
 
+### A constant whose value rustfmt wrapped to the next line is invisible to a line-by-line check
+
+**Symptom:** an audit that greps `const NAME: T = VALUE;` one line at a time reports "all equal to the header",
+and a wrong constant is still in the tree. **Cause:** rustfmt moves a long value onto the next line
+(`const IOCTL_X: u32 =` / `    0x000B_0004;`), so the line holds the name without the value and the check skips it
+without saying so. On 2026-12-26 the control-code audit's first run saw 1184 IOCTL/FSCTL constants; read file by file it
+saw 1263, and three of the new 79 were wrong: kbdclass's indicator-translation and set-indicators codes swapped, and its
+set-typematic code wrong, so keyboard lights and the key repeat rate never reached the driver. The GUID audit missed
+c2rust's `0x... as c_long as c_uint` form the same way (about 1250 constants). **Fix in the check:** read each file
+whole, and count every `const` of the prefix you audit; a constant seen but not parsed is reported, never dropped.
+
+### A body written so it passes against the difftest harness's allocator
+
+**Symptom:** a function that must grow a buffer always returns `STATUS_NO_MEMORY` (apitest `RtlpEnsureBufferSize`,
+8 checks), while its difftest is green. **Cause:** the harness's allocator returns NULL, so a body that never allocates
+and returns `STATUS_NO_MEMORY` agrees with the C under the harness. The C allocates, copies and swaps the buffer.
+A comment such as `// alloc → NULL` in place of the allocation is the sign. **Check:** a green difftest says nothing
+about a path the harness can't take; compare the Rust with the C there by reading, and look for a test that grows the buffer.
+
 ## Cohab flip & cold-link mechanics
 
 ### A C++ overload of a CRT name, exported unmangled, takes over the CRT's
@@ -9349,6 +9391,13 @@ a short cycle of the **same 3-5 return addresses** *is* the bug. Symbolicate wit
 `tfstack` return addresses above it; look for the repeating cycle there. Builds before 2026-12-22
 faulted on that read instead: a `0x50` in `KeBugCheckWithTf` right after the `0x7F` is the reporter.
 
+### A crash at a null pointer once memory runs out
+Look above it for `[POOL] no room`: a caller used an allocation that failed. Don't fill the memory
+again to get back there. Find the tag of the missing object and boot with
+`--tripwire "POOLFAIL=<tag>/<n>"`: every n-th allocation of that tag fails, and the log says which.
+Which caller gets the failure can still differ between boots with several threads; vary n to
+reach more of them. Must-succeed requests and nonpaged lookaside lists' cached blocks never fail.
+
 ### Wild control transfer INTO a mapped DATA view `[§9.17]`
 A rare amd64 post-marker `0x50` whose PC is in a driver region but **symbolicates to garbage**
 means the boot **executed data**: a corrupted function pointer/vtable in the win32k/GDI dispatch
@@ -9441,6 +9490,19 @@ release a cached page; and it trimmed only below 256 free pages. **Fix.** The se
 (`docs/engineering/mm-section-cache-standby-design.md`). An arm64 `#ifdef` turning a bugcheck or
 reclaim into "return UNSUCCESSFUL" hides the work, not just the crash: when memory runs out on
 arm64 only, grep for them first.
+
+### Every register reads the same odd value (arm64): page frame 0 was used as memory
+**Symptom.** A 0x1E whose trap frame holds one value everywhere, `PC`, `LR` and `ESR` included: all
+FF, `0x0090009000900090`, `0x00b000b000b000b0` or zeros. **Cause.** On QEMU's arm64 `virt` machine
+physical address 0 is the firmware's flash, not RAM, and `MiRemoveAnyPage` returns frame 0 when no
+page is free. Writes there are lost, but the flash takes some of them as commands, and those decide
+what it reads as from then on: 0x40 gives 0x0090, 0x10 and 0xE8 give 0x00b0, 0x98 mostly zeros.
+Checked on QEMU 11.1.0 with a bare program. On amd64 there is RAM at 0, so the same mistake looks
+different there. **What to do.** The pattern is only a hint, zeros most of all. The proof is the
+stack's page list: read the PTEs from `StackLimit` to `StackBase`; frames of 0 there settle it
+(20261225-101412-dwL58o: 9 pages, then 9 zeros up to the top; the diagnostic branch `kstack-chain`
+prints the list). A thread starts at the top of its stack and faults its way down to the first real
+page, so the depth of the trap frame says how many pages were missing, not how deep the code was.
 
 ### Other Mm one-offs
 - **A registry/hive addition that "shouldn't matter" trips an early 0x50** `[§9.10]`: the config
@@ -9622,6 +9684,16 @@ would, skip the stack/CR3/TEB switch already T's. Proved by the path firing (`[S
 resolved in place on CPU1` then `CreateProcessW returned` and the desktop), not by a soak going
 quiet.
 
+### A driver crate gets the single-processor half of `feature = "smp"`
+
+**Symptom.** Per-processor slots of a driver are shared by all processors: the built `ndis.sys` had no
+read of the processor number at all (no `gs:` on amd64, no `tpidr_el1` on arm64). **Cause.** Only the
+kernel and HAL crates set `ntkrnl-sys/smp`; a driver crate gets the `not(smp)` body of an inline, there
+`KeGetCurrentProcessorNumber() == 0`. **Fix.** An inline a driver may call has one body, right on every
+kernel. **Before the number becomes real,** read each user: a constant 0 also hides a thread that moves
+between setting and clearing its slot (`ProIndicatePacket`), and counters that nobody ever waited on
+(`NdisAcquireReadWriteLock`).
+
 ### SMP-only C code dropped, or a lock the C declares and never takes `[§9.95]`
 Upstream's `CONFIG_SMP` code was never validated, so **treat every inherited `CONFIG_SMP`
 primitive as unreviewed, and sweep every `CONFIG_SMP` block in the C for one that never made it
@@ -9671,6 +9743,21 @@ across.**
   live (the static-only pass found the PnP queue but neither sibling). A stressor that "should"
   crash the unlocked build may not (kmtest IoPnpEventStorm: ~2.8M unlocked inserts, no crash): a
   null negative control is a fact to record, not a reason to drop the fix.
+
+### 0xF4 with csrss.exe: a list walk whose saved next entry was freed
+
+**Symptom.** BUGCHECK 0xF4 with csrss.exe as programs with several threads end. Before it, csrss faults
+at an address on its own heap (0xC000001D or 0xC0000005): it has called into data.
+**Cause.** CsrDestroyProcess saved the next thread and then gave up the current one. When a thread's last
+reference goes, csrss lets go of its process lock to close the handle. Meanwhile other threads can free
+the saved entry, and the walk then takes a wait block out of freed memory.
+**Fix.** Go back to the list head after every thread, mark each one before the lock can go, hold a
+reference on the process, and take no new threads into a process that is ending.
+**Seen** in 20261226-041648-gfZqML, 045309-tXR4ej and 051038-LeR9nx. **To reproduce:** the `exitstorm`
+payload with a 2 ms wait after CsrReleaseProcessLock in CsrThreadRefcountZero: first boot
+(20261226-063522-QbZcq0). With the fix and the same wait, three boots ran clean.
+**Lesson.** Saving `Flink` first protects only against freeing the *current* entry. If anything in the
+loop's body can release the lock, no saved pointer into the list is good afterwards.
 
 ### One lock word, two protocols: a plain spinlock on a QUEUED lock wedges a CPU in the release
 **Symptom.** At `-smp 4` the amd64 Chrome payload wedged 3 of 3 boots shortly after chrome.exe
@@ -9957,6 +10044,32 @@ for the key;** a diagnostic that bugchecks is held to the kernel's own correctne
 *which* CPU's list a thread is wrongly linked into, its state and owning PRCB, plus the corrupted
 link *value*, turned "the list is torn" into a traceable invariant ("a Running `CurrentThread` is
 simultaneously linked in a ready list"), from which the upstream writer followed.
+
+
+### A program with many threads dies in ntdll at an address ending in 058 (64-bit) or 02c (32-bit)
+
+**Symptom.** 0xC0000005 in ntdll.dll while a DLL loads, at `<page>058` in a 64-bit or `<page>02c` in a
+32-bit process. The page belongs to no DLL, stack or heap.
+**Cause.** The offset is ThreadLocalStoragePointer in the TEB of another thread. When a DLL with
+thread-local data loads, ntdll walks all threads of the process and gives each a block
+(`ldr/tlsdyn.rs`). A thread that ends leaves the loader first and loses its TEB in the kernel a little
+later. In between, the loader lock doesn't hold it, and the walk found it alive and then read its TEB.
+**Fix.** The walk goes through NtReadVirtualMemory and NtWriteVirtualMemory and checks the thread id it
+read. Every started thread has a TLS vector and clears the pointer under the lock when it leaves, so a
+thread without one is skipped.
+**Seen** in 20261226-020645-QhCqEC (`tlsprobe` payload, 4 processors), in a build that also unloaded
+such DLLs and so walked far more often. Not reproduced without unloading: `tlsprobe` ran seven
+boots with the walk as it was and never hit it (20261226-054906-x4ulnr to 20261226-061919-cSQUI9).
+**Lesson.** "Is it alive?" followed by a read is no protection: ask what keeps the thing alive until the
+read is done. And a null that can mean both "nothing yet" and "gone" can't be a guard.
+
+### A program dies when a thread ends, in an FLS callback that reads thread-local data
+
+**Symptom.** 0xC0000005 in the program's own callback, called from LdrShutdownThread, as a thread ends.
+**Cause.** FLS callbacks may still use the thread's TLS data, so it has to outlive them. With LdrpFreeTls
+ahead of the callbacks, they read freed memory.
+**Fix.** LdrShutdownThread runs the callbacks first and frees the TLS data after them.
+**Seen** in 20261226-032753-oPu9if (`tlsprobe`, first boot, 64 and 32 bit).
 
 ---
 
@@ -10261,8 +10374,16 @@ of this section.)
   (`KeGetBugMessageText` validation). **In any arm64 crash log count the bugchecks; a second one is
   usually the reporter and the first is the real one.**
 - **ISR-queued DPCs never ran at desktop** `[§9.20]`: device-DPC delivery was gated on a starved
-  `TimerRequest` flag; `KeInsertQueueDpc` returned 1 and nothing drained. `KiRetireDeviceDpcs` now
-  drains `DpcData[DPC_NORMAL]` unconditionally.
+  `TimerRequest` flag; `KeInsertQueueDpc` returned 1 and nothing drained. The interrupt exit
+  drains `DpcData[DPC_NORMAL]` with a request waiting too, though then only one batch per clock tick.
+- **arm64 silent for minutes under device load, the guest clock still ticking**: CPU 0 ran only DPCs. The
+  counters tell it apart: ticks go on at 100/s, the current thread and `Prcb->TimerRequest` keep the same
+  value from sample to sample. Two loops did it: the DISPATCH softint looked at timers once and then
+  drained until the queue was empty, and the interrupt exit drained while the device already had its
+  next interrupt ready, so the thread was interrupted again before its first instruction. Bounding the exit's
+  drain wasn't enough (178 s of silence left). It now leaves the DPCs to thread context while a timer
+  request waits, apart from one batch per clock tick. QEMU finishes a transfer in no guest time, so
+  expect this there first.
 - **Desktop timer freeze = three stacked bugs** `[§9.21]`: `KeDelayExecutionThread` was still a
   busy-yield stub, explorer's main thread spun on a stuck `QS_PAINT` wake bit, and DISPATCH
   software-interrupt delivery was unimplemented.
@@ -11225,8 +11346,15 @@ win32k is the largest single flip surface and its failures are stereotyped:
   race and prints move it. *(Not reproducing as of 2026-07-17 across 20 boots; a tripwire is
   armed — re-open only on a `[MSGINA] 9.12-TRIPWIRE` serial line.)*
 - **Intermittent csrss self-terminate → 0xF4** was a thread-hash bucket off-by-one.
-- **arm64 0xF4 winlogon death right after `[WIN32K] shell ready`** — a distinct, historical
-  shape worth recognising.
+- **arm64 0xF4 winlogon death right after `[WIN32K] shell ready`**: a flood of user faults at
+  `KiUserCallbackDispatcher+0x70` with an x18 that is no TEB. `KiUserModeCallout` built the
+  callback's trap frame inside its own live stack frame, so the copy overwrote whatever the
+  compiler kept there: the pointer to the current thread with Rust 1.100, probably also the "x18
+  not copied" and broken-Spsr crashes of July 2026. `KiCallUserMode` now reserves the space first.
+  **Code that builds a frame at an address computed from its caller's stack pointer needs that
+  space reserved in the caller; nothing in Rust can keep the compiler's own slots out of it.** To
+  recognise it, compare the bad value with memory near the interrupted PC: here x18 was
+  `[PC + 0xB0]`, the `Teb` offset applied to a user PC.
 
 ### A dialog procedure's WM_NOTIFY answer is lost unless it goes to DWLP_MSGRESULT
 **Symptom:** a property page's `PSN_APPLY` handler returns `PSNRET_INVALID` (the user said
@@ -11246,6 +11374,15 @@ WM_NOTIFY (0x4E), so it never stored the result.
 inherited from real-metal code are full of fixed settle delays (uniata's 12 × `AtapiSoftReset` cost
 2.85 s/boot). **Fix:** gate them on the driver's **own** VM detection. Recipe: permanent `DbgPrint`
 phase markers at the suspect boundaries, then read the timestamps.
+
+### A C macro written out by hand: `IS_KEY_DOWN` read as one bit per key
+
+**Symptom:** `GetAsyncKeyState` returned the wrong state for almost every key (apitest `keybd_event`, 16 checks;
+fixed in `70147f68ae1`, which uses the macro).
+**Cause:** win32k's key tables hold two bits per key (down and toggled; `IS_KEY_DOWN` uses byte `vk*2/8`, bit `(vk%4)*2`).
+The translated reader wrote the test out by hand as `table[vk/8] & (1 << (vk%8))`, one bit per key, so it read another
+key's bit. The writer side used the macro and was right. **Check:** where the C uses a macro and the Rust has a formula
+in its place, compare the formula with the macro's definition, not with what the name suggests.
 
 ---
 
@@ -12224,6 +12361,16 @@ boot was running fine and invisible; the real failure was ~20 lines later, in `R
 different print path: put one probe on the channel the log demonstrably carries immediately after
 the suspect line. If it prints, the line is a channel boundary, not a fault; keep the probe.
 
+### Other threads hang: a return that keeps a lock held
+
+**Symptom:** a call returns normally, and later other threads of the process (or users of the same object) wait for ever.
+**Cause:** a function takes a lock and has several returns; all release it except one, usually an early error or
+special-case return. Example: the PEB lock in the path conversion behind `RtlDosPathNameToRelativeNtPathName_U`, for a
+relative path that resolves exactly to the current directory. The ones found so far are the same in the C, so a
+translation check won't show them. **Check:** for each return, walk back through the open blocks; if the nearest lock
+event on that path is an acquire and another return releases first, read it. `?` returns and RAII guards need a
+separate look.
+
 ## Harness flakes, contention & host starvation
 
 **Before declaring any smoke red, check whether the host was busy** (`./vibeos-cli ps`,
@@ -12250,8 +12397,8 @@ refuted at once).
 20.26, 20.34 and 20.41 s in a payload boot, eleven rising by about 45 ms in a net boot. The boot
 takes no longer than its neighbours, and QEMU's own trace shows no gap.
 
-**Cause.** The pytest harness runs `loadvm ready` before every test (`restore_vm` in
-`tests/qemu/conftest.py`), skipped ones included. That puts back RAM and the tick count, but the
+**Cause.** The pytest harness ran `loadvm ready` before every test (`restore_vm` in
+`tests/qemu/conftest.py`), skipped ones included; since 2026-12-25 before every test but the first. That puts back RAM and the tick count, but the
 guest's TSC, and so `KeQueryPerformanceCounter`, reads as if it had kept running. Whatever was in
 flight at the `savevm` finishes again after each restore, and seems to have lasted since the
 snapshot. Tests skipped for a check the payload doesn't declare no longer restore (`224efd066e2`).
@@ -12260,6 +12407,23 @@ x86 only: on arm64 the counter goes back with RAM and the ticks (measured under 
 **How to tell.** Log `KeQueryTickCount` beside the performance counter: 20480 ms against 2 ticks is
 a restore. The same start time printed twice, or any line repeated with the same stack address, is
 one too. Evidence: `20261223-033516-n4FhC2-smoke-i386/payload8`.
+
+### A TCP connection hangs once per boot, right after the desktop is up
+
+**Symptom.** A payload's first download stops halfway and fails with 10060 after about 80 s; every
+later one is complete. In a packet capture the guest's ACK goes back by one to three segments and
+stays there, while a probe inside the guest never sees its own numbers go back.
+
+**Cause.** The harness, not the network stack: `loadvm ready` just after `savevm ready` rewound the
+guest by some 50 ms, and the peer had already dropped what the guest had acknowledged. Anything open
+to the outside across a restore breaks this way. The first test now takes the guest as it is
+(`rewind_to_ready`); a payload with several checks still restores before the later ones.
+
+**How to tell.** Compare the time of the jump with `seconds` in `payload/<arch>_boot.json`, and
+count something in the guest's own memory: if every counter agrees and only the capture disagrees,
+the whole guest went back. Capture with `VIBEOS_QEMU_EXTRA_ARGS="-netdev user,id=n -device
+virtio-net-pci,netdev=n -object filter-dump,id=c,netdev=n,file=/mnt/c/temp/x.pcap"`.
+Evidence: `20261225-165140-jVFSaF-smoke-arm64`; reproducer `tools/payloads/httpsget`.
 
 ### After a `loadvm`, processes run another image's code while RAM is right
 

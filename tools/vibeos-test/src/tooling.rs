@@ -134,6 +134,11 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             "cargo","test","--offline","--locked","--jobs","1","--lib",
             "--manifest-path","sdk/lib/rust/Cargo.toml","-p","scsi-sense",
             "--target-dir",".cache/scsi-sense/test-target"]}));
+        // The kernel's run lists with a pool that runs dry: no boot gets there on purpose.
+        checks.push(json!({"label":"rust:fsrtl-mcb","cmd":[
+            "cargo","test","--offline","--locked","--jobs","1","--lib",
+            "--manifest-path","sdk/lib/rust/Cargo.toml","-p","fsrtl-mcb-test",
+            "--target-dir",".cache/fsrtl-mcb/test-target"]}));
         // The misuse test invokes rustc and stays on stable. Run the host
         // models twice, with independent reports and no inherited overrides.
         // The pinned Miri defaults to Stacked Borrows. Recheck on pin bumps.
@@ -351,31 +356,72 @@ fn start_trial(root: &Path, repo: &Path, label: &str, a: &Value, args: &Value) -
     Ok((t, traced, env.into_iter().map(|(k, v)| (k, crate::tooling_trace::short(&v))).collect()))
 }
 
-/// A pytest run's `--basetemp` folder, removed when dropped. Some tests copy a source tree and make
+/// A check's own temp folder: its TMPDIR, and a pytest run's `--basetemp`. Removed when dropped.
+/// Tests of ours that forget theirs left ~50,000 folders in /tmp by 2026-12-25. Some tests copy a source tree and make
 /// the copy read-only, and a plain removal stops at the first such folder and says nothing: 1,668
 /// folders of 18 GB were left in /tmp that way (2026-12-23).
-struct BaseTemp(Option<tempfile::TempDir>);
+///
+/// `watcher` removes it when this process ends without doing so: a stopped or killed run left up
+/// to 8 GB each time, 158 folders of 60 GB by 2026-12-25.
+struct BaseTemp {
+    dir: Option<tempfile::TempDir>,
+    watcher: std::process::Child,
+}
 impl BaseTemp {
     fn new() -> Result<Self> {
-        Ok(Self(Some(tempfile::Builder::new().prefix("pytest-tooling-").tempdir()?)))
+        let dir = tempfile::Builder::new().prefix("pytest-tooling-").tempdir()?;
+        let watcher = watch(dir.path())?;
+        Ok(Self { dir: Some(dir), watcher })
     }
     fn run(&self) -> PathBuf {
-        self.0.as_ref().expect("closed only by value").path().join("run")
+        self.dir.as_ref().expect("closed only by value").path().join("run")
+    }
+    /// The check's TMPDIR. A short name: tests make sockets below it, whose paths end at 107 bytes.
+    fn tmp(&self) -> Result<PathBuf> {
+        let tmp = self.dir.as_ref().expect("closed only by value").path().join("t");
+        std::fs::create_dir_all(&tmp)?;
+        Ok(tmp)
     }
     /// Removes it, or says why that failed.
     fn close(mut self) -> std::io::Result<()> {
-        self.0.take().map_or(Ok(()), remove)
+        self.dir.take().map_or(Ok(()), remove)
     }
 }
 impl Drop for BaseTemp {
     fn drop(&mut self) {
-        if let Some(t) = self.0.take() {
+        if let Some(t) = self.dir.take() {
             let at = t.path().to_owned();
             if let Err(e) = remove(t) {
                 eprintln!("WARNING: check-tooling left {} behind: {e}", at.display());
             }
         }
+        // Stopped before its pipe closes, so it never acts on a folder this process still had.
+        let _ = self.watcher.kill();
+        let _ = self.watcher.wait();
     }
+}
+/// A process that removes `dir` once this one is gone, however it ended: its end closes the
+/// pipe. In a session of its own, so what stops the run's process group leaves it. The tests
+/// may outlive the run for a moment and write on, hence the repeats. Only folders are made
+/// writable: a file in there can be a hard link to one outside, whose mode would change with it.
+fn watch(dir: &Path) -> std::io::Result<std::process::Child> {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    const REMOVE: &str = r#"
+        read -r _
+        n=0
+        while [ -e "$1" ] && [ $n -lt 60 ]; do
+            find "$1" -type d -exec chmod u+rwx {} +; rm -rf -- "$1"
+            sleep 1; n=$((n + 1))
+        done"#;
+    let mut c = Command::new("sh");
+    c.args(["-c", REMOVE, "pytest-tooling-watcher"]).arg(dir).current_dir("/");
+    c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+    // SAFETY: setsid is async-signal-safe and touches only the child.
+    unsafe {
+        c.pre_exec(|| if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
+    }
+    c.spawn()
 }
 fn remove(t: tempfile::TempDir) -> std::io::Result<()> {
     writable(t.path())?;
@@ -383,7 +429,7 @@ fn remove(t: tempfile::TempDir) -> std::io::Result<()> {
 }
 /// Gives the owner access to every folder under `dir`. Links are left alone, not followed: tests
 /// make some that point outside.
-fn writable(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn writable(dir: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let mode = std::fs::symlink_metadata(dir)?.permissions().mode();
     if mode & 0o700 != 0o700 {
@@ -398,39 +444,50 @@ fn writable(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-pub fn check(repo: &Path, a: &Value) -> Result<Value> {
+/// What `check` runs for the planned check `a`, and the temp folder made for it.
+fn prepared(repo: &Path, a: &Value) -> Result<(Value, Option<BaseTemp>)> {
     let label = s(a, "label", "");
     let mut cmd = a["cmd"].clone();
-    let temp = if label.starts_with("pytest:") {
-        let t = BaseTemp::new()?;
+    // A traced check keeps its environment: the receipt it may be skipped on holds its TMPDIR.
+    let temp = if crate::tooling_trace::traced(label) { None } else { Some(BaseTemp::new()?) };
+    if let Some(t) = temp.as_ref().filter(|_| label.starts_with("pytest:")) {
         cmd.as_array_mut()
             .ok_or("invalid tooling argv")?
             .extend([json!("--basetemp"), json!(t.run())]);
-        Some(t)
-    } else {
-        None
-    };
+    }
     let mut args = a.clone();
     args["argv"] = cmd;
     args["repo"] = json!(repo);
     args["cwd"] = a.get("cwd").cloned().unwrap_or(json!(repo));
     args["stage"] = json!(label);
-    if let Some(pp) = a["env_pp"].as_str() {
+    let pp = a["env_pp"].as_str();
+    if pp.is_some() || temp.is_some() {
         let mut env: BTreeMap<String, String> = serde_json::from_value(
             a.get("environment")
                 .cloned()
                 .unwrap_or_else(|| json!(std::env::vars().collect::<BTreeMap<_, _>>())),
         )?;
-        env.insert(
-            "PYTHONPATH".into(),
-            format!(
-                "{}:{}",
-                repo.join(pp).display(),
-                repo.join("tools/pytest_plugins").display()
-            ),
-        );
+        if let Some(pp) = pp {
+            env.insert(
+                "PYTHONPATH".into(),
+                format!(
+                    "{}:{}",
+                    repo.join(pp).display(),
+                    repo.join("tools/pytest_plugins").display()
+                ),
+            );
+        }
+        if let Some(t) = &temp {
+            env.insert("TMPDIR".into(), t.tmp()?.display().to_string());
+        }
         args["env"] = json!(env);
     }
+    Ok((args, temp))
+}
+
+pub fn check(repo: &Path, a: &Value) -> Result<Value> {
+    let label = s(a, "label", "");
+    let (mut args, temp) = prepared(repo, a)?;
     // The check runs traced, unless this lane may skip it on a receipt (tooling_trace.rs).
     // A fault of the trial's own never fails the check: it is said in the output instead.
     let mut trial = None;
@@ -992,6 +1049,71 @@ mod trial_tests {
         let gone = BaseTemp::new().unwrap();
         std::fs::remove_dir_all(gone.run().parent().unwrap()).unwrap();
         assert!(gone.close().is_err());
+    }
+
+    /// What a check leaves in its temp folder goes with it, whatever kind of check it is.
+    #[test]
+    fn a_check_has_a_temp_folder_of_its_own_that_goes_with_it() {
+        let t = tempfile::tempdir().unwrap();
+        let said = t.path().join("said");
+        let script = "mkdir -p \"$TMPDIR/left\" && chmod 555 \"$TMPDIR/left\" && printf '%s %s' \"$TMPDIR\" \"$KEPT\" > \"$0\"";
+        let run = |label: &str| {
+            let a = json!({"label":label,"cmd":["sh","-c",script,said],
+                "environment":{"PATH":std::env::var("PATH").unwrap(),"KEPT":"yes","TMPDIR":t.path()}});
+            let (args, temp) = prepared(t.path(), &a).unwrap();
+            let env = if args["env"].is_null() { &a["environment"] } else { &args["env"] };
+            let argv: Vec<String> = serde_json::from_value(args["argv"].clone()).unwrap();
+            let env: BTreeMap<String, String> = serde_json::from_value(env.clone()).unwrap();
+            let ran = std::process::Command::new(&argv[0]).args(&argv[1..]).env_clear().envs(env).status();
+            assert!(ran.unwrap().success());
+            if let Some(temp) = temp {
+                temp.close().unwrap();
+            }
+            let text = std::fs::read_to_string(&said).unwrap();
+            let (tmp, kept) = text.split_once(' ').unwrap();
+            assert_eq!(kept, "yes", "it keeps the rest of its environment");
+            PathBuf::from(tmp)
+        };
+        let own = run("rust:some-tests");
+        assert!(own != t.path() && !own.exists() && !own.parent().unwrap().exists(), "{own:?}");
+        // The one check whose receipt holds its environment.
+        assert_eq!(run("pyright:tools/rustconv/rustconv"), t.path());
+    }
+
+    /// This test's binary run again, with a folder like the one a test leaves, and then killed.
+    #[test]
+    fn a_killed_run_leaves_no_folder_behind() {
+        const CHILD: &str = "BASETEMP_TEST_SAY";
+        if let Some(say) = std::env::var_os(CHILD) {
+            let temp = BaseTemp::new().unwrap();
+            let inner = temp.run().join("a/b");
+            std::fs::create_dir_all(&inner).unwrap();
+            std::os::unix::fs::symlink(&say, inner.join("link")).unwrap();
+            std::fs::hard_link(Path::new(&say).with_file_name("blob"), inner.join("hard")).unwrap();
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&inner, std::fs::Permissions::from_mode(0o555)).unwrap();
+            std::fs::write(&say, temp.run().parent().unwrap().to_str().unwrap()).unwrap();
+            // SAFETY: ends this process, a child made for it.
+            unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
+        }
+        let t = tempfile::tempdir().unwrap();
+        let (say, blob) = (t.path().join("say"), t.path().join("blob"));
+        std::fs::write(&blob, "kept").unwrap();
+        std::fs::set_permissions(&blob, std::os::unix::fs::PermissionsExt::from_mode(0o444)).unwrap();
+        let name = std::thread::current().name().unwrap().to_owned();
+        let end = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([name.as_str(), "--exact"]).env(CHILD, &say).env("TMPDIR", t.path()).output().unwrap();
+        assert_eq!(std::os::unix::process::ExitStatusExt::signal(&end.status), Some(libc::SIGKILL), "{end:?}");
+        let dir = PathBuf::from(std::fs::read_to_string(&say).unwrap());
+        assert!(dir.starts_with(t.path()), "{dir:?}");
+        let mut waited = test_budget::fixed(std::time::Duration::from_secs(30));
+        while dir.exists() {
+            waited.check(|| format!("{} is still there", dir.display()));
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(say.exists(), "a link is removed, not what it names");
+        let mode = std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&blob).unwrap().permissions());
+        assert_eq!((std::fs::read(&blob).unwrap().as_slice(), mode & 0o777), (&b"kept"[..], 0o444));
     }
 
     /// Through the real settings: a wrong policy name once failed every check-tooling run.

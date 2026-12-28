@@ -1485,12 +1485,12 @@ pub unsafe extern "system" fn SetFileSecurityW(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn QueryWindows31FilesMigration(_x1: DWORD) -> BOOL {
+pub extern "system" fn QueryWindows31FilesMigration(_x1: DWORD) -> BOOL {
     1
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn SynchronizeWindows31FilesAndWindowsNTRegistry(
+pub extern "system" fn SynchronizeWindows31FilesAndWindowsNTRegistry(
     x1: DWORD,
     x2: DWORD,
     x3: DWORD,
@@ -2380,14 +2380,19 @@ unsafe fn ParseStringAclToAcl(
             } else {
                 core::ptr::null_mut()
             };
-            if ParseStringSidToSid(StringAcl, b')' as WCHAR, psid, &mut sidlen) != 0 {
-                while *StringAcl != 0 && *StringAcl != ')' as u16 {
-                    StringAcl = StringAcl.add(1);
-                }
+            while *StringAcl == ' ' as u16 {
+                StringAcl = StringAcl.add(1);
             }
-
-            if *StringAcl != ')' as u16 {
+            if ParseStringSidToSid(StringAcl, b')' as WCHAR, psid, &mut sidlen) == 0 {
+                if *StringAcl == ')' as u16 {
+                    error = ERROR_NONE_MAPPED;
+                } else if is_numeric_sid(characters(StringAcl)) {
+                    error = ERROR_INVALID_SID;
+                }
                 break 'lerr 0u8;
+            }
+            while *StringAcl != ')' as u16 {
+                StringAcl = StringAcl.add(1);
             }
             StringAcl = StringAcl.add(1);
 
@@ -2472,6 +2477,12 @@ unsafe fn ParseStringSecurityDescriptorToSecurityDescriptor(
                 StringSecurityDescriptor as LPVOID,
                 (len as usize) * core::mem::size_of::<WCHAR>(),
             );
+            // Blanks may follow the two-letter name of an owner or a group, not a written-out SID.
+            if matches!(toktype as u8, b'O' | b'G') && !is_numeric_sid(characters(tok)) {
+                while len > 0 && *tok.add(len as usize - 1) == ' ' as u16 {
+                    len -= 1;
+                }
+            }
             *tok.add(len as usize) = 0;
 
             match toktype as u8 as char {
@@ -3419,6 +3430,13 @@ pub unsafe extern "system" fn CreateProcessWithLogonW(
 
     if Response.dwError != ERROR_SUCCESS {
         SetLastError(Response.dwError);
+    } else if !lpProcessInformation.is_null() {
+        // The C drops these: the caller read its own uninitialised structure, and the handles
+        // that the service put into this process stayed open.
+        (*lpProcessInformation).hProcess = Response.hProcess as HANDLE;
+        (*lpProcessInformation).hThread = Response.hThread as HANDLE;
+        (*lpProcessInformation).dwProcessId = Response.dwProcessId;
+        (*lpProcessInformation).dwThreadId = Response.dwThreadId;
     }
 
     (Response.dwError == ERROR_SUCCESS) as BOOL
@@ -3522,176 +3540,146 @@ pub unsafe extern "system" fn DuplicateToken(
         DuplicateTokenHandle,
     )
 }
-unsafe fn ComputeStringSidSize(StringSid: LPCWSTR, Stop: WCHAR) -> DWORD {
-    let mut StringSid = StringSid;
-    if *StringSid.offset(0) == 'S' as u16 && *StringSid.offset(1) == '-' as u16 {
-        let mut ctok: i32 = 0;
-        while *StringSid != 0 && *StringSid != Stop {
-            if *StringSid == '-' as u16 {
-                ctok += 1;
-            }
-            StringSid = StringSid.offset(1);
-        }
+/// A number at the start of `text`, decimal or `0x` hexadecimal, up to the first other character, and what
+/// follows it. `hex` reads one without the prefix as hexadecimal too. None without a digit; larger than u64
+/// stays at its maximum.
+fn sid_number(mut text: &[WCHAR], hex: bool) -> Option<(u64, &[WCHAR])> {
+    let mut base = if hex { 16 } else { 10 };
+    if has_hex_prefix(text) {
+        base = 16;
+        text = &text[2..];
+    }
+    let digit = |&c: &WCHAR| char::from_u32(c as u32).and_then(|c| c.to_digit(base));
+    let digits = text.iter().map_while(digit);
+    let length = digits.clone().count();
+    let value = digits.fold(0u64, |value, digit| {
+        value
+            .saturating_mul(base as u64)
+            .saturating_add(digit as u64)
+    });
+    (length != 0).then_some((value, &text[length..]))
+}
 
-        if ctok >= 3 {
-            return GetSidLengthRequired((ctok - 2) as UCHAR);
-        }
-    } else {
-        let mut i: usize;
+fn has_hex_prefix(text: &[WCHAR]) -> bool {
+    const X: [WCHAR; 2] = [b'x' as WCHAR, b'X' as WCHAR];
+    matches!(text, [zero, x, ..] if *zero == b'0' as WCHAR && X.contains(x))
+}
 
-        i = 0;
-        while i < WellKnownSids.len() {
-            if strncmpW(WellKnownSids[i].wstr.as_ptr(), StringSid, 2) == 0 {
-                return GetSidLengthRequired(WellKnownSids[i].Sid.SubAuthorityCount);
-            }
-            i += 1;
-        }
+/// `S-R-I-S-S...` up to `stop`, as Windows 11 reads it: numbers may be hexadecimal, a sub-authority above
+/// 2^32-1 becomes that, and after a hexadecimal revision all numbers are. Windows 11 also accepts more than
+/// SID_MAX_SUB_AUTHORITIES parts, into a SID that no function takes; we don't.
+fn numeric_sid(text: &[WCHAR], stop: WCHAR) -> Option<MAX_SID> {
+    const DASH: WCHAR = b'-' as WCHAR;
+    let text = &text[2..]; // "S-"
+    let hex = has_hex_prefix(text);
+    let (revision, text) = sid_number(text, false)?;
+    let (authority, mut text) = sid_number(text.strip_prefix(&[DASH])?, hex)?;
+    let authority = authority.to_be_bytes();
+    if authority[..2] != [0, 0] {
+        return None;
+    }
+    let mut parts = [0u32; SID_MAX_SUB_AUTHORITIES as usize];
+    let mut count = 0;
+    while let Some(rest) = text.strip_prefix(&[DASH]) {
+        let (part, rest) = sid_number(rest, hex)?;
+        *parts.get_mut(count)? = part.min(u32::MAX as u64) as u32;
+        count += 1;
+        text = rest;
+    }
+    // `text` ends where the string does: no character is left for a stop of 0.
+    if count == 0 || text.first().copied().unwrap_or(0) != stop {
+        return None;
+    }
+    Some(MAX_SID {
+        Revision: u8::try_from(revision).ok()?,
+        SubAuthorityCount: count as u8,
+        IdentifierAuthority: SID_IDENTIFIER_AUTHORITY {
+            Value: authority[2..].try_into().ok()?,
+        },
+        SubAuthority: parts,
+    })
+}
 
-        i = 0;
-        while i < WellKnownRids.len() {
-            if strncmpW(WellKnownRids[i].wstr.as_ptr(), StringSid, 2) == 0 {
-                let mut local: MAX_SID = core::mem::zeroed();
-                ADVAPI_GetComputerSid(core::ptr::addr_of_mut!(local) as PSID);
-                return GetSidLengthRequired(
-                    *GetSidSubAuthorityCount(core::ptr::addr_of_mut!(local) as PSID) + 1,
-                );
-            }
-            i += 1;
-        }
+/// One of the two-letter names of SDDL, in either case, up to `stop`. In an ACE blanks may follow it.
+fn named_sid(text: &[WCHAR], stop: WCHAR) -> Option<MAX_SID> {
+    let upper = |c: WCHAR| u8::try_from(c).map_or(c, |c| c.to_ascii_uppercase() as WCHAR);
+    let [first, second, end @ ..] = text else {
+        return None;
+    };
+    let mut end = end;
+    while stop == b')' as WCHAR && end.first() == Some(&(b' ' as WCHAR)) {
+        end = &end[1..];
+    }
+    // As above: nothing is left of a string that ends here.
+    if end.first().copied().unwrap_or(0) != stop {
+        return None;
     }
 
-    GetSidLengthRequired(0)
+    let name = [upper(*first), upper(*second)];
+    if let Some(known) = WellKnownSids.iter().find(|k| k.wstr[..2] == name) {
+        let count = known.Sid.SubAuthorityCount as usize;
+        let mut parts = [0u32; SID_MAX_SUB_AUTHORITIES as usize];
+        parts[..count].copy_from_slice(&known.Sid.SubAuthority[..count]);
+        return Some(MAX_SID {
+            Revision: SDDL_REVISION as u8,
+            SubAuthorityCount: known.Sid.SubAuthorityCount,
+            IdentifierAuthority: known.Sid.IdentifierAuthority,
+            SubAuthority: parts,
+        });
+    }
+    let rid = WellKnownRids.iter().find(|k| k.wstr[..2] == name)?;
+    // SAFETY: a MAX_SID may be all zeroes and has room for the largest SID.
+    let mut sid = unsafe {
+        let mut sid: MAX_SID = core::mem::zeroed();
+        ADVAPI_GetComputerSid(core::ptr::addr_of_mut!(sid) as PSID);
+        sid
+    };
+    *sid.SubAuthority.get_mut(sid.SubAuthorityCount as usize)? = rid.Rid;
+    sid.SubAuthorityCount += 1;
+    Some(sid)
 }
-/// Parses the SID at the start of `StringSid`, which ends at the terminator or at `Stop`:
-/// `)` inside an ACE, 0 for a SID on its own. The C always read to the terminator, so an ACE
-/// with a written-out SID took every later ACE into its SID, and only worked as the last one.
+
+/// The characters of a string, without its end.
+unsafe fn characters<'a>(text: LPCWSTR) -> &'a [WCHAR] {
+    core::slice::from_raw_parts(text, lstrlenW(text) as usize)
+}
+
+/// Whether `text` starts like a written-out SID rather than a two-letter name.
+fn is_numeric_sid(text: &[WCHAR]) -> bool {
+    matches!(text, [s, dash, ..] if (*s | 0x20) == b's' as WCHAR && *dash == b'-' as WCHAR)
+}
+
+/// Parses the SID in `StringSid`, which ends at `Stop`: `)` inside an ACE, 0 for a SID on its own. All of
+/// it is checked before anything is written. With no `pSid`, only the length goes to `cBytes`.
 unsafe fn ParseStringSidToSid(
     StringSid: LPCWSTR,
     Stop: WCHAR,
     pSid: PSID,
     cBytes: LPDWORD,
 ) -> BOOL {
-    let mut bret: BOOL = 0;
-    let pisid: *mut SID = pSid as *mut SID;
-    let mut StringSid = StringSid;
-
     if StringSid.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }
-
-    while *StringSid == b' ' as u16 {
-        StringSid = StringSid.add(1);
-    }
-
-    'lend: {
-        if *StringSid == 0 {
-            break 'lend;
-        }
-
-        *cBytes = ComputeStringSidSize(StringSid, Stop);
-        if pisid.is_null() {
-            return 1;
-        }
-
-        if *StringSid == b'S' as u16 && *StringSid.add(1) == b'-' as u16 {
-            let mut i: DWORD = 0;
-            let identAuth: DWORD;
-            let csubauth: DWORD = (*cBytes - GetSidLengthRequired(0)) / core::mem::size_of::<DWORD>() as DWORD;
-
-            StringSid = StringSid.add(2);
-            (*pisid).Revision = atoiW(StringSid) as u8;
-
-            if (*pisid).Revision != SDDL_REVISION as u8 {
-                break 'lend;
-            }
-            if csubauth == 0 {
-                break 'lend;
-            }
-
-            (*pisid).SubAuthorityCount = csubauth as u8;
-
-            while *StringSid != 0 && *StringSid != Stop && *StringSid != b'-' as u16 {
-                StringSid = StringSid.add(1);
-            }
-            if *StringSid == b'-' as u16 {
-                StringSid = StringSid.add(1);
-            }
-
-            (*pisid).IdentifierAuthority.Value[0] = 0;
-            (*pisid).IdentifierAuthority.Value[1] = 0;
-            identAuth = atoiW(StringSid) as u32;
-            (*pisid).IdentifierAuthority.Value[5] = (identAuth & 0xff) as u8;
-            (*pisid).IdentifierAuthority.Value[4] = ((identAuth & 0xff00) >> 8) as u8;
-            (*pisid).IdentifierAuthority.Value[3] = ((identAuth & 0xff0000) >> 16) as u8;
-            (*pisid).IdentifierAuthority.Value[2] = ((identAuth & 0xff000000) >> 24) as u8;
-
-            while *StringSid != 0 && *StringSid != Stop && *StringSid != b'-' as u16 {
-                StringSid = StringSid.add(1);
-            }
-            if *StringSid == b'-' as u16 {
-                StringSid = StringSid.add(1);
-            }
-
-            while *StringSid != 0 && *StringSid != Stop {
-                // Unsigned: atoiW, as in the C, has no room for a sub-authority of 2^31 or more.
-                *(*pisid).SubAuthority.as_mut_ptr().add(i as usize) =
-                    strtoulW(StringSid, core::ptr::null_mut(), 10);
-                i += 1;
-
-                while *StringSid != 0 && *StringSid != Stop && *StringSid != b'-' as u16 {
-                    StringSid = StringSid.add(1);
-                }
-                if *StringSid == b'-' as u16 {
-                    StringSid = StringSid.add(1);
-                }
-            }
-
-            if i != (*pisid).SubAuthorityCount as DWORD {
-                break 'lend;
-            }
-
-            bret = 1;
-        } else {
-            (*pisid).Revision = SDDL_REVISION as u8;
-
-            let nsids = WellKnownSids.len();
-            let mut idx = 0;
-            while idx < nsids {
-                if strncmpW(WellKnownSids[idx].wstr.as_ptr(), StringSid, 2) == 0 {
-                    (*pisid).SubAuthorityCount = WellKnownSids[idx].Sid.SubAuthorityCount;
-                    (*pisid).IdentifierAuthority = WellKnownSids[idx].Sid.IdentifierAuthority;
-                    let mut j: DWORD = 0;
-                    while j < WellKnownSids[idx].Sid.SubAuthorityCount as DWORD {
-                        *(*pisid).SubAuthority.as_mut_ptr().add(j as usize) =
-                            WellKnownSids[idx].Sid.SubAuthority[j as usize];
-                        j += 1;
-                    }
-                    bret = 1;
-                }
-                idx += 1;
-            }
-
-            let nrids = WellKnownRids.len();
-            let mut ridx = 0;
-            while ridx < nrids {
-                if strncmpW(WellKnownRids[ridx].wstr.as_ptr(), StringSid, 2) == 0 {
-                    ADVAPI_GetComputerSid(pisid as PSID);
-                    *(*pisid).SubAuthority.as_mut_ptr().add((*pisid).SubAuthorityCount as usize) =
-                        WellKnownRids[ridx].Rid;
-                    (*pisid).SubAuthorityCount += 1;
-                    bret = 1;
-                }
-                ridx += 1;
-            }
-        }
-    }
-
-    if bret == 0 {
+    let text = characters(StringSid);
+    let sid = if is_numeric_sid(text) {
+        numeric_sid(text, Stop)
+    } else {
+        named_sid(text, Stop)
+    };
+    let Some(sid) = sid else {
         SetLastError(ERROR_INVALID_SID);
+        return 0;
+    };
+    *cBytes = GetSidLengthRequired(sid.SubAuthorityCount);
+    if !pSid.is_null() {
+        core::ptr::copy_nonoverlapping(
+            core::ptr::addr_of!(sid) as *const u8,
+            pSid as *mut u8,
+            *cBytes as usize,
+        );
     }
-
-    bret
+    1
 }
 
 #[no_mangle]

@@ -1,4 +1,4 @@
-# Cargo-driven link of the 95 keyboard layout DLLs (dll/keyboard): one FAMILY cell.
+# Cargo-driven link of the keyboard layout DLLs (dll/keyboard): one FAMILY cell.
 # Every layout is one bin over the same empty main.rs; build.rs links each against the
 # one body, kbdlayouts-rust, which cargo builds once. The bin list must equal the
 # layout list in dll/keyboard/CMakeLists.txt (add_cargo_module BINS checks it).
@@ -257,6 +257,10 @@ name = "kbdhu"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdhu1"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdibm02"
 path = "src/main.rs"
 
@@ -362,6 +366,10 @@ path = "src/main.rs"
 
 [[bin]]
 name = "kbdmlt48"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdmon"
 path = "src/main.rs"
 
 [[bin]]

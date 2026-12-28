@@ -22,7 +22,7 @@ static INPUTS: &[SourceSet] =
     ];
 
 /// CMake text with `#` comments blanked (bracket comments are not used in this tree).
-fn uncommented(text: &str) -> String {
+pub(super) fn uncommented(text: &str) -> String {
     text.lines()
         .map(|l| match l.find('#') {
             Some(i) => &l[..i],
@@ -86,21 +86,26 @@ impl Rule for BuildEventOnCustomTarget {
         INPUTS
     }
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
-        // `--path` (the scanner controls' fixtures) replaces the tree walk.
-        let files: Vec<(String, String)> = if c.explicit_paths().is_empty() {
-            c.sources("build_event_cmake")
-                .filter(|f| is_cmake(&f.path))
-                .map(|f| (f.path.display().to_string(), f.text.clone()))
-                .collect()
-        } else {
-            let mut found = Vec::new();
-            for p in c.explicit_paths() {
-                collect(&c.root.join(p), &mut found)?;
-            }
-            found
-        };
+        let files = cmake_files(c, "build_event_cmake")?;
         Ok(scan(&files))
     }
+}
+
+/// The CMake files a rule reads, as (path, text): its source set `set`, or what `--path` (the
+/// scanner controls' fixtures) names instead.
+pub(super) fn cmake_files(c: &Corpus, set: &str) -> Result<Vec<(String, String)>, String> {
+    if c.explicit_paths().is_empty() {
+        return Ok(c
+            .sources(set)
+            .filter(|f| is_cmake(&f.path))
+            .map(|f| (f.path.display().to_string(), f.text.clone()))
+            .collect());
+    }
+    let mut found = Vec::new();
+    for p in c.explicit_paths() {
+        collect(&c.root.join(p), &mut found)?;
+    }
+    Ok(found)
 }
 
 fn is_cmake(p: &Path) -> bool {

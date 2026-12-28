@@ -214,9 +214,12 @@ bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ di
   by XFS reflink, then dates your sources by content and builds only what differs. It took
   210 s to a usable build where a cold one takes over 100 min. Each integrator landing
   publishes a fresh i386 snapshot (`land --direct`, stage `seed:i386`). `--seed` refuses when
-  the build dir already exists, there's no snapshot, the snapshot's commit isn't behind
+  the build dir already exists (unless another stable rustc made all of it: then the seed
+  removes that output for every arch, i386 has to be seeded first), there's no snapshot, the snapshot's commit isn't behind
   HEAD, the toolchain differs, or store archives it needs were collected; then build
-  normally. amd64 and arm64 have no published snapshot yet, so build those normally.
+  normally. amd64 and arm64 have published snapshots too, since 2026-12-27.
+  In a tree seeded from a snapshot that is older than the ladder's build record (batch 539), the
+  ladder programs are rebuilt once; that is expected.
 - **After merging master, build warm** (plain `build --arch X`). Don't delete a build dir
   to re-seed it.
 - **Each cell's cargo sees only its own crates.** `tools/build-infra small-workspace -- cargo …`
@@ -308,12 +311,9 @@ nightly, and it is how nightly crept back in the same day the lane removed it. B
 now hard-gated by `scan_nightly_surface` (`vibeos-cli check`), so you'll get a loud failure
 rather than a surprise.
 
-The one sanctioned nightly user is the **i386 spec stubs** (`tools/spec-stubs-core`): they
-need `-Z build-std` + `i686-kernel.json` for `rustc-abi: x86-softfloat` (no builtin triple
-provides a no-SSE `core`), pinned in `.rust-nightly`, until i386 user mode may assume SSE2.
-The i386 kernel cells that also used it were deleted with the native i386 kernel
-(`cf86ca76914`, 2026-12-24).
-amd64/arm64 build the **builtin triples** with rustup's precompiled std.
+No OS build uses nightly: i386 user mode builds the **builtin** `i686-pc-windows-gnu` with its
+default SSE2, and the same lint refuses a `-sse` target feature.
+Every arch builds a **builtin triple** with rustup's precompiled std.
 
 If you think you need a nightly feature, you almost certainly don't:
 - **`c_variadic`** — needed only to *DEFINE* a C-variadic fn. *Declaring* and *calling* one
@@ -562,6 +562,20 @@ Each bug class it finds becomes a gated `check` scanner over every body. The fir
   population splits: ~440 agree with the C mechanically, ~650 have no C arch `#if` to
   compare (Rust-only cfgs — those still need reading). Per-function, not per-block, so a
   Rust-only block in a function with an unrelated C `#if` is flagged: read, then `nolint`.
+- `scan_asm_memory_order`: inline asm that changes interrupts, IRQL, page or descriptor tables,
+  or is a barrier or a wait, with `options(nomem)`, `readonly` or `pure`. The compiler may then
+  move loads and stores across it. The fix is to drop the option. Reading the interrupt state
+  may keep `nomem`, but not `pure`. Port input and output aren't judged yet.
+- `scan_smp_blocks`: the other way round for `CONFIG_SMP`: a block of the C whose function (or
+  variable, or macro) has fewer `feature = "smp"` cfgs in the Rust than the C has blocks. It
+  follows a wrapper to its `X_body`/`X_impl`/inline twin and asks each per-arch definition by
+  itself. Its baseline is NOT empty: those are blocks still to be translated. A difference on
+  purpose goes into `tools/smp_block_exceptions.txt` with the place where the Rust does it
+  instead. It counts blocks and doesn't read them, so green isn't a comparison: a different
+  call inside an existing block (KeSetSystemAffinityThread) stays invisible.
+- `scan_rc_language`: an `#ifdef LANGUAGE_…` in a resource script that sdk/cmake/localization.cmake
+  never defines. The translation is then in the tree but not in the image, and nothing says so.
+  Its baseline is Norwegian alone (roadmap) and may only shrink.
 
 `scan_duplicate_symbols` (also EMPTY-baselined) is the link-level one. Every PE links with
 `--allow-multiple-definition`, so two definitions of one symbol resolve by archive order and
@@ -859,7 +873,7 @@ tools/codegen rust-notices --check             # what the scan_rust_notices lint
 
 A file translated from C keeps that C's leading comment, word for word, at its top, followed by
 `// Translated to Rust from <c path>`. `tools/rust-notices.tsv` says which C each file came from.
-rustconv adds its own output; run `--add` for a hand translation, a renamed file, or a file you
+rustconv adds its own output, generated tables included, and the generators of `tools/codegen` leave a notice alone; run `--add` for a hand translation, a renamed file, or a file you
 split (list each part). C that is only in history is given as `<commit>^:<path>`. Never write or
 edit a notice by hand. Of a list of changes the notice keeps only the lines with a name or a
 date; to-do lists and design notes after the licence stay out. `tools/rust-notices-review.tsv` holds the files whose C nobody has

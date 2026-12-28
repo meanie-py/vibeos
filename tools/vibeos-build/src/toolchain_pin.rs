@@ -1,8 +1,7 @@
 //! The stable toolchain pin, single-sourced from `rust-toolchain.toml` (compiled in, so a bump
 //! rebuilds every consumer). Before this, `1.92.0` was copied into the artifact executor, its
 //! cargo-identity audit and their fixtures, so a toolchain bump failed tooling on every copy
-//! nobody remembered (rust-1.100-bump-plan.md §3a item 2). `.rust-nightly` was already
-//! single-sourced the same way.
+//! nobody remembered (rust-1.100-bump-plan.md §3a item 2).
 
 use std::sync::OnceLock;
 

@@ -288,20 +288,28 @@ pub unsafe extern "system" fn FatNonSparseMcb(
     ByteCount: *mut LONGLONG,
 ) -> i32 {
     let _ = Vcb; // UNREFERENCED_PARAMETER(Vcb)
-    let mut Lbo: LONGLONG = 0;
-    let mut Index: u32 = 0;
-    let mut llVbo: LONGLONG = 0;
-
-    while FsRtlGetNextLargeMcbEntry(Mcb, Index, &mut llVbo, &mut Lbo, ByteCount) != 0 {
-        *Vbo = llVbo as VBO;
-        if (Lbo as u32) == (-1i32 as u32) {
+                 // By position, where the C asks for the runs by index: that counts from the first run each time,
+                 // and a debug build comes here twice for every run it adds.
+    let (mut next, mut lbn): (LONGLONG, LONGLONG) = (0, 0);
+    loop {
+        *Vbo = next as VBO;
+        if FsRtlLookupLargeMcbEntry(
+            Mcb,
+            next,
+            &mut lbn,
+            ByteCount,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+        ) == 0
+        {
+            return 1;
+        }
+        if lbn as u32 == u32::MAX {
             return 0;
         }
-        Index += 1;
+        next += *ByteCount;
     }
-
-    *Vbo = llVbo as VBO;
-    return 1;
 }
 
 #[no_mangle]
@@ -342,6 +350,11 @@ pub unsafe extern "system" fn FatAddMcbEntry(
             ntkrnl_sys::ASSERT!(non_sparse != 0
                     || (sparse_vbo == Vbo && sparse_byte_count == SectorCount as i64));
         }
+    }
+
+    if Mcb == &raw mut (*Vcb).DirtyFatMcb {
+        ntkrnl_sys::ASSERT!(Lbo == Vbo as i64);
+        return crate::fat_writes::add_to_list(Vcb, Vbo, SectorCount) as i32;
     }
 
     let result = FsRtlAddLargeMcbEntry(
@@ -1056,6 +1069,11 @@ pub unsafe extern "system" fn FatUserFsCtrl(IrpContext: PIRP_CONTEXT, Irp: PIRP)
     DebugTrace!(1, Dbg, b"FatUserFsCtrl...\n\0".as_ptr() as *const i8, 0);
     DebugTrace!(0, Dbg, b"FsControlCode = %08lx\n\0".as_ptr() as *const i8, FsControlCode);
 
+    if crate::write_stop::refuses_control(FsControlCode, Irp) {
+        (FatCompleteRequest)(IrpContext, Irp, STATUS_MEDIA_WRITE_PROTECTED);
+        return STATUS_MEDIA_WRITE_PROTECTED;
+    }
+
     if (*Irp).RequestorMode != (0i32) as i8 && (FsControlCode & 3) == METHOD_NEITHER {
         SetFlag!((*IrpContext).Flags, IRP_CONTEXT_FLAG_WAIT);
     }
@@ -1091,6 +1109,11 @@ pub unsafe extern "system" fn FatUserFsCtrl(IrpContext: PIRP_CONTEXT, Irp: PIRP)
         FSCTL_MOVE_FILE => (FatMoveFile)(IrpContext, Irp),
         FSCTL_ALLOW_EXTENDED_DASD_IO => FatAllowExtendedDasdIo(IrpContext, Irp),
         FSCTL_MARK_HANDLE => FatMarkHandle(IrpContext, Irp),
+        crate::write_stop::FSCTL_STOP_WRITES => {
+            let Status = crate::write_stop::control(IrpContext, Irp);
+            (FatCompleteRequest)(IrpContext, Irp, Status);
+            Status
+        }
         #[cfg(ntddi_ge_ntddi_win8)]
         FSCTL_SET_PURGE_FAILURE_MODE => FatSetPurgeFailureMode(IrpContext, Irp),
         #[cfg(ntddi_ge_ntddi_win7)]
@@ -1562,6 +1585,8 @@ pub unsafe extern "system" fn FatMoveFile(
             BufferSize = 1u32 << ClusterShift;
         }
 
+            let mut map_checked = false;
+
         // Main processing loop
         while ByteCount != 0 {
             let mut TempVbo: VBO = 0;
@@ -1588,6 +1613,15 @@ pub unsafe extern "system" fn FatMoveFile(
             if (*p_buffer).is_null() {
                 *p_buffer = FsRtlAllocatePoolWithTag(NonPagedPoolNx, BufferSize, TAG_DEFRAG_BUFFER);
             }
+
+                // The splice points come from the map, run by run. The whole map is checked once, and after
+                // that the runs around each piece.
+                if map_checked {
+                    crate::cluster_map::make_whole_around(IrpContext, FcbOrDcb, FileOffset);
+                } else {
+                    crate::cluster_map::make_whole(IrpContext, FcbOrDcb);
+                    map_checked = true;
+                }
 
             (FatComputeMoveFileParameter)(
                 IrpContext,
@@ -1755,7 +1789,7 @@ pub unsafe extern "system" fn FatMoveFile(
                     (*Dirent).__bindgen_anon_1.bindgen_union_field = (FirstSpliceTargetCluster >> 16) as u16;
                 }
 
-                FatSetDirtyBcb(IrpContext, (p_dirent_bcb).cast(), Vcb, 1);
+                    FatSetDirtyBcb(IrpContext, (*p_dirent_bcb).cast(), Vcb, 1);
                 FatUnpinBcb(IrpContext, p_dirent_bcb);
                 *p_dirent_bcb = null_mut();
 
@@ -1778,22 +1812,19 @@ pub unsafe extern "system" fn FatMoveFile(
 
             (FatMoveFileNeedsWriteThrough)(IrpContext, FcbOrDcb, OldWriteThroughFlags);
 
+                // The Fat has the new chain already. No lookup may lead to the old clusters once they
+                // are free. Reading the new chain can fail; it waits until they are.
+                crate::cluster_map::end_at(FcbOrDcb, FileOffset);
+
             FatDeallocateDiskSpace(IrpContext, Vcb, p_source_mcb, 0);
             FatUnpinRepinnedBcbs(IrpContext);
 
             *p_status = (FatHijackIrpAndFlushDevice)((IrpContext).cast(), Irp, (*Vcb).TargetDeviceObject);
             if !NT_SUCCESS(*p_status) {
                 FatNormalizeAndRaiseStatus(IrpContext, *p_status);
-            }
+                }
 
-            FatRemoveMcbEntry(Vcb, &mut (*FcbOrDcb).Mcb, FileOffset, BytesToReallocate);
-            (FatAddMcbEntry)(
-                Vcb,
-                &mut (*FcbOrDcb).Mcb,
-                FileOffset,
-                TargetLbo,
-                BytesToReallocate,
-            );
+                crate::cluster_map::read_to_end(IrpContext, FcbOrDcb);
 
             // Event release and reacquire
             KeSetEvent(p_stack_event as *mut KEVENT as *mut c_void, 0, 0);
@@ -12780,6 +12811,7 @@ pub unsafe extern "system" fn FatQueryRetrievalPointers(
         //  Now get the index for the mcb entry that will contain the callers request
         //  and allocate enough pool to hold the output mapping pairs. Mapping should
         //  always be present, but handle the case where it isn't.
+        crate::cluster_map::make_whole(IrpContext, Fcb);
         let mut Lbo: u64 = 0;
         let mut Index: u32 = 0;
 
@@ -13127,6 +13159,9 @@ pub unsafe extern "system" fn FatGetRetrievalPointers(
                         (*FcbOrDcb).Header.AllocationSize.__bindgen_anon_1.LowPart;
                 }
             }
+
+            // What follows goes through the map run by run.
+            crate::cluster_map::make_whole(IrpContext, FcbOrDcb);
 
             ClusterShift = (*Vcb).AllocationSupport.LogOfBytesPerCluster as u32;
 

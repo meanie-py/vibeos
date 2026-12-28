@@ -175,6 +175,7 @@ class ArchConfig:
     min_boot_bytes: int
     desktop_settle_seconds: float
     hang_silence_seconds: float
+    shot_prefixes: list[str]
     required_milestones: list[str]
     _variant = "arm64"
     temp_disk = True
@@ -189,6 +190,7 @@ class ArchConfig:
     def __init__(self, **overrides):
         if type(self) is ArchConfig and "arch" in overrides:
             self._variant = overrides["arch"]
+        self.shot_prefixes = []
         with tempfile.TemporaryDirectory(prefix="vibeos-config-") as work:
             self.__dict__.update(_call("arch_config", arch=self._variant, work_dir=work))
         self.__dict__.update(overrides)
@@ -214,6 +216,7 @@ class ArchConfig:
                     "qmp_timeout",
                     "min_boot_bytes",
                     "desktop_settle_seconds",
+                    "shot_prefixes",
                     "hang_silence_seconds",
                     "required_milestones",
                 )
@@ -299,6 +302,8 @@ class QemuVM:
     accel: str = ""
     # Set by the `vm` fixture when savevm is impossible: tests then share one live VM.
     no_ready_snapshot: bool = False
+    # True from the `ready` save until the first test starts: the guest has only run on since.
+    ready_unused: bool = False
 
     def __init__(
         self,
@@ -459,7 +464,13 @@ class QemuVM:
         # snapshot into its boot output and returns it. Adopt it: every loadvm resumes AFTER
         # those bytes, so the wait_for_boot copy would lose them for every _boot_output
         # reader (test_payload's live grader lost modrun's first case this way, 6Lc7Fl).
-        boot_output = self._call("save_snapshot", name=name)
+        # A refused savevm (WHPX) has drained them all the same, so adopt it then too:
+        # 20261226-124040-P2HkdW lost a payload's PASS line that way.
+        try:
+            boot_output = self._call("save_snapshot", name=name)
+        except RuntimeError:
+            self._boot_output = self._call("handles")["boot_output"]
+            raise
         if isinstance(boot_output, str):
             self._boot_output = boot_output
 

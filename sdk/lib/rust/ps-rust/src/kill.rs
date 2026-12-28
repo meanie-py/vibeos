@@ -718,7 +718,7 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
     termination_port = (*(thread as *mut _ETHREAD)).__bindgen_anon_3.TerminationPort;
     if !termination_port.is_null() {
         termination_msg.h.u2.ZeroInit = 0;
-        termination_msg.h.u2.s2.Type = 0x04;
+        termination_msg.h.u2.s2.Type = _LPC_TYPE_LPC_CLIENT_DIED as CSHORT;
         termination_msg.h.u1.s1.TotalLength = core::mem::size_of::<CLIENT_DIED_MSG>() as CSHORT;
         termination_msg.h.u1.s1.DataLength =
             (core::mem::size_of::<CLIENT_DIED_MSG>() - core::mem::size_of::<PORT_MESSAGE>()) as CSHORT;
@@ -751,7 +751,7 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
         || (*(thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.DeadThread() == 0
     {
         termination_msg.h.u2.ZeroInit = 0;
-        termination_msg.h.u2.s2.Type = 0x04;
+        termination_msg.h.u2.s2.Type = _LPC_TYPE_LPC_CLIENT_DIED as CSHORT;
         termination_msg.h.u1.s1.TotalLength = core::mem::size_of::<CLIENT_DIED_MSG>() as CSHORT;
         termination_msg.h.u1.s1.DataLength =
             (core::mem::size_of::<CLIENT_DIED_MSG>() - core::mem::size_of::<PORT_MESSAGE>()) as CSHORT;
@@ -807,6 +807,22 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
                     core::ptr::addr_of_mut!(dummy) as PSIZE_T,
                     MEM_RELEASE,
                 );
+            }
+
+            // A 32-bit program's thread has two stacks: the one above, which wow64.dll runs on, and its own.
+            #[cfg(not(target_arch = "x86"))]
+            if let Some(teb32) = ntkrnl_sys::wow64::teb32_of_current(teb_ptr) {
+                if (*teb32).FreeStackOnTermination != 0 {
+                    dummy = 0;
+                    deallocation_stack = (*teb32).DeallocationStack as usize as PVOID;
+
+                    ZwFreeVirtualMemory(
+                        NtCurrentProcess() as HANDLE,
+                        core::ptr::addr_of_mut!(deallocation_stack),
+                        core::ptr::addr_of_mut!(dummy) as PSIZE_T,
+                        MEM_RELEASE,
+                    );
+                }
             }
 
             let dbg_handle = (*teb_ptr).DbgSsReserved[1];

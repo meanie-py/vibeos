@@ -7,6 +7,7 @@
 //! sidesteps the smoltcp "RxToken + TxToken returned together" borrow problem
 //! (the RxToken owns its bytes; only the TxToken borrows the device).
 
+use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::mem::size_of;
@@ -21,7 +22,11 @@ use virtio_drivers::transport::pci::{bus::PciRoot, PciTransport};
 use crate::hal::NetHal;
 use crate::pci::{enable_bus_master, find_virtio_net, HalPciAccess};
 
-pub const QUEUE_SIZE: usize = 16;
+/// Receive buffers, which bound the TCP windows (tditrans.rs). virtio-drivers builds a queue on the
+/// stack, 16 bytes per entry in several copies: with 256 one function took 26 KB, and the kernel stack
+/// (48 KB on amd64) overflowed in the self-test. An i386 kernel stack is 12 KB.
+pub const RX_QUEUE_SIZE: usize = if cfg!(target_arch = "x86") { 16 } else { 64 };
+const TX_QUEUE_SIZE: usize = 16;
 pub const BUF_LEN: usize = 2048;
 const QUEUE_RECEIVE: u16 = 0;
 const QUEUE_TRANSMIT: u16 = 1;
@@ -39,9 +44,10 @@ const SUPPORTED_FEATURES: u64 =
 pub struct NetDev {
     transport: PciTransport,
     mac: [u8; 6],
-    recv_queue: VirtQueue<NetHal, QUEUE_SIZE>,
-    send_queue: VirtQueue<NetHal, QUEUE_SIZE>,
-    rx_buffers: [Option<RxBuffer>; QUEUE_SIZE],
+    // On the heap, so that a move of the device copies neither.
+    recv_queue: Box<VirtQueue<NetHal, RX_QUEUE_SIZE>>,
+    send_queue: VirtQueue<NetHal, TX_QUEUE_SIZE>,
+    rx_buffers: Vec<Option<RxBuffer>>,
     legacy_header: bool,
 }
 
@@ -72,18 +78,22 @@ pub fn bringup() -> Option<NetDev> {
     let mac = transport.read_config_space::<[u8; 6]>(0).ok()?;
     let indirect = negotiated & FEAT_RING_INDIRECT_DESC != 0;
     let event_idx = negotiated & FEAT_RING_EVENT_IDX != 0;
-    let send_queue =
-        VirtQueue::<NetHal, QUEUE_SIZE>::new(&mut transport, QUEUE_TRANSMIT, indirect, event_idx)
+    let send_queue = VirtQueue::<NetHal, TX_QUEUE_SIZE>::new(
+        &mut transport,
+        QUEUE_TRANSMIT,
+        indirect,
+        event_idx,
+    )
             .ok()?;
-    let mut recv_queue =
-        VirtQueue::<NetHal, QUEUE_SIZE>::new(&mut transport, QUEUE_RECEIVE, indirect, event_idx)
-            .ok()?;
+    let mut recv_queue = Box::new(
+        VirtQueue::<NetHal, RX_QUEUE_SIZE>::new(&mut transport, QUEUE_RECEIVE, indirect, event_idx)
+            .ok()?,
+    );
     transport.finish_init();
 
     let legacy_header = negotiated & FEAT_VERSION_1 == 0 && negotiated & FEAT_MRG_RXBUF == 0;
-    const NONE_BUF: Option<RxBuffer> = None;
-    let mut rx_buffers = [NONE_BUF; QUEUE_SIZE];
-    for (i, slot) in rx_buffers.iter_mut().enumerate() {
+    let mut rx_buffers = Vec::with_capacity(RX_QUEUE_SIZE);
+    for i in 0..RX_QUEUE_SIZE {
         let mut rx = RxBuffer::new(i, BUF_LEN, legacy_header);
         let token = unsafe { recv_queue.add(&[], &mut [rx.as_bytes_mut()]).ok()? };
         if token as usize != i {
@@ -92,7 +102,7 @@ pub fn bringup() -> Option<NetDev> {
         if recv_queue.should_notify() {
             transport.notify(QUEUE_RECEIVE);
         }
-        *slot = Some(rx);
+        rx_buffers.push(Some(rx));
     }
 
     Some(NetDev {
@@ -312,7 +322,7 @@ impl Device for VirtioPhy {
         let mut caps = DeviceCapabilities::default();
         caps.medium = Medium::Ethernet;
         caps.max_transmission_unit = 1500;
-        caps.max_burst_size = Some(1);
+        caps.max_burst_size = Some(RX_QUEUE_SIZE);
         caps
     }
 }

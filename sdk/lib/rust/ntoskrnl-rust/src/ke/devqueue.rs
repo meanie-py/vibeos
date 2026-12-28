@@ -8,7 +8,7 @@ use ntkrnl_sys::ddk::{
     KiAcquireDeviceQueueLock, KiReleaseDeviceQueueLock,
 };
 
-unsafe fn containing_record_device_queue_entry(address: PLIST_ENTRY) -> PKDEVICE_QUEUE_ENTRY {
+fn containing_record_device_queue_entry(address: PLIST_ENTRY) -> PKDEVICE_QUEUE_ENTRY {
     ((address as usize) - core::mem::offset_of!(KDEVICE_QUEUE_ENTRY, DeviceListEntry)) as PKDEVICE_QUEUE_ENTRY
 }
 

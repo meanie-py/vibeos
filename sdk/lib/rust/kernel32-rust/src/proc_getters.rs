@@ -1047,25 +1047,16 @@ pub unsafe extern "system" fn IsWow64Process(
     hProcess: HANDLE,
     Wow64Process: PBOOL,
 ) -> BOOL {
-    let mut pbi: ULONG_PTR = 0;
-
-    /* Query the kernel */
-    let Status = NtQueryInformationProcess(
-        hProcess,
-        ProcessWow64Information,
-        &mut pbi as *mut _ as PVOID,
-        core::mem::size_of::<ULONG_PTR>() as ULONG,
-        core::ptr::null_mut(),
-    );
-    if !NT_SUCCESS(Status) {
-        /* Handle error path */
-        BaseSetLastNTError(Status);
-        return FALSE;
+    match crate::client::win8_misc::wow64_machine(hProcess) {
+        Ok(guest) => {
+            *Wow64Process = guest.is_some() as BOOL;
+            TRUE
+        }
+        Err(Status) => {
+            BaseSetLastNTError(Status);
+            FALSE
+        }
     }
-
-    /* Enforce this is a BOOL, and return success */
-    *Wow64Process = (pbi != 0) as BOOL;
-    TRUE
 }
 
 #[no_mangle]
@@ -1119,124 +1110,88 @@ pub unsafe extern "system" fn WriteProcessMemory(
     nSize: SIZE_T,
     lpNumberOfBytesWritten: *mut SIZE_T,
 ) -> BOOL {
-    let mut nSize = nSize;
-    let mut OldValue: ULONG = 0;
-    let UnProtect: BOOLEAN;
+    const WRITABLE: ULONG = (PAGE_READWRITE
+        | PAGE_WRITECOPY
+        | PAGE_EXECUTE_READWRITE
+        | PAGE_EXECUTE_WRITECOPY) as ULONG;
 
-    /* Set parameters for protect call */
-    let mut RegionSize: SIZE_T = nSize;
-    let mut Base: PVOID = lpBaseAddress;
-
-    /* Check the current status */
-    let mut Status = NtProtectVirtualMemory(
+    /* As on Windows 11, the protection of the first page decides. The C asks for execute-read-write
+     * first, which a view of a section that isn't executable never allows. */
+    let mut Info: MEMORY_BASIC_INFORMATION = core::mem::zeroed();
+    let mut Status = NtQueryVirtualMemory(
         hProcess,
-        &mut Base,
-        &mut RegionSize,
-        PAGE_EXECUTE_READWRITE,
-        &mut OldValue,
+        lpBaseAddress,
+        MemoryBasicInformation,
+        &raw mut Info as PVOID,
+        core::mem::size_of::<MEMORY_BASIC_INFORMATION>() as SIZE_T,
+        core::ptr::null_mut(),
     );
-    if NT_SUCCESS(Status) {
-        /* Check if we are unprotecting */
-        UnProtect = if OldValue
-            & (PAGE_READWRITE
-                | PAGE_WRITECOPY
-                | PAGE_EXECUTE_READWRITE
-                | PAGE_EXECUTE_WRITECOPY)
-            != 0
-        {
-            FALSE as BOOLEAN
-        } else {
-            TRUE as BOOLEAN
-        };
-        if UnProtect == 0 {
-            /* Set the new protection */
-            Status = NtProtectVirtualMemory(
-                hProcess,
-                &mut Base,
-                &mut RegionSize,
-                OldValue,
-                &mut OldValue,
-            );
+    if !NT_SUCCESS(Status) {
+        BaseSetLastNTError(Status);
+        return FALSE;
+    }
 
-            /* Write the memory */
-            Status = NtWriteVirtualMemory(
-                hProcess,
-                lpBaseAddress,
-                lpBuffer as LPVOID,
-                nSize,
-                &mut nSize,
-            );
+    /* Only code is made writable for the write, and not in a view of a section */
+    let Committed = Info.State == MEM_COMMIT as DWORD;
+    let UnProtect = Committed && Info.Protect as ULONG & WRITABLE == 0;
+    if UnProtect
+        && (Info.Protect as ULONG & (PAGE_NOACCESS | PAGE_READONLY) as ULONG != 0
+            || Info.Type == MEM_MAPPED as DWORD)
+    {
+        BaseSetLastNTError(STATUS_ACCESS_VIOLATION);
+        return FALSE;
+    }
 
-            /* In Win32, the parameter is optional, so handle this case */
-            if !lpNumberOfBytesWritten.is_null() {
-                *lpNumberOfBytesWritten = nSize;
-            }
-
-            if !NT_SUCCESS(Status) {
-                /* We failed */
-                BaseSetLastNTError(Status);
-                return FALSE;
-            }
-
-            /* Flush the ITLB */
-            NtFlushInstructionCache(hProcess, lpBaseAddress, nSize);
-            TRUE
-        } else {
-            /* Check if we were read only */
-            if OldValue & (PAGE_NOACCESS | PAGE_READONLY) != 0 {
-                /* Restore protection and fail */
-                NtProtectVirtualMemory(
-                    hProcess,
-                    &mut Base,
-                    &mut RegionSize,
-                    OldValue,
-                    &mut OldValue,
-                );
-                BaseSetLastNTError(STATUS_ACCESS_VIOLATION);
-
-                /* Note: This is what Windows returns and code depends on it */
-                return STATUS_ACCESS_VIOLATION as BOOL;
-            }
-
-            /* Otherwise, do the write */
-            Status = NtWriteVirtualMemory(
-                hProcess,
-                lpBaseAddress,
-                lpBuffer as LPVOID,
-                nSize,
-                &mut nSize,
-            );
-
-            /* In Win32, the parameter is optional, so handle this case */
-            if !lpNumberOfBytesWritten.is_null() {
-                *lpNumberOfBytesWritten = nSize;
-            }
-
-            /* And restore the protection */
-            NtProtectVirtualMemory(
-                hProcess,
-                &mut Base,
-                &mut RegionSize,
-                OldValue,
-                &mut OldValue,
-            );
-            if !NT_SUCCESS(Status) {
-                /* We failed */
-                BaseSetLastNTError(STATUS_ACCESS_VIOLATION);
-
-                /* Note: This is what Windows returns and code depends on it */
-                return STATUS_ACCESS_VIOLATION as BOOL;
-            }
-
-            /* Flush the ITLB */
-            NtFlushInstructionCache(hProcess, lpBaseAddress, nSize);
-            TRUE
+    let mut Base: PVOID = lpBaseAddress;
+    let mut RegionSize: SIZE_T = nSize;
+    let mut OldValue: ULONG = 0;
+    if UnProtect {
+        Status = NtProtectVirtualMemory(
+            hProcess,
+            &mut Base,
+            &mut RegionSize,
+            PAGE_EXECUTE_READWRITE,
+            &mut OldValue,
+        );
+        if !NT_SUCCESS(Status) {
+            BaseSetLastNTError(Status);
+            return FALSE;
         }
-    } else {
+    }
+
+    let mut Written: SIZE_T = 0;
+    Status = NtWriteVirtualMemory(
+        hProcess,
+        lpBaseAddress,
+        lpBuffer as LPVOID,
+        nSize,
+        &mut Written,
+    );
+
+    /* In Win32, the parameter is optional, so handle this case */
+    if !lpNumberOfBytesWritten.is_null() {
+        *lpNumberOfBytesWritten = Written;
+    }
+
+    if UnProtect {
+        /* And restore the protection */
+        NtProtectVirtualMemory(
+            hProcess,
+            &mut Base,
+            &mut RegionSize,
+            OldValue,
+            &mut OldValue,
+        );
+    }
+    if !NT_SUCCESS(Status) {
         /* We failed */
         BaseSetLastNTError(Status);
-        FALSE
+        return FALSE;
     }
+
+    /* Flush the ITLB */
+    NtFlushInstructionCache(hProcess, lpBaseAddress, nSize);
+    TRUE
 }
 
 #[no_mangle]

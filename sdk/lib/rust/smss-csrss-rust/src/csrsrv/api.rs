@@ -120,10 +120,27 @@ pub unsafe extern "system" fn CsrApiHandleConnectionRequest(
     );
 
     if Status >= 0 && AllowConnection != 0 {
+        CsrAcquireProcessLock();
+        if !(*CsrProcess).ClientPort.is_null() {
+            let earlier = RtlAllocateHeap(
+                CsrHeap,
+                0,
+                core::mem::size_of::<super::procsup::EarlierPort>() as _,
+            ) as *mut super::procsup::EarlierPort;
+            if !earlier.is_null() {
+                earlier.write(super::procsup::EarlierPort {
+                    next: super::procsup::CsrEarlierPorts,
+                    process: CsrProcess,
+                    port: (*CsrProcess).ClientPort,
+                });
+                super::procsup::CsrEarlierPorts = earlier;
+            }
+        }
         (*CsrProcess).ClientPort = ServerPort;
         (*CsrProcess).ClientViewBase = RemotePortView.ViewBase as ULONG_PTR;
         (*CsrProcess).ClientViewBounds =
             (RemotePortView.ViewBase as ULONG_PTR) + (RemotePortView.ViewSize as ULONG_PTR);
+        CsrReleaseProcessLock();
 
         Status = NtCompleteConnectPort(ServerPort);
     }
@@ -723,7 +740,8 @@ pub unsafe extern "system" fn CsrCaptureArguments(
         return 0u8;
     }
 
-    Length = (*ClientCaptureBuffer).Size;
+    // Each captured field is read once.
+    Length = core::ptr::read_volatile(core::ptr::addr_of!((*ClientCaptureBuffer).Size));
     EndOfClientBuffer = (ClientCaptureBuffer as ULONG_PTR) + (Length as ULONG_PTR);
 
     if (EndOfClientBuffer < (ClientCaptureBuffer as ULONG_PTR))
@@ -733,7 +751,8 @@ pub unsafe extern "system" fn CsrCaptureArguments(
         return 0u8;
     }
 
-    PointerCount = (*ClientCaptureBuffer).PointerCount;
+    PointerCount =
+        core::ptr::read_volatile(core::ptr::addr_of!((*ClientCaptureBuffer).PointerCount));
     SizeOfBufferThroughOffsetsArray =
         core::mem::offset_of!(_CSR_CAPTURE_BUFFER, PointerOffsetsArray)
             + (PointerCount as usize * core::mem::size_of::<PVOID>());

@@ -319,7 +319,7 @@ HKR,Settings,DisableCenterLFE,1,1       ;6ch playback is not supported.
 ;HKR,Settings,ChannelConfig,1,3,0,0,0   ;ChannelConfig set to stereo speakers.
 
 ;;================= Windows NT ====================
-[ac97.NTX86]
+[ac97.NT]
 Include=ks.inf,wdmaudio.inf
 Needs=KS.Registration,WDMAUDIO.Registration
 CopyFiles=ac97.CopyList
@@ -330,13 +330,13 @@ AddReg=ac97.AddReg,ac97_NAMES.AddReg,ac97_OEM.AddReg
 ;;This PnP ID is an example of a machine where the driver won't work correctly
 ExcludeId=PCI\VEN_8086&DEV_2415&SUBSYS_536011D4&REV_00
 
-[ac97.NTX86.Interfaces]
+[ac97.NT.Interfaces]
 AddInterface=%KSCATEGORY_AUDIO%,%KSNAME_Wave%,ac97.Interface.Wave
 AddInterface=%KSCATEGORY_RENDER%,%KSNAME_Wave%,ac97.Interface.Wave
 AddInterface=%KSCATEGORY_CAPTURE%,%KSNAME_Wave%,ac97.Interface.Wave
 AddInterface=%KSCATEGORY_AUDIO%,%KSNAME_Topology%,ac97.Interface.Topology
 
-[ac97.NTX86.Services]
+[ac97.NT.Services]
 AddService = ac97, 0x00000002, ac97_Service_Inst
 
 ;[AC97PROP.CopyList]

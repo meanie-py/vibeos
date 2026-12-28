@@ -54,13 +54,20 @@ typedef struct
 /* list of supported operations */
 typedef enum _KMT_CALLBACK_INFORMATION_CLASS
 {
-    QueryVirtualMemory
+    QueryVirtualMemory,
+    CreatePrograms /* vibeos: Parameters is the number of attempts */
 } KMT_CALLBACK_INFORMATION_CLASS, *PKMT_CALLBACK_INFORMATION_CLASS;
 
 /* TODO: "response" is a little generic */
 typedef union _KMT_RESPONSE
 {
     MEMORY_BASIC_INFORMATION MemInfo;
+    struct
+    {
+        ULONG Created;
+        ULONG Refused;
+        NTSTATUS LastError;
+    } Programs;
 } KMT_RESPONSE, *PKMT_RESPONSE;
 
 /* this struct is sent from driver to usermode */
@@ -242,8 +249,22 @@ VOID KmtFreeGuarded(PVOID Pointer);
 #ifdef KMT_KERNEL_MODE
 #define ok_irql(irql)                       ok(KeGetCurrentIrql() == irql, "IRQL is %d, expected %d\n", KeGetCurrentIrql(), irql)
 #endif /* defined KMT_KERNEL_MODE */
-#define ok_eq_print(value, expected, spec)  ok((value) == (expected), #value " = " spec ", expected " spec "\n", value, expected)
+/* Each argument is evaluated once: a call with side effects may stand in any of these. */
+#ifdef __cplusplus
+#define OK_ONCE(name, value)                auto name = (value)
+#else /* The conditional makes a pointer of an array, and a plain integer of a bit-field. */
+#define OK_ONCE(name, value)                __auto_type name = (1 ? (value) : (value))
+#endif
+#define ok_eq_print(value, expected, spec) do { \
+    OK_ONCE(ok_got_, value); \
+    OK_ONCE(ok_want_, expected); \
+    ok(ok_got_ == ok_want_, #value " = " spec ", expected " spec "\n", ok_got_, ok_want_); \
+} while (0)
+#ifdef __cplusplus /* NULL is an integer there. */
+#define ok_eq_pointer(value, expected)      ok_eq_print((const void *)(value), (const void *)(expected), "%p")
+#else
 #define ok_eq_pointer(value, expected)      ok_eq_print(value, expected, "%p")
+#endif
 #define ok_eq_int(value, expected)          ok_eq_print(value, expected, "%d")
 #define ok_eq_uint(value, expected)         ok_eq_print(value, expected, "%u")
 #define ok_eq_long(value, expected)         ok_eq_print(value, expected, "%ld")
@@ -264,15 +285,29 @@ VOID KmtFreeGuarded(PVOID Pointer);
 #define ok_eq_hex(value, expected)          ok_eq_print(value, expected, "0x%08lx")
 #define ok_bool_true(value, desc)           ok((value) == TRUE, desc " FALSE, expected TRUE\n")
 #define ok_bool_false(value, desc)          ok((value) == FALSE, desc " TRUE, expected FALSE\n")
-#define ok_eq_bool(value, expected)         ok((value) == (expected), #value " = %s, expected %s\n",    \
-                                                (value) ? "TRUE" : "FALSE",                             \
-                                                (expected) ? "TRUE" : "FALSE")
-#define ok_eq_str(value, expected)          ok(!strcmp(value, expected), #value " = \"%s\", expected \"%s\"\n", value, expected)
-#define ok_eq_wstr(value, expected)         ok(!wcscmp(value, expected), #value " = \"%ls\", expected \"%ls\"\n", value, expected)
+#define ok_eq_bool(value, expected) do { \
+    OK_ONCE(ok_got_, value); \
+    OK_ONCE(ok_want_, expected); \
+    ok(ok_got_ == ok_want_, #value " = %s, expected %s\n", ok_got_ ? "TRUE" : "FALSE", ok_want_ ? "TRUE" : "FALSE"); \
+} while (0)
+#define ok_eq_str(value, expected) do { \
+    OK_ONCE(ok_got_, value); \
+    OK_ONCE(ok_want_, expected); \
+    ok(!strcmp(ok_got_, ok_want_), #value " = \"%s\", expected \"%s\"\n", ok_got_, ok_want_); \
+} while (0)
+#define ok_eq_wstr(value, expected) do { \
+    OK_ONCE(ok_got_, value); \
+    OK_ONCE(ok_want_, expected); \
+    ok(!wcscmp(ok_got_, ok_want_), #value " = \"%ls\", expected \"%ls\"\n", ok_got_, ok_want_); \
+} while (0)
 #define ok_eq_tag(value, expected)          ok_eq_print(value, expected, "0x%08lx")
 
 #define ok_eq_hex64(value, expected)        ok_eq_print(value, expected, "%I64x")
-#define ok_eq_xmm(value, expected)          ok((value).Low == (expected).Low, #value " = %I64x'%08I64x, expected %I64x'%08I64x\n", (value).Low, (value).High, (expected).Low, (expected).High)
+#define ok_eq_xmm(value, expected) do { \
+    OK_ONCE(ok_got_, value); \
+    OK_ONCE(ok_want_, expected); \
+    ok(ok_got_.Low == ok_want_.Low, #value " = %I64x'%08I64x, expected %I64x'%08I64x\n", ok_got_.Low, ok_got_.High, ok_want_.Low, ok_want_.High); \
+} while (0)
 
 #define KMT_MAKE_CODE(ControlCode)  CTL_CODE(FILE_DEVICE_UNKNOWN,           \
                                              0xC00 + (ControlCode),         \

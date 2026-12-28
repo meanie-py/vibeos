@@ -287,7 +287,8 @@ unsafe fn KiDeliverApcImpl(
         return;
     }
 
-    'kernel_apc_loop: loop {
+    let mut KernelApcBlocked = false;
+    loop {
         if IsListEmpty(&mut kt_ApcState(Thread).ApcListHead[0] as *mut LIST_ENTRY) {
             break;
         }
@@ -334,7 +335,8 @@ unsafe fn KiDeliverApcImpl(
         } else {
             if kt_ApcState(Thread).KernelApcInProgress != 0u8 || *kt_KernelApcDisable(Thread) != 0 {
                 KiReleaseApcLock(&mut ApcLock);
-                break 'kernel_apc_loop;
+                KernelApcBlocked = true;
+                break;
             }
 
             RemoveEntryList(ApcListEntry);
@@ -371,7 +373,10 @@ unsafe fn KiDeliverApcImpl(
         }
     }
 
-    if DeliveryMode == 1i8
+    // User APCs come after the kernel ones: while one of those has to wait, so do they.
+    // UserApcPending stays set for the next delivery.
+    if !KernelApcBlocked
+        && DeliveryMode == 1i8
         && !IsListEmpty(&mut kt_ApcState(Thread).ApcListHead[1] as *mut LIST_ENTRY)
         && kt_ApcState(Thread).UserApcPending != 0u8
     {

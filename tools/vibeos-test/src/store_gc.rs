@@ -5,6 +5,10 @@
 //! still kept every whole manifest in memory. So it starts only with no gate running and memory to spare. A
 //! build that puts it off leaves the stamp alone, and the next build tries again.
 //!
+//! It was put off for a gate only until it was twice overdue: 536's first gate then collected in
+//! one of its own builds, and the other two stood still for 192 s (20261227-022402). Now the gate
+//! or the landing starts it when it is done, as a process nobody waits for (`after_gate`).
+//!
 //! Here and not in `artifact_runtime::scheduled_gc`, whose file is part of the artifact
 //! identity: a change there rebuilds every cell in every lane.
 use serde_json::Value;
@@ -27,6 +31,9 @@ const UNCOUNTED: u64 = 32 * GIB;
 /// Below this much free disk it is due every `SHORT_INTERVAL`, not once a day.
 const SHORT_DISK: u64 = 200 * GIB;
 const SHORT_INTERVAL: f64 = 6.0 * 3600.0;
+/// Below this no lane may start a build, and a gate dies of a full disk: collect even while one
+/// runs.
+const GATE_DISK: u64 = 140 * GIB;
 /// Holds the error of a collection that failed, until one succeeds. It would most likely fail
 /// again, with every build waiting for the lock meanwhile, so it is tried every
 /// `SHORT_INTERVAL` and not after every build.
@@ -67,13 +74,18 @@ fn due(store: &Path, f: &Facts<'_>) -> bool {
 /// right after its gate, when a collection the gate had put off would start: 518's i386 seed
 /// waited 3 minutes for one (2026-12-23). The summary names its process and that process's
 /// start, so a killed gate or a reused pid does not count.
-fn running_gate(runs: &Path) -> Option<String> {
+pub(crate) fn running_gate(runs: &Path) -> Option<String> {
+    running(runs, &["gate", "land"])
+}
+
+/// The newest run of one of these commands that is still going.
+pub(crate) fn running(runs: &Path, commands: &[&str]) -> Option<String> {
     let mut gates: Vec<PathBuf> = fs::read_dir(runs).ok()?.flatten().map(|e| e.path())
-        .filter(|p| p.file_name().is_some_and(|n| ["-gate-", "-land-"].iter().any(|k| n.to_string_lossy().contains(k)))).collect();
+        .filter(|p| p.file_name().is_some_and(|n| commands.iter().any(|c| n.to_string_lossy().contains(&format!("-{c}-"))))).collect();
     gates.sort(); // by the time in the name
     gates.iter().rev().take(64).find_map(|p| {
         let j: Value = serde_json::from_slice(&fs::read(p.join("summary.json")).ok()?).ok()?;
-        if (j["command"] != "gate" && j["command"] != "land") || j["verdict"] != "RUNNING" {
+        if !commands.iter().any(|c| j["command"] == *c) || j["verdict"] != "RUNNING" {
             return None;
         }
         let stat = fs::read_to_string(format!("/proc/{}/stat", j["pid"].as_u64()?)).ok()?;
@@ -92,13 +104,11 @@ fn needed(actions: u64) -> u64 {
     (actions * PER_ACTION).max(LEAST)
 }
 
-/// Why it must not start now. Gates and landings run one after another for hours, so they put it
-/// off only until it is twice as old as when it was due (12 h on a short disk, else 2 days):
-/// it holds one of them up for some minutes, but a store never collected fills the disk. Short
-/// memory puts it off for as long as it lasts.
+/// Why it must not start now, whichever lane's build asks: a gate waits for the store's lock all
+/// the same. The gate makes up for it (`after_gate`). Short memory puts it off for as long as it
+/// lasts.
 fn blocked(store: &Path, f: &Facts<'_>) -> Option<String> {
-    let waited_enough = age(store, (f.now)()).is_some_and(|a| a >= 2.0 * every(f));
-    if let Some(gate) = running_gate(f.runs).filter(|_| !waited_enough) {
+    if let Some(gate) = running_gate(f.runs).filter(|_| f.free >= GATE_DISK) {
         return Some(format!("a gate or a landing is running ({gate})"));
     }
     let (have, needs) = ((f.available)(), needs(store));
@@ -161,7 +171,10 @@ fn run(
     }
     let clock = std::time::Instant::now();
     let estimate = needs(store);
-    say("[store-gc] started: every build waits for the store until it ends".into());
+    let gate = running_gate(f.runs).map_or(String::new(), |g| {
+        format!("WARNING: during a gate or a landing ({g}), with only {} GiB free on disk: ", f.free / GIB)
+    });
+    say(format!("[store-gc] {gate}started: every build waits for the store until it ends"));
     let got = collect();
     let peak = fs::read_to_string("/proc/self/status").ok()
         .and_then(|t| t.lines().find_map(|l| l.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB")?.trim().parse::<u64>().ok()))
@@ -202,15 +215,62 @@ fn walkdir(dir: &Path) -> (u64, u64) {
     })
 }
 
-/// The collection as a build's last step runs it: its report, or None when it did not run.
+fn run_folders() -> PathBuf {
+    std::env::var("VIBEOS_ARTIFACT_ROOT").unwrap_or_else(|_| "/tmp/vibeos-cli".into()).into()
+}
+
+/// When a gate or a landing is over, with its verdict written: start a collection that is due as
+/// a process of its own, which writes to `log`. Nobody waits for it, and its outcome is no part of
+/// theirs. After a gate inside a landing that process finds the landing running and puts it off;
+/// the landing starts one itself once its seeds are published.
+/// A gate that starts within minutes of this one can still have to wait for it: once it runs, it
+/// does not look again whether one has begun.
+/// Never fails: says what kept it from starting.
+pub fn after_gate(root: &Path, store: &Path, log: &Path) {
+    if std::env::var("VIBEOS_STORE_GC").as_deref() == Ok("0") || !store.join("v1").is_dir() {
+        return;
+    }
+    let started = std::env::current_exe().map_err(Error::from).and_then(|me| hand_over(&me, root, store, log));
+    if let Err(e) = started {
+        eprintln!("[store-gc] could not start after the gate, so a later build will: {}", e.message);
+    }
+}
+
+fn hand_over(program: &Path, root: &Path, store: &Path, log: &Path) -> Result<std::process::Child> {
+    use std::os::unix::process::CommandExt;
+    let out = fs::OpenOptions::new().create(true).append(true).open(log)?;
+    let mut command = std::process::Command::new(program);
+    command.arg("--root").arg(root).arg("store-gc").arg(store);
+    command.stdin(std::process::Stdio::null()).stdout(out.try_clone()?).stderr(out);
+    // Not in the gate's tree, where it would keep a mount busy.
+    command.current_dir("/");
+    // SAFETY: both are async-signal-safe. In a session of its own, neither a Ctrl-C nor the end of
+    // the terminal that ran the gate reaches it. And it must not hold on to a lock or a lease of
+    // the gate's: whatever file the gate or its caller left open closes when the program starts.
+    unsafe {
+        command.pre_exec(|| {
+            let closed = libc::syscall(libc::SYS_close_range, 3, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC);
+            if libc::setsid() < 0 || closed < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
+        });
+    }
+    Ok(command.spawn()?)
+}
+
+/// Whether the last collection ended after `since`, for the report of a gate it may have held up.
+pub fn collected_since(store: &Path, since: SystemTime) -> bool {
+    fs::metadata(store.join("last-gc")).and_then(|m| m.modified()).is_ok_and(|at| at >= since)
+}
+
+/// The collection as a build's last step runs it, or the process `after_gate` started: its
+/// report, or None when it did not run.
 pub fn after_build(store: &Path) -> Result<Option<Value>> {
-    let runs = std::env::var("VIBEOS_ARTIFACT_ROOT").unwrap_or_else(|_| "/tmp/vibeos-cli".into());
+    let runs = run_folders();
     let available = || {
         vibeos_build::build_bench::read_meminfo(Path::new("/proc/meminfo")).ok()
             .and_then(|m| m.get("MemAvailable").copied()).unwrap_or(0)
     };
     let facts = Facts {
-        runs: Path::new(&runs),
+        runs: &runs,
         now: &|| SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64(),
         available: &available,
         free: vibeos_build::diskspace::free_bytes(store).unwrap_or(u64::MAX),
@@ -308,12 +368,17 @@ mod tests {
             hours.set(11.0);
             assert!(!build() && says("is running"), "12 h on a short disk");
             free.set(SHORT_DISK);
-            hours.set(49.0);
+            hours.set(490.0);
+            assert!(!build() && says("WARNING: put off") && says("is running"), "however long it is overdue");
             let collected = fs::metadata(store.join("last-gc")).unwrap().modified().unwrap();
+            free.set(GATE_DISK);
+            assert!(!build() && says("is running"));
+            free.set(GATE_DISK - 1);
             memory.set(LEAST - 1);
             assert!(!build() && says("of memory available"), "short memory still puts it off");
             memory.set(LEAST);
-            assert!(build(), "they put it off for two days at most");
+            assert!(build() && says(&format!("WARNING: during a gate or a landing ({name}), with only 139 GiB")), "before builds stop");
+            free.set(SHORT_DISK);
             fs::File::options().write(true).open(store.join("last-gc")).unwrap().set_modified(collected).unwrap();
             fs::remove_dir_all(runs.join(&name)).unwrap();
         }
@@ -324,6 +389,55 @@ mod tests {
         assert!(!build() && said.borrow().is_empty());
         drop(other);
         assert!(build(), "put off is not done: the next build runs it");
+    }
+
+    /// It is started in a session of its own, with the store named and its words in the log, and
+    /// is still going when the gate is gone.
+    #[test]
+    fn after_a_gate_it_runs_as_a_process_nobody_waits_for() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let (program, log) = (t.path().join("me"), t.path().join("full.log"));
+        fs::write(&log, "the gate's last line\n").unwrap();
+        // Waits for the test's word, as a collection takes minutes.
+        let go = t.path().join("go");
+        fs::write(&program, format!("#!/bin/sh\nread x < {}\necho \"$@\" session $(ps -o sid= -p $$) $$\n", go.display())).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let fifo = std::ffi::CString::new(go.to_str().unwrap()).unwrap();
+        // SAFETY: a path of our own.
+        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+        // A lease of the gate's, in a file that a program it starts would inherit.
+        use std::os::fd::AsRawFd;
+        let lease = t.path().join("lease");
+        let held = fs::File::create(&lease).unwrap();
+        // SAFETY: our own open file.
+        assert_eq!(unsafe { libc::fcntl(held.as_raw_fd(), libc::F_SETFD, 0) }, 0);
+        let mut child = hand_over(&program, Path::new("/tree"), Path::new("/store"), &log).unwrap();
+        assert!(child.try_wait().unwrap().is_none(), "it returned while that one still ran");
+        assert_eq!(fs::read_link(format!("/proc/{}/cwd", child.id())).unwrap(), Path::new("/"));
+        // Its own files, not a lock on the lease: what another test starts meanwhile inherits it too.
+        let open: Vec<_> = fs::read_dir(format!("/proc/{}/fd", child.id())).unwrap()
+            .filter_map(|e| fs::read_link(e.unwrap().path()).ok()).collect();
+        assert!(open.contains(&log) && !open.contains(&lease), "it holds on to the gate's lease: {open:?}");
+        drop(held);
+        fs::write(&go, "go\n").unwrap();
+        assert!(child.wait().unwrap().success());
+        let text = fs::read_to_string(&log).unwrap();
+        let line = text.strip_prefix("the gate's last line\n").expect("appended");
+        let words: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!(words[..5], ["--root", "/tree", "store-gc", "/store", "session"]);
+        assert_eq!(words[5], words[6], "the leader of its own session");
+    }
+
+    #[test]
+    fn a_collection_counts_for_the_gate_it_ended_in() {
+        let t = tempfile::tempdir().unwrap();
+        let now = SystemTime::now();
+        assert!(!collected_since(t.path(), now), "there never was one");
+        let stamp = fs::File::create(t.path().join("last-gc")).unwrap();
+        stamp.set_modified(now).unwrap();
+        assert!(collected_since(t.path(), now - std::time::Duration::from_secs(1)));
+        assert!(!collected_since(t.path(), now + std::time::Duration::from_secs(1)));
     }
 
     #[test]

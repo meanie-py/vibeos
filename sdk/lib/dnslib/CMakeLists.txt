@@ -43,7 +43,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${DNSLIB_RUST_TARGET_DIR}/${DNSLIB_RUST_TARGET}/release/libdnslib_rust.a
         ${DNSLIB_RUST_LIB}
-    DEPENDS ${DNSLIB_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${DNSLIB_RUST_SRCS}
             ${DNSLIB_RUST_WORKSPACE_DIR}/dnslib-rust/Cargo.toml
     WORKING_DIRECTORY ${DNSLIB_RUST_WORKSPACE_DIR}
     COMMENT "Building dnslib-rust (${DNSLIB_RUST_TARGET})"

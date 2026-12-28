@@ -2,7 +2,7 @@
 # own 32-bit ntdll returns (tools/payloads/ntpow/win11_pow.inc). The reference is Windows, not
 # the C it replaced: glibc's x87 pow_asm.s is wrong at Windows' 53-bit precision. Its own crate,
 # because cnt-difftest grades the C99 `pow` every other build exports under the same name.
-# The host build has SSE2; the payload tools/payloads/ntpow grades the shipped no-SSE one.
+# The payload tools/payloads/ntpow grades the shipped one.
 [package]
 name = "ntpow-difftest"
 version = "0.1.0"

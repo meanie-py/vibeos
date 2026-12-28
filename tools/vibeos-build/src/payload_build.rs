@@ -186,19 +186,100 @@ fn build_flags(root: &Path, name: &str, env: impl Fn(&str) -> Option<String>) ->
     out.dedup();
     out
 }
-/// The files a script names below `$ROOT/`, `$HERE/` or its own folder, such as a generator it
-/// runs.
+/// Without their quotes.
+const OWN_FOLDER: [&str; 4] = [
+    "$(dirname $0)",
+    "$(dirname ${BASH_SOURCE[0]})",
+    "$(cd $(dirname $0) && pwd)",
+    "$(cd $(dirname ${BASH_SOURCE[0]}) && pwd)",
+];
+/// The user's cache, as scripts write it without their quotes. What is unpacked below it comes
+/// from an archive with a pinned hash, which stands in the script: nobody edits it as a source.
+const USER_CACHE: &str = "${XDG_CACHE_HOME:-$HOME/.cache}/";
+/// The folders a script's variables stand for: `$ROOT`, `$HERE`, and what it assigns from them
+/// in one plain line, such as `SRC="$ROOT/tools/payloads/chrome"`.
+fn script_folders(root: &Path, script: &Path, text: &str) -> Vec<(String, String)> {
+    let dir = script.parent().unwrap_or(root).to_string_lossy();
+    let mut known = Vec::new();
+    for (name, folder) in [("ROOT", root.to_string_lossy()), ("HERE", dir.clone())] {
+        known.push((name.to_owned(), folder.to_string()));
+        known.push((name.to_lowercase(), folder.to_string()));
+    }
+    for line in text.lines() {
+        let line = line.trim().trim_start_matches("export ");
+        let Some((name, value)) = line.split_once('=') else {
+            continue;
+        };
+        let plain = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        let value = value.split(" #").next().unwrap_or(value).trim();
+        // The script's own folder, as most scripts work it out.
+        let bare = value.replace('"', "");
+        let own = OWN_FOLDER.iter().find_map(|o| bare.strip_prefix(o));
+        if own.is_some_and(|after| after.is_empty() || after.starts_with(';')) && name.chars().all(plain) {
+            known.push((name.to_owned(), dir.to_string()));
+            continue;
+        }
+        if name.is_empty() || !name.chars().all(plain) || !value.replace('"', "").starts_with('$') {
+            continue;
+        }
+        let value = expand(&value.replace('"', ""), &known);
+        let below_cache = value.strip_prefix(USER_CACHE);
+        let unclear = if below_cache.is_some() {
+            " ;|&()`"
+        } else {
+            "$ ;|&()`"
+        };
+        if (value.starts_with('/') || below_cache.is_some())
+            && !below_cache
+                .unwrap_or(&value)
+                .contains(|c: char| unclear.contains(c))
+        {
+            known.push((name.to_owned(), value));
+        }
+    }
+    known
+}
+/// `word` with each variable of `known` put in; the last assignment of a name counts.
+fn expand(word: &str, known: &[(String, String)]) -> String {
+    let mut out = String::new();
+    let mut rest = word;
+    while let Some(at) = rest.find('$') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let braced = after.starts_with('{');
+        let name = &after[usize::from(braced)..];
+        let end = name
+            .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .unwrap_or(name.len());
+        let folder = known.iter().rev().find(|(n, _)| n == &name[..end]);
+        rest = after;
+        match folder {
+            Some((_, f)) if !braced => {
+                out.push_str(f);
+                rest = &name[end..];
+            }
+            Some((_, f)) if name[end..].starts_with('}') => {
+                out.push_str(f);
+                rest = &name[end + 1..];
+            }
+            _ => out.push('$'),
+        }
+    }
+    out + rest
+}
+/// The files a script names below `$ROOT/`, `$HERE/`, a variable set from them or its own
+/// folder, such as a generator it runs.
 fn script_files(root: &Path, script: &Path, text: &str) -> Vec<PathBuf> {
     let dir = script.parent().unwrap_or(root);
+    let known = script_folders(root, script, text);
+    let mut bases = vec![("[0]}\")/".to_owned(), dir.to_path_buf())];
+    for (name, folder) in &known {
+        bases.push((format!("${name}/"), folder.into()));
+        bases.push((format!("${{{name}}}/"), folder.into()));
+    }
     let mut out = Vec::new();
-    for (var, base) in [
-        ("$ROOT/", root),
-        ("${ROOT}/", root),
-        ("$HERE/", dir),
-        ("${HERE}/", dir),
-        ("[0]}\")/", dir),
-    ] {
-        for t in text.split(var).skip(1) {
+    for (var, base) in bases {
+        for t in text.split(var.as_str()).skip(1) {
             let end = t
                 .find(|c: char| !c.is_ascii_alphanumeric() && !"._-/".contains(c))
                 .unwrap_or(t.len());
@@ -213,6 +294,31 @@ fn script_files(root: &Path, script: &Path, text: &str) -> Vec<PathBuf> {
         }
     }
     out
+}
+/// The first source file a script names through a variable that `script_folders` cannot follow,
+/// as `line number: word`. Its edits would leave the hash as it was, and the media would carry
+/// the old program (tlsprobe, 2026-12-26). The payload's own folder is hashed whole.
+fn unfollowed(root: &Path, script: &Path, text: &str) -> Option<String> {
+    let known = script_folders(root, script, text);
+    let own = format!("{}/", script.parent().unwrap_or(root).display());
+    for (i, line) in text.lines().enumerate() {
+        if line.trim_start().starts_with('#') {
+            continue;
+        }
+        let line = line.replace('"', "");
+        for word in line.split(|c: char| c.is_whitespace() || ";()|&<>=,'`".contains(c)) {
+            let source = [".c", ".h", ".rs", ".py", ".S"]
+                .iter()
+                .any(|x| word.ends_with(x));
+            if source && word.contains('$') {
+                let path = expand(word, &known);
+                if path.contains('$') && !path.starts_with(&own) && !path.starts_with(USER_CACHE) {
+                    return Some(format!("{}: {word}", i + 1));
+                }
+            }
+        }
+    }
+    None
 }
 /// Whether build.sh, or a script it names, takes something from a `build-<arch>` folder. The
 /// record can't tell whether that is still the same, so such a payload is built every time.
@@ -276,6 +382,12 @@ fn sources_hash(root: &Path, name: &str) -> Result<String> {
         let text = String::from_utf8_lossy(&bytes);
         left.extend(named_files(&p, &text));
         if p.extension().is_some_and(|x| x == "sh") {
+            if let Some(at) = unfollowed(root, &p, &text) {
+                return Err(err(format!(
+                    "{}:{at}: cannot tell which file this is, so an edit of it would go unnoticed: name it from $ROOT, $HERE or a variable set from them in one plain line",
+                    p.display()
+                )));
+            }
             left.extend(script_files(root, &p, &text));
         }
         files.insert(p, sha256(&bytes));
@@ -1192,6 +1304,89 @@ mod tests {
             vec!["doom", "x"]
         );
         assert!(resolve_env(&json!({"VIBEOS_PAYLOAD":""})).is_empty());
+    }
+    /// tlsprobe compiled chrome/tlsprobe.c through `$SRC`, and an edit of it did not count.
+    #[test]
+    fn a_source_reached_through_a_variable_counts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let there = root.join("tools/payloads/chrome");
+        let here = root.join("tools/payloads/tlsprobe");
+        fs::create_dir_all(&there).unwrap();
+        fs::create_dir_all(&here).unwrap();
+        fs::write(there.join("tlsprobe.c"), "one").unwrap();
+        let script = here.join("build.sh");
+        for (set, used) in [
+            (
+                r#"SRC="$ROOT/tools/payloads/chrome""#,
+                r#"cc "$SRC/tlsprobe.c""#,
+            ),
+            (r#"SRC=${HERE}/../chrome"#, r#"cc "${SRC}/tlsprobe.c""#),
+            (
+                "P=$ROOT/tools\nP=$ROOT/tools/payloads\n  export SRC=\"$P/chrome\"",
+                r#"cc "$SRC"/x "$SRC/tlsprobe.c""#,
+            ),
+            (
+                r#"D="$(dirname "$0")"; echo building"#,
+                r#"cc "$D/../chrome/tlsprobe.c""#,
+            ),
+            (
+                r#"MY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)""#,
+                r#"cc "$MY/../chrome/tlsprobe.c""#,
+            ),
+        ] {
+            let text = format!("{set}\n{used}\n");
+            fs::write(&script, &text).unwrap();
+            assert_eq!(unfollowed(&root, &script, &text), None, "{text}");
+            fs::write(there.join("tlsprobe.c"), "one").unwrap();
+            let before = sources_hash(&root, "tlsprobe").unwrap();
+            fs::write(there.join("tlsprobe.c"), "two").unwrap();
+            assert_ne!(before, sources_hash(&root, "tlsprobe").unwrap(), "{text}");
+        }
+        for text in [
+            "SRC=$(find_it)\ncc \"$SRC/tlsprobe.c\"\n",
+            "\ncc \"$ROOT/tools/$W/tlsprobe.c\"\n",
+            "D=$(dirname $0)/x\ncc \"$D/../../chrome/tlsprobe.c\"\n",
+        ] {
+            fs::write(&script, text).unwrap();
+            let e = sources_hash(&root, "tlsprobe").unwrap_err().to_string();
+            assert!(e.contains("build.sh:2: $"), "{e}");
+        }
+        // An archive unpacked below the user's cache, in a folder named by a hash.
+        let text = "C=\"${XDG_CACHE_HOME:-$HOME/.cache}/mesa\"\nW=\"$C/$KEY/work\"\nsed -i s/a/b/ \"$W/src/a.h\"\n";
+        assert_eq!(unfollowed(&root, &script, text), None);
+        // Its own folder is hashed whole, and a comment names nothing.
+        let text = "# cc $W/a.c\ncc \"$HERE/$W.c\" \"$HERE\"/p/*.c\n";
+        assert_eq!(unfollowed(&root, &script, text), None);
+    }
+    #[test]
+    fn every_payload_script_names_sources_that_can_be_followed() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap();
+        let mut left: Vec<_> = fs::read_dir(root.join("tools/payloads"))
+            .unwrap()
+            .map(|e| e.unwrap().path().join("build.sh"))
+            .collect();
+        let mut seen = HashSet::new();
+        let mut bad = Vec::new();
+        // And the scripts those name: modrun's names build-mesa.sh.
+        while let Some(script) = left.pop().map(|p| resolved(&root, &p.to_string_lossy())) {
+            if script.extension().is_none_or(|x| x != "sh") || !seen.insert(script.clone()) {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(&script) else {
+                continue;
+            };
+            bad.extend(
+                unfollowed(&root, &script, &text).map(|at| format!("{}:{at}", script.display())),
+            );
+            left.extend(script_files(&root, &script, &text));
+        }
+        assert!(seen.len() > 50, "{} scripts", seen.len());
+        assert!(seen.iter().any(|s| s.ends_with("build-mesa.sh")));
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
     #[test]
     fn stamp_and_explicit_empty_selection() {

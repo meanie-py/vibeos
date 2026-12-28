@@ -220,7 +220,9 @@ list(APPEND KMTEST_DRV_SOURCE
     ntos_io/IoIrp.c
     ntos_io/IoMdl.c
     ntos_io/IoTimer.c
+    ntos_io/IoUsbStorCancel.c
     ntos_io/IoVolume.c
+    ntos_io/KsCancelQueue.c
     ntos_kd/KdSystemDebugControl.c
     ntos_ke/KeApc.c
     ntos_ke/KeDevQueue.c
@@ -234,6 +236,7 @@ list(APPEND KMTEST_DRV_SOURCE
     ntos_ke/KeProcessor.c
     ntos_ke/KeSpinLock.c
     ntos_ke/KeTimer.c
+    ntos_ke/KeTimerDpc.c
     ntos_mm/MmFlushImage.c
     ntos_mm/MmMapIoSpaceEx.c
     ntos_mm/MmMdl.c
@@ -299,7 +302,7 @@ elseif(ARCH STREQUAL "i386" AND KMT_MSVC_ENV)
     kmt_msvc_seh_env(kmtest_drv)
 endif()
 target_link_libraries(kmtest_drv kmtest_printf chkstk memcmp ntoskrnl_vista ${PSEH_LIB})
-add_importlibs(kmtest_drv ntoskrnl hal)
+add_importlibs(kmtest_drv ks ntoskrnl hal)
 add_dependencies(kmtest_drv bugcodes xdk)
 target_compile_definitions(kmtest_drv PRIVATE KMT_KERNEL_MODE NTDDI_VERSION=NTDDI_WS03SP1)
 #add_pch(kmtest_drv include/kmt_test.h)
@@ -344,6 +347,7 @@ list(APPEND KMTEST_SOURCE
     ntos_io/IoDeviceObject_user.c
     ntos_io/IoReadWrite_user.c
     ntos_kd/NtSystemDebugControl.c
+    ntos_mm/MmGrowStack_user.c
     ntos_mm/MmMapLockedPagesSpecifyCache_user.c
     ntos_mm/NtCreateSection_user.c
     ntos_po/PoIrp_user.c
@@ -395,6 +399,7 @@ add_dependencies(kmtest_drivers
     iohelper_drv
     ioreadwrite_drv
     kernel32_drv
+    mmgrowstack_drv
     mmmaplockedpagesspecifycache_drv
     ntcreatesection_drv
     poirp_drv

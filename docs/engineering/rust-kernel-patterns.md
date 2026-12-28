@@ -754,6 +754,10 @@ Consequences:
   (post-opt IR audit: POISON_ARG / READNONE_OUTPARAM / UNREACHABLE_BODY,
   emitted via `VIBEOS_EMIT_LLVM_IR=1` through reactos-link) is the permanent
   detector — run it after every toolchain bump.
+- **A parameter the callee's IR never uses is not thereby harmless**: a lost store leaves the same
+  IR. Look it up in the source. The ones looked up are in `REVIEWED`
+  (`tools/vibeos-lint/src/binary/ir.rs`), each with its declaration, and a test fails when the
+  source starts to use one. A new `POISON_ARG` without a label is to be looked at, not added.
 
 ### Superseded: Automated `opaque_ptr` Tool (planned 2026-03, retired 2026-07-05)
 

@@ -317,7 +317,15 @@ pub unsafe extern "system" fn FatCommonCleanup(
             }
             UserVolumeOpen => {
                 DebugTrace!(0, Dbg, b"Cleanup UserVolumeOpen\n\0".as_ptr() as *const i8, 0);
-                if FlagOn((*Ccb).Flags, CCB_FLAG_COMPLETE_DISMOUNT) != 0 {
+                    // A repaired system volume must not be verified: it would no longer be the one
+                    // that is mounted, and the system would lose its disk before it can restart.
+                    if crate::write_stop::owner_closes(Vcb, FileObject) {
+                        FatHijackIrpAndFlushDevice(
+                            (IrpContext).cast(),
+                            Irp,
+                            ((*Vcb).TargetDeviceObject).cast(),
+                        );
+                    } else if FlagOn((*Ccb).Flags, CCB_FLAG_COMPLETE_DISMOUNT) != 0 {
                     FatCheckForDismount(IrpContext, Vcb, TRUE);
                 } else if (*FileObject).WriteAccess != 0 && FlagOn((*FileObject).Flags, FO_FILE_MODIFIED) != 0 {
                     FatHijackIrpAndFlushDevice((IrpContext).cast(), Irp, ((*Vcb).TargetDeviceObject).cast());

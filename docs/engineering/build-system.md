@@ -103,23 +103,14 @@ goal (same binaries). What cmake still provides to the cargo build:
 mingw-w64). `spec2def`/`native-hpp` are self-hosted; `windres`/`widl` ride committed
 fallbacks (drift-guarded by the `committed_drift` binary lint (`./vibeos-cli check --strict --arch X`)).
 
-## Cargo target model — builtin triple vs `-Z build-std`
+## Cargo target model: builtin triples only
 
-Two ways rustc gets `core`/`alloc`/`compiler_builtins`:
-- **Builtin triple** (`x86_64-pc-windows-gnu`, `aarch64-pc-windows-gnullvm`) — rustc links
-  the *prebuilt* std that rustup ships for the exact triple. Used for **amd64 + arm64**,
-  by BOTH the library crates and (since 2026-07-12) the 42 `*-cargo` link cells. **These
-  arches are entirely on pinned STABLE rustc** (`rust-toolchain.toml`).
-  i386's user-mode cells (KIND win32dll / win32exe) joined them on `i686-pc-windows-gnu`
-  on 2026-10-14.
-- **`-Z build-std` + custom `.json`** — rustc compiles std from source for a bespoke
-  target. The **only** remaining user is the **i386 spec stubs**
-  (`tools/spec-stubs-core/i686-kernel.json`, a no-SSE **softfloat** target — `rustc-abi:
-  x86-softfloat` has no builtin triple, so no prebuilt std can exist), on the nightly pinned
-  in `.rust-nightly`. The i386 kernel kinds that also used it were deleted with the native i386
-  kernel (`cf86ca76914`, 2026-12-24). The stubs move to the builtin triple once i386 user mode
-  may assume SSE2 (`x64-primary-plan.md`, cut step 7). `compiler_builtins` supplies what
-  LLVM *calls but doesn't define* (softfloat `__addsf3`/`__floatdisf`).
+rustc links the *prebuilt* `core`/`alloc`/`compiler_builtins` that rustup ships for the exact
+triple: `x86_64-pc-windows-gnu`, `aarch64-pc-windows-gnullvm` and, for i386 user mode,
+`i686-pc-windows-gnu` with its default SSE2. Everything is on pinned **stable**
+(`rust-toolchain.toml`). No cell uses a custom target json or `-Z build-std`; the i386 kernel
+and the i386 spec stubs were the last to need them, for a no-SSE softfloat target.
+`scan_nightly_surface` refuses a `-sse` target feature.
 
 **The policy lives in `gcc.cmake:add_cargo_module`** and is mirrored in three re-runners
 that must stay in sync: `tests/qemu/cli/lints.py`, `tools/cargo_orchestrate.py`, and
@@ -166,14 +157,7 @@ bare `@ stub`, return 0. Modules still list `${file}_stubs.c` in their sources; 
 `cmake_language(DEFER)` at the end of the calling directory swaps it for the object, and gives
 a stub-only DLL `LINKER_LANGUAGE C`. A module in another directory naming the `.c` fails at
 generate time.
-- **amd64/arm64**: pinned stable, builtin triple, prebuilt core.
-- **i386**: stable `i686` cannot be used, because it requires sse2 (disabling it warns of a
-  future hard error) and the C is `-march=pentium`. The stubs use the pinned nightly and
-  `tools/spec-stubs-core/i686-kernel.json` (the pentium json the user-mode cells used
-  before they moved to the builtin triple), compiled against a sysroot that
-  `tools/spec-stubs-core` builds once per build dir with `-Z build-std`. A float argument is
-  printed as its bit pattern there, because the f32→f64 promotion would call
-  compiler-builtins' `__extendsfdf2`, which a stub object cannot link.
+- Every arch: pinned stable, builtin triple, prebuilt core.
 - `WITH_RELAY` modules keep the C emitter: relay-tracing thunks have no Rust form, and
   `spec2def --with-tracing -s=x.rs` refuses. No module uses `WITH_RELAY` today.
 - msvc.cmake's `spec2def()` is untouched.
@@ -704,6 +688,12 @@ entire Rust workspace. There were three separate causes of excessive work:
   by `vibeos-cli`. The shared compiler-environment cleanup now preserves that
   wrapper while removing the outer compiler/target pins.
 
+A module's `.rc` files record what windres reports (`reactos-link/src/rc_inputs.rs`): the
+preprocessor's depfile for the includes, and `--verbose` for the icons, bitmaps and manifests
+its statements load, wherever they lie. A report that cannot be read fails the build. The
+build's date and commit are in `revision.h`, apart from `buildno.h`, because everything that
+includes it is built again after every commit; among the resources only sysdm's do.
+
 `reactos-link/src/cargo_deps.rs` reads each nested staticlib build's emitted `.d`
 file and publishes those inputs through `cargo:rerun-if-changed`. This carries
 transitive Rust sources, embedded assets, and build-script inputs into the outer
@@ -1119,6 +1109,11 @@ six Ninja jobs per build, and one Cargo job per invocation. Three builds can
 therefore admit at most 18 simultaneous Ninja jobs on this 24-logical-CPU host.
 This bounds compiler-process fanout, not rustc/LLVM internal threads or memory.
 Windows-host boot capacity is unchanged. Debug info and cache settings are unchanged.
+
+An optional file `build-policy.ninja-steps` beside the policy (one number, 1 to the slot
+count) sets how many steps ninja may start in one build. The job slots
+(`max_builds` x `ninja_jobs`) stay the same, so it lets a build use slots that nobody else
+holds. Without the file a build starts `ninja_jobs` steps. The value is the user's decision.
 
 The policy lives at `<HOSTLOCK_DIR>/build-policy.json`, outside worktrees.
 CPU clients pin it under a shared lock from admission through permit release;

@@ -153,7 +153,13 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
         )
         | (
             "usbport-rust/src/queue.rs",
-            "USBPORT_QueueActiveUrbToEndpoint" | "USBPORT_AbortEndpoint",
+            // The two QueuePending entries run at the submitter's IRQL, with no usbport lock held,
+            // except that PendingTransferIrp calls PendingUrbToEndpoint under
+            // FlushPendingTransferSpinLock (the documented order).
+            "USBPORT_QueueActiveUrbToEndpoint"
+            | "USBPORT_QueuePendingUrbToEndpoint"
+            | "USBPORT_QueuePendingTransferIrp"
+            | "USBPORT_AbortEndpoint",
             "system",
         )
         | (
@@ -538,6 +544,7 @@ fn scan(f: &SourceFile, out: &mut Vec<String>) -> Result<(), String> {
         "kernel-safety/src/models.rs"
             | "kernel-safety/tests/misuse.rs"
             | "kernel-safety-loom/src/irp_model.rs"
+            | "fsrtl-mcb-test/kernel/src/lib.rs"
     ) || !["with_token", "conjure", "remint_at_ffi_entry"]
         .iter()
         .any(|s| f.text.contains(s))

@@ -2,9 +2,10 @@
 // and writes through `static mut` are expected and intentional.
 #![allow(static_mut_refs)]
 
-use ntdll_sys::nt::*;
-use core::ffi::c_void;
 use super::resources::HeapBlock;
+use super::RtlGetProcessHeap;
+use core::ffi::c_void;
+use ntdll_sys::nt::*;
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -188,12 +189,6 @@ unsafe fn InterlockedCompareExchangePointer(
         Ok(v) => v,
         Err(v) => v,
     }
-}
-
-/// `RtlGetProcessHeap` — FORCEINLINE in rtlfuncs.h (no exported symbol).
-#[inline(always)]
-unsafe fn RtlGetProcessHeap() -> PVOID {
-    (*NtCurrentPeb()).ProcessHeap
 }
 
 /// True if the UTF-16 image path (len in chars) ends with "smss.exe"
@@ -1344,12 +1339,7 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
         RtlDeactivateActivationContextUnsafeFast(core::ptr::addr_of_mut!(ActCtx));
     }
 
-    LdrpFreeTls();
     drop(loader);
-
-    if !(*Teb).TlsExpansionSlots.is_null() {
-        RtlFreeHeap(RtlGetProcessHeap(), 0, (*Teb).TlsExpansionSlots as PVOID);
-    }
 
     if !(*Teb).FlsData.is_null() {
         let mut n: ULONG;
@@ -1384,6 +1374,15 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
         RtlFreeHeap(RtlGetProcessHeap(), 0, pFlsData as PVOID);
         (*Teb).FlsData = core::ptr::null_mut();
     }
+
+    // Last: the FLS callbacks above may still use the thread's TLS slots and thread-locals.
+    let slots = core::mem::replace(&mut (*Teb).TlsExpansionSlots, core::ptr::null_mut());
+    if !slots.is_null() {
+        RtlFreeHeap(RtlGetProcessHeap(), 0, slots as PVOID);
+    }
+    let loader = super::enter_loader_section(false);
+    LdrpFreeTls();
+    drop(loader);
 
     if (*Teb).HasFiberData != 0 {
         RtlFreeHeap(RtlGetProcessHeap(), 0, (*Teb).NtTib.__bindgen_anon_1.FiberData);
@@ -1479,14 +1478,12 @@ pub unsafe extern "system" fn LdrpAllocateTls() -> NTSTATUS {
     let mut TlsData: *mut LDRP_TLS_DATA;
     let TlsVector: *mut PVOID;
 
-    if LdrpNumberOfTlsEntries == 0 {
-        return STATUS_SUCCESS;
-    }
-
+    // Also without any TLS module, one empty slot: a vector is how tlsdyn's walk knows a thread
+    // that has started and not yet left the loader.
     TlsVector = RtlAllocateHeap(
         RtlGetProcessHeap(),
-        0,
-        (LdrpNumberOfTlsEntries as SIZE_T) * core::mem::size_of::<PVOID>() as SIZE_T,
+        HEAP_ZERO_MEMORY,
+        (LdrpNumberOfTlsEntries.max(1) as SIZE_T) * core::mem::size_of::<PVOID>() as SIZE_T,
     ) as *mut PVOID;
     if TlsVector.is_null() {
         return STATUS_NO_MEMORY;
@@ -1531,6 +1528,8 @@ pub unsafe extern "system" fn LdrpFreeTls() {
         }
     }
 
+    // Cleared before the free: this thread still shows up in tlsdyn's walks until it has ended.
+    (*Teb).ThreadLocalStoragePointer = core::ptr::null_mut();
     RtlFreeHeap(RtlGetProcessHeap(), 0, TlsVector as *mut core::ffi::c_void);
 }
 #[no_mangle]

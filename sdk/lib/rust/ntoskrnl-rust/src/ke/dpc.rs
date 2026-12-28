@@ -11,7 +11,10 @@ use ntkrnl_sys::ddk::{
     KOBJECTS, KDPC_IMPORTANCE, ULARGE_INTEGER, FAST_MUTEX, KDPC,
     KAFFINITY,
     HalRequestSoftwareInterrupt, KeDisableInterrupts, KeRestoreInterrupts,
-    KeSetSystemAffinityThread, KeRevertToUserAffinityThread,
+};
+use ntkrnl_sys::ddk::{
+    KeInitializeEvent, KeWaitForSingleObject, KEVENT,
+    _EVENT_TYPE_SynchronizationEvent as SynchronizationEvent, _KWAIT_REASON_Executive as Executive,
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
@@ -118,6 +121,7 @@ const ThreadedDpcObject: KOBJECTS = 0x18;
 const DpcObject: KOBJECTS = 19;
 
 const HighImportance: KDPC_IMPORTANCE = 2;
+const MediumHighImportance: KDPC_IMPORTANCE = 3;
 const MediumImportance: KDPC_IMPORTANCE = 1;
 const LowImportance: KDPC_IMPORTANCE = 0;
 
@@ -262,7 +266,7 @@ pub unsafe extern "system" fn KiTimerExpiration(
                     while KiInsertTreeTimer(Timer, Interval) == 0 {}
                 }
 
-                if !TimerDpc.is_null() {
+                if !TimerDpc.is_null() && !ki_queue_timer_dpc(TimerDpc, Prcb, &SystemTime) {
                     DpcEntry[DpcCalls as usize].Dpc = TimerDpc;
                     DpcEntry[DpcCalls as usize].Routine = (*TimerDpc).DeferredRoutine;
                     DpcEntry[DpcCalls as usize].Context = (*TimerDpc).DeferredContext;
@@ -358,6 +362,29 @@ pub unsafe extern "system" fn KiTimerExpiration(
 
 }
 
+/// Queues an expired timer's DPC if this processor may not run it itself, and says whether it did.
+/// That is a DPC with another target processor, or a threaded one where those are enabled.
+unsafe fn ki_queue_timer_dpc(Dpc: PKDPC, Prcb: PKPRCB, SystemTime: &ULARGE_INTEGER) -> bool {
+    #[cfg(feature = "smp")]
+    {
+        let Number = (*Dpc).Number as ULONG;
+        let Elsewhere =
+            Number >= MAXIMUM_PROCESSORS && Number - MAXIMUM_PROCESSORS != (*Prcb).Number as ULONG;
+        let Threaded = (*Dpc).Type == ThreadedDpcObject as u8 && (*Prcb).ThreadDpcEnable != 0;
+        if Elsewhere || Threaded {
+            KeInsertQueueDpc(
+                Dpc,
+                SystemTime.__bindgen_anon_1.LowPart as PVOID,
+                SystemTime.__bindgen_anon_1.HighPart as PVOID,
+            );
+            return true;
+        }
+    }
+    #[cfg(not(feature = "smp"))]
+    let _ = (Dpc, Prcb, SystemTime);
+    false
+}
+
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn KiTimerListExpire(
@@ -415,7 +442,7 @@ unsafe fn KiTimerListExpire_body(ExpiredListHead: PLIST_ENTRY, OldIrql: KIRQL) {
             while KiInsertTreeTimer(Timer, Interval) == 0 {}
         }
 
-        if !TimerDpc.is_null() {
+        if !TimerDpc.is_null() && !ki_queue_timer_dpc(TimerDpc, Prcb, &SystemTime) {
             DpcEntry[DpcCalls as usize].Dpc = TimerDpc;
             DpcEntry[DpcCalls as usize].Routine = (*TimerDpc).DeferredRoutine;
             DpcEntry[DpcCalls as usize].Context = (*TimerDpc).DeferredContext;
@@ -546,16 +573,29 @@ unsafe fn KiRetireDpcList_body(Prcb: PKPRCB) {
     loop {
         (*Prcb).DpcRoutineActive = 1;
 
-        if (*Prcb).TimerRequest != 0 {
-            TimerHand = (*Prcb).TimerHand as ULONG_PTR;
-            (*Prcb).TimerRequest = 0;
+        // The C looks at TimerRequest only before it starts on the queue. DPCs that keep the
+        // queue from ever running empty then hold back every timer in the system: two USB disks
+        // read by eight threads did, and a one-second Sleep lasted twelve minutes. So look again
+        // after each DPC. The clock interrupt writes the field, hence the volatile reads.
+        loop {
+            if core::ptr::read_volatile(core::ptr::addr_of!((*Prcb).TimerRequest)) != 0 {
+                TimerHand = (*Prcb).TimerHand as ULONG_PTR;
+                (*Prcb).TimerRequest = 0;
 
-            _enable();
-            KiTimerExpiration(core::ptr::null_mut(), core::ptr::null_mut(), TimerHand as PVOID, core::ptr::null_mut());
-            _disable();
-        }
+                _enable();
+                KiTimerExpiration(
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                    TimerHand as PVOID,
+                    core::ptr::null_mut(),
+                );
+                _disable();
+            }
 
-        while (*DpcData).DpcQueueDepth != 0 {
+            if core::ptr::read_volatile(core::ptr::addr_of!((*DpcData).DpcQueueDepth)) == 0 {
+                break;
+            }
+
             // [guard] KeAcquireSpinLockAtDpcLevel(&mut (*DpcData).DpcLock);
             let dpc_lock_guard = unsafe { ntkrnl_sys::guards::SpinLockAtDpcGuard::acquire(
                 &mut (*DpcData).DpcLock as *mut _ as ntkrnl_sys::ke::PKSPIN_LOCK
@@ -573,6 +613,13 @@ unsafe fn KiRetireDpcList_body(Prcb: PKPRCB) {
                 SystemArgument2 = (*Dpc).SystemArgument2;
 
                 (*DpcData).DpcQueueDepth -= 1;
+
+                // KeUpdateRunTime reports a DPC that runs for more than a second; the time of
+                // the ones before it doesn't count.
+                #[cfg(debug_assertions)]
+                {
+                    (*Prcb).DebugDpcTime = 0;
+                }
 
                 // [guard-drop] KeReleaseSpinLockFromDpcLevel — guard Drop handles this
                 drop(dpc_lock_guard);
@@ -614,23 +661,56 @@ unsafe fn KiRetireDpcList_body(Prcb: PKPRCB) {
     }
 }
 
-/// Drain the plain (device) DPC queue WITHOUT touching TimerRequest — the
-/// IRQ-exception-exit retire path (arm64 KiIrqHandler). KiRetireDpcList runs
-/// KiTimerExpiration when TimerRequest is set, and timer expiration from
-/// exception context reliably wedges boot (field manual §9.19) — so the IRQ
-/// exit must retire ONLY the device-DPC list and leave timer work to thread
-/// context. Crucially, TimerRequest being set must NOT block device-DPC
-/// delivery: on this port TimerRequest can sit non-zero indefinitely when a
-/// busy thread starves the idle loop (its only consumer), and gating device
-/// DPCs on it turned one starved flag into a dead input pipeline.
-#[no_mangle]
-pub unsafe extern "C" fn KiRetireDeviceDpcs(Prcb: PKPRCB) {
+/// arm64's DPC drain, for its two callers. Enter at DISPATCH_LEVEL with IRQs masked.
+///
+/// `FromIrqExit` (KiIrqHandler, still in the IRQ exception): IRQs stay masked while each DPC runs,
+/// so that the controller's line can't re-enter and starve the DPC that is draining it. Timer
+/// expiration wakes threads, which from exception context wedges the boot (field manual §9.19), so
+/// a TimerRequest is left alone here; it must not hold back the DPCs either. Only as many DPCs run
+/// as were queued on entry. With a disk that queues the next one before the last is done, the queue
+/// never runs empty, and this CPU would not get back to its thread. The rest is pended for the next
+/// KfLowerIrql in thread context; the idle loop and the next interrupt look at the queue too.
+///
+/// Otherwise (KiDispatchSoftwareIntArm64, thread context): IRQs are open while a DPC runs, and
+/// timers are looked at before each DPC, for the reason given in KiRetireDpcList_body. Looking only
+/// once before the drain left a CPU without timers for up to 15 minutes under USB load.
+#[cfg(target_arch = "aarch64")]
+pub unsafe fn KiRetireDeviceDpcs(Prcb: PKPRCB, FromIrqExit: bool) {
     let DpcData: PKDPC_DATA = &mut (*Prcb).DpcData[DPC_NORMAL] as *mut _;
     let ListHead: PLIST_ENTRY = &mut (*DpcData).DpcListHead as *mut LIST_ENTRY;
 
     (*Prcb).DpcRoutineActive = 1;
 
-    while (*DpcData).DpcQueueDepth != 0 {
+    // Interrupt handlers write both fields, hence the volatile reads.
+    let QueueDepth = core::ptr::addr_of!((*DpcData).DpcQueueDepth);
+    let depth = || core::ptr::read_volatile(QueueDepth);
+    let mut Budget = depth();
+
+    loop {
+        if FromIrqExit {
+            if Budget == 0 {
+                break;
+            }
+            Budget -= 1;
+        } else if core::ptr::read_volatile(core::ptr::addr_of!((*Prcb).TimerRequest)) != 0 {
+            let TimerHand = (*Prcb).TimerHand as ULONG_PTR;
+            (*Prcb).TimerRequest = 0;
+            // DpcRoutineActive is set, so KiExitDispatcher in there hands a woken thread to
+            // another CPU or leaves it in NextThread, and doesn't switch to it.
+            _enable();
+            KiTimerExpiration(
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                TimerHand as PVOID,
+                core::ptr::null_mut(),
+            );
+            _disable();
+        }
+
+        if depth() == 0 {
+            break;
+        }
+
         let dpc_lock_guard = unsafe { ntkrnl_sys::guards::SpinLockAtDpcGuard::acquire(
             &mut (*DpcData).DpcLock as *mut _ as ntkrnl_sys::ke::PKSPIN_LOCK
         ) };
@@ -648,23 +728,19 @@ pub unsafe extern "C" fn KiRetireDeviceDpcs(Prcb: PKPRCB) {
 
             (*DpcData).DpcQueueDepth -= 1;
 
+            #[cfg(debug_assertions)]
+            {
+                (*Prcb).DebugDpcTime = 0;
+            }
+
             drop(dpc_lock_guard);
 
             if let Some(routine) = DeferredRoutine {
-                // The arm64 IRQ-exit retire path is already running in an IRQ
-                // exception. Keep PSTATE.I masked there so the controller line
-                // cannot re-enter and starve the DPC that is draining it.
-                #[cfg(target_arch = "aarch64")]
-                let KeepIrqsMasked = crate::ke::arm64::trap::KI_IN_IRQ_EXCEPTION_RETIRE
-                    .load(core::sync::atomic::Ordering::SeqCst);
-                #[cfg(not(target_arch = "aarch64"))]
-                let KeepIrqsMasked = false;
-
-                if !KeepIrqsMasked {
+                if !FromIrqExit {
                     _enable();
                 }
                 routine(Dpc, DeferredContext, SystemArgument1, SystemArgument2);
-                if !KeepIrqsMasked {
+                if !FromIrqExit {
                     _disable();
                 }
             } else {
@@ -677,6 +753,10 @@ pub unsafe extern "C" fn KiRetireDeviceDpcs(Prcb: PKPRCB) {
 
     (*Prcb).DpcRoutineActive = 0;
     (*Prcb).DpcInterruptRequested = 0;
+
+    if FromIrqExit && depth() != 0 {
+        HalRequestSoftwareInterrupt(DISPATCH_LEVEL);
+    }
 }
 
 /// arm64 DISPATCH-level software-interrupt body — the delivery half of
@@ -711,39 +791,15 @@ pub unsafe extern "system" fn KiDispatchSoftwareIntArm64() {
         daif
     };
 
-    if (*Prcb).TimerRequest != 0 {
-        let TimerHand = (*Prcb).TimerHand as ULONG_PTR;
-        (*Prcb).TimerRequest = 0;
-        // Mirror the idle-loop call in KiRetireDpcList_body: DpcRoutineActive
-        // set (so KiExitDispatcher inside the expiration DEFERS a woken
-        // higher-priority thread instead of swapping mid-delivery), entry at
-        // DISPATCH_LEVEL, IRQs enabled (KfLowerIrql thread context).
-        (*Prcb).DpcRoutineActive = 1;
-        KiTimerExpiration(
-            core::ptr::null_mut(),
-            core::ptr::null_mut(),
-            TimerHand as PVOID,
-            core::ptr::null_mut(),
-        );
-        (*Prcb).DpcRoutineActive = 0;
-    }
-
-    if (*Prcb).DpcData[DPC_NORMAL].DpcQueueDepth != 0 {
-        // KiRetireDeviceDpcs expects entry with IRQs masked (it _enable()s
-        // around each DPC body and leaves them masked).
-        _disable();
-        KiRetireDeviceDpcs(Prcb);
-        _enable();
-    } else {
-        // The request is serviced even with nothing queued. KiIpiServiceRoutine
-        // sets DpcInterruptRequested for every IPI_DPC, and KiDeferredReadyThread
-        // sends one just to wake a CPU for a readied thread. Only the retire
-        // above cleared the flag, so after such a wake it stayed 1, every later
-        // local KeInsertQueueDpc saw "already requested" and pended nothing, and
-        // this CPU's DPCs waited for the idle loop (kmtest KeDpc 316/0 -> 36/70
-        // at arm64 -smp 2: DpcCount = 0, re-insert returns FALSE).
-        (*Prcb).DpcInterruptRequested = 0;
-    }
+    // Timers and DPCs. Called with nothing queued as well, because it also clears
+    // DpcInterruptRequested. KiIpiServiceRoutine sets that for every IPI_DPC, and
+    // KiDeferredReadyThread sends one just to wake a CPU for a readied thread. Left at 1,
+    // every later local KeInsertQueueDpc saw "already requested" and pended nothing, and
+    // this CPU's DPCs waited for the idle loop (kmtest KeDpc 316/0 -> 36/70 at arm64
+    // -smp 2: DpcCount = 0, re-insert returns FALSE).
+    let Enable = KeDisableInterrupts();
+    KiRetireDeviceDpcs(Prcb, false);
+    KeRestoreInterrupts(Enable);
 
     // Same CONFIG_SMP drain as KiRetireDpcList_body: timer expiration above
     // unwaits threads onto THIS cpu's deferred-ready list; this softint body
@@ -812,7 +868,7 @@ pub unsafe extern "system" fn KiDispatchPreemptArm64() {
     if (*Prcb).QuantumEnd != 0 {
         (*Prcb).QuantumEnd = 0u8;
         KiQuantumEnd();
-        core::arch::asm!("msr daif, {0}", in(reg) daif, options(nomem, nostack));
+        core::arch::asm!("msr daif, {0}", in(reg) daif, options(nostack));
         return;
     }
 
@@ -841,7 +897,7 @@ pub unsafe extern "system" fn KiDispatchPreemptArm64() {
     *kt_WaitIrql(OldThread) = APC_LEVEL;
 
     KiSwapContext(APC_LEVEL, OldThread);
-    core::arch::asm!("msr daif, {0}", in(reg) daif, options(nomem, nostack));
+    core::arch::asm!("msr daif, {0}", in(reg) daif, options(nostack));
 }
 
 unsafe fn KiInitializeDpc(
@@ -952,7 +1008,9 @@ pub unsafe extern "system" fn KeInsertQueueDpc(
                     // POLL its DPC queue. Ours halt (arm64 wfi, x86 hlt via
                     // IdleFunction) and never set Sleeping, so a skipped IPI
                     // left the DPC waiting for that CPU's next clock tick.
+                    // MediumHigh differs from Medium only in this: it doesn't wait for the other CPU.
                     if ((*Dpc).Importance == HighImportance as u8) ||
+                        ((*Dpc).Importance == MediumHighImportance as u8) ||
                         ((*DpcData).DpcQueueDepth >= (*Prcb).MaximumDpcQueueDepth as _)
                     {
                         (*Prcb).DpcInterruptRequested = 1;
@@ -1014,33 +1072,50 @@ pub unsafe extern "system" fn KeRemoveQueueDpc(Dpc: PKDPC) -> BOOLEAN {
     Removed
 }
 
+unsafe extern "system" fn KiFlushMarkerDpc(
+    _Dpc: *mut ntkrnl_sys::ke::KDPC,
+    Event: PVOID,
+    _SystemArgument1: PVOID,
+    _SystemArgument2: PVOID,
+) {
+    KeSetEvent(Event, 0, 0);
+}
+
+/// Waits until every DPC queued before the call has finished, on all processors.
+///
+/// A processor runs its DPCs one after another, timer expiry included. So a marker DPC at the end of
+/// its queue runs only once everything ahead of it is done, the DPC that was already running too.
+/// (The queue's depth can't stand in for that: it goes down before the DPC runs.)
+///
+/// Two rounds, because a timer expiry that was under way on one processor can queue the timer's DPC
+/// on another whose marker has already run.
 #[no_mangle]
 pub unsafe extern "system" fn KeFlushQueuedDpcs() {
-    let mut ProcessorIndex: ULONG;
-    let mut TargetPrcb: PKPRCB;
-
-    for ProcessorIndex in 0..KeNumberProcessors {
-        TargetPrcb = *(core::ptr::addr_of!(KiProcessorBlock) as *const *mut _KPRCB).add(ProcessorIndex as usize);
-
-        if ((*TargetPrcb).DpcData[DPC_NORMAL].DpcQueueDepth > 0) ||
-           ((*TargetPrcb).DpcData[DPC_THREADED].DpcQueueDepth > 0)
-        {
-            // PRCB: stale-ok, leaving a CPU retires its DPCs, so a stale pointer only misplaces a nudge
-            if TargetPrcb == KeGetCurrentPrcb() {
-                HalRequestSoftwareInterrupt(DISPATCH_LEVEL);
-            } else {
-                KeSetSystemAffinityThread((*TargetPrcb).SetMember);
-            }
-        }
+    if ntkrnl_sys::guards::irql_current() >= DISPATCH_LEVEL as KIRQL {
+        // The caller breaks the rule (PASSIVE_LEVEL) and can't wait here, so ask for this
+        // processor's DPCs and say so.
+        crate::dbg_print!(b"KeFlushQueuedDpcs at DISPATCH_LEVEL: nothing is flushed\n\0");
+        HalRequestSoftwareInterrupt(DISPATCH_LEVEL);
+        return;
     }
 
-    let thread = ntkrnl_sys::mm::KeGetCurrentThread() as PKTHREAD;
-    #[cfg(target_arch = "x86")]
-    let saa = (*thread).__bindgen_anon_7.__bindgen_anon_1.SystemAffinityActive;
-    #[cfg(not(target_arch = "x86"))]
-    let saa = (*thread).__bindgen_anon_5.__bindgen_anon_1.SystemAffinityActive;
-    if saa != 0 {
-        KeRevertToUserAffinityThread();
+    let mut Event: KEVENT = core::mem::zeroed();
+    let mut Dpc: KDPC = core::mem::zeroed();
+    let Event = &raw mut Event;
+    let Dpc = &raw mut Dpc;
+    KeInitializeEvent(Event, SynchronizationEvent, 0);
+    KeInitializeDpc(Dpc, KiFlushMarkerDpc, Event as PVOID);
+    // At the tail, but another processor doesn't leave it for its next clock tick
+    KeSetImportanceDpc(Dpc, MediumHighImportance);
+
+    let Processors = KeNumberProcessors as ULONG;
+    let Rounds = if Processors > 1 { 2 } else { 1 };
+    for _ in 0..Rounds {
+        for Processor in 0..Processors {
+            KeSetTargetProcessorDpc(Dpc, Processor as i8);
+            KeInsertQueueDpc(Dpc, core::ptr::null_mut(), core::ptr::null_mut());
+            KeWaitForSingleObject(Event as PVOID, Executive, KernelMode as i8, 0, core::ptr::null_mut());
+        }
     }
 }
 

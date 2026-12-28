@@ -1,7 +1,7 @@
 # Cargo-driven `win32k.sys` link (i386 + amd64 + arm64). The Win32 kernel-mode
 # subsystem driver (GDI + NTUSER + DirectDraw) — the largest cargo cutover
 # after ntoskrnl itself. The Rust body is the `win32k-kernel-rust` staticlib
-# umbrella (built with the STANDARD user target + i386 -sse,-sse2, exactly as
+# umbrella (built with the STANDARD user target, exactly as
 # the cmake custom_command did). win32k has no C: its last residue (napi.h's
 # syscall tables, gendib's DIB routines) is generated Rust.
 

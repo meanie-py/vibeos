@@ -129,6 +129,12 @@ def test_a_case_the_media_never_had_is_not_reported_as_a_dead_guest(suites):
     assert any(f.startswith("m.same: c: never finished") for f in failures)
 
 
+def test_a_guest_that_ran_no_case_says_why(suites):
+    serial = _serial("[MODRUN] FATAL: setup isn't finished", "[MODRUN] done cases=0 FATAL")
+    _, failures = mr.grade(serial, "i386")
+    assert "m.same: c: never ran: setup isn't finished" in "\n".join(failures)
+
+
 def test_a_torn_copy_is_recovered_and_a_lost_record_is_transport_not_a_diff(suites):
     whole = _serial(
         "[MODRUN:m.same:c] Disk 0 pid=1",

@@ -150,19 +150,11 @@ pub unsafe fn KeGetPcr() -> ddk::PKPCR {
 }
 
 // ============================================================================
-// KeGetCurrentProcessorNumber (FORCEINLINE). UP kernel: constant 0. SMP:
-// Prcb->Number via the per-arch PCR — a hardcoded 0 here silently poisons
-// the IPI completion protocol / dispatcher remote-IPI branch / freeze CPU
-// identity on every CPU but the BSP (smp-bringup M3 audit, item 3).
+// KeGetCurrentProcessorNumber (FORCEINLINE): Prcb->Number via the per-arch PCR,
+// with or without the `smp` feature. Drivers are built without it and run on the
+// SMP kernel too: a constant 0 gave ndis one IndicatedPacket slot for all CPUs.
 // ============================================================================
 
-#[cfg(not(feature = "smp"))]
-#[inline]
-pub unsafe fn KeGetCurrentProcessorNumber() -> ULONG {
-    0
-}
-
-#[cfg(feature = "smp")]
 #[inline]
 pub unsafe fn KeGetCurrentProcessorNumber() -> ULONG {
     // The CPU accessor accounts for each architecture’s Number width.
@@ -210,7 +202,7 @@ pub unsafe fn KeDisableInterrupts() -> BOOLEAN {
         "mrs {}, daif",
         "msr daifset, #2",
         out(reg) flags,
-        options(nomem, nostack),
+        options(nostack),
     );
     // I bit (bit 7): 0 = enabled, 1 = disabled
     if flags & 0x80 == 0 { 1 } else { 0 }
@@ -224,7 +216,7 @@ pub unsafe fn KeDisableInterrupts() -> BOOLEAN {
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub unsafe fn KeRestoreInterrupts(were_enabled: BOOLEAN) {
     if were_enabled != 0 {
-        core::arch::asm!("sti", options(nomem, nostack));
+        core::arch::asm!("sti", options(nostack));
     }
 }
 
@@ -232,7 +224,7 @@ pub unsafe fn KeRestoreInterrupts(were_enabled: BOOLEAN) {
 #[cfg(target_arch = "aarch64")]
 pub unsafe fn KeRestoreInterrupts(were_enabled: BOOLEAN) {
     if were_enabled != 0 {
-        core::arch::asm!("msr daifclr, #2", options(nomem, nostack));
+        core::arch::asm!("msr daifclr, #2", options(nostack));
     }
 }
 

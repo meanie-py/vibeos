@@ -40,6 +40,8 @@ macro_rules! w {
 
 // Redefine as HANDLE (*mut c_void) rather than isize
 const INVALID_HANDLE_VALUE_PTR: HANDLE = -1isize as HANDLE;
+/// ndk/muptypes.h
+const FSCTL_MUP_REGISTER_PROVIDER: ULONG = 0x0010_0004;
 
 extern "C" {
     fn InitializeObjectAttributes( p: *mut _OBJECT_ATTRIBUTES, n: PUNICODE_STRING, a: ULONG, r: HANDLE, s: PVOID, );
@@ -217,7 +219,7 @@ unsafe fn FsRtlpRegisterProviderWithMUP(
         None,
         core::ptr::null_mut(),
         &mut io_status_block,
-        0x00140044,
+        FSCTL_MUP_REGISTER_PROVIDER,
         registration_info as PVOID,
         buffer_size,
         core::ptr::null_mut(),

@@ -54,6 +54,8 @@ pub const POOL_FLAG_CHECK_DEADLOCK: ULONG = 0x10;
 pub const POOL_FLAG_SPECIAL_POOL: ULONG = 0x20;
 pub const POOL_FLAG_DBGPRINT_ON_FAILURE: ULONG = 0x40;
 pub const POOL_FLAG_CRASH_ON_FAILURE: ULONG = 0x80;
+/// Ours: the POOLFAIL tripwire is armed (ntoskrnl-rust tripwire.rs).
+pub const POOL_FLAG_FAIL_TAG: ULONG = 0x100;
 
 // BAD_POOL_HEADER sub-codes
 pub const POOL_CORRUPTED_LIST: ULONG = 3;
@@ -942,10 +944,12 @@ unsafe fn mi_report_no_access_valid_pte(protection_mask: usize, file: &str, line
     );
 }
 
+/// arm64: the table walker sees the new PTE before anything after this uses the address. Without the
+/// `isb`, instructions already fetched may still fault on the old one.
 #[inline(always)]
 unsafe fn mi_publish_pte() {
     #[cfg(target_arch = "aarch64")]
-    core::arch::asm!("dsb ishst", options(nostack, preserves_flags));
+    core::arch::asm!("dsb ishst", "isb", options(nostack, preserves_flags));
 }
 
 // miarm.h's ASSERTs, restored (scan_dropped_asserts): RtlAssert prints and continues.

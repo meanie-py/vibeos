@@ -211,21 +211,22 @@ pub const PTE_READONLY: ULONG_PTR = 0x8000000000000000u64 as ULONG_PTR;
 #[cfg(target_arch = "aarch64")]
 pub const PTE_READONLY: ULONG_PTR = 0x0040000000000000u64 as ULONG_PTR;
 
-// PTE_EXECUTE — on x86/x64 0 (execute is implicit), on arm64 0
-#[cfg(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64"))]
+// PTE_EXECUTE — the processor treats it as execute-read. A bit it ignores keeps the two apart for
+// VirtualQuery and VirtualProtect; a 32-bit PTE has none to spare.
+#[cfg(target_arch = "x86")]
 pub const PTE_EXECUTE: ULONG_PTR = 0x0;
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+pub const PTE_EXECUTE: ULONG_PTR = 1 << 58;
 
-// PTE_EXECUTE_READ — same as execute on x86
+// PTE_EXECUTE_READ — 0: execute is implicit
 #[cfg(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64"))]
-pub const PTE_EXECUTE_READ: ULONG_PTR = PTE_EXECUTE;
+pub const PTE_EXECUTE_READ: ULONG_PTR = 0x0;
 
-// PTE_WRITECOPY — copy-on-write bit
+// PTE_WRITECOPY — copy-on-write bit (i386/page.rs, x86 and amd64; arm64 has its own table in ke/arm64/stubs.rs)
 #[cfg(target_arch = "x86")]
 pub const PTE_WRITECOPY: ULONG_PTR = 0x200;
 #[cfg(target_arch = "x86_64")]
 pub const PTE_WRITECOPY: ULONG_PTR = 0x8000000000000200u64 as ULONG_PTR;
-#[cfg(target_arch = "aarch64")]
-pub const PTE_WRITECOPY: ULONG_PTR = 0x0140000000000000u64 as ULONG_PTR;
 
 // PTE_EXECUTE_READWRITE — read/write/execute
 #[cfg(target_arch = "x86")]
@@ -240,8 +241,6 @@ pub const PTE_EXECUTE_READWRITE: ULONG_PTR = 0x0080000000000000u64 as ULONG_PTR;
 pub const PTE_EXECUTE_WRITECOPY: ULONG_PTR = 0x200;
 #[cfg(target_arch = "x86_64")]
 pub const PTE_EXECUTE_WRITECOPY: ULONG_PTR = 0x200;
-#[cfg(target_arch = "aarch64")]
-pub const PTE_EXECUTE_WRITECOPY: ULONG_PTR = 0x0100000000000000u64 as ULONG_PTR;
 
 // PTE_PROTOTYPE — prototype PTE bit
 #[cfg(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64"))]
@@ -620,31 +619,26 @@ pub unsafe fn MiDetermineUserGlobalPteMask(mapping_pte: PMMPTE) -> ULONG_PTR {
 // MI_IS_PAGE_WRITEABLE / COPY_ON_WRITE / EXECUTABLE / LARGE
 // ============================================================================
 
+/// The bits of a valid PTE that say whether its page may be written, for the checks and
+/// the changes alike. arm64: Writable 55 and CopyOnWrite 56 (HARDWARE_PTE). Bit 7 there is NotDirty
+/// (AP[2], set = read-only to the MMU) and bits 8 and 9 are the shareability.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+const PTE_WRITEABLE_BIT: ULONG_PTR = 1 << 1;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+const PTE_COPY_ON_WRITE_BIT: ULONG_PTR = 1 << 9;
+#[cfg(target_arch = "aarch64")]
+const PTE_WRITEABLE_BIT: ULONG_PTR = 1 << 55;
+#[cfg(target_arch = "aarch64")]
+const PTE_COPY_ON_WRITE_BIT: ULONG_PTR = 1 << 56;
+
 #[inline]
 pub fn MI_IS_PAGE_WRITEABLE(pte: *const MMPTE) -> BOOLEAN {
-    unsafe {
-        let long = (*pte).Long;
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        { if (long & (1 << 1)) != 0 { TRUE } else { FALSE } }
-        // arm64 port convention (ke/arm64/stubs.rs PTE map): bit 55 = software Writable
-        // (PTE_READWRITE = 0x00C0... = bits 55+54). Bit 7 is NotDirty/AP[2] — 1 means
-        // hardware READ-ONLY — so the old `bit 7 set → writeable` test was inverted.
-        #[cfg(target_arch = "aarch64")]
-        { if (long & (1u64 << 55) as ULONG_PTR) != 0 { TRUE } else { FALSE } }
-    }
+    unsafe { ((*pte).Long & PTE_WRITEABLE_BIT != 0) as BOOLEAN }
 }
 
 #[inline]
 pub fn MI_IS_PAGE_COPY_ON_WRITE(pte: *const MMPTE) -> BOOLEAN {
-    unsafe {
-        let long = (*pte).Long;
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        { if (long & (1 << 9)) != 0 { TRUE } else { FALSE } }
-        // arm64 port convention: bit 56 = software CopyOnWrite (PTE_WRITECOPY =
-        // 0x0140... = bits 56+54(+7)). Bit 8 is SH[0] (shareability) — wrong field.
-        #[cfg(target_arch = "aarch64")]
-        { if (long & (1u64 << 56) as ULONG_PTR) != 0 { TRUE } else { FALSE } }
-    }
+    unsafe { ((*pte).Long & PTE_COPY_ON_WRITE_BIT != 0) as BOOLEAN }
 }
 
 #[inline]
@@ -660,6 +654,12 @@ pub fn MI_IS_PAGE_EXECUTABLE(pte: *const MMPTE) -> BOOLEAN {
         #[cfg(target_arch = "aarch64")]
         { if (long & (1usize << 54)) == 0 { TRUE } else { FALSE } }
     }
+}
+
+/// Was the page mapped as execute without read? None where a PTE can't say.
+#[inline]
+pub fn mi_is_page_execute_only(pte: &MMPTE) -> Option<bool> {
+    (PTE_EXECUTE != 0).then_some(pte.Long & PTE_EXECUTE != 0)
 }
 
 #[inline]
@@ -731,22 +731,12 @@ pub fn MI_MAKE_ACCESSED_PAGE(pte: *mut MMPTE) {
 
 #[inline]
 pub fn MI_MAKE_WRITE_PAGE(pte: *mut MMPTE) {
-    unsafe {
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        { (*pte).Long |= 1 << 1; }
-        #[cfg(target_arch = "aarch64")]
-        { (*pte).Long |= 1 << 7; }
-    }
+    unsafe { (*pte).Long |= PTE_WRITEABLE_BIT }
 }
 
 #[inline]
 pub fn mi_clear_copy_on_write(pte: *mut MMPTE) {
-    unsafe {
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        { (*pte).Long &= !(1 << 9); }
-        #[cfg(target_arch = "aarch64")]
-        { (*pte).Long &= !(1 << 8); }
-    }
+    unsafe { (*pte).Long &= !PTE_COPY_ON_WRITE_BIT }
 }
 
 #[inline]
@@ -992,11 +982,6 @@ pub unsafe fn KeLowerIrql(new_irql: KIRQL) {
         extern "fastcall" { fn KfLowerIrql(NewIrql: KIRQL); }
         KfLowerIrql(new_irql);
     }
-}
-
-#[inline]
-pub unsafe fn KeQueryTickCount(tick_count: *mut i64) {
-    *tick_count = 0;
 }
 
 #[inline]

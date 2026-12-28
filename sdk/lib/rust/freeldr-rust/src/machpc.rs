@@ -369,11 +369,11 @@ extern "C" {
 // MSVC _enable/_disable intrinsics (sti/cli) — bus-mouse IRQ probe.
 #[inline(always)]
 unsafe fn _enable() {
-    core::arch::asm!("sti", options(nomem, nostack, preserves_flags));
+    core::arch::asm!("sti", options(nostack, preserves_flags));
 }
 #[inline(always)]
 unsafe fn _disable() {
-    core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
+    core::arch::asm!("cli", options(nostack, preserves_flags));
 }
 
 // FREELDR spec marks these as cdecl (`@ cdecl NtLdrGetOption()`); the Rust

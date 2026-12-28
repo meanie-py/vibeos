@@ -51,6 +51,7 @@ KMT_TESTFUNC Test_IoInterrupt;
 KMT_TESTFUNC Test_IoIrp;
 KMT_TESTFUNC Test_IoMdl;
 KMT_TESTFUNC Test_IoTimer;
+KMT_TESTFUNC Test_IoUsbStorCancel;
 KMT_TESTFUNC Test_IoVolume;
 KMT_TESTFUNC Test_KdSystemDebugControl;
 KMT_TESTFUNC Test_KeApc;
@@ -67,7 +68,9 @@ KMT_TESTFUNC Test_KeNmi;
 KMT_TESTFUNC Test_KeProcessor;
 KMT_TESTFUNC Test_KeSpinLock;
 KMT_TESTFUNC Test_KeTimer;
+KMT_TESTFUNC Test_KeTimerDpc;
 KMT_TESTFUNC Test_KernelType;
+KMT_TESTFUNC Test_KsCancelQueue;
 KMT_TESTFUNC Test_MmFlushImage;
 KMT_TESTFUNC Test_MmMapIoSpaceEx;
 KMT_TESTFUNC Test_MmMdl;
@@ -164,6 +167,7 @@ const KMT_TEST TestList[] =
     { "IoIrp",                              Test_IoIrp },
     { "IoMdl",                              Test_IoMdl },
     { "IoTimer",                            Test_IoTimer },
+    { "IoUsbStorCancel",                    Test_IoUsbStorCancel },
     { "IoVolume",                           Test_IoVolume },
     { "KdSystemDebugControl",               Test_KdSystemDebugControl },
     { "KeApc",                              Test_KeApc },
@@ -180,7 +184,9 @@ const KMT_TEST TestList[] =
     { "KeProcessor",                        Test_KeProcessor },
     { "KeSpinLock",                         Test_KeSpinLock },
     { "KeTimer",                            Test_KeTimer },
+    { "KeTimerDpc",                         Test_KeTimerDpc },
     { "-KernelType",                        Test_KernelType },
+    { "KsCancelQueue",                      Test_KsCancelQueue },
     { "MmFlushImage",                       Test_MmFlushImage },
     { "MmMapIoSpaceEx",                     Test_MmMapIoSpaceEx },
     { "MmMdl",                              Test_MmMdl },

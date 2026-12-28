@@ -1,0 +1,22 @@
+# rowrite: a write to a read-only page of system space stops the system with 0xBE. The stop is the
+# right result, so the smoke run ends red either way: read the BUGCHECK line in its serial log.
+# Without the stop there is a "[ROWRITE] done FAIL" line, or the write faults for ever.
+#   VIBEOS_PAYLOAD=rowrite ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload rowrite
+name: rowrite
+description: "a write to a read-only kernel page stops the system"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/rowrite/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/rowrite/rowrite-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/rowrite.exe
+  - src: tools/payloads/rowrite/rowrite-{arch}.sys
+    dest: system32/drivers/rowrite.sys
+
+test:
+  launch_marker: "[ROWRITE] done"
+  pass_marker: "[ROWRITE] done PASS"
+  launch_drain_secs: 120

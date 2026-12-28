@@ -731,6 +731,22 @@ fn native_link(slot: usize) -> Option<alloc::boxed::Box<Link>> {
 
 unsafe extern "system" fn worker(_context: PVOID) {
     nsprint!("[NETSTACK] M2/M3 engine: starting smoltcp poll loop\n");
+    // Base priority 8 + 4 = 12, like the system's delayed worker threads: at 8 the worker waited 10 to
+    // 60 ms for busy programs while the sender waited for its ACK. (KeSetPriorityThread sets only the
+    // current priority, which falls back to the base.)
+    ntkrnl_sys::ddk::KeSetBasePriorityThread(ntkrnl_sys::ddk::PsGetCurrentThread() as _, 4);
+
+    // Lives as long as the system; `post` sets it.
+    let wake = alloc::boxed::Box::leak(alloc::boxed::Box::new(core::mem::zeroed::<
+        ntkrnl_sys::ddk::KEVENT,
+    >()));
+    ntkrnl_sys::ddk::KeInitializeEvent(
+        wake,
+        ntkrnl_sys::ddk::_EVENT_TYPE_SynchronizationEvent as _,
+        0,
+    );
+    let wake: *mut ntkrnl_sys::ddk::KEVENT = wake;
+    crate::tditrans::WAKE.store(wake, core::sync::atomic::Ordering::Release);
 
     // Adapters: the NIC netstack drives itself (virtio-net, the e1000s, the Pi's
     // GENET and GEM), and whatever NDIS miniport binds (M11), now or minutes into
@@ -928,10 +944,13 @@ unsafe extern "system" fn worker(_context: PVOID) {
         }
         let gw = links[primary].lease.as_ref().and_then(|l| l.router).map(IpAddress::Ipv4);
         let dhcp_configured = links[primary].lease.is_some();
+        let rx_frames = smoltcp::phy::Device::capabilities(&links[primary].phy)
+            .max_burst_size
+            .unwrap_or(1);
         let Link { iface, .. } = &mut *links[primary];
 
         // TDI data path: drain AFD's commands + run the completion bridge.
-        crate::tditrans::pump(iface, &mut sockets, &mut tdi_state);
+        crate::tditrans::pump(iface, &mut sockets, &mut tdi_state, rx_frames);
         crate::watch::phase(crate::watch::Phase::Other, 0);
 
         if dhcp_configured {
@@ -1097,8 +1116,10 @@ unsafe extern "system" fn worker(_context: PVOID) {
         // RX events (every link's, when every link has one) let us idle far longer,
         // since a frame wakes us instantly.
         let mut pending: Option<i64> = None;
-        let mut events: [PVOID; crate::netcfg::ADAPTER_SLOTS] = [null_mut(); crate::netcfg::ADAPTER_SLOTS];
-        let mut nevents = 0usize;
+        let mut events: [PVOID; crate::netcfg::ADAPTER_SLOTS + 1] =
+            [null_mut(); crate::netcfg::ADAPTER_SLOTS + 1];
+        events[0] = wake as PVOID;
+        let mut nevents = 1usize;
         let mut polled = false;
         for (i, link) in links.iter_mut().enumerate() {
             let set = if i == primary { &sockets } else { &link.own };
@@ -1125,19 +1146,22 @@ unsafe extern "system" fn worker(_context: PVOID) {
             continue;
         }
         crate::watch::phase(crate::watch::Phase::Wait, 0);
-        if polled || nevents == 0 {
-            delay_ms(pending.map(|d| d.clamp(1, 10)).unwrap_or(10));
-        } else {
-            // Events = primary RX wake; the timeout is the timer/TX fallback.
+        {
+            // Events: a TDI command, and each link's RX; the timeout is the timer/TX fallback, and
+            // the poll interval of a link without an RX event.
             // KeWait* auto-resets the synchronization events.
-            let ms = pending.map(|d| d.clamp(1, 10)).unwrap_or(100);
+            let ms = pending
+                .map(|d| d.clamp(1, 10))
+                .unwrap_or(if polled { 10 } else { 100 });
             unsafe {
                 let mut t: ntkrnl_sys::ddk::LARGE_INTEGER = core::mem::zeroed();
                 t.QuadPart = -(ms * 10_000); // relative wait, 100ns units
                 if nevents == 1 {
                     ntkrnl_sys::ddk::KeWaitForSingleObject(events[0], 0, 0, 0, &mut t);
                 } else {
-                    // Up to THREAD_WAIT_OBJECTS (3) objects need no wait blocks.
+                    // More than THREAD_WAIT_OBJECTS (3) objects need wait blocks of our own.
+                    let mut blocks: [ntkrnl_sys::ddk::KWAIT_BLOCK;
+                        crate::netcfg::ADAPTER_SLOTS + 1] = core::mem::zeroed();
                     ntkrnl_sys::ddk::KeWaitForMultipleObjects(
                         nevents as u32,
                         events.as_mut_ptr(),
@@ -1146,7 +1170,7 @@ unsafe extern "system" fn worker(_context: PVOID) {
                         0,      // KernelMode
                         0,      // not alertable
                         &mut t,
-                        null_mut(),
+                        blocks.as_mut_ptr() as _,
                     );
                 }
             }

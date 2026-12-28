@@ -2,7 +2,7 @@
 # staticlib → libuser32_rust.a, cohab-linked into the cmake-built user32.dll with the
 # translated .c files commented out (per-file flip, like kernel32-rust / ntdll-rust).
 # User-mode DLL: builds for the STANDARD per-arch targets (i686/x86_64 gnu, aarch64
-# gnullvm) with i386 -sse,-sse2 (the user-mode no-SSE rule). Imports resolve at runtime
+# gnullvm). Imports resolve at runtime
 # to win32k.sys (NtUser* syscalls, via the win32ksys importlib), gdi32, kernel32, ntdll.
 #
 # First flip: misc/timer.c (KillSystemTimer) — a one-function leaf that forwards to the

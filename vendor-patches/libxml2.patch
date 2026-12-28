@@ -85,7 +85,8 @@
 #
 # include/libxml/xmlversion.h is GENERATED from xmlversion.h.in, not patched. Ours
 # turns every feature on except ICU, MODULES, LZMA, FTP and HTTP, none of which this
-# tree builds the sources for.
+# tree builds the sources for, and ZLIB (off since 2026-12-25; upstream's own default from
+# 2.14 on): it only lets xmlIO.c open .xml.gz files by name, which MSXML does not do.
 #
 #
  THE WINE EXTENSION (added 2026-12-10 for msxml3 at wine-11.23). Wine's bundled

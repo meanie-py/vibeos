@@ -3307,6 +3307,19 @@ CONTROLS: list[Control] = [
         },
     ),
     Control(
+        # Libraries built by Rust 1.92 stayed in trees that had moved to 1.100 (2026-12-27).
+        name="cargo_rule_toolchain_dep",
+        script="tools/vibeos-lint/src/rules/cargo_rule_toolchain_dep.rs",
+        bad={
+            "sdk/lib/x/CMakeLists.txt": "add_custom_command(OUTPUT ${X_LIB}\n"
+            "    COMMAND cargo build -p x-rust\n    DEPENDS ${X_SRCS})\n"
+        },
+        good={
+            "sdk/lib/x/CMakeLists.txt": "add_custom_command(OUTPUT ${X_LIB}\n"
+            "    COMMAND cargo build -p x-rust\n    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${X_SRCS})\n"
+        },
+    ),
+    Control(
         # windowscodecs' DllGetClassObject bound to ole32's import thunk (2026-12-05).
         name="cell_body_before_imports",
         script="tools/vibeos-lint/src/rules/cell_body_before_imports.rs",
@@ -4362,6 +4375,27 @@ UNCOVERED: dict[str, str] = {
         "and a header naming a directory that moved must be flagged; a tree still carrying "
         "its patch must not."
     ),
+    "scan_asm_memory_order": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/asm_memory_order.rs: each listed instruction with nomem, "
+        "readonly or pure must be flagged, also behind a label, a macro's register or a second "
+        "options(); without one of them, and for a plain read, it must not."
+    ),
+    "scan_smp_blocks": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/smp_blocks.rs: a CONFIG_SMP block without a cfg in the "
+        "Rust, in one of several definitions, behind a forwarder or outside any function must "
+        "be flagged; a translated one, a declaration and an ASSERT must not."
+    ),
+    "scan_rc_language": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/rc_language.rs: a misspelt, hyphenated or undefined "
+        "LANGUAGE_ name in an #if must be flagged; a defined one, a LANGUAGE statement and a "
+        "comment must not."
+    ),
     "scan_interlocked_plain_store": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -4557,6 +4591,13 @@ UNCOVERED: dict[str, str] = {
         "a good notice, a file that is gone and C deleted since; "
         "tools/vibeos-lint/src/rules/rust_notices.rs has what counts as a new translation."
     ),
+    "scan_retired_c_edit": (
+        "it is a native Rust rule that judges a branch's commits, which no --path fixture has. Its "
+        "cases are the unit tests in tools/vibeos-lint/src/rules/retired_c_edit.rs, each a small "
+        "git repository: a fix in the C alone, two branches that cross in either order and in one "
+        "batch, and a port, a comment, a stated reason and a flip after the fix, which pass. "
+        "Replayed on 24dbdad6614, which merged winmm's flip with a fix to its C, it names both."
+    ),
     "winetest_pairs_fresh": (
         "its known-good input is the generator's own output, which a fixture would have to "
         "freeze a copy of; the renderer's cases (import/com/replace reach, forwarders, skips, "
@@ -4632,6 +4673,16 @@ UNCOVERED: dict[str, str] = {
         "diskpart's "
         "unpacked PARTITION_SECTOR and must not flag a packed one or a struct outside a "
         "pshpack region."
+    ),
+    "scan_generator_inputs": (
+        "covered in tools/vibeos-lint/src/rules/generator_inputs.rs on a temporary tree: it must "
+        "flag a NINJA_RULE whose C file is gone or that no CMake file compiles, and a named path "
+        "that does not exist, and not win32k-sys's flags_probe.c form."
+    ),
+    "scan_typedef_align": (
+        "covered in tools/vibeos-lint/src/rules/typedef_align.rs, header against island: it must "
+        "flag a type that lost `typedef __ALIGNED(16) struct _W` in each spelling, and not one "
+        "whose C aligns the struct or a field."
     ),
     "scan_ptr_typedef_indirection": (
         "its pairing is body_audit's -- every module whose CMakeLists links a Rust crate, its "

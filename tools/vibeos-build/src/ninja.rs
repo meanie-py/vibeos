@@ -384,6 +384,12 @@ pub fn require_configured(build: &Path, canon_root: &Path) -> Result<()> {
         // what gets staged onto media. It cannot change a compile command or a cell, and
         // counting it made each arch's rebuild mark the other's configure stale, so `check`
         // asked for a reconfigure after every cross-arch build.
+        // The root itself stands in for such a tree that doesn't exist yet: CMake watches the
+        // nearest folder there is. Its date moves with every file made in it, and outside
+        // canon-run.sh the path is a folder that all worktrees share.
+        if input == "/tmp/vibeos" {
+            continue;
+        }
         if let Some(top) = input
             .strip_prefix("/tmp/vibeos/")
             .and_then(|rel| rel.split('/').next())
@@ -485,6 +491,23 @@ mod configured_tests {
         .unwrap();
         sleep(Duration::from_millis(20));
         fs::write(root.path().join("build-i386/apps/calc.exe"), "MZ").unwrap();
+        require_configured(&build, root.path()).unwrap();
+    }
+
+    #[test]
+    fn the_root_folder_is_not_a_cmake_input() {
+        let root = tree("build-amd64");
+        let build = root.path().join("build-amd64");
+        let text = fs::read_to_string(build.join("build.ninja")).unwrap();
+        let text = text.replace(" CMakeCache.txt", " /tmp/vibeos CMakeCache.txt");
+        fs::write(build.join("build.ninja"), text).unwrap();
+        // build.ninja older than any /tmp/vibeos, whether this host has one or not.
+        let past = std::time::UNIX_EPOCH + Duration::from_secs(86400);
+        for file in ["m/CMakeLists.txt", "build-amd64/CMakeCache.txt", "build-amd64/build.ninja"] {
+            let file = fs::OpenOptions::new().append(true).open(root.path().join(file));
+            file.unwrap().set_modified(past).unwrap();
+        }
+        fs::write(build.join(".ninja_log"), "").unwrap();
         require_configured(&build, root.path()).unwrap();
     }
 
