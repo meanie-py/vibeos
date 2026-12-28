@@ -1,3 +1,4 @@
+EXTRA: sdk/lib/rust/browser-rust/src/browser/rpcserver.rs: 'browser' appears 1x here and 0x in rpcserver.c
 EXTRA: sdk/lib/rust/extrac32-rust/src/extrac32/extrac32.rs: 'Extract' appears 1x here and 0x in extrac32.c
 EXTRA: sdk/lib/rust/extrac32-rust/src/extrac32/extrac32.rs: 'Overwrite \\"%s\\"?' appears 1x here and 0x in extrac32.c
 EXTRA: sdk/lib/rust/msvcrt-crt-rust/src/msvcrt/file.rs: 'file.c: file_crit.crit' appears 1x here and 0x in file.c
@@ -47,6 +48,7 @@ EXTRA: sdk/lib/rust/userenv-rust/src/userenv/setup.rs: 'AppData\\\\Local\\\\Micr
 EXTRA: sdk/lib/rust/userenv-rust/src/userenv/setup.rs: 'AppData\\\\Local\\\\Temp' appears 1x here and 0x in setup.c
 EXTRA: sdk/lib/rust/userenv-rust/src/userenv/setup.rs: 'Pictures' appears 2x here and 1x in setup.c
 EXTRA: sdk/lib/rust/userenv-rust/src/userenv/setup.rs: 'w!() takes ASCII literals only' appears 1x here and 0x in setup.c
+EXTRA: sdk/lib/rust/wkssvc-rust/src/wkssvc/rpcserver.rs: 'wkssvc' appears 1x here and 0x in rpcserver.c
 EXTRA: sdk/lib/rust/wkssvc-rust/src/wkssvc/wkssvc.rs: 'MICROSOFT_AUTHENTICATION_PACKAGE_V1_0' appears 1x here and 0x in wkssvc.c
 EXTRA: sdk/lib/rust/wldap32-rust/src/wldap32/init.rs: 'cldap://' appears 2x here and 0x in init.c
 EXTRA: sdk/lib/rust/wldap32-rust/src/wldap32/init.rs: 'ldap://' appears 4x here and 0x in init.c
@@ -67,6 +69,8 @@ EXTRA: sdk/lib/rust/wshirda-rust/src/wshirda/wshirda.rs: 'WSHSetSocketInformatio
 EXTRA: sdk/lib/rust/wshtcpip-rust/src/wshtcpip/wshtcpip.rs: '\\\\Device\\\\RawIp' appears 1x here and 0x in wshtcpip.c
 EXTRA: sdk/lib/rust/wshtcpip-rust/src/wshtcpip/wshtcpip.rs: '\\\\Device\\\\Tcp' appears 1x here and 0x in wshtcpip.c
 EXTRA: sdk/lib/rust/wshtcpip-rust/src/wshtcpip/wshtcpip.rs: '\\\\Device\\\\Udp' appears 1x here and 0x in wshtcpip.c
+MISSING: sdk/lib/rust/browser-rust/src/browser/rpcserver.rs: '\\\\pipe\\\\browser' appears 1x in rpcserver.c and 0x here
+MISSING: sdk/lib/rust/browser-rust/src/browser/rpcserver.rs: 'ncacn_np' appears 1x in rpcserver.c and 0x here
 MISSING: sdk/lib/rust/extrac32-rust/src/extrac32/extrac32.rs: "','%','s','" appears 1x in extrac32.c and 0x here
 MISSING: sdk/lib/rust/mmc-rust/src/mmc/console.rs: 'MSC Files\\0*.msc' appears 1x in console.c and 0x here
 MISSING: sdk/lib/rust/mstsc-rust/src/mstsc/connectdialog.rs: 'Remote Desktop Files (*.RDP)\\0*.rdp' appears 2x in connectdialog.c and 0x here
@@ -119,5 +123,7 @@ MISSING: sdk/lib/rust/userenv-rust/src/userenv/setup.rs: 'Appdata\\\\Local\\\\Mi
 MISSING: sdk/lib/rust/userenv-rust/src/userenv/setup.rs: 'Appdata\\\\Local\\\\Temp' appears 1x in setup.c and 0x here
 MISSING: sdk/lib/rust/userenv-rust/src/userenv/setup.rs: 'Music' appears 3x in setup.c and 2x here
 MISSING: sdk/lib/rust/userenv-rust/src/userenv/setup.rs: '\\\\' appears 6x in setup.c and 1x here
+MISSING: sdk/lib/rust/wkssvc-rust/src/wkssvc/rpcserver.rs: '\\\\pipe\\\\wkssvc' appears 1x in rpcserver.c and 0x here
+MISSING: sdk/lib/rust/wkssvc-rust/src/wkssvc/rpcserver.rs: 'ncacn_np' appears 1x in rpcserver.c and 0x here
 MISSING: sdk/lib/rust/wldap32-rust/src/wldap32/init.rs: ' ' appears 1x in init.c and 0x here
 MISSING: sdk/lib/rust/wldap32-rust/src/wldap32/init.rs: ':%d' appears 1x in init.c and 0x here

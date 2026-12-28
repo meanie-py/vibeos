@@ -11,6 +11,7 @@ path = "src/lib.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
+svchost-rpc = { path = "../svchost-rpc" }
 # UNIMPLEMENTED! (debug.h's DBG=1 notice) and __FUNCTION__!.
 win32macros-rust = { path = "../win32macros-rust" }
 winedebug-rust = { path = "../winedebug-rust" }

@@ -63,6 +63,8 @@ fn run() -> Result<u8> {
                 }
                 return Ok(0);
             }
+            // What a build's end starts (run_images.rs).
+            "run-images" => return Ok(vibeos_test::run_images::round(&root, &std::env::vars().collect())?),
             "fmt-parse" => {
                 return Ok(vibeos_test::cli_fmt::parse_worker(
                     &root,
