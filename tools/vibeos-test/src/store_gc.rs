@@ -230,17 +230,18 @@ pub fn after_gate(root: &Path, store: &Path, log: &Path) {
     if std::env::var("VIBEOS_STORE_GC").as_deref() == Ok("0") || !store.join("v1").is_dir() {
         return;
     }
-    let started = std::env::current_exe().map_err(Error::from).and_then(|me| hand_over(&me, root, store, log));
+    let started = std::env::current_exe().map_err(Error::from).and_then(|me| hand_over(&me, root, "store-gc", store, log));
     if let Err(e) = started {
         eprintln!("[store-gc] could not start after the gate, so a later build will: {}", e.message);
     }
 }
 
-fn hand_over(program: &Path, root: &Path, store: &Path, log: &Path) -> Result<std::process::Child> {
+/// Starts `<program> --root <root> <what> <at>` as a process of its own.
+pub(crate) fn hand_over(program: &Path, root: &Path, what: &str, at: &Path, log: &Path) -> Result<std::process::Child> {
     use std::os::unix::process::CommandExt;
     let out = fs::OpenOptions::new().create(true).append(true).open(log)?;
     let mut command = std::process::Command::new(program);
-    command.arg("--root").arg(root).arg("store-gc").arg(store);
+    command.arg("--root").arg(root).arg(what).arg(at);
     command.stdin(std::process::Stdio::null()).stdout(out.try_clone()?).stderr(out);
     // Not in the gate's tree, where it would keep a mount busy.
     command.current_dir("/");
@@ -412,7 +413,7 @@ mod tests {
         let held = fs::File::create(&lease).unwrap();
         // SAFETY: our own open file.
         assert_eq!(unsafe { libc::fcntl(held.as_raw_fd(), libc::F_SETFD, 0) }, 0);
-        let mut child = hand_over(&program, Path::new("/tree"), Path::new("/store"), &log).unwrap();
+        let mut child = hand_over(&program, Path::new("/tree"), "store-gc", Path::new("/store"), &log).unwrap();
         assert!(child.try_wait().unwrap().is_none(), "it returned while that one still ran");
         assert_eq!(fs::read_link(format!("/proc/{}/cwd", child.id())).unwrap(), Path::new("/"));
         // Its own files, not a lock on the lease: what another test starts meanwhile inherits it too.

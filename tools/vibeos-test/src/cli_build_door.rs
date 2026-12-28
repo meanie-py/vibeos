@@ -677,6 +677,7 @@ impl Door<'_> {
                 if let Some(why) = crate::store_gc::failing(store) {
                     println!("[store-gc] WARNING: {why}");
                 }
+                crate::run_images::after_build(&repo, &std::env::vars().collect());
                 Ok(got.map_or_else(|e| json!({"error": e.message}), |v| json!(v)))
             }
             other => Err(Error::new(format!("unknown build fact {other}"))),
