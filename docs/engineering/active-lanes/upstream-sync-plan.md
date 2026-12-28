@@ -217,7 +217,7 @@ is a lead.
 > devaction.rs (NULL_TERMINATE | ALLOCATE_NULL_STRING). Worth reporting upstream; on a sync,
 > keep our fix if their C still has it.
 
-## RESUME HERE (2026-12-28, Monday morning; Rust 1.100, master `bda56fb616a` = batch 541)
+## RESUME HERE (2026-12-28, Monday; Rust 1.100, master `2f74e0c757f` = batch 545)
 
 **Order, agreed by the user (2026-12-26):** NLS, then the win32k shapes, then the upstream tool, then the
 ReactOS changes, then the fonts (groups 26 and 13), then Wine 12.0 once it is final, DLL by DLL, most
@@ -229,7 +229,9 @@ All three arches build there (arm64 `20261227-101833-8EZyv3`, i386 `20261227-103
 builds and boots. Check `~/vibeos-rust-staging/handoff/BUILD-HOLD` before any build.
 
 **Landed:** in batch 540 `schedsvc-jobs`, `rpc-own-blocks`, `rpc-int3264` and `fex-version`; in batch 541
-`svchost-rpc` (suite `svcshared`: amd64 `20261228-010226-B1dqEX`, arm64 `20261228-012847-cx5niV`). DLLs and services have to come
+`svchost-rpc` (suite `svcshared`: amd64 `20261228-010226-B1dqEX`, arm64 `20261228-012847-cx5niV`); in batch 543
+`geninc-dep` and `nls-542`; in batch 544 `era-load`. The NLS part of the order is done. `JapaneseEras` still has to run on
+Windows 11, at the next use of the reference VM. DLLs and services have to come
 from the same build: an image mixed from before and after 540 is not a valid test.
 
 **An arm64 image with 32-bit programs** needs `VIBEOS_FEX=1` at the build. Then look for
@@ -240,10 +242,8 @@ so ninja doesn't rebuild them: delete `build-fex-arm64` and `build-fex-hello`, t
 
 | branch | what | state |
 |---|---|---|
-| `geninc-dep` (`acce06a6352`) | the kernel offsets for assembly follow a header change; `apilayout32` brings its own 32-bit at.exe | for batch 542. Proven on warm builds of three arches; `apilayout32` green on arm64 (`20261228-020709-J7Sw5i`). Still to do when this was written: check, check-tooling, amd64 build and smoke with master 541 (`tools/q/post541.sh`), then the request |
-| `nls-542` (`00d99ef033c`, replaces `nls-1100-2` and `nls-1100`) | EnumSystemCodePages, GetClipBox's test, two roadmap entries | both tests green on amd64 (`20261228-030300-sjZOjY`). Still to do when this was written: check, check-tooling, build and smoke in the same run as `geninc-dep`, then the request |
-| `heap-validate` (`2b6445df4f1`) | RtlValidateHeap accepts two guard entries in a row | not compiled |
-| `shapes-1100` (`9272b6b4bf2`, worktree `vibeos-small`; it contains all of `shapes`) | gdishapes-rust instead of drawing.rs; brush origins, hatches, drawing modes, wide pens, GM_ADVANCED | code done, tested on 1.92 only. Needs master merged, a clean amd64 image, an arm64 smoke, the i386 build, all probes again, and times: a 20-pixel round rectangle with a 5-wide pen below 200 microseconds in the guest. Whichever of this and conformance's `gdi-group` lands second reruns the mapping and polygon probes |
+| `shapes-1100` (`8233f3bfbb4`, worktree `vibeos-small`) | gdishapes-rust instead of drawing.rs, with a store of the last outlines; brush origins, hatches, drawing modes, wide pens, GM_ADVANCED | contains batch 545 with `gdi-group`. Before that merge every probe was compared with Windows 11 and the time bar met (20-pixel round rectangle, pen 5: 32 microseconds). When this was written the final round (`tools/q/shpf.sh`: i386, amd64, strict lint, smoke, probes, times, arm64) and the checks were running on this commit; then the request, from `shapes/REQUEST.md`. It has to say which comparisons changed through `gdi-group`'s rounding: compare with `shapes/after-8bbf22a9e7e/` |
+| `heap-validate` (`0cfcc7b4351`) | RtlValidateHeap accepts two guard entries in a row; the test RtlValidateHeap in ntdll_apitest | compiles for three arches; `tools/q/heap.sh` runs the test with the old and the new code on amd64. Then fmt, check, check-tooling, smoke, request |
 | `upstream-ledger` | `upstream ledger` and `advance`, the outcome of 104 changes, this document | master merged; check and check-tooling on the tip |
 | wide lines | LineTo, polylines, polygon outlines and paths with the gdishapes pen | not started, own branch |
 | `bad-close` | our own programs' double closes, the BADCLOSE=1 option | before `handle-reuse`; still to do: check once more, the 32-bit programs with BADCLOSE=1 |
