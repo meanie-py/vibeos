@@ -1,5 +1,6 @@
 # tokioecho — does tokio work: its timers, and TCP and UDP through mio, which polls sockets
 # with \Device\Afd and a completion port.
+# Also select() and poll requests that end in several ways at once (src/poll.rs).
 #   tools/payloads/tokioecho/build.sh <arch>
 #   VIBEOS_PAYLOAD=tokioecho ./vibeos-cli build --arch <arch>
 #   ./vibeos-cli smoke --arch <arch> --payload tokioecho

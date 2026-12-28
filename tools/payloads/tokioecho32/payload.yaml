@@ -1,0 +1,20 @@
+# tokioecho32 — tokioecho as a 32-bit program in the 64-bit guest: select() and the poll request
+# through the WoW64 layer.
+#   tools/payloads/tokioecho/build.sh i386
+#   VIBEOS_PAYLOAD=tokioecho32 ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload tokioecho32
+name: tokioecho32
+description: "tokioecho, 32 bits"
+
+arches: [amd64]
+build_hint: "tools/payloads/tokioecho/build.sh i386"
+
+binaries:
+  - src: tools/payloads/tokioecho/tokioecho-i386.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/tokioecho.exe
+
+test:
+  launch_marker: "[TOKIOECHO] done"
+  pass_marker: "[TOKIOECHO] done PASS"
+  launch_drain_secs: 300

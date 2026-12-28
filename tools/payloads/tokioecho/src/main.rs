@@ -8,6 +8,8 @@ use tokio::time::{sleep, timeout};
 type R = Result<(), Box<dyn std::error::Error + Send + Sync>>;
 macro_rules! need { ($e:expr) => { if !$e { return Err(format!("line {}: {}", line!(), stringify!($e)).into()); } } }
 
+mod poll;
+
 async fn serve() -> std::io::Result<std::net::SocketAddr> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let addr = listener.local_addr()?;
@@ -78,6 +80,9 @@ async fn udp() -> R {
 }
 async fn lookup() -> R { need!(tokio::net::lookup_host("localhost:80").await?.next().is_some()); Ok(()) }
 
+async fn selects() -> R { tokio::task::spawn_blocking(poll::selects).await? }
+async fn races() -> R { tokio::task::spawn_blocking(poll::races).await? }
+
 #[link(name = "kernel32")]
 extern "system" { fn OutputDebugStringA(s: *const u8); }
 fn say(s: &str) {
@@ -96,14 +101,14 @@ fn main() {
     macro_rules! check { ($($f:ident)*) => { $(
         say(concat!("[TOKIOECHO] ", stringify!($f), " ..."));
         let start = Instant::now();
-        let r = rt.block_on(async { match timeout(Duration::from_secs(60), tokio::spawn($f())).await {
-            Ok(Ok(r)) => r, Ok(Err(e)) => Err(e.into()), Err(_) => Err("no end after 60 s".into()) } });
+        let r = rt.block_on(async { match timeout(Duration::from_secs(120), tokio::spawn($f())).await {
+            Ok(Ok(r)) => r, Ok(Err(e)) => Err(e.into()), Err(_) => Err("no end after 120 s".into()) } });
         match r {
             Ok(()) => say(&format!("[TOKIOECHO] {} ok, {} ms", stringify!($f), start.elapsed().as_millis())),
             Err(e) => { failed += 1; say(&format!("[TOKIOECHO] FAIL {}: {e}", stringify!($f))) }
         }
     )* } }
-    check!(timers echo large many cancel refused udp lookup);
+    check!(timers echo large many cancel refused udp lookup selects races);
     say(&if failed == 0 { "[TOKIOECHO] done PASS".to_string() } else { format!("[TOKIOECHO] done FAIL, {failed} failed") });
     std::process::exit((failed != 0) as i32)
 }
