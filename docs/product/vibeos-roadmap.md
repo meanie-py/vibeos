@@ -2444,9 +2444,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 - **kernel32 `SetThreadStackGuarantee` reports success and changes nothing (OPEN, inherited from the C;
   found 2026-12-24).** 11 checks of the kernel32 winetest `thread` fail on it (`thread.c:1043` to `1076`, run
   `20261224-152041-JwHiYa`): the size isn't checked, `Teb->GuaranteedStackBytes` stays 0 and the old size comes
-  back as 0. kernel32 alone can't fix it: the kernel's stack-growth code (`ARM3/pagfault.rs`) asserts that the value
-  is 0. **Owner:** none. **Plan:** this entry. **Next:** let the stack-growth code keep that many bytes free below the
-  guard page, then set the value in kernel32. **Done when:** those 11 checks pass in 64 and 32 bit.
+  back as 0. kernel32 alone can't fix it: the kernel's stack-growth code (`ARM3/pagfault.rs`) ignores the value and
+  always keeps one page. If no memory is left when a stack has to grow, there isn't even that page, and the
+  handler may run out of stack itself: the payload `stackfull` counts in how many of 16 places it runs (Windows 11:
+  all 16). **Owner:** none. **Plan:** this entry. **Next:** let the stack-growth code keep that many bytes free below the
+  guard page, then set the value in kernel32. **Done when:** those 11 checks pass in 64 and 32 bit, and `stackfull` counts 16 of 16.
 - **kernel32 `GetStringTypeW(CT_CTYPE3)` is a semi-stub (OPEN, inherited from the C;
   found 2026-12-09 by the ucrt Tier 2 `_ismbc*` sweep).** ReactOS/Wine derive type 3 from
   type 1 instead of reading a CT_CTYPE3 table (`dll/win32/kernel32/winnls/string/locale.c:3137`,

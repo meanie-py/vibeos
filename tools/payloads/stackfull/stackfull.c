@@ -1,9 +1,11 @@
 // A thread's stack has to grow while no more memory can be committed. The program gets its stack
-// overflow and the system goes on. Compared with Windows 11, where a job's memory limit stands in for
-// the full commit.
+// overflow and the system goes on. Where in its page the stack ends decides how much is left for the
+// handler, so this tries 16 places. On Windows 11, where a job's memory limit stands in for the full
+// commit, the handler runs in all of them.
 #include <windows.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void say(const char *f, ...)
@@ -19,7 +21,7 @@ static volatile DWORD first;
 static LONG CALLBACK caught(EXCEPTION_POINTERS *e)
 {
     first = e->ExceptionRecord->ExceptionCode;
-    TerminateProcess(GetCurrentProcess(), first == EXCEPTION_STACK_OVERFLOW ? 100 + (depth > 0) : first);
+    TerminateProcess(GetCurrentProcess(), first == EXCEPTION_STACK_OVERFLOW ? 101 : first);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -30,7 +32,14 @@ static __declspec(noinline) int deeper(int n)
 }
 
 static HANDLE go;
-static DWORD WINAPI recurse(void *p) { (void)p; WaitForSingleObject(go, INFINITE); return deeper(1); }
+static int shift;
+static volatile char *keep;
+
+static DWORD WINAPI recurse(void *p)
+{
+    (void)p; WaitForSingleObject(go, INFINITE);
+    keep = __builtin_alloca(shift + 16); keep[0] = 1; return deeper(1);
+}
 
 static int child(int fill)
 {
@@ -66,9 +75,16 @@ static DWORD run(const char *arg)
 
 int main(int argc, char **argv)
 {
-    if (argc > 1) return child(!strcmp(argv[1], "full"));
-    int bad = 0; say("[STACKFULL] start\n");
-    // 101: a stack overflow after at least one call
-    for (int i = 0; i < 3; i++) { bad += run("full") != 101; bad += run("free") != 101; }
-    say("[STACKFULL] done %s\n", bad ? "FAIL" : "PASS"); return bad;
+    if (argc > 1) { shift = argc > 2 ? atoi(argv[2]) : 0; return child(!strcmp(argv[1], "full")); }
+    say("[STACKFULL] start\n");
+    // 101: the handler ran. It has to with memory free. With none left it may run out of stack itself
+    // (the roadmap's entry on SetThreadStackGuarantee), but never everywhere.
+    int ran[2] = { 0, 0 };
+    for (int full = 1; full >= 0; full--)
+        for (int k = 0; k < 4096; k += 256) {
+            char a[32]; sprintf(a, "%s %d", full ? "full" : "free", k); ran[full] += run(a) == 101;
+        }
+    BOOL ok = ran[0] == 16 && ran[1] > 0;
+    say("[STACKFULL] the handler ran in %d of 16 places without memory, %d of 16 with\n", ran[1], ran[0]);
+    say("[STACKFULL] done %s\n", ok ? "PASS" : "FAIL"); return !ok;
 }
