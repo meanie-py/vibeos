@@ -44,7 +44,9 @@ fn time() -> R {
     need!(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() > 1_600_000_000); Ok(())
 }
 fn files() -> R {
-    let d = env::temp_dir().join(format!("ruststd-{}", std::process::id())); fs::create_dir_all(d.join("a/b"))?; let p = d.join("f \u{fc}.txt");
+    // The live CD's %TEMP% is on the CD.
+    let sub = format!("ruststd-{}", std::process::id()); let mut d = env::temp_dir().join(&sub);
+    if fs::create_dir_all(d.join("a/b")).is_err() { d = std::path::Path::new("C:\\TEMP").join(&sub); fs::create_dir_all(d.join("a/b"))?; } let p = d.join("f \u{fc}.txt");
     let mut f = fs::OpenOptions::new().read(true).write(true).create_new(true).open(&p)?; f.write_all(b"hello world")?; f.seek(SeekFrom::Start(6))?; let mut s = String::new(); f.read_to_string(&mut s)?; need!(s == "world");
     f.set_len(5)?; f.sync_all()?; need!(f.metadata()?.len() == 5); need!(f.metadata()?.modified()?.elapsed()? < Duration::from_secs(3600)); let g = f.try_clone()?; drop((f, g));
     need!(fs::OpenOptions::new().write(true).create_new(true).open(&p).unwrap_err().kind() == std::io::ErrorKind::AlreadyExists);

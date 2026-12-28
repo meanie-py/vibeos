@@ -351,7 +351,7 @@ kernel consumer (ftfd, kmixer, acpi, netkvm) still can't use one.
 
 `tools/payloads/ruststd` is one program with a check for each part of std: threads, locks,
 thread-locals, unwinding, files, processes, TCP and UDP, name lookup, time, environment,
-random. Windows 11 passes all of it (amd64, and i386 with the target below).
+random. Windows 11 passes all of it, built with 1.100.1 (amd64, and i386 with the target below).
 
 - std 1.92 and 1.100 import about 100 functions from kernel32, ntdll, ws2_32 and bcryptprimitives.
   Our DLLs export all of them on every arch. The three wait functions come from

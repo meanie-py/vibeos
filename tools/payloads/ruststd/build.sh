@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Usage: tools/payloads/ruststd/build.sh [arm64|amd64|all]   Output: ruststd-<arch>.exe
-# No i386 yet: the pinned toolchain has only its -gnu std, which unwinds with GCC's library and
-# aborts on every panic here. Built with i686-pc-windows-gnullvm it passes on Windows 11.
+# Usage: tools/payloads/ruststd/build.sh [arm64|amd64|i386|all]   Output: ruststd-<arch>.exe
+# i386 is for Windows, or by hand in the 64-bit guest: the payload places the arch's own program.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 TC="$ROOT/.build-tools/llvm-mingw"
-ARCHES="${1:-all}"; [ "$ARCHES" = "all" ] && ARCHES="arm64 amd64"
-declare -A TARGET=( [arm64]=aarch64-pc-windows-gnullvm [amd64]=x86_64-pc-windows-gnullvm )
+ARCHES="${1:-all}"; [ "$ARCHES" = "all" ] && ARCHES="arm64 amd64 i386"
+declare -A TARGET=( [arm64]=aarch64-pc-windows-gnullvm [amd64]=x86_64-pc-windows-gnullvm
+    [i386]=i686-pc-windows-gnullvm )
 OUT="$ROOT/.cache/ruststd"
 cd "$HERE" # for rust-toolchain.toml's pinned version
 for A in $ARCHES; do
