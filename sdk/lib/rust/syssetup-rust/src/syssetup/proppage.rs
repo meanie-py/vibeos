@@ -24,7 +24,7 @@ pub const DEFAULT_MINBUFFERSIZE: u32 = 100;
 pub const DEFAULT_MAXBUFFERSIZE: u32 = 300;
 
 #[no_mangle]
-pub unsafe extern "system" fn CdromPropPageProvider(
+pub extern "system" fn CdromPropPageProvider(
     lpPropSheetPageRequest: PSP_PROPSHEETPAGE_REQUEST,
     lpfnAddPropSheetPageProc: LPFNADDPROPSHEETPAGE,
     lParam: LPARAM,
@@ -34,7 +34,7 @@ pub unsafe extern "system" fn CdromPropPageProvider(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn DiskPropPageProvider(
+pub extern "system" fn DiskPropPageProvider(
     lpPropSheetPageRequest: PSP_PROPSHEETPAGE_REQUEST,
     lpfnAddPropSheetPageProc: LPFNADDPROPSHEETPAGE,
     lParam: LPARAM,
@@ -44,7 +44,7 @@ pub unsafe extern "system" fn DiskPropPageProvider(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn EisaUpHalPropPageProvider(
+pub extern "system" fn EisaUpHalPropPageProvider(
     lpPropSheetPageRequest: PSP_PROPSHEETPAGE_REQUEST,
     lpfnAddPropSheetPageProc: LPFNADDPROPSHEETPAGE,
     lParam: LPARAM,
@@ -54,7 +54,7 @@ pub unsafe extern "system" fn EisaUpHalPropPageProvider(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn LegacyDriverPropPageProvider(
+pub extern "system" fn LegacyDriverPropPageProvider(
     lpPropSheetPageRequest: PSP_PROPSHEETPAGE_REQUEST,
     lpfnAddPropSheetPageProc: LPFNADDPROPSHEETPAGE,
     lParam: LPARAM,
@@ -602,7 +602,7 @@ pub unsafe extern "system" fn PS2MousePropPageProvider(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn TapePropPageProvider(
+pub extern "system" fn TapePropPageProvider(
     lpPropSheetPageRequest: PSP_PROPSHEETPAGE_REQUEST,
     lpfnAddPropSheetPageProc: LPFNADDPROPSHEETPAGE,
     lParam: LPARAM,
