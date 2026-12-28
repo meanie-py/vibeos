@@ -3936,6 +3936,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   changes. **Done when:** the same test leaves the folder in the old place and `fsck.fat -n` finds
   nothing.
 
+- **A deleted file can stay behind empty when memory runs out (OPEN, found 2026-12-27).** FASTFAT
+  frees a deleted file's clusters when its last handle closes, too late to report an error. If the
+  memory for that is refused, the entry stays with size 0 and keeps its clusters (`fsck.fat`:
+  "File size is 0 bytes, cluster chain length is > 0 bytes"). cleanup.c accepts it too. Seen on
+  amd64 with run list allocations refused on purpose, on FAT12, FAT16 and FAT32.
+  **Owner:** fex. **Plan:** this entry. **Next:** get that memory while the delete can still be
+  refused. **Done when:** the same run ends with the file gone or the delete refused, and
+  `fsck.fat -n` finds nothing.
+
 - **fastfat: the free-dirent bitmap goes stale, then every create in that directory raises
   STATUS_FILE_CORRUPT_ERROR** (OPEN, 2026-10-04). Wine's ole32 `storage32` test (olewinetest
   payload, amd64) drives about 100,000 raises in 120 s. They are caught, so the test times out
