@@ -217,7 +217,9 @@ bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ di
   the build dir already exists (unless another stable rustc made all of it: then the seed
   removes that output for every arch, i386 has to be seeded first), there's no snapshot, the snapshot's commit isn't behind
   HEAD, the toolchain differs, or store archives it needs were collected; then build
-  normally. amd64 and arm64 have no published snapshot yet, so build those normally.
+  normally. amd64 and arm64 have published snapshots too, since 2026-12-27.
+  In a tree seeded from a snapshot that is older than the ladder's build record (batch 539), the
+  ladder programs are rebuilt once; that is expected.
 - **After merging master, build warm** (plain `build --arch X`). Don't delete a build dir
   to re-seed it.
 - **Each cell's cargo sees only its own crates.** `tools/build-infra small-workspace -- cargo …`

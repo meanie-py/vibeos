@@ -16,6 +16,11 @@ LLVM_MINGW="$REPO_ROOT/.build-tools/llvm-mingw/bin"
 export PATH="$LLVM_MINGW:$PATH"
 
 mkdir -p "$HARNESS_BUILD"
+# What the sources hold as the build starts; see the end of the script.
+SOURCES="$(cd "$REPO_ROOT" && find tools/fex/hello-compute tools/fex/build-hello-compute.sh -type f -print0 |
+    LC_ALL=C sort -z | xargs -0 sha256sum)"
+STARTED="$HARNESS_BUILD/.build-started"
+touch "$STARTED"
 
 # A CMake cache pins its source path, and this script runs both at the worktree's own
 # path and at the canonical one (/tmp/vibeos). Reset a cache configured from the other
@@ -340,6 +345,14 @@ ne[0x80 + 0x36] = 2                                     # ne_exetyp: Windows (ST
 for name, data in (("vdmdos.com", code), ("vdmmz.exe", bytes(mz)), ("vdmne16.exe", bytes(ne))):
     open(f"{out}/{name}", "wb").write(data)
 PYEOF
+
+# Beside each program written by this run, the sources it was made from. The ladder compares them
+# with the tree: `build --seed` dates every source to 2001, so by date none is ever newer.
+# A program that was skipped above keeps the record of the run that built it.
+find "$HARNESS_BUILD" -maxdepth 1 -name '*.exe' -newer "$STARTED" | while read -r exe; do
+    printf '%s\n' "$SOURCES" > "$exe.sources"
+done
+rm -f "$STARTED"
 
 echo
 echo "Built:"

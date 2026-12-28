@@ -1198,23 +1198,24 @@ unsafe fn CreateServiceListEntry(
             ScmGenerateServiceTag(lpService);
         }
 
-        if (*lpService).Status.dwServiceType & SERVICE_WIN32 != 0 {
-            dwError = ScmReadSecurityDescriptor(
-                hServiceKey,
-                core::ptr::addr_of_mut!((*lpService).pSecurityDescriptor),
-            );
+        // Drivers have a descriptor too: opening any service is checked against it.
+        dwError = ScmReadSecurityDescriptor(
+            hServiceKey,
+            core::ptr::addr_of_mut!((*lpService).pSecurityDescriptor),
+        );
+        if dwError != ERROR_SUCCESS {
+            break 'done;
+        }
+
+        if (*lpService).pSecurityDescriptor.is_null() {
+            dwError = ScmCreateDefaultServiceSD(core::ptr::addr_of_mut!(
+                (*lpService).pSecurityDescriptor
+            ));
             if dwError != ERROR_SUCCESS {
                 break 'done;
             }
 
-            if (*lpService).pSecurityDescriptor.is_null() {
-                dwError = ScmCreateDefaultServiceSD(core::ptr::addr_of_mut!(
-                    (*lpService).pSecurityDescriptor
-                ));
-                if dwError != ERROR_SUCCESS {
-                    break 'done;
-                }
-
+            if (*lpService).Status.dwServiceType & SERVICE_WIN32 != 0 {
                 dwError = ScmWriteSecurityDescriptor(
                     hServiceKey,
                     (*lpService).pSecurityDescriptor,

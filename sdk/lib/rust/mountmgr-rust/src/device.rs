@@ -107,12 +107,14 @@ pub unsafe extern "C" fn MountMgrChangeNotify(
     {
         return STATUS_INVALID_PARAMETER;
     }
+    // MountMgrNotify counts up under this lock, so a change is either seen here or finds the request.
+    IoAcquireCancelSpinLock(core::ptr::addr_of_mut!(OldIrql));
     if (*DeviceExtension).EpicNumber != (*ChangeNotify).EpicNumber {
         (*ChangeNotify).EpicNumber = (*DeviceExtension).EpicNumber;
+        IoReleaseCancelSpinLock(OldIrql);
         (*Irp).IoStatus.Information = core::mem::size_of::<MOUNTMGR_CHANGE_NOTIFY_INFO>() as _;
         return STATUS_SUCCESS;
     }
-    IoAcquireCancelSpinLock(core::ptr::addr_of_mut!(OldIrql));
     if (*Irp).Cancel != 0 {
         Status = STATUS_CANCELLED;
     } else {

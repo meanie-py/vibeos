@@ -241,6 +241,24 @@ def test_save_snapshot_adopts_the_native_boot_output():
     assert vm._boot_output.endswith("[MODRUN] case x variants=2\n")
 
 
+def test_a_refused_snapshot_keeps_the_serial_it_drained():
+    """WHPX cannot savevm; the text printed since the boot marker is drained by then."""
+    from tests.qemu.vm import QemuVM
+
+    def call(op, **kw):
+        if op == "save_snapshot":
+            raise RuntimeError("savevm failed: State blocked")
+        assert op == "handles"
+        return {"boot_output": "boot marker\n[ZLIBSPEED] done PASS 0\n"}
+
+    vm = cast(Any, object.__new__(QemuVM))
+    vm._boot_output = "boot marker\n"
+    vm._call = call
+    with pytest.raises(RuntimeError, match="State blocked"):
+        QemuVM.save_snapshot(vm, "ready")
+    assert vm._boot_output.endswith("[ZLIBSPEED] done PASS 0\n")
+
+
 def test_checks_a_payload_does_not_declare_are_skipped_before_setup():
     """Each test that is set up rewinds the VM, so a check with nothing to do must not get
     that far. The launch check always does: without it, nothing would boot."""

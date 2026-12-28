@@ -2635,7 +2635,8 @@ pub unsafe extern "system" fn RtlConvertSidToUnicodeString(
     } else {
         sid::valid(*sid_, *sid_.add(1), false)
     };
-    if !valid {
+        // RtlValidSid looks at the low half of the revision only; the text exists for revision 1 alone.
+        if !valid || (!is_null && *sid_ != sid::SID_REVISION) {
         return STATUS_INVALID_SID;
     }
     let auth = &*(sid_.add(2) as *const [u8; 6]);

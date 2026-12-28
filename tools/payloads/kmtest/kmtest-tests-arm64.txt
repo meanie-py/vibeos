@@ -123,6 +123,7 @@ KeProcessor
 KeSpinLock
 KeTimer
 KeTimerDpc
+KsCancelQueue
 MmMapIoSpaceEx
 MmMdl
 MmGrowStack
