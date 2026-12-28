@@ -265,6 +265,10 @@ macro(dir_to_num dir var)
         set(${var} 81)
     elseif(${dir} STREQUAL reactos/system32/spool/prtprocs/arm64)
         set(${var} 82)
+    elseif(${dir} STREQUAL reactos/syswow64)
+        set(${var} 84)
+    elseif(${dir} STREQUAL reactos/syswow64/wbem)
+        set(${var} 85)
     elseif(${dir} STREQUAL reactos/bin/testdata/old)
         set(${var} 83)
 
@@ -428,8 +432,16 @@ function(create_iso_lists)
 
     add_custom_command(
         OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/reactos.cab
-        COMMAND native-cabman -C ${REACTOS_BINARY_DIR}/boot/bootdata/packages/reactos.dff -RC ${CMAKE_CURRENT_BINARY_DIR}/reactos.inf -N -P ${REACTOS_SOURCE_DIR}
-        DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/reactos.inf native-cabman ${_filelist})
+        # Without debug data, like the files directly on the CDs (boot/boot_images.cmake).
+        # The order stays that of reactos.dff, which reactos.inf was made from.
+        COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra strip-cd-media
+            --dff ${REACTOS_BINARY_DIR}/boot/bootdata/packages/reactos.dff
+            --out ${REACTOS_BINARY_DIR}/boot/bootdata/packages/reactos.stripped.dff
+            --cache ${REACTOS_BINARY_DIR}/boot/stripped
+            --objcopy ${CMAKE_OBJCOPY}
+        COMMAND native-cabman -C ${REACTOS_BINARY_DIR}/boot/bootdata/packages/reactos.stripped.dff -RC ${CMAKE_CURRENT_BINARY_DIR}/reactos.inf -N -P ${REACTOS_SOURCE_DIR}
+        DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/reactos.inf native-cabman ${_filelist}
+                ${REACTOS_SOURCE_DIR}/tools/vibeos-build/src/media_stage.rs)
 
     add_custom_target(reactos_cab DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/reactos.cab)
     add_dependencies(reactos_cab reactos_cab_inf)
