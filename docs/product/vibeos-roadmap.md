@@ -1643,6 +1643,16 @@ Open items moved out of docs archived that day. None has an owner.
   when it stops (from reading; only Seclogon with Schedule is measured). **Owner:** upstream-sync. **Plan:** these five take
   the shared functions through `SvchostPushServiceGlobals`, as Seclogon does. **Next:** a branch of its own after
   `schedsvc-jobs`. **Done when:** a payload suite stops each of them in turn and the others still answer.
+- **A 32-bit service program can't read what the service manager sends it (OPEN, 2026-12-28, upstream-sync; from reading, not run).**
+  `SCM_CONTROL_PACKET` (`sdk/include/reactos/services/services.h`) goes through a pipe as it lies in memory, and has a
+  `SERVICE_STATUS_HANDLE` in the middle: 8 bytes in services.exe on amd64 and arm64, 4 in a 32-bit program, which therefore
+  finds the offsets of the name and the arguments in the wrong place. **Next:** a 32-bit service as a test payload,
+  then a field of fixed size (the handle is a record number since batch 540). **Done when:** a 32-bit service
+  starts, gets its arguments and stops on amd64.
+- **widl marks an unsigned pointer-sized integer in a structure as signed (OPEN, 2026-12-28, upstream-sync; from reading,
+  no failure known).** It writes FC_INT3264 there, so a value from 0x80000000 up is sign-extended when a 64-bit process reads
+  it; as a parameter it is FC_UINT3264. It concerns ULONG_PTR members with such values. **Done when:** the
+  generated format string has FC_UINT3264 for them, and a test passes 0x80000000 through a structure.
 - **Norwegian texts never get into the image (2026-12-27, lint-rs; found, not fixed; low priority).** 128 resource
   scripts carry Norwegian texts: 87 under `#ifdef LANGUAGE_NB_NO` and 41 under `LANGUAGE_NO_NO`.
   `sdk/cmake/localization.cmake` defines only `LANGUAGE_NN_NO` (lines 216 and 280), which no resource script asks
