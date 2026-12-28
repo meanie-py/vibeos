@@ -13,7 +13,7 @@ spec2def(kdvbox.dll kdvm.spec)
 # _WINKD_ && !GDB (see drivers/base/CMakeLists.txt). i386 + amd64.
 #
 #   kdvm.c kdvbox.c kdvbox_asm.S  -- replaced by Rust (kdvm-rust); kept on disk.
-# DESTINATION: txtsetup.sif copies kdvbox.dll, so setup needs it on the CD.
+# DESTINATION: a _WINKD_ build puts kdvbox.dll on the CD; it then also needs a line in txtsetup.sif.
 # The version resource: cmake compiles it in this OBJECT library, whose windres
 # command the cargo link replays.
 add_cargo_kernel_dll(kdvbox kdvm-cargo kdvbox.dll BODY_CRATE kdvm-rust

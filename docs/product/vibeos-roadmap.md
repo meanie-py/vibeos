@@ -297,6 +297,14 @@ that, these items in this order (item 9 was added 2026-12-18):
    leaves ACPICA, vkd3d and symcrypt to user decisions (its open questions). Only zlib-rs is in so far.
    **Owner:** none. **Plan:**
    [`vendored-c-to-rust-crates-plan.md`](../engineering/vendored-c-to-rust-crates-plan.md).
+   **What is left of zlib's C (2026-12-26):** the library itself ships nowhere. `vendor/zlib` goes when
+   these are gone: minizip (4 files, 4,900 lines), still compiled into zipfldr and rapps, on top of
+   zlib-rs; the host's cabman (`zlibhost`); `dbghelp_apitest`; vfdlib in rosapps, which the default
+   build leaves out; and `zlib-difftest`, which wants the C as its oracle. Its headers are also
+   on the include path of libpng, libtiff, windowscodecs and most cells. Separate copies of inflate, not
+   from there: `dbghelp-rust` and `wininet-rust` (translated, could use the crate) and
+   `vendor/freetype/src/gzip` (goes with FreeType). Not used yet: without std the crate skips its AVX2 and
+   CRC instructions; with std adler32 is about 6 times as fast on the host.
    **Next:** P0, the groundwork (does each candidate crate build `no_std`). **Done when:** every
    tree in `vendor.yaml` is replaced, translated or kept by a recorded decision.
 3. **Re-architect the kernel along Rust seams.** Scoping: [`kernel-rust-seams-design.md`](../engineering/kernel-rust-seams-design.md). The ntoskrnl crate split (Tier 2) belongs

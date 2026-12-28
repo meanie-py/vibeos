@@ -630,7 +630,7 @@ sndvol32-rust 69
 snmpapi-rust 27
 sol-rust 67
 sort-rust 3
-spapisup-rust 39
+spapisup-rust 38
 spider-rust 18
 splaytree 45
 spoolss-rust 90
