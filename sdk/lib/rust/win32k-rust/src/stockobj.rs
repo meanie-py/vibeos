@@ -398,6 +398,9 @@ unsafe fn CreateStockFonts() {
     TextIntCreateFontIndirect(core::ptr::addr_of_mut!(DefaultGuiFont), core::ptr::addr_of_mut!(StockObjects[DEFAULT_GUI_FONT as usize]) as *mut HFONT);
 }
 
+/// The stock object without a name in wingdi.h: the sRGB colour space.
+const STOCK_COLOR_SPACE: usize = 20;
+
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn CreateStockObjects() {
@@ -416,7 +419,7 @@ pub unsafe extern "fastcall" fn CreateStockObjects() {
     StockObjects[DC_PEN as usize] = (IntCreateStockPen(BlackPen.lopnStyle, BlackPen.lopnWidth.x as u32, BS_SOLID, BlackPen.lopnColor)) as HGDIOBJ;
     StockObjects[NULL_PEN as usize] = (IntCreateStockPen(NullPen.lopnStyle, NullPen.lopnWidth.x as u32, BS_SOLID, NullPen.lopnColor)) as HGDIOBJ;
 
-    StockObjects[20] = (core::ptr::null_mut()) as HGDIOBJ;
+    StockObjects[STOCK_COLOR_SPACE] = crate::icm::create_stock_color_space() as HGDIOBJ;
     StockObjects[DEFAULT_BITMAP as usize] = (GreCreateBitmap(1, 1, 1, 1, core::ptr::null_mut())) as HGDIOBJ;
 
     CreateStockFonts();
@@ -430,6 +433,7 @@ pub unsafe extern "fastcall" fn CreateStockObjects() {
         }
         Object += 1;
     }
+    crate::icm::hStockColorSpace = StockObjects[STOCK_COLOR_SPACE] as HCOLORSPACE;
 }
 
 #[cfg(not(target_arch = "x86"))]
@@ -450,7 +454,7 @@ pub unsafe extern "C" fn CreateStockObjects() {
     StockObjects[DC_PEN as usize] = (IntCreateStockPen(BlackPen.lopnStyle, BlackPen.lopnWidth.x as u32, BS_SOLID, BlackPen.lopnColor)) as HGDIOBJ;
     StockObjects[NULL_PEN as usize] = (IntCreateStockPen(NullPen.lopnStyle, NullPen.lopnWidth.x as u32, BS_SOLID, NullPen.lopnColor)) as HGDIOBJ;
 
-    StockObjects[20] = (core::ptr::null_mut()) as HGDIOBJ;
+    StockObjects[STOCK_COLOR_SPACE] = crate::icm::create_stock_color_space() as HGDIOBJ;
     StockObjects[DEFAULT_BITMAP as usize] = (GreCreateBitmap(1, 1, 1, 1, core::ptr::null_mut())) as HGDIOBJ;
 
     CreateStockFonts();
@@ -464,6 +468,7 @@ pub unsafe extern "C" fn CreateStockObjects() {
         }
         Object += 1;
     }
+    crate::icm::hStockColorSpace = StockObjects[STOCK_COLOR_SPACE] as HCOLORSPACE;
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiGetStockObject(Object: INT) -> HGDIOBJ {

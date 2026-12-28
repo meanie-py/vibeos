@@ -4956,6 +4956,35 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
   continues from there.
 
+- **browseui's auto-complete thread can use its object after it is gone. OPEN** (2026-12-27, conformance).
+  `browseui_apitest IAutoComplete` ended with c0000005 in five of six full sweeps, always at
+  `browseui.dll+55964`: `CAutoComplete::DoThreadWork` reads `m_hWnd` of the object after sorting its list
+  (20261227-002240-G29pMj). The sixth ran to the end with 4 failures (20261227-020558-6C7LuF). The thread
+  is started with the bare pointer and holds no reference, in the C++ as well. By reading, not proven:
+  the test releases the object meanwhile. A reference for the thread would do, but the last release must
+  not then destroy the windows from the thread. **Done when** the test runs to the end in ten boots.
+- **A region that is millions of rows high can't be slanted here. DELIBERATE, not a bug** (2026-12-27).
+  `ExtCreateRegion` and painting stop at 4 million rectangles (`MAX_TRANSFORMED_RECTS` in win32k's
+  region.rs) and fail with error 8. Windows 11 takes a single slanted rectangle of 100 million rows and
+  works on it for 5 to 11 s; 1,000 rectangles of 10,000 rows each it refuses with error 8 too
+  (20261227-000623-DZI2hM, copied to `~/vibeos-rust-staging/stub-audit/bigrgn/`). The limit bounds the
+  time a call spends in the kernel with the region locked. Raise it only for a program that needs it.
+- **A DC keeps working after ReleaseDC. OPEN, small** (2026-12-26). For `GetDC(NULL)` followed by
+  `ReleaseDC`, Windows 11 refuses `SelectObject` with a region, `OffsetClipRgn` and `ExtTextOutW` on
+  the old handle; here they succeed, because win32k keeps the DC for the next `GetDC`. A program that
+  uses a DC too long draws on the screen here and doesn't on Windows. Measured with one program on both
+  (ours: 20261226-230652-lw01pN, Windows: 20261226-203444-H45rgP). It also showed that `ExtTextOutW`
+  leaves the last error 0 on Windows when it succeeds or the DC is gone; ours leaves it alone or sets
+  0x57. No known program depends on either. **Owner:** none. **Next:** what `DceReleaseDC` would have
+  to do so that the handle is refused until `GetDC` returns it again. **Done when:** `gdiown` checks it.
+- **FrameRgn draws a frame of the wrong width when the DC scales or turns. OPEN, small** (2026-12-26).
+  Without a transform, mirrored, moved, at half size or turned by 90 degrees it matches Windows 11; in 10
+  of 20 measured cases it doesn't (20261226-212509-yI40y5; Windows: 20261226-190849-9ySxhW, copied to
+  `~/vibeos-rust-staging/stub-audit/paintrgn/`). We make the frame first and transform it. At a scale of
+  1.3 Windows' picture fits a frame made afterwards: its height is the exact 1.3, its width is rounded up
+  to whole pixels. The turned cases aren't understood. No known program or apitest row depends on it.
+  **Owner:** none. **Next:** find a rule that fits all 20 cases on the host, then `NtGdiFrameRgn`.
+  **Done when:** `gdiown` checks the frame in all 20 (`painted_regions`, the zeros in its table).
 - **137 apitest subtests that Windows 11 passes fail here (OPEN, 2026-12-26; a list to measure
   against, not one bug).** In eight full amd64 sweeps (531's code, built with `fdc7ae227ad`; the runs are
   in the closed spawn/teardown entry in `known-bugs-closed.md`), 137 subtests that Windows 11 passes in
@@ -4976,6 +5005,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     (`20261226-041016-5lHnCL`). Ours: Administrator, logged on automatically on the live CD; session 0
     from reading the code, not printed. No failure message points at that, but a row that depends on it
     without saying so would not show; a failure only the account explains isn't our bug.
+  - Fixed since the count: 21 GDI rows (2026-12-28).
   - Good small first ones: `msvcrt_apitest` `static_construct` (cause in the entry below).
   **Owner:** conformance. **Plan:** this entry and the list. **Next:** make the sweep report compare a sweep
   with the list. **Done when:** the list is on master and the sweep report flags a row that gets worse.
