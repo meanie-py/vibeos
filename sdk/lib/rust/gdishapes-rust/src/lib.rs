@@ -26,12 +26,14 @@ pub fn on_curve(r: Rect, p: (i32, i32)) -> Option<(i32, i32)> {
     if w <= 0 || h <= 0 || w >= 1 << 27 || h >= 1 << 27 {
         return None;
     }
-    let far = ((dx * h).pow(2) + (dy * w).pow(2)).isqrt();
-    if far == 0 {
-        return None;
-    }
-    let at = |middle: i128, d: i128| ((middle * far + d * w * h).div_euclid(2 * far)) as i32;
-    Some((at(mx, dx), at(my, dy)))
+    // Unsigned, and with a checked division: nothing here can end in a panic.
+    let square = |v: i128| v.unsigned_abs() * v.unsigned_abs();
+    let far = (square(dx * h) + square(dy * w)).isqrt() as i128;
+    let at = |middle: i128, d: i128| {
+        let v = (middle * far + d * w * h).checked_div_euclid(2 * far)?;
+        Some(v as i32)
+    };
+    Some((at(mx, dx)?, at(my, dy)?))
 }
 
 #[cfg(test)]
