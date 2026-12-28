@@ -49,11 +49,43 @@ pub struct Recent {
     slots: [Slot; SLOTS],
 }
 
-/// Runs from a shape's top left corner, in the order they were drawn.
+/// Runs from a shape's top left corner. The same run in several rows under each other is there once.
 struct Record {
     runs: [u64; RUNS],
     count: usize,
     fits: bool,
+}
+
+/// One run in `rows` rows from `y` on, as it is kept.
+#[derive(Clone, Copy)]
+struct Run {
+    y: i16,
+    x0: i16,
+    x1: i16,
+    rows: u16,
+    by_pen: bool,
+}
+
+impl Run {
+    /// `rows` stays below 1 << 15: a shape that is kept has fewer.
+    fn pack(self) -> u64 {
+        let place = |v: i16, shift: u32| (v as u16 as u64) << shift;
+        place(self.y, 0)
+            | place(self.x0, 16)
+            | place(self.x1, 32)
+            | (self.rows as u64) << 48
+            | (self.by_pen as u64) << 63
+    }
+
+    fn unpack(v: u64) -> Self {
+        Run {
+            y: v as i16,
+            x0: (v >> 16) as i16,
+            x1: (v >> 32) as i16,
+            rows: (v >> 48) as u16 & 0x7FFF,
+            by_pen: v >> 63 != 0,
+        }
+    }
 }
 
 impl Record {
@@ -66,29 +98,50 @@ impl Record {
     }
 
     fn add(&mut self, corner: (i32, i32), (y, x0, x1): (i32, i32, i32), by_pen: bool) {
-        let near =
-            |v: i32, from: i32| i16::try_from(v as i64 - from as i64).map(|v| v as u16 as u64);
-        match (
-            near(y, corner.1),
-            near(x0, corner.0),
-            near(x1, corner.0),
-            self.runs.get_mut(self.count),
-        ) {
-            (Ok(y), Ok(x0), Ok(x1), Some(run)) => {
-                *run = y | x0 << 16 | x1 << 32 | (by_pen as u64) << 48;
-                self.count += 1;
+        let near = |v: i32, from: i32| i16::try_from(v as i64 - from as i64);
+        let (Ok(y), Ok(x0), Ok(x1)) = (near(y, corner.1), near(x0, corner.0), near(x1, corner.0))
+        else {
+            self.fits = false;
+            return;
+        };
+        // The runs of the row above are among the last few.
+        let last = self.count.saturating_sub(6)..self.count;
+        for v in self.runs.get_mut(last).unwrap_or(&mut []) {
+            let run = Run::unpack(*v);
+            if (run.x0, run.x1, run.by_pen) == (x0, x1, by_pen)
+                && run.y as i32 + run.rows as i32 == y as i32
+            {
+                *v = Run {
+                    rows: run.rows + 1,
+                    ..run
+                }
+                .pack();
+                return;
             }
-            _ => self.fits = false,
+        }
+        if let Some(v) = self.runs.get_mut(self.count) {
+            let rows = 1;
+            *v = Run {
+                y,
+                x0,
+                x1,
+                rows,
+                by_pen,
+            }
+            .pack();
+            self.count += 1;
+        } else {
+            self.fits = false;
         }
     }
 
     fn send(&self, corner: (i32, i32), rows: &Range<i32>, emit: Emit, line: Emit) {
-        for &run in self.runs.iter().take(self.count) {
-            let part = |shift: u32| (run >> shift) as u16 as i16 as i32;
-            let y = corner.1 + part(0);
-            if rows.contains(&y) {
-                let (x0, x1) = (corner.0 + part(16), corner.0 + part(32));
-                if run >> 48 != 0 {
+        for &v in self.runs.iter().take(self.count) {
+            let run = Run::unpack(v);
+            let (x0, x1) = (corner.0 + run.x0 as i32, corner.0 + run.x1 as i32);
+            let y = corner.1 + run.y as i32;
+            for y in y.max(rows.start)..(y + run.rows as i32).min(rows.end) {
+                if run.by_pen {
                     line(y, x0, x1)
                 } else {
                     emit(y, x0, x1)

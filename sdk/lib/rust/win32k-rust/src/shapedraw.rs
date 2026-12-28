@@ -12,14 +12,18 @@ pub(crate) use gdishapes_rust::Shape;
 /// What was drawn last, for all DCs.
 static RECENT: Recent = Recent::new();
 
-/// Sends runs to the engine; runs of the same width under each other go as one rectangle.
+/// Sends runs to the engine; runs of the same width under each other go as one rectangle, also where
+/// others lie beside them, as with the two sides of a frame. The order in which they go doesn't
+/// matter: all have the same brush and mode.
 pub(crate) struct Runs {
     surface: *mut SURFOBJ,
     clip: *mut CLIPOBJ,
     brush: *mut BRUSHOBJ,
     origin: POINTL,
     rop: ROP4,
-    waiting: RECTL,
+    waiting: [RECTL; 4],
+    /// The one that has to go when another needs its place.
+    oldest: usize,
     ok: bool,
 }
 
@@ -33,53 +37,56 @@ impl Runs {
             origin,
             rop,
             waiting: core::mem::zeroed(),
+            oldest: 0,
             ok: true,
         }
     }
 
     pub(crate) unsafe fn add(&mut self, y: i32, x0: i32, x1: i32) {
-        let w = &mut self.waiting;
-        if (w.bottom, w.left, w.right) == (y, x0, x1) {
-            w.bottom += 1;
-            return;
+        for w in &mut self.waiting {
+            if (w.bottom, w.left, w.right) == (y, x0, x1) && w.top < w.bottom {
+                w.bottom += 1;
+                return;
+            }
         }
-        self.send();
-        self.waiting = RECTL {
-            left: x0,
-            top: y,
-            right: x1,
-            bottom: y + 1,
-        };
+        self.rect(x0, y, x1, y + 1);
     }
 
     /// Sends what is still waiting. True if the engine took every run.
     pub(crate) unsafe fn finish(mut self) -> bool {
-        self.send();
+        for rect in self.waiting {
+            self.send(rect);
+        }
         self.ok
     }
 
     /// One rectangle, if it is not empty.
     pub(crate) unsafe fn rect(&mut self, left: i32, top: i32, right: i32, bottom: i32) {
         if left < right && top < bottom {
-            self.send();
-            self.waiting = RECTL {
-                left,
-                top,
-                right,
-                bottom,
-            };
+            let place = &mut self.waiting[self.oldest];
+            let rect = core::mem::replace(
+                place,
+                RECTL {
+                    left,
+                    top,
+                    right,
+                    bottom,
+                },
+            );
+            self.oldest = (self.oldest + 1) % self.waiting.len();
+            self.send(rect);
         }
     }
 
-    unsafe fn send(&mut self) {
-        if self.waiting.top < self.waiting.bottom {
+    unsafe fn send(&mut self, mut rect: RECTL) {
+        if rect.top < rect.bottom {
             self.ok &= IntEngBitBlt(
                 self.surface,
                 null_mut(),
                 null_mut(),
                 self.clip,
                 null_mut(),
-                addr_of_mut!(self.waiting),
+                addr_of_mut!(rect),
                 null_mut(),
                 null_mut(),
                 self.brush,

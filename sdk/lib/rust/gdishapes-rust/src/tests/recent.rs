@@ -2,6 +2,7 @@
 use super::*;
 use std::vec::Vec;
 
+/// The runs sorted: their order is free.
 type Drawn = (bool, Vec<(char, i32, i32, i32)>);
 
 fn direct(r: Rect, shape: Shape, pen: Pen, pass: usize, rows: core::ops::Range<i32>) -> Drawn {
@@ -26,7 +27,9 @@ fn direct(r: Rect, shape: Shape, pen: Pen, pass: usize, rows: core::ops::Range<i
             true
         }
     };
-    (ret, out.into_inner())
+    let mut out = out.into_inner();
+    out.sort_unstable();
+    (ret, out)
 }
 
 fn stored(
@@ -46,7 +49,9 @@ fn stored(
         store.outline(r, shape, pen, pass == 2, rows, emit);
         true
     };
-    (ret, out.into_inner())
+    let mut out = out.into_inner();
+    out.sort_unstable();
+    (ret, out)
 }
 
 /// A small generator, so that a failure comes back.
