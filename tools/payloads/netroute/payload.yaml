@@ -2,6 +2,7 @@
 #   tools/payloads/netroute/build.sh amd64
 #   tools/payloads/netroute/target.py &      # accepts the connections
 #   ./vibeos-cli smoke --arch amd64 --payload netroute
+# With two adapters: the VIBEOS_QEMU_EXTRA_ARGS of tests/qemu/test_multinic.py.
 name: netroute
 description: "Routes that a program sets steer the traffic"
 arches: [amd64, arm64]

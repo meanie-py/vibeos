@@ -77,38 +77,70 @@ static DWORD run(const char *text)
     return code;
 }
 
-/* The routes to a network; the first one is copied. */
-static int listed(DWORD dest, DWORD mask, MIB_IPFORWARDROW *copy)
+/* The routes to a network, the cheapest first; up to `room` of them are copied. */
+static int routes(DWORD dest, DWORD mask, MIB_IPFORWARDROW *copy, int room)
 {
     static BYTE buffer[16384];
     MIB_IPFORWARDTABLE *table = (void *)buffer;
     ULONG size = sizeof buffer, i;
-    int n = 0;
+    int n = 0, at;
 
     if (GetIpForwardTable(table, &size, TRUE))
         return 0;
     for (i = 0; i < table->dwNumEntries; i++)
-        if (table->table[i].dwForwardDest == dest && table->table[i].dwForwardMask == mask && !n++ && copy)
-            *copy = table->table[i];
+    {
+        if (table->table[i].dwForwardDest != dest || table->table[i].dwForwardMask != mask)
+            continue;
+        if (n < room)
+        {
+            for (at = n; at && copy[at - 1].dwForwardMetric1 > table->table[i].dwForwardMetric1; at--)
+                copy[at] = copy[at - 1];
+            copy[at] = table->table[i];
+        }
+        n++;
+    }
     return n;
+}
+
+static int listed(const char *dest, const char *mask)
+{
+    return routes(inet_addr(dest), inet_addr(mask), NULL, 0);
 }
 
 int main(void)
 {
-    MIB_IPFORWARDROW first, host;
+    MIB_IPFORWARDROW defaults[4], first, host;
     char command[200];
     struct in_addr gateway;
     WSADATA data;
-    int i;
+    DWORD adapters = 0, index;
+    int i, n;
 
     WSAStartup(MAKEWORD(2, 2), &data);
-    for (i = 0; i < 120 && !listed(0, 0, &first); i++)
+    /* One default route for each adapter: their leases come one after the other. */
+    GetNumberOfInterfaces(&adapters);
+    for (i = 0; i < 120 && routes(0, 0, defaults, 4) < (int)adapters; i++)
         Sleep(500);
-    check("a default route", listed(0, 0, &first), 1);
-    say("adapter %lu, metric %lu, target %s", first.dwForwardIfIndex, first.dwForwardMetric1, TARGET);
+    n = routes(0, 0, defaults, 4);
+    check("default routes, one for each adapter", n, adapters);
+    if (n < 1 || n > 4)
+    {
+        say("done VERDICT=FAIL (%d failures)", failures);
+        return 1;
+    }
+    for (i = 0; i < n; i++)
+    {
+        gateway.s_addr = defaults[i].dwForwardNextHop;
+        say("adapter %lu, metric %lu, gateway %s", defaults[i].dwForwardIfIndex, defaults[i].dwForwardMetric1, inet_ntoa(gateway));
+        check("the adapter that reaches this gateway, error", GetBestInterface(defaults[i].dwForwardNextHop, &index), 0);
+        check("it is the route's own", index, defaults[i].dwForwardIfIndex);
+    }
+    first = defaults[0];
     check("with the default route the target answers", reached(), TRUE);
 
-    check("deleting the default route, error", DeleteIpForwardEntry(&first), 0);
+    for (i = 0; i < n; i++)
+        check("deleting a default route, error", DeleteIpForwardEntry(&defaults[i]), 0);
+    check("default routes left", routes(0, 0, NULL, 0), 0);
     check("without it the target answers", reached(), FALSE);
     check("the best route to the target, error", GetBestRoute(inet_addr(TARGET), 0, &host), ERROR_NETWORK_UNREACHABLE);
     check("the best route to the gateway, error", GetBestRoute(first.dwForwardNextHop, 0, &host), 0);
@@ -121,16 +153,17 @@ int main(void)
     check("with that route the target answers", reached(), TRUE);
     check("deleting it, error", DeleteIpForwardEntry(&host), 0);
     check("without it the target answers", reached(), FALSE);
-    check("the default route again, error", CreateIpForwardEntry(&first), 0);
+    for (i = 0; i < n; i++)
+        check("a default route again, error", CreateIpForwardEntry(&defaults[i]), 0);
     check("with the default route the target answers", reached(), TRUE);
 
     /* The program that people use for it. */
     gateway.s_addr = first.dwForwardNextHop;
     wsprintfA(command, "route.exe add 198.51.100.0 mask 255.255.255.0 %s metric 9", inet_ntoa(gateway));
     check("adding a route with route.exe, exit code", run(command), 0);
-    check("the route it added", listed(inet_addr("198.51.100.0"), inet_addr("255.255.255.0"), NULL), 1);
+    check("the route it added", listed("198.51.100.0", "255.255.255.0"), 1);
     check("deleting it with route.exe, exit code", run("route.exe delete 198.51.100.0"), 0);
-    check("the route it deleted", listed(inet_addr("198.51.100.0"), inet_addr("255.255.255.0"), NULL), 0);
+    check("the route it deleted", listed("198.51.100.0", "255.255.255.0"), 0);
 
     say("done VERDICT=%s (%d failures)", failures ? "FAIL" : "PASS", failures);
     return failures != 0;
