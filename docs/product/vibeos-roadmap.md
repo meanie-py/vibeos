@@ -3564,6 +3564,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261228-083745-lqbjYi`; pipe.c:3912), on a busy host under TCG. The wait itself succeeds. Not known: whether
   it is only the slow host, or a missed wake-up that the test's next step makes good. **Next:** measure the time
   from the new server to the waiter's return. **Done when:** 40 runs pass, or the delay is shown to be the host's.
+- **arm64: a 50 ms sleep measured as under 45 ms or over 5 s (OPEN flake, found 2026-12-28, owner
+  rustconv-speedrun).** ruststd's `time` failed in the first boot of `20261227-192906-umwkjx` and
+  `20261228-110752-a50z74` (`boot0/serial.log`), both times while the desktop painted for the first time. The
+  payload boot of a50z74 and both boots of `20261227-195009-Ij5gTo` passed. The smoke verdict covers only the
+  payload boot, so it stays green. Which of the two it was isn't known: the check now prints the time by two
+  clocks. **Next:** repeat on arm64 until it fails again; too short goes to smp-bringup (clock, timers), too long
+  is a stall. **Done when:** the cause is fixed, or shown to be the host's.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen six times from 2026-11-01 to 2026-12-24, none since `28df22a367b`).**
   hostapps `20261101-123017-7ue7skcb`:
