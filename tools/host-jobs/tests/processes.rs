@@ -2277,6 +2277,13 @@ fn a_lane_that_holds_nothing_goes_before_an_older_job_of_one_that_does() {
     wait_tickets(&f, 4);
     let mut idle = job("b", "1", "b1");
     wait_tickets(&f, 5);
+    // Every slot is taken: that is what both wait for, though a's lane also has its part.
+    let last = || fs::read_to_string(f.0.join("dispatch-last.json")).unwrap_or_default();
+    let mut end = test_budget::fixed(Duration::from_secs(20));
+    while !last().contains("\"cpus_full\":2") {
+        end.check(|| format!("the reasons are wrong: {}", last()));
+        thread::sleep(Duration::from_millis(10));
+    }
     f.release("d1", &mut running[2]); // Four slots for a, b and c: a may have a second one.
     f.wait("b1");
     assert!(!f.0.join("a2").exists());
