@@ -1634,6 +1634,15 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Stopping Seclogon cuts off the other RPC services in its svchost (2026-12-27, upstream-sync; measured on amd64, not fixed).**
+  With Seclogon and Schedule in one process (pid 396), `NetScheduleJobEnum` answers 0 before `net stop seclogon`,
+  3221356567 (0xC0020017) while it is stopped, and 0 again after `net start seclogon`; Schedule reads RUNNING throughout.
+  Seclogon starts and stops its interface through svchost's `StartRpcServer`/`StopRpcServer`, which count the users and call
+  `RpcMgmtStopServerListening` at zero (`svchost-rust/src/svchost/rpcsrv.rs`). schedsvc, srvsvc, wkssvc, browser and dhcpcsvc
+  call `RpcServerListen` themselves, so they aren't counted, and each calls `RpcMgmtStopServerListening` for the whole process
+  when it stops (from reading; only Seclogon with Schedule is measured). **Owner:** upstream-sync. **Plan:** these five take
+  the shared functions through `SvchostPushServiceGlobals`, as Seclogon does. **Next:** a branch of its own after
+  `schedsvc-jobs`. **Done when:** a payload suite stops each of them in turn and the others still answer.
 - **Norwegian texts never get into the image (2026-12-27, lint-rs; found, not fixed; low priority).** 128 resource
   scripts carry Norwegian texts: 87 under `#ifdef LANGUAGE_NB_NO` and 41 under `LANGUAGE_NO_NO`.
   `sdk/cmake/localization.cmake` defines only `LANGUAGE_NN_NO` (lines 216 and 280), which no resource script asks

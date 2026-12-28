@@ -158,9 +158,11 @@ pub unsafe extern "C" fn GetNextJobTimeout(hTimer: HANDLE) {
         return;
     }
 
+    /* The C passes these the other way round, which clears NextJobStartTime and arms the timer
+     * for time 0: it is due at once, every time, and no job's start time ever matches. */
     LocalFileTimeToFileTime(
+        core::ptr::addr_of!(NextJobStartTime),
         core::ptr::addr_of_mut!(DueTime),
-        core::ptr::addr_of_mut!(NextJobStartTime),
     );
 
     SetWaitableTimer(
@@ -224,6 +226,15 @@ pub unsafe extern "C" fn RunCurrentJobs() {
                 CloseHandle(ProcessInformation.hThread);
                 CloseHandle(ProcessInformation.hProcess);
             }
+
+            /* This run is over, so the job needs its next date, or the timer would be due
+             * again at once. A job that is not periodic runs once and is then deleted. */
+            if ((*CurrentJob).Flags as u32 & JOB_RUN_PERIODICALLY) == 0 {
+                CurrentEntry = (*CurrentEntry).Flink;
+                DeleteJob(CurrentJob);
+                continue;
+            }
+            CalculateNextStartTime(CurrentJob);
         }
 
         CurrentEntry = (*CurrentEntry).Flink;
@@ -347,6 +358,8 @@ pub unsafe extern "C" fn SaveJob(pJob: PJOB) -> LONG {
 
     return lError;
 }
+/// Takes a job out of the registry and out of the list, and frees it. The caller holds
+/// `JobListLock` exclusively.
 #[no_mangle]
 pub unsafe extern "C" fn DeleteJob(pJob: PJOB) -> LONG {
     let mut hJobsKey: HKEY = core::ptr::null_mut();
@@ -380,6 +393,12 @@ pub unsafe extern "C" fn DeleteJob(pJob: PJOB) -> LONG {
     if !hJobsKey.is_null() {
         RegCloseKey(hJobsKey);
     }
+
+    /* RemoveEntryList tells whether the list is empty now, not whether it removed the entry:
+     * the C frees and counts only the last job. */
+    RemoveEntryList(core::ptr::addr_of_mut!((*pJob).JobEntry));
+    dwJobCount = dwJobCount.wrapping_sub(1);
+    HeapFree(GetProcessHeap(), 0, pJob as PVOID);
 
     return lError;
 }
@@ -571,7 +590,7 @@ pub unsafe extern "C" fn LoadJobs() -> LONG {
 }
 
 unsafe extern "C" fn DaysOfMonth(wMonth: WORD, wYear: WORD) -> WORD {
-    if wMonth == 2 && wYear % 4 == 0 && wYear % 400 != 0 {
+    if wMonth == 2 && wYear % 4 == 0 && (wYear % 100 != 0 || wYear % 400 == 0) {
         return 29;
     }
 
@@ -686,11 +705,8 @@ pub unsafe extern "C" fn CalculateNextStartTime(pJob: PJOB) {
     LocalStartTime.u.LowPart = StartFileTime.dwLowDateTime;
     LocalStartTime.u.HighPart = StartFileTime.dwHighDateTime;
     if (bDaysOffsetValid != 0) && (wDaysOffset != 0) {
-        LocalStartTime.QuadPart += (wDaysOffset as ULONGLONG)
-            * 24
-            * 60
-            * 60
-            * 10000;
+        /* In units of 100 ns; the C is a factor of 1000 short here. */
+        LocalStartTime.QuadPart += (wDaysOffset as ULONGLONG) * 24 * 60 * 60 * 10_000_000;
     }
 
     (*pJob).StartTime.dwLowDateTime = LocalStartTime.u.LowPart;
