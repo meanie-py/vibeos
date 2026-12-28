@@ -2311,34 +2311,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   manual: "C 12 vs Rust 16 for a COM impl struct".
   **Owner:** none. **Plan:** this entry. **Next:** check how the MS SDK's `shlobj_core.h` orders its packing and includes. **Done when:** the includes sit outside the pack, a full gate passes and the two shell32 baseline rows are gone.
 
-- **A UEFI install lost what was in `C:\Users` (PROBABLY FIXED 2026-12-27; one of ten installs of
-  f17f859d192).** After the restart `C:\Users` pointed to a new, almost empty folder; the original
-  with Default and Public was still on the disk with no entry pointing to it, and
-  `LoadUserProfileW` failed (`20261227-103535-OKmE9M`). The logs of 182 older installs don't show
-  that error; their disks weren't checked. The likely cause was a gap in the cache: fastfat marks a
-  pinned folder entry dirty, looks for free clusters and only then writes the first cluster into the
-  entry. A flush in between wrote the old entry and cleaned the page, and the change stayed in memory
-  only. Now the unpin marks the page again (`cc-rust/src/pin.rs`). kmtest CcPinRead, test 7, is red
-  without that (`20261227-110522-G9bFYK`) and green with it (`20261227-111923-Skx5YM`, arm64 `20261227-115029-zTHl1T`). That proves
-  the gap, not that it was the cause in OKmE9M.
-  **Owner:** conformance. **Plan:** this entry. **Next:** check the disk of every install (each
-  folder's first cluster, `.` and `..`, clusters used twice, both copies of the FAT). **Done when:**
-  about 30 installs with the fix pass that check; one that fails it reopens the search. Clean so far: 8 (JvZeyg, 8FTdEM,
-  BGgFYz, BeLdeE, KwQ9bO, koczrT; with 512 MB: ACny2Y, IVsSbP).
-- **Two writes of one page of a file can be under way at the same time (OPEN, found 2026-12-27 by
-  reading; no failure seen).** `MmCheckDirtySegment` (`mm/section.rs`) unlocks the segment while it
-  writes. If the page is marked dirty again meanwhile, another flush starts a second write without
-  waiting for the first; if the older one reached the disk last, the change would be lost. The one
-  that ends first also takes the write mark away from the other. A flush also returns while somebody
-  else is still writing the page. It would fit the damage of OKmE9M too: if an install with the pin
-  fix loses a folder again, this is the first suspect. Waiting for the first write is safe only if
-  every writer holds the file's lock or, like the page-out, merely tries for it: fastfat flushes in
-  places while it holds PagingIoResource exclusively, which a writer without the lock would wait for.
-  **Owner:** conformance. **Plan:** this entry. **Next:** runs with
-  little memory and writers and flushers at the same time on branch `page-one-write`; kmtest
-  CcPinRead, test 8, is red without its kernel change (`20261227-151033-byqu8u`) and green with it.
-  **Done when:** that test shows one write of a page at a time, and a flush returns
-  only after the last change is written.
 - **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
   2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
   first boot died at once: autochk exited 1, fastfat raised STATUS_FILE_CORRUPT_ERROR and smss's
@@ -2382,6 +2354,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   load; log who took the foreground when a menu is cancelled; measure on Windows 11 whether the focus is
   always there when ShowWindow returns. **Done when:** the cause of the menu line is shown, and both
   tests pass 200 rounds under load.
+- **A file flush writes every dirty page alone (OPEN, filed 2026-12-28; seen while smp-bringup measured
+  writes to a USB disk).** `MmFlushSegment` hands `MiWritePage` one 4 KB page at a time and waits for each
+  write before the next, so 64 MiB take 16,384 requests. In a boot counted as fast (arm64, 2 CPUs, FAT32 on a USB disk
+  under QEMU, `20261228-045538-bF21ze-smoke-arm64`, lines `[BIGCOPY]`) the flush of 64 MiB takes 16 to 21 s
+  on an idle machine and 50 s beside one busy thread per CPU, about 1 and 3 ms a page. Boots with a flush
+  of 230 to 250 s are a question of their own, still being measured (smp-bringup).
+  Things to keep: one write of a page at a time, a flush waits for a write under way, a page changed during
+  its write stays dirty, and a failed write leaves all pages of its run dirty.
+  **Owner:** conformance. **Plan:** this entry; fex's `fat-flush` changes the same function (write errors),
+  so agree on the order. **Next:** write neighbouring dirty pages as one run with one MDL, up to a fixed
+  size, in a memory change of its own. **Done when:** the write rate is measured before and after with the
+  same copy on the same media (USB on arm64, the system disk on amd64), the flush needs clearly fewer
+  requests and less time, and CcPinRead and the FAT flush test stay green.
 - **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
   cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
   import` / `from macro_contract import` give 5 errors in check-tooling
@@ -3857,8 +3842,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   virtual disk, and each file is checked there as of the last disk flush. Incomplete before the last two
   fixes: 59 of 10232 flushes (1 processor), 49 of 11927 (2 processors), 228 of 12134 (2 processors, 8
   threads for each volume). After: 0 of 9892, 0 of 9918, 0 of 10428, three runs each.
-  **Open, in Mm:** `MmFlushSegment` skips a page that is being written at that moment, and drops the error
-  when the disk rejects a write. No incomplete file in the test came from it. "Text setup leaves the
+  **Open, in Mm:** `MmFlushSegment` drops the error when the disk rejects a write. (Since batch 540 it waits
+  for a page that is being written at that moment; before, it skipped it.) No incomplete file in the test came from it. "Text setup leaves the
   installed FAT short of a cluster chain" may have had the same cause; not checked.
   **Owner:** fex. **Next:** branch `fat-flush` (Mm waits for the page and passes errors on), and this test
   in the repository. **Done when:** a rejected write makes the flush of any file fail, and the test in the
