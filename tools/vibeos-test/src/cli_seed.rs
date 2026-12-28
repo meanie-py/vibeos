@@ -1826,8 +1826,8 @@ mod tests {
         publish(&a, "i386", &seeds, &at).unwrap();
         let live = seeds.join("i386");
         let seed = live.display().to_string();
-        let mut session = store.session().unwrap();
-        let mut bind = |c: usize, n: usize| session.bind(&seed, &cell(c), &made[n].action_key).unwrap();
+        let session = store.session().unwrap();
+        let bind = |c: usize, n: usize| session.bind(&seed, &cell(c), &made[n].action_key).unwrap();
         // One too many alone does no harm.
         write(&live, "sdk/lib/rust/target/cell-link-v1-i386-0/o7/f", "");
         bind(7, 0);

@@ -354,19 +354,36 @@ fn delete_images(f: &Fleet, root: &Path, runs: &[(PathBuf, u64)]) -> Option<(u64
             println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
             return None;
         }
-        if run.is_symlink() || run.parent() != Some(root) {
-            failures += 1;
-            println!("  FAILED {}: not a run dir directly under {}", run.display(), root.display());
-            continue;
-        }
-        let (bytes, failed) = vibeos_build::run_retention::retire_images(run);
+        let (bytes, failed) = crate::run_images::remove(root, run);
         freed += bytes;
         failures += failed.len();
         for line in failed {
             println!("  FAILED {line}");
         }
     }
+    crate::run_images::settle(root);
     Some((freed, failures))
+}
+
+pub(crate) fn runs_folder(repo: &Path, env: &Environment) -> PathBuf {
+    runs_root(&Fleet { repo, env, hostlock: hostlock_dir(env) })
+}
+/// The runs whose disk images may go now, as `prune --runs` finds them.
+pub(crate) fn expired_images(repo: &Path, env: &Environment) -> Result<Vec<(PathBuf, u64)>> {
+    let f = Fleet { repo, env, hostlock: hostlock_dir(env) };
+    Ok(planned(&prune_op(repo, "runs_plan", runs_question(&f, None, false))?, "images"))
+}
+/// What removing images by itself makes way for.
+pub(crate) fn images_stop(repo: &Path, env: &Environment) -> impl Fn() -> Option<String> {
+    let f = Fleet { repo, env, hostlock: hostlock_dir(env) };
+    let off = f.hostlock.join("maintenance-disabled");
+    let stop = share_stop(runs_root(&f), staging(&f).join("handoff/BUILD-HOLD"));
+    move || if off.exists() { Some("the maintenance-disabled kill switch is present".into()) } else { stop() }
+}
+/// What `runs_plan` is asked, here and in a trim.
+fn runs_question(f: &Fleet, max_age_days: Option<f64>, scraps: bool) -> Value {
+    json!({"root": runs_root(f), "now": now(), "max_age_days": max_age_days, "scraps": scraps, "named_in": notes(f),
+        "printed_in": [staging(f)], "evidence_in": evidence(f), "journals": journals(f)})
 }
 
 /// Packs the request records of finished builds (`condense_records`), under the same guards.
@@ -401,7 +418,8 @@ fn notes(f: &Fleet) -> Vec<PathBuf> {
     in_repo.into_iter().chain([home.join("vibeos-rust-staging")]).collect()
 }
 /// The lanes' files. Saved console output lies among them, so for a run's disk images only an
-/// `.md` file here counts as a note, and whatever is in the folders of `evidence`.
+/// `.md` file here counts as a note, and whatever is in the folders of `evidence`. A note keeps a
+/// run's logs, and a failed run's images.
 fn staging(f: &Fleet) -> PathBuf {
     PathBuf::from(f.env.get("HOME").cloned().unwrap_or_default()).join("vibeos-rust-staging")
 }
@@ -444,7 +462,7 @@ fn delete_scraps(f: &Fleet, parent: &Path, dirs: &[(PathBuf, u64)]) -> Option<(u
 /// after half a day, and what single commands and our tests left behind.
 fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     let root = runs_root(f);
-    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days, "scraps": true, "named_in": notes(f), "printed_in": [staging(f)], "evidence_in": evidence(f), "journals": journals(f)})) {
+    let plan = match prune_op(f.repo, "runs_plan", runs_question(f, max_age_days, true)) {
         Ok(p) => p,
         Err(e) => {
             println!("PRUNE_REFUSED: {}", e.message);
@@ -661,7 +679,7 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     let (mut old_runs, mut old_images) = (Vec::new(), Vec::new());
     let runs_dir = runs_root(f);
     if only.is_empty() {
-        let plan = prune_op(f.repo, "runs_plan", json!({"root": runs_dir, "now": now(), "max_age_days": null, "named_in": notes(f), "printed_in": [staging(f)], "evidence_in": evidence(f), "journals": journals(f)}));
+        let plan = prune_op(f.repo, "runs_plan", runs_question(f, None, false));
         if let Err(e) = &plan {
             println!("  no CLI run goes: {e}");
         }

@@ -1,5 +1,5 @@
 use crate::seclogon::rpcserver::StartRpcServer;
-use crate::seclogon::rpcserver::StopRpcServer;
+use crate::seclogon::rpcserver::{StopRpcServer, RPC_SERVER};
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -7,10 +7,6 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
 pub static mut hDllInstance: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
-
-#[no_mangle]
-pub static mut lpServiceGlobals: PSVCHOST_GLOBAL_DATA =
-    ::core::ptr::null::<_SVCHOST_GLOBAL_DATA>() as *mut _SVCHOST_GLOBAL_DATA;
 
 static mut ServiceName: [WCHAR; 9] =
     unsafe { ::core::mem::transmute::<[u8; 18], [WCHAR; 9]>(*b"s\0e\0c\0l\0o\0g\0o\0n\0\0\0") };
@@ -128,7 +124,7 @@ pub unsafe extern "system" fn SvchostPushServiceGlobals(mut lpGlobals: PSVCHOST_
             lpGlobals,
         );
     }
-    lpServiceGlobals = lpGlobals;
+    RPC_SERVER.push(lpGlobals.cast());
 }
 
 #[no_mangle]

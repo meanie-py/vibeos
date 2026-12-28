@@ -23,7 +23,7 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT/Win3
 pub mod wkssvc {
     pub mod domain;    // NetpJoinWorkgroup / NetpGetJoinInformation — the domain/workgroup state
     pub mod info;      // InitWorkstationInfo / SaveWorkstationInfo — WKSTA_INFO_502 + its registry
-    pub mod rpcserver; // the Netr* RPC entry points + RpcThreadRoutine
+    pub mod rpcserver; // the RPC server and the Netr* entry points
     pub mod wkssvc;    // DllMain + ServiceMain + the LSA handle/auth-package setup
 }
 

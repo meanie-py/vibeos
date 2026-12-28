@@ -49,6 +49,7 @@ pub const NATIVE: &[&str] = &[
     "farm",
     "fex-cache",
     "fmt",
+    "pin",
     // VIBEOS_<CMD>_DOOR=python sends each of these back to the Python door.
     "gate",
     "check",
@@ -2418,6 +2419,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "ps" => ps(repo, &env, args),
         "kill" => kill(repo, &env, args),
         "fmt" => crate::cli_fmt::fmt(repo, &env, args),
+        "pin" => crate::run_images::pin(repo, &env, args),
         "farm-report" => farm_report(repo, &env, args),
         "farm" => farm(repo, &env, args),
         "gate" => crate::cli_gate::gate(repo, &env, args),

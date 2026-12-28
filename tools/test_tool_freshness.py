@@ -44,7 +44,12 @@ def set_answer(repo: Path, answer: str) -> None:
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    for name in ("VIBEOS_LINT_BIN_STORE", "VIBEOS_TEST_BIN_STORE", "VIBEOS_CODEGEN_BIN_STORE"):
+    for name in (
+        "VIBEOS_LINT_BIN_STORE",
+        "VIBEOS_TEST_BIN_STORE",
+        "VIBEOS_CODEGEN_BIN_STORE",
+        "VIBEOS_BUILD_BIN_STORE",
+    ):
         monkeypatch.setenv(name, str(tmp_path / "store" / name))
     monkeypatch.delenv("CARGO_TARGET_DIR", raising=False)
     monkeypatch.setenv("VIBEOS_IN_HOLD", "1")  # not the host's quiet time, but the test's own
@@ -322,3 +327,28 @@ def test_a_harness_store_entry_from_other_sources_is_refused(repo: Path) -> None
     (repo / ".cache/vibeos-test/vibeos-test").unlink()
     cp = subprocess.run([tool], capture_output=True, text=True)
     assert cp.returncode == 2 and "was not built from the sources it is filed under" in cp.stderr
+
+
+def test_a_worktree_takes_the_build_tool_another_built_and_refuses_a_wrong_entry(
+    repo: Path, tmp_path: Path
+) -> None:
+    tool, store = repo / "tools/build-infra", Path(os.environ["VIBEOS_BUILD_BIN_STORE"])
+    old_key = answer(tool, "--source-key")
+    other = tmp_path / "other"
+    shutil.copytree(repo, other, ignore=shutil.ignore_patterns(".cache"))
+    cp = subprocess.run(
+        [other / "tools/build-infra"], env=no_cargo(tmp_path), capture_output=True, text=True
+    )
+    assert (cp.returncode, cp.stdout.strip()) == (0, "old"), cp.stderr
+
+    set_answer(repo, "new")
+    new_key = answer(tool, "--source-key")
+    assert sorted(p.name for p in store.iterdir()) == sorted([old_key, new_key])
+    for name in ("vibeos-build", "vibeos-build.sha256"):
+        (store / new_key / name).write_bytes((store / old_key / name).read_bytes())
+    (repo / ".cache/vibeos-build/vibeos-build").unlink()
+    cp = subprocess.run([tool], capture_output=True, text=True)
+    assert cp.returncode == 2 and "was not built from the sources it is filed under" in cp.stderr
+    (store / new_key / "vibeos-build").write_bytes(b"cut short")
+    cp = subprocess.run([tool], capture_output=True, text=True)
+    assert cp.returncode == 2 and "does not match its digest" in cp.stderr

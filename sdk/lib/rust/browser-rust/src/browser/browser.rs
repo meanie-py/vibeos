@@ -3,7 +3,6 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 pub static mut hDllInstance: HINSTANCE = core::ptr::null_mut();
-pub static mut lpServiceGlobals: PSVCHOST_GLOBAL_DATA = core::ptr::null_mut();
 pub static ServiceName: [u16; 8] = [0x62, 0x72, 0x6f, 0x77, 0x73, 0x65, 0x72, 0x00];
 pub static mut ServiceStatusHandle: SERVICE_STATUS_HANDLE = core::ptr::null_mut();
 pub static mut ServiceStatus: SERVICE_STATUS = SERVICE_STATUS::zeroed();
@@ -49,7 +48,7 @@ unsafe extern "system" fn ServiceControlHandler(
                     b"  SERVICE_CONTROL_STOP received\n\0".as_ptr() as *const i8,
                 );
             }
-            RpcMgmtStopServerListening(core::ptr::null_mut());
+            RPC_SERVER.stop(browser_v0_0_s_ifspec as *mut c_void);
             UpdateServiceStatus(SERVICE_STOPPED);
             ERROR_SUCCESS
         }
@@ -94,7 +93,7 @@ unsafe extern "system" fn ServiceControlHandler(
                     b"  SERVICE_CONTROL_SHUTDOWN received\n\0".as_ptr() as *const i8,
                 );
             }
-            RpcMgmtStopServerListening(core::ptr::null_mut());
+            RPC_SERVER.stop(browser_v0_0_s_ifspec as *mut c_void);
             UpdateServiceStatus(SERVICE_STOPPED);
             ERROR_SUCCESS
         }
@@ -112,21 +111,10 @@ unsafe extern "system" fn ServiceControlHandler(
 }
 
 unsafe extern "C" fn ServiceInit() -> u32 {
-    // C cast `(LPTHREAD_START_ROUTINE)RpcThreadRoutine` is a no-op there — the signatures already
-    // match — so no transmute is needed here either; CreateThread's prelude declaration spells the
-    // start routine as the same `extern "system" fn(*mut c_void) -> DWORD` RpcThreadRoutine is.
-    let hThread = CreateThread(
-        core::ptr::null_mut(),
-        0,
-        Some(RpcThreadRoutine),
-        core::ptr::null_mut(),
-        0,
-        core::ptr::null_mut(),
-    );
-    if hThread.is_null() {
-        return GetLastError();
-    } else {
-        CloseHandle(hThread);
+    let dwError =
+        RtlNtStatusToDosError(RPC_SERVER.start(browser_v0_0_s_ifspec as *mut c_void)) as DWORD;
+    if dwError != ERROR_SUCCESS {
+        return dwError;
     }
     return ERROR_SUCCESS;
 }
@@ -157,10 +145,8 @@ pub unsafe extern "system" fn ServiceMain(ArgCount: DWORD, ArgVector: *mut LPWST
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn SvchostPushServiceGlobals(
-    lpGlobals: PSVCHOST_GLOBAL_DATA,
-) {
-    lpServiceGlobals = lpGlobals;
+pub unsafe extern "system" fn SvchostPushServiceGlobals(globals: *mut core::ffi::c_void) {
+    RPC_SERVER.push(globals);
 }
 
 #[no_mangle]
