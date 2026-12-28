@@ -1,14 +1,10 @@
 use ntdll_sys::nt::*;
-use core::ffi::c_void;
-// Canonical JAPANESE_ERA / PJAPANESE_ERA / PCJAPANESE_ERA + wcschr/wcstol/
-// RtlStringCbCopyW substrate.
+// Canonical JAPANESE_ERA / PCJAPANESE_ERA.
 use crate::string::nls_subst::*;
 // Internal NLS registry helpers (defined in locale.rs, the nls.c translation).
 use crate::string::locale::{NLS_RegEnumValue, NLS_RegOpenKey, RegValue};
 // lstrcmpiW — WINAPI string compare (lstring.c translation).
 use crate::string::lstring::lstrcmpiW;
-// RtlZeroMemory inline (memset 0).
-use crate::k32_externs::RtlZeroMemory;
 
 // The C uses L"..." wide-string literals for the registry paths and value name.
 // DeepSeek emitted `b"...".as_ptr() as LPCWSTR` which reinterprets 8-bit bytes as
@@ -34,8 +30,6 @@ macro_rules! wstr_ptr {
 // bindgen defines TRUE/FALSE as u32 but BOOL as c_int (i32). The C uses them as
 // BOOL values; shadow with BOOL-typed consts so the casts vanish.
 const FALSE: BOOL = 0;
-// winnt.h: #define UNICODE_NULL ((WCHAR)0)
-const UNICODE_NULL: WCHAR = 0;
 
 // ---- Win32 / CRT externs japanese.c calls (real exports) ----
 extern "system" {
@@ -43,25 +37,16 @@ extern "system" {
     fn SystemTimeToFileTime(lpSystemTime: *const SYSTEMTIME, lpFileTime: LPFILETIME) -> BOOL;
     fn CompareFileTime(lpFileTime1: *const FILETIME, lpFileTime2: *const FILETIME) -> LONG;
 }
-extern "C" {
-    // msvcrt CRT: int _wtoi(const wchar_t *str)
-    fn _wtoi(str: *const WCHAR) -> INT;
-    // msvcrt CRT: qsort with a C-ABI comparator.
-    fn qsort(
-        base: *mut c_void,
-        nmemb: usize,
-        size: usize,
-        compar: Option<unsafe extern "C" fn(*const c_void, *const c_void) -> INT>,
-    );
-}
-
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut s_bIsGannenCached: BOOL = FALSE;
 
 static mut s_JapaneseEraCount: DWORD = 0 as DWORD;
 
-static mut s_JapaneseEraTable: [JAPANESE_ERA; 16] = [JAPANESE_ERA {
+static mut s_JapaneseEraTable: [JAPANESE_ERA; JAPANESE_ERA_MAX as usize] =
+    [NO_ERA; JAPANESE_ERA_MAX as usize];
+
+const NO_ERA: JAPANESE_ERA = JAPANESE_ERA {
     wYear: 0,
     wMonth: 0,
     wDay: 0,
@@ -69,7 +54,7 @@ static mut s_JapaneseEraTable: [JAPANESE_ERA; 16] = [JAPANESE_ERA {
     szEraAbbrev: [0; 5],
     szEnglishEraName: [0; 24],
     szEnglishEraAbbrev: [0; 5],
-}; 16];
+};
 
 pub const NDEBUG: () = ();
 
@@ -80,32 +65,50 @@ pub unsafe extern "C" fn JapaneseEra_ClearCache() {
     s_bIsGannenCached = 0;
     s_JapaneseEraCount = 0;
 }
-unsafe extern "C" fn JapaneseEra_Compare(
-    e1: *const core::ffi::c_void,
-    e2: *const core::ffi::c_void,
-) -> INT {
-    let pEra1: PCJAPANESE_ERA = e1 as PCJAPANESE_ERA;
-    let pEra2: PCJAPANESE_ERA = e2 as PCJAPANESE_ERA;
-    if ((*pEra1).wYear as INT) < ((*pEra2).wYear as INT) {
-        return -1 as INT;
-    }
-    if ((*pEra1).wYear as INT) > ((*pEra2).wYear as INT) {
-        return 1 as INT;
-    }
-    if ((*pEra1).wMonth as INT) < ((*pEra2).wMonth as INT) {
-        return -1 as INT;
-    }
-    if ((*pEra1).wMonth as INT) > ((*pEra2).wMonth as INT) {
-        return 1 as INT;
-    }
-    if ((*pEra1).wDay as INT) < ((*pEra2).wDay as INT) {
-        return -1 as INT;
-    }
-    if ((*pEra1).wDay as INT) > ((*pEra2).wDay as INT) {
-        return 1 as INT;
-    }
-    return 0 as INT;
+
+/// The text in front of the 0.
+fn text(buffer: &[WCHAR]) -> &[WCHAR] {
+    buffer.split(|&c| c == 0).next().unwrap_or(&[])
 }
+
+/// A field of a date: the digits at its start. None for 0 and for what a WORD can't hold.
+fn number(field: &[WCHAR]) -> Option<WORD> {
+    let mut value: WORD = 0;
+    for &c in field {
+        let digit = c.wrapping_sub('0' as WCHAR);
+        if digit > 9 {
+            break;
+        }
+        value = value.checked_mul(10)?.checked_add(digit)?;
+    }
+    (value != 0).then_some(value)
+}
+
+/// `field` with a 0 behind it, cut to `N`.
+fn field_text<const N: usize>(field: &[WCHAR]) -> [WCHAR; N] {
+    let mut out = [0; N];
+    for (to, &from) in out[..N - 1].iter_mut().zip(field) {
+        *to = from;
+    }
+    out
+}
+
+/// An era from its registry value: the name is "year month day", the data is
+/// "name_abbreviation_English name_English abbreviation".
+fn parse_era(name: &[WCHAR], data: &[WCHAR]) -> Option<JAPANESE_ERA> {
+    let mut date = name.splitn(3, |&c| c == ' ' as WCHAR);
+    let mut names = data.splitn(4, |&c| c == '_' as WCHAR);
+    Some(JAPANESE_ERA {
+        wYear: number(date.next()?)?,
+        wMonth: number(date.next()?)?,
+        wDay: number(date.next()?)?,
+        szEraName: field_text(names.next()?),
+        szEraAbbrev: field_text(names.next()?),
+        szEnglishEraName: field_text(names.next()?),
+        szEnglishEraAbbrev: field_text(names.next()?),
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn JapaneseEra_IsFirstYearGannen() -> BOOL {
     let mut KeyHandle: HANDLE;
@@ -150,29 +153,18 @@ pub unsafe extern "C" fn JapaneseEra_IsFirstYearGannen() -> BOOL {
 
     return s_bFirstIsGannen;
 }
+/// The eras in the registry, oldest first. A value that isn't an era, or is too long for one, is passed over.
 unsafe fn JapaneseEra_Load(pdwCount: *mut DWORD) -> PCJAPANESE_ERA {
-    let mut KeyHandle: HANDLE;
-    let mut dwIndex: DWORD;
-    let mut szName: [WCHAR; 128] = [0; 128];
-    let mut szValue: [WCHAR; 128] = [0; 128];
-    let mut pEntry: *mut JAPANESE_ERA;
-    let mut pch1: LPWSTR;
-    let mut pch2: LPWSTR;
-    let mut pch3: LPWSTR;
-    let mut pch4: LPWSTR;
-
     /* return cache if any */
     if s_JapaneseEraCount != 0 {
         *pdwCount = s_JapaneseEraCount;
-        return &raw mut s_JapaneseEraTable as *mut JAPANESE_ERA as PCJAPANESE_ERA;
+        return &raw const s_JapaneseEraTable as PCJAPANESE_ERA;
     }
 
-    /* init */
     *pdwCount = 0;
-    RtlZeroMemory(&raw mut s_JapaneseEraTable as *mut ::core::ffi::c_void, core::mem::size_of::<[JAPANESE_ERA; 16]>() as SIZE_T);
 
     /* open registry key */
-    KeyHandle = NLS_RegOpenKey(
+    let KeyHandle = NLS_RegOpenKey(
         core::ptr::null_mut(),
         wstr_ptr!("\\Registry\\Machine\\System\\CurrentControlSet\\Control\\Nls\\Calendars\\Japanese\\Eras"),
     );
@@ -180,107 +172,39 @@ unsafe fn JapaneseEra_Load(pdwCount: *mut DWORD) -> PCJAPANESE_ERA {
         return core::ptr::null();
     }
 
-    /* for all values */
-    dwIndex = 0;
-    while dwIndex < JAPANESE_ERA_MAX as DWORD {
-        pEntry = (&raw mut s_JapaneseEraTable as *mut JAPANESE_ERA).offset(dwIndex as isize);
-
-        /* get name and data */
-        if !matches!(
-            NLS_RegEnumValue(KeyHandle, dwIndex, &mut szName, &mut szValue),
-            RegValue::Read
-        ) {
-            break;
+    /* for all values; the table has an index of its own, since not every value is an era */
+    let mut table = [NO_ERA; JAPANESE_ERA_MAX as usize];
+    let mut count = 0;
+    let mut dwIndex: DWORD = 0;
+    while count < table.len() {
+        let mut szName: [WCHAR; 128] = [0; 128];
+        let mut szValue: [WCHAR; 128] = [0; 128];
+        match NLS_RegEnumValue(KeyHandle, dwIndex, &mut szName, &mut szValue) {
+            RegValue::End => break,
+            RegValue::TooLong => {}
+            RegValue::Read => {
+                if let Some(era) = parse_era(text(&szName), text(&szValue)) {
+                    table[count] = era;
+                    count += 1;
+                }
+            }
         }
-
-        /* split fields */
-        pch1 = &raw mut szName as LPWSTR;
-        pch2 = wcschr(pch1 as *const u16, ' ' as WCHAR) as LPWSTR;
-        if pch2.is_null() {
-            break;
-        }
-        *pch2 = UNICODE_NULL;
-        pch2 = pch2.offset(1);
-
-        pch3 = wcschr(pch2 as *const u16, ' ' as WCHAR) as LPWSTR;
-        if pch3.is_null() {
-            break;
-        }
-        *pch3 = UNICODE_NULL;
-        pch3 = pch3.offset(1);
-
-        (*pEntry).wYear = _wtoi(pch1 as *const u16) as WORD;
-        (*pEntry).wMonth = _wtoi(pch2 as *const u16) as WORD;
-        (*pEntry).wDay = _wtoi(pch3 as *const u16) as WORD;
-        if (*pEntry).wYear == 0 || (*pEntry).wMonth == 0 || (*pEntry).wDay == 0 {
-            break;
-        }
-
-        /* split fields */
-        pch1 = &raw mut szValue as LPWSTR;
-        pch2 = wcschr(pch1 as *const u16, '_' as WCHAR) as LPWSTR;
-        if pch2.is_null() {
-            break;
-        }
-        *pch2 = UNICODE_NULL;
-        pch2 = pch2.offset(1);
-
-        pch3 = wcschr(pch2 as *const u16, '_' as WCHAR) as LPWSTR;
-        if pch3.is_null() {
-            break;
-        }
-        *pch3 = UNICODE_NULL;
-        pch3 = pch3.offset(1);
-
-        pch4 = wcschr(pch3 as *const u16, '_' as WCHAR) as LPWSTR;
-        if pch4.is_null() {
-            break;
-        }
-        *pch4 = UNICODE_NULL;
-        pch4 = pch4.offset(1);
-
-        /* store */
-        RtlStringCbCopyW(
-            &raw mut (*pEntry).szEraName as LPWSTR,
-            core::mem::size_of::<[WCHAR; 16]>() as usize,
-            pch1 as *const u16,
-        );
-        RtlStringCbCopyW(
-            &raw mut (*pEntry).szEraAbbrev as LPWSTR,
-            core::mem::size_of::<[WCHAR; 5]>() as usize,
-            pch2 as *const u16,
-        );
-        RtlStringCbCopyW(
-            &raw mut (*pEntry).szEnglishEraName as LPWSTR,
-            core::mem::size_of::<[WCHAR; 24]>() as usize,
-            pch3 as *const u16,
-        );
-        RtlStringCbCopyW(
-            &raw mut (*pEntry).szEnglishEraAbbrev as LPWSTR,
-            core::mem::size_of::<[WCHAR; 5]>() as usize,
-            pch4 as *const u16,
-        );
-
-        dwIndex = dwIndex.wrapping_add(1);
+        dwIndex += 1;
     }
 
     /* close key */
     NtClose(KeyHandle);
 
-    /* sort */
-    qsort(
-        &raw mut s_JapaneseEraTable as *mut ::core::ffi::c_void,
-        s_JapaneseEraCount as usize,
-        core::mem::size_of::<JAPANESE_ERA>() as usize,
-        Some(JapaneseEra_Compare as unsafe extern "C" fn(*const ::core::ffi::c_void, *const ::core::ffi::c_void) -> INT),
-    );
+    /* sort: JapaneseEra_Find stops at the first era that begins after its date */
+    table[..count].sort_unstable_by_key(|era| (era.wYear, era.wMonth, era.wDay));
 
     /* make cache */
-    s_JapaneseEraCount = dwIndex;
+    s_JapaneseEraTable = table;
+    s_JapaneseEraCount = count as DWORD;
 
     *pdwCount = s_JapaneseEraCount;
 
-    return &raw mut s_JapaneseEraTable as *mut JAPANESE_ERA as PCJAPANESE_ERA;
+    return &raw const s_JapaneseEraTable as PCJAPANESE_ERA;
 }
 unsafe fn JapaneseEra_ToSystemTime(
     pEra: PCJAPANESE_ERA,

@@ -33,6 +33,9 @@ impl Rule for DowhileContinue {
         steps.extend(loops);
         Ok(steps)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 struct Patterns {

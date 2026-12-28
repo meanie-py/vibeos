@@ -45,6 +45,9 @@ impl Rule for SilentUnimplemented {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 static HARNESS: LazyLock<Regex> = LazyLock::new(|| {

@@ -29,6 +29,9 @@ impl Rule for ProcAddrCconv {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 const CDECL: &str = "extern \"C\" fn";
