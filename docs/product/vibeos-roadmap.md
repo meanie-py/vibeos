@@ -929,7 +929,7 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
   payload with a wrong hash.
 - **10g.** **Owner:** none. Comes after the work replacing outside C libraries. **Plan:**
   [`rdp-server-design.md`](../engineering/rdp-server-design.md). Rust `std` and tokio work in the guest
-  (payloads `ruststd` and `tokioecho`; tokioecho amd64 `20261228-021959-kuFNhy`).
+  (payloads `ruststd` and `tokioecho`; tokioecho amd64 `20261228-054258-zvH7Sh`).
   **Next:** the SAS work, then `ironrdp-server` with tokio-rustls in a test program. **Done when:** `mstsc` shows and drives the console of
   a headless board.
 - **10h.** **Owner:** none. **Plan:** [`sysfb-pnp-design.md`](../engineering/sysfb-pnp-design.md). **Next:**
@@ -3543,12 +3543,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   and no event. mio 1.2.6 takes either: it drops the socket on 0x20 and ignores a cancelled
   poll. To change it, msafd's `SockAsyncSelectCompletionRoutine` first has to leave a closed
   socket alone when it sees the event: it stops today because the status is an error.
-- **`getsockopt(SO_ERROR)` was 0 after a non-blocking connect failed (fix written, not proven yet,
-  2026-12-28).** AFD has the status, and SO_ERROR now asks it for it (AFD_INFO_CONNECT_STATUS), so it also
-  works for programs that poll AFD themselves (tokio). As on Windows 11, the error stays until the next
-  connect starts, which also clears AFD's CONNECT_FAIL event. **Owner:** rustconv-speedrun (from
-  smp-bringup). **Done when:** tokioecho's `refused` and `soerror` pass and `payloads/backlog` prints
-  `refused`, not `other`.
+- **`getsockopt(SO_ERROR)` was 0 after a non-blocking connect failed (FIXED 2026-12-28,
+  rustconv-speedrun).** AFD has the status, and SO_ERROR now asks it for it (AFD_INFO_CONNECT_STATUS), so it
+  also works for programs that poll AFD themselves (tokio). As on Windows 11, the error stays until the next
+  connect starts, which also clears AFD's CONNECT_FAIL event. `payloads/backlog` prints `refused`
+  (`20261228-011821-ZHxNVF`); tokioecho's `refused` and `soerror` pass (`20261228-054258-zvH7Sh`).
+- **Closing a process's last handle to a file doesn't cancel its I/O if another process still has the file
+  (OPEN, found 2026-12-28 with ntdll_winetest `pipe`, owner rustconv-speedrun).** On Windows a pending read
+  that reports to a completion port, with a context and without an event, then ends as STATUS_CANCELLED and
+  sends its packet (pipe.c:3137, "other_process 1, i 5"). The test ran for the first time once class 41
+  (FileIoCompletionNotificationInformation) was there. `IopCloseFile` only unlocks at that point.
+  **Next:** cancel such requests there. **Done when:** the four rows of pipe.c:3137 pass.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen six times from 2026-11-01 to 2026-12-24, none since `28df22a367b`).**
   hostapps `20261101-123017-7ue7skcb`:
