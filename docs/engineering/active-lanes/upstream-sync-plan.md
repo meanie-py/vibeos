@@ -217,7 +217,7 @@ is a lead.
 > devaction.rs (NULL_TERMINATE | ALLOCATE_NULL_STRING). Worth reporting upstream; on a sync,
 > keep our fix if their C still has it.
 
-## RESUME HERE (2026-12-27, Sunday evening; Rust 1.100, master `3c891cdad62` = batch 539)
+## RESUME HERE (2026-12-28, Monday morning; Rust 1.100, master `bda56fb616a` = batch 541)
 
 **Order, agreed by the user (2026-12-26):** NLS, then the win32k shapes, then the upstream tool, then the
 ReactOS changes, then the fonts (groups 26 and 13), then Wine 12.0 once it is final, DLL by DLL, most
@@ -228,11 +228,9 @@ All three arches build there (arm64 `20261227-101833-8EZyv3`, i386 `20261227-103
 `20261227-103817-w1ls7Q`; arm64 smoke `20261227-103440-sY491V`). After batch 538 came a quiet time without
 builds and boots. Check `~/vibeos-rust-staging/handoff/BUILD-HOLD` before any build.
 
-**In batch 540** (merged into the integration branch on 27 December, not landed when this was written):
-`schedsvc-jobs` (`6fd6df11c55`), `rpc-own-blocks` (`26385d123a9`), `rpc-int3264` (`2ed8516e79c`) and
-`fex-version` (`f9751680ac8`). First see whether it landed: `git log origin/master`. All three RPC and
-scheduler branches together on amd64: `20261227-222153-ab2cet`, 21 pass, 4 known printer gaps. 32-bit
-callers on arm64: rpi-bringup's `20261227-223902-yC2Rs8`.
+**Landed:** in batch 540 `schedsvc-jobs`, `rpc-own-blocks`, `rpc-int3264` and `fex-version`; in batch 541
+`svchost-rpc` (suite `svcshared`: amd64 `20261228-010226-B1dqEX`, arm64 `20261228-012847-cx5niV`). DLLs and services have to come
+from the same build: an image mixed from before and after 540 is not a valid test.
 
 **An arm64 image with 32-bit programs** needs `VIBEOS_FEX=1` at the build. Then look for
 `hello32.exe exit = 0x600d` in the serial log: with `0x0` no 32-bit program reaches `main`, and the
@@ -242,9 +240,9 @@ so ninja doesn't rebuild them: delete `build-fex-arm64` and `build-fex-hello`, t
 
 | branch | what | state |
 |---|---|---|
-| `svchost-rpc` (`11da52274da`) | the services of one svchost share its RPC server, so stopping one leaves the others reachable; suite `svcshared` | next request. The type check is green on three arches; not built, not booted. Then: `svcshared` and `schedjob` on amd64 and arm64, stopping DHCP and Browser by hand, strict arch check, check, check-tooling, close the roadmap entry |
+| `geninc-dep` (`acce06a6352`) | the kernel offsets for assembly follow a header change; `apilayout32` brings its own 32-bit at.exe | for batch 542. Proven on warm builds of three arches; `apilayout32` green on arm64 (`20261228-020709-J7Sw5i`). Still to do when this was written: check, check-tooling, amd64 build and smoke with master 541 (`tools/q/post541.sh`), then the request |
+| `nls-542` (`00d99ef033c`, replaces `nls-1100-2` and `nls-1100`) | EnumSystemCodePages, GetClipBox's test, two roadmap entries | both tests green on amd64 (`20261228-030300-sjZOjY`). Still to do when this was written: check, check-tooling, build and smoke in the same run as `geninc-dep`, then the request |
 | `heap-validate` (`2b6445df4f1`) | RtlValidateHeap accepts two guard entries in a row | not compiled |
-| `nls-1100-2` (`7ea5eebf6c1`; `nls-1100` is the same with older commits of `rpc-own-blocks`) | NLS names, GetClipBox's test, RPC pointer sizes, `schedsvc-jobs`; one merge each | contains `rpc-own-blocks`; merge master once 540 has landed; amd64 `20261227-164724-nFtPUK` built, all RPC suites green. Still to do: arm64 build and suites, GetClipBox and EnumSystemCodePages in the guest, check, check-tooling |
 | `shapes-1100` (`9272b6b4bf2`, worktree `vibeos-small`; it contains all of `shapes`) | gdishapes-rust instead of drawing.rs; brush origins, hatches, drawing modes, wide pens, GM_ADVANCED | code done, tested on 1.92 only. Needs master merged, a clean amd64 image, an arm64 smoke, the i386 build, all probes again, and times: a 20-pixel round rectangle with a 5-wide pen below 200 microseconds in the guest. Whichever of this and conformance's `gdi-group` lands second reruns the mapping and polygon probes |
 | `upstream-ledger` | `upstream ledger` and `advance`, the outcome of 104 changes, this document | master merged; check and check-tooling on the tip |
 | wide lines | LineTo, polylines, polygon outlines and paths with the gdishapes pen | not started, own branch |
