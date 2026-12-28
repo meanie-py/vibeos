@@ -1,8 +1,8 @@
+use crate::prelude::*;
 use crate::schedsvc::job::GetNextJobTimeout;
 use crate::schedsvc::job::LoadJobs;
-use crate::schedsvc::rpcserver::RpcThreadRoutine;
 use crate::schedsvc::job::RunCurrentJobs;
-use crate::prelude::*;
+use crate::schedsvc::rpcserver::RPC_SERVER;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -84,7 +84,7 @@ unsafe extern "system" fn ServiceControlHandler(
             }
             UpdateServiceStatus(SERVICE_STOP_PENDING);
             /* Stop listening to incoming RPC messages */
-            RpcMgmtStopServerListening(core::ptr::null_mut());
+            RPC_SERVER.stop(atsvc_v1_0_s_ifspec as *mut c_void);
             if !Events[0 as usize].is_null() {
                 SetEvent(Events[0 as usize]);
             }
@@ -181,7 +181,6 @@ unsafe extern "system" fn ServiceControlHandler(
 }
 
 unsafe extern "C" fn ServiceInit() -> DWORD {
-    let mut hThread: HANDLE = core::ptr::null_mut();
     let mut dwError: DWORD = 0;
 
     /* Initialize the job list */
@@ -201,26 +200,6 @@ unsafe extern "C" fn ServiceInit() -> DWORD {
     if dwError != ERROR_SUCCESS {
         return dwError;
     }
-
-    /* Start the RPC thread */
-    hThread = CreateThread(
-        core::ptr::null_mut(),
-        0,
-        core::mem::transmute::<
-            Option<unsafe extern "system" fn(LPVOID) -> DWORD>,
-            LPTHREAD_START_ROUTINE,
-        >(Some(
-            RpcThreadRoutine as unsafe extern "system" fn(LPVOID) -> DWORD,
-        )),
-        core::ptr::null_mut(),
-        0,
-        core::ptr::null_mut(),
-    );
-    if hThread.is_null() {
-        return GetLastError();
-    }
-
-    CloseHandle(hThread);
 
     /* Create the stop event */
     Events[0 as usize] = CreateEvent(
@@ -254,6 +233,15 @@ unsafe extern "C" fn ServiceInit() -> DWORD {
         CloseHandle(Events[1 as usize]);
         CloseHandle(Events[0 as usize]);
         return GetLastError();
+    }
+
+    /* Answer calls. A new job sets the update event, so the events come first. */
+    dwError = RtlNtStatusToDosError(RPC_SERVER.start(atsvc_v1_0_s_ifspec as *mut c_void)) as DWORD;
+    if dwError != ERROR_SUCCESS {
+        CloseHandle(Events[2 as usize]);
+        CloseHandle(Events[1 as usize]);
+        CloseHandle(Events[0 as usize]);
+        return dwError;
     }
 
     return ERROR_SUCCESS;
@@ -317,6 +305,11 @@ pub unsafe extern "system" fn SchedServiceMain(argc: DWORD, argv: *mut LPTSTR) {
 
     /* Stop the service */
     UpdateServiceStatus(SERVICE_STOPPED);
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn SvchostPushServiceGlobals(globals: *mut core::ffi::c_void) {
+    RPC_SERVER.push(globals);
 }
 
 #[no_mangle]

@@ -992,7 +992,8 @@ unsafe fn LsapIsPrefixSid(PrefixSid: PSID, Sid: PSID) -> BOOLEAN {
 #[no_mangle]
 pub unsafe extern "C" fn LsapGetRelativeIdFromSid(Sid_: PSID) -> ULONG {
     let sid = Sid_ as *mut SID;
-    if (*sid).SubAuthorityCount != 0 {
+    /* A name that wasn't found has no SID. */
+    if !sid.is_null() && (*sid).SubAuthorityCount != 0 {
         return *(*sid).SubAuthority.as_ptr().add((*sid).SubAuthorityCount as usize - 1);
     }
     0

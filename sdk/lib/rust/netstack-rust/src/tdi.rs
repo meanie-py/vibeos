@@ -310,6 +310,8 @@ pub const IOCTL_TCP_SET_INFORMATION_EX: u32 = 0x0012_8004;
 
 /// IPRouteEntry.ire_type values for a SET (route_reactos.c).
 pub const IP_FORWARD_ADD: u32 = 3;
+/// Another metric for a route that is there: iphlpapi's SetIpForwardEntry.
+pub const IP_FORWARD_SET: u32 = 4;
 pub const IP_FORWARD_DEL: u32 = 2;
 
 // IP_STATUS values (ipexport.h). Surfaced in ICMP_ECHO_REPLY.Status.

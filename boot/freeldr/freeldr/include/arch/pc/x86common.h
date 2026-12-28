@@ -25,6 +25,12 @@
  * plus up to MAX_DISKREADBUFFER_SIZE. 90000 leaves room for a 60K buffer below 9F000. */
 #define MEMORY_MARGIN      HEX(90000) /* We need this much memory */
 
+/* The FAT32 boot sector keeps one sector of the FAT here while it loads freeldr.sys, which has
+ * to end below it, its last cluster included. The FAT12/16 one keeps its two at FAT16_SECTOR_BUFFER,
+ * behind the boot sector. The lint rule freeldr_size checks the end. */
+#define FAT32_SECTOR_BUFFER HEX(90000)
+#define FAT16_SECTOR_BUFFER HEX(7E00)
+
 #define BIOSCALLBUFSEGMENT (BIOSCALLBUFFER/16) /* Buffer to store temporary data for any Int386() call */
 #define BIOSCALLBUFOFFSET   HEX(0000) /* Buffer to store temporary data for any Int386() call */
 #define BIOSCALLBUFSIZE     PAGE_SIZE /* max is sizeof(VESA_SVGA_INFO) = 512 */

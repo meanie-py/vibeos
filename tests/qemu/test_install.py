@@ -38,9 +38,11 @@ NVMe enumerated ahead of the target, standing in for the board's netboot NVMe --
 unattend.inf then gains `DestinationDiskBus = <target bus>`, setup must install onto the target
 by its bus, and the decoy is hashed after each stage), VIBEOS_INSTALL_MEMORY (default 1G) and
 VIBEOS_INSTALL_DISK_SIZE (default 4G); VIBEOS_INSTALL_CD boots a prepared stage-1 CD instead
-(`tools/optiplex/netboot.sh build-setup`, the board's image); VIBEOS_INSTALL_USER=1 has somebody
-who is not an administrator use the installed system (see _USER). The CD stays on IDE in stage 1:
-it is the installer's medium, not what is under test. Daily-driver plan steps D1-D2
+(`tools/optiplex/netboot.sh build-setup`, the board's image); VIBEOS_INSTALL_DAMAGED=<file> says
+that this CD is damaged there, so the run passes if setup names that file and stops;
+VIBEOS_INSTALL_USER=1 has somebody who is not an administrator use the installed system (see
+_USER). The CD stays on IDE in stage 1: it is the installer's medium, not what is under test.
+Daily-driver plan steps D1-D2
 (docs/engineering/daily-driver-self-hosting-plan.md).
 
 Media: a fresh `vibeos-cli build --arch <base arch>`. The test then builds `bootcdregtest`
@@ -50,6 +52,7 @@ older than the build it is checked against.
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import json
 import os
@@ -64,7 +67,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageChops
 
-from tests.qemu import hive_rights, ovmf, setupcab, setupscreen
+from tests.qemu import fat_folders, hive_rights, ovmf, setupcab, setupscreen
 from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
@@ -111,6 +114,7 @@ _DECOY_CD = "bootcd-bus.iso"
 # RAM-disk image, so the exact image staged for the board is what gets rehearsed. It already
 # carries DestinationDiskBus, so --decoy does not remaster it.
 _CD = os.environ.get("VIBEOS_INSTALL_CD", "")
+_DAMAGED = os.environ.get("VIBEOS_INSTALL_DAMAGED", "")
 # unattend.inf installs onto disk 0, and the harness's virtio-blk scratch disk can enumerate
 # ahead of the target: USB mass storage always comes after it, and once boot drivers were
 # told of devices enumerated before they loaded (IopSetServiceEnumData's Enum keys), it came
@@ -122,6 +126,10 @@ os.environ.setdefault("VIBEOS_QEMU_NO_SCRATCH", "1")
 _SETUP_DONE = "[USETUP] installation succeeded"
 _SETUP_QUIT = "[USETUP] setup quit"
 _SETUP_PAGE = "[USETUP] page "
+# Setup goes on without a file that is not on the CD. No file of ours is optional: list one here,
+# with its reason, if that changes.
+_SKIPPED = re.compile(r"trying to copy file '([^']+)' \(error (0x[0-9a-f]+)\), skipping it")
+_MAY_BE_SKIPPED: frozenset[str] = frozenset()
 # The pages an unattended setup stays on long enough to be seen, whatever the host's speed.
 _PAGES_SEEN = {"file-copy", "registry"}
 # Pages that by keyboard are not reached with a blank disk, or pass too fast.
@@ -168,6 +176,10 @@ _USER_LOGON = "[WINLOGON] logged on as vibeuser, shell started"
 _USER_AS_ADMIN = "[USERLOGON] started as administrator: 1"
 # What a service prints when it cannot act as its caller; an ordinary user can't be the cause.
 _IMPERSONATION_FAILED = ("ImpersonateNamedPipeClient failed", "RpcImpersonateClient failed")
+# VIBEOS_INSTALL_FAT16=1: onto an existing FAT16 partition of 2 GB, which setup keeps. Setup itself
+# formats FAT16 only below 512 MB, less than the system needs, so nothing else installs onto it.
+_FAT16 = os.environ.get("VIBEOS_INSTALL_FAT16", "0") == "1"
+
 # VIBEOS_INSTALL_RESOLUTION=3840x2160: the resolution the UEFI firmware starts in.
 _RESOLUTION = os.environ.get("VIBEOS_INSTALL_RESOLUTION", "")
 
@@ -738,6 +750,11 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
     )
     if _TARGET == "usb":
         _partition_like_a_retail_stick(disk, work)
+    if _FAT16:
+        plain = _TARGET != "usb" and _DECOY == "none" and not (_CD or _PASSWORD)
+        assert plain, "VIBEOS_INSTALL_FAT16 is alone"
+        _lay_out_fat16(disk, work)
+        _remaster(arch, work, "FormatPartition = 0")
     if _DECOY != "none":
         (work / "decoy.sha256").write_text(_arm_decoy(arch, work))
     if _PASSWORD:
@@ -784,6 +801,47 @@ def _partition_like_a_retail_stick(disk: Path, work: Path) -> None:
         check=True,
         capture_output=True,
     )
+
+
+def _lay_out_fat16(disk: Path, work: Path) -> None:
+    """An MBR disk with one FAT16 partition of just under 2 GiB from 1 MiB on, formatted."""
+    start, count = 2048, 2047 * 2048
+    volume, raw = work / "fat16.img", work / "fat16-disk.img"
+    with volume.open("wb") as file:
+        file.truncate(count * 512)
+    subprocess.run(
+        [
+            "mkfs.fat",
+            "-F",
+            "16",
+            "-s",
+            "64",
+            "-h",
+            str(start),
+            "-g",
+            "255/63",
+            "-D",
+            "0x80",
+            volume,
+        ],
+        check=True,
+        capture_output=True,
+    )
+    mbr = bytearray(512)
+    mbr[440:444] = b"VB16"  # disk signature
+    # Not active: from a disk with an active partition the CD starts the disk. Setup makes it so.
+    mbr[446:454] = bytes([0x00, 0xFE, 0xFF, 0xFF, 0x06, 0xFE, 0xFF, 0xFF])
+    mbr[454:462] = start.to_bytes(4, "little") + count.to_bytes(4, "little")
+    mbr[510:512] = b"\x55\xaa"
+    raw.write_bytes(bytes(mbr))
+    with raw.open("r+b") as file:
+        file.truncate((start + count + 2048) * 512)
+    place = ["dd", f"if={volume}", f"of={raw}", "bs=1M", "seek=1", "conv=notrunc,sparse"]
+    subprocess.run(place, check=True, capture_output=True)
+    convert = ["qemu-img", "convert", "-f", "raw", "-O", "qcow2", raw, disk]
+    subprocess.run(convert, check=True, capture_output=True)
+    volume.unlink()
+    raw.unlink()
 
 
 def _refresh_installed_files(arch: str, disk: Path, names: list[str]) -> None:
@@ -979,6 +1037,11 @@ def _boot(config: ArchConfig, work: Path) -> tuple[QemuVM, str, str | None]:
         )
 
 
+# A stage whose serial port is still empty after this long isn't slow: the disk or the CD didn't
+# start (20261227-192505-re2bDa sat out its hour behind a boot sector that hung).
+_SILENT_SECONDS = 600
+
+
 def _wait_marker(vm: QemuVM) -> str:
     """The stage's marker, or fail as soon as a fatal marker shows.
 
@@ -987,7 +1050,8 @@ def _wait_marker(vm: QemuVM) -> str:
     fatal marker end the stage within seconds.
     """
     config = vm.config
-    deadline = time.monotonic() + config.boot_timeout
+    began = time.monotonic()
+    deadline = began + config.boot_timeout
     need = getattr(config, "boots_required", 0)  # the CD stage runs usetup, not [SMSS]
     seen = ""  # markers already consumed from boots before the one that counts
     watch = getattr(config, "watch", None)
@@ -1024,7 +1088,8 @@ def _wait_marker(vm: QemuVM) -> str:
                 raise RuntimeError(
                     f"fatal marker {fatal!r} before {config.boot_marker!r}"
                 ) from None
-            if time.monotonic() >= deadline:
+            silent = not window and time.monotonic() - began >= _SILENT_SECONDS
+            if silent or time.monotonic() >= deadline:
                 # The guest is alive and silent: where every vCPU is parked is the only
                 # evidence a quiet wedge leaves, and it is only reachable before teardown.
                 phase = f"install stage timeout waiting for {config.boot_marker!r}"
@@ -1087,6 +1152,27 @@ def _staged_disk(vm: QemuVM) -> Path:
     return staging / _DISK_NAME if staging is not None else vm.config.disk  # type: ignore[attr-defined]
 
 
+def _copy_disk(source: Path, target: Path) -> None:
+    """Copies a disk in blocks. A Windows drive refuses a read with ENOMEM when memory is short
+    (even one of 4 MiB: 20261228-002206-5V2WtX), so a refused one is repeated, and smaller."""
+    size, refused = 1 << 20, 0
+    with source.open("rb", buffering=0) as disk, target.open("wb") as copy:
+        while True:
+            try:
+                block = disk.read(size)
+            except OSError as exc:
+                refused += 1
+                if exc.errno != errno.ENOMEM or refused > 30:
+                    raise
+                size = max(size // 2, 64 << 10)
+                time.sleep(1)
+                continue
+            refused = 0
+            if not block:
+                return
+            copy.write(block)
+
+
 # usetup prints every popup (usetup-rust PopupError). Unattended, a popup that waits for
 # ENTER is a hang with the reason on screen only, so it ends the stage like a bugcheck.
 _SETUP_POPUP = "[USETUP] error popup:"
@@ -1097,6 +1183,17 @@ def _fatal(serial: str) -> str | None:
         if marker in serial:
             return marker
     return None
+
+
+def _stopped_at(serial: str, name: str) -> bool:
+    """True if setup's one popup says that `name` is damaged and no page came after it."""
+    said = re.escape(f"{_SETUP_POPUP} Setup cannot copy {name}:")
+    said += r"\s+its source on the installation medium is damaged\."
+    return (
+        serial.count(_SETUP_POPUP) == 1
+        and re.search(said + rf"(?!.*{re.escape(_SETUP_PAGE)})", serial, re.DOTALL) is not None
+        and _SETUP_DONE not in serial
+    )
 
 
 def _wait_reboot(vm: QemuVM, timeout: float) -> bool:
@@ -1142,9 +1239,16 @@ def _system_volume_lba(first: bytes) -> int:
     return int.from_bytes(active[0][8:12], "little")
 
 
+def _check_skipped_files(serial: str) -> list[str]:
+    """The files text setup did not find and went on without."""
+    skipped = [(path.rsplit("\\", 1)[-1].lower(), why) for path, why in _SKIPPED.findall(serial)]
+    print(f"[install] files setup skipped: {', '.join(f'{n} ({w})' for n, w in skipped) or 'none'}")
+    wrong = [f"{name} ({why})" for name, why in skipped if name not in _MAY_BE_SKIPPED]
+    return [f"stage 1: setup skipped {', '.join(wrong)}"] if wrong else []
+
+
 def _check_copied_files(arch: str, disk: Path, work: Path) -> list[str]:
-    """Every file text setup unpacked from reactos.cab, against the cabinet, by size and hash.
-    Setup skips a file it cannot copy and still says it succeeded."""
+    """Every file text setup unpacked from reactos.cab, against the cabinet, by size and hash."""
     build = _build(arch)
     inf = build / "boot" / "bootdata" / "packages" / "reactos.inf"
     wanted = setupcab.installed_files(build / "reactos.cab", inf)
@@ -1206,6 +1310,7 @@ def _check_vbr(arch: str, disk: Path) -> None:
             f"stage 1: the system volume at LBA {start} has no FAT boot sector"
         )
         drive = vbr[36]
+    assert not _FAT16 or vbr[54:59] == b"FAT16", "stage 1: setup didn't keep the FAT16 volume"
     hidden = int.from_bytes(vbr[28:32], "little")
     assert drive in (0x80, 0xFF), (
         f"stage 1: the boot sector's BIOS drive is {drive:#04x}, not a hard disk's 0x80: "
@@ -1499,6 +1604,13 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         finally:
             vm.stop()
         pages = re.findall(r"\[USETUP\] page (\d+)", serial)
+        if _DAMAGED:
+            assert _CD, "VIBEOS_INSTALL_DAMAGED needs the damaged CD in VIBEOS_INSTALL_CD"
+            assert _stopped_at(serial, _DAMAGED), (
+                f"setup did not name {_DAMAGED} as damaged and stop: {failure}\n{serial[-6000:]}"
+            )
+            print(f"[install] setup named {_DAMAGED} as damaged and stopped")
+            return
         assert installed, (
             f"stage 1 (text setup) failed: {failure}\nfatal={_fatal(serial)} pages={pages}\n"
             f"{serial[-6000:]}"
@@ -1521,6 +1633,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         _check_intx(serial, "stage 1 (text setup)")
         problems += _check_flushes(arch, root / "setup", "stage 1 (text setup)", True)
         _check_vbr(arch, install_disk)
+        problems += _check_skipped_files(serial)
         problems += _check_copied_files(arch, install_disk, root)
         if _by_keyboard(arch):
             _answer_gui_setup(install_disk, root)
@@ -1556,12 +1669,16 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         # What the installed system wrote is evidence (its registry, its logs), and a
         # windows-host boot runs on a staged copy that goes with the VM.
         _pause(vm)
-        # In blocks: copyfile() asks for the whole disk in one sendfile(), which a Windows drive
-        # refuses with ENOMEM when memory is short.
-        with open(_staged_disk(vm), "rb") as disk, open(root / "finished.qcow2", "wb") as copy:
-            shutil.copyfileobj(disk, copy, 4 << 20)
+        _copy_disk(_staged_disk(vm), root / "finished.qcow2")
     finally:
         vm.stop()
+    # Whatever became of the boots: a broken folder is what may have ended them.
+    broken_folders = fat_folders.problems(root / "finished.qcow2")
+    if broken_folders:
+        problems.append(
+            f"stage 2: the disk's folders do not hang together, {len(broken_folders)} problems:\n"
+            + "\n".join(broken_folders[:20])
+        )
     boots = serial.count(_SMSS)
     if _IDE_NO_DMA and serial.count(_IDE_NO_DMA_MARKER) < boots:
         problems.append("stage 2: an installed boot ran without /IDENODMA")

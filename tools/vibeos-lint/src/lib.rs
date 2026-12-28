@@ -51,6 +51,11 @@ pub trait Rule: Sync {
     fn local_rust(&self) -> Option<file_local::Scanner> {
         None
     }
+    /// Whether `run` judges each Rust file by its text and path alone, so that running it on
+    /// every file by itself finds the same. The condition is `local_rust`'s.
+    fn one_rust_file(&self) -> bool {
+        false
+    }
     /// Registry-only checks also support standalone trees without sdk/lib/rust.
     fn needs_workspace_rust(&self) -> bool {
         true
@@ -141,6 +146,16 @@ impl SourceFile {
             text_cache: Arc::new(text_cache::Cache::new(text_cache::DEFAULT_BYTE_LIMIT)),
             views: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// This file as the only one of a corpus, for a rule that judges each by itself.
+    fn alone(&self, root: &Path) -> Corpus {
+        let mut file = Self::new(self.path.clone(), self.text.clone());
+        file.resolved = self.resolved.clone();
+        file.raw = self.raw.clone();
+        file.scopes = self.scopes;
+        // One rule after the other reads its tree.
+        Corpus::new(root.to_owned(), vec![file]).with_ast_cache_nodes(usize::MAX)
     }
 
     pub fn bytes(&self) -> &[u8] {
@@ -303,6 +318,8 @@ pub struct Corpus {
     crate_configs: OnceLock<BTreeMap<PathBuf, CrateCfg>>,
     normalized_paths: OnceLock<HashMap<PathBuf, usize>>,
     files_by_path: OnceLock<HashMap<PathBuf, usize>>,
+    /// Set where a run of many rules may reuse what it computes from single files.
+    pub(crate) file_facts: OnceLock<file_local::Store>,
     link_scans: Mutex<
         BTreeMap<
             (String, Vec<PathBuf>),
@@ -416,6 +433,7 @@ impl Corpus {
             crate_configs: OnceLock::new(),
             normalized_paths: OnceLock::new(),
             files_by_path: OnceLock::new(),
+            file_facts: OnceLock::new(),
             link_scans: Mutex::new(BTreeMap::new()),
         }
     }
@@ -743,7 +761,8 @@ impl Corpus {
                 }
                 let mut wanted = scopes != 0 || paths.contains_key(&path);
                 for set in sets.iter().filter(|set| {
-                    (set.tracked || !set.inputs || inputs.is_empty()) && set.accepts(&relative, false)
+                    (set.tracked || !set.inputs || inputs.is_empty())
+                        && set.accepts(&relative, false)
                 }) {
                     let names = groups.entry(path.clone()).or_default();
                     if !names.contains(&set.name) {
@@ -1078,7 +1097,11 @@ fn timed<T>(stage: &str, action: impl FnOnce() -> T) -> T {
     let started = std::time::Instant::now();
     let result = action();
     if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
-        eprintln!("TIMING\t{stage}\t{:.3}{}", started.elapsed().as_secs_f64(), memory_note());
+        eprintln!(
+            "TIMING\t{stage}\t{:.3}{}",
+            started.elapsed().as_secs_f64(),
+            memory_note()
+        );
     }
     result
 }
@@ -1166,7 +1189,9 @@ pub fn execute(
             let started = std::time::Instant::now();
             let chunks = match local.get(rule.name()) {
                 Some(rows) => rows.clone(),
-                None => rule.run(corpus).map_err(|e| format!("{}: {e}", rule.name()))?,
+                None => rule
+                    .run(corpus)
+                    .map_err(|e| format!("{}: {e}", rule.name()))?,
             };
             if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
                 eprintln!(
@@ -1213,7 +1238,11 @@ pub fn execute(
             execution_started.elapsed().as_secs_f64()
         );
     }
-    results.into_iter().collect()
+    let results: Result<Vec<_>, String> = results.into_iter().collect();
+    if results.is_ok() {
+        file_local::finished(corpus);
+    }
+    results
 }
 
 #[cfg(test)]
@@ -1221,8 +1250,16 @@ mod missing_build_dir_tests {
     #[test]
     fn every_missing_build_dir_is_named_in_one_message() {
         let m = super::missing_build_dirs(std::path::Path::new("/w"), &["amd64", "arm64"]);
-        assert!(m.starts_with("build-amd64, build-arm64 not found in /w"), "{m}");
-        assert!(m.contains("for a in amd64 arm64; do ./vibeos-cli build --arch $a --headers-only; done"), "{m}");
+        assert!(
+            m.starts_with("build-amd64, build-arm64 not found in /w"),
+            "{m}"
+        );
+        assert!(
+            m.contains(
+                "for a in amd64 arm64; do ./vibeos-cli build --arch $a --headers-only; done"
+            ),
+            "{m}"
+        );
     }
 }
 
@@ -1785,7 +1822,11 @@ mod tests {
             oracle_root::REGISTRY,
             r#"{"dll/x/flipped.c": {"rust_crate": "x-rust"}}"#,
         );
-        write(oracle, "dll/x/flipped.c", "int Flipped(void) { return 2; }\n");
+        write(
+            oracle,
+            "dll/x/flipped.c",
+            "int Flipped(void) { return 2; }\n",
+        );
         write(oracle, "dll/x/live.c", "int Live(void) { return 2; }\n");
         for args in [&["init", "-q"][..], &["add", "."]] {
             assert!(std::process::Command::new("git")
@@ -1814,7 +1855,13 @@ mod tests {
                 .map(|f| {
                     let mut groups = f.groups.clone();
                     groups.sort();
-                    (f.path.clone(), f.resolved.clone(), f.scopes, groups, f.text.clone())
+                    (
+                        f.path.clone(),
+                        f.resolved.clone(),
+                        f.scopes,
+                        groups,
+                        f.text.clone(),
+                    )
                 })
                 .collect::<Vec<_>>()
         };

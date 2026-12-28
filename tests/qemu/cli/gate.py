@@ -180,6 +180,10 @@ def _net_once(repo, root):
     return _child("net", repo, root=root)
 
 
+def _loader_fat_once(repo, root):
+    return _child("loader_fat", repo, root=root)
+
+
 def _lint_once(repo, arch, root):
     return _child("check", repo, kind="lint", arch=arch, root=root)
 

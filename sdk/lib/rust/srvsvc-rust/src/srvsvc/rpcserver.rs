@@ -9,29 +9,9 @@ pub static RUSTCONV_WSTR_EFFBBBFADB50: [u16; 13] = [
 use core::ffi::c_void;
 
 
-#[no_mangle]
-pub unsafe extern "system" fn RpcThreadRoutine(lpParameter: LPVOID) -> DWORD {
-    let mut Status: RPC_STATUS;
-
-    Status = RpcServerUseProtseqEpW(RUSTCONV_WSTR_12A6BF85117F.as_ptr() as *mut u16, 20, RUSTCONV_WSTR_EFFBBBFADB50.as_ptr() as *mut u16, core::ptr::null_mut());
-    if Status != RPC_S_OK {
-        ERR!("RpcServerUseProtseqEpW() failed (Status %lx)\n", Status);
-        return 0;
-    }
-
-    Status = RpcServerRegisterIf(srvsvc_v3_0_s_ifspec, core::ptr::null_mut(), core::ptr::null_mut());
-    if Status != RPC_S_OK {
-        ERR!("RpcServerRegisterIf() failed (Status %lx)\n", Status);
-        return 0;
-    }
-
-    Status = RpcServerListen(1, RPC_C_LISTEN_MAX_CALLS_DEFAULT, FALSE);
-    if Status != RPC_S_OK {
-        ERR!("RpcServerListen() failed (Status %lx)\n", Status);
-    }
-
-    return 0;
-}
+/// Calls to `srvsvc`, on the server that svchost's services share; see `svchost_rpc`.
+pub static RPC_SERVER: svchost_rpc::SvchostRpc =
+    svchost_rpc::SvchostRpc::new(&[0x0073u16, 0x0072, 0x0076, 0x0073, 0x0076, 0x0063, 0x0000]);
 #[export_name = "MIDL_user_allocate"]
 pub unsafe extern "system" fn midl_user_allocate(len: SIZE_T) -> *mut ::core::ffi::c_void {
     return HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY as DWORD, len) as *mut ::core::ffi::c_void;
@@ -230,6 +210,7 @@ pub unsafe extern "system" fn NetrShareCheck(
     // UNIMPLEMENTED;
     ERROR_CALL_NOT_IMPLEMENTED
 }
+
 #[no_mangle]
 pub unsafe extern "system" fn NetrServerGetInfo(
     ServerName: SRVSVC_HANDLE,
@@ -239,7 +220,6 @@ pub unsafe extern "system" fn NetrServerGetInfo(
     let mut szComputerName: [WCHAR; (MAX_COMPUTERNAME_LENGTH + 1) as _] =
         [0; (MAX_COMPUTERNAME_LENGTH + 1) as _];
     let mut dwComputerNameLength: DWORD = 0;
-    let mut dwSize: DWORD = 0;
     let mut pServerInfo: PSERVER_INFO = core::ptr::null_mut();
     let mut VersionInfo: OSVERSIONINFOW = core::mem::zeroed();
 
@@ -248,50 +228,53 @@ pub unsafe extern "system" fn NetrServerGetInfo(
         core::ptr::addr_of_mut!(szComputerName) as LPWSTR,
         core::ptr::addr_of_mut!(dwComputerNameLength),
     );
-    dwComputerNameLength = dwComputerNameLength.wrapping_add(1); /* include NULL terminator */
 
     VersionInfo.dwOSVersionInfoSize = core::mem::size_of::<OSVERSIONINFOW>() as DWORD;
     GetVersionExW(core::ptr::addr_of_mut!(VersionInfo));
 
+    /* A string has a block of its own: the RPC runtime frees it and then the structure. */
+    let copy_string = |source: *const WCHAR| -> LPWSTR {
+        let size = (wcslen(source) + 1) * core::mem::size_of::<WCHAR>();
+        let copy = midl_user_allocate(size as SIZE_T) as LPWSTR;
+        if !copy.is_null() {
+            wcscpy(copy, source);
+        }
+        copy
+    };
+
     match Level {
         100 => {
-            dwSize = (core::mem::size_of::<SERVER_INFO_100>() as usize).wrapping_add(
-                (dwComputerNameLength as usize).wrapping_mul(core::mem::size_of::<WCHAR>() as usize),
-            ) as DWORD;
-            pServerInfo = midl_user_allocate(dwSize as SIZE_T) as PSERVER_INFO;
+            pServerInfo = midl_user_allocate(core::mem::size_of::<SERVER_INFO_100>() as SIZE_T)
+                as PSERVER_INFO;
             if pServerInfo.is_null() {
                 return ERROR_NOT_ENOUGH_MEMORY as DWORD;
             }
 
             (*pServerInfo).ServerInfo100.sv100_platform_id = PLATFORM_ID_NT as DWORD;
-            (*pServerInfo).ServerInfo100.sv100_name = (pServerInfo as usize)
-                .wrapping_add(core::mem::size_of::<SERVER_INFO_100>() as usize)
-                as LPWSTR;
-            wcscpy(
-                (*pServerInfo).ServerInfo100.sv100_name as *mut WCHAR,
-                core::ptr::addr_of_mut!(szComputerName) as *mut WCHAR,
-            );
+            (*pServerInfo).ServerInfo100.sv100_name =
+                copy_string(core::ptr::addr_of!(szComputerName) as *const WCHAR);
+            if (*pServerInfo).ServerInfo100.sv100_name.is_null() {
+                midl_user_free(pServerInfo as *mut core::ffi::c_void);
+                return ERROR_NOT_ENOUGH_MEMORY as DWORD;
+            }
 
             *InfoStruct = pServerInfo as LPSERVER_INFO;
         }
 
         101 => {
-            dwSize = (core::mem::size_of::<SERVER_INFO_101>() as usize).wrapping_add(
-                (dwComputerNameLength as usize).wrapping_mul(core::mem::size_of::<WCHAR>() as usize),
-            ) as DWORD;
-            pServerInfo = midl_user_allocate(dwSize as SIZE_T) as PSERVER_INFO;
+            pServerInfo = midl_user_allocate(core::mem::size_of::<SERVER_INFO_101>() as SIZE_T)
+                as PSERVER_INFO;
             if pServerInfo.is_null() {
                 return ERROR_NOT_ENOUGH_MEMORY as DWORD;
             }
 
             (*pServerInfo).ServerInfo101.sv101_platform_id = PLATFORM_ID_NT as DWORD;
-            (*pServerInfo).ServerInfo101.sv101_name = (pServerInfo as usize)
-                .wrapping_add(core::mem::size_of::<SERVER_INFO_101>() as usize)
-                as LPWSTR;
-            wcscpy(
-                (*pServerInfo).ServerInfo101.sv101_name as *mut WCHAR,
-                core::ptr::addr_of_mut!(szComputerName) as *mut WCHAR,
-            );
+            (*pServerInfo).ServerInfo101.sv101_name =
+                copy_string(core::ptr::addr_of!(szComputerName) as *const WCHAR);
+            if (*pServerInfo).ServerInfo101.sv101_name.is_null() {
+                midl_user_free(pServerInfo as *mut core::ffi::c_void);
+                return ERROR_NOT_ENOUGH_MEMORY as DWORD;
+            }
 
             (*pServerInfo).ServerInfo101.sv101_version_major = VersionInfo.dwMajorVersion;
             (*pServerInfo).ServerInfo101.sv101_version_minor = VersionInfo.dwMinorVersion;
@@ -303,22 +286,19 @@ pub unsafe extern "system" fn NetrServerGetInfo(
         }
 
         102 => {
-            dwSize = (core::mem::size_of::<SERVER_INFO_102>() as usize).wrapping_add(
-                (dwComputerNameLength as usize).wrapping_mul(core::mem::size_of::<WCHAR>() as usize),
-            ) as DWORD;
-            pServerInfo = midl_user_allocate(dwSize as SIZE_T) as PSERVER_INFO;
+            pServerInfo = midl_user_allocate(core::mem::size_of::<SERVER_INFO_102>() as SIZE_T)
+                as PSERVER_INFO;
             if pServerInfo.is_null() {
                 return ERROR_NOT_ENOUGH_MEMORY as DWORD;
             }
 
             (*pServerInfo).ServerInfo102.sv102_platform_id = PLATFORM_ID_NT as DWORD;
-            (*pServerInfo).ServerInfo102.sv102_name = (pServerInfo as usize)
-                .wrapping_add(core::mem::size_of::<SERVER_INFO_102>() as usize)
-                as LPWSTR;
-            wcscpy(
-                (*pServerInfo).ServerInfo102.sv102_name as *mut WCHAR,
-                core::ptr::addr_of_mut!(szComputerName) as *mut WCHAR,
-            );
+            (*pServerInfo).ServerInfo102.sv102_name =
+                copy_string(core::ptr::addr_of!(szComputerName) as *const WCHAR);
+            if (*pServerInfo).ServerInfo102.sv102_name.is_null() {
+                midl_user_free(pServerInfo as *mut core::ffi::c_void);
+                return ERROR_NOT_ENOUGH_MEMORY as DWORD;
+            }
 
             (*pServerInfo).ServerInfo102.sv102_version_major = VersionInfo.dwMajorVersion;
             (*pServerInfo).ServerInfo102.sv102_version_minor = VersionInfo.dwMinorVersion;

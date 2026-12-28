@@ -1555,6 +1555,8 @@
   "entries": [
    [null, "build:boot/empty"],
    ["reactos/TEMP", "build:boot/empty"],
+   ["Program Files/Common Files", "build:boot/empty"],
+   ["Program Files (x86)/Common Files", "build:boot/empty"],
    ["ProgramData/Microsoft/Windows/Start Menu/Programs/Startup", "build:boot/empty"],
    ["Users/Public/Music", "build:boot/empty"],
    ["Users/Public/Pictures", "build:boot/empty"],

@@ -15,10 +15,11 @@ void Test_GetClipBox()
     HRGN hrgn, hrgn2;
     int ret;
 
-    /* Create a window */
-    hWnd = CreateWindowW(L"BUTTON", L"TestWindow", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-                        CW_USEDEFAULT, CW_USEDEFAULT, 100, 100,
-                        NULL, NULL, 0, 0);
+    /* The clip box is what is visible of the window. So put it in a fixed place, topmost:
+     * at the default position the Magnifier, topmost at the top of the screen, can cover it. */
+    hWnd = CreateWindowExW(WS_EX_TOPMOST, L"BUTTON", L"TestWindow", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                           100, 300, 100, 100,
+                           NULL, NULL, 0, 0);
     ok(hWnd != NULL, "CreateWindowW failed\n");
     if (hWnd == NULL)
     {

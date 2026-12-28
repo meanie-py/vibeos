@@ -17,8 +17,9 @@
 
 use ntdll_sys::nt::*;
 
-/// `RTLP_NUMBER_OF_NTUSER_WNDPROCS` below NTDDI_WIN10 (rtl_vista builds at 0x600).
-pub const RTLP_NUMBER_OF_NTUSER_WNDPROCS: usize = 23;
+/// ndk/rtlfuncs.h's value from NTDDI_WIN10 on, which is the version we report (upstream builds
+/// rtl_vista at 0x600, where it is 23).
+pub const RTLP_NUMBER_OF_NTUSER_WNDPROCS: usize = 24;
 pub const RTLP_NUMBER_OF_NTUSER_WORKERPROCS: usize = 11;
 const RTL_NUMBER_OF_NTUSER_PFNS: usize =
     2 * RTLP_NUMBER_OF_NTUSER_WNDPROCS + RTLP_NUMBER_OF_NTUSER_WORKERPROCS;
@@ -30,6 +31,8 @@ pub struct NTUSER_PFN {
     pub WorkerProcs: [PVOID; RTLP_NUMBER_OF_NTUSER_WORKERPROCS],
 }
 
+// The count spelled out in the assembly below.
+const _: () = assert!(RTL_NUMBER_OF_NTUSER_PFNS == 59);
 const _: () = assert!(
     core::mem::size_of::<NTUSER_PFN>() == RTL_NUMBER_OF_NTUSER_PFNS * core::mem::size_of::<PVOID>()
 );
@@ -134,7 +137,7 @@ pub unsafe extern "system" fn RtlRetrieveNtUserPfn(
 }
 
 // The dispatch stubs, one per slot, each 16-byte aligned, then the table of their addresses.
-// RTL_NUMBER_OF_NTUSER_PFNS = 57 is spelled out in the .irp lists (checked above).
+// RTL_NUMBER_OF_NTUSER_PFNS = 59 is spelled out in the .irp lists (checked above).
 
 #[cfg(target_arch = "x86")]
 core::arch::global_asm!(
@@ -142,9 +145,9 @@ core::arch::global_asm!(
     ".p2align 2",
     ".globl _RtlpNtUserPfns",
     "_RtlpNtUserPfns:",
-    ".fill 57, 4, 0",
+    ".fill 59, 4, 0",
     ".text",
-    ".irp i, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56",
+    ".irp i, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58",
     ".p2align 4",
     "RtlpNtUserPfnDispatch\\i:",
     "jmp dword ptr [_RtlpNtUserPfns + \\i * 4]",
@@ -153,7 +156,7 @@ core::arch::global_asm!(
     ".p2align 2",
     ".globl _NtDllUserStubs",
     "_NtDllUserStubs:",
-    ".irp i, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56",
+    ".irp i, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58",
     ".long RtlpNtUserPfnDispatch\\i",
     ".endr",
     ".text",
@@ -165,9 +168,9 @@ core::arch::global_asm!(
     ".p2align 3",
     ".globl RtlpNtUserPfns",
     "RtlpNtUserPfns:",
-    ".fill 57, 8, 0",
+    ".fill 59, 8, 0",
     ".text",
-    ".irp i, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56",
+    ".irp i, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58",
     ".p2align 4",
     "RtlpNtUserPfnDispatch\\i:",
     "jmp qword ptr [rip + RtlpNtUserPfns + \\i * 8]",
@@ -176,7 +179,7 @@ core::arch::global_asm!(
     ".p2align 3",
     ".globl NtDllUserStubs",
     "NtDllUserStubs:",
-    ".irp i, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56",
+    ".irp i, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58",
     ".quad RtlpNtUserPfnDispatch\\i",
     ".endr",
     ".text",
@@ -188,9 +191,9 @@ core::arch::global_asm!(
     ".p2align 3",
     ".globl RtlpNtUserPfns",
     "RtlpNtUserPfns:",
-    ".fill 57, 8, 0",
+    ".fill 59, 8, 0",
     ".text",
-    ".irp i, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56",
+    ".irp i, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58",
     ".p2align 4",
     "RtlpNtUserPfnDispatch\\i:",
     "adrp x16, RtlpNtUserPfns",
@@ -202,7 +205,7 @@ core::arch::global_asm!(
     ".p2align 3",
     ".globl NtDllUserStubs",
     "NtDllUserStubs:",
-    ".irp i, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56",
+    ".irp i, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58",
     ".quad RtlpNtUserPfnDispatch\\i",
     ".endr",
     ".text",

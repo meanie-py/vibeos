@@ -222,6 +222,7 @@ list(APPEND KMTEST_DRV_SOURCE
     ntos_io/IoTimer.c
     ntos_io/IoUsbStorCancel.c
     ntos_io/IoVolume.c
+    ntos_io/KsCancelQueue.c
     ntos_kd/KdSystemDebugControl.c
     ntos_ke/KeApc.c
     ntos_ke/KeDevQueue.c
@@ -301,7 +302,7 @@ elseif(ARCH STREQUAL "i386" AND KMT_MSVC_ENV)
     kmt_msvc_seh_env(kmtest_drv)
 endif()
 target_link_libraries(kmtest_drv kmtest_printf chkstk memcmp ntoskrnl_vista ${PSEH_LIB})
-add_importlibs(kmtest_drv ntoskrnl hal)
+add_importlibs(kmtest_drv ks ntoskrnl hal)
 add_dependencies(kmtest_drv bugcodes xdk)
 target_compile_definitions(kmtest_drv PRIVATE KMT_KERNEL_MODE NTDDI_VERSION=NTDDI_WS03SP1)
 #add_pch(kmtest_drv include/kmt_test.h)

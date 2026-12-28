@@ -1,0 +1,15 @@
+/* The service manager's interface as far as its method 7, by which a service reports its status. The first
+ * argument there is the status handle; a program that is no service can only send one like this. */
+typedef struct { unsigned long value[7]; } REPORT; /* SERVICE_STATUS */
+[uuid(367abb81-9844-35f1-ad32-98f038001003), version(2.0), pointer_default(unique)]
+interface svcctl8
+{
+    void m0(handle_t server);
+    void m1(handle_t server);
+    void m2(handle_t server);
+    void m3(handle_t server);
+    void m4(handle_t server);
+    void m5(handle_t server);
+    void m6(handle_t server);
+    unsigned long report_status(handle_t server, [in] unsigned long service, [in] REPORT *status);
+}

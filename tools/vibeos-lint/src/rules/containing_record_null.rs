@@ -86,6 +86,9 @@ impl Rule for ContainingRecordNull {
             })
             .collect())
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 #[cfg(test)]
 mod tests {

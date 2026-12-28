@@ -530,16 +530,9 @@ endif()
 set(GIT_DESCRIBE_STRING "FEX-Unknown")
 
 if (OVERRIDE_VERSION STREQUAL "detect")
-  find_package(Git)
-
-  if (GIT_FOUND)
-    execute_process(
-      COMMAND ${GIT_EXECUTABLE} describe --abbrev=7
-      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-      OUTPUT_VARIABLE GIT_DESCRIBE_STRING
-      ERROR_QUIET
-      OUTPUT_STRIP_TRAILING_WHITESPACE)
-  endif()
+  # VIBEOS PATCH (version): the tag this copy comes from (vendor-patches/fex.md). `git describe` names the repository
+  # around it, whose text grows with every commit; FEX's CPUID leaf takes at most 30 characters.
+  set(GIT_DESCRIBE_STRING "FEX-2607")
 else()
   set(GIT_DESCRIBE_STRING "${OVERRIDE_VERSION}")
 endif()

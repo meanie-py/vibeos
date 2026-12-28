@@ -28,6 +28,9 @@ impl Rule for LoopConstExit {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 static CONST_IF: LazyLock<Regex> = LazyLock::new(|| {

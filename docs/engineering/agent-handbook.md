@@ -46,6 +46,14 @@ progress on *anything*, and then say exactly what you need.
 don't bail at the big number. Kernel hangs and BUGCHECKs are ~1 root cause; keep going until
 found. **Don't invent time or session budgets.**
 
+**A note keeps a run's logs, a pin keeps its disk.** When you cite a run, its logs, screenshots
+and summary stay as long as the note names it. Its disk images go a day after it passed, by
+themselves. If somebody still needs the disk, say so at once:
+`./vibeos-cli pin <run> "who and why" --until YYYY-MM-DD` (its six random characters are enough).
+A failed run that a note names keeps its images, too. That clean-up makes way for gates, install
+smokes, landings and a build hold (`~/vibeos-rust-staging/handoff/BUILD-HOLD`), not for a
+measurement that sets no hold: it cannot see one.
+
 **A fact that survives a compaction has lost its evidence.** Summarization preserves the
 CLAIM and drops the provenance, so a stale line reads as current: an OOM kill nobody logged, a
 WSL death that happened two days ago, a "lane owes a HANG_TIMEOUT investigation" verdict that
@@ -222,7 +230,7 @@ listview.c once crossed the 100K price tier silently and burned ~$1 for nothing.
 Each line is a batch that actually bounced. Run these BEFORE messaging the integrator, never
 while your lane sits in its queue.
 
-- **Build and smoke ONE arch** (user rule, 2026-12-20): the arch the change targets, or i386 when
+- **Build and smoke ONE arch** (user rule, 2026-12-20): the arch the change targets, or amd64 when
   it targets none. Add `./vibeos-cli check` and `./vibeos-cli check-tooling`, then send the request.
   The integrator's batch gate builds and smokes all three arches, so a lane that does it too pays
   for the same evidence twice and holds build and boot slots other lanes need. Build several arches
@@ -405,8 +413,12 @@ wasted >$100 here.
 - **Never Ctrl-C / kill a `translate` or `submit` mid-call** to "adjust something." Kill it at
   function 35/40 and you re-pay all 35 on retry. Let it finish, *then* re-run.
 - Output streams to `tools/rustconv/.responses/<ts>-<file>/` (gitignored, in-repo, survives
-  kills/reboots). That is the **canonical copy**. Don't delete a `.responses/` dir holding
-  unintegrated work.
+  kills/reboots). That is the **canonical copy**. A bank with
+  unintegrated work stays whole: `translate` uses it as a cache and would pay again. Once
+  `rustconv bank-audit` is clean it may go, after its records are archived in
+  `~/vibeos-rust-staging/responses-records/`: `outcomes.jsonl` and every `result`, `accounting`,
+  `meta` and `manifest` JSON, plus the paths that docs or tools name. `outcomes.jsonl` alone is not
+  enough: in one bank 5,527 of 12,367 attempts were missing from it (2026-12-23).
 - **Never park paid artifacts in `/tmp`** — a reboot wipes them. In-flight translations live in
   `~/vibeos-rust-staging/`.
 - **A branch isn't done while its paid output sits unintegrated in its worktree.** Integrate it,
@@ -642,6 +654,10 @@ real incidents.
    absolute path to the *main* repo root writes to the **main** checkout. Resolve
    `$W=<worktree toplevel>` once and prefix every path with it. Verify isolation after the first
    edit: `git -C <worktree> status` shows it, `git -C <mainrepo> status` does not.
+   The same goes for cargo run by hand: leave its output where cargo puts it in your worktree
+   (`tools/<tool>/target`, `sdk/lib/rust/target`). The trim clears those when they are idle. It
+   sees neither a `--target-dir` in the session's scratch folder nor one under another name:
+   60 GiB lay in scratch folders, much of it such output (2026-12-27).
 3. **Provision `build-<arch>` with `./vibeos-cli build --arch <a>`** — it's just a fresh
    configure now. Builds run at the CANONICAL PATH (`/tmp/vibeos`, a per-build bind mount, see
    `tools/canon-run.sh`), so a build dir carries no worktree-specific paths and ccache/sccache

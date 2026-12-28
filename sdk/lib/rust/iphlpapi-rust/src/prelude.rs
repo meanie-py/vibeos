@@ -434,8 +434,8 @@ pub use crate::iphlpapi::ifenum_reactos::{
 pub use crate::iphlpapi::iphlpapi_reactos::TCPSendIoctl;
 pub use crate::iphlpapi::ipstats_reactos::{
     getArpTable, getICMPStats, getIPStats, getInterfaceStatsByName, getNthIpEntity,
-    getNumArpEntries, getNumRoutes, getRouteTable, getTCPStats, getTcpTable, getUDPStats,
-    getUdpTable, tdiGetIpAddrsForIpEntity,
+    getNumArpEntries, getTCPStats, getTcpTable, getUDPStats, getUdpTable, tdiGetIpAddrsForIpEntity,
+    with_routes,
 };
 pub use crate::iphlpapi::resinfo_reactos::{disposeResInfo, EnumNameServers, getResInfo};
 pub use crate::iphlpapi::route_reactos::{

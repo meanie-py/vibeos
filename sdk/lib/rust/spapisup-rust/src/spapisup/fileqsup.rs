@@ -64,6 +64,15 @@ pub struct _FILEQUEUEHEADER {
 pub type FILEQUEUEHEADER = _FILEQUEUEHEADER;
 pub type PFILEQUEUEHEADER = *mut _FILEQUEUEHEADER;
 
+/// The status for a cabinet call that failed. The setup programs stop when a cabinet is damaged.
+fn cabinet_error(CabStatus: ULONG) -> NTSTATUS {
+    match CabStatus {
+        CAB_STATUS_INVALID_CAB => STATUS_FILE_CORRUPT_ERROR,
+        CAB_STATUS_NOMEMORY => STATUS_NO_MEMORY,
+        _ => STATUS_UNSUCCESSFUL,
+    }
+}
+
 unsafe extern "C" fn SetupExtractFile(
     mut QueueHeader: PFILEQUEUEHEADER,
     mut CabinetFileName: PCWSTR,
@@ -130,7 +139,7 @@ unsafe extern "C" fn SetupExtractFile(
             (*QueueHeader).HasCurrentCabinet = (TRUE) as u8;
         } else {
             DPRINT!(b"Cannot open cabinet (%d)\n\0".as_ptr() as *const i8, CabStatus);
-            return STATUS_UNSUCCESSFUL;
+            return cabinet_error(CabStatus);
         }
         CabStatus = CabinetFindFirst(
             &raw mut (*QueueHeader).CabinetContext,
@@ -144,7 +153,7 @@ unsafe extern "C" fn SetupExtractFile(
             SourceFileName,
             CabinetGetCabinetName(&raw mut (*QueueHeader).CabinetContext),
         );
-        return STATUS_UNSUCCESSFUL;
+        return cabinet_error(CabStatus);
     }
     CabinetSetDestinationPath(&raw mut (*QueueHeader).CabinetContext, DestinationPathName);
     CabStatus = CabinetExtractFile(
@@ -153,7 +162,7 @@ unsafe extern "C" fn SetupExtractFile(
     );
     if CabStatus != CAB_STATUS_SUCCESS {
         DPRINT!(b"Cannot extract file %S (%d)\n\0".as_ptr() as *const i8, SourceFileName, CabStatus);
-        return STATUS_UNSUCCESSFUL;
+        return cabinet_error(CabStatus);
     }
     return STATUS_SUCCESS;
 }

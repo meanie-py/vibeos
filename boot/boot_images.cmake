@@ -191,6 +191,11 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/livecd.cmake.lst "${CMAKE_CURRENT_BINARY_
 # Create TEMP dir
 file(APPEND ${CMAKE_CURRENT_BINARY_DIR}/livecd.cmake.lst "reactos/TEMP=${CMAKE_CURRENT_BINARY_DIR}/empty\n")
 
+# Create the program directories, which syssetup can't on a read-only medium
+foreach(_program_files "Program Files" "Program Files (x86)")
+    file(APPEND ${CMAKE_CURRENT_BINARY_DIR}/livecd.cmake.lst "${_program_files}/Common Files=${CMAKE_CURRENT_BINARY_DIR}/empty\n")
+endforeach()
+
 # Create user profile directories
 file(APPEND ${CMAKE_CURRENT_BINARY_DIR}/livecd.cmake.lst "ProgramData/Microsoft/Windows/Start Menu/Programs/Startup=${CMAKE_CURRENT_BINARY_DIR}/empty\n")
 add_allusers_profile_dirs(${CMAKE_CURRENT_BINARY_DIR}/livecd.cmake.lst "Users")
@@ -229,6 +234,11 @@ endif()
 # target is created while sdk/include configures, before boot; later additions still count.
 if(TARGET guid_c_references)
     add_dependencies(livecd guid_c_references)
+endif()
+# Likewise the hard disk boot sectors: tests/qemu/test_loader_fat.py puts them on its disks.
+# Defined later (boot/freeldr); CMake resolves the names when it generates.
+if(ARCH STREQUAL "amd64")
+    add_dependencies(livecd dosmbr fat fat32)
 endif()
 
 

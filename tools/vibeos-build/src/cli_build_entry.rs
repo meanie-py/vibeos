@@ -211,9 +211,12 @@ pub const GENERATED_HEADERS: [&str; 4] = [
 /// Whether a finished build of today's sources already made what `--headers-only` would. `check`
 /// asks for headers in a tree whose first build is still running and gets the dir when that one is
 /// done; it then dropped the stamp a second after the build had written it, and the next smoke
-/// refused the new media as never built (2026-12-27).
-fn headers_are_current(build: &Path, host: &mut dyn Host) -> Result<bool> {
+/// refused the new media as never built (2026-12-27). Not when `args` ask for an option the dir
+/// is not configured with, such as `--winetests`: `args` as they were given, since `entry` adds
+/// `no_wow64_stage` to its own on amd64.
+fn headers_are_current(build: &Path, args: &Value, host: &mut dyn Host) -> Result<bool> {
     Ok(build.join(crate::provenance::STAMP_NAME).is_file()
+        && !crate::cli_build::asks_for_more(build, args)
         && GENERATED_HEADERS.iter().all(|f| build.join(f).is_file())
         && fact(host, "staleness", json!({}))?["fresh"] == true)
 }
@@ -357,7 +360,7 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     )?;
     let body = (|| -> Result<Value> {
         // Asked under the dir's lock: a build that had it until now has written its stamp.
-        if headers && headers_are_current(&build, host)? {
+        if headers && headers_are_current(&build, &a["args"], host)? {
             host.call("set_run", json!({"extra":{"partial":"headers-only"}}))?;
             let why = "nothing to do: this dir's last build is of today's sources; its stamp stays";
             stage(host, "headers-only", "ok", why, json!([]))?;
@@ -778,16 +781,23 @@ mod tests {
     #[test]
     fn a_headers_build_that_waited_for_a_whole_one_leaves_its_stamp() {
         let t = tempfile::tempdir().unwrap();
-        let run = |name: &str, lacks: &'static str, fresh: bool| {
-            let build = t.path().join(name);
+        let run_on = |arch: &str, name: &str, lacks: &'static str, fresh: bool, cache: &str, args: Value| {
+            let build = t.path().join(format!("{name}-{arch}"));
             fs::create_dir(&build).unwrap();
+            fs::write(build.join("CMakeCache.txt"), cache).unwrap();
             let mut h = WaitedFor { build: build.clone(), lacks, fresh, ops: Vec::new() };
-            let args = json!({"headers_only": true});
-            let rc = entry(t.path(), &json!({"arch": "arm64", "args": args, "build": build}), &mut h).unwrap();
+            let rc = entry(t.path(), &json!({"arch": arch, "args": args, "build": build}), &mut h).unwrap();
             assert_eq!(rc, 0);
             let stamped = build.join(crate::provenance::STAMP_NAME).is_file();
             (stamped, h.ops.iter().any(|o| o == "build_locked"), h.ops)
         };
+        let run_with = |name: &str, lacks: &'static str, fresh: bool, cache: &str, args: Value| {
+            let amd64 = run_on("amd64", name, lacks, fresh, cache, args.clone());
+            let arm64 = run_on("arm64", name, lacks, fresh, cache, args);
+            assert_eq!((amd64.0, amd64.1), (arm64.0, arm64.1), "{name}: {:?}", amd64.2);
+            arm64
+        };
+        let run = |name: &str, lacks: &'static str, fresh: bool| run_with(name, lacks, fresh, "", json!({"headers_only": true}));
         let (stamped, built, ops) = run("finished", "", true);
         assert!(stamped && !built, "{ops:?}");
         assert!(ops.iter().any(|o| o == "finalize") && ops.iter().any(|o| o == "build_resources_close"), "{ops:?}");
@@ -795,6 +805,24 @@ mod tests {
         for (name, lacks, fresh) in [("edited", "", false), ("deleted", GENERATED_HEADERS[3], true)] {
             let (stamped, built, ops) = run(name, lacks, fresh);
             assert!(!stamped && built, "{name}: {ops:?}");
+        }
+        // An option the dir does not have is configured; one it has, asked for or not, is no reason to.
+        let off = "ENABLE_ROSTESTS:BOOL=OFF\nENABLE_ROSTESTS_APITESTS:BOOL=OFF\nROSTESTS_WINETESTS:STRING=\n";
+        let on = "ENABLE_ROSTESTS:BOOL=ON\nENABLE_ROSTESTS_APITESTS:BOOL=ON\nROSTESTS_WINETESTS:STRING=advpack\n";
+        for (i, (option, value)) in
+            [("rostests", json!(true)), ("apitests", json!(true)), ("winetests", json!("advpack"))].into_iter().enumerate()
+        {
+            let args = json!({"headers_only": true, option: value});
+            let (stamped, built, ops) = run_with(&format!("off{i}"), "", true, off, args.clone());
+            assert!(!stamped && built, "{option}: {ops:?}");
+            let (stamped, built, ops) = run_with(&format!("on{i}"), "", true, on, args);
+            assert!(stamped && !built, "{option}: {ops:?}");
+        }
+        for (i, (option, cache, builds)) in
+            [("", on, false), ("reconcile_sticky", on, true), ("reconcile_sticky", off, false)].into_iter().enumerate()
+        {
+            let (stamped, built, ops) = run_with(&format!("other{i}"), "", true, cache, json!({"headers_only": true, option: true}));
+            assert_eq!((stamped, built), (!builds, builds), "{option} {i}: {ops:?}");
         }
     }
 }

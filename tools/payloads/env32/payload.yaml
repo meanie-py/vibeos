@@ -1,0 +1,28 @@
+# env32: the program folders and the processor that a 64-bit and a 32-bit program see (variables,
+# registry, shell folders), line by line against Windows 11.
+#   tools/payloads/env32/build.sh
+#   VIBEOS_PAYLOAD=env32 ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload env32
+# On Windows: winref run a folder with both programs and a run.cmd that starts env64.exe.
+name: env32
+description: "WoW64: Program Files (x86) and the processor variables, as a 64-bit and a 32-bit program see them"
+arches: [amd64]
+
+build_hint: "tools/payloads/env32/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/env32/env64.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/env32.exe
+  - src: tools/payloads/env32/env64.exe
+    root: image
+    dest: env32/env64.exe
+  - src: tools/payloads/env32/env32.exe
+    build_arch: i386
+    root: image
+    dest: env32/env32.exe
+
+test:
+  launch_marker: "[ENV32] done"
+  pass_marker: "[ENV32] done PASS"
+  launch_drain_secs: 120

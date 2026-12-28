@@ -71,7 +71,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 |---|---|---|---|---|
 | `acpi_apitest` | `Bus_PDO_EvalMethod` | 9 | 335 |  |
 | `advapi32_apitest` | `RegOpenKeyExW` | 1 | 5 |  |
-| `advapi32_apitest` | `StringSecurityDescriptor` | 1 | 14 |  |
+| `advapi32_apitest` | `StringSecurityDescriptor` | 1 | 14 | fixed 2026-12-27: the test has 209 checks now, and all pass (`20261227-095205-Lyo4EH`) |
 | `advpack_apitest` | (whole suite) | 28 | 610 |  |
 | `apphelp_apitest` | `db` | 1 | 908 | runs more checks since the writable folder (1 of 910 fail; before, 0 of 0) |
 | `apphelp_apitest` | `layerapi` | 33 | 637 | runs more checks since the writable folder (33 of 676 fail; before, 23 of 66) |
@@ -114,7 +114,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `iphlpapi_apitest` | `GetExtendedUdpTable` | 4 | 8 |  |
 | `iphlpapi_apitest` | `GetOwnerModuleFromTcpEntry` | 1 | 7 |  |
 | `iphlpapi_apitest` | `GetOwnerModuleFromUdpEntry` | 1 | 7 |  |
-| `kernel32_apitest` | `EnumSystemCodePages` | 18 | 866 |  |
+| `kernel32_apitest` | `EnumSystemCodePages` | 18 | 866 | fixed 2026-12-28: 789 checks, and all pass (`20261228-030300-sjZOjY`) |
 | `kernel32_apitest` | `FindFiles` | 10 | 367 |  |
 | `kernel32_apitest` | `GetComputerNameEx` | 10 | 365 |  |
 | `kernel32_apitest` | `PrivMoveFileIdentityW` | 1 | 21 | runs more checks since the writable folder (1 of 21 fail; before, 0 of 0) |

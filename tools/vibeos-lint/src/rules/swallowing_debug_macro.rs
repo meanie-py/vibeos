@@ -28,6 +28,9 @@ impl Rule for SwallowingDebugMacro {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 /// The printf-style debug family, plus `UNREFERENCED_PARAMETER` (its whole job is to use
 /// its argument). Asserts and `UNIMPLEMENTED` are deliberately not here.

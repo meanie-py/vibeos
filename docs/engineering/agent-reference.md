@@ -217,7 +217,9 @@ bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ di
   the build dir already exists (unless another stable rustc made all of it: then the seed
   removes that output for every arch, i386 has to be seeded first), there's no snapshot, the snapshot's commit isn't behind
   HEAD, the toolchain differs, or store archives it needs were collected; then build
-  normally. amd64 and arm64 have no published snapshot yet, so build those normally.
+  normally. amd64 and arm64 have published snapshots too, since 2026-12-27.
+  In a tree seeded from a snapshot that is older than the ladder's build record (batch 539), the
+  ladder programs are rebuilt once; that is expected.
 - **After merging master, build warm** (plain `build --arch X`). Don't delete a build dir
   to re-seed it.
 - **Each cell's cargo sees only its own crates.** `tools/build-infra small-workspace -- cargo …`
@@ -310,7 +312,7 @@ now hard-gated by `scan_nightly_surface` (`vibeos-cli check`), so you'll get a l
 rather than a surprise.
 
 No OS build uses nightly: i386 user mode builds the **builtin** `i686-pc-windows-gnu` with its
-default SSE2, and the same lint refuses a `-sse` target feature.
+default SSE2, and the same lint refuses a `-sse` target feature and `build-std`.
 Every arch builds a **builtin triple** with rustup's precompiled std.
 
 If you think you need a nightly feature, you almost certainly don't:

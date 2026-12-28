@@ -110,9 +110,12 @@ pub fn cache_bools(path: &Path) -> BTreeMap<String, bool> {
 /// (ke/amd64/thrdini.rs; the appstorm32 launcher hang, 7 of 24 boots at -smp 2). amd64
 /// only: that descriptor is amd64's, and arm64 base media stages no syswow64, so there the
 /// probe dies loading syswow64\ntdll.dll (conformance 20261219-125941-UF7YhS).
+/// viewprot compares protection changes on page-file section views with Windows 11's answers. amd64
+/// doesn't run it yet, see the roadmap entry about user pages on amd64.
 pub fn cobooted(arch: &str) -> &'static [&'static str] {
     match arch {
         "amd64" => &["tebswitch32"],
+        "arm64" => &["viewprot"],
         _ => &[],
     }
 }
@@ -127,7 +130,7 @@ pub fn media_payload_gap(build: &Path, arch: &str, require_cobooted: bool) -> Op
     let stamp = build.join("payload-selection.json");
     let want = conformance_payloads(arch);
     let fix =
-        format!("drop --no-build (conformance builds with VIBEOS_PAYLOAD={want}) or build with it");
+        format!("run `VIBEOS_PAYLOAD={want} ./vibeos-cli build --arch {arch} --kmtests`, or drop --no-build and conformance builds it");
     let raw = match fs::read(&stamp) {
         Ok(x) => x,
         Err(_) => {
@@ -159,8 +162,14 @@ pub fn media_payload_gap(build: &Path, arch: &str, require_cobooted: bool) -> Op
         } else {
             format!("'kmtest' or '{want}'")
         };
+        let missing: Vec<&str> = full.iter().copied().filter(|p| !have.contains(p)).collect();
+        let missing = if require_cobooted && !missing.is_empty() {
+            format!(" (missing: {})", missing.join(", "))
+        } else {
+            String::new()
+        };
         return Some(format!(
-            "this media was built with payloads {names}, not {accepted}; {fix}"
+            "this media was built with payloads {names}, not {accepted}{missing}; {fix}"
         ));
     }
     let c = cache_bools(&build.join("CMakeCache.txt"));
@@ -213,6 +222,7 @@ pub fn probe_verdicts(build: &Path, serial: &str) -> Vec<(String, String)> {
     for name in media {
         let tag = match name.as_str() {
             "tebswitch32" => "[TEBSWITCH] ",
+            "viewprot" => "[VIEWPROT] ",
             _ => continue,
         };
         let line = |what: &str| {
@@ -1126,16 +1136,32 @@ mod tests {
             media_payload_gap(d.path(), arch, gate)
         };
         assert_eq!(conformance_payloads("amd64"), "kmtest,tebswitch32");
-        assert_eq!(conformance_payloads("arm64"), "kmtest");
+        assert_eq!(conformance_payloads("arm64"), "kmtest,viewprot");
+        assert_eq!(conformance_payloads("i386"), "kmtest");
         assert!(with(r#"["kmtest","tebswitch32"]"#, "amd64", true).is_none());
         assert!(with(r#"["tebswitch32","kmtest"]"#, "amd64", true).is_none());
-        assert!(with(r#"["kmtest"]"#, "arm64", true).is_none());
+        assert!(with(r#"["kmtest","viewprot"]"#, "arm64", true).is_none());
+        let gap = with(r#"["kmtest"]"#, "arm64", true).unwrap();
+        assert!(gap.contains("(missing: viewprot)"), "{gap}");
+        assert!(
+            gap.contains(
+                "VIBEOS_PAYLOAD=kmtest,viewprot ./vibeos-cli build --arch arm64 --kmtests"
+            ),
+            "{gap}"
+        );
+        assert!(with(r#"["kmtest"]"#, "i386", true).is_none());
+        assert!(with(r#"["kmtest","tebswitch32","viewprot"]"#, "amd64", true).is_some());
         assert!(with(r#"["kmtest","tebswitch32"]"#, "arm64", false).is_some());
         // A bare kmtest image is fine by hand, but the gate must carry the guard.
         assert!(with(r#"["kmtest"]"#, "amd64", false).is_none());
         assert!(with(r#"["kmtest"]"#, "amd64", true).is_some());
         // Never a superset.
-        assert!(with(r#"["kmtest","tebswitch32","doom"]"#, "amd64", false).is_some());
+        assert!(with(
+            r#"["kmtest","tebswitch32","viewprot","doom"]"#,
+            "amd64",
+            false
+        )
+        .is_some());
         assert!(with(r#"["kmtest","doom"]"#, "amd64", false).is_some());
     }
     #[test]
@@ -1180,6 +1206,19 @@ mod tests {
         assert!(one("[TEBSWITCH] done FAIL checks=3 first=worker 1\n").starts_with("PROBE_FAIL"));
         assert!(one("[TEBSWITCH] start workers=8\n[KMTEST-SWEEP] done\n").starts_with("PROBE_HUNG"));
         assert!(one("*** BUGCHECK: 0x1E\n").starts_with("PROBE_NEVER_RAN"));
+        fs::write(
+            d.path().join("payload-selection.json"),
+            r#"{"payloads":["kmtest","viewprot"]}"#,
+        )
+        .unwrap();
+        assert!(verdict("[VIEWPROT] start\n[VIEWPROT] done PASS rows=342\n")
+            .remove(0)
+            .1
+            .starts_with("PASS"));
+        assert!(verdict("[VIEWPROT] start\n[VIEWPROT] done FAIL rows=342\n")
+            .remove(0)
+            .1
+            .starts_with("PROBE_FAIL"));
     }
     #[test]
     fn missing_freshness_evidence_fails_loud() {
@@ -1403,7 +1442,7 @@ mod controller_fixture_tests {
         }
     }
     fn serial(name: &str, pass: u64, fail: u64) -> String {
-        format!("[TEBSWITCH] start\n[KMTEST-SWEEP] launch {name}\n[KMTEST:END {name} pass={pass} fail={fail} skip=0]\n[TEBSWITCH] done PASS checks=1\n[KMTEST-SWEEP] exit {name} code=0\n[KMTEST-SWEEP] done total=1\n")
+        format!("[TEBSWITCH] start\n[KMTEST-SWEEP] launch {name}\n[KMTEST:END {name} pass={pass} fail={fail} skip=0]\n[TEBSWITCH] done PASS checks=1\n[VIEWPROT] start\n[VIEWPROT] done PASS rows=1\n[KMTEST-SWEEP] exit {name} code=0\n[KMTEST-SWEEP] done total=1\n")
     }
     #[test]
     fn build_asks_for_corpus_and_failed_first_build_never_sweeps() {
@@ -1419,7 +1458,10 @@ mod controller_fixture_tests {
         let args = f.host.commands[0]["argv"].as_array().unwrap();
         assert!(args.contains(&json!("--kmtests")));
         assert!(!args.contains(&json!("--up-kernel")));
-        assert_eq!(f.host.commands[0]["env"]["VIBEOS_PAYLOAD"], "kmtest");
+        assert_eq!(
+            f.host.commands[0]["env"]["VIBEOS_PAYLOAD"],
+            json!(conformance_payloads("arm64"))
+        );
         assert!(f.host.ledgers.is_empty());
     }
     #[test]
