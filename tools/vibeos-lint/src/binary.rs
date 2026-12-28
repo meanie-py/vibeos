@@ -307,7 +307,7 @@ fn env_f64(name: &str, default: f64) -> f64 {
 /// leaves its old ones behind. One slice of them an hour, for the whole host: the directories
 /// hold a million files, and a process that noted one new digest used to look at each of them,
 /// 20 to 60 s after every build (2026-12-26).
-fn sweep_findings(dir: &Path) {
+fn sweep_small(dir: &Path, slices: u64, gib: f64) {
     let now = std::time::SystemTime::now();
     if !sweep_is_due(dir) {
         return;
@@ -315,32 +315,59 @@ fn sweep_findings(dir: &Path) {
     let max_age =
         Duration::from_secs_f64(env_f64("VIBEOS_BINARY_CACHE_DAYS", CACHE_DAYS) * 86400.0);
     let hour = now.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() / 3600;
-    sweep_slice(dir, now, max_age, hour % SWEEP_SLICES);
+    sweep_slice(dir, now, max_age, (gib * f64::from(1 << 30)) as u64, slices, hour % slices);
 }
 /// All slices take 64 hours, which is little beside `CACHE_DAYS`.
 const SWEEP_SLICES: u64 = 64;
+/// Findings have a size limit too, as each version of a module has its own: about 56,000 versions
+/// a day, some 1.4 GiB (estimate, 2026-12-28). The limit binds a slice when its turn comes, hence
+/// about once a day; 25 and not 24, or a slice would always come at the same hour of the day.
+const FINDINGS_SLICES: u64 = 25;
+/// `VIBEOS_BINARY_FINDINGS_GIB`, in space on disk: most records are far smaller than a block.
+const FINDINGS_GIB: f64 = 4.0;
 
 /// The names are hashes, so their first byte divides them evenly. Whatever has another name (a
 /// dead writer's `.tmp`) is in every slice.
-fn sweep_slice(dir: &Path, now: std::time::SystemTime, max_age: Duration, slice: u64) {
+/// Goes: what is unused for `max_age`, then the oldest until the slice fits its share of `cap`.
+fn sweep_slice(
+    dir: &Path,
+    now: std::time::SystemTime,
+    max_age: Duration,
+    cap: u64,
+    slices: u64,
+    slice: u64,
+) {
+    use std::os::unix::fs::MetadataExt;
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
+    let mut kept = Vec::new();
     for e in entries.flatten() {
         let name = e.file_name();
         let name = name.to_string_lossy();
         let first = name.get(..2).and_then(|n| u64::from_str_radix(n, 16).ok());
-        if name == ".swept" || first.is_some_and(|n| n % SWEEP_SLICES != slice) {
+        if name == ".swept" || first.is_some_and(|n| n % slices != slice) {
             continue;
         }
-        let old = e
-            .metadata()
-            .and_then(|m| m.modified())
-            .map(|m| now.duration_since(m).unwrap_or_default() > max_age)
-            .unwrap_or(false);
-        if old {
+        let Ok(m) = e.metadata() else { continue };
+        let modified = m.modified().unwrap_or(now);
+        if now.duration_since(modified).unwrap_or_default() > max_age {
             let _ = fs::remove_file(e.path());
+        } else if first.is_some() {
+            kept.push((modified, m.blocks() * 512, e.path()));
         }
+    }
+    let share = (0..256).filter(|n| n % slices == slice).count() as u64;
+    let cap = cap / 256 * share;
+    let mut total: u64 = kept.iter().map(|k| k.1).sum();
+    kept.sort();
+    for (_, size, path) in kept {
+        if total <= cap {
+            break;
+        }
+        // A reader that misses it computes it again.
+        let _ = fs::remove_file(path);
+        total -= size;
     }
 }
 
@@ -546,7 +573,7 @@ impl BinaryContext {
             let dir = path.parent().unwrap();
             if fs::create_dir_all(dir).is_ok() {
                 static SWEPT: std::sync::Once = std::sync::Once::new();
-                SWEPT.call_once(|| sweep_findings(dir));
+                SWEPT.call_once(|| sweep_small(dir, SWEEP_SLICES, f64::MAX));
                 let tmp = dir.join(format!(
                     ".{}.{}.{:?}.tmp",
                     path.file_stem().unwrap().to_string_lossy(),
@@ -716,7 +743,9 @@ impl BinaryContext {
         };
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         static SWEPT: std::sync::Once = std::sync::Once::new();
-        SWEPT.call_once(|| sweep_findings(&dir));
+        SWEPT.call_once(|| {
+            sweep_small(&dir, FINDINGS_SLICES, env_f64("VIBEOS_BINARY_FINDINGS_GIB", FINDINGS_GIB))
+        });
         let tmp = dir.join(format!(
             ".{name}.{}.{:?}.tmp",
             std::process::id(),
@@ -1346,6 +1375,14 @@ mod tests {
         image(&b, "other");
         assert!(scan(&ctx_b, &args_b)[1].as_str().unwrap().ends_with("other"));
         assert_eq!(runs.get(), 2, "different bytes miss");
+        assert_eq!(scan(&ctx_a, &args_a)[0], args_a[0]);
+        assert_eq!(runs.get(), 2, "B's other version left A's result alone");
+        image(&b, "samf");
+        assert!(scan(&ctx_b, &args_b)[1].as_str().unwrap().ends_with("samf"));
+        assert_eq!(runs.get(), 3, "one byte is another version");
+        image(&b, "same");
+        assert!(scan(&ctx_b, &args_b)[1].as_str().unwrap().ends_with("same"));
+        assert_eq!(runs.get(), 3, "and A's serves B again");
         // Text that already holds the token is computed and returned, but never stored.
         let odd = image(&b, ROOT_TOKEN);
         let before = fs::read_dir(&ctx_a.facts).unwrap().count();
@@ -1591,20 +1628,53 @@ mod tests {
         }
         put(".00.1.tmp", day * 30);
         let left = || fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect::<Vec<_>>();
-        sweep_slice(&dir, now, day * 7, 5);
+        sweep_slice(&dir, now, day * 7, u64::MAX, SWEEP_SLICES, 5);
         let old: Vec<String> = left().into_iter().filter(|n| n.contains("old")).collect();
         assert_eq!(old.len(), 252, "one slice: 05, 45, 85 and c5");
         assert!(!old.contains(&"45old.json".to_string()) && !left().contains(&".00.1.tmp".to_string()));
-        (0..SWEEP_SLICES).for_each(|slice| sweep_slice(&dir, now, day * 7, slice));
+        (0..SWEEP_SLICES).for_each(|slice| sweep_slice(&dir, now, day * 7, u64::MAX, SWEEP_SLICES, slice));
         assert!(left().iter().all(|n| n.contains("new")) && left().len() == 256, "{:?}", left());
 
         // The next one within the hour does nothing.
         assert!(sweep_is_due(&dir));
         assert!(!sweep_is_due(&dir));
         File::options().write(true).open(dir.join(".swept")).unwrap().set_modified(now - Duration::from_secs(3700)).unwrap();
-        sweep_slice(&dir, now, day * 0, 0);
+        sweep_slice(&dir, now, day * 0, u64::MAX, SWEEP_SLICES, 0);
         assert!(left().contains(&".swept".to_string()), "a sweep spares its own stamp");
         assert!(sweep_is_due(&dir));
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn findings_over_their_size_limit_go_oldest_first() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = std::env::temp_dir().join(format!("vibeos-findings-cap-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let now = std::time::SystemTime::now();
+        // Two for each first byte, an older and a newer one.
+        for n in 0..=255 {
+            for (name, hours) in [("old", 5), ("new", 1)] {
+                let p = dir.join(format!("{n:02x}{name}.json"));
+                fs::write(&p, "x").unwrap();
+                let at = now - Duration::from_secs(3600 * hours);
+                File::options().write(true).open(&p).unwrap().set_modified(at).unwrap();
+            }
+        }
+        let block = fs::metadata(dir.join("00old.json")).unwrap().blocks() * 512;
+        assert!(block > 1, "the limit counts what a record takes on disk");
+        let left = |name: &str| {
+            let names = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name());
+            names.filter(|n| n.to_string_lossy().ends_with(&format!("{name}.json"))).count()
+        };
+        let sweep = |cap| {
+            for slice in 0..FINDINGS_SLICES {
+                sweep_slice(&dir, now, Duration::from_secs(86400), cap, FINDINGS_SLICES, slice);
+            }
+        };
+        sweep(block * 512);
+        assert_eq!((left("old"), left("new")), (256, 256), "they just fit");
+        sweep(block * 256);
+        assert_eq!((left("old"), left("new")), (0, 256));
         let _ = fs::remove_dir_all(&dir);
     }
     #[test]
