@@ -479,7 +479,13 @@ impl CInputProcessorProfiles {
     
         if (error) as u32 != ERROR_SUCCESS /* Try Default */
         {
-            error = RegOpenKeyExW(HKEY_LOCAL_MACHINE, fullkey.as_ptr(), 0, KEY_READ | KEY_WRITE, core::ptr::addr_of_mut!(key));
+            error = RegOpenKeyExW(
+                HKEY_LOCAL_MACHINE,
+                fullkey.as_ptr(),
+                0,
+                KEY_READ,
+                core::ptr::addr_of_mut!(key),
+            );
             if (error) as u32 == ERROR_SUCCESS
             {
                 let mut count: DWORD = core::mem::size_of::<DWORD>() as DWORD;
@@ -597,9 +603,15 @@ impl CProfilesEnumGuid {
             return E_OUTOFMEMORY;
         }
     
-        if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, szwSystemTIPKey.as_ptr(), 0, core::ptr::null_mut(), 0,
-                            KEY_READ | KEY_WRITE, core::ptr::null_mut(), core::ptr::addr_of_mut!((*This).m_key), core::ptr::null_mut())) as u32 != ERROR_SUCCESS
-        {
+        // Only read here, which an ordinary user may; without the key the list is empty.
+        let error = RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            szwSystemTIPKey.as_ptr(),
+            0,
+            KEY_READ,
+            core::ptr::addr_of_mut!((*This).m_key),
+        ) as u32;
+        if error != ERROR_SUCCESS && error != ERROR_FILE_NOT_FOUND {
             CProfilesEnumGuid__delete(This);
             return E_FAIL;
         }
@@ -733,8 +745,15 @@ impl CEnumTfLanguageProfiles {
             return hr;
         }
     
-        if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, szwSystemTIPKey.as_ptr(), 0, core::ptr::null_mut(), 0,
-                            KEY_READ | KEY_WRITE, core::ptr::null_mut(), core::ptr::addr_of_mut!((*This).m_tipkey), core::ptr::null_mut())) as u32 != ERROR_SUCCESS {
+        // Only read here, which an ordinary user may; without the key the list is empty.
+        let error = RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            szwSystemTIPKey.as_ptr(),
+            0,
+            KEY_READ,
+            core::ptr::addr_of_mut!((*This).m_tipkey),
+        ) as u32;
+        if error != ERROR_SUCCESS && error != ERROR_FILE_NOT_FOUND {
             CEnumTfLanguageProfiles__delete(This);
             return E_FAIL;
         }
@@ -790,7 +809,13 @@ impl CEnumTfLanguageProfiles {
         if !(*this_).m_langkey.is_null() {
             let mut fullkey: [WCHAR; 168] = core::mem::zeroed();
             StringCchPrintfW!(fullkey.as_mut_ptr(), _countof!(fullkey), CPP_COM_WSTR_508BF086E991.as_ptr(), (*this_).m_szwCurrentClsid.as_ptr(), CPP_COM_WSTR_98598801D8CA.as_ptr(), (*this_).m_langid as core::ffi::c_uint);
-            RegOpenKeyExW((*new_This).m_tipkey, fullkey.as_ptr(), 0, KEY_READ | KEY_WRITE, core::ptr::addr_of_mut!((*new_This).m_langkey));
+            RegOpenKeyExW(
+                (*new_This).m_tipkey,
+                fullkey.as_ptr(),
+                0,
+                KEY_READ,
+                core::ptr::addr_of_mut!((*new_This).m_langkey),
+            );
             (*new_This).m_lang_index = (*this_).m_lang_index;
         }
     
@@ -885,7 +910,13 @@ impl CEnumTfLanguageProfiles {
         {
             StringCchPrintfW!(fullkey.as_mut_ptr(), _countof!(fullkey) as usize, CPP_COM_WSTR_508BF086E991.as_ptr(), (*this_).m_szwCurrentClsid.as_ptr(),
                              CPP_COM_WSTR_98598801D8CA.as_ptr(), (*this_).m_langid as i32);
-            error = RegOpenKeyExW((*this_).m_tipkey, fullkey.as_ptr(), 0, KEY_READ | KEY_WRITE, core::ptr::addr_of_mut!((*this_).m_langkey));
+            error = RegOpenKeyExW(
+                (*this_).m_tipkey,
+                fullkey.as_ptr(),
+                0,
+                KEY_READ,
+                core::ptr::addr_of_mut!((*this_).m_langkey),
+            );
             if (error) as u32 != ERROR_SUCCESS
             {
                 (*this_).m_langkey = core::ptr::null_mut();

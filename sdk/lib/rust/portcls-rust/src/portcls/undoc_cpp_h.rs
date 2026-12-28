@@ -1096,6 +1096,11 @@ pub unsafe extern "system" fn PcCreateSubdeviceDescriptor(
     }
 
     // cleanup:
+    // Status holds the result of the last property added: a success here means that an
+    // allocation after it failed.
+    if NT_SUCCESS!(Status) {
+        Status = STATUS_INSUFFICIENT_RESOURCES;
+    }
     if !Descriptor.is_null() {
         if !(*Descriptor).Interfaces.is_null() {
             FreeItem(((*Descriptor).Interfaces).cast(), TAG_PORTCLASS);

@@ -14,10 +14,21 @@
 //! which costs a spurious relink, never a wrong one. Every file is written only when its
 //! bytes change, so Ninja's restat stops at the shards that did not.
 //!
+//! `<dir>/by-target/<T>.json` holds the same entries for `T` alone. Ninja cannot watch it: the
+//! edge would have to name its outputs before CMake knows every target. It is what the cell
+//! cache keys on (`without_covered_shards`): two trees that build different test programs
+//! share a bucket with different neighbours, and sfc, wing32 and ten more missed in every
+//! tree that built the kernel or API tests, though their own commands were the same
+//! (2026-12-27).
+//!
 //! reactos-link's `ccdb_for_target` is the reader and carries its own copy of
 //! `shard_name`: the test vectors below are shared with it and must stay equal.
 use crate::{Error, Result};
-use std::{fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
 /// Buckets per database. ~600 targets in 4096 buckets: a cell reading two targets
 /// shares a shard with some changed target about once per 200 changed targets.
@@ -131,6 +142,48 @@ fn targets_in(value: &str, into: &mut Vec<String>) {
     }
 }
 
+/// The folder of the files that hold one target each, inside the shards' own.
+pub const BY_TARGET: &str = "by-target";
+
+/// `inputs` without the shards whose targets are named themselves. reactos-link's
+/// `source_for` declares a shard that has entries only together with its target's own file, so
+/// a shard with such a file beside it adds only its neighbours. A shard without one stays: it
+/// was empty when a target without entries was looked up in it.
+pub fn without_covered_shards(inputs: Vec<String>) -> Vec<String> {
+    let covered: BTreeSet<String> = inputs
+        .iter()
+        .filter_map(|p| {
+            let (dir, file) = p.rsplit_once(&format!("/{BY_TARGET}/"))?;
+            dir.ends_with("/reactos-link-ccdb").then_some(())?;
+            Some(format!("{dir}/{}.json", shard_name(file.strip_suffix(".json")?, SHARD_COUNT)))
+        })
+        .collect();
+    inputs.into_iter().filter(|p| !covered.contains(p)).collect()
+}
+
+fn array(entries: &[&str]) -> String {
+    if entries.is_empty() {
+        "[]\n".to_string()
+    } else {
+        format!("[\n{}\n]\n", entries.join(",\n"))
+    }
+}
+
+/// The contents of each target's own file.
+fn by_target(text: &str) -> Result<BTreeMap<String, String>> {
+    let mut found: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for (raw, strings) in objects(text)? {
+        let mut targets = Vec::new();
+        for s in &strings {
+            targets_in(s, &mut targets);
+        }
+        for t in targets {
+            found.entry(t).or_default().push(raw);
+        }
+    }
+    Ok(found.into_iter().map(|(t, entries)| (t, array(&entries))).collect())
+}
+
 /// Shard file contents, indexed by bucket: a JSON array of the raw entries.
 pub fn shard(text: &str, count: u64) -> Result<Vec<String>> {
     let mut buckets: Vec<Vec<&str>> = vec![Vec::new(); count as usize];
@@ -148,16 +201,7 @@ pub fn shard(text: &str, count: u64) -> Result<Vec<String>> {
             }
         }
     }
-    Ok(buckets
-        .into_iter()
-        .map(|entries| {
-            if entries.is_empty() {
-                "[]\n".to_string()
-            } else {
-                format!("[\n{}\n]\n", entries.join(",\n"))
-            }
-        })
-        .collect())
+    Ok(buckets.iter().map(|entries| array(entries)).collect())
 }
 
 pub(crate) fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<bool> {
@@ -183,6 +227,21 @@ pub fn refresh(source: &Path, snapshot: &Path, dir: &Path) -> Result<usize> {
     for (n, body) in shards.iter().enumerate() {
         let name = format!("{n:03x}.json");
         changed += usize::from(write_if_changed(&dir.join(name), body.as_bytes())?);
+    }
+    let own = dir.join(BY_TARGET);
+    let targets = by_target(&text)?;
+    fs::create_dir_all(&own)?;
+    for (target, body) in &targets {
+        changed += usize::from(write_if_changed(&own.join(format!("{target}.json")), body.as_bytes())?);
+    }
+    // A target that is gone must not answer for one that comes back with other commands.
+    for e in fs::read_dir(&own)? {
+        let name = e?.file_name();
+        let kept = name.to_str().and_then(|n| n.strip_suffix(".json")).is_some_and(|t| targets.contains_key(t));
+        if !kept {
+            fs::remove_file(own.join(&name))?;
+            changed += 1;
+        }
     }
     changed += usize::from(write_if_changed(&dir.join("count"), format!("{SHARD_COUNT}\n").as_bytes())?);
     // Last: a reader trusts the shards only while this equals compile_commands.json.
@@ -224,6 +283,36 @@ mod tests {
         assert_eq!(t, ["foo", "foo.dir.bar"]);
     }
 
+    /// sfc_shims and advpack_apitest share bucket 0a8: a tree that builds the API tests.
+    #[test]
+    fn a_neighbour_changes_the_shard_and_not_the_targets_own_file() {
+        let sfc = r#"{"command":"cc -o CMakeFiles/sfc_shims.dir/x.o","file":"x.c"}"#;
+        let test = r#"{"command":"cc -o CMakeFiles/advpack_apitest.dir/y.o","file":"y.c"}"#;
+        assert_eq!(shard_name("sfc_shims", SHARD_COUNT), shard_name("advpack_apitest", SHARD_COUNT));
+        let (alone, both) = (format!("[{sfc}]"), format!("[{sfc},{test}]"));
+        assert_ne!(shard(&alone, SHARD_COUNT).unwrap(), shard(&both, SHARD_COUNT).unwrap());
+        assert_eq!(by_target(&alone).unwrap()["sfc_shims"], by_target(&both).unwrap()["sfc_shims"]);
+        let own = by_target(&both).unwrap();
+        assert!(own["sfc_shims"].contains("x.c") && !own["sfc_shims"].contains("y.c"));
+    }
+
+    #[test]
+    fn a_shard_is_left_out_only_beside_its_targets_own_file() {
+        let d = "@R@/build-amd64/CMakeFiles/reactos-link-ccdb";
+        let of = |v: &[&str]| without_covered_shards(v.iter().map(|s| s.replace('$', d)).collect());
+        let all = |v: &[&str]| v.iter().map(|s| s.replace('$', d)).collect::<Vec<_>>();
+        assert_eq!(of(&["$/0a8.json", "$/count", "$/by-target/sfc_shims.json"]), all(&["$/count", "$/by-target/sfc_shims.json"]));
+        // A tree from before the targets' files, another target's shard, another build's.
+        for kept in [
+            &["$/0a8.json", "$/count"][..],
+            &["$/43d.json", "$/by-target/sfc_shims.json"],
+            &["@R@/build-i386/CMakeFiles/reactos-link-ccdb/0a8.json", "$/by-target/sfc_shims.json"],
+            &["$/0a8.json", "@R@/x/by-target/sfc_shims.json"],
+        ] {
+            assert_eq!(of(kept), all(kept));
+        }
+    }
+
     #[test]
     fn unchanged_shards_keep_their_mtime() {
         let root = std::env::temp_dir().join(format!("ccdb-shards-{}", std::process::id()));
@@ -234,11 +323,15 @@ mod tests {
         let dir = root.join("shards");
         let one = r#"[{"command":"cc -o CMakeFiles/a.dir/x.o","file":"x.c"}]"#;
         fs::write(&src, one).unwrap();
-        assert_eq!(refresh(&src, &snap, &dir).unwrap(), SHARD_COUNT as usize + 2);
+        assert_eq!(refresh(&src, &snap, &dir).unwrap(), SHARD_COUNT as usize + 3);
         fs::write(&src, format!("{}{}", &one[..one.len() - 1], r#",{"command":"cc -o CMakeFiles/b.dir/y.o","file":"y.c"}]"#)).unwrap();
-        // b's shard and the snapshot change; a's shard and the rest do not.
-        assert_eq!(refresh(&src, &snap, &dir).unwrap(), 2);
+        // b's shard, its own file and the snapshot change; a's files and the rest do not.
+        assert_eq!(refresh(&src, &snap, &dir).unwrap(), 3);
         assert_eq!(refresh(&src, &snap, &dir).unwrap(), 0);
+        // b goes again, and its own file with it.
+        fs::write(&src, one).unwrap();
+        assert_eq!(refresh(&src, &snap, &dir).unwrap(), 3);
+        assert!(dir.join("by-target/a.json").is_file() && !dir.join("by-target/b.json").exists());
         fs::remove_dir_all(&root).unwrap();
     }
 }
