@@ -181,8 +181,13 @@ pub mod gdikdbgext; // [Phase 2c wave 26: ntgdi/gdikdbgext.c — KDBG GDI debugg
 // 68 fns (REGION_* rect-set algebra, edge-table polygon scan-conversion,
 // NtGdi{CombineRgn,Create*Rgn,EqualRgn,ExtCreateRegion,GetRegionData,...}).
 pub mod region;
+mod rgnfill;
 // Phase 2c geometry wave 5: DC lifecycle (device-context object mgmt tier)
-pub mod dcstate; pub mod dcobjs; pub mod dclife; pub mod dcutil;
+pub mod dclife;
+pub mod dcobjs;
+mod dcselect;
+pub mod dcstate;
+pub mod dcutil;
 // Phase 2c geometry wave 6: PEN object tier (pen.c) — PEN_{Alloc,ShareLock,
 // GetObject}, IntGdiExtCreatePen, NtGdi{Create,ExtCreate}Pen. Sibling to the
 // brush/dc work; DC init locks pens via PEN_ShareLockPen.

@@ -3066,10 +3066,12 @@ unsafe fn PATH_ExtTextOut_impl(
 
     if (*pPath).state != PATH_Open {
         err_msg(b"PATH_ExtTextOut not open\n\0".as_ptr());
+        PATH_UnlockPath(pPath);
         return FALSE as BOOL;
     }
 
     if count == 0 {
+        PATH_UnlockPath(pPath);
         return TRUE as BOOL;
     }
     if (flags & ETO_GLYPH_INDEX) != 0 {
