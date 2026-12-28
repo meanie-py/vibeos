@@ -2729,6 +2729,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
   **Next:** `route -p` and the adapter's metric. **Done when:** `route print` with one adapter and with two shows what
   Windows 11 shows, and a persistent route is there after a restart.
+- **netstack: requests should fail alone when nonpaged pool runs out (OPEN, 2026-12-28, owner rpi-bringup).**
+  **Next:** each request reserves its memory first and answers with an error if that fails. **Done when:** a payload
+  shows that, and that the network works again afterwards.
 - **A fixed IP address has no effect (OPEN, 2026-12-27, owner rpi-bringup).** iphlpapi's `AddIPAddress` and `DeleteIPAddress`
   send `IOCTL_SET_IP_ADDRESS` and `IOCTL_DELETE_IP_ADDRESS`, and netstack handles neither, so an adapter only ever has
   the address of its own DHCP client. Read in the code, not measured. **Next:** after the DHCP part, in which netstack
