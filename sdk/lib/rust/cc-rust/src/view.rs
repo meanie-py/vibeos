@@ -383,51 +383,64 @@ pub unsafe extern "C" fn CcRosIsBeingTornDown(section_objects: PSECTION_OBJECT_P
     !current.is_null() as BOOLEAN
 }
 
+/// The first dirty view of a cache map at or behind `offset`, or null. The list is sorted by offset. Under the
+/// master lock.
+unsafe fn first_dirty_view(shared_cache_map: PROS_SHARED_CACHE_MAP, offset: LONGLONG) -> PROS_VACB {
+    let head = core::ptr::addr_of_mut!((*shared_cache_map).CacheMapVacbListHead);
+    let mut found: PROS_VACB = core::ptr::null_mut();
+    KeAcquireSpinLockAtDpcLevel(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _);
+    let mut entry = (*head).Flink;
+    while entry != head && found.is_null() {
+        let vacb = (entry as *const u8).offset(-(core::mem::offset_of!(ROS_VACB, CacheMapVacbListEntry) as isize)) as PROS_VACB;
+        if (*vacb).Dirty != 0 && (*vacb).FileOffset.QuadPart >= offset {
+            found = vacb;
+        }
+        entry = (*entry).Flink;
+    }
+    KeReleaseSpinLockFromDpcLevel(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _);
+    found
+}
+
 /// Writes the dirty views of a cache map that nobody has open any more. Called and left with the master lock
 /// held, and drops it for each write. Each view is tried once: where a write fails, its pages stay dirty and
 /// are written when the segment goes.
 unsafe fn write_dirty_views(shared_cache_map: PROS_SHARED_CACHE_MAP, old_irql: *mut KIRQL) {
-    let section_objects = (*(*shared_cache_map).FileObject).SectionObjectPointer;
-    let head = core::ptr::addr_of_mut!((*shared_cache_map).CacheMapVacbListHead);
-    let mut next_offset: LONGLONG = 0;
+    let file_object = (*shared_cache_map).FileObject;
+    let mut offset: LONGLONG = 0;
 
-    loop {
-        KeAcquireSpinLockAtDpcLevel(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _);
-        let mut found: PROS_VACB = core::ptr::null_mut();
-        let mut entry = (*head).Flink;
-        while entry != head {
-            let vacb = (entry as *const u8).offset(-(core::mem::offset_of!(ROS_VACB, CacheMapVacbListEntry) as isize)) as PROS_VACB;
-            entry = (*entry).Flink;
-            if (*vacb).Dirty != 0
-                && (*vacb).FileOffset.QuadPart >= next_offset
-                && (found.is_null() || (*vacb).FileOffset.QuadPart < (*found).FileOffset.QuadPart)
-            {
-                found = vacb;
-            }
-        }
-        if !found.is_null() {
-            CcRosVacbIncRefCount(found);
-        }
-        KeReleaseSpinLockFromDpcLevel(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _);
-        if found.is_null() {
+    while !first_dirty_view(shared_cache_map, offset).is_null() {
+        KeReleaseQueuedSpinLock(LockQueueMasterLock as _, *old_irql);
+        // The file lock first, then a reference on the view: an overwrite holds that lock, and its purge stops
+        // at a view in use.
+        let locked = FsRtlAcquireFileForCcFlushEx(file_object);
+        *old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
+        if locked < 0 {
             return;
         }
-        KeReleaseQueuedSpinLock(LockQueueMasterLock as _, *old_irql);
 
-        next_offset = (*found).FileOffset.QuadPart + VACB_MAPPING_GRANULARITY as LONGLONG;
-        let was_marked = CcRosUnmarkDirtyVacb(found, 1u8);
-        let mut iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
-        let status = MmFlushSegment(
-            section_objects,
-            core::ptr::addr_of_mut!((*found).FileOffset),
-            VACB_MAPPING_GRANULARITY,
-            &mut iosb
-        );
-        if status < 0 && was_marked != 0 {
-            CcRosMarkDirtyVacb(found);
+        let vacb = first_dirty_view(shared_cache_map, offset);
+        if !vacb.is_null() {
+            CcRosVacbIncRefCount(vacb);
+            KeReleaseQueuedSpinLock(LockQueueMasterLock as _, *old_irql);
+
+            offset = (*vacb).FileOffset.QuadPart + VACB_MAPPING_GRANULARITY as LONGLONG;
+            let was_marked = CcRosUnmarkDirtyVacb(vacb, 1u8);
+            let mut iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
+            let status = MmFlushSegment(
+                (*file_object).SectionObjectPointer,
+                core::ptr::addr_of_mut!((*vacb).FileOffset),
+                VACB_MAPPING_GRANULARITY,
+                &mut iosb
+            );
+            if status < 0 && was_marked != 0 {
+                CcRosMarkDirtyVacb(vacb);
+            }
+            CcRosVacbDecRefCount(vacb);
+        } else {
+            KeReleaseQueuedSpinLock(LockQueueMasterLock as _, *old_irql);
         }
-        CcRosVacbDecRefCount(found);
 
+        FsRtlReleaseFileForCcFlush(file_object);
         *old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
     }
 }
