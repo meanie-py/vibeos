@@ -5020,6 +5020,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     (`20261226-041016-5lHnCL`). Ours: Administrator, logged on automatically on the live CD; session 0
     from reading the code, not printed. No failure message points at that, but a row that depends on it
     without saying so would not show; a failure only the account explains isn't our bug.
+  - Fixed since the count: 21 GDI rows (2026-12-28).
   - Good small first ones: `msvcrt_apitest` `static_construct` (cause in the entry below).
   **Owner:** conformance. **Plan:** this entry and the list. **Next:** make the sweep report compare a sweep
   with the list. **Done when:** the list is on master and the sweep report flags a row that gets worse.
