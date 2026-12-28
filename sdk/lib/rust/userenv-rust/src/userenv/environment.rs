@@ -669,16 +669,61 @@ pub unsafe extern "system" fn CreateEnvironmentBlock(lpEnvironment: *mut LPVOID,
 
     lError = RegOpenKeyExW(HKEY_LOCAL_MACHINE, CURRENT_VERSION_KEY.as_ptr() as LPCWSTR, 0, KEY_READ as REGSAM, &mut hKey);
     if lError == ERROR_SUCCESS as LONG {
-        Length = core::mem::size_of::<[WCHAR; 1024]>() as DWORD;
-        lError = RegQueryValueExW(hKey, REG_PROGRAM_FILES_DIR.as_ptr() as LPCWSTR, core::ptr::null_mut(), &mut dwType, szValue.as_mut_ptr() as LPBYTE, &mut Length);
-        if lError == ERROR_SUCCESS as LONG {
-            SetUserEnvironmentVariable(Environment, ENV_PROGRAM_FILES.as_ptr() as LPWSTR, szValue.as_mut_ptr(), 0);
-        }
-
-        Length = core::mem::size_of::<[WCHAR; 1024]>() as DWORD;
-        lError = RegQueryValueExW(hKey, REG_COMMON_FILES_DIR.as_ptr() as LPCWSTR, core::ptr::null_mut(), &mut dwType, szValue.as_mut_ptr() as LPBYTE, &mut Length);
-        if lError == ERROR_SUCCESS as LONG {
-            SetUserEnvironmentVariable(Environment, ENV_COMMON_PROGRAM_FILES.as_ptr() as LPWSTR, szValue.as_mut_ptr(), 0);
+        // The last four, for `(x86)` and `W6432`, are there on a 64-bit system only.
+        let Folders: [(PCWSTR, PCWSTR); 6] = [
+            (REG_PROGRAM_FILES_DIR.as_ptr(), ENV_PROGRAM_FILES.as_ptr()),
+            (
+                REG_COMMON_FILES_DIR.as_ptr(),
+                ENV_COMMON_PROGRAM_FILES.as_ptr(),
+            ),
+            (
+                win32macros_rust::wide_bytes!(
+                    b"P\0r\0o\0g\0r\0a\0m\0F\0i\0l\0e\0s\0D\0i\0r\0 \0(\0x\08\06\0)\0\0\0"
+                ) as PCWSTR,
+                win32macros_rust::wide_bytes!(
+                    b"P\0r\0o\0g\0r\0a\0m\0F\0i\0l\0e\0s\0(\0x\08\06\0)\0\0\0"
+                ) as PCWSTR,
+            ),
+            (
+                win32macros_rust::wide_bytes!(
+                    b"C\0o\0m\0m\0o\0n\0F\0i\0l\0e\0s\0D\0i\0r\0 \0(\0x\08\06\0)\0\0\0"
+                ) as PCWSTR,
+                win32macros_rust::wide_bytes!(
+                    b"C\0o\0m\0m\0o\0n\0P\0r\0o\0g\0r\0a\0m\0F\0i\0l\0e\0s\0(\0x\08\06\0)\0\0\0"
+                ) as PCWSTR,
+            ),
+            (
+                win32macros_rust::wide_bytes!(b"P\0r\0o\0g\0r\0a\0m\0W\06\04\03\02\0D\0i\0r\0\0\0")
+                    as PCWSTR,
+                win32macros_rust::wide_bytes!(b"P\0r\0o\0g\0r\0a\0m\0W\06\04\03\02\0\0\0")
+                    as PCWSTR,
+            ),
+            (
+                win32macros_rust::wide_bytes!(b"C\0o\0m\0m\0o\0n\0W\06\04\03\02\0D\0i\0r\0\0\0")
+                    as PCWSTR,
+                win32macros_rust::wide_bytes!(
+                    b"C\0o\0m\0m\0o\0n\0P\0r\0o\0g\0r\0a\0m\0W\06\04\03\02\0\0\0"
+                ) as PCWSTR,
+            ),
+        ];
+        for (Value, Variable) in Folders {
+            Length = core::mem::size_of::<[WCHAR; 1024]>() as DWORD;
+            lError = RegQueryValueExW(
+                hKey,
+                Value,
+                core::ptr::null_mut(),
+                &mut dwType,
+                szValue.as_mut_ptr() as LPBYTE,
+                &mut Length,
+            );
+            if lError == ERROR_SUCCESS as LONG {
+                SetUserEnvironmentVariable(
+                    Environment,
+                    Variable as LPWSTR,
+                    szValue.as_mut_ptr(),
+                    0,
+                );
+            }
         }
 
         RegCloseKey(hKey);

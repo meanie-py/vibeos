@@ -1686,6 +1686,13 @@ unsafe extern "C" fn InstallLiveCD() -> u32 {
     } else {
         DPRINT1!("[SYSSETUP] InstallLiveCD: no defltwk.inf, so no privileges\n");
     }
+    // DIVERGES from install.c, which sets ProgramFilesDir/CommonFilesDir only on a full
+    // install, so a LiveCD had neither value (nor %ProgramFiles%, which userenv derives
+    // from it) though Windows always has both. Before the logon, whose environment is made
+    // from them.
+    if InitializeProgramFilesDir() == 0 {
+        DPRINT1!("[SYSSETUP] InstallLiveCD: InitializeProgramFilesDir failed\n");
+    }
     let hGranted = OpenEventW(
         EVENT_MODIFY_STATE as u32,
         FALSE as i32,
@@ -1703,13 +1710,6 @@ unsafe extern "C" fn InstallLiveCD() -> u32 {
     }
 
     DPRINT1!("[SYSSETUP] InstallLiveCD: CommonInstall done\n");
-    // DIVERGES from install.c, which sets ProgramFilesDir/CommonFilesDir only on a full
-    // install, so a LiveCD had neither value (nor %ProgramFiles%, which userenv derives
-    // from it) though Windows always has both. Not fatal here: the values are written
-    // before the directories are created, and a read-only medium may refuse the latter.
-    if InitializeProgramFilesDir() == 0 {
-        DPRINT1!("[SYSSETUP] InstallLiveCD: InitializeProgramFilesDir failed\n");
-    }
     let mut bRes = InstallNetworkComponent(w!("MS_TCPIP") as PWSTR);
     if bRes == 0 && GetLastError() != ERROR_FILE_NOT_FOUND {
         // DPRINT removed
@@ -1926,6 +1926,159 @@ unsafe extern "system" fn HotkeyThread(Parameter: LPVOID) -> u32 {
     // DPRINT removed
     return 0;
 }
+/// Writes a REG_SZ or REG_EXPAND_SZ value.
+#[cfg(target_pointer_width = "64")]
+unsafe fn SetFolderValue(hKey: HKEY, Name: PCWSTR, Type: u32, Value: PCWSTR) -> i32 {
+    let Bytes = (wcslen(Value) as usize + 1) * core::mem::size_of::<u16>();
+    let Error = RegSetValueExW(hKey, Name, 0, Type, Value as LPBYTE, Bytes as u32);
+    if Error != (ERROR_SUCCESS) as i32 {
+        DPRINT1!("RegSetValueExW(%S) failed (Error %ld)\n", Name, Error);
+    }
+    Error
+}
+
+/// Creates `Folder` unless it is there. A read-only medium refuses to create even one that is.
+unsafe fn EnsureFolder(Folder: PCWSTR) -> bool {
+    if CreateDirectoryW(Folder, core::ptr::null_mut()) != 0 {
+        return true;
+    }
+    let Error = GetLastError();
+    let Attributes = GetFileAttributesW(Folder);
+    if Attributes != INVALID_FILE_ATTRIBUTES && Attributes & FILE_ATTRIBUTE_DIRECTORY as u32 != 0 {
+        return true;
+    }
+    DPRINT1!("CreateDirectoryW(%S) failed (Error %lu)\n", Folder, Error);
+    false
+}
+
+/// Copies the values of `From` to `To`, without its subkeys.
+#[cfg(target_pointer_width = "64")]
+unsafe fn CopyKeyValues(From: HKEY, To: HKEY) {
+    let mut Name: [u16; 256] = [0; 256];
+    let mut Data: [u16; 1024] = [0; 1024];
+    let mut Index: u32 = 0;
+    loop {
+        let mut NameLength: u32 = Name.len() as u32;
+        let mut DataLength: u32 = core::mem::size_of_val(&Data) as u32;
+        let mut Type: u32 = 0;
+        let Error = RegEnumValueW(
+            From,
+            Index,
+            Name.as_mut_ptr(),
+            &mut NameLength,
+            core::ptr::null_mut(),
+            &mut Type,
+            Data.as_mut_ptr() as LPBYTE,
+            &mut DataLength,
+        );
+        if Error == (ERROR_NO_MORE_ITEMS) as i32 {
+            return;
+        }
+        if Error == (ERROR_SUCCESS) as i32 {
+            RegSetValueExW(
+                To,
+                Name.as_ptr(),
+                0,
+                Type,
+                Data.as_ptr() as LPBYTE,
+                DataLength,
+            );
+        } else {
+            DPRINT1!(
+                "Value %lu of CurrentVersion is not copied (Error %ld)\n",
+                Index,
+                Error
+            );
+            if Error != (ERROR_MORE_DATA) as i32 {
+                return;
+            }
+        }
+        Index += 1;
+    }
+}
+
+/// What a 64-bit system has besides `Program Files`: the 32-bit programs' folders, their names in
+/// the registry, and the 32-bit view of the key, where `ProgramFilesDir` is the 32-bit folder. The
+/// values are Windows 11's (tools/payloads/env32).
+#[cfg(target_pointer_width = "64")]
+unsafe fn InitializeProgramFilesX86(hKey: HKEY, ProgramFiles: PCWSTR, CommonFiles: PCWSTR) {
+    const SUFFIX: &[u8] = b" (x86)";
+    let mut ProgramFiles86: [u16; (MAX_PATH) as usize] = [0; (MAX_PATH) as usize];
+    let mut CommonFiles86: [u16; (MAX_PATH) as usize] = [0; (MAX_PATH) as usize];
+    let Base = wcslen(ProgramFiles) as usize;
+    let Whole = wcslen(CommonFiles) as usize;
+    if Whole < Base || Whole + SUFFIX.len() >= ProgramFiles86.len() {
+        DPRINT1!("Program Files is too long a path: %S\n", CommonFiles);
+        return;
+    }
+    // CommonFiles is ProgramFiles and one folder more.
+    core::ptr::copy_nonoverlapping(ProgramFiles, ProgramFiles86.as_mut_ptr(), Base);
+    for (i, c) in SUFFIX.iter().enumerate() {
+        ProgramFiles86[Base + i] = *c as u16;
+    }
+    wcscpy(CommonFiles86.as_mut_ptr(), ProgramFiles86.as_ptr());
+    wcscat(CommonFiles86.as_mut_ptr(), CommonFiles.add(Base));
+
+    let Shared: [(PCWSTR, u32, PCWSTR); 5] = [
+        (
+            w!("ProgramFilesDir (x86)") as PCWSTR,
+            REG_SZ as u32,
+            ProgramFiles86.as_ptr(),
+        ),
+        (
+            w!("CommonFilesDir (x86)") as PCWSTR,
+            REG_SZ as u32,
+            CommonFiles86.as_ptr(),
+        ),
+        (w!("ProgramW6432Dir") as PCWSTR, REG_SZ as u32, ProgramFiles),
+        (w!("CommonW6432Dir") as PCWSTR, REG_SZ as u32, CommonFiles),
+        (
+            w!("ProgramFilesPath") as PCWSTR,
+            REG_EXPAND_SZ as u32,
+            w!("%ProgramFiles%") as PCWSTR,
+        ),
+    ];
+    for (Name, Type, Value) in Shared {
+        SetFolderValue(hKey, Name, Type, Value);
+    }
+
+    let mut hKey32: HKEY = core::ptr::null_mut();
+    let Error = RegCreateKeyExW(
+        HKEY_LOCAL_MACHINE,
+        w!("SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion") as PCWSTR,
+        0,
+        core::ptr::null_mut(),
+        0,
+        KEY_SET_VALUE,
+        core::ptr::null_mut(),
+        &mut hKey32,
+        core::ptr::null_mut(),
+    );
+    if Error == (ERROR_SUCCESS) as i32 {
+        // A 32-bit program finds this key instead of the 64-bit one, so it needs the rest too.
+        CopyKeyValues(hKey, hKey32);
+        SetFolderValue(
+            hKey32,
+            w!("ProgramFilesDir") as PCWSTR,
+            REG_SZ as u32,
+            ProgramFiles86.as_ptr(),
+        );
+        SetFolderValue(
+            hKey32,
+            w!("CommonFilesDir") as PCWSTR,
+            REG_SZ as u32,
+            CommonFiles86.as_ptr(),
+        );
+        RegCloseKey(hKey32);
+    } else {
+        DPRINT1!("The 32-bit CurrentVersion key failed (Error %ld)\n", Error);
+    }
+
+    for Folder in [ProgramFiles86.as_ptr(), CommonFiles86.as_ptr()] {
+        EnsureFolder(Folder);
+    }
+}
+
 unsafe extern "C" fn InitializeProgramFilesDir() -> i32 {
     let mut Error: i32;
     let mut hKey: HKEY = core::ptr::null_mut();
@@ -1982,7 +2135,7 @@ unsafe extern "C" fn InitializeProgramFilesDir() -> i32 {
         HKEY_LOCAL_MACHINE,
         w!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion") as PCWSTR,
         0,
-        KEY_SET_VALUE,
+        KEY_SET_VALUE | KEY_QUERY_VALUE,
         &mut hKey,
     );
     if Error != (ERROR_SUCCESS) as i32 {
@@ -2018,20 +2171,19 @@ unsafe extern "C" fn InitializeProgramFilesDir() -> i32 {
         // DPRINT removed
     }
 
+    #[cfg(target_pointer_width = "64")]
+    InitializeProgramFilesX86(
+        hKey,
+        szProgramFilesDirPath.as_ptr(),
+        szCommonFilesDirPath.as_ptr(),
+    );
+
     RegCloseKey(hKey);
 
-    if CreateDirectoryW(szProgramFilesDirPath.as_ptr(), core::ptr::null_mut()) == 0 {
-        if GetLastError() != ERROR_ALREADY_EXISTS {
-            // DPRINT removed
-            return (FALSE) as i32;
-        }
+    if !EnsureFolder(szProgramFilesDirPath.as_ptr()) {
+        return (FALSE) as i32;
     }
-
-    if CreateDirectoryW(szCommonFilesDirPath.as_ptr(), core::ptr::null_mut()) == 0 {
-        if GetLastError() != ERROR_ALREADY_EXISTS {
-            // DPRINT removed
-        }
-    }
+    EnsureFolder(szCommonFilesDirPath.as_ptr());
 
     return (TRUE) as i32;
 }
