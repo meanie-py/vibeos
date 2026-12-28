@@ -700,7 +700,7 @@ unsafe fn from_administrator(irp: PIRP) -> bool {
 
 /// Adds, changes or removes a route. The order of the checks is Windows 11's: the adapter, the mask and
 /// the protocol, then the caller's rights, then the table.
-unsafe fn program_route(irp: PIRP, rte: &IpRouteEntry) -> NTSTATUS {
+fn program_route(rte: &IpRouteEntry, may: impl FnOnce() -> bool) -> NTSTATUS {
     let slot = rte.ire_index.wrapping_sub(1) as usize;
     if slot >= crate::netcfg::count() {
         return STATUS_OBJECT_NAME_NOT_FOUND;
@@ -708,7 +708,7 @@ unsafe fn program_route(irp: PIRP, rte: &IpRouteEntry) -> NTSTATUS {
     if crate::routes::prefix_len(rte.ire_mask).is_none() || rte.ire_proto == MIB_IPPROTO_LOCAL {
         return STATUS_INVALID_PARAMETER;
     }
-    if !from_administrator(irp) {
+    if !may() {
         return STATUS_ACCESS_DENIED;
     }
     let (dest, mask, gateway) = (rte.ire_dest, rte.ire_mask, rte.ire_gw);
@@ -765,7 +765,7 @@ unsafe fn handle_set_info_ex(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS {
         && avail >= core::mem::size_of::<IpRouteEntry>()
     {
         let rte = core::ptr::read_unaligned(buf as *const IpRouteEntry);
-        let status = program_route(irp, &rte);
+        let status = program_route(&rte, || from_administrator(irp));
         complete_now(irp, status, 0);
         return status;
     }

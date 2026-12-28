@@ -127,9 +127,15 @@ static ENDPOINTS: Endpoints = Endpoints { lock: UnsafeCell::new(0), table: Unsaf
 /// The local endpoint the worker last published for object `id` (an address or a
 /// connection), or None if the worker has not seen it yet.
 pub fn published_endpoint(id: u64) -> Option<([u8; 4], u16)> {
+    with_endpoints(|t| t.iter().find(|e| e.0 == id).map(|e| (e.1, e.2)))
+}
+
+/// `body` runs under a spinlock: it must neither allocate nor free.
+fn with_endpoints<R>(body: impl FnOnce(&mut Vec<(u64, [u8; 4], u16)>) -> R) -> R {
+    // SAFETY: the lock makes this the only reference to the table; no caller nests.
     unsafe {
         let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
-        (*ENDPOINTS.table.get()).iter().find(|e| e.0 == id).map(|e| (e.1, e.2))
+        body(&mut *ENDPOINTS.table.get())
     }
 }
 
@@ -150,16 +156,13 @@ fn local_endpoint(id: u64, iface: &Interface, sockets: &SocketSet<'static>, stat
 }
 
 fn publish_one(id: u64, ip: [u8; 4], port: u16) {
-    unsafe {
-        let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
-        let t = &mut *ENDPOINTS.table.get();
-        if t.len() == t.capacity() {
-            // Growing allocates; never under the spinlock. Rare: the end-of-pump publish
-            // rebuilds the table with room for every object.
-            return;
+    with_endpoints(|t| {
+        // Growing allocates; never under the spinlock. Rare: the end-of-pump publish
+        // rebuilds the table with room for every object.
+        if t.len() < t.capacity() {
+            t.push((id, ip, port));
         }
-        t.push((id, ip, port));
-    }
+    });
 }
 
 fn publish_endpoints(iface: &Interface, sockets: &SocketSet<'static>, state: &TdiState) {
@@ -170,10 +173,7 @@ fn publish_endpoints(iface: &Interface, sockets: &SocketSet<'static>, state: &Td
             fresh.push((id, ip, port));
         }
     }
-    unsafe {
-        let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
-        core::mem::swap(&mut *ENDPOINTS.table.get(), &mut fresh);
-    }
+    with_endpoints(|t| core::mem::swap(t, &mut fresh));
     // `fresh` (the old table) is freed here, outside the spinlock.
 }
 

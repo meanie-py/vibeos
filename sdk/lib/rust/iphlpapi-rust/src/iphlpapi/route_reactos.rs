@@ -71,29 +71,22 @@ unsafe fn program(route: &MIB_IPFORWARDROW, action: u32) -> u32 {
 
 /// What Windows 11 checks before the caller's rights: an ordinary user gets these errors, too, but can't
 /// open the driver for changes.
-unsafe fn plausible(route: &MIB_IPFORWARDROW) -> Result<(), u32> {
+unsafe fn checked(route: &MIB_IPFORWARDROW, action: u32) -> u32 {
     // Less than any adapter's own metric.
     if route.dwForwardMetric1 == 0 {
-        return Err(ERROR_BAD_ARGUMENTS);
+        return ERROR_BAD_ARGUMENTS;
     }
     let name = getInterfaceNameByIndex(route.dwForwardIfIndex);
     if name.is_null() {
-        return Err(ERROR_FILE_NOT_FOUND);
+        return ERROR_FILE_NOT_FOUND;
     }
     consumeInterfaceName(name as *const u8);
     let mask = u32::from_be(route.dwForwardMask);
     let local = *route.__bindgen_anon_2.dwForwardProto.as_ref() == MIB_IPPROTO_LOCAL as u32;
     if mask.leading_ones() + mask.trailing_zeros() != 32 || local {
-        return Err(ERROR_INVALID_PARAMETER);
+        return ERROR_INVALID_PARAMETER;
     }
-    Ok(())
-}
-
-unsafe fn checked(route: &MIB_IPFORWARDROW, action: u32) -> u32 {
-    match plausible(route) {
-        Ok(()) => program(route, action),
-        Err(error) => error,
-    }
+    program(route, action)
 }
 
 #[no_mangle]

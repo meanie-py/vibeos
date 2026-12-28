@@ -3517,16 +3517,31 @@ pub unsafe extern "system" fn GetBestRoute(
 }
 
 /// A route as programs see it.
-unsafe fn forward_row(route: &IPRouteEntry) -> MIB_IPFORWARDROW {
-    let mut row: MIB_IPFORWARDROW = core::mem::zeroed();
-    row.dwForwardDest = route.ire_dest;
-    row.dwForwardMask = route.ire_mask;
-    row.dwForwardNextHop = route.ire_gw;
-    row.dwForwardIfIndex = route.ire_index as IF_INDEX;
-    row.__bindgen_anon_1.bindgen_union_field = route.ire_type;
-    row.__bindgen_anon_2.bindgen_union_field = route.ire_proto;
-    row.dwForwardMetric1 = route.ire_metric1;
-    row
+fn forward_row(route: &IPRouteEntry) -> MIB_IPFORWARDROW {
+    MIB_IPFORWARDROW {
+        dwForwardDest: route.ire_dest,
+        dwForwardMask: route.ire_mask,
+        dwForwardPolicy: 0,
+        dwForwardNextHop: route.ire_gw,
+        dwForwardIfIndex: route.ire_index as IF_INDEX,
+        __bindgen_anon_1: _MIB_IPFORWARDROW__bindgen_ty_1 {
+            dwForwardType: __BindgenUnionField::new(),
+            ForwardType: __BindgenUnionField::new(),
+            bindgen_union_field: route.ire_type,
+        },
+        __bindgen_anon_2: _MIB_IPFORWARDROW__bindgen_ty_2 {
+            dwForwardProto: __BindgenUnionField::new(),
+            ForwardProto: __BindgenUnionField::new(),
+            bindgen_union_field: route.ire_proto,
+        },
+        dwForwardAge: 0,
+        dwForwardNextHopAS: 0,
+        dwForwardMetric1: route.ire_metric1,
+        dwForwardMetric2: 0,
+        dwForwardMetric3: 0,
+        dwForwardMetric4: 0,
+        dwForwardMetric5: 0,
+    }
 }
 // ---- 83_GetBestInterface.rs ----
 #[no_mangle]
