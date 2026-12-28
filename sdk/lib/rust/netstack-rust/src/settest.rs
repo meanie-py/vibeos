@@ -1,10 +1,9 @@
 //! Management-plane SET self-test — exercises the M9 item-4
 //! `IOCTL_TCP_SET_INFORMATION_EX` handler on `\Device\Tcp` end to end. It builds
 //! the exact `TCP_REQUEST_SET_INFORMATION_EX` iphlpapi's `createIpForwardEntry`
-//! issues (dll/win32/iphlpapi/route_reactos.c) — a default-route IPRouteEntry on
-//! the IP network-layer entity — sends the METHOD_BUFFERED IOCTL, and asserts the
-//! transport acknowledges it. Proves the dispatch → worker route-program path the
-//! usermode `route` command / dhcpcsvc ride on.
+//! issues (dll/win32/iphlpapi/route_reactos.c) — an IPRouteEntry on the IP
+//! network-layer entity — sends the METHOD_BUFFERED IOCTL, and checks that the route
+//! is in the table afterwards.
 
 use core::mem::size_of;
 use core::ptr::null_mut;
@@ -104,9 +103,8 @@ unsafe extern "system" fn worker(_ctx: PVOID) {
         nsprint!("[NETSTACK] SET_INFO self-test: skipped (no network device)\n");
         return;
     }
-    // The route programmed is the lease's own default route (10.0.2.2 under slirp).
-    // A hard-coded 10.0.2.2 replaced the Pi 5's real default route with one through a
-    // gateway nobody answers ARP for, and the ARP retries starved every other peer.
+    // Via the lease's own gateway: a hard-coded 10.0.2.2, which nobody answers ARP for on
+    // the Pi 5's network, made ARP retries that starved every other peer.
     let Some(gw) = crate::netcfg::gateway() else {
         nsprint!("[NETSTACK] SET_INFO self-test: skipped (the lease named no gateway)\n");
         return;
@@ -128,7 +126,7 @@ unsafe extern "system" fn worker(_ctx: PVOID) {
     let tcp_fo = tcp_obj as *mut _FILE_OBJECT;
     let dev = (*tcp_fo).DeviceObject;
 
-    // --- Build TCP_REQUEST_SET_INFORMATION_EX: default route add via the gateway. ---
+    // --- Build TCP_REQUEST_SET_INFORMATION_EX: a route via the gateway. ---
     let in_len = size_of::<SetRouteRequest>();
     let tag = u32::from_le_bytes(*b"NetS");
     let in_buf = ExAllocatePoolWithTag(NON_PAGED_POOL as _, in_len as _, tag) as *mut u8;
@@ -146,14 +144,27 @@ unsafe extern "system" fn worker(_ctx: PVOID) {
         toi_id: IP_MIB_ARPTABLE_ENTRY_ID,
     };
     (*req).buffer_size = size_of::<IpRouteEntry>() as u32;
-    (*req).route.ire_dest = 0; // 0.0.0.0 default
-    (*req).route.ire_mask = 0;
+    // 198.51.100.0/24, a network that no one has: a default route may be there already.
+    let (dest, mask) = (
+        u32::from_ne_bytes([198, 51, 100, 0]),
+        u32::from_ne_bytes([255, 255, 255, 0]),
+    );
+    let slot = crate::netcfg::primary();
+    (*req).route.ire_dest = dest;
+    (*req).route.ire_mask = mask;
     (*req).route.ire_gw = u32::from_ne_bytes(gw);
-    (*req).route.ire_index = 1;
+    (*req).route.ire_index = slot as u32 + 1;
+    (*req).route.ire_metric1 = 1;
     (*req).route.ire_type = tdi::IP_FORWARD_ADD;
     (*req).route.ire_proto = 3; // MIB_IPPROTO_NETMGMT
 
-    nsprint!("[NETSTACK] SET_INFO self-test: program default route via {}.{}.{}.{}\n", gw[0], gw[1], gw[2], gw[3]);
+    nsprint!(
+        "[NETSTACK] SET_INFO self-test: program a route via {}.{}.{}.{}\n",
+        gw[0],
+        gw[1],
+        gw[2],
+        gw[3]
+    );
 
     // --- Issue IOCTL_TCP_SET_INFORMATION_EX (METHOD_BUFFERED, output empty). ---
     // Event+IOSB in pool via the shared TdiWaitBlock — the old stack locals +
@@ -187,7 +198,9 @@ unsafe extern "system" fn worker(_ctx: PVOID) {
     let st = IofCallDriver(dev, irp);
     let (st, _leaked) = crate::tditest::tdi_wait_finish(st, irp, wb, -50_000_000i64 /* 5s */);
 
-    if st == 0 {
+    // It must be in the table, and go again.
+    let gone = crate::routes::remove(slot, dest, mask, u32::from_ne_bytes(gw));
+    if st == 0 && gone.is_ok() {
         nsprint!(
             "[NETSTACK] SET_INFO self-test: route program OK — IOCTL_TCP_SET_INFORMATION_EX OK\n"
         );

@@ -495,42 +495,29 @@ pub unsafe extern "C" fn getUDPStats(
 
     NO_ERROR
 }
-#[no_mangle]
-pub unsafe extern "C" fn getNumRoutes() -> u32 {
-    let mut numEntities: u32 = 0;
-    let mut numRoutes: u32 = 0;
-    let mut entitySet: *mut TDIEntityID = core::ptr::null_mut();
-    let mut tcpFile: HANDLE = core::ptr::null_mut();
-    let mut status: NTSTATUS;
-
-    status = openTcpFile(core::ptr::addr_of_mut!(tcpFile), TCP_FILE_QUERY);
+/// Hands the routes of all adapters to `body`. DIVERGES from the C, which asked for their number first and
+/// for the routes afterwards: programs can change them in between.
+pub unsafe fn with_routes<R>(body: impl FnOnce(&[IPRouteEntry]) -> R) -> Result<R, NTSTATUS> {
+    let mut file: HANDLE = core::ptr::null_mut();
+    let status = openTcpFile(&mut file, TCP_FILE_QUERY);
     if !NT_SUCCESS(status) {
-        return 0;
+        return Err(status);
     }
-
-    status = tdiGetEntityIDSet(tcpFile, core::ptr::addr_of_mut!(entitySet), core::ptr::addr_of_mut!(numEntities));
+    // There is one IP entity for all adapters.
+    let mut entity: TDIEntityID = core::mem::zeroed();
+    let mut routes: *mut IPRouteEntry = core::ptr::null_mut();
+    let mut count = 0;
+    let mut status = getNthIpEntity(file, 0, &mut entity);
+    if NT_SUCCESS(status) {
+        status = tdiGetRoutesForIpEntity(file, &mut entity, &mut routes, &mut count);
+    }
+    closeTcpFile(file);
     if !NT_SUCCESS(status) {
-        closeTcpFile(tcpFile);
-        return 0;
+        return Err(status);
     }
-
-    for i in 0..numEntities as usize {
-        if isIpEntity(tcpFile, entitySet.add(i)) != 0 {
-            let mut ipstats: MIB_IPSTATS = core::mem::zeroed();
-            memset(core::ptr::addr_of_mut!(ipstats) as *mut core::ffi::c_void, 0, core::mem::size_of::<MIB_IPSTATS>());
-            status = tdiGetMibForIpEntity(tcpFile, entitySet.add(i), core::ptr::addr_of_mut!(ipstats));
-            if !NT_SUCCESS(status) {
-                numRoutes = 0;
-                break;
-            }
-            numRoutes += ipstats.dwNumRoutes;
-        }
-    }
-
-    tdiFreeThingSet((entitySet as *mut c_void));
-    closeTcpFile(tcpFile);
-
-    numRoutes
+    let result = body(core::slice::from_raw_parts(routes, count as usize));
+    tdiFreeThingSet(routes as *mut c_void);
+    Ok(result)
 }
 #[no_mangle]
 pub unsafe extern "C" fn HexDump(Data: PCHAR, Len: DWORD) {
@@ -545,65 +532,6 @@ pub unsafe extern "C" fn HexDump(Data: PCHAR, Len: DWORD) {
         fprintf(stderr(), b" %02x\0".as_ptr() as *const i8, byte as u32);
     }
     fprintf(stderr(), b"\n\0".as_ptr() as *const i8);
-}
-#[no_mangle]
-pub unsafe extern "C" fn getRouteTable() -> *mut RouteTable {
-    let total_num_routes = getNumRoutes();
-    let mut tcp_file: HANDLE = core::ptr::null_mut();
-    let status = openTcpFile(&mut tcp_file, TCP_FILE_QUERY);
-    if !NT_SUCCESS(status) {
-        return core::ptr::null_mut();
-    }
-    let heap = GetProcessHeap();
-    let alloc_size = if total_num_routes > 0 {
-        core::mem::size_of::<RouteTable>() + core::mem::size_of::<RouteEntry>() * (total_num_routes as usize - 1)
-    } else {
-        core::mem::size_of::<RouteTable>()
-    };
-    let out_route_table = HeapAlloc(heap, 0, ((alloc_size) as SIZE_T)) as *mut RouteTable;
-    if out_route_table.is_null() {
-        closeTcpFile(tcp_file);
-        return core::ptr::null_mut();
-    }
-    (*out_route_table).numRoutes = total_num_routes;
-
-    let mut routes_added: u32 = 0;
-    let mut i: u32 = 0;
-    while routes_added < (*out_route_table).numRoutes {
-        let mut ent: TDIEntityID = core::mem::zeroed();
-        getNthIpEntity(tcp_file, i, &mut ent);
-
-        let mut route_set: *mut IPRouteEntry = core::ptr::null_mut();
-        let mut num_routes_entity: u32 = 0;
-        tdiGetRoutesForIpEntity(tcp_file, &mut ent, &mut route_set, &mut num_routes_entity);
-        if route_set.is_null() {
-            closeTcpFile(tcp_file);
-            HeapFree(heap, 0, out_route_table as *mut core::ffi::c_void);
-            return core::ptr::null_mut();
-        }
-
-        let routes_ptr = core::ptr::addr_of_mut!((*out_route_table).routes) as *mut RouteEntry;
-        for j in 0..num_routes_entity {
-            let route_num = j as usize + routes_added as usize;
-            let dest = routes_ptr.add(route_num);
-            let route_entry = &*route_set.offset(j as isize);
-            (*dest).dest = route_entry.ire_dest;
-            (*dest).mask = route_entry.ire_mask;
-            (*dest).gateway = route_entry.ire_gw;
-            (*dest).ifIndex = route_entry.ire_index;
-            (*dest).metric = route_entry.ire_metric1;
-        }
-
-        if !route_set.is_null() {
-            tdiFreeThingSet((route_set as *mut c_void));
-        }
-
-        routes_added += num_routes_entity;
-        i += 1;
-    }
-
-    closeTcpFile(tcp_file);
-    out_route_table
 }
 #[no_mangle]
 pub unsafe extern "C" fn getNumArpEntries() -> u32 {

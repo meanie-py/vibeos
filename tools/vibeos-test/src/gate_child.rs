@@ -150,6 +150,8 @@ fn run_serials(root: &Path) -> Vec<String> {
 /// The amd64 live CD booted with /NOLOGON: the way to a desktop when the logon is what is broken,
 /// which no other lane takes.
 pub const NOLOGON_LANE: &str = "amd64-nologon";
+/// The boot sectors for hard disks; every gate that includes amd64 runs it (`loader_fat`).
+pub const LOADER_FAT_LANE: &str = "loader-fat:amd64-bios";
 pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let root = PathBuf::from(s(a, "root", ""));
     fs::create_dir_all(&root)?;
@@ -686,6 +688,54 @@ pub fn stortest(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         json!({"arch":format!("stor:{arch}"),"verdict":if ok{"PASS"}else{"FAIL"},"classification":if ok{""}else{&cls},"ok":ok,"retryable":!ok&&verdict.is_none(),"exit":rc,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{String::new()}else{format!("{sal}  (log: {})",log.display())}}),
     )
 }
+/// FreeLdr from a FAT12, a FAT16 and a FAT32 disk, each in a small TCG guest of the test's own,
+/// so without a boot slot. Not retried: a disk that boots takes about 2 of its 60 seconds.
+pub fn loader_fat(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
+    let root = PathBuf::from(s(a, "root", ""));
+    fs::create_dir_all(&root)?;
+    let mut env = env(a);
+    env["VIBEOS_QEMU_LOADER_FAT"] = json!("1");
+    env["VIBEOS_ARTIFACT_DIR"] = json!(root);
+    let start = Instant::now();
+    let cp = execute(
+        host,
+        repo,
+        &root,
+        json!([
+            s(a, "python", "python3"),
+            "-m",
+            "pytest",
+            repo.join("tests/qemu/test_loader_fat.py"),
+            "--arch",
+            "amd64-bios",
+            "--skip-clean-build",
+            "--timeout=0",
+            "-q",
+            "-p",
+            "no:cacheprovider"
+        ]),
+        env,
+        json!(400),
+    )?;
+    let out = console(&cp);
+    let log = root.join("pytest.out");
+    fs::write(&log, &out)?;
+    let ok = cp["timed_out"] != true && cp["returncode"] == 0;
+    let failures: Vec<_> = out
+        .lines()
+        .filter_map(|l| l.strip_prefix("E "))
+        .map(str::trim)
+        .filter(|l| l.starts_with("AssertionError: "))
+        .collect();
+    let salient = if failures.is_empty() {
+        last_words(&out, 240)
+    } else {
+        failures.join("; ")
+    };
+    Ok(
+        json!({"arch":LOADER_FAT_LANE,"verdict":if ok{"PASS"}else{"FAIL"},"classification":if ok{""}else{"LOADER_FAT_FAIL"},"ok":ok,"retryable":false,"exit":cp["returncode"].as_i64().unwrap_or(1),"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{String::new()}else{format!("{salient}  (screens: {}, log: {})",root.display(),log.display())}}),
+    )
+}
 pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let root = PathBuf::from(s(a, "root", ""));
     fs::create_dir_all(&root)?;
@@ -990,6 +1040,7 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
         "gate_child_conformance" => conformance(repo, a, host)?,
         "gate_child_stortest" => stortest(repo, a, host)?,
         "gate_child_net" => net(repo, a, host)?,
+        "gate_child_loader_fat" => loader_fat(repo, a, host)?,
         "gate_child_build" => build(repo, a, host)?,
         "gate_child_check" => check(repo, a, host)?,
         "gate_child_cohab" => cohab(repo, a, host)?,
@@ -1216,6 +1267,34 @@ mod fex_ladder_tests {
             self.0 = a;
             Ok(json!({"returncode": 0, "stdout": "", "stderr": ""}))
         }
+    }
+    #[test]
+    fn a_red_loader_fat_lane_names_the_disk_and_keeps_the_screens() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("loader");
+        let a = json!({"root": root, "env": {}});
+        struct Pytest(Value, Value);
+        impl Host for Pytest {
+            fn call(&mut self, _: &str, a: Value) -> Result<Value> {
+                self.1 = a;
+                Ok(self.0.clone())
+            }
+        }
+        let mut host = Pytest(json!({"returncode":0,"stdout":"3 passed"}), Value::Null);
+        let r = loader_fat(t.path(), &a, &mut host).unwrap();
+        assert_eq!(
+            (&r["ok"], &r["arch"]),
+            (&json!(true), &json!(LOADER_FAT_LANE))
+        );
+        assert_eq!(host.1["env"]["VIBEOS_QEMU_LOADER_FAT"], "1");
+        assert_eq!(host.1["env"]["VIBEOS_ARTIFACT_DIR"], json!(root));
+        let red =
+            "E       AssertionError: no boot menu from the FAT16 disk\nE         ERR\n1 failed";
+        let mut host = Pytest(json!({"returncode":1,"stdout":red}), Value::Null);
+        let r = loader_fat(t.path(), &a, &mut host).unwrap();
+        assert_eq!((&r["ok"], &r["retryable"]), (&json!(false), &json!(false)));
+        let salient = r["salient"].as_str().unwrap();
+        assert!(salient.contains("FAT16 disk") && salient.contains("pytest.out"));
     }
     #[test]
     fn only_the_nologon_lane_boots_amd64_without_a_logon() {

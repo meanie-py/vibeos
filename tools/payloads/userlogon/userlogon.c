@@ -4,7 +4,8 @@
  *                     password, has the next boot log the user on, starts itself then, reboots
  *   userlogon user    on the user's desktop: icons, taskbar and Start menu, what the user is and may do,
  *                     printers, network settings, and a program started as the administrator, by API and by runas.exe
- *   userlogon admin   started by "user": says who it runs as, by its exit code
+ *   userlogon admin   started by "user": changes routes; says who it runs as, and that this went well, by
+ *                     its exit code
  */
 #define COBJMACROS
 #include <winsock2.h>
@@ -88,7 +89,6 @@ static void folders(void)
 static void configuration(BOOL may)
 {
     BYTE request[64] = { 0 }; /* TCP_REQUEST_SET_INFORMATION_EX */
-    MIB_IPFORWARDROW route = { 0 };
     OBJECT_ATTRIBUTES attributes;
     UNICODE_STRING name;
     IO_STATUS_BLOCK io;
@@ -114,9 +114,6 @@ static void configuration(BOOL may)
         check("a change through that handle, status", status, 0xc0000022);
         CloseHandle(device);
     }
-    /* An administrator's fails too, for another reason (roadmap, "Setting a route"). */
-    if (!may)
-        check("setting a route, error", CreateIpForwardEntry(&route), refused);
 }
 
 /* What Winsock and the list of adapters say; also run by the administrator, to compare. */
@@ -142,6 +139,85 @@ static void network(void)
     check("the list of network adapters, error", error, 0);
     for (; !error && adapter; adapter = adapter->Next)
         say("adapter %s \"%s\" address %s dhcp %u", adapter->AdapterName, adapter->Description, adapter->IpAddressList.IpAddress.String, adapter->DhcpEnabled);
+}
+
+/* How many routes to this network by this gateway the table has; the first one is copied to `copy`. */
+static int listed(const MIB_IPFORWARDROW *want, BOOL any_gateway, MIB_IPFORWARDROW *copy)
+{
+    static BYTE buffer[16384];
+    MIB_IPFORWARDTABLE *table = (void *)buffer;
+    ULONG size = sizeof buffer, i;
+    DWORD error = GetIpForwardTable(table, &size, TRUE);
+    int n = 0;
+
+    if (error)
+        return error == ERROR_NO_DATA ? 0 : -1;
+    for (i = 0; i < table->dwNumEntries; i++)
+    {
+        MIB_IPFORWARDROW *row = &table->table[i];
+
+        if (row->dwForwardDest != want->dwForwardDest || row->dwForwardMask != want->dwForwardMask
+            || (!any_gateway && row->dwForwardNextHop != want->dwForwardNextHop))
+            continue;
+        if (!n++ && copy)
+            *copy = *row;
+    }
+    return n;
+}
+
+/* Only an administrator changes routes. Every answer is that of Windows 11 (20261227-121939-26OqgO). */
+static void routes(BOOL may)
+{
+    const DWORD denied = ERROR_ACCESS_DENIED;
+    MIB_IPFORWARDROW none = { 0 }, first, route, r;
+
+    check("a default route is listed", listed(&none, TRUE, &first) > 0, TRUE);
+    if (listed(&none, TRUE, &first) <= 0)
+        return;
+    check("its type", first.dwForwardType, 4 /* over a gateway */);
+    check("its protocol", first.dwForwardProto, MIB_IPPROTO_NETMGMT);
+    route = first;
+    route.dwForwardDest = inet_addr("198.51.100.0");
+    route.dwForwardMask = inet_addr("255.255.255.0");
+    route.dwForwardMetric1 += 5;
+
+    r = route;
+    check("deleting a route that isn't there, error", DeleteIpForwardEntry(&r), may ? ERROR_NOT_FOUND : denied);
+    r = route; r.dwForwardMetric1 = 0;
+    check("a route with metric 0, error", CreateIpForwardEntry(&r), ERROR_BAD_ARGUMENTS);
+    r = route; r.dwForwardIfIndex = 4711;
+    check("a route over an adapter that isn't there, error", CreateIpForwardEntry(&r), ERROR_FILE_NOT_FOUND);
+    r = route; r.dwForwardMask = inet_addr("255.0.255.0");
+    check("a route whose mask has a hole, error", CreateIpForwardEntry(&r), ERROR_INVALID_PARAMETER);
+    r = route; r.dwForwardProto = MIB_IPPROTO_LOCAL;
+    check("a route of the protocol local, error", CreateIpForwardEntry(&r), ERROR_INVALID_PARAMETER);
+    r = route; r.dwForwardDest = inet_addr("198.51.100.7");
+    check("a route to more than its mask covers, error", CreateIpForwardEntry(&r), may ? ERROR_INVALID_PARAMETER : denied);
+    r = route;
+    check("a new route, error", CreateIpForwardEntry(&r), may ? 0 : denied);
+    check("the new route is listed", listed(&route, FALSE, &r), may);
+    if (may)
+        check("its metric", r.dwForwardMetric1, route.dwForwardMetric1);
+    r = route;
+    check("the same route again, error", CreateIpForwardEntry(&r), may ? ERROR_OBJECT_ALREADY_EXISTS : denied);
+    r = route; r.dwForwardMetric1 += 4;
+    check("another metric, error", SetIpForwardEntry(&r), may ? 0 : denied);
+    if (may && listed(&route, FALSE, &r) == 1)
+        check("its new metric", r.dwForwardMetric1, route.dwForwardMetric1 + 4);
+    r = route; r.dwForwardNextHop ^= 0x05000000;
+    check("deleting it by another gateway, error", DeleteIpForwardEntry(&r), may ? ERROR_NOT_FOUND : denied);
+    r = route;
+    check("deleting it, whatever its metric, error", DeleteIpForwardEntry(&r), may ? 0 : denied);
+    check("the route is listed no more", listed(&route, FALSE, NULL), 0);
+    r = first;
+    check("deleting the default route, error", DeleteIpForwardEntry(&r), may ? 0 : denied);
+    check("the default route is listed", listed(&first, FALSE, NULL), !may);
+    if (may)
+    {
+        r = first;
+        check("the default route again, error", CreateIpForwardEntry(&r), 0);
+        check("the default route is listed again", listed(&first, FALSE, NULL), 1);
+    }
 }
 
 /* ---- setup ---- */
@@ -636,6 +712,8 @@ int main(int argc, char **argv)
         say("started as administrator: %d", is_admin());
         device_event();
         report_for_others();
+        if (is_admin())
+            routes(TRUE);
         return is_admin() && !failures ? IS_ADMIN : 1;
     }
     if (!strcmp(argv[1], "setup"))
@@ -651,6 +729,7 @@ int main(int argc, char **argv)
     lookups();
     printers();
     network();
+    routes(FALSE);
     configuration(FALSE);
     as_admin();
     open_page("notepad.exe", NULL, "Notepad", NULL, -1);
