@@ -3455,6 +3455,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (`20261223-132310-WV3sRd`). The last few resets were QEMU's: its port forward has a backlog of one.
   `payloads/backlog` compares full backlogs with Windows 11. **Owner:** smp-bringup. **Plan:** this
   entry. **Next:** a scheduled or gate run of `backlog`. **Done when:** one covers it.
+- **A poll on a socket that is closed meanwhile ends as cancelled (OPEN, found 2026-12-27 with
+  payload `tokioecho`, owner rustconv-speedrun).** Windows 11 ends `IOCTL_AFD_SELECT` with
+  STATUS_SUCCESS and event 0x20 (local close) for that handle; ours ends with STATUS_CANCELLED
+  and no event. mio 1.2.6 takes either: it drops the socket on 0x20 and ignores a cancelled
+  poll. To change it, msafd's `SockAsyncSelectCompletionRoutine` first has to leave a closed
+  socket alone when it sees the event: it stops today because the status is an error.
 - **`getsockopt(SO_ERROR)` is 0 after a non-blocking connect fails (OPEN, found 2026-12-23,
   smp-bringup).** `select()` puts the socket in `exceptfds`, as Windows does, but msafd's WSPSelect
   doesn't record why, and AFD's poll reply holds event bits, not the status (`UpdatePollWithFCB`).
