@@ -175,6 +175,10 @@ _USER_LOGON = "[WINLOGON] logged on as vibeuser, shell started"
 _USER_AS_ADMIN = "[USERLOGON] started as administrator: 1"
 # What a service prints when it cannot act as its caller; an ordinary user can't be the cause.
 _IMPERSONATION_FAILED = ("ImpersonateNamedPipeClient failed", "RpcImpersonateClient failed")
+# VIBEOS_INSTALL_FAT16=1: onto an existing FAT16 partition of 2 GB, which setup keeps. Setup itself
+# formats FAT16 only below 512 MB, less than the system needs, so nothing else installs onto it.
+_FAT16 = os.environ.get("VIBEOS_INSTALL_FAT16", "0") == "1"
+
 # VIBEOS_INSTALL_RESOLUTION=3840x2160: the resolution the UEFI firmware starts in.
 _RESOLUTION = os.environ.get("VIBEOS_INSTALL_RESOLUTION", "")
 
@@ -745,6 +749,11 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
     )
     if _TARGET == "usb":
         _partition_like_a_retail_stick(disk, work)
+    if _FAT16:
+        plain = _TARGET != "usb" and _DECOY == "none" and not (_CD or _PASSWORD)
+        assert plain, "VIBEOS_INSTALL_FAT16 is alone"
+        _lay_out_fat16(disk, work)
+        _remaster(arch, work, "FormatPartition = 0")
     if _DECOY != "none":
         (work / "decoy.sha256").write_text(_arm_decoy(arch, work))
     if _PASSWORD:
@@ -791,6 +800,47 @@ def _partition_like_a_retail_stick(disk: Path, work: Path) -> None:
         check=True,
         capture_output=True,
     )
+
+
+def _lay_out_fat16(disk: Path, work: Path) -> None:
+    """An MBR disk with one FAT16 partition of just under 2 GiB from 1 MiB on, formatted."""
+    start, count = 2048, 2047 * 2048
+    volume, raw = work / "fat16.img", work / "fat16-disk.img"
+    with volume.open("wb") as file:
+        file.truncate(count * 512)
+    subprocess.run(
+        [
+            "mkfs.fat",
+            "-F",
+            "16",
+            "-s",
+            "64",
+            "-h",
+            str(start),
+            "-g",
+            "255/63",
+            "-D",
+            "0x80",
+            volume,
+        ],
+        check=True,
+        capture_output=True,
+    )
+    mbr = bytearray(512)
+    mbr[440:444] = b"VB16"  # disk signature
+    # Not active: from a disk with an active partition the CD starts the disk. Setup makes it so.
+    mbr[446:454] = bytes([0x00, 0xFE, 0xFF, 0xFF, 0x06, 0xFE, 0xFF, 0xFF])
+    mbr[454:462] = start.to_bytes(4, "little") + count.to_bytes(4, "little")
+    mbr[510:512] = b"\x55\xaa"
+    raw.write_bytes(bytes(mbr))
+    with raw.open("r+b") as file:
+        file.truncate((start + count + 2048) * 512)
+    place = ["dd", f"if={volume}", f"of={raw}", "bs=1M", "seek=1", "conv=notrunc,sparse"]
+    subprocess.run(place, check=True, capture_output=True)
+    convert = ["qemu-img", "convert", "-f", "raw", "-O", "qcow2", raw, disk]
+    subprocess.run(convert, check=True, capture_output=True)
+    volume.unlink()
+    raw.unlink()
 
 
 def _refresh_installed_files(arch: str, disk: Path, names: list[str]) -> None:
@@ -986,6 +1036,11 @@ def _boot(config: ArchConfig, work: Path) -> tuple[QemuVM, str, str | None]:
         )
 
 
+# A stage whose serial port is still empty after this long isn't slow: the disk or the CD didn't
+# start (20261227-192505-re2bDa sat out its hour behind a boot sector that hung).
+_SILENT_SECONDS = 600
+
+
 def _wait_marker(vm: QemuVM) -> str:
     """The stage's marker, or fail as soon as a fatal marker shows.
 
@@ -994,7 +1049,8 @@ def _wait_marker(vm: QemuVM) -> str:
     fatal marker end the stage within seconds.
     """
     config = vm.config
-    deadline = time.monotonic() + config.boot_timeout
+    began = time.monotonic()
+    deadline = began + config.boot_timeout
     need = getattr(config, "boots_required", 0)  # the CD stage runs usetup, not [SMSS]
     seen = ""  # markers already consumed from boots before the one that counts
     watch = getattr(config, "watch", None)
@@ -1031,7 +1087,8 @@ def _wait_marker(vm: QemuVM) -> str:
                 raise RuntimeError(
                     f"fatal marker {fatal!r} before {config.boot_marker!r}"
                 ) from None
-            if time.monotonic() >= deadline:
+            silent = not window and time.monotonic() - began >= _SILENT_SECONDS
+            if silent or time.monotonic() >= deadline:
                 # The guest is alive and silent: where every vCPU is parked is the only
                 # evidence a quiet wedge leaves, and it is only reachable before teardown.
                 phase = f"install stage timeout waiting for {config.boot_marker!r}"
@@ -1231,6 +1288,7 @@ def _check_vbr(arch: str, disk: Path) -> None:
             f"stage 1: the system volume at LBA {start} has no FAT boot sector"
         )
         drive = vbr[36]
+    assert not _FAT16 or vbr[54:59] == b"FAT16", "stage 1: setup didn't keep the FAT16 volume"
     hidden = int.from_bytes(vbr[28:32], "little")
     assert drive in (0x80, 0xFF), (
         f"stage 1: the boot sector's BIOS drive is {drive:#04x}, not a hard disk's 0x80: "

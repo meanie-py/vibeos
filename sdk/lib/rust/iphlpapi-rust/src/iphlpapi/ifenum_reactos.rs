@@ -112,56 +112,43 @@ unsafe extern "C" fn getInterfaceInfoSet(
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    let mut curInterf: i32 = 0;
+    // One IP entity holds the addresses of all adapters. DIVERGES from the C, which asked for as many IP
+    // entities as there are adapters: with a second adapter it found none, not even the first.
+    let mut ip_ent: TDIEntityID = core::mem::zeroed();
+    let mut numAddrs: u32 = 0;
+    let mut addrs: *mut IPAddrEntry = core::ptr::null_mut();
+    status = getNthIpEntity(tcpFile, 0, &mut ip_ent);
+    if NT_SUCCESS(status) {
+        status = tdiGetIpAddrsForIpEntity(tcpFile, &mut ip_ent, &mut addrs, &mut numAddrs);
+    }
 
-    for i in 0..numEntities as usize {
-        if isInterface(entIDSet.add(i)) != 0 {
-            (*infoSetInt.add(curInterf as usize)).entity_id = core::ptr::read(entIDSet.add(i));
-
-            status = tdiGetMibForIfEntity(
-                tcpFile,
-                entIDSet.add(i),
-                &mut (*infoSetInt.add(curInterf as usize)).if_info,
-            );
-
-            if NT_SUCCESS(status) {
-                let mut numAddrs: u32 = 0;
-                let mut addrs: *mut IPAddrEntry = core::ptr::null_mut();
-                let mut ip_ent: TDIEntityID = core::mem::zeroed();
-
-                status = getNthIpEntity(tcpFile, (curInterf as u32), &mut ip_ent);
-                if NT_SUCCESS(status) {
-                    status = tdiGetIpAddrsForIpEntity(tcpFile, &mut ip_ent, &mut addrs, &mut numAddrs);
-                }
-
-                let mut j: u32 = 0;
-                while NT_SUCCESS(status) && j < numAddrs {
-                    if (*addrs.add(j as usize)).iae_index
-                        == (*infoSetInt.add(curInterf as usize)).if_info.ent.as_ref().if_index
-                    {
-                        core::ptr::copy_nonoverlapping(
-                            addrs.add(j as usize) as *const u8,
-                            &mut (*infoSetInt.add(curInterf as usize)).ip_addr as *mut _ as *mut u8,
-                            core::mem::size_of::<IPAddrEntry>(),
-                        );
-                        curInterf += 1;
-                        break;
-                    }
-                    j += 1;
-                }
-
-                if NT_SUCCESS(status) {
-                    tdiFreeThingSet((addrs as *mut c_void));
-                }
+    let mut curInterf: u32 = 0;
+    if NT_SUCCESS(status) {
+        for i in 0..numEntities as usize {
+            if isInterface(entIDSet.add(i)) == 0 {
+                continue;
+            }
+            let entry = infoSetInt.add(curInterf as usize);
+            (*entry).entity_id = entIDSet.add(i).read();
+            status = tdiGetMibForIfEntity(tcpFile, entIDSet.add(i), &mut (*entry).if_info);
+            if !NT_SUCCESS(status) {
+                break;
+            }
+            // An adapter without an address isn't listed.
+            let index = (*entry).if_info.ent.as_ref().if_index;
+            if let Some(j) = (0..numAddrs as usize).find(|&j| (*addrs.add(j)).iae_index == index) {
+                (*entry).ip_addr = addrs.add(j).read();
+                curInterf += 1;
             }
         }
+        tdiFreeThingSet(addrs as *mut c_void);
     }
 
     tdiFreeThingSet((entIDSet as *mut c_void));
 
     if NT_SUCCESS(status) {
         *infoSet = infoSetInt;
-        *numInterfaces = curInterf as u32;
+        *numInterfaces = curInterf;
     } else {
         HeapFree(GetProcessHeap(), 0, (infoSetInt as *mut c_void));
     }
@@ -295,8 +282,7 @@ pub unsafe extern "C" fn getInterfaceInfoByName(
 
     if NT_SUCCESS(status) {
         let mut i = 0;
-        for j in 0..numInterfaces as usize {
-            i = j;
+        while i < numInterfaces as usize {
             let if_entry = &(*ifInfo.add(i)).if_info.ent;
             if strncmp(
                 if_entry.as_ref().if_descr.as_ptr() as *const i8,
@@ -311,6 +297,7 @@ pub unsafe extern "C" fn getInterfaceInfoByName(
                 );
                 break;
             }
+            i += 1;
         }
 
         HeapFree(GetProcessHeap(), 0, ifInfo as *mut core::ffi::c_void);

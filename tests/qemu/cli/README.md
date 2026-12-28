@@ -197,6 +197,10 @@ all included), then auto-triage on failure.
   `smoke:amd64-bios` lane. `VIBEOS_QEMU_BOOT_TRANSPORT=usb-ehci|ide-cd|usb-storage`
   picks the boot device on any x86 arch. See `docs/engineering/bios-boot.md`.
 
+- **`VIBEOS_QEMU_LOADER_FAT=1 pytest tests/qemu/test_loader_fat.py --arch amd64-bios`** boots
+  FreeLdr from a FAT12, a FAT16 and a FAT32 hard disk, as far as its menu. The smokes boot from CD,
+  so nothing else runs these boot sectors. Every gate that includes amd64 runs it as the
+  `loader-fat:amd64-bios` lane, and keeps each disk's text screen in the lane's folder.
 - **`VIBEOS_QEMU_NOLOGON=1`** (live CD) boots with the `/NOLOGON` option: no user is logged on
   and the shell runs as SYSTEM, as every live CD boot did before the logon became the default.
   Use it when the logon itself is what is broken. The run fails (`WRONG_LOGON`) if a user is
@@ -1122,14 +1126,15 @@ owner; the kill switch still stops it. Dry-run unless `--apply`.
 then on, across the worktrees, the seeds and the artifact store (two trees: 17.8 GiB in 71 s,
 2026-12-25). It finds them by content, and the kernel compares them again itself (FIDEDUPERANGE)
 while it holds both, so a file being written is left alone; contents, dates and permissions stay,
-and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refuses to start and
-stops while a gate, an install smoke or a landing runs, and waits while the load is above 2 per CPU.
+and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refuses to start
+while a gate, an install smoke or a landing runs. When one begins later it pauses, says so and goes on
+afterwards (after 6 hours of that it ends), and it waits while the load is above 2 per CPU.
 The trees in `tools/vibeos-build/src/off_limits.txt` are always left out. It prints the worktrees it leaves out, the savings by file size and place, and
 writes every group of identical files to `/tmp/vibeos-cli/share-blocks.jsonl`. `--only` and
 `--exclude` work as for `--trim`; with `--only`, the seeds and the store are left out too.
 `--share --new` takes only groups with a file that changed since the last whole round began, which
 is what a regular round needs; it looks at every file if that round left out a tree that is
-looked at now. A `BUILD-HOLD` stops a round like a gate does. Each round with `--apply` adds a line
+looked at now. A `BUILD-HOLD` pauses a round like a gate does. Each round with `--apply` adds a line
 to `/tmp/vibeos-cli/share-blocks.history`: what it shared, the free space, how many files it read again.
 
 A full prune and `--trim` leave the trees in `tools/vibeos-build/src/off_limits.txt` out, and
