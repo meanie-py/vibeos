@@ -88,8 +88,9 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             if matches!(name, "bench" | "test" | "build") {
                 cmd.extend(["--".into(), "--test-threads=1".into()]);
             }
-            // cargo cannot take slots later, so these start on half of them at least.
-            let least = cpus.div_ceil(2);
+            // cargo cannot take slots later, but one slot does for them too: 3 and 11 s
+            // (2026-12-28). Asking for four had slots kept free for them.
+            let least = cpus.min(2);
             checks.push(json!({"label":format!("rust:vibeos-{name}"),"cmd":cmd,"cpus":cpus,"least":least}));
         }
         // Shipped escape-hatch flavors no default build compiles. The gate's builds are
@@ -253,8 +254,8 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
     // given, against whatever repo (a test's scratch tree has no broker source).
     let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
     // `M-N` where a check can start on fewer: one that asks for all of its eight or none has the
-    // broker keep slots free for it. In 22 of 68 samples with a queue three or more stood idle
-    // that way, each time for one of the six checks above (2026-12-28).
+    // broker keep slots free for it. In 34 of 403 samples with a queue three or more stood
+    // idle that way (2026-12-28).
     for c in &mut checks {
         let cpus = c["cpus"].as_u64().unwrap_or(1).max(1);
         let least = c["least"].as_u64().unwrap_or(cpus).clamp(1, cpus);
@@ -714,7 +715,7 @@ fn wide_checks_start_on_fewer_slots_than_they_can_use() {
         (cmd[at + 1].clone(), cmd[at + 2] == "--grow")
     };
     for (label, eight, one) in [
-        ("rust:vibeos-lint", ("4-8", false), ("1", false)),
+        ("rust:vibeos-lint", ("2-8", false), ("1", false)),
         ("rust:vibeos-test", ("1", false), ("1", false)),
         ("pytest:tests/qemu/cli", ("2-8", true), ("1", true)),
         ("pytest:tools/test_scanner_controls.py", ("2-8", true), ("1", true)),
