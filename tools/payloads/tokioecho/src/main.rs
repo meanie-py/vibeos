@@ -48,6 +48,82 @@ async fn timers() -> R {
 }
 async fn echo() -> R { client(serve().await?, 1, 11).await }
 async fn large() -> R { client(serve().await?, 2, 4 << 20).await }
+/// A send on a non-blocking socket never waits: one thread fills the connection, then reads and writes
+/// at both ends in turn.
+async fn full() -> R {
+    use std::io::{ErrorKind::WouldBlock, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let mut w = std::net::TcpStream::connect(listener.local_addr()?)?;
+    let (mut r, _) = listener.accept()?;
+    w.set_nonblocking(true)?;
+    let data: Vec<u8> = (0..3_000_000_u32).map(|i| (i ^ (i >> 8) ^ (i >> 16)) as u8).collect();
+    let (mut sent, mut back, mut blocked) = (0, Vec::new(), 0);
+    let mut some = [0; 5000];
+    while sent < data.len() {
+        let start = Instant::now();
+        let end = data.len().min(sent + 3000);
+        match w.write(&data[sent..end]) {
+            Ok(n) => { need!(n > 0); sent += n }
+            Err(e) if e.kind() == WouldBlock => {
+                blocked += 1;
+                let n = r.read(&mut some)?;
+                need!(n > 0);
+                back.extend_from_slice(&some[..n]);
+            }
+            Err(e) => return Err(e.into()),
+        }
+        need!(start.elapsed() < Duration::from_secs(5));
+    }
+    while back.len() < data.len() {
+        let n = r.read(&mut some)?;
+        need!(n > 0);
+        back.extend_from_slice(&some[..n]);
+    }
+    need!(blocked > 0 && back == data);
+    drop(w);
+    need!(r.read(&mut some)? == 0);
+    Ok(())
+}
+#[link(name = "ws2_32")]
+extern "system" { fn setsockopt(s: usize, level: i32, name: i32, value: *const i32, n: i32) -> i32; }
+
+/// The peer reads nothing: shutdown and closesocket still return at once, and it gets every byte
+/// later. The third time the send buffer is made smaller while bytes wait in it.
+async fn leave() -> R {
+    use std::io::{ErrorKind::WouldBlock, Read, Write};
+    use std::os::windows::io::AsRawSocket;
+    for how in 0..3 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let mut w = std::net::TcpStream::connect(listener.local_addr()?)?;
+        let (mut r, _) = listener.accept()?;
+        w.set_nonblocking(true)?;
+        let mut sent = 0_usize;
+        // Full means full twice, with time in between for the data to move on.
+        let mut full = 0;
+        while full < 2 {
+            let part: Vec<u8> = (sent..sent + 3000).map(|i| (i ^ (i >> 8)) as u8).collect();
+            match w.write(&part) {
+                Ok(n) => { sent += n; full = 0 }
+                Err(e) if e.kind() == WouldBlock => { full += 1; std::thread::sleep(Duration::from_millis(300)) }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        if how == 2 {
+            // SAFETY: the value outlives the call.
+            need!(unsafe { setsockopt(w.as_raw_socket() as usize, 0xffff, 0x1001, &1000, 4) } == 0);
+        }
+        let start = Instant::now();
+        let kept = if how == 0 { w.shutdown(std::net::Shutdown::Write)?; Some(w) } else { drop(w); None };
+        let took = start.elapsed();
+        say(&format!("[TOKIOECHO] leave {how}: {sent} bytes waiting, returned after {} ms", took.as_millis()));
+        need!(took < Duration::from_secs(2));
+        let mut back = Vec::new();
+        r.read_to_end(&mut back)?;
+        need!(back.len() == sent && back.iter().enumerate().all(|(i, b)| *b == (i ^ (i >> 8)) as u8));
+        drop(kept);
+    }
+    Ok(())
+}
 async fn many() -> R {
     let addr = serve().await?;
     let clients: Vec<_> = (0..50).map(|i| tokio::spawn(client(addr, i, 20_000))).collect();
@@ -110,7 +186,7 @@ fn main() {
             Err(e) => { failed += 1; say(&format!("[TOKIOECHO] FAIL {}: {e}", stringify!($f))) }
         }
     )* } }
-    check!(timers echo large many cancel refused udp lookup modes selects races);
+    check!(timers echo full leave large many cancel refused udp lookup modes selects races);
     say(&if failed == 0 { "[TOKIOECHO] done PASS".to_string() } else { format!("[TOKIOECHO] done FAIL, {failed} failed") });
     std::process::exit((failed != 0) as i32)
 }
