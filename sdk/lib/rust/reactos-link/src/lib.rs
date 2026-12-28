@@ -3606,6 +3606,28 @@ mod ccdb_shard_tests {
     }
 
     #[test]
+    fn a_target_without_entries_reads_its_shard_only_while_that_is_empty() {
+        let build = std::env::temp_dir().join(format!("ccdb-source-for-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&build);
+        let dir = build.join("CMakeFiles/reactos-link-ccdb");
+        std::fs::create_dir_all(dir.join("by-target")).unwrap();
+        for f in ["compile_commands.json", "reactos-link-compile-commands.json"] {
+            std::fs::write(build.join(f), "[1]").unwrap();
+        }
+        std::fs::write(dir.join("count"), "4096\n").unwrap();
+        // 745 is libcntpr's shard.
+        let (shard, own) = (dir.join("745.json"), dir.join("by-target/libcntpr.json"));
+        let read = || super::ccdb_shard::source_for(&build, "libcntpr");
+        std::fs::write(&shard, "[]\n").unwrap();
+        assert_eq!(read(), shard);
+        std::fs::write(&shard, "[\n{}\n]\n").unwrap();
+        assert_eq!(read(), build.join("compile_commands.json"), "a neighbour's entries");
+        std::fs::write(&own, "[\n{}\n]\n").unwrap();
+        assert_eq!(read(), own);
+        std::fs::remove_dir_all(&build).unwrap();
+    }
+
+    #[test]
     fn the_watched_widl_output_is_the_c_not_the_h() {
         let cmd = "cd /b/base/system/services && /b/host-tools/bin/widl -I/s -o /b/base/system/services/svcctl_s.c -s x.idl && /b/host-tools/bin/widl -o /b/base/system/services/svcctl_s.h -h x.idl";
         assert_eq!(

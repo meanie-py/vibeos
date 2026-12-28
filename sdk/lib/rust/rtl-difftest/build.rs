@@ -502,8 +502,8 @@ fn main() {
          /* Wave SID-2: faithful swprintf model for the EXACT directives\n\
             sid.c uses — L\"S-1-\", L\"%lu\", L\"0x%02hx\"x6, L\"-%u\".\n\
             fmt is host 32-bit wchar_t (no -fshort-wchar); out is the\n\
-            forced-u16 WCHAR. Shared model (Wave-E2): byte-identical to\n\
-            core_rs::sid::convert_text — the diff pins the wrapper. */\n\
+            forced-u16 WCHAR. Shared model (Wave-E2). core_rs::sid::convert_text\n\
+            differs on purpose for authorities from 2^32 on. */\n\
          static int sid_swprintf(WCHAR* out,const wchar_t* fmt,...){{\n\
             va_list ap; va_start(ap,fmt); int n=0; const wchar_t* p=fmt;\n\
             while(*p){{\n\

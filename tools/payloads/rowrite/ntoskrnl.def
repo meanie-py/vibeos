@@ -1,0 +1,6 @@
+LIBRARY ntoskrnl.exe
+EXPORTS
+    DbgPrint
+    MmMapViewInSystemSpace
+    ObReferenceObjectByHandle
+    ZwCreateSection

@@ -1107,7 +1107,6 @@ pub unsafe extern "system" fn KsCancelIo(
     let mut OldDriverCancel: PDRIVER_CANCEL;
     let mut IoStack: PIO_STACK_LOCATION;
     let mut Entry: PLIST_ENTRY;
-    let mut NextEntry: PLIST_ENTRY;
     let mut Irp: PIRP;
     let mut OldLevel: KIRQL = 0;
 
@@ -1115,7 +1114,6 @@ pub unsafe extern "system" fn KsCancelIo(
     Entry = (*QueueHead).Flink;
     while Entry != QueueHead {
         Irp = CONTAINING_RECORD!(Entry, IRP, Tail.Overlay.__bindgen_anon_2.ListEntry) as PIRP;
-        NextEntry = (*Entry).Flink;
         (*Irp).Cancel = 1u8;
         OldDriverCancel = IoSetCancelRoutine(Irp, None);
         if OldDriverCancel.is_some() {
@@ -1124,8 +1122,12 @@ pub unsafe extern "system" fn KsCancelIo(
             IoAcquireCancelSpinLock(&mut (*Irp).CancelIrql);
             OldDriverCancel.unwrap()((*IoStack).DeviceObject, Irp);
             KeAcquireSpinLock(SpinLock, &mut OldLevel);
+            // The queue can change while its lock is free, so start again at its head. Every
+            // restart has taken one cancel routine, and a request without one is passed over.
+            Entry = (*QueueHead).Flink;
+        } else {
+            Entry = (*Entry).Flink;
         }
-        Entry = NextEntry;
     }
     KeReleaseSpinLock(SpinLock, OldLevel);
 }
@@ -1136,7 +1138,6 @@ pub unsafe extern "system" fn KsReleaseIrpOnCancelableQueue(
     DriverCancel: PDRIVER_CANCEL,
 ) {
     let SpinLock: PKSPIN_LOCK;
-    let OldDriverCancel: PDRIVER_CANCEL;
     let IoStack: PIO_STACK_LOCATION;
     let mut OldLevel: KIRQL = 0;
 
@@ -1155,9 +1156,10 @@ pub unsafe extern "system" fn KsReleaseIrpOnCancelableQueue(
 
     KeAcquireSpinLock(SpinLock, &mut OldLevel);
 
-    OldDriverCancel = IoSetCancelRoutine(Irp, DriverCancel);
+    IoSetCancelRoutine(Irp, DriverCancel);
 
-    if (*Irp).Cancel != 0 && OldDriverCancel.is_none() {
+    // A request that is already cancelled is cancelled here, by whoever takes its routine out.
+    if (*Irp).Cancel != 0 && IoSetCancelRoutine(Irp, None).is_some() {
         KeReleaseSpinLock(SpinLock, OldLevel);
         IoAcquireCancelSpinLock(&mut (*Irp).CancelIrql);
         DriverCancel.unwrap()((*IoStack).DeviceObject, Irp);
@@ -1204,40 +1206,20 @@ pub unsafe extern "system" fn KsRemoveIrpFromCancelableQueue(
 
         Irp = CONTAINING_RECORD!(CurEntry, IRP, Tail.Overlay.__bindgen_anon_2.ListEntry) as PIRP;
 
-        if (*Irp).Cancel != 0 {
-            break;
-        }
-
-        if (*Irp).CancelRoutine.is_some() {
-            (*Irp).CancelRoutine = None;
-
+        // A cancelled request belongs to whoever cancels it. Any other one is the caller's as soon
+        // as its cancel routine is taken out; one without a routine has already been acquired.
+        // Unlike the C, every mode returns the first request it acquires, as documented.
+        if (*Irp).Cancel == 0 && IoSetCancelRoutine(Irp, None).is_some() {
             if RemovalOperation == KsAcquireAndRemove || RemovalOperation == KsAcquireAndRemoveOnlySingleItem {
                 RemoveEntryList(&mut (*Irp).Tail.Overlay.__bindgen_anon_2.ListEntry);
             }
-
-            if RemovalOperation == KsAcquireAndRemoveOnlySingleItem || RemovalOperation == KsAcquireOnlySingleItem {
-                break;
-            }
+            break;
         }
     }
 
     KeReleaseSpinLock(SpinLock, OldIrql);
 
-    if Irp.is_null() || (*Irp).CancelRoutine.is_none() {
-        return Irp;
-    }
-
-    IoAcquireCancelSpinLock(&mut OldIrql);
-    KeAcquireSpinLockAtDpcLevel(SpinLock);
-
-    if RemovalOperation == KsAcquireAndRemove || RemovalOperation == KsAcquireAndRemoveOnlySingleItem {
-        RemoveEntryList(&mut (*Irp).Tail.Overlay.__bindgen_anon_2.ListEntry);
-    }
-
-    KeReleaseSpinLockFromDpcLevel(SpinLock);
-    IoReleaseCancelSpinLock(OldIrql);
-
-    core::ptr::null_mut()
+    Irp
 }
 
 #[no_mangle]
@@ -1339,7 +1321,6 @@ pub unsafe extern "system" fn KsAddIrpToCancelableQueue(
     ListLocation: KSLIST_ENTRY_LOCATION,
     DriverCancel: PDRIVER_CANCEL,
 ) {
-    let OldDriverCancel: PDRIVER_CANCEL;
     let IoStack: PIO_STACK_LOCATION;
     let mut OldLevel: KIRQL = 0;
 
@@ -1371,9 +1352,10 @@ pub unsafe extern "system" fn KsAddIrpToCancelableQueue(
 
     KSQUEUE_SPINLOCK_IRP_STORAGE!(Irp) = SpinLock;
 
-    OldDriverCancel = IoSetCancelRoutine(Irp, DriverCancel);
+    IoSetCancelRoutine(Irp, DriverCancel);
 
-    if (*Irp).Cancel != 0 && OldDriverCancel.is_none() {
+    // A request that is already cancelled is cancelled here, by whoever takes its routine out.
+    if (*Irp).Cancel != 0 && IoSetCancelRoutine(Irp, None).is_some() {
         KeReleaseSpinLock(SpinLock, OldLevel);
         IoAcquireCancelSpinLock(&mut (*Irp).CancelIrql);
         DriverCancel.unwrap()((*IoStack).DeviceObject, Irp);
@@ -1393,12 +1375,14 @@ pub unsafe extern "system" fn KsCancelRoutine(
 
     KeAcquireSpinLockAtDpcLevel(SpinLock);
 
-    IoReleaseCancelSpinLock((*Irp).CancelIrql);
+    // The queue lock is still held: the caller's IRQL comes back with that one.
+    IoReleaseCancelSpinLock(DISPATCH_LEVEL as KIRQL);
 
     RemoveEntryList(&mut (*Irp).Tail.Overlay.__bindgen_anon_2.ListEntry);
 
     KeReleaseSpinLock(SpinLock, (*Irp).CancelIrql);
 
+    // Documented: with STATUS_CANCELLED already set, the caller completes the request itself.
     if (*Irp).IoStatus.__bindgen_anon_1.Status != STATUS_CANCELLED {
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
         CompleteRequest(Irp, IO_NO_INCREMENT);

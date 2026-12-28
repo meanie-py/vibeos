@@ -45,6 +45,237 @@ fn benign_unreachable_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| Regex::new(r"NeverShortCircuit|zero_div_fn").unwrap())
 }
+
+/// One argument that callers pass as poison and that a person has looked up in the source.
+///
+/// That the callee's IR does not use the parameter shows nothing: a lost store looks the
+/// same, and lost stores are what this scan is for. Only the source tells the two apart, so
+/// each entry names the declaration, and a test holds the entry to it.
+struct Reviewed {
+    /// The symbol without its crates' hashes (`without_hashes`).
+    callee: &'static str,
+    arg: usize,
+    /// Only for the uniprocessor kernel; the SMP one uses the argument.
+    up_only: bool,
+    why: &'static str,
+    /// (file under sdk/lib/rust, function, parameter, the only lines of its body that may name it)
+    #[cfg_attr(not(test), allow(dead_code))]
+    source: &'static [(
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static [&'static str],
+    )],
+}
+const REVIEWED: &[Reviewed] = &[
+    Reviewed {
+        callee: "_RNvNtC10fsrtl_rust6oplock22FsRtlCancelOplockIIIrp",
+        arg: 0,
+        up_only: false,
+        why: "unused in source",
+        source: &[(
+            "fsrtl-rust/src/oplock.rs",
+            "FsRtlCancelOplockIIIrp",
+            "DeviceObject",
+            &[],
+        )],
+    },
+    Reviewed {
+        callee: "_RNvNtC10fsrtl_rust6oplock23FsRtlCancelExclusiveIrp",
+        arg: 0,
+        up_only: false,
+        why: "unused in source",
+        source: &[(
+            "fsrtl-rust/src/oplock.rs",
+            "FsRtlCancelExclusiveIrp",
+            "DeviceObject",
+            &[],
+        )],
+    },
+    Reviewed {
+        callee: "_RNvNtNtC13ntoskrnl_rust4ARM37procsup23MiTakeZeroedProcessPage",
+        arg: 0,
+        up_only: false,
+        why: "only passed to MI_GET_NEXT_PROCESS_COLOR, which does not use it",
+        source: &[
+            (
+                "ntoskrnl-rust/src/ARM3/procsup.rs",
+                "MiTakeZeroedProcessPage",
+                "Process",
+                &["let Color = MI_GET_NEXT_PROCESS_COLOR(Process as *mut c_void);"],
+            ),
+            (
+                "ntoskrnl-rust/src/ARM3/helpers.rs",
+                "MI_GET_NEXT_PROCESS_COLOR",
+                "process",
+                &[],
+            ),
+        ],
+    },
+    Reviewed {
+        callee: "MiLoadImageSection",
+        arg: 2,
+        up_only: false,
+        why: "unused in source",
+        source: &[(
+            "ntoskrnl-rust/src/ARM3/sysldr.rs",
+            "MiLoadImageSection",
+            "file_name",
+            &["let _ = file_name;"],
+        )],
+    },
+    Reviewed {
+        callee: "MiLoadImageSection",
+        arg: 4,
+        up_only: false,
+        why: "unused in source",
+        source: &[(
+            "ntoskrnl-rust/src/ARM3/sysldr.rs",
+            "MiLoadImageSection",
+            "ldr_entry",
+            &["let _ = ldr_entry;"],
+        )],
+    },
+    Reviewed {
+        callee: "KiIpiServiceRoutine",
+        arg: 0,
+        up_only: false,
+        why: "unused in source",
+        source: &[(
+            "ntoskrnl-rust/src/ke/ipi.rs",
+            "KiIpiServiceRoutine",
+            "TrapFrame",
+            &[],
+        )],
+    },
+    Reviewed {
+        callee: "KiIpiServiceRoutine",
+        arg: 1,
+        up_only: false,
+        why: "unused in source",
+        source: &[(
+            "ntoskrnl-rust/src/ke/ipi.rs",
+            "KiIpiServiceRoutine",
+            "ExceptionFrame",
+            &[],
+        )],
+    },
+    Reviewed {
+        callee: "KiReleaseTimerLock",
+        arg: 0,
+        up_only: true,
+        why: "one processor has no timer lock to release",
+        source: &[
+            (
+                "ntoskrnl-rust/src/shim_exports.rs",
+                "KiReleaseTimerLock",
+                "lock_queue",
+                &["ntkrnl_sys::inline::ke::KiReleaseTimerLock(lock_queue)"],
+            ),
+            // The first of the two in the file is the one without `smp`.
+            (
+                "ntkrnl-sys/src/inline/ke.rs",
+                "KiReleaseTimerLock",
+                "_lock_queue",
+                &[],
+            ),
+        ],
+    },
+    Reviewed {
+        callee: "_RNvNtC7ob_rust12inherit_list3end",
+        arg: 0,
+        up_only: false,
+        why: "a token of size 0",
+        source: &[(
+            "ob-rust/src/inherit_list.rs",
+            "end",
+            "token",
+            &["let old = with_slots(token, |table| {"],
+        )],
+    },
+    Reviewed {
+        callee: "_RINvNtC7se_rust3srm23SepRmCreateLogonSessionNtNtC10ntkrnl_sys5token7PassiveEB4_",
+        arg: 0,
+        up_only: false,
+        why: "a token of size 0",
+        source: &[(
+            "se-rust/src/srm.rs",
+            "SepRmCreateLogonSession",
+            "run",
+            &["let inserted = LOGONS.with(run, |db| db.insert(NewSession));"],
+        )],
+    },
+    Reviewed {
+        callee: "LdrRelocateImageWithBias",
+        arg: 2,
+        up_only: false,
+        why: "unused in source",
+        source: &[(
+            "rtl-diag/src/image.rs",
+            "LdrRelocateImageWithBias",
+            "LoaderName",
+            &["let _ = LoaderName;"],
+        )],
+    },
+    Reviewed {
+        callee: "RtlUnhandledExceptionFilter2",
+        arg: 1,
+        up_only: false,
+        why: "unused in source",
+        source: &[(
+            "rtl-diag/src/exception.rs",
+            "RtlUnhandledExceptionFilter2",
+            "Function",
+            &[],
+        )],
+    },
+    Reviewed {
+        callee: "RtlpValidateHeapSegment",
+        arg: 5,
+        up_only: false,
+        why: "its only use is a branch with nothing in it",
+        source: &[(
+            "rtl-heap/src/heap.rs",
+            "RtlpValidateHeapSegment",
+            "TagEntries",
+            &["if !TagEntries.is_null() {"],
+        )],
+    },
+    Reviewed {
+        callee: "RtlpValidateHeapSegment",
+        arg: 6,
+        up_only: false,
+        why: "unused in source",
+        source: &[(
+            "rtl-heap/src/heap.rs",
+            "RtlpValidateHeapSegment",
+            "_PseudoTagEntries",
+            &[],
+        )],
+    },
+];
+/// A v0 symbol without the hash of each crate in it, which changes with the compiler and arch.
+fn without_hashes(symbol: &str) -> String {
+    static R: OnceLock<Regex> = OnceLock::new();
+    if !symbol.starts_with("_R") {
+        return symbol.to_owned();
+    }
+    R.get_or_init(|| Regex::new(r"Cs[0-9A-Za-z]+_").unwrap())
+        .replace_all(symbol, "C")
+        .into_owned()
+}
+/// Why each of these arguments is known to be harmless, or nothing if one is not.
+fn reviewed(callee: &str, args: &[usize], up: bool) -> Option<String> {
+    let name = without_hashes(callee);
+    let mut why = BTreeSet::new();
+    for arg in args {
+        let entry = REVIEWED
+            .iter()
+            .find(|r| r.callee == name && r.arg == *arg && (up || !r.up_only))?;
+        why.insert(entry.why);
+    }
+    Some(why.into_iter().collect::<Vec<_>>().join("; "))
+}
 fn split_params(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut depth = 0i32;
@@ -85,6 +316,8 @@ struct CapturesFindings {
     unreachable: BTreeSet<String>,
     defines: HashMap<String, Vec<String>>,
     stub_fns: BTreeSet<String>,
+    /// Everything scanned is the uniprocessor kernel's.
+    up: bool,
 }
 impl CapturesFindings {
     fn finalize(&mut self) {
@@ -108,6 +341,9 @@ impl CapturesFindings {
             } else if panic_callee_re().is_match(callee) {
                 self.poison_benign
                     .insert(format!("{line} (benign: panic plumbing)"));
+            } else if let Some(why) = reviewed(callee, idxs, self.up) {
+                self.poison_benign
+                    .insert(format!("{line} (benign: reviewed: {why})"));
             } else {
                 self.poison.insert(line);
             }
@@ -276,7 +512,13 @@ pub fn captures(ctx: &BinaryContext, inputs: &[PathBuf]) -> Result<CheckOutput, 
             returncode: 2,
         });
     }
-    let mut findings = CapturesFindings::default();
+    let up = paths
+        .iter()
+        .all(|p| p.to_string_lossy().contains("/ntoskrnl-cargo-"));
+    let mut findings = CapturesFindings {
+        up,
+        ..Default::default()
+    };
     let mut scanned = 0;
     for path in &paths {
         let crate_name = crate_of(path);
@@ -728,6 +970,73 @@ mod tests {
         f.finalize();
         assert!(f.poison.is_empty());
         assert_eq!(f.poison_benign.len(), 1);
+    }
+    #[test]
+    fn captures_an_unused_parameter_is_a_finding_unless_it_was_reviewed() {
+        let ir = |callee: &str| {
+            format!("define void @{callee}(ptr %a, ptr %b) {{\n call void @x()\n ret void\n}}\ndefine void @caller() {{\n call void @{callee}(ptr poison, ptr %y)\n ret void\n}}\n")
+        };
+        let scan = |callee: &str, up: bool| {
+            let mut f = CapturesFindings {
+                up,
+                ..Default::default()
+            };
+            scan_capture_text(&ir(callee), &mut f, "demo");
+            f.finalize();
+            (f.poison.len(), f.poison_benign.len())
+        };
+        let oplock = "_RNvNtCsi39UDlqRtIp_10fsrtl_rust6oplock22FsRtlCancelOplockIIIrp";
+        assert_eq!(scan(oplock, false), (0, 1));
+        assert_eq!(scan("NotReviewed", false), (1, 0));
+        assert_eq!(
+            scan("LdrRelocateImageWithBias", false),
+            (1, 0),
+            "argument 2 was reviewed, not 0"
+        );
+        assert_eq!(scan("KiReleaseTimerLock", true), (0, 1));
+        assert_eq!(
+            scan("KiReleaseTimerLock", false),
+            (1, 0),
+            "the SMP kernel uses it"
+        );
+        assert!(reviewed("MiLoadImageSection", &[2, 4], false).is_some());
+        assert!(reviewed("MiLoadImageSection", &[2, 3], false).is_none());
+    }
+    /// A parameter that comes into use makes its entry here wrong: this then says so.
+    #[test]
+    fn captures_reviewed_parameters_are_still_unused_in_the_source() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk/lib/rust");
+        for (file, function, parameter, allowed) in REVIEWED.iter().flat_map(|r| r.source) {
+            let text = fs::read_to_string(root.join(file)).unwrap();
+            let text = Regex::new(r"//[^\n]*").unwrap().replace_all(&text, "");
+            // Its definition: a declaration ends in `;` before any body.
+            let head = Regex::new(&format!(r"\bfn {function}\b[^;{{]*\{{")).unwrap();
+            let found = head
+                .find(&text)
+                .unwrap_or_else(|| panic!("{file}: no {function}"));
+            let named = Regex::new(&format!(r"\b{parameter}\b")).unwrap();
+            assert!(
+                named.is_match(found.as_str()),
+                "{file}: {function} has no {parameter}"
+            );
+            let (mut depth, mut end) = (1, found.end());
+            for (i, c) in text[found.end()..].char_indices() {
+                depth += i32::from(c == '{') - i32::from(c == '}');
+                if depth == 0 {
+                    end = found.end() + i;
+                    break;
+                }
+            }
+            let uses: Vec<&str> = text[found.end()..end]
+                .lines()
+                .map(str::trim)
+                .filter(|l| named.is_match(l))
+                .collect();
+            assert_eq!(
+                uses, *allowed,
+                "{file}: {function} uses {parameter}: look at its entry in REVIEWED again"
+            );
+        }
     }
     #[test]
     fn mismatch_detects_cc_sig_and_variadic_with_sample_lines() {

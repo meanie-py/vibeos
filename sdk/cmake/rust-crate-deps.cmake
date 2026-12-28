@@ -126,7 +126,7 @@ function(rust_staticlib_variant name crate features defaults)
             cargo build --release --target ${_triple} -p ${crate} ${_feat}
                 --manifest-path ${_ws}/Cargo.toml
         COMMAND ${CMAKE_COMMAND} -E copy ${_dir}/${_triple}/release/lib${_artifact}.a ${_lib}
-        DEPENDS ${_srcs} ${_ws}/${crate}/Cargo.toml ${_V_UNPARSED_ARGUMENTS}
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${_srcs} ${_ws}/${crate}/Cargo.toml ${_V_UNPARSED_ARGUMENTS}
         WORKING_DIRECTORY ${_ws}
         COMMENT "Building ${crate} [${features}] (${_triple})"
         VERBATIM)
@@ -167,7 +167,7 @@ function(guid_data_library name)
             cargo build --release --target ${_triple} -p ${name}-rust
                 --manifest-path ${_ws}/Cargo.toml
         COMMAND ${CMAKE_COMMAND} -E copy ${_dir}/${_triple}/release/lib${_artifact}.rlib ${_lib}
-        DEPENDS ${_srcs} ${_ws}/${name}-rust/Cargo.toml
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${_srcs} ${_ws}/${name}-rust/Cargo.toml
         WORKING_DIRECTORY ${_ws}
         COMMENT "Building GUID data ${name}-rust (${_triple})"
         VERBATIM)

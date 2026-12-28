@@ -153,6 +153,8 @@ extern "system" {
         MgrTypeUuid: *mut c_void,
         MgrEpv: *mut c_void,
     ) -> RPC_STATUS;
+    fn RpcImpersonateClient(BindingHandle: *mut c_void) -> RPC_STATUS;
+    fn RpcRevertToSelf() -> RPC_STATUS;
     fn RpcServerListen(MinimumCallThreads: u32, MaxCalls: u32, DontWait: i32) -> RPC_STATUS;
     fn I_ScSetServiceBitsW(
         hServiceStatus: SC_RPC_HANDLE,
@@ -410,24 +412,79 @@ unsafe fn ScmGetServiceFromHandle(Handle: SC_RPC_HANDLE) -> PSERVICE_HANDLE {
     }
 }
 
-unsafe fn ScmCheckAccess(Handle: SC_HANDLE, mut dwDesiredAccess: DWORD) -> DWORD {
-    let hMgr = Handle as PMANAGER_HANDLE;
-
-    if (*hMgr).Handle.Tag == MANAGER_TAG {
-        RtlMapGenericMask(&mut dwDesiredAccess, core::ptr::addr_of_mut!(ScmManagerMapping));
-
-        (*hMgr).Handle.DesiredAccess = dwDesiredAccess;
-
-        return ERROR_SUCCESS;
-    } else if (*hMgr).Handle.Tag == SERVICE_TAG {
-        RtlMapGenericMask(&mut dwDesiredAccess, core::ptr::addr_of_mut!(ScmServiceMapping));
-
-        (*hMgr).Handle.DesiredAccess = dwDesiredAccess;
-
-        return ERROR_SUCCESS;
+/// The rights that `descriptor` gives the client of the current RPC call, of those it asks for.
+unsafe fn client_access(
+    descriptor: PSECURITY_DESCRIPTOR,
+    mut desired: DWORD,
+    mapping: *mut _GENERIC_MAPPING,
+) -> Result<DWORD, DWORD> {
+    RtlMapGenericMask(&mut desired, mapping);
+    if desired == 0 {
+        return Err(ERROR_ACCESS_DENIED); // as on Windows 11
     }
 
-    ERROR_INVALID_HANDLE
+    let error = RpcImpersonateClient(core::ptr::null_mut());
+    if error != RPC_S_OK {
+        return Err(error as DWORD);
+    }
+    let mut token: HANDLE = core::ptr::null_mut();
+    let mut status = NtOpenThreadToken((-2isize) as HANDLE, TOKEN_QUERY, 1, &mut token);
+    RpcRevertToSelf();
+
+    let mut granted: DWORD = 0;
+    if NT_SUCCESS(status) {
+        let mut privileges = [0u64; 32];
+        let mut length = core::mem::size_of_val(&privileges) as DWORD;
+        let mut answer: NTSTATUS = 0;
+        status = ntdll_sys::nt::NtAccessCheck(
+            descriptor as _,
+            token as _,
+            desired,
+            mapping as _,
+            privileges.as_mut_ptr() as _,
+            &mut length,
+            &mut granted,
+            &mut answer,
+        );
+        NtClose(token);
+        if NT_SUCCESS(status) {
+            status = answer;
+        }
+    }
+    if NT_SUCCESS(status) {
+        Ok(granted)
+    } else {
+        Err(RtlNtStatusToDosError(status))
+    }
+}
+
+/// Gives a new handle the rights asked for, if the descriptor of the service manager or of the service
+/// gives them to the client. Every later call goes by the handle's rights.
+unsafe fn ScmCheckAccess(Handle: SC_HANDLE, dwDesiredAccess: DWORD) -> DWORD {
+    let hMgr = Handle as PMANAGER_HANDLE;
+    let access = if (*hMgr).Handle.Tag == MANAGER_TAG {
+        client_access(
+            crate::security::pManagerSD,
+            dwDesiredAccess,
+            &raw mut ScmManagerMapping,
+        )
+    } else if (*hMgr).Handle.Tag == SERVICE_TAG {
+        let service = (*(Handle as PSERVICE_HANDLE)).ServiceEntry;
+        client_access(
+            (*service).pSecurityDescriptor,
+            dwDesiredAccess,
+            &raw mut ScmServiceMapping,
+        )
+    } else {
+        Err(ERROR_INVALID_HANDLE)
+    };
+    match access {
+        Ok(granted) => {
+            (*hMgr).Handle.DesiredAccess = granted;
+            ERROR_SUCCESS
+        }
+        Err(error) => error,
+    }
 }
 #[no_mangle]
 pub unsafe extern "C" fn ScmAssignNewTag(lpService: PSERVICE) -> DWORD {
@@ -1514,7 +1571,7 @@ pub unsafe extern "system" fn RQueryServiceStatus(
     ERROR_SUCCESS
 }
 
-unsafe fn ScmIsValidServiceState(dwCurrentState: DWORD) -> BOOL {
+fn ScmIsValidServiceState(dwCurrentState: DWORD) -> BOOL {
     match dwCurrentState {
         SERVICE_STOPPED
         | SERVICE_START_PENDING
@@ -2332,11 +2389,11 @@ pub unsafe extern "system" fn RCreateServiceW(
                 }
             }
 
-            if dwServiceType & SERVICE_WIN32 != 0 {
-                dwError = ScmCreateDefaultServiceSD(core::ptr::addr_of_mut!((*lpService).pSecurityDescriptor));
-                if dwError != ERROR_SUCCESS {
-                    break 'done;
-                }
+            dwError = ScmCreateDefaultServiceSD(core::ptr::addr_of_mut!(
+                (*lpService).pSecurityDescriptor
+            ));
+            if dwError != ERROR_SUCCESS {
+                break 'done;
             }
 
             dwError = ScmCreateServiceKey(lpServiceName, KEY_WRITE, &mut hServiceKey);
@@ -2493,10 +2550,13 @@ pub unsafe extern "system" fn RCreateServiceW(
                 break 'done;
             }
 
-            dwError = ScmCheckAccess(hServiceHandle, dwDesiredAccess);
-            if dwError != ERROR_SUCCESS {
-                break 'done;
+            // Who may create a service gets the access asked for, whatever its new descriptor says.
+            let mut Access = dwDesiredAccess;
+            if Access & MAXIMUM_ALLOWED != 0 {
+                Access = SERVICE_ALL_ACCESS;
             }
+            RtlMapGenericMask(&mut Access, &raw mut ScmServiceMapping);
+            (*(hServiceHandle as PSERVICE_HANDLE)).Handle.DesiredAccess = Access;
 
             ScmReferenceService(lpService);
 

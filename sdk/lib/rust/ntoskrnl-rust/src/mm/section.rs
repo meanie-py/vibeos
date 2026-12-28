@@ -2377,7 +2377,7 @@ pub unsafe extern "system" fn MmNotPresentFaultSectionView(
             AddressSpace,
             MA_GetStartingAddress(MemoryArea) as PVOID,
             core::ptr::addr_of_mut!((*MemoryArea).SectionData.RegionListHead),
-            Address,
+            PAddress,
             PAGE_SIZE,
             (*Region).Type,
             (*Region).Protect & !PAGE_GUARD,
@@ -2612,6 +2612,8 @@ pub unsafe extern "system" fn MmAccessFaultSectionView(
         return STATUS_SUCCESS;
     }
 
+    // A copy-on-write fault changes the protection of exactly the page written to.
+    PAddress = MM_ROUND_DOWN_ULONG(Address as ULONG_PTR, PAGE_SIZE) as PVOID;
     NewProtect = (*Region).Protect;
     if (NewProtect & PAGE_IS_WRITECOPY) != 0 {
         NewProtect &= !PAGE_IS_WRITECOPY;
@@ -2624,7 +2626,7 @@ pub unsafe extern "system" fn MmAccessFaultSectionView(
             AddressSpace,
             MA_GetStartingAddress(MemoryArea) as PVOID,
             core::ptr::addr_of_mut!((*MemoryArea).SectionData.RegionListHead),
-            Address,
+            PAddress,
             PAGE_SIZE,
             (*Region).Type,
             NewProtect,
@@ -2632,7 +2634,6 @@ pub unsafe extern "system" fn MmAccessFaultSectionView(
         );
     }
 
-    PAddress = MM_ROUND_DOWN_ULONG(Address as ULONG_PTR, PAGE_SIZE) as PVOID;
     Offset.QuadPart = (PAddress as ULONG_PTR - MA_GetStartingAddress(MemoryArea)) as i64
         + (*MemoryArea).SectionData.ViewOffset;
 

@@ -513,6 +513,52 @@ unsafe fn CmpDoCreateChild(
     Status
 }
 
+/// Whether a user-mode caller may create a key, as on Windows 11. The parent key's descriptor decides, not
+/// the access of the handle the caller names it by; a link needs KEY_CREATE_LINK there as well. With
+/// REG_OPTION_BACKUP_RESTORE only the backup or the restore privilege counts.
+unsafe fn may_create_key(
+    parent: PSECURITY_DESCRIPTOR,
+    state: PACCESS_STATE,
+    mode: KPROCESSOR_MODE,
+    options: u32,
+) -> bool {
+    use ntkrnl_sys::ddk::{SeAccessCheck, SeSinglePrivilegeCheck, LUID};
+    const KEY_CREATE_SUB_KEY: u32 = 0x0004;
+    const KEY_CREATE_LINK: u32 = 0x0020;
+    const SE_BACKUP: LUID = LUID {
+        LowPart: 17,
+        HighPart: 0,
+    };
+    const SE_RESTORE: LUID = LUID {
+        LowPart: 18,
+        HighPart: 0,
+    };
+
+    if options & crate::cmsysini::REG_OPTION_BACKUP_RESTORE != 0 {
+        return SeSinglePrivilegeCheck(SE_BACKUP, mode) != 0
+            || SeSinglePrivilegeCheck(SE_RESTORE, mode) != 0;
+    }
+    let link = if options & REG_OPTION_CREATE_LINK != 0 {
+        KEY_CREATE_LINK
+    } else {
+        0
+    };
+    let mut granted: u32 = 0;
+    let mut status: i32 = 0;
+    SeAccessCheck(
+        parent,
+        core::ptr::addr_of_mut!((*state).SubjectSecurityContext),
+        0,
+        KEY_CREATE_SUB_KEY | link,
+        0,
+        core::ptr::null_mut(),
+        core::ptr::addr_of_mut!((*CmpKeyObjectType).TypeInfo.GenericMapping),
+        mode,
+        &mut granted,
+        &mut status,
+    ) != 0
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn CmpDoCreate(
     Hive: PHHIVE,
@@ -585,12 +631,25 @@ pub unsafe extern "system" fn CmpDoCreate(
             break 'Exit;
         }
 
+        /* ParentKcb is locked exclusively, so its descriptor stays put. */
+        let ParentSecurity = crate::cmse::CmpGetKeySecurity(ParentKcb);
+
+        if AccessMode != 0
+            && !may_create_key(
+                ParentSecurity,
+                AccessState,
+                AccessMode,
+                (*ParseContext).CreateOptions,
+            )
+        {
+            Status = STATUS_ACCESS_DENIED;
+            break 'Exit;
+        }
+
         HvMarkCellDirty(Hive, Cell, 0u8);
 
         /* A new key inherits its parent's inheritable ACEs, as on Windows; the C passed NULL
-         * here, which gives it its creator's default DACL. ParentKcb is locked exclusively,
-         * so its descriptor stays put. */
-        let ParentSecurity = crate::cmse::CmpGetKeySecurity(ParentKcb);
+         * here, which gives it its creator's default DACL. */
         Status = CmpDoCreateChild(
             Hive,
             Cell,
