@@ -130,6 +130,11 @@ pub(crate) unsafe fn NpCancelWaiter(
     Status: NTSTATUS,
     List: *mut LIST_ENTRY,
 ) -> NTSTATUS {
+    // Nobody can wait for a pipe without a name.
+    if (*PipePath).Length == 0 {
+        return STATUS_SUCCESS;
+    }
+
     let mut PipePathUpper: UNICODE_STRING = core::mem::zeroed();
     let Buffer: *mut u16;
     Buffer = ExAllocatePoolWithTag(NonPagedPool, (*PipePath).Length as _, NPFS_WAIT_BLOCK_TAG)
