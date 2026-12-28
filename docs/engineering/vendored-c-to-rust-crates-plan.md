@@ -1,7 +1,7 @@
 # Replacing the vendored C: crates where they fit, translation where they don't
 
 **Status: P1 started, 2026-12-25:** zlib is zlib-rs in every module we ship (§4 item 1). The crate probe
-(§8a) is done; the test of std (§8b) passes on Windows 11 and hasn't run on our system yet; the rest is scoping. The user has answered Q6 and Q7 (§10); the
+(§8a) is done; the test of std (§8b) passes on our amd64 and arm64; the rest is scoping. The user has answered Q6 and Q7 (§10); the
 other questions are open. Owner: rustconv-speedrun. **Next:** the rest of P0 in §8, then a design for the
 image codecs. Roadmap Phase 1, item 2
 ([`../product/vibeos-roadmap.md`](../product/vibeos-roadmap.md), "Phase 1 — after the remainder").
@@ -352,6 +352,10 @@ kernel consumer (ftfd, kmixer, acpi, netkvm) still can't use one.
 `tools/payloads/ruststd` is one program with a check for each part of std: threads, locks,
 thread-locals, unwinding, files, processes, TCP and UDP, name lookup, time, environment,
 random. Windows 11 passes all of it, built with 1.100.1 (amd64, and i386 with the target below).
+**Our amd64 and arm64 pass all of it too** (2026-12-27, runs `20261227-195747-utMubq` and
+`20261227-195009-Ij5gTo`). That took four fixes: unwinding on arm64 (`rtl-except`), pipes opened
+without a name (npfs), `localhost` and lookups without the DNS Client service (dnsapi), and in the
+test itself the 2 s to which FAT rounds a file's time. The 32-bit program hasn't run there yet.
 
 - std 1.92 and 1.100 import about 100 functions from kernel32, ntdll, ws2_32 and bcryptprimitives.
   Our DLLs export all of them on every arch. The three wait functions come from
