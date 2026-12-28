@@ -214,7 +214,7 @@ fn inherited(name: &str) -> bool {
         "QEMU_LOCK_DIR", "QEMU_MAX_CONCURRENT",
         // Folders of caches and of finished tools.
         "ARTIFACT_STORE_ROOT", "BINARY_FACTS_DIR", "LINT_FACTS_DIR", "LINT_BIN_STORE", "CODEGEN_BIN_STORE",
-        "TEST_BIN_STORE", "FIRMWARE_DIR",
+        "TEST_BIN_STORE", "BUILD_BIN_STORE", "FIRMWARE_DIR",
     ];
     KEPT.contains(&ours) || (!ours.ends_with("_DOOR") && (ours.starts_with("HOST") || ours.starts_with("JOB_")))
 }
