@@ -122,6 +122,11 @@ type PSID = PVOID;
 
 // IO constants
 const FO_SYNCHRONOUS_IO: ULONG = 0x0000002;
+/// Set by FileIoCompletionNotificationInformation, whose flags are 1, 2 and 4.
+const FO_SKIP_COMPLETION_PORT: ULONG = 0x0200_0000;
+const FO_SKIP_SET_EVENT: ULONG = 0x0400_0000;
+const FO_SKIP_SET_FAST_IO: ULONG = 0x0800_0000;
+const FO_SKIP_SHIFT: u32 = 25;
 const FO_ALERTABLE_IO: ULONG = 0x0000004;
 const FO_NO_INTERMEDIATE_BUFFERING: ULONG = 0x0000008;
 const FO_WRITE_THROUGH: ULONG = 0x0000010;
@@ -363,6 +368,89 @@ const FileRenameInformation: u32 = 10;
 const FileLinkInformation: u32 = 11;
 const FileCompletionInformation: u32 = 30;
 const FileMoveClusterInformation: u32 = 31;
+/// Beyond the header's FileMaximumInformation, as it came with Vista: not in the class tables.
+const FileIoCompletionNotificationInformation: u32 = 41;
+
+/// Whether a request that ended with `Status` before the call returned sends no packet to the
+/// file's completion port (FILE_SKIP_COMPLETION_PORT_ON_SUCCESS).
+pub(crate) unsafe fn skips_packet(FileObject: PFILE_OBJECT, Status: NTSTATUS) -> bool {
+    Status >= 0 && (*FileObject).Flags & FO_SKIP_COMPLETION_PORT != 0
+}
+
+/// Whether the end of a request leaves the file's own event alone (FILE_SKIP_SET_EVENT_ON_HANDLE).
+/// Only a file opened for asynchronous I/O has the flag, so nobody in here waits for the event.
+pub(crate) unsafe fn skips_event(FileObject: PFILE_OBJECT) -> bool {
+    (*FileObject).Flags & FO_SKIP_SET_EVENT != 0
+}
+
+/// FileIoCompletionNotificationInformation, to read (`Set` false) or to set. The I/O manager
+/// answers it alone. As on Windows 11: a flag stays once it is set, unknown flags are ignored,
+/// and a file opened for synchronous I/O takes none.
+unsafe fn completion_notification(
+    FileHandle: HANDLE,
+    IoStatusBlock: PIO_STATUS_BLOCK,
+    FileInformation: PVOID,
+    Length: ULONG,
+    PreviousMode: KPROCESSOR_MODE,
+    Set: bool,
+) -> NTSTATUS {
+    let size = core::mem::size_of::<ULONG>();
+    if (Length as usize) < size {
+        return STATUS_INFO_LENGTH_MISMATCH;
+    }
+    // Neither probes anything for a caller in the kernel.
+    let probed = probe_user_buffer_write(
+        IoStatusBlock as *const core::ffi::c_void,
+        core::mem::size_of::<_IO_STATUS_BLOCK>(),
+        core::mem::align_of::<_IO_STATUS_BLOCK>(),
+        PreviousMode,
+    )
+    .and_then(|()| {
+        let probe = if Set { probe_user_buffer } else { probe_user_buffer_write };
+        probe(FileInformation as *const core::ffi::c_void, size, size, PreviousMode)
+    });
+    if let Err(Status) = probed {
+        return Status;
+    }
+
+    let mut FileObject: PFILE_OBJECT = core::ptr::null_mut();
+    let mut Status = ObReferenceObjectByHandle(
+        FileHandle,
+        0,
+        IoFileObjectType,
+        PreviousMode,
+        core::ptr::addr_of_mut!(FileObject) as *mut PVOID,
+        core::ptr::null_mut(),
+    );
+    if Status < 0 {
+        return Status;
+    }
+    let flags = core::ptr::addr_of_mut!((*FileObject).Flags);
+    let known = FO_SKIP_COMPLETION_PORT | FO_SKIP_SET_EVENT | FO_SKIP_SET_FAST_IO;
+    Status = if !Set {
+        write_user(FileInformation as *mut ULONG, (*flags & known) >> FO_SKIP_SHIFT, PreviousMode)
+    } else if *flags & FO_SYNCHRONOUS_IO != 0 {
+        Err(STATUS_INVALID_PARAMETER)
+    } else {
+        probe_read_generic(FileInformation as *const ULONG, size, PreviousMode).map(|wanted: ULONG| {
+            core::sync::atomic::AtomicU32::from_ptr(flags)
+                .fetch_or((wanted << FO_SKIP_SHIFT) & known, core::sync::atomic::Ordering::AcqRel);
+        })
+    }
+    .and_then(|_| {
+        write_user(
+            IoStatusBlock,
+            _IO_STATUS_BLOCK {
+                __bindgen_anon_1: _IO_STATUS_BLOCK__bindgen_ty_1 { Status: STATUS_SUCCESS },
+                Information: if Set { 0 } else { size as _ },
+            },
+            PreviousMode,
+        )
+    })
+    .map_or_else(|e| e, |_| STATUS_SUCCESS);
+    ObDereferenceObject(FileObject as PVOID);
+    Status
+}
 
 // FS information class enum values
 const FileFsDeviceInformation: u32 = 4;
@@ -721,13 +809,18 @@ unsafe fn IopDeviceFsIoControl(
                     CompletionInfo = *((*FileObject).CompletionContext);
                 }
                 if !Event.is_null() {
-                    KeSetEvent(EventObject, 0, 0u8);
+                    if (*FileObject).Flags & FO_SKIP_SET_FAST_IO == 0 {
+                        KeSetEvent(EventObject, 0, 0u8);
+                    }
                     ObDereferenceObject(EventObject as PVOID);
                 }
                 if LockedForSynch != 0 {
                     IopUnlockFileObject(FileObject);
                 }
-                if !CompletionInfo.Port.is_null() && !UserApcContext.is_null() {
+                if !CompletionInfo.Port.is_null()
+                    && !UserApcContext.is_null()
+                    && !skips_packet(FileObject, KernelIosb.__bindgen_anon_1.Status)
+                {
                     if IoSetIoCompletion(
                         CompletionInfo.Port,
                         CompletionInfo.Key,
@@ -1980,10 +2073,15 @@ pub unsafe extern "system" fn NtLockFile(
         {
             write_user_nofail(IoStatusBlock, KernelIosb, PreviousMode);
             if EventHandle != core::ptr::null_mut() {
-                KeSetEvent(Event, 0, 0u8);
+                if (*FileObject).Flags & FO_SKIP_SET_FAST_IO == 0 {
+                    KeSetEvent(Event, 0, 0u8);
+                }
                 ObDereferenceObject(Event as PVOID);
             }
-            if !(*FileObject).CompletionContext.is_null() && !ApcContext.is_null() {
+            if !(*FileObject).CompletionContext.is_null()
+                && !ApcContext.is_null()
+                && !skips_packet(FileObject, KernelIosb.__bindgen_anon_1.Status)
+            {
                 if IoSetIoCompletion(
                     (*(*FileObject).CompletionContext).Port,
                     (*(*FileObject).CompletionContext).Key,
@@ -2433,6 +2531,9 @@ pub unsafe extern "system" fn NtQueryInformationFile(
     // (ntoskrnl/include/internal/io_i.h) also uses sizeof(FILE_ALL_INFORMATION). The
     // test is missing the `if (KmtIsCheckedBuild)` guard its IoFilesystem sibling has.
     // That is a test-side gap; do NOT weaken this check to turn it green.
+    if FileInformationClass as u32 == FileIoCompletionNotificationInformation {
+        return completion_notification(FileHandle, IoStatusBlock, FileInformation, Length, PreviousMode, false);
+    }
     if (FileInformationClass as i32) < 0
         || (FileInformationClass as u32) >= FileMaximumInformation
         || c_array_get(&IopQueryOperationLength, FileInformationClass as usize) as ULONG == 0
@@ -3085,6 +3186,9 @@ pub unsafe extern "system" fn NtSetInformationFile(
     let mut RenameInfo: PFILE_RENAME_INFORMATION;
     let mut TargetHandle: HANDLE = core::ptr::null_mut();
 
+    if FileInformationClass == FileIoCompletionNotificationInformation {
+        return completion_notification(FileHandle, IoStatusBlock, FileInformation, Length, PreviousMode, true);
+    }
     if FileInformationClass >= FileMaximumInformation
         || c_array_get(&IopSetOperationLength, FileInformationClass as usize) as ULONG == 0
     {

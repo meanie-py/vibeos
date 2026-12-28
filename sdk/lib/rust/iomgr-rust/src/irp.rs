@@ -627,7 +627,12 @@ unsafe fn IopCompleteRequestInner(
         || ((*Irp).PendingReturned != 0 && !IsIrpSynchronous(Irp, FileObject))
     {
         if !FileObject.is_null() && !(*FileObject).CompletionContext.is_null() {
-            Port = (*(*FileObject).CompletionContext).Port;
+            // A request that ended before the call returned can go without a packet.
+            if (*Irp).PendingReturned != 0
+                || !crate::iofunc::skips_packet(FileObject, (*Irp).IoStatus.__bindgen_anon_1.Status)
+            {
+                Port = (*(*FileObject).CompletionContext).Port;
+            }
             Key = (*(*FileObject).CompletionContext).Key;
         }
 
@@ -656,7 +661,9 @@ unsafe fn IopCompleteRequestInner(
                 }
             }
         } else if !FileObject.is_null() {
-            KeSetEvent(addr_of_mut!((*FileObject).Event) as PVOID, 0, 0u8);
+            if !crate::iofunc::skips_event(FileObject) {
+                KeSetEvent(addr_of_mut!((*FileObject).Event) as PVOID, 0, 0u8);
+            }
             (*FileObject).FinalStatus = (*Irp).IoStatus.__bindgen_anon_1.Status;
 
             if ((*Irp).Flags & IRP_CREATE_OPERATION) != 0 {
@@ -721,7 +728,9 @@ unsafe fn IopCompleteRequestInner(
                 }
             } else {
                 (*FileObject).FinalStatus = (*Irp).IoStatus.__bindgen_anon_1.Status;
-                KeSetEvent(addr_of_mut!((*FileObject).Event) as PVOID, 0, 0u8);
+                if !crate::iofunc::skips_event(FileObject) {
+                    KeSetEvent(addr_of_mut!((*FileObject).Event) as PVOID, 0, 0u8);
+                }
             }
         }
 
