@@ -40,7 +40,7 @@ macro_rules! w {
 
 // Redefine as HANDLE (*mut c_void) rather than isize
 const INVALID_HANDLE_VALUE_PTR: HANDLE = -1isize as HANDLE;
-/// ndk/muptypes.h. This one shadows the glob import of ntkrnl_sys::constants, whose value differs.
+/// ndk/muptypes.h
 const FSCTL_MUP_REGISTER_PROVIDER: ULONG = 0x0010_0004;
 
 extern "C" {

@@ -857,12 +857,14 @@ pub unsafe extern "C" fn TranslateNtStatusError(Status: NTSTATUS) -> INT {
     // netstack completes connects with both.
     const STATUS_IO_TIMEOUT: NTSTATUS = 0xC00000B5u32 as NTSTATUS;
     const STATUS_CONNECTION_REFUSED: NTSTATUS = 0xC0000236u32 as NTSTATUS;
+    // What netstack completes sends and receives with once the peer has reset the connection.
+    const STATUS_CONNECTION_RESET: NTSTATUS = 0xC000020Du32 as NTSTATUS;
     match Status {
         STATUS_CANT_WAIT => (WSAEWOULDBLOCK as i32),
         STATUS_TIMEOUT | STATUS_IO_TIMEOUT => WSAETIMEDOUT as i32,
         STATUS_CONNECTION_REFUSED => WSAECONNREFUSED as i32,
         STATUS_SUCCESS => NO_ERROR as INT,
-        STATUS_FILE_CLOSED => WSAECONNRESET as i32,
+        STATUS_FILE_CLOSED | STATUS_CONNECTION_RESET => WSAECONNRESET as i32,
         STATUS_END_OF_FILE => WSAESHUTDOWN as i32,
         STATUS_PENDING => WSA_IO_PENDING as i32,
         STATUS_BUFFER_TOO_SMALL | STATUS_BUFFER_OVERFLOW => WSAEMSGSIZE as i32,

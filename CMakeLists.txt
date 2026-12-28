@@ -71,6 +71,11 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
                  "Debug" "Release" "MinSizeRel" "RelWithDebInfo")
 endif()
 
+# Every rule that runs cargo or rustc lists this in its DEPENDS, or a library keeps the old
+# compiler's code: after the move to Rust 1.100, some trees still held libraries built by
+# 1.92. The lint cargo_rule_toolchain_dep fails a rule without it.
+set(RUST_TOOLCHAIN_INPUTS "${REACTOS_SOURCE_DIR}/rust-toolchain.toml")
+
 # Versioning
 include(sdk/include/reactos/version.cmake)
 
@@ -362,7 +367,7 @@ Enable this if the module uses typeid or dynamic_cast. You will probably need to
         COMMAND ${CMAKE_COMMAND} -E copy
             ${MENUBAND_RUST_TARGET_DIR}/${MENUBAND_RUST_TARGET}/release/libmenuband_rust.a
             ${MENUBAND_RUST_LIB}
-        DEPENDS ${MENUBAND_RUST_SRCS}
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${MENUBAND_RUST_SRCS}
                 ${MENUBAND_RUST_WORKSPACE_DIR}/menuband-rust/Cargo.toml
         WORKING_DIRECTORY ${MENUBAND_RUST_WORKSPACE_DIR}
         COMMENT "Building menuband-rust (${MENUBAND_RUST_TARGET})"
@@ -403,7 +408,7 @@ Enable this if the module uses typeid or dynamic_cast. You will probably need to
         COMMAND ${CMAKE_COMMAND} -E copy
             ${RECYCLEBIN_RUST_TARGET_DIR}/${RECYCLEBIN_RUST_TARGET}/release/librecyclebin_rust.a
             ${RECYCLEBIN_RUST_LIB}
-        DEPENDS ${RECYCLEBIN_RUST_SRCS}
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${RECYCLEBIN_RUST_SRCS}
                 ${RECYCLEBIN_RUST_WORKSPACE_DIR}/recyclebin-rust/Cargo.toml
         WORKING_DIRECTORY ${RECYCLEBIN_RUST_WORKSPACE_DIR}
         COMMENT "Building recyclebin-rust (${RECYCLEBIN_RUST_TARGET})"

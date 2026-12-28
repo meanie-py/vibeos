@@ -25,15 +25,35 @@ extern "C" {
 }
 
 // ---- file-scope preamble (translated) ----
-unsafe extern "system" fn SendComplete(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: PVOID,
-) -> NTSTATUS {
-    send_complete_impl(DeviceObject, Irp, Context)
+/// The bytes a pending send still has to put into the send window (IoStatus.Information counts those
+/// it has put there). Of these, DriverContext[3] counts the ones not yet acknowledged by the transport.
+unsafe fn bytes_left(irp: PIRP) -> usize {
+    let req = GetLockedData(irp, IoGetCurrentIrpStackLocation(irp)) as PAFD_SEND_INFO;
+    let total: usize = (0..(*req).BufferCount as usize)
+        .map(|i| (*(*req).BufferArray.add(i)).len as usize)
+        .sum();
+    total.saturating_sub((*irp).IoStatus.Information as usize)
 }
 
-unsafe fn send_complete_impl(
+/// Whether a send takes what fits and completes with a short count. An overlapped one never does: it
+/// completes when all of it is sent, on a non-blocking socket too.
+fn may_be_partial(afd_flags: DWORD, socket_non_blocking: bool) -> bool {
+    afd_flags & AFD_OVERLAPPED == 0 && (afd_flags & AFD_IMMEDIATE != 0 || socket_non_blocking)
+}
+
+/// Whether the last pending send still has bytes to copy: a later one must not overtake them.
+unsafe fn send_waiting(fcb: PAFD_FCB) -> bool {
+    let list = core::ptr::addr_of_mut!((*fcb).PendingIrpList[FUNCTION_SEND as usize]);
+    if IsListEmpty(list) {
+        return false;
+    }
+    bytes_left(
+        ((*list).Blink as usize
+            - core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry)) as PIRP,
+    ) != 0
+}
+
+unsafe extern "system" fn SendComplete(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     Context: PVOID,
@@ -131,7 +151,14 @@ unsafe fn send_complete_impl(
         SendReq = (GetLockedData(NextIrp, NextIrpSp)) as _;
 
         TotalBytesCopied = (*NextIrp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[3] as SIZE_T;
-        ASSERT!(TotalBytesCopied != 0);
+        if TotalBytesCopied == 0 {
+            // It still waits for room, so the rest of what was sent belonged to a cancelled send.
+            InsertHeadList(
+                core::ptr::addr_of_mut!((*FCB).PendingIrpList[FUNCTION_SEND as usize]),
+                core::ptr::addr_of_mut!((*NextIrp).Tail.Overlay.__bindgen_anon_2.ListEntry),
+            );
+            break;
+        }
 
         if TotalBytesCopied > SendLength as SIZE_T {
             TotalBytesCopied -= SendLength as SIZE_T;
@@ -150,6 +177,25 @@ unsafe fn send_complete_impl(
 
         ASSERT!((*NextIrp).IoStatus.Information != 0);
 
+        if bytes_left(NextIrp) != 0 && !may_be_partial((*SendReq).AfdFlags, (*FCB).NonBlocking != 0)
+        {
+            // Larger than the send window: it goes on below with its next bytes. The C completed it here
+            // with a short count, which a blocking send() never returns on Windows.
+            (*FCB).Send.BytesUsed -= TotalBytesCopied as u32;
+            SendLength -= TotalBytesCopied as UINT;
+            (*NextIrp)
+                .Tail
+                .Overlay
+                .__bindgen_anon_1
+                .__bindgen_anon_1
+                .DriverContext[3] = core::ptr::null_mut();
+            InsertHeadList(
+                core::ptr::addr_of_mut!((*FCB).PendingIrpList[FUNCTION_SEND as usize]),
+                core::ptr::addr_of_mut!((*NextIrp).Tail.Overlay.__bindgen_anon_2.ListEntry),
+            );
+            break;
+        }
+
         (*NextIrp).IoStatus.__bindgen_anon_1.Status = (*Irp).IoStatus.__bindgen_anon_1.Status;
 
         (*FCB).Send.BytesUsed -= TotalBytesCopied as u32;
@@ -166,7 +212,8 @@ unsafe fn send_complete_impl(
         IoCompleteRequest(NextIrp, IO_NETWORK_INCREMENT);
     }
 
-    ASSERT!(SendLength == 0);
+    // Bytes of a send that was cancelled after they were copied.
+    (*FCB).Send.BytesUsed -= SendLength;
 
     if HaltSendQueue == 0 && !IsListEmpty(core::ptr::addr_of_mut!((*FCB).PendingIrpList[FUNCTION_SEND as usize])) {
         NextIrpEntry = (*FCB).PendingIrpList[FUNCTION_SEND as usize].Flink;
@@ -180,17 +227,13 @@ unsafe fn send_complete_impl(
         SpaceAvail = ((*FCB).Send.Size - (*FCB).Send.BytesUsed) as SIZE_T;
         TotalBytesCopied = 0;
 
-        SendLength = 0;
-        i = 0;
-        while i < (*SendReq).BufferCount as SIZE_T {
-            SendLength += (*(*SendReq).BufferArray.offset(i as isize)).len;
-            i += 1;
-        }
+        let mut Skip = (*NextIrp).IoStatus.Information as SIZE_T; // copied in earlier rounds
+        SendLength = bytes_left(NextIrp) as UINT;
 
         if SendLength as SIZE_T > SpaceAvail {
-            if SendLength as SIZE_T <= (*FCB).Send.Size as SIZE_T
-                && ((*SendReq).AfdFlags & AFD_IMMEDIATE) == 0
-                && (*FCB).NonBlocking == 0
+            if Skip == 0
+                && SendLength as SIZE_T <= (*FCB).Send.Size as SIZE_T
+                && !may_be_partial((*SendReq).AfdFlags, (*FCB).NonBlocking != 0)
             {
                 (*FCB).PollState &= !AFD_EVENT_SEND;
 
@@ -200,8 +243,6 @@ unsafe fn send_complete_impl(
             if SpaceAvail == 0 {
                 (*FCB).PollState &= !AFD_EVENT_SEND;
 
-                ASSERT!(((*SendReq).AfdFlags & AFD_OVERLAPPED) != 0);
-
                 NextIrp = core::ptr::null_mut();
             }
         }
@@ -209,14 +250,21 @@ unsafe fn send_complete_impl(
         if !NextIrp.is_null() {
             i = 0;
             while i < (*SendReq).BufferCount as SIZE_T {
-                BytesCopied = MIN((*(*SendReq).BufferArray.offset(i as isize)).len, SpaceAvail as UINT);
+                let Len = (*(*SendReq).BufferArray.offset(i as isize)).len;
+                let Start = MIN(Len, Skip as UINT);
+                Skip -= Start as SIZE_T;
+                BytesCopied = MIN(Len - Start, SpaceAvail as UINT);
+                if BytesCopied == 0 {
+                    i += 1;
+                    continue;
+                }
 
                 (*Map.offset(i as isize)).BufferAddress =
                     MmMapLockedPages((*Map.offset(i as isize)).Mdl, 0i32 as KPROCESSOR_MODE);
 
                 RtlCopyMemory(
                     (*FCB).Send.Window.offset((*FCB).Send.BytesUsed as isize) as PVOID,
-                    (*Map.offset(i as isize)).BufferAddress,
+                    ((*Map.offset(i as isize)).BufferAddress as *const u8).add(Start as usize) as _,
                     BytesCopied as SIZE_T,
                 );
 
@@ -231,9 +279,20 @@ unsafe fn send_complete_impl(
                 i += 1;
             }
 
-            (*NextIrp).IoStatus.Information = TotalBytesCopied as _;
-            (*NextIrp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[3] =
-                (*NextIrp).IoStatus.Information as PVOID;
+            (*NextIrp).IoStatus.Information =
+                ((*NextIrp).IoStatus.Information as SIZE_T + TotalBytesCopied) as _;
+            (*NextIrp)
+                .Tail
+                .Overlay
+                .__bindgen_anon_1
+                .__bindgen_anon_1
+                .DriverContext[3] = ((*NextIrp)
+                .Tail
+                .Overlay
+                .__bindgen_anon_1
+                .__bindgen_anon_1
+                .DriverContext[3] as SIZE_T
+                + TotalBytesCopied) as PVOID; // it may have bytes in the window already
         }
     }
 
@@ -267,14 +326,6 @@ unsafe fn send_complete_impl(
     STATUS_SUCCESS
 }
 unsafe extern "system" fn PacketSocketSendComplete(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: PVOID,
-) -> NTSTATUS {
-    packet_socket_send_complete_impl(DeviceObject, Irp, Context)
-}
-
-unsafe fn packet_socket_send_complete_impl(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     Context: PVOID,
@@ -516,24 +567,27 @@ pub unsafe extern "system" fn AfdConnectedSocketWriteData(
         i += 1;
     }
 
-    if SendLength > SpaceAvail {
-        if SendLength <= (*FCB).Send.Size
-            && !(((*SendReq).AfdFlags & AFD_IMMEDIATE) != 0 || (*FCB).NonBlocking != 0)
-        {
-            (*FCB).PollState &= !AFD_EVENT_SEND;
-            return LeaveIrpUntilLater(FCB, Irp, FUNCTION_SEND);
+    // A blocking or overlapped send waits its turn and completes when all of it is sent; only a
+    // non-blocking one takes what fits.
+    let Partial = may_be_partial((*SendReq).AfdFlags, (*FCB).NonBlocking != 0);
+    if send_waiting(FCB) {
+        SpaceAvail = 0;
+    }
+    if SendLength > SpaceAvail && (SpaceAvail == 0 || (SendLength <= (*FCB).Send.Size && !Partial))
+    {
+        (*FCB).PollState &= !AFD_EVENT_SEND;
+        if Partial {
+            UnlockBuffers((*SendReq).BufferArray, (*SendReq).BufferCount, (0u8) as _);
+            return UnlockAndMaybeComplete(FCB, STATUS_CANT_WAIT, Irp, 0);
         }
-
-        if SpaceAvail == 0 {
-            (*FCB).PollState &= !AFD_EVENT_SEND;
-
-            if ((*SendReq).AfdFlags & AFD_OVERLAPPED) == 0 {
-                UnlockBuffers((*SendReq).BufferArray, (*SendReq).BufferCount, (0u8) as _);
-                return UnlockAndMaybeComplete(FCB, STATUS_CANT_WAIT, Irp, 0);
-            } else {
-                return LeaveIrpUntilLater(FCB, Irp, FUNCTION_SEND);
-            }
-        }
+        (*Irp).IoStatus.Information = 0;
+        (*Irp)
+            .Tail
+            .Overlay
+            .__bindgen_anon_1
+            .__bindgen_anon_1
+            .DriverContext[3] = core::ptr::null_mut();
+        return LeaveIrpUntilLater(FCB, Irp, FUNCTION_SEND);
     }
 
     i = 0;

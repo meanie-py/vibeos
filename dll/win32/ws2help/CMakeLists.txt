@@ -35,7 +35,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         ${WS2HELP_RUST_TARGET_DIR}/${WS2HELP_RUST_TARGET}/release/libws2help_rust.a
         ${WS2HELP_RUST_LIB}
-    DEPENDS ${WS2HELP_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${WS2HELP_RUST_SRCS}
             ${WS2HELP_RUST_WORKSPACE_DIR}/ws2help-rust/Cargo.toml
     WORKING_DIRECTORY ${WS2HELP_RUST_WORKSPACE_DIR}
     COMMENT "Building ws2help-rust (${WS2HELP_RUST_TARGET})"

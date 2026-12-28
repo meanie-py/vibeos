@@ -352,7 +352,14 @@ unsafe fn IopEnumerateDetectedDevices(
             KEY_QUERY_VALUE | if EnumerateSubKeys != 0 { KEY_ENUMERATE_SUB_KEYS } else { 0 },
         );
 
+        // Better than the C on purpose: that ends the whole enumeration here, and the devices
+        // after this one would be missing too.
         if Status < 0 {
+            DPRINT1!(
+                "Skipping detected device %wZ: Status 0x%08lx\n",
+                core::ptr::addr_of!(DeviceName),
+                Status
+            );
             ExFreePool(pValueInformation as PVOID);
             continue;
         }
@@ -372,10 +379,13 @@ unsafe fn IopEnumerateDetectedDevices(
             pValueInformation = ExAllocatePool(PagedPool, ValueInfoLength as SIZE_T) as PKEY_VALUE_PARTIAL_INFORMATION;
 
             if pValueInformation.is_null() {
-                ZwDeleteKey(hLevel2Key);
                 Status = STATUS_NO_MEMORY;
                 ZwClose(hDeviceKey);
-                continue;
+                if !hDevicesKey.is_null() && hDevicesKey != hBaseKey {
+                    ZwClose(hDevicesKey);
+                }
+                ExFreePool(pDeviceInformation as PVOID);
+                return Status;
             }
 
             Status = ZwQueryValueKey(

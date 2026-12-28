@@ -71,7 +71,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 |---|---|---|---|---|
 | `acpi_apitest` | `Bus_PDO_EvalMethod` | 9 | 335 |  |
 | `advapi32_apitest` | `RegOpenKeyExW` | 1 | 5 |  |
-| `advapi32_apitest` | `StringSecurityDescriptor` | 1 | 14 |  |
+| `advapi32_apitest` | `StringSecurityDescriptor` | 1 | 14 | fixed 2026-12-27: the test has 209 checks now, and all pass (`20261227-095205-Lyo4EH`) |
 | `advpack_apitest` | (whole suite) | 28 | 610 |  |
 | `apphelp_apitest` | `db` | 1 | 908 | runs more checks since the writable folder (1 of 910 fail; before, 0 of 0) |
 | `apphelp_apitest` | `layerapi` | 33 | 637 | runs more checks since the writable folder (33 of 676 fail; before, 23 of 66) |
