@@ -23,6 +23,16 @@ exec {provision_lock}>"$cache/provision.lock"
 flock "$provision_lock"
 key=$(source_key)
 if [[ ! -x "$cache/vibeos-build" || ! -f "$cache/source.sha256" || $(<"$cache/source.sha256") != "$key" ]]; then
+    # The integrator's quiet time: a tree that just moved to a new master compiled us from a mere
+    # `fmt`, three times in one measurement (2026-12-27). Copies already built go on as usual.
+    hold="${HOME:-}/vibeos-rust-staging/handoff/BUILD-HOLD"
+    if [[ -e $hold && ${VIBEOS_IN_HOLD:-} != 1 ]]; then
+        echo "build-infra: this tree's tools must be compiled first, and nothing may compile now: $(head -n 1 "$hold" 2>/dev/null)" >&2
+        age=$(( ($(date +%s) - $(stat -c %Y "$hold" 2>/dev/null || date +%s)) / 60 ))
+        echo "build-infra: that hold was set $((age / 60)) h $((age % 60)) min ago; if it looks forgotten, ask the integrator." >&2
+        echo "build-infra: wait until $hold is gone. Only the lane whose slot it is sets VIBEOS_IN_HOLD=1." >&2
+        exit 2
+    fi
     (
     unset RUSTUP_TOOLCHAIN RUSTC CARGO_BUILD_RUSTC RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_TARGET
     unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS RUSTC_BOOTSTRAP CARGO_MAKEFLAGS MAKEFLAGS MFLAGS

@@ -66,7 +66,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageChops
 
-from tests.qemu import hive_rights, ovmf, setupcab, setupscreen
+from tests.qemu import fat_folders, hive_rights, ovmf, setupcab, setupscreen
 from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
@@ -1595,6 +1595,13 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             shutil.copyfileobj(disk, copy, 4 << 20)
     finally:
         vm.stop()
+    # Whatever became of the boots: a broken folder is what may have ended them.
+    broken_folders = fat_folders.problems(root / "finished.qcow2")
+    if broken_folders:
+        problems.append(
+            f"stage 2: the disk's folders do not hang together, {len(broken_folders)} problems:\n"
+            + "\n".join(broken_folders[:20])
+        )
     boots = serial.count(_SMSS)
     if _IDE_NO_DMA and serial.count(_IDE_NO_DMA_MARKER) < boots:
         problems.append("stage 2: an installed boot ran without /IDENODMA")

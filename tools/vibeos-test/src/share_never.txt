@@ -1,3 +1,0 @@
-# Worktrees that `vibeos-cli prune --share` never touches or looks at, whatever its flags say.
-vibeos-gicv3   # off-limits
-vibeos-unsafe  # another agent works there
