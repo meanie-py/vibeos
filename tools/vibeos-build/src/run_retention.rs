@@ -9,7 +9,7 @@
 //!
 //! - it is younger than the window (its own mtime, or any file directly inside it);
 //! - it is the newest run of its command+arch, whatever its age (the "latest" a lane reads);
-//! - it carries a `.pin` file;
+//! - it carries a `.pin` file whose `until:` date, if it has one, has not passed;
 //! - its summary.json is `incomplete` and names a pid that is still alive (a running command);
 //! - a KEPT run's summary.json names it (a gate keeps the child runs it reports);
 //! - a text file under one of the caller's `named_in` folders names it, or a run inside it (a
@@ -19,11 +19,12 @@
 //! A kept smoke, install-smoke or gate that passed still loses its disk images after
 //! `IMAGE_HOURS`; logs, pages and summary stay. 659 such smokes held 20.7 GB, most of it whole
 //! copies of the CD (2026-12-26), and nobody booted from another run's image. Its images stay
-//! only for somebody who meant it: a note (`.md` among the lanes' files, anything in the repo's
-//! docs or in the lanes' evidence folders), a pin that says why, `--keep-disk`. Saved console
-//! output names its own run, so it keeps the logs alone; that and pins without a word held
-//! 15 GiB (2026-12-27). A run that failed stays `FAILED_DAYS`, its images `FAILED_IMAGE_DAYS`;
-//! one inside a gate that passed keeps them as long as the gate stays. An install drops its disks as it passes
+//! only for a pin that says why (`vibeos-cli pin`) or `--keep-disk`: a note names a run to prove
+//! a result, a pin says that somebody needs the disk. Notes alone held 215 such runs, 5.8 GiB,
+//! and pins without a word more (2026-12-27). A run that failed stays `FAILED_DAYS`, its images
+//! `FAILED_IMAGE_DAYS`, or as long as a note names it (`.md` among the lanes' files, anything in
+//! the repo's docs or in the lanes' evidence folders), since its disk is what gets looked at
+//! later; one inside a gate that passed keeps them as long as the gate stays. An install drops its disks as it passes
 //! (`cli_front.rs install_smoke`).
 //!
 //! `--runs` also takes what else our tools leave in /tmp (`scraps`): the outputs of single
@@ -86,8 +87,10 @@ pub struct Run {
     pub pinned: bool,
     /// Its id stands in the docs or in a lane's notes.
     pub named: bool,
-    /// A person wrote it there, or its pin says why: it keeps its images too.
-    pub meant: bool,
+    /// A person wrote it there: a failed run keeps its images too.
+    pub noted: bool,
+    /// Its pin says why: it keeps its images.
+    pub wanted: bool,
     pub live: bool,
     /// `--keep-disk`.
     pub keep_disk: bool,
@@ -143,9 +146,35 @@ pub fn install_images(run: &Path) -> Vec<(PathBuf, u64)> {
 fn summary_of(run: &Path) -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(run.join("summary.json")).ok()?).ok()
 }
-/// A pin keeps the run; the images too if it says why.
-fn pin_with_reason(run: &Path) -> bool {
-    fs::read_to_string(run.join(".pin")).is_ok_and(|t| !t.trim().is_empty())
+/// What a run's `.pin` says, or None without one or once its last day has passed. A pin keeps the
+/// run; the images too if it says why. The `until: YYYY-MM-DD` line may stand anywhere in it.
+pub fn pin(run: &Path) -> Option<String> {
+    let text = match fs::read(run.join(".pin")) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).trim().to_owned(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        // It is there and cannot be read: keep everything.
+        Err(e) => return Some(format!("unreadable: {e}")),
+    };
+    let last = text.lines().find_map(|l| l.trim().strip_prefix("until:")).map(str::trim).filter(|d| is_date(d));
+    (!last.is_some_and(|d| d < today().as_str())).then_some(text)
+}
+/// Whether it says why.
+pub fn pin_with_reason(run: &Path) -> bool {
+    pin(run).is_some_and(|t| t.lines().any(|l| !l.trim().is_empty() && !l.trim().starts_with("until:")))
+}
+/// `YYYY-MM-DD`, of a month and a day that can be.
+pub fn is_date(d: &str) -> bool {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| Regex::new(r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$").unwrap()).is_match(d)
+}
+pub fn today() -> String {
+    // SAFETY: a zeroed tm is valid, and localtime_r fills the one it is given.
+    let tm = unsafe {
+        let (now, mut tm) = (libc::time(std::ptr::null_mut()), std::mem::zeroed::<libc::tm>());
+        libc::localtime_r(&now, &mut tm);
+        tm
+    };
+    format!("{:04}-{:02}-{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday)
 }
 fn failed(summary: &Value) -> bool {
     summary["incomplete"] != true && summary["verdict"] == "FAIL"
@@ -237,6 +266,7 @@ pub fn retire_images(run: &Path) -> (u64, Vec<String>) {
         let dates = [fs::metadata(&summary)?.modified()?, fs::metadata(run)?.modified()?];
         let mut v: Value = serde_json::from_str(&fs::read_to_string(&summary)?)?;
         v["images"] = json!(if failed(&v) { FAILED_IMAGES_REMOVED } else { IMAGES_REMOVED });
+        v["images_removed"] = json!(today());
         let tmp = run.join("summary.json.tmp");
         fs::write(&tmp, serde_json::to_string_pretty(&v)? + "\n")?;
         fs::rename(&tmp, &summary)?;
@@ -261,8 +291,8 @@ fn images_expired(r: &Run, now: f64) -> bool {
     };
     ["smoke-", "install-smoke-", "gate-"].iter().any(|k| r.key.starts_with(k))
         && !r.live
-        && !r.meant
-        && (passed(&v) || failed(&v))
+        && !r.wanted
+        && (passed(&v) || (failed(&v) && !r.noted))
         && now - r.newest_mtime >= hours * 3600.0
 }
 
@@ -301,9 +331,10 @@ pub fn scan(root: &Path, proc_root: &Path) -> Vec<Run> {
         let live = v["incomplete"].as_bool() == Some(true)
             && v["pid"].as_u64().is_some_and(|p| pid_alive(proc_root, p));
         runs.push(Run {
-            pinned: path.join(".pin").exists(),
+            pinned: pin(&path).is_some(),
             named: false,
-            meant: pin_with_reason(&path),
+            noted: false,
+            wanted: pin_with_reason(&path),
             size: 0,
             key: c[2].to_string(),
             stamp: c[1].to_string(),
@@ -530,6 +561,11 @@ fn old_commands(
     old
 }
 
+/// Whether a process of ours uses this run, or that cannot be told.
+pub fn used(proc_root: &Path, run: &Path) -> bool {
+    in_use(proc_root).is_none_or(|u| u.range(run.to_path_buf()..).next().is_some_and(|p| p.starts_with(run)))
+}
+
 /// Every path a process of ours stands in, has open or was started with. None if /proc cannot
 /// be read: then nothing is known to be unused.
 fn in_use(proc_root: &Path) -> Option<BTreeSet<PathBuf>> {
@@ -668,7 +704,7 @@ pub fn dispatch_plan(a: &Value) -> Result<Value> {
         };
         let by = among(&named);
         r.named = by.is_some();
-        r.meant |= among(&meant).is_some();
+        r.noted = among(&meant).is_some();
         let pin = r.pinned.then(|| "a pin without a reason".to_owned());
         let why: Vec<String> = pin.into_iter().chain(by.map(|p| format!("named in {}", p.display()))).collect();
         because.insert(r.path.clone(), why.join(", "));
@@ -744,7 +780,8 @@ mod tests {
             size: 1,
             pinned: false,
             named: false,
-            meant: false,
+            noted: false,
+            wanted: false,
             live: false,
             keep_disk: summary.contains("keep_disk"),
             summary: summary.into(),
@@ -894,7 +931,7 @@ mod tests {
         assert_eq!(why, [None, Some("asked to keep its disks"), Some("newest of its command")]);
     }
     #[test]
-    fn a_run_that_a_note_names_stays_with_its_images() {
+    fn a_run_that_a_note_names_stays_without_its_images() {
         let t = tempfile::tempdir().unwrap();
         let (root, notes) = (t.path().join("runs"), t.path().join("notes"));
         fs::create_dir_all(notes.join("lane/target-x")).unwrap();
@@ -922,7 +959,7 @@ mod tests {
             .map(|x| x[0].as_str().unwrap().split("100000-").nth(1).unwrap()[..6].to_owned()).collect::<Vec<_>>();
         let p = plan(json!([notes, t.path().join("not there")])).unwrap();
         assert_eq!(gone(&p, "delete"), ["cccccc", "dddddd", "eeeeee"]);
-        assert_eq!(gone(&p, "images"), ["ffffff"], "the newest stays, but nobody named it");
+        assert_eq!(gone(&p, "images"), ["aaaaaa", "bbbbbb", "ffffff"], "no pin says that somebody needs one");
         let why: Vec<_> = p["kept"].as_array().unwrap().iter().map(|k| (k[0].as_str().unwrap(), &k[1])).collect();
         assert_eq!(why, [("named in the docs or a lane's notes", &json!(2)), ("newest of its command", &json!(1))]);
         // A note keeps a command's output too, but a listing of /tmp keeps no test folder.
@@ -1091,7 +1128,7 @@ mod tests {
         assert!(late.contains("gggggg"), "asked for, and two weeks old: {late}");
     }
     #[test]
-    fn console_output_keeps_a_run_and_only_a_note_keeps_its_images() {
+    fn a_note_keeps_a_run_and_only_a_failed_ones_images() {
         let t = tempfile::tempdir().unwrap();
         let (root, repo, lanes) = (t.path().join("runs"), t.path().join("docs"), t.path().join("lanes"));
         let make = |tag: &str, verdict: &str| {
@@ -1118,6 +1155,10 @@ mod tests {
         fs::create_dir(lanes.join("landings")).unwrap();
         fs::write(lanes.join("landings/boot.log"), "20261101-100000-proofs").unwrap();
         fs::write(repo.join("list.txt"), "20261101-100000-indocs").unwrap();
+        for (tag, note) in [("redone", "plan2.md"), ("redlog", "red.log")] {
+            make(tag, "FAIL");
+            fs::write(lanes.join(note), tag.to_owned() + if tag == "redlog" { " 20261101-100000-redlog" } else { "" }).unwrap();
+        }
         let plan = |days: f64, printed: Value| {
             let at = crate::trim::now() + days * 86400.0;
             dispatch_plan(&json!({"root":root,"now":at,"named_in":[repo, lanes],"printed_in":printed,"evidence_in":[lanes.join("landings")],"journals":[lanes.join("journal.md")]})).unwrap()
@@ -1125,12 +1166,36 @@ mod tests {
         let tags = |v: &Value| v.as_array().unwrap().iter()
             .map(|x| x[0].as_str().unwrap().split("100000-").nth(1).unwrap()[..6].to_owned()).collect::<Vec<_>>();
         let p = plan(5.0, json!([lanes]));
-        assert_eq!((tags(&p["images"]), tags(&p["delete"])), (vec!["output".to_owned(), "zzlast".into()], ["Longer", "diary1", "echoed"].map(String::from).to_vec()));
-        assert_eq!(p["images"][0][2], json!(format!("named in {}", lanes.join("smoke.log").display())));
-        assert_eq!(tags(&plan(5.0, Value::Null)["images"]), ["zzlast"], "nobody said which folders hold output");
-        assert_eq!(tags(&plan(8.0, json!([lanes]))["images"]), ["failed", "output", "zzlast"], "a week for one that failed");
-        assert!(!tags(&p["delete"]).contains(&"failed".to_owned()));
-        assert!(tags(&plan(15.0, json!([lanes]))["delete"]).contains(&"failed".to_owned()));
+        let gone = ["indocs", "noted1", "output", "proofs", "rbfizG", "zzlast"].map(String::from).to_vec();
+        assert_eq!((tags(&p["images"]), tags(&p["delete"])), (gone, ["Longer", "diary1", "echoed"].map(String::from).to_vec()));
+        assert_eq!(p["images"][2][2], json!(format!("named in {}", lanes.join("smoke.log").display())));
+        // A week after a failure: only the one that no note names, not even by its short name.
+        let p = plan(8.0, json!([lanes]));
+        let red: Vec<_> = tags(&p["images"]).into_iter().filter(|t| ["failed", "redone", "redlog"].contains(&t.as_str())).collect();
+        assert_eq!(red, ["failed", "redlog"]);
+        let kept = tags(&plan(8.0, Value::Null)["images"]);
+        assert!(!kept.contains(&"redlog".to_owned()), "nobody said which folders hold output: {kept:?}");
+        let gone = tags(&plan(15.0, json!([lanes]))["delete"]);
+        assert!(gone.contains(&"failed".into()) && !gone.contains(&"redone".into()) && !gone.contains(&"rbfizG".into()), "{gone:?}");
+    }
+    #[test]
+    fn a_pin_keeps_the_images_if_it_says_why_and_ends_with_its_last_day() {
+        let t = tempfile::tempdir().unwrap();
+        let state = |text: &str| {
+            fs::write(t.path().join(".pin"), text).unwrap();
+            (pin(t.path()).is_some(), pin_with_reason(t.path()))
+        };
+        assert_eq!(state(""), (true, false));
+        assert_eq!(state("until: 2999-01-01\n"), (true, false), "a date is no reason");
+        assert_eq!(state("a hang, see the roadmap"), (true, true));
+        assert_eq!(state("a hang\nuntil: 2999-01-01"), (true, true));
+        assert_eq!(state(&format!("a hang\nuntil: {}", today())), (true, true), "its last day counts");
+        assert_eq!(state("a hang\nuntil: 2001-01-01\n"), (false, false));
+        assert_eq!(state("batch 539\nuntil: 541 has landed"), (true, true), "no date: it stays");
+        assert_eq!(["2026-12-31", "2026-13-01", "2026-1-1", "soon"].map(is_date), [true, false, false, false]);
+        fs::remove_file(t.path().join(".pin")).unwrap();
+        fs::create_dir(t.path().join(".pin")).unwrap();
+        assert!(pin_with_reason(t.path()), "one that cannot be read keeps everything");
     }
     #[test]
     fn request_records_are_packed_a_day_after_the_build_ended() {

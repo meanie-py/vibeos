@@ -17,39 +17,45 @@ use crate::externs::KeCancelTimer;
 use crate::externs::KeRemoveQueueDpc;
 use crate::externs::PsGetCurrentThread;
 // fastfat's own functions: the definition is the declaration.
-use crate::resrcsup::FatAcquireExclusiveFcb;
-use crate::strucsup::FatCreateIrpContext;
-use crate::filobsup::FatDecodeFileObject;
-use crate::workque::FatFsdPostRequest;
+use crate::allocsup::FatTruncateFileAllocation;
+use crate::cachesup::{FatSetDirtyBcb, FatUnpinRepinnedBcbs};
+use crate::deviosup::FatToggleMediaEjectDisable;
 use crate::dirsup::FatGetDirentFromFcbOrDcb;
-use crate::strucsup::FatGetNextFcbTopDown;
 use crate::fatdata::FatIsIrpTopLevel;
+use crate::fatdata::FatProcessException;
+use crate::filobsup::FatDecodeFileObject;
+use crate::resrcsup::FatAcquireExclusiveFcb;
+use crate::seh::FatNormalizeAndRaiseStatus;
+use crate::seh::FatResetExceptionState;
+use crate::strucsup::FatCreateIrpContext;
+use crate::strucsup::FatGetNextFcbTopDown;
 use crate::verfysup::FatMarkFcbCondition;
 use crate::verfysup::FatMarkVolume;
-use crate::seh::FatNormalizeAndRaiseStatus;
-use crate::fatdata::FatProcessException;
-use crate::seh::FatResetExceptionState;
-use crate::deviosup::FatToggleMediaEjectDisable;
-use crate::allocsup::FatTruncateFileAllocation;
-use crate::cachesup::FatUnpinRepinnedBcbs;
 use crate::verfysup::FatVerifyFcb;
 use crate::verfysup::FatVerifyVcb;
 use crate::verfysup::IsFileDeleted;
+use crate::workque::FatFsdPostRequest;
+use core::ffi::c_void;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
+use ntkrnl_sys::ddk::{
+    _EVENT_TYPE_NotificationEvent, _KWAIT_REASON_Executive, CcFlushCache,
+    ExAcquireResourceExclusiveLite, ExReleaseResourceLite, IoGetNextIrpStackLocation,
+    IoMarkIrpPending, IoSetTopLevelIrp, KeInitializeEvent, KeWaitForSingleObject, _IO_STATUS_BLOCK,
+    KEVENT, LARGE_INTEGER, PDEVICE_OBJECT, PETHREAD, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP,
+    PKEVENT,
+};
 use ntkrnl_sys::driver_ddk::*;
 use ntkrnl_sys::ke::*;
-use ntkrnl_sys::ddk::{
-    CcFlushCache, ExAcquireResourceExclusiveLite, ExReleaseResourceLite, IoGetNextIrpStackLocation,
-    IoMarkIrpPending, IoSetTopLevelIrp, KeInitializeEvent, KeWaitForSingleObject,
-    _EVENT_TYPE_NotificationEvent, _KWAIT_REASON_Executive, KEVENT, LARGE_INTEGER, PDEVICE_OBJECT,
-    PETHREAD, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP, PKEVENT, _IO_STATUS_BLOCK,
-};
-use core::ffi::c_void;
 // resolve_imports.py: explicit kernel/private-type imports
-use crate::types::{CCB, DCB, DIRENT, FAT_BUG_CHECK_FLUSH, FCB, FatDiskAccountingEnabled, PDIRENT, VCB, VCB_STATE_FLAG_WRITE_PROTECTED};
+use crate::types::{
+    FatDiskAccountingEnabled, CCB, DCB, DIRENT, FAT_BUG_CHECK_FLUSH, FCB, PDIRENT, VCB,
+    VCB_STATE_FLAG_WRITE_PROTECTED,
+};
 // FatMarkFcbCondition called via extern "system" block in FatFlushFile below
-use ntkrnl_sys::ddk::{DEVICE_OBJECT, FILE_OBJECT, IO_STACK_LOCATION, IRP, _ETHREAD, _PUBLIC_BCB as BCB};
+use ntkrnl_sys::ddk::{
+    _ETHREAD, _PUBLIC_BCB as BCB, DEVICE_OBJECT, FILE_OBJECT, IO_STACK_LOCATION, IRP,
+};
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::glue::{DEBUG_TRACE_FLUSH};
 // resolve_imports.py: explicit kernel/private-type imports
@@ -524,6 +530,9 @@ pub unsafe extern "system" fn FatFlushDirectory(
 
                             if (**p_dirent).FileSize != CorrectedFileSize {
                                 (**p_dirent).FileSize = CorrectedFileSize;
+                                // The C doesn't mark the page, so the size could stay in memory.
+                                // Not reversible: that would hold the Bcb over the flush below.
+                                FatSetDirtyBcb(IrpContext, (*p_dirent_bcb).cast(), Vcb, 0);
                             }
 
                             FatUnpinBcb(IrpContext, p_dirent_bcb as *mut *mut core::ffi::c_void);

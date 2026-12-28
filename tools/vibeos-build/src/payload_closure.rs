@@ -4,6 +4,7 @@ use sha1::{Digest, Sha1};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 pub type Result<T> = std::result::Result<T, String>;
 type Index = BTreeMap<String, PathBuf>;
@@ -174,12 +175,63 @@ fn index_build_inner(build: &Path, no_strip: bool) -> Result<Index> {
     Ok(out)
 }
 
+// Built once: compiling them anew for each of some 850 files took most of the closure's time.
+static NAMED_MODULE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)[A-Za-z0-9_.-]+\.(?:dll|ocx|drv|acm|cpl)").unwrap());
+static WHOLE_MODULE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^[A-Za-z0-9_.-]+\.(?:dll|ocx|drv|acm|cpl)$").unwrap());
+
+/// The longest text searched as one: a longer run is cut into pieces of this many characters.
+const PIECE: usize = 120;
+
+/// Give `harvest` each piece of printable text in `data`, one character every `STEP` bytes (1 for
+/// ASCII, 2 for UTF-16), that holds a module's suffix. A piece without one cannot name a module,
+/// and the build's own files carry their debug data, 711 MB in all in amd64: so this
+/// goes from suffix to suffix (`WINDOW` bytes: a dot and three letters) and reads only around them.
+/// The check took 13 s in every amd64 build, changed or not; now 5 (2026-12-27).
+fn pieces_with_suffix<const STEP: usize, const WINDOW: usize>(
+    data: &[u8],
+    mut harvest: impl FnMut(&str),
+) {
+    let text = |i: usize| {
+        (0x20..=0x7e).contains(&data[i]) && (STEP == 1 || data.get(i + 1) == Some(&0))
+    };
+    // The dot looked at last and where its run begins; and the end of the last piece handed on.
+    let (mut last, mut done) = (None::<(usize, usize)>, 0);
+    for (dot, w) in data.windows(WINDOW).enumerate() {
+        if w[0] != b'.' {
+            continue;
+        }
+        let suffix = [1, 2, 3].map(|n| w[n * STEP].to_ascii_lowercase());
+        let known = [b"dll", b"ocx", b"drv", b"acm", b"cpl"].contains(&&suffix);
+        if !known || !(0..4).all(|n| text(dot + n * STEP)) {
+            continue;
+        }
+        let mut start = dot;
+        while start >= STEP && text(start - STEP) {
+            start -= STEP;
+            if let Some((_, run)) = last.filter(|(seen, _)| *seen == start) {
+                start = run;
+                break;
+            }
+        }
+        last = Some((dot, start));
+        let piece = start + (dot - start) / (PIECE * STEP) * (PIECE * STEP);
+        // The suffix must lie in one piece, and a piece is searched once for all its suffixes.
+        if dot + 3 * STEP >= piece + PIECE * STEP || piece < done {
+            continue;
+        }
+        let end = (dot..piece + PIECE * STEP).step_by(STEP).find(|i| *i >= data.len() || !text(*i));
+        done = end.unwrap_or(piece + PIECE * STEP);
+        harvest(&data[piece..done].iter().step_by(STEP).map(|b| char::from(*b)).collect::<String>());
+    }
+}
+
 fn string_referenced_inner(pe: &Path, index: &Index) -> Result<BTreeSet<String>> {
     let data = fs::read(pe).map_err(|e| format!("{}: {e}", pe.display()))?;
-    let token = Regex::new(r"(?i)[A-Za-z0-9_.-]+\.(?:dll|ocx|drv|acm|cpl)").unwrap();
     let mut found = BTreeSet::new();
     let mut harvest = |s: &str| {
-        for m in token.find_iter(s) {
+        for m in NAMED_MODULE.find_iter(s) {
             let t = m.as_str().to_ascii_lowercase();
             for i in 0..t.len() {
                 if index.contains_key(&t[i..]) {
@@ -189,38 +241,9 @@ fn string_referenced_inner(pe: &Path, index: &Index) -> Result<BTreeSet<String>>
             }
         }
     };
-    let mut i = 0;
-    while i < data.len() {
-        let start = i;
-        while i < data.len() && (0x20..=0x7e).contains(&data[i]) && i - start < 120 {
-            i += 1;
-        }
-        if i - start >= 2 {
-            harvest(std::str::from_utf8(&data[start..i]).unwrap());
-        }
-        if i == start {
-            i += 1;
-        }
-    }
-    let mut i = 0;
-    while i + 1 < data.len() {
-        let start = i;
-        let mut s = String::new();
-        while i + 1 < data.len()
-            && (0x20..=0x7e).contains(&data[i])
-            && data[i + 1] == 0
-            && s.len() < 120
-        {
-            s.push(data[i] as char);
-            i += 2;
-        }
-        if s.len() >= 2 {
-            harvest(&s);
-        }
-        if i == start {
-            i += 1;
-        }
-    }
+    pieces_with_suffix::<1, 4>(&data, &mut harvest);
+    // Of the last letter only the first byte is in the window: `text` looks at the second.
+    pieces_with_suffix::<2, 7>(&data, &mut harvest);
     Ok(found)
 }
 
@@ -365,7 +388,6 @@ impl<'a> Pe<'a> {
         out.into_iter().collect()
     }
     fn delays(&self) -> Vec<String> {
-        let re = Regex::new(r"(?i)^[A-Za-z0-9_.-]+\.(?:dll|ocx|drv|acm|cpl)$").unwrap();
         let mut out = Vec::new();
         for s in &self.secs {
             if s.chars & 0x20000000 != 0 {
@@ -387,7 +409,7 @@ impl<'a> Pe<'a> {
                     continue;
                 }
                 if let Some(n) = self.off(vals[0]).and_then(|x| cstr(self.data, x)) {
-                    if re.is_match(n) {
+                    if WHOLE_MODULE.is_match(n) {
                         out.push(n.to_lowercase());
                     }
                 }
@@ -1499,5 +1521,62 @@ mod tests {
         fs::write(&twin, b"stripped").unwrap();
         assert_eq!(index_build(&b, false).unwrap()["a.dll"], twin);
         assert_eq!(index_build(&b, true).unwrap()["a.dll"], dir.join("a.dll"));
+    }
+
+    /// The search over every run, as it was before `pieces_with_suffix` skipped most of them.
+    fn every_run(data: &[u8], index: &Index) -> BTreeSet<String> {
+        let token = Regex::new(r"(?i)[A-Za-z0-9_.-]+\.(?:dll|ocx|drv|acm|cpl)").unwrap();
+        let mut found = BTreeSet::new();
+        for step in [1, 2] {
+            let mut i = 0;
+            while i + step <= data.len() {
+                let start = i;
+                let text = |i: usize| {
+                    i + step <= data.len()
+                        && (0x20..=0x7e).contains(&data[i])
+                        && (step == 1 || data[i + 1] == 0)
+                };
+                while text(i) && i - start < 120 * step {
+                    i += step;
+                }
+                let run: String = data[start..i].iter().step_by(step).map(|b| *b as char).collect();
+                for m in token.find_iter(&run) {
+                    let t = m.as_str().to_ascii_lowercase();
+                    found.extend((0..t.len()).map(|i| &t[i..]).find(|t| index.contains_key(*t)).map(str::to_owned));
+                }
+                i += usize::from(i == start);
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn skipping_text_without_a_suffix_finds_the_same_modules() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.dll");
+        let names = ["a.dll", "b-1.drv", "c_d.ocx", "e.f.cpl", "g.acm", "dll.dll"];
+        let index: Index = names.iter().map(|n| (n.to_string(), PathBuf::from(n))).collect();
+        // Pieces that build names, near-names and run ends at every offset, by a fixed sequence.
+        let pieces: Vec<Vec<u8>> = ["a.dll", "B-1.DRV", "xc_d.oCx", "e.f.cpl", ".dll", "g.ac", "m", ".", "\0", "\x01", "zz.dl", "l", " "]
+            .iter()
+            .flat_map(|p| {
+                let wide = p.bytes().flat_map(|b| [b, 0]).collect();
+                [p.as_bytes().to_vec(), wide]
+            })
+            .chain([vec![b'q'; 117], vec![0xff]])
+            .collect();
+        let (mut seed, mut hits) = (1u64, BTreeSet::new());
+        for _ in 0..400 {
+            let mut data = Vec::new();
+            for _ in 0..12 {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                data.extend(&pieces[(seed >> 33) as usize % pieces.len()]);
+            }
+            fs::write(&file, &data).unwrap();
+            let want = every_run(&data, &index);
+            assert_eq!(string_referenced_inner(&file, &index).unwrap(), want, "{data:?}");
+            hits.extend(want);
+        }
+        assert!(hits.len() >= 5, "the sequence reaches the modules: {hits:?}");
     }
 }

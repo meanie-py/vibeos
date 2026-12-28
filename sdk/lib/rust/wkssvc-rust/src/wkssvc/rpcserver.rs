@@ -1,36 +1,8 @@
 use crate::prelude::*;
 use core::ffi::c_void;
-#[no_mangle]
-pub unsafe extern "system" fn RpcThreadRoutine(
-    lpParameter: *mut core::ffi::c_void,
-) -> u32 {
-    let mut status: u32;
-    let ncacn_np = &[0x6Eu16, 0x63, 0x61, 0x63, 0x6E, 0x5F, 0x6E, 0x70, 0x0000];
-    let pipe_name = &[
-        0x5Cu16, 0x70, 0x69, 0x70, 0x65, 0x5C, 0x77, 0x6B, 0x73, 0x73, 0x76, 0x63, 0x0000,
-    ];
-    status = (RpcServerUseProtseqEpW(
-        ncacn_np.as_ptr() as *mut c_ushort,
-        20,
-        pipe_name.as_ptr() as *mut c_ushort,
-        core::ptr::null_mut(),
-    )) as u32;
-    if status != (RPC_S_OK) as u32 {
-        return 0;
-    }
-    status = (RpcServerRegisterIf(
-        wkssvc_v1_0_s_ifspec,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    )) as u32;
-    if status != (RPC_S_OK) as u32 {
-        return 0;
-    }
-    status = (RpcServerListen(1, RPC_C_LISTEN_MAX_CALLS_DEFAULT, (0u8) as u32)) as u32;
-    if status != (RPC_S_OK) as u32 {
-    }
-    return 0;
-}
+/// Calls to `wkssvc`, on the server that svchost's services share; see `svchost_rpc`.
+pub static RPC_SERVER: svchost_rpc::SvchostRpc =
+    svchost_rpc::SvchostRpc::new(&[0x0077u16, 0x006B, 0x0073, 0x0073, 0x0076, 0x0063, 0x0000]);
 #[no_mangle]
 pub unsafe extern "system" fn MIDL_user_allocate(len: SIZE_T) -> *mut core::ffi::c_void {
     HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, (len) as SIZE_T)
