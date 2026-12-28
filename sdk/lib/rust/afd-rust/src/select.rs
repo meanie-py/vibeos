@@ -9,7 +9,7 @@ use ntkrnl_sys::ex::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ob::*;
-use ntkrnl_sys::ddk::{KeCancelTimer, KeInitializeDpc, KeInitializeTimerEx, KeSetTimer, _TIMER_TYPE_NotificationTimer, ObReferenceObjectByHandle, PDEVICE_OBJECT, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP, PKEVENT, PRKDPC};
+use ntkrnl_sys::ddk::{IoIs32bitProcess, KeCancelTimer, KeInitializeDpc, KeInitializeTimerEx, KeSetTimer, _TIMER_TYPE_NotificationTimer, ObReferenceObjectByHandle, PDEVICE_OBJECT, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP, PKEVENT, PRKDPC};
 use ntkrnl_sys::inline::tier1::{IoMarkIrpPending, IoSetCancelRoutine};
 
 extern "C" {
@@ -43,14 +43,65 @@ unsafe fn PrintEvents(Events: ULONG) {
     }
 }
 
+/// A handle in the request of a 32-bit program on the 64-bit system. The header is the same.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct AFD_HANDLE32 {
+    Handle: i32,
+    Events: ULONG,
+    Status: NTSTATUS,
+}
+
+/// A poll request's buffer. A 32-bit program's stays as it is, so that the request can wait
+/// without a converted copy.
+#[derive(Clone, Copy)]
+struct Request {
+    Info: PAFD_POLL_INFO,
+    Is32: bool,
+}
+
+impl Request {
+    const HEADER: usize = core::mem::offset_of!(AFD_POLL_INFO, Handles);
+
+    unsafe fn of(Irp: PIRP) -> Self {
+        Request { Info: (*Irp).AssociatedIrp.SystemBuffer as PAFD_POLL_INFO, Is32: IoIs32bitProcess(Irp) != 0 }
+    }
+    fn entry(&self) -> usize {
+        if self.Is32 { core::mem::size_of::<AFD_HANDLE32>() } else { core::mem::size_of::<AFD_HANDLE>() }
+    }
+    unsafe fn at(&self, i: usize) -> *mut core::ffi::c_void {
+        self.Info.byte_add(Self::HEADER + i * self.entry()) as _
+    }
+    /// The handle and the events of entry `i`.
+    unsafe fn get(&self, i: usize) -> (HANDLE, ULONG) {
+        if self.Is32 {
+            let h = *(self.at(i) as *const AFD_HANDLE32);
+            (h.Handle as isize as HANDLE, h.Events)
+        } else {
+            let h = self.at(i) as PAFD_HANDLE;
+            ((*h).Handle as HANDLE, (*h).Events)
+        }
+    }
+    unsafe fn put(&self, i: usize, Handle: HANDLE, Events: ULONG) {
+        if self.Is32 {
+            let h = self.at(i) as *mut AFD_HANDLE32;
+            *h = AFD_HANDLE32 { Handle: Handle as isize as i32, Events, Status: STATUS_SUCCESS };
+        } else {
+            let h = self.at(i) as PAFD_HANDLE;
+            (*h).Handle = Handle as _;
+            (*h).Events = Events;
+            (*h).Status = STATUS_SUCCESS;
+        }
+    }
+}
+
 /// Which of the request's handles are ready now. The answer goes into the request as Windows
 /// gives it: the ready handles alone, moved to the front, with their events.
 /// Leaves the request as it is if there are none. AFD's lock is held.
-unsafe fn AnswerReady(PollReq: PAFD_POLL_INFO, Files: PAFD_HANDLE, Count: UINT) -> bool {
-    let Out = (*PollReq).Handles.as_mut_ptr();
+unsafe fn AnswerReady(Request: Request, Files: PAFD_HANDLE, Count: UINT) -> bool {
     let mut ready = 0;
     for i in 0..Count as usize {
-        // Files keeps the wanted events; Out[i] can already hold an answer.
+        // Files keeps the wanted events; entry i can already hold an answer.
         let wanted = &*Files.add(i);
         if wanted.Handle == 0 {
             continue;
@@ -58,14 +109,12 @@ unsafe fn AnswerReady(PollReq: PAFD_POLL_INFO, Files: PAFD_HANDLE, Count: UINT) 
         let FCB = (*(wanted.Handle as PFILE_OBJECT)).FsContext as PAFD_FCB;
         let events = wanted.Events & (*FCB).PollState;
         if events != 0 {
-            (*Out.add(ready)).Handle = (*Out.add(i)).Handle;
-            (*Out.add(ready)).Events = events;
-            (*Out.add(ready)).Status = STATUS_SUCCESS;
+            Request.put(ready, Request.get(i).0, events);
             ready += 1;
         }
     }
     if ready != 0 {
-        (*PollReq).HandleCount = ready as _;
+        (*Request.Info).HandleCount = ready as _;
     }
     ready != 0
 }
@@ -82,13 +131,12 @@ unsafe fn IsReady(Poll: PAFD_ACTIVE_POLL) -> bool {
 /// Completes a request. For STATUS_SUCCESS its answer is already in place, for any other status
 /// no handle is ready.
 unsafe fn CompleteRequest(Irp: PIRP, Status: NTSTATUS) {
-    let PollReq = (*Irp).AssociatedIrp.SystemBuffer as PAFD_POLL_INFO;
+    let Request = Request::of(Irp);
     if Status != STATUS_SUCCESS {
-        (*PollReq).HandleCount = 0;
+        (*Request.Info).HandleCount = 0;
     }
     (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
-    (*Irp).IoStatus.Information = (core::mem::offset_of!(AFD_POLL_INFO, Handles)
-        + core::mem::size_of::<AFD_HANDLE>() * (*PollReq).HandleCount as usize) as _;
+    (*Irp).IoStatus.Information = (Request::HEADER + Request.entry() * (*Request.Info).HandleCount as usize) as _;
     IoCompleteRequest(Irp, IO_NETWORK_INCREMENT as CCHAR);
 }
 
@@ -198,17 +246,17 @@ pub unsafe extern "system" fn AfdSelect(
         IoCompleteRequest(Irp, IO_NO_INCREMENT as CCHAR);
         Status
     };
-    let PollReq = (*Irp).AssociatedIrp.SystemBuffer as PAFD_POLL_INFO;
+    let Request = Request::of(Irp);
+    let PollReq = Request.Info;
     let DeviceExt = (*DeviceObject).DeviceExtension as PAFD_DEVICE_EXTENSION;
     let mut OldIrql: KIRQL = 0;
 
     // The buffer takes the request and the answer: HandleCount handles have to fit both ways.
-    let header = core::mem::offset_of!(AFD_POLL_INFO, Handles);
     let lengths = &(*IrpSp).Parameters.DeviceIoControl;
     let length = (lengths.InputBufferLength as usize).min(lengths.OutputBufferLength as usize);
     if PollReq.is_null()
-        || length < header
-        || (*PollReq).HandleCount as usize > (length - header) / core::mem::size_of::<AFD_HANDLE>()
+        || length < Request::HEADER
+        || (*PollReq).HandleCount as usize > (length - Request::HEADER) / Request.entry()
     {
         return fail(STATUS_INVALID_PARAMETER);
     }
@@ -231,7 +279,7 @@ pub unsafe extern "system" fn AfdSelect(
         return fail(STATUS_NO_MEMORY);
     }
     let Files = match LockHandles(
-        (*PollReq).Handles.as_mut_ptr(),
+        |i| Request.get(i),
         Count,
         DeviceObject,
         (*Irp).RequestorMode,
@@ -252,7 +300,7 @@ pub unsafe extern "system" fn AfdSelect(
 
     KeAcquireSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, &mut OldIrql);
 
-    if AnswerReady(PollReq, Files, Count) {
+    if AnswerReady(Request, Files, Count) {
         KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, OldIrql);
         ExFreePoolWithTag(Poll as PVOID, TAG_AFD_ACTIVE_POLL);
         UnlockHandles(Files, Count);
@@ -447,9 +495,8 @@ pub unsafe extern "C" fn PollReeval(DeviceExt: PAFD_DEVICE_EXTENSION, FileObject
         Entry = (*Entry).Flink;
         // The request belongs to whoever takes its cancel routine: look before answering, take
         // it, then answer.
-        let PollReq = (*(*Poll).Irp).AssociatedIrp.SystemBuffer as PAFD_POLL_INFO;
         if IsReady(Poll) && TakeFromCancel(Poll) {
-            AnswerReady(PollReq, (*Poll).Handles, (*Poll).HandleCount);
+            AnswerReady(Request::of((*Poll).Irp), (*Poll).Handles, (*Poll).HandleCount);
             EndPoll(Poll, STATUS_SUCCESS);
         }
     }

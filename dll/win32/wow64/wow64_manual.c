@@ -4630,7 +4630,7 @@ typedef struct { ULONGLONG BufferArray; ULONG BufferCount, AfdFlags;
                  LONG RemoteAddressLength; ULONG _p2; ULONGLONG RemoteAddress; }
                                                                WOW64_AFD_SENDUDP64;
 typedef struct { ULONGLONG Handle; ULONG Events; LONG Status; } WOW64_AFD_HANDLE64;
-typedef struct { LONGLONG Timeout; ULONG HandleCount, Exclusive; }
+typedef struct { LONGLONG Timeout; ULONG HandleCount, _p; ULONGLONG Exclusive; }
                                                                WOW64_AFD_POLLHDR64;
 typedef struct { ULONGLONG EventObject; ULONG Events, _p; }    WOW64_AFD_EVSEL64;
 typedef struct { ULONGLONG Event; ULONG PollEvents; LONG EventStatus[10]; ULONG _p; }
@@ -4650,10 +4650,12 @@ C_ASSERT(sizeof(WOW64_AFD_ENUMEV32) == 48); C_ASSERT(sizeof(WOW64_AFD_ENUMEV64) 
 C_ASSERT(sizeof(WOW64_AFD_ACCEPT32) == 12); C_ASSERT(sizeof(WOW64_AFD_ACCEPT64) == 16);
 C_ASSERT(sizeof(WOW64_AFD_TDIH32) == 8);    C_ASSERT(sizeof(WOW64_AFD_TDIH64) == 16);
 /* AFD_POLL_INFO is split into header + element because the element stride
- * changes too. The header is the same on both sides. Handles[i] therefore lives at header + stride*i, and the
+ * changes too. The audit's 32 -> 40 are whole-struct sizes WITH the declared
+ * Handles[1] and rounded to the struct's 8-byte alignment: 16+12 rounds to 32,
+ * 24+16 is already 40. Handles[i] therefore lives at header + stride*i, and the
  * trailing pad the 32-bit size carries is not addressable. */
 C_ASSERT(sizeof(WOW64_AFD_POLLHDR32) == 16);
-C_ASSERT(sizeof(WOW64_AFD_POLLHDR64) == 16);
+C_ASSERT(sizeof(WOW64_AFD_POLLHDR64) == 24);
 
 /* Guest-supplied counts size a host allocation, so they are bounded. The caps
  * are far above any real use (winsock's FD_SETSIZE is 64; scatter/gather sends
@@ -5609,9 +5611,10 @@ static NTSTATUS Wow64pIoctlAfdSendTo(WOW64_IOCTL_FN Fn, ULONG *a, const char *Wh
     return Wow64pFinishIosb(St, File, &Iosb64, a[4], Who);
 }
 
-/* IOCTL_AFD_SELECT — AFD_POLL_INFO. The Handles[] element stride goes 12 -> 16, so
- * the array cannot be shared. IN/OUT: the driver leaves the handles that are ready,
- * so both halves are copied. */
+/* IOCTL_AFD_SELECT — AFD_POLL_INFO, 32 -> 40 for one handle. Doubly divergent:
+ * the header grows AND the Handles[] element stride goes 12 -> 16, so the array
+ * cannot be shared. IN/OUT: the driver writes Events and Status per handle, so
+ * both halves are copied. */
 static NTSTATUS Wow64pIoctlAfdSelect(WOW64_IOCTL_FN Fn, ULONG *a, const char *Who)
 {
     const WOW64_AFD_POLLHDR32 *In32 = (const WOW64_AFD_POLLHDR32 *)(ULONG_PTR)a[6];
@@ -5665,9 +5668,7 @@ static NTSTATUS Wow64pIoctlAfdSelect(WOW64_IOCTL_FN Fn, ULONG *a, const char *Wh
     if (St >= 0 && Out32)
     {
         HOut32 = (WOW64_AFD_HANDLE32 *)(Out32 + 1);
-        if (Count > P64->HandleCount)
-            Count = P64->HandleCount;
-        Out32->HandleCount = Count;
+        Out32->HandleCount = P64->HandleCount;
         for (i = 0; i < Count; i++)
         {
             HOut32[i].Handle = (ULONG)H64[i].Handle;

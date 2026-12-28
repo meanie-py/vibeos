@@ -308,10 +308,10 @@ pub unsafe extern "C" fn UnlockBuffers(Buf: PAFD_WSABUF, Count: UINT, Address: B
 
     ExFreePoolWithTag(Buf as PVOID, TAG_AFD_WSA_BUFFER);
 }
-/// A copy of the poll request's handles with a referenced file object in place of each handle.
+/// The poll request's handles, which `Get` reads, with a referenced file object in place of each.
 /// A handle has to be one of AFD's own, open in the caller's process; 0 stays 0.
 pub unsafe fn LockHandles(
-    HandleArray: PAFD_HANDLE,
+    Get: impl Fn(usize) -> (HANDLE, ULONG),
     HandleCount: UINT,
     DeviceObject: PDEVICE_OBJECT,
     Mode: KPROCESSOR_MODE,
@@ -325,18 +325,18 @@ pub unsafe fn LockHandles(
     }
 
     for i in 0..HandleCount as usize {
-        let from = HandleArray.add(i);
+        let (Handle, Events) = Get(i);
         let to = FileObjects.add(i);
         (*to).Status = 0;
-        (*to).Events = (*from).Events;
+        (*to).Events = Events;
         (*to).Handle = 0;
-        if (*from).Handle == 0 {
+        if Handle.is_null() {
             continue;
         }
 
         let mut object: PVOID = core::ptr::null_mut();
         let mut Status = ObReferenceObjectByHandle(
-            (*from).Handle as PVOID,
+            Handle as PVOID,
             0,
             crate::glue::IoFileObjectType as ntkrnl_sys::ddk::POBJECT_TYPE,
             Mode,
