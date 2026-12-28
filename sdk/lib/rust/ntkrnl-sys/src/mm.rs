@@ -944,10 +944,12 @@ unsafe fn mi_report_no_access_valid_pte(protection_mask: usize, file: &str, line
     );
 }
 
+/// arm64: the table walker sees the new PTE before anything after this uses the address. Without the
+/// `isb`, instructions already fetched may still fault on the old one.
 #[inline(always)]
 unsafe fn mi_publish_pte() {
     #[cfg(target_arch = "aarch64")]
-    core::arch::asm!("dsb ishst", options(nostack, preserves_flags));
+    core::arch::asm!("dsb ishst", "isb", options(nostack, preserves_flags));
 }
 
 // miarm.h's ASSERTs, restored (scan_dropped_asserts): RtlAssert prints and continues.

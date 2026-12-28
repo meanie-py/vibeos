@@ -126,6 +126,7 @@ pub mod doc_sections;
 pub mod orphan_modules;
 pub mod pack_drift;
 pub mod typedef_align;
+pub mod smp_blocks;
 pub mod comment_named_literals;
 pub mod const_vs_clang;
 pub mod struct_vs_clang;
@@ -151,6 +152,7 @@ pub mod inline_flag_literals;
 pub mod macro_fn_shadow;
 pub mod nightly_surface;
 pub mod build_event_on_custom_target;
+pub mod cargo_rule_toolchain_dep;
 pub mod rawdylib_linkname;
 pub mod res_id_vs_c;
 pub mod ptr_long_narrowed;
@@ -180,7 +182,9 @@ pub mod cache_key_env;
 pub mod const_within_crate;
 
 pub mod call_literal_vs_c;
+pub mod asm_memory_order;
 pub mod cfg_vs_c;
+pub mod rc_language;
 pub mod dead_gate_vs_c;
 pub mod undeclared_cfg;
 pub mod duplicate_conditions;
@@ -301,6 +305,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // drove this to zero and a concurrent lane re-introduced it the same day.
         Box::new(nightly_surface::NightlySurface),
         Box::new(build_event_on_custom_target::BuildEventOnCustomTarget),
+        // A cargo/rustc rule in CMake lists rust-toolchain.toml, or its library outlives a
+        // compiler change (1.92 archives in 1.100 trees, 2026-12-27). Baseline EMPTY.
+        Box::new(cargo_rule_toolchain_dep::CargoRuleToolchainDep),
         // Cargo-drive ratchet: a fully-Rust module is linked by a cargo cell, not by cmake
         // around a placeholder stub. A newly flipped module, or a refused one the generator has
         // learned to handle, is a NEW finding until `cargo_cell_gen.py --convert` moves it.
@@ -595,6 +602,14 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(store_on_failure::StoreOnFailure),
         Box::new(bool_width::BoolWidth),
         Box::new(cfg_vs_c::CfgVsC),
+        // The other way round: a CONFIG_SMP block of the C that no Rust twin has. Two in ke/dpc.c were
+        // never translated, and timer DPCs for another CPU ran on this one (February to December 2026).
+        Box::new(smp_blocks::SmpBlocks),
+        // `cli`, `mov cr3`, `dsb` and the like with options(nomem): the compiler may then move loads and
+        // stores across them.
+        Box::new(asm_memory_order::AsmMemoryOrder),
+        // A translation under a language the build never defines, so its texts are not in the image.
+        Box::new(rc_language::RcLanguage),
         Box::new(undeclared_cfg::UndeclaredCfg),
         Box::new(duplicate_conditions::DuplicateConditions),
         Box::new(place_over_nullable::PlaceOverNullable),

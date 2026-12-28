@@ -1,4 +1,5 @@
-# httpsget — wininet downloads over http and https from the host, 2.4 MB each, every byte checked.
+# httpsget — wininet downloads over http and https from the host, 2.4 MB each, every byte checked;
+#   then uploads, a paused reader and four downloads at once.
 #   python3 tools/payloads/httpsget/server.py &     # on the host, before the boot
 #   tools/payloads/httpsget/build.sh <arch>
 #   VIBEOS_PAYLOAD=httpsget ./vibeos-cli build --arch <arch>

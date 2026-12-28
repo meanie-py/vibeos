@@ -240,7 +240,7 @@ pub fn unrecorded(repo: &Path, runs: &Path, head: &str, paths: &[&str]) -> Strin
     let repo = repo.to_string_lossy();
     let log = dirs.iter().find_map(|d| {
         let j: Value = serde_json::from_str(&fs::read_to_string(d.join("summary.json")).ok()?).ok()?;
-        (j["command"] == "check" && j["commit"] == *head && j["dirty"] == false && j["worktree"] == *repo && j["verdict"] != "RUNNING")
+        (j["command"] == "check" && j["commit"] == *head && j["dirty"] == false && j["worktree"] == *repo && j["incomplete"] != true && j["verdict"] != "RUNNING")
             .then(|| fs::read(d.join("full.log")).ok())?
     });
     let Some(log) = log else {

@@ -182,12 +182,13 @@ impl Rule for VerifyTables {
             "".into(),
         ];
         if !mismatch.is_empty() {
-            out.push("#".repeat(78));
+            // No row may start with `#`: a baseline takes such a line for a comment.
+            out.push("=".repeat(78));
             out.push(format!(
-                "# {} MISMATCHED TABLE(S) — possible fabrication",
+                "{} MISMATCHED TABLE(S) — possible fabrication",
                 mismatch.len()
             ));
-            out.push("#".repeat(78));
+            out.push("=".repeat(78));
             for (rt, ce, rv, cv, diffs, exact) in mismatch {
                 out.push(String::new());
                 out.push(format!(
@@ -705,8 +706,9 @@ mod tests {
         let lines = VerifyTables.run(&corpus).unwrap();
         assert!(lines
             .iter()
-            .any(|l| l == "# 1 MISMATCHED TABLE(S) — possible fabrication"));
+            .any(|l| l == "1 MISMATCHED TABLE(S) — possible fabrication"));
         assert!(lines.iter().any(|l| l.contains("TABLE: BAD")));
         assert!(!lines.iter().any(|l| l.contains("TABLE: GOOD")));
+        assert!(!lines.iter().any(|l| l.starts_with('#')));
     }
 }

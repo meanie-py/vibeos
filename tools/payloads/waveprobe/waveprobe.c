@@ -13,12 +13,13 @@
  * position moved. Explorer runs the two StartUp builds one after another; each records its
  * failure count under HKCU\Software\vibeos-waveprobe and the second to finish judges both.
  * It then records an eighth of a second (waveIn), the direction whose stream headers are copied
- * back to the caller on completion.
+ * back to the caller on completion. Last it resets a stream whose buffers are still waiting.
  * Verdict: "[WAVEPROBE] done VERDICT=PASS|FAIL". */
 #include <windows.h>
 #include <mmsystem.h>
 
 ULONG __cdecl DbgPrint(const char *Format, ...);
+LONG NTAPI NtQuerySystemInformation(ULONG, PVOID, ULONG, PULONG);
 
 #ifdef _WIN64
 #define TAG "[WAVEPROBE:64] "
@@ -190,6 +191,74 @@ static void record(void)
     }
 }
 
+/* What portcls holds in the nonpaged pool: allocations with its tag that are not freed yet. The
+ * 32-bit build gets no usable list and reports 0, so only the native one judges this. */
+static LONG portcls_allocations(void)
+{
+    static struct { ULONG Tag, PagedAllocs, PagedFrees; SIZE_T PagedUsed; ULONG Allocs, Frees; SIZE_T Used; } *tag;
+    static BYTE info[512 * 1024];
+    ULONG i, got = 0;
+    LONG st = NtQuerySystemInformation(22 /* SystemPoolTagInformation */, info, sizeof(info), &got);
+
+    if (st) {
+        SAY("FAIL reading the pool tags: %08lx\n", st);
+        failures++;
+        return 0;
+    }
+    tag = (void *)(info + sizeof(SIZE_T)); /* a ULONG count, then the aligned array */
+    for (i = 0; i < *(ULONG *)info; i++)
+        if (tag[i].Tag == 0x534C4350)
+            return (LONG)(tag[i].Allocs - tag[i].Frees);
+    return 0;
+}
+
+/* waveOutReset with `waiting` buffers in the queue: each comes back done. Returns how much
+ * portcls's allocations grew, opening and closing included. */
+#define RESETS 25
+#define WAITING 6
+static LONG reset_waiting(DWORD waiting)
+{
+    WAVEFORMATEX fmt = { WAVE_FORMAT_PCM, CHANNELS, RATE, RATE * 2 * CHANNELS, 2 * CHANNELS, 16, 0 };
+    WAVEHDR hdr[WAITING];
+    HWAVEOUT h = NULL;
+    MMRESULT r = MMSYSERR_NOERROR;
+    LONG before = 0, after;
+    DWORD i, n, t0, undone = 0;
+
+    for (n = 0; n <= RESETS && !undone && r == MMSYSERR_NOERROR; n++) {
+        if (n == 1)
+            before = portcls_allocations(); /* the first round fills whatever is kept */
+        if ((r = waveOutOpen(&h, WAVE_MAPPER, &fmt, 0, 0, CALLBACK_NULL)) != MMSYSERR_NOERROR)
+            break;
+        ZeroMemory(hdr, sizeof(hdr));
+        for (i = 0; i < waiting && r == MMSYSERR_NOERROR; i++) {
+            hdr[i].lpData = (LPSTR)pcm;
+            hdr[i].dwBufferLength = sizeof(pcm);
+            if ((r = waveOutPrepareHeader(h, &hdr[i], sizeof(hdr[i]))) == MMSYSERR_NOERROR)
+                r = waveOutWrite(h, &hdr[i], sizeof(hdr[i]));
+        }
+        Sleep(20);
+        waveOutReset(h);
+        for (i = 0; i < waiting; i++) {
+            for (t0 = GetTickCount(); !(hdr[i].dwFlags & WHDR_DONE) && GetTickCount() - t0 < 5000;)
+                Sleep(10);
+            undone += !(hdr[i].dwFlags & WHDR_DONE);
+            waveOutUnprepareHeader(h, &hdr[i], sizeof(hdr[i]));
+        }
+        if (waveOutClose(h) != MMSYSERR_NOERROR)
+            undone++;
+    }
+    Sleep(500);
+    after = portcls_allocations();
+    SAY("reset with %lu buffers waiting: %lu rounds, result %u, %lu not done, portcls allocations %ld -> %ld\n",
+        waiting, n, r, undone, before, after);
+    if (r != MMSYSERR_NOERROR || undone) {
+        SAY("FAIL waveOutReset with waiting buffers\n");
+        failures++;
+    }
+    return after - before;
+}
+
 /* AudioSrv must still be running once the device is up. Its ServiceMain thread returns right
  * after reporting SERVICE_RUNNING (the dispatcher keeps the process), which the kernel's per-thread
  * exit trace shows as one "[EXIT-THR] image=audiosrv.exe"; that is not the service exiting. */
@@ -277,8 +346,15 @@ int main(void)
     /* The child does the playing: winmm enumerates wave drivers once, when it loads, so it must
      * load in a process that starts after the device exists. */
     if (wcsstr(GetCommandLineW(), L" --play")) {
+        LONG grown;
+
         play();
         record();
+        grown = reset_waiting(0);
+        if (reset_waiting(WAITING) - grown >= RESETS) {
+            SAY("FAIL cancelled buffers stay allocated\n");
+            failures++;
+        }
         return (int)failures;
     }
     SAY("start\n");

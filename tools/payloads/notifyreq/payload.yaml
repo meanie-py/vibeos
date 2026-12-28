@@ -3,7 +3,8 @@
 # they are cancelled or their handle is closed.
 #   tools/payloads/notifyreq/build.sh
 #   VIBEOS_PAYLOAD=notifyreq ./vibeos-cli build --arch amd64
-#   VIBEOS_QEMU_SMP=2 ./vibeos-cli smoke --arch amd64 --payload notifyreq
+# It needs two processors and says so on one.
+#   ./vibeos-cli smoke --arch amd64 --payload notifyreq --smp 2
 name: notifyreq
 description: WMI control codes, and waiting requests at WMI and the mount manager
 arches: [amd64, arm64]

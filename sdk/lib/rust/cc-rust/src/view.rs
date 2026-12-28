@@ -10,17 +10,13 @@ use ntkrnl_sys::ob::*;
 use ntkrnl_sys::ex::*;
 
 use ntkrnl_sys::ddk::{
-    _CC_FILE_SIZES, _CACHE_MANAGER_CALLBACKS, _KEVENT, _IO_STATUS_BLOCK,
-    _LARGE_INTEGER, _LIST_ENTRY, _NPAGED_LOOKASIDE_LIST, _INTERNAL_BCB,
-    _PRIVATE_CACHE_MAP,
-    PFILE_OBJECT, PSECTION_OBJECT_POINTERS, PCC_FILE_SIZES, PCACHE_MANAGER_CALLBACKS,
-    PKEVENT, PIO_STATUS_BLOCK, PLARGE_INTEGER, PPRIVATE_CACHE_MAP,
-    IoGetTopLevelIrp,
-    KeWaitForSingleObject, KeInitializeEvent, KeSetEvent, KeEnterCriticalRegion, KeLeaveCriticalRegion,
-    MmCreateSection, MmFlushSegment, MmIsDataSectionResident,
-    MmMakeDataSectionResident, MmUnmapViewInSystemSpace,
-    ObReferenceObjectByPointer,
-    KeBugCheck, MMPFNLIST,
+    IoGetTopLevelIrp, KeBugCheck, KeEnterCriticalRegion, KeInitializeEvent, KeLeaveCriticalRegion,
+    KeSetEvent, KeWaitForSingleObject, MmCreateSection, MmFlushSegment, MmIsDataSectionResident,
+    MmMakeDataSectionResident, MmUnmapViewInSystemSpace, ObReferenceObjectByPointer,
+    _CACHE_MANAGER_CALLBACKS, _CC_FILE_SIZES, _IO_STATUS_BLOCK, _KEVENT, _LARGE_INTEGER,
+    _LIST_ENTRY, _NPAGED_LOOKASIDE_LIST, _PRIVATE_CACHE_MAP, MMPFNLIST, PCACHE_MANAGER_CALLBACKS,
+    PCC_FILE_SIZES, PFILE_OBJECT, PIO_STATUS_BLOCK, PKEVENT, PLARGE_INTEGER, PPRIVATE_CACHE_MAP,
+    PSECTION_OBJECT_POINTERS,
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
@@ -1421,7 +1417,7 @@ pub unsafe extern "system" fn CcInitView() {
         None,
         None,
         0,
-        core::mem::size_of::<_INTERNAL_BCB>(),
+        core::mem::size_of::<crate::pin::CacheBcb>(),
         TAG_BCB,
         20
     );

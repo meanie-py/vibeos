@@ -1,0 +1,18 @@
+# CONFIG_SMP blocks of the C that the Rust has no smp cfg for, on purpose (scan_smp_blocks).
+# C file | name | Rust file, or - | where the Rust does it instead
+# `via some_helper` at the start of the last column is checked: the function calls it, and it has an smp cfg.
+hal/halx86/generic/buildtype.c | HalpIrqlSynchLevel | sdk/lib/rust/hal-rust/src/x86/buildtype.rs | its value is the const SYNCH_LEVEL just above it, which has the smp cfgs
+hal/halx86/include/halp.h | HAL_BUILD_TYPE | - | the static HalpBuildType in hal-rust/src/x86/buildtype.rs, one value per smp cfg
+ntoskrnl/include/internal/amd64/mm.h | MI_IS_PAGE_WRITEABLE | sdk/lib/rust/ntoskrnl-rust/src/ARM3/helpers.rs | the same function tests bit 1 in every build: the C's Write (UP) and Writable (MP) are both that bit, ndk/amd64/mmtypes.h
+ntoskrnl/include/internal/amd64/mm.h | MI_MAKE_WRITE_PAGE | sdk/lib/rust/ntoskrnl-rust/src/ARM3/helpers.rs | the same function sets bit 1 in every build: the C's Write (UP) and Writable (MP) are both that bit, ndk/amd64/mmtypes.h
+ntoskrnl/ke/amd64/spinlock.c | KeTryToAcquireQueuedSpinLock | sdk/lib/rust/hal-rust/src/arm64/halstubs.rs | it takes the lock through KeTryToAcquireSpinLockAtDpcLevel (ntoskrnl-rust/src/ke/spinlock.rs), which has the smp cfg
+ntoskrnl/ke/amd64/spinlock.c | KeTryToAcquireQueuedSpinLockRaiseToSynch | sdk/lib/rust/hal-rust/src/arm64/halstubs.rs | it takes the lock through KeTryToAcquireSpinLockAtDpcLevel (ntoskrnl-rust/src/ke/spinlock.rs), which has the smp cfg
+ntoskrnl/ke/amd64/stubs.c | KiSwapProcess | sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/stubs.rs | KeFlushEntireTb in the same file flushes with `tlbi vmalle1is`, which the hardware sends to all processors, so no flush needs to know where a process runs. A flush of only those processors, or ASIDs without the broadcast, would need the mask kept here first
+ntoskrnl/ke/dpc.c | KiTimerExpiration | sdk/lib/rust/ntoskrnl-rust/src/ke/dpc.rs | via ki_queue_timer_dpc: it queues the DPC for its target processor, or as a threaded one, under the same condition as the C
+ntoskrnl/ke/dpc.c | KiTimerListExpire | sdk/lib/rust/ntoskrnl-rust/src/ke/dpc.rs | via ki_queue_timer_dpc: it queues the DPC for its target processor, or as a threaded one, under the same condition as the C
+ntoskrnl/ke/ipi.c | KeIpiGenericCall | sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/ipi.rs | the same function has one smp cfg around all of it: targets, send, arrival, go and completion
+ntoskrnl/ke/processor.c | KeBootprocSpecified | sdk/lib/rust/ntoskrnl-rust/src/ke/processor.rs | defined in every build, 0 = not given; that nothing sets it is Phase1InitializationDiscard's row in the baseline
+ntoskrnl/ke/processor.c | KeNumprocSpecified | sdk/lib/rust/ntoskrnl-rust/src/ke/processor.rs | defined in every build, 0 = not given; that nothing sets it is Phase1InitializationDiscard's row in the baseline
+ntoskrnl/ke/thrdobj.c | KeStartThread | sdk/lib/rust/ntoskrnl-rust/src/ke/thrdobj.rs | KeStartThread_impl in the same file picks the ideal processor in every amd64 and arm64 build; with one CPU it comes to 0
+ntoskrnl/mm/ARM3/sysldr.c | MiVerifyImageIsOkForMpUse | - | written out in MmCheckSystemImage (ntoskrnl-rust/src/ARM3/sysldr.rs), its caller for drivers loaded later
+ntoskrnl/mm/ARM3/sysldr.c | MmCheckSystemImage | sdk/lib/rust/ntoskrnl-rust/src/ARM3/sysldr.rs | the same function returns STATUS_IMAGE_MP_UP_MISMATCH in every build, behind KeNumberProcessors > 1

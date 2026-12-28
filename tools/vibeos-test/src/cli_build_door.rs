@@ -610,6 +610,9 @@ impl Door<'_> {
             "toolchain" => self.canon("toolchain", json!({"repo": repo})),
             "fex_prerequisites" => self.mechanism("fex_prerequisites", json!({})),
             "broker" => Ok(json!(vibeos_build::cargo_orchestrate::ensure_host_jobs(&repo)?)),
+            "staleness" => {
+                self.provenance("check_staleness", json!({"repo": repo, "arch": self.arch, "cfg": self.cfg}))
+            }
             "store_gc" => {
                 let args = self.args.clone();
                 self.mechanism("store_gc", json!({"args": args}))
