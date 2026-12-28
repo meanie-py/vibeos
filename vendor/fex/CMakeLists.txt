@@ -530,7 +530,7 @@ endif()
 set(GIT_DESCRIBE_STRING "FEX-Unknown")
 
 if (OVERRIDE_VERSION STREQUAL "detect")
-  # vibeos: the tag this copy comes from (vendor-patches/fex.md). `git describe` names the repository
+  # VIBEOS PATCH (version): the tag this copy comes from (vendor-patches/fex.md). `git describe` names the repository
   # around it, whose text grows with every commit; CPUID.cpp takes at most 30 characters.
   set(GIT_DESCRIBE_STRING "FEX-2607")
 else()
