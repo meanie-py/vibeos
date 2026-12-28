@@ -1407,7 +1407,8 @@ pub const LINT_FACTS_CAP: u64 = 2 << 30;
 /// Evict the lint facts store (`<fleet root>/lint-facts`) down to `cap` bytes, least
 /// recently used first (a hit bumps an entry's mtime), plus temp files a dead writer left
 /// (over an hour old). Every entry is a cache of a pure function of content, so evicting
-/// one only costs its recomputation.
+/// one only costs its recomputation. A file counts as the 4 KiB blocks it takes: most entries
+/// are far smaller, and by its lengths a store that took 3.4 GiB had 0.8 (2026-12-28).
 pub fn plan_lint_facts(root: &Path, now: f64, cap: u64) -> Result<TrimPlan> {
     let mut plan = TrimPlan::default();
     if !root.is_dir() {
@@ -1430,7 +1431,7 @@ pub fn plan_lint_facts(root: &Path, now: f64, cap: u64) -> Result<TrimPlan> {
                     .ok()
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                     .map_or(0.0, |d| d.as_secs_f64());
-                files.push((age, p, m.len()));
+                files.push((age, p, m.len().div_ceil(4096) * 4096));
             }
         }
     }
@@ -1665,12 +1666,12 @@ mod tests {
             .unwrap()
             .as_secs_f64();
         let names = |p: &TrimPlan| p.paths.iter().map(|x| name_of(&x.0)).collect::<Vec<_>>();
-        // 301 bytes, cap 250: the stale tmp and the least recently used entry go.
-        let p = plan_lint_facts(&t, at, 250).unwrap();
+        // Four blocks, cap two and a half: the stale tmp and the least recently used entry go.
+        let p = plan_lint_facts(&t, at, 10 << 10).unwrap();
         assert_eq!(names(&p), [".new.json.9.tmp", "old.json"]);
-        assert_eq!(p.paths.iter().map(|x| x.1).sum::<u64>(), 101);
+        assert_eq!(p.paths.iter().map(|x| x.1).sum::<u64>(), 8 << 10);
         assert_eq!(
-            names(&plan_lint_facts(&t, at, 1000).unwrap()),
+            names(&plan_lint_facts(&t, at, 1 << 20).unwrap()),
             [".new.json.9.tmp"]
         );
         assert!(plan_lint_facts(&t.join("absent"), at, 0)
