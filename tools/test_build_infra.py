@@ -125,7 +125,9 @@ def test_launcher_caches_provisioning_and_preserves_inherited_fds(tmp_path):
         'if [ "$1" = --target-dir ]; then shift; target=$1; fi; shift; done\n'
         'mkdir -p "$target/release"\n'
         'printf x >> "$target/builds"\n'
-        "printf '#!/bin/sh\\ncat <&9\\n' > \"$target/release/vibeos-build\"\n"
+        # The launcher looks for its source key in what cargo built.
+        'out="$target/release/vibeos-build"\n'
+        'printf \'#!/bin/sh\\n# %s\\ncat <&9\\n\' "$VIBEOS_SOURCE_KEY" > "$out"\n'
         'chmod +x "$target/release/vibeos-build"\n'
     )
     cargo.chmod(0o755)
@@ -134,7 +136,8 @@ def test_launcher_caches_provisioning_and_preserves_inherited_fds(tmp_path):
     import os
 
     path = f"{cargo.parent}:{os.environ['PATH']}"
-    env = {**os.environ, "PATH": path, "VIBEOS_IN_HOLD": "1"}
+    store = {"VIBEOS_BUILD_BIN_STORE": str(tmp_path / "store")}
+    env = {**os.environ, "PATH": path, "VIBEOS_IN_HOLD": "1"} | store
 
     def invoke():
         result = subprocess.run(

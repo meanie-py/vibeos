@@ -22,6 +22,7 @@ import pytest
 @pytest.mark.parametrize("i", range(160))
 def test_one(i):
     assert "VIBEOS_HOST_JOB_TICKET" not in os.environ
+    assert "VIBEOS_HOST_JOB_USES" not in os.environ
     ticket = os.environ["TOY_TICKET"]
     if i == 5:
         with open(ticket, "w") as f:
@@ -40,12 +41,46 @@ def test_one(i):
         time.sleep(0.1)
 """
 
+# Fewer tests than a new worker used to need, and long ones: the suite is worth three workers. Its
+# last test waits until the suite has said that one slot is enough.
+LONG = """
+import os, time
+import pytest
+
+@pytest.mark.parametrize("i", range(18))
+def test_one(i):
+    log, uses = os.environ["TOY_LOG"], os.environ["TOY_USES"]
+    with open(log, "a") as f:
+        f.write(f"{i} {os.environ['PYTEST_XDIST_WORKER']}\\n")
+    if i == 0:
+        with open(os.environ["TOY_TICKET"], "w") as f:
+            f.write('{"cpu_weight":3}')
+    end = time.monotonic() + 120
+    while time.monotonic() < end:
+        with open(log) as f:
+            rows = [line.split() for line in f]
+        with open(uses) as f:
+            said = f.read()
+        if i == 17:
+            if said == "1":
+                return
+        elif len({worker for _, worker in rows}) >= 3:
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"{rows} {said}")
+"""
+
 
 def run(
-    tmp_path: Path, width: int, ticketed: bool = True, per_slot: int = 1, most: int = 8
+    tmp_path: Path,
+    width: int,
+    ticketed: bool = True,
+    per_slot: int = 1,
+    most: int = 8,
+    suite: str = SUITE,
 ) -> tuple[list[int], set[str]]:
     """The toy suite started on one worker: the tests that ran, and the workers that ran them."""
-    (tmp_path / "test_toy.py").write_text(SUITE)
+    (tmp_path / "test_toy.py").write_text(suite)
     ticket, log = tmp_path / "ticket", tmp_path / "log"
     ticket.write_text(json.dumps({"cpu_weight": 1}))
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "VIBEOS_HOST"))}
@@ -53,8 +88,10 @@ def run(
     env["TOY_WIDTH"] = str(width)
     env["TOY_WORKERS"] = str(min(width * per_slot, most) if ticketed else 1)
     env["VIBEOS_HOST_JOB_CPUS_REQUESTED"] = str(most)
+    env["TOY_USES"] = str(tmp_path / "uses")
     if ticketed:
         env["VIBEOS_HOST_JOB_TICKET"] = str(ticket)
+        env["VIBEOS_HOST_JOB_USES"] = env["TOY_USES"]
     argv = "-m pytest -q -p no:cacheprovider -p host_grow -n 1 --maxschedchunk 4 test_toy.py"
     argv += f" --workers-per-slot {per_slot}"
     done = subprocess.run(
@@ -93,3 +130,10 @@ def test_a_waiting_suite_runs_more_workers_per_slot_up_to_its_width(tmp_path):
     assert ran == list(range(160)) and len(workers) == 2, workers
     ran, workers = run(tmp_path / "b", width=2, per_slot=2, most=3)
     assert ran == list(range(160)) and len(workers) == 3, workers
+
+
+def test_a_few_long_tests_get_workers_and_the_last_one_gives_the_slots_back(tmp_path):
+    (tmp_path / "uses").write_text("")
+    ran, workers = run(tmp_path, width=3, suite=LONG)
+    assert ran == list(range(18))
+    assert len(workers) == 3, workers

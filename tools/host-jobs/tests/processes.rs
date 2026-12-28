@@ -1969,6 +1969,64 @@ fn a_narrowed_job_grows_by_every_second_slot_then_by_those_nobody_waits_for() {
     assert_eq!((field(line, "cpu_grown_from"), field(line, "cpu_weight")), (Some(1), Some(4)));
 }
 
+/// A command that says it can use fewer slots keeps only those it started on and those it named:
+/// a waiting job gets the rest while it runs. It may ask for them again.
+#[test]
+fn a_grown_job_gives_back_the_slots_its_command_cannot_use() {
+    let f = Fixture::new();
+    let mut others: Vec<Child> =
+        (0..7).map(|i| spawn_class(&f, "interactive", "compile", "1", &format!("o{i}"))).collect();
+    for i in 0..7 {
+        f.wait(&format!("o{i}"));
+    }
+    let mut lint = spawn_growing(&f, "interactive", "1-4", "lint");
+    f.wait("lint");
+    let (width, ticket) = growing_ticket(&f, "lint");
+    assert_eq!(width, "1");
+    let uses = ticket.with_extension("uses");
+    fs::write(&uses, "2").unwrap();
+    for i in 0..3 {
+        f.release(&format!("o{i}"), &mut others[i]);
+    }
+    wait_weight(&ticket, 2);
+    // Two slots are free and it asked for four, but after another job came and went it has two.
+    let mut small = spawn_class(&f, "interactive", "compile", "1", "small");
+    f.wait("small");
+    f.release("small", &mut small);
+    assert_eq!(ticket_field(&ticket, "cpu_weight"), Some(2), "never more than it can use");
+    fs::write(&uses, "4").unwrap();
+    wait_weight(&ticket, 4);
+    let mut waiting = spawn_class(&f, "interactive", "compile", "1", "waiting");
+    wait_tickets(&f, 6);
+    assert!(!f.0.join("waiting").exists(), "every slot is held");
+    fs::write(&uses, "0").unwrap();
+    f.wait("waiting");
+    wait_weight(&ticket, 1);
+    let locked = locked_slots(&f);
+    assert_eq!(locked.len(), 6, "its first slot and the five other jobs': {locked:?}");
+    let own = ticket_field(&ticket, "cpu_slot").unwrap();
+    assert!(locked.contains(&own), "{own} of {locked:?}");
+    // It has work again: the two free slots at once, the fourth when a job ends. Until then its
+    // command runs on: giving slots back never makes it wait for them.
+    fs::write(&uses, "4").unwrap();
+    wait_weight(&ticket, 3);
+    f.release("waiting", &mut waiting);
+    wait_weight(&ticket, 4);
+    assert_eq!(locked_slots(&f).len(), 8);
+    f.release("lint", &mut lint);
+    for i in 3..7 {
+        f.release(&format!("o{i}"), &mut others[i]);
+    }
+    assert_eq!(locked_slots(&f), Vec::<usize>::new());
+    assert!(!uses.exists());
+    let metrics = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let line = metrics.lines().find(|l| l.contains("cpu_grown_from")).expect("the run's record");
+    let of = |key| field(line, key);
+    assert_eq!((of("cpu_grown_from"), of("cpu_widest"), of("cpu_weight")), (Some(1), Some(4), Some(4)));
+    let (held, elapsed) = (of("cpu_slot_ms").unwrap(), of("elapsed_ms").unwrap());
+    assert!(held > elapsed && held < 4 * elapsed, "{held} slot ms in {elapsed} ms");
+}
+
 /// Two builds whose steps always wait must not starve a growing job (2026-12-25: 485 s on one
 /// slot): it reaches its width while the queue is never empty, and the queue gets at least as many
 /// slots as it does.

@@ -103,59 +103,20 @@ unsafe fn ApiFree() {
     DeleteCriticalSection(core::ptr::addr_of_mut!(ApiCriticalSection));
 }
 
-// ---- RpcThreadRoutine ----
-#[no_mangle]
-pub unsafe extern "system" fn RpcThreadRoutine(lpParameter: *mut core::ffi::c_void) -> u32 {
-    let protseq: [u16; 9] = [
-        0x006e, 0x0063, 0x0061, 0x0063, 0x006e, 0x005f, 0x006e, 0x0070, 0x0000,
-    ];
-    let pipe: [u16; 15] = [
-        0x005c, 0x0070, 0x0069, 0x0070, 0x0065, 0x005c, 0x0064, 0x0068, 0x0063,
-        0x0070, 0x0063, 0x0073, 0x0076, 0x0063, 0x0000,
-    ];
-
-    let mut Status: u32;
-
-    Status = (RpcServerUseProtseqEpW(protseq.as_ptr() as *mut u16, 20, pipe.as_ptr() as *mut u16, core::ptr::null_mut())) as u32;
-    if Status != (RPC_S_OK) as u32 {
-        // DPRINT1!("RpcServerUseProtseqEpW() failed (Status %lx)\n", Status);
-        return 0;
-    }
-
-    Status = RpcServerRegisterIf(
-        Server_dhcpcsvc_v0_0_s_ifspec,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
-    if Status != (RPC_S_OK) as u32 {
-        // DPRINT1!("RpcServerRegisterIf() failed (Status %lx)\n", Status);
-        return 0;
-    }
-
-    Status = (RpcServerListen(1, RPC_C_LISTEN_MAX_CALLS_DEFAULT, 0)) as u32;
-    if Status != (RPC_S_OK) as u32 {
-        // DPRINT1!("RpcServerListen() failed (Status %lx)\n", Status);
-    }
-
-    0
-}
+/// The server that svchost's services share; see `svchost_rpc`.
+pub static RPC_SERVER: svchost_rpc::SvchostRpc = svchost_rpc::SvchostRpc::new(&[
+    0x0064u16, 0x0068, 0x0063, 0x0070, 0x0063, 0x0073, 0x0076, 0x0063, 0x0000,
+]);
 
 // ---- InitRpc ----
-#[no_mangle]
-pub unsafe extern "system" fn InitRpc() -> HANDLE {
-    CreateThread(
-        core::ptr::null_mut(),
-        0,
-        Some(RpcThreadRoutine),
-        core::ptr::null_mut(),
-        0,
-        core::ptr::null_mut(),
-    )
+/// Starts to answer calls; returns an NTSTATUS.
+pub unsafe fn InitRpc() -> i32 {
+    RPC_SERVER.start(Server_dhcpcsvc_v0_0_s_ifspec as *mut core::ffi::c_void)
 }
 
 // ---- ShutdownRpc ----
 pub unsafe fn ShutdownRpc() {
-    RpcMgmtStopServerListening(core::ptr::null_mut());
+    RPC_SERVER.stop(Server_dhcpcsvc_v0_0_s_ifspec as *mut core::ffi::c_void);
 }
 
 // ---- GetVendorOption ----

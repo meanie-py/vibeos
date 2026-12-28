@@ -2,6 +2,13 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **Stopping one service cut off the RPC of the others in its svchost (2026-12-27, upstream-sync; FIXED 2026-12-28: `84e7921e212`).**
+  rpcrt4 has one listening state per process. svchost counts the services that use it, but only Seclogon went through that
+  count. Now schedsvc, srvsvc, wkssvc, browser, dhcpcsvc and seclogon all do, with the crate `svchost-rpc`: it registers and
+  unregisters a service's own interface and counts each service once. A service must not call `RpcServerListen` or
+  `RpcMgmtStopServerListening` itself. Checked by the modrun suite `svcshared` (amd64, arm64): it stops and starts the six in
+  turn and asks the scheduler, the server, the workstation and Seclogon each time.
+
 - **A scheduled job (`at`, `NetScheduleJobAdd`) never ran (2026-12-27, upstream-sync; FIXED 2026-12-27: `5deaba28f01`).** The
   scheduler armed its timer for time 0 and lost the next start time. It now waits for the earliest job's local start time;
   a job for a later date starts on that date, and a job without days is deleted once it has run. Checked by the modrun suite

@@ -80,19 +80,10 @@ unsafe extern "C" fn ServiceInit() -> u32 {
         return 1;
     }
 
-    h_thread = CreateThread(
-        core::ptr::null_mut(),
-        0,
-        Some(RpcThreadRoutine),
-        core::ptr::null_mut(),
-        0,
-        core::ptr::null_mut(),
-    );
-
-    if h_thread.is_null() {
-        return GetLastError();
-    } else {
-        CloseHandle(h_thread);
+    let dwError =
+        RtlNtStatusToDosError(RPC_SERVER.start(wkssvc_v1_0_s_ifspec as *mut c_void)) as DWORD;
+    if dwError != ERROR_SUCCESS {
+        return dwError;
     }
 
     SetServiceBits(ServiceStatusHandle, SV_TYPE_WORKSTATION, 1, 1);
@@ -115,7 +106,7 @@ unsafe extern "system" fn ServiceControlHandler(
         SERVICE_CONTROL_STOP => {
             TRACE!("  SERVICE_CONTROL_STOP received\n");
             UpdateServiceStatus(SERVICE_STOP_PENDING);
-            RpcMgmtStopServerListening(core::ptr::null_mut());
+            RPC_SERVER.stop(wkssvc_v1_0_s_ifspec as *mut c_void);
             ServiceShutdown();
             UpdateServiceStatus(SERVICE_STOPPED);
             ERROR_SUCCESS
@@ -141,7 +132,7 @@ unsafe extern "system" fn ServiceControlHandler(
         SERVICE_CONTROL_SHUTDOWN => {
             TRACE!("  SERVICE_CONTROL_SHUTDOWN received\n");
             UpdateServiceStatus(SERVICE_STOP_PENDING);
-            RpcMgmtStopServerListening(core::ptr::null_mut());
+            RPC_SERVER.stop(wkssvc_v1_0_s_ifspec as *mut c_void);
             ServiceShutdown();
             UpdateServiceStatus(SERVICE_STOPPED);
             ERROR_SUCCESS
@@ -178,6 +169,11 @@ pub unsafe extern "system" fn ServiceMain(argc: u32, argv: *mut *mut u16) {
     }
 
     UpdateServiceStatus(SERVICE_RUNNING);
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn SvchostPushServiceGlobals(globals: *mut core::ffi::c_void) {
+    RPC_SERVER.push(globals);
 }
 
 #[no_mangle]
