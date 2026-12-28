@@ -48,7 +48,9 @@ fn files() -> R {
     let sub = format!("ruststd-{}", std::process::id()); let mut d = env::temp_dir().join(&sub);
     if fs::create_dir_all(d.join("a/b")).is_err() { d = std::path::Path::new("C:\\TEMP").join(&sub); fs::create_dir_all(d.join("a/b"))?; } let p = d.join("f \u{fc}.txt");
     let mut f = fs::OpenOptions::new().read(true).write(true).create_new(true).open(&p)?; f.write_all(b"hello world")?; f.seek(SeekFrom::Start(6))?; let mut s = String::new(); f.read_to_string(&mut s)?; need!(s == "world");
-    f.set_len(5)?; f.sync_all()?; need!(f.metadata()?.len() == 5); need!(f.metadata()?.modified()?.elapsed()? < Duration::from_secs(3600)); let g = f.try_clone()?; drop((f, g));
+    f.set_len(5)?; f.sync_all()?; need!(f.metadata()?.len() == 5); 
+    // FAT keeps even seconds and rounds up, so the time can lie up to 2 s ahead.
+    let age = f.metadata()?.modified()?.elapsed().unwrap_or_else(|e| e.duration()); need!(age < Duration::from_secs(3600)); let g = f.try_clone()?; drop((f, g));
     need!(fs::OpenOptions::new().write(true).create_new(true).open(&p).unwrap_err().kind() == std::io::ErrorKind::AlreadyExists);
     need!(fs::File::open(d.join("none")).unwrap_err().kind() == std::io::ErrorKind::NotFound);
     fs::copy(&p, d.join("copy"))?; fs::rename(d.join("copy"), d.join("a/moved"))?; need!(fs::read(d.join("a/moved"))? == b"hello");
