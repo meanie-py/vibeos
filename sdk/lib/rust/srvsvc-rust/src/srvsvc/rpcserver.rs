@@ -9,29 +9,9 @@ pub static RUSTCONV_WSTR_EFFBBBFADB50: [u16; 13] = [
 use core::ffi::c_void;
 
 
-#[no_mangle]
-pub unsafe extern "system" fn RpcThreadRoutine(lpParameter: LPVOID) -> DWORD {
-    let mut Status: RPC_STATUS;
-
-    Status = RpcServerUseProtseqEpW(RUSTCONV_WSTR_12A6BF85117F.as_ptr() as *mut u16, 20, RUSTCONV_WSTR_EFFBBBFADB50.as_ptr() as *mut u16, core::ptr::null_mut());
-    if Status != RPC_S_OK {
-        ERR!("RpcServerUseProtseqEpW() failed (Status %lx)\n", Status);
-        return 0;
-    }
-
-    Status = RpcServerRegisterIf(srvsvc_v3_0_s_ifspec, core::ptr::null_mut(), core::ptr::null_mut());
-    if Status != RPC_S_OK {
-        ERR!("RpcServerRegisterIf() failed (Status %lx)\n", Status);
-        return 0;
-    }
-
-    Status = RpcServerListen(1, RPC_C_LISTEN_MAX_CALLS_DEFAULT, FALSE);
-    if Status != RPC_S_OK {
-        ERR!("RpcServerListen() failed (Status %lx)\n", Status);
-    }
-
-    return 0;
-}
+/// Calls to `srvsvc`, on the server that svchost's services share; see `svchost_rpc`.
+pub static RPC_SERVER: svchost_rpc::SvchostRpc =
+    svchost_rpc::SvchostRpc::new(&[0x0073u16, 0x0072, 0x0076, 0x0073, 0x0076, 0x0063, 0x0000]);
 #[export_name = "MIDL_user_allocate"]
 pub unsafe extern "system" fn midl_user_allocate(len: SIZE_T) -> *mut ::core::ffi::c_void {
     return HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY as DWORD, len) as *mut ::core::ffi::c_void;

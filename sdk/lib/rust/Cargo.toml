@@ -1042,6 +1042,7 @@ members = [
     "ntkrnl-sys",
     "ntdll-sys",
     "seh-lock",
+    "svchost-rpc",
     "ntdll-rust",
     "smss-csrss-rust",
     "ntoskrnl-cargo",
