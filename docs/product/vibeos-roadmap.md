@@ -297,6 +297,14 @@ that, these items in this order (item 9 was added 2026-12-18):
    leaves ACPICA, vkd3d and symcrypt to user decisions (its open questions). Only zlib-rs is in so far.
    **Owner:** none. **Plan:**
    [`vendored-c-to-rust-crates-plan.md`](../engineering/vendored-c-to-rust-crates-plan.md).
+   **What is left of zlib's C (2026-12-26):** the library itself ships nowhere. `vendor/zlib` goes when
+   these are gone: minizip (4 files, 4,900 lines), still compiled into zipfldr and rapps, on top of
+   zlib-rs; the host's cabman (`zlibhost`); `dbghelp_apitest`; vfdlib in rosapps, which the default
+   build leaves out; and `zlib-difftest`, which wants the C as its oracle. Its headers are also
+   on the include path of libpng, libtiff, windowscodecs and most cells. Separate copies of inflate, not
+   from there: `dbghelp-rust` and `wininet-rust` (translated, could use the crate) and
+   `vendor/freetype/src/gzip` (goes with FreeType). Not used yet: without std the crate skips its AVX2 and
+   CRC instructions; with std adler32 is about 6 times as fast on the host.
    **Next:** P0, the groundwork (does each candidate crate build `no_std`). **Done when:** every
    tree in `vendor.yaml` is replaced, translated or kept by a recorded decision.
 3. **Re-architect the kernel along Rust seams.** Scoping: [`kernel-rust-seams-design.md`](../engineering/kernel-rust-seams-design.md). The ntoskrnl crate split (Tier 2) belongs
@@ -1667,17 +1675,6 @@ Open items moved out of docs archived that day. None has an owner.
   arm64 images, sort the intended ones (`__fastfail`, breakpoints, `abort`) by function as for `ud2`, and only then
   let the check fail on the rest.
 
-- **FDI's notification has another layout than Windows' on 64 bits (2026-12-26, rustconv-speedrun).**
-  `fdi.h` declares `FDINOTIFICATION` under `pshpack4`, and cabinet-rust follows it (`ec4f8a36b2a`).
-  Measured on amd64 with one program and each `cabinet.dll`: `pv` is at offset 32 in Windows 11's
-  (natural alignment) and at 28 in ours. So a 64-bit program built for Windows that unpacks through
-  FDI reads the wrong name and handle from ours; a test program built with mingw's header crashed.
-  arm64 is not measured. To do, after the Rust 1.100 bump, as one request: compare every other
-  structure under that `pshpack4` in `fdi.h` and `fci.h` with Windows; then change the headers,
-  cabinet-rust and its layout asserts, and every caller in the same commit (setupapi, msi, cabview,
-  rapps, and the generated types of advpack, urlmon and d3dxof), or our own DLLs disagree. The
-  `cabblock` payload finds `pv` by its value and accepts both layouts; make it use the header then.
-
 - **The arm64 kernel has no stack probe (2026-12-25, CRT; no failure known).** Its `__chkstk`
   (`ntoskrnl-rust/src/ke/arm64/kiinit.rs`) is an empty function, so a frame over a page is not touched
   page by page and can step over a guard page; two or three functions of the linked kernel call it, under Rust 1.92
@@ -2325,18 +2322,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the gap, not that it was the cause in OKmE9M.
   **Owner:** conformance. **Plan:** this entry. **Next:** check the disk of every install (each
   folder's first cluster, `.` and `..`, clusters used twice, both copies of the FAT). **Done when:**
-  about 30 installs with the fix pass that check; one that fails it reopens the search.
+  about 30 installs with the fix pass that check; one that fails it reopens the search. Clean so far: 8 (JvZeyg, 8FTdEM,
+  BGgFYz, BeLdeE, KwQ9bO, koczrT; with 512 MB: ACny2Y, IVsSbP).
 - **Two writes of one page of a file can be under way at the same time (OPEN, found 2026-12-27 by
   reading; no failure seen).** `MmCheckDirtySegment` (`mm/section.rs`) unlocks the segment while it
   writes. If the page is marked dirty again meanwhile, another flush starts a second write without
   waiting for the first; if the older one reached the disk last, the change would be lost. The one
-  that ends first also takes the write mark away from the other. Simply waiting for the first write
-  can deadlock: the page-out sets the mark and then asks for the file's lock, which a flusher may
-  hold.
-  **Owner:** conformance. **Plan:** this entry. **Next:** a kmtest whose driver holds the first write
-  back, marks the page again and flushes from a second thread; then let a flush that finds a write
-  under way leave the page dirty, and make only the callers that promise data on disk wait, without
-  the file's lock. **Done when:** that test shows one write of a page at a time, and a flush returns
+  that ends first also takes the write mark away from the other. A flush also returns while somebody
+  else is still writing the page. It would fit the damage of OKmE9M too: if an install with the pin
+  fix loses a folder again, this is the first suspect. Waiting for the first write is safe only if
+  every writer holds the file's lock or, like the page-out, merely tries for it: fastfat flushes in
+  places while it holds PagingIoResource exclusively, which a writer without the lock would wait for.
+  **Owner:** conformance. **Plan:** this entry. **Next:** runs with
+  little memory and writers and flushers at the same time on branch `page-one-write`; kmtest
+  CcPinRead, test 8, is red without its kernel change (`20261227-151033-byqu8u`) and green with it.
+  **Done when:** that test shows one write of a page at a time, and a flush returns
   only after the last change is written.
 - **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
   2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
@@ -2352,6 +2352,35 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `install-smoke --arch amd64-bios --target nvme --input xhci --memory 32G --smp 8`, then
   `fsck.fat -n` the stage-1 disk (extract the partition at 1 MiB).
   **Owner:** fex. **Plan:** this entry. **Next:** repeat the NVMe install recipe above and run `fsck.fat -n` on each stage-1 disk. **Done when:** the cause is fixed and repeated NVMe installs all leave a clean FAT.
+- **Deleting a file's data section can deadlock with a flush of the same file (OPEN, found 2026-12-27
+  by fex by reading; not seen).** When the last reference goes, `MmDereferenceSegmentWithLock`
+  (`mm/section.rs`) sets INDELETE, and `FreeSegmentPage` then writes the pages that are still dirty,
+  without the file's lock. fastfat flushes in places while it holds PagingIoResource exclusively
+  (`read.rs`, `write.rs`, `fileinfo.rs`); that flush waits in `MiGrabDataSection` for INDELETE to end,
+  and the write waits for PagingIoResource. It takes a page that is still dirty at the last reference,
+  for example after a failed write. Taking the file's lock in `FreeSegmentPage` doesn't help, because
+  INDELETE is already set. A write that fails there also loses its page without a word.
+  **Owner:** conformance. **Plan:** this entry. **Next:** after `page-one-write`: write the dirty pages
+  under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
+  **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
+  thread flushes the file under PagingIoResource finishes, and the page is on the disk.
+- **A window activated from another thread gets the focus only later (OPEN, seen 2026-12-27 by
+  merge-integrator in 2 of 16 wow64-wine boots of batch 539, amd64, 2 CPUs; in none of 30 boots
+  before it, which is no proof that it is new).** `co_IntSetForegroundMessageQueue`
+  (`win32k-rust/src/focus.rs`) makes the other thread's queue foreground at once, but only posts the
+  activation (POSTEVENT_SAW), and the focus is set at the end of `co_IntSetActiveWindow` in that thread.
+  - **oleacc `main` main.c:1074** (`20261227-171436-ScHisY`): a second thread calls ShowWindow and
+    reads the focus right after. ShowWindow doesn't wait, so GetGUIThreadInfo(0) finds the new queue
+    without a focus. Clear from the code.
+  - **user32 `menu` menu.c:658** (`20261227-172801-JKsXIK`), TrackPopupMenu returns 0: LIKELY the same,
+    not shown. A deactivation posted earlier (POSTEVENT_DAW) would arrive in the menu loop,
+    `IntDeactivateWindow` sends WM_CANCELMODE to the capture window, and `MENU_EndMenu` ends the menu.
+    Which thread took the foreground is unknown.
+
+  **Owner:** conformance. **Plan:** this entry. **Next:** loop both tests on amd64 with 2 CPUs under
+  load; log who took the foreground when a menu is cancelled; measure on Windows 11 whether the focus is
+  always there when ShowWindow returns. **Done when:** the cause of the menu line is shown, and both
+  tests pass 200 rounds under load.
 - **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
   cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
   import` / `from macro_contract import` give 5 errors in check-tooling
@@ -2669,6 +2698,18 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   says nothing. Read in the code, not tested. **Next:** see where Windows 11 keeps the choice of a user, then keep
   it there and look there first. **Done when:** userlogon chooses a program for an extension as an ordinary user
   and a file of that kind opens with it.
+- **Starting a service doesn't start the services it depends on (OPEN, 2026-12-27, no owner).** The service manager
+  keeps `DependOnService`, but `StartService` starts only the service itself. In `20261227-143856-yDoIG5` usbunplug's
+  service, which depends on PlugPlay, ran before it and couldn't register for device events (error 1066). The test waits
+  for PlugPlay now. **Next:** see on Windows 11 which errors a dependency that is missing, disabled or fails gives, and
+  what a dependency on a group does. **Done when:** usbunplug passes without its wait.
+- **A notification stays registered after its service has ended (OPEN, 2026-12-27, no owner).** Plug and Play keeps
+  the entry of a service that never unregistered, tries it for each later device event and is refused (error 6,
+  `20261227-144231-BpljL4`). **Done when:** the entry goes with the process that made it.
+- **AppContainer: Chrome's network service runs without its sandbox (OPEN, 2026-12-27, owner rpi-bringup).** AppContainer
+  tokens aren't supported here, so Chrome starts that service unsandboxed (`20261227-092835-sh4FkJ`, sandbox error 44).
+  The plan, with what Windows 11 does: [appcontainer-plan.md](../engineering/appcontainer-plan.md). **Done when:** that
+  service runs in an AppContainer in five runs, with a page over the network in each.
 - **A download stood still while an ordinary thread waited 4.9 s (OPEN, seen once, 2026-12-27, rpi-bringup).** In
   `20261227-073722-4j0Vhr` one of 12 downloads stopped, and a thread of ordinary priority once waited up to
   4,859 ms for a processor. user32_winetest ran beside it, as it did in two runs without such a wait. The cause
@@ -3394,10 +3435,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
 - **A pin of more than 256 KB is cut short (OPEN, found by kmtest CcPinRead 2026-12-22).** `CcPinRead`
   returns success for a range longer than one cache view, but pins and marks dirty only the first
-  256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:790). Nobody has
+  256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:872). Nobody has
   checked whether a file system here asks for that much. **Owner:** none. **Plan:** this entry.
   **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
-  **Done when:** CcPinRead_drv.c:790 passes.
+  **Done when:** CcPinRead_drv.c:872 passes.
 
 - **An installed amd64 system runs without its paging file (OPEN, seen in a VM, 2026-12-25).** The
   registry asks for `C:\pagefile.sys 0 0` (sized by the system), and C: had 3.5 GB free. After a boot

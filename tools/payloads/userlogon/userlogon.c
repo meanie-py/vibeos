@@ -12,6 +12,7 @@
 #include <windows.h>
 #include <winternl.h>
 #include <commctrl.h>
+#include <dbt.h>
 #include <iphlpapi.h>
 #include <lm.h>
 #include <msctf.h>
@@ -23,6 +24,7 @@
 #include <userenv.h>
 #include <wincrypt.h>
 #include <winspool.h>
+#include "svcctl8.h"
 
 ULONG __cdecl DbgPrint(const char *, ...);
 
@@ -307,9 +309,52 @@ static DWORD make_key(HKEY root, const char *path)
     return error;
 }
 
+/* Only the system tells a service of a device event. This program is no service, so that the service manager isn't even
+ * asked here; usbunplug's second service asks it. */
+static void device_event(void)
+{
+    typedef DWORD (WINAPI *SEND)(SERVICE_STATUS_HANDLE, DWORD, DWORD, void *);
+    SEND send = (SEND)GetProcAddress(GetModuleHandleA("advapi32.dll"), "I_ScSendPnPMessage");
+    DEV_BROADCAST_HDR event = { sizeof event };
+
+    DWORD error = send ? send((SERVICE_STATUS_HANDLE)(ULONG_PTR)0x12340, SERVICE_CONTROL_DEVICEEVENT, 0x8000, &event) : 0;
+
+    say("a device event for a service: error %lu", error);
+    check("it is refused", error != 0, TRUE);
+}
+
+void * __RPC_USER MIDL_user_allocate(size_t size) { return HeapAlloc(GetProcessHeap(), 0, size); }
+void __RPC_USER MIDL_user_free(void *memory) { HeapFree(GetProcessHeap(), 0, memory); }
+
+/* Reports a status for every service there is: status handles are small numbers, and each is good only in the
+ * process of its service. SetServiceStatus sends nothing from a program that is no service, so this one asks the
+ * service manager itself. An RPC exception ends the program, and with it the test. */
+static void report_for_others(void)
+{
+    RPC_WSTR text = NULL;
+    handle_t server = NULL;
+    REPORT status = {{SERVICE_WIN32_OWN_PROCESS, SERVICE_RUNNING}};
+    int refused = 0;
+    DWORD other = 0;
+
+    RPC_STATUS error = RpcStringBindingComposeW(NULL, (RPC_WSTR)L"ncacn_np", NULL, (RPC_WSTR)L"\\pipe\\ntsvcs", NULL, &text);
+    if (!error) error = RpcBindingFromStringBindingW(text, &server);
+    check("a connection to the service manager, error", error, 0);
+    if (error) return;
+    for (unsigned long service = 1; service <= 1000; service++) {
+        DWORD answer = report_status(server, service, &status);
+        if (answer == ERROR_INVALID_HANDLE) refused++;
+        else if (!other) { other = service; say("service %lu: error %lu", service, answer); }
+    }
+    check("reports for other services that were refused", refused, 1000);
+    RpcBindingFree(&server);
+    RpcStringFreeW(&text);
+}
+
 static void may_do(void)
 {
     char folder[MAX_PATH];
+    SERVICE_STATUS status = { 0 };
     HANDLE manager;
 
     folders();
@@ -335,6 +380,16 @@ static void may_do(void)
     check("the right to create a service, error", manager ? 0 : GetLastError(), ERROR_ACCESS_DENIED);
     if (manager)
         CloseServiceHandle(manager);
+    check("confirming the boot, error", NotifyBootConfigStatus(TRUE) ? 0 : GetLastError(), ERROR_ACCESS_DENIED);
+    /* Only the service itself may use its status handle. */
+    status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
+    status.dwCurrentState = SERVICE_RUNNING;
+    check("the state of a service without a handle, error",
+          SetServiceStatus(NULL, &status) ? 0 : GetLastError(), ERROR_INVALID_HANDLE);
+    check("the state of a service with a handle that nobody has, error",
+          SetServiceStatus((SERVICE_STATUS_HANDLE)(ULONG_PTR)0x12340, &status) ? 0 : GetLastError(), ERROR_INVALID_HANDLE);
+    device_event();
+    report_for_others();
 }
 
 /* What ordinary programs look up in the machine's part of the registry. The user is the first to ask, as on
@@ -579,7 +634,9 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "admin"))
     {
         say("started as administrator: %d", is_admin());
-        return is_admin() ? IS_ADMIN : 1;
+        device_event();
+        report_for_others();
+        return is_admin() && !failures ? IS_ADMIN : 1;
     }
     if (!strcmp(argv[1], "setup"))
     {

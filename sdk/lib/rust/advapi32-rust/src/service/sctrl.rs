@@ -1,6 +1,7 @@
 use crate::prelude::*;
 use ntdll_sys::seh::rpc_try;
 use crate::service_scm::ScmRpcStatusToWinError;
+use crate::service_wow64::{narrow_control_packet, scm_wow64};
 use core::ffi::c_void;
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
@@ -75,7 +76,7 @@ pub unsafe extern "system" fn RPC_SERVICE_STATUS_HANDLE_bind(hServiceStatus: RPC
     hStatusBinding
 }
 #[no_mangle]
-pub unsafe extern "system" fn RPC_SERVICE_STATUS_HANDLE_unbind(
+pub extern "system" fn RPC_SERVICE_STATUS_HANDLE_unbind(
     hServiceStatus: RPC_SERVICE_STATUS_HANDLE,
     hBinding: handle_t,
 ) {
@@ -599,10 +600,91 @@ unsafe fn ScControlService(lpService: PACTIVE_SERVICE,
     dwError
 }
 
+/// The longest control packet; the service manager sends none that is longer.
+const MAX_CONTROL_PACKET: DWORD = 0x10000;
+
+/// Reads one control packet and returns its length. The buffer grows with a packet that is longer, for its
+/// event data or its arguments: the packet begins with its whole length.
+unsafe fn ScReadControlPacket(
+    pipe: HANDLE,
+    packet: &mut PSCM_CONTROL_PACKET,
+    size: &mut DWORD,
+) -> Option<usize> {
+    let mut read: DWORD = 0;
+    if ReadFile(
+        pipe,
+        *packet as LPVOID,
+        *size,
+        &mut read,
+        core::ptr::null_mut(),
+    ) != FALSE
+    {
+        return Some(read as usize);
+    }
+    let whole = (**packet).dwSize;
+    if GetLastError() != ERROR_MORE_DATA || whole <= *size || whole > MAX_CONTROL_PACKET {
+        return None;
+    }
+    let larger = RtlReAllocateHeap(RtlGetProcessHeap(), 0, *packet as PVOID, whole as SIZE_T);
+    if larger.is_null() {
+        return None;
+    }
+    *packet = larger as PSCM_CONTROL_PACKET;
+    let first = *size;
+    *size = whole;
+    let rest = (larger as PBYTE).add(first as usize) as LPVOID;
+    let done = ReadFile(pipe, rest, whole - first, &mut read, core::ptr::null_mut());
+    (done != FALSE).then_some((first + read) as usize)
+}
+
+/// Does a string that ends begin at `offset`?
+fn text_at(packet: &[u8], offset: usize) -> bool {
+    packet
+        .get(offset..)
+        .is_some_and(|rest| rest.chunks_exact(2).any(|unit| unit == [0, 0]))
+}
+
+/// Does everything that the packet's header names lie inside the packet?
+fn packet_is_whole(header: &SCM_CONTROL_PACKET, packet: &[u8]) -> bool {
+    let data = core::mem::size_of::<SCM_CONTROL_PACKET>();
+    let name = header.dwServiceNameOffset as usize;
+    if header.dwSize as usize != packet.len() || name < data || !text_at(packet, name) {
+        return false;
+    }
+    if header.dwControl == SERVICE_CONTROL_DEVICEEVENT {
+        // The event's type, then its data, which begins with its own length.
+        let Some(event) = packet[data..name].get(core::mem::size_of::<DWORD>()..) else {
+            return false;
+        };
+        return match event.first_chunk::<4>() {
+            Some(length) => u32::from_ne_bytes(*length) as usize <= event.len(),
+            None => true,
+        };
+    }
+    if header.dwArgumentsCount == 0 {
+        return true;
+    }
+    // One offset for each argument, counted from the first of them.
+    const ENTRY: usize = core::mem::size_of::<usize>();
+    let Some(arguments) = packet.get(header.dwArgumentsOffset as usize..) else {
+        return false;
+    };
+    let mut offsets = arguments.chunks_exact(ENTRY);
+    offsets.len() >= header.dwArgumentsCount as usize
+        && offsets
+            .by_ref()
+            .take(header.dwArgumentsCount as usize)
+            .all(|entry| {
+                let mut offset = [0u8; ENTRY];
+                offset.copy_from_slice(entry);
+                text_at(arguments, usize::from_ne_bytes(offset))
+            })
+}
+
 unsafe fn ScServiceDispatcher(
     hPipe: HANDLE,
-    ControlPacket: PSCM_CONTROL_PACKET,
-    dwBufferSize: DWORD,
+    Packet: &mut PSCM_CONTROL_PACKET,
+    mut dwBufferSize: DWORD,
 ) -> BOOL {
     let mut Count: DWORD = 0;
     let mut bResult: BOOL;
@@ -612,29 +694,33 @@ unsafe fn ScServiceDispatcher(
     let mut ReplyPacket: SCM_REPLY_PACKET = core::mem::zeroed();
     let mut dwError: DWORD;
 
-    if ControlPacket.is_null()
-        || (dwBufferSize as usize) < core::mem::size_of::<SCM_CONTROL_PACKET>()
-    {
+    if Packet.is_null() || (dwBufferSize as usize) < core::mem::size_of::<SCM_CONTROL_PACKET>() {
         return FALSE;
     }
 
     while bRunning != FALSE {
-        bResult = ReadFile(
-            hPipe,
-            ControlPacket as LPVOID,
-            dwBufferSize,
-            &mut Count,
-            core::ptr::null_mut(),
-        );
-        if bResult == FALSE {
+        let Some(length) = ScReadControlPacket(hPipe, Packet, &mut dwBufferSize) else {
             return FALSE;
-        }
+        };
+        let ControlPacket = *Packet;
+        let whole = length >= core::mem::size_of::<SCM_CONTROL_PACKET>()
+            && (!scm_wow64()
+                || narrow_control_packet(
+                    core::slice::from_raw_parts_mut(ControlPacket as *mut u8, length),
+                    (*ControlPacket).dwControl == SERVICE_CONTROL_DEVICEEVENT,
+                ))
+            && packet_is_whole(
+                &*ControlPacket,
+                core::slice::from_raw_parts(ControlPacket as *const u8, length),
+            );
 
         lpServiceName = (ControlPacket as PBYTE)
             .add((*ControlPacket).dwServiceNameOffset as usize)
             as LPWSTR;
 
-        if (*ControlPacket).dwControl == SERVICE_CONTROL_STOP
+        if !whole {
+            dwError = ERROR_INVALID_PARAMETER;
+        } else if (*ControlPacket).dwControl == SERVICE_CONTROL_STOP
             && *lpServiceName == UNICODE_NULL as u16
         {
             bRunning = FALSE;
@@ -813,17 +899,22 @@ pub unsafe extern "system" fn I_ScSetServiceBitsA(
     bUpdateImmediately: BOOL,
     lpString: LPSTR,
 ) -> BOOL {
-    let bResult: BOOL;
-
-    bResult = rpc_try(|| RI_ScSetServiceBitsA(
+    let error: DWORD = rpc_try(|| {
+        RI_ScSetServiceBitsA(
         hServiceStatus as RPC_SERVICE_STATUS_HANDLE,
         dwServiceBits,
         bSetBitsOn,
         bUpdateImmediately,
         lpString,
-    )).unwrap_or_else(|code| { SetLastError(ScmRpcStatusToWinError(code as _) as _); 0 as _ }) as BOOL;
+        )
+    })
+    .unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    if error != ERROR_SUCCESS {
+        SetLastError(error);
+        return FALSE;
+    }
 
-    bResult
+    TRUE
 }
 
 #[no_mangle]
@@ -834,8 +925,6 @@ pub unsafe extern "system" fn I_ScSetServiceBitsW(
     bUpdateImmediately: BOOL,
     lpString: LPWSTR,
 ) -> BOOL {
-    let bResult: BOOL;
-
     TRACE!(
         b"I_ScSetServiceBitsW(%lu %lx %u %u %s)\n\0".as_ptr() as *const i8,
         hServiceStatus,
@@ -845,15 +934,22 @@ pub unsafe extern "system" fn I_ScSetServiceBitsW(
         debugstr_w(lpString),
     );
 
-    bResult = rpc_try(|| RI_ScSetServiceBitsW(
+    let error: DWORD = rpc_try(|| {
+        RI_ScSetServiceBitsW(
         hServiceStatus as RPC_SERVICE_STATUS_HANDLE,
         dwServiceBits,
         bSetBitsOn,
         bUpdateImmediately,
         lpString,
-    )).unwrap_or_else(|code| { SetLastError(ScmRpcStatusToWinError(code as _) as _); 0 as _ }) as BOOL;
+        )
+    })
+    .unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    if error != ERROR_SUCCESS {
+        SetLastError(error);
+        return FALSE;
+    }
 
-    bResult
+    TRUE
 }
 
 #[no_mangle]
@@ -899,7 +995,7 @@ pub unsafe extern "system" fn StartServiceCtrlDispatcherA(
     let mut i: ULONG;
     let mut hPipe: HANDLE = core::ptr::null_mut();
     let mut dwError: DWORD = ERROR_SUCCESS;
-    let ControlPacket: PSCM_CONTROL_PACKET;
+    let mut ControlPacket: PSCM_CONTROL_PACKET;
     let dwBufSize: DWORD;
     let mut bRet: BOOL = 1;
 
@@ -959,7 +1055,7 @@ pub unsafe extern "system" fn StartServiceCtrlDispatcherA(
 
         ScCreateStatusBinding();
 
-        ScServiceDispatcher(hPipe, ControlPacket, dwBufSize);
+        ScServiceDispatcher(hPipe, &mut ControlPacket, dwBufSize);
 
         ScDestroyStatusBinding();
 
@@ -993,7 +1089,7 @@ pub unsafe extern "system" fn StartServiceCtrlDispatcherW(
     let mut i: ULONG;
     let mut hPipe: HANDLE = core::ptr::null_mut();
     let mut dwError: DWORD = ERROR_SUCCESS;
-    let ControlPacket: PSCM_CONTROL_PACKET;
+    let mut ControlPacket: PSCM_CONTROL_PACKET;
     let dwBufSize: DWORD;
     let mut bRet: BOOL = 1;
 
@@ -1053,7 +1149,7 @@ pub unsafe extern "system" fn StartServiceCtrlDispatcherW(
 
         ScCreateStatusBinding();
 
-        ScServiceDispatcher(hPipe, ControlPacket, dwBufSize);
+        ScServiceDispatcher(hPipe, &mut ControlPacket, dwBufSize);
 
         ScDestroyStatusBinding();
 

@@ -312,7 +312,7 @@ now hard-gated by `scan_nightly_surface` (`vibeos-cli check`), so you'll get a l
 rather than a surprise.
 
 No OS build uses nightly: i386 user mode builds the **builtin** `i686-pc-windows-gnu` with its
-default SSE2, and the same lint refuses a `-sse` target feature.
+default SSE2, and the same lint refuses a `-sse` target feature and `build-std`.
 Every arch builds a **builtin triple** with rustup's precompiled std.
 
 If you think you need a nightly feature, you almost certainly don't:

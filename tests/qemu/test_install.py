@@ -38,9 +38,11 @@ NVMe enumerated ahead of the target, standing in for the board's netboot NVMe --
 unattend.inf then gains `DestinationDiskBus = <target bus>`, setup must install onto the target
 by its bus, and the decoy is hashed after each stage), VIBEOS_INSTALL_MEMORY (default 1G) and
 VIBEOS_INSTALL_DISK_SIZE (default 4G); VIBEOS_INSTALL_CD boots a prepared stage-1 CD instead
-(`tools/optiplex/netboot.sh build-setup`, the board's image); VIBEOS_INSTALL_USER=1 has somebody
-who is not an administrator use the installed system (see _USER). The CD stays on IDE in stage 1:
-it is the installer's medium, not what is under test. Daily-driver plan steps D1-D2
+(`tools/optiplex/netboot.sh build-setup`, the board's image); VIBEOS_INSTALL_DAMAGED=<file> says
+that this CD is damaged there, so the run passes if setup names that file and stops;
+VIBEOS_INSTALL_USER=1 has somebody who is not an administrator use the installed system (see
+_USER). The CD stays on IDE in stage 1: it is the installer's medium, not what is under test.
+Daily-driver plan steps D1-D2
 (docs/engineering/daily-driver-self-hosting-plan.md).
 
 Media: a fresh `vibeos-cli build --arch <base arch>`. The test then builds `bootcdregtest`
@@ -64,7 +66,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageChops
 
-from tests.qemu import hive_rights, ovmf, setupcab, setupscreen
+from tests.qemu import fat_folders, hive_rights, ovmf, setupcab, setupscreen
 from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
@@ -111,6 +113,7 @@ _DECOY_CD = "bootcd-bus.iso"
 # RAM-disk image, so the exact image staged for the board is what gets rehearsed. It already
 # carries DestinationDiskBus, so --decoy does not remaster it.
 _CD = os.environ.get("VIBEOS_INSTALL_CD", "")
+_DAMAGED = os.environ.get("VIBEOS_INSTALL_DAMAGED", "")
 # unattend.inf installs onto disk 0, and the harness's virtio-blk scratch disk can enumerate
 # ahead of the target: USB mass storage always comes after it, and once boot drivers were
 # told of devices enumerated before they loaded (IopSetServiceEnumData's Enum keys), it came
@@ -122,6 +125,10 @@ os.environ.setdefault("VIBEOS_QEMU_NO_SCRATCH", "1")
 _SETUP_DONE = "[USETUP] installation succeeded"
 _SETUP_QUIT = "[USETUP] setup quit"
 _SETUP_PAGE = "[USETUP] page "
+# Setup goes on without a file that is not on the CD. No file of ours is optional: list one here,
+# with its reason, if that changes.
+_SKIPPED = re.compile(r"trying to copy file '([^']+)' \(error (0x[0-9a-f]+)\), skipping it")
+_MAY_BE_SKIPPED: frozenset[str] = frozenset()
 # The pages an unattended setup stays on long enough to be seen, whatever the host's speed.
 _PAGES_SEEN = {"file-copy", "registry"}
 # Pages that by keyboard are not reached with a blank disk, or pass too fast.
@@ -1099,6 +1106,17 @@ def _fatal(serial: str) -> str | None:
     return None
 
 
+def _stopped_at(serial: str, name: str) -> bool:
+    """True if setup's one popup says that `name` is damaged and no page came after it."""
+    said = re.escape(f"{_SETUP_POPUP} Setup cannot copy {name}:")
+    said += r"\s+its source on the installation medium is damaged\."
+    return (
+        serial.count(_SETUP_POPUP) == 1
+        and re.search(said + rf"(?!.*{re.escape(_SETUP_PAGE)})", serial, re.DOTALL) is not None
+        and _SETUP_DONE not in serial
+    )
+
+
 def _wait_reboot(vm: QemuVM, timeout: float) -> bool:
     """True once QEMU exits (`-no-reboot` turns the guest's reboot into an exit). False on
     a fatal marker -- a bugcheck in the shutdown leaves QEMU up and printing nothing more --
@@ -1142,9 +1160,16 @@ def _system_volume_lba(first: bytes) -> int:
     return int.from_bytes(active[0][8:12], "little")
 
 
+def _check_skipped_files(serial: str) -> list[str]:
+    """The files text setup did not find and went on without."""
+    skipped = [(path.rsplit("\\", 1)[-1].lower(), why) for path, why in _SKIPPED.findall(serial)]
+    print(f"[install] files setup skipped: {', '.join(f'{n} ({w})' for n, w in skipped) or 'none'}")
+    wrong = [f"{name} ({why})" for name, why in skipped if name not in _MAY_BE_SKIPPED]
+    return [f"stage 1: setup skipped {', '.join(wrong)}"] if wrong else []
+
+
 def _check_copied_files(arch: str, disk: Path, work: Path) -> list[str]:
-    """Every file text setup unpacked from reactos.cab, against the cabinet, by size and hash.
-    Setup skips a file it cannot copy and still says it succeeded."""
+    """Every file text setup unpacked from reactos.cab, against the cabinet, by size and hash."""
     build = _build(arch)
     inf = build / "boot" / "bootdata" / "packages" / "reactos.inf"
     wanted = setupcab.installed_files(build / "reactos.cab", inf)
@@ -1499,6 +1524,13 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         finally:
             vm.stop()
         pages = re.findall(r"\[USETUP\] page (\d+)", serial)
+        if _DAMAGED:
+            assert _CD, "VIBEOS_INSTALL_DAMAGED needs the damaged CD in VIBEOS_INSTALL_CD"
+            assert _stopped_at(serial, _DAMAGED), (
+                f"setup did not name {_DAMAGED} as damaged and stop: {failure}\n{serial[-6000:]}"
+            )
+            print(f"[install] setup named {_DAMAGED} as damaged and stopped")
+            return
         assert installed, (
             f"stage 1 (text setup) failed: {failure}\nfatal={_fatal(serial)} pages={pages}\n"
             f"{serial[-6000:]}"
@@ -1521,6 +1553,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         _check_intx(serial, "stage 1 (text setup)")
         problems += _check_flushes(arch, root / "setup", "stage 1 (text setup)", True)
         _check_vbr(arch, install_disk)
+        problems += _check_skipped_files(serial)
         problems += _check_copied_files(arch, install_disk, root)
         if _by_keyboard(arch):
             _answer_gui_setup(install_disk, root)
@@ -1562,6 +1595,13 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             shutil.copyfileobj(disk, copy, 4 << 20)
     finally:
         vm.stop()
+    # Whatever became of the boots: a broken folder is what may have ended them.
+    broken_folders = fat_folders.problems(root / "finished.qcow2")
+    if broken_folders:
+        problems.append(
+            f"stage 2: the disk's folders do not hang together, {len(broken_folders)} problems:\n"
+            + "\n".join(broken_folders[:20])
+        )
     boots = serial.count(_SMSS)
     if _IDE_NO_DMA and serial.count(_IDE_NO_DMA_MARKER) < boots:
         problems.append("stage 2: an installed boot ran without /IDENODMA")

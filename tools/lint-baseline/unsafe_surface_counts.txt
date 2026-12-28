@@ -598,7 +598,7 @@ sendmail-rust 74
 sensapi-rust 5
 serial-rust 59
 serialui-rust 9
-services-rust 187
+services-rust 178
 servman-rust 116
 setjmp-rt 3
 setup-rust 2
@@ -630,7 +630,7 @@ sndvol32-rust 69
 snmpapi-rust 27
 sol-rust 67
 sort-rust 3
-spapisup-rust 39
+spapisup-rust 38
 spider-rust 18
 splaytree 45
 spoolss-rust 90
