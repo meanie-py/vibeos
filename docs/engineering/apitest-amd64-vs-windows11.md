@@ -114,7 +114,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `iphlpapi_apitest` | `GetExtendedUdpTable` | 4 | 8 |  |
 | `iphlpapi_apitest` | `GetOwnerModuleFromTcpEntry` | 1 | 7 |  |
 | `iphlpapi_apitest` | `GetOwnerModuleFromUdpEntry` | 1 | 7 |  |
-| `kernel32_apitest` | `EnumSystemCodePages` | 18 | 866 |  |
+| `kernel32_apitest` | `EnumSystemCodePages` | 18 | 866 | fixed 2026-12-28: 789 checks, and all pass (`20261228-030300-sjZOjY`) |
 | `kernel32_apitest` | `FindFiles` | 10 | 367 |  |
 | `kernel32_apitest` | `GetComputerNameEx` | 10 | 365 |  |
 | `kernel32_apitest` | `PrivMoveFileIdentityW` | 1 | 21 | runs more checks since the writable folder (1 of 21 fail; before, 0 of 0) |

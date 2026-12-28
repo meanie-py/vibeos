@@ -1580,18 +1580,30 @@ function(CreateBootSectorTarget _target_name _asm_file _binary_file _base_addres
     get_defines(_defines)
     get_includes(_includes)
 
+    # The depfile names what the source includes: without it a change to one of the shared
+    # include files left the old boot code in place.
+    set(_depfile ${_object_file}.d)
+    set(_depflags -MMD -MF ${_depfile} -MT ${_object_file})
+    cmake_policy(PUSH)
+    if(POLICY CMP0116)
+        cmake_policy(SET CMP0116 NEW)
+    endif()
+
     if(CMAKE_ASM16_GCC)
         # Use i686 mingw GCC for 16-bit boot sector code (handles preprocessing + GNU as)
         add_custom_command(
             OUTPUT ${_object_file}
-            COMMAND ${CMAKE_ASM16_GCC} -x assembler-with-cpp -o ${_object_file} -I${REACTOS_SOURCE_DIR}/sdk/include/asm -I${REACTOS_BINARY_DIR}/sdk/include/asm ${_includes} ${_defines} -D__ASM__ -c ${_asm_file}
-            DEPENDS ${_asm_file})
+            COMMAND ${CMAKE_ASM16_GCC} -x assembler-with-cpp -o ${_object_file} -I${REACTOS_SOURCE_DIR}/sdk/include/asm -I${REACTOS_BINARY_DIR}/sdk/include/asm ${_includes} ${_defines} -D__ASM__ ${_depflags} -c ${_asm_file}
+            DEPENDS ${_asm_file}
+            DEPFILE ${_depfile})
     else()
         add_custom_command(
             OUTPUT ${_object_file}
-            COMMAND ${CMAKE_ASM_COMPILER} -x assembler-with-cpp -o ${_object_file} -I${REACTOS_SOURCE_DIR}/sdk/include/asm -I${REACTOS_BINARY_DIR}/sdk/include/asm ${_includes} ${_defines} -D__ASM__ -c ${_asm_file}
-            DEPENDS ${_asm_file})
+            COMMAND ${CMAKE_ASM_COMPILER} -x assembler-with-cpp -o ${_object_file} -I${REACTOS_SOURCE_DIR}/sdk/include/asm -I${REACTOS_BINARY_DIR}/sdk/include/asm ${_includes} ${_defines} -D__ASM__ ${_depflags} -c ${_asm_file}
+            DEPENDS ${_asm_file}
+            DEPFILE ${_depfile})
     endif()
+    cmake_policy(POP)
 
     add_custom_command(
         OUTPUT ${_binary_file}

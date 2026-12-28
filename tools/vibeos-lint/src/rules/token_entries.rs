@@ -20,6 +20,9 @@ impl Rule for TokenEntries {
         out.sort();
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 const CORE: &str = "ntkrnl-sys/src/token.rs";

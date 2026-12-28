@@ -354,19 +354,36 @@ fn delete_images(f: &Fleet, root: &Path, runs: &[(PathBuf, u64)]) -> Option<(u64
             println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
             return None;
         }
-        if run.is_symlink() || run.parent() != Some(root) {
-            failures += 1;
-            println!("  FAILED {}: not a run dir directly under {}", run.display(), root.display());
-            continue;
-        }
-        let (bytes, failed) = vibeos_build::run_retention::retire_images(run);
+        let (bytes, failed) = crate::run_images::remove(root, run);
         freed += bytes;
         failures += failed.len();
         for line in failed {
             println!("  FAILED {line}");
         }
     }
+    crate::run_images::settle(root);
     Some((freed, failures))
+}
+
+pub(crate) fn runs_folder(repo: &Path, env: &Environment) -> PathBuf {
+    runs_root(&Fleet { repo, env, hostlock: hostlock_dir(env) })
+}
+/// The runs whose disk images may go now, as `prune --runs` finds them.
+pub(crate) fn expired_images(repo: &Path, env: &Environment) -> Result<Vec<(PathBuf, u64)>> {
+    let f = Fleet { repo, env, hostlock: hostlock_dir(env) };
+    Ok(planned(&prune_op(repo, "runs_plan", runs_question(&f, None, false))?, "images"))
+}
+/// What removing images by itself makes way for.
+pub(crate) fn images_stop(repo: &Path, env: &Environment) -> impl Fn() -> Option<String> {
+    let f = Fleet { repo, env, hostlock: hostlock_dir(env) };
+    let off = f.hostlock.join("maintenance-disabled");
+    let stop = share_stop(runs_root(&f), staging(&f).join("handoff/BUILD-HOLD"));
+    move || if off.exists() { Some("the maintenance-disabled kill switch is present".into()) } else { stop() }
+}
+/// What `runs_plan` is asked, here and in a trim.
+fn runs_question(f: &Fleet, max_age_days: Option<f64>, scraps: bool) -> Value {
+    json!({"root": runs_root(f), "now": now(), "max_age_days": max_age_days, "scraps": scraps, "named_in": notes(f),
+        "printed_in": [staging(f)], "evidence_in": evidence(f), "journals": journals(f)})
 }
 
 /// Packs the request records of finished builds (`condense_records`), under the same guards.
@@ -401,7 +418,8 @@ fn notes(f: &Fleet) -> Vec<PathBuf> {
     in_repo.into_iter().chain([home.join("vibeos-rust-staging")]).collect()
 }
 /// The lanes' files. Saved console output lies among them, so for a run's disk images only an
-/// `.md` file here counts as a note, and whatever is in the folders of `evidence`.
+/// `.md` file here counts as a note, and whatever is in the folders of `evidence`. A note keeps a
+/// run's logs, and a failed run's images.
 fn staging(f: &Fleet) -> PathBuf {
     PathBuf::from(f.env.get("HOME").cloned().unwrap_or_default()).join("vibeos-rust-staging")
 }
@@ -444,7 +462,7 @@ fn delete_scraps(f: &Fleet, parent: &Path, dirs: &[(PathBuf, u64)]) -> Option<(u
 /// after half a day, and what single commands and our tests left behind.
 fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     let root = runs_root(f);
-    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days, "scraps": true, "named_in": notes(f), "printed_in": [staging(f)], "evidence_in": evidence(f), "journals": journals(f)})) {
+    let plan = match prune_op(f.repo, "runs_plan", runs_question(f, max_age_days, true)) {
         Ok(p) => p,
         Err(e) => {
             println!("PRUNE_REFUSED: {}", e.message);
@@ -661,7 +679,7 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     let (mut old_runs, mut old_images) = (Vec::new(), Vec::new());
     let runs_dir = runs_root(f);
     if only.is_empty() {
-        let plan = prune_op(f.repo, "runs_plan", json!({"root": runs_dir, "now": now(), "max_age_days": null, "named_in": notes(f), "printed_in": [staging(f)], "evidence_in": evidence(f), "journals": journals(f)}));
+        let plan = prune_op(f.repo, "runs_plan", runs_question(f, None, false));
         if let Err(e) = &plan {
             println!("  no CLI run goes: {e}");
         }
@@ -828,9 +846,9 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String])
     }
     let began = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64);
     let hold = PathBuf::from(f.env.get("HOME").cloned().unwrap_or_default()).join("vibeos-rust-staging/handoff/BUILD-HOLD");
-    let brake = share_brake(runs.clone(), hold);
+    let brake = share_brake(share_stop(runs.clone(), hold.clone()), host_busy, PATIENCE, Duration::from_secs(5));
     if apply {
-        if let Some(why) = brake() {
+        if let Some(why) = share_stop(runs.clone(), hold)() {
             return Err(refused(format!("{why}; --share works between two gates")));
         }
     }
@@ -902,9 +920,6 @@ fn list_of_this_run(runs: &Path) -> Result<PathBuf> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     Ok(runs.join(format!("share-blocks-{now}.jsonl")))
 }
-/// Before each group of files to share: waits for a calm host, or says why to stop. Sharing
-/// reads both files again, and builds come first. The fleet's usual load is about 1.3 per CPU,
-/// so only more than 2 counts as busy: a lower limit would never let it finish.
 /// When the last whole round began, from its note: the time, then the worktrees it left out, one
 /// per line. None if it left out one that is looked at now, whose files nobody has compared yet.
 fn last_round(note: &str, left_out: &[String]) -> Option<i64> {
@@ -915,29 +930,52 @@ fn last_round(note: &str, left_out: &[String]) -> Option<i64> {
 fn clock(nanos: i64) -> String {
     chrono::DateTime::from_timestamp_nanos(nanos).with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()
 }
-fn share_brake(runs: PathBuf, hold: PathBuf) -> impl Fn() -> Option<String> {
-    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
-    let busy = move || {
-        let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
-        load.split(' ').next().and_then(|l| l.parse::<f64>().ok()).is_some_and(|l| l > 2.0 * cpus)
-    };
-    let stop = share_stop(runs, hold);
+/// How long a round stands aside in all before it ends: a gate takes about two hours.
+const PATIENCE: Duration = Duration::from_secs(6 * 3600);
+
+/// Before each group of files to share: waits for a calm host, or says why to stop. Sharing
+/// reads both files again, and builds come first. The fleet's usual load is about 1.3 per CPU,
+/// so only more than 2 counts as busy: a lower limit would never let it finish.
+///
+/// For a gate, an install or a hold the round pauses and goes on afterwards. It used to end, and
+/// 11 of its 17 minutes had gone into finding the files (2026-12-28). The list may be old by
+/// then: the kernel compares both files itself and leaves alone what has changed.
+fn share_brake(stop: impl Fn() -> Option<String>, busy: impl Fn() -> bool, patience: Duration, look: Duration) -> impl Fn() -> Option<String> {
     let looked = std::cell::Cell::new(None::<Instant>);
+    let waited = std::cell::Cell::new(Duration::ZERO);
     move || {
+        let mut paused = None::<Instant>;
         loop {
             // Looking for a gate lists every run folder.
-            if looked.get().is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
+            if paused.is_some() || looked.get().is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
                 looked.set(Some(Instant::now()));
-                if let Some(why) = stop() {
-                    return Some(why);
+                match (stop(), paused) {
+                    (Some(why), _) if waited.get() + paused.map_or(Duration::ZERO, |t| t.elapsed()) >= patience => {
+                        return Some(why);
+                    }
+                    (Some(why), None) => {
+                        paused = Some(Instant::now());
+                        println!("  paused: {why}");
+                    }
+                    (None, Some(since)) => {
+                        waited.set(waited.get() + since.elapsed());
+                        paused = None;
+                        println!("  goes on after {} min", since.elapsed().as_secs() / 60);
+                    }
+                    _ => {}
                 }
             }
-            if !busy() {
+            if paused.is_none() && !busy() {
                 return None;
             }
-            std::thread::sleep(Duration::from_secs(5));
+            std::thread::sleep(look);
         }
     }
+}
+fn host_busy() -> bool {
+    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
+    let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
+    load.split(' ').next().and_then(|l| l.parse::<f64>().ok()).is_some_and(|l| l > 2.0 * cpus)
 }
 /// What a sharing round makes way for, also when it starts in the middle of one.
 fn share_stop(runs: PathBuf, hold: PathBuf) -> impl Fn() -> Option<String> {
@@ -1232,11 +1270,25 @@ mod tests {
             assert!(unhonoured(&other).unwrap().starts_with("--new goes with --share"));
         }
         assert_eq!(unhonoured(&json!({"share": true, "new": true})), None);
-        // A hold ends a round, and lets it go on when it is lifted.
+    }
+    #[test]
+    fn a_round_pauses_for_a_hold_goes_on_after_it_and_ends_when_it_lasts() {
         let t = tempfile::tempdir().unwrap();
         let hold = t.path().join("BUILD-HOLD");
         std::fs::write(&hold, "").unwrap();
-        assert!(share_brake(t.path().to_owned(), hold)().unwrap().contains("BUILD-HOLD"));
+        assert!(share_brake(share_stop(t.path().to_owned(), hold.clone()), || false, Duration::ZERO, Duration::ZERO)().unwrap().contains("BUILD-HOLD"));
+        let (ask, asked) = std::sync::mpsc::channel();
+        let (runs, held) = (t.path().to_owned(), hold.clone());
+        let round = std::thread::spawn(move || {
+            let brake = share_brake(share_stop(runs, held), || false, PATIENCE, Duration::from_millis(10));
+            ask.send(()).unwrap();
+            brake()
+        });
+        asked.recv().unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!round.is_finished(), "it waits, it doesn't share");
+        std::fs::remove_file(&hold).unwrap();
+        assert_eq!(round.join().unwrap(), None, "and goes on");
     }
     #[test]
     fn a_round_that_is_going_stops_for_a_hold_a_gate_an_install_smoke_and_a_landing() {

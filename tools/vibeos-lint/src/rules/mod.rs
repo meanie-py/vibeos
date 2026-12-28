@@ -5,6 +5,7 @@ pub mod minmax_narrowing;
 pub mod double_fetch;
 pub mod dowhile_continue;
 pub mod entry_point_cc;
+pub mod rpc_own_blocks;
 pub mod uncalled_ctor_hook;
 pub mod mingw_c_vtable;
 pub mod dead_seh_handlers;
@@ -258,6 +259,13 @@ pub mod wow64_wide_out;
 /// stage order for both doors (Python's `lints.source_lint_specs` reads it through
 /// `--list-rules`). The comments are the design history each check was wired with, moved
 /// here from that former Python table: put a new rule where it belongs and say why.
+/// The rules whose findings come from the store where a file hasn't changed (`file_local`).
+pub fn one_file_rules() -> Vec<&'static str> {
+    let one_file = |r: &Box<dyn Rule>| r.one_rust_file() || r.local_rust().is_some();
+    let rules = registry().into_iter().filter(one_file);
+    rules.map(|r| r.name()).collect()
+}
+
 pub fn registry() -> Vec<Box<dyn Rule>> {
     vec![
         // Two very different reasons shellcheck might not run, which the single
@@ -975,6 +983,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // memcpy survives, and the Rust UB check panics. win32k's identity-XFORM point copy BSODed
         // amd64 from user mode this way. Baseline empty; any new helper of this shape fails.
         Box::new(copy_helper_nonoverlapping::CopyHelperNonoverlapping),
+        // Every string in an RPC reply has a block of its own (native Rust rule,
+        // tools/vibeos-lint/src/rules/rpc_own_blocks.rs). Baseline empty.
+        Box::new(rpc_own_blocks::RpcOwnBlocks),
         // A std copy that checks its pointers inside a try_except body (native Rust rule,
         // tools/vibeos-lint/src/rules/checked_copy_in_try.rs): copies from caller memory must
         // fault inside the handler. Baseline empty.

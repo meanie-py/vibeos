@@ -312,15 +312,49 @@ fn keyed_cmd(cmd: &[String]) -> &[String] {
 
 /// Every argv token that names a file (pefixup, build-infra, a launcher): its content is
 /// part of the action, since a changed tool changes the output with no source change.
+///
+/// Not the workspace's Cargo.toml where the cell DEPENDS on its projection
+/// (vibeos-build's workspace_inputs.rs), whose content then selects the entry: each new
+/// member changed the file, and so the key of every cell of all three arches. i386 had 610
+/// misses and 1 hit for one line in the member list (batch 541, 2026-12-28).
 fn arg_files(spec: &Spec, roots: &Roots) -> Result<BTreeMap<String, String>> {
     let mut m = BTreeMap::new();
     for a in keyed_cmd(&spec.cmd) {
         let p = Path::new(a);
         if p.is_absolute() && p.is_file() {
-            m.insert(roots.norm(a), hash_file(p)?);
+            let id = if projected(p, spec) { PROJECTED.into() } else { hash_file(p)? };
+            m.insert(roots.norm(a), id);
         }
     }
     Ok(m)
+}
+const PROJECTED: &str = "its projection";
+
+/// Whether `inputs.json` among the spec's inputs is the projection of `manifest` as it is now:
+/// `raw` beside it holds the manifest and the lock it was made from.
+fn projected(manifest: &Path, spec: &Spec) -> bool {
+    if manifest.file_name().is_none_or(|n| n != "Cargo.toml") {
+        return false;
+    }
+    let mut dirs = spec.inputs.iter().filter_map(|i| i.strip_suffix("/rust-workspace-inputs/inputs.json"));
+    dirs.any(|dir| {
+        let read = |p: PathBuf| fs::read(p).ok();
+        let raw = read(Path::new(dir).join("rust-workspace-inputs/raw"));
+        let now = read(manifest.into()).zip(read(manifest.with_file_name("Cargo.lock")));
+        raw.zip(now).is_some_and(|(raw, (toml, lock))| raw == [toml, lock].join(&0))
+    })
+}
+
+/// The action this cell had while its key held the whole Cargo.toml, if it now holds the
+/// projection. An entry found there is as good, since that key was the stricter one, and
+/// `Cache::adopt` saves one build of every cell. To be dropped once the store has turned over
+/// (from February 2027).
+fn action_with_whole_manifest(spec: &Spec, roots: &Roots, env: &BTreeMap<String, String>, tools: &BTreeMap<String, String>) -> Option<String> {
+    let mut whole = tools.clone();
+    for (p, id) in whole.iter_mut().filter(|(_, id)| *id == PROJECTED) {
+        *id = hash_file(Path::new(&roots.expand(p))).ok()?;
+    }
+    (whole != *tools).then(|| action_key(spec, roots, env, &whole))
 }
 
 /// The toolchain cargo's depfile does not name: rustc and the native tools (the store's
@@ -596,6 +630,21 @@ impl Cache {
         v.sort_by(|a, b| b.0.cmp(&a.0));
         v.truncate(MAX_LISTS);
         v
+    }
+    /// Everything recorded for the action `from`, for `to` too. An entry's writer goes first:
+    /// an entry without it is not served.
+    fn adopt(&self, from: &str, to: &str) -> Result<()> {
+        let dir = self.action_dir(to);
+        fs::create_dir_all(&dir)?;
+        let mut names: Vec<_> = fs::read_dir(self.action_dir(from))?.flatten().map(|e| e.file_name()).collect();
+        names.sort(); // by-, entry-, list-
+        for name in names {
+            let kept = ["by-", "entry-", "list-"].iter().any(|k| name.to_string_lossy().starts_with(k));
+            if kept && !dir.join(&name).exists() {
+                write_replace(&dir.join(&name), &fs::read(self.action_dir(from).join(&name))?)?;
+            }
+        }
+        Ok(())
     }
     /// The entry the inputs select: (output blobs in spec order, then `blob\tname` per C
     /// archive; local depfile text; its id and who built it). One that does not say who
@@ -1103,9 +1152,19 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
     };
     tools.extend(toolchain.iter().map(|(k, v)| (k.clone(), v.clone())));
     let action = action_key(spec, roots, env, &tools);
+    let before = action_with_whole_manifest(spec, roots, env, &tools);
     let from = std::cell::RefCell::new(String::new());
     let lookup = || -> Result<bool> {
-        let Some((blobs, text, by)) = cache.lookup(&action, spec, roots, &scope)? else {
+        let mut found = cache.lookup(&action, spec, roots, &scope)?;
+        if let (None, Some(before)) = (&found, &before) {
+            // The same check of every input's content as under its own key.
+            found = cache.lookup(before, spec, roots, &scope)?;
+            if let Some((_, _, by)) = &mut found {
+                cache.adopt(before, &action)?;
+                by.push_str(", from the old key");
+            }
+        }
+        let Some((blobs, text, by)) = found else {
             return Ok(false);
         };
         let (objs, outs): (Vec<_>, Vec<_>) = blobs.into_iter().partition(|b| b.contains('\t'));
@@ -1697,6 +1756,99 @@ mod tests {
         fs::write(f.root.join("src/body.rs"), "fn body() {}").unwrap();
         assert!(go(&f, &env).hit);
         assert_eq!(fs::read(&f.spec.outs[0]).unwrap(), v1);
+    }
+
+    /// A cell of a workspace, built through its manifest: (workspace, the projection's place).
+    fn workspace_fixture() -> (Fixture, PathBuf, PathBuf) {
+        let mut f = fixture();
+        let (ws, at) = (f.root.join("ws"), f.root.join("build/rust-workspace-inputs"));
+        fs::create_dir_all(ws.join("a")).unwrap();
+        fs::write(ws.join("a/Cargo.toml"), "").unwrap();
+        fs::write(ws.join("Cargo.toml"), "[workspace]\nmembers = [\"a\"]\n[profile.release]\nopt-level = 2\n").unwrap();
+        fs::write(ws.join("Cargo.lock"), "version = 4\n").unwrap();
+        vibeos_build::workspace_inputs::refresh(&ws, &at).unwrap();
+        f.spec.cmd.extend(["--manifest-path".into(), ws.join("Cargo.toml").to_string_lossy().into()]);
+        f.spec.inputs.push(at.join("inputs.json").to_string_lossy().into());
+        (f, ws, at)
+    }
+
+    #[test]
+    fn a_new_workspace_member_changes_no_cell_and_a_profile_changes_each() {
+        let (f, ws, at) = workspace_fixture();
+        let env = BTreeMap::new();
+        let edit = |from: &str, to: &str| {
+            let text = fs::read_to_string(ws.join("Cargo.toml")).unwrap();
+            assert!(text.contains(from));
+            fs::write(ws.join("Cargo.toml"), text.replace(from, to)).unwrap();
+            vibeos_build::workspace_inputs::refresh(&ws, &at).unwrap();
+        };
+        assert!(go(&f, &env).note.contains("recorded"));
+        fs::create_dir_all(ws.join("b")).unwrap();
+        fs::write(ws.join("b/Cargo.toml"), "").unwrap();
+        edit("[\"a\"]", "[\"a\", \"b\"]");
+        assert!(go(&f, &env).hit, "a new member");
+        for (from, to) in [("opt-level = 2", "opt-level = 1"), ("[profile", "something_new = 1\n[profile")] {
+            edit(from, to);
+            assert!(!go(&f, &env).hit, "{to}");
+            assert!(go(&f, &env).hit, "{to}, again");
+        }
+    }
+
+    #[test]
+    fn a_projection_of_another_manifest_is_not_trusted() {
+        let (f, ws, _) = workspace_fixture();
+        let env = BTreeMap::new();
+        go(&f, &env);
+        // Edited, and not projected anew: the whole file counts.
+        let text = fs::read_to_string(ws.join("Cargo.toml")).unwrap();
+        fs::write(ws.join("Cargo.toml"), text.replace("= 2", "= 1")).unwrap();
+        assert!(!go(&f, &env).hit);
+    }
+
+    #[test]
+    fn a_cell_that_does_not_depend_on_the_projection_keeps_the_whole_manifest() {
+        let (mut f, ws, at) = workspace_fixture();
+        let env = BTreeMap::new();
+        assert!(f.spec.inputs.pop().unwrap().ends_with("inputs.json"));
+        assert!(at.join("inputs.json").is_file() && at.join("raw").is_file());
+        go(&f, &env);
+        let list = walked(&f.cache.dir.join("actions")).into_iter().find(|p| p.contains("list-")).unwrap();
+        let list = fs::read_to_string(f.cache.dir.join("actions").join(list)).unwrap();
+        assert!(!list.contains("inputs.json"), "{list}");
+        assert!(go(&f, &env).hit);
+        // Only the member list changes, so the projection would not tell.
+        let text = fs::read_to_string(ws.join("Cargo.toml")).unwrap();
+        fs::write(ws.join("Cargo.toml"), text.replace("[\"a\"]", "[\"a\", \"b\"]")).unwrap();
+        vibeos_build::workspace_inputs::refresh(&ws, &at).unwrap();
+        assert!(!go(&f, &env).hit);
+    }
+
+    #[test]
+    fn an_entry_under_the_key_with_the_whole_manifest_still_serves() {
+        let (f, _, at) = workspace_fixture();
+        let env = BTreeMap::new();
+        // Without `raw` the key takes in the whole manifest, as it did for every cell.
+        let raw = fs::read(at.join("raw")).unwrap();
+        fs::remove_file(at.join("raw")).unwrap();
+        assert!(go(&f, &env).note.contains("recorded"));
+        fs::write(at.join("raw"), raw).unwrap();
+        // Not with other inputs than it was recorded with.
+        fs::write(f.root.join("src/body.rs"), "changed").unwrap();
+        assert!(!go(&f, &env).hit);
+        fs::write(f.root.join("src/body.rs"), "fn body() {}").unwrap();
+        let first = go(&f, &env);
+        assert!(first.hit && first.note.contains("from the old key"), "{}", first.note);
+        assert_eq!(runs(&f), 2);
+        let actions = || walked(&f.cache.dir.join("actions"));
+        let entries = actions().iter().filter(|p| p.contains("entry-")).count();
+        assert_eq!(entries, 3, "one under the old key, that one and the changed one under the new");
+        let next = go(&f, &env);
+        assert!(next.hit && !next.note.contains("old key"), "{}", next.note);
+    }
+    fn walked(dir: &Path) -> Vec<String> {
+        let mut all = vec![];
+        walk(dir, dir, &mut all).unwrap();
+        all.into_iter().map(|(rel, _)| rel).collect()
     }
 
     #[test]

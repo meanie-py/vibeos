@@ -1634,15 +1634,16 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
-- **Stopping Seclogon cuts off the other RPC services in its svchost (2026-12-27, upstream-sync; measured on amd64, not fixed).**
-  With Seclogon and Schedule in one process (pid 396), `NetScheduleJobEnum` answers 0 before `net stop seclogon`,
-  3221356567 (0xC0020017) while it is stopped, and 0 again after `net start seclogon`; Schedule reads RUNNING throughout.
-  Seclogon starts and stops its interface through svchost's `StartRpcServer`/`StopRpcServer`, which count the users and call
-  `RpcMgmtStopServerListening` at zero (`svchost-rust/src/svchost/rpcsrv.rs`). schedsvc, srvsvc, wkssvc, browser and dhcpcsvc
-  call `RpcServerListen` themselves, so they aren't counted, and each calls `RpcMgmtStopServerListening` for the whole process
-  when it stops (from reading; only Seclogon with Schedule is measured). **Owner:** upstream-sync. **Plan:** these five take
-  the shared functions through `SvchostPushServiceGlobals`, as Seclogon does. **Next:** a branch of its own after
-  `schedsvc-jobs`. **Done when:** a payload suite stops each of them in turn and the others still answer.
+- **A 32-bit service program can't read what the service manager sends it (OPEN, 2026-12-28, upstream-sync; from reading, not run).**
+  `SCM_CONTROL_PACKET` (`sdk/include/reactos/services/services.h`) goes through a pipe as it lies in memory, and has a
+  `SERVICE_STATUS_HANDLE` in the middle: 8 bytes in services.exe on amd64 and arm64, 4 in a 32-bit program, which therefore
+  finds the offsets of the name and the arguments in the wrong place. **Next:** a 32-bit service as a test payload,
+  then a field of fixed size (the handle is a record number since batch 540). **Done when:** a 32-bit service
+  starts, gets its arguments and stops on amd64.
+- **widl marks an unsigned pointer-sized integer in a structure as signed (OPEN, 2026-12-28, upstream-sync; from reading,
+  no failure known).** It writes FC_INT3264 there, so a value from 0x80000000 up is sign-extended when a 64-bit process reads
+  it; as a parameter it is FC_UINT3264. It concerns ULONG_PTR members with such values. **Done when:** the
+  generated format string has FC_UINT3264 for them, and a test passes 0x80000000 through a structure.
 - **Norwegian texts never get into the image (2026-12-27, lint-rs; found, not fixed; low priority).** 128 resource
   scripts carry Norwegian texts: 87 under `#ifdef LANGUAGE_NB_NO` and 41 under `LANGUAGE_NO_NO`.
   `sdk/cmake/localization.cmake` defines only `LANGUAGE_NN_NO` (lines 216 and 280), which no resource script asks
@@ -2444,9 +2445,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 - **kernel32 `SetThreadStackGuarantee` reports success and changes nothing (OPEN, inherited from the C;
   found 2026-12-24).** 11 checks of the kernel32 winetest `thread` fail on it (`thread.c:1043` to `1076`, run
   `20261224-152041-JwHiYa`): the size isn't checked, `Teb->GuaranteedStackBytes` stays 0 and the old size comes
-  back as 0. kernel32 alone can't fix it: the kernel's stack-growth code (`ARM3/pagfault.rs`) asserts that the value
-  is 0. **Owner:** none. **Plan:** this entry. **Next:** let the stack-growth code keep that many bytes free below the
-  guard page, then set the value in kernel32. **Done when:** those 11 checks pass in 64 and 32 bit.
+  back as 0. kernel32 alone can't fix it: the kernel's stack-growth code (`ARM3/pagfault.rs`) ignores the value and
+  always keeps one page. If no memory is left when a stack has to grow, there isn't even that page, and the
+  handler may run out of stack itself: the payload `stackfull` counts in how many of 16 places it runs (Windows 11
+  and arm64: all 16; amd64: 10, run `20261228-004713-s8dPRw`). **Owner:** none. **Plan:** this entry. **Next:** let the stack-growth code keep that many bytes free below the
+  guard page, then set the value in kernel32. **Done when:** those 11 checks pass in 64 and 32 bit, and `stackfull` counts 16 of 16.
 - **kernel32 `GetStringTypeW(CT_CTYPE3)` is a semi-stub (OPEN, inherited from the C;
   found 2026-12-09 by the ucrt Tier 2 `_ismbc*` sweep).** ReactOS/Wine derive type 3 from
   type 1 instead of reading a CT_CTYPE3 table (`dll/win32/kernel32/winnls/string/locale.c:3137`,
@@ -2715,14 +2718,25 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   4,859 ms for a processor. user32_winetest ran beside it, as it did in two runs without such a wait. The cause
   isn't known. **Next:** repeat httpsget with and without the 32-bit suite beside it. **Done when:** the wait is
   explained, or ten such runs show none above 1 s.
-- **Setting a route has no effect (OPEN, 2026-12-26, owner rpi-bringup).** `CreateIpForwardEntry` fails with 0xc0000001 for
-  Administrator (`20261226-142531-aHfs7R`): `route_reactos.rs` passes the route's interface index, which
-  counts adapters from 1, to `getNthIpEntity`, which counts IP entities from 0, and there is one. `DeleteIpForwardEntry`
-  does the same, and also sends the mask 255.255.255.255, so netstack wouldn't take the route for the default one.
-  The DHCP client sets its default route this way too, so a fix changes what it does (netstack finds
-  its own route today).
-  **Done when:** a default route set, read back and deleted through iphlpapi behaves as on Windows 11, `route add` works,
-  and DHCP and a fixed address both still reach the network.
+- **Routes: what still differs from Windows 11 (OPEN, 2026-12-27, owner rpi-bringup).** Programs can list, add,
+  change and delete routes, and the routes steer the traffic (payload `netroute`,
+  `20261227-182350-Ll7NCs`; with two adapters `20261228-015729-pW95Lw`; errors as an administrator and as a user in `userlogon`,
+  `20261227-174630-BIdVWY`). What is missing:
+  - The table has no loopback and multicast routes, and an adapter's own network can't be deleted (1168).
+  - An adapter's own metric is 1 or 2, and `route add` doesn't add it to the metric it is given.
+  - With two adapters, only the primary one's routes steer connections: all sockets live there.
+  - `route -p` stores a route that nothing reads at the next start.
+
+  **Next:** `route -p` and the adapter's metric. **Done when:** `route print` with one adapter and with two shows what
+  Windows 11 shows, and a persistent route is there after a restart.
+- **netstack: requests should fail alone when nonpaged pool runs out (OPEN, 2026-12-28, owner rpi-bringup).**
+  **Next:** each request reserves its memory first and answers with an error if that fails. **Done when:** a payload
+  shows that, and that the network works again afterwards.
+- **A fixed IP address has no effect (OPEN, 2026-12-27, owner rpi-bringup).** iphlpapi's `AddIPAddress` and `DeleteIPAddress`
+  send `IOCTL_SET_IP_ADDRESS` and `IOCTL_DELETE_IP_ADDRESS`, and netstack handles neither, so an adapter only ever has
+  the address of its own DHCP client. Read in the code, not measured. **Next:** after the DHCP part, in which netstack
+  owns the address and the DHCP service becomes its front end. **Done when:** a fixed address set in the
+  adapter's properties is in use at once and after a restart, no DHCP request goes out meanwhile, and switching back gets a lease.
 - **TCP and IP options of a socket have no effect (OPEN, 2026-12-26, rpi-bringup).** `setsockopt` succeeds for TCP_NODELAY,
   SO_KEEPALIVE, IP_TTL, IP_DONTFRAGMENT and IP_HDRINCL, but `wshtcpip` only queues them, sends the queue at `bind()`
   and ignores the answer. netstack acknowledges them without applying them. A browser or another Winsock
@@ -2911,13 +2925,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `system32` has `wow64.dll` and `wow64cpu.dll`, but there is no `SysWOW64` folder and none of the
   live CD's 32-bit DLLs. The WoW64 layer itself works there: with `syswow64` and the x86 `winsxs`
   assemblies copied from the live CD onto an installed disk, the `keep32` test and
-  `tools/payloads/rename32` pass. Also missing on both media: `Program Files (x86)` and its
-  variables (`ProgramFiles(x86)`, `ProgramW6432`). The 32-bit set is about 121 MB; the install CD is
-  about 590 MB, so both together pass the 700 MB of a CD, which has to be decided, not drift in.
-  **Owner:** CRT. **Plan:** this entry. **Next:** `Program Files (x86)` and the environment, compared
-  with Windows 11; then the 32-bit files in `reactos.cab` with setup's folder list and free-space
-  check, without the test programs. **Done when:** `install-smoke` runs a 32-bit program on the
-  installed system without files copied in, and every file in `SysWOW64` is a 32-bit image.
+  `tools/payloads/rename32` pass. `Program Files (x86)`, its registry values and its variables are
+  there on both media and match Windows 11 (payload `env32`). The install CD is
+  about 590 MB. The 32-bit files are to go into its `reactos.cab` without debug data, and so are
+  the 64-bit files, which have theirs there today: by estimate 108 MB and 125 MB packed, where the
+  64-bit files alone take 264 MB now. The CD is meant to stay within 700 MB (737,280,000 bytes),
+  and the build is to fail above that. Should they not fit, the user agreed on 2026-12-27 to a
+  bigger CD for these files, up to about 711 MB.
+  **Owner:** CRT. **Plan:** this entry. **Next:** the 32-bit files in `reactos.cab` with setup's
+  folder list and free-space check, without the test programs. **Done when:** `install-smoke` runs
+  a 32-bit program on the installed system without files copied in, and every file in `SysWOW64` is
+  a 32-bit image.
 - **A 32-bit program that opens a registry key missing from `Wow6432Node` gets the 64-bit key
   (OPEN, kept on purpose for now).** Windows reports the key as missing. The fallback
   (`config-rust/src/cmwow64.rs`) is there because `Wow6432Node` starts empty. Wrong answers are
@@ -3353,6 +3371,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   page tables" (commit accounting). Artifact: `/tmp/vibeos-cli/20261122-112536-sYri3V-smoke-amd64`.
   modrun keeps 1.5G.
   **Owner:** none. **Plan:** this entry. **Next:** repeat the 512M recipe and find which allocation waits instead of failing. **Done when:** the process gets a failed allocation and ends, not a 50-minute timeout.
+- **The system stops when there is no memory to record a mapping (open, all architectures; from reading,
+  2026-12-28).** `MmInsertRmap` (`mm/rmap.rs`, as the C) allocates its entry after the page is already mapped
+  (`mm/section.rs`; also in `mm/rmap.rs` when a page-out is undone), and ends in MEMORY_MANAGEMENT when the nonpaged pool has none left.
+  Going on isn't an option: a page with an unrecorded mapping can be freed while it is still mapped. No known run has
+  reached it. **Owner:** none. **Plan:** this entry. **Next:** allocate the entry before the page is mapped and
+  hand it to `MmInsertRmap`, so that only the request fails, with STATUS_NO_MEMORY. **Done when:** a boot that
+  refuses every Nth of these allocations goes on, and only the programs concerned see an error.
 - **A program ends with 0xC0000006 when no page is free for its own memory at that moment (open,
   found 2026-12-27, amd64).** `MmArmAccessFault` waits for one pass of the balancer, tries again if
   enough pages are free then, and otherwise fails the fault; only a process the system depends on
@@ -3450,7 +3475,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** `pagefile.sys` exists after the first boot of an installed system, and a refusal to
   create it names its status in the log.
 - **A flush or a write-through doesn't reach every disk (OPEN, from reading the drivers, 2026-12-24).**
-  uniata, NVMe and virtio disks flush; for uniata that was counted at QEMU's disk. Still open:
+  uniata and NVMe disks flush; for uniata that was counted at QEMU's disk. Still open:
+  - VirtIO disks get no flush. vioblk can send one, but reports `CachesData = FALSE` (`miniport.rs`), and
+    scsiport then completes SRB_FUNCTION_FLUSH and SHUTDOWN itself. Counted on arm64, 2026-12-26: 1,790
+    flushes in the guest, 1 at QEMU's disk. A power-cut test on such a disk proves nothing.
   - Write-through: classpnp sets the ForceUnitAccess bit, and uniata, NVMe and virtio-blk ignore it.
     A file opened with FILE_FLAG_WRITE_THROUGH may sit in the disk's cache after the write returns.
     Idea: the driver sends a flush after such a write, once its cost has been measured.
@@ -3468,6 +3496,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   each such write.
   **Done when:** a write-through write and a flush are each followed by a flush at QEMU's disk on
   IDE, AHCI, NVMe, virtio and USB.
+- **A page-in isn't retried when the file system runs out of memory (OPEN, from reading the code, 2026-12-26;
+  never seen in a run).** `MmNotPresentFaultSectionView` (`mm/section.rs`) passes STATUS_NO_MEMORY on, and the
+  fault is retried once memory is free. The run lists of FsRtl raise STATUS_INSUFFICIENT_RESOURCES instead,
+  which becomes STATUS_IN_PAGE_ERROR: the program gets an exception although the file is fine.
+  **Owner:** fex. **Plan:** this entry. **Next:** refuse the run lists' memory during page-ins and see which status
+  arrives; then decide whether that one is retried as well, with a limit.
+  **Done when:** a page-in that lacked memory once succeeds later in that test.
 - **A BIOS installation leaves the backup boot sector marked dirty (OPEN, found 2026-12-24 with
   `fsck.fat`).** `InstallFat32BootCode` (`setuplib-rust` `fsutil.rs`) copies the BIOS parameter block
   of the mounted volume, dirty mark included, to the main and the backup sector; fastfat later clears
@@ -3828,6 +3863,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** fex. **Next:** branch `fat-flush` (Mm waits for the page and passes errors on), and this test
   in the repository. **Done when:** a rejected write makes the flush of any file fail, and the test in the
   repository demands 0.
+- **On arm64, SysWOW64 lacks most of the system's 32-bit programs (OPEN, found 2026-12-27; owner:
+  upstream-sync, until fex takes it).** The arm64 image has 16 programs there, most of them test guests; amd64's has
+  137. A 32-bit program that starts `at.exe`, `reg.exe` or `regsvr32.exe` by name gets ERROR_FILE_NOT_FOUND
+  (`cmd.exe` is there). `qemu/mkramdisk.sh` stages the DLL closure and a list of its own, while amd64's set
+  comes from `system32_twins` (`tools/vibeos-build/src/payload_closure.rs`). The 124 programs of amd64's
+  media list are 46 MB without debug data, and the arm64 image is a RAM disk, so that memory is gone at
+  run time. **Next:** decide between all of them and a chosen few, then take the list from `system32_twins`.
+  **Done when:** a 32-bit program on arm64 starts `at.exe` from SysWOW64 (then the suite apilayout32 no longer
+  needs its own copy).
 - **On arm64, each ended thread of a 32-bit program keeps about 1.1 MB (OPEN, found 2026-12-26; owner:
   fex).** Seven blocks stay per thread, 1.13 MB committed and 1.2 GB reserved, whether it returned or was
   terminated; after 100 threads free commit fell from 149,856 K to 33,596 K (payload thrloss, run
@@ -3966,6 +4010,25 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   rather than WORKS (Windows always has a loopback interface). That wants a smoltcp loopback
   device in the engine, worth doing alongside the Pi's GENET driver.
   **Owner:** none. **Plan:** this entry. **Next:** add a loopback device to netstack's engine that runs with no NIC; only this is owed. **Done when:** a loopback send and receive works with no driven NIC.
+- **A folder moved to another folder stays half moved when its own first cluster can't be read
+  (OPEN, found 2026-12-27).** `FatSetRenameInfo` writes the entry in the new parent and deletes the
+  old one before it reads the page with the folder's `..`. If that read fails, the program gets
+  `ERROR_IO_DEVICE`, but the folder is in its new place and `..` still points to the old parent
+  (`fsck.fat`: "Invalid '..' entry in the second slot"). Its files are there. fileinfo.c has the same
+  order. Seen on amd64, FAT32, with a disk that refuses reads of that one cluster.
+  **Owner:** fex. **Plan:** this entry. **Next:** read and pin the `..` page before the first entry
+  changes. **Done when:** the same test leaves the folder in the old place and `fsck.fat -n` finds
+  nothing.
+
+- **A deleted file can stay behind empty when memory runs out (OPEN, found 2026-12-27).** FASTFAT
+  frees a deleted file's clusters when its last handle closes, too late to report an error. If the
+  memory for that is refused, the entry stays with size 0 and keeps its clusters (`fsck.fat`:
+  "File size is 0 bytes, cluster chain length is > 0 bytes"). cleanup.c accepts it too. Seen on
+  amd64 with run list allocations refused on purpose, on FAT12, FAT16 and FAT32.
+  **Owner:** fex. **Plan:** this entry. **Next:** get that memory while the delete can still be
+  refused. **Done when:** the same run ends with the file gone or the delete refused, and
+  `fsck.fat -n` finds nothing.
+
 - **fastfat: the free-dirent bitmap goes stale, then every create in that directory raises
   STATUS_FILE_CORRUPT_ERROR** (OPEN, 2026-10-04). Wine's ole32 `storage32` test (olewinetest
   payload, amd64) drives about 100,000 raises in 120 s. They are caught, so the test times out

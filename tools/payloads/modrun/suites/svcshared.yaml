@@ -1,0 +1,39 @@
+# The services of one svchost share its RPC server: while one of them is stopped, the others answer.
+module: svcshared
+arches: [amd64, arm64]
+variants:
+  rust: '%SystemRoot%\bin\modrun\svcshared.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/svcshared-{arch}.exe', dest: bin/modrun/svcshared.exe}
+cases:
+  - id: run
+    args: run
+    timeout: 120
+    expect:
+      - 'one process: ok'
+      - 'all before: ok'
+      - 'Browser stops: ok'
+      - 'Browser stopped: ok'
+      - 'Schedule stops: ok'
+      - 'Schedule stopped: ok'
+      - 'Schedule starts: ok'
+      - 'Schedule back: ok'
+      - 'lanmanserver stops: ok'
+      - 'lanmanserver stopped: ok'
+      - 'lanmanserver starts: ok'
+      - 'lanmanserver back: ok'
+      - 'lanmanworkstation stops: ok'
+      - 'lanmanworkstation stopped: ok'
+      - 'lanmanworkstation starts: ok'
+      - 'lanmanworkstation back: ok'
+      - 'Seclogon stops: ok'
+      - 'Seclogon stopped: ok'
+      - 'Seclogon starts: ok'
+      - 'Seclogon back: ok'
+      - 'Dhcp stops: ok'
+      - 'Dhcp stopped: ok'
+      - 'Dhcp starts: ok'
+      - 'Dhcp back: ok'
+      - 'Browser starts: ok'
+      - 'Browser back: ok'
+      - 'probe done'

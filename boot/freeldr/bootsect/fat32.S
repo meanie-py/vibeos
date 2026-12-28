@@ -468,7 +468,7 @@ GetActiveFatOffset:
 LoadFatSector:
     push  ecx
 
-    mov   bx, HEX(9000)                         // We will load it to [9000:0000h]
+    mov   bx, FAT32_SECTOR_BUFFER / 16          // We will load it to [9000:0000h]
     mov   es, bx
 
     // EAX holds logical FAT sector number

@@ -590,7 +590,7 @@ fn drop_units(profile: &Path) -> Result<()> {
 /// 2001 dates beside old fingerprints. A cargo running after this compiles the lane's own
 /// sources, which dating does not change. Beside another build (`alone` false) no source is
 /// made older, so that build's fingerprints still tell the truth.
-fn forget_then_date(repo: &Path, commit: &str, alone: bool) -> Result<(usize, usize, usize)> {
+fn forget_then_date(repo: &Path, commit: &str, alone: bool, published: Option<u64>) -> Result<(usize, usize, usize)> {
     let mut dropped = 0;
     if alone {
         dropped = drop_cargo_fingerprints(repo, Some(&repo.join(".cache")))?;
@@ -598,7 +598,7 @@ fn forget_then_date(repo: &Path, commit: &str, alone: bool) -> Result<(usize, us
         at(&marker, fs::create_dir_all(marker.parent().unwrap()))?;
         at(&marker, fs::write(&marker, format!("{commit}\n")))?;
     }
-    let (dated, changed) = date_sources(repo, commit, alone)?;
+    let (dated, changed) = date_sources(repo, commit, alone, published)?;
     Ok((dropped, dated, changed))
 }
 
@@ -896,7 +896,7 @@ fn provision_then(
         // archives, and `commit` was read above. A landing waits for this to publish the next.
         drop(held);
         released();
-        let (fingerprints, dated, changed) = forget_then_date(repo, commit, alone)?;
+        let (fingerprints, dated, changed) = forget_then_date(repo, commit, alone, record["published"].as_u64())?;
         steps.did("date the sources");
         Ok(json!({"seconds": steps.1, "fingerprint_dirs_dropped": fingerprints, "commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
     })();
@@ -1003,19 +1003,26 @@ const NOT_IN_A_SEED: [&str; 5] = [
 
 /// Date the sources against `commit`. `alone`: no other build here. With one, a file may
 /// have changed back to the seed's content after that build read it, so nothing is made
-/// older; leaving a newer date only costs a rebuild. Returns (dated old, changed).
-fn date_sources(repo: &Path, commit: &str, alone: bool) -> Result<(usize, usize)> {
+/// older; leaving a newer date only costs a rebuild. Nor is a changed source made newer then if
+/// its date is already past `published`, when the seed was finished: it is newer than everything
+/// the seed holds, and a new date made the other arch's finished media stale (2026-12-28).
+/// Returns (dated old, changed).
+fn date_sources(repo: &Path, commit: &str, alone: bool, published: Option<u64>) -> Result<(usize, usize)> {
     let mut changed = git_paths(repo, &["diff", "--name-only", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", commit, "--"])?;
     changed.extend(git_paths(repo, &["ls-files", "--others", "--exclude-standard", "-z"])?);
     let above = |p: &Path| p.ancestors().skip(1).map(Path::to_path_buf).collect::<Vec<_>>();
     let hot: BTreeSet<PathBuf> = changed.iter().flat_map(|p| above(p)).collect();
     let now = SystemTime::now();
+    // `published` is in whole seconds, so one more is past it.
+    let new_enough = published.filter(|_| !alone).map(|p| UNIX_EPOCH + Duration::from_secs(p + 1));
     for p in changed.iter().chain(&hot) {
         let path = repo.join(p);
         // A deleted file, or a directory that went with it, has no date to set.
-        if path.symlink_metadata().is_ok() {
-            set_mtime(&path, now)?;
+        let Ok(meta) = path.symlink_metadata() else { continue };
+        if new_enough.is_some_and(|t| meta.modified().is_ok_and(|m| m >= t && m <= now)) {
+            continue;
         }
+        set_mtime(&path, now)?;
     }
     let mut dated = 0;
     if alone {
@@ -1384,7 +1391,7 @@ mod tests {
         let (_tmp, _a, b, _seeds) = lanes();
         write(&b, "t/release/.fingerprint/x-1/lib-x", "old");
         let before = mtime(&b.join("src/a.c"));
-        assert!(forget_then_date(&b, "no-such-commit", true).is_err());
+        assert!(forget_then_date(&b, "no-such-commit", true, None).is_err());
         assert!(!b.join("t/release/.fingerprint").exists() && b.join(FORGOTTEN).is_file());
         assert_eq!(mtime(&b.join("src/a.c")), before);
     }
@@ -1401,6 +1408,33 @@ mod tests {
         assert!(b.join(".cache/t/release/.fingerprint/x-1/lib-x").exists());
         assert_eq!(mtime(&b.join("src/a.c")), before);
         assert!(mtime(&b.join("lib/c.c")) > mtime(&b.join("build-i386/a.o")));
+    }
+
+    #[test]
+    fn a_second_archs_seed_leaves_a_changed_source_the_date_the_first_build_saw() {
+        let (_tmp, a, b, seeds) = lanes();
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        write(&b, "build-amd64/a.o", "object");
+        for f in ["lib/c.c", "src/a.c"] {
+            write(&b, f, "edited");
+        }
+        // One date from after the seed was finished, one from before.
+        let at = seeds.join("i386/seed.json");
+        let mut record: Value = serde_json::from_slice(&fs::read(&at).unwrap()).unwrap();
+        let published = record["published"].as_u64().unwrap() - 1000;
+        record["published"] = json!(published);
+        fs::write(&at, record.to_string()).unwrap();
+        let [past, before] = [published + 1, published].map(Duration::from_secs);
+        for (p, date) in [("lib/c.c", past), ("lib", past), ("src/a.c", before), ("src", before)] {
+            set_mtime(&b.join(p), UNIX_EPOCH + date).unwrap();
+        }
+        provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        for p in ["lib/c.c", "lib"] {
+            assert_eq!(mtime(&b.join(p)), past, "{p}: newer than all of the seed as it is");
+        }
+        for p in ["src/a.c", "src"] {
+            assert!(mtime(&b.join(p)) > past, "{p} could be older than an output of the seed");
+        }
     }
 
     #[test]
@@ -1423,7 +1457,7 @@ mod tests {
         assert_eq!(mtime(&b.join("src/a.c")), OLD);
         assert_eq!(mtime(&g), before, "left alone");
         set_mtime(&g, UNIX_EPOCH + OLD).unwrap();
-        date_sources(&b, &head, true).unwrap();
+        date_sources(&b, &head, true, None).unwrap();
         assert!(mtime(&g) >= before, "an earlier seed's date goes");
     }
 
@@ -1792,8 +1826,8 @@ mod tests {
         publish(&a, "i386", &seeds, &at).unwrap();
         let live = seeds.join("i386");
         let seed = live.display().to_string();
-        let mut session = store.session().unwrap();
-        let mut bind = |c: usize, n: usize| session.bind(&seed, &cell(c), &made[n].action_key).unwrap();
+        let session = store.session().unwrap();
+        let bind = |c: usize, n: usize| session.bind(&seed, &cell(c), &made[n].action_key).unwrap();
         // One too many alone does no harm.
         write(&live, "sdk/lib/rust/target/cell-link-v1-i386-0/o7/f", "");
         bind(7, 0);

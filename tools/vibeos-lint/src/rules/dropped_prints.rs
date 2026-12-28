@@ -19,6 +19,9 @@ impl Rule for DroppedPrints {
         out.sort();
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 const ALWAYS: &[&str] = &[
     "DPRINT1",
