@@ -56,6 +56,9 @@ impl Rule for EntryPointCc {
         findings.sort();
         Ok(findings)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 const ENTRY_POINTS: &[&str] = &[

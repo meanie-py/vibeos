@@ -23,6 +23,9 @@ impl Rule for FormatlessPrintf {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 struct Patterns {
     comments: Regex,

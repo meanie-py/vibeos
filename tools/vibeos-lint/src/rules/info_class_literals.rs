@@ -24,6 +24,9 @@ impl Rule for InfoClassLiterals {
         out.sort();
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 static COMMENTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)//[^\n]*|/\*.*?\*/").unwrap());
 static SKIP: LazyLock<Regex> = LazyLock::new(|| {

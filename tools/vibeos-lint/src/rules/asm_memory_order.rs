@@ -144,6 +144,9 @@ impl Rule for AsmMemoryOrder {
             .flat_map(|f| findings(&f.path.display().to_string(), &f.text))
             .collect())
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]

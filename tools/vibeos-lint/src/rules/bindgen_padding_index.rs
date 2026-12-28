@@ -31,6 +31,9 @@ impl Rule for BindgenPaddingIndex {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]

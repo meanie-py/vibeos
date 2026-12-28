@@ -44,6 +44,9 @@ impl Rule for UncheckedConstAssert {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 /// Test and fuzz crates are built, not only checked, and our own tools' target trees.

@@ -839,6 +839,10 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if kind == "lint" && !unbuilt.is_empty() {
         env["VIBEOS_GATE_UNBUILT"] = json!(unbuilt.join(","));
     }
+    if kind == "lint" && arch == "source-early" {
+        // The gate's run is the one that compares the lint facts store with fresh results.
+        env["VIBEOS_LINT_FACTS_VERIFY"] = json!("daily");
+    }
     let start = Instant::now();
     let cp = execute(host, repo, &root, json!(cmd), env, Value::Null)?;
     let console = console(&cp);

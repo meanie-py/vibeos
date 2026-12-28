@@ -25,6 +25,9 @@ impl Rule for ListWalkFromHead {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 static LEX: LazyLock<Regex> = LazyLock::new(|| {

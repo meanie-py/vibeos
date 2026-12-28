@@ -34,6 +34,9 @@ impl Rule for PtrTypedefCastRead {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 struct Patterns {
     comments: Regex,
