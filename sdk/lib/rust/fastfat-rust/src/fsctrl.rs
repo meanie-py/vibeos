@@ -12534,12 +12534,6 @@ const _: () = {
     assert!(core::mem::size_of::<STARTING_LCN_INPUT_BUFFER>() == 8);
 };
 
-/// Copies one value from or to a caller's buffer, which may lie at any address. The kernel's own
-/// copy, so that a bad address faults inside the caller's handler.
-unsafe fn copy_unaligned<T: Copy>(to: *mut T, from: *const T) {
-    RtlCopyMemory(to.cast(), from.cast(), core::mem::size_of::<T>() as _);
-}
-
 /// The C filter shared by every `_SEH2_EXCEPT` in the three user-buffer FSCTLs:
 /// `Irp->RequestorMode != KernelMode ? EXCEPTION_EXECUTE_HANDLER :
 /// EXCEPTION_CONTINUE_SEARCH`.
@@ -12965,9 +12959,14 @@ pub unsafe extern "system" fn FatGetVolumeBitmap(
             );
         }
 
-            copy_unaligned(
-                p_starting_lcn,
-                (*IrpSp).Parameters.FileSystemControl.Type3InputBuffer as *const LARGE_INTEGER,
+            RtlCopyMemory(
+                p_starting_lcn.cast(),
+                (*IrpSp)
+                    .Parameters
+                    .FileSystemControl
+                    .Type3InputBuffer
+                    .cast(),
+                core::mem::size_of::<LARGE_INTEGER>(),
             );
         },
         |_, _| user_buffer_filter(Irp),
@@ -13010,13 +13009,11 @@ pub unsafe extern "system" fn FatGetVolumeBitmap(
 
             //  Fill in the fixed part of the output buffer
                     // A caller's buffer has no alignment to rely on: it was probed for bytes.
-                    copy_unaligned(
-                        &raw mut (*OutputBuffer).StartingLcn.QuadPart,
-                        &(StartingCluster as i64),
-                    );
-                    copy_unaligned(
-                        &raw mut (*OutputBuffer).BitmapSize.QuadPart,
-                        &(DesiredClusters as i64),
+                    let Fixed = [StartingCluster as i64, DesiredClusters as i64];
+                    RtlCopyMemory(
+                        OutputBuffer.cast(),
+                        Fixed.as_ptr().cast(),
+                        core::mem::size_of_val(&Fixed),
                     );
 
             let Buffer0 = core::ptr::addr_of_mut!((*OutputBuffer).Buffer) as *mut u8;
@@ -13250,10 +13247,14 @@ pub unsafe extern "system" fn FatGetRetrievalPointers(
                 );
             }
 
-                    copy_unaligned(
-                        p_starting_vcn,
-                        (*IrpSp).Parameters.FileSystemControl.Type3InputBuffer
-                            as *const LARGE_INTEGER,
+                    RtlCopyMemory(
+                        p_starting_vcn.cast(),
+                        (*IrpSp)
+                            .Parameters
+                            .FileSystemControl
+                            .Type3InputBuffer
+                            .cast(),
+                        core::mem::size_of::<LARGE_INTEGER>(),
                     );
                 },
                 |_, _| user_buffer_filter(Irp),
@@ -13313,7 +13314,11 @@ pub unsafe extern "system" fn FatGetRetrievalPointers(
                 //  user's buffer as we had originally planned. We need to return the
                 //  number of runs that we did have room for.
                 if let Err(Code) = try_except(&mut (), |_| {
-                            copy_unaligned(&raw mut (*OutputBuffer).ExtentCount, &Index);
+                            RtlCopyMemory(
+                                (&raw mut (*OutputBuffer).ExtentCount).cast(),
+                                (&raw const Index).cast(),
+                                core::mem::size_of::<u32>(),
+                            );
                 }, |_, _| user_buffer_filter(Irp)) {
                     raise_expected_or_invalid_user_buffer(IrpContext, Code);
                 }
@@ -13335,21 +13340,29 @@ pub unsafe extern "system" fn FatGetRetrievalPointers(
                         // A caller's buffer has no alignment to rely on: it was probed for bytes.
                         let Extent = Extents.byte_add(Index as usize * RP_EXTENT_SIZE) as *mut i64;
                         let End = ((Vcn as i64) + (ByteLength as i64)) >> ClusterShift;
-                        copy_unaligned(Extent, &End);
                 // FatGetIndexFromLbo(..) is a ULONG, so `- 2` wraps in ULONG before the
                 // widening to LONGLONG.
                         let Lcn = FatGetIndexFromLbo(Vcb, Lbo as i64).wrapping_sub(2) as i64;
-                        copy_unaligned(Extent.wrapping_add(1), &Lcn);
+                        let Pair = [End, Lcn];
+                        RtlCopyMemory(
+                            Extent.cast(),
+                            Pair.as_ptr().cast(),
+                            core::mem::size_of_val(&Pair),
+                        );
 
                 //  If this is the first run, fill in the starting Vcn
                 if Index == 0 {
-                            copy_unaligned(
-                                &raw mut (*OutputBuffer).ExtentCount,
-                                &(RunCount - StartingRun),
+                            let Count: u32 = RunCount - StartingRun;
+                            let StartingVcn = (Vcn >> ClusterShift) as i64;
+                            RtlCopyMemory(
+                                (&raw mut (*OutputBuffer).ExtentCount).cast(),
+                                (&raw const Count).cast(),
+                                core::mem::size_of::<u32>(),
                             );
-                            copy_unaligned(
-                                &raw mut (*OutputBuffer).StartingVcn.QuadPart,
-                                &((Vcn >> ClusterShift) as i64),
+                            RtlCopyMemory(
+                                (&raw mut (*OutputBuffer).StartingVcn).cast(),
+                                (&raw const StartingVcn).cast(),
+                                core::mem::size_of::<i64>(),
                             );
                 }
             }, |_, _| user_buffer_filter(Irp)) {
