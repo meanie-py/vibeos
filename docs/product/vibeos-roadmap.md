@@ -3558,6 +3558,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   sends its packet (pipe.c:3137, "other_process 1, i 5"). The test ran for the first time once class 41
   (FileIoCompletionNotificationInformation) was there. `IopCloseFile` only unlocks at that point.
   **Next:** cancel such requests there. **Done when:** the four rows of pipe.c:3137 pass.
+- **A program that waits for a named pipe is sometimes woken late (OPEN flake, found 2026-12-28, owner
+  rustconv-speedrun).** kernel32_winetest `pipe` allows a waiter in WaitNamedPipe 100 ms after a new pipe
+  server appears; it fails in 8 of 40 runs on master 3c9af7dbbdb (`20261228-082719-S1YS9e`,
+  `20261228-083745-lqbjYi`; pipe.c:3912), on a busy host under TCG. The wait itself succeeds. Not known: whether
+  it is only the slow host, or a missed wake-up that the test's next step makes good. **Next:** measure the time
+  from the new server to the waiter's return. **Done when:** 40 runs pass, or the delay is shown to be the host's.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen six times from 2026-11-01 to 2026-12-24, none since `28df22a367b`).**
   hostapps `20261101-123017-7ue7skcb`:
