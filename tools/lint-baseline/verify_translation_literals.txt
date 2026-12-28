@@ -16,9 +16,19 @@ EXTRA: sdk/lib/rust/osk-rust/src/osk/main.rs: 'OSKMainWindow' appears 1x here an
 EXTRA: sdk/lib/rust/sysdm-rust/src/sysdm/advanced.rs: 'http://jira.reactos.org/' appears 1x here and 0x in advanced.c
 EXTRA: sdk/lib/rust/sysdm-rust/src/sysdm/smbios.rs: 'ABIT' appears 3x here and 2x in smbios.c
 EXTRA: sdk/lib/rust/sysdm-rust/src/sysdm/smbios.rs: 'http://www.abit.com.tw/' appears 1x here and 0x in smbios.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: ' (x86)' appears 1x here and 0x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: '%ProgramFiles%' appears 1x here and 0x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'AdminPassword' appears 1x here and 0x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'CommonFilesDir (x86)' appears 1x here and 0x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'CommonFilesDir' appears 2x here and 1x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'CommonW6432Dir' appears 1x here and 0x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'Global\\\\LiveCdPrivilegesGranted' appears 1x here and 0x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'NOLOGON' appears 1x here and 0x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'ProgramFilesDir (x86)' appears 1x here and 0x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'ProgramFilesDir' appears 2x here and 1x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'ProgramFilesPath' appears 1x here and 0x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'ProgramW6432Dir' appears 1x here and 0x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'SOFTWARE\\\\Wow6432Node\\\\Microsoft\\\\Windows\\\\CurrentVersion' appears 1x here and 0x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'SYSTEM\\\\Setup' appears 2x here and 1x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'SeBackupPrivilege' appears 2x here and 0x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'defltwk.inf' appears 1x here and 0x in install.c
@@ -36,6 +46,14 @@ EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'MININT' appears 1x 
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'SYSTEM\\\\CurrentControlSet\\\\Control' appears 1x here and 0x in umpnpmgr.c
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'SystemStartOptions' appears 1x here and 0x in umpnpmgr.c
 EXTRA: sdk/lib/rust/userenv-rust/src/userenv/environment.rs: '.DEFAULT' appears 1x here and 0x in environment.c
+EXTRA: sdk/lib/rust/userenv-rust/src/userenv/environment.rs: 'CommonFilesDir (x86)' appears 1x here and 0x in environment.c
+EXTRA: sdk/lib/rust/userenv-rust/src/userenv/environment.rs: 'CommonProgramFiles(x86)' appears 1x here and 0x in environment.c
+EXTRA: sdk/lib/rust/userenv-rust/src/userenv/environment.rs: 'CommonProgramW6432' appears 1x here and 0x in environment.c
+EXTRA: sdk/lib/rust/userenv-rust/src/userenv/environment.rs: 'CommonW6432Dir' appears 1x here and 0x in environment.c
+EXTRA: sdk/lib/rust/userenv-rust/src/userenv/environment.rs: 'ProgramFiles(x86)' appears 1x here and 0x in environment.c
+EXTRA: sdk/lib/rust/userenv-rust/src/userenv/environment.rs: 'ProgramFilesDir (x86)' appears 1x here and 0x in environment.c
+EXTRA: sdk/lib/rust/userenv-rust/src/userenv/environment.rs: 'ProgramW6432' appears 1x here and 0x in environment.c
+EXTRA: sdk/lib/rust/userenv-rust/src/userenv/environment.rs: 'ProgramW6432Dir' appears 1x here and 0x in environment.c
 EXTRA: sdk/lib/rust/userenv-rust/src/userenv/profile.rs: 'SYSTEM\\\\CurrentControlSet\\\\Control\\\\MiniNT' appears 1x here and 0x in profile.c
 EXTRA: sdk/lib/rust/userenv-rust/src/userenv/profile.rs: 'SeRestorePrivilege' appears 1x here and 0x in profile.c
 EXTRA: sdk/lib/rust/userenv-rust/src/userenv/profile.rs: '\\\\AppData\\\\Local\\\\Temp' appears 1x here and 0x in profile.c
