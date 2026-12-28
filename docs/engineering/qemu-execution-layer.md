@@ -197,7 +197,9 @@ The source rules that judge each Rust file by itself (`vibeos-lint --list-one-fi
 keep their findings there too, keyed by the linter and the file's path and content. A new
 rule joins them with `one_rust_file()`; it must read nothing but its file.
 `VIBEOS_LINT_FACTS_VERIFY=1` computes everything anyway and fails on a difference or a rule
-that reads more; the gate does so once a day.
+that reads more. The gate does so once a day in each of its two parts of the source lints,
+`source-early` and `source-deferred`, and at once with a new linter: a run leaves a note in
+the store (`.verified-*`) for its linter, tree and set of rules, and vouches for nothing else.
 
 `check-tooling` records successful checks under the Git common directory in
 `vibeos-tooling-receipts`. A receipt covers the current source contents (including

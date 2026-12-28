@@ -1438,8 +1438,13 @@ pub fn plan_lint_facts(root: &Path, now: f64, cap: u64) -> Result<TrimPlan> {
     files.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
     let mut total: u64 = files.iter().map(|f| f.2).sum();
     for (mtime, p, len) in files {
-        let stale_tmp = name_of(&p).ends_with(".tmp") && now - mtime > 3600.0;
-        if total <= cap && !stale_tmp {
+        let (name, age) = (name_of(&p), now - mtime);
+        // A note that a run compared the store (`file_local.rs`) says nothing after a day, and
+        // each new linter writes others.
+        let over = |end: &str, start: &str, hours: f64| {
+            name.ends_with(end) && name.starts_with(start) && age > hours * 3600.0
+        };
+        if total <= cap && !over(".tmp", "", 1.0) && !over("", ".verified", 48.0) {
             continue;
         }
         total -= len;
@@ -1661,6 +1666,8 @@ mod tests {
         mk("ns/bb/mid.json", 100, 200);
         mk("ns/cc/new.json", 100, 100);
         mk("ns/cc/.new.json.9.tmp", 1, 7200);
+        mk(".verified-old", 0, 49 * 3600);
+        mk(".verified-new", 0, 47 * 3600);
         let at = now
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -1668,11 +1675,11 @@ mod tests {
         let names = |p: &TrimPlan| p.paths.iter().map(|x| name_of(&x.0)).collect::<Vec<_>>();
         // Four blocks, cap two and a half: the stale tmp and the least recently used entry go.
         let p = plan_lint_facts(&t, at, 10 << 10).unwrap();
-        assert_eq!(names(&p), [".new.json.9.tmp", "old.json"]);
+        assert_eq!(names(&p), [".verified-old", ".verified-new", ".new.json.9.tmp", "old.json"]);
         assert_eq!(p.paths.iter().map(|x| x.1).sum::<u64>(), 8 << 10);
         assert_eq!(
             names(&plan_lint_facts(&t, at, 1 << 20).unwrap()),
-            [".new.json.9.tmp"]
+            [".verified-old", ".new.json.9.tmp"]
         );
         assert!(plan_lint_facts(&t.join("absent"), at, 0)
             .unwrap()

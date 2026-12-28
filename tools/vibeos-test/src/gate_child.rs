@@ -889,8 +889,9 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if kind == "lint" && !unbuilt.is_empty() {
         env["VIBEOS_GATE_UNBUILT"] = json!(unbuilt.join(","));
     }
-    if kind == "lint" && arch == "source-early" {
-        // The gate's run is the one that compares the lint facts store with fresh results.
+    if kind == "lint" && arch.starts_with("source") {
+        // The gate's run is the one that compares the lint facts store with fresh results, in
+        // every part of the source rules: only 3 of the 51 one-file rules are in the early one.
         env["VIBEOS_LINT_FACTS_VERIFY"] = json!("daily");
     }
     let start = Instant::now();
@@ -1218,6 +1219,36 @@ mod fex_ladder_tests {
         let other = ninja.replace("/tmp/vibeos/build-amd64/livecd.iso", "/tmp/vibeos/build-amd64/boot.iso");
         assert!(super::payload_master_command(&other, "appstorm32").is_err());
         assert!(super::payload_master_command("rule x\n", "appstorm32").is_err());
+    }
+    /// Keeps the environment of the first command.
+    #[derive(Default)]
+    struct FirstEnv(Value);
+    impl Host for FirstEnv {
+        fn call(&mut self, _: &str, a: Value) -> Result<Value> {
+            if self.0.is_null() {
+                self.0 = a["env"].clone();
+            }
+            Ok(json!({"returncode":0,"stdout":"","stderr":""}))
+        }
+    }
+    #[test]
+    fn every_part_of_the_source_lints_compares_the_facts_store_once_a_day() {
+        let dir = tempfile::tempdir().unwrap();
+        for (kind, arch, daily) in [
+            ("lint", "source-early", true),
+            ("lint", "source-deferred", true),
+            ("lint", "source", true),
+            ("lint", "amd64", false),
+            ("tooling", "all", false),
+        ] {
+            let mut host = FirstEnv::default();
+            let a = json!({"root":dir.path().join(arch),"kind":kind,"arch":arch,"extra":{},"env":{}});
+            // What it makes of the empty answer does not matter here.
+            let _ = check(Path::new("/repo"), &a, &mut host);
+            assert!(host.0["VIBEOS_ARTIFACT_ROOT"].is_string(), "no command: {}", host.0);
+            let verify = &host.0["VIBEOS_LINT_FACTS_VERIFY"];
+            assert_eq!(*verify == "daily", daily, "{kind} {arch}: {verify}");
+        }
     }
     #[test]
     fn the_ladder_boots_arm64_on_the_fex_media_only() {
