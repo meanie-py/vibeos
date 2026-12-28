@@ -21,7 +21,7 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT/Win3
 #[allow(clippy::module_inception)]
 pub mod browser {
     pub mod browser;   // DllMain + SvchostPushServiceGlobals + ServiceMain + the control handler
-    pub mod rpcserver; // the RPC listener thread (RpcThreadRoutine)
+    pub mod rpcserver; // the RPC server and its entry points
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

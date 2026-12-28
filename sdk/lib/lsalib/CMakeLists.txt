@@ -42,7 +42,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${NTLSALIB_RUST_TARGET_DIR}/${NTLSALIB_RUST_TARGET}/release/liblsalib_rust.a
         ${NTLSALIB_RUST_LIB}
-    DEPENDS ${LSALIB_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${LSALIB_RUST_SRCS}
             ${NTLSALIB_RUST_WORKSPACE_DIR}/lsalib-rust/Cargo.toml
     WORKING_DIRECTORY ${NTLSALIB_RUST_WORKSPACE_DIR}
     COMMENT "Building lsalib-rust (${NTLSALIB_RUST_TARGET})"

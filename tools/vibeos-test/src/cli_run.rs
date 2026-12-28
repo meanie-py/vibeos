@@ -58,6 +58,8 @@ pub struct Run {
     stages: Vec<Value>,
     pub extra: Value,
     command_timings: Vec<Value>,
+    /// Until the verdict is written, a signal turns the marker into STOPPED.
+    armed: crate::stopped::Armed,
 }
 
 impl Run {
@@ -70,10 +72,12 @@ impl Run {
             "artifact_root": root, "command": command, "arch": arch,
             "owner": std::process::id(), "repo": REPO.get(),
         }))?;
+        let dir = PathBuf::from(created["dir"].as_str().unwrap_or_default());
         Ok(Self {
+            armed: crate::stopped::arm(&dir),
             command: command.into(),
             arch: arch.into(),
-            dir: PathBuf::from(created["dir"].as_str().unwrap_or_default()),
+            dir,
             start: Instant::now(),
             verdict: "OK".into(),
             classification: String::new(),
@@ -81,6 +85,16 @@ impl Run {
             extra: json!({}),
             command_timings: Vec::new(),
         })
+    }
+
+    /// The seconds since the run began that no stage has.
+    pub fn unassigned(&self) -> f64 {
+        let had: f64 = self
+            .stages
+            .iter()
+            .filter_map(|s| s["seconds"].as_f64())
+            .sum();
+        (self.start.elapsed().as_secs_f64() - had).max(0.0)
     }
 
     /// Record a stage; a `fail` makes the run FAIL, a `warn` makes an OK run WARN.
@@ -172,8 +186,10 @@ impl Run {
             .map(PathBuf::from)
             .unwrap_or_default()
             .join("vibeos-flake-farm");
+        let state = self.state();
+        drop(self.armed);
         let result = cli_artifacts::finalize(&json!({
-            "dir": self.dir, "repo": repo, "farm": farm, "state": self.state(),
+            "dir": self.dir, "repo": repo, "farm": farm, "state": state,
             "command_timings": self.command_timings, "elapsed": elapsed,
         }))?;
         let env: BTreeMap<String, String> = std::env::vars().collect();

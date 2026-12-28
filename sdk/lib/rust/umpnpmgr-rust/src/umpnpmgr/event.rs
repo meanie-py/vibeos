@@ -116,12 +116,18 @@ unsafe extern "C" fn ProcessDeviceClassChangeEvent(
                         pEventData as LPARAM,
                     );
                 } else if ((*pNotifyData).ulFlags & (DEVICE_NOTIFY_SERVICE_HANDLE) as u32) == (DEVICE_NOTIFY_SERVICE_HANDLE) as u32 {
-                    I_ScSendPnPMessage(
+                    let error = I_ScSendPnPMessage(
                         (*pNotifyData).hRecipient as SERVICE_STATUS_HANDLE,
                         (SERVICE_CONTROL_DEVICEEVENT) as u32,
                         dwEventType,
                         pEventData as LPVOID,
                     );
+                    if error != 0 {
+                        DPRINT1!(
+                            "A service wasn't told of a device event (error %d)\n",
+                            error
+                        );
+                    }
                 }
 
                 if !pEventData.is_null() {

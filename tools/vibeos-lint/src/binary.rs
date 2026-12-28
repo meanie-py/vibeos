@@ -260,7 +260,9 @@ pub fn executable(name: &str) -> Option<PathBuf> {
 const CACHE_DAYS: f64 = 7.0;
 /// Then oldest-first down to this many GiB (`VIBEOS_BINARY_CACHE_GIB`). One store serves
 /// every worktree; each used to keep its own, capped at 8.
-const CACHE_GIB: f64 = 32.0;
+/// Of 739,148 hits in a day 17 were on records that 16 GiB would have dropped, 22,580 with 10
+/// (2026-12-27, a Sunday).
+const CACHE_GIB: f64 = 16.0;
 
 /// Stands for the worktree root in every key and record, so a store serves every worktree:
 /// lanes link byte-identical images (1,496 of 1,642 i386 images, at commits 318 files apart,

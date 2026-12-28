@@ -10,17 +10,13 @@ use ntkrnl_sys::ob::*;
 use ntkrnl_sys::ex::*;
 
 use ntkrnl_sys::ddk::{
-    _CC_FILE_SIZES, _CACHE_MANAGER_CALLBACKS, _KEVENT, _IO_STATUS_BLOCK,
-    _LARGE_INTEGER, _LIST_ENTRY, _NPAGED_LOOKASIDE_LIST, _INTERNAL_BCB,
-    _PRIVATE_CACHE_MAP,
-    PFILE_OBJECT, PSECTION_OBJECT_POINTERS, PCC_FILE_SIZES, PCACHE_MANAGER_CALLBACKS,
-    PKEVENT, PIO_STATUS_BLOCK, PLARGE_INTEGER, PPRIVATE_CACHE_MAP,
-    IoGetTopLevelIrp,
-    KeWaitForSingleObject, KeInitializeEvent, KeSetEvent, KeEnterCriticalRegion, KeLeaveCriticalRegion,
-    MmCreateSection, MmFlushSegment, MmIsDataSectionResident,
-    MmMakeDataSectionResident, MmUnmapViewInSystemSpace,
-    ObReferenceObjectByPointer,
-    KeBugCheck, MMPFNLIST,
+    IoGetTopLevelIrp, KeBugCheck, KeEnterCriticalRegion, KeInitializeEvent, KeLeaveCriticalRegion,
+    KeSetEvent, KeWaitForSingleObject, MmCreateSection, MmFlushSegment, MmIsDataSectionResident,
+    MmMakeDataSectionResident, MmUnmapViewInSystemSpace, ObReferenceObjectByPointer,
+    _CACHE_MANAGER_CALLBACKS, _CC_FILE_SIZES, _IO_STATUS_BLOCK, _KEVENT, _LARGE_INTEGER,
+    _LIST_ENTRY, _NPAGED_LOOKASIDE_LIST, _PRIVATE_CACHE_MAP, MMPFNLIST, PCACHE_MANAGER_CALLBACKS,
+    PCC_FILE_SIZES, PFILE_OBJECT, PIO_STATUS_BLOCK, PKEVENT, PLARGE_INTEGER, PPRIVATE_CACHE_MAP,
+    PSECTION_OBJECT_POINTERS,
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
@@ -505,14 +501,14 @@ pub unsafe extern "C" fn CcRosFlushDirtyPages(
 
             (*shared_cache_map).OpenCount -= 1;
             if (*shared_cache_map).OpenCount == 0 {
-                CcRosDeleteFileCache((*shared_cache_map).FileObject, shared_cache_map, core::ptr::addr_of_mut!(old_irql));
+                CcRosDeleteFileCache((*shared_cache_map).FileObject, shared_cache_map, core::ptr::addr_of_mut!(old_irql)); // nolint: irql-balance (it drops the lock before it writes)
             }
 
             continue;
         }
 
         let mut iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
-        status = CcRosFlushVacb(current, &mut iosb);
+        status = CcRosFlushVacb(current, &mut iosb); // nolint: irql-balance (the lock is held only on the path that ended in `continue`)
 
         ((*(*shared_cache_map).Callbacks).ReleaseFromLazyWrite.unwrap())((*shared_cache_map).LazyWriteContext);
 
@@ -523,7 +519,7 @@ pub unsafe extern "C" fn CcRosFlushDirtyPages(
 
         (*shared_cache_map).OpenCount -= 1;
         if (*shared_cache_map).OpenCount == 0 {
-            CcRosDeleteFileCache((*shared_cache_map).FileObject, shared_cache_map, core::ptr::addr_of_mut!(old_irql));
+            CcRosDeleteFileCache((*shared_cache_map).FileObject, shared_cache_map, core::ptr::addr_of_mut!(old_irql)); // nolint: irql-balance (it drops the lock before it writes)
         }
 
         if status >= 0 || status == 0xC0000011u32 as i32 || status == 0xC00000A2u32 as i32 {
@@ -1125,6 +1121,8 @@ pub unsafe extern "system" fn CcFlushCache(
         (*io_status).Information = 0;
     }
 
+    // Order: the file's lock first, then FlushCacheLock. A caller that shares the file with others holds
+    // the file's lock already; CcRosFlushVacb and MmFlushSegment only take it once more.
     KeAcquireGuardedMutex(core::ptr::addr_of_mut!((*shared_cache_map).FlushCacheLock));
 
     while flush_start < flush_end {
@@ -1224,7 +1222,7 @@ pub unsafe extern "C" fn CcRosReleaseFileCache(file_object: PFILE_OBJECT) -> NTS
 
             (*shared_cache_map).OpenCount -= 1;
             if (*shared_cache_map).OpenCount == 0 {
-                CcRosDeleteFileCache(file_object, shared_cache_map, core::ptr::addr_of_mut!(old_irql));
+                CcRosDeleteFileCache(file_object, shared_cache_map, core::ptr::addr_of_mut!(old_irql)); // nolint: irql-balance (it drops the lock before it writes)
             }
         }
     }
@@ -1421,7 +1419,7 @@ pub unsafe extern "system" fn CcInitView() {
         None,
         None,
         0,
-        core::mem::size_of::<_INTERNAL_BCB>(),
+        core::mem::size_of::<crate::pin::CacheBcb>(),
         TAG_BCB,
         20
     );

@@ -1045,6 +1045,7 @@ members = [
     "ntkrnl-sys",
     "ntdll-sys",
     "seh-lock",
+    "svchost-rpc",
     "ntdll-rust",
     "smss-csrss-rust",
     "ntoskrnl-cargo",
@@ -1177,6 +1178,7 @@ members = [
     # builds and no boot can regress. Membership only puts it in every lane's `cargo check`,
     # which is what stops the rot.
     "recyclebin-rust",
+    "setup-cab",
     "setuplib-rust",
     # wowx64.dll, the OS side of BTCpu64 (x86-64 guests on arm64). The link cell
     # builds on arm64 only; the body crate checks everywhere (its host half is

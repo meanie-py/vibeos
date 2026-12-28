@@ -880,8 +880,6 @@ pub const TAG_KDBG: ULONG = u32::from_le_bytes(*b"KDBG");  // 'GBDK' = 0x4742444
 // FSCTL constants (from iotypes.h / devioctl.h)
 // ============================================================================
 
-pub const FSCTL_MUP_REGISTER_PROVIDER: ULONG = 0x00390014;
-
 // Oplock-related FSCTLs — computed via CTL_CODE(FILE_DEVICE_FILE_SYSTEM, N, METHOD_BUFFERED, FILE_ANY_ACCESS)
 pub const FSCTL_REQUEST_OPLOCK_LEVEL_1: ULONG = 0x00090000;
 pub const FSCTL_REQUEST_OPLOCK_LEVEL_2: ULONG = 0x00090004;

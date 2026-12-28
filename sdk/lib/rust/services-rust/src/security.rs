@@ -41,6 +41,26 @@ static mut pDefaultSD: PSECURITY_DESCRIPTOR = null_mut();
 #[no_mangle]
 pub static mut pPipeSD: PSECURITY_DESCRIPTOR = null_mut();
 
+/// Who may do what with the service manager itself, as on Windows 11: anyone logged on may connect, a user at
+/// the machine or a service may also look, and an administrator may do everything.
+const MANAGER_SDDL: &[u16] = crate::wstr!(
+    "O:SYG:SYD:(A;;CC;;;AU)(A;;CCLCRPRC;;;IU)(A;;CCLCRPRC;;;SU)(A;;CCLCRPWPRC;;;SY)(A;;KA;;;BA)(A;;CC;;;S-1-15-2-1)"
+);
+pub static mut pManagerSD: PSECURITY_DESCRIPTOR = null_mut();
+
+/// For the call that only the system itself makes: CR is SERVICE_USER_DEFINED_CONTROL.
+const SYSTEM_SDDL: &[u16] = crate::wstr!("O:SYG:SYD:(A;;CR;;;SY)");
+pub static mut pSystemSD: PSECURITY_DESCRIPTOR = null_mut();
+
+extern "system" {
+    fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        text: *const u16,
+        revision: DWORD,
+        descriptor: *mut PSECURITY_DESCRIPTOR,
+        size: *mut DWORD,
+    ) -> BOOL;
+}
+
 unsafe fn ScmFreeSids() {
     if !pNullSid.is_null() {
         RtlFreeHeap(RtlGetProcessHeap(), 0, pNullSid);
@@ -330,12 +350,28 @@ pub unsafe extern "C" fn ScmInitializeSecurity() -> DWORD {
     if dwError != ERROR_SUCCESS {
         return dwError;
     }
+    for (text, descriptor) in [
+        (MANAGER_SDDL, &raw mut pManagerSD),
+        (SYSTEM_SDDL, &raw mut pSystemSD),
+    ] {
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            text.as_ptr(),
+            1,
+            descriptor,
+            null_mut(),
+        ) == 0
+        {
+            return GetLastError();
+        }
+    }
 
     ERROR_SUCCESS
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn ScmShutdownSecurity() {
+    LocalFree(pManagerSD as _);
+    pManagerSD = null_mut();
     ScmFreePipeSD();
     ScmFreeDefaultSD();
     ScmFreeAcls();

@@ -11,7 +11,7 @@ acpi-rust 283
 acppage-rust 146
 activeds-rust 68
 actxprxy-rust 32
-advapi32-rust 701
+advapi32-rust 700
 advapi32_vista-rust 1
 advpack-rust 95
 afd-rust 112
@@ -50,7 +50,7 @@ bmfd-rust 39
 bootfb-rust 3
 bootok-rust 1
 bootvid-rust 51
-browser-rust 21
+browser-rust 20
 browseui-rust 2925
 bthci-rust 2
 bthprops-rust 7
@@ -63,7 +63,7 @@ cacls-rust 14
 calc-rust 169
 cardlib-rust 96
 cards-rust 8
-cc-rust 119
+cc-rust 122
 cdfs-rust 396
 cdfslib-rust 1
 cdrom-rust 385
@@ -96,7 +96,7 @@ compress 9
 compstui-rust 22
 concfg-rust 31
 condrv-rust 6
-config-rust 336
+config-rust 335
 conime-rust 82
 console-rust 44
 control-rust 8
@@ -505,7 +505,7 @@ pl011-rust 9
 pnpmgr-rust 278
 po-rust 72
 portcls-difftest 9
-portcls-rust 2671
+portcls-rust 2670
 powercfg-rust 49
 powrprof-rust 58
 prefix 4
@@ -598,7 +598,7 @@ sendmail-rust 74
 sensapi-rust 5
 serial-rust 59
 serialui-rust 9
-services-rust 187
+services-rust 178
 servman-rust 116
 setjmp-rt 3
 setup-rust 2
@@ -630,7 +630,7 @@ sndvol32-rust 69
 snmpapi-rust 27
 sol-rust 67
 sort-rust 3
-spapisup-rust 39
+spapisup-rust 38
 spider-rust 18
 splaytree 45
 spoolss-rust 90
@@ -652,6 +652,7 @@ strsafe-difftest 10
 strsafe-rust 92
 subst-rust 6
 svcctl-stub 6
+svchost-rpc 6
 svchost-rust 47
 swenum-rust 9
 sxs-rust 61

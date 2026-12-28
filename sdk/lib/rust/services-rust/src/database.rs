@@ -152,7 +152,10 @@ extern "system" {
 }
 
 // ---- file-scope globals (database.c) ----
-const EMPTY_LIST_ENTRY: LIST_ENTRY = LIST_ENTRY { Flink: core::ptr::null_mut(), Blink: core::ptr::null_mut() };
+const EMPTY_LIST_ENTRY: LIST_ENTRY = LIST_ENTRY {
+    Flink: core::ptr::null_mut(),
+    Blink: core::ptr::null_mut(),
+};
 // ImageListHead/ServiceListHead are read by rpcserver.c (still C) via the
 // `extern LIST_ENTRY` decls in services.h → must export the C symbol.
 #[no_mangle]
@@ -163,11 +166,8 @@ static mut DatabaseLock: RTL_RESOURCE = unsafe { core::mem::zeroed() };
 static mut ResumeCount: DWORD = 1;
 static mut NoInteractiveServices: DWORD = 0;
 static mut ServiceTag: DWORD = 0;
-/// One control-pipe conversation at a time.
 static mut ControlServiceCriticalSection: CRITICAL_SECTION = unsafe { core::mem::zeroed() };
 static mut PipeTimeout: DWORD = 30000;
-/// Guards the links of ServiceListHead for ScmGetServiceFromStatusHandle. Innermost lock, held for the list only.
-static mut StatusHandleLock: CRITICAL_SECTION = unsafe { core::mem::zeroed() };
 
 // Interlocked intrinsics (return the NEW value) over a *mut LONG field.
 #[inline]
@@ -862,6 +862,26 @@ pub unsafe extern "C" fn ScmGetServiceEntryByName(lpServiceName: LPCWSTR) -> PSE
 
     core::ptr::null_mut()
 }
+/// The service that a status handle stands for, if there is one. With `process`, only if it runs in that process.
+pub unsafe fn service_of_status_handle(handle: usize, process: Option<DWORD>) -> Option<PSERVICE> {
+    with_database_exclusive(|| {
+        let head = core::ptr::addr_of_mut!(ServiceListHead);
+        let mut entry = (*head).Flink;
+        while entry != head {
+            let service =
+                (entry as usize - core::mem::offset_of!(SERVICE, ServiceListEntry)) as PSERVICE;
+            if ScmStatusHandle(&*service) as usize == handle {
+                let image = (*service).lpImage;
+                let runs_there =
+                    process.is_none_or(|id| !image.is_null() && (*image).dwProcessId == id);
+                return runs_there.then_some(service);
+            }
+            entry = (*entry).Flink;
+        }
+        None
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ScmGetServiceEntryByDisplayName(lpDisplayName: LPCWSTR) -> PSERVICE {
     let mut ServiceEntry: PLIST_ENTRY;
@@ -905,22 +925,6 @@ pub unsafe extern "C" fn ScmGetServiceEntryByResumeCount(dwResumeCount: DWORD) -
 /// record's address: a pointer-sized integer has 32 bits in an RPC call, also between 64-bit programs.
 pub fn ScmStatusHandle(service: &SERVICE) -> SERVICE_STATUS_HANDLE {
     service.dwResumeCount as usize as SERVICE_STATUS_HANDLE
-}
-
-/// The record behind a status handle, or null. Doesn't take the database lock: a service reports
-/// its status while the thread that starts it holds that.
-pub unsafe fn ScmGetServiceFromStatusHandle(hServiceStatus: usize) -> PSERVICE {
-    with_critical_section(core::ptr::addr_of_mut!(StatusHandleLock), || {
-        let mut ServiceEntry = ServiceListHead.Flink;
-        while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-            let Service = ServiceEntry.byte_sub(core::mem::offset_of!(SERVICE, ServiceListEntry)) as PSERVICE;
-            if (*Service).dwResumeCount as usize == hServiceStatus {
-                return Service;
-            }
-            ServiceEntry = (*ServiceEntry).Flink;
-        }
-        core::ptr::null_mut()
-    })
 }
 
 #[no_mangle]
@@ -968,12 +972,10 @@ pub unsafe extern "C" fn ScmCreateNewServiceRecord(
     (*lpService).dwResumeCount = ResumeCount;
     ResumeCount += 1;
 
-    with_critical_section(core::ptr::addr_of_mut!(StatusHandleLock), || {
-        InsertTailList(
-            core::ptr::addr_of_mut!(ServiceListHead),
-            core::ptr::addr_of_mut!((*lpService).ServiceListEntry),
-        );
-    });
+    InsertTailList(
+        core::ptr::addr_of_mut!(ServiceListHead),
+        core::ptr::addr_of_mut!((*lpService).ServiceListEntry),
+    );
 
     (*lpService).Status.dwServiceType = dwServiceType;
     (*lpService).Status.dwCurrentState = SERVICE_STOPPED;
@@ -1022,9 +1024,7 @@ pub unsafe extern "C" fn ScmDeleteServiceRecord(lpService: PSERVICE) {
     }
 
     /* Remove the Service from the List */
-    with_critical_section(core::ptr::addr_of_mut!(StatusHandleLock), || {
-        RemoveEntryList(core::ptr::addr_of_mut!((*lpService).ServiceListEntry));
-    });
+    RemoveEntryList(core::ptr::addr_of_mut!((*lpService).ServiceListEntry));
 
     /* Delete the service record */
     HeapFree(GetProcessHeap(), 0, lpService as LPVOID);
@@ -1228,23 +1228,24 @@ unsafe fn CreateServiceListEntry(
             ScmGenerateServiceTag(lpService);
         }
 
-        if (*lpService).Status.dwServiceType & SERVICE_WIN32 != 0 {
-            dwError = ScmReadSecurityDescriptor(
-                hServiceKey,
-                core::ptr::addr_of_mut!((*lpService).pSecurityDescriptor),
-            );
+        // Drivers have a descriptor too: opening any service is checked against it.
+        dwError = ScmReadSecurityDescriptor(
+            hServiceKey,
+            core::ptr::addr_of_mut!((*lpService).pSecurityDescriptor),
+        );
+        if dwError != ERROR_SUCCESS {
+            break 'done;
+        }
+
+        if (*lpService).pSecurityDescriptor.is_null() {
+            dwError = ScmCreateDefaultServiceSD(core::ptr::addr_of_mut!(
+                (*lpService).pSecurityDescriptor
+            ));
             if dwError != ERROR_SUCCESS {
                 break 'done;
             }
 
-            if (*lpService).pSecurityDescriptor.is_null() {
-                dwError = ScmCreateDefaultServiceSD(core::ptr::addr_of_mut!(
-                    (*lpService).pSecurityDescriptor
-                ));
-                if dwError != ERROR_SUCCESS {
-                    break 'done;
-                }
-
+            if (*lpService).Status.dwServiceType & SERVICE_WIN32 != 0 {
                 dwError = ScmWriteSecurityDescriptor(
                     hServiceKey,
                     (*lpService).pSecurityDescriptor,
@@ -1295,9 +1296,7 @@ pub unsafe extern "C" fn ScmDeleteMarkedServices() {
                 dwError = ScmDeleteRegKey(hServicesKey, (*CurrentService).lpServiceName);
                 RegCloseKey(hServicesKey);
                 if dwError == ERROR_SUCCESS {
-                    with_critical_section(core::ptr::addr_of_mut!(StatusHandleLock), || {
-                        RemoveEntryList(core::ptr::addr_of_mut!((*CurrentService).ServiceListEntry));
-                    });
+                    RemoveEntryList(core::ptr::addr_of_mut!((*CurrentService).ServiceListEntry));
                     HeapFree(GetProcessHeap(), 0, CurrentService as *mut _);
                 }
             }
@@ -1370,7 +1369,6 @@ pub unsafe extern "C" fn ScmCreateServiceDatabase() -> DWORD {
     InitializeListHead(core::ptr::addr_of_mut!(ServiceListHead));
 
     RtlInitializeResource(core::ptr::addr_of_mut!(DatabaseLock));
-    InitializeCriticalSection(core::ptr::addr_of_mut!(StatusHandleLock));
 
     let szServices: [u16; 38] = [
         0x53, 0x79, 0x73, 0x74, 0x65, 0x6D, 0x5C, 0x43, 0x75, 0x72, 0x72, 0x65,
@@ -1549,6 +1547,9 @@ pub unsafe extern "C" fn ScmSendControlPacket(
     dwControlPacketSize: DWORD,
     pControlPacket: PVOID,
 ) -> DWORD {
+    if dwControlPacketSize > crate::types::MAX_CONTROL_PACKET {
+        return ERROR_INVALID_PARAMETER;
+    }
 
     let mut dwError: DWORD = ERROR_SUCCESS;
     let mut bResult: BOOL = 0;
@@ -1556,7 +1557,7 @@ pub unsafe extern "C" fn ScmSendControlPacket(
     let mut dwReadCount: DWORD = 0;
     let mut Overlapped: OVERLAPPED = core::mem::zeroed();
 
-    with_critical_section(core::ptr::addr_of_mut!(ControlServiceCriticalSection), || {
+    with_control_lock(|| {
 
         bResult = TransactNamedPipe(
             hControlPipe,
@@ -2150,7 +2151,7 @@ pub unsafe extern "C" fn ScmStartService(
     let mut dwError: DWORD = ERROR_SUCCESS;
     let mut Lock: SC_RPC_LOCK = core::ptr::null_mut();
 
-    with_critical_section(core::ptr::addr_of_mut!(ControlServiceCriticalSection), || {
+    with_control_lock(|| {
 
         'done: {
             if ScmInitialize == 0 {
@@ -2232,7 +2233,7 @@ pub unsafe extern "C" fn ScmAutoStartServices() {
 
     DbgPrint(b"[SERVICES] ScmAutoStartServices entered, SafeBoot=%lu\n\0".as_ptr() as *const i8, SafeBootEnabled);
 
-    with_critical_section(core::ptr::addr_of_mut!(ControlServiceCriticalSection), || {
+    with_control_lock(|| {
 
         let to_wstr = |dst: &mut [u16], s: &str| {
             let mut idx = 0;
@@ -2477,9 +2478,17 @@ pub unsafe fn with_database_shared<R>(body: impl FnOnce() -> R) -> R {
     )
 }
 
-/// `lock` around `body`.
-unsafe fn with_critical_section<R>(lock: *mut CRITICAL_SECTION, body: impl FnOnce() -> R) -> R {
-    seh_lock::locked(|| EnterCriticalSection(lock as _), || LeaveCriticalSection(lock as _), body)
+/// ControlServiceCriticalSection around `body`: one control-pipe conversation at a time.
+unsafe fn with_control_lock<R>(body: impl FnOnce() -> R) -> R {
+    seh_lock::locked(
+        || {
+            EnterCriticalSection(core::ptr::addr_of_mut!(ControlServiceCriticalSection) as _);
+        },
+        || {
+            LeaveCriticalSection(core::ptr::addr_of_mut!(ControlServiceCriticalSection) as _);
+        },
+        body,
+    )
 }
 #[no_mangle]
 pub unsafe extern "C" fn ScmInitNamedPipeCriticalSection() {

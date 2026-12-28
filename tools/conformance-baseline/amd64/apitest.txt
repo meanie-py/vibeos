@@ -59,8 +59,7 @@ advapi32_apitest.exe ServiceArgs OK pass=817 fail=0 skip=0 exit=0
 advapi32_apitest.exe ServiceEnv OK pass=17 fail=0 skip=0 exit=0
 advapi32_apitest.exe ServiceNetwork FAIL-EXIT pass=20 fail=4 skip=0 exit=4
     assert svchlp.c:259
-advapi32_apitest.exe StringSecurityDescriptor FAIL-EXIT pass=14 fail=1 skip=0 exit=1
-    assert StringSecurityDescriptor.c:71
+advapi32_apitest.exe StringSecurityDescriptor OK pass=209 fail=0 skip=0 exit=0
 advapi32_apitest.exe eventlog_supp FAIL-EXIT pass=0 fail=1 skip=0 exit=1
     assert eventlog.c:52
 advpack_apitest.exe <single> FAIL-EXIT pass=582 fail=28 skip=0 exit=28
@@ -704,6 +703,7 @@ iphlpapi_apitest.exe icmp FAIL-EXIT pass=7 fail=2 skip=1 exit=2
     assert icmp.c:76
     assert icmp.c:78
 kernel32_apitest.exe ActCtxWithXmlNamespaces OK pass=3 fail=0 skip=0 exit=0
+kernel32_apitest.exe BoolResults OK pass=44 fail=0 skip=0 exit=0
 kernel32_apitest.exe ConsoleCP OK pass=860 fail=0 skip=3 exit=0
 kernel32_apitest.exe CreateProcess OK pass=2 fail=0 skip=0 exit=0
 kernel32_apitest.exe DefaultActCtx FAIL-EXIT pass=4 fail=4 skip=4 exit=4
@@ -930,17 +930,11 @@ npfs_apitest.exe <single> FAIL-EXIT pass=21 fail=19 skip=0 exit=19
     assert GetConnectionAttributes.c:197
     assert GetConnectionAttributes.c:215
     assert GetConnectionAttributes.c:235
-ntdll_apitest.exe DllLoadNotification FAIL-EXIT pass=7 fail=5 skip=0 exit=5
-    assert DllLoadNotification.c:201
-    assert DllLoadNotification.c:204
-    assert DllLoadNotification.c:211
-    assert DllLoadNotification.c:213
-    assert DllLoadNotification.c:223
+ntdll_apitest.exe DllLoadNotification OK pass=27 fail=0 skip=0 exit=0
 ntdll_apitest.exe LdrEnumResources NO-END pass=0 fail=0 skip=0 exit=-1073741819
 ntdll_apitest.exe LdrFindResource_U OK pass=1 fail=0 skip=0 exit=0
 ntdll_apitest.exe LdrLoadDll NO-END pass=0 fail=0 skip=0 exit=-1073741819
-ntdll_apitest.exe NtAcceptConnectPort FAIL-EXIT pass=38 fail=1 skip=0 exit=1
-    assert NtAcceptConnectPort.c:113
+ntdll_apitest.exe NtAcceptConnectPort OK pass=39 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtAccessCheck OK pass=2 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtAccessCheckByType OK pass=66 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtAccessCheckByTypeResultList OK pass=66 fail=0 skip=0 exit=0
@@ -1020,8 +1014,7 @@ ntdll_apitest.exe NtQueryInformationToken FAIL-EXIT pass=46 fail=2 skip=0 exit=2
 ntdll_apitest.exe NtQueryKey OK pass=99 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQueryObject OK pass=14 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQueryOpenSubKeys OK pass=8 fail=0 skip=0 exit=0
-ntdll_apitest.exe NtQuerySection FAIL-EXIT pass=45 fail=1 skip=0 exit=1
-    assert NtQuerySection.c:107
+ntdll_apitest.exe NtQuerySection OK pass=46 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQuerySystemEnvironmentValue OK pass=30 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQuerySystemInformation OK pass=23 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQueryValueKey OK pass=18 fail=0 skip=0 exit=0
@@ -1070,15 +1063,7 @@ ntdll_apitest.exe NtStartProfile FAIL-EXIT pass=5 fail=4 skip=0 exit=4
 ntdll_apitest.exe NtSystemInformation FAIL-EXIT pass=97 fail=2 skip=0 exit=2
     assert SystemInfo.c:228
     assert SystemInfo.c:244
-ntdll_apitest.exe NtUnloadDriver FAIL-EXIT pass=5 fail=8 skip=0 exit=8
-    assert NtUnloadDriver.c:54
-    assert NtUnloadDriver.c:60
-    assert NtUnloadDriver.c:66
-    assert NtUnloadDriver.c:72
-    assert NtUnloadDriver.c:78
-    assert NtUnloadDriver.c:84
-    assert NtUnloadDriver.c:91
-    assert NtUnloadDriver.c:98
+ntdll_apitest.exe NtUnloadDriver OK pass=13 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtWriteFile FAIL-EXIT pass=3 fail=21 skip=0 exit=21
     assert NtWriteFile.c:115
     assert NtWriteFile.c:127
@@ -1125,9 +1110,7 @@ ntdll_apitest.exe RtlDoesFileExists OK pass=184 fail=0 skip=3 exit=0
 ntdll_apitest.exe RtlDosApplyFileIsolationRedirection_Ustr FAIL-EXIT pass=1 fail=8 skip=0 exit=8
 ntdll_apitest.exe RtlDosPathNameToNtPathName_U OK pass=555 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlDosSearchPath_U NO-END pass=0 fail=0 skip=0 exit=-1073741819
-ntdll_apitest.exe RtlDosSearchPath_Ustr FAIL-EXIT pass=354 fail=2 skip=0 exit=2
-    assert RtlDosSearchPath_Ustr.c:84
-    assert RtlDosSearchPath_Ustr.c:94
+ntdll_apitest.exe RtlDosSearchPath_Ustr OK pass=356 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlFirstFreeAce OK pass=32 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlFls NO-END pass=0 fail=0 skip=0 exit=-1073741819
 ntdll_apitest.exe RtlGenerate8dot3Name OK pass=390 fail=0 skip=0 exit=0
@@ -1153,8 +1136,7 @@ ntdll_apitest.exe RtlHandle OK pass=36911 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlImageDirectoryEntryToData OK pass=4 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlImageRvaToVa NO-END pass=0 fail=0 skip=0 exit=-1073741819
 ntdll_apitest.exe RtlInitializeContext NO-END pass=0 fail=0 skip=0 exit=-531475628
-ntdll_apitest.exe RtlInitializeNtUserPfn FAIL-EXIT pass=12 fail=1 skip=0 exit=1
-    assert RtlInitializeNtUserPfn.c:89
+ntdll_apitest.exe RtlInitializeNtUserPfn OK pass=13 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlIntSafe OK pass=188 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlIsNameInExpression OK pass=372 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlIsNameLegalDOS8Dot3 FAIL-EXIT pass=5 fail=1 skip=0 exit=1
@@ -1184,15 +1166,7 @@ ntdll_apitest.exe RtlUpcaseUnicodeStringToCountedOemString FAIL-EXIT pass=4 fail
 ntdll_apitest.exe RtlValidateUnicodeString OK pass=21 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlVirtualUnwind OK pass=55 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlpApplyLengthFunction OK pass=193 fail=0 skip=0 exit=0
-ntdll_apitest.exe RtlpEnsureBufferSize FAIL-EXIT pass=188 fail=8 skip=1 exit=8
-    assert RtlpEnsureBufferSize.c:144
-    assert RtlpEnsureBufferSize.c:148
-    assert RtlpEnsureBufferSize.c:153
-    assert RtlpEnsureBufferSize.c:156
-    assert RtlpEnsureBufferSize.c:157
-    assert RtlpEnsureBufferSize.c:163
-    assert RtlpEnsureBufferSize.c:166
-    assert RtlpEnsureBufferSize.c:167
+ntdll_apitest.exe RtlpEnsureBufferSize OK pass=196 fail=0 skip=1 exit=0
 ntdll_apitest.exe RtlxUnicodeStringToAnsiSize OK pass=8 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlxUnicodeStringToOemSize FAIL-EXIT pass=6 fail=2 skip=0 exit=2
     assert RtlxUnicodeStringToOemSize.c:30

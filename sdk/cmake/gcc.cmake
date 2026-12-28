@@ -805,51 +805,22 @@ function(add_cargo_module _target _crate _output)
     # ABI-identical: `abi-return-struct-as-int` — the only spec field that flips
     # — is read solely by the 32-bit x86 callconv, so it is inert here.
     #
-    # i386 KERNEL kinds stay on the custom json + nightly build-std: they need
-    # `rustc-abi: x86-softfloat`, which has no builtin triple. That cell is retired
-    # by the wow64 lane (the i386 kernel goes away), not fixed here. The user-mode
-    # kinds left it on 2026-10-14 (below).
-    # i386 user-mode cells (win32dll / win32exe) take the BUILTIN i686-pc-windows-gnu
-    # triple on stable, like amd64: their bodies already build there, and a cell on the
-    # kernel json links a SECOND `core` (its own build-std one beside the body's
-    # precompiled one): 70-78 KB per module that panics. reactos-link stubs rsbegin.o's
+    # i386 is user mode only, on the builtin triple as well. reactos-link stubs rsbegin.o's
     # EH-frame registration and clears the triple's --large-address-aware.
-    # A kernel-kind cell with no i686-kernel.json of its own does the same: the drivers
-    # tools/cargo_cell_gen.py generates build their body on the builtin triple, as
-    # cmake's custom command did, and the json would add that second `core`.
-    set(_i386_user FALSE)
-    if(ARCH STREQUAL "i386" AND (_acm_KIND STREQUAL "win32dll" OR _acm_KIND STREQUAL "win32exe"
-                                 OR NOT EXISTS "${_ws}/${_crate}/i686-kernel.json"))
-        set(_i386_user TRUE)
-    endif()
-    if(_i386_user)
+    if(ARCH STREQUAL "i386")
         set(_stem "i686-pc-windows-gnu")
-        set(_rust_target "${_stem}")
-        set(_build_std "")
-    elseif(ARCH STREQUAL "i386")
-        set(_stem "i686-kernel")
-        set(_rust_target "${_ws}/${_crate}/${_stem}.json")
-        set(_build_std -Z build-std=core,alloc,compiler_builtins
-                       -Z build-std-features=compiler-builtins-mem)
     elseif(ARCH STREQUAL "amd64")
         set(_stem "x86_64-pc-windows-gnu")
-        set(_rust_target "${_stem}")
-        set(_build_std "")
     elseif(ARCH STREQUAL "arm64")
         set(_stem "aarch64-pc-windows-gnullvm")
-        set(_rust_target "${_stem}")
-        set(_build_std "")
     else()
         message(FATAL_ERROR "add_cargo_module: unsupported ARCH ${ARCH}")
     endif()
 
-    if(NOT ARCH STREQUAL "i386" OR _i386_user)
-        # The precompiled `core` calls memcmp (core::slice::cmp) — `-Z build-std`
-        # used to supply it via `compiler-builtins-mem`. reactos-link links
-        # sdk/lib/crt/libmemcmp.a as a link-group FALLBACK on the builtin targets,
-        # so every cell needs it BUILT first (it panics loudly if it's missing).
-        list(APPEND _acm_EXTRA_DEPENDS memcmp)
-    endif()
+    # The precompiled `core` calls memcmp (core::slice::cmp). reactos-link links
+    # sdk/lib/crt/libmemcmp.a as a link-group FALLBACK, so every cell needs it BUILT
+    # first (it panics loudly if it's missing).
+    list(APPEND _acm_EXTRA_DEPENDS memcmp)
 
     # Determinism rung 1 (Rust paths): handled by the CANONICAL BUILD PATH now —
     # every worktree builds bind-mounted at /tmp/vibeos (tools/canon-run.sh), so
@@ -1011,7 +982,7 @@ function(add_cargo_module _target _crate _output)
     # after every kernel edit. Keep graph/config changes explicit.
     reactos_rust_workspace_inputs(_ws_inputs "${_ws}" Cargo.toml Cargo.lock)
     list(APPEND _srcs ${_ws_inputs}
-        "${_ws}/.cargo/config.toml" "${REACTOS_SOURCE_DIR}/rust-toolchain.toml")
+        "${_ws}/.cargo/config.toml" ${RUST_TOOLCHAIN_INPUTS})
 
     # Kind-specific post-link (cmake passes these as the target's POST_BUILD).
     set(_postlink)
@@ -1218,8 +1189,7 @@ function(add_cargo_module _target _crate _output)
         COMMAND ${CMAKE_COMMAND} -E env ${_toolchain_env} ${_cargo_env}
             ${_cell_cache} ${VIBEOS_EDGE_LAUNCHER}
             "${REACTOS_SOURCE_DIR}/tools/build-infra" small-workspace -- cargo build --release
-                --target ${_rust_target}
-                ${_build_std}
+                --target ${_stem}
                 -p ${_crate} ${_bin_args}
                 --manifest-path ${_ws}/Cargo.toml
         ${_per_out}
@@ -1479,7 +1449,7 @@ function(add_rust_object OUT_VAR SRC)
         OUTPUT ${_obj}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/rust-objects
         COMMAND rustc ${SPEC_STUBS_RUSTC_FLAGS} ${SRC} -o ${_obj}
-        DEPENDS ${SRC}
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${SRC}
         WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
         COMMENT "Compiling ${_name}"
         VERBATIM)
@@ -1565,7 +1535,7 @@ function(spec2def _dllname _spec_file)
         add_custom_command(
             OUTPUT ${_stubs_obj}
             COMMAND rustc ${SPEC_STUBS_RUSTC_FLAGS} ${_stubs_src} -o ${_stubs_obj}
-            DEPENDS ${_stubs_src}
+            DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${_stubs_src}
             WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
             COMMENT "Compiling ${_file}_stubs.rs"
             VERBATIM)

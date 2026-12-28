@@ -143,16 +143,19 @@ fn slot<'a>(n: Node<'_>, s: &'a str) -> Option<&'a str> {
 
 // Recognize the explicit transfer into a local guard. Do not give credit
 // for unrelated adopt methods, a conditional call or a different argument.
+// In a closure, only a slot of its own counts: nothing else can have filled it.
 fn adopted<'a>(
     n: Node<'_>,
     body: Node<'_>,
     s: &'a str,
     bindings: &HashSet<&str>,
 ) -> Option<&'a str> {
-    if n.kind() != "call_expression"
-        || n.parent()?.kind() != "let_declaration"
-        || n.parent()?.parent()? != body
-    {
+    if n.kind() != "call_expression" || n.parent()?.kind() != "let_declaration" {
+        return None;
+    }
+    let block = n.parent()?.parent()?;
+    let closure = block.kind() == "block" && block.parent()?.kind() == "closure_expression";
+    if block != body && !closure {
         return None;
     }
     let f = n.child_by_field_name("function")?;
@@ -166,7 +169,21 @@ fn adopted<'a>(
     let [arg] = arguments.as_slice() else {
         return None;
     };
-    (arg.kind() == "identifier").then(|| text(*arg, s))
+    if arg.kind() != "identifier" || (block != body && !declares(block, text(*arg, s), s)) {
+        return None;
+    }
+    Some(text(*arg, s))
+}
+
+/// Does `block` itself declare the variable `name`?
+fn declares(block: Node<'_>, name: &str, s: &str) -> bool {
+    let mut cursor = block.walk();
+    let declared = block
+        .named_children(&mut cursor)
+        .filter(|x| x.kind() == "let_declaration")
+        .filter_map(|x| x.child_by_field_name("pattern"))
+        .any(|pattern| pattern.kind() == "identifier" && text(pattern, s) == name);
+    declared
 }
 
 fn arg_ids_from(a: &[Node<'_>], s: &str, idx: usize) -> HashSet<String> {
@@ -622,6 +639,36 @@ mod tests {
         let found = scan_file(&src).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].0, 6);
+    }
+
+    #[test]
+    fn a_closure_adopts_only_a_slot_of_its_own() {
+        let source = |outside: &str, inside: &str, approved: &str| {
+            f(&format!(
+                r#"
+            const REFS: kernel_safety::ObjectReferences = bindings();
+            unsafe fn driver() {{
+                {outside}
+                let status = with_key(|key| {{
+                    {inside}
+                    let status = ObReferenceObjectByName(a,b,c,d,e,f,g,(&raw mut raw).cast());
+                    if status < 0 {{ return status; }}
+                    {approved} let Some(guard) = REFS.adopt(raw) else {{ return -1; }};
+                    if early {{ return -2; }}
+                    0
+                }});
+                ObDereferenceObject(other);
+            }}"#
+            ))
+        };
+        let slot = "let mut raw = null_mut();";
+        assert!(scan_file(&source("", slot, "")).unwrap().is_empty());
+        assert!(!scan_file(&source(slot, "", "")).unwrap().is_empty());
+        let conditional = source("", slot, "if approved { REFS.adopt(raw); }");
+        let conditional = f(&conditional
+            .text
+            .replace("let Some(guard) = REFS.adopt(raw) else { return -1; };", ""));
+        assert!(!scan_file(&conditional).unwrap().is_empty());
     }
 
     #[test]

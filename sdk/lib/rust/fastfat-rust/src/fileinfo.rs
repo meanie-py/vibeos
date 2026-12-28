@@ -2440,6 +2440,18 @@ pub unsafe extern "system" fn FatSetRenameInfo(
         FatUnpinBcb(IrpContext, core::ptr::addr_of_mut!((*p_dot_dot_bcb)) as *mut *mut core::ffi::c_void);
         if !(*p_directory_file_object).is_null() {
             DebugTrace!(0, Dbg, b"Uninitialize our parent Stream Cache Map\n\0".as_ptr() as *const i8, 0);
+                if abnormal {
+                    // The directory's Bcbs may still be repinned, and they need its cache map. As
+                    // FatCommonCreate does it: we fail already, so no write-through and no raise.
+                    let saved_flags = (*IrpContext).Flags;
+                    SetFlag!(
+                        (*IrpContext).Flags,
+                        crate::types::IRP_CONTEXT_FLAG_DISABLE_RAISE
+                            | crate::types::IRP_CONTEXT_FLAG_DISABLE_WRITE_THROUGH
+                    );
+                    FatUnpinRepinnedBcbs(IrpContext);
+                    (*IrpContext).Flags = saved_flags;
+                }
             CcUninitializeCacheMap(*p_directory_file_object, core::ptr::null_mut(), core::ptr::null_mut());
             ObDereferenceObject(*p_directory_file_object as *mut c_void);
         }

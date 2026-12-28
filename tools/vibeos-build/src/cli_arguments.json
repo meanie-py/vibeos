@@ -1,6 +1,6 @@
 {
   "prog": "vibeos-cli",
-  "help": "usage: vibeos-cli [-h]\n                  {build-bench,checkpoint,artifact-store,host-clock,pi4,pi5,winref,build,check,lint,smoke,gate,land,land-status,farm,stress,farm-report,flake-report,fex-cache,boot,debug,gdb,install-smoke,conformance,rr,kill,sym,ps,health,reap,host-status,host-policy,disk-status,check-tooling,difftest,prune,windows-cleanup,retention,repro}\n                  ...\n\nVibeOS build/check/smoke/debug control plane\n\npositional arguments:\n  {build-bench,checkpoint,artifact-store,host-clock,pi4,pi5,winref,build,check,lint,smoke,gate,land,land-status,farm,stress,farm-report,flake-report,fex-cache,boot,debug,gdb,install-smoke,conformance,rr,kill,sym,ps,health,reap,host-status,host-policy,disk-status,check-tooling,difftest,prune,windows-cleanup,retention,repro}\n    build-bench         measure concurrent build and lint resource use\n    checkpoint          durable VM capture and checkpoint retries\n    artifact-store      measure immutable artifact reuse candidates\n    host-clock          measure host clock steps; diagnose WSL time conflicts\n    pi4                 Raspberry Pi 4B bench: lease, doctor, boot this tree\n    pi5                 Raspberry Pi 5 bench: lease, doctor, boot this tree\n    winref              real Windows 11 VM: the conformance oracle\n    build               ninja + binary-lints + build-index + stamp\n    check               source lints (baseline-diff gate)\n    lint                run a native artifact or standalone diagnostic check\n    smoke               staleness-gated boot verdict (front door)\n    gate                parallel pre-land verdict: build+smoke all arches,\n                        auto-retry flakes\n    land                --direct: the integrator's merge+gate+push; plain:\n                        print the merge request to send the integrator\n    land-status         the land lock, the integrator's batch; --tip SHA\n    farm                flake farm: soak boots into a durable corpus\n                        (~/vibeos-flake-farm)\n    stress              reproduce 'host load' as named mechanisms: boot a\n                        matrix of one-knob profiles (slow-cpu, lockstep,\n                        starved-smp, tight-clock) and report failure rate per\n                        profile — not a gate stage\n    farm-report         cluster the farm corpus into failure families\n    flake-report        the FLEET's failures (smoke + conformance, from the\n                        durable ledger and preserved evidence) clustered by\n                        signature and graded FLAKE / DETERMINISTIC / UNGRADED\n                        at the commit they were seen on\n    fex-cache           train the FEX code caches the image ships: smoke ->\n                        extract -> (--build) stage\n    boot                raw fast boot (shares smoke arch-config)\n    debug               run-id scoped debug verbs (wrap shell toolkit)\n    gdb                 debug a windows-host QEMU via gdb (Python engine)\n    install-smoke       install from the bootcd onto a blank disk, then boot\n                        that disk to the desktop (amd64-bios; ~1h under TCG)\n    conformance         NT test-corpus ratchet: build kmtest payload -> boot\n                        -> sweep -> parse -> compare vs baseline (quest M4)\n    rr                  QEMU record/replay: capture one boot, then re-run it\n                        deterministically\n    kill                stop a QEMU SAFELY (uid/pid-scoped; refuses to kill\n                        our own ancestors)\n    sym                 resolve an address to module!symbol+off (USER-MODE\n                        PEs, which the kernel symbol index does not cover)\n    ps                  all running VMs + slots (across worktrees)\n    health              trailing per-arch pass rates from the durable ledger\n                        (rates > point samples)\n    reap                kill orphan QEMUs (owner gone) and any past their\n                        lifetime cap\n    host-status         host CPU broker: who holds the build/boot lease\n                        (across worktrees)\n    host-policy         preview or activate a drained-fleet build trial\n    disk-status         disk headroom, live reservations, and optional\n                        footprint report\n    check-tooling       lint/type/test gate for our own Python tools\n                        (rustconv, cli, tools)\n    difftest            host differential harnesses: shipping Rust vs the\n                        genuine C it replaced\n    prune               reclaim disk: GC idle worktrees' build+target dirs\n                        (dry-run by default)\n    windows-cleanup     clean abandoned Windows QEMU staging\n    retention           configure or run hourly idle-output retention\n    repro               reproducibility gauge: byte-identity + PE-\n                        timestamp/section diff\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "help": "usage: vibeos-cli [-h]\n                  {build-bench,checkpoint,artifact-store,host-clock,pi4,pi5,winref,build,check,lint,smoke,gate,land,land-status,farm,stress,farm-report,flake-report,fex-cache,boot,debug,gdb,install-smoke,conformance,rr,kill,pin,sym,ps,health,reap,host-status,host-policy,disk-status,check-tooling,difftest,prune,windows-cleanup,retention,repro}\n                  ...\n\nVibeOS build/check/smoke/debug control plane\n\npositional arguments:\n  {build-bench,checkpoint,artifact-store,host-clock,pi4,pi5,winref,build,check,lint,smoke,gate,land,land-status,farm,stress,farm-report,flake-report,fex-cache,boot,debug,gdb,install-smoke,conformance,rr,kill,pin,sym,ps,health,reap,host-status,host-policy,disk-status,check-tooling,difftest,prune,windows-cleanup,retention,repro}\n    build-bench         measure concurrent build and lint resource use\n    checkpoint          durable VM capture and checkpoint retries\n    artifact-store      measure immutable artifact reuse candidates\n    host-clock          measure host clock steps; diagnose WSL time conflicts\n    pi4                 Raspberry Pi 4B bench: lease, doctor, boot this tree\n    pi5                 Raspberry Pi 5 bench: lease, doctor, boot this tree\n    winref              real Windows 11 VM: the conformance oracle\n    build               ninja + binary-lints + build-index + stamp\n    check               source lints (baseline-diff gate)\n    lint                run a native artifact or standalone diagnostic check\n    smoke               staleness-gated boot verdict (front door)\n    gate                parallel pre-land verdict: build+smoke all arches,\n                        auto-retry flakes\n    land                --direct: the integrator's merge+gate+push; plain:\n                        print the merge request to send the integrator\n    land-status         the land lock, the integrator's batch; --tip SHA\n    farm                flake farm: soak boots into a durable corpus\n                        (~/vibeos-flake-farm)\n    stress              reproduce 'host load' as named mechanisms: boot a\n                        matrix of one-knob profiles (slow-cpu, lockstep,\n                        starved-smp, tight-clock) and report failure rate per\n                        profile — not a gate stage\n    farm-report         cluster the farm corpus into failure families\n    flake-report        the FLEET's failures (smoke + conformance, from the\n                        durable ledger and preserved evidence) clustered by\n                        signature and graded FLAKE / DETERMINISTIC / UNGRADED\n                        at the commit they were seen on\n    fex-cache           train the FEX code caches the image ships: smoke ->\n                        extract -> (--build) stage\n    boot                raw fast boot (shares smoke arch-config)\n    debug               run-id scoped debug verbs (wrap shell toolkit)\n    gdb                 debug a windows-host QEMU via gdb (Python engine)\n    install-smoke       install from the bootcd onto a blank disk, then boot\n                        that disk to the desktop (amd64-bios; ~1h under TCG)\n    conformance         NT test-corpus ratchet: build kmtest payload -> boot\n                        -> sweep -> parse -> compare vs baseline (quest M4)\n    rr                  QEMU record/replay: capture one boot, then re-run it\n                        deterministically\n    kill                stop a QEMU SAFELY (uid/pid-scoped; refuses to kill\n                        our own ancestors)\n    pin                 keep a test run and its disk images, and say why\n    sym                 resolve an address to module!symbol+off (USER-MODE\n                        PEs, which the kernel symbol index does not cover)\n    ps                  all running VMs + slots (across worktrees)\n    health              trailing per-arch pass rates from the durable ledger\n                        (rates > point samples)\n    reap                kill orphan QEMUs (owner gone) and any past their\n                        lifetime cap\n    host-status         host CPU broker: who holds the build/boot lease\n                        (across worktrees)\n    host-policy         preview or activate a drained-fleet build trial\n    disk-status         disk headroom, live reservations, and optional\n                        footprint report\n    check-tooling       lint/type/test gate for our own Python tools\n                        (rustconv, cli, tools)\n    difftest            host differential harnesses: shipping Rust vs the\n                        genuine C it replaced\n    prune               reclaim disk: GC idle worktrees' build+target dirs\n                        (dry-run by default)\n    windows-cleanup     clean abandoned Windows QEMU staging\n    retention           configure or run hourly idle-output retention\n    repro               reproducibility gauge: byte-identity + PE-\n                        timestamp/section diff\n\noptions:\n  -h, --help            show this help message and exit\n",
   "defaults": {},
   "actions": [
     {
@@ -6151,6 +6151,66 @@
           ],
           "exclusive": []
         },
+        "pin": {
+          "prog": "vibeos-cli pin",
+          "help": "usage: vibeos-cli pin [-h] [--until DATE] [--remove] [run] [reason]\n\nkeep a test run and its disk images, and say why. Without a pin that says why, a passed\nrun loses its images after a day and a failed one after a week (unless a note names it);\nlogs, screenshots and summary stay longer. Without arguments: the pinned runs.\n\npositional arguments:\n  run           the run: its six random characters, its name or its path\n  reason        who needs the disk, and for what\n\noptions:\n  -h, --help    show this help message and exit\n  --until DATE  the last day it is needed (YYYY-MM-DD); then the pin counts no more\n  --remove      take the pin off\n",
+          "defaults": {
+            "fn": {
+              "callable": "tests.qemu.cli.__main__:_native_only"
+            }
+          },
+          "actions": [
+            {
+              "kind": "_StoreAction",
+              "dest": "run",
+              "options": [],
+              "nargs": "?",
+              "default": null,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "reason",
+              "options": [],
+              "nargs": "?",
+              "default": null,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "until",
+              "options": [
+                "--until"
+              ],
+              "nargs": null,
+              "default": null,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "remove",
+              "options": [
+                "--remove"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            }
+          ],
+          "exclusive": []
+        },
         "kill": {
           "prog": "vibeos-cli kill",
           "help": "usage: vibeos-cli kill [-h] [--build] [--arch ARCH] [--stale] [--overdue] [--all]\n                       [--foreign] [--dry-run]\n                       [pids ...]\n\npositional arguments:\n  pids         qemu pid(s) from `vibeos-cli ps`\n\noptions:\n  -h, --help   show this help message and exit\n  --build      this worktree's builds, not VMs (with --arch: only that one)\n  --arch ARCH  this worktree's VMs of this arch\n  --stale      orphans: owning process is gone\n  --overdue    past the lifetime deadline\n  --all        every running VM (explicit, loud)\n  --foreign    with pids or --arch: also VMs another worktree is running\n  --dry-run    print what would be killed\n",
@@ -6573,7 +6633,7 @@
         },
         "disk-status": {
           "prog": "vibeos-cli disk-status",
-          "help": "usage: vibeos-cli disk-status [-h] [--sizes]\n\noptions:\n  -h, --help  show this help message and exit\n  --sizes     measure this lane's outputs and shared caches\n",
+          "help": "usage: vibeos-cli disk-status [-h] [--sizes] [--map] [--since-hours N]\n\noptions:\n  -h, --help       show this help message and exit\n  --sizes          measure this lane's outputs and shared caches\n  --map            who holds the whole disk, each block counted once (minutes)\n  --since-hours N  with --map: what counts as new (default 24)\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.diskspace:command"
@@ -6592,6 +6652,32 @@
               "required": false,
               "choices": null,
               "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "map",
+              "options": [
+                "--map"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "since_hours",
+              "options": [
+                "--since-hours"
+              ],
+              "nargs": null,
+              "default": 24,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "float"
             }
           ],
           "exclusive": []
@@ -6859,6 +6945,19 @@
               "dest": "share",
               "options": [
                 "--share"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "new",
+              "options": [
+                "--new"
               ],
               "nargs": 0,
               "default": false,

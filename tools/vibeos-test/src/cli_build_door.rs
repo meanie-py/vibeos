@@ -594,6 +594,12 @@ impl Door<'_> {
             "artifact_env": a.get("artifact_env").cloned().unwrap_or(Value::Null),
             "ninja_jobs": jobs, "ninja_timeout": self.ninja_timeout()?, "host_env": environ()});
         let repo = self.repo().to_path_buf();
+        // Everything so far: the wait for the build folder (also in `admission`), the disk hold,
+        // the artifact store. From here each stage counts from the one before.
+        let run = self.bindings.run()?;
+        let mut start = crate::cli_run::Stage::new("start", "ok", "until the build proper began");
+        start.seconds = run.unassigned();
+        run.add(start);
         let result = vibeos_build::cli_build::dispatch(&repo, &json!({"op": "cli_build_locked", "kwargs": kwargs}), self);
         match result {
             Err(e) if a["capture_errors"] == true => Ok(json!({"error": e.message})),
@@ -610,6 +616,9 @@ impl Door<'_> {
             "toolchain" => self.canon("toolchain", json!({"repo": repo})),
             "fex_prerequisites" => self.mechanism("fex_prerequisites", json!({})),
             "broker" => Ok(json!(vibeos_build::cargo_orchestrate::ensure_host_jobs(&repo)?)),
+            "staleness" => {
+                self.provenance("check_staleness", json!({"repo": repo, "arch": self.arch, "cfg": self.cfg}))
+            }
             "store_gc" => {
                 let args = self.args.clone();
                 self.mechanism("store_gc", json!({"args": args}))
@@ -674,6 +683,7 @@ impl Door<'_> {
                 if let Some(why) = crate::store_gc::failing(store) {
                     println!("[store-gc] WARNING: {why}");
                 }
+                crate::run_images::after_build(&repo, &std::env::vars().collect());
                 Ok(got.map_or_else(|e| json!({"error": e.message}), |v| json!(v)))
             }
             other => Err(Error::new(format!("unknown build fact {other}"))),
