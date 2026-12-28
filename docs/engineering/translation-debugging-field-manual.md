@@ -1834,10 +1834,12 @@ entry). The shapes below are why it is not the whole answer:
   hand-declared `FDINOTIFICATION` was plain `repr(C)`, but `fdi.h` wraps it in `pshpack4`: on
   64-bit `pv` is at 0x1c, not 0x20, so every C client's `pfdin->pv` read half of `psz3` and half
   of `pv`. i386 was right by accident (pointers are 4 bytes), so it surfaced only on
-  amd64/arm64 (rapps crashed extracting its database). Measure the header with the module's real
-  flags (its line from `compile_commands.json`, `-fsyntax-only`, and a `char
-  (*x)[offsetof(T,f)+1000] = 1;` probe; read the numbers off the diagnostics) and pin with
-  `offset_of!` asserts.
+  amd64/arm64 (rapps crashed extracting its database). The header was wrong as well: Windows packs
+  it on 32-bit only, and `pv` really is at 0x20, so ours was one consistent mistake until a program
+  built with another header met it. Compare with Windows, not only with our headers. Measure the
+  header with the module's real flags (its line from `compile_commands.json`, `-fsyntax-only`,
+  and a `char (*x)[offsetof(T,f)+1000] = 1;` probe; read the numbers off the diagnostics) and pin
+  with `offset_of!` asserts.
 - **A hand copy beside an island is the cheapest audit there is.** Emit `size_of`/`align_of`/
   `offset_of!` asserts comparing each copy with the island's same-named struct and compile all
   three targets. shell32: `SHQUERYRBINFO` and `SHFILEOPSTRUCTW` unpacked where shellapi.h is

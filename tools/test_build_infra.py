@@ -133,7 +133,8 @@ def test_launcher_caches_provisioning_and_preserves_inherited_fds(tmp_path):
     token.write_text("lease survives")
     import os
 
-    env = {**os.environ, "PATH": f"{cargo.parent}:{os.environ['PATH']}"}
+    path = f"{cargo.parent}:{os.environ['PATH']}"
+    env = {**os.environ, "PATH": path, "VIBEOS_IN_HOLD": "1"}
 
     def invoke():
         result = subprocess.run(

@@ -458,8 +458,13 @@ unsafe fn probe_and_capture_unicode_string(
         mode,
     )?;
     let bytes = usize::from(header.Length);
-    if bytes == 0 || bytes % 2 != 0 || header.Length > header.MaximumLength || header.Buffer.is_null() {
+    if bytes == 0 || header.Buffer.is_null() {
         return Err(STATUS_INVALID_PARAMETER);
+    }
+    // As Windows 11 answers for load and unload: half a character, or no room for a
+    // terminator in 16 bits. MaximumLength plays no part there.
+    if bytes % 2 != 0 || header.Length > u16::MAX - 2 {
+        return Err(STATUS_OBJECT_NAME_INVALID);
     }
     probe_user_buffer(header.Buffer.cast(), bytes, 2, mode)?;
     SERVICE_NAMES
@@ -1244,68 +1249,81 @@ unsafe fn IopUnloadDriver(
         Ok(name) => name,
         Err(status) => return status,
     };
+    // A trailing backslash names the same key.
     let service = captured
         .units()
         .rsplit(|&c| c == b'\\' as u16)
-        .next()
+        .find(|part| !part.is_empty())
         .unwrap_or_default();
-    if service.is_empty() {
-        return STATUS_INVALID_PARAMETER;
-    }
-    let object = match PAGED_NAMES.join_name(&[&DRIVER_ROOT_NAME[..DRIVER_ROOT_NAME.len() - 1], service]) {
-        Ok(name) => name,
-        Err(error) => return name_status(error),
-    };
-    let mut raw: PDRIVER_OBJECT = core::ptr::null_mut();
-    let mut object_name = descriptor(object.parts());
-    let status = ObReferenceObjectByName(
-        &mut object_name,
-        0,
-        core::ptr::null_mut(),
-        0,
-        IoDriverObjectType,
-        0,
-        core::ptr::null_mut(),
-        (&raw mut raw).cast(),
-    );
-    if status < 0 {
-        DPRINT1!("Can't locate driver object for %wZ\n", core::ptr::addr_of!(object_name));
-        return status;
-    }
-    drop(object);
-    // One lookup reference covers the checks, worker and teardown.
-    let Some(driver) = DRIVER_REFS.adopt(raw) else {
-        return STATUS_UNSUCCESSFUL;
-    };
-    let DriverObject = driver.as_ptr();
-    if ((*DriverObject).Flags & DRVO_UNLOAD_INVOKED) != 0 {
-        DPRINT1!("Driver deletion pending\n");
-        return STATUS_DELETE_PENDING;
-    }
-
-    // Use the same counted key open and typed query as load. A direct
-    // RTL query interprets the output layout according to the registry
-    // type. Only REG_SZ and REG_EXPAND_SZ here describe image paths.
-    let mut image = Ok(());
+    // The service key comes first, as on Windows: a malformed or unknown name gets the
+    // registry's answer. The C looks for the driver object first.
+    let mut found = None;
     let status = with_service_key(&captured, |key| {
-        let path = with_driver_text(key, &IMAGE_PATH_STR, true, |path| Ok(normalized_image(path, service)));
-        image = match path {
+        if service.is_empty() {
+            return STATUS_ILL_FORMED_SERVICE_ENTRY;
+        }
+        let object = match PAGED_NAMES
+            .join_name(&[&DRIVER_ROOT_NAME[..DRIVER_ROOT_NAME.len() - 1], service])
+        {
+            Ok(name) => name,
+            Err(error) => return name_status(error),
+        };
+        let mut raw: PDRIVER_OBJECT = core::ptr::null_mut();
+        let mut object_name = descriptor(object.parts());
+        let status = ObReferenceObjectByName(
+            &mut object_name,
+            0,
+            core::ptr::null_mut(),
+            0,
+            IoDriverObjectType,
+            0,
+            core::ptr::null_mut(),
+            (&raw mut raw).cast(),
+        );
+        if status < 0 {
+            DPRINT1!(
+                "Can't locate driver object for %wZ\n",
+                core::ptr::addr_of!(object_name)
+            );
+            return status;
+        }
+        // One lookup reference covers the checks, worker and teardown.
+        let Some(driver) = DRIVER_REFS.adopt(raw) else {
+            return STATUS_UNSUCCESSFUL;
+        };
+        if ((*driver.as_ptr()).Flags & DRVO_UNLOAD_INVOKED) != 0 {
+            DPRINT1!("Driver deletion pending\n");
+            return STATUS_DELETE_PENDING;
+        }
+
+        // Use the same counted key open and typed query as load. A direct
+        // RTL query interprets the output layout according to the registry
+        // type. Only REG_SZ and REG_EXPAND_SZ here describe image paths.
+        let image = match with_driver_text(key, &IMAGE_PATH_STR, true, |path| {
+            Ok(normalized_image(path, service))
+        }) {
             Ok(image) => image,
             // No ImagePath value: the default is the service's own name in the drivers folder.
             Err(STATUS_OBJECT_NAME_NOT_FOUND) => normalized_image(&[], service),
-            Err(status) => return status,
+            Err(status) => {
+                DPRINT1!("Reading ImagePath failed (Status %x)\n", status);
+                return status;
+            }
+        };
+        if let Err(status) = image {
+            DPRINT1!("IopNormalizeImagePath() failed (Status %x)\n", status);
+            return status;
         }
-        .map(drop);
+        found = Some(driver);
         STATUS_SUCCESS
     });
     if status < 0 {
-        DPRINT1!("RtlQueryRegistryValues() failed (Status %x)\n", status);
         return status;
     }
-    if let Err(status) = image {
-        DPRINT1!("IopNormalizeImagePath() failed (Status %x)\n", status);
-        return status;
-    }
+    let Some(driver) = found else {
+        return STATUS_UNSUCCESSFUL;
+    };
+    let DriverObject = driver.as_ptr();
     drop(captured);
 
     let mut DeviceObject: *mut DEVICE_OBJECT;

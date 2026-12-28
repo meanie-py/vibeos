@@ -245,7 +245,10 @@ static mut conn_protseq_list: [connection_ops; 4] =
                         ULONG,
                     ) -> RPC_STATUS,
             ),
-            inquire_client_pid: None,
+        inquire_client_pid: Some(
+            rpcrt4_ncalrpc_inquire_client_pid
+                as unsafe extern "C" fn(*mut RpcConnection, *mut ULONG) -> RPC_STATUS,
+        ),
         },
         connection_ops {
             name: b"ncalrpc\0" as *const u8 as *const ::core::ffi::c_char,

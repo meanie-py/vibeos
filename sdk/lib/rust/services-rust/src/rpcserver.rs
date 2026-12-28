@@ -6,12 +6,13 @@
 
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types)]
 
-use winsrv_sys::winsrv::*;
-use winsrv_sys::nt::{STATUS_BUFFER_TOO_SMALL, STATUS_SUCCESS};
-use crate::types::*;
+use crate::database::ScmStatusHandle;
 use crate::svcctl::*;
+use crate::types::*;
 use crate::wstr;
 use core::ffi::c_void;
+use winsrv_sys::nt::{STATUS_BUFFER_TOO_SMALL, STATUS_SUCCESS};
+use winsrv_sys::winsrv::*;
 
 type wchar_t = u16;
 // rpcdce.h
@@ -154,6 +155,10 @@ extern "system" {
         MgrEpv: *mut c_void,
     ) -> RPC_STATUS;
     fn RpcImpersonateClient(BindingHandle: *mut c_void) -> RPC_STATUS;
+    fn I_RpcBindingInqLocalClientPID(
+        BindingHandle: *mut c_void,
+        ProcessId: *mut ULONG,
+    ) -> RPC_STATUS;
     fn RpcRevertToSelf() -> RPC_STATUS;
     fn RpcServerListen(MinimumCallThreads: u32, MaxCalls: u32, DontWait: i32) -> RPC_STATUS;
     fn I_ScSetServiceBitsW(
@@ -456,6 +461,17 @@ unsafe fn client_access(
     } else {
         Err(RtlNtStatusToDosError(status))
     }
+}
+
+/// The service whose status handle the client of the current RPC call gives. As on Windows 11, the handle is
+/// good only in the process that the service runs in.
+unsafe fn client_service(handle: RPC_SERVICE_STATUS_HANDLE) -> Result<PSERVICE, DWORD> {
+    let mut process: ULONG = 0;
+    if I_RpcBindingInqLocalClientPID(core::ptr::null_mut(), &mut process) != RPC_S_OK {
+        return Err(ERROR_ACCESS_DENIED);
+    }
+    crate::database::service_of_status_handle(handle as usize, Some(process))
+        .ok_or(ERROR_INVALID_HANDLE)
 }
 
 /// Gives a new handle the rights asked for, if the descriptor of the service manager or of the service
@@ -1234,7 +1250,7 @@ pub unsafe extern "system" fn RControlService(
             (*(*lpService).lpImage).hControlPipe,
             (*lpService).lpServiceName,
             dwControl,
-            lpService as SERVICE_STATUS_HANDLE,
+            ScmStatusHandle(&*lpService),
         );
 
         RtlCopyMemory(
@@ -1593,7 +1609,7 @@ unsafe fn ScmStopThread_impl(pParam: *mut core::ffi::c_void) -> DWORD {
             (*(*lpService).lpImage).hControlPipe,
             [0u16].as_ptr(),
             SERVICE_CONTROL_STOP,
-            lpService as *mut core::ffi::c_void,
+            ScmStatusHandle(&*lpService),
         );
     }
 
@@ -1659,18 +1675,16 @@ pub unsafe extern "system" fn RSetServiceStatus(
     hServiceStatus: RPC_SERVICE_STATUS_HANDLE,
     lpServiceStatus: LPSERVICE_STATUS,
 ) -> DWORD {
-    let lpService: PSERVICE;
+    let mut lpService: PSERVICE = core::ptr::null_mut();
     let mut dwPreviousState: DWORD = 0;
     let mut dwPreviousType: DWORD = 0;
     let mut lpLogStrings: [LPCWSTR; 2] = [core::ptr::null(); 2];
     let mut szLogBuffer: [WCHAR; 80] = [0; 80];
     let mut uID: UINT = 0;
 
-    if hServiceStatus == 0 {
-        return ERROR_INVALID_HANDLE;
+    if let Err(error) = client_service(hServiceStatus) {
+        return error;
     }
-
-    lpService = hServiceStatus as PSERVICE;
 
     /* Check current state */
     if ScmIsValidServiceState((*lpServiceStatus).dwCurrentState) == 0 {
@@ -1689,18 +1703,21 @@ pub unsafe extern "system" fn RSetServiceStatus(
         return ERROR_INVALID_DATA;
     }
 
-    /* Set the wait hint and check point only if the service is in a pending state,
-       otherwise they should be 0 */
-    if (*lpServiceStatus).dwCurrentState == SERVICE_STOPPED
-        || (*lpServiceStatus).dwCurrentState == SERVICE_PAUSED
-        || (*lpServiceStatus).dwCurrentState == SERVICE_RUNNING
-    {
-        (*lpServiceStatus).dwWaitHint = 0;
-        (*lpServiceStatus).dwCheckPoint = 0;
-    }
-
     /* Lock the service database exclusively */
-    with_database_exclusive(|| {
+    let locked = with_database_exclusive(|| {
+        /* The record is only safe to use while the lock is held; the reference keeps it for the log below */
+        lpService = client_service(hServiceStatus)?;
+        ScmReferenceService(lpService);
+
+        /* Set the wait hint and check point only if the service is in a pending state,
+        otherwise they should be 0 */
+        if (*lpServiceStatus).dwCurrentState == SERVICE_STOPPED
+            || (*lpServiceStatus).dwCurrentState == SERVICE_PAUSED
+            || (*lpServiceStatus).dwCurrentState == SERVICE_RUNNING
+        {
+            (*lpServiceStatus).dwWaitHint = 0;
+            (*lpServiceStatus).dwCheckPoint = 0;
+        }
 
         /* Save the current service state */
         dwPreviousState = (*lpService).Status.dwCurrentState;
@@ -1753,7 +1770,11 @@ pub unsafe extern "system" fn RSetServiceStatus(
         }
 
         /* Unlock the service database */
+        Ok(())
     });
+    if let Err(error) = locked {
+        return error;
+    }
 
     if (*lpServiceStatus).dwCurrentState != dwPreviousState
         && ((*lpServiceStatus).dwCurrentState == SERVICE_RUNNING
@@ -1786,6 +1807,7 @@ pub unsafe extern "system" fn RSetServiceStatus(
             lpLogStrings.as_mut_ptr(),
         );
     }
+    with_database_exclusive(|| ScmDereferenceService(lpService as *mut c_void));
 
     ERROR_SUCCESS
 }
@@ -1800,6 +1822,14 @@ pub unsafe extern "system" fn RNotifyBootConfigStatus(
     _lpMachineName: SVCCTL_HANDLEW,
     BootAcceptable: DWORD,
 ) -> DWORD {
+    if let Err(error) = client_access(
+        crate::security::pManagerSD,
+        SC_MANAGER_MODIFY_BOOT_CONFIG,
+        &raw mut ScmManagerMapping,
+    ) {
+        return error;
+    }
+
     if BootAcceptable != 0 {
         return ScmAcceptBoot();
     }
@@ -1815,8 +1845,6 @@ pub unsafe extern "system" fn RI_ScSetServiceBitsW(
     _bUpdateImmediately: core::ffi::c_int,
     lpString: *mut wchar_t,
 ) -> DWORD {
-    let pService: PSERVICE;
-
     if ScmShutdown != 0 {
         return ERROR_SHUTDOWN_IN_PROGRESS;
     }
@@ -1825,21 +1853,22 @@ pub unsafe extern "system" fn RI_ScSetServiceBitsW(
         return ERROR_INVALID_PARAMETER;
     }
 
-    if hServiceStatus == 0 {
-        return ERROR_INVALID_HANDLE;
-    }
+    with_database_exclusive(|| {
+        let pService = match client_service(hServiceStatus) {
+            Ok(service) => service,
+            Err(error) => return error,
+        };
 
-    pService = hServiceStatus as PSERVICE;
+        if bSetBitsOn != 0 {
+            (*pService).dwServiceBits |= dwServiceBits;
+            g_dwServiceBits |= dwServiceBits;
+        } else {
+            (*pService).dwServiceBits &= !dwServiceBits;
+            g_dwServiceBits &= !dwServiceBits;
+        }
 
-    if bSetBitsOn != 0 {
-        (*pService).dwServiceBits |= dwServiceBits;
-        g_dwServiceBits |= dwServiceBits;
-    } else {
-        (*pService).dwServiceBits &= !dwServiceBits;
-        g_dwServiceBits &= !dwServiceBits;
-    }
-
-    ERROR_SUCCESS
+        ERROR_SUCCESS
+    })
 }
 
 #[no_mangle]
@@ -6166,12 +6195,12 @@ pub unsafe extern "system" fn REnumServicesStatusExW(
     dwError
 }
 #[no_mangle]
-pub unsafe extern "system" fn RSendTSMessage(_BindingHandle: handle_t) -> DWORD {
+pub extern "system" fn RSendTSMessage(_BindingHandle: handle_t) -> DWORD {
     ERROR_CALL_NOT_IMPLEMENTED
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RCreateServiceWOW64A(
+pub extern "system" fn RCreateServiceWOW64A(
     _BindingHandle: handle_t,
     _lpServiceName: LPSTR,
     _lpDisplayName: LPSTR,
@@ -6193,7 +6222,7 @@ pub unsafe extern "system" fn RCreateServiceWOW64A(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RCreateServiceWOW64W(
+pub extern "system" fn RCreateServiceWOW64W(
     _BindingHandle: handle_t,
     _lpServiceName: LPWSTR,
     _lpDisplayName: LPWSTR,
@@ -6254,7 +6283,7 @@ pub unsafe extern "system" fn RI_ScQueryServiceTagInfo(
     ScmGetServiceNameFromTag(*lpInParams, lpOutParams)
 }
 #[no_mangle]
-pub unsafe extern "system" fn RNotifyServiceStatusChange(
+pub extern "system" fn RNotifyServiceStatusChange(
     _hService: SC_RPC_HANDLE,
     _NotifyParams: SC_RPC_NOTIFY_PARAMS,
     _pClientProcessGuid: *mut GUID,
@@ -6266,7 +6295,7 @@ pub unsafe extern "system" fn RNotifyServiceStatusChange(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RGetNotifyResults(
+pub extern "system" fn RGetNotifyResults(
     _hNotify: SC_NOTIFY_RPC_HANDLE,
     _ppNotifyParams: *mut PSC_RPC_NOTIFY_PARAMS_LIST,
 ) -> DWORD {
@@ -6274,7 +6303,7 @@ pub unsafe extern "system" fn RGetNotifyResults(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RCloseNotifyHandle(
+pub extern "system" fn RCloseNotifyHandle(
     _phNotify: LPSC_NOTIFY_RPC_HANDLE,
     _pfApcFired: PBOOL,
 ) -> DWORD {
@@ -6282,7 +6311,7 @@ pub unsafe extern "system" fn RCloseNotifyHandle(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RControlServiceExA(
+pub extern "system" fn RControlServiceExA(
     _hService: SC_RPC_HANDLE,
     _dwControl: DWORD,
     _dwInfoLevel: DWORD,
@@ -6291,7 +6320,7 @@ pub unsafe extern "system" fn RControlServiceExA(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RControlServiceExW(
+pub extern "system" fn RControlServiceExW(
     _hService: SC_RPC_HANDLE,
     _dwControl: DWORD,
     _dwInfoLevel: DWORD,
@@ -6307,16 +6336,43 @@ pub unsafe extern "system" fn RI_ScSendPnPMessage(
     dwEventSize: DWORD,
     pEventData: LPBYTE,
 ) -> DWORD {
+    /* Plug and Play, which runs as LocalSystem, passes on the events of the devices */
+    if let Err(error) = client_access(
+        crate::security::pSystemSD,
+        SERVICE_USER_DEFINED_CONTROL,
+        &raw mut ScmServiceMapping,
+    ) {
+        return error;
+    }
+    /* A reference keeps the record while the event is sent, which happens without the lock */
+    let found = with_database_exclusive(|| {
+        crate::database::service_of_status_handle(hServiceStatus as usize, None).inspect(
+            |&service| {
+                ScmReferenceService(service);
+            },
+        )
+    });
+    let Some(service) = found else {
+        return ERROR_INVALID_HANDLE;
+    };
+    let error = send_device_event(service, dwControl, dwEventType, dwEventSize, pEventData);
+    with_database_exclusive(|| ScmDereferenceService(service as *mut c_void));
+    error
+}
+
+unsafe fn send_device_event(
+    pService: PSERVICE,
+    dwControl: DWORD,
+    dwEventType: DWORD,
+    dwEventSize: DWORD,
+    pEventData: LPBYTE,
+) -> DWORD {
     let ControlPacket: PSCM_CONTROL_PACKET;
     let PacketSize: DWORD;
-    let pService: PSERVICE;
     let mut Ptr: ULONG_PTR;
     let dwControlsAccepted: DWORD;
     let dwCurrentState: DWORD;
     let mut dwError: DWORD = ERROR_SUCCESS;
-
-    /* FIXME: Verify the status handle */
-    pService = hServiceStatus as PSERVICE;
 
     /* Fail, if the service is a driver */
     if (*pService).Status.dwServiceType & SERVICE_DRIVER != 0 {
@@ -6363,11 +6419,23 @@ pub unsafe extern "system" fn RI_ScSendPnPMessage(
         }
     }
 
-    /* Calculate the total size of the control packet:
-     * initial structure, event type and event data */
-    PacketSize = (core::mem::size_of::<SCM_CONTROL_PACKET>() as DWORD)
-        + (core::mem::size_of::<DWORD>() as DWORD)
-        + dwEventSize;
+    /* Calculate the total size of the control packet: initial structure, event type, event data and the
+     * service's name, by which a process with several services finds the one that is meant. */
+    const LIMIT: DWORD = crate::types::MAX_CONTROL_PACKET;
+    if dwEventSize > LIMIT {
+        return ERROR_INVALID_PARAMETER;
+    }
+    let name = (*pService).lpServiceName;
+    let name_size = (wcslen(name) + 1) * core::mem::size_of::<u16>();
+    let name_offset = (core::mem::size_of::<SCM_CONTROL_PACKET>()
+        + core::mem::size_of::<DWORD>()
+        + dwEventSize as usize)
+        .next_multiple_of(core::mem::align_of::<u16>());
+    let packet_size = name_offset + name_size;
+    if packet_size > LIMIT as usize {
+        return ERROR_INVALID_PARAMETER;
+    }
+    PacketSize = packet_size as DWORD;
 
     /* Allocate the control packet */
     ControlPacket =
@@ -6378,6 +6446,13 @@ pub unsafe extern "system" fn RI_ScSendPnPMessage(
 
     (*ControlPacket).dwSize = PacketSize;
     (*ControlPacket).dwControl = dwControl;
+
+    (*ControlPacket).dwServiceNameOffset = name_offset as DWORD;
+    RtlCopyMemory(
+        (ControlPacket as ULONG_PTR + name_offset as ULONG_PTR) as *mut core::ffi::c_void,
+        name as *const core::ffi::c_void,
+        name_size,
+    );
 
     /* Copy the event type and event data into the control packet */
     Ptr = (ControlPacket as ULONG_PTR) + (core::mem::size_of::<SCM_CONTROL_PACKET>() as ULONG_PTR);
@@ -6439,18 +6514,16 @@ pub unsafe extern "system" fn RI_ScValidatePnPService(
         return ERROR_SERVICE_DOES_NOT_EXIST;
     }
 
-    *phServiceStatus = pService as RPC_SERVICE_STATUS_HANDLE;
+    *phServiceStatus = ScmStatusHandle(&*pService) as RPC_SERVICE_STATUS_HANDLE;
 
     ERROR_SUCCESS
 }
 #[no_mangle]
-pub unsafe extern "system" fn ROpenServiceStatusHandle(
-    _BindingHandle: handle_t,
-) -> DWORD {
+pub extern "system" fn ROpenServiceStatusHandle(_BindingHandle: handle_t) -> DWORD {
     ERROR_CALL_NOT_IMPLEMENTED
 }
 #[no_mangle]
-pub unsafe extern "system" fn RFunction55(_BindingHandle: handle_t) -> DWORD {
+pub extern "system" fn RFunction55(_BindingHandle: handle_t) -> DWORD {
     ERROR_CALL_NOT_IMPLEMENTED
 }
 #[no_mangle]

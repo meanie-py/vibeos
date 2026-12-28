@@ -483,6 +483,14 @@ pub struct _COPYCONTEXT {
 pub type COPYCONTEXT = _COPYCONTEXT;
 pub type PCOPYCONTEXT = *mut COPYCONTEXT;
 
+/// Not in the C: what FileCopyCallback gets, its context and the file that stopped the copy
+/// because its source is damaged.
+#[repr(C)]
+pub struct COPYSTATE {
+    pub Context: COPYCONTEXT,
+    pub DamagedFile: [WCHAR; MAX_PATH as usize],
+}
+
 pub const PM_INSTALL_START: u32 = WM_APP + 1;
 pub const PM_INSTALL_DONE: u32 = WM_APP + 2;
 
@@ -2421,6 +2429,19 @@ unsafe extern "system" fn FileCopyCallback(
         SPFILENOTIFY_COPYERROR => {
             FilePathInfo = Param1 as PFILEPATHS_W;
 
+            // As in usetup: a damaged source ends the installation, and the message names the file.
+            if (*FilePathInfo).Win32Error as NTSTATUS == STATUS_FILE_CORRUPT_ERROR {
+                DstFileName = wcsrchr((*FilePathInfo).Target, 0x005Cu16) as PCWSTR;
+                DstFileName = if DstFileName.is_null() { (*FilePathInfo).Target } else { DstFileName.add(1) };
+                let State = Context as *mut COPYSTATE;
+                RtlStringCchCopyW(
+                    (*State).DamagedFile.as_mut_ptr(),
+                    (*State).DamagedFile.len() as _,
+                    DstFileName,
+                );
+                return FILEOP_ABORT;
+            }
+
             DPRINT1!(
                 "An error happened while trying to copy file '%S' (error 0x%08lx), skipping it...\n",
                 (*FilePathInfo).Target,
@@ -2511,7 +2532,7 @@ unsafe extern "system" fn PrepareAndDoCopyThread(Param: LPVOID) -> DWORD {
     let mut Success: BOOLEAN = 0;
     let mut Status: NTSTATUS = 0;
     let mut FsVolContext: FSVOL_CONTEXT = core::mem::zeroed();
-    let mut CopyContext: COPYCONTEXT = core::mem::zeroed();
+    let mut State: COPYSTATE = core::mem::zeroed();
     let mut PathBuffer: [WCHAR; RTL_NUMBER_OF_FIELD!(PARTENTRY, DeviceName) + 1] = core::mem::zeroed();
 
     'quit: {
@@ -2645,20 +2666,32 @@ unsafe extern "system" fn PrepareAndDoCopyThread(Param: LPVOID) -> DWORD {
         SetDlgItemTextW(hwndDlg, (IDC_ITEM as i32), RUSTCONV_WSTR_96A296D224F2.as_ptr());
 
         /* Create context for the copy process */
-        CopyContext.pSetupData = pSetupData;
-        CopyContext.TotalOperations = 0;
-        CopyContext.CompletedOperations = 0;
+        State.Context.pSetupData = pSetupData;
+        State.Context.TotalOperations = 0;
+        State.Context.CompletedOperations = 0;
 
         /* Do the file copying - The callback handles whether or not we should stop file copying */
         Success = (DoFileCopy(
             core::ptr::addr_of_mut!((*pSetupData).USetupData),
             Some(FileCopyCallback),
-            core::ptr::addr_of_mut!(CopyContext) as PVOID,
+            (&raw mut State).cast(),
         )) as u8;
         if Success == 0 {
             /* Display an error only if an unexpected failure happened, and not because the user cancelled the installation */
             if (*pSetupData).__bindgen_anon_1.bAbortInstall() == 0 {
-                MessageBoxW(hWndParent, RUSTCONV_WSTR_68288B5D5761.as_ptr(), core::ptr::null_mut(), MB_ICONERROR);
+                let mut Text: [WCHAR; 512] = [0; 512];
+                let mut Message: *const WCHAR = RUSTCONV_WSTR_68288B5D5761.as_ptr();
+                if State.DamagedFile[0] != 0 {
+                    StringCchPrintfW!(
+                        Text.as_mut_ptr(),
+                        Text.len(),
+                        // "Setup cannot copy %s: its source on the installation medium is damaged."
+                        wide_bytes!(b"S\0e\0t\0u\0p\0 \0c\0a\0n\0n\0o\0t\0 \0c\0o\0p\0y\0 \0%\0s\0:\0 \0i\0t\0s\0 \0s\0o\0u\0r\0c\0e\0 \0o\0n\0 \0t\0h\0e\0 \0i\0n\0s\0t\0a\0l\0l\0a\0t\0i\0o\0n\0 \0m\0e\0d\0i\0u\0m\0 \0i\0s\0 \0d\0a\0m\0a\0g\0e\0d\0.\0\0\0"),
+                        State.DamagedFile.as_ptr(),
+                    );
+                    Message = Text.as_ptr();
+                }
+                MessageBoxW(hWndParent, Message, core::ptr::null_mut(), MB_ICONERROR);
             }
             break 'quit;
         }
