@@ -6,6 +6,8 @@ use dns_wire::resolve::{resolve_a, Config};
 use dns_wire::Name;
 use super::record::DnsRecordListFree;
 
+const RPC_S_SERVER_UNAVAILABLE: DNS_STATUS = 1722;
+
 
 // ---- ParseIpv4Address ----
 unsafe fn ParseIpv4Address(
@@ -355,8 +357,10 @@ pub unsafe extern "system" fn GetCurrentTimeInSeconds() -> DWORD {
 }
 
 // ---- CreateRecordForIpAddress ----
+/// A record that says Name has Address, or null if Address isn't one of that type.
 unsafe fn CreateRecordForIpAddress(
     Name: PCWSTR,
+    Address: PCWSTR,
     Type: WORD,
 ) -> PDNS_RECORDW {
     let mut Ip4Address: IN_ADDR = core::mem::zeroed();
@@ -364,7 +368,7 @@ unsafe fn CreateRecordForIpAddress(
     let mut pRecord: PDNS_RECORDW = core::ptr::null_mut();
 
     if Type == DNS_TYPE_A as u16 {
-        if ParseIpv4Address(Name, &mut Ip4Address) != 0 {
+        if ParseIpv4Address(Address, &mut Ip4Address) != 0 {
             pRecord = RtlAllocateHeap(
                 RtlGetProcessHeap(),
                 HEAP_ZERO_MEMORY,
@@ -379,7 +383,7 @@ unsafe fn CreateRecordForIpAddress(
                 0,
                 (name_len + 1) * core::mem::size_of::<WCHAR>(),
             ) as LPWSTR;
-            if pRecord == core::ptr::null_mut() {
+            if (*pRecord).pName.is_null() {
                 RtlFreeHeap(RtlGetProcessHeap(), 0, pRecord as *mut core::ffi::c_void);
                 return core::ptr::null_mut();
             }
@@ -393,7 +397,7 @@ unsafe fn CreateRecordForIpAddress(
             return pRecord;
         }
     } else if Type == DNS_TYPE_AAAA as u16 {
-        if ParseIpv6Address(Name, &mut Ip6Address) != 0 {
+        if ParseIpv6Address(Address, &mut Ip6Address) != 0 {
             pRecord = RtlAllocateHeap(
                 RtlGetProcessHeap(),
                 HEAP_ZERO_MEMORY,
@@ -408,7 +412,7 @@ unsafe fn CreateRecordForIpAddress(
                 0,
                 (name_len + 1) * core::mem::size_of::<WCHAR>(),
             ) as LPWSTR;
-            if pRecord == core::ptr::null_mut() {
+            if (*pRecord).pName.is_null() {
                 RtlFreeHeap(RtlGetProcessHeap(), 0, pRecord as *mut core::ffi::c_void);
                 return core::ptr::null_mut();
             }
@@ -428,6 +432,29 @@ unsafe fn CreateRecordForIpAddress(
     }
 
     core::ptr::null_mut()
+}
+
+/// The record for "localhost", which needs no hosts file, no service and no server. As Windows 11
+/// answers it: 127.0.0.1 or ::1, the name as it was asked for, 1200 seconds. Null for any other
+/// name or type.
+unsafe fn CreateRecordForLocalhost(Name: PCWSTR, Type: WORD) -> PDNS_RECORDW {
+    let name = core::slice::from_raw_parts(Name, wcslen(Name) as usize);
+    let name = name.strip_suffix(&[b'.' as u16]).unwrap_or(name);
+    let is_localhost = name.len() == 9
+        && name.iter().zip(b"localhost").all(|(&c, &l)| c < 0x80 && (c as u8).eq_ignore_ascii_case(&l));
+    if !is_localhost {
+        return core::ptr::null_mut();
+    }
+    let address: &[u8] = if Type == DNS_TYPE_A as u16 { b"127.0.0.1" } else { b"::1" };
+    let mut wide = [0u16; 10];
+    for (w, &c) in wide.iter_mut().zip(address) {
+        *w = c.into();
+    }
+    let record = CreateRecordForIpAddress(Name, wide.as_ptr(), Type);
+    if !record.is_null() {
+        (*record).dwTtl = 1200;
+    }
+    record
 }
 
 // ---- DnsFlushResolverCacheEntry_A ----
@@ -774,7 +801,7 @@ pub unsafe extern "system" fn DnsQuery_W(
 
     *QueryResultSet = core::ptr::null_mut();
 
-    pRecord = CreateRecordForIpAddress(Name, Type);
+    pRecord = CreateRecordForIpAddress(Name, Name, Type);
     if !pRecord.is_null() {
         *QueryResultSet = pRecord as PDNS_RECORD;
         return ERROR_SUCCESS;
@@ -810,8 +837,17 @@ pub unsafe extern "system" fn DnsQuery_W(
         }
     }
 
+    // A query for the servers only (Resolve-DnsName -DnsOnly) does go out for localhost too.
+    if Options & (DNS_QUERY_WIRE_ONLY | DNS_QUERY_BYPASS_CACHE | DNS_QUERY_NO_HOSTS_FILE) == 0 {
+        pRecord = CreateRecordForLocalhost(Name, Type);
+        if !pRecord.is_null() {
+            *QueryResultSet = pRecord as PDNS_RECORD;
+            return ERROR_SUCCESS;
+        }
+    }
+
     // RpcTryExcept, as the C: before the DNS Client service is up the stub raises
-    // RPC_S_SERVER_UNAVAILABLE, and that is this call's answer, not the caller's death.
+    // RPC_S_SERVER_UNAVAILABLE.
     Status = rpc_try(|| {
         rpc_try(|| R_ResolverQuery(
             core::ptr::null_mut(),
@@ -823,6 +859,13 @@ pub unsafe extern "system" fn DnsQuery_W(
         )).unwrap_or_else(|code| code as _)
     })
     .unwrap_or_else(|code| code);
+
+    // Without the service (the live CD has none) names still resolve, only without its cache, as
+    // on Windows with the DNS Client stopped.
+    if Status == RPC_S_SERVER_UNAVAILABLE {
+        *QueryResultSet = core::ptr::null_mut();
+        Status = Query_Main(Name, Type, Options, QueryResultSet);
+    }
 
     Status
 }
