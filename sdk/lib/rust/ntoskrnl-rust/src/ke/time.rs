@@ -174,7 +174,7 @@ unsafe fn KeUpdateSystemTimeImpl(
         InterruptTime,
     );
 
-    super::exact_time::tick(InterruptTime.QuadPart, Increment);
+    super::exact_time::tick(Increment);
 
     KiCheckForTimerExpiration(Prcb, TrapFrame, InterruptTime);
 

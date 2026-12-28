@@ -9,7 +9,6 @@
 //! processor or at any IRQL.
 
 use core::sync::atomic::{AtomicI64, Ordering::Relaxed};
-use ntkrnl_sys::base::*;
 use super::clock::KeMaximumIncrement;
 
 extern "system" {
@@ -75,31 +74,39 @@ const _: () = {
     assert!(exact(1_850_000, 1_000_000, 700_000, T) == 850_000); // the next tick is 5 ms late
     assert!(exact(1_600_000, 1_000_000, 700_000, T) == 700_000); // a counter that is behind adds nothing
     assert!(exact(99_000_000, 1_000_000, 700_000, T) == 1_500_000); // paused
+    assert!(matches!(in_100ns(5, 0), None) && matches!(in_100ns(3_000, 1_000), Some(30_000_000)));
     assert!(next_period(100, 20, 100) == 120 && next_period(100, 20, 119) == 120);
     assert!(next_period(100, 20, 120) == 140 && next_period(100, 20, 175) == 180);
 };
 
-/// The performance counter in units of 100 ns, once its frequency is known.
-unsafe fn counter() -> Option<i64> {
-    let mut frequency: ntkrnl_sys::ddk::LARGE_INTEGER = core::mem::zeroed();
-    // The counter may otherwise be read ahead of what the caller did before.
-    #[cfg(target_arch = "aarch64")]
-    core::arch::asm!("isb", options(nostack, preserves_flags));
-    let count = ntkrnl_sys::ddk::KeQueryPerformanceCounter(&mut frequency).QuadPart as u64;
-    let frequency = frequency.QuadPart as u64;
+/// The interrupt time at the last tick, the most a tick adds, and the performance counter in units
+/// of 100 ns once its frequency is known. The tick is read first: one that comes in between can only
+/// make the exact time later.
+fn clock() -> (u64, u32, Option<i64>) {
+    // SAFETY: reads of kernel globals that only the clock tick writes; both calls work at any IRQL.
+    unsafe {
+        let last_tick = KeQueryInterruptTime();
+        // The counter may otherwise be read ahead of the tick.
+        #[cfg(target_arch = "aarch64")]
+        core::arch::asm!("isb", options(nostack, preserves_flags));
+        let mut frequency: ntkrnl_sys::ddk::LARGE_INTEGER = core::mem::zeroed();
+        let count = ntkrnl_sys::ddk::KeQueryPerformanceCounter(&mut frequency).QuadPart as u64;
+        (last_tick, KeMaximumIncrement, in_100ns(count, frequency.QuadPart as u64))
+    }
+}
+
+/// In two parts, or the product overflows after a few minutes.
+const fn in_100ns(count: u64, frequency: u64) -> Option<i64> {
     if frequency == 0 {
         return None;
     }
-    // In two parts, or the product overflows after a few minutes.
     Some((count / frequency * 10_000_000 + count % frequency * 10_000_000 / frequency) as i64)
 }
 
-/// Called at each tick by the processor that keeps the clock, with the new interrupt time.
-pub(super) unsafe fn tick(interrupt_time: u64, increment: ULONG) {
-    if increment == 0 {
-        return;
-    }
-    if let Some(counter) = counter() {
+/// Called at each tick by the processor that keeps the clock, after the interrupt time has moved.
+pub(super) fn tick(increment: u32) {
+    let (interrupt_time, _, counter) = clock();
+    if let (Some(counter), true) = (counter, increment != 0) {
         let seen = counter.wrapping_sub(interrupt_time as i64);
         OFFSET.store(next_offset(OFFSET.load(Relaxed), seen, increment), Relaxed);
     }
@@ -107,19 +114,15 @@ pub(super) unsafe fn tick(interrupt_time: u64, increment: ULONG) {
 
 /// The interrupt time now, not at the last tick.
 #[no_mangle]
-pub unsafe extern "C" fn KiQueryExactInterruptTime() -> u64 {
+pub extern "C" fn KiQueryExactInterruptTime() -> u64 {
     let offset = OFFSET.load(Relaxed);
-    // The tick is read first: one that comes in between can only make the result later.
-    let last_tick = KeQueryInterruptTime();
-    match counter() {
-        Some(counter) => exact(counter, offset, last_tick, KeMaximumIncrement),
-        None => last_tick,
-    }
+    let (last_tick, increment, counter) = clock();
+    counter.map_or(last_tick, |counter| exact(counter, offset, last_tick, increment))
 }
 
 /// The due time that follows `due` for a timer with this period in milliseconds. A timer whose
 /// absolute time had already passed when it was set has no due time (0) and starts now.
-pub(super) unsafe fn next_due_time(due: u64, period: ULONG) -> u64 {
+pub(super) fn next_due_time(due: u64, period: u32) -> u64 {
     let from = if due == 0 { KiQueryExactInterruptTime() } else { due };
-    next_period(from, period as u64 * 10_000, KeQueryInterruptTime())
+    next_period(from, period as u64 * 10_000, clock().0)
 }

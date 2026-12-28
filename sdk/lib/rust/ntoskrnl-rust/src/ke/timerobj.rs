@@ -46,53 +46,9 @@ pub static mut KiTimeIncrementShiftCount: UCHAR = 0;
 #[no_mangle]
 pub static mut KiEnableTimerWatchdog: BOOLEAN = 0u8;
 
-#[cfg(target_arch = "x86")]
-#[no_mangle]
-pub unsafe extern "fastcall" fn KiInsertTreeTimer(
-    Timer: PKTIMER,
-    Interval: LARGE_INTEGER,
-) -> BOOLEAN {
-    let Timer = opaque_ptr(Timer);
-    KiInsertTreeTimerImpl(Timer, Interval)
-}
-
-#[cfg(not(target_arch = "x86"))]
-#[no_mangle]
-pub unsafe extern "C" fn KiInsertTreeTimer(
-    Timer: PKTIMER,
-    Interval: LARGE_INTEGER,
-) -> BOOLEAN {
-    let Timer = opaque_ptr(Timer);
-    KiInsertTreeTimerImpl(Timer, Interval)
-}
-
-#[inline(always)]
-unsafe fn KiInsertTreeTimerImpl(
-    Timer: PKTIMER,
-    Interval: LARGE_INTEGER,
-) -> BOOLEAN {
-    let mut Inserted: BOOLEAN = 0u8;
-    let mut Hand: ULONG = 0;
-    let mut LockQueue: PKSPIN_LOCK_QUEUE;
-
-    if KiComputeDueTime(Timer, Interval, &mut Hand) != 0 {
-        LockQueue = KiAcquireTimerLock(Hand);
-
-        if KiInsertTimerTable(Timer, Hand) != 0 {
-            KiRemoveEntryTimer(Timer);
-            (*Timer).Header.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_3.Inserted = 0u8;
-        } else {
-            Inserted = 1u8;
-        }
-
-        KiReleaseTimerLock(LockQueue);
-    }
-
-    Inserted
-}
-
 /// Sets a periodic timer again, counted from its last due time so that it keeps its rate. The
-/// caller holds the dispatcher lock and has taken the timer out of the table.
+/// caller holds the dispatcher lock and has taken the timer out of the table. The C's
+/// KiInsertTreeTimer did this from the last tick; nothing else called it.
 pub(super) unsafe fn KiInsertPeriodicTimer(Timer: PKTIMER, Period: ULONG) {
     // A due time was absolute at most the first time; a change of the clock doesn't move the others.
     (*Timer).Header.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_1.set_Absolute(0);

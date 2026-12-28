@@ -547,7 +547,7 @@ pub unsafe extern "system" fn NtQueryTimer(
             return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
         };
         let result = (|| -> Result<(), NTSTATUS> {
-            // By the clock that set the due time, so it is never more than was asked for.
+            // By the clock that set the due time.
             let remaining_time = (*Timer.as_ptr()).KeTimer.DueTime.QuadPart as i64
                 - KiQueryExactInterruptTime() as i64;
             write_user(
