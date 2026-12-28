@@ -42,11 +42,15 @@ static DWORD ask_seclogon(void)
     return GetLastError() == ERROR_LOGON_FAILURE ? 0 : GetLastError();
 }
 
+/* Dhcp has no question of its own here: only what its stop does to the others counts. */
+static DWORD ask_nothing(void) { return 0; }
+
 static const struct { const char *name; DWORD (*ask)(void); } services[] = {
     {"Schedule", ask_schedule},
     {"lanmanserver", ask_server},
     {"lanmanworkstation", ask_workstation},
     {"Seclogon", ask_seclogon},
+    {"Dhcp", ask_nothing},
 };
 #define COUNT (sizeof(services) / sizeof(services[0]))
 
