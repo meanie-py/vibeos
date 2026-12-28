@@ -761,6 +761,7 @@ kernel32_apitest.exe InitOnce OK pass=21 fail=0 skip=0 exit=0
 kernel32_apitest.exe IoCancelEx OK pass=42 fail=0 skip=0 exit=0
 kernel32_apitest.exe IsDBCSLeadByteEx OK pass=15 fail=0 skip=0 exit=0
 kernel32_apitest.exe JapaneseCalendar OK pass=42 fail=0 skip=0 exit=0
+kernel32_apitest.exe JapaneseEras OK pass=10 fail=0 skip=0 exit=0
 kernel32_apitest.exe JobObject OK pass=99 fail=0 skip=0 exit=0
 kernel32_apitest.exe LCMapString OK pass=13 fail=0 skip=0 exit=0
 kernel32_apitest.exe LoadLibraryExW OK pass=27 fail=0 skip=0 exit=0

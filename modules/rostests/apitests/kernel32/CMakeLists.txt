@@ -31,6 +31,7 @@ list(APPEND SOURCE
     interlck.c
     IsDBCSLeadByteEx.c
     JapaneseCalendar.c
+    JapaneseEras.c
     JobObject.c
     LCMapString.c
     LoadLibraryExW.c

@@ -34,6 +34,9 @@ impl Rule for InertCrateAllow {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 static ALLOW: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*#\[allow\(([^)]*)\)\]\s*$").unwrap());

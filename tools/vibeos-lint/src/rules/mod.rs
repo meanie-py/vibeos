@@ -259,6 +259,13 @@ pub mod wow64_wide_out;
 /// stage order for both doors (Python's `lints.source_lint_specs` reads it through
 /// `--list-rules`). The comments are the design history each check was wired with, moved
 /// here from that former Python table: put a new rule where it belongs and say why.
+/// The rules whose findings come from the store where a file hasn't changed (`file_local`).
+pub fn one_file_rules() -> Vec<&'static str> {
+    let one_file = |r: &Box<dyn Rule>| r.one_rust_file() || r.local_rust().is_some();
+    let rules = registry().into_iter().filter(one_file);
+    rules.map(|r| r.name()).collect()
+}
+
 pub fn registry() -> Vec<Box<dyn Rule>> {
     vec![
         // Two very different reasons shellcheck might not run, which the single

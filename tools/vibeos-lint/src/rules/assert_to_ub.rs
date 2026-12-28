@@ -21,6 +21,9 @@ impl Rule for AssertToUb {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 fn re(slot: &'static OnceLock<Regex>, pat: &str) -> &'static Regex {
     slot.get_or_init(|| Regex::new(pat).unwrap())

@@ -52,6 +52,7 @@ older than the build it is checked against.
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import json
 import os
@@ -1151,6 +1152,27 @@ def _staged_disk(vm: QemuVM) -> Path:
     return staging / _DISK_NAME if staging is not None else vm.config.disk  # type: ignore[attr-defined]
 
 
+def _copy_disk(source: Path, target: Path) -> None:
+    """Copies a disk in blocks. A Windows drive refuses a read with ENOMEM when memory is short
+    (even one of 4 MiB: 20261228-002206-5V2WtX), so a refused one is repeated, and smaller."""
+    size, refused = 1 << 20, 0
+    with source.open("rb", buffering=0) as disk, target.open("wb") as copy:
+        while True:
+            try:
+                block = disk.read(size)
+            except OSError as exc:
+                refused += 1
+                if exc.errno != errno.ENOMEM or refused > 30:
+                    raise
+                size = max(size // 2, 64 << 10)
+                time.sleep(1)
+                continue
+            refused = 0
+            if not block:
+                return
+            copy.write(block)
+
+
 # usetup prints every popup (usetup-rust PopupError). Unattended, a popup that waits for
 # ENTER is a hang with the reason on screen only, so it ends the stage like a bugcheck.
 _SETUP_POPUP = "[USETUP] error popup:"
@@ -1647,10 +1669,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         # What the installed system wrote is evidence (its registry, its logs), and a
         # windows-host boot runs on a staged copy that goes with the VM.
         _pause(vm)
-        # In blocks: copyfile() asks for the whole disk in one sendfile(), which a Windows drive
-        # refuses with ENOMEM when memory is short.
-        with open(_staged_disk(vm), "rb") as disk, open(root / "finished.qcow2", "wb") as copy:
-            shutil.copyfileobj(disk, copy, 4 << 20)
+        _copy_disk(_staged_disk(vm), root / "finished.qcow2")
     finally:
         vm.stop()
     # Whatever became of the boots: a broken folder is what may have ended them.

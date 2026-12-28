@@ -5,6 +5,9 @@
 //! (2026-12-27). What may go is `run_retention`'s decision, the same as there, and here only
 //! images go: logs, screenshots and summaries stay. The build starts it as a process of its own
 //! and does not wait: reading what names a run takes a minute.
+//!
+//! The same round keeps the lint facts store under its cap: only `prune --trim` over the whole
+//! fleet did, which nobody runs either.
 use crate::{cli_prune, store_gc};
 use serde_json::Value;
 use std::{
@@ -12,7 +15,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
 };
-use vibeos_build::{build_policy::Environment, run_retention as rr, Error, Result};
+use vibeos_build::{build_policy::{self, Environment}, run_retention as rr, trim, Error, Result};
 
 const EVERY_HOURS: f64 = 24.0;
 const GIB: u64 = 1 << 30;
@@ -67,14 +70,26 @@ pub fn round(repo: &Path, env: &Environment) -> Result<u8> {
     let stop = cli_prune::images_stop(repo, env);
     let plan = || cli_prune::expired_images(repo, env);
     let proc_root = Path::new("/proc");
-    run(&root, proc_root, &stop, &plan, &mut |line| println!("{} {line}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S")))?;
+    let facts = build_policy::lint_facts_dir(repo, env)?;
+    let evict = || evict_facts(&facts, trim::LINT_FACTS_CAP);
+    run(&root, proc_root, &stop, &evict, &plan, &mut |line| println!("{} {line}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S")))?;
     Ok(0)
+}
+
+/// The least recently used lint facts over `cap`. Whoever misses one computes it again.
+fn evict_facts(store: &Path, cap: u64) -> Result<String> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let plan = trim::plan_lint_facts(store, now, cap)?;
+    let done = trim::apply(store, &plan)?;
+    let failed = done.failures.first().map(|f| format!("; {} FAILED, the first: {f}", done.failures.len()));
+    Ok(format!("{} lint facts over the cap removed, {} MiB{}", plan.paths.len(), done.freed >> 20, failed.unwrap_or_default()))
 }
 
 fn run(
     root: &Path,
     proc_root: &Path,
     stop: &dyn Fn() -> Option<String>,
+    evict: &dyn Fn() -> Result<String>,
     plan: &dyn Fn() -> Result<Vec<(PathBuf, u64)>>,
     say: &mut dyn FnMut(String),
 ) -> Result<()> {
@@ -86,6 +101,8 @@ fn run(
         say(format!("nothing done: {why}"));
         return Ok(());
     }
+    // The images go whatever comes of this.
+    say(evict().unwrap_or_else(|e| format!("FAILED to clean the lint facts: {}", e.message)));
     let images = plan()?;
     let bytes: u64 = images.iter().map(|x| x.1).sum();
     let gib = |n: u64| format!("{:.1} GiB", n as f64 / GIB as f64);
@@ -259,7 +276,7 @@ mod tests {
         }
         fn round(&self, stop: &dyn Fn() -> Option<String>, plan: Vec<(PathBuf, u64)>) -> String {
             let mut said = String::new();
-            run(&self.root(), &self.dir.path().join("proc"), stop, &|| Ok(plan.clone()), &mut |l| said += &(l + "\n")).unwrap();
+            run(&self.root(), &self.dir.path().join("proc"), stop, &|| Ok("no facts".into()), &|| Ok(plan.clone()), &mut |l| said += &(l + "\n")).unwrap();
             said
         }
         fn left(&self) -> Vec<bool> {
@@ -286,6 +303,24 @@ mod tests {
         h.round(&|| None, plan);
         assert_eq!(h.left(), [false, true, false]);
         assert_eq!(fs::read_to_string(h.root().join(LOG)).unwrap().lines().count(), 2);
+    }
+
+    #[test]
+    fn a_round_keeps_the_newest_lint_facts_under_the_cap() {
+        let t = tempfile::tempdir().unwrap();
+        let store = t.path().join("lint-facts");
+        fs::create_dir_all(store.join("ns/aa")).unwrap();
+        for (name, age) in [("old", 300), ("mid", 200), ("new", 100)] {
+            let f = fs::File::create(store.join("ns/aa").join(name)).unwrap();
+            f.set_len(10).unwrap();
+            f.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(age)).unwrap();
+        }
+        let left = || fs::read_dir(store.join("ns/aa")).unwrap().count();
+        assert!(evict_facts(&store, 12 << 10).unwrap().starts_with("0 lint facts"));
+        assert_eq!(left(), 3);
+        assert!(evict_facts(&store, 4 << 10).unwrap().starts_with("2 lint facts"));
+        assert!(left() == 1 && store.join("ns/aa/new").exists());
+        assert!(evict_facts(&t.path().join("absent"), 0).is_ok());
     }
 
     #[test]

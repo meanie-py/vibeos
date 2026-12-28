@@ -28768,7 +28768,8 @@ pub unsafe fn NLS_RegEnumValue(
     szValueName: &mut [WCHAR],
     szValueData: &mut [WCHAR],
 ) -> RegValue {
-    let mut buffer = [0u32; 20];
+    // Room for a name and data of 127 characters each, the most a caller asks for.
+    let mut buffer = [0u32; 136];
     let mut dwLen: DWORD = 0;
 
     let status = NtEnumerateValueKey(

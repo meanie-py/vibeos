@@ -26,6 +26,9 @@ impl Rule for ComDoubleRelease {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 static FN: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(
