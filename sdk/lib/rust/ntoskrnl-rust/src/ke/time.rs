@@ -174,6 +174,8 @@ unsafe fn KeUpdateSystemTimeImpl(
         InterruptTime,
     );
 
+    super::exact_time::tick(InterruptTime.QuadPart, Increment);
+
     KiCheckForTimerExpiration(Prcb, TrapFrame, InterruptTime);
 
     OldTickOffset = InterlockedExchangeAdd(

@@ -1,0 +1,16 @@
+# timerlen — how long Sleep, waits and timers really last; none may end early.
+#   ./vibeos-cli smoke --arch {arch} --payload timerlen
+name: timerlen
+description: "the real length of sleeps, waits with a timeout, and one-shot and periodic timers"
+
+build_hint: "tools/payloads/timerlen/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/timerlen/timerlen-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/timerlen.exe
+
+test:
+  launch_marker: "[TIMERLEN] done"
+  pass_marker: "[TIMERLEN] done PASS"
+  launch_drain_secs: 900
