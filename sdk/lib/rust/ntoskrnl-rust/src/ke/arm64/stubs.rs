@@ -1685,9 +1685,23 @@ pub unsafe extern "system" fn KiDispatchException(
         {
             let FaultDataAddr = (*ExceptionRecord).ExceptionInformation[1];
             if FaultDataAddr < MmHighestUserAddress as u64 {
+                // A compatibility fallback on its way out (kernel-safety-adoption-plan.md): a plain
+                // integer load reads zero and is skipped. Every other instruction is a normal fault.
                 let instruction = *((*TrapFrame).Pc as *const ULONG);
+                // X0..X18 live in the trap frame, X19..X28 in the exception frame.
+                let mut discarded = 0u64;
+                let destination: Option<*mut u64> = match plain_load_destination(instruction) {
+                    Some(r @ 0..=18) => Some(core::ptr::addr_of_mut!((*TrapFrame).__bindgen_anon_3.X[r as usize])),
+                    Some(r @ 19..=28) if !ExceptionFrame.is_null() => {
+                        Some(core::ptr::addr_of_mut!((*ExceptionFrame).X19).add(r as usize - 19))
+                    }
+                    Some(29) => Some(core::ptr::addr_of_mut!((*TrapFrame).Fp)),
+                    Some(30) => Some(core::ptr::addr_of_mut!((*TrapFrame).Lr)),
+                    Some(31) => Some(core::ptr::addr_of_mut!(discarded)),
+                    _ => None,
+                };
                 // Counted, and each of the first ones logged, so that the places can be fixed.
-                let (seen, count, what): (_, &[u8], &[u8]) = if plain_load_destination(instruction).is_some() {
+                let (seen, count, what): (_, &[u8], &[u8]) = if destination.is_some() {
                     (
                         &KERNEL_DATA_FIXUPS,
                         b"[KFIXUP] plain loads=\0",
@@ -1697,7 +1711,7 @@ pub unsafe extern "system" fn KiDispatchException(
                     (
                         &KERNEL_DATA_FIXUPS_OTHER,
                         b"[KFIXUP] others=\0",
-                        b"[KFIXUP] not a plain load, skipped, PC=\0",
+                        b"[KFIXUP] not a plain load, a normal fault, PC=\0",
                     )
                 };
                 if uexc_count(seen, count) {
@@ -1706,48 +1720,12 @@ pub unsafe extern "system" fn KiDispatchException(
                     ARM64_UART_TRACE_HEX(b"[KFIXUP] instruction=\0".as_ptr() as PCSTR, instruction as ULONG_PTR);
                     ARM64_UART_TRACE_HEX(b"[KFIXUP] address=\0".as_ptr() as PCSTR, FaultDataAddr as ULONG_PTR);
                 }
-                let Instr = instruction;
-                let Rd = Instr & 0x1F;
-                if (Instr & (1 << 22)) != 0 {
-                    // Zero the destination register(s) of the faulting load so the
-                    // kernel probe reads 0 and we skip the instruction (the
-                    // DUMMY_PSEH safe-access fixup). NB: on arm64 the KTRAP_FRAME
-                    // only holds X0..X18 (19 entries); X19..X28 live in the
-                    // KEXCEPTION_FRAME and X29/X30 are Fp/Lr (see
-                    // KeTrapFrameToContext). Writing TrapFrame.X[Rd] for Rd>=19
-                    // is out of bounds -> panic_bounds_check.
-                    macro_rules! zero_reg {
-                        ($r:expr) => {{
-                            let r = $r;
-                            match r {
-                                0..=18 => (*TrapFrame).__bindgen_anon_3.X[r as usize] = 0,
-                                19 if !ExceptionFrame.is_null() => (*ExceptionFrame).X19 = 0,
-                                20 if !ExceptionFrame.is_null() => (*ExceptionFrame).X20 = 0,
-                                21 if !ExceptionFrame.is_null() => (*ExceptionFrame).X21 = 0,
-                                22 if !ExceptionFrame.is_null() => (*ExceptionFrame).X22 = 0,
-                                23 if !ExceptionFrame.is_null() => (*ExceptionFrame).X23 = 0,
-                                24 if !ExceptionFrame.is_null() => (*ExceptionFrame).X24 = 0,
-                                25 if !ExceptionFrame.is_null() => (*ExceptionFrame).X25 = 0,
-                                26 if !ExceptionFrame.is_null() => (*ExceptionFrame).X26 = 0,
-                                27 if !ExceptionFrame.is_null() => (*ExceptionFrame).X27 = 0,
-                                28 if !ExceptionFrame.is_null() => (*ExceptionFrame).X28 = 0,
-                                29 => (*TrapFrame).Fp = 0,
-                                30 => (*TrapFrame).Lr = 0,
-                                // 31 == xzr (no destination); 19..=28 with a null
-                                // ExceptionFrame -> nothing we can fix up.
-                                _ => {}
-                            }
-                        }};
-                    }
-                    zero_reg!(Rd);
-                    if (Instr & 0x3B000000) == 0x29000000 || (Instr & 0x3B000000) == 0x28000000 {
-                        let Rt2 = (Instr >> 10) & 0x1F;
-                        zero_reg!(Rt2);
-                    }
+                if let Some(register) = destination {
+                    *register = 0;
+                    flightrec_log(OP_KERNEL_DATA_FIXUP, (*TrapFrame).Pc as usize, fault_thread, instruction);
+                    (*TrapFrame).Pc += 4;
+                    return;
                 }
-                flightrec_log(OP_KERNEL_DATA_FIXUP, (*TrapFrame).Pc as usize, fault_thread, instruction);
-                (*TrapFrame).Pc += 4;
-                return;
             }
         }
 

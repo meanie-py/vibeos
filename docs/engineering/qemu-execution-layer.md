@@ -190,8 +190,16 @@ lint's flipped-TU clang runs (`scan_lost_functions`' `-E`, `scan_sign_compare_mi
 rule's reduction of stdout (never the preprocessed text): a warm amd64 run of the two went
 from 317 to 9 CPU-s with byte-identical output (2026-12-13). Entries are
 zstd-compressed (clang diagnostics shrink ~15x). `VIBEOS_LINT_FACTS_CACHE=0` (or `VIBEOS_BINARY_CACHE=0`) bypasses it.
-`vibeos-cli prune --trim` evicts it least recently used first down to 2 GiB, and
-`disk-status --sizes` reports it.
+The daily round after a build (and `vibeos-cli prune --trim`) evicts it least recently used
+first down to 2 GiB on disk, and `disk-status --sizes` reports it.
+
+The source rules that judge each Rust file by itself (`vibeos-lint --list-one-file-rules`)
+keep their findings there too, keyed by the linter and the file's path and content. A new
+rule joins them with `one_rust_file()`; it must read nothing but its file.
+`VIBEOS_LINT_FACTS_VERIFY=1` computes everything anyway and fails on a difference or a rule
+that reads more. The gate does so once a day in each of its two parts of the source lints,
+`source-early` and `source-deferred`, and at once with a new linter: a run leaves a note in
+the store (`.verified-*`) for its linter, tree and set of rules, and vouches for nothing else.
 
 `check-tooling` records successful checks under the Git common directory in
 `vibeos-tooling-receipts`. A receipt covers the current source contents (including

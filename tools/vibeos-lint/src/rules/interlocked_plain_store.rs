@@ -150,6 +150,9 @@ impl Rule for InterlockedPlainStore {
         out.sort();
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]

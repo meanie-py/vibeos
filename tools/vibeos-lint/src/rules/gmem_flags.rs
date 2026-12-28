@@ -27,6 +27,9 @@ impl Rule for GmemFlags {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 static CALL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\b(?:Global|Local)(Alloc|ReAlloc)\s*\(").unwrap());

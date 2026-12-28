@@ -22,6 +22,9 @@ impl Rule for LetShadow {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 struct Patterns {
     lexeme: Regex,

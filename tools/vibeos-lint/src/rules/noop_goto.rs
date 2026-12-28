@@ -31,6 +31,9 @@ impl Rule for NoopGoto {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 struct Patterns {
     noop: Regex,

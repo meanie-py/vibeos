@@ -161,13 +161,26 @@ fn a_waiting_wide_job_keeps_freed_slots_from_the_jobs_behind_it() {
     thread::sleep(Duration::from_millis(150));
     assert!(!f.0.join("wide").exists(), "wide started narrowed before aging");
     let mut late = spawn_wide(&f, "1", "late");
-    thread::sleep(Duration::from_millis(150));
-    assert!(!f.0.join("late").exists(), "late took a slot wide was gathering");
-    // The dispatcher says so: two slots held for `wide`, `late` waiting behind the hold.
-    let last = fs::read_to_string(f.0.join("dispatch-last.json")).unwrap();
-    assert!(last.contains("\"held_for_wide\":2,"), "{last}");
+    // The dispatcher says when `late` waits behind the hold; on a busy host it takes a while to ask.
+    let mut last = String::new();
+    for _ in 0..1000 {
+        last = fs::read_to_string(f.0.join("dispatch-last.json")).unwrap_or_default();
+        if last.contains("\"behind_wide_hold\":1") {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
     assert!(last.contains("\"behind_wide_hold\":1"), "{last}");
-    assert!(last.contains("\"free_cpus\":0,"), "held slots are not free: {last}");
+    thread::sleep(Duration::from_millis(150)); // the times checked below count on it
+    assert!(
+        !f.0.join("late").exists(),
+        "late took a slot wide was gathering"
+    );
+    assert!(last.contains("\"held_for_wide\":2,"), "{last}");
+    assert!(
+        last.contains("\"free_cpus\":0,"),
+        "held slots are not free: {last}"
+    );
     f.release("a", &mut a);
     thread::sleep(Duration::from_millis(150));
     assert!(!f.0.join("late").exists(), "late took the slot a freed");

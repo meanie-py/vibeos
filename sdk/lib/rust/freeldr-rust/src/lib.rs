@@ -199,11 +199,13 @@ pub mod hwapm;
 #[cfg(not(feature = "rosload"))]
 pub mod hwdisk;
 #[cfg(not(feature = "rosload"))]
+pub mod hwide;
+#[cfg(not(feature = "rosload"))]
 pub mod hwpci;
 #[cfg(not(feature = "rosload"))]
 pub mod hwacpi;
 #[cfg(not(feature = "rosload"))]
-pub mod hwide;
+pub(crate) mod sector;
 
 // 🟢 sweep — uefi-hw unit (arch/uefi/{uefidisk,uefimem,uefivid,ueficon,uefihw}.c).
 // UEFI-only: the BIOS loader reads disks through pcdisk (INT 13h), and
