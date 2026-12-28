@@ -113,17 +113,17 @@ int main(void)
     char command[200];
     struct in_addr gateway;
     WSADATA data;
-    DWORD adapters = 0, index;
+    DWORD index;
     int i, n;
 
     WSAStartup(MAKEWORD(2, 2), &data);
-    /* One default route for each adapter: their leases come one after the other. */
-    GetNumberOfInterfaces(&adapters);
-    for (i = 0; i < 120 && routes(0, 0, defaults, 4) < (int)adapters; i++)
+    /* One default route for each adapter. The number comes from the build: an adapter that is missing
+     * must not make the test easier. A second one's driver is installed late, after the other devices. */
+    for (i = 0; i < (ADAPTERS > 1 ? 600 : 120) && routes(0, 0, defaults, 4) < ADAPTERS; i++)
         Sleep(500);
     n = routes(0, 0, defaults, 4);
-    check("default routes, one for each adapter", n, adapters);
-    if (n < 1 || n > 4)
+    check("default routes, one for each adapter", n, ADAPTERS);
+    if (n != ADAPTERS)
     {
         say("done VERDICT=FAIL (%d failures)", failures);
         return 1;
