@@ -27,10 +27,12 @@ const MOST_TICKS: u64 = 8;
 
 /// The new offset at a tick, from the old one and from what this tick shows (`seen`).
 ///
-/// A tick is never early, so the smallest offset seen is the right one. A tick that is late by
-/// whole periods means that the clock lost them, as it does when interrupts were off for long:
-/// the interrupt time never makes them up, so the offset has to grow. The small step towards
-/// `seen` follows a counter whose frequency was measured slightly wrong.
+/// A tick is never early, so the smallest offset seen is the right one. If a tick is late by whole
+/// periods, the clock has lost them or they are still to come. arm64's clock skips them for good,
+/// so the offset has to grow, or all later waits would be too long. An emulated amd64 clock may
+/// deliver them in a burst; then each of them brings the offset back down. The small step towards
+/// `seen` follows a counter whose frequency was measured slightly wrong. It is no larger because
+/// ticks that stay late on a busy machine move the offset too, and waits then end early by that much.
 const fn next_offset(old: i64, seen: i64, increment: u32) -> i64 {
     let late = seen.wrapping_sub(old);
     if old == NONE || late < 0 {
@@ -38,7 +40,7 @@ const fn next_offset(old: i64, seen: i64, increment: u32) -> i64 {
     }
     let increment = increment as i64;
     let rest = late % increment;
-    old.wrapping_add(late - rest).wrapping_add(rest / 64)
+    old.wrapping_add(late - rest).wrapping_add(rest / 256)
 }
 
 /// The exact time for a counter value: never before the last tick, at most MOST_TICKS after it.
@@ -66,7 +68,7 @@ const _: () = {
     const T: u32 = 100_000;
     assert!(next_offset(NONE, 500, T) == 500);
     assert!(next_offset(500, 400, T) == 400); // the earlier tick was late
-    assert!(next_offset(500, 500 + 6_400, T) == 600); // this one is: 0.64 ms, and the offset barely moves
+    assert!(next_offset(500, 500 + 6_400, T) == 525); // this one is: 0.64 ms, and the offset barely moves
     assert!(next_offset(500, 500 + 3 * 100_000, T) == 300_500); // three ticks lost
     assert!(exact(NONE, NONE, 700_000, T) == 700_000 && exact(5, NONE, 700_000, T) == 700_000);
     assert!(exact(1_730_000, 1_000_000, 700_000, T) == 730_000); // 3 ms after the tick
@@ -77,8 +79,8 @@ const _: () = {
     assert!(next_period(100, 20, 120) == 140 && next_period(100, 20, 175) == 180);
 };
 
-/// The performance counter in units of 100 ns.
-unsafe fn counter() -> i64 {
+/// The performance counter in units of 100 ns, once its frequency is known.
+unsafe fn counter() -> Option<i64> {
     let mut frequency: ntkrnl_sys::ddk::LARGE_INTEGER = core::mem::zeroed();
     // The counter may otherwise be read ahead of what the caller did before.
     #[cfg(target_arch = "aarch64")]
@@ -86,16 +88,19 @@ unsafe fn counter() -> i64 {
     let count = ntkrnl_sys::ddk::KeQueryPerformanceCounter(&mut frequency).QuadPart as u64;
     let frequency = frequency.QuadPart as u64;
     if frequency == 0 {
-        return 0;
+        return None;
     }
     // In two parts, or the product overflows after a few minutes.
-    (count / frequency * 10_000_000 + count % frequency * 10_000_000 / frequency) as i64
+    Some((count / frequency * 10_000_000 + count % frequency * 10_000_000 / frequency) as i64)
 }
 
 /// Called at each tick by the processor that keeps the clock, with the new interrupt time.
 pub(super) unsafe fn tick(interrupt_time: u64, increment: ULONG) {
-    if increment != 0 {
-        let seen = counter().wrapping_sub(interrupt_time as i64);
+    if increment == 0 {
+        return;
+    }
+    if let Some(counter) = counter() {
+        let seen = counter.wrapping_sub(interrupt_time as i64);
         OFFSET.store(next_offset(OFFSET.load(Relaxed), seen, increment), Relaxed);
     }
 }
@@ -104,12 +109,12 @@ pub(super) unsafe fn tick(interrupt_time: u64, increment: ULONG) {
 #[no_mangle]
 pub unsafe extern "C" fn KiQueryExactInterruptTime() -> u64 {
     let offset = OFFSET.load(Relaxed);
-    if offset == NONE {
-        return KeQueryInterruptTime();
-    }
     // The tick is read first: one that comes in between can only make the result later.
     let last_tick = KeQueryInterruptTime();
-    exact(counter(), offset, last_tick, KeMaximumIncrement)
+    match counter() {
+        Some(counter) => exact(counter, offset, last_tick, KeMaximumIncrement),
+        None => last_tick,
+    }
 }
 
 /// The due time that follows `due` for a timer with this period in milliseconds. A timer whose

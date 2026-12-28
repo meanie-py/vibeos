@@ -10,6 +10,7 @@
 
 #define COUNT 100
 NTSYSAPI LONG NTAPI NtDelayExecution(BOOLEAN alertable, LARGE_INTEGER *interval);
+NTSYSAPI LONG NTAPI NtQueryTimer(HANDLE timer, int info, void *data, ULONG size, ULONG *used);
 NTSYSAPI LONG NTAPI NtQueryTimerResolution(ULONG *coarsest, ULONG *finest, ULONG *current);
 
 static HANDLE never, fired, plain, precise;
@@ -78,6 +79,33 @@ static const struct { const char *name; void (*wait)(int); } kinds[] = {
     {"Sleep, interrupted", w_poked},
 };
 
+/* How unevenly the ticks arrive: a wait may end early by a small part of that. */
+static double unevenness(void)
+{
+    volatile ULONG *time = (volatile ULONG *)0x7ffe0008; /* InterruptTime.LowPart, 100 ns */
+    ULONG old = *time, start = old; double begin = now(), off, least = 1e9, most = -1e9; int i;
+    for (i = 0; i < 50; i++) {
+        while (*time == old && now() - begin < 5000) ;
+        old = *time; off = now() - begin - (old - start) / 10000.0;
+        if (off < least) least = off; if (off > most) most = off;
+    }
+    return most - least;
+}
+/* The time left right after setting is never more than what was asked for. */
+static void time_left(int ms)
+{
+    struct { LARGE_INTEGER left; BOOLEAN state; } info; double least = 1e9, most = -1e9, left, until; int i, bad; LONG status = 0; char line[256];
+    for (i = 0; i < COUNT; i++) {
+        LARGE_INTEGER due = after(ms);
+        until = now() + (rand() % 1600) / 100.0;
+        while (now() < until) ;
+        SetWaitableTimer(plain, &due, 0, NULL, NULL, FALSE); status |= NtQueryTimer(plain, 0, &info, sizeof info, NULL);
+        left = info.left.QuadPart / 10000.0; if (left < least) least = left; if (left > most) most = left;
+        CancelWaitableTimer(plain);
+    }
+    bad = status || most > ms; failures += bad;
+    sprintf(line, "[TIMERLEN] %stime left of %d ms: %.3f to %.3f, status %lx\n", bad ? "FAIL " : "", ms, least, most, status); say(line);
+}
 static void one_shot(int k, int ms)
 {
     double shortest = 1e9, longest = 0, sum = 0, d, begin, until; int i, early = 0, bad; char line[256];
@@ -91,6 +119,7 @@ static void one_shot(int k, int ms)
     failures += bad;
     sprintf(line, "[TIMERLEN] %s%-30s %3d ms: early %3d/%d shortest %7.2f mean %7.2f longest %7.2f\n", bad ? "FAIL " : "", kinds[k].name, ms, early, COUNT, shortest, sum / COUNT, longest);
     say(line);
+    if (bad) { sprintf(line, "[TIMERLEN] the ticks arrive up to %.2f ms unevenly\n", unevenness()); say(line); }
 }
 /* The signals of a periodic timer over ten seconds. It can't signal more often than there are ticks. */
 static void periodic(const char *name, HANDLE t, int ms)
@@ -121,6 +150,7 @@ int main(int argc, char **argv)
         if (!precise && (kinds[k].wait == w_precise || kinds[k].wait == w_precise_at)) continue;
         for (i = 0; i < count; i++) one_shot(k, lengths[i]);
     }
+    for (i = 0; i < 3; i++) time_left(few[i]);
     for (i = 0; i < 3; i++) { periodic("waitable timer", plain, periods[i]); if (precise) periodic("high-resolution timer", precise, periods[i]); }
     sprintf(line, "[TIMERLEN] done %s, %d failed\n", failures ? "FAIL" : "PASS", failures); say(line);
     return 0;
