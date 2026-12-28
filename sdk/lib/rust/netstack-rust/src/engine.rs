@@ -616,14 +616,10 @@ fn dhcp_event(
     match sockets_dhcp(set, dhcp).poll()? {
         dhcpv4::Event::Configured(cfg) => {
             set_addrs(iface, Some(cfg.address));
-            match cfg.router {
-                Some(router) => {
-                    let _ = iface.routes_mut().add_default_ipv4_route(router);
-                }
-                None => {
-                    let _ = iface.routes_mut().remove_default_ipv4_route();
-                }
-            }
+            crate::routes::set_lease(
+                slot,
+                cfg.router.map_or(0, |r| u32::from_ne_bytes(r.octets())),
+            );
             let o = cfg.address.address().octets();
             nsprint!("[NETSTACK] dhcp lease {}.{}.{}.{} on adapter {}\n", o[0], o[1], o[2], o[3], slot);
             // Publish L3 config for the M9 management plane (ipconfig /
@@ -646,7 +642,7 @@ fn dhcp_event(
         }
         dhcpv4::Event::Deconfigured => {
             set_addrs(iface, None);
-            let _ = iface.routes_mut().remove_default_ipv4_route();
+            crate::routes::set_lease(slot, 0);
             crate::netcfg::clear_ipv4(slot);
             Some(None)
         }
@@ -877,7 +873,10 @@ unsafe extern "system" fn worker(_context: PVOID) {
                 set,
                 (i == primary).then_some(&mut tdi_state),
             );
-            if let Some(lease) = dhcp_event(&mut link.iface, set, link.dhcp, i) {
+            let event = dhcp_event(&mut link.iface, set, link.dhcp, i);
+            // The new lease's route, or what a program has changed.
+            crate::routes::install(i, &mut link.iface);
+            if let Some(lease) = event {
                 // A new client reports itself unconfigured once, before any lease.
                 if lease.is_none() && link.lease.is_some() {
                     nsprint!("[NETSTACK] dhcp lease lost on adapter {}\n", i);
@@ -929,6 +928,7 @@ unsafe extern "system" fn worker(_context: PVOID) {
                 nsprint!("[NETSTACK] primary adapter: {} ({})\n", j, crate::netcfg::name(j));
                 primary = j;
                 crate::netcfg::set_primary(j);
+                crate::routes::primary_is(j);
                 primary_changed = true;
             }
         }

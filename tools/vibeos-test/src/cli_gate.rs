@@ -339,6 +339,9 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
                 false,
                 json!({"arch": &l[5..], "root": root}),
             ),
+            crate::gate_child::LOADER_FAT_LANE => {
+                ("loader_fat".into(), false, json!({"root": root}))
+            }
             "arm64-fex" => (
                 "fex_ladder".into(),
                 false,
@@ -851,6 +854,10 @@ mod tests {
             "stortest"
         );
         assert_eq!(t(json!({"kind":"lane","lane":"net","root":r})).0, "net");
+        assert_eq!(
+            t(json!({"kind":"lane","lane":"loader-fat:amd64-bios","root":r})).0,
+            "loader_fat"
+        );
         let (op, reports, a) = t(json!({"kind":"lane","lane":"i386","root":r,"extra":["--x"]}));
         assert_eq!(
             (op.as_str(), reports, a["extra"].clone()),
