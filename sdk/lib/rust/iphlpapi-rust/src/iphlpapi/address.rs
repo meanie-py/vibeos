@@ -1201,7 +1201,7 @@ unsafe extern "C" fn QueryFlags(
         RegCloseKey(InterfaceKey);
     }
 }
-unsafe extern "C" fn CountPrefixBits(Netmask: u32) -> u32 {
+extern "C" fn CountPrefixBits(Netmask: u32) -> u32 {
     let mut BitCount: u32 = 0;
 
     for i in 0..(32) {

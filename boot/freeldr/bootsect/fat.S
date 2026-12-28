@@ -34,9 +34,8 @@
 // to load the entire file off the disk, no matter
 // how fragmented it is.
 //
-// We load the entire FAT table into memory at
-// 7000:0000. This improves the speed of floppy disk
-// boots dramatically.
+// It reads each FAT entry from the disk when it needs
+// it: freeldr.sys takes the memory a copy would need.
 
 #include <asm.inc>
 #include <freeldr/include/arch/pc/x86common.h>
@@ -140,6 +139,15 @@ CalcDriveSize:
     movzx ecx, cl           // Move the sectors per track into ECX
     inc eax                 // Make it one based because the bios returns it zero based
     inc ebx                 // Make the cylinder count one based also
+
+    // A hard disk is read with the geometry its BIOS uses, which need not be the one it was
+    // formatted with. A floppy keeps its own: the BIOS describes the drive, not the medium.
+    cmp byte ptr BP_REL(BootDrive), 0
+    jns CalcTotalSectors
+    mov word ptr BP_REL(SectorsPerTrack), cx
+    mov word ptr BP_REL(NumberOfHeads), ax
+
+CalcTotalSectors:
     mul ecx                 // Multiply heads with the sectors per track, result in edx:eax
     mul ebx                 // Multiply the cylinders with (heads * sectors) [stored in edx:eax already]
 
@@ -218,13 +226,10 @@ FoundFreeLoader:
 
     // Save the addresses of needed functions so
     // the helper code will know where to call them.
-    xor bx, bx
-    mov word ptr [bp-(ReadSectorsOffset-2)], bx                 // Save the segment of ReadSectors
-    mov word ptr [bp-(ReadClusterOffset-2)], bx                 // Save the segment of ReadCluster
-    mov word ptr [bp-(PutCharsOffset-2)],    bx                 // Save the segment of PutChars
-    mov word ptr [bp-ReadSectorsOffset],     offset ReadSectors // Save the address of ReadSectors
-    mov word ptr [bp-ReadClusterOffset],     offset ReadCluster // Save the address of ReadCluster
-    mov word ptr [bp-PutCharsOffset],        offset PutChars    // Save the address of PutChars
+    // Each is a far pointer with segment 0.
+    mov dword ptr [bp-ReadSectorsOffset],    offset ReadSectors // Save the address of ReadSectors
+    mov dword ptr [bp-ReadClusterOffset],    offset ReadCluster // Save the address of ReadCluster
+    mov dword ptr [bp-PutCharsOffset],       offset PutChars    // Save the address of PutChars
     mov byte ptr [PatchedRet],               HEX(CB)            // Patch 'ret' with 'retf'
 
     // Now AX has start cluster of FreeLoader and we
@@ -290,25 +295,15 @@ ReadCluster:
 // CX has number of sectors to read
 ReadSectors:
 
-    // We can't just check if the start sector is
-    // in the BIOS CHS range. We have to check if
-    // the start sector + length is in that range.
-    pusha
-    dec cx
-    add ax, cx
-    adc dx, 0
+    pusha                                       // Save logical sector number & sector count
 
-    cmp dx, word ptr [bp-BiosCHSDriveSizeHigh]  // Check if they are reading a sector within CHS range
-    ja  ReadSectorsLBA                          // No - go to the LBA routine
-    jb  ReadSectorsCHS                          // Yes - go to the old CHS routine
-    cmp ax, word ptr [bp-BiosCHSDriveSizeLow]   // Check if they are reading a sector within CHS range
-    jbe ReadSectorsCHS                          // Yes - go to the old CHS routine
+    cmp dx, word ptr [bp-BiosCHSDriveSizeHigh]  // Check if this sector is within CHS range
+    ja  ReadSectorLBA                           // No - read it by its number
+    jb  ReadSectorCHS                           // Yes - read it by cylinder, head and sector
+    cmp ax, word ptr [bp-BiosCHSDriveSizeLow]
+    jb  ReadSectorCHS
 
-ReadSectorsLBA:
-    popa
-ReadSectorsLBALoop:
-    pusha                                   // Save logical sector number & sector count
-
+ReadSectorLBA:
     push 0
     push 0
     push dx                                 // Put 64-bit logical
@@ -343,30 +338,9 @@ ReadSectorsLBALoop:
 
     add sp, 16                              // Remove disk address packet from stack
 
-    popa                                    // Restore sector count & logical sector number
+    jmp short NextSector
 
-    inc ax                                  // Increment Sector to Read
-    adc dx, 0
-
-    push bx
-    mov bx, es
-    add bx, HEX(20)                         // Increment read buffer for next sector
-    mov es, bx
-    pop bx
-
-    loop ReadSectorsLBALoop                 // Read next sector
-
-    jmp PatchedRet
-
-
-// Reads logical sectors into [ES:BX]
-// DX:AX has logical sector number to read
-// CX has number of sectors to read
-// CarryFlag set on error
-ReadSectorsCHS:
-    popa
-ReadSectorsCHSLoop:
-    pusha
+ReadSectorCHS:
     xchg ax, cx
     xchg ax, dx
     xor dx, dx
@@ -390,20 +364,20 @@ ReadSectorsCHSLoop:
 
     jc   BadBoot
 
-    popa
+NextSector:
+    popa                                    // Restore sector count & logical sector number
     inc ax                                  // Increment Sector to Read
-    jnz NoCarryCHS
+    jnz NoCarry
     inc dx
 
-
-NoCarryCHS:
+NoCarry:
     push bx
     mov  bx, es
     add  bx, HEX(20)
     mov  es, bx
     pop  bx
                             // Increment read buffer for next sector
-    loop ReadSectorsCHSLoop // Read next sector
+    loop ReadSectors        // Read next sector
 
 PatchedRet:
     ret
