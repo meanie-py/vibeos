@@ -9,11 +9,14 @@
 //! winsock call fails fast instead of hanging a boot service. The real data path
 //! + completion bridge into the smoltcp engine is the next M4 step.
 
+use alloc::vec::Vec;
 use core::ptr::null_mut;
 
 use ntkrnl_sys::ddk::{
-    FILE_FULL_EA_INFORMATION, IoCreateDevice, IofCompleteRequest, NTSTATUS, PDEVICE_OBJECT,
-    PDRIVER_OBJECT, PIO_STACK_LOCATION, PIRP, UNICODE_STRING,
+    IoCreateDevice, IofCompleteRequest, SeCaptureSubjectContext, SeLockSubjectContext,
+    SeReleaseSubjectContext, SeTokenIsAdmin, SeUnlockSubjectContext, FILE_FULL_EA_INFORMATION,
+    NTSTATUS, PDEVICE_OBJECT, PDRIVER_OBJECT, PIO_STACK_LOCATION, PIRP, SECURITY_SUBJECT_CONTEXT,
+    UNICODE_STRING,
 };
 // IoGetCurrentIrpStackLocation + IoMarkIrpPending are header FORCEINLINEs/macros,
 // NOT ntoskrnl exports — the bindgen extern decls link undefined. Use the inlines.
@@ -30,6 +33,12 @@ const STATUS_NOT_IMPLEMENTED: NTSTATUS = 0xC000_0002u32 as NTSTATUS;
 const STATUS_OBJECT_NAME_COLLISION: NTSTATUS = 0xC000_0035u32 as NTSTATUS;
 const STATUS_INVALID_PARAMETER: NTSTATUS = 0xC000_000Du32 as NTSTATUS;
 const STATUS_BUFFER_TOO_SMALL: NTSTATUS = 0xC000_0023u32 as NTSTATUS;
+const STATUS_ACCESS_DENIED: NTSTATUS = 0xC000_0022u32 as NTSTATUS;
+const STATUS_OBJECT_NAME_NOT_FOUND: NTSTATUS = 0xC000_0034u32 as NTSTATUS;
+
+const MIB_IPPROTO_LOCAL: u32 = 2;
+const MIB_IPROUTE_TYPE_DIRECT: u32 = 3;
+const MIB_IPROUTE_TYPE_INDIRECT: u32 = 4;
 
 const FILE_DEVICE_NETWORK: u32 = 0x0000_0012;
 
@@ -589,8 +598,12 @@ unsafe fn mib_ip_stats(irp: PIRP, out_buf: *mut u8, out_len: usize) -> NTSTATUS 
     info.ipsi_forwarding = 2; // not forwarding
     info.ipsi_defaultttl = 128;
     info.ipsi_numif = crate::netcfg::count().max(1) as u32;
-    info.ipsi_numaddr = slots.clone().filter(|&i| crate::netcfg::configured_of(i)).count() as u32;
-    info.ipsi_numroutes = slots.filter(|&i| has_default_route(i)).count() as u32;
+    info.ipsi_numaddr = slots
+        .clone()
+        .filter(|&i| crate::netcfg::configured_of(i))
+        .count() as u32;
+    info.ipsi_numroutes =
+        slots.map(crate::routes::count).sum::<usize>() as u32 + 3 * info.ipsi_numaddr;
     complete_query(irp, out_buf, out_len, as_bytes(&info))
 }
 
@@ -616,39 +629,116 @@ unsafe fn mib_ip_addrtable(irp: PIRP, out_buf: *mut u8, out_len: usize) -> NTSTA
     complete_query(irp, out_buf, out_len, &buf[..n * E])
 }
 
-fn has_default_route(slot: usize) -> bool {
-    crate::netcfg::configured_of(slot) && crate::netcfg::gateway_of(slot) != 0
+/// IPRouteEntry[] — the route table: of each adapter the lease's default route, the routes that programs
+/// set, and what its address brings along: its own network, itself and the broadcast. Windows lists
+/// loopback and multicast routes as well.
+unsafe fn mib_ip_routetable(irp: PIRP, out_buf: *mut u8, out_len: usize) -> NTSTATUS {
+    let mut bytes = Vec::new();
+    for i in 0..crate::netcfg::count() {
+        let mut list = |dest, mask, gw, metric, ty, proto| {
+            let mut e: IpRouteEntry = core::mem::zeroed();
+            e.ire_dest = dest;
+            e.ire_mask = mask;
+            e.ire_gw = gw;
+            e.ire_index = i as u32 + 1;
+            e.ire_metric1 = metric;
+            e.ire_type = ty;
+            e.ire_proto = proto;
+            bytes.extend_from_slice(as_bytes(&e));
+        };
+        for r in crate::routes::of(i).iter().flatten() {
+            list(
+                r.dest,
+                r.mask,
+                r.gateway,
+                r.metric,
+                MIB_IPROUTE_TYPE_INDIRECT,
+                r.proto,
+            );
+        }
+        if crate::netcfg::configured_of(i) {
+            let (address, mask) = (crate::netcfg::ipv4_of(i), crate::netcfg::mask_of(i));
+            // Windows adds 256 to the adapter's own metric, too.
+            let metric = crate::routes::metric_of(i) + 256;
+            for (dest, mask) in [
+                (address & mask, mask),
+                (address, u32::MAX),
+                (crate::netcfg::broadcast_of(i), u32::MAX),
+            ] {
+                list(
+                    dest,
+                    mask,
+                    address,
+                    metric,
+                    MIB_IPROUTE_TYPE_DIRECT,
+                    MIB_IPPROTO_LOCAL,
+                );
+            }
+        }
+    }
+    complete_query(irp, out_buf, out_len, &bytes)
 }
 
-/// IPRouteEntry[] — the route table: a default route via each lease's gateway. The
-/// primary adapter's, which carries the stack's sockets, has the lowest metric.
-unsafe fn mib_ip_routetable(irp: PIRP, out_buf: *mut u8, out_len: usize) -> NTSTATUS {
-    const E: usize = core::mem::size_of::<IpRouteEntry>();
-    let mut buf = [0u8; E * crate::netcfg::ADAPTER_SLOTS];
-    let mut n = 0;
-    for i in (0..crate::netcfg::count()).filter(|&i| has_default_route(i)) {
-        let mut e: IpRouteEntry = core::mem::zeroed();
-        e.ire_dest = 0; // 0.0.0.0 default
-        e.ire_index = i as u32 + 1;
-        e.ire_metric1 = if i == crate::netcfg::primary() { 1 } else { 2 };
-        e.ire_gw = crate::netcfg::gateway_of(i);
-        e.ire_type = 4; // MIB_IPROUTE_TYPE_INDIRECT (remote)
-        e.ire_proto = 3; // MIB_IPPROTO_NETMGMT
-        e.ire_mask = 0; // 0.0.0.0 mask for the default route
-        buf[n * E..(n + 1) * E].copy_from_slice(as_bytes(&e));
-        n += 1;
+/// Is the caller an administrator, by the token it acts with? The kernel's own requests are.
+unsafe fn from_administrator(irp: PIRP) -> bool {
+    if (*irp).RequestorMode == 0 {
+        return true;
     }
-    complete_query(irp, out_buf, out_len, &buf[..n * E])
+    let mut subject: SECURITY_SUBJECT_CONTEXT = core::mem::zeroed();
+    SeCaptureSubjectContext(&mut subject);
+    SeLockSubjectContext(&mut subject);
+    let token = if subject.ClientToken.is_null() {
+        subject.PrimaryToken
+    } else {
+        subject.ClientToken
+    };
+    let admin = !token.is_null() && SeTokenIsAdmin(token) != 0;
+    SeUnlockSubjectContext(&mut subject);
+    SeReleaseSubjectContext(&mut subject);
+    admin
+}
+
+/// Adds, changes or removes a route. The order of the checks is Windows 11's: the adapter, the mask and
+/// the protocol, then the caller's rights, then the table.
+fn program_route(rte: &IpRouteEntry, may: impl FnOnce() -> bool) -> NTSTATUS {
+    let slot = rte.ire_index.wrapping_sub(1) as usize;
+    if slot >= crate::netcfg::count() {
+        return STATUS_OBJECT_NAME_NOT_FOUND;
+    }
+    if crate::routes::prefix_len(rte.ire_mask).is_none() || rte.ire_proto == MIB_IPPROTO_LOCAL {
+        return STATUS_INVALID_PARAMETER;
+    }
+    if !may() {
+        return STATUS_ACCESS_DENIED;
+    }
+    let (dest, mask, gateway) = (rte.ire_dest, rte.ire_mask, rte.ire_gw);
+    let done = match rte.ire_type {
+        tdi::IP_FORWARD_ADD => crate::routes::add(
+            slot,
+            crate::routes::Route {
+                dest,
+                mask,
+                gateway,
+                metric: rte.ire_metric1,
+                proto: rte.ire_proto,
+                leased: false,
+            },
+        ),
+        tdi::IP_FORWARD_SET => {
+            crate::routes::set_metric(slot, dest, mask, gateway, rte.ire_metric1)
+        }
+        tdi::IP_FORWARD_DEL => crate::routes::remove(slot, dest, mask, gateway),
+        _ => Err(STATUS_INVALID_PARAMETER),
+    };
+    done.err().unwrap_or(STATUS_SUCCESS)
 }
 
 /// Handle IOCTL_TCP_SET_INFORMATION_EX (METHOD_BUFFERED). Input is a
 /// TCP_REQUEST_SET_INFORMATION_EX (TDIObjectID + BufferSize + Buffer[]) in
 /// SystemBuffer. The transport's management writes ride here: iphlpapi route
-/// add/del (an IPRouteEntry on the IP entity) and wshtcpip sockopts. netstack's
-/// engine is authoritative for its own L2/L3 config (it DHCPs + self-routes), so
-/// we reprogram the default route when asked and acknowledge the rest cleanly —
-/// NOT failing, because AFD/wshtcpip flush these best-effort and a hard error
-/// would surface spuriously to setsockopt()/route callers.
+/// add/set/delete (an IPRouteEntry on the IP entity) and wshtcpip sockopts. A route
+/// gets its real answer (`program_route`). The rest is acknowledged without an effect:
+/// AFD/wshtcpip flush these best-effort, and an error would reach setsockopt()'s callers.
 unsafe fn handle_set_info_ex(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS {
     let dic = &(*stack).Parameters.DeviceIoControl;
     let in_len = dic.InputBufferLength as usize;
@@ -675,24 +765,9 @@ unsafe fn handle_set_info_ex(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS {
         && avail >= core::mem::size_of::<IpRouteEntry>()
     {
         let rte = core::ptr::read_unaligned(buf as *const IpRouteEntry);
-        // Only the default route (0.0.0.0/0) maps cleanly onto smoltcp's single
-        // default route; a more specific route is acked but not installed (slirp
-        // is a single-gateway mini-internet, so the default route is all the
-        // engine needs). gw octets come straight from the network-order in_addr.
-        if rte.ire_dest == 0 && rte.ire_mask == 0 {
-            let gw = rte.ire_gw.to_ne_bytes();
-            match rte.ire_type {
-                tdi::IP_FORWARD_ADD => {
-                    tditrans::post(tditrans::Cmd::SetDefaultRoute { gw, add: true })
-                }
-                tdi::IP_FORWARD_DEL => {
-                    tditrans::post(tditrans::Cmd::SetDefaultRoute { gw, add: false })
-                }
-                _ => {}
-            }
-        }
-        complete_now(irp, STATUS_SUCCESS, 0);
-        return STATUS_SUCCESS;
+        let status = program_route(&rte, || from_administrator(irp));
+        complete_now(irp, status, 0);
+        return status;
     }
 
     // Sockopts + any other well-formed SET: netstack doesn't plumb transport
