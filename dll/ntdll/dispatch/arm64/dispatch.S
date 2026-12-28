@@ -66,12 +66,22 @@ KiUserApcDispatcher:
  *
  * On entry from kernel: x0 = ExceptionRecord, x1 = Context, sp = user exception stack.
  * Dispatches exception to user-mode handlers via RtlDispatchException.
+ *
+ * sp is at the CONTEXT itself (KUSER_EXCEPTION_STACK_ARM64). .seh_context says so to the
+ * unwinder, which gets from here to the interrupted code: RtlUnwindEx starts below this frame,
+ * and so does an exception raised inside a handler.
  */
 .globl KiUserExceptionDispatcher
+.seh_proc KiUserExceptionDispatcher
 KiUserExceptionDispatcher:
+    .seh_context
     stp x29, x30, [sp, #-32]!
+    .seh_save_fplr_x 32
     mov x29, sp
+    .seh_set_fp
     stp x19, x20, [sp, #16]    /* save ExcRec/Ctx across calls */
+    .seh_save_regp x19, 16
+    .seh_endprologue
     mov x19, x0                 /* x19 = ExceptionRecord */
     mov x20, x1                 /* x20 = Context */
 
@@ -93,5 +103,6 @@ KiUserExceptionDispatcher:
     mov w2, #0                  /* FirstChance = FALSE */
     bl NtRaiseException
     brk #0xF003                 /* should not return */
+.seh_endproc
 
 /* EOF */
