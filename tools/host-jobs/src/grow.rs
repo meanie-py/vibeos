@@ -12,6 +12,11 @@
 //! waiting job gets, the next free one is kept for the oldest growing job. The order is what makes a crash safe: lock the slots, record them in
 //! the ticket, and only then can the command see them, because the ticket is what it reads
 //! (`VIBEOS_HOST_JOB_TICKET`). The guardian holds every lock, so all of them go when it does.
+//!
+//! The command can say how many slots it has work for, by writing the number to the file
+//! `VIBEOS_HOST_JOB_USES` names. The job then takes no more than that, and gives back what it
+//! gained beyond it. Until 2026-12-27 it kept taking slots to its end: test_build_invalidation
+//! held 8 for its last 95 seconds, and 0.7 of a CPU was busy over its whole run.
 use super::{is_landing, number, numbers, weight, with_number, Broker, Ticket};
 use std::{
     fs::{File, OpenOptions},
@@ -121,7 +126,7 @@ fn read(root: &Path) -> Option<[u64; 4]> {
 /// What a job holds beyond the slots it started on.
 #[derive(Default)]
 pub struct Grown {
-    /// The ticket's fields with every slot held now; empty if it never grew.
+    /// The ticket's fields as they stand at the end; empty if its width never changed.
     pub meta: String,
     pub locks: Vec<File>,
 }
@@ -177,6 +182,21 @@ impl Drop for Grower {
     }
 }
 
+/// Where the command says how many slots it can use: beside its ticket, and no `.json`, so no
+/// pass over the queue reads it as a ticket.
+pub fn uses_path(ticket: &Path) -> PathBuf {
+    ticket.with_extension("uses")
+}
+
+/// The slots a job may hold now: what its command says it can use, within the width it started
+/// at and the one it asked for. A command that says nothing can use them all.
+fn usable(ticket: &Path, first: usize, wanted: usize) -> usize {
+    std::fs::read_to_string(uses_path(ticket))
+        .ok()
+        .and_then(|text| text.trim().parse::<usize>().ok())
+        .map_or(wanted, |uses| uses.clamp(first, wanted))
+}
+
 fn run(
     stop: &(Mutex<bool>, Condvar),
     path: &PathBuf,
@@ -189,14 +209,13 @@ fn run(
     let started = Instant::now();
     let pid = number(&meta, "pid").unwrap_or(0) as u64;
     let mut asked = Instant::now();
-    while weight < wanted {
+    let first = weight;
+    let (mut limit, mut held) = (wanted, SlotTime::default());
+    loop {
         let done = stop.0.lock().unwrap();
-        if *stop
-            .1
-            .wait_timeout_while(done, LOOK, |done| !*done)
-            .unwrap()
-            .0
-        {
+        // At its limit it only looks whether the command changed its mind.
+        let nap = if weight < limit { LOOK } else { EVERY };
+        if *stop.1.wait_timeout_while(done, nap, |done| !*done).unwrap().0 {
             break;
         }
         let kept = read(&broker.root).is_some_and(|[p, _, kept, _]| p == pid && kept > 0);
@@ -204,8 +223,32 @@ fn run(
             continue;
         }
         asked = Instant::now();
+        let now_usable = usable(path, first, wanted);
+        if now_usable == limit && weight >= limit {
+            continue;
+        }
         let _guard = broker.mutex()?;
         let mut slots = super::held_slots(&meta);
+        if now_usable != limit {
+            // In the ticket, because its turns (`Share`) and its next slots are counted from it.
+            limit = now_usable;
+            meta = with_number(&meta, "cpu_grows_to", limit);
+            record(path, &meta)?;
+        }
+        if limit < weight {
+            // The slots it started on belong to the guardian and stay; the rest go, last first.
+            // Named no more before they are unlocked: a slot is free once both are gone.
+            slots.truncate(limit);
+            held.changed(weight, started.elapsed());
+            meta = with_widest(&meta, weight);
+            weight = limit;
+            meta = with_slots(&meta, &slots, None);
+            record(path, &meta)?;
+            grown.locks.truncate(limit - first);
+            grown.meta.clone_from(&meta);
+            broker.wakeup.request();
+            continue;
+        }
         for index in broker.dispatch_for(Some(path))? {
             if let Some(lock) = broker.slot_at("cpu", index)? {
                 grown.locks.push(lock);
@@ -213,17 +256,48 @@ fn run(
             }
         }
         if slots.len() > weight {
+            held.changed(weight, started.elapsed());
             weight = slots.len();
-            meta = with_slots(&meta, &slots, started.elapsed());
+            meta = with_slots(&meta, &slots, Some(started.elapsed()));
             record(path, &meta)?;
             grown.meta.clone_from(&meta);
         }
     }
+    if !grown.meta.is_empty() {
+        held.changed(weight, started.elapsed());
+        grown.meta.push_str(&format!(",\"cpu_slot_ms\":{}", held.slot_ms));
+    }
+    let _ = std::fs::remove_file(uses_path(path));
     Ok(())
 }
 
-/// `meta` holding `slots`, with the width it started at and when it last grew.
-fn with_slots(meta: &str, slots: &[usize], at: Duration) -> String {
+/// Slot time held so far. The record needs the sum: width and `cpu_grown_ms` at the end cannot
+/// tell a job that grew at once from one that grew in its last seconds.
+#[derive(Default)]
+struct SlotTime {
+    slot_ms: u128,
+    since: Duration,
+}
+
+impl SlotTime {
+    /// It held `weight` slots until `at`.
+    fn changed(&mut self, weight: usize, at: Duration) {
+        self.slot_ms += weight as u128 * at.saturating_sub(self.since).as_millis();
+        self.since = at;
+    }
+}
+
+/// `meta` with the most slots the job ever held. Its memory peak belongs to that width
+/// (`profiles::record_wide`), not to the one it ends at.
+fn with_widest(meta: &str, weight: usize) -> String {
+    match number(meta, "cpu_widest") {
+        Some(before) => with_number(meta, "cpu_widest", before.max(weight)),
+        None => format!("{meta},\"cpu_widest\":{weight}"),
+    }
+}
+
+/// `meta` holding `slots`, with the width it started at and, if it just grew, when (`grew`).
+fn with_slots(meta: &str, slots: &[usize], grew: Option<Duration>) -> String {
     let from = number(meta, "cpu_grown_from")
         .or(number(meta, "cpu_weight"))
         .unwrap_or(1);
@@ -232,11 +306,12 @@ fn with_slots(meta: &str, slots: &[usize], at: Duration) -> String {
         let (before, rest) = out.split_once(",\"cpu_slots\":[").unwrap();
         out = format!("{before}{}", rest.split_once(']').unwrap().1);
     }
-    let at = at.as_millis() as usize;
-    if number(&out, "cpu_grown_from").is_some() {
-        out = with_number(&out, "cpu_grown_ms", at);
-    } else {
-        out.push_str(&format!(",\"cpu_grown_from\":{from},\"cpu_grown_ms\":{at}"));
+    if let Some(at) = grew.map(|at| at.as_millis() as usize) {
+        if number(&out, "cpu_grown_from").is_some() {
+            out = with_number(&out, "cpu_grown_ms", at);
+        } else {
+            out.push_str(&format!(",\"cpu_grown_from\":{from},\"cpu_grown_ms\":{at}"));
+        }
     }
     let list: Vec<String> = slots.iter().map(usize::to_string).collect();
     out.push_str(&format!(",\"cpu_slots\":[{}]", list.join(",")));
@@ -286,8 +361,8 @@ mod tests {
     #[test]
     fn a_grown_ticket_names_every_slot_once_and_keeps_its_first_width() {
         let meta = "\"kind\":\"lint\",\"cpu_weight\":1,\"cpu_weight_requested\":8,\"cpu_slot\":4";
-        let once = with_slots(meta, &[4, 7], Duration::from_millis(1500));
-        let twice = with_slots(&once, &[4, 7, 2], Duration::from_millis(2500));
+        let once = with_slots(meta, &[4, 7], Some(Duration::from_millis(1500)));
+        let twice = with_slots(&once, &[4, 7, 2], Some(Duration::from_millis(2500)));
         for (body, slots, at) in [(&once, vec![4, 7], 1500), (&twice, vec![4, 7, 2], 2500)] {
             assert_eq!(number(body, "cpu_weight"), Some(slots.len()), "{body}");
             assert_eq!(super::super::held_slots(body), slots, "{body}");
@@ -296,5 +371,34 @@ mod tests {
             assert_eq!(number(body, "cpu_weight_requested"), Some(8), "{body}");
             assert_eq!(body.matches("cpu_slots").count(), 1, "{body}");
         }
+    }
+
+    #[test]
+    fn a_job_that_gives_slots_back_keeps_its_widest_width_and_its_slot_time() {
+        let meta = "\"kind\":\"lint\",\"cpu_weight\":1,\"cpu_slot\":4,\"cpu_grows_to\":8";
+        let wide = with_slots(meta, &[4, 7, 2], Some(Duration::from_millis(1000)));
+        let back = with_slots(&with_widest(&wide, 3), &[4], None);
+        assert_eq!(super::super::held_slots(&back), [4], "{back}");
+        assert_eq!(number(&back, "cpu_weight"), Some(1), "{back}");
+        assert_eq!(number(&back, "cpu_grown_ms"), Some(1000), "when it grew, not when it shrank");
+        assert_eq!(number(&with_widest(&back, 2), "cpu_widest"), Some(3), "{back}");
+        let mut held = SlotTime::default();
+        for (weight, at) in [(1, 1000), (3, 3000), (1, 10_000)] {
+            held.changed(weight, Duration::from_millis(at));
+        }
+        assert_eq!(held.slot_ms, 1000 + 6000 + 7000);
+    }
+
+    #[test]
+    fn what_the_command_can_use_stays_between_its_first_width_and_the_one_it_asked_for() {
+        let dir = std::env::temp_dir().join(format!("grow-uses-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ticket = dir.join("t.json");
+        assert_eq!(usable(&ticket, 2, 8), 8, "it said nothing");
+        for (said, uses) in [("5", 5), ("0\n", 2), ("99", 8), ("", 8), ("x", 8)] {
+            std::fs::write(uses_path(&ticket), said).unwrap();
+            assert_eq!(usable(&ticket, 2, 8), uses, "{said:?}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

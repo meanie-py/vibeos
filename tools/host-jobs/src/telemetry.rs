@@ -168,6 +168,7 @@ pub fn execute(
         // `--cpus N`: the peak belongs to the width it ran at.
         if let Some(to) = super::number(&ticket.meta, "cpu_weight") {
             let from = super::number(&ticket.meta, "cpu_grown_from").unwrap_or(to);
+            let to = super::number(&ticket.meta, "cpu_widest").unwrap_or(to).max(to);
             profiles::record_wide(&profiles_root, key, observed, (from, to), now())?;
         }
         let (before, after) =
