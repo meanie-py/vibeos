@@ -377,6 +377,12 @@ pub(crate) fn skips_packet(FileFlags: ULONG, Status: NTSTATUS) -> bool {
     Status >= 0 && FileFlags & FO_SKIP_COMPLETION_PORT != 0
 }
 
+/// What a call returns for a request that has ended with `Status` and sent a packet to the file's
+/// completion port. As on Windows 11, a warning (STATUS_BUFFER_OVERFLOW) comes with the packet alone.
+fn status_with_packet(Status: NTSTATUS) -> NTSTATUS {
+    if (Status as u32) >> 30 == 2 { STATUS_PENDING } else { Status }
+}
+
 /// Whether the end of a request leaves the file's own event alone (FILE_SKIP_SET_EVENT_ON_HANDLE).
 /// Only a file opened for asynchronous I/O has the flag, so nobody in here waits for the event.
 pub(crate) fn skips_event(FileFlags: ULONG) -> bool {
@@ -385,7 +391,7 @@ pub(crate) fn skips_event(FileFlags: ULONG) -> bool {
 
 /// FileIoCompletionNotificationInformation, to read (`Set` false) or to set. The I/O manager
 /// answers it alone. As on Windows 11: a flag stays once it is set, unknown flags are ignored,
-/// and a file opened for synchronous I/O takes none.
+/// FILE_SKIP_SET_EVENT_ON_HANDLE clears the event, and a file opened for synchronous I/O takes none.
 unsafe fn completion_notification(
     FileHandle: HANDLE,
     IoStatusBlock: PIO_STATUS_BLOCK,
@@ -435,6 +441,10 @@ unsafe fn completion_notification(
         probe_read_generic(FileInformation as *const ULONG, size, PreviousMode).map(|wanted: ULONG| {
             core::sync::atomic::AtomicU32::from_ptr(flags)
                 .fetch_or((wanted << FO_SKIP_SHIFT) & known, core::sync::atomic::Ordering::AcqRel);
+            // Nothing sets it from now on, so it must not stay set.
+            if (wanted << FO_SKIP_SHIFT) & FO_SKIP_SET_EVENT != 0 {
+                KeClearEvent(core::ptr::addr_of_mut!((*FileObject).Event));
+            }
         })
     }
     .and_then(|_| {
@@ -569,6 +579,10 @@ unsafe fn IopPerformSynchronousRequest(
 ) -> NTSTATUS {
     IopQueueIrpToThread(Irp);
     IopUpdateOperationCount(TransferType);
+    let SendsPacket = SynchIo == 0
+        && !FileObject.is_null()
+        && !(*FileObject).CompletionContext.is_null()
+        && !(*Irp).Overlay.AsynchronousParameters.UserApcContext.is_null();
     let mut Status = IoCallDriver(DeviceObject, Irp);
     if Deferred != 0 {
         if Status != STATUS_PENDING {
@@ -603,7 +617,7 @@ unsafe fn IopPerformSynchronousRequest(
         }
         IopUnlockFileObject(FileObject);
     }
-    Status
+    if SendsPacket { status_with_packet(Status) } else { Status }
 }
 
 unsafe fn IopDeviceFsIoControl(
@@ -832,6 +846,7 @@ unsafe fn IopDeviceFsIoControl(
                     {
                         KernelIosb.__bindgen_anon_1.Status = STATUS_INSUFFICIENT_RESOURCES;
                     }
+                    KernelIosb.__bindgen_anon_1.Status = status_with_packet(KernelIosb.__bindgen_anon_1.Status);
                 }
                 ObDereferenceObject(FileObject as PVOID);
                 return KernelIosb.__bindgen_anon_1.Status;
