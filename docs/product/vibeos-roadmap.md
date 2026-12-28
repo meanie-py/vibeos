@@ -2311,34 +2311,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   manual: "C 12 vs Rust 16 for a COM impl struct".
   **Owner:** none. **Plan:** this entry. **Next:** check how the MS SDK's `shlobj_core.h` orders its packing and includes. **Done when:** the includes sit outside the pack, a full gate passes and the two shell32 baseline rows are gone.
 
-- **A UEFI install lost what was in `C:\Users` (PROBABLY FIXED 2026-12-27; one of ten installs of
-  f17f859d192).** After the restart `C:\Users` pointed to a new, almost empty folder; the original
-  with Default and Public was still on the disk with no entry pointing to it, and
-  `LoadUserProfileW` failed (`20261227-103535-OKmE9M`). The logs of 182 older installs don't show
-  that error; their disks weren't checked. The likely cause was a gap in the cache: fastfat marks a
-  pinned folder entry dirty, looks for free clusters and only then writes the first cluster into the
-  entry. A flush in between wrote the old entry and cleaned the page, and the change stayed in memory
-  only. Now the unpin marks the page again (`cc-rust/src/pin.rs`). kmtest CcPinRead, test 7, is red
-  without that (`20261227-110522-G9bFYK`) and green with it (`20261227-111923-Skx5YM`, arm64 `20261227-115029-zTHl1T`). That proves
-  the gap, not that it was the cause in OKmE9M.
-  **Owner:** conformance. **Plan:** this entry. **Next:** check the disk of every install (each
-  folder's first cluster, `.` and `..`, clusters used twice, both copies of the FAT). **Done when:**
-  about 30 installs with the fix pass that check; one that fails it reopens the search. Clean so far: 8 (JvZeyg, 8FTdEM,
-  BGgFYz, BeLdeE, KwQ9bO, koczrT; with 512 MB: ACny2Y, IVsSbP).
-- **Two writes of one page of a file can be under way at the same time (OPEN, found 2026-12-27 by
-  reading; no failure seen).** `MmCheckDirtySegment` (`mm/section.rs`) unlocks the segment while it
-  writes. If the page is marked dirty again meanwhile, another flush starts a second write without
-  waiting for the first; if the older one reached the disk last, the change would be lost. The one
-  that ends first also takes the write mark away from the other. A flush also returns while somebody
-  else is still writing the page. It would fit the damage of OKmE9M too: if an install with the pin
-  fix loses a folder again, this is the first suspect. Waiting for the first write is safe only if
-  every writer holds the file's lock or, like the page-out, merely tries for it: fastfat flushes in
-  places while it holds PagingIoResource exclusively, which a writer without the lock would wait for.
-  **Owner:** conformance. **Plan:** this entry. **Next:** runs with
-  little memory and writers and flushers at the same time on branch `page-one-write`; kmtest
-  CcPinRead, test 8, is red without its kernel change (`20261227-151033-byqu8u`) and green with it.
-  **Done when:** that test shows one write of a page at a time, and a flush returns
-  only after the last change is written.
 - **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
   2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
   first boot died at once: autochk exited 1, fastfat raised STATUS_FILE_CORRUPT_ERROR and smss's
