@@ -1,47 +1,10 @@
+use crate::coord::{IntDPtoLP, IntLPtoDP};
 use win32k_sys::win32k::*;
 
 use core::ffi::c_void;
-use crate::floatobj::*;
 use ntkrnl_sys::base::STATUS_SUCCESS;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
-// IntLPtoDP/IntDPtoLP (coord.h `static inline`) + INTERNAL_APPLY_MATRIX (FORCEINLINE):
-// no exported symbols — reimplement inline (mirrors dcutil.rs). DC_vUpdate* come via glob.
-#[inline(always)]
-unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, mut count: u32) -> u8 {
-    while count != 0 {
-        count -= 1;
-        let p = points.offset(count as isize);
-        let mut x: FLOATOBJ = core::mem::zeroed();
-        let mut y: FLOATOBJ = core::mem::zeroed();
-        let mut tmp: FLOATOBJ;
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(x), (*p).x);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efM11));
-        tmp = (*matrix).efM21;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).y);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efDx));
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(y), (*p).y);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efM22));
-        tmp = (*matrix).efM12;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).x);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efDy));
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(x), core::ptr::addr_of_mut!((*p).x)) == 0 { return 0; }
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(y), core::ptr::addr_of_mut!((*p).y)) == 0 { return 0; }
-    }
-    1
-}
-#[inline(always)]
-unsafe fn IntLPtoDP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    DC_vUpdateWorldToDevice(pdc);
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX, ppt, count as u32) as BOOL
-}
-#[inline(always)]
-unsafe fn IntDPtoLP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    DC_vUpdateDeviceToWorld(pdc);
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxDeviceToWorld) as PMATRIX, ppt, count as u32) as BOOL
-}
 // IntSysCreateRectpRgnIndirect(prc) macro → IntSysCreateRectpRgn(l,t,r,b) (region.h)
 #[inline(always)]
 unsafe fn IntSysCreateRectpRgnIndirect(prc: *const RECTL) -> PREGION {
@@ -543,10 +506,7 @@ pub unsafe extern "system" fn NtGdiOffsetClipRgn(hdc: HDC, xOffset: i32, yOffset
     let mut iComplexity: i32 = 0;
     let mut apt: [POINTL; 2] = core::mem::zeroed();
 
-    let Some(pdc) = crate::dcutil::try_lock_dc(hdc) else {
-        if hdc.is_null() {
-            EngSetLastError(ERROR_INVALID_HANDLE);
-        }
+    let Some(pdc) = crate::dcutil::lock_dc(hdc) else {
         return ERROR as i32;
     };
 

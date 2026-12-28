@@ -2037,6 +2037,22 @@ pub unsafe extern "system" fn NtGdiInvertRgn(hdc: HDC, hrgn: HRGN) -> BOOL {
     DC_UnlockDc(pdc);
     bResult
 }
+/// Whether a device point, relative to the DC's origin, lies on the DC's surface and inside its
+/// clipping region. The regions are up to date after a blit.
+unsafe fn is_drawable_point(pdc: PDC, pt: POINTL) -> bool {
+    let rgn = if !(*pdc).prgnRao.is_null() {
+        (*pdc).prgnRao
+    } else {
+        (*pdc).prgnVis
+    };
+    if !rgn.is_null() && crate::region::REGION_PtInRegion(rgn, pt.x, pt.y) == 0 {
+        return false;
+    }
+    let size = (*(*pdc).dclevel.pSurface).SurfObj.sizlBitmap;
+    (0..size.cx).contains(&pt.x.wrapping_add((*pdc).ptlDCOrig.x))
+        && (0..size.cy).contains(&pt.y.wrapping_add((*pdc).ptlDCOrig.y))
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiSetPixel(
     hdc: HDC,
@@ -2094,7 +2110,10 @@ pub unsafe extern "system" fn NtGdiSetPixel(
     (*(*pdc).pdcattr).ulDirty_ &= !DIRTY_TEXT;
 
     /* Call the internal function */
-    bResult = IntPatBlt(pdc, x, y, 1, 1, PATCOPY, pebo);
+    let mut pt = POINTL { x, y };
+    w32r_IntLPtoDP(pdc, core::ptr::addr_of_mut!(pt) as _, 1);
+    bResult =
+        (IntPatBlt(pdc, x, y, 1, 1, PATCOPY, pebo) != 0 && is_drawable_point(pdc, pt)) as BOOL;
 
     /* Restore old text brush color and dirty flags */
     EBRUSHOBJ_iSetSolidColor(pebo, iOldColor);
