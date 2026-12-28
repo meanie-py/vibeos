@@ -2225,8 +2225,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     corners and ends are not Windows' pixel for pixel.
 - **Large curved shapes with a wide pen are slow (OPEN, 2026-12-28, no owner, low).** Time per shape on amd64 with a solid
   brush, before gdishapes-rust and with it, on a loaded machine: pie of 200 pixels with pen 5, 0.3 and 1.7 ms; ellipse of
-  200 pixels with pen 5, 1.2 and 3.9 ms; at 680 pixels with a pen, 2 to 4 times as long, 4 to 13 ms (round rectangle, ellipse and
-  pie). Smaller ones come from the store of the last shapes and are about as fast as before or faster. **Next:** draw a wide outline in
+  200 pixels with pen 5, 1.2 and 3.9 ms; at 680 pixels round rectangle and pie with pens 1 and 5 and ellipse with pen 5,
+  2.4 to 3.8 times as long, 4 to 13 ms. Smaller ones come from the store of the last shapes and are about as fast as before or faster. **Next:** draw a wide outline in
   whole spans, where neighbouring rows differ only in where the edge lies, instead of working out each row; a larger
   store would only move the limit. **Measure:** `shapetime.exe` (`~/vibeos-rust-staging/upstream-sync/shapes/win/shapetime.c`).
   **Done when** none of them takes more than twice the old time (`shapes/before-2/st.txt` there).
