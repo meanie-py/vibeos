@@ -1,0 +1,14 @@
+[package]
+name = "tokioecho"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tokio = { version = "1.55", features = ["net", "rt-multi-thread", "io-util", "time"] }
+
+[profile.release]
+opt-level = 2
+strip = true
+
+[workspace]
