@@ -2616,6 +2616,11 @@ pub unsafe extern "system" fn WSPConnect(
         IOSB = &mut (*APCContext).IoStatusBlock;
     }
 
+    // A new attempt clears the error of the last one. Its MsafdConnectAPC may still be queued and
+    // would set it again, so let that run first.
+    SleepEx(0, 1);
+    (*(*Socket).SharedData).SocketLastError = 0;
+
     (*IOSB).__bindgen_anon_1.Status = STATUS_PENDING;
     (*IOSB).Information = 0;
 
@@ -3569,7 +3574,25 @@ pub unsafe extern "system" fn WSPGetSockOpt(
                 }
 
                 SO_ERROR => {
-                    Buffer = core::ptr::addr_of_mut!((*(*Socket).SharedData).SocketLastError) as PVOID;
+                    // A non-blocking connect ends in AFD. The C learned of it only if this thread waited
+                    // alertably, so it answered 0. Reading doesn't clear the error, as on Windows 11.
+                    let mut ConnectStatus: ULONG = 0;
+                    BoolBuffer = (*(*Socket).SharedData).SocketLastError;
+                    if BoolBuffer == 0
+                        && GetSocketInformation(
+                            Socket,
+                            AFD_INFO_CONNECT_STATUS,
+                            core::ptr::null_mut(),
+                            &mut ConnectStatus,
+                            core::ptr::null_mut(),
+                            core::ptr::null_mut(),
+                            None,
+                        ) == NO_ERROR as INT
+                        && ConnectStatus != 0
+                    {
+                        BoolBuffer = TranslateNtStatusError(ConnectStatus as NTSTATUS);
+                    }
+                    Buffer = core::ptr::addr_of_mut!(BoolBuffer) as PVOID;
                     BufferSize = core::mem::size_of::<INT>() as INT;
                 }
 

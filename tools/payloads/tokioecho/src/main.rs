@@ -10,6 +10,7 @@ macro_rules! need { ($e:expr) => { if !$e { return Err(format!("line {}: {}", li
 
 mod modes;
 mod poll;
+mod soerror;
 
 async fn serve() -> std::io::Result<std::net::SocketAddr> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -140,6 +141,7 @@ async fn cancel() -> R {
     need!(&b == b"ping");
     Ok(())
 }
+async fn soerror() -> R { soerror::soerror() }
 async fn refused() -> R {
     let l = TcpListener::bind("127.0.0.1:0").await?;
     let addr = l.local_addr()?;
@@ -186,7 +188,7 @@ fn main() {
             Err(e) => { failed += 1; say(&format!("[TOKIOECHO] FAIL {}: {e}", stringify!($f))) }
         }
     )* } }
-    check!(timers echo full leave large many cancel refused udp lookup modes selects races);
+    check!(timers echo full leave large many cancel refused soerror udp lookup modes selects races);
     say(&if failed == 0 { "[TOKIOECHO] done PASS".to_string() } else { format!("[TOKIOECHO] done FAIL, {failed} failed") });
     std::process::exit((failed != 0) as i32)
 }

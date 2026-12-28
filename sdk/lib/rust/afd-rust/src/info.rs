@@ -95,6 +95,15 @@ pub unsafe extern "system" fn AfdGetInfo(
                 }
             }
 
+            // Not in the C: getsockopt(SO_ERROR) asks why a non-blocking connect failed.
+            AFD_INFO_CONNECT_STATUS => {
+                *(*InfoReq).Information.Ulong.as_mut() = if (*FCB).PollState & AFD_EVENT_CONNECT_FAIL != 0 {
+                    (*FCB).PollStatus[FD_CONNECT_BIT as usize] as ULONG
+                } else {
+                    0
+                };
+            }
+
             _ => {
                 AFD_DbgPrint!(
                     MIN_TRACE,

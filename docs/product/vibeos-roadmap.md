@@ -3511,12 +3511,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   and no event. mio 1.2.6 takes either: it drops the socket on 0x20 and ignores a cancelled
   poll. To change it, msafd's `SockAsyncSelectCompletionRoutine` first has to leave a closed
   socket alone when it sees the event: it stops today because the status is an error.
-- **`getsockopt(SO_ERROR)` is 0 after a non-blocking connect fails (OPEN, found 2026-12-23,
-  smp-bringup).** `select()` puts the socket in `exceptfds`, as Windows does, but msafd's WSPSelect
-  doesn't record why, and AFD's poll reply holds event bits, not the status (`UpdatePollWithFCB`).
-  Windows 11 answers WSAECONNREFUSED (`tools/payloads/backlog/backlog.win11.txt`). The status is in
-  AFD's `PollStatus[FD_CONNECT_BIT]`. **Owner:** smp-bringup. **Plan:** this entry. **Next:** have msafd
-  fetch it on AFD_EVENT_CONNECT_FAIL. **Done when:** `payloads/backlog` prints `refused`, not `other`.
+- **`getsockopt(SO_ERROR)` was 0 after a non-blocking connect failed (fix written, not proven yet,
+  2026-12-28).** AFD has the status, and SO_ERROR now asks it for it (AFD_INFO_CONNECT_STATUS), so it also
+  works for programs that poll AFD themselves (tokio). As on Windows 11, the error stays until the next
+  connect starts, which also clears AFD's CONNECT_FAIL event. **Owner:** rustconv-speedrun (from
+  smp-bringup). **Done when:** tokioecho's `refused` and `soerror` pass and `payloads/backlog` prints
+  `refused`, not `other`.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen six times from 2026-11-01 to 2026-12-24, none since `28df22a367b`).**
   hostapps `20261101-123017-7ue7skcb`:
