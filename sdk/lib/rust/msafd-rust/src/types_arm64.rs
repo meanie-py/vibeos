@@ -2693,7 +2693,7 @@ pub type PAFD_HANDLE = *mut _AFD_HANDLE_;
 pub struct _AFD_POLL_INFO {
     pub Timeout: LARGE_INTEGER,
     pub HandleCount: ULONG,
-    pub Exclusive: ULONG_PTR,
+    pub Exclusive: ULONG,
     pub Handles: [AFD_HANDLE; 1usize],
 }
 pub type AFD_POLL_INFO = _AFD_POLL_INFO;

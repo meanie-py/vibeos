@@ -52,10 +52,11 @@ typedef struct _AFD_HANDLE_ {
     NTSTATUS			        Status;
 } AFD_HANDLE, *PAFD_HANDLE;
 
+/* As Windows has it: tokio, libuv and others send IOCTL_AFD_SELECT to \Device\Afd themselves. */
 typedef struct _AFD_POLL_INFO {
     LARGE_INTEGER		        Timeout;
     ULONG				HandleCount;
-    ULONG_PTR                               Exclusive;
+    ULONG                                   Exclusive;
     AFD_HANDLE			        Handles[1];
 } AFD_POLL_INFO, *PAFD_POLL_INFO;
 
