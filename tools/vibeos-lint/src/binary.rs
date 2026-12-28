@@ -256,6 +256,14 @@ pub fn executable(name: &str) -> Option<PathBuf> {
         .into_iter()
         .find(|p| p.is_file() && fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o111 != 0))
 }
+/// The file a memo's parameter names: a path, or a tool found through PATH.
+fn executable_or_file(text: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(text);
+    if path.is_absolute() {
+        return path.is_file().then_some(path);
+    }
+    executable(text)
+}
 /// Records unused for this many days are evicted (`VIBEOS_BINARY_CACHE_DAYS`).
 const CACHE_DAYS: f64 = 7.0;
 /// Then oldest-first down to this many GiB (`VIBEOS_BINARY_CACHE_GIB`). One store serves
@@ -598,7 +606,18 @@ impl BinaryContext {
             }
             snapshots.push((p, resolved, s));
         }
-        let env: std::collections::BTreeMap<_, _> = std::env::vars()
+        let env = self.tool_env();
+        let key = hex(json!(["binary-extraction-v4", key_args, identities, env]).to_string());
+        Ok(Extraction {
+            tool,
+            key,
+            snapshots,
+            named,
+        })
+    }
+    /// The environment that can change what a tool prints.
+    fn tool_env(&self) -> std::collections::BTreeMap<String, String> {
+        std::env::vars()
             .filter(|(k, _)| {
                 k.starts_with("LC_")
                     || k.starts_with("LD_")
@@ -607,14 +626,19 @@ impl BinaryContext {
                     || ["LANG", "LANGUAGE", "PATH", "SYSTEMROOT", "TZ"].contains(&k.as_str())
             })
             .map(|(k, v)| (k, self.keyed(&v)))
-            .collect();
-        let key = hex(json!(["binary-extraction-v4", key_args, identities, env]).to_string());
-        Ok(Extraction {
-            tool,
-            key,
-            snapshots,
-            named,
-        })
+            .collect()
+    }
+    /// The content of each file among a memo's `params`. Every lane builds the same modules at
+    /// the same places in its tree: named by those alone, a record was replaced by the next
+    /// lane with another version, and each found only its own last run (2 s, or 18 to 23 s
+    /// after another tree's, 2026-12-28).
+    fn contents(&self, params: &Value) -> Result<Vec<String>, String> {
+        let values = params.as_object().into_iter().flat_map(|o| o.values());
+        values
+            .filter_map(Value::as_str)
+            .filter_map(executable_or_file)
+            .map(|p| Ok(self.digest(&p)?.2))
+            .collect()
     }
     /// Memoize one binary's RAW findings for one rule (never baseline-filtered: baselines
     /// and waivers apply after, on every run, so editing one needs no invalidation).
@@ -645,7 +669,9 @@ impl BinaryContext {
             rule,
             identity,
             self.arch,
-            self.keyed(&params.to_string())
+            self.keyed(&params.to_string()),
+            self.contents(params)?,
+            self.tool_env()
         ])
         .to_string());
         let path = dir.join(format!("{name}.json"));
@@ -1474,6 +1500,15 @@ mod tests {
         fs::write(&bin, clean).unwrap();
         File::options().write(true).open(&bin).unwrap().set_modified(old).unwrap();
         assert_ne!(scan(&fresh(), "rule v1", t, &bin), found, "a changed binary rescans");
+        // Lanes hold different versions of one module at the same place: both stay remembered.
+        assert_eq!(records(), 4);
+        fs::write(&bin, bad).unwrap();
+        for path in paths() {
+            let mut record: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+            record["value"] = json!("remembered");
+            fs::write(&path, record.to_string()).unwrap();
+        }
+        assert_eq!(scan(&fresh(), "rule v1", t, &bin), "remembered", "another version replaced it");
     }
 
     #[test]
