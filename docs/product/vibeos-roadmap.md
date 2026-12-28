@@ -2322,18 +2322,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the gap, not that it was the cause in OKmE9M.
   **Owner:** conformance. **Plan:** this entry. **Next:** check the disk of every install (each
   folder's first cluster, `.` and `..`, clusters used twice, both copies of the FAT). **Done when:**
-  about 30 installs with the fix pass that check; one that fails it reopens the search.
+  about 30 installs with the fix pass that check; one that fails it reopens the search. Clean so far: 8 (JvZeyg, 8FTdEM,
+  BGgFYz, BeLdeE, KwQ9bO, koczrT; with 512 MB: ACny2Y, IVsSbP).
 - **Two writes of one page of a file can be under way at the same time (OPEN, found 2026-12-27 by
   reading; no failure seen).** `MmCheckDirtySegment` (`mm/section.rs`) unlocks the segment while it
   writes. If the page is marked dirty again meanwhile, another flush starts a second write without
   waiting for the first; if the older one reached the disk last, the change would be lost. The one
-  that ends first also takes the write mark away from the other. Simply waiting for the first write
-  can deadlock: the page-out sets the mark and then asks for the file's lock, which a flusher may
-  hold.
-  **Owner:** conformance. **Plan:** this entry. **Next:** a kmtest whose driver holds the first write
-  back, marks the page again and flushes from a second thread; then let a flush that finds a write
-  under way leave the page dirty, and make only the callers that promise data on disk wait, without
-  the file's lock. **Done when:** that test shows one write of a page at a time, and a flush returns
+  that ends first also takes the write mark away from the other. A flush also returns while somebody
+  else is still writing the page. It would fit the damage of OKmE9M too: if an install with the pin
+  fix loses a folder again, this is the first suspect. Waiting for the first write is safe only if
+  every writer holds the file's lock or, like the page-out, merely tries for it: fastfat flushes in
+  places while it holds PagingIoResource exclusively, which a writer without the lock would wait for.
+  **Owner:** conformance. **Plan:** this entry. **Next:** runs with
+  little memory and writers and flushers at the same time on branch `page-one-write`; kmtest
+  CcPinRead, test 8, is red without its kernel change (`20261227-151033-byqu8u`) and green with it.
+  **Done when:** that test shows one write of a page at a time, and a flush returns
   only after the last change is written.
 - **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
   2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
@@ -2349,6 +2352,35 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `install-smoke --arch amd64-bios --target nvme --input xhci --memory 32G --smp 8`, then
   `fsck.fat -n` the stage-1 disk (extract the partition at 1 MiB).
   **Owner:** fex. **Plan:** this entry. **Next:** repeat the NVMe install recipe above and run `fsck.fat -n` on each stage-1 disk. **Done when:** the cause is fixed and repeated NVMe installs all leave a clean FAT.
+- **Deleting a file's data section can deadlock with a flush of the same file (OPEN, found 2026-12-27
+  by fex by reading; not seen).** When the last reference goes, `MmDereferenceSegmentWithLock`
+  (`mm/section.rs`) sets INDELETE, and `FreeSegmentPage` then writes the pages that are still dirty,
+  without the file's lock. fastfat flushes in places while it holds PagingIoResource exclusively
+  (`read.rs`, `write.rs`, `fileinfo.rs`); that flush waits in `MiGrabDataSection` for INDELETE to end,
+  and the write waits for PagingIoResource. It takes a page that is still dirty at the last reference,
+  for example after a failed write. Taking the file's lock in `FreeSegmentPage` doesn't help, because
+  INDELETE is already set. A write that fails there also loses its page without a word.
+  **Owner:** conformance. **Plan:** this entry. **Next:** after `page-one-write`: write the dirty pages
+  under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
+  **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
+  thread flushes the file under PagingIoResource finishes, and the page is on the disk.
+- **A window activated from another thread gets the focus only later (OPEN, seen 2026-12-27 by
+  merge-integrator in 2 of 16 wow64-wine boots of batch 539, amd64, 2 CPUs; in none of 30 boots
+  before it, which is no proof that it is new).** `co_IntSetForegroundMessageQueue`
+  (`win32k-rust/src/focus.rs`) makes the other thread's queue foreground at once, but only posts the
+  activation (POSTEVENT_SAW), and the focus is set at the end of `co_IntSetActiveWindow` in that thread.
+  - **oleacc `main` main.c:1074** (`20261227-171436-ScHisY`): a second thread calls ShowWindow and
+    reads the focus right after. ShowWindow doesn't wait, so GetGUIThreadInfo(0) finds the new queue
+    without a focus. Clear from the code.
+  - **user32 `menu` menu.c:658** (`20261227-172801-JKsXIK`), TrackPopupMenu returns 0: LIKELY the same,
+    not shown. A deactivation posted earlier (POSTEVENT_DAW) would arrive in the menu loop,
+    `IntDeactivateWindow` sends WM_CANCELMODE to the capture window, and `MENU_EndMenu` ends the menu.
+    Which thread took the foreground is unknown.
+
+  **Owner:** conformance. **Plan:** this entry. **Next:** loop both tests on amd64 with 2 CPUs under
+  load; log who took the foreground when a menu is cancelled; measure on Windows 11 whether the focus is
+  always there when ShowWindow returns. **Done when:** the cause of the menu line is shown, and both
+  tests pass 200 rounds under load.
 - **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
   cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
   import` / `from macro_contract import` give 5 errors in check-tooling
@@ -3391,10 +3423,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
 - **A pin of more than 256 KB is cut short (OPEN, found by kmtest CcPinRead 2026-12-22).** `CcPinRead`
   returns success for a range longer than one cache view, but pins and marks dirty only the first
-  256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:790). Nobody has
+  256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:872). Nobody has
   checked whether a file system here asks for that much. **Owner:** none. **Plan:** this entry.
   **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
-  **Done when:** CcPinRead_drv.c:790 passes.
+  **Done when:** CcPinRead_drv.c:872 passes.
 
 - **An installed amd64 system runs without its paging file (OPEN, seen in a VM, 2026-12-25).** The
   registry asks for `C:\pagefile.sys 0 0` (sized by the system), and C: had 3.5 GB free. After a boot
