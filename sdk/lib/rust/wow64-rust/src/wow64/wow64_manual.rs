@@ -2850,6 +2850,9 @@ unsafe extern "C" fn Wow64pFinishIosb(
             return Wait;
         }
         St = (*I64).Status as ULONG as NTSTATUS;
+    } else if St as ULONG >= 0xC000_0000 {
+        // The kernel leaves the block alone when a call fails outright. The C wrote the status there.
+        return St;
     }
     if St < 0 as NTSTATUS {
         (*I64).Status = St as ULONG as ULONGLONG;
