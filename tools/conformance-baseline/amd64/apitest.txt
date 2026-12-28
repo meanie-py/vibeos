@@ -721,11 +721,7 @@ kernel32_apitest.exe DeviceIoControl FAIL-EXIT pass=73 fail=8 skip=0 exit=8
     assert DeviceIoControl.c:235
     assert DeviceIoControl.c:248
 kernel32_apitest.exe DnsHostnameToComputerName OK pass=71 fail=0 skip=0 exit=0
-kernel32_apitest.exe EnumSystemCodePages FAIL-EXIT pass=500 fail=18 skip=0 exit=18
-    assert EnumSystemCodePages.c:22
-    assert EnumSystemCodePages.c:82
-    assert EnumSystemCodePages.c:83
-    assert EnumSystemCodePages.c:96
+kernel32_apitest.exe EnumSystemCodePages OK pass=789 fail=0 skip=0 exit=0
 kernel32_apitest.exe FLS NO-END pass=0 fail=0 skip=0 exit=87
 kernel32_apitest.exe FindActCtxSectionStringW FAIL-EXIT pass=150 fail=11 skip=1 exit=11
     assert FindActCtxSectionStringW.c:136

@@ -562,10 +562,6 @@ unsafe fn mi_delete_pte_without_flush(
             if (PAGE_ALIGN(VirtualAddress as usize) as PVOID != USER_SHARED_DATA as PVOID) ||
                 (MmHighestUserAddress as ULONG_PTR <= USER_SHARED_DATA)
             {
-                // Sibling of the 0x401 back-pointer check below (already loud as
-                // [PFNMISMATCH]): a user PTE whose prototype-PTE argument disagrees
-                // with the PFN's recorded PteAddress. Same reuse signature, same
-                // arm64 suppression, so arm it the same way.
                 mm_guard_trip!(
                     "virtual.MiDeletePte proto-pte-mismatch(0x400)", 8,
                     "PointerPte" => PointerPte as ULONG_PTR,
@@ -573,70 +569,29 @@ unsafe fn mi_delete_pte_without_flush(
                     "Pfn->PteAddress" => (*Pfn1).pte_address() as ULONG_PTR,
                     "VirtualAddress" => VirtualAddress as ULONG_PTR,
                 );
-                #[cfg(not(target_arch = "aarch64"))]
-                {
-                    KeBugCheckEx(
-                        ntkrnl_sys::bugcodes::MEMORY_MANAGEMENT,
-                        0x400,
-                        PointerPte as ULONG_PTR,
-                        ProtoPteArg as ULONG_PTR,
-                        (*Pfn1).pte_address() as ULONG_PTR,
-                    );
-                }
+                KeBugCheckEx(
+                    ntkrnl_sys::bugcodes::MEMORY_MANAGEMENT,
+                    0x400,
+                    PointerPte as ULONG_PTR,
+                    ProtoPteArg as ULONG_PTR,
+                    (*Pfn1).pte_address() as ULONG_PTR,
+                );
             }
         }
 
         MI_ERASE_PTE(PointerPte);
     } else {
-        // The PFN back-pointer must name the PTE we are tearing down. x86 bugchecks
-        // here (MEMORY_MANAGEMENT/0x401); arm64 has silently REPAIRED the mismatch
-        // since the Milestone-11 session-space bring-up, with a comment conceding
-        // "pages are reused across session/process boundaries and the PFN database
-        // doesn't track the new PTE correctly" — which is a verbatim description of
-        // the §9.97 physical-page-reuse corruption (task #19). So arm64 has been
-        // suppressing the one detector that fires AT the reuse.
-        //
-        // Keep the repair (removing it would turn a boot into a bugcheck), but make
-        // it LOUD. A `[PFNMISMATCH]` line names the PTE and the stale back-pointer at
-        // the moment of divergence — the forensics the free-side and alloc-side
-        // tripwires in §9.97 both failed to produce. Silence is also a result: it
-        // eliminates MiDeletePte as the reuse path for a few lines of probe.
-        #[cfg(target_arch = "aarch64")]
-        {
-            if ((*Pfn1).pte_address() as ULONG_PTR & !0x1) != PointerPte as ULONG_PTR {
-                extern "C" {
-                    fn ARM64_UART_TRACE_HEX(prefix: *const u8, val: ULONG_PTR);
-                }
-                ARM64_UART_TRACE_HEX(
-                    b"[PFNMISMATCH] MiDeletePte PointerPte=\0".as_ptr(),
-                    PointerPte as ULONG_PTR,
-                );
-                ARM64_UART_TRACE_HEX(
-                    b"[PFNMISMATCH]   Pfn->PteAddress=\0".as_ptr(),
-                    (*Pfn1).pte_address() as ULONG_PTR,
-                );
-                ARM64_UART_TRACE_HEX(
-                    b"[PFNMISMATCH]   PTE.Long=\0".as_ptr(),
-                    (*PointerPte).Long as ULONG_PTR,
-                );
-                ARM64_UART_TRACE_HEX(
-                    b"[PFNMISMATCH]   PageFrameIndex=\0".as_ptr(),
-                    PageFrameIndex as ULONG_PTR,
-                );
-            }
-            (*Pfn1).set_pte_address(PointerPte);
-        }
-        #[cfg(not(target_arch = "aarch64"))]
-        {
-            if ((*Pfn1).pte_address() as ULONG_PTR & !0x1) != PointerPte as ULONG_PTR {
-                KeBugCheckEx(
-                    ntkrnl_sys::bugcodes::MEMORY_MANAGEMENT,
-                    0x401,
-                    PointerPte as ULONG_PTR,
-                    (*PointerPte).Long,
-                    (*Pfn1).pte_address() as ULONG_PTR,
-                );
-            }
+        // The PFN's back-pointer must name the PTE we are tearing down; otherwise the page has another
+        // owner, and what follows would count down that owner's page table. arm64 used to log this and
+        // rewrite the back-pointer, as the C does.
+        if ((*Pfn1).pte_address() as ULONG_PTR & !0x1) != PointerPte as ULONG_PTR {
+            KeBugCheckEx(
+                ntkrnl_sys::bugcodes::MEMORY_MANAGEMENT,
+                0x401,
+                PointerPte as ULONG_PTR,
+                (*PointerPte).Long,
+                (*Pfn1).pte_address() as ULONG_PTR,
+            );
         }
 
         MI_ERASE_PTE(PointerPte);
