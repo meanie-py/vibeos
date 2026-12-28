@@ -3839,6 +3839,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** fex. **Next:** branch `fat-flush` (Mm waits for the page and passes errors on), and this test
   in the repository. **Done when:** a rejected write makes the flush of any file fail, and the test in the
   repository demands 0.
+- **On arm64, SysWOW64 lacks most of the system's 32-bit programs (OPEN, found 2026-12-27; owner:
+  upstream-sync, until fex takes it).** The arm64 image has 16 programs there, most of them test guests; amd64's has
+  137. A 32-bit program that starts `at.exe`, `reg.exe` or `regsvr32.exe` by name gets ERROR_FILE_NOT_FOUND
+  (`cmd.exe` is there). `qemu/mkramdisk.sh` stages the DLL closure and a list of its own, while amd64's set
+  comes from `system32_twins` (`tools/vibeos-build/src/payload_closure.rs`). The 124 programs of amd64's
+  media list are 46 MB without debug data, and the arm64 image is a RAM disk, so that memory is gone at
+  run time. **Next:** decide between all of them and a chosen few, then take the list from `system32_twins`.
+  **Done when:** a 32-bit program on arm64 starts `at.exe` from SysWOW64 (then the suite apilayout32 no longer
+  needs its own copy).
 - **On arm64, each ended thread of a 32-bit program keeps about 1.1 MB (OPEN, found 2026-12-26; owner:
   fex).** Seven blocks stay per thread, 1.13 MB committed and 1.2 GB reserved, whether it returned or was
   terminated; after 100 threads free commit fell from 149,856 K to 33,596 K (payload thrloss, run
