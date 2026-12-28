@@ -660,7 +660,7 @@ sysaudio-difftest 6
 sysaudio-rust 47
 sysdm-rust 145
 sysfb-rust 31
-syssetup-rust 167
+syssetup-rust 156
 t2embed-rust 16
 tapi32-rust 140
 taskkill-rust 19

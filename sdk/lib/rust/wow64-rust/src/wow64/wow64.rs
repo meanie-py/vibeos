@@ -3,6 +3,7 @@ use crate::wow64::wow64_cb_automarshal::LONGLONG;
 use crate::wow64::wow64_cb_automarshal::ULONG;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
+use crate::wow64::environment32;
 use crate::wow64::runtime_data;
 pub static RUSTCONV_WSTR_80073828D8A0: [u16; 10] = [0x006Eu16, 0x0074, 0x0064, 0x006C, 0x006C, 0x002E, 0x0064, 0x006C, 0x006C, 0x0000];
 pub static RUSTCONV_WSTR_86A7B64C8DDA: [u16; 16] = [
@@ -1586,7 +1587,6 @@ unsafe extern "C" fn Wow64pCopyUstr32(Dst32: *mut WOW64_UNICODE_STRING32, Src: P
 unsafe extern "C" fn Wow64pCopyEnvironment32(Upp32: *mut WOW64_RTL_USER_PROCESS_PARAMETERS32, Upp64: PBYTE) {
     let mut Env64: PWSTR = *(Upp64.add(UPP64_ENVIRONMENT_OFF) as *mut PWSTR);
     let mut EnvBytes: SIZE_T = 0;
-    let mut i: SIZE_T = 0;
     let mut Env32: PBYTE = core::ptr::null_mut();
 
     if Env64.is_null() {
@@ -1620,6 +1620,12 @@ unsafe extern "C" fn Wow64pCopyEnvironment32(Upp32: *mut WOW64_RTL_USER_PROCESS_
         }
     }
 
+    let Env64Chars = (EnvBytes as usize).wrapping_div(core::mem::size_of::<WCHAR>());
+    if !Env64.is_null() {
+        EnvBytes =
+            environment32::room(Env64Chars).wrapping_mul(core::mem::size_of::<WCHAR>()) as SIZE_T;
+    }
+
     Env32 = Wow64pAllocBelow2G(EnvBytes, PAGE_READWRITE, b"environment32\0" as *const u8 as *const core::ffi::c_char) as PBYTE;
     if Env32.is_null() {
         /* Leave Environment NULL rather than pointing at nothing: the guest's
@@ -1631,11 +1637,11 @@ unsafe extern "C" fn Wow64pCopyEnvironment32(Upp32: *mut WOW64_RTL_USER_PROCESS_
         return;
     }
     if !Env64.is_null() {
-        i = 0 as SIZE_T;
-        while i < EnvBytes {
-            *Env32.add(i as usize) = *(Env64 as PBYTE).add(i as usize);
-            i = i.wrapping_add(1);
-        }
+        EnvBytes = environment32::convert(
+            core::slice::from_raw_parts(Env64, Env64Chars),
+            core::slice::from_raw_parts_mut(Env32 as PWSTR, environment32::room(Env64Chars)),
+        )
+        .wrapping_mul(core::mem::size_of::<WCHAR>()) as SIZE_T;
     }
     /* else: the alloc is already zero-filled — an empty, terminated block. */
 

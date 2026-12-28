@@ -2902,13 +2902,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `system32` has `wow64.dll` and `wow64cpu.dll`, but there is no `SysWOW64` folder and none of the
   live CD's 32-bit DLLs. The WoW64 layer itself works there: with `syswow64` and the x86 `winsxs`
   assemblies copied from the live CD onto an installed disk, the `keep32` test and
-  `tools/payloads/rename32` pass. Also missing on both media: `Program Files (x86)` and its
-  variables (`ProgramFiles(x86)`, `ProgramW6432`). The 32-bit set is about 121 MB; the install CD is
-  about 590 MB, so both together pass the 700 MB of a CD, which has to be decided, not drift in.
-  **Owner:** CRT. **Plan:** this entry. **Next:** `Program Files (x86)` and the environment, compared
-  with Windows 11; then the 32-bit files in `reactos.cab` with setup's folder list and free-space
-  check, without the test programs. **Done when:** `install-smoke` runs a 32-bit program on the
-  installed system without files copied in, and every file in `SysWOW64` is a 32-bit image.
+  `tools/payloads/rename32` pass. `Program Files (x86)`, its registry values and its variables are
+  there on both media and match Windows 11 (payload `env32`). The 32-bit set is about 121 MB; the
+  install CD is about 590 MB. The user agreed to pass the 700 MB of a CD for these files
+  (2026-12-27), and nothing else may drift in.
+  **Owner:** CRT. **Plan:** this entry. **Next:** the 32-bit files in `reactos.cab` with setup's
+  folder list and free-space check, without the test programs. **Done when:** `install-smoke` runs
+  a 32-bit program on the installed system without files copied in, and every file in `SysWOW64` is
+  a 32-bit image.
 - **A 32-bit program that opens a registry key missing from `Wow6432Node` gets the 64-bit key
   (OPEN, kept on purpose for now).** Windows reports the key as missing. The fallback
   (`config-rust/src/cmwow64.rs`) is there because `Wow6432Node` starts empty. Wrong answers are
