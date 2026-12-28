@@ -39,12 +39,14 @@ pub fn execute(corpus: &Corpus, selected: &[&dyn Rule]) -> Result<Findings, Stri
         return Ok(Findings::new());
     };
     let dir = facts::dir(&corpus.root);
+    let note = note(&dir, &analyzer, corpus, selected);
     let store = Store {
         verify: match std::env::var("VIBEOS_LINT_FACTS_VERIFY").as_deref() {
-            Ok("daily") => verified_age(&dir).is_none_or(|age| age > DAY),
+            Ok("daily") => is_due(note.as_deref()),
             Ok(v) => !matches!(v, "" | "0"),
             Err(_) => false,
         },
+        note,
         dir,
         analyzer,
     };
@@ -61,26 +63,45 @@ pub(crate) struct Store {
     /// Compute what the store holds as well, and fail where the two differ. The gate sets
     /// `VIBEOS_LINT_FACTS_VERIFY=daily`, which does it in one run a day; `1` does it always.
     verify: bool,
+    /// Where it says so afterwards.
+    note: Option<PathBuf>,
 }
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
-/// Its date says when a whole run last compared the store with fresh results.
-const VERIFIED: &str = ".verified";
+/// What a run that compared the store with fresh results leaves in it. The date says when.
+const VERIFIED: &str = ".verified-";
 
-fn verified_age(dir: &Path) -> Option<Duration> {
-    let at = std::fs::metadata(dir.join(VERIFIED))
-        .ok()?
-        .modified()
-        .ok()?;
-    at.elapsed().ok()
+/// The note of one linter, tree and set of rules. A run vouches for no more than what it
+/// compared: the gate runs its rules in two parts, and one note for both let the three
+/// one-file rules of the first part answer for the 48 of the second. None for a run that was
+/// given paths, which compares only those.
+fn note(dir: &Path, analyzer: &str, corpus: &Corpus, selected: &[&dyn Rule]) -> Option<PathBuf> {
+    let mut names: Vec<_> = selected.iter().map(|rule| rule.name()).collect();
+    names.sort_unstable();
+    let root = std::fs::canonicalize(&corpus.root).unwrap_or_else(|_| corpus.root.clone());
+    let of = format!("{analyzer}\0{}\0{}", root.display(), names.join("\0"));
+    let whole = corpus.explicit_paths.is_empty();
+    whole.then(|| {
+        dir.join(format!(
+            "{VERIFIED}{}",
+            &facts::hex(Sha256::digest(of))[..16]
+        ))
+    })
 }
 
-/// Every rule has run and none failed: note it, if this run compared.
+fn is_due(note: Option<&Path>) -> bool {
+    let written = note.and_then(|n| std::fs::metadata(n).ok()?.modified().ok());
+    let age = written.and_then(|at| at.elapsed().ok());
+    age.is_none_or(|age| age > DAY)
+}
+
+/// The run went through. If it compared the store, that holds for a day.
 pub(crate) fn finished(corpus: &Corpus) {
-    if let Some(store) = corpus.file_facts.get().filter(|s| s.verify) {
+    let store = corpus.file_facts.get().filter(|s| s.verify);
+    if let Some((store, note)) = store.and_then(|s| Some((s, s.note.as_ref()?))) {
         // Without the note the next run compares again.
         let _ = std::fs::create_dir_all(&store.dir);
-        let _ = std::fs::write(store.dir.join(VERIFIED), &store.analyzer);
+        let _ = std::fs::write(note, "");
     }
 }
 
@@ -269,6 +290,7 @@ mod tests {
             dir: dir.clone(),
             analyzer: "v1".into(),
             verify: false,
+            note: None,
         };
         let selected: &[&dyn Rule] = &[
             &ByteStepOne,
@@ -315,6 +337,7 @@ mod tests {
             dir: dir.clone(),
             analyzer: "v1".into(),
             verify,
+            note: None,
         };
         let file = SourceFile::new("src/lib.rs".into(), "fn f() {}".into());
         let corpus = Corpus::new("/fixture".into(), vec![file]);
@@ -341,6 +364,55 @@ mod tests {
             wrong.contains("rule: reads something besides src/lib.rs"),
             "{wrong}"
         );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_comparison_counts_for_its_linter_rules_and_tree_and_for_a_day() {
+        let dir = std::env::temp_dir().join(format!("rust-local-note-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let early: &[&dyn Rule] = &[&ByteStepOne, &OctalLiterals];
+        let late: &[&dyn Rule] = &[&LoopInvariantCond, &SilentUnimplemented];
+        let corpus = |root: &str| Corpus::new(root.into(), vec![]);
+        let at = |analyzer: &str, root: &str, rules| note(&dir, analyzer, &corpus(root), rules);
+        let done = at("v1", "/fixture", early);
+        assert!(is_due(done.as_deref()));
+        let compared = corpus("/fixture");
+        let store = |verify| Store {
+            dir: dir.clone(),
+            analyzer: "v1".into(),
+            verify,
+            note: done.clone(),
+        };
+        // A run that only used the store has nothing to say about it.
+        let used = corpus("/fixture");
+        used.file_facts.get_or_init(|| store(false));
+        finished(&used);
+        assert!(is_due(done.as_deref()));
+        compared.file_facts.get_or_init(|| store(true));
+        finished(&compared);
+        assert!(!is_due(at("v1", "/fixture", early).as_deref()));
+        let turned: &[&dyn Rule] = &[&OctalLiterals, &ByteStepOne];
+        assert!(!is_due(at("v1", "/fixture", turned).as_deref()));
+        assert!(is_due(at("v1", "/fixture", late).as_deref()), "other rules");
+        assert!(
+            is_due(at("v1", "/fixture", &early[..1]).as_deref()),
+            "fewer rules"
+        );
+        assert!(
+            is_due(at("v2", "/fixture", early).as_deref()),
+            "another linter"
+        );
+        assert!(is_due(at("v1", "/other", early).as_deref()), "another tree");
+        let mut part = corpus("/fixture");
+        part.explicit_paths.push("src".into());
+        assert_eq!(note(&dir, "v1", &part, early), None);
+        let old = std::time::SystemTime::now() - DAY - Duration::from_secs(60);
+        let file = std::fs::File::options()
+            .write(true)
+            .open(done.clone().unwrap());
+        file.unwrap().set_modified(old).unwrap();
+        assert!(is_due(done.as_deref()), "a day has gone by");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
