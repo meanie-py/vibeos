@@ -1,6 +1,10 @@
 //! Gate composition. The transport owns external task handles; native code owns all
 //! dependencies, retries, verdict aggregation and permission to publish a stamp.
-use crate::{callback::Host, gate_child::NOLOGON_LANE, Error, Result};
+use crate::{
+    callback::Host,
+    gate_child::{LOADER_FAT_LANE, NOLOGON_LANE},
+    Error, Result,
+};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -262,7 +266,10 @@ impl Gate<'_> {
         } else {
             match kind {
                 "lane" => {
-                    if lane.starts_with("conf:") || lane.starts_with("stor:") {
+                    if lane.starts_with("conf:")
+                        || lane.starts_with("stor:")
+                        || lane == LOADER_FAT_LANE
+                    {
                         format!("{}-a1", lane.replace(':', "-"))
                     } else {
                         format!("smoke-{lane}-a1")
@@ -277,6 +284,7 @@ impl Gate<'_> {
         };
         let extra = if matches!(kind, "lane" | "retry")
             && lane != "net"
+            && lane != LOADER_FAT_LANE
             && !lane.starts_with("conf:")
             && !lane.starts_with("stor:")
         {
@@ -387,6 +395,7 @@ impl Gate<'_> {
             }
             self.submit("lane", "amd64-bios", 1, json!([]))?;
             self.submit("lane", NOLOGON_LANE, 1, json!([]))?;
+            self.submit("lane", LOADER_FAT_LANE, 1, json!([]))?;
         }
         if self.conf {
             self.submit("lane", &format!("conf:{arch}"), 1, json!([]))?;
@@ -911,7 +920,8 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             presentation.push("net".into())
         }
         presentation.push("amd64-bios".into());
-        presentation.push(NOLOGON_LANE.into())
+        presentation.push(NOLOGON_LANE.into());
+        presentation.push(LOADER_FAT_LANE.into())
     }
     if g.conf {
         presentation.extend(boot.iter().map(|a| format!("conf:{a}")))
@@ -965,6 +975,8 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             format!("conformance:{a}")
         } else if let Some(a) = lane.strip_prefix("stor:") {
             format!("stortest:{a}")
+        } else if lane == LOADER_FAT_LANE {
+            lane.clone()
         } else if lane == FEX_LANE {
             format!("ladder:{lane}")
         } else if let Some(p) = payload_lane(lane) {
@@ -991,7 +1003,8 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             needed.push("net".into())
         }
         needed.push("amd64-bios".into());
-        needed.push(NOLOGON_LANE.into())
+        needed.push(NOLOGON_LANE.into());
+        needed.push(LOADER_FAT_LANE.into())
     }
     for a in &boot {
         if g.conf {

@@ -192,6 +192,10 @@ all included), then auto-triage on failure.
   `smoke:amd64-bios` lane. `VIBEOS_QEMU_BOOT_TRANSPORT=usb-ehci|ide-cd|usb-storage`
   picks the boot device on any x86 arch. See `docs/engineering/bios-boot.md`.
 
+- **`VIBEOS_QEMU_LOADER_FAT=1 pytest tests/qemu/test_loader_fat.py --arch amd64-bios`** boots
+  FreeLdr from a FAT12, a FAT16 and a FAT32 hard disk, as far as its menu. The smokes boot from CD,
+  so nothing else runs these boot sectors. Every gate that includes amd64 runs it as the
+  `loader-fat:amd64-bios` lane, and keeps each disk's text screen in the lane's folder.
 - **`VIBEOS_QEMU_NOLOGON=1`** (live CD) boots with the `/NOLOGON` option: no user is logged on
   and the shell runs as SYSTEM, as every live CD boot did before the logon became the default.
   Use it when the logon itself is what is broken. The run fails (`WRONG_LOGON`) if a user is
