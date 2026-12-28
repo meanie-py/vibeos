@@ -2,9 +2,11 @@
 module: apilayout32
 arches: [amd64, arm64]
 variants:
-  rust: '%SystemRoot%\bin\modrun\apilayout32.exe'
+  rust: '%SystemRoot%\bin\modrun\x86\apilayout32.exe'
 stage:
-  - {src: 'tools/payloads/modrun/probes/apilayout32-{arch}.exe', dest: bin/modrun/apilayout32.exe}
+  - {src: 'tools/payloads/modrun/probes/apilayout32-{arch}.exe', dest: bin/modrun/x86/apilayout32.exe}
+  # `job` starts at.exe. A program's own folder is searched first, and arm64's SysWOW64 has no at.exe.
+  - {src: 'build-i386/base/applications/cmdutils/at/at.exe', dest: bin/modrun/x86/at.exe}
 cases:
   - id: all
     expect:

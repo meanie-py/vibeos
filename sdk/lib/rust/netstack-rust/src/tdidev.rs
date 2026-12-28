@@ -35,6 +35,7 @@ const STATUS_INVALID_PARAMETER: NTSTATUS = 0xC000_000Du32 as NTSTATUS;
 const STATUS_BUFFER_TOO_SMALL: NTSTATUS = 0xC000_0023u32 as NTSTATUS;
 const STATUS_ACCESS_DENIED: NTSTATUS = 0xC000_0022u32 as NTSTATUS;
 const STATUS_OBJECT_NAME_NOT_FOUND: NTSTATUS = 0xC000_0034u32 as NTSTATUS;
+const STATUS_INSUFFICIENT_RESOURCES: NTSTATUS = 0xC000_009Au32 as NTSTATUS;
 
 const MIB_IPPROTO_LOCAL: u32 = 2;
 const MIB_IPROUTE_TYPE_DIRECT: u32 = 3;
@@ -633,8 +634,18 @@ unsafe fn mib_ip_addrtable(irp: PIRP, out_buf: *mut u8, out_len: usize) -> NTSTA
 /// set, and what its address brings along: its own network, itself and the broadcast. Windows lists
 /// loopback and multicast routes as well.
 unsafe fn mib_ip_routetable(irp: PIRP, out_buf: *mut u8, out_len: usize) -> NTSTATUS {
+    // The routes of the table, and three for the address.
+    const PER_ADAPTER: usize = crate::routes::PER_ADAPTER + 3;
+    let adapters = crate::netcfg::count();
     let mut bytes = Vec::new();
-    for i in 0..crate::netcfg::count() {
+    if bytes
+        .try_reserve_exact(adapters * PER_ADAPTER * core::mem::size_of::<IpRouteEntry>())
+        .is_err()
+    {
+        complete_now(irp, STATUS_INSUFFICIENT_RESOURCES, 0);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    for i in 0..adapters {
         let mut list = |dest, mask, gw, metric, ty, proto| {
             let mut e: IpRouteEntry = core::mem::zeroed();
             e.ire_dest = dest;
@@ -826,7 +837,11 @@ unsafe fn handle_icmp_echo(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS {
 
     // Copy the request payload out of SystemBuffer now: the worker emits it on a
     // later poll iteration, and SystemBuffer is the *output* the worker overwrites.
-    let mut data = alloc::vec::Vec::with_capacity(data_size);
+    let mut data = Vec::new();
+    if data.try_reserve_exact(data_size).is_err() {
+        complete_now(irp, STATUS_INSUFFICIENT_RESOURCES, 0);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
     data.extend_from_slice(core::slice::from_raw_parts(sysbuf.add(data_off), data_size));
 
     nsprint!(
