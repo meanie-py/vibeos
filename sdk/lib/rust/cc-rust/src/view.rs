@@ -406,13 +406,15 @@ unsafe fn first_dirty_view(shared_cache_map: PROS_SHARED_CACHE_MAP, offset: LONG
 /// are written when the segment goes.
 unsafe fn write_dirty_views(shared_cache_map: PROS_SHARED_CACHE_MAP, old_irql: *mut KIRQL) {
     let file_object = (*shared_cache_map).FileObject;
+    // As in MmFlushSegment: without a context there is no file lock.
+    let has_lock = !(*file_object).FsContext.is_null();
     let mut offset: LONGLONG = 0;
 
     while !first_dirty_view(shared_cache_map, offset).is_null() {
         KeReleaseQueuedSpinLock(LockQueueMasterLock as _, *old_irql);
         // The file lock first, then a reference on the view: an overwrite holds that lock, and its purge stops
         // at a view in use.
-        let locked = FsRtlAcquireFileForCcFlushEx(file_object);
+        let locked = if has_lock { FsRtlAcquireFileForCcFlushEx(file_object) } else { STATUS_SUCCESS };
         *old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
         if locked < 0 {
             return;
@@ -440,7 +442,9 @@ unsafe fn write_dirty_views(shared_cache_map: PROS_SHARED_CACHE_MAP, old_irql: *
             KeReleaseQueuedSpinLock(LockQueueMasterLock as _, *old_irql);
         }
 
-        FsRtlReleaseFileForCcFlush(file_object);
+        if has_lock {
+            FsRtlReleaseFileForCcFlush(file_object);
+        }
         *old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
     }
 }
