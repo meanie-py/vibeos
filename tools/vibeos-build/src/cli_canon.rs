@@ -159,6 +159,10 @@ pub fn available(repo: &Path) -> Result<bool> {
     )?;
     Ok(out["returncode"] == 0)
 }
+/// The key of the sources that tools/build-infra built this from: it looks for it in the binary
+/// before it files or takes a copy.
+const SOURCE_KEY: Option<&str> = option_env!("VIBEOS_SOURCE_KEY");
+
 pub fn dispatch(repo: &Path, r: &Value) -> Result<Value> {
     let a = &r["kwargs"];
     let env: Env = serde_json::from_value(
@@ -178,6 +182,7 @@ pub fn dispatch(repo: &Path, r: &Value) -> Result<Value> {
         .trim_start_matches("cli_canon_")
     {
         "path" => Ok(json!(canon(&env))),
+        "source_key" => Ok(json!(SOURCE_KEY)),
         "wrap" => Ok(json!(wrap(root, &argv()?))),
         "home" => Ok(json!(cmake_home(&build))),
         "is_canonical" => Ok(json!(cmake_home(&build) == Some(canon(&env)))),
