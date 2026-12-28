@@ -4550,6 +4550,13 @@ UNCOVERED: dict[str, str] = {
         "built on copy_nonoverlapping must be flagged, a ptr::copy helper, a nolint, a comment "
         "naming it, and an ordinary function's own disjoint copy must not."
     ),
+    "scan_rpc_own_blocks": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/rpc_own_blocks.rs: a field set to an address inside the "
+        "reply's block, in four shapes, must be flagged; a client's block, a block that stays "
+        "in the function, separate blocks, a comment and a nolint must not."
+    ),
     "scan_own_eh_personality": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "

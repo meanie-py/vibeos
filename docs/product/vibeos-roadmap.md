@@ -1634,15 +1634,6 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
-- **Stopping Seclogon cuts off the other RPC services in its svchost (2026-12-27, upstream-sync; measured on amd64, not fixed).**
-  With Seclogon and Schedule in one process (pid 396), `NetScheduleJobEnum` answers 0 before `net stop seclogon`,
-  3221356567 (0xC0020017) while it is stopped, and 0 again after `net start seclogon`; Schedule reads RUNNING throughout.
-  Seclogon starts and stops its interface through svchost's `StartRpcServer`/`StopRpcServer`, which count the users and call
-  `RpcMgmtStopServerListening` at zero (`svchost-rust/src/svchost/rpcsrv.rs`). schedsvc, srvsvc, wkssvc, browser and dhcpcsvc
-  call `RpcServerListen` themselves, so they aren't counted, and each calls `RpcMgmtStopServerListening` for the whole process
-  when it stops (from reading; only Seclogon with Schedule is measured). **Owner:** upstream-sync. **Plan:** these five take
-  the shared functions through `SvchostPushServiceGlobals`, as Seclogon does. **Next:** a branch of its own after
-  `schedsvc-jobs`. **Done when:** a payload suite stops each of them in turn and the others still answer.
 - **Norwegian texts never get into the image (2026-12-27, lint-rs; found, not fixed; low priority).** 128 resource
   scripts carry Norwegian texts: 87 under `#ifdef LANGUAGE_NB_NO` and 41 under `LANGUAGE_NO_NO`.
   `sdk/cmake/localization.cmake` defines only `LANGUAGE_NN_NO` (lines 216 and 280), which no resource script asks
@@ -3450,7 +3441,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** `pagefile.sys` exists after the first boot of an installed system, and a refusal to
   create it names its status in the log.
 - **A flush or a write-through doesn't reach every disk (OPEN, from reading the drivers, 2026-12-24).**
-  uniata, NVMe and virtio disks flush; for uniata that was counted at QEMU's disk. Still open:
+  uniata and NVMe disks flush; for uniata that was counted at QEMU's disk. Still open:
+  - VirtIO disks get no flush. vioblk can send one, but reports `CachesData = FALSE` (`miniport.rs`), and
+    scsiport then completes SRB_FUNCTION_FLUSH and SHUTDOWN itself. Counted on arm64, 2026-12-26: 1,790
+    flushes in the guest, 1 at QEMU's disk. A power-cut test on such a disk proves nothing.
   - Write-through: classpnp sets the ForceUnitAccess bit, and uniata, NVMe and virtio-blk ignore it.
     A file opened with FILE_FLAG_WRITE_THROUGH may sit in the disk's cache after the write returns.
     Idea: the driver sends a flush after such a write, once its cost has been measured.
@@ -3468,6 +3462,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   each such write.
   **Done when:** a write-through write and a flush are each followed by a flush at QEMU's disk on
   IDE, AHCI, NVMe, virtio and USB.
+- **A page-in isn't retried when the file system runs out of memory (OPEN, from reading the code, 2026-12-26;
+  never seen in a run).** `MmNotPresentFaultSectionView` (`mm/section.rs`) passes STATUS_NO_MEMORY on, and the
+  fault is retried once memory is free. The run lists of FsRtl raise STATUS_INSUFFICIENT_RESOURCES instead,
+  which becomes STATUS_IN_PAGE_ERROR: the program gets an exception although the file is fine.
+  **Owner:** fex. **Plan:** this entry. **Next:** refuse the run lists' memory during page-ins and see which status
+  arrives; then decide whether that one is retried as well, with a limit.
+  **Done when:** a page-in that lacked memory once succeeds later in that test.
 - **A BIOS installation leaves the backup boot sector marked dirty (OPEN, found 2026-12-24 with
   `fsck.fat`).** `InstallFat32BootCode` (`setuplib-rust` `fsutil.rs`) copies the BIOS parameter block
   of the mounted volume, dirty mark included, to the main and the backup sector; fastfat later clears
@@ -3975,6 +3976,25 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   rather than WORKS (Windows always has a loopback interface). That wants a smoltcp loopback
   device in the engine, worth doing alongside the Pi's GENET driver.
   **Owner:** none. **Plan:** this entry. **Next:** add a loopback device to netstack's engine that runs with no NIC; only this is owed. **Done when:** a loopback send and receive works with no driven NIC.
+- **A folder moved to another folder stays half moved when its own first cluster can't be read
+  (OPEN, found 2026-12-27).** `FatSetRenameInfo` writes the entry in the new parent and deletes the
+  old one before it reads the page with the folder's `..`. If that read fails, the program gets
+  `ERROR_IO_DEVICE`, but the folder is in its new place and `..` still points to the old parent
+  (`fsck.fat`: "Invalid '..' entry in the second slot"). Its files are there. fileinfo.c has the same
+  order. Seen on amd64, FAT32, with a disk that refuses reads of that one cluster.
+  **Owner:** fex. **Plan:** this entry. **Next:** read and pin the `..` page before the first entry
+  changes. **Done when:** the same test leaves the folder in the old place and `fsck.fat -n` finds
+  nothing.
+
+- **A deleted file can stay behind empty when memory runs out (OPEN, found 2026-12-27).** FASTFAT
+  frees a deleted file's clusters when its last handle closes, too late to report an error. If the
+  memory for that is refused, the entry stays with size 0 and keeps its clusters (`fsck.fat`:
+  "File size is 0 bytes, cluster chain length is > 0 bytes"). cleanup.c accepts it too. Seen on
+  amd64 with run list allocations refused on purpose, on FAT12, FAT16 and FAT32.
+  **Owner:** fex. **Plan:** this entry. **Next:** get that memory while the delete can still be
+  refused. **Done when:** the same run ends with the file gone or the delete refused, and
+  `fsck.fat -n` finds nothing.
+
 - **fastfat: the free-dirent bitmap goes stale, then every create in that directory raises
   STATUS_FILE_CORRUPT_ERROR** (OPEN, 2026-10-04). Wine's ole32 `storage32` test (olewinetest
   payload, amd64) drives about 100,000 raises in 120 s. They are caught, so the test times out

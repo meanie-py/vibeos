@@ -4,6 +4,10 @@ pub static RUSTCONV_WSTR_0FD6FEFD9900: [u16; 9] = [0x0073u16, 0x0065, 0x0063, 0x
 
 use core::ffi::c_void;
 
+/// The server that svchost's services share; see `svchost_rpc`.
+pub static RPC_SERVER: svchost_rpc::SvchostRpc =
+    svchost_rpc::SvchostRpc::new(&RUSTCONV_WSTR_0FD6FEFD9900);
+
 #[export_name = "MIDL_user_allocate"]
 pub unsafe extern "system" fn midl_user_allocate(len: SIZE_T) -> *mut core::ffi::c_void {
     return HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, len) as *mut core::ffi::c_void;
@@ -15,12 +19,7 @@ pub unsafe extern "system" fn midl_user_free(ptr: *mut ::core::ffi::c_void) {
 #[no_mangle]
 pub unsafe extern "C" fn StartRpcServer() -> DWORD {
     let mut Status: NTSTATUS = 0;
-    Status = (*lpServiceGlobals)
-        .StartRpcServer
-        .unwrap_unchecked()(
-        RUSTCONV_WSTR_0FD6FEFD9900.as_ptr(),
-        ISeclogon_v1_0_s_ifspec,
-    ) as NTSTATUS;
+    Status = RPC_SERVER.start(ISeclogon_v1_0_s_ifspec as *mut c_void) as NTSTATUS;
     if (*__wine_dbch___default).flags as ::core::ffi::c_int
         & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
         != 0
@@ -43,9 +42,7 @@ pub unsafe extern "C" fn StartRpcServer() -> DWORD {
 #[no_mangle]
 pub unsafe extern "C" fn StopRpcServer() -> DWORD {
     let mut Status: NTSTATUS = 0;
-    Status = (*lpServiceGlobals)
-        .StopRpcServer
-        .unwrap_unchecked()(ISeclogon_v1_0_s_ifspec) as NTSTATUS;
+    Status = RPC_SERVER.stop(ISeclogon_v1_0_s_ifspec as *mut c_void) as NTSTATUS;
     if (*__wine_dbch___default).flags as ::core::ffi::c_int
         & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
         != 0

@@ -214,9 +214,36 @@ fn inherited(name: &str) -> bool {
         "QEMU_LOCK_DIR", "QEMU_MAX_CONCURRENT",
         // Folders of caches and of finished tools.
         "ARTIFACT_STORE_ROOT", "BINARY_FACTS_DIR", "LINT_FACTS_DIR", "LINT_BIN_STORE", "CODEGEN_BIN_STORE",
-        "TEST_BIN_STORE", "FIRMWARE_DIR",
+        "TEST_BIN_STORE", "BUILD_BIN_STORE", "FIRMWARE_DIR",
     ];
     KEPT.contains(&ours) || (!ours.ends_with("_DOOR") && (ours.starts_with("HOST") || ours.starts_with("JOB_")))
+}
+
+/// The marker of the lane whose slot a build hold is: only with it do the launchers compile.
+const IN_HOLD: &str = "VIBEOS_IN_HOLD";
+
+/// Compile the tools that the run and its tests start, while this process may. The tests don't
+/// get the marker, so in a tree just moved to a new master every launcher refused them: eight
+/// pytest failures and one Rust test, all of them only the hold (batch 540, 2026-12-27).
+fn compile_tools(repo: &Path, env: &Environment) -> Result<()> {
+    for (tool, arg) in [
+        ("build-infra", "--help"),
+        ("codegen", "--help"),
+        ("bench-infra", "--help"),
+        ("bench-infra", "--windows-path"),
+    ] {
+        let out = Command::new(repo.join("tools").join(tool))
+            .arg(arg)
+            .envs(env)
+            .env(IN_HOLD, "1")
+            .output()
+            .map_err(|e| Error::new(format!("tools/{tool}: {e}")))?;
+        if !out.status.success() {
+            let why = String::from_utf8_lossy(&out.stderr);
+            return Err(Error::new(format!("tools/{tool} {arg} did not compile, and the tests need it: {}", why.trim())));
+        }
+    }
+    Ok(())
 }
 
 /// `vibeos-cli check-tooling`.
@@ -227,6 +254,7 @@ pub fn check_tooling(repo: &Path, env: &Environment, args: &Value) -> Result<u8>
             std::env::remove_var(name);
         }
     }
+    let in_hold = dropped.get(IN_HOLD).is_some_and(|v| v == "1");
     if !dropped.is_empty() {
         let names: Vec<_> = dropped.into_keys().collect();
         println!("[check-tooling] not passed on to the tests: {}", names.join(" "));
@@ -236,6 +264,9 @@ pub fn check_tooling(repo: &Path, env: &Environment, args: &Value) -> Result<u8>
     // toolchain, so a fresh worktree needs the link `build` and `check` make. Without it they
     // failed ENOENT (2026-12-06, a never-built worktree).
     vibeos_build::cli_canon::ensure_toolchain(repo, env)?;
+    if in_hold {
+        compile_tools(repo, env)?;
+    }
     let mut run = Run::new("check-tooling", "all")?;
     let options: serde_json::Map<String, Value> = ["no_tests", "no_types", "skip_generated"]
         .iter()
@@ -305,6 +336,32 @@ mod tests {
         ] {
             assert!(!inherited(dropped), "{dropped}");
         }
+    }
+
+    #[test]
+    fn in_a_hold_the_tools_are_compiled_with_the_marker_the_tests_do_not_get() {
+        use std::os::unix::fs::PermissionsExt;
+        assert!(!inherited(IN_HOLD));
+        let t = tempfile::tempdir().unwrap();
+        let tools = t.path().join("tools");
+        std::fs::create_dir(&tools).unwrap();
+        let script = |name: &str, body: &str| {
+            let path = tools.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let log = "[ \"$VIBEOS_IN_HOLD\" = 1 ] || { echo refused >&2; exit 2; }; echo \"${0##*/} $1\" >> \"${0%/*}/log\"";
+        for name in ["build-infra", "codegen", "bench-infra"] {
+            script(name, log);
+        }
+        compile_tools(t.path(), &Environment::new()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(tools.join("log")).unwrap(),
+            "build-infra --help\ncodegen --help\nbench-infra --help\nbench-infra --windows-path\n"
+        );
+        script("codegen", "echo no compiler >&2; exit 1");
+        let error = compile_tools(t.path(), &Environment::new()).unwrap_err().message;
+        assert!(error.contains("tools/codegen") && error.contains("no compiler"), "{error}");
     }
 
     #[test]

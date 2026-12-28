@@ -5,6 +5,7 @@ pub mod minmax_narrowing;
 pub mod double_fetch;
 pub mod dowhile_continue;
 pub mod entry_point_cc;
+pub mod rpc_own_blocks;
 pub mod uncalled_ctor_hook;
 pub mod mingw_c_vtable;
 pub mod dead_seh_handlers;
@@ -975,6 +976,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // memcpy survives, and the Rust UB check panics. win32k's identity-XFORM point copy BSODed
         // amd64 from user mode this way. Baseline empty; any new helper of this shape fails.
         Box::new(copy_helper_nonoverlapping::CopyHelperNonoverlapping),
+        // Every string in an RPC reply has a block of its own (native Rust rule,
+        // tools/vibeos-lint/src/rules/rpc_own_blocks.rs). Baseline empty.
+        Box::new(rpc_own_blocks::RpcOwnBlocks),
         // A std copy that checks its pointers inside a try_except body (native Rust rule,
         // tools/vibeos-lint/src/rules/checked_copy_in_try.rs): copies from caller memory must
         // fault inside the handler. Baseline empty.

@@ -1,5 +1,5 @@
-use crate::srvsvc::rpcserver::RpcThreadRoutine;
 use crate::prelude::*;
+use crate::srvsvc::rpcserver::RPC_SERVER;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -61,7 +61,7 @@ unsafe extern "system" fn ServiceControlHandler(
             TRACE!("  SERVICE_CONTROL_STOP received\n");
             UpdateServiceStatus(SERVICE_STOP_PENDING);
             /* Stop listening to incoming RPC messages */
-            RpcMgmtStopServerListening(core::ptr::null_mut());
+            RPC_SERVER.stop(srvsvc_v3_0_s_ifspec as *mut c_void);
             UpdateServiceStatus(SERVICE_STOPPED);
             return ERROR_SUCCESS;
         }
@@ -91,7 +91,7 @@ unsafe extern "system" fn ServiceControlHandler(
             TRACE!("  SERVICE_CONTROL_SHUTDOWN received\n");
             UpdateServiceStatus(SERVICE_STOP_PENDING);
             /* Stop listening to incoming RPC messages */
-            RpcMgmtStopServerListening(core::ptr::null_mut());
+            RPC_SERVER.stop(srvsvc_v3_0_s_ifspec as *mut c_void);
             UpdateServiceStatus(SERVICE_STOPPED);
             return ERROR_SUCCESS;
         }
@@ -104,21 +104,10 @@ unsafe extern "system" fn ServiceControlHandler(
 }
 
 unsafe extern "C" fn ServiceInit() -> DWORD {
-    let mut hThread: HANDLE = core::ptr::null_mut();
-    hThread = CreateThread(
-        core::ptr::null_mut(),
-        0,
-        Some(RpcThreadRoutine),
-        core::ptr::null_mut(),
-        0,
-        core::ptr::null_mut(),
-    );
-
-    if hThread.is_null() {
-        ERR!("Can't create PortThread\n");
-        return GetLastError();
-    } else {
-        CloseHandle(hThread);
+    let dwError =
+        RtlNtStatusToDosError(RPC_SERVER.start(srvsvc_v3_0_s_ifspec as *mut c_void)) as DWORD;
+    if dwError != ERROR_SUCCESS {
+        return dwError;
     }
 
     /* Report a running server service */
@@ -159,6 +148,11 @@ pub unsafe extern "system" fn ServiceMain(argc: DWORD, argv: *mut LPTSTR) {
     }
 
     UpdateServiceStatus(SERVICE_RUNNING);
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn SvchostPushServiceGlobals(globals: *mut core::ffi::c_void) {
+    RPC_SERVER.push(globals);
 }
 
 #[no_mangle]
