@@ -5,8 +5,9 @@
  * the lazy writer may have been at it. Every fourth round writes only the start and then sets the old
  * length again: the rest should read as zeros, not as what the file held before. Nobody maps a file, so no
  * step may fail. Each failed step is counted by its error, apart from contents that differ.
- * Old data behind a short write is counted but doesn't fail the test: Windows 11 (26300, NTFS) shows it too,
- * 11 times in about 26,600 short rounds, only without a flush. Compare the number between two kernels.
+ * Old data behind a short write is counted but doesn't fail the test: the documentation of SetEndOfFile
+ * leaves the contents between the old and the new end undefined, and Windows 11 (26300, NTFS) shows it too,
+ * 11 times in about 26,600 short rounds, only without a flush. Compare the share between two kernels.
  * Runs on the first FAT volume named USBFAT, else in the TEMP directory. The same program runs on Windows.
  */
 #include <windows.h>
@@ -21,7 +22,7 @@
 enum { OPEN, WRITE, EXTEND, FLUSH, REOPEN, READ, STEPS };
 static const char *const step_name[STEPS] = { "CreateFile(CREATE_ALWAYS)", "WriteFile", "SetEndOfFile", "FlushFileBuffers",
                                               "CreateFile(OPEN_EXISTING)", "ReadFile" };
-static volatile LONG failed[STEPS], refused, wrong, old_data, rounds, checked, running, flushing, shown;
+static volatile LONG failed[STEPS], refused, wrong, old_data, rounds, checked, checked_short, running, flushing, shown;
 static WCHAR folder[MAX_PATH];
 static ULONG (__cdecl *debug_print)(const char *, ...);
 
@@ -88,6 +89,8 @@ static void check(const WCHAR *path, BYTE *seen, int me, DWORD round, DWORD writ
                     i * 4, i < n / 4 ? word[i] : 0, want);
         }
         InterlockedIncrement(&checked);
+        if (written != BYTES)
+            InterlockedIncrement(&checked_short);
     }
     CloseHandle(f);
 }
@@ -176,8 +179,8 @@ int main(void)
         bad += failed[i];
     }
     say("%ld overwrites, %ld read back, %ld refused as mapped (1224), %ld other failures, %ld with wrong contents"
-        " (%ld of them old data past what was written)",
-        rounds, checked, refused, bad - refused, wrong, old_data);
+        " (%ld of them old data, in %ld short rounds)",
+        rounds, checked, refused, bad - refused, wrong, old_data, checked_short);
     say("done VERDICT=%s", bad || wrong != old_data || !rounds || !checked ? "FAIL" : "PASS");
     return bad || wrong != old_data;
 }
