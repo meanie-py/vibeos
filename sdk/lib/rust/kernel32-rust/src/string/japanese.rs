@@ -4,7 +4,7 @@ use core::ffi::c_void;
 // RtlStringCbCopyW substrate.
 use crate::string::nls_subst::*;
 // Internal NLS registry helpers (defined in locale.rs, the nls.c translation).
-use crate::string::locale::{NLS_RegOpenKey, NLS_RegEnumValue};
+use crate::string::locale::{NLS_RegEnumValue, NLS_RegOpenKey, RegValue};
 // lstrcmpiW — WINAPI string compare (lstring.c translation).
 use crate::string::lstring::lstrcmpiW;
 // RtlZeroMemory inline (memset 0).
@@ -129,22 +129,13 @@ pub unsafe extern "C" fn JapaneseEra_IsFirstYearGannen() -> BOOL {
     s_bFirstIsGannen = 1;
     dwIndex = 0;
     while dwIndex < 16 {
-        if NLS_RegEnumValue(
-            KeyHandle,
-            dwIndex,
-            szName.as_mut_ptr() as LPWSTR,
-            core::mem::size_of::<[WCHAR; 32]>() as ULONG,
-            szValue.as_mut_ptr() as LPWSTR,
-            core::mem::size_of::<[WCHAR; 32]>() as ULONG,
-        ) == 0
-        {
+        let entry = NLS_RegEnumValue(KeyHandle, dwIndex, &mut szName, &mut szValue);
+        if matches!(entry, RegValue::End) {
             break;
         }
 
-        if lstrcmpiW(
-            szName.as_ptr() as LPCWSTR,
-            wstr_ptr!("InitialEraYear"),
-        ) == 0
+        if matches!(entry, RegValue::Read)
+            && lstrcmpiW(szName.as_ptr() as LPCWSTR, wstr_ptr!("InitialEraYear")) == 0
         {
             s_bFirstIsGannen = (szValue[0] as i32 == 0x5143) as BOOL;
             break;
@@ -195,15 +186,10 @@ unsafe fn JapaneseEra_Load(pdwCount: *mut DWORD) -> PCJAPANESE_ERA {
         pEntry = (&raw mut s_JapaneseEraTable as *mut JAPANESE_ERA).offset(dwIndex as isize);
 
         /* get name and data */
-        if NLS_RegEnumValue(
-            KeyHandle,
-            dwIndex,
-            &raw mut szName as LPWSTR,
-            core::mem::size_of::<[WCHAR; 128]>() as ULONG,
-            &raw mut szValue as LPWSTR,
-            core::mem::size_of::<[WCHAR; 128]>() as ULONG,
-        ) == 0
-        {
+        if !matches!(
+            NLS_RegEnumValue(KeyHandle, dwIndex, &mut szName, &mut szValue),
+            RegValue::Read
+        ) {
             break;
         }
 
