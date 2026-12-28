@@ -102,6 +102,31 @@ static int routes(DWORD dest, DWORD mask, MIB_IPFORWARDROW *copy, int room)
     return n;
 }
 
+/* How many adapters GetAdaptersInfo lists with an address, and GetIfEntry knows. */
+static int adapters(void)
+{
+    static IP_ADAPTER_INFO list[8];
+    IP_ADAPTER_INFO *a;
+    ULONG size = sizeof(list);
+    DWORD error = GetAdaptersInfo(list, &size);
+    int n = 0;
+
+    if (error)
+    {
+        say("GetAdaptersInfo: error %lu", error);
+        return -1;
+    }
+    for (a = list; a; a = a->Next)
+    {
+        MIB_IFROW row = {.dwIndex = a->Index};
+
+        error = GetIfEntry(&row);
+        say("adapter %lu: %s, address %s, GetIfEntry %lu", a->Index, a->Description, a->IpAddressList.IpAddress.String, error);
+        n += !error && inet_addr(a->IpAddressList.IpAddress.String) != 0;
+    }
+    return n;
+}
+
 static int listed(const char *dest, const char *mask)
 {
     return routes(inet_addr(dest), inet_addr(mask), NULL, 0);
@@ -135,6 +160,7 @@ int main(void)
         check("the adapter that reaches this gateway, error", GetBestInterface(defaults[i].dwForwardNextHop, &index), 0);
         check("it is the route's own", index, defaults[i].dwForwardIfIndex);
     }
+    check("the adapters with an address in the list", adapters(), ADAPTERS);
     first = defaults[0];
     check("with the default route the target answers", reached(), TRUE);
 
