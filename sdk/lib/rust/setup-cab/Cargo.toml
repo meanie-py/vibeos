@@ -1,0 +1,13 @@
+# setup-cab: how the setup programs read a cabinet's data blocks. Bytes in and bytes out, with
+# no `unsafe` and no dependency: spapisup-rust maps the files and hands in zlib-rs's inflate.
+# Tested on the host, with damaged cabinets too: cargo test -p setup-cab
+[package]
+name = "setup-cab"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+zlib-rs = { version = "0.6.10", default-features = false, features = ["rust-allocator"] }

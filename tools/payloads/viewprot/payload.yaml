@@ -1,0 +1,18 @@
+# viewprot — VirtualProtect, commits and copy-on-write on views of page-file sections, row by row
+# against Windows 11's answers.
+#   ./vibeos-cli smoke --arch {arch} --payload viewprot
+name: viewprot
+description: "protection of page-file section views and their copied pages vs Windows 11"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/viewprot/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/viewprot/viewprot-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/viewprot.exe
+
+test:
+  launch_marker: "[VIEWPROT] done"
+  pass_marker: "[VIEWPROT] done PASS"
+  launch_drain_secs: 300

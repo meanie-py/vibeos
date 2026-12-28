@@ -11002,6 +11002,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "setup-cab"
+version = "0.1.0"
+dependencies = [
+ "zlib-rs",
+]
+
+[[package]]
 name = "setup-cargo"
 version = "0.1.0"
 dependencies = [
@@ -11590,6 +11597,7 @@ version = "0.1.0"
 dependencies = [
  "libz-rs-sys",
  "ntdll-sys",
+ "setup-cab",
  "strsafe-rust",
  "win32macros-rust",
 ]

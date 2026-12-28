@@ -2741,6 +2741,21 @@ fn diff_rtl_convert_sid_to_unicode_string() {
         let rr = unsafe {
             ref_RtlConvertSidToUnicodeString(&mut sr, v.as_ptr(), alloc as u8)
         };
+        // Intended differences, as on Windows 11: only revision 1 has a text, and an authority from
+        // 2^32 on has capital digits and no leading zeros.
+        if rev != 1 {
+            assert_eq!(rc, 0xC000_0078u32 as i32, "revision {rev} has no text");
+            continue;
+        }
+        if v[2] != 0 || v[3] != 0 {
+            if rc == 0 && !alloc {
+                let text = String::from_utf16(&bc[..(sc.Length / 2) as usize]).unwrap();
+                let authority = v[2..8].iter().fold(0u64, |a, &b| a << 8 | b as u64);
+                assert!(text.starts_with(&format!("S-1-0x{authority:X}")), "{text}");
+                assert_eq!(text.matches('-').count(), 2 + count as usize, "{text}");
+            }
+            continue;
+        }
         assert_eq!(
             rc, rr,
             "RtlConvertSidToUnicodeString status rev={rev} count={count} alloc={alloc} max={max}"

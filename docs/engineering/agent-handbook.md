@@ -230,7 +230,7 @@ listview.c once crossed the 100K price tier silently and burned ~$1 for nothing.
 Each line is a batch that actually bounced. Run these BEFORE messaging the integrator, never
 while your lane sits in its queue.
 
-- **Build and smoke ONE arch** (user rule, 2026-12-20): the arch the change targets, or i386 when
+- **Build and smoke ONE arch** (user rule, 2026-12-20): the arch the change targets, or amd64 when
   it targets none. Add `./vibeos-cli check` and `./vibeos-cli check-tooling`, then send the request.
   The integrator's batch gate builds and smokes all three arches, so a lane that does it too pays
   for the same evidence twice and holds build and boot slots other lanes need. Build several arches
@@ -413,8 +413,12 @@ wasted >$100 here.
 - **Never Ctrl-C / kill a `translate` or `submit` mid-call** to "adjust something." Kill it at
   function 35/40 and you re-pay all 35 on retry. Let it finish, *then* re-run.
 - Output streams to `tools/rustconv/.responses/<ts>-<file>/` (gitignored, in-repo, survives
-  kills/reboots). That is the **canonical copy**. Don't delete a `.responses/` dir holding
-  unintegrated work.
+  kills/reboots). That is the **canonical copy**. A bank with
+  unintegrated work stays whole: `translate` uses it as a cache and would pay again. Once
+  `rustconv bank-audit` is clean it may go, after its records are archived in
+  `~/vibeos-rust-staging/responses-records/`: `outcomes.jsonl` and every `result`, `accounting`,
+  `meta` and `manifest` JSON, plus the paths that docs or tools name. `outcomes.jsonl` alone is not
+  enough: in one bank 5,527 of 12,367 attempts were missing from it (2026-12-23).
 - **Never park paid artifacts in `/tmp`** — a reboot wipes them. In-flight translations live in
   `~/vibeos-rust-staging/`.
 - **A branch isn't done while its paid output sits unintegrated in its worktree.** Integrate it,

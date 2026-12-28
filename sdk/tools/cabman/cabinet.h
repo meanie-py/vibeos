@@ -417,6 +417,7 @@ private:
     void DestroyDeletedFileNodes();
     void DestroyFolderNodes();
     void DestroyDeletedFolderNodes();
+    ULONG DataChecksum(PCFDATA Data, void* Buffer);
     ULONG ComputeChecksum(void* Buffer, ULONG Size, ULONG Seed);
     ULONG ReadBlock(void* Buffer, ULONG Size, PULONG BytesRead);
     bool MatchFileNamePattern(const char* FileName, const char* Pattern);

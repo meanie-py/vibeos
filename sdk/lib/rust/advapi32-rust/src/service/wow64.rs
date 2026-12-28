@@ -144,6 +144,53 @@ pub fn narrow(buf: &mut [u8], count: usize, r: &Record) -> bool {
     true
 }
 
+/// The header of a control packet from a 64-bit services.exe: four DWORDs, the status handle in 8 bytes, the
+/// offsets of the service's name and of its arguments.
+const CONTROL_HEADER64: usize = 32;
+/// The same with a 4-byte handle.
+const CONTROL_HEADER32: usize = 28;
+
+fn dword(b: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(*b.get(at..)?.first_chunk()?))
+}
+
+/// Rewrite a control packet from services.exe's 64-bit layout to the 32-bit one, in place. The name and the
+/// arguments' text stay where they are; the arguments' offsets, counted from the first offset, move together, and
+/// an event's data (`event`) moves up to the shorter header. Returns false, leaving `packet` untouched, if a part
+/// lies outside the packet or a value needs more than 32 bits.
+pub fn narrow_control_packet(packet: &mut [u8], event: bool) -> bool {
+    let header = |at| dword(packet, at);
+    let (Some(count), Some(0), Some(name), Some(first)) =
+        (header(8), header(20), header(24), header(28))
+    else {
+        return false;
+    };
+    let (count, name, first) = (count as usize, name as usize, first as usize);
+    if name < CONTROL_HEADER64 || name > packet.len() {
+        return false;
+    }
+    if count != 0 {
+        let Some(slots) = count
+            .checked_mul(8)
+            .and_then(|n| packet.get(first..first.checked_add(n)?))
+        else {
+            return false;
+        };
+        if first < CONTROL_HEADER64 || slots.chunks_exact(8).any(|slot| slot[4..] != [0; 4]) {
+            return false;
+        }
+        for i in 0..count {
+            packet.copy_within(first + i * 8..first + i * 8 + 4, first + i * 4);
+        }
+    }
+    if event {
+        packet.copy_within(CONTROL_HEADER64..name, CONTROL_HEADER32);
+        packet[name - (CONTROL_HEADER64 - CONTROL_HEADER32)..name].fill(0);
+    }
+    packet.copy_within(24..32, 20);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,6 +237,75 @@ mod tests {
         assert!(narrow(&mut b, 1, &QUERY_SERVICE_CONFIG));
         let got: Vec<u32> = (0..9).map(|k| get32(&b, k * 4)).collect();
         assert_eq!(got, [0x10, 2, 1, 64, 70, 7, 72, 74, 80]);
+    }
+
+    /// A packet as services.exe writes it: header, name "ab", offsets (8 bytes each), "x", "yz".
+    fn control_packet() -> Vec<u8> {
+        let mut b = vec![0u8; 32];
+        for (at, v) in [
+            (4, 81u32),
+            (8, 2),
+            (12, 5),
+            (16, 0x1234),
+            (24, 32),
+            (28, 40),
+        ] {
+            b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        b.extend([b'a', 0, b'b', 0, 0, 0, 0, 0]);
+        b.extend(16u64.to_le_bytes());
+        b.extend(20u64.to_le_bytes());
+        b.extend([b'x', 0, 0, 0, b'y', 0, b'z', 0, 0, 0]);
+        let size = b.len() as u32;
+        b[..4].copy_from_slice(&size.to_le_bytes());
+        b
+    }
+
+    #[test]
+    fn control_packet_keeps_name_and_arguments() {
+        let mut b = control_packet();
+        assert!(narrow_control_packet(&mut b, false));
+        let got: Vec<u32> = (0..7).map(|k| get32(&b, k * 4)).collect();
+        assert_eq!(got, [66, 81, 2, 5, 0x1234, 32, 40]);
+        assert_eq!(b[32..36], [b'a', 0, b'b', 0]);
+        assert_eq!((get32(&b, 40), get32(&b, 44)), (16, 20));
+        assert_eq!(b[40 + 16..], [b'x', 0, 0, 0, b'y', 0, b'z', 0, 0, 0]);
+    }
+
+    #[test]
+    fn control_packet_moves_event_data() {
+        let mut b = control_packet();
+        b[8] = 0;
+        b[24] = 40; // the data lies in 32..40
+        b[32..40].copy_from_slice(&[0, 0x80, 0, 0, 4, 0, 0, 0]);
+        assert!(narrow_control_packet(&mut b, true));
+        assert_eq!(
+            (get32(&b, 20), get32(&b, 28), get32(&b, 32), get32(&b, 36)),
+            (40, 0x8000, 4, 0)
+        );
+    }
+
+    #[test]
+    fn control_packet_outside_its_bounds_is_refused_untouched() {
+        // The count, the handle's high half, the name, the arguments, an offset's high half.
+        for (at, v) in [
+            (8, u32::MAX),
+            (8, 4),
+            (20, 1),
+            (24, 31),
+            (24, 67),
+            (28, 31),
+            (28, 60),
+            (28, u32::MAX),
+            (44, 1),
+        ] {
+            let mut b = control_packet();
+            b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+            let before = b.clone();
+            assert!(!narrow_control_packet(&mut b, false), "{at} {v}");
+            assert_eq!(b, before);
+        }
+        assert!(!narrow_control_packet(&mut control_packet()[..31], false));
     }
 
     #[test]

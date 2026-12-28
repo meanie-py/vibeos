@@ -1,0 +1,34 @@
+# The five RPC interfaces with pointer-sized integers: svcctl, atsvc, pnp, seclogon, winspool.
+# No oracle: every line is `ok` on Windows 11 (build 26300) too, but for `jobs`, which it has retired.
+module: rpcifaces
+arches: [amd64, arm64]
+variants:
+  rust: '%SystemRoot%\bin\modrun\rpcifaces.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/rpcifaces-{arch}.exe', dest: bin/modrun/rpcifaces.exe}
+cases:
+  - id: services
+    args: services
+    timeout: 180
+    expect: ['manager: ok', 'Spooler open: ok', 'Spooler stop: ok', 'Spooler start: ok', 'seclogon open: ok', 'seclogon stop: ok', 'seclogon start: ok', 'probe done']
+  - id: jobs
+    args: jobs
+    expect: ['add: ok', 'enum: ok', 'get: ok', 'delete: ok', 'probe done']
+  - id: devices
+    args: devices
+    expect: ['list: ok', 'register: ok', 'unregister: ok', 'probe done']
+  - id: logon
+    args: logon
+    timeout: 120
+    expect: ['user: ok', 'start: ok', 'process handle: ok', 'thread handle: ok', 'probe done']
+  - id: printers
+    args: printers
+    expect: ['no such port: ok', 'ports: ok', 'drivers: ok', 'printers: ok', 'open: ok', 'get: ok', 'probe done']
+  - id: settings
+    args: settings
+    xfail: "spoolsv has no SetPrinter yet: it answers ERROR_INVALID_FUNCTION"
+    expect: ['printers: ok', 'open: ok', 'get: ok', 'set: ok', 'comment: ok', 'copies: ok', 'probe done']
+  - id: printjob
+    args: printjob
+    xfail: "StartDocPrinter fails with ERROR_PATH_NOT_FOUND on the live CD"
+    expect: ['printers: ok', 'open: ok', 'get: ok', 'start: ok', 'page: ok', 'job: ok', 'delete: ok', 'probe done']

@@ -348,9 +348,9 @@ pub unsafe extern "C" fn MountMgrNotify(DeviceExtension: *mut DEVICE_EXTENSION) 
     };
     let mut NextEntry: *mut LIST_ENTRY = core::ptr::null_mut();
 
-    (*DeviceExtension).EpicNumber = (*DeviceExtension).EpicNumber.wrapping_add(1);
     InitializeListHead(&raw mut CopyList);
     IoAcquireCancelSpinLock(&raw mut OldIrql);
+    (*DeviceExtension).EpicNumber = (*DeviceExtension).EpicNumber.wrapping_add(1);
     while !IsListEmpty(&raw mut (*DeviceExtension).IrpListHead) {
         NextEntry = RemoveHeadList(&raw mut (*DeviceExtension).IrpListHead);
         Irp = ((NextEntry as usize).wrapping_sub(

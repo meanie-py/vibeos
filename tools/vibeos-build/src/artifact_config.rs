@@ -9,12 +9,7 @@ use std::{
 };
 pub const TARGET: &str = "x86_64-pc-windows-gnu";
 pub const CANONICAL_ROOT: &str = "/tmp/vibeos";
-pub const KNOWN_TARGETS: [&str; 4] = [
-    TARGET,
-    "i686-pc-windows-gnu",
-    "aarch64-pc-windows-gnullvm",
-    "i686-kernel",
-];
+pub const KNOWN_TARGETS: [&str; 3] = [TARGET, "i686-pc-windows-gnu", "aarch64-pc-windows-gnullvm"];
 pub fn cargo_scope(repo: &Path) -> Result<Vec<PathBuf>> {
     let repo = af::resolve(repo)?;
     let workspace = repo.join("sdk/lib/rust");

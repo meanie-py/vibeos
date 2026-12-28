@@ -237,7 +237,7 @@ unsafe fn RtlSIZETAdd(a: usize, b: usize, result: *mut usize) -> NTSTATUS {
 const STATUS_INTEGER_OVERFLOW: NTSTATUS = 0xC0000095_u32 as NTSTATUS;
 
 #[inline]
-unsafe fn MI_IS_PAGE_DIRTY(pte: &MMPTE) -> bool {
+fn MI_IS_PAGE_DIRTY(pte: &MMPTE) -> bool {
     super::helpers::MI_PTE_IS_DIRTY(pte.Long as u64)
 }
 
@@ -443,7 +443,8 @@ pub static mut MmCompatibleProtectionMask: [ULONG; 8] = [
     PAGE_NOACCESS,
     PAGE_NOACCESS | PAGE_READONLY | PAGE_WRITECOPY,
     PAGE_NOACCESS | PAGE_EXECUTE,
-    PAGE_NOACCESS | PAGE_READONLY | PAGE_WRITECOPY | PAGE_EXECUTE | PAGE_EXECUTE_READ,
+    // The C lacks PAGE_EXECUTE_WRITECOPY here; Windows 11 maps and protects that way.
+    PAGE_NOACCESS | PAGE_READONLY | PAGE_WRITECOPY | PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_WRITECOPY,
     PAGE_NOACCESS | PAGE_READONLY | PAGE_WRITECOPY | PAGE_READWRITE,
     PAGE_NOACCESS | PAGE_READONLY | PAGE_WRITECOPY,
     PAGE_NOACCESS | PAGE_READONLY | PAGE_WRITECOPY | PAGE_READWRITE | PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY,
@@ -461,7 +462,7 @@ pub static mut MmSectionBasedMutex: _KGUARDED_MUTEX = unsafe { core::mem::zeroed
 #[no_mangle]
 pub static mut MmHighSectionBase: PVOID = core::ptr::null_mut();
 
-unsafe fn MiIsProtectionCompatible(
+pub(crate) unsafe fn MiIsProtectionCompatible(
     section_page_protection: ULONG,
     new_section_page_protection: ULONG,
 ) -> BOOLEAN {
@@ -1547,17 +1548,10 @@ pub unsafe extern "system" fn MiFlushTbAndCapture(
     ntkrnl_sys::inline::mm::KeInvalidateTlbEntry(MiPteToAddress(pointer_pte));
     #[cfg(not(target_arch = "aarch64"))]
     ntkrnl_sys::inline::mm::KeFlushProcessTb();
-    #[cfg(target_arch = "aarch64")]
-    {
-        if (update_dirty != 0) && !MI_IS_PAGE_DIRTY(&previous_pte) {
-            if !(*pfn1).modified() {}
-        }
-    }
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        if (update_dirty != 0) && MI_IS_PAGE_DIRTY(&previous_pte) {
-            if !(*pfn1).modified() {}
-        }
+    // The new PTE starts clean, so the page itself has to remember that it was written. The C only has
+    // an empty branch here (and tests the opposite on arm64).
+    if (update_dirty != 0) && MI_IS_PAGE_DIRTY(&previous_pte) {
+        (*pfn1).set_modified(true);
     }
     MiReleasePfnLock(old_irql);
 }

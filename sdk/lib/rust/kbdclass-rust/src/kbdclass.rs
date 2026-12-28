@@ -457,6 +457,7 @@ unsafe fn CreateClassDeviceObject(
     ) as PREAD_DATA;
     if (*DeviceExtension).ReadData.is_null() {
         ExFreePoolWithTag(DeviceNameU.Buffer as *mut _, CLASS_TAG);
+        IoDeleteDevice(Fdo);
         return STATUS_NO_MEMORY;
     }
     KeInitializeSpinLock(core::ptr::addr_of_mut!((*(*DeviceExtension).ReadData).SpinLock));
@@ -469,6 +470,7 @@ unsafe fn CreateClassDeviceObject(
     if (*(*DeviceExtension).ReadData).PortData.is_null() {
         ExFreePoolWithTag(DeviceNameU.Buffer as *mut _, CLASS_TAG);
         ExFreePoolWithTag((*DeviceExtension).ReadData as *mut _, CLASS_TAG);
+        IoDeleteDevice(Fdo);
         return STATUS_NO_MEMORY;
     }
     (*DeviceExtension).DeviceName = DeviceNameU.Buffer;

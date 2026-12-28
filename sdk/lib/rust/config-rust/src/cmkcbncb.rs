@@ -124,7 +124,7 @@ unsafe fn CMTRACE(_flags: ULONG, _fmt: *const u8, _arg1: *const u8, _arg2: PCM_K
 
 // Cell-cache helpers.
 #[inline(always)]
-unsafe fn CMP_IS_CELL_CACHED(cell: ULONG) -> BOOLEAN {
+fn CMP_IS_CELL_CACHED(cell: ULONG) -> BOOLEAN {
     if (cell & 1) != 0 && cell != HCELL_NIL { 1 } else { 0 }
 }
 #[inline(always)]
@@ -132,7 +132,7 @@ unsafe fn CMP_GET_CACHED_DATA(cell: ULONG) -> usize {
     (cell & !1u32) as usize
 }
 #[inline(always)]
-unsafe fn CMP_GET_CACHED_CELL(cell: usize) -> usize {
+fn CMP_GET_CACHED_CELL(cell: usize) -> usize {
     cell & !1usize
 }
 
