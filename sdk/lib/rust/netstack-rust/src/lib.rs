@@ -34,6 +34,7 @@ pub mod isr;
 pub mod ndis;
 pub mod ndisphy;
 pub mod netcfg;
+pub mod routes;
 pub mod selftest;
 pub mod sntp;
 pub mod engine;

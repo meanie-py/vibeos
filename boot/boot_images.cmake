@@ -230,6 +230,11 @@ endif()
 if(TARGET guid_c_references)
     add_dependencies(livecd guid_c_references)
 endif()
+# Likewise the hard disk boot sectors: tests/qemu/test_loader_fat.py puts them on its disks.
+# Defined later (boot/freeldr); CMake resolves the names when it generates.
+if(ARCH STREQUAL "amd64")
+    add_dependencies(livecd dosmbr fat fat32)
+endif()
 
 
 ## HybridCD

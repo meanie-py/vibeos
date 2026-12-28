@@ -1,0 +1,18 @@
+# stackfull: a thread's stack has to grow while no memory can be committed. The program gets its stack
+# overflow and the system goes on; Windows 11 passes it too (there a job's memory limit fills up).
+#   tools/payloads/stackfull/build.sh amd64
+#   VIBEOS_PAYLOAD=stackfull ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload stackfull --payload-only
+name: stackfull
+description: a stack overflow because no memory is left for the stack
+arches: [amd64, arm64]
+build_hint: "tools/payloads/stackfull/build.sh {arch}"
+binaries:
+  - src: tools/payloads/stackfull/stackfull-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/stackfull.exe
+test:
+  launch_marker: "[STACKFULL] done"
+  pass_marker: "[STACKFULL] done PASS"
+  launch_idle_secs: 130
+  launch_drain_secs: 600

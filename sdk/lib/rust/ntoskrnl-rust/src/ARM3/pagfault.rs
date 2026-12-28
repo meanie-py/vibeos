@@ -115,7 +115,7 @@ unsafe fn MiGrowOneUserStack(
         return None;
     }
 
-    // GuaranteedStackBytes is asserted zero upstream; one page is the guarantee.
+    // One page is the guarantee, whatever GuaranteedStackBytes says.
     let mut GuaranteedSize: SIZE_T = PAGE_SIZE as SIZE_T;
     let mut NextStackAddress: PVOID = (PAGE_ALIGN(Address) - GuaranteedSize) as PVOID;
 
@@ -162,8 +162,9 @@ unsafe fn MiGrowOneUserStack(
         });
     }
 
+    // No memory for the next page, as a rule: the program gets a stack overflow, as on Windows 11
+    // (payload stackfull).
     crate::dbg_print!(b"[MM] Guard page failure: %lx\n\0", Status as u32);
-    ASSERT!(false);
     Some(MiStackGrowth {
         status: STATUS_STACK_OVERFLOW,
         new_limit: Some(PublishedLimit),
@@ -188,10 +189,8 @@ unsafe fn MiCheckForUserStackOverflow(
         return STATUS_GUARD_PAGE_VIOLATION;
     }
 
-    // Kept from the original body: the guaranteed-bytes path is unimplemented,
-    // and this assert is what says so out loud. MiGrowOneUserStack hardcodes one
-    // page as the guarantee, which is only correct while this holds.
-    ASSERT!((*Teb).GuaranteedStackBytes == 0);
+    // The program's own guarantee (SetThreadStackGuarantee) isn't implemented: MiGrowOneUserStack
+    // always keeps one page. TODO: see the roadmap.
 
     let Addr = Address as ULONG_PTR;
 

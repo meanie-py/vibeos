@@ -173,6 +173,8 @@ pub(crate) mod paging;
 #[path = "../../../ntkrnl-sys/src/pte.rs"]
 pub(crate) mod pte;
 
+#[path = "../../../freeldr-rust/src/sector.rs"]
+pub(crate) mod sector;
 #[path = "../../../cport-rust/src/uart.rs"]
 pub(crate) mod uart;
 #[allow(unused_unsafe)]
