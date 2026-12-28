@@ -8,6 +8,7 @@ use tokio::time::{sleep, timeout};
 type R = Result<(), Box<dyn std::error::Error + Send + Sync>>;
 macro_rules! need { ($e:expr) => { if !$e { return Err(format!("line {}: {}", line!(), stringify!($e)).into()); } } }
 
+mod modes;
 mod poll;
 
 async fn serve() -> std::io::Result<std::net::SocketAddr> {
@@ -82,6 +83,7 @@ async fn lookup() -> R { need!(tokio::net::lookup_host("localhost:80").await?.ne
 
 async fn selects() -> R { tokio::task::spawn_blocking(poll::selects).await? }
 async fn races() -> R { tokio::task::spawn_blocking(poll::races).await? }
+async fn modes() -> R { tokio::task::spawn_blocking(modes::modes).await? }
 
 #[link(name = "kernel32")]
 extern "system" { fn OutputDebugStringA(s: *const u8); }
@@ -108,7 +110,7 @@ fn main() {
             Err(e) => { failed += 1; say(&format!("[TOKIOECHO] FAIL {}: {e}", stringify!($f))) }
         }
     )* } }
-    check!(timers echo large many cancel refused udp lookup selects races);
+    check!(timers echo large many cancel refused udp lookup modes selects races);
     say(&if failed == 0 { "[TOKIOECHO] done PASS".to_string() } else { format!("[TOKIOECHO] done FAIL, {failed} failed") });
     std::process::exit((failed != 0) as i32)
 }
