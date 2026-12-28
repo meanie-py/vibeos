@@ -55,6 +55,25 @@ fn read_units(
         })
         .collect())
 }
+/// How many files are read at once. A run over an unchanged build waits for the disk and hardly
+/// computes (4 to 8 s of CPU in 6 to 36 s, 2026-12-28), so the reads go side by side; but every
+/// build on the host waits for the same disk, hence not one per core.
+const READERS: usize = 6;
+fn readers<T: Send>(read: impl FnOnce() -> T + Send) -> Result<T, String> {
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(READERS).build();
+    Ok(pool.map_err(|e| e.to_string())?.install(read))
+}
+/// The units of all of `dirs`, in their order.
+fn read_all_units(
+    dirs: &[PathBuf],
+    repo: &Path,
+    packages: &BTreeMap<String, PathBuf>,
+) -> Result<Vec<Unit>, String> {
+    use rayon::prelude::*;
+    let read = || dirs.par_iter().map(|d| read_units(d, repo, packages)).collect();
+    let units: Result<Vec<_>, String> = readers(read)?;
+    Ok(units?.into_iter().flatten().collect())
+}
 fn coverage(units: &[Unit]) -> (BTreeSet<String>, BTreeMap<String, String>) {
     cargo_units::coverage(units.iter().map(|u| &u.unit))
 }
@@ -196,17 +215,18 @@ fn store_site_path(path: String) -> String {
 
 /// The consumer OUT_DIRs this arch's CURRENT links read: every `/out/` prefix a linked
 /// output's depfile (`<pe>.d`, `<pe>.cargo.d`) names, in the canonical spelling refs use.
-fn linked_out_dirs(build: &Path) -> BTreeSet<String> {
-    fn go(dir: &Path, out: &mut BTreeSet<String>) {
-        let Ok(rd) = fs::read_dir(dir) else { return };
-        for p in rd.flatten().map(|e| e.path()) {
-            let name = p
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            if p.is_dir() && !p.is_symlink() {
+fn linked_out_dirs(build: &Path) -> Result<BTreeSet<String>, String> {
+    use rayon::prelude::*;
+    fn go(dir: &Path) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        let mut dirs = Vec::new();
+        let Ok(rd) = fs::read_dir(dir) else { return out };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            // The listing says what it is; asking for each file again cost more than the reads.
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
                 if name != "CMakeFiles" {
-                    go(&p, out);
+                    dirs.push(e.path());
                 }
                 continue;
             }
@@ -216,7 +236,7 @@ fn linked_out_dirs(build: &Path) -> BTreeSet<String> {
             if !pe.is_some_and(|pe| pe.contains('.')) {
                 continue;
             }
-            let Ok(text) = fs::read_to_string(&p) else {
+            let Ok(text) = fs::read_to_string(e.path()) else {
                 continue;
             };
             for tok in text.split_whitespace() {
@@ -226,10 +246,10 @@ fn linked_out_dirs(build: &Path) -> BTreeSet<String> {
                 }
             }
         }
+        out.par_extend(dirs.par_iter().flat_map_iter(|d| go(d)));
+        out
     }
-    let mut out = BTreeSet::new();
-    go(build, &mut out);
-    out
+    readers(|| go(build))
 }
 
 /// What the store served this lane on `arch`: (sites, units, actions) from the
@@ -269,9 +289,9 @@ fn store_served(
 type RefFacts = Option<(String, Option<String>)>;
 
 /// The per-lane ref index `store_served` owed: each ref file's stamp and what it says about
-/// this lane, kept in the lint facts store. A run then stats the ~92,000 refs and reads only
-/// those whose stamp moved (8.1 of rust_ub_deny's 14.6 s went to reading them all,
-/// 2026-12-20). A ref changed in the last two seconds is read and not indexed (`racy`).
+/// this lane, kept in the lint facts store. A run then stats the refs (92,000 on 2026-12-20,
+/// 706,000 eight days later) and reads only those whose stamp moved (8.1 of rust_ub_deny's
+/// 14.6 s went to reading them all, 2026-12-20). A ref changed in the last two seconds is read and not indexed (`racy`).
 fn ref_index_path(facts: &Path, store: &Path, lane: &str) -> PathBuf {
     let key = format!(
         "{:x}",
@@ -369,7 +389,8 @@ fn store_served_proving(
         }
         last = std::time::Instant::now();
     };
-    let linked = linked_out_dirs(build);
+    let linked = linked_out_dirs(build)?;
+    lap("linked");
     let refs = store.join("v1/refs");
     let Ok(entries) = fs::read_dir(&refs) else {
         return Ok((vec![], 0, 0)); // this host has no store: nothing was served
@@ -387,6 +408,7 @@ fn store_served_proving(
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .collect();
+    lap("list");
     let index_path = facts
         .filter(|_| crate::binary::findings_cache_enabled())
         .map(|f| ref_index_path(f, store, &lane_s));
@@ -1012,11 +1034,10 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
     };
     let packages = package_dirs(&ctx.root);
     phase("packages");
-    let mut units = read_units(&ctx.build_dir, &ctx.root, &packages)?;
     let extra = unit_dirs(&ctx.root, &ctx.arch)?;
-    for dir in &extra {
-        units.extend(read_units(dir, &ctx.root, &packages)?);
-    }
+    let mut dirs = vec![ctx.build_dir.clone()];
+    dirs.extend(extra.iter().cloned());
+    let units = read_all_units(&dirs, &ctx.root, &packages)?;
     phase("units");
     // A tree served whole from the shared caches has no unit of its own; the store has them, and
     // the count at the end says so if it has none either.
