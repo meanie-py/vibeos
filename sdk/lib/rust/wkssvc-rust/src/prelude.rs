@@ -266,7 +266,7 @@ pub use crate::wkssvc::wkssvc::{LsaAuthenticationPackage, LsaHandle, VersionInfo
 // Cross-module functions the C declared in precomp.h.
 pub use crate::wkssvc::domain::{NetpGetJoinInformation, NetpJoinWorkgroup};
 pub use crate::wkssvc::info::{InitWorkstationInfo, SaveWorkstationInfo};
-pub use crate::wkssvc::rpcserver::RpcThreadRoutine;
+pub use crate::wkssvc::rpcserver::RPC_SERVER;
 
 // ================= enum bare-name aliases =======================================================
 // bindgen prefixes every enum member with its type name (`_POLICY_INFORMATION_CLASS_Policy...`);

@@ -892,6 +892,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "svchost-rpc",
  "win32macros-rust",
  "winedebug-rust",
 ]
@@ -3181,6 +3182,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "svchost-rpc",
  "varargs-rust",
 ]
 
@@ -10667,6 +10669,7 @@ dependencies = [
  "panic-common",
  "seh-lock",
  "strsafe-rust",
+ "svchost-rpc",
  "win32macros-rust",
 ]
 
@@ -10817,6 +10820,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
+ "svchost-rpc",
  "win32macros-rust",
 ]
 
@@ -11710,6 +11714,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
+ "svchost-rpc",
  "win32macros-rust",
 ]
 
@@ -11957,6 +11962,10 @@ dependencies = [
  "panic-common",
  "reactos-link",
 ]
+
+[[package]]
+name = "svchost-rpc"
+version = "0.1.0"
 
 [[package]]
 name = "svchost-rust"
@@ -14273,6 +14282,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "svchost-rpc",
  "win32macros-rust",
  "winedebug-rust",
 ]
