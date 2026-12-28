@@ -598,7 +598,7 @@ sendmail-rust 74
 sensapi-rust 5
 serial-rust 59
 serialui-rust 9
-services-rust 187
+services-rust 178
 servman-rust 116
 setjmp-rt 3
 setup-rust 2

@@ -2698,6 +2698,18 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   says nothing. Read in the code, not tested. **Next:** see where Windows 11 keeps the choice of a user, then keep
   it there and look there first. **Done when:** userlogon chooses a program for an extension as an ordinary user
   and a file of that kind opens with it.
+- **Starting a service doesn't start the services it depends on (OPEN, 2026-12-27, no owner).** The service manager
+  keeps `DependOnService`, but `StartService` starts only the service itself. In `20261227-143856-yDoIG5` usbunplug's
+  service, which depends on PlugPlay, ran before it and couldn't register for device events (error 1066). The test waits
+  for PlugPlay now. **Next:** see on Windows 11 which errors a dependency that is missing, disabled or fails gives, and
+  what a dependency on a group does. **Done when:** usbunplug passes without its wait.
+- **A notification stays registered after its service has ended (OPEN, 2026-12-27, no owner).** Plug and Play keeps
+  the entry of a service that never unregistered, tries it for each later device event and is refused (error 6,
+  `20261227-144231-BpljL4`). **Done when:** the entry goes with the process that made it.
+- **AppContainer: Chrome's network service runs without its sandbox (OPEN, 2026-12-27, owner rpi-bringup).** AppContainer
+  tokens aren't supported here, so Chrome starts that service unsandboxed (`20261227-092835-sh4FkJ`, sandbox error 44).
+  The plan, with what Windows 11 does: [appcontainer-plan.md](../engineering/appcontainer-plan.md). **Done when:** that
+  service runs in an AppContainer in five runs, with a page over the network in each.
 - **A download stood still while an ordinary thread waited 4.9 s (OPEN, seen once, 2026-12-27, rpi-bringup).** In
   `20261227-073722-4j0Vhr` one of 12 downloads stopped, and a thread of ordinary priority once waited up to
   4,859 ms for a processor. user32_winetest ran beside it, as it did in two runs without such a wait. The cause
