@@ -865,6 +865,11 @@ pages/`, named by page. A plain `amd64-uefi` install also answers setup's questi
 page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
 always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmware in that resolution.
 
+**The disk's folders.** After the last stage the test reads the finished disk's FAT16 or FAT32
+volume and fails on a folder without a first cluster, one that does not begin with `.` and `..`
+naming itself and its parent, a cluster in two files, or a broken chain. By hand, on any install
+disk: `python tests/qemu/fat_folders.py DISK.qcow2` (it writes a raw copy beside the disk first).
+
 **The real board's layout** (daily-driver plan D1): `--target nvme|usb` installs onto, and
 boots, an NVMe disk (behind a PCI bridge, as on the board; see below) or a USB mass-storage
 disk on its own qemu-xhci (`usb` is amd64-bios only); `--input xhci` takes the i8042 away and
@@ -1092,7 +1097,12 @@ before: 37 G / 5829 runs on 2026-11-22) older than `--max-age-days` (default 3,
 at least 1). It keeps the newest run of each command+arch, any run whose
 summary.json is still `incomplete` under a live pid, any run holding a `.pin` file,
 and any run a kept run's summary.json names (a gate's per-arch children). Only
-`<ts>-<tag>-<command>` dirs are candidates. Failures that matter are already in the
+`<ts>-<tag>-<command>` dirs are candidates. A failed run stays 14 days. A kept smoke, install or gate
+loses its disk images a day after it passed or a week after it failed; logs, screenshots and
+summary stay. Its images stay with it for `--keep-disk` (14 days), a `.pin` that says who and
+until when, or a note that names it, in full or by its six random characters: an `.md` file, the docs, or anything in `research/landings`,
+`handoff` or `analyst` of `~/vibeos-rust-staging`. Saved console output keeps the logs alone. The
+list the dry run writes says per run what would go and what names it. Failures that matter are already in the
 durable farm (`preserve_failure`), so like `--trim` it needs no quiet fleet or pinned
 owner; the kill switch still stops it. Dry-run unless `--apply`.
 
@@ -1102,13 +1112,16 @@ then on, across the worktrees, the seeds and the artifact store (two trees: 17.8
 while it holds both, so a file being written is left alone; contents, dates and permissions stay,
 and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refuses to start and
 stops while a gate, an install smoke or a landing runs, and waits while the load is above 2 per CPU.
-The trees in `tools/vibeos-test/src/share_never.txt` are always left out. It prints the worktrees it leaves out, the savings by file size and place, and
+The trees in `tools/vibeos-build/src/off_limits.txt` are always left out. It prints the worktrees it leaves out, the savings by file size and place, and
 writes every group of identical files to `/tmp/vibeos-cli/share-blocks.jsonl`. `--only` and
 `--exclude` work as for `--trim`; with `--only`, the seeds and the store are left out too.
 `--share --new` takes only groups with a file that changed since the last whole round began, which
 is what a regular round needs; it looks at every file if that round left out a tree that is
 looked at now. A `BUILD-HOLD` stops a round like a gate does. Each round with `--apply` adds a line
 to `/tmp/vibeos-cli/share-blocks.history`: what it shared, the free space, how many files it read again.
+
+A full prune and `--trim` leave the trees in `tools/vibeos-build/src/off_limits.txt` out, and
+say so, unless started in that tree; naming one with `--only` from elsewhere is refused.
 
 `--trim` is the other half: it cuts every tree's cargo target back to what its
 build can still read, so a lane's target dir stops growing past its ~32 G fresh
@@ -1129,7 +1142,7 @@ a lane's `.cache/binary-facts-rust` and check-tooling's `cargo test` trees
 once nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
 2026-11-29). In use, the facts cache bounds itself: a hit refreshes its record, and
 an hourly sweep evicts records unused for `VIBEOS_BINARY_CACHE_DAYS` (7) and then the
-oldest down to `VIBEOS_BINARY_CACHE_GIB` (8).
+oldest down to `VIBEOS_BINARY_CACHE_GIB` (16).
 
 ### `retention [--enable | --disable | --run]`
 

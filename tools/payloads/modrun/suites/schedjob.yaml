@@ -1,0 +1,12 @@
+# The scheduler starts a job at its time: once, and only on its date. Windows 11 has retired this API.
+module: schedjob
+arches: [amd64, arm64]
+variants:
+  rust: '%SystemRoot%\bin\modrun\schedjob.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/schedjob-{arch}.exe', dest: bin/modrun/schedjob.exe}
+cases:
+  - id: run
+    args: run
+    timeout: 240
+    expect: ['add 0: ok', 'add 1: ok', 'add 2: ok', 'not early: ok', 'started: ok', 'once: ok', 'other day: ok', 'single job gone: ok', 'others kept: ok', 'deleted: ok', 'probe done']
