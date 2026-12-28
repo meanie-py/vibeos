@@ -34,6 +34,9 @@ impl Rule for SwprintfIsoImport {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 /// An extern declaration (ends in `;`, no body) of swprintf/vswprintf, with the attributes

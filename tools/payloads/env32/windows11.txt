@@ -1,0 +1,65 @@
+64 ProgramFiles: %D\Program Files
+64 ProgramFiles(x86): %D\Program Files (x86)
+64 ProgramW6432: %D\Program Files
+64 CommonProgramFiles: %D\Program Files\Common Files
+64 CommonProgramFiles(x86): %D\Program Files (x86)\Common Files
+64 CommonProgramW6432: %D\Program Files\Common Files
+64 PROCESSOR_ARCHITECTURE: AMD64
+64 PROCESSOR_ARCHITEW6432: -
+64 registry 64, ProgramFilesDir (type 1): %D\Program Files
+64 registry 64, ProgramFilesDir (x86) (type 1): %D\Program Files (x86)
+64 registry 64, ProgramW6432Dir (type 1): %D\Program Files
+64 registry 64, ProgramFilesPath (type 2): %ProgramFiles%
+64 registry 64, CommonFilesDir (type 1): %D\Program Files\Common Files
+64 registry 64, CommonFilesDir (x86) (type 1): %D\Program Files (x86)\Common Files
+64 registry 64, CommonW6432Dir (type 1): %D\Program Files\Common Files
+64 registry 32, ProgramFilesDir (type 1): %D\Program Files (x86)
+64 registry 32, ProgramFilesDir (x86) (type 1): %D\Program Files (x86)
+64 registry 32, ProgramW6432Dir (type 1): %D\Program Files
+64 registry 32, ProgramFilesPath (type 2): %ProgramFiles%
+64 registry 32, CommonFilesDir (type 1): %D\Program Files (x86)\Common Files
+64 registry 32, CommonFilesDir (x86) (type 1): %D\Program Files (x86)\Common Files
+64 registry 32, CommonW6432Dir (type 1): %D\Program Files\Common Files
+64 folder PROGRAM_FILES: %D\Program Files
+64 folder PROGRAM_FILESX86: %D\Program Files (x86)
+64 folder PROGRAM_FILES_COMMON: %D\Program Files\Common Files
+64 folder PROGRAM_FILES_COMMONX86: %D\Program Files (x86)\Common Files
+64 folder SYSTEM: %R\system32
+64 folder SYSTEMX86: %R\SysWOW64
+32 ProgramFiles: %D\Program Files (x86)
+32 ProgramFiles(x86): %D\Program Files (x86)
+32 ProgramW6432: %D\Program Files
+32 CommonProgramFiles: %D\Program Files (x86)\Common Files
+32 CommonProgramFiles(x86): %D\Program Files (x86)\Common Files
+32 CommonProgramW6432: %D\Program Files\Common Files
+32 PROCESSOR_ARCHITECTURE: x86
+32 PROCESSOR_ARCHITEW6432: AMD64
+32 registry own, ProgramFilesDir (type 1): %D\Program Files (x86)
+32 registry own, ProgramFilesDir (x86) (type 1): %D\Program Files (x86)
+32 registry own, ProgramW6432Dir (type 1): %D\Program Files
+32 registry own, ProgramFilesPath (type 2): %ProgramFiles%
+32 registry own, CommonFilesDir (type 1): %D\Program Files (x86)\Common Files
+32 registry own, CommonFilesDir (x86) (type 1): %D\Program Files (x86)\Common Files
+32 registry own, CommonW6432Dir (type 1): %D\Program Files\Common Files
+32 folder PROGRAM_FILES: %D\Program Files (x86)
+32 folder PROGRAM_FILESX86: %D\Program Files (x86)
+32 folder PROGRAM_FILES_COMMON: %D\Program Files (x86)\Common Files
+32 folder PROGRAM_FILES_COMMONX86: %D\Program Files (x86)\Common Files
+32 folder SYSTEM: %R\system32
+32 folder SYSTEMX86: %R\SysWOW64
+32 from 64, changed ProgramFiles: Q:\changed86
+32 from 64, changed ProgramFiles(x86): Q:\changed86
+32 from 64, changed ProgramW6432: %D\Program Files
+32 from 64, changed CommonProgramFiles: %D\Program Files\Common Files
+32 from 64, changed CommonProgramFiles(x86): -
+32 from 64, changed CommonProgramW6432: %D\Program Files\Common Files
+32 from 64, changed PROCESSOR_ARCHITECTURE: x86
+32 from 64, changed PROCESSOR_ARCHITEW6432: odd
+64 from that 32 ProgramFiles: %D\Program Files
+64 from that 32 ProgramFiles(x86): Q:\changed86
+64 from that 32 ProgramW6432: %D\Program Files
+64 from that 32 CommonProgramFiles: %D\Program Files\Common Files
+64 from that 32 CommonProgramFiles(x86): -
+64 from that 32 CommonProgramW6432: %D\Program Files\Common Files
+64 from that 32 PROCESSOR_ARCHITECTURE: odd
+64 from that 32 PROCESSOR_ARCHITEW6432: -
