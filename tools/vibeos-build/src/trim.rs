@@ -66,6 +66,12 @@
 //!
 //! * THE OLDER CARGO LAYOUT: a profile that cargo 1.100 builds in never reads the units an
 //!   earlier cargo left beside its own; they go once all of them are idle past the window.
+//!   In a worktree pinned to such a cargo that holds for every profile of its OS targets, with
+//!   or without a register: one whose cells all come from the cell cache never gets a unit of
+//!   the new layout, and a seed drops the register. 9 GB were left that way in each of two
+//!   seeded lanes (2026-12-27). That part is all or nothing for a worktree: one such file
+//!   younger than the window, a cargo at work or a build of the worktree under way, and
+//!   everything stays.
 //!
 //! * CARGO LIVENESS: a whole cargo dir (an ad-hoc triple or `debug/` dir, a port staging
 //!   `target-*`, a worktree's `tools/<tool>/target`) is idle when no cargo holds any of its
@@ -164,6 +170,8 @@ pub struct TrimPlan {
     pub stale_incremental: usize,
     /// Those of `paths` that are UNREGISTERED TOOL OUTPUT; `apply` checks each once more.
     pub unregistered: BTreeSet<PathBuf>,
+    /// Those of `paths` an older cargo left in a tree pinned to 1.100; `apply` looks again.
+    pub older: BTreeSet<PathBuf>,
     /// Superseded-by-identity candidates kept anyway, because a surviving unit still links
     /// them (or a torn fingerprint json made links unknowable). Reported so a trim that
     /// deletes nothing still says why: "kept 57" and "found nothing" are different news.
@@ -183,6 +191,7 @@ impl TrimPlan {
             "idle_caches": self.idle_caches,
             "stale_incremental": self.stale_incremental,
             "unregistered": self.unregistered,
+            "older": self.older,
             "kept_units": self.kept_units,
             "total": self.total(),
         })
@@ -200,8 +209,10 @@ impl TrimPlan {
             })
             .collect::<Result<_>>()?;
         let n = |k: &str| v[k].as_u64().unwrap_or(0) as usize;
+        let older = v["older"].as_array().into_iter().flatten();
         Ok(Self {
             paths,
+            older: older.filter_map(|p| p.as_str().map(PathBuf::from)).collect(),
             superseded_units: n("superseded_units"),
             adhoc_dirs: n("adhoc_dirs"),
             kept_units: n("kept_units"),
@@ -647,6 +658,113 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
     Ok(plan)
 }
 
+/// The worktrees in `off_limits.txt`, which says what keeps out of them.
+pub fn off_limits_trees() -> Vec<&'static str> {
+    include_str!("off_limits.txt")
+        .lines()
+        .map(|l| l.split('#').next().unwrap_or("").trim())
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
+/// This process and those it runs under.
+fn own_line() -> Vec<u32> {
+    let mut line = vec![std::process::id()];
+    while let Some(up) = fs::read_to_string(format!("/proc/{}/stat", line[line.len() - 1]))
+        .ok()
+        .and_then(|s| s.rsplit(") ").next()?.split(' ').nth(1)?.parse().ok())
+        .filter(|up| *up > 1 && !line.contains(up))
+    {
+        line.push(up);
+    }
+    line
+}
+
+/// Whether a process outside `own` holds the lock of one of this worktree's build dirs, which
+/// a build keeps from start to end. Read from /proc/locks: trying the lock would make a build
+/// that starts at that moment find it taken.
+fn builds_elsewhere(worktree: &Path, locks: &Path, own: &[u32]) -> Result<bool> {
+    use sha1::Digest as _;
+    let root = fs::canonicalize(worktree)?;
+    let mut held = BTreeSet::new();
+    for dir in sorted_entries(&root)? {
+        if !name_of(&dir).starts_with("build-") {
+            continue;
+        }
+        let slug = format!("{:x}", sha1::Sha1::digest(dir.display().to_string().as_bytes()));
+        if let Ok(m) = fs::metadata(locks.join(format!("builddir-{}", &slug[..16]))) {
+            held.insert(m.ino().to_string());
+        }
+    }
+    // `1: FLOCK  ADVISORY  WRITE 4119837 08:30:1234 0 EOF`; a waiter has `->` before FLOCK.
+    let table = fs::read_to_string("/proc/locks")?;
+    Ok(table.lines().any(|l| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        f.len() > 5
+            && f[1] == "FLOCK"
+            && f[5].rsplit(':').next().is_some_and(|ino| held.contains(ino))
+            && !f[4].parse().is_ok_and(|pid| own.contains(&pid))
+    }))
+}
+
+fn hostlock_dir() -> PathBuf {
+    std::env::var_os("VIBEOS_HOSTLOCK_DIR")
+        .filter(|d| !d.is_empty())
+        .map_or_else(|| "/tmp/vibeos-qemu-locks/host".into(), PathBuf::from)
+}
+
+/// Whether the tree's pinned cargo keeps its units as `build/<pkg>/<hash>/`, as 1.100 and later do.
+fn pins_new_cargo(worktree: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(worktree.join("rust-toolchain.toml")) else {
+        return false;
+    };
+    let mut parts = crate::toolchain_pin::parse_channel(&text).unwrap_or("").split('.');
+    let mut number = || parts.next().and_then(|p| p.parse::<u32>().ok());
+    matches!((number(), number()), (Some(major), Some(minor)) if (major, minor) >= (1, 100))
+}
+
+/// The window for an older cargo's units, in seconds: a day even where a short disk has cut
+/// `default_idle_hours` to 3, or a lane that switches branches would compile them all again.
+fn older_idle(idle_hours: f64) -> f64 {
+    idle_hours.max(24.0) * 3600.0
+}
+
+/// What a cargo before 1.100 left in the profiles of the worktree's OS targets (`deps/`,
+/// `.fingerprint/` and `build/<pkg>-<hash>/`), or nothing unless all of it is idle and nobody
+/// builds here. 1.100 makes no `deps/` and no `.fingerprint/`, and reads neither.
+fn older_cargos_units(worktree: &Path, now: f64, idle: f64, locks: &Path, own: &[u32]) -> Result<Vec<PathBuf>> {
+    if !pins_new_cargo(worktree) || builds_elsewhere(worktree, locks, own)? {
+        return Ok(vec![]);
+    }
+    let mut profiles = Vec::new();
+    for rel in TARGET_RELDIRS {
+        walk(&worktree.join(rel), &mut |dir, dirs| {
+            if dir.join(".cargo-lock").is_file() {
+                profiles.push(dir.to_path_buf());
+            }
+            dirs.retain(|d| !HASHED_SUBDIRS.contains(&d.as_str()));
+        });
+    }
+    let cargo_locks: Vec<PathBuf> = profiles.iter().map(|p| p.join(".cargo-lock")).collect();
+    if take_locks(&cargo_locks).is_none() {
+        return Ok(vec![]);
+    }
+    let mut out = Vec::new();
+    for prof in profiles {
+        for sub in ["deps", "build", ".fingerprint"].map(|s| prof.join(s)).iter().filter(|d| real_dir(d)) {
+            for p in sorted_entries(sub)?.into_iter().filter(|p| HASH.is_match(&name_of(p))) {
+                match newest_mtime(&p) {
+                    Err(e) if not_found(&e) => {}
+                    Err(e) => return Err(e.into()),
+                    Ok(t) if now - t < idle => return Ok(vec![]),
+                    Ok(_) => out.push(p),
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Free space below which a trim stops waiting a day: retention's own headroom default.
 pub const PRESSURE_FREE: u64 = 150 << 30;
 
@@ -1085,6 +1203,14 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
         plan.dead_targets += sub.dead_targets;
         plan.kept_units += sub.kept_units;
     }
+    let going: BTreeSet<PathBuf> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
+    for p in older_cargos_units(worktree, now, older_idle(idle_hours), &hostlock_dir(), &own_line())? {
+        if !p.ancestors().any(|a| going.contains(a)) {
+            let sz = size(&p)?;
+            plan.paths.push((p.clone(), sz));
+            plan.older.insert(p);
+        }
+    }
     let going: Vec<PathBuf> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
     for d in retired_layouts(worktree, now, idle_hours * 3600.0)? {
         if going.iter().any(|g| *g == d || under(&d, g)) {
@@ -1166,6 +1292,8 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
     }
     let linked = linked_inputs(worktree);
     plan.paths.retain(|(p, _)| !names_an_input(&linked, p));
+    let left: BTreeSet<&PathBuf> = plan.paths.iter().map(|(p, _)| p).collect();
+    plan.older.retain(|p| left.contains(p));
     Ok(plan)
 }
 
@@ -1366,7 +1494,15 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
     // no cargo starts in a profile while units are leaving it.
     let mut locks: BTreeMap<PathBuf, Option<Held>> = BTreeMap::new();
     let mut busy_dirs = Vec::new();
+    // A build may have started since the plan was made.
+    let building = !plan.older.is_empty() && builds_elsewhere(&root, &hostlock_dir(), &own_line())?;
+    if building {
+        busy_dirs.push(format!("{} (an older cargo's units)", root.display()));
+    }
     for (p, sz) in &plan.paths {
+        if plan.older.contains(p) && (building || !idle_for(p, now(), CARGO_IDLE_FLOOR).unwrap_or(false)) {
+            continue;
+        }
         if let Some(prof) = unit_profile(p) {
             let lock = locks.entry(prof.to_owned()).or_insert_with(|| {
                 let f = fs::File::options()
@@ -1657,6 +1793,128 @@ mod tests {
         let plan = plan_target(t.path(), now(), 24.0).unwrap();
         assert!(apply(t.path(), &plan).unwrap().failures.is_empty());
         assert!(new.exists());
+    }
+
+    /// A worktree pinned to `channel` with two cells' own dirs, neither ever built in by 1.100:
+    /// one as an older cargo left it, one whose register a seed dropped. And the paths to go.
+    fn older_tree(wt: &Path, channel: &str) -> [PathBuf; 3] {
+        let target = wt.join("sdk/lib/rust/target");
+        let [idle, seeded] = ["cell-1", "cell-2"].map(|c| target.join(c).join("release"));
+        unit(&idle, "l", DIR_A, 0x11, "lib", &[], 3.0 * DAY);
+        unit(&seeded, "m", DIR_B, 0x22, "lib", &[], 3.0 * DAY);
+        fs::remove_dir_all(seeded.join(".fingerprint")).unwrap();
+        for prof in [&idle, &seeded] {
+            fs::write(prof.join(".cargo-lock"), "").unwrap();
+            fs::write(prof.join("libl.rlib"), "what the build reads").unwrap();
+        }
+        fs::write(wt.join("rust-toolchain.toml"), format!("channel = \"{channel}\"\n")).unwrap();
+        [
+            idle.join(format!(".fingerprint/l-{DIR_A}")),
+            idle.join(format!("deps/libl-{DIR_A}.rlib")),
+            seeded.join(format!("deps/libm-{DIR_B}.rlib")),
+        ]
+    }
+    fn going(wt: &Path) -> Vec<PathBuf> {
+        let plan = plan_worktree(wt, now(), 24.0).unwrap();
+        assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap(), plan);
+        let mut v: Vec<_> = plan.paths.into_iter().map(|p| p.0).collect();
+        v.sort();
+        v
+    }
+    const NOTHING: Vec<PathBuf> = Vec::new();
+
+    #[test]
+    fn a_tree_pinned_to_1_100_keeps_no_idle_units_of_an_older_cargo() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        for older in ["", "1.92.0", "1.99.9", "nightly-2026-12-01"] {
+            older_tree(wt, older);
+            assert_eq!(going(wt), NOTHING, "{older}");
+        }
+        assert_eq!(older_tree(wt, "2.0.0").to_vec(), going(wt));
+        let want = older_tree(wt, "1.100.1");
+        let new = own_dir(&wt.join("sdk/lib/rust/target/cell-2/release"), "z", DIR_C, 0x44, &[], 3.0 * DAY);
+        // What a build's depfile still lists stays, whatever the pin.
+        fs::create_dir_all(wt.join("build-amd64")).unwrap();
+        let d = wt.join("build-amd64/x.dll.d");
+        fs::write(&d, format!("x.dll: /tmp/vibeos/sdk/lib/rust/target/cell-1/release/deps/libl-{DIR_A}.rlib\n")).unwrap();
+        assert_eq!(going(wt), [want[0].clone(), want[2].clone()]);
+        fs::remove_file(d).unwrap();
+        assert_eq!(going(wt), want);
+        let plan = plan_worktree(wt, now(), 24.0).unwrap();
+        // Used again between the plan and the deletion: it stays.
+        age(&want[1], 60.0);
+        assert!(apply(wt, &plan).unwrap().failures.is_empty());
+        assert_eq!(want.each_ref().map(|p| p.exists()), [false, true, false]);
+        age(&want[1], 3.0 * DAY);
+        assert!(apply(wt, &plan).unwrap().failures.is_empty());
+        assert!(!want[1].exists() && new.exists());
+        assert!(["cell-1", "cell-2"].iter().all(|c| wt.join("sdk/lib/rust/target").join(c).join("release/libl.rlib").exists()));
+    }
+
+    #[test]
+    fn one_young_file_of_an_older_cargo_keeps_all_of_them() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let want = older_tree(wt, "1.100.1");
+        assert_eq!(going(wt), want);
+        // In the other target root, too.
+        let other = wt.join("ntoskrnl/rust-kernel-target/cell-3/release");
+        unit(&other, "n", DIR_C, 0x33, "lib", &[], 23.0 * 3600.0);
+        fs::write(other.join(".cargo-lock"), "").unwrap();
+        assert_eq!(going(wt), NOTHING);
+        // Nor with the short window of a short disk.
+        assert!(plan_worktree(wt, now(), 3.0).unwrap().older.is_empty());
+    }
+
+    #[test]
+    fn a_build_under_way_keeps_all_an_older_cargo_left() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let want = older_tree(wt, "1.100.1");
+        // A cargo at work in one profile.
+        let cargo = fs::File::options()
+            .write(true)
+            .open(wt.join("sdk/lib/rust/target/cell-2/release/.cargo-lock"))
+            .unwrap();
+        cargo.lock().unwrap();
+        assert_eq!(going(wt), NOTHING);
+        cargo.unlock().unwrap();
+        // A build between two cargos holds only its build dir's lock.
+        let locks = tempfile::tempdir().unwrap();
+        fs::create_dir_all(wt.join("build-arm64")).unwrap();
+        let key = fs::canonicalize(wt.join("build-arm64")).unwrap();
+        let slug = {
+            use sha1::Digest as _;
+            format!("{:x}", sha1::Sha1::digest(key.display().to_string().as_bytes()))
+        };
+        let lock = fs::File::create(locks.path().join(format!("builddir-{}", &slug[..16]))).unwrap();
+        let plan = |own: &[u32]| {
+            let mut v = older_cargos_units(wt, now(), DAY, locks.path(), own).unwrap();
+            v.sort();
+            v
+        };
+        assert_eq!(plan(&[]), want);
+        lock.lock().unwrap();
+        assert_eq!(plan(&[]), NOTHING, "somebody else's build");
+        assert_eq!(plan(&own_line()), want, "the build this trim ends");
+    }
+
+    #[test]
+    fn a_trim_of_its_own_treats_an_off_limits_tree_like_any_other() {
+        // `prune` is what keeps other trees' trims out of them; this is the one after a build.
+        assert_eq!(off_limits_trees(), ["vibeos-gicv3", "vibeos-unsafe"]);
+        let t = tempfile::tempdir().unwrap();
+        for tree in off_limits_trees() {
+            let wt = t.path().join(tree);
+            fs::create_dir_all(&wt).unwrap();
+            older_tree(&wt, "1.92.0");
+            assert_eq!(going(&wt), NOTHING, "{tree} before it moves to 1.100");
+            let want = older_tree(&wt, "1.100.1");
+            assert_eq!(going(&wt), want, "{tree}");
+            age(&want[2], 23.0 * 3600.0);
+            assert_eq!(going(&wt), NOTHING, "{tree} with a young file");
+        }
     }
 
     #[test]

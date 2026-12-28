@@ -139,6 +139,11 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             "cargo","test","--offline","--locked","--jobs","1","--lib",
             "--manifest-path","sdk/lib/rust/Cargo.toml","-p","fsrtl-mcb-test",
             "--target-dir",".cache/fsrtl-mcb/test-target"]}));
+        // Damaged cabinets: every gate installs from a good CD.
+        checks.push(json!({"label":"rust:setup-cab","cmd":[
+            "cargo","test","--offline","--locked","--jobs","1","--test","unpack",
+            "--manifest-path","sdk/lib/rust/Cargo.toml","-p","setup-cab",
+            "--target-dir",".cache/setup-cab/test-target"]}));
         // The misuse test invokes rustc and stays on stable. Run the host
         // models twice, with independent reports and no inherited overrides.
         // The pinned Miri defaults to Stacked Borrows. Recheck on pin bumps.

@@ -152,12 +152,16 @@ extern "system" {
 }
 
 // ---- file-scope globals (database.c) ----
+const EMPTY_LIST_ENTRY: LIST_ENTRY = LIST_ENTRY {
+    Flink: core::ptr::null_mut(),
+    Blink: core::ptr::null_mut(),
+};
 // ImageListHead/ServiceListHead are read by rpcserver.c (still C) via the
 // `extern LIST_ENTRY` decls in services.h → must export the C symbol.
 #[no_mangle]
-pub static mut ImageListHead: LIST_ENTRY = unsafe { core::mem::zeroed() };
+pub static mut ImageListHead: LIST_ENTRY = EMPTY_LIST_ENTRY;
 #[no_mangle]
-pub static mut ServiceListHead: LIST_ENTRY = unsafe { core::mem::zeroed() };
+pub static mut ServiceListHead: LIST_ENTRY = EMPTY_LIST_ENTRY;
 static mut DatabaseLock: RTL_RESOURCE = unsafe { core::mem::zeroed() };
 static mut ResumeCount: DWORD = 1;
 static mut NoInteractiveServices: DWORD = 0;
@@ -858,6 +862,26 @@ pub unsafe extern "C" fn ScmGetServiceEntryByName(lpServiceName: LPCWSTR) -> PSE
 
     core::ptr::null_mut()
 }
+/// The service that a status handle stands for, if there is one. With `process`, only if it runs in that process.
+pub unsafe fn service_of_status_handle(handle: usize, process: Option<DWORD>) -> Option<PSERVICE> {
+    with_database_exclusive(|| {
+        let head = core::ptr::addr_of_mut!(ServiceListHead);
+        let mut entry = (*head).Flink;
+        while entry != head {
+            let service =
+                (entry as usize - core::mem::offset_of!(SERVICE, ServiceListEntry)) as PSERVICE;
+            if ScmStatusHandle(&*service) as usize == handle {
+                let image = (*service).lpImage;
+                let runs_there =
+                    process.is_none_or(|id| !image.is_null() && (*image).dwProcessId == id);
+                return runs_there.then_some(service);
+            }
+            entry = (*entry).Flink;
+        }
+        None
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ScmGetServiceEntryByDisplayName(lpDisplayName: LPCWSTR) -> PSERVICE {
     let mut ServiceEntry: PLIST_ENTRY;
@@ -897,6 +921,12 @@ pub unsafe extern "C" fn ScmGetServiceEntryByResumeCount(dwResumeCount: DWORD) -
 
     core::ptr::null_mut()
 }
+/// The status handle a service gets: its record's number. DIVERGES from the C, which gives out the
+/// record's address: a pointer-sized integer has 32 bits in an RPC call, also between 64-bit programs.
+pub fn ScmStatusHandle(service: &SERVICE) -> SERVICE_STATUS_HANDLE {
+    service.dwResumeCount as usize as SERVICE_STATUS_HANDLE
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ScmGenerateServiceTag(lpServiceRecord: PSERVICE) -> DWORD {
     /* Check for an overflow */
@@ -1517,6 +1547,9 @@ pub unsafe extern "C" fn ScmSendControlPacket(
     dwControlPacketSize: DWORD,
     pControlPacket: PVOID,
 ) -> DWORD {
+    if dwControlPacketSize > crate::types::MAX_CONTROL_PACKET {
+        return ERROR_INVALID_PARAMETER;
+    }
 
     let mut dwError: DWORD = ERROR_SUCCESS;
     let mut bResult: BOOL = 0;
@@ -1989,7 +2022,7 @@ unsafe fn ScmStartUserModeService(
         } else {
             SERVICE_CONTROL_START_SHARE
         },
-        Service as SERVICE_STATUS_HANDLE,
+        ScmStatusHandle(&*Service),
         (*Service).dwServiceTag,
         argc,
         argv,
@@ -2412,7 +2445,7 @@ pub unsafe extern "C" fn ScmAutoShutdownServices() {
                     (*(*CurrentService).lpImage).hControlPipe,
                     (*CurrentService).lpServiceName,
                     SERVICE_CONTROL_SHUTDOWN,
-                    CurrentService as SERVICE_STATUS_HANDLE,
+                    ScmStatusHandle(&*CurrentService),
                 );
             }
 

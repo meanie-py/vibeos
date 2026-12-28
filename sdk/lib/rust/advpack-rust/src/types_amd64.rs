@@ -10290,7 +10290,7 @@ pub const FDIDECRYPTTYPE_fdidtNEW_FOLDER: FDIDECRYPTTYPE = 1;
 pub const FDIDECRYPTTYPE_fdidtDECRYPT: FDIDECRYPTTYPE = 2;
 pub type FDIDECRYPTTYPE = ::core::ffi::c_uint;
 #[derive(Copy, Clone)]
-#[repr(C, packed(4))]
+#[repr(C)]
 pub struct FDIDECRYPT {
     pub fdidt: FDIDECRYPTTYPE,
     pub pvUser: *mut ::core::ffi::c_void,
@@ -10304,7 +10304,7 @@ pub union FDIDECRYPT__bindgen_ty_1 {
     pub decrypt: FDIDECRYPT__bindgen_ty_1__bindgen_ty_3,
 }
 #[derive(Copy, Clone)]
-#[repr(C, packed(4))]
+#[repr(C)]
 pub struct FDIDECRYPT__bindgen_ty_1__bindgen_ty_1 {
     pub pHeaderReserve: *mut ::core::ffi::c_void,
     pub cbHeaderReserve: USHORT,
@@ -10312,14 +10312,14 @@ pub struct FDIDECRYPT__bindgen_ty_1__bindgen_ty_1 {
     pub iCabinet: ::core::ffi::c_int,
 }
 #[derive(Copy, Clone)]
-#[repr(C, packed(4))]
+#[repr(C)]
 pub struct FDIDECRYPT__bindgen_ty_1__bindgen_ty_2 {
     pub pFolderReserve: *mut ::core::ffi::c_void,
     pub cbFolderReserve: USHORT,
     pub iFolder: USHORT,
 }
 #[derive(Copy, Clone)]
-#[repr(C, packed(4))]
+#[repr(C)]
 pub struct FDIDECRYPT__bindgen_ty_1__bindgen_ty_3 {
     pub pDataReserve: *mut ::core::ffi::c_void,
     pub cbDataReserve: USHORT,
@@ -10352,7 +10352,7 @@ pub type PFNSEEK = ::core::option::Option<
 pub type PFNFDIDECRYPT =
     ::core::option::Option<unsafe extern "C" fn(pfdid: PFDIDECRYPT) -> ::core::ffi::c_int>;
 #[derive(Copy, Clone)]
-#[repr(C, packed(4))]
+#[repr(C)]
 pub struct FDINOTIFICATION {
     pub cb: LONG,
     pub psz1: *mut ::core::ffi::c_char,
@@ -10380,7 +10380,7 @@ pub type PFNFDINOTIFY = ::core::option::Option<
     unsafe extern "C" fn(fdint: FDINOTIFICATIONTYPE, pfdin: PFDINOTIFICATION) -> INT_PTR,
 >;
 #[derive(Copy, Clone)]
-#[repr(C, packed)]
+#[repr(C)]
 pub struct FDISPILLFILE {
     pub ach: [::core::ffi::c_char; 2usize],
     pub cbFile: LONG,
