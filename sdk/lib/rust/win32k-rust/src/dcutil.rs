@@ -1,48 +1,35 @@
+use crate::coord::{IntDPtoLP, IntLPtoDP};
 use win32k_sys::win32k::*;
 
 use core::ffi::c_void;
-use crate::floatobj::*;
-// are all static inline / macros (no symbols). Inline via the FLOATOBJ shim.
 #[inline(always)]
-unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, mut count: u32) -> u8 {
-    while count != 0 {
-        count -= 1;
-        let p = points.offset(count as isize);
-        let mut x: FLOATOBJ = core::mem::zeroed();
-        let mut y: FLOATOBJ = core::mem::zeroed();
-        let mut tmp: FLOATOBJ;
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(x), (*p).x);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efM11));
-        tmp = (*matrix).efM21;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).y);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efDx));
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(y), (*p).y);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efM22));
-        tmp = (*matrix).efM12;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).x);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efDy));
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(x), core::ptr::addr_of_mut!((*p).x)) == 0 { return 0; }
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(y), core::ptr::addr_of_mut!((*p).y)) == 0 { return 0; }
+unsafe fn RECTL_bIsEmptyRect(prcl: *const RECTL) -> u8 {
+    (((*prcl).left >= (*prcl).right) || ((*prcl).top >= (*prcl).bottom)) as u8
+}
+#[inline(always)]
+fn max(a: i32, b: i32) -> i32 {
+    if a > b {
+        a
+    } else {
+        b
     }
-    1
 }
 #[inline(always)]
-unsafe fn IntLPtoDP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    DC_vUpdateWorldToDevice(pdc);
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX, ppt, count as u32) as BOOL
+fn min(a: i32, b: i32) -> i32 {
+    if a < b {
+        a
+    } else {
+        b
+    }
 }
-#[inline(always)]
-unsafe fn IntDPtoLP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    DC_vUpdateDeviceToWorld(pdc);
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxDeviceToWorld) as PMATRIX, ppt, count as u32) as BOOL
+#[cfg(target_arch = "x86")]
+extern "fastcall" {
+    fn CLIPPING_UpdateGCRegion(pdc: PDC);
 }
-#[inline(always)] unsafe fn RECTL_bIsEmptyRect(prcl: *const RECTL) -> u8 { (((*prcl).left >= (*prcl).right) || ((*prcl).top >= (*prcl).bottom)) as u8 }
-#[inline(always)] fn max(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
-#[inline(always)] fn min(a: i32, b: i32) -> i32 { if a < b { a } else { b } }
-#[cfg(target_arch = "x86")] extern "fastcall" { fn CLIPPING_UpdateGCRegion(pdc: PDC); }
-#[cfg(not(target_arch = "x86"))] extern "C" { fn CLIPPING_UpdateGCRegion(pdc: PDC); }
+#[cfg(not(target_arch = "x86"))]
+extern "C" {
+    fn CLIPPING_UpdateGCRegion(pdc: PDC);
+}
 
 // ── DC-lifecycle shared preamble (hand-added; macros/consts rustconv can't see) ──
 use ntkrnl_sys::base::STATUS_SUCCESS;
@@ -839,7 +826,7 @@ pub unsafe extern "system" fn NtGdiGetDCDword(
         }
 
         GdiGetIsMemDc => {
-            SafeResult = (*pdc.raw()).dctype;
+            SafeResult = ((*pdc.raw()).dctype == DCTYPE_MEMORY as u32) as DWORD;
         }
 
         GdiGetMapMode => {
@@ -1325,14 +1312,8 @@ pub unsafe extern "C" fn TranslateCOLORREF(pdc: PDC, crColor: COLORREF) -> u32 {
         crColor = PALETTE_ulGetRGBColorFromIndex(ppalDC, index);
     }
     else if (crColor & 0x02000000) != 0 {
-        if (*pdc).dclevel.hpal != (*(*(&raw const StockObjects)).as_ptr().add(DEFAULT_PALETTE as usize)) as _ {
-            ppalDC = (*pdc).dclevel.ppal;
-            index = PALETTE_ulGetNearestIndex(ppalDC, crColor & 0xFFFFFF);
-            crColor = PALETTE_ulGetRGBColorFromIndex(ppalDC, index);
-        }
-        else {
-            crColor = crColor & 0x00FFFFFF;
-        }
+        // PALETTERGB: the DC's palette plays no part.
+        crColor &= 0x00FFFFFF;
     }
     else if (crColor & 0x10FF0000) == 0x10FF0000 {
         if ((*(*psurfDC).ppal).flFlags & PAL_INDEXED) != 0 {
@@ -1343,7 +1324,8 @@ pub unsafe extern "C" fn TranslateCOLORREF(pdc: PDC, crColor: COLORREF) -> u32 {
             return index;
         }
         else {
-            crColor = crColor & 0x00FFFFFF;
+            // DIBINDEX without a colour table is black.
+            crColor = 0;
         }
     }
     else {

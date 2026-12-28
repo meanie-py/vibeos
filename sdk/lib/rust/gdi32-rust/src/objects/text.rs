@@ -822,6 +822,15 @@ pub unsafe extern "system" fn ExtTextOutW(
             }
         }
     }
+    /* The system call refuses options it doesn't know; here they are ignored */
+    fuOptions &= ETO_OPAQUE
+        | ETO_CLIPPED
+        | ETO_GLYPH_INDEX
+        | ETO_RTLREADING
+        | ETO_NUMERICSLOCAL
+        | ETO_NUMERICSLATIN
+        | ETO_IGNORELANGUAGE
+        | ETO_PDY;
     NtGdiExtTextOutW(
         hdc,
         x,
