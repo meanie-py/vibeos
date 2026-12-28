@@ -202,6 +202,27 @@ fn claim(tok: usize) -> Option<usize> {
     }
 }
 
+/// Copies what waiting sends still have to pass on to the end of `tail` and completes them. Whether
+/// there was any, or None if there is no pool: then the rest stay where they are.
+fn take_over(sends: &mut Vec<(usize, usize, usize, usize)>, tail: &mut Vec<u8>) -> Option<bool> {
+    let mut any = false;
+    while let Some(&(irp, data, len, off)) = sends.first() {
+        // Allocated outside the PENDING spinlock; filled under it.
+        tail.try_reserve_exact(len - off).ok()?;
+        let copied = with_pending(irp, || {
+            tail.extend_from_slice(unsafe {
+                core::slice::from_raw_parts((data + off) as *const u8, len - off)
+            });
+        });
+        sends.remove(0);
+        if copied.is_some() {
+            unsafe { complete(irp, STATUS_SUCCESS, len) };
+        }
+        any = true;
+    }
+    Some(any)
+}
+
 /// The cancel routine's claim: it knows only the IRP. An IRP is pended at most once at a
 /// time, so its address names one live entry. Returns that entry's token.
 fn claim_irp(irp: usize) -> Option<usize> {
@@ -532,6 +553,21 @@ struct Conn {
     rest: Vec<u8>,
     /// AFD asked for the connection to end, so closing it lets the data already sent arrive.
     disconnected: bool,
+    /// Taken over from sends when AFD asked for the end, still to go into the socket: AFD's request
+    /// does not wait for a peer that reads slowly.
+    tail: Vec<u8>,
+    /// End the connection in order as soon as `tail` and `send_q` are empty.
+    ending: bool,
+}
+
+/// Puts what fits of `tail` into the socket, and drops it when the connection is gone.
+fn push_tail(s: &mut tcp::Socket, tail: &mut Vec<u8>) {
+    if !s.may_send() {
+        *tail = Vec::new();
+    } else if !tail.is_empty() && s.can_send() {
+        let n = s.send_slice(tail).unwrap_or(0);
+        tail.drain(..n);
+    }
 }
 
 /// A closed connection whose last data and FIN, or whose reset, are still on their way.
@@ -541,6 +577,8 @@ struct Closing {
     /// as on Windows 11.
     reset: bool,
     local_port: u16,
+    /// See `Conn::tail`.
+    tail: Vec<u8>,
     /// What the peer has not yet acknowledged, and when it stops being worth waiting for.
     unsent: usize,
     until_ms: i64,
@@ -892,6 +930,8 @@ fn apply(
                 ended: false,
                 rest: Vec::new(),
                 disconnected: false,
+                tail: Vec::new(),
+                ending: false,
             });
         }
         Cmd::SetEvent { addr_id, ev_type, handler, context } => {
@@ -1072,10 +1112,22 @@ fn apply(
                 c.disconnected = true;
                 if let Some(h) = c.handle {
                     let s = sockets.get_mut::<tcp::Socket>(h);
-                    if abort {
-                        s.abort()
-                    } else {
-                        s.close()
+                    let took = if abort { None } else { take_over(&mut c.send_q, &mut c.tail) };
+                    match took {
+                        // AFD may have passed on more bytes when these sends completed. They are in
+                        // the inbox now, so look again after them.
+                        Some(true) => {
+                            post(Cmd::Disconnect { conn_id, irp, abort });
+                            return;
+                        }
+                        // bridge() closes it, in this pass if there is nothing to send.
+                        Some(false) => c.ending = true,
+                        // Without pool too: the peer must not take what it got for everything.
+                        None => {
+                            c.tail = Vec::new();
+                            c.ending = false;
+                            s.abort();
+                        }
                     }
                 }
             }
@@ -1154,14 +1206,20 @@ fn apply(
             if let Some(pos) = state.conns.iter().position(|c| c.id == id) {
                 let conn = state.conns.swap_remove(pos);
                 if let Some(h) = conn.handle {
-                    let s = sockets.get::<tcp::Socket>(h);
-                    let (local_port, unsent) =
-                        (s.local_endpoint().map_or(0, |e| e.port), s.send_queue());
+                    let s = sockets.get_mut::<tcp::Socket>(h);
+                    if conn.disconnected && conn.tail.is_empty() {
+                        s.close();
+                    }
+                    let (local_port, unsent) = (
+                        s.local_endpoint().map_or(0, |e| e.port),
+                        s.send_queue() + conn.tail.len(),
+                    );
                     let until_ms = now().total_millis() + closing_ms(unsent);
                     state.closing.push(Closing {
                         socket: h,
                         reset: !conn.disconnected,
                         local_port,
+                        tail: conn.tail,
                         unsent,
                         until_ms,
                     });
@@ -1748,8 +1806,9 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
 
         // Send drain: push pended TDI_SEND bytes as tx space frees; complete
         // each IRP only when its WHOLE buffer is queued (TDI semantics — see
-        // Conn.send_q). A dead socket fails the remaining queue loudly.
-        while !state.conns[ci].send_q.is_empty() {
+        // Conn.send_q). A dead socket fails the remaining queue loudly. A tail goes first: it is older.
+        push_tail(s, &mut state.conns[ci].tail);
+        while state.conns[ci].tail.is_empty() && !state.conns[ci].send_q.is_empty() {
             use tcp::State;
             match s.state() {
                 State::Established | State::CloseWait => {}
@@ -1776,6 +1835,11 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                 state.conns[ci].send_q[0].3 = off + n;
                 break; // tx buffer full — resume next pump iteration
             }
+        }
+        let c = &mut state.conns[ci];
+        if c.ending && c.tail.is_empty() && c.send_q.is_empty() {
+            c.ending = false;
+            s.close();
         }
 
         // Receive delivery.
@@ -1903,8 +1967,15 @@ fn finish_closing(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                 let _ = s.recv(|b| (b.len(), ()));
             }
         }
-        if s.send_queue() < c.unsent {
-            c.unsent = s.send_queue();
+        if !c.tail.is_empty() {
+            push_tail(s, &mut c.tail);
+            if c.tail.is_empty() {
+                s.close();
+            }
+        }
+        let unsent = s.send_queue() + c.tail.len();
+        if unsent < c.unsent {
+            c.unsent = unsent;
             c.until_ms = now_ms + closing_ms(c.unsent);
         }
         if c.reset && c.unsent == 0 {

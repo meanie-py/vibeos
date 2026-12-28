@@ -881,8 +881,8 @@ unsafe fn DoDisconnect(FCB: PAFD_FCB) -> NTSTATUS {
 }
 #[no_mangle]
 pub unsafe extern "C" fn RetryDisconnectCompletion(FCB: PAFD_FCB) {
+    // The transport takes over what a send under way still has to pass on.
     if IsListEmpty(core::ptr::addr_of_mut!((*FCB).PendingIrpList[FUNCTION_SEND as usize]))
-        && (*FCB).SendIrp.InFlightRequest.is_null()
         && (*FCB).DisconnectPending != 0
     {
         DoDisconnect(FCB);
@@ -983,10 +983,10 @@ unsafe fn AfdDisconnect(
 
         Status = QueueUserModeIrp(FCB, Irp, FUNCTION_DISCONNECT);
         if Status == STATUS_PENDING {
-            if (IsListEmpty(core::ptr::addr_of_mut!(
+            // The C also waited for a send under way, so for a peer that reads slowly.
+            if IsListEmpty(core::ptr::addr_of_mut!(
                 (*FCB).PendingIrpList[FUNCTION_SEND as usize]
             ))
-                && (*FCB).SendIrp.InFlightRequest.is_null())
                 || ((*FCB).DisconnectFlags & TDI_DISCONNECT_ABORT as u16) != 0
             {
                 Status = DoDisconnect(FCB);

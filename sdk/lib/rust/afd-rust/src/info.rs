@@ -198,6 +198,8 @@ pub unsafe extern "system" fn AfdSetInfo(
                 if *(*InfoReq).Information.Ulong.as_ref() > 0
                     && *(*InfoReq).Information.Ulong.as_ref() < 0xFFFF
                     && *(*InfoReq).Information.Ulong.as_ref() != (*FCB).Send.Size
+                    // The window changes its size only while it's empty; otherwise it keeps the old one.
+                    && (*FCB).Send.BytesUsed == 0
                 {
                     NewBuffer = ExAllocatePoolWithTag(
                         PagedPool,
