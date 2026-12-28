@@ -7,14 +7,10 @@ use core::ptr::{addr_of, addr_of_mut, null_mut};
 use gdishapes_rust::*;
 use win32k_sys::win32k::*;
 
-#[derive(Clone, Copy)]
-pub(crate) enum Shape {
-    Ellipse,
-    /// The width and height of the corners' ellipse, in device units.
-    RoundRect(i32, i32),
-    /// With its two points on the surface.
-    Arc(Arc),
-}
+pub(crate) use gdishapes_rust::Shape;
+
+/// What was drawn last, for all DCs.
+static RECENT: Recent = Recent::new();
 
 /// Sends runs to the engine; runs of the same width under each other go as one rectangle.
 pub(crate) struct Runs {
@@ -236,11 +232,7 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
         let mut edge = Runs::new(dc, addr_of_mut!((*dc).eboLine.BrushObject), origin, rop);
         let emit = &mut |y, x0, x1| runs.add(y, x0, x1);
         let line = &mut |y, x0, x1| edge.add(y, x0, x1);
-        outlined |= match shape {
-            Shape::Ellipse => fill_ellipse(r, pen, rows.clone(), emit, line),
-            Shape::RoundRect(w, h) => fill_round_rect(r, w, h, pen, rows.clone(), emit, line),
-            Shape::Arc(a) => fill_arc(r, a, pen, rows.clone(), emit, line),
-        };
+        outlined |= RECENT.fill(r, shape, pen, rows.clone(), emit, line);
         ok = runs.finish() & edge.finish();
     }
     if ok && !outlined {
@@ -254,18 +246,14 @@ pub(crate) unsafe fn draw(dc: PDC, r: Rect, shape: Shape) -> BOOL {
         let brush = addr_of_mut!((*dc).eboLine.BrushObject);
         let mut runs = Runs::new(dc, brush, origin, rop);
         let emit = &mut |y, x0, x1| runs.add(y, x0, x1);
-        match shape {
-            Shape::Ellipse => outline_ellipse(r, pen, filled, rows, emit),
-            Shape::RoundRect(w, h) => outline_round_rect(r, w, h, pen, filled, rows, emit),
-            Shape::Arc(a) => {
-                let kind = if sides.is_some() {
-                    ArcKind::Arc
-                } else {
-                    a.kind
-                };
-                outline_arc(r, Arc { kind, ..a }, pen, filled, rows, emit)
-            }
-        }
+        let curve = match sides {
+            Some(a) => Shape::Arc(Arc {
+                kind: ArcKind::Arc,
+                ..a
+            }),
+            None => shape,
+        };
+        RECENT.outline(r, curve, pen, filled, rows, emit);
         ok = runs.finish();
         if let Some(a) = sides {
             if let (Some(start), Some(end)) = (on_curve(r, a.start), on_curve(r, a.end)) {

@@ -4,7 +4,9 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod recent;
 mod shapes;
+pub use recent::{Recent, Shape};
 pub use shapes::*;
 
 /// Where the ray from the middle of `r` through `p` meets the ellipse in `r`: the end of a

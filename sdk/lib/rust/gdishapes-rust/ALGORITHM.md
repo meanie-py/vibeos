@@ -81,6 +81,8 @@ they are handed out, so no pixel comes twice.
   plain walk.
 - Pens above `MAX_PEN` = 16384 are drawn 16384 wide. This is a bound on time, not Windows' rule. A row then costs about 0.1 ms at most (0.13 ms measured, setup included),
   for any shape up to the size limit.
+- `recent.rs` keeps the runs of the last 16 passes (brush or pen) over shapes up to 256 x 256 with pens up to 64, if there are at most 256 runs. A shape that
+  comes again, anywhere, is copied from there: 0.13 us instead of 15 for a 20 pixel round rectangle with pen 5 on the host. It takes 32 KB.
 
 ## What still differs from the tables
 - Pen 1, arcs: 1/16 pixel in one control point; in all but one of these pieces moving one coordinate by one unit gives Windows' picture. The unrounded
