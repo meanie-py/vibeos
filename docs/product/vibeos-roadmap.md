@@ -3364,6 +3364,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   page tables" (commit accounting). Artifact: `/tmp/vibeos-cli/20261122-112536-sYri3V-smoke-amd64`.
   modrun keeps 1.5G.
   **Owner:** none. **Plan:** this entry. **Next:** repeat the 512M recipe and find which allocation waits instead of failing. **Done when:** the process gets a failed allocation and ends, not a 50-minute timeout.
+- **The system stops when there is no memory to record a mapping (open, all architectures; from reading,
+  2026-12-28).** `MmInsertRmap` (`mm/rmap.rs`, as the C) allocates its entry after the page is already mapped
+  (`mm/section.rs`; also in `mm/rmap.rs` when a page-out is undone), and ends in MEMORY_MANAGEMENT when the nonpaged pool has none left.
+  Going on isn't an option: a page with an unrecorded mapping can be freed while it is still mapped. No known run has
+  reached it. **Owner:** none. **Plan:** this entry. **Next:** allocate the entry before the page is mapped and
+  hand it to `MmInsertRmap`, so that only the request fails, with STATUS_NO_MEMORY. **Done when:** a boot that
+  refuses every Nth of these allocations goes on, and only the programs concerned see an error.
 - **A program ends with 0xC0000006 when no page is free for its own memory at that moment (open,
   found 2026-12-27, amd64).** `MmArmAccessFault` waits for one pass of the balancer, tries again if
   enough pages are free then, and otherwise fails the fault; only a process the system depends on
