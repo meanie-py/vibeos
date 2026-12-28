@@ -594,20 +594,24 @@ pub fn domainchar<T: Into<i64>>(c: T) -> c_int {
 // The C compiled in one TU; in Rust each module is its own scope, so the shared helpers are made
 // `pub` at their definition site and re-exported here (the dnsapi/netapi32 pattern). Callers invoke
 // them bare, resolving through the prelude glob.
-pub use crate::dhcp::util::{addr_eq, dmalloc, getLong, getShort, getULong, getUShort, piaddr, read_client_conf};
-pub use crate::dhcp::compat::{arc4random, inet_aton, strlcpy};
-pub use crate::dhcp::hash::{add_hash, new_hash};
-pub use crate::dhcp::alloc::{dfree, free_hash_bucket, new_hash_bucket, new_hash_table};
-pub use crate::dhcp::dispatch::{
-    add_protocol, add_timeout, cancel_timeout, dispatch, find_protocol_by_adapter, got_one,
-    remove_protocol,
-};
-pub use crate::dhcp::options::{cons_options, do_packet, pretty_print_option};
-pub use crate::dhcp::socket::{receive_packet, send_packet};
-pub use crate::dhcp::dhclient::{bootp, dhcp, init_client, state_init, state_reboot, state_release, stop_client};
 pub use crate::dhcp::adapter::{
     AdapterFindByHardwareAddress, AdapterFindIndex, AdapterFindInfo, AdapterFindName, AdapterInit,
     DhcpSocket, StartAdapterDiscovery,
 };
-pub use crate::dhcp::api::{ApiInit, ApiLock, ApiUnlock, InitRpc, ShutdownRpc};
+pub use crate::dhcp::alloc::{dfree, free_hash_bucket, new_hash_bucket, new_hash_table};
+pub use crate::dhcp::api::{ApiInit, ApiLock, ApiUnlock, InitRpc, ShutdownRpc, RPC_SERVER};
+pub use crate::dhcp::compat::{arc4random, inet_aton, strlcpy};
+pub use crate::dhcp::dhclient::{
+    bootp, dhcp, init_client, state_init, state_reboot, state_release, stop_client,
+};
+pub use crate::dhcp::dispatch::{
+    add_protocol, add_timeout, cancel_timeout, dispatch, find_protocol_by_adapter, got_one,
+    remove_protocol,
+};
+pub use crate::dhcp::hash::{add_hash, new_hash};
+pub use crate::dhcp::options::{cons_options, do_packet, pretty_print_option};
+pub use crate::dhcp::socket::{receive_packet, send_packet};
+pub use crate::dhcp::util::{
+    addr_eq, dmalloc, getLong, getShort, getULong, getUShort, piaddr, read_client_conf,
+};
 pub use crate::dhcpcsvc::dhcpcsvc::hAdapterStateChangedEvent;

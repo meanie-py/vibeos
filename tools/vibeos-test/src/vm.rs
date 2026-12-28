@@ -1734,7 +1734,7 @@ impl Vm {
                 Ok(Some(v["exit_code"].as_i64().unwrap_or(127) as i32))
             }
             Ok(_) => Ok(None),
-            Err(e) if self.guardian.is_none() => Ok(None),
+            Err(_) if self.guardian.is_none() => Ok(None),
             Err(e) => Err(e),
         }
     }

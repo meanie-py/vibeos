@@ -14238,5 +14238,65 @@
       "unpin_owner": false,
       "wait_minutes": 0
     }
+  },
+  {
+    "argv": [
+      "pin"
+    ],
+    "arguments": {
+      "cmd": "pin",
+      "run": null,
+      "reason": null,
+      "until": null,
+      "remove": false,
+      "fn": {
+        "callable": "tests.qemu.cli.__main__:_native_only"
+      }
+    }
+  },
+  {
+    "argv": [
+      "pin",
+      "rbfizG",
+      "a hang",
+      "--until",
+      "2027-01-05"
+    ],
+    "arguments": {
+      "cmd": "pin",
+      "run": "rbfizG",
+      "reason": "a hang",
+      "until": "2027-01-05",
+      "remove": false,
+      "fn": {
+        "callable": "tests.qemu.cli.__main__:_native_only"
+      }
+    }
+  },
+  {
+    "argv": [
+      "pin",
+      "rbfizG",
+      "--remove"
+    ],
+    "arguments": {
+      "cmd": "pin",
+      "run": "rbfizG",
+      "reason": null,
+      "until": null,
+      "remove": true,
+      "fn": {
+        "callable": "tests.qemu.cli.__main__:_native_only"
+      }
+    }
+  },
+  {
+    "argv": [
+      "pin",
+      "a",
+      "b",
+      "c"
+    ],
+    "code": 2
   }
 ]

@@ -38,6 +38,7 @@ pub mod smoke_fixtures;
 pub mod smoke_like;
 pub mod smoke_run;
 pub mod stopped;
+pub mod run_images;
 pub mod store_gc;
 pub mod stress;
 pub mod thread_dump;

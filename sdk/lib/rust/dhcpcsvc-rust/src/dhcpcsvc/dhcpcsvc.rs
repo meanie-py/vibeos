@@ -654,8 +654,12 @@ unsafe extern "system" fn ServiceControlHandler(dwControl: DWORD, dwEventType: D
 
 // ---- ServiceMain ----
 #[no_mangle]
+pub unsafe extern "system" fn SvchostPushServiceGlobals(globals: *mut core::ffi::c_void) {
+    RPC_SERVER.push(globals);
+}
+
+#[no_mangle]
 pub unsafe extern "system" fn ServiceMain(argc: u32, argv: *mut *mut u16) {
-    let mut hPipeThread: HANDLE = INVALID_HANDLE_VALUE;
     let mut hDiscoveryThread: HANDLE = INVALID_HANDLE_VALUE;
     let mut ret: u32;
 
@@ -706,10 +710,11 @@ pub unsafe extern "system" fn ServiceMain(argc: u32, argv: *mut *mut u16) {
 
     UpdateServiceStatus(SERVICE_START_PENDING);
 
-    hPipeThread = InitRpc();
-    if hPipeThread == INVALID_HANDLE_VALUE {
+    let status = InitRpc();
+    if status != 0 {
         DbgPrint(
-            b"DHCPCSVC: PipeInit() failed!\n\0".as_ptr() as *const i8,
+            b"DHCPCSVC: InitRpc() failed (Status %lx)\n\0".as_ptr() as *const i8,
+            status,
         );
         stop_client();
         CloseHandle(hAdapterStateChangedEvent);
@@ -758,21 +763,6 @@ pub unsafe extern "system" fn ServiceMain(argc: u32, argv: *mut *mut u16) {
     stop_client();
 
     DbgPrint(
-        b"Wait for pipe thread to close! %p\n\0".as_ptr() as *const i8,
-        hPipeThread,
-    );
-    if hPipeThread != INVALID_HANDLE_VALUE {
-        DbgPrint(
-            b"Waiting for pipe thread\n\0".as_ptr() as *const i8,
-        );
-        ret = WaitForSingleObject(hPipeThread, 5000);
-        DbgPrint(
-            b"Done %lx\n\0".as_ptr() as *const i8,
-            ret,
-        );
-    }
-
-    DbgPrint(
         b"Wait for discovery thread to close! %p\n\0".as_ptr() as *const i8,
         hDiscoveryThread,
     );
@@ -798,7 +788,6 @@ pub unsafe extern "system" fn ServiceMain(argc: u32, argv: *mut *mut u16) {
     }
 
     CloseHandle(hDiscoveryThread);
-    CloseHandle(hPipeThread);
 
     DbgPrint(
         b"Done!\n\0".as_ptr() as *const i8,

@@ -87,6 +87,16 @@ impl Run {
         })
     }
 
+    /// The seconds since the run began that no stage has.
+    pub fn unassigned(&self) -> f64 {
+        let had: f64 = self
+            .stages
+            .iter()
+            .filter_map(|s| s["seconds"].as_f64())
+            .sum();
+        (self.start.elapsed().as_secs_f64() - had).max(0.0)
+    }
+
     /// Record a stage; a `fail` makes the run FAIL, a `warn` makes an OK run WARN.
     pub fn add(&mut self, stage: Stage) {
         self.add_value(stage.value());
