@@ -434,27 +434,24 @@ unsafe fn CreateRecordForIpAddress(
     core::ptr::null_mut()
 }
 
-/// The record for "localhost", which needs no hosts file, no service and no server. As Windows 11
-/// answers it: 127.0.0.1 or ::1, the name as it was asked for, 1200 seconds. Null for any other
-/// name or type.
-unsafe fn CreateRecordForLocalhost(Name: PCWSTR, Type: WORD) -> PDNS_RECORDW {
-    let name = core::slice::from_raw_parts(Name, wcslen(Name) as usize);
+/// How long "localhost" may be kept, in seconds, as Windows 11 says.
+const LOCALHOST_TTL: DWORD = 1200;
+
+/// The address of "localhost" as text, which needs no hosts file, no service and no server. As
+/// Windows 11 answers it: 127.0.0.1 or ::1. None for any other name.
+fn localhost_address(name: &[u16], Type: WORD) -> Option<[u16; 10]> {
     let name = name.strip_suffix(&[b'.' as u16]).unwrap_or(name);
     let is_localhost = name.len() == 9
         && name.iter().zip(b"localhost").all(|(&c, &l)| c < 0x80 && (c as u8).eq_ignore_ascii_case(&l));
     if !is_localhost {
-        return core::ptr::null_mut();
+        return None;
     }
     let address: &[u8] = if Type == DNS_TYPE_A as u16 { b"127.0.0.1" } else { b"::1" };
     let mut wide = [0u16; 10];
     for (w, &c) in wide.iter_mut().zip(address) {
         *w = c.into();
     }
-    let record = CreateRecordForIpAddress(Name, wide.as_ptr(), Type);
-    if !record.is_null() {
-        (*record).dwTtl = 1200;
-    }
-    record
+    Some(wide)
 }
 
 // ---- DnsFlushResolverCacheEntry_A ----
@@ -839,8 +836,11 @@ pub unsafe extern "system" fn DnsQuery_W(
 
     // A query for the servers only (Resolve-DnsName -DnsOnly) does go out for localhost too.
     if Options & (DNS_QUERY_WIRE_ONLY | DNS_QUERY_BYPASS_CACHE | DNS_QUERY_NO_HOSTS_FILE) == 0 {
-        pRecord = CreateRecordForLocalhost(Name, Type);
+        let name = core::slice::from_raw_parts(Name, wcslen(Name) as usize);
+        pRecord = localhost_address(name, Type)
+            .map_or(core::ptr::null_mut(), |address| CreateRecordForIpAddress(Name, address.as_ptr(), Type));
         if !pRecord.is_null() {
+            (*pRecord).dwTtl = LOCALHOST_TTL;
             *QueryResultSet = pRecord as PDNS_RECORD;
             return ERROR_SUCCESS;
         }

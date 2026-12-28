@@ -252,7 +252,7 @@ unsafe fn IRP_FROM_APC(apc: PKAPC) -> PIRP {
     CONTAINING_RECORD(apc as *mut c_void, offset) as PIRP
 }
 
-unsafe fn NT_ERROR(status: NTSTATUS) -> bool {
+fn NT_ERROR(status: NTSTATUS) -> bool {
     ((status as u32) >> 30) == 3
 }
 
@@ -261,7 +261,7 @@ unsafe fn IsIrpSynchronous(irp: PIRP, file_object: PFILE_OBJECT) -> bool {
         || (!file_object.is_null() && ((*file_object).Flags & FO_SYNCHRONOUS_IO) != 0)
 }
 
-unsafe fn IO_METHOD_FROM_CTL_CODE(code: ULONG) -> ULONG {
+fn IO_METHOD_FROM_CTL_CODE(code: ULONG) -> ULONG {
     code & 3
 }
 
@@ -302,7 +302,7 @@ unsafe fn IoReleaseCancelSpinLock(irql: KIRQL) {
     IoReleaseCancelSpinLock(irql)
 }
 
-unsafe fn PtrToUlong(p: PVOID) -> ULONG {
+fn PtrToUlong(p: PVOID) -> ULONG {
     p as usize as ULONG
 }
 
@@ -629,7 +629,7 @@ unsafe fn IopCompleteRequestInner(
         if !FileObject.is_null() && !(*FileObject).CompletionContext.is_null() {
             // A request that ended before the call returned can go without a packet.
             if (*Irp).PendingReturned != 0
-                || !crate::iofunc::skips_packet(FileObject, (*Irp).IoStatus.__bindgen_anon_1.Status)
+                || !crate::iofunc::skips_packet((*FileObject).Flags, (*Irp).IoStatus.__bindgen_anon_1.Status)
             {
                 Port = (*(*FileObject).CompletionContext).Port;
             }
@@ -661,7 +661,7 @@ unsafe fn IopCompleteRequestInner(
                 }
             }
         } else if !FileObject.is_null() {
-            if !crate::iofunc::skips_event(FileObject) {
+            if !crate::iofunc::skips_event((*FileObject).Flags) {
                 KeSetEvent(addr_of_mut!((*FileObject).Event) as PVOID, 0, 0u8);
             }
             (*FileObject).FinalStatus = (*Irp).IoStatus.__bindgen_anon_1.Status;
@@ -728,7 +728,7 @@ unsafe fn IopCompleteRequestInner(
                 }
             } else {
                 (*FileObject).FinalStatus = (*Irp).IoStatus.__bindgen_anon_1.Status;
-                if !crate::iofunc::skips_event(FileObject) {
+                if !crate::iofunc::skips_event((*FileObject).Flags) {
                     KeSetEvent(addr_of_mut!((*FileObject).Event) as PVOID, 0, 0u8);
                 }
             }

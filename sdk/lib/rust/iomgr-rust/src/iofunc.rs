@@ -373,14 +373,14 @@ const FileIoCompletionNotificationInformation: u32 = 41;
 
 /// Whether a request that ended with `Status` before the call returned sends no packet to the
 /// file's completion port (FILE_SKIP_COMPLETION_PORT_ON_SUCCESS).
-pub(crate) unsafe fn skips_packet(FileObject: PFILE_OBJECT, Status: NTSTATUS) -> bool {
-    Status >= 0 && (*FileObject).Flags & FO_SKIP_COMPLETION_PORT != 0
+pub(crate) fn skips_packet(FileFlags: ULONG, Status: NTSTATUS) -> bool {
+    Status >= 0 && FileFlags & FO_SKIP_COMPLETION_PORT != 0
 }
 
 /// Whether the end of a request leaves the file's own event alone (FILE_SKIP_SET_EVENT_ON_HANDLE).
 /// Only a file opened for asynchronous I/O has the flag, so nobody in here waits for the event.
-pub(crate) unsafe fn skips_event(FileObject: PFILE_OBJECT) -> bool {
-    (*FileObject).Flags & FO_SKIP_SET_EVENT != 0
+pub(crate) fn skips_event(FileFlags: ULONG) -> bool {
+    FileFlags & FO_SKIP_SET_EVENT != 0
 }
 
 /// FileIoCompletionNotificationInformation, to read (`Set` false) or to set. The I/O manager
@@ -819,7 +819,7 @@ unsafe fn IopDeviceFsIoControl(
                 }
                 if !CompletionInfo.Port.is_null()
                     && !UserApcContext.is_null()
-                    && !skips_packet(FileObject, KernelIosb.__bindgen_anon_1.Status)
+                    && !skips_packet((*FileObject).Flags, KernelIosb.__bindgen_anon_1.Status)
                 {
                     if IoSetIoCompletion(
                         CompletionInfo.Port,
@@ -2080,7 +2080,7 @@ pub unsafe extern "system" fn NtLockFile(
             }
             if !(*FileObject).CompletionContext.is_null()
                 && !ApcContext.is_null()
-                && !skips_packet(FileObject, KernelIosb.__bindgen_anon_1.Status)
+                && !skips_packet((*FileObject).Flags, KernelIosb.__bindgen_anon_1.Status)
             {
                 if IoSetIoCompletion(
                     (*(*FileObject).CompletionContext).Port,

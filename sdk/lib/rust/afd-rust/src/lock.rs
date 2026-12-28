@@ -335,6 +335,7 @@ pub unsafe fn LockHandles(
         }
 
         let mut object: PVOID = core::ptr::null_mut();
+        // The handle must be one of the caller's; polling a socket needs no particular right to it.
         let mut Status = ObReferenceObjectByHandle(
             Handle as PVOID,
             0,

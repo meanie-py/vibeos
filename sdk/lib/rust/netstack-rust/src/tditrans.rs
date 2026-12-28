@@ -61,23 +61,26 @@ unsafe fn complete_unregistered(irp: usize, status: NTSTATUS, info: usize) {
     IofCompleteRequest(irp, 0);
 }
 
-/// Worker→IRP completion of a pended IRP, named by its pend TOKEN (see PENDING). Safe to
-/// call at PASSIVE with no engine lock held. A no-op if the cancel routine claimed the IRP
+/// Worker→IRP completion of a pended IRP, named by its pend TOKEN (see PENDING). Call it
+/// at PASSIVE with no engine lock held. A no-op if the cancel routine claimed the IRP
 /// first: it has completed it, and it may already be freed, so it must not be touched.
-unsafe fn complete(tok: usize, status: NTSTATUS, info: usize) {
+fn complete(tok: usize, status: NTSTATUS, info: usize) {
     let Some(irp) = (if tok == 0 { None } else { claim(tok) }) else {
         return;
     };
-    crate::watch::phase(crate::watch::Phase::Complete, irp);
-    if IoSetCancelRoutine(irp as PIRP, None).is_none() {
-        // IoCancelIrp has already called the routine, which lost the claim to us. It
-        // holds the cancel spinlock until its first statement has read CancelIrql;
-        // wait for that before the IRP can be freed under it.
-        let mut irql: KIRQL = 0;
-        IoAcquireCancelSpinLock(&mut irql);
-        IoReleaseCancelSpinLock(irql);
+    // SAFETY: the claim makes this the only owner of a request that isn't completed yet.
+    unsafe {
+        crate::watch::phase(crate::watch::Phase::Complete, irp);
+        if IoSetCancelRoutine(irp as PIRP, None).is_none() {
+            // IoCancelIrp has already called the routine, which lost the claim to us. It
+            // holds the cancel spinlock until its first statement has read CancelIrql;
+            // wait for that before the IRP can be freed under it.
+            let mut irql: KIRQL = 0;
+            IoAcquireCancelSpinLock(&mut irql);
+            IoReleaseCancelSpinLock(irql);
+        }
+        complete_unregistered(irp, status, info);
     }
-    complete_unregistered(irp, status, info);
 }
 
 // --------------------------------------------------------------------------- #
@@ -216,7 +219,7 @@ fn take_over(sends: &mut Vec<(usize, usize, usize, usize)>, tail: &mut Vec<u8>) 
         });
         sends.remove(0);
         if copied.is_some() {
-            unsafe { complete(irp, STATUS_SUCCESS, len) };
+            complete(irp, STATUS_SUCCESS, len);
         }
         any = true;
     }
@@ -955,7 +958,7 @@ fn apply(
             // Fresh tcp socket for this connection.
             let want = window_for(rx_frames, windows_in_use(sockets, &state.closing));
             let Some((rx, tx)) = buffer(want).zip(buffer(want.max(TX_BUF_MIN))) else {
-                unsafe { complete(irp, STATUS_INSUFFICIENT_RESOURCES, 0) };
+                complete(irp, STATUS_INSUFFICIENT_RESOURCES, 0);
                 return;
             };
             let mut sock = tcp::Socket::new(tcp::SocketBuffer::new(rx), tcp::SocketBuffer::new(tx));
@@ -997,7 +1000,7 @@ fn apply(
                     c.connect_irp = irp;
                     c.connect_ms = crate::time::now().total_millis();
                 }
-                _ => unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) },
+                _ => complete(irp, STATUS_CONNECTION_REFUSED, 0),
             }
         }
         Cmd::Listen {
@@ -1015,7 +1018,7 @@ fn apply(
                 .map(|a| a.local_port)
                 .unwrap_or(0);
             if local_port == 0 || state.conn(conn_id).is_none() {
-                unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                complete(irp, STATUS_CONNECTION_REFUSED, 0);
             } else {
                 let lpi = match state
                     .listen_ports
@@ -1075,7 +1078,7 @@ fn apply(
                 // Upstream d1a2948f95's tcpip answer; this used to succeed with port 0.
                 None => (STATUS_ADDRESS_NOT_ASSOCIATED, 0),
             };
-            unsafe { complete(irp, status, written) };
+            complete(irp, status, written);
         }
         Cmd::SetDefaultRoute { gw, add } => {
             if add {
@@ -1092,7 +1095,7 @@ fn apply(
             // completes the IRP only once ALL bytes are accepted (see send_q).
             match state.conn(conn_id) {
                 Some(c) if c.handle.is_some() => c.send_q.push((irp, data, len, 0)),
-                _ => unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) },
+                _ => complete(irp, STATUS_CONNECTION_REFUSED, 0),
             }
         }
         Cmd::Receive { conn_id, irp, buf, len } => {
@@ -1100,7 +1103,7 @@ fn apply(
                 c.unaccepted = 0;
                 c.recv.push((irp, buf, len));
             } else {
-                unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                complete(irp, STATUS_CONNECTION_REFUSED, 0);
             }
         }
         Cmd::Disconnect {
@@ -1131,7 +1134,7 @@ fn apply(
                     }
                 }
             }
-            unsafe { complete(irp, STATUS_SUCCESS, 0) };
+            complete(irp, STATUS_SUCCESS, 0);
         }
         Cmd::SendDatagram { addr_id, irp, data, len, ip, port } => {
             // `data` is the request's MDL mapping: read it only inside with_pending. The
@@ -1170,14 +1173,14 @@ fn apply(
             if done == STATUS_SUCCESS && broadcast {
                 loop_back_broadcast(state, sockets, iface_ipv4(iface), src_port, port, &local_copy);
             }
-            unsafe { complete(irp, done, sent) };
+            complete(irp, done, sent);
         }
         Cmd::ReceiveDatagram { addr_id, irp, buf, len, ret_info } => {
             if let Some(a) = state.addr(addr_id) {
                 ensure_udp(a, sockets);
                 a.recv_dg.push((irp, buf, len, ret_info));
             } else {
-                unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                complete(irp, STATUS_CONNECTION_REFUSED, 0);
             }
         }
         Cmd::Cancel { irp } => {
@@ -1647,8 +1650,8 @@ fn deliver_datagrams_irp(s: &mut udp::Socket, recv_dg: &mut Vec<(usize, usize, u
             Err(_) => Err(()),
         });
         match got {
-            Some(Ok(n)) => unsafe { complete(irp, STATUS_SUCCESS, n) },
-            Some(Err(())) => unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) },
+            Some(Ok(n)) => complete(irp, STATUS_SUCCESS, n),
+            Some(Err(())) => complete(irp, STATUS_CONNECTION_REFUSED, 0),
             None => {}
         }
     }
@@ -1738,7 +1741,7 @@ fn bridge_listen_backlog(sockets: &mut SocketSet<'static>, state: &mut TdiState)
             }
         }
         nsprint!("[NETSTACK] TDI LISTEN accepted (conn {})\n", state.conns[ci].id);
-        unsafe { complete(irp, STATUS_SUCCESS, 0) };
+        complete(irp, STATUS_SUCCESS, 0);
     }
 }
 
@@ -1770,12 +1773,12 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                     state.conns[ci].connect_irp = 0;
                     state.conns[ci].connected = true;
                     nsprint!("[NETSTACK] TDI connect ESTABLISHED (conn {})\n", state.conns[ci].id);
-                    unsafe { complete(irp, STATUS_SUCCESS, 0) };
+                    complete(irp, STATUS_SUCCESS, 0);
                 }
                 State::Closed | State::TimeWait | State::Closing => {
                     let irp = state.conns[ci].connect_irp;
                     state.conns[ci].connect_irp = 0;
-                    unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                    complete(irp, STATUS_CONNECTION_REFUSED, 0);
                 }
                 // smoltcp never gives up on a SYN by itself, and one parked in SYN-SENT
                 // for a host that never answers ARP re-ARPs every second -- smoltcp
@@ -1790,7 +1793,7 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                     let irp = state.conns[ci].connect_irp;
                     state.conns[ci].connect_irp = 0;
                     nsprint!("[NETSTACK] TDI connect timed out in SYN-SENT (conn {})\n", state.conns[ci].id);
-                    unsafe { complete(irp, STATUS_IO_TIMEOUT, 0) };
+                    complete(irp, STATUS_IO_TIMEOUT, 0);
                 }
                 _ => {}
             }
@@ -1814,7 +1817,7 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                 State::Established | State::CloseWait => {}
                 _ => {
                     for (irp, _, _, _) in state.conns[ci].send_q.drain(..) {
-                        unsafe { complete(irp, STATUS_CONNECTION_RESET, 0) };
+                        complete(irp, STATUS_CONNECTION_RESET, 0);
                     }
                     break;
                 }
@@ -1830,7 +1833,7 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
             };
             if off + n == len {
                 state.conns[ci].send_q.remove(0);
-                unsafe { complete(irp, STATUS_SUCCESS, len) };
+                complete(irp, STATUS_SUCCESS, len);
             } else {
                 state.conns[ci].send_q[0].3 = off + n;
                 break; // tx buffer full — resume next pump iteration
@@ -1874,7 +1877,7 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                 });
                 if copied.is_some() {
                     a.local_dg.remove(0);
-                    unsafe { complete(irp, STATUS_SUCCESS, n) };
+                    complete(irp, STATUS_SUCCESS, n);
                 }
             }
         }
@@ -1921,7 +1924,7 @@ fn deliver_received(s: &mut tcp::Socket, c: &mut Conn) {
         });
         // None: cancelled.
         if let Some(n) = got {
-            unsafe { complete(irp, STATUS_SUCCESS, n) };
+            complete(irp, STATUS_SUCCESS, n);
         }
     }
     if c.connected && c.rest.is_empty() && !s.may_recv() {
@@ -1933,7 +1936,7 @@ fn deliver_received(s: &mut tcp::Socket, c: &mut Conn) {
             STATUS_CONNECTION_RESET
         };
         for (irp, _, _) in c.recv.drain(..) {
-            unsafe { complete(irp, status, 0) };
+            complete(irp, status, 0);
         }
     }
 }

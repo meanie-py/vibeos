@@ -768,14 +768,6 @@ unsafe fn AfdCloseSocket(
     STATUS_SUCCESS
 }
 unsafe extern "system" fn DisconnectComplete(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: *mut core::ffi::c_void,
-) -> NTSTATUS {
-    disconnect_complete_impl(DeviceObject, Irp, Context)
-}
-
-unsafe fn disconnect_complete_impl(
     _DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     Context: *mut core::ffi::c_void,

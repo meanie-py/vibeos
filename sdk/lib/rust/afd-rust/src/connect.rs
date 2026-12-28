@@ -377,20 +377,12 @@ pub unsafe extern "C" fn MakeSocketIntoConnection(FCB: PAFD_FCB, Receive: BOOL) 
 }
 
 /// A new attempt: the poll and SO_ERROR no longer report how the last one failed. Not in the C.
-unsafe fn forget_last_connect(FCB: PAFD_FCB) {
-    (*FCB).PollState &= !AFD_EVENT_CONNECT_FAIL;
-    (*FCB).PollStatus[FD_CONNECT_BIT as usize] = STATUS_SUCCESS;
+fn forget_last_connect(FCB: &mut AFD_FCB) {
+    FCB.PollState &= !AFD_EVENT_CONNECT_FAIL;
+    FCB.PollStatus[FD_CONNECT_BIT as usize] = STATUS_SUCCESS;
 }
 
 unsafe extern "system" fn StreamSocketConnectSendComplete(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: PVOID,
-) -> NTSTATUS {
-    stream_socket_connect_send_complete_impl(DeviceObject, Irp, Context)
-}
-
-unsafe fn stream_socket_connect_send_complete_impl(
     _DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     Context: PVOID,
@@ -430,14 +422,6 @@ unsafe fn stream_socket_connect_send_complete_impl(
     STATUS_SUCCESS
 }
 unsafe extern "system" fn StreamSocketConnectComplete(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: PVOID,
-) -> NTSTATUS {
-    stream_socket_connect_complete_impl(DeviceObject, Irp, Context)
-}
-
-unsafe fn stream_socket_connect_complete_impl(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     Context: PVOID,
@@ -728,7 +712,7 @@ pub unsafe extern "system" fn AfdStreamSocketConnect(
                         (*(*FCB).ConnectCallInfo).OptionsLength = (*FCB).ConnectOptionsSize as i32;
 
                         (*FCB).SharedData.State = SOCKET_STATE_CONNECTING;
-                        forget_last_connect(FCB);
+                        forget_last_connect(&mut *FCB);
 
                         AFD_DbgPrint!(MID_TRACE, b"Queueing IRP %p\n\0".as_ptr() as PCHAR, Irp);
                         Status = QueueUserModeIrp(FCB, Irp, FUNCTION_CONNECT);
@@ -795,7 +779,7 @@ pub unsafe extern "system" fn AfdStreamSocketConnect(
                         (*(*FCB).ConnectCallInfo).OptionsLength = (*FCB).ConnectOptionsSize as i32;
 
                         (*FCB).SharedData.State = SOCKET_STATE_CONNECTING;
-                        forget_last_connect(FCB);
+                        forget_last_connect(&mut *FCB);
 
                         AFD_DbgPrint!(MID_TRACE, b"Queueing IRP %p\n\0".as_ptr() as PCHAR, Irp);
                         Status = QueueUserModeIrp(FCB, Irp, FUNCTION_CONNECT);
@@ -975,7 +959,7 @@ pub unsafe extern "system" fn AfdStreamSocketSuperConnect(
                             (*(*FCB).ConnectCallInfo).Options = (*FCB).ConnectOptions;
                             (*(*FCB).ConnectCallInfo).OptionsLength = (*FCB).ConnectOptionsSize as i32;
                             (*FCB).SharedData.State = SOCKET_STATE_CONNECTING;
-                            forget_last_connect(FCB);
+                            forget_last_connect(&mut *FCB);
 
                             AFD_DbgPrint!(MID_TRACE, b"Queueing IRP %p\n\0".as_ptr() as PCHAR, Irp);
                             Status = QueueUserModeIrp(FCB, Irp, FUNCTION_CONNECTEX);

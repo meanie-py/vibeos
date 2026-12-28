@@ -69,8 +69,8 @@ impl Request {
     fn entry(&self) -> usize {
         if self.Is32 { core::mem::size_of::<AFD_HANDLE32>() } else { core::mem::size_of::<AFD_HANDLE>() }
     }
-    unsafe fn at(&self, i: usize) -> *mut core::ffi::c_void {
-        self.Info.byte_add(Self::HEADER + i * self.entry()) as _
+    fn at(&self, i: usize) -> *mut core::ffi::c_void {
+        self.Info.wrapping_byte_add(Self::HEADER + i * self.entry()) as _
     }
     /// The handle and the events of entry `i`.
     unsafe fn get(&self, i: usize) -> (HANDLE, ULONG) {
@@ -161,8 +161,8 @@ unsafe fn TakeFromCancel(Poll: PAFD_ACTIVE_POLL) -> bool {
     IoSetCancelRoutine((*Poll).Irp, None).is_some()
 }
 
-unsafe fn PollFromEntry(Entry: PLIST_ENTRY) -> PAFD_ACTIVE_POLL {
-    Entry.byte_sub(core::mem::offset_of!(AFD_ACTIVE_POLL, ListEntry)) as PAFD_ACTIVE_POLL
+fn PollFromEntry(Entry: PLIST_ENTRY) -> PAFD_ACTIVE_POLL {
+    Entry.wrapping_byte_sub(core::mem::offset_of!(AFD_ACTIVE_POLL, ListEntry)) as PAFD_ACTIVE_POLL
 }
 
 /// The cancel routine's part: `Irp` is only compared until its poll is found, which shows that
