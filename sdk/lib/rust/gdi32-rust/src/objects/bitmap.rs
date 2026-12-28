@@ -484,6 +484,12 @@ pub unsafe extern "system" fn CreateDIBSection(
                 return core::ptr::null_mut();
             }
         }
+        // win32k wants the size of the header without a colour table above 8 bits per pixel.
+        if (*pConvertedInfo).bmiHeader.biBitCount > 8
+            && (*pConvertedInfo).bmiHeader.biCompression == BI_RGB
+        {
+            ConvertedInfoSize = (*pConvertedInfo).bmiHeader.biSize;
+        }
         hBitmap = NtGdiCreateDIBSection(
             hDC,
             hSection,

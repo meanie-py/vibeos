@@ -1,11 +1,14 @@
-use win32k_sys::win32k::*;
-use ntkrnl_sys::ddk::{ZwMapViewOfSection, ZwQuerySystemInformation, ZwUnmapViewOfSection, ExAllocatePoolWithTag, ExFreePoolWithTag};
-use ntkrnl_sys::base::STATUS_SUCCESS;
-use core::ffi::c_void;
-use crate::floatobj::*;
-use crate::surface::gajBitsPerFormat;
+use crate::coord::IntLPtoDP;
 use crate::dib_helpers::abs;
 use crate::rect::RECTL_vSetRect;
+use crate::surface::gajBitsPerFormat;
+use core::ffi::c_void;
+use ntkrnl_sys::base::STATUS_SUCCESS;
+use ntkrnl_sys::ddk::{
+    ExAllocatePoolWithTag, ExFreePoolWithTag, ZwMapViewOfSection, ZwQuerySystemInformation,
+    ZwUnmapViewOfSection,
+};
+use win32k_sys::win32k::*;
 
 // File-local, matching copy.rs / safe_user_io.rs in this crate.
 const STATUS_ACCESS_VIOLATION: NTSTATUS = 0xC0000005_u32 as NTSTATUS;
@@ -23,41 +26,36 @@ const TAG_GBMI: u32 = u32::from_le_bytes(*b"GBmi");
 #[inline(always)] unsafe fn RtlZeroMemory(d: *mut c_void, n: usize) { core::ptr::write_bytes(d as *mut u8, 0, n); }
 
 // ---- FORCEINLINE / macro helpers (no exported symbol) ----
-#[inline(always)] fn RGB(r: u8, g: u8, b: u8) -> COLORREF { ((r as u32) | ((g as u32) << 8) | ((b as u32) << 16)) as COLORREF }
-#[inline(always)] fn WIN32_ROP3_TO_ENG_ROP4(dwRop4: u32) -> u32 { ((dwRop4 & 0x00FF0000) >> 16) | ((dwRop4 & 0x00FF0000) >> 8) }
-#[inline(always)] unsafe fn RECTL_vOffsetRect(prcl: *mut RECTL, cx: i32, cy: i32) { (*prcl).left += cx; (*prcl).right += cx; (*prcl).top += cy; (*prcl).bottom += cy; }
-#[inline(always)] unsafe fn SURFACE_ShareLockSurface(h: HBITMAP) -> PSURFACE { GDIOBJ_ShareLockObj(h as HGDIOBJ, GDI_OBJECT_TYPE_BITMAP as DWORD) as PSURFACE }
-#[inline(always)] unsafe fn SURFACE_ShareUnlockSurface(p: PSURFACE) { GDIOBJ_vDereferenceObject(p as POBJ); }
-#[inline(always)] unsafe fn PALETTE_ShareUnlockPalette(p: PPALETTE) { GDIOBJ_vDereferenceObject(core::ptr::addr_of_mut!((*p).BaseObject)); }
-#[inline(always)] unsafe fn PALETTE_UnlockPalette(p: PPALETTE) { GDIOBJ_vUnlockObject(p as POBJ); }
-// IntLPtoDP (coord.h static inline) + INTERNAL_APPLY_MATRIX (FORCEINLINE) — no symbols; mirror dcutil.rs.
-#[inline(always)] unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, mut count: u32) -> u8 {
-    while count != 0 {
-        count -= 1;
-        let p = points.offset(count as isize);
-        let mut x: FLOATOBJ = core::mem::zeroed();
-        let mut y: FLOATOBJ = core::mem::zeroed();
-        let mut tmp: FLOATOBJ;
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(x), (*p).x);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efM11));
-        tmp = (*matrix).efM21;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).y);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efDx));
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(y), (*p).y);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efM22));
-        tmp = (*matrix).efM12;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).x);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efDy));
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(x), core::ptr::addr_of_mut!((*p).x)) == 0 { return 0; }
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(y), core::ptr::addr_of_mut!((*p).y)) == 0 { return 0; }
-    }
-    1
+#[inline(always)]
+fn RGB(r: u8, g: u8, b: u8) -> COLORREF {
+    ((r as u32) | ((g as u32) << 8) | ((b as u32) << 16)) as COLORREF
 }
-#[inline(always)] unsafe fn IntLPtoDP(pdc: PDC, ppt: *mut POINTL, count: u32) -> BOOL {
-    DC_vUpdateWorldToDevice(pdc);
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX, ppt as LPPOINT, count) as BOOL
+#[inline(always)]
+fn WIN32_ROP3_TO_ENG_ROP4(dwRop4: u32) -> u32 {
+    ((dwRop4 & 0x00FF0000) >> 16) | ((dwRop4 & 0x00FF0000) >> 8)
+}
+#[inline(always)]
+unsafe fn RECTL_vOffsetRect(prcl: *mut RECTL, cx: i32, cy: i32) {
+    (*prcl).left += cx;
+    (*prcl).right += cx;
+    (*prcl).top += cy;
+    (*prcl).bottom += cy;
+}
+#[inline(always)]
+unsafe fn SURFACE_ShareLockSurface(h: HBITMAP) -> PSURFACE {
+    GDIOBJ_ShareLockObj(h as HGDIOBJ, GDI_OBJECT_TYPE_BITMAP as DWORD) as PSURFACE
+}
+#[inline(always)]
+unsafe fn SURFACE_ShareUnlockSurface(p: PSURFACE) {
+    GDIOBJ_vDereferenceObject(p as POBJ);
+}
+#[inline(always)]
+unsafe fn PALETTE_ShareUnlockPalette(p: PPALETTE) {
+    GDIOBJ_vDereferenceObject(core::ptr::addr_of_mut!((*p).BaseObject));
+}
+#[inline(always)]
+unsafe fn PALETTE_UnlockPalette(p: PPALETTE) {
+    GDIOBJ_vUnlockObject(p as POBJ);
 }
 
 // more macro/FORCEINLINE helpers
@@ -649,7 +647,7 @@ pub unsafe extern "system" fn NtGdiSetDIBitsToDeviceInternal(
         rcDest.left = XDest;
         rcDest.top = YDest;
         if bTransformCoordinates != 0 {
-            IntLPtoDP(pDC, core::ptr::addr_of_mut!(rcDest) as *mut POINTL, 2);
+            IntLPtoDP(pDC, core::ptr::addr_of_mut!(rcDest) as LPPOINT, 2);
         }
         rcDest.left += (*pDC).ptlDCOrig.x;
         rcDest.top += (*pDC).ptlDCOrig.y;
@@ -808,11 +806,6 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
     pDC = DC_LockDc(hDC);
 
     'done: loop {
-        if pDC.is_null() || (*pDC).dctype as u32 == DCTYPE_INFO {
-            ScanLines = 0;
-            break 'done;
-        }
-
         psurf = SURFACE_ShareLockSurface(hBitmap);
         if psurf.is_null() {
             ScanLines = 0;
@@ -838,7 +831,14 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
             break 'done;
         } else if bitmap_type == 0 {
             pbmci = Info as *mut BITMAPCOREINFO;
-            (*pbmci).bmciHeader.bcBitCount = BitsPerFormat((*psurf).SurfObj.iBitmapFormat) as WORD;
+            if bpp == 0 {
+                // The old header knows no 16 or 32 bits.
+                (*pbmci).bmciHeader.bcBitCount =
+                    match BitsPerFormat((*psurf).SurfObj.iBitmapFormat) as WORD {
+                        depth @ (1 | 4 | 8) => depth,
+                        _ => 24,
+                    };
+            }
             Info = DIB_ConvertBitmapInfo(pbmci as *const BITMAPINFO, Usage);
             if Info.is_null() {
                 ScanLines = 0;
@@ -850,6 +850,12 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
         // Without Bits the caller may only be asking for the format, and then nothing but
         // biSize and biBitCount has to be set.
         if !Bits.is_null() && (width < 0 || bpp == 0) {
+            ScanLines = 0;
+            break 'done;
+        }
+
+        // Only the format query does without a DC.
+        if bpp != 0 && pDC.is_null() {
             ScanLines = 0;
             break 'done;
         }
@@ -884,7 +890,11 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                     (*psurf).SurfObj.sizlBitmap.cy
                 };
                 (*Info).bmiHeader.biPlanes = 1;
-                (*Info).bmiHeader.biBitCount = BitsPerFormat((*psurf).SurfObj.iBitmapFormat) as WORD;
+                (*Info).bmiHeader.biBitCount = if bitmap_type == 0 {
+                    (*pbmci).bmciHeader.bcBitCount
+                } else {
+                    BitsPerFormat((*psurf).SurfObj.iBitmapFormat) as WORD
+                };
                 (*Info).bmiHeader.biSizeImage = DIB_GetDIBImageBytes(
                     (*Info).bmiHeader.biWidth,
                     (*Info).bmiHeader.biHeight,
@@ -908,14 +918,16 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                 break 'done;
             }
             1 | 4 | 8 => {
-                (*Info).bmiHeader.biClrUsed = 1u32 << bpp;
+                // The table has room for this many.
+                let table = 1u32 << bpp;
+                (*Info).bmiHeader.biClrUsed = table;
 
                 if !(*psurf).hSecure.is_null()
                     && BitsPerFormat((*psurf).SurfObj.iBitmapFormat) as WORD == bpp
                 {
                     if Usage == DIB_RGB_COLORS {
-                        let colors = core::cmp::min((*(*psurf).ppal).NumColors, 256);
-                        if colors != 256 {
+                        let colors = core::cmp::min((*(*psurf).ppal).NumColors, table);
+                        if colors != table {
                             (*Info).bmiHeader.biClrUsed = colors;
                         }
                         i = 0;
@@ -932,7 +944,7 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                     } else {
                         let words = rgbQuads as *mut WORD;
                         i = 0;
-                        while i < 256 {
+                        while u32::from(i) < table {
                             *words.add(i as usize) = i;
                             i += 1;
                         }
@@ -941,7 +953,7 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                     if Usage == DIB_PAL_COLORS {
                         let words = rgbQuads as *mut WORD;
                         i = 0;
-                        while i < 256 {
+                        while u32::from(i) < table {
                             *words.add(i as usize) = i;
                             i += 1;
                         }
@@ -955,7 +967,7 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                             break 'done;
                         }
                         i = 0;
-                        while (i as u32) < (*pDcPal).NumColors {
+                        while u32::from(i) < core::cmp::min((*pDcPal).NumColors, table) {
                             (*rgbQuads.add(i as usize)).rgbRed =
                                 (*(*pDcPal).IndexedColors.add(i as usize)).peRed;
                             (*rgbQuads.add(i as usize)).rgbGreen =
@@ -1220,6 +1232,29 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
 
     ScanLines as INT
 }
+/// The size of a caller's BITMAPINFO according to its own header; None when it can't be read or the
+/// header has an unknown size.
+unsafe fn user_info_size(info: *const BITMAPINFO, usage: UINT) -> Option<UINT> {
+    const CORE: usize = core::mem::size_of::<BITMAPCOREHEADER>();
+    const INFO: usize = core::mem::size_of::<BITMAPINFOHEADER>();
+    let size: DWORD = crate::safe_user_io::capture_user(info as *const DWORD).ok()?;
+    let mut header: BITMAPINFO = core::mem::zeroed();
+    let known = match size as usize {
+        CORE => CORE,
+        INFO..=0x7c => INFO,
+        _ => return None,
+    };
+    crate::safe_user_io::copy_from_user(
+        core::ptr::addr_of_mut!(header).cast(),
+        info as *const core::ffi::c_void,
+        known,
+        1,
+    )
+    .ok()?;
+    header.bmiHeader.biSize = size;
+    UINT::try_from(DIB_BitmapInfoSize(&header, usage as u16)).ok()
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiGetDIBitsInternal(
     hdc: HDC,
@@ -1242,7 +1277,11 @@ pub unsafe extern "system" fn NtGdiGetDIBitsInternal(
     }
 
     if (cjMaxInfo as usize) < core::mem::size_of::<BITMAPCOREHEADER>() {
-        return 0;
+        // The caller doesn't say how large its BITMAPINFO is: the header in it does.
+        let Some(size) = user_info_size(pbmi, iUsage) else {
+            return 0;
+        };
+        cjMaxInfo = size;
     }
 
     let maxSize = (core::mem::size_of::<BITMAPV5HEADER>() + 256 * core::mem::size_of::<RGBQUAD>()) as UINT;
@@ -1250,12 +1289,14 @@ pub unsafe extern "system" fn NtGdiGetDIBitsInternal(
         cjMaxInfo = maxSize;
     }
 
-    cjAlloc = maxSize;
+    // The colours lie behind the header, whose size may be anything up to cjMaxInfo.
+    cjAlloc = maxSize + (256 * core::mem::size_of::<RGBQUAD>()) as UINT;
 
     pbmiSafe = ExAllocatePoolWithTag(PagedPool, cjAlloc as _, u32::from_le_bytes(*b"GBmi")) as PBITMAPINFO;
     if pbmiSafe.is_null() {
         return 0;
     }
+    core::ptr::write_bytes(pbmiSafe as *mut u8, 0, cjAlloc as usize);
 
     'cleanup: {
         {
@@ -1430,7 +1471,7 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
 
     sizel.cx = cxDst;
     sizel.cy = cyDst;
-    IntLPtoDP(pdc, core::ptr::addr_of_mut!(sizel) as *mut POINTL, 1);
+    IntLPtoDP(pdc, core::ptr::addr_of_mut!(sizel) as LPPOINT, 1);
     DC_UnlockDc(pdc);
 
     if !pjInit.is_null() && cjMaxBits > 0 {
@@ -1540,7 +1581,7 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
             rcDst.top = yDst;
             rcDst.right = rcDst.left + cxDst;
             rcDst.bottom = rcDst.top + cyDst;
-            IntLPtoDP(pdc, core::ptr::addr_of_mut!(rcDst) as *mut POINTL, 2);
+            IntLPtoDP(pdc, core::ptr::addr_of_mut!(rcDst) as LPPOINT, 2);
             RECTL_vOffsetRect(
                 core::ptr::addr_of_mut!(rcDst),
                 (*pdc).ptlDCOrig.x,
@@ -1919,6 +1960,29 @@ pub unsafe extern "system" fn GreCreateDIBitmapInternal(
     }
     Bmp
 }
+/// The size of a BITMAPINFO for NtGdiCreateDIBSection: the header, its masks when they aren't part
+/// of it, and the colour table, which only bitmaps of up to 8 bits per pixel have.
+fn section_header_size(header: &BITMAPINFOHEADER, usage: u32) -> u32 {
+    let masks = if header.biCompression == BI_BITFIELDS
+        && header.biSize as usize == core::mem::size_of::<BITMAPINFOHEADER>()
+    {
+        3 * core::mem::size_of::<u32>() as u32
+    } else {
+        0
+    };
+    let entry_size = match usage {
+        DIB_PAL_COLORS => core::mem::size_of::<u16>() as u32,
+        DIB_PAL_INDICES => 0,
+        _ => core::mem::size_of::<RGBQUAD>() as u32,
+    };
+    let colors = match (header.biBitCount, header.biClrUsed) {
+        (1..=8, 0) => 1 << header.biBitCount,
+        (1..=8, used) => used.min(1 << header.biBitCount),
+        _ => 0,
+    };
+    header.biSize + masks + colors * entry_size
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiCreateDIBSection(
     mut hDC: HDC,
@@ -1932,7 +1996,6 @@ pub unsafe extern "system" fn NtGdiCreateDIBSection(
     Bits: *mut PVOID,
 ) -> HBITMAP {
     let mut hbitmap: HBITMAP = core::ptr::null_mut();
-    let dc: *mut DC;
     let mut bDesktopDC: u8 = 0;
     let mut Status: i32 = STATUS_SUCCESS;
 
@@ -1985,6 +2048,17 @@ pub unsafe extern "system" fn NtGdiCreateDIBSection(
     {
         Status = STATUS_ACCESS_VIOLATION;
     }
+    if !NT_SUCCESS(Status) {
+        EngSetLastError(ERROR_INVALID_PARAMETER);
+        return core::ptr::null_mut();
+    }
+    // Windows refuses other header sizes without an error code. The sizes let through hold every
+    // field that DIB_BitmapInfoSize reads.
+    let is_core = biSize as usize == core::mem::size_of::<BITMAPCOREHEADER>();
+    if !is_core && ((biSize as usize) < core::mem::size_of::<BITMAPINFOHEADER>() || biSize % 4 != 0)
+    {
+        return core::ptr::null_mut();
+    }
     if NT_SUCCESS(Status) {
         Status = SafeProbeForRead(bmi as *const core::ffi::c_void, biSize as usize, 1);
     }
@@ -2012,6 +2086,7 @@ pub unsafe extern "system" fn NtGdiCreateDIBSection(
                 ) {
                     Status = STATUS_ACCESS_VIOLATION;
                 }
+                (*hdr).bmiHeader.biSize = biSize;
                 // The palette-dependent extent, computed from the kernel copy.
                 let full = if NT_SUCCESS(Status) {
                     DIB_BitmapInfoSize(hdr, Usage as u16)
@@ -2032,13 +2107,21 @@ pub unsafe extern "system" fn NtGdiCreateDIBSection(
                         if pbmiFull.is_null() {
                             Status = STATUS_INSUFFICIENT_RESOURCES;
                         } else {
+                            // The header is read once: only what follows it comes from the caller.
+                            let read = biSize as usize;
+                            core::ptr::copy_nonoverlapping(
+                                hdr as *const u8,
+                                pbmiFull as *mut u8,
+                                read,
+                            );
                             Status =
                                 SafeProbeForRead(bmi as *const core::ffi::c_void, full, 1);
                             if NT_SUCCESS(Status)
                                 && !crate::copy::capture_from_user(
-                                    pbmiFull as *mut core::ffi::c_void,
-                                    bmi as *const core::ffi::c_void,
-                                    full,
+                                    (pbmiFull as *mut u8).add(read) as *mut core::ffi::c_void,
+                                    (bmi as *const u8).wrapping_add(read)
+                                        as *const core::ffi::c_void,
+                                    full - read,
                                 )
                             {
                                 Status = STATUS_ACCESS_VIOLATION;
@@ -2064,12 +2147,28 @@ pub unsafe extern "system" fn NtGdiCreateDIBSection(
     // Everything downstream reads the KERNEL copy from here on.
     let bmi = pbmiFull;
 
-    if hDC.is_null() {
-        hDC = NtGdiCreateCompatibleDC(core::ptr::null_mut());
-        bDesktopDC = 1;
+    // The caller has to know the size of its own header; a wrong one is refused without an error
+    // code, before the other parameters are looked at.
+    let is_size_right = is_core || cjHeader == section_header_size(&(*bmi).bmiHeader, Usage);
+    if !is_size_right || Usage > DIB_PAL_INDICES || Bits.is_null() {
+        ExFreePoolWithTag(bmi as *mut core::ffi::c_void, TAG_DIB);
+        if is_size_right {
+            EngSetLastError(ERROR_INVALID_PARAMETER);
+        }
+        return core::ptr::null_mut();
     }
 
-    dc = DC_LockDc(hDC);
+    // Without a usable DC the bitmap is made for the display.
+    let mut dc: *mut DC = if hDC.is_null() {
+        core::ptr::null_mut()
+    } else {
+        DC_LockDc(hDC)
+    };
+    if dc.is_null() {
+        hDC = NtGdiCreateCompatibleDC(core::ptr::null_mut());
+        bDesktopDC = 1;
+        dc = DC_LockDc(hDC);
+    }
     if !dc.is_null() {
         hbitmap = DIB_CreateDIBSection(
             dc,
@@ -2239,7 +2338,12 @@ pub unsafe extern "system" fn DIB_CreateDIBSection(
         (*bmp).hSecure = hSecure;
         (*bmp).dwOffset = offset;
         (*bmp).flags = API_BITMAP;
-        (*bmp).biClrImportant = (*bi).biClrImportant;
+        // Only a colour table has important colours.
+        (*bmp).biClrImportant = if (*bi).biBitCount <= 8 {
+            (*bi).biClrImportant
+        } else {
+            0
+        };
 
         ppalDIB = CreateDIBPalette(bmi, dc, usage);
     }

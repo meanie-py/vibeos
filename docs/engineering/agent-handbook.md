@@ -232,7 +232,7 @@ while your lane sits in its queue.
 
 - **Build and smoke ONE arch** (user rule, 2026-12-20): the arch the change targets, or amd64 when
   it targets none. Add `./vibeos-cli check` and `./vibeos-cli check-tooling`, then send the request.
-  The integrator's batch gate builds and smokes all three arches, so a lane that does it too pays
+  The integrator's batch gate builds all three arches and boots amd64 and arm64, so a lane that does it too pays
   for the same evidence twice and holds build and boot slots other lanes need. Build several arches
   only when the change is per-arch code (an `arch/` tree, `cfg(target_arch)`, assembly, calling
   conventions, struct layout) or touches the build system. A tooling-only change needs no build
@@ -363,8 +363,8 @@ coordinate thru control-plane, it's cool".
 `tests/qemu/test_smoke.py` is the **single source of truth** for whether the OS works. It boots
 each arch and verifies a graphical desktop: the marker is `[EXPLORER] _tWinMain entered` +
 `shell ready`, proving the whole chain (kernel → SMSS → csrss → win32k → winlogon →
-explorer.exe → desktop render). **All three arches verify that same real marker**, and all three
-are fast: arm64 boots in about 40 seconds. Treat any claim that arm64 only idle-detects, or that
+explorer.exe → desktop render). **Every arch the gate boots (`tools/gate-arches.txt`) verifies that same real
+marker**, and all are fast: arm64 boots in about 40 seconds. Treat any claim that arm64 only idle-detects, or that
 it is inherently slow under TCG, as false.
 
 - **Never weaken a smoke test to make it pass.** If it fails, fix the OS.
