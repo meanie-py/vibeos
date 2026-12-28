@@ -254,6 +254,9 @@ impl Rule for DuplicateConditions {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]

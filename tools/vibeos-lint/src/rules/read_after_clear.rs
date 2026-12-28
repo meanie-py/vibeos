@@ -25,6 +25,9 @@ impl Rule for ReadAfterClear {
         findings.sort();
         Ok(findings)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 struct Patterns {
     skip: Regex,

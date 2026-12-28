@@ -30,6 +30,9 @@ impl Rule for StringLength {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 static LITERAL: LazyLock<Regex> =

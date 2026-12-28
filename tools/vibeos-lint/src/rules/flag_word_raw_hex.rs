@@ -115,6 +115,9 @@ impl Rule for FlagWordRawHex {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]
