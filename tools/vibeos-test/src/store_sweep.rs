@@ -225,15 +225,34 @@ fn each<T: Send>(names: &[String], read: impl Fn(&str) -> Result<T> + Sync) -> R
     })
 }
 
+/// The object in a file that builds may replace or touch at any time, and the file's state from
+/// before it was read; None if there is no such file. `read_json` refuses a file that changes
+/// while it is read, which without the store's lock is no damage: it is read again.
+fn current(path: &Path) -> Result<Option<(Value, fs::Metadata)>> {
+    let state = |m: &fs::Metadata| (m.dev(), m.ino(), m.ctime(), m.ctime_nsec());
+    let mut tries = 0;
+    loop {
+        let Some(before) = unless_gone(fs::symlink_metadata(path))? else { return Ok(None) };
+        let e = match read_json(path) {
+            Ok(v) => return Ok(Some((v, before))),
+            Err(e) => e,
+        };
+        let now = unless_gone(fs::symlink_metadata(path))?;
+        tries += 1;
+        if now.is_some_and(|m| state(&m) == state(&before)) || tries == 100 {
+            return Err(err(e));
+        }
+    }
+}
+
 /// A manifest, or None if there is none by this key.
 fn manifest(s: &Store, k: &str, now: f64, grace: f64) -> Result<Option<Kept>> {
     let path = s.action_path(k).map_err(err)?;
-    let Some(found) = unless_gone(fs::symlink_metadata(&path))? else { return Ok(None) };
+    let Some((whole, found)) = current(&path)? else { return Ok(None) };
     let conflict = s.conflict_path(k).map_err(err)?;
     if exists(&conflict) {
         return Err(err(format!("store: action {k} is marked conflicting: {}", conflict.display())));
     }
-    let whole = read_json(&path).map_err(err)?;
     let named = store::action_key(&whole["descriptor"]).map_err(err)?;
     if whole["schema"] != SCHEMA || whole["action_key"] != k || named != k {
         return Err(err(format!("store: action identity/schema mismatch: {}", path.display())));
@@ -248,12 +267,7 @@ fn manifest(s: &Store, k: &str, now: f64, grace: f64) -> Result<Option<Kept>> {
 /// A reference as it is now: its content, and whether it is younger than the grace.
 fn reference(s: &Store, name: &str, now: f64, grace: f64) -> Result<Option<(Value, bool)>> {
     let path = s.base.join("refs").join(format!("{name}.json"));
-    let Some(m) = unless_gone(fs::symlink_metadata(&path))? else { return Ok(None) };
-    let v = match read_json(&path) {
-        Ok(v) => v,
-        Err(_) if !exists(&path) => return Ok(None),
-        Err(e) => return Err(err(e)),
-    };
+    let Some((v, m)) = current(&path)? else { return Ok(None) };
     let (Some(lane), Some(consumer), Some(k)) = (v["lane"].as_str(), v["consumer"].as_str(), v["action_key"].as_str()) else {
         return Err(err(format!("store: invalid durable reference: {}", path.display())));
     };
@@ -965,6 +979,46 @@ mod tests {
             assert!(removed > 11, "it met nothing of theirs");
         });
         whole(&f.s);
+    }
+
+    /// A build may replace or let go of a reference at the moment it is read (two red
+    /// check-toolings on 2026-12-31). What does not change and cannot be read is still an error.
+    #[test]
+    fn a_reference_replaced_while_it_is_read_is_read_again() {
+        let f = fixture();
+        let path = f.s.ref_path("/here", "kept").unwrap();
+        let name = path.file_stem().unwrap().to_str().unwrap();
+        let raw = fs::read(&path).unwrap();
+        let stop = AtomicBool::new(false);
+        let (mut seen, mut gone, mut refused) = (0, 0, 0);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let temporary = path.with_extension("tmp");
+                let mut n = 0u32;
+                while !stop.load(SeqCst) {
+                    fs::write(&temporary, &raw).unwrap();
+                    fs::rename(&temporary, &path).unwrap();
+                    n += 1;
+                    if n % 16 == 0 {
+                        fs::remove_file(&path).unwrap();
+                    }
+                }
+            });
+            // Until the case itself has come up often enough, however fast this host is.
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                while refused < 20 || seen < 200 || gone == 0 {
+                    refused += read_json(&path).is_err_and(|e| e.message.contains("changed during read")) as u32;
+                    match reference(&f.s, name, 0.0, 0.0).unwrap() {
+                        Some(_) => seen += 1,
+                        None => gone += 1,
+                    }
+                }
+            }));
+            stop.store(true, SeqCst);
+            got.unwrap_or_else(|p| std::panic::resume_unwind(p));
+        });
+        fs::write(&path, "torn").unwrap();
+        assert!(reference(&f.s, name, 0.0, 0.0).unwrap_err().message.contains("invalid JSON"));
     }
 
     /// The same with whole processes, six that work to their end and two that are killed at any
