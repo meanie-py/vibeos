@@ -34,6 +34,59 @@ pub struct FILE_OPERATION {
     pub CallerCallbackData: *mut core::ffi::c_void,
     pub hWndOwner: HWND,
     pub bHasDisplayedError: i32,
+    /// The first item left alone because it could not be done safely: a path that doesn't fit, a
+    /// link that can't be moved. Ends the operation with this error.
+    pub dwRefused: u32,
+}
+
+/// `dir\name` in `out`. False with ERROR_FILENAME_EXCED_RANGE if that doesn't fit, or if `dir` is
+/// empty: PathCombineW then leaves an empty string or a name relative to the current folder, and
+/// whoever goes on with that deletes, overwrites or fills the program's current folder.
+unsafe fn join_path(out: &mut [u16; MAX_PATH as usize + 1], dir: PCWSTR, name: PCWSTR) -> bool {
+    let fits = !dir.is_null()
+        && *dir != 0
+        && !name.is_null()
+        && !PathCombineW(out.as_mut_ptr(), dir, name).is_null()
+        && out[0] != 0;
+    if !fits {
+        out[0] = 0;
+        SetLastError(ERROR_FILENAME_EXCED_RANGE);
+    }
+    fits
+}
+/// Whether `path` is a junction, a mounted volume or a symbolic link to a folder. What lies behind
+/// one belongs to another folder.
+unsafe fn is_folder_link(path: PCWSTR) -> bool {
+    // With a backslash at the end the path would name what the link leads to.
+    let mut bare = [0u16; MAX_PATH as usize + 1];
+    let mut len = lstrlenW(path) as usize;
+    if len > MAX_PATH as usize {
+        return false; // no call takes it
+    }
+    core::ptr::copy_nonoverlapping(path, bare.as_mut_ptr(), len);
+    while len > 1 && matches!(bare[len - 1], 0x5C | 0x2F) && bare[len - 2] != ':' as u16 {
+        len -= 1;
+        bare[len] = 0;
+    }
+    let attributes = GetFileAttributesW(bare.as_ptr());
+    const LINK: u32 = FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT;
+    if attributes == INVALID_FILE_ATTRIBUTES || attributes & LINK != LINK {
+        return false;
+    }
+    // Other reparse points, such as a cloud drive's folders, hold their files themselves.
+    let mut wfd: WIN32_FIND_DATAW = core::mem::zeroed();
+    let find = FindFirstFileW(bare.as_ptr(), &mut wfd);
+    if find == INVALID_HANDLE_VALUE {
+        return true;
+    }
+    FindClose(find);
+    const NAME_SURROGATE: u32 = 0x2000_0000;
+    wfd.dwReserved0 & NAME_SURROGATE != 0
+}
+unsafe fn refuse(op: *mut FILE_OPERATION, error: u32) {
+    if (*op).dwRefused == 0 {
+        (*op).dwRefused = error;
+    }
 }
 
 pub const ERROR_SHELL_INTERNAL_FILE_NOT_FOUND: u32 = 1026;
@@ -627,9 +680,16 @@ pub unsafe extern "C" fn SHELL_DeleteDirectoryW(
 ) -> BOOL {
     let mut ret: BOOL = TRUE;
     let mut wfd: WIN32_FIND_DATAW = core::mem::zeroed();
-    let mut szTemp: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut szTemp = [0u16; MAX_PATH as usize + 1];
 
-    PathCombineW(szTemp.as_mut_ptr(), pszDir, CPP_COM_WSTR_E8A4B2EE7EDE.as_ptr());
+    // The C goes on with what PathCombineW left, here and for each item: an empty path, which
+    // deletes the current folder's files.
+    if !join_path(&mut szTemp, pszDir, CPP_COM_WSTR_E8A4B2EE7EDE.as_ptr()) {
+        return FALSE;
+    }
+    if is_folder_link(pszDir) {
+        return delete_folder_link(op, pszDir, bShowUI);
+    }
     let hFind = FindFirstFileW(szTemp.as_ptr(), &mut wfd);
     if hFind == INVALID_HANDLE_VALUE {
         return FALSE;
@@ -647,6 +707,8 @@ pub unsafe extern "C" fn SHELL_DeleteDirectoryW(
         return FALSE;
     }
 
+    // The first failure's error is the answer, not what the calls after it leave.
+    let mut error = ERROR_CANCELLED;
     if bShowUI == 0 || {
         ret = SHELL_ConfirmDialogW(
             (*op).hWndOwner,
@@ -660,11 +722,15 @@ pub unsafe extern "C" fn SHELL_DeleteDirectoryW(
             if IsDotDir(wfd.cFileName.as_ptr()) != 0 {
                 // skip file/dir processing – check condition directly
             } else {
-                PathCombineW(szTemp.as_mut_ptr(), pszDir, wfd.cFileName.as_ptr());
-                if (FILE_ATTRIBUTE_DIRECTORY & wfd.dwFileAttributes) != 0 {
+                if !join_path(&mut szTemp, pszDir, wfd.cFileName.as_ptr()) {
+                    ret = FALSE;
+                } else if (FILE_ATTRIBUTE_DIRECTORY & wfd.dwFileAttributes) != 0 {
                     ret = SHELL_DeleteDirectoryW(op, szTemp.as_ptr(), FALSE);
                 } else {
                     ret = (SHNotifyDeleteFileW(op, szTemp.as_ptr()) == (ERROR_SUCCESS) as u32) as BOOL;
+                }
+                if ret == 0 {
+                    error = GetLastError();
                 }
 
                 if !(*op).progress.is_null() {
@@ -684,7 +750,8 @@ pub unsafe extern "C" fn SHELL_DeleteDirectoryW(
     FindClose(hFind);
 
     if ret != 0 {
-        ret = (SHNotifyRemoveDirectoryW(pszDir) == (ERROR_SUCCESS) as u32) as BOOL;
+        error = SHNotifyRemoveDirectoryW(pszDir);
+        ret = (error == (ERROR_SUCCESS) as u32) as BOOL;
     }
 
     FileOpCallback(
@@ -700,7 +767,31 @@ pub unsafe extern "C" fn SHELL_DeleteDirectoryW(
         },
     );
 
+    if ret == 0 {
+        SetLastError(error);
+    }
     ret
+}
+/// Removes a link to a folder, and nothing of the folder it leads to.
+unsafe fn delete_folder_link(op: *mut FILE_OPERATION, path: PCWSTR, show_ui: BOOL) -> BOOL {
+    let attributes = GetFileAttributesW(path);
+    if FileOpCallback(op, FOCE_PREDELETEITEM, path, core::ptr::null(), attributes, S_OK) < 0 {
+        SetLastError(ERROR_CANCELLED);
+        return FALSE;
+    }
+    let error = if show_ui != 0
+        && SHELL_ConfirmDialogW((*op).hWndOwner, (ASK_DELETE_FOLDER) as i32, path, core::ptr::null_mut()) == 0
+    {
+        ERROR_CANCELLED
+    } else {
+        SHNotifyRemoveDirectoryW(path)
+    };
+    let result = if error == 0 { S_OK } else { E_FAIL };
+    FileOpCallback(op, FOCE_POSTDELETEITEM, path, core::ptr::null(), attributes, result);
+    if error != 0 {
+        SetLastError(error);
+    }
+    (error == 0) as BOOL
 }
 unsafe extern "C" fn SHNotifyCreateDirectoryW(path: PCWSTR, sec: *mut SECURITY_ATTRIBUTES) -> u32 {
     if CreateDirectoryW(path, sec) != 0 {
@@ -1492,7 +1583,7 @@ unsafe extern "C" fn parse_wildcard_files(flList: *mut FILE_LIST, szFile: PCWSTR
 }
 unsafe extern "C" fn parse_file_list(flList: *mut FILE_LIST, szFiles: PCWSTR) -> i32 {
     let mut ptr = szFiles;
-    let mut szCurFile: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut szCurFile = [0u16; MAX_PATH as usize + 1];
     let mut i: u32 = 0;
 
     if szFiles.is_null() {
@@ -1518,11 +1609,19 @@ unsafe extern "C" fn parse_file_list(flList: *mut FILE_LIST, szFiles: PCWSTR) ->
         }
 
         if PathIsRelativeW(ptr) != 0 {
-            GetCurrentDirectoryW((MAX_PATH) as u32, szCurFile.as_mut_ptr());
-            PathCombineW(szCurFile.as_mut_ptr(), szCurFile.as_mut_ptr(), ptr);
+            let mut folder = [0u16; MAX_PATH as usize + 1];
+            let len = GetCurrentDirectoryW((MAX_PATH) as u32, folder.as_mut_ptr());
+            if len >= MAX_PATH as u32 || !join_path(&mut szCurFile, folder.as_ptr(), ptr) {
+                (*flList).dwNumFiles = i;
+                return (ERROR_FILENAME_EXCED_RANGE) as i32;
+            }
             (*flList).feFiles.offset(i as isize).write_bytes(0, 1);
             (*(*flList).feFiles.offset(i as isize)).bFromRelative = TRUE;
         } else {
+            if lstrlenW(ptr) >= MAX_PATH as i32 {
+                (*flList).dwNumFiles = i;
+                return (ERROR_FILENAME_EXCED_RANGE) as i32;
+            }
             lstrcpyW(szCurFile.as_mut_ptr(), ptr);
             (*flList).feFiles.offset(i as isize).write_bytes(0, 1);
             (*(*flList).feFiles.offset(i as isize)).bFromRelative = FALSE;
@@ -1608,8 +1707,8 @@ unsafe fn try_find_new_name(szDestPath: *const u16) -> CStringW {
     return CStringW::new();
 }
 unsafe extern "C" fn copy_dir_to_dir(op: *mut FILE_OPERATION, feFrom: *const FILE_ENTRY, szDestPath: PCWSTR) {
-    let mut szFrom: [u16; MAX_PATH as usize] = [0u16; MAX_PATH as usize];
-    let mut szTo: [u16; MAX_PATH as usize] = [0u16; MAX_PATH as usize];
+    let mut szFrom = [0u16; MAX_PATH as usize + 1];
+    let mut szTo = [0u16; MAX_PATH as usize + 1];
     let mut flFromNew: FILE_LIST = core::mem::zeroed();
     let mut flToNew: FILE_LIST = core::mem::zeroed();
 
@@ -1618,16 +1717,28 @@ unsafe extern "C" fn copy_dir_to_dir(op: *mut FILE_OPERATION, feFrom: *const FIL
         return;
     }
 
+    // An empty destination would mean the current folder to copy_files.
     if PathFileExistsW(szDestPath) != 0 {
-        PathCombineW(szTo.as_mut_ptr(), szDestPath, (*feFrom).szFilename as *const u16);
+        if !join_path(&mut szTo, szDestPath, (*feFrom).szFilename as *const u16) {
+            return refuse(op, ERROR_FILENAME_EXCED_RANGE);
+        }
     } else {
+        if *szDestPath == 0 || lstrlenW(szDestPath) >= MAX_PATH as i32 {
+            return refuse(op, ERROR_FILENAME_EXCED_RANGE);
+        }
         lstrcpyW(szTo.as_mut_ptr(), szDestPath);
+    }
+    if !join_path(&mut szFrom, (*feFrom).szFullPath as *const u16, CPP_COM_WSTR_955300DD21E1.as_ptr()) {
+        return refuse(op, ERROR_FILENAME_EXCED_RANGE);
     }
 
     if PathFileExistsW(szTo.as_ptr()) != 0 {
         if ((*(*op).req).fFlags & (FOF_RENAMEONCOLLISION) as u16) != 0 {
             let newPath: CStringW = try_find_new_name(szTo.as_ptr());
             if !newPath.IsEmpty() {
+                if newPath.GetLength() >= MAX_PATH as i32 {
+                    return refuse(op, ERROR_FILENAME_EXCED_RANGE);
+                }
                 StringCchCopyW(szTo.as_mut_ptr(), szTo.len(), newPath.as_ptr());
             }
         } else if ((*(*op).req).fFlags & (FOF_NOCONFIRMATION) as u16) == 0 {
@@ -1647,7 +1758,6 @@ unsafe extern "C" fn copy_dir_to_dir(op: *mut FILE_OPERATION, feFrom: *const FIL
 
     SHNotifyCreateDirectoryW(szTo.as_ptr(), core::ptr::null_mut());
 
-    PathCombineW(szFrom.as_mut_ptr(), (*feFrom).szFullPath as *const u16, CPP_COM_WSTR_955300DD21E1.as_ptr());
     {
         let len = lstrlenW(szFrom.as_ptr()) as usize;
         szFrom[len + 1 as usize] = 0u16;
@@ -1684,8 +1794,10 @@ unsafe extern "C" fn copy_to_dir(op: *mut FILE_OPERATION, feFrom: *const FILE_EN
     }
 
     if IsAttribFile!((*feFrom).attributes) {
-        let mut szDestPath = [0u16; MAX_PATH as usize];
-        PathCombineW(szDestPath.as_mut_ptr(), (*feTo).szFullPath, (*feFrom).szFilename);
+        let mut szDestPath = [0u16; MAX_PATH as usize + 1];
+        if !join_path(&mut szDestPath, (*feTo).szFullPath, (*feFrom).szFilename) {
+            return refuse(op, ERROR_FILENAME_EXCED_RANGE);
+        }
         copy_file_to_file(op, (*feFrom).szFullPath, szDestPath.as_ptr());
     } else if !((*(*op).req).fFlags & (FOF_FILESONLY) as u16 != 0 && (*feFrom).bFromWildcard != 0) {
         copy_dir_to_dir(op, feFrom, (*feTo).szFullPath);
@@ -1834,6 +1946,9 @@ unsafe extern "C" fn copy_files(op: *mut FILE_OPERATION, multiDest: BOOL, flFrom
             }
         }
 
+        if unsafe { (*op).dwRefused != 0 } {
+            return unsafe { (*op).dwRefused } as HRESULT;
+        }
         if unsafe { (*op).bCancelled != 0 } {
             return ERROR_CANCELLED as HRESULT;
         }
@@ -1987,11 +2102,27 @@ unsafe extern "C" fn delete_files(op: *mut FILE_OPERATION, flFrom: *const FILE_L
     ERROR_SUCCESS as HRESULT
 }
 unsafe extern "C" fn move_dir_to_dir(op: *mut FILE_OPERATION, feFrom: *const FILE_ENTRY, szDestPath: PCWSTR) {
-    let mut szFrom: [u16; MAX_PATH as usize] = [0u16; MAX_PATH as usize];
-    let mut szTo: [u16; MAX_PATH as usize] = [0u16; MAX_PATH as usize];
+    let mut szFrom = [0u16; MAX_PATH as usize + 1];
+    let mut szTo = [0u16; MAX_PATH as usize + 1];
 
     if !(*feFrom).szFilename.is_null() && IsDotDir((*feFrom).szFilename) != 0 {
         return;
+    }
+
+    if is_folder_link((*feFrom).szFullPath) {
+        // The link moves, not the files it leads to. Windows can do that to another drive as well
+        // (roadmap); MoveFile can't, and then the link stays where it is.
+        let error = SHNotifyMoveFileW(op, (*feFrom).szFullPath, szDestPath, TRUE);
+        if error != 0 {
+            refuse(op, error);
+        }
+        return;
+    }
+    if *szDestPath == 0
+        || lstrlenW(szDestPath) >= MAX_PATH as i32
+        || !join_path(&mut szFrom, (*feFrom).szFullPath, CPP_COM_WSTR_955300DD21E1.as_ptr())
+    {
+        return refuse(op, ERROR_FILENAME_EXCED_RANGE);
     }
 
     let attrib: u32 = FILE_ATTRIBUTE_DIRECTORY;
@@ -2001,7 +2132,6 @@ unsafe extern "C" fn move_dir_to_dir(op: *mut FILE_OPERATION, feFrom: *const FIL
 
     SHNotifyCreateDirectoryW(szDestPath as *mut u16, core::ptr::null_mut());
 
-    PathCombineW(szFrom.as_mut_ptr(), (*feFrom).szFullPath, CPP_COM_WSTR_955300DD21E1.as_ptr());
     *szFrom.as_mut_ptr().add(lstrlenW(szFrom.as_ptr()) as usize + 1 as usize) = 0;
 
     lstrcpyW(szTo.as_mut_ptr(), szDestPath);
@@ -2053,8 +2183,10 @@ unsafe extern "C" fn move_to_dir(op: *mut FILE_OPERATION, feFrom: *const FILE_EN
         SHNotifyCreateDirectoryW((*feTo).szFullPath, core::ptr::null_mut());
     }
 
-    let mut szDestPath: [u16; MAX_PATH as usize] = [0u16; MAX_PATH as usize];
-    PathCombineW(szDestPath.as_mut_ptr(), (*feTo).szFullPath, (*feFrom).szFilename);
+    let mut szDestPath = [0u16; MAX_PATH as usize + 1];
+    if !join_path(&mut szDestPath, (*feTo).szFullPath, (*feFrom).szFilename) {
+        return refuse(op, ERROR_FILENAME_EXCED_RANGE);
+    }
 
     if IsAttribFile!((*feFrom).attributes) {
         move_file_to_file(op, (*feFrom).szFullPath, szDestPath.as_ptr());
@@ -2149,6 +2281,9 @@ unsafe extern "C" fn move_files(
         if !(*op).progress.is_null() {
             let progress = (*op).progress;
             (*op).bCancelled |= ((*(*progress).lpVtbl).HasUserCancelled)(progress);
+        }
+        if (*op).dwRefused != 0 {
+            return (*op).dwRefused;
         }
         if (*op).bCancelled != 0 {
             return ERROR_CANCELLED;
@@ -2334,8 +2469,14 @@ pub unsafe extern "C" fn SHELL32_FileOperation(
         return ret;
     }
 
-    if (*lpFileOp).wFunc != FO_DELETE {
-        parse_file_list(&mut flTo, (*lpFileOp).pTo);
+    if (*lpFileOp).wFunc != FO_DELETE
+        && parse_file_list(&mut flTo, (*lpFileOp).pTo) == (ERROR_FILENAME_EXCED_RANGE) as i32
+    {
+        // With no destination at all, copy_files would take the current folder.
+        destroy_file_list(&mut flFrom);
+        destroy_file_list(&mut flTo);
+        CoUninitialize();
+        return (ERROR_FILENAME_EXCED_RANGE) as i32;
     }
 
     ZeroMemory(
