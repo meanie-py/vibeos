@@ -4928,6 +4928,14 @@ UNCOVERED: dict[str, str] = {
         "`!(.. != 0)`, `(.. != 0) as BOOL ^ 1`, an inverted if with an empty then-arm, a C "
         "`!!cmp`, a C twin that tests the same operand both ways, and nolint."
     ),
+    "scan_condition_sense_vs_c": (
+        "pairs each Rust function's conditions with its C twin's, so a fixture dir would only "
+        "restate its unit tests. tools/vibeos-lint/src/rules/condition_sense_vs_c.rs drives scan() "
+        "with every inversion that shipped (gdiplus, mpr, msvfw32, gdi32, fltmc, ws2_32, comctl32, "
+        "uxtheme, msi, dhcpcsvc: positives) and with the same conditions in other words, swapped "
+        "branches, a while turned into loop and break, another order or number, and nolint "
+        "(negatives)."
+    ),
     "scan_calloc_elem_type": (
         "main() walks the real tree, but the decision is scan_text(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/calloc_elem_type.rs. Its fire "
