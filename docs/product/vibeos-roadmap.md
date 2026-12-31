@@ -1772,6 +1772,43 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     passed NtDeleteKey (20261223-162402-gDIrxG).
   - **Owner:** conformance. **Next:** land `paged-pool-from-ram`. **Done when** it is on master
     and a full apitest sweep with the WoW64 stage there has no `[POOL] no room` line.
+- **Four ntdll tests end in a Rust panic of our own ntdll (OPEN, 2026-12-31).** A bad argument ends the
+  program with 0xE0525354, where Windows raises an exception the caller can catch, or carries on.
+  Same four in 20261231-140456-qH53MK and 20261231-143501-5YrXt5 (amd64):
+  - `RtlBitmapApi`: bitmap/src/ops.rs:205, index 1 of a buffer of length 1. First, since Windows is
+    clean there (246 checks).
+  - `RtlMultipleAllocateHeap`: rtl-heap/src/heap.rs:2226, the entry before a pointer that is no
+    block's address. Windows' own process ends there too, with 0xC0000374.
+  - `RtlInitializeContext` (clean on Windows, 166 checks) and `RtlMemoryStream`: `write_bytes` to a
+    null or misaligned pointer.
+  - **Owner:** none. **Next:** RtlBitmapApi, then RtlInitializeContext. **Done when** no apitest row has exit=-531475628.
+- **Thirteen apitests are clean on Windows 11 and not here (OPEN, 2026-12-31).** Until the apitests had
+  working exception handlers they died at their first deliberate fault, so nobody saw these. Passed
+  and failed checks here, amd64: kernel32 SystemFirmware 269/18; ntdll NtAllocateVirtualMemory 211/1,
+  RtlDetermineDosPathNameType 168/14, RtlGetFullPathName_UstrEx 366/3, UserModeException 360/5,
+  `_vsnprintf` 10/2, `_vsnwprintf` 9/2, sprintf 76/3; shell32 AddCommas 9/2; shlwapi IsQSForward
+  4720/47; spoolss ReallocSplStr 5/1; user32 CharFuncs 232/27, wsprintfApi 73/5.
+  Possibly one cause each: the printf family, and the two path functions.
+  - **Owner:** analyst traces them. **Done when** each row equals
+    `tools/conformance-baseline/win11-amd64/apitest.txt` or says why not.
+- **shell32 ExtractIconEx and SHParseDisplayName pass one check fewer than on 2026-12-26 (OPEN,
+  2026-12-31).** 8 instead of 9, 113 instead of 114, in four sweeps on base 0e42d8ad47f. Their rows in the amd64 table keep the old count, so a sweep stays red until this is
+  fixed. ExtractIconEx finds 18 icons in explorer.exe where 28 are expected.
+  - **Owner:** analyst. **Done when** both rows are back.
+- **arm64: no exception gets out of a delay-loaded import whose library or function is missing (OPEN,
+  toolchain, 2026-12-31).** The helper raises 0xC06D007E or 0xC06D007F, which the caller may catch.
+  On arm64 the program ends instead: lld writes the thunk that calls the helper
+  (`TailMergeChunkARM64`, lld/COFF/DLL.cpp) without unwind data, so the unwinder can't get past it.
+  amd64 is fine. Seen as `delayimp_globalhook_apitest` and `delayimp_runtimehook_apitest` ending with
+  0xC06D007F (20261231-162201-8Namoe).
+  - **A newer LLVM doesn't help:** ours is 19.1.7; 20.1.0, 21.1.0, 22.1.0, 23.1.0 and main (read on
+    2026-12-31) still return no unwind data there for arm64, under a FIXME.
+  - **Who uses it:** 81 of our arm64 programs and libraries in the live CD's list delay-load
+    something, among them shell32 (14 libraries), shlwapi, msi, rpcrt4, ole32, user32, setupapi,
+    explorer and cmd. It matters only when a load fails; a call that finds its function is
+    unaffected.
+  - **Owner:** none. **Plan:** give the thunk a .pdata entry, in lld (and upstream) or in a step of
+    ours after the link. **Done when** both tests pass on arm64.
 - **Setup files still install two drivers that are gone: parport and fdc (OPEN, small, 2026-12-23).**
   `dc52225e248` removed `parport.sys` and `fdc.sys`, but `media/inf/ports.inf` and `media/inf/fdc.inf`
   still add their services, so PnP tries to load them for ACPI\PNP0400 and ACPI\PNP0700 and says
