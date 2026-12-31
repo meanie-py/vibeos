@@ -2738,28 +2738,7 @@ pub unsafe extern "system" fn co_IntProcessHardwareMessage(
     TRUE as BOOL
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn filter_contains_hw_range(first: UINT, mut last: UINT) -> INT {
-    if last == 0 {
-        last = last.wrapping_sub(1);
-    }
-    if last < WM_NCMOUSEFIRST {
-        return 0;
-    }
-    if first > WM_NCMOUSELAST && last < WM_INPUT {
-        return 0;
-    }
-    if first > WM_KEYLAST && last < WM_MOUSEFIRST {
-        return 0;
-    }
-    if first > WM_MOUSELAST {
-        return 0;
-    }
-    1
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn filter_contains_hw_range(first: UINT, mut last: UINT) -> INT {
+fn filter_contains_hw_range(first: UINT, mut last: UINT) -> INT {
     if last == 0 {
         last = last.wrapping_sub(1);
     }

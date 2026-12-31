@@ -860,14 +860,14 @@ unsafe fn LDEVOBJ_bGetClosestMode(
 }
 
 // Plain cdecl in C (no NTAPI/APIENTRY) — `extern "C"` on all arches.
-/// The mode that has every value `requested` names, or null. Among several, the one nearest to
+/// The one of `modes` that has every value `requested` names. Among several, the one nearest to
 /// `search`, which holds the requested values and, for the rest, the ones in use now.
 /// DIVERGES from the C, which settled for the closest mode and called that a success.
-unsafe fn find_requested_mode(
-    pGraphicsDevice: PGRAPHICS_DEVICE,
+fn find_requested_mode<'a>(
+    modes: impl Iterator<Item = &'a DEVMODEW> + Clone,
     requested: &DEVMODEW,
     search: &DEVMODEW,
-) -> PDEVMODEW {
+) -> Option<&'a DEVMODEW> {
     let named = |field: u32, value: u32| requested.dmFields & field != 0 && value != 0;
     let bits = named(DM_BITSPERPEL, requested.dmBitsPerPel);
     let width = named(DM_PELSWIDTH, requested.dmPelsWidth);
@@ -876,25 +876,21 @@ unsafe fn find_requested_mode(
     let rate = named(DM_DISPLAYFREQUENCY, requested.dmDisplayFrequency)
         && requested.dmDisplayFrequency != 1;
 
-    let count = (*pGraphicsDevice).cDevModes as usize;
-    let modes = || (0..count).map(|i| unsafe { (*(*pGraphicsDevice).pDevModeList.add(i)).pdm });
     // As on Windows 11, a display without a 24-bit mode takes its 32-bit one for it.
-    let has_24 = modes().any(|mode| unsafe { (*mode).dmBitsPerPel == 24 });
+    let has_24 = modes.clone().any(|mode| mode.dmBitsPerPel == 24);
     let search_bits = match search.dmBitsPerPel {
         24 if !has_24 => 32,
         other => other,
     };
 
-    modes()
-        .filter(|&mode| {
-            let mode = unsafe { &*mode };
+    modes
+        .filter(|mode| {
             (!bits || mode.dmBitsPerPel == search_bits)
                 && (!width || mode.dmPelsWidth == search.dmPelsWidth)
                 && (!height || mode.dmPelsHeight == search.dmPelsHeight)
                 && (!rate || mode.dmDisplayFrequency == search.dmDisplayFrequency)
         })
-        .min_by_key(|&mode| {
-            let mode = unsafe { &*mode };
+        .min_by_key(|mode| {
             (
                 mode.dmPelsWidth.abs_diff(search.dmPelsWidth),
                 mode.dmPelsHeight.abs_diff(search.dmPelsHeight),
@@ -902,7 +898,6 @@ unsafe fn find_requested_mode(
                 mode.dmDisplayFrequency.abs_diff(search.dmDisplayFrequency),
             )
         })
-        .unwrap_or(core::ptr::null_mut())
 }
 
 #[no_mangle]
@@ -984,7 +979,11 @@ pub unsafe extern "C" fn LDEVOBJ_bProbeAndCaptureDevmode(
             core::ptr::addr_of_mut!(pdmSelected),
         );
     } else {
-        pdmSelected = find_requested_mode(pGraphicsDevice, &*RequestedMode, &dmSearch);
+        let list = (*pGraphicsDevice).pDevModeList;
+        let modes = (0..(*pGraphicsDevice).cDevModes as usize).map(|i| &*(*list.add(i)).pdm);
+        if let Some(mode) = find_requested_mode(modes, &*RequestedMode, &dmSearch) {
+            pdmSelected = core::ptr::from_ref(mode).cast_mut();
+        }
     }
 
     if pdmSelected.is_null() {

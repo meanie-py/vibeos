@@ -11,8 +11,9 @@ pub struct ShellUIHelper {
     pub ref_: LONG,
 }
 pub type PShellUIHelper = *mut ShellUIHelper;
-unsafe extern "C" fn impl_from_IShellUIHelper2(iface: *mut IShellUIHelper2) -> *mut ShellUIHelper {
-    return CONTAINING_RECORD!(iface, ShellUIHelper, IShellUIHelper2_iface);
+fn impl_from_IShellUIHelper2(iface: *mut IShellUIHelper2) -> *mut ShellUIHelper {
+    const { core::assert!(core::mem::offset_of!(ShellUIHelper, IShellUIHelper2_iface) == 0) };
+    iface.cast()
 }
 
 unsafe extern "system" fn ShellUIHelper2_QueryInterface(iface: *mut IShellUIHelper2, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
