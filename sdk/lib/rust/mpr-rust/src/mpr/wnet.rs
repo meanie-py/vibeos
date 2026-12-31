@@ -2297,7 +2297,7 @@ pub unsafe extern "system" fn WNetGetResourceInformationA(
     TRACE!("(%p, %p, %p, %p)\n", lpNetResource, lpBuffer, cbBuffer, lplpSystem);
     let mut ret: DWORD;
 
-    if !providerTable.is_null() && (*providerTable).numProviders != 0 as DWORD {
+    if providerTable.is_null() || (*providerTable).numProviders == 0 as DWORD {
         ret = WN_NO_NETWORK as DWORD;
     } else if !lpNetResource.is_null() {
         let mut lpNetResourceW: LPNETRESOURCEW = core::ptr::null_mut();
@@ -2334,12 +2334,13 @@ pub unsafe extern "system" fn WNetGetResourceInformationA(
                 }
                 if ret == WN_SUCCESS as DWORD {
                     ret = _thunkNetResourceArrayWToA(lpBufferW as *const NETRESOURCEW, &mut count, lpBuffer, cbBuffer as *const DWORD);
-                    HeapFree(GetProcessHeap(), 0 as DWORD, lpNetResourceW as PVOID);
-                    lpNetResourceW = lpBufferW as LPNETRESOURCEW;
+                    // The C puts the answer into lpNetResourceW as well, and later frees it
+                    // under both names, and lpSystemW, which points into it.
+                    let answer = lpBufferW as LPNETRESOURCEW;
                     size = core::mem::size_of::<NETRESOURCEA>() as DWORD;
-                    size = size.wrapping_add(WideCharToMultiByte(CP_ACP as UINT, 0 as DWORD, (*lpNetResourceW).lpRemoteName as LPCWSTR,
+                    size = size.wrapping_add(WideCharToMultiByte(CP_ACP as UINT, 0 as DWORD, (*answer).lpRemoteName as LPCWSTR,
                             -(1 as ::core::ffi::c_int), core::ptr::null_mut(), 0 as ::core::ffi::c_int, core::ptr::null(), core::ptr::null_mut()) as DWORD);
-                    size = size.wrapping_add(WideCharToMultiByte(CP_ACP as UINT, 0 as DWORD, (*lpNetResourceW).lpProvider as LPCWSTR,
+                    size = size.wrapping_add(WideCharToMultiByte(CP_ACP as UINT, 0 as DWORD, (*answer).lpProvider as LPCWSTR,
                             -(1 as ::core::ffi::c_int), core::ptr::null_mut(), 0 as ::core::ffi::c_int, core::ptr::null(), core::ptr::null_mut()) as DWORD);
 
                     len = WideCharToMultiByte(CP_ACP as UINT, 0 as DWORD, lpSystemW as LPCWSTR,
@@ -2361,7 +2362,6 @@ pub unsafe extern "system" fn WNetGetResourceInformationA(
             } else {
                 ret = WN_OUT_OF_MEMORY as DWORD;
             }
-            HeapFree(GetProcessHeap(), 0 as DWORD, lpSystemW as PVOID);
         }
         HeapFree(GetProcessHeap(), 0 as DWORD, lpNetResourceW as PVOID);
     } else {
