@@ -1,6 +1,8 @@
 /* modrun probe: which address getsockname and getpeername give in each state of a socket.
- * `raw` sends afd's own requests with a buffer that isn't the caller's to write. */
+ * `raw` sends afd's own requests with a buffer that isn't the caller's to write.
+ * `connectex` connects with data to send, from good and from unreadable memory. */
 #include <winsock2.h>
+#include <mswsock.h>
 #include <windows.h>
 #include <winternl.h>
 #include <stdio.h>
@@ -102,6 +104,72 @@ static void raw(void)
         printf(" %08lx\n", control((HANDLE)c, event, NULL, NULL, &iosb, requests[i].code, NULL, 0, system, 64));
         CloseHandle(event);
     }
+    {
+        /* The address handle, the connection handle, or both */
+        void *targets[] = { readonly, gone, system };
+        IO_STATUS_BLOCK iosb;
+        HANDLE event = CreateEventW(NULL, FALSE, FALSE, NULL);
+        ULONG flags;
+        for (flags = 1; flags <= 3; flags++) {
+            printf("tdi handles %lu:", flags);
+            for (i = 0; i < 3; i++)
+                printf(" %08lx", control((HANDLE)c, event, NULL, NULL, &iosb, AFD(13), &flags, sizeof(flags), targets[i], 64));
+            printf("\n");
+        }
+        CloseHandle(event);
+    }
+}
+
+static void connectex(void)
+{
+    static char hello[] = "hello";
+    void *gone = VirtualAlloc(NULL, 4096, MEM_RESERVE, PAGE_NOACCESS);
+    struct { const char *name; void *data; DWORD length; } tries[] = {
+        { "no data", NULL, 0 }, { "good data", hello, 5 }, { "unreadable data", gone, 5 },
+        { "system's data", (void *)(~(ULONG_PTR)0 << (sizeof(void *) == 8 ? 40 : 28)), 5 },
+    };
+    GUID guid = WSAID_CONNECTEX;
+    struct sockaddr_in a = loopback(21074), any = { AF_INET };
+    SOCKET s = socket(AF_INET, SOCK_STREAM, 0);
+    LPFN_CONNECTEX connect_ex = NULL;
+    DWORD got = 0;
+    int i;
+
+    bind(s, (struct sockaddr *)&a, sizeof(a));
+    listen(s, 5);
+    WSAIoctl(s, SIO_GET_EXTENSION_FUNCTION_POINTER, &guid, sizeof(guid), &connect_ex, sizeof(connect_ex), &got, NULL, NULL);
+    if (!connect_ex) {
+        printf("no ConnectEx\n");
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        SOCKET c = socket(AF_INET, SOCK_STREAM, 0), d;
+        OVERLAPPED o = { 0 };
+        DWORD sent = 0, wait = 3000;
+        char data[16];
+        int n;
+
+        o.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+        bind(c, (struct sockaddr *)&any, sizeof(any));
+        if (!connect_ex(c, (struct sockaddr *)&a, sizeof(a), tries[i].data, tries[i].length, NULL, &o)
+            && WSAGetLastError() != ERROR_IO_PENDING) {
+            printf("%s: error %d", tries[i].name, WSAGetLastError());
+            /* The socket is still good for a connection */
+            printf(", then connect %d\n", connect(c, (struct sockaddr *)&a, sizeof(a)));
+        } else if (WaitForSingleObject(o.hEvent, 5000)) {
+            printf("%s: no answer\n", tries[i].name);
+        } else {
+            n = GetOverlappedResult((HANDLE)c, &o, &sent, FALSE);
+            printf("%s: %d, sent %lu\n", tries[i].name, n, sent);
+        }
+        d = accept(s, NULL, NULL);
+        setsockopt(d, SOL_SOCKET, SO_RCVTIMEO, (char *)&wait, sizeof(wait));
+        closesocket(c);
+        n = recv(d, data, sizeof(data), 0);
+        printf("  received %d%s%.*s\n", n, n > 0 ? " " : "", n > 0 ? n : 0, data);
+        closesocket(d);
+        CloseHandle(o.hEvent);
+    }
 }
 
 int main(int argc, char **argv)
@@ -110,7 +178,9 @@ int main(int argc, char **argv)
 
     setvbuf(stdout, NULL, _IONBF, 0);
     WSAStartup(MAKEWORD(2, 2), &data);
-    if (argc > 1)
+    if (argc > 1 && !strcmp(argv[1], "connectex"))
+        connectex();
+    else if (argc > 1)
         raw();
     else
         states();

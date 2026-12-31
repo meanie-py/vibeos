@@ -1,5 +1,5 @@
-# No oracle: the lines of `states` are Windows 11's (build 26300), the same in 64 and 32 bits.
-# Which address a socket gives in each state.
+# No oracle: the lines are Windows 11's (build 26300), the same in 64 and 32 bits.
+# Which address a socket gives in each state, and connecting with data to send.
 module: sockname32
 variants:
   rust: '%SystemRoot%\bin\modrun\sockname32.exe'
@@ -20,4 +20,17 @@ cases:
       - 'tcp accepted peer: 127.0.0.1 some (16 bytes)'
       - 'udp unbound: error 10022'
       - 'udp bound: 127.0.0.1 21072 (16 bytes)'
+      - 'probe done'
+  - id: connectex
+    args: connectex
+    arches: [amd64]
+    expect:
+      - 'no data: 1, sent 0'
+      - '  received 0'
+      - 'good data: 1, sent 5'
+      - '  received 5 hello'
+      - 'unreadable data: error 10014, then connect 0'
+      - '  received 0'
+      - "system's data: error 10014, then connect 0"
+      - '  received 0'
       - 'probe done'

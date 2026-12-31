@@ -49,7 +49,12 @@ pub unsafe extern "system" fn AfdGetContext(
 
     AFD_DbgPrint!(MID_TRACE, b"Returning %x\n\0".as_ptr() as PCHAR, Status);
 
-    return UnlockAndMaybeComplete(FCB, Status, Irp, ContextSize);
+    UnlockAndMaybeComplete(
+        FCB,
+        Status,
+        Irp,
+        if NT_SUCCESS(Status) { ContextSize } else { 0 },
+    )
 }
 
 #[no_mangle]
@@ -79,7 +84,12 @@ pub unsafe extern "system" fn AfdGetContextSize(
         core::mem::size_of::<ULONG>(),
     );
 
-    UnlockAndMaybeComplete(FCB, Status, Irp, core::mem::size_of::<ULONG>() as u32)
+    let Copied = if NT_SUCCESS(Status) {
+        core::mem::size_of::<ULONG>() as u32
+    } else {
+        0
+    };
+    UnlockAndMaybeComplete(FCB, Status, Irp, Copied)
 }
 
 #[no_mangle]

@@ -1,4 +1,4 @@
-# No oracle: the lines of `states` are Windows 11's (build 26300), the same in 64 and 32 bits.
+# No oracle: the lines of `states` and `connectex` are Windows 11's (build 26300), the same in 64 and 32 bits.
 # `raw` is about our own afd: each request gets a read-only page, an address without memory and
 # an address of the system's, and has to refuse all three.
 module: sockname
@@ -28,4 +28,19 @@ cases:
       - 'peer name: c0000005 c0000005 c0000005'
       - 'context size: c0000005 c0000005 c0000005'
       - 'context: c0000005 c0000005 c0000005'
+      - 'tdi handles 1: c0000005 c0000005 c0000005'
+      - 'tdi handles 2: c0000005 c0000005 c0000005'
+      - 'tdi handles 3: c0000005 c0000005 c0000005'
+      - 'probe done'
+  - id: connectex
+    args: connectex
+    expect:
+      - 'no data: 1, sent 0'
+      - '  received 0'
+      - 'good data: 1, sent 5'
+      - '  received 5 hello'
+      - 'unreadable data: error 10014, then connect 0'
+      - '  received 0'
+      - "system's data: error 10014, then connect 0"
+      - '  received 0'
       - 'probe done'
