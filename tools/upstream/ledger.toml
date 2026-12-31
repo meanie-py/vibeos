@@ -544,8 +544,9 @@ stream = "reactos"
 change = "8e6e18b41e47cfb33f61b7fe6e1d5349f4bac902"
 date = "2026-12-21"
 subject = "It's the end of the year and also winter time, don't you think? ;)"
-status = "pending"
-why = "the Christmas boot logo: the user decides"
+status = "ported"
+commit = "2d21ac55b07a50307f6d0b6096d3b6b8c016abc1"
+why = "our own logo with a hat, from a table of holidays with a switch"
 
 [[change]]
 stream = "reactos"

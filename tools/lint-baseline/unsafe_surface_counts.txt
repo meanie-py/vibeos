@@ -459,7 +459,7 @@ notepad-rust 94
 npfs-rust 128
 nslookup-rust 56
 nt-rust 3
-ntdll-rust 368
+ntdll-rust 361
 ntdll-sys 20
 ntdsapi-rust 10
 ntkrnl-sys 832
@@ -475,7 +475,7 @@ ntprintf 21
 ntprintf_w 14
 null-rust 5
 nvme-rust 91
-ob-rust 216
+ob-rust 220
 objsel-rust 20
 odbc32-rust 129
 odbccp32-rust 68

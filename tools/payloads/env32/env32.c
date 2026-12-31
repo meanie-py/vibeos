@@ -94,11 +94,8 @@ static void run(int bits, const char *text)
     DWORD code = 1000;
     sprintf(line, "\"%s\\env%d.exe\" child \"%s\"", dir, bits, text);
     if (!CreateProcessA(0, line, 0, 0, FALSE, 0, 0, 0, &si, &pi)) {
-        /* Works on Windows. Here no 32-bit program can start a 64-bit one yet
-         * (docs/product/vibeos-roadmap.md); the lines are compared as soon as one can. */
-        int todo = BITS == 32 && bits == 64;
-        failed += !todo;
-        sprintf(out, "[ENV32] %s %d starts %s: error %lu\n", todo ? "TODO" : "FAIL", BITS, line, GetLastError()); print(out);
+        failed++;
+        sprintf(out, "[ENV32] FAIL %d starts %s: error %lu\n", BITS, line, GetLastError()); print(out);
         return;
     }
     if (WaitForSingleObject(pi.hProcess, 60000) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);

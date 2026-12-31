@@ -21,11 +21,12 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 
 
-def _fake_build(tmp_path: Path, names: list[str]) -> Path:
+def _fake_build(tmp_path: Path, names: list[str], tests: bytes = b"") -> Path:
+    """Test programs that hold only `tests`, their NUL-ended test names."""
     d = tmp_path / "build-amd64" / "modules" / "rostests" / "apitests"
     d.mkdir(parents=True)
     for n in names:
-        (d / n).write_bytes(b"MZ")
+        (d / n).write_bytes(b"MZ" + tests)
     return tmp_path / "build-amd64"
 
 
@@ -204,7 +205,7 @@ def test_only_suite_colon_subtest_emits_the_two_field_line(tmp_path) -> None:
     """`--only user32_apitest.exe:UserHandleGrantAccess` runs that one subtest: the sweep
     reads `<suite> <subtest>` as a single-subtest request, so a test behind an earlier
     stalling subtest can be reached at all."""
-    build = _fake_build(tmp_path, ["a_apitest.exe", "b_apitest.exe"])
+    build = _fake_build(tmp_path, ["a_apitest.exe", "b_apitest.exe"], b"Grant\0")
     rc = _run(tmp_path, build, "", ["--only", "b_apitest.exe:Grant"])
     assert rc == 0
     body = [
@@ -218,6 +219,13 @@ def test_only_suite_colon_subtest_emits_the_two_field_line(tmp_path) -> None:
 def test_only_colon_subtest_still_rejects_a_suite_the_build_lacks(tmp_path) -> None:
     build = _fake_build(tmp_path, ["a_apitest.exe"])
     assert _run(tmp_path, build, "", ["--only", "typo_apitest.exe:Grant"]) == 1
+
+
+def test_only_colon_subtest_rejects_a_test_the_program_lacks(tmp_path, capsys) -> None:
+    build = _fake_build(tmp_path, ["b_apitest.exe"], b"Grant\0")
+    assert _run(tmp_path, build, "", ["--only", "b_apitest.exe:Gran"]) == 1
+    assert "b_apitest.exe has no test Gran on amd64" in capsys.readouterr().err
+    assert not (tmp_path / "gen" / "apitest-suites-amd64.txt").exists()
 
 
 def _fixture(root):
