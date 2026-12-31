@@ -1967,6 +1967,57 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** conformance. **Next:** change the branch to that rule and land it, after four clean boots at 1 GB with
     two processors. **Done when** it is on master
     and a full apitest sweep with the WoW64 stage there has no `[POOL] no room` line.
+- **Four ntdll tests end in a Rust panic of our own ntdll (OPEN, 2026-12-31).** A bad argument ends the
+  program with 0xE0525354, where Windows raises an exception the caller can catch, or carries on.
+  Same four in 20261231-140456-qH53MK and 20261231-143501-5YrXt5 (amd64):
+  - `RtlBitmapApi`: bitmap/src/ops.rs:205, index 1 of a buffer of length 1. First, since Windows is
+    clean there (246 checks).
+  - `RtlMultipleAllocateHeap`: rtl-heap/src/heap.rs:2226, the entry before a pointer that is no
+    block's address. Windows' own process ends there too, with 0xC0000374.
+  - `RtlInitializeContext` (clean on Windows, 166 checks) and `RtlMemoryStream`: `write_bytes` to a
+    null or misaligned pointer.
+  - **Owner:** none. **Next:** RtlBitmapApi, then RtlInitializeContext. **Done when** no apitest row has exit=-531475628.
+- **Thirteen apitests are clean on Windows 11 and not here (OPEN, traced 2026-12-31).** Until the
+  apitests had working exception handlers they died at their first deliberate fault, so nobody saw
+  these. Passed and failed checks here, amd64:
+  - kernel32 SystemFirmware 269/18, ntdll RtlDetermineDosPathNameType 168/14: owner lint-rs.
+  - ntdll sprintf 76/3, `_vsnprintf` 10/2, `_vsnwprintf` 9/2: a NULL format, or a NULL buffer with a
+    size, must return -1. Owner lint-rs.
+  - user32 CharFuncs 232/27: CharNextW and CharPrevW stop between a letter and its combining marks.
+  - shlwapi IsQSForward 4720/47: the error code of Windows 2003 (OLECMDERR_E_NOTSUPPORTED instead of
+    OLECMDERR_E_UNKNOWNGROUP).
+  - shell32 AddCommas 9/2: 0 becomes an empty string; AddCommasW must ask for the leading zero.
+  - ntdll NtAllocateVirtualMemory 211/1: one check, line 624.
+  - No fix planned: spoolss ReallocSplStr 5/1, user32 wsprintfApi 73/5, ntdll
+    RtlGetFullPathName_UstrEx 366/3 and UserModeException 360/5. The reasons stand in the head of
+    `tools/conformance-baseline/amd64/apitest.txt`.
+  - **Owner:** lint-rs for the first two lines, upstream-sync for CharFuncs, IsQSForward and
+    AddCommas. **Next:** the ntdll and kernel32 rows.
+    **Done when** each row equals `tools/conformance-baseline/win11-amd64/apitest.txt` or has its
+    reason there.
+- **shell32 ExtractIconEx and SHParseDisplayName pass one check fewer than on 2026-12-26 (OPEN,
+  2026-12-31).** 8 instead of 9, 113 instead of 114, in four sweeps on base 0e42d8ad47f. Their rows
+  in the amd64 table keep the old count, so a sweep stays red. Neither is a fault in shell32:
+  - ExtractIconEx: ROS.ico's 256x256 picture finds no room in the 32 MB paged pool. Its other two
+    failures (explorer.exe has 18 icons, the test wants 28) are Windows 11's as well.
+  - SHParseDisplayName: `shell:programfiles` is found now, most likely since 4571d6d9c4d. The test
+    wants it refused, as Windows has done here since Vista.
+  - **Owner:** conformance for the first (`paged-pool-from-ram`), upstream-sync for the second.
+    **Done when** both rows are back.
+- **arm64: no exception gets out of a delay-loaded import whose library or function is missing (OPEN,
+  toolchain, 2026-12-31).** The helper raises 0xC06D007E or 0xC06D007F, which the caller may catch.
+  On arm64 the program ends instead: lld writes the thunk that calls the helper
+  (`TailMergeChunkARM64`, lld/COFF/DLL.cpp) without unwind data, so the unwinder can't get past it.
+  amd64 is fine. Seen as `delayimp_globalhook_apitest` and `delayimp_runtimehook_apitest` ending with
+  0xC06D007F (20261231-162201-8Namoe).
+  - **A newer LLVM doesn't help:** ours is 19.1.7; 20.1.0, 21.1.0, 22.1.0, 23.1.0 and main (read on
+    2026-12-31) still return no unwind data there for arm64, under a FIXME.
+  - **Who uses it:** 81 of our arm64 programs and libraries in the live CD's list delay-load
+    something, among them shell32 (14 libraries), shlwapi, msi, rpcrt4, ole32, user32, setupapi,
+    explorer and cmd. It matters only when a load fails; a call that finds its function is
+    unaffected.
+  - **Owner:** none. **Plan:** give the thunk a .pdata entry, in lld (and upstream) or in a step of
+    ours after the link. **Done when** both tests pass on arm64.
 - **arm64: nonpaged pool is limited to 128 MB whatever the RAM (OPEN, 2026-12-31, from reading).** The limit is a
   constant in `ntoskrnl-rust`'s arm64 memory start-up; amd64 allows about 40 % of the RAM. **Owner:** conformance, after the paged pool.
   **Plan:** this entry. **Next:** use amd64's formula. **Done when:** an arm64 guest with 4 GB has more than 128 MB,
