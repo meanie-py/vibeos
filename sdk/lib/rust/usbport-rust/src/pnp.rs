@@ -1044,6 +1044,9 @@ pub unsafe extern "system" fn USBPORT_StartDevice(
         ntkrnl_sys::ddk::KeCancelTimer(
             core::ptr::addr_of_mut!((*FdoExtension).SubmitRetryTimer) as _
         );
+        ntkrnl_sys::ddk::KeCancelTimer(
+            core::ptr::addr_of_mut!((*FdoExtension).TimerSoftInterrupt) as _
+        );
         USBPORT_MiniportInterrupts(FdoDevice, 0);
         (*FdoExtension).MiniPortFlags &= !USBPORT_MPFLAG_INTERRUPTS_ENABLED;
         IoDisconnectInterrupt((*FdoExtension).InterruptObject);

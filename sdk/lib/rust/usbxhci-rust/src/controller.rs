@@ -753,7 +753,14 @@ pub unsafe extern "system" fn XHCI_Get32BitFrameNumber(xhciExtension: PVOID) -> 
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_InterruptNextSOF(_xhciExtension: PVOID) {}
+pub unsafe extern "system" fn XHCI_InterruptNextSOF(xhciExtension: PVOID) {
+    // xHCI has no interrupt at the start of a frame. usbport's soft interrupt comes a tick later,
+    // and usbport asks again if the frame has not changed by then (as usbehci does it).
+    let p = &*core::ptr::addr_of!(crate::RegPacket);
+    if let Some(f) = p.UsbPortInvalidateController {
+        f(xhciExtension, USBPORT_INVALIDATE_CONTROLLER_SOFT_INTERRUPT);
+    }
+}
 
 #[no_mangle]
 pub unsafe extern "system" fn XHCI_FlushInterrupts(_xhciExtension: PVOID) {}
