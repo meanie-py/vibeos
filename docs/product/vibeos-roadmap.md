@@ -1207,6 +1207,37 @@ A row goes once its fix has landed. **Plan:** this section.
 
   Together large. **Done when:** each point is fixed or has an entry of its own; the choice of a network and WPA3 matter most to users.
 
+### Saving in our own programs: an error can cost the old file
+
+Read on 2026-12-31 in the Rust and the C, which do the same; not measured. Notepad, WordPad and regedit write straight over
+the existing file. If the disk fills up or a stick is pulled halfway, the old file is gone and the new one is incomplete, and only
+Notepad always says so. Paint and gdiplus come first and are not listed here.
+
+**Plan:** this section. **Owner:** smp-bringup, with one function that all these programs and Paint share. **The way to do it:** write to a temporary file in the same folder, check every write and
+the close, carry over the old file's permissions and attributes, then `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING` only. If a step fails,
+the old file is still there: delete the temporary file and tell the user. Don't use `ReplaceFileW` until it is fixed (CRT): ours
+empties the old file before it opens the new one. If the folder takes no new file, ask before writing over the old one.
+
+| Program | What goes wrong | Size |
+|---|---|---|
+| **WordPad** | An error after the first 4 KB leaves a cut-off file, marked as saved, without a message. An earlier error has no message either | ~5 lines for the message |
+| **WordPad** | After a read error on opening, the partial text looks complete, and saving makes that permanent | ~8 lines |
+| **WordPad** | Opening a recent file from the File menu discards unsaved changes without asking; so does logging off | 1-2 and ~5 lines |
+| **WordPad, rich edit** | UTF-8 text with a byte order mark, longer than about 12 KB, can lose a piece of 4 KB on opening (`copy` in riched20's `editor.rs` is never reset) | 1 line |
+| **WordPad, rich edit** | Saving RTF probably stops at a bitmap picture and reports success | ~10 lines |
+| **Notepad** | A failed save leaves only the start of the new text. It is reported, and the text stays open | 30-40 lines for the temporary file |
+| **Notepad** | After a failed Save As of an unchanged text, closing asks nothing | 1 line |
+| **Notepad (ANSI), WordPad (text files)** | Characters that the code page lacks become "?" without a warning | 15-20 lines |
+| **regedit, .reg and text export** | A full disk is reported as success; keys that can't be opened are left out without a word | ~20 lines |
+| **regedit, hive export** | The old file is deleted before the new one exists. The kernel ignores the result of `HvWriteHive`, so a full disk is reported as success | ~10 and ~3 lines |
+| **regedit, import** | A cut-off or unreadable .reg file is reported as successfully imported | 15-25 lines |
+
+The one-line fixes and the missing messages can go first, without the temporary file.
+
+**Done when:** on a small volume that is nearly full, saving over an existing file with each program ends with a message and the old
+file unchanged; WordPad asks before it discards changes; importing a .reg file that ends in the middle of a value says so; and
+`riched20` tests cover a write that fails on its second call and a UTF-8 text of more than 12 KB.
+
 ### What the shell can't do yet: reading of 2026-12-31
 
 From the apitest rows of shell32, browseui and atl that are clean on Windows 11 and not here. Read in the code, not
