@@ -265,7 +265,7 @@ pub unsafe extern "system" fn LdrFindResource_U(
     resource_try(|| {
         let status = find_entry(BaseAddress, ResourceInfo, Level, &mut *res_p, 0);
         if NT_SUCCESS(status) {
-            core::ptr::write_volatile(ResourceDataEntry, *res_p as PIMAGE_RESOURCE_DATA_ENTRY);
+            crate::store(ResourceDataEntry, *res_p as PIMAGE_RESOURCE_DATA_ENTRY);
         }
         status
     })
@@ -294,7 +294,7 @@ pub unsafe extern "system" fn LdrFindResourceDirectory_U(
     resource_try(|| {
         let status = find_entry(BaseAddress, info, level, &mut *res_p, 1);
         if NT_SUCCESS(status) {
-            core::ptr::write_volatile(addr, *res_p as PIMAGE_RESOURCE_DIRECTORY);
+            crate::store(addr, *res_p as PIMAGE_RESOURCE_DIRECTORY);
         }
         status
     })
@@ -355,7 +355,7 @@ pub unsafe extern "system" fn LdrEnumResources(
 
     let MaxResourceCount: u32 = if !Resources.is_null() { *ResourceCount } else { 0 };
 
-    core::ptr::write_volatile(ResourceCount, 0);
+    crate::store(ResourceCount, 0);
 
     let mut Size: u32 = 0;
     let ResourceData = RtlImageDirectoryEntryToData(
@@ -499,6 +499,6 @@ pub unsafe extern "system" fn LdrEnumResources(
         TypeEntry = TypeEntry.add(1);
     }
 
-    core::ptr::write_volatile(ResourceCount, Count);
+    crate::store(ResourceCount, Count);
     Status
 }

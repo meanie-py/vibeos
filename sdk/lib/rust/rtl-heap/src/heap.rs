@@ -23,6 +23,15 @@ use ntkrnl_sys::macros::NtCurrentProcess;
 extern "C" {
     // heap.h global, defined in rtl-heappage (heappage.rs, #[no_mangle]). i386: `_RtlpPageHeapEnabled`.
     static RtlpPageHeapEnabled: BOOLEAN;
+    fn DbgPrint(Format: *const core::ffi::c_char, ...) -> ULONG;
+}
+
+/// The flags of the block a caller named, before it is known to be one. A bad address faults on
+/// the byte itself, where the caller's own handler can take it, as in the C; a read through
+/// `*Entry` would make rustc check the pointer first and panic.
+#[inline(always)]
+unsafe fn entry_flags(Entry: PHEAP_ENTRY) -> UCHAR {
+    *(Entry as *const UCHAR).wrapping_add(core::mem::offset_of!(HEAP_ENTRY, Flags))
 }
 
 // RtlpHeapIsSpecial is FORCEINLINE in heap.h (no exported symbol) — translate.
@@ -2223,18 +2232,22 @@ pub unsafe extern "system" fn RtlFreeHeap(
     }
 
     /* Get pointer to the heap entry */
-    HeapEntry = (Ptr as PHEAP_ENTRY).offset(-1);
+    HeapEntry = (Ptr as PHEAP_ENTRY).wrapping_sub(1);
 
     /* Protect with SEH in case the pointer is not valid: a wild pointer is
      * STATUS_INVALID_PARAMETER, not an access violation in the caller. */
     let entry = HeapEntry;
     let valid = ntkrnl_sys::seh::try_except_all(|| {
-        ((*entry).Flags & HEAP_ENTRY_BUSY as UCHAR) != 0
+        (entry_flags(entry) & HEAP_ENTRY_BUSY as UCHAR) != 0
             && ((Ptr as ULONG_PTR) & 0x7) == 0
             && (*entry).SegmentOffset < HEAP_SEGMENTS as UCHAR
     });
     if valid != Ok(true) {
         /* This is an invalid block */
+        DbgPrint(
+            concat!("(", file!(), ":", line!(), ") HEAP: Trying to free an invalid address %p!\n\0").as_ptr().cast(),
+            Ptr,
+        );
         RtlSetLastWin32ErrorAndNtStatusFromNtStatus(STATUS_INVALID_PARAMETER);
         return 0u8;
     }
@@ -2617,7 +2630,7 @@ pub unsafe extern "system" fn RtlReAllocateHeap(
     AllocationSize = (AllocationSize + (*Heap).AlignRound as SIZE_T) & (*Heap).AlignMask as SIZE_T;
 
     /* Add up extra stuff, if it is present anywhere */
-    if (((*(Ptr as PHEAP_ENTRY).sub(1)).Flags & HEAP_ENTRY_EXTRA_PRESENT) != 0)
+    if ((entry_flags((Ptr as PHEAP_ENTRY).wrapping_sub(1)) & HEAP_ENTRY_EXTRA_PRESENT) != 0)
         || (Flags & HEAP_EXTRA_FLAGS_MASK) != 0
         || !(*Heap).PseudoTagEntries.is_null()
     {
@@ -2632,10 +2645,10 @@ pub unsafe extern "system" fn RtlReAllocateHeap(
     }
 
     /* Get the pointer to the in-use entry */
-    InUseEntry = (Ptr as PHEAP_ENTRY).sub(1);
+    InUseEntry = (Ptr as PHEAP_ENTRY).wrapping_sub(1);
 
     /* If that entry is not really in-use, we have a problem */
-    if ((*InUseEntry).Flags & HEAP_ENTRY_BUSY) == 0 {
+    if (entry_flags(InUseEntry) & HEAP_ENTRY_BUSY) == 0 {
         RtlSetLastWin32ErrorAndNtStatusFromNtStatus(STATUS_INVALID_PARAMETER);
 
         if HeapLocked != 0 {
@@ -2956,10 +2969,10 @@ pub unsafe extern "system" fn RtlSizeHeap(
     }
 
     /* Get the heap entry pointer */
-    HeapEntry = (Ptr as PHEAP_ENTRY).offset(-1);
+    HeapEntry = (Ptr as PHEAP_ENTRY).wrapping_sub(1);
 
     /* Return -1 if that entry is free */
-    if (*HeapEntry).Flags & HEAP_ENTRY_BUSY == 0 {
+    if entry_flags(HeapEntry) & HEAP_ENTRY_BUSY == 0 {
         RtlSetLastWin32ErrorAndNtStatusFromNtStatus(STATUS_INVALID_PARAMETER);
         return -1i64 as SIZE_T;
     }
@@ -3034,7 +3047,8 @@ pub unsafe extern "system" fn RtlpValidateHeapEntry(
         }
 
         BigAllocation = (*HeapEntry).Flags & HEAP_ENTRY_VIRTUAL_ALLOC as u8;
-        Segment = (*Heap).Segments[(*HeapEntry).SegmentOffset as usize];
+        // A block that is none can name a segment past the array: null here is refused below.
+        Segment = (*Heap).Segments.get((*HeapEntry).SegmentOffset as usize).copied().unwrap_or(core::ptr::null_mut());
 
         if BigAllocation != 0
             && (((HeapEntry as ULONG_PTR) & (PAGE_SIZE as ULONG_PTR - 1))
@@ -3433,7 +3447,7 @@ pub unsafe extern "system" fn RtlValidateHeap(
     if Block.is_null() {
         HeapValid = RtlpValidateHeap(Heap, 1u8);
     } else {
-        HeapValid = RtlpValidateHeapEntry(Heap, (Block as PHEAP_ENTRY).offset(-1));
+        HeapValid = RtlpValidateHeapEntry(Heap, (Block as PHEAP_ENTRY).wrapping_sub(1));
     }
 
     /* Unlock if it's lockable */
@@ -3493,10 +3507,10 @@ pub unsafe extern "system" fn RtlSetUserValueHeap(
     }
 
     /* Get a pointer to the entry */
-    HeapEntry = (BaseAddress as PHEAP_ENTRY).sub(1);
+    HeapEntry = (BaseAddress as PHEAP_ENTRY).wrapping_sub(1);
 
     /* If it's a free entry - return error */
-    if ((*HeapEntry).Flags & HEAP_ENTRY_BUSY) == 0 {
+    if (entry_flags(HeapEntry) & HEAP_ENTRY_BUSY) == 0 {
         RtlSetLastWin32ErrorAndNtStatusFromNtStatus(STATUS_INVALID_PARAMETER);
 
         /* Release the heap lock if it was acquired */
@@ -3552,10 +3566,10 @@ pub unsafe extern "system" fn RtlSetUserFlagsHeap(
     }
 
     /* Get a pointer to the entry */
-    HeapEntry = (BaseAddress as PHEAP_ENTRY).offset(-1);
+    HeapEntry = (BaseAddress as PHEAP_ENTRY).wrapping_sub(1);
 
     /* If it's a free entry - return error */
-    if ((*HeapEntry).Flags & HEAP_ENTRY_BUSY as UCHAR) == 0 {
+    if (entry_flags(HeapEntry) & HEAP_ENTRY_BUSY as UCHAR) == 0 {
         RtlSetLastWin32ErrorAndNtStatusFromNtStatus(STATUS_INVALID_PARAMETER);
 
         if HeapLocked != 0 {
@@ -3600,9 +3614,9 @@ pub unsafe extern "system" fn RtlGetUserInfoHeap(
         HeapLocked = 1u8;
     }
 
-    HeapEntry = (BaseAddress as PHEAP_ENTRY).sub(1);
+    HeapEntry = (BaseAddress as PHEAP_ENTRY).wrapping_sub(1);
 
-    if ((*HeapEntry).Flags & HEAP_ENTRY_BUSY) == 0 {
+    if (entry_flags(HeapEntry) & HEAP_ENTRY_BUSY) == 0 {
         RtlSetLastWin32ErrorAndNtStatusFromNtStatus(STATUS_INVALID_PARAMETER);
 
         if HeapLocked != 0 {
