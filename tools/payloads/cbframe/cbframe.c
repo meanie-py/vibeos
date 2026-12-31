@@ -145,6 +145,34 @@ static void trace(void)
     say("RtlCaptureStackBackTrace: %u frames, the caller and the one before it %s", n, traced ? "found" : "NOT found");
 }
 
+#ifdef __aarch64__
+static void *generated;
+static int stopped;
+
+static __attribute__((noinline)) void from_generated(void)
+{
+    void *frames[62];
+    USHORT n = RtlCaptureStackBackTrace(0, 62, frames, NULL);
+    stopped = n >= 1 && (char *)frames[n - 1] >= (char *)generated && (char *)frames[n - 1] < (char *)generated + 4096;
+    say("called from generated code without unwind data: %u frames, %s", n, stopped ? "the last one is that code" : "WRONG");
+}
+
+/* A walk ends at code that has no unwind data, as a JIT's may: beyond it everything would be a guess. */
+static int ends_at_generated_code(void)
+{
+    static const unsigned code[] = {0xa9bf7bfd, 0x910003fd, 0xd63f0000, 0xa8c17bfd, 0xd65f03c0};
+    /* stp x29, x30, [sp, #-16]!; mov x29, sp; blr x0; ldp x29, x30, [sp], #16; ret */
+    generated = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!generated) return 0;
+    memcpy(generated, code, sizeof code);
+    FlushInstructionCache(GetCurrentProcess(), generated, sizeof code);
+    ((void (*)(void (*)(void)))generated)(from_generated);
+    return stopped;
+}
+#else
+static int ends_at_generated_code(void) { return 1; } /* amd64 takes such code for a leaf function */
+#endif
+
 static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     if (message == WM_WINDOWPOSCHANGING && armed && !walked) {
@@ -194,6 +222,7 @@ int main(void)
     for (i = 0; i < 64; i++) others += vectors[i] != 0; /* noted on arm64 only */
     say("in the callback %d other registers aren't zero", others);
     good = good && traced && armed == 2 && seen[FRAME] == marked_fp && !others;
+    if (!ends_at_generated_code()) good = 0;
     say("done VERDICT=%s", good ? "PASS" : "FAIL");
     return !good;
 }
