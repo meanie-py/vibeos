@@ -1160,12 +1160,13 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
 - On purpose, stays: amd64 `PTE_WRITECOPY` carries NX, as on Windows; the C's has no NX.
 
 ### Owed work (moved from closed docs)
-- [ ] **Holiday boot logos, Christmas first** *(filed 2026-12-27, wished for by the user)*. One table of holidays
+- [x] **Holiday boot logos, Christmas first** *(filed 2026-12-27, wished for by the user)*. One table of holidays
   (`sdk/lib/rust/inbv-rust/src/holiday.rs`), each entry with its dates, where it applies and its picture. Christmas is
   our own logo with a red hat, 20 to 31 December. `Session Manager\BootHoliday` switches holiday logos off or forces
   one. **Owner:** upstream-sync. **Plan:**
-  [`boot-holidays-design.md`](../engineering/boot-holidays-design.md). **Next:** the test boots. **Done when:** a boot
-  dated 25 December shows the hat, one on an ordinary day and one with the switch at 0 don't.
+  [`boot-holidays-design.md`](../engineering/boot-holidays-design.md). **DONE 2026-12-31**
+  (batch 548): on amd64, a boot dated 25 December and one in July with the switch at 100 show the hat; one in July and
+  one on 25 December with the switch at 0 don't.
 - [ ] **More holiday logos: Valentine's Day, New Year, local cultural holidays** *(filed 2026-12-31, wished for by the
   user)*. Each is one table entry and one picture (190x224, 16 colours, two of them its own). Fixed dates and the choice
   by region are in place; the region is the system locale's, since no user is loaded when the logo is drawn. Moving
