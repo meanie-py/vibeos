@@ -1133,13 +1133,8 @@ A row goes once its fix has landed. **Plan:** this section.
 | **SD card:** a passing error on the bus counts as a bad block and is not tried again | a write is lost that a second try would have saved | rpi-bringup |
 | **NVMe, virtio disk:** every error counts as a bad block and is not tried again | as above | CRT, branch nvme-errors |
 | **virtio disk on PCI:** a flush reports success after the driver has given up on the disk | a database believes that its data is safe | CRT, branch nvme-errors |
-| **USB stick:** the count of bytes the stick did not take is ignored, in the C too | a write cut short counts as whole. Some sticks report it wrongly, so for now it is only to be logged | smp-bringup |
 | **CD writer:** 4 s for a cache flush instead of 40 s, or 260 s | burning ends with an error | CRT, branch cdrom-shims |
 | **VERIFY** answers "good" without reading: NVMe, virtio and SD card | a surface check never finds a bad block | CRT (scsidisk), rpi-bringup (sdhc has its own copy), if small |
-| **usbxhci:** resetting a pipe that has not halted leaves the controller's packet counter as it was | one error on a stick costs a second timeout; other drivers can lose a packet | smp-bringup |
-| **usbxhci:** `InterruptNextSOF` is empty, so a change of a pipe's state waits for usbport's 500 ms timer | a new device is slow to start, a cancelled read hangs on | smp-bringup |
-| **usbxhci:** a device in a 10 Gbit/s port is taken for a full-speed one | it probably doesn't appear | smp-bringup |
-| **usbxhci:** at most 16 devices per controller, hubs included | the 17th doesn't work | smp-bringup |
 | **Ping:** the TTL is ignored and routers' error replies are dropped (netstack) | `tracert` shows one hop, `ping` never says "unreachable" | rpi-bringup |
 | **Network counters** are always 0, the speed always 100 Mbit/s (netstack) | 0 bytes in the connection's status window and in `netstat -e` | rpi-bringup |
 | **ARP table** is always empty, and adding an entry reports success (netstack) | `arp -a` lists nothing, `arp -s` has no effect | rpi-bringup |
@@ -1155,6 +1150,25 @@ A row goes once its fix has landed. **Plan:** this section.
 | **classpnp, cdrom:** the wrong list of errors that a user can fix; stack flags and registry names in cdrom | "insert a disc" messages; the safe-removal choice is gone after a restart | CRT, branches userinduced-errors and cdrom-shims |
 | **Page faults:** a check that turns a locking mistake in the kernel into a clear error is missing | only when the kernel already has a bug | research, check first |
 
+**USB, owner smp-bringup:**
+
+- **A USB transfer has no time limit.** The C never had one either: `USBPORT_TimeoutAllEndpoints` is UNIMPLEMENTED, `Transfer->Time`
+  is computed and never read, and usbstor's timer is commented out. A device that stops answering keeps its reader waiting for ever. Read, not
+  tested. The memory of a transfer may only be released once the controller has let go of it (stop the endpoint, then
+  complete), and a late completion must not finish a request twice. Medium. **Next:** choose the limit once usbstorm's freeze fix
+  is in. **Done when:** a read from a test device that stops answering fails within its limit, and the stick works again
+  after the reset.
+- **After a reset of its port, a device's data pipes stay on its old slot** (usbxhci). `USBPORT_RestoreDevice` moves them to the
+  new address and calls ReopenEndpoint, which changes the slot of nothing but the default pipe. Read, not tested; usbstor's own reset
+  is not a port reset, so sticks don't come this way today. Small, goes with the time limit. **Done when:** a stick is read
+  again after a port reset.
+- **The packet count of a reset pipe is not proven on hardware.** usbxhci now takes the way the specification gives, and a host
+  test checks the order of the commands, but QEMU does not check the count. **Done when:** on a machine with xHCI a stick's
+  transfer is made to fail, and the request succeeds after one timeout, not two.
+- **`USBPORT_StopDevice` does nothing**, as in the C: usbport's timers keep running when a controller is stopped or removed. No
+  controller of ours is removed while the system runs. Small to medium. **Done when:** a controller can be unplugged in QEMU and
+  plugged in again.
+
 **Without an owner:**
 
 - **NVMe gets no shutdown notice.** The driver never sets the controller's shutdown bits. The last flush has gone out by then,
@@ -1163,6 +1177,9 @@ A row goes once its fix has landed. **Plan:** this section.
 - **An NVMe controller that won't stop leaves its requests open for ever.** Their threads hang, also at shutdown. Giving the
   memory back would be worse, since the drive may still write to it. A way out is to reset the PCI function first and complete the requests
   then. Medium. **Done when:** a test with a controller that ignores the stop ends with errors, not hangs.
+- **A USB stick's count of bytes it did not take is only logged** (usbstor, once per device). The write still succeeds, since some
+  sticks report the count wrongly. Small. **Done when:** real sticks have shown whether it can be trusted, and it is acted on or
+  the reason why not stands in the code.
 - **usbxhci sees only the first group of USB 2 ports and the first of USB 3 ports.** A controller may list more, for example
   5 and 10 Gbit/s ports apart; the other ports are dead. None of our machines is known to have one. Small to medium: a table of
   ports instead of a first port and a count. **Done when:** the start line in the log lists every group.
@@ -1300,7 +1317,9 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   `[SourceDisksNames.arm64]`, no `[Computer.NTarm64]` and no arm64 kernel/HAL file list (x86 and
   amd64 have all three; text setup is expected to stop there, not yet tried), and install-smoke
   needs a two-disk virtio/NVMe layout; ~~arm64 AP-local vtimer arming (the M5c
-  tail)~~ (done 2026-07-14, `503ba99aa99`); `KiSwapProcess` does a full-TLB flush (ASIDs would localize it). None is a bug.
+  tail)~~ (done 2026-07-14, `503ba99aa99`); `KiSwapProcess` flushes
+  the whole TLB on all CPUs (`tlbi vmalle1is`), as there are no ASIDs: 22 to 31 µs each time, but only 6 to 8 µs of the 1,220 µs that writing a page to a
+  USB disk takes (QEMU, 2 CPUs, busy host, 2026-12-30), so it matters for loads with many processes. None is a bug.
   **Owner:** smp-bringup. **Plan:** this entry. **Next:** the txtsetup.sif sections, then
   install-smoke's arm64 disk layout.
   **Done when:** install-smoke runs on arm64 and the flush is per address space.
