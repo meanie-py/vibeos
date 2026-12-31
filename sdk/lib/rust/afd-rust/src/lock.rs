@@ -308,51 +308,59 @@ pub unsafe extern "C" fn UnlockBuffers(Buf: PAFD_WSABUF, Count: UINT, Address: B
 
     ExFreePoolWithTag(Buf as PVOID, TAG_AFD_WSA_BUFFER);
 }
-#[no_mangle]
-pub unsafe extern "C" fn LockHandles(HandleArray: PAFD_HANDLE, HandleCount: UINT) -> PAFD_HANDLE {
-    let mut i: UINT;
-    let mut Status: NTSTATUS = STATUS_SUCCESS;
+/// The poll request's handles, which `Get` reads, with a referenced file object in place of each.
+/// A handle has to be one of AFD's own, open in the caller's process; 0 stays 0.
+pub unsafe fn LockHandles(
+    Get: impl Fn(usize) -> (HANDLE, ULONG),
+    HandleCount: UINT,
+    DeviceObject: PDEVICE_OBJECT,
+    Mode: KPROCESSOR_MODE,
+) -> Result<PAFD_HANDLE, NTSTATUS> {
+    let Some(size) = (HandleCount as usize).checked_mul(core::mem::size_of::<AFD_HANDLE>()) else {
+        return Err(STATUS_INVALID_PARAMETER);
+    };
+    let FileObjects = ExAllocatePoolWithTag(NonPagedPool, size as _, TAG_AFD_POLL_HANDLE) as PAFD_HANDLE;
+    if FileObjects.is_null() {
+        return Err(STATUS_NO_MEMORY);
+    }
 
-    let FileObjects = ExAllocatePoolWithTag(
-        NonPagedPool,
-        (HandleCount as usize) * core::mem::size_of::<AFD_HANDLE>(),
-        TAG_AFD_POLL_HANDLE,
-    ) as PAFD_HANDLE;
-
-    i = 0;
-    while !FileObjects.is_null() && i < HandleCount {
-        (*FileObjects.offset(i as isize)).Status = 0;
-        (*FileObjects.offset(i as isize)).Events = (*HandleArray.offset(i as isize)).Events;
-        (*FileObjects.offset(i as isize)).Handle = 0;
-        if (*HandleArray.offset(i as isize)).Handle == 0 {
-            i += 1;
+    for i in 0..HandleCount as usize {
+        let (Handle, Events) = Get(i);
+        let to = FileObjects.add(i);
+        (*to).Status = 0;
+        (*to).Events = Events;
+        (*to).Handle = 0;
+        if Handle.is_null() {
             continue;
         }
-        if NT_SUCCESS(Status) {
-            Status = ObReferenceObjectByHandle(
-                (*HandleArray.offset(i as isize)).Handle as PVOID,
-                FILE_ALL_ACCESS,
-                core::ptr::null_mut(),
-                0i32 as KPROCESSOR_MODE,
-                core::ptr::addr_of_mut!((*FileObjects.offset(i as isize)).Handle) as *mut PVOID,
-                core::ptr::null_mut(),
-            );
-        }
 
+        let mut object: PVOID = core::ptr::null_mut();
+        // The handle must be one of the caller's; polling a socket needs no particular right to it.
+        let mut Status = ObReferenceObjectByHandle(
+            Handle as PVOID,
+            0,
+            crate::glue::IoFileObjectType as ntkrnl_sys::ddk::POBJECT_TYPE,
+            Mode,
+            &mut object,
+            core::ptr::null_mut(),
+        );
+        if NT_SUCCESS(Status) {
+            (*to).Handle = object as _;
+            let file = object as *mut ntkrnl_sys::ddk::FILE_OBJECT;
+            if (*file).DeviceObject != DeviceObject || (*file).FsContext.is_null() {
+                Status = STATUS_INVALID_HANDLE;
+            }
+        }
         if !NT_SUCCESS(Status) {
             AFD_DbgPrint!(MIN_TRACE, b"Failed to reference handles (0x%x)\n\0".as_ptr() as PCHAR, Status);
-            (*FileObjects.offset(i as isize)).Handle = 0;
+            UnlockHandles(FileObjects, i as UINT + 1);
+            return Err(Status);
         }
-        i += 1;
     }
 
-    if !NT_SUCCESS(Status) {
-        UnlockHandles(FileObjects, HandleCount);
-        return core::ptr::null_mut();
-    }
-
-    FileObjects
+    Ok(FileObjects)
 }
+
 #[no_mangle]
 pub unsafe extern "C" fn UnlockHandles(HandleArray: PAFD_HANDLE, HandleCount: UINT) {
     let mut i: UINT;

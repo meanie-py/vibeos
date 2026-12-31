@@ -1,0 +1,22 @@
+# tokioecho — does tokio work: its timers, and TCP and UDP through mio, which polls sockets
+# with \Device\Afd and a completion port.
+# Also select() and poll requests that end in several ways at once (src/poll.rs).
+# And what a handle does with SetFileCompletionNotificationModes (src/modes.rs).
+#   tools/payloads/tokioecho/build.sh <arch>
+#   VIBEOS_PAYLOAD=tokioecho ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload tokioecho
+name: tokioecho
+description: "a Rust program with tokio: timers, TCP echo, UDP"
+
+arches: [amd64, arm64]
+build_hint: "tools/payloads/tokioecho/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/tokioecho/tokioecho-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/tokioecho.exe
+
+test:
+  launch_marker: "[TOKIOECHO] done"
+  pass_marker: "[TOKIOECHO] done PASS"
+  launch_drain_secs: 300
