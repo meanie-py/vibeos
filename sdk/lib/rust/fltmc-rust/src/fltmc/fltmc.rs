@@ -155,7 +155,8 @@ pub unsafe extern "C" fn PrintFilterInfo(Buffer: *mut core::ffi::c_void, IsNewSt
                         as *const core::ffi::c_void,
                     (*FilterAggInfo).Type.MiniFilter.FilterAltitudeLength as usize,
                 );
-                FilterName[(*FilterAggInfo).Type.MiniFilter.FilterAltitudeLength as usize] =
+                // The C ends FilterName here, which cuts the name instead.
+                Altitude[(*FilterAggInfo).Type.MiniFilter.FilterAltitudeLength as usize] =
                     UNICODE_NULL as u16;
             }
 
