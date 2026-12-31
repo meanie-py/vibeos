@@ -472,10 +472,6 @@ pub extern "C" fn TimeOutValueGetCapValue(time_out: u32, times: u32) -> u32 {
     let status = ntkrnl_sys::probe::MmTryProbeAndLockPages(mdl as _, mode as i8, access as _);
     if status < 0 { status } else { 0 }
 }
-// CLASSP_REG_* registry key/value names (wide strings). TODO confirm exact strings vs classpnp.
-#[no_mangle] pub static CLASSP_REG_SUBKEY_NAME: [u16; 6] = [b'C' as u16, b'd' as u16, b'R' as u16, b'o' as u16, b'm' as u16, 0];
-#[no_mangle] pub static CLASSP_REG_REMOVAL_POLICY_VALUE_NAME: [u16; 18] =
-    [b'U' as u16,b's' as u16,b'e' as u16,b'r' as u16,b'R' as u16,b'e' as u16,b'm' as u16,b'o' as u16,b'v' as u16,b'a' as u16,b'l' as u16,b'P' as u16,b'o' as u16,b'l' as u16,b'i' as u16,b'c' as u16,b'y' as u16,0];
 
 // ============================ final mechanical glue (whole-archive complete gap) ============================
 #[no_mangle] pub unsafe extern "system" fn SET_FLAG(flags: *mut u32, flag: u32) { *flags |= flag; }
