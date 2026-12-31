@@ -71,7 +71,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `apphelp_apitest` `layerapi` | a new compatibility layer goes to the end of the list, since Windows 8 it goes first (28 checks); an empty default value in the `Layers` key (5) | CRT |
 | `apphelp_apitest` `db` | `apphelp.dll` says it is version 6.0; with 10.0, `env` runs checks it skips today and `apphelp` expects other results | CRT |
 | `appshim_apitest` `ignoreloadlib` | the shim is in `acgenral.dll` since Windows 8, ours is in `aclayers.dll`; the test stops there | CRT |
-| `appshim_apitest` `ignorefreelib` | probably DLLs with thread-local data staying loaded | conformance (with the TLS unload work) |
+| `appshim_apitest` `ignorefreelib` | probably DLLs with thread-local data staying loaded | rustconv-speedrun (with the TLS unload work) |
 | `com_apitest` `windows_storage` | `MruPidlList` and `MruLongList` can't be created through `IUnknown` (2 checks) | CRT |
 | `com_apitest`, the rest of the six rows | mostly which DLL holds a class, which programs don't notice; missing interfaces, of which `IPropertyStore` on shortcuts matters most (roadmap) | none |
 
@@ -181,6 +181,35 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `ws2_32_apitest` | `getservbyname` | 8 | 122 |  |
 | `ws2_32_apitest` | `getservbyport` | 10 | 130 |  |
 | `ws2_32_apitest` | `open_osfhandle` | 1 | 7 |  |
+
+## Rows that fail on Windows 11 too, but in other checks
+
+The main list holds only rows that Windows 11 passes completely. 65 more rows fail on both systems and have checks that
+fail only here. The analyst read the ones below on 2026-12-31 (master `0e42d8ad47f`, sweep `20261226-000629-bSh8Kx`);
+no fix has been tried yet. Unless noted, the C does the same as our Rust.
+
+| Rows | Checks that fail only here | Cause | Owner |
+|---|---|---|---|
+| `ntdll_apitest` `load_notifications`, `RtlGetUnloadEventTrace` | nearly all | a DLL with thread-local data that a program loads itself is never unloaded (our Rust only) | rustconv-speedrun (TLS unload work) |
+| `ntdll_apitest` `load_notifications` | :136 :138 | a DLL whose start code raised an exception is still told to detach; Windows 11 doesn't do that | none |
+| `opengl32_apitest` `sw_pixelformat` | :169 to :181 | changing to a display mode we don't have reports success and changes nothing | upstream-sync |
+| `user32_apitest` `TrackPopupMenuEx` | :46 | `TPM_WORKAREA` is refused, so such a menu never opens | upstream-sync |
+| `user32_apitest` `DeferWindowPos` | 14 checks | `SWP_NOOWNERZORDER` is ignored: owned popups are raised too | upstream-sync |
+| `user32_apitest` `DeferWindowPos` | 15 checks | an owner and its popups don't move as one group, a batch is applied one window at a time, one last error | upstream-sync; measure Windows 11's messages first |
+| `gdi32_apitest` `GetRandomRgn` | :164 to :167 | the clip region of a window's DC is shifted when the window moves | upstream-sync |
+| `gdi32_apitest` `SetDIBitsToDevice` | :549 :550 | a band of a top-down image is skipped | upstream-sync |
+| `gdi32_apitest` `CreateDIBitmap` | 140 checks | six argument checks differ; hardly visible | upstream-sync |
+| `user32_apitest` `CreateIconFromResourceEx` | :89 | the PNG library is asked before the data is known to be a PNG, which changes the last error | none |
+| `kernel32_apitest` `DefaultActCtx`, `FindActCtxSectionStringW` | all | queries on the default activation context, its assembly section, and two class lists of the common controls | none |
+| `com_apitest` `explorerframe` | 24 checks | we have no `explorerframe.dll`; `browseui` holds its classes | none |
+| `utildll_apitest` `CachedGetUserFromSid` | :74 | we have no `utildll.dll` | none |
+| `dbghelp_apitest` `pdb` | :408; :446 to :448 | one flag of a public symbol; the test depends on the order of the symbols | none |
+| `wlanapi_apitest` | :71 | an invalid handle gives another error; see the RPC entry in the roadmap | upstream-sync |
+| `advapi32_apitest` `LockServiceDatabase` | 13 checks | last error after success, and the lock's owner; Windows 11 crashes in this test | none |
+
+Not ours: `advapi32_apitest` `eventlog_supp` (the event log can't write its files on the read-only live CD, which
+therefore has no event log), and `uxtheme_apitest` `DrawThemeParentBackground` (the test wants a fault inside the call;
+we check the address without one and return the right error).
 
 ## Expected differences: our Tahoma and Marlett are not Microsoft's (324 checks in 2 rows)
 
