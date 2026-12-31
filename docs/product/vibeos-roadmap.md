@@ -477,15 +477,40 @@ that, these items in this order (item 9 was added 2026-12-18):
     GPL-2.0, like vibeos; six chipset files are BSD-2-Clause and need their notices kept. It drives AHCI
     itself, with hotplug. Chips without code of their own use the generic driver, which is enough for
     the machines we target; legacy ISA IDE went with the native i386 kernel. In order:
-    1. Copyright notices in the stack's Rust, as part of the notices run: `tools/rust-notices.tsv` lists
-       every translated C file of it, the BSD ones included.
-    2. `txtsetup.sif` for the new stack (setup loads only UniATA today), then an install from CD on it: IDE
-       and AHCI, amd64, then arm64.
-    3. A gate lane on the new stack, so it doesn't go stale (the last recorded boot is from 2026-10-09).
-    4. A list of tested chips for DMA, like UniATA's, before it runs on a real machine.
-    5. Then the default, with the HighPoint entries in `hivesys.inf` and `hdc.inf`. UniATA goes only after
-       the stack has been the default for a while.
-    **Owner:** none yet. **Plan:** this item. **Next:** step 1. **Done when:** UniATA is out of the tree.
+    1. Copyright notices in the stack's Rust: `tools/rust-notices.tsv` lists every translated C file of it, the
+       BSD ones included. *Done when* no row of atapi, pciidex and pciide has `-` as its seal.
+    2. Three boots with `--ata-stack`: amd64 on IDE and AHCI, arm64 on AHCI (the last recorded boot is from
+       2026-10-09).
+    3. Data: `ideprobe` and `idesum` on the new stack, with a disk over 2 TiB as well.
+    4. DMA only on tested IDE chips, with UniATA's list (`dma_choice.rs`) and its boot options `/IDENODMA` and
+       `/IDEDMA`. AHCI is not affected.
+    5. Setup from CD on amd64: `txtsetup.sif` and the HighPoint rows of `hivesys.inf` follow the switch. *Done when*
+       install-smoke passes on IDE and SATA, BIOS and UEFI, and the default build's still does.
+    6. A gate lane on the new stack, so it doesn't go stale.
+    7. Flush and write-through, counted at QEMU's disk as was done for UniATA.
+    8. The OptiPlex: its DVD drive, then `idesum` on a spare SATA disk, which that machine doesn't have yet.
+    9. The default for amd64 and arm64, with UniATA behind a switch. An installation made with UniATA must still
+       start after the change.
+    10. UniATA goes, after two weeks in which the new stack was the default without an open ATA bug.
+    1 and 2 can go side by side, and 6 any time after 2.
+    **Owner:** CRT. **Plan:** this item. **Next:** step 1. **Done when:** UniATA is out of the tree.
+13. **Licence texts with the binaries (found 2026-12-31).** Many licences of the code we use (MIT, BSD, ISC, Apache,
+    MS-PL, GPL, LGPL, most font licences) want their text passed on with the binaries. `THIRD-PARTY-NOTICES.md` is
+    generated and checked, but it is on neither CD and so not in an installed system; only the GPL 2 text ships,
+    inside `sysdm.cpl` and `syssetup.dll`, and what some fonts carry themselves. In order:
+    1. The existing file and the texts of GPL 3, LGPL 2.1 and MS-PL on both CDs and in the installed system, a
+       check of the finished CD that they are there, and a corrected `boot/bootdata/readme.txt`.
+    2. The texts of the Rust crates we ship (the file has only their names) and of Rust's own library; `check` fails
+       for a shipped crate without a text.
+    3. The fonts, as entries in `vendor.yaml`; `check` fails for a font without one. Fixedsys Excelsior has no clear
+       licence grant.
+    4. A marker in `vendor.yaml` for what ships, the texts of its `ours:` entries, and the libraries FEX links.
+    5. The copyright lines of our Rust that was translated from BSD and MIT files (376 files), out of
+       `tools/rust-notices.tsv`, together with the notices run.
+    6. The 163 C files and headers outside `vendor/` with a licence text of their own, as a list that may only shrink.
+    **Owner:** CRT for step 1; the others have none. **Plan:** this item. **Next:** step 1. **Done when:** both CDs and
+    an installed system carry the text for everything on them that needs one, and `check` finds a new
+    dependency without one.
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), MSVC tail (§11), and the rest of the final bosses (§12). Dropped 2026-12-12:
@@ -1160,13 +1185,6 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
 - On purpose, stays: amd64 `PTE_WRITECOPY` carries NX, as on Windows; the C's has no NX.
 
 ### Owed work (moved from closed docs)
-- [x] **Holiday boot logos, Christmas first** *(filed 2026-12-27, wished for by the user)*. One table of holidays
-  (`sdk/lib/rust/inbv-rust/src/holiday.rs`), each entry with its dates, where it applies and its picture. Christmas is
-  our own logo with a red hat, 20 to 31 December. `Session Manager\BootHoliday` switches holiday logos off or forces
-  one. **Owner:** upstream-sync. **Plan:**
-  [`boot-holidays-design.md`](../engineering/boot-holidays-design.md). **DONE 2026-12-31**
-  (batch 548): on amd64, a boot dated 25 December and one in July with the switch at 100 show the hat; one in July and
-  one on 25 December with the switch at 0 don't.
 - [ ] **More holiday logos: Valentine's Day, New Year, local cultural holidays** *(filed 2026-12-31, wished for by the
   user)*. Each is one table entry and one picture (190x224, 16 colours, two of them its own). Fixed dates and the choice
   by region are in place; the region is the system locale's, since no user is loaded when the logo is drawn. Moving
@@ -1742,6 +1760,8 @@ Open items moved out of docs archived that day. None has an owner.
   same damage, not proven. The crash of 2026-11-01 (`20261101-180225-j0r39m3x`, closed 2026-12-21 in
   `known-bugs-closed.md`) was in `gui32`, which had run threads, so this may not explain it; it could
   also come from the missed TLB flush fixed in batch 521 (not proven). **Owner:** smp-bringup. **Plan:** this entry.
+  Since batch 549 a 32-bit program can start a 64-bit one, so `inherit` probably no longer makes a process that never
+  ran a thread; a soak with it may not exercise this fix any more.
   **Next:** have the `MmDeleteRmap` guard print the page's whole list before the bugcheck. **Done
   when:** a recurrence is explained, or a soak with this fix is clean.
 
@@ -1770,8 +1790,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     its `[POOL] no room` lines name tag `KmPa` and are no shortage.
   - **The size:** branch `paged-pool-from-ram`. The same sweep on it had no refused allocation and
     passed NtDeleteKey (20261223-162402-gDIrxG).
-  - **Owner:** conformance. **Next:** land `paged-pool-from-ram`. **Done when** it is on master
+    The branch takes all of the RAM as the limit. Decided 2026-12-31: half of the RAM, at least 32 MB and at most
+    32 GB, also for the registry's `PagedPoolSize`, because our paged pool is never paged out and a leak must leave
+    room for programs. The branch waited for memory bugs seen at 1 GB; their fixes are on master.
+  - **Owner:** conformance. **Next:** change the branch to that rule and land it, after four clean boots at 1 GB with
+    two processors. **Done when** it is on master
     and a full apitest sweep with the WoW64 stage there has no `[POOL] no room` line.
+- **arm64: nonpaged pool is limited to 128 MB whatever the RAM (OPEN, 2026-12-31, from reading).** The limit is a
+  constant in `ntoskrnl-rust`'s arm64 memory start-up; amd64 allows about 40 % of the RAM. **Owner:** conformance, after the paged pool.
+  **Plan:** this entry. **Next:** use amd64's formula. **Done when:** an arm64 guest with 4 GB has more than 128 MB,
+  and one with 1 GB still boots.
+- **RPC: after a bad context handle, other threads of the program can hang (OPEN, 2026-12-31, from reading, not
+  reproduced; the C does the same).** The lock over the context handles stays held when looking up an invalid handle
+  fails, if the program catches the error and goes on. **Owner:** upstream-sync. **Plan:** this entry. **Next:** look
+  the handle up in the list of known handles, with a host test. **Done when:** a payload closes an invalid WLAN
+  handle, gets ERROR_INVALID_HANDLE, and a second thread's RPC calls still work.
 - **Setup files still install two drivers that are gone: parport and fdc (OPEN, small, 2026-12-23).**
   `dc52225e248` removed `parport.sys` and `fdc.sys`, but `media/inf/ports.inf` and `media/inf/fdc.inf`
   still add their services, so PnP tries to load them for ACPI\PNP0400 and ACPI\PNP0700 and says
@@ -2927,12 +2960,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   first is taken, or give back what was taken. **Done when:** kmtest `MmMdl`, or one like it,
   creates a session with no page free, gets an error, and the page count recovers.
   **Owner:** conformance.
-- **A 32-bit program can start a 64-bit one (found 2026-12-07 by fex; done 2026-12-31, CRT).**
-  kernel32 builds the child's PEB data by hand at the parent's width; `wow64-rust`'s
-  `native_child.rs` gives it a 32-bit stand-in and writes the 64-bit PEB, parameters, environment
-  and start address itself. Payload `xstart` compares handles, environment, current directory, exit
-  code and SysWOW64 redirection with Windows 11; `inherit` and the ladder's spawn32 rung cover the
-  same path.
 - **An installed amd64 system runs 32-bit programs (DONE 2026-12-28, CRT).** `reactos.cab` carries the
   live CD's 710 x86 images and the other files of `SysWOW64` and the x86 `winsxs`; the probe guests of the live CD
   stay out. `install-smoke` starts the 32-bit Command Prompt on the installed desktop, checks its
