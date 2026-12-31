@@ -3593,13 +3593,30 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261228-083745-lqbjYi`; pipe.c:3912), on a busy host under TCG. The wait itself succeeds. Not known: whether
   it is only the slow host, or a missed wake-up that the test's next step makes good. **Next:** measure the time
   from the new server to the waiter's return. **Done when:** 40 runs pass, or the delay is shown to be the host's.
-- **arm64: a 50 ms sleep measured as under 45 ms or over 5 s (OPEN flake, found 2026-12-28, owner
-  rustconv-speedrun).** ruststd's `time` failed in the first boot of `20261227-192906-umwkjx` and
-  `20261228-110752-a50z74` (`boot0/serial.log`), both times while the desktop painted for the first time. The
-  payload boot of a50z74 and both boots of `20261227-195009-Ij5gTo` passed. The smoke verdict covers only the
-  payload boot, so it stays green. Which of the two it was isn't known: the check now prints the time by two
-  clocks. **Next:** repeat on arm64 until it fails again; too short goes to smp-bringup (clock, timers), too long
-  is a stall. **Done when:** the cause is fixed, or shown to be the host's.
+- **Sleeps and timers ended up to a tick early, and periodic timers ran slow (FIXED 2026-12-31, rustconv-speedrun,
+  review smp-bringup).** Relative due times counted from the last tick, and a periodic timer from the tick that ended
+  it. Now both count from the exact time (`ke/exact_time.rs`), as on Windows 11. `timerlen` on amd64 (WHPX): 16 and 15
+  failed rows before (`20261231-080038-3u4sLn`, `20261231-080650-FF19o2`), after it only the threadpool timer's two
+  (next entry; `20261231-103357-DMcEiF`, `20261231-104012-cix7ml`); a 20 ms period went from 31.3 ms to 20.2-21.3.
+  arm64: no wait but the threadpool timer's fails any more (`20261231-083809-L5RukU`). Boot times are the same. Not measured: whether
+  the four processors of a Pi show the same counter (rpi-bringup, at the next boot of a board).
+- **arm64: the clock runs slow while its ticks are late (OPEN, found 2026-12-31, owner rustconv-speedrun).** On a
+  Windows host that delivered the 10 ms tick only about every 15.6 ms, a 10 ms period lasted 15.6 ms and a 50 ms one 78, with and
+  without the timer fix (`20261231-070344-YwHSml`, `20261231-083809-L5RukU`), and a 50 ms sleep at least 87. With
+  prompt ticks they are exact (`20261231-035714-AH2GfS`). The likely cause: `next_deadline` (hal-rust arm64/clock.rs) skips whole periods that
+  passed, and the interrupt time still moves by one tick. **Next:** let a late tick add the periods that it
+  skipped, up to a limit for a paused machine; smp-bringup reviews. **Done when:** `timerlen`'s periodic rows pass on arm64 with late ticks.
+- **The exact system time only moves with the clock tick, and threadpool timers fire early by it (OPEN, found
+  2026-12-31, owner rustconv-speedrun).** `GetSystemTimePreciseAsFileTime` is forwarded to
+  `GetSystemTimeAsFileTime`, so it lags by up to a tick (Windows: under 1 µs, by its documentation). ntdll's
+  threadpool adds a relative due time to the same coarse time (`TpSetTimer`, rtl-threadpool): on arm64 a 10 ms timer
+  fired after 1.06 ms at the shortest and 6 on average (`timerlen`, second boot of
+  `20261231-010047-gTWH5o`); Windows 11's are at most about 1 ms early. **Next:** a system time between ticks for user mode, from
+  the performance counter, and the threadpool on top of it; own branch, after `timer-due-time`. **Done when:**
+  `timerlen`'s threadpool rows pass on both architectures and the precise time never steps back.
+- **CreateWaitableTimerExW accepts CREATE_WAITABLE_TIMER_HIGH_RESOLUTION and ignores it (OPEN, found 2026-12-28,
+  owner rustconv-speedrun).** The caller, Rust's std among them, gets an ordinary timer. Windows 11's is at most
+  about 1 ms late (`timerlen`). **Next:** refuse the flag, or build such timers. **Done when:** one of the two is done.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen six times from 2026-11-01 to 2026-12-24, none since `28df22a367b`).**
   hostapps `20261101-123017-7ue7skcb`:
