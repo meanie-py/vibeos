@@ -162,6 +162,8 @@ def main():
                 armed.add((path, case))
                 disk.arm(int(case), KINDS[kind], int(count))
         time.sleep(0.3)
+    if not armed:
+        sys.exit(f"host: the test never ran (smoke exit {smoke.returncode}), nothing to check")
     failures = check(disk, keep_cache)
     print("host: ", "PASS" if not failures else f"{failures} FAILED")
     sys.exit(smoke.returncode or bool(failures))
