@@ -91,7 +91,7 @@ static mut KiUserCallbackDispatcher: u64 = 0;
 pub unsafe fn Install(GuestDispatcher: u64) {
     KiUserCallbackDispatcher = GuestDispatcher;
     let Slot = crate::host::NativeNtdllExport(b"WowX64UserCallbackHook\0");
-    *(Slot as *mut Option<unsafe extern "system" fn(ULONG, *mut c_void, ULONG) -> NTSTATUS>) =
+    *(Slot as *mut Option<unsafe extern "system" fn(*mut c_void, ULONG, ULONG) -> NTSTATUS>) =
         Some(WowX64UserCallback);
 }
 
@@ -99,7 +99,11 @@ unsafe fn Head() -> *mut *mut Callout {
     core::ptr::addr_of_mut!((*crate::thread::Record()).Callouts) as *mut *mut Callout
 }
 
-unsafe extern "system" fn WowX64UserCallback(Index: ULONG, Argument: *mut c_void, Length: ULONG) -> NTSTATUS {
+unsafe extern "system" fn WowX64UserCallback(
+    Argument: *mut c_void,
+    Length: ULONG,
+    Index: ULONG,
+) -> NTSTATUS {
     let Rec = crate::thread::Record();
     let mut C = Callout {
         Saved: core::mem::zeroed(),

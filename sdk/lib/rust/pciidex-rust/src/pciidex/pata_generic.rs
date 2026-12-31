@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Bus Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     Generic PCI IDE controller minidriver
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/pciidex/chipset/pata_generic.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{IoConnectInterrupt, IoCreateController, IoDisconnectInterrupt, IoGetConfigurationInformation, KeInitializeDpc, PCM_PARTIAL_RESOURCE_DESCRIPTOR, PCM_RESOURCE_LIST, PCONFIGURATION_INFORMATION, PDMA_ADAPTER, PDMA_OPERATIONS, PHYSICAL_ADDRESS, PKSERVICE_ROUTINE};
 use core::ffi::c_void;

@@ -31,6 +31,35 @@ static void is(const char *what, SECURITY_STATUS got, SECURITY_STATUS want)
     failed += got != want;
 }
 
+/* What there is, without a verdict: compare the lines of two runs. */
+static void packages(void)
+{
+    static char *const names[] = {"NTLM", "Negotiate", "Kerberos", "Schannel", UNISP_NAME_A};
+    SecPkgInfoA *all = NULL, *one;
+    ULONG count = 0;
+    SECURITY_STATUS st = EnumerateSecurityPackagesA(&count, &all);
+    say("packages: %08lx, %lu", (unsigned long)st, count);
+    for (ULONG i = 0; i < count; i++)
+        say("package %s: capabilities %08lx, token %lu", all[i].Name, all[i].fCapabilities, all[i].cbMaxToken);
+    FreeContextBuffer(all);
+    for (unsigned i = 0; i < sizeof names / sizeof *names; i++)
+    {
+        SECURITY_STATUS use[2];
+        CredHandle cred;
+        TimeStamp expiry;
+        st = QuerySecurityPackageInfoA(names[i], &one);
+        if (st == SEC_E_OK) FreeContextBuffer(one);
+        for (int in = 0; in < 2; in++)
+        {
+            use[in] = AcquireCredentialsHandleA(NULL, names[i], in ? SECPKG_CRED_INBOUND : SECPKG_CRED_OUTBOUND,
+                                                NULL, NULL, NULL, NULL, &cred, &expiry);
+            if (use[in] == SEC_E_OK) FreeCredentialsHandle(&cred);
+        }
+        say("%s: query %08lx, outbound %08lx, inbound %08lx", names[i], (unsigned long)st,
+            (unsigned long)use[0], (unsigned long)use[1]);
+    }
+}
+
 int main(void)
 {
     CredHandle cred;
@@ -52,6 +81,7 @@ int main(void)
     DWORD flags = ISC_REQ_STREAM | ISC_REQ_CONFIDENTIALITY;
 
     setvbuf(stdout, NULL, _IONBF, 0);
+    packages();
     want.dwFlags = SCH_CRED_NO_DEFAULT_CREDS | SCH_CRED_MANUAL_CRED_VALIDATION;
     is("AcquireCredentialsHandle", AcquireCredentialsHandleA(NULL, UNISP_NAME_A,
         SECPKG_CRED_OUTBOUND, NULL, &want, NULL, NULL, &cred, &expiry), SEC_E_OK);

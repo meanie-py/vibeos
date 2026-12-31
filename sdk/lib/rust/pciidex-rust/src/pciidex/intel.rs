@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Bus Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     Intel ATA controller minidriver
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/pciidex/chipset/intel.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{HalGetBusDataByOffset, PCI_SLOT_NUMBER, PPCI_COMMON_HEADER};
 use core::ffi::c_void;

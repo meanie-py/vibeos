@@ -53292,9 +53292,11 @@ pub struct _FIBER {
     pub StackLimit: PVOID,
     pub DeallocationStack: PVOID,
     pub FiberContext: CONTEXT,
-    pub GuaranteedStackBytes: ULONG,
-    pub FlsData: PVOID,
+    pub Wx86Tib: PVOID,
     pub ActivationContextStackPointer: *mut _ACTIVATION_CONTEXT_STACK,
+    pub FlsData: PVOID,
+    pub GuaranteedStackBytes: ULONG,
+    pub TebFlags: ULONG,
 }
 pub type FIBER = _FIBER;
 pub type PFIBER = *mut _FIBER;

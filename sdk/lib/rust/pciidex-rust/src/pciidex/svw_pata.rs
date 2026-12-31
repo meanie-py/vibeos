@@ -1,3 +1,13 @@
+// PROJECT:     ReactOS ATA Bus Driver
+// LICENSE:     BSD-2-Clause (https://spdx.org/licenses/BSD-2-Clause)
+// PURPOSE:     ServerWorks/Broadcom ATA controller minidriver
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Adapted from the FreeBSD ata-serverworks driver
+// Copyright (c) 1998-2008 Søren Schmidt <sos@FreeBSD.org>
+//
+// Translated to Rust from drivers/storage/ide/pciidex/chipset/svw_pata.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{HalGetBusDataByOffset, HalSetBusDataByOffset, PCI_SLOT_NUMBER, PPCI_COMMON_HEADER};
 use core::ffi::c_void;

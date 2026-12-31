@@ -815,7 +815,7 @@ dll/appcompat/shims/genral/CMakeLists.txt	1	# themes.c # replaced by Rust (sdk/l
 dll/appcompat/shims/layer/CMakeLists.txt	1	# dispmode.c # replaced by Rust (sdk/lib/rust/aclayers-rust/src/aclayers/dispmode.rs)
 dll/appcompat/shims/layer/CMakeLists.txt	1	# forcedxsetupsuccess.c # replaced by Rust (sdk/lib/rust/aclayers-rust/src/aclayers/forcedxsetupsuccess.rs)
 dll/appcompat/shims/layer/CMakeLists.txt	1	# globalmemorystatus.c # replaced by Rust (sdk/lib/rust/aclayers-rust/src/aclayers/globalmemorystatus.rs)
-dll/appcompat/shims/layer/CMakeLists.txt	1	# ignoreloadlibrary.c # replaced by Rust (sdk/lib/rust/aclayers-rust/src/aclayers/ignoreloadlibrary.rs)
+dll/appcompat/shims/layer/CMakeLists.txt	1	# ignoreloadlibrary.c # replaced by Rust (sdk/lib/rust/acgenral-rust/src/acgenral/ignoreloadlibrary.rs)
 dll/appcompat/shims/layer/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/aclayers-rust/src/aclayers/main.rs)
 dll/appcompat/shims/layer/CMakeLists.txt	1	# versionlie.c # replaced by Rust (sdk/lib/rust/aclayers-rust/src/aclayers/versionlie.rs)
 dll/appcompat/shims/layer/CMakeLists.txt	1	# vmhorizon.c # replaced by Rust (sdk/lib/rust/aclayers-rust/src/aclayers/vmhorizon.rs)

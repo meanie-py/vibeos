@@ -136,4 +136,34 @@ KiCallbackReturn:
     /* Jump to the restore/return sequence */
     b       KiCallUserModeReturn
 
+
+/*
+ * DECLSPEC_NORETURN
+ * VOID
+ * KiUserCallbackExit(
+ *     _In_ PKTRAP_FRAME TrapFrame)   // x0
+ *
+ * Enters the callback with x19-x28 and the vector registers at zero. x29 is the caller's own,
+ * out of the trap frame: a stack walk from inside the callback goes on into the functions that
+ * made the call, and one whose frame is in x29 can be unwound only with it. This follows amd64,
+ * where it was measured on Windows 11 (payload cbframe); on arm64 it wasn't.
+ */
+.globl KiUserCallbackExit
+KiUserCallbackExit:
+    mov     x19, xzr
+    mov     x20, xzr
+    mov     x21, xzr
+    mov     x22, xzr
+    mov     x23, xzr
+    mov     x24, xzr
+    mov     x25, xzr
+    mov     x26, xzr
+    mov     x27, xzr
+    mov     x28, xzr
+.irp n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    movi    v\n\().2d, #0
+.endr
+    mov     x1, xzr                     /* no KEXCEPTION_FRAME */
+    b       KiExceptionExit
+
 /* EOF */
