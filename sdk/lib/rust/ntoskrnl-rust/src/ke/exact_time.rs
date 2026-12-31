@@ -83,7 +83,8 @@ const _: () = {
 /// of 100 ns once its frequency is known. The tick is read first: one that comes in between can only
 /// make the exact time later.
 fn clock() -> (u64, u32, Option<i64>) {
-    // SAFETY: reads of kernel globals that only the clock tick writes; both calls work at any IRQL.
+    // SAFETY: reads of kernel globals that only the clock tick and the clock's setup write; both calls work
+    // at any IRQL.
     unsafe {
         let last_tick = KeQueryInterruptTime();
         // The counter may otherwise be read ahead of the tick.
