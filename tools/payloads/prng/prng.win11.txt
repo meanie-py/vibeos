@@ -6,6 +6,12 @@
 [PRNG] main: acts as anonymous: exit code 0 ok
 [PRNG] main: RtlGenRandom, null restriction: exit code 0 ok
 [PRNG] main: RtlGenRandom, anonymous: exit code 0 ok
+[PRNG] a seed from the source: 4 microseconds each
+[PRNG] a program from start to end: 8029 microseconds each
+[PRNG] a seed from the source: 4 microseconds each
+[PRNG] a program from start to end: 8341 microseconds each
+[PRNG] a seed from the source: 4 microseconds each
+[PRNG] a program from start to end: 9247 microseconds each
 [PRNG] main: 1 bytes: returns 1 ok
 [PRNG] main: 31 bytes: returns 1 ok
 [PRNG] main: 64 bytes: returns 1 ok
@@ -16,21 +22,29 @@
 [PRNG] main: 5000000 bytes: returns 1 ok
 [PRNG] main: no bytes: returns 1 ok
 [PRNG] main: 4097 MB: returns 1 ok
-[PRNG] 4097 MB took 2297 ms
+[PRNG] 4097 MB took 2188 ms
 [PRNG] done VERDICT=PASS
 [PRNG] plain: opening the source gives 00000000
 [PRNG] plain: the first call returns 1 ok
+[PRNG] plain: 4 of 4 calls for more than 1 MB ok
 [PRNG] low level: opening the source gives 00000000
 [PRNG] low level: the first call returns 1 ok
+[PRNG] low level: 4 of 4 calls for more than 1 MB ok
 [PRNG] untrusted level: opening the source gives 00000000
 [PRNG] untrusted level: the first call returns 1 ok
+[PRNG] untrusted level: 4 of 4 calls for more than 1 MB ok
 [PRNG] acts restricted: opening the source gives 00000000
 [PRNG] acts restricted: the first call returns 1 ok
+[PRNG] acts restricted: 4 of 4 calls for more than 1 MB ok
 [PRNG] acts with a null restriction: opening the source gives c0000022
 [PRNG] acts with a null restriction: the first call returns 1 ok
+[PRNG] acts with a null restriction: 4 of 4 calls for more than 1 MB ok
 [PRNG] acts as anonymous: opening the source gives c0000022
 [PRNG] acts as anonymous: the first call returns 1 ok
+[PRNG] acts as anonymous: 4 of 4 calls for more than 1 MB ok
 [PRNG] RtlGenRandom, null restriction: opening the source gives c0000022
 [PRNG] RtlGenRandom, null restriction: the first call returns 1 ok
+[PRNG] RtlGenRandom, null restriction: 4 of 4 calls for more than 1 MB ok
 [PRNG] RtlGenRandom, anonymous: opening the source gives c0000022
 [PRNG] RtlGenRandom, anonymous: the first call returns 1 ok
+[PRNG] RtlGenRandom, anonymous: 4 of 4 calls for more than 1 MB ok

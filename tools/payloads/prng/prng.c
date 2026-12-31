@@ -124,6 +124,8 @@ static int act_restricted(const WCHAR *sid)
            SetThreadToken(NULL, copy);
 }
 
+#define BIG ((1 << 20) + 1)
+
 static const char *const cases[] = {
     "plain", "low level", "untrusted level", "acts restricted", "acts with a null restriction", "acts as anonymous",
     "RtlGenRandom, null restriction", "RtlGenRandom, anonymous",
@@ -135,9 +137,9 @@ static int child(int which)
     OBJECT_ATTRIBUTES attributes;
     IO_STATUS_BLOCK io;
     HANDLE device = NULL;
-    BYTE buffer[64];
+    BYTE buffer[64], *big;
     LONG status;
-    int set = 1;
+    int set = 1, i, good;
     BOOL r;
 
     who = cases[which];
@@ -163,7 +165,73 @@ static int child(int which)
     memset(buffer, 0xA5, sizeof buffer);
     r = which < 6 ? prng(buffer, sizeof buffer) : generate(buffer, sizeof buffer);
     say(r == TRUE && filled(buffer, sizeof buffer), "the first call returns %d", r);
+
+    /* A new seed is due after each megabyte. */
+    big = VirtualAlloc(NULL, BIG, MEM_COMMIT, PAGE_READWRITE);
+    for (i = good = 0; i < 4; i++)
+    {
+        memset(big, 0xA5, BIG);
+        r = which < 6 ? prng(big, BIG) : generate(big, BIG);
+        good += r == TRUE && filled(big, BIG);
+    }
+    say(good == 4, "%d of 4 calls for more than 1 MB", good);
     return bad;
+}
+
+static void note(const char *what, LARGE_INTEGER from, int times)
+{
+    LARGE_INTEGER to, second;
+    ULONG each;
+
+    QueryPerformanceCounter(&to);
+    QueryPerformanceFrequency(&second);
+    each = (ULONG)((to.QuadPart - from.QuadPart) * 1000000 / second.QuadPart / times);
+    printf(TAG "%s: %lu microseconds each\n", what, each);
+    DbgPrint(TAG "%s: %lu microseconds each\n", what, each);
+}
+
+/* What a seed costs, and what starting a program that loads advapi32 costs. */
+static void times(const char *path)
+{
+    BYTE seed[48];
+    char command[MAX_PATH + 8];
+    LARGE_INTEGER from;
+    int i, round;
+
+    for (round = 0; round < 3; round++)
+    {
+        QueryPerformanceCounter(&from);
+        for (i = 0; i < 1000; i++)
+        {
+            UNICODE_STRING name;
+            OBJECT_ATTRIBUTES attributes;
+            IO_STATUS_BLOCK io;
+            HANDLE device;
+
+            RtlInitUnicodeString(&name, L"\\Device\\KsecDD");
+            InitializeObjectAttributes(&attributes, &name, OBJ_CASE_INSENSITIVE, NULL, NULL);
+            if (NtOpenFile(&device, FILE_READ_DATA | SYNCHRONIZE, &attributes, &io, 7, FILE_SYNCHRONOUS_IO_NONALERT) < 0)
+                continue;
+            NtDeviceIoControlFile(device, NULL, NULL, NULL, &io, 0x390008, NULL, 0, seed, sizeof seed);
+            NtClose(device);
+        }
+        note("a seed from the source", from, 1000);
+
+        sprintf(command, "\"%s\" start", path);
+        QueryPerformanceCounter(&from);
+        for (i = 0; i < 50; i++)
+        {
+            STARTUPINFOA start = { sizeof start };
+            PROCESS_INFORMATION info;
+
+            if (!CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL, &start, &info))
+                continue;
+            WaitForSingleObject(info.hProcess, 60000);
+            CloseHandle(info.hThread);
+            CloseHandle(info.hProcess);
+        }
+        note("a program from start to end", from, 50);
+    }
 }
 
 int main(int argc, char **argv)
@@ -171,6 +239,8 @@ int main(int argc, char **argv)
     char path[MAX_PATH], command[MAX_PATH + 8];
     int i;
 
+    if (argc > 1 && !strcmp(argv[1], "start"))
+        return 0;
     prng = (void *)GetProcAddress(LoadLibraryW(L"bcryptprimitives.dll"), "ProcessPrng");
     generate = (void *)GetProcAddress(LoadLibraryW(L"advapi32.dll"), "SystemFunction036");
     if (!prng || !generate)
@@ -196,6 +266,7 @@ int main(int argc, char **argv)
             GetExitCodeProcess(info.hProcess, &code);
             say(!code, "%s: exit code %lx", cases[i], code);
         }
+        times(path);
         sizes();
         large();
     }
