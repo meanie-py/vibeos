@@ -1,6 +1,6 @@
 use crate::types::*;
 // The crate's own functions: the definition is the declaration.
-use crate::lock::LockRequest;
+use crate::lock::{LockHandles, LockRequest};
 use crate::glue::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -9,8 +9,8 @@ use ntkrnl_sys::ex::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ob::*;
-use ntkrnl_sys::ddk::{KeCancelTimer, KeInitializeDpc, KeInitializeTimerEx, KeSetTimer, _TIMER_TYPE_NotificationTimer, ObReferenceObjectByHandle, PDEVICE_OBJECT, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP, PKEVENT, PRKDPC};
-use ntkrnl_sys::inline::tier1::{IoGetCurrentIrpStackLocation, IoMarkIrpPending, IoSetCancelRoutine};
+use ntkrnl_sys::ddk::{IoIs32bitProcess, KeCancelTimer, KeInitializeDpc, KeInitializeTimerEx, KeSetTimer, _TIMER_TYPE_NotificationTimer, ObReferenceObjectByHandle, PDEVICE_OBJECT, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP, PKEVENT, PRKDPC};
+use ntkrnl_sys::inline::tier1::{IoMarkIrpPending, IoSetCancelRoutine};
 
 extern "C" {
     fn LostSocket(Irp: PIRP) -> NTSTATUS;
@@ -18,21 +18,6 @@ extern "C" {
 }
 
 // ---- file-scope preamble (translated) ----
-// AFD_HANDLES / SET_AFD_HANDLES (afd.h macros) and FIELD_OFFSET: provided locally.
-// (The C `static KDEFERRED_ROUTINE SelectTimeout;` is just a forward declaration;
-//  the real definition is the NTAPI fn `SelectTimeout` below.)
-macro_rules! FIELD_OFFSET {
-    ($t:ty, $f:ident) => { core::mem::offset_of!($t, $f) };
-}
-#[inline]
-unsafe fn AFD_HANDLES(x: PAFD_POLL_INFO) -> PAFD_HANDLE {
-    (*x).Exclusive as usize as PAFD_HANDLE
-}
-#[inline]
-unsafe fn SET_AFD_HANDLES(x: PAFD_POLL_INFO, y: PAFD_HANDLE) {
-    (*x).Exclusive = y as usize as _;
-}
-
 unsafe fn PrintEvents(Events: ULONG) {
     let events_list: [*const i8; 12] = [
         b"AFD_EVENT_RECEIVE\0".as_ptr() as *const i8,
@@ -58,151 +43,193 @@ unsafe fn PrintEvents(Events: ULONG) {
     }
 }
 
-unsafe fn CopyBackStatus(
-    HandleArray: PAFD_HANDLE,
-    HandleCount: UINT,
-) {
-    let mut i: UINT = 0;
-
-    while i < HandleCount {
-        (*HandleArray.offset(i as isize)).Events = (*HandleArray.offset(i as isize)).Status as u32;
-        (*HandleArray.offset(i as isize)).Status = 0;
-        i += 1;
-    }
-}
-#[no_mangle]
-pub unsafe extern "C" fn ZeroEvents(
-    HandleArray: PAFD_HANDLE,
-    HandleCount: UINT,
-) {
-    let mut i: UINT = 0;
-    while i < HandleCount {
-        (*HandleArray.add(i as usize)).Status = 0;
-        (*HandleArray.add(i as usize)).Events = 0;
-        i += 1;
-    }
-}
-#[no_mangle]
-pub unsafe extern "C" fn SignalSocket(
-    Poll: PAFD_ACTIVE_POLL,
-    _Irp: PIRP,
-    PollReq: PAFD_POLL_INFO,
+/// A handle in the request of a 32-bit program on the 64-bit system. The header is the same.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct AFD_HANDLE32 {
+    Handle: i32,
+    Events: ULONG,
     Status: NTSTATUS,
-) {
-    let mut i: UINT;
-    let Irp: PIRP = if !_Irp.is_null() { _Irp } else { (*Poll).Irp };
-
-    AFD_DbgPrint!(MID_TRACE, b"Called (Status %x)\n\0".as_ptr() as PCHAR, Status);
-
-    if !Poll.is_null() {
-        KeCancelTimer(core::ptr::addr_of_mut!((*Poll).Timer));
-        RemoveEntryList(core::ptr::addr_of_mut!((*Poll).ListEntry));
-        ExFreePoolWithTag(Poll as PVOID, TAG_AFD_ACTIVE_POLL);
-    }
-
-    (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
-    (*Irp).IoStatus.Information =
-        (FIELD_OFFSET!(AFD_POLL_INFO, Handles) + core::mem::size_of::<AFD_HANDLE>() * (*PollReq).HandleCount as usize) as _;
-
-    CopyBackStatus(
-        (*PollReq).Handles.as_mut_ptr(),
-        (*PollReq).HandleCount,
-    );
-
-    i = 0;
-    while i < (*PollReq).HandleCount {
-        AFD_DbgPrint!(
-            MAX_TRACE,
-            b"Handle(%x): Got %x,%x\n\0".as_ptr() as PCHAR,
-            // AFD_HANDLES(), not `Handles[i]`: AFD_POLL_INFO ends in a flexible
-            // `AFD_HANDLE Handles[1]` that the caller over-allocates to HandleCount, and
-            // bindgen's `[T; 1]` makes every index >= 1 a panic. The helper already
-            // existed in this file and several sites were simply left behind.
-            (*AFD_HANDLES(PollReq).add(i as usize)).Handle,
-            (*AFD_HANDLES(PollReq).add(i as usize)).Events,
-            (*AFD_HANDLES(PollReq).add(i as usize)).Status,
-        );
-        i += 1;
-    }
-
-    UnlockHandles(AFD_HANDLES(PollReq), (*PollReq).HandleCount);
-
-    if !(*Irp).MdlAddress.is_null() {
-        UnlockRequest(Irp, IoGetCurrentIrpStackLocation(Irp));
-    }
-
-    AFD_DbgPrint!(MID_TRACE, b"Completing\n\0".as_ptr() as PCHAR);
-    IoSetCancelRoutine(Irp, None);
-    IoCompleteRequest(Irp, IO_NETWORK_INCREMENT as CCHAR);
-    AFD_DbgPrint!(MID_TRACE, b"Done\n\0".as_ptr() as PCHAR);
 }
+
+/// A poll request's buffer. A 32-bit program's stays as it is, so that the request can wait
+/// without a converted copy.
+#[derive(Clone, Copy)]
+struct Request {
+    Info: PAFD_POLL_INFO,
+    Is32: bool,
+}
+
+impl Request {
+    const HEADER: usize = core::mem::offset_of!(AFD_POLL_INFO, Handles);
+
+    unsafe fn of(Irp: PIRP) -> Self {
+        Request { Info: (*Irp).AssociatedIrp.SystemBuffer as PAFD_POLL_INFO, Is32: IoIs32bitProcess(Irp) != 0 }
+    }
+    fn entry(&self) -> usize {
+        if self.Is32 { core::mem::size_of::<AFD_HANDLE32>() } else { core::mem::size_of::<AFD_HANDLE>() }
+    }
+    fn at(&self, i: usize) -> *mut core::ffi::c_void {
+        self.Info.wrapping_byte_add(Self::HEADER + i * self.entry()) as _
+    }
+    /// The handle and the events of entry `i`.
+    unsafe fn get(&self, i: usize) -> (HANDLE, ULONG) {
+        if self.Is32 {
+            let h = *(self.at(i) as *const AFD_HANDLE32);
+            (h.Handle as isize as HANDLE, h.Events)
+        } else {
+            let h = self.at(i) as PAFD_HANDLE;
+            ((*h).Handle as HANDLE, (*h).Events)
+        }
+    }
+    unsafe fn put(&self, i: usize, Handle: HANDLE, Events: ULONG) {
+        if self.Is32 {
+            let h = self.at(i) as *mut AFD_HANDLE32;
+            *h = AFD_HANDLE32 { Handle: Handle as isize as i32, Events, Status: STATUS_SUCCESS };
+        } else {
+            let h = self.at(i) as PAFD_HANDLE;
+            (*h).Handle = Handle as _;
+            (*h).Events = Events;
+            (*h).Status = STATUS_SUCCESS;
+        }
+    }
+}
+
+/// Which of the request's handles are ready now. The answer goes into the request as Windows
+/// gives it: the ready handles alone, moved to the front, with their events.
+/// Leaves the request as it is if there are none. AFD's lock is held.
+unsafe fn AnswerReady(Request: Request, Files: PAFD_HANDLE, Count: UINT) -> bool {
+    let mut ready = 0;
+    for i in 0..Count as usize {
+        // Files keeps the wanted events; entry i can already hold an answer.
+        let wanted = &*Files.add(i);
+        if wanted.Handle == 0 {
+            continue;
+        }
+        let FCB = (*(wanted.Handle as PFILE_OBJECT)).FsContext as PAFD_FCB;
+        let events = wanted.Events & (*FCB).PollState;
+        if events != 0 {
+            Request.put(ready, Request.get(i).0, events);
+            ready += 1;
+        }
+    }
+    if ready != 0 {
+        (*Request.Info).HandleCount = ready as _;
+    }
+    ready != 0
+}
+
+/// Whether one of a waiting poll's handles is ready. AFD's lock is held.
+unsafe fn IsReady(Poll: PAFD_ACTIVE_POLL) -> bool {
+    (0..(*Poll).HandleCount as usize).any(|i| {
+        let wanted = &*(*Poll).Handles.add(i);
+        wanted.Handle != 0
+            && wanted.Events & (*((*(wanted.Handle as PFILE_OBJECT)).FsContext as PAFD_FCB)).PollState != 0
+    })
+}
+
+/// Completes a request. For STATUS_SUCCESS its answer is already in place, for any other status
+/// no handle is ready.
+unsafe fn CompleteRequest(Irp: PIRP, Status: NTSTATUS) {
+    let Request = Request::of(Irp);
+    if Status != STATUS_SUCCESS {
+        (*Request.Info).HandleCount = 0;
+    }
+    (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
+    (*Irp).IoStatus.Information = (Request::HEADER + Request.entry() * (*Request.Info).HandleCount as usize) as _;
+    IoCompleteRequest(Irp, IO_NETWORK_INCREMENT as CCHAR);
+}
+
+/// Takes a waiting poll off the list and completes its request. The cancel routine has been taken
+/// out before. AFD's lock is held.
+unsafe fn EndPoll(Poll: PAFD_ACTIVE_POLL, Status: NTSTATUS) {
+    let Irp = (*Poll).Irp;
+    RemoveEntryList(&mut (*Poll).ListEntry);
+    UnlockHandles((*Poll).Handles, (*Poll).HandleCount);
+    if (*Poll).TimerDone != 0 || KeCancelTimer(&mut (*Poll).Timer) != 0 {
+        ExFreePoolWithTag(Poll as PVOID, TAG_AFD_ACTIVE_POLL);
+    } else {
+        // The timer has run out and its DPC, which is part of the poll, is still to come.
+        // SelectTimeout frees the poll.
+        (*Poll).Irp = core::ptr::null_mut();
+    }
+    CompleteRequest(Irp, Status);
+}
+
+/// If this is false, the request is being cancelled and AfdCancelPoll completes it.
+unsafe fn TakeFromCancel(Poll: PAFD_ACTIVE_POLL) -> bool {
+    IoSetCancelRoutine((*Poll).Irp, None).is_some()
+}
+
+fn PollFromEntry(Entry: PLIST_ENTRY) -> PAFD_ACTIVE_POLL {
+    Entry.wrapping_byte_sub(core::mem::offset_of!(AFD_ACTIVE_POLL, ListEntry)) as PAFD_ACTIVE_POLL
+}
+
+/// The cancel routine's part: `Irp` is only compared until its poll is found, which shows that
+/// nobody has completed it.
+pub unsafe fn AfdCancelPoll(DeviceExt: PAFD_DEVICE_EXTENSION, Irp: PIRP) {
+    let mut OldIrql: KIRQL = 0;
+    KeAcquireSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, &mut OldIrql);
+    let head = core::ptr::addr_of_mut!((*DeviceExt).Polls);
+    let mut Entry = (*head).Flink;
+    while Entry != head {
+        let Poll = PollFromEntry(Entry);
+        if (*Poll).Irp == Irp {
+            EndPoll(Poll, STATUS_CANCELLED);
+            break;
+        }
+        Entry = (*Entry).Flink;
+    }
+    KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, OldIrql);
+}
+
 unsafe extern "system" fn SelectTimeout(
     _Dpc: PKDPC,
     DeferredContext: PVOID,
     _SystemArgument1: PVOID,
     _SystemArgument2: PVOID,
 ) {
-    let Poll: PAFD_ACTIVE_POLL = DeferredContext as PAFD_ACTIVE_POLL;
-    let PollReq: PAFD_POLL_INFO;
-    let Irp: PIRP;
+    let Poll = DeferredContext as PAFD_ACTIVE_POLL;
+    let DeviceExt = (*Poll).DeviceExt;
     let mut OldIrql: KIRQL = 0;
-    let DeviceExt: PAFD_DEVICE_EXTENSION;
 
-    Irp = (*Poll).Irp;
-    DeviceExt = (*Poll).DeviceExt;
-    PollReq = (*Irp).AssociatedIrp.SystemBuffer as PAFD_POLL_INFO;
-
-    ZeroEvents((*PollReq).Handles.as_mut_ptr(), (*PollReq).HandleCount);
-
-    KeAcquireSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize , &mut OldIrql);
-    SignalSocket(Poll, core::ptr::null_mut(), PollReq, STATUS_TIMEOUT);
-    KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize , OldIrql);
+    KeAcquireSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, &mut OldIrql);
+    if (*Poll).Irp.is_null() {
+        // Ended while this DPC was on its way.
+        ExFreePoolWithTag(Poll as PVOID, TAG_AFD_ACTIVE_POLL);
+    } else {
+        (*Poll).TimerDone = 1;
+        if TakeFromCancel(Poll) {
+            EndPoll(Poll, STATUS_TIMEOUT);
+        }
+    }
+    KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, OldIrql);
 }
+
 #[no_mangle]
 pub unsafe extern "C" fn KillSelectsForFCB(
     DeviceExt: PAFD_DEVICE_EXTENSION,
     FileObject: PFILE_OBJECT,
     OnlyExclusive: BOOLEAN,
 ) {
-    let mut OldIrql: KIRQL = core::mem::zeroed();
-    let mut ListEntry: PLIST_ENTRY;
-    let mut Poll: PAFD_ACTIVE_POLL;
-    let mut Irp: PIRP;
-    let mut PollReq: PAFD_POLL_INFO;
-    let mut HandleArray: PAFD_HANDLE;
-    let mut i: UINT;
+    let mut OldIrql: KIRQL = 0;
 
     AFD_DbgPrint!(MID_TRACE, b"Killing selects that refer to %p\n\0".as_ptr() as PCHAR, FileObject);
 
-    KeAcquireSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize , core::ptr::addr_of_mut!(OldIrql));
-
-    ListEntry = (*DeviceExt).Polls.Flink;
-    while ListEntry != core::ptr::addr_of_mut!((*DeviceExt).Polls) {
-        Poll = (ListEntry as *mut u8).offset(-(core::mem::offset_of!(AFD_ACTIVE_POLL, ListEntry) as isize)) as PAFD_ACTIVE_POLL;
-        ListEntry = (*ListEntry).Flink;
-        Irp = (*Poll).Irp;
-        PollReq = (*Irp).AssociatedIrp.SystemBuffer as PAFD_POLL_INFO;
-        HandleArray = AFD_HANDLES(PollReq);
-
-        i = 0;
-        while i < (*PollReq).HandleCount {
-            AFD_DbgPrint!(MAX_TRACE, b"Req: %u, This %p\n\0".as_ptr() as PCHAR, (*HandleArray.offset(i as isize)).Handle, FileObject);
-            if (*HandleArray.offset(i as isize)).Handle as PVOID == FileObject as PVOID &&
-                (OnlyExclusive == 0 || (OnlyExclusive != 0 && (*Poll).Exclusive != 0)) {
-                ZeroEvents((*PollReq).Handles.as_mut_ptr(), (*PollReq).HandleCount);
-                SignalSocket(Poll, core::ptr::null_mut(), PollReq, STATUS_CANCELLED);
-                // DIVERGENCE from the C, which keeps scanning: SignalSocket freed `Poll`
-                // and completed its IRP (freeing `PollReq`). A select() naming the closing
-                // socket twice (read and write sets) matched again and signalled the
-                // freed poll a second time: double ExFreePool of the TAG_AFD_ACTIVE_POLL
-                // block, BUGCHECK 0x19 subtype 0xA (ws2_32_apitest close, conformance).
-                break;
-            }
-            i += 1;
+    KeAcquireSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, &mut OldIrql);
+    let head = core::ptr::addr_of_mut!((*DeviceExt).Polls);
+    let mut Entry = (*head).Flink;
+    while Entry != head {
+        let Poll = PollFromEntry(Entry);
+        Entry = (*Entry).Flink;
+        // A request can name the socket more than once; it ends once.
+        let named = (0..(*Poll).HandleCount as usize)
+            .any(|i| (*(*Poll).Handles.add(i)).Handle as PFILE_OBJECT == FileObject);
+        if named && (OnlyExclusive == 0 || (*Poll).Exclusive != 0) && TakeFromCancel(Poll) {
+            EndPoll(Poll, STATUS_CANCELLED);
         }
     }
-
-    KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize , OldIrql);
+    KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, OldIrql);
 
     AFD_DbgPrint!(MID_TRACE, b"Done\n\0".as_ptr() as PCHAR);
 }
@@ -211,140 +238,101 @@ pub unsafe extern "C" fn KillSelectsForFCB(
 pub unsafe extern "system" fn AfdSelect(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
-    _IrpSp: PIO_STACK_LOCATION,
+    IrpSp: PIO_STACK_LOCATION,
 ) -> NTSTATUS {
-    let Status: NTSTATUS;
-    let mut FCB: PAFD_FCB;
-    let mut FileObject: PFILE_OBJECT;
-    let PollReq: PAFD_POLL_INFO = (*Irp).AssociatedIrp.SystemBuffer as PAFD_POLL_INFO;
-    let DeviceExt: PAFD_DEVICE_EXTENSION = (*DeviceObject).DeviceExtension as PAFD_DEVICE_EXTENSION;
+    let fail = |Status: NTSTATUS| {
+        (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
+        (*Irp).IoStatus.Information = 0;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT as CCHAR);
+        Status
+    };
+    let Request = Request::of(Irp);
+    let PollReq = Request.Info;
+    let DeviceExt = (*DeviceObject).DeviceExtension as PAFD_DEVICE_EXTENSION;
     let mut OldIrql: KIRQL = 0;
-    let mut Signalled: UINT = 0;
-    let Exclusive: ULONG = (*PollReq).Exclusive as ULONG;
+
+    // The buffer takes the request and the answer: HandleCount handles have to fit both ways.
+    let lengths = &(*IrpSp).Parameters.DeviceIoControl;
+    let length = (lengths.InputBufferLength as usize).min(lengths.OutputBufferLength as usize);
+    if PollReq.is_null()
+        || length < Request::HEADER
+        || (*PollReq).HandleCount as usize > (length - Request::HEADER) / Request.entry()
+    {
+        return fail(STATUS_INVALID_PARAMETER);
+    }
+    let Count = (*PollReq).HandleCount as UINT;
+    let Exclusive = (*PollReq).Exclusive != 0;
 
     AFD_DbgPrint!(
         MID_TRACE,
         b"Called (HandleCount %u Timeout %d)\n\0".as_ptr() as PCHAR,
-        (*PollReq).HandleCount,
+        Count,
         (*PollReq).Timeout.QuadPart as INT,
     );
 
-    SET_AFD_HANDLES(
-        PollReq,
-        LockHandles(
-            (*PollReq).Handles.as_mut_ptr(),
-            (*PollReq).HandleCount,
-        ),
+    let Poll = ExAllocatePoolWithTag(
+        NonPagedPool,
+        core::mem::size_of::<AFD_ACTIVE_POLL>() as _,
+        TAG_AFD_ACTIVE_POLL,
+    ) as PAFD_ACTIVE_POLL;
+    if Poll.is_null() {
+        return fail(STATUS_NO_MEMORY);
+    }
+    let Files = match LockHandles(
+        |i| Request.get(i),
+        Count,
+        DeviceObject,
+        (*Irp).RequestorMode,
+    ) {
+        Ok(files) => files,
+        Err(Status) => {
+            ExFreePoolWithTag(Poll as PVOID, TAG_AFD_ACTIVE_POLL);
+            return fail(Status);
+        }
+    };
+
+    for i in 0..Count as usize {
+        PrintEvents((*Files.add(i)).Events);
+        if Exclusive && (*Files.add(i)).Handle != 0 {
+            KillSelectsForFCB(DeviceExt, (*Files.add(i)).Handle as PFILE_OBJECT, 1u8);
+        }
+    }
+
+    KeAcquireSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, &mut OldIrql);
+
+    if AnswerReady(Request, Files, Count) {
+        KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, OldIrql);
+        ExFreePoolWithTag(Poll as PVOID, TAG_AFD_ACTIVE_POLL);
+        UnlockHandles(Files, Count);
+        CompleteRequest(Irp, STATUS_SUCCESS);
+        return STATUS_SUCCESS;
+    }
+
+    (*Poll).Irp = Irp;
+    (*Poll).DeviceExt = DeviceExt;
+    (*Poll).EventObject = core::ptr::null_mut();
+    (*Poll).Exclusive = Exclusive as BOOLEAN;
+    (*Poll).TimerDone = 0;
+    (*Poll).HandleCount = Count;
+    (*Poll).Handles = Files;
+    KeInitializeTimerEx(&mut (*Poll).Timer, _TIMER_TYPE_NotificationTimer);
+    KeInitializeDpc(
+        &mut (*Poll).TimeoutDpc as *mut _ as PRKDPC,
+        Some(core::mem::transmute(SelectTimeout as *const ())),
+        Poll as PVOID,
     );
+    InsertTailList(&mut (*DeviceExt).Polls, &mut (*Poll).ListEntry);
+    KeSetTimer(&mut (*Poll).Timer, (*PollReq).Timeout, &mut (*Poll).TimeoutDpc);
 
-    if AFD_HANDLES(PollReq).is_null() {
-        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_NO_MEMORY;
-        (*Irp).IoStatus.Information = 0;
-        IoCompleteRequest(Irp, IO_NETWORK_INCREMENT);
-        return STATUS_NO_MEMORY;
+    IoMarkIrpPending(Irp);
+    IoSetCancelRoutine(Irp, Some(AfdCancelHandler));
+    if (*Irp).Cancel != 0 && TakeFromCancel(Poll) {
+        // Cancelled before the routine was there to run.
+        EndPoll(Poll, STATUS_CANCELLED);
     }
 
-    if Exclusive != 0 {
-        for i in 0..(*PollReq).HandleCount as usize {
-            if (*AFD_HANDLES(PollReq).add(i)).Handle == 0 {
-                continue;
-            }
-
-            KillSelectsForFCB(
-                DeviceExt,
-                (*AFD_HANDLES(PollReq).add(i)).Handle as PFILE_OBJECT,
-                1u8,
-            );
-        }
-    }
-
-    KeAcquireSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize,&mut OldIrql);
-
-    for i in 0..(*PollReq).HandleCount as usize {
-        if (*AFD_HANDLES(PollReq).add(i)).Handle == 0 {
-            continue;
-        }
-
-        FileObject = (*AFD_HANDLES(PollReq).add(i)).Handle as PFILE_OBJECT;
-        FCB = (*FileObject).FsContext as PAFD_FCB;
-
-        AFD_DbgPrint!(MID_TRACE, b"AFD: Select Events: \0".as_ptr() as PCHAR);
-        PrintEvents((*AFD_HANDLES(PollReq).add(i)).Events);
-        AFD_DbgPrint!(MID_TRACE, b"\n\0".as_ptr() as PCHAR);
-
-        // Events and Status live in the CALLER's array (PollReq->Handles, copied back
-        // to user mode by CopyBackStatus); AFD_HANDLES() is AFD's locked copy and is
-        // only for the FILE_OBJECT. Writing Status there, as this did, left every
-        // handle's result 0, so select() reported nothing ready.
-        let Out = (*PollReq).Handles.as_mut_ptr().add(i);
-        (*Out).Status = ((*Out).Events & (*FCB).PollState) as NTSTATUS;
-        if (*Out).Status != 0 {
-            AFD_DbgPrint!(
-                MID_TRACE,
-                b"Signalling %p with %x\n\0".as_ptr() as PCHAR,
-                FCB,
-                (*FCB).PollState,
-            );
-            Signalled += 1;
-        }
-    }
-
-    if Signalled != 0 {
-        Status = STATUS_SUCCESS;
-        (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
-        SignalSocket(core::ptr::null_mut(), Irp, PollReq, Status);
-    } else {
-        let Poll: PAFD_ACTIVE_POLL = ExAllocatePoolWithTag(
-            NonPagedPool,
-            core::mem::size_of::<AFD_ACTIVE_POLL>(),
-            TAG_AFD_ACTIVE_POLL,
-        ) as PAFD_ACTIVE_POLL;
-
-        if !Poll.is_null() {
-            (*Poll).Irp = Irp;
-            (*Poll).DeviceExt = DeviceExt;
-            (*Poll).Exclusive = Exclusive as u8;
-
-            KeInitializeTimerEx(&mut (*Poll).Timer, _TIMER_TYPE_NotificationTimer);
-
-            KeInitializeDpc(
-                &mut (*Poll).TimeoutDpc as *mut _ as PRKDPC,
-                Some(core::mem::transmute(SelectTimeout as *const ())),
-                Poll as PVOID,
-            );
-
-            InsertTailList(
-                &mut (*DeviceExt).Polls,
-                &mut (*Poll).ListEntry,
-            );
-
-            KeSetTimer(
-                &mut (*Poll).Timer,
-                (*PollReq).Timeout,
-                &mut (*Poll).TimeoutDpc,
-            );
-
-            Status = STATUS_PENDING;
-            IoMarkIrpPending(Irp);
-            IoSetCancelRoutine(Irp, Some(AfdCancelHandler));
-        } else {
-            AFD_DbgPrint!(
-                MAX_TRACE,
-                b"FIXME: do something with the IRP!\n\0".as_ptr() as PCHAR,
-            );
-            Status = STATUS_NO_MEMORY;
-        }
-    }
-
-    KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize,OldIrql);
-
-    AFD_DbgPrint!(
-        MID_TRACE,
-        b"Returning %x\n\0".as_ptr() as PCHAR,
-        Status,
-    );
-
-    Status
+    KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, OldIrql);
+    STATUS_PENDING
 }
 
 #[no_mangle]
@@ -484,52 +472,10 @@ pub unsafe extern "system" fn AfdEnumEvents(
     UnlockAndMaybeComplete(FCB, STATUS_SUCCESS, Irp, 0)
 }
 
-unsafe fn UpdatePollWithFCB(Poll: PAFD_ACTIVE_POLL, _FileObject: PFILE_OBJECT) -> BOOLEAN {
-    let mut i: UINT;
-    let mut FCB: PAFD_FCB;
-    let mut Signalled: UINT = 0;
-    // The poll request is the IRP's SYSTEM BUFFER, as in the C. This used to cast the
-    // IRP itself, so HandleCount and the handle array were read out of the IRP header:
-    // a socket that became ready while select() was already waiting never woke it
-    // (a UDP reply AFD had queued sat there until the select timed out).
-    let PollReq: PAFD_POLL_INFO = (*(*Poll).Irp).AssociatedIrp.SystemBuffer as PAFD_POLL_INFO;
-
-    i = 0;
-    while i < (*PollReq).HandleCount {
-        if (*(AFD_HANDLES(PollReq).offset(i as isize))).Handle == 0 {
-            i += 1;
-            continue;
-        }
-
-        let FileObject = (*(AFD_HANDLES(PollReq).offset(i as isize))).Handle as PFILE_OBJECT;
-        FCB = (*FileObject).FsContext as PAFD_FCB;
-
-        // The caller's array, as in AfdSelect (see there).
-        let Out = (*PollReq).Handles.as_mut_ptr().add(i as usize);
-        (*Out).Status = ((*Out).Events & (*FCB).PollState) as NTSTATUS;
-
-        if (*Out).Status != 0 {
-            AFD_DbgPrint!(
-                MID_TRACE,
-                b"Signalling %p with %x\n\0".as_ptr() as PCHAR,
-                FCB,
-                (*FCB).PollState
-            );
-            Signalled += 1;
-        }
-
-        i += 1;
-    }
-
-    if Signalled != 0 { 1 } else { 0 }
-}
 #[no_mangle]
 pub unsafe extern "C" fn PollReeval(DeviceExt: PAFD_DEVICE_EXTENSION, FileObject: PFILE_OBJECT) {
-    let mut Poll: PAFD_ACTIVE_POLL;
-    let mut ThePollEnt: PLIST_ENTRY;
     let FCB: PAFD_FCB;
     let mut OldIrql: KIRQL = 0;
-    let mut PollReq: PAFD_POLL_INFO;
 
     AFD_DbgPrint!(MID_TRACE, b"Called: DeviceExt %p FileObject %p\n\0".as_ptr() as PCHAR, DeviceExt, FileObject);
 
@@ -542,19 +488,16 @@ pub unsafe extern "C" fn PollReeval(DeviceExt: PAFD_DEVICE_EXTENSION, FileObject
         return;
     }
 
-    ThePollEnt = (*DeviceExt).Polls.Flink;
-
-    while ThePollEnt != &mut (*DeviceExt).Polls as PLIST_ENTRY {
-        Poll = (ThePollEnt as *mut u8).offset(-(core::mem::offset_of!(AFD_ACTIVE_POLL, ListEntry) as isize)) as PAFD_ACTIVE_POLL;
-        PollReq = (*(*Poll).Irp).AssociatedIrp.SystemBuffer as PAFD_POLL_INFO;
-        AFD_DbgPrint!(MID_TRACE, b"Checking poll %p\n\0".as_ptr() as PCHAR, Poll);
-
-        if UpdatePollWithFCB(Poll, FileObject) != 0 {
-            ThePollEnt = (*ThePollEnt).Flink;
-            AFD_DbgPrint!(MID_TRACE, b"Signalling socket\n\0".as_ptr() as PCHAR);
-            SignalSocket(Poll, core::ptr::null_mut(), PollReq, STATUS_SUCCESS);
-        } else {
-            ThePollEnt = (*ThePollEnt).Flink;
+    let head = core::ptr::addr_of_mut!((*DeviceExt).Polls);
+    let mut Entry = (*head).Flink;
+    while Entry != head {
+        let Poll = PollFromEntry(Entry);
+        Entry = (*Entry).Flink;
+        // The request belongs to whoever takes its cancel routine: look before answering, take
+        // it, then answer.
+        if IsReady(Poll) && TakeFromCancel(Poll) {
+            AnswerReady(Request::of((*Poll).Irp), (*Poll).Handles, (*Poll).HandleCount);
+            EndPoll(Poll, STATUS_SUCCESS);
         }
     }
 

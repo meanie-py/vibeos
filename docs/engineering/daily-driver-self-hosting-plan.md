@@ -169,9 +169,14 @@ Windows builds. Building our own toolchains for VibeOS would be a separate and l
   but never configured a project. Chrome for Testing 157 passes `--headless --dump-dom`, and
   reaching that took 12 runtime blockers (`modern-windows-compat-roadmap.md`, Rung 1).
   `tools/win10_surface.py` already ranks import gaps.
-- **Not tried:** `rustc`, `cargo`, `clang`, `ld.lld`, `ninja`, `python`, `git`. **No guest
-  code uses Rust `std` yet**; the user approved it on 2026-12-25 (`rdp-server-design.md`). Its first
-  step, a `std` hello in the guest, is the same first rung as here.
+- **`rustc`, `cargo`, `clang`, `ld.lld` and `ninja` work [M]** (2026-12-27, payload `hosttools`, run
+  `20261227-221823-Fjrmyf`, amd64 under WHPX with 1 CPU and 4 GB): Rust 1.100.1 for
+  `x86_64-pc-windows-gnullvm`, llvm-mingw 20250114 (clang and lld 19.1.7), ninja 1.12.1, unchanged,
+  from a FAT32 disk. Each starts, and C and Rust programs compile, link and run, also through ninja
+  and `cargo build`. Times there: `rustc -V` 2.9 s the first time and 0.9 s after it; a C hello
+  5.7 s; a Rust hello 12.8 s; `cargo build` of a new project 7.7 s. Windows 11 on the same PC takes
+  0.2 s and 0.5 s for the two hellos.
+- **Not tried:** `python`, `git`, and cmake configuring a project.
 - **Floor.** Current rustc requires Windows 10 APIs for its Windows hosts: Rust 1.78 raised
   the minimum [I, from release notes]. The NT 10.0.22631 retarget landed (`558865d4c44`), so
   version checks pass. Missing APIs will surface the way Chrome's did. Git for Windows sits on
@@ -182,8 +187,8 @@ Windows builds. Building our own toolchains for VibeOS would be a separate and l
 
 | # | Stage | Exit | Distance (honest) |
 |---|---|---|---|
-| S0 | Each tool starts: `rustc -V`, `cargo -V`, `clang --version`, `ld.lld --version`, `ninja --version`, `python -V`, `git --version`, and `cmake` configuring an empty project. Do it as a `hostapps`-style payload in QEMU amd64 | All exit 0 with the right output | cmake is half-done [M]. The others are untried. Probably days to a few weeks each, by the Chrome precedent; git is the outlier [I] |
-| S1 | Compile and run hello: C (clang + lld → x86_64-w64-mingw32 PE) and Rust `std` (rustc) | Both run in the same guest | Weeks after S0 [I]. Shares its work with RDP 10g step 1 |
+| S0 | Each tool starts: `rustc -V`, `cargo -V`, `clang --version`, `ld.lld --version`, `ninja --version`, `python -V`, `git --version`, and `cmake` configuring an empty project. Do it as a `hostapps`-style payload in QEMU amd64 | All exit 0 with the right output | rustc, cargo, clang, lld and ninja **done** [M] (§2.3). cmake is half-done [M]; python and git are untried, git is the outlier [I] |
+| S1 | Compile and run hello: C (clang + lld → x86_64-w64-mingw32 PE) and Rust `std` (rustc) | Both run in the same guest | **Done** 2026-12-27 [M] (§2.3) |
 | S2 | `cargo check --offline` of one leaf crate from `sdk/lib/rust`, with a vendored registry (`cargo fetch --locked` on the host) | Clean check, output identical to the host's | Weeks to months [I]: build scripts, jobserver, and rustc's threading and mmap all run on our kernel |
 | S3 | Build one cargo cell (a small driver or DLL) through `reactos-link` to a PE | `tools/pe_equiv.py --code` equals the Linux-built PE | Months [I] |
 | S4 | The amd64 tree to `livecd.iso`, then boot it | `smoke --arch amd64` green on the guest-built ISO | Many months [I], gated by things outside the OS: a Windows-host build front door (no `unshare`; media without mtools/xorriso; bison/flex/windmc/bindgen on Windows), plus NTFS-or-FAT32 scale and ~10K process spawns per build |
