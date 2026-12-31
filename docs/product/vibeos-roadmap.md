@@ -2348,6 +2348,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** conformance. **Plan:** this entry. **Next:** count a program's views of a data segment, not the
   cache's own, and refuse while there is one. **Done when:** payload `overwrite` has no
   "(known)" rows left on FAT, and its list of them is gone.
+- [ ] **`MmCreateDataFileSection` never sets the section's `Reserve` flag**, not even for SEC_RESERVE, nor
+  does the C. `MmExtendSection` skips sections that have it, so the cache's own section gets a length once
+  the file grows. Found by fex, 2026-12-31. **Owner:** none. **Plan:** this entry. **Next:** read who else
+  looks at the flag and what `NtQuerySection` would report. **Done when:** the flag is set, or a comment
+  says why not.
 - **A window activated from another thread gets the focus only later (OPEN, seen 2026-12-27 by
   merge-integrator in 2 of 16 wow64-wine boots of batch 539, amd64, 2 CPUs; in none of 30 boots
   before it, which is no proof that it is new).** `co_IntSetForegroundMessageQueue`

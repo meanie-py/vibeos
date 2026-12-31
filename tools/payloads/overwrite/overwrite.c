@@ -1,6 +1,8 @@
 /* overwrite — replaces files with CREATE_ALWAYS again and again while the cache still writes the old ones.
  *
  * Four threads, a file each, a minute per phase: closed without a flush, then flushed before the close.
+ * Most rounds write 64 KiB at a time, as CopyFile does. The file has to grow while it is cached: the cache's
+ * section has the length 0 until then, and a section of that length never refuses an overwrite.
  * Every round writes its own pattern. The file is read back before every tenth overwrite, by which time
  * the lazy writer may have been at it. Every fourth round writes only the start and then sets the old
  * length again: the rest should read as zeros, not as what the file held before. Nobody maps a file, so no
@@ -17,6 +19,7 @@
 #define THREADS 4
 #define BYTES 0x100000
 #define PHASE_MS 60000
+#define PIECE 0x10000
 #define SHORT 5000 /* bytes; the page that holds the end has old contents behind it */
 
 enum { OPEN, WRITE, EXTEND, FLUSH, REOPEN, READ, STEPS };
@@ -121,10 +124,17 @@ static DWORD WINAPI writer(LPVOID index)
         }
         n = 0;
         length = round % 4 == 3 ? SHORT : BYTES;
-        if (!WriteFile(f, data, length, &n, NULL) || n != length)
-            fail(WRITE, me, round);
-        else if (length != BYTES
-                 && (SetFilePointer(f, BYTES, NULL, FILE_BEGIN) != BYTES || !SetEndOfFile(f)))
+        for (DWORD at = 0, piece = round % 4 == 1 ? length : PIECE; at < length; at += n)
+            if (!WriteFile(f, data + at, min(piece, length - at), &n, NULL) || !n) {
+                fail(WRITE, me, round);
+                CloseHandle(f);
+                f = NULL;
+                break;
+            }
+        if (!f)
+            continue;
+        if (length != BYTES
+            && (SetFilePointer(f, BYTES, NULL, FILE_BEGIN) != BYTES || !SetEndOfFile(f)))
             fail(EXTEND, me, round);
         else if (flushing && !FlushFileBuffers(f))
             fail(FLUSH, me, round);
