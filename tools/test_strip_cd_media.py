@@ -180,6 +180,49 @@ def test_list_mode_delegates_payload_checks_and_publishes_manifest_atomically(
     assert failed.returncode != 0 and output.read_bytes() == previous
 
 
+def test_cabinet_list_keeps_order_names_and_the_lines_that_are_no_images(producer):
+    src, cache, tool, count = producer
+    other = src.parent / "wow64" / src.name  # the same name from another build
+    other.parent.mkdir()
+    other.write_bytes(image()[:-1] + b"2")
+    plain = src.parent / "a file.txt"
+    plain.write_text("text")
+    dff, out = src.parent / "reactos.dff", src.parent / "reactos.stripped.dff"
+    head = '.InfBegin\n2 = system32\n.InfEnd\n"modules/optional/none.sys"   3  optional\n'
+    dff.write_text(f'{head}"{src}" 2\n"{plain}" 1\n"{other}" 84\n')
+    command = [str(ROOT / "tools/build-infra"), "strip-cd-media", "--dff", str(dff)]
+    command += ["--out", str(out), "--cache", str(cache), "--objcopy", str(tool)]
+
+    def packed():
+        subprocess.run(command, check=True, capture_output=True, text=True)
+        text = out.read_text()
+        assert text.startswith(head)
+        rows = [line.rsplit(" ", 1) for line in text[len(head) :].splitlines()]
+        assert [number for _, number in rows] == ["2", "1", "84"]
+        files = [Path(name.strip('"')) for name, _ in rows]
+        assert files[1] == plain
+        assert [f.name for f in files] == [src.name, plain.name, src.name]
+        for file in (files[0], files[2]):
+            assert not strip.has_debug_sections(strip.parse_pe(file.read_bytes())[1])
+            assert file.stat().st_nlink == 1  # the build refuses a tree with hard links
+        return files[0].read_bytes()[-1:], files[2].read_bytes()[-1:]
+
+    assert packed() == (b"\0", b"2")
+    assert packed() == (b"\0", b"2") and count.read_text() == "xx"
+    src.write_bytes(image()[:-1] + b"3")  # a rebuilt source reaches the linked name
+    assert packed() == (b"3", b"2")
+
+
+def test_an_image_larger_than_its_medium_is_refused(tmp_path):
+    iso = tmp_path / "bootcd.iso"
+    iso.write_bytes(bytes(4096))
+    command = [str(ROOT / "tools/build-infra"), "media-limit", str(iso)]
+    assert subprocess.run([*command, "4096"], capture_output=True).returncode == 0
+    refused = subprocess.run([*command, "4095"], capture_output=True, text=True)
+    assert refused.returncode != 0
+    assert "4096 bytes, 1 more than the 4095" in refused.stderr
+
+
 @pytest.mark.parametrize("changed", ["source", "tool"])
 def test_source_or_tool_mutation_cannot_publish_over_previous_twin(producer, changed):
     src, cache, tool, _count = producer

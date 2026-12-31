@@ -136,9 +136,21 @@ _PAGES_SEEN = {"file-copy", "registry"}
 _PAGES_NOT_ASKED = {"upgrade-repair", "check", "flush"}
 _SMSS = "[SMSS] _main entered"
 _EXPLORER = "[EXPLORER] _tWinMain entered"
-# The Command Prompt's icon on the installed desktop (1024x768), and what its end prints.
+# The Command Prompt's icon on the installed desktop (1024x768), and what its start and end print.
+# One that somebody opens has no arguments. The first logon runs others (`cmd /C ...`), whose ends
+# may still be unread here.
 _CMD_ICON = (36, 318)
+_CMD_OPENED = "[CMD] _tmain entered, argc=1"
+_CMD_READY = "[CMD] Initialize() done"
 _CMD_ENDED = "[EXIT-THR] image=cmd.exe exit_status="
+# Typed into the 32-bit Command Prompt: it ends with 3264 if its variables are those of a 32-bit
+# program on 64-bit Windows, else with 1.
+_IN_32_BIT = (
+    "if /i %processor_architecture%%processor_architew6432%==x86amd64",
+    'if "%programfiles%"=="%programfiles(x86)%"',
+    'if not "%programfiles%"=="%programw6432%" exit 3264',
+)
+_IS_32_BIT = _CMD_ENDED + "0xcc0 "
 # A fault that took the shell down, and one that user32 swallowed: the menu then never opens.
 _SHELL_FAULTS = ("Unhandled exception", "Got exception in hooked DefWindowProc")
 # winlogon's HandleLogon, once the shell runs in the user's token, and explorer once the desktop
@@ -1260,7 +1272,13 @@ def _check_copied_files(arch: str, disk: Path, work: Path) -> list[str]:
 
         _mtools(disk, fetch, write=False)
         wrong = setupcab.differences(wanted, Path(tmp) / "ReactOS")
+        machines = setupcab.machines(Path(tmp) / "ReactOS", "syswow64")
     print(f"[install] {len(wanted) - len(wrong)} of {len(wanted)} files are as in reactos.cab")
+    if base_arch(arch) == "amd64":
+        other = sorted(name for name, machine in machines.items() if machine != 0x14C)
+        print(f"[install] {len(machines) - len(other)} of {len(machines)} SysWOW64 images are x86")
+        if other or "kernel32.dll" not in machines:
+            wrong.append(f"SysWOW64 has {len(machines)} images, not x86 are {other[:10]}")
     if not wrong:
         return []
     return [f"stage 1: {len(wrong)} of {len(wanted)} files differ from reactos.cab: {wrong[:20]}"]
@@ -1357,9 +1375,23 @@ def _check_one_storage_owner(serial: str, stage: str) -> None:
         )
 
 
+# US-layout keys of the characters that aren't their own qcode.
+_KEYS = {
+    " ": ("spc",),
+    "\\": ("backslash",),
+    '"': ("shift", "apostrophe"),
+    "%": ("shift", "5"),
+    "(": ("shift", "9"),
+    ")": ("shift", "0"),
+    "=": ("equal",),
+    "/": ("slash",),
+    "_": ("shift", "minus"),
+}
+
+
 def _type(vm: QemuVM, text: str) -> None:
     for c in text:
-        _press(vm, c)
+        _press(vm, *_KEYS.get(c, (c,)))
 
 
 def _press(vm: QemuVM, *keys: str) -> None:
@@ -1453,12 +1485,36 @@ def _use_desktop(vm: QemuVM, root: Path) -> tuple[str, list[str]]:
     _click(vm, "left", times=2)
     if not _wait_for_picture(vm, root / "icon-opened.ppm", changed):
         problems.append("a double-click on the Command Prompt icon opened no window")
-    _type(vm, "exit")
-    _press(vm, "ret")
-    try:
-        serial = vm.serial.read_until(_CMD_ENDED, timeout=60)
-    except TimeoutError:
-        serial = vm.serial.partial_output
+    serial = ""
+
+    # A busy host takes many times as long as an idle one: the limit only ends a run that hangs.
+    def command_prompt(marker: str, typed: str | None = None) -> bool:
+        """Type a line, if any, then wait for the Command Prompt to print `marker`."""
+        nonlocal serial
+        if typed is not None:
+            _type(vm, typed)
+            _press(vm, "ret")
+        try:
+            serial += vm.serial.read_until(marker, timeout=180)
+            serial += vm.serial.read_until("\n", timeout=10)
+        except TimeoutError:
+            serial += vm.serial.partial_output
+            return False
+        return True
+
+    # Each line waits for its own Command Prompt: the 64-bit one would answer the 32-bit test.
+    if not (
+        command_prompt(_CMD_OPENED)
+        and command_prompt(_CMD_READY)
+        and command_prompt(_CMD_OPENED, "%windir%\\syswow64\\cmd")
+        and command_prompt(_CMD_READY)
+        and command_prompt(_IS_32_BIT, " ".join(_IN_32_BIT))
+    ):
+        vm.screendump(root / "icon-32-bit.ppm")
+        problems.append("no 32-bit Command Prompt with a 32-bit program's variables ran")
+        _type(vm, "exit")
+        _press(vm, "ret")
+    if not command_prompt(_CMD_ENDED, "exit"):
         problems.append("the Command Prompt did not end at `exit`")
     problems += [f"using the desktop: {f!r}" for f in _SHELL_FAULTS if f in serial]
     if problems:

@@ -47,7 +47,7 @@ const OriginalApcEnvironment: ULONG = 0;
 const CONTEXT_EXTENDED_REGISTERS: u32 = 0x00010020;
 
 #[inline]
-unsafe fn UlongToPtr(value: ULONG) -> PVOID {
+fn UlongToPtr(value: ULONG) -> PVOID {
     value as usize as PVOID
 }
 

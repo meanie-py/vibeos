@@ -94,6 +94,16 @@ slot-minutes in one gate of five, and cost those five nothing. Not worth a rule 
 
 Method: `~/vibeos-rust-staging/lint-rs/reserve/{gates,release}.py`, from `job-metrics*.jsonl`.
 
+## Removing replaced store references: not worth it (2026-12-31)
+
+A lane keeps a complete set of cell-cache references (about 7,400 with three arches) for every time
+all cell keys changed, up to three sets. A read-only dry run found 249,313 of the store's 611,437
+references replaced (41 %), but only 205 bodies, 1.1 of 51 GiB, are kept by those alone: the lanes
+share nearly all bodies. So it frees next to nothing. The rule is also easy to get wrong. Seeding
+gives all of a lane's references the same time, so "the newest one" decides nothing, and a first
+version called 1,040 references replaced that the cells still list. What does cost time is the
+store clean-up, which holds the lock that every build start needs (164 to 193 s); that is next.
+
 ## Order
 
 1. **Cell-fanout: landed 2026-12-19** (`607d16244b8`): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure.
@@ -113,7 +123,7 @@ for the push because `--seed` needs a commit every lane can have behind it. A la
 is a warning: the landing stands, and the last snapshot keeps serving. `build --publish-seed` does the same by hand. `gate` alone never publishes.
 Since batch 537 (`cbadcadd20a`), publishing also removes that arch's references that the new snapshot does not hold. Before, references of older
 snapshots stayed under the lane's name, and 13 of them made every lane refuse 536's i386 snapshot. The landing's seed line says how many went:
-2418 on i386 at 537's landing (gate `20261227-050138-Yq6EU4`).
+2418 on i386 and 2529 each on amd64 and arm64 at 537's landing (gate `20261227-050138-Yq6EU4`).
 On disk a fresh snapshot is reflinked and costs almost nothing (30.28 GiB shared, 0.06 GiB its own, by FIEMAP, 2026-12-20; `du` shows the apparent
 size). As the build it was cloned from moves on, the snapshot keeps the old blocks alive, so its real cost grows towards that full size until the
 next publish replaces it.
