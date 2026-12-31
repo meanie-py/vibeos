@@ -1,6 +1,7 @@
 /* timerlen: how long each kind of wait really lasts, begun at a random point within a clock tick.
  * One line per kind and length: how many of COUNT ended early, and the shortest, mean and longest time by
- * the performance counter. Then a wait that is interrupted again and again, and the rate of periodic timers.
+ * the performance counter (absolute waits: by the system time). Then a wait that is interrupted again and
+ * again, and the rate of periodic timers.
  * On Windows 11 a wait lasts from the time asked for to about one tick more; Sleep is never early, the
  * others by up to 1 ms. Long waits are the host's doing as often as ours, so only early ones fail.
  * "timerlen all" takes more lengths. Verdict: "[TIMERLEN] done PASS|FAIL". */
@@ -27,11 +28,15 @@ static void say(const char *line) { OutputDebugStringA(line); fputs(line, stdout
 static VOID CALLBACK on_queue(PVOID p, BOOLEAN b) { SetEvent(fired); }
 static VOID CALLBACK on_pool(PTP_CALLBACK_INSTANCE i, PVOID p, PTP_TIMER t) { SetEvent(fired); }
 static LARGE_INTEGER after(int ms) { LARGE_INTEGER d; d.QuadPart = -10000LL * ms; return d; }
-static LARGE_INTEGER at(int ms)
+/* An absolute wait is measured by the clock its due time came from. In vibeos that clock only moves with the
+ * tick, so by the performance counter such a wait looks up to a tick too short although it ends when asked. */
+static LONGLONG system_time(void)
 {
     FILETIME n; LARGE_INTEGER d;
-    GetSystemTimePreciseAsFileTime(&n); d.LowPart = n.dwLowDateTime; d.HighPart = n.dwHighDateTime; d.QuadPart += 10000LL * ms; return d;
+    GetSystemTimePreciseAsFileTime(&n); d.LowPart = n.dwLowDateTime; d.HighPart = n.dwHighDateTime; return d.QuadPart;
 }
+static LONGLONG due_at; /* 0 for a relative wait */
+static LARGE_INTEGER at(int ms) { LARGE_INTEGER d; d.QuadPart = due_at = system_time() + 10000LL * ms; return d; }
 static void timer(HANDLE t, LARGE_INTEGER due) { SetWaitableTimer(t, &due, 0, NULL, NULL, FALSE); WaitForSingleObject(t, INFINITE); }
 
 static void w_sleep(int ms) { Sleep(ms); }
@@ -113,7 +118,8 @@ static void one_shot(int k, int ms)
     for (i = 0; i < COUNT; i++) {
         until = now() + (rand() % 1600) / 100.0; /* each wait ends on a tick; get away from it */
         while (now() < until) ;
-        begin = now(); kinds[k].wait(ms); d = now() - begin;
+        due_at = 0; begin = now(); kinds[k].wait(ms); d = now() - begin;
+        if (due_at) d = ms + (system_time() - due_at) / 10000.0;
         early += d < ms; sum += d; if (d < shortest) shortest = d; if (d > longest) longest = d;
     }
     bad = kinds[k].wait != w_user && shortest < ms - 1.0; /* SetTimer is early on Windows too */

@@ -3555,7 +3555,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   times count from the last tick, and at 10 ms per tick 50 ms is exactly five. On amd64 (15.6 ms) the rounding
   hides most of it. Windows 11 counts from the exact time (payload `timerlen` passes there). **Next:** branch
   `timer-due-time` (ke/exact_time.rs), which also counts periodic timers from their last due time. **Done
-  when:** `timerlen` and `ruststd` pass on both architectures and boot times haven't grown.
+  when:** `ruststd` and all of `timerlen` but the threadpool timer (next entry) pass on both architectures and boot
+  times haven't grown.
+- **The exact system time only moves with the clock tick, and threadpool timers fire early by it (OPEN, found
+  2026-12-31, owner rustconv-speedrun).** `GetSystemTimePreciseAsFileTime` is forwarded to
+  `GetSystemTimeAsFileTime`, so it lags by up to a tick (Windows: under 1 µs, by its documentation). ntdll's
+  threadpool adds a relative due time to the same coarse time (`TpSetTimer`, rtl-threadpool): on arm64 a 10 ms timer
+  fired after 1.06 ms at the shortest and 6 on average (`timerlen`, second boot of
+  `20261231-010047-gTWH5o`); Windows 11's are at most about 1 ms early. **Next:** a system time between ticks for user mode, from
+  the performance counter, and the threadpool on top of it; own branch, after `timer-due-time`. **Done when:**
+  `timerlen`'s threadpool rows pass on both architectures and the precise time never steps back.
 - **CreateWaitableTimerExW accepts CREATE_WAITABLE_TIMER_HIGH_RESOLUTION and ignores it (OPEN, found 2026-12-28,
   owner rustconv-speedrun).** The caller, Rust's std among them, gets an ordinary timer. Windows 11's is at most
   about 1 ms late (`timerlen`). **Next:** refuse the flag, or build such timers. **Done when:** one of the two is done.
