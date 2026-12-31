@@ -12,7 +12,7 @@ pub struct ShellUIHelper {
 }
 pub type PShellUIHelper = *mut ShellUIHelper;
 fn impl_from_IShellUIHelper2(iface: *mut IShellUIHelper2) -> *mut ShellUIHelper {
-    const { core::assert!(core::mem::offset_of!(ShellUIHelper, IShellUIHelper2_iface) == 0) };
+    const _: () = core::assert!(core::mem::offset_of!(ShellUIHelper, IShellUIHelper2_iface) == 0);
     iface.cast()
 }
 
