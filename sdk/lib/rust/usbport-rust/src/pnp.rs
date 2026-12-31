@@ -1041,6 +1041,9 @@ pub unsafe extern "system" fn USBPORT_StartDevice(
         // The timer and the interrupt both point into this FDO, which PnP
         // deletes once the START fails.
         ntkrnl_sys::ddk::KeCancelTimer(core::ptr::addr_of_mut!((*FdoExtension).TimerObject) as _);
+        ntkrnl_sys::ddk::KeCancelTimer(
+            core::ptr::addr_of_mut!((*FdoExtension).SubmitRetryTimer) as _
+        );
         USBPORT_MiniportInterrupts(FdoDevice, 0);
         (*FdoExtension).MiniPortFlags &= !USBPORT_MPFLAG_INTERRUPTS_ENABLED;
         IoDisconnectInterrupt((*FdoExtension).InterruptObject);

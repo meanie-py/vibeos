@@ -2159,6 +2159,7 @@ pub unsafe extern "system" fn USBPORT_AddDevice(
         crate::msi::opt_in(PhysicalDeviceObject);
     }
     crate::epstats::init();
+    crate::retry::init(DeviceObject, FdoExtension);
 
     KeInitializeSemaphore(core::ptr::addr_of_mut!((*FdoExtension).DeviceSemaphore), 1, 1);
     KeInitializeSemaphore(core::ptr::addr_of_mut!((*FdoExtension).ControllerSemaphore), 1, 1);

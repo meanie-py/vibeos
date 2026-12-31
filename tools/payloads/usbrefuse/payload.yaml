@@ -1,0 +1,23 @@
+# usbrefuse: a USB transfer the controller driver refuses is sent again, or fails and is
+# repeated by the disk driver, on a bus with no other traffic (see usbrefuse.c).
+#   tools/payloads/usbrefuse/build.sh arm64
+#   VIBEOS_PAYLOAD=usbrefuse ./vibeos-cli build --arch arm64
+#   VIBEOS_QEMU_XHCI=1 VIBEOS_QEMU_USB_DISK=1 ./vibeos-cli smoke --arch arm64 --smp 2 \
+#       --payload usbrefuse --payload-only --tripwire USBPORT_REFUSE=C8     # 200 ms: sent late
+#   ... --tripwire USBPORT_REFUSE=2710                                      # 10 s: given up
+# amd64: --arch amd64-bios, without the two variables.
+name: usbrefuse
+description: single reads from a quiet USB disk while usbport refuses some transfers
+
+build_hint: "tools/payloads/usbrefuse/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/usbrefuse/usbrefuse-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/usbrefuse.exe
+
+test:
+  launch_marker: "[USBREFUSE] done"
+  pass_marker: "[USBREFUSE] done VERDICT=PASS"
+  launch_drain_secs: 600
+  qemu_extra_args: "-blockdev driver=null-co,node-name=refuse2,size=268435456,read-zeroes=on -device usb-storage,bus=xhci.0,drive=refuse2,id=refuse2dev"
