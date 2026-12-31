@@ -77,6 +77,23 @@ Three builds of 6 steps ask for all 18 CPU slots, so beside two others more step
 8% of ninja time, 4% of build time, and checks would wait longer. A build served from the cell cache has 11 to 26 s of ninja and keeps 6 steps
 busy for 3 to 10 s of it. Runs that were only queued count as present. Method: `pairs.py`, `steps.py`, `alone.py` and `share.py` in the same folder.
 
+## The half of the slots kept for a landing: left as it is (2026-12-28)
+
+While the integrator's tree has a job, the broker keeps 9 of the 18 slots for it (`VIBEOS_HOST_JOB_LAND_RESERVE`). Second by second over the
+gates of batches 540 to 544:
+
+| Phase | Time | Slots the gate held, mean | More than 9 |
+|---|---:|---:|---:|
+| builds, with or without other work | 934 s | 12.4 | 681 s |
+| checks beside boots | 2,232 s | 6.3 | 592 s |
+| only boots (they take no slots, and the reserve is off) | 2,194 s | 0 | 0 s |
+
+Six or more slots stood idle beside a queue for 202 of 1,835 s, 186 of them in one gate, whose last job was a Miri test on one slot. Pausing
+the reserve while the gate has nothing waiting, holds two slots at most and has started nothing for 60 s would have given back about 30
+slot-minutes in one gate of five, and cost those five nothing. Not worth a rule that could make a gate wait (control-plane).
+
+Method: `~/vibeos-rust-staging/lint-rs/reserve/{gates,release}.py`, from `job-metrics*.jsonl`.
+
 ## Order
 
 1. **Cell-fanout: landed 2026-12-19** (`607d16244b8`): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure.

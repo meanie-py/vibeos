@@ -46,7 +46,7 @@ is the fallback.
 
 The cost to check first: `ironrdp-server` 0.13 is built on **tokio** and
 **tokio-rustls**, so it needs Rust `std` on the guest's user-mode target
-(`*-pc-windows-gnullvm`). No guest crate uses `std` today. Two ways through:
+(`*-pc-windows-gnullvm`). Two ways through:
 
 1. **Bring up `std` for guest user mode** (std on windows-gnullvm calls kernel32, ws2_32,
    bcrypt and ntdll, all of which we ship). The first step of this quest is a `std` hello
@@ -56,9 +56,10 @@ The cost to check first: `ironrdp-server` 0.13 is built on **tokio** and
    I/O-free state machines; drive them from our own Winsock loop and do TLS through
    schannel (mbedTLS) instead of rustls. More glue, no std dependency.
 
-Settle 1 vs 2 by trying 1 first: it is a day of work and its answer is useful anyway.
-**Rust `std` in the guest is approved (the user, 2026-12-25).** What's left is proving it works: the
-`std` hello and the tokio echo in the guest.
+**Settled: way 1.** The user approved `std` in the guest on 2026-12-25, and it works since 2026-12-28:
+`tools/payloads/ruststd` tests std, and `tools/payloads/tokioecho` tests tokio (timers, TCP with one
+and with 50 connections, cancelling, refused connections, UDP, name lookup). Runs are in the roadmap, 10g.
+Not tried: tokio-rustls, and `ironrdp-server` itself.
 
 ## Tiers
 
@@ -85,7 +86,7 @@ Hard parts:
   lsass. Owed, not skipped: a box reachable on 3389 without NLA is exposed to anyone who can
   reach the login screen.
 
-Order: (1) the `std` and tokio proof, which decides the library; (2) the SAS work, before the service, so
+Order: (1) the `std` and tokio proof, which decides the library: done; (2) the SAS work, before the service, so
 `rdpsvc` never depends on an injected key combination; (3) capture and input, polling for desktop switches
 and diffing full frames; (4) later, a desktop-switch event and dirty rectangles. The service is off by default,
 uses TLS from its first version, and needs NLA before it is recommended outside the home network.
