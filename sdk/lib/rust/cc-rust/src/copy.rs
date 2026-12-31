@@ -688,6 +688,48 @@ pub unsafe extern "system" fn CcFastCopyWrite(
     CcCopyWrite(file_object, core::ptr::addr_of_mut!(large_file_offset), length, 1u8, buffer);
 }
 
+/// Zeroes what memory holds of `from..to`, a part the file has just lost: a page left as it was would show
+/// the old bytes once the file grows over it again. Pages that aren't in memory stay out, except the one with
+/// the file's last bytes when `last_page` is set: its rest is zeroed on the disk too.
+///
+/// # Safety
+/// The file is cached, its sizes are already the new ones, and the caller may wait and keeps others from
+/// changing them.
+pub(crate) unsafe fn clear_past_end(file_object: PFILE_OBJECT, from: LONGLONG, to: LONGLONG, last_page: bool) {
+    let shared_cache_map = (*(*file_object).SectionObjectPointer).SharedCacheMap as PROS_SHARED_CACHE_MAP;
+    let page_size = PAGE_SIZE as LONGLONG;
+    let mut at = from;
+
+    while at < to {
+        let mut vacb: PROS_VACB = core::ptr::null_mut();
+        let status = CcRosGetVacb(shared_cache_map, at, core::ptr::addr_of_mut!(vacb));
+        if status < 0 {
+            ExRaiseStatus(status);
+        }
+        let view_start = (*vacb).FileOffset.QuadPart;
+        let view_end = core::cmp::min(to, view_start + VACB_MAPPING_GRANULARITY as LONGLONG);
+        let mut dirty = 0u8;
+
+        while at < view_end {
+            let length = core::cmp::min(view_end - at, page_size - at % page_size) as ULONG;
+            let offset = (at - view_start) as ULONG;
+            let read_in = (last_page && at == from && at % page_size != 0) as BOOLEAN;
+            let resident = crate::view::ensure_resident_or(vacb.cast(), read_in, 0u8, offset, length, || {
+                CcRosReleaseVacb(shared_cache_map, vacb, dirty, 0u8);
+            });
+            if resident != 0 {
+                core::ptr::write_bytes(((*vacb).BaseAddress as *mut u8).add(offset as usize), 0, length as usize);
+            }
+            if read_in != 0 {
+                MmMakeSegmentDirty((*file_object).SectionObjectPointer, at, length);
+                dirty = 1;
+            }
+            at += length as LONGLONG;
+        }
+        CcRosReleaseVacb(shared_cache_map, vacb, dirty, 0u8);
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn CcZeroData(
     file_object: PFILE_OBJECT,
@@ -766,6 +808,12 @@ pub unsafe extern "system" fn CcZeroData(
     // The C only lowers the map's ValidDataLength when that lies in the range, and writes no zeros. But a
     // flush raises it to the end of the view, past what was written, and the file system takes success to mean
     // that the range is zeroed: it then counts the file as valid to the range's end.
+    //
+    // Past the file's own valid length nothing is written over: a file system reads zeros there, so a page
+    // holds zeros or what a program wrote through a view, and that has to stay. Such a page only has to reach
+    // the disk. CcSetFileSizes keeps this true when a file is cut.
+    let header = (*file_object).FsContext as PFSRTL_COMMON_FCB_HEADER;
+    let valid = if header.is_null() { LONGLONG::MAX } else { (*header).ValidDataLength.QuadPart };
     while write_offset.QuadPart < (*end_offset).QuadPart {
         let vacb_offset = (write_offset.QuadPart % VACB_MAPPING_GRANULARITY as LONGLONG) as ULONG;
         let vacb_length = core::cmp::min(length, (VACB_MAPPING_GRANULARITY - vacb_offset) as LONGLONG) as ULONG;
@@ -784,11 +832,15 @@ pub unsafe extern "system" fn CcZeroData(
             return 0;
         }
 
-        core::ptr::write_bytes(
-            (((*vacb).BaseAddress as usize) + vacb_offset as usize) as *mut u8,
-            0,
-            vacb_length as usize,
-        );
+        let start = ((*vacb).BaseAddress as *mut u8).add(vacb_offset as usize);
+        let to_zero = (valid - write_offset.QuadPart).clamp(0, vacb_length as LONGLONG) as usize;
+        core::ptr::write_bytes(start, 0, to_zero);
+        // A page this view maps can't leave memory before it is marked dirty below.
+        let mut at = to_zero;
+        while at < vacb_length as usize {
+            core::ptr::read_volatile(start.add(at));
+            at += PAGE_SIZE as usize - (start as usize + at) % PAGE_SIZE as usize;
+        }
 
         write_offset.QuadPart += vacb_length as LONGLONG;
         length -= vacb_length as LONGLONG;
