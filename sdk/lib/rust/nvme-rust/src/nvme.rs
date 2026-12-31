@@ -17,7 +17,8 @@
 //! serving as the command ID. A request that cannot start yet waits in its
 //! queue's FIFO, so a queue starts requests in the order they were submitted, and
 //! only the one at its head is ever part-way issued. A flush starts only once
-//! everything ahead of it on its queue has completed. Writes still in flight on
+//! everything ahead of it on its queue has completed, or waits for another try: such a
+//! write hasn't completed for its requester either. Writes still in flight on
 //! another CPU's queue are not waited for: NVMe's Flush covers the writes that
 //! completed before it was submitted, which is also all Windows promises for a
 //! flush (FlushFileBuffers flushes what its writes completed).
@@ -26,7 +27,8 @@
 //! entries (4.1.1) built from its MDL, whenever the MDL is one whose page list
 //! can be trusted (locked, nonpaged or partial) and the data starts on a dword,
 //! as PRP1's offset must. Anything else goes through the bounce buffer, one
-//! command at a time; its PRP list is built once, at start.
+//! command at a time; its PRP list is built once, at start. A VERIFY reads into it too,
+//! so a long one holds up its queue until it is through.
 //!
 //! Every address the controller is given comes from the DMA adapter pci.sys
 //! hands out: its queues, PRP lists, bounce and identify buffers are common
@@ -439,6 +441,11 @@ pub unsafe fn dma_ready(mdl: PMDL, offset: usize, bytes: usize) -> bool {
 
 /// The physical address `offset` bytes into `mdl`'s data, from its page list
 /// (the PFN array that follows the MDL header).
+/// Where the MDL's data starts, in its owner's address space.
+pub unsafe fn mdl_va(mdl: PMDL) -> usize {
+    (*mdl).StartVa as usize + (*mdl).ByteOffset as usize
+}
+
 unsafe fn mdl_phys(mdl: PMDL, offset: usize) -> u64 {
     let at = (*mdl).ByteOffset as usize + offset;
     let pfns = mdl.cast::<MDL>().add(1).cast::<usize>();
@@ -1218,16 +1225,19 @@ impl Controller {
         req.error = None;
         req.tries = 0;
         req.next = null_mut();
-        if self.dead.load(Ordering::Acquire) {
-            req.error = Some(Error::Reset);
-            (req.done)(r);
-            return;
-        }
         let cpu = KeGetCurrentProcessorNumberEx(null_mut()) as usize;
         let io = &mut *self.ios[self.cpu_queue[cpu % MAX_CPUS] as usize];
-        let _g = SpinLockGuard::acquire(io.lock.get());
-        Self::push(io, r);
-        self.pump(io);
+        {
+            let _g = SpinLockGuard::acquire(io.lock.get());
+            // Under the lock: `fail_waiting` empties the queue once, after setting this.
+            if !self.dead.load(Ordering::Acquire) {
+                Self::push(io, r);
+                self.pump(io);
+                return;
+            }
+        }
+        req.error = Some(Error::Reset);
+        (req.done)(r);
     }
 
     /// Put `r` at the end of the FIFO, under the queue's lock.
@@ -1274,10 +1284,14 @@ impl Controller {
 
     /// Issue commands from the head of the FIFO while there are slots for
     /// them, then ring the doorbell once for the lot. Under the queue's lock.
-    /// Nothing is issued while a reset is pending: the queue is about to go.
+    /// Nothing is issued while a reset is pending: the queue is about to go. Nor to a dead
+    /// controller. (`dead` is set before `resetting` is cleared, so it is read second.)
     unsafe fn pump(&self, io: &mut Io) {
         let mut issued = false;
-        while !io.head.is_null() && !self.resetting.load(Ordering::Acquire) {
+        while !io.head.is_null()
+            && !self.resetting.load(Ordering::Acquire)
+            && !self.dead.load(Ordering::Acquire)
+        {
             let r = &mut *io.head;
             if r.error.is_some() {
                 // A command of it failed (and others are still in flight, or
@@ -1417,9 +1431,6 @@ impl Controller {
 
     /// The system's address `offset` bytes into `r`'s data, as the MDL describes it
     /// (MapTransfer and FlushAdapterBuffers take that, not the PFNs).
-    unsafe fn data_va(&self, r: &Request, offset: usize) -> usize {
-        (*r.mdl).StartVa as usize + (*r.mdl).ByteOffset as usize + r.mdl_offset + offset
-    }
 
     /// Give back what [`Controller::direct_prps`] mapped for a slot's command.
     unsafe fn release_direct(&self, r: &Request, slot: &mut Slot) {
@@ -1428,7 +1439,14 @@ impl Controller {
         }
         slot.mapped = false;
         if let Some(flush) = (*(*self.dma).DmaOperations).FlushAdapterBuffers {
-            flush(self.dma, r.mdl, null_mut(), self.data_va(r, slot.offset) as PVOID, slot.bytes as ULONG, (r.op == Op::Write) as BOOLEAN);
+            flush(
+                self.dma,
+                r.mdl,
+                null_mut(),
+                (mdl_va(r.mdl) + r.mdl_offset + slot.offset) as PVOID,
+                slot.bytes as ULONG,
+                (r.op == Op::Write) as BOOLEAN,
+            );
         }
     }
 
@@ -1514,7 +1532,7 @@ impl Controller {
                     r.error = Some(Error::Status(r.op.name(), status));
                 }
             }
-            Self::finish_if_done(io, r, finished);
+            self.finish_if_done(io, r, finished);
         }
         if n > 0 {
             self.ring(io.queue.id, true, io.queue.head);
@@ -1526,7 +1544,8 @@ impl Controller {
     }
 
     /// When nothing of `r` is left to do, link it onto `finished`, or park it for another try.
-    unsafe fn finish_if_done(io: &mut Io, r: &mut Request, finished: &mut *mut Request) {
+    /// Under the lock. A dead controller gets no other try.
+    unsafe fn finish_if_done(&self, io: &mut Io, r: &mut Request, finished: &mut *mut Request) {
         if r.finished() {
             if r.queued {
                 // Only the head is ever part-way issued.
@@ -1534,7 +1553,10 @@ impl Controller {
             }
             if let Some(Error::Status(_, status)) = r.error {
                 r.tries += 1;
-                if let Some(pause) = status.pause_ms(r.tries) {
+                let pause = status
+                    .pause_ms(r.tries)
+                    .filter(|_| !self.dead.load(Ordering::Acquire));
+                if let Some(pause) = pause {
                     r.due = now_us() + pause as u64 * 1000;
                     r.next = io.parked;
                     io.parked = r;
@@ -1648,7 +1670,7 @@ impl Controller {
                 r.error.get_or_insert(Error::Reset);
                 io.in_flight -= 1;
                 failed += 1;
-                Self::finish_if_done(io, r, &mut finished);
+                c.finish_if_done(io, r, &mut finished);
             }
             io.bounce_busy = false;
             io.poll_mark = u32::MAX;
