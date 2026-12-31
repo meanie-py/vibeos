@@ -976,6 +976,9 @@ extern "C" {
 
     /// KiNmiCallbackListLock — spin lock for NMI callback list.
     pub static mut KiNmiCallbackListLock: ULONG_PTR;
+
+    /// The interrupt time now, between two ticks as well (ntoskrnl-rust, ke/exact_time.rs).
+    fn KiQueryExactInterruptTime() -> u64;
 }
 
 // ============================================================================
@@ -1943,7 +1946,8 @@ pub unsafe fn KiRecalculateDueTime(
     if (*original_due_time).QuadPart >= 0 {
         return original_due_time;
     }
-    (*new_due_time).QuadPart = KeQueryInterruptTime() as i64;
+    // The same clock that set the due time, or each interrupted wait would grow by up to a tick.
+    (*new_due_time).QuadPart = KiQueryExactInterruptTime() as i64;
     (*new_due_time).QuadPart -= (*due_time).QuadPart;
     new_due_time
 }
@@ -2057,8 +2061,8 @@ pub unsafe fn KiComputeDueTime(
         let interrupt_time = KeQueryInterruptTime();
         (*timer).DueTime.QuadPart = (interrupt_time as i64 - diff) as u64;
     } else {
-        // Relative time
-        let interrupt_time = KeQueryInterruptTime();
+        // Relative time: from now, not from the last tick, or the wait would end up to a tick early.
+        let interrupt_time = KiQueryExactInterruptTime();
         (*timer).DueTime.QuadPart = (interrupt_time as i64 - due_time.QuadPart) as u64;
     }
 
@@ -2115,8 +2119,8 @@ pub unsafe fn KxSetTimerForThreadWait(
         *hand = KiComputeTimerTableIndex(due as u64);
         dh_set_hand(&mut (*timer).Header, *hand as u8);
     } else {
-        // Relative time
-        let interrupt_time = KeQueryInterruptTime();
+        // Relative time: from now, not from the last tick, or the wait would end up to a tick early.
+        let interrupt_time = KiQueryExactInterruptTime();
         let due = interrupt_time as i64 - interval.QuadPart;
         (*timer).DueTime.QuadPart = due as u64;
         *hand = KiComputeTimerTableIndex(due as u64);

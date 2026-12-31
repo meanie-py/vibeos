@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Bus Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     ACPI interface with SATA ports, IDE controllers and drives
+// COPYRIGHT:   Copyright 2026 <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/pciidex/acpi.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, IoAllocateIrp, IoFreeIrp, IoGetAttachedDeviceReference, KEVENT, KeInitializeEvent, KeWaitForSingleObject, _EVENT_TYPE_NotificationEvent, PDEVICE_OBJECT, PIO_STACK_LOCATION, PIRP};
 use core::ffi::c_void;

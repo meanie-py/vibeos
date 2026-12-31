@@ -1,13 +1,13 @@
+use crate::lock::copy_to_caller;
 use crate::types::*;
 // The crate's own functions: the definition is the declaration.
 use crate::lock::LockRequest;
 use crate::glue::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
+use ntkrnl_sys::ddk::{PDEVICE_OBJECT, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP};
 use ntkrnl_sys::ex::*;
 use ntkrnl_sys::mm::*;
-use ntkrnl_sys::rtl::*;
-use ntkrnl_sys::ddk::{PDEVICE_OBJECT, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP};
 
 extern "C" {
     fn LostSocket(Irp: PIRP) -> NTSTATUS;
@@ -31,25 +31,30 @@ pub unsafe extern "system" fn AfdGetContext(
     }
 
     if ContextSize == core::mem::size_of::<_SOCK_SHARED_INFO>() as UINT {
-        RtlCopyMemory(
+        Status = copy_to_caller(
+            Irp,
             (*Irp).UserBuffer,
-            core::ptr::addr_of_mut!((*FCB).SharedData) as PVOID,
+            (&raw const (*FCB).SharedData).cast(),
             ContextSize as usize,
         );
-        Status = STATUS_SUCCESS;
     } else if !(*FCB).Context.is_null() {
         ContextSize = core::cmp::min(ContextSize, (*FCB).ContextSize);
-        RtlCopyMemory(
+        Status = copy_to_caller(
+            Irp,
             (*Irp).UserBuffer,
-            (*FCB).Context as PVOID,
+            (*FCB).Context as _,
             ContextSize as usize,
         );
-        Status = STATUS_SUCCESS;
     }
 
     AFD_DbgPrint!(MID_TRACE, b"Returning %x\n\0".as_ptr() as PCHAR, Status);
 
-    return UnlockAndMaybeComplete(FCB, Status, Irp, ContextSize);
+    UnlockAndMaybeComplete(
+        FCB,
+        Status,
+        Irp,
+        if NT_SUCCESS(Status) { ContextSize } else { 0 },
+    )
 }
 
 #[no_mangle]
@@ -72,13 +77,19 @@ pub unsafe extern "system" fn AfdGetContextSize(
         return UnlockAndMaybeComplete(FCB, STATUS_BUFFER_TOO_SMALL, Irp, core::mem::size_of::<ULONG>() as u32);
     }
 
-    core::ptr::copy_nonoverlapping(
-        core::ptr::addr_of!((*FCB).ContextSize) as *const u8,
-        (*Irp).UserBuffer as *mut u8,
+    let Status = copy_to_caller(
+        Irp,
+        (*Irp).UserBuffer,
+        (&raw const (*FCB).ContextSize).cast(),
         core::mem::size_of::<ULONG>(),
     );
 
-    UnlockAndMaybeComplete(FCB, STATUS_SUCCESS, Irp, core::mem::size_of::<ULONG>() as u32)
+    let Copied = if NT_SUCCESS(Status) {
+        core::mem::size_of::<ULONG>() as u32
+    } else {
+        0
+    };
+    UnlockAndMaybeComplete(FCB, Status, Irp, Copied)
 }
 
 #[no_mangle]

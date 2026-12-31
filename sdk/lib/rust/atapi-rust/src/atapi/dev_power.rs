@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Port Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     Power management
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/atapi/dev_power.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{_IO_STATUS_BLOCK, IRP, PDEVICE_OBJECT, PDEVICE_POWER_STATE, PIO_STACK_LOCATION, PIO_STATUS_BLOCK, PIRP, POWER_STATE};
 use core::ffi::c_void;

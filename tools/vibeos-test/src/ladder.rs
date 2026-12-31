@@ -430,6 +430,24 @@ pub fn watch_complete(
             && sweeps_unfinished(text).is_empty(),
     )
 }
+/// arm64's own programs, which drive the CPU layer directly, with the exit code that means PASS. They
+/// aren't guests both arches have, so their absence is no finding. One that ran has to pass.
+const CPU_LAYER_PROBES: [(&str, u64); 2] = [("fexprobe", 0), ("wow64probe", 0x600d)];
+/// What is wrong with the probes that ran.
+fn failed_probes(text: &str, seen: &BTreeMap<String, u64>) -> Vec<String> {
+    CPU_LAYER_PROBES
+        .iter()
+        .filter_map(|&(probe, want)| match seen.get(probe) {
+            Some(&got) if got == want => None,
+            Some(got) => Some(format!(
+                "{probe}.exe exit = 0x{got:04x} (want 0x{want:04x}), a program that drives the CPU layer directly"
+            )),
+            None => text
+                .contains(&format!("[WINLOGON] {probe}.exe created ("))
+                .then(|| format!("{probe}.exe started and never reported a verdict (crashed or hung)")),
+        })
+        .collect()
+}
 pub fn check(c: &Config, text: &str, optional_staged: &[String]) -> Result<Value> {
     let seen = verdicts(text)?;
     let mut missing: Vec<_> = c
@@ -474,7 +492,13 @@ pub fn check(c: &Config, text: &str, optional_staged: &[String]) -> Result<Value
             .captures_iter(text)
             .map(|c| (c[1].to_owned(), c[2].to_owned()))
             .collect();
-    if missing.is_empty() && wrong.is_empty() && lost.is_empty() && not_started.is_empty() {
+    let probes = failed_probes(text, &seen);
+    if missing.is_empty()
+        && wrong.is_empty()
+        && lost.is_empty()
+        && not_started.is_empty()
+        && probes.is_empty()
+    {
         return Ok(Value::Null);
     }
     let mut salient: Vec<_> = not_started
@@ -486,8 +510,13 @@ pub fn check(c: &Config, text: &str, optional_staged: &[String]) -> Result<Value
             format!("winetest {l} started and never reported — the guest crashed or hung")
         }),
     );
+    salient.extend(probes.iter().cloned());
     // With other guests on the media, silence from all of them is a launch failure: name them.
-    if missing.len() == c.ladder.len() && not_started.is_empty() && optional_staged.is_empty() {
+    if missing.len() == c.ladder.len()
+        && not_started.is_empty()
+        && optional_staged.is_empty()
+        && probes.is_empty()
+    {
         return Ok(
             json!({"classification":"LADDER_NOT_STAGED","salient":["no ladder guest reported a verdict — the media has no WoW64 guests staged","arm64 stages them only under VIBEOS_FEX=1: `VIBEOS_FEX=1 ./vibeos-cli build --arch arm64`","amd64 stages from dll/win32/wow64cpu/CMakeLists.txt; guests build via tools/fex/build-hello-compute.sh"]}),
         );

@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Port Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     SMART Feature Set support
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/atapi/smart.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{IDEREGS, PGETVERSIONINPARAMS, PIDEREGS, PSENDCMDINPARAMS, PSENDCMDOUTPARAMS};
 use core::ffi::c_void;

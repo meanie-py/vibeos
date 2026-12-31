@@ -277,9 +277,16 @@ pub unsafe extern "system" fn RtlGetVersion(lpVersionInformation: PRTL_OSVERSION
             addr_of_mut!((*info_ex).wServicePackMinor),
             ((*peb).OSCSDVersion & 0xFF) as WORD,
         );
+        // Windows 11 has 0x110 in the shared page and gives programs 0x100: a workstation doesn't
+        // tell them about Terminal Server.
+        let hidden = if (*sud).NtProductType == NtProductWinNt {
+            VER_SUITE_TERMINAL
+        } else {
+            0
+        };
         write_volatile(
             addr_of_mut!((*info_ex).wSuiteMask),
-            ((*sud).SuiteMask & 0xFFFF) as WORD,
+            ((*sud).SuiteMask & 0xFFFF & !hidden) as WORD,
         );
         write_volatile(
             addr_of_mut!((*info_ex).wProductType),
