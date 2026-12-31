@@ -40,7 +40,11 @@ impl Status {
     /// None: the command succeeded.
     pub fn from_dword3(dw3: u32) -> Option<Status> {
         let (kind, code) = ((dw3 >> 25 & 7) as u8, (dw3 >> 17) as u8);
-        (kind != 0 || code != 0).then_some(Status { kind, code, retry: dw3 >> 31 == 0 })
+        (kind != 0 || code != 0).then_some(Status {
+            kind,
+            code,
+            retry: dw3 >> 31 == 0,
+        })
     }
 
     fn is_media(self) -> bool {
@@ -50,14 +54,23 @@ impl Status {
     /// How long to wait before the request is sent again, having failed `tries` times.
     /// None: not again.
     pub fn pause_ms(self, tries: u32) -> Option<u32> {
-        let pauses = if self.is_media() { &PAUSES[..MEDIA_PAUSES] } else { &PAUSES[..] };
-        pauses.get(tries.checked_sub(1)? as usize).copied().filter(|_| self.retry)
+        let pauses = if self.is_media() {
+            &PAUSES[..MEDIA_PAUSES]
+        } else {
+            &PAUSES[..]
+        };
+        pauses
+            .get(tries.checked_sub(1)? as usize)
+            .copied()
+            .filter(|_| self.retry)
     }
 
     /// What a request that has failed for good (or that classpnp may repeat) ended with.
     pub fn fault(self) -> Fault {
         match (self.kind, self.code) {
-            (GENERIC, WRITE_PROTECTED | OPERATION_DENIED) | (COMMAND_SPECIFIC, READ_ONLY_RANGE) | (MEDIA, ACCESS_DENIED) => Fault::Protected,
+            (GENERIC, WRITE_PROTECTED | OPERATION_DENIED)
+            | (COMMAND_SPECIFIC, READ_ONLY_RANGE)
+            | (MEDIA, ACCESS_DENIED) => Fault::Protected,
             (GENERIC, CAPACITY_EXCEEDED) => Fault::Full,
             (GENERIC, LBA_OUT_OF_RANGE) => Fault::Range,
             (GENERIC, NAMESPACE_NOT_READY | FORMAT_IN_PROGRESS) if self.retry => Fault::NotReady,
@@ -80,10 +93,31 @@ mod tests {
     #[test]
     fn the_status_is_read_from_its_bits() {
         assert_eq!(Status::from_dword3(1 << 16 | 0x2A), None);
-        assert_eq!(status(2, 0x81, 1), Status { kind: 2, code: 0x81, retry: false });
-        assert_eq!(status(0, 0x82, 0), Status { kind: 0, code: 0x82, retry: true });
+        assert_eq!(
+            status(2, 0x81, 1),
+            Status {
+                kind: 2,
+                code: 0x81,
+                retry: false
+            }
+        );
+        assert_eq!(
+            status(0, 0x82, 0),
+            Status {
+                kind: 0,
+                code: 0x82,
+                retry: true
+            }
+        );
         // More and the retry delay lie in between.
-        assert_eq!(Status::from_dword3(7 << 28 | 6 << 17), Some(Status { kind: 0, code: 6, retry: true }));
+        assert_eq!(
+            Status::from_dword3(7 << 28 | 6 << 17),
+            Some(Status {
+                kind: 0,
+                code: 6,
+                retry: true
+            })
+        );
     }
 
     #[test]
@@ -106,7 +140,11 @@ mod tests {
             assert_eq!(status(0, 0x81, dnr).fault(), Fault::Full);
             assert_eq!(status(0, 0x80, dnr).fault(), Fault::Range);
         }
-        for (kind, code, retry, lasting) in [(0, 0x82, Fault::NotReady, Fault::Lasting), (0, 0x06, Fault::Passing, Fault::Lasting), (7, 0xC1, Fault::Passing, Fault::Lasting)] {
+        for (kind, code, retry, lasting) in [
+            (0, 0x82, Fault::NotReady, Fault::Lasting),
+            (0, 0x06, Fault::Passing, Fault::Lasting),
+            (7, 0xC1, Fault::Passing, Fault::Lasting),
+        ] {
             assert_eq!(status(kind, code, 0).fault(), retry);
             assert_eq!(status(kind, code, 1).fault(), lasting);
         }

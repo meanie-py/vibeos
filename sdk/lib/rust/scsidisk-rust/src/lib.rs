@@ -109,6 +109,15 @@ pub const SCSI_SENSEQ_BECOMING_READY: u8 = 0x01;
 pub const SCSI_SENSEQ_SPACE_ALLOC_FAILED_WRITE_PROTECT: u8 = 0x07;
 /// Mode parameter header, device-specific byte: WP.
 const MODE_DSP_WRITE_PROTECT: u8 = 0x80;
+/// The same byte: reads and writes take the Force Unit Access bit.
+const MODE_DSP_FUA_SUPPORTED: u8 = 0x10;
+const MODE_PAGE_CACHING: u8 = 0x08;
+const MODE_SENSE_RETURN_ALL: u8 = 0x3F;
+/// ntddscsi's MODE_CACHING_PAGE up to the prefetch ceiling, and the enable bit in its byte 2.
+const CACHING_PAGE_SIZE: usize = 12;
+const CACHING_WRITE_CACHE_ENABLE: u8 = 0x04;
+/// Byte 1 of a 10, 12 or 16 byte read or write CDB: Force Unit Access.
+const CDB_FUA: u8 = 0x08;
 
 pub const STATUS_SUCCESS: i32 = 0;
 pub const STATUS_IO_DEVICE_ERROR: i32 = 0xC000_0185u32 as i32;
@@ -135,6 +144,9 @@ pub struct Disk {
     pub removable: bool,
     /// Off: MODE SENSE reports write protection and WRITEs fail DATA PROTECT.
     pub writable: bool,
+    /// A completed write may still be in a volatile cache. The driver must then carry out
+    /// [`Request::Write`]'s `through` and [`Request::Flush`].
+    pub write_cache: bool,
     pub bus_type: u8,
     pub bus_version: (u16, u16),
     /// The most one SRB may move, as the adapter descriptor tells classpnp.
@@ -168,8 +180,13 @@ pub enum Request {
     Done(Result<usize, Sense>),
     /// Read `blocks` blocks at `lba` into the start of the data buffer.
     Read { lba: u64, blocks: u64 },
-    /// Write `blocks` blocks from the start of the data buffer to `lba`.
-    Write { lba: u64, blocks: u64 },
+    /// Write `blocks` blocks from the start of the data buffer to `lba`. `through`: it is
+    /// complete only once the data is on the medium.
+    Write {
+        lba: u64,
+        blocks: u64,
+        through: bool,
+    },
     /// Make every completed write durable.
     Flush,
 }
@@ -246,14 +263,41 @@ pub fn decode(disk: &Disk, cdb: &[u8; 16], data: &mut [u8]) -> Request {
             c[8..12].copy_from_slice(&disk.block_size.to_be_bytes());
             reply(data, &c)
         }
-        // A header and no pages: classpnp finds no caching page and moves on.
-        SCSIOP_MODE_SENSE => {
-            let wp = if disk.writable { 0 } else { MODE_DSP_WRITE_PROTECT };
-            reply(data, &[3, 0, wp, 0])
-        }
-        SCSIOP_MODE_SENSE10 => {
-            let wp = if disk.writable { 0 } else { MODE_DSP_WRITE_PROTECT };
-            reply(data, &[0, 6, 0, wp, 0, 0, 0, 0])
+        // A header, and after it the caching page where the disk has a write cache that is on:
+        // disk.sys then sets the Force Unit Access bit for write-through. With no such page it
+        // takes the disk to have no write cache, and moves on.
+        SCSIOP_MODE_SENSE | SCSIOP_MODE_SENSE10 => {
+            let caching = disk.write_cache
+                && matches!(cdb[2] & 0x3F, MODE_PAGE_CACHING | MODE_SENSE_RETURN_ALL);
+            let page = if caching { CACHING_PAGE_SIZE } else { 0 };
+            let parameter = if disk.writable {
+                0
+            } else {
+                MODE_DSP_WRITE_PROTECT
+            } | if disk.write_cache {
+                MODE_DSP_FUA_SUPPORTED
+            } else {
+                0
+            };
+            let mut m = [0u8; 8 + CACHING_PAGE_SIZE];
+            let header = if cdb[0] == SCSIOP_MODE_SENSE {
+                (m[0], m[2]) = (3 + page as u8, parameter);
+                4
+            } else {
+                (m[1], m[3]) = (6 + page as u8, parameter);
+                8
+            };
+            if caching {
+                m[header] = MODE_PAGE_CACHING;
+                m[header + 1] = CACHING_PAGE_SIZE as u8 - 2;
+                // The changeable values (page control 1): none, there is no MODE SELECT.
+                m[header + 2] = if cdb[2] >> 6 == 1 {
+                    0
+                } else {
+                    CACHING_WRITE_CACHE_ENABLE
+                };
+            }
+            reply(data, &m[..header + page])
         }
         _ => Request::Done(Err(Sense(
             SCSI_SENSE_ILLEGAL_REQUEST,
@@ -305,7 +349,13 @@ fn transfer(disk: &Disk, cdb: &[u8; 16], len: usize, write: bool) -> Request {
         )));
     }
     if write {
-        Request::Write { lba, blocks }
+        // Byte 1 of WRITE(6) is part of the address.
+        let through = cdb[0] != SCSIOP_WRITE6 && cdb[1] & CDB_FUA != 0;
+        Request::Write {
+            lba,
+            blocks,
+            through,
+        }
     } else {
         Request::Read { lba, blocks }
     }
@@ -538,6 +588,7 @@ mod tests {
             blocks: 0x1_0000_0000 + 7, // past READ CAPACITY(10)'s reach
             removable: false,
             writable: true,
+            write_cache: false,
             bus_type: BUS_TYPE_NVME,
             bus_version: (1, 4),
             max_transfer: 128 * 1024,
@@ -587,7 +638,14 @@ mod tests {
             assert_eq!(decode(&disk(), &c, &mut data), Request::Read { lba: 0x1234, blocks: 4 });
         }
         let write16 = cdb(&[SCSIOP_WRITE16, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1]);
-        assert_eq!(decode(&disk(), &write16, &mut data), Request::Write { lba: 0x1_0000_0000, blocks: 1 });
+        assert_eq!(
+            decode(&disk(), &write16, &mut data),
+            Request::Write {
+                lba: 0x1_0000_0000,
+                blocks: 1,
+                through: false
+            }
+        );
     }
 
     #[test]
@@ -669,6 +727,87 @@ mod tests {
         ] {
             assert_eq!(fault.sense(write), sense, "{fault:?}");
         }
+    }
+
+    #[test]
+    fn a_write_cache_shows_in_the_caching_page_and_write_through_in_the_request() {
+        let cached = Disk {
+            write_cache: true,
+            ..disk()
+        };
+        let mut data = [0xEEu8; 192];
+        assert_eq!(
+            decode(&cached, &cdb(&[SCSIOP_MODE_SENSE, 0, 8, 0, 192]), &mut data),
+            Request::Done(Ok(16))
+        );
+        assert_eq!(
+            data[..7],
+            [
+                15,
+                0,
+                MODE_DSP_FUA_SUPPORTED,
+                0,
+                8,
+                10,
+                CACHING_WRITE_CACHE_ENABLE
+            ]
+        );
+        assert_eq!(
+            decode(&cached, &cdb(&[SCSIOP_MODE_SENSE10, 0, 0x3F]), &mut data),
+            Request::Done(Ok(20))
+        );
+        assert_eq!(
+            data[..11],
+            [
+                0,
+                18,
+                0,
+                MODE_DSP_FUA_SUPPORTED,
+                0,
+                0,
+                0,
+                0,
+                8,
+                10,
+                CACHING_WRITE_CACHE_ENABLE
+            ]
+        );
+        // What can be changed: nothing. Another page: the header alone, as without a cache.
+        decode(&cached, &cdb(&[SCSIOP_MODE_SENSE, 0, 0x48]), &mut data);
+        assert_eq!(data[6], 0);
+        assert_eq!(
+            decode(&cached, &cdb(&[SCSIOP_MODE_SENSE, 0, 0x1C]), &mut data),
+            Request::Done(Ok(4))
+        );
+        assert_eq!(
+            decode(&disk(), &cdb(&[SCSIOP_MODE_SENSE, 0, 8]), &mut data),
+            Request::Done(Ok(4))
+        );
+        assert_eq!(data[..4], [3, 0, 0, 0]);
+
+        let through = |bytes: &[u8]| match decode_transfer(&cached, &cdb(bytes), 512) {
+            Some(Request::Write { through, .. }) => through,
+            r => panic!("{r:?}"),
+        };
+        assert!(through(&[SCSIOP_WRITE, 8, 0, 0, 0, 0, 0, 0, 1]));
+        assert!(through(&[
+            SCSIOP_WRITE16,
+            8,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+        ]));
+        assert!(!through(&[SCSIOP_WRITE, 0, 0, 0, 0, 0, 0, 0, 1]));
+        assert!(!through(&[SCSIOP_WRITE6, 8, 0, 0, 1]));
     }
 
     #[test]

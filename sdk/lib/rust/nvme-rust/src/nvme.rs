@@ -150,6 +150,8 @@ const ADMIN_SET_FEATURES: u8 = 0x09;
 const NVM_FLUSH: u8 = 0x00;
 const NVM_WRITE: u8 = 0x01;
 const NVM_READ: u8 = 0x02;
+/// Write, dword 12 (NVM Command Set 1.0d, figure 63): Force Unit Access.
+const WRITE_FUA: u32 = 1 << 30;
 
 const CNS_NAMESPACE: u32 = 0x00;
 const CNS_CONTROLLER: u32 = 0x01;
@@ -176,6 +178,9 @@ pub static BAD_DMA: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU6
 /// controller wrote it. Behind a DMA-remapping domain it must not have.
 pub static STRAY_DMA: AtomicBool = AtomicBool::new(false);
 const STRAY_PATTERN: u8 = 0xA5;
+/// The test rig's `NVME_KEEP_CACHE=1`: the write cache is left on, as with a drive that
+/// refuses to switch it off.
+pub static KEEP_CACHE: AtomicBool = AtomicBool::new(false);
 static REAPED: AtomicU32 = AtomicU32::new(0);
 
 // The fields are read by Debug, in the log lines; dead-code analysis does not see that.
@@ -342,6 +347,8 @@ pub struct Request {
     pub block_shift: u32,
     pub lba: u64,
     pub blocks: u64,
+    /// A write: complete only once it is on the medium (Force Unit Access).
+    pub through: bool,
     /// The data's pages, and how far into the MDL's bytes the data starts.
     /// Null: there is no MDL, and the data goes through the bounce buffer.
     pub mdl: PMDL,
@@ -375,6 +382,7 @@ impl Request {
             block_shift: ns.block_shift,
             lba,
             blocks: if op == Op::Flush { 0 } else { blocks },
+            through: false,
             mdl: null_mut(),
             mdl_offset: 0,
             system: null_mut(),
@@ -510,6 +518,8 @@ pub struct Controller {
     next_cid: u16,
     pub max_transfer: usize,
     pub identity: Identity,
+    /// The volatile write cache is on: the drive has one and would not switch it off.
+    cached: AtomicBool,
     /// Interrupts are MSI-X messages, not the pin: INTMS/INTMC are off limits.
     msix: bool,
     /// The I/O queues, and which one each CPU submits to.
@@ -856,6 +866,7 @@ impl Controller {
             next_cid: 0,
             max_transfer: BOUNCE,
             identity: core::mem::zeroed(),
+            cached: AtomicBool::new(false),
             msix: !targets.is_empty(),
             ios: [null_mut(); MAX_IO_QUEUES],
             io_count: 0,
@@ -962,13 +973,24 @@ impl Controller {
     fn cache_off(&mut self) {
         if self.identity.volatile_cache {
             // Every completed write is then durable, whatever disk.sys does
-            // about flushing: a cache-flush policy is not this driver's to get
-            // wrong yet. SYNCHRONIZE CACHE still flushes, should this fail.
-            let off = Command::new(ADMIN_SET_FEATURES, 0).dw(10, FEATURE_VOLATILE_WRITE_CACHE);
-            if let Err(e) = self.admin_command("disable the write cache", off) {
+            // about flushing. Should this fail, the disk reports its cache, and
+            // write-through and flushes go to the drive.
+            let keep = KEEP_CACHE.load(Ordering::Relaxed);
+            let off = Command::new(ADMIN_SET_FEATURES, 0)
+                .dw(10, FEATURE_VOLATILE_WRITE_CACHE)
+                .dw(11, keep as u32);
+            let result = self.admin_command("disable the write cache", off);
+            if let Err(e) = result {
                 nvprint!("the volatile write cache stays on: {:?}\n", e);
             }
+            self.cached
+                .store(keep || result.is_err(), Ordering::Release);
         }
+    }
+
+    /// May a completed write still be in the drive's volatile cache?
+    pub fn cached(&self) -> bool {
+        self.cached.load(Ordering::Acquire)
     }
 
     /// The controller's number, for the debug port.
@@ -1304,7 +1326,10 @@ impl Controller {
                     .prp(prp1, prp2)
                     .dw(10, lba as u32)
                     .dw(11, (lba >> 32) as u32)
-                    .dw(12, blocks as u32 - 1) // NLB is zero-based
+                    .dw(
+                        12,
+                        blocks as u32 - 1 | if r.through { WRITE_FUA } else { 0 },
+                    ) // NLB is zero-based
             };
             io.queue.push(&cmd.cid(index as u16));
             r.outstanding += 1;

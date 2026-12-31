@@ -611,6 +611,10 @@ unsafe fn start(fdo: &mut Fdo, io: PIO_STACK_LOCATION) -> NTSTATUS {
     if tripwire_value(utf16!("NVME_STRAY_DMA")).is_some() {
         nvme::STRAY_DMA.store(true, Ordering::Relaxed);
     }
+    if tripwire_value(utf16!("NVME_KEEP_CACHE")).is_some() {
+        nvme::KEEP_CACHE.store(true, Ordering::Relaxed);
+        nvprint!("controller {}: tripwire: its write cache stays on\n", n);
+    }
     if let Some(lose) = tripwire_value(utf16!("NVME_LOSE_COMPLETION")) {
         nvme::LOSE_COMPLETION.store(lose as u32, Ordering::Relaxed);
         nvprint!("controller {}: tripwire: I/O completion {} will be thrown away\n", n, lose);
@@ -643,7 +647,11 @@ unsafe fn start(fdo: &mut Fdo, io: PIO_STACK_LOCATION) -> NTSTATUS {
         id.namespaces,
         c.max_transfer / 1024,
         c.depth(),
-        if id.volatile_cache { "present (disabled)" } else { "none" },
+        match (id.volatile_cache, c.cached()) {
+            (false, _) => "none",
+            (true, false) => "present (disabled)",
+            (true, true) => "present (stays on)",
+        },
         (now_us() - t0) / 1000
     );
 
@@ -685,9 +693,9 @@ unsafe fn start(fdo: &mut Fdo, io: PIO_STACK_LOCATION) -> NTSTATUS {
         self_test(n, c, ns);
     }
 
-    let max_transfer = c.max_transfer;
+    let (max_transfer, cached) = (c.max_transfer, c.cached());
     for ns in found.iter().flatten() {
-        match publish(fdo, id, max_transfer, ns) {
+        match publish(fdo, id, max_transfer, cached, ns) {
             Ok(disk) => {
                 fdo.disks[fdo.disk_count] = disk;
                 fdo.disk_count += 1;
@@ -704,7 +712,13 @@ fn text(field: &[u8]) -> &str {
     core::str::from_utf8(scsidisk::trimmed(field)).unwrap_or("?")
 }
 
-unsafe fn publish(fdo: &mut Fdo, id: Identity, max_transfer: usize, ns: &Namespace) -> Result<PDEVICE_OBJECT, NTSTATUS> {
+unsafe fn publish(
+    fdo: &mut Fdo,
+    id: Identity,
+    max_transfer: usize,
+    cached: bool,
+    ns: &Namespace,
+) -> Result<PDEVICE_OBJECT, NTSTATUS> {
     let mut device: PDEVICE_OBJECT = null_mut();
     let status = IoCreateDevice(
         (*fdo.device).DriverObject,
@@ -727,6 +741,7 @@ unsafe fn publish(fdo: &mut Fdo, id: Identity, max_transfer: usize, ns: &Namespa
         blocks: ns.blocks,
         removable: false,
         writable: true,
+        write_cache: cached,
         bus_type: scsidisk::BUS_TYPE_NVME,
         bus_version: ((id.version >> 16) as u16, (id.version >> 8 & 0xFF) as u16),
         max_transfer: max_transfer as u32,
@@ -1093,9 +1108,19 @@ unsafe fn execute(ext: &DiskExt, irp: PIRP, srb: *mut Srb) -> NTSTATUS {
     } else {
         Some(scsidisk::Request::Flush) // SRB_FUNCTION_FLUSH / SHUTDOWN
     };
+    let mut through = false;
     let (op, lba, blocks) = match request {
         Some(scsidisk::Request::Read { lba, blocks }) => (Op::Read, lba, blocks),
-        Some(scsidisk::Request::Write { lba, blocks }) => (Op::Write, lba, blocks),
+        Some(scsidisk::Request::Write {
+            lba,
+            blocks,
+            through: asked,
+        }) => {
+            // disk.sys asks for it only if the cache was on when it started; a reset may have
+            // found the drive unwilling later. Then every write goes through.
+            through = asked || c.cached() && !ext.disk.write_cache;
+            (Op::Write, lba, blocks)
+        }
         Some(scsidisk::Request::Flush) => (Op::Flush, 0, 0),
         Some(scsidisk::Request::Done(result)) => return finish(irp, srb, result),
         // Everything else is answered from what Identify said, into the buffer.
@@ -1119,6 +1144,7 @@ unsafe fn execute(ext: &DiskExt, irp: PIRP, srb: *mut Srb) -> NTSTATUS {
         return complete(irp, STATUS_INSUFFICIENT_RESOURCES, 0);
     }
     let mut req = Request::new(op, ns, lba, blocks, irp_done, irp.cast());
+    req.through = through;
     let mdl = (*irp).MdlAddress;
     if op != Op::Flush {
         let data = (*srb).DataBuffer as usize;

@@ -503,6 +503,8 @@ unsafe fn start(fdo: &mut Fdo, io: PIO_STACK_LOCATION) -> NTSTATUS {
         blocks: blk.capacity(),
         removable: false,
         writable: !blk.readonly(),
+        // Not looked at yet (the roadmap: a write-through does not reach every disk).
+        write_cache: false,
         bus_type: scsidisk::BUS_TYPE_SCSI,
         bus_version: (1, 0),
         max_transfer: ARENA_LEN as u32,
@@ -925,7 +927,11 @@ unsafe fn execute(fdo: &mut Fdo, irp: PIRP) {
         Request::Done(r) => r,
         Request::Flush => flush(fdo).map(|()| 0),
         Request::Read { lba, blocks } => run(fdo, false, lba, blocks, buf),
-        Request::Write { lba, blocks } => run(fdo, true, lba, blocks, buf),
+        Request::Write {
+            lba,
+            blocks,
+            through: _,
+        } => run(fdo, true, lba, blocks, buf),
     };
     let status = scsidisk::finish(srb, result);
     let n = if status >= 0 { (*srb).DataTransferLength as usize } else { 0 };
