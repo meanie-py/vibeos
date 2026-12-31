@@ -299,11 +299,12 @@ def test_the_time_limit_stands_still_while_a_vm_waits_and_then_starts_afresh():
     def left():
         return signal.getitimer(signal.ITIMER_REAL)[0]
 
-    assert 0 < left() <= 240
+    # No upper bound: check-tooling stretches a limit when the host is loaded (host_budget).
+    assert left() > 100
     signal.setitimer(signal.ITIMER_REAL, 100)  # as if much of it were used up
     with vm_module.QemuVM.waiting_for_slot():
         assert left() == 0
-    assert 100 < left() <= 240
+    assert left() > 100
     with pytest.raises(RuntimeError), vm_module.QemuVM.waiting_for_slot():
         raise RuntimeError("no place")
-    assert 100 < left() <= 240
+    assert left() > 100

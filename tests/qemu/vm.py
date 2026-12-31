@@ -9,9 +9,8 @@ import contextlib
 import os
 import sys
 import tempfile
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from tools.qemu_infra_compat import REPO, DedicatedSession, NativeError, call
 
@@ -423,8 +422,8 @@ class QemuVM:
 
     #: Entered around the wait for the host's places, by a caller whose time limit must not
     #: run meanwhile (conftest.py).
-    waiting_for_slot: Callable[[], contextlib.AbstractContextManager[Any]] = staticmethod(
-        contextlib.nullcontext
+    waiting_for_slot: ClassVar[staticmethod[[], contextlib.AbstractContextManager[Any]]] = (
+        staticmethod(contextlib.nullcontext)
     )
 
     def start(self):
