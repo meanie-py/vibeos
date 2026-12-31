@@ -18,7 +18,7 @@ extern "C" {
 }
 
 // ---- file-scope preamble (translated) ----
-unsafe fn PrintEvents(Events: ULONG) {
+fn PrintEvents(Events: ULONG) {
     let events_list: [*const i8; 12] = [
         b"AFD_EVENT_RECEIVE\0".as_ptr() as *const i8,
         b"AFD_EVENT_OOB_RECEIVE\0".as_ptr() as *const i8,

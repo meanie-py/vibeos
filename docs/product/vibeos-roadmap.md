@@ -3067,6 +3067,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
   **Next:** `route -p` and the adapter's metric. **Done when:** `route print` with one adapter and with two shows what
   Windows 11 shows, and a persistent route is there after a restart.
+- **UDP datagrams larger than a packet don't arrive (OPEN, 2026-12-31, owner: none).** On amd64, datagrams of 1500 and
+  3000 bytes sent over loopback never arrived; those of 1000 bytes did (`recvsize`, 20261231-130648-KZHrEy). Windows 11
+  delivers both. netstack's packets take 1500 bytes, headers included, and smoltcp is built without
+  `proto-ipv4-fragmentation`. **Next:** switch it on with buffers for 64 KB and look at the memory it takes; `recvsize`
+  notes whether its 3000-byte datagrams came.
 - **netstack: requests should fail alone when nonpaged pool runs out (OPEN, 2026-12-28, owner rpi-bringup).**
   **Next:** each request reserves its memory first and answers with an error if that fails. **Done when:** a payload
   shows that, and that the network works again afterwards.
