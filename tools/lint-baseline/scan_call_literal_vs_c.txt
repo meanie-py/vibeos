@@ -1,3 +1,4 @@
+sdk/lib/rust/afd-rust/src/lock.rs:339: call-literal-vs-c UNRESOLVED ObReferenceObjectByHandle arg1: 0 where C passes FILE_ALL_ACCESS
 sdk/lib/rust/arm64input-rust/src/arm64input.rs:1652: call-literal-vs-c UNRESOLVED PsCreateSystemThread arg1: 0x001F03FF where C passes THREAD_ALL_ACCESS
 sdk/lib/rust/cc-rust/src/view.rs:1240: call-literal-vs-c UNRESOLVED ObReferenceObjectByPointer arg1: 0x1F01FF where C passes FILE_ALL_ACCESS
 sdk/lib/rust/cc-rust/src/view.rs:1313: call-literal-vs-c UNRESOLVED MmCreateSection arg1: 0x1F001F where C passes SECTION_ALL_ACCESS

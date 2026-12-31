@@ -1,0 +1,35 @@
+# See ../src/main.rs for the form of this list.
+set PATH={D}\rust\bin;{D}\llvm\bin;{D}\ninja;X:\reactos\system32;X:\reactos
+set TEMP=C:\TEMP
+set TMP=C:\TEMP
+set CARGO_HOME=C:\TEMP\cargo
+cd C:\TEMP
+# S0: each one starts.
+{D}\ninja\ninja.exe --version
+= 1.12
+{D}\llvm\bin\ld.lld.exe --version
+= LLD 19
+{D}\llvm\bin\clang.exe --version
+= clang version 19
+{D}\rust\bin\cargo.exe -V
+= cargo 1.100
+{D}\rust\bin\rustc.exe -V
+= rustc 1.100
+{D}\rust\bin\rustc.exe --print sysroot
+# S1: hello, in C and in Rust.
+{D}\llvm\bin\x86_64-w64-mingw32-clang.exe -O2 {D}\hello.c -o C:\TEMP\helloc.exe
+C:\TEMP\helloc.exe
+= hello from C
+{D}\rust\bin\rustc.exe -O {D}\hello.rs -o C:\TEMP\hellors.exe -C target-feature=+crt-static
+C:\TEMP\hellors.exe
+= hello from Rust
+# The same through ninja and cargo.
+cd {D}\n
+{D}\ninja\ninja.exe -f ..\hello.ninja -v
+{D}\n\hello.exe
+= hello from C
+{D}\rust\bin\cargo.exe new --vcs none C:\TEMP\c
+cd C:\TEMP\c
+{D}\rust\bin\cargo.exe build --offline -v
+C:\TEMP\c\target\debug\c.exe
+= Hello, world!
