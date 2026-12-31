@@ -217,10 +217,10 @@ is a lead.
 > devaction.rs (NULL_TERMINATE | ALLOCATE_NULL_STRING). Worth reporting upstream; on a sync,
 > keep our fix if their C still has it.
 
-## RESUME HERE (2026-12-28, Monday; Rust 1.100, master `2f74e0c757f` = batch 545)
+## RESUME HERE (2026-12-31; Rust 1.100, master `41f8a3804c3` = batch 547)
 
-**Paused until about Thursday evening, 31 December.** Nothing of this lane is running. First on return: the
-shapes' final round, then their request. All other open work: `~/vibeos-rust-staging/upstream-sync/OPEN-20261228.md`.
+**Now:** `shapes-1100` and `heap-validate` are with merge-integrator, `boot-holidays` is in its last runs, then this
+branch, then the wide lines. All other open work: `~/vibeos-rust-staging/upstream-sync/OPEN-20261228.md`.
 
 **Order, agreed by the user (2026-12-26):** NLS, then the win32k shapes, then the upstream tool, then the
 ReactOS changes, then the fonts (groups 26 and 13), then Wine 12.0 once it is final, DLL by DLL, most
@@ -245,14 +245,14 @@ so ninja doesn't rebuild them: delete `build-fex-arm64` and `build-fex-hello`, t
 
 | branch | what | state |
 |---|---|---|
-| `shapes-1100` (`8233f3bfbb4`, worktree `vibeos-small`) | gdishapes-rust instead of drawing.rs, with a store of the last outlines; brush origins, hatches, drawing modes, wide pens, GM_ADVANCED | contains batch 545 with `gdi-group`. Before that merge every probe was compared with Windows 11 and the time bar met (20-pixel round rectangle, pen 5: 32 microseconds). check (`20261228-105824-vV28a8`) and check-tooling (`20261228-110343-czSimn`) are green on this commit. Still to do: merge master if it has moved, and the final round (`tools/q/shpf.sh`: i386, amd64, strict lint, smoke, probes, times, arm64); then the request, from `shapes/REQUEST.md`. It has to say which comparisons changed through `gdi-group`'s rounding: compare with `shapes/after-8bbf22a9e7e/` |
-| `heap-validate` (`0cfcc7b4351`) | RtlValidateHeap accepts two guard entries in a row; the test RtlValidateHeap in ntdll_apitest | the test on amd64: old code red at 1 of 256 positions (`20261228-104359-B7INwl`), with the fix all 1,025 checks pass (`20261228-112425-GPeXTj`; that run's net stage timed out waiting for a VM slot). Still to do: merge master, check, check-tooling, smoke, request |
+| `shapes-1100` (`5c0ce569a0a`, worktree `vibeos-small`) | gdishapes-rust instead of drawing.rs, with a store of the last outlines; brush origins, hatches, drawing modes, wide pens, GM_ADVANCED | read by merge-integrator; waits for the user's yes to deleting `drawing.rs`. amd64 smoke `20261231-004226-Bq6IrE`, arm64 smoke `20261231-024939-83sJ4B` |
+| `heap-validate` (`2915a603c26`) | RtlValidateHeap accepts two guard entries in a row; the test RtlValidateHeap in ntdll_apitest | read, for batch 548; smoke `20261231-030049-9qpBAh`. Still to do: the test as a 32-bit program and on arm64 |
 | `upstream-ledger` | `upstream ledger` and `advance`, the outcome of 104 changes, this document | master merged; check and check-tooling on the tip |
 | wide lines | LineTo, polylines, polygon outlines and paths with the gdishapes pen | not started, own branch |
 | `bad-close` | our own programs' double closes, the BADCLOSE=1 option | before `handle-reuse`; still to do: check once more, the 32-bit programs with BADCLOSE=1 |
 | `ke-timers` (`927f0b5eabb`) | device queue, timers, quantum, on smp-bringup's `f7ed01f5520` (batch 538) | not built; the kernel test rows come from new runs with 1, 2 and 4 processors |
 | `handle-reuse` (`64ed12c8f58`) | the handle table fix | not built; by itself, after `bad-close` |
-| `boot-holidays` (`45cc3b74e0f`) | holiday boot logos: design, roadmap entry | approved by the user; the code comes after the shapes, for the next holidays. Draft picture: `~/vibeos-rust-staging/upstream-sync/boot-holidays/` |
+| `boot-holidays` (`f4e06355a6b`) | holiday boot logos from a table, Christmas first; ntkrnlmp's resources are generated and checked with ntoskrnl's | amd64 smoke `20261231-035428-W6A9Rw`; four boots by date and switch show the right logo (`~/vibeos-rust-staging/upstream-sync/boot-holidays/shots/`). Still to do: arm64, check and check-tooling on the tip, request |
 | `ros-answers`, `ros-missing`, `ros-diskpart`, `ros-rest` | ReactOS changes | `ros-rest` contains the code of the other three. A disk converted to GPT boots, netsh is compared with Windows 11. Still to do: the payloads of `ros-missing` once more, check, check-tooling, the unsafe rows |
 
 `ros-ke-fixes` is replaced by `ke-timers` and `handle-reuse`.
