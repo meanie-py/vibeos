@@ -96,6 +96,9 @@ pub struct SCM_CONTROL_PACKET {
 }
 pub type PSCM_CONTROL_PACKET = *mut SCM_CONTROL_PACKET;
 
+/// The longest control packet: as much as the service's side reads (advapi32, MAX_CONTROL_PACKET).
+pub const MAX_CONTROL_PACKET: DWORD = 0x10000;
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct SCM_REPLY_PACKET {

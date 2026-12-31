@@ -197,6 +197,11 @@ pub unsafe extern "system" fn MapViewOfFileEx(
     {
         Protect = PAGE_WRITECOPY as ULONG;
     }
+    /* A copy view whose pages can also be executed */
+    else if dwDesiredAccess == (FILE_MAP_COPY | FILE_MAP_EXECUTE) as DWORD
+    {
+        Protect = PAGE_EXECUTE_WRITECOPY as ULONG;
+    }
     else if dwDesiredAccess as DWORD & FILE_MAP_WRITE as DWORD != 0
     {
         Protect = if dwDesiredAccess as DWORD & FILE_MAP_EXECUTE as DWORD != 0

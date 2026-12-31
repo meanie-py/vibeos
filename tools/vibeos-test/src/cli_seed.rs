@@ -201,6 +201,34 @@ fn clean_commit(repo: &Path) -> Result<String> {
 
 /// References moved into place per hold of the store's lock, which every lane's build takes.
 const REF_BATCH: usize = 256;
+/// A lane's references for one arch: consumer and action.
+type Shared = BTreeMap<String, String>;
+/// In a snapshot: the references its cells need, one a line. A count alone could hide one that is
+/// gone behind one too many.
+const REFERENCES: &str = "store-refs.json";
+
+/// Refuse a seed whose lane does not hold every reference the snapshot was published with. More
+/// than those do no harm. A snapshot from before 2026-12-27 has only their number.
+fn all_there(snapshot: &Path, record: &Value, held: &Shared) -> Result<()> {
+    let path = snapshot.join(REFERENCES);
+    if record["references"] != REFERENCES {
+        if json!(held.len()) != record["archives"] {
+            return Err(format!("the snapshot has {} store archives, but only {} are still there", record["archives"], held.len()));
+        }
+        return Ok(());
+    }
+    let wanted: Shared = serde_json::from_slice(&at(&path, fs::read(&path))?).map_err(|e| format!("{}: {e}", path.display()))?;
+    let gone: Vec<&String> = wanted.iter().filter(|(c, a)| held.get(*c) != Some(*a)).map(|(c, _)| c).collect();
+    match gone.first() {
+        None => Ok(()),
+        Some(first) => Err(format!(
+            "{} of the snapshot's {} store archives are no longer held for it, the first for {first}: \
+             build without --seed; the next landing publishes a new one",
+            gone.len(),
+            wanted.len()
+        )),
+    }
+}
 /// Threads that sync reference files, which is nearly all of the time: 7,257 took 50 s with 8
 /// and 21 s with 32, and `Store::bind` 41 ms each (busy host, 2026-12-23).
 const REF_WRITERS: usize = 32;
@@ -226,6 +254,7 @@ fn wait_for_store(store: &Path) -> Result<()> {
 /// Only the cells whose output dirs `files`, laid out as `to` will be, holds: a publisher leaves
 /// some out of its snapshot, and one counted all the same would fail every seed from it.
 /// `before_first` runs once, before the first is moved in, and not at all if none has to be.
+/// Returns the references `to` now shares: each consumer with its action.
 ///
 /// Not a Store method because artifact_store.rs is part of the artifact identity: a change
 /// there rebuilds every cell in every lane.
@@ -236,16 +265,16 @@ fn share_archives(
     files: &Path,
     arch: &str,
     before_first: impl FnOnce() -> Result<()>,
-) -> Result<usize> {
+) -> Result<Shared> {
     use vibeos_build::artifact_store as st;
     if !store.join("v1").is_dir() {
-        return Ok(0);
+        return Ok(Shared::new());
     }
     let said = |e: st::StoreError| format!("artifact store: {e}");
     let store = st::Store::new(store).map_err(said)?;
     let (from, to) = (from.display().to_string(), to.display().to_string());
     let cell = format!("/cell-link-v1-{arch}-");
-    let (mut bound, mut moves) = (0, vec![]);
+    let (mut bound, mut moves) = (Shared::new(), vec![]);
     for r in store.list_refs(&from).map_err(said)? {
         let field = |k: &str| r[k].as_str().ok_or(format!("a store reference has no {k}"));
         let (consumer, action) = (field("consumer")?, field("action_key")?);
@@ -255,7 +284,7 @@ fn share_archives(
         if !consumer.contains(&cell) || !alive(&r)? || !alive(&there)? {
             continue;
         }
-        bound += 1;
+        bound.insert(consumer.to_owned(), action.to_owned());
         let path = store.ref_path(&to, consumer).map_err(said)?;
         let mut mine = r.clone();
         mine["lane"] = json!(to);
@@ -309,6 +338,59 @@ fn share_archives(
         }
     }
     done
+}
+
+/// Remove the references lane `of` holds for `arch` cells that are not in `keep`. Returns how many.
+///
+/// A snapshot's lane keeps its name from landing to landing, and `share_archives` only adds. One
+/// from an earlier snapshot whose output dir is still copied, though the publisher holds no
+/// reference for it, was counted by every seed and not by the publisher: 13 such made all
+/// lanes refuse 536's i386 snapshot (2026-12-27). They also kept archives nobody needs.
+/// `before_first` runs once, before the first goes, and not at all if none has to.
+///
+/// Not `Store::release_ref`, which locks and syncs for each: this does so per batch. In place of
+/// the consumer's lock that takes, the caller holds the seed's lock exclusively, so no lane is
+/// seeding from this snapshot and nobody else binds in its name.
+fn drop_other_refs(
+    store: &Path,
+    of: &Path,
+    arch: &str,
+    keep: &Shared,
+    before_first: impl FnOnce() -> Result<()>,
+) -> Result<usize> {
+    use vibeos_build::artifact_store as st;
+    if !store.join("v1").is_dir() {
+        return Ok(0);
+    }
+    let said = |e: st::StoreError| format!("artifact store: {e}");
+    let store = st::Store::new(store).map_err(said)?;
+    let of = of.display().to_string();
+    let cell = format!("/cell-link-v1-{arch}-");
+    let mut gone = vec![];
+    // Only this lane's own: `list_refs` compares the whole name.
+    for r in store.list_refs(&of).map_err(said)? {
+        let consumer = r["consumer"]
+            .as_str()
+            .ok_or("a store reference has no consumer")?;
+        if consumer.contains(&cell) && !keep.contains_key(consumer) {
+            gone.push(store.ref_path(&of, consumer).map_err(said)?);
+        }
+    }
+    if gone.is_empty() {
+        return Ok(0);
+    }
+    before_first()?;
+    for batch in gone.chunks(REF_BATCH) {
+        let _gc = store.gc_lock().map_err(said)?;
+        for path in batch {
+            match fs::remove_file(path) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {} // a collection was first
+                r => at(path, r)?,
+            }
+        }
+        st::fsync_dir(&store.base.join("refs")).map_err(said)?;
+    }
+    Ok(gone.len())
 }
 
 /// Whether an action and all it depends on are in the store with every output. The caller
@@ -508,7 +590,7 @@ fn drop_units(profile: &Path) -> Result<()> {
 /// 2001 dates beside old fingerprints. A cargo running after this compiles the lane's own
 /// sources, which dating does not change. Beside another build (`alone` false) no source is
 /// made older, so that build's fingerprints still tell the truth.
-fn forget_then_date(repo: &Path, commit: &str, alone: bool) -> Result<(usize, usize, usize)> {
+fn forget_then_date(repo: &Path, commit: &str, alone: bool, published: Option<u64>) -> Result<(usize, usize, usize)> {
     let mut dropped = 0;
     if alone {
         dropped = drop_cargo_fingerprints(repo, Some(&repo.join(".cache")))?;
@@ -516,7 +598,7 @@ fn forget_then_date(repo: &Path, commit: &str, alone: bool) -> Result<(usize, us
         at(&marker, fs::create_dir_all(marker.parent().unwrap()))?;
         at(&marker, fs::write(&marker, format!("{commit}\n")))?;
     }
-    let (dated, changed) = date_sources(repo, commit, alone)?;
+    let (dated, changed) = date_sources(repo, commit, alone, published)?;
     Ok((dropped, dated, changed))
 }
 
@@ -557,17 +639,22 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     steps.did("drop fingerprints");
     wait_for_store(store)?;
     steps.did("wait for the store's lock");
-    let archives = share_archives(store, repo, &live, &new, arch, withdraw)?;
+    let shared = share_archives(store, repo, &live, &new, arch, withdraw)?;
     steps.did("store references");
+    // Withdraws the snapshot too: if nothing was new above, it still stands.
+    let refs_dropped = drop_other_refs(store, &live, arch, &shared, withdraw)?;
+    steps.did("drop old references");
     let mut record = json!({
         "schema": SCHEMA, "arch": arch, "commit": commit, "toolchain": toolchain(repo)?,
-        "worktree": repo, "trees": trees, "archives": archives,
+        "worktree": repo, "trees": trees, "archives": shared.len(), "references": REFERENCES, "old_references_dropped": refs_dropped,
         "livecd_sha256": built["boot_media_sha"],
         "untracked_glob_inputs": untracked_glob_inputs(repo, arch)?,
         "fingerprint_dirs_dropped": fingerprints_dropped,
         "unlinked_units_dropped": units_dropped,
         "published": SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
     });
+    let path = new.join(REFERENCES);
+    at(&path, fs::write(&path, json!(shared).to_string()))?;
     let path = new.join("seed.json");
     at(&path, fs::write(&path, format!("{record}\n")))?;
     if live.exists() {
@@ -609,7 +696,13 @@ pub fn publish_landed(repo: &Path, arch: &str, gated: bool, root: &Path, store: 
                 ),
             )
         }
-        Ok(r) => ("ok", format!("published {} for build --seed; seconds: {}", r["commit"], r["seconds"])),
+        Ok(r) => (
+            "ok",
+            format!(
+                "published {} for build --seed; {} old store references removed; seconds: {}",
+                r["commit"], r["old_references_dropped"], r["seconds"]
+            ),
+        ),
         Err(e) if !gated => ("skip", format!("no gate, so the last snapshot stays: {e}")),
         Err(e) => ("warn", format!("landed, but new worktrees still get the last snapshot: {e}")),
     };
@@ -795,16 +888,15 @@ fn provision_then(
         steps.did("name this worktree");
         wait_for_store(store)?;
         steps.did("wait for the store's lock");
-        let archives = share_archives(store, &seed, repo, repo, arch, || Ok(()))?;
-        if json!(archives) != record["archives"] {
-            return Err(format!("the snapshot has {} store archives, but only {archives} are still there", record["archives"]));
-        }
+        let shared = share_archives(store, &seed, repo, repo, arch, || Ok(()))?;
+        all_there(&seed, &record, &shared)?;
+        let archives = shared.len();
         steps.did("store references");
         // From here only this worktree is read: its files are its own, its references hold its
         // archives, and `commit` was read above. A landing waits for this to publish the next.
         drop(held);
         released();
-        let (fingerprints, dated, changed) = forget_then_date(repo, commit, alone)?;
+        let (fingerprints, dated, changed) = forget_then_date(repo, commit, alone, record["published"].as_u64())?;
         steps.did("date the sources");
         Ok(json!({"seconds": steps.1, "fingerprint_dirs_dropped": fingerprints, "commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
     })();
@@ -897,27 +989,56 @@ fn set_mtime(path: &Path, when: SystemTime) -> Result<()> {
     at(path, if rc == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) })
 }
 
+/// Sources of programs that a seed doesn't hold: FEX and its ladder programs (build-fex-*), the
+/// kmtest sweep, ucrtdiff's case list. What was built from them here may be of any age, so they
+/// never get the old date. With it, the ladder graded a spawn64.exe from before its source's last
+/// change (20261226-220939-AXMjj5), and ninja would have kept an outdated FEX the same way.
+const NOT_IN_A_SEED: [&str; 5] = [
+    "vendor/fex/",
+    "tools/fex/",
+    "sdk/include/reactos/wowx64/",
+    "tools/payloads/kmtest/",
+    "tools/vibeos-codegen/src/ucrt_cases/",
+];
+
 /// Date the sources against `commit`. `alone`: no other build here. With one, a file may
 /// have changed back to the seed's content after that build read it, so nothing is made
-/// older; leaving a newer date only costs a rebuild. Returns (dated old, changed).
-fn date_sources(repo: &Path, commit: &str, alone: bool) -> Result<(usize, usize)> {
+/// older; leaving a newer date only costs a rebuild. Nor is a changed source made newer then if
+/// its date is already past `published`, when the seed was finished: it is newer than everything
+/// the seed holds, and a new date made the other arch's finished media stale (2026-12-28).
+/// Returns (dated old, changed).
+fn date_sources(repo: &Path, commit: &str, alone: bool, published: Option<u64>) -> Result<(usize, usize)> {
     let mut changed = git_paths(repo, &["diff", "--name-only", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", commit, "--"])?;
     changed.extend(git_paths(repo, &["ls-files", "--others", "--exclude-standard", "-z"])?);
     let above = |p: &Path| p.ancestors().skip(1).map(Path::to_path_buf).collect::<Vec<_>>();
     let hot: BTreeSet<PathBuf> = changed.iter().flat_map(|p| above(p)).collect();
     let now = SystemTime::now();
+    // `published` is in whole seconds, so one more is past it.
+    let new_enough = published.filter(|_| !alone).map(|p| UNIX_EPOCH + Duration::from_secs(p + 1));
     for p in changed.iter().chain(&hot) {
         let path = repo.join(p);
         // A deleted file, or a directory that went with it, has no date to set.
-        if path.symlink_metadata().is_ok() {
-            set_mtime(&path, now)?;
+        let Ok(meta) = path.symlink_metadata() else { continue };
+        if new_enough.is_some_and(|t| meta.modified().is_ok_and(|m| m >= t && m <= now)) {
+            continue;
         }
+        set_mtime(&path, now)?;
     }
     let mut dated = 0;
     if alone {
         let tracked = git_paths(repo, &["ls-files", "-z"])?;
         let dirs: BTreeSet<PathBuf> = tracked.iter().flat_map(|p| above(p)).collect();
         for p in tracked.difference(&changed).chain(dirs.difference(&hot)) {
+            if NOT_IN_A_SEED.iter().any(|dir| p.starts_with(dir)) {
+                // An earlier seed may have dated it: it then counts as changed, once.
+                let path = repo.join(p);
+                let date =
+                    std::os::unix::fs::MetadataExt::mtime(&at(&path, path.symlink_metadata())?);
+                if date == OLD.as_secs() as i64 {
+                    set_mtime(&path, now)?;
+                }
+                continue;
+            }
             set_mtime(&repo.join(p), UNIX_EPOCH + OLD)?;
             dated += 1;
         }
@@ -1270,7 +1391,7 @@ mod tests {
         let (_tmp, _a, b, _seeds) = lanes();
         write(&b, "t/release/.fingerprint/x-1/lib-x", "old");
         let before = mtime(&b.join("src/a.c"));
-        assert!(forget_then_date(&b, "no-such-commit", true).is_err());
+        assert!(forget_then_date(&b, "no-such-commit", true, None).is_err());
         assert!(!b.join("t/release/.fingerprint").exists() && b.join(FORGOTTEN).is_file());
         assert_eq!(mtime(&b.join("src/a.c")), before);
     }
@@ -1287,6 +1408,57 @@ mod tests {
         assert!(b.join(".cache/t/release/.fingerprint/x-1/lib-x").exists());
         assert_eq!(mtime(&b.join("src/a.c")), before);
         assert!(mtime(&b.join("lib/c.c")) > mtime(&b.join("build-i386/a.o")));
+    }
+
+    #[test]
+    fn a_second_archs_seed_leaves_a_changed_source_the_date_the_first_build_saw() {
+        let (_tmp, a, b, seeds) = lanes();
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        write(&b, "build-amd64/a.o", "object");
+        for f in ["lib/c.c", "src/a.c"] {
+            write(&b, f, "edited");
+        }
+        // One date from after the seed was finished, one from before.
+        let at = seeds.join("i386/seed.json");
+        let mut record: Value = serde_json::from_slice(&fs::read(&at).unwrap()).unwrap();
+        let published = record["published"].as_u64().unwrap() - 1000;
+        record["published"] = json!(published);
+        fs::write(&at, record.to_string()).unwrap();
+        let [past, before] = [published + 1, published].map(Duration::from_secs);
+        for (p, date) in [("lib/c.c", past), ("lib", past), ("src/a.c", before), ("src", before)] {
+            set_mtime(&b.join(p), UNIX_EPOCH + date).unwrap();
+        }
+        provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        for p in ["lib/c.c", "lib"] {
+            assert_eq!(mtime(&b.join(p)), past, "{p}: newer than all of the seed as it is");
+        }
+        for p in ["src/a.c", "src"] {
+            assert!(mtime(&b.join(p)) > past, "{p} could be older than an output of the seed");
+        }
+    }
+
+    #[test]
+    fn sources_of_programs_outside_the_seed_keep_a_true_date() {
+        let (_tmp, a, b, seeds) = lanes();
+        write(&a, "tools/fex/g.c", "g");
+        run(&a, &["add", "-A"]);
+        run(&a, &["commit", "-qm", "a ladder program"]);
+        let head = git_line(&a, &["rev-parse", "HEAD"]).unwrap();
+        write(
+            &a,
+            "build-i386/.vibeos-build-stamp.json",
+            &json!({"head_sha": head}).to_string(),
+        );
+        run(&b, &["checkout", "-q", "--detach", &head]);
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        let g = b.join("tools/fex/g.c");
+        let before = mtime(&g);
+        provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        assert_eq!(mtime(&b.join("src/a.c")), OLD);
+        assert_eq!(mtime(&g), before, "left alone");
+        set_mtime(&g, UNIX_EPOCH + OLD).unwrap();
+        date_sources(&b, &head, true, None).unwrap();
+        assert!(mtime(&g) >= before, "an earlier seed's date goes");
     }
 
     #[test]
@@ -1562,7 +1734,12 @@ mod tests {
             calls.set(calls.get() + 1);
             Ok(())
         };
-        assert_eq!(share_archives(&at, &a, &b, &a, "i386", count).unwrap(), n);
+        assert_eq!(
+            share_archives(&at, &a, &b, &a, "i386", count)
+                .unwrap()
+                .len(),
+            n
+        );
         assert_eq!(calls.get(), 1);
         let refs = store.list_refs(&lane).unwrap();
         assert_eq!(refs.len(), n);
@@ -1575,9 +1752,106 @@ mod tests {
         assert_eq!(fs::metadata(&moved).unwrap().modified().unwrap(), before);
         assert_eq!(fs::read(&moved).unwrap().len(), bytes.len());
         // Nothing to change: nothing is withdrawn, and no temporary file stays.
-        assert_eq!(share_archives(&at, &a, &b, &a, "i386", count).unwrap(), n);
+        assert_eq!(
+            share_archives(&at, &a, &b, &a, "i386", count)
+                .unwrap()
+                .len(),
+            n
+        );
         assert_eq!(calls.get(), 1);
         assert!(fs::read_dir(at.join("v1/refs")).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with('.')));
+    }
+
+    #[test]
+    fn a_publish_removes_the_references_only_an_older_snapshot_had() {
+        let (tmp, a, b, seeds) = lanes();
+        let (store, made) = referenced(tmp.path(), &a, 4);
+        let at = tmp.path().join("store");
+        assert_eq!(
+            publish(&a, "i386", &seeds, &at).unwrap()["old_references_dropped"],
+            0
+        );
+        let live = seeds.join("i386");
+        let (lane, seed) = (a.display().to_string(), live.display().to_string());
+        // Another arch's under the snapshot's name, and one of a lane whose name starts with it.
+        let other = cell(1).replace("-i386-", "-amd64-");
+        let near = format!("{seed}-2");
+        let mut session = store.session().unwrap();
+        session.bind(&seed, &other, &made[0].action_key).unwrap();
+        session.bind(&near, &cell(1), &made[0].action_key).unwrap();
+        session.close().unwrap();
+        // The publisher lets go of two; the output dir of the first stays and is copied again.
+        for c in [1, 2] {
+            let guard = store.consumer_guard(&lane, &cell(c)).unwrap();
+            store.release_ref(&lane, &cell(c), &guard).unwrap();
+        }
+        fs::remove_dir_all(a.join("sdk/lib/rust/target/cell-link-v1-i386-0/o2")).unwrap();
+        let held = |l: &str| -> Vec<String> {
+            store
+                .list_refs(l)
+                .unwrap()
+                .iter()
+                .map(|r| r["consumer"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        // The snapshot is withdrawn before any goes, though no reference is new.
+        let keep = [cell(0), cell(3)].map(|c| (c, made[0].action_key.clone())).into();
+        let e = drop_other_refs(&at, &live, "i386", &keep, || Err("stopped".into())).unwrap_err();
+        assert!(e == "stopped" && held(&seed).len() == 5, "{e}");
+        let record = publish(&a, "i386", &seeds, &at).unwrap();
+        assert_eq!(
+            (&record["archives"], &record["old_references_dropped"]),
+            (&json!(2), &json!(2))
+        );
+        assert!(live
+            .join("sdk/lib/rust/target/cell-link-v1-i386-0/o1")
+            .is_dir());
+        assert_eq!(held(&seed), [other, cell(0), cell(3)]);
+        assert_eq!(held(&near), [cell(1)]);
+        // A lane that seeds keeps the references of its own.
+        let mine = b.display().to_string();
+        let mut session = store.session().unwrap();
+        session.bind(&mine, &cell(9), &made[0].action_key).unwrap();
+        session.close().unwrap();
+        assert_eq!(provision(&b, "i386", &seeds, &at).unwrap()["archives"], 2);
+        assert_eq!(held(&mine), [cell(0), cell(3), cell(9)]);
+    }
+
+    /// One archive is gone and an old one has come in its place: the number is right.
+    #[test]
+    fn a_seed_asks_for_its_references_by_name() {
+        let (tmp, a, b, seeds) = lanes();
+        let (store, made) = referenced(tmp.path(), &a, 3);
+        let at = tmp.path().join("store");
+        publish(&a, "i386", &seeds, &at).unwrap();
+        let live = seeds.join("i386");
+        let seed = live.display().to_string();
+        let session = store.session().unwrap();
+        let bind = |c: usize, n: usize| session.bind(&seed, &cell(c), &made[n].action_key).unwrap();
+        // One too many alone does no harm.
+        write(&live, "sdk/lib/rust/target/cell-link-v1-i386-0/o7/f", "");
+        bind(7, 0);
+        assert!(provision(&b, "i386", &seeds, &at).is_ok());
+        let again = |why: &str| {
+            for t in super::trees(&b, "i386").unwrap() {
+                fs::remove_dir_all(b.join(t)).unwrap();
+            }
+            let e = provision(&b, "i386", &seeds, &at).unwrap_err();
+            assert!(e.contains("1 of the snapshot's 3 store archives") && e.contains(&cell(1)), "{why}: {e}");
+        };
+        let guard = store.consumer_guard(&seed, &cell(1)).unwrap();
+        store.release_ref(&seed, &cell(1), &guard).unwrap();
+        drop(guard);
+        again("gone, with one too many");
+        bind(1, 1);
+        again("another archive under its name");
+        // A snapshot from before has no names: its number decides, as it did.
+        let path = live.join("seed.json");
+        let mut record: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        record.as_object_mut().unwrap().remove("references");
+        let held = |n: usize| (0..n).map(|c| (cell(c), String::new())).collect::<Shared>();
+        assert!(all_there(&live, &record, &held(3)).is_ok());
+        assert!(all_there(&live, &record, &held(4)).unwrap_err().contains("has 3 store archives"));
     }
 
     #[test]

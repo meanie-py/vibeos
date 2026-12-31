@@ -2,6 +2,206 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **A 32-bit service program can't read what the service manager sends it (OPEN, 2026-12-28, upstream-sync; from reading, not run).**
+  `SCM_CONTROL_PACKET` (`sdk/include/reactos/services/services.h`) goes through a pipe as it lies in memory, and has a
+  `SERVICE_STATUS_HANDLE` in the middle: 8 bytes in services.exe on amd64 and arm64, 4 in a 32-bit program, which therefore
+  finds the offsets of the name and the arguments in the wrong place. **Next:** a 32-bit service as a test payload,
+  then a field of fixed size (the handle is a record number since batch 540). **Done when:** a 32-bit service
+  starts, gets its arguments and stops on amd64.
+  *Closed 2026-12-31: fixed since batch 540 (`d0298bf8310`), before this entry was written. A 32-bit advapi32 rewrites each
+  control packet from the 64-bit layout (`advapi32-rust/src/service/wow64.rs`, `narrow_control_packet`). The payload `svc32` on amd64: three
+  32-bit services start, get their arguments, a control code and a device event, and stop (`20261227-221859-k5Lt6E`, on the
+  branch that landed).*
+
+- **`getsockopt(SO_ERROR)` was 0 after a non-blocking connect failed (FIXED 2026-12-28,
+  rustconv-speedrun).** AFD has the status, and SO_ERROR now asks it for it (AFD_INFO_CONNECT_STATUS), so it
+  also works for programs that poll AFD themselves (tokio). As on Windows 11, the error stays until the next
+  connect starts, which also clears AFD's CONNECT_FAIL event. `payloads/backlog` prints `refused`
+  (`20261228-011821-ZHxNVF`); tokioecho's `refused` and `soerror` pass (`20261228-054258-zvH7Sh`).
+  *Closed 2026-12-31: on master since batch 546 (merge `ab036ecc1f8`, commit `ac72723ade1`). tokioecho also passes as a 32-bit program
+  (`20261228-090123-qFO8m9`) and on arm64 (`20261228-072921-r35Cqp`).*
+
+- **An ordinary user has no network (FIXED, 2026-12-26, rpi-bringup).** On an installed system, `bind()` failed with
+  10022 and `GetAdaptersInfo` with 232 for a user who isn't in Administrators.
+  Administrator got both (`20261226-124231-dljZua`). `wshtcpip` and `iphlpapi` opened `\Device\Tcp` for reading,
+  which an ordinary user may not do on Windows 11 either (`20261226-125712-LqxnoQ`). Their queries need no such
+  right, and no longer ask for it. Changing the configuration still takes an administrator; the `userlogon`
+  payload checks that and counts both calls.
+  *Closed 2026-12-31: the fix is `6d3a294db7f`.*
+
+- **An ordinary user has no root certificates and no list of input languages (FIXED, 2026-12-27, rpi-bringup).** On
+  an installed system `CertOpenSystemStore("ROOT")` gave a user 0 certificates and `EnumLanguageProfiles` failed
+  with E_FAIL (`20261227-105928-jlo4u2`): both asked for write access to the machine's registry, and only an
+  administrator's first program filled the root store. Setup fills it now, and both only read. With the change:
+  149 certificates and the list (`20261227-111427-95Bspi`). userlogon checks both.
+  *Closed 2026-12-31: on master since batch 539 (merge `1f23a8088f1`).*
+
+- **Starting kbswitch gave every window one keyboard layout (FIXED, 2026-12-26, rpi-bringup).** To trigger it: a
+  program switches only its own window's layout (`ActivateKeyboardLayout`), is in front, and kbswitch starts, at
+  logon or after a restart. The taskbar, the desktop and every other window then had that layout too
+  (`20261226-120632-4RyhWp`). Fixed by da925769999.
+  *Closed 2026-12-31.*
+
+- **TCP downloads get one packet per round trip. FIXED** (2026-12-27; "netstack: announce a TCP window
+  sized by the receive buffers", "netstack: acknowledge received TCP data at once", "netstack: the worker
+  runs above ordinary programs", "afd: a send larger than the send window sends all of it"). httpsget,
+  2.4 MB, medians, every byte checked, no segment sent twice in any capture:
+  - arm64 under TCG, no delay: http 26.5 s before, 2.0 s now; https 26.6 s before, 2.9 s now.
+  - 50 ms added by QEMU's filter-buffer in both directions, http: amd64 (e1000) 86 s before, 3.2 s now;
+    arm64 (virtio) 85 s before, 14.2 s now. Four downloads at once: 86 and 85 s before, 11 and 29 s now.
+  - Uploads: before, one stopped after 8 KB. Now 0.5 s on amd64 and 0.7 s on arm64, with the delay 2.1 and 7.1 s.
+  A connection's two buffers take at most 128 KB (16 KB before), 200 connections 2.5 to 2.8 MB (3.2 MB
+  before; both computed). Runs: `20261227-013416-dTqfqN` (amd64, delay; its net suite failed on a virtio
+  queue of 256, now 64), `20261227-014542-e1YKz5`, `20261227-015645-pNfDLa`, `20261227-020239-NgJyjh`,
+  `20261227-024443-pJxmOj`, `20261227-025112-0I7bKF`, `20261227-023942-o67UI2` (arm64, delay); before:
+  `20261227-004025-a5DYCJ`, `20261227-020942-FqZycP`. In a sixth arm64 boot, `20261227-024708-Hc45bY`,
+  three downloads got no answer: QEMU acknowledged their requests, and the server in WSL never saw them.
+  **Owner:** rpi-bringup.
+  *Closed 2026-12-31: on master since batch 538 (merge `5f3e15add62`). What is left has entries of its own in the live registry: the 4 KB
+  window from about the seventh download, virtio-net's 64 frames, and the 2 KB buffers of accepted connections.*
+
+- **The end of a TCP connection. FIXED** (2026-12-27; "netstack: recv learns that the peer has closed",
+  "netstack: a closed connection still delivers what was sent", "netstack, afd: SO_LINGER with zero resets
+  the connection"). A program that read until the connection closed waited for ever, and closing a
+  connection could drop the last bytes sent (99,749 of 100,000 arrived, `20261227-040754-1G2xa3`). The
+  payload sendorder tests both, against the answers of Windows 11 (`20261227-072439-tyK2yL`); green on amd64
+  in `20261227-072937-ZcyxbG`.
+  **Owner:** rpi-bringup.
+  *Closed 2026-12-31: on master since batch 538 (merge `5f3e15add62`). A program that exits right after sending has its own entry in the live registry.*
+
+- **A stack that can't grow because memory has run out trips an ASSERT(false). OPEN, small** (2026-12-26).
+  `ARM3/pagfault.rs:166`: the commit for the next guard page fails with 0xC000012D, which any program can
+  meet at the commit limit (20261226-111159-0WJ2iY); the thread then gets STATUS_STACK_OVERFLOW, but the
+  new stack limit is published although nothing was committed. **Owner:** conformance. **Next:** drop the
+  ASSERT and keep the old limit. **Done when:** a program that grows its stack at the commit limit gets
+  the exception, no ASSERT line, and its TEB still names the old limit.
+  *Closed 2026-12-31: fixed since batch 542 (merge `eea0ae3c7e2`, commit `e57e48e6116`). The ASSERT is gone and the program gets
+  STATUS_STACK_OVERFLOW. The limit in the TEB is then the page that was the guard page, which is committed, and not the old limit.
+  The payload `stackfull` passes on amd64 (`20261228-004713-s8dPRw`) and arm64 (`20261228-005742-3MgAWS`). How much stack the handler has left is in the
+  live registry's `SetThreadStackGuarantee` entry.*
+
+- **One-vCPU starvation: programs start late while csrss is busy (2026-12-21, CLOSED: works as
+  designed, no scheduler bug).** Opening a console runs in csrss at priority 13-14. With
+  `constorm` keeping that busy at `--smp 1`, priority-8 threads in every process wait together
+  (all Ready since the same tick, up to 185 ticks in the samples), among them the one launching
+  the workers. What saves them is KiScanReadyQueues: one scan a second, threads Ready for 300
+  ticks or more, at most 10 boosts a scan, 1-2 ticks of CPU each.
+  Measured with `boosttest` (a priority-13 spinner against N threads, two boots, uqyEOI and
+  0Sq7hY): longest wait 6.0/5.1 s for N=4, 9.2/9.1 s for 60, 18.2/18.3 s for 150, and every
+  thread ran. The code matches balmgr.c. At that rate a launch needing a few tenths of a second
+  of CPU takes over a minute, which fits the worst one seen (100 s, CpFSfs); that launch itself
+  was not sampled. constorm used to start its clock before launching and so called late workers
+  starved; it no longer does (0 of 12 at one and at two vCPUs).
+  Evidence: `~/vibeos-rust-staging/research/starvation-20261222/`.
+  *Moved here 2026-12-31; closed since 2026-12-21.*
+
+- **A UEFI install lost what was in `C:\Users` (one of ten installs of f17f859d192; FIXED 2026-12-28: `ec39b78d5fc`, batch 538).**
+  After the restart `C:\Users` pointed to a new, almost empty folder; the original with Default and Public was still on the
+  disk with no entry pointing to it, and `LoadUserProfileW` failed (`20261227-103535-OKmE9M`). The gap was in the cache:
+  fastfat marks a pinned folder entry dirty, looks for free clusters and only then writes the first cluster into the entry. A
+  flush in between wrote the old entry and cleaned the page, and the change stayed in memory only. Now the unpin marks the page
+  again (`cc-rust/src/pin.rs`). kmtest CcPinRead, test 7, is red without that (`20261227-110522-G9bFYK`) and green with it
+  (`20261227-111923-Skx5YM`, arm64 `20261227-115029-zTHl1T`).
+  Closed by the agreed rule, 30 installs without a loss: 33 full amd64 installs with the fix (25 UEFI, 8 BIOS;
+  commits 6a4cb4f8b60 to 3c9af7dbbdb), every folder and both FAT copies checked on the finished disk, 0 losses. At one loss in ten that
+  would happen by chance in 3% of cases. The loss itself was never reproduced, so it isn't shown that this gap caused it; 22 of
+  the 33 also contain the change below. The install test checks the folders of every finished disk (`tests/qemu/fat_folders.py`):
+  a lost folder there reopens this entry.
+
+- **Two writes of one page of a file could be under way at the same time (found 2026-12-27 by reading, no failure seen; FIXED
+  2026-12-27: `ef4abf28b3b`, batch 540).** `MmCheckDirtySegment` unlocks the segment while it writes, so a page marked dirty
+  again could be written a second time before the first write ended; if the older one reached the disk last, the change would
+  be lost. Now a page has one write at a time, and `MmFlushSegment` waits for a write under way and looks at the page again. It
+  takes the file's lock before it writes or waits; its comment says why that can't close a circle. kmtest CcPinRead, test 8,
+  is red without the change (`20261227-151033-byqu8u`) and green with it (amd64 and arm64).
+
+- **Stopping one service cut off the RPC of the others in its svchost (2026-12-27, upstream-sync; FIXED 2026-12-28: `84e7921e212`).**
+  rpcrt4 has one listening state per process. svchost counts the services that use it, but only Seclogon went through that
+  count. Now schedsvc, srvsvc, wkssvc, browser, dhcpcsvc and seclogon all do, with the crate `svchost-rpc`: it registers and
+  unregisters a service's own interface and counts each service once. A service must not call `RpcServerListen` or
+  `RpcMgmtStopServerListening` itself. Checked by the modrun suite `svcshared` (amd64, arm64): it stops and starts the six in
+  turn and asks the scheduler, the server, the workstation and Seclogon each time.
+
+- **A scheduled job (`at`, `NetScheduleJobAdd`) never ran (2026-12-27, upstream-sync; FIXED 2026-12-27: `5deaba28f01`).** The
+  scheduler armed its timer for time 0 and lost the next start time. It now waits for the earliest job's local start time;
+  a job for a later date starts on that date, and a job without days is deleted once it has run. Checked by the modrun suite
+  `schedjob` (amd64, arm64): one job without days, one for today's date and one for another day.
+
+- **A changed resource header is not built into existing modules (2026-12-26, CRT; FIXED 2026-12-26: `9bee4cee7c1`).** `reactos-link/src/rc.rs`
+  recorded the folder an `.rc` file is in, not what it includes from elsewhere (`version.rc`, the manifests,
+  shared headers, icons of another module). After a change to such a file ninja said "no work to do", and the cell
+  cache restored the old module even when the output is gone or the build is `--clean` (shown with `version.rc`
+  and ping.exe). Up to 516 of the 536 amd64 modules with resources read such a file. The only wrong content
+  found so far is the commit text on the System page (`sysdm.cpl`).
+  The list now comes from windres itself (`rc_inputs.rs`), and one that cannot be read fails the build. The commit
+  text has its own header, `revision.h`, so that a new commit builds only sysdm's resources again.
+
+- **54 i386 crates build on an SSE/ABI combination rustc is phasing out (CLOSED
+  2026-12-25)** (2026-09-13, research lane; tripwire 2026-10-08). They pass `-C target-feature=-sse,-sse2` while targeting the
+  BUILTIN `i686-pc-windows-gnu`, whose spec declares `rustc-abi: x86-sse2`. Both the pinned
+  stable (1.92.0) and the pinned nightly (2025-12-14) emit: *"target feature `sse2` must be
+  enabled to ensure that the ABI of the current target can be implemented correctly … this was
+  previously accepted by the compiler but is being phased out; **it will become a hard error in
+  a future release**"* (rust-lang#116344). **Not broken today and not urgent — the trigger is a
+  toolchain bump**, which is exactly when it will fire, and the pin exists so bumps are
+  deliberate. Verified: 55 CMakeLists carry the flag and **all 55** use the builtin triple, none
+  the custom `i686-kernel.json`. The fix already exists in-tree: that json sets
+  `rustc-abi: x86-softfloat`, which is the sanctioned way to disable SSE on i386, and the kernel
+  `*-cargo` cells are on it. **Answered 2026-09-13 by reading the link graph, which kills the
+  obvious remedy:** at least 52 of the 55 genuinely need SSE off, so "split by KIND and let
+  user-mode drop the flag" buys almost nothing. 42 are plainly kernel-side
+  (`drivers/`, `hal/`, `ntoskrnl/`, `win32ss/drivers|reactx`). Ten more are `sdk/lib/*` STATIC
+  LIBRARIES whose kind is decided by their consumers, not their path — `ntoskrnl/CMakeLists.txt:89`
+  links `csq arbiter cmlib ntlsalib rtl`, so those land inside the kernel image and must be
+  no-SSE however user-ish `sdk/lib/rtl` looks. **Classifying these by directory is the wrong
+  oracle**; the question is link-graph reachability into a kernel PE. Only `concfg`, `msvcrt`
+  and `ucrtbase` are candidates for simply dropping the flag (no kernel-side consumer found);
+  ucrtbase DID drop it (2026-10-03, for the `libm` crate -- see its CMakeLists).
+  So the fix for the other 52 is the softfloat ABI the kernel json already carries, not a KIND
+  split.
+  **Re-derived from the live tree 2026-10-08 (research lane):** still latent, now with a
+  tripwire. The one-command check was run — `rustc 1.92.0 --target i686-pc-windows-gnu
+  -C target-feature=-sse,-sse2` on a trivial crate still **warns and exits 0**, so nothing is
+  broken. The count is now **54** CMakeLists (ucrtbase dropped out as noted); all 54 verified to
+  pair the flag with the builtin triple and none with a json. The feasibility of the "move to
+  the softfloat json" remedy was pinned as fact, not inferred: a custom json needs cargo to
+  rebuild `core`, i.e. `-Z build-std` = **nightly** (`gcc.cmake:789`,
+  `ntoskrnl-cargo/build-and-test.sh:43`). The 54 build on **stable** via
+  `cargo build --target i686-pc-windows-gnu` + `RUSTFLAGS` (per-CMakeLists `add_custom_command`,
+  not `add_cargo_module`), so the migration is: convert each into a build-std cargo cell on a
+  softfloat json — the model the i386 `*-cargo` cells already use. That is a large,
+  nightly-widening change for no live bug, hence **deferred by design** until the warning
+  becomes an error. A 54-crate migration is NOT warranted while rustc only warns.
+  **Tripwire landed** so the bump cannot break i386 silently: `tools/scan_i386_sse_abi.py` +
+  `tools/test_scan_i386_sse_abi.py`, wired into `check-tooling`. It compiles the exact doomed
+  combo and, the moment the pinned rustc turns rust-lang#116344 into a hard error, fails the
+  land preflight with ONE actionable message (the migration recipe + the full crate list)
+  instead of 54 cryptic build errors. Run `python tools/scan_i386_sse_abi.py` any time for the
+  current verdict (`OK_LATENT` / `TRIPPED_HARD_ERROR` / `ABI_CHANGED`) and `--list` for the 54.
+  *Re-scoped 2026-12-25: the native i386 kernel and its drivers were deleted in batch 527 (`cf86ca76914`), so only i386 user mode still passes `-sse,-sse2` (`sdk/lib/rust/.cargo/config.toml:6,25`, `sdk/cmake/gcc.cmake:1149`). Dropping it is `x64-primary-plan.md` cut step 7.*
+  **Owner:** none. **Plan:** this entry. **Next:** at the next toolchain bump, read the
+  `scan_i386_sse_abi` tripwire (now in `tools/vibeos-lint/src/binary.rs`); 14 CMakeLists carried
+  the flag on 2026-12-20. **Done when:** no i386 cell disables SSE on a builtin triple (cut step 7).
+  *Closed 2026-12-25 (cut step 7): no build passes `-sse,-sse2`; i386 user mode has the builtin triple's SSE2. The tripwire went with it, and `scan_nightly_surface` refuses the flag.*
+- **A 32-bit program crashes at the first system call through a gdi32 or user32 that is not at its preferred
+  address (2026-12-26, CRT; FIXED 2026-12-26, branch `wow64-moved-dll`).** Both DLLs call the 64-bit host through
+  their own `Wow64Transition` pointer, which has a base relocation. The host stored its address there as soon as the
+  DLL was mapped, and the 32-bit loader then added the distance the DLL had moved. Seen with `reg32` on arm64
+  (`20261226-203405-hZIgfa`, three boots of three): built with Rust 1.100, a gdi32 with debug data reached into
+  advapi32's address and was moved by 0x84930000, and the program jumped to 0x380000 + 0x84930000. The host now
+  stores the address less that distance when the loader is going to relocate the pointer
+  (`wow64-rust/src/wow64/transition_slot.rs`). Test: the `moveddll` payload, with Rust 1.92 on amd64
+  and arm64: without the fix `20261226-215835-3dNOMQ` and `20261226-220543-ewzKA9`, with it `20261226-221031-4mzWgI` and
+  `20261226-221701-gx3Br9`.
+
+- **Modrun cases `mediabtns.middle`, `.balance`, `.ceiling`, `.silence` and `d3d9.device-invalid` (CLOSED
+  2026-12-26; part of "Modrun cases that fail on master with no entry of their own", found 2026-12-24 by rpi-bringup).**
+  They failed in the modrun comparison. **Owner:** upstream-sync.
+  *Closed 2026-12-26: fixed by `8cf0df183c2` (mediabtns: winmm looks for devices again) and `8ed9336fccb` (d3d9: a
+  declared difference, the Windows 11 behaviour). amd64 passes on master `63330374310` (`20261226-004847-e3q4FW`).
+  arm64 passes 14 of 14 (`d3d9.device-invalid`, `.device`, `.logic` and the four `mediabtns` cases, C and Rust each)
+  in `20261226-124436-R4AmEL`. That run was on a test tree (`877532f57b6`: 534 with `volatile-reads` and three other
+  branches for 535), not on master; both fixes and `volatile-reads` (`947493eed8d`) are on master since 535.*
 - **A visible topmost dialog from a Startup-launched process never reaches the screen (CLOSED
   2026-12-26, a late picture; found 2026-12-05 by research, `fontsel` on arm64).** `CreateDialogIndirectParamW`, then
   `SetWindowPos(HWND_TOPMOST)`, `ShowWindow` twice and `SetForegroundWindow`: the dialog

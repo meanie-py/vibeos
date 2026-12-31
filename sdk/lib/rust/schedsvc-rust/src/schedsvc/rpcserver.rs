@@ -11,29 +11,9 @@ pub static RUSTCONV_WSTR_D54FDAF080C8: [u16; 12] = [
 
 use core::ffi::c_void;
 
-#[no_mangle]
-pub unsafe extern "system" fn RpcThreadRoutine(lpParameter: LPVOID) -> DWORD {
-    let mut Status: RPC_STATUS = 0;
-
-    Status = RpcServerUseProtseqEpW(RUSTCONV_WSTR_12A6BF85117F.as_ptr() as *mut u16, 20, RUSTCONV_WSTR_D54FDAF080C8.as_ptr() as *mut u16, core::ptr::null_mut());
-    if Status != RPC_S_OK
-    {
-        return 0;
-    }
-
-    Status = RpcServerRegisterIf(atsvc_v1_0_s_ifspec, core::ptr::null_mut(), core::ptr::null_mut());
-    if Status != RPC_S_OK
-    {
-        return 0;
-    }
-
-    Status = RpcServerListen(1, RPC_C_LISTEN_MAX_CALLS_DEFAULT, FALSE);
-    if Status != RPC_S_OK
-    {
-    }
-
-    return 0;
-}
+/// Calls to `atsvc`, on the server that svchost's services share; see `svchost_rpc`.
+pub static RPC_SERVER: svchost_rpc::SvchostRpc =
+    svchost_rpc::SvchostRpc::new(&[0x0061u16, 0x0074, 0x0073, 0x0076, 0x0063, 0x0000]);
 #[export_name = "MIDL_user_allocate"]
 pub unsafe extern "system" fn midl_user_allocate(len: SIZE_T) -> *mut core::ffi::c_void {
     return HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, len) as *mut core::ffi::c_void;
@@ -93,6 +73,9 @@ pub unsafe extern "system" fn NetrJobAdd(
         /* Calculate the next start time */
         CalculateNextStartTime(pJob);
 
+        /* Return the new job ID. Without the lock the job may already be deleted again. */
+        *pJobId = (*pJob).JobId;
+
         /* Release the job list lock */
     });
 
@@ -100,9 +83,6 @@ pub unsafe extern "system" fn NetrJobAdd(
     if !Events[1 as usize].is_null() {
         SetEvent(Events[1 as usize]);
     }
-
-    /* Return the new job ID */
-    *pJobId = (*pJob).JobId;
 
     return ERROR_SUCCESS as NET_API_STATUS;
 }
@@ -144,20 +124,10 @@ pub unsafe extern "system" fn NetrJobDel(mut ServerName: ATSVC_HANDLE, mut MinJo
             CurrentJob = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
 
             if (*CurrentJob).JobId >= MinJobId && (*CurrentJob).JobId <= MaxJobId {
-                /* Remove the job from the registry */
-                DeleteJob(CurrentJob);
-
                 NextEntry = (*JobEntry).Flink as PLIST_ENTRY;
-                if RemoveEntryList(JobEntry) {
-                    dwJobCount = dwJobCount.wrapping_sub(1);
-                    HeapFree(
-                        GetProcessHeap(),
-                        0,
-                        CurrentJob as PVOID,
-                    );
-                    JobEntry = NextEntry;
-                    continue;
-                }
+                DeleteJob(CurrentJob);
+                JobEntry = NextEntry;
+                continue;
             }
 
             JobEntry = (*JobEntry).Flink as PLIST_ENTRY;
@@ -181,122 +151,107 @@ pub unsafe extern "system" fn NetrJobEnum(
     pTotalEntries: LPDWORD,
     pResumeHandle: LPDWORD,
 ) -> NET_API_STATUS {
-    let mut JobEntry: PLIST_ENTRY = core::ptr::null_mut();
-    let mut CurrentJob: PJOB = core::ptr::null_mut();
-    let mut pEnum: PAT_ENUM = core::ptr::null_mut();
-    let mut dwStartIndex: DWORD = 0;
-    let mut dwIndex: DWORD = 0;
-    let mut dwEntriesToRead: DWORD = 0;
-    let mut dwEntriesRead: DWORD = 0;
-    let mut dwRequiredSize: DWORD = 0;
-    let mut dwEntrySize: DWORD = 0;
-    let mut pString: PWSTR = core::ptr::null_mut();
-    let mut dwError: DWORD = ERROR_SUCCESS as DWORD;
-
     if pEnumContainer.is_null() {
-        *pTotalEntries = 0 as DWORD;
-        return ERROR_INVALID_PARAMETER as NET_API_STATUS;
+        *pTotalEntries = 0;
+        return ERROR_INVALID_PARAMETER;
     }
 
-    if *pResumeHandle >= dwJobCount {
-        *pTotalEntries = 0 as DWORD;
-        return ERROR_SUCCESS as NET_API_STATUS;
-    }
+    (*pEnumContainer).EntriesRead = 0;
+    (*pEnumContainer).Buffer = core::ptr::null_mut();
 
-    dwStartIndex = *pResumeHandle;
+    let dwStartIndex = *pResumeHandle;
+    let mut dwError: DWORD = ERROR_SUCCESS;
 
-    seh_lock::with_resource_shared(core::ptr::addr_of_mut!(JobListLock), || {
+    /* The size in bytes of a job's command, with its terminator */
+    let command_size = |Job: PJOB| {
+        (wcslen(&raw const (*Job).Command as *const WCHAR) as usize + 1)
+            * core::mem::size_of::<WCHAR>()
+    };
+
+    seh_lock::with_resource_shared(&raw mut JobListLock, || {
         'done: {
-            dwEntriesToRead = 0 as DWORD;
-            dwRequiredSize = 0 as DWORD;
-            dwIndex = 0 as DWORD;
-            JobEntry = JobListHead.Flink;
-            while JobEntry != core::ptr::addr_of_mut!(JobListHead) {
-                CurrentJob = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
+            if dwStartIndex >= dwJobCount {
+                *pTotalEntries = 0;
+                break 'done;
+            }
 
+            /* Count the entries that fit into the size the caller prefers */
+            let mut dwEntriesToRead: DWORD = 0;
+            let mut dwRequiredSize: DWORD = 0;
+            let mut dwIndex: DWORD = 0;
+            let mut JobEntry: PLIST_ENTRY = JobListHead.Flink;
+            while JobEntry != &raw mut JobListHead {
+                let CurrentJob: PJOB = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
                 if dwIndex >= dwStartIndex {
-                    dwEntrySize = (core::mem::size_of::<AT_ENUM>() as DWORD).wrapping_add(
-                        ((wcslen(core::ptr::addr_of_mut!((*CurrentJob).Command) as *mut WCHAR) as DWORD)
-                            .wrapping_add(1 as DWORD))
-                            .wrapping_mul(core::mem::size_of::<WCHAR>() as DWORD),
-                    );
-
+                    let dwEntrySize =
+                        (core::mem::size_of::<AT_ENUM>() + command_size(CurrentJob)) as DWORD;
                     if PreferedMaximumLength != ULONG_MAX as DWORD
                         && dwRequiredSize.wrapping_add(dwEntrySize) > PreferedMaximumLength
                     {
                         break;
                     }
-
                     dwRequiredSize = dwRequiredSize.wrapping_add(dwEntrySize);
-                    dwEntriesToRead = dwEntriesToRead.wrapping_add(1);
+                    dwEntriesToRead += 1;
                 }
-
                 JobEntry = (*JobEntry).Flink;
-                dwIndex = dwIndex.wrapping_add(1);
+                dwIndex += 1;
             }
 
-            if PreferedMaximumLength != ULONG_MAX as DWORD {
-                dwRequiredSize = PreferedMaximumLength;
-            }
-
-            pEnum = midl_user_allocate(dwRequiredSize as SIZE_T) as PAT_ENUM;
-            if pEnum.is_null() {
-                dwError = ERROR_OUTOFMEMORY as DWORD;
+            *pTotalEntries = dwJobCount;
+            if dwEntriesToRead == 0 {
+                dwError = ERROR_MORE_DATA;
                 break 'done;
             }
 
-            pString = ((pEnum as usize).wrapping_add(
-                (dwEntriesToRead as usize).wrapping_mul(core::mem::size_of::<AT_ENUM>() as usize),
-            )) as PWSTR;
+            let pEnum = midl_user_allocate(
+                (dwEntriesToRead as SIZE_T).wrapping_mul(core::mem::size_of::<AT_ENUM>() as SIZE_T),
+            ) as PAT_ENUM;
+            if pEnum.is_null() {
+                dwError = ERROR_OUTOFMEMORY;
+                break 'done;
+            }
 
-            dwEntriesRead = 0 as DWORD;
-            dwIndex = 0 as DWORD;
+            let mut dwEntriesRead: DWORD = 0;
+            dwIndex = 0;
             JobEntry = JobListHead.Flink;
-            while JobEntry != core::ptr::addr_of_mut!(JobListHead) {
-                CurrentJob = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
-
+            while JobEntry != &raw mut JobListHead && dwEntriesRead < dwEntriesToRead {
+                let CurrentJob: PJOB = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
                 if dwIndex >= dwStartIndex {
-                    (*pEnum.offset(dwIndex as isize)).JobId = (*CurrentJob).JobId;
-                    (*pEnum.offset(dwIndex as isize)).JobTime = (*CurrentJob).JobTime;
-                    (*pEnum.offset(dwIndex as isize)).DaysOfMonth = (*CurrentJob).DaysOfMonth;
-                    (*pEnum.offset(dwIndex as isize)).DaysOfWeek = (*CurrentJob).DaysOfWeek;
-                    (*pEnum.offset(dwIndex as isize)).Flags = (*CurrentJob).Flags;
-                    (*pEnum.offset(dwIndex as isize)).Command = pString;
-                    wcscpy(pString, core::ptr::addr_of_mut!((*CurrentJob).Command) as *mut WCHAR);
+                    /* A block of its own: the RPC runtime frees each command and then the array. */
+                    let Command = midl_user_allocate(command_size(CurrentJob) as SIZE_T) as PWSTR;
+                    if Command.is_null() {
+                        for i in 0..dwEntriesRead as usize {
+                            midl_user_free((*pEnum.add(i)).Command as LPVOID);
+                        }
+                        midl_user_free(pEnum as LPVOID);
+                        dwError = ERROR_OUTOFMEMORY;
+                        break 'done;
+                    }
+                    wcscpy(Command, &raw mut (*CurrentJob).Command as *mut WCHAR);
 
-                    pString = ((pString as usize).wrapping_add(
-                        ((wcslen(core::ptr::addr_of_mut!((*CurrentJob).Command) as *mut WCHAR) as usize)
-                            .wrapping_add(1 as usize))
-                            .wrapping_mul(core::mem::size_of::<WCHAR>() as usize),
-                    )) as PWSTR;
-
-                    dwEntriesRead = dwEntriesRead.wrapping_add(1);
+                    let Entry = pEnum.add(dwEntriesRead as usize);
+                    (*Entry).JobId = (*CurrentJob).JobId;
+                    (*Entry).JobTime = (*CurrentJob).JobTime;
+                    (*Entry).DaysOfMonth = (*CurrentJob).DaysOfMonth;
+                    (*Entry).DaysOfWeek = (*CurrentJob).DaysOfWeek;
+                    (*Entry).Flags = (*CurrentJob).Flags;
+                    (*Entry).Command = Command;
+                    dwEntriesRead += 1;
                 }
-
-                if dwEntriesRead == dwEntriesToRead {
-                    break;
-                }
-
-                /* Next job */
                 JobEntry = (*JobEntry).Flink;
-                dwIndex = dwIndex.wrapping_add(1);
+                dwIndex += 1;
             }
 
             (*pEnumContainer).EntriesRead = dwEntriesRead;
             (*pEnumContainer).Buffer = pEnum as LPAT_ENUM;
-
-            *pTotalEntries = dwJobCount;
-            *pResumeHandle = dwIndex;
-
-            if dwEntriesRead.wrapping_add(dwStartIndex) < dwJobCount {
-                dwError = ERROR_MORE_DATA as DWORD;
-            } else {
-                dwError = ERROR_SUCCESS as DWORD;
+            *pResumeHandle = dwStartIndex + dwEntriesRead;
+            if *pResumeHandle < dwJobCount {
+                dwError = ERROR_MORE_DATA;
             }
         }
     });
 
-    return dwError as NET_API_STATUS;
+    dwError
 }
 
 #[no_mangle]

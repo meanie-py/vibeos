@@ -589,16 +589,11 @@ mod identity_tests {
     fn an_edit_that_changes_stored_output_moves_the_identity() {
         let executor = "tools/vibeos-build/src/artifact_executor.rs";
         for (name, from, to) in [
-            // Codegen flags of amd64/arm64 kernel bodies, then i386 user bodies.
+            // Codegen flags of kernel bodies.
             (
                 executor,
                 "true) => Ok(\"-C force-frame-pointers=yes\")",
                 "true) => Ok(\"-C force-frame-pointers=no\")",
-            ),
-            (
-                executor,
-                "Ok(\"-C target-feature=-sse,-sse2\")",
-                "Ok(\"-C target-feature=-sse\")",
             ),
             (
                 "tools/vibeos-build/src/build_policy.rs",

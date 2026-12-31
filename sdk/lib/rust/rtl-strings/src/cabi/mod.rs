@@ -110,7 +110,11 @@ extern "system" {
 unsafe fn rtl_alloc(bytes: usize, tag: u32) -> *mut u8 {
     #[cfg(any(feature = "kernel", feature = "bldr"))]
     {
-        (RtlpAllocateMemory(bytes as u32, tag)).cast()
+        // RtlpAllocateMemory takes 32 bits: a larger size is refused, not cut.
+        match u32::try_from(bytes) {
+            Ok(bytes) => (RtlpAllocateMemory(bytes, tag)).cast(),
+            Err(_) => core::ptr::null_mut(),
+        }
     }
     #[cfg(all(not(any(feature = "kernel", feature = "bldr")), target_os = "windows"))]
     {
@@ -1719,8 +1723,21 @@ pub unsafe extern "system" fn RtlpEnsureBufferSize(
         (*buffer).Size = required_size;
         return STATUS_SUCCESS;
     }
-    // alloc → NULL
-    STATUS_NO_MEMORY
+
+    let new_buffer = rtl_alloc(required_size, TAG_USTR);
+    if new_buffer.is_null() {
+        return STATUS_NO_MEMORY;
+    }
+    if flags & RTL_SKIP_BUFFER_COPY == 0 {
+        core::ptr::copy((*buffer).Buffer, new_buffer, (*buffer).Size);
+    }
+    // The static buffer is the caller's own.
+    if (*buffer).Buffer != (*buffer).StaticBuffer {
+        rtl_free((*buffer).Buffer, TAG_USTR);
+    }
+    (*buffer).Buffer = new_buffer;
+    (*buffer).Size = required_size;
+    STATUS_SUCCESS
 }
 
 /// `NTSTATUS NTAPI RtlMultiAppendUnicodeStringBuffer(...)` — genuine
@@ -2635,7 +2652,8 @@ pub unsafe extern "system" fn RtlConvertSidToUnicodeString(
     } else {
         sid::valid(*sid_, *sid_.add(1), false)
     };
-    if !valid {
+        // RtlValidSid looks at the low half of the revision only; the text exists for revision 1 alone.
+        if !valid || (!is_null && *sid_ != sid::SID_REVISION) {
         return STATUS_INVALID_SID;
     }
     let auth = &*(sid_.add(2) as *const [u8; 6]);
@@ -9429,7 +9447,7 @@ mod path_wave {
         fn RtlpEnsureBufferSize(
             Flags: ULONG,
             Buffer: *mut RTL_BUFFER,
-            RequiredSize: ULONG,
+                RequiredSize: SIZE_T,
         ) -> NTSTATUS;
         // ntdll-only SxS redirection hub (path.c guards it under #ifndef
         // _NTOSKRNL_). Declared unconditionally — only referenced from the
@@ -9466,7 +9484,7 @@ mod path_wave {
         if !Buffer.is_null() && (RequiredSize as usize) <= (*Buffer).Size {
             return STATUS_SUCCESS;
         }
-        RtlpEnsureBufferSize(Flags, Buffer, RequiredSize)
+            RtlpEnsureBufferSize(Flags, Buffer, RequiredSize as SIZE_T)
     }
     // NtCurrentTeb() is a FORCEINLINE macro (no out-of-line symbol); route the
     // PEB fetch through RtlGetCurrentPeb (a real exported symbol on both targets).

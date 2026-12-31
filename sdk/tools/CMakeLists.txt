@@ -27,7 +27,7 @@ add_custom_command(
             --target-dir ${_spec2def_target}
     COMMAND ${CMAKE_COMMAND} -E copy ${_spec2def_target}/release/spec2def${CMAKE_EXECUTABLE_SUFFIX}
             ${TOOLS_FOLDER}/spec2def${CMAKE_EXECUTABLE_SUFFIX}
-    DEPENDS ${_spec2def_srcs}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${_spec2def_srcs}
             ${CMAKE_SOURCE_DIR}/tools/spec2def/Cargo.toml
             ${CMAKE_SOURCE_DIR}/tools/spec2def/Cargo.lock
     COMMENT "cargo: spec2def"

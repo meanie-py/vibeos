@@ -25,6 +25,20 @@ pub fn limit(text: &str) -> Result<i64, String> {
             .ok_or("missing FREELDR_PE_BASE")?
         - 0x1000)
 }
+/// Bytes freeldr.sys may still grow by before its load reaches the sector the FAT32 boot
+/// sector keeps above it. A cluster can be up to 64 KiB, and the last one is loaded whole.
+pub fn file_room(text: &str, len: u64) -> Result<i64, String> {
+    const CLUSTER: i64 = 0x10000;
+    let value = |name: &str| {
+        Regex::new(&format!(r"#define\s+{name}\s+HEX\(([0-9A-Fa-f]+)\)"))
+            .unwrap()
+            .captures(text)
+            .map(|m| i64::from_str_radix(&m[1], 16).unwrap())
+            .ok_or(format!("x86common.h no longer defines {name}"))
+    };
+    let room = value("FAT32_SECTOR_BUFFER")? - value("FREELDR_BASE")?;
+    Ok(room / CLUSTER * CLUSTER - i64::try_from(len).map_err(|e| e.to_string())?)
+}
 pub fn u32_at(data: &[u8], off: usize) -> Result<u32, String> {
     Ok(u32::from_le_bytes(
         data.get(off..off.checked_add(4).ok_or("PE offset overflow")?)
@@ -50,17 +64,31 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             CheckOutput::new(format!("SKIP: {} not built\n", pe.display()), 0).reading(0, vec![]),
         );
     }
-    let limit = limit(
-        &fs::read_to_string(
-            ctx.root
-                .join("boot/freeldr/freeldr/include/arch/pc/x86common.h"),
+    let header = fs::read_to_string(
+        ctx.root
+            .join("boot/freeldr/freeldr/include/arch/pc/x86common.h"),
+    )
+    .map_err(|e| e.to_string())?;
+    let limit = limit(&header)?;
+    let file = pe.with_file_name("freeldr.sys");
+    let on_disk = fs::metadata(&file)
+        .map_err(|e| format!("{}: {e}", file.display()))?
+        .len();
+    let load_room = file_room(&header, on_disk)?;
+    if load_room < 0 {
+        return Ok(CheckOutput::new(
+            format!(
+                "FAIL: freeldr.sys is {on_disk} bytes -- {} bytes OVER: the FAT32 boot sector\n  keeps a sector of the FAT where the end of freeldr.sys is loaded, so no BIOS\n  boots it from FAT32. Shrink the BIOS image.\n",
+                -load_room
+            ),
+            1,
         )
-        .map_err(|e| e.to_string())?,
-    )?;
+        .reading(2, vec![]));
+    }
     let size = size(&fs::read(pe).map_err(|e| e.to_string())?)?;
     let room = limit - i64::from(size);
     let msg =
-        format!("freeldr_pe SizeOfImage 0x{size:x} ({size}) vs MAX_FREELDR_PE_SIZE 0x{limit:x}");
+        format!("freeldr.sys {on_disk} bytes, {load_room} more fit below the boot sector's buffer; freeldr_pe SizeOfImage 0x{size:x} ({size}) vs MAX_FREELDR_PE_SIZE 0x{limit:x}");
     Ok(if room < 0 {
         CheckOutput::new(format!("FAIL: {msg} -- {} bytes OVER: every BIOS boot bug-checks in\n  MmCheckFreeldrImageFile. Shrink the BIOS image (freeldr-rust without\n  `uefi`/`rosload` is the one with the budget).\n",-room),1)
     } else {
@@ -72,7 +100,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             0,
         )
     }
-    .reading(1, vec![]))
+    .reading(2, vec![]))
 }
 #[cfg(test)]
 mod tests {
@@ -82,6 +110,15 @@ mod tests {
         let hdr="#define FREELDR_PE_BASE HEX(10000)\n#define MEMORY_MARGIN HEX(88000)\n#define MAX_FREELDR_PE_SIZE (MEMORY_MARGIN - FREELDR_PE_BASE - PAGE_SIZE)";
         assert_eq!(limit(hdr).unwrap(), 0x77000);
         assert!(limit(&hdr.replace("- PAGE_SIZE", "- PAGE_SIZE * 2")).is_err());
+    }
+    #[test]
+    fn the_file_has_to_end_a_whole_cluster_below_the_boot_sectors_buffer() {
+        let header =
+            "#define FREELDR_BASE        HEX(F800)\n#define FAT32_SECTOR_BUFFER HEX(90000)";
+        assert_eq!(file_room(header, 453_632).unwrap(), 70_656);
+        assert_eq!(file_room(header, 0x80000).unwrap(), 0);
+        assert!(file_room(header, 0x80001).unwrap() < 0);
+        assert!(file_room("#define FREELDR_BASE HEX(F800)", 1).is_err());
     }
     #[test]
     fn header_and_truncation() {

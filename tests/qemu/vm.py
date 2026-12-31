@@ -5,11 +5,12 @@ VM launch policy, admission, media preparation, protocol parsing and cleanup liv
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from tools.qemu_infra_compat import REPO, DedicatedSession, NativeError, call
 
@@ -419,12 +420,23 @@ class QemuVM:
             accel = argv[argv.index("-accel") + 1] if "-accel" in argv else ""
             self.accel = accel.split(",")[0]
 
+    #: Entered around the wait for the host's places, by a caller whose time limit must not
+    #: run meanwhile (conftest.py).
+    waiting_for_slot: ClassVar[staticmethod[[], contextlib.AbstractContextManager[Any]]] = (
+        staticmethod(contextlib.nullcontext)
+    )
+
     def start(self):
+        try:
+            with self.waiting_for_slot():
+                self._call("admit")
+        except (RuntimeError, TimeoutError) as exc:
+            self.stop()
+            raise NoSlotError(str(exc)) from exc
         if isinstance(self.config, ArchConfig) and (
             type(self.config).qemu_args is not ArchConfig.qemu_args
             or type(self.config).prepare_args is not ArchConfig.prepare_args
         ):
-            self._call("admit")
             prepare = (
                 self.config.prepare_args
                 if type(self.config).prepare_args is not ArchConfig.prepare_args
@@ -464,7 +476,13 @@ class QemuVM:
         # snapshot into its boot output and returns it. Adopt it: every loadvm resumes AFTER
         # those bytes, so the wait_for_boot copy would lose them for every _boot_output
         # reader (test_payload's live grader lost modrun's first case this way, 6Lc7Fl).
-        boot_output = self._call("save_snapshot", name=name)
+        # A refused savevm (WHPX) has drained them all the same, so adopt it then too:
+        # 20261226-124040-P2HkdW lost a payload's PASS line that way.
+        try:
+            boot_output = self._call("save_snapshot", name=name)
+        except RuntimeError:
+            self._boot_output = self._call("handles")["boot_output"]
+            raise
         if isinstance(boot_output, str):
             self._boot_output = boot_output
 
@@ -543,6 +561,10 @@ def reap_orphan_qemus(*, dry_run=False):
     return _call("reap_orphan_qemus", dry_run=dry_run)
 
 
+class NoSlotError(RuntimeError):
+    """The host had no place for the VM within the time it may wait for one."""
+
+
 def launch_with_retry(make_vm, timings, log, label):
     state: dict[str, Any] = {"vm": None, "error": None}
 
@@ -556,7 +578,7 @@ def launch_with_retry(make_vm, timings, log, label):
             return {"timings": state["vm"].launch_timings}
         except Exception as exc:
             state["error"] = exc
-            return {"error": str(exc)}
+            return {"error": str(exc), "retry": not isinstance(exc, NoSlotError)}
 
     def stop(_):
         try:

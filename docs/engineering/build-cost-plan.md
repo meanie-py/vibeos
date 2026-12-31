@@ -34,6 +34,66 @@ Inside a cell (504 cells with step timings, mostly i386, from cell-fanout's buil
 Running time: build script 34%, cargo 20%, rustc 16%, artifact store 15%, C compiles 8%, nested cargo 4%, linker 1.8%.
 Steps come from process names sampled every 100 ms, so a linker the sampler does not recognise counts as rustc: the link is at most 18%.
 
+## Which steps of a build take the time (2026-12-27)
+
+2,552 `vibeos-cli build` runs that finished between 2026-12-23 and 12-27 21:14, 380 build-hours, from the stages in their `summary.json`:
+
+| Step | All builds | ninja 38 s or less (1,206 builds) | ninja 10 min or more (310 builds) |
+|---|---:|---:|---:|
+| ninja | 50% | 6% | 79% |
+| `build-index`, nearly all of it the lints on built files | 27% | 49% | 12% |
+| wow64-closure | 5% | 12% | 1% |
+| ninja-prime | 5% | 7% | 4% |
+| artifact-check | 2% | 5% | 1% |
+| in no stage | 6% | 13% | 2% |
+
+The stage called `build-index` runs `lint:binary:shared` (73 of its 79 hours in 12-24 to 12-27) and then the index itself (0.6 hours). Those
+lints compute, they do not wait: 290 jobs on the 27th had 3.7 hours running, 3.3 CPU-hours and 0.5 hours of queue. Their mean per
+build was 237 s on the 23rd, 159 s on the 26th and 57 s on the 27th, so measure again before working on them.
+
+Method: `~/vibeos-rust-staging/lint-rs/full-builds/parts.py`.
+
+## More ninja steps per build: measured, not worth it (2026-12-27)
+
+`ninja_jobs` stays 6. Cold amd64 builds, cell cache off, no other builds on the host:
+
+| | 6 steps | 10 steps | 14 steps |
+|---|---:|---:|---:|
+| One build (12-25) | 1,021 s, 991 s | 741 s | 668 s |
+| Two at once (12-25, one commit) | 1,235 s | | 1,135 s |
+| Two at once (12-27, 3c891cdad62) | stopped early | | 1,117 s |
+| A lane's `check` beside the two (12-27, once each) | 219 s | | 237 s |
+
+A third less for a build alone, but builds are hardly ever alone. Of the ninja time of 2,458 builds since 12-23:
+
+| Beside it ran | Share of ninja time |
+|---|---:|
+| no build, gate or check-tooling | 4% |
+| no other ninja stage | 18% |
+| one other | 24% |
+| two or more | 58% |
+
+Three builds of 6 steps ask for all 18 CPU slots, so beside two others more steps should gain about nothing (not measured). That makes at most
+8% of ninja time, 4% of build time, and checks would wait longer. A build served from the cell cache has 11 to 26 s of ninja and keeps 6 steps
+busy for 3 to 10 s of it. Runs that were only queued count as present. Method: `pairs.py`, `steps.py`, `alone.py` and `share.py` in the same folder.
+
+## The half of the slots kept for a landing: left as it is (2026-12-28)
+
+While the integrator's tree has a job, the broker keeps 9 of the 18 slots for it (`VIBEOS_HOST_JOB_LAND_RESERVE`). Second by second over the
+gates of batches 540 to 544:
+
+| Phase | Time | Slots the gate held, mean | More than 9 |
+|---|---:|---:|---:|
+| builds, with or without other work | 934 s | 12.4 | 681 s |
+| checks beside boots | 2,232 s | 6.3 | 592 s |
+| only boots (they take no slots, and the reserve is off) | 2,194 s | 0 | 0 s |
+
+Six or more slots stood idle beside a queue for 202 of 1,835 s, 186 of them in one gate, whose last job was a Miri test on one slot. Pausing
+the reserve while the gate has nothing waiting, holds two slots at most and has started nothing for 60 s would have given back about 30
+slot-minutes in one gate of five, and cost those five nothing. Not worth a rule that could make a gate wait (control-plane).
+
+Method: `~/vibeos-rust-staging/lint-rs/reserve/{gates,release}.py`, from `job-metrics*.jsonl`.
+
 ## Order
 
 1. **Cell-fanout: landed 2026-12-19** (`607d16244b8`): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure.
@@ -51,6 +111,9 @@ worktree had a usable build 210 s into the run (119 s cloning and dating sources
 **Publishing.** `land --direct` publishes i386 right after its push, from the build its gate just made, and after releasing the land lock. It waits
 for the push because `--seed` needs a commit every lane can have behind it. A landing that skipped its gate (docs only) keeps the last snapshot. A failure
 is a warning: the landing stands, and the last snapshot keeps serving. `build --publish-seed` does the same by hand. `gate` alone never publishes.
+Since batch 537 (`cbadcadd20a`), publishing also removes that arch's references that the new snapshot does not hold. Before, references of older
+snapshots stayed under the lane's name, and 13 of them made every lane refuse 536's i386 snapshot. The landing's seed line says how many went:
+2418 on i386 and 2529 each on amd64 and arm64 at 537's landing (gate `20261227-050138-Yq6EU4`).
 On disk a fresh snapshot is reflinked and costs almost nothing (30.28 GiB shared, 0.06 GiB its own, by FIEMAP, 2026-12-20; `du` shows the apparent
 size). As the build it was cloned from moves on, the snapshot keeps the old blocks alive, so its real cost grows towards that full size until the
 next publish replaces it.
@@ -116,3 +179,17 @@ script and cargo, but the edge still queues for a slot unless the check runs out
 Lint-kind jobs left 35.7 of 79.1 slot-hours idle in 10.2 hours. After the binary-rule fix the largest left is rustconv's pytest (8.3), which needs its
 width (175 s on 8 slots, about 300 s on 4). Lending a long job's idle slots, sampled from `/proc`, would recover that. The unsolved part is the job
 waking up after its slots were lent.
+
+**Done for the pytest suites (2026-12-27).** A job that grows (`host-jobs --grow`) kept taking slots it could not use: the suite only added workers
+while 40 tests were left, and test_build_invalidation has 56 in all. The suite now decides by the time left against what a worker costs to
+start, and tells the broker how many slots it has work for (`VIBEOS_HOST_JOB_USES`); the broker takes no more and hands the rest on at
+once. Not covered: slots a job already had when it started. Four slots, one run each:
+
+| Suite | Extra slots free after | Slot seconds | Suite time |
+|---|---:|---:|---:|
+| test_build_invalidation | 100 s | 682 to 239 | 245 s to 137 s |
+| test_build_invalidation | 30 s | 306 to 287 | 99 s to 96 s |
+| test_scanner_controls | 30 s | 289 to 256 | 94 s to 89 s |
+
+A grown job's record in job-metrics.jsonl now has `cpu_slot_ms`, the slot time it held. `cpu_weight` is only its width at the end and
+`cpu_grown_ms` only its last growth, so their product with the running time overstates it.

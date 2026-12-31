@@ -1147,7 +1147,7 @@ def test_workspace_cargo_target_per_arch(tmp_path: Path):
     # can't see it, so --clean needs this to be genuinely cold (§9.6b / task #41).
     repo = tmp_path
     assert provenance.workspace_cargo_target(repo, "i386") is None  # absent -> None
-    stem = repo / "sdk" / "lib" / "rust" / "target" / "i686-kernel"
+    stem = repo / "sdk" / "lib" / "rust" / "target" / "i686-pc-windows-gnu"
     stem.mkdir(parents=True)
     assert provenance.workspace_cargo_target(repo, "i386") == stem
     # arch alias + per-arch stem resolution
@@ -2082,8 +2082,8 @@ def test_cache_env_overlay_shape(tmp_path):
     assert e["RUSTC_WRAPPER"] == "/usr/local/bin/sccache"
     assert e["CARGO_INCREMENTAL"] == "0"
     assert e["SCCACHE_DIR"] == str(tmp_path / "sccache")
-    # critical safety: we never set RUSTFLAGS (would clobber config.toml's
-    # load-bearing i386 -sse,-sse2 kernel guard).
+    # critical safety: we never set RUSTFLAGS (it would replace
+    # what a cell's own recipe sets).
     assert "RUSTFLAGS" not in e
 
 
@@ -3325,6 +3325,12 @@ def _fex_ladder_rides_fake_smoke(monkeypatch):
         gate_mod,
         "_fex_media_once",
         lambda repo, root: {"arch": "arm64-fex", "ok": True, "exit": 0, "seconds": 0.0},
+    )
+    # The boot sector lane starts QEMUs of its own; every gate with amd64 runs it.
+    monkeypatch.setattr(
+        gate_mod,
+        "_loader_fat_once",
+        lambda repo, root: gate_mod._smoke_once(repo, "loader-fat:amd64-bios", root, []),
     )
     # Likewise the payload lanes (gate_run::PAYLOAD_LANES), which a gate building i386 and
     # amd64 runs when each is due; always, here, so the tests never read this tree's ledgers.

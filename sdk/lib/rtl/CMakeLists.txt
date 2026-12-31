@@ -148,8 +148,7 @@ reactos_rust_workspace_inputs(RUST_WORKSPACE_INPUTS "${RUST_WORKSPACE_DIR}" Carg
 set(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
 if(ARCH STREQUAL "i386")
     set(RUST_TARGET "i686-pc-windows-gnu")
-    # i386: disable SSE — CR4.OSFXSR not set until Phase 1 but pool init runs in Phase 0
-    set(RUST_EXTRA_ENV "RUSTFLAGS=-C target-feature=-sse,-sse2 -C no-prepopulate-passes")
+    set(RUST_EXTRA_ENV "RUSTFLAGS=-C no-prepopulate-passes")
 elseif(ARCH STREQUAL "amd64")
     set(RUST_TARGET "x86_64-pc-windows-gnu")
     set(RUST_EXTRA_ENV "")
@@ -173,7 +172,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${RUST_TARGET_DIR}/${RUST_TARGET}/release/librtl_rust.a
         ${RUST_RTL_RUST_LIB}
-    DEPENDS
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS}
             ${RUST_WORKSPACE_DIR}/access/src/lib.rs
             ${RUST_WORKSPACE_DIR}/access/Cargo.toml
             ${RUST_WORKSPACE_DIR}/avltable/src/lib.rs
@@ -377,7 +376,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${RUST_TARGET_DIR}/${RUST_TARGET}/release/libutf8.a
         ${RUST_UTF8_LIB}
-    DEPENDS ${RUST_WORKSPACE_DIR}/utf8/src/lib.rs
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${RUST_WORKSPACE_DIR}/utf8/src/lib.rs
             ${RUST_WORKSPACE_DIR}/utf8/src/conv.rs
             ${RUST_WORKSPACE_DIR}/utf8/Cargo.toml
             ${RUST_WORKSPACE_INPUTS}

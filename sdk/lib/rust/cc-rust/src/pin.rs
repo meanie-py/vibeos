@@ -1,7 +1,7 @@
 #[path = "bcb.rs"]
 mod bcb;
 
-use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::ex::*;
@@ -44,6 +44,42 @@ const PIN_EXCLUSIVE: ULONG = 2;
 const PIN_NO_READ: ULONG = 4;
 const PIN_IF_BCB: ULONG = 8;
 
+/// What the cache allocates for a BCB: the structure of cc.h and, behind it, what only this file uses.
+#[repr(C)]
+pub(crate) struct CacheBcb {
+    bcb: _INTERNAL_BCB,
+    /// CcSetDirtyPinnedData was called for it.
+    set_dirty: AtomicBool,
+}
+
+unsafe fn set_dirty_flag<'a>(bcb: PINTERNAL_BCB) -> &'a AtomicBool {
+    &*core::ptr::addr_of!((*bcb.cast::<CacheBcb>()).set_dirty)
+}
+
+unsafe fn mark_dirty(bcb: PINTERNAL_BCB) {
+    let vacb = (*bcb).Vacb;
+
+    MmMakeSegmentDirty(
+        (*(*(*vacb).SharedCacheMap).FileObject).SectionObjectPointer,
+        (*bcb).PFCB.MappedFileOffset.QuadPart,
+        (*bcb).PFCB.MappedLength,
+    );
+
+    if (*vacb).Dirty == 0 {
+        CcRosMarkDirtyVacb(vacb);
+    }
+}
+
+/// The owner of a pinned range may call CcSetDirtyPinnedData first and change the data afterwards,
+/// until it lets go of the BCB. A flush doesn't wait for the pin: one that ran in between has
+/// written the old data and cleaned the pages. So whoever lets go marks them again. That costs
+/// nothing where no flush came in between, as the pages are still dirty then.
+unsafe fn mark_dirty_again(bcb: PINTERNAL_BCB) {
+    if set_dirty_flag(bcb).load(SeqCst) {
+        mark_dirty(bcb);
+    }
+}
+
 #[inline]
 unsafe fn BooleanFlagOn(flags: ULONG, bit: ULONG) -> BOOLEAN {
     if (flags & bit) != 0 { 1u8 } else { 0u8 }
@@ -81,13 +117,25 @@ unsafe fn CcpFindBcb(
     }
 }
 
-unsafe fn CcpDereferenceBcb(shared_cache_map: PROS_SHARED_CACHE_MAP, bcb: PINTERNAL_BCB) {
+/// Drop a reference. RefCount and PinCount only change under BcbSpinLock.
+///
+/// `pinned`: the reference also counts in PinCount, from before its owner waits for the BCB's lock
+/// until after it has let go of it. CcpFindBcb keeps the two kinds apart: a pin joins only a BCB with
+/// PinCount above 0, a mapping only one with 0. So a BCB that is mapped is never pinned as well.
+unsafe fn CcpDereferenceBcb(
+    shared_cache_map: PROS_SHARED_CACHE_MAP,
+    bcb: PINTERNAL_BCB,
+    pinned: bool,
+) {
     let mut old_irql: KIRQL = 0;
 
     KeAcquireSpinLock(
         core::ptr::addr_of_mut!((*shared_cache_map).BcbSpinLock) as *mut _,
         &mut old_irql,
     );
+    if pinned {
+        (*bcb).PinCount -= 1;
+    }
     (*bcb).RefCount -= 1;
     let ref_count = (*bcb).RefCount;
     if ref_count == 0 {
@@ -122,11 +170,11 @@ unsafe fn CcpGetAppropriateBcb(
 
     let i_bcb = ExAllocateFromNPagedLookasideList(core::ptr::addr_of_mut!(iBcbLookasideList)) as PINTERNAL_BCB;
     if i_bcb.is_null() {
-        CcRosReleaseVacb(shared_cache_map, vacb, 0u8, 0u8);
+        // Both callers release the view when they get no BCB.
         return core::ptr::null_mut();
     }
 
-    core::ptr::write_bytes(i_bcb as *mut u8, 0, core::mem::size_of::<_INTERNAL_BCB>());
+    core::ptr::write_bytes(i_bcb.cast::<CacheBcb>(), 0, 1);
     (*i_bcb).PFCB.NodeTypeCode = 0x2FD;
     (*i_bcb).PFCB.NodeByteSize = 0;
     (*i_bcb).PFCB.MappedLength = length;
@@ -144,6 +192,9 @@ unsafe fn CcpGetAppropriateBcb(
     let mut dup_bcb = CcpFindBcb(shared_cache_map, file_offset, length, to_pin);
     if !dup_bcb.is_null() {
         (*dup_bcb).RefCount += 1;
+        if to_pin != 0 {
+            (*dup_bcb).PinCount += 1;
+        }
         result = 1u8;
         KeReleaseSpinLock(
             core::ptr::addr_of_mut!((*shared_cache_map).BcbSpinLock) as *mut _,
@@ -170,19 +221,18 @@ unsafe fn CcpGetAppropriateBcb(
                 );
             }
 
-            if result != 0 {
-                (*dup_bcb).PinCount += 1;
-            } else {
-                CcpDereferenceBcb(shared_cache_map, dup_bcb);
+            if result == 0 {
+                CcpDereferenceBcb(shared_cache_map, dup_bcb, true);
                 dup_bcb = core::ptr::null_mut();
             }
         }
 
+        // Without a BCB the caller releases the view.
         if !dup_bcb.is_null() {
             CcRosReleaseVacb(shared_cache_map, vacb, 0u8, 0u8);
-            ExDeleteResourceLite(core::ptr::addr_of_mut!((*i_bcb).Lock));
-            ExFreeToNPagedLookasideList(core::ptr::addr_of_mut!(iBcbLookasideList), i_bcb as PVOID);
         }
+        ExDeleteResourceLite(core::ptr::addr_of_mut!((*i_bcb).Lock));
+        ExFreeToNPagedLookasideList(core::ptr::addr_of_mut!(iBcbLookasideList), i_bcb as PVOID);
 
         return dup_bcb as PVOID;
     } else {
@@ -239,6 +289,7 @@ unsafe fn CcpPinData(
 
     if !new_bcb.is_null() {
         (*new_bcb).RefCount += 1;
+        (*new_bcb).PinCount += 1;
         KeReleaseSpinLock(
             core::ptr::addr_of_mut!((*shared_cache_map).BcbSpinLock) as *mut _,
             old_irql,
@@ -257,11 +308,9 @@ unsafe fn CcpPinData(
         };
 
         if result == 0 {
-            CcpDereferenceBcb(shared_cache_map, new_bcb);
+            CcpDereferenceBcb(shared_cache_map, new_bcb, true);
             return 0u8;
         }
-
-        (*new_bcb).PinCount += 1;
     } else {
         KeReleaseSpinLock(
             core::ptr::addr_of_mut!((*shared_cache_map).BcbSpinLock) as *mut _,
@@ -388,7 +437,7 @@ pub unsafe extern "system" fn CcMapData(
             core::ptr::write_volatile(p_buffer, base.wrapping_add(vacb_offset as usize).cast());
         },
         |pin| {
-            CcpDereferenceBcb(shared_cache_map, pin);
+            CcpDereferenceBcb(shared_cache_map, pin, false);
             core::ptr::write_volatile(p_bcb, core::ptr::null_mut());
             core::ptr::write_volatile(p_buffer, core::ptr::null_mut());
         },
@@ -479,17 +528,9 @@ pub unsafe extern "system" fn CcSetDirtyPinnedData(bcb: PVOID, lsn: PLARGE_INTEG
     let bcb = opaque_ptr(bcb);
     let lsn = opaque_ptr(lsn);
     let i_bcb = ((bcb as usize) - core::mem::offset_of!(_INTERNAL_BCB, PFCB)) as PINTERNAL_BCB;
-    let vacb = (*i_bcb).Vacb;
 
-    MmMakeSegmentDirty(
-        (*(*(*vacb).SharedCacheMap).FileObject).SectionObjectPointer,
-        (*i_bcb).PFCB.MappedFileOffset.QuadPart,
-        (*i_bcb).PFCB.MappedLength,
-    );
-
-    if (*vacb).Dirty == 0 {
-        CcRosMarkDirtyVacb(vacb);
-    }
+    set_dirty_flag(i_bcb).store(true, SeqCst);
+    mark_dirty(i_bcb);
 }
 
 #[no_mangle]
@@ -503,22 +544,36 @@ pub unsafe extern "system" fn CcUnpinDataForThread(bcb: PVOID, resource_thread_i
     let bcb = opaque_ptr(bcb);
     let i_bcb = ((bcb as usize) - core::mem::offset_of!(_INTERNAL_BCB, PFCB)) as PINTERNAL_BCB;
 
-    if (*i_bcb).PinCount != 0 {
+    // While the lock is still held
+    mark_dirty_again(i_bcb);
+
+    // Above 0 for every pin and 0 for every mapping, see CcpDereferenceBcb.
+    let pinned = (*i_bcb).PinCount != 0;
+    if pinned {
         ExReleaseResourceForThreadLite(
             core::ptr::addr_of_mut!((*i_bcb).Lock),
             resource_thread_id,
         );
-        (*i_bcb).PinCount -= 1;
     }
 
-    CcpDereferenceBcb((*(*i_bcb).Vacb).SharedCacheMap, i_bcb);
+    CcpDereferenceBcb((*(*i_bcb).Vacb).SharedCacheMap, i_bcb, pinned);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn CcRepinBcb(bcb: PVOID) {
     let bcb = opaque_ptr(bcb);
     let i_bcb = ((bcb as usize) - core::mem::offset_of!(_INTERNAL_BCB, PFCB)) as PINTERNAL_BCB;
+    let shared_cache_map = (*(*i_bcb).Vacb).SharedCacheMap;
+    let mut old_irql: KIRQL = 0;
+    KeAcquireSpinLock(
+        core::ptr::addr_of_mut!((*shared_cache_map).BcbSpinLock) as *mut _,
+        &mut old_irql,
+    );
     (*i_bcb).RefCount += 1;
+    KeReleaseSpinLock(
+        core::ptr::addr_of_mut!((*shared_cache_map).BcbSpinLock) as *mut _,
+        old_irql,
+    );
 }
 
 #[no_mangle]
@@ -534,6 +589,9 @@ pub unsafe extern "system" fn CcUnpinRepinnedBcb(
     let shared_cache_map = (*(*i_bcb).Vacb).SharedCacheMap;
 
     (*io_status).__bindgen_anon_1.Status = STATUS_SUCCESS;
+
+    // Data may also be changed after the unpin, as long as the BCB is repinned.
+    mark_dirty_again(i_bcb);
 
     if write_through != 0 {
         CcFlushCache(

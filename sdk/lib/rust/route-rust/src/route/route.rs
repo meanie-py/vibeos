@@ -633,6 +633,7 @@ unsafe extern "C" fn ConvertAddCmdLine(
     mut start: ::core::ffi::c_int,
 ) -> BOOL {
     let mut i: ::core::ffi::c_int;
+    let mut masked = false;
     let mut addr: [::core::ffi::c_char; 16] = [0 as ::core::ffi::c_char; 16];
 
     if argc > start {
@@ -651,6 +652,7 @@ unsafe extern "C" fn ConvertAddCmdLine(
             }
             wcstombs((addr.as_mut_ptr()).cast(), *argv.offset(i as isize), 16);
             (*RowToAdd).dwForwardMask = inet_addr(addr.as_ptr()) as DWORD;
+            masked = true;
         } else if _wcsicmp(*argv.offset(i as isize), RUSTCONV_WSTR_BB31F4088066.as_ptr()) == 0 {
             i += 1;
             if i >= argc {
@@ -663,6 +665,21 @@ unsafe extern "C" fn ConvertAddCmdLine(
         }
         i += 1;
     }
+
+    /* DIVERGES from the C, which left the adapter and the mask out: the adapter is the one that reaches the
+    gateway, and without a mask the route is for one address, as on Windows */
+    let error = GetBestInterface(
+        (*RowToAdd).dwForwardNextHop,
+        &raw mut (*RowToAdd).dwForwardIfIndex,
+    );
+    if error != ERROR_SUCCESS {
+        return FALSE;
+    }
+    if !masked {
+        (*RowToAdd).dwForwardMask = u32::MAX as DWORD;
+    }
+    (*RowToAdd).__bindgen_anon_1.dwForwardType = 4; // MIB_IPROUTE_TYPE_INDIRECT
+    (*RowToAdd).__bindgen_anon_2.dwForwardProto = 3; // MIB_IPPROTO_NETMGMT
 
     /* Restrict metric value to range 1 to 9999 */
     if (*RowToAdd).dwForwardMetric1 == 0 as DWORD {
@@ -782,7 +799,12 @@ unsafe extern "C" fn DeleteCustomRoutes() -> DWORD {
                 IPBUF as size_t,
             );
 
-            if (wcscmp(
+            /* An adapter's own network stays; Windows' table has it, too */
+            let row =
+                (&raw mut (*IpForwardTable).table as *mut MIB_IPFORWARDROW).offset(i as isize);
+            let own = (*row).__bindgen_anon_2.dwForwardProto == 2; // MIB_IPPROTO_LOCAL
+            if !own
+                && (wcscmp(
                 &raw mut Netmask as *mut WCHAR,
                 RUSTCONV_WSTR_85C12618D8FB.as_ptr(),
             ) != 0)
@@ -972,12 +994,17 @@ unsafe extern "C" fn DeletePersistentRoutes(mut DestinationPattern: PWSTR) -> DW
                 if Error != ERROR_SUCCESS {
                     break;
                 }
+                // The next value has this index now.
+                continue;
             }
 
             dwIndex = dwIndex.wrapping_add(1);
         }
 
         RegCloseKey(hKey);
+    } else if Error == ERROR_FILE_NOT_FOUND {
+        // There are no persistent routes; the C took that for a failure.
+        Error = ERROR_SUCCESS;
     }
 
     return Error;

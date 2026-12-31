@@ -8199,7 +8199,7 @@ pub unsafe extern "system" fn GreExtTextOutW(
 
     dc = DC_LockDc(hDC);
     if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
+        // No last error, as on Windows 11; gdi32 checks the DC itself.
         return 0;
     }
 
@@ -8824,6 +8824,16 @@ pub unsafe extern "system" fn NtGdiGetGlyphIndicesW(
 
 // NtGdiExtTextOutW: _NtGdiExtTextOutW@36 on i386 (9 args x 4 bytes).
 // DUMMY_PSEH: skip _SEH2_TRY/_SEH2_EXCEPT; keep the normal (try-body) path.
+/// The options that the system call accepts; gdi32 takes out all others.
+const ETO_KNOWN: UINT = ETO_OPAQUE
+    | ETO_CLIPPED
+    | ETO_GLYPH_INDEX
+    | ETO_RTLREADING
+    | ETO_NUMERICSLOCAL
+    | ETO_NUMERICSLATIN
+    | ETO_IGNORELANGUAGE
+    | ETO_PDY;
+
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiExtTextOutW(
     hDC: HDC,
@@ -8847,12 +8857,19 @@ pub unsafe extern "system" fn NtGdiExtTextOutW(
     let StringSize: ULONG;
     let mut DxSize: ULONG = 0;
 
+    // As on Windows 11, only the missing distances set an error.
     if Count > 0xFFFF || (Count > 0 && UnsafeString.is_null()) {
-        EngSetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }
 
     if Count > 0 {
+        if fuOptions & ETO_PDY != 0 && UnsafeDx.is_null() {
+            EngSetLastError(ERROR_INVALID_PARAMETER);
+            return 0;
+        }
+        if fuOptions & !ETO_KNOWN != 0 {
+            return 0;
+        }
         StringSize = Count * core::mem::size_of::<WCHAR>() as ULONG;
         BufSize = StringSize;
         if !UnsafeDx.is_null() {
@@ -8900,7 +8917,7 @@ pub unsafe extern "system" fn NtGdiExtTextOutW(
         }
     }
 
-    if !UnsafeRect.is_null() {
+    if !UnsafeRect.is_null() && fuOptions & (ETO_OPAQUE | ETO_CLIPPED) != 0 {
         Status = SafeProbeForRead(UnsafeRect as PVOID, core::mem::size_of::<RECT>(), 1);
         if NT_SUCCESS(Status)
             // Probe is validate-only; the C had probe AND load in one _SEH2_TRY.

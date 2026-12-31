@@ -3,6 +3,9 @@
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cache="$repo/.cache/vibeos-build"
+# Was `$1` built from the sources `$2` names? Its digest only proves the copy is whole. The key
+# stands in the binary (cli_canon.rs, SOURCE_KEY).
+built_from() { grep -aqF -- "$2" "$1"; }
 source_key() {
     (
         cd "$repo"
@@ -14,6 +17,14 @@ source_key() {
         rg --files -0 tools/vibeos-build/src | LC_ALL=C sort -z | xargs -0 -r sha256sum
     ) | sha256sum | cut -d ' ' -f 1
 }
+# The host's built tools, one per source key, as test-infra and codegen keep theirs: after each
+# landing every worktree compiled this one for itself, and the first build waited about 45 s for
+# it (520 of 1450 builds, 2026-12-28). It takes its repo from --root, so one built anywhere is the
+# one this worktree would build. VIBEOS_BUILD_BIN_STORE, else ~/.cache/vibeos/build-bin; 0 turns
+# it off.
+store=${VIBEOS_BUILD_BIN_STORE-${HOME:+$HOME/.cache/vibeos/build-bin}}
+[[ $store == 0 ]] && store=
+store_keep=8
 mkdir -p "$cache"
 key=$(source_key)
 if [[ -x "$cache/vibeos-build" && -f "$cache/source.sha256" && $(<"$cache/source.sha256") == "$key" ]]; then
@@ -22,13 +33,49 @@ fi
 exec {provision_lock}>"$cache/provision.lock"
 flock "$provision_lock"
 key=$(source_key)
+if [[ ! -x "$cache/vibeos-build" || ! -f "$cache/source.sha256" || $(<"$cache/source.sha256") != "$key" ]] \
+    && [[ -n $store && -f "$store/$key/vibeos-build.sha256" ]]; then
+    tmp="$cache/vibeos-build.tmp.$$"
+    if ! { cp --reflink=auto "$store/$key/vibeos-build" "$tmp" && want=$(<"$store/$key/vibeos-build.sha256"); } 2>/dev/null; then
+        rm -f "$tmp"
+        # Pruned by another worktree since we looked: build it, as with no entry at all.
+        if [[ -e "$store/$key/vibeos-build" && -e "$store/$key/vibeos-build.sha256" ]]; then
+            echo "build-infra: cannot copy bin store entry $store/$key" >&2
+            exit 2
+        fi
+    elif [[ $(sha256sum < "$tmp" | cut -d ' ' -f 1) != "$want" ]]; then
+        rm -f "$tmp"
+        echo "build-infra: bin store entry $store/$key does not match its digest; delete it" >&2
+        exit 2
+    elif ! built_from "$tmp" "$key"; then
+        rm -f "$tmp"
+        echo "build-infra: bin store entry $store/$key was not built from the sources it is filed under; delete it" >&2
+        exit 2
+    else
+        chmod 755 "$tmp"
+        mv "$tmp" "$cache/vibeos-build"
+        printf '%s\n' "$key" > "$cache/source.sha256.tmp.$$"
+        mv "$cache/source.sha256.tmp.$$" "$cache/source.sha256"
+        touch "$store/$key/vibeos-build.sha256" 2>/dev/null || true # most recently used
+    fi
+fi
 if [[ ! -x "$cache/vibeos-build" || ! -f "$cache/source.sha256" || $(<"$cache/source.sha256") != "$key" ]]; then
+    # The integrator's quiet time: a tree that just moved to a new master compiled us from a mere
+    # `fmt`, three times in one measurement (2026-12-27). Copies already built go on as usual.
+    hold="${HOME:-}/vibeos-rust-staging/handoff/BUILD-HOLD"
+    if [[ -e $hold && ${VIBEOS_IN_HOLD:-} != 1 ]]; then
+        echo "build-infra: this tree's tools must be compiled first, and nothing may compile now: $(head -n 1 "$hold" 2>/dev/null)" >&2
+        age=$(( ($(date +%s) - $(stat -c %Y "$hold" 2>/dev/null || date +%s)) / 60 ))
+        echo "build-infra: that hold was set $((age / 60)) h $((age % 60)) min ago; if it looks forgotten, ask the integrator." >&2
+        echo "build-infra: wait until $hold is gone. Only the lane whose slot it is sets VIBEOS_IN_HOLD=1." >&2
+        exit 2
+    fi
     (
     unset RUSTUP_TOOLCHAIN RUSTC CARGO_BUILD_RUSTC RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_TARGET
     unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS RUSTC_BOOTSTRAP CARGO_MAKEFLAGS MAKEFLAGS MFLAGS
     toolchain=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' "$repo/rust-toolchain.toml")
     [[ -n "$toolchain" ]] || { echo "build-infra: missing pinned Rust channel" >&2; exit 2; }
-    export RUSTUP_TOOLCHAIN="$toolchain"
+    export RUSTUP_TOOLCHAIN="$toolchain" VIBEOS_SOURCE_KEY="$key"
     # test-infra and build-infra share this target dir but not their provision locks. Cargo's
     # own lock covers its build, not the removal below.
     mkdir -p "$repo/.cache/vibeos-build"
@@ -37,15 +84,30 @@ if [[ ! -x "$cache/vibeos-build" || ! -f "$cache/source.sha256" || $(<"$cache/so
     # The source hash changed, so our own crates are rebuilt whatever their dates say: cargo
     # judges by date, and `build --seed` dates every unchanged source to 2001, so after a
     # merge and a seed it kept the OLD binary (cli_check.rs drop_own_fingerprints).
-    rm -rf "$cache"/target/release/.fingerprint/vibeos-{test,build,bench}-*
+    # Cargo 1.92 keeps them in .fingerprint/<pkg>-<hash>, 1.100 in build/<pkg>/<hash>/fingerprint.
+    rm -rf "$cache"/target/release/.fingerprint/vibeos-{test,build,bench}-* \
+        "$cache"/target/release/build/vibeos-{test,build,bench}/*/fingerprint
     cargo build --quiet --offline --locked --release --jobs 1 \
         --manifest-path "$repo/tools/vibeos-build/Cargo.toml" --target-dir "$cache/target"
     )
     [[ $(source_key) == "$key" ]] || { echo "build-infra: sources changed during provisioning; retry after edits finish" >&2; exit 2; }
+    built_from "$cache/target/release/vibeos-build" "$key" || { echo "build-infra: cargo left a tool built from other sources" >&2; exit 2; }
     cp "$cache/target/release/vibeos-build" "$cache/vibeos-build.tmp.$$"
     mv "$cache/vibeos-build.tmp.$$" "$cache/vibeos-build"
     printf '%s\n' "$key" > "$cache/source.sha256.tmp.$$"
     mv "$cache/source.sha256.tmp.$$" "$cache/source.sha256"
+    if [[ -n $store ]] && mkdir -p "$store" && [[ ! -e "$store/$key" ]]; then
+        staging="$store/.$key.$$.tmp"
+        rm -rf "$staging"
+        if mkdir "$staging" && cp "$cache/vibeos-build" "$staging/vibeos-build" \
+            && sha256sum < "$staging/vibeos-build" | cut -d ' ' -f 1 > "$staging/vibeos-build.sha256"; then
+            mv -T "$staging" "$store/$key" 2>/dev/null || true # another worktree published it first
+        fi
+        rm -rf "$staging"
+        # Keep the most recently used few.
+        ls -1t --quoting-style=literal -d "$store"/*/vibeos-build.sha256 2>/dev/null | tail -n +$((store_keep + 1)) \
+            | while IFS= read -r old; do rm -rf -- "${old%/vibeos-build.sha256}"; done
+    fi
 fi
 flock -u "$provision_lock"
 exec {provision_lock}>&-

@@ -1138,7 +1138,8 @@ unsafe fn FatGetFatEntry(Volume: PFAT_VOLUME_INFO, Cluster: UINT32, ClusterPoint
                 return 0u8;
             }
 
-            fat = *(ReadBuffer.add(ThisFatEntOffset as usize) as *const USHORT) as UINT32;
+            fat = (ReadBuffer.add(ThisFatEntOffset as usize) as *const USHORT).read_unaligned()
+                as UINT32;
             fat = SWAPW(fat as UINT16) as UINT32;
             fat = if (Cluster & 0x0001) != 0 {
                 fat >> 4
@@ -1157,7 +1158,8 @@ unsafe fn FatGetFatEntry(Volume: PFAT_VOLUME_INFO, Cluster: UINT32, ClusterPoint
                 return 0u8;
             }
 
-            fat = *(ReadBuffer.add(ThisFatEntOffset as usize) as *const USHORT) as UINT32;
+            fat = (ReadBuffer.add(ThisFatEntOffset as usize) as *const USHORT).read_unaligned()
+                as UINT32;
             fat = SWAPW(fat as UINT16) as UINT32;
         }
 
@@ -1171,7 +1173,8 @@ unsafe fn FatGetFatEntry(Volume: PFAT_VOLUME_INFO, Cluster: UINT32, ClusterPoint
                 return 0u8;
             }
 
-            fat = (*(ReadBuffer.add(ThisFatEntOffset as usize) as *const ULONG)) & 0x0FFFFFFF;
+            fat = (ReadBuffer.add(ThisFatEntOffset as usize) as *const ULONG).read_unaligned()
+                & 0x0FFFFFFF;
             fat = SWAPD(fat);
         }
 

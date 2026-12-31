@@ -21,6 +21,7 @@
 //! via the epilog-scope table and the E-bit single-epilog fast path, matching
 //! the spec's start-index rules.
 
+use crate::arm64::except::CONTEXT_UNWOUND_TO_CALL;
 use crate::types::{UNW_FLAG_EHANDLER, UNW_FLAG_UHANDLER};
 use ntkrnl_sys::ddk::*;
 
@@ -222,8 +223,18 @@ unsafe fn save_next_target(
     Some((first + 2 * ordinal, address + 16 * ordinal as ULONG64, is_fp))
 }
 
-/// Result of an unwind: the SP delta model is folded into the mutated CONTEXT.
-/// Returns `true` on a clean `end`/`end_c`, `false` if the stream ran off.
+/// How a code stream ended.
+#[derive(PartialEq, Eq)]
+enum Ended {
+    /// `end`/`end_c`: the return address is in x30.
+    Caller,
+    /// MSFT_OP_CONTEXT: every register, Pc too, came from a CONTEXT on the stack.
+    Interrupted,
+    /// The stream ran off or makes no sense.
+    Malformed,
+}
+
+/// The SP delta model is folded into the mutated CONTEXT.
 ///
 /// `codes` is the byte slice of unwind codes (section 3 of `.xdata`).
 /// `start` is the index of the first code to execute (0 for body unwind, or the
@@ -234,7 +245,7 @@ unsafe fn interpret_codes(
     codes: *const u8,
     codes_len: usize,
     start: usize,
-) -> bool {
+) -> Ended {
     let mut i = start;
     // save_next (0xE6) resolves FORWARD, not backward — see save_next_target.
     // Codes are stored in reverse-prologue order, so the explicit pair-save a
@@ -263,7 +274,7 @@ unsafe fn interpret_codes(
     while i < codes_len {
         guard += 1;
         if guard > 4096 {
-            return false; // runaway — malformed stream
+            return Ended::Malformed; // runaway — malformed stream
         }
         let b0 = *codes.add(i);
         let sp = (*Context).Sp;
@@ -292,7 +303,7 @@ unsafe fn interpret_codes(
             // alloc_m: 11000xxx xxxxxxxx — sp += x*16
             0xC0..=0xC7 => {
                 if i + 1 >= codes_len {
-                    return false;
+                    return Ended::Malformed;
                 }
                 let x = (((b0 & 0x07) as ULONG64) << 8) | (*codes.add(i + 1) as ULONG64);
                 (*Context).Sp = sp + x * 16;
@@ -303,14 +314,14 @@ unsafe fn interpret_codes(
                     // alloc_z: 11011111 zzzzzzzz — sp += z * SVE-VL (no SVE on our
                     // hardware; treat VL as 16 for a best-effort SP recovery).
                     if i + 1 >= codes_len {
-                        return false;
+                        return Ended::Malformed;
                     }
                     let z = *codes.add(i + 1) as ULONG64;
                     (*Context).Sp = sp + z * 16;
                 } else if b0 == 0xDE {
                     // save_freg_x: 11011110 xxxzzzzz — d(8+x) at [sp-(z+1)*8]!
                     if i + 1 >= codes_len {
-                        return false;
+                        return Ended::Malformed;
                     }
                     let b1 = *codes.add(i + 1);
                     let x = (b1 >> 5) as usize;
@@ -319,7 +330,7 @@ unsafe fn interpret_codes(
                     (*Context).Sp = sp + (z + 1) * 8;
                 } else {
                     if i + 1 >= codes_len {
-                        return false;
+                        return Ended::Malformed;
                     }
                     let b1 = *codes.add(i + 1);
                     match b0 & 0xFE {
@@ -383,7 +394,7 @@ unsafe fn interpret_codes(
             // alloc_l: 11100000 xxxxxxxx xxxxxxxx xxxxxxxx — sp += x*16
             0xE0 => {
                 if i + 3 >= codes_len {
-                    return false;
+                    return Ended::Malformed;
                 }
                 let x = ((*codes.add(i + 1) as ULONG64) << 16)
                     | ((*codes.add(i + 2) as ULONG64) << 8)
@@ -397,7 +408,7 @@ unsafe fn interpret_codes(
             // add_fp: add x29,sp,#x*8 → unwind: sp = x29 - x*8
             0xE2 => {
                 if i + 1 >= codes_len {
-                    return false;
+                    return Ended::Malformed;
                 }
                 let x = *codes.add(i + 1) as ULONG64;
                 (*Context).Sp = *ctx_x(Context).add(29) - x * 8;
@@ -406,7 +417,7 @@ unsafe fn interpret_codes(
             0xE3 => {}
             // end / end_c — terminate
             0xE4 | 0xE5 => {
-                return true;
+                return Ended::Caller;
             }
             // save_next (0xE6) — the base pair is later in the unwind stream,
             // because codes are stored in reverse-prologue order. Each preceding
@@ -431,7 +442,7 @@ unsafe fn interpret_codes(
             // save_any_reg: 3-byte general save — decode enough to restore + SP.
             0xE7 => {
                 if i + 2 >= codes_len {
-                    return false;
+                    return Ended::Malformed;
                 }
                 let b1 = *codes.add(i + 1);
                 let b2 = *codes.add(i + 2);
@@ -465,11 +476,18 @@ unsafe fn interpret_codes(
                     (*Context).Sp = sp + o * scale * count.max(1);
                 }
             }
-            // MSFT_OP_* custom stack frames (trap/machine/context) — used only in
+            // MSFT_OP_CONTEXT (`.seh_context`): SP is at the CONTEXT of the code that was
+            // interrupted, as KiUserExceptionDispatcher finds it on entry.
+            0xEA => {
+                *Context = core::ptr::read_unaligned(sp as *const CONTEXT);
+                (*Context).ContextFlags &= !CONTEXT_UNWOUND_TO_CALL;
+                return Ended::Interrupted;
+            }
+            // The other MSFT_OP_* custom stack frames (trap/machine) — used only in
             // hand-written asm. Restoring their full state needs the frame layout;
             // for unwind-to-caller we stop and let the caller treat it as a leaf.
             0xE8..=0xEC => {
-                return true;
+                return Ended::Caller;
             }
             // pac_sign_lr — strip the PAC (no pointer-auth on our targets: no-op)
             0xFC => {}
@@ -479,7 +497,7 @@ unsafe fn interpret_codes(
         }
         i += unwind_code_len(b0);
     }
-    false
+    Ended::Malformed
 }
 
 /// Full `.xdata` unwind for one frame. Mutates `Context` to the caller's state
@@ -639,8 +657,8 @@ pub(crate) unsafe fn virtual_unwind_xdata(
 
     // Interpret. On failure (malformed) fall back to a leaf unwind so we still
     // make forward progress rather than looping.
-    let ok = interpret_codes(Context, Nv, codes, codes_len, start_index);
-    if !ok {
+    let ended = interpret_codes(Context, Nv, codes, codes_len, start_index);
+    if ended == Ended::Malformed {
         // Malformed / truncated code stream: interpret_codes may have left
         // Context.Sp and the callee-saved regs HALF-updated (a wild SP is the
         // §9.69 vector-re-entry wedge). Reset to a clean LEAF unwind — caller SP =
@@ -651,7 +669,10 @@ pub(crate) unsafe fn virtual_unwind_xdata(
     }
 
     // Recovered return address: Pc <- Lr (X[30]).
-    (*Context).Pc = *ctx_x(Context).add(30);
+    if ended != Ended::Interrupted {
+        (*Context).Pc = *ctx_x(Context).add(30);
+        (*Context).ContextFlags |= CONTEXT_UNWOUND_TO_CALL;
+    }
 
     // Handler extraction: after the code words (padded to word boundary), if
     // X==1, a single Exception Handler RVA followed by handler-specific data.

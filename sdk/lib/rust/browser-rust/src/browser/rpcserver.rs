@@ -1,73 +1,10 @@
 use crate::prelude::*;
 use core::ffi::c_void;
 
-#[no_mangle]
-pub unsafe extern "system" fn RpcThreadRoutine(
-    lpParameter: *mut core::ffi::c_void,
-) -> u32 {
-    // C: `RPC_STATUS Status;` — reassigned three times, so it needs `mut`. RPC_STATUS is `long`,
-    // not DWORD; RPC_S_OK is 0.
-    let mut Status: RPC_STATUS;
-
-    // Static wide strings, null-terminated
-    const PROTOCOL: &[u16] = &[
-        0x006E, // n
-        0x0063, // c
-        0x0061, // a
-        0x0063, // c
-        0x006E, // n
-        0x005F, // _
-        0x006E, // n
-        0x0070, // p
-        0x0000,
-    ];
-    // `\pipe\browser`, ONE leading backslash. The C is `L"\\pipe\\browser"` (rpcserver.c:25),
-    // where `\\` is an escaped backslash -- so the string has one. This shipped with the C's
-    // SOURCE spelling transcribed literally, giving `\\pipe\browser`, an endpoint name no
-    // client binds to. Nothing catches it: it compiles, and RpcServerUseProtseqEpW happily
-    // registers a name of its own choosing.
-    const ENDPOINT: &[u16] = &[
-        0x005C, // '\'
-        0x0070, // p
-        0x0069, // i
-        0x0070, // p
-        0x0065, // e
-        0x005C, // '\'
-        0x0062, // b
-        0x0072, // r
-        0x006F, // o
-        0x0077, // w
-        0x0073, // s
-        0x0065, // e
-        0x0072, // r
-        0x0000,
-    ];
-
-    Status = RpcServerUseProtseqEpW(
-        PROTOCOL.as_ptr() as *mut u16,
-        20u32,
-        ENDPOINT.as_ptr() as *mut u16,
-        core::ptr::null_mut(),
-    );
-    if Status != 0 /* RPC_S_OK */ {
-        return 0u32;
-    }
-
-    Status = RpcServerRegisterIf(
-        browser_v0_0_s_ifspec,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
-    if Status != 0 {
-        return 0u32;
-    }
-
-    Status = RpcServerListen(1u32, RPC_C_LISTEN_MAX_CALLS_DEFAULT, 0u32 /* FALSE */);
-    if Status != 0 {
-    }
-
-    0u32
-}
+/// Calls to `browser`, on the server that svchost's services share; see `svchost_rpc`.
+pub static RPC_SERVER: svchost_rpc::SvchostRpc = svchost_rpc::SvchostRpc::new(&[
+    0x0062u16, 0x0072, 0x006F, 0x0077, 0x0073, 0x0065, 0x0072, 0x0000,
+]);
 
 #[no_mangle]
 pub unsafe extern "system" fn MIDL_user_allocate(len: SIZE_T) -> *mut core::ffi::c_void {

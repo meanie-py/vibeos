@@ -64,7 +64,9 @@ already shares the compiles of.
 **Maintenance, since (2026-10-16):**
 - **GC runs itself.** A green `vibeos-cli build` collects the store at most once a day
   (`last-gc` stamp in the store root; a non-blocking claim, so lanes never queue on
-  it). `gc-disabled` in the store root turns it off for every lane; `VIBEOS_STORE_GC=0`
+  it). None starts while a gate or a landing runs, in any lane, unless less than 140 GiB
+  is free on disk; the gate or landing starts an overdue one when it is over, as a process
+  nobody waits for, with its lines at the end of that run's `full.log`. `gc-disabled` in the store root turns it off for every lane; `VIBEOS_STORE_GC=0`
   for one build. The first apply took the store from 9.1 G to 7.4 G.
 - **Refs die with their consumer.** A ref whose worktree is gone, or whose cargo `out`
   directory has since been replaced, stops rooting anything once older than the grace
@@ -504,11 +506,11 @@ The first implementation exposes these commands through the existing CLI:
 - **Per-arch recipe.** A body is eligible on a builtin triple only (x86_64-pc-windows-gnu,
   i686-pc-windows-gnu, aarch64-pc-windows-gnullvm), with exactly the RUSTFLAGS
   reactos-link gives it there (`FLAGS` in `tools/artifact_executor.py`: frame pointers
-  for kernel-mode bodies, `-sse,-sse2` for every i386 body). Target and flags are part
+  for kernel-mode bodies). Target and flags are part
   of the action context, so the worker compiles exactly that. The amd64 recipe is
   byte-identical to the pilot's, so its actions stay hits. reactos-link keeps a copy of
   the flags table (`artifact_store.rs`, held equal by `test_artifact_config.py`): a
-  body on a custom target JSON (the i386 kernel, `i686-kernel`) or with other flags
+  body with other flags
   takes the private path instead of failing at the store. So does a build with no
   vibeos-cli supervisor (a raw `canon-run.sh ninja`), with a cargo warning.
 - **Requested-target config.** The request audit holds the requested triple's

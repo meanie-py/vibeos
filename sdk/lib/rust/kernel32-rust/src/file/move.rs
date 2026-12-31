@@ -1562,8 +1562,8 @@ pub unsafe extern "system" fn PrivMoveFileIdentityW(
         SourceAccess |= DELETE;
     }
 
-    // _SEH2_TRY
-    {
+    // _SEH2_TRY; `break 'leave` is _SEH2_LEAVE
+    'leave: {
         /* We will loop twice:
          * First we attempt to open with FILE_WRITE_DATA for notification.
          * If it fails and we have flag for non-trackable files, we retry
@@ -1589,7 +1589,7 @@ pub unsafe extern "system" fn PrivMoveFileIdentityW(
              * or if we cannot move on non-trackable files, fail.
              */
             if (SourceAccess & FILE_WRITE_DATA) == 0 || (dwFlags & PRIV_ALLOW_NON_TRACKABLE) == 0 {
-                break; // _SEH2_LEAVE
+                break 'leave;
             }
 
             if !RelativeSource.is_null() {
@@ -1637,7 +1637,7 @@ pub unsafe extern "system" fn PrivMoveFileIdentityW(
              * or if we cannot move on non-trackable files, fail.
              */
             if (DestAccess & FILE_WRITE_DATA) == 0 || (dwFlags & PRIV_ALLOW_NON_TRACKABLE) == 0 {
-                break; // _SEH2_LEAVE
+                break 'leave;
             }
 
             if !RelativeDestination.is_null() {
@@ -1687,9 +1687,7 @@ pub unsafe extern "system" fn PrivMoveFileIdentityW(
 
         if !NT_SUCCESS(Status) {
             if (dwFlags & PRIV_ALLOW_NON_TRACKABLE) == 0 {
-                // _SEH2_LEAVE — but we're in a block, so we just skip to finally
-                // Actually we need to handle the finally block. We'll use a flag.
-                // For now, just continue to the finally section.
+                break 'leave;
             }
 
             /* Remember the failure for later notification */

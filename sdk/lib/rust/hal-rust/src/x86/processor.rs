@@ -29,7 +29,7 @@ pub static mut HalpDefaultInterruptAffinity: KAFFINITY = 0;
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn HaliHaltSystem() {
     unsafe {
-        core::arch::asm!("cli; hlt", options(nomem, nostack));
+        core::arch::asm!("cli; hlt", options(nostack));
     }
 }
 
@@ -55,6 +55,6 @@ pub unsafe extern "system" fn HalAllProcessorsStarted() -> BOOLEAN {
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn HalProcessorIdle() {
     unsafe {
-        core::arch::asm!("sti; hlt", options(nomem, nostack));
+        core::arch::asm!("sti; hlt", options(nostack));
     }
 }

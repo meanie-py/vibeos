@@ -199,11 +199,13 @@ pub mod hwapm;
 #[cfg(not(feature = "rosload"))]
 pub mod hwdisk;
 #[cfg(not(feature = "rosload"))]
+pub mod hwide;
+#[cfg(not(feature = "rosload"))]
 pub mod hwpci;
 #[cfg(not(feature = "rosload"))]
 pub mod hwacpi;
 #[cfg(not(feature = "rosload"))]
-pub mod hwide;
+pub(crate) mod sector;
 
 // 🟢 sweep — uefi-hw unit (arch/uefi/{uefidisk,uefimem,uefivid,ueficon,uefihw}.c).
 // UEFI-only: the BIOS loader reads disks through pcdisk (INT 13h), and
@@ -348,7 +350,7 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     unsafe {
         use crate::frldr::DbgPrint;
-        core::arch::asm!("cli", options(nomem, nostack));
+        core::arch::asm!("cli", options(nostack));
         for &b in b"FREELDR-RUST-PANIC\n" {
             core::arch::asm!("out dx, al", in("dx") 0xe9u16, in("al") b);
         }
@@ -413,7 +415,7 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         unsafe { core::arch::asm!("hlt"); }
         #[cfg(target_arch = "aarch64")]
-        unsafe { core::arch::asm!("wfe", options(nomem, nostack)); }
+        unsafe { core::arch::asm!("wfe", options(nostack)); }
         #[cfg(not(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64")))]
         core::hint::spin_loop();
     }

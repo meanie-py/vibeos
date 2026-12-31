@@ -1279,6 +1279,17 @@ unsafe extern "C" fn CRYPT_SysOpenStoreW(
                     dwFlags,
                     pvPara,
                 );
+                // An ordinary user may only read the machine's certificates.
+                if regStore.is_null() && dwFlags & CERT_STORE_READONLY_FLAG as DWORD == 0 {
+                    dwFlags |= CERT_STORE_READONLY_FLAG as DWORD;
+                    regStore = CertOpenStore(
+                        CERT_STORE_PROV_SYSTEM_REGISTRY_W,
+                        0 as DWORD,
+                        0 as HCRYPTPROV_LEGACY,
+                        dwFlags,
+                        pvPara,
+                    );
+                }
                 if !regStore.is_null() {
                     CertAddStoreToCollection(
                         store,

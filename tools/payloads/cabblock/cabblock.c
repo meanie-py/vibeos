@@ -74,21 +74,14 @@ static FNWRITE(fdi_write) { return _write(hf, pv, cb); }
 static FNCLOSE(fdi_close) { return _close(hf); }
 static FNSEEK(fdi_seek) { return _lseek(hf, dist, seektype); }
 static int user_mark;
-/* On 64 bits our notification is packed to 4 bytes and Windows' is not (see the roadmap), so find
- * pv, which holds &user_mark, and take the name three pointers before it and hf one after it. */
+/* FDI must fill the notification as the header declares it: pv is what FDICopy was given. */
 static FNFDINOTIFY(fdi_notify)
 {
-    void *mark = &user_mark;
-    char *name, out[64];
-    INT_PTR file;
-    unsigned pv = 4 + 3 * sizeof(void *);
-    if (fdint != fdintCOPY_FILE && fdint != fdintCLOSE_FILE_INFO) return 0;
-    if (memcmp((char *)pfdin + pv, &mark, sizeof mark)) pv += 4;
-    if (memcmp((char *)pfdin + pv, &mark, sizeof mark)) { say("FAIL: no pv in the notification\n"); failures++; return -1; }
-    memcpy(&name, (char *)pfdin + pv - 3 * sizeof(void *), sizeof name);
-    memcpy(&file, (char *)pfdin + pv + sizeof(void *), sizeof file);
-    if (fdint == fdintCLOSE_FILE_INFO) { _close(file); return TRUE; }
-    _snprintf(out, sizeof out, "%s.out", name);
+    char out[64];
+    if (pfdin->pv != &user_mark) { say("FAIL: the notification's pv is %p, not %p\n", pfdin->pv, (void *)&user_mark); failures++; return -1; }
+    if (fdint == fdintCLOSE_FILE_INFO) { _close(pfdin->hf); return TRUE; }
+    if (fdint != fdintCOPY_FILE) return 0;
+    _snprintf(out, sizeof out, "%s.out", pfdin->psz1);
     out[sizeof out - 1] = 0;
     return _open(out, _O_CREAT | _O_TRUNC | _O_RDWR | _O_BINARY, 0600);
 }

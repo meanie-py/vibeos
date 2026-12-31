@@ -25,8 +25,10 @@ START_TEST(CcPinRead)
      * 1 test for pinning access
      * 1 test for length/offset
      * 1 test for read/write size
+     * 1 test for a change after the page was marked dirty
+     * 1 test for a flush while the page is being written
      */
-    for (TestId = 0; TestId < 7; ++TestId)
+    for (TestId = 0; TestId < 9; ++TestId)
     {
         Ret = KmtSendUlongToDriver(IOCTL_START_TEST, TestId);
         ok(Ret == ERROR_SUCCESS, "KmtSendUlongToDriver failed: %lx\n", Ret);

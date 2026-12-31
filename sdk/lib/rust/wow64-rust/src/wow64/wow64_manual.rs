@@ -952,7 +952,6 @@ pub const WOW64_IOCTL_AFD_RECV: ULONG = 0x12017;
 pub const WOW64_IOCTL_AFD_RECV_DATAGRAM: ULONG = 0x1201B;
 pub const WOW64_IOCTL_AFD_SEND: ULONG = 0x1201F;
 pub const WOW64_IOCTL_AFD_SEND_DATAGRAM: ULONG = 0x12023;
-pub const WOW64_IOCTL_AFD_SELECT: ULONG = 0x12024;
 pub const WOW64_IOCTL_AFD_GET_TDI_HANDLES: ULONG = 0x12037;
 pub const WOW64_IOCTL_AFD_EVENT_SELECT: ULONG = 0x12087;
 pub const WOW64_IOCTL_AFD_ENUM_NETWORK_EVENTS: ULONG = 0x1208B;
@@ -1002,24 +1001,6 @@ pub struct WOW64_AFD_SENDUDP32 {
     pub Options: ULONG,
     pub RemoteAddressLength: LONG,
     pub RemoteAddress: ULONG,
-}
-
-// pshpack4 in the C (wow64_manual.c's AFD block).
-#[repr(C, packed(4))]
-#[derive(Clone, Copy)]
-pub struct WOW64_AFD_HANDLE32 {
-    pub Handle: ULONG,
-    pub Events: ULONG,
-    pub Status: LONG,
-}
-
-// pshpack4 in the C (wow64_manual.c's AFD block).
-#[repr(C, packed(4))]
-#[derive(Clone, Copy)]
-pub struct WOW64_AFD_POLLHDR32 {
-    pub Timeout: LONGLONG,
-    pub HandleCount: ULONG,
-    pub Exclusive: ULONG,
 }
 
 // pshpack4 in the C (wow64_manual.c's AFD block).
@@ -1106,23 +1087,6 @@ pub struct WOW64_AFD_SENDUDP64 {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct WOW64_AFD_HANDLE64 {
-    pub Handle: ULONGLONG,
-    pub Events: ULONG,
-    pub Status: LONG,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct WOW64_AFD_POLLHDR64 {
-    pub Timeout: LONGLONG,
-    pub HandleCount: ULONG,
-    pub _p: ULONG,
-    pub Exclusive: ULONGLONG,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
 pub struct WOW64_AFD_EVSEL64 {
     pub EventObject: ULONGLONG,
     pub Events: ULONG,
@@ -1191,8 +1155,6 @@ const _: () = assert!(core::mem::size_of::<WOW64_AFD_XFERUDP32>() == 24);
 const _: () = assert!(core::mem::size_of::<WOW64_AFD_XFERUDP64>() == 40);
 const _: () = assert!(core::mem::size_of::<WOW64_AFD_SENDUDP32>() == 56);
 const _: () = assert!(core::mem::size_of::<WOW64_AFD_SENDUDP64>() == 104);
-const _: () = assert!(core::mem::size_of::<WOW64_AFD_HANDLE32>() == 12);
-const _: () = assert!(core::mem::size_of::<WOW64_AFD_HANDLE64>() == 16);
 const _: () = assert!(core::mem::size_of::<WOW64_AFD_EVSEL32>() == 8);
 const _: () = assert!(core::mem::size_of::<WOW64_AFD_EVSEL64>() == 16);
 const _: () = assert!(core::mem::size_of::<WOW64_AFD_ENUMEV32>() == 48);
@@ -1201,11 +1163,8 @@ const _: () = assert!(core::mem::size_of::<WOW64_AFD_ACCEPT32>() == 12);
 const _: () = assert!(core::mem::size_of::<WOW64_AFD_ACCEPT64>() == 16);
 const _: () = assert!(core::mem::size_of::<WOW64_AFD_TDIH32>() == 8);
 const _: () = assert!(core::mem::size_of::<WOW64_AFD_TDIH64>() == 16);
-const _: () = assert!(core::mem::size_of::<WOW64_AFD_POLLHDR32>() == 16);
-const _: () = assert!(core::mem::size_of::<WOW64_AFD_POLLHDR64>() == 24);
 
 pub const WOW64_AFD_MAX_BUFFERS: usize = 1024;
-pub const WOW64_AFD_MAX_HANDLES: usize = 1024;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -2891,6 +2850,9 @@ unsafe extern "C" fn Wow64pFinishIosb(
             return Wait;
         }
         St = (*I64).Status as ULONG as NTSTATUS;
+    } else if St as ULONG >= 0xC000_0000 {
+        // The kernel leaves the block alone when a call fails outright. The C wrote the status there.
+        return St;
     }
     if St < 0 as NTSTATUS {
         (*I64).Status = St as ULONG as ULONGLONG;
@@ -3012,9 +2974,30 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationFile(a: *mut ULONG) -> NTSTATUS
             b"NtSetInformationFile\0" as *const u8 as *const ::core::ffi::c_char,
         );
     }
-    if Class == WOW64_FileCompletionInformation as ULONG
-        || Class == WOW64_FileMoveClusterInformation as ULONG
-    {
+    if Class == WOW64_FileCompletionInformation as ULONG {
+        // FILE_COMPLETION_INFORMATION: the port's handle and the key.
+        if *a.add(3) < 8 {
+            return new_name::STATUS_INFO_LENGTH_MISMATCH;
+        }
+        let Info32 = *a.add(2) as ULONG_PTR as *const ULONG;
+        let mut Info64: [ULONG_PTR; 2] =
+            [Info32.read_unaligned() as LONG as LONG_PTR as ULONG_PTR, Info32.add(1).read_unaligned() as ULONG_PTR];
+        St = NtSetInformationFile(
+            File,
+            (&raw mut Iosb64 as PVOID).cast(),
+            (&raw mut Info64).cast(),
+            core::mem::size_of_val(&Info64) as ULONG,
+            Class,
+        );
+        return Wow64pFinishIosb(
+            St,
+            File,
+            &raw mut Iosb64,
+            *a.add(1),
+            b"NtSetInformationFile\0" as *const u8 as *const ::core::ffi::c_char,
+        );
+    }
+    if Class == WOW64_FileMoveClusterInformation as ULONG {
         DbgPrint(
             b"[WOW64]   NtSetInformationFile class=%lu embeds a HANDLE \xE2\x80\x94 no 32->64 marshaller yet, refusing\n\0"
                 as *const u8 as PCSTR,
@@ -3549,7 +3532,7 @@ unsafe extern "C" fn Wow64Manual_NtMapViewOfSection(a: *mut ULONG) -> NTSTATUS {
             /* Guest DLLs carrying their own win32ksys syscall stubs
              * (gdi32/user32) export a per-module Wow64Transition slot that
              * must point at the BOP, same as ntdll32's. */
-            Wow64pPatchTransitionSlot(Base, Size);
+            Wow64pPatchTransitionSlot(Base, Size, St);
         }
     } else {
         DbgPrint(
@@ -8389,136 +8372,6 @@ unsafe extern "C" fn Wow64pIoctlAfdSendTo(Fn: WOW64_IOCTL_FN, a: *mut ULONG, Who
     );
 }
 
-unsafe extern "C" fn Wow64pIoctlAfdSelect(Fn: WOW64_IOCTL_FN, a: *mut ULONG, Who: *const i8) -> NTSTATUS {
-    let mut In32: *const WOW64_AFD_POLLHDR32 =
-        *a.offset(6 as isize) as ULONG_PTR as *const WOW64_AFD_POLLHDR32;
-    let mut Out32: *mut WOW64_AFD_POLLHDR32 = (if *a.offset(8 as isize) != 0 {
-        *a.offset(8 as isize)
-    } else {
-        *a.offset(6 as isize)
-    }) as ULONG_PTR as *mut WOW64_AFD_POLLHDR32;
-    let mut H32: *const WOW64_AFD_HANDLE32 = ::core::ptr::null();
-    let mut HOut32: *mut WOW64_AFD_HANDLE32 = ::core::ptr::null_mut();
-    let mut Iosb64: WOW64_IO_STATUS_BLOCK64_M = WOW64_IO_STATUS_BLOCK64_M {
-        Status: 0,
-        Information: 0,
-    };
-    let mut P64: *mut WOW64_AFD_POLLHDR64 = ::core::ptr::null_mut();
-    let mut H64: *mut WOW64_AFD_HANDLE64 = ::core::ptr::null_mut();
-    let mut File: HANDLE =
-        *a.offset(0 as isize) as LONG as LONG_PTR as HANDLE;
-    let mut Event: HANDLE =
-        *a.offset(1 as isize) as LONG as LONG_PTR as HANDLE;
-    let mut St: NTSTATUS = 0;
-    let mut Count: ULONG = 0;
-    let mut i: ULONG = 0;
-    let mut Need: ULONG = 0;
-
-    if In32.is_null()
-        || (*a.offset(7 as isize) as usize)
-            < ::core::mem::size_of::<WOW64_AFD_POLLHDR32>() as usize
-    {
-        return Wow64pIoctlBadArg(
-            Who,
-            b"input shorter than AFD_POLL_INFO's header\0" as *const u8 as *const i8,
-        );
-    }
-    Count = (*In32).HandleCount;
-    if Count > WOW64_AFD_MAX_HANDLES as ULONG {
-        return Wow64pIoctlBadArg(
-            Who,
-            b"HandleCount above the marshalling cap\0" as *const u8 as *const i8,
-        );
-    }
-    Need = (::core::mem::size_of::<WOW64_AFD_POLLHDR32>() as ULONG).wrapping_add(
-        Count.wrapping_mul(::core::mem::size_of::<WOW64_AFD_HANDLE32>() as ULONG),
-    );
-    if *a.offset(7 as isize) < Need {
-        return Wow64pIoctlBadArg(
-            Who,
-            b"input shorter than HandleCount handles\0" as *const u8 as *const i8,
-        );
-    }
-    if (if *a.offset(8 as isize) != 0 {
-        *a.offset(9 as isize)
-    } else {
-        *a.offset(7 as isize)
-    }) < Need
-    {
-        return Wow64pIoctlBadArg(
-            Who,
-            b"output shorter than HandleCount handles\0" as *const u8 as *const i8,
-        );
-    }
-
-    P64 = Wow64pIoctlAlloc(
-        (::core::mem::size_of::<WOW64_AFD_POLLHDR64>() as SIZE_T).wrapping_add(
-            (Count as SIZE_T).wrapping_mul(
-                ::core::mem::size_of::<WOW64_AFD_HANDLE64>() as SIZE_T,
-            ),
-        ),
-    ) as *mut WOW64_AFD_POLLHDR64;
-    if P64.is_null() {
-        return WOW64_STATUS_NO_MEMORY;
-    }
-    H64 = P64.offset(1 as isize)
-        as *mut WOW64_AFD_HANDLE64;
-    H32 = In32.offset(1 as isize)
-        as *const WOW64_AFD_HANDLE32;
-
-    (*P64).Timeout = (*In32).Timeout;
-    (*P64).HandleCount = Count;
-    (*P64).Exclusive = (*In32).Exclusive as ULONGLONG;
-    i = 0 as ULONG;
-    while i < Count {
-        (*H64.offset(i as isize)).Handle =
-            (*H32.offset(i as isize)).Handle as ULONG_PTR as ULONGLONG;
-        (*H64.offset(i as isize)).Events =
-            (*H32.offset(i as isize)).Events;
-        (*H64.offset(i as isize)).Status =
-            (*H32.offset(i as isize)).Status;
-        i = i.wrapping_add(1);
-    }
-
-    St = Wow64pIoctlCall(
-        Fn,
-        File,
-        Event,
-        core::ptr::addr_of_mut!(Iosb64),
-        *a.offset(5 as isize),
-        P64 as PVOID,
-        (::core::mem::size_of::<WOW64_AFD_POLLHDR64>() as usize).wrapping_add(
-            (Count as usize).wrapping_mul(::core::mem::size_of::<WOW64_AFD_HANDLE64>() as usize),
-        ) as ULONG,
-        P64 as PVOID,
-        (::core::mem::size_of::<WOW64_AFD_POLLHDR64>() as usize).wrapping_add(
-            (Count as usize).wrapping_mul(::core::mem::size_of::<WOW64_AFD_HANDLE64>() as usize),
-        ) as ULONG,
-        Who,
-    );
-    if St >= 0 as NTSTATUS && !Out32.is_null() {
-        HOut32 = Out32.offset(1 as isize) as *mut WOW64_AFD_HANDLE32;
-        (*Out32).HandleCount = (*P64).HandleCount;
-        i = 0 as ULONG;
-        while i < Count {
-            (*HOut32.offset(i as isize)).Handle =
-                (*H64.offset(i as isize)).Handle as ULONG;
-            (*HOut32.offset(i as isize)).Events =
-                (*H64.offset(i as isize)).Events;
-            (*HOut32.offset(i as isize)).Status =
-                (*H64.offset(i as isize)).Status;
-            i = i.wrapping_add(1);
-        }
-    }
-    Wow64pIoctlFree(P64 as PVOID);
-    return Wow64pFinishIosb(
-        St,
-        File,
-        core::ptr::addr_of_mut!(Iosb64),
-        *a.offset(4 as isize),
-        Who,
-    );
-}
 
 unsafe extern "C" fn Wow64pIoctlAfdEventSelect(Fn: WOW64_IOCTL_FN, a: *mut ULONG, Who: *const i8) -> NTSTATUS {
     let In32: *const WOW64_AFD_EVSEL32 =
@@ -8782,14 +8635,6 @@ unsafe extern "C" fn Wow64pIoControl(Fn: WOW64_IOCTL_FN, a: *mut ULONG, Who: *co
                 *a.add(4 as usize),
             );
         }
-        WOW64_IOCTL_AFD_SELECT => {
-            return Wow64pQueueIoApc(
-                Wow64pIoctlAfdSelect(Fn, a, Who),
-                *a.add(2 as usize),
-                *a.add(3 as usize),
-                *a.add(4 as usize),
-            );
-        }
         WOW64_IOCTL_AFD_EVENT_SELECT => {
             return Wow64pQueueIoApc(
                 Wow64pIoctlAfdEventSelect(Fn, a, Who),
@@ -8838,6 +8683,7 @@ unsafe extern "C" fn Wow64pIoControl(Fn: WOW64_IOCTL_FN, a: *mut ULONG, Who: *co
                 *a.add(4 as usize),
             );
         }
+        // IOCTL_AFD_SELECT too: afd reads the 32-bit request itself, so that it can wait.
         _ => {}
     }
 

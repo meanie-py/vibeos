@@ -122,8 +122,8 @@ host tools, `sdk`, `dll`, `base`, the user half of `win32ss`, and the requested 
   I have not listed them.
 
 Cells keep the builtin `i686-pc-windows-gnu` triple they moved to on 2026-10-14, so this build needs
-no nightly toolchain. Dropping `-sse,-sse2` is a separate change, possible once no kernel code shares
-the triple.
+no nightly toolchain. It has the triple's default SSE2 since cut step 7
+(`active-lanes/x64-primary-plan.md`).
 
 ### Sharing through the store
 

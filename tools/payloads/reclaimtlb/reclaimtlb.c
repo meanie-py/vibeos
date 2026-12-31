@@ -7,7 +7,8 @@
  * stay below that: it waits only when almost nothing is left, and goes on as soon as the kernel has
  * taken pages from somewhere. It doesn't free memory in between, because that would make every
  * processor forget its old pages and hide the bug. A wrong value, or a fault, is a page used after it
- * was taken away; c0000006 only means that there was no page to read the file into. */
+ * was taken away; c0000006 only means that no page was free for the process's own memory or a page
+ * table. That can hit either process, so both try again. */
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,7 +24,7 @@ static void say(const char *f, ...)
     char b[400]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); OutputDebugStringA(b);
 }
 
-static const char *what = "start"; static volatile LONG at_page, retries;
+static const char *what = "start"; static volatile LONG at_page, retries; static int filling;
 
 static LONG CALLBACK fault(EXCEPTION_POINTERS *e)
 {
@@ -31,6 +32,7 @@ static LONG CALLBACK fault(EXCEPTION_POINTERS *e)
     if (c < 0xC0000000) return EXCEPTION_CONTINUE_SEARCH;
     if (c == EXCEPTION_IN_PAGE_ERROR && ++retries < 200000) { Sleep(1); return EXCEPTION_CONTINUE_EXECUTION; }
     say("[RECLAIMTLB] FAIL exception %08lx at %p, %s, page %ld\n", c, e->ExceptionRecord->ExceptionAddress, what, at_page);
+    if (filling) say("[RECLAIMTLB] done FAIL\n");       /* the reader's exit code says it for the reader */
     ExitProcess(2);
 }
 
@@ -96,6 +98,7 @@ int main(int argc, char **argv)
     char self[MAX_PATH], cmd[MAX_PATH + 60]; DWORD code = 99, t0, wait; int rounds = 0; unsigned i; SIZE_T size, n; ULONGLONG low = ~0ull, below = 0;
 
     if (argc > 2) ExitProcess(reader((HANDLE)(ULONG_PTR)_strtoui64(argv[1], 0, 16), (HANDLE)(ULONG_PTR)_strtoui64(argv[2], 0, 16)));
+    filling = 1; what = "filling memory"; AddVectoredExceptionHandler(1, fault);
     GetSystemInfo(&info);
     if (info.dwNumberOfProcessors < 2) { say("[RECLAIMTLB] FAIL needs two processors (--smp 2)\n[RECLAIMTLB] done FAIL\n"); return 1; }
     SetThreadAffinityMask(GetCurrentThread(), 1);
@@ -112,7 +115,8 @@ int main(int argc, char **argv)
             mem = VirtualAlloc(NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
         if (!mem) { say("[RECLAIMTLB] cannot commit, error %lu\n", GetLastError()); Sleep(1000); continue; }
         size += 8u << 20;
-        for (n = 0, wait = 0; n < size && wait < 3000; ) {
+        /* The time counts inside a round too: its last pages can each take seconds to come. */
+        for (n = 0, wait = 0; n < size && wait < 3000 && GetTickCount() - t0 < SECONDS * 1000; ) {
             GlobalMemoryStatusEx(&ms); if (ms.ullAvailPhys < low) low = ms.ullAvailPhys;
             if (ms.ullAvailPhys < FLOOR) { Sleep(1); wait++; continue; }
             if (ms.ullAvailPhys < 1u << 20) below++;
@@ -127,6 +131,6 @@ int main(int argc, char **argv)
     if (WaitForSingleObject(pi.hProcess, 60000) != WAIT_OBJECT_0) { say("[RECLAIMTLB] FAIL the reader hangs\n"); TerminateProcess(pi.hProcess, 98); }
     else GetExitCodeProcess(pi.hProcess, &code);
     if (!below) { say("[RECLAIMTLB] FAIL never below 1 MB free, so this proves nothing\n"); code = 1; }
-    say("[RECLAIMTLB] %d rounds, %I64u KB free at the lowest, %I64u pages written below 1 MB\n[RECLAIMTLB] done %s\n", rounds, low >> 10, below * 16, code ? "FAIL" : "PASS");
+    say("[RECLAIMTLB] %d rounds, %I64u KB free at the lowest, %I64u pages written below 1 MB, %ld without a free page\n[RECLAIMTLB] done %s\n", rounds, low >> 10, below * 16, retries, code ? "FAIL" : "PASS");
     ExitProcess(code != 0);
 }

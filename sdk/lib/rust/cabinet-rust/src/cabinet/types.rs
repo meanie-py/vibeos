@@ -86,10 +86,9 @@ pub type PFDICABINETINFO = *mut FDICABINETINFO;
 // ---- FDINOTIFICATION ----
 pub type FDINOTIFICATIONTYPE = i32;
 
-// fdi.h declares this under <pshpack4.h>: on 64-bit every pointer after `cb` sits at a
-// 4-byte offset (pv at 0x1c, not 0x20). Natural alignment shifted every field a C client
-// reads -- rapps' fnNotify took `pv` from 0x1c, got NULL, and crashed extracting its cab.
-#[repr(C, packed(4))]
+// fdi.h packs this to 4 on 32 bits only, as Windows does: on 64 bits `pv` is at 32, which is where
+// Windows 11's cabinet.dll puts it.
+#[repr(C)]
 pub struct FDINOTIFICATION {
     pub cb: i32,
     pub psz1: *mut i8,
@@ -109,12 +108,12 @@ pub type PFDINOTIFICATION = *mut FDINOTIFICATION;
 // Offsets measured with clang against sdk/include/psdk/fdi.h (amd64 and arm64 agree).
 #[cfg(target_pointer_width = "64")]
 const _: () = {
-    assert!(core::mem::offset_of!(FDINOTIFICATION, psz1) == 4);
-    assert!(core::mem::offset_of!(FDINOTIFICATION, pv) == 28);
-    assert!(core::mem::offset_of!(FDINOTIFICATION, hf) == 36);
-    assert!(core::mem::offset_of!(FDINOTIFICATION, date) == 44);
-    assert!(core::mem::offset_of!(FDINOTIFICATION, fdie) == 56);
-    assert!(core::mem::size_of::<FDINOTIFICATION>() == 60);
+    assert!(core::mem::offset_of!(FDINOTIFICATION, psz1) == 8);
+    assert!(core::mem::offset_of!(FDINOTIFICATION, pv) == 32);
+    assert!(core::mem::offset_of!(FDINOTIFICATION, hf) == 40);
+    assert!(core::mem::offset_of!(FDINOTIFICATION, date) == 48);
+    assert!(core::mem::offset_of!(FDINOTIFICATION, fdie) == 60);
+    assert!(core::mem::size_of::<FDINOTIFICATION>() == 64);
 };
 
 // ---- fdint constants ----

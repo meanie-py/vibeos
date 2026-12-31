@@ -31,6 +31,9 @@ impl Rule for AbandonedTranslation {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 fn skip() -> &'static Regex {

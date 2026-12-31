@@ -162,15 +162,21 @@ the source identity and copied size, then atomically publishes it. The previous
 the kernel reported order-4 allocation failures despite abundant reclaimable
 memory. Failed or changing copies leave the previous destination intact.
 
-The UD2 and self-recursion scanners cache per-binary analysis facts under this
-checkout's `.cache/binary-facts`. Keys include binary contents and pathname,
-scanner/helper implementation, actual analysis executable contents, architecture,
-Python and relevant environment. The current binary inventory is always walked;
-new, changed and deleted modules therefore participate immediately. Self-recursion
-baselines are applied afresh to cached findings. Primitive verification also
-reuses successful analysis of an identical kernel and tool inputs. Failed tool
-execution, corrupt cache entries and inputs changing during extraction fail
-explicitly. `VIBEOS_BINARY_CACHE=0` recomputes the analysis.
+The checks on built files (`vibeos-lint`, `src/binary.rs`) keep what they read from each file and what they
+found in it in one store for the whole host, `~/.cache/vibeos/binary-facts` (`VIBEOS_BINARY_FACTS_DIR` moves it), so
+one lane's work serves the others. There are two kinds of records:
+- **Extractions**: a tool's output for a file, such as a disassembly. The key is content: the bytes of the tool and of the file, the
+  arguments and the environment that can change the output. The path of the worktree is replaced by a placeholder.
+- **Findings** (`findings-v2`): what one rule found in one file, before any baseline. Since batch 546 (`6ed689cd5d6`) the
+  file's content is part of the key. Before, lanes that built the same module at the same place replaced each other's record; two finished
+  builds checked in turn by five rules took 19 s, now about 1 s. A finding counts only if every extraction it was made from
+  still has the same key.
+
+Baselines and waivers apply afterwards in every run, so editing one needs no new analysis. Every built file is looked at each time, so new, changed and
+deleted modules count at once. Records unused for 7 days go, then the oldest beyond 16 GiB of extractions
+(`VIBEOS_BINARY_CACHE_DAYS`, `VIBEOS_BINARY_CACHE_GIB`) and 4 GiB of findings (`VIBEOS_BINARY_FINDINGS_GIB`).
+A failed tool, a damaged record and a file that changes meanwhile are errors. `VIBEOS_LINT_FINDINGS_CACHE=0`
+recomputes the findings, and `VIBEOS_BINARY_CACHE=0` reads no stored extraction.
 
 `scan_struct_vs_clang`'s Rust-side probe results, and the clang probes it and
 `scan_const_vs_clang` run, are shared by every worktree in the lint facts store, `<fleet root>/lint-facts` (beside `sccache`; `VIBEOS_LINT_FACTS_DIR`
@@ -190,8 +196,16 @@ lint's flipped-TU clang runs (`scan_lost_functions`' `-E`, `scan_sign_compare_mi
 rule's reduction of stdout (never the preprocessed text): a warm amd64 run of the two went
 from 317 to 9 CPU-s with byte-identical output (2026-12-13). Entries are
 zstd-compressed (clang diagnostics shrink ~15x). `VIBEOS_LINT_FACTS_CACHE=0` (or `VIBEOS_BINARY_CACHE=0`) bypasses it.
-`vibeos-cli prune --trim` evicts it least recently used first down to 2 GiB, and
-`disk-status --sizes` reports it.
+The daily round after a build (and `vibeos-cli prune --trim`) evicts it least recently used
+first down to 2 GiB on disk, and `disk-status --sizes` reports it.
+
+The source rules that judge each Rust file by itself (`vibeos-lint --list-one-file-rules`)
+keep their findings there too, keyed by the linter and the file's path and content. A new
+rule joins them with `one_rust_file()`; it must read nothing but its file.
+`VIBEOS_LINT_FACTS_VERIFY=1` computes everything anyway and fails on a difference or a rule
+that reads more. The gate does so once a day in each of its two parts of the source lints,
+`source-early` and `source-deferred`, and at once with a new linter: a run leaves a note in
+the store (`.verified-*`) for its linter, tree and set of rules, and vouches for nothing else.
 
 `check-tooling` records successful checks under the Git common directory in
 `vibeos-tooling-receipts`. A receipt covers the current source contents (including
@@ -727,7 +741,7 @@ commands. Python entry points adapt CLI options and reports.
 capture, serial arrival-time reports, read-only HTTP ranges and TFTP transfers.
 HTTP and TFTP run as Windows executables because the Pi cannot reach WSL NAT.
 `tools/bench-infra --windows-path` builds the Windows LLVM target; install its
-pinned standard library with `rustup target add --toolchain 1.92.0
+pinned standard library with `rustup target add --toolchain 1.100.1
 x86_64-pc-windows-gnullvm`. The Linux and Windows caches have separate publication
 locks and source receipts. Native bench tests run through `check-tooling`.
 

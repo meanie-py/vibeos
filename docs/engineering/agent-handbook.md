@@ -46,6 +46,14 @@ progress on *anything*, and then say exactly what you need.
 don't bail at the big number. Kernel hangs and BUGCHECKs are ~1 root cause; keep going until
 found. **Don't invent time or session budgets.**
 
+**A note keeps a run's logs, a pin keeps its disk.** When you cite a run, its logs, screenshots
+and summary stay as long as the note names it. Its disk images go a day after it passed, by
+themselves. If somebody still needs the disk, say so at once:
+`./vibeos-cli pin <run> "who and why" --until YYYY-MM-DD` (its six random characters are enough).
+A failed run that a note names keeps its images, too. That clean-up makes way for gates, install
+smokes, landings and a build hold (`~/vibeos-rust-staging/handoff/BUILD-HOLD`), not for a
+measurement that sets no hold: it cannot see one.
+
 **A fact that survives a compaction has lost its evidence.** Summarization preserves the
 CLAIM and drops the provenance, so a stale line reads as current: an OOM kill nobody logged, a
 WSL death that happened two days ago, a "lane owes a HANG_TIMEOUT investigation" verdict that
@@ -222,9 +230,9 @@ listview.c once crossed the 100K price tier silently and burned ~$1 for nothing.
 Each line is a batch that actually bounced. Run these BEFORE messaging the integrator, never
 while your lane sits in its queue.
 
-- **Build and smoke ONE arch** (user rule, 2026-12-20): the arch the change targets, or i386 when
+- **Build and smoke ONE arch** (user rule, 2026-12-20): the arch the change targets, or amd64 when
   it targets none. Add `./vibeos-cli check` and `./vibeos-cli check-tooling`, then send the request.
-  The integrator's batch gate builds and smokes all three arches, so a lane that does it too pays
+  The integrator's batch gate builds all three arches and boots amd64 and arm64, so a lane that does it too pays
   for the same evidence twice and holds build and boot slots other lanes need. Build several arches
   only when the change is per-arch code (an `arch/` tree, `cfg(target_arch)`, assembly, calling
   conventions, struct layout) or touches the build system. A tooling-only change needs no build
@@ -355,8 +363,8 @@ coordinate thru control-plane, it's cool".
 `tests/qemu/test_smoke.py` is the **single source of truth** for whether the OS works. It boots
 each arch and verifies a graphical desktop: the marker is `[EXPLORER] _tWinMain entered` +
 `shell ready`, proving the whole chain (kernel → SMSS → csrss → win32k → winlogon →
-explorer.exe → desktop render). **All three arches verify that same real marker**, and all three
-are fast: arm64 boots in about 40 seconds. Treat any claim that arm64 only idle-detects, or that
+explorer.exe → desktop render). **Every arch the gate boots (`tools/gate-arches.txt`) verifies that same real
+marker**, and all are fast: arm64 boots in about 40 seconds. Treat any claim that arm64 only idle-detects, or that
 it is inherently slow under TCG, as false.
 
 - **Never weaken a smoke test to make it pass.** If it fails, fix the OS.
@@ -405,8 +413,12 @@ wasted >$100 here.
 - **Never Ctrl-C / kill a `translate` or `submit` mid-call** to "adjust something." Kill it at
   function 35/40 and you re-pay all 35 on retry. Let it finish, *then* re-run.
 - Output streams to `tools/rustconv/.responses/<ts>-<file>/` (gitignored, in-repo, survives
-  kills/reboots). That is the **canonical copy**. Don't delete a `.responses/` dir holding
-  unintegrated work.
+  kills/reboots). That is the **canonical copy**. A bank with
+  unintegrated work stays whole: `translate` uses it as a cache and would pay again. Once
+  `rustconv bank-audit` is clean it may go, after its records are archived in
+  `~/vibeos-rust-staging/responses-records/`: `outcomes.jsonl` and every `result`, `accounting`,
+  `meta` and `manifest` JSON, plus the paths that docs or tools name. `outcomes.jsonl` alone is not
+  enough: in one bank 5,527 of 12,367 attempts were missing from it (2026-12-23).
 - **Never park paid artifacts in `/tmp`** — a reboot wipes them. In-flight translations live in
   `~/vibeos-rust-staging/`.
 - **A branch isn't done while its paid output sits unintegrated in its worktree.** Integrate it,
@@ -432,12 +444,9 @@ wasted >$100 here.
 New code must compile on stable. **Do not add `#![feature(...)]`, and do not add
 `RUSTC_BOOTSTRAP=1` to a CMakeLists** — that env var silently unlocks nightly and is how nightly
 crept back in the same day it was removed. Both are hard-gated by `scan_nightly_surface`
-(`vibeos-cli check`). There is one sanctioned nightly user, the i386 spec stubs (below); the i386
-*kernel-kind* cells that also used it went with the native i386 kernel (`cf86ca76914`,
-2026-12-24). i386 user-mode cells (`KIND win32dll`/`win32exe`,
-ntdll included) link the builtin `i686-pc-windows-gnu` on stable like amd64, but the spec
-stubs of every i386 module (`tools/spec-stubs-core`) still build on nightly. They go once i386 user
-mode may assume SSE2. If you think you need a nightly feature, you almost
+(`vibeos-cli check`). No OS build uses nightly; the last
+user, the i386 spec stubs, moved to the builtin `i686-pc-windows-gnu` triple with SSE2 (cut step 7).
+The same lint refuses a `-sse` target feature, which rustc 1.100 rejects on that triple. If you think you need a nightly feature, you almost
 certainly don't — see the reference doc for the `c_variadic` and `linkage` workarounds.
 
 Two traps that are real bugs we ate (field manual §9.65):
@@ -645,6 +654,10 @@ real incidents.
    absolute path to the *main* repo root writes to the **main** checkout. Resolve
    `$W=<worktree toplevel>` once and prefix every path with it. Verify isolation after the first
    edit: `git -C <worktree> status` shows it, `git -C <mainrepo> status` does not.
+   The same goes for cargo run by hand: leave its output where cargo puts it in your worktree
+   (`tools/<tool>/target`, `sdk/lib/rust/target`). The trim clears those when they are idle. It
+   sees neither a `--target-dir` in the session's scratch folder nor one under another name:
+   60 GiB lay in scratch folders, much of it such output (2026-12-27).
 3. **Provision `build-<arch>` with `./vibeos-cli build --arch <a>`** — it's just a fresh
    configure now. Builds run at the CANONICAL PATH (`/tmp/vibeos`, a per-build bind mount, see
    `tools/canon-run.sh`), so a build dir carries no worktree-specific paths and ccache/sccache

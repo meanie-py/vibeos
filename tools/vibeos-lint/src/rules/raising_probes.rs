@@ -15,6 +15,9 @@ impl Rule for RaisingProbes {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 const RAISING: &[&str] = &[

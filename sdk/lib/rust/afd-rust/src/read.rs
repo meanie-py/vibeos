@@ -348,14 +348,6 @@ pub unsafe extern "system" fn AcceptExReceiveComplete(
 
 #[no_mangle]
 pub unsafe extern "system" fn ReceiveComplete(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: PVOID,
-) -> NTSTATUS {
-    receive_complete_impl(DeviceObject, Irp, Context)
-}
-
-unsafe fn receive_complete_impl(
     _DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     Context: PVOID,
@@ -669,14 +661,6 @@ pub unsafe extern "system" fn AfdConnectedSocketReadData(
 
 #[no_mangle]
 pub unsafe extern "system" fn PacketSocketRecvComplete(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: PVOID,
-) -> NTSTATUS {
-    packet_socket_recv_complete_impl(DeviceObject, Irp, Context)
-}
-
-unsafe fn packet_socket_recv_complete_impl(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     Context: PVOID,

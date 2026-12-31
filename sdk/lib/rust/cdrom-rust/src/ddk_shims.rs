@@ -512,11 +512,11 @@ const STATUS_INTEGER_OVERFLOW_: NTSTATUS = 0xC0000095u32 as NTSTATUS;
     let cur: u64;
     core::arch::asm!("mov {}, cr8", out(reg) cur, options(nomem, nostack, preserves_flags));
     *OldIrql = cur as u8;
-    core::arch::asm!("mov cr8, {}", in(reg) NewIrql as u64, options(nomem, nostack, preserves_flags));
+    core::arch::asm!("mov cr8, {}", in(reg) NewIrql as u64, options(nostack, preserves_flags));
 }
 #[cfg(target_arch = "x86_64")]
 #[no_mangle] pub unsafe extern "system" fn KeLowerIrql(NewIrql: u8) {
-    core::arch::asm!("mov cr8, {}", in(reg) NewIrql as u64, options(nomem, nostack, preserves_flags));
+    core::arch::asm!("mov cr8, {}", in(reg) NewIrql as u64, options(nostack, preserves_flags));
 }
 
 // ============================ more WDF *_INIT macros ============================
