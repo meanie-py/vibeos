@@ -68,7 +68,12 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `npfs_apitest` | named pipe limits | fex, after its repair work |
 | `acpi_apitest` `Bus_PDO_EvalMethod` | ACPI method evaluation | research, last |
 | `cmd_apitest` `fc`; `advpack_apitest`; `fontext_apitest` `GetDisplayNameOf`, `shellext`; `setupapi_apitest` `SetupDiInstallClassExA`; `sfc_apitest` `SfcIsFileProtected`; `shdocvw_apitest` `WinList`; `shlwapi_apitest` `IShellFolderHelpers`, `PathFindOnPath`; `ws2_32_apitest` `open_osfhandle`; `uxtheme_apitest` `GetThemeParseErrorInfo` | one per module (with the Fonts folder names) | rustconv-speedrun |
-| `com_apitest` (six rows), `apphelp_apitest`, `appshim_apitest` | missing COM classes; program compatibility | none (left out for now) |
+| `apphelp_apitest` `layerapi` | a new compatibility layer goes to the end of the list, since Windows 8 it goes first (28 checks); an empty default value in the `Layers` key (5) | CRT |
+| `apphelp_apitest` `db` | `apphelp.dll` says it is version 6.0; with 10.0, `env` runs checks it skips today and `apphelp` expects other results | CRT |
+| `appshim_apitest` `ignoreloadlib` | the shim is in `acgenral.dll` since Windows 8, ours is in `aclayers.dll`; the test stops there | CRT |
+| `appshim_apitest` `ignorefreelib` | probably DLLs with thread-local data staying loaded | conformance (with the TLS unload work) |
+| `com_apitest` `windows_storage` | `MruPidlList` and `MruLongList` can't be created through `IUnknown` (2 checks) | CRT |
+| `com_apitest`, the rest of the six rows | mostly which DLL holds a class, which programs don't notice; missing interfaces, of which `IPropertyStore` on shortcuts matters most (roadmap) | none |
 
 ## Main list (102 left of 134)
 
