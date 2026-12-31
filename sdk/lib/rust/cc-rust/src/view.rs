@@ -1,14 +1,17 @@
-use ntkrnl_sys::token::{with_token, BelowDispatch};
-use ntkrnl_sys::ex::ExRaiseStatus;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
+use ntkrnl_sys::ex::ExRaiseStatus;
+use ntkrnl_sys::ex::*;
+use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
-use ntkrnl_sys::interlocked::*;
-use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ob::*;
-use ntkrnl_sys::ex::*;
+use ntkrnl_sys::rtl::*;
+use ntkrnl_sys::token::{with_token, BelowDispatch, RunToken};
 
+use ntkrnl_sys::ddk::{
+    _WORK_QUEUE_TYPE_CriticalWorkQueue, ExQueueWorkItem, KeClearEvent, WORK_QUEUE_ITEM,
+};
 use ntkrnl_sys::ddk::{
     IoGetTopLevelIrp, KeBugCheck, KeEnterCriticalRegion, KeInitializeEvent, KeLeaveCriticalRegion,
     KeSetEvent, KeWaitForSingleObject, MmCreateSection, MmFlushSegment, MmIsDataSectionResident,
@@ -18,7 +21,6 @@ use ntkrnl_sys::ddk::{
     PCC_FILE_SIZES, PFILE_OBJECT, PIO_STATUS_BLOCK, PKEVENT, PLARGE_INTEGER, PPRIVATE_CACHE_MAP,
     PSECTION_OBJECT_POINTERS,
 };
-use ntkrnl_sys::ddk::{ExQueueWorkItem, KeClearEvent, WORK_QUEUE_ITEM, _WORK_QUEUE_TYPE_CriticalWorkQueue};
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 extern "system" {
@@ -130,9 +132,15 @@ const FSRTL_CACHE_TOP_LEVEL_IRP: usize = 0x2;
 const LockQueueMasterLock: i32 = 0x00000005;
 const SEC_RESERVE: ULONG = 0x4000000;
 
+/// A list head before CcInitView sets it up.
+const NO_LIST: _LIST_ENTRY = _LIST_ENTRY {
+    Flink: core::ptr::null_mut(),
+    Blink: core::ptr::null_mut(),
+};
+
 #[no_mangle]
-pub static mut DirtyVacbListHead: _LIST_ENTRY = unsafe { core::mem::zeroed() };
-static mut VacbLruListHead: _LIST_ENTRY = unsafe { core::mem::zeroed() };
+pub static mut DirtyVacbListHead: _LIST_ENTRY = NO_LIST;
+static mut VacbLruListHead: _LIST_ENTRY = NO_LIST;
 #[no_mangle]
 pub static mut iBcbLookasideList: _NPAGED_LOOKASIDE_LIST = unsafe { core::mem::zeroed() };
 static mut SharedCacheMapLookasideList: _NPAGED_LOOKASIDE_LIST = unsafe { core::mem::zeroed() };
@@ -143,10 +151,10 @@ pub static mut CcDirtyPageThreshold: ULONG = 0;
 #[no_mangle]
 pub static mut CcTotalDirtyPages: ULONG = 0;
 #[no_mangle]
-pub static mut CcDeferredWrites: _LIST_ENTRY = unsafe { core::mem::zeroed() };
+pub static mut CcDeferredWrites: _LIST_ENTRY = NO_LIST;
 #[no_mangle]
-pub static mut CcDeferredWriteSpinLock: KSPIN_LOCK = unsafe { core::mem::zeroed() };
-static mut CcCleanSharedCacheMapList: _LIST_ENTRY = unsafe { core::mem::zeroed() };
+pub static mut CcDeferredWriteSpinLock: KSPIN_LOCK = 0;
+static mut CcCleanSharedCacheMapList: _LIST_ENTRY = NO_LIST;
 
 // The C declares this `extern`; one definition lives in lazywrite.rs (this copy's ScanActive was always 0) (scan_extern_copy).
 use crate::lazywrite::LazyWriter;
@@ -437,8 +445,12 @@ unsafe fn CcRosDeleteFileCache(
 
 /// Cache maps whose last user was a [`release_map`]. Linked by SharedCacheMapLinks, each with one count in
 /// OpenCount. Under the master lock.
-static mut LAST_RELEASED: _LIST_ENTRY = unsafe { core::mem::zeroed() };
-static mut TEARDOWN_ITEM: WORK_QUEUE_ITEM = unsafe { core::mem::zeroed() };
+static mut LAST_RELEASED: _LIST_ENTRY = NO_LIST;
+static mut TEARDOWN_ITEM: WORK_QUEUE_ITEM = WORK_QUEUE_ITEM {
+    List: NO_LIST,
+    WorkerRoutine: None,
+    Parameter: core::ptr::null_mut(),
+};
 static mut TEARDOWN_QUEUED: bool = false;
 /// Set while the worker has nothing to take down.
 static mut TEARDOWN_IDLE: _KEVENT = unsafe { core::mem::zeroed() };
@@ -492,7 +504,9 @@ unsafe extern "system" fn take_down_released(_: PVOID) {
         // Whoever opened the file again meanwhile keeps the map.
         (*map).OpenCount -= 1;
         if (*map).OpenCount == 0 {
-            CcRosDeleteFileCache((*map).FileObject, map, core::ptr::addr_of_mut!(old_irql)); // nolint: irql-balance (it drops the lock before it writes)
+            // It drops the lock before it writes.
+            let irql = core::ptr::addr_of_mut!(old_irql);
+            CcRosDeleteFileCache((*map).FileObject, map, irql); // nolint: irql-balance (see above)
         }
     }
     TEARDOWN_QUEUED = false;
@@ -501,10 +515,8 @@ unsafe extern "system" fn take_down_released(_: PVOID) {
 }
 
 /// Waits until the worker has taken down every map that [`release_map`] left to it. Without file locks.
-pub(crate) unsafe fn wait_for_released_maps() {
-    with_token::<BelowDispatch, _>(|token| {
-        token.wait_event(core::ptr::addr_of_mut!(TEARDOWN_IDLE).cast(), |_| ())
-    });
+pub(crate) unsafe fn wait_for_released_maps(token: RunToken<'_, BelowDispatch>) {
+    token.wait_event(core::ptr::addr_of_mut!(TEARDOWN_IDLE).cast(), |_| ());
 }
 
 #[no_mangle]
@@ -1180,7 +1192,7 @@ pub unsafe extern "system" fn CcFlushCache(
         MmFlushSegment(section_object_pointers, file_offset, length, io_status);
         return;
     }
-    
+
     if !file_offset.is_null() {
         flush_start = (*file_offset).QuadPart;
         flush_end = flush_start + length as i64;
@@ -1352,7 +1364,9 @@ pub unsafe extern "C" fn CcRosInitializeFileCache(
         InitializeListHead(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapVacbListHead));
         InitializeListHead(core::ptr::addr_of_mut!((*shared_cache_map).BcbList));
         // On no list until its section exists; if that fails, the map is taken down as it is.
-        InitializeListHead(core::ptr::addr_of_mut!((*shared_cache_map).SharedCacheMapLinks));
+        InitializeListHead(core::ptr::addr_of_mut!(
+            (*shared_cache_map).SharedCacheMapLinks
+        ));
         KeInitializeGuardedMutex(core::ptr::addr_of_mut!((*shared_cache_map).FlushCacheLock));
 
         (*shared_cache_map).Flags = SHARED_CACHE_MAP_IN_CREATION;
@@ -1400,7 +1414,7 @@ pub unsafe extern "C" fn CcRosInitializeFileCache(
         if waited {
             release_map(shared_cache_map as PVOID);
         }
-        return STATUS_INSUFFICIENT_RESOURCES;
+        return STATUS_INSUFFICIENT_RESOURCES; // nolint: ob-refcount (only the creator took one)
     }
 
     if (*file_object).PrivateCacheMap.is_null() {

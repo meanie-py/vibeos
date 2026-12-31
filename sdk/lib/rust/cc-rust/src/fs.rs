@@ -1,3 +1,4 @@
+use crate::view::{hold_map, release_map};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ddk::{
     LARGE_INTEGER, PVPB, PFILE_OBJECT, PLARGE_INTEGER, PDIRTY_PAGE_ROUTINE,
@@ -11,7 +12,6 @@ use ntkrnl_sys::ex::ExRaiseStatus;
 use ntkrnl_sys::ke::{KeAcquireQueuedSpinLock, KeReleaseQueuedSpinLock, KeAcquireSpinLock, KeReleaseSpinLock};
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
-use crate::view::{hold_map, release_map};
 
 extern "system" {
     static mut DirtyVacbListHead: LIST_ENTRY;
@@ -308,14 +308,12 @@ pub unsafe extern "system" fn CcUninitializeCacheMap(
         if (*shared_cache_map).FileSize.QuadPart > (*TruncateSize).QuadPart {
             (*shared_cache_map).FileSize = *TruncateSize;
         }
-        KeReleaseSpinLock(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _, old_irql);
-        let mut purge_start = first_page_past((*TruncateSize).QuadPart);
-        CcPurgeCacheSection(
-            (*FileObject).SectionObjectPointer,
-            &mut purge_start,
-            0,
-            0u8,
+        KeReleaseSpinLock(
+            core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _,
+            old_irql,
         );
+        let mut purge_start = first_page_past((*TruncateSize).QuadPart);
+        CcPurgeCacheSection((*FileObject).SectionObjectPointer, &mut purge_start, 0, 0u8);
         release_map(held);
     }
 
