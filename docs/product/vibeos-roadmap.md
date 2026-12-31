@@ -3566,14 +3566,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261228-083745-lqbjYi`; pipe.c:3912), on a busy host under TCG. The wait itself succeeds. Not known: whether
   it is only the slow host, or a missed wake-up that the test's next step makes good. **Next:** measure the time
   from the new server to the waiter's return. **Done when:** 40 runs pass, or the delay is shown to be the host's.
-- **arm64: sleeps end up to a tick early (OPEN, found 2026-12-28, owner rustconv-speedrun, review
-  smp-bringup).** ruststd's `time` fails now and then until this is fixed (first boot of
-  `20261227-192906-umwkjx` and `20261228-110752-a50z74`); where it passed, 50 ms took 47 and 48. Relative due
-  times count from the last tick, and at 10 ms per tick 50 ms is exactly five. On amd64 (15.6 ms) the rounding
-  hides most of it. Windows 11 counts from the exact time (payload `timerlen` passes there). **Next:** branch
-  `timer-due-time` (ke/exact_time.rs), which also counts periodic timers from their last due time. **Done
-  when:** `ruststd` and all of `timerlen` but the threadpool timer (next entry) pass on both architectures and boot
-  times haven't grown.
+- **Sleeps and timers ended up to a tick early, and periodic timers ran slow (FIXED 2026-12-31, rustconv-speedrun,
+  review smp-bringup).** Relative due times counted from the last tick, and a periodic timer from the tick that ended
+  it. Now both count from the exact time (`ke/exact_time.rs`), as on Windows 11. `timerlen` on amd64 (WHPX): 16 and 15
+  failed rows before (`20261231-080038-3u4sLn`, `20261231-080650-FF19o2`), after it only the threadpool timer's two
+  (next entry; `20261231-103357-DMcEiF`, `20261231-104012-cix7ml`); a 20 ms period went from 31.3 ms to 20.2-21.3.
+  arm64: no wait but the threadpool timer's fails any more (`20261231-083809-L5RukU`). Boot times are the same. Not measured: whether
+  the four processors of a Pi show the same counter (rpi-bringup, at the next boot of a board).
+- **arm64: the clock runs slow while its ticks are late (OPEN, found 2026-12-31, owner rustconv-speedrun).** On a
+  Windows host that delivered the 10 ms tick only about every 15.6 ms, a 10 ms period lasted 15.6 ms and a 50 ms one 78, with and
+  without the timer fix (`20261231-070344-YwHSml`, `20261231-083809-L5RukU`), and a 50 ms sleep at least 87. With
+  prompt ticks they are exact (`20261231-035714-AH2GfS`). The likely cause: `next_deadline` (hal-rust arm64/clock.rs) skips whole periods that
+  passed, and the interrupt time still moves by one tick. **Next:** let a late tick add the periods that it
+  skipped, up to a limit for a paused machine; smp-bringup reviews. **Done when:** `timerlen`'s periodic rows pass on arm64 with late ticks.
 - **The exact system time only moves with the clock tick, and threadpool timers fire early by it (OPEN, found
   2026-12-31, owner rustconv-speedrun).** `GetSystemTimePreciseAsFileTime` is forwarded to
   `GetSystemTimeAsFileTime`, so it lags by up to a tick (Windows: under 1 µs, by its documentation). ntdll's
