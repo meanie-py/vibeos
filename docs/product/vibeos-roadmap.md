@@ -927,13 +927,15 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
 - **10e.** **Owner:** none. **Plan:** this entry. **Next:** fetch one file over UEFI HTTP in freeldr and
   check its hash (no code yet). **Done when:** freeldr boots a board from the network and refuses a
   payload with a wrong hash.
-- **10g.** **Owner:** none. Comes after the work replacing outside C libraries. **Plan:**
+- **10g.** **Owner:** rustconv-speedrun for the first step, none for the later ones. The first step doesn't wait for the work replacing
+  outside C libraries (the user, 2026-12-31). **Plan:**
   [`rdp-server-design.md`](../engineering/rdp-server-design.md). Rust `std` and tokio work in the guest
   (payloads `ruststd` and `tokioecho`; tokioecho amd64 `20261228-054258-zvH7Sh`).
   A test server around `ironrdp-server` 0.15 works on Linux with TLS and NLA, and builds for the guest (2026-12-31).
   **Next:** the payload `rdpsrv`, which only shows a picture; then input with `mstsc`, then the SAS work, then the service. Accepted connections
   need more than 2 KB of buffer before it is used over Wi-Fi or from outside (registry, "Connections that programs in vibeos accept").
-  Two questions for the user are open in the plan: the cryptography for TLS, and logging on without NLA at home.
+  At first users log on at winlogon's own screen over TLS; NLA comes later (the user, 2026-12-31). Until then the service is off by default and for the
+  home network only. Open in the plan: the cryptography for TLS.
   **Done when:** `mstsc` shows and drives the console of
   a headless board.
 - **10h.** **Owner:** none. **Plan:** [`sysfb-pnp-design.md`](../engineering/sysfb-pnp-design.md). **Next:**
@@ -4993,12 +4995,42 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   thread-local template from unmapped memory. About two thirds of the DLLs in an amd64 build have
   thread-local data, so most of our DLLs never leave, and mistakes in unloading (a thread or callback
   still running in the DLL) have stayed hidden; they are expected to show with the fix.
-  `msvcrt_apitest` `static_construct` fails 2 of 28 checks because of it (Windows passes all 28).
+  `msvcrt_apitest` `static_construct` fails 2 of 28 checks because of it (Windows passes all 28). Probably also `appshim_apitest`
+  `ignorefreelib`, 3 checks: `msi.dll` and `esent.dll` have thread-local data and stay, `avifil32.dll` has none and goes.
   **Owner:** conformance. **Plan:** this entry. **Next:** build and boot branch `tls-dll-unload`, whose
   `tlsprobe` checks that the DLL is gone after the last FreeLibrary, starts a thread and waits for it,
   loads the DLL again and checks for fresh values, then runs 200 load/unload rounds. **Done when:**
   `static_construct` passes, `tlsprobe` gives Windows' answers for unload and reload, the full sweep
   shows no new crash or hang against the eight sweeps of 531's code, and Chrome and the hostapps payload run through.
+
+- **A registry key's full path comes back in capitals. OPEN** (2026-12-31). `NtQueryKey` with `KeyNameInformation` gives
+  `\REGISTRY\MACHINE\SYSTEM\CONTROLSET001\SERVICES\...`; Windows keeps the spelling the key was created with. Programs see it, and so
+  does every driver in the path its `DriverEntry` gets (kmtest `IoDeviceObject`, `IoDeviceObject_drv.c:188`, which Windows 11 passes).
+  `CmpQueryNameInformation` (`config-rust/src/cmapi.rs`) copies the names from the cache, which holds them in capitals; the C does the same.
+  `CmpConstructName` in the same crate takes them from the keys.
+  **Owner:** research. **Plan:** this entry. **Next:** build the answer with `CmpConstructName`, and add a check that compares the case to
+  `ntdll_apitest` `NtQueryKey`. **Done when:** that check passes here and on Windows 11, and `IoDeviceObject_drv.c:188` passes.
+
+- **Shortcuts (`CLSID_ShellLink`) have no `IPropertyStore`. OPEN** (2026-12-31, read in the code; `com_apitest` `windows_storage` reports
+  it too). Installers use it to put a taskbar ID (AppUserModelID) on a shortcut; ours answers `E_NOINTERFACE`. ReactOS doesn't have it either.
+  **Owner:** none. **Plan:** this entry. **Next:** implement it in `shell32-rust/src/shell_link.rs` and keep the properties in the
+  `.lnk` file. **Done when:** a program sets the ID, saves the shortcut, loads it again and reads the same ID, and Windows 11 reads it from the file too.
+
+- **Windows parts that Chrome asks for and VibeOS lacks. OPEN** (2026-12-31, from the "class not registered" lines of a Chrome run,
+  `20261228-104536-e0nMBg`). Chrome goes on without them:
+  - sound devices (`MMDeviceEnumerator`): `dll/win32/mmdevapi` is in the tree but not built; part of the Vista audio stack
+    ([`modern-windows-compat-roadmap.md`](../engineering/modern-windows-compat-roadmap.md), "HD Audio");
+  - the network state (`NetworkListManager`, `netprofm.dll`): not in the tree;
+  - jump lists (`CLSID_DestinationList`): not implemented;
+  - `directmanipulation.dll` and `twinapi.dll`: not in the tree.
+
+  **Owner:** none. **Plan:** this entry. **Next:** `NetworkListManager`, which other programs can use to ask whether there is a connection.
+  **Done when:** each part is built, or a line here says why not.
+
+- **The Windows 11 column for kmtest is from 2026-10-12 and lacks 33 tests that run here** (2026-12-31), among them the cache manager's.
+  So it isn't known whether the 27 checks that `CcMapData`, `CcPinRead`, `CcCopyRead` and `CcCopyWrite` fail here fail on Windows 11 too.
+  **Owner:** conformance. **Plan:** this entry. **Next:** a new `vibeos-cli winref kmtest` run at the next opportunity.
+  **Done when:** `tools/conformance-baseline/win11-amd64/kmtest.txt` has every test of our own baseline.
 
 - **A thread killed with TerminateThread can still lose its TEB while a DLL with thread-local data
   loads. OPEN, rare** (2026-12-26, from reading). ntdll gives every thread of the process a block
