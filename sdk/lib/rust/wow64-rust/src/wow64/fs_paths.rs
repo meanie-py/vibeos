@@ -1,7 +1,7 @@
 //! Replaces the path of a 32-bit program's file call by the one `fs_redirect` finds for it.
 
 use core::ptr::{addr_of_mut, copy_nonoverlapping, null_mut};
-use core::slice::from_raw_parts;
+use core::slice::{from_raw_parts, from_raw_parts_mut};
 use core::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
 use super::fs_redirect::{below, target, BACKSLASH};
@@ -16,13 +16,13 @@ use ntdll_sys::seh::page_fault_try;
 const DOS_PREFIX: [u16; 4] = [BACKSLASH, b'?' as u16, b'?' as u16, BACKSLASH];
 
 /// Characters on the process heap.
-struct Text {
+pub(super) struct Text {
     at: *mut u16,
     len: usize,
 }
 
 impl Text {
-    fn new(len: usize) -> Option<Self> {
+    pub(super) fn new(len: usize) -> Option<Self> {
         // SAFETY: a plain allocation, zeroed.
         let at = unsafe { Wow64pIoctlAlloc((len * 2) as SIZE_T) } as *mut u16;
         (!at.is_null()).then_some(Self { at, len })
@@ -33,12 +33,16 @@ impl Text {
         unsafe { from_raw_parts(self.at, self.len) }
     }
 
+    pub(super) fn chars_mut(&mut self) -> &mut [u16] {
+        // SAFETY: as for `chars`.
+        unsafe { from_raw_parts_mut(self.at, self.len) }
+    }
+
     fn collect(chars: impl Iterator<Item = u16> + Clone) -> Option<Self> {
         let len = chars.clone().count();
-        let text = Self::new(len)?;
-        for (i, c) in chars.take(len).enumerate() {
-            // SAFETY: `i` is below `len`.
-            unsafe { *text.at.add(i) = c };
+        let mut text = Self::new(len)?;
+        for (to, c) in text.chars_mut().iter_mut().zip(chars) {
+            *to = c;
         }
         Some(text)
     }

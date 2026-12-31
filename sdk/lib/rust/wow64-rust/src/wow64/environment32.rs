@@ -2,9 +2,13 @@
 //! Measured on Windows 11 (tools/payloads/env32): `ProgramFiles` and `CommonProgramFiles` take the
 //! parent's `(x86)` values, `PROCESSOR_ARCHITECTURE` is x86 and the parent's value moves to
 //! `PROCESSOR_ARCHITEW6432`. A variable whose source is missing keeps its value.
+//! A 64-bit process that a 32-bit one starts gets the 64-bit values back in the same way.
 
-/// Each variable that changes, in the block's order, and where its value comes from.
-const CHANGES: [(&[u8], From); 4] = [
+type Changes = [(&'static [u8], From); 4];
+
+/// What changes for a 32-bit process: each variable, in the block's order, and where its value
+/// comes from.
+const TO_32: Changes = [
     (
         b"CommonProgramFiles",
         From::Variable(b"CommonProgramFiles(x86)"),
@@ -17,10 +21,23 @@ const CHANGES: [(&[u8], From); 4] = [
     (b"ProgramFiles", From::Variable(b"ProgramFiles(x86)")),
 ];
 
+/// And for the 64-bit child of a 32-bit process.
+const TO_64: Changes = [
+    (b"CommonProgramFiles", From::Variable(b"CommonProgramW6432")),
+    (
+        b"PROCESSOR_ARCHITECTURE",
+        From::Variable(b"PROCESSOR_ARCHITEW6432"),
+    ),
+    (b"PROCESSOR_ARCHITEW6432", From::Nothing),
+    (b"ProgramFiles", From::Variable(b"ProgramW6432")),
+];
+
 #[derive(Clone, Copy)]
 enum From {
     Variable(&'static [u8]),
     Text(&'static [u8]),
+    /// The variable goes.
+    Nothing,
 }
 
 const EQUALS: u16 = b'=' as u16;
@@ -59,7 +76,7 @@ fn value<'a>(block: &'a [u16], name: &[u8]) -> Option<&'a [u16]> {
         .map(|(_, v)| v)
 }
 
-/// The most WCHARs that `convert` writes for a block of `len`.
+/// The most WCHARs that a conversion writes for a block of `len`.
 pub(crate) const fn room(len: usize) -> usize {
     // The two folders and the processor can each be written a second time, with a name.
     2 * len + 80
@@ -78,11 +95,15 @@ impl Writer<'_> {
         }
     }
     fn change(&mut self, block: &[u16], name: impl Iterator<Item = u16>, from: From) {
+        if let From::Nothing = from {
+            return;
+        }
         self.put(name);
         self.put([EQUALS].into_iter());
         match from {
             From::Variable(source) => self.put(value(block, source).unwrap_or(&[]).iter().copied()),
             From::Text(text) => self.put(text.iter().map(|c| *c as u16)),
+            From::Nothing => {}
         }
         self.put([0].into_iter());
     }
@@ -92,22 +113,32 @@ impl Writer<'_> {
 /// included. `dst` must hold `room(src.len())`, or nothing is written. The block of a 32-bit
 /// parent is already in this form and is copied as it is.
 pub(crate) fn convert(src: &[u16], dst: &mut [u16]) -> usize {
+    let from_32bit = value(src, b"PROCESSOR_ARCHITECTURE")
+        .is_some_and(|p| order(p, b"x86").is_eq())
+        && value(src, b"PROCESSOR_ARCHITEW6432").is_some();
+    write(src, dst, &TO_32, !from_32bit)
+}
+
+/// The same for a 64-bit process, from the block of its 32-bit parent.
+pub(crate) fn convert_back(src: &[u16], dst: &mut [u16]) -> usize {
+    write(src, dst, &TO_64, true)
+}
+
+fn write(src: &[u16], dst: &mut [u16], changes: &Changes, any: bool) -> usize {
     if dst.len() < room(src.len()) {
         return 0;
     }
-    let processor = value(src, b"PROCESSOR_ARCHITECTURE");
-    let from_32bit = processor.is_some_and(|p| order(p, b"x86").is_eq())
-        && value(src, b"PROCESSOR_ARCHITEW6432").is_some();
     let applies = |from: From| match from {
-        _ if from_32bit => false,
+        _ if !any => false,
         From::Variable(source) => value(src, source).is_some(),
-        From::Text(_) => processor.is_some(),
+        From::Text(_) => value(src, b"PROCESSOR_ARCHITECTURE").is_some(),
+        From::Nothing => true,
     };
     let mut out = Writer { dst, at: 0 };
-    let mut written = [false; CHANGES.len()];
+    let mut written = [false; 4];
     for entry in entries(src) {
         let (name, _) = split(entry);
-        for (i, (new, from)) in CHANGES.iter().enumerate() {
+        for (i, (new, from)) in changes.iter().enumerate() {
             // A new variable goes before the first name that sorts after it.
             if !written[i]
                 && name[0] != EQUALS
@@ -119,10 +150,11 @@ pub(crate) fn convert(src: &[u16], dst: &mut [u16]) -> usize {
                 written[i] = true;
             }
         }
-        match CHANGES.iter().position(|(new, _)| order(name, new).is_eq()) {
+        match changes.iter().position(|(new, _)| order(name, new).is_eq()) {
+            Some(i) if matches!(changes[i].1, From::Nothing) && any => {}
             // Only the first of a name that is there twice: that one is read, and `room` counts one.
-            Some(i) if !written[i] && applies(CHANGES[i].1) => {
-                out.change(src, name.iter().copied(), CHANGES[i].1);
+            Some(i) if !written[i] && applies(changes[i].1) => {
+                out.change(src, name.iter().copied(), changes[i].1);
                 written[i] = true;
             }
             _ => {
@@ -131,7 +163,7 @@ pub(crate) fn convert(src: &[u16], dst: &mut [u16]) -> usize {
             }
         }
     }
-    for (i, (new, from)) in CHANGES.iter().enumerate() {
+    for (i, (new, from)) in changes.iter().enumerate() {
         if !written[i] && value(src, new).is_none() && applies(*from) {
             out.change(src, new.iter().map(|c| *c as u16), *from);
         }
@@ -227,6 +259,46 @@ mod tests {
         assert!(conv(&[]).is_empty());
     }
     #[test]
+    fn a_64_bit_child_gets_the_64_bit_values_back() {
+        let back = |entries: &[&str]| {
+            let src = block(entries);
+            let mut dst = vec![0xAAAA; room(src.len())];
+            let n = convert_back(&src, &mut dst);
+            let out: Vec<String> = super::entries(&dst[..n])
+                .map(String::from_utf16_lossy)
+                .collect();
+            assert_eq!(
+                dst[..n],
+                block(&out.iter().map(String::as_str).collect::<Vec<_>>())
+            );
+            out
+        };
+        // The lines "64 from that 32" of tools/payloads/env32/windows11.txt.
+        let got = back(&[
+            r"CommonProgramFiles=C:\Program Files\Common Files",
+            r"CommonProgramW6432=C:\Program Files\Common Files",
+            "PROCESSOR_ARCHITECTURE=x86",
+            "PROCESSOR_ARCHITEW6432=odd",
+            r"ProgramFiles=Q:\changed86",
+            r"ProgramFiles(x86)=Q:\changed86",
+            r"ProgramW6432=C:\Program Files",
+        ]);
+        assert_eq!(
+            got,
+            [
+                r"CommonProgramFiles=C:\Program Files\Common Files",
+                r"CommonProgramW6432=C:\Program Files\Common Files",
+                "PROCESSOR_ARCHITECTURE=odd",
+                r"ProgramFiles=C:\Program Files",
+                r"ProgramFiles(x86)=Q:\changed86",
+                r"ProgramW6432=C:\Program Files",
+            ]
+        );
+        let own = ["SystemRoot=C:\\Windows", "XSTART=own"];
+        assert_eq!(back(&own), own);
+        assert!(back(&[]).is_empty());
+    }
+    #[test]
     fn a_32_bit_parents_block_stays() {
         let b = [
             "PROCESSOR_ARCHITECTURE=x86",
@@ -262,16 +334,19 @@ mod tests {
     }
     #[test]
     fn the_largest_growth_fits() {
-        let long = "x".repeat(5000);
+        // Miri took 9 to 14 minutes for the large block. In the small one a text or an entry too
+        // many still takes far more than the 80 WCHARs `room` has to spare.
+        let (length, times) = if cfg!(miri) { (200, 10) } else { (5000, 50) };
+        let long = "x".repeat(length);
         let (p, c) = (
             std::format!("ProgramFiles(x86)={long}"),
             std::format!("CommonProgramFiles(x86)={long}"),
         );
         let twice: Vec<&str> = [p.as_str()]
             .into_iter()
-            .chain(["ProgramFiles="; 50])
+            .chain(["ProgramFiles="].repeat(times))
             .collect();
-        assert_eq!(conv(&twice).iter().filter(|e| e.len() > 5000).count(), 2);
+        assert_eq!(conv(&twice).iter().filter(|e| e.len() > length).count(), 2);
         for b in [
             &[p.as_str()][..],
             &[c.as_str(), p.as_str()],

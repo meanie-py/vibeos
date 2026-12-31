@@ -12,6 +12,28 @@ pub struct Options<'a> {
     pub only: &'a [String],
     pub ignore_quarantine: bool,
 }
+/// The first of `tests` that is not a name inside the test program `exe`. A program lists its
+/// tests by name, so a name it does not hold is a test it cannot run, and the run would report
+/// nothing about it.
+fn unknown_test<'t>(exe: &[u8], tests: &'t [String]) -> Option<&'t String> {
+    tests.iter().find(|t| {
+        let name = [t.as_bytes(), b"\0"].concat();
+        !exe.windows(name.len()).any(|w| w == name)
+    })
+}
+fn find_exe(dir: &Path, name: &str) -> Result<Option<std::path::PathBuf>, String> {
+    for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+            if let Some(p) = find_exe(&entry.path(), name)? {
+                return Ok(Some(p));
+            }
+        } else if entry.file_name() == name {
+            return Ok(Some(entry.path()));
+        }
+    }
+    Ok(None)
+}
 /// Sorted unique binary names; also serves callers that need unquarantined discovery.
 pub fn discover(build_dir: &Path) -> Result<Vec<String>, String> {
     let root = build_dir.join("modules/rostests/apitests");
@@ -70,6 +92,17 @@ pub fn generate(o: &Options<'_>) -> Result<Generated, String> {
                 missing.len(),
                 missing.join(", ")
             ));
+        }
+        for (suite, tests) in &subs {
+            let path = find_exe(&o.build_dir.join("modules/rostests/apitests"), suite)?
+                .ok_or_else(|| format!("gen_suites: {suite} is gone"))?;
+            let exe = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            if let Some(t) = unknown_test(&exe, tests) {
+                return Err(format!(
+                    "gen_suites: {suite} has no test {t} on {}.\n  fix: check the spelling, or add it to the program's test list for this arch",
+                    o.arch
+                ));
+            }
         }
     }
     let found: Vec<_> = all
@@ -196,4 +229,24 @@ pub fn generate(o: &Options<'_>) -> Result<Generated, String> {
         warnings,
         status,
     })
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_test_the_program_does_not_hold_is_refused() {
+        let exe = b"MZ..RtlLocale\0RtlValidateHeap\0Wnf\0";
+        let t = |names: &[&str]| -> Vec<String> { names.iter().map(|n| n.to_string()).collect() };
+        assert_eq!(
+            super::unknown_test(exe, &t(&["Wnf", "RtlValidateHeap"])),
+            None
+        );
+        assert_eq!(
+            super::unknown_test(exe, &t(&["Wnf", "RtlValidate"])),
+            Some(&"RtlValidate".to_string())
+        );
+        assert_eq!(
+            super::unknown_test(exe, &t(&["Nothing"])),
+            Some(&"Nothing".to_string())
+        );
+    }
 }
