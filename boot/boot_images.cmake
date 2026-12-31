@@ -146,8 +146,11 @@ endfunction()
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/bootcd.cmake.lst "")
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/bootcd.cmake.lst "${CMAKE_CURRENT_BINARY_DIR}/empty\n")
 
-# Same debug-strip pass as livecd below (reactos.cab contents are NOT stripped
-# — cabman compresses from the .dff list; only direct NO_CAB grafts are).
+# What a CD holds: 80 minutes, 360000 sectors of 2048 bytes.
+set(_cd_bytes 737280000)
+
+# Same debug-strip pass as livecd below; reactos.cab's files get it before they are packed
+# (sdk/cmake/CMakeMacros.cmake).
 add_custom_target(bootcd
     COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra strip-cd-media
         --lst ${CMAKE_CURRENT_BINARY_DIR}/bootcd.$<CONFIG>.lst
@@ -160,6 +163,7 @@ add_custom_target(bootcd
         -sort ${CMAKE_CURRENT_BINARY_DIR}/bootfiles.sort
         -no-cache-inodes -graft-points -path-list ${CMAKE_CURRENT_BINARY_DIR}/bootcd.stripped.lst
     ${ISO_HYBRID_bootcd}
+    COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra media-limit ${REACTOS_BINARY_DIR}/bootcd.iso ${_cd_bytes}
     DEPENDS native-mkisofs ${ISO_HYBRID_DEPENDS}
     VERBATIM)
 
@@ -180,6 +184,7 @@ add_custom_target(bootcdregtest
         -sort ${CMAKE_CURRENT_BINARY_DIR}/bootfiles.sort
         -no-cache-inodes -graft-points -path-list ${CMAKE_CURRENT_BINARY_DIR}/bootcdregtest.stripped.lst
     ${ISO_HYBRID_bootcdregtest}
+    COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra media-limit ${REACTOS_BINARY_DIR}/bootcdregtest.iso ${_cd_bytes}
     DEPENDS native-mkisofs ${ISO_HYBRID_DEPENDS}
     VERBATIM)
 
@@ -190,6 +195,11 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/livecd.cmake.lst "${CMAKE_CURRENT_BINARY_
 
 # Create TEMP dir
 file(APPEND ${CMAKE_CURRENT_BINARY_DIR}/livecd.cmake.lst "reactos/TEMP=${CMAKE_CURRENT_BINARY_DIR}/empty\n")
+
+# Create the program directories, which syssetup can't on a read-only medium
+foreach(_program_files "Program Files" "Program Files (x86)")
+    file(APPEND ${CMAKE_CURRENT_BINARY_DIR}/livecd.cmake.lst "${_program_files}/Common Files=${CMAKE_CURRENT_BINARY_DIR}/empty\n")
+endforeach()
 
 # Create user profile directories
 file(APPEND ${CMAKE_CURRENT_BINARY_DIR}/livecd.cmake.lst "ProgramData/Microsoft/Windows/Start Menu/Programs/Startup=${CMAKE_CURRENT_BINARY_DIR}/empty\n")
@@ -229,6 +239,11 @@ endif()
 # target is created while sdk/include configures, before boot; later additions still count.
 if(TARGET guid_c_references)
     add_dependencies(livecd guid_c_references)
+endif()
+# Likewise the hard disk boot sectors: tests/qemu/test_loader_fat.py puts them on its disks.
+# Defined later (boot/freeldr); CMake resolves the names when it generates.
+if(ARCH STREQUAL "amd64")
+    add_dependencies(livecd dosmbr fat fat32)
 endif()
 
 

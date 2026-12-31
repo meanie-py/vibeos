@@ -151,55 +151,63 @@ pub unsafe extern "system" fn PspInitializeProcessSecurity(
     Status
 }
 
+/// Run `write` on `Thread`'s TEB, in the address space of `Thread`'s process. Not run for a thread
+/// without a TEB or one that is already ending. The TEB is user memory: `write` uses guarded stores.
+pub(crate) unsafe fn with_teb(Thread: PETHREAD, CurrentThread: PETHREAD, write: impl FnOnce(PTEB)) {
+    let mut ApcState: KAPC_STATE = core::mem::zeroed();
+    let Process = (*(Thread as *mut _ETHREAD)).ThreadsProcess as PEPROCESS;
+    let ProcessPcb = core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).Pcb) as PKPROCESS;
+    let Rundown = core::ptr::addr_of_mut!((*(Thread as *mut _ETHREAD)).RundownProtect);
+
+    if (*(Thread as *mut _ETHREAD)).Tcb.Teb.is_null() {
+        return;
+    }
+
+    // Another thread's TEB stays only while its rundown is held.
+    let Other = Thread != CurrentThread;
+    if Other && ExAcquireRundownProtection(Rundown) == 0 {
+        return;
+    }
+
+    // The TEB belongs to Thread's process, so the address space that the caller is in now decides
+    // (the C asks Thread's).
+    let Attached = (*(CurrentThread as *mut _ETHREAD)).Tcb.__bindgen_anon_1.ApcState.Process
+        != ProcessPcb;
+    if Attached {
+        KeStackAttachProcess(ProcessPcb, &mut ApcState);
+    }
+
+    let Teb: PTEB = (*(Thread as *mut _ETHREAD)).Tcb.Teb;
+    if !Teb.is_null() {
+        write(Teb);
+    }
+
+    if Attached {
+        KeUnstackDetachProcess(&mut ApcState);
+    }
+    if Other {
+        ExReleaseRundownProtection(Rundown);
+    }
+}
+
 unsafe fn PspWriteTebImpersonationInfo(
     Thread: PETHREAD,
     CurrentThread: PETHREAD,
 ) -> NTSTATUS {
-    let Process: PEPROCESS;
-    let Teb: PTEB;
-    let mut Attached = 0u8;
-    let IsImpersonating: BOOLEAN;
-    let mut ApcState: KAPC_STATE = core::mem::zeroed();
-
-    Process = (*(Thread as *mut _ETHREAD)).ThreadsProcess as PEPROCESS;
-    Teb = (*(Thread as *mut _ETHREAD)).Tcb.Teb;
-    if !Teb.is_null() {
-        if (*(Thread as *mut _ETHREAD)).Tcb.__bindgen_anon_1.ApcState.Process
-            != core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).Pcb) as PKPROCESS
-        {
-            KeStackAttachProcess(
-                core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).Pcb) as PKPROCESS,
-                &mut ApcState,
-            );
-            Attached = 1u8;
-        }
-
-        if Thread == CurrentThread
-            || ExAcquireRundownProtection(core::ptr::addr_of_mut!(
-                (*(Thread as *mut _ETHREAD)).RundownProtect
-            )) != 0
-        {
-            IsImpersonating = (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() as BOOLEAN;
-            if IsImpersonating != 0 {
-                (*Teb).ImpersonationLocale = -1i32 as u32;
-                (*Teb).IsImpersonating = 1;
-            } else {
-                (*Teb).ImpersonationLocale = 0;
-                (*Teb).IsImpersonating = 0;
-            }
-        }
-
-        if Thread != CurrentThread {
-            ExReleaseRundownProtection(core::ptr::addr_of_mut!(
-                (*(Thread as *mut _ETHREAD)).RundownProtect
-            ));
-        }
-
-        if Attached != 0 {
-            KeUnstackDetachProcess(&mut ApcState);
-        }
-    }
-
+    with_teb(Thread, CurrentThread, |Teb| {
+        let IsImpersonating =
+            (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0;
+        // These two fields only inform user mode, so a TEB that can't be written changes
+        // nothing for the caller.
+        let _ = ntkrnl_sys::probe::write_back(
+            core::ptr::addr_of_mut!((*Teb).ImpersonationLocale),
+            if IsImpersonating { u32::MAX } else { 0 },
+        );
+        let _ = ntkrnl_sys::probe::write_back(
+            core::ptr::addr_of_mut!((*Teb).IsImpersonating),
+            IsImpersonating as _,
+        );
+    });
     STATUS_SUCCESS
 }
 

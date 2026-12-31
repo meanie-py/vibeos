@@ -6,15 +6,13 @@ use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::CONTAINING_RECORD;
 
 use ntkrnl_sys::ddk::{
-    _DEVICE_OBJECT, _DRIVER_OBJECT, _EPROCESS, _FILE_OBJECT, _IRP,
-    _FAST_IO_DISPATCH, _UNICODE_STRING,
-    ACCESS_MASK, ExGetPreviousMode, FAST_IO_DISPATCH,
-    HANDLE, IoCreateDevice, IoCreateSymbolicLink, IoDeleteDevice, IoDeleteSymbolicLink,
-    IoGetCurrentIrpStackLocation, IoMarkIrpPending, IoRegisterShutdownNotification,
-    IoReleaseCancelSpinLock, IoSetCancelRoutine, IoWMIRegistrationControl,
-    KPROCESSOR_MODE, _OBJECT_ATTRIBUTES, PDEVICE_OBJECT, PDRIVER_OBJECT,
-    PFILE_OBJECT, PIO_STACK_LOCATION, PIO_STATUS_BLOCK, PIRP,
-    POBJECT_ATTRIBUTES, PUNICODE_STRING,
+    ExGetPreviousMode, IoAcquireCancelSpinLock, IoCreateDevice, IoCreateSymbolicLink,
+    IoDeleteDevice, IoDeleteSymbolicLink, IoGetCurrentIrpStackLocation, IoMarkIrpPending,
+    IoRegisterShutdownNotification, IoReleaseCancelSpinLock, IoSetCancelRoutine,
+    IoWMIRegistrationControl, ACCESS_MASK, FAST_IO_DISPATCH, HANDLE, KPROCESSOR_MODE,
+    PDEVICE_OBJECT, PDRIVER_OBJECT, PFILE_OBJECT, PIO_STACK_LOCATION, PIO_STATUS_BLOCK, PIRP,
+    POBJECT_ATTRIBUTES, PUNICODE_STRING, _DEVICE_OBJECT, _DRIVER_OBJECT, _EPROCESS,
+    _FAST_IO_DISPATCH, _FILE_OBJECT, _IRP, _OBJECT_ATTRIBUTES, _UNICODE_STRING,
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
@@ -377,12 +375,20 @@ pub unsafe extern "system" fn WmipReceiveNotifications(
 
     WmipInitializeIrpContext(irp_context(Irp));
 
-    // Marked before the cancel routine is set, and not touched after it unless we get the routine
-    // back: from then on a cancel may complete the request at any time. A request that is marked
-    // has to be answered with STATUS_PENDING, so one that is already cancelled is completed here.
+    // The cancel routine is set and Cancel is read under the cancel spin lock, which IoCancelIrp
+    // holds while it sets Cancel and takes the routine: either it finds the routine here, or this
+    // finds Cancel set. Once the lock is released with the routine set, the request may complete
+    // at any time and is not touched again. It is marked pending before that, and a marked request
+    // is answered with STATUS_PENDING, so one that is already cancelled is completed here.
     IoMarkIrpPending(Irp);
-    IoSetCancelRoutine(Irp, Some(WmipNotificationIrpCancel));
-    if (*Irp).Cancel != 0 && IoSetCancelRoutine(Irp, None).is_some() {
+    let mut irql = 0;
+    IoAcquireCancelSpinLock(&mut irql);
+    let cancelled = (*Irp).Cancel != 0;
+    if !cancelled {
+        IoSetCancelRoutine(Irp, Some(WmipNotificationIrpCancel));
+    }
+    IoReleaseCancelSpinLock(irql);
+    if cancelled {
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
         (*Irp).IoStatus.Information = 0;
         IoCompleteRequest(Irp, IO_NO_INCREMENT);

@@ -4,22 +4,28 @@
  *                     password, has the next boot log the user on, starts itself then, reboots
  *   userlogon user    on the user's desktop: icons, taskbar and Start menu, what the user is and may do,
  *                     printers, network settings, and a program started as the administrator, by API and by runas.exe
- *   userlogon admin   started by "user": says who it runs as, by its exit code
+ *   userlogon admin   started by "user": changes routes; says who it runs as, and that this went well, by
+ *                     its exit code
  */
+#define COBJMACROS
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <winternl.h>
 #include <commctrl.h>
+#include <dbt.h>
 #include <iphlpapi.h>
 #include <lm.h>
+#include <msctf.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <userenv.h>
+#include <wincrypt.h>
 #include <winspool.h>
+#include "svcctl8.h"
 
 ULONG __cdecl DbgPrint(const char *, ...);
 
@@ -83,7 +89,6 @@ static void folders(void)
 static void configuration(BOOL may)
 {
     BYTE request[64] = { 0 }; /* TCP_REQUEST_SET_INFORMATION_EX */
-    MIB_IPFORWARDROW route = { 0 };
     OBJECT_ATTRIBUTES attributes;
     UNICODE_STRING name;
     IO_STATUS_BLOCK io;
@@ -109,9 +114,6 @@ static void configuration(BOOL may)
         check("a change through that handle, status", status, 0xc0000022);
         CloseHandle(device);
     }
-    /* An administrator's fails too, for another reason (roadmap, "Setting a route"). */
-    if (!may)
-        check("setting a route, error", CreateIpForwardEntry(&route), refused);
 }
 
 /* What Winsock and the list of adapters say; also run by the administrator, to compare. */
@@ -137,6 +139,85 @@ static void network(void)
     check("the list of network adapters, error", error, 0);
     for (; !error && adapter; adapter = adapter->Next)
         say("adapter %s \"%s\" address %s dhcp %u", adapter->AdapterName, adapter->Description, adapter->IpAddressList.IpAddress.String, adapter->DhcpEnabled);
+}
+
+/* How many routes to this network by this gateway the table has; the first one is copied to `copy`. */
+static int listed(const MIB_IPFORWARDROW *want, BOOL any_gateway, MIB_IPFORWARDROW *copy)
+{
+    static BYTE buffer[16384];
+    MIB_IPFORWARDTABLE *table = (void *)buffer;
+    ULONG size = sizeof buffer, i;
+    DWORD error = GetIpForwardTable(table, &size, TRUE);
+    int n = 0;
+
+    if (error)
+        return error == ERROR_NO_DATA ? 0 : -1;
+    for (i = 0; i < table->dwNumEntries; i++)
+    {
+        MIB_IPFORWARDROW *row = &table->table[i];
+
+        if (row->dwForwardDest != want->dwForwardDest || row->dwForwardMask != want->dwForwardMask
+            || (!any_gateway && row->dwForwardNextHop != want->dwForwardNextHop))
+            continue;
+        if (!n++ && copy)
+            *copy = *row;
+    }
+    return n;
+}
+
+/* Only an administrator changes routes. Every answer is that of Windows 11 (20261227-121939-26OqgO). */
+static void routes(BOOL may)
+{
+    const DWORD denied = ERROR_ACCESS_DENIED;
+    MIB_IPFORWARDROW none = { 0 }, first, route, r;
+
+    check("a default route is listed", listed(&none, TRUE, &first) > 0, TRUE);
+    if (listed(&none, TRUE, &first) <= 0)
+        return;
+    check("its type", first.dwForwardType, 4 /* over a gateway */);
+    check("its protocol", first.dwForwardProto, MIB_IPPROTO_NETMGMT);
+    route = first;
+    route.dwForwardDest = inet_addr("198.51.100.0");
+    route.dwForwardMask = inet_addr("255.255.255.0");
+    route.dwForwardMetric1 += 5;
+
+    r = route;
+    check("deleting a route that isn't there, error", DeleteIpForwardEntry(&r), may ? ERROR_NOT_FOUND : denied);
+    r = route; r.dwForwardMetric1 = 0;
+    check("a route with metric 0, error", CreateIpForwardEntry(&r), ERROR_BAD_ARGUMENTS);
+    r = route; r.dwForwardIfIndex = 4711;
+    check("a route over an adapter that isn't there, error", CreateIpForwardEntry(&r), ERROR_FILE_NOT_FOUND);
+    r = route; r.dwForwardMask = inet_addr("255.0.255.0");
+    check("a route whose mask has a hole, error", CreateIpForwardEntry(&r), ERROR_INVALID_PARAMETER);
+    r = route; r.dwForwardProto = MIB_IPPROTO_LOCAL;
+    check("a route of the protocol local, error", CreateIpForwardEntry(&r), ERROR_INVALID_PARAMETER);
+    r = route; r.dwForwardDest = inet_addr("198.51.100.7");
+    check("a route to more than its mask covers, error", CreateIpForwardEntry(&r), may ? ERROR_INVALID_PARAMETER : denied);
+    r = route;
+    check("a new route, error", CreateIpForwardEntry(&r), may ? 0 : denied);
+    check("the new route is listed", listed(&route, FALSE, &r), may);
+    if (may)
+        check("its metric", r.dwForwardMetric1, route.dwForwardMetric1);
+    r = route;
+    check("the same route again, error", CreateIpForwardEntry(&r), may ? ERROR_OBJECT_ALREADY_EXISTS : denied);
+    r = route; r.dwForwardMetric1 += 4;
+    check("another metric, error", SetIpForwardEntry(&r), may ? 0 : denied);
+    if (may && listed(&route, FALSE, &r) == 1)
+        check("its new metric", r.dwForwardMetric1, route.dwForwardMetric1 + 4);
+    r = route; r.dwForwardNextHop ^= 0x05000000;
+    check("deleting it by another gateway, error", DeleteIpForwardEntry(&r), may ? ERROR_NOT_FOUND : denied);
+    r = route;
+    check("deleting it, whatever its metric, error", DeleteIpForwardEntry(&r), may ? 0 : denied);
+    check("the route is listed no more", listed(&route, FALSE, NULL), 0);
+    r = first;
+    check("deleting the default route, error", DeleteIpForwardEntry(&r), may ? 0 : denied);
+    check("the default route is listed", listed(&first, FALSE, NULL), !may);
+    if (may)
+    {
+        r = first;
+        check("the default route again, error", CreateIpForwardEntry(&r), 0);
+        check("the default route is listed again", listed(&first, FALSE, NULL), 1);
+    }
 }
 
 /* ---- setup ---- */
@@ -174,6 +255,33 @@ static void set_value(const WCHAR *path, const WCHAR *name, const WCHAR *value)
     check("writing a value", error, 0);
 }
 
+/* A service or a driver opened with some access. */
+static DWORD open_service(const char *name, DWORD access)
+{
+    SC_HANDLE manager = OpenSCManagerA(NULL, NULL, SC_MANAGER_CONNECT), service;
+    DWORD error;
+
+    if (!manager)
+        return GetLastError();
+    service = OpenServiceA(manager, name, access);
+    error = service ? 0 : GetLastError();
+    if (service)
+        CloseServiceHandle(service);
+    CloseServiceHandle(manager);
+    return error;
+}
+
+/* What setup asks for to configure one, and what anybody may see. */
+static void services(DWORD change)
+{
+    const DWORD all = DELETE | WRITE_DAC | SERVICE_QUERY_CONFIG | SERVICE_CHANGE_CONFIG;
+
+    check("a driver's configuration, error", open_service("Null", SERVICE_QUERY_CONFIG), 0);
+    check("changing a driver, error", open_service("Null", all), change);
+    check("a service's configuration, error", open_service("DHCP", SERVICE_QUERY_CONFIG), 0);
+    check("changing a service, error", open_service("DHCP", all), change);
+}
+
 static void setup(void)
 {
     WCHAR command[MAX_PATH + 16];
@@ -184,6 +292,7 @@ static void setup(void)
     folders();
     network();
     configuration(TRUE);
+    services(0);
     add_user(user, DOMAIN_ALIAS_RID_USERS);
     add_user(admin, DOMAIN_ALIAS_RID_ADMINS);
     set_value(WINLOGON, L"AutoAdminLogon", L"1");
@@ -276,9 +385,52 @@ static DWORD make_key(HKEY root, const char *path)
     return error;
 }
 
+/* Only the system tells a service of a device event. This program is no service, so that the service manager isn't even
+ * asked here; usbunplug's second service asks it. */
+static void device_event(void)
+{
+    typedef DWORD (WINAPI *SEND)(SERVICE_STATUS_HANDLE, DWORD, DWORD, void *);
+    SEND send = (SEND)GetProcAddress(GetModuleHandleA("advapi32.dll"), "I_ScSendPnPMessage");
+    DEV_BROADCAST_HDR event = { sizeof event };
+
+    DWORD error = send ? send((SERVICE_STATUS_HANDLE)(ULONG_PTR)0x12340, SERVICE_CONTROL_DEVICEEVENT, 0x8000, &event) : 0;
+
+    say("a device event for a service: error %lu", error);
+    check("it is refused", error != 0, TRUE);
+}
+
+void * __RPC_USER MIDL_user_allocate(size_t size) { return HeapAlloc(GetProcessHeap(), 0, size); }
+void __RPC_USER MIDL_user_free(void *memory) { HeapFree(GetProcessHeap(), 0, memory); }
+
+/* Reports a status for every service there is: status handles are small numbers, and each is good only in the
+ * process of its service. SetServiceStatus sends nothing from a program that is no service, so this one asks the
+ * service manager itself. An RPC exception ends the program, and with it the test. */
+static void report_for_others(void)
+{
+    RPC_WSTR text = NULL;
+    handle_t server = NULL;
+    REPORT status = {{SERVICE_WIN32_OWN_PROCESS, SERVICE_RUNNING}};
+    int refused = 0;
+    DWORD other = 0;
+
+    RPC_STATUS error = RpcStringBindingComposeW(NULL, (RPC_WSTR)L"ncacn_np", NULL, (RPC_WSTR)L"\\pipe\\ntsvcs", NULL, &text);
+    if (!error) error = RpcBindingFromStringBindingW(text, &server);
+    check("a connection to the service manager, error", error, 0);
+    if (error) return;
+    for (unsigned long service = 1; service <= 1000; service++) {
+        DWORD answer = report_status(server, service, &status);
+        if (answer == ERROR_INVALID_HANDLE) refused++;
+        else if (!other) { other = service; say("service %lu: error %lu", service, answer); }
+    }
+    check("reports for other services that were refused", refused, 1000);
+    RpcBindingFree(&server);
+    RpcStringFreeW(&text);
+}
+
 static void may_do(void)
 {
     char folder[MAX_PATH];
+    SERVICE_STATUS status = { 0 };
     HANDLE manager;
 
     folders();
@@ -295,6 +447,78 @@ static void may_do(void)
     check("the list of services, error", manager ? 0 : GetLastError(), 0);
     if (manager)
         CloseServiceHandle(manager);
+    services(ERROR_ACCESS_DENIED);
+    /* What only an administrator may do. */
+    check("a new key in HKLM\\Software, error", make_key(HKEY_LOCAL_MACHINE, "Software\\userlogon"), ERROR_ACCESS_DENIED);
+    check("a new key among the services, error",
+          make_key(HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Services\\userlogon"), ERROR_ACCESS_DENIED);
+    manager = OpenSCManagerA(NULL, NULL, SC_MANAGER_CREATE_SERVICE);
+    check("the right to create a service, error", manager ? 0 : GetLastError(), ERROR_ACCESS_DENIED);
+    if (manager)
+        CloseServiceHandle(manager);
+    check("confirming the boot, error", NotifyBootConfigStatus(TRUE) ? 0 : GetLastError(), ERROR_ACCESS_DENIED);
+    /* Only the service itself may use its status handle. */
+    status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
+    status.dwCurrentState = SERVICE_RUNNING;
+    check("the state of a service without a handle, error",
+          SetServiceStatus(NULL, &status) ? 0 : GetLastError(), ERROR_INVALID_HANDLE);
+    check("the state of a service with a handle that nobody has, error",
+          SetServiceStatus((SERVICE_STATUS_HANDLE)(ULONG_PTR)0x12340, &status) ? 0 : GetLastError(), ERROR_INVALID_HANDLE);
+    device_event();
+    report_for_others();
+}
+
+/* What ordinary programs look up in the machine's part of the registry. The user is the first to ask, as on
+ * a system where no administrator has started such a program. */
+static void lookups(void)
+{
+    static const struct { const char *name; int folder; } common[] =
+    {
+        { "the folder of all users' data", CSIDL_COMMON_APPDATA },
+        { "the Start menu of all users", CSIDL_COMMON_PROGRAMS },
+        { "the desktop of all users", CSIDL_COMMON_DESKTOPDIRECTORY },
+        { "the folder of the programs", CSIDL_PROGRAM_FILES },
+    };
+    ITfInputProcessorProfiles *profiles = NULL;
+    IEnumTfLanguageProfiles *languages = NULL;
+    const CERT_CONTEXT *certificate = NULL;
+    HCERTSTORE store;
+    HCRYPTPROV provider = 0;
+    char folder[MAX_PATH];
+    int count = 0;
+    HRESULT hr;
+    unsigned i;
+
+    store = CertOpenSystemStoreA(0, "ROOT");
+    check("the store of root certificates, error", store ? 0 : GetLastError(), 0);
+    while (store && (certificate = CertEnumCertificatesInStore(store, certificate)))
+        count++;
+    say("%d root certificates", count);
+    check("it has some", count > 0, TRUE);
+    if (store)
+        CertCloseStore(store, 0);
+
+    check("a cryptographic provider, error",
+          CryptAcquireContextA(&provider, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT) ? 0 : GetLastError(), 0);
+    if (provider)
+        CryptReleaseContext(provider, 0);
+
+    CoInitialize(NULL);
+    hr = CoCreateInstance(&CLSID_TF_InputProcessorProfiles, NULL, CLSCTX_INPROC_SERVER,
+                          &IID_ITfInputProcessorProfiles, (void **)&profiles);
+    check("the text services, result", hr, S_OK);
+    if (SUCCEEDED(hr))
+    {
+        hr = ITfInputProcessorProfiles_EnumLanguageProfiles(profiles, 0, &languages);
+        check("the list of input languages, result", hr, S_OK);
+        if (SUCCEEDED(hr))
+            IEnumTfLanguageProfiles_Release(languages);
+        ITfInputProcessorProfiles_Release(profiles);
+    }
+    CoUninitialize();
+
+    for (i = 0; i < ARRAYSIZE(common); i++)
+        check(common[i].name, SHGetFolderPathA(NULL, common[i].folder, NULL, SHGFP_TYPE_CURRENT, folder), S_OK);
 }
 
 static void printers(void)
@@ -486,7 +710,11 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "admin"))
     {
         say("started as administrator: %d", is_admin());
-        return is_admin() ? IS_ADMIN : 1;
+        device_event();
+        report_for_others();
+        if (is_admin())
+            routes(TRUE);
+        return is_admin() && !failures ? IS_ADMIN : 1;
     }
     if (!strcmp(argv[1], "setup"))
     {
@@ -498,8 +726,10 @@ int main(int argc, char **argv)
     desktop();
     who_am_i();
     may_do();
+    lookups();
     printers();
     network();
+    routes(FALSE);
     configuration(FALSE);
     as_admin();
     open_page("notepad.exe", NULL, "Notepad", NULL, -1);

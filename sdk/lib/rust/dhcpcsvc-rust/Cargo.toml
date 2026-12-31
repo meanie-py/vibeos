@@ -19,6 +19,7 @@ path = "src/lib.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
+svchost-rpc = { path = "../svchost-rpc" }
 # util.c's `...` log entries: va_entry! thunks (src/va_entries.rs).
 varargs-rust = { path = "../varargs-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }

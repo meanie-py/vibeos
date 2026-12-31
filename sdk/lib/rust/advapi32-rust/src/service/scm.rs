@@ -1454,18 +1454,17 @@ pub unsafe extern "system" fn I_ScSendPnPMessage(
     dwControlCode: DWORD,
     dwEventType: DWORD,
     pEventData: PVOID,
-) -> BOOL {
-    let bResult: BOOL;
-
-    bResult = rpc_try(|| RI_ScSendPnPMessage(
+) -> DWORD {
+    rpc_try(|| {
+        RI_ScSendPnPMessage(
         hServiceStatus as RPC_SERVICE_STATUS_HANDLE,
         dwControlCode,
         dwEventType,
         (*(pEventData as PDEV_BROADCAST_HDR)).dbch_size,
         pEventData as LPBYTE,
-    )).unwrap_or_else(|code| { SetLastError(ScmRpcStatusToWinError(code as _) as _); 0 as _ }) as BOOL;
-
-    bResult
+        )
+    })
+    .unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _)
 }
 
 #[no_mangle]

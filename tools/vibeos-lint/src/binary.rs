@@ -18,7 +18,6 @@ pub(crate) mod cohab;
 mod drift;
 mod flex;
 mod freeldr;
-mod i386_abi;
 mod import_shadows;
 mod imports;
 mod ir;
@@ -31,6 +30,7 @@ mod simple;
 mod ud2;
 mod unwind;
 mod warnings;
+pub use warnings::prove_store_owners;
 mod wide_strings;
 mod wow64_layer;
 
@@ -51,7 +51,6 @@ pub const RULES: &[&str] = &[
     "verify_layout",
     "verify_cohab_coverage",
     "verify_arm64_unwind",
-    "scan_i386_sse_abi",
     "lint_wide_strings",
     "scan_bind_all_matches",
     "scan_captures",
@@ -117,6 +116,8 @@ pub struct BinaryContext {
     pub facts: PathBuf,
     commands: Mutex<HashMap<String, Cached>>,
     digests: Mutex<HashMap<PathBuf, (Stamp, String)>>,
+    /// Names looked up through PATH by `executable_or_file`, found or not.
+    tools: Mutex<HashMap<String, Option<PathBuf>>>,
 }
 struct Extraction {
     tool: PathBuf,
@@ -262,7 +263,9 @@ pub fn executable(name: &str) -> Option<PathBuf> {
 const CACHE_DAYS: f64 = 7.0;
 /// Then oldest-first down to this many GiB (`VIBEOS_BINARY_CACHE_GIB`). One store serves
 /// every worktree; each used to keep its own, capped at 8.
-const CACHE_GIB: f64 = 32.0;
+/// Of 739,148 hits in a day 17 were on records that 16 GiB would have dropped, 22,580 with 10
+/// (2026-12-27, a Sunday).
+const CACHE_GIB: f64 = 16.0;
 
 /// Stands for the worktree root in every key and record, so a store serves every worktree:
 /// lanes link byte-identical images (1,496 of 1,642 i386 images, at commits 318 files apart,
@@ -299,7 +302,7 @@ fn env_f64(name: &str, default: f64) -> f64 {
 /// leaves its old ones behind. One slice of them an hour, for the whole host: the directories
 /// hold a million files, and a process that noted one new digest used to look at each of them,
 /// 20 to 60 s after every build (2026-12-26).
-fn sweep_findings(dir: &Path) {
+fn sweep_small(dir: &Path, slices: u64, gib: f64) {
     let now = std::time::SystemTime::now();
     if !sweep_is_due(dir) {
         return;
@@ -307,32 +310,59 @@ fn sweep_findings(dir: &Path) {
     let max_age =
         Duration::from_secs_f64(env_f64("VIBEOS_BINARY_CACHE_DAYS", CACHE_DAYS) * 86400.0);
     let hour = now.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() / 3600;
-    sweep_slice(dir, now, max_age, hour % SWEEP_SLICES);
+    sweep_slice(dir, now, max_age, (gib * f64::from(1 << 30)) as u64, slices, hour % slices);
 }
 /// All slices take 64 hours, which is little beside `CACHE_DAYS`.
 const SWEEP_SLICES: u64 = 64;
+/// Findings have a size limit too, as each version of a module has its own: about 56,000 versions
+/// a day, some 1.4 GiB (estimate, 2026-12-28). The limit binds a slice when its turn comes, hence
+/// about once a day; 25 and not 24, or a slice would always come at the same hour of the day.
+const FINDINGS_SLICES: u64 = 25;
+/// `VIBEOS_BINARY_FINDINGS_GIB`, in space on disk: most records are far smaller than a block.
+const FINDINGS_GIB: f64 = 4.0;
 
 /// The names are hashes, so their first byte divides them evenly. Whatever has another name (a
 /// dead writer's `.tmp`) is in every slice.
-fn sweep_slice(dir: &Path, now: std::time::SystemTime, max_age: Duration, slice: u64) {
+/// Goes: what is unused for `max_age`, then the oldest until the slice fits its share of `cap`.
+fn sweep_slice(
+    dir: &Path,
+    now: std::time::SystemTime,
+    max_age: Duration,
+    cap: u64,
+    slices: u64,
+    slice: u64,
+) {
+    use std::os::unix::fs::MetadataExt;
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
+    let mut kept = Vec::new();
     for e in entries.flatten() {
         let name = e.file_name();
         let name = name.to_string_lossy();
         let first = name.get(..2).and_then(|n| u64::from_str_radix(n, 16).ok());
-        if name == ".swept" || first.is_some_and(|n| n % SWEEP_SLICES != slice) {
+        if name == ".swept" || first.is_some_and(|n| n % slices != slice) {
             continue;
         }
-        let old = e
-            .metadata()
-            .and_then(|m| m.modified())
-            .map(|m| now.duration_since(m).unwrap_or_default() > max_age)
-            .unwrap_or(false);
-        if old {
+        let Ok(m) = e.metadata() else { continue };
+        let modified = m.modified().unwrap_or(now);
+        if now.duration_since(modified).unwrap_or_default() > max_age {
             let _ = fs::remove_file(e.path());
+        } else if first.is_some() {
+            kept.push((modified, m.blocks() * 512, e.path()));
         }
+    }
+    let share = (0..256).filter(|n| n % slices == slice).count() as u64;
+    let cap = cap / 256 * share;
+    let mut total: u64 = kept.iter().map(|k| k.1).sum();
+    kept.sort();
+    for (_, size, path) in kept {
+        if total <= cap {
+            break;
+        }
+        // A reader that misses it computes it again.
+        let _ = fs::remove_file(path);
+        total -= size;
     }
 }
 
@@ -432,6 +462,7 @@ impl BinaryContext {
             facts,
             commands: Mutex::new(HashMap::new()),
             digests: Mutex::new(HashMap::new()),
+            tools: Mutex::default(),
         }
     }
     /// `text` with this worktree's root replaced by `ROOT_TOKEN`; None when the text holds
@@ -538,7 +569,7 @@ impl BinaryContext {
             let dir = path.parent().unwrap();
             if fs::create_dir_all(dir).is_ok() {
                 static SWEPT: std::sync::Once = std::sync::Once::new();
-                SWEPT.call_once(|| sweep_findings(dir));
+                SWEPT.call_once(|| sweep_small(dir, SWEEP_SLICES, f64::MAX));
                 let tmp = dir.join(format!(
                     ".{}.{}.{:?}.tmp",
                     path.file_stem().unwrap().to_string_lossy(),
@@ -598,7 +629,18 @@ impl BinaryContext {
             }
             snapshots.push((p, resolved, s));
         }
-        let env: std::collections::BTreeMap<_, _> = std::env::vars()
+        let env = self.tool_env();
+        let key = hex(json!(["binary-extraction-v4", key_args, identities, env]).to_string());
+        Ok(Extraction {
+            tool,
+            key,
+            snapshots,
+            named,
+        })
+    }
+    /// The environment that can change what a tool prints.
+    fn tool_env(&self) -> std::collections::BTreeMap<String, String> {
+        std::env::vars()
             .filter(|(k, _)| {
                 k.starts_with("LC_")
                     || k.starts_with("LD_")
@@ -607,14 +649,30 @@ impl BinaryContext {
                     || ["LANG", "LANGUAGE", "PATH", "SYSTEMROOT", "TZ"].contains(&k.as_str())
             })
             .map(|(k, v)| (k, self.keyed(&v)))
-            .collect();
-        let key = hex(json!(["binary-extraction-v4", key_args, identities, env]).to_string());
-        Ok(Extraction {
-            tool,
-            key,
-            snapshots,
-            named,
-        })
+            .collect()
+    }
+    /// The file a memo's parameter names: a path, or a tool found through PATH. Each name is
+    /// looked up once: PATH holds 50 Windows folders under WSL, and searching them all for
+    /// `amd64`, for each of a check's thousands of memos, took longer than the check.
+    fn executable_or_file(&self, text: &str) -> Option<PathBuf> {
+        let path = PathBuf::from(text);
+        if path.is_absolute() {
+            return path.is_file().then_some(path);
+        }
+        let mut tools = self.tools.lock().unwrap();
+        tools.entry(text.to_owned()).or_insert_with(|| executable(text)).clone()
+    }
+    /// The content of each file among a memo's `params`. Every lane builds the same modules at
+    /// the same places in its tree: named by those alone, a record was replaced by the next
+    /// lane with another version, and each found only its own last run (2 s, or 18 to 23 s
+    /// after another tree's, 2026-12-28).
+    fn contents(&self, params: &Value) -> Result<Vec<String>, String> {
+        let values = params.as_object().into_iter().flat_map(|o| o.values());
+        values
+            .filter_map(Value::as_str)
+            .filter_map(|text| self.executable_or_file(text))
+            .map(|p| Ok(self.digest(&p)?.2))
+            .collect()
     }
     /// Memoize one binary's RAW findings for one rule (never baseline-filtered: baselines
     /// and waivers apply after, on every run, so editing one needs no invalidation).
@@ -645,7 +703,9 @@ impl BinaryContext {
             rule,
             identity,
             self.arch,
-            self.keyed(&params.to_string())
+            self.keyed(&params.to_string()),
+            self.contents(params)?,
+            self.tool_env()
         ])
         .to_string());
         let path = dir.join(format!("{name}.json"));
@@ -690,7 +750,9 @@ impl BinaryContext {
         };
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         static SWEPT: std::sync::Once = std::sync::Once::new();
-        SWEPT.call_once(|| sweep_findings(&dir));
+        SWEPT.call_once(|| {
+            sweep_small(&dir, FINDINGS_SLICES, env_f64("VIBEOS_BINARY_FINDINGS_GIB", FINDINGS_GIB))
+        });
         let tmp = dir.join(format!(
             ".{name}.{}.{:?}.tmp",
             std::process::id(),
@@ -1092,7 +1154,6 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "verify_cohab_coverage" => cohab::run(ctx),
             "verify_arm64_unwind" => unwind::run(ctx),
             "lint_wide_strings" => wide_strings::run(ctx),
-            "scan_i386_sse_abi" => i386_abi::run(ctx),
             "scan_bind_all_matches" => bindall::run(ctx),
             "scan_captures" => ir::captures(ctx, &ctx.inputs),
             "scan_ir_mismatch" => ir::mismatch(ctx, &ctx.inputs, ctx.include_declarations),
@@ -1321,6 +1382,14 @@ mod tests {
         image(&b, "other");
         assert!(scan(&ctx_b, &args_b)[1].as_str().unwrap().ends_with("other"));
         assert_eq!(runs.get(), 2, "different bytes miss");
+        assert_eq!(scan(&ctx_a, &args_a)[0], args_a[0]);
+        assert_eq!(runs.get(), 2, "B's other version left A's result alone");
+        image(&b, "samf");
+        assert!(scan(&ctx_b, &args_b)[1].as_str().unwrap().ends_with("samf"));
+        assert_eq!(runs.get(), 3, "one byte is another version");
+        image(&b, "same");
+        assert!(scan(&ctx_b, &args_b)[1].as_str().unwrap().ends_with("same"));
+        assert_eq!(runs.get(), 3, "and A's serves B again");
         // Text that already holds the token is computed and returned, but never stored.
         let odd = image(&b, ROOT_TOKEN);
         let before = fs::read_dir(&ctx_a.facts).unwrap().count();
@@ -1439,14 +1508,25 @@ mod tests {
         let script = "#!/bin/sh\nfor f; do :; done\ncat \"$f\"\n";
         write_tool(&tool, script);
         let t = tool.to_str().unwrap();
-        let records = || fs::read_dir(ctx.facts.join("findings-v2")).map_or(0, |d| d.count());
+        // Without the sweep's own stamp, which sits in the same folder.
+        let paths = || -> Vec<PathBuf> {
+            fs::read_dir(ctx.facts.join("findings-v2")).map_or_else(
+                |_| Vec::new(),
+                |d| {
+                    d.map(|e| e.unwrap().path())
+                        .filter(|p| !p.ends_with(".swept"))
+                        .collect()
+                },
+            )
+        };
+        let records = || paths().len();
         let fresh = || BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
         let found = scan(&ctx, "rule v1", t, &bin);
         assert_eq!(records(), 1);
         assert_eq!(scan(&fresh(), "rule v1", t, &bin), found, "a remembered finding is reported");
 
         // The record answers, not a rescan: a poisoned one comes back as poisoned.
-        let path = fs::read_dir(ctx.facts.join("findings-v2")).unwrap().next().unwrap().unwrap().path();
+        let path = paths().remove(0);
         let good = fs::read_to_string(&path).unwrap();
         let mut poisoned: Value = serde_json::from_str(&good).unwrap();
         poisoned["value"] = json!("poisoned");
@@ -1464,6 +1544,15 @@ mod tests {
         fs::write(&bin, clean).unwrap();
         File::options().write(true).open(&bin).unwrap().set_modified(old).unwrap();
         assert_ne!(scan(&fresh(), "rule v1", t, &bin), found, "a changed binary rescans");
+        // Lanes hold different versions of one module at the same place: both stay remembered.
+        assert_eq!(records(), 4);
+        fs::write(&bin, bad).unwrap();
+        for path in paths() {
+            let mut record: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+            record["value"] = json!("remembered");
+            fs::write(&path, record.to_string()).unwrap();
+        }
+        assert_eq!(scan(&fresh(), "rule v1", t, &bin), "remembered", "another version replaced it");
     }
 
     #[test]
@@ -1546,20 +1635,53 @@ mod tests {
         }
         put(".00.1.tmp", day * 30);
         let left = || fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect::<Vec<_>>();
-        sweep_slice(&dir, now, day * 7, 5);
+        sweep_slice(&dir, now, day * 7, u64::MAX, SWEEP_SLICES, 5);
         let old: Vec<String> = left().into_iter().filter(|n| n.contains("old")).collect();
         assert_eq!(old.len(), 252, "one slice: 05, 45, 85 and c5");
         assert!(!old.contains(&"45old.json".to_string()) && !left().contains(&".00.1.tmp".to_string()));
-        (0..SWEEP_SLICES).for_each(|slice| sweep_slice(&dir, now, day * 7, slice));
+        (0..SWEEP_SLICES).for_each(|slice| sweep_slice(&dir, now, day * 7, u64::MAX, SWEEP_SLICES, slice));
         assert!(left().iter().all(|n| n.contains("new")) && left().len() == 256, "{:?}", left());
 
         // The next one within the hour does nothing.
         assert!(sweep_is_due(&dir));
         assert!(!sweep_is_due(&dir));
         File::options().write(true).open(dir.join(".swept")).unwrap().set_modified(now - Duration::from_secs(3700)).unwrap();
-        sweep_slice(&dir, now, day * 0, 0);
+        sweep_slice(&dir, now, day * 0, u64::MAX, SWEEP_SLICES, 0);
         assert!(left().contains(&".swept".to_string()), "a sweep spares its own stamp");
         assert!(sweep_is_due(&dir));
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn findings_over_their_size_limit_go_oldest_first() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = std::env::temp_dir().join(format!("vibeos-findings-cap-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let now = std::time::SystemTime::now();
+        // Two for each first byte, an older and a newer one.
+        for n in 0..=255 {
+            for (name, hours) in [("old", 5), ("new", 1)] {
+                let p = dir.join(format!("{n:02x}{name}.json"));
+                fs::write(&p, "x").unwrap();
+                let at = now - Duration::from_secs(3600 * hours);
+                File::options().write(true).open(&p).unwrap().set_modified(at).unwrap();
+            }
+        }
+        let block = fs::metadata(dir.join("00old.json")).unwrap().blocks() * 512;
+        assert!(block > 1, "the limit counts what a record takes on disk");
+        let left = |name: &str| {
+            let names = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name());
+            names.filter(|n| n.to_string_lossy().ends_with(&format!("{name}.json"))).count()
+        };
+        let sweep = |cap| {
+            for slice in 0..FINDINGS_SLICES {
+                sweep_slice(&dir, now, Duration::from_secs(86400), cap, FINDINGS_SLICES, slice);
+            }
+        };
+        sweep(block * 512);
+        assert_eq!((left("old"), left("new")), (256, 256), "they just fit");
+        sweep(block * 256);
+        assert_eq!((left("old"), left("new")), (0, 256));
         let _ = fs::remove_dir_all(&dir);
     }
     #[test]

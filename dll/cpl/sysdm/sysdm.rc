@@ -11,6 +11,7 @@ LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
 #define REACTOS_STR_INTERNAL_NAME     "sysdm"
 #define REACTOS_STR_ORIGINAL_FILENAME "sysdm.cpl"
 #include <reactos/version.rc>
+#include <reactos/revision.h>
 
 IDI_CPLSYSTEM ICON "resources/applet.ico"
 IDI_USERPROF ICON "resources/devmgr.ico"

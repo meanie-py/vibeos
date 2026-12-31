@@ -1,0 +1,18 @@
+#   VIBEOS_PAYLOAD=threadtoken ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload threadtoken
+name: threadtoken
+description: a token for another process's thread changes that thread's TEB, not the caller's memory
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/threadtoken/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/threadtoken/threadtoken-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/threadtoken.exe
+
+test:
+  quiet: true
+  launch_marker: "[THREADTOKEN] done"
+  pass_marker: "[THREADTOKEN] done VERDICT=PASS"
+  launch_drain_secs: 900

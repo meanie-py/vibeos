@@ -198,12 +198,10 @@ pub unsafe extern "system" fn CombineTransform(
     }
 
     /* Calculate the offset */
-    xformTmp.eDx =
-        _fmul!((*pxf1).eDx, (*pxf2).eM11) + _fmul!((*pxf1).eDy, (*pxf2).eM21) + (*pxf2).eDx;
-    xformTmp.eDy =
-        _fmul!((*pxf1).eDx, (*pxf2).eM12) + _fmul!((*pxf1).eDy, (*pxf2).eM22) + (*pxf2).eDy;
+    xformTmp.eDx = _fmul!((*pxf1).eDx, (*pxf2).eM11) + _fmul!((*pxf1).eDy, (*pxf2).eM21);
+    xformTmp.eDy = _fmul!((*pxf1).eDx, (*pxf2).eM12) + _fmul!((*pxf1).eDy, (*pxf2).eM22);
 
-    /* Check for invalid offset ranges */
+    /* Check for invalid offset ranges: only what the first transform contributes is limited */
     if (xformTmp.eDx as f64 > MAX_OFFSET)
         || ((xformTmp.eDx as f64) < -MAX_OFFSET)
         || (xformTmp.eDy as f64 > MAX_OFFSET)
@@ -211,6 +209,9 @@ pub unsafe extern "system" fn CombineTransform(
     {
         return FALSE;
     }
+
+    xformTmp.eDx += (*pxf2).eDx;
+    xformTmp.eDy += (*pxf2).eDy;
 
     /* All is ok, return the calculated values */
     *pxfResult = xformTmp;

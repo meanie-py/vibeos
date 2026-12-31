@@ -8,10 +8,13 @@ elseif(ARCH STREQUAL "arm64")
     set(_filename ksarm64.h)
 endif()
 
+# The DLL is named as a file too: a custom target alone only orders the two, and the .inc would keep the
+# old offsets after a header change. The copy leaves an equal .inc alone, so nothing assembles again.
 add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${_filename}
-    COMMAND native-geninc ${CMAKE_CURRENT_BINARY_DIR}/genincdata.dll ${CMAKE_CURRENT_BINARY_DIR}/${_filename} ${OPT_MS}
-    DEPENDS genincdata native-geninc)
+    COMMAND native-geninc ${CMAKE_CURRENT_BINARY_DIR}/genincdata.dll ${CMAKE_CURRENT_BINARY_DIR}/${_filename}.tmp ${OPT_MS}
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_BINARY_DIR}/${_filename}.tmp ${CMAKE_CURRENT_BINARY_DIR}/${_filename}
+    DEPENDS genincdata ${CMAKE_CURRENT_BINARY_DIR}/genincdata.dll native-geninc)
 
 add_custom_target(asm
     DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/${_filename})

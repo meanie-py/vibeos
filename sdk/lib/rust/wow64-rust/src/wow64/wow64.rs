@@ -3,6 +3,7 @@ use crate::wow64::wow64_cb_automarshal::LONGLONG;
 use crate::wow64::wow64_cb_automarshal::ULONG;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
+use crate::wow64::environment32;
 use crate::wow64::runtime_data;
 pub static RUSTCONV_WSTR_80073828D8A0: [u16; 10] = [0x006Eu16, 0x0074, 0x0064, 0x006C, 0x006C, 0x002E, 0x0064, 0x006C, 0x006C, 0x0000];
 pub static RUSTCONV_WSTR_86A7B64C8DDA: [u16; 16] = [
@@ -1195,6 +1196,9 @@ unsafe extern "C" fn Wow64pAllocBelow2G(mut Size: SIZE_T, mut Protect: ULONG, Wh
     return Base;
 }
 
+/// NtMapViewOfSection's success for an image that is not at the base in its header.
+const STATUS_IMAGE_NOT_AT_BASE: NTSTATUS = 0x4000_0003;
+
 unsafe extern "C" fn Wow64pMapNtdll32() -> PVOID {
     static mut PathBuf: [WCHAR; 280] = [0; 280];
     let mut SystemRoot: *const WCHAR = (0x7FFE0000 as PBYTE)
@@ -1313,6 +1317,14 @@ unsafe extern "C" fn Wow64pMapNtdll32() -> PVOID {
         );
         return core::ptr::null_mut();
     }
+    if Status == STATUS_IMAGE_NOT_AT_BASE {
+        // Nothing relocates it: the loader that would is this DLL.
+        DbgPrint(
+            b"[FEX-WOW64C] FAIL: ntdll32 mapped at %p, not at its base\n\0" as *const u8 as PCSTR,
+            Base,
+        );
+        return core::ptr::null_mut();
+    }
     Wow64pNtdll32Size = ViewSize;
     DbgPrint(
         b"[FEX-WOW64C] ntdll32 mapped at %p size=%zx\n\0" as *const u8 as PCSTR,
@@ -1411,7 +1423,8 @@ unsafe extern "C" fn Wow64pFindExport32(
     return NULL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn Wow64pPatchTransitionSlot(Base: PVOID, Size: SIZE_T) {
+/// `MapStatus` is what mapping the view returned: it decides whether the guest relocates the image.
+pub unsafe extern "C" fn Wow64pPatchTransitionSlot(Base: PVOID, Size: SIZE_T, MapStatus: NTSTATUS) {
     let mut B: PBYTE = Base as PBYTE;
     let mut Nt: PIMAGE_NT_HEADERS32 = core::ptr::null_mut();
     let mut Slot: PULONG = core::ptr::null_mut();
@@ -1450,13 +1463,24 @@ pub unsafe extern "C" fn Wow64pPatchTransitionSlot(Base: PVOID, Size: SIZE_T) {
         b"Wow64Transition\0".as_ptr() as *const i8,
     ) as PULONG;
     if !Slot.is_null() {
-        *Slot = Wow64pBopCode as ULONG_PTR as ULONG;
+        // SAFETY: the view is an image mapping of at least `ImgSize` bytes (checked above), and the
+        // guest thread that maps it is in this call, so nothing writes to it.
+        let Image = core::slice::from_raw_parts(B as *const u8, ImgSize as usize);
+        let Value = super::transition_slot::value_before_relocation(
+            Image,
+            (Slot as usize).wrapping_sub(B as usize) as u32,
+            Base as usize as u32,
+            MapStatus == STATUS_IMAGE_NOT_AT_BASE,
+            Wow64pBopCode as usize as u32,
+        );
+        *Slot = Value as ULONG;
         DbgPrint(
-            b"[FEX-WOW64C] Wow64Transition slot %p (module %p) patched -> BOP %p\n\0".as_ptr()
+            b"[FEX-WOW64C] Wow64Transition slot %p (module %p) patched -> BOP %p (stored %08lx)\n\0" as *const u8
                 as PCSTR,
             Slot,
             Base,
             Wow64pBopCode,
+            Value as ULONG,
         );
     }
 
@@ -1563,7 +1587,6 @@ unsafe extern "C" fn Wow64pCopyUstr32(Dst32: *mut WOW64_UNICODE_STRING32, Src: P
 unsafe extern "C" fn Wow64pCopyEnvironment32(Upp32: *mut WOW64_RTL_USER_PROCESS_PARAMETERS32, Upp64: PBYTE) {
     let mut Env64: PWSTR = *(Upp64.add(UPP64_ENVIRONMENT_OFF) as *mut PWSTR);
     let mut EnvBytes: SIZE_T = 0;
-    let mut i: SIZE_T = 0;
     let mut Env32: PBYTE = core::ptr::null_mut();
 
     if Env64.is_null() {
@@ -1597,6 +1620,12 @@ unsafe extern "C" fn Wow64pCopyEnvironment32(Upp32: *mut WOW64_RTL_USER_PROCESS_
         }
     }
 
+    let Env64Chars = (EnvBytes as usize).wrapping_div(core::mem::size_of::<WCHAR>());
+    if !Env64.is_null() {
+        EnvBytes =
+            environment32::room(Env64Chars).wrapping_mul(core::mem::size_of::<WCHAR>()) as SIZE_T;
+    }
+
     Env32 = Wow64pAllocBelow2G(EnvBytes, PAGE_READWRITE, b"environment32\0" as *const u8 as *const core::ffi::c_char) as PBYTE;
     if Env32.is_null() {
         /* Leave Environment NULL rather than pointing at nothing: the guest's
@@ -1608,11 +1637,11 @@ unsafe extern "C" fn Wow64pCopyEnvironment32(Upp32: *mut WOW64_RTL_USER_PROCESS_
         return;
     }
     if !Env64.is_null() {
-        i = 0 as SIZE_T;
-        while i < EnvBytes {
-            *Env32.add(i as usize) = *(Env64 as PBYTE).add(i as usize);
-            i = i.wrapping_add(1);
-        }
+        EnvBytes = environment32::convert(
+            core::slice::from_raw_parts(Env64, Env64Chars),
+            core::slice::from_raw_parts_mut(Env32 as PWSTR, environment32::room(Env64Chars)),
+        )
+        .wrapping_mul(core::mem::size_of::<WCHAR>()) as SIZE_T;
     }
     /* else: the alloc is already zero-filled — an empty, terminated block. */
 

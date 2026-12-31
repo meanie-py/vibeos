@@ -2,9 +2,12 @@
  * and plugs it in again, CYCLES times. Passes if, every time, the disk goes away and comes back and can
  * be read. usbport's USBPORT_RemoveDevice waits for the device handle's reference count: a count that
  * never drops keeps the hub's worker thread, so the disk would not come back.
+ * A service of its own, which needs Plug and Play to run, is told each time that a disk has come
+ * (SERVICE_CONTROL_DEVICEEVENT).
  * The host side is unplug.py, which acts on the "reading" and "gone" lines. */
 #include <windows.h>
 #include <winioctl.h>
+#include <dbt.h>
 ULONG __cdecl DbgPrint(const char *Format, ...);
 #define SAY(...) DbgPrint("[UNPLUG] " __VA_ARGS__)
 #define CYCLES 8
@@ -80,14 +83,159 @@ static int wait_for(int back, DWORD *ms) /* until the small disk is there (back=
     }
 }
 
-int main(void)
+/* The service: counts the disks that it is told of, in memory that both processes see. */
+#define SERVICE L"usbunplug"
+static struct events { volatile LONG ready, error, came, went, other_ready, other[6]; ULONG64 handle; } *events;
+static HANDLE stop;
+/* The service's argument: the message that starts it is longer than the first buffer it is read into. */
+#define LONG_ARGUMENT 1500
+static SERVICE_STATUS status = {SERVICE_WIN32_SHARE_PROCESS, SERVICE_RUNNING, SERVICE_ACCEPT_STOP};
+
+static int map_events(void)
+{
+    /* Everybody may write: the other service may run as LocalService. */
+    SECURITY_DESCRIPTOR open;
+    SECURITY_ATTRIBUTES everybody = {sizeof everybody, &open, FALSE};
+    InitializeSecurityDescriptor(&open, SECURITY_DESCRIPTOR_REVISION);
+    SetSecurityDescriptorDacl(&open, TRUE, NULL, FALSE);
+    HANDLE h = CreateFileMappingW(INVALID_HANDLE_VALUE, &everybody, PAGE_READWRITE, 0, sizeof *events, L"Global\\usbunplug");
+    events = h ? MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, 0) : NULL;
+    return events != NULL;
+}
+
+static DWORD WINAPI control(DWORD code, DWORD type, LPVOID data, LPVOID context)
+{
+    if (code == SERVICE_CONTROL_DEVICEEVENT && type == DBT_DEVICEARRIVAL) InterlockedIncrement(&events->came);
+    if (code == SERVICE_CONTROL_DEVICEEVENT && type == DBT_DEVICEREMOVECOMPLETE) InterlockedIncrement(&events->went);
+    if (code == SERVICE_CONTROL_STOP) SetEvent(stop);
+    return NO_ERROR;
+}
+
+static void WINAPI service(DWORD argc, WCHAR **argv)
+{
+    /* GUID_DEVINTERFACE_DISK */
+    DEV_BROADCAST_DEVICEINTERFACE_W disks = {sizeof disks, DBT_DEVTYP_DEVICEINTERFACE, 0,
+        {0x53f56307, 0xb6bf, 0x11d0, {0x94, 0xf2, 0x00, 0xa0, 0xc9, 0x1e, 0xfb, 0x8b}}};
+    SERVICE_STATUS_HANDLE handle = RegisterServiceCtrlHandlerExW(SERVICE, control, NULL);
+    events->handle = (ULONG_PTR)handle;
+    int whole = argc == 2 && lstrlenW(argv[1]) == LONG_ARGUMENT;
+    for (int i = 0; whole && i < LONG_ARGUMENT; i++) whole = argv[1][i] == L'a' + i % 26;
+    stop = CreateEventW(NULL, TRUE, FALSE, NULL);
+    SetServiceStatus(handle, &status);
+    if (!RegisterDeviceNotificationW(handle, &disks, DEVICE_NOTIFY_SERVICE_HANDLE)) events->error = (LONG)GetLastError();
+    if (!whole) events->error = ERROR_INVALID_DATA;
+    events->ready = 1;
+    WaitForSingleObject(stop, INFINITE);
+    status.dwCurrentState = SERVICE_STOPPED;
+    SetServiceStatus(handle, &status);
+}
+
+/* Another service: what it may do with its own status handle and with that of the first one. The
+ * answers are Windows 11's (20261227-112811-sQjUD1), except the last: Windows gave 87 there, for its own handle too.
+ * That call is made as LocalService: on the live CD every service runs as LocalSystem, whatever account it names. */
+#define OTHER L"usbother"
+static const LONG other_wanted[6] = {0, ERROR_INVALID_HANDLE, ERROR_INVALID_HANDLE, 0, ERROR_INVALID_HANDLE, ERROR_ACCESS_DENIED};
+
+static DWORD WINAPI other_control(DWORD code, DWORD type, LPVOID data, LPVOID context)
+{
+    if (code == SERVICE_CONTROL_STOP) SetEvent(stop);
+    return NO_ERROR;
+}
+
+static void WINAPI other(DWORD argc, WCHAR **argv)
+{
+    HMODULE advapi = GetModuleHandleW(L"advapi32.dll");
+    DWORD (WINAPI *send)(SERVICE_STATUS_HANDLE, DWORD, DWORD, void *) = (void *)GetProcAddress(advapi, "I_ScSendPnPMessage");
+    BOOL (WINAPI *bits)(SERVICE_STATUS_HANDLE, DWORD, BOOL, BOOL, WCHAR *) = (void *)GetProcAddress(advapi, "I_ScSetServiceBitsW");
+    SERVICE_STATUS_HANDLE own = RegisterServiceCtrlHandlerExW(OTHER, other_control, NULL);
+    SERVICE_STATUS_HANDLE first = (SERVICE_STATUS_HANDLE)(ULONG_PTR)events->handle;
+    DEV_BROADCAST_HDR event = {sizeof event, DBT_DEVTYP_DEVICEINTERFACE};
+    LONG got[6];
+    stop = CreateEventW(NULL, TRUE, FALSE, NULL);
+    got[0] = SetServiceStatus(own, &status) ? 0 : GetLastError();
+    got[1] = SetServiceStatus((SERVICE_STATUS_HANDLE)(ULONG_PTR)0x12340, &status) ? 0 : GetLastError();
+    got[2] = SetServiceStatus(first, &status) ? 0 : GetLastError();
+    got[3] = !bits ? -1 : bits(own, 0x400000, TRUE, FALSE, NULL) ? 0 : GetLastError();
+    got[4] = !bits ? -1 : bits(first, 0x400000, TRUE, FALSE, NULL) ? 0 : GetLastError();
+    HANDLE account;
+    if (!LogonUserW(L"LocalService", L"NT AUTHORITY", L"", LOGON32_LOGON_SERVICE, LOGON32_PROVIDER_DEFAULT, &account) ||
+        !ImpersonateLoggedOnUser(account)) {
+        got[5] = -(LONG)GetLastError();
+    } else {
+        got[5] = send ? send(first, SERVICE_CONTROL_DEVICEEVENT, DBT_DEVICEARRIVAL, &event) : -1;
+        RevertToSelf();
+    }
+    for (int i = 0; i < 6; i++) events->other[i] = got[i];
+    events->other_ready = 1;
+    WaitForSingleObject(stop, INFINITE);
+    status.dwCurrentState = SERVICE_STOPPED;
+    SetServiceStatus(own, &status);
+}
+
+static int other_service(void) /* does it get the answers above? */
+{
+    static const char *const what[6] = {"its own status", "the status of nobody's handle", "the first service's status",
+                                        "its own service bits", "the first service's bits", "a device event for the first service"};
+    WCHAR self[MAX_PATH], command[MAX_PATH + 16];
+    SERVICE_STATUS stopped;
+    int good = 1;
+    SC_HANDLE manager = OpenSCManagerW(NULL, NULL, SC_MANAGER_ALL_ACCESS), h;
+    GetModuleFileNameW(NULL, self, MAX_PATH);
+    wsprintfW(command, L"\"%s\" other", self);
+    h = manager ? CreateServiceW(manager, OTHER, OTHER, SERVICE_ALL_ACCESS, SERVICE_WIN32_SHARE_PROCESS, SERVICE_DEMAND_START,
+                                 SERVICE_ERROR_NORMAL, command, NULL, NULL, NULL, L"NT AUTHORITY\\LocalService", NULL) : NULL;
+    if (!h || !StartServiceW(h, 0, NULL)) { SAY("the other service: error %lu\n", GetLastError()); return 0; }
+    for (int i = 0; i < 600 && !events->other_ready; i++) Sleep(100);
+    if (!events->other_ready) { SAY("the other service didn't answer\n"); return 0; }
+    for (int i = 0; i < 6; i++) {
+        SAY("the other service, %s: error %ld, want %ld\n", what[i], events->other[i], other_wanted[i]);
+        if (events->other[i] != other_wanted[i]) good = 0;
+    }
+    ControlService(h, SERVICE_CONTROL_STOP, &stopped);
+    DeleteService(h);
+    return good;
+}
+
+static SC_HANDLE start_service(void) /* NULL: it did not get as far as asking for the events */
+{
+    WCHAR self[MAX_PATH], command[MAX_PATH + 16];
+    static WCHAR argument[LONG_ARGUMENT + 1];
+    const WCHAR *arguments[] = {argument};
+    SC_HANDLE manager = OpenSCManagerW(NULL, NULL, SC_MANAGER_ALL_ACCESS), h;
+    for (int i = 0; i < LONG_ARGUMENT; i++) argument[i] = L'a' + i % 26;
+    GetModuleFileNameW(NULL, self, MAX_PATH);
+    wsprintfW(command, L"\"%s\" service", self);
+    /* It asks Plug and Play for the events. Starting a service doesn't start those it depends on yet (roadmap). */
+    SERVICE_STATUS plug = {0};
+    h = manager ? OpenServiceW(manager, L"PlugPlay", SERVICE_QUERY_STATUS) : NULL;
+    for (int i = 0; h && i < 1200 && QueryServiceStatus(h, &plug) && plug.dwCurrentState != SERVICE_RUNNING; i++) Sleep(100);
+    if (plug.dwCurrentState != SERVICE_RUNNING) { SAY("Plug and Play isn't running, error %lu\n", GetLastError()); return NULL; }
+    h = manager ? CreateServiceW(manager, SERVICE, SERVICE, SERVICE_ALL_ACCESS, SERVICE_WIN32_SHARE_PROCESS,
+                                 SERVICE_DEMAND_START, SERVICE_ERROR_NORMAL, command, NULL, NULL,
+                                 L"PlugPlay\0", NULL, NULL) : NULL;
+    if (!h || !StartServiceW(h, 1, arguments)) { SAY("the service: error %lu\n", GetLastError()); return NULL; }
+    for (int i = 0; i < 600 && !events->ready; i++) Sleep(100);
+    if (!events->ready || events->error) { SAY("the service: ready %ld, error %ld\n", events->ready, events->error); return NULL; }
+    return h;
+}
+
+int main(int argc, char **argv)
 {
     DWORD ms;
+    SC_HANDLE counter;
+    SERVICE_STATUS stopped;
+    if (!map_events()) { SAY("done VERDICT=FAIL (no shared memory, error %lu)\n", GetLastError()); return 1; }
+    if (argc > 1) {
+        SERVICE_TABLE_ENTRYW first[] = {{SERVICE, service}, {NULL, NULL}}, second[] = {{OTHER, other}, {NULL, NULL}};
+        return !StartServiceCtrlDispatcherW(strcmp(argv[1], "other") ? first : second);
+    }
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     if (!find(0) || !find(1)) { SAY("done VERDICT=FAIL (two USB disks are needed)\n"); return 1; }
+    if (!(counter = start_service())) { SAY("done VERDICT=FAIL (no service for the events)\n"); return 1; }
+    if (!other_service()) { SAY("done VERDICT=FAIL (the other service)\n"); return 1; }
     for (int i = 0; i < 4; i++) CreateThread(NULL, 0, reader, (LPVOID)(ULONG_PTR)(i * 2), 0, NULL);
     for (int c = 1; c <= CYCLES; c++) {
-        LONG before = good[1], first = good[0];
+        LONG before = good[1], first = good[0], came = events->came;
         live = 4;
         for (int i = 0; i < 4; i++) CloseHandle(CreateThread(NULL, 0, reader, (LPVOID)(ULONG_PTR)(i * 2 + 1), 0, NULL));
         DWORD t0 = GetTickCount();
@@ -99,8 +247,13 @@ int main(void)
             good[0] - first, bad[0]);
         if (!wait_for(1, &ms)) { SAY("done VERDICT=FAIL (cycle %d: not back after %lu ms)\n", c, ms); return 1; }
         SAY("cycle %d back after %lu ms as %ls\n", c, ms, paths[1]);
+        for (int i = 0; i < 300 && events->came == came; i++) Sleep(100);
+        SAY("cycle %d: the service was told of %ld disk(s) that came, %ld that went\n", c, events->came, events->went);
+        if (events->came == came) { SAY("done VERDICT=FAIL (cycle %d: the service was not told)\n", c); return 1; }
     }
     if (bad[0]) { SAY("done VERDICT=FAIL (%ld errors on the disk that stayed)\n", bad[0]); return 1; }
+    ControlService(counter, SERVICE_CONTROL_STOP, &stopped);
+    DeleteService(counter);
     SAY("done VERDICT=PASS (0 failure(s))\n");
     return 0;
 }

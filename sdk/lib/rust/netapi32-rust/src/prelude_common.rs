@@ -134,6 +134,7 @@ pub const MAX_PREFERRED_LENGTH: DWORD = 0xFFFF_FFFF; // lmcons.h — `#define MA
 pub const MAX_DOMAIN_NAME_LEN: DWORD = 128; // wine/iptypes.h — `#define MAX_DOMAIN_NAME_LEN 128`
 pub const MAX_INTERFACE_NAME_LEN: DWORD = 256; // mprapi.h / ipifcons.h — `#define MAX_INTERFACE_NAME_LEN 256`
 pub const STATUS_NONE_MAPPED: NTSTATUS = 0xC000_0073u32 as NTSTATUS; // ntstatus.h — `((NTSTATUS)0xC0000073)`
+pub const STATUS_SOME_NOT_MAPPED: NTSTATUS = 0x0000_0107; // ntstatus.h
 pub const MIB_IF_TYPE_TOKENRING: DWORD = 9; // ipifcons.h — `#define MIB_IF_TYPE_TOKENRING 9`
 pub const IPPROTO_TCP: c_int = 6; // winsock.h — `#define IPPROTO_TCP 6`
 pub const IPPROTO_UDP: c_int = 17; // winsock.h — `#define IPPROTO_UDP 17`

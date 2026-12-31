@@ -230,6 +230,14 @@ Resolve them; do not bounce them. You can read both sides and both lanes' intent
 4. If you cannot tell which lane broke it, bisect by lanes (half the batch per new branch),
    not by commits.
 
+## A quiet time
+
+While `~/vibeos-rust-staging/handoff/BUILD-HOLD` exists, `tools/{test,build,bench}-infra` and
+`tools/codegen` (so `vibeos-cli` too) refuse to compile themselves; copies already built, or in
+the shared store, still run. The lane whose slot it is, and a gate that sets the file itself,
+run with `VIBEOS_IN_HOLD=1`. The file's first line and
+its age are shown to whoever is refused. `kill`, `ps` and `host-status` always get through.
+
 ## Recovered cells
 
 A lane that passes only on a retry is green, but its first attempt is kept: `summary.json`'s

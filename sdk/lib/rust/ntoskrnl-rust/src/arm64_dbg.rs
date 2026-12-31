@@ -137,7 +137,7 @@ static UART_LINE_LOCK: core::sync::atomic::AtomicBool = core::sync::atomic::Atom
 #[inline(always)]
 pub unsafe fn uart_line_lock() -> u64 {
     let daif: u64;
-    core::arch::asm!("mrs {}, daif", "msr daifset, #2", out(reg) daif, options(nomem, nostack));
+    core::arch::asm!("mrs {}, daif", "msr daifset, #2", out(reg) daif, options(nostack));
     while UART_LINE_LOCK
         .compare_exchange_weak(false, true, core::sync::atomic::Ordering::Acquire, core::sync::atomic::Ordering::Relaxed)
         .is_err()
@@ -151,7 +151,7 @@ pub unsafe fn uart_line_lock() -> u64 {
 #[inline(always)]
 pub unsafe fn uart_line_unlock(daif: u64) {
     UART_LINE_LOCK.store(false, core::sync::atomic::Ordering::Release);
-    core::arch::asm!("msr daif, {}", in(reg) daif, options(nomem, nostack));
+    core::arch::asm!("msr daif, {}", in(reg) daif, options(nostack));
 }
 
 #[inline(never)]

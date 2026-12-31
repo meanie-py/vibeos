@@ -512,11 +512,11 @@ const STATUS_INTEGER_OVERFLOW_: NTSTATUS = 0xC0000095u32 as NTSTATUS;
     let cur: u64;
     core::arch::asm!("mov {}, cr8", out(reg) cur, options(nomem, nostack, preserves_flags));
     *OldIrql = cur as u8;
-    core::arch::asm!("mov cr8, {}", in(reg) NewIrql as u64, options(nomem, nostack, preserves_flags));
+    core::arch::asm!("mov cr8, {}", in(reg) NewIrql as u64, options(nostack, preserves_flags));
 }
 #[cfg(target_arch = "x86_64")]
 #[no_mangle] pub unsafe extern "system" fn KeLowerIrql(NewIrql: u8) {
-    core::arch::asm!("mov cr8, {}", in(reg) NewIrql as u64, options(nomem, nostack, preserves_flags));
+    core::arch::asm!("mov cr8, {}", in(reg) NewIrql as u64, options(nostack, preserves_flags));
 }
 
 // ============================ more WDF *_INIT macros ============================
@@ -550,8 +550,7 @@ const STATUS_INTEGER_OVERFLOW_: NTSTATUS = 0xC0000095u32 as NTSTATUS;
 #[no_mangle] pub unsafe extern "C" fn IoCopyCurrentIrpStackLocationToNext(Irp: PIRP) {
     let cur = IoGetCurrentIrpStackLocation(Irp);
     let next = IoGetNextIrpStackLocation(Irp);
-    // C macro copies FIELD_OFFSET(IO_STACK_LOCATION, CompletionRoutine) bytes — cross-arch
-    // via offset_of (NOT classpnp's i386-only 0x24 hardcode), then clears Control.
+    // C macro copies FIELD_OFFSET(IO_STACK_LOCATION, CompletionRoutine) bytes, then clears Control.
     let n = core::mem::offset_of!(IO_STACK_LOCATION, CompletionRoutine);
     core::ptr::copy_nonoverlapping(cur as *const u8, next as *mut u8, n);
     (*next).Control = 0;

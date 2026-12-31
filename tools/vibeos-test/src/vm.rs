@@ -1,10 +1,10 @@
 //! Owned QEMU sessions and independent lifetime guardians.
 use crate::{
-    admission::{port_handshake, Admission},
+    admission::{host_dir, on, port_handshake, Admission, HeldLock},
     backend,
     protocol::{QmpClient, SerialClient},
 };
-use crate::{Error, Result};
+use crate::{vm_memory, Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -362,6 +362,46 @@ pub const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(600);
 const FLUSH_SNAPSHOT: &str = "vibeos-tb-flush";
 /// How the error of a broken serial line starts; smoke finds a payload boot's class by it.
 pub const SERIAL_LOST: &str = "serial reader stopped";
+
+/// Where a VM notes in its run's folder (`VIBEOS_ARTIFACT_DIR`) how its wait for a place ended.
+const SLOT_NOTE: &str = "vm-slot.json";
+
+/// Why nothing in `dir` was tested: its last VM never got a place on the host.
+pub fn no_slot(dir: &Path) -> Option<String> {
+    let path = dir.join(SLOT_NOTE);
+    let note: Value = serde_json::from_slice(&fs::read(&path).ok()?).ok()?;
+    match note["state"].as_str()? {
+        "refused" => Some(format!(
+            "no VM slot after {:.0} s ({})",
+            note["seconds"].as_f64()?,
+            note["error"].as_str()?
+        )),
+        "waiting" => {
+            let waited = fs::metadata(&path).ok()?.modified().ok()?.elapsed().unwrap_or_default();
+            let seconds = note["seconds"].as_f64()? as u64 + waited.as_secs();
+            let why = note["error"].as_str().filter(|e| !e.is_empty()).map(|e| format!(" ({e})")).unwrap_or_default();
+            Some(format!("no VM slot after {seconds} s, still waiting when it was stopped{why}"))
+        }
+        _ => None,
+    }
+}
+
+/// How long a test run may wait for its VM's places, beside the time its tests may take: the
+/// variables that say so to the VM, 30 minutes each unless `env` has a value, and their sum.
+pub fn slot_wait(env: impl Fn(&str) -> Option<String>) -> (Vec<(&'static str, String)>, u64) {
+    let limits = ["VIBEOS_QEMU_QUEUE_TIMEOUT", "VIBEOS_HOST_LOCK_TIMEOUT"]
+        .map(|name| (name, env(name).unwrap_or_else(|| "1800".into())));
+    // One that does not parse stops the VM with its own error.
+    let sum = limits.iter().filter_map(|(_, v)| v.parse::<f64>().ok()).sum::<f64>();
+    (limits.to_vec(), sum.ceil() as u64)
+}
+
+/// `slot_wait` for a test run about to start with `env`: how much longer the run may take.
+pub fn allow_slot_wait(env: &mut BTreeMap<String, String>) -> u64 {
+    let (limits, seconds) = slot_wait(|name| env.get(name).cloned());
+    env.extend(limits.into_iter().map(|(name, value)| (name.to_owned(), value)));
+    seconds
+}
 
 /// Judge `info jit` taken on the stopped guest right after a loadvm: TCG must hold no
 /// translated code, since all of it was made from the RAM that loadvm just replaced.
@@ -1269,32 +1309,91 @@ impl Vm {
         let event = self.qmp.saw_event("STOP");
         Ok(json!({"icount":icount,"fired":event.is_some(),"event":event}))
     }
+    /// Take the places on the host this VM needs, which can take as long as other VMs do. A
+    /// caller with a time limit of its own calls this first and starts its limit afterwards.
     pub fn admit(&mut self) -> Result<()> {
+        let accel = self.accel();
+        self.admit_as(&accel)
+    }
+    fn admit_as(&mut self, accel: &str) -> Result<()> {
         if self.admission.is_some() {
             return Ok(());
         }
-        let accel = if !self.checkpoint.is_null() {
-            "tcg".into()
-        } else if self.config.backend == "windows-host" {
-            backend::resolve_accel(
-                &self.config.arch,
-                self.config.windows["accel"].as_str().unwrap_or("tcg"),
-                None,
-            )
-        } else if self.config.arch.starts_with("arm64") || !Path::new("/dev/kvm").exists() {
-            "tcg".into()
-        } else {
-            "kvm".into()
+        let started = Instant::now();
+        let note = self.config.env.get("VIBEOS_ARTIFACT_DIR").map(PathBuf::from);
+        let say = |state: &str, error: &str| {
+            if let Some(dir) = &note {
+                let seconds = started.elapsed().as_secs_f64();
+                let text = json!({"state":state,"seconds":seconds,"error":error}).to_string();
+                // Only the reason a run gives is lost without it.
+                let _ = fs::write(dir.join(SLOT_NOTE), text);
+            }
         };
-        self.admission = Some(Admission::acquire(
+        say("waiting", "");
+        let admitted = Admission::acquire(
             &self.repo,
             &self.config.arch,
             &self.config.backend,
-            &accel,
+            accel,
             &self.config.work_dir,
             &self.config.env,
-        )?);
+        )
+        .and_then(|mut a| {
+            // A lock folder of its own is a test with a stand-in for QEMU: it takes nothing from
+            // Windows, and check-tooling must run through while the integrator holds boots.
+            if self.config.backend == "windows-host" && self.env("VIBEOS_HOSTLOCK_DIR").is_none() {
+                // Waits as long as is left of what a VM may wait for its places.
+                let (_, limit) = slot_wait(|name| Some(self.env(name).unwrap_or("1800").to_owned()));
+                let left = Duration::from_secs(limit).saturating_sub(started.elapsed());
+                a.memory = Some(self.take_memory(accel, left, &|why| say("waiting", why))?);
+            }
+            Ok(a)
+        });
+        match &admitted {
+            Ok(_) => say("granted", ""),
+            Err(e) => say("refused", &e.message),
+        }
+        self.admission = Some(admitted?);
+        self.launch_timings
+            .insert("admission_seconds".into(), started.elapsed().as_secs_f64());
         Ok(())
+    }
+    fn take_memory(&self, accel: &str, timeout: Duration, note: &dyn Fn(&str)) -> Result<HeldLock> {
+        let env = &self.config.env;
+        let class = self.env("VIBEOS_JOB_CLASS").unwrap_or("interactive");
+        let default = if self.config.arch.starts_with("arm64") { "1G" } else { "512M" };
+        // Media that is still to be prepared has no arguments yet, and gets its size from here.
+        let default = self.env("VIBEOS_QEMU_MEMORY").filter(|m| !m.is_empty()).unwrap_or(default);
+        let args: Vec<String> =
+            [&self.config.arch_args, &self.config.common_args, &self.config.extra_args].into_iter().flatten().cloned().collect();
+        let asked = vm_memory::Asked {
+            need: vm_memory::need(&args, default, accel),
+            landing: class == "integration",
+            fair: on(env, "VIBEOS_HOSTLOCK_FAIR"),
+            meta: json!({"v":1,"pid":std::process::id(),"kind":format!("boot:{}", self.config.arch),"cwd":self.repo,"work_dir":self.config.work_dir,"job_class":class}),
+            timeout,
+            hold: vm_memory::boot_hold(env),
+        };
+        vm_memory::take(&host_dir(env), &asked, &vm_memory::ask, &mut |line| {
+            eprintln!("[memory] {line}");
+            note(&line);
+        })
+    }
+    fn accel(&self) -> String {
+        if !self.checkpoint.is_null() {
+            return "tcg".into();
+        }
+        if self.config.backend == "windows-host" {
+            let configured = self.config.windows["accel"].as_str().unwrap_or("tcg");
+            let probe = configured == "whpx" && !self.config.arch.starts_with("arm64");
+            let available = if probe { backend::whpx_available() } else { None };
+            return backend::resolve_accel(&self.config.arch, configured, available);
+        }
+        if self.config.arch.starts_with("arm64") || !Path::new("/dev/kvm").exists() {
+            "tcg".into()
+        } else {
+            "kvm".into()
+        }
     }
     pub fn override_arch_args(&mut self, args: Vec<String>) -> Result<()> {
         if self.admission.is_none() {
@@ -1338,45 +1437,14 @@ impl Vm {
             return Err("VM is already started".into());
         }
         let started = Instant::now();
-        let accel = if !self.checkpoint.is_null() {
-            "tcg".into()
-        } else if self.config.backend == "windows-host" {
-            let configured = self.config.windows["accel"].as_str().unwrap_or("tcg");
-            backend::resolve_accel(
-                &self.config.arch,
-                configured,
-                if configured == "whpx" && !self.config.arch.starts_with("arm64") {
-                    backend::whpx_available()
-                } else {
-                    None
-                },
-            )
-        } else {
-            if self.config.arch.starts_with("arm64") || !Path::new("/dev/kvm").exists() {
-                "tcg".into()
-            } else {
-                "kvm".into()
-            }
-        };
+        let accel = self.accel();
         self.launch_timings
             .insert("resolve_seconds".into(), started.elapsed().as_secs_f64());
         if accel == "whpx" {
             self.config.boot_timeout = self.config.boot_timeout.max(900.0);
             self.config.hang_silence_seconds = self.config.hang_silence_seconds.max(420.0);
         }
-        let admitted = Instant::now();
-        if self.admission.is_none() {
-            self.admission = Some(Admission::acquire(
-                &self.repo,
-                &self.config.arch,
-                &self.config.backend,
-                &accel,
-                &self.config.work_dir,
-                &self.config.env,
-            )?);
-        }
-        self.launch_timings
-            .insert("admission_seconds".into(), admitted.elapsed().as_secs_f64());
+        self.admit_as(&accel)?;
         let preparation = Instant::now();
         if self.pending_media {
             let prepared = crate::config::prepare(&self.repo, &self.config)?;
@@ -1619,6 +1687,10 @@ impl Vm {
                     .with_file_name(format!("{}_launch.json", self.config.arch)),
                 &json!({"arch":self.config.arch,"backend":self.config.backend,"accel":accel,"argv":command,"timings":self.launch_timings}),
             )?;
+            // The guest's memory is taken by the time QEMU answers.
+            if let Some(memory) = self.admission.as_mut().and_then(|a| a.memory.as_mut()) {
+                vm_memory::running(memory)?;
+            }
             return self.handles();
         }
         Err("QEMU exhausted launch retries".into())
@@ -1734,7 +1806,7 @@ impl Vm {
                 Ok(Some(v["exit_code"].as_i64().unwrap_or(127) as i32))
             }
             Ok(_) => Ok(None),
-            Err(e) if self.guardian.is_none() => Ok(None),
+            Err(_) if self.guardian.is_none() => Ok(None),
             Err(e) => Err(e),
         }
     }

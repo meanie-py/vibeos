@@ -63,6 +63,9 @@ impl Rule for DanglingTransmute {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 #[cfg(test)]
 mod tests {

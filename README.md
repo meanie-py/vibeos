@@ -192,11 +192,9 @@ Bench docs: `docs/engineering/pi4-bench.md`, `pi5-bench.md`, `optiplex-bench.md`
 ## Building (for the curious)
 
 Builds from Linux or WSL2. Requires [`llvm-mingw`](https://github.com/mstorsjo/llvm-mingw)
-(20250114, LLVM 19), Rust 1.92 stable (pinned in `rust-toolchain.toml`, with the
+(20250114, LLVM 19), Rust 1.100 stable (pinned in `rust-toolchain.toml`, with the
 `aarch64-pc-windows-gnullvm`, `x86_64-pc-windows-gnu` and `i686-pc-windows-gnu` targets), and
-`qemu-system-{aarch64,x86_64,i386}`. One exception, until i386
-user mode moves to SSE2: an i386 build also uses the nightly pinned in `.rust-nightly`, for
-its spec stubs, and amd64 needs an i386 build first because its media stages
+`qemu-system-{aarch64,x86_64,i386}`. amd64 needs an i386 build first because its media stages
 SysWOW64 from it. See
 [`docs/engineering/agent-reference.md`](docs/engineering/agent-reference.md) for the full setup.
 
@@ -206,6 +204,10 @@ SysWOW64 from it. See
 ./vibeos-cli smoke  --arch amd64 --payload appstorm   # media built with VIBEOS_PAYLOAD=appstorm
 ./vibeos-cli gate                     # build and smoke all three arches
 ```
+
+**Holidays.** From 20 to 31 December the boot logo wears a red hat. To see it in July, set `BootHoliday`
+(REG_DWORD) under `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager` to 100, Christmas's number; 0 turns
+holiday logos off, and 1 goes by the date.
 
 ## Further reading
 

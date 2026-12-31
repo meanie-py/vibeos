@@ -44,9 +44,15 @@ def set_answer(repo: Path, answer: str) -> None:
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    for name in ("VIBEOS_LINT_BIN_STORE", "VIBEOS_TEST_BIN_STORE", "VIBEOS_CODEGEN_BIN_STORE"):
+    for name in (
+        "VIBEOS_LINT_BIN_STORE",
+        "VIBEOS_TEST_BIN_STORE",
+        "VIBEOS_CODEGEN_BIN_STORE",
+        "VIBEOS_BUILD_BIN_STORE",
+    ):
         monkeypatch.setenv(name, str(tmp_path / "store" / name))
     monkeypatch.delenv("CARGO_TARGET_DIR", raising=False)
+    monkeypatch.setenv("VIBEOS_IN_HOLD", "1")  # not the host's quiet time, but the test's own
     root = tmp_path / "repo"
     for name in ("rust-toolchain.toml", "tools/vendor-grants.json", "tools/gate-arches.txt"):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -182,6 +188,38 @@ def no_cargo(tmp_path: Path) -> dict[str, str]:
     return dict(os.environ, PATH=f"{stub.parent}:{os.environ['PATH']}")
 
 
+@pytest.mark.parametrize("launcher", ["test-infra", "build-infra", "bench-infra", "codegen"])
+def test_in_a_quiet_time_a_launcher_compiles_only_for_the_lane_whose_slot_it_is(
+    repo: Path, tmp_path: Path, launcher: str
+) -> None:
+    """A `fmt` in a tree just moved to a new master compiled the CLI in a measurement."""
+    tool = repo / "tools" / launcher
+    assert answer(tool) == "old"
+    hold = tmp_path / "home/vibeos-rust-staging/handoff/BUILD-HOLD"
+    hold.parent.mkdir(parents=True)
+    hold.write_text("quiet until CRT is done\nmore\n")
+    set_at = time.time() - (3 * 60 + 25) * 60 - 5
+    os.utime(hold, (set_at, set_at))
+    env = no_cargo(tmp_path) | {"HOME": str(tmp_path / "home"), "VIBEOS_IN_HOLD": ""}
+
+    def call(*args: str, **more: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([tool, *args], env=env | more, capture_output=True, text=True)
+
+    built = call()
+    assert (built.returncode, built.stdout.strip()) == (0, "old"), built.stderr
+    set_answer(repo, "new")
+    refused = call()
+    assert refused.returncode == 2 and "cargo ran" not in refused.stderr
+    assert "quiet until CRT is done" in refused.stderr and "VIBEOS_IN_HOLD=1" in refused.stderr
+    assert re.search(r"set 3 h 2[5-9] min ago", refused.stderr), refused.stderr
+    assert "cargo ran" not in call("cli", "fmt").stderr
+    for command in ("kill", "ps", "host-status"):  # boots go on during a gate
+        assert ("cargo ran" in call("cli", command).stderr) == (launcher == "test-infra")
+    assert "cargo ran" in call(VIBEOS_IN_HOLD="1").stderr, "the lane with the slot"
+    hold.unlink()
+    assert "cargo ran" in call().stderr, "the hold is over"
+
+
 def test_a_worktree_takes_the_generator_another_built(repo: Path, tmp_path: Path) -> None:
     assert answer(repo / "tools/codegen") == "old"
     other = tmp_path / "other"
@@ -289,3 +327,28 @@ def test_a_harness_store_entry_from_other_sources_is_refused(repo: Path) -> None
     (repo / ".cache/vibeos-test/vibeos-test").unlink()
     cp = subprocess.run([tool], capture_output=True, text=True)
     assert cp.returncode == 2 and "was not built from the sources it is filed under" in cp.stderr
+
+
+def test_a_worktree_takes_the_build_tool_another_built_and_refuses_a_wrong_entry(
+    repo: Path, tmp_path: Path
+) -> None:
+    tool, store = repo / "tools/build-infra", Path(os.environ["VIBEOS_BUILD_BIN_STORE"])
+    old_key = answer(tool, "--source-key")
+    other = tmp_path / "other"
+    shutil.copytree(repo, other, ignore=shutil.ignore_patterns(".cache"))
+    cp = subprocess.run(
+        [other / "tools/build-infra"], env=no_cargo(tmp_path), capture_output=True, text=True
+    )
+    assert (cp.returncode, cp.stdout.strip()) == (0, "old"), cp.stderr
+
+    set_answer(repo, "new")
+    new_key = answer(tool, "--source-key")
+    assert sorted(p.name for p in store.iterdir()) == sorted([old_key, new_key])
+    for name in ("vibeos-build", "vibeos-build.sha256"):
+        (store / new_key / name).write_bytes((store / old_key / name).read_bytes())
+    (repo / ".cache/vibeos-build/vibeos-build").unlink()
+    cp = subprocess.run([tool], capture_output=True, text=True)
+    assert cp.returncode == 2 and "was not built from the sources it is filed under" in cp.stderr
+    (store / new_key / "vibeos-build").write_bytes(b"cut short")
+    cp = subprocess.run([tool], capture_output=True, text=True)
+    assert cp.returncode == 2 and "does not match its digest" in cp.stderr

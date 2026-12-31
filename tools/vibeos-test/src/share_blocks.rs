@@ -40,6 +40,8 @@ struct Found {
     dir: u32,
     name: Box<std::ffi::OsStr>,
     size: u64,
+    /// Its ctime in nanoseconds: when it was written, renamed or linked last.
+    changed: i64,
 }
 
 #[derive(Default, Debug, Clone, PartialEq)]
@@ -147,6 +149,7 @@ fn walk(
                             dir: (level.start + i) as u32,
                             name: e.file_name().into_boxed_os_str(),
                             size: m.len(),
+                            changed: m.ctime() * 1_000_000_000 + m.ctime_nsec(),
                         },
                     ));
                 }
@@ -169,9 +172,20 @@ fn walk(
 
 /// Where `f` lies on the disk, and how many of its bytes there other files use too; None when part of it is not there yet or it has no plain blocks.
 fn layout(f: &File) -> Option<(Layout, u64)> {
-    const FS_IOC_FIEMAP: u64 = 0xC020_660B;
     // Unknown, delayed, encoded, encrypted, not aligned, inline, tail, unwritten.
-    const ODD: u32 = 0x2 | 0x4 | 0x8 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800;
+    pieces(f, 0x2 | 0x4 | 0x8 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800)
+}
+
+/// `layout`, but only of blocks that are already there, and also of a file with space it has
+/// reserved and not written (a disk image): that space is taken too.
+pub(crate) fn taken(f: &File) -> Option<Layout> {
+    // Unknown, delayed, inline.
+    pieces(f, 0x2 | 0x4 | 0x200).map(|(map, _)| map)
+}
+
+/// The pieces of `f`, and how many of its bytes other files use too; None if one has a flag of `odd`.
+fn pieces(f: &File, odd: u32) -> Option<(Layout, u64)> {
+    const FS_IOC_FIEMAP: u64 = 0xC020_660B;
     const SHARED: u32 = 0x2000;
     let mut all: Layout = vec![];
     let (mut from, mut shared) = (0u64, 0u64);
@@ -188,7 +202,7 @@ fn layout(f: &File) -> Option<(Layout, u64)> {
         let n = (b[2] >> 32) as usize;
         for e in b[4..].chunks(7).take(n) {
             let flags = e[5] as u32;
-            if flags & ODD != 0 {
+            if flags & odd != 0 {
                 return None;
             }
             if flags & SHARED != 0 {
@@ -396,6 +410,9 @@ fn share(from: &File, to: &File, size: u64) -> std::io::Result<u64> {
 pub struct Options<'a> {
     /// Folders to leave out, with all they hold.
     pub skip: &'a [PathBuf],
+    /// Folders whose files stay as they are, but whose blocks count: one that a file in there uses
+    /// too doesn't become free. Without them 12.5 of 167 GiB were counted that stayed (2026-12-26).
+    pub beside: &'a [PathBuf],
     /// Smaller files are left out.
     pub min: u64,
     pub threads: usize,
@@ -408,17 +425,22 @@ pub struct Options<'a> {
     /// Where hashes are kept between runs, and whether files that this run does not come
     /// across stay in there: yes when it looks at a part of the trees only.
     pub memory: Option<(&'a Path, bool)>,
+    /// Only groups with a file that changed at or after this time (nanoseconds since 1970): the
+    /// rest was looked at by the round that began then.
+    pub since: Option<i64>,
 }
 
 /// Finds identical files under `roots` and, if asked to, shares them.
 pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     let Options {
         skip,
+        beside,
         min,
         threads,
         apply,
         mut log,
         memory,
+        since,
     } = o;
     let known = Memory::load(memory.map(|m| m.0));
     let mut r = Report::default();
@@ -440,7 +462,9 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         *by_size.entry(f.size).or_default() += 1;
     }
     let path = |f: &Found| dirs[f.dir as usize].join(&*f.name);
-    let twins: Vec<Found> = files.into_iter().filter(|f| by_size[&f.size] > 1).collect();
+    let is_new = |f: &Found| since.is_none_or(|s| f.changed >= s);
+    let new_sizes: std::collections::HashSet<u64> = files.iter().filter(|f| is_new(f)).map(|f| f.size).collect();
+    let twins: Vec<Found> = files.into_iter().filter(|f| by_size[&f.size] > 1 && new_sizes.contains(&f.size)).collect();
 
     let t = Instant::now();
     let maps = each(threads, twins.len(), |i| {
@@ -471,6 +495,20 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     for (_, users) in &mut places {
         users.sort_by_cached_key(|i| path(&twins[*i]));
     }
+    // Places that a file beside ours uses. The block map says "shared", but not with whom.
+    let (their_dirs, theirs) = walk(beside, &[], min, threads);
+    let ours: HashMap<&(u64, Layout), usize> = places.iter().enumerate().map(|(n, (place, _))| (place, n)).collect();
+    let taken: std::collections::HashSet<usize> = each(threads, theirs.len(), |i| {
+        let f = &theirs[i];
+        if sizes.get(&f.size).is_none_or(|n| *n < 2) {
+            return None;
+        }
+        let (map, _) = layout(&File::open(their_dirs[f.dir as usize].join(&*f.name)).ok()?)?;
+        ours.get(&&(f.size, map)).copied()
+    })
+    .into_iter()
+    .collect();
+    drop(ours);
     r.maps_s = t.elapsed().as_secs_f64();
 
     let t = Instant::now();
@@ -513,12 +551,16 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
             r.read_unmatched += size;
             continue;
         }
+        if !group.iter().flat_map(|p| &places[*p].1).any(|i| is_new(&twins[*i])) {
+            continue;
+        }
         r.read_matched += size * group.len() as u64;
         // A place that one of our files uses, and some file that is not among ours: the store's,
         // or another worktree's. Taking ours off it frees nothing. Where two of ours lie together
-        // with an outsider, the block map does not tell: that place counts as ours alone.
+        // with an outsider, the block map does not tell: only the files `beside` ours do.
         let outside = |p: usize| match places[p].1[..] {
             [only] => shared[&only],
+            [first, ..] if taken.contains(&p) => shared[&first],
             _ => 0,
         };
         // Kept: such a place, since only the others' blocks become free (two worktrees gave
@@ -647,22 +689,26 @@ mod tests {
         let go = |skip: &[PathBuf], min, apply| {
             let o = Options {
                 skip,
+                beside: &[],
                 min,
                 threads: 2,
                 apply: if apply { Some(&|| None) } else { None },
                 log: None,
                 memory: None,
+                since: None,
             };
             run(&roots, o).unwrap()
         };
         let mut log = vec![];
         let o = Options {
             skip: &[],
+            beside: &[],
             min: 1000,
             threads: 2,
             apply: None,
             log: Some(&mut log),
             memory: None,
+            since: None,
         };
         run(&roots, o).unwrap();
         let line: serde_json::Value = serde_json::from_slice(&log).unwrap();
@@ -742,11 +788,13 @@ mod tests {
         let all = |dir: &Path, apply: &dyn Fn() -> Option<String>| {
             let o = Options {
                 skip: &[],
+                beside: &[],
                 min: 1,
                 threads: 1,
                 apply: Some(apply),
                 log: None,
                 memory: None,
+                since: None,
             };
             run(&[dir.to_owned()], o).unwrap()
         };
@@ -813,6 +861,47 @@ mod tests {
     }
 
     #[test]
+    fn a_block_that_a_left_out_tree_uses_too_does_not_count_as_freed() {
+        let t = tempfile::tempdir().unwrap();
+        let at = |n: &str| t.path().join(n);
+        let bytes: Vec<u8> = (0..300_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        // Two places, each used by two of our files and one in a tree that is left out.
+        for n in ["a/1", "a/2", "out/a", "b/1", "b/2", "out/b"] {
+            write(&at(n), &bytes);
+        }
+        for (from, to) in [
+            ("out/a", "a/1"),
+            ("out/a", "a/2"),
+            ("out/b", "b/1"),
+            ("out/b", "b/2"),
+        ] {
+            let (from, to) = (File::open(at(from)).unwrap(), File::open(at(to)).unwrap());
+            if share(&from, &to, 300_000).is_err() {
+                eprintln!("no shared blocks on {}: nothing tested", t.path().display());
+                return;
+            }
+        }
+        let count = |beside: &[PathBuf]| {
+            let o = Options {
+                skip: &[],
+                beside,
+                min: 1,
+                threads: 2,
+                apply: None,
+                log: None,
+                memory: None,
+                since: None,
+            };
+            run(&[at("a"), at("b")], o).unwrap().total()
+        };
+        assert!(count(&[]) >= 300_000, "the block map alone doesn't tell");
+        assert_eq!(count(&[at("out")]), 0);
+        std::fs::remove_file(at("out/b")).unwrap();
+        assert!(count(&[at("out")]) >= 300_000, "now that place becomes free");
+        assert!(at("out/a").exists() && at_disk(&at("out/a")) == at_disk(&at("a/1")));
+    }
+
+    #[test]
     fn the_next_run_reads_only_what_changed_and_a_wrong_memory_harms_nothing() {
         let t = tempfile::tempdir().unwrap();
         let (dir, at) = (t.path().join("files"), t.path().join("hashes"));
@@ -825,11 +914,13 @@ mod tests {
         let go = |apply: Option<&dyn Fn() -> Option<String>>, keep_rest| {
             let o = Options {
                 skip: &[],
+                beside: &[],
                 min: 1,
                 threads: 2,
                 apply,
                 log: None,
                 memory: Some((&at, keep_rest)),
+                since: None,
             };
             run(&[dir.clone()], o).unwrap()
         };
@@ -886,6 +977,51 @@ mod tests {
         assert_eq!(len(), all);
         go(None, false);
         assert_eq!(len(), 0);
+    }
+
+    #[test]
+    fn a_later_round_takes_only_groups_with_a_new_file() {
+        let t = tempfile::tempdir().unwrap();
+        let at = |n: &str| t.path().join(n);
+        let changed = |n: &str| at(n).metadata().map(|m| m.ctime() * 1_000_000_000 + m.ctime_nsec()).unwrap();
+        // Two old pairs of one size, told apart only by reading them; then a third copy of one.
+        for (n, b) in [("a1", 1u8), ("a2", 1), ("b1", 2), ("b2", 2)] {
+            write(&at(n), &vec![b; 50_000]);
+        }
+        let last = ["a1", "a2", "b1", "b2"].map(changed).into_iter().max().unwrap();
+        let round = |since| {
+            let mut log = vec![];
+            let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: None, log: Some(&mut log), memory: None, since: Some(since) };
+            let r = run(&[t.path().to_owned()], o).unwrap();
+            (r.read, String::from_utf8(log).unwrap())
+        };
+        assert_eq!(round(last + 1), (0, String::new()), "nothing new, nothing read");
+        while changed("a1") <= last {
+            write(&at("a1"), &vec![1; 50_000]);
+        }
+        let (_, log) = round(last + 1);
+        assert!(log.lines().count() == 1 && log.contains("/a1") && log.contains("/a2"), "{log}");
+        assert_eq!(round(0).1.lines().count(), 2);
+
+        // A new copy that carries an old date, as cp -p and rsync leave it, is new all the same.
+        let last = ["a1", "a2", "b1", "b2"].map(changed).into_iter().max().unwrap();
+        while std::fs::metadata(at("b3")).is_err() || changed("b3") <= last {
+            write(&at("b3"), &vec![2; 50_000]);
+            File::open(at("b3")).unwrap().set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1000)).unwrap();
+        }
+        let (_, log) = round(last + 1);
+        assert!(log.lines().count() == 1 && log.contains("/b3"), "{log}");
+
+        // Sharing leaves ctime alone, so a round does not make its own files new, and the next one
+        // can start where this one began: nothing written meanwhile is missed.
+        let before = ["a1", "a2", "b1", "b2", "b3"].map(changed);
+        let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: Some(&|| None), log: None, memory: None, since: None };
+        let r = run(&[t.path().to_owned()], o).unwrap();
+        if r.shared == 0 {
+            eprintln!("no shared blocks on {}: ctime after sharing not tested", t.path().display());
+            return;
+        }
+        assert_eq!(["a1", "a2", "b1", "b2", "b3"].map(changed), before);
     }
 
     #[test]
@@ -968,9 +1104,11 @@ mod tests {
         );
         let options = |apply| Options {
             skip: &[],
+            beside: &[],
             min: 1,
             threads: 2,
             memory: None,
+            since: None,
             apply,
             log: None,
         };

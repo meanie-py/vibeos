@@ -471,11 +471,16 @@ unsafe fn PcDiskReadLogicalSectorsCHS(
             NumberOfSectorsToRead = min(SectorCount, DriveGeometry.SectorsPerTrack);
         }
 
-        if (PhysicalHead >= DriveGeometry.Heads as u8) ||
-           (PhysicalTrack >= DriveGeometry.Cylinders) ||
-           ((NumberOfSectorsToRead + PhysicalSector as u32) > (DriveGeometry.SectorsPerTrack + 1)) ||
-           (PhysicalSector > DriveGeometry.SectorsPerTrack as u8) {
-            DiskError(b"Disk read exceeds drive geometry limits.\0".as_ptr() as PCSTR, 0);
+        if (PhysicalHead as u32 >= DriveGeometry.Heads)
+            || (PhysicalTrack >= DriveGeometry.Cylinders)
+            || ((NumberOfSectorsToRead + PhysicalSector as u32)
+                > (DriveGeometry.SectorsPerTrack + 1))
+            || (PhysicalSector as u32 > DriveGeometry.SectorsPerTrack)
+        {
+            DiskError(
+                b"Disk read exceeds drive geometry limits.\0".as_ptr() as PCSTR,
+                0,
+            );
             return 0u8;
         }
 

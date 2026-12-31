@@ -1,0 +1,11 @@
+[package]
+name = "hosttools"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Outside the kernel workspace, which is no_std with panic=abort.
+[profile.release]
+panic = "unwind"
+
+[workspace]

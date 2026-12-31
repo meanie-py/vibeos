@@ -7,7 +7,7 @@
 set(LEGIDE_RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
 rust_storage_target(LEGIDE_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-legide-target" legide-rust)
 set(LEGIDE_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/liblegide_rust.a")
-set(LEGIDE_RUST_RUSTFLAGS "-C target-feature=-sse,-sse2")
+set(LEGIDE_RUST_RUSTFLAGS "")
 rust_crate_sources(LEGIDE_RUST_SRCS "${LEGIDE_RUST_WORKSPACE_DIR}" legide-rust)
 add_custom_command(
     OUTPUT ${LEGIDE_RUST_LIB}
@@ -20,7 +20,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${LEGIDE_RUST_TARGET_DIR}/i686-pc-windows-gnu/release/liblegide_rust.a
         ${LEGIDE_RUST_LIB}
-    DEPENDS ${LEGIDE_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${LEGIDE_RUST_SRCS}
             ${LEGIDE_RUST_WORKSPACE_DIR}/legide-rust/Cargo.toml
     WORKING_DIRECTORY ${LEGIDE_RUST_WORKSPACE_DIR}
     COMMENT "Building legide-rust (i686-pc-windows-gnu)"

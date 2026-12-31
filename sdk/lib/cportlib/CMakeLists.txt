@@ -30,7 +30,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${CPORT_RUST_TARGET_DIR}/${CPORT_RUST_TARGET}/release/libcport_rust.a
         ${CPORT_RUST_LIB}
-    DEPENDS ${CPORT_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${CPORT_RUST_SRCS}
             ${CPORT_RUST_WORKSPACE_DIR}/cport-rust/Cargo.toml
     WORKING_DIRECTORY ${CPORT_RUST_WORKSPACE_DIR}
     COMMENT "Building cport-rust (${CPORT_RUST_TARGET})"

@@ -96,6 +96,15 @@ pub unsafe extern "system" fn AfdGetInfo(
                 }
             }
 
+            // Not in the C: getsockopt(SO_ERROR) asks why a non-blocking connect failed.
+            AFD_INFO_CONNECT_STATUS => {
+                *(*InfoReq).Information.Ulong.as_mut() = if (*FCB).PollState & AFD_EVENT_CONNECT_FAIL != 0 {
+                    (*FCB).PollStatus[FD_CONNECT_BIT as usize] as ULONG
+                } else {
+                    0
+                };
+            }
+
             _ => {
                 AFD_DbgPrint!(
                     MIN_TRACE,
@@ -199,6 +208,8 @@ pub unsafe extern "system" fn AfdSetInfo(
                 if *(*InfoReq).Information.Ulong.as_ref() > 0
                     && *(*InfoReq).Information.Ulong.as_ref() < 0xFFFF
                     && *(*InfoReq).Information.Ulong.as_ref() != (*FCB).Send.Size
+                    // The window changes its size only while it's empty; otherwise it keeps the old one.
+                    && (*FCB).Send.BytesUsed == 0
                 {
                     NewBuffer = ExAllocatePoolWithTag(
                         PagedPool,

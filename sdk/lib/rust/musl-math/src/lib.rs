@@ -39,8 +39,8 @@ pub(crate) use MathErr::{Domain, Overflow, Sing, Underflow};
 pub(crate) fn asuint64(x: f64) -> u64 {
     x.to_bits()
 }
-// Every helper that returns a bare float is `extern "C"`: on the builtin i686 triple with
-// -sse,-sse2 (i386 ntdll) rustc rejects a Rust-ABI function returning f64/f32 in xmm0,
+// Every helper that returns a bare float is `extern "C"`: on an i686 without SSE2
+// rustc rejects a Rust-ABI function returning f64/f32 in xmm0,
 // while the C ABI returns it in st0. For the same reason these go through `transmute` and
 // a `black_box` of the BITS, not core's own from_bits/black_box, which return bare floats.
 #[inline(always)]

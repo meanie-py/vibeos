@@ -123,6 +123,9 @@ typedef struct _AFD_ACTIVE_POLL {
     KTIMER Timer;
     PKEVENT EventObject;
     BOOLEAN Exclusive;
+    BOOLEAN TimerDone;
+    UINT HandleCount;
+    PAFD_HANDLE Handles; /* referenced file objects, HandleCount of them */
 } AFD_ACTIVE_POLL, *PAFD_ACTIVE_POLL;
 
 typedef struct _IRP_LIST {

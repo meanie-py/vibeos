@@ -8,7 +8,6 @@ use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::driver_ddk::*;
 use ntkrnl_sys::ex::*;
-use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::rtl::*;
@@ -596,7 +595,8 @@ unsafe fn afd_close_drain(FCB: PAFD_FCB, Slots: &[PAFD_IN_FLIGHT_REQUEST; 5]) {
         if SocketAcquireStateLock(FCB) == 0 {
             return;
         }
-        let mut busy: u32 = 0;
+        // An AcceptEx IRP that is still to be completed counts too: its cancel routine uses the FCB.
+        let mut busy: u32 = !(*FCB).AcceptIrp.is_null() as u32;
         for &slot in Slots.iter() {
             let irp = (*slot).InFlightRequest;
             if !irp.is_null() {
@@ -798,14 +798,6 @@ unsafe fn AfdCloseSocket(
     STATUS_SUCCESS
 }
 unsafe extern "system" fn DisconnectComplete(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: *mut core::ffi::c_void,
-) -> NTSTATUS {
-    disconnect_complete_impl(DeviceObject, Irp, Context)
-}
-
-unsafe fn disconnect_complete_impl(
     _DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     Context: *mut core::ffi::c_void,
@@ -911,8 +903,8 @@ unsafe fn DoDisconnect(FCB: PAFD_FCB) -> NTSTATUS {
 }
 #[no_mangle]
 pub unsafe extern "C" fn RetryDisconnectCompletion(FCB: PAFD_FCB) {
+    // The transport takes over what a send under way still has to pass on.
     if IsListEmpty(core::ptr::addr_of_mut!((*FCB).PendingIrpList[FUNCTION_SEND as usize]))
-        && (*FCB).SendIrp.InFlightRequest.is_null()
         && (*FCB).DisconnectPending != 0
     {
         DoDisconnect(FCB);
@@ -966,7 +958,13 @@ unsafe fn AfdDisconnect(
         {
             return UnlockAndMaybeComplete(FCB, STATUS_SUCCESS, Irp, 0);
         } else {
-            Flags = TDI_DISCONNECT_ABORT as u16;
+            // The C aborts here for shutdown(SD_BOTH) too. Windows 11 ends that one in order, after
+            // the data already sent.
+            Flags = if ((*DisReq).DisconnectType & AFD_DISCONNECT_ABORT) != 0 {
+                TDI_DISCONNECT_ABORT as u16
+            } else {
+                TDI_DISCONNECT_RELEASE as u16
+            };
         }
     }
 
@@ -1007,10 +1005,10 @@ unsafe fn AfdDisconnect(
 
         Status = QueueUserModeIrp(FCB, Irp, FUNCTION_DISCONNECT);
         if Status == STATUS_PENDING {
-            if (IsListEmpty(core::ptr::addr_of_mut!(
+            // The C also waited for a send under way, so for a peer that reads slowly.
+            if IsListEmpty(core::ptr::addr_of_mut!(
                 (*FCB).PendingIrpList[FUNCTION_SEND as usize]
             ))
-                && (*FCB).SendIrp.InFlightRequest.is_null())
                 || ((*FCB).DisconnectFlags & TDI_DISCONNECT_ABORT as u16) != 0
             {
                 Status = DoDisconnect(FCB);
@@ -1377,10 +1375,9 @@ pub unsafe extern "C" fn CheckUnlockExtraBuffers(FCB: PAFD_FCB, IrpSp: PIO_STACK
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn CleanupPendingIrp(FCB: PAFD_FCB, Irp: PIRP, IrpSp: PIO_STACK_LOCATION, Poll: PAFD_ACTIVE_POLL) {
+pub unsafe extern "C" fn CleanupPendingIrp(FCB: PAFD_FCB, Irp: PIRP, IrpSp: PIO_STACK_LOCATION) {
     let RecvReq: PAFD_RECV_INFO;
     let SendReq: PAFD_SEND_INFO;
-    let PollReq: PAFD_POLL_INFO;
 
     if (*IrpSp).MajorFunction == IRP_MJ_READ as u8 {
         RecvReq = GetLockedData(Irp, IrpSp) as PAFD_RECV_INFO;
@@ -1397,12 +1394,6 @@ pub unsafe extern "C" fn CleanupPendingIrp(FCB: PAFD_FCB, Irp: PIRP, IrpSp: PIO_
         } else if (*IrpSp).Parameters.DeviceIoControl.IoControlCode == IOCTL_AFD_SEND {
             SendReq = GetLockedData(Irp, IrpSp) as PAFD_SEND_INFO;
             UnlockBuffers((*SendReq).BufferArray, (*SendReq).BufferCount, CheckUnlockExtraBuffers(FCB, IrpSp) as i32);
-        } else if (*IrpSp).Parameters.DeviceIoControl.IoControlCode == IOCTL_AFD_SELECT {
-            ntkrnl_sys::ASSERT!(!Poll.is_null());
-
-            PollReq = (*Irp).AssociatedIrp.SystemBuffer as PAFD_POLL_INFO;
-            ZeroEvents(core::ptr::addr_of_mut!((*PollReq).Handles) as PAFD_HANDLE, (*PollReq).HandleCount);
-            SignalSocket(Poll, core::ptr::null_mut(), PollReq, STATUS_CANCELLED);
         }
     }
 }
@@ -1435,10 +1426,14 @@ pub unsafe extern "system" fn AfdCancelHandler(
     let mut CurrentIrp: PIRP;
     let mut CurrentEntry: PLIST_ENTRY;
     let DeviceExt = (*DeviceObject).DeviceExtension as PAFD_DEVICE_EXTENSION;
-    let mut OldIrql: KIRQL = 0;
-    let mut Poll: PAFD_ACTIVE_POLL;
 
     IoReleaseCancelSpinLock((*Irp).CancelIrql);
+
+    // A poll waits under AFD's own lock, not the socket's.
+    if MajorFunction == IRP_MJ_DEVICE_CONTROL && DeviceIoControlCode == IOCTL_AFD_SELECT {
+        crate::select::AfdCancelPoll(DeviceExt, Irp);
+        return;
+    }
 
     if SocketAcquireStateLock(FCB) == 0 {
         return;
@@ -1488,31 +1483,6 @@ pub unsafe extern "system" fn AfdCancelHandler(
             Function = FUNCTION_PREACCEPT;
         }
 
-        IOCTL_AFD_SELECT => {
-            KeAcquireSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, core::ptr::addr_of_mut!(OldIrql));
-
-            CurrentEntry = (*DeviceExt).Polls.Flink;
-            while CurrentEntry != core::ptr::addr_of_mut!((*DeviceExt).Polls) {
-                Poll = (CurrentEntry as *mut u8).offset(-(core::mem::offset_of!(_AFD_ACTIVE_POLL, ListEntry) as isize)) as PAFD_ACTIVE_POLL;
-
-                if Irp == (*Poll).Irp {
-                    CleanupPendingIrp(FCB, Irp, IrpSp, Poll);
-                    KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, OldIrql);
-                    SocketStateUnlock(FCB);
-                    return;
-                } else {
-                    CurrentEntry = (*CurrentEntry).Flink;
-                }
-            }
-
-            KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExt).Lock) as *mut usize, OldIrql);
-
-            SocketStateUnlock(FCB);
-
-            DbgPrint(b"WARNING!!! IRP cancellation race could lead to a process hang! (IOCTL_AFD_SELECT)\n\0".as_ptr() as PCHAR);
-            return;
-        }
-
         IOCTL_AFD_DISCONNECT => {
             Function = FUNCTION_DISCONNECT;
         }
@@ -1534,7 +1504,7 @@ pub unsafe extern "system" fn AfdCancelHandler(
 
         if CurrentIrp == Irp {
             RemoveEntryList(CurrentEntry);
-            CleanupPendingIrp(FCB, Irp, IrpSp, core::ptr::null_mut());
+            CleanupPendingIrp(FCB, Irp, IrpSp);
             if Function == FUNCTION_PREACCEPT {
                 // Unlock the acceptor socket so that it can be reused
                 let NewFileObject = (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[2] as PFILE_OBJECT;

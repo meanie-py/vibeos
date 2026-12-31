@@ -54,6 +54,17 @@ fn run() -> Result<u8> {
                 let rc = vibeos_test::cell_cache::execute(&root, &args.collect::<Vec<_>>())?;
                 return Ok(rc.clamp(0, 255) as u8);
             }
+            // What a gate or a landing leaves behind (store_gc.rs `after_gate`).
+            "store-gc" => {
+                let store = PathBuf::from(args.next().ok_or("store-gc requires the store")?);
+                if let Err(e) = vibeos_test::store_gc::after_build(&store) {
+                    println!("[store-gc] failed: {}", e.message);
+                    return Ok(1);
+                }
+                return Ok(0);
+            }
+            // What a build's end starts (run_images.rs).
+            "run-images" => return Ok(vibeos_test::run_images::round(&root, &std::env::vars().collect())?),
             "fmt-parse" => {
                 return Ok(vibeos_test::cli_fmt::parse_worker(
                     &root,

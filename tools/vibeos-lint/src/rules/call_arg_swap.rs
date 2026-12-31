@@ -80,6 +80,9 @@ impl Rule for CallArgSwap {
         out.sort();
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 struct Patterns {
     skip: Regex,

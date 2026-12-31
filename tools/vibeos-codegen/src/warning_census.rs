@@ -604,7 +604,7 @@ pub fn lane_actions(
         let (true, Some(key)) = (fields.len() >= 3, key) else {
             return Err(format!("malformed store ref {}: {r}", f.display()));
         };
-        // The consuming CELL's arch: its triple is no use (a kernel cell links on
+        // The consuming CELL's arch: its triple is no use (a kernel cell once linked on
         // `i686-kernel` while the store built the body on the builtin triple).
         let Some(m) = CELL.captures(fields[1]) else {
             return Err(format!(
@@ -914,7 +914,8 @@ pub fn store_diagnostics(
 
 // --- which rustc could have emitted a lint ---------------------------------------------
 
-/// {"stable": <rust-toolchain.toml channel>, "nightly": <.rust-nightly>} for this tree.
+/// {"stable": <rust-toolchain.toml channel>, "nightly": <.rust-nightly>} for this tree; the second only
+/// in one from before i386 user mode moved to the stable pin.
 pub fn toolchain_names(repo: &Path) -> BTreeMap<String, String> {
     static CH: LazyLock<Regex> = LazyLock::new(|| re(r#"(?m)^channel\s*=\s*"([^"]+)""#));
     let mut out = BTreeMap::new();

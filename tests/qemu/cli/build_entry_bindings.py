@@ -37,6 +37,8 @@ class EntryBindings(BuildBindings):
             return m.canon.ensure_toolchain(self.repo)
         if name == "broker":
             return str(m.hostjobs.ensure(self.repo))
+        if name == "staleness":
+            return dataclasses.asdict(m.provenance.check_staleness(self.repo, self.args.arch))
         if name == "store_gc":
             return m._scheduled_store_gc(self.args)
         raise RuntimeError("unknown build entry fact " + name)
