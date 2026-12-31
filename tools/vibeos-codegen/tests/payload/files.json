@@ -1,6 +1,6 @@
 {
   "build-amd64/modules/rostests/apitests/a_apitest.exe": "MZ",
-  "build-amd64/modules/rostests/apitests/b_apitest.exe": "MZ",
+  "build-amd64/modules/rostests/apitests/b_apitest.exe": "MZ\u0000A\u0000Z\u0000",
   "build-amd64/modules/rostests/apitests/rtl_unittest.exe": "MZ",
   "build-amd64/modules/rostests/apitests/nested/a_apitest.exe": "MZ",
   "build-amd64/modules/rostests/winetests/foo/foo_winetest.exe": "MZ",

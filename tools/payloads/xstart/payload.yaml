@@ -1,0 +1,41 @@
+# xstart: what a program sees when one of the same or of the other width starts it (command line,
+# directory, start-up information, handles, environment), how its exit code comes back, and which
+# cmd.exe a system path starts. All four pairings; the program compares its log with windows11.txt.
+#   tools/payloads/xstart/build.sh
+#   VIBEOS_PAYLOAD=xstart ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload xstart
+# windows11.txt is the [XSTART] output of Windows 11 x64: winref run a folder with the four
+# programs and a run.cmd that starts xstart64.exe and prints %TEMP%\xstart.log. Two runs on
+# 2026-12-24 gave the same 159 lines.
+name: xstart
+description: "WoW64: 32-bit and 64-bit programs start each other as on Windows 11"
+arches: [amd64]
+
+build_hint: "tools/payloads/xstart/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/xstart/xstart64.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/xstart.exe
+  - src: tools/payloads/xstart/xstart64.exe
+    root: image
+    dest: xstart/xstart64.exe
+  - src: tools/payloads/xstart/ret64.exe
+    root: image
+    dest: xstart/ret64.exe
+  - src: tools/payloads/xstart/xstart32.exe
+    build_arch: i386
+    root: image
+    dest: xstart/xstart32.exe
+  - src: tools/payloads/xstart/ret32.exe
+    build_arch: i386
+    root: image
+    dest: xstart/ret32.exe
+  - src: tools/payloads/xstart/windows11.txt
+    root: image
+    dest: xstart/windows11.txt
+
+test:
+  launch_marker: "[XSTART] done"
+  pass_marker: "[XSTART] done PASS"
+  launch_drain_secs: 300
