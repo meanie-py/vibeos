@@ -2338,6 +2338,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
   **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
   thread flushes the file under PagingIoResource finishes, and the page is on the disk.
+- **A file with an open view can be replaced or shortened once its section handle is closed (OPEN, seen
+  2026-12-28; arm64, FAT, 3 of 3 boots, batch 544 included).** Windows 11 answers CREATE_ALWAYS and a
+  shorter end with error 1224 as long as a section or a view of the file exists, on NTFS and on FAT32.
+  Here both work when only the view is left. By reading: `MmCanFileBeTruncated` (`mm/section.rs`) looks at
+  `SectionCount`, which falls with the section object, and a view holds only the segment.
+  FAT also deletes a file that a program has mapped, by a section or a view; Windows' FAT32 answers
+  error 5 (NTFS deletes it).
+  **Owner:** conformance. **Plan:** this entry. **Next:** count a program's views of a data segment, not the
+  cache's own, and refuse while there is one. **Done when:** payload `overwrite` has no
+  "(known)" rows left on FAT, and its list of them is gone.
 - **A window activated from another thread gets the focus only later (OPEN, seen 2026-12-27 by
   merge-integrator in 2 of 16 wow64-wine boots of batch 539, amd64, 2 CPUs; in none of 30 boots
   before it, which is no proof that it is new).** `co_IntSetForegroundMessageQueue`
