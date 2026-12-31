@@ -3741,7 +3741,8 @@ unsafe extern "C" fn PathMakeUniqueNameW(
     let mut maxCount: INT = 0;
     let mut cchTitle: INT = 0;
 
-    if pszTitle.is_null() || IsLFNDriveW(pszDir) == 0 || !pszDir.is_null() {
+    // Before Vista any folder meant a short name; since then only a drive without long names does.
+    if pszTitle.is_null() || IsLFNDriveW(pszDir) == 0 {
         if pszTemplate.is_null() {
             return FALSE;
         }

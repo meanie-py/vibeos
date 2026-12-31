@@ -2120,9 +2120,22 @@ pub unsafe fn CFSFolder_GetAttributesOf_body(this: *mut CFSFolder, mut cidl: UIN
             // empty case: do nothing
         }
     } else {
+        // What all items have in common; the C returns the last one's. A stream is one file's.
+        let requested = *rgfInOut;
+        if cidl > 1 {
+            *rgfInOut &= !SFGAO_STREAM;
+        }
+        let mut first = true;
         while cidl > 0 && !(*apidl).is_null() {
             if _ILIsFolderOrFile(*apidl) != 0 {
-                SHELL32_GetFSItemAttributes(this as *mut IShellFolder, *apidl, rgfInOut);
+                let mut attributes = requested;
+                SHELL32_GetFSItemAttributes(this as *mut IShellFolder, *apidl, &mut attributes);
+                if first {
+                    *rgfInOut = if cidl > 1 { attributes & !SFGAO_STREAM } else { attributes };
+                    first = false;
+                } else {
+                    *rgfInOut &= attributes;
+                }
             } else {
                 // ERR!("Got an unknown type of pidl!!!\n"); — omitted, macro not available
             }

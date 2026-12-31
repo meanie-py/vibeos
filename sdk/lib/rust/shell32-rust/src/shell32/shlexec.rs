@@ -2855,6 +2855,15 @@ unsafe extern "C" fn SHELL_execute(sei: LPSHELLEXECUTEINFOW, execfunc: SHELL_Exe
             (*sei).hInstApp = 42 as HINSTANCE;
             return TRUE;
         }
+        // The item's own menu has refused: its error is the answer (upstream 16bb138e325). Going
+        // on would look for a file with an empty name.
+        let err: u32 = if (hr >> 16) & 0x1fff == FACILITY_WIN32 as i32 { (hr & 0xffff) as u32 } else { GetLastError() };
+        SetLastError(if err != 0 { err } else { ERROR_ACCESS_DENIED });
+        if ((*sei).fMask & SEE_MASK_FLAG_NO_UI) == 0 {
+            do_error_dialog(retval, (*sei).hwnd, core::ptr::null());
+        }
+        (*sei).hInstApp = retval as HINSTANCE;
+        return FALSE;
     }
 
     if ERROR_SUCCESS == (ShellExecute_FromContextMenuHandlers(core::ptr::addr_of_mut!(sei_tmp))) as u32 {
