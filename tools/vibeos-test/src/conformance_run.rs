@@ -561,7 +561,10 @@ fn once(
         false,
     )?;
     let start = Instant::now();
-    let response = command(h, root, argv, &e, Some(timeout + 300))?;
+    // The wait for the VM's places is not the sweep's time.
+    let wait = crate::vm::allow_slot_wait(&mut e) as i64;
+    let limit = timeout.checked_add(300 + wait).ok_or("conformance timeout overflow")?;
+    let response = command(h, root, argv, &e, Some(limit))?;
     let elapsed = start.elapsed().as_secs_f64();
     let sweep_rc = if flag(&response, "timed_out") {
         emit(
@@ -578,8 +581,9 @@ fn once(
         emit(
             h,
             format!(
-                "[conformance] no serial log at {} — did the guest boot?",
-                log.display()
+                "[conformance] no serial log at {} — {}",
+                log.display(),
+                crate::vm::no_slot(&run).unwrap_or_else(|| "did the guest boot?".into())
             ),
             true,
         )?;
