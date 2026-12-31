@@ -1996,10 +1996,23 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
   32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in
   32-bit ntdll. That is the NumberOfSections field of a NULL header, and the test's first call
-  passes NULL on purpose and expects to catch the fault. So the open question is why the test's
-  handler doesn't catch it. **Owner:** upstream-sync. **Plan:** this entry. **Next:** check whether
-  the compiled test still has its handler around the call. **Done when:** the subtest runs to its
-  summary line in both.
+  passes NULL on purpose and expects to catch the fault. **Cause (2026-12-31):** the test is built with
+  `_USE_DUMMY_PSEH=1`, so it has no exception handler; see "Exception handlers in the apitests do
+  nothing" below. **Owner:** lint-rs, with that entry. **Done when:** the subtest runs to its summary line in both.
+- **Exception handlers in the apitests do nothing (OPEN, 2026-12-31, from the sources and test compiles).** `sdk/cmake/gcc.cmake` builds
+  them with `_USE_DUMMY_PSEH=1`, which turns `_SEH2_EXCEPT` into a condition that is never true. A test that causes a fault on
+  purpose ends there with 0xC0000005, on Windows 11 too, and the rest of it never runs. In the baselines 83 rows break off here or
+  on Windows 11, and 53 of those have such a handler in their source (some also have a real fault). `pseh2.h` prefers
+  `_USE_NATIVE_SEH`, which kmtest and 11 test sources already use: 80 of the 98 sources with a handler compile unchanged with it for
+  amd64 and get handler tables. arm64 wasn't compiled; i386 needs the msvc target.
+  **Owner:** lint-rs. **Plan:** this entry. **Next:** set `_USE_NATIVE_SEH` and `-fasync-exceptions` for all apitests in one CMake
+  function, then run the suite here and on Windows 11. **Done when:** the `RtlImageRvaToVa` test reaches its summary on both, and both
+  baselines are new.
+- **Five test programs don't start on Windows 11 (OPEN, 2026-12-31, from their import tables).** So 93 rows have no comparison, and 41
+  of them fail here. `shell32_apitest`, `browseui_apitest`, `atl_apitest` and `zipfldr_apitest` import `snprintf` from msvcrt.dll,
+  which Windows' msvcrt doesn't have (the call comes from the toolchain's C++ library). `rtl_unittest` imports a function that only our ntdll has.
+  **Owner:** lint-rs. **Plan:** this entry. **Next:** link a `snprintf` of our own into the four. **Done when:** they run on Windows 11
+  and their rows are in its baseline; `rtl_unittest` may stay as it is.
 - **A 32-bit installer can break the 64-bit version of a COM class (OPEN, 2026-12-22).**
   Both registry views share the whole of `Software\Classes` (`CmpWow64IsSharedKey`, cmwow64.rs), so a
   32-bit program that registers a class overwrites the 64-bit `InprocServer32`, and 64-bit programs
@@ -2374,6 +2387,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   client/server handshake and one encrypted round trip through InitializeSecurityContext /
   AcceptSecurityContext, C oracle against Rust.
   **Owner:** none. **Plan:** this entry. **Next:** write a modrun suite that runs a client and server handshake through schannel. **Done when:** the handshake and one encrypted round trip pass under both the C and the Rust.
+- **mbedTLS doesn't use the processor's AES instructions (OPEN, 2026-12-31).** `MBEDTLS_AESNI_C` and `MBEDTLS_AESCE_C` are commented out in
+  `vendor/mbedtls/include/mbedtls/mbedtls_config.h`, although CMake already passes the compiler flags for `aesni.c`. So schannel encrypts in
+  software. Measured on a Linux PC with our sources: AES-128-GCM 165 MB/s, and 530 MB/s with `MBEDTLS_AESNI_C`.
+  **Owner:** none. **Plan:** this entry. **Next:** switch on `MBEDTLS_AESNI_C` for i386 and amd64, which checks the
+  processor while it runs. **Not `MBEDTLS_AESCE_C` as it is:** outside Linux `aesce.h` takes the instructions for granted, and the Pi 4 has none; it needs
+  a check of its own, after "arm64: programs can't ask which instructions the processor has". **Done when:** an https download works with and without the instructions, and is faster with them.
 - **framedyn's committed bindgen island has drifted from its generator (OPEN, filed 2026-12-17
   by rustconv-speedrun).** A fresh `tools/rustconv/gen_driver_types.sh framedyn` adds
   `CHString` / `Provider` / `CHStringData` / `CHeap_Exception` layouts and drops other items
@@ -3779,6 +3798,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** rpi-bringup. **Plan:** this entry. **Next:** measure a download from httpd in the guest with
   50 ms. **Done when:** an accepted connection gets buffers like one that connects.
   **Order:** first rustconv-speedrun's change to how afd resizes a socket's buffers, then the larger buffers.
+
+- **arm64: programs can't ask which instructions the processor has. OPEN** (2026-12-31, read in the code). Our amd64 kernel fills
+  `ProcessorFeatures` in the shared user page (`ke/amd64/kiinit.rs`); no arm64 code that does it was found, so `IsProcessorFeaturePresent` says no to
+  everything. Rust's std and other programs ask there for AES and SHA-2 (`PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE`) and stay with
+  slower code. **Owner:** rpi-bringup, after the current leak and callback work. **Plan:** this entry. **Next:** fill the table from the ID registers, with what all
+  processors have in common. **Done when:** a program prints the same answers as Windows 11 on arm64 for the same processor
+  features, or matches the ID registers where no such machine is at hand.
+
+- **The Pi's hardware random generator isn't used. OPEN** (2026-12-31, read in the code). ksecdd takes its seed from the processor's random
+  instructions if there are any, and from timer jitter and system state (`ksecdd-rust/src/entropy.rs`). By their documentation the
+  processors of the Pi 4 and the Pi 5 don't have the instructions, but both boards have a separate generator.
+  **Owner:** rpi-bringup, after the current leak and callback work and before step 4 of the RDP plan
+  ([`rdp-server-design.md`](../engineering/rdp-server-design.md)), whose service makes its own key. **Plan:** this entry. **Next:** read the
+  `[KSEC-RNG] seeded: hw=N` line on both boards, then add the generator, or the firmware's `EFI_RNG_PROTOCOL` if it has one, to the seed.
+  **Done when:** both boards log bytes from it at the first seed.
 
 - **`SendARP` always fails. OPEN** (2026-12-31, read in the code; `iphlpapi_apitest` `SendARP`, 69 checks). iphlpapi asks the
   network driver with `IOCTL_QUERY_IP_HW_ADDRESS`; the C driver answered it (`DispTdiQueryIpHwAddress` at `5213cf717cf`), netstack

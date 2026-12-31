@@ -205,7 +205,7 @@ no fix has been tried yet. Unless noted, the C does the same as our Rust.
 | `utildll_apitest` `CachedGetUserFromSid` | :74 | we have no `utildll.dll` | none |
 | `dbghelp_apitest` `pdb` | :408; :446 to :448 | one flag of a public symbol; the test depends on the order of the symbols | none |
 | `wlanapi_apitest` | :71 | an invalid handle gives another error; see the RPC entry in the roadmap | upstream-sync |
-| `advapi32_apitest` `LockServiceDatabase` | 13 checks | last error after success, and the lock's owner; Windows 11 crashes in this test | none |
+| `advapi32_apitest` `LockServiceDatabase` | 13 checks | last error after success, and the lock's owner; the test breaks off on Windows 11 | none |
 
 Not ours: `advapi32_apitest` `eventlog_supp` (the event log can't write its files on the read-only live CD, which
 therefore has no event log), and `uxtheme_apitest` `DrawThemeParentBackground` (the test wants a fault inside the call;
@@ -231,13 +231,13 @@ The other 45 rows were read later the same day. Same master, same sweep, no fix 
 | `ntdll_apitest` `NtSetInformationProcess` | 5 checks | the size of an LDT entry; working set watch and handle tracing are missing | none |
 | `ntdll_apitest` `NtSetDefaultLocale` | 7 checks | nonsense locales are refused (roadmap) | upstream-sync |
 | `ntdll_apitest` `NtSystemInformation`; `iphlpapi_apitest` `icmp` | 1; 2 | another error for a time adjustment of 0; closing the handle −1 succeeds | none |
-| `user32_apitest` `GetClassInfo`; `win32u_apitest` `NtUserCreateWindowEx` | 2; 2 | the desktop class has Windows 2003's values; the menu name is returned twice | none |
+| `user32_apitest` `GetClassInfo`; `win32u_apitest` `NtUserCreateWindowEx` | 2; 2 | the desktop class has Windows 2003's values; the menu name is returned twice. The `win32u_apitest` row has no comparison: Windows 11 no longer has a function it calls | none |
 | `user32_apitest` `desktop` | :342 :345 | `CloseHandle` closes a desktop handle | none |
 | `user32_apitest` `TrackMouseEvent` | :431 | the cursor's position is kept although a low-level hook dropped the move | none |
 | `comctl32_apitest` `buttonv6` | :788 :792 :799 :807 | no `NM_THEMECHANGED`, one colour request too few, state bit 0x20 | none |
 | `gdi32_apitest` `AddFontResource` | :91 :93 | the metrics file of a Type 1 font is loaded as a font | none |
 | `win32u_apitest` `NtGdiCreateBitmap`, `NtGdiDoPalette`, `NtGdiPolyPolyDraw`, `NtUserCreateAcceleratorTable` | 2; 4; 5; 1 | last errors, an internal palette flag, the order of two checks | none |
-| `win32u_apitest` `NtGdiDdCreateDirectDrawObject`, `NtGdiDdDeleteDirectDrawObject` | 1; 1 | the delete function is a placeholder | none |
+| `win32u_apitest` `NtGdiDdCreateDirectDrawObject`, `NtGdiDdDeleteDirectDrawObject` | 1; 1 | the delete function is a placeholder. No comparison: Windows 11 no longer has these functions | none |
 | `ntdll_apitest` `_stricmp`, `_strnicmp`, `_wcsicmp`, `_wcsnicmp`, `_strlwr`, `_wcsupr` | 18 checks | ours: a null string counts as empty instead of faulting | none |
 | `ntdll_apitest`, `msvcrt_apitest` `strlen`; `msvcrt_apitest` `_mbsstr`, `_mbsncmp` | 9 checks | the same, as in the C | none |
 
