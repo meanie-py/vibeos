@@ -341,7 +341,9 @@ pub unsafe extern "C" fn PORT_ALLOCATED_SENSE(
     0
 }
 #[no_mangle]
-pub unsafe extern "system" fn RequestGetCurrentStackLocationFlags(_Request: WDFREQUEST) -> u8 { 0 }
+pub unsafe extern "system" fn RequestGetCurrentStackLocationFlags(Request: WDFREQUEST) -> u8 {
+    (*IoGetCurrentIrpStackLocation(WdfRequestWdmGetIrp(Request))).Flags
+}
 // ===== translated scratch.h FORCEINLINEs the c2rust pass left declared-not-defined =====
 // ScratchBuffer_ExecuteCdb := ExecuteCdbEx(.., TimeoutValue=0) (scratch.h FORCEINLINE).
 #[no_mangle]
