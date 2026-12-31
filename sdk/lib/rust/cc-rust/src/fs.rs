@@ -246,8 +246,17 @@ pub unsafe extern "system" fn CcSetFileSizes(
     FileSizes: PCC_FILE_SIZES,
 ) {
     let FileObject = opaque_ptr(FileObject);
-    let held = hold_map((*FileObject).SectionObjectPointer);
+    let section_objects = (*FileObject).SectionObjectPointer;
+    let held = hold_map(section_objects);
     if held.is_null() {
+        // The C stops here. But the file's pages outlive its cache map, and an overwrite relies on this call to
+        // drop them: its own purge fails while the lazy writer has a view, and the map can be gone by now.
+        while crate::view::CcRosIsBeingTornDown(section_objects) != 0 {
+            let mut interval = LARGE_INTEGER { QuadPart: -10_000 }; // 1 ms
+            ntkrnl_sys::ddk::KeDelayExecutionThread(0, 0u8, &mut interval);
+        }
+        let mut purge_start = first_page_past((*FileSizes).FileSize.QuadPart);
+        MmPurgeSegment(section_objects, &mut purge_start, 0);
         return;
     }
 

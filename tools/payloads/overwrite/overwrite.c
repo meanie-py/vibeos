@@ -7,8 +7,8 @@
  * the lazy writer may have been at it. Every fourth round writes only the start and then sets the old
  * length again: the rest should read as zeros, not as what the file held before. Nobody maps a file, so no
  * step may fail. Each failed step is counted by its error, apart from contents that differ.
- * Old data behind a short write is counted but doesn't fail this test: payload lengthen asks for the zeros.
- * Windows 11 (26300) showed none in 7,809 short rounds on FAT32, and one in 3,357 on NTFS.
+ * Old data behind a short write fails it too. Windows 11 (26300) showed none in 7,809 short rounds on FAT32, and
+ * one in 3,357 on NTFS, so there a single one is no surprise.
  * First it asks what a program's own mapping forbids: that must stay refused, as on Windows.
  * Runs on the first FAT volume named USBFAT, else in the TEMP directory. The same program runs on Windows.
  */
@@ -280,6 +280,6 @@ int main(void)
     say("%ld overwrites, %ld read back, %ld refused as mapped (1224), %ld other failures, %ld with wrong contents"
         " (%ld of them old data, in %ld short rounds)",
         rounds, checked, refused, bad - refused, wrong, old_data, checked_short);
-    say("done VERDICT=%s", mapped || bad || wrong != old_data || !rounds || !checked ? "FAIL" : "PASS");
+    say("done VERDICT=%s", mapped || bad || wrong || !rounds || !checked ? "FAIL" : "PASS");
     return mapped || bad || wrong != old_data;
 }
