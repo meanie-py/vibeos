@@ -118,6 +118,8 @@ const CACHING_PAGE_SIZE: usize = 12;
 const CACHING_WRITE_CACHE_ENABLE: u8 = 0x04;
 /// Byte 1 of a 10, 12 or 16 byte read or write CDB: Force Unit Access.
 const CDB_FUA: u8 = 0x08;
+/// Byte 1 of a VERIFY CDB, BYTCHK: compare with the data buffer.
+const CDB_BYTE_CHECK: u8 = 0x06;
 
 pub const STATUS_SUCCESS: i32 = 0;
 pub const STATUS_IO_DEVICE_ERROR: i32 = 0xC000_0185u32 as i32;
@@ -187,6 +189,8 @@ pub enum Request {
         blocks: u64,
         through: bool,
     },
+    /// Read `blocks` blocks at `lba` and keep nothing: can they be read? There is no data buffer.
+    Verify { lba: u64, blocks: u64 },
     /// Make every completed write durable.
     Flush,
 }
@@ -201,7 +205,7 @@ fn reply(data: &mut [u8], bytes: &[u8]) -> Request {
     Request::Done(Ok(n))
 }
 
-/// The (LBA, block count) a read or write CDB addresses.
+/// The (LBA, block count) a read, write or verify CDB addresses.
 fn extent(cdb: &[u8; 16]) -> (u64, u64) {
     match cdb[0] {
         SCSIOP_READ6 | SCSIOP_WRITE6 => {
@@ -209,7 +213,7 @@ fn extent(cdb: &[u8; 16]) -> (u64, u64) {
             (be(&cdb[1..4]) & 0x1F_FFFF, if n == 0 { 256 } else { n })
         }
         SCSIOP_READ12 | SCSIOP_WRITE12 => (be(&cdb[2..6]), be(&cdb[6..10])),
-        SCSIOP_READ16 | SCSIOP_WRITE16 => (be(&cdb[2..10]), be(&cdb[10..14])),
+        SCSIOP_READ16 | SCSIOP_WRITE16 | SCSIOP_VERIFY16 => (be(&cdb[2..10]), be(&cdb[10..14])),
         _ => (be(&cdb[2..6]), be(&cdb[7..9])),
     }
 }
@@ -221,11 +225,9 @@ pub fn decode(disk: &Disk, cdb: &[u8; 16], data: &mut [u8]) -> Request {
         return r;
     }
     match cdb[0] {
-        SCSIOP_TEST_UNIT_READY
-        | SCSIOP_START_STOP_UNIT
-        | SCSIOP_MEDIUM_REMOVAL
-        | SCSIOP_VERIFY
-        | SCSIOP_VERIFY16 => Request::Done(Ok(0)),
+        SCSIOP_TEST_UNIT_READY | SCSIOP_START_STOP_UNIT | SCSIOP_MEDIUM_REMOVAL => {
+            Request::Done(Ok(0))
+        }
         // No vital product data pages: classpnp takes the standard data.
         SCSIOP_INQUIRY if cdb[1] & 1 != 0 => Request::Done(Err(Sense(
             SCSI_SENSE_ILLEGAL_REQUEST,
@@ -307,7 +309,7 @@ pub fn decode(disk: &Disk, cdb: &[u8; 16], data: &mut [u8]) -> Request {
     }
 }
 
-/// [`decode`] for the CDBs that move data on the medium (reads, writes,
+/// [`decode`] for the CDBs that go to the medium (reads, writes, VERIFY,
 /// SYNCHRONIZE CACHE), which need only the data buffer's length, so a driver
 /// that DMAs to the buffer's pages never has to map it. None for the rest,
 /// which [`decode`] answers into the buffer itself.
@@ -325,8 +327,27 @@ pub fn decode_transfer(disk: &Disk, cdb: &[u8; 16], len: usize) -> Option<Reques
         SCSIOP_WRITE6 | SCSIOP_WRITE | SCSIOP_WRITE12 | SCSIOP_WRITE16 => {
             Some(transfer(disk, cdb, len, true))
         }
+        SCSIOP_VERIFY | SCSIOP_VERIFY16 => Some(verify(disk, cdb)),
         _ => None,
     }
+}
+
+fn verify(disk: &Disk, cdb: &[u8; 16]) -> Request {
+    let (lba, blocks) = extent(cdb);
+    if cdb[1] & CDB_BYTE_CHECK != 0 {
+        return Request::Done(Err(Sense(
+            SCSI_SENSE_ILLEGAL_REQUEST,
+            SCSI_ADSENSE_INVALID_CDB,
+            0,
+        )));
+    }
+    if blocks == 0 {
+        return Request::Done(Ok(0));
+    }
+    if lba.checked_add(blocks).is_none_or(|end| end > disk.blocks) {
+        return Request::Done(Err(Fault::Range.sense(false)));
+    }
+    Request::Verify { lba, blocks }
 }
 
 fn transfer(disk: &Disk, cdb: &[u8; 16], len: usize, write: bool) -> Request {
@@ -808,6 +829,54 @@ mod tests {
         ]));
         assert!(!through(&[SCSIOP_WRITE, 0, 0, 0, 0, 0, 0, 0, 1]));
         assert!(!through(&[SCSIOP_WRITE6, 8, 0, 0, 1]));
+    }
+
+    #[test]
+    fn verify_goes_to_the_medium() {
+        let ten = cdb(&[SCSIOP_VERIFY, 0, 0, 0, 0x12, 0x34, 0, 0x80, 0]);
+        let sixteen = cdb(&[
+            SCSIOP_VERIFY16,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x12,
+            0x34,
+            0,
+            0,
+            0x80,
+            0,
+        ]);
+        for c in [ten, sixteen] {
+            assert_eq!(
+                decode(&disk(), &c, &mut []),
+                Request::Verify {
+                    lba: 0x1234,
+                    blocks: 0x8000
+                }
+            );
+        }
+        let small = Disk {
+            blocks: 8,
+            ..disk()
+        };
+        let past = cdb(&[SCSIOP_VERIFY, 0, 0, 0, 0, 1, 0, 0, 8]);
+        assert_eq!(
+            decode(&small, &past, &mut []),
+            Request::Done(Err(Sense(5, 0x21, 0)))
+        );
+        let compare = cdb(&[SCSIOP_VERIFY, 2, 0, 0, 0, 0, 0, 0, 1]);
+        assert_eq!(
+            decode(&small, &compare, &mut []),
+            Request::Done(Err(Sense(5, 0x24, 0)))
+        );
+        assert_eq!(
+            decode(&small, &cdb(&[SCSIOP_VERIFY]), &mut []),
+            Request::Done(Ok(0))
+        );
     }
 
     #[test]

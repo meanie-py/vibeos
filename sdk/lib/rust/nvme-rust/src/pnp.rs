@@ -1121,6 +1121,7 @@ unsafe fn execute(ext: &DiskExt, irp: PIRP, srb: *mut Srb) -> NTSTATUS {
             through = asked || c.cached() && !ext.disk.write_cache;
             (Op::Write, lba, blocks)
         }
+        Some(scsidisk::Request::Verify { lba, blocks }) => (Op::Verify, lba, blocks),
         Some(scsidisk::Request::Flush) => (Op::Flush, 0, 0),
         Some(scsidisk::Request::Done(result)) => return finish(irp, srb, result),
         // Everything else is answered from what Identify said, into the buffer.
@@ -1146,7 +1147,7 @@ unsafe fn execute(ext: &DiskExt, irp: PIRP, srb: *mut Srb) -> NTSTATUS {
     let mut req = Request::new(op, ns, lba, blocks, irp_done, irp.cast());
     req.through = through;
     let mdl = (*irp).MdlAddress;
-    if op != Op::Flush {
+    if matches!(op, Op::Read | Op::Write) {
         let data = (*srb).DataBuffer as usize;
         if !mdl.is_null() && (data < mdl_va(mdl) || data - mdl_va(mdl) + req.bytes() > (*mdl).ByteCount as usize) {
             nvprint!("controller {}: an SRB's data lies outside its MDL; refused\n", (*ext.fdo).number);
@@ -1207,10 +1208,11 @@ unsafe fn irp_done(r: *mut Request) {
         complete(irp, status, 0);
         return;
     }
+    let write = matches!(op, Op::Write | Op::Flush);
     let result = match error {
         None => Ok(bytes),
-        Some(nvme::Error::Status(_, status)) => Err(status.fault().sense(op != Op::Read)),
-        Some(_) => Err(scsidisk::Fault::Passing.sense(op != Op::Read)),
+        Some(nvme::Error::Status(_, status)) => Err(status.fault().sense(write)),
+        Some(_) => Err(scsidisk::Fault::Passing.sense(write)),
     };
     finish(irp, srb, result);
 }

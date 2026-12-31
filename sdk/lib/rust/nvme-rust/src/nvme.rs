@@ -326,6 +326,8 @@ pub struct Namespace {
 pub enum Op {
     Read,
     Write,
+    /// A read into the bounce buffer whose data nobody wants.
+    Verify,
     Flush,
 }
 
@@ -334,6 +336,7 @@ impl Op {
         match self {
             Op::Read => "read",
             Op::Write => "write",
+            Op::Verify => "verify",
             Op::Flush => "flush",
         }
     }
@@ -1197,9 +1200,15 @@ impl Controller {
     /// be reachable as the [`Request`] fields promise.
     pub unsafe fn submit(&self, r: *mut Request) {
         let req = &mut *r;
-        assert!(req.op == Op::Flush || req.blocks > 0, "an empty {}", req.op.name());
         assert!(
-            req.op == Op::Flush || dma_ready(req.mdl, req.mdl_offset, req.bytes()) || !req.system.is_null(),
+            req.op == Op::Flush || req.blocks > 0,
+            "an empty {}",
+            req.op.name()
+        );
+        assert!(
+            matches!(req.op, Op::Flush | Op::Verify)
+                || dma_ready(req.mdl, req.mdl_offset, req.bytes())
+                || !req.system.is_null(),
             "a {} with neither DMA-ready pages nor a system address",
             req.op.name()
         );

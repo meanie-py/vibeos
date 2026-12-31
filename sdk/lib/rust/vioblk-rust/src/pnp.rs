@@ -926,12 +926,13 @@ unsafe fn execute(fdo: &mut Fdo, irp: PIRP) {
     let result = match scsidisk::decode(&ext.disk, &(*srb).Cdb, buf) {
         Request::Done(r) => r,
         Request::Flush => flush(fdo).map(|()| 0),
-        Request::Read { lba, blocks } => run(fdo, false, lba, blocks, buf),
+        Request::Read { lba, blocks } => run(fdo, false, lba, blocks, Some(buf)),
+        Request::Verify { lba, blocks } => run(fdo, false, lba, blocks, None),
         Request::Write {
             lba,
             blocks,
             through: _,
-        } => run(fdo, true, lba, blocks, buf),
+        } => run(fdo, true, lba, blocks, Some(buf)),
     };
     let status = scsidisk::finish(srb, result);
     let n = if status >= 0 { (*srb).DataTransferLength as usize } else { 0 };
@@ -940,14 +941,21 @@ unsafe fn execute(fdo: &mut Fdo, irp: PIRP) {
     IoCompleteRequest(irp, IO_DISK_INCREMENT);
 }
 
-/// A read or write of `blocks` sectors at `lba`, through the arena a chunk at a time.
-unsafe fn run(fdo: &mut Fdo, write: bool, lba: u64, blocks: u64, buf: &mut [u8]) -> Result<usize, scsidisk::Sense> {
+/// A read or write of `blocks` sectors at `lba`, through the arena a chunk at a time. A read
+/// without a buffer only finds out whether they can be read.
+unsafe fn run(
+    fdo: &mut Fdo,
+    write: bool,
+    lba: u64,
+    blocks: u64,
+    mut buf: Option<&mut [u8]>,
+) -> Result<usize, scsidisk::Sense> {
     let total = blocks as usize * SECTOR_SIZE;
     let mut done = 0;
     while done < total {
         let chunk = (total - done).min(ARENA_LEN);
         let sector = lba + (done / SECTOR_SIZE) as u64;
-        if write {
+        if let (true, Some(buf)) = (write, &buf) {
             core::ptr::copy_nonoverlapping(buf[done..].as_ptr(), fdo.arena, chunk);
         }
         if let Err(e) = transfer(fdo, write, sector, chunk) {
@@ -962,7 +970,7 @@ unsafe fn run(fdo: &mut Fdo, write: bool, lba: u64, blocks: u64, buf: &mut [u8])
             // virtio-blk has one error for everything (VIRTIO_BLK_S_IOERR).
             return Err(scsidisk::Fault::Passing.sense(write));
         }
-        if !write {
+        if let (false, Some(buf)) = (write, &mut buf) {
             core::ptr::copy_nonoverlapping(fdo.arena, buf[done..].as_mut_ptr(), chunk);
         }
         done += chunk;
