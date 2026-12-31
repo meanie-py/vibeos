@@ -1207,6 +1207,50 @@ A row goes once its fix has landed. **Plan:** this section.
 
   Together large. **Done when:** each point is fixed or has an entry of its own; the choice of a network and WPA3 matter most to users.
 
+### What the shell can't do yet: reading of 2026-12-31
+
+From the apitest rows of shell32, browseui and atl that are clean on Windows 11 and not here. Read in the code, not
+reproduced on the desktop. The old C does the same in every point. Sorted by effect; numbers are failed checks on amd64.
+**Plan:** this section. A point goes once its fix has landed.
+
+**Without an owner:**
+
+- **The suggestions in the address bar can be out of order, show duplicates and take long.** `CAutoComplete`'s quicksort
+  compares with an element that it moves while sorting. A small copy of the algorithm left 300 names unsorted and needed
+  504,495 comparisons for 1,000 names that were in order already. About 25 lines: a merge sort. Do it together with "browseui's
+  auto-complete thread" under the open bugs, which ends the same test. **Done when:** `browseui_apitest IAutoComplete` is clean.
+- **A file type whose handler draws its own icons shows the default icon.** `PidlToSicIndex` (`iconcache.rs`) ignores the
+  handler's flags and never calls its `Extract`. About 40 lines. Only after that, `SHCreateFileExtractIconW` (172) can answer
+  with an index into the image list as Windows does, about 120 lines; before it, some folders would lose their icons.
+  **Done when:** a handler that draws its icon shows it.
+- **An installer can't make a shortcut to a program that isn't there yet.** `SetPath("foo.exe")` fails, where Windows since
+  Vista takes the desktop's folder (CShellLink, 10 of 30). About 8 lines. Leave the 7 checks about the icon's location:
+  Windows' answer there would take the icons of their own from shortcuts here.
+- **The shell's data object acts like Windows 2003's** (CIDLData 20, SHCreateDataObject 13, SHCreateFileDataObject 13): other error
+  codes, one format instead of four for some callers, and a request that allows several kinds of storage is refused. About 40
+  lines. Offer the file formats only for items that have a path.
+- **A program that asks for both levels of change messages gets each change twice** (SHChangeNotify, 5 on arm64). The live CD hides it
+  on amd64, where the test can't write files. About 50 lines.
+- **Shell extensions can't add to a folder's menu bar** (IShellFolderViewCB, 18 of 22; the other 4 count references and don't
+  matter), about 40 lines. **Nothing can be dropped on the background of This PC** (CMyComputer, 3), about 30 lines.
+- **Answers of folder objects differ from Windows'** (CFSFolder 18, CShellDesktop 4), about 35 lines. Only programs that use these
+  objects directly notice.
+- **Menus are filled before the program is asked** (`SMC_INITMENU`), Windows does it after (menu, 18). Up to 100 lines.
+
+**With an owner:**
+
+- **arm64: open folders and the desktop don't ask to be told of changes**, so a new file shows only after a refresh. Left out on
+  purpose, because asking froze the arm64 desktop at its start (`CDefView.rs`, `m_hNotify = 0`). **Owner:** rpi-bringup, after the other
+  shell32 fixes. **Next:** ask again and see; if it still freezes, the fault is in win32k's messages between threads. **Done when:** a new
+  file shows by itself on arm64.
+- **"Window destroyed" is reported too often** to programs that watch the shell's windows (ShellHook, 204): for windows that were never
+  shown, and at every hiding. About 15 lines in win32k's `window.rs` and `winpos.rs`. **Owner:** fex. **First check:** whether destroying
+  a visible window always hides it first. **Done when:** the row is clean.
+
+**No fix planned:** AssocCreateElement (17, the XP form of an undocumented interface), SHEnumClassesOfCategories (15, not on Windows 11),
+PIDL 4, ILIsEqual 2, PathIsTemporary 2, SHDefExtractIcon 2, CShellItem 1. PathProcessCommand (12) is skipped on Windows 11.
+SHGetNewLinkInfo (9) fails only because the live CD can't be written to. Add the reason to the row when its table is next changed.
+
 ### Kernel requests the Rust does not answer (2026-12-24)
 
 - `NtSetInformationThread` and `NtQueryInformationThread` have no `ThreadNameInformation` (upstream #8484, C
@@ -5195,7 +5239,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (20261227-002240-G29pMj). The sixth ran to the end with 4 failures (20261227-020558-6C7LuF). The thread
   is started with the bare pointer and holds no reference, in the C++ as well. By reading, not proven:
   the test releases the object meanwhile. A reference for the thread would do, but the last release must
-  not then destroy the windows from the thread. **Done when** the test runs to the end in ten boots.
+  not then destroy the windows from the thread. A simpler way (2026-12-31): give the thread a block of its own, with
+  its job, the window and a "cancelled" flag, so that it never touches the object; about 60 lines. The sort it runs is
+  wrong as well, see "What the shell can't do yet". **Done when** the test runs to the end in ten boots.
 - **A region that is millions of rows high can't be slanted here. DELIBERATE, not a bug** (2026-12-27).
   `ExtCreateRegion` and painting stop at 4 million rectangles (`MAX_TRANSFORMED_RECTS` in win32k's
   region.rs) and fail with error 8. Windows 11 takes a single slanted rectangle of 100 million rows and
