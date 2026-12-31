@@ -411,6 +411,10 @@ all included), then auto-triage on failure.
   special pool turns silent pool corruption into an immediate symbolicated
   bugcheck at the corrupting store. The `special-pool` stage says what it did
   not cover. Full recipe: field manual §9.18.
+- `--tripwire "BADCLOSE=1"` prints a `[BADCLOSE]` line with the process, the handle and the
+  caller's stack (module+offset) for every close of a handle that isn't open, from the kernel and
+  from 64-bit and 32-bit programs. Such a close can hit someone else's handle once the number is
+  used again.
 - `--tripwire "POOLFAIL=Gla4/50"` makes every 50th allocation of pool tag `Gla4` (win32k's
   regions) fail, from the pool or a paged lookaside list, to see how its owner copes. The
   serial log counts them: `[POOLFAIL] failure 3, allocation 150`.

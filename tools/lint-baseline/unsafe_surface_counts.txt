@@ -475,7 +475,7 @@ ntprintf 21
 ntprintf_w 14
 null-rust 5
 nvme-rust 91
-ob-rust 216
+ob-rust 220
 objsel-rust 20
 odbc32-rust 129
 odbccp32-rust 68

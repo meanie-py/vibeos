@@ -1137,6 +1137,5 @@ pub unsafe extern "system" fn CmpInitializeMachineDependentConfiguration(
         }
     }
 
-    NtClose(KeyHandle);
     STATUS_SUCCESS
 }
