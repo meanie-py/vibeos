@@ -138,13 +138,16 @@ const NO_LIST: _LIST_ENTRY = _LIST_ENTRY {
     Blink: core::ptr::null_mut(),
 };
 
+/// A lookaside list before ExInitializeNPagedLookasideList sets it up.
+pub(crate) const NO_LOOKASIDE: _NPAGED_LOOKASIDE_LIST = unsafe { core::mem::zeroed() };
+
 #[no_mangle]
 pub static mut DirtyVacbListHead: _LIST_ENTRY = NO_LIST;
 static mut VacbLruListHead: _LIST_ENTRY = NO_LIST;
 #[no_mangle]
-pub static mut iBcbLookasideList: _NPAGED_LOOKASIDE_LIST = unsafe { core::mem::zeroed() };
-static mut SharedCacheMapLookasideList: _NPAGED_LOOKASIDE_LIST = unsafe { core::mem::zeroed() };
-static mut VacbLookasideList: _NPAGED_LOOKASIDE_LIST = unsafe { core::mem::zeroed() };
+pub static mut iBcbLookasideList: _NPAGED_LOOKASIDE_LIST = NO_LOOKASIDE;
+static mut SharedCacheMapLookasideList: _NPAGED_LOOKASIDE_LIST = NO_LOOKASIDE;
+static mut VacbLookasideList: _NPAGED_LOOKASIDE_LIST = NO_LOOKASIDE;
 
 #[no_mangle]
 pub static mut CcDirtyPageThreshold: ULONG = 0;
@@ -432,7 +435,7 @@ unsafe fn write_dirty_views(shared_cache_map: PROS_SHARED_CACHE_MAP, old_irql: *
         if first_dirty_view(shared_cache_map, offset).is_null() {
             // The end of a pass. A view before this point may have been dirtied again meanwhile.
             if offset == 0 || failed {
-                return;
+                break;
             }
             offset = 0;
             continue;
@@ -448,7 +451,7 @@ unsafe fn write_dirty_views(shared_cache_map: PROS_SHARED_CACHE_MAP, old_irql: *
         };
         *old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
         if locked < 0 {
-            return;
+            break;
         }
 
         let vacb = first_dirty_view(shared_cache_map, offset);
@@ -459,12 +462,10 @@ unsafe fn write_dirty_views(shared_cache_map: PROS_SHARED_CACHE_MAP, old_irql: *
             offset = (*vacb).FileOffset.QuadPart + VACB_MAPPING_GRANULARITY as LONGLONG;
             let was_marked = CcRosUnmarkDirtyVacb(vacb, 1u8);
             let mut iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
-            let status = MmFlushSegment(
-                (*file_object).SectionObjectPointer,
-                core::ptr::addr_of_mut!((*vacb).FileOffset),
-                VACB_MAPPING_GRANULARITY,
-                &mut iosb,
-            );
+            let view_start = core::ptr::addr_of_mut!((*vacb).FileOffset);
+            let sections = (*file_object).SectionObjectPointer;
+            // The master lock was let go above.
+            let status = MmFlushSegment(sections, view_start, VACB_MAPPING_GRANULARITY, &mut iosb); // nolint: irql-balance (see above)
             if status < 0 {
                 failed = true;
                 if was_marked != 0 {
