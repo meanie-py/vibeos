@@ -709,7 +709,7 @@ pub unsafe extern "C" fn SIC_Initialize() -> i32 {
             ImageList_Destroy(ShellSmallIconList);
         }
         if !ShellBigIconList.is_null() {
-            ImageList_Destroy(ShellSmallIconList);
+            ImageList_Destroy(ShellBigIconList);
         }
         sic_hdpa = core::ptr::null_mut();
         ShellSmallIconList = core::ptr::null_mut();
