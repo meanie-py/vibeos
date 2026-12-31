@@ -24,10 +24,10 @@ enum Pass {
     Outline { filled: bool },
 }
 
-const SLOTS: usize = 16;
+const KEPT_SHAPES: usize = 16;
 const RUNS: usize = 256;
 /// Larger shapes and wider pens are worked out every time.
-const SIZE: i32 = 256;
+const LARGEST_KEPT: i32 = 256;
 const PEN: i32 = 64;
 
 type Key = [i32; 11];
@@ -46,7 +46,7 @@ pub struct Recent {
     /// Whoever sets it has the slots. Nobody waits for it: a shape that finds it set is worked out.
     busy: AtomicBool,
     next: AtomicUsize,
-    slots: [Slot; SLOTS],
+    slots: [Slot; KEPT_SHAPES],
 }
 
 /// Runs from a shape's top left corner. The same run in several rows under each other is there once.
@@ -164,7 +164,7 @@ fn key(r: Rect, shape: Shape, pen: Pen, pass: Pass) -> Option<Key> {
         Pen::Solid(w) => (1, w),
         Pen::InsideFrame(w) => (2, w),
     };
-    if !(1..=SIZE).contains(&w) || !(1..=SIZE).contains(&h) || width > PEN {
+    if !(1..=LARGEST_KEPT).contains(&w) || !(1..=LARGEST_KEPT).contains(&h) || width > PEN {
         return None;
     }
     let (kind, a, b, c, d) = match shape {
@@ -232,7 +232,7 @@ impl Recent {
                     count: AtomicUsize::new(0),
                     runs: [const { AtomicU64::new(0) }; RUNS],
                 }
-            }; SLOTS],
+            }; KEPT_SHAPES],
         }
     }
 
@@ -325,7 +325,7 @@ impl Recent {
     }
 
     /// Does `work` with the slots, unless somebody else has them.
-    fn with_slots<R>(&self, work: impl FnOnce(&[Slot; SLOTS]) -> Option<R>) -> Option<R> {
+    fn with_slots<R>(&self, work: impl FnOnce(&[Slot; KEPT_SHAPES]) -> Option<R>) -> Option<R> {
         self.busy
             .compare_exchange(false, true, Acquire, Relaxed)
             .ok()?;
@@ -349,7 +349,7 @@ impl Recent {
 
     fn keep(&self, key: &Key, record: &Record, outlined: bool) {
         self.with_slots(|slots| {
-            let slot = slots.get(self.next.fetch_add(1, Relaxed) % SLOTS)?;
+            let slot = slots.get(self.next.fetch_add(1, Relaxed) % KEPT_SHAPES)?;
             for (to, &from) in slot.key.iter().zip(key) {
                 to.store(from, Relaxed);
             }
