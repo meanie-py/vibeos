@@ -5047,6 +5047,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "holiday-difftest"
+version = "0.1.0"
+
+[[package]]
 name = "hostname-cargo"
 version = "0.1.0"
 dependencies = [

@@ -30,6 +30,7 @@ mod simple;
 mod ud2;
 mod unwind;
 mod warnings;
+pub use warnings::prove_store_owners;
 mod wide_strings;
 mod wow64_layer;
 

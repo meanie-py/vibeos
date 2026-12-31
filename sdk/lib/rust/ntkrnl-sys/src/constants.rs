@@ -151,6 +151,7 @@ pub const STATUS_INVALID_PARAMETER_2: NTSTATUS = 0xC00000F0_u32 as i32;
 pub const STATUS_REVISION_MISMATCH: NTSTATUS = 0xC0000059_u32 as i32;
 pub const STATUS_NOT_SUPPORTED: NTSTATUS = 0xC00000BB_u32 as i32;
 pub const STATUS_CANCELLED: NTSTATUS = 0xC0000120_u32 as i32;
+pub const STATUS_CONNECTION_ABORTED: NTSTATUS = 0xC0000241_u32 as i32;
 pub const STATUS_BAD_IMPERSONATION_LEVEL: NTSTATUS = 0xC00000A5_u32 as i32;
 
 // ============================================================================

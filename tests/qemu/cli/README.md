@@ -546,11 +546,13 @@ for the build matrix (`source-deferred`) so generated inputs belong to this
 worktree. New scanners default to deferred. Children report executed inventories,
 and the parent rejects missing/incorrect coverage. Standalone `--scope source`
 still runs the whole source suite. Cargo-link, committed-drift, binary and
-cohab guards remain per architecture. A push stamp requires the shared source
+cohab guards remain per architecture. After the last build, `--scope store-owners` reads every
+artifact-store reference once for all architectures and fails if the lint has one on file under
+a wrong owner. A push stamp requires it, the shared source
 result and every requested architecture's guards, as well as the other gate stages.
 The underlying `check --scope source-early --strict`,
-`check --scope source-deferred --strict`, `check --scope source --strict`, and
-`check --scope arch --strict --arch X` commands are explicitly partial diagnostics,
+`check --scope source-deferred --strict`, `check --scope source --strict`,
+`check --scope store-owners --strict` and `check --scope arch --strict --arch X` commands are explicitly partial diagnostics,
 not standalone full checks. They cannot combine with `--only` or baseline updates;
 ordinary `check --strict --arch X` still runs both partitions.
 
@@ -678,6 +680,14 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   own smokes, payloads, sweeps — fills only the rest, so the job that unblocks the
   fleet never waits behind it. `VIBEOS_LAND_BOOT_RESERVE` resizes it (0 disables);
   `host-status` shows it.
+- **A VM also waits for memory on Windows.** Its QEMU takes the guest's memory and about
+  1.6 GiB more from Windows, not from WSL, so with its place taken it starts only if 4 GiB
+  stay free to commit there (`tools/vibeos-test/src/vm_memory.rs`). A landing's VMs go first,
+  one that is just starting counts in full, and with no VM of ours running one always starts,
+  with a warning. The wait counts as waiting for a place, not as test time; it prints
+  `[memory] waiting for memory: …`, and `host-status` lists who holds and who waits. If
+  Windows doesn't answer, the VM starts without the check and says so. While the integrator's
+  `~/vibeos-rust-staging/handoff/BOOT-HOLD` exists, only a landing's VMs start; the others wait.
 - **`cohab:<arch>` — fresh object coverage.** `tools/verify_cohab_
   coverage.py` asks each flipped C object what it *exports* (`llvm-nm`, after every
   `-D`, `#ifdef` and ABI decoration) and checks that something linking ahead of the

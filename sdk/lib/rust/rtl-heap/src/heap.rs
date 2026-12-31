@@ -3179,7 +3179,22 @@ pub unsafe extern "system" fn RtlpValidateHeapSegment(
             }
 
             if (*CurrentEntry).Flags & HEAP_ENTRY_LAST_ENTRY as u8 != 0 {
+                let GuardEntry: PHEAP_ENTRY = CurrentEntry;
                 CurrentEntry = (CurrentEntry as PCHAR).add(Size as usize) as PHEAP_ENTRY;
+
+                /* A decommit that leaves room for one unit before its guard entry turns that
+                 * unit into a guard entry as well (RtlpDeCommitFreeBlockTail). The C doesn't
+                 * expect the pair here and calls such a heap damaged. */
+                if !UcrDescriptor.is_null()
+                    && (*GuardEntry).Size == 1
+                    && CurrentEntry.add(1) as PVOID == (*UcrDescriptor).Address
+                    && (*CurrentEntry).Flags == (*GuardEntry).Flags
+                    && (*CurrentEntry).Size == 1
+                    && (*CurrentEntry).PreviousSize == 1
+                    && (*CurrentEntry).SegmentOffset == SegmentOffset
+                {
+                    CurrentEntry = CurrentEntry.add(1);
+                }
 
                 if UcrDescriptor.is_null() {
                     if CurrentEntry != (*Segment).LastValidEntry {
