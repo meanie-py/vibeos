@@ -1320,15 +1320,7 @@ impl Vm {
             return Ok(());
         }
         let started = Instant::now();
-        let note = self.config.env.get("VIBEOS_ARTIFACT_DIR").map(PathBuf::from);
-        let say = |state: &str, error: &str| {
-            if let Some(dir) = &note {
-                let seconds = started.elapsed().as_secs_f64();
-                let text = json!({"state":state,"seconds":seconds,"error":error}).to_string();
-                // Only the reason a run gives is lost without it.
-                let _ = fs::write(dir.join(SLOT_NOTE), text);
-            }
-        };
+        let say = |state: &str, error: &str| self.slot_note(started.elapsed(), state, error);
         say("waiting", "");
         let admitted = Admission::acquire(
             &self.repo,
@@ -1339,14 +1331,7 @@ impl Vm {
             &self.config.env,
         )
         .and_then(|mut a| {
-            // A lock folder of its own is a test with a stand-in for QEMU: it takes nothing from
-            // Windows, and check-tooling must run through while the integrator holds boots.
-            if self.config.backend == "windows-host" && self.env("VIBEOS_HOSTLOCK_DIR").is_none() {
-                // Waits as long as is left of what a VM may wait for its places.
-                let (_, limit) = slot_wait(|name| Some(self.env(name).unwrap_or("1800").to_owned()));
-                let left = Duration::from_secs(limit).saturating_sub(started.elapsed());
-                a.memory = Some(self.take_memory(accel, left, &|why| say("waiting", why))?);
-            }
+            a.memory = self.clear_to_boot(accel, started.elapsed(), &|why| say("waiting", why))?;
             Ok(a)
         });
         match &admitted {
@@ -1357,6 +1342,57 @@ impl Vm {
         self.launch_timings
             .insert("admission_seconds".into(), started.elapsed().as_secs_f64());
         Ok(())
+    }
+    /// Note for `no_slot` how the wait for a place stands after `waited`.
+    fn slot_note(&self, waited: Duration, state: &str, error: &str) {
+        if let Some(dir) = self.config.env.get("VIBEOS_ARTIFACT_DIR") {
+            let text = json!({"state":state,"seconds":waited.as_secs_f64(),"error":error}).to_string();
+            // Only the reason a run gives is lost without it.
+            let _ = fs::write(Path::new(dir).join(SLOT_NOTE), text);
+        }
+    }
+    /// Waits out the integrator's hold and, where the VM takes its memory from Windows, for that
+    /// too; for as long as is left, after `waited`, of what a VM may wait for its places.
+    fn clear_to_boot(&self, accel: &str, waited: Duration, note: &dyn Fn(&str)) -> Result<Option<HeldLock>> {
+        let (_, limit) = slot_wait(|name| Some(self.env(name).unwrap_or("1800").to_owned()));
+        let left = Duration::from_secs(limit).saturating_sub(waited);
+        // A lock folder of its own is a test with a stand-in for QEMU: it takes nothing from Windows.
+        if self.config.backend == "windows-host" && self.env("VIBEOS_HOSTLOCK_DIR").is_none() {
+            return self.take_memory(accel, left, note).map(Some);
+        }
+        vm_memory::past_hold(&self.config.env, left, &mut |line| {
+            eprintln!("[boot] {line}");
+            note(&line);
+        })?;
+        Ok(None)
+    }
+    /// The lock under which VMs start one by one, with no hold set. A hold may have come since
+    /// `admit`, as preparing the media can take 40 s. While it lasts this VM keeps neither the lock
+    /// nor memory from a landing's, and the wait counts as one for its places.
+    fn launch_lock(&mut self, accel: &str) -> Result<HeldLock> {
+        loop {
+            let lock = port_handshake(&self.config.env, &self.repo, Duration::from_secs(120))?;
+            if vm_memory::held_back(&self.config.env).is_none() {
+                return Ok(lock);
+            }
+            drop(lock);
+            let before = Duration::from_secs_f64(self.launch_timings.get("admission_seconds").copied().unwrap_or(0.0));
+            let started = Instant::now();
+            if let Some(a) = self.admission.as_mut() {
+                a.memory = None;
+            }
+            let say = |state: &str, error: &str| self.slot_note(before + started.elapsed(), state, error);
+            let got = self.clear_to_boot(accel, before, &|why| say("waiting", why));
+            match &got {
+                Ok(_) => say("granted", ""),
+                Err(e) => say("refused", &e.message),
+            }
+            let memory = got?;
+            if let Some(a) = self.admission.as_mut() {
+                a.memory = memory;
+            }
+            self.launch_timings.insert("admission_seconds".into(), (before + started.elapsed()).as_secs_f64());
+        }
     }
     fn take_memory(&self, accel: &str, timeout: Duration, note: &dyn Fn(&str)) -> Result<HeldLock> {
         let env = &self.config.env;
@@ -1489,7 +1525,7 @@ impl Vm {
             preparation.elapsed().as_secs_f64(),
         );
         let waiting = Instant::now();
-        let _handshake = port_handshake(&self.config.env, &self.repo, Duration::from_secs(120))?;
+        let _handshake = self.launch_lock(&accel)?;
         self.launch_timings.insert(
             "launch_lock_seconds".into(),
             waiting.elapsed().as_secs_f64(),
