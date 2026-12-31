@@ -686,6 +686,8 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `[memory] waiting for memory: …`, and `host-status` lists who holds and who waits. If
   Windows doesn't answer, the VM starts without the check and says so. While the integrator's
   `~/vibeos-rust-staging/handoff/BOOT-HOLD` exists, only a landing's VMs start; the others wait.
+  That goes for VMs on the Linux side too, and each looks for the file once more right before its
+  QEMU starts, as its media may have taken 40 s.
 - **`cohab:<arch>` — fresh object coverage.** `tools/verify_cohab_
   coverage.py` asks each flipped C object what it *exports* (`llvm-nm`, after every
   `-D`, `#ifdef` and ABI decoration) and checks that something linking ahead of the

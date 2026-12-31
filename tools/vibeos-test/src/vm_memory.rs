@@ -88,8 +88,43 @@ pub struct Asked {
     pub hold: PathBuf,
 }
 /// Where the integrator says that no new VM may start, during a batch's boots and installs.
+/// `VIBEOS_BOOT_HOLD` names another file, for tests.
 pub fn boot_hold(env: &BTreeMap<String, String>) -> PathBuf {
-    Path::new(env.get("HOME").map_or("", String::as_str)).join("vibeos-rust-staging/handoff/BOOT-HOLD")
+    env.get("VIBEOS_BOOT_HOLD").map_or_else(
+        || Path::new(env.get("HOME").map_or("", String::as_str)).join("vibeos-rust-staging/handoff/BOOT-HOLD"),
+        PathBuf::from,
+    )
+}
+
+/// What the integrator's hold says, if it keeps this VM back: not a landing's own, and not one with
+/// a lock folder of its own, which is a test with a stand-in for QEMU (check-tooling must run
+/// through a hold), unless that test names its hold.
+pub fn held_back(env: &BTreeMap<String, String>) -> Option<String> {
+    let set = |name| env.get(name).is_some_and(|v| !v.is_empty());
+    if env.get("VIBEOS_JOB_CLASS").is_some_and(|c| c == "integration")
+        || (set("VIBEOS_HOSTLOCK_DIR") && !set("VIBEOS_BOOT_HOLD"))
+    {
+        return None;
+    }
+    fs::read_to_string(boot_hold(env)).ok().map(|reason| reason.trim().to_owned())
+}
+
+/// Waits until no hold keeps this VM back. `take` does that for one that also needs memory.
+pub fn past_hold(env: &BTreeMap<String, String>, timeout: Duration, say: &mut dyn FnMut(String)) -> Result<()> {
+    let end = Instant::now() + timeout;
+    let mut said = String::new();
+    while let Some(reason) = held_back(env) {
+        let now = format!("the integrator holds new boots: {reason}");
+        if Instant::now() >= end {
+            return Err(Error::new(format!("this VM couldn't start within {:.0} s: {now}", timeout.as_secs_f64())).with_kind("AdmissionError"));
+        }
+        if said != now {
+            say(format!("waiting: {now}"));
+            said = now;
+        }
+        std::thread::sleep(AGAIN.min(end.saturating_duration_since(Instant::now())));
+    }
+    Ok(())
 }
 
 fn waiting(host: &Path, pool: &str) -> bool {
@@ -313,6 +348,40 @@ mod tests {
             assert!(!lane.is_finished());
             fs::remove_file(&hold).unwrap();
             lane.join().unwrap().unwrap();
+        });
+    }
+
+    #[test]
+    fn a_hold_is_for_real_vms_of_lanes_on_either_side() {
+        let t = tempfile::tempdir().unwrap();
+        let hold = t.path().join("vibeos-rust-staging/handoff/BOOT-HOLD");
+        fs::create_dir_all(hold.parent().unwrap()).unwrap();
+        let home = t.path().to_str().unwrap();
+        let env = |more: &[(&str, &str)]| -> BTreeMap<String, String> {
+            [("HOME", home)].iter().chain(more).map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        };
+        assert_eq!(held_back(&env(&[])), None);
+        past_hold(&env(&[]), Duration::ZERO, &mut |l| panic!("{l}")).unwrap();
+        fs::write(&hold, "batch 549\n").unwrap();
+        for lane in [env(&[]), env(&[("VIBEOS_JOB_CLASS", "background")])] {
+            assert_eq!(held_back(&lane).as_deref(), Some("batch 549"));
+            let refused = past_hold(&lane, Duration::ZERO, &mut |_| ()).unwrap_err();
+            assert!(refused.message.contains("holds new boots: batch 549"), "{}", refused.message);
+        }
+        assert_eq!(held_back(&env(&[("VIBEOS_JOB_CLASS", "integration")])), None);
+        assert_eq!(held_back(&env(&[("VIBEOS_HOSTLOCK_DIR", "/x")])), None);
+        let named = [("VIBEOS_HOSTLOCK_DIR", "/x"), ("VIBEOS_BOOT_HOLD", hold.to_str().unwrap())];
+        assert_eq!(held_back(&env(&named)).as_deref(), Some("batch 549"));
+        // It waits until the file goes, and says why once.
+        std::thread::scope(|s| {
+            let (tell, told) = std::sync::mpsc::channel();
+            let lane = env(&[]);
+            let waits = s.spawn(move || past_hold(&lane, LONG, &mut |l| tell.send(l).unwrap()));
+            assert_eq!(told.recv().unwrap(), "waiting: the integrator holds new boots: batch 549");
+            assert!(!waits.is_finished());
+            fs::remove_file(&hold).unwrap();
+            waits.join().unwrap().unwrap();
+            assert!(told.recv().is_err());
         });
     }
 
