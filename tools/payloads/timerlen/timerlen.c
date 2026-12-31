@@ -3,7 +3,7 @@
  * the performance counter (absolute waits: by the system time). Then a wait that is interrupted again and
  * again, and the rate of periodic timers.
  * On Windows 11 a wait lasts from the time asked for to about one tick more; Sleep is never early, the
- * others by up to 1 ms. Long waits are the host's doing as often as ours, so only early ones fail.
+ * others by up to 1 ms (a timer queue 1.1). Long waits are the host's doing as often as ours, so only early ones fail.
  * "timerlen all" takes more lengths. Verdict: "[TIMERLEN] done PASS|FAIL". */
 #include <windows.h>
 #include <stdio.h>
@@ -122,7 +122,7 @@ static void one_shot(int k, int ms)
         if (due_at) d = ms + (system_time() - due_at) / 10000.0;
         early += d < ms; sum += d; if (d < shortest) shortest = d; if (d > longest) longest = d;
     }
-    bad = kinds[k].wait != w_user && shortest < ms - 1.0; /* SetTimer is early on Windows too */
+    bad = kinds[k].wait != w_user && shortest < ms - (kinds[k].wait == w_queue ? 1.5 : 1.0); /* SetTimer is early on Windows too */
     failures += bad;
     sprintf(line, "[TIMERLEN] %s%-30s %3d ms: early %3d/%d shortest %7.2f mean %7.2f longest %7.2f\n", bad ? "FAIL " : "", kinds[k].name, ms, early, COUNT, shortest, sum / COUNT, longest);
     say(line);
