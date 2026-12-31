@@ -1557,6 +1557,21 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   (`MsV1_0NetworkLogon`); then the client side; run the winetest `secur32:ntlm` and compare with Windows 11. **Done when:** a client and a
   server program authenticate with a local account through NTLM and through Negotiate, a wrong password is refused, signed and
   encrypted messages arrive, and secur32 needs no helper program.
+- [ ] **32-bit programs on arm64: services can't write into a page that the program has run code from** (filed 2026-12-31; seen with
+  NtReadVirtualMemory, the rest read in the code). FEX write-protects a page once it has translated code from it. A write by the program
+  itself is caught and allowed, a write by the kernel fails with STATUS_ACCESS_VIOLATION. Only NtReadFile tells FEX beforehand
+  (`BTCpuNotifyReadFile`), and a read that returns pending may be finished after the page is protected again. NtWriteVirtualMemory tells
+  FEX only after the write, and NtDeviceIoControlFile (a socket's recv) and the query services never do. Programs that unpack code into
+  a page they have run are affected.
+  **Owner:** none (offered to fex). **Plan:** this entry. **Next:** a 32-bit test that runs code from a page and then writes into it with a file read,
+  a pending read, recv, NtReadVirtualMemory and NtWriteVirtualMemory; compare with Windows 11, then fix it in wow64. **Done when:** the
+  test passes on arm64 and amd64, and the new code in the page is what runs.
+- [ ] **Compatibility shims: what is still missing** (filed 2026-12-31). Since the table of shims is found again, the appshim tests run on
+  amd64 and arm64. Missing: the shims IgnoreChromeSandbox, AddProcessParametersFlags and VerifyVersionInfoLite; IgnoreFreeLibrary has three
+  failing checks that Windows 11 passes. `apphelp.dll` says version 6.0: with 10.0 two tests expect Windows 10's tag names and a version 3
+  database, and 167 more checks fail.
+  **Owner:** none. **Plan:** this entry. **Next:** IgnoreFreeLibrary, then Windows 10's tags and database version, then the version number.
+  **Done when:** `ignorefreelib` passes, and `apphelp` and `db` fail no check with version 10.0 that Windows 11 passes.
 - [ ] The `mstsc` client is built without CredSSP (`WITH_CREDSSP` is never defined, `vendor/rdesktop/iso.c`), so it
   can't connect to a server that requires NLA, and no test connects it to any server.
   **Owner:** none. **Next:** a test that connects `mstsc` to an RDP server. **Done when:** it connects to a

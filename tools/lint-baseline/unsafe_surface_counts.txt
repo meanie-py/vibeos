@@ -3,8 +3,8 @@
 # with `vibeos-lint --root . --update-unsafe-counts` after a burn-down.
 access 9
 access-rust 27
-acgenral-rust 21
-aclayers-rust 41
+acgenral-rust 26
+aclayers-rust 37
 acledit-rust 8
 aclui-rust 92
 acpi-rust 283

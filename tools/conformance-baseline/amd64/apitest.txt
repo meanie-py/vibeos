@@ -139,50 +139,25 @@ apphelp_apitest.exe apphelp FAIL-EXIT pass=37038 fail=57 skip=1 exit=57
 apphelp_apitest.exe db FAIL-EXIT pass=909 fail=1 skip=2 exit=1
     assert db.cpp:1889
 apphelp_apitest.exe env OK pass=1 fail=0 skip=2 exit=0
-apphelp_apitest.exe layerapi FAIL-EXIT pass=643 fail=33 skip=3 exit=33
-    assert layerapi.c:360
-    assert layerapi.c:363
-    assert layerapi.c:366
-    assert layerapi.c:369
-    assert layerapi.c:372
-    assert layerapi.c:402
-    assert layerapi.c:405
-    assert layerapi.c:408
-    assert layerapi.c:429
-    assert layerapi.c:432
-    assert layerapi.c:435
-    assert layerapi.c:439
-    assert layerapi.c:442
-    assert layerapi.c:445
-    assert layerapi.c:471
-    assert layerapi.c:475
-    assert layerapi.c:479
-    assert layerapi.c:494
-    assert layerapi.c:499
+apphelp_apitest.exe layerapi OK pass=676 fail=0 skip=3 exit=0
 apphelp_apitest.exe register OK pass=158 fail=0 skip=0 exit=0
-appshim_apitest.exe dispmode OK pass=20 fail=0 skip=5 exit=0
-appshim_apitest.exe forcedxsetup FAIL-EXIT pass=0 fail=2 skip=0 exit=2
-    assert forcedxsetup.c:195
-    assert forcedxsetup.c:196
-appshim_apitest.exe genral_hooks FAIL-EXIT pass=2 fail=5 skip=0 exit=5
+appshim_apitest.exe dispmode OK pass=78 fail=0 skip=0 exit=0
+appshim_apitest.exe forcedxsetup OK pass=79 fail=0 skip=0 exit=0
+appshim_apitest.exe genral_hooks FAIL-EXIT pass=3 fail=4 skip=0 exit=4
     assert genral_hooks.c:105
     assert genral_hooks.c:106
     assert genral_hooks.c:135
-appshim_apitest.exe globalmemorystatus FAIL-EXIT pass=0 fail=2 skip=0 exit=2
-    assert globmemstatus.c:82
-    assert globmemstatus.c:83
+appshim_apitest.exe globalmemorystatus OK pass=19 fail=0 skip=0 exit=0
 appshim_apitest.exe ignorefreelib FAIL-EXIT pass=15 fail=3 skip=0 exit=3
     assert ignorefreelib.c:118
     assert ignorefreelib.c:125
     assert ignorefreelib.c:129
-appshim_apitest.exe ignoreloadlib FAIL-EXIT pass=0 fail=2 skip=0 exit=2
-    assert ignoreloadlib.c:264
-    assert ignoreloadlib.c:265
-appshim_apitest.exe layer_hooks FAIL-EXIT pass=0 fail=16 skip=0 exit=16
+appshim_apitest.exe ignoreloadlib OK pass=78 fail=0 skip=0 exit=0
+appshim_apitest.exe layer_hooks FAIL-EXIT pass=14 fail=8 skip=0 exit=8
     assert layer_hooks.c:117
     assert layer_hooks.c:118
     assert layer_hooks.c:147
-appshim_apitest.exe versionlie OK pass=0 fail=0 skip=23 exit=0
+appshim_apitest.exe versionlie OK pass=1053 fail=0 skip=0 exit=0
 atl_apitest.exe AtlObjMap FAIL-EXIT pass=8 fail=4 skip=0 exit=4
     assert AtlObjMap.cpp:52
     assert AtlObjMap.cpp:53
@@ -326,7 +301,7 @@ com_apitest.exe shell32 FAIL-EXIT pass=24762 fail=147 skip=55 exit=147
     assert com_apitest.c:713
     assert com_apitest.c:728
     assert com_apitest.c:762
-com_apitest.exe windows_storage FAIL-EXIT pass=5491 fail=56 skip=7 exit=56
+com_apitest.exe windows_storage FAIL-EXIT pass=7305 fail=56 skip=5 exit=56
     assert com_apitest.c:612
     assert com_apitest.c:629
     assert com_apitest.c:644
