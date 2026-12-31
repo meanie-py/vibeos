@@ -9,7 +9,7 @@
 //! follows Wine, one tag per module; everything else follows ReactOS `master`. A ReactOS commit
 //! that only touches a Wine-derived directory is therefore `WineOwned` and skipped: ReactOS's
 //! own Wine syncs stop being our source for that code.
-use std::collections::BTreeMap;
+use crate::upstream_locate::{is_c_source, Place};
 
 /// The two upstreams.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -184,33 +184,11 @@ fn join(dir: &str, rest: &str) -> String {
     }
 }
 
-/// The Rust that owns one of our C files (from `tools/cohab-registry.json`).
+/// The Rust that owns one of our C files (see `upstream_locate`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Owner {
     pub crate_name: String,
     pub rust_files: Vec<String>,
-}
-
-/// `c_path -> owner`, from the cohab registry's JSON. Entries without Rust files are left out:
-/// they are not flipped.
-pub fn parse_registry(json: &str) -> Result<BTreeMap<String, Owner>, String> {
-    let v: serde_json::Value =
-        serde_json::from_str(json).map_err(|e| format!("cohab registry: {e}"))?;
-    let obj = v.as_object().ok_or("cohab registry: not a JSON object")?;
-    let mut out = BTreeMap::new();
-    for (path, e) in obj {
-        let files: Vec<String> = e
-            .get("rust_files")
-            .and_then(|f| f.as_array())
-            .map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect())
-            .unwrap_or_default();
-        if files.is_empty() {
-            continue;
-        }
-        let crate_name = e.get("rust_crate").and_then(|c| c.as_str()).unwrap_or("").to_string();
-        out.insert(path.clone(), Owner { crate_name, rust_files: files });
-    }
-    Ok(out)
 }
 
 /// What one changed upstream path means to us.
@@ -220,6 +198,13 @@ pub enum Class {
     Rust { ours: String, owner: Owner },
     /// We still compile (or carry) this file as-is: an ordinary merge/apply.
     Live { ours: String },
+    /// Not compiled any more, and we can't say which Rust has it: look before you decide.
+    Unlocated {
+        ours: String,
+        crate_name: Option<String>,
+    },
+    /// tools/upstream-c-map.toml says why we don't take this file.
+    LeftOut { ours: String, why: String },
     /// A header or interface file: its own verdict (bindings are generated from headers).
     Header { ours: String },
     /// A ReactOS change inside a Wine-derived directory: Wine is that code's source.
@@ -233,6 +218,8 @@ impl Class {
         match self {
             Class::Rust { .. } => "rust",
             Class::Live { .. } => "live",
+            Class::Unlocated { .. } => "unlocated",
+            Class::LeftOut { .. } => "left-out",
             Class::Header { .. } => "header",
             Class::WineOwned { .. } => "wine-owned",
             Class::Unmapped => "unmapped",
@@ -244,36 +231,44 @@ fn is_header(p: &str) -> bool {
     [".h", ".hpp", ".idl", ".inc", ".inl"].iter().any(|e| p.ends_with(e))
 }
 
-/// Classify a changed upstream path. `exists` says whether one of our paths is in our tree.
+/// Classify a changed upstream path. `exists` says whether one of our paths is in our tree,
+/// `place` who has the code of one of our C files.
 pub fn classify(
     stream: Stream,
     upstream_path: &str,
     dirs: &DirMap,
-    registry: &BTreeMap<String, Owner>,
+    place: &dyn Fn(&str) -> Result<Place, String>,
     exists: &dyn Fn(&str) -> bool,
-) -> Class {
+) -> Result<Class, String> {
     let ours = match stream {
         Stream::ReactOs => {
             if dirs.is_wine_derived(upstream_path) {
-                return Class::WineOwned { ours: upstream_path.to_string() };
+                return Ok(Class::WineOwned {
+                    ours: upstream_path.to_string(),
+                });
             }
             upstream_path.to_string()
         }
         Stream::Wine => match dirs.to_ours(upstream_path) {
             Some(o) => o,
-            None => return Class::Unmapped,
+            None => return Ok(Class::Unmapped),
         },
     };
-    if let Some(owner) = registry.get(&ours) {
-        return Class::Rust { ours, owner: owner.clone() };
+    let here = exists(&ours);
+    if is_c_source(&ours) {
+        return Ok(match place(&ours)? {
+            Place::Rust(owner) => Class::Rust { ours, owner },
+            Place::LeftOut(why) => Class::LeftOut { ours, why },
+            Place::Compiled => Class::Live { ours },
+            Place::Unknown(None) if !here => Class::Unmapped,
+            Place::Unknown(crate_name) => Class::Unlocated { ours, crate_name },
+        });
     }
-    if is_header(&ours) && exists(&ours) {
-        return Class::Header { ours };
-    }
-    if exists(&ours) {
-        return Class::Live { ours };
-    }
-    Class::Unmapped
+    Ok(match (here, is_header(&ours)) {
+        (true, true) => Class::Header { ours },
+        (true, false) => Class::Live { ours },
+        _ => Class::Unmapped,
+    })
 }
 
 /// The C function names a unified diff touches: each hunk header's context
@@ -359,12 +354,21 @@ mod tests {
         ])
     }
 
-    fn reg() -> BTreeMap<String, Owner> {
-        let mut r = BTreeMap::new();
-        let o = |f: &str| Owner { crate_name: "x-rust".into(), rust_files: vec![f.into()] };
-        r.insert("dll/win32/msi/action.c".into(), o("sdk/lib/rust/msi-rust/src/msi/action.rs"));
-        r.insert("ntoskrnl/ex/sysinfo.c".into(), o("sdk/lib/rust/ntoskrnl-rust/src/ex/sysinfo.rs"));
-        r
+    fn place(c: &str) -> Result<Place, String> {
+        let rust = |f: &str| {
+            Place::Rust(Owner {
+                crate_name: "x-rust".into(),
+                rust_files: vec![f.into()],
+            })
+        };
+        Ok(match c {
+            "dll/win32/msi/action.c" => rust("sdk/lib/rust/msi-rust/src/msi/action.rs"),
+            "ntoskrnl/ex/sysinfo.c" => rust("sdk/lib/rust/ntoskrnl-rust/src/ex/sysinfo.rs"),
+            "hal/halarm/x.c" => Place::LeftOut("no such board".into()),
+            "drivers/pnp.c" => Place::Compiled,
+            "drivers/moved.c" => Place::Unknown(Some("moved-rust".into())),
+            _ => Place::Unknown(None),
+        })
     }
 
     #[test]
@@ -411,12 +415,17 @@ mod tests {
 
     #[test]
     fn classification() {
-        let (d, r) = (dirs(), reg());
-        let exists = |p: &str| p.ends_with("pnp.c") || p.ends_with(".h");
-        let c = |s, p| classify(s, p, &d, &r, &exists).tag();
+        let d = dirs();
+        let exists = |p: &str| p.starts_with("drivers/") || p.ends_with(".h");
+        let c = |s, p| classify(s, p, &d, &place, &exists).unwrap().tag();
         assert_eq!(c(Stream::ReactOs, "ntoskrnl/ex/sysinfo.c"), "rust");
         assert_eq!(c(Stream::ReactOs, "dll/win32/msi/action.c"), "wine-owned");
         assert_eq!(c(Stream::ReactOs, "drivers/pnp.c"), "live");
+        assert_eq!(c(Stream::ReactOs, "drivers/pnp.inf"), "live");
+        // neither compiled nor found is not "live", whether the registry names a crate or not
+        assert_eq!(c(Stream::ReactOs, "drivers/moved.c"), "unlocated");
+        assert_eq!(c(Stream::ReactOs, "drivers/gone.c"), "unlocated");
+        assert_eq!(c(Stream::ReactOs, "hal/halarm/x.c"), "left-out");
         assert_eq!(c(Stream::ReactOs, "sdk/include/ndk/ketypes.h"), "header");
         assert_eq!(c(Stream::ReactOs, "brand/new.c"), "unmapped");
         assert_eq!(c(Stream::Wine, "dlls/msi/action.c"), "rust");

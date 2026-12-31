@@ -302,6 +302,114 @@ unsafe fn ReceiveActivity(FCB: PAFD_FCB, Irp: PIRP) -> NTSTATUS {
     RetStatus
 }
 
+macro_rules! driver_context {
+    ($Irp:expr, $i:expr) => {
+        (*$Irp)
+            .Tail
+            .Overlay
+            .__bindgen_anon_1
+            .__bindgen_anon_1
+            .DriverContext[$i]
+    };
+}
+
+/// AcceptEx with a receive buffer: `Irp` completes with the first data on the accepted
+/// connection. From here on it is FCB->AcceptIrp, and DriverContext[2] holds the FCB until the
+/// cancel routine has run. AcceptIrp stays set until the IRP is completed, and closing the
+/// socket waits for that, so the FCB outlives the cancel routine.
+pub unsafe fn AcceptExReceive(
+    FCB: PAFD_FCB,
+    Irp: PIRP,
+    Buffer: *mut u8,
+    Length: ULONG,
+) -> NTSTATUS {
+    if SocketAcquireStateLock(FCB) == 0 {
+        return STATUS_FILE_CLOSED;
+    }
+
+    (*FCB).AcceptIrp = Irp;
+    driver_context!(Irp, 2) = FCB as PVOID;
+
+    // The listener's cancel routine finds nothing any more: the IRP is off its list.
+    let was_cancelled = IoSetCancelRoutine(Irp, Some(AcceptExCancel)).is_none();
+    if was_cancelled {
+        // It is running, and reads the IRP until it lets go of the cancel spin lock.
+        let mut Irql = 0;
+        ntkrnl_sys::ddk::IoAcquireCancelSpinLock(&mut Irql);
+        ntkrnl_sys::ddk::IoReleaseCancelSpinLock(Irql);
+    }
+    let mut Status = if was_cancelled || (*Irp).Cancel != 0 {
+        STATUS_CANCELLED
+    } else {
+        TdiReceive(
+            core::ptr::addr_of_mut!((*FCB).ReceiveIrp.InFlightRequest),
+            (*FCB).Connection.Object,
+            TDI_RECEIVE_NORMAL as u16,
+            Buffer as PCHAR,
+            Length,
+            Some(AcceptExReceiveComplete),
+            FCB as PVOID,
+        )
+    };
+    if NT_SUCCESS(Status) {
+        Status = STATUS_SUCCESS;
+    } else if !(*FCB).AcceptIrp.is_null() && !driver_context!(Irp, 3).is_null() {
+        // Nothing was sent to the transport: its completion routine never runs.
+        (*FCB).SharedData.State = SOCKET_STATE_CONNECTED;
+        FinishAcceptIrp(FCB, Status, 0);
+        ReceiveActivity(FCB, core::ptr::null_mut());
+    }
+
+    SocketStateUnlock(FCB);
+    Status
+}
+
+/// Gives the held AcceptEx IRP its result and completes it. If its cancel routine is on the
+/// way, that one completes it. The socket is locked.
+unsafe fn FinishAcceptIrp(FCB: PAFD_FCB, Status: NTSTATUS, Information: ULONG_PTR) {
+    let Irp = (*FCB).AcceptIrp;
+    let Mdl = driver_context!(Irp, 3) as ntkrnl_sys::ddk::PMDL;
+
+    ntkrnl_sys::ddk::MmUnlockPages(Mdl);
+    ntkrnl_sys::ddk::IoFreeMdl(Mdl);
+    driver_context!(Irp, 3) = core::ptr::null_mut();
+    (*Irp).IoStatus.Information = Information as _;
+    (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
+    if IoSetCancelRoutine(Irp, None).is_some() || driver_context!(Irp, 2).is_null() {
+        CompleteAcceptIrp(FCB);
+    }
+}
+
+unsafe fn CompleteAcceptIrp(FCB: PAFD_FCB) {
+    let Irp = (*FCB).AcceptIrp;
+
+    if !(*Irp).MdlAddress.is_null() {
+        UnlockRequest(Irp, IoGetCurrentIrpStackLocation(Irp));
+    }
+    IoCompleteRequest(Irp, IO_NETWORK_INCREMENT);
+    (*FCB).AcceptIrp = core::ptr::null_mut();
+}
+
+/// The connection stays, as on Windows: only the receive ends.
+unsafe extern "system" fn AcceptExCancel(_DeviceObject: PDEVICE_OBJECT, Irp: PIRP) {
+    let FCB = driver_context!(Irp, 2) as PAFD_FCB;
+
+    ntkrnl_sys::ddk::IoReleaseCancelSpinLock((*Irp).CancelIrql);
+
+    if SocketAcquireStateLock(FCB) == 0 {
+        return;
+    }
+
+    driver_context!(Irp, 2) = core::ptr::null_mut();
+    if driver_context!(Irp, 3).is_null() {
+        CompleteAcceptIrp(FCB); // it already has its result
+    } else if !(*FCB).ReceiveIrp.InFlightRequest.is_null() {
+        ntkrnl_sys::ddk::IoCancelIrp((*FCB).ReceiveIrp.InFlightRequest);
+    }
+
+    SocketStateUnlock(FCB);
+}
+
 // AcceptEx receive completion: the early data that followed the accepted connection has
 // arrived, so complete the held AcceptEx IRP (FCB->AcceptIrp) and resume receive activity.
 #[no_mangle]
@@ -311,7 +419,6 @@ pub unsafe extern "system" fn AcceptExReceiveComplete(
     Context: PVOID,
 ) -> NTSTATUS {
     let FCB: PAFD_FCB = Context as PAFD_FCB;
-    let AcceptIrp: PIRP;
 
     if SocketAcquireStateLock(FCB) == 0 {
         return STATUS_FILE_CLOSED;
@@ -320,27 +427,20 @@ pub unsafe extern "system" fn AcceptExReceiveComplete(
     ASSERT!((*FCB).ReceiveIrp.InFlightRequest == Irp);
     ASSERT!(!(*FCB).AcceptIrp.is_null());
     (*FCB).ReceiveIrp.InFlightRequest = core::ptr::null_mut();
-    (*FCB).SharedData.State = SOCKET_STATE_CONNECTED;
 
-    // Complete the AcceptEx IRP as the data has been received
-    AcceptIrp = (*FCB).AcceptIrp;
-    ntkrnl_sys::ddk::MmUnlockPages(
-        (*AcceptIrp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[3] as ntkrnl_sys::ddk::PMDL,
-    );
-    ntkrnl_sys::ddk::IoFreeMdl(
-        (*AcceptIrp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[3] as ntkrnl_sys::ddk::PMDL,
-    );
-    (*AcceptIrp).IoStatus.Information = (*Irp).IoStatus.Information;
-    (*AcceptIrp).IoStatus.__bindgen_anon_1.Status = (*Irp).IoStatus.__bindgen_anon_1.Status;
-    if !(*AcceptIrp).MdlAddress.is_null() {
-        UnlockRequest(AcceptIrp, IoGetCurrentIrpStackLocation(AcceptIrp));
+    if (*FCB).SharedData.State == SOCKET_STATE_CLOSED {
+        FinishAcceptIrp(FCB, STATUS_CONNECTION_ABORTED, 0);
+    } else {
+        (*FCB).SharedData.State = SOCKET_STATE_CONNECTED;
+        FinishAcceptIrp(
+            FCB,
+            (*Irp).IoStatus.__bindgen_anon_1.Status,
+            (*Irp).IoStatus.Information as _,
+        );
+
+        // Continue receive activity
+        ReceiveActivity(FCB, core::ptr::null_mut());
     }
-    IoSetCancelRoutine(AcceptIrp, None);
-    IoCompleteRequest(AcceptIrp, IO_NETWORK_INCREMENT);
-    (*FCB).AcceptIrp = core::ptr::null_mut();
-
-    // Continue receive activity
-    ReceiveActivity(FCB, core::ptr::null_mut());
 
     SocketStateUnlock(FCB);
     STATUS_SUCCESS
@@ -647,6 +747,17 @@ pub unsafe extern "system" fn AfdConnectedSocketReadData(
         AFD_DbgPrint!(MID_TRACE, b"Leaving read irp\n\0".as_ptr() as PCHAR);
         IoMarkIrpPending(Irp);
         IoSetCancelRoutine(Irp, Some(AfdCancelHandler));
+        if (*Irp).Cancel != 0 && IoSetCancelRoutine(Irp, None).is_some() {
+            // Cancelled before the routine was there to run.
+            RemoveEntryList(&mut (*Irp).Tail.Overlay.__bindgen_anon_2.ListEntry);
+            UnlockBuffers(
+                ((*RecvReq).BufferArray as PVOID).cast(),
+                (*RecvReq).BufferCount,
+                (0u8) as _,
+            );
+            UnlockAndMaybeComplete(FCB, STATUS_CANCELLED, Irp, 0);
+            return STATUS_PENDING;
+        }
     } else {
         AFD_DbgPrint!(
             MID_TRACE,

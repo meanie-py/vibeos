@@ -927,13 +927,15 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
 - **10e.** **Owner:** none. **Plan:** this entry. **Next:** fetch one file over UEFI HTTP in freeldr and
   check its hash (no code yet). **Done when:** freeldr boots a board from the network and refuses a
   payload with a wrong hash.
-- **10g.** **Owner:** none. Comes after the work replacing outside C libraries. **Plan:**
+- **10g.** **Owner:** rustconv-speedrun for the first step, none for the later ones. The first step doesn't wait for the work replacing
+  outside C libraries (the user, 2026-12-31). **Plan:**
   [`rdp-server-design.md`](../engineering/rdp-server-design.md). Rust `std` and tokio work in the guest
   (payloads `ruststd` and `tokioecho`; tokioecho amd64 `20261228-054258-zvH7Sh`).
   A test server around `ironrdp-server` 0.15 works on Linux with TLS and NLA, and builds for the guest (2026-12-31).
   **Next:** the payload `rdpsrv`, which only shows a picture; then input with `mstsc`, then the SAS work, then the service. Accepted connections
   need more than 2 KB of buffer before it is used over Wi-Fi or from outside (registry, "Connections that programs in vibeos accept").
-  Two questions for the user are open in the plan: the cryptography for TLS, and logging on without NLA at home.
+  At first users log on at winlogon's own screen over TLS; NLA comes later (the user, 2026-12-31). Until then the service is off by default and for the
+  home network only. Open in the plan: the cryptography for TLS.
   **Done when:** `mstsc` shows and drives the console of
   a headless board.
 - **10h.** **Owner:** none. **Plan:** [`sysfb-pnp-design.md`](../engineering/sysfb-pnp-design.md). **Next:**
@@ -1158,6 +1160,18 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
 - On purpose, stays: amd64 `PTE_WRITECOPY` carries NX, as on Windows; the C's has no NX.
 
 ### Owed work (moved from closed docs)
+- [ ] **Holiday boot logos, Christmas first** *(filed 2026-12-27, wished for by the user)*. One table of holidays
+  (`sdk/lib/rust/inbv-rust/src/holiday.rs`), each entry with its dates, where it applies and its picture. Christmas is
+  our own logo with a red hat, 20 to 31 December. `Session Manager\BootHoliday` switches holiday logos off or forces
+  one. **Owner:** upstream-sync. **Plan:**
+  [`boot-holidays-design.md`](../engineering/boot-holidays-design.md). **Next:** the test boots. **Done when:** a boot
+  dated 25 December shows the hat, one on an ordinary day and one with the switch at 0 don't.
+- [ ] **More holiday logos: Valentine's Day, New Year, local cultural holidays** *(filed 2026-12-31, wished for by the
+  user)*. Each is one table entry and one picture (190x224, 16 colours, two of them its own). Fixed dates and the choice
+  by region are in place; the region is the system locale's, since no user is loaded when the logo is drawn. Moving
+  dates (Easter, Lunar New Year, Diwali, Eid) need their date rule first, and tables of dates a reminder in `check`
+  before they run out. **Owner:** none. **Plan:** the same document. **Done when:** a second holiday shows on its days
+  and, if it is a local one, only in its region.
 - [ ] **acpica-sys bindings are older than the vendored ACPICA** *(filed 2026-12-26)*. The bindings in
   `acpica-sys/src/bindgen_*.rs` say `ACPI_CA_VERSION` 0x20221020; `vendor/acpica`, which is what gets
   compiled, is 0x20260408, and seven constants differ between the two. None of those constants is used
@@ -1647,6 +1661,32 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Printers can't be changed, added or printed to through spoolsv (OPEN, 2026-12-27, owner
+  upstream-sync).** `SetPrinter` answers ERROR_INVALID_FUNCTION without doing anything, and
+  `AddPrinter` does the same (spoolsv-rust `printers.rs`, as in the C). `StartDocPrinter` fails
+  with 3 (path not found) on the live CD. Its spool folder may simply not be writable there; an
+  installed system is unchecked. From a 32-bit program these have no test yet:
+  the job structures, PRINTER_INFO levels other than 2, SPLCLIENT_INFO_2, AddPort, ConfigurePort and
+  PrinterMessageBox (modrun suite `rpcifaces32` covers the rest). **Done when** a program adds a printer, changes it and prints a
+  document on an installed system.
+- **netsh: what Windows 11 does and ours doesn't yet (OPEN, 2026-12-27, no owner).** Scripts, aliases
+  and exit codes behave as on Windows (`20261227-050547-aflfFD`, `20261227-050858-3Jcslr`,
+  `20261227-054457-ztMDPx`). Missing:
+  - `interface show interface` prints "InterfaceShowInterface(): Not implemented yet!" and answers
+    success, also with an argument that Windows refuses with the command's help.
+  - The usage line has no `-u` and `-p` (log on to the remote computer as another user).
+  - Some message texts differ, such as the one for a script that can't be opened.
+  - **Done when** the three runs' scripts print the interfaces and refuse a wrong argument.
+- **SetThreadStackGuarantee does nothing (OPEN, 2026-12-26, no owner).** It answers success, never
+  sets the TEB's GuaranteedStackBytes, and returns 0 as the old size where Windows 11 returns the
+  0x5000 set before (`20261226-220239-IISgzu`; kernel32-rust `client/thread.rs`). **Done when** the
+  guarantee is kept on a stack overflow.
+- **No WMI data from drivers (OPEN, 2026-12-26, no owner).** WMILIB is a stub (upstream has a
+  library since 1a3f374a7af), and `IoWMIRegistrationControl` answers success without asking the
+  driver what it offers. The library and the kernel side (registration, queries, events) are one
+  piece of work. **Done when** a program reads a disk driver's WMI data as on Windows 11.
+- **All programs share one volume (possible feature, 2026-12-26).** On Windows 11 each process has
+  its own mixer volume and hears only of its own changes; here all share the card's mixer.
 - **widl marks an unsigned pointer-sized integer in a structure as signed (OPEN, 2026-12-28, upstream-sync; from reading,
   no failure known).** It writes FC_INT3264 there, so a value from 0x80000000 up is sign-extended when a 64-bit process reads
   it; as a parameter it is FC_UINT3264. It concerns ULONG_PTR members with such values. **Done when:** the
@@ -1892,6 +1932,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Unchecked:** nothing here reads the DMAR table. Firmware that uses x2APIC often turns
     interrupt remapping on; if it leaves that on, old-format device interrupts may be blocked
     even in xAPIC mode.
+  - If the INIT for a processor that was given up hits it in the middle of a debug print, that
+    print's lock stays held and the boot processor waits at its next print. Only a machine with a
+    processor that doesn't start in time can get there.
   **Next:** find out what firmware leaves of interrupt remapping at handover (DMAR, GSTS.IRES),
   and turn it off or program it. **Done when:** amd64 boots with x2APIC left on, on all
   processors, with device interrupts.
@@ -3530,6 +3573,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261228-083745-lqbjYi`; pipe.c:3912), on a busy host under TCG. The wait itself succeeds. Not known: whether
   it is only the slow host, or a missed wake-up that the test's next step makes good. **Next:** measure the time
   from the new server to the waiter's return. **Done when:** 40 runs pass, or the delay is shown to be the host's.
+- **arm64: a 50 ms sleep measured as under 45 ms or over 5 s (OPEN flake, found 2026-12-28, owner
+  rustconv-speedrun).** ruststd's `time` failed in the first boot of `20261227-192906-umwkjx` and
+  `20261228-110752-a50z74` (`boot0/serial.log`), both times while the desktop painted for the first time. The
+  payload boot of a50z74 and both boots of `20261227-195009-Ij5gTo` passed. The smoke verdict covers only the
+  payload boot, so it stays green. Which of the two it was isn't known: the check now prints the time by two
+  clocks. **Next:** repeat on arm64 until it fails again; too short goes to smp-bringup (clock, timers), too long
+  is a stall. **Done when:** the cause is fixed, or shown to be the host's.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen six times from 2026-11-01 to 2026-12-24, none since `28df22a367b`).**
   hostapps `20261101-123017-7ue7skcb`:
@@ -3791,7 +3841,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `IofCallDriver` dispatch and completion routine (no esp drift), and Rust↔C stub link
   conventions. The diagnostics are `~/vibeos-rust-staging/i386-flush-ebp-diag.patch`.
   Still owed besides: deciding whether install-smoke joins a scheduled run (its own verb,
-  ~10 min, not a gate stage). arm64 needs a non-IDE disk layout first.
+  ~10 min, not a gate stage). It should include `--target nvme`: from 18 to 31 December a system
+  installed on an NVMe disk stopped at 0x7B, and only that run shows it (the gate's installs use
+  an IDE disk, and the NVMe disk of `--decoy nvme` isn't the one that boots). arm64 needs a non-IDE disk layout first.
   **amd64-uefi took 42-50 min from 2026-10-15; FIXED 2026-12-23, 7m31s**
   (`20261223-152453-TZpoXU`; text setup 3 min, from 35). 95% of the CPU samples in setup's stalls
   were in blue.sys, filling the text screen. It programs an 80x50 text mode and then believed the
@@ -4993,12 +5045,42 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   thread-local template from unmapped memory. About two thirds of the DLLs in an amd64 build have
   thread-local data, so most of our DLLs never leave, and mistakes in unloading (a thread or callback
   still running in the DLL) have stayed hidden; they are expected to show with the fix.
-  `msvcrt_apitest` `static_construct` fails 2 of 28 checks because of it (Windows passes all 28).
+  `msvcrt_apitest` `static_construct` fails 2 of 28 checks because of it (Windows passes all 28). Probably also `appshim_apitest`
+  `ignorefreelib`, 3 checks: `msi.dll` and `esent.dll` have thread-local data and stay, `avifil32.dll` has none and goes.
   **Owner:** conformance. **Plan:** this entry. **Next:** build and boot branch `tls-dll-unload`, whose
   `tlsprobe` checks that the DLL is gone after the last FreeLibrary, starts a thread and waits for it,
   loads the DLL again and checks for fresh values, then runs 200 load/unload rounds. **Done when:**
   `static_construct` passes, `tlsprobe` gives Windows' answers for unload and reload, the full sweep
   shows no new crash or hang against the eight sweeps of 531's code, and Chrome and the hostapps payload run through.
+
+- **A registry key's full path comes back in capitals. OPEN** (2026-12-31). `NtQueryKey` with `KeyNameInformation` gives
+  `\REGISTRY\MACHINE\SYSTEM\CONTROLSET001\SERVICES\...`; Windows keeps the spelling the key was created with. Programs see it, and so
+  does every driver in the path its `DriverEntry` gets (kmtest `IoDeviceObject`, `IoDeviceObject_drv.c:188`, which Windows 11 passes).
+  `CmpQueryNameInformation` (`config-rust/src/cmapi.rs`) copies the names from the cache, which holds them in capitals; the C does the same.
+  `CmpConstructName` in the same crate takes them from the keys.
+  **Owner:** research. **Plan:** this entry. **Next:** build the answer with `CmpConstructName`, and add a check that compares the case to
+  `ntdll_apitest` `NtQueryKey`. **Done when:** that check passes here and on Windows 11, and `IoDeviceObject_drv.c:188` passes.
+
+- **Shortcuts (`CLSID_ShellLink`) have no `IPropertyStore`. OPEN** (2026-12-31, read in the code; `com_apitest` `windows_storage` reports
+  it too). Installers use it to put a taskbar ID (AppUserModelID) on a shortcut; ours answers `E_NOINTERFACE`. ReactOS doesn't have it either.
+  **Owner:** none. **Plan:** this entry. **Next:** implement it in `shell32-rust/src/shell_link.rs` and keep the properties in the
+  `.lnk` file. **Done when:** a program sets the ID, saves the shortcut, loads it again and reads the same ID, and Windows 11 reads it from the file too.
+
+- **Windows parts that Chrome asks for and VibeOS lacks. OPEN** (2026-12-31, from the "class not registered" lines of a Chrome run,
+  `20261228-104536-e0nMBg`). Chrome goes on without them:
+  - sound devices (`MMDeviceEnumerator`): `dll/win32/mmdevapi` is in the tree but not built; part of the Vista audio stack
+    ([`modern-windows-compat-roadmap.md`](../engineering/modern-windows-compat-roadmap.md), "HD Audio");
+  - the network state (`NetworkListManager`, `netprofm.dll`): not in the tree;
+  - jump lists (`CLSID_DestinationList`): not implemented;
+  - `directmanipulation.dll` and `twinapi.dll`: not in the tree.
+
+  **Owner:** none. **Plan:** this entry. **Next:** `NetworkListManager`, which other programs can use to ask whether there is a connection.
+  **Done when:** each part is built, or a line here says why not.
+
+- **The Windows 11 column for kmtest is from 2026-10-12 and lacks 33 tests that run here** (2026-12-31), among them the cache manager's.
+  So it isn't known whether the 27 checks that `CcMapData`, `CcPinRead`, `CcCopyRead` and `CcCopyWrite` fail here fail on Windows 11 too.
+  **Owner:** conformance. **Plan:** this entry. **Next:** a new `vibeos-cli winref kmtest` run at the next opportunity.
+  **Done when:** `tools/conformance-baseline/win11-amd64/kmtest.txt` has every test of our own baseline.
 
 - **A thread killed with TerminateThread can still lose its TEB while a DLL with thread-local data
   loads. OPEN, rare** (2026-12-26, from reading). ntdll gives every thread of the process a block

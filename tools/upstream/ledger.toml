@@ -1,0 +1,838 @@
+# What became of each upstream change. Written by `tools/codegen upstream ledger`; don't edit.
+
+[[change]]
+stream = "reactos"
+change = "633e4e520ad7b2d2aab62af291f99ab60208a746"
+date = "2024-08-09"
+subject = "[NTOS:KE] KeBugCheckWithTf(): Implement memory code range checks for IRQL_NOT_LESS_OR_EQUAL (#9932)"
+status = "pending"
+why = "the sections are found in sysldr.rs, the check in bug.rs is missing"
+
+[[change]]
+stream = "reactos"
+change = "94a3aa3d8fdb9119549d5b1008a8f369f02899ef"
+date = "2024-08-09"
+subject = "[NTOS:CM/EX] Complete support for a custom NtInitialUserProcess (#9923)"
+status = "declined"
+why = "Windows 10 dropped the value"
+
+[[change]]
+stream = "reactos"
+change = "f2427bc2507538e1835e662ea20f87088f4742f9"
+date = "2024-08-09"
+subject = "[NTOS:CM/PS] Minimally implement no-usermode system-dll loading support (#9924)"
+status = "declined"
+why = "a system without user mode: nobody uses it here"
+
+[[change]]
+stream = "reactos"
+change = "b68e5b81b60960e8ed47f04c764319a4ed101d89"
+date = "2025-04-11"
+subject = "[NTOS:EX] Fix a bug in the handle table code"
+status = "ported"
+commit = "d09a6215ec7bdc75d8b632aa315a1e0a7ef4ecac"
+
+[[change]]
+stream = "reactos"
+change = "830034cec88283a44e2848fb22d738f2026575d7"
+date = "2025-06-08"
+subject = "[SDK:RTL] Add support for RTL_QUERY_REGISTRY_TYPECHECK in RtlQueryRegistryValues() (#8102)"
+status = "pending"
+why = "rtl registry.rs, RTL_QUERY_REGISTRY_TYPECHECK"
+
+[[change]]
+stream = "reactos"
+change = "f963749e5e748f31b1cf965d19319780c9058320"
+date = "2026-01-03"
+subject = "[VGATXTBV] Introduce a VGA text-mode BootVid inspired by MinWin (#9686)"
+status = "declined"
+why = "new VGA text-mode driver; the plan says take it only if someone wants it"
+
+[[change]]
+stream = "reactos"
+change = "2136695aef3ae1f660485fedf31b86a346d22f11"
+date = "2026-08-18"
+subject = "[BASESRV] Delete unused code"
+status = "pending"
+why = "BaseSrvNlsCreateSection still makes sections (basesrv/nls.rs:294); check for callers, then answer as upstream does"
+
+[[change]]
+stream = "reactos"
+change = "324297e43fecfa830909625674f7dd4dec9b37cd"
+date = "2026-08-18"
+subject = "[NTOS:EX] Implement NtInitializeNlsFiles and NtGetNlsSectionPtr"
+status = "ported"
+commit = "bcdf47fa58c35115a0131a2a896eb0c840114fcd"
+
+[[change]]
+stream = "reactos"
+change = "62674d3dcad7104762310f04a4ffa7380c6a3e1d"
+date = "2026-08-18"
+subject = "[NTDLL] Fix build, update spec file"
+status = "ported"
+commit = "bcdf47fa58c35115a0131a2a896eb0c840114fcd"
+
+[[change]]
+stream = "reactos"
+change = "71b2fa00c876096c608be6df635ce1d83a4dbecd"
+date = "2026-08-18"
+subject = "[RTL] Import locale.c from Wine-11.20"
+status = "ported"
+commit = "bcdf47fa58c35115a0131a2a896eb0c840114fcd"
+
+[[change]]
+stream = "reactos"
+change = "7643c12fd8d51c9497a7d469e5287e76761b2678"
+date = "2026-08-18"
+subject = "[NLS] Update NLS data from Wine"
+status = "ported"
+commit = "bcdf47fa58c35115a0131a2a896eb0c840114fcd"
+
+[[change]]
+stream = "reactos"
+change = "538afdde7fe4d44db8715a92cd2a82d3c4b4ea33"
+date = "2026-09-15"
+subject = "[HALX86:APIC] Allocate line vectors from device priorities only"
+status = "ported"
+commit = "d3e706f79676700efccdd71fe6bc4bcfa7b5ea63"
+
+[[change]]
+stream = "reactos"
+change = "6d8c8fff62bf8bca7057e819c224790b611c20e4"
+date = "2026-09-15"
+subject = "[HALX86:ACPI] Publish the PCIe MMCONFIG windows for the resource arbiters"
+status = "pending"
+why = "with the switch to pcix, which the roadmap plans: only pcix reads MmConfigRange"
+
+[[change]]
+stream = "reactos"
+change = "e1774fe3d56d1bc0cfdf80c734ec841fac366c3b"
+date = "2026-09-15"
+subject = "[HALX86] Add the legacy PC interrupt translators"
+status = "declined"
+why = "translators for the legacy HALs, and we build only the ACPI HAL"
+
+[[change]]
+stream = "reactos"
+change = "10f851ef8eca490405b408eaaf6a0550038019e5"
+date = "2026-09-16"
+subject = "[HALX86:APIC] Assert the self interrupt that re-requests a vector"
+status = "ported"
+commit = "8fe699c5eec0dd5c8037d2fb573752598728942c"
+why = "without the edge self interrupt for a level input, which killed the USB line on i386"
+
+[[change]]
+stream = "reactos"
+change = "8307f1ef7c819f78e365c323ba57c5da4c40ac54"
+date = "2026-09-27"
+subject = "[HALX86:ACPI] Add the ISA interrupt translator and grant device IDT entries"
+status = "pending"
+why = "2036bf98a71 took the swapped arguments. The ISA translator comes with the switch to pcix; the IDT entries for acpi_new are declined with it"
+
+[[change]]
+stream = "reactos"
+change = "ed501b191ab62722820d4cf745f624eb9cd25f2f"
+date = "2026-09-28"
+subject = "[ACPI_NEW] Import the uACPI-NT driver from upstream d83aaf124c19ba9b07db2b84516407f2a6260939"
+status = "declined"
+why = "acpi_new isn't built here and no switch to it is planned; acpi.sys stays"
+
+[[change]]
+stream = "reactos"
+change = "06c0c22fb6371128210783d59e5e1ec2b168775b"
+date = "2026-10-01"
+subject = "[ADNS] Use the winsock2 pollfd definitions on Vista and later"
+status = "declined"
+why = "nothing to port: adns is retired, dnsapi resolves in Rust"
+
+[[change]]
+stream = "reactos"
+change = "09784a392893812e0c715416b085d079ffb8ca0b"
+date = "2026-10-01"
+subject = "[NDK] Mark RtlIpv4AddressToStringExW as NTSYSAPI"
+status = "declined"
+why = "nothing to port: import annotation"
+
+[[change]]
+stream = "reactos"
+change = "1abca28c29c2cd19a748c3a61a9994764d5b8819"
+date = "2026-10-01"
+subject = "[XDK] Declare the KTM kernel object pointer types for Vista and later"
+status = "declined"
+why = "nothing to port: declarations"
+
+[[change]]
+stream = "reactos"
+change = "2324a9e888a600fa9342dd536361ef57134e3b84"
+date = "2026-10-01"
+subject = "[PSDK] Enable some NT6+ definitions"
+status = "ported"
+commit = "bcdf47fa58c35115a0131a2a896eb0c840114fcd"
+
+[[change]]
+stream = "reactos"
+change = "37986cf6e691405b9d34d78961b1cb50fdcce25b"
+date = "2026-10-01"
+subject = "[KERNEL32][RTL] Sync locale.c and comm.c to Wine-11.18"
+status = "ported"
+commit = "bcdf47fa58c35115a0131a2a896eb0c840114fcd"
+
+[[change]]
+stream = "reactos"
+change = "748a271a9647831e68067610b2fa0c1dcb65fc6b"
+date = "2026-10-01"
+subject = "[KERNEL32] Match the Longhorn FIBER layout"
+status = "pending"
+why = "Windows 11 has this layout in 32 and 64 bit (20261226-220239-IISgzu); ours is the older one without Wx86Tib"
+
+[[change]]
+stream = "reactos"
+change = "75d2f447e8dfb0a62e399864085a03a9ea423e4b"
+date = "2026-10-01"
+subject = "[FREELDR] Report EFI boot through FirmwareInformation on Longhorn"
+status = "pending"
+why = "no Rust reads FirmwareInformation, ours use BootViaEFI. Setting it is only for foreign readers"
+
+[[change]]
+stream = "reactos"
+change = "99831a36ed28771149cbbc13235b3b42a169c1d7"
+date = "2026-10-01"
+subject = "[NTOS:KE] Make KeNumberProcessors volatile on Vista"
+status = "declined"
+why = "nothing to port: volatile on a C variable; our readers are Rust"
+
+[[change]]
+stream = "reactos"
+change = "dd5470a3661fdaa69ea4f36b28d2f7b74e8db442"
+date = "2026-10-01"
+subject = "[DESK] Remove RegLoadMUIStringW hack"
+status = "pending"
+why = "desk has its own RegLoadMUIStringW (desk/muireg.rs); advapi32's now does the job"
+
+[[change]]
+stream = "reactos"
+change = "e9abfe53ef9ec9f8037e4142115587a3b554a2f1"
+date = "2026-10-01"
+subject = "[ADVAPI32] Fix win32_registry build"
+status = "declined"
+why = "nothing to port: build fix for their registry tests"
+
+[[change]]
+stream = "reactos"
+change = "69641a85b2a627dd7fccfdecb47b68e1b3983c37"
+date = "2026-10-15"
+subject = "[BOOTVID][NTOS:INBV][SDK] The VidInitialize() prototype depends on the NT version (#9703)"
+status = "declined"
+why = "for running their bootvid under Windows kernels; ours only runs under our kernel"
+
+[[change]]
+stream = "reactos"
+change = "ef45d475c54a94895d999775440c06c70ab5ec52"
+date = "2026-10-22"
+subject = "[KERNEL32] Delete unused resources"
+status = "pending"
+why = "only once GetLocaleInfoW and IsValidLocale stop reading these resources (kernel32-rust string/locale.rs:26806, 27124)"
+
+[[change]]
+stream = "reactos"
+change = "631dfe435821f028edf9a14c8aedc20c5182ba24"
+date = "2026-11-03"
+subject = "[VCRUNTIME] Declare the ARM64 prefetch intrinsics"
+status = "declined"
+why = "nothing to port: MSVC declarations"
+
+[[change]]
+stream = "reactos"
+change = "26619c9ac85cb012b6f120798a3bf88ef428dff9"
+date = "2026-11-09"
+subject = "[ROSTESTS] Disable tests that fail on Win10"
+status = "ported"
+commit = "603b40621187f067c3349f474f83873acc51038a"
+
+[[change]]
+stream = "reactos"
+change = "2ef7a87bd23cb1366f113662128b86a4f9349024"
+date = "2026-11-09"
+subject = "[BOOTDATA] Use PST as default time zone"
+status = "declined"
+why = "the user chose UTC as the default zone (22 Dec)"
+
+[[change]]
+stream = "reactos"
+change = "3765bf7b6ffe35efac2ccae6d5df7ccdd37be0f2"
+date = "2026-11-09"
+subject = "[NTOS:EX][RTL][TZLIB] Adjustments for dynamic timezone"
+status = "ported"
+commit = "9c1d2fa211cfcb991bdc942f2cf5771d463ee798"
+
+[[change]]
+stream = "reactos"
+change = "4854504c039a07c68b19780491a4557b42a89a77"
+date = "2026-11-09"
+subject = "[TIMEDATA][SYSSETUP] Use dynamic time zone functions"
+status = "ported"
+commit = "9c1d2fa211cfcb991bdc942f2cf5771d463ee798"
+
+[[change]]
+stream = "reactos"
+change = "7d2e566488ccd2eff5155177a86205e7b63112a7"
+date = "2026-11-09"
+subject = "[ADVAPI32] Mute warning"
+status = "ported"
+commit = "46b99a480137d5c8c564642defbc742dc257a0b6"
+why = "also resolves the DLL against the directory, which upstream ignores"
+
+[[change]]
+stream = "reactos"
+change = "f931465ce595b06cf24fc3134450cabfffc6bfc9"
+date = "2026-11-09"
+subject = "[WINESYNC] Update"
+status = "declined"
+why = "nothing to port: winesync bookkeeping"
+
+[[change]]
+stream = "reactos"
+change = "8e11bc8c3f8b2c5b1d5aeafcc167590d1322a7df"
+date = "2026-11-14"
+subject = "[BOOTVID:VGA] VidInitialize(): Minor code improvements"
+status = "declined"
+why = "nothing to port: VGA bootvid, not ours"
+
+[[change]]
+stream = "reactos"
+change = "2f40c31e5e7cbee91ebfa69e0c4394455198c664"
+date = "2026-11-15"
+subject = "[BOOTVID] Implement and export VidBitBltEx (Windows 8+ routine) (#9837)"
+status = "pending"
+why = "VidBitBltEx is missing"
+
+[[change]]
+stream = "reactos"
+change = "2125b8972271fe2feae02b8088578dabc0400ac8"
+date = "2026-11-17"
+subject = "[PSDK] Add needed changes for building wine kernelbase"
+status = "declined"
+why = "nothing to port: headers for their Wine kernelbase"
+
+[[change]]
+stream = "reactos"
+change = "892a3a2911cd15eee4117eb93875da322ed68f07"
+date = "2026-11-17"
+subject = "[KERNELBASE] Make wine code buildable"
+status = "declined"
+why = "their Wine kernelbase; ours stays the small one (dll/win32/CMakeLists.txt)"
+
+[[change]]
+stream = "reactos"
+change = "3d4bf4c9106172aab062738c559dc60f05d3a698"
+date = "2026-11-30"
+subject = "[NETSH] Strip trailing whitespace"
+status = "declined"
+why = "nothing to port: whitespace"
+
+[[change]]
+stream = "reactos"
+change = "ffc14c5149cc32dc5c2671b26855bdba2bfbc9e6"
+date = "2026-11-30"
+subject = "[NETSH] Don't join and resplit the command line"
+status = "ported"
+commit = "62a1e1e9767d7ee2a131913c874a881f3b322547"
+
+[[change]]
+stream = "reactos"
+change = "9425bc517909906e8299c99653e2558c618a48bd"
+date = "2026-12-05"
+subject = "[SNDVOL32] Add an horizontal scrollbar in low-res situations (#9313)"
+status = "pending"
+why = "sndvol32 scroll bar, not in ours"
+
+[[change]]
+stream = "reactos"
+change = "b35e84f17f4e68ff8453cd1933840ebbd34dba32"
+date = "2026-12-06"
+subject = "[TCPIP] Test address queries without association"
+status = "ported"
+commit = "603b40621187f067c3349f474f83873acc51038a"
+
+[[change]]
+stream = "reactos"
+change = "d1a2948f9546114c919c91e8fe1c3a3b0ecc46a1"
+date = "2026-12-06"
+subject = "[TCPIP] Fix handling of disconnected address queries"
+status = "ported"
+commit = "44f0602582bf67cf3ca396229b395be31a84197c"
+why = "in netstack, which replaces tcpip"
+
+[[change]]
+stream = "reactos"
+change = "96ee7797ab44091e6b38125c09035e6617142364"
+date = "2026-12-08"
+subject = "[COMDLG32_APITEST] Add test for ADS file titles"
+status = "ported"
+commit = "603b40621187f067c3349f474f83873acc51038a"
+
+[[change]]
+stream = "reactos"
+change = "c3f115519466a0d24285a12d0a3fd5c5dc9f36a1"
+date = "2026-12-09"
+subject = "[USER32] Fix CopyImage flags for NT6 (#9731)"
+status = "pending"
+why = "Windows 11 accepts flag 0x10000 (20261226-220529-AYznhq), ours answers error 87: user32-rust cursoricon.rs:144"
+
+[[change]]
+stream = "reactos"
+change = "b77e6ea766fef758964bea6342bf99b7b99194c3"
+date = "2026-12-10"
+subject = "[ACPI_NEW] Sync the uACPI-NT driver to upstream b9c5ca908dd3ace88a97cc7fe8c226b13acb23f4"
+status = "declined"
+why = "acpi_new isn't built here and no switch to it is planned; acpi.sys stays"
+
+[[change]]
+stream = "reactos"
+change = "ec1f4c06a91f6e20be0b451fcfae4c23710ffdb2"
+date = "2026-12-10"
+subject = "[ACPI_NEW] Sync the uACPI-NT driver to upstream faff3f882fdad28e6beb8bdaf13985462c3bf239"
+status = "declined"
+why = "acpi_new isn't built here and no switch to it is planned; acpi.sys stays"
+
+[[change]]
+stream = "reactos"
+change = "e5473c12b930a71f66ee5c8891fcc3b5e63bf69d"
+date = "2026-12-11"
+subject = "[NTOS:KE/x64] Lower IRQL in KiIpiInterrupt instead of restoring it in ExitTrap (#9728)"
+status = "declined"
+why = "nothing to port: KiIpiHandlerAmd64 raises to IPI_LEVEL and lowers again before it returns to ExitTrap (ntoskrnl-rust ke/amd64/ipi.rs:327-333)"
+
+[[change]]
+stream = "reactos"
+change = "a9f9b6b3564265852255ed984eca1db303a785bb"
+date = "2026-12-12"
+subject = "[NTOS:MM] Fix a race in ExAllocatePoolWithTag (#9888)"
+status = "declined"
+why = "nothing to port: ExAllocatePoolWithTag checks a new page's blocks while it holds the pool lock (ex-rust pool/expool.rs:1502); without the lock only where no rest of the page goes on a list (1505)"
+
+[[change]]
+stream = "reactos"
+change = "710bdd139a3bcde74699f5925a54128ea65759cc"
+date = "2026-12-13"
+subject = "[NETSH] Prevent users from redefining root-context commands"
+status = "ported"
+commit = "62a1e1e9767d7ee2a131913c874a881f3b322547"
+
+[[change]]
+stream = "reactos"
+change = "0336b34609529c0a55f6494b04375d143eec10b7"
+date = "2026-12-14"
+subject = "[SETUPAPI] Implement SetupQueryInfVersionInformationA/W (#9594)"
+status = "ported"
+commit = "24080061990b033418be742123b913d2677e7fb7"
+
+[[change]]
+stream = "reactos"
+change = "68f7531d277caba2dc08f334cbf60144a0070594"
+date = "2026-12-15"
+subject = "[PCIIDEX][ATAPI] Minor improvements (#9856)"
+status = "ported"
+commit = "25a017a148cd0ea58eb29bf0f5951e51dacb0607"
+
+[[change]]
+stream = "reactos"
+change = "d23b007a88b8d71a3df8fa31cedaca52c8f278f4"
+date = "2026-12-15"
+subject = "[ACLEDIT] Change some params to BOOLEAN (#9907)"
+status = "ported"
+commit = "62a1e1e9767d7ee2a131913c874a881f3b322547"
+
+[[change]]
+stream = "reactos"
+change = "28ba7f12fd7c5cfafb09bd1a7d6a893caaa1fbed"
+date = "2026-12-17"
+subject = "[INPUT] Add Sami Extended layout display names (#9870)"
+status = "ported"
+commit = "3985ba9c2713852b6085242c7bfb2013555dd900"
+
+[[change]]
+stream = "reactos"
+change = "30b22592d2363818227a2660c7b989a4511d7346"
+date = "2026-12-17"
+subject = "[SETUPLIB] Use the Bengali layout for Bengali (Bangladesh) (#9881)"
+status = "ported"
+commit = "24080061990b033418be742123b913d2677e7fb7"
+
+[[change]]
+stream = "reactos"
+change = "4f1a8cf4e93bf423509eb45add4cd8b9caddc892"
+date = "2026-12-17"
+subject = "[NTDLL_VISTA] Add additional exports"
+status = "pending"
+why = "ntdll_vista exports; with the owed RtlIdn* and preferred-UI-language work"
+
+[[change]]
+stream = "reactos"
+change = "57f246028d7c0d0c4d31742f81d1becc991ff727"
+date = "2026-12-17"
+subject = "[CMAKE] Make spec2def() helper support .spec file path in another directory than CMAKE_CURRENT_SOURCE_DIR"
+status = "declined"
+why = "nothing to port: spec2def paths"
+
+[[change]]
+stream = "reactos"
+change = "e968f78df8a8b0bd9b06fcfa2ebb57cd67624ef6"
+date = "2026-12-17"
+subject = "[BOOTVID] Split VidDisplayStringXY() into an internal routine that can take generic text and background colors"
+status = "declined"
+why = "nothing to port: helper split, same output"
+
+[[change]]
+stream = "reactos"
+change = "d352c31cca05c4118b97ecdc21f75fcd6d7cbe21"
+date = "2026-12-18"
+subject = "[NTUSER] Flag all system threads with TIF_SYSTEMTHREAD (#9914)"
+status = "ported"
+commit = "d09a6215ec7bdc75d8b632aa315a1e0a7ef4ecac"
+
+[[change]]
+stream = "reactos"
+change = "5bb68edce565fb7314bfbd08678eb4e489e279de"
+date = "2026-12-19"
+subject = "[NETSH] Finish the alias implementation"
+status = "pending"
+why = "netsh aliases"
+
+[[change]]
+stream = "reactos"
+change = "6d4099f232381dfaba2ea78c5f0edcf4c67890bf"
+date = "2026-12-19"
+subject = "[BOOTVID] Make the BitBlt() \"Stride\" parameter a signed LONG"
+status = "pending"
+why = "VidBitBlt's row step has to stay signed when it is added to a pointer (bootvid-rust common.rs)"
+
+[[change]]
+stream = "reactos"
+change = "481d9682a933d0905cc142718698fa9c205147d2"
+date = "2026-12-20"
+subject = "[DISKPART] The 'list partition' command shows recovery partitions as type 'Recovery'"
+status = "pending"
+why = "diskpart list.rs and the .rc files"
+
+[[change]]
+stream = "reactos"
+change = "87ac37f1d365e76b5390e58e51bca1a04e1b6014"
+date = "2026-12-20"
+subject = "[DISKPART] Fix a typo"
+status = "pending"
+why = "diskpart select.rs"
+
+[[change]]
+stream = "reactos"
+change = "93a28d66819a831710fb994f712daf6d5af51094"
+date = "2026-12-20"
+subject = "[DISKPART] Print a space instead of an UNICODE_NULL for volumes without a drive letter"
+status = "pending"
+why = "diskpart list.rs"
+
+[[change]]
+stream = "reactos"
+change = "9942cdf63468c61d01be13156318ac1c2b610f9a"
+date = "2026-12-20"
+subject = "[DISKPART] Improve the volume sort order in the 'list volume' command"
+status = "pending"
+why = "diskpart partlist.rs"
+
+[[change]]
+stream = "reactos"
+change = "8e6e18b41e47cfb33f61b7fe6e1d5349f4bac902"
+date = "2026-12-21"
+subject = "It's the end of the year and also winter time, don't you think? ;)"
+status = "pending"
+why = "the Christmas boot logo: the user decides"
+
+[[change]]
+stream = "reactos"
+change = "da7255d99da61c863e316e086c06060a64132492"
+date = "2026-12-21"
+subject = "[BOOTVID] Beef up the BitBlt() SAL2 annotations and add Doxygen description"
+status = "declined"
+why = "nothing to port: annotations for 6d4099f232"
+
+[[change]]
+stream = "reactos"
+change = "42c561b99ed4276b63731967edad9d0d40e900c8"
+date = "2026-12-22"
+subject = "[RTL] implement RtlGetUnloadEventTraceEx"
+status = "pending"
+why = "the function is there (trace.rs); 64 entries and the SIZE_T field are not"
+
+[[change]]
+stream = "reactos"
+change = "e426400287f384544e893f0bf1fbf7da32fce4af"
+date = "2026-12-22"
+subject = "[NTOS:IO] Implement NtCancelIoFileEx"
+status = "ported"
+commit = "a47272388da1c63d4109d1eb7ee1b524990f7b07"
+why = "our own code, from before upstream's"
+
+[[change]]
+stream = "reactos"
+change = "ed200e4de4c8f31a8f47b5fd91922f4a0033dff4"
+date = "2026-12-22"
+subject = "[KDCOM][KDGDB][KDROSDBG][KDVM][SDK] Make the KD DLLs compatible with Windows 10 (#9917)"
+status = "declined"
+why = "for running their KD DLLs under Windows 8 to 10 kernels"
+
+[[change]]
+stream = "reactos"
+change = "273ecaea66b87265a10380def4a2f01463af518f"
+date = "2026-12-23"
+subject = "[SHELL32] Add SHGetPathFromIDListEx (#9920)"
+status = "pending"
+why = "SHGetPathFromIDListEx is missing"
+
+[[change]]
+stream = "reactos"
+change = "4c2bbdeca00266d1b79c41e123c550267616330e"
+date = "2026-12-23"
+subject = "[NTOS:WMI] Point the captured GUID object attributes at the captured name (#9926)"
+status = "ported"
+commit = "2999380cd70a85926943d29464b7095d291e043f"
+why = "the capture has pointed at the captured name since the translation"
+
+[[change]]
+stream = "reactos"
+change = "7ccaa2cc2febd95e0cde16cdc965bcaa7912c374"
+date = "2026-12-23"
+subject = "[NTOS] Implement NtQueryLicenseValue"
+status = "pending"
+why = "NtQueryLicenseValue is missing"
+
+[[change]]
+stream = "reactos"
+change = "8fd84178e21b6bb67db0b9d156f6036d1a06ff93"
+date = "2026-12-23"
+subject = "[AFD] Fix MDL double free in AfdGetSockName (#9913)"
+status = "pending"
+why = "AfdGetSockName: who owns the MDL when the address query fails"
+
+[[change]]
+stream = "reactos"
+change = "aef513f924a967f676dff4e312201b134fb89197"
+date = "2026-12-23"
+subject = "[RTL] Fix ntdll:RtlLocale crash on vista exports"
+status = "declined"
+why = "nothing to port: ours already answers C00000F0 for a NULL lcid before it looks at the name, as Windows 11 does"
+
+[[change]]
+stream = "reactos"
+change = "bc2d63d585bc63f34396a2c7648fe716c249202c"
+date = "2026-12-23"
+subject = "[NTOS:WMI] Reject GUID object attributes without a name or with caller security (#9927)"
+status = "pending"
+why = "wmi-rust wmidrv.rs"
+
+[[change]]
+stream = "reactos"
+change = "ff5d06b588fe3433d2f60c75b6f6fc20fe9b600c"
+date = "2026-12-23"
+subject = "[KERNELBASE] Fix testbot build"
+status = "declined"
+why = "as 892a3a2911"
+
+[[change]]
+stream = "reactos"
+change = "1a3f374a7afc72d3ccccf9e5ee242532a747b69e"
+date = "2026-12-24"
+subject = "[WMILIB] Implement the driver library for WMI support (#9930)"
+status = "pending"
+why = "wmilib-rust is a stub: WmiCompleteRequest and WmiFireEvent report success and do nothing"
+
+[[change]]
+stream = "reactos"
+change = "35807b95fa1e4ab3f048d778fd36b89735361937"
+date = "2026-12-24"
+subject = "[MSAFD] Map STATUS_ADDRESS_NOT_ASSOCIATED to WSAEINVAL (#9931)"
+status = "pending"
+why = "msafd-rust dllmain.rs"
+
+[[change]]
+stream = "reactos"
+change = "ae91d9b5eea4bbae3a6669e6b9ba521143878338"
+date = "2026-12-24"
+subject = "[NTOS:WMI] More cleanup due to me touching this code for the first time in a decade (#9928)"
+status = "pending"
+why = "our fast path answers the two trace IOCTLs with a success that did nothing: remove it as upstream did"
+
+[[change]]
+stream = "reactos"
+change = "b690ee487659347890ad04b89ce55c7149f20ccd"
+date = "2026-12-24"
+subject = "[FREELDR:UEFI] Read the command line from LoadOptions (#9921)"
+status = "pending"
+why = "freeldr never reads LoadOptions"
+
+[[change]]
+stream = "reactos"
+change = "cb948330c37110ac42fa05249face6eb2017c9df"
+date = "2026-12-24"
+subject = "[NTOS:CM/EX] Implement ExVerifySuite() and set a sensible suite mask value (#9934)"
+status = "pending"
+why = "ex-rust init.rs sets the mask to 0xFFFFFFFF; ExVerifySuite knows only Personal"
+
+[[change]]
+stream = "reactos"
+change = "596a60366393031fd84e86767507414d1f84411a"
+date = "2026-12-25"
+subject = "[DISKPART] The 'clean' command must remove all partitions before wiping the sectors"
+status = "pending"
+why = "diskpart clean.rs; by itself, scratch disk images only"
+
+[[change]]
+stream = "reactos"
+change = "85f1de1b55eb60a1b975c6b0dff87fc3262d2d10"
+date = "2026-12-25"
+subject = "[DISKPART] Fix GPT partition end sector calculation."
+status = "pending"
+why = "diskpart convert.rs, partlist.rs; by itself, scratch disk images only"
+
+[[change]]
+stream = "reactos"
+change = "9d8020a9058888e24418ed09a2c2f185401fa385"
+date = "2026-12-25"
+subject = "[SDK:XDK] Add missing SUITE_TYPE, VER_SUITE_*, and few PRODUCT_* values (#9934)"
+status = "pending"
+why = "header, with cb948330c3"
+
+[[change]]
+stream = "reactos"
+change = "a8be530bc13e1cf5a29288b1cfaa8c88498aab86"
+date = "2026-12-25"
+subject = "[NTOS:KE] Some fuzz stability improvements in Ke (#9940)"
+status = "pending"
+why = "KeSetSystemTime, KiTimerListExpire, KeInsertByKeyDeviceQueue"
+
+[[change]]
+stream = "reactos"
+change = "0f093b2003fd91d56ceeeabc85c70d37e186c5a6"
+date = "2026-12-26"
+subject = "[NTOS:KE] Fix process quantum updates (#9891)"
+status = "pending"
+why = "KeSetPriorityAndQuantumProcess at an unchanged priority"
+
+[[change]]
+stream = "reactos"
+change = "15c6806009011c3ab9230d4c35d3ff8e9ff0dcee"
+date = "2026-12-26"
+subject = "[DDK] mountmgr.h: Improve structure alignment and add annotations to variable-length arrays (#8566)"
+status = "declined"
+why = "nothing to port: names the padding, same layout; annotations"
+
+[[change]]
+stream = "reactos"
+change = "45b3519096c89461c195db0f1e793d8594871013"
+date = "2026-12-26"
+subject = "[BOCHSMP] Serialize access to registers with a spin lock"
+status = "declined"
+why = "bochsmp isn't in our tree. Checked: sysfb has one mode, so no mode index, and checks its buffer sizes"
+
+[[change]]
+stream = "reactos"
+change = "48c338d233924442e7ab717173642687b281bf31"
+date = "2026-12-26"
+subject = "[BOCHSMP] Report mode set failures and fix the mode bound check (#9821)"
+status = "declined"
+why = "bochsmp isn't in our tree. Checked: sysfb has one mode, so no mode index, and checks its buffer sizes"
+
+[[change]]
+stream = "reactos"
+change = "733c7c79664c677bd5956515397d2b3d9f6f17c2"
+date = "2026-12-26"
+subject = "[AFD] Fix getsockname after bind (#9935)"
+status = "pending"
+why = "getsockname after bind"
+
+[[change]]
+stream = "reactos"
+change = "798a9b05f00edd833c69f3aa6ead7b41081efd9a"
+date = "2026-12-26"
+subject = "[DISKPART] in the 'list volume' command, sort CDROM drives and removable drives by drive letter"
+status = "pending"
+why = "diskpart partlist.rs"
+
+[[change]]
+stream = "reactos"
+change = "857bafb2c6c2e353e28ad2de3de830d182bb2640"
+date = "2026-12-26"
+subject = "[NTOS:EX] Fix ABA in handle table entry reuse (#9749)"
+status = "pending"
+why = "ExpFreeHandleTableEntry: an entry goes on FirstFree only when nobody holds its lock"
+
+[[change]]
+stream = "reactos"
+change = "8d56a2b5e41aae1e987b07a705cf772837836a25"
+date = "2026-12-26"
+subject = "[SDK:NDK/XDK] Add missing RTL_QUERY_REGISTRY_TYPECHECK* defines (#8102)"
+status = "pending"
+why = "the constants for 830034cec8"
+
+[[change]]
+stream = "reactos"
+change = "8d669130146e2263f02d574ad1ecb495134c7f81"
+date = "2026-12-26"
+subject = "[BOCHSMP] Don't try to map more memory than available"
+status = "declined"
+why = "bochsmp isn't in our tree. Checked: sysfb has one mode, so no mode index, and checks its buffer sizes"
+
+[[change]]
+stream = "reactos"
+change = "93aff2357a1c9ae4e72d60433e75722386b8086f"
+date = "2026-12-26"
+subject = "[BOCHSMP] Fix invalid size check in BochsGetVideoChildDescriptor"
+status = "declined"
+why = "bochsmp isn't in our tree. Checked: sysfb has one mode, so no mode index, and checks its buffer sizes"
+
+[[change]]
+stream = "reactos"
+change = "993e296e02736d36a315d97f4f3accd6bd00775b"
+date = "2026-12-26"
+subject = "[KMTESTS:OB] Check Object2 after the second ObReferenceObjectByHandle call (#9936)"
+status = "pending"
+why = "one line in ObReference.c"
+
+[[change]]
+stream = "reactos"
+change = "b5197376737734f881a90e7ae75d729a90043fbc"
+date = "2026-12-26"
+subject = "[DISKPART] Fix display of disk, partition and volume sizes and offsets"
+status = "pending"
+why = "diskpart list.rs"
+
+[[change]]
+stream = "reactos"
+change = "c5611d1082c79152b50c086f1f8b0c0545725ac5"
+date = "2026-12-26"
+subject = "[NTUSER][SDK] Support NLS key translation and IME hot-keys (#9890)"
+status = "pending"
+why = "NLS keys and IME hot keys in win32k; after the input series"
+
+[[change]]
+stream = "reactos"
+change = "de25f2577ddcf321d78ba16094dc2fa22572485e"
+date = "2026-12-26"
+subject = "[DISKPART] Fix a little typo"
+status = "pending"
+why = "detail.rs:226 passes a narrow empty string, the format wants a wide one"
+
+[[change]]
+stream = "reactos"
+change = "e0140f7891df2eaa5d8be408748d7c749699e29f"
+date = "2026-12-26"
+subject = "[BOCHSMP] Use VideoPortRead*BufferUchar functions to read EDID"
+status = "declined"
+why = "bochsmp isn't in our tree. Checked: sysfb has one mode, so no mode index, and checks its buffer sizes"
+
+[[change]]
+stream = "reactos"
+change = "bf0fd180e3f473cb8e9c40f01ae838c705fc7e00"
+date = "2026-12-27"
+subject = "[VBEMP] Fix mode bounds checks and report IOCTL failures (#9945)"
+status = "declined"
+why = "vbemp isn't in our tree. Checked: sysfb has one mode, so no mode index, and checks its buffer sizes"

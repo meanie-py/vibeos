@@ -22,7 +22,7 @@ def run(root, *args):
 @pytest.mark.parametrize("oracle", ORACLES.values(), ids=ORACLES.keys())
 def test_commands_match_frozen_python_recipes(oracle):
     args = [oracle["family"] + "-res", "--arch", oracle["arch"], "--jobs-json"]
-    if oracle["family"] == "ntdll":
+    if oracle["family"] != "win32k":
         args += ["--module", oracle["module"]]
     result = run(REPO, *args)
     assert result.returncode == 0, result.stderr
@@ -102,12 +102,24 @@ def test_failed_or_empty_generation_never_replaces_output(project, body):
 
 
 def test_kernel_message_sidecars_are_staged(project):
-    result = run(project, "ntoskrnl-res", "--arch", "amd64", "--stdout")
+    result = run(project, "ntoskrnl-res", "--arch", "amd64", "--module", "ntoskrnl", "--stdout")
     assert result.returncode == 0, result.stderr
     assert result.stdout == b"\0RESOURCE\0"
     (project / "build-amd64/sdk/include/reactos/mc/bugcodes.rc").unlink()
-    result = run(project, "ntoskrnl-res", "--arch", "amd64", "--stdout")
+    result = run(project, "ntoskrnl-res", "--arch", "amd64", "--module", "ntoskrnl", "--stdout")
     assert result.returncode == 2 and b"bugcodes.rc" in result.stderr
+
+
+def test_both_kernels_get_their_resources(project):
+    result = run(project, "ntoskrnl-res", "--arch", "amd64", "--jobs-json")
+    assert result.returncode == 0, result.stderr
+    jobs = {output: argv for _, output, argv, _ in json.loads(result.stdout)["jobs"]}
+    up, mp = (
+        jobs.pop(f"sdk/lib/rust/{kernel}-cargo/data/ntoskrnl-amd64.rc.res")
+        for kernel in ("ntoskrnl", "ntkrnlmp")
+    )
+    assert not jobs
+    assert "-DCONFIG_SMP" in mp and "-DCONFIG_SMP" not in up
 
 
 def test_later_arch_failure_leaves_all_destinations_untouched(project):
@@ -133,7 +145,7 @@ def test_foreign_message_sidecar_is_rejected(project, tmp_path):
     sidecar = project / "build-amd64/sdk/include/reactos/mc/bugcodes.bin"
     sidecar.unlink()
     sidecar.symlink_to(put(tmp_path, "other-lane/bugcodes.bin", "foreign"))
-    result = run(project, "ntoskrnl-res", "--arch", "amd64", "--stdout")
+    result = run(project, "ntoskrnl-res", "--arch", "amd64", "--module", "ntoskrnl", "--stdout")
     assert result.returncode == 2 and b"message sidecar resolves outside" in result.stderr
 
 
@@ -145,6 +157,7 @@ def test_foreign_message_sidecar_is_rejected(project, tmp_path):
         ["ntdll-res", "--arch", "invalid"],
         ["win32k-res", "--arch", "amd64", "--module", "ntdll"],
         ["ntdll-res", "--arch", "i386", "--module", "invalid"],
+        ["ntoskrnl-res", "--arch", "amd64", "--module", "win32k"],
     ],
 )
 def test_invalid_resource_selection_fails(project, args):

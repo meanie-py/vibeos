@@ -1,3 +1,4 @@
+use crate::holiday::{self, Date};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::macros::*;
@@ -9,37 +10,13 @@ use ntkrnl_sys::ps::*;
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 use ntkrnl_sys::ddk::{
-    _TIME_FIELDS,
-    ExSystemTimeToLocalTime,
-    ExVerifySuite as _ExVerifySuite,
-    HANDLE,
-    HalQueryRealTimeClock,
-    InbvAcquireLock,
-    InbvBitBlt,
-    InbvBufferToScreenBlt,
-    InbvDisplayString,
-    InbvEnableDisplayString,
-    InbvGetDisplayState,
-    InbvGetResourceAddress,
-    InbvInstallDisplayStringFilter,
-    InbvReleaseLock,
-    InbvScreenToBufferBlt,
-    InbvSetProgressBarCoordinates,
-    InbvSetProgressBarSubset,
-    InbvSetScrollRegion,
-    InbvSetTextColor,
-    InbvSolidColorFill,
-    KeDelayExecutionThread,
-    LARGE_INTEGER,
-    MmChangeKernelResourceSectionProtection,
-    ObCloseHandle,
-    PCH,
-    PCSTR,
-    PLOADER_PARAMETER_BLOCK,
-    PsCreateSystemThread,
-    PsTerminateSystemThread,
-    RtlTimeFieldsToTime,
-    RtlTimeToTimeFields,
+    ExVerifySuite as _ExVerifySuite, HalQueryRealTimeClock, InbvAcquireLock, InbvBitBlt,
+    InbvBufferToScreenBlt, InbvDisplayString, InbvEnableDisplayString, InbvGetDisplayState,
+    InbvGetResourceAddress, InbvInstallDisplayStringFilter, InbvReleaseLock, InbvScreenToBufferBlt,
+    InbvSetProgressBarCoordinates, InbvSetProgressBarSubset, InbvSetScrollRegion, InbvSetTextColor,
+    InbvSolidColorFill, KeDelayExecutionThread, MmChangeKernelResourceSectionProtection,
+    ObCloseHandle, PsCreateSystemThread, PsTerminateSystemThread, _TIME_FIELDS, HANDLE,
+    LARGE_INTEGER, PCH, PCSTR, PLOADER_PARAMETER_BLOCK,
 };
 
 const MM_READONLY: ULONG_PTR = 1;
@@ -50,10 +27,10 @@ extern "C" {
     static mut SharedUserData: *mut u8;
     static mut ExpInTextModeSetup: BOOLEAN;
 }
-// KeBootTime: ke global read across the crate boundary as a link symbol
-// (#[no_mangle] in ntoskrnl-rust ke/clock.rs). crate-split Phase 1b.
+// Kernel globals read across the crate boundary as link symbols.
 extern "C" {
-    static mut KeBootTime: LARGE_INTEGER;
+    static mut PsDefaultSystemLocaleId: u32;
+    static mut CmBootHoliday: ULONG;
 }
 
 const INBV_DISPLAY_STATE_OWNED: u32 =
@@ -73,7 +50,6 @@ const IDB_SERVER_HEADER: ULONG = 14;
 const IDB_SERVER_FOOTER: ULONG = 15;
 const IDB_STORAGE_SERVER: ULONG = 16;
 const IDB_CLUSTER_SERVER: ULONG = 17;
-const IDB_LOGO_XMAS: ULONG = 19;
 const IDB_ROTATING_LINE: ULONG = 20;
 const IDB_PROGRESS_BAR: ULONG = 21;
 const IDB_COPYRIGHT: ULONG = 22;
@@ -464,24 +440,19 @@ pub unsafe extern "system" fn DisplayFilter_impl(string: *mut PCSTR) {
     }
 }
 
-#[no_mangle]
-#[cfg(feature = "reactos_fancy_boot")]
-pub unsafe extern "system" fn IsXmasTime() -> BOOLEAN {
-    let mut system_time: LARGE_INTEGER;
+/// The holiday logo for today, or null for the normal one. The boot time isn't set yet, so the
+/// date comes from the hardware clock.
+unsafe fn holiday_logo() -> PVOID {
     let mut time: _TIME_FIELDS = core::mem::zeroed();
-
-    system_time = KeBootTime;
-    if system_time.QuadPart == 0 && HalQueryRealTimeClock(&mut time) != 0 {
-        RtlTimeFieldsToTime(&mut time, &mut system_time);
-    }
-
-    ExSystemTimeToLocalTime(&mut system_time, &mut system_time);
-    RtlTimeToTimeFields(&mut system_time, &mut time);
-    
-    if time.Month == 12 && time.Day >= 20 && time.Day <= 31 {
-        1u8
+    let date = if HalQueryRealTimeClock(&mut time) != 0 {
+        let part = |value: i16| u16::try_from(value).unwrap_or(0);
+        Date::new(part(time.Year), part(time.Month), part(time.Day))
     } else {
-        0u8
+        None
+    };
+    match holiday::today(date, PsDefaultSystemLocaleId as u16, CmBootHoliday) {
+        Some(holiday) => InbvGetResourceAddress(holiday.logo) as PVOID,
+        None => core::ptr::null_mut(),
     }
 }
 
@@ -566,7 +537,10 @@ pub unsafe extern "system" fn DisplayBootBitmap(text_mode: BOOLEAN) {
 
         MmChangeKernelResourceSectionProtection(MM_READWRITE as _);
 
-        boot_logo = InbvGetResourceAddress(IDB_LOGO_DEFAULT) as PVOID;
+        boot_logo = holiday_logo();
+        if boot_logo.is_null() {
+            boot_logo = InbvGetResourceAddress(IDB_LOGO_DEFAULT) as PVOID;
+        }
 
         bar = InbvGetResourceAddress(IDB_BAR_WKSTA) as PVOID;
 

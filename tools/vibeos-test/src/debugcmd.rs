@@ -128,7 +128,7 @@ fn joined(set: &BTreeSet<String>) -> String {
 pub fn check_plan(a: &CheckArgs) -> Value {
     let arch = a.arch.filter(|s| !s.is_empty());
     if let Some(scope) = a.scope {
-        let known_scope = ["source", "source-early", "source-deferred", "arch"].contains(&scope);
+        let known_scope = ["source", "source-early", "source-deferred", "arch", "store-owners"].contains(&scope);
         if !known_scope || a.update_baseline.is_some() || a.only.is_some() {
             return refuse(&[
                 "invalid --scope or combination with --only/--update-baseline".into(),

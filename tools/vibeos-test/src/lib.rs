@@ -45,6 +45,7 @@ pub mod stress;
 pub mod thread_dump;
 pub mod verdict;
 pub mod vm;
+pub mod vm_memory;
 pub mod wine_failures;
 pub mod winref;
 
