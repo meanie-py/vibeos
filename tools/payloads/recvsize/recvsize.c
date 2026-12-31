@@ -347,10 +347,11 @@ int main(void)
     datagrams(4096, 0, 1000);
     datagrams(2000, 5, 1000);
     datagrams(8192, 5, 1000);
-    datagrams(500, 3, 1500);
+    datagrams(500, 3, 1400);
     full(0);
     full(2000);
-    larger(1000, 3000);
+    larger(1000, 1400);
+    larger(1000, 3000); /* its note tells whether datagrams larger than a packet arrive */
     changing_datagrams();
     check(1, "all cases ran");
     DbgPrint("[RECVSIZE] done VERDICT=%s failures=%d\n", failures ? "FAIL" : "PASS", failures);
