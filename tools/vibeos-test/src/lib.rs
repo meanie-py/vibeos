@@ -40,6 +40,7 @@ pub mod smoke_run;
 pub mod stopped;
 pub mod run_images;
 pub mod store_gc;
+pub mod store_sweep;
 pub mod stress;
 pub mod thread_dump;
 pub mod verdict;

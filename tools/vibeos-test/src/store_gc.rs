@@ -1,9 +1,9 @@
-//! When a build may run the artifact store's daily collection (`Store::gc`).
+//! When a build may run the artifact store's daily collection (`store_sweep`).
 //!
-//! It holds the store's lock, which every lane's build takes, until it is done: 2 minutes for
-//! 17,594 actions, and 5 minutes and 24.4 GiB in the middle of 516's gate (2026-12-23), when it
-//! still kept every whole manifest in memory. So it starts only with no gate running and memory to spare. A
-//! build that puts it off leaves the stamp alone, and the next build tries again.
+//! It reads the whole store, which takes minutes of disk, and `Store::gc` before it also held the
+//! lock that every lane's build takes until it was done: 5 minutes in the middle of 516's gate
+//! (2026-12-23). So it starts only with no gate or install running and memory to spare. A build
+//! that puts it off leaves the stamp alone, and the next build tries again.
 //!
 //! It was put off for a gate only until it was twice overdue: 536's first gate then collected in
 //! one of its own builds, and the other two stood still for 192 s (20261227-022402). Now the gate
@@ -18,6 +18,7 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
+use crate::store_sweep::Options;
 use vibeos_build::{artifact_runtime as rt, artifact_store::Store, Error, Result};
 
 const GIB: u64 = 1 << 30;
@@ -111,6 +112,9 @@ fn blocked(store: &Path, f: &Facts<'_>) -> Option<String> {
     if let Some(gate) = running_gate(f.runs).filter(|_| f.free >= GATE_DISK) {
         return Some(format!("a gate or a landing is running ({gate})"));
     }
+    if let Some(install) = running(f.runs, &["install-smoke"]).filter(|_| f.free >= GATE_DISK) {
+        return Some(format!("an install is running ({install})"));
+    }
     let (have, needs) = ((f.available)(), needs(store));
     let gib = |n: u64| n as f64 / GIB as f64;
     (have < needs).then(|| format!("{:.1} GiB of memory available, it needs {:.1} for the store's size", gib(have), gib(needs)))
@@ -174,7 +178,7 @@ fn run(
     let gate = running_gate(f.runs).map_or(String::new(), |g| {
         format!("WARNING: during a gate or a landing ({g}), with only {} GiB free on disk: ", f.free / GIB)
     });
-    say(format!("[store-gc] {gate}started: every build waits for the store until it ends"));
+    say(format!("[store-gc] {gate}started; other builds go on meanwhile"));
     let got = collect();
     let peak = fs::read_to_string("/proc/self/status").ok()
         .and_then(|t| t.lines().find_map(|l| l.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB")?.trim().parse::<u64>().ok()))
@@ -276,7 +280,28 @@ pub fn after_build(store: &Path) -> Result<Option<Value>> {
         available: &available,
         free: vibeos_build::diskspace::free_bytes(store).unwrap_or(u64::MAX),
     };
-    run(store, &facts, &mut || rt::scheduled_gc(store, None, true), &mut |line| println!("{line}"))
+    run(store, &facts, &mut || collect(store), &mut |line| println!("{line}"))
+}
+
+/// One collection under the claim that lanes with older tools honour too, and its stamp.
+fn collect(root: &Path) -> Result<Option<Value>> {
+    let fail = |e: vibeos_build::artifact_store::StoreError| Error::new(e.to_string());
+    let claim = fs::OpenOptions::new().write(true).create(true).truncate(true).open(root.join("gc-claim.lock"))?;
+    // SAFETY: a lock call on a descriptor we own; closing it lets the lock go.
+    if unsafe { libc::flock(claim.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        return Ok(None);
+    }
+    let store = Store::new(root).map_err(fail)?;
+    let mut report = crate::store_sweep::collect(&store, Options {
+        grace: 3600.0,
+        alive: &|reference| rt::lane_ref_alive(reference, None),
+        hold: crate::store_sweep::HOLD,
+        pause: crate::store_sweep::PAUSE,
+        step: &mut |_| {},
+    })?;
+    report["at"] = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64().into();
+    fs::write(root.join("last-gc"), serde_json::to_vec(&report)?)?;
+    Ok(Some(report))
 }
 
 #[cfg(test)]
