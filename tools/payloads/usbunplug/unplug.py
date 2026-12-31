@@ -69,9 +69,8 @@ def main():
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     server.bind(("127.0.0.1", PORT))
     server.listen(1)
-    server.settimeout(1200)
     print("listening", flush=True)
-    connection, _ = server.accept()
+    connection, _ = server.accept()  # however long: the VM may have to wait for its place
     started = time.time()
     connection.settimeout(30)
     qmp = connection.makefile("rw")
