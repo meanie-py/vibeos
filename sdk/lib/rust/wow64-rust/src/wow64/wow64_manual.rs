@@ -2129,6 +2129,10 @@ unsafe extern "C" fn Wow64pPublishRemotePeb32(Process: HANDLE) {
     {
         return;
     }
+    if Peb32.is_null() {
+        /* A 64-bit child has no PEB32. */
+        Peb32 = super::native_child::stand_in_peb(Process);
+    }
     *(Teb
         .offset(WowTebOffset as isize)
         .offset(WOW64_TEB32_ARBUSERPTR as isize) as *mut ULONG) = Peb32 as ULONG_PTR as ULONG;
@@ -7275,7 +7279,7 @@ pub(super) unsafe extern "C" fn Wow64pIoctlFree(P: PVOID) {
 }
 
 /// A Wow64pIoctlAlloc block, freed when dropped.
-struct HeapBlock(PVOID);
+pub(super) struct HeapBlock(pub(super) PVOID);
 impl Drop for HeapBlock {
     fn drop(&mut self) {
         unsafe { Wow64pIoctlFree(self.0) }
@@ -10355,14 +10359,28 @@ unsafe extern "C" fn Wow64pCreateForeignThread(
         ::core::mem::size_of::<ULONG_PTR>() as ULONG,
         ::core::ptr::null_mut::<ULONG>(),
     );
-    if St < 0 || TargetPeb32 == 0 {
-        DbgPrint(
-            b"[WOW64] NtCreateThread: REFUSED - cross-process into a non-WoW64 target (ProcessHandle=%p st=%08lx) (task #64).\n\0"
-                as *const u8 as PCSTR,
-            Process,
-            St,
-        );
-        return 0xC0000002 as u32 as NTSTATUS; /* STATUS_NOT_IMPLEMENTED */
+    if St < 0 {
+        return St;
+    }
+    let mut Native = None;
+    if TargetPeb32 == 0 {
+        /* The guest passes the PEB it was given in EBX, as for every first thread. */
+        if Ctx32.is_null() {
+            return 0xC000000D as u32 as NTSTATUS; /* STATUS_INVALID_PARAMETER */
+        }
+        TargetPeb32 = *(Ctx32.offset(WOW64_CTX32_EBX as isize) as *mut ULONG) as ULONG_PTR;
+        match super::native_child::not_started(Process) {
+            Ok(Entry) => Native = Some(Entry),
+            Err(Status) => {
+                DbgPrint(
+                    b"[WOW64] NtCreateThread: no thread in a running 64-bit process (%p, %08lx)\n\0"
+                        as *const u8 as PCSTR,
+                    Process,
+                    Status,
+                );
+                return Status;
+            }
+        }
     }
 
     St = NtQueryInformationProcess(
@@ -10428,6 +10446,12 @@ unsafe extern "C" fn Wow64pCreateForeignThread(
      * process parameters. Widen the block the guest wrote into PEB32 and point
      * PEB64 at it, BEFORE the thread exists. */
     St = Wow64pPublishPeb64Params(Process, TargetPeb32, Pbi.PebBaseAddress);
+    if St >= 0 && Native.is_some() {
+        St = match super::native_child::restore_environment(Process, Pbi.PebBaseAddress as u64) {
+            Ok(()) => 0,
+            Err(Status) => Status,
+        };
+    }
     if St < 0 {
         DbgPrint(
             b"[WOW64] NtCreateThread: PEB64 params not published %08lx -- refusing rather than starting a child that cannot load\n\0"
@@ -10446,7 +10470,7 @@ unsafe extern "C" fn Wow64pCreateForeignThread(
         )
     };
 
-    /* StartAddress is never reached; RtlExitUserThread is named so that if
+    /* In a WoW64 child StartAddress is never reached; RtlExitUserThread is named so that if
      * that assumption is ever wrong the thread exits instead of running
      * whatever is at the address. */
     St = RtlCreateUserThread(
@@ -10456,8 +10480,11 @@ unsafe extern "C" fn Wow64pCreateForeignThread(
         0 as ULONG,
         StackReserve,
         0 as SIZE_T,
-        core::mem::transmute::<*mut c_void, _>((RtlExitUserThread as usize) as PVOID),
-        core::ptr::null_mut(),
+        core::mem::transmute::<*mut c_void, _>(match Native {
+            Some(_) => super::native_child::thread_start(),
+            None => (RtlExitUserThread as usize) as PVOID,
+        }),
+        Native.unwrap_or(core::ptr::null_mut()),
         core::ptr::addr_of_mut!(Thread),
         (core::ptr::addr_of_mut!(Cid) as PVOID).cast(),
     ) as NTSTATUS;

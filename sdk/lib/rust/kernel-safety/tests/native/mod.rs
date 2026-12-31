@@ -312,6 +312,8 @@ pub(crate) mod port_capture;
 #[path = "../../../ntdll-rust/src/ldr/resources.rs"]
 pub(crate) mod loader_resources;
 
+#[path = "../../../wow64-rust/src/wow64/entry_return.rs"]
+pub(crate) mod entry_return;
 #[path = "../../../wow64-rust/src/wow64/environment32.rs"]
 pub(crate) mod environment32;
 #[path = "../../../wow64-rust/src/wow64/fs_redirect.rs"]

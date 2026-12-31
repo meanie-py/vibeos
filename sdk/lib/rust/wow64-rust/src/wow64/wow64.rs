@@ -275,18 +275,6 @@ pub const UPP64_SHOWWINDOWFLAGS_OFF: usize = 0xA8;
 
 pub const WOW64_MAX_ENVIRONMENT_BYTES: usize = 0x20000;
 
-pub const WOW64B_SVC_ECHO: u32 = 0xF00Du32;
-
-pub const WOW64B_SVC_VERDICT: u32 = 0xD00Eu32;
-
-pub const WOW64B_ECHO_MAGIC: u32 = 0x5CA11EDu32;
-
-pub const WOW64C_SVC_EXIT: u32 = 0xE0D1u32;
-
-pub const WOW64C_HELLO32_SENTINEL: u32 = 0x51DEu32;
-
-pub const WOW64C_STATUS_INVALID_HANDLE: u32 = 0xC0000008u32;
-
 pub const WOW64_HEAP_ZERO_MEMORY: u32 = 0x00000008;
 
 #[repr(C)]
@@ -1852,63 +1840,8 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
 
 #[no_mangle]
 pub unsafe extern "system" fn Wow64SystemServiceEx(ServiceNumber: ULONG, Arguments: PULONG) -> ULONG {
-    match ServiceNumber {
-        WOW64B_SVC_ECHO => {
-            DbgPrint(
-                b"[FEX-WOW64B] ECHO service: args %p = %08lx %08lx %08lx\n\0" as *const u8 as PCSTR,
-                Arguments,
-                *Arguments.offset(0 as isize),
-                *Arguments.offset(1 as isize),
-                *Arguments.offset(2 as isize),
-            );
-            return WOW64B_ECHO_MAGIC;
-        }
-        WOW64B_SVC_VERDICT => {
-            if *Arguments.offset(0 as isize) == WOW64B_ECHO_MAGIC {
-                DbgPrint(
-                    b"[FEX-WOW64B] guest syscall round-trip PASS (echo magic returned by guest)\n\0" as *const u8 as PCSTR,
-                );
-                NtTerminateProcess(WOW64_CURRENT_PROCESS, 0x600D);
-            }
-            DbgPrint(
-                b"[FEX-WOW64B] guest syscall round-trip FAIL (guest passed %08lx, want %08x)\n\0" as *const u8 as PCSTR,
-                *Arguments.offset(0 as isize),
-                WOW64B_ECHO_MAGIC,
-            );
-            NtTerminateProcess(WOW64_CURRENT_PROCESS, 0xBAD);
-            return 0; /* unreachable */
-        }
-        WOW64C_SVC_EXIT => {
-            DbgPrint(
-                b"[FEX-WOW64C] guest entry returned %08lx (want %08x), NtClose(NULL) via ntdll32 stub => %08lx (want %08x)\n\0" as *const u8 as PCSTR,
-                *Arguments.offset(1 as isize),
-                WOW64C_HELLO32_SENTINEL,
-                *Arguments.offset(0 as isize),
-                WOW64C_STATUS_INVALID_HANDLE,
-            );
-            if *Arguments.offset(1 as isize) == WOW64C_HELLO32_SENTINEL
-                && *Arguments.offset(0 as isize) == WOW64C_STATUS_INVALID_HANDLE
-            {
-                DbgPrint(
-                    b"[FEX-WOW64C] M2 PASS: real i386 image code executed under FEX in a WoW64 process\n\0" as *const u8 as PCSTR,
-                );
-                DbgPrint(
-                    b"[FEX-WOW64C] M3a PASS: real ntdll32 syscall stub round-tripped Wow64Transition -> BOP -> thunk table\n\0" as *const u8 as PCSTR,
-                );
-                DbgPrint(
-                    b"[FEX-WOW64C] M3b PASS: guest ntdll32 LdrInitializeThunk ran the 32-bit loader, then handed off to the image entry\n\0" as *const u8 as PCSTR,
-                );
-                NtTerminateProcess(WOW64_CURRENT_PROCESS, 0x600D);
-            }
-            NtTerminateProcess(WOW64_CURRENT_PROCESS, 0xBAD);
-            return 0; /* unreachable */
-        }
-        _ => {
-            /* Phase D: generated thunk table (wow64_thunks.c), indexed by the
-             * real service number the guest's ntdll32 stub put in EAX. */
-            return Wow64DispatchSystemService(ServiceNumber, Arguments) as ULONG;
-        }
-    }
+    // The generated table (wow64_thunks), by the service number that the guest's ntdll put in EAX.
+    Wow64DispatchSystemService(ServiceNumber, Arguments) as ULONG
 }
 
 unsafe extern "C" fn Wow64pInstallCpuArea() -> *mut WOW64_CONTEXT {
@@ -3056,52 +2989,22 @@ pub unsafe extern "system" fn Wow64LdrpInitialize(Context: PVOID) {
 
     /* -- Guest exit stub + stack ------------------------------------------ */
     {
-        let mut NtClose32: PVOID = Wow64pFindExport32(Ntdll32, Wow64pNtdll32Size, b"NtClose\0".as_ptr() as *const ::core::ffi::c_char);
-        let mut P: PBYTE = ExitStub;
-        let mut BopCall: PBYTE = core::ptr::null_mut();
-        let mut Rel: ULONG = 0;
-        if NtClose32.is_null() {
-            DbgPrint(b"[FEX-WOW64C] FAIL: ntdll32 has no NtClose export\n\0".as_ptr() as PCSTR);
+        let Export = |Name: &core::ffi::CStr| {
+            Wow64pFindExport32(Ntdll32, Wow64pNtdll32Size, Name.as_ptr().cast()) as ULONG_PTR
+                as ULONG
+        };
+        let ExitThread = Export(c"RtlExitUserThread");
+        let ExitProcess = Export(c"RtlExitUserProcess");
+        if ExitThread == 0 || ExitProcess == 0 {
+            DbgPrint(
+                c"[FEX-WOW64C] FAIL: ntdll32 can't end a thread or a process\n"
+                    .as_ptr()
+                    .cast(),
+            );
             NtTerminateProcess(WOW64_CURRENT_PROCESS, 0xBAD);
         }
-        *P = 0x50 as BYTE; /* push eax */
-        P = P.offset(1);
-        *P = 0x6A as BYTE; /* push 0 */
-        P = P.offset(1);
-        *P = 0x00 as BYTE;
-        P = P.offset(1);
-        *P = 0xBA as BYTE; /* mov edx */
-        P = P.offset(1);
-        *(P as *mut ULONG) = NtClose32 as ULONG_PTR as ULONG;
-        P = P.offset(4 as isize);
-        *P = 0xFF as BYTE; /* call edx */
-        P = P.offset(1);
-        *P = 0xD2 as BYTE;
-        P = P.offset(1);
-        *P = 0x50 as BYTE; /* push eax */
-        P = P.offset(1);
-        *P = 0xB8 as BYTE; /* mov eax */
-        P = P.offset(1);
-        *(P as *mut ULONG) = WOW64C_SVC_EXIT as ULONG;
-        P = P.offset(4 as isize);
-        *P = 0xE8 as BYTE; /* call rel */
-        P = P.offset(1);
-        BopCall = P;
-        P = P.offset(4 as isize);
-        *P = 0xF4 as BYTE; /* hlt */
-        P = P.offset(1);
-        Rel = P.offset_from(BopCall.offset(4 as isize)) as ULONG;
-        *(BopCall as *mut ULONG) = Rel;
-        *P = 0xBA as BYTE; /* mov edx */
-        P = P.offset(1);
-        *(P as *mut ULONG) = Bop as ULONG_PTR as ULONG;
-        P = P.offset(4 as isize);
-        *P = 0xFF as BYTE; /* call edx */
-        P = P.offset(1);
-        *P = 0xD2 as BYTE;
-        P = P.offset(1);
-        *P = 0xC3 as BYTE; /* ret */
-        P = P.offset(1);
+        let Code = super::entry_return::code(ExitThread, ExitProcess);
+        core::ptr::copy_nonoverlapping(Code.as_ptr(), ExitStub, Code.len());
     }
 
     GuestEsp = (GuestStack as ULONG_PTR as ULONG)
