@@ -78,7 +78,7 @@ pub unsafe extern "C" fn LockRequest(
 
                 (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[0] = ExAllocatePoolWithTag(
                     NonPagedPool,
-                    MmGetMdlByteCount((*Irp).MdlAddress) as usize,
+                    MmGetMdlByteCount(&*(*Irp).MdlAddress) as usize,
                     TAG_AFD_DATA_BUFFER,
                 );
 
@@ -92,7 +92,7 @@ pub unsafe extern "C" fn LockRequest(
                 RtlCopyMemory(
                     (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[0],
                     (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[1],
-                    MmGetMdlByteCount((*Irp).MdlAddress) as usize,
+                    MmGetMdlByteCount(&*(*Irp).MdlAddress) as usize,
                 );
 
                 if Output == 0 {
@@ -156,7 +156,7 @@ pub unsafe extern "C" fn LockRequest(
 
                 (*(*AfdInfo).BufferArray.offset(0)).buf =
                     MmGetSystemAddressForMdl((*Irp).MdlAddress) as PCHAR;
-                (*(*AfdInfo).BufferArray.offset(0)).len = MmGetMdlByteCount((*Irp).MdlAddress);
+                (*(*AfdInfo).BufferArray.offset(0)).len = MmGetMdlByteCount(&*(*Irp).MdlAddress);
 
                 (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[0] = AfdInfo as PVOID;
 
@@ -185,7 +185,7 @@ pub unsafe extern "C" fn UnlockRequest(Irp: PIRP, IrpSp: PIO_STACK_LOCATION) {
         RtlCopyMemory(
             (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[1],
             (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[0],
-            MmGetMdlByteCount((*Irp).MdlAddress) as usize,
+            MmGetMdlByteCount(&*(*Irp).MdlAddress) as usize,
         );
     }
 

@@ -46,7 +46,7 @@ pub unsafe extern "system" fn AfdGetInfo(
     {
         match (*InfoReq).InformationClass {
             AFD_INFO_RECEIVE_WINDOW_SIZE => {
-                *(*InfoReq).Information.Ulong.as_mut() = (*FCB).Recv.Size;
+                *(*InfoReq).Information.Ulong.as_mut() = WantedReceiveSize(&*FCB);
             }
 
             AFD_INFO_SEND_WINDOW_SIZE => {
@@ -120,6 +120,63 @@ pub unsafe extern "system" fn AfdGetInfo(
     UnlockAndMaybeComplete(FCB, Status, Irp, 0)
 }
 
+/// The size the program asked for last, also while the window of that size waits for its turn.
+fn WantedReceiveSize(FCB: &AFD_FCB) -> UINT {
+    if FCB.Flags & AFD_ENDPOINT_CONNECTIONLESS == 0 && !FCB.NextRecvWindow.is_null() {
+        FCB.NextRecvSize
+    } else {
+        FCB.Recv.Size
+    }
+}
+
+/// A receive buffer's size changes without losing data. The new window is allocated here, so that
+/// the caller hears of a lack of memory, and `TakeNextRecvWindow` puts it in place when it can. On a
+/// datagram socket the size limits what is queued, and the window, where one datagram lands, only grows.
+unsafe fn SetReceiveSize(FCB: PAFD_FCB, Size: UINT) -> NTSTATUS {
+    let Datagram = (*FCB).Flags & AFD_ENDPOINT_CONNECTIONLESS != 0;
+
+    if Size == 0 || Size >= 0xFFFF || Size == WantedReceiveSize(&*FCB) {
+        return STATUS_SUCCESS;
+    }
+
+    let NeedsWindow = if Datagram {
+        // Before the bind there is no window yet: it allocates one of this size.
+        !(*FCB).Recv.Window.is_null()
+            && Size > (*FCB).RecvLandingSize
+            && ((*FCB).NextRecvWindow.is_null() || Size > (*FCB).NextRecvSize)
+    } else {
+        Size != (*FCB).Recv.Size
+    };
+    let mut NewWindow: PCHAR = core::ptr::null_mut();
+    if NeedsWindow {
+        NewWindow = ExAllocatePoolWithTag(PagedPool, Size as usize, TAG_AFD_DATA_BUFFER) as PCHAR;
+        if NewWindow.is_null() {
+            return STATUS_NO_MEMORY;
+        }
+        RtlZeroMemory(NewWindow as *mut core::ffi::c_void, Size as usize);
+    }
+
+    if NeedsWindow || !Datagram {
+        if !(*FCB).NextRecvWindow.is_null() {
+            ExFreePoolWithTag((*FCB).NextRecvWindow as *mut core::ffi::c_void, TAG_AFD_DATA_BUFFER);
+        }
+        (*FCB).NextRecvWindow = NewWindow;
+        (*FCB).NextRecvSize = Size;
+    }
+
+    if Datagram {
+        (*FCB).Recv.Size = Size;
+        return crate::read::PostDatagramReceive(FCB);
+    }
+
+    crate::read::TakeNextRecvWindow(FCB);
+    // With nothing received yet, the first receive is up to whoever makes the connection.
+    if (*FCB).Recv.Content != 0 {
+        crate::read::RefillSocketBuffer(FCB);
+    }
+    STATUS_SUCCESS
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn AfdSetInfo(
     DeviceObject: PDEVICE_OBJECT,
@@ -161,41 +218,7 @@ pub unsafe extern "system" fn AfdSetInfo(
             if (*FCB).SharedData.State == SOCKET_STATE_CONNECTED
                 || ((*FCB).Flags & AFD_ENDPOINT_CONNECTIONLESS) != 0
             {
-                if *(*InfoReq).Information.Ulong.as_ref() > 0
-                    && *(*InfoReq).Information.Ulong.as_ref() < 0xFFFF
-                    && *(*InfoReq).Information.Ulong.as_ref() != (*FCB).Recv.Size
-                {
-                    NewBuffer = ExAllocatePoolWithTag(
-                        PagedPool,
-                        *(*InfoReq).Information.Ulong.as_ref() as usize,
-                        TAG_AFD_DATA_BUFFER,
-                    ) as PCHAR;
-
-                    if !NewBuffer.is_null() {
-                        if (*FCB).Recv.Content > *(*InfoReq).Information.Ulong.as_ref() {
-                            (*FCB).Recv.Content = *(*InfoReq).Information.Ulong.as_ref();
-                        }
-
-                        if !(*FCB).Recv.Window.is_null() {
-                            RtlCopyMemory(
-                                NewBuffer as *mut core::ffi::c_void,
-                                (*FCB).Recv.Window as *const core::ffi::c_void,
-                                (*FCB).Recv.Content as usize,
-                            );
-
-                            ExFreePoolWithTag((*FCB).Recv.Window as *mut core::ffi::c_void, TAG_AFD_DATA_BUFFER);
-                        }
-
-                        (*FCB).Recv.Size = *(*InfoReq).Information.Ulong.as_ref();
-                        (*FCB).Recv.Window = NewBuffer;
-
-                        Status = STATUS_SUCCESS;
-                    } else {
-                        Status = STATUS_NO_MEMORY;
-                    }
-                } else {
-                    Status = STATUS_SUCCESS;
-                }
+                Status = SetReceiveSize(FCB, *(*InfoReq).Information.Ulong.as_ref());
             } else {
                 Status = STATUS_INVALID_PARAMETER;
             }

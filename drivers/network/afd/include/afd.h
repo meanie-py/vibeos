@@ -210,6 +210,11 @@ typedef struct _AFD_FCB {
     LIST_ENTRY PendingIrpList[MAX_FUNCTIONS];
     LIST_ENTRY DatagramList;
     LIST_ENTRY PendingConnections;
+    /* A receive window that takes over once no receive into the old one is under way */
+    PCHAR NextRecvWindow;
+    UINT NextRecvSize;
+    /* Datagram sockets: the bytes in Recv.Window. Recv.Size limits what is queued. */
+    UINT RecvLandingSize;
 } AFD_FCB, *PAFD_FCB;
 
 /* bind.c */

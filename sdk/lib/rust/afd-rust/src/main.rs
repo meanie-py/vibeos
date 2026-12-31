@@ -380,6 +380,18 @@ unsafe fn AfdCreateSocket(
         ConnectInfo = ((*EaInfo).EaName.as_ptr() as usize + (*EaInfo).EaNameLength as usize + 1)
             as PAFD_CREATE_PACKET;
 
+        // The packet and the name in it lie within the value, and the name is whole characters.
+        let Header = core::mem::offset_of!(AFD_CREATE_PACKET, TransportName);
+        let ValueLength = (*EaInfo).EaValueLength as usize;
+        if ValueLength < Header
+            || (*ConnectInfo).SizeOfTransportName as usize > ValueLength - Header
+            || (*ConnectInfo).SizeOfTransportName % 2 != 0
+        {
+            (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_INVALID_PARAMETER;
+            IoCompleteRequest(Irp, IO_NO_INCREMENT);
+            return STATUS_INVALID_PARAMETER;
+        }
+
         AFD_DbgPrint!(
             MID_TRACE,
             b"EaInfo: %p\n\0".as_ptr() as PCHAR,
@@ -679,6 +691,10 @@ unsafe fn AfdCloseSocket(
 
     if !(*FCB).Recv.Window.is_null() {
         ExFreePoolWithTag((*FCB).Recv.Window as PVOID, TAG_AFD_DATA_BUFFER);
+    }
+
+    if !(*FCB).NextRecvWindow.is_null() {
+        ExFreePoolWithTag((*FCB).NextRecvWindow as PVOID, TAG_AFD_DATA_BUFFER);
     }
 
     if !(*FCB).Send.Window.is_null() {
