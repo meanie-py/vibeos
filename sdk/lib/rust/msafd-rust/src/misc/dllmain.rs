@@ -1100,9 +1100,8 @@ pub unsafe extern "system" fn WSPCloseSocket(
 
         (*Socket).HelperContext = core::ptr::null_mut();
         (*(*Socket).SharedData).AsyncDisabledEvents = -1i32 as LONG;
-        NtClose((*Socket).TdiAddressHandle);
+        // afd opened these two for itself, and closes them with the socket
         (*Socket).TdiAddressHandle = core::ptr::null_mut();
-        NtClose((*Socket).TdiConnectionHandle);
         (*Socket).TdiConnectionHandle = core::ptr::null_mut();
     }
 

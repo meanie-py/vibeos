@@ -1355,7 +1355,7 @@ pub unsafe extern "system" fn WlxLogoff(pWlxContext: *mut core::ffi::c_void) {
         (core::mem::size_of::<[u16; 256]>() as u32).into(),
     );
 
-    CloseHandle((*pgContext).UserToken);
+    // Not in the C: winlogon has the token since WlxLoggedOutSAS, and closes it before this call.
     (*pgContext).UserToken = core::ptr::null_mut();
 
     // Not in the C: Windows' ForceAutoLogon value logs on again after a logoff. Automatic logon

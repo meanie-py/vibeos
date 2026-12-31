@@ -13,9 +13,10 @@
  *   - guest code + stack below 4GB (ZeroBits-mask allocations)
  *
  * then calls BTCpuProcessInit / BTCpuThreadInit / BTCpuSimulate and verifies a
- * guest x86 syscall round-trips through wow64.dll's Wow64SystemServiceEx probe
- * services (ECHO -> guest -> VERDICT). PASS exits 0x600D via NtTerminateProcess
- * from inside the VERDICT thunk — BTCpuSimulate never returns.
+ * guest x86 syscall round-trips through wow64.dll's Wow64SystemServiceEx: the
+ * guest has NtReadVirtualMemory copy 0x600D and passes status + copy to
+ * NtTerminateProcess. So the exit code is 0x600D only if the arguments, the
+ * copy and the status all arrived — BTCpuSimulate never returns.
  *
  * Native arm64 PE, NO FEXCore link — the point is exercising the .dll contract.
  * All output via DbgPrint -> serial, [FEX-WOW64B] prefix.
@@ -90,8 +91,7 @@ constexpr size_t kTlsSlotWow64Info = 10;        // WOW64_TLS_WOW64INFO
 constexpr size_t kTlsSlotCpuReserved = 1;       // WOW64_TLS_CPURESERVED
 constexpr size_t kInitBlockNtdllHandleOff = 72; // SYSTEM_DLL_INIT_BLOCK.ntdll_handle
 constexpr ULONG_PTR kZeroBitsBelow2G = 0x7FFFFFFF; // mask form: alloc <2GB
-constexpr uint32_t kEchoService = 0xF00D;       // wow64.c WOW64B_SVC_ECHO
-constexpr uint32_t kVerdictService = 0xD00E;    // wow64.c WOW64B_SVC_VERDICT
+constexpr uint32_t kPass = 0x600D;
 constexpr USHORT kMachineI386 = 0x014C;
 
 // FEX winternl.h WOW64INFO — normally lives after the PEB32; TlsSlots[10]
@@ -179,12 +179,37 @@ void* MapNtdll32(const wchar_t* Path)
     return Base;
 }
 
+// The service number in a stub of the mapped 32-bit ntdll (`mov eax, number` opens each), 0 if there is
+// none. The loader doesn't know this image, so GetProcAddress can't look it up.
+uint32_t ServiceNumber(const void* Ntdll32, const char* Name)
+{
+    auto* Base = static_cast<const uint8_t*>(Ntdll32);
+    auto* Nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(
+        Base + reinterpret_cast<const IMAGE_DOS_HEADER*>(Base)->e_lfanew);
+    auto* Exports = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(
+        Base + Nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress);
+    auto* Names = reinterpret_cast<const DWORD*>(Base + Exports->AddressOfNames);
+    auto* Ordinals = reinterpret_cast<const WORD*>(Base + Exports->AddressOfNameOrdinals);
+    auto* Functions = reinterpret_cast<const DWORD*>(Base + Exports->AddressOfFunctions);
+    for (DWORD i = 0; i < Exports->NumberOfNames; ++i) {
+        if (strcmp(reinterpret_cast<const char*>(Base + Names[i]), Name) == 0) {
+            const uint8_t* Stub = Base + Functions[Ordinals[i]];
+            uint32_t Number = 0;
+            if (Stub[0] == 0xB8) {
+                memcpy(&Number, Stub + 1, 4);
+            }
+            return Number;
+        }
+    }
+    return 0;
+}
+
 // The guest program, hand-assembled 32-bit x86. Stack effect mirrors a real
 // 32-bit ntdll syscall stub: caller pushes args then calls a stub whose own
 // `call edx` return slot is what HandleSyscallImpl pops; args are read from
-// guest ESP+8. ECHO's result comes back in EAX; the guest hands it to
-// VERDICT, which terminates the process from the host side.
-size_t EmitGuestBlob(uint8_t* Code, uint32_t BopAddress)
+// guest ESP+8. Data points at two words in guest memory: kPass, and the copy's place.
+size_t EmitGuestBlob(uint8_t* Code, uint32_t BopAddress, uint32_t Data, uint32_t ReadService,
+                     uint32_t TerminateService)
 {
     uint8_t* P = Code;
     auto Emit8 = [&](uint8_t V) { *P++ = V; };
@@ -195,16 +220,22 @@ size_t EmitGuestBlob(uint8_t* Code, uint32_t BopAddress)
     uint8_t* CallSite1;
     uint8_t* CallSite2;
 
-    Emit8(0x68); Emit32(0x33333333);        // push 0x33333333   (arg3)
-    Emit8(0x68); Emit32(0x22222222);        // push 0x22222222   (arg2)
-    Emit8(0x68); Emit32(0x11111111);        // push 0x11111111   (arg1)
-    Emit8(0xB8); Emit32(kEchoService);      // mov eax, ECHO
-    Emit8(0xE8); CallSite1 = P; Emit32(0);  // call stub
-    Emit8(0x83); Emit8(0xC4); Emit8(0x0C);  // add esp, 12       (drop args)
-    Emit8(0x50);                            // push eax          (echo result -> arg1)
-    Emit8(0xB8); Emit32(kVerdictService);   // mov eax, VERDICT
-    Emit8(0xE8); CallSite2 = P; Emit32(0);  // call stub (never returns)
-    Emit8(0xF4);                            // hlt (unreachable)
+    // NtReadVirtualMemory(-1, Data, Data + 4, 4, NULL)
+    Emit8(0x6A); Emit8(0x00);                // push 0            (bytes read)
+    Emit8(0x6A); Emit8(0x04);                // push 4            (size)
+    Emit8(0x68); Emit32(Data + 4);           // push Data + 4     (to)
+    Emit8(0x68); Emit32(Data);               // push Data         (from)
+    Emit8(0x6A); Emit8(0xFF);                // push -1           (this process)
+    Emit8(0xB8); Emit32(ReadService);        // mov eax, service
+    Emit8(0xE8); CallSite1 = P; Emit32(0);   // call stub
+    Emit8(0x83); Emit8(0xC4); Emit8(0x14);   // add esp, 20       (drop args)
+    // NtTerminateProcess(-1, status + copy)
+    Emit8(0x03); Emit8(0x05); Emit32(Data + 4); // add eax, [Data + 4]
+    Emit8(0x50);                             // push eax          (exit code)
+    Emit8(0x6A); Emit8(0xFF);                // push -1           (this process)
+    Emit8(0xB8); Emit32(TerminateService);   // mov eax, service
+    Emit8(0xE8); CallSite2 = P; Emit32(0);   // call stub (never returns)
+    Emit8(0xF4);                             // hlt (unreachable)
 
     uint8_t* Stub = P;
     Emit8(0xBA); Emit32(BopAddress);        // mov edx, BOP
@@ -307,7 +338,19 @@ int main()
     }
 
     // -- Guest program + CPU area, then hand the thread to the emulator.
-    size_t BlobLen = EmitGuestBlob(GuestCode, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(Bop)));
+    uint32_t ReadService = ServiceNumber(Ntdll32, "NtReadVirtualMemory");
+    uint32_t TerminateService = ServiceNumber(Ntdll32, "NtTerminateProcess");
+    if (!ReadService || !TerminateService) {
+        PROBE("FAIL: no service number in the i386 ntdll (read %x, terminate %x)", ReadService, TerminateService);
+        return 0xBAD;
+    }
+    // At the bottom of the stack area. FEX write-protects a page once it has translated code from it, and
+    // a service can't copy into such a page.
+    uint8_t* GuestData = GuestStack;
+    memcpy(GuestData, &kPass, sizeof(kPass));
+    size_t BlobLen = EmitGuestBlob(GuestCode, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(Bop)),
+                                   static_cast<uint32_t>(reinterpret_cast<uintptr_t>(GuestData)),
+                                   ReadService, TerminateService);
     PROBE("guest blob: %zu bytes at %p, stack top %p", BlobLen, GuestCode, GuestStack + 0x10000 - 64);
 
     // WOW64_CPURESERVED{Flags,Machine} + 16-aligned WOW64_CONTEXT — layout our
@@ -333,7 +376,7 @@ int main()
     PROBE("calling BTCpuThreadInit...");
     ThreadInit();
 
-    PROBE("entering BTCpuSimulate (eip=%08lx) — PASS arrives via wow64.dll VERDICT service", Ctx->Eip);
+    PROBE("entering BTCpuSimulate (eip=%08lx) — PASS is the exit code %x", Ctx->Eip, kPass);
     Simulate();
 
     PROBE("FAIL: BTCpuSimulate returned");
