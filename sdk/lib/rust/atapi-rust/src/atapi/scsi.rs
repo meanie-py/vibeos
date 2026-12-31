@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Port Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     SCSI I/O queue and requests handling
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/atapi/scsi.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, IoAllocateController, IoAllocateMdl, IoFreeController, IoFreeMdl, IoReleaseCancelSpinLock, KeAcquireInterruptSpinLock, KeInsertQueueDpc, KeReleaseInterruptSpinLock, KeWaitForSingleObject, MmBuildMdlForNonPagedPool, MmMapLockedPagesWithReservedMapping, MmUnmapReservedMapping, PDEVICE_OBJECT, PDMA_ADAPTER, PDMA_OPERATIONS, PIRP, PMDL, POWER_STATE, PSCATTER_GATHER_LIST};
 use core::ffi::c_void;

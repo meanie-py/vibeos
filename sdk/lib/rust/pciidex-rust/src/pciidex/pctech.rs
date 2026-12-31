@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Bus Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     PC-Tech RZ1000 PCI IDE controller minidriver
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/pciidex/chipset/pctech.c
+
 use crate::prelude::*;
 use core::ffi::c_void;
 

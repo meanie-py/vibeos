@@ -217,7 +217,8 @@ const PROCESSOR_FEATURE_MAX: ULONG = 64;
 fn UInt32x32To64(a: ULONG, b: ULONG) -> ULONGLONG {
     (a as ULONGLONG) * (b as ULONGLONG)
 }
-const SuiteTypePersonal: ULONG = 9;
+/// Windows' last SUITE_TYPE; the enum in extypes.h ends before it.
+const MultiUserTS: ULONG = 17;
 const RelationProcessorCore: ULONG = 0;
 const RelationNumaNode: ULONG = 1;
 const SystemFirmwareTable_Enumerate: ULONG = 0;
@@ -1015,10 +1016,8 @@ pub unsafe extern "system" fn ExIsProcessorFeaturePresent(ProcessorFeature: ULON
 
 #[no_mangle]
 pub unsafe extern "system" fn ExVerifySuite(SuiteType: ULONG) -> BOOLEAN {
-    if SuiteType == SuiteTypePersonal {
-        return 1u8;
-    }
-    0u8
+    // Each type is the number of its VER_SUITE_* bit
+    (SuiteType <= MultiUserTS && crate::init::ExSuiteMask & (1 << SuiteType) != 0) as BOOLEAN
 }
 
 #[no_mangle]

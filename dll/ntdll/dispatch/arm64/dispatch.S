@@ -105,4 +105,34 @@ KiUserExceptionDispatcher:
     brk #0xF003                 /* should not return */
 .seh_endproc
 
+/*
+ * KiUserCallbackDispatcher: the kernel's KeUserModeCallback enters here. sp is at its
+ * USER_CALLOUT_FRAME: the arguments' address, their length and the function's number, the
+ * caller's lr at 0x18 and, as a machine frame, its sp and pc at 0x20. The codes below tell the
+ * unwinder so; the nops stand for the instructions that would have built the frame.
+ */
+.globl KiUserCallbackDispatcher
+.seh_proc KiUserCallbackDispatcher
+KiUserCallbackDispatcher:
+    .seh_pushframe
+    nop
+    .seh_stackalloc 0x20
+    nop
+    .seh_save_reg x30, 0x18
+    .seh_endprologue
+    ldr w0, [sp, #12]           /* Index */
+    bl KiUserCallbackRoutine
+    mov x8, x0
+    ldr x0, [sp]                /* Argument */
+    ldp w1, w2, [sp, #8]        /* ArgumentLength, Index */
+    blr x8
+
+    mov w2, w0                  /* the callback's status */
+    mov x0, #0
+    mov w1, #0
+    bl ZwCallbackReturn
+    bl RtlRaiseStatus           /* the kernel refused, as when no callback is active */
+    brk #0xF003                 /* does not return */
+.seh_endproc
+
 /* EOF */

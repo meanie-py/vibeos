@@ -146,17 +146,11 @@ typedef struct _FIBER                                    /* Field offsets:    */
     PVOID StackLimit;                                    /* 0x00C 0x00C 0x018 */
     PVOID DeallocationStack;                             /* 0x010 0x010 0x020 */
     CONTEXT FiberContext;                                /* 0x014 0x018 0x030 */
-#if (NTDDI_VERSION >= NTDDI_LONGHORN)
     PVOID Wx86Tib;                                       /* 0x2E0 0x1b8 0x500 */
     struct _ACTIVATION_CONTEXT_STACK *ActivationContextStackPointer; /* 0x2E4 0x1bc 0x508 */
     PVOID FlsData;                                       /* 0x2E8 0x1c0 0x510 */
     ULONG GuaranteedStackBytes;                          /* 0x2EC 0x1c4 0x518 */
     ULONG TebFlags;                                      /* 0x2F0 0x1c8 0x51C */
-#else
-    ULONG GuaranteedStackBytes;                          /* 0x2E0         */
-    PVOID FlsData;                                       /* 0x2E4         */
-    struct _ACTIVATION_CONTEXT_STACK *ActivationContextStackPointer;
-#endif
 } FIBER, *PFIBER;
 
 //

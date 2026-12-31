@@ -1,3 +1,11 @@
+// PROJECT:     ReactOS Storage Stack
+// LICENSE:     GPL-2.0-or-later (https://spdx.org/licenses/GPL-2.0-or-later)
+//              or MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     ATA IDENTIFY DEVICE and IDENTIFY PACKET DEVICE data helper functions
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from sdk/include/reactos/drivers/ata/identify_funcs.h
+
 use crate::prelude::*;
 use core::ffi::c_void;
 pub unsafe extern "C" fn AtaDevHasCdbInterrupt(
