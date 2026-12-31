@@ -1,6 +1,6 @@
 {"config": "Debug", "cds": {
  "bootcd": {
-  "command": "cd {BUILD}/boot && {REPO}/tools/build-infra strip-cd-media --lst {BUILD}/boot/bootcd.Debug.lst --out {BUILD}/boot/bootcd.stripped.lst --cache {BUILD}/boot/stripped --objcopy {REPO}/.build-tools/llvm-mingw/bin/i686-w64-mingw32-objcopy && {BUILD}/host-tools/bin/mkisofs -quiet -o {BUILD}/bootcd.iso -iso-level 4 -publisher \"ReactOS Project\" -preparer \"ReactOS Project\" -volid ReactOS -volset ReactOS -hide boot.catalog -sort {BUILD}/boot/bootfiles.sort -no-cache-inodes -graft-points -path-list {BUILD}/boot/bootcd.stripped.lst",
+  "command": "cd {BUILD}/boot && {REPO}/tools/build-infra strip-cd-media --lst {BUILD}/boot/bootcd.Debug.lst --out {BUILD}/boot/bootcd.stripped.lst --cache {BUILD}/boot/stripped --objcopy {REPO}/.build-tools/llvm-mingw/bin/i686-w64-mingw32-objcopy && {BUILD}/host-tools/bin/mkisofs -quiet -o {BUILD}/bootcd.iso -iso-level 4 -publisher \"ReactOS Project\" -preparer \"ReactOS Project\" -volid ReactOS -volset ReactOS -hide boot.catalog -sort {BUILD}/boot/bootfiles.sort -no-cache-inodes -graft-points -path-list {BUILD}/boot/bootcd.stripped.lst && {REPO}/tools/build-infra media-limit {BUILD}/bootcd.iso 737280000",
   "entries": [
    [null, "build:boot/empty"],
    ["reactos/reactos.inf", "build:boot/bootdata/packages/reactos.inf"],
@@ -779,7 +779,7 @@
   ]
  },
  "bootcdregtest": {
-  "command": "cd {BUILD}/boot && {REPO}/tools/build-infra strip-cd-media --lst {BUILD}/boot/bootcdregtest.Debug.lst --out {BUILD}/boot/bootcdregtest.stripped.lst --cache {BUILD}/boot/stripped --objcopy {REPO}/.build-tools/llvm-mingw/bin/i686-w64-mingw32-objcopy && {BUILD}/host-tools/bin/mkisofs -quiet -o {BUILD}/bootcdregtest.iso -iso-level 4 -publisher \"ReactOS Project\" -preparer \"ReactOS Project\" -volid ReactOS -volset ReactOS -hide boot.catalog -sort {BUILD}/boot/bootfiles.sort -no-cache-inodes -graft-points -path-list {BUILD}/boot/bootcdregtest.stripped.lst",
+  "command": "cd {BUILD}/boot && {REPO}/tools/build-infra strip-cd-media --lst {BUILD}/boot/bootcdregtest.Debug.lst --out {BUILD}/boot/bootcdregtest.stripped.lst --cache {BUILD}/boot/stripped --objcopy {REPO}/.build-tools/llvm-mingw/bin/i686-w64-mingw32-objcopy && {BUILD}/host-tools/bin/mkisofs -quiet -o {BUILD}/bootcdregtest.iso -iso-level 4 -publisher \"ReactOS Project\" -preparer \"ReactOS Project\" -volid ReactOS -volset ReactOS -hide boot.catalog -sort {BUILD}/boot/bootfiles.sort -no-cache-inodes -graft-points -path-list {BUILD}/boot/bootcdregtest.stripped.lst && {REPO}/tools/build-infra media-limit {BUILD}/bootcdregtest.iso 737280000",
   "entries": [
    [null, "build:boot/empty"],
    ["reactos/reactos.inf", "build:boot/bootdata/packages/reactos.inf"],
@@ -2631,7 +2631,7 @@
 }, "cab": {
   "dff": "repo:boot/bootdata/packages/reactos.dff.in",
   "inf_command": "cd {BUILD}/boot/bootdata/packages && {BUILD}/host-tools/bin/cabman -C {BUILD}/boot/bootdata/packages/reactos.dff -L {BUILD}/boot/bootdata/packages -I -P {REPO}",
-  "cab_command": "cd {BUILD} && {BUILD}/host-tools/bin/cabman -C {BUILD}/boot/bootdata/packages/reactos.dff -RC {BUILD}/reactos.inf -N -P {REPO}",
+  "cab_command": "cd {BUILD} && {REPO}/tools/build-infra strip-cd-media --dff {BUILD}/boot/bootdata/packages/reactos.dff --out {BUILD}/boot/bootdata/packages/reactos.stripped.dff --cache {BUILD}/boot/stripped --objcopy {REPO}/.build-tools/llvm-mingw/bin/i686-w64-mingw32-objcopy && {BUILD}/host-tools/bin/cabman -C {BUILD}/boot/bootdata/packages/reactos.stripped.dff -RC {BUILD}/reactos.inf -N -P {REPO}",
   "files": [
    ["repo:boot/bootdata/bootcdregtest/regtest.cmd", "7"],
    ["repo:boot/bootdata/readme.txt", "1"],
