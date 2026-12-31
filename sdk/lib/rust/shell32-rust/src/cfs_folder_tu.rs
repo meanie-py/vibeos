@@ -140,7 +140,15 @@ pub(crate) unsafe extern "C" fn OpenKeyFromFileType(pExtension: LPCWSTR, KeyName
     }
 
     let mut size = core::mem::size_of_val(&class) as DWORD;
-    let res = RegGetValueW(HKEY_CLASSES_ROOT, pExtension, core::ptr::null(), RRF_RT_REG_SZ, core::ptr::null_mut(), class.as_mut_ptr() as *mut c_void, &mut size);
+    let res = RegGetValueW(
+        HKEY_CLASSES_ROOT,
+        pExtension,
+        core::ptr::null(),
+        RRF_RT_REG_SZ,
+        core::ptr::null_mut(),
+        class.as_mut_ptr() as *mut c_void,
+        &mut size,
+    );
     if res != 0 {
         return core::ptr::null_mut();
     }
@@ -157,7 +165,11 @@ unsafe fn OpenClassSubKey(class: LPCWSTR, name: LPCWSTR) -> HKEY {
     let mut path: [u16; 2 * MAX_PATH] = [0; 2 * MAX_PATH];
     let mut hkey: HKEY = core::ptr::null_mut();
     if StringCchCopyW(path.as_mut_ptr(), path.len(), class) < 0
-        || StringCchCatW(path.as_mut_ptr(), path.len(), CPP_COM_WSTR_B7FC02907B1F.as_ptr()) < 0
+        || StringCchCatW(
+            path.as_mut_ptr(),
+            path.len(),
+            CPP_COM_WSTR_B7FC02907B1F.as_ptr(),
+        ) < 0
         || StringCchCatW(path.as_mut_ptr(), path.len(), name) < 0
         || RegOpenKeyExW(HKEY_CLASSES_ROOT, path.as_ptr(), 0, KEY_READ, &mut hkey) != 0
     {
