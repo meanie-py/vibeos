@@ -14,7 +14,7 @@ actxprxy-rust 32
 advapi32-rust 700
 advapi32_vista-rust 1
 advpack-rust 95
-afd-rust 111
+afd-rust 112
 amstream-rust 418
 apisets-rust 1
 apphelp-rust 205
@@ -791,7 +791,7 @@ wlanconf-rust 13
 wlansvc-rust 53
 wldap32-rust 395
 wlnotify-rust 31
-wmi-rust 75
+wmi-rust 71
 wmic-rust 21
 wmilib-rust 3
 wmisvc-rust 5

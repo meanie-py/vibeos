@@ -1252,7 +1252,9 @@ pub unsafe extern "system" fn BaseProcessInitPostImport() -> NTSTATUS {
 
     /* Only a terminal server for several users needs this: a client has VER_SUITE_TERMINAL too,
      * together with VER_SUITE_SINGLEUSERTS */
-    if (*SharedUserData).SuiteMask & 0x00000110 == 0x00000010 {
+    if (*SharedUserData).SuiteMask & 0x00000010 != 0
+        && (*SharedUserData).SuiteMask & 0x00000100 == 0
+    {
         /* Initialize TS pointers */
         return BasepInitializeTermsrvFpns();
     }
