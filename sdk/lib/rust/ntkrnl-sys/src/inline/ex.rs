@@ -321,6 +321,7 @@ pub unsafe fn ExTryToAcquirePushLockExclusive(push_lock: ddk::PEX_PUSH_LOCK) -> 
     if atomic.fetch_or(EX_PUSH_LOCK_LOCK, Ordering::SeqCst) & EX_PUSH_LOCK_LOCK != 0 {
         return false;
     }
+    crate::ASSERT!(push_lock_locked(push_lock));
     lockdep_acquire(push_lock as _, 2, 0);
     true
 }
