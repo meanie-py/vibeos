@@ -83,6 +83,7 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
         // event waits allow a timeout, an alert or user-mode stack swap.
         ("acpi-rust/src/buspdo.rs", "Bus_GetDeviceCapabilities", "C")
         | ("atapi-rust/src/atapi/atapi.rs", "AtaPnpQueryInterface" | "AtaPnpRepeatRequest", "C")
+        | ("cc-rust/src/lazywrite.rs", "CcWaitForCurrentLazyWriterActivity", "system")
         | ("cc-rust/src/view.rs", "CcRosInitializeFileCache", "C")
         | (
             "cdrom-rust/src/zpodd.rs",

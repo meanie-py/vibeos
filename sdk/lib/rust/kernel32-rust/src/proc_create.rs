@@ -740,6 +740,14 @@ pub unsafe extern "system" fn CreateProcessInternalW(
                                 CloseHandle(FileHandle);
                                 FileHandle = core::ptr::null_mut();
                                 BaseSetLastNTError(STATUS_OBJECT_NAME_NOT_FOUND);
+                            } else if matches!(
+                                GetLastError(),
+                                ERROR_PATH_NOT_FOUND | ERROR_INVALID_NAME
+                            ) {
+                                /* A search tells no more than that it found nothing
+                                 * (measured on Windows 11 with a missing folder, a
+                                 * missing drive and characters no name may have). */
+                                SetLastError(ERROR_FILE_NOT_FOUND);
                             }
                         } else {
                             /* Path was absolute, which means it doesn't exist */

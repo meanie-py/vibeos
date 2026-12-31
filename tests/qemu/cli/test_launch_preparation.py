@@ -2,6 +2,7 @@
 
 import fcntl
 import hashlib
+import json
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -156,6 +157,44 @@ def test_a_test_vm_waits_for_neither_the_boot_hold_nor_windows(
         assert session.call("vm_handles", {"id": identifier})["admission"]["memory"] is None
     # The fixture's PowerShell notes any call.
     assert not (trace / "unexpected-port-selection").exists()
+
+
+def test_a_hold_that_comes_after_the_place_still_keeps_the_vm_back(
+    preparation_tree, tmp_path, monkeypatch
+):
+    """Preparing media can take 40 s, in which the integrator may set BOOT-HOLD."""
+    repo, _trace = preparation_tree
+    hold = tmp_path / "BOOT-HOLD"
+    monkeypatch.setenv("VIBEOS_BOOT_HOLD", str(hold))
+    monkeypatch.setenv("VIBEOS_JOB_CLASS", "interactive")
+    run = tmp_path / "run"
+    run.mkdir()
+    monkeypatch.setenv("VIBEOS_ARTIFACT_DIR", str(run))
+
+    def slot():
+        try:
+            return json.loads((run / "vm-slot.json").read_text())
+        except (OSError, ValueError):  # not there yet, or just being written
+            return {"state": None, "error": ""}
+
+    with DedicatedSession(root=repo) as session, ThreadPoolExecutor(max_workers=1) as pool:
+        identifier = session.call("vm_create", request(repo, tmp_path / "work"))["id"]
+        session.call("vm_admit", {"id": identifier})
+        assert slot()["state"] == "granted"
+        hold.write_text("batch 549")
+        started = pool.submit(session.call, "vm_start", {"id": identifier})
+        try:
+            while slot()["state"] != "waiting" and not started.done():
+                time.sleep(0.02)
+            assert not started.done()
+            assert "holds new boots: batch 549" in slot()["error"]
+            # Whoever may start meanwhile, a landing above all, finds the way free.
+            with launch_lock(timeout=0):
+                pass
+        finally:
+            hold.unlink()
+        assert started.result()["qemu_pid"]
+        assert slot()["state"] == "granted"
 
 
 @pytest.mark.parametrize(

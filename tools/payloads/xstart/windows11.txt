@@ -1,0 +1,159 @@
+[XSTART] 64-to-64: bits 64 wow64 0
+[XSTART] 64-to-64: command line: report "two words" <e4><4e2d>
+[XSTART] 64-to-64: module: xstart64.exe
+[XSTART] 64-to-64: directory: C:\
+[XSTART] 64-to-64: startup: title 'T<e4>st' desktop 'winsta0\default' x 11 y 22 w 0 h 0 fill 1e flags 115 show 7
+[XSTART] 64-to-64: std: in 0 out 3 err 3
+[XSTART] 64-to-64: error mode 3
+[XSTART] 64-to-64: env XSTART=from the parent <e4><4e2d>
+[XSTART] 64-to-64: env PROCESSOR_ARCHITECTURE=AMD64
+[XSTART] 64-to-64: env PROCESSOR_ARCHITEW6432: none
+[XSTART] 64-to-64: env ProgramFiles=C:\Program Files
+[XSTART] 64-to-64: env ProgramFiles(x86)=C:\Program Files (x86)
+[XSTART] 64-to-64: env ProgramW6432=C:\Program Files
+[XSTART] 64-to-64: env CommonProgramFiles=C:\Program Files\Common Files
+[XSTART] 64-to-64: env CommonProgramW6432=C:\Program Files\Common Files
+[XSTART] 64-to-64: wait 0 exit 7 thread 7 ids 1
+[XSTART] 64-to-64 own block: bits 64 wow64 0
+[XSTART] 64-to-64 own block: command line: report "two words" <e4><4e2d>
+[XSTART] 64-to-64 own block: module: xstart64.exe
+[XSTART] 64-to-64 own block: directory: C:\
+[XSTART] 64-to-64 own block: startup: title 'T<e4>st' desktop 'winsta0\default' x 11 y 22 w 0 h 0 fill 1e flags 115 show 7
+[XSTART] 64-to-64 own block: std: in 0 out 3 err 3
+[XSTART] 64-to-64 own block: error mode 3
+[XSTART] 64-to-64 own block: env XSTART=own <e4><4e2d>
+[XSTART] 64-to-64 own block: env PROCESSOR_ARCHITECTURE: none
+[XSTART] 64-to-64 own block: env PROCESSOR_ARCHITEW6432: none
+[XSTART] 64-to-64 own block: env ProgramFiles: none
+[XSTART] 64-to-64 own block: env ProgramFiles(x86): none
+[XSTART] 64-to-64 own block: env ProgramW6432: none
+[XSTART] 64-to-64 own block: env CommonProgramFiles: none
+[XSTART] 64-to-64 own block: env CommonProgramW6432: none
+[XSTART] 64-to-64 own block: wait 0 exit 7 thread 7 ids 1
+[XSTART] 64-to-64: ExitProcess: suspended wait 102 exit 103, was suspended 1, wait 0 exit 12345678
+[XSTART] 64-to-64: crash: suspended wait 102 exit 103, was suspended 1, wait 0 exit c0000005
+[XSTART] 64-to-64: entry point returns: suspended wait 102 exit 103, was suspended 1, wait 0 exit 2a
+[XSTART] 64-to-64: killed before it runs: suspended wait 102 exit 103, was suspended -1, wait 0 exit 37
+[XSTART] 64-to-32: bits 32 wow64 1
+[XSTART] 64-to-32: command line: report "two words" <e4><4e2d>
+[XSTART] 64-to-32: module: xstart32.exe
+[XSTART] 64-to-32: directory: C:\
+[XSTART] 64-to-32: startup: title 'T<e4>st' desktop 'winsta0\default' x 11 y 22 w 0 h 0 fill 1e flags 115 show 7
+[XSTART] 64-to-32: std: in 0 out 3 err 3
+[XSTART] 64-to-32: error mode 3
+[XSTART] 64-to-32: env XSTART=from the parent <e4><4e2d>
+[XSTART] 64-to-32: env PROCESSOR_ARCHITECTURE=x86
+[XSTART] 64-to-32: env PROCESSOR_ARCHITEW6432=AMD64
+[XSTART] 64-to-32: env ProgramFiles=C:\Program Files (x86)
+[XSTART] 64-to-32: env ProgramFiles(x86)=C:\Program Files (x86)
+[XSTART] 64-to-32: env ProgramW6432=C:\Program Files
+[XSTART] 64-to-32: env CommonProgramFiles=C:\Program Files (x86)\Common Files
+[XSTART] 64-to-32: env CommonProgramW6432=C:\Program Files\Common Files
+[XSTART] 64-to-32: wait 0 exit 7 thread 7 ids 1
+[XSTART] 64-to-32 own block: bits 32 wow64 1
+[XSTART] 64-to-32 own block: command line: report "two words" <e4><4e2d>
+[XSTART] 64-to-32 own block: module: xstart32.exe
+[XSTART] 64-to-32 own block: directory: C:\
+[XSTART] 64-to-32 own block: startup: title 'T<e4>st' desktop 'winsta0\default' x 11 y 22 w 0 h 0 fill 1e flags 115 show 7
+[XSTART] 64-to-32 own block: std: in 0 out 3 err 3
+[XSTART] 64-to-32 own block: error mode 3
+[XSTART] 64-to-32 own block: env XSTART=own <e4><4e2d>
+[XSTART] 64-to-32 own block: env PROCESSOR_ARCHITECTURE: none
+[XSTART] 64-to-32 own block: env PROCESSOR_ARCHITEW6432: none
+[XSTART] 64-to-32 own block: env ProgramFiles: none
+[XSTART] 64-to-32 own block: env ProgramFiles(x86): none
+[XSTART] 64-to-32 own block: env ProgramW6432: none
+[XSTART] 64-to-32 own block: env CommonProgramFiles: none
+[XSTART] 64-to-32 own block: env CommonProgramW6432: none
+[XSTART] 64-to-32 own block: wait 0 exit 7 thread 7 ids 1
+[XSTART] 64-to-32: ExitProcess: suspended wait 102 exit 103, was suspended 1, wait 0 exit 12345678
+[XSTART] 64-to-32: crash: suspended wait 102 exit 103, was suspended 1, wait 0 exit c0000005
+[XSTART] 64-to-32: entry point returns: suspended wait 102 exit 103, was suspended 1, wait 0 exit 2a
+[XSTART] 64-to-32: killed before it runs: suspended wait 102 exit 103, was suspended -1, wait 0 exit 37
+[XSTART] 64: %SystemRoot%\System32\cmd.exe: 64 bits
+[XSTART] 64: %SystemRoot%\System32\cmd.exe as application: 64 bits
+[XSTART] 64: %SystemRoot%\SysWOW64\cmd.exe: 32 bits
+[XSTART] 64: %SystemRoot%\SysWOW64\cmd.exe as application: 32 bits
+[XSTART] 64: %SystemRoot%\Sysnative\cmd.exe: fails, 2
+[XSTART] 64: %SystemRoot%\Sysnative\cmd.exe as application: fails, 3
+[XSTART] 64: cmd.exe: 64 bits
+[XSTART] 32-to-64: bits 64 wow64 0
+[XSTART] 32-to-64: command line: report "two words" <e4><4e2d>
+[XSTART] 32-to-64: module: xstart64.exe
+[XSTART] 32-to-64: directory: C:\
+[XSTART] 32-to-64: startup: title 'T<e4>st' desktop 'winsta0\default' x 11 y 22 w 0 h 0 fill 1e flags 115 show 7
+[XSTART] 32-to-64: std: in 0 out 3 err 3
+[XSTART] 32-to-64: error mode 3
+[XSTART] 32-to-64: env XSTART=from the parent <e4><4e2d>
+[XSTART] 32-to-64: env PROCESSOR_ARCHITECTURE=AMD64
+[XSTART] 32-to-64: env PROCESSOR_ARCHITEW6432: none
+[XSTART] 32-to-64: env ProgramFiles=C:\Program Files
+[XSTART] 32-to-64: env ProgramFiles(x86)=C:\Program Files (x86)
+[XSTART] 32-to-64: env ProgramW6432=C:\Program Files
+[XSTART] 32-to-64: env CommonProgramFiles=C:\Program Files\Common Files
+[XSTART] 32-to-64: env CommonProgramW6432=C:\Program Files\Common Files
+[XSTART] 32-to-64: wait 0 exit 7 thread 7 ids 1
+[XSTART] 32-to-64 own block: bits 64 wow64 0
+[XSTART] 32-to-64 own block: command line: report "two words" <e4><4e2d>
+[XSTART] 32-to-64 own block: module: xstart64.exe
+[XSTART] 32-to-64 own block: directory: C:\
+[XSTART] 32-to-64 own block: startup: title 'T<e4>st' desktop 'winsta0\default' x 11 y 22 w 0 h 0 fill 1e flags 115 show 7
+[XSTART] 32-to-64 own block: std: in 0 out 3 err 3
+[XSTART] 32-to-64 own block: error mode 3
+[XSTART] 32-to-64 own block: env XSTART=own <e4><4e2d>
+[XSTART] 32-to-64 own block: env PROCESSOR_ARCHITECTURE: none
+[XSTART] 32-to-64 own block: env PROCESSOR_ARCHITEW6432: none
+[XSTART] 32-to-64 own block: env ProgramFiles: none
+[XSTART] 32-to-64 own block: env ProgramFiles(x86): none
+[XSTART] 32-to-64 own block: env ProgramW6432: none
+[XSTART] 32-to-64 own block: env CommonProgramFiles: none
+[XSTART] 32-to-64 own block: env CommonProgramW6432: none
+[XSTART] 32-to-64 own block: wait 0 exit 7 thread 7 ids 1
+[XSTART] 32-to-64: ExitProcess: suspended wait 102 exit 103, was suspended 1, wait 0 exit 12345678
+[XSTART] 32-to-64: crash: suspended wait 102 exit 103, was suspended 1, wait 0 exit c0000005
+[XSTART] 32-to-64: entry point returns: suspended wait 102 exit 103, was suspended 1, wait 0 exit 2a
+[XSTART] 32-to-64: killed before it runs: suspended wait 102 exit 103, was suspended -1, wait 0 exit 37
+[XSTART] 32-to-32: bits 32 wow64 1
+[XSTART] 32-to-32: command line: report "two words" <e4><4e2d>
+[XSTART] 32-to-32: module: xstart32.exe
+[XSTART] 32-to-32: directory: C:\
+[XSTART] 32-to-32: startup: title 'T<e4>st' desktop 'winsta0\default' x 11 y 22 w 0 h 0 fill 1e flags 115 show 7
+[XSTART] 32-to-32: std: in 0 out 3 err 3
+[XSTART] 32-to-32: error mode 3
+[XSTART] 32-to-32: env XSTART=from the parent <e4><4e2d>
+[XSTART] 32-to-32: env PROCESSOR_ARCHITECTURE=x86
+[XSTART] 32-to-32: env PROCESSOR_ARCHITEW6432=AMD64
+[XSTART] 32-to-32: env ProgramFiles=C:\Program Files (x86)
+[XSTART] 32-to-32: env ProgramFiles(x86)=C:\Program Files (x86)
+[XSTART] 32-to-32: env ProgramW6432=C:\Program Files
+[XSTART] 32-to-32: env CommonProgramFiles=C:\Program Files (x86)\Common Files
+[XSTART] 32-to-32: env CommonProgramW6432=C:\Program Files\Common Files
+[XSTART] 32-to-32: wait 0 exit 7 thread 7 ids 1
+[XSTART] 32-to-32 own block: bits 32 wow64 1
+[XSTART] 32-to-32 own block: command line: report "two words" <e4><4e2d>
+[XSTART] 32-to-32 own block: module: xstart32.exe
+[XSTART] 32-to-32 own block: directory: C:\
+[XSTART] 32-to-32 own block: startup: title 'T<e4>st' desktop 'winsta0\default' x 11 y 22 w 0 h 0 fill 1e flags 115 show 7
+[XSTART] 32-to-32 own block: std: in 0 out 3 err 3
+[XSTART] 32-to-32 own block: error mode 3
+[XSTART] 32-to-32 own block: env XSTART=own <e4><4e2d>
+[XSTART] 32-to-32 own block: env PROCESSOR_ARCHITECTURE: none
+[XSTART] 32-to-32 own block: env PROCESSOR_ARCHITEW6432: none
+[XSTART] 32-to-32 own block: env ProgramFiles: none
+[XSTART] 32-to-32 own block: env ProgramFiles(x86): none
+[XSTART] 32-to-32 own block: env ProgramW6432: none
+[XSTART] 32-to-32 own block: env CommonProgramFiles: none
+[XSTART] 32-to-32 own block: env CommonProgramW6432: none
+[XSTART] 32-to-32 own block: wait 0 exit 7 thread 7 ids 1
+[XSTART] 32-to-32: ExitProcess: suspended wait 102 exit 103, was suspended 1, wait 0 exit 12345678
+[XSTART] 32-to-32: crash: suspended wait 102 exit 103, was suspended 1, wait 0 exit c0000005
+[XSTART] 32-to-32: entry point returns: suspended wait 102 exit 103, was suspended 1, wait 0 exit 2a
+[XSTART] 32-to-32: killed before it runs: suspended wait 102 exit 103, was suspended -1, wait 0 exit 37
+[XSTART] 32: %SystemRoot%\System32\cmd.exe: 32 bits
+[XSTART] 32: %SystemRoot%\System32\cmd.exe as application: 32 bits
+[XSTART] 32: %SystemRoot%\SysWOW64\cmd.exe: 32 bits
+[XSTART] 32: %SystemRoot%\SysWOW64\cmd.exe as application: 32 bits
+[XSTART] 32: %SystemRoot%\Sysnative\cmd.exe: 64 bits
+[XSTART] 32: %SystemRoot%\Sysnative\cmd.exe as application: 64 bits
+[XSTART] 32: cmd.exe: 32 bits
+[XSTART] 64: the 32-bit parent: suspended wait 102 exit 103, was suspended 1, wait 0 exit 0

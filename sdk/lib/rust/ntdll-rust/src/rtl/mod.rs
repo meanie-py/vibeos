@@ -19,6 +19,8 @@ pub mod normalize; // Rtl(Is)NormalizedString over unorm-rust: ntdll_vista.spec,
 pub mod libsupp;
 #[cfg(not(feature = "vista"))]
 pub mod win10; // small Rtl/Ldr exports newer than Server 2003: ntdll.spec only
+#[cfg(all(not(target_arch = "x86"), not(feature = "vista")))]
+pub mod userthread; // RtlUserThreadStart: ntdll.spec, 64-bit only
 pub mod wnf; // WNF subscriptions: ntdll.spec only
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 pub mod wow64shim; // WOW64 host surface, arm64+amd64 (docs/engineering/wow64-plan.md Phase A/E)

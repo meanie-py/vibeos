@@ -51,7 +51,7 @@ PUBLIC KiCallUserMode
 
 
 /*!
- * \brief Exits to user mode, restores only rsp and rip, zeroes the rest.
+ * \brief Exits to user mode, restores only rsp, rbp and rip, zeroes the rest.
  *
  * \todo Merge this with KiCallUserMode + KiUserModeCallout and skip the trap frame.
  *
@@ -114,6 +114,11 @@ KiUserCallbackExit:
     /* The callback runs with the caller's MXCSR (rounding mode, exception masks),
        not the kernel's: the trap frame is a copy of the calling service's */
     ldmxcsr [rsp + KTRAP_FRAME_MxCsr]
+
+    /* The caller's own rbp, as on Windows 11 (payload cbframe). A stack walk from inside the callback
+       goes on from here into the functions that made the call, and one whose frame is in rbp
+       can be unwound only with it. The other non-volatile registers stay zero there too. */
+    mov rbp, [rsp + KTRAP_FRAME_Rbp]
 
     /* Load user mode stack (It was copied to the trap frame) */
     mov rsp, [rsp + KTRAP_FRAME_Rsp]

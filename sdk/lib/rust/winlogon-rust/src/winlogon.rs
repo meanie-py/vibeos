@@ -4012,6 +4012,11 @@ pub unsafe extern "system" fn WinMain(
         logon |= live;
     }
     if logon && !(*WLSession).SASWindow.is_null() {
+        /* The SAS window has no hot keys while setup runs. The live CD's user logs on now, and
+         * needs Ctrl+Alt+Del to log on again after a logoff. */
+        if crate::setup::GetSetupType() != 0 {
+            crate::sas::RegisterHotKeys(WLSession, (*WLSession).SASWindow);
+        }
         crate::notify::CallNotificationDlls(WLSession, StartupHandler);
         RemoveStatusMessage(WLSession);
         DbgPrint(b"[WINLOGON] Init complete. Starting the logon\n\0".as_ptr() as *const i8);
