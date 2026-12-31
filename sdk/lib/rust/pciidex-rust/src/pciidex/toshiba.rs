@@ -1,3 +1,13 @@
+// PROJECT:     ReactOS ATA Bus Driver
+// LICENSE:     BSD-2-Clause (https://spdx.org/licenses/BSD-2-Clause)
+// PURPOSE:     Toshiba PCI IDE controller minidriver
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Adapted from the NetBSD toshide driver
+// Copyright (c) 2009 The NetBSD Foundation, Inc
+//
+// Translated to Rust from drivers/storage/ide/pciidex/chipset/toshiba.c
+
 use crate::prelude::*;
 use core::ffi::c_void;
 
