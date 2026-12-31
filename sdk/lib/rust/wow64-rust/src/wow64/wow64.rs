@@ -137,7 +137,7 @@ static mut Wow64pLdrInitThunk32: PVOID =
 
 static mut Wow64pBTCpuThreadInit: Option<unsafe extern "C" fn() -> ()> = None;
 
-static mut Wow64pGuestFaults: ULONG = 0;
+static Wow64pGuestFaults: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 pub static WOW64_SELF_DLL_NAME: [::core::ffi::c_ushort; 10] = unsafe {
     ::core::mem::transmute::<[u8; 20], [::core::ffi::c_ushort; 10]>(
@@ -771,9 +771,12 @@ unsafe extern "C" fn Wow64pDumpGuestHeap() {
     }
 }
 
-unsafe extern "C" fn Wow64pLogGuestFault() -> BOOLEAN {
-    let N: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!(Wow64pGuestFaults) as *mut LONG) as ULONG;
-    return (N <= 16 || (N & 0x3FF) == 0) as ::core::ffi::c_int as BOOLEAN;
+/// The number of this fault if it is one to log: the first 16 and every 1024th.
+fn Wow64pLogGuestFault() -> Option<ULONG> {
+    let N: ULONG = Wow64pGuestFaults
+        .fetch_add(1, core::sync::atomic::Ordering::Relaxed)
+        .wrapping_add(1);
+    (N <= 16 || (N & 0x3FF) == 0).then_some(N)
 }
 #[no_mangle]
 pub unsafe extern "C" fn Wow64pBuildGuestExceptionFrame(
@@ -894,14 +897,14 @@ unsafe extern "system" fn Wow64pPrepareForExceptionHook(R: *mut EXCEPTION_RECORD
         return;
     }
 
-    if Wow64pLogGuestFault() != 0 {
+    if let Some(Fault) = Wow64pLogGuestFault() {
         DbgPrint(
             b"[FEX-WOW64C] guest fault %08lx eip=%08lx -> 32-bit SEH dispatch (esp=%08lx) #%lu\n\0"
                 as *const u8 as PCSTR,
             Rec32.ExceptionCode,
             (*C).Eip,
             Esp,
-            Wow64pGuestFaults,
+            Fault,
         );
         if Rec32.ExceptionCode == 0xc0000005 as ULONG {
             DbgPrint(
@@ -1050,14 +1053,14 @@ unsafe extern "C" fn Wow64pRedirectGuestFault(Info: *mut EXCEPTION_POINTERS) -> 
         return (FALSE) as BOOLEAN;
     }
 
-    if Wow64pLogGuestFault() != 0 {
+    if let Some(Fault) = Wow64pLogGuestFault() {
         DbgPrint(
             b"[FEX-WOW64C] guest fault %08lx eip=%08lx -> 32-bit SEH dispatch (esp=%08lx) #%lu\n\0"
                 as *const u8 as PCSTR,
             Rec32.ExceptionCode,
             (*C).Eip,
             Esp,
-            Wow64pGuestFaults,
+            Fault,
         );
         if Rec32.ExceptionCode == 0xc0000005 {
             DbgPrint(
