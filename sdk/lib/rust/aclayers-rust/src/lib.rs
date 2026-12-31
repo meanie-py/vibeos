@@ -22,7 +22,6 @@ pub mod aclayers {
     pub mod dispmode;
     pub mod forcedxsetupsuccess;
     pub mod globalmemorystatus;
-    pub mod ignoreloadlibrary;
     pub mod versionlie;
     pub mod vmhorizon;
     pub mod main;

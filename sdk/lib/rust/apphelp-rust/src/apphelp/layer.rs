@@ -734,6 +734,17 @@ pub unsafe extern "system" fn SetPermLayerState(
         p = p.offset(1);
         *fresh33 = '#' as i32 as WCHAR;
     }
+    // Since Windows 8 a new layer goes before the others; the C puts it after them.
+    if bEnable != 0
+        && *wszLayer.offset(0 as isize) as ::core::ffi::c_int != 0
+    {
+        SdbpAppendLayer(
+            &raw mut newLayer as PWSTR,
+            ::core::mem::size_of::<[WCHAR; MAX_LAYER_LENGTH as usize]>() as DWORD,
+            wszLayer,
+            ::core::ptr::null::<WCHAR>(),
+        );
+    }
     loop {
         while *start as ::core::ffi::c_int == ' ' as i32
             || *start as ::core::ffi::c_int == '\t' as i32
@@ -759,16 +770,6 @@ pub unsafe extern "system" fn SetPermLayerState(
         if p.is_null() {
             break;
         }
-    }
-    if bEnable != 0
-        && *wszLayer.offset(0 as isize) as ::core::ffi::c_int != 0
-    {
-        SdbpAppendLayer(
-            &raw mut newLayer as PWSTR,
-            ::core::mem::size_of::<[WCHAR; MAX_LAYER_LENGTH as usize]>() as DWORD,
-            wszLayer,
-            ::core::ptr::null::<WCHAR>(),
-        );
     }
     return SdbSetPermLayerKeys(wszPath, &raw mut newLayer as *mut WCHAR as PCWSTR, bMachine);
 }

@@ -13,13 +13,13 @@ sdk/lib/rust/access-rust/src/access/sound.rs	dll/cpl/access/sound.c	-
 sdk/lib/rust/access/src/lib.rs	sdk/lib/rtl/access.c	-
 sdk/lib/rust/acgenral-rust/src/acgenral/ignoredbgout.rs	dll/appcompat/shims/genral/ignoredbgout.c	-
 sdk/lib/rust/acgenral-rust/src/acgenral/ignorefreelib.rs	dll/appcompat/shims/genral/ignorefreelib.c	-
+sdk/lib/rust/acgenral-rust/src/acgenral/ignoreloadlibrary.rs	dll/appcompat/shims/layer/ignoreloadlibrary.c	-
 sdk/lib/rust/acgenral-rust/src/acgenral/main.rs	dll/appcompat/shims/layer/main.c;dll/appcompat/shims/genral/main.c	-
 sdk/lib/rust/acgenral-rust/src/acgenral/shimtest.rs	dll/appcompat/shims/genral/shimtest.c	-
 sdk/lib/rust/acgenral-rust/src/acgenral/themes.rs	dll/appcompat/shims/genral/themes.c	-
 sdk/lib/rust/aclayers-rust/src/aclayers/dispmode.rs	dll/appcompat/shims/layer/dispmode.c	-
 sdk/lib/rust/aclayers-rust/src/aclayers/forcedxsetupsuccess.rs	dll/appcompat/shims/layer/forcedxsetupsuccess.c	-
 sdk/lib/rust/aclayers-rust/src/aclayers/globalmemorystatus.rs	dll/appcompat/shims/layer/globalmemorystatus.c	-
-sdk/lib/rust/aclayers-rust/src/aclayers/ignoreloadlibrary.rs	dll/appcompat/shims/layer/ignoreloadlibrary.c	-
 sdk/lib/rust/aclayers-rust/src/aclayers/main.rs	dll/appcompat/shims/layer/main.c	-
 sdk/lib/rust/aclayers-rust/src/aclayers/versionlie.rs	dll/appcompat/shims/layer/versionlie.c	-
 sdk/lib/rust/aclayers-rust/src/aclayers/vmhorizon.rs	dll/appcompat/shims/layer/vmhorizon.c	-

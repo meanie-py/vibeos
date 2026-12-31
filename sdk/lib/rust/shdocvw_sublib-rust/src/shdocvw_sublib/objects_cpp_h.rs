@@ -32,10 +32,10 @@ pub unsafe extern "C" fn SHDOCVW_DllGetClassObject(rclsid: REFCLSID, riid: REFII
 
     if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IClassFactory)) != false || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown)) != false
     {
-        if IsEqualGUID!(rclsid, core::ptr::addr_of!(CLSID_MruLongList)) != false ||
-            IsEqualGUID!(rclsid, core::ptr::addr_of!(CLSID_MruPidlList)) != false
+        let pidl = IsEqualGUID!(rclsid, core::ptr::addr_of!(CLSID_MruPidlList)) != false;
+        if pidl || IsEqualGUID!(rclsid, core::ptr::addr_of!(CLSID_MruLongList)) != false
         {
-            return CMruClassFactory_CreateInstance(&*(riid), ppv);
+            return CMruClassFactory_CreateInstance(pidl, &*(riid), ppv);
         }
     }
     else if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IMruDataList)) != false
