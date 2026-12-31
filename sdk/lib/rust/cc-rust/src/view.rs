@@ -18,6 +18,7 @@ use ntkrnl_sys::ddk::{
     PCC_FILE_SIZES, PFILE_OBJECT, PIO_STATUS_BLOCK, PKEVENT, PLARGE_INTEGER, PPRIVATE_CACHE_MAP,
     PSECTION_OBJECT_POINTERS,
 };
+use ntkrnl_sys::ddk::{ExQueueWorkItem, WORK_QUEUE_ITEM, _WORK_QUEUE_TYPE_CriticalWorkQueue};
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 extern "system" {
@@ -432,6 +433,67 @@ unsafe fn CcRosDeleteFileCache(
     *old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
 
     STATUS_SUCCESS
+}
+
+/// Cache maps whose last user was a [`release_map`]. Linked by SharedCacheMapLinks, each with one count in
+/// OpenCount. Under the master lock.
+static mut LAST_RELEASED: _LIST_ENTRY = unsafe { core::mem::zeroed() };
+static mut TEARDOWN_ITEM: WORK_QUEUE_ITEM = unsafe { core::mem::zeroed() };
+static mut TEARDOWN_QUEUED: bool = false;
+
+/// The file's cache map, or null. It stays until [`release_map`], even if everybody else who has it open, the
+/// lazy writer included, lets go of it meanwhile.
+pub(crate) unsafe fn hold_map(section_objects: PSECTION_OBJECT_POINTERS) -> PVOID {
+    let old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
+    let map = (*section_objects).SharedCacheMap as PROS_SHARED_CACHE_MAP;
+    if !map.is_null() {
+        (*map).OpenCount += 1;
+    }
+    KeReleaseQueuedSpinLock(LockQueueMasterLock as _, old_irql);
+    map as PVOID
+}
+
+/// Ends a [`hold_map`]. The caller may hold the file's locks, and taking a map down writes, takes them and can
+/// close the file. So if nobody else has the map open, a worker takes it down.
+pub(crate) unsafe fn release_map(map: PVOID) {
+    let map = map as PROS_SHARED_CACHE_MAP;
+    let mut queue = false;
+    let old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
+    if (*map).OpenCount > 1 {
+        (*map).OpenCount -= 1;
+    } else {
+        // The count now belongs to the list, so nobody else can become the last user.
+        let links = core::ptr::addr_of_mut!((*map).SharedCacheMapLinks);
+        RemoveEntryList(links);
+        InsertTailList(core::ptr::addr_of_mut!(LAST_RELEASED), links);
+        queue = !TEARDOWN_QUEUED;
+        TEARDOWN_QUEUED = true;
+    }
+    KeReleaseQueuedSpinLock(LockQueueMasterLock as _, old_irql);
+    if queue {
+        let item = core::ptr::addr_of_mut!(TEARDOWN_ITEM);
+        (*item).List.Flink = core::ptr::null_mut();
+        (*item).WorkerRoutine = Some(take_down_released);
+        ExQueueWorkItem(item, _WORK_QUEUE_TYPE_CriticalWorkQueue);
+    }
+}
+
+unsafe extern "system" fn take_down_released(_: PVOID) {
+    let mut old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
+    while !IsListEmpty(core::ptr::addr_of_mut!(LAST_RELEASED)) {
+        let links = RemoveHeadList(core::ptr::addr_of_mut!(LAST_RELEASED));
+        InsertTailList(core::ptr::addr_of_mut!(CcCleanSharedCacheMapList), links);
+        let map = (links as *const u8)
+            .offset(-(core::mem::offset_of!(ROS_SHARED_CACHE_MAP, SharedCacheMapLinks) as isize))
+            as PROS_SHARED_CACHE_MAP;
+        // Whoever opened the file again meanwhile keeps the map.
+        (*map).OpenCount -= 1;
+        if (*map).OpenCount == 0 {
+            CcRosDeleteFileCache((*map).FileObject, map, core::ptr::addr_of_mut!(old_irql)); // nolint: irql-balance (it drops the lock before it writes)
+        }
+    }
+    TEARDOWN_QUEUED = false;
+    KeReleaseQueuedSpinLock(LockQueueMasterLock as _, old_irql);
 }
 
 #[no_mangle]
@@ -1101,12 +1163,12 @@ pub unsafe extern "system" fn CcFlushCache(
         return;
     }
 
-    if (*section_object_pointers).SharedCacheMap.is_null() {
+    // The caller need not have the file cached itself, so the map could go away during the flush.
+    shared_cache_map = hold_map(section_object_pointers) as PROS_SHARED_CACHE_MAP;
+    if shared_cache_map.is_null() {
         MmFlushSegment(section_object_pointers, file_offset, length, io_status);
         return;
     }
-
-    shared_cache_map = (*section_object_pointers).SharedCacheMap as PROS_SHARED_CACHE_MAP;
     
     if !file_offset.is_null() {
         flush_start = (*file_offset).QuadPart;
@@ -1188,6 +1250,7 @@ pub unsafe extern "system" fn CcFlushCache(
     }
 
     KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*shared_cache_map).FlushCacheLock));
+    release_map(shared_cache_map as PVOID);
 
     if !io_status.is_null() {
         (*io_status).__bindgen_anon_1.Status = status;
@@ -1276,6 +1339,8 @@ pub unsafe extern "C" fn CcRosInitializeFileCache(
         KeInitializeSpinLock(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock));
         InitializeListHead(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapVacbListHead));
         InitializeListHead(core::ptr::addr_of_mut!((*shared_cache_map).BcbList));
+        // On no list until its section exists; if that fails, the map is taken down as it is.
+        InitializeListHead(core::ptr::addr_of_mut!((*shared_cache_map).SharedCacheMapLinks));
         KeInitializeGuardedMutex(core::ptr::addr_of_mut!((*shared_cache_map).FlushCacheLock));
 
         (*shared_cache_map).Flags = SHARED_CACHE_MAP_IN_CREATION;
@@ -1412,6 +1477,7 @@ pub unsafe extern "system" fn CcInitView() {
     InitializeListHead(core::ptr::addr_of_mut!(VacbLruListHead));
     InitializeListHead(core::ptr::addr_of_mut!(CcDeferredWrites));
     InitializeListHead(core::ptr::addr_of_mut!(CcCleanSharedCacheMapList));
+    InitializeListHead(core::ptr::addr_of_mut!(LAST_RELEASED));
     KeInitializeSpinLock(core::ptr::addr_of_mut!(CcDeferredWriteSpinLock));
     
     ExInitializeNPagedLookasideList(
