@@ -21,6 +21,7 @@ pub mod shim; // shim template framework: setup_shim.inl / implement_shim.inl po
 pub mod acgenral {
     pub mod ignoredbgout;
     pub mod ignorefreelib;
+    pub mod ignoreloadlibrary; // from shims/layer: in this DLL since Windows 8
     pub mod main;
     // CMakeLists: msys2.c is compiled for amd64 only.
     #[cfg(target_arch = "x86_64")]
