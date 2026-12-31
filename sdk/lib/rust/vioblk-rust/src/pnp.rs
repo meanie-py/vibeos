@@ -888,7 +888,7 @@ unsafe fn flush(fdo: &mut Fdo) -> Result<(), scsidisk::Sense> {
         Some(Ok(())) => Ok(()),
         _ => {
             vlog!("virtio-mmio {:#x}: flush failed", fdo.regs);
-            Err(scsidisk::media_error(true))
+            Err(scsidisk::Fault::Passing.sense(true))
         }
     }
 }
@@ -953,7 +953,8 @@ unsafe fn run(fdo: &mut Fdo, write: bool, lba: u64, blocks: u64, buf: &mut [u8])
                 sector,
                 e
             );
-            return Err(scsidisk::media_error(write));
+            // virtio-blk has one error for everything (VIRTIO_BLK_S_IOERR).
+            return Err(scsidisk::Fault::Passing.sense(write));
         }
         if !write {
             core::ptr::copy_nonoverlapping(fdo.arena, buf[done..].as_mut_ptr(), chunk);

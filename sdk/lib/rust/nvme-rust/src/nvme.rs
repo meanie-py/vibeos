@@ -60,6 +60,10 @@
 //! rebuilt and the requests that waited start. A controller that will not come
 //! back fails everything from then on.
 //!
+//! A command the controller fails without the Do Not Retry bit gets its request sent again,
+//! whole and after a pause, a few times (scsidisk's nvme.rs has the numbers). A request on
+//! its way back waits in its queue's parked list, which the same timer looks at.
+//!
 //! Register and command layouts are from the NVM Express Base Specification
 //! (2.0); the section numbers below are that document's.
 
@@ -77,6 +81,7 @@ use ntkrnl_sys::ddk::{
 };
 use ntkrnl_sys::guards::SpinLockGuard;
 use ntkrnl_sys::ke::KSPIN_LOCK;
+use scsidisk::nvme::Status;
 
 use crate::print::nvprint;
 
@@ -186,8 +191,8 @@ pub enum Error {
     Timeout(&'static str),
     /// CSTS.CFS: the controller hit a fatal error.
     Fatal,
-    /// A command completed with an error: status code type and code.
-    Status(&'static str, u8, u8),
+    /// A command completed with an error.
+    Status(&'static str, Status),
     /// The controller was reset with the command in flight (or did not come back
     /// from a reset); a retry may succeed.
     Reset,
@@ -293,12 +298,6 @@ impl Queue {
     }
 }
 
-/// Status (4.2.3): code type in 27:25, code in 24:17. None when it succeeded.
-fn status(dw3: u32) -> Option<(u8, u8)> {
-    let (sct, sc) = ((dw3 >> 25 & 7) as u8, (dw3 >> 17) as u8);
-    (sct != 0 || sc != 0).then_some((sct, sc))
-}
-
 /// What Identify Controller says about the device.
 #[derive(Clone, Copy)]
 pub struct Identity {
@@ -354,13 +353,17 @@ pub struct Request {
     /// completed.
     pub done: unsafe fn(*mut Request),
     pub context: *mut c_void,
-    /// The first command to fail, if one did; the rest were not issued.
+    /// The command that failed, if one did, at the last try; the rest were not issued.
     pub error: Option<Error>,
+    /// How often the request has failed.
+    pub tries: u32,
     // The engine's, under its queue's lock.
     direct: bool,
     issued: u64,
     outstanding: u32,
     queued: bool,
+    /// While it is parked: when it goes back on the queue.
+    due: u64,
     next: *mut Request,
 }
 
@@ -378,10 +381,12 @@ impl Request {
             done,
             context,
             error: None,
+            tries: 0,
             direct: false,
             issued: 0,
             outstanding: 0,
             queued: false,
+            due: 0,
             next: null_mut(),
         }
     }
@@ -392,6 +397,14 @@ impl Request {
 
     fn finished(&self) -> bool {
         self.outstanding == 0 && (self.issued == self.blocks || self.error.is_some())
+    }
+
+    /// Did it fail with a status that allows another try?
+    fn may_retry(&self) -> bool {
+        matches!(
+            self.error,
+            Some(Error::Status(_, Status { retry: true, .. }))
+        )
     }
 }
 
@@ -457,6 +470,8 @@ struct Io {
     /// The FIFO of requests not yet fully issued.
     head: *mut Request,
     tail: *mut Request,
+    /// Requests that failed and are sent again when their pause is over.
+    parked: *mut Request,
     /// With an interrupt connected: where the timer saw a completion waiting
     /// at its last tick (`Queue::position`), or u32::MAX.
     poll_mark: u32,
@@ -478,6 +493,8 @@ pub struct Stats {
     /// Controller resets, and the commands they failed back.
     pub resets: u32,
     pub reset_failed: u32,
+    /// Requests sent again after the controller failed them.
+    pub retried: u32,
 }
 
 pub struct Controller {
@@ -1123,8 +1140,8 @@ impl Controller {
                 if dw3 as u16 != cid {
                     nvprint!("{}: completion for command {} while {} was outstanding\n", what, dw3 as u16, cid);
                 }
-                return match status(dw3) {
-                    Some((sct, sc)) => Err(Error::Status(what, sct, sc)),
+                return match Status::from_dword3(dw3) {
+                    Some(status) => Err(Error::Status(what, status)),
                     None => Ok(dw0),
                 };
             }
@@ -1168,6 +1185,7 @@ impl Controller {
         req.issued = 0;
         req.outstanding = 0;
         req.error = None;
+        req.tries = 0;
         req.next = null_mut();
         if self.dead.load(Ordering::Acquire) {
             req.error = Some(Error::Reset);
@@ -1177,14 +1195,38 @@ impl Controller {
         let cpu = KeGetCurrentProcessorNumberEx(null_mut()) as usize;
         let io = &mut *self.ios[self.cpu_queue[cpu % MAX_CPUS] as usize];
         let _g = SpinLockGuard::acquire(io.lock.get());
-        req.queued = true;
+        Self::push(io, r);
+        self.pump(io);
+    }
+
+    /// Put `r` at the end of the FIFO, under the queue's lock.
+    unsafe fn push(io: &mut Io, r: *mut Request) {
+        (*r).queued = true;
+        (*r).next = null_mut();
         if io.tail.is_null() {
             io.head = r;
         } else {
             (*io.tail).next = r;
         }
         io.tail = r;
-        self.pump(io);
+    }
+
+    /// Put the parked requests whose pause is over back on the FIFO, from their first block.
+    unsafe fn unpark(io: &mut Io) {
+        let now = now_us();
+        let mut link = &raw mut io.parked;
+        while !(*link).is_null() {
+            let r = *link;
+            if (*r).due > now {
+                link = &raw mut (*r).next;
+                continue;
+            }
+            *link = (*r).next;
+            (*r).issued = 0;
+            (*r).error = None;
+            io.stats.retried += 1;
+            Self::push(io, r);
+        }
     }
 
     fn pop(io: &mut Io) {
@@ -1277,7 +1319,9 @@ impl Controller {
             wmb();
             self.ring(io.queue.id, false, io.queue.tail);
         }
-        if io.in_flight > 0 && !self.timer_set.swap(true, Ordering::AcqRel) {
+        if (io.in_flight > 0 || !io.parked.is_null())
+            && !self.timer_set.swap(true, Ordering::AcqRel)
+        {
             let mut due: LARGE_INTEGER = core::mem::zeroed();
             due.QuadPart = -10_000 * POLL_MS;
             KeSetTimer(&raw mut (*self.irq).timer, due, &raw mut (*self.irq).timer_dpc);
@@ -1379,6 +1423,7 @@ impl Controller {
             }
             if !interrupt {
                 overdue = self.check_overdue(io);
+                Self::unpark(io);
             }
             self.pump(io);
         }
@@ -1424,13 +1469,16 @@ impl Controller {
             io.in_flight -= 1;
             r.outstanding -= 1;
             if slot.bounce {
-                if r.op == Op::Read && status(dw3).is_none() {
+                if r.op == Op::Read && Status::from_dword3(dw3).is_none() {
                     core::ptr::copy_nonoverlapping(io.bounce, r.system.add(slot.offset), slot.bytes);
                 }
                 io.bounce_busy = false;
             }
-            if let Some((sct, sc)) = status(dw3) {
-                r.error.get_or_insert(Error::Status(r.op.name(), sct, sc));
+            if let Some(status) = Status::from_dword3(dw3) {
+                // Of several, one that says not to try again decides.
+                if r.error.is_none() || r.may_retry() && !status.retry {
+                    r.error = Some(Error::Status(r.op.name(), status));
+                }
             }
             Self::finish_if_done(io, r, finished);
         }
@@ -1443,12 +1491,21 @@ impl Controller {
         n
     }
 
-    /// Link `r` onto `finished` when nothing of it is left to do.
+    /// When nothing of `r` is left to do, link it onto `finished`, or park it for another try.
     unsafe fn finish_if_done(io: &mut Io, r: &mut Request, finished: &mut *mut Request) {
         if r.finished() {
             if r.queued {
                 // Only the head is ever part-way issued.
                 Self::pop(io);
+            }
+            if let Some(Error::Status(_, status)) = r.error {
+                r.tries += 1;
+                if let Some(pause) = status.pause_ms(r.tries) {
+                    r.due = now_us() + pause as u64 * 1000;
+                    r.next = io.parked;
+                    io.parked = r;
+                    return;
+                }
             }
             r.next = *finished;
             *finished = r;
@@ -1616,6 +1673,12 @@ impl Controller {
                     finished = r;
                 }
             }
+            while !io.parked.is_null() {
+                let r = &mut *io.parked;
+                io.parked = r.next;
+                r.next = finished;
+                finished = r;
+            }
         }
         Self::call_back(finished);
     }
@@ -1631,6 +1694,7 @@ impl Controller {
             total.direct += s.direct;
             total.bounced += s.bounced;
             total.reset_failed += s.reset_failed;
+            total.retried += s.retried;
         }
         total.resets = self.resets.load(Ordering::Relaxed);
         total

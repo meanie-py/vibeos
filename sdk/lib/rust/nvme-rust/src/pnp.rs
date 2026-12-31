@@ -1154,10 +1154,18 @@ unsafe fn irp_done(r: *mut Request) {
     let io = IoGetCurrentIrpStackLocation(irp);
     let ext = &*((*(*io).DeviceObject).DeviceExtension as *const DiskExt);
     let srb = (*io).Parameters.Scsi.Srb as *mut Srb;
-    let (op, lba, bytes, error) = ((*r).op, (*r).lba, (*r).bytes(), (*r).error);
+    let (op, lba, bytes, tries, error) = ((*r).op, (*r).lba, (*r).bytes(), (*r).tries, (*r).error);
     ExFreePoolWithTag(r.cast(), 0);
     if let Some(e) = error {
-        nvprint!("controller {}: {} of {} bytes at block {} failed: {:?}\n", (*ext.fdo).number, op.name(), bytes, lba, e);
+        nvprint!(
+            "controller {}: {} of {} bytes at block {} failed, {} tries: {:?}\n",
+            (*ext.fdo).number,
+            op.name(),
+            bytes,
+            lba,
+            tries,
+            e
+        );
     }
     if matches!(error, Some(nvme::Error::Reset)) {
         // Not the medium's fault: the controller was reset under it.
@@ -1175,7 +1183,8 @@ unsafe fn irp_done(r: *mut Request) {
     }
     let result = match error {
         None => Ok(bytes),
-        Some(_) => Err(scsidisk::media_error(op != Op::Read)),
+        Some(nvme::Error::Status(_, status)) => Err(status.fault().sense(op != Op::Read)),
+        Some(_) => Err(scsidisk::Fault::Passing.sense(op != Op::Read)),
     };
     finish(irp, srb, result);
 }

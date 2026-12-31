@@ -585,7 +585,8 @@ unsafe fn transfer(a: &mut Adapter, srb: &mut SCSI_REQUEST_BLOCK, lba: u64, coun
 
 fn flush(a: &mut Adapter) -> u32 {
     match a.blk.as_mut().map(|b| b.flush()) {
-        Some(Ok(())) | None => SRB_STATUS_SUCCESS,
-        Some(Err(_)) => SRB_STATUS_ERROR,
+        Some(Ok(())) => SRB_STATUS_SUCCESS,
+        // None: the adapter was given up.
+        Some(Err(_)) | None => SRB_STATUS_ERROR,
     }
 }
