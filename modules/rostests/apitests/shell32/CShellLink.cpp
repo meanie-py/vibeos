@@ -473,6 +473,213 @@ TestIconLocation(void)
 }
 
 
+/* IShellLink::GetPath with buffers that are too small, just large enough and larger (Windows 11) */
+static
+VOID
+TestGetPathLength(void)
+{
+    static const PCWSTR Paths[] = { L"C:\\Windows\\System32\\cmd.exe", L"%SystemRoot%\\System32\\cmd.exe" };
+    HRESULT hr;
+    CComPtr<IShellLinkW> psl;
+    CComPtr<IShellLinkA> pslA;
+    WCHAR bufferW[2 * MAX_PATH], expected[MAX_PATH];
+    CHAR bufferA[2 * MAX_PATH], expectedA[MAX_PATH];
+    WIN32_FIND_DATAW fd;
+
+    hr = CoCreateInstance(CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, IID_PPV_ARG(IShellLinkW, &psl));
+    ok(hr == S_OK, "CoCreateInstance, hr = 0x%lx\n", hr);
+    if (FAILED(hr))
+        return;
+    hr = psl->QueryInterface(IID_PPV_ARG(IShellLinkA, &pslA));
+    ok(hr == S_OK, "QueryInterface, hr = 0x%lx\n", hr);
+    if (FAILED(hr))
+        return;
+
+    for (UINT i = 0; i < _countof(Paths); i++)
+    {
+        hr = psl->SetPath(Paths[i]);
+        ok(hr == S_OK, "SetPath(%u), hr = 0x%lx\n", i, hr);
+
+        for (UINT raw = 0; raw <= 1; raw++)
+        {
+            DWORD flags = raw ? SLGP_RAWPATH : 0;
+            if (raw)
+                lstrcpynW(expected, Paths[i], _countof(expected));
+            else
+                ExpandEnvironmentStringsW(Paths[i], expected, _countof(expected));
+            WideCharToMultiByte(CP_ACP, 0, expected, -1, expectedA, _countof(expectedA), NULL, NULL);
+
+            int len = lstrlenW(expected);
+            const int sizes[] = { 0, 1, 5, len, len + 1, len + 2, MAX_PATH, MAX_PATH + 1, 2 * MAX_PATH };
+            for (UINT k = 0; k < _countof(sizes); k++)
+            {
+                int cch = sizes[k];
+                int copied = min(len, cch - 1);
+                HRESULT hrExpected = cch == 0 ? E_INVALIDARG
+                                   : cch <= len ? HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER) : S_OK;
+
+                memset(bufferW, 0x55, sizeof(bufferW));
+                memset(&fd, 0x55, sizeof(fd));
+                hr = psl->GetPath(bufferW, cch, &fd, flags);
+                ok(hr == hrExpected, "%u/%lu/%d: hr = 0x%lx, expected 0x%lx\n", i, flags, cch, hr, hrExpected);
+                ok(!_wcsicmp(fd.cFileName, L"cmd.exe"), "%u/%lu/%d: cFileName '%ls'\n", i, flags, cch, fd.cFileName);
+                if (cch)
+                {
+                    ok(!_wcsnicmp(bufferW, expected, copied) && !bufferW[copied],
+                       "%u/%lu/%d: '%.40ls'\n", i, flags, cch, bufferW);
+                }
+                ok(bufferW[cch ? copied + 1 : 0] == 0x5555, "%u/%lu/%d: wrote past the end\n", i, flags, cch);
+
+                memset(bufferA, 0x55, sizeof(bufferA));
+                hr = pslA->GetPath(bufferA, cch, NULL, flags);
+                ok(hr == S_OK, "%u/%lu/%d: ANSI hr = 0x%lx\n", i, flags, cch, hr);
+                if (cch)
+                {
+                    ok(!_strnicmp(bufferA, expectedA, copied) && !bufferA[copied],
+                       "%u/%lu/%d: ANSI '%.40s'\n", i, flags, cch, bufferA);
+                }
+                ok(bufferA[cch ? copied + 1 : 0] == 0x55, "%u/%lu/%d: ANSI wrote past the end\n", i, flags, cch);
+            }
+        }
+    }
+}
+
+static
+VOID
+WriteLinkString(HANDLE hFile, PCWSTR psz)
+{
+    DWORD written;
+    WORD len = (WORD)lstrlenW(psz);
+    WriteFile(hFile, &len, sizeof(len), &written, NULL);
+    WriteFile(hFile, psz, len * sizeof(WCHAR), &written, NULL);
+}
+
+/* Load a shortcut that names its target by a relative path only */
+static
+VOID
+CheckRelativeLink(PCWSTR pszLink, PCWSTR pszRelative, PCWSTR pszWorkDir)
+{
+    BYTE header[76] = { 0 };
+    DWORD written, terminator = 0;
+    HRESULT hr;
+    CComPtr<IPersistFile> ppf;
+    CComPtr<IShellLinkW> psl;
+    WCHAR buffer[MAX_PATH];
+    SHFILEINFOW fi;
+    int len = lstrlenW(pszRelative);
+
+    *(DWORD*)header = sizeof(header);
+    memcpy(header + 4, &CLSID_ShellLink, sizeof(CLSID));
+    *(DWORD*)(header + 20) = SLDF_HAS_RELPATH | SLDF_UNICODE | (pszWorkDir ? SLDF_HAS_WORKINGDIR : 0);
+    *(DWORD*)(header + 60) = SW_SHOWNORMAL;
+    HANDLE hFile = CreateFileW(pszLink, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    ok(hFile != INVALID_HANDLE_VALUE, "CreateFileW, error %lu\n", GetLastError());
+    if (hFile == INVALID_HANDLE_VALUE)
+        return;
+    WriteFile(hFile, header, sizeof(header), &written, NULL);
+    WriteLinkString(hFile, pszRelative);
+    if (pszWorkDir)
+        WriteLinkString(hFile, pszWorkDir);
+    WriteFile(hFile, &terminator, sizeof(terminator), &written, NULL);
+    CloseHandle(hFile);
+
+    hr = CoCreateInstance(CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, IID_PPV_ARG(IPersistFile, &ppf));
+    ok(hr == S_OK, "CoCreateInstance, hr = 0x%lx\n", hr);
+    if (FAILED(hr))
+        return;
+    hr = ppf->Load(pszLink, STGM_READ);
+    ok(hr == S_OK, "%.40ls (%d): Load, hr = 0x%lx\n", pszRelative, len, hr);
+    hr = ppf->QueryInterface(IID_PPV_ARG(IShellLinkW, &psl));
+    ok(hr == S_OK, "QueryInterface, hr = 0x%lx\n", hr);
+    if (FAILED(hr))
+        return;
+
+    buffer[0] = L'x';
+    hr = psl->GetPath(buffer, _countof(buffer), NULL, 0);
+    ok(hr == S_FALSE && !buffer[0], "%.40ls (%d): GetPath, hr = 0x%lx, '%ls'\n", pszRelative, len, hr, buffer);
+    if (pszWorkDir)
+    {
+        hr = psl->GetWorkingDirectory(buffer, _countof(buffer));
+        ok(hr == S_OK && !lstrcmpiW(buffer, pszWorkDir), "GetWorkingDirectory, hr = 0x%lx, '%ls'\n", hr, buffer);
+    }
+
+    /* The shell shows the file with an icon, whatever it points to. */
+    memset(&fi, 0, sizeof(fi));
+    ok(SHGetFileInfoW(pszLink, 0, &fi, sizeof(fi), SHGFI_ICON) != 0 && fi.hIcon != NULL,
+       "%.40ls (%d): no icon\n", pszRelative, len);
+    if (fi.hIcon)
+        DestroyIcon(fi.hIcon);
+}
+
+static
+VOID
+TestRelativeLinks(void)
+{
+    static const UINT Lengths[] = { 100, 259, 260, 300, 600, 5000 };
+    WCHAR temp[MAX_PATH], dir[MAX_PATH], sub[MAX_PATH], link[MAX_PATH], target[MAX_PATH];
+    static WCHAR path[5100];
+
+    GetTempPathW(_countof(temp), temp);
+    wsprintfW(dir, L"%slnktest", temp);
+    wsprintfW(sub, L"%s\\sub", dir);
+    wsprintfW(link, L"%s\\test.lnk", dir);
+    wsprintfW(target, L"%s\\there.txt", sub);
+    CreateDirectoryW(dir, NULL);
+    CreateDirectoryW(sub, NULL);
+    CloseHandle(CreateFileW(target, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+
+    CheckRelativeLink(link, L"sub\\there.txt", NULL);
+    CheckRelativeLink(link, L".\\sub\\there.txt", NULL);
+    CheckRelativeLink(link, L"..\\lnktest\\sub\\there.txt", NULL);
+    CheckRelativeLink(link, L"there.txt", sub);
+    CheckRelativeLink(link, L"sub\\gone.txt", NULL);
+    CheckRelativeLink(link, L"gone.txt", sub);
+    CheckRelativeLink(link, L"\\\\localhost\\none\\gone.txt", NULL);
+
+    for (UINT i = 0; i < _countof(Lengths); i++)
+    {
+        path[0] = 0;
+        while (lstrlenW(path) + 13u <= Lengths[i])
+            lstrcatW(path, L"sub\\..\\");
+        lstrcatW(path, L"sub\\there.txt");
+        CheckRelativeLink(link, path, NULL);
+        CheckRelativeLink(link, path, dir);
+    }
+
+    DeleteFileW(link);
+    DeleteFileW(target);
+    RemoveDirectoryW(sub);
+    RemoveDirectoryW(dir);
+}
+
+/* A file name that is nearly all extension has an icon too */
+static
+VOID
+TestLongExtension(void)
+{
+    static const UINT Lengths[] = { 10, 200, 235, 239, 240, 241, 250, 253 };
+    WCHAR path[MAX_PATH] = L"C:\\a.";
+    SHFILEINFOW fi;
+
+    for (UINT i = 0; i < _countof(Lengths); i++)
+    {
+        for (UINT k = 0; k < Lengths[i]; k++)
+            path[5 + k] = L'e';
+        path[5 + Lengths[i]] = 0;
+        HANDLE hFile = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        ok(hFile != INVALID_HANDLE_VALUE, "%u: CreateFileW, error %lu\n", Lengths[i], GetLastError());
+        if (hFile == INVALID_HANDLE_VALUE)
+            continue;
+        CloseHandle(hFile);
+
+        memset(&fi, 0, sizeof(fi));
+        ok(SHGetFileInfoW(path, 0, &fi, sizeof(fi), SHGFI_ICON) != 0 && fi.hIcon != NULL, "%u: no icon\n", Lengths[i]);
+        if (fi.hIcon)
+            DestroyIcon(fi.hIcon);
+        DeleteFileW(path);
+    }
+}
+
 START_TEST(CShellLink)
 {
     CCoInit ComInit;
@@ -480,6 +687,9 @@ START_TEST(CShellLink)
     TestShellLink();
     TestDescription();
     TestIconLocation();
+    TestGetPathLength();
+    TestRelativeLinks();
+    TestLongExtension();
 }
 
 START_TEST(SHGetNewLinkInfo)
