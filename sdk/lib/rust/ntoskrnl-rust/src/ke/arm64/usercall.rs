@@ -13,13 +13,7 @@ use ntkrnl_sys::mm::*;
 use ntkrnl_sys::rtl::*;
 
 use ntkrnl_sys::ddk::{
-    _KTHREAD,
-    KPROCESSOR_MODE,
-    KTRAP_FRAME, PKTRAP_FRAME,
-    PKTHREAD,
-    PTEB,
-    PKCALLOUT_FRAME,
-    PKEXCEPTION_FRAME,
+    _KTHREAD, KPROCESSOR_MODE, KTRAP_FRAME, PKCALLOUT_FRAME, PKTHREAD, PKTRAP_FRAME, PTEB,
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
@@ -31,7 +25,7 @@ unsafe fn KiGetCurrentThread() -> PKTHREAD {
 
 extern "system" {
     fn KiCallUserMode(OutputBuffer: *mut PVOID, OutputLength: *mut ULONG) -> NTSTATUS;
-    fn KiExceptionExit(TrapFrame: PKTRAP_FRAME, ExceptionFrame: PKEXCEPTION_FRAME) -> !;
+    fn KiUserCallbackExit(TrapFrame: PKTRAP_FRAME) -> !;
     fn KiCallbackReturn(CalloutFrame: PVOID, Status: NTSTATUS) -> !;
     fn MmAccessFault(FaultCode: ULONG, Address: PVOID, Mode: KPROCESSOR_MODE, TrapInformation: PVOID) -> NTSTATUS;
     fn MmGrowKernelStack(StackPointer: PVOID) -> NTSTATUS;
@@ -48,6 +42,26 @@ const OriginalApcEnvironment: u8 = 0;
 
 // KTRAP_FRAME_LENGTH in usercall_asm.S, the space KiCallUserMode reserves for the callback's trap frame.
 const _: () = assert!(core::mem::size_of::<KTRAP_FRAME>() == 0x160);
+
+/// Code may use so many bytes below its stack pointer.
+const USER_RED_ZONE: ULONG_PTR = 16;
+
+/// What ntdll's KiUserCallbackDispatcher finds at its stack pointer; the arguments follow. The layout is
+/// Windows', from Wine's test (winetests/ntdll/exception.c, test_KiUserCallbackDispatcher). Sp and Pc are the
+/// machine frame from which a stack walk goes on into the code that made the system call.
+#[repr(C)]
+struct USER_CALLOUT_FRAME {
+    Buffer: u64,
+    Length: ULONG,
+    ApiNumber: ULONG,
+    Unused: u64,
+    Lr: u64,
+    Sp: u64,
+    Pc: u64,
+}
+
+const _: () = assert!(core::mem::size_of::<USER_CALLOUT_FRAME>() == 0x30);
+const _: () = assert!(core::mem::offset_of!(USER_CALLOUT_FRAME, Lr) == 0x18);
 
 #[no_mangle]
 pub unsafe extern "C" fn KiUserModeCallout(CalloutFrame: PKCALLOUT_FRAME) -> NTSTATUS {
@@ -103,11 +117,6 @@ pub unsafe extern "C" fn KiUserModeCallout(CalloutFrame: PKCALLOUT_FRAME) -> NTS
 
     (*CallbackTrapFrame).Spsr = 0;
 
-    (*CallbackTrapFrame).__bindgen_anon_3.X[0] = (*TrapFrame).__bindgen_anon_3.X[0];
-    (*CallbackTrapFrame).__bindgen_anon_3.X[1] = (*TrapFrame).__bindgen_anon_3.X[1];
-    (*CallbackTrapFrame).__bindgen_anon_3.X[2] = (*TrapFrame).__bindgen_anon_3.X[2];
-    (*CallbackTrapFrame).Sp = (*TrapFrame).Sp;
-
     (*CallbackTrapFrame).ExceptionActive = 1u8;
     // The copy carried VfpState, a DISTANCE to the NEON area below the ORIGINAL
     // frame (trap.S NEON_SAVE); measured from here it lands on this function's own
@@ -128,7 +137,7 @@ pub unsafe extern "C" fn KiUserModeCallout(CalloutFrame: PKCALLOUT_FRAME) -> NTS
         );
     }
 
-    KiExceptionExit(CallbackTrapFrame, core::ptr::null_mut());
+    KiUserCallbackExit(CallbackTrapFrame);
 }
 
 #[no_mangle]
@@ -145,45 +154,55 @@ pub unsafe extern "system" fn KeUserModeCallback(
     let UserStackPointer: *mut ULONG_PTR = KiGetUserModeStackAddress();
     let OldStack: ULONG_PTR = *UserStackPointer;
 
-    let ArgBase: ULONG_PTR = ALIGN_DOWN_BY(OldStack - ArgumentLength as ULONG_PTR, 16);
+    let ArgBase: ULONG_PTR = ALIGN_DOWN_BY(
+        OldStack.wrapping_sub(USER_RED_ZONE + ArgumentLength as ULONG_PTR),
+        16,
+    );
+    let FrameBase: ULONG_PTR = ArgBase.wrapping_sub(core::mem::size_of::<USER_CALLOUT_FRAME>());
 
-    {
-        let PageStart: ULONG_PTR = ArgBase & !(PAGE_SIZE - 1);
-        let PageEnd: ULONG_PTR = (ArgBase + ArgumentLength as ULONG_PTR + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
-        let mut Page: ULONG_PTR = PageStart;
+    // C: inside a try whose handler returns the exception's code.
+    if let Err(status) = ntkrnl_sys::probe::probe_user_buffer_write(
+        FrameBase as PVOID,
+        core::mem::size_of::<USER_CALLOUT_FRAME>() + ArgumentLength as usize,
+        core::mem::size_of::<PVOID>(),
+        USER_MODE,
+    ) {
+        return status;
+    }
 
-        while Page < PageEnd {
-            if MmIsAddressValid(Page as PVOID) == 0u8 {
-                let FaultStatus = MmAccessFault(0x02, Page as PVOID, USER_MODE, core::ptr::null_mut());
-                if FaultStatus < 0 {
-                    return STATUS_ACCESS_VIOLATION;
-                }
-            }
-            Page += PAGE_SIZE;
+    if ArgumentLength != 0 {
+        if let Err(status) = ntkrnl_sys::probe::safe_copy_to_user(
+            ArgBase as PVOID,
+            Argument as *const core::ffi::c_void,
+            ArgumentLength as usize,
+            1,
+            USER_MODE,
+        ) {
+            return status;
         }
     }
 
-    // C: RtlCopyMemory, which accepts (NULL, 0). copy_nonoverlapping does NOT: its pointers
-    // must be non-null even for a zero-byte copy, and with debug assertions that is a panic.
-    // ClientThreadSetup calls back with (NULL, 0), so the first win32k thread to convert on
-    // arm64 BUGCHECKed 0xE0525354 once win32k stopped skipping it (2026-12-04).
-    if ArgumentLength != 0 {
-        core::ptr::copy_nonoverlapping(
-            Argument as *const u8,
-            ArgBase as *mut u8,
-            ArgumentLength as usize,
-        );
+    let TrapFrame: PKTRAP_FRAME = (*KiGetCurrentThread()).TrapFrame;
+    let Frame = USER_CALLOUT_FRAME {
+        Buffer: ArgBase as u64,
+        Length: ArgumentLength,
+        ApiNumber: RoutineIndex,
+        Unused: 0,
+        Lr: (*TrapFrame).Lr,
+        Sp: OldStack as u64,
+        Pc: (*TrapFrame).Pc,
+    };
+    if let Err(status) = ntkrnl_sys::probe::safe_copy_to_user(
+        FrameBase as PVOID,
+        core::ptr::addr_of!(Frame) as *const core::ffi::c_void,
+        core::mem::size_of::<USER_CALLOUT_FRAME>(),
+        1,
+        USER_MODE,
+    ) {
+        return status;
     }
 
-    {
-        let TrapFrame: PKTRAP_FRAME = (*KiGetCurrentThread()).TrapFrame;
-        (*TrapFrame).__bindgen_anon_3.X[0] = RoutineIndex as u64;
-        (*TrapFrame).__bindgen_anon_3.X[1] = ArgBase as u64;
-        (*TrapFrame).__bindgen_anon_3.X[2] = ArgumentLength as u64;
-        (*TrapFrame).Sp = ArgBase as u64;
-    }
-
-    *UserStackPointer = ArgBase;
+    *UserStackPointer = FrameBase;
 
     let Teb: PTEB = (*KiGetCurrentThread()).Teb;
 

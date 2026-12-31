@@ -785,6 +785,18 @@ pub unsafe extern "system" fn FatCommonRead(IrpContext: *mut IRP_CONTEXT, Irp: *
                                 FatNormalizeAndRaiseStatus(IrpContext, *p_status);
                             } else {
                                 NT_ASSERT!(((*(*p_irp)).IoStatus.Information == BytesToRead as _) as i32);
+                            // The disk's bytes behind the valid length, in its last sector, are what
+                            // the cluster held before. A page must not show them: whoever makes the
+                            // file longer counts on zeros there. The C leaves them.
+                            if PagingIo != 0 && BytesToRead > ByteCount {
+                                SystemBuffer = FatMapUserBuffer(IrpContext, *p_irp);
+                                SafeZeroMemory(
+                                    IrpContext,
+                                    (SystemBuffer as *mut u8).add(ByteCount as usize)
+                                        as *mut core::ffi::c_void,
+                                    (BytesToRead - ByteCount) as usize,
+                                );
+                            }
                                 (*(*p_irp)).IoStatus.Information = RequestedByteCount as _;
                             }
 

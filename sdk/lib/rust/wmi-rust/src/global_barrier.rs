@@ -9,9 +9,20 @@
 #[inline(never)]
 pub unsafe extern "C" fn _wmi_global_write_barrier() {
     use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
-    write_volatile(addr_of_mut!(crate::guidobj::WmipGuidObjectType), read_volatile(addr_of!(crate::guidobj::WmipGuidObjectType)));
-    write_volatile(addr_of_mut!(crate::guidobj::WmipGenericMapping), read_volatile(addr_of!(crate::guidobj::WmipGenericMapping)));
-    write_volatile(addr_of_mut!(crate::wmidrv::WmipServiceDeviceObject), read_volatile(addr_of!(crate::wmidrv::WmipServiceDeviceObject)));
-    write_volatile(addr_of_mut!(crate::wmidrv::WmipAdminDeviceObject), read_volatile(addr_of!(crate::wmidrv::WmipAdminDeviceObject)));
-    write_volatile(addr_of_mut!(crate::wmidrv::WmipFastIoDispatch), read_volatile(addr_of!(crate::wmidrv::WmipFastIoDispatch)));
+    write_volatile(
+        addr_of_mut!(crate::guidobj::WmipGuidObjectType),
+        read_volatile(addr_of!(crate::guidobj::WmipGuidObjectType)),
+    );
+    write_volatile(
+        addr_of_mut!(crate::guidobj::WmipGenericMapping),
+        read_volatile(addr_of!(crate::guidobj::WmipGenericMapping)),
+    );
+    write_volatile(
+        addr_of_mut!(crate::wmidrv::WmipServiceDeviceObject),
+        read_volatile(addr_of!(crate::wmidrv::WmipServiceDeviceObject)),
+    );
+    write_volatile(
+        addr_of_mut!(crate::wmidrv::WmipAdminDeviceObject),
+        read_volatile(addr_of!(crate::wmidrv::WmipAdminDeviceObject)),
+    );
 }

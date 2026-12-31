@@ -396,6 +396,18 @@ pub unsafe extern "C" fn SocketStateUnlock(FCB: PAFD_FCB) {
     KeReleaseMutex(core::ptr::addr_of_mut!((*FCB).Mutex), 0u8);
 }
 
+/// Copies to `to`, an address in the buffer the caller of `Irp` gave.
+pub unsafe fn copy_to_caller(
+    Irp: PIRP,
+    to: PVOID,
+    from: *const core::ffi::c_void,
+    length: usize,
+) -> NTSTATUS {
+    ntkrnl_sys::probe::safe_copy_to_user(to, from, length, 1, (*Irp).RequestorMode)
+        .err()
+        .unwrap_or(STATUS_SUCCESS)
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn UnlockAndMaybeComplete(
     FCB: PAFD_FCB,
