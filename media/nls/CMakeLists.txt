@@ -125,13 +125,13 @@ list(APPEND GEN_NLS
 # "system32\\<name>.nls" and the file-system redirect sends it to syswow64; Windows x64 ships
 # its NLS files there as well (the redirect has no NLS exemption). Without the copies, 32-bit
 # kernel32's sort tables (sortdefault.nls, then sortkey.nls/sorttbls.nls) failed to load in
-# every WoW64 process. livecd only, like the rest of syswow64; NO_CAB only concerns bootcd.
+# every WoW64 process. NO_CAB is for system32: text setup needs those two loose on the CD.
 function(add_nls_cd_file)
     add_cd_file(${ARGN} DESTINATION reactos/system32 FOR all)
     if(ARCH STREQUAL "amd64")
         set(_args ${ARGN})
         list(REMOVE_ITEM _args NO_CAB)
-        add_cd_file(${_args} DESTINATION reactos/syswow64 FOR livecd)
+        add_cd_file(${_args} DESTINATION reactos/syswow64 FOR all)
     endif()
 endfunction()
 

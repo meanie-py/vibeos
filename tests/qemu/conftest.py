@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import subprocess
@@ -9,6 +10,7 @@ import sys
 from collections.abc import Iterator
 
 import pytest
+import pytest_timeout
 
 from tools.qemu_infra_compat import call
 
@@ -17,6 +19,35 @@ from .vm import PROJECT_DIR, QemuVM, get_arch_config, launch_with_retry, reap_or
 
 # Add tools/ to path for shared tooling helpers
 sys.path.insert(0, str(PROJECT_DIR / "tools"))
+
+
+#: The test that is being set up or run.
+_current: list[pytest.Item] = []
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    _current[:] = [item]
+
+
+@contextlib.contextmanager
+def outside_the_time_limit() -> Iterator[None]:
+    """Stop pytest's --timeout and start it afresh afterwards. It is for the test and its boot;
+    while a VM waits for others to end, nothing is being tested."""
+    item = _current[0] if _current else None
+    if item is None or not hasattr(item, "cancel_timeout"):  # no limit is running
+        yield
+        return
+    hook = item.config.pluginmanager.hook
+    hook.pytest_timeout_cancel_timer(item=item)
+    try:
+        yield
+    finally:
+        hook.pytest_timeout_set_timer(item=item, settings=pytest_timeout._get_item_settings(item))
+
+
+# Every VM started under pytest, also by a test that makes its own.
+QemuVM.waiting_for_slot = staticmethod(outside_the_time_limit)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

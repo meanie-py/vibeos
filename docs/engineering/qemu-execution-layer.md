@@ -162,15 +162,21 @@ the source identity and copied size, then atomically publishes it. The previous
 the kernel reported order-4 allocation failures despite abundant reclaimable
 memory. Failed or changing copies leave the previous destination intact.
 
-The UD2 and self-recursion scanners cache per-binary analysis facts under this
-checkout's `.cache/binary-facts`. Keys include binary contents and pathname,
-scanner/helper implementation, actual analysis executable contents, architecture,
-Python and relevant environment. The current binary inventory is always walked;
-new, changed and deleted modules therefore participate immediately. Self-recursion
-baselines are applied afresh to cached findings. Primitive verification also
-reuses successful analysis of an identical kernel and tool inputs. Failed tool
-execution, corrupt cache entries and inputs changing during extraction fail
-explicitly. `VIBEOS_BINARY_CACHE=0` recomputes the analysis.
+The checks on built files (`vibeos-lint`, `src/binary.rs`) keep what they read from each file and what they
+found in it in one store for the whole host, `~/.cache/vibeos/binary-facts` (`VIBEOS_BINARY_FACTS_DIR` moves it), so
+one lane's work serves the others. There are two kinds of records:
+- **Extractions**: a tool's output for a file, such as a disassembly. The key is content: the bytes of the tool and of the file, the
+  arguments and the environment that can change the output. The path of the worktree is replaced by a placeholder.
+- **Findings** (`findings-v2`): what one rule found in one file, before any baseline. Since batch 546 (`6ed689cd5d6`) the
+  file's content is part of the key. Before, lanes that built the same module at the same place replaced each other's record; two finished
+  builds checked in turn by five rules took 19 s, now about 1 s. A finding counts only if every extraction it was made from
+  still has the same key.
+
+Baselines and waivers apply afterwards in every run, so editing one needs no new analysis. Every built file is looked at each time, so new, changed and
+deleted modules count at once. Records unused for 7 days go, then the oldest beyond 16 GiB of extractions
+(`VIBEOS_BINARY_CACHE_DAYS`, `VIBEOS_BINARY_CACHE_GIB`) and 4 GiB of findings (`VIBEOS_BINARY_FINDINGS_GIB`).
+A failed tool, a damaged record and a file that changes meanwhile are errors. `VIBEOS_LINT_FINDINGS_CACHE=0`
+recomputes the findings, and `VIBEOS_BINARY_CACHE=0` reads no stored extraction.
 
 `scan_struct_vs_clang`'s Rust-side probe results, and the clang probes it and
 `scan_const_vs_clang` run, are shared by every worktree in the lint facts store, `<fleet root>/lint-facts` (beside `sccache`; `VIBEOS_LINT_FACTS_DIR`

@@ -874,6 +874,15 @@ pages/`, named by page. A plain `amd64-uefi` install also answers setup's questi
 page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
 always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmware in that resolution.
 
+**32-bit programs.** On amd64 every image in the installed `SysWOW64` must be x86, and the test
+starts the 32-bit Command Prompt from the desktop and checks its program-folder variables there.
+
+**Symbols of an installed system.** The CD's files carry no debug data; the symbols are in the
+build tree that made the CD. Stripping moves nothing, so `module+offset` from a crash report is
+resolved as for the live CD: `vibeos-cli sym --arch amd64 --module M.dll <offset>`, and `--arch
+i386` for a program of `SysWOW64`, in a tree at the CD's commit. A 32-bit crash prints only `eip`:
+subtract the module's base (for ntdll the `ntdll32 mapped at` line).
+
 **The disk's folders.** After the last stage the test reads the finished disk's FAT16 or FAT32
 volume and fails on a folder without a first cluster, one that does not begin with `.` and `..`
 naming itself and its parent, a cluster in two files, or a broken chain. By hand, on any install
