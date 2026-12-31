@@ -2197,9 +2197,9 @@ const _: () = assert!(offset_of!(super::ddk::_FIBER, StackBase) == 8); // FIBER.
 const _: () = assert!(offset_of!(super::ddk::_FIBER, StackLimit) == 12); // FIBER.StackLimit
 const _: () = assert!(offset_of!(super::ddk::_FIBER, DeallocationStack) == 16); // FIBER.DeallocationStack
 const _: () = assert!(offset_of!(super::ddk::_FIBER, FiberContext) == 20); // FIBER.FiberContext
-const _: () = assert!(offset_of!(super::ddk::_FIBER, GuaranteedStackBytes) == 736); // FIBER.GuaranteedStackBytes
-const _: () = assert!(offset_of!(super::ddk::_FIBER, FlsData) == 740); // FIBER.FlsData
-const _: () = assert!(offset_of!(super::ddk::_FIBER, ActivationContextStackPointer) == 744); // FIBER.ActivationContextStackPointer
+const _: () = assert!(offset_of!(super::ddk::_FIBER, GuaranteedStackBytes) == 748); // FIBER.GuaranteedStackBytes
+const _: () = assert!(offset_of!(super::ddk::_FIBER, FlsData) == 744); // FIBER.FlsData
+const _: () = assert!(offset_of!(super::ddk::_FIBER, ActivationContextStackPointer) == 740); // FIBER.ActivationContextStackPointer
 const _: () = assert!(offset_of!(super::ddk::_FILEINFORMATION, StartingAddress) == 0); // FILEINFORMATION.StartingAddress
 const _: () = assert!(offset_of!(super::ddk::_FILEINFORMATION, EndingAddress) == 8); // FILEINFORMATION.EndingAddress
 const _: () = assert!(offset_of!(super::ddk::_FILEINFORMATION, CurrentAddress) == 16); // FILEINFORMATION.CurrentAddress
