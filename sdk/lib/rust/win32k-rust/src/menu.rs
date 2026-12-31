@@ -4892,6 +4892,7 @@ unsafe fn MENU_TrackMenu(
     let mut msg: MSG = core::mem::zeroed();
     let mut fRemove: BOOL;
     let mut executedMenuId: INT = -1;
+    let mut pressed_outside = false;
     let mut mt: MTRACKER = core::mem::zeroed();
     let capture_win: HWND;
     let mut pmMouse: PMENU;
@@ -5020,6 +5021,14 @@ unsafe fn MENU_TrackMenu(
             pmMouse = MENU_PtMenu(mt.TopMenu, mt.Pt);
 
             match msg.message {
+                // As on Windows 11: a press outside every menu ends the menu, whatever the flags,
+                // and stays in the queue for the window it is meant for.
+                WM_RBUTTONDBLCLK | WM_RBUTTONDOWN | WM_LBUTTONDBLCLK | WM_LBUTTONDOWN
+                    if pmMouse.is_null() =>
+                {
+                    fInsideMenuLoop = 0;
+                    pressed_outside = true;
+                }
                 m if m == WM_RBUTTONDBLCLK || m == WM_RBUTTONDOWN => {
                     if wFlags & TPM_RIGHTBUTTON == 0 {
                         if msg.message == WM_RBUTTONDBLCLK {
@@ -5034,7 +5043,9 @@ unsafe fn MENU_TrackMenu(
                         } else {
                             fRemove = MENU_ButtonDown(&mut mt, pmMouse, wFlags);
                         }
-                        fInsideMenuLoop = fRemove;
+                        // On the frame of a popup nothing is chosen, and the menu stays open.
+                        fInsideMenuLoop =
+                            (fRemove != 0 || (*pmMouse).fFlags & MNF_POPUP != 0) as BOOL;
                         if msg.message == WM_RBUTTONDBLCLK {
                             fInsideMenuLoop = 0;
                         }
@@ -5049,7 +5060,8 @@ unsafe fn MENU_TrackMenu(
                     } else {
                         fRemove = MENU_ButtonDown(&mut mt, pmMouse, wFlags);
                     }
-                    fInsideMenuLoop = fRemove;
+                    // On the frame of a popup nothing is chosen, and the menu stays open.
+                    fInsideMenuLoop = (fRemove != 0 || (*pmMouse).fFlags & MNF_POPUP != 0) as BOOL;
                     if msg.message == WM_RBUTTONDBLCLK {
                         fInsideMenuLoop = 0;
                     }
@@ -5243,6 +5255,17 @@ unsafe fn MENU_TrackMenu(
     MsqSetStateWindow(pti, MSQ_STATE_MENUOWNER, core::ptr::null_mut());
     (*(*pti).MessageQueue).QF_flags &= !QF_CAPTURELOCKED;
     co_UserSetCapture(core::ptr::null_mut());
+    if pressed_outside {
+        // Another program's window gets the press now, before its button is released.
+        co_IntGetPeekMessage(
+            &mut msg,
+            core::ptr::null_mut(),
+            WM_MOUSEFIRST,
+            WM_MOUSELAST,
+            PM_NOREMOVE,
+            0,
+        );
+    }
 
     if !VerifyMenu(mt.TopMenu).is_null() {
         if VerifyWnd(mt.OwnerWnd) != (0 as usize as PWND) {

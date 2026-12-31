@@ -571,6 +571,38 @@ unsafe fn UpdateKeyState(MessageQueue: PUSER_MESSAGE_QUEUE, wVk: WORD, bIsDown: 
     }
 }
 
+/// A button message that was queued for the window with the mouse capture, and that nobody took
+/// before the capture ended, goes to the window under the pointer. DIVERGES from the C, which
+/// dropped it. It is passed on once: from then on it names the topmost window there.
+unsafe fn pass_on_button(queue: PUSER_MESSAGE_QUEUE, msg: *mut MSG, extra: LONG_PTR) {
+    let top = IntTopLevelWindowFromPoint((*msg).pt.x, (*msg).pt.y);
+    if (*msg).message == WM_MOUSEMOVE || top.is_null() || UserHMGetHandle(top) == (*msg).hwnd {
+        return;
+    }
+    let mut pti = head_pti(top);
+    let target = (*pti).MessageQueue;
+    if target == queue {
+        return;
+    }
+    if pti != (*target).ptiMouse && (*target).cThreads > 1 {
+        pti = (*target).ptiMouse;
+    }
+
+    let mut passed = *msg;
+    passed.hwnd = UserHMGetHandle(top);
+    if MsqPostMessage(pti, &mut passed, 1, QS_MOUSEBUTTON, 0, extra) == 0 {
+        return;
+    }
+    // The release goes to the other queue too, so the button isn't held down in this one.
+    if matches!(
+        passed.message,
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN
+    ) {
+        passed.message += 1;
+        UpdateKeyStateFromMsg(queue, &mut passed);
+    }
+}
+
 unsafe fn UpdateKeyStateFromMsg(MessageQueue: PUSER_MESSAGE_QUEUE, msg: *mut MSG) {
     let mut down: BOOL = 0;
 
@@ -2293,6 +2325,7 @@ pub unsafe extern "system" fn co_IntProcessMouseMessage(
     );
 
     if pwndMsg.is_null() || (*head_pti(pwndMsg)).MessageQueue != MessageQueue {
+        pass_on_button(MessageQueue, msg, ExtraInfo);
         IntSystemSetCursor(SYSTEMCUR(ROCR_ARROW));
         core::ptr::write_volatile(RemoveMessages, TRUE as BOOL);
         return FALSE as BOOL;
