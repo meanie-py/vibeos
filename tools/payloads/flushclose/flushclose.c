@@ -6,6 +6,9 @@
  * makes the file shorter in the same way, and reads it back. The kernel must neither stop nor report an
  * assertion, and the contents must be right.
  *
+ * Two more threads keep caching small files of their own, so that memory the cache has given back is soon used
+ * for something else.
+ *
  * On a volume of its own (USBFAT) it then locks and dismounts the volume right after such a flush, and reads the
  * file back from the volume mounted anew.
  *
@@ -19,6 +22,7 @@
 #include <stdlib.h>
 
 #define THREADS 8
+#define OTHERS 2
 #define BYTES 0x80000
 #define PIECE 0x10000
 #define SHORTER 0x50000
@@ -97,6 +101,23 @@ static DWORD WINAPI worker(LPVOID index)
     return 0;
 }
 
+static DWORD WINAPI other(LPVOID index)
+{
+    BYTE data[4096] = { 1 };
+    WCHAR path[MAX_PATH];
+    DWORD n;
+    wsprintfW(path, L"%sOTHER%d.BIN", folder, (int)(INT_PTR)index);
+    while (running) {
+        HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        if (f == INVALID_HANDLE_VALUE || !WriteFile(f, data, sizeof(data), &n, NULL))
+            failed("other file", (int)(INT_PTR)index, 0, GetLastError());
+        Sleep(20);
+        CloseHandle(f);
+    }
+    DeleteFileW(path);
+    return 0;
+}
+
 /* write, close, flush, lock at once, dismount, compare */
 static void lock_volume(void)
 {
@@ -146,7 +167,7 @@ static void lock_volume(void)
 
 int main(int argc, char **argv)
 {
-    HANDLE thread[THREADS];
+    HANDLE thread[THREADS + OTHERS];
     WCHAR root[] = L"C:\\", name[MAX_PATH], system[32] = L"?";
     BOOL own = FALSE;
     DWORD seconds = argc > 1 ? atoi(argv[1]) : 120;
@@ -159,11 +180,11 @@ int main(int argc, char **argv)
             break;
         }
     say("%d files in %ls for %lu s", THREADS, folder, seconds);
-    for (int i = 0; i < THREADS; i++)
-        thread[i] = CreateThread(NULL, 0, worker, (LPVOID)(INT_PTR)i, 0, NULL);
+    for (int i = 0; i < THREADS + OTHERS; i++)
+        thread[i] = CreateThread(NULL, 0, i < THREADS ? worker : other, (LPVOID)(INT_PTR)i, 0, NULL);
     Sleep(seconds * 1000);
     running = 0;
-    WaitForMultipleObjects(THREADS, thread, TRUE, INFINITE);
+    WaitForMultipleObjects(THREADS + OTHERS, thread, TRUE, INFINITE);
     if (own)
         lock_volume();
     say("%ld rounds, %ld failures", rounds, bad);
