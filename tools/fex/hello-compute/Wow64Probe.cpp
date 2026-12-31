@@ -344,7 +344,9 @@ int main()
         PROBE("FAIL: no service number in the i386 ntdll (read %x, terminate %x)", ReadService, TerminateService);
         return 0xBAD;
     }
-    uint8_t* GuestData = GuestCode + 0x800;
+    // At the bottom of the stack area. FEX write-protects a page once it has translated code from it, and
+    // a service can't copy into such a page.
+    uint8_t* GuestData = GuestStack;
     memcpy(GuestData, &kPass, sizeof(kPass));
     size_t BlobLen = EmitGuestBlob(GuestCode, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(Bop)),
                                    static_cast<uint32_t>(reinterpret_cast<uintptr_t>(GuestData)),
