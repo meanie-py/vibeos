@@ -2782,69 +2782,80 @@ pub unsafe fn SHELL_ExistsFileW_body(path: LPCWSTR) -> BOOL {
     TRUE
 }
 
-pub unsafe fn ShellLink_UpdatePath_body(sPathRel: LPCWSTR, path: LPCWSTR, sWorkDir: LPCWSTR, psPath: *mut LPWSTR) -> HRESULT {
-    // Preserve LPWSTR in executable code
-    let _ = core::ptr::null::<LPWSTR>();
+/// The full path of `path`, of any length, and where its last component starts (0 if it has none).
+unsafe fn full_path(path: LPCWSTR) -> Result<(CStringW, usize), HRESULT> {
+    let mut full = CStringW::new();
+    let mut needed = GetFullPathNameW(path, 0usize, core::ptr::null_mut(), core::ptr::null_mut()) as usize;
+    while needed != 0 {
+        if !full.reserve(needed) {
+            return Err(E_OUTOFMEMORY);
+        }
+        let mut file_part: LPWSTR = core::ptr::null_mut();
+        let len = GetFullPathNameW(path, full.capacity, full.buffer, &mut file_part) as usize;
+        if len >= full.capacity {
+            // The current directory has changed since the length was asked for.
+            needed = len + 1;
+            continue;
+        }
+        full.len = len;
+        let name = if file_part.is_null() { 0 } else { file_part.offset_from(full.buffer) as usize };
+        return Ok((full, name));
+    }
+    Ok((full, 0))
+}
 
+/// The full path of the file `name` in `directory`, if there is one. `directory` ends in a
+/// backslash or is empty.
+unsafe fn existing_file_in(directory: &CStringW, name: LPCWSTR) -> Result<Option<CStringW>, HRESULT> {
+    let mut candidate = CStringW::new();
+    if !candidate.reserve(directory.len + wcslen(name) + 1) {
+        return Err(E_OUTOFMEMORY);
+    }
+    candidate.append_ptr_len(directory.as_ptr(), directory.len);
+    candidate.append_ptr(name);
+    if SHELL_ExistsFileW_body(candidate.as_ptr()) == 0 {
+        return Ok(None);
+    }
+    let (full, _) = full_path(candidate.as_ptr())?;
+    Ok(Some(if full.len != 0 { full } else { candidate }))
+}
+
+/// Looks for a shortcut's relative path next to the shortcut (`path`), then in its working
+/// directory; without a file in either place the relative path itself is the target.
+unsafe fn target_from_relative_path(sPathRel: LPCWSTR, path: LPCWSTR, sWorkDir: LPCWSTR) -> Result<LPWSTR, HRESULT> {
+    let (mut directory, name) = full_path(path)?;
+    if !directory.buffer.is_null() {
+        directory.len = name;
+        *directory.buffer.add(name) = 0;
+    }
+    let mut target = existing_file_in(&directory, sPathRel)?;
+
+    if target.is_none() && !sWorkDir.is_null() {
+        let len = wcslen(sWorkDir);
+        let mut directory = CStringW::new();
+        if !directory.reserve(len + 2) {
+            return Err(E_OUTOFMEMORY);
+        }
+        directory.append_ptr_len(sWorkDir, len);
+        if len != 0 && *sWorkDir.add(len - 1) != b'\\' as WCHAR {
+            directory.append_char(b'\\' as WCHAR);
+        }
+        target = existing_file_in(&directory, sPathRel)?;
+    }
+
+    let copy = strdupW_body(target.as_ref().map_or(sPathRel, |full| full.as_ptr()));
+    if copy.is_null() { Err(E_OUTOFMEMORY) } else { Ok(copy) }
+}
+
+pub unsafe fn ShellLink_UpdatePath_body(sPathRel: LPCWSTR, path: LPCWSTR, sWorkDir: LPCWSTR, psPath: *mut LPWSTR) -> HRESULT {
     if path.is_null() || psPath.is_null() {
         return E_INVALIDARG;
     }
 
     if (*psPath).is_null() && !sPathRel.is_null() {
-        let mut buffer: [u16; (2 * MAX_PATH) as usize] =
-            [0u16; (2 * MAX_PATH) as usize];
-        let mut abs_path: [u16; (2 * MAX_PATH) as usize] =
-            [0u16; (2 * MAX_PATH) as usize];
-        let mut r#final: LPWSTR = core::ptr::null_mut();
-
-        GetFullPathNameW(
-            path,
-            (MAX_PATH * 2) as u32,
-            buffer.as_mut_ptr(),
-            &mut r#final,
-        );
-        if r#final.is_null() {
-            r#final = buffer.as_mut_ptr();
-        }
-        wcscpy(r#final, sPathRel);
-
-        *abs_path.as_mut_ptr() = 0;
-
-        if SHELL_ExistsFileW_body(buffer.as_mut_ptr()) != 0 {
-            if GetFullPathNameW(
-                buffer.as_mut_ptr(),
-                MAX_PATH,
-                abs_path.as_mut_ptr(),
-                &mut r#final,
-            ) == 0
-            {
-                wcscpy(abs_path.as_mut_ptr(), buffer.as_mut_ptr());
-            }
-        } else if !sWorkDir.is_null() {
-            wcscpy(buffer.as_mut_ptr(), sWorkDir);
-            let backslash_result = PathAddBackslashW(buffer.as_mut_ptr());
-            wcscpy(backslash_result, sPathRel);
-
-            if SHELL_ExistsFileW_body(buffer.as_mut_ptr()) != 0 {
-                if GetFullPathNameW(
-                    buffer.as_mut_ptr(),
-                    MAX_PATH,
-                    abs_path.as_mut_ptr(),
-                    &mut r#final,
-                ) == 0
-                {
-                    wcscpy(abs_path.as_mut_ptr(), buffer.as_mut_ptr());
-                }
-            }
-        }
-
-        if *abs_path.as_ptr() == 0 {
-            wcscpy(abs_path.as_mut_ptr(), sPathRel);
-        }
-
-        *psPath = strdupW_body(abs_path.as_mut_ptr());
-        if (*psPath).is_null() {
-            return E_OUTOFMEMORY;
+        match target_from_relative_path(sPathRel, path, sWorkDir) {
+            Ok(target) => *psPath = target,
+            Err(hr) => return hr,
         }
     }
 
