@@ -29,6 +29,7 @@ refuses, `cpp.c:1002`; the other 2 are not explained yet) and in `locale` 1 (not
 | Function | Here | Windows 11 | Why |
 |---|---|---|---|
 | `pow` and the `_matherr` handler | The handler is called everywhere | Called in 32-bit programs, not in 64-bit ones | It is documented, and Wine's test expects it. |
+| `fma` and `fmaf` of an invalid operation (`inf * 0`, `inf - inf`) | errno is EDOM | errno isn't set | C allows both, and Wine's test expects EDOM. |
 | `sin`, `cos`, `tan` near multiples of pi | The correct result | Off in the last digits | x87 reduces the argument with a 66-bit pi. Look again if a program depends on it. |
 | `$I10_OUTPUT` | Rounds an exact half up | Goes either way | Its scaling error decides, in a way not worked out. Of 10,980 recorded values 29 differ: 27 exact halves, one within 1/1000 of a half in the 21st digit, and 1e22 with no digits asked for. In 533 more only a leftover digit after the NUL differs (`tests/i10_output.rs` in `msvcrt-difftest`). |
 

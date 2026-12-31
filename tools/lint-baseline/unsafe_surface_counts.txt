@@ -592,7 +592,7 @@ sdbinst-rust 21
 sdhc-rust 44
 se-rust 263
 seclogon-rust 13
-secur32-rust 187
+secur32-rust 186
 seh-lock 4
 sendmail-rust 74
 sensapi-rust 5
