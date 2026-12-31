@@ -79,6 +79,7 @@ class Disk:
 
 
 def serial_text(since):
+    """The newest serial log with lines of the test in it: its path and text."""
     logs = glob.glob("/mnt/c/temp/vibeos-qemu/*-a*/serial.copy")
     logs += glob.glob(
         os.path.join(tempfile.gettempdir(), "vibeos-cli", "*", "*", "serial.copy")
@@ -87,8 +88,8 @@ def serial_text(since):
         with open(path, "rb") as log:
             text = log.read()
         if b"[DISKERR]" in text and os.path.getmtime(path) > since:
-            return text.decode("latin1")
-    return ""
+            return path, text.decode("latin1")
+    return "", ""
 
 
 def check(disk, keep_cache):
@@ -154,11 +155,11 @@ def main():
     smoke = subprocess.Popen(command, env=env)
     armed = set()
     while smoke.poll() is None:
-        for case, kind, count in re.findall(
-            r"\[DISKERR\] arm (\d+) (\w+) (-?\d+)\s", serial_text(started)
-        ):
-            if case not in armed:
-                armed.add(case)
+        # The smoke's own boot may run the test as well, before the payload's; the last run counts.
+        path, text = serial_text(started)
+        for case, kind, count in re.findall(r"\[DISKERR\] arm (\d+) (\w+) (-?\d+)\s", text):
+            if (path, case) not in armed:
+                armed.add((path, case))
                 disk.arm(int(case), KINDS[kind], int(count))
         time.sleep(0.3)
     failures = check(disk, keep_cache)
