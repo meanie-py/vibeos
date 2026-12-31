@@ -117,6 +117,8 @@ def check(args, repo: Path) -> int:
         run.add(Stage(st["name"], status=st["status"], detail=st["detail"]))
     if mode == "scope":
         scope = plan["scope"]
+        if scope == "store-owners":
+            raise RuntimeError("--scope store-owners runs in the native door only")
         if scope in ("source-early", "source-deferred"):
             expected = [name for name, _, _ in lints.source_partition_specs(repo, scope)]
             lints.run_source_lints(run, repo, strict=True, only=set(expected))

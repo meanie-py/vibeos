@@ -1,10 +1,10 @@
 //! Owned QEMU sessions and independent lifetime guardians.
 use crate::{
-    admission::{port_handshake, Admission},
+    admission::{host_dir, on, port_handshake, Admission, HeldLock},
     backend,
     protocol::{QmpClient, SerialClient},
 };
-use crate::{Error, Result};
+use crate::{vm_memory, Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -378,7 +378,9 @@ pub fn no_slot(dir: &Path) -> Option<String> {
         )),
         "waiting" => {
             let waited = fs::metadata(&path).ok()?.modified().ok()?.elapsed().unwrap_or_default();
-            Some(format!("no VM slot after {} s, still waiting when it was stopped", waited.as_secs()))
+            let seconds = note["seconds"].as_f64()? as u64 + waited.as_secs();
+            let why = note["error"].as_str().filter(|e| !e.is_empty()).map(|e| format!(" ({e})")).unwrap_or_default();
+            Some(format!("no VM slot after {seconds} s, still waiting when it was stopped{why}"))
         }
         _ => None,
     }
@@ -1335,7 +1337,18 @@ impl Vm {
             accel,
             &self.config.work_dir,
             &self.config.env,
-        );
+        )
+        .and_then(|mut a| {
+            // A lock folder of its own is a test with a stand-in for QEMU: it takes nothing from
+            // Windows, and check-tooling must run through while the integrator holds boots.
+            if self.config.backend == "windows-host" && self.env("VIBEOS_HOSTLOCK_DIR").is_none() {
+                // Waits as long as is left of what a VM may wait for its places.
+                let (_, limit) = slot_wait(|name| Some(self.env(name).unwrap_or("1800").to_owned()));
+                let left = Duration::from_secs(limit).saturating_sub(started.elapsed());
+                a.memory = Some(self.take_memory(accel, left, &|why| say("waiting", why))?);
+            }
+            Ok(a)
+        });
         match &admitted {
             Ok(_) => say("granted", ""),
             Err(e) => say("refused", &e.message),
@@ -1344,6 +1357,27 @@ impl Vm {
         self.launch_timings
             .insert("admission_seconds".into(), started.elapsed().as_secs_f64());
         Ok(())
+    }
+    fn take_memory(&self, accel: &str, timeout: Duration, note: &dyn Fn(&str)) -> Result<HeldLock> {
+        let env = &self.config.env;
+        let class = self.env("VIBEOS_JOB_CLASS").unwrap_or("interactive");
+        let default = if self.config.arch.starts_with("arm64") { "1G" } else { "512M" };
+        // Media that is still to be prepared has no arguments yet, and gets its size from here.
+        let default = self.env("VIBEOS_QEMU_MEMORY").filter(|m| !m.is_empty()).unwrap_or(default);
+        let args: Vec<String> =
+            [&self.config.arch_args, &self.config.common_args, &self.config.extra_args].into_iter().flatten().cloned().collect();
+        let asked = vm_memory::Asked {
+            need: vm_memory::need(&args, default, accel),
+            landing: class == "integration",
+            fair: on(env, "VIBEOS_HOSTLOCK_FAIR"),
+            meta: json!({"v":1,"pid":std::process::id(),"kind":format!("boot:{}", self.config.arch),"cwd":self.repo,"work_dir":self.config.work_dir,"job_class":class}),
+            timeout,
+            hold: vm_memory::boot_hold(env),
+        };
+        vm_memory::take(&host_dir(env), &asked, &vm_memory::ask, &mut |line| {
+            eprintln!("[memory] {line}");
+            note(&line);
+        })
     }
     fn accel(&self) -> String {
         if !self.checkpoint.is_null() {
@@ -1653,6 +1687,10 @@ impl Vm {
                     .with_file_name(format!("{}_launch.json", self.config.arch)),
                 &json!({"arch":self.config.arch,"backend":self.config.backend,"accel":accel,"argv":command,"timings":self.launch_timings}),
             )?;
+            // The guest's memory is taken by the time QEMU answers.
+            if let Some(memory) = self.admission.as_mut().and_then(|a| a.memory.as_mut()) {
+                vm_memory::running(memory)?;
+            }
             return self.handles();
         }
         Err("QEMU exhausted launch retries".into())
