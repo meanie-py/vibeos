@@ -1,0 +1,4 @@
+# How far each upstream has come. `tools/codegen upstream advance` moves the cursors.
+
+[reactos]
+cursor = "bf0fd180e3f473cb8e9c40f01ae838c705fc7e00"

@@ -136,8 +136,12 @@ _PAGES_SEEN = {"file-copy", "registry"}
 _PAGES_NOT_ASKED = {"upgrade-repair", "check", "flush"}
 _SMSS = "[SMSS] _main entered"
 _EXPLORER = "[EXPLORER] _tWinMain entered"
-# The Command Prompt's icon on the installed desktop (1024x768), and what its end prints.
+# The Command Prompt's icon on the installed desktop (1024x768), and what its start and end print.
+# One that somebody opens has no arguments. The first logon runs others (`cmd /C ...`), whose ends
+# may still be unread here.
 _CMD_ICON = (36, 318)
+_CMD_OPENED = "[CMD] _tmain entered, argc=1"
+_CMD_READY = "[CMD] Initialize() done"
 _CMD_ENDED = "[EXIT-THR] image=cmd.exe exit_status="
 # Typed into the 32-bit Command Prompt: it ends with 3264 if its variables are those of a 32-bit
 # program on 64-bit Windows, else with 1.
@@ -1483,27 +1487,34 @@ def _use_desktop(vm: QemuVM, root: Path) -> tuple[str, list[str]]:
         problems.append("a double-click on the Command Prompt icon opened no window")
     serial = ""
 
-    def command_prompt_ends(typed: str, timeout: int) -> bool:
+    # A busy host takes many times as long as an idle one: the limit only ends a run that hangs.
+    def command_prompt(marker: str, typed: str | None = None) -> bool:
+        """Type a line, if any, then wait for the Command Prompt to print `marker`."""
         nonlocal serial
-        _type(vm, typed)
-        _press(vm, "ret")
+        if typed is not None:
+            _type(vm, typed)
+            _press(vm, "ret")
         try:
-            serial += vm.serial.read_until(_CMD_ENDED, timeout=timeout)
+            serial += vm.serial.read_until(marker, timeout=180)
             serial += vm.serial.read_until("\n", timeout=10)
         except TimeoutError:
             serial += vm.serial.partial_output
             return False
         return True
 
-    _type(vm, "%windir%\\syswow64\\cmd")
-    _press(vm, "ret")
-    time.sleep(5)
-    if not command_prompt_ends(" ".join(_IN_32_BIT), 30) or _IS_32_BIT not in serial:
+    # Each line waits for its own Command Prompt: the 64-bit one would answer the 32-bit test.
+    if not (
+        command_prompt(_CMD_OPENED)
+        and command_prompt(_CMD_READY)
+        and command_prompt(_CMD_OPENED, "%windir%\\syswow64\\cmd")
+        and command_prompt(_CMD_READY)
+        and command_prompt(_IS_32_BIT, " ".join(_IN_32_BIT))
+    ):
         vm.screendump(root / "icon-32-bit.ppm")
         problems.append("no 32-bit Command Prompt with a 32-bit program's variables ran")
         _type(vm, "exit")
         _press(vm, "ret")
-    if not command_prompt_ends("exit", 60):
+    if not command_prompt(_CMD_ENDED, "exit"):
         problems.append("the Command Prompt did not end at `exit`")
     problems += [f"using the desktop: {f!r}" for f in _SHELL_FAULTS if f in serial]
     if problems:

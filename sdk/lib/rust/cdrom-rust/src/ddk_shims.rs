@@ -550,8 +550,7 @@ const STATUS_INTEGER_OVERFLOW_: NTSTATUS = 0xC0000095u32 as NTSTATUS;
 #[no_mangle] pub unsafe extern "C" fn IoCopyCurrentIrpStackLocationToNext(Irp: PIRP) {
     let cur = IoGetCurrentIrpStackLocation(Irp);
     let next = IoGetNextIrpStackLocation(Irp);
-    // C macro copies FIELD_OFFSET(IO_STACK_LOCATION, CompletionRoutine) bytes — cross-arch
-    // via offset_of (NOT classpnp's i386-only 0x24 hardcode), then clears Control.
+    // C macro copies FIELD_OFFSET(IO_STACK_LOCATION, CompletionRoutine) bytes, then clears Control.
     let n = core::mem::offset_of!(IO_STACK_LOCATION, CompletionRoutine);
     core::ptr::copy_nonoverlapping(cur as *const u8, next as *mut u8, n);
     (*next).Control = 0;

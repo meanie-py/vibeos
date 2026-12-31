@@ -88,7 +88,10 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             if matches!(name, "bench" | "test" | "build") {
                 cmd.extend(["--".into(), "--test-threads=1".into()]);
             }
-            checks.push(json!({"label":format!("rust:vibeos-{name}"),"cmd":cmd,"cpus":cpus}));
+            // cargo cannot take slots later, but one slot does for them too: 3 and 11 s
+            // (2026-12-28). Asking for four had slots kept free for them.
+            let least = cpus.min(2);
+            checks.push(json!({"label":format!("rust:vibeos-{name}"),"cmd":cmd,"cpus":cpus,"least":least}));
         }
         // Shipped escape-hatch flavors no default build compiles. The gate's builds are
         // its only type checking, so a flavor behind an opt-in rots unseen: one carried 32
@@ -198,6 +201,7 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 "host_budget".into(),
             ];
             let mut cpus = 1;
+            let mut least = None;
             let mut grow = false;
             // The xdist suites. tests/qemu/cli and test_scanner_controls were measured
             // 2026-12-06 at load 50-99, serial then -n 8 back to back: 860 s -> 103 s and
@@ -213,7 +217,11 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 // One started narrow adds a worker per slot it gains (host_grow.py). The small
                 // chunk leaves tests for them: xdist hands out a quarter of the suite at once.
                 cmd.extend(["-p", "host_grow", "--maxschedchunk", "4"].map(String::from));
-                cpus = wide;
+                // Two of them mostly wait for the programs they start: 25% and 27% of their
+                // eight slots were busy (2026-12-28), the other two used 52% and 71%.
+                let mostly_waits = target == "tests" || target == "tools/test_build_invalidation.py";
+                cpus = if mostly_waits { wide.min(4) } else { wide };
+                least = Some(cpus.min(2));
                 grow = true;
             } else if target == "tools/test_lint_findings_cache.py" {
                 // One pytest case drives four whole-tree binary passes. The
@@ -225,7 +233,7 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 cmd.push("--workers-per-slot=2".into());
                 cmd.push("--ignore=tests/qemu/cli/test_portlease.py".into());
             }
-            checks.push(json!({"label":format!("pytest:{label}"),"receipt_scope":"tools-v1","cmd":cmd,"cwd":repo.join(pkg),"env_pp":pp,"cpus":cpus,"grow":grow}));
+            checks.push(json!({"label":format!("pytest:{label}"),"receipt_scope":"tools-v1","cmd":cmd,"cwd":repo.join(pkg),"env_pp":pp,"cpus":cpus,"least":least,"grow":grow}));
         }
     }
     let mut skipped = vec![];
@@ -245,14 +253,19 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
     // Wrapped here, from the checkout doing the planning: `check` runs the argv it is
     // given, against whatever repo (a test's scratch tree has no broker source).
     let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
+    // `M-N` where a check can start on fewer: one that asks for all of its eight or none has the
+    // broker keep slots free for it. In 34 of 403 samples with a queue three or more stood
+    // idle that way (2026-12-28).
     for c in &mut checks {
         let cpus = c["cpus"].as_u64().unwrap_or(1).max(1);
+        let least = c["least"].as_u64().unwrap_or(cpus).clamp(1, cpus);
+        let width = if least < cpus { format!("{least}-{cpus}") } else { cpus.to_string() };
         let mut wrapped = vec![
             json!(broker),
             json!("--kind"),
             json!("lint"),
             json!("--cpus"),
-            json!(cpus.to_string()),
+            json!(width),
         ];
         if c["grow"] == true {
             wrapped.push(json!("--grow"));
@@ -689,6 +702,29 @@ fn checks_start_longest_first_by_what_they_took_lately() {
     assert_eq!(order(), [vec![2], vec![1, 3], vec![0]], "the check got longer");
     std::fs::write(times_file(repo).unwrap(), "torn").unwrap();
     assert_eq!(order(), [vec![0], vec![1, 3], vec![2]]);
+}
+
+#[test]
+fn wide_checks_start_on_fewer_slots_than_they_can_use() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let width = |jobs: u64, label: &str| {
+        let plan = plan(&repo, &json!({"jobs":jobs})).unwrap();
+        let check = plan["checks"].as_array().unwrap().iter().find(|c| c["label"] == label).unwrap().clone();
+        let cmd: Vec<_> = check["cmd"].as_array().unwrap().iter().map(|a| a.as_str().unwrap().to_owned()).collect();
+        let at = cmd.iter().position(|a| a == "--cpus").unwrap();
+        (cmd[at + 1].clone(), cmd[at + 2] == "--grow")
+    };
+    for (label, eight, one) in [
+        ("rust:vibeos-lint", ("2-8", false), ("1", false)),
+        ("rust:vibeos-test", ("1", false), ("1", false)),
+        ("pytest:tests/qemu/cli", ("2-8", true), ("1", true)),
+        ("pytest:tools/test_scanner_controls.py", ("2-8", true), ("1", true)),
+        ("pytest:tools/test_build_invalidation.py", ("2-4", true), ("1", true)),
+        ("pytest:tools/rustconv/tests", ("2-4", true), ("1", true)),
+    ] {
+        assert_eq!(width(8, label), (eight.0.to_owned(), eight.1), "{label}");
+        assert_eq!(width(1, label), (one.0.to_owned(), one.1), "{label}");
+    }
 }
 
 #[test]
