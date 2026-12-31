@@ -7,7 +7,8 @@
 //! `KiUserExceptionDispatcher` (the last is `#ifndef _M_ARM64` in the C), so
 //! `dispatch.c` contributes only the remaining two — translated here:
 //!   * `KiRaiseUserExceptionDispatcher`
-//!   * `KiUserCallbackDispatcher` (the win32k user-mode callback entry)
+//!   * `KiUserCallbackRoutine`, which finds the function for `KiUserCallbackDispatcher` (the win32k
+//!     user-mode callback entry). The entry is in the `.S`: the unwinder has to know the frame it finds
 //!
 //! Hence this module is `#[cfg(target_arch = "aarch64")]`-gated in lib.rs:
 //! defining these `#[no_mangle]` symbols on x86 would collide with the `.S`.
@@ -21,8 +22,13 @@ use core::ptr::{addr_of_mut, null_mut};
 use ntdll_sys::nt::*;
 
 /// `USER_CALL` (dispatch.c): a kernel-callback-table entry —
-/// `NTSTATUS (NTAPI *)(PVOID Argument, ULONG ArgumentLength)`.
-type USER_CALL = unsafe extern "system" fn(Argument: *mut c_void, ArgumentLength: ULONG) -> NTSTATUS;
+/// `NTSTATUS (NTAPI *)(PVOID Argument, ULONG ArgumentLength)`, and
+/// here the index as well: a function that doesn't know of a third argument doesn't see it.
+type USER_CALL = unsafe extern "system" fn(
+    Argument: *mut c_void,
+    ArgumentLength: ULONG,
+    Index: ULONG,
+) -> NTSTATUS;
 const USER32_CALLBACK_COUNT: ULONG = 20;
 
 /// `KiRaiseUserExceptionDispatcher` — re-raises the pending exception code the
@@ -51,9 +57,7 @@ pub unsafe extern "system" fn KiRaiseUserExceptionDispatcher() -> NTSTATUS {
 /// The hook runs it in the guest and returns its status. Exported as data
 /// (ntdll.spec) so wowx64.dll can fill it without a private interface.
 #[no_mangle]
-pub static mut WowX64UserCallbackHook: Option<
-    unsafe extern "system" fn(Index: ULONG, Argument: *mut c_void, ArgumentLength: ULONG) -> NTSTATUS,
-> = None;
+pub static mut WowX64UserCallbackHook: Option<USER_CALL> = None;
 
 /// The user-APC hook slot, read by `KiUserApcDispatcher` (dispatch.S) before it
 /// calls the APC routine: `Hook(NormalContext, SystemArgument1,
@@ -68,30 +72,24 @@ pub static mut WowX64UserApcHook: Option<
     unsafe extern "system" fn(NormalContext: u64, SystemArgument1: u64, SystemArgument2: u64, NormalRoutine: u64, Context: PCONTEXT),
 > = None;
 
-/// `KiUserCallbackDispatcher` — the kernel transfers here (via
-/// `KeUserModeCallback`) to invoke a win32k user-mode callback by table index,
-/// then returns the result to the kernel via `ZwCallbackReturn` (which does not
-/// return). Drives every win32k → user callout (window procs, hooks, …).
+/// For `KiUserCallbackDispatcher` (dispatch.S), which the kernel enters to invoke a win32k user-mode
+/// callback by table index: the function to call. It gets the index as a third argument, which only
+/// `WowX64UserCallbackHook` looks at. The dispatcher makes the call itself, so that the function finds the registers
+/// as the kernel set them.
 #[no_mangle]
-pub unsafe extern "system" fn KiUserCallbackDispatcher(
-    Index: ULONG,
-    Argument: *mut c_void,
-    ArgumentLength: ULONG,
-) {
+pub unsafe extern "system" fn KiUserCallbackRoutine(Index: ULONG) -> USER_CALL {
     if Index >= USER32_CALLBACK_COUNT {
-        ZwCallbackReturn(null_mut(), 0, STATUS_INVALID_PARAMETER);
+        return no_such_callback;
     }
-
     if let Some(Hook) = *core::ptr::addr_of!(WowX64UserCallbackHook) {
-        ZwCallbackReturn(null_mut(), 0, Hook(Index, Argument, ArgumentLength));
+        return Hook;
     }
-
     // PEB->KernelCallbackTable is an array of USER_CALL function pointers.
     let peb = (*NtCurrentTeb()).ProcessEnvironmentBlock as *const PEB;
     let KernelCallbackTable = (*peb).KernelCallbackTable as *const USER_CALL;
+    *KernelCallbackTable.add(Index as usize)
+}
 
-    // Return to the kernel with the result of the callback function.
-    let callback = *KernelCallbackTable.add(Index as usize);
-    let result = callback(Argument, ArgumentLength);
-    ZwCallbackReturn(null_mut(), 0, result);
+extern "system" fn no_such_callback(_: *mut c_void, _: ULONG, _: ULONG) -> NTSTATUS {
+    STATUS_INVALID_PARAMETER
 }

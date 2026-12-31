@@ -2,7 +2,7 @@
 #   ./vibeos-cli smoke --arch amd64 --payload cbframe
 name: cbframe
 description: a stack walk from inside a window procedure finds the way back through the kernel's callback
-arches: [amd64]
+arches: [amd64, arm64]
 
 build_hint: "tools/payloads/cbframe/build.sh {arch}"
 
