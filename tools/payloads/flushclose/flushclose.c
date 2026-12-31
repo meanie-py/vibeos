@@ -6,10 +6,14 @@
  * makes the file shorter in the same way, and reads it back. The kernel must neither stop nor report an
  * assertion, and the contents must be right.
  *
+ * On a volume of its own (USBFAT) it then locks and dismounts the volume right after such a flush, and reads the
+ * file back from the volume mounted anew.
+ *
  * Runs on the first FAT volume named USBFAT, else in the TEMP directory. "flushclose.exe <seconds>" sets the
  * length, 120 s otherwise.
  */
 #include <windows.h>
+#include <winioctl.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -93,16 +97,65 @@ static DWORD WINAPI worker(LPVOID index)
     return 0;
 }
 
+/* write, close, flush, lock at once, dismount, compare */
+static void lock_volume(void)
+{
+    static DWORD data[0x10000], seen[0x10000];
+    WCHAR path[MAX_PATH], device[] = L"\\\\.\\C:";
+    DWORD n, refused = 0, never = 0, wrong = 0;
+    int round;
+    device[4] = folder[0];
+    wsprintfW(path, L"%sFLUSHVOL.BIN", folder);
+    for (round = 1; round <= 40; round++) {
+        int tries;
+        HANDLE v, f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        for (n = 0; n < 0x10000; n++)
+            data[n] = round << 17 | n;
+        if (!WriteFile(f, data, sizeof(data), &n, NULL))
+            failed("write", -1, round, GetLastError());
+        Sleep(round * 137 % 1100);
+        CloseHandle(f);
+        f = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+        if (!FlushFileBuffers(f))
+            failed("flush", -1, round, GetLastError());
+        CloseHandle(f);
+
+        v = CreateFileW(device, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                        OPEN_EXISTING, 0, NULL);
+        for (tries = 0; tries < 20 && !DeviceIoControl(v, FSCTL_LOCK_VOLUME, NULL, 0, NULL, 0, &n, NULL); tries++)
+            Sleep(100);
+        refused += tries > 0;
+        never += tries == 20;
+        if (tries < 20) {
+            if (!DeviceIoControl(v, FSCTL_DISMOUNT_VOLUME, NULL, 0, NULL, 0, &n, NULL))
+                failed("dismount", -1, round, GetLastError());
+            DeviceIoControl(v, FSCTL_UNLOCK_VOLUME, NULL, 0, NULL, 0, &n, NULL);
+        }
+        CloseHandle(v);
+
+        f = CreateFileW(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+        if (!ReadFile(f, seen, sizeof(seen), &n, NULL) || n != sizeof(seen) || memcmp(seen, data, sizeof(data)))
+            wrong++;
+        CloseHandle(f);
+    }
+    DeleteFileW(path);
+    say("volume: %d rounds, lock refused at first in %lu, never granted in %lu, wrong contents in %lu", round - 1,
+        refused, never, wrong);
+    InterlockedExchangeAdd(&bad, never + wrong);
+}
+
 int main(int argc, char **argv)
 {
     HANDLE thread[THREADS];
     WCHAR root[] = L"C:\\", name[MAX_PATH], system[32] = L"?";
+    BOOL own = FALSE;
     DWORD seconds = argc > 1 ? atoi(argv[1]) : 120;
     debug_print = (void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "DbgPrint");
     GetTempPathW(MAX_PATH, folder);
     for (; root[0] <= L'Z'; root[0]++)
         if (GetVolumeInformationW(root, name, MAX_PATH, NULL, NULL, NULL, system, 32) && !lstrcmpiW(name, L"USBFAT")) {
             lstrcpyW(folder, root);
+            own = TRUE;
             break;
         }
     say("%d files in %ls for %lu s", THREADS, folder, seconds);
@@ -111,6 +164,8 @@ int main(int argc, char **argv)
     Sleep(seconds * 1000);
     running = 0;
     WaitForMultipleObjects(THREADS, thread, TRUE, INFINITE);
+    if (own)
+        lock_volume();
     say("%ld rounds, %ld failures", rounds, bad);
     say("done VERDICT=%s", bad || !rounds ? "FAIL" : "PASS");
     return bad || !rounds;
