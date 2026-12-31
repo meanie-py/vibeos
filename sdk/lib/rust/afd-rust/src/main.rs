@@ -566,7 +566,8 @@ unsafe fn afd_close_drain(FCB: PAFD_FCB, Slots: &[PAFD_IN_FLIGHT_REQUEST; 5]) {
         if SocketAcquireStateLock(FCB) == 0 {
             return;
         }
-        let mut busy: u32 = 0;
+        // An AcceptEx IRP that is still to be completed counts too: its cancel routine uses the FCB.
+        let mut busy: u32 = !(*FCB).AcceptIrp.is_null() as u32;
         for &slot in Slots.iter() {
             let irp = (*slot).InFlightRequest;
             if !irp.is_null() {

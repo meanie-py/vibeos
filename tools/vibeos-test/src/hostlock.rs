@@ -189,14 +189,15 @@ pub fn queue_status(dir: &Path, pool: &str, now: Now) -> Vec<Value> {
                 }
             }
         }
-        let need = parts
+        // The name has places on the host; a VM that waits for memory writes how much (MiB).
+        let places = parts
             .get(2)
             .filter(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
             .and_then(|p| p.parse::<i64>().ok())
             .unwrap_or(1);
         waiters.push(json!({
             "pid": parts.get(1).copied().unwrap_or("?"),
-            "need": need,
+            "need": meta.get("need").and_then(Value::as_i64).unwrap_or(places),
             "waited_s": round1(waited),
             "job_class": meta.get("job_class").cloned().unwrap_or(json!("unknown")),
             "clock": if monotonic { "monotonic" } else { "legacy-wall" },
@@ -263,7 +264,7 @@ pub fn status(f: &StatusFacts) -> Value {
     let mut out = json!({
         "dir": f.dir.to_string_lossy(),
         "enabled": f.enabled,
-        "cpuheavy": [], "bootcpu": [], "builddir": [], "land": [],
+        "cpuheavy": [], "bootcpu": [], "builddir": [], "land": [], "winmem": [],
         "cpu_leases_total": f.cpu_leases,
         "cpu_leases_held": 0,
         "boot_leases_total": f.boot_leases,
@@ -290,6 +291,8 @@ pub fn status(f: &StatusFacts) -> Value {
             "cpuheavy"
         } else if name.starts_with("bootcpu-") {
             "bootcpu"
+        } else if name.starts_with("winmem-") {
+            "winmem"
         } else if name.starts_with("builddir-") {
             "builddir"
         } else if name == "land" {
@@ -316,6 +319,10 @@ pub fn status(f: &StatusFacts) -> Value {
         queue.insert(pool.into(), json!(queue_status(f.dir, pool, f.now)));
     }
     let cpu: Vec<Value> = queue["cpuheavy"].as_array().cloned().unwrap_or_default();
+    // VMs that have their place and wait for memory on Windows, a landing's first.
+    let mut memory = queue_status(f.dir, "winmem-land", f.now);
+    memory.extend(queue_status(f.dir, "winmem", f.now));
+    queue.insert("winmem".into(), json!(memory));
     out["queue"] = Value::Object(queue);
     out["admission_shadow"] = admission_shadow(f.dir, &cpu);
     out
@@ -426,6 +433,18 @@ pub fn render_status(st: &Value, reserve: i64) -> String {
             stale(e)
         ));
     }
+    let gib = |v: &Value| v["need"].as_f64().unwrap_or(0.0) / 1024.0;
+    for e in held("winmem") {
+        let h = &e["holder"];
+        lines.push(format!(
+            "  memory   : {:<14} pid={} {:.1} GiB on Windows{}{}",
+            py_str(h.get("kind"), "?"),
+            py_str(h.get("pid"), "?"),
+            gib(h),
+            if h["running"] == true { "" } else { ", starting" },
+            stale(e)
+        ));
+    }
     for e in held("builddir") {
         let h = &e["holder"];
         lines.push(format!(
@@ -470,6 +489,8 @@ pub fn render_status(st: &Value, reserve: i64) -> String {
                 let need = w["need"].as_i64().unwrap_or(1);
                 let want = if pool == "land" {
                     "to land".to_owned()
+                } else if pool == "winmem" {
+                    format!("needs {:.1} GiB on Windows", gib(w))
                 } else {
                     format!("needs {need} permit{}", plural(need))
                 };
@@ -620,6 +641,13 @@ mod tests {
             r#"{"job_class": "integration", "queued_monotonic": 50.0}"#,
         );
         fs::write(q.join("2000000000-88-1"), "{}").unwrap(); // orphan
+        let _vm = hold(
+            &d.path().join("winmem-00"),
+            &format!(r#"{{"v": 1, "kind": "boot:amd64", "pid": {me}, "need": 2674, "running": false}}"#),
+        );
+        let q_mem = d.path().join("queue-winmem");
+        fs::create_dir(&q_mem).unwrap();
+        let _v = hold(&q_mem.join("3000000000-99-1"), r#"{"need": 8704}"#);
         let st = status(&StatusFacts {
             dir: d.path(),
             enabled: true,
@@ -642,6 +670,8 @@ mod tests {
         let text = render_status(&st, 4);
         assert!(text.contains("  cpuheavy : build          pid="), "{text}");
         assert!(text.contains("needs 2 permits, waiting 10s"), "{text}");
+        assert!(text.contains("  memory   : boot:amd64     pid=") && text.contains("2.6 GiB on Windows, starting"), "{text}");
+        assert!(text.contains("NEXT winmem    pid=99 needs 8.5 GiB on Windows, waiting 8s"), "{text}");
         assert!(text.contains("PROTOCOL SKEW: 1 live holder(s)"), "{text}");
     }
 }

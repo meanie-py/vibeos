@@ -721,6 +721,8 @@ impl Broker {
         // Tickets of a lane that already has its share while another lane waits. They are decided
         // after everybody else's, on what is left, so the limit never idles a slot.
         let mut over_share = std::collections::VecDeque::new();
+        // Those of them that the slots free at that moment would have started.
+        let mut passed_over = std::collections::HashSet::new();
         let mut last = false;
         loop {
             let Some(((path, born, rank, kind, body), put_off)) = queue.pop_front() else {
@@ -769,6 +771,10 @@ impl Broker {
             };
             if allowed == Some(0) {
                 waits.set(&name, born, "lane_share");
+                let aged = now().saturating_sub(born) >= aged_ms();
+                if granted_width(requested_w, min_w, cpus.len(), aged).is_some() {
+                    passed_over.insert(name);
+                }
                 over_share.push_back(((path, born, rank, kind, body), None));
                 continue;
             }
@@ -867,7 +873,10 @@ impl Broker {
                         aged,
                     )
                     .filter(|_| hold_unclaimed > 0 && fits_memory);
-                    let reason = if last {
+                    // One that no slot was free for when it was put off waits for the same things
+                    // as everybody else. `lane_share` was the reason given for all of these, 58
+                    // hours of waiting in one night, whatever stood in the way.
+                    let reason = if last && passed_over.contains(&name) {
                         "lane_share"
                     } else if let Some(w) = with_hold {
                         hold_unclaimed -= w.min(hold_unclaimed);
