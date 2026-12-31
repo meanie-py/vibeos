@@ -1183,7 +1183,7 @@ A row goes once its fix has landed. **Plan:** this section.
     keeps the XP form of file associations (`CQueryAssociations.cpp`).
 
   Large. **Done when:** a program opens and saves a file through each of the two interfaces.
-- **A program gets one address of a name, even if it has several.** mswsock keeps only the last one, so no program can fall back to a
+- **A program gets one address of a name, even if it has several.** mswsock keeps only the first one, so no program can fall back to a
   server's second address. The old C did the same. ws2_32 is in the way too: it gives a lookup 512 bytes, its second try with
   more never happens, and on 64-bit a canonical name of more than 104 characters doesn't fit, so that lookup fails today.
   Medium: ws2_32's buffer first, then the list in mswsock.
@@ -5237,7 +5237,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     (`20261226-041016-5lHnCL`). Ours: Administrator, logged on automatically on the live CD; session 0
     from reading the code, not printed. No failure message points at that, but a row that depends on it
     without saying so would not show; a failure only the account explains isn't our bug.
-  - Fixed since the count: 32 rows, 21 of them GDI (2026-12-31). 102 of the 134 are left; the list names the fixed ones.
+  - Fixed since the count: 34 rows, 21 of them GDI (2026-12-31). 100 of the 134 are left; the list names the fixed ones.
   - Good small first ones: `msvcrt_apitest` `static_construct` (cause in the entry below).
   **Owner:** conformance. **Plan:** this entry and the list. **Next:** make the sweep report compare a sweep
   with the list. **Done when:** the list is on master and the sweep report flags a row that gets worse.
