@@ -22,11 +22,19 @@ only the two setup rows below; that is a text search, not a test.
 
 **Fixed since, taken out of the list:** 21 GDI rows (2026-12-28; sweeps `20261227-020558-6C7LuF` and
 `20261228-021209-XwGslh`, the same in both; Windows 11 passes them with the same number of checks).
+And 11 more by 2026-12-31. All but `EnumSystemCodePages` pass in `20261228-021209-XwGslh`, a sweep of batch 540 with the GDI branch:
+
+| Rows | Fixed in batch | Remark |
+|---|---|---|
+| `ole32_apitest` (whole suite); `user32_apitest` `keybd_event` | 535 | ole32's 2 failures were in `initializespy`; its second test, `PropertySetString`, is newer than the count |
+| `advapi32_apitest` `StringSecurityDescriptor` | 539 | the test has 209 checks now, 14 when Windows 11 ran it |
+| `ntdll_apitest` `DllLoadNotification`, `NtAcceptConnectPort`, `NtQuerySection`, `NtUnloadDriver`, `RtlDosSearchPath_Ustr`, `RtlInitializeNtUserPfn`, `RtlpEnsureBufferSize` | 540 | same number of checks as Windows 11, but `RtlpEnsureBufferSize` skips one part (196 checks, Windows 199) |
+| `kernel32_apitest` `EnumSystemCodePages` | 543 | 789 checks, Windows 866 (`20261228-030300-sjZOjY`) |
 
 **Failed checks** is the count in each sweep (one number when all eight agree). "Breaks off" means the
 test stopped with that exception, so its later checks are not seen.
 
-## Owners (2026-12-26, after batch 536)
+## Owners (2026-12-31, after batch 546)
 
 Rows that share a cause are handed out together. Each owner has the reading behind their rows.
 
@@ -51,27 +59,23 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `winhttp_apitest`, `wininet_apitest` (whole suites) | Winsock loaded at start instead of on first use | rustconv-speedrun |
 | `cmd_apitest` `cd` (line 54, `cd ""`) | an empty name gives an error | conformance |
 | `ntdll_apitest` `NtCreateThread`, `RtlCaptureContext` | a new thread's floating-point state; parts are QEMU's | smp-bringup, after its scheduler change |
-| `user32_apitest` `keybd_event`, `VirtualKey` | `GetAsyncKeyState` read the key table wrongly; `MapVirtualKey` for right Ctrl | rpi-bringup |
+| `user32_apitest` `VirtualKey` | `MapVirtualKey` for right Ctrl | rpi-bringup |
 | `gdi32_apitest` `AddFontMemResourceEx`, `GetFontResourceInfoW`, `GetGlyphOutline`, `GetTextMetrics`, `TextTransform` | font details: rotation, outline metrics; our Tahoma and Marlett are clones with their own metrics | upstream-sync |
 | `user32_apitest` `CopyImage`, `CreateDialog`, `CreateWindowEx`, `DrawText`, `GW_ENABLEDPOPUP`, `GetDCEx`, `RedrawWindow`, `SetCursorPos`, `SetProp`; `win32u_apitest` `NtUserProcessConnect`, `NtUserScrollDC`, `NtUserUpdatePerUserSystemParameters` | windows and messages, one by one | rpi-bringup |
-| `kernel32_apitest` `EnumSystemCodePages` | code page list | upstream-sync |
 | `kernel32_apitest` `PrivMoveFileIdentityW`, `GetComputerNameEx`, `dosdev`, `FindFiles`, `SetUnhandledExceptionFilter` | kernel32 one by one | CRT (computer-name values on the live CD: none yet) |
 | `kernel32_apitest` `TunnelCache`, `UEFIFirmware` | firmware variables not implemented; one row may be QEMU or FAT | none yet |
-| `ntdll_apitest` `DllLoadNotification`, `NtAcceptConnectPort`, `NtQuerySection`, `NtUnloadDriver`, `RtlDosSearchPath_Ustr`, `RtlInitializeNtUserPfn`, `RtlpEnsureBufferSize` | ntdll one by one | research |
 | `msvcrt_apitest` `crtdata`, `fabs`, `ieee`, `splitpath`; `dbghelp_apitest` `rsym` | C runtime one by one; symbol flags | CRT (`static_construct`: with the TLS unload work) |
 | `npfs_apitest` | named pipe limits | fex, after its repair work |
-| `advapi32_apitest` `StringSecurityDescriptor` | security descriptor strings | rpi-bringup |
 | `acpi_apitest` `Bus_PDO_EvalMethod` | ACPI method evaluation | research, last |
-| `cmd_apitest` `fc`; `advpack_apitest`; `ole32_apitest`; `fontext_apitest` `GetDisplayNameOf`, `shellext`; `setupapi_apitest` `SetupDiInstallClassExA`; `sfc_apitest` `SfcIsFileProtected`; `shdocvw_apitest` `WinList`; `shlwapi_apitest` `IShellFolderHelpers`, `PathFindOnPath`; `ws2_32_apitest` `open_osfhandle`; `uxtheme_apitest` `GetThemeParseErrorInfo` | one per module (with the Fonts folder names) | rustconv-speedrun |
+| `cmd_apitest` `fc`; `advpack_apitest`; `fontext_apitest` `GetDisplayNameOf`, `shellext`; `setupapi_apitest` `SetupDiInstallClassExA`; `sfc_apitest` `SfcIsFileProtected`; `shdocvw_apitest` `WinList`; `shlwapi_apitest` `IShellFolderHelpers`, `PathFindOnPath`; `ws2_32_apitest` `open_osfhandle`; `uxtheme_apitest` `GetThemeParseErrorInfo` | one per module (with the Fonts folder names) | rustconv-speedrun |
 | `com_apitest` (six rows), `apphelp_apitest`, `appshim_apitest` | missing COM classes; program compatibility | none (left out for now) |
 
-## Main list (134)
+## Main list (102 left of 134)
 
 | Suite | Subtest | Failed checks | Windows passes | Note |
 |---|---|---|---|---|
 | `acpi_apitest` | `Bus_PDO_EvalMethod` | 9 | 335 |  |
 | `advapi32_apitest` | `RegOpenKeyExW` | 1 | 5 |  |
-| `advapi32_apitest` | `StringSecurityDescriptor` | 1 | 14 | fixed 2026-12-27: the test has 209 checks now, and all pass (`20261227-095205-Lyo4EH`) |
 | `advpack_apitest` | (whole suite) | 28 | 610 |  |
 | `apphelp_apitest` | `db` | 1 | 908 | runs more checks since the writable folder (1 of 910 fail; before, 0 of 0) |
 | `apphelp_apitest` | `layerapi` | 33 | 637 | runs more checks since the writable folder (33 of 676 fail; before, 23 of 66) |
@@ -105,7 +109,6 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `iphlpapi_apitest` | `GetExtendedUdpTable` | 4 | 8 |  |
 | `iphlpapi_apitest` | `GetOwnerModuleFromTcpEntry` | 1 | 7 |  |
 | `iphlpapi_apitest` | `GetOwnerModuleFromUdpEntry` | 1 | 7 |  |
-| `kernel32_apitest` | `EnumSystemCodePages` | 18 | 866 | fixed 2026-12-28: 789 checks, and all pass (`20261228-030300-sjZOjY`) |
 | `kernel32_apitest` | `FindFiles` | 10 | 367 |  |
 | `kernel32_apitest` | `GetComputerNameEx` | 10 | 365 |  |
 | `kernel32_apitest` | `PrivMoveFileIdentityW` | 1 | 21 | runs more checks since the writable folder (1 of 21 fail; before, 0 of 0) |
@@ -123,27 +126,19 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `msvcrt_apitest` | `splitpath` | 4 | 43 |  |
 | `msvcrt_apitest` | `static_construct` | 2 | 28 |  |
 | `npfs_apitest` | (whole suite) | 19 | 40 |  |
-| `ntdll_apitest` | `DllLoadNotification` | 5 | 27 | runs more checks since the writable folder (5 of 12 fail; before, 0 of 0) |
-| `ntdll_apitest` | `NtAcceptConnectPort` | 1 | 39 |  |
 | `ntdll_apitest` | `NtCreateProfile` | 2 | 57 |  |
 | `ntdll_apitest` | `NtCreateThread` | 47 | 150 |  |
 | `ntdll_apitest` | `NtNotifyChangeMultipleKeys` | 18 | 31 |  |
 | `ntdll_apitest` | `NtOpenKey` | 1 | 5 |  |
-| `ntdll_apitest` | `NtQuerySection` | 1 | 46 |  |
 | `ntdll_apitest` | `NtQueryVolumeInformationFile` | breaks off, 0xc0000005 | 90 |  |
-| `ntdll_apitest` | `NtUnloadDriver` | 8 | 13 |  |
 | `ntdll_apitest` | `RtlCaptureContext` | 10 | 275 |  |
-| `ntdll_apitest` | `RtlDosSearchPath_Ustr` | 2 | 356 |  |
-| `ntdll_apitest` | `RtlInitializeNtUserPfn` | 1 | 13 |  |
 | `ntdll_apitest` | `RtlIsNameLegalDOS8Dot3` | 1 | 6 |  |
 | `ntdll_apitest` | `RtlUpcaseUnicodeStringToCountedOemString` | 1 | 5 |  |
-| `ntdll_apitest` | `RtlpEnsureBufferSize` | 8 | 199 |  |
 | `ntdll_apitest` | `_snprintf` | 1 | 29 |  |
 | `ntdll_apitest` | `_snwprintf` | 1 | 29 |  |
 | `ntdll_apitest` | `_vsnprintf` | breaks off, 0xc0000005 | 13 |  |
 | `ntdll_apitest` | `_vsnwprintf` | breaks off, 0xc0000005 | 12 |  |
 | `ntdll_apitest` | `sprintf` | breaks off, 0xc0000005 | 79 |  |
-| `ole32_apitest` | (whole suite) | 2 | 194 |  |
 | `setupapi_apitest` | `SetupDiInstallClassExA` | 13 | 35 | runs more checks since the writable folder (13 of 35 fail; before, 0 of 0) |
 | `sfc_apitest` | `SfcIsFileProtected` | 17 | 23 |  |
 | `shdocvw_apitest` | `WinList` | 11 | 5 |  |
@@ -172,7 +167,6 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `user32_apitest` | `SetCursorPos` | 1 | 19 | a real bug: the low-level mouse hook is called twice for one movement (it didn't fail in the sweep without the folder) |
 | `user32_apitest` | `SetProp` | 5 | 65561 |  |
 | `user32_apitest` | `VirtualKey` | 1 | 18 |  |
-| `user32_apitest` | `keybd_event` | 16 | 32 |  |
 | `uxtheme_apitest` | `GetThemeParseErrorInfo` | 7 | 3 | runs more checks since the writable folder (7 of 12 fail; before, 0 of 0) |
 | `win32u_apitest` | `NtUserProcessConnect` | 1 | 1 |  |
 | `win32u_apitest` | `NtUserScrollDC` | 1 | 17 |  |

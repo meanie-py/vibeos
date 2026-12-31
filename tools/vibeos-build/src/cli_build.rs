@@ -51,13 +51,15 @@ fn client_headers(build_ninja: &str) -> Vec<String> {
 /// old set (batch 257). Rewriting the snapshot, a configure dependency, re-configures; it is
 /// rewritten only when the result differs, or when the closure now fails, so that the
 /// re-configure's own FATAL names the missing module.
-fn wow64_closure_check(b: &mut Build<'_>) -> Result<()> {
-    let path = b.dir.join("wow64-closure.snapshot");
+/// `name` is the set: `wow64-closure` (the live CD's, with its test programs) or
+/// `wow64-closure-shipped` (reactos.cab's).
+fn wow64_closure_check(b: &mut Build<'_>, name: &str) -> Result<()> {
+    let path = b.dir.join(format!("{name}.snapshot"));
     let Ok(text) = std::fs::read_to_string(&path) else {
         // Said, not silent: a gate's restage follows a deferred configure, which records
         // no snapshot, and an absent stage line there read as a missing check.
         return b.stage(
-            "wow64-closure",
+            name,
             "skip",
             "no snapshot: the last configure staged no SysWOW64 set (deferred, or no guests); this configure records one",
             0,
@@ -86,7 +88,7 @@ fn wow64_closure_check(b: &mut Build<'_>) -> Result<()> {
         std::fs::write(&path, format!("{head}\n# re-run by build: opt-in root absent\n"))
             .map_err(|e| Error::new(format!("{}: {e}", path.display())))?;
         return b.stage(
-            "wow64-closure",
+            name,
             "warn",
             format!(
                 "{} guest root(s) the last configure saw are absent here (opt-in guests drop out; a missing ladder guest is named by the re-configure); re-configuring",
@@ -106,15 +108,15 @@ fn wow64_closure_check(b: &mut Build<'_>) -> Result<()> {
     let was = body.trim();
     if out.status.success() && now == was {
         let n = now.lines().count();
-        return b.stage("wow64-closure", "ok", format!("unchanged ({n} modules)"), 0, json!([]));
+        return b.stage(name, "ok", format!("unchanged ({n} modules)"), 0, json!([]));
     }
     let mut salient = vec![];
     let detail = if out.status.success() {
         let old: std::collections::BTreeSet<&str> = was.lines().collect();
         let new: std::collections::BTreeSet<&str> = now.lines().collect();
-        let name = |l: &&str| l.split('\t').next().unwrap_or("").to_owned();
-        salient.extend(new.difference(&old).map(|l| format!("+ {}", name(l))));
-        salient.extend(old.difference(&new).map(|l| format!("- {}", name(l))));
+        let file = |l: &&str| l.split('\t').next().unwrap_or("").to_owned();
+        salient.extend(new.difference(&old).map(|l| format!("+ {}", file(l))));
+        salient.extend(old.difference(&new).map(|l| format!("- {}", file(l))));
         "build-i386 changed the SysWOW64 closure since configure; re-configuring".to_owned()
     } else {
         salient.push(String::from_utf8_lossy(&out.stderr).trim().to_owned());
@@ -123,7 +125,7 @@ fn wow64_closure_check(b: &mut Build<'_>) -> Result<()> {
     std::fs::write(&path, format!("{head}\n{now}\n# re-run by build: {}\n", if out.status.success() { "changed" } else { "failed" }))
         .map_err(|e| Error::new(format!("{}: {e}", path.display())))?;
     salient.truncate(12);
-    b.stage("wow64-closure", "warn", detail, 0, json!(salient))
+    b.stage(name, "warn", detail, 0, json!(salient))
 }
 
 struct Build<'a> {
@@ -517,7 +519,9 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     if b.arch == "amd64" && !partial && args["no_wow64_stage"] != true {
         b.stage("prepare", "ok", "source tree name, options, payloads, environment", 0, json!([]))?;
-        wow64_closure_check(&mut b)?;
+        for name in ["wow64-closure", "wow64-closure-shipped"] {
+            wow64_closure_check(&mut b, name)?;
+        }
     }
     if b.arch == "arm64" && !partial && b.mechanism("refresh_cpu", json!({}))? != true {
         return b.finish();
@@ -1413,7 +1417,7 @@ mod winetest_suites_tests {
             host_env: Value::Null,
             lap: std::time::Instant::now(),
         };
-        wow64_closure_check(&mut b).unwrap();
+        wow64_closure_check(&mut b, "wow64-closure").unwrap();
         let st = &host.0[0];
         assert_eq!(st["status"], "warn");
         assert!(st["detail"].as_str().unwrap().contains("absent"), "{st}");
