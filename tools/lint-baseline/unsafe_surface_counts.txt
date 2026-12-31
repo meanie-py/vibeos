@@ -589,7 +589,7 @@ scsi-sense 17
 scsidisk-rust 4
 scsiport-rust 160
 sdbinst-rust 21
-sdhc-rust 44
+sdhc-rust 38
 se-rust 263
 seclogon-rust 13
 secur32-rust 187
