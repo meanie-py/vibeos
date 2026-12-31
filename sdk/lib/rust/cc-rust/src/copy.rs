@@ -695,8 +695,14 @@ pub unsafe extern "system" fn CcFastCopyWrite(
 /// # Safety
 /// The file is cached, its sizes are already the new ones, and the caller may wait and keeps others from
 /// changing them.
-pub(crate) unsafe fn clear_past_end(file_object: PFILE_OBJECT, from: LONGLONG, to: LONGLONG, last_page: bool) {
-    let shared_cache_map = (*(*file_object).SectionObjectPointer).SharedCacheMap as PROS_SHARED_CACHE_MAP;
+pub(crate) unsafe fn clear_past_end(
+    file_object: PFILE_OBJECT,
+    from: LONGLONG,
+    to: LONGLONG,
+    last_page: bool,
+) {
+    let shared_cache_map =
+        (*(*file_object).SectionObjectPointer).SharedCacheMap as PROS_SHARED_CACHE_MAP;
     let page_size = PAGE_SIZE as LONGLONG;
     let mut at = from;
 
@@ -714,11 +720,16 @@ pub(crate) unsafe fn clear_past_end(file_object: PFILE_OBJECT, from: LONGLONG, t
             let length = core::cmp::min(view_end - at, page_size - at % page_size) as ULONG;
             let offset = (at - view_start) as ULONG;
             let read_in = (last_page && at == from && at % page_size != 0) as BOOLEAN;
-            let resident = crate::view::ensure_resident_or(vacb.cast(), read_in, 0u8, offset, length, || {
-                CcRosReleaseVacb(shared_cache_map, vacb, dirty, 0u8);
-            });
+            let resident =
+                crate::view::ensure_resident_or(vacb.cast(), read_in, 0u8, offset, length, || {
+                    CcRosReleaseVacb(shared_cache_map, vacb, dirty, 0u8);
+                });
             if resident != 0 {
-                core::ptr::write_bytes(((*vacb).BaseAddress as *mut u8).add(offset as usize), 0, length as usize);
+                core::ptr::write_bytes(
+                    ((*vacb).BaseAddress as *mut u8).add(offset as usize),
+                    0,
+                    length as usize,
+                );
             }
             if read_in != 0 {
                 MmMakeSegmentDirty((*file_object).SectionObjectPointer, at, length);
@@ -813,7 +824,11 @@ pub unsafe extern "system" fn CcZeroData(
     // holds zeros or what a program wrote through a view, and that has to stay. Such a page only has to reach
     // the disk. CcSetFileSizes keeps this true when a file is cut.
     let header = (*file_object).FsContext as PFSRTL_COMMON_FCB_HEADER;
-    let valid = if header.is_null() { LONGLONG::MAX } else { (*header).ValidDataLength.QuadPart };
+    let valid = if header.is_null() {
+        LONGLONG::MAX
+    } else {
+        (*header).ValidDataLength.QuadPart
+    };
     while write_offset.QuadPart < (*end_offset).QuadPart {
         let vacb_offset = (write_offset.QuadPart % VACB_MAPPING_GRANULARITY as LONGLONG) as ULONG;
         let vacb_length = core::cmp::min(length, (VACB_MAPPING_GRANULARITY - vacb_offset) as LONGLONG) as ULONG;

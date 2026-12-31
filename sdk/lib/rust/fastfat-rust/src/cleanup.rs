@@ -490,19 +490,36 @@ pub unsafe extern "system" fn FatCommonCleanup(
                                 }
                                 if ValidDataLength < (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart {
                                     if crate::seh::try_except(&mut (), |_| {
-                                        // The C ignores the result. FALSE means that it would have had to
-                                        // wait, which a cleanup always may; if it ever comes, the part isn't
-                                        // zeroed and mustn't count as valid.
-                                        if FatZeroData(
+                                                // The C ignores the result. FALSE means that it would have had to
+                                                // wait, which a cleanup always may; if it ever comes, the part isn't
+                                                // zeroed and mustn't count as valid.
+                                                if FatZeroData(
                                             IrpContext, Vcb, FileObject,
                                             ValidDataLength as i32,
-                                            ((*Fcb).Header.FileSize.__bindgen_anon_1.LowPart - ValidDataLength) as i32,
-                                        ) != 0 {
-                                            (*Fcb).Header.ValidDataLength.__bindgen_anon_1.LowPart =
-                                            (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart;
-                                            (*Fcb).ValidDataToDisk =
-                                            (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart;
-                                        }
+                                                    ((*Fcb)
+                                                        .Header
+                                                        .FileSize
+                                                        .__bindgen_anon_1
+                                                        .LowPart
+                                                        - ValidDataLength)
+                                                        as i32,
+                                                ) != 0
+                                                {
+                                                    (*Fcb)
+                                                        .Header
+                                                        .ValidDataLength
+                                                        .__bindgen_anon_1
+                                                        .LowPart = (*Fcb)
+                                                        .Header
+                                                        .FileSize
+                                                        .__bindgen_anon_1
+                                                        .LowPart;
+                                                    (*Fcb).ValidDataToDisk = (*Fcb)
+                                                        .Header
+                                                        .FileSize
+                                                        .__bindgen_anon_1
+                                                        .LowPart;
+                                                }
 
                                         if CcIsFileCached(FileObject) != 0 {
                                             CcSetFileSizes(

@@ -265,14 +265,17 @@ pub unsafe extern "system" fn CcSetFileSizes(
     // the old bytes past the new end stayed in memory and came back when the file grew again.
     let file_size = (*FileSizes).FileSize.QuadPart;
     if file_size < old_file_size {
-        let view_end = file_size.saturating_add(VACB_MAPPING_GRANULARITY - 1) & !(VACB_MAPPING_GRANULARITY - 1);
+        let view_end = file_size.saturating_add(VACB_MAPPING_GRANULARITY - 1)
+            & !(VACB_MAPPING_GRANULARITY - 1);
         // With a shorter valid length the last page isn't on the disk's side of it yet: writing it would count
         // the part in between as valid too.
         let last_page = (*FileSizes).ValidDataLength.QuadPart >= file_size;
         crate::copy::clear_past_end(FileObject, file_size, view_end, last_page);
         if view_end < old_file_size {
             let mut purge_start = LARGE_INTEGER { QuadPart: view_end };
-            if CcPurgeCacheSection((*FileObject).SectionObjectPointer, &mut purge_start, 0, 0u8) == 0 {
+            if CcPurgeCacheSection((*FileObject).SectionObjectPointer, &mut purge_start, 0, 0u8)
+                == 0
+            {
                 crate::copy::clear_past_end(FileObject, view_end, old_file_size, false);
             }
         }
