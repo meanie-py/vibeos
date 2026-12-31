@@ -3791,7 +3791,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `IofCallDriver` dispatch and completion routine (no esp drift), and Rust↔C stub link
   conventions. The diagnostics are `~/vibeos-rust-staging/i386-flush-ebp-diag.patch`.
   Still owed besides: deciding whether install-smoke joins a scheduled run (its own verb,
-  ~10 min, not a gate stage). arm64 needs a non-IDE disk layout first.
+  ~10 min, not a gate stage). It should include `--target nvme`: from 18 to 31 December a system
+  installed on an NVMe disk stopped at 0x7B, and only that run shows it (the gate's installs use
+  an IDE disk, and the NVMe disk of `--decoy nvme` isn't the one that boots). arm64 needs a non-IDE disk layout first.
   **amd64-uefi took 42-50 min from 2026-10-15; FIXED 2026-12-23, 7m31s**
   (`20261223-152453-TZpoXU`; text setup 3 min, from 35). 95% of the CPU samples in setup's stalls
   were in blue.sys, filling the text screen. It programs an 80x50 text mode and then believed the

@@ -8,28 +8,23 @@
 use ntkrnl_sys::ddk::*;
 use crate::types::{PCDB, PSTORAGE_REQUEST_BLOCK, _STORAGE_REQUEST_BLOCK, SRB_TYPE_STORAGE_REQUEST_BLOCK};
 use core::ffi::c_void;
+use ntkrnl_sys::inline::tier1;
 
 // ============================ IRP stack inlines ============================
 #[no_mangle] pub unsafe extern "C" fn IoGetCurrentIrpStackLocation(Irp: PIRP) -> PIO_STACK_LOCATION {
-    (*Irp).Tail.Overlay.__bindgen_anon_2.__bindgen_anon_1.CurrentStackLocation
+    tier1::IoGetCurrentIrpStackLocation(Irp)
 }
 #[no_mangle] pub unsafe extern "C" fn IoGetNextIrpStackLocation(Irp: PIRP) -> PIO_STACK_LOCATION {
-    (*Irp).Tail.Overlay.__bindgen_anon_2.__bindgen_anon_1.CurrentStackLocation.offset(-1)
+    tier1::IoGetNextIrpStackLocation(Irp)
 }
 #[no_mangle] pub unsafe extern "C" fn IoSkipCurrentIrpStackLocation(Irp: PIRP) {
-    let p = &mut (*Irp).Tail.Overlay.__bindgen_anon_2.__bindgen_anon_1.CurrentStackLocation;
-    *p = (*p).offset(1);
+    tier1::IoSkipCurrentIrpStackLocation(Irp)
 }
 #[no_mangle] pub unsafe extern "C" fn IoSetNextIrpStackLocation(Irp: PIRP) {
-    let p = &mut (*Irp).Tail.Overlay.__bindgen_anon_2.__bindgen_anon_1.CurrentStackLocation;
-    *p = (*p).offset(-1);
-    (*Irp).CurrentLocation = ((*Irp).CurrentLocation as i8 - 1) as i8;
+    tier1::IoSetNextIrpStackLocation(Irp)
 }
 #[no_mangle] pub unsafe extern "C" fn IoCopyCurrentIrpStackLocationToNext(Irp: PIRP) {
-    let cur = IoGetCurrentIrpStackLocation(Irp);
-    let next = IoGetNextIrpStackLocation(Irp);
-    core::ptr::copy_nonoverlapping(cur as *const u8, next as *mut u8, 0x24);
-    (*next).Control = 0;
+    tier1::IoCopyCurrentIrpStackLocationToNext(Irp)
 }
 #[no_mangle] pub unsafe extern "C" fn IoMarkIrpPending(Irp: PIRP) {
     (*IoGetCurrentIrpStackLocation(Irp)).Control |= 0x01; // SL_PENDING_RETURNED
