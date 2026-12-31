@@ -425,6 +425,7 @@ pub unsafe fn AcceptExReceive(
         // Nothing was sent to the transport: its completion routine never runs.
         (*FCB).SharedData.State = SOCKET_STATE_CONNECTED;
         FinishAcceptIrp(FCB, Status, 0);
+        RefillSocketBuffer(FCB);
         ReceiveActivity(FCB, core::ptr::null_mut());
     }
 
@@ -506,7 +507,8 @@ pub unsafe extern "system" fn AcceptExReceiveComplete(
             (*Irp).IoStatus.Information as _,
         );
 
-        // Continue receive activity
+        // That receive went into the caller's buffer. What comes now goes into the window.
+        RefillSocketBuffer(FCB);
         ReceiveActivity(FCB, core::ptr::null_mut());
     }
 
