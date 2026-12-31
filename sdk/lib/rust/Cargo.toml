@@ -700,6 +700,7 @@ members = [
     "scsi-sense",
     "fsrtl-mcb-test",
     "fsrtl-mcb-test/kernel",
+    "usbxhci-pipe-test",
     "winetrace-shim",
     "classpnp-rust",
     "disk-rust",

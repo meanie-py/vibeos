@@ -14,11 +14,12 @@
 //! USB2-protocol ports; `endpoint` turns usbport's endpoints and transfers into
 //! slots, contexts and transfer rings.
 
-pub mod types;
-pub mod hw;
 pub mod controller;
-pub mod roothub;
 pub mod endpoint;
+pub mod hw;
+pub mod pipe_reset;
+pub mod roothub;
+pub mod types;
 
 use crate::types::*;
 use ntkrnl_sys::ddk::{NTSTATUS, PDRIVER_OBJECT, PUNICODE_STRING, ULONG};

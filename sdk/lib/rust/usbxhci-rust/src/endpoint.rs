@@ -25,6 +25,7 @@
 
 use crate::controller::*;
 use crate::hw::*;
+use crate::pipe_reset::{self, EP_STATE_ERROR, EP_STATE_HALTED, EP_STATE_RUNNING};
 use crate::types::*;
 use crate::xlog;
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -444,6 +445,33 @@ unsafe fn recover(x: &mut XhciExtension, ep: &mut XhciEndpoint) -> bool {
     true
 }
 
+struct IdlePipe<'a> {
+    x: &'a mut XhciExtension,
+    ep: &'a mut XhciEndpoint,
+}
+
+impl pipe_reset::Pipe for IdlePipe<'_> {
+    fn state(&mut self) -> u32 {
+        unsafe { ep_state(self.x, self.ep) }
+    }
+    fn stop(&mut self) -> u32 {
+        unsafe { ep_command(self.x, self.ep, TRB_STOP_ENDPOINT) }
+    }
+    fn empty_ring(&mut self) {
+        unsafe {
+            let mut irql: KIRQL = 0;
+            KeAcquireSpinLock(&mut self.ep.lock, &mut irql);
+            let ring = &mut *self.ep.ring;
+            ring.init(ring.va as *mut u8, ring.pa);
+            self.ep.deq = 0;
+            KeReleaseSpinLock(&mut self.ep.lock, irql);
+        }
+    }
+    fn drop_and_add(&mut self) -> u32 {
+        unsafe { configure_endpoint(self.x, self.ep, true) }
+    }
+}
+
 // ---- transfer bookkeeping ----
 
 unsafe fn queue_td(ep: &mut XhciEndpoint, td: *mut XhciTransfer) -> bool {
@@ -477,10 +505,6 @@ fn usbd_status(cc: u32) -> USBD_STATUS {
 fn halts(cc: u32) -> bool {
     matches!(cc, CC_STALL | CC_BABBLE | CC_USB_TRANSACTION | CC_SPLIT_TRANSACTION | CC_TRB)
 }
-
-const EP_STATE_RUNNING: u32 = 1;
-const EP_STATE_HALTED: u32 = 2;
-const EP_STATE_ERROR: u32 = 4;
 
 /// The controller's own view of an endpoint: Endpoint Context state (6.2.3),
 /// 0 disabled, 1 running, 2 halted, 3 stopped, 4 error. With no context memory
@@ -1303,9 +1327,41 @@ pub unsafe extern "system" fn XHCI_SetEndpointStatus(xhciExtension: PVOID, xhciE
     }
 }
 
-/// The controller keeps data toggles; Reset Endpoint (in recover) zeroes them.
+/// The controller keeps the packet counts, so setting one takes commands (pipe_reset.rs).
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_SetEndpointDataToggle(_xhciExtension: PVOID, _xhciEndpoint: PVOID, _DataToggle: ULONG) {}
+pub unsafe extern "system" fn XHCI_SetEndpointDataToggle(
+    xhciExtension: PVOID,
+    xhciEndpoint: PVOID,
+    _DataToggle: ULONG,
+) {
+    let x = ext_of(xhciExtension);
+    let ep = &mut *(xhciEndpoint as *mut XhciEndpoint);
+    // usbport only ever asks for zero, after the device has gone back to zero, and calls
+    // SetEndpointStatus(RUN) next: recover() does it for a halted endpoint. A control endpoint
+    // begins every transfer at zero by itself.
+    if ep.is_control || ep.halted || ep.slot == 0 || x.failed.load(Ordering::Acquire) {
+        return;
+    }
+    let slot = ep.slot as usize;
+    if ep.count != 0 || x.eps[slot][ep.dci as usize] != ep as *mut XhciEndpoint {
+        return;
+    }
+    match pipe_reset::restart(&mut IdlePipe {
+        x: &mut *x,
+        ep: &mut *ep,
+    }) {
+        pipe_reset::Outcome::Restarted => {
+            xlog!("slot %u ep %u: packet count back at zero", ep.slot, ep.dci);
+        }
+        pipe_reset::Outcome::Halted => ep.halted = true,
+        // Nothing is queued, so nothing can be moving data. Marked halted, the next step is
+        // recover(), which moves the controller to the ring's present position.
+        pipe_reset::Outcome::Failed { command, code } => {
+            device_command_failed(x, ep.slot, ep.dci, command, code);
+            ep.halted = true;
+        }
+    }
+}
 
 #[no_mangle]
 pub unsafe extern "system" fn XHCI_RebalanceEndpoint(
