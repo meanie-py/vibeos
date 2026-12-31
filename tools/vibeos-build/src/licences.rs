@@ -108,7 +108,10 @@ fn absent(
 fn absent_after_setup(wanted: &Texts, cab: &BTreeMap<String, u32>, inf: &str) -> Vec<String> {
     let system = IN_SYSTEM.split_once('/').map_or("", |(_, path)| path);
     let (mut section, mut folder, mut files) = (String::new(), None, Vec::new());
-    for line in inf.lines().map(|l| l.split(';').next().unwrap_or("").trim()) {
+    for line in inf
+        .lines()
+        .map(|l| l.split(';').next().unwrap_or("").trim())
+    {
         if line.starts_with('[') {
             section = line.to_lowercase();
         } else if let Some((key, value)) = line.split_once('=') {
@@ -162,7 +165,12 @@ fn cabinet_sizes(cab: &[u8]) -> Result<BTreeMap<String, u32>> {
     let mut sizes = BTreeMap::new();
     for _ in 0..u16::from_le_bytes(number(cab, 28)?) {
         let size = u32::from_le_bytes(number(cab, at)?);
-        let name: Vec<u8> = cab.iter().skip(at + 16).copied().take_while(|&c| c != 0).collect();
+        let name: Vec<u8> = cab
+            .iter()
+            .skip(at + 16)
+            .copied()
+            .take_while(|&c| c != 0)
+            .collect();
         at += 16 + name.len() + 1;
         sizes.insert(String::from_utf8_lossy(&name).to_lowercase(), size);
     }
@@ -181,7 +189,10 @@ impl Iso {
         let mut volume = vec![0; SECTOR as usize];
         file.read_exact_at(&mut volume, 16 * SECTOR)?;
         if &volume[..6] != b"\x01CD001" {
-            return Err(Error::new(format!("{} is no ISO 9660 image", path.display())));
+            return Err(Error::new(format!(
+                "{} is no ISO 9660 image",
+                path.display()
+            )));
         }
         let root = extent(&volume[156..])?;
         Ok(Self { file, root })
@@ -240,7 +251,9 @@ mod tests {
 
     fn wanted() -> Texts {
         let texts = [(NOTICES, "all of them"), ("GPL-2.0.txt", "two")];
-        texts.map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec())).into()
+        texts
+            .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()))
+            .into()
     }
 
     #[test]
@@ -255,7 +268,10 @@ mod tests {
         let inf = "[Directories]\n2 = system32\n86 = system32\\licenses ; texts\n[SourceFiles]\n\
                    THIRD-PARTY-NOTICES.txt=86\n\"GPL-2.0.txt\"=86\n";
         assert!(absent_after_setup(&wanted(), &cab, inf).is_empty());
-        assert_eq!(absent_after_setup(&wanted(), &cab, &inf.replace("\"=86", "\"=2")).len(), 1);
+        assert_eq!(
+            absent_after_setup(&wanted(), &cab, &inf.replace("\"=86", "\"=2")).len(),
+            1
+        );
         assert_eq!(absent_after_setup(&wanted(), &cab, "").len(), 2);
         let short = BTreeMap::from([(NOTICES.to_lowercase(), 11), ("gpl-2.0.txt".to_owned(), 2)]);
         assert_eq!(absent_after_setup(&wanted(), &short, inf).len(), 1);
