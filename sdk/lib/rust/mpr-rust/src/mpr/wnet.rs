@@ -2355,9 +2355,9 @@ pub unsafe extern "system" fn WNetGetResourceInformationA(
                     } else {
                         ret = WN_MORE_DATA as DWORD;
                     }
-                } else {
-                    ret = WN_OUT_OF_MEMORY as DWORD;
                 }
+                // Any other answer is the provider's own error, as on Windows 11; the C makes
+                // WN_OUT_OF_MEMORY of each.
                 HeapFree(GetProcessHeap(), 0 as DWORD, lpBufferW as PVOID);
             } else {
                 ret = WN_OUT_OF_MEMORY as DWORD;

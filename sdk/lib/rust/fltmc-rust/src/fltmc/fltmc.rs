@@ -404,6 +404,10 @@ pub unsafe extern "C" fn wmain(argc: i32, argv: *mut *mut u16) -> i32 {
             LoadAndPrintString!(IDS_USAGE_VOLUMES);
             wprintf(CPP_COM_WSTR_559E5233A80E.as_ptr());
         }
+    } else {
+        // As on Windows; the C says nothing and returns 0.
+        LoadAndPrintString!(IDS_USAGE);
+        return 1;
     }
 
     return 0;

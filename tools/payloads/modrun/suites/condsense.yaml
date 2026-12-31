@@ -6,6 +6,7 @@ variants:
   rust: '%SystemRoot%\bin\modrun\condsense.exe'
 stage:
   - {src: 'tools/payloads/modrun/probes/condsense-{arch}.exe', dest: bin/modrun/condsense.exe}
+  - {src: 'tools/payloads/modrun/probes/dragpicture.manifest', dest: bin/modrun/condsense.exe.manifest}
 cases:
   - id: api
     args: api

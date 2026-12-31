@@ -37,8 +37,8 @@ static void gdiplus(void)
     r = FN("gdiplus.dll", GdipAddPathRectanglesI)(path, rects, 2);
     FN("gdiplus.dll", GdipGetPointCount)(path, &count);
     SAY("gdiplus: two rectangles %d points %d\n", r, count);
-    SAY("gdiplus: null %d", FN("gdiplus.dll", GdipAddPathRectanglesI)(path, NULL, 2));
-    SAY(" none %d\n", FN("gdiplus.dll", GdipAddPathRectanglesI)(path, rects, 0));
+    /* Not the null pointer: Windows 11 crashes on it */
+    SAY("gdiplus: none %d\n", FN("gdiplus.dll", GdipAddPathRectanglesI)(path, rects, 0));
 }
 
 static void metafile(void)
@@ -59,67 +59,24 @@ static void metafile(void)
     SAY("gdi32: wmf holds the emf %d copies %u\n", size > emfsize, found);
 }
 
-#if defined(__x86_64__)
-#define ARCH "amd64"
-#elif defined(__aarch64__)
-#define ARCH "arm64"
-#else
-#define ARCH "x86"
-#endif
-#define MANIFEST(own, wanted) \
-    "<assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\">" \
-    "<assemblyIdentity type=\"win32\" name=\"condsense\" version=\"1.0.0.0\"" own "/>" \
-    "<dependency><dependentAssembly><assemblyIdentity type=\"win32\" " \
-    "name=\"Microsoft.Windows.Common-Controls\" version=\"6.0.0.0\" processorArchitecture=\"" wanted "\" " \
-    "publicKeyToken=\"6595b64144ccf1df\" language=\"*\"/></dependentAssembly></dependency></assembly>"
-
-/* Activates the version 6 controls: a context from the first of three manifests that works */
-static BOOL version6(void)
-{
-    static const struct { const char *what, *text; } manifests[] = {
-        {"architecture named", MANIFEST(" processorArchitecture=\"" ARCH "\"", ARCH)},
-        {"any architecture", MANIFEST(" processorArchitecture=\"*\"", "*")},
-        {"none for the program", MANIFEST("", "*")},
-    };
-    char dir[MAX_PATH], path[MAX_PATH];
-    ACTCTXA ctx = {sizeof(ctx)};
-    HANDLE h, file, use = INVALID_HANDLE_VALUE;
-    ULONG_PTR cookie;
-    DWORD n, error;
-    int i;
-
-    for (i = 0; i < 3; i++)
-    {
-        GetTempPathA(sizeof dir, dir);
-        CreateDirectoryA(dir, NULL);  /* the live CD has none yet */
-        if (!GetTempFileNameA(dir, "cds", 0, path)) SAY("comctl32: no temp file %lu\n", GetLastError());
-        file = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-        n = 0;
-        WriteFile(file, manifests[i].text, strlen(manifests[i].text), &n, NULL);
-        CloseHandle(file);
-        ctx.lpSource = path;
-        SetLastError(0);
-        h = CreateActCtxA(&ctx);
-        error = h == INVALID_HANDLE_VALUE ? GetLastError() : 0;
-        SAY("comctl32: manifest, %s: written %d error %lu\n", manifests[i].what, n == strlen(manifests[i].text), error);
-        if (use == INVALID_HANDLE_VALUE) use = h;
-        DeleteFileA(path);
-    }
-    return use != INVALID_HANDLE_VALUE && ActivateActCtx(use, &cookie);
-}
-
+/* The version 6 controls, by the manifest beside the program: user32 has a list box of its own */
 static void listbox(void)
 {
     char module[MAX_PATH] = "";
+    WNDCLASSEXW cls = {sizeof cls};
+    HMODULE owner = NULL;
     HWND list;
     int count;
 
-    SAY("comctl32: active %d\n", version6());
     LoadLibraryA("comctl32.dll");
     list = CreateWindowA("ListBox", NULL, WS_POPUP | WS_VISIBLE | LBS_NOINTEGRALHEIGHT, 0, 0, 100, 100,
                          NULL, NULL, NULL, NULL);
-    GetModuleFileNameA((HMODULE)GetClassLongPtrA(list, GCLP_HMODULE), module, sizeof module);
-    SAY("comctl32: list %d its own class %d\n", list != NULL, strstr(CharLowerA(module), "comctl32") != NULL);
+    /* Whose code it is: the class's module is the program in ours, comctl32 on Windows */
+    GetClassInfoExW(NULL, L"ListBox", &cls);
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       (LPCSTR)cls.lpfnWndProc, &owner);
+    GetModuleFileNameA(owner, module, sizeof module);
+    SAY("comctl32: list %d its code in comctl32 %d\n", list != NULL, strstr(CharLowerA(module), "comctl32") != NULL);
     for (count = 0; count < 3; count++)
     {
         LRESULT at = SendMessageA(list, LB_ITEMFROMPOINT, 0, MAKELPARAM(5, 5));
