@@ -10447,9 +10447,9 @@ unsafe extern "C" fn Wow64pCreateForeignThread(
     let mut Native = None;
     if St >= 0 && IsNative {
         let Peb = Pbi.PebBaseAddress as u64;
-        let Ready = super::native_child::restore_environment(Process, Peb)
+        let Start = super::native_child::restore_environment(Process, Peb)
             .and_then(|()| super::native_child::entry_point(Process, Peb));
-        match Ready {
+        match Start {
             Ok(Entry) => Native = Some(Entry),
             Err(Status) => St = Status,
         }
