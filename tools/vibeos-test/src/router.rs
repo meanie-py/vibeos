@@ -84,7 +84,6 @@ impl Host for Router<'_> {
             | "gate_stamp"
             | "gate_command"
             | "gate_triage"
-            | "gate_starved"
             | "gate_scanner_error"
             | "gate_source_inventory"
             | "gate_binary_cohab" => self.callbacks

@@ -335,8 +335,16 @@ fn net_stage(c: &mut Context<'_>) -> Result<()> {
         "no:cacheprovider".into(),
         "--skip-clean-build".into(),
     ];
-    let env = smoke_checks::net_suite_env(&c.env, &c.run_dir.join("net").to_string_lossy());
-    let proc = c.command(cmd, &env, 1200, "net")?;
+    let dir = c.run_dir.join("net");
+    let mut env = smoke_checks::net_suite_env(&c.env, &dir.to_string_lossy());
+    let outer = 1200 + crate::vm::allow_slot_wait(&mut env);
+    let proc = c.command(cmd, &env, outer, "net")?;
+    let no_slot = crate::vm::no_slot(&dir).filter(|_| proc["returncode"].as_i64() != Some(0));
+    if let Some(why) = no_slot {
+        let log = format!("{}{}", text(&proc, "stdout"), text(&proc, "stderr"));
+        c.log("network pytest", &log)?;
+        return never_booted(c, "net", why);
+    }
     if proc
         .get("timed_out")
         .and_then(Value::as_bool)
@@ -346,7 +354,7 @@ fn net_stage(c: &mut Context<'_>) -> Result<()> {
             "net",
             "fail",
             "net suite timed out",
-            json!(["tests/qemu/test_net.py hung > 1200s"]),
+            json!([format!("tests/qemu/test_net.py hung > {outer}s")]),
         );
     }
     let stdout = text(&proc, "stdout");
@@ -359,9 +367,6 @@ fn net_stage(c: &mut Context<'_>) -> Result<()> {
     if proc["returncode"].as_i64() == Some(0) {
         return c.stage("net", "ok", summary, json!([]));
     }
-    let output = format!("{stdout}\n{stderr}");
-    let starved = output.contains("[hostlock] waiting for host CPU lease")
-        && !output.contains("[hostlock] lease acquired");
     let run = c.state()?;
     let stages: Vec<_> = run["stages"]
         .as_array()
@@ -370,14 +375,19 @@ fn net_stage(c: &mut Context<'_>) -> Result<()> {
         .filter(|s| text(s, "name") == "boot" || text(s, "name").starts_with("run"))
         .collect();
     let green = !stages.is_empty() && stages.iter().all(|s| text(s, "status") == "ok");
-    if text(&run, "classification").is_empty() {
-        if starved {
-            c.class("HOST_STARVED")?
-        } else if green {
-            c.class("NET_FLAKE")?
-        }
+    if text(&run, "classification").is_empty() && green {
+        c.class("NET_FLAKE")?
     }
-    c.stage("net","fail","net suite FAILED",json!([if starved{"net lane never booted — queued on host CPU leases (§9.84); `vibeos-cli ps` names the holder"}else{&summary},"repro: pytest tests/qemu/test_net.py --arch amd64-uefi-net"]))
+    c.stage("net","fail","net suite FAILED",json!([summary,"repro: pytest tests/qemu/test_net.py --arch amd64-uefi-net"]))
+}
+/// Nothing was tested, so nothing is said about the tests: net and a payload once read as
+/// NET_FLAKE after 600 and 720 s in the queue (20261228-092403-wpkxrO).
+fn never_booted(c: &mut Context<'_>, stage: &str, why: String) -> Result<()> {
+    if matches!(c.classification()?.as_str(), "" | "NET_FLAKE") {
+        c.class("HOST_STARVED")?
+    }
+    let hint = "`vibeos-cli ps` names the VMs that hold the places";
+    c.stage(stage, "fail", format!("{why}; nothing was tested"), json!([why, hint]))
 }
 #[derive(Debug)]
 struct PayloadPlan {
@@ -548,7 +558,6 @@ fn payload_boot_stage(
         return Err("payload timeout exceeds integer range".into());
     }
     let timeout = budget as u64;
-    let outer = timeout.checked_mul(2).ok_or("payload timeout overflow")?;
     let nobody = !logon.is_empty() || c.env.get("VIBEOS_QEMU_NOLOGON").is_some_and(|v| v == "1");
     let again = p.also_without_logon && !nobody;
     let dir = c.run_dir.join(if idx == 0 {
@@ -604,7 +613,13 @@ fn payload_boot_stage(
             extra.join(" ").trim().into(),
         );
     }
+    let outer = timeout.checked_mul(2).ok_or("payload timeout overflow")? + crate::vm::allow_slot_wait(&mut env);
     let proc = c.command(cmd, &env, outer, &stage)?;
+    if let Some(why) = crate::vm::no_slot(&dir).filter(|_| proc["returncode"].as_i64() != Some(0)) {
+        let log = format!("{}{}", text(&proc, "stdout"), text(&proc, "stderr"));
+        fs::write(dir.join("pytest.log"), log)?;
+        return never_booted(c, &stage, why);
+    }
     if proc
         .get("timed_out")
         .and_then(Value::as_bool)
@@ -1859,6 +1874,84 @@ mod tests {
                     text(s, "detail").contains("logged on: 1 passed"),
                     "{what}: {s}"
                 );
+            }
+        }
+    }
+    /// A suite whose VM left `note` about its wait for a place, and that then failed.
+    struct SlotHost {
+        state: Value,
+        note: &'static str,
+        timeout: u64,
+    }
+    impl Host for SlotHost {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            Ok(match op {
+                "get_run" => self.state.clone(),
+                "set_run" => {
+                    self.state["classification"] = a["classification"].clone();
+                    Value::Null
+                }
+                "stage" => {
+                    self.state["stages"].as_array_mut().unwrap().push(a);
+                    Value::Null
+                }
+                "log" => Value::Null,
+                "command" => {
+                    self.timeout = a["timeout"].as_u64().unwrap();
+                    let dir = Path::new(text(&a["env"], "VIBEOS_ARTIFACT_DIR"));
+                    fs::create_dir_all(dir)?;
+                    fs::write(dir.join("vm-slot.json"), self.note)?;
+                    json!({"returncode":1,"stdout":"1 error","stderr":""})
+                }
+                _ => return Err(Error::new(format!("unexpected callback {op}"))),
+            })
+        }
+    }
+    #[test]
+    fn a_stage_that_got_no_slot_says_so_and_not_that_its_tests_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("tests/qemu")).unwrap();
+        fs::write(dir.path().join("tests/qemu/test_net.py"), "").unwrap();
+        fs::create_dir_all(dir.path().join("tools/payloads/system")).unwrap();
+        fs::write(dir.path().join("tools/payloads/system/payload.yaml"), "test:\n  launch_drain_secs: 100\n").unwrap();
+        const REFUSED: &str = r#"{"state":"refused","seconds":7.2,"error":"no free QEMU slot"}"#;
+        const WAITING: &str = r#"{"state":"waiting","seconds":0,"error":""}"#;
+        const GRANTED: &str = r#"{"state":"granted","seconds":500,"error":""}"#;
+        for (note, said) in [
+            (REFUSED, Some("no VM slot after 7 s (no free QEMU slot)")),
+            (WAITING, Some("no VM slot after ")),
+            (GRANTED, None),
+        ] {
+            for stage in ["net", "payload"] {
+                let run = tempfile::tempdir().unwrap();
+                let boot = json!({"name":"boot","status":"ok"});
+                let mut host = SlotHost {
+                    state: json!({"stages":[boot],"classification":"","extra":{}}),
+                    note,
+                    timeout: 0,
+                };
+                let env = json!({"VIBEOS_QEMU_QUEUE_TIMEOUT":"50","VIBEOS_HOST_LOCK_TIMEOUT":"7"});
+                let a = json!({"run_dir":run.path(),"env":env});
+                let mut c = Context::new(dir.path(), &a, &mut host).unwrap();
+                if stage == "net" {
+                    net_stage(&mut c).unwrap();
+                } else {
+                    payload_stage(&mut c, "amd64", "system", 0, 1, "", None).unwrap();
+                }
+                let last = host.state["stages"].as_array().unwrap().last().unwrap();
+                assert_eq!((text(last, "name"), text(last, "status")), (stage, "fail"), "{last}");
+                assert_eq!(host.timeout % 100, 57, "{stage}: the wait has its own time");
+                let class = text(&host.state, "classification");
+                match said {
+                    Some(said) => {
+                        assert!(text(last, "detail").starts_with(said), "{last}");
+                        assert_eq!(class, "HOST_STARVED", "{stage}, {note}");
+                    }
+                    None => {
+                        assert!(!text(last, "detail").contains("no VM slot"), "{last}");
+                        assert_ne!(class, "HOST_STARVED", "{stage}");
+                    }
+                }
             }
         }
     }
