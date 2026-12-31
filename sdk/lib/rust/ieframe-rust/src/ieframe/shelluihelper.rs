@@ -47,6 +47,7 @@ unsafe extern "system" fn ShellUIHelper2_Release(iface: *mut IShellUIHelper2) ->
 
     if ref_ == 0 {
         free(This as *mut core::ffi::c_void);
+        unlock_module();
     }
 
     ref_ as ULONG
@@ -305,8 +306,32 @@ pub unsafe extern "C" fn create_shell_ui_helper(_ret: *mut *mut IShellUIHelper2)
     }
     (*ret).IShellUIHelper2_iface.lpVtbl = &raw const ShellUIHelper2Vtbl;
     (*ret).ref_ = 1;
+    lock_module();
     *_ret = &raw mut (*ret).IShellUIHelper2_iface;
     return S_OK;
+}
+
+/// The class factory's CreateInstance for `CLSID_ShellUIHelper`, which the C registers but never
+/// creates.
+pub unsafe extern "system" fn ShellUIHelper_Create(
+    _iface: *mut IClassFactory,
+    outer: *mut IUnknown,
+    riid: *const IID,
+    ppv: *mut *mut c_void,
+) -> HRESULT {
+    *ppv = core::ptr::null_mut();
+    if !outer.is_null() {
+        return CLASS_E_NOAGGREGATION;
+    }
+
+    let mut helper = core::ptr::null_mut();
+    let hres = create_shell_ui_helper(&mut helper);
+    if hres < 0 {
+        return hres;
+    }
+    let hres = ShellUIHelper2_QueryInterface(helper, riid, ppv);
+    ShellUIHelper2_Release(helper);
+    hres
 }
 
 // COM vtable tables — generated from shelluihelper.c by vtbl_gen.py
