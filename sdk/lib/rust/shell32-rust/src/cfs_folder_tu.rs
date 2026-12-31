@@ -132,7 +132,7 @@ unsafe extern "C" fn GetItemDescription(pidl: PCUITEMID_CHILD, Buf: PWSTR, cchMa
     }
 }
 /// The key `KeyName` of a file type: under its extension, else under the class the extension names.
-pub(crate) unsafe extern "C" fn OpenKeyFromFileType(pExtension: LPCWSTR, KeyName: LPCWSTR) -> HKEY {
+unsafe extern "C" fn OpenKeyFromFileType(pExtension: LPCWSTR, KeyName: LPCWSTR) -> HKEY {
     let mut class: [u16; MAX_PATH] = [0; MAX_PATH];
     let mut hkey = OpenClassSubKey(pExtension, KeyName);
     if !hkey.is_null() {
@@ -194,7 +194,7 @@ unsafe extern "C" fn ExtensionFromPidl(pidl: PCUIDLIST_RELATIVE, Buf: PWSTR, cch
     }
     pExtension
 }
-unsafe extern "C" fn GetCLSIDForFileTypeFromExtension(pExtension: LPCWSTR, KeyName: LPCWSTR, pclsid: *mut CLSID) -> HRESULT {
+pub(crate) unsafe extern "C" fn GetCLSIDForFileTypeFromExtension(pExtension: LPCWSTR, KeyName: LPCWSTR, pclsid: *mut CLSID) -> HRESULT {
     let hkeyProgId = OpenKeyFromFileType(pExtension, KeyName);
     if hkeyProgId.is_null() {
         WARN!("OpenKeyFromFileType failed for key %S\n", KeyName);
@@ -514,7 +514,7 @@ pub unsafe extern "C" fn CFSExtractIcon_CreateInstance(
 
     ((*(*initIcon).lpVtbl).QueryInterface)(initIcon, iid, ppvOut)
 }
-unsafe extern "C" fn SHELL32_GetCLSIDForDirectory(pwszDir: LPCWSTR, KeyName: LPCWSTR, pclsidFolder: *mut CLSID) -> HRESULT {
+pub(crate) unsafe extern "C" fn SHELL32_GetCLSIDForDirectory(pwszDir: LPCWSTR, KeyName: LPCWSTR, pclsidFolder: *mut CLSID) -> HRESULT {
     let mut wszCLSIDValue: [u16; CHARS_IN_GUID as usize] = core::mem::zeroed();
     let mut wszDesktopIni: [u16; MAX_PATH] = core::mem::zeroed();
 
