@@ -1,4 +1,5 @@
-# Upstream C files that tools/flipped_upstream_drift.py can't match to our Rust by itself.
+# Upstream C files that `tools/codegen upstream` and tools/flipped_upstream_drift.py can't
+# match to our Rust by themselves.
 # [located] names the `.rs` that has the file's code now; the queue then lists what upstream
 # changed since. [left_out] is what we don't take, a file or a directory (ending in "/"), with
 # the reason, so it doesn't come back as a gap. The tool stops on an entry that matches
@@ -118,12 +119,15 @@
 "hal/halx86/acpi/madt.c" = "hal-rust/src/x86/madt.rs"
 "hal/halx86/apic/apic.c" = "hal-rust/src/x86/apic.rs"
 "hal/halx86/apic/rtctimer.c" = "hal-rust/src/x86/rtctimer.rs"
+"ntoskrnl/config/cmboot.c" = "cmboot-rust/src/lib.rs"
 "ntoskrnl/io/pnpmgr/arb/arbbus.c" = "pnpmgr-rust/src/arb/arbbus.rs"
 "ntoskrnl/io/pnpmgr/arb/arbdma.c" = "pnpmgr-rust/src/arb/arbdma.rs"
 "ntoskrnl/io/pnpmgr/arb/arbirq.c" = "pnpmgr-rust/src/arb/arbirq.rs"
 "ntoskrnl/io/pnpmgr/arb/arbmem.c" = "pnpmgr-rust/src/arb/arbmem.rs"
 "ntoskrnl/io/pnpmgr/arb/arbport.c" = "pnpmgr-rust/src/arb/arbport.rs"
 "ntoskrnl/io/pnpmgr/pnpprop.c" = "ntoskrnl-rust/src/pnpmgr/pnpprop.rs"
+"ntoskrnl/mm/ARM3/expool.c" = "ex-rust/src/pool/expool.rs"
+"ntoskrnl/mm/ARM3/pool.c" = "ex-rust/src/pool/pool.rs"
 "ntoskrnl/mm/i386/pagepae.c" = "ntoskrnl-rust/src/i386/page.rs"
 "sdk/lib/cportlib/ns16550.c" = "cport-rust/src/lib.rs"
 "sdk/lib/crt/math/__math_divzero.c" = "cnt-rust/src/cabi/math.rs"
@@ -166,6 +170,7 @@
 "win32ss/user/ntuser/rawinput.c" = "win32k-rust/src/rawinput.rs"
 "win32ss/user/user32_vista/wine/sysparams.c" = "user32_optional_vista-rust/src/user32_optional_vista/sysparams.rs"
 "win32ss/user/winsrv/consrv/frontends/terminal.c" = "winsrv-rust/src/consrv/frontends/terminal.rs"
+"win32ss/user/winsrv/consrv/frontends/wcwidth.c" = "wcwidth-rust/src/lib.rs"
 
 [left_out]
 "base/services/nfsd/" = "filesystem removed (be5f5abf300)"
@@ -187,6 +192,7 @@
 "drivers/base/bootvid/i386/pc98/" = "PC-98 and Xbox support removed (fe69a065ec3)"
 "drivers/base/bootvid/i386/xbox/" = "PC-98 and Xbox support removed (fe69a065ec3)"
 "drivers/bluetooth/fbtusb/" = "old hardware (e0cccdc876a)"
+"drivers/bus/acpi_new/" = "not built here, acpi-rust is our ACPI driver"
 "drivers/bus/isapnp/" = "old hardware (f4b81767fb6)"
 "drivers/filesystems/ext2/" = "filesystem removed (14a0563b291)"
 "drivers/filesystems/ntfs/" = "filesystem removed (14a0563b291)"

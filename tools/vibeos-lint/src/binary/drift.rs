@@ -232,7 +232,11 @@ fn check_cflags(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> 
 fn check_family_res(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Result<(), String> {
     let mut families = vec![("ntdll", "ntdll"), ("ntdll", "ntdll_vista")];
     if arch != "i386" {
-        families.extend([("ntoskrnl", "ntoskrnl"), ("win32k", "win32k")]);
+        families.extend([
+            ("ntoskrnl", "ntoskrnl"),
+            ("ntoskrnl", "ntkrnlmp"),
+            ("win32k", "win32k"),
+        ]);
     }
     for (family, module) in families {
         let name = format!("{module}-{arch}");

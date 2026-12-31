@@ -1,6 +1,6 @@
 # RDP server: remote desktop for headless boards
 
-Status: proposed 2026-10-08; tier 0 done; for tier 1 a test program works on Linux, nothing has run in VibeOS (2026-12-31). Owner: none. Roadmap: `docs/product/vibeos-roadmap.md`, quest 10g.
+Status: proposed 2026-10-08; tier 0 done; for tier 1 a test program works on Linux, nothing has run in VibeOS (2026-12-31). Step 1 may start; owner: rustconv-speedrun. Later steps: no owner. Roadmap: `docs/product/vibeos-roadmap.md`, quest 10g.
 
 The Pi 4, the Pi 5 and Graviton usually run with no monitor, and the remote-desktop
 client every Windows machine already has is `mstsc`. So VibeOS should *serve* RDP.
@@ -145,15 +145,20 @@ Order (new on 2026-12-31: a picture first, because it needs neither input nor Ct
    at the latest. *Done when* text typed in `mstsc` appears in Notepad.
 3. **Ctrl+Alt+Del**: the SAS work and `SendSAS`, before the service, so `rdpsvc` never depends on an injected key combination.
 4. **The service `rdpsvc`**, as SYSTEM: off by default, TLS from its first version, with a key and certificate of its own made at first start and readable
-   only by SYSTEM; it polls for desktop switches and compares full frames. The user logs on at winlogon's screen.
+   only by SYSTEM; it polls for desktop switches and compares full frames. The user logs on at winlogon's screen. For the home network only
+   until step 5.
 5. **NLA**, after NTLM works in secur32. Needed before the service is recommended outside the home network.
 6. Later: a desktop-switch event, changed areas from win32k, other screen sizes, a separate mouse pointer.
 
 Tier 1 needs no session space: it shadows session 0's console.
 
-**Open, for the user (2026-12-31):**
-- Which cryptography does the service use for TLS: Rust only (pre-release today), SymCrypt, schannel, or another? Step 1 doesn't depend on it.
-- Is logging on at winlogon's screen without NLA acceptable on the home network until step 5?
+**Decided by the user (2026-12-31):**
+- Logging on at winlogon's own screen over TLS is fine as a start; NLA comes later (step 5). Until then the service stays off by default and
+  is for the home network only (limits set by control-plane).
+- Step 1 may start now; it doesn't wait for the work replacing outside C libraries.
+
+**Open:** which cryptography the service uses for TLS (Rust only, pre-release today; SymCrypt; schannel; or another). Compare the
+candidates before step 4; steps 1 to 3 don't depend on it.
 
 This tier is the deliverable: the Pis and Graviton reachable from any Windows machine.
 
