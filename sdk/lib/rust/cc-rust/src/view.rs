@@ -384,6 +384,11 @@ static mut TEARDOWNS: *mut Teardown = core::ptr::null_mut();
 
 /// Whether the cache is about to let go of a section of this file. Until that section no longer counts, the
 /// cache takes no file lock and writes nothing, so a file system may wait for it with the file locked.
+///
+/// "No" means that the section doesn't count any more: MmpDeleteSection lowers SectionCount before it drops the
+/// segment, and ObDereferenceObject calls it before it returns. It would only queue the deletion with all APCs
+/// disabled, but maps are taken down by file cleanup, the lazy writer and a worker, below APC_LEVEL and outside
+/// guarded regions.
 #[no_mangle]
 pub unsafe extern "C" fn CcRosIsBeingTornDown(
     section_objects: PSECTION_OBJECT_POINTERS,
