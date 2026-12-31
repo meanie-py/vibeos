@@ -1,0 +1,3 @@
+rule cc
+  command = x86_64-w64-mingw32-clang.exe -O2 $in -o $out
+build hello.exe: cc ../hello.c

@@ -733,6 +733,10 @@ fn unreachable_traps(listing: &str, image: &[u8], arch: &str) -> HashSet<u64> {
         }
     }
     const LONGEST_TABLE: u64 = 1 << 16;
+    let instructions: HashSet<u64> = listing
+        .lines()
+        .filter_map(|l| insn.captures(l).and_then(|c| hex(&c[1])))
+        .collect();
     for (at, bytes, code) in loaded {
         for value in bytes.windows(width) {
             let mut full = [0; 8];
@@ -752,8 +756,9 @@ fn unreachable_traps(listing: &str, image: &[u8], arch: &str) -> HashSet<u64> {
                 continue;
             }
             // An entry is the distance from its table's start, which stands before it, on a
-            // boundary of its own: text that a `lea` takes has any address, and then the number
-            // is there by chance.
+            // boundary of its own, and every entry up to this one leads to an instruction too.
+            // Text that a `lea` takes can stand on such a boundary, but its letters lead nowhere;
+            // a number further on then only fits by chance.
             let here = at + 4 * i as u64;
             for &trap in found.keys() {
                 let table = trap.wrapping_sub(entry as i32 as u64);
@@ -761,6 +766,13 @@ fn unreachable_traps(listing: &str, image: &[u8], arch: &str) -> HashSet<u64> {
                     && table <= here
                     && here - table < LONGEST_TABLE
                     && tables.contains(&table)
+                    && table >= at
+                    && bytes[(table - at) as usize..4 * i]
+                        .chunks_exact(4)
+                        .all(|e| {
+                            let e = i32::from_le_bytes(e.try_into().unwrap());
+                            instructions.contains(&table.wrapping_add(e as u64))
+                        })
                 {
                     hit.insert(trap);
                 }
@@ -1339,7 +1351,8 @@ mod tests {
         let i386 = dead("i386", &code(table, "ret"), &0xcu32.to_le_bytes());
         assert_eq!(i386, (false, true));
         let entry = 0x40_1011u32.wrapping_sub(0x40_1040);
-        let entries = [[0; 4], entry.to_le_bytes()].concat();
+        let first = 0x40_1005u32.wrapping_sub(0x40_1040);
+        let entries = [first.to_le_bytes(), entry.to_le_bytes()].concat();
         for start in [
             "lea    0x3b(%rip),%rcx        # 401040 <.rdata>",
             "leaq\t0x3b(%rip), %rcx  # 0x401040",
@@ -1347,6 +1360,9 @@ mod tests {
             let listing = code(&format!("401006:\t48\t{start}\n  {table}"), "ret");
             assert_eq!(dead("amd64", &listing, &entries), (false, true), "{start}");
             assert_eq!(dead("amd64", &listing, &[]), (true, true), "{start}");
+            // Text at that address, and the number behind it, are no table.
+            let text = [*b"text", entry.to_le_bytes()].concat();
+            assert_eq!(dead("amd64", &listing, &text), (true, true), "{start}");
         }
         // The same number behind a function that some code takes the address of is no entry.
         let listing = code(

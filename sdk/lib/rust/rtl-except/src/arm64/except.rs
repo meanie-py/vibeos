@@ -15,10 +15,10 @@ use crate::types::*;
 use crate::arm64::unwind_decode;
 use ntkrnl_sys::ddk::*;
 
-/* Both the bindgen layer and types.rs declare RtlRaiseException; pin the
+/* Both the bindgen layer and types.rs declare these; pin the
  * types.rs extern (rtl-diag exception.rs) to resolve the glob ambiguity —
  * the linked symbol is the same either way. */
-use crate::types::RtlRaiseException;
+use crate::types::{RtlRaiseException, RtlRaiseStatus};
 
 use core::ptr::{null_mut, write_volatile};
 
@@ -51,6 +51,23 @@ fn RVA(base: ULONG64, rva: ULONG) -> PVOID {
 }
 
 /* PRIVATE FUNCTIONS ********************************************************/
+
+/// Set in ContextFlags while Pc is a return address, as on Windows. Such a Pc is looked up one
+/// byte back, inside the call: the call can be its function's last instruction (KeMutex: the
+/// tail `bl RtlRaiseStatus` of KeWaitForSingleObject returns to the next function's entry).
+/// The Pc of a fault is exact.
+pub(crate) const CONTEXT_UNWOUND_TO_CALL: ULONG = 0x2000_0000;
+
+/// The frames one dispatch or unwind looks at before it takes the stack for damaged.
+const MAX_FRAMES: ULONG = 10_000;
+
+fn RtlpLookupPc(Context: &CONTEXT) -> ULONG64 {
+    if Context.ContextFlags & CONTEXT_UNWOUND_TO_CALL != 0 {
+        Context.Pc.wrapping_sub(1)
+    } else {
+        Context.Pc
+    }
+}
 
 /*
  * RtlpLookupFunctionTable - find the .pdata exception table for a code address.
@@ -277,6 +294,7 @@ pub unsafe extern "system" fn RtlVirtualUnwind(
         /* Caller SP and resume PC. */
         (*Context).Sp = sp + framesz;
         (*Context).Pc = *Xp.add(30);
+        (*Context).ContextFlags |= CONTEXT_UNWOUND_TO_CALL;
 
         /* Packed Flag==2 carries no handler in the .pdata word itself; a packed
          * entry that needs a language handler would have used .xdata (Flag==0).
@@ -339,7 +357,7 @@ pub unsafe extern "system" fn RtlDispatchException(
     while {
         let i = Iterations;
         Iterations += 1;
-        i < 200
+        i < MAX_FRAMES
     } {
         /* Capture the control PC of THIS frame before RtlVirtualUnwind mutates
          * UnwindContext.Pc to the caller — __C_specific_handler needs the PC of
@@ -348,24 +366,8 @@ pub unsafe extern "system" fn RtlDispatchException(
          * faulting one looked up scopes with the wrong RVA and no __except ever
          * matched — the bug that made user-mode SEH silently fall through.)
          *
-         * For UNWOUND frames (every frame after the first), UnwindContext.Pc is a
-         * RETURN address that points to the instruction AFTER the call. If that
-         * call is the LAST instruction of its function — the norm for a *noreturn*
-         * call (ExRaiseStatus `-> !`, KeBugCheck, panic): the arm64 backend emits
-         * no trailing trap and functions pack tight — then the return address ==
-         * function end == the NEXT function's entry. Looking it up directly
-         * mis-attributes the frame to the next function and corrupts the whole
-         * walk (KeMutex: KeWaitForSingleObject's tail `bl RtlRaiseStatus` returns
-         * to KiExitDispatcher's entry, so the walk decodes KiExitDispatcher from
-         * offset 0 and dies). Decrement by 1 for non-first frames so the lookup
-         * lands inside the calling function. Matches the Windows/Wine/libunwind
-         * "return address is in the previous instruction" convention. §9.93. */
-        let is_first_frame = Iterations == 1;
-        let LookupPc = if is_first_frame {
-            UnwindContext.Pc
-        } else {
-            UnwindContext.Pc.wrapping_sub(1)
-        };
+         * RtlpLookupPc: inside the call for an unwound frame, exact for a fault. */
+        let LookupPc = RtlpLookupPc(&UnwindContext);
         let FrameControlPc = LookupPc;
 
         /* Look up the function entry for current PC */
@@ -377,6 +379,7 @@ pub unsafe extern "system" fn RtlDispatchException(
             }
             UnwindContext.Pc = UnwindContext.__bindgen_anon_1.X[30];
             UnwindContext.__bindgen_anon_1.X[30] = 0;
+            UnwindContext.ContextFlags |= CONTEXT_UNWOUND_TO_CALL;
             continue;
         }
 
@@ -608,12 +611,22 @@ pub unsafe extern "system" fn RtlUnwindEx(
         (*ExceptionRecord).ExceptionFlags |= EXCEPTION_EXIT_UNWIND;
     }
 
-    /* Capture current context if not provided.
-     * (The capture is immediately overwritten by *ContextRecord — kept
-     * faithfully from the C; it is dead but harmless.) */
-    let mut UnwindContext: CONTEXT = core::mem::zeroed();
-    RtlCaptureContext(&mut UnwindContext);
-    UnwindContext = *ContextRecord;
+    /* The registers of the frame the loop looks at. ContextRecord is output only, as on Windows:
+     * libunwind hands in one it never filled. So the walk starts in this function and gets to
+     * the interrupted code through KiUserExceptionDispatcher's unwind data. That data reads the
+     * CONTEXT the kernel left on the stack, which may be the very one we were given, so nothing is
+     * written there before the end.
+     * The kernel has no unwind data for its trap entry. There every caller hands in the state to
+     * start from (RtlUnwind, and __C_specific_handler with the dispatcher's). */
+    let mut FrameContext: CONTEXT = core::mem::zeroed();
+    if RtlpGetMode() == UserMode {
+        RtlCaptureContext(&mut FrameContext);
+        FrameContext.ContextFlags |= CONTEXT_UNWOUND_TO_CALL;
+    } else {
+        FrameContext = *ContextRecord;
+    }
+    let mut UnwindContext: CONTEXT = FrameContext;
+    let mut Reached = false;
 
     let mut DispatcherContext: DISPATCHER_CONTEXT = core::mem::zeroed(); /* RtlZeroMemory */
     DispatcherContext.ContextRecord = &mut UnwindContext;
@@ -624,19 +637,9 @@ pub unsafe extern "system" fn RtlUnwindEx(
     while {
         let i = Iterations;
         Iterations += 1;
-        i < 200
+        i < MAX_FRAMES
     } {
-        /* Non-first frames carry a RETURN address; decrement by 1 for lookup so a
-         * noreturn call at a function's end doesn't mis-attribute to the next
-         * function (see the matching note in RtlDispatchException; §9.93). The
-         * unwind phase must agree with the dispatch phase or it would run the
-         * wrong __finally set / unwind to the wrong target frame. */
-        let is_first_frame = Iterations == 1;
-        let LookupPc = if is_first_frame {
-            UnwindContext.Pc
-        } else {
-            UnwindContext.Pc.wrapping_sub(1)
-        };
+        let LookupPc = RtlpLookupPc(&UnwindContext);
         let FunctionEntry = RtlLookupFunctionEntry(LookupPc, &mut ImageBase, null_mut());
         if FunctionEntry.is_null() {
             /* Leaf function */
@@ -645,6 +648,7 @@ pub unsafe extern "system" fn RtlUnwindEx(
             }
             UnwindContext.Pc = UnwindContext.__bindgen_anon_1.X[30];
             UnwindContext.__bindgen_anon_1.X[30] = 0;
+            UnwindContext.ContextFlags |= CONTEXT_UNWOUND_TO_CALL;
             continue;
         }
 
@@ -684,7 +688,7 @@ pub unsafe extern "system" fn RtlUnwindEx(
             let Disposition = Routine(
                 ExceptionRecord,
                 EstablisherFrame as usize as PVOID,
-                ContextRecord,
+                &mut FrameContext,
                 &mut DispatcherContext as *mut DISPATCHER_CONTEXT as PVOID,
             );
 
@@ -701,23 +705,24 @@ pub unsafe extern "system" fn RtlUnwindEx(
             }
         }
 
-        /* Check if we reached the target frame */
         if EstablisherFrame == TargetFrame as ULONG64 {
+            Reached = true;
             break;
         }
 
-        /* Successfully unwound past this frame: sync the caller-visible
-         * context to the unwound state (mirrors amd64 unwind.rs — without
-         * this, the final RtlRestoreContext resumes the landing pad with the
-         * RAISE-point nonvolatile x19..x28/fp/sp instead of the target
-         * frame's, silently corrupting every callee-saved register the
-         * frames in between had saved). At the target-frame break above,
-         * ContextRecord correctly holds the state with the target frame
-         * still live — one virtual-unwind step BEHIND UnwindContext. */
-        *ContextRecord = UnwindContext;
+        /* Past this frame. At the target FrameContext stays one step behind UnwindContext: the
+         * landing pad runs in the target frame, with that frame's nonvolatile registers. */
+        FrameContext = UnwindContext;
+    }
+
+    /* Going on would run the target's code on another frame's stack pointer. */
+    if !Reached && !TargetFrame.is_null() {
+        RtlRaiseStatus(STATUS_BAD_STACK);
     }
 
     /* Set return value and target IP */
+    *ContextRecord = FrameContext;
+    (*ContextRecord).ContextFlags &= !CONTEXT_UNWOUND_TO_CALL;
     (*ContextRecord).__bindgen_anon_1.X[0] = ReturnValue as ULONG64;
     if (*ExceptionRecord).ExceptionCode != STATUS_UNWIND_CONSOLIDATE {
         (*ContextRecord).Pc = TargetIp as ULONG64;

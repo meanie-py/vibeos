@@ -11,8 +11,8 @@ procedures are in **`docs/engineering/agent-handbook.md`**; commands and paths a
 
 A multi-architecture port of **ReactOS** (the open-source Windows-compatible OS) that adds
 ARM64 and is being translated to Rust. It cross-compiles to ARM64, amd64 and i386 PE-COFF,
-and all three boot to a graphical desktop in QEMU. The native i386 kernel is being retired:
-i386 continues as user mode under WoW64 (`docs/engineering/active-lanes/x64-primary-plan.md`).
+and ARM64 and amd64 boot to a graphical desktop in QEMU. i386 is user mode under WoW64 only; its
+kernel was removed in batch 527 (`docs/engineering/active-lanes/x64-primary-plan.md`).
 
 Mainline is `master`. Work happens on short-lived branches, usually in git worktrees so
 several agents run in parallel, and lands through the integrator (see Landing).
@@ -32,6 +32,8 @@ necessary but are not progress on it. Translated Rust is paid output, so:
   are cohab-flipped, commented out in CMake, inert on disk, and being retired
   (`docs/engineering/retire-c-plan.md`). Grep `sdk/lib/rust/` for the symbol before touching any
   `.c`. Status: `docs/engineering/rust-port-status.md`.
+  `scan_retired_c_edit` fails a branch that changes such C and not its Rust; where the Rust needs
+  nothing, end a commit message with `C-only: <path> <reason>`.
 - **Exceed the C; don't preserve its bugs.** Translate what the C means. Where the C is
   demonstrably wrong (contradicted by the C itself), do the right thing and say so in a
   comment. A behaviour that merely looks odd is usually load-bearing.
@@ -84,9 +86,10 @@ necessary but are not progress on it. Translated Rust is paid output, so:
   each lint-baseline row it lists) and keep working.
   This needs no separate permission: the integrator's gate is the approval, and it reports the
   verdict. Brief: `docs/engineering/active-lanes/integration.md`.
-- **Build and smoke one arch before a merge request** (the one the change targets, else i386), plus
-  `check` and `check-tooling`; the integrator's batch gate does all three. Build several only for
-  per-arch code or the build system (user, 2026-12-20; a lane's extra arches repeat the gate).
+- **Build and smoke one arch before a merge request** (the one the change targets, else amd64), plus
+  `check` and `check-tooling`; the integrator's batch gate builds all three and boots amd64 and
+  arm64. Build several only for per-arch code or the build system (user, 2026-12-20; a lane's
+  extra arches repeat the gate).
 - **Merge, don't curate history.** Pick up mainline or combine branches with an ordinary
   `git merge`; no per-commit cherry-picking or pre-merge lineage audits. Git's 3-way merge
   already collapses identical content, and a real conflict is the only signal worth reading.
@@ -121,7 +124,7 @@ markers in `config.rs`; `tests/qemu/test_smoke.py` is the Python fallback). Each
 `[EXPLORER] _tWinMain entered` + `shell ready` (kernel → SMSS → csrss → win32k → winlogon →
 explorer → desktop). Every arch checks that same marker, and all are fast (arm64 boots in
 about 40 s). The arches the gate boots, and that a push stamp needs, are listed in
-`tools/gate-arches.txt`; i386 stays a build arch after it leaves that list.
+`tools/gate-arches.txt`: amd64 and arm64. i386 is only built, for the 32-bit programs' files.
 
 - Fix the OS when smoke fails; don't weaken the test or lower its markers.
 - Run smoke after any change on a boot path (MM, KE, EX, IO, SE, OB, PS, CC, FSRTL, win32k,
@@ -138,11 +141,13 @@ about 40 s). The arches the gate boots, and that a push stamp needs, are listed 
   (`pkill -f qemu`, `kill -P`) match your own ancestors and have killed agents mid-run; the CLI
   refuses to kill its caller.
 - **Paid translation (`rustconv translate`/`submit`) bills per function.** Let a run finish
-  before changing anything (killing it at 35/40 re-bills 35). Keep `.responses/` dirs with
-  unintegrated work, and keep in-flight output in `~/vibeos-rust-staging/`, never `/tmp`.
+  before changing anything (killing it at 35/40 re-bills 35). Keep in-flight output in
+  `~/vibeos-rust-staging/`, never `/tmp`. A `.responses/` bank with unintegrated work stays whole
+  (`translate` uses it as a cache and would pay again). Once `rustconv bank-audit` is clean it may
+  go, after its records are archived in `~/vibeos-rust-staging/responses-records/`.
   **A branch isn't done while its paid output sits unintegrated in its worktree**: integrate
   it, or park the `.responses/` dir in `~/vibeos-rust-staging/` and name it in your merge
-  request (`rustconv bank-audit` is the oracle). Five finished worktrees held 45G of paid
+  request. Five finished worktrees held 45G of paid
   output that existed nowhere else (2026-12-13).
   Estimates are a floor (real cost runs 2–5×); watch the live counter, calibrate on a small TU,
   and pause on a cost that looks wrong. When a deterministic audit rejects a body repeatedly,
@@ -168,14 +173,14 @@ Reach for `./vibeos-cli` before building, booting or debugging by hand; it refus
 bounds its output and triages failures. Full guide: `tests/qemu/cli/README.md`.
 
 ```bash
-./vibeos-cli build  --arch i386 [--clean]   # always pass --arch; --clean before trusting green
-./vibeos-cli build  --arch i386 --seed      # a NEW worktree: clone the last landed build
-./vibeos-cli smoke  --arch i386             # the verdict
+./vibeos-cli build  --arch amd64 [--clean]  # always pass --arch; --clean before trusting green
+./vibeos-cli build  --arch i386 --seed      # a NEW worktree: clone the last landed build; amd64 after it
+./vibeos-cli smoke  --arch amd64            # the verdict
 ./vibeos-cli check                          # source lints vs tools/lint-baseline/
 ./vibeos-cli check-tooling                  # ruff/pyright/pytest, tooling cargo tests, Miri
 ./vibeos-cli fmt [--check | --parse]        # your .rs changes; never raw rustfmt/cargo fmt (17G)
 ./vibeos-cli difftest                       # shipping Rust vs the genuine C, on the host
-./vibeos-cli gate                           # builds + lint + smoke, all arches
+./vibeos-cli gate                           # lint, builds of all three arches, amd64 + arm64 boots
 ./vibeos-cli land                           # prints the merge request for the integrator
 ./vibeos-cli ps | host-status               # QEMUs; build/boot leases across worktrees
 ./vibeos-cli debug start amd64 --gdb        # GDB over the real boot

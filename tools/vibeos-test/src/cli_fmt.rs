@@ -276,6 +276,36 @@ fn touched_lines(base: &str, cur: &str) -> Vec<bool> {
     touched
 }
 
+/// Lines of the text, the lines the formatter makes of them, and whether to take those.
+type Unit = (Range<usize>, Range<usize>, bool);
+
+/// The units that drop or add a bracket, each with the one that does so with its partner. rustfmt
+/// makes `f(x, || {` / `'done: {` to `f(x, || 'done: {` and drops the `}` many lines below: only
+/// the first half of that no longer parses (services' database.rs, 2026-12-27).
+fn bracket_pairs(units: &[Unit], old: &[String], new: &[String]) -> Vec<Vec<usize>> {
+    let mut pairs = Vec::new();
+    for (open, close) in [('(', ')'), ('[', ']'), ('{', '}')] {
+        let depth = |lines: &[String]| -> i32 {
+            lines.iter().flat_map(|l| l.chars()).map(|c| i32::from(c == open) - i32::from(c == close)).sum()
+        };
+        // One entry for each bracket whose partner has not come yet.
+        let mut waiting: Vec<(usize, i32)> = Vec::new();
+        for (n, (a, b, _)) in units.iter().enumerate() {
+            let change = depth(&new[b.clone()]) - depth(&old[a.clone()]);
+            for _ in 0..change.abs() {
+                match waiting.last() {
+                    Some((first, sign)) if *sign == -change.signum() => {
+                        pairs.push(vec![*first, n]);
+                        waiting.pop();
+                    }
+                    _ => waiting.push((n, change.signum())),
+                }
+            }
+        }
+    }
+    pairs
+}
+
 /// `cur` with only those of `formatted`'s hunks that overlap (or, for a pure insertion, border)
 /// a touched line; returns the text and (applied, skipped) hunk counts.
 fn merge(cur: &str, formatted: &str, touched: &[bool], wide: bool) -> (String, usize, usize) {
@@ -292,7 +322,7 @@ fn merge(cur: &str, formatted: &str, touched: &[bool], wide: bool) -> (String, u
     let (ka, kb): (Vec<String>, Vec<String>) =
         (a.iter().map(key).collect(), b.iter().map(key).collect());
     // Each unit is replaced or kept whole.
-    let mut units: Vec<(Range<usize>, Range<usize>, bool)> = Vec::new();
+    let mut units: Vec<Unit> = Vec::new();
     for op in similar::capture_diff_slices(similar::Algorithm::Myers, &ka, &kb) {
         let (old, new) = (op.old_range(), op.new_range());
         // Equal keys (a whitespace-only rewrite, or none): each line was rewritten in place, so
@@ -344,23 +374,47 @@ fn merge(cur: &str, formatted: &str, touched: &[bool], wide: bool) -> (String, u
             }
         }
     }
-    let trades: Vec<Vec<usize>> = gone
+    let mut trades: Vec<Vec<usize>> = gone
         .iter()
         .filter_map(|(k, from)| {
             let to = came.get(k)?;
             (wide || (from.len() == 1 && to.len() == 1)).then(|| [&from[..], &to[..]].concat())
         })
         .collect();
-    let mut settled = false;
-    while !settled {
-        settled = true;
-        for trade in &trades {
-            let taken = trade.iter().filter(|n| units[**n].2).count();
-            if taken > 0 && taken < trade.len() {
-                trade.iter().for_each(|n| units[*n].2 = true);
-                settled = false;
+    trades.extend(bracket_pairs(&units, &ka, &kb));
+    let settle = |units: &mut Vec<Unit>| {
+        let mut settled = false;
+        while !settled {
+            settled = true;
+            for trade in &trades {
+                let taken = trade.iter().filter(|n| units[**n].2).count();
+                if taken > 0 && taken < trade.len() {
+                    trade.iter().for_each(|n| units[*n].2 = true);
+                    settled = false;
+                }
             }
         }
+    };
+    settle(&mut units);
+    // A long import that rustfmt sorts and wraps at once shares no whole line with its new form
+    // (config-rust's ntapi.rs, 2026-12-26). The last resort goes by words: while one appears more or
+    // less often than before, every unit that changes its count goes along.
+    while wide {
+        let mut text = String::new();
+        for (old, new, take) in &units {
+            text.extend(if *take { &b[new.clone()] } else { &a[old.clone()] }.iter().copied());
+        }
+        let Some(token) = changed_token(cur, &text) else { break };
+        let mut more = false;
+        for (old, new, take) in units.iter_mut().filter(|u| !u.2) {
+            if occurrences(&a[old.clone()], &token) != occurrences(&b[new.clone()], &token) {
+                (*take, more) = (true, true);
+            }
+        }
+        if !more {
+            break;
+        }
+        settle(&mut units);
     }
     let (mut out, mut applied, mut skipped) = (String::new(), 0, 0);
     for (old, new, take) in units {
@@ -507,6 +561,15 @@ fn parse(repo: &Path, files: &[PathBuf]) -> Result<u8> {
         .status()?;
     // Killed or refused is not "some files do not parse".
     Ok(status.code().map_or(2, |c| c.clamp(0, 255) as u8))
+}
+
+/// How often the word `token` stands in `lines`.
+fn occurrences(lines: &[&str], token: &str) -> usize {
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let whole = |l: &str, at: usize| {
+        !word(token.chars().next()) || !(word(l[..at].chars().next_back()) || word(l[at + token.len()..].chars().next()))
+    };
+    lines.iter().map(|l| l.match_indices(token).filter(|(at, _)| whole(l, *at)).count()).sum()
 }
 
 /// A token `before` and `after` do not hold equally often, or None: the formatter moves code, it
@@ -699,6 +762,70 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_line_added_inside_a_condition_never_splits_it() {
+        // ke/dpc.rs, 2026-12-26: `||` stands at the end of each line, rustfmt moves it to the
+        // front of the next. Whichever line is the change, no line goes without its neighbours.
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("lib.rs");
+        let lines = [
+            "fn f() {\n",
+            "    if ((*Dpc).Importance == HighImportance as u8) ||\n",
+            "        ((*Dpc).Importance == MediumHighImportance as u8) ||\n",
+            "        ((*DpcData).DpcQueueDepth >= (*Prcb).MaximumDpcQueueDepth as _)\n",
+            "    {\n",
+            "        g();\n",
+            "    }\n",
+            "}\n",
+        ];
+        let cur = lines.concat();
+        let fmt = |s: &str| String::from_utf8(rustfmt(t.path(), &file, "2021", s.as_bytes()).unwrap()).unwrap();
+        let formatted = fmt(&cur);
+        assert!(formatted.contains("\n        || ((*Dpc)"), "{formatted}");
+        for changed in 1..4 {
+            let touched: Vec<bool> = (0..lines.len()).map(|n| n == changed).collect();
+            for wide in [false, true] {
+                let (text, ..) = merge(&cur, &formatted, &touched, wide);
+                assert!(text == cur || text == formatted, "line {changed}: {text}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_sorted_and_wrapped_import_passes_the_check_before_writing() {
+        // The merge's last resort moves an import; `same_code` must accept that with the real
+        // rustfmt, and still see a moved operator in the same file.
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("lib.rs");
+        let names = (0..9).rev().map(|i| format!("CONSTANT_NUMBER_{i}")).collect::<Vec<_>>().join(", ");
+        let base = format!("use z::{{one, two}};\nuse m::x;\nuse b::{{{names}}};\n\nconst K: u8 = 1;\n\nfn  a(){{ let q = 1+2 ; }}\n");
+        let cur = base.replace("{one, two}", "one");
+        let fmt = |s: &str| String::from_utf8(rustfmt(t.path(), &file, "2021", s.as_bytes()).unwrap()).unwrap();
+        let formatted = fmt(&cur);
+        assert!(formatted.starts_with("use b::{\n"), "sorted and wrapped: {formatted}");
+        let (text, ..) = merge(&cur, &formatted, &touched_lines(&base, &cur), true);
+        assert_eq!(changed_token(&cur, &text), None, "{text}");
+        assert!(text.starts_with("use b::{\n") && text.ends_with("fn  a(){ let q = 1+2 ; }\n"), "{text}");
+        assert!(same_code(&cur, &text, &fmt(&text), &formatted), "{text}");
+        let bad = text.replace("1+2 ;", "12+ ;");
+        assert!(!same_code(&cur, &bad, &bad, &formatted));
+    }
+
+    #[test]
+    fn an_import_that_moves_and_is_wrapped_goes_whole() {
+        // The first line is the edit. rustfmt sorts `b` up and wraps it, so no line of it stays.
+        let base = "use z::{one, two};\nuse m::x;\nuse b::{MASK, LONG_NAME, OTHER};\nfn  a(){}\n";
+        let cur = "use z::one;\nuse m::x;\nuse b::{MASK, LONG_NAME, OTHER};\nfn  a(){}\n";
+        let formatted = "use b::{\n    LONG_NAME, MASK, OTHER,\n};\nuse m::x;\nuse z::one;\nfn a() {}\n";
+        let touched = touched_lines(base, cur);
+        // Whatever the lines alone lead to, the last resort loses and doubles nothing.
+        let (text, ..) = merge(cur, formatted, &touched, true);
+        assert_eq!(changed_token(cur, &text), None, "{text}");
+        assert!(text.ends_with("use z::one;\nfn  a(){}\n"), "the function is not part of it: {text}");
+        assert_eq!(occurrences(&["MASK MASKS A_MASK MASK;\n"], "MASK"), 2);
+        assert_eq!(occurrences(&["a |b| c\n"], "|"), 2);
+    }
+
+    #[test]
     fn only_the_formatter_hunks_inside_the_change_are_applied() {
         let base = "fn  a(){}\nfn b() {}\nfn  c(){}\n";
         // The change edits only line 2; lines 1 and 3 were badly formatted before it.
@@ -815,6 +942,24 @@ mod tests {
         assert_eq!(applied, 1);
     }
 
+    #[test]
+    fn a_brace_the_formatter_drops_goes_with_its_partner() {
+        let cur = "fn f() {\n    with(lock, || {\n        'done: {\n            a( 1 );\n        }\n    });\n}\nfn  g(){}\n";
+        let formatted = "fn f() {\n    with(lock, || 'done: {\n        a(1);\n    });\n}\nfn g() {}\n";
+        // The line that opens the call, or the brace that goes.
+        for changed in [1, 4] {
+            let touched: Vec<bool> = (0..8).map(|i| i == changed).collect();
+            let (text, _, skipped) = merge(cur, formatted, &touched, false);
+            assert_eq!(text.matches('{').count(), text.matches('}').count(), "{text}");
+            assert!(text.contains("|| 'done: {") && text.contains("fn  g(){}"), "{text}");
+            assert!(skipped > 0);
+        }
+        // Nested ones pair from the inside, and a line without one is not drawn in.
+        let lines = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let (old, new) = (lines(&["a{{", "b{{", "x", "}}", "}}"]), lines(&["a{", "b{", "y", "}", "}"]));
+        let units: Vec<Unit> = (0..5).map(|i| (i..i + 1, i..i + 1, false)).collect();
+        assert_eq!(bracket_pairs(&units, &old, &new), [[1, 3], [0, 4]]);
+    }
     #[test]
     fn an_operator_that_changes_lines_is_not_split_from_its_neighbours() {
         let base = "fn f() {\n    if (a) ||\n        (c)\n    {\n    }\n    x( 1 );\n}\n";

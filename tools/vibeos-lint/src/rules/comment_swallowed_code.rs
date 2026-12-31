@@ -23,6 +23,9 @@ impl Rule for CommentSwallowedCode {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 struct Patterns {
     strings: Regex,

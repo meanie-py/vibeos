@@ -822,7 +822,9 @@ pub unsafe extern "system" fn EXLATEOBJ_vInitialize(
                 (*(*pexlo).xlo.pulXlate.offset(iWhite as isize)) = PALETTE_ulGetNearestIndex(ppalDst, crDstBackColor);
             }
         }
-    } else if (*ppalDst).flFlags & PAL_MONOCHROME != 0 {
+    } else if (*ppalDst).flFlags & (PAL_MONOCHROME | PAL_DIBSECTION) == PAL_MONOCHROME {
+        // Only a bitmap without a colour table compares with the background colour. With a
+        // table each pixel gets the nearest of its two colours, like any other table.
         (*pexlo).pfnXlate = Some(EXLATEOBJ_iXlateToMono);
         (*pexlo).xlo.flXlate |= XO_TO_MONO;
         (*pexlo).xlo.cEntries = 1;

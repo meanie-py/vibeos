@@ -19,6 +19,9 @@ impl Rule for RawBitfield {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 static SKIP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(/target/|/\.responses/)").unwrap());
 static NOLINT: LazyLock<Regex> =

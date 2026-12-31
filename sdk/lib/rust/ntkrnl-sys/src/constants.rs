@@ -151,6 +151,7 @@ pub const STATUS_INVALID_PARAMETER_2: NTSTATUS = 0xC00000F0_u32 as i32;
 pub const STATUS_REVISION_MISMATCH: NTSTATUS = 0xC0000059_u32 as i32;
 pub const STATUS_NOT_SUPPORTED: NTSTATUS = 0xC00000BB_u32 as i32;
 pub const STATUS_CANCELLED: NTSTATUS = 0xC0000120_u32 as i32;
+pub const STATUS_CONNECTION_ABORTED: NTSTATUS = 0xC0000241_u32 as i32;
 pub const STATUS_BAD_IMPERSONATION_LEVEL: NTSTATUS = 0xC00000A5_u32 as i32;
 
 // ============================================================================
@@ -879,8 +880,6 @@ pub const TAG_KDBG: ULONG = u32::from_le_bytes(*b"KDBG");  // 'GBDK' = 0x4742444
 // ============================================================================
 // FSCTL constants (from iotypes.h / devioctl.h)
 // ============================================================================
-
-pub const FSCTL_MUP_REGISTER_PROVIDER: ULONG = 0x00390014;
 
 // Oplock-related FSCTLs — computed via CTL_CODE(FILE_DEVICE_FILE_SYSTEM, N, METHOD_BUFFERED, FILE_ANY_ACCESS)
 pub const FSCTL_REQUEST_OPLOCK_LEVEL_1: ULONG = 0x00090000;

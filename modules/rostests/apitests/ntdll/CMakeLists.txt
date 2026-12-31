@@ -165,6 +165,7 @@ list(APPEND SOURCE
     RtlUnicodeToOemN.c
     RtlUpcaseUnicodeChar.c
     RtlUpcaseUnicodeStringToCountedOemString.c
+    RtlValidateHeap.c
     RtlValidateUnicodeString.c
     RtlxUnicodeStringToAnsiSize.c
     RtlxUnicodeStringToOemSize.c

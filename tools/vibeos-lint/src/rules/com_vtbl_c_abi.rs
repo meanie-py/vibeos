@@ -102,6 +102,9 @@ impl Rule for ComVtblCAbi {
         out.sort();
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]

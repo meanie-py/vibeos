@@ -1,0 +1,22 @@
+# kmtest-kscancel: the cancelable IRP queue of ks.sys (kmtest KsCancelQueue), which the conformance
+# sweep also runs. On one processor its threads rarely meet, so run it here with two or more. It
+# reuses the kmtest payload's sweep runner (build it with tools/payloads/kmtest/build.sh {arch}).
+#   VIBEOS_PAYLOAD=kmtest-kscancel ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload kmtest-kscancel --smp 2
+name: kmtest-kscancel
+description: requests queued, taken and cancelled in a ks queue (kmtest KsCancelQueue)
+
+arches: [amd64, arm64]
+build_hint: "tools/payloads/kmtest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/kmtest/kmtest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/kmtest-sweep.exe
+  - src: tools/payloads/kmtest-kscancel/cancel-tests.txt
+    dest: bin/kmtest-tests.txt
+
+test:
+  launch_marker: "[KMTEST-SWEEP] done"
+  pass_marker: "[KMTEST:END KsCancelQueue pass=122 fail=0 skip=0]"
+  launch_drain_secs: 600

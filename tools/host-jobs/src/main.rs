@@ -427,6 +427,7 @@ impl Broker {
                     Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                     Err(e) => return Err(e),
                 }
+                let _ = fs::remove_file(grow::uses_path(&p));
                 let live = self.root.join("memory-live").join(p.file_name().unwrap());
                 match fs::remove_file(live) {
                     Ok(()) => {}
@@ -720,6 +721,8 @@ impl Broker {
         // Tickets of a lane that already has its share while another lane waits. They are decided
         // after everybody else's, on what is left, so the limit never idles a slot.
         let mut over_share = std::collections::VecDeque::new();
+        // Those of them that the slots free at that moment would have started.
+        let mut passed_over = std::collections::HashSet::new();
         let mut last = false;
         loop {
             let Some(((path, born, rank, kind, body), put_off)) = queue.pop_front() else {
@@ -768,6 +771,10 @@ impl Broker {
             };
             if allowed == Some(0) {
                 waits.set(&name, born, "lane_share");
+                let aged = now().saturating_sub(born) >= aged_ms();
+                if granted_width(requested_w, min_w, cpus.len(), aged).is_some() {
+                    passed_over.insert(name);
+                }
                 over_share.push_back(((path, born, rank, kind, body), None));
                 continue;
             }
@@ -866,7 +873,10 @@ impl Broker {
                         aged,
                     )
                     .filter(|_| hold_unclaimed > 0 && fits_memory);
-                    let reason = if last {
+                    // One that no slot was free for when it was put off waits for the same things
+                    // as everybody else. `lane_share` was the reason given for all of these, 58
+                    // hours of waiting in one night, whatever stood in the way.
+                    let reason = if last && passed_over.contains(&name) {
                         "lane_share"
                     } else if let Some(w) = with_hold {
                         hold_unclaimed -= w.min(hold_unclaimed);
@@ -1088,7 +1098,8 @@ impl Broker {
         // What is kept for the oldest growing job is not another one's to take.
         let others = if share.is_for(&body) { 0 } else { kept };
         let room = room_of(cpu_limit, is_landing(&body)).saturating_sub(others);
-        let more = number(&body, "cpu_weight_requested").unwrap_or(0).saturating_sub(weight(&body));
+        // What it wants now: its command may have said it can use fewer than it asked for.
+        let more = number(&body, "cpu_grows_to").unwrap_or(0).saturating_sub(weight(&body));
         cpus.truncate(cpus.len() - others);
         let slots: Vec<usize> =
             cpus.into_iter().filter(|i| *i < cpu_limit).take(room.min(more)).collect();
@@ -1792,6 +1803,7 @@ fn run() -> io::Result<i32> {
     let grow = grow && granted < cpus;
     if grow {
         cmd.env("VIBEOS_HOST_JOB_TICKET", &ticket.path);
+        cmd.env("VIBEOS_HOST_JOB_USES", grow::uses_path(&ticket.path));
         ticket.meta.push_str(&format!(",\"cpu_grows_to\":{cpus}"));
     }
     // Daemons retain inherited descriptors, and any command may start one: a cargo cell edge

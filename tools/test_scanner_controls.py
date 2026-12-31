@@ -39,6 +39,8 @@ would be the same bug this file exists to prevent.)
 from __future__ import annotations
 
 import importlib.util
+import os
+import shutil
 import subprocess
 import sys
 from contextlib import redirect_stderr, redirect_stdout
@@ -3307,6 +3309,19 @@ CONTROLS: list[Control] = [
         },
     ),
     Control(
+        # Libraries built by Rust 1.92 stayed in trees that had moved to 1.100 (2026-12-27).
+        name="cargo_rule_toolchain_dep",
+        script="tools/vibeos-lint/src/rules/cargo_rule_toolchain_dep.rs",
+        bad={
+            "sdk/lib/x/CMakeLists.txt": "add_custom_command(OUTPUT ${X_LIB}\n"
+            "    COMMAND cargo build -p x-rust\n    DEPENDS ${X_SRCS})\n"
+        },
+        good={
+            "sdk/lib/x/CMakeLists.txt": "add_custom_command(OUTPUT ${X_LIB}\n"
+            "    COMMAND cargo build -p x-rust\n    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${X_SRCS})\n"
+        },
+    ),
+    Control(
         # windowscodecs' DllGetClassObject bound to ole32's import thunk (2026-12-05).
         name="cell_body_before_imports",
         script="tools/vibeos-lint/src/rules/cell_body_before_imports.rs",
@@ -4362,6 +4377,27 @@ UNCOVERED: dict[str, str] = {
         "and a header naming a directory that moved must be flagged; a tree still carrying "
         "its patch must not."
     ),
+    "scan_asm_memory_order": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/asm_memory_order.rs: each listed instruction with nomem, "
+        "readonly or pure must be flagged, also behind a label, a macro's register or a second "
+        "options(); without one of them, and for a plain read, it must not."
+    ),
+    "scan_smp_blocks": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/smp_blocks.rs: a CONFIG_SMP block without a cfg in the "
+        "Rust, in one of several definitions, behind a forwarder or outside any function must "
+        "be flagged; a translated one, a declaration and an ASSERT must not."
+    ),
+    "scan_rc_language": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/rc_language.rs: a misspelt, hyphenated or undefined "
+        "LANGUAGE_ name in an #if must be flagged; a defined one, a LANGUAGE statement and a "
+        "comment must not."
+    ),
     "scan_interlocked_plain_store": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -4515,6 +4551,13 @@ UNCOVERED: dict[str, str] = {
         "tools/vibeos-lint/src/rules/copy_helper_nonoverlapping.rs: an RtlCopyMemory helper "
         "built on copy_nonoverlapping must be flagged, a ptr::copy helper, a nolint, a comment "
         "naming it, and an ordinary function's own disjoint copy must not."
+    ),
+    "scan_rpc_own_blocks": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/rpc_own_blocks.rs: a field set to an address inside the "
+        "reply's block, in four shapes, must be flagged; a client's block, a block that stays "
+        "in the function, separate blocks, a comment and a nolint must not."
     ),
     "scan_own_eh_personality": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
@@ -5260,6 +5303,133 @@ def test_negative_control_scanner_is_not_trigger_happy(ctl: Control, tmp_path: P
         f"{ctl.name} flagged its known-GOOD fixture — false positive.\n"
         f"--- findings ---\n" + "\n".join(findings)
     )
+
+
+# One-file rules whose known-bad code is in their own unit tests: (bad, good) here as well.
+_ONE_FILE_FAULTS = {
+    "scan_asm_memory_order": (
+        'fn f() { core::arch::asm!("cli", options(nomem, nostack)); }\n',
+        'fn f() { core::arch::asm!("cli", options(nostack)); }\n',
+    ),
+    "scan_bindgen_padding_index": (
+        "unsafe fn f(p: PWND) -> PVOID {\n    (*p).head.__bindgen_padding_0[2] as PVOID\n}\n",
+        "unsafe fn f(p: PWND) -> PVOID {\n    (*p).head.pti as PVOID\n}\n",
+    ),
+    "scan_guard_drop_late": (
+        "fn f() {\n    // [guard-drop] MiReleasePfnLock(OldIrql);\n"
+        "    ExFreeToNPagedLookasideList(l, e);\n    drop(g);\n}\n",
+        "fn f() {\n    // [guard-drop] MiReleasePfnLock(OldIrql);\n"
+        "    drop(g);\n    ExFreeToNPagedLookasideList(l, e);\n}\n",
+    ),
+    "scan_interlocked_plain_store": (
+        "fn InterlockedIncrement(p: *mut i32) -> i32 { *p += 1; *p }\n",
+        "fn InterlockedIncrement(p: *mut i32) -> i32 "
+        "{ (*(p as *const AtomicI32)).fetch_add(1, SeqCst) + 1 }\n",
+    ),
+    "scan_loop_invariant_cond": (
+        "fn f(n: u32) { let mut i = 0u32; while i < n { g(); } }\n",
+        "fn f(n: u32) { let mut i = 0u32; while i < n { g(); i += 1; } }\n",
+    ),
+    "scan_octal_literals": ("fn f() { let mode = 0444; }\n", "fn f() { let mode = 0o444; }\n"),
+    "scan_raw_uart_writes": (
+        "fn f() { *(Arm64UartKernelBase as *mut u32) = 0x41; }\n",
+        "fn f() { Arm64UartPutChar(0x41); }\n",
+    ),
+    "scan_token_entries": (
+        '#[no_mangle] pub unsafe extern "system" fn NtInvented() '
+        "{ with_token::<Passive, _>(run); }\n",
+        "fn f() {}\n",
+    ),
+}
+
+
+def test_a_changed_declaration_is_found_from_both_sides_of_the_store(tmp_path: Path):
+    """scan_extern_decl_drift compares files with each other and takes what each one says from
+    the lint facts store. With both halves stored, a change to either one must be judged
+    against the stored other half."""
+    from tests.qemu.cli import rustlints
+
+    runner, rules = rustlints.ensure(REPO), ["scan_extern_decl_drift", "scan_raw_uart_writes"]
+    src, store = tmp_path / "tree/sdk/lib/rust/probe-rust/src", tmp_path / "store"
+    src.mkdir(parents=True)
+    (src.parent / "Cargo.toml").write_text('[package]\nname = "probe-rust"\n')
+    # The rule lists the tree's C files with git.
+    subprocess.run(["git", "init", "-q", str(tmp_path / "tree")], check=True)
+
+    def findings(depth_here: str, depth_there: str) -> list[str]:
+        call = f"pub unsafe fn caller(v: {depth_here} u32) {{ Probe(v); }}\n"
+        decl = f'extern "system" {{ fn Probe(V: {depth_here} u32); }}\n'
+        (src / "a.rs").write_text(decl + call)
+        body = f'pub unsafe extern "system" fn Probe(_V: {depth_there} u32) {{}}\n'
+        (src / "b.rs").write_text("#[no_mangle]\n" + body)
+        tree = str(tmp_path / "tree")
+        cmd = [str(runner), "--root", tree, "--rules", ",".join(rules)]
+        env = {**os.environ, "VIBEOS_LINT_FACTS_DIR": str(store)}
+        run = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True, env=env)
+        got = rustlints.split_output(run, rules)
+        assert not any(r.stderr for r in got.values()), run.stderr
+        return [ln for ln in got[rules[0]].stdout.splitlines() if "Probe" in ln]
+
+    def records() -> int:
+        return sum(1 for f in store.rglob("*.zst") if "extern-decl-drift" in str(f))
+
+    one, two = "*mut", "*mut *mut"
+    assert findings(one, one) == []
+    assert records(), "nothing reached the store, so this proves nothing"
+    assert findings(two, one), "the declaration changed, the definition came from the store"
+    assert findings(one, one) == []
+    assert findings(one, two), "the definition changed, the declaration came from the store"
+    known = records()
+    assert findings(one, one) == []
+    assert records() == known, "the last run took nothing from the store"
+
+
+def test_a_fault_in_a_file_the_store_knows_is_found_and_goes_with_its_repair(tmp_path: Path):
+    """The findings of a one-file rule come from the lint facts store where the file is the
+    same (tools/vibeos-lint/src/file_local.rs). So each of these rules gets its known-bad code
+    planted into a file whose clean version is in the store, and then repaired."""
+    from tests.qemu.cli import rustlints
+
+    runner = rustlints.ensure(REPO)
+    out = subprocess.run([str(runner), "--list-one-file-rules"], capture_output=True, text=True)
+    rules = out.stdout.split()
+    assert len(rules) > 40, out
+    controls = {c.name: (c.bad, c.good) for c in CONTROLS}
+    controls |= {n: ({"a.rs": bad}, {"a.rs": good}) for n, (bad, good) in _ONE_FILE_FAULTS.items()}
+    assert not set(rules) - set(controls), "a one-file rule without known-bad code"
+    root, store = tmp_path / "tree", tmp_path / "store"
+
+    def plant(which: int):
+        shutil.rmtree(root, ignore_errors=True)
+        for rule in rules:
+            for name, text in controls[rule][which].items():
+                # scan_token_entries looks nowhere else.
+                file = root / "sdk/lib/rust" / rule / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(text)
+
+    def findings(**env: str) -> dict[str, list[str]]:
+        cmd = [str(runner), "--root", str(root), "--rules", ",".join(rules), "--path", str(root)]
+        env = {**os.environ, "VIBEOS_LINT_FACTS_DIR": str(store), **env}
+        run = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True, env=env)
+        got = rustlints.split_output(run, rules)
+        assert not any(r.stderr for r in got.values()), run.stderr
+        # Each rule in its own folder; what it says of the others' code is not the point.
+        return {r: [ln for ln in got[r].stdout.splitlines() if f"{r}/" in ln] for r in rules}
+
+    plant(1)
+    clean = findings()
+    assert not any(clean.values()), clean
+    records = sum(1 for _ in store.rglob("*.zst"))
+    assert records, "nothing reached the store, so this proves nothing"
+    assert findings() == clean
+    assert sum(1 for _ in store.rglob("*.zst")) == records, "the second run took nothing from it"
+    plant(0)
+    faults = findings()
+    assert [r for r in rules if not faults[r]] == [], "planted, and not found"
+    assert faults == findings(VIBEOS_LINT_FACTS_CACHE="0") == findings(VIBEOS_LINT_FACTS_VERIFY="1")
+    plant(1)
+    assert findings(VIBEOS_LINT_FACTS_VERIFY="1") == clean
 
 
 def test_every_lint_is_accounted_for():

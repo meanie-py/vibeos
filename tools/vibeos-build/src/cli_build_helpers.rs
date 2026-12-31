@@ -1166,10 +1166,11 @@ fn trim_at(c: &mut Context<'_>, now: f64, free: u64) -> Result<Value> {
                 format!("; {} busy profile(s) left alone", busy.len())
             };
             let detail = format!(
-                "freed {:.1} G of superseded cargo output ({} units planned, {} idle ad-hoc dirs){left}{kept}",
+                "freed {:.1} G of superseded cargo output ({} units planned, {} idle ad-hoc dirs, {} paths from an older cargo){left}{kept}",
                 freed as f64 / 1024f64.powi(3),
                 plan.superseded_units,
-                plan.adhoc_dirs
+                plan.adhoc_dirs,
+                plan.older.len()
             );
             let status = if failures.is_empty() { "ok" } else { "warn" };
             trim_report(c, started, status, detail, salient)?;

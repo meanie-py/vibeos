@@ -42,8 +42,9 @@ _1 = %cdname%,%cdtagfile%,,""
 7 = bin
 
 [DiskSpaceRequirements]
-; Required free system partition disk space in MB
-FreeSysPartDiskSpace=450
+; Size in MB that the partition for the system must have at least. An amd64 installation takes
+; 625 of them, the 32-bit files included (2026-12-28); the rest is for the first start and the user.
+FreeSysPartDiskSpace=800
 
 ;
 ; The [SourceDisksFiles] section lists all the files available to the
@@ -101,7 +102,7 @@ cdfs.sys     = 1,,,,,,x,4,,,,1,4
 cdrom.sys    = 1,,,,,,x,4,,,,1,4
 classpnp.sys = 1,,,,,,,4,,,,1,4
 kdcom.dll    = 1,,,,,,,2,,,,1,2
-kdvbox.dll   = 1,,,,,,,2,,,,1,2
+; kdvbox.dll: only a build with _WINKD_ makes it, and none of ours has that on
 disk.sys     = 1,,,,,,x,4,,,,1,4
 i8042prt.sys = 1,,,,,,,4,,,,1,4
 hidclass.sys = 1,,,,,,,4,,,,1,4

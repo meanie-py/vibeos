@@ -150,6 +150,8 @@ fn run_serials(root: &Path) -> Vec<String> {
 /// The amd64 live CD booted with /NOLOGON: the way to a desktop when the logon is what is broken,
 /// which no other lane takes.
 pub const NOLOGON_LANE: &str = "amd64-nologon";
+/// The boot sectors for hard disks; every gate that includes amd64 runs it (`loader_fat`).
+pub const LOADER_FAT_LANE: &str = "loader-fat:amd64-bios";
 pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let root = PathBuf::from(s(a, "root", ""));
     fs::create_dir_all(&root)?;
@@ -686,6 +688,54 @@ pub fn stortest(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         json!({"arch":format!("stor:{arch}"),"verdict":if ok{"PASS"}else{"FAIL"},"classification":if ok{""}else{&cls},"ok":ok,"retryable":!ok&&verdict.is_none(),"exit":rc,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{String::new()}else{format!("{sal}  (log: {})",log.display())}}),
     )
 }
+/// FreeLdr from a FAT12, a FAT16 and a FAT32 disk, each in a small TCG guest of the test's own,
+/// so without a boot slot. Not retried: a disk that boots takes about 2 of its 60 seconds.
+pub fn loader_fat(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
+    let root = PathBuf::from(s(a, "root", ""));
+    fs::create_dir_all(&root)?;
+    let mut env = env(a);
+    env["VIBEOS_QEMU_LOADER_FAT"] = json!("1");
+    env["VIBEOS_ARTIFACT_DIR"] = json!(root);
+    let start = Instant::now();
+    let cp = execute(
+        host,
+        repo,
+        &root,
+        json!([
+            s(a, "python", "python3"),
+            "-m",
+            "pytest",
+            repo.join("tests/qemu/test_loader_fat.py"),
+            "--arch",
+            "amd64-bios",
+            "--skip-clean-build",
+            "--timeout=0",
+            "-q",
+            "-p",
+            "no:cacheprovider"
+        ]),
+        env,
+        json!(400),
+    )?;
+    let out = console(&cp);
+    let log = root.join("pytest.out");
+    fs::write(&log, &out)?;
+    let ok = cp["timed_out"] != true && cp["returncode"] == 0;
+    let failures: Vec<_> = out
+        .lines()
+        .filter_map(|l| l.strip_prefix("E "))
+        .map(str::trim)
+        .filter(|l| l.starts_with("AssertionError: "))
+        .collect();
+    let salient = if failures.is_empty() {
+        last_words(&out, 240)
+    } else {
+        failures.join("; ")
+    };
+    Ok(
+        json!({"arch":LOADER_FAT_LANE,"verdict":if ok{"PASS"}else{"FAIL"},"classification":if ok{""}else{"LOADER_FAT_FAIL"},"ok":ok,"retryable":false,"exit":cp["returncode"].as_i64().unwrap_or(1),"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{String::new()}else{format!("{salient}  (screens: {}, log: {})",root.display(),log.display())}}),
+    )
+}
 pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let root = PathBuf::from(s(a, "root", ""));
     fs::create_dir_all(&root)?;
@@ -697,6 +747,12 @@ pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     let mut env = env(a);
     env["VIBEOS_ARTIFACT_DIR"] = json!(root);
+    // The wait for the VM's places is not the tests' time.
+    let (limits, wait) = crate::vm::slot_wait(|name| env[name].as_str().map(str::to_owned));
+    for (name, value) in limits {
+        env[name] = json!(value);
+    }
+    let outer = 1200 + wait;
     let start = Instant::now();
     let cp = execute(
         host,
@@ -717,11 +773,12 @@ pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             "--skip-clean-build"
         ]),
         env,
-        json!(1200),
+        json!(outer),
     )?;
-    if cp["timed_out"] == true {
+    let no_slot = crate::vm::no_slot(&root).filter(|_| cp["returncode"] != 0);
+    if cp["timed_out"] == true && no_slot.is_none() {
         return Ok(
-            json!({"arch":"net","verdict":"FAIL","classification":"NET_HANG","ok":false,"retryable":false,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":"tests/qemu/test_net.py hung > 1200s"}),
+            json!({"arch":"net","verdict":"FAIL","classification":"NET_HANG","ok":false,"retryable":false,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":format!("tests/qemu/test_net.py hung > {outer}s")}),
         );
     }
     let output = format!("{}\n{}", s(&cp, "stdout", ""), s(&cp, "stderr", ""));
@@ -733,10 +790,9 @@ pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .find(|s| s.contains(" passed") || s.contains(" failed") || s.contains(" error"))
         .or_else(|| s(&cp, "stdout", "").trim().lines().last())
         .unwrap_or("");
-    let starved = !ok && host.call("gate_starved", json!({"text":output}))? == true;
     let guestfwd = crate::vm::guestfwd_notes(&root);
     Ok(
-        json!({"arch":"net","guestfwd":guestfwd,"verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if starved{"HOST_STARVED"}else{"NET_FLAKE"},"signature":if ok{String::new()}else{let n=net_signature(&output);if n.is_empty(){String::new()}else{format!("NET_FLAKE {n}")}},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if starved{"net lane never booted — queued on host CPU leases the whole run (§9.84); `vibeos-cli ps` names the holder"}else{summary.trim_matches(['=',' '])}}),
+        json!({"arch":"net","guestfwd":guestfwd,"verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if no_slot.is_some(){"HOST_STARVED"}else{"NET_FLAKE"},"signature":if ok{String::new()}else{let n=net_signature(&output);if n.is_empty(){String::new()}else{format!("NET_FLAKE {n}")}},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if let Some(why)=&no_slot{why}else{summary.trim_matches(['=',' '])}}),
     )
 }
 pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
@@ -822,7 +878,7 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     match kind {
         "lint" => {
             cmd.extend(["check".into(), "--strict".into(), "--scope".into()]);
-            if arch.starts_with("source") {
+            if arch.starts_with("source") || arch == crate::gate_run::OWNERS_LANE {
                 cmd.push(arch.into())
             } else {
                 cmd.extend(["arch".into(), "--arch".into(), arch.into()]);
@@ -838,6 +894,15 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let unbuilt = text_lines(&a["extra"]["unbuilt"]);
     if kind == "lint" && !unbuilt.is_empty() {
         env["VIBEOS_GATE_UNBUILT"] = json!(unbuilt.join(","));
+    }
+    if kind == "lint" && arch.starts_with("source") {
+        // The gate's run is the one that compares the lint facts store with fresh results, in
+        // every part of the source rules: only 3 of the 51 one-file rules are in the early one.
+        env["VIBEOS_LINT_FACTS_VERIFY"] = json!("daily");
+    }
+    if kind == "lint" && !arch.starts_with("source") && arch != crate::gate_run::OWNERS_LANE {
+        // The gate proves the owners once, after all builds (gate_run::OWNERS_LANE).
+        env["VIBEOS_REF_OWNERS"] = json!("gate");
     }
     let start = Instant::now();
     let cp = execute(host, repo, &root, json!(cmd), env, Value::Null)?;
@@ -990,6 +1055,7 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
         "gate_child_conformance" => conformance(repo, a, host)?,
         "gate_child_stortest" => stortest(repo, a, host)?,
         "gate_child_net" => net(repo, a, host)?,
+        "gate_child_loader_fat" => loader_fat(repo, a, host)?,
         "gate_child_build" => build(repo, a, host)?,
         "gate_child_check" => check(repo, a, host)?,
         "gate_child_cohab" => cohab(repo, a, host)?,
@@ -1164,6 +1230,36 @@ mod fex_ladder_tests {
         assert!(super::payload_master_command(&other, "appstorm32").is_err());
         assert!(super::payload_master_command("rule x\n", "appstorm32").is_err());
     }
+    /// Keeps the environment of the first command.
+    #[derive(Default)]
+    struct FirstEnv(Value);
+    impl Host for FirstEnv {
+        fn call(&mut self, _: &str, a: Value) -> Result<Value> {
+            if self.0.is_null() {
+                self.0 = a["env"].clone();
+            }
+            Ok(json!({"returncode":0,"stdout":"","stderr":""}))
+        }
+    }
+    #[test]
+    fn every_part_of_the_source_lints_compares_the_facts_store_once_a_day() {
+        let dir = tempfile::tempdir().unwrap();
+        for (kind, arch, daily) in [
+            ("lint", "source-early", true),
+            ("lint", "source-deferred", true),
+            ("lint", "source", true),
+            ("lint", "amd64", false),
+            ("tooling", "all", false),
+        ] {
+            let mut host = FirstEnv::default();
+            let a = json!({"root":dir.path().join(arch),"kind":kind,"arch":arch,"extra":{},"env":{}});
+            // What it makes of the empty answer does not matter here.
+            let _ = check(Path::new("/repo"), &a, &mut host);
+            assert!(host.0["VIBEOS_ARTIFACT_ROOT"].is_string(), "no command: {}", host.0);
+            let verify = &host.0["VIBEOS_LINT_FACTS_VERIFY"];
+            assert_eq!(*verify == "daily", daily, "{kind} {arch}: {verify}");
+        }
+    }
     #[test]
     fn the_ladder_boots_arm64_on_the_fex_media_only() {
         let dir = tempfile::tempdir().unwrap();
@@ -1216,6 +1312,34 @@ mod fex_ladder_tests {
             self.0 = a;
             Ok(json!({"returncode": 0, "stdout": "", "stderr": ""}))
         }
+    }
+    #[test]
+    fn a_red_loader_fat_lane_names_the_disk_and_keeps_the_screens() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("loader");
+        let a = json!({"root": root, "env": {}});
+        struct Pytest(Value, Value);
+        impl Host for Pytest {
+            fn call(&mut self, _: &str, a: Value) -> Result<Value> {
+                self.1 = a;
+                Ok(self.0.clone())
+            }
+        }
+        let mut host = Pytest(json!({"returncode":0,"stdout":"3 passed"}), Value::Null);
+        let r = loader_fat(t.path(), &a, &mut host).unwrap();
+        assert_eq!(
+            (&r["ok"], &r["arch"]),
+            (&json!(true), &json!(LOADER_FAT_LANE))
+        );
+        assert_eq!(host.1["env"]["VIBEOS_QEMU_LOADER_FAT"], "1");
+        assert_eq!(host.1["env"]["VIBEOS_ARTIFACT_DIR"], json!(root));
+        let red =
+            "E       AssertionError: no boot menu from the FAT16 disk\nE         ERR\n1 failed";
+        let mut host = Pytest(json!({"returncode":1,"stdout":red}), Value::Null);
+        let r = loader_fat(t.path(), &a, &mut host).unwrap();
+        assert_eq!((&r["ok"], &r["retryable"]), (&json!(false), &json!(false)));
+        let salient = r["salient"].as_str().unwrap();
+        assert!(salient.contains("FAT16 disk") && salient.contains("pytest.out"));
     }
     #[test]
     fn only_the_nologon_lane_boots_amd64_without_a_logon() {

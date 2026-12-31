@@ -72,8 +72,6 @@ FatHelperEntryPoint:
     mov si, offset msgLoading - FREELDR_BASE
     call CS_PutChars
 
-    call ReadFatIntoMemory
-
     /* Restore AX (start cluster) */
     pop ax
 
@@ -127,35 +125,13 @@ LoadFile_Done:
     jmp start
 
 
-// Reads the entire FAT into memory at 7000:0000
-ReadFatIntoMemory:
-    mov ax, [bp+HiddenSectors]
-    mov dx, [bp+HiddenSectors+2]
-    add ax, [bp+ReservedSectors]
-    adc dx, 0
-    mov cx, [bp+SectorsPerFat]
-    mov bx, HEX(7000)
-    mov es,bx
-    xor bx,bx
-    call ReadSectors
-    ret
-
-
 // Returns the FAT entry for a given cluster number for 16-bit FAT
 // On entry AX has cluster number
 // On return AX has FAT entry for that cluster
 GetFatEntry16:
-    mov cx,2                        // AX = AX * 2 (since FAT16 entries are 2 bytes)
-    mul cx
-    shl dx,12
-
-    mov bx, HEX(7000)
-    add bx,dx
-    mov es,bx
-    mov bx,ax                       // Restore FAT entry offset
-    mov ax, es:[bx]                 // Get FAT entry
-
-    ret
+    movzx eax, ax
+    shl   eax, 1                    // FAT16 entries are 2 bytes
+    jmp   ReadFatWord
 
 
 // Returns the FAT entry for a given cluster number for 12-bit FAT
@@ -163,27 +139,58 @@ GetFatEntry16:
 // On return AX has FAT entry for that cluster
 GetFatEntry12:
     push  ax
-    mov   cx,ax
-    shr   ax,1
-    add   ax,cx                     // AX = AX * 1.5 (AX = AX + (AX / 2)) (since FAT12 entries are 12 bits)
-
-    mov   bx, HEX(7000)
-    mov   es,bx
-    mov   bx,ax                     // Put FAT entry offset into BX
-    mov   ax, es:[bx]               // Get FAT entry
+    movzx eax, ax
+    mov   ecx, eax
+    shr   eax, 1
+    add   eax, ecx                  // EAX = EAX * 1.5 (since FAT12 entries are 12 bits)
+    call  ReadFatWord
     pop   cx                        // Get cluster number from stack
     and   cx,1
     jz    UseLow12Bits
-    and   ax, HEX(0fff0)
     shr   ax,4
-    jmp   GetFatEntry12_Done
+    ret
 
 UseLow12Bits:
     and   ax, HEX(0fff)
-
-GetFatEntry12_Done:
-
     ret
+
+
+// Reads the 16 bits at byte offset EAX of the FAT into AX.
+// Two sectors are read right behind the boot sector, as a FAT12 entry can cross from one
+// into the next, and they are kept until another one is needed. The whole FAT isn't kept in
+// memory: freeldr.sys is loaded from FREELDR_BASE upwards, and would grow into any buffer
+// above it.
+ReadFatWord:
+    mov   bx, ax
+    and   bx, 511
+    push  bx                        // Offset within the sector
+
+    shr   eax, 9
+    movzx ecx, word ptr [bp+ReservedSectors]
+    add   eax, ecx
+    add   eax, dword ptr [bp+HiddenSectors]
+
+    cmp   eax, dword ptr cs:[FatSectorInCache - FREELDR_BASE]
+    je    FatSectorLoaded
+    mov   dword ptr cs:[FatSectorInCache - FREELDR_BASE], eax
+
+    mov   edx, eax
+    shr   edx, 16                   // DX:AX = sector
+    mov   bx, FAT16_SECTOR_BUFFER / 16
+    mov   es, bx
+    xor   bx, bx
+    mov   cx, 2
+    call  ReadSectors               // Changes ES
+
+FatSectorLoaded:
+    mov   bx, FAT16_SECTOR_BUFFER / 16
+    mov   es, bx
+    pop   bx
+    mov   ax, es:[bx]
+    ret
+
+FatSectorInCache:                   // -1 again once freeldr.sys's first cluster is loaded over it
+    .long HEX(0ffffffff)
 
 
 // Returns CF = 1 if this is a FAT12 file system

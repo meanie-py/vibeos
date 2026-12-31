@@ -174,7 +174,7 @@ pins 1.100.1, and everything is built with it. Both gates were green (`20261227-
 
 **Order (user, 2026-12-11).** Everything above Phase 1 finishes first: the i386 kernel
 retirement (§9; owner `research`, user 2026-12-20; done: the kernel was deleted on 2026-12-24,
-and i386 user mode has SSE2 since cut step 7), then the Rust 1.100 bump, which that unblocked ([`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md): most of its blockers are fixable now, on 1.92), and the Wine/DirectX
+and i386 user mode has SSE2 since cut step 7), then the Rust 1.100 bump (done 2026-12-27, above), and the Wine/DirectX
 translation tail (Tier 3, §7b). Upstream tracking (§7a) runs alongside all of it. After
 that, these items in this order (item 9 was added 2026-12-18):
 
@@ -297,6 +297,14 @@ that, these items in this order (item 9 was added 2026-12-18):
    leaves ACPICA, vkd3d and symcrypt to user decisions (its open questions). Only zlib-rs is in so far.
    **Owner:** none. **Plan:**
    [`vendored-c-to-rust-crates-plan.md`](../engineering/vendored-c-to-rust-crates-plan.md).
+   **What is left of zlib's C (2026-12-26):** the library itself ships nowhere. `vendor/zlib` goes when
+   these are gone: minizip (4 files, 4,900 lines), still compiled into zipfldr and rapps, on top of
+   zlib-rs; the host's cabman (`zlibhost`); `dbghelp_apitest`; vfdlib in rosapps, which the default
+   build leaves out; and `zlib-difftest`, which wants the C as its oracle. Its headers are also
+   on the include path of libpng, libtiff, windowscodecs and most cells. Separate copies of inflate, not
+   from there: `dbghelp-rust` and `wininet-rust` (translated, could use the crate) and
+   `vendor/freetype/src/gzip` (goes with FreeType). Not used yet: without std the crate skips its AVX2 and
+   CRC instructions; with std adler32 is about 6 times as fast on the host.
    **Next:** P0, the groundwork (does each candidate crate build `no_std`). **Done when:** every
    tree in `vendor.yaml` is replaced, translated or kept by a recorded decision.
 3. **Re-architect the kernel along Rust seams.** Scoping: [`kernel-rust-seams-design.md`](../engineering/kernel-rust-seams-design.md). The ntoskrnl crate split (Tier 2) belongs
@@ -898,7 +906,7 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
 | 10d | **Real NIC** (replace virtio-net; interrupt-driven miniport → netstack). First target: the Pi 4's GENET (BCM2711). Next: the Pi 5's Cadence GEM (behind RP1) and the OptiPlex's Intel I217-LM (e1000e class; `e1000` covers only 8254x) | [`../engineering/archive/real-nic-networking-quest.md`](../engineering/archive/real-nic-networking-quest.md) | M–L | **Pi 4 GENET works** (2026-10-05: DHCP, ping, TCP on the LAN; polled). **Pi 5 GEM works** (2026-10-08: the HAL synthesizes `VIBEOS\RP1GEM` because the firmware's ACPI omits it; netstack's `gem.rs`, polled; 1 Gb/s link, DHCP, ping, 1 MiB TCP echo intact at 60 KiB/s, the same as GENET). Its MAC is the board's own, from the VideoCore mailbox. **GEM interrupt-driven** (2026-10-08): RP1 signals legacy INTA under this UEFI, so enabling `MSIX_CFG(6)` puts the GEM on INTID 261 beside the xHCIs; ping RTT 0.29 ms (polled GENET: 4.7 ms), 300/300; TCP echo 3.7-6.2 MB/s, 8 MiB intact (polled: 60 KiB/s). **GENET interrupt-driven** (2026-10-09): RX-done on INTRL2_0, masked in the ISR and unmasked after the worker's pass (as Linux does around NAPI); ping RTT 0.56 ms, 300/300 (polled: 4.7-9.9 ms); 1 MiB TCP echo intact at 1.6 MB/s (polled: 60 KiB/s). An 8 MiB echo stalls on both, polled and interrupt (bug registry). **QEMU NICs interrupt-driven everywhere** (2026-10-09): virtio-net's INTx on arm64 too (GIC INTID from the board's GPEX routing; was x86-only), and e1000 (QEMU's default x86 NIC, so every x86 smoke) on its INTx. **I217 works** (2026-10-11, `7cbdc9b4e80`; interrupt-driven 2026-10-13, `66fcaafffcf`). Next: bulk throughput (daily-driver rung D4) |
 | 10e | **Verified network boot in freeldr** — freeldr fetches the kernel/ramdisk itself over HTTP through UEFI's HTTP/TCP protocols, and **refuses to boot any payload whose SHA-256 does not match** a signed/pinned manifest (treat it as prod: a netboot that trusts whatever answers on the LAN is a remote-code-execution path). Motivation: on the Pi 4 the 140 MB ramdisk costs ~17 min per kernel iteration, and the network is not the limit (iPXE pulls it in 19 s): it is writing it to and reading it from the SD card through the firmware (`docs/engineering/pi4-bench.md`). Fetching into RAM skips the card entirely. Interim: iPXE `sanboot` of the boot image | — | M | proposed 2026-09-26 |
 | 10f | **Maybe: bring legacy BIOS boot back (loader only)** for i386 and amd64. The BIOS prune (`85102c111a3`..`5ca4d482d32`, 2026-05-29) assumed BIOS no longer mattered. That holds for amd64 PCs from about 2012 on, but almost every real 32-bit PC is BIOS-only, so without it i386 boots on no physical hardware; SeaBIOS is also the default in plain QEMU and Proxmox, and on coreboot/Libreboot machines such as the owner's OptiPlex 9020 (a candidate x64 bench: COM1, NVMe boot through SeaBIOS). **Scope: the loader, not the emulator.** The PC-AT machine layer survives in `freeldr-rust` (`machpc`, `pcmem`, `pcdisk`, `pcvesa`, `pchw`, `pxe`); restore the real-mode entry (`arch/realmode/*`) and `pcat.cmake` from git, wire `freeldr.sys` into the cargo-driven loader link (`ab763550984`), and repair four months of drift in the BIOS-only paths. The loader hands the kernel a VESA framebuffer like UEFI's GOP one, so fast486, HAL x86bios and videoprt INT10 stay retired. **Add a SeaBIOS smoke cell for i386 and amd64**, or it rots again. Quick experiment first: OpenCore's OpenDuet (UEFI loaded from disk by a legacy BIOS) runs today's `uefildr.efi` with no OS change. | — | M | **amd64 half LANDED 2026-10-05** (`75286adca6a`: freeldr.sys back, all-Rust, gated as `smoke:amd64-bios`; `31eb1adf63d` really-SeaBIOS). The i386 half is not pursued and is moot once the native i386 kernel is removed. |
-| 10g | **RDP server for headless boards** (Pi 4, Pi 5, Graviton): serve the desktop to `mstsc` with **IronRDP** as the protocol engine. Tier 0 is a memory-backed display for boards with no GOP; tier 1 a service that shadows the console (capture, bitmap encode, `SendInput`, a SAS path for Ctrl+Alt+Del). First step: Rust `std` (tokio) in guest user mode, which `ironrdp-server` needs; the sans-IO crates plus schannel are the fallback. Multi-session Terminal Services is a separate, later tier | [`../engineering/rdp-server-design.md`](../engineering/rdp-server-design.md) | L | proposed 2026-10-08; tier 0 done (sysfb's headless frame) |
+| 10g | **RDP server for headless boards** (Pi 4, Pi 5, Graviton): serve the desktop to `mstsc` with **IronRDP** as the protocol engine. Tier 0 is a memory-backed display for boards with no GOP; tier 1 a service that shadows the console (capture, bitmap encode, `SendInput`, a SAS path for Ctrl+Alt+Del). `ironrdp-server` is used as it is. Multi-session Terminal Services is a separate, later tier | [`../engineering/rdp-server-design.md`](../engineering/rdp-server-design.md) | L | proposed 2026-10-08; tier 0 done (sysfb's headless frame); std and tokio proven; a test server works on Linux (2026-12-31) |
 | 10h | **sysfb as a PnP display driver**: bind the PCI display controller (BasicDisplay's lowest-rank class match), claim it only if the firmware framebuffer lies in its BARs, allocate `\Device\VideoN`, STOP/REMOVE hand-off so a vendor GPU driver can take over, refuse S3/S4 while active; a root-enumerated instance keeps ramfb/DT/headless working. Small fixes first: colour bits from the pixel masks, honour `FrameBufferOffset`. | [`../engineering/sysfb-pnp-design.md`](../engineering/sysfb-pnp-design.md) | M | steps 0-4 done 2026-11-08 (`0c70d79db74`); step 5 done on the Pi 5 and the OptiPlex 2026-12-13; the Pi 4 is owed |
 
 **Owners and next steps (2026-12-20).** 10c and 10f are closed.
@@ -919,9 +927,16 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
 - **10e.** **Owner:** none. **Plan:** this entry. **Next:** fetch one file over UEFI HTTP in freeldr and
   check its hash (no code yet). **Done when:** freeldr boots a board from the network and refuses a
   payload with a wrong hash.
-- **10g.** **Owner:** none. Comes after the work replacing outside C libraries. **Plan:**
-  [`rdp-server-design.md`](../engineering/rdp-server-design.md). Rust `std` in the guest is approved (2026-12-25).
-  **Next:** a Rust `std` hello and a tokio echo in the guest. **Done when:** `mstsc` shows and drives the console of
+- **10g.** **Owner:** rustconv-speedrun for the first step, none for the later ones. The first step doesn't wait for the work replacing
+  outside C libraries (the user, 2026-12-31). **Plan:**
+  [`rdp-server-design.md`](../engineering/rdp-server-design.md). Rust `std` and tokio work in the guest
+  (payloads `ruststd` and `tokioecho`; tokioecho amd64 `20261228-054258-zvH7Sh`).
+  A test server around `ironrdp-server` 0.15 works on Linux with TLS and NLA, and builds for the guest (2026-12-31).
+  **Next:** the payload `rdpsrv`, which only shows a picture; then input with `mstsc`, then the SAS work, then the service. Accepted connections
+  need more than 2 KB of buffer before it is used over Wi-Fi or from outside (registry, "Connections that programs in vibeos accept").
+  At first users log on at winlogon's own screen over TLS; NLA comes later (the user, 2026-12-31). Until then the service is off by default and for the
+  home network only. Open in the plan: the cryptography for TLS.
+  **Done when:** `mstsc` shows and drives the console of
   a headless board.
 - **10h.** **Owner:** none. **Plan:** [`sysfb-pnp-design.md`](../engineering/sysfb-pnp-design.md). **Next:**
   step 5 on the Pi 4. **Done when:** sysfbprobe passes on all three boards.
@@ -1128,10 +1143,14 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   `KiFindIdealProcessor`, with no comment saying why. Today's callers pass one-bit masks, so nothing differs yet.
   **Owner (proposed):** smp-bringup.
 - A boot driver marked for uniprocessor systems is not refused on the MP kernel: the C stops with
-  `UP_DRIVER_ON_MP_SYSTEM`, the Rust has the check only as a comment and `MmVerifyImageIsOkForMpUse` is not
-  defined. **Owner (proposed):** smp-bringup.
+  `UP_DRIVER_ON_MP_SYSTEM`, the Rust (`ExpLoadBootSymbols`) has the check only as a comment and
+  `MmVerifyImageIsOkForMpUse` is not defined. **Owner:** smp-bringup.
 - `KeMaximumProcessors` is 32, the C's is 64, so an amd64 machine with more than 32 CPUs uses 32.
-- The boot options `NUMPROC`, `BOOTPROC` and `MAXPROC` are not read.
+  **Owner:** smp-bringup, together with a test with more than 32 CPUs.
+- The boot options `NUMPROC`, `BOOTPROC` and `MAXPROC` are not read, and the boot banner doesn't say
+  "MultiProcessor Kernel" (both `Phase1InitializationDiscard`). **Owner:** smp-bringup.
+- `KeQueryTotalCycleTimeThread` has no Rust function. The C one has a branch for a thread that is running on another
+  CPU, whose cycles would need an IPI (a FIXME there as well). **Owner:** smp-bringup.
 - Suspected, arm64: the HAL doesn't check that the kernel and the HAL are both UP or both MP, and thawing the
   other CPUs after a freeze doesn't wait for them to run again (amd64 waits). **Owner (proposed):** smp-bringup.
 - `MiIsUserPde` on 64-bit takes an upper bound one level too high, and `MAXIMUM_PAGEFILE_SIZE` is one page
@@ -1141,6 +1160,18 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
 - On purpose, stays: amd64 `PTE_WRITECOPY` carries NX, as on Windows; the C's has no NX.
 
 ### Owed work (moved from closed docs)
+- [ ] **Holiday boot logos, Christmas first** *(filed 2026-12-27, wished for by the user)*. One table of holidays
+  (`sdk/lib/rust/inbv-rust/src/holiday.rs`), each entry with its dates, where it applies and its picture. Christmas is
+  our own logo with a red hat, 20 to 31 December. `Session Manager\BootHoliday` switches holiday logos off or forces
+  one. **Owner:** upstream-sync. **Plan:**
+  [`boot-holidays-design.md`](../engineering/boot-holidays-design.md). **Next:** the test boots. **Done when:** a boot
+  dated 25 December shows the hat, one on an ordinary day and one with the switch at 0 don't.
+- [ ] **More holiday logos: Valentine's Day, New Year, local cultural holidays** *(filed 2026-12-31, wished for by the
+  user)*. Each is one table entry and one picture (190x224, 16 colours, two of them its own). Fixed dates and the choice
+  by region are in place; the region is the system locale's, since no user is loaded when the logo is drawn. Moving
+  dates (Easter, Lunar New Year, Diwali, Eid) need their date rule first, and tables of dates a reminder in `check`
+  before they run out. **Owner:** none. **Plan:** the same document. **Done when:** a second holiday shows on its days
+  and, if it is a local one, only in its region.
 - [ ] **acpica-sys bindings are older than the vendored ACPICA** *(filed 2026-12-26)*. The bindings in
   `acpica-sys/src/bindgen_*.rs` say `ACPI_CA_VERSION` 0x20221020; `vendor/acpica`, which is what gets
   compiled, is 0x20260408, and seven constants differ between the two. None of those constants is used
@@ -1373,6 +1404,14 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   **Owner:** none. **Plan:** this entry. **Next:** replay keeping one slot free for lanes that were
   busy a moment ago, and weigh the idle slots. **Done when:** that is in, or measured as not worth it.
 
+- [ ] **sccache unpacks its entries into every tree instead of sharing them** *(LOW priority, 2026-12-26)*:
+  a hit writes the unpacked object once more per worktree, though XFS could share the blocks.
+  A `file_clone` mode that shares them was proposed upstream: mozilla/sccache PR 2640 was closed unmerged
+  on 2026-10-11, PR 2739 is open (looked 2026-12-26). It keeps entries uncompressed, 523 MiB instead of
+  184 in its author's benchmark. `prune --share` finds the copies afterwards.
+  **Owner:** none. **Plan:** this entry. **Next:** nothing until a release has it; then weigh the
+  larger cache against what the trees save. **Done when:** that is measured, and it is on or dropped.
+
 - [ ] **scan_import_shadows can't judge a cell that an older cell-cache entry restored** *(research, 2026-12-21)*:
   a hit brings back neither the cell's link line nor the archives it read. Since 2026-12-24 a real
   link records an extract of them with the image (`link-facts.tsv`, build-system.md "Whole-cell
@@ -1430,6 +1469,9 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   Unverified 2026-12-20.
   **Owner:** none. **Plan:** this entry. **Next:** read the resolve path against the guarded
   one. **Done when:** the sibling path has the guard or a note says why not.
+- [ ] **arm64 ignores the `NOEXECUTE=` boot option**: `KiInitMachineDependent` (`ke/arm64/kiinit.rs`) always sets the NX policy to opt-in. amd64 reads `ALWAYSON`, `OPTOUT`, `OPTIN` and `ALWAYSOFF` from the load options (`ke/amd64/kiinit.rs`). Done when both read them through one function.
+- [ ] **`FlushViewOfFile` writes nothing.** `MmFlushVirtualMemory` (`ARM3/virtual.rs`) is a stub that returns success, as in the C. A mapped file's changes reach the disk when the view is unmapped or the pages are written for another reason. Found by reading, 2026-12-27. **Owner:** none. **Next:** find the view's section and flush the range, taking the file's lock before `CcFlushCache` takes `FlushCacheLock`. **Done when:** a test changes a mapped page, flushes the view without unmapping it, and finds the change on the disk.
+- [ ] **User pages on amd64 don't carry the execute protection yet.** **Owner:** fex. **Done when:** viewprot passes on amd64 and is in the gate's amd64 list.
 - [ ] **Probe fix for a kernel return with a user-VA Pc, and the arm64 frame-based target-mode test** (deferred because editing .rs aborted a running soak; re-soak is the only way to tell cause from corruption). *Source:* `archive/smp-bringup-quest.md:2324,2359`. *Evidence:* low-med; `[KSTKW]` exists, the `PreviousMode`-vs-frame follow-up is in no live doc.
   Unverified 2026-12-20.
   **Owner:** none. **Plan:** this entry. **Next:** re-read the two archived notes against
@@ -1449,8 +1491,7 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   Unverified 2026-12-20.
   **Owner:** none. **Plan:** this entry. **Next:** a new screenshot. **Done when:** the strip is
   painted, or the bug is in the registry.
-- [ ] **Boot media strip follow-ups**: ~~bootcd/regtest `.lst`~~ (done: `boot/boot_images.cmake` strips both) and `reactos.cab` are not DWARF-stripped (installer path, now relevant to install-smoke); arm64 ramdisk staging could take the same pass. *Source:* `archive/performance-investigation.md:252`. *Evidence:* low; not re-checked on master.
-  On 2026-12-20 the build file says the cab is left alone on purpose.
+- [ ] **Boot media strip follow-ups**: ~~bootcd/regtest `.lst`~~ (done: `boot/boot_images.cmake` strips both) and ~~`reactos.cab`~~ (done 2026-12-28: its files are stripped before they are packed); arm64 ramdisk staging could take the same pass. *Source:* `archive/performance-investigation.md:252`. *Evidence:* low; not re-checked on master.
   **Owner:** none. **Plan:** this entry. **Next:** strip in `qemu/mkramdisk.sh`, or note that row
   10b retires it. **Done when:** the arm64 image is stripped or gone.
 - [x] **`--allow-multiple-definition` still in explorer/advapi32/kernel32 CMakeLists**: step 3 is owned by `one-rust-graph-plan.md`; confirm it is tracked there (branch `kill-allow-multiple-def`, 2026-07-10, parked). *Source:* `archive/allow-multiple-definition-ratchet.md` header.
@@ -1487,7 +1528,16 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   work" list is empty.
 - [ ] RDP NLA/CredSSP "owed, not skipped" — source docs/engineering/rdp-server-design.md:82 — roadmap row 10g exists but no NLA tracking
   **Owner:** none. **Plan:** [`rdp-server-design.md`](../engineering/rdp-server-design.md).
-  **Next:** after tier 1 works with TLS. **Done when:** `mstsc` connects with NLA required.
+  **Next:** after tier 1 works with TLS and NTLM works in secur32 (next entry). **Done when:** `mstsc` connects with NLA required.
+- [ ] **NTLM doesn't work through SSPI** (filed 2026-12-31, read in the code, not run). secur32's NTLM and Negotiate
+  (`secur32-rust/src/wine/ntlm.rs`) are Wine's: a helper program from Samba does the work, and the tree has none. So the NTLM package isn't
+  offered at all, and Negotiate fails for a client as for a server. Programs can neither log on to another computer this way nor
+  check who logs on: that concerns file sharing (SMB), RPC with authentication, web servers that ask for NTLM, and remote desktop with NLA (10g). lsass has
+  one half: msv1_0 checks a network logon and returns the session key (modrun suite `logon`, case `netprofile`).
+  **Owner:** none. **Plan:** this entry. **Next:** the server side in secur32: it makes the challenge, and lsass checks the answer
+  (`MsV1_0NetworkLogon`); then the client side; run the winetest `secur32:ntlm` and compare with Windows 11. **Done when:** a client and a
+  server program authenticate with a local account through NTLM and through Negotiate, a wrong password is refused, signed and
+  encrypted messages arrive, and secur32 needs no helper program.
 - [ ] The `mstsc` client is built without CredSSP (`WITH_CREDSSP` is never defined, `vendor/rdesktop/iso.c`), so it
   can't connect to a server that requires NLA, and no test connects it to any server.
   **Owner:** none. **Next:** a test that connects `mstsc` to an RDP server. **Done when:** it connects to a
@@ -1611,6 +1661,50 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Printers can't be changed, added or printed to through spoolsv (OPEN, 2026-12-27, owner
+  upstream-sync).** `SetPrinter` answers ERROR_INVALID_FUNCTION without doing anything, and
+  `AddPrinter` does the same (spoolsv-rust `printers.rs`, as in the C). `StartDocPrinter` fails
+  with 3 (path not found) on the live CD. Its spool folder may simply not be writable there; an
+  installed system is unchecked. From a 32-bit program these have no test yet:
+  the job structures, PRINTER_INFO levels other than 2, SPLCLIENT_INFO_2, AddPort, ConfigurePort and
+  PrinterMessageBox (modrun suite `rpcifaces32` covers the rest). **Done when** a program adds a printer, changes it and prints a
+  document on an installed system.
+- **netsh: what Windows 11 does and ours doesn't yet (OPEN, 2026-12-27, no owner).** Scripts, aliases
+  and exit codes behave as on Windows (`20261227-050547-aflfFD`, `20261227-050858-3Jcslr`,
+  `20261227-054457-ztMDPx`). Missing:
+  - `interface show interface` prints "InterfaceShowInterface(): Not implemented yet!" and answers
+    success, also with an argument that Windows refuses with the command's help.
+  - The usage line has no `-u` and `-p` (log on to the remote computer as another user).
+  - Some message texts differ, such as the one for a script that can't be opened.
+  - **Done when** the three runs' scripts print the interfaces and refuse a wrong argument.
+- **SetThreadStackGuarantee does nothing (OPEN, 2026-12-26, no owner).** It answers success, never
+  sets the TEB's GuaranteedStackBytes, and returns 0 as the old size where Windows 11 returns the
+  0x5000 set before (`20261226-220239-IISgzu`; kernel32-rust `client/thread.rs`). **Done when** the
+  guarantee is kept on a stack overflow.
+- **No WMI data from drivers (OPEN, 2026-12-26, no owner).** WMILIB is a stub (upstream has a
+  library since 1a3f374a7af), and `IoWMIRegistrationControl` answers success without asking the
+  driver what it offers. The library and the kernel side (registration, queries, events) are one
+  piece of work. **Done when** a program reads a disk driver's WMI data as on Windows 11.
+- **All programs share one volume (possible feature, 2026-12-26).** On Windows 11 each process has
+  its own mixer volume and hears only of its own changes; here all share the card's mixer.
+- **widl marks an unsigned pointer-sized integer in a structure as signed (OPEN, 2026-12-28, upstream-sync; from reading,
+  no failure known).** It writes FC_INT3264 there, so a value from 0x80000000 up is sign-extended when a 64-bit process reads
+  it; as a parameter it is FC_UINT3264. It concerns ULONG_PTR members with such values. **Done when:** the
+  generated format string has FC_UINT3264 for them, and a test passes 0x80000000 through a structure.
+- **Norwegian texts never get into the image (2026-12-27, lint-rs; found, not fixed; low priority).** 128 resource
+  scripts carry Norwegian texts: 87 under `#ifdef LANGUAGE_NB_NO` and 41 under `LANGUAGE_NO_NO`.
+  `sdk/cmake/localization.cmake` defines only `LANGUAGE_NN_NO` (lines 216 and 280), which no resource script asks
+  for, so none of them is built. Setup offers Norwegian (Bokmål), but usetup shows English texts for it too.
+  **Owner:** upstream-sync, after its code page work (control-plane). **Plan:** this entry.
+  **Next:** (1) define both names, for "all languages" and for Norwegian alone; (2) get the 128 files to compile,
+  since they may never have been compiled here; (3) look for a module with both an nb and a no file, whose
+  resources would collide (no single script asks for both, but modules with several scripts are not checked);
+  (4) the texts are tagged three ways (96 files `SUBLANG_NEUTRAL`, 28 `SUBLANG_NORWEGIAN_BOKMAL`, 4
+  `SUBLANG_DEFAULT`), and all must be found for a Bokmål user: compare the fallback with Windows 11.
+  **Done when:** a Norwegian installation shows Norwegian menus and dialogs. The request gives the image's growth in
+  MB, because the install CD is nearly full. A lint rule from lint-rs reports languages the build does not define,
+  with these 128 as its baseline.
+
 - **`ver` and the shell32 version text show fixed old dates (2026-12-26, CRT; found, not fixed).** cmd's
   `KERNEL_VERSION_BUILD_STR` is a bindgen constant from October (`cmd-rust/src/types_<arch>.rs`), shell32's
   a literal from June (`shell32_main.rs`). Both should take the text from the build, as the
@@ -1628,17 +1722,6 @@ Open items moved out of docs archived that day. None has an owner.
   nothing about a trap instruction in a place that should not have one. **Next:** count both instructions in the
   arm64 images, sort the intended ones (`__fastfail`, breakpoints, `abort`) by function as for `ud2`, and only then
   let the check fail on the rest.
-
-- **FDI's notification has another layout than Windows' on 64 bits (2026-12-26, rustconv-speedrun).**
-  `fdi.h` declares `FDINOTIFICATION` under `pshpack4`, and cabinet-rust follows it (`ec4f8a36b2a`).
-  Measured on amd64 with one program and each `cabinet.dll`: `pv` is at offset 32 in Windows 11's
-  (natural alignment) and at 28 in ours. So a 64-bit program built for Windows that unpacks through
-  FDI reads the wrong name and handle from ours; a test program built with mingw's header crashed.
-  arm64 is not measured. To do, after the Rust 1.100 bump, as one request: compare every other
-  structure under that `pshpack4` in `fdi.h` and `fci.h` with Windows; then change the headers,
-  cabinet-rust and its layout asserts, and every caller in the same commit (setupapi, msi, cabview,
-  rapps, and the generated types of advpack, urlmon and d3dxof), or our own DLLs disagree. The
-  `cabblock` payload finds `pv` by its value and accepts both layouts; make it use the header then.
 
 - **The arm64 kernel has no stack probe (2026-12-25, CRT; no failure known).** Its `__chkstk`
   (`ntoskrnl-rust/src/ke/arm64/kiinit.rs`) is an empty function, so a frame over a page is not touched
@@ -1783,6 +1866,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - Built in, then not rebuilt: the resource of `sysdm.cpl` takes it from `buildno.h`, which each
     configure writes and the cell does not watch, so it keeps the commit of its last build.
     Watching the header would rebuild it for every commit, as it did `msvcrt`.
+    `revision.h` and `buildno.h` are themselves only as new as the tree's last configure, so two
+    trees at one commit can differ in this file alone (536's comparisons, 2026-12-27).
   - **Owner:** lint-rs. **Plan:** this entry. **Next:** read the revision at run time from one place
     instead of building it into each program; not urgent. **Done:** all three name the commit of the
     image they run in, and a new commit rebuilds none of them.
@@ -1847,6 +1932,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Unchecked:** nothing here reads the DMAR table. Firmware that uses x2APIC often turns
     interrupt remapping on; if it leaves that on, old-format device interrupts may be blocked
     even in xAPIC mode.
+  - If the INIT for a processor that was given up hits it in the middle of a debug print, that
+    print's lock stays held and the boot processor waits at its next print. Only a machine with a
+    processor that doesn't start in time can get there.
   **Next:** find out what firmware leaves of interrupt remapping at handover (DMAR, GSTS.IRES),
   and turn it off or program it. **Done when:** amd64 boots with x2APIC left on, on all
   processors, with device interrupts.
@@ -2287,6 +2375,48 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `install-smoke --arch amd64-bios --target nvme --input xhci --memory 32G --smp 8`, then
   `fsck.fat -n` the stage-1 disk (extract the partition at 1 MiB).
   **Owner:** fex. **Plan:** this entry. **Next:** repeat the NVMe install recipe above and run `fsck.fat -n` on each stage-1 disk. **Done when:** the cause is fixed and repeated NVMe installs all leave a clean FAT.
+- **Deleting a file's data section can deadlock with a flush of the same file (OPEN, found 2026-12-27
+  by fex by reading; not seen).** When the last reference goes, `MmDereferenceSegmentWithLock`
+  (`mm/section.rs`) sets INDELETE, and `FreeSegmentPage` then writes the pages that are still dirty,
+  without the file's lock. fastfat flushes in places while it holds PagingIoResource exclusively
+  (`read.rs`, `write.rs`, `fileinfo.rs`); that flush waits in `MiGrabDataSection` for INDELETE to end,
+  and the write waits for PagingIoResource. It takes a page that is still dirty at the last reference,
+  for example after a failed write. Taking the file's lock in `FreeSegmentPage` doesn't help, because
+  INDELETE is already set. A write that fails there also loses its page without a word.
+  **Owner:** conformance. **Plan:** this entry. **Next:** after `page-one-write`: write the dirty pages
+  under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
+  **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
+  thread flushes the file under PagingIoResource finishes, and the page is on the disk.
+- **A window activated from another thread gets the focus only later (OPEN, seen 2026-12-27 by
+  merge-integrator in 2 of 16 wow64-wine boots of batch 539, amd64, 2 CPUs; in none of 30 boots
+  before it, which is no proof that it is new).** `co_IntSetForegroundMessageQueue`
+  (`win32k-rust/src/focus.rs`) makes the other thread's queue foreground at once, but only posts the
+  activation (POSTEVENT_SAW), and the focus is set at the end of `co_IntSetActiveWindow` in that thread.
+  - **oleacc `main` main.c:1074** (`20261227-171436-ScHisY`): a second thread calls ShowWindow and
+    reads the focus right after. ShowWindow doesn't wait, so GetGUIThreadInfo(0) finds the new queue
+    without a focus. Clear from the code.
+  - **user32 `menu` menu.c:658** (`20261227-172801-JKsXIK`), TrackPopupMenu returns 0: LIKELY the same,
+    not shown. A deactivation posted earlier (POSTEVENT_DAW) would arrive in the menu loop,
+    `IntDeactivateWindow` sends WM_CANCELMODE to the capture window, and `MENU_EndMenu` ends the menu.
+    Which thread took the foreground is unknown.
+
+  **Owner:** conformance. **Plan:** this entry. **Next:** loop both tests on amd64 with 2 CPUs under
+  load; log who took the foreground when a menu is cancelled; measure on Windows 11 whether the focus is
+  always there when ShowWindow returns. **Done when:** the cause of the menu line is shown, and both
+  tests pass 200 rounds under load.
+- **A file flush writes every dirty page alone (OPEN, filed 2026-12-28; seen while smp-bringup measured
+  writes to a USB disk).** `MmFlushSegment` hands `MiWritePage` one 4 KB page at a time and waits for each
+  write before the next, so 64 MiB take 16,384 requests. In a boot counted as fast (arm64, 2 CPUs, FAT32 on a USB disk
+  under QEMU, `20261228-045538-bF21ze-smoke-arm64`, lines `[BIGCOPY]`) the flush of 64 MiB takes 16 to 21 s
+  on an idle machine and 50 s beside one busy thread per CPU, about 1 and 3 ms a page. Boots with a flush
+  of 230 to 250 s are a question of their own, still being measured (smp-bringup).
+  Things to keep: one write of a page at a time, a flush waits for a write under way, a page changed during
+  its write stays dirty, and a failed write leaves all pages of its run dirty.
+  **Owner:** conformance. **Plan:** this entry; fex's `fat-flush` changes the same function (write errors),
+  so agree on the order. **Next:** write neighbouring dirty pages as one run with one MDL, up to a fixed
+  size, in a memory change of its own. **Done when:** the write rate is measured before and after with the
+  same copy on the same media (USB on arm64, the system disk on amd64), the flush needs clearly fewer
+  requests and less time, and CcPinRead and the FAT flush test stay green.
 - **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
   cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
   import` / `from macro_contract import` give 5 errors in check-tooling
@@ -2350,9 +2480,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 - **kernel32 `SetThreadStackGuarantee` reports success and changes nothing (OPEN, inherited from the C;
   found 2026-12-24).** 11 checks of the kernel32 winetest `thread` fail on it (`thread.c:1043` to `1076`, run
   `20261224-152041-JwHiYa`): the size isn't checked, `Teb->GuaranteedStackBytes` stays 0 and the old size comes
-  back as 0. kernel32 alone can't fix it: the kernel's stack-growth code (`ARM3/pagfault.rs`) asserts that the value
-  is 0. **Owner:** none. **Plan:** this entry. **Next:** let the stack-growth code keep that many bytes free below the
-  guard page, then set the value in kernel32. **Done when:** those 11 checks pass in 64 and 32 bit.
+  back as 0. kernel32 alone can't fix it: the kernel's stack-growth code (`ARM3/pagfault.rs`) ignores the value and
+  always keeps one page. If no memory is left when a stack has to grow, there isn't even that page, and the
+  handler may run out of stack itself: the payload `stackfull` counts in how many of 16 places it runs (Windows 11
+  and arm64: all 16; amd64: 10, run `20261228-004713-s8dPRw`). **Owner:** none. **Plan:** this entry. **Next:** let the stack-growth code keep that many bytes free below the
+  guard page, then set the value in kernel32. **Done when:** those 11 checks pass in 64 and 32 bit, and `stackfull` counts 16 of 16.
 - **kernel32 `GetStringTypeW(CT_CTYPE3)` is a semi-stub (OPEN, inherited from the C;
   found 2026-12-09 by the ucrt Tier 2 `_ismbc*` sweep).** ReactOS/Wine derive type 3 from
   type 1 instead of reading a CT_CTYPE3 table (`dll/win32/kernel32/winnls/string/locale.c:3137`,
@@ -2496,20 +2628,73 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   In a silence CPU 0 still counts 99 to 100 ticks a second, so it takes its clock interrupts, and queues 3,600 to 4,900 DPCs
   a second, no more than otherwise. But it stays on the same thread, a timer request is pending in every sample, and
   a DPC is running in 72 to 96% of them; CPU 1 is mostly idle. arm64 runs these DPCs on the way out of the
-  interrupt (`KiRetireDeviceDpcs`), which by design never looks at timers. `20261226-082931-xLqPpD` (branch) was
-  silent for almost ten minutes until it was ended. Open: why CPU 0 doesn't get back to its thread for so long.
-  Found by reading: `KI_IN_IRQ_EXCEPTION_RETIRE` is one flag for all CPUs, so one CPU can change whether another
-  runs its DPCs with interrupts masked.
+  interrupt (`KiRetireDeviceDpcs`), which by design never looks at timers.
+  **Cause and fix (branch arm64-dpc-timers, 076c5c437f2):** two loops kept CPU 0 in DPCs. The DISPATCH software
+  interrupt looked at timers once and then ran DPCs until the queue was empty (shown in one memory image so far,
+  a silence of `20261226-114006-cREHu2`). The interrupt exit did the same, and with the device's next interrupt
+  already waiting, the thread was interrupted again before it got anywhere. The first loop now looks at timers before
+  each DPC. The exit runs only what was queued on entry, and while a timer request waits one such batch per clock tick,
+  leaving the rest to thread context. Without that last step silences of up to 178 s remained
+  (`20261226-122257-YQHlKm`). Old kernel (a9f092a3138) and new in turn, two CPUs, TCG, busy host:
+  | Boot | Longest silence | Rounds complete, end |
+  |---|---|---|
+  | old `20261226-123344-JF9wkx` | 230 s | 1; disk not gone after 296 s |
+  | new `20261226-130258-9VTBb4` | 21 s | 8; pass |
+  | old `20261226-130738-ZQpBGj` | 1174 s (until the end) | 1; time limit |
+  | new `20261226-133447-O8haMF` | 30 s | 8; pass |
+  | old `20261226-134215-f1BsM1` | 145 s | 5; disk not back after 195 s |
+  | new `20261226-140711-4q31Zl` | 42 s | 8; pass |
+  | old `20261226-141219-mZO9ca` | 126 s | 0; disk not back after 259 s |
+
+  In the new boots no sample shows a waiting timer request. But in two of them one disk was only noticed as gone
+  after 65 and 81 s: see the entry below.
+  **usbstorm still fails on arm64 with it** (two CPUs, 5 s limit each):
+  | Run | Longest `Sleep(1000)` | Longest read | Reads per second |
+  |---|---|---|---|
+  | old `20261226-150722-8Ft8m8` | 317 s | 22.1 s | 1,291 |
+  | new `20261226-143853-AxnovS`, passes | 1.0 s | 1.1 s | 1,157 |
+  | new `20261226-152942-13uvGD` | 1.6 s | 58.2 s | 1,020 |
+  | new `20261226-154030-MELhRg` | 5.2 s | 70.4 s | 911 |
+
+  In `MELhRg` the long reads are single threads: thread 8, later thread 2, both last seen on CPU 0, read nothing for
+  a minute while the other three on the same disk went on at 14 ms a read. CPU 0 was in DPCs and interrupts all the
+  time, CPU 1 idle for 38%. An idle CPU takes ready threads from the other's queue, so these were probably not in it.
+  **Cause, shown for the new kernel** in the memory of a storm that hung the same way (`20261226-172146-Wcgulh`, two
+  CPUs, iostorm, not usbstorm): the stuck reader is CPU 0's running thread. The DPC loop runs on top of it
+  (`KiSwapThread`, `KiDispatchSoftwareIntArm64`, a USBPORT DPC), and its finished read waits as an APC that can't
+  be delivered before the loop ends. Placing or moving ready threads doesn't help there; only an end to the DPC
+  loop does. For the old kernel this isn't shown.
   An unplugged USB disk took 36.6 s to go away in `20261226-050041-n2tVZK` (round 4): the hub handled the port
   change only when `Fault32.c` rung 3b had ended.
   **Windows 11 on the same storm** (two CPUs, four threads spinning with `Sleep(0)`, WHPX, one run, busy host,
   `20261226-002228-Qnyseu`): longest `Sleep(1000)` 1.04 s, longest wait of a spinning thread 1.7 s. One CPU spent
   up to 67% of a 30 s interval in DPCs while they spun, and up to 98% later. But its longest read took 41 s. Whether the request or the reading thread waited is open, and so is
   whether 5 s is a fair limit for a read.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** a busy CPU also takes a thread that has been ready on another
-  CPU for too long; then see whether a limit on completions per DPC, or letting threads run while DPCs are still
-  queued, is needed at all. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
-  logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s; and one `usbunplug` boot passes on arm64.
+  **Old and new kernel on a quiet host** (2026-12-27, two CPUs, 480 s, in turn; old = master 7df5166886d, new =
+  3689089aa35; "up to" means that the run's reports stopped there, so its values are lower bounds):
+  | Run | Storm finished | Longest `Sleep(1000)` | Longest read | Reads per second |
+  |---|---|---|---|---|
+  | old `20261227-061537-r5IKSb` | no, no report at all | ? | ? | ? |
+  | old `20261227-064739-bm7mPU` | no, up to 31 s | 31.5 s | 30.8 s | 1,591 |
+  | old `20261227-070100-qJIPrc` | no, up to 405 s | 382 s | 18.2 s | 1,681 |
+  | new `20261227-062901-5BU49O` | yes | 1.08 s | 7.9 s | 1,539 |
+  | new `20261227-063821-uOsDWJ` | yes | 1.01 s | 15.5 s | 1,531 |
+  | new `20261227-071423-Nwhkmi` | yes | 1.28 s | 62.8 s | 1,526 |
+
+  So timers are served in time now, and reads are slower, against only two old values: 4 to 6% over the first 31 s
+  (new 1,493 to 1,521 per second) and 9% over the first 405 s (new 1,526 to 1,538). Why isn't known.
+  **A lead for amd64, not a number** (iostorm, two CPUs, WHPX, one run each on a busy host): with ours
+  (`20261226-154018-hXlNHd`) a finished read waited up to 46 s for its thread and a spinning thread up to 34 s; on Windows 11
+  (`20261226-155305-veijhp`) a spinning thread waited 1.2 s at most, though single requests took up to 41 s in the driver stack.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** a thread per CPU takes over the DPCs that a drain leaves
+  behind (in work), so that the thread underneath goes on. Find the cause of the slower reads with it, since it
+  changes the same path: reads per second must be at least master's above. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
+  logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s. (One `usbunplug` boot passing on arm64
+  was part of this; three have.)
+- **arm64: an unplugged USB disk is sometimes noticed only after more than a minute (OPEN, found 2026-12-26,
+  smp-bringup).** 65 s and 81 s in `20261226-130258-9VTBb4` and `20261226-133447-O8haMF` (`usbunplug`, two CPUs); all
+  eight rounds still passed. It may be the starvation in the usbstorm entry above. That is settled only when the
+  delays are gone with its fix. **Done when:** the cause is known, and no disk takes over 30 s in eight boots.
 - **A USB disk can't be ejected (OPEN, found 2026-12-26, smp-bringup).** usbstor's PDO refuses every
   `IRP_MN_QUERY_REMOVE_DEVICE` while the disk is claimed, and classpnp claims a disk from when it is added until it
   is removed; the C does the same. Lifting that alone is wrong: an eject then went through with a handle open, because
@@ -2535,21 +2720,48 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   which checks them. **Owner:** rpi-bringup. **Plan:** compare every object type's mapping with Windows
   and list the differences before any is changed. **Done when:** a test makes that comparison on amd64 and
   arm64, and every difference is fixed or explained.
-- **An ordinary user has no network (FIXED, 2026-12-26, rpi-bringup).** On an installed system, `bind()` failed with
-  10022 and `GetAdaptersInfo` with 232 for a user who isn't in Administrators.
-  Administrator got both (`20261226-124231-dljZua`). `wshtcpip` and `iphlpapi` opened `\Device\Tcp` for reading,
-  which an ordinary user may not do on Windows 11 either (`20261226-125712-LqxnoQ`). Their queries need no such
-  right, and no longer ask for it. Changing the configuration still takes an administrator; the `userlogon`
-  payload checks that and counts both calls.
-- **Setting a route has no effect (OPEN, 2026-12-26, owner rpi-bringup).** `CreateIpForwardEntry` fails with 0xc0000001 for
-  Administrator (`20261226-142531-aHfs7R`): `route_reactos.rs` passes the route's interface index, which
-  counts adapters from 1, to `getNthIpEntity`, which counts IP entities from 0, and there is one. `DeleteIpForwardEntry`
-  does the same, and also sends the mask 255.255.255.255, so netstack wouldn't take the route for the default one.
-  The DHCP client sets its default route this way too, so a fix changes what it does (netstack finds
-  its own route today).
-  **Done when:** a default route set, read back and deleted through iphlpapi behaves as on Windows 11, `route add` works,
-  and DHCP and a fixed address both still reach the network.
-- **TCP and IP options of a socket have no effect (OPEN, 2026-12-26, no owner).** `setsockopt` succeeds for TCP_NODELAY,
+- **"Open with": an ordinary user's "always use this program" isn't kept (OPEN, 2026-12-27, owner rpi-bringup).**
+  `COpenWithList` (shell32) writes the choice below HKEY_CLASSES_ROOT, where an ordinary user may not write, and
+  says nothing. Read in the code, not tested. **Next:** see where Windows 11 keeps the choice of a user, then keep
+  it there and look there first. **Done when:** userlogon chooses a program for an extension as an ordinary user
+  and a file of that kind opens with it.
+- **Starting a service doesn't start the services it depends on (OPEN, 2026-12-27, no owner).** The service manager
+  keeps `DependOnService`, but `StartService` starts only the service itself. In `20261227-143856-yDoIG5` usbunplug's
+  service, which depends on PlugPlay, ran before it and couldn't register for device events (error 1066). The test waits
+  for PlugPlay now. **Next:** see on Windows 11 which errors a dependency that is missing, disabled or fails gives, and
+  what a dependency on a group does. **Done when:** usbunplug passes without its wait.
+- **A notification stays registered after its service has ended (OPEN, 2026-12-27, no owner).** Plug and Play keeps
+  the entry of a service that never unregistered, tries it for each later device event and is refused (error 6,
+  `20261227-144231-BpljL4`). **Done when:** the entry goes with the process that made it.
+- **AppContainer: Chrome's network service runs without its sandbox (OPEN, 2026-12-27, owner rpi-bringup).** AppContainer
+  tokens aren't supported here, so Chrome starts that service unsandboxed (`20261227-092835-sh4FkJ`, sandbox error 44).
+  The plan, with what Windows 11 does: [appcontainer-plan.md](../engineering/appcontainer-plan.md). **Done when:** that
+  service runs in an AppContainer in five runs, with a page over the network in each.
+- **A download stood still while an ordinary thread waited 4.9 s (OPEN, seen once, 2026-12-27, rpi-bringup).** In
+  `20261227-073722-4j0Vhr` one of 12 downloads stopped, and a thread of ordinary priority once waited up to
+  4,859 ms for a processor. user32_winetest ran beside it, as it did in two runs without such a wait. The cause
+  isn't known. **Next:** repeat httpsget with and without the 32-bit suite beside it. **Done when:** the wait is
+  explained, or ten such runs show none above 1 s.
+- **Routes: what still differs from Windows 11 (OPEN, 2026-12-27, owner rpi-bringup).** Programs can list, add,
+  change and delete routes, and the routes steer the traffic (payload `netroute`,
+  `20261227-182350-Ll7NCs`; with two adapters `20261228-015729-pW95Lw`; errors as an administrator and as a user in `userlogon`,
+  `20261227-174630-BIdVWY`). What is missing:
+  - The table has no loopback and multicast routes, and an adapter's own network can't be deleted (1168).
+  - An adapter's own metric is 1 or 2, and `route add` doesn't add it to the metric it is given.
+  - With two adapters, only the primary one's routes steer connections: all sockets live there.
+  - `route -p` stores a route that nothing reads at the next start.
+
+  **Next:** `route -p` and the adapter's metric. **Done when:** `route print` with one adapter and with two shows what
+  Windows 11 shows, and a persistent route is there after a restart.
+- **netstack: requests should fail alone when nonpaged pool runs out (OPEN, 2026-12-28, owner rpi-bringup).**
+  **Next:** each request reserves its memory first and answers with an error if that fails. **Done when:** a payload
+  shows that, and that the network works again afterwards.
+- **A fixed IP address has no effect (OPEN, 2026-12-27, owner rpi-bringup).** iphlpapi's `AddIPAddress` and `DeleteIPAddress`
+  send `IOCTL_SET_IP_ADDRESS` and `IOCTL_DELETE_IP_ADDRESS`, and netstack handles neither, so an adapter only ever has
+  the address of its own DHCP client. Read in the code, not measured. **Next:** after the DHCP part, in which netstack
+  owns the address and the DHCP service becomes its front end. **Done when:** a fixed address set in the
+  adapter's properties is in use at once and after a restart, no DHCP request goes out meanwhile, and switching back gets a lease.
+- **TCP and IP options of a socket have no effect (OPEN, 2026-12-26, rpi-bringup).** `setsockopt` succeeds for TCP_NODELAY,
   SO_KEEPALIVE, IP_TTL, IP_DONTFRAGMENT and IP_HDRINCL, but `wshtcpip` only queues them, sends the queue at `bind()`
   and ignores the answer. netstack acknowledges them without applying them. A browser or another Winsock
   program gets no error; it only runs without the option. Sending them also needs write access to `\Device\Tcp`,
@@ -2562,10 +2774,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the password sent by `WriteConsoleInputW` and typed with `keybd_event` (`20261226-124231-dljZua`). It isn't known
   yet whether the console, runas or the test is at fault. `CreateProcessWithLogonW` itself works for the same user.
   **Done when:** the `userlogon` payload counts the program that runas starts.
-- **Starting kbswitch gave every window one keyboard layout (FIXED, 2026-12-26, rpi-bringup).** To trigger it: a
-  program switches only its own window's layout (`ActivateKeyboardLayout`), is in front, and kbswitch starts, at
-  logon or after a restart. The taskbar, the desktop and every other window then had that layout too
-  (`20261226-120632-4RyhWp`). Fixed by da925769999.
 - **A token's origin (FIXED, 2026-12-25, rpi-bringup).** The query for a token's origin returned the token's own
   logon session. It now returns the session that asked for the logon, as on Windows 11; the Secondary Logon
   service asks on behalf of its caller. Found on the way: `CreateProcessWithLogonW` never returned the new
@@ -2732,18 +2940,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   The `inherit` payload reports the
   same gap as TODO for a 32-bit parent and a 64-bit child, and grades it once the child starts.
   **Owner:** CRT (taken over from fex 2026-12-23). **Plan:** this entry. **Next:** add the spawn32 rung that launches a native exe, so the failure is graded. **Done when:** that rung passes on amd64.
-- **An installed amd64 system can't run 32-bit programs: the installer ships no SysWOW64 (OPEN,
-  found 2026-12-24 by CRT; needed for Phase 1 item 4, the daily driver).** After an installation
-  `system32` has `wow64.dll` and `wow64cpu.dll`, but there is no `SysWOW64` folder and none of the
-  live CD's 32-bit DLLs. The WoW64 layer itself works there: with `syswow64` and the x86 `winsxs`
-  assemblies copied from the live CD onto an installed disk, the `keep32` test and
-  `tools/payloads/rename32` pass. Also missing on both media: `Program Files (x86)` and its
-  variables (`ProgramFiles(x86)`, `ProgramW6432`). The 32-bit set is about 121 MB; the install CD is
-  about 590 MB, so both together pass the 700 MB of a CD, which has to be decided, not drift in.
-  **Owner:** CRT. **Plan:** this entry. **Next:** `Program Files (x86)` and the environment, compared
-  with Windows 11; then the 32-bit files in `reactos.cab` with setup's folder list and free-space
-  check, without the test programs. **Done when:** `install-smoke` runs a 32-bit program on the
-  installed system without files copied in, and every file in `SysWOW64` is a 32-bit image.
+- **An installed amd64 system runs 32-bit programs (DONE 2026-12-28, CRT).** `reactos.cab` carries the
+  live CD's 710 x86 images and the other files of `SysWOW64` and the x86 `winsxs`; the probe guests of the live CD
+  stay out. `install-smoke` starts the 32-bit Command Prompt on the installed desktop, checks its
+  program-folder variables, and that every image in `SysWOW64` is x86. The cabinet's files are
+  stripped of debug data, so the install CD shrank from 604 to 579 MB and an installation from 871
+  to 650 MB. The build fails when an install CD exceeds 700 MB (737,280,000 bytes).
+- **Network boot of FreeLdr on a BIOS is untested (OPEN, noted 2026-12-28 by CRT).** The BIOS loader
+  has the code (`freeldr-rust`'s `pxe.rs`); on UEFI it is an inert stub. No test starts it, and the
+  size check of `freeldr.sys` covers only loading from a disk or a CD. **Owner:** none. **Plan:** this
+  entry. **Next:** start the loader over PXE in QEMU (its built-in TFTP server) and see whether the
+  menu comes. **Done when:** a lane does that, or the code is removed.
 - **A 32-bit program that opens a registry key missing from `Wow6432Node` gets the 64-bit key
   (OPEN, kept on purpose for now).** Windows reports the key as missing. The fallback
   (`config-rust/src/cmwow64.rs`) is there because `Wow6432Node` starts empty. Wrong answers are
@@ -2836,10 +3043,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 - **Cancel routines of ten drivers: each request is cancelled or completed exactly once
   (OPEN, found 2026-12-26 by analyst, by reading).** The cancel routines and their start and
   completion paths in storport, serial, afd, ks, portcls, ndisuio, mountmgr, beep, wmi and
-  usbhub3 were read. The owners have the list of what to fix.
-  **Owner:** research, one branch `cancel-routines`, for ks, portcls, mountmgr and afd;
-  smp-bringup, with the eject branch, for usbhub3 and beep; serial, ndisuio and wmi
-  unassigned (wmi's may go to research with the wmi fix). After batch 536. **Plan:** this
+  usbhub3 were read. The owners have the list of what to fix. Done: wmi, ks and portcls (kernel
+  test KsCancelQueue, and waveprobe stops streams with buffers waiting) and mountmgr.
+  **Owner:** research for afd, on its own branch; smp-bringup, with the eject branch, for
+  usbhub3 and beep; serial and ndisuio unassigned. **Plan:** this
   entry. **Next:** each owner re-reads their part of the list before fixing. **Done when:**
   each fix lands with a test that fails without it where QEMU can open the device (AFD, beep,
   sound): many requests cancelled at random moments on 2 processors, counting completions,
@@ -2885,10 +3092,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   with 0x80. The step still exits 0 and renders its page, so only the `[KI-EXC] chrome.exe` lines show it:
   4 and 2 as Administrator (`20261225-144518-Ya1XWe`, `20261225-155955-W9X4Mb`), 7 without a logon (`20261225-154604-tppcAf`),
   and 3 in conformance's `20261226-075542-krKzoB`. The bytes at the
-  address are the right code. **Guess, not checked:** the sandbox patches system call stubs on the same page,
-  which is then left without execute permission. **Owner:** graviton-spike (12d). **Plan:**
-  [`chrome-sandbox-quest.md`](../engineering/active-lanes/chrome-sandbox-quest.md). **Next:** log every
-  protection change of that page in a child that dies. **Done when:** a sandboxed run has no such line.
+  address are the right code. **Cause:** the page protection
+  after a stub is patched, fixed 2026-12-27 (6e69026ce32). One run with the fix, as Administrator, has no such line and
+  exit 0 in the sandboxed step (`20261227-092835-sh4FkJ`). **Owner:** rpi-bringup. **Plan:**
+  [`chrome-sandbox-quest.md`](../engineering/active-lanes/chrome-sandbox-quest.md). **Next:** five runs, one with a page over the network.
+  **Done when:** a sandboxed run has no such line.
 - **amd64 `--payload chrome`: one crash on `https://example.com/` (OPEN, seen once, filed 2026-12-25 by
   rpi-bringup).** Exit 0xC0000005 after 3.4 s, no sandbox, as Administrator (`20261225-144518-Ya1XWe`). The same
   step then passed once without a logon (`20261225-154604-tppcAf`) and once as Administrator
@@ -3178,6 +3386,37 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   page tables" (commit accounting). Artifact: `/tmp/vibeos-cli/20261122-112536-sYri3V-smoke-amd64`.
   modrun keeps 1.5G.
   **Owner:** none. **Plan:** this entry. **Next:** repeat the 512M recipe and find which allocation waits instead of failing. **Done when:** the process gets a failed allocation and ends, not a 50-minute timeout.
+- **The system stops when there is no memory to record a mapping (open, all architectures; from reading,
+  2026-12-28).** `MmInsertRmap` (`mm/rmap.rs`, as the C) allocates its entry after the page is already mapped
+  (`mm/section.rs`; also in `mm/rmap.rs` when a page-out is undone), and ends in MEMORY_MANAGEMENT when the nonpaged pool has none left.
+  Going on isn't an option: a page with an unrecorded mapping can be freed while it is still mapped. No known run has
+  reached it. **Owner:** none. **Plan:** this entry. **Next:** allocate the entry before the page is mapped and
+  hand it to `MmInsertRmap`, so that only the request fails, with STATUS_NO_MEMORY. **Done when:** a boot that
+  refuses every Nth of these allocations goes on, and only the programs concerned see an error.
+- **A program ends with 0xC0000006 when no page is free for its own memory at that moment (open,
+  found 2026-12-27, amd64).** `MmArmAccessFault` waits for one pass of the balancer, tries again if
+  enough pages are free then, and otherwise fails the fault; only a process the system depends on
+  waits up to 30 s (`mm/fault_reserve.rs`). Pages of mapped files are different: `MmAccessFaultInner`
+  tries those again until there is a page. Windows waits in both cases. It is on purpose here: with no
+  paging file, waiting everywhere once stood the whole machine still (the comment in the code names
+  the run). In 24 boots of payload `reclaimtlb` with 1 GB and two processors, 22 had at least
+  one program that ended this way, up to 4 in one: 23 programs in 12 boots of batch 535 (for example
+  `20261227-091157-9zEmeL`), 25 in 12 boots with the page protection work of the same day (for example
+  `20261227-085437-iGv6Kh`). Early versions of the test lost their own process that way, too
+  (`20261227-020240-YF8i37`).
+  A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
+- **Payload `reclaimtlb` sometimes gives no result before the time limit (open, found 2026-12-27,
+  amd64, 1 GB, two processors).** The program starts, uses up the memory, and nothing comes from it for
+  the 12 minutes the test waits; the system goes on running. 1 of 12 boots of batch 535
+  (`20261227-083232-KLBlwx`, processors idle) and 2 of 12 with the page protection work of the same day
+  (`20261227-080809-YeBHz5`, `20261227-092128-On19hu`, processors busy). A passing boot needs 4 to 9
+  minutes in all. **Cause (memory images of all three):** both processes of the test wait for a page of a
+  mapped file (`MmAccessFault`, `MmRebalanceMemoryConsumersAndWait`), which is tried again without a
+  limit. The test holds about 905 MB in private pages, no page is on standby, and with no paging file in
+  use nothing can be written out; only the test could release memory, and it can't run on. That the
+  missing page is one of its program's code is inferred, not read from the image. **Owner:** research.
+  **Plan:** the entry above:
+  it needs private memory to be written out. **Next:** repeat these boots once that is in. **Done when:** 24 boots in a row give a result.
 - **arm64 kmtest: `MiIncrementPageTableReferences` counts a page table past 512 (open, found
   2026-11-01, one occurrence, recovered on retry).** A kernel Rust panic in the kmtest sweep:
   `assertion failed: new_val <= ntkrnl_sys::mm::PTE_PER_PAGE as u32` at
@@ -3236,10 +3475,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
 - **A pin of more than 256 KB is cut short (OPEN, found by kmtest CcPinRead 2026-12-22).** `CcPinRead`
   returns success for a range longer than one cache view, but pins and marks dirty only the first
-  256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:662). Nobody has
+  256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:872). Nobody has
   checked whether a file system here asks for that much. **Owner:** none. **Plan:** this entry.
   **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
-  **Done when:** CcPinRead_drv.c:662 passes.
+  **Done when:** CcPinRead_drv.c:872 passes.
 
 - **An installed amd64 system runs without its paging file (OPEN, seen in a VM, 2026-12-25).** The
   registry asks for `C:\pagefile.sys 0 0` (sized by the system), and C: had 3.5 GB free. After a boot
@@ -3251,7 +3490,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** `pagefile.sys` exists after the first boot of an installed system, and a refusal to
   create it names its status in the log.
 - **A flush or a write-through doesn't reach every disk (OPEN, from reading the drivers, 2026-12-24).**
-  uniata, NVMe and virtio disks flush; for uniata that was counted at QEMU's disk. Still open:
+  uniata and NVMe disks flush; for uniata that was counted at QEMU's disk. Still open:
+  - VirtIO disks get no flush. vioblk can send one, but reports `CachesData = FALSE` (`miniport.rs`), and
+    scsiport then completes SRB_FUNCTION_FLUSH and SHUTDOWN itself. Counted on arm64, 2026-12-26: 1,790
+    flushes in the guest, 1 at QEMU's disk. A power-cut test on such a disk proves nothing.
   - Write-through: classpnp sets the ForceUnitAccess bit, and uniata, NVMe and virtio-blk ignore it.
     A file opened with FILE_FLAG_WRITE_THROUGH may sit in the disk's cache after the write returns.
     Idea: the driver sends a flush after such a write, once its cost has been measured.
@@ -3269,6 +3511,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   each such write.
   **Done when:** a write-through write and a flush are each followed by a flush at QEMU's disk on
   IDE, AHCI, NVMe, virtio and USB.
+- **A page-in isn't retried when the file system runs out of memory (OPEN, from reading the code, 2026-12-26;
+  never seen in a run).** `MmNotPresentFaultSectionView` (`mm/section.rs`) passes STATUS_NO_MEMORY on, and the
+  fault is retried once memory is free. The run lists of FsRtl raise STATUS_INSUFFICIENT_RESOURCES instead,
+  which becomes STATUS_IN_PAGE_ERROR: the program gets an exception although the file is fine.
+  **Owner:** fex. **Plan:** this entry. **Next:** refuse the run lists' memory during page-ins and see which status
+  arrives; then decide whether that one is retried as well, with a limit.
+  **Done when:** a page-in that lacked memory once succeeds later in that test.
 - **A BIOS installation leaves the backup boot sector marked dirty (OPEN, found 2026-12-24 with
   `fsck.fat`).** `InstallFat32BootCode` (`setuplib-rust` `fsutil.rs`) copies the BIOS parameter block
   of the mounted volume, dirty mark included, to the main and the backup sector; fastfat later clears
@@ -3306,12 +3555,31 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (`20261223-132310-WV3sRd`). The last few resets were QEMU's: its port forward has a backlog of one.
   `payloads/backlog` compares full backlogs with Windows 11. **Owner:** smp-bringup. **Plan:** this
   entry. **Next:** a scheduled or gate run of `backlog`. **Done when:** one covers it.
-- **`getsockopt(SO_ERROR)` is 0 after a non-blocking connect fails (OPEN, found 2026-12-23,
-  smp-bringup).** `select()` puts the socket in `exceptfds`, as Windows does, but msafd's WSPSelect
-  doesn't record why, and AFD's poll reply holds event bits, not the status (`UpdatePollWithFCB`).
-  Windows 11 answers WSAECONNREFUSED (`tools/payloads/backlog/backlog.win11.txt`). The status is in
-  AFD's `PollStatus[FD_CONNECT_BIT]`. **Owner:** smp-bringup. **Plan:** this entry. **Next:** have msafd
-  fetch it on AFD_EVENT_CONNECT_FAIL. **Done when:** `payloads/backlog` prints `refused`, not `other`.
+- **A poll on a socket that is closed meanwhile ends as cancelled (OPEN, found 2026-12-27 with
+  payload `tokioecho`, owner rustconv-speedrun).** Windows 11 ends `IOCTL_AFD_SELECT` with
+  STATUS_SUCCESS and event 0x20 (local close) for that handle; ours ends with STATUS_CANCELLED
+  and no event. mio 1.2.6 takes either: it drops the socket on 0x20 and ignores a cancelled
+  poll. To change it, msafd's `SockAsyncSelectCompletionRoutine` first has to leave a closed
+  socket alone when it sees the event: it stops today because the status is an error.
+- **Closing a process's last handle to a file doesn't cancel its I/O if another process still has the file
+  (OPEN, found 2026-12-28 with ntdll_winetest `pipe`, owner rustconv-speedrun).** On Windows a pending read
+  that reports to a completion port, with a context and without an event, then ends as STATUS_CANCELLED and
+  sends its packet (pipe.c:3137, "other_process 1, i 5"). The test ran for the first time once class 41
+  (FileIoCompletionNotificationInformation) was there. `IopCloseFile` only unlocks at that point.
+  **Next:** cancel such requests there. **Done when:** the four rows of pipe.c:3137 pass.
+- **A program that waits for a named pipe is sometimes woken late (OPEN flake, found 2026-12-28, owner
+  rustconv-speedrun).** kernel32_winetest `pipe` allows a waiter in WaitNamedPipe 100 ms after a new pipe
+  server appears; it fails in 8 of 40 runs on master 3c9af7dbbdb (`20261228-082719-S1YS9e`,
+  `20261228-083745-lqbjYi`; pipe.c:3912), on a busy host under TCG. The wait itself succeeds. Not known: whether
+  it is only the slow host, or a missed wake-up that the test's next step makes good. **Next:** measure the time
+  from the new server to the waiter's return. **Done when:** 40 runs pass, or the delay is shown to be the host's.
+- **arm64: a 50 ms sleep measured as under 45 ms or over 5 s (OPEN flake, found 2026-12-28, owner
+  rustconv-speedrun).** ruststd's `time` failed in the first boot of `20261227-192906-umwkjx` and
+  `20261228-110752-a50z74` (`boot0/serial.log`), both times while the desktop painted for the first time. The
+  payload boot of a50z74 and both boots of `20261227-195009-Ij5gTo` passed. The smoke verdict covers only the
+  payload boot, so it stays green. Which of the two it was isn't known: the check now prints the time by two
+  clocks. **Next:** repeat on arm64 until it fails again; too short goes to smp-bringup (clock, timers), too long
+  is a stall. **Done when:** the cause is fixed, or shown to be the host's.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen six times from 2026-11-01 to 2026-12-24, none since `28df22a367b`).**
   hostapps `20261101-123017-7ue7skcb`:
@@ -3428,23 +3696,49 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   is the banked ZwAllocateVirtualMemory failure at line 613 on amd64 and arm64.
   **Owner:** none. **Plan:** this entry. **Next:** charge page-table pages in `ARM3/commit.rs` when a range is reserved. **Done when:** ZwAllocateVirtualMemory line 613 passes on amd64 and arm64.
 
-- **TCP downloads get one packet per round trip. OPEN** (2026-12-25). Every netstack driver sets
-  `max_burst_size = Some(1)` (`device.rs`, `e1000.rs`, `gem.rs`, `genet.rs`, `ndisphy.rs`), and smoltcp
-  then announces a window of one segment (`iface/packet.rs`), so the other side sends one packet of
-  about 1,460 bytes per round trip. httpsget's 2.4 MB takes about 26 s on arm64 under TCG (about
-  92 KB/s; `20261225-165140-jVFSaF` and the runs before it); a server 50 ms away would give about
-  29 KB/s whatever the CPU. Each connection's receive buffer is 8,192 bytes (`tditrans.rs`, about five
-  full packets) and virtio has 16 receive buffers, so a larger window has to be sized per driver:
-  four connections of five packets each could already overrun virtio.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** measure before and after with the same
-  server and a set delay of 50 ms between the guest and QEMU's network (QEMU's user network answers
-  the guest's TCP itself, so a slow server on the host would not show it; say which kind of delay and
-  in which direction), on amd64 under WHPX and arm64 under TCG; check the receive buffers of all five
-  drivers; try a larger window on virtio and e1000. **Done when:** each driver announces a window
-  sized by its receive buffers; several connections at once lose no packets on amd64 and arm64;
-  downloads are measurably faster with a delay of 50 ms between the guest and QEMU's network; and
-  httpsget's 2.4 MB takes at most 9 s over http and https on arm64 under TCG (about 270 KB/s, three
-  times today), in 5 boots, every byte checked, no failed round.
+- **A program that exits right after sending can lose its last 8 KB. OPEN** (2026-12-27, read in the code).
+  AFD holds up to 8 KB that netstack has not taken yet, and `AfdCloseSocket` cancels that send. closesocket
+  waits for it, so only a program that ends without closing is affected, and only while the peer reads slowly.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** a sendorder case whose reader is slow; measure
+  Windows 11. **Done when:** it gets every byte Windows 11 delivers.
+
+- **From about the seventh download at once, a connection gets a 4 KB window. OPEN** (2026-12-27). The first
+  ones take a third of what is left each. With a 50 ms round trip twelve downloads took 85 s on e1000 while
+  most of its 256 buffers were free, though one of the first was done in 9 s (`20261227-055726-vQa2H4`);
+  without delay they take 10.5 s. The old driver needed longer than that for one.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** a minimum that depends on the ring. **Done when:**
+  twelve at once with 50 ms take half as long on e1000, and no segment is sent twice.
+
+- **virtio-net holds 64 received frames; QEMU's queue takes 256. OPEN** (2026-12-27). So a connection's
+  window on virtio is at most 23 KB, against 64 KB on e1000, and a download with a 50 ms round trip takes
+  14 s instead of 3. With 256 the kernel stack overflowed in netstack's self-test (BUGCHECK 0x50,
+  `20261227-013416-dTqfqN`): virtio-drivers 0.13 keeps the queue's shadow descriptors in an array by value and
+  builds it on the stack.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** put the array on the heap in the crate (and offer
+  that upstream). **Done when:** virtio has 256 receive buffers and the net suite passes on amd64 and arm64.
+
+- **Connections that programs in vibeos accept have 2 KB buffers. OPEN** (2026-12-27, read in the code, not
+  measured). `SHADOW_BUF` in netstack's `tditrans.rs`: a server running in vibeos sends and receives at most
+  2 KB per round trip. The buffers exist for every place in the backlog, so they can't simply be larger.
+  The remote desktop server (10g) needs about 64 KB: at 50 ms it gets 40 KB/s now, and dragging a window takes 550 to 930 KB/s
+  ([`rdp-server-design.md`](../engineering/rdp-server-design.md), "Traffic").
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** measure a download from httpd in the guest with
+  50 ms. **Done when:** an accepted connection gets buffers like one that connects.
+
+- **The first https download after a boot pauses 4 to 9 s. OPEN** (2026-12-27). On the wire the TLS handshake
+  is finished and the guest sends nothing for that long before its request (httpsget, amd64 and arm64, every
+  boot, e.g. `20261226-224444-wVrOlJ`); later rounds don't pause.
+  **Owner:** none. **Plan:** this entry. **Next:** see where the thread is in that time (wininet's
+  certificate check in crypt32 is the first suspect, not shown). **Done when:** the cause is known and the first
+  https request goes out within a second.
+
+- **httpsget: the first download gets no answer (FLAKE, count 1, seen 2026-12-26).** arm64 under TCG, 2 CPUs,
+  run 20261226-185536-WhThQF, kernel a9f092a3138: `http round 1: no answer, err=12030 after 60390ms`. The guest's
+  log shows the connection to 10.0.2.2:18080 established, but the server on the host never logged that request.
+  The nine downloads after it were complete, and so were all ten in each of the five other boots of the same
+  comparison. Whether the request left the guest isn't known.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** on the next hit, capture the network traffic of the first
+  connection (QEMU's `filter-dump`). **Done when:** it is known who loses the request, and it is fixed.
 
 - **Windows-host QEMU launch fails all three attempts: conformance `L:no-guest-serial`, smoke
   `LAUNCH_FAIL` (FLAKE, host side, partly fixed 2026-10-11).** About 4% of conformance rounds
@@ -3457,11 +3751,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   launches in the same minute succeed. Field manual: "`L:no-guest-serial`: the guest never ran".
   **Owner:** none. **Plan:** this entry. **Next:** log the WSL interop state when all three attempts of a round fail. **Done when:** the launch failure is explained, and such rounds stop.
 
-- **kmtest ExTimer.c:136, "Incorrect count of TimerApcRoutine calls: 0, should be 1" (FLAKE, count 1, seen
+- **kmtest ExTimer.c:136, "Incorrect count of TimerApcRoutine calls: 0, should be 1" (FLAKE, first seen
   2026-12-24).** arm64 conformance in gate 523, run 20261224-091622-a2oT6l; the repeat passed. Likely
   reason, not proven: the timer is signalled first, and its DPC queues the APC only after that, so with
   several processors the waiting thread can count 0 calls and cancel the timer in between.
-  **Owner:** smp-bringup, if it comes back. **Plan:** this entry. **Next:** find out whether Windows 11 has
+  Rate on arm64 under TCG with 2 CPUs and a busy host (2026-12-26, 20 runs per boot): 1 of 80 with the
+  kernel at 94784e3a8fc (runs rkmZP9, rh3x33, G6OVAv, 2Ux6bF), 0 of 80 with the DPC changes on top, taken
+  before they were committed (W7LhKT, LZAD49, Vo9HPb, 5Q7Khb), which failed once in an earlier run (NXDogy).
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** find out whether Windows 11 has
   the same order. If it does, the test must wait for the APC; if not, the kernel is wrong. **Done when:** the
   order is known and the test or the kernel follows it.
 - **`apc32.exe` rung 4 "APC to a waiting thread lost" (FLAKE, open).** The WoW64 ladder's
@@ -3544,7 +3841,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `IofCallDriver` dispatch and completion routine (no esp drift), and Rust↔C stub link
   conventions. The diagnostics are `~/vibeos-rust-staging/i386-flush-ebp-diag.patch`.
   Still owed besides: deciding whether install-smoke joins a scheduled run (its own verb,
-  ~10 min, not a gate stage). arm64 needs a non-IDE disk layout first.
+  ~10 min, not a gate stage). It should include `--target nvme`: from 18 to 31 December a system
+  installed on an NVMe disk stopped at 0x7B, and only that run shows it (the gate's installs use
+  an IDE disk, and the NVMe disk of `--decoy nvme` isn't the one that boots). arm64 needs a non-IDE disk layout first.
   **amd64-uefi took 42-50 min from 2026-10-15; FIXED 2026-12-23, 7m31s**
   (`20261223-152453-TZpoXU`; text setup 3 min, from 35). 95% of the CPU samples in setup's stalls
   were in blue.sys, filling the text screen. It programs an 80x50 text mode and then believed the
@@ -3572,12 +3871,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   virtual disk, and each file is checked there as of the last disk flush. Incomplete before the last two
   fixes: 59 of 10232 flushes (1 processor), 49 of 11927 (2 processors), 228 of 12134 (2 processors, 8
   threads for each volume). After: 0 of 9892, 0 of 9918, 0 of 10428, three runs each.
-  **Open, in Mm:** `MmFlushSegment` skips a page that is being written at that moment, and drops the error
-  when the disk rejects a write. No incomplete file in the test came from it. "Text setup leaves the
+  **Open, in Mm:** `MmFlushSegment` drops the error when the disk rejects a write. (Since batch 540 it waits
+  for a page that is being written at that moment; before, it skipped it.) No incomplete file in the test came from it. "Text setup leaves the
   installed FAT short of a cluster chain" may have had the same cause; not checked.
   **Owner:** fex. **Next:** branch `fat-flush` (Mm waits for the page and passes errors on), and this test
   in the repository. **Done when:** a rejected write makes the flush of any file fail, and the test in the
   repository demands 0.
+- **On arm64, SysWOW64 lacks most of the system's 32-bit programs (OPEN, found 2026-12-27; owner:
+  upstream-sync, until fex takes it).** The arm64 image has 16 programs there, most of them test guests; amd64's has
+  137. A 32-bit program that starts `at.exe`, `reg.exe` or `regsvr32.exe` by name gets ERROR_FILE_NOT_FOUND
+  (`cmd.exe` is there). `qemu/mkramdisk.sh` stages the DLL closure and a list of its own, while amd64's set
+  comes from `system32_twins` (`tools/vibeos-build/src/payload_closure.rs`). The 124 programs of amd64's
+  media list are 46 MB without debug data, and the arm64 image is a RAM disk, so that memory is gone at
+  run time. **Next:** decide between all of them and a chosen few, then take the list from `system32_twins`.
+  **Done when:** a 32-bit program on arm64 starts `at.exe` from SysWOW64 (then the suite apilayout32 no longer
+  needs its own copy).
 - **On arm64, each ended thread of a 32-bit program keeps about 1.1 MB (OPEN, found 2026-12-26; owner:
   fex).** Seven blocks stay per thread, 1.13 MB committed and 1.2 GB reserved, whether it returned or was
   terminated; after 100 threads free commit fell from 149,856 K to 33,596 K (payload thrloss, run
@@ -3716,6 +4024,25 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   rather than WORKS (Windows always has a loopback interface). That wants a smoltcp loopback
   device in the engine, worth doing alongside the Pi's GENET driver.
   **Owner:** none. **Plan:** this entry. **Next:** add a loopback device to netstack's engine that runs with no NIC; only this is owed. **Done when:** a loopback send and receive works with no driven NIC.
+- **A folder moved to another folder stays half moved when its own first cluster can't be read
+  (OPEN, found 2026-12-27).** `FatSetRenameInfo` writes the entry in the new parent and deletes the
+  old one before it reads the page with the folder's `..`. If that read fails, the program gets
+  `ERROR_IO_DEVICE`, but the folder is in its new place and `..` still points to the old parent
+  (`fsck.fat`: "Invalid '..' entry in the second slot"). Its files are there. fileinfo.c has the same
+  order. Seen on amd64, FAT32, with a disk that refuses reads of that one cluster.
+  **Owner:** fex. **Plan:** this entry. **Next:** read and pin the `..` page before the first entry
+  changes. **Done when:** the same test leaves the folder in the old place and `fsck.fat -n` finds
+  nothing.
+
+- **A deleted file can stay behind empty when memory runs out (OPEN, found 2026-12-27).** FASTFAT
+  frees a deleted file's clusters when its last handle closes, too late to report an error. If the
+  memory for that is refused, the entry stays with size 0 and keeps its clusters (`fsck.fat`:
+  "File size is 0 bytes, cluster chain length is > 0 bytes"). cleanup.c accepts it too. Seen on
+  amd64 with run list allocations refused on purpose, on FAT12, FAT16 and FAT32.
+  **Owner:** fex. **Plan:** this entry. **Next:** get that memory while the delete can still be
+  refused. **Done when:** the same run ends with the file gone or the delete refused, and
+  `fsck.fat -n` finds nothing.
+
 - **fastfat: the free-dirent bitmap goes stale, then every create in that directory raises
   STATUS_FILE_CORRUPT_ERROR** (OPEN, 2026-10-04). Wine's ole32 `storage32` test (olewinetest
   payload, amd64) drives about 100,000 raises in 120 s. They are caught, so the test times out
@@ -4658,6 +4985,35 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
   continues from there.
 
+- **browseui's auto-complete thread can use its object after it is gone. OPEN** (2026-12-27, conformance).
+  `browseui_apitest IAutoComplete` ended with c0000005 in five of six full sweeps, always at
+  `browseui.dll+55964`: `CAutoComplete::DoThreadWork` reads `m_hWnd` of the object after sorting its list
+  (20261227-002240-G29pMj). The sixth ran to the end with 4 failures (20261227-020558-6C7LuF). The thread
+  is started with the bare pointer and holds no reference, in the C++ as well. By reading, not proven:
+  the test releases the object meanwhile. A reference for the thread would do, but the last release must
+  not then destroy the windows from the thread. **Done when** the test runs to the end in ten boots.
+- **A region that is millions of rows high can't be slanted here. DELIBERATE, not a bug** (2026-12-27).
+  `ExtCreateRegion` and painting stop at 4 million rectangles (`MAX_TRANSFORMED_RECTS` in win32k's
+  region.rs) and fail with error 8. Windows 11 takes a single slanted rectangle of 100 million rows and
+  works on it for 5 to 11 s; 1,000 rectangles of 10,000 rows each it refuses with error 8 too
+  (20261227-000623-DZI2hM, copied to `~/vibeos-rust-staging/stub-audit/bigrgn/`). The limit bounds the
+  time a call spends in the kernel with the region locked. Raise it only for a program that needs it.
+- **A DC keeps working after ReleaseDC. OPEN, small** (2026-12-26). For `GetDC(NULL)` followed by
+  `ReleaseDC`, Windows 11 refuses `SelectObject` with a region, `OffsetClipRgn` and `ExtTextOutW` on
+  the old handle; here they succeed, because win32k keeps the DC for the next `GetDC`. A program that
+  uses a DC too long draws on the screen here and doesn't on Windows. Measured with one program on both
+  (ours: 20261226-230652-lw01pN, Windows: 20261226-203444-H45rgP). It also showed that `ExtTextOutW`
+  leaves the last error 0 on Windows when it succeeds or the DC is gone; ours leaves it alone or sets
+  0x57. No known program depends on either. **Owner:** none. **Next:** what `DceReleaseDC` would have
+  to do so that the handle is refused until `GetDC` returns it again. **Done when:** `gdiown` checks it.
+- **FrameRgn draws a frame of the wrong width when the DC scales or turns. OPEN, small** (2026-12-26).
+  Without a transform, mirrored, moved, at half size or turned by 90 degrees it matches Windows 11; in 10
+  of 20 measured cases it doesn't (20261226-212509-yI40y5; Windows: 20261226-190849-9ySxhW, copied to
+  `~/vibeos-rust-staging/stub-audit/paintrgn/`). We make the frame first and transform it. At a scale of
+  1.3 Windows' picture fits a frame made afterwards: its height is the exact 1.3, its width is rounded up
+  to whole pixels. The turned cases aren't understood. No known program or apitest row depends on it.
+  **Owner:** none. **Next:** find a rule that fits all 20 cases on the host, then `NtGdiFrameRgn`.
+  **Done when:** `gdiown` checks the frame in all 20 (`painted_regions`, the zeros in its table).
 - **137 apitest subtests that Windows 11 passes fail here (OPEN, 2026-12-26; a list to measure
   against, not one bug).** In eight full amd64 sweeps (531's code, built with `fdc7ae227ad`; the runs are
   in the closed spawn/teardown entry in `known-bugs-closed.md`), 137 subtests that Windows 11 passes in
@@ -4678,6 +5034,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     (`20261226-041016-5lHnCL`). Ours: Administrator, logged on automatically on the live CD; session 0
     from reading the code, not printed. No failure message points at that, but a row that depends on it
     without saying so would not show; a failure only the account explains isn't our bug.
+  - Fixed since the count: 32 rows, 21 of them GDI (2026-12-31). 102 of the 134 are left; the list names the fixed ones.
   - Good small first ones: `msvcrt_apitest` `static_construct` (cause in the entry below).
   **Owner:** conformance. **Plan:** this entry and the list. **Next:** make the sweep report compare a sweep
   with the list. **Done when:** the list is on master and the sweep report flags a row that gets worse.
@@ -4688,12 +5045,42 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   thread-local template from unmapped memory. About two thirds of the DLLs in an amd64 build have
   thread-local data, so most of our DLLs never leave, and mistakes in unloading (a thread or callback
   still running in the DLL) have stayed hidden; they are expected to show with the fix.
-  `msvcrt_apitest` `static_construct` fails 2 of 28 checks because of it (Windows passes all 28).
+  `msvcrt_apitest` `static_construct` fails 2 of 28 checks because of it (Windows passes all 28). Probably also `appshim_apitest`
+  `ignorefreelib`, 3 checks: `msi.dll` and `esent.dll` have thread-local data and stay, `avifil32.dll` has none and goes.
   **Owner:** conformance. **Plan:** this entry. **Next:** build and boot branch `tls-dll-unload`, whose
   `tlsprobe` checks that the DLL is gone after the last FreeLibrary, starts a thread and waits for it,
   loads the DLL again and checks for fresh values, then runs 200 load/unload rounds. **Done when:**
   `static_construct` passes, `tlsprobe` gives Windows' answers for unload and reload, the full sweep
   shows no new crash or hang against the eight sweeps of 531's code, and Chrome and the hostapps payload run through.
+
+- **A registry key's full path comes back in capitals. OPEN** (2026-12-31). `NtQueryKey` with `KeyNameInformation` gives
+  `\REGISTRY\MACHINE\SYSTEM\CONTROLSET001\SERVICES\...`; Windows keeps the spelling the key was created with. Programs see it, and so
+  does every driver in the path its `DriverEntry` gets (kmtest `IoDeviceObject`, `IoDeviceObject_drv.c:188`, which Windows 11 passes).
+  `CmpQueryNameInformation` (`config-rust/src/cmapi.rs`) copies the names from the cache, which holds them in capitals; the C does the same.
+  `CmpConstructName` in the same crate takes them from the keys.
+  **Owner:** research. **Plan:** this entry. **Next:** build the answer with `CmpConstructName`, and add a check that compares the case to
+  `ntdll_apitest` `NtQueryKey`. **Done when:** that check passes here and on Windows 11, and `IoDeviceObject_drv.c:188` passes.
+
+- **Shortcuts (`CLSID_ShellLink`) have no `IPropertyStore`. OPEN** (2026-12-31, read in the code; `com_apitest` `windows_storage` reports
+  it too). Installers use it to put a taskbar ID (AppUserModelID) on a shortcut; ours answers `E_NOINTERFACE`. ReactOS doesn't have it either.
+  **Owner:** none. **Plan:** this entry. **Next:** implement it in `shell32-rust/src/shell_link.rs` and keep the properties in the
+  `.lnk` file. **Done when:** a program sets the ID, saves the shortcut, loads it again and reads the same ID, and Windows 11 reads it from the file too.
+
+- **Windows parts that Chrome asks for and VibeOS lacks. OPEN** (2026-12-31, from the "class not registered" lines of a Chrome run,
+  `20261228-104536-e0nMBg`). Chrome goes on without them:
+  - sound devices (`MMDeviceEnumerator`): `dll/win32/mmdevapi` is in the tree but not built; part of the Vista audio stack
+    ([`modern-windows-compat-roadmap.md`](../engineering/modern-windows-compat-roadmap.md), "HD Audio");
+  - the network state (`NetworkListManager`, `netprofm.dll`): not in the tree;
+  - jump lists (`CLSID_DestinationList`): not implemented;
+  - `directmanipulation.dll` and `twinapi.dll`: not in the tree.
+
+  **Owner:** none. **Plan:** this entry. **Next:** `NetworkListManager`, which other programs can use to ask whether there is a connection.
+  **Done when:** each part is built, or a line here says why not.
+
+- **The Windows 11 column for kmtest is from 2026-10-12 and lacks 33 tests that run here** (2026-12-31), among them the cache manager's.
+  So it isn't known whether the 27 checks that `CcMapData`, `CcPinRead`, `CcCopyRead` and `CcCopyWrite` fail here fail on Windows 11 too.
+  **Owner:** conformance. **Plan:** this entry. **Next:** a new `vibeos-cli winref kmtest` run at the next opportunity.
+  **Done when:** `tools/conformance-baseline/win11-amd64/kmtest.txt` has every test of our own baseline.
 
 - **A thread killed with TerminateThread can still lose its TEB while a DLL with thread-local data
   loads. OPEN, rare** (2026-12-26, from reading). ntdll gives every thread of the process a block
@@ -4704,13 +5091,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** conformance. **Next:** implement ProcessTlsInformation, with the 32-bit TEB of a WoW64
   process, and use it in `tlsdyn.rs`. **Done when:** ntdll's walk writes to no other thread itself, and
   `tlsprobe` passes its rounds with killed threads in 64 and 32 bit.
-
-- **A stack that can't grow because memory has run out trips an ASSERT(false). OPEN, small** (2026-12-26).
-  `ARM3/pagfault.rs:166`: the commit for the next guard page fails with 0xC000012D, which any program can
-  meet at the commit limit (20261226-111159-0WJ2iY); the thread then gets STATUS_STACK_OVERFLOW, but the
-  new stack limit is published although nothing was committed. **Owner:** conformance. **Next:** drop the
-  ASSERT and keep the old limit. **Done when:** a program that grows its stack at the commit limit gets
-  the exception, no ASSERT line, and its TEB still names the old limit.
 
 - **THE APITEST WEDGE CLUSTER: the "bounded `WaitForSingleObject` that never times out"
   root cause is FALSIFIED. The timeout DOES fire. OPEN, and back to un-attributed**
@@ -4858,19 +5238,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   20261222-030924-WEKSqE, -032033-HEdgeU). So load is the likely cause: the LPC trace, or winlogon's
   applet tour. Which one is not shown, and no run was on a quiet host. **Owner:** fex. **Next:** if
   it times out again with both gone, run it alone on a quiet host.
-- **One-vCPU starvation: programs start late while csrss is busy (2026-12-21, CLOSED: works as
-  designed, no scheduler bug).** Opening a console runs in csrss at priority 13-14. With
-  `constorm` keeping that busy at `--smp 1`, priority-8 threads in every process wait together
-  (all Ready since the same tick, up to 185 ticks in the samples), among them the one launching
-  the workers. What saves them is KiScanReadyQueues: one scan a second, threads Ready for 300
-  ticks or more, at most 10 boosts a scan, 1-2 ticks of CPU each.
-  Measured with `boosttest` (a priority-13 spinner against N threads, two boots, uqyEOI and
-  0Sq7hY): longest wait 6.0/5.1 s for N=4, 9.2/9.1 s for 60, 18.2/18.3 s for 150, and every
-  thread ran. The code matches balmgr.c. At that rate a launch needing a few tenths of a second
-  of CPU takes over a minute, which fits the worst one seen (100 s, CpFSfs); that launch itself
-  was not sampled. constorm used to start its clock before launching and so called late workers
-  starved; it no longer does (0 of 12 at one and at two vCPUs).
-  Evidence: `~/vibeos-rust-staging/research/starvation-20261222/`.
 - **Idea, unmeasured: cdfs asks for a media check on each uncached read.** CdVerifyVcb sends
   IOCTL_CDROM_CHECK_VERIFY, and cdrom.sys answers from a work item on a priority-12 kernel worker,
   so a program paging in from the live CD costs 500-770 worker switches a second. It is what the

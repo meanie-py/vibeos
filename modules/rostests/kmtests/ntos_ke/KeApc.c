@@ -38,6 +38,144 @@ VOID
     ok_irql(Irql);                                                                      \
 } while (0)
 
+/* One normal kernel APC delivers while it is itself in progress */
+typedef struct _APC_ORDER_CONTEXT
+{
+    VOID (NTAPI *pKiDeliverApc)(KPROCESSOR_MODE, PKEXCEPTION_FRAME, PKTRAP_FRAME);
+    KAPC FirstApc;
+    KAPC SecondApc;
+    KAPC UserApc;
+    LONG FirstCalls;
+    LONG SecondCalls;
+    LONG UserCalls;
+} APC_ORDER_CONTEXT, *PAPC_ORDER_CONTEXT;
+
+static
+VOID
+NTAPI
+ApcKernelRoutine(
+    _In_ PKAPC Apc,
+    _Inout_ PKNORMAL_ROUTINE *NormalRoutine,
+    _Inout_ PVOID *NormalContext,
+    _Inout_ PVOID *SystemArgument1,
+    _Inout_ PVOID *SystemArgument2)
+{
+    ok_irql(APC_LEVEL);
+}
+
+static
+VOID
+NTAPI
+UserApcKernelRoutine(
+    _In_ PKAPC Apc,
+    _Inout_ PKNORMAL_ROUTINE *NormalRoutine,
+    _Inout_ PVOID *NormalContext,
+    _Inout_ PVOID *SystemArgument1,
+    _Inout_ PVOID *SystemArgument2)
+{
+    PAPC_ORDER_CONTEXT Context = CONTAINING_RECORD(Apc, APC_ORDER_CONTEXT, UserApc);
+
+    Context->UserCalls++;
+    /* Nothing is to run in user mode */
+    *NormalRoutine = NULL;
+}
+
+static
+VOID
+NTAPI
+SecondNormalRoutine(
+    _In_opt_ PVOID NormalContext,
+    _In_opt_ PVOID SystemArgument1,
+    _In_opt_ PVOID SystemArgument2)
+{
+    PAPC_ORDER_CONTEXT Context = NormalContext;
+
+    ok_eq_long(Context->FirstCalls, 1L);
+    ok_eq_long(Context->UserCalls, 0L);
+    Context->SecondCalls++;
+}
+
+static
+VOID
+NTAPI
+FirstNormalRoutine(
+    _In_opt_ PVOID NormalContext,
+    _In_opt_ PVOID SystemArgument1,
+    _In_opt_ PVOID SystemArgument2)
+{
+    PAPC_ORDER_CONTEXT Context = NormalContext;
+    PKTHREAD Thread = KeGetCurrentThread();
+    LARGE_INTEGER Timeout;
+    NTSTATUS Status;
+    KIRQL Irql;
+
+    ok_irql(PASSIVE_LEVEL);
+    ok_eq_bool(Thread->ApcState.KernelApcInProgress, TRUE);
+
+    ok_bool_true(KeInsertQueueApc(&Context->SecondApc, NULL, NULL, 0), "KeInsertQueueApc returned");
+    ok_bool_true(KeInsertQueueApc(&Context->UserApc, NULL, NULL, 0), "KeInsertQueueApc returned");
+
+    /* An alertable wait makes the user APC pending */
+    Timeout.QuadPart = -10;
+    Status = KeDelayExecutionThread(UserMode, TRUE, &Timeout);
+    ok_eq_hex(Status, STATUS_USER_APC);
+    ok_eq_bool(Thread->ApcState.UserApcPending, TRUE);
+
+    /* The second kernel APC has to wait for this one, and the user APC for both */
+    KeRaiseIrql(APC_LEVEL, &Irql);
+    Context->pKiDeliverApc(UserMode, NULL, NULL);
+    ok_irql(APC_LEVEL);
+    KeLowerIrql(Irql);
+    ok_eq_long(Context->SecondCalls, 0L);
+    ok_eq_long(Context->UserCalls, 0L);
+    ok_eq_bool(Thread->ApcState.UserApcPending, TRUE);
+
+    Context->FirstCalls++;
+}
+
+static
+VOID
+TestApcOrder(VOID)
+{
+    PKTHREAD Thread = KeGetCurrentThread();
+    PAPC_ORDER_CONTEXT Context;
+    PVOID Routine;
+    KIRQL Irql;
+
+    /* amd64 doesn't export it, as Windows doesn't; the code is the same on both */
+    Routine = KmtGetSystemRoutineAddress(L"KiDeliverApc");
+    if (skip(Routine != NULL, "KiDeliverApc unavailable\n"))
+        return;
+
+    Context = ExAllocatePoolWithTag(NonPagedPool, sizeof(*Context), 'cpAK');
+    if (skip(Context != NULL, "Out of memory\n"))
+        return;
+    RtlZeroMemory(Context, sizeof(*Context));
+    Context->pKiDeliverApc = Routine;
+
+    KeInitializeApc(&Context->FirstApc, Thread, OriginalApcEnvironment, ApcKernelRoutine, NULL, FirstNormalRoutine, KernelMode, Context);
+    KeInitializeApc(&Context->SecondApc, Thread, OriginalApcEnvironment, ApcKernelRoutine, NULL, SecondNormalRoutine, KernelMode, Context);
+    /* Its normal routine is never called */
+    KeInitializeApc(&Context->UserApc, Thread, OriginalApcEnvironment, UserApcKernelRoutine, NULL, SecondNormalRoutine, UserMode, NULL);
+
+    /* Both kernel APCs are done when the call returns */
+    ok_bool_true(KeInsertQueueApc(&Context->FirstApc, NULL, NULL, 0), "KeInsertQueueApc returned");
+    ok_eq_long(Context->FirstCalls, 1L);
+    ok_eq_long(Context->SecondCalls, 1L);
+    ok_eq_long(Context->UserCalls, 0L);
+
+    /* Now it is the user APC's turn */
+    KeRaiseIrql(APC_LEVEL, &Irql);
+    Context->pKiDeliverApc(UserMode, NULL, NULL);
+    KeLowerIrql(Irql);
+    ok_eq_long(Context->UserCalls, 1L);
+    ok_eq_bool(Thread->ApcState.UserApcPending, FALSE);
+
+    if (!skip(!Context->FirstApc.Inserted && !Context->SecondApc.Inserted && !Context->UserApc.Inserted,
+              "An APC is still queued, its memory stays\n"))
+        ExFreePoolWithTag(Context, 'cpAK');
+}
+
 START_TEST(KeApc)
 {
     KIRQL Irql;
@@ -235,4 +373,6 @@ START_TEST(KeApc)
     CheckApcs(0, 0, TRUE, HIGH_LEVEL);
     KeLowerIrql(Irql);
     CheckApcs(0, 0, FALSE, PASSIVE_LEVEL);
+
+    TestApcOrder();
 }

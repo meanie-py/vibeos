@@ -562,10 +562,6 @@ unsafe fn mi_delete_pte_without_flush(
             if (PAGE_ALIGN(VirtualAddress as usize) as PVOID != USER_SHARED_DATA as PVOID) ||
                 (MmHighestUserAddress as ULONG_PTR <= USER_SHARED_DATA)
             {
-                // Sibling of the 0x401 back-pointer check below (already loud as
-                // [PFNMISMATCH]): a user PTE whose prototype-PTE argument disagrees
-                // with the PFN's recorded PteAddress. Same reuse signature, same
-                // arm64 suppression, so arm it the same way.
                 mm_guard_trip!(
                     "virtual.MiDeletePte proto-pte-mismatch(0x400)", 8,
                     "PointerPte" => PointerPte as ULONG_PTR,
@@ -573,70 +569,29 @@ unsafe fn mi_delete_pte_without_flush(
                     "Pfn->PteAddress" => (*Pfn1).pte_address() as ULONG_PTR,
                     "VirtualAddress" => VirtualAddress as ULONG_PTR,
                 );
-                #[cfg(not(target_arch = "aarch64"))]
-                {
-                    KeBugCheckEx(
-                        ntkrnl_sys::bugcodes::MEMORY_MANAGEMENT,
-                        0x400,
-                        PointerPte as ULONG_PTR,
-                        ProtoPteArg as ULONG_PTR,
-                        (*Pfn1).pte_address() as ULONG_PTR,
-                    );
-                }
+                KeBugCheckEx(
+                    ntkrnl_sys::bugcodes::MEMORY_MANAGEMENT,
+                    0x400,
+                    PointerPte as ULONG_PTR,
+                    ProtoPteArg as ULONG_PTR,
+                    (*Pfn1).pte_address() as ULONG_PTR,
+                );
             }
         }
 
         MI_ERASE_PTE(PointerPte);
     } else {
-        // The PFN back-pointer must name the PTE we are tearing down. x86 bugchecks
-        // here (MEMORY_MANAGEMENT/0x401); arm64 has silently REPAIRED the mismatch
-        // since the Milestone-11 session-space bring-up, with a comment conceding
-        // "pages are reused across session/process boundaries and the PFN database
-        // doesn't track the new PTE correctly" — which is a verbatim description of
-        // the §9.97 physical-page-reuse corruption (task #19). So arm64 has been
-        // suppressing the one detector that fires AT the reuse.
-        //
-        // Keep the repair (removing it would turn a boot into a bugcheck), but make
-        // it LOUD. A `[PFNMISMATCH]` line names the PTE and the stale back-pointer at
-        // the moment of divergence — the forensics the free-side and alloc-side
-        // tripwires in §9.97 both failed to produce. Silence is also a result: it
-        // eliminates MiDeletePte as the reuse path for a few lines of probe.
-        #[cfg(target_arch = "aarch64")]
-        {
-            if ((*Pfn1).pte_address() as ULONG_PTR & !0x1) != PointerPte as ULONG_PTR {
-                extern "C" {
-                    fn ARM64_UART_TRACE_HEX(prefix: *const u8, val: ULONG_PTR);
-                }
-                ARM64_UART_TRACE_HEX(
-                    b"[PFNMISMATCH] MiDeletePte PointerPte=\0".as_ptr(),
-                    PointerPte as ULONG_PTR,
-                );
-                ARM64_UART_TRACE_HEX(
-                    b"[PFNMISMATCH]   Pfn->PteAddress=\0".as_ptr(),
-                    (*Pfn1).pte_address() as ULONG_PTR,
-                );
-                ARM64_UART_TRACE_HEX(
-                    b"[PFNMISMATCH]   PTE.Long=\0".as_ptr(),
-                    (*PointerPte).Long as ULONG_PTR,
-                );
-                ARM64_UART_TRACE_HEX(
-                    b"[PFNMISMATCH]   PageFrameIndex=\0".as_ptr(),
-                    PageFrameIndex as ULONG_PTR,
-                );
-            }
-            (*Pfn1).set_pte_address(PointerPte);
-        }
-        #[cfg(not(target_arch = "aarch64"))]
-        {
-            if ((*Pfn1).pte_address() as ULONG_PTR & !0x1) != PointerPte as ULONG_PTR {
-                KeBugCheckEx(
-                    ntkrnl_sys::bugcodes::MEMORY_MANAGEMENT,
-                    0x401,
-                    PointerPte as ULONG_PTR,
-                    (*PointerPte).Long,
-                    (*Pfn1).pte_address() as ULONG_PTR,
-                );
-            }
+        // The PFN's back-pointer must name the PTE we are tearing down; otherwise the page has another
+        // owner, and what follows would count down that owner's page table. arm64 used to log this and
+        // rewrite the back-pointer, as the C does.
+        if ((*Pfn1).pte_address() as ULONG_PTR & !0x1) != PointerPte as ULONG_PTR {
+            KeBugCheckEx(
+                ntkrnl_sys::bugcodes::MEMORY_MANAGEMENT,
+                0x401,
+                PointerPte as ULONG_PTR,
+                (*PointerPte).Long,
+                (*Pfn1).pte_address() as ULONG_PTR,
+            );
         }
 
         MI_ERASE_PTE(PointerPte);
@@ -753,7 +708,12 @@ pub unsafe extern "system" fn MiDeleteVirtualAddresses(
                     if !TempPte.valid() && TempPte.prototype() {
                         MI_ERASE_PTE(PointerPte);
                     } else {
-                        FlushOwed |= mi_delete_pte_without_flush(PointerPte, Va as PVOID, CurrentProcess, ProtoPtr);
+                        FlushOwed |= mi_delete_pte_without_flush(
+                            PointerPte,
+                            Va as PVOID,
+                            CurrentProcess,
+                            ProtoPtr,
+                        );
                     }
                 } else {
                     MI_ERASE_PTE(PointerPte);
@@ -1211,14 +1171,21 @@ pub unsafe extern "system" fn MiQueryAddressState(
                (!TempPte.prototype() || (TempPte.soft_page_file_high() == MI_PTE_LOOKUP_NEEDED))
             {
             } else {
-                State = MEM_COMMIT;
-                Protect = MiGetPageProtection(PointerPte);
-
-                if !TempPte.valid() &&
-                   TempPte.prototype() &&
-                   ((*Vad).u.VadFlags.PrivateMemory() == 0) &&
-                   !(*Vad).ControlArea.is_null()
-                {
+                // A refused access to a page of a section that isn't committed leaves a PTE that
+                // still has to look the page up.
+                let uncommitted = !TempPte.valid()
+                    && TempPte.prototype()
+                    && TempPte.soft_page_file_high() == MI_PTE_LOOKUP_NEEDED
+                    && (*Vad).u.VadFlags.PrivateMemory() == 0
+                    && !(*Vad).ControlArea.is_null()
+                    && {
+                        let section_pte =
+                            MI_GET_PROTOTYPE_PTE_FOR_VPN(Vad, (Va as ULONG_PTR) >> PAGE_SHIFT);
+                        !section_pte.is_null() && (*section_pte).Long == 0
+                    };
+                if !uncommitted {
+                    State = MEM_COMMIT;
+                    Protect = MiGetPageProtection(PointerPte);
                 }
             }
         }
@@ -1428,8 +1395,8 @@ pub unsafe extern "system" fn MiQueryMemoryBasicInformation(
         Address = PAGE_ALIGN(BaseAddress as usize) as PVOID;
         MemoryInfo.BaseAddress = Address;
         MemoryInfo.AllocationBase = ((*Vad).StartingVpn << PAGE_SHIFT) as PVOID;
+        // The type stays as set above. The C sets it to private here, for a view of a section too.
         MemoryInfo.AllocationProtect = MmProtectToValue[(*Vad).u.VadFlags.Protection() as usize];
-        MemoryInfo.Type = MEM_PRIVATE;
 
         MiLockProcessWorkingSetShared(TargetProcess, PsGetCurrentThread() as PETHREAD);
 
@@ -1937,12 +1904,7 @@ pub unsafe extern "system" fn MiGetPageProtection(
         }
 
         // Lock the working set again
-        MiLockProcessWorkingSetForFault(
-            CurrentProcess,
-            CurrentThread,
-            WsSafe,
-            WsShared,
-        );
+        MiLockProcessWorkingSetForFault(CurrentProcess, CurrentThread, WsSafe, WsShared);
 
         return Protect;
     }
@@ -1971,8 +1933,239 @@ pub unsafe extern "system" fn MiGetPageProtection(
         return MmProtectToValue[(*mmpfn_original_pte_ptr(Pfn)).soft_protection() as usize];
     }
 
-    // This is software PTE
-    MmProtectToValue[TempPte.soft_protection() as usize]
+    // The protection of a valid page that a view shares with its section. The C reads the software
+    // protection field of the hardware PTE, where other bits live. The PTE says whether the page can be
+    // written, copied or executed; what it can't say (no cache) is the view's own protection, as long as
+    // that agrees with the PTE.
+    let copy = MI_IS_PAGE_COPY_ON_WRITE(&TempPte) != 0;
+    let write = !copy && MI_IS_PAGE_WRITEABLE(&TempPte) != 0;
+    // A page-table entry of i386 without PAE has no bit for execute.
+    let execute = if cfg!(all(target_arch = "x86", not(feature = "pae"))) {
+        None
+    } else {
+        Some(MI_IS_PAGE_EXECUTABLE(&TempPte) != 0)
+    };
+
+    let execute_only = mi_is_page_execute_only(&TempPte);
+
+    let Vad = MiLocateAddress(MiPteToAddress(PointerPte));
+    if !Vad.is_null() {
+        let mut view = (*Vad).u.VadFlags.Protection() as ULONG;
+        if (view & MM_PROTECT_SPECIAL) == MM_GUARDPAGE {
+            // A page that is mapped has used up its guard.
+            view &= !MM_GUARDPAGE;
+        }
+        let access = view & MM_PROTECT_ACCESS as ULONG;
+        let view_copy = (access & MM_WRITECOPY) == MM_WRITECOPY;
+        let view_write = !view_copy && (access & MM_READWRITE) != 0;
+        if access != 0
+            && view_copy == copy
+            && view_write == write
+            && execute.map_or(true, |execute| execute == ((access & MM_EXECUTE) != 0))
+            && execute_only.map_or(true, |execute_only| execute_only == (access == MM_EXECUTE))
+        {
+            return MmProtectToValue[view as usize];
+        }
+    }
+
+    match (execute.unwrap_or(false), copy, write) {
+        (false, true, _) => PAGE_WRITECOPY,
+        (false, false, true) => PAGE_READWRITE,
+        (false, false, false) => PAGE_READONLY,
+        (true, true, _) => PAGE_EXECUTE_WRITECOPY,
+        (true, false, true) => PAGE_EXECUTE_READWRITE,
+        (true, false, false) if execute_only == Some(true) => PAGE_EXECUTE,
+        (true, false, false) => PAGE_EXECUTE_READ,
+    }
+}
+
+/// Gives the pages of a page-file section's view a new protection and returns the first page's old one.
+/// The pages must be committed in the section and the protection allowed for the view; the address space
+/// is locked. The C has no code for this.
+///
+/// A page the view shares, touched or not, gets a prototype PTE that carries the protection and leaves
+/// the lookup of the page to the next fault (MI_PTE_LOOKUP_NEEDED). A page the process has copied is
+/// private memory.
+unsafe fn mi_protect_section_pages(
+    Process: PEPROCESS,
+    Thread: PETHREAD,
+    Vad: PMMVAD,
+    StartingAddress: ULONG_PTR,
+    EndingAddress: ULONG_PTR,
+    ProtectionMask: ULONG,
+) -> ULONG {
+    let view_mask = (*Vad).u.VadFlags.Protection() as ULONG;
+    let mut old_protect = MmProtectToValue[view_mask as usize];
+
+    // The copy is the process's own: another write needs no second one.
+    let copied_mask = if (ProtectionMask & MM_WRITECOPY) == MM_WRITECOPY {
+        ProtectionMask & !(MM_WRITECOPY & !MM_READWRITE)
+    } else {
+        ProtectionMask
+    };
+    let mut shared_pte = MMPTE {
+        Long: PrototypePte as ULONG_PTR,
+    };
+    shared_pte.set_soft_protection(ProtectionMask);
+
+    MiLockProcessWorkingSetUnsafe(Process, Thread);
+
+    let first_pte = MiAddressToPte(StartingAddress as PVOID);
+    let last_pte = MiAddressToPte(EndingAddress as PVOID);
+    let mut pte = first_pte;
+    while pte <= last_pte {
+        // Nothing below a missing page table differs from the view's own protection.
+        #[cfg(target_pointer_width = "64")]
+        let table_missing = (*MiPteToPxe(pte)).Long == 0
+            || (*MiPteToPpe(pte)).Long == 0
+            || (*MiPteToPde(pte)).Long == 0;
+        #[cfg(not(target_pointer_width = "64"))]
+        let table_missing = (*MiPteToPde(pte)).Long == 0;
+        if ProtectionMask == view_mask && table_missing {
+            pte =
+                pte.add(PTE_PER_PAGE - (pte as usize % PAGE_SIZE) / core::mem::size_of::<MMPTE>());
+            continue;
+        }
+        // One page table at a time, so that it stays valid while the PFN lock is held.
+        MiMakePdeExistAndMakeValid(MiPteToPde(pte), Process, MM_NOIRQL);
+        if pte == first_pte && (*pte).Long != 0 {
+            old_protect = MiGetPageProtection(pte);
+            MiMakePdeExistAndMakeValid(MiPteToPde(pte), Process, MM_NOIRQL);
+        }
+        let table = pte;
+        let mut end = pte.add(1);
+        while end <= last_pte && !MiIsPteOnPdeBoundary(end) {
+            end = end.add(1);
+        }
+
+        {
+            let _pfn_guard = crate::ARM3::helpers::PfnLockGuard::acquire();
+            let mut flush_owed = false;
+            while pte < end {
+                let mut old = *pte;
+                if old.Long == 0 {
+                    // An empty PTE already stands for the view's own protection.
+                    if ProtectionMask != view_mask {
+                        MiIncrementPageTableReferences(MiPteToAddress(pte));
+                        MI_WRITE_INVALID_PTE(pte, shared_pte);
+                    }
+                } else if !old.valid() && old.prototype() {
+                    MI_WRITE_INVALID_PTE(pte, shared_pte);
+                } else if old.valid() {
+                    let page = PFN_FROM_PTE(&mut old as PMMPTE);
+                    let pfn = MiGetPfnEntry(page);
+                    if (*pfn).prototype_pte() {
+                        if MI_PTE_IS_DIRTY(old.Long as u64) {
+                            (*pfn).set_modified(true);
+                        }
+                        MI_WRITE_INVALID_PTE(pte, shared_pte);
+                        // arm64 invalidates one address on all CPUs; see MiFlushTbAndCapture.
+                        #[cfg(target_arch = "aarch64")]
+                        KeInvalidateTlbEntry(MiPteToAddress(pte));
+                        #[cfg(not(target_arch = "aarch64"))]
+                        {
+                            flush_owed = true;
+                        }
+                        // The fault that mapped the page counted it in the page table, too.
+                        let table_page = (*MiPteToPde(pte)).page_frame_number() as PFN_NUMBER;
+                        MiDecrementShareCount(
+                            MiGetPfnEntry(table_page) as ntkrnl_sys::ddk::PMMPFN,
+                            table_page as ntkrnl_sys::ddk::PFN_NUMBER,
+                        );
+                        MiDecrementShareCount(
+                            pfn as ntkrnl_sys::ddk::PMMPFN,
+                            page as ntkrnl_sys::ddk::PFN_NUMBER,
+                        );
+                    }
+                }
+                pte = pte.add(1);
+            }
+            // Before the lock goes: until then no freed page has a new use.
+            if flush_owed {
+                ntkrnl_sys::inline::mm::KeFlushProcessTb();
+            }
+        }
+
+        // The copied pages; the PFN lock is taken for each where it is needed.
+        pte = table;
+        while pte < end {
+            let old = *pte;
+            if old.valid() || (old.Long != 0 && !old.prototype()) {
+                mi_protect_private_page(Vad, pte, old, copied_mask);
+            }
+            pte = pte.add(1);
+        }
+    }
+
+    MiUnlockProcessWorkingSetUnsafe(Process, Thread);
+    old_protect
+}
+
+/// Gives one page of the process's own memory a new protection. The working set is locked.
+unsafe fn mi_protect_private_page(
+    Vad: PMMVAD,
+    PointerPte: PMMPTE,
+    mut PteContents: MMPTE,
+    ProtectionMask: ULONG,
+) {
+    // Check what kind of PTE we are dealing with
+    if PteContents.valid() {
+        // Get the PFN entry
+        let Pfn1 = MiGetPfnEntry(PFN_FROM_PTE(&mut PteContents as PMMPTE));
+
+        // We don't support this yet
+        ASSERT!(!(*Pfn1).prototype_pte());
+
+        // Check if the page should not be accessible at all
+        if ProtectionMask == MM_NOACCESS || (ProtectionMask & MM_PROTECT_SPECIAL) == MM_GUARDPAGE {
+            // [guard] let OldIrql = MiAcquirePfnLock();
+            let pfn_guard = crate::ARM3::helpers::PfnLockGuard::acquire();
+
+            // A transition PTE built from scratch, not the valid one
+            // with Valid cleared as the C does (virtual.c): the C relies on
+            // x86, where no hardware bit lands on a software field that
+            // matters. On arm64 hardware bit 10 is the Access Flag and
+            // software bit 10 is Prototype, so every touched page made
+            // NOACCESS read back as a prototype PTE; the next
+            // MiGetPageProtection chased the "prototype pointer" with the
+            // PFN lock held, faulted, blocked, and wedged the machine
+            // (page heap's guard pages did it at once).
+            let Page = PFN_FROM_PTE(&mut PteContents as PMMPTE);
+            // The page leaves the working set here, so its dirty bit must
+            // reach the PFN now (as TrimWsList does) or a written page
+            // goes to the standby list as clean and can be repurposed.
+            if MI_PTE_IS_DIRTY(PteContents.Long as u64) {
+                (*Pfn1).set_modified(true);
+            }
+            MI_MAKE_TRANSITION_PTE(&mut PteContents, Page, ProtectionMask);
+            // Decrease PFN share count and write the PTE
+            MiDecrementShareCount(Pfn1 as ntkrnl_sys::ddk::PMMPFN, Page as ntkrnl_sys::ddk::PFN_NUMBER);
+            // FIXME: remove the page from the WS
+            MI_WRITE_INVALID_PTE(PointerPte, PteContents);
+            KeInvalidateTlbEntry(MiPteToAddress(PointerPte));
+
+            // We are done for this PTE
+            drop(pfn_guard);
+        } else {
+            // Write the protection mask and write it with a TLB flush
+            (*mmpfn_original_pte_ptr(Pfn1)).set_soft_protection(ProtectionMask);
+            MiFlushTbAndCapture(
+                Vad,
+                PointerPte,
+                ProtectionMask,
+                Pfn1,
+                1u8,
+            );
+        }
+    } else {
+        // We don't support these cases yet
+        ASSERT!(!PteContents.prototype());
+
+        // The PTE is already demand-zero, just update the protection mask
+        PteContents.set_soft_protection(ProtectionMask);
+        MI_WRITE_INVALID_PTE(PointerPte, PteContents);
+        ASSERT!((*PointerPte).Long != 0);
+    }
 }
 
 #[no_mangle]
@@ -1995,7 +2188,6 @@ pub unsafe extern "system" fn MiProtectVirtualMemory(
     let mut PointerPde: PMMPDE;
     let LastPte: PMMPTE;
     let mut PteContents: MMPTE;
-    let mut Pfn1: PMMPFN;
     let ProtectionMask: ULONG;
     let mut OldProtect: ULONG;
     let Committed: BOOLEAN;
@@ -2050,6 +2242,11 @@ pub unsafe extern "system" fn MiProtectVirtualMemory(
 
     // Check if this is a ROSMM VAD
     if MI_IS_ROSMM_VAD(Vad as PVOID) {
+        // Not valid on section files
+        if (NewAccessProtection & PAGE_WRITECOMBINE) != 0 {
+            MmUnlockAddressSpace(AddressSpace as PVOID);
+            return STATUS_INVALID_PARAMETER_4;
+        }
         // Not too shabby hack
         *NumberOfBytesToProtect = PAGE_ROUND_UP((*BaseAddress as ULONG_PTR) + (*NumberOfBytesToProtect)) - PAGE_ROUND_DOWN(*BaseAddress as ULONG_PTR);
         *BaseAddress = PAGE_ROUND_DOWN(*BaseAddress as ULONG_PTR) as PVOID;
@@ -2128,13 +2325,35 @@ pub unsafe extern "system" fn MiProtectVirtualMemory(
             return Status;
         }
 
-        // Check if data or page file mapping protection PTE is compatible
-        if (*(*Vad).ControlArea).u.Flags.Image() == 0 {
-            // Not yet
+        // What the view was mapped for decides, not what the section allows
+        if super::section::MiIsProtectionCompatible(
+            MmProtectToValue[(*Vad).u.VadFlags.Protection() as usize],
+            NewAccessProtection,
+        ) == 0
+        {
+            MmUnlockAddressSpace(AddressSpace as PVOID);
+            return STATUS_SECTION_PROTECTION;
         }
 
-        // This is a section, and this is not yet supported
-        OldProtect = 0;
+        // Every page must be committed in the section; once committed, it stays so
+        let mut ProtoPte = MI_GET_PROTOTYPE_PTE_FOR_VPN(Vad, StartingAddress >> PAGE_SHIFT);
+        let LastProtoPte = MI_GET_PROTOTYPE_PTE_FOR_VPN(Vad, EndingAddress >> PAGE_SHIFT);
+        while ProtoPte <= LastProtoPte {
+            if (*ProtoPte).Long == 0 {
+                MmUnlockAddressSpace(AddressSpace as PVOID);
+                return STATUS_NOT_COMMITTED;
+            }
+            ProtoPte = ProtoPte.add(1);
+        }
+
+        OldProtect = mi_protect_section_pages(
+            Process,
+            Thread,
+            Vad,
+            StartingAddress,
+            EndingAddress,
+            ProtectionMask,
+        );
     } else {
         // Private memory, check protection flags
         if (NewAccessProtection & PAGE_WRITECOPY) != 0 ||
@@ -2196,66 +2415,7 @@ pub unsafe extern "system" fn MiProtectVirtualMemory(
                 MiIncrementPageTableReferences(MiPteToAddress(PointerPte));
             }
 
-            // Check what kind of PTE we are dealing with
-            if PteContents.valid() {
-                // Get the PFN entry
-                Pfn1 = MiGetPfnEntry(PFN_FROM_PTE(&mut PteContents as PMMPTE));
-
-                // We don't support this yet
-                ASSERT!(!(*Pfn1).prototype_pte());
-
-                // Check if the page should not be accessible at all
-                if (NewAccessProtection & PAGE_NOACCESS) != 0 ||
-                   (NewAccessProtection & PAGE_GUARD) != 0
-                {
-                    // [guard] let OldIrql = MiAcquirePfnLock();
-                    let pfn_guard = unsafe { crate::ARM3::helpers::PfnLockGuard::acquire() };
-
-                    // A transition PTE built from scratch, not the valid one
-                    // with Valid cleared as the C does (virtual.c): the C relies on
-                    // x86, where no hardware bit lands on a software field that
-                    // matters. On arm64 hardware bit 10 is the Access Flag and
-                    // software bit 10 is Prototype, so every touched page made
-                    // NOACCESS read back as a prototype PTE; the next
-                    // MiGetPageProtection chased the "prototype pointer" with the
-                    // PFN lock held, faulted, blocked, and wedged the machine
-                    // (page heap's guard pages did it at once).
-                    let Page = PFN_FROM_PTE(&mut PteContents as PMMPTE);
-                    // The page leaves the working set here, so its dirty bit must
-                    // reach the PFN now (as TrimWsList does) or a written page
-                    // goes to the standby list as clean and can be repurposed.
-                    if MI_PTE_IS_DIRTY(PteContents.Long as u64) {
-                        (*Pfn1).set_modified(true);
-                    }
-                    MI_MAKE_TRANSITION_PTE(&mut PteContents, Page, ProtectionMask);
-                    // Decrease PFN share count and write the PTE
-                    MiDecrementShareCount(Pfn1 as ntkrnl_sys::ddk::PMMPFN, Page as ntkrnl_sys::ddk::PFN_NUMBER);
-                    // FIXME: remove the page from the WS
-                    MI_WRITE_INVALID_PTE(PointerPte, PteContents);
-                    KeInvalidateTlbEntry(MiPteToAddress(PointerPte));
-
-                    // We are done for this PTE
-                    drop(pfn_guard);
-                } else {
-                    // Write the protection mask and write it with a TLB flush
-                    (*mmpfn_original_pte_ptr(Pfn1)).set_soft_protection(ProtectionMask);
-                    MiFlushTbAndCapture(
-                        Vad,
-                        PointerPte,
-                        ProtectionMask,
-                        Pfn1,
-                        1u8,
-                    );
-                }
-            } else {
-                // We don't support these cases yet
-                ASSERT!(!PteContents.prototype());
-
-                // The PTE is already demand-zero, just update the protection mask
-                PteContents.set_soft_protection(ProtectionMask);
-                MI_WRITE_INVALID_PTE(PointerPte, PteContents);
-                ASSERT!((*PointerPte).Long != 0);
-            }
+            mi_protect_private_page(Vad, PointerPte, PteContents, ProtectionMask);
 
             // Move to the next PTE
             PointerPte = PointerPte.add(1);
@@ -2811,6 +2971,15 @@ pub unsafe extern "system" fn NtAllocateVirtualMemory(
             fail_path!(STATUS_INVALID_PAGE_PROTECTION);
         }
 
+        /* As MiProtectVirtualMemory: what the view was mapped for decides */
+        if super::section::MiIsProtectionCompatible(
+            MmProtectToValue[(*FoundVad).u.VadFlags.Protection() as usize],
+            Protect,
+        ) == 0
+        {
+            fail_path!(STATUS_SECTION_PROTECTION);
+        }
+
         /* Compute prototype-PTE range and quota */
         PointerPte =
             MI_GET_PROTOTYPE_PTE_FOR_VPN(FoundVad, StartingAddress >> PAGE_SHIFT);
@@ -2842,6 +3011,17 @@ pub unsafe extern "system" fn NtAllocateVirtualMemory(
         (*(*(*FoundVad).ControlArea).Segment).NumberOfCommittedPages += QuotaCharge;
         KeReleaseGuardedMutexUnsafe(core::ptr::addr_of_mut!(MmSectionCommitMutex));
         super::commit::MiReturnCommitment(QuotaFree as usize, core::ptr::null_mut());
+
+        /* The pages get the protection asked for in this view, committed before or not. The C
+         * ignored it. */
+        mi_protect_section_pages(
+            Process,
+            CurrentThread,
+            FoundVad,
+            StartingAddress,
+            EndingAddress,
+            ProtectionMask,
+        );
 
         Status = STATUS_SUCCESS;
         MmUnlockAddressSpace(AddressSpace as PVOID);
@@ -3573,7 +3753,8 @@ pub unsafe extern "system" fn NtProtectVirtualMemory(
     let UnsafeNumberOfBytesToProtect = opaque_ptr(UnsafeNumberOfBytesToProtect);
     let UnsafeOldAccessProtection = opaque_ptr(UnsafeOldAccessProtection);
     let mut Process: PEPROCESS = core::ptr::null_mut();
-    let mut OldAccessProtection: ULONG = 0;
+    // What Windows stores when the change is refused.
+    let mut OldAccessProtection: ULONG = PAGE_NOACCESS;
     let Protection: ULONG;
     let CurrentProcess: PEPROCESS = PsGetCurrentProcess() as PEPROCESS;
     let mut BaseAddress: PVOID = core::ptr::null_mut();
@@ -3583,7 +3764,8 @@ pub unsafe extern "system" fn NtProtectVirtualMemory(
     let mut Attached: BOOLEAN = 0;
     let mut ApcState: _KAPC_STATE = core::mem::zeroed();
 
-    Protection = NewAccessProtection & !(PAGE_GUARD | PAGE_NOCACHE);
+    // The C refuses PAGE_WRITECOMBINE here; what it is refused with depends on the memory.
+    Protection = NewAccessProtection & !(PAGE_GUARD | PAGE_NOCACHE | PAGE_WRITECOMBINE);
     if Protection != PAGE_NOACCESS &&
        Protection != PAGE_READONLY &&
        Protection != PAGE_READWRITE &&
@@ -3594,8 +3776,12 @@ pub unsafe extern "system" fn NtProtectVirtualMemory(
        Protection != PAGE_EXECUTE_WRITECOPY {
         return STATUS_INVALID_PAGE_PROTECTION;
     }
+    // Refused before the caller's variables are touched.
+    if MiMakeProtectionMask(NewAccessProtection) == MM_INVALID_PROTECTION {
+        return STATUS_INVALID_PAGE_PROTECTION;
+    }
 
-    if PreviousMode != 0i32 as i8 {
+    if PreviousMode != KernelMode as KPROCESSOR_MODE {
         // C: inside _SEH2_TRY; the handler returns the exception code. No SEH here,
         // so the Result probe returns it instead of raising unhandled.
         if let Err(status) = ntkrnl_sys::probe::probe_write_generic(UnsafeBaseAddress, 1, PreviousMode) {

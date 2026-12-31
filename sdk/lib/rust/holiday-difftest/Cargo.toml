@@ -1,0 +1,11 @@
+# Host harness for the boot logo's holiday rules (inbv-rust/src/holiday.rs). Not a C-vs-Rust
+# differential: the module's own #[cfg(test)] tests are the suite. Named *-difftest so
+# `vibeos-cli difftest`, and therefore the gate, runs it.
+[package]
+name = "holiday-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "lib.rs"

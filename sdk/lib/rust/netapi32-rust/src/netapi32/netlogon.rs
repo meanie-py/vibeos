@@ -618,8 +618,11 @@ pub unsafe extern "system" fn DsAddressToSiteNamesA(
                     i += 1;
                 }
 
-                *SiteNames = pSiteNamesA;
-                pSiteNamesA = core::ptr::null_mut();
+                // Only a complete list is handed out; the cleanup below frees any other.
+                if net_status == 0 {
+                    *SiteNames = pSiteNamesA;
+                    pSiteNamesA = core::ptr::null_mut();
+                }
             }
         }
     }

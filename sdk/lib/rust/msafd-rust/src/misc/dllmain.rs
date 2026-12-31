@@ -4,6 +4,7 @@ use core::ffi::c_void;
 
 // ---- SIO_* (ws2def.h) — computed by tools/gen_ioctl_consts.py through the _WSAIO* macro chain; a function-like macro is invisible to bindgen, so these arms were catch-all bindings (§9.112a) ----
 pub const SIO_ADDRESS_LIST_QUERY: u32 = 0x48000016; // _WSAIOR(IOC_WS2,22)
+pub const SIO_BASE_HANDLE: u32 = 0x48000022; // _WSAIOR(IOC_WS2,34)
 pub const SIO_GET_EXTENSION_FUNCTION_POINTER: u32 = 0xc8000006; // _WSAIORW(IOC_WS2,6)
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
@@ -857,12 +858,14 @@ pub unsafe extern "C" fn TranslateNtStatusError(Status: NTSTATUS) -> INT {
     // netstack completes connects with both.
     const STATUS_IO_TIMEOUT: NTSTATUS = 0xC00000B5u32 as NTSTATUS;
     const STATUS_CONNECTION_REFUSED: NTSTATUS = 0xC0000236u32 as NTSTATUS;
+    // What netstack completes sends and receives with once the peer has reset the connection.
+    const STATUS_CONNECTION_RESET: NTSTATUS = 0xC000020Du32 as NTSTATUS;
     match Status {
         STATUS_CANT_WAIT => (WSAEWOULDBLOCK as i32),
         STATUS_TIMEOUT | STATUS_IO_TIMEOUT => WSAETIMEDOUT as i32,
         STATUS_CONNECTION_REFUSED => WSAECONNREFUSED as i32,
         STATUS_SUCCESS => NO_ERROR as INT,
-        STATUS_FILE_CLOSED => WSAECONNRESET as i32,
+        STATUS_FILE_CLOSED | STATUS_CONNECTION_RESET => WSAECONNRESET as i32,
         STATUS_END_OF_FILE => WSAESHUTDOWN as i32,
         STATUS_PENDING => WSA_IO_PENDING as i32,
         STATUS_BUFFER_TOO_SMALL | STATUS_BUFFER_OVERFLOW => WSAEMSGSIZE as i32,
@@ -1095,9 +1098,8 @@ pub unsafe extern "system" fn WSPCloseSocket(
 
         (*Socket).HelperContext = core::ptr::null_mut();
         (*(*Socket).SharedData).AsyncDisabledEvents = -1i32 as LONG;
-        NtClose((*Socket).TdiAddressHandle);
+        // afd opened these two for itself, and closes them with the socket
         (*Socket).TdiAddressHandle = core::ptr::null_mut();
-        NtClose((*Socket).TdiConnectionHandle);
         (*Socket).TdiConnectionHandle = core::ptr::null_mut();
     }
 
@@ -2613,6 +2615,11 @@ pub unsafe extern "system" fn WSPConnect(
         IOSB = &mut (*APCContext).IoStatusBlock;
     }
 
+    // A new attempt clears the error of the last one. Its MsafdConnectAPC may still be queued and
+    // would set it again, so let that run first.
+    SleepEx(0, 1);
+    (*(*Socket).SharedData).SocketLastError = 0;
+
     (*IOSB).__bindgen_anon_1.Status = STATUS_PENDING;
     (*IOSB).Information = 0;
 
@@ -3352,6 +3359,17 @@ pub unsafe extern "system" fn WSPIoctl(
                 }
             }
         }
+        // The socket under any layered providers. There are none here, so it is the socket.
+        SIO_BASE_HANDLE => {
+            cbRet = core::mem::size_of::<SOCKET>() as DWORD;
+            if IS_INTRESOURCE(lpvOutBuffer) != 0 || cbOutBuffer < cbRet {
+                Errno = WSAEFAULT as INT;
+            } else {
+                (lpvOutBuffer as *mut SOCKET).write_unaligned(Handle);
+                Errno = NO_ERROR as INT;
+                Ret = NO_ERROR as INT;
+            }
+        }
         SIO_ADDRESS_LIST_QUERY => {
             if IS_INTRESOURCE(lpvOutBuffer) != 0 || cbOutBuffer == 0 {
                 cbRet = (core::mem::size_of::<SOCKET_ADDRESS_LIST>()
@@ -3555,7 +3573,25 @@ pub unsafe extern "system" fn WSPGetSockOpt(
                 }
 
                 SO_ERROR => {
-                    Buffer = core::ptr::addr_of_mut!((*(*Socket).SharedData).SocketLastError) as PVOID;
+                    // A non-blocking connect ends in AFD. The C learned of it only if this thread waited
+                    // alertably, so it answered 0. Reading doesn't clear the error, as on Windows 11.
+                    let mut ConnectStatus: ULONG = 0;
+                    BoolBuffer = (*(*Socket).SharedData).SocketLastError;
+                    if BoolBuffer == 0
+                        && GetSocketInformation(
+                            Socket,
+                            AFD_INFO_CONNECT_STATUS,
+                            core::ptr::null_mut(),
+                            &mut ConnectStatus,
+                            core::ptr::null_mut(),
+                            core::ptr::null_mut(),
+                            None,
+                        ) == NO_ERROR as INT
+                        && ConnectStatus != 0
+                    {
+                        BoolBuffer = TranslateNtStatusError(ConnectStatus as NTSTATUS);
+                    }
+                    Buffer = core::ptr::addr_of_mut!(BoolBuffer) as PVOID;
                     BufferSize = core::mem::size_of::<INT>() as INT;
                 }
 

@@ -115,7 +115,7 @@ unsafe fn MiGrowOneUserStack(
         return None;
     }
 
-    // GuaranteedStackBytes is asserted zero upstream; one page is the guarantee.
+    // One page is the guarantee, whatever GuaranteedStackBytes says.
     let mut GuaranteedSize: SIZE_T = PAGE_SIZE as SIZE_T;
     let mut NextStackAddress: PVOID = (PAGE_ALIGN(Address) - GuaranteedSize) as PVOID;
 
@@ -162,8 +162,9 @@ unsafe fn MiGrowOneUserStack(
         });
     }
 
+    // No memory for the next page, as a rule: the program gets a stack overflow, as on Windows 11
+    // (payload stackfull).
     crate::dbg_print!(b"[MM] Guard page failure: %lx\n\0", Status as u32);
-    ASSERT!(false);
     Some(MiStackGrowth {
         status: STATUS_STACK_OVERFLOW,
         new_limit: Some(PublishedLimit),
@@ -188,10 +189,8 @@ unsafe fn MiCheckForUserStackOverflow(
         return STATUS_GUARD_PAGE_VIOLATION;
     }
 
-    // Kept from the original body: the guaranteed-bytes path is unimplemented,
-    // and this assert is what says so out loud. MiGrowOneUserStack hardcodes one
-    // page as the guarantee, which is only correct while this holds.
-    ASSERT!((*Teb).GuaranteedStackBytes == 0);
+    // The program's own guarantee (SetThreadStackGuarantee) isn't implemented: MiGrowOneUserStack
+    // always keeps one page. TODO: see the roadmap.
 
     let Addr = Address as ULONG_PTR;
 
@@ -278,19 +277,46 @@ unsafe fn MiCheckForUserStackOverflow(
 }
 
 #[inline]
-unsafe fn MiIsAccessAllowed(
+const fn MiIsAccessAllowed(
     ProtectionMask: ULONG,
     Write: BOOLEAN,
     Execute: BOOLEAN,
 ) -> BOOLEAN {
+    // A bit per protection, protection 0 lowest: no access, read-only, execute, execute-read,
+    // read-write, write-copy, execute-read-write, execute-write-copy.
     const ACCESS_ALLOWED_MASK: [[u8; 2]; 2] = [
-        [0b01111110, 0b00110110],
-        [0b00111000, 0b00000011],
+        [0b11111110, 0b11001100], // read, execute
+        [0b11110000, 0b11000000], // write, write and execute
     ];
 
     let prot = (ProtectionMask & MM_PROTECT_ACCESS) as usize;
     (((ACCESS_ALLOWED_MASK[(Write != 0) as usize][(Execute != 0) as usize] >> prot) & 1) != 0) as u8
 }
+
+/// Every protection with every kind of access, checked while compiling.
+const _: () = {
+    // read, execute, write, write and execute
+    const ALLOWED: [(ULONG, [bool; 4]); 8] = [
+        (MM_ZERO_ACCESS, [false, false, false, false]),
+        (MM_READONLY, [true, false, false, false]),
+        (MM_EXECUTE, [true, true, false, false]),
+        (MM_EXECUTE_READ, [true, true, false, false]),
+        (MM_READWRITE, [true, false, true, false]),
+        (MM_WRITECOPY, [true, false, true, false]),
+        (MM_EXECUTE_READWRITE, [true, true, true, true]),
+        (MM_EXECUTE_WRITECOPY, [true, true, true, true]),
+    ];
+    let mut i = 0;
+    while i < ALLOWED.len() {
+        let (protection, [read, execute, write, write_execute]) = ALLOWED[i];
+        assert!(protection as usize == i);
+        assert!((MiIsAccessAllowed(protection, 0, 0) != 0) == read);
+        assert!((MiIsAccessAllowed(protection, 0, 1) != 0) == execute);
+        assert!((MiIsAccessAllowed(protection, 1, 0) != 0) == write);
+        assert!((MiIsAccessAllowed(protection, 1, 1) != 0) == write_execute);
+        i += 1;
+    }
+};
 
 unsafe fn MiAccessCheck(
     PointerPte: PMMPTE,
@@ -300,7 +326,7 @@ unsafe fn MiAccessCheck(
     TrapFrame: PVOID,
     LockHeld: BOOLEAN,
 ) -> NTSTATUS {
-    if (PreviousMode == 1) && (PointerPte > MiHighestUserPte) {
+    if (PreviousMode == ntkrnl_sys::constants::UserMode) && (PointerPte > MiHighestUserPte) {
         return STATUS_ACCESS_VIOLATION;
     }
 
@@ -326,7 +352,8 @@ unsafe fn MiAccessCheck(
             return STATUS_ACCESS_VIOLATION;
         }
 
-        ASSERT!((TempPte.prototype() as usize) == 0);
+        // A guard page in a section view is a prototype PTE that carries its protection.
+        ASSERT!(!TempPte.prototype() || TempPte.soft_page_file_high() == MI_PTE_LOOKUP_NEEDED);
 
         let mut NewPte = TempPte;
         NewPte.set_soft_protection(((ProtectionMask as ULONG & !MM_GUARDPAGE) as u32) as ULONG);
@@ -1012,6 +1039,12 @@ unsafe fn MiResolveTransitionFault(
     (*Pfn1).set_share_count((*Pfn1).share_count().wrapping_add((1) as ULONG_PTR));
     (*Pfn1).set_page_location((ActiveAndValid) as u16);
 
+    // MiUnlinkPageFromList clears the original PTE of a private page. MiGetPageProtection reads the
+    // protection of a mapped page there, so without this it says no access.
+    if !(*Pfn1).prototype_pte() {
+        (*mmpfn_original_pte_ptr(Pfn1)).set_soft_protection(TempPte.soft_protection());
+    }
+
     if FaultingAddress >= MmSystemRangeStart {
         PointerToPteForProtoPage = MiAddressToPte(PointerPte as PVOID);
 
@@ -1178,6 +1211,8 @@ unsafe fn MiResolveProtoPteFault(
 
         Protection &= !MM_WRITECOPY;
         Protection |= MM_READWRITE;
+        // As for a mapped page copied on write: MiInitializePfn found an empty PTE.
+        MI_MAKE_SOFTWARE_PTE(&mut *mmpfn_original_pte_ptr(Pfn1), Protection);
         if Address < MmSystemRangeStart {
             MI_MAKE_HARDWARE_PTE_USER(&mut PteContents, PointerPte, (Protection) as usize, PageFrameIndex);
         } else {
@@ -1774,7 +1809,7 @@ pub unsafe extern "system" fn MmArmAccessFault(
         if MI_IS_WRITE_ACCESS((FaultCode) as usize) {
             Pfn1 = MI_PFN_ELEMENT((*PointerPte).page_frame_number() as PFN_NUMBER);
             let original_pte = mmpfn_original_pte(Pfn1);
-            if ((*PointerPte).Long & PTE_READWRITE) == 0
+            if MI_IS_PAGE_WRITEABLE(PointerPte) == 0
                 && (mmpte_software_protection(&original_pte) & MM_READWRITE) == 0
             {
                 KeBugCheckEx(
@@ -1979,7 +2014,7 @@ pub unsafe extern "system" fn MmArmAccessFault(
                     if MI_IS_WRITE_ACCESS((FaultCode) as usize) {
                         Pfn1 = MI_PFN_ELEMENT((*PointerPte).page_frame_number() as PFN_NUMBER);
                         let original_pte = mmpfn_original_pte(Pfn1);
-                        if ((*PointerPte).Long & PTE_READWRITE) == 0
+                        if MI_IS_PAGE_WRITEABLE(PointerPte) == 0
                             && (mmpte_software_protection(&original_pte) & MM_READWRITE) == 0
                         {
                             KeBugCheckEx(
@@ -2055,7 +2090,7 @@ pub unsafe extern "system" fn MmArmAccessFault(
             if MI_IS_WRITE_ACCESS((FaultCode) as usize) {
                 Pfn1 = MI_PFN_ELEMENT((*PointerPte).page_frame_number() as PFN_NUMBER);
                 let original_pte = mmpfn_original_pte(Pfn1);
-                if !(TempPte.Long & PTE_READWRITE != 0)
+                if MI_IS_PAGE_WRITEABLE(&TempPte) == 0
                     && !(mmpte_software_protection(&original_pte) & MM_READWRITE != 0)
                     && (MI_IS_PAGE_COPY_ON_WRITE(&TempPte) == 0)
                 {
@@ -2410,6 +2445,12 @@ pub unsafe extern "system" fn MmArmAccessFault(
                 MiDeletePte(PointerPte as *mut _MMPTE, Address, CurrentProcess, ProtoPte as *mut _MMPTE);
 
                 MiInitializePfn((PageFrameIndex) as _, PointerPte as *mut _MMPTE, 1);
+                // The PTE was cleared just now, so MiInitializePfn found no protection in it (the C
+                // leaves it at that). The process's own copy is plain writable memory.
+                MI_MAKE_SOFTWARE_PTE(
+                    &mut *mmpfn_original_pte_ptr(MI_PFN_ELEMENT(PageFrameIndex)),
+                    if MI_IS_PAGE_EXECUTABLE(&TempPte) != 0 { MM_EXECUTE_READWRITE } else { MM_READWRITE },
+                );
                 TempPte.set_page_frame_number((PageFrameIndex as usize) as PFN_NUMBER);
                 MI_MAKE_WRITE_PAGE(&mut TempPte);
                 MI_MAKE_DIRTY_PAGE(&mut TempPte);
@@ -2661,6 +2702,46 @@ pub unsafe extern "system" fn MmArmAccessFault(
             }
 
             return Status;
+        }
+    }
+
+    // The first touch of a page that nobody has used yet, in a copy view of a section that can't be
+    // written: the process gets a page of its own at once, also for a read. Windows 11 does the same;
+    // the C maps the section's page.
+    //
+    // An unused PTE of the section holds the section's own protection, whatever the page was committed
+    // as, or 0 if it isn't committed; reading that one has to fail.
+    //
+    // The section's PTE is read without the PFN lock. Another process may fault the page in meanwhile,
+    // but it holds zeros then, too: MmMapViewOfArm3Section refuses a view that can write to such a
+    // section, and a view in system space gets the section's own protection.
+    if !ProtoPte.is_null()
+        && ProtectionCode != 0x100
+        && (ProtectionCode & MM_WRITECOPY) == MM_WRITECOPY
+    {
+        let section_pte = *ProtoPte;
+        let section_access = section_pte.soft_protection() & MM_PROTECT_ACCESS;
+        let unused = !section_pte.valid()
+            && !section_pte.prototype()
+            && !section_pte.transition()
+            && section_pte.soft_page_file_high() == 0;
+        if unused
+            && section_access != MM_ZERO_ACCESS
+            && section_access != MM_READWRITE
+            && section_access != MM_EXECUTE_READWRITE
+        {
+            let shared_pte = *PointerPte;
+            let copied = ProtectionCode & !(MM_WRITECOPY & !MM_READWRITE);
+            let mut private_pte = MMPTE { Long: 0 };
+            private_pte.set_soft_protection(copied);
+            MI_WRITE_INVALID_PTE(PointerPte, private_pte);
+            Status = MiResolveDemandZeroFault(Address, PointerPte, copied, CurrentProcess, MM_NOIRQL);
+            if Status < 0 {
+                MI_WRITE_INVALID_PTE(PointerPte, shared_pte);
+                break 'exit_user;
+            }
+            MiUnlockProcessWorkingSet(CurrentProcess, CurrentThread);
+            return STATUS_PAGE_FAULT_DEMAND_ZERO;
         }
     }
 

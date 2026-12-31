@@ -53,7 +53,7 @@ if(CMAKE_CROSSCOMPILING)
         COMMAND ${CMAKE_COMMAND} -E copy
             ${RUST_TARGET_DIR}/${RUST_TARGET}/release/librossym_rust.a
             ${RUST_ROSSYM_LIB}
-        DEPENDS
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS}
             ${ROSSYM_RUST_SOURCES}
             ${RUST_WORKSPACE_DIR}/rossym-rust/Cargo.toml
             ${RUST_WORKSPACE_INPUTS}

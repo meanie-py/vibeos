@@ -1,0 +1,23 @@
+# gdiown — GDI objects and DCs against what Windows 11 does; the expected values are measured there.
+#   VIBEOS_PAYLOAD=gdiown ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload gdiown
+name: gdiown
+description: who holds bitmaps, palettes and colour spaces, info DCs, region transforms, DCs after a refused call
+
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/gdiown/build.sh all"
+
+binaries:
+  - src: tools/payloads/gdiown/gdiown-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/gdiown.exe
+  # Started by the first one. On arm64 it needs a build with VIBEOS_FEX=1.
+  - src: tools/payloads/gdiown/gdiown-i386.exe
+    root: image
+    dest: gdiown/gdiown32.exe
+
+test:
+  launch_marker: "[GDIOWN] done"
+  pass_marker: "[GDIOWN] done VERDICT=PASS"
+  launch_drain_secs: 120

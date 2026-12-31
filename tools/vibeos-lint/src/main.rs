@@ -80,6 +80,10 @@ fn run() -> Result<(), String> {
             "--rules" => names = Some(args.next().ok_or("--rules requires names")?),
             "--all-ported" => all = true,
             "--list-rules" => list = true,
+            "--list-one-file-rules" => {
+                println!("{}", vibeos_lint::rules::one_file_rules().join("\n"));
+                return Ok(());
+            }
             // Stage verdicts vs baselines: JSON request on stdin, JSON result on stdout.
             // The root is used verbatim, as the caller spelled it, to relativize output.
             "--verdicts" => {
@@ -90,6 +94,13 @@ fn run() -> Result<(), String> {
                     serde_json::from_str(&request).map_err(|e| e.to_string())?;
                 let result = vibeos_lint::verdict::dispatch(&root, &request)?;
                 println!("{result}");
+                return Ok(());
+            }
+            // Whose every store reference is, against the lint's own files; JSON on stdout.
+            "--store-owners" => {
+                let root = std::fs::canonicalize(&root).map_err(|e| e.to_string())?;
+                set_width()?;
+                println!("{}", vibeos_lint::binary::prove_store_owners(&root)?);
                 return Ok(());
             }
             // The integrator's content check over a git range; JSON on stdout.
@@ -178,6 +189,7 @@ fn run() -> Result<(), String> {
                 println!("vibeos-lint --root REPO --diff-check RANGE [--patch-tree TREE]   (the integrator's content check, JSON)");
                 println!("vibeos-lint --root REPO --binary-rules a,b --arch ARCH [--build-dir PATH] [--path INPUT]");
                 println!("vibeos-lint --list-binary-rules");
+                println!("vibeos-lint --root REPO --store-owners   (reads every store reference and checks the lint's list of owners, JSON)");
                 println!("vibeos-lint --root REPO --fix-cc-mismatch   (move mismatching decls to their definition's convention)");
                 println!("vibeos-lint --root REPO --fix-silent-unimplemented [FILE]...   (silent UNIMPLEMENTED preludes -> generator form)");
                 println!("vibeos-lint --root REPO --fix-const-assert [FILE]...   (inline const asserts -> checked `const _` items)");

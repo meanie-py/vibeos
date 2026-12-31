@@ -10,6 +10,8 @@ use std::sync::{
 
 pub const NAMES: &[&str] = &["ntdll-res", "ntoskrnl-res", "win32k-res"];
 pub const ARCHES: &[&str] = &["i386", "amd64", "arm64"];
+/// The UP and the MP kernel: one resource script, a file for each.
+const KERNELS: &[&str] = &["ntoskrnl", "ntkrnlmp"];
 
 fn specs() -> &'static Value {
     static SPECS: OnceLock<Value> = OnceLock::new();
@@ -97,7 +99,7 @@ pub fn plan(
     } else {
         source = root.join(text(&cfg["RC_SOURCE"]));
         destination = root.join(format!(
-            "sdk/lib/rust/{family}-cargo/data/{family}-{arch}.rc.res"
+            "sdk/lib/rust/{module}-cargo/data/{family}-{arch}.rc.res"
         ));
         let key = if family == "win32k" {
             "WIN32K_INCLUDES"
@@ -148,6 +150,10 @@ pub fn plan(
         }
         "ntoskrnl" => {
             define(&mut argv, &cfg["KERNEL_DEFINES_COMMON"]);
+            // The MP kernel, the one that boots: ntoskrnl.rc names it by this.
+            if module == "ntkrnlmp" {
+                argv.push("-DCONFIG_SMP".into());
+            }
             define(&mut argv, &acfg["defines"]);
         }
         "win32k" => {
@@ -285,11 +291,22 @@ pub fn selection(
     let family = name
         .strip_suffix("-res")
         .ok_or("unknown resource generator")?;
-    if family != "ntdll" && !modules.is_empty() {
-        return Err("--module is only valid for ntdll-res".into());
+    match family {
+        "ntdll" => {}
+        "ntoskrnl" => {
+            if let Some(m) = modules.iter().find(|m| !KERNELS.contains(&m.as_str())) {
+                return Err(format!("unknown ntoskrnl module: {m}"));
+            }
+        }
+        _ if !modules.is_empty() => {
+            return Err("--module is only valid for ntdll-res and ntoskrnl-res".into());
+        }
+        _ => {}
     }
     let modules = if family == "ntdll" && modules.is_empty() {
         vec!["ntdll".into(), "ntdll_vista".into()]
+    } else if family == "ntoskrnl" && modules.is_empty() {
+        KERNELS.iter().map(|k| (*k).to_owned()).collect()
     } else if modules.is_empty() {
         vec![family.to_owned()]
     } else {

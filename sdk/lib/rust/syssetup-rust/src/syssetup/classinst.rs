@@ -6,7 +6,7 @@ use core::ffi::c_void;
 // No file-scope declarations to translate from this preamble
 
 #[no_mangle]
-pub unsafe extern "system" fn ComputerClassInstaller(
+pub extern "system" fn ComputerClassInstaller(
     InstallFunction: DI_FUNCTION,
     DeviceInfoSet: HDEVINFO,
     DeviceInfoData: PSP_DEVINFO_DATA,
@@ -237,7 +237,7 @@ pub unsafe extern "system" fn CriticalDeviceCoInstaller(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn DeviceBayClassInstaller(
+pub extern "system" fn DeviceBayClassInstaller(
     InstallFunction: DI_FUNCTION,
     DeviceInfoSet: HDEVINFO,
     DeviceInfoData: PSP_DEVINFO_DATA,
@@ -250,7 +250,7 @@ pub unsafe extern "system" fn DeviceBayClassInstaller(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn EisaUpHalCoInstaller(
+pub extern "system" fn EisaUpHalCoInstaller(
     InstallFunction: DI_FUNCTION,
     DeviceInfoSet: HDEVINFO,
     DeviceInfoData: PSP_DEVINFO_DATA,
@@ -264,7 +264,7 @@ pub unsafe extern "system" fn EisaUpHalCoInstaller(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn HdcClassInstaller(
+pub extern "system" fn HdcClassInstaller(
     InstallFunction: DI_FUNCTION,
     DeviceInfoSet: HDEVINFO,
     DeviceInfoData: PSP_DEVINFO_DATA,
@@ -274,7 +274,7 @@ pub unsafe extern "system" fn HdcClassInstaller(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn KeyboardClassInstaller(
+pub extern "system" fn KeyboardClassInstaller(
     InstallFunction: DI_FUNCTION,
     DeviceInfoSet: HDEVINFO,
     DeviceInfoData: PSP_DEVINFO_DATA,
@@ -287,7 +287,7 @@ pub unsafe extern "system" fn KeyboardClassInstaller(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn MouseClassInstaller(
+pub extern "system" fn MouseClassInstaller(
     InstallFunction: DI_FUNCTION,
     DeviceInfoSet: HDEVINFO,
     DeviceInfoData: PSP_DEVINFO_DATA,
@@ -300,7 +300,7 @@ pub unsafe extern "system" fn MouseClassInstaller(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NtApmClassInstaller(
+pub extern "system" fn NtApmClassInstaller(
     InstallFunction: DI_FUNCTION,
     DeviceInfoSet: HDEVINFO,
     DeviceInfoData: PSP_DEVINFO_DATA,
@@ -313,7 +313,7 @@ pub unsafe extern "system" fn NtApmClassInstaller(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn ScsiClassInstaller(
+pub extern "system" fn ScsiClassInstaller(
     InstallFunction: DI_FUNCTION,
     DeviceInfoSet: HDEVINFO,
     DeviceInfoData: PSP_DEVINFO_DATA,
@@ -421,7 +421,7 @@ pub unsafe extern "system" fn StorageCoInstaller(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn TapeClassInstaller(
+pub extern "system" fn TapeClassInstaller(
     InstallFunction: DI_FUNCTION,
     DeviceInfoSet: HDEVINFO,
     DeviceInfoData: PSP_DEVINFO_DATA,
@@ -431,7 +431,7 @@ pub unsafe extern "system" fn TapeClassInstaller(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn VolumeClassInstaller(
+pub extern "system" fn VolumeClassInstaller(
     InstallFunction: DI_FUNCTION,
     DeviceInfoSet: HDEVINFO,
     DeviceInfoData: PSP_DEVINFO_DATA,

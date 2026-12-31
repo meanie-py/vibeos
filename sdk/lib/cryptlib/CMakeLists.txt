@@ -35,7 +35,7 @@ if(CMAKE_CROSSCOMPILING)
         COMMAND ${CMAKE_COMMAND} -E copy
             ${RUST_TARGET_DIR}/${RUST_TARGET}/release/libcryptlib_rust.a
             ${RUST_CRYPTLIB_LIB}
-        DEPENDS
+        DEPENDS ${RUST_TOOLCHAIN_INPUTS}
             ${CRYPTLIB_RUST_SOURCES}
             ${RUST_WORKSPACE_DIR}/cryptlib-rust/Cargo.toml
             ${RUST_WORKSPACE_INPUTS}

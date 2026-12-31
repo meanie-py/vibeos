@@ -62,6 +62,75 @@ static UEXC_AV_SEEN: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU
 static UEXC_MISALIGN_SEEN: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static ALIGN_TRAP_SEEN: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
+static KERNEL_DATA_FIXUPS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+/// Counted apart from the plain loads, so that many of those can't use up its log records.
+static KERNEL_DATA_FIXUPS_OTHER: core::sync::atomic::AtomicU32 =
+    core::sync::atomic::AtomicU32::new(0);
+
+/// The register that a plain integer load writes, 31 for none. `None` for everything else: stores,
+/// pairs, SIMD, atomic and exclusive loads, and loads that also change their base register.
+const fn plain_load_destination(instruction: u32) -> Option<u32> {
+    // Load/store of one integer register: bits 29:27 are 111, V (26) and bit 25 are 0.
+    if instruction & 0x3E00_0000 != 0x3800_0000 {
+        return None;
+    }
+    // Base plus: unsigned offset; else a register (bit 21, 11:10 = 10); else an offset that isn't
+    // scaled (00) or an access with user rights (10).
+    let form = (instruction >> 10) & 3;
+    let plain = instruction & (1 << 24) != 0
+        || (instruction & (1 << 21) != 0 && form == 2)
+        || (instruction & (1 << 21) == 0 && (form == 0 || form == 2));
+    // opc: 0 stores, 1 loads, 2 sign-extends to 64 bits (a prefetch at size 3), 3 to 32 bits.
+    let loads = match ((instruction >> 22) & 3, instruction >> 30) {
+        (1, _) => true,
+        (2, size) => size < 3,
+        (3, size) => size < 2,
+        _ => false,
+    };
+    if plain && loads { Some(instruction & 0x1F) } else { None }
+}
+
+/// Checked while compiling; the words are what the assembler gives.
+const _: () = {
+    const LOADS: [(u32, u32); 9] = [
+        (0xf940_0423, 3), // ldr x3, [x1, #8]
+        (0xb940_0053, 19), // ldr w19, [x2]
+        (0x3940_0020, 0), // ldrb w0, [x1]
+        (0xb980_043c, 28), // ldrsw x28, [x1, #4]
+        (0x79c0_0029, 9), // ldrsh w9, [x1]
+        (0xf862_783e, 30), // ldr x30, [x1, x2, lsl #3]
+        (0xf85f_9025, 5), // ldur x5, [x1, #-7]
+        (0xf840_0826, 6), // ldtr x6, [x1]
+        (0x7940_009f, 31), // ldrh wzr, [x4]
+    ];
+    const OTHERS: [u32; 14] = [
+        0xf900_0023, // str x3, [x1]
+        0x3900_0023, // strb w3, [x1]
+        0xa940_1023, // ldp x3, x4, [x1]
+        0x3dc0_0020, // ldr q0, [x1]
+        0xfd40_0421, // ldr d1, [x1, #8]
+        0xad40_0420, // ldp q0, q1, [x1]
+        0xc85f_7c41, // ldxr x1, [x2]
+        0xc8df_fc41, // ldar x1, [x2]
+        0xf821_8062, // swp x1, x2, [x3]
+        0xf821_0062, // ldadd x1, x2, [x3]
+        0xc8a1_7c62, // cas x1, x2, [x3]
+        0xf840_8441, // ldr x1, [x2], #8
+        0xf840_8c41, // ldr x1, [x2, #8]!
+        0xf980_0020, // prfm pldl1keep, [x1]
+    ];
+    let mut i = 0;
+    while i < LOADS.len() {
+        assert!(matches!(plain_load_destination(LOADS[i].0), Some(r) if r == LOADS[i].1));
+        i += 1;
+    }
+    i = 0;
+    while i < OTHERS.len() {
+        assert!(plain_load_destination(OTHERS[i]).is_none());
+        i += 1;
+    }
+};
+
 /// Count one occurrence; true while it is within the first UEXC_FULL_RECORDS.
 /// Past that, prints one `<tag> N` line at every power of two, so the total
 /// stays readable to within 2x without a record per fault.
@@ -187,8 +256,8 @@ const _NC: u64 = 0x0000000000000004; // nolint: shadowed-c-define; no-cache → 
 const _WC: u64 = 0x0000000000000008 | SH_INNER; // nolint: shadowed-c-define; write-combine → AttrIndx 2 (Normal-NC)
 const _ND: u64 = 0x0000000000000080;
 const _RO: u64 = 0x0040000000000000 | _ND;
-const _X: u64 = 0x0000000000000000 | _ND;
-const _XR: u64 = _X;
+const _X: u64 = crate::ARM3::helpers::PTE_EXECUTE as u64 | _ND;
+const _XR: u64 = _ND;
 const _RW: u64 = 0x00C0000000000000;
 const _WC2: u64 = 0x0140000000000000 | _ND;
 const _XW: u64 = 0x0080000000000000;
@@ -1616,48 +1685,47 @@ pub unsafe extern "system" fn KiDispatchException(
         {
             let FaultDataAddr = (*ExceptionRecord).ExceptionInformation[1];
             if FaultDataAddr < MmHighestUserAddress as u64 {
-                let Instr = *((*TrapFrame).Pc as *const ULONG);
-                let Rd = Instr & 0x1F;
-                if (Instr & (1 << 22)) != 0 {
-                    // Zero the destination register(s) of the faulting load so the
-                    // kernel probe reads 0 and we skip the instruction (the
-                    // DUMMY_PSEH safe-access fixup). NB: on arm64 the KTRAP_FRAME
-                    // only holds X0..X18 (19 entries); X19..X28 live in the
-                    // KEXCEPTION_FRAME and X29/X30 are Fp/Lr (see
-                    // KeTrapFrameToContext). Writing TrapFrame.X[Rd] for Rd>=19
-                    // is out of bounds -> panic_bounds_check.
-                    macro_rules! zero_reg {
-                        ($r:expr) => {{
-                            let r = $r;
-                            match r {
-                                0..=18 => (*TrapFrame).__bindgen_anon_3.X[r as usize] = 0,
-                                19 if !ExceptionFrame.is_null() => (*ExceptionFrame).X19 = 0,
-                                20 if !ExceptionFrame.is_null() => (*ExceptionFrame).X20 = 0,
-                                21 if !ExceptionFrame.is_null() => (*ExceptionFrame).X21 = 0,
-                                22 if !ExceptionFrame.is_null() => (*ExceptionFrame).X22 = 0,
-                                23 if !ExceptionFrame.is_null() => (*ExceptionFrame).X23 = 0,
-                                24 if !ExceptionFrame.is_null() => (*ExceptionFrame).X24 = 0,
-                                25 if !ExceptionFrame.is_null() => (*ExceptionFrame).X25 = 0,
-                                26 if !ExceptionFrame.is_null() => (*ExceptionFrame).X26 = 0,
-                                27 if !ExceptionFrame.is_null() => (*ExceptionFrame).X27 = 0,
-                                28 if !ExceptionFrame.is_null() => (*ExceptionFrame).X28 = 0,
-                                29 => (*TrapFrame).Fp = 0,
-                                30 => (*TrapFrame).Lr = 0,
-                                // 31 == xzr (no destination); 19..=28 with a null
-                                // ExceptionFrame -> nothing we can fix up.
-                                _ => {}
-                            }
-                        }};
+                // A compatibility fallback on its way out (kernel-safety-adoption-plan.md): a plain
+                // integer load reads zero and is skipped. Every other instruction is a normal fault.
+                let instruction = *((*TrapFrame).Pc as *const ULONG);
+                // X0..X18 live in the trap frame, X19..X28 in the exception frame.
+                let mut discarded = 0u64;
+                let destination: Option<*mut u64> = match plain_load_destination(instruction) {
+                    Some(r @ 0..=18) => Some(core::ptr::addr_of_mut!((*TrapFrame).__bindgen_anon_3.X[r as usize])),
+                    Some(r @ 19..=28) if !ExceptionFrame.is_null() => {
+                        Some(core::ptr::addr_of_mut!((*ExceptionFrame).X19).add(r as usize - 19))
                     }
-                    zero_reg!(Rd);
-                    if (Instr & 0x3B000000) == 0x29000000 || (Instr & 0x3B000000) == 0x28000000 {
-                        let Rt2 = (Instr >> 10) & 0x1F;
-                        zero_reg!(Rt2);
-                    }
+                    Some(29) => Some(core::ptr::addr_of_mut!((*TrapFrame).Fp)),
+                    Some(30) => Some(core::ptr::addr_of_mut!((*TrapFrame).Lr)),
+                    Some(31) => Some(core::ptr::addr_of_mut!(discarded)),
+                    _ => None,
+                };
+                // Counted, and each of the first ones logged, so that the places can be fixed.
+                let (seen, count, what): (_, &[u8], &[u8]) = if destination.is_some() {
+                    (
+                        &KERNEL_DATA_FIXUPS,
+                        b"[KFIXUP] plain loads=\0",
+                        b"[KFIXUP] load of a user address reads zero, PC=\0",
+                    )
+                } else {
+                    (
+                        &KERNEL_DATA_FIXUPS_OTHER,
+                        b"[KFIXUP] others=\0",
+                        b"[KFIXUP] not a plain load, a normal fault, PC=\0",
+                    )
+                };
+                if uexc_count(seen, count) {
+                    ARM64_UART_TRACE_HEX(what.as_ptr() as PCSTR, (*TrapFrame).Pc as ULONG_PTR);
+                    ARM64_UART_TRACE_HEX(b"[KFIXUP] LR=\0".as_ptr() as PCSTR, (*TrapFrame).Lr as ULONG_PTR);
+                    ARM64_UART_TRACE_HEX(b"[KFIXUP] instruction=\0".as_ptr() as PCSTR, instruction as ULONG_PTR);
+                    ARM64_UART_TRACE_HEX(b"[KFIXUP] address=\0".as_ptr() as PCSTR, FaultDataAddr as ULONG_PTR);
                 }
-                flightrec_log(OP_KERNEL_DATA_FIXUP, (*TrapFrame).Pc as usize, fault_thread, 0);
-                (*TrapFrame).Pc += 4;
-                return;
+                if let Some(register) = destination {
+                    *register = 0;
+                    flightrec_log(OP_KERNEL_DATA_FIXUP, (*TrapFrame).Pc as usize, fault_thread, instruction);
+                    (*TrapFrame).Pc += 4;
+                    return;
+                }
             }
         }
 

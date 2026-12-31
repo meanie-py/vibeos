@@ -840,7 +840,10 @@ pub unsafe extern "system" fn IopCreateArcNamesDisk(
 
     // Browse all disks
     DiskNumber = 0;
-    'disk_loop: while DiskNumber < DiskCount {
+    // A disk that can't be opened or read is passed over. What ends the search is a failed
+    // allocation or name conversion, and the caller gets that status.
+    'cleanup: {
+        while DiskNumber < DiskCount {
         // ASSERT(DriveLayout == NULL); — invariant from cleanup-after-each-iteration
         if !lSymbolicLinkList.is_null() && *lSymbolicLinkList != UNICODE_NULL {
             // Build device name from first symbolic link
@@ -871,7 +874,7 @@ pub unsafe extern "system" fn IopCreateArcNamesDisk(
                 if Irp.is_null() {
                     ObDereferenceObject(FileObject as PVOID);
                     Status = STATUS_INSUFFICIENT_RESOURCES;
-                    break 'disk_loop;
+                        break 'cleanup;
                 }
 
                 KeInitializeEvent(
@@ -922,7 +925,7 @@ pub unsafe extern "system" fn IopCreateArcNamesDisk(
                 1u8,
             );
             if Status < 0 {
-                break 'disk_loop;
+                    break 'cleanup;
             }
 
             Status = IoGetDeviceObjectPointer(
@@ -957,7 +960,7 @@ pub unsafe extern "system" fn IopCreateArcNamesDisk(
         if Irp.is_null() {
             ObDereferenceObject(FileObject as PVOID);
             Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'disk_loop;
+                break 'cleanup;
         }
 
         KeInitializeEvent(
@@ -1019,7 +1022,7 @@ pub unsafe extern "system" fn IopCreateArcNamesDisk(
         if PartitionBuffer.is_null() {
             ObDereferenceObject(FileObject as PVOID);
             Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'disk_loop;
+                break 'cleanup;
         }
 
         // Read first sector
@@ -1037,7 +1040,7 @@ pub unsafe extern "system" fn IopCreateArcNamesDisk(
             PartitionBuffer = core::ptr::null_mut();
             ObDereferenceObject(FileObject as PVOID);
             Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'disk_loop;
+                break 'cleanup;
         }
 
         KeInitializeEvent(
@@ -1116,7 +1119,7 @@ pub unsafe extern "system" fn IopCreateArcNamesDisk(
                     1u8,
                 );
                 if Status < 0 {
-                    break 'disk_loop;
+                        break 'cleanup;
                 }
 
                 sprintf(
@@ -1132,7 +1135,7 @@ pub unsafe extern "system" fn IopCreateArcNamesDisk(
                 );
                 if Status < 0 {
                     RtlFreeUnicodeString(core::ptr::addr_of_mut!(DeviceStringW));
-                    break 'disk_loop;
+                        break 'cleanup;
                 }
 
                 IoAssignArcName(
@@ -1158,7 +1161,7 @@ pub unsafe extern "system" fn IopCreateArcNamesDisk(
                         1u8,
                     );
                     if Status < 0 {
-                        break 'disk_loop;
+                            break 'cleanup;
                     }
 
                     // Partial ARC name (no \ArcName\ prefix) — used for boot/system match
@@ -1196,7 +1199,7 @@ pub unsafe extern "system" fn IopCreateArcNamesDisk(
                         );
                         if Status < 0 {
                             RtlFreeUnicodeString(core::ptr::addr_of_mut!(DeviceStringW));
-                            break 'disk_loop;
+                                break 'cleanup;
                         }
 
                         IopStoreSystemPartitionInformation(
@@ -1221,7 +1224,7 @@ pub unsafe extern "system" fn IopCreateArcNamesDisk(
                     );
                     if Status < 0 {
                         RtlFreeUnicodeString(core::ptr::addr_of_mut!(DeviceStringW));
-                        break 'disk_loop;
+                            break 'cleanup;
                     }
 
                     IoAssignArcName(
@@ -1247,6 +1250,11 @@ pub unsafe extern "system" fn IopCreateArcNamesDisk(
     }
 
     Status = STATUS_SUCCESS;
+    }
+
+    if Status < 0 {
+        DPRINT1!("IopCreateArcNamesDisk: Status 0x%08lx\n", Status);
+    }
 
     if !DriveLayout.is_null() {
         ExFreePool(DriveLayout as PVOID);

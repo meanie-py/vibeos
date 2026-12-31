@@ -378,14 +378,14 @@ pub unsafe extern "C" fn PartMgrUpdatePartitionDevices(
                 (*partExt).__bindgen_anon_1.Mbr.as_mut().PartitionType = (*partEntry).__bindgen_anon_1.Mbr.PartitionType;
                 (*partExt).__bindgen_anon_1.Mbr.as_mut().BootIndicator = (*partEntry).__bindgen_anon_1.Mbr.BootIndicator;
             } else {
-                (*partExt).__bindgen_anon_1.Gpt.as_mut().PartitionType = (*partEntry).__bindgen_anon_1.Gpt.PartitionType;
-                (*partExt).__bindgen_anon_1.Gpt.as_mut().PartitionId = (*partEntry).__bindgen_anon_1.Gpt.PartitionId;
-                (*partExt).__bindgen_anon_1.Gpt.as_mut().Attributes = (*partEntry).__bindgen_anon_1.Gpt.Attributes as u64;
-                core::ptr::copy_nonoverlapping(
-                    &raw const (*partEntry).__bindgen_anon_1.Gpt.Name as *const _,
-                    &raw mut (*partExt).__bindgen_anon_1.Gpt.as_mut().Name as *mut _,
-                    36, // element count (u16) — size_of here copied 2x too much
-                );
+                (*partExt).__bindgen_anon_1.Gpt.as_mut().PartitionType =
+                    (*partEntry).__bindgen_anon_1.Gpt.PartitionType;
+                (*partExt).__bindgen_anon_1.Gpt.as_mut().PartitionId =
+                    (*partEntry).__bindgen_anon_1.Gpt.PartitionId;
+                (*partExt).__bindgen_anon_1.Gpt.as_mut().Attributes =
+                    (*partEntry).__bindgen_anon_1.Gpt.Attributes as u64;
+                (*partExt).__bindgen_anon_1.Gpt.as_mut().Name =
+                    (*partEntry).__bindgen_anon_1.Gpt.Name;
             }
             (*partExt).OnDiskNumber = partNumber;
             (*partEntry).PartitionNumber = partNumber;
