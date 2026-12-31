@@ -57,10 +57,11 @@ fn read_units(
 }
 /// How many files are read at once. A run over an unchanged build waits for the disk and hardly
 /// computes (4 to 8 s of CPU in 6 to 36 s, 2026-12-28), so the reads go side by side; but every
-/// build on the host waits for the same disk, hence not one per core.
+/// build on the host waits for the same disk, hence not one per core, and never more than the job
+/// slots this run was given.
 const READERS: usize = 6;
 fn readers<T: Send>(read: impl FnOnce() -> T + Send) -> Result<T, String> {
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(READERS).build();
+    let pool = crate::width::pool(READERS).build();
     Ok(pool.map_err(|e| e.to_string())?.install(read))
 }
 /// The units of all of `dirs`, in their order.
