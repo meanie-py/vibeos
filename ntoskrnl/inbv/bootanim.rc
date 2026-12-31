@@ -16,7 +16,11 @@
  * (https://creativecommons.org/licenses/by/4.0/), rasterized and recolored into the
  * boot screen's shared 16-colour palette. logo.bmp, hwksta.bmp and hserver.bmp are
  * uncompressed 4bpp, which BitBlt draws like RLE4; each keeps its original palette,
- * because the logo screen's other bitmaps (copyright, progress, line) share it. */
+ * because the logo screen's other bitmaps (copyright, progress, line) share it.
+ *
+ * logo_christmas.bmp is logo.bmp with a hat, drawn for VibeOS. Colours 2 and 11 belong to the
+ * holiday: a holiday's logo sets them, and logo, copyright, progress, line and shutdown don't use
+ * them (docs/engineering/boot-holidays-design.md). */
 
 IDB_HIBERNATE_BAR   BITMAP "inbv/resources/hibernate.bmp"
 IDB_SHUTDOWN_MSG    BITMAP "inbv/resources/shutdown.bmp"
@@ -30,7 +34,7 @@ IDB_SERVER_HEADER   BITMAP "inbv/resources/hserver.bmp"
 IDB_SERVER_FOOTER   BITMAP "inbv/resources/fserver.bmp"
 
 /* ReactOS additions */
-//IDB_LOGO_XMAS       BITMAP "inbv/resources/logo_xmas.bmp"
+IDB_LOGO_XMAS       BITMAP "inbv/resources/logo_christmas.bmp"
 IDB_ROTATING_LINE   BITMAP "inbv/resources/line.bmp"
 IDB_PROGRESS_BAR    BITMAP "inbv/resources/progress.bmp"
 IDB_COPYRIGHT       BITMAP "inbv/resources/copyright.bmp"

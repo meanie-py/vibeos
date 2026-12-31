@@ -1160,6 +1160,18 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
 - On purpose, stays: amd64 `PTE_WRITECOPY` carries NX, as on Windows; the C's has no NX.
 
 ### Owed work (moved from closed docs)
+- [ ] **Holiday boot logos, Christmas first** *(filed 2026-12-27, wished for by the user)*. One table of holidays
+  (`sdk/lib/rust/inbv-rust/src/holiday.rs`), each entry with its dates, where it applies and its picture. Christmas is
+  our own logo with a red hat, 20 to 31 December. `Session Manager\BootHoliday` switches holiday logos off or forces
+  one. **Owner:** upstream-sync. **Plan:**
+  [`boot-holidays-design.md`](../engineering/boot-holidays-design.md). **Next:** the test boots. **Done when:** a boot
+  dated 25 December shows the hat, one on an ordinary day and one with the switch at 0 don't.
+- [ ] **More holiday logos: Valentine's Day, New Year, local cultural holidays** *(filed 2026-12-31, wished for by the
+  user)*. Each is one table entry and one picture (190x224, 16 colours, two of them its own). Fixed dates and the choice
+  by region are in place; the region is the system locale's, since no user is loaded when the logo is drawn. Moving
+  dates (Easter, Lunar New Year, Diwali, Eid) need their date rule first, and tables of dates a reminder in `check`
+  before they run out. **Owner:** none. **Plan:** the same document. **Done when:** a second holiday shows on its days
+  and, if it is a local one, only in its region.
 - [ ] **acpica-sys bindings are older than the vendored ACPICA** *(filed 2026-12-26)*. The bindings in
   `acpica-sys/src/bindgen_*.rs` say `ACPI_CA_VERSION` 0x20221020; `vendor/acpica`, which is what gets
   compiled, is 0x20260408, and seven constants differ between the two. None of those constants is used
