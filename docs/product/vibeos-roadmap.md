@@ -1884,19 +1884,32 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - `RtlInitializeContext` (clean on Windows, 166 checks) and `RtlMemoryStream`: `write_bytes` to a
     null or misaligned pointer.
   - **Owner:** none. **Next:** RtlBitmapApi, then RtlInitializeContext. **Done when** no apitest row has exit=-531475628.
-- **Thirteen apitests are clean on Windows 11 and not here (OPEN, 2026-12-31).** Until the apitests had
-  working exception handlers they died at their first deliberate fault, so nobody saw these. Passed
-  and failed checks here, amd64: kernel32 SystemFirmware 269/18; ntdll NtAllocateVirtualMemory 211/1,
-  RtlDetermineDosPathNameType 168/14, RtlGetFullPathName_UstrEx 366/3, UserModeException 360/5,
-  `_vsnprintf` 10/2, `_vsnwprintf` 9/2, sprintf 76/3; shell32 AddCommas 9/2; shlwapi IsQSForward
-  4720/47; spoolss ReallocSplStr 5/1; user32 CharFuncs 232/27, wsprintfApi 73/5.
-  Possibly one cause each: the printf family, and the two path functions.
-  - **Owner:** analyst traces them. **Done when** each row equals
-    `tools/conformance-baseline/win11-amd64/apitest.txt` or says why not.
+- **Thirteen apitests are clean on Windows 11 and not here (OPEN, traced 2026-12-31).** Until the
+  apitests had working exception handlers they died at their first deliberate fault, so nobody saw
+  these. Passed and failed checks here, amd64:
+  - kernel32 SystemFirmware 269/18, ntdll RtlDetermineDosPathNameType 168/14: owner lint-rs.
+  - ntdll sprintf 76/3, `_vsnprintf` 10/2, `_vsnwprintf` 9/2: a NULL format, or a NULL buffer with a
+    size, must return -1. Owner lint-rs.
+  - user32 CharFuncs 232/27: CharNextW and CharPrevW stop between a letter and its combining marks.
+  - shlwapi IsQSForward 4720/47: the error code of Windows 2003 (OLECMDERR_E_NOTSUPPORTED instead of
+    OLECMDERR_E_UNKNOWNGROUP).
+  - shell32 AddCommas 9/2: 0 becomes an empty string; AddCommasW must ask for the leading zero.
+  - ntdll NtAllocateVirtualMemory 211/1: one check, line 624.
+  - No fix planned: spoolss ReallocSplStr 5/1, user32 wsprintfApi 73/5, ntdll
+    RtlGetFullPathName_UstrEx 366/3 and UserModeException 360/5. The reasons stand in the head of
+    `tools/conformance-baseline/amd64/apitest.txt`.
+  - **Owner:** lint-rs for the first two lines; the rest open. **Next:** the ntdll and kernel32 rows.
+    **Done when** each row equals `tools/conformance-baseline/win11-amd64/apitest.txt` or has its
+    reason there.
 - **shell32 ExtractIconEx and SHParseDisplayName pass one check fewer than on 2026-12-26 (OPEN,
-  2026-12-31).** 8 instead of 9, 113 instead of 114, in four sweeps on base 0e42d8ad47f. Their rows in the amd64 table keep the old count, so a sweep stays red until this is
-  fixed. ExtractIconEx finds 18 icons in explorer.exe where 28 are expected.
-  - **Owner:** analyst. **Done when** both rows are back.
+  2026-12-31).** 8 instead of 9, 113 instead of 114, in four sweeps on base 0e42d8ad47f. Their rows
+  in the amd64 table keep the old count, so a sweep stays red. Neither is a fault in shell32:
+  - ExtractIconEx: ROS.ico's 256x256 picture finds no room in the 32 MB paged pool. Its other two
+    failures (explorer.exe has 18 icons, the test wants 28) are Windows 11's as well.
+  - SHParseDisplayName: `shell:programfiles` is found now, most likely since 4571d6d9c4d. The test
+    wants it refused, as Windows has done here since Vista.
+  - **Owner:** conformance for the first (`paged-pool-from-ram`), the second open. **Done when** both
+    rows are back.
 - **arm64: no exception gets out of a delay-loaded import whose library or function is missing (OPEN,
   toolchain, 2026-12-31).** The helper raises 0xC06D007E or 0xC06D007F, which the caller may catch.
   On arm64 the program ends instead: lld writes the thunk that calls the helper

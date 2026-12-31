@@ -13,6 +13,10 @@
 # setup: ntdll_apitest.exe NtWriteFile: writes below %SystemRoot%, which is the read-only live CD in a sweep
 # shell32 CShellLink: one failure is the setup's, a suite folder name of more than 8 letters.
 # 37 rows are from 20261231-140456-qH53MK and 20261231-143501-5YrXt5, the same in both: the tests' exception handlers work since.
+# Fail here, pass on Windows 11, and stay so: spoolss ReallocSplStr (our msvcrt's wcscmp takes NULL as an empty string,
+# and something of ours relies on it), user32 wsprintfApi (Windows faults on bad input, ours doesn't), ntdll
+# RtlGetFullPathName_UstrEx (which outputs are written before a fault; the C does the same), ntdll UserModeException (QEMU's
+# TCG runs INVD and WBINVD in user mode and judges LOCK HLT before the privilege; SYSEXIT probably alike).
 # Re-seed a row after a fix:
 #   python tools/conformance/parse_apitest_serial.py <serial.log> --baseline <this file>
 acpi_apitest.exe Bus_PDO_EvalMethod FAIL-EXIT pass=326 fail=9 skip=0 exit=9
