@@ -64,10 +64,16 @@ already shares the compiles of.
 **Maintenance, since (2026-10-16):**
 - **GC runs itself.** A green `vibeos-cli build` collects the store at most once a day
   (`last-gc` stamp in the store root; a non-blocking claim, so lanes never queue on
-  it). None starts while a gate or a landing runs, in any lane, unless less than 140 GiB
-  is free on disk; the gate or landing starts an overdue one when it is over, as a process
-  nobody waits for, with its lines at the end of that run's `full.log`. `gc-disabled` in the store root turns it off for every lane; `VIBEOS_STORE_GC=0`
+  it). None starts while a gate, a landing or an install runs, in any lane, unless less than
+  140 GiB is free on disk; the gate or landing starts an overdue one when it is over, as a
+  process nobody waits for, with its lines at the end of that run's `full.log`. `gc-disabled` in the store root turns it off for every lane; `VIBEOS_STORE_GC=0`
   for one build. The first apply took the store from 9.1 G to 7.4 G.
+- **Builds go on beside it** (`tools/vibeos-test/src/store_sweep.rs`). It reads the store
+  without the lock and removes in small groups under it, for half a second at a time or
+  until the removal under way is done. Whatever came back into use meanwhile stays: every such
+  use renames a file into `refs`, `leases` or `actions`, and inotify tells. With 25,000
+  actions, 640,000 refs and two builds beside it, the longest wait for the lock was 1.3 s,
+  and 450 s with `Store::gc`, which `artifact gc` still runs (2026-12-31).
 - **Refs die with their consumer.** A ref whose worktree is gone, or whose cargo `out`
   directory has since been replaced, stops rooting anything once older than the grace
   period (`lane_ref_alive`); 7,697 of 26,588 refs were dead. `gc --keep-dead-refs`
