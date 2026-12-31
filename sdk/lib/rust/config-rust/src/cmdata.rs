@@ -576,9 +576,16 @@ extern "C" {
     static POOL_CONTROL_VECTOR: SubVector<1>;
 }
 
-// Total entry count: 194 (the 17 cross-crate CVs: 2+1+2+156+1+2+12+5+2+2+2+1+1+2+1+1+1)
-// + 1 IOMGR + 2 CMLAZY + 1 CMDELAY + 50 CMDATA_LOCAL + 1 NULL terminator = 249.
-const CV_TOTAL: usize = 249;
+// Entries of the 17 vectors above that live in other crates.
+const CV_FOREIGN: usize = 2 + 1 + 2 + 156 + 1 + 2 + 12 + 5 + 2 + 2 + 2 + 1 + 1 + 2 + 1 + 1 + 1;
+// Everything cm_build_control_vector copies, and the NULL terminator. config-rust's own vectors
+// are counted by the compiler, so a new entry in one of them needs no change here.
+const CV_TOTAL: usize = CV_FOREIGN
+    + IOMGR_CONTROL_VECTOR.0.len()
+    + crate::cmlazy::CMLAZY_CONTROL_VECTOR.0.len()
+    + crate::cmdelay::CMDELAY_CONTROL_VECTOR.0.len()
+    + CMDATA_LOCAL_CV.len()
+    + TERMINATOR.len();
 
 // CmControlVector is RUNTIME-assembled (was a compile-time const concatenation).
 // WHY: the crate-split severs config into config-rust, and const-eval cannot
