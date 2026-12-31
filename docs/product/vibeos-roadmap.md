@@ -1898,7 +1898,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - No fix planned: spoolss ReallocSplStr 5/1, user32 wsprintfApi 73/5, ntdll
     RtlGetFullPathName_UstrEx 366/3 and UserModeException 360/5. The reasons stand in the head of
     `tools/conformance-baseline/amd64/apitest.txt`.
-  - **Owner:** lint-rs for the first two lines; the rest open. **Next:** the ntdll and kernel32 rows.
+  - **Owner:** lint-rs for the first two lines, upstream-sync for CharFuncs, IsQSForward and
+    AddCommas. **Next:** the ntdll and kernel32 rows.
     **Done when** each row equals `tools/conformance-baseline/win11-amd64/apitest.txt` or has its
     reason there.
 - **shell32 ExtractIconEx and SHParseDisplayName pass one check fewer than on 2026-12-26 (OPEN,
@@ -1908,8 +1909,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     failures (explorer.exe has 18 icons, the test wants 28) are Windows 11's as well.
   - SHParseDisplayName: `shell:programfiles` is found now, most likely since 4571d6d9c4d. The test
     wants it refused, as Windows has done here since Vista.
-  - **Owner:** conformance for the first (`paged-pool-from-ram`), the second open. **Done when** both
-    rows are back.
+  - **Owner:** conformance for the first (`paged-pool-from-ram`), upstream-sync for the second.
+    **Done when** both rows are back.
 - **arm64: no exception gets out of a delay-loaded import whose library or function is missing (OPEN,
   toolchain, 2026-12-31).** The helper raises 0xC06D007E or 0xC06D007F, which the caller may catch.
   On arm64 the program ends instead: lld writes the thunk that calls the helper
