@@ -1077,8 +1077,23 @@ pub unsafe extern "system" fn SetDIBitsToDevice(
         return set_dib_to_dev_exit(Bits, pvSafeBits, lpbmi, pConvertedInfo, LinesCopied);
     }
 
+    let compression = (*pConvertedInfo).bmiHeader.biCompression;
+    let band = if top_down != 0 && matches!(compression, BI_RGB | BI_BITFIELDS) {
+        if Height as i32 <= 0 {
+            // Nothing is drawn, and this is what Windows 11 answers.
+            let lines = if YSrc > 0 { ScanLines as INT } else { 0 };
+            return set_dib_to_dev_exit(Bits, pvSafeBits, lpbmi, pConvertedInfo, lines);
+        }
+        let Some(band) = TopDownBand::new(StartScan, ScanLines, YSrc, Height) else {
+            return set_dib_to_dev_exit(Bits, pvSafeBits, lpbmi, pConvertedInfo, ScanLines as INT);
+        };
+        Some(band)
+    } else {
+        None
+    };
+
     /* Below code modeled after Wine's nulldrv_SetDIBitsToDevice */
-    if StartScan <= (YSrc as u32).wrapping_add(bmiHeight) {
+    if band.is_none() && StartScan <= (YSrc as u32).wrapping_add(bmiHeight) {
         if ((*pConvertedInfo).bmiHeader.biCompression == BI_RLE8)
             || ((*pConvertedInfo).bmiHeader.biCompression == BI_RLE4)
         {
@@ -1227,6 +1242,41 @@ pub unsafe extern "system" fn SetDIBitsToDevice(
         return set_dib_to_dev_exit(Bits, pvSafeBits, lpbmi, pConvertedInfo, LinesCopied);
     }
 
+    if let Some(band) = band {
+        let info = &mut (*pConvertedInfo).bmiHeader;
+        let bits = gajBitsPerFormat[BitmapFormat(info.biBitCount as ULONG, compression) as usize];
+        let row = width_bytes_align32(info.biWidth, bits as LONG) as ULONG;
+        let mut size: ULONG = 0;
+        // The rows drawn are among the ones copied above.
+        let fits = NT_SUCCESS(rtl_ulong_mult(row, band.first + band.rows, &mut size));
+        if pvSafeBits.is_null() || !fits || size > cjBmpScanSize {
+            return set_dib_to_dev_exit(Bits, pvSafeBits, lpbmi, pConvertedInfo, 0);
+        }
+        if compression == BI_RGB {
+            info.biSizeImage = row * band.rows;
+        }
+        let drawn = NtGdiSetDIBitsToDeviceInternal(
+            hdc,
+            XDest,
+            YDest,
+            Width,
+            band.skip + band.rows,
+            XSrc,
+            0,
+            band.skip,
+            band.rows,
+            (pvSafeBits as LPBYTE).add((row * band.first) as usize),
+            pConvertedInfo as LPBITMAPINFO,
+            ColorUse,
+            row * band.rows,
+            ConvertedInfoSize,
+            TRUE,
+            core::ptr::null_mut(),
+        );
+        LinesCopied = if drawn != 0 { ScanLines as INT } else { 0 };
+        return set_dib_to_dev_exit(Bits, pvSafeBits, lpbmi, pConvertedInfo, LinesCopied);
+    }
+
     /* Calculation of ScanLines for NtGdiSetDIBitsToDeviceInternal */
     if YDest >= 0 {
         ScanLines = core::cmp::min((Height as i32).wrapping_abs() as UINT, ScanLines);
@@ -1336,6 +1386,34 @@ pub unsafe extern "system" fn SetDIBitsToDevice(
     // Exit:
     let _ = cjBmpScanSize;
     set_dib_to_dev_exit(Bits, pvSafeBits, lpbmi, pConvertedInfo, LinesCopied)
+}
+
+/// The part of a top-down image that SetDIBitsToDevice draws from one band of its rows.
+/// DIVERGES from the C, which drops a band that doesn't fill the rectangle: this is the rule that
+/// Windows 11 follows. The last row of the band belongs at the bottom of the rectangle when
+/// nothing comes after it, so an earlier band starts further down.
+#[derive(Clone, Copy)]
+struct TopDownBand {
+    /// Rows at the top of the rectangle that this band leaves alone.
+    skip: u32,
+    /// The first row of the band that is drawn.
+    first: u32,
+    rows: u32,
+}
+
+impl TopDownBand {
+    fn new(start: u32, lines: u32, y_src: i32, height: u32) -> Option<Self> {
+        let first = i64::from(start) + i64::from(lines) - i64::from(y_src) - i64::from(height);
+        let skip = (-first).max(0);
+        let first = first.max(0);
+        let rows = (i64::from(height) - skip).min(i64::from(lines) - first);
+        // Each is at most `height` or `lines` once a row is left to draw.
+        (rows > 0).then_some(Self {
+            skip: skip as u32,
+            first: first as u32,
+            rows: rows as u32,
+        })
+    }
 }
 
 /// The `Exit:` epilogue of SetDIBitsToDevice — frees the safe-bits copy and the converted
