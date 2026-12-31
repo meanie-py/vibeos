@@ -262,16 +262,19 @@ mod tests {
     }
     #[test]
     fn the_largest_growth_fits() {
-        let long = "x".repeat(5000);
+        // Miri took 9 to 14 minutes for the large block. In the small one a text or an entry too
+        // many still takes far more than the 80 WCHARs `room` has to spare.
+        let (length, times) = if cfg!(miri) { (200, 10) } else { (5000, 50) };
+        let long = "x".repeat(length);
         let (p, c) = (
             std::format!("ProgramFiles(x86)={long}"),
             std::format!("CommonProgramFiles(x86)={long}"),
         );
         let twice: Vec<&str> = [p.as_str()]
             .into_iter()
-            .chain(["ProgramFiles="; 50])
+            .chain(["ProgramFiles="].repeat(times))
             .collect();
-        assert_eq!(conv(&twice).iter().filter(|e| e.len() > 5000).count(), 2);
+        assert_eq!(conv(&twice).iter().filter(|e| e.len() > length).count(), 2);
         for b in [
             &[p.as_str()][..],
             &[c.as_str(), p.as_str()],
