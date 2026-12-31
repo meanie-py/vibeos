@@ -788,6 +788,8 @@ pub unsafe extern "system" fn AfdConnectedSocketReadData(
             return UnlockAndMaybeComplete(FCB, Status, Irp, 0);
         } else {
             (*FCB).PollState &= !AFD_EVENT_RECEIVE;
+            // Under way already, unless the transport refused the last one.
+            PostDatagramReceive(FCB);
             return LeaveIrpUntilLater(FCB, Irp, FUNCTION_RECV);
         }
     }
@@ -1131,6 +1133,8 @@ pub unsafe extern "system" fn AfdPacketSocketReadData(
         return UnlockAndMaybeComplete(FCB, Status, Irp, 0);
     } else {
         (*FCB).PollState &= !AFD_EVENT_RECEIVE;
+        // Under way already, unless the transport refused the last one.
+        PostDatagramReceive(FCB);
         return LeaveIrpUntilLater(FCB, Irp, FUNCTION_RECV);
     }
 }
