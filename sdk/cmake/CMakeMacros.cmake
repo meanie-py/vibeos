@@ -269,6 +269,8 @@ macro(dir_to_num dir var)
         set(${var} 84)
     elseif(${dir} STREQUAL reactos/syswow64/wbem)
         set(${var} 85)
+    elseif(${dir} STREQUAL reactos/system32/licenses)
+        set(${var} 86)
     elseif(${dir} STREQUAL reactos/bin/testdata/old)
         set(${var} 83)
 
