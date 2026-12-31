@@ -713,7 +713,10 @@ mod tests {
         static MADE: std::sync::OnceLock<(tempfile::TempDir, BTreeMap<String, String>)> = std::sync::OnceLock::new();
         let (made, keys) = MADE.get_or_init(|| {
             let root = tempfile::tempdir().unwrap();
-            let (_, keys) = fill(&root.path().join("store"));
+            let (s, keys) = fill(&root.path().join("store"));
+            // A record is written for what is read more than two seconds after it was made, so
+            // on a busy host there are some, read-only, where a test puts its own.
+            let _ = fs::remove_dir_all(s.base.join("verified"));
             (root, keys)
         });
         fn copy(from: &Path, to: &Path) {
