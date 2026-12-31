@@ -788,7 +788,8 @@ mod tests {
                     if stops > 1 + u32::from(drain_once) {
                         if let Some(hold) = hold_after_sample {
                             if hold {
-                                thread::sleep(Duration::from_millis(500));
+                                // Silent until the client has given up and hangs up.
+                                while input.read_line(&mut line).is_ok_and(|n| n > 0) {}
                             }
                             break;
                         }
@@ -925,7 +926,8 @@ mod tests {
             let socket = temp.path().join("qmp.sock");
             let server = monitor_mode(&socket, false, Some(hold), false);
             let mut fp = Fingerprinter::new(vec![], temp.path(), &temp.path().join("ram")).unwrap();
-            fp.qmp.connect(&socket, Duration::from_millis(100)).unwrap();
+            // Long enough for the first sample on a busy host too: 100 ms were not (2026-12-31).
+            fp.qmp.connect(&socket, Duration::from_secs(2)).unwrap();
             let path = temp.path().join(SAMPLES_FILE);
             let result = record_loop(&mut fp, 0.005, &path);
             assert_eq!(fs::read_to_string(path).unwrap().lines().count(), 1);
