@@ -940,6 +940,14 @@ mod tests {
                     }
                 })
             }).collect();
+            // Also when a sweep fails: the scope waits for the workers before it says so.
+            struct Stop<'a>(&'a AtomicBool);
+            impl Drop for Stop<'_> {
+                fn drop(&mut self) {
+                    self.0.store(true, SeqCst);
+                }
+            }
+            let end = Stop(&stop);
             let mut removed = 0;
             let mut runs = 0;
             while runs < 10 || rounds.load(SeqCst) < 40 {
@@ -950,7 +958,7 @@ mod tests {
                     break;
                 }
             }
-            stop.store(true, SeqCst);
+            drop(end);
             for w in workers {
                 w.join().unwrap();
             }
