@@ -42,8 +42,9 @@ _1 = %cdname%,%cdtagfile%,,""
 7 = bin
 
 [DiskSpaceRequirements]
-; Required free system partition disk space in MB
-FreeSysPartDiskSpace=450
+; Size in MB that the partition for the system must have at least. An amd64 installation takes
+; 625 of them, the 32-bit files included (2026-12-28); the rest is for the first start and the user.
+FreeSysPartDiskSpace=800
 
 ;
 ; The [SourceDisksFiles] section lists all the files available to the

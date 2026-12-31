@@ -1473,8 +1473,7 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   Unverified 2026-12-20.
   **Owner:** none. **Plan:** this entry. **Next:** a new screenshot. **Done when:** the strip is
   painted, or the bug is in the registry.
-- [ ] **Boot media strip follow-ups**: ~~bootcd/regtest `.lst`~~ (done: `boot/boot_images.cmake` strips both) and `reactos.cab` are not DWARF-stripped (installer path, now relevant to install-smoke); arm64 ramdisk staging could take the same pass. *Source:* `archive/performance-investigation.md:252`. *Evidence:* low; not re-checked on master.
-  On 2026-12-20 the build file says the cab is left alone on purpose.
+- [ ] **Boot media strip follow-ups**: ~~bootcd/regtest `.lst`~~ (done: `boot/boot_images.cmake` strips both) and ~~`reactos.cab`~~ (done 2026-12-28: its files are stripped before they are packed); arm64 ramdisk staging could take the same pass. *Source:* `archive/performance-investigation.md:252`. *Evidence:* low; not re-checked on master.
   **Owner:** none. **Plan:** this entry. **Next:** strip in `qemu/mkramdisk.sh`, or note that row
   10b retires it. **Done when:** the arm64 image is stripped or gone.
 - [x] **`--allow-multiple-definition` still in explorer/advapi32/kernel32 CMakeLists**: step 3 is owned by `one-rust-graph-plan.md`; confirm it is tracked there (branch `kill-allow-multiple-def`, 2026-07-10, parked). *Source:* `archive/allow-multiple-definition-ratchet.md` header.
@@ -2906,22 +2905,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   The `inherit` payload reports the
   same gap as TODO for a 32-bit parent and a 64-bit child, and grades it once the child starts.
   **Owner:** CRT (taken over from fex 2026-12-23). **Plan:** this entry. **Next:** add the spawn32 rung that launches a native exe, so the failure is graded. **Done when:** that rung passes on amd64.
-- **An installed amd64 system can't run 32-bit programs: the installer ships no SysWOW64 (OPEN,
-  found 2026-12-24 by CRT; needed for Phase 1 item 4, the daily driver).** After an installation
-  `system32` has `wow64.dll` and `wow64cpu.dll`, but there is no `SysWOW64` folder and none of the
-  live CD's 32-bit DLLs. The WoW64 layer itself works there: with `syswow64` and the x86 `winsxs`
-  assemblies copied from the live CD onto an installed disk, the `keep32` test and
-  `tools/payloads/rename32` pass. `Program Files (x86)`, its registry values and its variables are
-  there on both media and match Windows 11 (payload `env32`). The install CD is
-  about 590 MB. The 32-bit files are to go into its `reactos.cab` without debug data, and so are
-  the 64-bit files, which have theirs there today: by estimate 108 MB and 125 MB packed, where the
-  64-bit files alone take 264 MB now. The CD is meant to stay within 700 MB (737,280,000 bytes),
-  and the build is to fail above that. Should they not fit, the user agreed on 2026-12-27 to a
-  bigger CD for these files, up to about 711 MB.
-  **Owner:** CRT. **Plan:** this entry. **Next:** the 32-bit files in `reactos.cab` with setup's
-  folder list and free-space check, without the test programs. **Done when:** `install-smoke` runs
-  a 32-bit program on the installed system without files copied in, and every file in `SysWOW64` is
-  a 32-bit image.
+- **An installed amd64 system runs 32-bit programs (DONE 2026-12-28, CRT).** `reactos.cab` carries the
+  live CD's 710 x86 images and the other files of `SysWOW64` and the x86 `winsxs`; the probe guests of the live CD
+  stay out. `install-smoke` starts the 32-bit Command Prompt on the installed desktop, checks its
+  program-folder variables, and that every image in `SysWOW64` is x86. The cabinet's files are
+  stripped of debug data, so the install CD shrank from 604 to 579 MB and an installation from 871
+  to 650 MB. The build fails when an install CD exceeds 700 MB (737,280,000 bytes).
+- **Network boot of FreeLdr on a BIOS is untested (OPEN, noted 2026-12-28 by CRT).** The BIOS loader
+  has the code (`freeldr-rust`'s `pxe.rs`); on UEFI it is an inert stub. No test starts it, and the
+  size check of `freeldr.sys` covers only loading from a disk or a CD. **Owner:** none. **Plan:** this
+  entry. **Next:** start the loader over PXE in QEMU (its built-in TFTP server) and see whether the
+  menu comes. **Done when:** a lane does that, or the code is removed.
 - **A 32-bit program that opens a registry key missing from `Wow6432Node` gets the 64-bit key
   (OPEN, kept on purpose for now).** Windows reports the key as missing. The fallback
   (`config-rust/src/cmwow64.rs`) is there because `Wow6432Node` starts empty. Wrong answers are
