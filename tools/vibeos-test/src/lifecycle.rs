@@ -419,6 +419,10 @@ pub fn launch_retry(host: &mut dyn crate::callback::Host, a: &Value) -> Result<V
         last = result["error"].clone();
         host.call("launch_log",json!({"message":format!("{}: start failed (attempt {attempt}/{attempts}): {}",a["label"].as_str().unwrap_or("launch"),last.as_str().unwrap_or("unknown launch error"))}))?;
         host.call("launch_stop", json!({}))?;
+        // It waited as long as it may; another attempt would wait as long again.
+        if result["retry"] == false {
+            return Ok(json!({"attempts":attempt,"timings":{},"error":last}));
+        }
         if attempt < attempts {
             thread::sleep(Duration::from_secs_f64(pause));
         }
