@@ -1661,6 +1661,32 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Printers can't be changed, added or printed to through spoolsv (OPEN, 2026-12-27, owner
+  upstream-sync).** `SetPrinter` answers ERROR_INVALID_FUNCTION without doing anything, and
+  `AddPrinter` does the same (spoolsv-rust `printers.rs`, as in the C). `StartDocPrinter` fails
+  with 3 (path not found) on the live CD. Its spool folder may simply not be writable there; an
+  installed system is unchecked. From a 32-bit program these have no test yet:
+  the job structures, PRINTER_INFO levels other than 2, SPLCLIENT_INFO_2, AddPort, ConfigurePort and
+  PrinterMessageBox (modrun suite `rpcifaces32` covers the rest). **Done when** a program adds a printer, changes it and prints a
+  document on an installed system.
+- **netsh: what Windows 11 does and ours doesn't yet (OPEN, 2026-12-27, no owner).** Scripts, aliases
+  and exit codes behave as on Windows (`20261227-050547-aflfFD`, `20261227-050858-3Jcslr`,
+  `20261227-054457-ztMDPx`). Missing:
+  - `interface show interface` prints "InterfaceShowInterface(): Not implemented yet!" and answers
+    success, also with an argument that Windows refuses with the command's help.
+  - The usage line has no `-u` and `-p` (log on to the remote computer as another user).
+  - Some message texts differ, such as the one for a script that can't be opened.
+  - **Done when** the three runs' scripts print the interfaces and refuse a wrong argument.
+- **SetThreadStackGuarantee does nothing (OPEN, 2026-12-26, no owner).** It answers success, never
+  sets the TEB's GuaranteedStackBytes, and returns 0 as the old size where Windows 11 returns the
+  0x5000 set before (`20261226-220239-IISgzu`; kernel32-rust `client/thread.rs`). **Done when** the
+  guarantee is kept on a stack overflow.
+- **No WMI data from drivers (OPEN, 2026-12-26, no owner).** WMILIB is a stub (upstream has a
+  library since 1a3f374a7af), and `IoWMIRegistrationControl` answers success without asking the
+  driver what it offers. The library and the kernel side (registration, queries, events) are one
+  piece of work. **Done when** a program reads a disk driver's WMI data as on Windows 11.
+- **All programs share one volume (possible feature, 2026-12-26).** On Windows 11 each process has
+  its own mixer volume and hears only of its own changes; here all share the card's mixer.
 - **widl marks an unsigned pointer-sized integer in a structure as signed (OPEN, 2026-12-28, upstream-sync; from reading,
   no failure known).** It writes FC_INT3264 there, so a value from 0x80000000 up is sign-extended when a 64-bit process reads
   it; as a parameter it is FC_UINT3264. It concerns ULONG_PTR members with such values. **Done when:** the
@@ -1906,6 +1932,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Unchecked:** nothing here reads the DMAR table. Firmware that uses x2APIC often turns
     interrupt remapping on; if it leaves that on, old-format device interrupts may be blocked
     even in xAPIC mode.
+  - If the INIT for a processor that was given up hits it in the middle of a debug print, that
+    print's lock stays held and the boot processor waits at its next print. Only a machine with a
+    processor that doesn't start in time can get there.
   **Next:** find out what firmware leaves of interrupt remapping at handover (DMAR, GSTS.IRES),
   and turn it off or program it. **Done when:** amd64 boots with x2APIC left on, on all
   processors, with device interrupts.
