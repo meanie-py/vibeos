@@ -4,6 +4,7 @@ pub const INITIAL_BUFFER_SIZE: i32 = 200;
 
 /// Connects to the NTLM provider for one exchange. There is none until NTLM is built on lsass, and
 /// without one SECUR32_initNTLMSP adds no package.
+// EMPTY-BY-DESIGN: NTLM has no provider yet, and the error is how its callers learn that.
 #[no_mangle]
 pub unsafe extern "C" fn fork_helper(
     _new_helper: *mut PNegoHelper,
