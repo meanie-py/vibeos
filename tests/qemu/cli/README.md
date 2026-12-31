@@ -546,11 +546,13 @@ for the build matrix (`source-deferred`) so generated inputs belong to this
 worktree. New scanners default to deferred. Children report executed inventories,
 and the parent rejects missing/incorrect coverage. Standalone `--scope source`
 still runs the whole source suite. Cargo-link, committed-drift, binary and
-cohab guards remain per architecture. A push stamp requires the shared source
+cohab guards remain per architecture. After the last build, `--scope store-owners` reads every
+artifact-store reference once for all architectures and fails if the lint has one on file under
+a wrong owner. A push stamp requires it, the shared source
 result and every requested architecture's guards, as well as the other gate stages.
 The underlying `check --scope source-early --strict`,
-`check --scope source-deferred --strict`, `check --scope source --strict`, and
-`check --scope arch --strict --arch X` commands are explicitly partial diagnostics,
+`check --scope source-deferred --strict`, `check --scope source --strict`,
+`check --scope store-owners --strict` and `check --scope arch --strict --arch X` commands are explicitly partial diagnostics,
 not standalone full checks. They cannot combine with `--only` or baseline updates;
 ordinary `check --strict --arch X` still runs both partitions.
 
