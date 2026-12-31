@@ -505,23 +505,26 @@ unsafe fn call_and_probe_callback_reply<R>(
     input_len: ULONG,
     size: ReplySize,
     consume: impl for<'a> FnOnce(CallbackReply<'a>) -> Result<R, ReplyError>,
-) -> Option<R> {
+) -> Result<R, (NTSTATUS, ULONG)> {
+    use ntkrnl_sys::constants::{STATUS_ACCESS_VIOLATION, STATUS_INFO_LENGTH_MISMATCH};
+
     let mut reply: PVOID = core::ptr::null_mut();
-    let mut returned = size.expected().as_u32()?;
+    let mut returned = size.expected().as_u32().ok_or((STATUS_INFO_LENGTH_MISMATCH, 0))?;
     let status = KeUserModeCallback(id, input, input_len, &mut reply, &mut returned);
     if !NT_SUCCESS(status) {
-        ERR!("0x%lX, %p, %lu\n", status, reply, returned);
-        return None;
+        return Err((status, returned));
     }
     // SAFETY: the address and extent are this invocation's pair. The reader
     // probes each requested range and copies with KmProtectedCopyMemory.
-    match CallbackReply::with(reply, returned, size, crate::copy::_MmCopyFromCaller, consume) {
-        Ok(value) => Some(value),
-        Err(_) => {
-            ERR!("0x%lX, %p, %lu\n", status, reply, returned);
-            None
-        }
-    }
+    CallbackReply::with(reply, returned, size, crate::copy::_MmCopyFromCaller, consume)
+        .map_err(|error| {
+            let status = match error {
+                ReplyError::Length => STATUS_INFO_LENGTH_MISMATCH,
+                ReplyError::Address => STATUS_ACCESS_VIOLATION,
+                ReplyError::Copy(status) => status,
+            };
+            (status, returned)
+        })
 }
 
 #[no_mangle]
@@ -579,7 +582,7 @@ pub unsafe extern "system" fn co_IntCallWindowProc(
                 );
                 reply.copy_suffix_into(output)
             },
-        ).is_some()
+        ).is_ok()
     });
     if success != Some(true) {
         return 0;
@@ -1630,11 +1633,17 @@ pub unsafe extern "system" fn co_ClientImmLoadLayout(
             )
         },
     );
-    let Some(bytes) = captured else { return 0 };
+    let bytes = match captured {
+        Ok(bytes) => bytes,
+        Err((status, returned)) => {
+            ERR!("IME layout callback failed (0x%lX, %lu bytes)\n", status, returned);
+            return 0;
+        }
+    };
 
     // Decode just the BOOL from the complete kernel copy. Publish opaque
     // IME bytes only on success and after reacquiring USER.
-    const { assert!(offset_of!(IMMLOADLAYOUT_CALLBACK_OUTPUT, ret) == 0) };
+    const _: () = assert!(offset_of!(IMMLOADLAYOUT_CALLBACK_OUTPUT, ret) == 0);
     let Some((ret, info)) = crate::scoped::ime_result(
         &bytes,
         offset_of!(IMMLOADLAYOUT_CALLBACK_OUTPUT, iiex),
