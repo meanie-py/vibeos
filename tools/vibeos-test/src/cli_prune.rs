@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use vibeos_build::{build_policy::Environment, Error, Result};
 
+use crate::share_nightly::{self, Round};
 use crate::cli_front::{flock_nb, hostlock_dir, py_json_indent, worktree_lock};
 
 const UNIT: &str = "vibeos-retention";
@@ -810,8 +811,14 @@ fn lock_targets(f: &Fleet, only: &[String]) -> Result<Vec<PathBuf>> {
 
 /// `prune --share`: identical files use the same disk blocks from then on. With `--only`, just
 /// those worktrees; else every worktree but the excluded ones, the seeds and the store.
-fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String]) -> Result<u8> {
+/// `night` makes it the nightly round, which ends for what another one waits out.
+fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String], night: Option<&NightRules>) -> Result<Round> {
     use crate::share_blocks as sb;
+    let home = f.env.get("HOME").cloned().unwrap_or_default();
+    let state = share_nightly::state_dir(&home);
+    if let Some(why) = share_nightly::stopped_for_good(&state).filter(|_| apply) {
+        return Err(refused(format!("sharing is stopped: {why}")));
+    }
     let all = f.git_worktrees()?;
     let never = vibeos_build::trim::off_limits_trees();
     if let Some(n) = only.iter().find(|n| never.contains(&n.as_str())) {
@@ -845,16 +852,20 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String])
         }
     }
     let began = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64);
-    let hold = PathBuf::from(f.env.get("HOME").cloned().unwrap_or_default()).join("vibeos-rust-staging/handoff/BUILD-HOLD");
-    let brake = share_brake(share_stop(runs.clone(), hold.clone()), host_busy, PATIENCE, Duration::from_secs(5));
-    if apply {
+    let hold = staging(f).join("handoff/BUILD-HOLD");
+    let look = Duration::from_secs(5);
+    let brake: Box<dyn Fn() -> Option<String>> = match night {
+        Some(n) => Box::new(share_brake(n.stop, host_busy, Duration::ZERO, look)),
+        None => Box::new(share_brake(share_stop(runs.clone(), hold.clone()), host_busy, PATIENCE, look)),
+    };
+    if apply && night.is_none() {
         if let Some(why) = share_stop(runs.clone(), hold)() {
             return Err(refused(format!("{why}; --share works between two gates")));
         }
     }
     let at = if apply { list_of_this_run(&runs)? } else { runs.join("share-blocks.jsonl") };
     let mut log = std::io::BufWriter::new(std::fs::File::create(&at)?);
-    let r = sb::run(&roots, sb::Options { skip: &skip, beside: &beside, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log), memory: Some((&runs.join("share-blocks.hashes"), !only.is_empty() || since.is_some())), since })?;
+    let r = sb::run(&roots, sb::Options { skip: &skip, beside: &beside, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log), memory: Some((&runs.join("share-blocks.hashes"), !only.is_empty() || since.is_some())), since, halt: night.map(|n| n.stop), in_use: night.map(|n| n.in_use) })?;
     std::io::Write::flush(&mut log)?;
     println!("\n  file size              files   would share       freed");
     for (i, c) in r.classes.iter().enumerate().filter(|(_, c)| c.files > 0) {
@@ -880,6 +891,9 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String])
     if r.unreadable > 0 {
         println!("  {} files left out: not readable, or not on the disk yet", r.unreadable);
     }
+    if r.left > 0 {
+        println!("  {} files left alone: their worktrees got busy", r.left);
+    }
     if let Some(why) = &r.stopped {
         println!("  STOPPED before the end: {why}. What is shared stays; run it again for the rest");
     }
@@ -892,7 +906,7 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String])
     }
     println!("  every group of identical files: {}", at.display());
     if apply {
-        let whole = r.stopped.is_none() && r.wrong.is_empty() && only.is_empty();
+        let whole = r.stopped.is_none() && r.wrong.is_empty() && r.left == 0 && only.is_empty();
         if whole {
             std::fs::write(&stamp, std::iter::once(began.to_string()).chain(left_out).collect::<Vec<_>>().join("\n"))?;
         }
@@ -903,7 +917,122 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String])
         std::io::Write::write_all(&mut std::fs::OpenOptions::new().create(true).append(true).open(&history)?, format!("{line}\n").as_bytes())?;
         println!("  this round, also in {}:\n  {line}", history.display());
     }
-    Ok(u8::from(!r.wrong.is_empty()))
+    if !r.wrong.is_empty() && night.is_none() {
+        share_nightly::stop_for_good(&state, &staging(f).join("handoff"), &r.wrong, local_now())?;
+    }
+    Ok(Round { shared: r.shared, checked: r.checked + r.changed + r.wrong.len() as u64, wrong: r.wrong, stopped: r.stopped, without: vec![], left: r.left })
+}
+
+/// What the nightly round makes way for.
+struct NightRules<'a> {
+    stop: &'a (dyn Fn() -> Option<String> + Sync),
+    in_use: &'a dyn Fn(&Path) -> bool,
+}
+const INTEGRATOR: &str = "vibeos-integration";
+/// Memory for the round itself and for a build that starts beside it.
+const NIGHT_MEMORY: u64 = 8 << 30;
+
+/// Why the nightly round may not run now. Another round waits for a gate; this one also makes
+/// way for whatever the integrator does, and for its hours.
+fn night_stop(runs: PathBuf, hold: PathBuf, seeds: PathBuf, integrator: Option<PathBuf>, clock: fn() -> chrono::NaiveDateTime, memory: fn() -> u64) -> impl Fn() -> Option<String> + Sync {
+    let general = share_stop(runs.clone(), hold);
+    move || {
+        if share_nightly::outside(clock()) {
+            return Some("its hours are over".into());
+        }
+        if let Some(why) = general() {
+            return Some(why);
+        }
+        if let Some(arch) = seed_being_published(&seeds) {
+            return Some(format!("the {arch} seed is being published"));
+        }
+        if let Some(tree) = &integrator {
+            let work = ["build", "check", "check-tooling", "smoke", "conformance"];
+            if let Some(run) = crate::store_gc::running_in(&runs, &work, Some(tree)) {
+                return Some(format!("the integrator's worktree is busy ({run})"));
+            }
+        }
+        (memory() < NIGHT_MEMORY).then(|| "memory is short".into())
+    }
+}
+/// A publication reads the integrator's build and holds the seed's lock alone; `--seed` shares it.
+fn seed_being_published(seeds: &Path) -> Option<String> {
+    std::fs::read_dir(seeds).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "lock"))
+        .find(|p| std::fs::File::open(p).is_ok_and(|f| matches!(f.try_lock_shared(), Err(std::fs::TryLockError::WouldBlock))))
+        .map(|p| p.file_stem().unwrap_or_default().to_string_lossy().into_owned())
+}
+fn local_now() -> chrono::NaiveDateTime {
+    chrono::Local::now().naive_local()
+}
+fn available_memory() -> u64 {
+    vibeos_build::build_bench::read_meminfo(Path::new("/proc/meminfo")).ok().and_then(|m| m.get("MemAvailable").copied()).unwrap_or(0)
+}
+/// Whether a worktree has `master` checked out, by its own files: asked every few seconds.
+fn on_master(tree: &Path) -> bool {
+    let git = tree.join(".git");
+    let dir = read(&git).and_then(|t| t.trim().strip_prefix("gitdir: ").map(PathBuf::from)).unwrap_or(git);
+    read(&dir.join("HEAD")).is_some_and(|h| h.trim() == "ref: refs/heads/master")
+}
+
+fn nightly(f: &Fleet, what: &str) -> Result<u8> {
+    let home = f.env.get("HOME").cloned().unwrap_or_default();
+    match what {
+        "status" => share_nightly::status(&home),
+        "remove" => share_nightly::remove(&home, &systemctl)?,
+        "install" => {
+            // The main checkout stays; a lane's worktree goes when its branch has landed.
+            let main = f.git_worktrees()?.into_iter().find(|w| w.join(".git").is_dir()).ok_or_else(|| refused("no main checkout found"))?;
+            share_nightly::install(&home, &std::env::current_exe()?, &main, &systemctl)?;
+        }
+        _ => return nightly_run(f, &home),
+    }
+    Ok(0)
+}
+
+fn nightly_run(f: &Fleet, home: &str) -> Result<u8> {
+    let trees = f.git_worktrees()?;
+    let integrator = trees.iter().find(|w| name(w) == INTEGRATOR).cloned();
+    let handoff = staging(f).join("handoff");
+    let stop = night_stop(runs_root(f), handoff.join("BUILD-HOLD"), crate::cli_seed::root()?, integrator.clone(), local_now, available_memory);
+    let busy = || -> Vec<(PathBuf, &str)> {
+        // Unreadable process tables count as "everything builds", as for prune.
+        let mut all: Vec<(PathBuf, &str)> = f.active_builds(&trees).unwrap_or_else(|_| trees.clone()).into_iter().map(|w| (w, "building")).collect();
+        all.extend(integrator.iter().filter(|w| !on_master(w)).map(|w| (w.clone(), "not on master")));
+        all
+    };
+    let seen = std::cell::RefCell::new((Instant::now(), busy()));
+    let in_use = |p: &Path| {
+        let mut seen = seen.borrow_mut();
+        if seen.0.elapsed() > Duration::from_secs(5) {
+            *seen = (Instant::now(), busy());
+        }
+        seen.1.iter().any(|(w, _)| p.starts_with(w))
+    };
+    let mut round = || -> Result<Round> {
+        let skip = busy();
+        // The program is a copy from its installation: the list may have grown since.
+        let grown = std::process::Command::new("git").arg("-C").arg(f.repo).args(["show", "origin/master:tools/vibeos-build/src/off_limits.txt"]).output()?;
+        if !grown.status.success() {
+            return Err(err("the list of worktrees that are never shared can't be read from origin/master"));
+        }
+        let grown = String::from_utf8_lossy(&grown.stdout).into_owned();
+        let exists = |n: &String| trees.iter().any(|w| name(w) == *n);
+        let mut exclude: Vec<String> = grown.lines().map(|l| l.split('#').next().unwrap_or("").trim().to_owned()).filter(exists).collect();
+        exclude.extend(skip.iter().map(|(w, _)| name(w)));
+        exclude.sort();
+        exclude.dedup();
+        let mut r = share(f, true, true, &[], &exclude, Some(&NightRules { stop: &stop, in_use: &in_use }))?;
+        r.without = skip.iter().map(|(w, why)| format!("{} ({why})", name(w))).collect();
+        Ok(r)
+    };
+    share_nightly::night(&mut share_nightly::Night {
+        state: &share_nightly::state_dir(home),
+        handoff: &handoff,
+        clock: &local_now,
+        stop: &stop,
+        round: &mut round,
+        sleep: &std::thread::sleep,
+    })
 }
 /// Each sharing run keeps its list, to show afterwards which files it touched; the next one
 /// used to overwrite it. The four newest stay.
@@ -1015,6 +1144,15 @@ fn unhonoured(args: &Value) -> Option<String> {
     if args["new"] == true && args["share"] != true {
         return Some("--new goes with --share only".into());
     }
+    if !args["nightly"].is_null() {
+        if args["share"] != true {
+            return Some("--nightly goes with --share only".into());
+        }
+        let others = args["new"] == true || args["apply"] == true || ["only", "exclude"].iter().any(|k| args[*k].as_array().is_some_and(|a| !a.is_empty()));
+        if others {
+            return Some("--nightly has its own rules and takes no other option".into());
+        }
+    }
     let mode = ["pin_owner", "unpin_owner", "runs", "trim", "share"].into_iter().find(|m| args[*m] == true)?;
     let flag = format!("--{}", mode.replace('_', "-"));
     for sel in ["only", "exclude"] {
@@ -1052,8 +1190,11 @@ pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         if args["trim"] == true {
             return trim(&f, apply, args["idle_hours"].as_f64().unwrap_or(0.0), &only, &exclude);
         }
+        if let Some(what) = args["nightly"].as_str() {
+            return nightly(&f, what);
+        }
         if args["share"] == true {
-            return share(&f, apply, args["new"] == true, &only, &exclude);
+            return share(&f, apply, args["new"] == true, &only, &exclude, None).map(|r| u8::from(!r.wrong.is_empty()));
         }
         let o = Opts {
             apply,
@@ -1270,6 +1411,54 @@ mod tests {
             assert!(unhonoured(&other).unwrap().starts_with("--new goes with --share"));
         }
         assert_eq!(unhonoured(&json!({"share": true, "new": true})), None);
+        assert_eq!(unhonoured(&json!({"share": true, "nightly": "run"})), None);
+        assert!(unhonoured(&json!({"nightly": "run"})).unwrap().starts_with("--nightly goes with --share"));
+        assert!(unhonoured(&json!({"share": true, "nightly": "run", "apply": true})).unwrap().contains("no other option"));
+    }
+    #[test]
+    fn the_nightly_round_makes_way_for_the_integrator_its_hours_and_memory() {
+        fn night() -> chrono::NaiveDateTime {
+            chrono::NaiveDate::from_ymd_opt(2027, 1, 2).unwrap().and_hms_opt(4, 45, 0).unwrap()
+        }
+        fn morning() -> chrono::NaiveDateTime {
+            night() + chrono::TimeDelta::minutes(75)
+        }
+        let t = tempfile::tempdir().unwrap();
+        let (hold, tree) = (t.path().join("BUILD-HOLD"), t.path().join(INTEGRATOR));
+        let ask = |clock, memory| night_stop(t.path().to_owned(), hold.clone(), t.path().join("seeds"), Some(tree.clone()), clock, memory)();
+        assert_eq!(ask(night, || NIGHT_MEMORY), None);
+        assert!(ask(morning, || NIGHT_MEMORY).unwrap().contains("hours are over"));
+        assert_eq!(ask(night, || NIGHT_MEMORY - 1).unwrap(), "memory is short");
+        std::fs::write(&hold, "").unwrap();
+        assert!(ask(night, || NIGHT_MEMORY).unwrap().contains("BUILD-HOLD"));
+        std::fs::remove_file(&hold).unwrap();
+        std::fs::create_dir(t.path().join("seeds")).unwrap();
+        let lock = std::fs::File::create(t.path().join("seeds/amd64.lock")).unwrap();
+        lock.lock_shared().unwrap();
+        assert_eq!(ask(night, || NIGHT_MEMORY), None, "a lane that copies a seed is no reason to wait");
+        lock.unlock().unwrap();
+        lock.lock().unwrap();
+        assert_eq!(ask(night, || NIGHT_MEMORY).unwrap(), "the amd64 seed is being published");
+        lock.unlock().unwrap();
+        // A check that goes on: this test's own process stands for it.
+        let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
+        let start: u64 = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19).unwrap().parse().unwrap();
+        let run = t.path().join("20270102-044000-abcdef-check-all");
+        std::fs::create_dir(&run).unwrap();
+        for (at, stops) in [(&tree, true), (&t.path().join("vibeos-other"), false)] {
+            let summary = json!({"command": "check", "verdict": "RUNNING", "pid": std::process::id(), "pid_start_ticks": start, "worktree": at});
+            std::fs::write(run.join("summary.json"), summary.to_string()).unwrap();
+            assert_eq!(ask(night, || NIGHT_MEMORY).is_some(), stops, "{}", at.display());
+        }
+        // A linked worktree's HEAD lies where its .git file says.
+        let dir = t.path().join("gitdir");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&tree).unwrap();
+        std::fs::write(tree.join(".git"), format!("gitdir: {}\n", dir.display())).unwrap();
+        for (head, is) in [("ref: refs/heads/master\n", true), ("ref: refs/heads/integration-547\n", false), ("6ed689cd5d6\n", false)] {
+            std::fs::write(dir.join("HEAD"), head).unwrap();
+            assert_eq!(on_master(&tree), is);
+        }
     }
     #[test]
     fn a_round_pauses_for_a_hold_goes_on_after_it_and_ends_when_it_lasts() {

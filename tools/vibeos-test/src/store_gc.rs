@@ -80,12 +80,17 @@ pub(crate) fn running_gate(runs: &Path) -> Option<String> {
 
 /// The newest run of one of these commands that is still going.
 pub(crate) fn running(runs: &Path, commands: &[&str]) -> Option<String> {
+    running_in(runs, commands, None)
+}
+/// The same for one worktree's runs.
+pub(crate) fn running_in(runs: &Path, commands: &[&str], tree: Option<&Path>) -> Option<String> {
     let mut gates: Vec<PathBuf> = fs::read_dir(runs).ok()?.flatten().map(|e| e.path())
         .filter(|p| p.file_name().is_some_and(|n| commands.iter().any(|c| n.to_string_lossy().contains(&format!("-{c}-"))))).collect();
     gates.sort(); // by the time in the name
     gates.iter().rev().take(64).find_map(|p| {
         let j: Value = serde_json::from_slice(&fs::read(p.join("summary.json")).ok()?).ok()?;
-        if !commands.iter().any(|c| j["command"] == *c) || j["verdict"] != "RUNNING" {
+        let elsewhere = tree.is_some_and(|t| j["worktree"].as_str().map(Path::new) != Some(t));
+        if elsewhere || !commands.iter().any(|c| j["command"] == *c) || j["verdict"] != "RUNNING" {
             return None;
         }
         let stat = fs::read_to_string(format!("/proc/{}/stat", j["pid"].as_u64()?)).ok()?;

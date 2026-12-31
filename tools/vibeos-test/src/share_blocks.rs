@@ -75,6 +75,8 @@ pub struct Report {
     /// Why it stopped sharing before the end.
     pub stopped: Option<String>,
     pub refused: u64,
+    /// Files left alone because their worktree was in use just then.
+    pub left: u64,
     /// Shared files read again: as before, changed by somebody else meanwhile, and wrong.
     pub checked: u64,
     pub changed: u64,
@@ -86,8 +88,34 @@ impl Report {
     }
 }
 
-/// Runs `work` over 0..n on `threads` threads and collects what it returns.
-fn each<T: Send>(threads: usize, n: usize, work: impl Fn(usize) -> Option<T> + Sync) -> Vec<T> {
+/// Asked by the threads that look for identical files: whether to stop there, every 2 s at most.
+struct Halt<'a> {
+    ask: Option<&'a (dyn Fn() -> Option<String> + Sync)>,
+    asked: Mutex<Option<Instant>>,
+    why: std::sync::OnceLock<String>,
+}
+impl<'a> Halt<'a> {
+    fn new(ask: Option<&'a (dyn Fn() -> Option<String> + Sync)>) -> Self {
+        Self { ask, asked: Mutex::new(None), why: std::sync::OnceLock::new() }
+    }
+    fn now(&self) -> bool {
+        let Some(ask) = self.ask else { return false };
+        if self.why.get().is_some() {
+            return true;
+        }
+        // Whoever finds another one asking goes on with its file.
+        let Ok(mut asked) = self.asked.try_lock() else { return false };
+        if asked.is_some_and(|t| t.elapsed().as_secs() < 2) {
+            return false;
+        }
+        let why = ask();
+        *asked = Some(Instant::now());
+        why.is_some_and(|w| self.why.set(w).is_ok())
+    }
+}
+
+/// Runs `work` over 0..n on `threads` threads and collects what it returns, up to a halt.
+fn each<T: Send>(halt: &Halt, threads: usize, n: usize, work: impl Fn(usize) -> Option<T> + Sync) -> Vec<T> {
     let next = AtomicUsize::new(0);
     let all = Mutex::new(vec![]);
     std::thread::scope(|s| {
@@ -99,7 +127,7 @@ fn each<T: Send>(threads: usize, n: usize, work: impl Fn(usize) -> Option<T> + S
                     if at >= n {
                         break;
                     }
-                    mine.extend((at..n.min(at + 64)).filter_map(&work));
+                    mine.extend((at..n.min(at + 64)).take_while(|_| !halt.now()).filter_map(&work));
                 }
                 all.lock().unwrap().extend(mine);
             });
@@ -110,6 +138,7 @@ fn each<T: Send>(threads: usize, n: usize, work: impl Fn(usize) -> Option<T> + S
 
 /// Every regular file under `roots`, once per inode. Symlinks and other file systems are left out.
 fn walk(
+    halt: &Halt,
     roots: &[PathBuf],
     skip: &[PathBuf],
     min: u64,
@@ -129,7 +158,7 @@ fn walk(
     let mut inodes = std::collections::HashSet::new();
     while !level.is_empty() {
         let now = &dirs[level.clone()];
-        let found = each(threads, now.len(), |i| {
+        let found = each(halt, threads, now.len(), |i| {
             let mut sub = vec![];
             let mut here = vec![];
             for e in std::fs::read_dir(&now[i]).ok()?.flatten() {
@@ -428,6 +457,10 @@ pub struct Options<'a> {
     /// Only groups with a file that changed at or after this time (nanoseconds since 1970): the
     /// rest was looked at by the round that began then.
     pub since: Option<i64>,
+    /// Asked while it still looks for identical files: why to end there, if so.
+    pub halt: Option<&'a (dyn Fn() -> Option<String> + Sync)>,
+    /// Files to leave alone at this moment: their worktree is in use.
+    pub in_use: Option<&'a dyn Fn(&Path) -> bool>,
 }
 
 /// Finds identical files under `roots` and, if asked to, shares them.
@@ -441,15 +474,23 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         mut log,
         memory,
         since,
+        halt,
+        in_use,
     } = o;
+    let halt = Halt::new(halt);
+    let in_use = |p: &Path| in_use.is_some_and(|f| f(p));
     let known = Memory::load(memory.map(|m| m.0));
     let mut r = Report::default();
     let began = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as i64);
     let t = Instant::now();
-    let (dirs, files) = walk(roots, skip, min, threads);
+    let (dirs, files) = walk(&halt, roots, skip, min, threads);
     r.walk_s = t.elapsed().as_secs_f64();
+    if let Some(why) = halt.why.get() {
+        r.stopped = Some(why.clone());
+        return Ok(r);
+    }
     let class = |size: u64| {
         CLASSES
             .iter()
@@ -467,7 +508,7 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     let twins: Vec<Found> = files.into_iter().filter(|f| by_size[&f.size] > 1 && new_sizes.contains(&f.size)).collect();
 
     let t = Instant::now();
-    let maps = each(threads, twins.len(), |i| {
+    let maps = each(&halt, threads, twins.len(), |i| {
         Some((i, File::open(path(&twins[i])).ok().and_then(|f| layout(&f))))
     });
     // One group per place on the disk: its files are identical without reading them.
@@ -496,9 +537,9 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         users.sort_by_cached_key(|i| path(&twins[*i]));
     }
     // Places that a file beside ours uses. The block map says "shared", but not with whom.
-    let (their_dirs, theirs) = walk(beside, &[], min, threads);
+    let (their_dirs, theirs) = walk(&halt, beside, &[], min, threads);
     let ours: HashMap<&(u64, Layout), usize> = places.iter().enumerate().map(|(n, (place, _))| (place, n)).collect();
-    let taken: std::collections::HashSet<usize> = each(threads, theirs.len(), |i| {
+    let taken: std::collections::HashSet<usize> = each(&halt, threads, theirs.len(), |i| {
         let f = &theirs[i];
         if sizes.get(&f.size).is_none_or(|n| *n < 2) {
             return None;
@@ -510,11 +551,15 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     .collect();
     drop(ours);
     r.maps_s = t.elapsed().as_secs_f64();
+    if let Some(why) = halt.why.get() {
+        r.stopped = Some(why.clone());
+        return Ok(r);
+    }
 
     let t = Instant::now();
     let file = |p: usize| &twins[places[p].1[0]];
     // Large files are told apart by their first bytes where that is enough.
-    let heads: HashMap<usize, [u8; 32]> = each(threads, places.len(), |p| {
+    let heads: HashMap<usize, [u8; 32]> = each(&halt, threads, places.len(), |p| {
         Some((
             p,
             if file(p).size > CLASSES[1] {
@@ -530,7 +575,7 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     for (p, h) in &heads {
         *like.entry((file(*p).size, *h)).or_default() += 1;
     }
-    let hashes = each(threads, places.len(), |p| {
+    let hashes = each(&halt, threads, places.len(), |p| {
         let head = heads.get(&p)?;
         (like[&(file(p).size, *head)] > 1).then(|| Some((p, known.hash(&path(file(p)), None)?)))?
     });
@@ -540,9 +585,14 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     }
     r.read = known.read.load(Ordering::Relaxed);
     if let Some((at, keep_rest)) = memory {
-        known.save(at, keep_rest)?;
+        // A halted run came across a part of the files only.
+        known.save(at, keep_rest || halt.why.get().is_some())?;
     }
     r.read_s = t.elapsed().as_secs_f64();
+    if let Some(why) = halt.why.get() {
+        r.stopped = Some(why.clone());
+        return Ok(r);
+    }
 
     let t = Instant::now();
     let mut done = 0;
@@ -598,16 +648,26 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
             r.pieces.1 += users * kept.len() as u64;
         }
         let Some(before_each) = apply else { continue };
-        if r.stopped.is_none() {
-            r.stopped = before_each();
-        }
         if r.stopped.is_some() {
             continue;
         }
-        let Ok(from) = File::open(path(file(group[0]))) else {
+        let kept = path(file(group[0]));
+        if in_use(&kept) {
+            r.left += group[1..].iter().map(|p| places[*p].1.len() as u64).sum::<u64>();
+            continue;
+        }
+        let Ok(from) = File::open(kept) else {
             continue;
         };
         for i in group[1..].iter().flat_map(|p| &places[*p].1) {
+            r.stopped = before_each();
+            if r.stopped.is_some() {
+                break;
+            }
+            if in_use(&path(&twins[*i])) {
+                r.left += 1;
+                continue;
+            }
             match File::open(path(&twins[*i])).and_then(|to| share(&from, &to, size)) {
                 Ok(n) => {
                     r.shared += n;
@@ -647,6 +707,37 @@ mod tests {
     }
     fn at_disk(p: &Path) -> Layout {
         layout(&File::open(p).unwrap()).unwrap().0
+    }
+
+    #[test]
+    fn a_halt_ends_the_search_and_a_busy_tree_keeps_its_files() {
+        let t = tempfile::tempdir().unwrap();
+        let at = |n: &str| t.path().join(n);
+        let big: Vec<u8> = (0..100_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        for n in ["a/x", "b/x", "c/x"] {
+            write(&at(n), &big);
+        }
+        let memory = at("hashes");
+        let go = |halt, in_use, keep| {
+            run(&[at("a"), at("b"), at("c")], Options {
+                skip: &[], beside: &[], min: 1, threads: 2, apply: Some(&|| None), log: None, memory: Some((&memory, keep)), since: None, halt, in_use,
+            })
+            .unwrap()
+        };
+        let before = ["a/x", "b/x", "c/x"].map(|n| at_disk(&at(n)));
+        let r = go(Some(&|| Some("a hold".into())), None, false);
+        assert_eq!((r.stopped.as_deref(), r.shared), (Some("a hold"), 0));
+        // Everything in use: nothing is touched, and the report counts what it left.
+        let r = go(None, Some(&|_| true), false);
+        assert_eq!((r.stopped, r.left, r.shared), (None, 2, 0));
+        assert_eq!(before, ["a/x", "b/x", "c/x"].map(|n| at_disk(&at(n))));
+        if share(&File::open(at("a/x")).unwrap(), &File::open(at("b/x")).unwrap(), 1).is_err() {
+            return; // no shared blocks on this file system
+        }
+        let busy = at("c");
+        let r = go(None, Some(&|p: &Path| p.starts_with(&busy)), false);
+        assert_eq!(at_disk(&at("c/x")), before[2], "c is in use");
+        assert!(r.left > 0);
     }
 
     #[test]
@@ -696,6 +787,8 @@ mod tests {
                 log: None,
                 memory: None,
                 since: None,
+                halt: None,
+                in_use: None,
             };
             run(&roots, o).unwrap()
         };
@@ -709,6 +802,8 @@ mod tests {
             log: Some(&mut log),
             memory: None,
             since: None,
+            halt: None,
+            in_use: None,
         };
         run(&roots, o).unwrap();
         let line: serde_json::Value = serde_json::from_slice(&log).unwrap();
@@ -795,6 +890,8 @@ mod tests {
                 log: None,
                 memory: None,
                 since: None,
+                halt: None,
+                in_use: None,
             };
             run(&[dir.to_owned()], o).unwrap()
         };
@@ -891,6 +988,8 @@ mod tests {
                 log: None,
                 memory: None,
                 since: None,
+                halt: None,
+                in_use: None,
             };
             run(&[at("a"), at("b")], o).unwrap().total()
         };
@@ -921,6 +1020,8 @@ mod tests {
                 log: None,
                 memory: Some((&at, keep_rest)),
                 since: None,
+                halt: None,
+                in_use: None,
             };
             run(&[dir.clone()], o).unwrap()
         };
@@ -991,7 +1092,7 @@ mod tests {
         let last = ["a1", "a2", "b1", "b2"].map(changed).into_iter().max().unwrap();
         let round = |since| {
             let mut log = vec![];
-            let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: None, log: Some(&mut log), memory: None, since: Some(since) };
+            let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: None, log: Some(&mut log), memory: None, since: Some(since), halt: None, in_use: None };
             let r = run(&[t.path().to_owned()], o).unwrap();
             (r.read, String::from_utf8(log).unwrap())
         };
@@ -1015,7 +1116,7 @@ mod tests {
         // Sharing leaves ctime alone, so a round does not make its own files new, and the next one
         // can start where this one began: nothing written meanwhile is missed.
         let before = ["a1", "a2", "b1", "b2", "b3"].map(changed);
-        let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: Some(&|| None), log: None, memory: None, since: None };
+        let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: Some(&|| None), log: None, memory: None, since: None, halt: None, in_use: None };
         let r = run(&[t.path().to_owned()], o).unwrap();
         if r.shared == 0 {
             eprintln!("no shared blocks on {}: ctime after sharing not tested", t.path().display());
@@ -1109,6 +1210,8 @@ mod tests {
             threads: 2,
             memory: None,
             since: None,
+            halt: None,
+            in_use: None,
             apply,
             log: None,
         };
