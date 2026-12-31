@@ -1,0 +1,20 @@
+# stickmix — a removable medium with an unflushed change makes way for another (see stickmix.c).
+#   tools/payloads/stickmix/build.sh <arch>
+#   VIBEOS_PAYLOAD=stickmix ./vibeos-cli build --arch <arch>
+# The host changes the medium and keeps the images, so start this first, in another shell:
+#   python3 tools/payloads/usbunplug/unplug.py --save <folder>
+#   ./vibeos-cli smoke --arch <arch> --payload stickmix
+# The verdict is the comparison: python3 tools/payloads/stickmix/check.py compare \
+#   tools/payloads/stickmix/b.img <folder>/round0.img   (round0: no pause, round1: 4 seconds without a medium)
+name: stickmix
+description: nothing of a removable medium ends up on the one that takes its place
+build_hint: "tools/payloads/stickmix/build.sh {arch}"
+binaries:
+  - src: tools/payloads/stickmix/stickmix-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/stickmix.exe
+test:
+  launch_marker: "[UNPLUG] done"
+  pass_marker: "[UNPLUG] done VERDICT=PASS"
+  launch_drain_secs: 700
+  qemu_extra_args: "-drive if=none,id=mixa,format=raw,file={root}/tools/payloads/stickmix/a.img -drive if=none,id=mixb,format=raw,file={root}/tools/payloads/stickmix/b.img -device qemu-xhci,id=swapx,addr=0x10 -device usb-storage,bus=swapx.0,drive=mixa,id=stick,removable=on -chardev socket,id=qmpx,host=127.0.0.1,port=47611,server=off -mon chardev=qmpx,mode=control"

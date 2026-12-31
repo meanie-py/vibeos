@@ -1,23 +1,28 @@
-"""Host side of usbunplug and usbremove. Start it before the smoke: QEMU connects to it.
+"""Host side of usbunplug, usbremove and cdchange. Start it before the smoke: QEMU connects to it.
 
 It unplugs a disk (device_del) when the guest prints "[UNPLUG] cycle N reading" and plugs it in
 again (device_add) when the guest prints "[UNPLUG] cycle N gone". A " dev=NAME" on that line names
 the disk; without one it is storm2.
 
+"[UNPLUG] cycle N disc dev=ID drive=NAME" puts the disc that -drive id=NAME had at the start in the CD drive.
+
 --fat IMAGE: first create that image, 64 MiB with one FAT16 partition (usbremove needs it).
 """
 
+import contextlib
 import glob
 import json
 import os
 import re
+import shutil
 import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
-PORT = 47611  # as in the two payload.yaml files, so one of these boots at a time
+PORT = 47611  # as in the payload.yaml files, so one of these boots at a time
 MIB = 1 << 20
 
 
@@ -27,8 +32,7 @@ def make_fat_image(path):
         disk.truncate(64 * MIB)
     size = 63 * MIB
     subprocess.run(
-        ["/usr/sbin/mkfs.vfat", "-F", "16", "-n", "USBFAT", "--offset", "2048", path, str(size // 1024)],
-        check=True,
+        ["/usr/sbin/mkfs.vfat", "-F", "16", "-n", "USBFAT", "--offset", "2048", path, str(size // 1024)], check=True
     )
     with open(path, "r+b") as disk:
         disk.seek(446)
@@ -49,32 +53,58 @@ def command(qmp, name, **arguments):
             return reply
 
 
+def on_linux(path):
+    """QEMU on Windows names its files C:/..."""
+    drive = re.match(r"([A-Za-z]):[/\\]", path)
+    return f"/mnt/{drive[1].lower()}/" + path[3:].replace("\\", "/") if drive else path
+
+
 def serial_text(since):
-    logs = glob.glob("/mnt/c/temp/vibeos-qemu/*-amd64-bios-*/serial.copy")
-    for path in sorted(logs, key=os.path.getmtime, reverse=True)[:6]:
-        with open(path, "rb") as log:
+    logs = glob.glob("/mnt/c/temp/vibeos-qemu/*-a*/serial.copy")
+    logs += glob.glob(os.path.join(tempfile.gettempdir(), "vibeos-cli", "*", "*", "serial.copy"))  # QEMU on Linux
+    newest = []
+    for path in logs:
+        with contextlib.suppress(FileNotFoundError):  # another VM ended meanwhile
+            newest.append((os.path.getmtime(path), path))
+    for changed, path in sorted(newest, reverse=True)[:6]:
+        if changed <= since:
+            break
+        with contextlib.suppress(FileNotFoundError), open(path, "rb") as log:
             text = log.read()
-        if b"[UNPLUG]" in text and os.path.getmtime(path) > since:
-            return text.decode("latin1")
+            if b"[UNPLUG]" in text:
+                return text.decode("latin1")
     return ""
 
 
 def main():
     if sys.argv[1:2] == ["--fat"]:
         make_fat_image(sys.argv[2])
+    save = sys.argv[2] if sys.argv[1:2] == ["--save"] else ""
     server = socket.socket()
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     server.bind(("127.0.0.1", PORT))
     server.listen(1)
-    server.settimeout(1200)
     print("listening", flush=True)
-    connection, _ = server.accept()
+    connection, _ = server.accept()  # however long: the VM may have to wait for its place
     started = time.time()
     connection.settimeout(30)
     qmp = connection.makefile("rw")
     print("greeting", qmp.readline().strip()[:80])
     print(command(qmp, "qmp_capabilities"), flush=True)
     done = set()
+    changed = set()
+    drives = command(qmp, "query-block")["return"]
+    discs = {drive["device"]: drive["inserted"]["file"] for drive in drives if "inserted" in drive}
+    # A usb-storage device's disk is a child of it: /machine/peripheral/ID/ID.0/legacy[0].
+    attached = [drive["qdev"] for drive in drives if "qdev" in drive]
+    disks = {part: path for path in attached for part in path.split("/")}
+    # A drive no device has only lends its file; free it, or the file can't be opened for writing.
+    for drive in drives:
+        if "qdev" not in drive and drive["device"] in discs:
+            command(qmp, "human-monitor-command", **{"command-line": "drive_del " + drive["device"]})
+    if save:
+        for disc, path in discs.items():
+            shutil.copyfile(on_linux(path), os.path.join(save, disc + ".before.img"))
     while time.time() < started + 2400:
         text = serial_text(started)
         for cycle, what, name in re.findall(r"\[UNPLUG\] cycle (\d+) (reading|gone)(?: dev=(\w+))?", text):
@@ -88,6 +118,21 @@ def main():
             else:
                 reply = command(qmp, "device_add", driver="usb-storage", bus="xhci.0", drive=drive, id=drive + "dev")
             print(time.strftime("%T"), cycle, what, "->", reply, flush=True)
+        for cycle, drive, disc, pause in re.findall(r"\[UNPLUG\] cycle (\d+) disc dev=(\w+) drive=(\w+)(?: pause=(\d+))?\s", text):
+            if cycle in changed:
+                continue
+            changed.add(cycle)
+            if pause:  # the drive is empty for so many seconds
+                command(qmp, "eject", id=disks.get(drive, drive), force=True)
+                time.sleep(int(pause))
+            reply = command(qmp, "blockdev-change-medium", id=disks.get(drive, drive), filename=discs[disc], format="raw", force=True)
+            print(time.strftime("%T"), cycle, "disc", disc, "->", reply, flush=True)
+        for cycle, disc, name in re.findall(r"\[UNPLUG\] cycle (\d+) save drive=(\w+) as=(\w+)\s", text):
+            if save and (cycle, "save") not in done and str(2 * int(cycle)) in changed:  # it's out of the drive again
+                done.add((cycle, "save"))
+                shutil.copyfile(on_linux(discs[disc]), os.path.join(save, name + ".img"))
+                shutil.copyfile(os.path.join(save, disc + ".before.img"), on_linux(discs[disc]))  # for the next round
+                print(time.strftime("%T"), cycle, "saved", disc, "as", name, flush=True)
         if "[UNPLUG] done" in text:
             break
         time.sleep(0.5)
