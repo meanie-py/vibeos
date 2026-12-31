@@ -4,12 +4,13 @@
  *   w<at>+<n>  write n bytes      e<size>  set the end (SetEndOfFile)     a<size>  set the allocation, then the end
  *   m<at>+<n>  write n bytes through a view of the whole file, made at the first m and left open
  *   |  close the file and open it again (a view stays open)
+ *   x<at>+<n>  the same, and write n bytes past the cache in between
  *   u  close the view             !  the place where the flushing variants flush the file; ? is where they
  *   flush the view first. Every case runs without a flush, with FlushFileBuffers, and with FlushViewOfFile too.
  * The same steps are applied to a copy in memory. Compared: through the same handle and a second one before the
  * close, after the close (a view may still be open), after the view is gone, and past the cache at the end.
  * Runs on the first FAT volume named USBFAT, else in the TEMP directory. The same program runs on Windows:
- * 11 (26300) passes all 162 runs on NTFS and on FAT32.
+ * 11 (26300) passes all 186 runs on NTFS and on FAT32.
  */
 #include <windows.h>
 #include <stdio.h>
@@ -30,6 +31,8 @@ static const char *const cases[] = {
     /* and with the file closed in between */
     "w0+1048576 | e5000 e1048576 !", "w0+1048576 | e5000 ! | e1048576 !", "w0+5000 e1048576 | e6000 e1048576 !",
     "w0+5000 | e1048576 !", "e1048576 | e5000 | e1048576 !",
+    /* the rest of the last sector, never in the cache */
+    "x0+8192 e5000 | e1048576 !", "x0+8192 e5000 | w20000+100 !", "x0+8192 e5000 | w8192+100 | w20000+100 !",
     /* the size first, the contents later, in any order */
     "e1048576 w0+5000 !", "e1048576 ! w600000+70000 ! w100000+70000 !", "e1048576 ! w1000000+48576 ! w0+5000 !",
     "a1048576 ! w300000+5000 ! w0+5000",
@@ -38,6 +41,7 @@ static const char *const cases[] = {
     "w0+5000 e1048576 ! m600000+100", "e1048576 m8192+100 m600000+100 m1048000+576 ? u", "e1048576 m1048000+576 ? !",
     "e1048576 m600000+100 w0+5000 ! u", "w0+5000 e1048576 m8000+400 ? !", "w0+5000 e1048576 m300000+100 w500000+100 !",
     "w0+5000 e1048576 m600000+100 ? | w700000+100 !",
+    "w0+5000 e1048576 m5010+50 ? !", "w0+5000 e1048576 m5010+50 ? | w20000+100 !",
 };
 enum { SAME_HANDLE, SECOND_HANDLE, CLOSED, UNMAPPED, NO_CACHE };
 static const char *const place[] = { "the same handle", "a second handle", "after the close", "after the view", "past the cache" };
@@ -133,10 +137,19 @@ static int run(const char *steps, int flush, DWORD number)
             if (at < size)
                 memset(model + at, 0, size - at);
             size = at;
-        } else if (step == '|') {
+        } else if (step == '|' || step == 'x') {
             CloseHandle(f);
+            if (step == 'x') {
+                f = CreateFileW(path, GENERIC_WRITE, share, NULL, OPEN_EXISTING, FILE_FLAG_NO_BUFFERING, NULL);
+                memset(model + at, value, length);
+                memset(seen, value, length); /* on a page */
+                ok = SetFilePointer(f, at, NULL, FILE_BEGIN) == at && WriteFile(f, seen, length, &n, NULL) && n == length;
+                size = max(size, at + length);
+                value += 0x11;
+                CloseHandle(f);
+            }
             f = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, share, NULL, OPEN_EXISTING, 0, NULL);
-            ok = f != INVALID_HANDLE_VALUE;
+            ok = ok && f != INVALID_HANDLE_VALUE;
         } else if (step == '!' && flush)
             ok = FlushFileBuffers(f);
         else if (step == '?' && flush == 2)
