@@ -307,21 +307,37 @@ fn check_pair(
     let sub = shells(shim_text, "WINAPIV");
     let fwd = shells(ref_text, "CDECL");
     let mut rewrites = Vec::<(String, String, Vec<usize>, HashMap<usize, String>)>::new();
-    for (wrapper, want) in [
+    // C implements the count-only wide printf family by passing NULL and
+    // INT_MAX. Rust calls the counting wrappers directly (1580ffea833).
+    // Check both the wrapper expansion and the actual arguments at the
+    // call site before comparing the remaining variadic arguments.
+    for (wrapper, delegate, want) in [
+        (
+            "_vscwprintf",
+            "_vsnwprintf",
+            vec!["NULL", "INT_MAX", "format", "args"],
+        ),
+        (
+            "_vscwprintf_l",
+            "_vsnwprintf_l",
+            vec!["NULL", "INT_MAX", "format", "locale", "args"],
+        ),
         (
             "_vswprintf_p_l",
+            "vswprintf_p_l_opt",
             vec!["buffer", "length", "format", "0", "locale", "args"],
         ),
         (
             "_vscwprintf_p_l",
+            "vswprintf_p_l_opt",
             vec!["NULL", "INT_MAX", "format", "0", "locale", "args"],
         ),
     ] {
         if let Some(x) = fwd.get(wrapper) {
-            if x.callee != "vswprintf_p_l_opt"
+            if x.callee != delegate
                 || x.args.iter().map(String::as_str).collect::<Vec<_>>() != want
             {
-                findings.push(format!("{wrapper}: {} no longer forwards to vswprintf_p_l_opt({}) (now {}({})) — the shim's substitution is no longer an identity",PathName::base(ref_name),want.join(", "),x.callee,x.args.join(", ")));
+                findings.push(format!("{wrapper}: {} no longer forwards to {delegate}({}) (now {}({})) — the shim's substitution is no longer an identity",PathName::base(ref_name),want.join(", "),x.callee,x.args.join(", ")));
                 continue;
             }
             let keep: Option<Vec<_>> = x
@@ -339,7 +355,7 @@ fn check_pair(
                 .filter(|i| !keep.contains(i))
                 .map(|i| (i, want[i].to_string()))
                 .collect();
-            rewrites.push(("vswprintf_p_l_opt".into(), wrapper.into(), keep, fixed));
+            rewrites.push((delegate.into(), wrapper.into(), keep, fixed));
         }
     }
     let needs_vsnprintf = rf.values().any(|x| x.callee == "vsnprintf");
@@ -642,6 +658,48 @@ va_entry!(_snprintf_s_l => |a| -> i32 { crate::printf_shells::_vsnprintf_s_l(a.g
         assert!(run(&dropped).iter().any(|x| x.contains("_snprintf: in wcs.c but MISSING")), "{:?}", run(&dropped));
         assert_eq!(hand_written(VAE_GOOD).into_iter().collect::<Vec<_>>(), ["_open"]);
     }
+    #[test]
+    fn wide_count_wrappers_require_matching_fixed_arguments_and_locale() {
+        let reference = r#"
+int CDECL _vscwprintf(const wchar_t *format, va_list args)
+{ return _vsnwprintf(NULL, INT_MAX, format, args); }
+int CDECL _vscwprintf_l(const wchar_t *format, _locale_t locale, va_list args)
+{ return _vsnwprintf_l(NULL, INT_MAX, format, locale, args); }
+int WINAPIV _scwprintf(const wchar_t *format, ...)
+{ va_list ap; va_start(ap, format); return _vsnwprintf(NULL, INT_MAX, format, ap); }
+int WINAPIV _scwprintf_l(const wchar_t *format, _locale_t locale, ...)
+{ va_list ap; va_start(ap, locale); return _vsnwprintf_l(NULL, INT_MAX, format, locale, ap); }
+"#;
+        let thunks = r#"
+int WINAPIV _scwprintf(const wchar_t *format, ...)
+{ va_list ap; va_start(ap, format); return _vscwprintf(format, ap); }
+int WINAPIV _scwprintf_l(const wchar_t *format, _locale_t locale, ...)
+{ va_list ap; va_start(ap, locale); return _vscwprintf_l(format, locale, ap); }
+"#;
+        let run = |r: &str, t: &str| check_pair(WCS, r, VAE, t, None, r);
+        assert!(run(reference, thunks).is_empty());
+        for (r, t, reason) in [
+            (
+                reference.replace("INT_MAX, format, args", "0, format, args"),
+                thunks.into(),
+                "no longer forwards",
+            ),
+            (
+                reference.replace("INT_MAX, format, ap", "0, format, ap"),
+                thunks.into(),
+                "_scwprintf: delegates to",
+            ),
+            (
+                reference.into(),
+                thunks.replace("format, locale, ap", "locale, format, ap"),
+                "_scwprintf_l: argument drift",
+            ),
+        ] {
+            let findings = run(&r, &t);
+            assert!(findings.iter().any(|s| s.contains(reason)), "{findings:?}");
+        }
+    }
+
     #[test]
     fn cached_shim_cannot_mask_the_rust_thunks() {
         let files = vec![
