@@ -94,6 +94,16 @@ slot-minutes in one gate of five, and cost those five nothing. Not worth a rule 
 
 Method: `~/vibeos-rust-staging/lint-rs/reserve/{gates,release}.py`, from `job-metrics*.jsonl`.
 
+## Removing replaced store references: not worth it (2026-12-31)
+
+A lane keeps a complete set of cell-cache references (about 7,400 with three arches) for every time
+all cell keys changed, up to three sets. A read-only dry run found 249,313 of the store's 611,437
+references replaced (41 %), but only 205 bodies, 1.1 of 51 GiB, are kept by those alone: the lanes
+share nearly all bodies. So it frees next to nothing. The rule is also easy to get wrong. Seeding
+gives all of a lane's references the same time, so "the newest one" decides nothing, and a first
+version called 1,040 references replaced that the cells still list. What does cost time is the
+store clean-up, which holds the lock that every build start needs (164 to 193 s); that is next.
+
 ## Order
 
 1. **Cell-fanout: landed 2026-12-19** (`607d16244b8`): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure.
