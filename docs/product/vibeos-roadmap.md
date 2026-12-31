@@ -1160,6 +1160,11 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
 - On purpose, stays: amd64 `PTE_WRITECOPY` carries NX, as on Windows; the C's has no NX.
 
 ### Owed work (moved from closed docs)
+- [ ] **SetWindowPos: an owner and its popups move as one group** *(filed 2026-12-31)*. `SWP_NOOWNERZORDER` leaves the
+  popups in place now; without it, Windows moves owner and popups together, and DeferWindowPos applies its batch as a
+  whole (user32_apitest DeferWindowPos, 14 checks). **First:** measure on Windows 11 the order of the windows and the
+  WM_WINDOWPOSCHANGING/CHANGED messages for an owner with two popups, one of them topmost, moved up, down and behind
+  another window, one at a time and in a batch. Windows 11 fails some of the test's checks itself. **Size:** days.
 - [x] **Holiday boot logos, Christmas first** *(filed 2026-12-27, wished for by the user)*. One table of holidays
   (`sdk/lib/rust/inbv-rust/src/holiday.rs`), each entry with its dates, where it applies and its picture. Christmas is
   our own logo with a red hat, 20 to 31 December. `Session Manager\BootHoliday` switches holiday logos off or forces
