@@ -55,6 +55,34 @@ unsafe extern "C" fn IntGdiCreateColorSpace(
     IntGdiCreateColorSpaceImpl(pLogColorSpace)
 }
 
+/// The sRGB colour space behind the stock object; null when out of memory.
+/// Copies the description of a colour space; a buffer that is too small gets nothing.
+pub(crate) unsafe fn COLORSPACE_GetObject(
+    pcs: PCOLORSPACE,
+    count: i32,
+    buffer: *mut core::ffi::c_void,
+) -> i32 {
+    let size = core::mem::size_of::<LOGCOLORSPACEW>() as i32;
+    if !buffer.is_null() {
+        if count < size {
+            return 0;
+        }
+        (buffer as *mut LOGCOLORSPACEW).write_unaligned((*pcs).lcsColorSpace);
+    }
+    size
+}
+
+pub(crate) unsafe fn create_stock_color_space() -> HCOLORSPACE {
+    const LCS_S_RGB: u32 = u32::from_be_bytes(*b"sRGB");
+    let mut lcs: LOGCOLORSPACEEXW = core::mem::zeroed();
+    lcs.lcsColorSpace.lcsSignature = LCS_SIGNATURE as _;
+    lcs.lcsColorSpace.lcsVersion = 0x400;
+    lcs.lcsColorSpace.lcsSize = core::mem::size_of::<LOGCOLORSPACEW>() as _;
+    lcs.lcsColorSpace.lcsCSType = LCS_S_RGB as _;
+    lcs.lcsColorSpace.lcsIntent = LCS_GM_IMAGES as _;
+    IntGdiCreateColorSpaceImpl(&mut lcs)
+}
+
 unsafe fn IntGdiCreateColorSpaceImpl(
     pLogColorSpace: PLOGCOLORSPACEEXW,
 ) -> HCOLORSPACE {
@@ -253,15 +281,12 @@ pub unsafe extern "system" fn NtGdiSetColorSpace(hdc: HDC, hColorSpace: HCOLORSP
 
     let pCS: PCOLORSPACE = COLORSPACEOBJ_LockCS(hColorSpace);
     if pCS.is_null() {
+        DC_UnlockDc(pDC);
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }
 
-    if !(*pDC).dclevel.pColorSpace.is_null() {
-        GDIOBJ_vDereferenceObject((*pDC).dclevel.pColorSpace as POBJ);
-    }
-
-    (*pDC).dclevel.pColorSpace = pCS as _;
+    crate::dcselect::DC_vSelectColorSpace(pDC, pCS);
     (*pdcattr).hColorSpace = hColorSpace;
 
     COLORSPACEOBJ_UnlockCS(pCS);

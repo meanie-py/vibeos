@@ -5343,6 +5343,47 @@ _ONE_FILE_FAULTS = {
 }
 
 
+def test_a_changed_declaration_is_found_from_both_sides_of_the_store(tmp_path: Path):
+    """scan_extern_decl_drift compares files with each other and takes what each one says from
+    the lint facts store. With both halves stored, a change to either one must be judged
+    against the stored other half."""
+    from tests.qemu.cli import rustlints
+
+    runner, rules = rustlints.ensure(REPO), ["scan_extern_decl_drift", "scan_raw_uart_writes"]
+    src, store = tmp_path / "tree/sdk/lib/rust/probe-rust/src", tmp_path / "store"
+    src.mkdir(parents=True)
+    (src.parent / "Cargo.toml").write_text('[package]\nname = "probe-rust"\n')
+    # The rule lists the tree's C files with git.
+    subprocess.run(["git", "init", "-q", str(tmp_path / "tree")], check=True)
+
+    def findings(depth_here: str, depth_there: str) -> list[str]:
+        call = f"pub unsafe fn caller(v: {depth_here} u32) {{ Probe(v); }}\n"
+        decl = f'extern "system" {{ fn Probe(V: {depth_here} u32); }}\n'
+        (src / "a.rs").write_text(decl + call)
+        body = f'pub unsafe extern "system" fn Probe(_V: {depth_there} u32) {{}}\n'
+        (src / "b.rs").write_text("#[no_mangle]\n" + body)
+        tree = str(tmp_path / "tree")
+        cmd = [str(runner), "--root", tree, "--rules", ",".join(rules)]
+        env = {**os.environ, "VIBEOS_LINT_FACTS_DIR": str(store)}
+        run = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True, env=env)
+        got = rustlints.split_output(run, rules)
+        assert not any(r.stderr for r in got.values()), run.stderr
+        return [ln for ln in got[rules[0]].stdout.splitlines() if "Probe" in ln]
+
+    def records() -> int:
+        return sum(1 for f in store.rglob("*.zst") if "extern-decl-drift" in str(f))
+
+    one, two = "*mut", "*mut *mut"
+    assert findings(one, one) == []
+    assert records(), "nothing reached the store, so this proves nothing"
+    assert findings(two, one), "the declaration changed, the definition came from the store"
+    assert findings(one, one) == []
+    assert findings(one, two), "the definition changed, the declaration came from the store"
+    known = records()
+    assert findings(one, one) == []
+    assert records() == known, "the last run took nothing from the store"
+
+
 def test_a_fault_in_a_file_the_store_knows_is_found_and_goes_with_its_repair(tmp_path: Path):
     """The findings of a one-file rule come from the lint facts store where the file is the
     same (tools/vibeos-lint/src/file_local.rs). So each of these rules gets its known-bad code

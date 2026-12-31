@@ -1,0 +1,27 @@
+# hosttools — do the build tools for Windows start on our system, and compile: rustc, cargo,
+# clang, lld, ninja (docs/engineering/daily-driver-self-hosting-plan.md, S0 and S1). The tools
+# come from their projects' Windows releases and stay out of the repo and the image: mkdisk.sh
+# puts them on a FAT32 disk of their own, with disk/commands.txt, the list to run.
+#   tools/payloads/hosttools/build.sh amd64
+#   VIBEOS_PAYLOAD=hosttools ./vibeos-cli build --arch amd64
+#   tools/payloads/hosttools/mkdisk.sh <folder> <disk image on the Windows drive>
+#   VIBEOS_QEMU_EXTRA_ARGS="<the line mkdisk.sh prints>" \
+#     ./vibeos-cli smoke --arch amd64 --payload hosttools
+# The list can change without a new build: it is on the disk.
+name: hosttools
+description: "rustc, cargo, clang, lld and ninja from their Windows releases, on a second disk"
+
+arches: [amd64]
+build_hint: "tools/payloads/hosttools/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/hosttools/hosttools-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/hosttools.exe
+
+test:
+  launch_marker: "[HOSTTOOLS] done"
+  pass_marker: "[HOSTTOOLS] done PASS"
+  launch_idle_secs: 300
+  launch_drain_secs: 5400
+  vm_memory: 4G

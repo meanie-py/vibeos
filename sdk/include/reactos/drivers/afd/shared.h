@@ -52,10 +52,11 @@ typedef struct _AFD_HANDLE_ {
     NTSTATUS			        Status;
 } AFD_HANDLE, *PAFD_HANDLE;
 
+/* As Windows has it: tokio, libuv and others send IOCTL_AFD_SELECT to \Device\Afd themselves. */
 typedef struct _AFD_POLL_INFO {
     LARGE_INTEGER		        Timeout;
     ULONG				HandleCount;
-    ULONG_PTR                               Exclusive;
+    ULONG                                   Exclusive;
     AFD_HANDLE			        Handles[1];
 } AFD_POLL_INFO, *PAFD_POLL_INFO;
 
@@ -202,6 +203,7 @@ typedef struct _AFD_TDI_HANDLE_DATA
 #define AFD_INFO_SEND_WINDOW_SIZE	0x07L
 #define AFD_INFO_GROUP_ID_TYPE	        0x10L
 #define AFD_INFO_RECEIVE_CONTENT_SIZE   0x11L
+#define AFD_INFO_CONNECT_STATUS	0x12L /* ours: why the last connect failed, or 0 */
 
 /* AFD Share Flags */
 #define AFD_SHARE_UNIQUE		0x0L
