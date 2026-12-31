@@ -47,7 +47,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `kernel32_apitest` `SystemFirmware` | firmware table query; the test breaks off | conformance |
 | `ntdll_apitest` `NtQueryVolumeInformationFile` | the CD file system reports 0 bytes when a short buffer only earns a warning | conformance |
 | `shlwapi_apitest` `SHPropertyBag` | the property bag in memory follows Windows XP, not Vista and later | conformance |
-| `imm32_apitest` `ImmEnumInputContext`, `ImmGetImeInfoEx`, `himc`; `user32_apitest` `MessageStateAnalyzer` | no default input context for a thread | conformance |
+| `imm32_apitest` `ImmEnumInputContext`, `ImmGetImeInfoEx`, `himc`; `user32_apitest` `MessageStateAnalyzer` | no default input context for a thread | fex (roadmap: no default input context) |
 | `iphlpapi_apitest` `GetExtendedTcpTable`, `GetExtendedUdpTable`, `GetOwnerModuleFromTcpEntry`, `GetOwnerModuleFromUdpEntry` | connection tables empty: the network driver doesn't answer | conformance |
 | `gdi32_apitest` `SetLayout` | mirrored windows for Arabic and Hebrew | conformance, a request of its own |
 | `kernel32_apitest` `ReadFile`, `WriteFile` | last error after a successful `GetOverlappedResult` | conformance |
@@ -210,6 +210,40 @@ no fix has been tried yet. Unless noted, the C does the same as our Rust.
 Not ours: `advapi32_apitest` `eventlog_supp` (the event log can't write its files on the read-only live CD, which
 therefore has no event log), and `uxtheme_apitest` `DrawThemeParentBackground` (the test wants a fault inside the call;
 we check the address without one and return the right error).
+
+The other 45 rows were read later the same day. Same master, same sweep, no fix tried. "Ours" means the C does it right.
+
+| Rows | Checks that fail only here | Cause | Owner |
+|---|---|---|---|
+| `win32u_apitest` `NtUserGetThreadState`; `comctl32_apitest` `buttonv6` | :87 :212; :796 | ours: no default input context (roadmap) | fex |
+| `user32_apitest` `GetSystemMetrics` | :360 | ours: the DBCS flag is read from the wrong place (roadmap) | fex |
+| `user32_apitest` `GetSystemMetrics` | 83 checks | last error 126, probably left behind when `uxtheme.dll` loads: `DisableThreadLibraryCalls` fails for a DLL with thread-local data | none |
+| `iphlpapi_apitest` `SendARP` | 69 checks | ours: the network driver doesn't know the request (roadmap) | rpi-bringup |
+| `afd_apitest` `windowsize` | :117 to :162 | buffer sizes are refused before `connect` (roadmap) | rustconv-speedrun |
+| `afd_apitest` `send`, `windowsize` | 6 checks | a socket opened directly at the driver uses the packet from Vista on; we expect the older one | none |
+| `user32_apitest` `MenuUI` | 12 checks | a right click outside an open menu is ignored (roadmap) | upstream-sync |
+| `com_apitest` `ieframe`, `shdocvw`, `shell32`, `zipfldr` | many | missing classes and interfaces. `ShellUIHelper` has code but can't be created: upstream-sync. Attachment services, shell links and icons for `.url` files, folder shortcuts: none | see left |
+| `ntdll_apitest` `NtQueryInformationThread` | 45 checks | 15 information classes are missing; ideal processor, page priority, cycle time and suspend count matter most | none |
+| `kernel32_apitest` `SetComputerNameExW` | 82 checks | the live CD has no `NV Hostname`; its `Hostname` is still `ROSHost` | none |
+| `apphelp_apitest` `apphelp` | 57 checks | `apphelp.dll` says it is version 6.0; 10.0 also needs the newer names | CRT |
+| `shlwapi_apitest` `AssocQueryKey` | 4 checks | an unknown file type doesn't fall back to `HKCR\Unknown` | none |
+| `kernel32_apitest` `DeviceIoControl` | 6 checks | partmgr's answers to short buffers and to the suggested link name | none |
+| `ntdll_apitest` `NtSetInformationProcess` | 5 checks | the size of an LDT entry; working set watch and handle tracing are missing | none |
+| `ntdll_apitest` `NtSetDefaultLocale` | 7 checks | nonsense locales are refused (roadmap) | upstream-sync |
+| `ntdll_apitest` `NtSystemInformation`; `iphlpapi_apitest` `icmp` | 1; 2 | another error for a time adjustment of 0; closing the handle −1 succeeds | none |
+| `user32_apitest` `GetClassInfo`; `win32u_apitest` `NtUserCreateWindowEx` | 2; 2 | the desktop class has Windows 2003's values; the menu name is returned twice | none |
+| `user32_apitest` `desktop` | :342 :345 | `CloseHandle` closes a desktop handle | none |
+| `user32_apitest` `TrackMouseEvent` | :431 | the cursor's position is kept although a low-level hook dropped the move | none |
+| `comctl32_apitest` `buttonv6` | :788 :792 :799 :807 | no `NM_THEMECHANGED`, one colour request too few, state bit 0x20 | none |
+| `gdi32_apitest` `AddFontResource` | :91 :93 | the metrics file of a Type 1 font is loaded as a font | none |
+| `win32u_apitest` `NtGdiCreateBitmap`, `NtGdiDoPalette`, `NtGdiPolyPolyDraw`, `NtUserCreateAcceleratorTable` | 2; 4; 5; 1 | last errors, an internal palette flag, the order of two checks | none |
+| `win32u_apitest` `NtGdiDdCreateDirectDrawObject`, `NtGdiDdDeleteDirectDrawObject` | 1; 1 | the delete function is a placeholder | none |
+| `ntdll_apitest` `_stricmp`, `_strnicmp`, `_wcsicmp`, `_wcsnicmp`, `_strlwr`, `_wcsupr` | 18 checks | ours: a null string counts as empty instead of faulting | none |
+| `ntdll_apitest`, `msvcrt_apitest` `strlen`; `msvcrt_apitest` `_mbsstr`, `_mbsncmp` | 9 checks | the same, as in the C | none |
+
+Fixed on master since that sweep: `user32_apitest` `GetUserObjectInformation` (27 checks) and `ntdll_apitest`
+`NtQueryInformationToken` (:779). Probably not ours: `msvcrt_apitest` `fpcontrol` (16 checks; QEMU's software emulation doesn't
+raise these exceptions, one run on WHPX or KVM would show it) and `umkm_apitest` `SystemCall` (:255, the test).
 
 ## Expected differences: our Tahoma and Marlett are not Microsoft's (324 checks in 2 rows)
 
