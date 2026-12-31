@@ -117,13 +117,25 @@ unsafe fn CcpFindBcb(
     }
 }
 
-unsafe fn CcpDereferenceBcb(shared_cache_map: PROS_SHARED_CACHE_MAP, bcb: PINTERNAL_BCB) {
+/// Drop a reference. RefCount and PinCount only change under BcbSpinLock.
+///
+/// `pinned`: the reference also counts in PinCount, from before its owner waits for the BCB's lock
+/// until after it has let go of it. CcpFindBcb keeps the two kinds apart: a pin joins only a BCB with
+/// PinCount above 0, a mapping only one with 0. So a BCB that is mapped is never pinned as well.
+unsafe fn CcpDereferenceBcb(
+    shared_cache_map: PROS_SHARED_CACHE_MAP,
+    bcb: PINTERNAL_BCB,
+    pinned: bool,
+) {
     let mut old_irql: KIRQL = 0;
 
     KeAcquireSpinLock(
         core::ptr::addr_of_mut!((*shared_cache_map).BcbSpinLock) as *mut _,
         &mut old_irql,
     );
+    if pinned {
+        (*bcb).PinCount -= 1;
+    }
     (*bcb).RefCount -= 1;
     let ref_count = (*bcb).RefCount;
     if ref_count == 0 {
@@ -158,7 +170,7 @@ unsafe fn CcpGetAppropriateBcb(
 
     let i_bcb = ExAllocateFromNPagedLookasideList(core::ptr::addr_of_mut!(iBcbLookasideList)) as PINTERNAL_BCB;
     if i_bcb.is_null() {
-        CcRosReleaseVacb(shared_cache_map, vacb, 0u8, 0u8);
+        // Both callers release the view when they get no BCB.
         return core::ptr::null_mut();
     }
 
@@ -180,6 +192,9 @@ unsafe fn CcpGetAppropriateBcb(
     let mut dup_bcb = CcpFindBcb(shared_cache_map, file_offset, length, to_pin);
     if !dup_bcb.is_null() {
         (*dup_bcb).RefCount += 1;
+        if to_pin != 0 {
+            (*dup_bcb).PinCount += 1;
+        }
         result = 1u8;
         KeReleaseSpinLock(
             core::ptr::addr_of_mut!((*shared_cache_map).BcbSpinLock) as *mut _,
@@ -206,19 +221,18 @@ unsafe fn CcpGetAppropriateBcb(
                 );
             }
 
-            if result != 0 {
-                (*dup_bcb).PinCount += 1;
-            } else {
-                CcpDereferenceBcb(shared_cache_map, dup_bcb);
+            if result == 0 {
+                CcpDereferenceBcb(shared_cache_map, dup_bcb, true);
                 dup_bcb = core::ptr::null_mut();
             }
         }
 
+        // Without a BCB the caller releases the view.
         if !dup_bcb.is_null() {
             CcRosReleaseVacb(shared_cache_map, vacb, 0u8, 0u8);
-            ExDeleteResourceLite(core::ptr::addr_of_mut!((*i_bcb).Lock));
-            ExFreeToNPagedLookasideList(core::ptr::addr_of_mut!(iBcbLookasideList), i_bcb as PVOID);
         }
+        ExDeleteResourceLite(core::ptr::addr_of_mut!((*i_bcb).Lock));
+        ExFreeToNPagedLookasideList(core::ptr::addr_of_mut!(iBcbLookasideList), i_bcb as PVOID);
 
         return dup_bcb as PVOID;
     } else {
@@ -275,6 +289,7 @@ unsafe fn CcpPinData(
 
     if !new_bcb.is_null() {
         (*new_bcb).RefCount += 1;
+        (*new_bcb).PinCount += 1;
         KeReleaseSpinLock(
             core::ptr::addr_of_mut!((*shared_cache_map).BcbSpinLock) as *mut _,
             old_irql,
@@ -293,11 +308,9 @@ unsafe fn CcpPinData(
         };
 
         if result == 0 {
-            CcpDereferenceBcb(shared_cache_map, new_bcb);
+            CcpDereferenceBcb(shared_cache_map, new_bcb, true);
             return 0u8;
         }
-
-        (*new_bcb).PinCount += 1;
     } else {
         KeReleaseSpinLock(
             core::ptr::addr_of_mut!((*shared_cache_map).BcbSpinLock) as *mut _,
@@ -424,7 +437,7 @@ pub unsafe extern "system" fn CcMapData(
             core::ptr::write_volatile(p_buffer, base.wrapping_add(vacb_offset as usize).cast());
         },
         |pin| {
-            CcpDereferenceBcb(shared_cache_map, pin);
+            CcpDereferenceBcb(shared_cache_map, pin, false);
             core::ptr::write_volatile(p_bcb, core::ptr::null_mut());
             core::ptr::write_volatile(p_buffer, core::ptr::null_mut());
         },
@@ -534,22 +547,33 @@ pub unsafe extern "system" fn CcUnpinDataForThread(bcb: PVOID, resource_thread_i
     // While the lock is still held
     mark_dirty_again(i_bcb);
 
-    if (*i_bcb).PinCount != 0 {
+    // Above 0 for every pin and 0 for every mapping, see CcpDereferenceBcb.
+    let pinned = (*i_bcb).PinCount != 0;
+    if pinned {
         ExReleaseResourceForThreadLite(
             core::ptr::addr_of_mut!((*i_bcb).Lock),
             resource_thread_id,
         );
-        (*i_bcb).PinCount -= 1;
     }
 
-    CcpDereferenceBcb((*(*i_bcb).Vacb).SharedCacheMap, i_bcb);
+    CcpDereferenceBcb((*(*i_bcb).Vacb).SharedCacheMap, i_bcb, pinned);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn CcRepinBcb(bcb: PVOID) {
     let bcb = opaque_ptr(bcb);
     let i_bcb = ((bcb as usize) - core::mem::offset_of!(_INTERNAL_BCB, PFCB)) as PINTERNAL_BCB;
+    let shared_cache_map = (*(*i_bcb).Vacb).SharedCacheMap;
+    let mut old_irql: KIRQL = 0;
+    KeAcquireSpinLock(
+        core::ptr::addr_of_mut!((*shared_cache_map).BcbSpinLock) as *mut _,
+        &mut old_irql,
+    );
     (*i_bcb).RefCount += 1;
+    KeReleaseSpinLock(
+        core::ptr::addr_of_mut!((*shared_cache_map).BcbSpinLock) as *mut _,
+        old_irql,
+    );
 }
 
 #[no_mangle]
