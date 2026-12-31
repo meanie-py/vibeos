@@ -2258,13 +2258,7 @@ pub unsafe extern "system" fn CreateMetaFileW(filename: *const WCHAR) -> HDC {
     (*metadc).brush = GetStockObject(WHITE_BRUSH as i32) as HBRUSH;
     (*metadc).font = GetStockObject(DEVICE_DEFAULT_FONT as i32) as HFONT;
 
-    SetVirtualResolution(
-        hdc as HDC,
-        0 as DWORD,
-        0 as DWORD,
-        0 as DWORD,
-        0 as DWORD,
-    );
+    // The C calls SetVirtualResolution here, which fails for a metafile DC and leaves an error.
 
     if !filename.is_null() {
         let mut file: HANDLE = CreateFileW(
