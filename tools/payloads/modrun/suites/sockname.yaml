@@ -1,0 +1,46 @@
+# No oracle: the lines of `states` and `connectex` are Windows 11's (build 26300), the same in 64 and 32 bits.
+# `raw` is about our own afd: each request gets a read-only page, an address without memory and
+# an address of the system's, and has to refuse all three.
+module: sockname
+variants:
+  rust: '%SystemRoot%\bin\modrun\sockname.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/sockname-{arch}.exe', dest: bin/modrun/sockname.exe}
+cases:
+  - id: states
+    expect:
+      - 'tcp unbound: error 10022'
+      - 'tcp unbound peer: error 10057'
+      - 'tcp bound: 127.0.0.1 21071 (16 bytes)'
+      - 'tcp listening: 127.0.0.1 21071 (16 bytes)'
+      - 'tcp bound to any: 0.0.0.0 some (16 bytes)'
+      - 'tcp connected: 127.0.0.1 some (16 bytes)'
+      - 'tcp connected peer: 127.0.0.1 21071 (16 bytes)'
+      - 'tcp accepted: 127.0.0.1 21071 (16 bytes)'
+      - 'tcp accepted peer: 127.0.0.1 some (16 bytes)'
+      - 'udp unbound: error 10022'
+      - 'udp bound: 127.0.0.1 21072 (16 bytes)'
+      - 'probe done'
+  - id: raw
+    args: raw
+    expect:
+      - 'socket name: c0000005 c0000005 c0000005'
+      - 'peer name: c0000005 c0000005 c0000005'
+      - 'context size: c0000005 c0000005 c0000005'
+      - 'context: c0000005 c0000005 c0000005'
+      - 'tdi handles 1: c0000005 c0000005 c0000005'
+      - 'tdi handles 2: c0000005 c0000005 c0000005'
+      - 'tdi handles 3: c0000005 c0000005 c0000005'
+      - 'probe done'
+  - id: connectex
+    args: connectex
+    expect:
+      - 'no data: 1, sent 0'
+      - '  received 0'
+      - 'good data: 1, sent 5'
+      - '  received 5 hello'
+      - 'unreadable data: error 10014, then connect 0'
+      - '  received 0'
+      - "system's data: error 10014, then connect 0"
+      - '  received 0'
+      - 'probe done'

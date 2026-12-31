@@ -416,6 +416,9 @@ pub unsafe extern "C" fn NSP_GetHostNameHeapAllocW(hostname: *mut PWSTR) -> i32 
     *hostname = name;
     return ERROR_SUCCESS as i32;
 }
+/// winerror.h: the name exists, but not with a record of this type.
+const DNS_INFO_NO_RECORDS: DNS_STATUS = 9501;
+
 #[no_mangle]
 pub unsafe extern "C" fn NSP_GetHostByNameHeapAllocW(
     data: PWSHANDLEINTERN,
@@ -428,21 +431,19 @@ pub unsafe extern "C" fn NSP_GetHostByNameHeapAllocW(
     let mut dp: PDNS_RECORDW = core::ptr::null_mut();
     let mut curr: PDNS_RECORDW;
     let mut result: INT = ERROR_SUCCESS as INT;
-    let mut dwQueryFlags: DWORD = DNS_QUERY_STANDARD;
+    let mut address: PDNS_RECORDW = core::ptr::null_mut();
     let mut Aliases: [PWCHAR; 512] = [core::ptr::null_mut(); 512];
     let mut AliasIndex: ::core::ffi::c_int = 0;
 
     if (*data).hostnameW.is_null() {
         result = ERROR_INVALID_PARAMETER as INT;
     } else {
-        if (*data).dwControlFlags & LUP_DEEP == 0 {
-            dwQueryFlags |= DNS_QUERY_NO_RECURSION;
-        }
-
+        // The C asks for DNS_QUERY_NO_RECURSION without LUP_DEEP, which nothing in ws2_32 sets. A
+        // public server answers such a query only from its cache, or refuses it.
         dns_status = DnsQuery_W(
             (*data).hostnameW,
             DNS_TYPE_A as u16,
-            dwQueryFlags,
+            DNS_QUERY_STANDARD,
             core::ptr::null_mut(),
             core::ptr::addr_of_mut!(dp),
             core::ptr::null_mut(),
@@ -451,23 +452,32 @@ pub unsafe extern "C" fn NSP_GetHostByNameHeapAllocW(
         if dns_status == ERROR_INVALID_NAME {
             WSASetLastError(WSAEFAULT as INT);
             result = ERROR_INVALID_PARAMETER as INT;
+        } else if dns_status == DNS_INFO_NO_RECORDS {
+            result = WSANO_DATA as INT;
         } else if dns_status != 0 || dp.is_null() {
             result = WSAHOST_NOT_FOUND as INT;
         } else {
             curr = dp;
-            while !(*curr).pNext.is_null() || (*curr).wType != DNS_TYPE_A as u16 {
-                if (*curr).wType == DNS_TYPE_CNAME as u16 {
+            while !curr.is_null() {
+                if (*curr).wType == DNS_TYPE_A as u16 {
+                    if address.is_null() {
+                        address = curr;
+                    }
+                } else if (*curr).wType == DNS_TYPE_CNAME as u16
+                    && (AliasIndex as usize) < Aliases.len() - 1
+                {
+                    // The last entry stays null and ends the list.
                     Aliases[AliasIndex as usize] = (*curr).Data.Cname.as_ref().pNameHost;
                     AliasIndex += 1;
                 }
                 curr = (*curr).pNext;
             }
 
-            if (*curr).wType != DNS_TYPE_A as u16 {
-                result = WSASERVICE_NOT_FOUND as INT;
+            if address.is_null() {
+                result = WSANO_DATA as INT;
             } else {
-                (*hostinfo).hostnameW = StrCpyHeapAllocW(hHeap, (*curr).pName);
-                (*hostinfo).addr4 = (*curr).Data.A.as_ref().IpAddress;
+                (*hostinfo).hostnameW = StrCpyHeapAllocW(hHeap, (*address).pName);
+                (*hostinfo).addr4 = (*address).Data.A.as_ref().IpAddress;
                 if AliasIndex != 0 {
                     (*hostinfo).servaliasesA = StrAryCpyHeapAllocWToA(hHeap, Aliases.as_mut_ptr());
                 }
@@ -1018,6 +1028,10 @@ pub unsafe extern "C" fn NSP_LookupServiceNextW(
 
     if !hostinfo.servprotoW.is_null() {
         HeapFree(hHeap, 0, hostinfo.servprotoW as LPVOID);
+    }
+
+    if !hostinfo.servaliasesA.is_null() {
+        HeapFree(hHeap, 0, hostinfo.servaliasesA as LPVOID);
     }
 
     result

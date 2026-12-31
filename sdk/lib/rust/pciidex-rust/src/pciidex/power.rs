@@ -1,3 +1,10 @@
+// PROJECT:     PCI IDE bus driver extension
+// LICENSE:     See COPYING in the top level directory
+// PURPOSE:     Power support functions
+// COPYRIGHT:   Copyright 2023 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/pciidex/power.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{PDEVICE_OBJECT, PIO_STACK_LOCATION, PIRP};
 use core::ffi::c_void;

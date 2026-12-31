@@ -1,0 +1,17 @@
+# No oracle: the expected lines are Windows 11 Pro's (build 26300), the same in 64 and 32 bits.
+# The product suite: Terminal Server for a single user, of which programs see only the second half.
+module: versuite32
+variants:
+  rust: '%SystemRoot%\bin\modrun\versuite32.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/versuite32-{arch}.exe', dest: bin/modrun/versuite32.exe}
+cases:
+  - id: all
+    arches: [amd64]
+    expect:
+      - 'shared page: 110'
+      - 'RtlGetVersion: 100'
+      - 'GetVersionEx: 100'
+      - 'VerifyVersionInfo: 100'
+      - 'IsOS: 0 1 0 0'
+      - 'probe done'
