@@ -337,13 +337,18 @@ pub unsafe extern "system" fn CcWaitForCurrentLazyWriterActivity() -> NTSTATUS {
 
     KeReleaseQueuedSpinLock(LockQueueMasterLock as _, OldIrql);
 
-    return KeWaitForSingleObject(
+    let status = KeWaitForSingleObject(
         core::ptr::addr_of_mut!(WaitEvent) as PVOID,
         _KWAIT_REASON_Executive,
         0i8,
         0u8,
         core::ptr::null_mut(),
     );
+    // A flush or a purge may have been the last user of a map; the file objects of those go too.
+    ntkrnl_sys::token::with_token::<ntkrnl_sys::token::BelowDispatch, _>(|token| {
+        crate::view::wait_for_released_maps(token)
+    });
+    status
 }
 
 
