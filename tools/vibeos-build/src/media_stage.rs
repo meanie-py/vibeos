@@ -575,7 +575,7 @@ fn payload_overrides<'a>(lines: &mut Vec<String>, payload: impl Iterator<Item = 
 
 pub fn strip_cli(repo: &Path, args: &[String]) -> Result<u8> {
     if args.iter().any(|s| s == "--help" || s == "-h") {
-        println!("Usage: strip-cd-media (--file FILE | --lst FILE --out FILE) --cache DIR --objcopy TOOL");
+        println!("Usage: strip-cd-media (--file FILE | (--lst|--dff) FILE --out FILE) --cache DIR --objcopy TOOL");
         return Ok(0);
     }
     let expanded = option_values(args);
@@ -584,7 +584,7 @@ pub fn strip_cli(repo: &Path, args: &[String]) -> Result<u8> {
     let mut i = 0;
     while i < args.len() {
         let key = &args[i];
-        if !["--lst", "--out", "--file", "--cache", "--objcopy"].contains(&key.as_str()) {
+        if !["--lst", "--dff", "--out", "--file", "--cache", "--objcopy"].contains(&key.as_str()) {
             return Err(Error::new(format!("unknown strip option {key}")));
         }
         let value = args.get(i + 1).ok_or("strip option requires a value")?;
@@ -601,10 +601,12 @@ pub fn strip_cli(repo: &Path, args: &[String]) -> Result<u8> {
     };
     let cache = Path::new(required("--cache")?);
     let objcopy = required("--objcopy")?;
-    if values.contains_key("--file") == values.contains_key("--lst")
-        || (values.contains_key("--lst") && !values.contains_key("--out"))
-    {
-        return Err("choose --file or --lst with --out".into());
+    let modes = ["--file", "--lst", "--dff"]
+        .iter()
+        .filter(|k| values.contains_key(*k))
+        .count();
+    if modes != 1 || values.contains_key("--file") == values.contains_key("--out") {
+        return Err("choose --file, or --lst or --dff with --out".into());
     }
     fs::create_dir_all(cache)?;
     let lock = fs::OpenOptions::new()
@@ -621,6 +623,19 @@ pub fn strip_cli(repo: &Path, args: &[String]) -> Result<u8> {
         let twin = twin_for(Path::new(file), cache, objcopy, &mut manifest)?;
         atomic(&cache.join(MANIFEST), &serde_json::to_vec(&manifest)?)?;
         println!("{}", twin.as_deref().unwrap_or(Path::new(file)).display());
+        return Ok(0);
+    }
+    if let Some(dff) = values.get("--dff") {
+        let count = strip_dff(
+            repo,
+            Path::new(dff),
+            Path::new(required("--out")?),
+            cache,
+            objcopy,
+            &mut manifest,
+        )?;
+        atomic(&cache.join(MANIFEST), &serde_json::to_vec(&manifest)?)?;
+        println!("strip_cd_media: {count} PE entries of the cabinet stripped");
         return Ok(0);
     }
     let list = Path::new(required("--lst")?);
@@ -669,6 +684,86 @@ pub fn strip_cli(repo: &Path, args: &[String]) -> Result<u8> {
     atomic(&cache.join(MANIFEST), &serde_json::to_vec(&manifest)?)?;
     atomic(out, (lines.join("\n") + "\n").as_bytes())?;
     println!("strip_cd_media: {count} PE entries staged");
+    Ok(0)
+}
+/// cabman's file list with each image that has debug sections replaced by its stripped twin.
+/// The cabinet stores a file under its own name, and setup finds it by the name and order in
+/// reactos.inf, so a twin is linked as `<cache>/cab/<hash>/<name>`. Every other line stays.
+fn strip_dff(
+    repo: &Path,
+    dff: &Path,
+    out: &Path,
+    cache: &Path,
+    objcopy: &str,
+    manifest: &mut Value,
+) -> Result<usize> {
+    let inventory = Source::read(dff)?;
+    let mut text = String::new();
+    let mut count = 0;
+    let mut tool = None;
+    for line in fs::read_to_string(dff)?.lines() {
+        let entry = line.strip_prefix('"').and_then(|rest| rest.split_once('"'));
+        // An optional file that isn't there: cabman decides.
+        let entry = entry.filter(|(path, _)| repo.join(path).exists());
+        let twin = match entry {
+            Some((path, _)) => {
+                twin_with_tool(&repo.join(path), cache, objcopy, manifest, &mut tool)?
+            }
+            None => None,
+        };
+        if let (Some((path, rest)), Some(twin)) = (entry, twin) {
+            let link = cab_link(Path::new(path), &twin, cache)?;
+            text.push_str(&format!("\"{}\"{rest}\n", link.display()));
+            count += 1;
+        } else {
+            text.push_str(line);
+            text.push('\n');
+        }
+    }
+    inventory.unchanged()?;
+    if let Some(tool) = tool {
+        tool.check()?;
+    }
+    atomic(out, text.as_bytes())?;
+    Ok(count)
+}
+/// A symbolic link: a hard link in a build tree looks like a file shared with another worktree.
+fn cab_link(source: &Path, twin: &Path, cache: &Path) -> Result<PathBuf> {
+    let name = source.file_name().ok_or("cabinet entry has no name")?;
+    let key = format!("{:x}", Sha1::digest(source.as_os_str().as_bytes()));
+    let dir = cache.join("cab").join(&key[..12]);
+    let link = dir.join(name);
+    let twin = twin
+        .strip_prefix(cache)
+        .map_err(|_| "a twin outside the cache")?;
+    let target = Path::new("../..").join(twin);
+    if fs::read_link(&link).ok().as_deref() != Some(target.as_path()) {
+        fs::create_dir_all(&dir)?;
+        if fs::symlink_metadata(&link).is_ok() {
+            fs::remove_file(&link)?;
+        }
+        std::os::unix::fs::symlink(&target, &link)?;
+    }
+    Ok(link)
+}
+/// `media-limit FILE BYTES`: refuses an image that is larger than its medium.
+pub fn limit_cli(args: &[String]) -> Result<u8> {
+    let [file, limit] = args else {
+        return Err("Usage: media-limit FILE BYTES".into());
+    };
+    let limit: u64 = limit
+        .parse()
+        .map_err(|_| Error::new(format!("bad size {limit}")))?;
+    let size = fs::metadata(file)?.len();
+    if size > limit {
+        return Err(Error::new(format!(
+            "{file} has {size} bytes, {} more than the {limit} its medium holds. The largest \
+             files on it are listed in boot/*.stripped.lst and reactos.dff; the limit is in \
+             boot/boot_images.cmake",
+            size - limit
+        )));
+    }
+    println!("media-limit: {file}: {size} of {limit} bytes");
     Ok(0)
 }
 fn option_values(args: &[String]) -> Vec<String> {

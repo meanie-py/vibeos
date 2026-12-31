@@ -101,3 +101,18 @@ def differences(wanted: dict[str, Digest], root: Path) -> list[str]:
         elif hashlib.sha256(file.read_bytes()).hexdigest() != digest:
             wrong.append(f"{path}: {size} bytes, but other contents")
     return wrong
+
+
+def machines(root: Path, folder: str) -> dict[str, int]:
+    """The machine type of every PE image directly or deeper in `folder`, by lower-case name."""
+    found = {}
+    for top in (d for d in root.iterdir() if d.name.lower() == folder):
+        for file in (p for p in top.rglob("*") if p.is_file()):
+            data = file.read_bytes()
+            if data[:2] != b"MZ" or len(data) < 64:
+                continue
+            (at,) = struct.unpack_from("<I", data, 60)
+            if data[at : at + 4] == b"PE\0\0":
+                name = file.relative_to(top).as_posix().lower()
+                found[name] = struct.unpack_from("<H", data, at + 4)[0]
+    return found
