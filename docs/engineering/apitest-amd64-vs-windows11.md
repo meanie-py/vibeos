@@ -47,7 +47,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `kernel32_apitest` `SystemFirmware` | firmware table query; the test breaks off | conformance |
 | `ntdll_apitest` `NtQueryVolumeInformationFile` | the CD file system reports 0 bytes when a short buffer only earns a warning | conformance |
 | `shlwapi_apitest` `SHPropertyBag` | the property bag in memory follows Windows XP, not Vista and later | conformance |
-| `imm32_apitest` `ImmEnumInputContext`, `ImmGetImeInfoEx`, `himc`; `user32_apitest` `MessageStateAnalyzer` | no default input context for a thread | fex (roadmap: no default input context) |
+| `imm32_apitest` `ImmEnumInputContext`, `ImmGetImeInfoEx`, `himc`; `user32_apitest` `MessageStateAnalyzer` | no default input context for a thread. `ImmEnumInputContext` also fails by itself: imm32's list of contexts comes back empty whenever its memory was allocated | fex (roadmap: no default input context); both fixes are on branch win32k-imm-nls |
 | `iphlpapi_apitest` `GetExtendedTcpTable`, `GetExtendedUdpTable`, `GetOwnerModuleFromTcpEntry`, `GetOwnerModuleFromUdpEntry` | connection tables empty: the network driver doesn't answer | conformance |
 | `gdi32_apitest` `SetLayout` | mirrored windows for Arabic and Hebrew | conformance, a request of its own |
 | `kernel32_apitest` `ReadFile`, `WriteFile` | last error after a successful `GetOverlappedResult` | conformance |
