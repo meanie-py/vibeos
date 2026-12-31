@@ -226,6 +226,7 @@ static void names(void)
     ask("no such name", "nothing." DOMAIN, WSAHOST_NOT_FOUND, WSAHOST_NOT_FOUND, "-");
     ask("an alias without IPv4", "alias." DOMAIN, WSANO_DATA, WSAHOST_NOT_FOUND, "-");
     ask("a name without IPv4", "only6." DOMAIN, WSANO_DATA, WSAHOST_NOT_FOUND, "-");
+    ask("the same, search domain", "only6", WSANO_DATA, WSAHOST_NOT_FOUND, "-");
 }
 
 int __cdecl main(int argc, char **argv)

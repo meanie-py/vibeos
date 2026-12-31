@@ -117,11 +117,21 @@ fn only_negative_answers_move_the_search_on() {
     f.udp.push((0, "host.corp.example", S::ServFail));
     assert_eq!(first_octet(resolve_a(&mut f, &cfg(1, Some(&dom)), b"host")), Err(Error::ServerFailure));
     assert!(!f.log.iter().any(|l| l == "udp0 host"), "{:?}", f.log);
-    // NODATA then NXDOMAIN: the last negative answer is the error.
-    let mut f = Fake::new();
-    f.udp.push((0, "host.corp.example", S::NoData));
-    f.udp.push((0, "host", S::Nx));
-    assert_eq!(first_octet(resolve_a(&mut f, &cfg(1, Some(&dom)), b"host")), Err(Error::NxDomain));
+    // NODATA then NXDOMAIN: one of the names exists, and Windows 11 says so (adns returned the last
+    // negative answer).
+    for (name, first, second) in [
+        ("host", "host.corp.example", "host"),
+        ("a.b", "a.b", "a.b.corp.example"),
+    ] {
+        let mut f = Fake::new();
+        f.udp.push((0, first, S::NoData));
+        f.udp.push((0, second, S::Nx));
+        assert_eq!(
+            first_octet(resolve_a(&mut f, &cfg(1, Some(&dom)), name.as_bytes())),
+            Err(Error::NoData)
+        );
+        assert_eq!(f.log.len(), 2);
+    }
 }
 
 #[test]
