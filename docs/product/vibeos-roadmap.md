@@ -2421,6 +2421,23 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
   **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
   thread flushes the file under PagingIoResource finishes, and the page is on the disk.
+- **No thread gets a default input context, so input methods can't work (OPEN, 2026-12-31, read in the code).** `ImmGetContext`
+  gives null. `IS_IMM_MODE` in win32k's `main.rs` always says no; the C, and our other files, look at `SRVINFO_IMM32`.
+  `win32u_apitest` `NtUserGetThreadState` (:87 :212), `comctl32_apitest` `buttonv6` (:796), and probably the `imm32_apitest` rows.
+  **Owner:** fex. **Plan:** this entry. **Next:** use the same check as `ime.rs`, with a boot test on amd64, arm64 and i386.
+  **Done when:** those checks pass and all three start to the desktop.
+- **amd64: every program is told that the system is a DBCS one (OPEN, 2026-12-31).** `GetSystemMetrics(SM_IMMENABLED)` returns 255
+  (sweep `20261226-000629-bSh8Kx`), and `SM_DBCSENABLED` takes the same value: `metric.rs` reads `NlsMbCodePageTag` from the import's
+  jump instruction. `message.rs` reads it correctly. **Owner:** fex. **Plan:** this entry. **Next:** use `message.rs`'s way in
+  `metric.rs`. **Done when:** `user32_apitest` `GetSystemMetrics` :360 passes and `SM_DBCSENABLED` is 0 on an English system.
+- **uxtheme clears a chosen visual style (OPEN, 2026-12-31, read in the code).** Three tests in `system.rs` are the wrong way round: the
+  style's path, colour and size are cleared when reading them from the registry succeeds. The C clears them when it fails.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** turn the three tests round. **Done when:** a style chosen in the display
+  settings is still there in a program started afterwards.
+- **A right click outside an open menu is ignored (OPEN, 2026-12-31, read in the code; `user32_apitest` `MenuUI`).** Without
+  `TPM_RIGHTBUTTON` the menu stays open and keeps the mouse; the C does the same. Probably also: the click that closes a menu doesn't
+  reach the window below it. **Owner:** upstream-sync. **Plan:** this entry. **Next:** end the menu on such a click whatever the flags.
+  **Done when:** a right click on another window closes the menu and activates that window, as on Windows 11.
 - **A window activated from another thread gets the focus only later (OPEN, seen 2026-12-27 by
   merge-integrator in 2 of 16 wow64-wine boots of batch 539, amd64, 2 CPUs; in none of 30 boots
   before it, which is no proof that it is new).** `co_IntSetForegroundMessageQueue`
@@ -3744,6 +3761,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   ([`rdp-server-design.md`](../engineering/rdp-server-design.md), "Traffic").
   **Owner:** rpi-bringup. **Plan:** this entry. **Next:** measure a download from httpd in the guest with
   50 ms. **Done when:** an accepted connection gets buffers like one that connects.
+  **Order:** first rustconv-speedrun's change to how afd resizes a socket's buffers, then the larger buffers.
+
+- **`SendARP` always fails. OPEN** (2026-12-31, read in the code; `iphlpapi_apitest` `SendARP`, 69 checks). iphlpapi asks the
+  network driver with `IOCTL_QUERY_IP_HW_ADDRESS`; the C driver answered it (`DispTdiQueryIpHwAddress` at `5213cf717cf`), netstack
+  doesn't know it. Network scanners get no hardware addresses, and our DHCP client takes every 169.254 address it picks as unused.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** answer the request in netstack: the card's own address, otherwise an ARP
+  request with a time limit. **Done when:** the subtest passes, and the DHCP client avoids an address that another machine has.
+
+- **Socket buffer sizes set before `connect` have no effect for TCP. OPEN** (2026-12-31, read in the code; `afd_apitest`
+  `windowsize`). afd accepts them only on a connected socket, while `setsockopt` reports success. For `SO_RCVBUF` msafd also writes
+  its limit of 8 KB into the caller's own value, which crashes a program that keeps it in read-only memory. The C does the same.
+  **Owner:** rustconv-speedrun, after the change to how afd resizes a socket's buffers. **Plan:** this entry. **Next:** keep the size
+  until the socket connects, and use a copy of the value. **Done when:** a size set before `connect` holds afterwards.
 
 - **The first https download after a boot pauses 4 to 9 s. OPEN** (2026-12-27). On the wire the TLS handshake
   is finished and the guest sends nothing for that long before its request (httpsget, amd64 and arm64, every
