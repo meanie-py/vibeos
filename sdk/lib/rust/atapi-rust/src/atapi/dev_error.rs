@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Port Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     Device I/O error handling
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/atapi/dev_error.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{IO_ERROR_LOG_PACKET, IoAllocateErrorLogEntry, IoWriteErrorLogEntry, KeAcquireInterruptSpinLock, KeReleaseInterruptSpinLock, LARGE_INTEGER, PIO_ERROR_LOG_PACKET};
 use core::ffi::c_void;

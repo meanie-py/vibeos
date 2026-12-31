@@ -2882,6 +2882,14 @@ handles like 0x3DC) means a bit-test never matches after a cohab flip.
 
 ---
 
+### A table the linker builds from named sections is empty: the translation dropped the section of its ends
+
+**Symptom:** a registry of objects (shims, ATL classes, initializers) finds none of them, with no error and a clean build. **Cause:** in the C,
+`_declspec(allocate(".shm$AAA"))` and `$ZZZ` put two marker variables around the entries in `.shm$BBB`. The translation kept the section on
+the entries and lost it on the markers, so these lay in `.data` and the walk between them met nothing. **Check:** `llvm-nm` on the DLL:
+both markers and the entries lie in one section, in order. **Fix:** `#[used]` and `#[link_section = ".shm$AAA"]` / `".shm$ZZZ"` on the
+markers. Cost here: no application shim worked from the switch to Rust until 2026-12-31; the tests said "Expected a valid pointer, got nothing".
+
 ### A C length macro that stops short of the padding is not `size_of`
 **Symptom.** Threads read as suspended to win32k ("Sending to Suspended Thread"), so every
 `SendMessage` to them was refused (hung the arm64 console and i386 desktop thread; 3327 such

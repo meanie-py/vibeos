@@ -1823,6 +1823,8 @@ impl Drop for CMruPidlList {
 pub struct CMruClassFactory {
     pub __base0: IClassFactory,
     pub m_cRefs: LONG,
+    /// Not in the C++: makes CLSID_MruPidlList's objects, not CLSID_MruLongList's.
+    pub m_pidl: bool,
 }
 
 unsafe extern "system" fn CMruClassFactory__IClassFactory_QueryInterface(This: *mut IClassFactory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CMruClassFactory, __base0)) as *mut CMruClassFactory)).QueryInterface(&*riid, ppvObject) }

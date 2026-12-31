@@ -52,8 +52,6 @@ const IRP_MJ_CLEANUP: usize = 0x12;
 const IRP_MJ_SYSTEM_CONTROL: usize = 0x17;
 const IRP_MJ_SHUTDOWN: usize = 0x10;
 // reactos/wmiioctl.h; verify_constants compares these with it.
-const IOCTL_WMI_TRACE_EVENT: ULONG = 0x22808F;
-const IOCTL_WMI_TRACE_USER_MESSAGE: ULONG = 0x2280A3;
 const IOCTL_WMI_SET_MARK: ULONG = 0x2200A4;
 const IOCTL_WMI_OPEN_GUID_FOR_EVENTS: ULONG = 0x224140;
 const IOCTL_WMI_RECEIVE_NOTIFICATIONS: ULONG = 0x228144;
@@ -176,9 +174,6 @@ pub static mut WmipServiceDeviceObject: PDEVICE_OBJECT = core::ptr::null_mut();
 pub static mut WmipAdminDeviceObject: PDEVICE_OBJECT = core::ptr::null_mut();
 
 #[no_mangle]
-pub static mut WmipFastIoDispatch: FAST_IO_DISPATCH = unsafe { core::mem::zeroed() };
-
-#[no_mangle]
 pub unsafe extern "system" fn WmipOpenCloseCleanup(
     _DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
@@ -188,18 +183,6 @@ pub unsafe extern "system" fn WmipOpenCloseCleanup(
     (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
     (*Irp).IoStatus.Information = 0;
     IoCompleteRequest(Irp, IO_NO_INCREMENT);
-    STATUS_SUCCESS
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn WmiTraceEvent(_InputBuffer: PVOID, _PreviousMode: KPROCESSOR_MODE) -> NTSTATUS {
-    let _InputBuffer = opaque_ptr(_InputBuffer);
-    STATUS_SUCCESS
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn WmiTraceUserMessage(_InputBuffer: PVOID, _InputBufferLength: ULONG) -> NTSTATUS {
-    let _InputBuffer = opaque_ptr(_InputBuffer);
     STATUS_SUCCESS
 }
 
@@ -552,42 +535,6 @@ pub unsafe extern "system" fn WmipShutdown(_DeviceObject: PDEVICE_OBJECT, Irp: P
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn WmipFastIoDeviceControl(
-    _FileObject: PFILE_OBJECT,
-    _Wait: BOOLEAN,
-    InputBuffer: PVOID,
-    InputBufferLength: ULONG,
-    _OutputBuffer: PVOID,
-    _OutputBufferLength: ULONG,
-    IoControlCode: ULONG,
-    IoStatus: PIO_STATUS_BLOCK,
-    _DeviceObject: PDEVICE_OBJECT,
-) -> BOOLEAN {
-    let _FileObject = opaque_ptr(_FileObject);
-    let InputBuffer = opaque_ptr(InputBuffer);
-    let _OutputBuffer = opaque_ptr(_OutputBuffer);
-    let IoStatus = opaque_ptr(IoStatus);
-    let _DeviceObject = opaque_ptr(_DeviceObject);
-    if IoControlCode == IOCTL_WMI_TRACE_EVENT {
-        if InputBufferLength < 0x30 {
-            return 0;
-        }
-
-        (*IoStatus).__bindgen_anon_1.Status = WmiTraceEvent(InputBuffer, ExGetPreviousMode());
-        return 1;
-    } else if IoControlCode == IOCTL_WMI_TRACE_USER_MESSAGE {
-        if InputBufferLength < 0x30 {
-            return 0;
-        }
-
-        (*IoStatus).__bindgen_anon_1.Status = WmiTraceUserMessage(InputBuffer, InputBufferLength);
-        return 1;
-    }
-
-    0
-}
-
-#[no_mangle]
 pub unsafe extern "system" fn WmipDockUndockEventCallback(
     _NotificationStructure: PVOID,
     _Context: PVOID,
@@ -709,11 +656,6 @@ pub unsafe extern "system" fn WmipDriverEntry(
     (*DriverObject).MajorFunction[IRP_MJ_CLEANUP] = Some(WmipOpenCloseCleanup);
     (*DriverObject).MajorFunction[IRP_MJ_SYSTEM_CONTROL] = Some(WmipSystemControl);
     (*DriverObject).MajorFunction[IRP_MJ_SHUTDOWN] = Some(WmipShutdown);
-
-    core::ptr::write_bytes(&raw mut WmipFastIoDispatch as *mut FAST_IO_DISPATCH as *mut u8, 0, core::mem::size_of::<FAST_IO_DISPATCH>());
-    WmipFastIoDispatch.SizeOfFastIoDispatch = core::mem::size_of::<FAST_IO_DISPATCH>() as ULONG;
-    WmipFastIoDispatch.FastIoDeviceControl = Some(WmipFastIoDeviceControl);
-    (*DriverObject).FastIoDispatch = &raw mut WmipFastIoDispatch;
 
     IoWMIRegistrationControl(WmipServiceDeviceObject, WMIREG_ACTION_REGISTER);
 

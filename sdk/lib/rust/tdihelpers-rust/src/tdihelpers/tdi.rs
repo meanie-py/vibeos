@@ -762,6 +762,8 @@ pub unsafe extern "C" fn TdiQueryDeviceControl(
 
     return Status;
 }
+/// Asks the transport about `FileObject`. `MdlBuffer` describes locked pages and belongs to this
+/// function: it is unlocked and freed on every path, before the function returns.
 #[no_mangle]
 pub unsafe extern "C" fn TdiQueryInformation(
     FileObject: PFILE_OBJECT,
@@ -773,15 +775,21 @@ pub unsafe extern "C" fn TdiQueryInformation(
     let mut Event: KEVENT = core::mem::zeroed();
     let mut Irp: PIRP;
 
+    let refuse = |Status: NTSTATUS| {
+        MmUnlockPages(MdlBuffer);
+        IoFreeMdl(MdlBuffer);
+        Status
+    };
+
     if FileObject.is_null() {
         DPRINT!("Bad file object.\n");
-        return STATUS_INVALID_PARAMETER;
+        return refuse(STATUS_INVALID_PARAMETER);
     }
 
     DeviceObject = IoGetRelatedDeviceObject(FileObject);
     if DeviceObject.is_null() {
         DPRINT!("Bad device object.\n");
-        return STATUS_INVALID_PARAMETER;
+        return refuse(STATUS_INVALID_PARAMETER);
     }
 
     KeInitializeEvent(&raw mut Event, _EVENT_TYPE_NotificationEvent, FALSE);
@@ -794,7 +802,7 @@ pub unsafe extern "C" fn TdiQueryInformation(
         &raw mut Iosb,
     );
     if Irp.is_null() {
-        return STATUS_INSUFFICIENT_RESOURCES;
+        return refuse(STATUS_INSUFFICIENT_RESOURCES);
     }
 
     TdiBuildQueryInformation!(
@@ -807,6 +815,7 @@ pub unsafe extern "C" fn TdiQueryInformation(
         MdlBuffer,
     );
 
+    // The completed request unlocks and frees the MDL
     return TdiCall(Irp, DeviceObject, &raw mut Event, &raw mut Iosb);
 }
 #[no_mangle]

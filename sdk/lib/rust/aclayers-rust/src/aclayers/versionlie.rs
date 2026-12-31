@@ -321,6 +321,12 @@ pub type GETVERSIONEXAPROC = unsafe extern "system" fn(LPOSVERSIONINFOEXA) -> BO
 
 // SHIM_NS / VERSION_INFO / SHIM_SETUP_HOOKS: framework macros, see the per-namespace modules below.
 
+/// The versions up to NT 4 leave the caller's service pack fields as they are, as on Windows
+/// (the C did so for 95 and 98 only).
+fn has_service_pack_fields(fake: &VersionLieInfo) -> bool {
+    fake.dwMajorVersion > 4
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn FakeVersion(mut pResult: LPOSVERSIONINFOEXA, mut pFake: *mut VersionLieInfo) -> BOOL {
     if (*pResult).dwOSVersionInfoSize as usize == core::mem::size_of::<OSVERSIONINFOEXA>() as usize
@@ -344,7 +350,7 @@ pub unsafe extern "C" fn FakeVersion(mut pResult: LPOSVERSIONINFOEXA, mut pFake:
                 return FALSE as BOOL;
             }
             if (*pResult).dwOSVersionInfoSize as usize == core::mem::size_of::<OSVERSIONINFOEXA>() as usize
-                && (*pFake).dwPlatformId as DWORD != VER_PLATFORM_WIN32_WINDOWS
+                && has_service_pack_fields(&*pFake)
             {
                 (*pResult).wServicePackMajor = (*pFake).wServicePackMajor;
                 (*pResult).wServicePackMinor = (*pFake).wServicePackMinor;
@@ -360,7 +366,7 @@ pub unsafe extern "C" fn FakeVersion(mut pResult: LPOSVERSIONINFOEXA, mut pFake:
                 return FALSE as BOOL;
             }
             if (*pResultW).dwOSVersionInfoSize as usize == core::mem::size_of::<OSVERSIONINFOEXW>() as usize
-                && (*pFake).dwPlatformId as DWORD != VER_PLATFORM_WIN32_WINDOWS
+                && has_service_pack_fields(&*pFake)
             {
                 (*pResultW).wServicePackMajor = (*pFake).wServicePackMajor;
                 (*pResultW).wServicePackMinor = (*pFake).wServicePackMinor;
@@ -443,7 +449,6 @@ macro_rules! versionlie_inl {
 
             // versionlie.inl: `#ifndef STATUS_INVALID_PARAMETER` fallbacks (WIN32_NO_STATUS tree).
             const STATUS_INVALID_PARAMETER: DWORD = 0xC000000D;
-            const STATUS_SUCCESS: DWORD = 0;
 
             pub unsafe extern "system" fn APIHook_GetVersion() -> DWORD {
                 return $info.FullVersion;
@@ -468,12 +473,10 @@ macro_rules! versionlie_inl {
             pub unsafe extern "system" fn APIHook_RtlGetVersion(lpOsVersionInfo: LPOSVERSIONINFOEXA) -> DWORD {
                 // Slot 3 is ntdll's RtlGetVersion (NTSTATUS), called through the BOOL-returning
                 // proc type exactly as the C does; both are a 32-bit integer return.
-                if CALL_SHIM!(3, GETVERSIONEXAPROC)(lpOsVersionInfo) == STATUS_SUCCESS as BOOL {
-                    return if FakeVersion(lpOsVersionInfo, core::ptr::addr_of_mut!($info)) != 0 {
-                        STATUS_SUCCESS
-                    } else {
-                        STATUS_INVALID_PARAMETER
-                    };
+                // Unlike the C, every success status counts and is passed on, as on Windows.
+                let status = CALL_SHIM!(3, GETVERSIONEXAPROC)(lpOsVersionInfo);
+                if status >= 0 && FakeVersion(lpOsVersionInfo, core::ptr::addr_of_mut!($info)) != 0 {
+                    return status as DWORD;
                 }
                 return STATUS_INVALID_PARAMETER;
             }

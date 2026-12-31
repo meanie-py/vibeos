@@ -35962,6 +35962,9 @@ unsafe extern "C" {
     pub fn KeGetPcr() -> PKPCR;
 }
 unsafe extern "C" {
+    pub fn KeGetCurrentProcessorNumberEx(ProcNumber: PPROCESSOR_NUMBER) -> ULONG;
+}
+unsafe extern "C" {
     pub fn KeGetCurrentProcessorNumber() -> ULONG;
 }
 pub const _INTERLOCKED_RESULT_ResultNegative: _INTERLOCKED_RESULT = 1;
@@ -52352,9 +52355,11 @@ pub struct _FIBER {
     pub StackLimit: PVOID,
     pub DeallocationStack: PVOID,
     pub FiberContext: CONTEXT,
-    pub GuaranteedStackBytes: ULONG,
-    pub FlsData: PVOID,
+    pub Wx86Tib: PVOID,
     pub ActivationContextStackPointer: *mut _ACTIVATION_CONTEXT_STACK,
+    pub FlsData: PVOID,
+    pub GuaranteedStackBytes: ULONG,
+    pub TebFlags: ULONG,
 }
 pub type FIBER = _FIBER;
 pub type PFIBER = *mut _FIBER;
