@@ -323,7 +323,7 @@ pub static mut fInEndMenu: BOOL = 0;
 pub const MM_SETMENUHANDLE: UINT = WM_USER + 0;
 pub const MM_GETMENUHANDLE: UINT = WM_USER + 1;
 
-pub const TF_ENDMENU: UINT = 0x10000;
+pub const TF_ENDMENU: UINT = 0x80000; // travels with the caller's TPM_ flags, so it needs a bit of its own
 pub const TF_SUSPENDPOPUP: UINT = 0x20000;
 pub const TF_SKIPREMOVE: UINT = 0x40000;
 
@@ -5255,17 +5255,6 @@ unsafe fn MENU_TrackMenu(
     MsqSetStateWindow(pti, MSQ_STATE_MENUOWNER, core::ptr::null_mut());
     (*(*pti).MessageQueue).QF_flags &= !QF_CAPTURELOCKED;
     co_UserSetCapture(core::ptr::null_mut());
-    if pressed_outside {
-        // Another program's window gets the press now, before its button is released.
-        co_IntGetPeekMessage(
-            &mut msg,
-            core::ptr::null_mut(),
-            WM_MOUSEFIRST,
-            WM_MOUSELAST,
-            PM_NOREMOVE,
-            0,
-        );
-    }
 
     if !VerifyMenu(mt.TopMenu).is_null() {
         if VerifyWnd(mt.OwnerWnd) != (0 as usize as PWND) {
@@ -5318,6 +5307,18 @@ unsafe fn MENU_TrackMenu(
         }
 
         (*mt.TopMenu).TimeToHide = 0;
+    }
+
+    if pressed_outside {
+        // The menu is gone; another program's window gets the press now, before its button is released.
+        co_IntGetPeekMessage(
+            &mut msg,
+            core::ptr::null_mut(),
+            WM_MOUSEFIRST,
+            WM_MOUSELAST,
+            PM_NOREMOVE,
+            0,
+        );
     }
 
     EngSetLastError(ERROR_SUCCESS);
