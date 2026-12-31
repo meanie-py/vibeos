@@ -245,9 +245,6 @@ impl Host for ChildHost {
                 "",
                 &crate::verdict::known_flakes(),
             )),
-            "gate_starved" => Ok(json!(crate::hostlock::looks_starved(
-                a["text"].as_str().unwrap_or("")
-            ))),
             "gate_scanner_error" => self.scanner_error(&a),
             "gate_source_inventory" => self.shared.python_fact(
                 "source-lint inventory",

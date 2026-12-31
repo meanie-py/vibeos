@@ -1,6 +1,6 @@
 # Rust 1.100 bump: plan
 
-**Status (2026-12-26): the switch is on branch `rust-1.100-bump`, for batch 536.** Owner: CRT. §2a has the
+**Status: done 2026-12-27.** The switch landed with batch 536 (`7df5166886d`); the runs are in the roadmap, Phase 1. Owner: CRT. §2a has the
 trial's results, §5 what the bump commit must meet. The i386 kernel is gone, and i386 user mode builds
 the builtin `i686-pc-windows-gnu` with SSE2 (§3b item 7). Two old bugs showed only with 1.100 and are fixed
 ahead of it: the arm64 callback frame and the moved 32-bit DLL (`known-bugs-closed.md`).
