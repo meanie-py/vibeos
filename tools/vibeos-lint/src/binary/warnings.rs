@@ -55,6 +55,26 @@ fn read_units(
         })
         .collect())
 }
+/// How many files are read at once. A run over an unchanged build waits for the disk and hardly
+/// computes (4 to 8 s of CPU in 6 to 36 s, 2026-12-28), so the reads go side by side; but every
+/// build on the host waits for the same disk, hence not one per core, and never more than the job
+/// slots this run was given.
+const READERS: usize = 6;
+fn readers<T: Send>(read: impl FnOnce() -> T + Send) -> Result<T, String> {
+    let pool = crate::width::pool(READERS).build();
+    Ok(pool.map_err(|e| e.to_string())?.install(read))
+}
+/// The units of all of `dirs`, in their order.
+fn read_all_units(
+    dirs: &[PathBuf],
+    repo: &Path,
+    packages: &BTreeMap<String, PathBuf>,
+) -> Result<Vec<Unit>, String> {
+    use rayon::prelude::*;
+    let read = || dirs.par_iter().map(|d| read_units(d, repo, packages)).collect();
+    let units: Result<Vec<_>, String> = readers(read)?;
+    Ok(units?.into_iter().flatten().collect())
+}
 fn coverage(units: &[Unit]) -> (BTreeSet<String>, BTreeMap<String, String>) {
     cargo_units::coverage(units.iter().map(|u| &u.unit))
 }
@@ -196,17 +216,18 @@ fn store_site_path(path: String) -> String {
 
 /// The consumer OUT_DIRs this arch's CURRENT links read: every `/out/` prefix a linked
 /// output's depfile (`<pe>.d`, `<pe>.cargo.d`) names, in the canonical spelling refs use.
-fn linked_out_dirs(build: &Path) -> BTreeSet<String> {
-    fn go(dir: &Path, out: &mut BTreeSet<String>) {
-        let Ok(rd) = fs::read_dir(dir) else { return };
-        for p in rd.flatten().map(|e| e.path()) {
-            let name = p
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            if p.is_dir() && !p.is_symlink() {
+fn linked_out_dirs(build: &Path) -> Result<BTreeSet<String>, String> {
+    use rayon::prelude::*;
+    fn go(dir: &Path) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        let mut dirs = Vec::new();
+        let Ok(rd) = fs::read_dir(dir) else { return out };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            // The listing says what it is; asking for each file again cost more than the reads.
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
                 if name != "CMakeFiles" {
-                    go(&p, out);
+                    dirs.push(e.path());
                 }
                 continue;
             }
@@ -216,7 +237,7 @@ fn linked_out_dirs(build: &Path) -> BTreeSet<String> {
             if !pe.is_some_and(|pe| pe.contains('.')) {
                 continue;
             }
-            let Ok(text) = fs::read_to_string(&p) else {
+            let Ok(text) = fs::read_to_string(e.path()) else {
                 continue;
             };
             for tok in text.split_whitespace() {
@@ -226,10 +247,10 @@ fn linked_out_dirs(build: &Path) -> BTreeSet<String> {
                 }
             }
         }
+        out.par_extend(dirs.par_iter().flat_map_iter(|d| go(d)));
+        out
     }
-    let mut out = BTreeSet::new();
-    go(build, &mut out);
-    out
+    readers(|| go(build))
 }
 
 /// What the store served this lane on `arch`: (sites, units, actions) from the
@@ -269,9 +290,9 @@ fn store_served(
 type RefFacts = Option<(String, Option<String>)>;
 
 /// The per-lane ref index `store_served` owed: each ref file's stamp and what it says about
-/// this lane, kept in the lint facts store. A run then stats the ~92,000 refs and reads only
-/// those whose stamp moved (8.1 of rust_ub_deny's 14.6 s went to reading them all,
-/// 2026-12-20). A ref changed in the last two seconds is read and not indexed (`racy`).
+/// this lane, kept in the lint facts store. A run then stats the refs (92,000 on 2026-12-20,
+/// 706,000 eight days later) and reads only those whose stamp moved (8.1 of rust_ub_deny's
+/// 14.6 s went to reading them all, 2026-12-20). A ref changed in the last two seconds is read and not indexed (`racy`).
 fn ref_index_path(facts: &Path, store: &Path, lane: &str) -> PathBuf {
     let key = format!(
         "{:x}",
@@ -344,10 +365,101 @@ fn store_served_indexed(
     packages: &BTreeMap<String, PathBuf>,
     facts: Option<&Path>,
 ) -> Result<(Vec<Site>, usize, usize), String> {
-    // A gate reads every ref all the same and fails if one it would pass over is its own.
-    let prove = std::env::var_os("VIBEOS_GATE_TREE").is_some()
-        || std::env::var("VIBEOS_REF_OWNERS").as_deref() == Ok("check");
+    let prove = proves_here(
+        std::env::var_os("VIBEOS_GATE_TREE").is_some(),
+        std::env::var("VIBEOS_REF_OWNERS").ok().as_deref(),
+    );
     store_served_proving(lane, build, arch, store, local, packages, facts, prove)
+}
+
+/// Whether this run reads every ref and fails if one it would pass over is its own. In a gate it
+/// does, unless the gate says that it runs `store_owners` once for all arches: each of the three
+/// read all 638,000, 196 of the 233 s it took on one slot (2026-12-31).
+fn proves_here(gate: bool, owners: Option<&str>) -> bool {
+    owners == Some("check") || (gate && owners != Some("gate"))
+}
+
+/// Reads every ref of the store and compares it with what the lint has on file: the owners list,
+/// and this lane's index. An arch's `rust_ub_deny` passes over a ref by those alone, so a gate runs
+/// this once all its builds have written their refs (`check --scope store-owners`).
+/// `errors` empty and `own` not 0 is the proof; no `v1/refs` at all is a host without a store.
+fn store_owners(lane: &Path, store: &Path, facts: &Path) -> Result<Value, String> {
+    use rayon::prelude::*;
+    let refs = store.join("v1/refs");
+    let entries = match fs::read_dir(&refs) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !store.exists() => {
+            return Ok(serde_json::json!({"store": false, "read": 0, "own": 0, "errors": []}));
+        }
+        Err(e) => return Err(format!("{}: {e}", refs.display())),
+    };
+    let paths = entries
+        .map(|e| e.map(|e| e.path()).map_err(|e| format!("{}: {e}", refs.display())))
+        .filter(|p| p.as_ref().map_or(true, |p| p.extension().is_some_and(|x| x == "json")))
+        .collect::<Result<Vec<PathBuf>, String>>()?;
+    let lane_s = lane.to_string_lossy().into_owned();
+    let owners = ref_owners::Owners::load(owners_path(facts, store));
+    let index: HashMap<String, (Value, RefFacts)> = fs::read(ref_index_path(facts, store, &lane_s))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let me = ref_owners::lane_id(&lane_s);
+    // Per ref: None if it was dropped meanwhile, else its consumer if it is this lane's, and what
+    // is wrong with the files.
+    type Judged = Option<(Option<String>, Option<String>)>;
+    let judged: Vec<Judged> = readers(|| {
+        paths
+            .par_iter()
+            .map(|p| {
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                let id = ref_owners::name_id(&name);
+                let read = settled(p, "store ref", |stamp| {
+                    let (found, whose) = ref_facts(p, &lane_s, id.as_ref())?;
+                    let listed = id.and_then(|id| owners.owner(&id));
+                    let wrong = match listed {
+                        Some(l) if found.is_some() && *l != me => {
+                            Some("listed as another lane's, but it is this one's")
+                        }
+                        Some(l) if whose.is_some_and(|w| w != *l) => {
+                            Some("listed under a lane that it does not belong to")
+                        }
+                        _ => index
+                            .get(&name)
+                            .filter(|(s, known)| *s == stamp.record() && *known != found)
+                            .map(|_| "the index of this lane has something else for it"),
+                    };
+                    let wrong = wrong.map(|w| format!("store ref {}: {w}", p.display()));
+                    Ok((found.map(|f| f.0), wrong))
+                });
+                match read {
+                    Ok(r) => Ok(Some(r)),
+                    Err(_)
+                        if fs::metadata(p)
+                            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
+                    {
+                        Ok(None)
+                    }
+                    Err(e) => Err(e),
+                }
+            })
+            .collect::<Result<Vec<_>, String>>()
+    })??;
+    let judged: Vec<_> = judged.into_iter().flatten().collect();
+    let own: Vec<&String> = judged.iter().filter_map(|(c, _)| c.as_ref()).collect();
+    let of = |arch: &str| {
+        let marks = [format!("/cell-link-v1-{arch}-"), format!("-{arch}-cargo-link/")];
+        own.iter().filter(|c| marks.iter().any(|m| c.contains(m.as_str()))).count()
+    };
+    let errors: Vec<&String> = judged.iter().filter_map(|(_, wrong)| wrong.as_ref()).collect();
+    Ok(serde_json::json!({
+        "store": true, "read": judged.len(), "own": own.len(), "errors": errors,
+        "arches": {"i386": of("i386"), "amd64": of("amd64"), "arm64": of("arm64")},
+    }))
+}
+
+/// `store_owners` for the tree at `root`, with the host's store and facts.
+pub fn prove_store_owners(root: &Path) -> Result<Value, String> {
+    store_owners(root, &store_root(), &crate::binary::default_facts(root))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -369,7 +481,8 @@ fn store_served_proving(
         }
         last = std::time::Instant::now();
     };
-    let linked = linked_out_dirs(build);
+    let linked = linked_out_dirs(build)?;
+    lap("linked");
     let refs = store.join("v1/refs");
     let Ok(entries) = fs::read_dir(&refs) else {
         return Ok((vec![], 0, 0)); // this host has no store: nothing was served
@@ -387,6 +500,7 @@ fn store_served_proving(
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .collect();
+    lap("list");
     let index_path = facts
         .filter(|_| crate::binary::findings_cache_enabled())
         .map(|f| ref_index_path(f, store, &lane_s));
@@ -1012,11 +1126,10 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
     };
     let packages = package_dirs(&ctx.root);
     phase("packages");
-    let mut units = read_units(&ctx.build_dir, &ctx.root, &packages)?;
     let extra = unit_dirs(&ctx.root, &ctx.arch)?;
-    for dir in &extra {
-        units.extend(read_units(dir, &ctx.root, &packages)?);
-    }
+    let mut dirs = vec![ctx.build_dir.clone()];
+    dirs.extend(extra.iter().cloned());
+    let units = read_all_units(&dirs, &ctx.root, &packages)?;
     phase("units");
     // A tree served whole from the shared caches has no unit of its own; the store has them, and
     // the count at the end says so if it has none either.
@@ -1189,6 +1302,72 @@ mod tests {
     }
     use std::time::{SystemTime, UNIX_EPOCH};
     use vibeos_codegen::cargo_units::{dep_info, resolve_dep, unit_staleness};
+
+    #[test]
+    fn a_gate_that_proves_the_owners_once_says_so_and_nothing_else_turns_the_proof_off() {
+        assert!(!proves_here(false, None) && !proves_here(false, Some("gate")));
+        assert!(proves_here(true, None) && proves_here(true, Some("")));
+        assert!(proves_here(false, Some("check")) && proves_here(true, Some("check")));
+        assert!(!proves_here(true, Some("gate")));
+    }
+
+    /// The gate's one proof stands for all three arches: a wrong owner is found whichever arch's
+    /// build wrote the ref, and so are another lane's and a wrong entry in this lane's index.
+    #[test]
+    fn one_proof_finds_a_wrong_owner_of_any_arch() {
+        let root = temp();
+        let (lane, store, facts) = (root.join("lane"), root.join("store"), root.join("facts"));
+        let proof = || store_owners(&lane, &store, &facts);
+        assert_eq!(proof().unwrap()["store"], false, "a host without a store");
+        fs::create_dir_all(&store).unwrap();
+        assert!(proof().is_err(), "a store without its refs is not a proof");
+        fs::create_dir_all(store.join("v1/refs")).unwrap();
+        assert_eq!(proof().unwrap()["own"], 0);
+        let named = |lane: &Path, arch: &str| {
+            let consumer = format!("cargo:a|/t/cell-link-v1-{arch}-1/out|a-rust|[]|true|false");
+            let id = vibeos_build::artifact_store::canonical(&serde_json::json!([lane, consumer]));
+            let name = format!("{:x}.json", <sha2::Sha256 as sha2::Digest>::digest(id.unwrap()));
+            let text = serde_json::json!({"lane":lane,"action_key":"k","consumer":consumer});
+            write(&store.join("v1/refs").join(&name), &text.to_string());
+            name
+        };
+        let arches = ["i386", "amd64", "arm64"];
+        let ours = arches.map(|a| named(&lane, a));
+        let theirs = named(&root.join("elsewhere"), "amd64");
+        let id = |name: &str| ref_owners::name_id(name).unwrap();
+        let list = |entries: Vec<(&String, &str)>| {
+            let _ = fs::remove_dir_all(&facts);
+            let new = entries.iter().map(|(n, l)| (id(n), ref_owners::lane_id(l))).collect();
+            ref_owners::Owners::load(owners_path(&facts, &store)).learn(new, 9, |_| true);
+        };
+        let me = lane.to_string_lossy().into_owned();
+        list(ours.iter().map(|n| (n, me.as_str())).collect());
+        let good = proof().unwrap();
+        assert_eq!(
+            good,
+            serde_json::json!({"store": true, "read": 4, "own": 3, "errors": [],
+                               "arches": {"i386": 1, "amd64": 1, "arm64": 1}})
+        );
+        for wrong in &ours {
+            list(ours.iter().map(|n| (n, if n == wrong { "/x" } else { me.as_str() })).collect());
+            let errors = proof().unwrap()["errors"].clone();
+            let errors = errors.as_array().unwrap();
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            let said = errors[0].as_str().unwrap();
+            assert!(said.contains(wrong.as_str()) && said.contains("it is this one's"), "{said}");
+        }
+        list(vec![(&theirs, "/x")]);
+        assert!(proof().unwrap()["errors"][0].as_str().unwrap().contains(&theirs));
+
+        // The index answers for a ref while its stamp holds, so it is compared too.
+        list(vec![]);
+        let index = ref_index_path(&facts, &store, &me);
+        let stamp = crate::binary::stamp(&store.join("v1/refs").join(&ours[1])).unwrap().record();
+        let entry: (Value, RefFacts) = (stamp, None);
+        write(&index, &serde_json::json!({ours[1].as_str(): entry}).to_string());
+        assert!(proof().unwrap()["errors"][0].as_str().unwrap().contains("index of this lane"));
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn a_store_served_bodys_ub_is_read_from_its_diagnostics_and_a_missing_record_fails() {

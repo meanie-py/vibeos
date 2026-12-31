@@ -747,6 +747,12 @@ pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     let mut env = env(a);
     env["VIBEOS_ARTIFACT_DIR"] = json!(root);
+    // The wait for the VM's places is not the tests' time.
+    let (limits, wait) = crate::vm::slot_wait(|name| env[name].as_str().map(str::to_owned));
+    for (name, value) in limits {
+        env[name] = json!(value);
+    }
+    let outer = 1200 + wait;
     let start = Instant::now();
     let cp = execute(
         host,
@@ -767,11 +773,12 @@ pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             "--skip-clean-build"
         ]),
         env,
-        json!(1200),
+        json!(outer),
     )?;
-    if cp["timed_out"] == true {
+    let no_slot = crate::vm::no_slot(&root).filter(|_| cp["returncode"] != 0);
+    if cp["timed_out"] == true && no_slot.is_none() {
         return Ok(
-            json!({"arch":"net","verdict":"FAIL","classification":"NET_HANG","ok":false,"retryable":false,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":"tests/qemu/test_net.py hung > 1200s"}),
+            json!({"arch":"net","verdict":"FAIL","classification":"NET_HANG","ok":false,"retryable":false,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":format!("tests/qemu/test_net.py hung > {outer}s")}),
         );
     }
     let output = format!("{}\n{}", s(&cp, "stdout", ""), s(&cp, "stderr", ""));
@@ -783,10 +790,9 @@ pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .find(|s| s.contains(" passed") || s.contains(" failed") || s.contains(" error"))
         .or_else(|| s(&cp, "stdout", "").trim().lines().last())
         .unwrap_or("");
-    let starved = !ok && host.call("gate_starved", json!({"text":output}))? == true;
     let guestfwd = crate::vm::guestfwd_notes(&root);
     Ok(
-        json!({"arch":"net","guestfwd":guestfwd,"verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if starved{"HOST_STARVED"}else{"NET_FLAKE"},"signature":if ok{String::new()}else{let n=net_signature(&output);if n.is_empty(){String::new()}else{format!("NET_FLAKE {n}")}},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if starved{"net lane never booted — queued on host CPU leases the whole run (§9.84); `vibeos-cli ps` names the holder"}else{summary.trim_matches(['=',' '])}}),
+        json!({"arch":"net","guestfwd":guestfwd,"verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if no_slot.is_some(){"HOST_STARVED"}else{"NET_FLAKE"},"signature":if ok{String::new()}else{let n=net_signature(&output);if n.is_empty(){String::new()}else{format!("NET_FLAKE {n}")}},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if let Some(why)=&no_slot{why}else{summary.trim_matches(['=',' '])}}),
     )
 }
 pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
@@ -872,7 +878,7 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     match kind {
         "lint" => {
             cmd.extend(["check".into(), "--strict".into(), "--scope".into()]);
-            if arch.starts_with("source") {
+            if arch.starts_with("source") || arch == crate::gate_run::OWNERS_LANE {
                 cmd.push(arch.into())
             } else {
                 cmd.extend(["arch".into(), "--arch".into(), arch.into()]);
@@ -893,6 +899,10 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         // The gate's run is the one that compares the lint facts store with fresh results, in
         // every part of the source rules: only 3 of the 51 one-file rules are in the early one.
         env["VIBEOS_LINT_FACTS_VERIFY"] = json!("daily");
+    }
+    if kind == "lint" && !arch.starts_with("source") && arch != crate::gate_run::OWNERS_LANE {
+        // The gate proves the owners once, after all builds (gate_run::OWNERS_LANE).
+        env["VIBEOS_REF_OWNERS"] = json!("gate");
     }
     let start = Instant::now();
     let cp = execute(host, repo, &root, json!(cmd), env, Value::Null)?;

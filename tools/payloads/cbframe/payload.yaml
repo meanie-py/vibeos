@@ -1,0 +1,18 @@
+#   VIBEOS_PAYLOAD=cbframe ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload cbframe
+name: cbframe
+description: a stack walk from inside a window procedure finds the way back through the kernel's callback
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/cbframe/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/cbframe/cbframe-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/cbframe.exe
+
+test:
+  quiet: true
+  launch_marker: "[CBFRAME] done"
+  pass_marker: "[CBFRAME] done VERDICT=PASS"
+  launch_drain_secs: 900

@@ -4420,7 +4420,9 @@ def test_check_partition_rejects_ambiguous_or_incomplete_request(tmp_path, monke
     assert debugcmd_mod.check(Namespace(**options), tmp_path) == 2
 
 
-@pytest.mark.parametrize("failed", [None, "source-early", "source-deferred", "i386"])
+@pytest.mark.parametrize(
+    "failed", [None, "source-early", "source-deferred", "i386", "store-owners"]
+)
 def test_gate_runs_source_once_after_build_matrix_and_requires_every_partition(
     tmp_path, monkeypatch, failed
 ):
@@ -4445,7 +4447,7 @@ def test_gate_runs_source_once_after_build_matrix_and_requires_every_partition(
             assert not built
             early_started.set()
             assert builds_done.wait(5), "builds must overlap the early partition"
-        elif arch == "source-deferred":
+        elif arch in ("source-deferred", "store-owners"):
             assert built == {"i386", "amd64", "arm64"}
         else:
             assert arch in built
@@ -4465,17 +4467,28 @@ def test_gate_runs_source_once_after_build_matrix_and_requires_every_partition(
     monkeypatch.setattr(gate_mod, "_smoke_once", _spy_smoke_ok([]))
     monkeypatch.setattr(gate_mod, "_write_gate_stamp", lambda *a, **k: stamped.append(1))
     rc = gate_mod.gate(args, tmp_path)
-    assert sorted(seen) == ["amd64", "arm64", "i386", "source-deferred", "source-early"]
+    assert sorted(seen) == [
+        "amd64",
+        "arm64",
+        "i386",
+        "source-deferred",
+        "source-early",
+        "store-owners",
+    ]
     assert bool(stamped) == (failed is None)
     assert rc == int(failed is not None)
 
 
-@pytest.mark.parametrize("arch", ["source", "source-early", "source-deferred", "amd64"])
+@pytest.mark.parametrize(
+    "arch", ["source", "source-early", "source-deferred", "amd64", "store-owners"]
+)
 def test_gate_child_requests_explicit_strict_partition(tmp_path, monkeypatch, arch):
     calls = []
 
     def execute(cmd, **kwargs):
         calls.append(cmd)
+        # Only an arch's lint leaves the owners' proof to the gate's one run of it.
+        assert (kwargs["env"].get("VIBEOS_REF_OWNERS") == "gate") == (arch == "amd64")
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(gate_mod, "_execute", execute)
@@ -4492,7 +4505,7 @@ def test_gate_child_requests_explicit_strict_partition(tmp_path, monkeypatch, ar
             )
         )
     assert gate_mod._lint_once(tmp_path, arch, tmp_path / "logs")["ok"]
-    suffix = [arch] if arch.startswith("source") else ["arch", "--arch", arch]
+    suffix = ["arch", "--arch", arch] if arch == "amd64" else [arch]
     assert calls == [[str(tmp_path / "vibeos-cli"), "check", "--strict", "--scope", *suffix]]
 
 

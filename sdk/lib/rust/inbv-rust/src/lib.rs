@@ -12,5 +12,6 @@
 
 pub mod global_barrier;
 pub mod bootanim;
+pub mod holiday;
 pub mod inbv;
 pub mod inbvport;

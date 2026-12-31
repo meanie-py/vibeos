@@ -1,3 +1,11 @@
+// COPYRIGHT:       See COPYING in the top level directory
+// PROJECT:         PCI IDE bus driver
+// FILE:            drivers/storage/pciide/pciide.c
+// PURPOSE:         Main file
+// PROGRAMMERS:     Hervé Poussineau (hpoussin@reactos.org)
+//
+// Translated to Rust from drivers/storage/ide/pciide/pciide.c
+
 //! Rust translation of `drivers/storage/ide/pciide/pciide.c` — the PCI IDE bus
 //! mini-driver. DriverEntry registers PciIdeGetControllerProperties with the
 //! pciidex framework (PciIdeXInitialize); the controller-properties callback

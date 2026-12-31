@@ -36,12 +36,18 @@ static mut g_ShimLib_Heap: HANDLE =
 
 static mut g_UsedShims: PSLIST_HEADER = ::core::ptr::null::<_SLIST_HEADER>() as *mut _SLIST_HEADER;
 
+// The table of shims: every `implement_shim!` puts its record into .shm$BBB, and the linker sorts
+// the parts of .shm by name, so these two bracket them.
+#[used]
+#[link_section = ".shm$AAA"]
 pub static mut _shim_start: SHIMREG = tagSHIMREG {
     GetHookAPIs: None,
     Notify: None,
     ShimName: ::core::ptr::null::<CHAR>(),
 };
 
+#[used]
+#[link_section = ".shm$ZZZ"]
 pub static mut _shim_end: SHIMREG = tagSHIMREG {
     GetHookAPIs: None,
     Notify: None,
@@ -56,9 +62,6 @@ pub struct UsedShim {
     pub pShim: PSHIMREG,
 }
 
-// #pragma section(".shm", long, read) / ".shm$AAA" / ".shm$ZZZ" and
-// #pragma comment(linker, "/merge:.shm=.rdata") have no Rust equivalent;
-// the section names are applied via link_section below.
 #[no_mangle]
 pub unsafe extern "C" fn ShimLib_Init(hInstance: HINSTANCE) {
     g_ShimLib_hInstance = hInstance;

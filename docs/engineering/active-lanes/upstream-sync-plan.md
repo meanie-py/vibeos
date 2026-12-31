@@ -4,7 +4,7 @@
 · written 2026-09-20 by the control plane · **owner: the user**
 
 **Status (2026-12-20):** in progress. The Tier-5 queue has landed, so condition (a) of the C baseline is met. No
-baseline tag exists yet. **Next:** `ledger`/`advance`, then `map.toml` and `baseline.toml` (§4 step 4), then the
+baseline tag exists yet. `ledger` and `advance` are built (2026-12-26). **Next:** `map.toml` (§4 step 4), then the
 tag. **Done when** the flipped C is deleted (§4 step 7).
 
 ## THE PLAN FROM HERE (2026-12-18): a C baseline, then sync by porting diffs
@@ -88,7 +88,7 @@ Blob fetches go through git, so the GitLab-API per-file cache retires.
   - Lists every upstream change past the cursor that touches a mapped file, plus the ledger's `pending` entries.
   - ReactOS: non-merge commits in `cursor..upstream/master`, filtered by the map.
   - Wine: commits in `cursor-tag..target-tag` touching the module's directories.
-  - Each change is classified: `rust` (owned by Rust, needs a port), `live-c` (we still compile that C, so plain merge or apply), `wine-owned` (ReactOS stream only, skipped), `header` (headers are their own verdict, see §3), or `unmapped`.
+  - Each file is classified: `rust` (owned by Rust, needs a port), `live` (the build reaches it as it is, so plain merge or apply), `unlocated` (C that is no longer compiled and whose Rust we can't name: look first), `left-out` (tools/upstream-c-map.toml says why), `wine-owned` (ReactOS stream only, skipped), `header` (headers are their own verdict, see §3), or `unmapped`.
 - `upstream show <change>`:
   - The upstream diff, split by file, with the owning Rust file(s) and the Rust functions that correspond to the changed C functions.
   - This is the porting worksheet, the thing done by hand this lane with `wine_commits.py` and `git merge-file`.
@@ -133,11 +133,15 @@ The four blockers, ranked:
   - Acceptance test for `upstream oracle` (this lane): `check` against the tree it makes gives the same findings as against the C in the repo.
 - **Blocker 4:** port_audit's coverage is restated as **live C per surface, with 0 as the goal**. It is counted from link evidence: a TU counts only if a livecd/bootcd link reads its archive. It needs no twin denominator, so deleting flipped C cannot move it. Owner: **CRT**. DONE: `51cd088dc4e`, on master in batch 466 (`1ad456c6f4a`); its test adds and deletes an out-of-build .c and requires byte-identical `--json`.
 
-**Status of the tool.** `tools/codegen upstream fetch|pending|show` exists (2026-12-18):
+**Status of the tool.** `tools/codegen upstream fetch|pending|show` exists (2026-12-18), `ledger|advance` too (2026-12-26):
 - The clones are 111M (ReactOS) and 129M (Wine) under `~/.cache/vibeos/upstream/`, and fetching both takes about 5 minutes.
 - `pending --stream wine --module dll/win32/riched20` reproduces the hand-found riched20 list: 8 commits to port into Rust, plus 3 test commits mapped to our winetests directory.
 - `pending --stream reactos --since 539b424a612` lists 49 commits, 36 of their paths owned by Rust (e.g. d352c31cca0's TIF_SYSTEMTHREAD in win32k csr/input/main/painting).
-- Next: `ledger`/`advance`, then `map.toml`/`baseline.toml` generation, then `oracle`.
+- `ledger` takes several commits with one outcome. `advance --since <rev>` starts a cursor that isn't there yet.
+- ReactOS stands at `bf0fd180e3f` since 2026-12-26: 104 entries in `tools/upstream/ledger.toml`, 26 ported, 44 pending, 34 declined ("nothing to port" is declined with that reason). `pending --stream reactos` lists what is owed. Wine has no cursor there yet.
+- Order for the pending ones: first where a program gets a wrong answer or a success that did nothing (cb948330c37 with 9d8020a9058, ae91d9b5eea, 733c7c79664, 35807b95fa1, and 1a3f374a7af, WMILIB, a piece of work of its own), then missing functions (273ecaea66b, 7ccaa2cc2fe, 830034cec88 with 8d56a2b5e41), then diskpart as one package on scratch disk images, then the rest.
+- `src/upstream_locate.rs` finds the Rust of a C file, from tools/upstream-c-map.toml, the cohab registry, the comments in the CMake files and the functions a file defines. It follows `add_subdirectory`, so a directory nobody adds is not `live`. Compared on 2026-12-26: of 2,694 C files that five builds compile, it calls 2,690 `live`; of the 3,714 in the registry, it answers for all but 44.
+- Next: freeze its answers into `map.toml` when the C baseline is tagged, then `oracle`.
 
 Smaller items:
 
@@ -213,7 +217,56 @@ is a lead.
 > devaction.rs (NULL_TERMINATE | ALLOCATE_NULL_STRING). Worth reporting upstream; on a sync,
 > keep our fix if their C still has it.
 
-## RESUME HERE (2026-12-18; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
+## RESUME HERE (2026-12-31; Rust 1.100, master `41f8a3804c3` = batch 547)
+
+**Now:** `shapes-1100` and `heap-validate` are with merge-integrator, `boot-holidays` is in its last runs, then this
+branch, then the wide lines. All other open work: `~/vibeos-rust-staging/upstream-sync/OPEN-20261228.md`.
+
+**Order, agreed by the user (2026-12-26):** NLS, then the win32k shapes, then the upstream tool, then the
+ReactOS changes, then the fonts (groups 26 and 13), then Wine 12.0 once it is final, DLL by DLL, most
+used first. The wide lines come between the upstream tool and the ReactOS changes.
+
+**Rust 1.100** is in use in the worktree `vibeos-d3dx9` only, until merge-integrator allows a second one.
+All three arches build there (arm64 `20261227-101833-8EZyv3`, i386 `20261227-103424-G1SrSq`, amd64
+`20261227-103817-w1ls7Q`; arm64 smoke `20261227-103440-sY491V`). After batch 538 came a quiet time without
+builds and boots. Check `~/vibeos-rust-staging/handoff/BUILD-HOLD` before any build.
+
+**Landed:** in batch 540 `schedsvc-jobs`, `rpc-own-blocks`, `rpc-int3264` and `fex-version`; in batch 541
+`svchost-rpc` (suite `svcshared`: amd64 `20261228-010226-B1dqEX`, arm64 `20261228-012847-cx5niV`); in batch 543
+`geninc-dep` and `nls-542`; in batch 544 `era-load`. The NLS part of the order is done. `JapaneseEras` still has to run on
+Windows 11, at the next use of the reference VM. DLLs and services have to come
+from the same build: an image mixed from before and after 540 is not a valid test.
+
+**An arm64 image with 32-bit programs** needs `VIBEOS_FEX=1` at the build. Then look for
+`hello32.exe exit = 0x600d` in the serial log: with `0x0` no 32-bit program reaches `main`, and the
+FEX library is probably older than its sources. A tree seeded before 26 December has FEX sources dated 2001,
+so ninja doesn't rebuild them: delete `build-fex-arm64` and `build-fex-hello`, then run
+`tools/fex/build-fex.sh` and `tools/fex/build-hello-compute.sh`.
+
+| branch | what | state |
+|---|---|---|
+| `shapes-1100` (`5c0ce569a0a`, worktree `vibeos-small`) | gdishapes-rust instead of drawing.rs, with a store of the last outlines; brush origins, hatches, drawing modes, wide pens, GM_ADVANCED | read by merge-integrator; waits for the user's yes to deleting `drawing.rs`. amd64 smoke `20261231-004226-Bq6IrE`, arm64 smoke `20261231-024939-83sJ4B` |
+| `heap-validate` (`2915a603c26`) | RtlValidateHeap accepts two guard entries in a row; the test RtlValidateHeap in ntdll_apitest | read, for batch 548; smoke `20261231-030049-9qpBAh`. Still to do: the test as a 32-bit program and on arm64 |
+| `upstream-ledger` | `upstream ledger` and `advance`, the outcome of 104 changes, this document | master merged; check and check-tooling on the tip |
+| wide lines | LineTo, polylines, polygon outlines and paths with the gdishapes pen | not started, own branch |
+| `bad-close` | our own programs' double closes, the BADCLOSE=1 option | before `handle-reuse`; still to do: check once more, the 32-bit programs with BADCLOSE=1 |
+| `ke-timers` (`927f0b5eabb`) | device queue, timers, quantum, on smp-bringup's `f7ed01f5520` (batch 538) | not built; the kernel test rows come from new runs with 1, 2 and 4 processors |
+| `handle-reuse` (`64ed12c8f58`) | the handle table fix | not built; by itself, after `bad-close` |
+| `boot-holidays` (`f4e06355a6b`) | holiday boot logos from a table, Christmas first; ntkrnlmp's resources are generated and checked with ntoskrnl's | amd64 smoke `20261231-035428-W6A9Rw`; four boots by date and switch show the right logo (`~/vibeos-rust-staging/upstream-sync/boot-holidays/shots/`). Still to do: arm64, check and check-tooling on the tip, request |
+| `ros-answers`, `ros-missing`, `ros-diskpart`, `ros-rest` | ReactOS changes | `ros-rest` contains the code of the other three. A disk converted to GPT boots, netsh is compared with Windows 11. Still to do: the payloads of `ros-missing` once more, check, check-tooling, the unsafe rows |
+
+`ros-ke-fixes` is replaced by `ke-timers` and `handle-reuse`.
+
+- **Tests to run and results so far:** `~/vibeos-rust-staging/upstream-sync/` (one file per topic;
+  `ros-tail-outcomes.md` has the outcome of each ReactOS change; `shapes/`, `netsh/` and `gptdisk/` hold
+  the measurements, `tools/` the scripts and test CDs).
+- **After landing:** record the ReactOS changes with `tools/codegen upstream ledger <hash…> ported
+  --stream reactos --commit <ours>`.
+- **Docs still owed,** one list: `~/vibeos-rust-staging/upstream-sync/small-doc-fixes.md`. It has the Norwegian
+  texts too (128 resource scripts the build leaves out; low priority, after the code pages).
+- **Open for the user:** the `oracle` step and the C baseline tag.
+
+## Earlier RESUME HERE (2026-12-18; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
 - **Landed:**
   - 426: the WOW64 CLI diagnostic.
@@ -420,8 +473,7 @@ is a lead.
     - Ported: 68f7531d27 (ATAPI/PCIIDEX): name buffers, PIO flag, 64-bit DMA flag, early exit on an
       empty AHCI port, device removal by identity. Also fixed here, still wrong upstream: removing
       the first device popped its own link, leaving the channel's list pointing at it.
-    - Nothing to port: a9f9b6b356 (our pool has no second check), c3f1155194 (NT6 export level
-      only), e5473c12b9 (our KiIpiHandlerAmd64 already lowers the IRQL before it returns).
+    - Nothing to port: a9f9b6b356 (our pool has no second check), e5473c12b9 (our KiIpiHandlerAmd64 already lowers the IRQL before it returns).
     - Ported: d23b007a88 (acledit BOOLEAN layout), 710bdd139a and ffc14c5149 (netsh).
     - Ported: 0336b34609 (SetupQueryInfVersionInformationA/W), 30b22592d2 (bn-BD keyboard layout).
     - Ported: 538afdde7f and 10f851ef8e (HAL APIC line vectors, self interrupts).
@@ -500,7 +552,9 @@ is a lead.
       the ACPI driver is meant for acpi_new. With it: HalConvertDeviceIdtToIrql and reporting
       every interrupt in HalpQueryResources. Read in outline only: e1774fe3d5 (legacy
       translators), which has the same consumer.
-    - Every commit in 539b424a612..d352c31cca0 has a verdict above; what is owed is named there.
+    - Not ported: c3f1155194. Windows 11 accepts CopyImage flag 0x10000
+      (`20261226-220529-AYznhq`), ours refuses it.
+    - `tools/upstream/ledger.toml` now has the outcome of every one of these.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)

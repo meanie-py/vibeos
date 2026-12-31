@@ -1,3 +1,4 @@
+use crate::view::{hold_map, release_map};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ddk::{
     LARGE_INTEGER, PVPB, PFILE_OBJECT, PLARGE_INTEGER, PDIRTY_PAGE_ROUTINE,
@@ -135,12 +136,12 @@ pub unsafe extern "system" fn CcPurgeCacheSection(
     UninitializeCacheMaps: BOOLEAN,
 ) -> BOOLEAN {
     let FileOffset = opaque_ptr(FileOffset);
-    let shared_cache_map = (*SectionObjectPointer).SharedCacheMap;
-    if shared_cache_map.is_null() {
+    let held = hold_map(SectionObjectPointer);
+    if held.is_null() {
         return MmPurgeSegment(SectionObjectPointer, FileOffset, Length) as BOOLEAN;
     }
 
-    let shared_cache_map = shared_cache_map as PROS_SHARED_CACHE_MAP;
+    let shared_cache_map = held as PROS_SHARED_CACHE_MAP;
 
     if UninitializeCacheMaps != 0 {
         while !IsListEmpty(core::ptr::addr_of_mut!((*shared_cache_map).PrivateList) as PLIST_ENTRY) {
@@ -224,6 +225,7 @@ pub unsafe extern "system" fn CcPurgeCacheSection(
         success = MmPurgeSegment(SectionObjectPointer, FileOffset, Length) as BOOLEAN;
     }
 
+    release_map(held);
     success
 }
 
@@ -244,21 +246,41 @@ pub unsafe extern "system" fn CcSetFileSizes(
     FileSizes: PCC_FILE_SIZES,
 ) {
     let FileObject = opaque_ptr(FileObject);
-    let shared_cache_map = (*(*FileObject).SectionObjectPointer).SharedCacheMap;
-
-    if shared_cache_map.is_null() {
+    let held = hold_map((*FileObject).SectionObjectPointer);
+    if held.is_null() {
         return;
     }
 
-    let shared_cache_map = shared_cache_map as PROS_SHARED_CACHE_MAP;
+    let shared_cache_map = held as PROS_SHARED_CACHE_MAP;
 
     let mut old_irql: KIRQL = 0;
     KeAcquireSpinLock(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _, &mut old_irql);
     let old_section_size = (*shared_cache_map).SectionSize;
+    let old_file_size = (*shared_cache_map).FileSize.QuadPart;
     (*shared_cache_map).SectionSize = (*FileSizes).AllocationSize;
     (*shared_cache_map).FileSize = (*FileSizes).FileSize;
     (*shared_cache_map).ValidDataLength = (*FileSizes).ValidDataLength;
     KeReleaseSpinLock(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _, old_irql);
+
+    // The C drops pages only when the allocation shrinks, and the purge stops at the first page a view maps:
+    // the old bytes past the new end stayed in memory and came back when the file grew again.
+    let file_size = (*FileSizes).FileSize.QuadPart;
+    if file_size < old_file_size {
+        let view_end = file_size.saturating_add(VACB_MAPPING_GRANULARITY - 1)
+            & !(VACB_MAPPING_GRANULARITY - 1);
+        // With a shorter valid length the last page isn't on the disk's side of it yet: writing it would count
+        // the part in between as valid too.
+        let last_page = (*FileSizes).ValidDataLength.QuadPart >= file_size;
+        crate::copy::clear_past_end(FileObject, file_size, view_end, last_page);
+        if view_end < old_file_size {
+            let mut purge_start = LARGE_INTEGER { QuadPart: view_end };
+            if CcPurgeCacheSection((*FileObject).SectionObjectPointer, &mut purge_start, 0, 0u8)
+                == 0
+            {
+                crate::copy::clear_past_end(FileObject, view_end, old_file_size, false);
+            }
+        }
+    }
 
     if (*FileSizes).AllocationSize.QuadPart < old_section_size.QuadPart {
         let mut purge_start = first_page_past((*FileSizes).AllocationSize.QuadPart);
@@ -274,6 +296,7 @@ pub unsafe extern "system" fn CcSetFileSizes(
             core::ptr::addr_of_mut!((*shared_cache_map).SectionSize),
         );
     }
+    release_map(held);
 }
 
 #[no_mangle]
@@ -294,21 +317,25 @@ pub unsafe extern "system" fn CcUninitializeCacheMap(
 ) -> BOOLEAN {
     let FileObject = opaque_ptr(FileObject);
     let TruncateSize = opaque_ptr(TruncateSize);
-    if !TruncateSize.is_null() && !(*(*FileObject).SectionObjectPointer).SharedCacheMap.is_null() {
-        let shared_cache_map = (*(*FileObject).SectionObjectPointer).SharedCacheMap as PROS_SHARED_CACHE_MAP;
+    let held = if TruncateSize.is_null() {
+        core::ptr::null_mut()
+    } else {
+        hold_map((*FileObject).SectionObjectPointer)
+    };
+    if !held.is_null() {
+        let shared_cache_map = held as PROS_SHARED_CACHE_MAP;
         let mut old_irql: KIRQL = 0;
         KeAcquireSpinLock(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _, &mut old_irql);
         if (*shared_cache_map).FileSize.QuadPart > (*TruncateSize).QuadPart {
             (*shared_cache_map).FileSize = *TruncateSize;
         }
-        KeReleaseSpinLock(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _, old_irql);
-        let mut purge_start = first_page_past((*TruncateSize).QuadPart);
-        CcPurgeCacheSection(
-            (*FileObject).SectionObjectPointer,
-            &mut purge_start,
-            0,
-            0u8,
+        KeReleaseSpinLock(
+            core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _,
+            old_irql,
         );
+        let mut purge_start = first_page_past((*TruncateSize).QuadPart);
+        CcPurgeCacheSection((*FileObject).SectionObjectPointer, &mut purge_start, 0, 0u8);
+        release_map(held);
     }
 
     let status = CcRosReleaseFileCache(FileObject);

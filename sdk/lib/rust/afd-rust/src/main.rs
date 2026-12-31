@@ -1,3 +1,4 @@
+use crate::lock::copy_to_caller;
 use crate::types::*;
 // One declaration per external symbol: types.rs.
 use crate::types::TdiDisassociateAddressFile;
@@ -74,13 +75,19 @@ pub unsafe extern "system" fn AfdGetDisconnectOptions(
         BufferSize = (*FCB).FilledDisconnectOptions;
     }
 
-    core::ptr::copy_nonoverlapping(
-        (*FCB).DisconnectOptions as *const u8,
-        (*Irp).UserBuffer as *mut u8,
+    let Status = copy_to_caller(
+        Irp,
+        (*Irp).UserBuffer,
+        (*FCB).DisconnectOptions as _,
         BufferSize as usize,
     );
 
-    UnlockAndMaybeComplete(FCB, STATUS_SUCCESS, Irp, BufferSize as UINT)
+    UnlockAndMaybeComplete(
+        FCB,
+        Status,
+        Irp,
+        if NT_SUCCESS(Status) { BufferSize } else { 0 },
+    )
 }
 
 #[no_mangle]
@@ -205,13 +212,19 @@ pub unsafe extern "system" fn AfdGetDisconnectData(
         BufferSize = (*FCB).FilledDisconnectData;
     }
 
-    core::ptr::copy_nonoverlapping(
-        (*FCB).DisconnectData as *const u8,
-        (*Irp).UserBuffer as *mut u8,
+    let Status = copy_to_caller(
+        Irp,
+        (*Irp).UserBuffer,
+        (*FCB).DisconnectData as _,
         BufferSize as usize,
     );
 
-    UnlockAndMaybeComplete(FCB, STATUS_SUCCESS, Irp, BufferSize as UINT)
+    UnlockAndMaybeComplete(
+        FCB,
+        Status,
+        Irp,
+        if NT_SUCCESS(Status) { BufferSize } else { 0 },
+    )
 }
 
 #[no_mangle]
@@ -337,15 +350,31 @@ unsafe fn AfdGetTdiHandles(
         return UnlockAndMaybeComplete(FCB, STATUS_BUFFER_TOO_SMALL, Irp, 0);
     }
 
-    if ((*HandleFlags) & AFD_ADDRESS_HANDLE) != 0 {
-        (*HandleData).TdiAddressHandle = (*FCB).AddressFile.Handle;
+    let mut Status = STATUS_SUCCESS;
+    let Flags = *HandleFlags;
+    let give = |to: *mut HANDLE, handle: HANDLE| {
+        copy_to_caller(
+            Irp,
+            to.cast(),
+            (&raw const handle).cast(),
+            core::mem::size_of::<HANDLE>(),
+        )
+    };
+    if (Flags & AFD_ADDRESS_HANDLE) != 0 {
+        Status = give(
+            &raw mut (*HandleData).TdiAddressHandle,
+            (*FCB).AddressFile.Handle,
+        );
     }
 
-    if ((*HandleFlags) & AFD_CONNECTION_HANDLE) != 0 {
-        (*HandleData).TdiConnectionHandle = (*FCB).Connection.Handle;
+    if (Flags & AFD_CONNECTION_HANDLE) != 0 && NT_SUCCESS(Status) {
+        Status = give(
+            &raw mut (*HandleData).TdiConnectionHandle,
+            (*FCB).Connection.Handle,
+        );
     }
 
-    UnlockAndMaybeComplete(FCB, STATUS_SUCCESS, Irp, 0)
+    UnlockAndMaybeComplete(FCB, Status, Irp, 0)
 }
 
 unsafe fn AfdCreateSocket(
@@ -566,7 +595,8 @@ unsafe fn afd_close_drain(FCB: PAFD_FCB, Slots: &[PAFD_IN_FLIGHT_REQUEST; 5]) {
         if SocketAcquireStateLock(FCB) == 0 {
             return;
         }
-        let mut busy: u32 = 0;
+        // An AcceptEx IRP that is still to be completed counts too: its cancel routine uses the FCB.
+        let mut busy: u32 = !(*FCB).AcceptIrp.is_null() as u32;
         for &slot in Slots.iter() {
             let irp = (*slot).InFlightRequest;
             if !irp.is_null() {

@@ -858,6 +858,8 @@ pub unsafe extern "C" fn TranslateNtStatusError(Status: NTSTATUS) -> INT {
     // netstack completes connects with both.
     const STATUS_IO_TIMEOUT: NTSTATUS = 0xC00000B5u32 as NTSTATUS;
     const STATUS_CONNECTION_REFUSED: NTSTATUS = 0xC0000236u32 as NTSTATUS;
+    // A socket that isn't bound yet
+    const STATUS_ADDRESS_NOT_ASSOCIATED: NTSTATUS = 0xC0000239u32 as NTSTATUS;
     // What netstack completes sends and receives with once the peer has reset the connection.
     const STATUS_CONNECTION_RESET: NTSTATUS = 0xC000020Du32 as NTSTATUS;
     match Status {
@@ -876,7 +878,7 @@ pub unsafe extern "C" fn TranslateNtStatusError(Status: NTSTATUS) -> INT {
         STATUS_REMOTE_NOT_LISTENING | STATUS_REMOTE_DISCONNECT => WSAECONNREFUSED as i32,
         STATUS_NETWORK_UNREACHABLE => WSAENETUNREACH as i32,
         STATUS_HOST_UNREACHABLE => WSAEHOSTUNREACH as i32,
-        STATUS_INVALID_PARAMETER => WSAEINVAL as i32,
+        STATUS_INVALID_PARAMETER | STATUS_ADDRESS_NOT_ASSOCIATED => WSAEINVAL as i32,
         STATUS_CANCELLED => WSA_OPERATION_ABORTED as i32,
         STATUS_ADDRESS_ALREADY_EXISTS => WSAEADDRINUSE as i32,
         STATUS_LOCAL_DISCONNECT => WSAECONNABORTED as i32,
@@ -1098,9 +1100,8 @@ pub unsafe extern "system" fn WSPCloseSocket(
 
         (*Socket).HelperContext = core::ptr::null_mut();
         (*(*Socket).SharedData).AsyncDisabledEvents = -1i32 as LONG;
-        NtClose((*Socket).TdiAddressHandle);
+        // afd opened these two for itself, and closes them with the socket
         (*Socket).TdiAddressHandle = core::ptr::null_mut();
-        NtClose((*Socket).TdiConnectionHandle);
         (*Socket).TdiConnectionHandle = core::ptr::null_mut();
     }
 

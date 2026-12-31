@@ -64,6 +64,11 @@ const IOMGR_CONTROL_VECTOR: SubVector<1> = SubVector({
     (core::mem::size_of::<[WCHAR; 12]>()) as ULONG;
 #[no_mangle] pub static mut CmDefaultLanguageIdType: ULONG = 0;
 
+/// `Session Manager\BootHoliday`: which holiday the boot logo dresses up for
+/// (inbv-rust/src/holiday.rs). A missing value leaves the 1, by date.
+#[no_mangle]
+pub static mut CmBootHoliday: ULONG = 1;
+
 #[no_mangle] pub static mut CmInstallUILanguageId: [WCHAR; 12] = [0; 12];
 #[no_mangle] pub static mut CmInstallUILanguageIdLength: ULONG =
     (core::mem::size_of::<[WCHAR; 12]>()) as ULONG;
@@ -73,6 +78,13 @@ const IOMGR_CONTROL_VECTOR: SubVector<1> = SubVector({
 #[no_mangle] pub static mut CmSuiteBufferLength: ULONG =
     (core::mem::size_of::<[WCHAR; 128]>()) as ULONG;
 #[no_mangle] pub static mut CmSuiteBufferType: ULONG = 0;
+
+// Windows 11 has neither value and still counts as a terminal server for a single user, so that is
+// what missing values mean.
+#[no_mangle]
+pub static mut CmTsEnabled: ULONG = 1;
+#[no_mangle]
+pub static mut CmTsAppCompat: ULONG = 0;
 
 #[no_mangle] pub static mut CmControlHive: _CMHIVE = unsafe { core::mem::zeroed() };
 
@@ -357,22 +369,68 @@ pub static mut CmpMultifunctionTypes: [_CMP_MF_TYPE; 9] = [
 // Local entries — entries that reference cmdata-owned globals or are still
 // awaiting Phase B chop. Excludes the NULL terminator (added separately by
 // the assembler below).
-const CMDATA_LOCAL_CV: [_CM_SYSTEM_CONTROL_VECTOR; 50] = { [
-    cv!("LSA", "AuditBaseDirectories", core::ptr::addr_of_mut!(DummyData)),
-    cv!("LSA", "AuditBaseObjects", core::ptr::addr_of_mut!(DummyData)),
-    cv!("LSA\\audit", "ProcessAccessesToAudit", core::ptr::addr_of_mut!(DummyData)),
-    cv!("TimeZoneInformation", "ActiveTimeBias", core::ptr::addr_of_mut!(DummyData)),
-    cv!("TimeZoneInformation", "Bias", core::ptr::addr_of_mut!(DummyData)),
-    cv!("TimeZoneInformation", "RealTimeIsUniversal", core::ptr::addr_of_mut!(DummyData)),
-    cv!("Session Manager", "GlobalFlag", core::ptr::addr_of_mut!(CmNtGlobalFlag)),
-    cv!("Session Manager\\Memory Management", "PagedPoolQuota",
-        core::ptr::addr_of_mut!(DummyData)),
-    cv!("Session Manager\\Memory Management", "NonPagedPoolQuota",
-        core::ptr::addr_of_mut!(DummyData)),
-    cv!("Session Manager\\Memory Management", "PagingFileQuota",
-        core::ptr::addr_of_mut!(DummyData)),
-    cv!("Session Manager\\Memory Management", "AllocationPreference",
-        core::ptr::addr_of_mut!(DummyData)),
+const CMDATA_LOCAL_CV: [_CM_SYSTEM_CONTROL_VECTOR; 51] = {
+    [
+        cv!(
+            "LSA",
+            "AuditBaseDirectories",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "LSA",
+            "AuditBaseObjects",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "LSA\\audit",
+            "ProcessAccessesToAudit",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "TimeZoneInformation",
+            "ActiveTimeBias",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "TimeZoneInformation",
+            "Bias",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "TimeZoneInformation",
+            "RealTimeIsUniversal",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "Session Manager",
+            "GlobalFlag",
+            core::ptr::addr_of_mut!(CmNtGlobalFlag)
+        ),
+        cv!(
+            "Session Manager",
+            "BootHoliday",
+            core::ptr::addr_of_mut!(CmBootHoliday)
+        ),
+        cv!(
+            "Session Manager\\Memory Management",
+            "PagedPoolQuota",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "Session Manager\\Memory Management",
+            "NonPagedPoolQuota",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "Session Manager\\Memory Management",
+            "PagingFileQuota",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "Session Manager\\Memory Management",
+            "AllocationPreference",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
     // Mm-owned entries moved to ARM3/{pfnlist,mminit,helpers,mdlsup,drvmgmt,sysldr}.rs
     // and mm/{mminit,pagefile}.rs. PoolUsageMaximum -> MmConsumedPoolPercentage moved
     // to crate::ex::pool::globals::POOL_CONTROL_VECTOR.
@@ -427,9 +485,19 @@ const CMDATA_LOCAL_CV: [_CM_SYSTEM_CONTROL_VECTOR; 50] = { [
     // ResourceTimeoutCount moved to ex/resource.rs::RESOURCE_CONTROL_VECTOR
     // CriticalSectionTimeout, HeapSegment*, HeapDeCommit* moved to ARM3/{mminit,helpers}.rs
     // ProductType moved to ARM3/mminit.rs::MMINIT_CONTROL_VECTOR
-    cv!("Terminal Server", "TSEnabled", core::ptr::addr_of_mut!(DummyData)),
-    cv!("Terminal Server", "TSAppCompat", core::ptr::addr_of_mut!(DummyData)),
-    cv!("ProductOptions", "ProductSuite",
+        cv!(
+            "Terminal Server",
+            "TSEnabled",
+            core::ptr::addr_of_mut!(CmTsEnabled)
+        ),
+        cv!(
+            "Terminal Server",
+            "TSAppCompat",
+            core::ptr::addr_of_mut!(CmTsAppCompat)
+        ),
+        cv!(
+            "ProductOptions",
+            "ProductSuite",
         core::ptr::addr_of_mut!(CmSuiteBuffer),
         core::ptr::addr_of_mut!(CmSuiteBufferLength),
         core::ptr::addr_of_mut!(CmSuiteBufferType)),
@@ -525,9 +593,16 @@ extern "C" {
     static POOL_CONTROL_VECTOR: SubVector<1>;
 }
 
-// Total entry count: 194 (the 17 cross-crate CVs: 2+1+2+156+1+2+12+5+2+2+2+1+1+2+1+1+1)
-// + 1 IOMGR + 2 CMLAZY + 1 CMDELAY + 50 CMDATA_LOCAL + 1 NULL terminator = 249.
-const CV_TOTAL: usize = 249;
+// Entries of the 17 vectors above that live in other crates.
+const CV_FOREIGN: usize = 2 + 1 + 2 + 156 + 1 + 2 + 12 + 5 + 2 + 2 + 2 + 1 + 1 + 2 + 1 + 1 + 1;
+// Everything cm_build_control_vector copies, and the NULL terminator. config-rust's own vectors
+// are counted by the compiler, so a new entry in one of them needs no change here.
+const CV_TOTAL: usize = CV_FOREIGN
+    + IOMGR_CONTROL_VECTOR.0.len()
+    + crate::cmlazy::CMLAZY_CONTROL_VECTOR.0.len()
+    + crate::cmdelay::CMDELAY_CONTROL_VECTOR.0.len()
+    + CMDATA_LOCAL_CV.len()
+    + TERMINATOR.len();
 
 // CmControlVector is RUNTIME-assembled (was a compile-time const concatenation).
 // WHY: the crate-split severs config into config-rust, and const-eval cannot

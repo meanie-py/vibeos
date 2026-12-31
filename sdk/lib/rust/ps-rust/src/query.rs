@@ -2052,12 +2052,11 @@ pub unsafe extern "system" fn NtSetInformationThread(
                             IdealProcessor as UCHAR,
                         ) as NTSTATUS;
 
-                        Teb = (*(Thread.as_ptr() as *mut _ETHREAD)).Tcb.Teb;
-                        if !Teb.is_null() && (ExAcquireRundownProtection(core::ptr::addr_of_mut!((*(Thread.as_ptr() as *mut _ETHREAD)).RundownProtect)) != 0) {
-                            (*Teb).IdealProcessor = (*(Thread.as_ptr() as *mut _ETHREAD)).Tcb.IdealProcessor;
-
-                            ExReleaseRundownProtection(core::ptr::addr_of_mut!((*(Thread.as_ptr() as *mut _ETHREAD)).RundownProtect));
-                        }
+                        let ideal = (*(Thread.as_ptr() as *mut _ETHREAD)).Tcb.IdealProcessor;
+                        crate::security::with_teb(Thread.as_ptr(), PsGetCurrentThread(), |teb| {
+                            let _ = ntkrnl_sys::probe::write_back(
+                                core::ptr::addr_of_mut!((*teb).IdealProcessor), ideal);
+                        });
 
                         drop(Thread);
                     }
@@ -2135,32 +2134,42 @@ pub unsafe extern "system" fn NtSetInformationThread(
                         while !ProcThread.is_null() {
                             if ExAcquireRundownProtection(core::ptr::addr_of_mut!((*(ProcThread as *mut _ETHREAD)).RundownProtect)) != 0 {
                                 Teb = (*(ProcThread as *mut _ETHREAD)).Tcb.Teb;
+                                // The slots are user memory. The last expansion slot counts too; the C leaves it out.
                                 if !Teb.is_null() && IsWow64 {
                                     // TEB32 shares TEB64's combined region
                                     // (MmCreateTeb); its TlsSlots are ULONG.
                                     let Teb32 =
                                         (Teb as *mut u8).add(ntkrnl_sys::wow64::WOW64_TEB32_OFFSET);
                                     if TlsIndex > (TLS_MINIMUM_AVAILABLE - 1) as ULONG_PTR {
-                                        if TlsIndex < ((TLS_MINIMUM_AVAILABLE + TLS_EXPANSION_SLOTS) - 1) as ULONG_PTR {
-                                            let Exp32 = *(Teb32.add(0xF94) as *mut u32); // nolint: magic-offset (TEB32.TlsExpansionSlots)
+                                        if TlsIndex < (TLS_MINIMUM_AVAILABLE + TLS_EXPANSION_SLOTS) as ULONG_PTR {
+                                            let Exp32 = ntkrnl_sys::probe::read_back(Teb32.add(0xF94) as *const u32).unwrap_or(0); // nolint: magic-offset (TEB32.TlsExpansionSlots)
                                             if Exp32 != 0 {
-                                                *((Exp32 as ULONG_PTR as *mut u32)
-                                                    .add((TlsIndex - TLS_MINIMUM_AVAILABLE as ULONG_PTR) as usize)) = 0;
+                                                let _ = ntkrnl_sys::probe::probe_write_user(
+                                                    (Exp32 as ULONG_PTR as *mut u32)
+                                                        .wrapping_add((TlsIndex - TLS_MINIMUM_AVAILABLE as ULONG_PTR) as usize),
+                                                    0,
+                                                    UserMode as KPROCESSOR_MODE,
+                                                );
                                             }
                                         }
                                     } else {
-                                        *(Teb32.add(0xE10 + TlsIndex as usize * 4) as *mut u32) = 0; // nolint: magic-offset (TEB32.TlsSlots)
+                                        let _ = ntkrnl_sys::probe::write_back(Teb32.add(0xE10 + TlsIndex as usize * 4) as *mut u32, 0); // nolint: magic-offset (TEB32.TlsSlots)
                                     }
                                 } else if !Teb.is_null() {
                                     if TlsIndex > (TLS_MINIMUM_AVAILABLE - 1) as ULONG_PTR {
-                                        if TlsIndex < ((TLS_MINIMUM_AVAILABLE + TLS_EXPANSION_SLOTS) - 1) as ULONG_PTR {
-                                            ExpansionSlots = (*Teb).TlsExpansionSlots;
+                                        if TlsIndex < (TLS_MINIMUM_AVAILABLE + TLS_EXPANSION_SLOTS) as ULONG_PTR {
+                                            ExpansionSlots = ntkrnl_sys::probe::read_back(core::ptr::addr_of!((*Teb).TlsExpansionSlots)).unwrap_or(core::ptr::null_mut());
                                             if !ExpansionSlots.is_null() {
-                                                *ExpansionSlots.offset((TlsIndex - TLS_MINIMUM_AVAILABLE as ULONG_PTR) as isize) = core::ptr::null_mut();
+                                                let _ = ntkrnl_sys::probe::probe_write_user(
+                                                    ExpansionSlots.wrapping_add((TlsIndex - TLS_MINIMUM_AVAILABLE as ULONG_PTR) as usize),
+                                                    core::ptr::null_mut(),
+                                                    UserMode as KPROCESSOR_MODE,
+                                                );
                                             }
                                         }
                                     } else {
-                                        (*Teb).TlsSlots[TlsIndex as usize] = core::ptr::null_mut();
+                                        let _ = ntkrnl_sys::probe::write_back(
+                                            core::ptr::addr_of_mut!((*Teb).TlsSlots[TlsIndex as usize]), core::ptr::null_mut());
                                     }
                                 }
 

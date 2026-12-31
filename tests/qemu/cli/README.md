@@ -411,6 +411,10 @@ all included), then auto-triage on failure.
   special pool turns silent pool corruption into an immediate symbolicated
   bugcheck at the corrupting store. The `special-pool` stage says what it did
   not cover. Full recipe: field manual §9.18.
+- `--tripwire "BADCLOSE=1"` prints a `[BADCLOSE]` line with the process, the handle and the
+  caller's stack (module+offset) for every close of a handle that isn't open, from the kernel and
+  from 64-bit and 32-bit programs. Such a close can hit someone else's handle once the number is
+  used again.
 - `--tripwire "POOLFAIL=Gla4/50"` makes every 50th allocation of pool tag `Gla4` (win32k's
   regions) fail, from the pool or a paged lookaside list, to see how its owner copes. The
   serial log counts them: `[POOLFAIL] failure 3, allocation 150`.
@@ -546,11 +550,13 @@ for the build matrix (`source-deferred`) so generated inputs belong to this
 worktree. New scanners default to deferred. Children report executed inventories,
 and the parent rejects missing/incorrect coverage. Standalone `--scope source`
 still runs the whole source suite. Cargo-link, committed-drift, binary and
-cohab guards remain per architecture. A push stamp requires the shared source
+cohab guards remain per architecture. After the last build, `--scope store-owners` reads every
+artifact-store reference once for all architectures and fails if the lint has one on file under
+a wrong owner. A push stamp requires it, the shared source
 result and every requested architecture's guards, as well as the other gate stages.
 The underlying `check --scope source-early --strict`,
-`check --scope source-deferred --strict`, `check --scope source --strict`, and
-`check --scope arch --strict --arch X` commands are explicitly partial diagnostics,
+`check --scope source-deferred --strict`, `check --scope source --strict`,
+`check --scope store-owners --strict` and `check --scope arch --strict --arch X` commands are explicitly partial diagnostics,
 not standalone full checks. They cannot combine with `--only` or baseline updates;
 ordinary `check --strict --arch X` still runs both partitions.
 
@@ -678,6 +684,16 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   own smokes, payloads, sweeps — fills only the rest, so the job that unblocks the
   fleet never waits behind it. `VIBEOS_LAND_BOOT_RESERVE` resizes it (0 disables);
   `host-status` shows it.
+- **A VM also waits for memory on Windows.** Its QEMU takes the guest's memory and about
+  1.6 GiB more from Windows, not from WSL, so with its place taken it starts only if 4 GiB
+  stay free to commit there (`tools/vibeos-test/src/vm_memory.rs`). A landing's VMs go first,
+  one that is just starting counts in full, and with no VM of ours running one always starts,
+  with a warning. The wait counts as waiting for a place, not as test time; it prints
+  `[memory] waiting for memory: …`, and `host-status` lists who holds and who waits. If
+  Windows doesn't answer, the VM starts without the check and says so. While the integrator's
+  `~/vibeos-rust-staging/handoff/BOOT-HOLD` exists, only a landing's VMs start; the others wait.
+  That goes for VMs on the Linux side too, and each looks for the file once more right before its
+  QEMU starts, as its media may have taken 40 s.
 - **`cohab:<arch>` — fresh object coverage.** `tools/verify_cohab_
   coverage.py` asks each flipped C object what it *exports* (`llvm-nm`, after every
   `-D`, `#ifdef` and ABI decoration) and checks that something linking ahead of the
@@ -874,6 +890,15 @@ pages/`, named by page. A plain `amd64-uefi` install also answers setup's questi
 page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
 always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmware in that resolution.
 
+**32-bit programs.** On amd64 every image in the installed `SysWOW64` must be x86, and the test
+starts the 32-bit Command Prompt from the desktop and checks its program-folder variables there.
+
+**Symbols of an installed system.** The CD's files carry no debug data; the symbols are in the
+build tree that made the CD. Stripping moves nothing, so `module+offset` from a crash report is
+resolved as for the live CD: `vibeos-cli sym --arch amd64 --module M.dll <offset>`, and `--arch
+i386` for a program of `SysWOW64`, in a tree at the CD's commit. A 32-bit crash prints only `eip`:
+subtract the module's base (for ntdll the `ntdll32 mapped at` line).
+
 **The disk's folders.** After the last stage the test reads the finished disk's FAT16 or FAT32
 volume and fails on a folder without a first cluster, one that does not begin with `.` and `..`
 naming itself and its parent, a cluster in two files, or a broken chain. By hand, on any install
@@ -1053,7 +1078,7 @@ and CPU slots are released when the processes end. `--dry-run` lists what it wou
 cannot be combined with pids, `--stale`, `--overdue` or `--all`, which select QEMUs. A
 process in this worktree's build mount that belongs to no build is reported and left alone.
 
-### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim] [--share [--new]]`
+### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim] [--share [--new | --nightly {install,remove,status,run}]]`
 Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**, the tools'
 own cargo trees (`.cache/<tool>/{target,test-target}`, not vibeos-bench's) included.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
@@ -1136,6 +1161,18 @@ writes every group of identical files to `/tmp/vibeos-cli/share-blocks.jsonl`. `
 is what a regular round needs; it looks at every file if that round left out a tree that is
 looked at now. A `BUILD-HOLD` pauses a round like a gate does. Each round with `--apply` adds a line
 to `/tmp/vibeos-cli/share-blocks.history`: what it shared, the free space, how many files it read again.
+
+`--share --nightly install` puts a systemd user timer in place that runs such a round every night
+at 04:30; `status` shows the last nights and `remove` takes it away. The round makes way for the
+integrator: it doesn't start while there is a BUILD-HOLD, while a gate, install or landing runs,
+while the integrator's worktree is busy or a seed is being published, or with less than 8 GiB of memory available, and when one
+of these begins it stops between two files. It tries again every 15 minutes and is over by 06:00.
+Worktrees that build are left out, and the integrator's while it isn't on `master`. Each night is
+one line in `~/.local/state/vibeos/share-nightly.log`: what was shared, what was left out and why.
+If a shared file ever reads back with other contents, no round starts any more, by hand neither:
+the reason is in `share-nightly.stopped` beside the log and in the integrator's handoff folder as
+`SHARE-STOPPED`. The timer runs a copy of the tool, so install again after changing it, and only
+while the user's systemd is up (without lingering: while somebody is logged in).
 
 A full prune and `--trim` leave the trees in `tools/vibeos-build/src/off_limits.txt` out, and
 say so, unless started in that tree; naming one with `--only` from elsewhere is refused.
