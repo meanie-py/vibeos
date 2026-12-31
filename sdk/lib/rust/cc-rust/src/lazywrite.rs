@@ -345,7 +345,9 @@ pub unsafe extern "system" fn CcWaitForCurrentLazyWriterActivity() -> NTSTATUS {
         core::ptr::null_mut(),
     );
     // A flush or a purge may have been the last user of a map; the file objects of those go too.
-    crate::view::wait_for_released_maps();
+    ntkrnl_sys::token::with_token::<ntkrnl_sys::token::BelowDispatch, _>(|token| {
+        crate::view::wait_for_released_maps(token)
+    });
     status
 }
 
