@@ -23,9 +23,11 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use vibeos_build::{build_policy::Environment, Error, Result};
 
+use crate::admission::{host_dir, on};
 use crate::backend::{kill_by_uid, win_path};
 use crate::cli_run::{Run, Stage};
 use crate::protocol::QmpClient;
+use crate::vm_memory;
 
 const OVMF_CODE: &str = "/usr/share/OVMF/OVMF_CODE_4M.fd"; // non-secure: test signing needs SB off
 const OVMF_VARS: &str = "/usr/share/OVMF/OVMF_VARS_4M.fd";
@@ -435,6 +437,16 @@ fn boot(
     b: Boot,
     mut load_samples: Option<&mut Vec<f64>>,
 ) -> Result<(String, Vec<String>)> {
+    let env: Environment = std::env::vars().collect();
+    let asked = vm_memory::Asked {
+        need: vm_memory::need(&[], &vm.mem, &vm.accel),
+        landing: false,
+        fair: on(&env, "VIBEOS_HOSTLOCK_FAIR"),
+        meta: json!({"v": 1, "pid": std::process::id(), "kind": "boot:winref", "work_dir": run.dir}),
+        timeout: Duration::from_secs(3600),
+        hold: vm_memory::boot_hold(&env),
+    };
+    let mut memory = vm_memory::take(&host_dir(&env), &asked, &vm_memory::ask, &mut |line| eprintln!("[memory] {line}"))?;
     let mut console = Console::new(&run.dir.join("guest-console.log"))?;
     let mut qmp = QmpClient::new();
     let qmp_port = qmp.listen_tcp("0.0.0.0", 0)?;
@@ -475,6 +487,7 @@ fn boot(
             // off; the verdict comes from the console.
             run.log("QMP never connected; continuing without it", Some("winref qmp"))?;
         }
+        vm_memory::running(&mut memory)?;
         let t0 = Instant::now();
         while t0.elapsed().as_secs_f64() < b.press_keys && running(&mut proc) {
             if qmp.execute("send-key", json!({"keys": [{"type": "qcode", "data": "ret"}]})).is_err() {

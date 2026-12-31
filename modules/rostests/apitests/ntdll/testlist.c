@@ -134,6 +134,7 @@ extern void func_RtlUnicodeToOemN(void);
 extern void func_RtlUnwind(void);
 extern void func_RtlUpcaseUnicodeChar(void);
 extern void func_RtlUpcaseUnicodeStringToCountedOemString(void);
+extern void func_RtlValidateHeap(void);
 extern void func_RtlValidateUnicodeString(void);
 extern void func_RtlVirtualUnwind(void);
 extern void func_RtlxUnicodeStringToAnsiSize(void);
@@ -280,6 +281,7 @@ const struct test winetest_testlist[] =
     { "Wnf",                            func_Wnf },
     { "RtlUnicodeToOemN",               func_RtlUnicodeToOemN },
     { "RtlUpcaseUnicodeStringToCountedOemString", func_RtlUpcaseUnicodeStringToCountedOemString },
+    { "RtlValidateHeap",                func_RtlValidateHeap },
     { "RtlValidateUnicodeString",       func_RtlValidateUnicodeString },
     { "StackOverflow",                  func_StackOverflow },
     { "TimerResolution",                func_TimerResolution },

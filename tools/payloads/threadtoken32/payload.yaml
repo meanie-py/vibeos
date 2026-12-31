@@ -1,0 +1,19 @@
+# threadtoken32: the part of threadtoken.c about TLS slots as a 32-bit program, whose slots lie in its 32-bit TEB.
+#   VIBEOS_PAYLOAD=threadtoken32 ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload threadtoken32
+name: threadtoken32
+description: TlsFree in a 32-bit program empties the slot in every thread, and no other slot
+arches: [amd64]
+
+build_hint: "tools/payloads/threadtoken/build.sh i386"
+
+binaries:
+  - src: tools/payloads/threadtoken/threadtoken-i386.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/threadtoken32.exe
+
+test:
+  quiet: true
+  launch_marker: "[THREADTOKEN] done"
+  pass_marker: "[THREADTOKEN] done VERDICT=PASS"
+  launch_drain_secs: 900

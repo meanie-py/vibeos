@@ -1,0 +1,35 @@
+[ACCEPTCANCEL] client absent, CancelIoEx: wait 0, status c0000120, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] client absent, CancelIo: wait 0, status c0000120, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] client there, CancelIoEx: wait 0, status c0000120, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL]    the client's recv: -1 (10060) ok
+[ACCEPTCANCEL] client there, CancelIo: wait 0, status c0000120, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL]    the client's recv: -1 (10060) ok
+[ACCEPTCANCEL] client there, accepted socket closed: wait 0, status c0000241, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] client there, client closed: wait 0, status 00000000, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] client there, client sends: wait 0, status 00000000, 5 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] the data stands at the start of the buffer ok
+[ACCEPTCANCEL] both addresses are right ok
+[ACCEPTCANCEL] client absent, CancelIoEx: wait 0, status c0000120, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] client absent, CancelIo: wait 0, status c0000120, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] client there, CancelIoEx: wait 0, status c0000120, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL]    the client's recv: -1 (10060) ok
+[ACCEPTCANCEL] client there, CancelIo: wait 0, status c0000120, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL]    the client's recv: -1 (10060) ok
+[ACCEPTCANCEL] client there, accepted socket closed: wait 0, status c0000241, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] client there, client closed: wait 0, status 00000000, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] client there, client sends: wait 0, status 00000000, 5 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] the data stands at the start of the buffer ok
+[ACCEPTCANCEL] both addresses are right ok
+[ACCEPTCANCEL] client absent, CancelIoEx: wait 0, status c0000120, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] client absent, CancelIo: wait 0, status c0000120, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] client there, CancelIoEx: wait 0, status c0000120, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL]    the client's recv: -1 (10060) ok
+[ACCEPTCANCEL] client there, CancelIo: wait 0, status c0000120, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL]    the client's recv: -1 (10060) ok
+[ACCEPTCANCEL] client there, accepted socket closed: wait 0, status c0000241, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] client there, client closed: wait 0, status 00000000, 0 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] client there, client sends: wait 0, status 00000000, 5 bytes, 0 other bytes changed ok
+[ACCEPTCANCEL] the data stands at the start of the buffer ok
+[ACCEPTCANCEL] both addresses are right ok
+[ACCEPTCANCEL] receives cancelled by another thread: 2000 rounds, 2000 cancelled, 0 otherwise, 0 left behind ok
+[ACCEPTCANCEL] done VERDICT=PASS

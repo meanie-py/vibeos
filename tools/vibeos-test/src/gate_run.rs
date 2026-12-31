@@ -60,6 +60,9 @@ pub const RETRYABLE: &[&str] = &[
 ];
 /// The arm64 FEX ladder lane (gate_child::fex_ladder) and the builds its media is mastered from.
 pub const FEX_LANE: &str = "arm64-fex";
+/// The lint lane (`check --scope store-owners`) that reads every store reference once, for all
+/// arches, after the last build has written its own; the arch lints then go by the owners list.
+pub const OWNERS_LANE: &str = "store-owners";
 pub const FEX_NEEDS: &[&str] = &["i386", "amd64", "arm64"];
 /// The 32-bit user-mode lanes that replace booting the i386 kernel (x64-primary-plan.md, Cut
 /// plan P1/P2): each a payload on amd64 media remastered from the gate's own build
@@ -722,6 +725,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut restage_submitted = false;
     let mut builds_left = if do_build { order.len() } else { 0 };
     let mut deferred_started = false;
+    let mut owners_started = false;
     // Arches whose build this gate failed, plus amd64 when its WoW64 was never staged: the
     // deferred lints cannot judge those trees, and must not report that as a finding.
     let mut unbuilt: BTreeSet<String> = BTreeSet::new();
@@ -741,6 +745,10 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     loop {
+        if do_lint && builds_left == 0 && !owners_started {
+            owners_started = true;
+            g.submit("lint", OWNERS_LANE, 1, Value::Null)?;
+        }
         if builds_left == 0
             && !g.fex_media_pending
             && g.payload_media_pending == 0
@@ -1025,7 +1033,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             .iter()
             .all(|a| g.results.get(a).is_some_and(|r| r["ok"] == true))
         && (!do_lint
-            || ["source-early", "source-deferred"]
+            || ["source-early", "source-deferred", OWNERS_LANE]
                 .into_iter()
                 .chain(requested.iter().map(String::as_str))
                 .all(|a| g.lint.get(a) == Some(&true)))

@@ -3034,7 +3034,7 @@
         },
         "check": {
           "prog": "vibeos-cli check",
-          "help": "usage: vibeos-cli check [-h]\n                        [--arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}]\n                        [--strict]\n                        [--scope {source,source-early,source-deferred,arch}]\n                        [--only TOOL[,TOOL...]]\n                        [--update-baseline [TOOL[,TOOL...]]]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n  --strict              block on NEW findings\n  --scope {source,source-early,source-deferred,arch}\n                        strict partial check: shared sources or per-\n                        architecture guards; not a full gate\n  --only TOOL[,TOOL...]\n                        run selected source scanners only; explicitly PARTIAL,\n                        not a landing gate\n  --update-baseline [TOOL[,TOOL...]]\n                        capture current findings as the accepted baseline.\n                        Bare = ALL tools (footgun once the gate blocks —\n                        silently accepts unrelated drift); pass a tool name\n                        (or comma-list) to re-bless only that tool, e.g.\n                        --update-baseline lint_kernel\n",
+          "help": "usage: vibeos-cli check [-h]\n                        [--arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}]\n                        [--strict]\n                        [--scope {source,source-early,source-deferred,arch,store-owners}]\n                        [--only TOOL[,TOOL...]]\n                        [--update-baseline [TOOL[,TOOL...]]]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n  --strict              block on NEW findings\n  --scope {source,source-early,source-deferred,arch,store-owners}\n                        strict partial check: shared sources or per-\n                        architecture guards; not a full gate\n  --only TOOL[,TOOL...]\n                        run selected source scanners only; explicitly PARTIAL,\n                        not a landing gate\n  --update-baseline [TOOL[,TOOL...]]\n                        capture current findings as the accepted baseline.\n                        Bare = ALL tools (footgun once the gate blocks —\n                        silently accepts unrelated drift); pass a tool name\n                        (or comma-list) to re-bless only that tool, e.g.\n                        --update-baseline lint_kernel\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.debugcmd:check"
@@ -3088,7 +3088,8 @@
                 "source",
                 "source-early",
                 "source-deferred",
-                "arch"
+                "arch",
+                "store-owners"
               ],
               "type": "str"
             },

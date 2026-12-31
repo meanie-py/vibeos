@@ -1,0 +1,21 @@
+# acceptcancel — AcceptEx with a receive buffer: where the data and addresses go, and what a
+# cancel, a closed socket or a client that leaves gives. Windows 11's output: acceptcancel.win11.txt.
+# 64-bit only: a 32-bit AcceptEx returns when a client is there (wow64's IOCTL call waits).
+#
+#   VIBEOS_PAYLOAD=acceptcancel ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload acceptcancel --smp 2
+name: acceptcancel
+description: cancel AcceptEx, receives and polls on loopback TCP and check each result
+
+build_hint: "tools/payloads/acceptcancel/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/acceptcancel/acceptcancel-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/acceptcancel.exe
+
+test:
+  net: true
+  launch_marker: "[ACCEPTCANCEL] done"
+  pass_marker: "[ACCEPTCANCEL] done VERDICT=PASS"
+  launch_drain_secs: 300
