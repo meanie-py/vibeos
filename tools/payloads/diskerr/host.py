@@ -3,6 +3,7 @@
 python3 host.py ARCH [--keep-cache]: with it, nvme.sys leaves the drive's write cache on.
 """
 
+import contextlib
 import glob
 import os
 import re
@@ -84,11 +85,17 @@ def serial_text(since):
     logs += glob.glob(
         os.path.join(tempfile.gettempdir(), "vibeos-cli", "*", "*", "serial.copy")
     )  # QEMU on Linux
-    for path in sorted(logs, key=os.path.getmtime, reverse=True)[:6]:
-        with open(path, "rb") as log:
+    newest = []
+    for path in logs:
+        with contextlib.suppress(FileNotFoundError):  # another VM ended meanwhile
+            newest.append((os.path.getmtime(path), path))
+    for changed, path in sorted(newest, reverse=True)[:6]:
+        if changed <= since:
+            break
+        with contextlib.suppress(FileNotFoundError), open(path, "rb") as log:
             text = log.read()
-        if b"[DISKERR]" in text and os.path.getmtime(path) > since:
-            return path, text.decode("latin1")
+            if b"[DISKERR]" in text:
+                return path, text.decode("latin1")
     return "", ""
 
 
