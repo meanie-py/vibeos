@@ -12627,7 +12627,10 @@ discriminator the costumes below suggest):
 - **A test that fails and passes on the same unchanged tree is not thereby environmental.**
   Nondeterminism localises the bug to something SHARED; the harness is shared too.
 
-**Costume 1: starvation, all-tests-error.** A gate with `build x3`, `lint x3`, `smoke: all three`
+**Costume 1: starvation, all-tests-error.** Since 2026-12-28 this reports itself: the wait for a VM's
+places has a limit of its own (`VIBEOS_QEMU_QUEUE_TIMEOUT` + `VIBEOS_HOST_LOCK_TIMEOUT`), the tests'
+limit starts when it ends, and a stage that got no place is `HOST_STARVED`, "no VM slot after N s"
+(from `vm-slot.json` in the stage's folder). What follows is how it looked before. A gate with `build x3`, `lint x3`, `smoke: all three`
 green and a red net suite where **all 15 tests ERROR (not fail) with the same ~600 s number, first
 included** means the fixture never booted: another lane's `farm` owned every host CPU lease. A real
 net regression fails *some* tests with *varied* timings; starvation errors *all* identically. **Do
