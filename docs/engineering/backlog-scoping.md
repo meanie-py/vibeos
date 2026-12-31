@@ -139,6 +139,7 @@ handle dereference, and lock-order (ABBA) validation.
   - `SPECIALPOOL=<tag|*>`, which faults at the corrupting store;
   - `IRPTRACE` (IRP init/complete/free history on 0x44);
   - `MEMCENSUS`, `OBDENY`, `SVCFAIL`;
+  - `BADCLOSE=1`, which names whoever closes a handle that isn't open;
   - the MM guard macros `mm_guard_trip!`/`mm_guard_trip_atomic!`, portable since 2026-10-04.
 - **RAII lock/IRQL guards** (`ntkrnl-sys/src/guards.rs`: `IrqlGuard`, `SpinLockGuard`) are used
   at 109 call sites. `docs/engineering/irql-raii-conversion-queue.json` queues 134 more

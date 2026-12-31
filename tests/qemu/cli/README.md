@@ -411,6 +411,10 @@ all included), then auto-triage on failure.
   special pool turns silent pool corruption into an immediate symbolicated
   bugcheck at the corrupting store. The `special-pool` stage says what it did
   not cover. Full recipe: field manual §9.18.
+- `--tripwire "BADCLOSE=1"` prints a `[BADCLOSE]` line with the process, the handle and the
+  caller's stack (module+offset) for every close of a handle that isn't open, from the kernel and
+  from 64-bit and 32-bit programs. Such a close can hit someone else's handle once the number is
+  used again.
 - `--tripwire "POOLFAIL=Gla4/50"` makes every 50th allocation of pool tag `Gla4` (win32k's
   regions) fail, from the pool or a paged lookaside list, to see how its owner copes. The
   serial log counts them: `[POOLFAIL] failure 3, allocation 150`.
@@ -688,6 +692,8 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `[memory] waiting for memory: …`, and `host-status` lists who holds and who waits. If
   Windows doesn't answer, the VM starts without the check and says so. While the integrator's
   `~/vibeos-rust-staging/handoff/BOOT-HOLD` exists, only a landing's VMs start; the others wait.
+  That goes for VMs on the Linux side too, and each looks for the file once more right before its
+  QEMU starts, as its media may have taken 40 s.
 - **`cohab:<arch>` — fresh object coverage.** `tools/verify_cohab_
   coverage.py` asks each flipped C object what it *exports* (`llvm-nm`, after every
   `-D`, `#ifdef` and ABI decoration) and checks that something linking ahead of the
@@ -1072,7 +1078,7 @@ and CPU slots are released when the processes end. `--dry-run` lists what it wou
 cannot be combined with pids, `--stale`, `--overdue` or `--all`, which select QEMUs. A
 process in this worktree's build mount that belongs to no build is reported and left alone.
 
-### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim] [--share [--new]]`
+### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim] [--share [--new | --nightly {install,remove,status,run}]]`
 Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**, the tools'
 own cargo trees (`.cache/<tool>/{target,test-target}`, not vibeos-bench's) included.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
@@ -1155,6 +1161,18 @@ writes every group of identical files to `/tmp/vibeos-cli/share-blocks.jsonl`. `
 is what a regular round needs; it looks at every file if that round left out a tree that is
 looked at now. A `BUILD-HOLD` pauses a round like a gate does. Each round with `--apply` adds a line
 to `/tmp/vibeos-cli/share-blocks.history`: what it shared, the free space, how many files it read again.
+
+`--share --nightly install` puts a systemd user timer in place that runs such a round every night
+at 04:30; `status` shows the last nights and `remove` takes it away. The round makes way for the
+integrator: it doesn't start while there is a BUILD-HOLD, while a gate, install or landing runs,
+while the integrator's worktree is busy or a seed is being published, or with less than 8 GiB of memory available, and when one
+of these begins it stops between two files. It tries again every 15 minutes and is over by 06:00.
+Worktrees that build are left out, and the integrator's while it isn't on `master`. Each night is
+one line in `~/.local/state/vibeos/share-nightly.log`: what was shared, what was left out and why.
+If a shared file ever reads back with other contents, no round starts any more, by hand neither:
+the reason is in `share-nightly.stopped` beside the log and in the integrator's handoff folder as
+`SHARE-STOPPED`. The timer runs a copy of the tool, so install again after changing it, and only
+while the user's systemd is up (without lingering: while somebody is logged in).
 
 A full prune and `--trim` leave the trees in `tools/vibeos-build/src/off_limits.txt` out, and
 say so, unless started in that tree; naming one with `--only` from elsewhere is refused.

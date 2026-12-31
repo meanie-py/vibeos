@@ -1,0 +1,12 @@
+# flushclose — a file is flushed while the last user of its cache goes away (see flushclose.c).
+name: flushclose
+description: a file is flushed and shortened while the lazy writer lets go of it as its last user
+build_hint: "tools/payloads/flushclose/build.sh {arch}"
+binaries:
+  - src: tools/payloads/flushclose/flushclose-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/flushclose.exe
+test:
+  launch_marker: "[FLUSHCLOSE] done"
+  pass_marker: "[FLUSHCLOSE] done VERDICT=PASS"
+  launch_drain_secs: 600

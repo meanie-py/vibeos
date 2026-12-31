@@ -45,7 +45,7 @@ pub unsafe extern "system" fn EtwEventRegister(
 /// C: `ULONG EtwEventUnregister(REGHANDLE RegHandle)`. Unknown handles are
 /// not an error on Windows, so this always succeeds.
 #[no_mangle]
-pub unsafe extern "system" fn EtwEventUnregister(RegHandle: u64) -> ULONG {
+pub extern "system" fn EtwEventUnregister(RegHandle: u64) -> ULONG {
     let _ = RegHandle;
     ERROR_SUCCESS
 }
@@ -53,7 +53,7 @@ pub unsafe extern "system" fn EtwEventUnregister(RegHandle: u64) -> ULONG {
 /// C: `BOOLEAN EtwEventEnabled(REGHANDLE RegHandle, PCEVENT_DESCRIPTOR EventDescriptor)`.
 /// No session ever enables a provider, so this is always FALSE.
 #[no_mangle]
-pub unsafe extern "system" fn EtwEventEnabled(RegHandle: u64, EventDescriptor: PVOID) -> BOOLEAN {
+pub extern "system" fn EtwEventEnabled(RegHandle: u64, EventDescriptor: PVOID) -> BOOLEAN {
     let _ = (RegHandle, EventDescriptor);
     0
 }
@@ -61,7 +61,7 @@ pub unsafe extern "system" fn EtwEventEnabled(RegHandle: u64, EventDescriptor: P
 /// C: `ULONG EtwEventWrite(REGHANDLE RegHandle, PCEVENT_DESCRIPTOR EventDescriptor,
 /// ULONG UserDataCount, PEVENT_DATA_DESCRIPTOR UserData)`. Event is dropped.
 #[no_mangle]
-pub unsafe extern "system" fn EtwEventWrite(
+pub extern "system" fn EtwEventWrite(
     RegHandle: u64,
     EventDescriptor: PVOID,
     UserDataCount: ULONG,
@@ -75,7 +75,7 @@ pub unsafe extern "system" fn EtwEventWrite(
 /// LPCGUID ActivityId, LPCGUID RelatedActivityId, ULONG UserDataCount,
 /// PEVENT_DATA_DESCRIPTOR UserData)`. Event is dropped.
 #[no_mangle]
-pub unsafe extern "system" fn EtwEventWriteTransfer(
+pub extern "system" fn EtwEventWriteTransfer(
     RegHandle: u64,
     Descriptor: PVOID,
     ActivityId: *const GUID,
@@ -97,7 +97,7 @@ pub unsafe extern "system" fn EtwEventWriteTransfer(
 /// C: `ULONG EtwEventWriteString(REGHANDLE RegHandle, UCHAR Level, ULONGLONG Keyword,
 /// PCWSTR String)`. Event is dropped.
 #[no_mangle]
-pub unsafe extern "system" fn EtwEventWriteString(
+pub extern "system" fn EtwEventWriteString(
     RegHandle: u64,
     Level: u8,
     Keyword: u64,
@@ -111,7 +111,7 @@ pub unsafe extern "system" fn EtwEventWriteString(
 /// ULONG64 Filter, ULONG Flags, LPCGUID ActivityId, LPCGUID RelatedActivityId,
 /// ULONG UserDataCount, PEVENT_DATA_DESCRIPTOR UserData)`. Event is dropped.
 #[no_mangle]
-pub unsafe extern "system" fn EtwEventWriteEx(
+pub extern "system" fn EtwEventWriteEx(
     RegHandle: u64,
     Descriptor: PVOID,
     Filter: u64,
@@ -137,7 +137,7 @@ pub unsafe extern "system" fn EtwEventWriteEx(
 /// C: `ULONG EtwEventSetInformation(REGHANDLE RegHandle, EVENT_INFO_CLASS InformationClass,
 /// PVOID EventInformation, ULONG InformationLength)`. Accepted and ignored.
 #[no_mangle]
-pub unsafe extern "system" fn EtwEventSetInformation(
+pub extern "system" fn EtwEventSetInformation(
     RegHandle: u64,
     InformationClass: u32,
     Information: PVOID,

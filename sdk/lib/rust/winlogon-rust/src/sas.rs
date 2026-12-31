@@ -324,7 +324,7 @@ unsafe fn StartTaskManager(Session: PWLSESSION) -> BOOL {
 
     let ret = ((*Session).Gina.Functions.WlxStartApplication.unwrap())(
         (*Session).Gina.Context,
-        wstr!("Default").as_ptr() as LPWSTR,
+        wstr!("winsta0\\default").as_ptr() as LPWSTR,
         lpEnvironment,
         wstr!("taskmgr.exe").as_ptr() as LPWSTR,
     );
@@ -357,7 +357,7 @@ unsafe fn StartUserShell(Session: PWLSESSION) -> BOOL {
 
     ret = ((*Session).Gina.Functions.WlxActivateUserShell.unwrap())(
         (*Session).Gina.Context,
-        b"D\0e\0f\0a\0u\0l\0t\0\0\0".as_ptr() as *mut _,
+        wstr!("winsta0\\default").as_ptr() as LPWSTR,
         core::ptr::null_mut(),
         lpEnvironment,
     );
@@ -1582,11 +1582,14 @@ unsafe fn DispatchSAS(Session: PWLSESSION, dwSasType: DWORD) {
     DoGenericAction(Session, wlxAction);
 }
 
-unsafe fn RegisterHotKeys(
-    Session: PWLSESSION,
-    hwndSAS: HWND,
-) -> BOOL {
-    if RegisterHotKey(hwndSAS, IDHK_CTRL_ALT_DEL as i32, (MOD_CONTROL | MOD_ALT) as u32, VK_DELETE as u32) == 0 {
+pub unsafe fn RegisterHotKeys(Session: PWLSESSION, hwndSAS: HWND) -> BOOL {
+    if RegisterHotKey(
+        hwndSAS,
+        IDHK_CTRL_ALT_DEL as i32,
+        (MOD_CONTROL | MOD_ALT) as u32,
+        VK_DELETE as u32,
+    ) == 0
+    {
         return 0;
     }
 
