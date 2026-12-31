@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Port Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     Driver entrypoint and utility functions
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/atapi/atapi.c
+
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 pub static RUSTCONV_WSTR_01D8877A5F07: [u16; 23] = [
     0x005Cu16, 0x0044, 0x0065, 0x0076, 0x0069, 0x0063, 0x0065, 0x005C, 0x0049, 0x0064,

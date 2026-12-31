@@ -105,6 +105,7 @@ steps a second, which need 550 to 930 KB/s:
 | 50 ms (from outside) | 40 KB/s: the first picture takes 1 to 7 s, one drag step 1.4 to 2.3 s | 1,280 KB/s: enough |
 
 So the first steps work at home with 2 KB; 64 KB is the goal before the server is used over Wi-Fi or from outside.
+**Order:** first rustconv-speedrun's change to how afd resizes a socket's buffers, then the larger buffers.
 
 ## Tiers
 

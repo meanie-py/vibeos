@@ -483,7 +483,15 @@ unsafe fn interpret_codes(
                 (*Context).ContextFlags &= !CONTEXT_UNWOUND_TO_CALL;
                 return Ended::Interrupted;
             }
-            // The other MSFT_OP_* custom stack frames (trap/machine) — used only in
+            // MSFT_OP_MACHINE_FRAME (`.seh_pushframe`): SP is at the SP and PC of the code from
+            // which the kernel came here, as KiUserCallbackDispatcher's codes say.
+            0xE9 => {
+                (*Context).Sp = read_u64(sp);
+                (*Context).Pc = read_u64(sp + 8);
+                (*Context).ContextFlags &= !CONTEXT_UNWOUND_TO_CALL;
+                return Ended::Interrupted;
+            }
+            // The other MSFT_OP_* custom stack frames (trap frames) — used only in
             // hand-written asm. Restoring their full state needs the frame layout;
             // for unwind-to-caller we stop and let the caller treat it as a leaf.
             0xE8..=0xEC => {

@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Bus Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     PATA hardware support
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/pciidex/chipset/pata_hw.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::KeStallExecutionProcessor;
 use core::ffi::c_void;

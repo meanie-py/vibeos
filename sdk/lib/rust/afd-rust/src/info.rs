@@ -1,5 +1,6 @@
-use crate::types::*;
 use crate::glue::*;
+use crate::lock::copy_to_caller;
+use crate::types::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ex::*;
@@ -291,6 +292,7 @@ pub unsafe extern "system" fn AfdGetSockName(
         Status = ntkrnl_sys::probe::MmTryProbeAndLockPages(Mdl, (*Irp).RequestorMode, 2 /* IoModifyAccess */);
 
         if NT_SUCCESS(Status) {
+            // The MDL is TdiQueryInformation's from here on
             Status = TdiQueryInformation(
                 if (*FCB).Connection.Object != core::ptr::null_mut() {
                     (*FCB).Connection.Object
@@ -300,9 +302,7 @@ pub unsafe extern "system" fn AfdGetSockName(
                 TDI_QUERY_ADDRESS_INFO as LONG,
                 Mdl,
             );
-        }
-
-        if !NT_SUCCESS(Status) && (*Irp).MdlAddress != Mdl {
+        } else {
             IoFreeMdl(Mdl);
         }
     } else {
@@ -332,12 +332,12 @@ pub unsafe extern "system" fn AfdGetPeerName(
 
     let Status: NTSTATUS;
     if (*IrpSp).Parameters.DeviceIoControl.OutputBufferLength >= TaLengthOfTransportAddress((*FCB).RemoteAddress) {
-        RtlCopyMemory(
+        Status = copy_to_caller(
+            Irp,
             (*Irp).UserBuffer,
-            (*FCB).RemoteAddress as *mut core::ffi::c_void,
+            (*FCB).RemoteAddress as _,
             TaLengthOfTransportAddress((*FCB).RemoteAddress) as usize,
         );
-        Status = STATUS_SUCCESS;
     } else {
         AFD_DbgPrint!(MIN_TRACE, b"Buffer too small\n\0".as_ptr() as PCHAR);
         Status = STATUS_BUFFER_TOO_SMALL;

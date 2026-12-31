@@ -1,0 +1,17 @@
+# No oracle: the expected lines are Windows 11's (build 26300), the same in 64 and 32 bits.
+# A fiber's fields read at the offsets Windows uses, and what a switch between fibers keeps.
+module: fiberlayout32
+variants:
+  rust: '%SystemRoot%\bin\modrun\fiberlayout32.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/fiberlayout32-{arch}.exe', dest: bin/modrun/fiberlayout32.exe}
+cases:
+  - id: all
+    arches: [amd64]
+    expect:
+      - 'fiber: made=1 activation=1 fls=1'
+      - 'suspended: data=1 stack=1 activation=1 fls=1'
+      - 'own: activation=1 fls=1'
+      - 'back: argument=1 fls=1 activation=1'
+      - 'again: fls=1'
+      - 'probe done'

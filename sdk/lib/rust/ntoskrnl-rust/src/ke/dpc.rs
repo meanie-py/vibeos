@@ -62,14 +62,6 @@ extern "C" {
 }
 #[cfg(target_arch = "x86")]
 extern "fastcall" {
-    fn KiInsertTreeTimer(Timer: PKTIMER, Interval: LARGE_INTEGER) -> BOOLEAN;
-}
-#[cfg(not(target_arch = "x86"))]
-extern "C" {
-    fn KiInsertTreeTimer(Timer: PKTIMER, Interval: LARGE_INTEGER) -> BOOLEAN;
-}
-#[cfg(target_arch = "x86")]
-extern "fastcall" {
     fn KiProcessDeferredReadyList(Prcb: PKPRCB);
 }
 #[cfg(not(target_arch = "x86"))]
@@ -180,7 +172,6 @@ pub unsafe extern "system" fn KiTimerExpiration(
     let SystemArgument2 = opaque_ptr(SystemArgument2);
     let mut SystemTime: ULARGE_INTEGER = core::mem::zeroed();
     let mut InterruptTime: ULARGE_INTEGER = core::mem::zeroed();
-    let mut Interval: LARGE_INTEGER = core::mem::zeroed();
     let mut Limit: LONG;
     let mut Index: LONG;
     let mut i: LONG;
@@ -262,8 +253,7 @@ pub unsafe extern "system" fn KiTimerExpiration(
                 }
 
                 if Period != 0 {
-                    Interval.QuadPart = (Period as i64) * -10000i64;
-                    while KiInsertTreeTimer(Timer, Interval) == 0 {}
+                    super::timerobj::KiInsertPeriodicTimer(Timer, Period);
                 }
 
                 if !TimerDpc.is_null() && !ki_queue_timer_dpc(TimerDpc, Prcb, &SystemTime) {
@@ -407,7 +397,6 @@ pub unsafe extern "C" fn KiTimerListExpire(
 
 unsafe fn KiTimerListExpire_body(ExpiredListHead: PLIST_ENTRY, OldIrql: KIRQL) {
     let mut SystemTime: ULARGE_INTEGER = core::mem::zeroed();
-    let mut Interval: LARGE_INTEGER = core::mem::zeroed();
     let mut i: LONG;
     let mut DpcCalls: ULONG = 0;
     let mut Timer: PKTIMER;
@@ -438,8 +427,7 @@ unsafe fn KiTimerListExpire_body(ExpiredListHead: PLIST_ENTRY, OldIrql: KIRQL) {
         }
 
         if Period != 0 {
-            Interval.QuadPart = (Period as i64) * -10000i64;
-            while KiInsertTreeTimer(Timer, Interval) == 0 {}
+            super::timerobj::KiInsertPeriodicTimer(Timer, Period);
         }
 
         if !TimerDpc.is_null() && !ki_queue_timer_dpc(TimerDpc, Prcb, &SystemTime) {

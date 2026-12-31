@@ -1236,7 +1236,12 @@ pub unsafe extern "system" fn FatSetAllocationInfo(
     // This is kinda gross, but if the file is not cached, but there is
     // a data section, we have to cache the file to avoid a bunch of
     // extra work.
-    if (*(*FileObject).SectionObjectPointer).DataSectionObject != core::ptr::null_mut()
+    if ((*(*FileObject).SectionObjectPointer).DataSectionObject != core::ptr::null_mut()
+        || cuts_a_sector(
+            (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart,
+            NewAllocationSize,
+            (*(*Fcb).Vcb).Bpb.BytesPerSector as u32,
+        ))
         && (*(*FileObject).SectionObjectPointer).SharedCacheMap == core::ptr::null_mut()
         && FlagOn((*Irp).Flags, IRP_PAGING_IO) == 0
     {
@@ -2477,6 +2482,13 @@ const STATUS_FILE_CLOSED: NTSTATUS = 0xC0000128_u32 as i32;
 // unwind (always 0 under DUMMY_PSEH, like every other fastfat fn here). Fixes the
 // arm64 BUGCHECK 0x23 0xdead0000 that hit when eventlog.exe (SetEndOfFile on the
 // FAT32 ramdisk) reached the rust_cohab_stub.c bugcheck stub.
+/// Does making the file this short leave a part of its last sector? The cache zeroes that part when it is told
+/// the new sizes, so such a file has to be cached for it. The C leaves the old bytes on the disk, and they show
+/// once the file is made longer without the cache.
+fn cuts_a_sector(old_size: u32, new_size: u32, sector: u32) -> bool {
+    new_size < old_size && new_size % sector != 0
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn FatSetEndOfFileInfo(
     IrpContext: *mut IRP_CONTEXT,
@@ -2530,7 +2542,13 @@ pub unsafe extern "system" fn FatSetEndOfFileInfo(
                 FatLookupFileAllocationSize(IrpContext, Fcb);
             }
 
-            if (*(*FileObject).SectionObjectPointer).DataSectionObject != core::ptr::null_mut()
+                if ((*(*FileObject).SectionObjectPointer).DataSectionObject
+                    != core::ptr::null_mut()
+                    || cuts_a_sector(
+            (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart,
+            *p_new_file_size,
+            (*(*Fcb).Vcb).Bpb.BytesPerSector as u32,
+        ))
                 && (*(*FileObject).SectionObjectPointer).SharedCacheMap == core::ptr::null_mut()
                 && FlagOn((*Irp).Flags, IRP_PAGING_IO) == 0
             {

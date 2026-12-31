@@ -38,6 +38,7 @@ pub mod waitdep;
 pub mod thrdobj;
 pub mod thrdschd;
 pub mod time;
+mod exact_time;
 pub mod timerobj;
 pub mod wait;
 

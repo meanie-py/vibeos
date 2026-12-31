@@ -1,3 +1,11 @@
+// PROJECT:     PCI IDE bus driver extension
+// LICENSE:     See COPYING in the top level directory
+// PURPOSE:     ATA controller PDO dispatch routines
+// COPYRIGHT:   Copyright 2005 Hervé Poussineau <hpoussin@reactos.org>
+//              Copyright 2023 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/pciidex/pdo.c
+
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 pub static RUSTCONV_WSTR_00E24D9CDAB6: [u16; 16] = [
     0x0041u16, 0x0054, 0x0041, 0x0020, 0x0043, 0x0068, 0x0061, 0x006E, 0x006E, 0x0065,
