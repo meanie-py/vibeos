@@ -439,13 +439,14 @@ pub unsafe fn dma_ready(mdl: PMDL, offset: usize, bytes: usize) -> bool {
         && offset.checked_add(bytes).is_some_and(|end| end <= m.ByteCount as usize)
 }
 
-/// The physical address `offset` bytes into `mdl`'s data, from its page list
-/// (the PFN array that follows the MDL header).
-/// Where the MDL's data starts, in its owner's address space.
+/// MmGetMdlVirtualAddress: the address of the MDL's first byte. MapTransfer and
+/// FlushAdapterBuffers take that, not the PFNs.
 pub unsafe fn mdl_va(mdl: PMDL) -> usize {
     (*mdl).StartVa as usize + (*mdl).ByteOffset as usize
 }
 
+/// The physical address `offset` bytes into `mdl`'s data, from its page list
+/// (the PFN array that follows the MDL header).
 unsafe fn mdl_phys(mdl: PMDL, offset: usize) -> u64 {
     let at = (*mdl).ByteOffset as usize + offset;
     let pfns = mdl.cast::<MDL>().add(1).cast::<usize>();
@@ -1401,7 +1402,7 @@ impl Controller {
         };
         // Each run is contiguous to the device; every page after PRP1's goes in the
         // list, which then holds PRP2 itself when there is only one.
-        let mut va = self.data_va(r, offset);
+        let mut va = mdl_va(r.mdl) + r.mdl_offset + offset;
         let (mut left, mut prp1, mut pages) = (bytes, None, 0usize);
         while left > 0 {
             let mut run = left as ULONG;
@@ -1428,9 +1429,6 @@ impl Controller {
             _ => (prp1, slot.prp_phys),
         }
     }
-
-    /// The system's address `offset` bytes into `r`'s data, as the MDL describes it
-    /// (MapTransfer and FlushAdapterBuffers take that, not the PFNs).
 
     /// Give back what [`Controller::direct_prps`] mapped for a slot's command.
     unsafe fn release_direct(&self, r: &Request, slot: &mut Slot) {
