@@ -2927,20 +2927,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   first is taken, or give back what was taken. **Done when:** kmtest `MmMdl`, or one like it,
   creates a session with no page free, gets an error, and the page count recovers.
   **Owner:** conformance.
-- **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
-  2026-12-07 by fex; owner: CRT).** From a 32-bit guest on amd64, kernel32's
-  CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
-  child exists (sptiprobe's first shape, run `20261207-201231-ceFr84`). ReactOS builds the
-  child's PEB and process parameters by hand from the parent, at the PARENT's (32-bit)
-  width; a 64-bit child needs the 64-bit layout, which Windows gets from
-  NtCreateUserProcess doing the work kernel-side. The reverse direction (x86-64 guest
-  starting `syswow64\hello32.exe`) works (wow64-x64-guest-design.md, spawn64 rung 9).
-  sptiprobe now starts its native control from StartUp instead. Owed: a WoW64 arm in
-  CreateProcessInternalW (or wow64's thunk of the process-creation calls) that builds the
-  64-bit PEB/parameters, plus a spawn32 rung launching a native exe.
-  The `inherit` payload reports the
-  same gap as TODO for a 32-bit parent and a 64-bit child, and grades it once the child starts.
-  **Owner:** CRT (taken over from fex 2026-12-23). **Plan:** this entry. **Next:** add the spawn32 rung that launches a native exe, so the failure is graded. **Done when:** that rung passes on amd64.
+- **A 32-bit program can start a 64-bit one (found 2026-12-07 by fex; done 2026-12-31, CRT).**
+  kernel32 builds the child's PEB data by hand at the parent's width; `wow64-rust`'s
+  `native_child.rs` gives it a 32-bit stand-in and writes the 64-bit PEB, parameters, environment
+  and start address itself. Payload `xstart` compares handles, environment, current directory, exit
+  code and SysWOW64 redirection with Windows 11; `inherit` and the ladder's spawn32 rung cover the
+  same path.
 - **An installed amd64 system runs 32-bit programs (DONE 2026-12-28, CRT).** `reactos.cab` carries the
   live CD's 710 x86 images and the other files of `SysWOW64` and the x86 `winsxs`; the probe guests of the live CD
   stay out. `install-smoke` starts the 32-bit Command Prompt on the installed desktop, checks its

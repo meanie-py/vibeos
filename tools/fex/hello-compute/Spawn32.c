@@ -47,6 +47,9 @@
  *      exe) each fail to start
  *      with ERROR_BAD_EXE_FORMAT, as on x64 Windows: no NTVDM is carried (decision
  *      2026-12-12). Before, the VDM path failed them with 2 (native) or 87 (WoW64).
+ *  17  (i386 only) %windir%\Sysnative\cmd.exe /c exit 7 returns 7: a 32-bit program
+ *      starts a native one, as installers and launchers do. The `xstart` payload
+ *      compares the details with Windows 11
  *
  * Rung 3 is worth its own code because it is a SECOND cross-process operation
  * on a different syscall (NtResumeThread, not NtCreateThread): if rung 1 is
@@ -81,6 +84,7 @@
 #define S32_FAIL_16BIT     0xBAD6 /* rung 16: a DOS/16-bit image did not fail with ERROR_BAD_EXE_FORMAT */
 #define S32_CHILD_MAGIC    0x0C41 /* child saw the remote thread's signal */
 #define S32_CHILD_NOSIGNAL 0x0C42 /* child ran but nothing ever signalled it */
+#define S32_FAIL_NATIVE    0xBAD7 /* rung 17: Sysnative\cmd.exe /c exit 7 did not return 7 */
 #define S32_REMOTE_MAGIC   0x0DEF /* what the injected thread returns */
 #define S32_PASS           0x600D
 
@@ -908,7 +912,11 @@ static DWORD RunParent(void)
     if (RunNo16Bit() != 0)
         return S32_FAIL_16BIT;
     Say("[spawn32] rung16 DOS .com, DOS MZ and Win16 NE images fail with ERROR_BAD_EXE_FORMAT OK\n");
-#ifdef _WIN64
+#ifndef _WIN64
+    if (RunForeignChild(L"\\Sysnative\\cmd.exe", L" /c exit 7", 7) != 0)
+        return S32_FAIL_NATIVE;
+    Say("[spawn32] rung17 native Sysnative\\cmd.exe /c exit 7 returned 7 OK\n");
+#else
     /* rungs 8-9, x86-64 only: children of the OTHER machines. Under FEX on
      * arm64 the x86-64 kernel32's initial-thread CONTEXT names its own x86-64
      * start thunk, which means nothing in either child; natively on amd64 these

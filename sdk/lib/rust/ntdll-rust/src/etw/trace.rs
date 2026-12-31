@@ -54,7 +54,7 @@ const SIZEOF_EVENT_TRACE_HEADER: USHORT = 48;
 /// cleans the stack, and this callee never reads past its fixed parameters.
 /// cdecl on i386 → `_EtwTraceMessage` (matches the `@ varargs` spec entry).
 #[no_mangle]
-pub unsafe extern "C" fn EtwTraceMessage(
+pub extern "C" fn EtwTraceMessage(
     _session_handle: TRACEHANDLE,
     _message_flags: ULONG,
     _message_guid: LPCGUID,
@@ -65,7 +65,7 @@ pub unsafe extern "C" fn EtwTraceMessage(
 
 /// C: `TRACEHANDLE NTAPI EtwGetTraceLoggerHandle(PVOID Buffer)`. Stub: -1.
 #[no_mangle]
-pub unsafe extern "system" fn EtwGetTraceLoggerHandle(_buffer: PVOID) -> TRACEHANDLE {
+pub extern "system" fn EtwGetTraceLoggerHandle(_buffer: PVOID) -> TRACEHANDLE {
     -1i64 as u64 // (TRACEHANDLE)-1
 }
 
