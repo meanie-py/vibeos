@@ -444,8 +444,17 @@ const STATUS_INTEGER_OVERFLOW_: NTSTATUS = 0xC0000095u32 as NTSTATUS;
 #[no_mangle] pub unsafe extern "C" fn PLAY_ACTIVE(DeviceExtension: PCDROM_DEVICE_EXTENSION) -> *mut i32 {
     core::ptr::addr_of_mut!((*DeviceExtension).DeviceAdditionalData.PlayActive) as *mut i32
 }
-// TimeOutValueGetCapValue: caps a per-request timeout; no-cap passthrough (TODO confirm cap policy).
-#[no_mangle] pub unsafe extern "C" fn TimeOutValueGetCapValue(_timeOutValue: u32, value: u32) -> u32 { value }
+/// The time limit in seconds for a request that may take `times` the device's normal limit: at most
+/// the limit for optimum power calibration, unless the device's own is set higher than that.
+/// (The C's product can wrap; here it stops at the largest value.)
+#[no_mangle]
+pub extern "C" fn TimeOutValueGetCapValue(time_out: u32, times: u32) -> u32 {
+    if time_out > SCSI_CDROM_OPC_TIMEOUT {
+        time_out
+    } else {
+        time_out.saturating_mul(times).min(SCSI_CDROM_OPC_TIMEOUT)
+    }
+}
 #[no_mangle] pub static D3COLD_SUPPORT_INTERFACE_VERSION: u16 = 1;
 #[no_mangle] pub unsafe extern "C" fn min(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
 #[no_mangle] pub unsafe extern "C" fn IoIsErrorUserInduced(Status: NTSTATUS) -> BOOLEAN {
