@@ -104,7 +104,8 @@ TestMessageHandler(
         return STATUS_SUCCESS;
 
     /* Another thread can free a page between the last drain and the callback, and then the stack grows
-     * rightly. Three times in a row is no chance any more. */
+     * rightly. There is room for one more try: each growth takes 12 KB for good, the last one below included, and
+     * a stack of 72 KB starts with 48. */
     for (Result->PagesCame = 0; ; Result->PagesCame++)
     {
         Result->LimitBefore = StackLimit();
@@ -118,7 +119,7 @@ TestMessageHandler(
 
         Result->StatusWithoutPages = CallBack();
         Result->LimitWithoutPages = StackLimit();
-        if (Result->LimitWithoutPages == Result->LimitBefore || Result->PagesCame == 2)
+        if (Result->LimitWithoutPages == Result->LimitBefore || Result->PagesCame == 1)
             break;
     }
 
