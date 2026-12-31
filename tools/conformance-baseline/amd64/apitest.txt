@@ -2,6 +2,7 @@
 # amd64, all 66 suites, from eight full sweeps of one build (531 = d2c6f63f2e6 plus the apitest payload's
 # own folders, run 20261225-234401-j0vr6D and the seven after it, 2026-12-26). 765 of the 771 rows were the
 # same in all eight; a check that failed in only some is `assert?`, and pass= is the lowest count seen.
+# keybd_event and the two ole32 rows are from 20261228-021209-XwGslh and 20261227-020558-6C7LuF, the same in both.
 # A sweep with `--payload apitest` compares itself with this table and fails on anything worse.
 # Which of these Windows 11 passes: ../win11-amd64/apitest.txt.
 # `count-varies:` marks were measured one by one. NtCreateThread: x87 state. NtQueryInformationProcess :169/:166:
@@ -1229,9 +1230,8 @@ ntdll_apitest.exe strlen FAIL-EXIT pass=5 fail=2 skip=0 exit=2
 ntdll_apitest.exe strtoul OK pass=102 fail=0 skip=0 exit=0
 ntdll_apitest.exe wcstombs OK pass=8 fail=0 skip=0 exit=0
 ntdll_apitest.exe wcstoul OK pass=102 fail=0 skip=0 exit=0
-ole32_apitest.exe <single> FAIL-EXIT pass=192 fail=2 skip=0 exit=2
-    assert initializespy.cpp:269
-    assert initializespy.cpp:270
+ole32_apitest.exe PropertySetString OK pass=1641 fail=0 skip=0 exit=0
+ole32_apitest.exe initializespy OK pass=194 fail=0 skip=0 exit=0
 opengl32_apitest.exe sw_extensions OK pass=9 fail=0 skip=0 exit=0
 opengl32_apitest.exe sw_pixelformat FAIL-EXIT pass=21093 fail=2376 skip=0 exit=255
     assert sw_pixelformat.c:168
@@ -1920,9 +1920,7 @@ user32_apitest.exe desktop FAIL-EXIT pass=124 fail=24 skip=0 exit=24
     assert desktop.c:395
     assert desktop.c:399
     assert desktop.c:93
-user32_apitest.exe keybd_event FAIL-EXIT pass=16 fail=16 skip=0 exit=16
-    assert keybd_event.c:16
-    assert keybd_event.c:20
+user32_apitest.exe keybd_event OK pass=32 fail=0 skip=0 exit=0
 user32_apitest.exe wsprintfApi NO-END pass=0 fail=0 skip=0 exit=-1073741819
 user32_dynamic_apitest.exe <single> FAIL-EXIT pass=40 fail=3 skip=0 exit=3
     assert load.c:118
