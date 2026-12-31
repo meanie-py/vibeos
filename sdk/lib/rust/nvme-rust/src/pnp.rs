@@ -237,12 +237,13 @@ macro_rules! utf16 {
     }};
 }
 
-unsafe fn unicode(s: &[u16]) -> UNICODE_STRING {
-    let mut u: UNICODE_STRING = core::mem::zeroed();
-    u.Buffer = s.as_ptr() as *mut u16;
-    u.Length = (s.len() * 2) as u16;
-    u.MaximumLength = u.Length;
-    u
+fn unicode(s: &[u16]) -> UNICODE_STRING {
+    let bytes = (s.len() * 2) as u16;
+    UNICODE_STRING {
+        Length: bytes,
+        MaximumLength: bytes,
+        Buffer: s.as_ptr() as *mut u16,
+    }
 }
 
 /// Create (or open) `name` under `parent`.
@@ -1074,12 +1075,7 @@ unsafe fn system_address(irp: PIRP, srb: *mut Srb) -> *mut u8 {
     if system.is_null() {
         return system;
     }
-    system.add(data as usize - mdl_va(mdl))
-}
-
-/// MmGetMdlVirtualAddress: the address of the MDL's first byte.
-unsafe fn mdl_va(mdl: PMDL) -> usize {
-    (*mdl).StartVa as usize + (*mdl).ByteOffset as usize
+    system.add(data as usize - nvme::mdl_va(mdl))
 }
 
 unsafe fn finish(irp: PIRP, srb: *mut Srb, result: Result<usize, scsidisk::Sense>) -> NTSTATUS {
@@ -1149,15 +1145,21 @@ unsafe fn execute(ext: &DiskExt, irp: PIRP, srb: *mut Srb) -> NTSTATUS {
     let mdl = (*irp).MdlAddress;
     if matches!(op, Op::Read | Op::Write) {
         let data = (*srb).DataBuffer as usize;
-        if !mdl.is_null() && (data < mdl_va(mdl) || data - mdl_va(mdl) + req.bytes() > (*mdl).ByteCount as usize) {
-            nvprint!("controller {}: an SRB's data lies outside its MDL; refused\n", (*ext.fdo).number);
+        if !mdl.is_null()
+            && (data < nvme::mdl_va(mdl)
+                || data - nvme::mdl_va(mdl) + req.bytes() > (*mdl).ByteCount as usize)
+        {
+            nvprint!(
+                "controller {}: an SRB's data lies outside its MDL; refused\n",
+                (*ext.fdo).number
+            );
             ExFreePoolWithTag(r.cast(), 0);
             (*srb).SrbStatus = scsidisk::SRB_STATUS_INVALID_REQUEST;
             return complete(irp, scsidisk::STATUS_INVALID_PARAMETER, 0);
         }
         if !mdl.is_null() {
             req.mdl = mdl;
-            req.mdl_offset = data - mdl_va(mdl);
+            req.mdl_offset = data - nvme::mdl_va(mdl);
         }
         if !dma_ready(req.mdl, req.mdl_offset, req.bytes()) {
             req.system = system_address(irp, srb);
