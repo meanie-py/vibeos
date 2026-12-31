@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Bus Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     AHCI controller minidriver
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/pciidex/chipset/ahci_generic.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{HalGetBusDataByOffset, IoConnectInterrupt, IoDisconnectInterrupt, KeAcquireInterruptSpinLock, KeReleaseInterruptSpinLock, KeStallExecutionProcessor, PCI_COMMON_HEADER, PCI_SLOT_NUMBER, PCM_PARTIAL_RESOURCE_DESCRIPTOR, PDMA_ADAPTER, PDMA_OPERATIONS, PHYSICAL_ADDRESS, PPCI_COMMON_HEADER};
 use core::ffi::c_void;

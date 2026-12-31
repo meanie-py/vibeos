@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Port Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     ATA bus enumeration
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/atapi/enum.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{DEVICE_RELATIONS, _KWAIT_REASON_Executive, KeWaitForSingleObject, LARGE_INTEGER, PDEVICE_RELATIONS, PIRP};
 use core::ffi::c_void;

@@ -133,7 +133,7 @@ const LockQueueMasterLock: i32 = 0x00000005;
 const SEC_RESERVE: ULONG = 0x4000000;
 
 /// A list head before CcInitView sets it up.
-const NO_LIST: _LIST_ENTRY = _LIST_ENTRY {
+pub(crate) const NO_LIST: _LIST_ENTRY = _LIST_ENTRY {
     Flink: core::ptr::null_mut(),
     Blink: core::ptr::null_mut(),
 };

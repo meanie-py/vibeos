@@ -414,7 +414,7 @@ pub unsafe extern "system" fn RtlpHandleDpcStackException(
     0u8
 }
 #[no_mangle]
-pub unsafe extern "system" fn RtlpCheckLogException(
+pub extern "system" fn RtlpCheckLogException(
     _ExceptionRecord: PEXCEPTION_RECORD,
     _ContextRecord: PCONTEXT,
     _ContextData: PVOID,
@@ -431,7 +431,84 @@ pub unsafe extern "system" fn RtlpCaptureStackLimits(
     *StackEnd = (*NtCurrentTeb()).NtTib.StackBase as ULONG_PTR;
     1u8
 }
-#[cfg(not(target_arch = "x86_64"))]
+/// By the unwind data, as on amd64 (rtl-except). The chain of x29 records has no entry for a function that is
+/// left through a user callback: the callback starts with that function's own x29 (KiUserCallbackDispatcher).
+#[cfg(target_arch = "aarch64")]
+#[no_mangle]
+pub unsafe extern "system" fn RtlWalkFrameChain(
+    Callers: *mut PVOID,
+    Count: ULONG,
+    Flags: ULONG,
+) -> ULONG {
+    // rtl-except, linked into ntdll.
+    extern "system" {
+        fn RtlLookupFunctionEntry(ControlPc: u64, ImageBase: *mut u64, History: PVOID) -> PVOID;
+        fn RtlVirtualUnwind(
+            HandlerType: ULONG,
+            ImageBase: u64,
+            ControlPc: u64,
+            FunctionEntry: PVOID,
+            Context: *mut CONTEXT,
+            HandlerData: *mut PVOID,
+            EstablisherFrame: *mut u64,
+            ContextPointers: PVOID,
+        ) -> PVOID;
+    }
+    const CONTEXT_UNWOUND_TO_CALL: ULONG = 0x2000_0000;
+    if Callers.is_null() {
+        return 0;
+    }
+    // The upper bits of Flags say how many frames to leave out.
+    let skip = Flags >> 8;
+    let mut context: CONTEXT = core::mem::zeroed();
+    RtlCaptureContext(&mut context);
+    let stack_low = (*NtCurrentTeb()).NtTib.StackLimit as u64;
+    let stack_high = (*NtCurrentTeb()).NtTib.StackBase as u64;
+
+    // It reads the stack and unwind data, which can be damaged: a fault ends it without frames.
+    let walked = ntdll_sys::seh::try_except_all(|| {
+        let mut i: ULONG = 0;
+        while i < skip.saturating_add(Count) {
+            // A return address can lie behind its function's last instruction: look inside the call.
+            let to_call = context.ContextFlags & CONTEXT_UNWOUND_TO_CALL != 0;
+            let pc = context.Pc - to_call as u64;
+            let mut base = 0;
+            let entry = RtlLookupFunctionEntry(pc, &mut base, core::ptr::null_mut());
+            if entry.is_null() {
+                // A leaf function, which only the first frame and one under a machine frame can be.
+                if to_call {
+                    break;
+                }
+                context.Pc = context.__bindgen_anon_1.X[30];
+                context.ContextFlags |= CONTEXT_UNWOUND_TO_CALL;
+            } else {
+                let mut data: PVOID = core::ptr::null_mut();
+                let mut frame = 0;
+                RtlVirtualUnwind(
+                    0,
+                    base,
+                    pc,
+                    entry,
+                    &mut context,
+                    &mut data,
+                    &mut frame,
+                    core::ptr::null_mut(),
+                );
+            }
+            if context.Pc < 0x10000 || context.Sp <= stack_low || context.Sp >= stack_high {
+                break;
+            }
+            if i >= skip {
+                Callers.add((i - skip) as usize).write(context.Pc as PVOID);
+            }
+            i += 1;
+        }
+        i.saturating_sub(skip)
+    });
+    walked.unwrap_or(0)
+}
+
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[no_mangle]
 pub unsafe extern "system" fn RtlWalkFrameChain(
     Callers: *mut PVOID,
@@ -474,14 +551,6 @@ pub unsafe extern "system" fn RtlWalkFrameChain(
         {
             Stack = core::ptr::addr_of!(Stack) as ULONG_PTR;
         }
-    }
-
-    // The walk below reads [frame] = caller's frame, [frame + ptr] = return address: the
-    // x86 EBP chain, and on AArch64 exactly the x29 frame record (fp, lr). It must start at
-    // x29 -- starting at sp read locals as frame records and returned 0 frames (RtlStack UM).
-    #[cfg(target_arch = "aarch64")]
-    {
-        core::arch::asm!("mov {}, x29", out(reg) Stack);
     }
 
     StackBegin = Stack;

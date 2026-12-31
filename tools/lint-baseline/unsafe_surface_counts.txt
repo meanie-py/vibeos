@@ -3,8 +3,8 @@
 # with `vibeos-lint --root . --update-unsafe-counts` after a burn-down.
 access 9
 access-rust 27
-acgenral-rust 21
-aclayers-rust 41
+acgenral-rust 26
+aclayers-rust 37
 acledit-rust 8
 aclui-rust 92
 acpi-rust 283
@@ -14,7 +14,7 @@ actxprxy-rust 32
 advapi32-rust 700
 advapi32_vista-rust 1
 advpack-rust 95
-afd-rust 111
+afd-rust 112
 amstream-rust 418
 apisets-rust 1
 apphelp-rust 205
@@ -63,7 +63,7 @@ cacls-rust 14
 calc-rust 169
 cardlib-rust 96
 cards-rust 8
-cc-rust 122
+cc-rust 119
 cdfs-rust 396
 cdfslib-rust 1
 cdrom-rust 385
@@ -466,7 +466,7 @@ ntkrnl-sys 833
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
-ntoskrnl-rust 2109
+ntoskrnl-rust 2108
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 41
 ntpow-difftest 1
@@ -592,7 +592,7 @@ sdbinst-rust 21
 sdhc-rust 44
 se-rust 263
 seclogon-rust 13
-secur32-rust 187
+secur32-rust 186
 seh-lock 4
 sendmail-rust 74
 sensapi-rust 5
@@ -791,7 +791,7 @@ wlanconf-rust 13
 wlansvc-rust 53
 wldap32-rust 395
 wlnotify-rust 31
-wmi-rust 75
+wmi-rust 71
 wmic-rust 21
 wmilib-rust 3
 wmisvc-rust 5

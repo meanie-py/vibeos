@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Bus Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     AHCI I/O request handling
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/pciidex/chipset/ahci_io.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{PKINTERRUPT, PULONG64, SCATTER_GATHER_LIST};
 use core::ffi::c_void;
