@@ -323,8 +323,8 @@ pub type GETVERSIONEXAPROC = unsafe extern "system" fn(LPOSVERSIONINFOEXA) -> BO
 
 /// The versions up to NT 4 leave the caller's service pack fields as they are, as on Windows
 /// (the C did so for 95 and 98 only).
-unsafe fn has_service_pack_fields(pFake: *const VersionLieInfo) -> bool {
-    (*pFake).dwMajorVersion > 4
+fn has_service_pack_fields(fake: &VersionLieInfo) -> bool {
+    fake.dwMajorVersion > 4
 }
 
 #[no_mangle]
@@ -350,7 +350,7 @@ pub unsafe extern "C" fn FakeVersion(mut pResult: LPOSVERSIONINFOEXA, mut pFake:
                 return FALSE as BOOL;
             }
             if (*pResult).dwOSVersionInfoSize as usize == core::mem::size_of::<OSVERSIONINFOEXA>() as usize
-                && has_service_pack_fields(pFake)
+                && has_service_pack_fields(&*pFake)
             {
                 (*pResult).wServicePackMajor = (*pFake).wServicePackMajor;
                 (*pResult).wServicePackMinor = (*pFake).wServicePackMinor;
@@ -366,7 +366,7 @@ pub unsafe extern "C" fn FakeVersion(mut pResult: LPOSVERSIONINFOEXA, mut pFake:
                 return FALSE as BOOL;
             }
             if (*pResultW).dwOSVersionInfoSize as usize == core::mem::size_of::<OSVERSIONINFOEXW>() as usize
-                && has_service_pack_fields(pFake)
+                && has_service_pack_fields(&*pFake)
             {
                 (*pResultW).wServicePackMajor = (*pFake).wServicePackMajor;
                 (*pResultW).wServicePackMinor = (*pFake).wServicePackMinor;

@@ -56,40 +56,28 @@ where
     })
 }
 
-unsafe fn command_line() -> &'static [u8] {
-    // SAFETY: GetHookAPIs sets it to a terminated string that lives as long as the shim, before any hook runs.
-    if g_szCommandLine.is_null() {
-        &[]
-    } else {
-        core::ffi::CStr::from_ptr(g_szCommandLine.cast()).to_bytes()
-    }
-}
-
-unsafe fn ignored_a(name: LPCSTR) -> Option<HMODULE> {
-    if name.is_null() {
-        return None;
-    }
-    // SAFETY: LoadLibrary's caller passes a terminated string.
-    let name = core::ffi::CStr::from_ptr(name.cast()).to_bytes();
-    ignored_module(command_line(), name.iter().map(|&b| u16::from(b)))
-        .map(|module| module as HMODULE)
-}
-
-unsafe fn ignored_w(name: LPCWSTR) -> Option<HMODULE> {
-    if name.is_null() {
+/// What LoadLibrary returns for `name` without loading it, or None if it has to be loaded.
+///
+/// # Safety
+/// `name` is null or a terminated string, as LoadLibrary's caller passes it, and GetHookAPIs has run: it
+/// sets the command line to a terminated string that lives as long as the shim.
+unsafe fn ignored<T: Copy + Into<u16>>(name: *const T) -> Option<HMODULE> {
+    if name.is_null() || g_szCommandLine.is_null() {
         return None;
     }
     let mut length = 0;
-    // SAFETY: as in ignored_a.
-    while *name.add(length) != 0 {
+    while (*name.add(length)).into() != 0 {
         length += 1;
     }
-    let name = core::slice::from_raw_parts(name, length);
-    ignored_module(command_line(), name.iter().copied()).map(|module| module as HMODULE)
+    let name = core::slice::from_raw_parts(name, length)
+        .iter()
+        .map(|&c| c.into());
+    let list = core::ffi::CStr::from_ptr(g_szCommandLine.cast()).to_bytes();
+    ignored_module(list, name).map(|module| module as HMODULE)
 }
 
 pub unsafe extern "system" fn APIHook_LoadLibraryA(lpLibFileName: LPCSTR) -> HMODULE {
-    if let Some(module) = ignored_a(lpLibFileName) {
+    if let Some(module) = ignored(lpLibFileName.cast::<u8>()) {
         return module;
     }
 
@@ -109,7 +97,7 @@ pub unsafe extern "system" fn APIHook_LoadLibraryExA(
     hFile: HANDLE,
     dwFlags: DWORD,
 ) -> HMODULE {
-    if let Some(module) = ignored_a(lpLibFileName) {
+    if let Some(module) = ignored(lpLibFileName.cast::<u8>()) {
         return module;
     }
 
@@ -125,7 +113,7 @@ pub unsafe extern "system" fn APIHook_LoadLibraryExA(
 }
 
 pub unsafe extern "system" fn APIHook_LoadLibraryW(lpLibFileName: LPCWSTR) -> HMODULE {
-    if let Some(module) = ignored_w(lpLibFileName) {
+    if let Some(module) = ignored(lpLibFileName) {
         return module;
     }
 
@@ -145,7 +133,7 @@ pub unsafe extern "system" fn APIHook_LoadLibraryExW(
     hFile: HANDLE,
     dwFlags: DWORD,
 ) -> HMODULE {
-    if let Some(module) = ignored_w(lpLibFileName) {
+    if let Some(module) = ignored(lpLibFileName) {
         return module;
     }
 

@@ -1329,8 +1329,14 @@ impl CMruClassFactory {
             return hr;
         }
         let unknown = object as *mut IUnknown;
-        hr = (*(*unknown).lpVtbl).QueryInterface.unwrap()(unknown, riid, ppvObject);
-        (*(*unknown).lpVtbl).Release.unwrap()(unknown);
+        let (Some(query), Some(release)) = (
+            (*(*unknown).lpVtbl).QueryInterface,
+            (*(*unknown).lpVtbl).Release,
+        ) else {
+            return E_FAIL;
+        };
+        hr = query(unknown, riid, ppvObject);
+        release(unknown);
         return hr;
     }
     pub unsafe fn LockServer(&mut self, fLock: BOOL) -> HRESULT {
