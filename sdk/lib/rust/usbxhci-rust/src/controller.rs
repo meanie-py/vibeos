@@ -764,13 +764,13 @@ pub unsafe extern "system" fn XHCI_InterruptNextSOF(xhciExtension: PVOID) {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_FlushInterrupts(_xhciExtension: PVOID) {}
+pub extern "system" fn XHCI_FlushInterrupts(_xhciExtension: PVOID) {}
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_TakePortControl(_xhciExtension: PVOID) {}
+pub extern "system" fn XHCI_TakePortControl(_xhciExtension: PVOID) {}
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_StartSendOnePacket(
+pub extern "system" fn XHCI_StartSendOnePacket(
     _xhciExtension: PVOID,
     _PacketParameters: PVOID,
     _Data: PVOID,
@@ -784,7 +784,7 @@ pub unsafe extern "system" fn XHCI_StartSendOnePacket(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_EndSendOnePacket(
+pub extern "system" fn XHCI_EndSendOnePacket(
     _xhciExtension: PVOID,
     _PacketParameters: PVOID,
     _Data: PVOID,
@@ -798,7 +798,7 @@ pub unsafe extern "system" fn XHCI_EndSendOnePacket(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_PassThru(
+pub extern "system" fn XHCI_PassThru(
     _xhciExtension: PVOID,
     _PassThruParameters: PVOID,
     _ParameterLength: ULONG,

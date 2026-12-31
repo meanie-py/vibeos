@@ -1083,7 +1083,7 @@ unsafe fn submit_transfer(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_SubmitIsoTransfer(
+pub extern "system" fn XHCI_SubmitIsoTransfer(
     _xhciExtension: PVOID,
     _xhciEndpoint: PVOID,
     _TransferParameters: PUSBPORT_TRANSFER_PARAMETERS,
@@ -1364,7 +1364,7 @@ pub unsafe extern "system" fn XHCI_SetEndpointDataToggle(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_RebalanceEndpoint(
+pub extern "system" fn XHCI_RebalanceEndpoint(
     _xhciExtension: PVOID,
     _EndpointParameters: PUSBPORT_ENDPOINT_PROPERTIES,
     _xhciEndpoint: PVOID,

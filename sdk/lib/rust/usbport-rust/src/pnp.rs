@@ -530,7 +530,7 @@ pub unsafe extern "system" fn USBPORT_CreateLegacySymbolicLink(FdoDevice: PDEVIC
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn USBPORT_StopDevice(FdoDevice: PDEVICE_OBJECT) -> NTSTATUS {
+pub extern "system" fn USBPORT_StopDevice(FdoDevice: PDEVICE_OBJECT) -> NTSTATUS {
     return STATUS_SUCCESS;
 }
 
