@@ -6,13 +6,47 @@ extern "system" {
     fn GetProcessHeap() -> HANDLE;
 }
 
-// FIBER, PFIBER, RTL_FLS_DATA, PRTL_FLS_DATA, LIST_ENTRY, PLIST_ENTRY,
+// RTL_FLS_DATA, PRTL_FLS_DATA, LIST_ENTRY, PLIST_ENTRY,
 // PFLS_CALLBACK_FUNCTION, LPFIBER_START_ROUTINE, LPVOID, PTEB, PPEB,
 // PACTIVATION_CONTEXT_STACK, and all the FLS_*/FIBER_*/CONTEXT_*/ERROR_*/HEAP_*/
 // MEM_* constants come from ntdll_sys::nt::* (bindgen) — do not redefine.
 
 const FALSE: BOOL = 0;
 const TRUE: BOOL = 1;
+
+/// A fiber, laid out as on Windows since Vista: some programs read it directly. ndk/ketypes.h has
+/// the same for the i386 SwitchToFiber.
+#[repr(C)]
+struct FIBER {
+    FiberData: PVOID,
+    ExceptionList: *mut _EXCEPTION_REGISTRATION_RECORD,
+    StackBase: PVOID,
+    StackLimit: PVOID,
+    DeallocationStack: PVOID,
+    FiberContext: CONTEXT,
+    Wx86Tib: PVOID,
+    ActivationContextStackPointer: PACTIVATION_CONTEXT_STACK,
+    FlsData: PVOID,
+    GuaranteedStackBytes: ULONG,
+    TebFlags: ULONG,
+}
+type PFIBER = *mut FIBER;
+
+// Read out of a fiber on Windows 11, 32 and 64 bit.
+#[cfg(target_arch = "x86")]
+const _: () = {
+    assert!(core::mem::offset_of!(FIBER, FiberContext) == 0x14);
+    assert!(core::mem::offset_of!(FIBER, ActivationContextStackPointer) == 0x2E4);
+    assert!(core::mem::offset_of!(FIBER, FlsData) == 0x2E8);
+    assert!(core::mem::offset_of!(FIBER, GuaranteedStackBytes) == 0x2EC);
+};
+#[cfg(target_arch = "x86_64")]
+const _: () = {
+    assert!(core::mem::offset_of!(FIBER, FiberContext) == 0x30);
+    assert!(core::mem::offset_of!(FIBER, ActivationContextStackPointer) == 0x508);
+    assert!(core::mem::offset_of!(FIBER, FlsData) == 0x510);
+    assert!(core::mem::offset_of!(FIBER, GuaranteedStackBytes) == 0x518);
+};
 
 // EXCEPTION_CHAIN_END is `((PEXCEPTION_REGISTRATION_RECORD)-1)` (winnt.h) — not
 // bindgen-evaluable.
@@ -127,6 +161,8 @@ pub unsafe extern "system" fn ConvertThreadToFiberEx(
     (*Fiber).FlsData = (*Teb).FlsData;
     (*Fiber).GuaranteedStackBytes = (*Teb).GuaranteedStackBytes;
     (*Fiber).ActivationContextStackPointer = (*Teb).ActivationContextStackPointer;
+    (*Fiber).Wx86Tib = core::ptr::null_mut();
+    (*Fiber).TebFlags = 0;
 
     /* Save FPU State if requested, otherwise just the basic registers */
     (*Fiber).FiberContext.ContextFlags = if (dwFlags & FIBER_FLAG_FLOAT_SWITCH) != 0 {
@@ -243,6 +279,8 @@ pub unsafe extern "system" fn CreateFiberEx(
     (*Fiber).GuaranteedStackBytes = 0;
     (*Fiber).FlsData = core::ptr::null_mut();
     (*Fiber).ActivationContextStackPointer = ActivationContextStackPointer;
+    (*Fiber).Wx86Tib = core::ptr::null_mut();
+    (*Fiber).TebFlags = 0;
 
     /* Save FPU State if requested, otherwise just the basic registers */
     (*Fiber).FiberContext.ContextFlags = if (dwFlags & FIBER_FLAG_FLOAT_SWITCH) != 0 {
@@ -501,8 +539,9 @@ pub unsafe extern "system" fn FlsSetValue(
 
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 mod switch64 {
+    use super::FIBER;
     use core::mem::offset_of;
-    use ntdll_sys::nt::{CONTEXT, FIBER, TEB};
+    use ntdll_sys::nt::{CONTEXT, TEB};
 
     pub const TEB_FIBER: usize = offset_of!(TEB, NtTib.__bindgen_anon_1.FiberData);
     pub const TEB_STACK_BASE: usize = offset_of!(TEB, NtTib.StackBase);
@@ -841,9 +880,6 @@ pub unsafe extern "system" fn BaseFiberStartup() {
 // C_ASSERT(FIELD_OFFSET(FIBER, StackLimit) == 0x0C);
 // C_ASSERT(FIELD_OFFSET(FIBER, DeallocationStack) == 0x10);
 // C_ASSERT(FIELD_OFFSET(FIBER, FiberContext) == 0x14);
-// C_ASSERT(FIELD_OFFSET(FIBER, GuaranteedStackBytes) == 0x2E0);
-// C_ASSERT(FIELD_OFFSET(FIBER, FlsData) == 0x2E4);
-// C_ASSERT(FIELD_OFFSET(FIBER, ActivationContextStackPointer) == 0x2E8);
 // C_ASSERT(RTL_FLS_MAXIMUM_AVAILABLE == FLS_MAXIMUM_AVAILABLE);
 // #endif // _M_IX86
 //
