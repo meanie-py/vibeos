@@ -1011,7 +1011,7 @@ pub unsafe extern "system" fn AhciHwFindAdapter(
                     (*ConfigInfo).SystemIoBusNumber,
                     (*accessRange.offset(index as isize)).RangeStart,
                     (*accessRange.offset(index as isize)).RangeLength,
-                    !((*accessRange.offset(index as isize)).RangeInMemory) as UCHAR,
+                    ((*accessRange.offset(index as isize)).RangeInMemory == 0) as UCHAR,
                 ) as PAHCI_MEMORY_REGISTERS;
                 break;
             }

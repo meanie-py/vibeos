@@ -1055,6 +1055,7 @@ pub unsafe extern "system" fn CreateProcessInternalW(
              * an upstream ReactOS quirk preserved faithfully. */
             if (SkipSaferAndAppCompat == 0)
                 && ((!(dwCreationFlags & CREATE_PRESERVE_CODE_AUTHZ_LEVEL)) != 0)
+            // nolint: bitwise-not-bool (the C has ~ here)
             {
                 /* Assume yes */
                 SaferNeeded = TRUE as BOOLEAN;
