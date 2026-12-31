@@ -27,7 +27,8 @@ use crate::glue::*;
 use crate::types::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ddk::{
-    KeInitializeDpc, KeInitializeSpinLock, KeInitializeTimer, KeSetTimer, LARGE_INTEGER, PDEVICE_OBJECT, PRKDPC,
+    KeInitializeDpc, KeInitializeSpinLock, KeInitializeTimer, KeSetTimer, LARGE_INTEGER,
+    PDEVICE_OBJECT, PRKDPC,
 };
 use ntkrnl_sys::driver_ddk::*;
 use ntkrnl_sys::ke::*;
@@ -64,7 +65,11 @@ pub unsafe fn init(fdo: PDEVICE_OBJECT, ext: PUSBPORT_DEVICE_EXTENSION) {
 
     if let Some(ms) = crate::msi::tripwire_value(crate::msi::utf16!("USBPORT_REFUSE")) {
         if TEST_MS.swap(ms, Relaxed) == 0 {
-            DbgPrint(c"[USBPORT] test switch: refusing some %u-byte bulk transfers for %u ms\n".as_ptr(), TEST_BYTES, ms);
+            DbgPrint(
+                c"[USBPORT] test switch: refusing some %u-byte bulk transfers for %u ms\n".as_ptr(),
+                TEST_BYTES,
+                ms,
+            );
         }
     }
 }
@@ -114,7 +119,8 @@ pub unsafe fn refused(
         (*transfer).RefusedSince = now;
         if LINES.fetch_add(1, Relaxed) < MAX_LINES {
             DbgPrint(
-                c"[USBPORT] transfer %p on endpoint %p refused (status %u), trying again\n".as_ptr(),
+                c"[USBPORT] transfer %p on endpoint %p refused (status %u), trying again\n"
+                    .as_ptr(),
                 transfer,
                 endpoint,
                 status as u32,
@@ -130,14 +136,20 @@ pub unsafe fn refused(
     // Mark first, then look at the timer: the DPC clears SubmitRetryDue before it collects the
     // marks, so a due time still standing here means it has yet to see this one.
     AtomicI32::from_ptr(&raw mut (*endpoint).SubmitRetry).store(1, SeqCst);
-    let wait = waited.clamp(FIRST_WAIT_MS, LONGEST_WAIT_MS).min(GIVE_UP_MS - waited);
+    let wait = waited
+        .clamp(FIRST_WAIT_MS, LONGEST_WAIT_MS)
+        .min(GIVE_UP_MS - waited);
     let due = now.wrapping_add(wait) | 1;
     KeAcquireSpinLockAtDpcLevel((&raw mut (*ext).SubmitRetrySpinLock).cast());
     if (*ext).SubmitRetryDue == 0 || (due.wrapping_sub((*ext).SubmitRetryDue) as i32) < 0 {
         (*ext).SubmitRetryDue = due;
         let mut relative: LARGE_INTEGER = core::mem::zeroed();
         relative.QuadPart = -(wait as i64 * 10_000);
-        KeSetTimer(&raw mut (*ext).SubmitRetryTimer, relative, &raw mut (*ext).SubmitRetryDpc);
+        KeSetTimer(
+            &raw mut (*ext).SubmitRetryTimer,
+            relative,
+            &raw mut (*ext).SubmitRetryDpc,
+        );
     }
     KeReleaseSpinLockFromDpcLevel((&raw mut (*ext).SubmitRetrySpinLock).cast());
 }
@@ -158,7 +170,8 @@ unsafe fn give_up(endpoint: PUSBPORT_ENDPOINT, transfer: PUSBPORT_TRANSFER, wait
     let mut entry = (*head).Flink;
     while entry != head {
         let next = (*entry).Flink;
-        let t = (entry as usize - core::mem::offset_of!(USBPORT_TRANSFER, TransferLink)) as PUSBPORT_TRANSFER;
+        let t = (entry as usize - core::mem::offset_of!(USBPORT_TRANSFER, TransferLink))
+            as PUSBPORT_TRANSFER;
         let same = t == transfer
             || (split && (*t).Flags & TRANSFER_FLAG_SPLITED != 0 && (*t).ParentTransfer == parent);
         if same && (*t).Flags & TRANSFER_FLAG_SUBMITED == 0 {
@@ -183,7 +196,8 @@ unsafe extern "system" fn retry_dpc(_dpc: PRKDPC, context: PVOID, _arg1: PVOID, 
     let head = &raw mut (*ext).EndpointList;
     let mut entry = (*head).Flink;
     while entry != head {
-        let endpoint = (entry as usize - core::mem::offset_of!(USBPORT_ENDPOINT, EndpointLink)) as PUSBPORT_ENDPOINT;
+        let endpoint = (entry as usize - core::mem::offset_of!(USBPORT_ENDPOINT, EndpointLink))
+            as PUSBPORT_ENDPOINT;
         entry = (*entry).Flink;
         if AtomicI32::from_ptr(&raw mut (*endpoint).SubmitRetry).swap(0, SeqCst) != 0
             && (*endpoint).WorkerLink.Flink.is_null()
