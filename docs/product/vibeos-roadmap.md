@@ -957,6 +957,7 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
   [`rdp-server-design.md`](../engineering/rdp-server-design.md). Rust `std` and tokio work in the guest
   (payloads `ruststd` and `tokioecho`; tokioecho amd64 `20261228-054258-zvH7Sh`).
   A test server around `ironrdp-server` 0.15 works on Linux with TLS and NLA, and builds for the guest (2026-12-31).
+  TLS uses RustCrypto, for the home network only; conditions in the plan (the user, 2026-12-31).
   **Next:** the payload `rdpsrv`, which only shows a picture; then input with `mstsc`, then the SAS work, then the service. Accepted connections
   need more than 2 KB of buffer before it is used over Wi-Fi or from outside (registry, "Connections that programs in vibeos accept").
   At first users log on at winlogon's own screen over TLS; NLA comes later (the user, 2026-12-31). Until then the service is off by default and for the
