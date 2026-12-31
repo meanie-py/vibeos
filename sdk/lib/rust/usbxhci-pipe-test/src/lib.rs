@@ -52,7 +52,10 @@ impl Pipe for Model {
     }
     fn empty_ring(&mut self) {
         self.log.push("empty");
-        assert_ne!(self.state, EP_STATE_RUNNING, "the controller may be reading the ring");
+        assert_ne!(
+            self.state, EP_STATE_RUNNING,
+            "the controller may be reading the ring"
+        );
         self.enqueue = 0;
     }
     fn drop_and_add(&mut self) -> u32 {
@@ -101,7 +104,13 @@ fn a_halted_endpoint_is_left_to_reset_endpoint() {
 fn an_endpoint_that_does_not_stop_keeps_its_ring() {
     let mut m = model(EP_STATE_RUNNING);
     m.refuse_stop = Some(CC_CONTEXT_STATE);
-    assert!(matches!(restart(&mut m), Outcome::Failed { command: hw::TRB_STOP_ENDPOINT, .. }));
+    assert!(matches!(
+        restart(&mut m),
+        Outcome::Failed {
+            command: hw::TRB_STOP_ENDPOINT,
+            ..
+        }
+    ));
     assert_eq!((m.log.len(), m.enqueue), (1, 7));
 }
 
@@ -111,6 +120,9 @@ fn a_refused_configure_is_reported() {
     m.refuse_configure = Some(CC_BANDWIDTH);
     assert_eq!(
         restart(&mut m),
-        Outcome::Failed { command: hw::TRB_CONFIGURE_ENDPOINT, code: CC_BANDWIDTH }
+        Outcome::Failed {
+            command: hw::TRB_CONFIGURE_ENDPOINT,
+            code: CC_BANDWIDTH
+        }
     );
 }

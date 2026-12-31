@@ -32,7 +32,10 @@ pub enum Outcome {
     Restarted,
     /// It was halted after all: Reset Endpoint is the way, and sets the count to zero itself.
     Halted,
-    Failed { command: u32, code: u32 },
+    Failed {
+        command: u32,
+        code: u32,
+    },
 }
 
 pub fn restart<P: Pipe>(p: &mut P) -> Outcome {
@@ -42,12 +45,20 @@ pub fn restart<P: Pipe>(p: &mut P) -> Outcome {
         match p.state() {
             EP_STATE_STOPPED if code == CC_CONTEXT_STATE => {}
             EP_STATE_HALTED | EP_STATE_ERROR if code == CC_CONTEXT_STATE => return Outcome::Halted,
-            _ => return Outcome::Failed { command: TRB_STOP_ENDPOINT, code },
+            _ => {
+                return Outcome::Failed {
+                    command: TRB_STOP_ENDPOINT,
+                    code,
+                }
+            }
         }
     }
     p.empty_ring();
     match p.drop_and_add() {
         CC_SUCCESS => Outcome::Restarted,
-        code => Outcome::Failed { command: TRB_CONFIGURE_ENDPOINT, code },
+        code => Outcome::Failed {
+            command: TRB_CONFIGURE_ENDPOINT,
+            code,
+        },
     }
 }

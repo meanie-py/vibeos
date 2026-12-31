@@ -14,9 +14,10 @@ use ntkrnl_sys::ke::{KeAcquireSpinLock, KeReleaseSpinLock};
 
 pub const PAGE: usize = 4096;
 
-/// Device slots we enable. Keyboards, mice and a hub or two need far fewer; the
-/// cap bounds the per-slot memory (two pages each) and the lookup tables.
-pub const MAX_SLOTS: usize = 16;
+/// Device slots we enable, one per device, hubs included; an unplugged device keeps its slot
+/// until its place or address is used again. The cap bounds the per-slot memory (two pages
+/// each, in one contiguous common buffer) and the lookup tables.
+pub const MAX_SLOTS: usize = 32;
 /// Scratchpad pages we can provide (HCSPARAMS2). QEMU asks for none; real
 /// controllers ask for a handful. More than this fails the start loudly.
 pub const MAX_SCRATCHPADS: usize = 32;
