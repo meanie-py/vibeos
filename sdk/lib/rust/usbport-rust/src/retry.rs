@@ -6,7 +6,9 @@
 //! * If the endpoint has a transfer in flight ahead of it, that one's completion brings the next
 //!   visit (a full ring or TD pool is this case), so nothing is done here.
 //! * Otherwise one timer per controller marks the endpoint for the worker thread. The wait is as
-//!   long as the transfer has been refused so far, so it doubles, from FIRST_WAIT_MS.
+//!   long as the transfer has been refused so far, so it doubles, from FIRST_WAIT_MS. Visits
+//!   before that don't try again: an attempt may itself cause the next visit (usbxhci sends a
+//!   command, and its completion visits every endpoint), and the two would drive each other.
 //! * A transfer still refused after GIVE_UP_MS completes with USBD_STATUS_INTERNAL_HC_ERROR,
 //!   and so do the unsent parts of the same split transfer: sending those would skip data.
 //!
@@ -87,6 +89,13 @@ pub unsafe fn test_refuses(endpoint: PUSBPORT_ENDPOINT, transfer: PUSBPORT_TRANS
         0 => TEST_SEEN.fetch_add(1, Relaxed) % 4 == 3,
         since => now_ms().wrapping_sub(since) < ms,
     }
+}
+
+/// Was `transfer` refused, with the timer for the next attempt still to come? Under
+/// EndpointSpinLock.
+pub unsafe fn must_wait(endpoint: PUSBPORT_ENDPOINT, transfer: PUSBPORT_TRANSFER) -> bool {
+    (*transfer).RefusedSince != 0
+        && AtomicI32::from_ptr(&raw mut (*endpoint).SubmitRetry).load(SeqCst) != 0
 }
 
 /// The miniport took `transfer`.

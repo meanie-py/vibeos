@@ -1764,6 +1764,10 @@ pub unsafe extern "system" fn USBPORT_DmaEndpointActive(
         if ((*Transfer).Flags & TRANSFER_FLAG_SUBMITED) == 0
             && ((*Endpoint).Flags & ENDPOINT_FLAG_NUKE) == 0
         {
+            if crate::retry::must_wait(Endpoint, Transfer) {
+                return USBPORT_ENDPOINT_ACTIVE;
+            }
+
             KeAcquireSpinLock(
                 (core::ptr::addr_of_mut!((*FdoExtension).MiniportSpinLock) as *mut usize),
                 core::ptr::addr_of_mut!(OldIrql),
