@@ -117,13 +117,22 @@ unsafe fn SatisfySuperAccept(FCB: PAFD_FCB, Irp: PIRP, Qelt: PAFD_TDI_OBJECT_QEL
     let mut Status: NTSTATUS = SatisfyAccept(core::ptr::null_mut(), Irp, NewFileObject, Qelt, 1);
     let mut BufferPtr: *mut u8;
 
-    ObDereferenceObject(NewFileObject as PVOID);
-    (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[2] = core::ptr::null_mut();
+    (*Irp)
+        .Tail
+        .Overlay
+        .__bindgen_anon_1
+        .__bindgen_anon_1
+        .DriverContext[2] = core::ptr::null_mut();
 
-    BufferPtr = MmGetSystemAddressForMdl(AcceptMdl) as *mut u8;
+    let ReceiveBuffer = MmGetSystemAddressForMdl(AcceptMdl) as *mut u8;
+    BufferPtr = ReceiveBuffer;
 
     'end: {
+        if !NT_SUCCESS(Status) {
+            break 'end;
+        }
         if BufferPtr.is_null() {
+            Status = STATUS_INSUFFICIENT_RESOURCES;
             break 'end;
         }
 
@@ -172,7 +181,7 @@ unsafe fn SatisfySuperAccept(FCB: PAFD_FCB, Irp: PIRP, Qelt: PAFD_TDI_OBJECT_QEL
 
         // Write the local address
         let LocalAddressLength: LONG = core::cmp::min(
-            (*AcceptInfo).LocalAddressLength as LONG,
+            (*AcceptInfo).LocalAddressLength as LONG - core::mem::size_of::<USHORT>() as LONG,
             (*Buffer).Address.Address[0].AddressLength as LONG,
         );
         BufferPtr = BufferPtr.add((*AcceptInfo).ReceiveDataLength as usize);
@@ -189,7 +198,7 @@ unsafe fn SatisfySuperAccept(FCB: PAFD_FCB, Irp: PIRP, Qelt: PAFD_TDI_OBJECT_QEL
 
         // Write the remote address
         let RemoteAddressLength: LONG = core::cmp::min(
-            (*AcceptInfo).RemoteAddressLength as LONG,
+            (*AcceptInfo).RemoteAddressLength as LONG - core::mem::size_of::<USHORT>() as LONG,
             (*RemoteAddress).Address[0].AddressLength as LONG,
         );
         BufferPtr = BufferPtr.add((*AcceptInfo).LocalAddressLength as usize);
@@ -204,22 +213,14 @@ unsafe fn SatisfySuperAccept(FCB: PAFD_FCB, Irp: PIRP, Qelt: PAFD_TDI_OBJECT_QEL
         );
 
         if (*AcceptInfo).ReceiveDataLength != 0 {
-            // Save this IRP so that it can be completed once the data is received
-            (*FCB2).AcceptIrp = Irp;
-
-            Status = TdiReceive(
-                core::ptr::addr_of_mut!((*FCB2).ReceiveIrp.InFlightRequest),
-                (*FCB2).Connection.Object,
-                TDI_RECEIVE_NORMAL as u16,
-                BufferPtr as PCHAR,
+            // The IRP completes once data is there. The data stands at the start of the buffer.
+            Status = crate::read::AcceptExReceive(
+                FCB2,
+                Irp,
+                ReceiveBuffer,
                 (*AcceptInfo).ReceiveDataLength,
-                Some(AcceptExReceiveComplete),
-                FCB2 as PVOID,
             );
-
-            if Status == STATUS_PENDING {
-                Status = STATUS_SUCCESS;
-            }
+            ObDereferenceObject(NewFileObject as PVOID);
             return Status;
         } else {
             // Begin receive buffer
@@ -255,6 +256,8 @@ unsafe fn SatisfySuperAccept(FCB: PAFD_FCB, Irp: PIRP, Qelt: PAFD_TDI_OBJECT_QEL
     }
     IoSetCancelRoutine(Irp, None);
     IoCompleteRequest(Irp, IO_NETWORK_INCREMENT);
+    // The last use of FCB2 is above.
+    ObDereferenceObject(NewFileObject as PVOID);
 
     STATUS_SUCCESS
 }
@@ -680,6 +683,19 @@ pub unsafe extern "C" fn AfdSuperAccept(
 
     (*Fcb).EventSelectDisabled &= !AFD_EVENT_ACCEPT;
 
+    // The data and both addresses, each with its length in the last two bytes, fit the buffer.
+    let AddressRoom = core::mem::size_of::<USHORT>() as ULONG;
+    let Needed = (*AcceptRequest)
+        .ReceiveDataLength
+        .checked_add((*AcceptRequest).LocalAddressLength)
+        .and_then(|n| n.checked_add((*AcceptRequest).RemoteAddressLength));
+    if (*AcceptRequest).LocalAddressLength < AddressRoom
+        || (*AcceptRequest).RemoteAddressLength < AddressRoom
+        || Needed.is_none_or(|n| n > (*IrpSp).Parameters.DeviceIoControl.OutputBufferLength)
+    {
+        return UnlockAndMaybeComplete(Fcb, STATUS_INVALID_PARAMETER, Irp, 0);
+    }
+
     // Allow the IRP to access UserBuffer later
     let AcceptMdl = ntkrnl_sys::ddk::IoAllocateMdl(
         (*Irp).UserBuffer,
@@ -701,6 +717,7 @@ pub unsafe extern "C" fn AfdSuperAccept(
         ntkrnl_sys::ddk::_LOCK_OPERATION_IoWriteAccess,
     );
     if !NT_SUCCESS(Status) {
+        ntkrnl_sys::ddk::IoFreeMdl(AcceptMdl);
         return UnlockAndMaybeComplete(Fcb, Status, Irp, 0);
     }
 
@@ -714,6 +731,7 @@ pub unsafe extern "C" fn AfdSuperAccept(
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(Status) {
+        ntkrnl_sys::ddk::MmUnlockPages(AcceptMdl);
         ntkrnl_sys::ddk::IoFreeMdl(AcceptMdl);
         (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[3] = core::ptr::null_mut();
         return UnlockAndMaybeComplete(Fcb, Status, Irp, 0);
@@ -728,6 +746,7 @@ pub unsafe extern "C" fn AfdSuperAccept(
 
     // Verify that the acceptor socket has not been already bound/connected or used by AcceptEx
     if (*Fcb2).SharedData.State != SOCKET_STATE_CREATED {
+        ntkrnl_sys::ddk::MmUnlockPages(AcceptMdl);
         ntkrnl_sys::ddk::IoFreeMdl(AcceptMdl);
         (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[3] = core::ptr::null_mut();
         SocketStateUnlock(Fcb2);
