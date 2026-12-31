@@ -205,6 +205,10 @@ SysWOW64 from it. See
 ./vibeos-cli gate                     # build and smoke all three arches
 ```
 
+**Holidays.** From 20 to 31 December the boot logo wears a red hat. To see it in July, set `BootHoliday`
+(REG_DWORD) under `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager` to 100, Christmas's number; 0 turns
+holiday logos off, and 1 goes by the date.
+
 ## Further reading
 
 - [`docs/engineering/rust-port-status.md`](docs/engineering/rust-port-status.md): Rust-vs-C coverage per module (generated)

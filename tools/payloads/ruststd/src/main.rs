@@ -40,7 +40,9 @@ fn unwinding() -> R {
     let m = Mutex::new(0); let _ = panic::catch_unwind(panic::AssertUnwindSafe(|| { let _g = m.lock().unwrap(); panic!("holding a lock") })); need!(m.is_poisoned()); Ok(())
 }
 fn time() -> R {
-    let t = Instant::now(); thread::sleep(Duration::from_millis(50)); let d = t.elapsed(); need!(d >= Duration::from_millis(45) && d < Duration::from_secs(5));
+    // Two clocks: if they disagree, a clock is wrong and not the sleep. The system time moves in ticks.
+    let (t, s) = (Instant::now(), SystemTime::now()); thread::sleep(Duration::from_millis(50)); let (d, w) = (t.elapsed(), s.elapsed());
+    if d < Duration::from_millis(45) || d >= Duration::from_secs(5) { return Err(format!("a sleep of 50 ms took {d:?} by Instant, {w:?} by SystemTime").into()); }
     need!(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() > 1_600_000_000); Ok(())
 }
 fn files() -> R {

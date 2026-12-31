@@ -138,6 +138,26 @@ def test_cleanup_protects_preparing_vm_without_a_qemu_process(preparation_tree, 
     assert not (trace / "unexpected-port-selection").exists()
 
 
+def test_a_test_vm_waits_for_neither_the_boot_hold_nor_windows(
+    preparation_tree, tmp_path, monkeypatch
+):
+    """check-tooling runs before a gate, while BOOT-HOLD keeps real VMs of lanes back."""
+    repo, trace = preparation_tree
+    hold = tmp_path / "home/vibeos-rust-staging/handoff/BOOT-HOLD"
+    hold.parent.mkdir(parents=True)
+    hold.write_text("batch")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    for limit in ("VIBEOS_QEMU_QUEUE_TIMEOUT", "VIBEOS_HOST_LOCK_TIMEOUT"):
+        monkeypatch.setenv(limit, "5")
+    with DedicatedSession(root=repo) as session:
+        vm_request = request(repo, tmp_path / "held", backend="windows-host")
+        identifier = session.call("vm_create", vm_request)["id"]
+        session.call("vm_admit", {"id": identifier})
+        assert session.call("vm_handles", {"id": identifier})["admission"]["memory"] is None
+    # The fixture's PowerShell notes any call.
+    assert not (trace / "unexpected-port-selection").exists()
+
+
 @pytest.mark.parametrize(
     "arch,enabled,attached",
     [

@@ -26,7 +26,10 @@ fn env_num(env: &BTreeMap<String, String>, key: &str, default: usize) -> Result<
         })
         .unwrap_or(Ok(default))
 }
-fn on(env: &BTreeMap<String, String>, key: &str) -> bool {
+pub(crate) fn host_dir(env: &BTreeMap<String, String>) -> PathBuf {
+    PathBuf::from(env.get("VIBEOS_HOSTLOCK_DIR").map_or("/tmp/vibeos-qemu-locks/host", String::as_str))
+}
+pub(crate) fn on(env: &BTreeMap<String, String>, key: &str) -> bool {
     !matches!(
         env.get(key).map(|s| s.to_ascii_lowercase()).as_deref(),
         Some("0" | "false" | "no" | "")
@@ -69,6 +72,12 @@ pub struct HeldLock {
     pub path: PathBuf,
 }
 impl HeldLock {
+    pub(crate) fn of(file: File, path: PathBuf) -> Self {
+        Self { _file: file, path }
+    }
+    pub(crate) fn write(&mut self, meta: &Value) -> Result<()> {
+        write_meta(&mut self._file, meta)
+    }
     pub fn acquire(path: &Path, timeout: Duration, meta: &Value) -> Result<Self> {
         let deadline = Instant::now() + timeout;
         loop {
@@ -154,10 +163,12 @@ pub struct Admission {
     _arch: Option<HeldLock>,
     _cpu: Option<HeldLock>,
     _policy_guard: Option<File>,
+    /// What it takes of Windows' memory (`vm_memory`).
+    pub(crate) memory: Option<HeldLock>,
 }
 impl Admission {
     pub fn receipt(&self) -> Value {
-        json!({"global_slot":self.global_slot,"arch_slot":self._arch.as_ref().map(|l|&l.path),"cpu_lease":self._cpu.as_ref().map(|l|&l.path),"policy_pinned":self._policy_guard.is_some()})
+        json!({"global_slot":self.global_slot,"arch_slot":self._arch.as_ref().map(|l|&l.path),"cpu_lease":self._cpu.as_ref().map(|l|&l.path),"policy_pinned":self._policy_guard.is_some(),"memory":self.memory.as_ref().map(|l|&l.path)})
     }
     pub fn inherited_fds(&self) -> Vec<i32> {
         let mut result = vec![self._global._file.as_raw_fd()];
@@ -169,6 +180,9 @@ impl Admission {
         }
         if let Some(v) = &self._policy_guard {
             result.push(v.as_raw_fd());
+        }
+        if let Some(v) = &self.memory {
+            result.push(v._file.as_raw_fd());
         }
         result
     }
@@ -265,11 +279,7 @@ impl Admission {
             }
             found
         };
-        let host = PathBuf::from(
-            env.get("VIBEOS_HOSTLOCK_DIR")
-                .map(String::as_str)
-                .unwrap_or("/tmp/vibeos-qemu-locks/host"),
-        );
+        let host = host_dir(env);
         let tcg = if backend == "windows-host" {
             accel != "whpx"
         } else {
@@ -387,6 +397,7 @@ impl Admission {
             _arch: arch_lock,
             _cpu: cpu,
             _policy_guard: policy_guard,
+            memory: None,
         })
     }
 }
@@ -406,11 +417,7 @@ pub fn port_handshake_owned(
     timeout: Duration,
     owner_pid: u64,
 ) -> Result<HeldLock> {
-    let root = PathBuf::from(
-        env.get("VIBEOS_HOSTLOCK_DIR")
-            .map(String::as_str)
-            .unwrap_or("/tmp/vibeos-qemu-locks/host"),
-    );
+    let root = host_dir(env);
     let path = root.join("qemu-port-handshake.lock");
     Instant::now().checked_add(timeout).ok_or_else(|| {
         Error::new("QEMU port handshake timeout is not representable").with_kind("ValueError")
