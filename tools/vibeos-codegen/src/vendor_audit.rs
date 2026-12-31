@@ -45,6 +45,11 @@ const MSPL_TALK: &[&str] = &[
     "vendor.yaml",
     "tools/test_vendored.py",
     "tools/vibeos-codegen/src/vendor_audit.rs",
+    // The licence's text on the media, which these name as a file.
+    "boot/bootdata/CMakeLists.txt",
+    "boot/media/amd64.json",
+    "boot/media/arm64.json",
+    "boot/media/i386.json",
 ];
 const TRANSLATE: &[&str] = &["planned", "keep", "undecided", "retired"];
 
