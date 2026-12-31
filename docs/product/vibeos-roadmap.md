@@ -1248,6 +1248,11 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
 - On purpose, stays: amd64 `PTE_WRITECOPY` carries NX, as on Windows; the C's has no NX.
 
 ### Owed work (moved from closed docs)
+- [ ] **SetDIBitsToDevice: bands of a bottom-up image** *(filed 2026-12-31)*. Of 300 combinations of source row, height,
+  first row and row count, 160 draw other rows than Windows 11 and 122 return another count; the 300 with a top-down
+  image are all the same. Work out Windows' rule from the measurement, as `TopDownBand` in gdi32-rust's bitmap.rs has it
+  for top-down images. **Measurement and program:** `~/vibeos-rust-staging/upstream-sync/vis5/` (`win.txt`, `vis5.c`).
+  **Size:** a day.
 - [ ] **SetWindowPos: an owner and its popups move as one group** *(filed 2026-12-31)*. `SWP_NOOWNERZORDER` leaves the
   popups in place now; without it, Windows moves owner and popups together, and DeferWindowPos applies its batch as a
   whole (user32_apitest DeferWindowPos, 14 checks). **First:** measure on Windows 11 the order of the windows and the

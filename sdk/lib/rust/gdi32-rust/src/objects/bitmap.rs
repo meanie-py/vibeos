@@ -1085,7 +1085,13 @@ pub unsafe extern "system" fn SetDIBitsToDevice(
             return set_dib_to_dev_exit(Bits, pvSafeBits, lpbmi, pConvertedInfo, lines);
         }
         let Some(band) = TopDownBand::new(StartScan, ScanLines, YSrc, Height) else {
-            return set_dib_to_dev_exit(Bits, pvSafeBits, lpbmi, pConvertedInfo, ScanLines as INT);
+            // Nothing to draw. Far down in the image, Windows answers with this difference.
+            let lines = if StartScan > MAX_SCAN_LINES {
+                ((*lpbmi).bmiHeader.biHeight as u32).wrapping_sub(StartScan)
+            } else {
+                ScanLines
+            };
+            return set_dib_to_dev_exit(Bits, pvSafeBits, lpbmi, pConvertedInfo, lines as INT);
         };
         Some(band)
     } else {
