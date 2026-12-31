@@ -125,7 +125,11 @@ pub unsafe extern "C" fn CMruPidlList_CreateInstance(dwUnused1: DWORD_PTR, ppv: 
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn CMruClassFactory_CreateInstance(pidl: bool, riid: &IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+pub unsafe extern "C" fn CMruClassFactory_CreateInstance(
+    pidl: bool,
+    riid: &IID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
     let mut pFactory: *mut CMruClassFactory = CMruClassFactory__new_0();
     if pFactory.is_null() {
         return E_OUTOFMEMORY;

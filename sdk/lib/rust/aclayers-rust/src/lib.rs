@@ -22,9 +22,9 @@ pub mod aclayers {
     pub mod dispmode;
     pub mod forcedxsetupsuccess;
     pub mod globalmemorystatus;
+    pub mod main;
     pub mod versionlie;
     pub mod vmhorizon;
-    pub mod main;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.
