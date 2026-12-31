@@ -748,7 +748,7 @@ pub unsafe extern "system" fn XHCI_OpenEndpoint(
             st.hub_ttt = 0;
             st.speed = speed;
             // SuperSpeed EP0 is always 512 bytes (USB 3.2 9.6.1).
-            st.ep0_mps = if speed == SPEED_SUPER {
+            st.ep0_mps = if is_super_speed(speed) {
                 512
             } else if p.MaxPacketSize != 0 {
                 p.MaxPacketSize
