@@ -146,8 +146,11 @@ endfunction()
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/bootcd.cmake.lst "")
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/bootcd.cmake.lst "${CMAKE_CURRENT_BINARY_DIR}/empty\n")
 
-# Same debug-strip pass as livecd below (reactos.cab contents are NOT stripped
-# — cabman compresses from the .dff list; only direct NO_CAB grafts are).
+# What a CD holds: 80 minutes, 360000 sectors of 2048 bytes.
+set(_cd_bytes 737280000)
+
+# Same debug-strip pass as livecd below; reactos.cab's files get it before they are packed
+# (sdk/cmake/CMakeMacros.cmake).
 add_custom_target(bootcd
     COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra strip-cd-media
         --lst ${CMAKE_CURRENT_BINARY_DIR}/bootcd.$<CONFIG>.lst
@@ -160,6 +163,7 @@ add_custom_target(bootcd
         -sort ${CMAKE_CURRENT_BINARY_DIR}/bootfiles.sort
         -no-cache-inodes -graft-points -path-list ${CMAKE_CURRENT_BINARY_DIR}/bootcd.stripped.lst
     ${ISO_HYBRID_bootcd}
+    COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra media-limit ${REACTOS_BINARY_DIR}/bootcd.iso ${_cd_bytes}
     DEPENDS native-mkisofs ${ISO_HYBRID_DEPENDS}
     VERBATIM)
 
@@ -180,6 +184,7 @@ add_custom_target(bootcdregtest
         -sort ${CMAKE_CURRENT_BINARY_DIR}/bootfiles.sort
         -no-cache-inodes -graft-points -path-list ${CMAKE_CURRENT_BINARY_DIR}/bootcdregtest.stripped.lst
     ${ISO_HYBRID_bootcdregtest}
+    COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra media-limit ${REACTOS_BINARY_DIR}/bootcdregtest.iso ${_cd_bytes}
     DEPENDS native-mkisofs ${ISO_HYBRID_DEPENDS}
     VERBATIM)
 

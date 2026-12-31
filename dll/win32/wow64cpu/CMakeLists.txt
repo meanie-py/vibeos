@@ -159,7 +159,7 @@ foreach(_f ${_wow64_extras})
     endif()
 endforeach()
 # No staging, no snapshot: `build`'s closure check skips a build that stages nothing.
-file(REMOVE ${CMAKE_BINARY_DIR}/wow64-closure.snapshot)
+file(REMOVE ${CMAKE_BINARY_DIR}/wow64-closure.snapshot ${CMAKE_BINARY_DIR}/wow64-closure-shipped.snapshot)
 if(_wow64_guest_ok)
     # The closure runs at CONFIGURE time, so ninja has no idea it exists: editing
     # wow64-closure.py or the INF it derives dynamic edges from would leave the
@@ -185,16 +185,6 @@ if(_wow64_guest_ok)
                 # system32 program has no i386 build at all. Cost, measured 2026-12-12:
                 # 127 programs + 18 DLLs, the staged set 194 -> 303 MB unstripped.
                 --system32-twins
-                # Every guest we STAGE is also a closure root. It was not always so:
-                # the roots were the stock applets, and a ladder guest's imports were
-                # covered only because some applet happened to import the same DLLs.
-                # marshal32 linking ws2_32 was covered by that coincidence; the next
-                # guest to link something new would have half-bound instead, which is
-                # the crash-at-first-call this closure exists to prevent. Adding them
-                # is currently a no-op (measured: same 64 modules), which is the point
-                # — it costs nothing and stops depending on luck.
-                ${_wow64_ladder}
-                ${_wow64_extras_present}
                 # hid.dll: in user32_winetest's closure and in no other root's. A root of its
                 # own (a closure root only, so the closure stages it once, not an extra that
                 # add_cd_file would stage a second time) puts it in syswow64 whether or not this
@@ -207,32 +197,50 @@ if(_wow64_guest_ok)
                 ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/crtdll/crtdll.dll
                 ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/msvcrt20/msvcrt20.dll
                 ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/msvcrt40/msvcrt40.dll)
-    execute_process(
-        COMMAND python3 ${_wow64_closure_args}
-        OUTPUT_VARIABLE _wow64_closure
-        ERROR_VARIABLE _wow64_closure_err
-        RESULT_VARIABLE _wow64_closure_rc)
-    if(NOT _wow64_closure_rc EQUAL 0)
-        message(FATAL_ERROR "WOW64 E4: SysWOW64 import closure INCOMPLETE — refusing to stage a partial set (a half-bound module crashes at first call). Build the missing i386 module first.\n${_wow64_closure_err}")
-    endif()
-    string(STRIP "${_wow64_closure}" _wow64_closure)
-    # The closure is a CONFIGURE-time snapshot of build-i386, and an i386 rebuild does
-    # not re-run configure: a DLL that gains an import or a LoadLibrary literal (257:
-    # kbdjpn.dll naming five kbd DLLs) left this livecd staging the old set. Depending on
-    # all ~180 staged modules would re-configure (~100 s) after nearly every i386 build;
-    # instead record the argv and result here, `vibeos-cli build --arch amd64` re-runs it
-    # (~2 s) before ninja and rewrites this file only when the result differs, and the
-    # rewrite is what re-configures. Paths are @SRC@-relative so the check is
-    # independent of the canonical mount. A raw `ninja` skips that check: re-run cmake.
-    set(_wow64_snapshot ${CMAKE_BINARY_DIR}/wow64-closure.snapshot)
-    string(REPLACE ";" "\t" _wow64_snap_argv "${_wow64_closure_args}")
-    string(REPLACE "${REACTOS_SOURCE_DIR}/" "@SRC@/" _wow64_snap_argv "${_wow64_snap_argv}")
-    string(REPLACE "${REACTOS_SOURCE_DIR}/" "@SRC@/" _wow64_snap_body "${_wow64_closure}")
-    file(WRITE ${_wow64_snapshot} "argv\t${_wow64_snap_argv}\n${_wow64_snap_body}\n")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_wow64_snapshot})
+    # Every guest we STAGE is also a closure root. It was not always so:
+    # the roots were the stock applets, and a ladder guest's imports were
+    # covered only because some applet happened to import the same DLLs.
+    # marshal32 linking ws2_32 was covered by that coincidence; the next
+    # guest to link something new would have half-bound instead, which is
+    # the crash-at-first-call this closure exists to prevent. Adding them
+    # is currently a no-op (measured: same 64 modules), which is the point
+    # — it costs nothing and stops depending on luck.
+    set(_wow64_guest_roots ${_wow64_ladder} ${_wow64_extras_present})
+
+    # Runs the closure over the arguments after _result, and records it in <_snapshot_name>.snapshot.
+    function(wow64_closure _snapshot_name _result)
+        execute_process(
+            COMMAND python3 ${ARGN}
+            OUTPUT_VARIABLE _out
+            ERROR_VARIABLE _err
+            RESULT_VARIABLE _rc)
+        if(NOT _rc EQUAL 0)
+            message(FATAL_ERROR "WOW64 E4: SysWOW64 import closure INCOMPLETE — refusing to stage a partial set (a half-bound module crashes at first call). Build the missing i386 module first.\n${_err}")
+        endif()
+        string(STRIP "${_out}" _out)
+        # The closure is a CONFIGURE-time snapshot of build-i386, and an i386 rebuild does
+        # not re-run configure: a DLL that gains an import or a LoadLibrary literal (257:
+        # kbdjpn.dll naming five kbd DLLs) left this livecd staging the old set. Depending on
+        # all ~180 staged modules would re-configure (~100 s) after nearly every i386 build;
+        # instead record the argv and result here, `vibeos-cli build --arch amd64` re-runs it
+        # (~2 s) before ninja and rewrites this file only when the result differs, and the
+        # rewrite is what re-configures. Paths are @SRC@-relative so the check is
+        # independent of the canonical mount. A raw `ninja` skips that check: re-run cmake.
+        set(_snapshot ${CMAKE_BINARY_DIR}/${_snapshot_name}.snapshot)
+        string(REPLACE ";" "\t" _argv "${ARGN}")
+        string(REPLACE "${REACTOS_SOURCE_DIR}/" "@SRC@/" _argv "${_argv}")
+        string(REPLACE "${REACTOS_SOURCE_DIR}/" "@SRC@/" _body "${_out}")
+        file(WRITE ${_snapshot} "argv\t${_argv}\n${_body}\n")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_snapshot})
+        set(${_result} "${_out}" PARENT_SCOPE)
+    endfunction()
+    # Two sets: what ships, on every CD, and what the live CD's test programs need as well.
+    wow64_closure(wow64-closure-shipped _wow64_shipped ${_wow64_closure_args})
+    wow64_closure(wow64-closure _wow64_closure ${_wow64_closure_args} ${_wow64_guest_roots})
+    string(REPLACE "\n" ";" _wow64_shipped "${_wow64_shipped}")
     string(REPLACE "\n" ";" _wow64_lines "${_wow64_closure}")
     list(LENGTH _wow64_lines _wow64_n)
-    message(STATUS "WOW64 E4: staging ${_wow64_n} i386 SysWOW64 modules + hello32/gui32 onto livecd")
+    message(STATUS "WOW64 E4: staging ${_wow64_n} i386 SysWOW64 modules + hello32/gui32 onto livecd, the shipped ones into reactos.cab")
     set(_wow64_has_comctl32 FALSE)
     set(_wow64_has_gdiplus FALSE)
     set(_wow64_staged_names "")
@@ -241,7 +249,19 @@ if(_wow64_guest_ok)
         list(GET _kv 0 _name)
         list(GET _kv 1 _path)
         list(APPEND _wow64_staged_names ${_name})
-        add_cd_file(FILE ${_path} DESTINATION reactos/syswow64 NAME_ON_CD ${_name} FOR livecd)
+        # wbem/ has its own directory; the cabinet's file list knows directories by number.
+        get_filename_component(_dir "reactos/syswow64/${_name}" DIRECTORY)
+        get_filename_component(_leaf "${_name}" NAME)
+        get_filename_component(_built "${_path}" NAME)
+        if(_line IN_LIST _wow64_shipped)
+            # The cabinet stores a file under the name it has in the build.
+            if(NOT _built STREQUAL _leaf)
+                message(FATAL_ERROR "WOW64 E4: ${_path} would be ${_built} in reactos.cab, not ${_leaf}")
+            endif()
+            add_cd_file(FILE ${_path} DESTINATION ${_dir} NAME_ON_CD ${_leaf} FOR all)
+        else()
+            add_cd_file(FILE ${_path} DESTINATION ${_dir} NAME_ON_CD ${_leaf} FOR livecd)
+        endif()
         if(_name STREQUAL "comctl32.dll")
             set(_wow64_has_comctl32 ${_path})
         elseif(_name STREQUAL "gdiplus.dll")
@@ -256,9 +276,9 @@ if(_wow64_guest_ok)
         foreach(_v 5.82.2600.2982 6.0.2600.2982)
             set(_asm x86_microsoft.windows.common-controls_6595b64144ccf1df_${_v}_none_deadbeef)
             add_cd_file(FILE ${_wow64_has_comctl32} DESTINATION reactos/winsxs/${_asm}
-                        NAME_ON_CD comctl32.dll FOR livecd)
+                        NAME_ON_CD comctl32.dll FOR all)
             add_cd_file(FILE ${REACTOS_SOURCE_DIR}/dll/win32/comctl32/${_asm}.manifest
-                        DESTINATION reactos/winsxs/manifests FOR livecd)
+                        DESTINATION reactos/winsxs/manifests FOR all)
         endforeach()
     endif()
     # And GDI+, which many 32-bit programs name in their manifest: without these the lookup
@@ -267,9 +287,9 @@ if(_wow64_guest_ok)
         foreach(_v 1.0.14393.0 1.1.7601.23038)
             set(_asm x86_microsoft.windows.gdiplus_6595b64144ccf1df_${_v}_none_deadbeef)
             add_cd_file(FILE ${_wow64_has_gdiplus} DESTINATION reactos/winsxs/${_asm}
-                        NAME_ON_CD gdiplus.dll FOR livecd)
+                        NAME_ON_CD gdiplus.dll FOR all)
             add_cd_file(FILE ${REACTOS_SOURCE_DIR}/dll/win32/gdiplus/${_asm}.manifest
-                        DESTINATION reactos/winsxs/manifests FOR livecd)
+                        DESTINATION reactos/winsxs/manifests FOR all)
         endforeach()
     endif()
     # The nine graded guests: the existence gate above already proved every one
