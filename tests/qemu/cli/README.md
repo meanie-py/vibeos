@@ -546,11 +546,13 @@ for the build matrix (`source-deferred`) so generated inputs belong to this
 worktree. New scanners default to deferred. Children report executed inventories,
 and the parent rejects missing/incorrect coverage. Standalone `--scope source`
 still runs the whole source suite. Cargo-link, committed-drift, binary and
-cohab guards remain per architecture. A push stamp requires the shared source
+cohab guards remain per architecture. After the last build, `--scope store-owners` reads every
+artifact-store reference once for all architectures and fails if the lint has one on file under
+a wrong owner. A push stamp requires it, the shared source
 result and every requested architecture's guards, as well as the other gate stages.
 The underlying `check --scope source-early --strict`,
-`check --scope source-deferred --strict`, `check --scope source --strict`, and
-`check --scope arch --strict --arch X` commands are explicitly partial diagnostics,
+`check --scope source-deferred --strict`, `check --scope source --strict`,
+`check --scope store-owners --strict` and `check --scope arch --strict --arch X` commands are explicitly partial diagnostics,
 not standalone full checks. They cannot combine with `--only` or baseline updates;
 ordinary `check --strict --arch X` still runs both partitions.
 
@@ -678,6 +680,14 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   own smokes, payloads, sweeps — fills only the rest, so the job that unblocks the
   fleet never waits behind it. `VIBEOS_LAND_BOOT_RESERVE` resizes it (0 disables);
   `host-status` shows it.
+- **A VM also waits for memory on Windows.** Its QEMU takes the guest's memory and about
+  1.6 GiB more from Windows, not from WSL, so with its place taken it starts only if 4 GiB
+  stay free to commit there (`tools/vibeos-test/src/vm_memory.rs`). A landing's VMs go first,
+  one that is just starting counts in full, and with no VM of ours running one always starts,
+  with a warning. The wait counts as waiting for a place, not as test time; it prints
+  `[memory] waiting for memory: …`, and `host-status` lists who holds and who waits. If
+  Windows doesn't answer, the VM starts without the check and says so. While the integrator's
+  `~/vibeos-rust-staging/handoff/BOOT-HOLD` exists, only a landing's VMs start; the others wait.
 - **`cohab:<arch>` — fresh object coverage.** `tools/verify_cohab_
   coverage.py` asks each flipped C object what it *exports* (`llvm-nm`, after every
   `-D`, `#ifdef` and ABI decoration) and checks that something linking ahead of the
@@ -873,6 +883,15 @@ when the screen stays blank or a page never appears. The pictures are in `<run>/
 pages/`, named by page. A plain `amd64-uefi` install also answers setup's questions by keyboard,
 page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
 always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmware in that resolution.
+
+**32-bit programs.** On amd64 every image in the installed `SysWOW64` must be x86, and the test
+starts the 32-bit Command Prompt from the desktop and checks its program-folder variables there.
+
+**Symbols of an installed system.** The CD's files carry no debug data; the symbols are in the
+build tree that made the CD. Stripping moves nothing, so `module+offset` from a crash report is
+resolved as for the live CD: `vibeos-cli sym --arch amd64 --module M.dll <offset>`, and `--arch
+i386` for a program of `SysWOW64`, in a tree at the CD's commit. A 32-bit crash prints only `eip`:
+subtract the module's base (for ntdll the `ntdll32 mapped at` line).
 
 **The disk's folders.** After the last stage the test reads the finished disk's FAT16 or FAT32
 volume and fails on a folder without a first cluster, one that does not begin with `.` and `..`

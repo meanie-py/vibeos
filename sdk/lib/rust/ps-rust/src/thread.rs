@@ -180,8 +180,9 @@ unsafe extern "system" fn PspUserThreadStartup(StartRoutine: PKSTART_ROUTINE, St
                 (*Teb).DeallocationStack as ULONG_PTR,
             );
         }
-        (*Teb).CurrentLocale = MmGetSessionLocaleId();
-        (*Teb).IdealProcessor = (*Thread).Tcb.IdealProcessor;
+        // The TEB is user memory.
+        let _ = ntkrnl_sys::probe::write_back(core::ptr::addr_of_mut!((*Teb).CurrentLocale), MmGetSessionLocaleId());
+        let _ = ntkrnl_sys::probe::write_back(core::ptr::addr_of_mut!((*Teb).IdealProcessor), (*Thread).Tcb.IdealProcessor);
     }
 
     if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.DeadThread() == 0

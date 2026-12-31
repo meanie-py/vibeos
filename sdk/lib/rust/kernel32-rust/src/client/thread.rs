@@ -1190,10 +1190,11 @@ pub unsafe extern "system" fn TlsAlloc() -> DWORD {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn TlsFree(mut Index: DWORD) -> BOOL {
+pub unsafe extern "system" fn TlsFree(Index: DWORD) -> BOOL {
     let mut BitSet: BOOL;
     let Peb: PPEB;
-    let mut TlsIndex: ULONG;
+    /* The slot's bit in its bitmap */
+    let TlsIndex: ULONG;
     let mut TlsBitmap: PVOID;
     let mut Status: NTSTATUS;
 
@@ -1213,17 +1214,18 @@ pub unsafe extern "system" fn TlsFree(mut Index: DWORD) -> BOOL {
         } else {
             /* Use the expansion bitmap */
             TlsBitmap = (*Peb).TlsExpansionBitmap;
-            Index = TlsIndex;
         }
     } else {
         /* Use the normal bitmap */
+        TlsIndex = Index;
         TlsBitmap = (*Peb).TlsBitmap;
     }
 
     /* Check if the index was set */
-    BitSet = RtlAreBitsSet(TlsBitmap as PRTL_BITMAP, Index, 1) as BOOL;
+    BitSet = RtlAreBitsSet(TlsBitmap as PRTL_BITMAP, TlsIndex, 1) as BOOL;
     if BitSet != 0 {
-        /* Tell the kernel to free the TLS cells */
+        /* Tell the kernel to free the TLS cells. It takes the slot's own number, also for an
+         * expansion slot; the C passes the number of the bit. */
         Status = NtSetInformationThread(
             NtCurrentThread(),
             ThreadZeroTlsCell,
@@ -1237,7 +1239,7 @@ pub unsafe extern "system" fn TlsFree(mut Index: DWORD) -> BOOL {
         }
 
         /* Clear the bit */
-        RtlClearBits(TlsBitmap as PRTL_BITMAP, Index, 1);
+        RtlClearBits(TlsBitmap as PRTL_BITMAP, TlsIndex, 1);
     } else {
         /* Fail */
         BaseSetLastNTError(STATUS_INVALID_PARAMETER);

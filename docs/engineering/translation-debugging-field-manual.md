@@ -1579,6 +1579,13 @@ and is source-first.
   modrun AC97). The lint had exempted any count divided by a `size_of` (right for `bytes /
   size_of::<T>()`); it now flags the element type's own size as a dividend unless it is also the
   divisor (`size_of::<T>() * n / size_of::<T>()` cancels to `n`, and is right).
+- **A pointer to an array field, cast to `*const _`, and a count of its elements.**
+  `copy_nonoverlapping(&raw const New.Name as *const _, &raw mut Old.Name as *mut _, 36)` on
+  `Name: [u16; 36]` infers the whole array as the element and copies 36 of them, 2592 bytes for
+  72. partmgr did it for a GPT partition's name whenever it looked at a known partition again:
+  BUGCHECK 0x19, or a 0x1E later in PnP code whose data was overwritten. The count names no
+  bytes and no `size_of`, so `typed_byte_copy` doesn't see it. Assign the array: `Old.Name =
+  New.Name`.
 - **`memcpy(dst, src, n)` kept in C order as `copy_nonoverlapping(dst, src, n)` copies
   BACKWARDS.** Symptom: a setter that silently does nothing and the CALLER's input is
   overwritten with the old value (riched20's WM_SETFONT/EM_SETCHARFORMAT never changed the face;
@@ -4897,6 +4904,14 @@ heap, so the overrun faults at the culprit store (crypt32 `CRYPT_CopyChainToElem
 allocated the wrong struct). Use a separate file: the payload compiler regenerates the generated
 suite list whenever the manifest is newer.
 
+### An RPC server's reply: every embedded pointer needs a block of its own
+
+rpcrt4 frees every pointer embedded in a reply by itself and then the structure. So a server allocates
+each string or value separately with `midl_user_allocate`, and frees them one by one when the call
+fails. One block for a structure and its strings is right only for a Win32 API whose caller frees one
+buffer. A `[size_is] BYTE *` buffer (services' query calls) is one block and stays one. modrun suite
+`rpcblocks`.
+
 ### `pow(2, x)` in an `exp2` body calls itself, and a `static mut` base does not stop it
 
 **Symptom.** A thread spins at 100% in `exp2` inside the module itself; or code that scales by a
@@ -6866,6 +6881,21 @@ check never runs either (bindgen section). Any error that needs codegen is invis
 (`::core::` because crate preludes shadow `assert!` with a one-argument C ASSERT). And a
 sweep that claims "checks clean" for a guard proves nothing until the guard is known to
 fire under check — prove it on one known-bad site first.
+
+### Two worktrees at one commit give two different payload runs
+**Symptom:** user32:GetClipBox has 6 failures on one amd64 image and 38 on another, from the same
+commit (`20261226-173447-2T20Qp`, `20261226-171053-7qlDs6`).
+**Cause:** the amd64 image also stages `syswow64/user32_winetest.exe` when the worktree has a
+`build-i386-tests` directory, and winlogon runs two of its suites before the startup items.
+Everything after starts about 35 s later, over other windows.
+**Check:** compare the `[WT]` lines of the two runs as well as `[APITEST-SWEEP]`, or `grep
+syswow64/user32_winetest build-amd64/boot/livecd*.lst`.
+
+### A window test fails by its clip region or its pixels: another window lies on it
+The payload's own runs leave windows up: osk, taskmgr's dialogs, and the Magnifier, which is
+topmost at 20,20-600,200. A test window under one of them has less visible area than it
+expects (GetClipBox, 38 failures, `20261226-181754-fDqfoG`). Print `WindowFromPoint` for the
+middle of the test window and the visible windows above it before reading any win32k code.
 
 ### A before/after payload's C half silently ran the Rust: two media entries for one path
 **Symptom:** shlwapi's Wine suite gave identical results for the Rust and for the "pre-flip C"
@@ -12627,7 +12657,10 @@ discriminator the costumes below suggest):
 - **A test that fails and passes on the same unchanged tree is not thereby environmental.**
   Nondeterminism localises the bug to something SHARED; the harness is shared too.
 
-**Costume 1: starvation, all-tests-error.** A gate with `build x3`, `lint x3`, `smoke: all three`
+**Costume 1: starvation, all-tests-error.** Since 2026-12-28 this reports itself: the wait for a VM's
+places has a limit of its own (`VIBEOS_QEMU_QUEUE_TIMEOUT` + `VIBEOS_HOST_LOCK_TIMEOUT`), the tests'
+limit starts when it ends, and a stage that got no place is `HOST_STARVED`, "no VM slot after N s"
+(from `vm-slot.json` in the stage's folder). What follows is how it looked before. A gate with `build x3`, `lint x3`, `smoke: all three`
 green and a red net suite where **all 15 tests ERROR (not fail) with the same ~600 s number, first
 included** means the fixture never booted: another lane's `farm` owned every host CPU lease. A real
 net regression fails *some* tests with *varied* timings; starvation errors *all* identically. **Do
