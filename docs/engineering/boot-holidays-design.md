@@ -4,11 +4,12 @@ On some days of the year the boot logo dresses up. Christmas comes first; New Ye
 Lunar New Year or a local holiday later is one table entry and one picture, with no change to the
 drawing code. The user approved this on 2026-12-27.
 
-**State: planned.** Only the boot logo and the fixed date rule are to be built now.
+**State: built** (`sdk/lib/rust/inbv-rust/src/holiday.rs`) for the boot logo, with the fixed date rule and Christmas. The
+other date rules and the reminder in `check` come with the first holiday that needs them.
 
 ## The table
 
-In `inbv-rust`, a new module `holiday.rs`: plain Rust without `unsafe`, host tests beside it.
+In `inbv-rust`, the module `holiday.rs`: plain Rust without `unsafe`. `holiday-difftest` runs its tests on the host.
 
 ```rust
 pub struct Holiday {
@@ -18,11 +19,11 @@ pub struct Holiday {
     pub place: Place,
     pub logo: u32,          // bitmap resource
 }
-pub fn today(date: Option<Date>, place: SystemPlace, setting: u32) -> Option<&'static Holiday>;
+pub fn today(date: Option<Date>, langid: u16, setting: u32) -> Option<&'static Holiday>;
 ```
 
 `DisplayBootBitmap` calls `today` once and loads `logo` in place of `IDB_LOGO_DEFAULT`. No entry, or a
-picture that doesn't load: the normal logo. `IsXmasTime` goes; it has no caller.
+picture that doesn't load: the normal logo.
 
 ## When
 
@@ -42,7 +43,8 @@ from two years before, never an error, because nothing may turn red just by the 
 Known when the logo is drawn, before `CmInitSystem1`:
 
 - `Control\Nls\Language` `Default` and `InstallLanguage`: already read into `CmDefaultLanguageId` and
-  `CmInstallUILanguageId` by `CmGetSystemControlValues` in phase 0. The rule uses `Default`.
+  `CmInstallUILanguageId` by `CmGetSystemControlValues` in phase 0. The rule uses `Default`, as
+  `PsDefaultSystemLocaleId`.
 - Not the region a user picked: it is in the user's hive, and no user is loaded.
 
 A language is not a country: `Locales` tells Austria from Germany, but not where the computer is. So a
@@ -69,8 +71,7 @@ same control vector:
 | 0 | always the normal one |
 | a holiday's `id` | always that one, for tests and for fun |
 
-An unknown number behaves like 1. The user docs get a line on this with the code: somebody will want the
-hat in July.
+An unknown number behaves like 1. README.md has a line on this: somebody will want the hat in July.
 
 ## Pictures
 

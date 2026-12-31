@@ -64,6 +64,11 @@ const IOMGR_CONTROL_VECTOR: SubVector<1> = SubVector({
     (core::mem::size_of::<[WCHAR; 12]>()) as ULONG;
 #[no_mangle] pub static mut CmDefaultLanguageIdType: ULONG = 0;
 
+/// `Session Manager\BootHoliday`: which holiday the boot logo dresses up for
+/// (inbv-rust/src/holiday.rs). A missing value leaves the 1, by date.
+#[no_mangle]
+pub static mut CmBootHoliday: ULONG = 1;
+
 #[no_mangle] pub static mut CmInstallUILanguageId: [WCHAR; 12] = [0; 12];
 #[no_mangle] pub static mut CmInstallUILanguageIdLength: ULONG =
     (core::mem::size_of::<[WCHAR; 12]>()) as ULONG;
@@ -357,22 +362,68 @@ pub static mut CmpMultifunctionTypes: [_CMP_MF_TYPE; 9] = [
 // Local entries — entries that reference cmdata-owned globals or are still
 // awaiting Phase B chop. Excludes the NULL terminator (added separately by
 // the assembler below).
-const CMDATA_LOCAL_CV: [_CM_SYSTEM_CONTROL_VECTOR; 50] = { [
-    cv!("LSA", "AuditBaseDirectories", core::ptr::addr_of_mut!(DummyData)),
-    cv!("LSA", "AuditBaseObjects", core::ptr::addr_of_mut!(DummyData)),
-    cv!("LSA\\audit", "ProcessAccessesToAudit", core::ptr::addr_of_mut!(DummyData)),
-    cv!("TimeZoneInformation", "ActiveTimeBias", core::ptr::addr_of_mut!(DummyData)),
-    cv!("TimeZoneInformation", "Bias", core::ptr::addr_of_mut!(DummyData)),
-    cv!("TimeZoneInformation", "RealTimeIsUniversal", core::ptr::addr_of_mut!(DummyData)),
-    cv!("Session Manager", "GlobalFlag", core::ptr::addr_of_mut!(CmNtGlobalFlag)),
-    cv!("Session Manager\\Memory Management", "PagedPoolQuota",
-        core::ptr::addr_of_mut!(DummyData)),
-    cv!("Session Manager\\Memory Management", "NonPagedPoolQuota",
-        core::ptr::addr_of_mut!(DummyData)),
-    cv!("Session Manager\\Memory Management", "PagingFileQuota",
-        core::ptr::addr_of_mut!(DummyData)),
-    cv!("Session Manager\\Memory Management", "AllocationPreference",
-        core::ptr::addr_of_mut!(DummyData)),
+const CMDATA_LOCAL_CV: [_CM_SYSTEM_CONTROL_VECTOR; 51] = {
+    [
+        cv!(
+            "LSA",
+            "AuditBaseDirectories",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "LSA",
+            "AuditBaseObjects",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "LSA\\audit",
+            "ProcessAccessesToAudit",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "TimeZoneInformation",
+            "ActiveTimeBias",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "TimeZoneInformation",
+            "Bias",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "TimeZoneInformation",
+            "RealTimeIsUniversal",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "Session Manager",
+            "GlobalFlag",
+            core::ptr::addr_of_mut!(CmNtGlobalFlag)
+        ),
+        cv!(
+            "Session Manager",
+            "BootHoliday",
+            core::ptr::addr_of_mut!(CmBootHoliday)
+        ),
+        cv!(
+            "Session Manager\\Memory Management",
+            "PagedPoolQuota",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "Session Manager\\Memory Management",
+            "NonPagedPoolQuota",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "Session Manager\\Memory Management",
+            "PagingFileQuota",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
+        cv!(
+            "Session Manager\\Memory Management",
+            "AllocationPreference",
+            core::ptr::addr_of_mut!(DummyData)
+        ),
     // Mm-owned entries moved to ARM3/{pfnlist,mminit,helpers,mdlsup,drvmgmt,sysldr}.rs
     // and mm/{mminit,pagefile}.rs. PoolUsageMaximum -> MmConsumedPoolPercentage moved
     // to crate::ex::pool::globals::POOL_CONTROL_VECTOR.
