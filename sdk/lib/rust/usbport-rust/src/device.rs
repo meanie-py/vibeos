@@ -1330,7 +1330,8 @@ pub unsafe extern "system" fn USBPORT_AllocateUsbAddress(FdoDevice: PDEVICE_OBJE
                 return 32 * ix + BitNumber;
             }
 
-            BitMapIdx <<= 2;
+            // One bit an address. The C shifts by two and so tracks only addresses 0 to 15 of each 32.
+            BitMapIdx <<= 1;
             BitNumber += 1;
         }
         ix += 1;
@@ -1366,7 +1367,7 @@ pub unsafe extern "system" fn USBPORT_FreeUsbAddress(
                 return;
             }
 
-            BitMapIdx <<= 2;
+            BitMapIdx <<= 1;
             CurrentAddress = CurrentAddress.wrapping_add(1);
             BitNumber += 1;
         }
