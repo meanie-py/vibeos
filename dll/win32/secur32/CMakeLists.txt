@@ -33,3 +33,5 @@ add_cargo_module(secur32 secur32-cargo secur32.dll
     BODY_CRATE secur32-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS psdk xdk)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

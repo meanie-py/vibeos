@@ -62,13 +62,13 @@ pub static mut LazyWriter: LAZY_WRITER = unsafe { core::mem::zeroed() };
 #[no_mangle]
 pub static mut CcTwilightLookasideList: _NPAGED_LOOKASIDE_LIST = crate::view::NO_LOOKASIDE;
 #[no_mangle]
-pub static mut CcExpressWorkQueue: LIST_ENTRY = unsafe { core::mem::zeroed() };
+pub static mut CcExpressWorkQueue: LIST_ENTRY = crate::view::NO_LIST;
 #[no_mangle]
-pub static mut CcRegularWorkQueue: LIST_ENTRY = unsafe { core::mem::zeroed() };
+pub static mut CcRegularWorkQueue: LIST_ENTRY = crate::view::NO_LIST;
 #[no_mangle]
-pub static mut CcIdleWorkerThreadList: LIST_ENTRY = unsafe { core::mem::zeroed() };
+pub static mut CcIdleWorkerThreadList: LIST_ENTRY = crate::view::NO_LIST;
 #[no_mangle]
-pub static mut CcPostTickWorkQueue: LIST_ENTRY = unsafe { core::mem::zeroed() };
+pub static mut CcPostTickWorkQueue: LIST_ENTRY = crate::view::NO_LIST;
 #[no_mangle]
 pub static mut CcQueueThrottle: BOOLEAN = 0u8;
 #[no_mangle]

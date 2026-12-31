@@ -996,6 +996,9 @@ pub extern "C" fn log(x: f64) -> f64 {
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn exp2(x: f64) -> f64 {
+    if x.is_nan() {
+        return fb64(x.to_bits() | 0x0008_0000_0000_0000);
+    }
     let (v, _e) = musl_math::exp2(x);
     #[cfg(feature = "crt-math-errors")]
     if _e == MathErr::Overflow || (_e == MathErr::Underflow && x > -2147483648.0) {
@@ -1010,6 +1013,9 @@ pub extern "C" fn exp2(x: f64) -> f64 {
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn exp2f(x: f32) -> f32 {
+    if x.is_nan() {
+        return fb32(x.to_bits() | 0x0040_0000);
+    }
     let (v, _e) = musl_math::exp2f(x);
     #[cfg(feature = "crt-math-errors")]
     if _e == MathErr::Overflow || (_e == MathErr::Underflow && x > -2147483648.0) {
@@ -2257,14 +2263,14 @@ pub extern "C" fn _logbf(x: f32) -> f32 {
 // both arches agree, so one Rust impl each. A NaN is quieted and keeps its sign, but for
 // ucrtbase's `fabs`; the C's returned a signalling one as it was.
 
-/// `double fabs(double)` — magnitude; NaN returned with quiet bit set.
+/// `double fabs(double)` — magnitude; NaN returned with quiet bit set, but by ucrtbase.
 #[no_mangle]
 pub extern "C" fn fabs(x: f64) -> f64 {
     let bits = x.to_bits();
     let abs = bits & 0x7FFF_FFFF_FFFF_FFFF;
     if abs > 0x7FF0_0000_0000_0000 {
         if cfg!(not(feature = "msvcrt-math")) {
-            return fb64(abs | 0x0008_0000_0000_0000); // ucrtbase clears a NaN's sign too
+            return fb64(abs); // ucrtbase clears a NaN's sign too, and doesn't quiet it
         }
         return nan_arg(c"fabs".as_ptr(), x);
     }
@@ -2306,7 +2312,8 @@ pub unsafe extern "C" fn modf(x: f64, iptr: *mut f64) -> f64 {
             if cfg!(all(target_arch = "x86", feature = "msvcrt-math")) {
                 return nan_arg(c"modf".as_ptr(), x);
             }
-            return x + x; // raise invalid for a signalling NaN
+            core::hint::black_box(x + x); // raise invalid for a signalling NaN
+            return fb64(ux | 0x0008_0000_0000_0000);
         }
         // x is infinity or large: integer part is x, fraction is ±0
         core::ptr::write_volatile(iptr as *mut u64, x.to_bits());
@@ -3253,7 +3260,8 @@ pub unsafe extern "C" fn modff(x: f32, iptr: *mut f32) -> f32 {
     } else if (ux & 0x7fff_ffff) > 0x7f80_0000 {
         // x is NaN
         core::ptr::write_volatile(iptr as *mut u32, x.to_bits());
-        x + x
+        core::hint::black_box(x + x); // raise invalid for a signalling NaN
+        fb32(ux | 0x0040_0000)
     } else {
         // x is infinity or large: integer part is x, fraction is ±0
         core::ptr::write_volatile(iptr as *mut u32, x.to_bits());

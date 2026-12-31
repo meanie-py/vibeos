@@ -71,6 +71,8 @@ reach = "com"
 [scrrun]
 reach = "com"
 
+[secur32]
+
 [setupapi]
 
 [shlwapi]

@@ -1,0 +1,12 @@
+# lengthen — a file made longer: the new part reads as zeros, what was written into it stays (see lengthen.c).
+name: lengthen
+description: the new part of a lengthened file reads as zeros, with and without a flush, and through a mapping
+build_hint: "tools/payloads/lengthen/build.sh {arch}"
+binaries:
+  - src: tools/payloads/lengthen/lengthen-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/lengthen.exe
+test:
+  launch_marker: "[LENGTHEN] done"
+  pass_marker: "[LENGTHEN] done VERDICT=PASS"
+  launch_drain_secs: 600
