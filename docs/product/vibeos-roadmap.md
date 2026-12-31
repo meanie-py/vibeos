@@ -174,7 +174,7 @@ pins 1.100.1, and everything is built with it. Both gates were green (`20261227-
 
 **Order (user, 2026-12-11).** Everything above Phase 1 finishes first: the i386 kernel
 retirement (§9; owner `research`, user 2026-12-20; done: the kernel was deleted on 2026-12-24,
-and i386 user mode has SSE2 since cut step 7), then the Rust 1.100 bump, which that unblocked ([`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md): most of its blockers are fixable now, on 1.92), and the Wine/DirectX
+and i386 user mode has SSE2 since cut step 7), then the Rust 1.100 bump (done 2026-12-27, above), and the Wine/DirectX
 translation tail (Tier 3, §7b). Upstream tracking (§7a) runs alongside all of it. After
 that, these items in this order (item 9 was added 2026-12-18):
 
@@ -1635,12 +1635,6 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
-- **A 32-bit service program can't read what the service manager sends it (OPEN, 2026-12-28, upstream-sync; from reading, not run).**
-  `SCM_CONTROL_PACKET` (`sdk/include/reactos/services/services.h`) goes through a pipe as it lies in memory, and has a
-  `SERVICE_STATUS_HANDLE` in the middle: 8 bytes in services.exe on amd64 and arm64, 4 in a 32-bit program, which therefore
-  finds the offsets of the name and the arguments in the wrong place. **Next:** a 32-bit service as a test payload,
-  then a field of fixed size (the handle is a record number since batch 540). **Done when:** a 32-bit service
-  starts, gets its arguments and stops on amd64.
 - **widl marks an unsigned pointer-sized integer in a structure as signed (OPEN, 2026-12-28, upstream-sync; from reading,
   no failure known).** It writes FC_INT3264 there, so a value from 0x80000000 up is sign-extended when a 64-bit process reads
   it; as a parameter it is FC_UINT3264. It concerns ULONG_PTR members with such values. **Done when:** the
@@ -2671,17 +2665,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   which checks them. **Owner:** rpi-bringup. **Plan:** compare every object type's mapping with Windows
   and list the differences before any is changed. **Done when:** a test makes that comparison on amd64 and
   arm64, and every difference is fixed or explained.
-- **An ordinary user has no network (FIXED, 2026-12-26, rpi-bringup).** On an installed system, `bind()` failed with
-  10022 and `GetAdaptersInfo` with 232 for a user who isn't in Administrators.
-  Administrator got both (`20261226-124231-dljZua`). `wshtcpip` and `iphlpapi` opened `\Device\Tcp` for reading,
-  which an ordinary user may not do on Windows 11 either (`20261226-125712-LqxnoQ`). Their queries need no such
-  right, and no longer ask for it. Changing the configuration still takes an administrator; the `userlogon`
-  payload checks that and counts both calls.
-- **An ordinary user has no root certificates and no list of input languages (FIXED, 2026-12-27, rpi-bringup).** On
-  an installed system `CertOpenSystemStore("ROOT")` gave a user 0 certificates and `EnumLanguageProfiles` failed
-  with E_FAIL (`20261227-105928-jlo4u2`): both asked for write access to the machine's registry, and only an
-  administrator's first program filled the root store. Setup fills it now, and both only read. With the change:
-  149 certificates and the list (`20261227-111427-95Bspi`). userlogon checks both.
 - **"Open with": an ordinary user's "always use this program" isn't kept (OPEN, 2026-12-27, owner rpi-bringup).**
   `COpenWithList` (shell32) writes the choice below HKEY_CLASSES_ROOT, where an ordinary user may not write, and
   says nothing. Read in the code, not tested. **Next:** see where Windows 11 keeps the choice of a user, then keep
@@ -2736,10 +2719,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the password sent by `WriteConsoleInputW` and typed with `keybd_event` (`20261226-124231-dljZua`). It isn't known
   yet whether the console, runas or the test is at fault. `CreateProcessWithLogonW` itself works for the same user.
   **Done when:** the `userlogon` payload counts the program that runas starts.
-- **Starting kbswitch gave every window one keyboard layout (FIXED, 2026-12-26, rpi-bringup).** To trigger it: a
-  program switches only its own window's layout (`ActivateKeyboardLayout`), is in front, and kbswitch starts, at
-  logon or after a restart. The taskbar, the desktop and every other window then had that layout too
-  (`20261226-120632-4RyhWp`). Fixed by da925769999.
 - **A token's origin (FIXED, 2026-12-25, rpi-bringup).** The query for a token's origin returned the token's own
   logon session. It now returns the session that asked for the logon, as on Windows 11; the Secondary Logon
   service asks on behalf of its caller. Found on the way: `CreateProcessWithLogonW` never returned the new
@@ -3532,11 +3511,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   and no event. mio 1.2.6 takes either: it drops the socket on 0x20 and ignores a cancelled
   poll. To change it, msafd's `SockAsyncSelectCompletionRoutine` first has to leave a closed
   socket alone when it sees the event: it stops today because the status is an error.
-- **`getsockopt(SO_ERROR)` was 0 after a non-blocking connect failed (FIXED 2026-12-28,
-  rustconv-speedrun).** AFD has the status, and SO_ERROR now asks it for it (AFD_INFO_CONNECT_STATUS), so it
-  also works for programs that poll AFD themselves (tokio). As on Windows 11, the error stays until the next
-  connect starts, which also clears AFD's CONNECT_FAIL event. `payloads/backlog` prints `refused`
-  (`20261228-011821-ZHxNVF`); tokioecho's `refused` and `soerror` pass (`20261228-054258-zvH7Sh`).
 - **Closing a process's last handle to a file doesn't cancel its I/O if another process still has the file
   (OPEN, found 2026-12-28 with ntdll_winetest `pipe`, owner rustconv-speedrun).** On Windows a pending read
   that reports to a completion port, with a context and without an event, then ends as STATUS_CANCELLED and
@@ -3664,30 +3638,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   ends an unbounded MEM_RESERVE loop with STATUS_COMMITMENT_LIMIT; ours never exhausts, which
   is the banked ZwAllocateVirtualMemory failure at line 613 on amd64 and arm64.
   **Owner:** none. **Plan:** this entry. **Next:** charge page-table pages in `ARM3/commit.rs` when a range is reserved. **Done when:** ZwAllocateVirtualMemory line 613 passes on amd64 and arm64.
-
-- **TCP downloads get one packet per round trip. FIXED** (2026-12-27; "netstack: announce a TCP window
-  sized by the receive buffers", "netstack: acknowledge received TCP data at once", "netstack: the worker
-  runs above ordinary programs", "afd: a send larger than the send window sends all of it"). httpsget,
-  2.4 MB, medians, every byte checked, no segment sent twice in any capture:
-  - arm64 under TCG, no delay: http 26.5 s before, 2.0 s now; https 26.6 s before, 2.9 s now.
-  - 50 ms added by QEMU's filter-buffer in both directions, http: amd64 (e1000) 86 s before, 3.2 s now;
-    arm64 (virtio) 85 s before, 14.2 s now. Four downloads at once: 86 and 85 s before, 11 and 29 s now.
-  - Uploads: before, one stopped after 8 KB. Now 0.5 s on amd64 and 0.7 s on arm64, with the delay 2.1 and 7.1 s.
-  A connection's two buffers take at most 128 KB (16 KB before), 200 connections 2.5 to 2.8 MB (3.2 MB
-  before; both computed). Runs: `20261227-013416-dTqfqN` (amd64, delay; its net suite failed on a virtio
-  queue of 256, now 64), `20261227-014542-e1YKz5`, `20261227-015645-pNfDLa`, `20261227-020239-NgJyjh`,
-  `20261227-024443-pJxmOj`, `20261227-025112-0I7bKF`, `20261227-023942-o67UI2` (arm64, delay); before:
-  `20261227-004025-a5DYCJ`, `20261227-020942-FqZycP`. In a sixth arm64 boot, `20261227-024708-Hc45bY`,
-  three downloads got no answer: QEMU acknowledged their requests, and the server in WSL never saw them.
-  **Owner:** rpi-bringup.
-
-- **The end of a TCP connection. FIXED** (2026-12-27; "netstack: recv learns that the peer has closed",
-  "netstack: a closed connection still delivers what was sent", "netstack, afd: SO_LINGER with zero resets
-  the connection"). A program that read until the connection closed waited for ever, and closing a
-  connection could drop the last bytes sent (99,749 of 100,000 arrived, `20261227-040754-1G2xa3`). The
-  payload sendorder tests both, against the answers of Windows 11 (`20261227-072439-tyK2yL`); green on amd64
-  in `20261227-072937-ZcyxbG`.
-  **Owner:** rpi-bringup.
 
 - **A program that exits right after sending can lose its last 8 KB. OPEN** (2026-12-27, read in the code).
   AFD holds up to 8 KB that netstack has not taken yet, and `AfdCloseSocket` cancels that send. closesocket
@@ -5023,7 +4973,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     (`20261226-041016-5lHnCL`). Ours: Administrator, logged on automatically on the live CD; session 0
     from reading the code, not printed. No failure message points at that, but a row that depends on it
     without saying so would not show; a failure only the account explains isn't our bug.
-  - Fixed since the count: 21 GDI rows (2026-12-28).
+  - Fixed since the count: 32 rows, 21 of them GDI (2026-12-31). 102 of the 134 are left; the list names the fixed ones.
   - Good small first ones: `msvcrt_apitest` `static_construct` (cause in the entry below).
   **Owner:** conformance. **Plan:** this entry and the list. **Next:** make the sweep report compare a sweep
   with the list. **Done when:** the list is on master and the sweep report flags a row that gets worse.
@@ -5050,13 +5000,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** conformance. **Next:** implement ProcessTlsInformation, with the 32-bit TEB of a WoW64
   process, and use it in `tlsdyn.rs`. **Done when:** ntdll's walk writes to no other thread itself, and
   `tlsprobe` passes its rounds with killed threads in 64 and 32 bit.
-
-- **A stack that can't grow because memory has run out trips an ASSERT(false). OPEN, small** (2026-12-26).
-  `ARM3/pagfault.rs:166`: the commit for the next guard page fails with 0xC000012D, which any program can
-  meet at the commit limit (20261226-111159-0WJ2iY); the thread then gets STATUS_STACK_OVERFLOW, but the
-  new stack limit is published although nothing was committed. **Owner:** conformance. **Next:** drop the
-  ASSERT and keep the old limit. **Done when:** a program that grows its stack at the commit limit gets
-  the exception, no ASSERT line, and its TEB still names the old limit.
 
 - **THE APITEST WEDGE CLUSTER: the "bounded `WaitForSingleObject` that never times out"
   root cause is FALSIFIED. The timeout DOES fire. OPEN, and back to un-attributed**
@@ -5204,19 +5147,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   20261222-030924-WEKSqE, -032033-HEdgeU). So load is the likely cause: the LPC trace, or winlogon's
   applet tour. Which one is not shown, and no run was on a quiet host. **Owner:** fex. **Next:** if
   it times out again with both gone, run it alone on a quiet host.
-- **One-vCPU starvation: programs start late while csrss is busy (2026-12-21, CLOSED: works as
-  designed, no scheduler bug).** Opening a console runs in csrss at priority 13-14. With
-  `constorm` keeping that busy at `--smp 1`, priority-8 threads in every process wait together
-  (all Ready since the same tick, up to 185 ticks in the samples), among them the one launching
-  the workers. What saves them is KiScanReadyQueues: one scan a second, threads Ready for 300
-  ticks or more, at most 10 boosts a scan, 1-2 ticks of CPU each.
-  Measured with `boosttest` (a priority-13 spinner against N threads, two boots, uqyEOI and
-  0Sq7hY): longest wait 6.0/5.1 s for N=4, 9.2/9.1 s for 60, 18.2/18.3 s for 150, and every
-  thread ran. The code matches balmgr.c. At that rate a launch needing a few tenths of a second
-  of CPU takes over a minute, which fits the worst one seen (100 s, CpFSfs); that launch itself
-  was not sampled. constorm used to start its clock before launching and so called late workers
-  starved; it no longer does (0 of 12 at one and at two vCPUs).
-  Evidence: `~/vibeos-rust-staging/research/starvation-20261222/`.
 - **Idea, unmeasured: cdfs asks for a media check on each uncached read.** CdVerifyVcb sends
   IOCTL_CDROM_CHECK_VERIFY, and cdrom.sys answers from a work item on a priority-12 kernel worker,
   so a program paging in from the live CD costs 500-770 worker switches a second. It is what the
