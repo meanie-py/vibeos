@@ -147,6 +147,30 @@ fn USBSTOR_IsCSWValid(csw: &CSW, Irp: PIRP) -> BOOLEAN {
     return 1 as BOOLEAN;
 }
 
+/// Log, once per device, a write the device answered with "passed" and a count of bytes it did not
+/// process. The C never reads that count. Some devices report it wrongly, so the write still
+/// succeeds.
+unsafe fn note_residue(fdo: PFDO_DEVICE_EXTENSION, srb: PSCSI_REQUEST_BLOCK, residue: ULONG) {
+    const SRB_FLAGS_DATA_OUT: ULONG = 0x80;
+    /// In FDO_DEVICE_EXTENSION.Flags, beside the USBSTOR_FDO_FLAGS_* bits. Set atomically, so it
+    /// cannot undo another bit; a plain update of those can lose it, which costs a second line.
+    const RESIDUE_LOGGED: u32 = 0x8000_0000;
+
+    if residue == 0 || (*srb).SrbFlags & SRB_FLAGS_DATA_OUT == 0 {
+        return;
+    }
+    let flags = core::sync::atomic::AtomicU32::from_ptr((&raw mut (*fdo).Flags).cast());
+    if flags.fetch_or(RESIDUE_LOGGED, core::sync::atomic::Ordering::Relaxed) & RESIDUE_LOGGED == 0 {
+        DbgPrint(
+            c"[USBSTOR] device %p passed a write (command %02x, %u bytes) with %u bytes not processed\n".as_ptr(),
+            (*fdo).FunctionalDeviceObject,
+            (*srb).Cdb[0] as u32,
+            (*srb).DataTransferLength,
+            residue,
+        );
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
     DeviceObject: PDEVICE_OBJECT,
@@ -249,6 +273,12 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
             (*IoStack).Parameters.Scsi.Srb = Request as *mut _;
             (*Request).SrbStatus =
                 ((*Request).SrbStatus as i32 | SRB_STATUS_AUTOSENSE_VALID) as UCHAR;
+        } else {
+            note_residue(
+                FDODeviceExtension,
+                Request,
+                (*Context).__bindgen_anon_1.csw.as_ref().DataResidue,
+            );
         }
 
         (*Irp).IoStatus.__bindgen_anon_1.Status = USBSTOR_SrbStatusToNtStatus((*Request).SrbStatus);
