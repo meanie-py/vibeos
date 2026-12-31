@@ -1,5 +1,9 @@
-  no C counterpart        : 18
+      [3] rust=187(0xbb)  c=59(0x3b)
+    C   : ntoskrnl/mm/ARM3/section.c:83   len=8  (C name: MmCompatibleProtectionMask)
+    Rust: sdk/lib/rust/ntoskrnl-rust/src/ARM3/section.rs:442   len=8
+    differing elements: 1
+  TABLE: MmCompatibleProtectionMask   (elem ULONG)   [exact-name match]
+1 MISMATCHED TABLE(S) — possible fabrication
 (3 unverifiable tables not shown; use --verbose)
 ==============================================================================
 DATA-TABLE DIFFER REPORT
-Rust integer tables found : 37

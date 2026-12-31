@@ -538,7 +538,16 @@ pub fn capture(repo: &Path, items: &[Value]) -> Result<Value, String> {
                 "NOT_READY: {name} missing build inputs; refusing baseline update"
             ));
         }
-        planned.push((name.to_owned(), finding_lines(&rel(&text, repo))));
+        let found = finding_lines(&rel(&text, repo));
+        // `baseline` would skip it as a comment, so it stayed new after every update:
+        // verify_tables headed its mismatches with "####" (2026-12-27).
+        if let Some(l) = found.iter().find(|l| l.starts_with('#')) {
+            return Err(format!(
+                "UNREADABLE_ROW: {name} reports a finding that starts with '#', which a baseline \
+                 reads as a comment; change how the rule words it: {l}"
+            ));
+        }
+        planned.push((name.to_owned(), found));
     }
     let dir = repo.join(BASELINE_DIR);
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -821,6 +830,20 @@ mod tests {
             "a.rs:1: bug\n"
         );
     }
+    #[test]
+    fn a_finding_the_baseline_would_read_as_a_comment_stops_the_update() {
+        let dir = tempdir();
+        let repo = dir.as_path();
+        let item = |name: &str, out: &str| json!({"name":name,"returncode":1,"stdout":out,"stderr":""});
+        let good = item("good", "a.rs:1: bug\n");
+        let e = capture(repo, &[good.clone(), item("bad", "a.rs:2: bug\n# 1 MISMATCHED TABLE(S)\n")]).unwrap_err();
+        assert!(e.starts_with("UNREADABLE_ROW: bad ") && e.ends_with(": # 1 MISMATCHED TABLE(S)"), "{e}");
+        assert!(!repo.join(BASELINE_DIR).exists(), "nothing is written");
+        // Further along the line it is part of the finding.
+        capture(repo, &[good, item("bad", "a.rs:2: #[repr(C)] missing\n")]).unwrap();
+        assert_eq!(baseline(repo, "bad").unwrap().len(), 1);
+    }
+
     #[test]
     fn a_marked_block_is_not_stale_and_survives_a_recapture() {
         let dir = tempdir();

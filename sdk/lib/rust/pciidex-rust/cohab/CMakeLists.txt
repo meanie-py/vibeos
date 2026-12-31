@@ -38,7 +38,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${PCIIDEX_RUST_TARGET_DIR}/${PCIIDEX_RUST_TARGET}/release/libpciidex_rust.a
         ${PCIIDEX_RUST_LIB}
-    DEPENDS ${PCIIDEX_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${PCIIDEX_RUST_SRCS}
             ${PCIIDEX_RUST_WORKSPACE_DIR}/pciidex-rust/Cargo.toml
     WORKING_DIRECTORY ${PCIIDEX_RUST_WORKSPACE_DIR}
     COMMENT "Building pciidex-rust (${PCIIDEX_RUST_TARGET})"

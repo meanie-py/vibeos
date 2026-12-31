@@ -1353,6 +1353,14 @@ fn version_start(r: &str) -> Result<i64, String> {
     i64::from_str_radix(h, 16).map_err(|_| format!("invalid literal for int() with base 16: {s:?}"))
 }
 
+/// Exports that must be the module's own body: the module itself reads the state they change,
+/// and a provider's copy has its own. ntdll's loader walks ntdll's list of DLL callbacks, so a
+/// callback registered in ntdll_vista is never called.
+const OWN_STATE: [(&str, &str); 2] = [
+    ("ntdll.dll", "LdrRegisterDllNotification"),
+    ("ntdll.dll", "LdrUnregisterDllNotification"),
+];
+
 /// Forward lines for every name Windows' `module` exports, our default build does not, and
 /// a provider does (the first that has it).
 pub fn plan_forwards(
@@ -1398,6 +1406,12 @@ pub fn plan_forwards(
         let Some((vista_mod, arches, theirs_rows)) = hit else {
             continue;
         };
+        if OWN_STATE.contains(&(module, name.as_str())) {
+            return Err(format!(
+                "{module}!{name} would be forwarded to {vista_mod}, but {module} uses the state \
+                 it changes: export {module}'s own body in its .spec"
+            ));
+        }
         let real = |rs: Option<&Vec<SpecRow>>| -> Vec<SpecRow> {
             rs.into_iter()
                 .flatten()
@@ -3570,6 +3584,30 @@ mod tests {
             ],
             "Live is exported already, and Windows does not export NotOnWindows"
         );
+    }
+
+    #[test]
+    fn a_forward_of_a_call_whose_state_the_module_uses_is_refused() {
+        let t = Tmp::new("state");
+        let name = "LdrRegisterDllNotification";
+        let v = t.write("v.spec", &format!("@ stdcall {name}(long ptr ptr ptr)\n"));
+        let plan = |file: &str, row: String| {
+            let m = t.write(file, &row);
+            plan_forwards(
+                "ntdll.dll",
+                &m,
+                &[("v", v.clone())],
+                &names_ref(&[name]),
+                0x502,
+            )
+        };
+        let gated = plan(
+            "gated.spec",
+            format!("@ stdcall -version=0x600+ {name}(long ptr ptr ptr)\n"),
+        );
+        assert!(gated.unwrap_err().contains("own body"));
+        let own = plan("own.spec", format!("@ stdcall {name}(long ptr ptr ptr)\n"));
+        assert!(own.unwrap().is_empty());
     }
 
     #[test]

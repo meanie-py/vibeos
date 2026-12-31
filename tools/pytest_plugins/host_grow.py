@@ -13,19 +13,23 @@ first workers are handed a quarter of the suite up front, which a later worker c
 `--workers-per-slot N` is for a suite that mostly waits (on timers, sockets, child processes):
 while it is narrower than it asked to be, it runs N workers per slot, up to the width it asked
 for. On a full host a slot rarely comes free, and tests/qemu/cli kept its one slot 56% busy.
+
+The other way round it tells the broker how many slots it has work for (VIBEOS_HOST_JOB_USES), and
+the job gives back what it gained beyond that: near the end of a suite a new worker costs more
+than it takes over, and the workers finish one after the other.
 """
 
 import json
 import os
 import threading
+import time
 from pathlib import Path
 
 import pytest
 
 EVERY = 1.0
-#: A new worker imports and collects the whole suite before its first test. With fewer tests
-#: than this left to hand out, it would cost more than it takes over.
-WORTH_IT = 40
+#: Before the first test has said anything about their length, a new worker needs this many left.
+UNMEASURED = 40
 
 
 def width_of(ticket: Path) -> int:
@@ -38,11 +42,17 @@ def width_of(ticket: Path) -> int:
 
 
 class Grow:
-    def __init__(self, ticket: Path, per_slot: int, most: int):
-        self.ticket, self.per_slot, self.most = ticket, per_slot, most
+    def __init__(self, ticket: Path, per_slot: int, most: int, uses: Path | None):
+        self.ticket, self.per_slot, self.most, self.uses = ticket, per_slot, most, uses
         self.stop = threading.Event()
         self.dsession = None
         self.count = 0
+        self.told = None
+        self.began = time.monotonic()
+        #: What a worker costs before its first test: it imports and collects the whole suite.
+        self.startup = None
+        self.running: dict[str, float] = {}
+        self.done, self.spent = 0, 0.0
 
     @pytest.hookimpl(tryfirst=True)
     def pytest_runtestloop(self, session: pytest.Session) -> None:
@@ -60,25 +70,64 @@ class Grow:
     def pytest_sessionfinish(self) -> None:
         self.stop.set()
 
+    @pytest.hookimpl(optionalhook=True)
+    def pytest_xdist_node_collection_finished(self) -> None:
+        if self.startup is None:
+            self.startup = time.monotonic() - self.began
+
+    def pytest_runtest_logstart(self, nodeid: str) -> None:
+        self.running[nodeid] = time.monotonic()
+
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        self.spent += report.duration
+        if report.when == "teardown":
+            self.running.pop(report.nodeid, None)
+            self.done += 1
+
     def watch(self) -> None:
-        seen = self.count
+        width = self.count
         while not self.stop.wait(EVERY):
-            width = width_of(self.ticket)
-            if width > seen:
-                seen = width
-                self.dsession.queue.put(("grow", {"width": width}))
+            # 0 is a ticket caught half written: the width it had still holds.
+            width = width_of(self.ticket) or width
+            self.dsession.queue.put(("grow", {"width": width}))
+
+    def worth_it(self) -> bool:
+        """Would one more worker take over more than it costs? By the mean test so far, the
+        running ones included, or a suite of long tests would look like one of short ones."""
+        d = self.dsession
+        if d.sched.collection is None:  # still collecting
+            return True
+        left, ran = len(d.sched.pending), self.done + len(self.running)
+        if not ran or self.startup is None:
+            return left >= UNMEASURED
+        now = time.monotonic()
+        mean = (self.spent + sum(now - t for t in self.running.values())) / ran
+        return left * mean > self.startup * (len(d._active_nodes) + 1)
 
     def grow(self, width: int) -> None:
         import execnet
 
         d = self.dsession
         want = max(width, min(width * self.per_slot, self.most))
-        while self.count < want and not d.shuttingdown:
-            if d.sched.collection is not None and len(d.sched.pending) < WORTH_IT:
-                return
+        more = not d.shuttingdown and self.worth_it()
+        while more and self.count < want:
             node = d.nodemanager.setup_node(execnet.XSpec("popen"), d.queue.put)
             d._active_nodes.add(node)
             self.count += 1
+            more = self.worth_it()
+        self.tell(self.most if more else -(-len(d._active_nodes) // self.per_slot))
+
+    def tell(self, slots: int) -> None:
+        """The slots this suite has work for, replaced whole: the broker reads it at any time."""
+        if self.uses is None or slots == self.told:
+            return
+        try:
+            tmp = self.uses.with_suffix(".uses-new")
+            tmp.write_text(str(slots))
+            tmp.replace(self.uses)
+            self.told = slots
+        except OSError:
+            pass  # the job keeps its slots, as it did before there was this file
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -91,7 +140,9 @@ def pytest_configure(config: pytest.Config) -> None:
     # Taken out of the environment: a lint or a nested suite started by a test would otherwise
     # widen on slots this suite already uses.
     ticket = os.environ.pop("VIBEOS_HOST_JOB_TICKET", None)
+    uses = os.environ.pop("VIBEOS_HOST_JOB_USES", None)
     if ticket:
         most = int(os.environ.get("VIBEOS_HOST_JOB_CPUS_REQUESTED", "0"))
-        grow = Grow(Path(ticket), config.getoption("--workers-per-slot"), most)
+        per_slot = config.getoption("--workers-per-slot")
+        grow = Grow(Path(ticket), per_slot, most, Path(uses) if uses else None)
         config.pluginmanager.register(grow, "host-grow-session")

@@ -72,6 +72,7 @@ pub const __WINE_DBCL_FIXME: __wine_debug_class = 0; // comctl32-rust/src/prelud
 extern "C" {
     pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs
     pub fn wcscpy(dst: *mut u16, src: *const u16) -> *mut u16; // advapi32-rust/src/prelude.rs
+    pub fn wcslen(s: *const u16) -> usize;
 }
 extern "system" {
     pub fn CloseHandle(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs

@@ -1841,10 +1841,12 @@ entry). The shapes below are why it is not the whole answer:
   hand-declared `FDINOTIFICATION` was plain `repr(C)`, but `fdi.h` wraps it in `pshpack4`: on
   64-bit `pv` is at 0x1c, not 0x20, so every C client's `pfdin->pv` read half of `psz3` and half
   of `pv`. i386 was right by accident (pointers are 4 bytes), so it surfaced only on
-  amd64/arm64 (rapps crashed extracting its database). Measure the header with the module's real
-  flags (its line from `compile_commands.json`, `-fsyntax-only`, and a `char
-  (*x)[offsetof(T,f)+1000] = 1;` probe; read the numbers off the diagnostics) and pin with
-  `offset_of!` asserts.
+  amd64/arm64 (rapps crashed extracting its database). The header was wrong as well: Windows packs
+  it on 32-bit only, and `pv` really is at 0x20, so ours was one consistent mistake until a program
+  built with another header met it. Compare with Windows, not only with our headers. Measure the
+  header with the module's real flags (its line from `compile_commands.json`, `-fsyntax-only`,
+  and a `char (*x)[offsetof(T,f)+1000] = 1;` probe; read the numbers off the diagnostics) and pin
+  with `offset_of!` asserts.
 - **A hand copy beside an island is the cheapest audit there is.** Emit `size_of`/`align_of`/
   `offset_of!` asserts comparing each copy with the island's same-named struct and compile all
   three targets. shell32: `SHQUERYRBINFO` and `SHFILEOPSTRUCTW` unpacked where shellapi.h is
@@ -10404,8 +10406,16 @@ of this section.)
   (`KeGetBugMessageText` validation). **In any arm64 crash log count the bugchecks; a second one is
   usually the reporter and the first is the real one.**
 - **ISR-queued DPCs never ran at desktop** `[§9.20]`: device-DPC delivery was gated on a starved
-  `TimerRequest` flag; `KeInsertQueueDpc` returned 1 and nothing drained. `KiRetireDeviceDpcs` now
-  drains `DpcData[DPC_NORMAL]` unconditionally.
+  `TimerRequest` flag; `KeInsertQueueDpc` returned 1 and nothing drained. The interrupt exit
+  drains `DpcData[DPC_NORMAL]` with a request waiting too, though then only one batch per clock tick.
+- **arm64 silent for minutes under device load, the guest clock still ticking**: CPU 0 ran only DPCs. The
+  counters tell it apart: ticks go on at 100/s, the current thread and `Prcb->TimerRequest` keep the same
+  value from sample to sample. Two loops did it: the DISPATCH softint looked at timers once and then
+  drained until the queue was empty, and the interrupt exit drained while the device already had its
+  next interrupt ready, so the thread was interrupted again before its first instruction. Bounding the exit's
+  drain wasn't enough (178 s of silence left). It now leaves the DPCs to thread context while a timer
+  request waits, apart from one batch per clock tick. QEMU finishes a transfer in no guest time, so
+  expect this there first.
 - **Desktop timer freeze = three stacked bugs** `[§9.21]`: `KeDelayExecutionThread` was still a
   busy-yield stub, explorer's main thread spun on a stuck `QS_PAINT` wake bit, and DISPATCH
   software-interrupt delivery was unimplemented.
@@ -12647,7 +12657,10 @@ discriminator the costumes below suggest):
 - **A test that fails and passes on the same unchanged tree is not thereby environmental.**
   Nondeterminism localises the bug to something SHARED; the harness is shared too.
 
-**Costume 1: starvation, all-tests-error.** A gate with `build x3`, `lint x3`, `smoke: all three`
+**Costume 1: starvation, all-tests-error.** Since 2026-12-28 this reports itself: the wait for a VM's
+places has a limit of its own (`VIBEOS_QEMU_QUEUE_TIMEOUT` + `VIBEOS_HOST_LOCK_TIMEOUT`), the tests'
+limit starts when it ends, and a stage that got no place is `HOST_STARVED`, "no VM slot after N s"
+(from `vm-slot.json` in the stage's folder). What follows is how it looked before. A gate with `build x3`, `lint x3`, `smoke: all three`
 green and a red net suite where **all 15 tests ERROR (not fail) with the same ~600 s number, first
 included** means the fixture never booted: another lane's `farm` owned every host CPU lease. A real
 net regression fails *some* tests with *varied* timings; starvation errors *all* identically. **Do

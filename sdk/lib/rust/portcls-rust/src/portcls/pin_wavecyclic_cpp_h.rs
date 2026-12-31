@@ -870,13 +870,11 @@ impl CPortPinWaveCyclic {
         // UNIMPLEMENTED;
         0
     }
-    pub unsafe fn GetDeviceBufferSize(&mut self) -> ULONG {
-        let this_: *mut Self = self;
-        (*this_).m_CommonBufferSize
+    pub fn GetDeviceBufferSize(&mut self) -> ULONG {
+        self.m_CommonBufferSize
     }
-    pub unsafe fn GetIrpStream(&mut self) -> PVOID {
-        let this_: *mut Self = self;
-        return (*this_).m_IrpQueue as PVOID;
+    pub fn GetIrpStream(&mut self) -> PVOID {
+        self.m_IrpQueue as PVOID
     }
     pub unsafe fn GetMiniport(&mut self) -> PMINIPORT {
         let this_: *mut Self = self;

@@ -41,7 +41,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${LSA_STUB_TARGET_DIR}/${LSA_STUB_RUST_TARGET}/release/liblsa_stub.a
         ${LSA_STUB_LIB}
-    DEPENDS ${LSA_STUB_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${LSA_STUB_SRCS}
             ${LSA_STUB_WORKSPACE_DIR}/lsa-stub/Cargo.toml
             ${LSA_STUB_WORKSPACE_DIR}/lsa-stub/build.rs
             native-widl

@@ -810,7 +810,9 @@ pub(crate) unsafe fn NpCreateNewNamedPipe(
         NpSetFileObject(FileObject, Ccb as PVOID, (*Ccb).NonPagedCcb as PVOID, TRUE as ULONG);
         (*Ccb).FileObject[FILE_PIPE_SERVER_END as usize] = FileObject;
 
-        NpCheckForNotify(Dcb, TRUE, List);
+        if PipeName.Length != 0 {
+            NpCheckForNotify(Dcb, TRUE, List);
+        }
 
         (*IoStatus).__bindgen_anon_1.Status = STATUS_SUCCESS;
         (*IoStatus).Information = FILE_CREATED as _;
@@ -879,10 +881,28 @@ unsafe fn create_named_pipe(
             Fcb = (((*RelatedFileObject).FsContext as ULONG_PTR) & !1) as PNP_FCB;
             if Fcb.is_null()
                 || ((*Fcb).NodeType != NPFS_NTC_ROOT_DCB)
-                || units == 0
                 || absolute
             {
                 IoStatus.__bindgen_anon_1.Status = STATUS_OBJECT_NAME_INVALID;
+                break 'quickie;
+            }
+
+            // Windows makes a pipe without a name here; Rust's std uses it for a child's stdio.
+            if units == 0 {
+                IoStatus.__bindgen_anon_1.Status = NpCreateNewNamedPipe(
+                    token,
+                    Fcb as PNP_DCB,
+                    FileObject,
+                    FileName,
+                    (*(*IoStack).Parameters.CreatePipe.SecurityContext).DesiredAccess,
+                    (*(*IoStack).Parameters.CreatePipe.SecurityContext).AccessState,
+                    Disposition,
+                    ShareAccess,
+                    Parameters,
+                    Process,
+                    addr_of_mut!(DeferredList),
+                    addr_of_mut!(IoStatus),
+                );
                 break 'quickie;
             }
 

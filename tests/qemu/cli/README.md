@@ -49,6 +49,9 @@ tooling:
    plus `commit_end` / `dirty_end` if they changed under it. Media can lag HEAD, so
    commands that boot it (smoke, farm, stress, conformance) add `media_source`: the commit
    the media was built from, or `commit: null` and `why` when no build stamp vouches for it.
+   While a run works, its verdict is `RUNNING` with its pid. One ended by SIGTERM, Ctrl-C or
+   a hangup says `STOPPED`, with `signal` and `stopped_epoch`; after SIGKILL it keeps saying
+   `RUNNING` under a dead pid. Either way `incomplete` is true and nothing is proven.
 
 The CLI is also a *control plane*, not a reimplementation: the `debug` verbs
 **wrap the proven `qemu/*.sh` toolkit** rather than re-porting it. Use whichever
@@ -63,9 +66,10 @@ layer fits — see "Relationship to `qemu/`" below.
 `build --arch X --headers-only` prepares host tools and generated SDK/assembly headers
 for compiler-based generators without linking the OS or staging guest payloads. It
 retains the build lock, configure and resource guards, reports a partial `build-headers`
-run, and invalidates any boot stamp before mutation. It cannot be combined with
-`--clean`, `--extra-target`, build checks, artifact-store or shard options. A later
-full build is required before smoke testing. `check` and `check-tooling` run it
+run, and invalidates any boot stamp before mutation. If the dir's last full build is of
+today's sources and its headers are all there, it does nothing and the stamp stays. It
+cannot be combined with `--clean`, `--extra-target`, build checks, artifact-store or shard
+options. Otherwise a later full build is required before smoke testing. `check` and `check-tooling` run it
 themselves for each arch whose build dir lacks those headers (minutes each, once per
 worktree), so building one arch is enough before either.
 
@@ -142,6 +146,11 @@ provenance stamp.
   `VIBEOS_CELL_CACHE=0` links them all. C objects stay. The
   stamp records which mode was used; warm builds are flagged because cargo
   incremental *can mask regressions*.
+  The host helpers in `sdk/lib/rust/target` stay, so measure a cold build in a fresh tree.
+- **Where the time went:** `summary.json` gives each stage its seconds. `start` is everything
+  before the build proper (the wait for the build folder, the artifact store), `prepare` the
+  options, payloads and environment, `binary-lints` all lints on built files together (each
+  lint's own stage carries its findings, not its time).
 - **Cache is MANDATORY** (disable with `--no-cache` / `VIBEOS_BUILD_CACHE=0`):
   C/C++ through ccache, Rust through sccache, dirs keyed off `VIBEOS_ROOT` (the
   worktree-parent). With the canonical path, hits are shared **across worktrees
@@ -188,6 +197,10 @@ all included), then auto-triage on failure.
   `smoke:amd64-bios` lane. `VIBEOS_QEMU_BOOT_TRANSPORT=usb-ehci|ide-cd|usb-storage`
   picks the boot device on any x86 arch. See `docs/engineering/bios-boot.md`.
 
+- **`VIBEOS_QEMU_LOADER_FAT=1 pytest tests/qemu/test_loader_fat.py --arch amd64-bios`** boots
+  FreeLdr from a FAT12, a FAT16 and a FAT32 hard disk, as far as its menu. The smokes boot from CD,
+  so nothing else runs these boot sectors. Every gate that includes amd64 runs it as the
+  `loader-fat:amd64-bios` lane, and keeps each disk's text screen in the lane's folder.
 - **`VIBEOS_QEMU_NOLOGON=1`** (live CD) boots with the `/NOLOGON` option: no user is logged on
   and the shell runs as SYSTEM, as every live CD boot did before the logon became the default.
   Use it when the logon itself is what is broken. The run fails (`WRONG_LOGON`) if a user is
@@ -763,7 +776,7 @@ in gating order, in `$GIT_COMMON_DIR/vibeos-land-queue.json`, which every worktr
 A malformed queue or a sha that is not a commit here is refused whole. `land --direct`
 drops the slots its push landed; a queue not rewritten for 6 h is reported STALE.
 
-### `disk-status [--sizes]`
+### `disk-status [--sizes] [--map [--since-hours N]]`
 
 JSON report of filesystem headroom and live disk reservations. `--sizes` also
 measures this lane's build/target directories and the shared compiler caches;
@@ -777,6 +790,12 @@ Admission refusals are infrastructure failures, not code regressions. These are
 cooperative estimates, not filesystem quotas: legacy lanes and other writers
 remain unaccounted for. `retention --enable` can install bounded hourly cleanup
 after a quiet-fleet compatibility check; `disk-status` reports timer activity.
+
+`--map` answers who holds the disk. Files share blocks here (hard links, seeds, `prune --share`), so
+`du` counts the same bytes many times; the map counts each block once, with everybody who uses it.
+"Only here" is what deleting there would free, "new" what was written in the last N hours (24)
+on blocks that no older file uses. Read-only, at the lowest priority, takes minutes; the whole
+result is in `/tmp/vibeos-cli/disk-map.json`.
 
 ### `host-policy [--apply | --rollback | --pause | --resume]`
 
@@ -854,6 +873,20 @@ when the screen stays blank or a page never appears. The pictures are in `<run>/
 pages/`, named by page. A plain `amd64-uefi` install also answers setup's questions by keyboard,
 page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
 always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmware in that resolution.
+
+**32-bit programs.** On amd64 every image in the installed `SysWOW64` must be x86, and the test
+starts the 32-bit Command Prompt from the desktop and checks its program-folder variables there.
+
+**Symbols of an installed system.** The CD's files carry no debug data; the symbols are in the
+build tree that made the CD. Stripping moves nothing, so `module+offset` from a crash report is
+resolved as for the live CD: `vibeos-cli sym --arch amd64 --module M.dll <offset>`, and `--arch
+i386` for a program of `SysWOW64`, in a tree at the CD's commit. A 32-bit crash prints only `eip`:
+subtract the module's base (for ntdll the `ntdll32 mapped at` line).
+
+**The disk's folders.** After the last stage the test reads the finished disk's FAT16 or FAT32
+volume and fails on a folder without a first cluster, one that does not begin with `.` and `..`
+naming itself and its parent, a cluster in two files, or a broken chain. By hand, on any install
+disk: `python tests/qemu/fat_folders.py DISK.qcow2` (it writes a raw copy beside the disk first).
 
 **The real board's layout** (daily-driver plan D1): `--target nvme|usb` installs onto, and
 boots, an NVMe disk (behind a PCI bridge, as on the board; see below) or a USB mass-storage
@@ -1029,7 +1062,7 @@ and CPU slots are released when the processes end. `--dry-run` lists what it wou
 cannot be combined with pids, `--stale`, `--overdue` or `--all`, which select QEMUs. A
 process in this worktree's build mount that belongs to no build is reported and left alone.
 
-### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim] [--share]`
+### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim] [--share [--new]]`
 Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**, the tools'
 own cargo trees (`.cache/<tool>/{target,test-target}`, not vibeos-bench's) included.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
@@ -1082,7 +1115,19 @@ before: 37 G / 5829 runs on 2026-11-22) older than `--max-age-days` (default 3,
 at least 1). It keeps the newest run of each command+arch, any run whose
 summary.json is still `incomplete` under a live pid, any run holding a `.pin` file,
 and any run a kept run's summary.json names (a gate's per-arch children). Only
-`<ts>-<tag>-<command>` dirs are candidates. Failures that matter are already in the
+`<ts>-<tag>-<command>` dirs are candidates. A failed run stays 14 days. A kept smoke, install or gate
+loses its disk images a day after it passed or a week after it failed; logs, screenshots and
+summary stay. Need the disk? `vibeos-cli pin <run> "who and why" [--until YYYY-MM-DD]` keeps it
+(the run's six random characters are enough; `pin` alone lists them, `--remove` takes one off);
+`--keep-disk` keeps it 14 days. A note that names a run, in full or by those six characters,
+keeps its logs, and the images only of a run that failed: an `.md` file, the docs, or anything in
+`research/landings`, `handoff` or `analyst` of `~/vibeos-rust-staging`. Saved console output and
+a pin without a reason keep the logs alone. Images go by themselves: the end of a build starts a
+round at most once a day per host, never during a gate, an install smoke, a landing or a build
+hold, and it removes nothing if more than 60 GiB or 500 runs would go. `images-removed.tsv`
+beside the runs says which run lost its images when; `VIBEOS_TRIM=0` skips it for one build, the
+`maintenance-disabled` file for the host. Whole runs go only with `--runs` or `--trim`. The
+list the dry run writes says per run what would go and what names it. Failures that matter are already in the
 durable farm (`preserve_failure`), so like `--trim` it needs no quiet fleet or pinned
 owner; the kill switch still stops it. Dry-run unless `--apply`.
 
@@ -1090,10 +1135,19 @@ owner; the kill switch still stops it. Dry-run unless `--apply`.
 then on, across the worktrees, the seeds and the artifact store (two trees: 17.8 GiB in 71 s,
 2026-12-25). It finds them by content, and the kernel compares them again itself (FIDEDUPERANGE)
 while it holds both, so a file being written is left alone; contents, dates and permissions stay,
-and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refuses to start and stops while a gate or a landing runs, and waits while the load is
-above 2 per CPU. It prints the worktrees it leaves out, the savings by file size and place, and
+and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refuses to start
+while a gate, an install smoke or a landing runs. When one begins later it pauses, says so and goes on
+afterwards (after 6 hours of that it ends), and it waits while the load is above 2 per CPU.
+The trees in `tools/vibeos-build/src/off_limits.txt` are always left out. It prints the worktrees it leaves out, the savings by file size and place, and
 writes every group of identical files to `/tmp/vibeos-cli/share-blocks.jsonl`. `--only` and
 `--exclude` work as for `--trim`; with `--only`, the seeds and the store are left out too.
+`--share --new` takes only groups with a file that changed since the last whole round began, which
+is what a regular round needs; it looks at every file if that round left out a tree that is
+looked at now. A `BUILD-HOLD` pauses a round like a gate does. Each round with `--apply` adds a line
+to `/tmp/vibeos-cli/share-blocks.history`: what it shared, the free space, how many files it read again.
+
+A full prune and `--trim` leave the trees in `tools/vibeos-build/src/off_limits.txt` out, and
+say so, unless started in that tree; naming one with `--only` from elsewhere is refused.
 
 `--trim` is the other half: it cuts every tree's cargo target back to what its
 build can still read, so a lane's target dir stops growing past its ~32 G fresh
@@ -1114,7 +1168,7 @@ a lane's `.cache/binary-facts-rust` and check-tooling's `cargo test` trees
 once nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
 2026-11-29). In use, the facts cache bounds itself: a hit refreshes its record, and
 an hourly sweep evicts records unused for `VIBEOS_BINARY_CACHE_DAYS` (7) and then the
-oldest down to `VIBEOS_BINARY_CACHE_GIB` (8).
+oldest down to `VIBEOS_BINARY_CACHE_GIB` (16).
 
 ### `retention [--enable | --disable | --run]`
 

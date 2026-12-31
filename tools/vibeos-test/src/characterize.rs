@@ -169,6 +169,8 @@ pub fn run(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Value> {
             "VIBEOS_ARTIFACT_DIR".into(),
             boot_dir.to_string_lossy().into_owned(),
         );
+        // The wait for the VM's places is not the round's time.
+        let wait = crate::vm::allow_slot_wait(&mut boot_env);
         let boot = command(
             host,
             root,
@@ -187,7 +189,7 @@ pub fn run(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Value> {
                 "-q".into(),
             ],
             &boot_env,
-            8100,
+            8100 + wait,
             "characterize:boot",
         )?;
         let serial = boot_dir.join(format!("{pa}_serial.log"));

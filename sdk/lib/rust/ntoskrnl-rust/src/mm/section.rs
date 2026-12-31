@@ -127,6 +127,8 @@ type PIMAGE_OPTIONAL_HEADER32 = *mut _IMAGE_OPTIONAL_HEADER32;
 
 extern "system" {
     fn FsRtlAcquireFileExclusive(FileObject: PFILE_OBJECT);
+    fn FsRtlAcquireFileForCcFlushEx(FileObject: PFILE_OBJECT) -> NTSTATUS;
+    fn FsRtlReleaseFileForCcFlush(FileObject: PFILE_OBJECT);
     fn FsRtlAcquireFileForModWriteEx(
         FileObject: PFILE_OBJECT, EndingOffset: PLARGE_INTEGER,
         ResourceToRelease: *mut PERESOURCE,
@@ -498,6 +500,7 @@ const SEC_LARGE_PAGES: ULONG = 0x80000000;
 const FO_DELETE_ON_CLOSE: ULONG = 0x00010000;
 const FO_CLEANUP_COMPLETE: ULONG = 0x4000;
 const FO_RANDOM_ACCESS: ULONG = 0x00100000;
+const FSRTL_CACHE_TOP_LEVEL_IRP: ULONG_PTR = 0x02;
 const FSRTL_MOD_WRITE_TOP_LEVEL_IRP: ULONG_PTR = 0x03;
 const IMAGE_FILE_DLL: u16 = 0x2000;
 const IMAGE_DLLCHARACTERISTICS_NO_ISOLATION: u16 = 0x0200;
@@ -629,7 +632,7 @@ fn IS_DIRTY_SSE(sse: ULONG_PTR) -> bool {
 }
 
 #[inline]
-fn IS_WRITE_SSE(sse: ULONG_PTR) -> bool {
+pub(super) fn IS_WRITE_SSE(sse: ULONG_PTR) -> bool {
     (sse & 0x4) != 0
 }
 
@@ -1885,6 +1888,14 @@ pub unsafe extern "system" fn MmMakeSegmentDirty(
     STATUS_SUCCESS
 }
 
+/// Writes the dirty pages of a range of a file and waits for those somebody else is writing.
+///
+/// Waiting can't close a circle. The write it waits for was begun by one of three: under the file's
+/// lock, which the file system takes again without blocking; by the page-out, which only tries for that
+/// lock; or by the lazy writer, which on fastfat holds only the file's paging resource, shared, and from
+/// before the write mark, so nobody who holds it exclusively can be waiting for that write.
+/// This function takes the lock itself before it writes or waits: a writer without it could be stuck
+/// behind a caller that holds the file's paging resource exclusively and waits here.
 #[no_mangle]
 pub unsafe extern "system" fn MmFlushSegment(
     SectionObjectPointer: PSECTION_OBJECT_POINTERS,
@@ -1944,10 +1955,40 @@ pub unsafe extern "system" fn MmFlushSegment(
 
     flush_start.QuadPart = (flush_start.QuadPart as u64 & !(PAGE_SIZE as u64 - 1)) as i64;
 
-    while flush_start.QuadPart < flush_end.QuadPart {
+    // The lazy writer holds the file by its own callback and says so in its top-level IRP.
+    let file_object = (*segment).FileObject;
+    let mut need_lock = !file_object.is_null()
+        && !(*file_object).FsContext.is_null()
+        && IoGetTopLevelIrp() as ULONG_PTR != FSRTL_CACHE_TOP_LEVEL_IRP;
+    let mut have_lock = false;
+    let mut status = STATUS_SUCCESS;
+
+    while flush_start.QuadPart < flush_end.QuadPart { // nolint: dowhile-continue (`continue` looks at the same page again)
         // Peek: a standby page is never dirty, and claiming each one would empty the standby list of the
         // file's pages on every unmap.
         let entry = crate::mm::section_table::MiPeekPageEntrySectionSegment(segment, &mut flush_start);
+        let in_memory = entry != 0 && !IS_SWAP_FROM_SSE(entry);
+
+        if need_lock && in_memory && (IS_DIRTY_SSE(entry) || IS_WRITE_SSE(entry)) {
+            MmUnlockSectionSegment(segment as PVOID);
+            status = FsRtlAcquireFileForCcFlushEx(file_object);
+            MmLockSectionSegment(segment as PVOID);
+            if status < 0 {
+                break;
+            }
+            need_lock = false;
+            have_lock = true;
+            continue;
+        }
+
+        // A page being written is no longer marked dirty but not on the disk yet. Once that write
+        // ends, look again: the page may have been changed meanwhile, or the write have failed.
+        if in_memory && IS_WRITE_SSE(entry) {
+            MmUnlockSectionSegment(segment as PVOID);
+            KeDelayExecutionThread(0i8, 0u8, &raw mut TINY_TIME);
+            MmLockSectionSegment(segment as PVOID);
+            continue;
+        }
 
         if IS_DIRTY_SSE(entry) {
             MmCheckDirtySegment(segment, &mut flush_start, 0u8, 0u8);
@@ -1961,12 +2002,15 @@ pub unsafe extern "system" fn MmFlushSegment(
     }
 
     MmUnlockSectionSegment(segment as PVOID);
+    if have_lock {
+        FsRtlReleaseFileForCcFlush(file_object);
+    }
     MmDereferenceSegment(segment);
 
     if !Iosb.is_null() {
-        (*Iosb).__bindgen_anon_1.Status = STATUS_SUCCESS;
+        (*Iosb).__bindgen_anon_1.Status = status;
     }
-    STATUS_SUCCESS
+    status
 }
 
 #[no_mangle]
@@ -1979,6 +2023,12 @@ pub unsafe extern "system" fn MmCheckDirtySegment(
     let Offset = opaque_ptr(Offset);
     let mut entry = MmGetPageEntrySectionSegment(Segment as PVOID, Offset as *const i64);
     if entry == 0 {
+        return 0u8;
+    }
+
+    // One write of a page at a time: with two under way, the older one could reach the disk last.
+    // The page keeps its dirty mark for whoever comes next. A flush waits before it gets here.
+    if !IS_SWAP_FROM_SSE(entry) && IS_WRITE_SSE(entry) {
         return 0u8;
     }
 
@@ -2377,7 +2427,7 @@ pub unsafe extern "system" fn MmNotPresentFaultSectionView(
             AddressSpace,
             MA_GetStartingAddress(MemoryArea) as PVOID,
             core::ptr::addr_of_mut!((*MemoryArea).SectionData.RegionListHead),
-            Address,
+            PAddress,
             PAGE_SIZE,
             (*Region).Type,
             (*Region).Protect & !PAGE_GUARD,
@@ -2612,6 +2662,8 @@ pub unsafe extern "system" fn MmAccessFaultSectionView(
         return STATUS_SUCCESS;
     }
 
+    // A copy-on-write fault changes the protection of exactly the page written to.
+    PAddress = MM_ROUND_DOWN_ULONG(Address as ULONG_PTR, PAGE_SIZE) as PVOID;
     NewProtect = (*Region).Protect;
     if (NewProtect & PAGE_IS_WRITECOPY) != 0 {
         NewProtect &= !PAGE_IS_WRITECOPY;
@@ -2624,7 +2676,7 @@ pub unsafe extern "system" fn MmAccessFaultSectionView(
             AddressSpace,
             MA_GetStartingAddress(MemoryArea) as PVOID,
             core::ptr::addr_of_mut!((*MemoryArea).SectionData.RegionListHead),
-            Address,
+            PAddress,
             PAGE_SIZE,
             (*Region).Type,
             NewProtect,
@@ -2632,7 +2684,6 @@ pub unsafe extern "system" fn MmAccessFaultSectionView(
         );
     }
 
-    PAddress = MM_ROUND_DOWN_ULONG(Address as ULONG_PTR, PAGE_SIZE) as PVOID;
     Offset.QuadPart = (PAddress as ULONG_PTR - MA_GetStartingAddress(MemoryArea)) as i64
         + (*MemoryArea).SectionData.ViewOffset;
 
@@ -3750,6 +3801,17 @@ pub unsafe fn handle_query_section_match(
         }
         if (*Section).u.Flags.Based() != 0 {
             Sbi.Attributes |= SEC_BASED;
+        }
+
+        // An image section keeps NULL, as in the C ("not supported yet").
+        if (*Section).u.Flags.Image() == 0 {
+            Sbi.BaseAddress = if MiIsRosSectionObject(Section) != 0 {
+                (*((*Section).Segment as PMM_SECTION_SEGMENT))
+                    .Image
+                    .VirtualAddress as PVOID
+            } else {
+                (*(*Section).Segment).BasedAddress
+            };
         }
 
         if let Err(status) = write_section_result(SectionInformation, &Sbi) {

@@ -1,6 +1,6 @@
 # RDP server: remote desktop for headless boards
 
-Status: proposed 2026-10-08; tier 0 done, tier 1 not started (rechecked 2026-12-26). Owner: none. Roadmap: `docs/product/vibeos-roadmap.md`, quest 10g.
+Status: proposed 2026-10-08; tier 0 done; for tier 1 a test program works on Linux, nothing has run in VibeOS (2026-12-31). Owner: none. Roadmap: `docs/product/vibeos-roadmap.md`, quest 10g.
 
 The Pi 4, the Pi 5 and Graviton usually run with no monitor, and the remote-desktop
 client every Windows machine already has is `mstsc`. So VibeOS should *serve* RDP.
@@ -31,6 +31,8 @@ where each session (1, 2, ...) has its own win32k session space, csrss and winlo
 - **A client.** `base/applications/mstsc` is rdesktop's engine (`vendor/rdesktop`) behind
   ReactOS's front end, so VibeOS already connects *to* RDP servers.
 - **No server.** No TermService; `wtsapi32` is stubs; nothing is multi-session.
+- **No NTLM through SSPI.** secur32's NTLM is Wine's, which leaves the work to a helper program from Samba that we don't have
+  (roadmap, "NTLM doesn't work through SSPI").
 - **Pieces that help.** Kernel TCP listen with a backlog (netstack `tditrans.rs`); a
   network-login service to imitate (`telnetd`); `schannel` is built on mbedTLS.
 
@@ -44,21 +46,65 @@ embedder supplies a display source and an input sink. That embedder shape is exa
 tier 1 below, and it is Rust, which is the project's goal. FreeRDP's server library (C)
 is the fallback.
 
-The cost to check first: `ironrdp-server` 0.13 is built on **tokio** and
-**tokio-rustls**, so it needs Rust `std` on the guest's user-mode target
-(`*-pc-windows-gnullvm`). No guest crate uses `std` today. Two ways through:
+It needs Rust `std` and **tokio** in guest user mode. The user approved `std` in the guest on 2026-12-25, and both work since
+2026-12-28: `tools/payloads/ruststd` tests std, and `tools/payloads/tokioecho` tests tokio (timers, TCP with one
+and with 50 connections, cancelling, refused connections, UDP, name lookup). Runs are in the roadmap, 10g.
 
-1. **Bring up `std` for guest user mode** (std on windows-gnullvm calls kernel32, ws2_32,
-   bcrypt and ntdll, all of which we ship). The first step of this quest is a `std` hello
-   world with a tokio TCP echo, run in the guest. If that works, `ironrdp-server` is used
-   as is. This also unlocks every other std crate for user mode.
-2. **Use the sans-IO crates directly.** `ironrdp-acceptor`, `-pdu` and `-graphics` are
-   I/O-free state machines; drive them from our own Winsock loop and do TLS through
-   schannel (mbedTLS) instead of rustls. More glue, no std dependency.
+**Decision: `ironrdp-server` as it is**, version 0.15.0 (December 2026), in a program of its own. It has one trait for the screen,
+one for input and one for checking a logon, and it encodes the pictures itself. Its parts alone (`ironrdp-acceptor`, `-pdu`,
+`-graphics`) would leave the session loop to us and still bring most of the dependencies. It changes often
+(0.11 in June 2026, 0.15 in December), so the version is pinned.
 
-Settle 1 vs 2 by trying 1 first: it is a day of work and its answer is useful anyway.
-**Rust `std` in the guest is approved (the user, 2026-12-25).** What's left is proving it works: the
-`std` hello and the tokio echo in the guest.
+### Tried on Linux (2026-12-31)
+
+A small server of about 130 lines, against IronRDP's example client `screenshot`. **None of this ran in VibeOS.**
+
+| Test | Result |
+|---|---|
+| TLS, right and wrong password | picture arrives; refused |
+| NLA with an account given to the program, right and wrong password | picture arrives; refused with STATUS_LOGON_FAILURE |
+| Built for the guest with Rust 1.100.1 | amd64 11.8 MB, arm64 10.0 MB |
+
+Not tried: capture through GDI (it only compiles), input, and `mstsc` as the client.
+
+### Dependencies
+
+- **C code.** The default features bring aws-lc and zstd, so they stay off. One C library is left: zlib, through `winscard`, which
+  `sspi` needs. With `flate2`'s Rust backend there (one word in winscard's Cargo.toml, so a `[patch]`) the program builds without a C
+  compiler, and TLS and NLA still work.
+- **Licences**, read from each crate's Cargo.toml: about 260 crates, nearly all MIT and/or Apache-2.0, some Unicode-3.0, ISC and
+  BSD-3-Clause; no GPL, LGPL or MPL. `cryptoki`, `cryptoki-sys`, `flagset` and `sync_wrapper` are Apache-2.0 only, so this code is not
+  linked into a DLL with GPL-2.0-only code. Their licence texts ship with the program.
+- **Cryptography for TLS.** The test used `rustls-rustcrypto` 0.1.0-pre.0, which is Rust only, but its README advises against
+  production use. Others: SymCrypt (already in the tree, C), our schannel, ring (C and assembler), aws-lc (C). Changing it is one line, except for schannel.
+
+### Traffic
+
+Measured with the same program: 1280x800 pictures made from VibeOS screenshots, one change per second, counted on the TLS connection.
+
+| Change | Client without RemoteFX | Client with RemoteFX |
+|---|---|---|
+| First picture, empty desktop | 267 KB | 39 KB |
+| Nothing | 0 | 0 |
+| One character typed | 1.1 KB | 0.7 KB |
+| A 322x516 window with text opens | 113 KB | 65 KB |
+| Text in it scrolls by a line | 99 KB | 59 KB |
+| It is dragged by 20 pixels | 93 KB | 55 KB |
+| A photo-like area of 640x480 changes | 988 KB | 135 KB |
+
+Which of the two `mstsc` gets is not checked.
+
+**Required: connections that programs in VibeOS accept need larger buffers.** They have 2 KB each way now, so at most 2 KB per round trip
+(roadmap, "Connections that programs in vibeos accept have 2 KB buffers", owner rpi-bringup). Computed from the table for ten drag
+steps a second, which need 550 to 930 KB/s:
+
+| Round trip | 2 KB buffer | 64 KB buffer |
+|---|---|---|
+| 1 ms (cable at home) | 2,000 KB/s: enough | not the limit |
+| 5 ms (Wi-Fi, for example) | 400 KB/s: typing is fine, dragging and scrolling lag | 12,800 KB/s |
+| 50 ms (from outside) | 40 KB/s: the first picture takes 1 to 7 s, one drag step 1.4 to 2.3 s | 1,280 KB/s: enough |
+
+So the first steps work at home with 2 KB; 64 KB is the goal before the server is used over Wi-Fi or from outside.
 
 ## Tiers
 
@@ -71,26 +117,43 @@ non-paged pool that nothing scans out (`sysfb-rust/src/sysfb.rs`, `SysFbHeadless
 
 **1. Shadow the console over RDP.** A service (`rdpsvc`) that:
 - listens on 3389 and runs the IronRDP acceptor;
-- captures the console: read the memory framebuffer from tier 0 and track dirty regions
-  (start with periodic full-frame diffing; a display-driver dirty-rect feed later);
-- encodes bitmap updates (IronRDP's RLE/planar first, RemoteFX or QOI later);
+- captures the console with `BitBlt` from a display DC (start with periodic full-frame comparison; a list of
+  changed areas from win32k later);
+- encodes bitmap updates (`ironrdp-server` does it: compressed bitmaps, or RemoteFX if the client offers it);
 - injects input with `SendInput` on `WinSta0\Default`, following desktop switches to the
   Winlogon desktop.
 
 Hard parts:
 - **Ctrl+Alt+Del**: tier 1 needs `SendSAS` for the service, and winlogon takes the sequence from win32k.
-- **Desktop switching**: the service must reattach when the input desktop changes.
+- **Desktop switching**: the service must reattach when the input desktop changes. There is no event for it yet, so it polls
+  `OpenInputDesktop`. The rights are there: winlogon gives SYSTEM full access to WinSta0 and to the Winlogon desktop
+  (`winlogon-rust/src/security.rs`; read, not run).
 - **Security**: start with TLS-only security and let the user log in at winlogon's screen
-  (mstsc warns, then connects). NLA needs server-side CredSSP over our NTLM/Kerberos in
-  lsass. Owed, not skipped: a box reachable on 3389 without NLA is exposed to anyone who can
+  (mstsc warns, then connects). NLA needs NTLM in secur32 first (roadmap, "NTLM doesn't work through SSPI"):
+  IronRDP can check accounts through the system's Negotiate package, or against passwords given to the program, which is
+  no use for the accounts in SAM. Owed, not skipped: a box reachable on 3389 without NLA is exposed to anyone who can
   reach the login screen.
 
-Order: (1) the `std` and tokio proof, which decides the library; (2) the SAS work, before the service, so
-`rdpsvc` never depends on an injected key combination; (3) capture and input, polling for desktop switches
-and diffing full frames; (4) later, a desktop-switch event and dirty rectangles. The service is off by default,
-uses TLS from its first version, and needs NLA before it is recommended outside the home network.
-Tier 1 needs no session space: it shadows session 0's console. Suspected, not checked: whether WinSta0's
-ACL lets the SYSTEM service attach, and whether MuSession code beyond session 0 is needed.
+Order (new on 2026-12-31: a picture first, because it needs neither input nor Ctrl+Alt+Del):
+
+1. **A picture.** Payload `rdpsrv`: the test program in the Startup folder, TLS, input ignored. The harness forwards a port as for
+   `httpd`, and the example client on the host saves a PNG. It listens only when this payload is chosen, never by
+   default, and its test account exists only in the test image. *Done when* the PNG has the desktop's size and matches a QEMU screenshot
+   taken at the same time (95% of the pixels), and a wrong password is refused, on amd64 and arm64. It also shows whether tokio-rustls
+   and capture through GDI work in the guest, and how fast.
+2. **Input, and `mstsc` as the client**, still as a payload: keys and mouse through `SendInput`. `mstsc` is what people will use, so it is tested here
+   at the latest. *Done when* text typed in `mstsc` appears in Notepad.
+3. **Ctrl+Alt+Del**: the SAS work and `SendSAS`, before the service, so `rdpsvc` never depends on an injected key combination.
+4. **The service `rdpsvc`**, as SYSTEM: off by default, TLS from its first version, with a key and certificate of its own made at first start and readable
+   only by SYSTEM; it polls for desktop switches and compares full frames. The user logs on at winlogon's screen.
+5. **NLA**, after NTLM works in secur32. Needed before the service is recommended outside the home network.
+6. Later: a desktop-switch event, changed areas from win32k, other screen sizes, a separate mouse pointer.
+
+Tier 1 needs no session space: it shadows session 0's console.
+
+**Open, for the user (2026-12-31):**
+- Which cryptography does the service use for TLS: Rust only (pre-release today), SymCrypt, schannel, or another? Step 1 doesn't depend on it.
+- Is logging on at winlogon's screen without NLA acceptable on the home network until step 5?
 
 This tier is the deliverable: the Pis and Graviton reachable from any Windows machine.
 

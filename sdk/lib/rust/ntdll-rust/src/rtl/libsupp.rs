@@ -1069,16 +1069,18 @@ pub unsafe extern "system" fn RtlDosApplyFileIsolationRedirection_Ustr(
         return STATUS_INVALID_PARAMETER;
     }
 
+    // Before the buffers, unlike the C: RtlDosSearchPath_Ustr passes an empty name without either,
+    // and Windows then answers that there is no such file.
+    if (*OriginalName).Buffer.is_null() || (*OriginalName).Length == 0 {
+        return STATUS_SXS_KEY_NOT_FOUND;
+    }
+
     if DynamicString.is_null() && StaticString.is_null() {
         return STATUS_INVALID_PARAMETER;
     }
 
     if !DynamicString.is_null() && !StaticString.is_null() && NewName.is_null() {
         return STATUS_INVALID_PARAMETER;
-    }
-
-    if (*OriginalName).Buffer.is_null() || (*OriginalName).Length == 0 {
-        return STATUS_SXS_KEY_NOT_FOUND;
     }
 
     if !StaticString.is_null() && (OriginalName == StaticString || (*OriginalName).Buffer == (*StaticString).Buffer) {

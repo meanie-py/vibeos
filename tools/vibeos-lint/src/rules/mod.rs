@@ -5,6 +5,7 @@ pub mod minmax_narrowing;
 pub mod double_fetch;
 pub mod dowhile_continue;
 pub mod entry_point_cc;
+pub mod rpc_own_blocks;
 pub mod uncalled_ctor_hook;
 pub mod mingw_c_vtable;
 pub mod dead_seh_handlers;
@@ -126,6 +127,7 @@ pub mod doc_sections;
 pub mod orphan_modules;
 pub mod pack_drift;
 pub mod typedef_align;
+pub mod smp_blocks;
 pub mod comment_named_literals;
 pub mod const_vs_clang;
 pub mod struct_vs_clang;
@@ -151,6 +153,7 @@ pub mod inline_flag_literals;
 pub mod macro_fn_shadow;
 pub mod nightly_surface;
 pub mod build_event_on_custom_target;
+pub mod cargo_rule_toolchain_dep;
 pub mod rawdylib_linkname;
 pub mod res_id_vs_c;
 pub mod ptr_long_narrowed;
@@ -180,7 +183,9 @@ pub mod cache_key_env;
 pub mod const_within_crate;
 
 pub mod call_literal_vs_c;
+pub mod asm_memory_order;
 pub mod cfg_vs_c;
+pub mod rc_language;
 pub mod dead_gate_vs_c;
 pub mod undeclared_cfg;
 pub mod duplicate_conditions;
@@ -254,6 +259,13 @@ pub mod wow64_wide_out;
 /// stage order for both doors (Python's `lints.source_lint_specs` reads it through
 /// `--list-rules`). The comments are the design history each check was wired with, moved
 /// here from that former Python table: put a new rule where it belongs and say why.
+/// The rules whose findings come from the store where a file hasn't changed (`file_local`).
+pub fn one_file_rules() -> Vec<&'static str> {
+    let one_file = |r: &Box<dyn Rule>| r.one_rust_file() || r.local_rust().is_some();
+    let rules = registry().into_iter().filter(one_file);
+    rules.map(|r| r.name()).collect()
+}
+
 pub fn registry() -> Vec<Box<dyn Rule>> {
     vec![
         // Two very different reasons shellcheck might not run, which the single
@@ -295,12 +307,15 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(verify_constants_enums::VerifyConstantsEnums),
         Box::new(lint_kernel::LintKernel),
         // Stable-toolchain RATCHET: no `#![feature(...)]` in the workspace, no
-        // RUSTC_BOOTSTRAP in the build graph, and no `-sse` target feature
+        // RUSTC_BOOTSTRAP or `-Z build-std` in the build graph, and no `-sse` target feature
         // (rustc 1.100 refuses it on the builtin i686 triple).
         // Baseline is EMPTY, so any finding is NEW and fails. Exists because the lane
         // drove this to zero and a concurrent lane re-introduced it the same day.
         Box::new(nightly_surface::NightlySurface),
         Box::new(build_event_on_custom_target::BuildEventOnCustomTarget),
+        // A cargo/rustc rule in CMake lists rust-toolchain.toml, or its library outlives a
+        // compiler change (1.92 archives in 1.100 trees, 2026-12-27). Baseline EMPTY.
+        Box::new(cargo_rule_toolchain_dep::CargoRuleToolchainDep),
         // Cargo-drive ratchet: a fully-Rust module is linked by a cargo cell, not by cmake
         // around a placeholder stub. A newly flipped module, or a refused one the generator has
         // learned to handle, is a NEW finding until `cargo_cell_gen.py --convert` moves it.
@@ -595,6 +610,14 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(store_on_failure::StoreOnFailure),
         Box::new(bool_width::BoolWidth),
         Box::new(cfg_vs_c::CfgVsC),
+        // The other way round: a CONFIG_SMP block of the C that no Rust twin has. Two in ke/dpc.c were
+        // never translated, and timer DPCs for another CPU ran on this one (February to December 2026).
+        Box::new(smp_blocks::SmpBlocks),
+        // `cli`, `mov cr3`, `dsb` and the like with options(nomem): the compiler may then move loads and
+        // stores across them.
+        Box::new(asm_memory_order::AsmMemoryOrder),
+        // A translation under a language the build never defines, so its texts are not in the image.
+        Box::new(rc_language::RcLanguage),
         Box::new(undeclared_cfg::UndeclaredCfg),
         Box::new(duplicate_conditions::DuplicateConditions),
         Box::new(place_over_nullable::PlaceOverNullable),
@@ -960,6 +983,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // memcpy survives, and the Rust UB check panics. win32k's identity-XFORM point copy BSODed
         // amd64 from user mode this way. Baseline empty; any new helper of this shape fails.
         Box::new(copy_helper_nonoverlapping::CopyHelperNonoverlapping),
+        // Every string in an RPC reply has a block of its own (native Rust rule,
+        // tools/vibeos-lint/src/rules/rpc_own_blocks.rs). Baseline empty.
+        Box::new(rpc_own_blocks::RpcOwnBlocks),
         // A std copy that checks its pointers inside a try_except body (native Rust rule,
         // tools/vibeos-lint/src/rules/checked_copy_in_try.rs): copies from caller memory must
         // fault inside the handler. Baseline empty.

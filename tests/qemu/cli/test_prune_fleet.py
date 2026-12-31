@@ -55,6 +55,19 @@ def test_only_prunes_an_idle_lane_while_another_lane_works(fleet):
     assert (lanes["busy"] / "build-amd64").exists()
 
 
+def test_a_full_prune_from_another_tree_leaves_the_off_limits_trees_alone(fleet, tmp_path, capsys):
+    owner, lanes, _ = fleet
+    off = lanes["vibeos-unsafe"] = tmp_path / "vibeos-unsafe"
+    (off / "build-amd64").mkdir(parents=True)
+    (off / "build-amd64/x.o").write_bytes(b"regenerable")
+    assert prune.prune(_apply(["vibeos-unsafe"]), owner) == 2
+    assert "vibeos-unsafe is off limits" in capsys.readouterr().out
+    assert prune.prune(_apply(None), owner) == 0
+    assert "skipped vibeos-unsafe: off limits" in capsys.readouterr().out
+    assert (off / "build-amd64/x.o").exists()
+    assert not (lanes["idle"] / "build-amd64").exists(), "the others are pruned as before"
+
+
 def test_a_lane_predating_worktree_locks_falls_back_to_the_host_lock(fleet, capsys):
     owner, lanes, _ = fleet
     with maintenance.activity(lanes["busy"]):
@@ -191,6 +204,27 @@ def test_trim_only_touches_nothing_outside_the_selected_worktrees(tmp_path, monk
     args.only = ["no-such-lane"]
     assert prune.prune(args, lanes["lane-a"]) == 2
     assert "--only names no worktree" in capsys.readouterr().out
+
+
+def test_a_trim_from_another_tree_leaves_the_off_limits_trees_out(tmp_path, monkeypatch, capsys):
+    from . import trim
+
+    own, off = tmp_path / "lane-a", tmp_path / "vibeos-unsafe"
+    planned = []
+    monkeypatch.setattr(prune, "git_worktrees", lambda _: [own, off])
+    monkeypatch.setattr(
+        trim, "plan_worktree", lambda wt, idle_hours=24: planned.append(wt) or trim.TrimPlan()
+    )
+    monkeypatch.setattr(trim, "plan_port_staging", lambda idle_hours=24: trim.TrimPlan())
+    args = SimpleNamespace(trim=True, apply=False, only=None, idle_hours=24)
+    assert prune.prune(args, own) == 0
+    assert planned == [own]
+    assert "skipped vibeos-unsafe: off limits" in capsys.readouterr().out
+    args.only = ["vibeos-unsafe"]
+    assert prune.prune(args, own) == 2
+    assert "vibeos-unsafe is off limits" in capsys.readouterr().out
+    assert prune.prune(args, off) == 0
+    assert planned == [own, off]
 
 
 def test_a_selector_a_mode_cannot_honour_is_refused_not_widened(capsys):

@@ -304,7 +304,12 @@ pub unsafe extern "system" fn PALETTE_AllocPalWithHandle(
         return core::ptr::null_mut();
     }
 
-    if GDIOBJ_hInsertObject(core::ptr::addr_of_mut!((*ppal).BaseObject), GDI_OBJ_HMGR_POWNED).is_null() {
+    if GDIOBJ_hInsertObject(
+        core::ptr::addr_of_mut!((*ppal).BaseObject),
+        GDI_OBJ_HMGR_POWNED,
+    )
+    .is_null()
+    {
         GDIOBJ_vFreeObject(core::ptr::addr_of_mut!((*ppal).BaseObject));
         return core::ptr::null_mut();
     }
@@ -451,6 +456,26 @@ pub unsafe extern "system" fn EngCreatePalette(
     flGreen: FLONG,
     flBlue: FLONG,
 ) -> HPALETTE {
+    create_palette(
+        GDI_OBJ_HMGR_PUBLIC,
+        iMode,
+        cColors,
+        pulColors,
+        flRed,
+        flGreen,
+        flBlue,
+    )
+}
+
+unsafe fn create_palette(
+    owner: ULONG,
+    iMode: ULONG,
+    cColors: ULONG,
+    pulColors: *mut ULONG,
+    flRed: FLONG,
+    flGreen: FLONG,
+    flBlue: FLONG,
+) -> HPALETTE {
     let ppal: PPALETTE = PALETTE_AllocPalette(
         iMode,
         cColors,
@@ -463,10 +488,8 @@ pub unsafe extern "system" fn EngCreatePalette(
         return core::ptr::null_mut();
     }
 
-    let hpal: HPALETTE = GDIOBJ_hInsertObject(
-        core::ptr::addr_of_mut!((*ppal).BaseObject),
-        GDI_OBJ_HMGR_PUBLIC,
-    ) as HPALETTE;
+    let hpal: HPALETTE =
+        GDIOBJ_hInsertObject(core::ptr::addr_of_mut!((*ppal).BaseObject), owner) as HPALETTE;
     if hpal.is_null() {
         GDIOBJ_vFreeObject(core::ptr::addr_of_mut!((*ppal).BaseObject));
         return core::ptr::null_mut();
@@ -1267,7 +1290,16 @@ pub unsafe extern "system" fn NtGdiEngCreatePalette(
         return hPal;
     }
 
-    hPal = EngCreatePalette(iMode, cColors, pulcSafe, flRed, flGreen, flBlue);
+    // The palette belongs to the calling process, unlike one that a display driver makes.
+    hPal = create_palette(
+        GDI_OBJ_HMGR_POWNED,
+        iMode,
+        cColors,
+        pulcSafe,
+        flRed,
+        flGreen,
+        flBlue,
+    );
 
     if cColors > WINDDI_MAXSETPALETTECOLORS {
         ExFreePoolWithTag(pulcSafe as *mut core::ffi::c_void, GDITAG_UMPD);
@@ -1277,7 +1309,11 @@ pub unsafe extern "system" fn NtGdiEngCreatePalette(
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiEngDeletePalette(hPal: HPALETTE) -> u32 {
-    EngDeletePalette(hPal)
+    // A process deletes only palettes of its own; a stock palette stays.
+    if GDI_HANDLE_IS_TYPE(hPal as _, GDI_OBJECT_TYPE_PALETTE as _) == 0 {
+        return 0;
+    }
+    GreDeleteObject(hPal as _) as u32
 }
 
 

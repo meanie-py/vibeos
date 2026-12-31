@@ -247,6 +247,101 @@ Test_IoRegisterPlugPlayNotification(VOID)
     }
 }
 
+/* {5D1D1B0E-7C0B-4C5E-9C39-6B1F0E1B7A11}: a class of this test only */
+static const GUID GUID_TEST_CLASS = {0x5D1D1B0EL, 0x7C0B, 0x4C5E, {0x9C, 0x39, 0x6B, 0x1F, 0x0E, 0x1B, 0x7A, 0x11}};
+#define TEST_CLASS_KEY L"\\Registry\\Machine\\System\\CurrentControlSet\\Control\\DeviceClasses\\{5D1D1B0E-7C0B-4C5E-9C39-6B1F0E1B7A11}"
+
+static
+HANDLE
+CreateTestKey(
+    _In_ PCWSTR Path)
+{
+    UNICODE_STRING Name;
+    OBJECT_ATTRIBUTES ObjectAttributes;
+    HANDLE Key = NULL;
+    NTSTATUS Status;
+
+    RtlInitUnicodeString(&Name, Path);
+    InitializeObjectAttributes(&ObjectAttributes, &Name, OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE, NULL, NULL);
+    Status = ZwCreateKey(&Key, KEY_ALL_ACCESS, &ObjectAttributes, 0, NULL, REG_OPTION_VOLATILE, NULL);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    return Key;
+}
+
+/* The result is the caller's: a complete list, or an error and no list */
+static
+VOID
+Test_InterfaceList(VOID)
+{
+    static const PCWSTR Paths[] =
+    {
+        TEST_CLASS_KEY,
+        TEST_CLASS_KEY L"\\A",
+        TEST_CLASS_KEY L"\\A\\#",
+        TEST_CLASS_KEY L"\\B",
+        TEST_CLASS_KEY L"\\B\\#",
+        TEST_CLASS_KEY L"\\C",
+        TEST_CLASS_KEY L"\\C\\#",
+    };
+    static const WCHAR Links[3][8] = { L"\\\\?\\one", L"\\\\?\\two", L"\\\\?\\six" };
+    static const WCHAR Expected[] = L"\\??\\one\0\\??\\two\0\\??\\six\0";
+    const PWSTR Untouched = (PWSTR)(ULONG_PTR)0x5A5A5A50;
+    UNICODE_STRING ValueName = RTL_CONSTANT_STRING(L"SymbolicLink");
+    HANDLE Keys[RTL_NUMBER_OF(Paths)];
+    PWSTR List;
+    ULONG Number = 1;
+    NTSTATUS Status;
+    LONG i;
+
+    for (i = 0; i < RTL_NUMBER_OF(Paths); i++)
+        Keys[i] = CreateTestKey(Paths[i]);
+
+    /* The names are stored without their NUL */
+    for (i = 0; i < 3; i++)
+    {
+        Status = ZwSetValueKey(Keys[2 + 2 * i], &ValueName, 0, REG_SZ, (PVOID)Links[i], 7 * sizeof(WCHAR));
+        ok_eq_hex(Status, STATUS_SUCCESS);
+    }
+
+    List = Untouched;
+    Status = IoGetDeviceInterfaces(&GUID_TEST_CLASS, NULL, DEVICE_INTERFACE_INCLUDE_NONACTIVE, &List);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (NT_SUCCESS(Status))
+    {
+        ok(RtlCompareMemory(List, Expected, sizeof(Expected)) == sizeof(Expected), "Wrong list, first: %S\n", List);
+        ExFreePool(List);
+    }
+
+    /* None of them is enabled */
+    List = Untouched;
+    Status = IoGetDeviceInterfaces(&GUID_TEST_CLASS, NULL, 0, &List);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (NT_SUCCESS(Status))
+    {
+        ok(List[0] == UNICODE_NULL, "List isn't empty: %S\n", List);
+        ExFreePool(List);
+    }
+
+    /* The second entry's name isn't a string */
+    Status = ZwSetValueKey(Keys[4], &ValueName, 0, REG_DWORD, &Number, sizeof(Number));
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    List = Untouched;
+    Status = IoGetDeviceInterfaces(&GUID_TEST_CLASS, NULL, DEVICE_INTERFACE_INCLUDE_NONACTIVE, &List);
+    ok_eq_hex(Status, STATUS_UNSUCCESSFUL);
+    ok_eq_pointer(List, Untouched);
+    if (NT_SUCCESS(Status))
+        ExFreePool(List);
+
+    for (i = RTL_NUMBER_OF(Paths) - 1; i >= 0; i--)
+    {
+        if (!Keys[i])
+            continue;
+        Status = ZwDeleteKey(Keys[i]);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+        ZwClose(Keys[i]);
+    }
+}
+
 START_TEST(IoDeviceInterface)
 {
     size_t n;
@@ -259,4 +354,5 @@ START_TEST(IoDeviceInterface)
     Test_IoOpenDeviceInterfaceRegistryKey(NULL);
     Test_IoSetDeviceInterfaceState(NULL);
     Test_IoRegisterPlugPlayNotification();
+    Test_InterfaceList();
 }

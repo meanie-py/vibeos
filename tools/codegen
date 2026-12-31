@@ -70,6 +70,16 @@ if [[ ! -x "$bin" && -n $store && -f "$store/$key/vibeos-codegen.sha256" ]]; the
     fi
 fi
 if [[ ! -x "$bin" ]]; then
+    # The integrator's quiet time: a tree that just moved to a new master compiled us from a mere
+    # `fmt`, three times in one measurement (2026-12-27). Copies already built go on as usual.
+    hold="${HOME:-}/vibeos-rust-staging/handoff/BUILD-HOLD"
+    if [[ -e $hold && ${VIBEOS_IN_HOLD:-} != 1 ]]; then
+        echo "codegen: this tree's tools must be compiled first, and nothing may compile now: $(head -n 1 "$hold" 2>/dev/null)" >&2
+        age=$(( ($(date +%s) - $(stat -c %Y "$hold" 2>/dev/null || date +%s)) / 60 ))
+        echo "codegen: that hold was set $((age / 60)) h $((age % 60)) min ago; if it looks forgotten, ask the integrator." >&2
+        echo "codegen: wait until $hold is gone. Only the lane whose slot it is sets VIBEOS_IN_HOLD=1." >&2
+        exit 2
+    fi
     # Our own crates are rebuilt whatever their dates say: `build --seed` dates every unchanged
     # source to 2001, so after a merge and a seed cargo kept the OLD binary (cli_check.rs
     # drop_own_fingerprints).

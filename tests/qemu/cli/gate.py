@@ -13,8 +13,8 @@ from tools import qemu_infra_compat as native
 
 from . import canon as canon
 from . import hostdisk as hostdisk
-from . import hostlock, lints, rustlints, triage
 from . import ladder as ladder_mod
+from . import lints, rustlints, triage
 from .artifacts import CommandResult, Run, Stage
 
 __all__ = ["canon", "hostdisk", "ladder_mod"]
@@ -103,7 +103,6 @@ def _child(operation, repo, run=None, **arguments):
         "gate_triage": lambda a: triage.classify(
             a["text"], reached=False, fail_marker=None, debugcon=None
         ),
-        "gate_starved": lambda a: hostlock.looks_starved(a["text"]),
         "gate_scanner_error": lambda a: lints._scanner_error(
             subprocess.CompletedProcess([], a["returncode"], a["stdout"], a["stderr"]), "stdout"
         ),
@@ -178,6 +177,10 @@ def _stortest_once(repo, arch, root):
 
 def _net_once(repo, root):
     return _child("net", repo, root=root)
+
+
+def _loader_fat_once(repo, root):
+    return _child("loader_fat", repo, root=root)
 
 
 def _lint_once(repo, arch, root):

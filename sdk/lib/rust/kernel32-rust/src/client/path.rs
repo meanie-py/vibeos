@@ -1145,11 +1145,7 @@ pub unsafe extern "system" fn GetDllDirectoryA(
     let mut AnsiDllDirectory: ANSI_STRING = core::mem::zeroed();
     let mut Length: ULONG;
 
-    RtlInitEmptyAnsiString(
-        &mut AnsiDllDirectory,
-        lpBuffer,
-        nBufferLength as USHORT,
-    );
+    RtlInitEmptyAnsiString(&mut AnsiDllDirectory, lpBuffer, nBufferLength as USHORT);
 
     RtlEnterCriticalSection(&raw mut BaseDllDirectoryLock);
 
@@ -2895,36 +2891,70 @@ pub unsafe extern "system" fn GetSystemWindowsDirectoryW(
     (ReturnLength as usize).wrapping_div(core::mem::size_of::<WCHAR>()) as UINT
 }
 
+/// `\SysWOW64` and its terminator, which follow the Windows directory.
+const SYSWOW64: [WCHAR; 10] = {
+    let name = *b"\\SysWOW64\0";
+    let mut wide = [0; 10];
+    let mut i = 0;
+    while i < name.len() {
+        wide[i] = name[i] as WCHAR;
+        i += 1;
+    }
+    wide
+};
+
+// Not in the C, which answers ERROR_CALL_NOT_IMPLEMENTED as a 32-bit Windows does. A 32-bit
+// program only ever runs under WoW64 here, so it gets the same answer as a 64-bit one.
 #[no_mangle]
-pub unsafe extern "system" fn GetSystemWow64DirectoryW(
-    lpBuffer: LPWSTR,
-    uSize: UINT,
-) -> UINT {
-    DbgPrint(
-        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
-        b"GetSystemWow64DirectoryW\0".as_ptr() as *const i8,
-        b"dll/win32/kernel32/client/path.c\0"
-            .as_ptr() as *const i8,
-        2425i32,
-    );
-    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
-    return 0u32;
+pub unsafe extern "system" fn GetSystemWow64DirectoryW(lpBuffer: LPWSTR, uSize: UINT) -> UINT {
+    let RootLength = BaseWindowsDirectory.Length as usize / core::mem::size_of::<WCHAR>();
+    let Needed = RootLength + SYSWOW64.len();
+    if (uSize as usize) < Needed {
+        return Needed as UINT;
+    }
+    core::ptr::copy_nonoverlapping(BaseWindowsDirectory.Buffer, lpBuffer, RootLength);
+    core::ptr::copy_nonoverlapping(SYSWOW64.as_ptr(), lpBuffer.add(RootLength), SYSWOW64.len());
+    (Needed - 1) as UINT
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn GetSystemWow64DirectoryA(
-    lpBuffer: LPSTR,
-    uSize: UINT,
-) -> UINT {
-    DbgPrint(
-        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
-        b"GetSystemWow64DirectoryA\0".as_ptr() as *const i8,
-        b"dll/win32/kernel32/client/path.c\0"
-            .as_ptr() as *const i8,
-        2442i32,
+pub unsafe extern "system" fn GetSystemWow64DirectoryA(lpBuffer: LPSTR, uSize: UINT) -> UINT {
+    let mut Wide: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut AnsiString: ANSI_STRING = core::mem::zeroed();
+    let mut AnsiLength: ULONG = 0;
+
+    let Length = GetSystemWow64DirectoryW(Wide.as_mut_ptr(), MAX_PATH as UINT);
+    if Length as usize >= Wide.len() {
+        return 0;
+    }
+    let WideString = UNICODE_STRING {
+        Length: (Length as usize * core::mem::size_of::<WCHAR>()) as USHORT,
+        MaximumLength: ((Length as usize + 1) * core::mem::size_of::<WCHAR>()) as USHORT,
+        Buffer: Wide.as_mut_ptr(),
+    };
+
+    let Status = RtlUnicodeToMultiByteSize(
+        &mut AnsiLength,
+        WideString.Buffer,
+        WideString.MaximumLength as ULONG,
     );
-    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
-    return 0u32;
+    if !NT_SUCCESS(Status) {
+        return 0;
+    }
+    if uSize < AnsiLength {
+        return AnsiLength;
+    }
+
+    RtlInitEmptyAnsiString(
+        &mut AnsiString,
+        lpBuffer,
+        uSize.min(USHORT::MAX as UINT) as USHORT,
+    );
+    let Status = BasepUnicodeStringTo8BitString(&mut AnsiString, &raw const WideString, 0);
+    if !NT_SUCCESS(Status) {
+        return 0;
+    }
+    AnsiString.Length as UINT
 }
 
 // Upstream-sync 2026-09: SetSearchPathMode is a real lost export (path.c genuinely

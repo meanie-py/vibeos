@@ -324,6 +324,7 @@ iphlpapi_apitest.exe icmp FAIL-EXIT pass=9 fail=2 skip=0 exit=2
     assert icmp.c:128
 kernel32_apitest.exe ActCtxWithXmlNamespaces FAIL-EXIT pass=2 fail=1 skip=0 exit=1
     assert FindActCtxSectionStringW.c:140
+kernel32_apitest.exe BoolResults OK pass=44 fail=0 skip=0 exit=0
 kernel32_apitest.exe ConsoleCP FAIL-EXIT pass=851 fail=11 skip=1 exit=11
     assert ConsoleCP.c:320
     assert ConsoleCP.c:350

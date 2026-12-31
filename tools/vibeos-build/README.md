@@ -24,7 +24,8 @@ with output/refusal fixtures. Existing Python modules are compatibility adapters
 | `sdk-recipe --write\|--check [--arch ARCH]` | Capture/factor SDK and host-tool recipes from Ninja | `sdk_recipe.py` |
 | `build-bench --arches ARCH... [--clean] [--repeat N] [--output FILE]` | Run the build/lint trial graph with durable child receipts and independent resource samples | `tests/qemu/cli/buildbench.py` |
 | `cargo-orchestrate --arch ARCH [--manifest] [--list] [--dry-run] [TARGET...]` | Plan Cargo cells, reuse SDK inputs, supervise producers and post-link/copy declared outputs | `cargo_orchestrate.py` |
-| `strip-cd-media --lst FILE --out FILE --cache DIR --objcopy TOOL` | Strip media copies and publish checked PE checksums; `--file FILE` selects single-file mode | `strip_cd_media.py` |
+| `strip-cd-media --lst FILE --out FILE --cache DIR --objcopy TOOL` | Strip media copies and publish checked PE checksums; `--dff FILE` takes cabman's file list instead, `--file FILE` one file | `strip_cd_media.py` |
+| `media-limit FILE BYTES` | Fail when an image is larger than its medium holds | |
 | `ramdisk-tree LIST... --out DIR [--canon FROM TO]` | Validate and stage the case-folded ramdisk graft tree | `ramdisk_tree.py` |
 | `artifact-executor [OPTIONS]` | Prepare and execute a captured body in the isolated worker | `artifact_executor.py` |
 | `artifact-runtime request\|repair --supervisor FILE ...` | Serve supervised immutable-body consumers or exact missing-blob repair | `artifact_runtime.py` |

@@ -37,7 +37,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${CONUTILS_RUST_TARGET_DIR}/${CONUTILS_RUST_TARGET}/release/libconutils_rust.a
         ${CONUTILS_RUST_LIB}
-    DEPENDS ${CONUTILS_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${CONUTILS_RUST_SRCS}
             ${CONUTILS_RUST_WORKSPACE_DIR}/conutils-rust/Cargo.toml
     WORKING_DIRECTORY ${CONUTILS_RUST_WORKSPACE_DIR}
     COMMENT "Building conutils-rust (${CONUTILS_RUST_TARGET})"

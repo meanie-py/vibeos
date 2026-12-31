@@ -26,7 +26,7 @@ use smoltcp::time::Instant;
 pub const FRAME_MAX: usize = 1536;
 /// RX ring depth. One full miniport indication burst should fit before the
 /// worker's next poll drains it; overflow drops frames (counted) — TCP/ARP retry.
-const RING_SLOTS: usize = 64;
+const RING_SLOTS: usize = 128;
 
 #[derive(Clone, Copy)]
 struct Slot {
@@ -178,7 +178,7 @@ impl Device for NdisPhy {
         let mut caps = DeviceCapabilities::default();
         caps.medium = Medium::Ethernet;
         caps.max_transmission_unit = 1500;
-        caps.max_burst_size = Some(1);
+        caps.max_burst_size = Some(RING_SLOTS - 1);
         caps
     }
 }

@@ -11,12 +11,12 @@
 use alloc::vec;
 use alloc::vec::Vec;
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
 
 use smoltcp::iface::{Interface, SocketHandle, SocketSet};
 use smoltcp::phy::ChecksumCapabilities;
 use smoltcp::socket::{icmp, tcp, udp};
-use smoltcp::wire::{Icmpv4Packet, Icmpv4Repr, IpAddress, Ipv4Address};
+use smoltcp::wire::{Icmpv4Packet, Icmpv4Repr, IpAddress, IpEndpoint};
 
 use ntkrnl_sys::ddk::{
     IoAcquireCancelSpinLock, IoReleaseCancelSpinLock, IofCompleteRequest, KIRQL, NTSTATUS,
@@ -32,6 +32,7 @@ use crate::time::now;
 const STATUS_SUCCESS: NTSTATUS = 0;
 const STATUS_TIMEOUT: NTSTATUS = 0x0000_0102;
 const STATUS_CONNECTION_REFUSED: NTSTATUS = 0xC000_0236u32 as NTSTATUS;
+const STATUS_INSUFFICIENT_RESOURCES: NTSTATUS = 0xC000_009Au32 as NTSTATUS;
 const STATUS_IO_TIMEOUT: NTSTATUS = 0xC000_00B5u32 as NTSTATUS;
 /// Windows' default connect timeout: the initial SYN plus two retries (3s, 6s, 12s).
 const CONNECT_TIMEOUT_MS: i64 = 21_000;
@@ -60,23 +61,26 @@ unsafe fn complete_unregistered(irp: usize, status: NTSTATUS, info: usize) {
     IofCompleteRequest(irp, 0);
 }
 
-/// Worker→IRP completion of a pended IRP, named by its pend TOKEN (see PENDING). Safe to
-/// call at PASSIVE with no engine lock held. A no-op if the cancel routine claimed the IRP
+/// Worker→IRP completion of a pended IRP, named by its pend TOKEN (see PENDING). Call it
+/// at PASSIVE with no engine lock held. A no-op if the cancel routine claimed the IRP
 /// first: it has completed it, and it may already be freed, so it must not be touched.
-unsafe fn complete(tok: usize, status: NTSTATUS, info: usize) {
+fn complete(tok: usize, status: NTSTATUS, info: usize) {
     let Some(irp) = (if tok == 0 { None } else { claim(tok) }) else {
         return;
     };
-    crate::watch::phase(crate::watch::Phase::Complete, irp);
-    if IoSetCancelRoutine(irp as PIRP, None).is_none() {
-        // IoCancelIrp has already called the routine, which lost the claim to us. It
-        // holds the cancel spinlock until its first statement has read CancelIrql;
-        // wait for that before the IRP can be freed under it.
-        let mut irql: KIRQL = 0;
-        IoAcquireCancelSpinLock(&mut irql);
-        IoReleaseCancelSpinLock(irql);
+    // SAFETY: the claim makes this the only owner of a request that isn't completed yet.
+    unsafe {
+        crate::watch::phase(crate::watch::Phase::Complete, irp);
+        if IoSetCancelRoutine(irp as PIRP, None).is_none() {
+            // IoCancelIrp has already called the routine, which lost the claim to us. It
+            // holds the cancel spinlock until its first statement has read CancelIrql;
+            // wait for that before the IRP can be freed under it.
+            let mut irql: KIRQL = 0;
+            IoAcquireCancelSpinLock(&mut irql);
+            IoReleaseCancelSpinLock(irql);
+        }
+        complete_unregistered(irp, status, info);
     }
-    complete_unregistered(irp, status, info);
 }
 
 // --------------------------------------------------------------------------- #
@@ -126,9 +130,15 @@ static ENDPOINTS: Endpoints = Endpoints { lock: UnsafeCell::new(0), table: Unsaf
 /// The local endpoint the worker last published for object `id` (an address or a
 /// connection), or None if the worker has not seen it yet.
 pub fn published_endpoint(id: u64) -> Option<([u8; 4], u16)> {
+    with_endpoints(|t| t.iter().find(|e| e.0 == id).map(|e| (e.1, e.2)))
+}
+
+/// `body` runs under a spinlock: it must neither allocate nor free.
+fn with_endpoints<R>(body: impl FnOnce(&mut Vec<(u64, [u8; 4], u16)>) -> R) -> R {
+    // SAFETY: the lock makes this the only reference to the table; no caller nests.
     unsafe {
         let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
-        (*ENDPOINTS.table.get()).iter().find(|e| e.0 == id).map(|e| (e.1, e.2))
+        body(&mut *ENDPOINTS.table.get())
     }
 }
 
@@ -149,16 +159,13 @@ fn local_endpoint(id: u64, iface: &Interface, sockets: &SocketSet<'static>, stat
 }
 
 fn publish_one(id: u64, ip: [u8; 4], port: u16) {
-    unsafe {
-        let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
-        let t = &mut *ENDPOINTS.table.get();
-        if t.len() == t.capacity() {
-            // Growing allocates; never under the spinlock. Rare: the end-of-pump publish
-            // rebuilds the table with room for every object.
-            return;
+    with_endpoints(|t| {
+        // Growing allocates; never under the spinlock. Rare: the end-of-pump publish
+        // rebuilds the table with room for every object.
+        if t.len() < t.capacity() {
+            t.push((id, ip, port));
         }
-        t.push((id, ip, port));
-    }
+    });
 }
 
 fn publish_endpoints(iface: &Interface, sockets: &SocketSet<'static>, state: &TdiState) {
@@ -169,10 +176,7 @@ fn publish_endpoints(iface: &Interface, sockets: &SocketSet<'static>, state: &Td
             fresh.push((id, ip, port));
         }
     }
-    unsafe {
-        let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
-        core::mem::swap(&mut *ENDPOINTS.table.get(), &mut fresh);
-    }
+    with_endpoints(|t| core::mem::swap(t, &mut fresh));
     // `fresh` (the old table) is freed here, outside the spinlock.
 }
 
@@ -199,6 +203,27 @@ fn claim(tok: usize) -> Option<usize> {
         let pos = irps.iter().position(|&(t, _)| t == tok)?;
         Some(irps.swap_remove(pos).1)
     }
+}
+
+/// Copies what waiting sends still have to pass on to the end of `tail` and completes them. Whether
+/// there was any, or None if there is no pool: then the rest stay where they are.
+fn take_over(sends: &mut Vec<(usize, usize, usize, usize)>, tail: &mut Vec<u8>) -> Option<bool> {
+    let mut any = false;
+    while let Some(&(irp, data, len, off)) = sends.first() {
+        // Allocated outside the PENDING spinlock; filled under it.
+        tail.try_reserve_exact(len - off).ok()?;
+        let copied = with_pending(irp, || {
+            tail.extend_from_slice(unsafe {
+                core::slice::from_raw_parts((data + off) as *const u8, len - off)
+            });
+        });
+        sends.remove(0);
+        if copied.is_some() {
+            complete(irp, STATUS_SUCCESS, len);
+        }
+        any = true;
+    }
+    Some(any)
 }
 
 /// The cancel routine's claim: it knows only the IRP. An IRP is pended at most once at a
@@ -284,14 +309,30 @@ pub enum Cmd {
     },
     /// getsockname: report the local address of a connection or address object
     /// into the IRP's MDL (out/out_len), then complete.
-    QueryAddress { id: u64, irp: usize, out: usize, out_len: usize },
-    /// IOCTL_TCP_SET_INFORMATION_EX route programming (M9 item 4): add or remove
-    /// the IPv4 default route via `gw`. The dispatch acks the IRP synchronously;
-    /// this only reprograms the worker-owned interface routing table.
-    SetDefaultRoute { gw: [u8; 4], add: bool },
-    Send { conn_id: u64, irp: usize, data: usize, len: usize },
-    Receive { conn_id: u64, irp: usize, buf: usize, len: usize },
-    Disconnect { conn_id: u64, irp: usize },
+    QueryAddress {
+        id: u64,
+        irp: usize,
+        out: usize,
+        out_len: usize,
+    },
+    Send {
+        conn_id: u64,
+        irp: usize,
+        data: usize,
+        len: usize,
+    },
+    Receive {
+        conn_id: u64,
+        irp: usize,
+        buf: usize,
+        len: usize,
+    },
+    /// `abort`: end the connection with a reset instead of after what was sent.
+    Disconnect {
+        conn_id: u64,
+        irp: usize,
+        abort: bool,
+    },
     // Connectionless (UDP) datagram path — rides on the ADDRESS object.
     SendDatagram { addr_id: u64, irp: usize, data: usize, len: usize, ip: [u8; 4], port: u16 },
     ReceiveDatagram { addr_id: u64, irp: usize, buf: usize, len: usize, ret_info: usize },
@@ -362,6 +403,10 @@ pub fn alloc_id() -> u64 {
 /// the inbox after that, so a command posted then would never be seen.
 static ENGINE_DEAD: AtomicBool = AtomicBool::new(false);
 
+/// The event the worker waits on, set by `post` so that it sees a command at once instead of at its
+/// next timeout. Null until the worker has made it.
+pub static WAKE: AtomicPtr<ntkrnl_sys::ddk::KEVENT> = AtomicPtr::new(core::ptr::null_mut());
+
 /// Post a command from the TDI dispatch (any thread).
 pub fn post(cmd: Cmd) {
     unsafe {
@@ -369,6 +414,11 @@ pub fn post(cmd: Cmd) {
             let _lock = SpinLockGuard::acquire(INBOX.lock.get());
             if !ENGINE_DEAD.load(Ordering::Relaxed) {
                 (*INBOX.queue.get()).push(cmd);
+                drop(_lock);
+                let wake = WAKE.load(Ordering::Acquire);
+                if !wake.is_null() {
+                    ntkrnl_sys::ddk::KeSetEvent(wake, 0, 0);
+                }
                 return;
             }
         }
@@ -441,7 +491,6 @@ unsafe fn fail_dead(cmd: Cmd) {
         | Cmd::CreateConn { .. }
         | Cmd::SetEvent { .. }
         | Cmd::Associate { .. }
-        | Cmd::SetDefaultRoute { .. }
         | Cmd::CloseConn { .. }
         | Cmd::CloseAddr { .. }
         // The cancel routine already completed this IRP; completing it again would
@@ -511,7 +560,54 @@ struct Conn {
     /// 2026-07-08.
     send_q: Vec<(usize, usize, usize, usize)>,
     connected: bool,
+    /// The peer has sent all it had. smoltcp forgets that when TIME-WAIT ends.
+    ended: bool,
+    /// What had arrived and was not yet received at TIME-WAIT, whose end empties the socket.
+    rest: Vec<u8>,
+    /// AFD asked for the connection to end, so closing it lets the data already sent arrive.
+    disconnected: bool,
+    /// Taken over from sends when AFD asked for the end, still to go into the socket: AFD's request
+    /// does not wait for a peer that reads slowly.
+    tail: Vec<u8>,
+    /// End the connection in order as soon as `tail` and `send_q` are empty.
+    ending: bool,
 }
+
+/// Puts what fits of `tail` into the socket, and drops it when the connection is gone.
+fn push_tail(s: &mut tcp::Socket, tail: &mut Vec<u8>) {
+    if !s.may_send() {
+        *tail = Vec::new();
+    } else if !tail.is_empty() && s.can_send() {
+        let n = s.send_slice(tail).unwrap_or(0);
+        tail.drain(..n);
+    }
+}
+
+/// A closed connection whose last data and FIN, or whose reset, are still on their way.
+struct Closing {
+    socket: SocketHandle,
+    /// The program ended with the connection open: it is reset once the peer has what was sent,
+    /// as on Windows 11.
+    reset: bool,
+    local_port: u16,
+    /// See `Conn::tail`.
+    tail: Vec<u8>,
+    /// What the peer has not yet acknowledged, and when it stops being worth waiting for.
+    unsent: usize,
+    until_ms: i64,
+}
+
+/// How long a closed connection waits without progress. A peer may leave data unread for a long time,
+/// such as a paused download; one that has everything has only its own end to send.
+const fn closing_ms(unsent: usize) -> i64 {
+    if unsent > 0 { 600_000 } else { 60_000 }
+}
+/// Then for a reset to leave; also how long TIME-WAIT is kept, in case the last ACK was lost.
+const LAST_PACKET_MS: i64 = 1000;
+/// Each keeps its buffers, so peers that never answer must not pile up: past this many, the one
+/// with the least time left is reset for each new one: first those whose peer has everything, then the
+/// one longest without progress.
+const CLOSING_MAX: usize = 200;
 
 /// An in-flight ICMP echo IOCTL awaiting its reply (or timeout).
 struct PendingPing {
@@ -566,6 +662,58 @@ const _: () = {
 
 /// A handshake the peer never finishes gives its place back after this long.
 const HANDSHAKE_TIMEOUT: smoltcp::time::Duration = smoltcp::time::Duration::from_secs(20);
+
+const WINDOW_MIN: usize = 4096;
+/// Without window scaling, and smoltcp's clamp to the NIC's frames compares unscaled values.
+const WINDOW_MAX: usize = 65535;
+const TX_BUF_MIN: usize = 8192;
+
+/// The receive buffer, and so the window, of a new connection, when the open ones have `in_use` bytes.
+/// Every peer may fill its window at once and the NIC has `rx_frames` buffers for all of them, a
+/// quarter of them kept for other traffic. Each new connection takes a third of what is left, so the
+/// sum stays within the NIC's buffers until connections get the minimum.
+const fn window_for(rx_frames: usize, in_use: usize) -> usize {
+    let third = (rx_frames * 1460 * 3 / 4).saturating_sub(in_use) / 3;
+    if third < WINDOW_MIN {
+        WINDOW_MIN
+    } else if third > WINDOW_MAX {
+        WINDOW_MAX
+    } else {
+        third
+    }
+}
+const _: () = {
+    assert!(
+        window_for(1, 0) == WINDOW_MIN
+            && window_for(128, 0) == 46720
+            && window_for(256, 0) == WINDOW_MAX
+    );
+    assert!(window_for(128, 46720) == 31146 && window_for(128, usize::MAX) == WINDOW_MIN);
+};
+
+/// The windows of all connections that can receive. A closed one takes no more data: the first
+/// that comes after its own has arrived resets it.
+fn windows_in_use(sockets: &SocketSet<'static>, closing: &[Closing]) -> usize {
+    sockets
+        .iter()
+        .filter_map(|(h, s)| match s {
+            smoltcp::socket::Socket::Tcp(t)
+                if t.is_active() && !closing.iter().any(|c| c.socket == h) =>
+            {
+                Some(t.recv_capacity())
+            }
+            _ => None,
+        })
+        .sum()
+}
+
+/// A zeroed buffer, or None: a `vec!` that finds no pool stops the system.
+fn buffer(len: usize) -> Option<Vec<u8>> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(len).ok()?;
+    v.resize(len, 0);
+    Some(v)
+}
 
 /// Per-connection buffer (rx and tx each). 2KiB holds a request; larger responses stream via
 /// the pended-send path across pumps.
@@ -651,6 +799,7 @@ pub fn before_frame(frame: &[u8], sockets: &mut SocketSet<'static>, state: &mut 
                 tcp::SocketBuffer::new(vec![0u8; SHADOW_BUF]),
             );
             sock.set_timeout(Some(HANDSHAKE_TIMEOUT));
+            sock.set_ack_delay(None);
             if sock.listen(dport).is_ok() {
                 lp.shadows.push(sockets.add(sock));
             }
@@ -672,6 +821,7 @@ pub struct TdiState {
     icmp: Option<SocketHandle>,
     icmp_seq: u16,
     pings: Vec<PendingPing>,
+    closing: Vec<Closing>,
 }
 
 impl TdiState {
@@ -684,6 +834,7 @@ impl TdiState {
             icmp: None,
             icmp_seq: 0,
             pings: Vec::new(),
+            closing: Vec::new(),
         }
     }
 
@@ -697,22 +848,29 @@ impl TdiState {
 
 /// Called by the worker each poll iteration: drain the inbox, apply commands,
 /// then reconcile pended IRPs against socket state.
-pub fn pump(iface: &mut Interface, sockets: &mut SocketSet<'static>, state: &mut TdiState) {
+/// `rx_frames`: how many frames the NIC can hold for us, which bounds the TCP windows.
+pub fn pump(
+    iface: &mut Interface,
+    sockets: &mut SocketSet<'static>,
+    state: &mut TdiState,
+    rx_frames: usize,
+) {
     let mut cmds = Vec::new();
     drain_into(&mut cmds);
     for cmd in cmds.drain(..) {
         // The command's discriminant, for the watchdog (crate::watch).
         crate::watch::phase(crate::watch::Phase::Apply, cmd_kind(&cmd));
-        apply(cmd, iface, sockets, state);
+        apply(cmd, iface, sockets, state, rx_frames);
     }
     crate::watch::phase(crate::watch::Phase::Bridge, 0);
     bridge(sockets, state);
+    finish_closing(sockets, state);
     pump_icmp(sockets, state);
     publish_endpoints(iface, sockets, state);
 }
 
 /// The command's kind for the watchdog (crate::watch): 1-based, in `Cmd`'s declaration order
-/// (1 CreateAddr, 2 CreateConn, 3 SetEvent, 4 Associate, 5 Connect, 6 Listen, 7 QueryAddress, 8 SetDefaultRoute, 9 Send, 10 Receive, 11 Disconnect, 12 SendDatagram, 13 ReceiveDatagram, 14 CloseConn, 15 CloseAddr, 16 Cancel, 17 IcmpEcho).
+/// (1 CreateAddr, 2 CreateConn, 3 SetEvent, 4 Associate, 5 Connect, 6 Listen, 7 QueryAddress, 9 Send, 10 Receive, 11 Disconnect, 12 SendDatagram, 13 ReceiveDatagram, 14 CloseConn, 15 CloseAddr, 16 Cancel, 17 IcmpEcho).
 fn cmd_kind(cmd: &Cmd) -> usize {
     match cmd {
         Cmd::CreateAddr { .. } => 1,
@@ -722,7 +880,6 @@ fn cmd_kind(cmd: &Cmd) -> usize {
         Cmd::Connect { .. } => 5,
         Cmd::Listen { .. } => 6,
         Cmd::QueryAddress { .. } => 7,
-        Cmd::SetDefaultRoute { .. } => 8,
         Cmd::Send { .. } => 9,
         Cmd::Receive { .. } => 10,
         Cmd::Disconnect { .. } => 11,
@@ -735,7 +892,13 @@ fn cmd_kind(cmd: &Cmd) -> usize {
     }
 }
 
-fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, state: &mut TdiState) {
+fn apply(
+    cmd: Cmd,
+    iface: &mut Interface,
+    sockets: &mut SocketSet<'static>,
+    state: &mut TdiState,
+    rx_frames: usize,
+) {
     match cmd {
         Cmd::CreateAddr { id, ip, port } => {
             // Windows picks the ephemeral port at bind(), so getsockname reports it and a
@@ -776,6 +939,11 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
                 recv: Vec::new(),
                 send_q: Vec::new(),
                 connected: false,
+                ended: false,
+                rest: Vec::new(),
+                disconnected: false,
+                tail: Vec::new(),
+                ending: false,
             });
         }
         Cmd::SetEvent { addr_id, ev_type, handler, context } => {
@@ -797,10 +965,15 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
         }
         Cmd::Connect { conn_id, ip, port, irp } => {
             // Fresh tcp socket for this connection.
-            let sock = tcp::Socket::new(
-                tcp::SocketBuffer::new(vec![0u8; 8192]),
-                tcp::SocketBuffer::new(vec![0u8; 8192]),
-            );
+            let want = window_for(rx_frames, windows_in_use(sockets, &state.closing));
+            let Some((rx, tx)) = buffer(want).zip(buffer(want.max(TX_BUF_MIN))) else {
+                complete(irp, STATUS_INSUFFICIENT_RESOURCES, 0);
+                return;
+            };
+            let mut sock = tcp::Socket::new(tcp::SocketBuffer::new(rx), tcp::SocketBuffer::new(tx));
+            // Off: smoltcp sends an ACK at once only for more than one segment, and the sender may be
+            // waiting for this one. The 10 ms delay, rounded up to a tick, cost 10 to 20 ms per packet.
+            sock.set_ack_delay(None);
             let handle = sockets.add(sock);
             // Connect FROM the port the associated address object was bound to, as Windows
             // does (kmtest TcpIpConnect binds 54321 and checks accept() sees it); only an
@@ -812,21 +985,31 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
                 .map(|a| a.local_port)
                 .unwrap_or(0);
             let local = if bound != 0 { bound } else { 50000u16.wrapping_add((conn_id & 0x3fff) as u16) };
+            // An older connection between the same two ends would take the new one's packets.
+            let peer = IpEndpoint::new(IpAddress::v4(ip[0], ip[1], ip[2], ip[3]), port);
+            state.closing.retain(|c| {
+                let same = c.local_port == local
+                    && sockets.get::<tcp::Socket>(c.socket).remote_endpoint() == Some(peer);
+                if same {
+                    sockets.remove(c.socket);
+                }
+                !same
+            });
             let r = sockets.get_mut::<tcp::Socket>(handle).connect(
                 iface.context(),
                 (IpAddress::v4(ip[0], ip[1], ip[2], ip[3]), port),
                 local,
             );
-            if let Some(c) = state.conn(conn_id) {
+            let conn = state.conn(conn_id).map(|c| {
                 c.handle = Some(handle);
-                if r.is_ok() {
+                c
+            });
+            match conn {
+                Some(c) if r.is_ok() => {
                     c.connect_irp = irp;
                     c.connect_ms = crate::time::now().total_millis();
-                } else {
-                    unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
                 }
-            } else {
-                unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                _ => complete(irp, STATUS_CONNECTION_REFUSED, 0),
             }
         }
         Cmd::Listen {
@@ -844,7 +1027,7 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
                 .map(|a| a.local_port)
                 .unwrap_or(0);
             if local_port == 0 || state.conn(conn_id).is_none() {
-                unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                complete(irp, STATUS_CONNECTION_REFUSED, 0);
             } else {
                 let lpi = match state
                     .listen_ports
@@ -904,24 +1087,14 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
                 // Upstream d1a2948f95's tcpip answer; this used to succeed with port 0.
                 None => (STATUS_ADDRESS_NOT_ASSOCIATED, 0),
             };
-            unsafe { complete(irp, status, written) };
-        }
-        Cmd::SetDefaultRoute { gw, add } => {
-            if add {
-                let r = Ipv4Address::new(gw[0], gw[1], gw[2], gw[3]);
-                let _ = iface.routes_mut().add_default_ipv4_route(r);
-                nsprint!("[NETSTACK] route: default via {}.{}.{}.{}\n", gw[0], gw[1], gw[2], gw[3]);
-            } else {
-                iface.routes_mut().remove_default_ipv4_route();
-                nsprint!("[NETSTACK] route: default removed\n");
-            }
+            complete(irp, status, written);
         }
         Cmd::Send { conn_id, irp, data, len } => {
             // Queue; the bridge drains into the socket as tx space frees and
             // completes the IRP only once ALL bytes are accepted (see send_q).
             match state.conn(conn_id) {
                 Some(c) if c.handle.is_some() => c.send_q.push((irp, data, len, 0)),
-                _ => unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) },
+                _ => complete(irp, STATUS_CONNECTION_REFUSED, 0),
             }
         }
         Cmd::Receive { conn_id, irp, buf, len } => {
@@ -929,16 +1102,38 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
                 c.unaccepted = 0;
                 c.recv.push((irp, buf, len));
             } else {
-                unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                complete(irp, STATUS_CONNECTION_REFUSED, 0);
             }
         }
-        Cmd::Disconnect { conn_id, irp } => {
+        Cmd::Disconnect {
+            conn_id,
+            irp,
+            abort,
+        } => {
             if let Some(c) = state.conn(conn_id) {
+                c.disconnected = true;
                 if let Some(h) = c.handle {
-                    sockets.get_mut::<tcp::Socket>(h).close();
+                    let s = sockets.get_mut::<tcp::Socket>(h);
+                    let took = if abort { None } else { take_over(&mut c.send_q, &mut c.tail) };
+                    match took {
+                        // AFD may have passed on more bytes when these sends completed. They are in
+                        // the inbox now, so look again after them.
+                        Some(true) => {
+                            post(Cmd::Disconnect { conn_id, irp, abort });
+                            return;
+                        }
+                        // bridge() closes it, in this pass if there is nothing to send.
+                        Some(false) => c.ending = true,
+                        // Without pool too: the peer must not take what it got for everything.
+                        None => {
+                            c.tail = Vec::new();
+                            c.ending = false;
+                            s.abort();
+                        }
+                    }
                 }
             }
-            unsafe { complete(irp, STATUS_SUCCESS, 0) };
+            complete(irp, STATUS_SUCCESS, 0);
         }
         Cmd::SendDatagram { addr_id, irp, data, len, ip, port } => {
             // `data` is the request's MDL mapping: read it only inside with_pending. The
@@ -977,14 +1172,14 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
             if done == STATUS_SUCCESS && broadcast {
                 loop_back_broadcast(state, sockets, iface_ipv4(iface), src_port, port, &local_copy);
             }
-            unsafe { complete(irp, done, sent) };
+            complete(irp, done, sent);
         }
         Cmd::ReceiveDatagram { addr_id, irp, buf, len, ret_info } => {
             if let Some(a) = state.addr(addr_id) {
                 ensure_udp(a, sockets);
                 a.recv_dg.push((irp, buf, len, ret_info));
             } else {
-                unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                complete(irp, STATUS_CONNECTION_REFUSED, 0);
             }
         }
         Cmd::Cancel { irp } => {
@@ -1011,10 +1206,26 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
         }
         Cmd::CloseConn { id } => {
             if let Some(pos) = state.conns.iter().position(|c| c.id == id) {
-                if let Some(h) = state.conns[pos].handle {
-                    sockets.remove(h);
+                let conn = state.conns.swap_remove(pos);
+                if let Some(h) = conn.handle {
+                    let s = sockets.get_mut::<tcp::Socket>(h);
+                    if conn.disconnected && conn.tail.is_empty() {
+                        s.close();
+                    }
+                    let (local_port, unsent) = (
+                        s.local_endpoint().map_or(0, |e| e.port),
+                        s.send_queue() + conn.tail.len(),
+                    );
+                    let until_ms = now().total_millis() + closing_ms(unsent);
+                    state.closing.push(Closing {
+                        socket: h,
+                        reset: !conn.disconnected,
+                        local_port,
+                        tail: conn.tail,
+                        unsent,
+                        until_ms,
+                    });
                 }
-                state.conns.swap_remove(pos);
             }
         }
         Cmd::CloseAddr { id } => {
@@ -1253,8 +1464,8 @@ unsafe fn complete_ping_timeout(p: &PendingPing) {
     }
 }
 
-/// An ephemeral port (49152-65535) that no address object or listen backlog holds, starting
-/// from one derived from the address id so successive binds spread out.
+/// An ephemeral port (49152-65535) that no address object, listen backlog or closing connection
+/// holds, starting from one derived from the address id so successive binds spread out.
 fn ephemeral_port(state: &TdiState, id: u64) -> u16 {
     let base = (id & 0x3fff) as u16;
     (0..0x4000u16)
@@ -1262,6 +1473,7 @@ fn ephemeral_port(state: &TdiState, id: u64) -> u16 {
         .find(|&p| {
             !state.addrs.iter().any(|a| a.local_port == p)
                 && !state.listen_ports.iter().any(|lp| lp.port == p)
+                && !state.closing.iter().any(|c| c.local_port == p)
         })
         .unwrap_or(49152 + base)
 }
@@ -1437,8 +1649,8 @@ fn deliver_datagrams_irp(s: &mut udp::Socket, recv_dg: &mut Vec<(usize, usize, u
             Err(_) => Err(()),
         });
         match got {
-            Some(Ok(n)) => unsafe { complete(irp, STATUS_SUCCESS, n) },
-            Some(Err(())) => unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) },
+            Some(Ok(n)) => complete(irp, STATUS_SUCCESS, n),
+            Some(Err(())) => complete(irp, STATUS_CONNECTION_REFUSED, 0),
             None => {}
         }
     }
@@ -1528,7 +1740,7 @@ fn bridge_listen_backlog(sockets: &mut SocketSet<'static>, state: &mut TdiState)
             }
         }
         nsprint!("[NETSTACK] TDI LISTEN accepted (conn {})\n", state.conns[ci].id);
-        unsafe { complete(irp, STATUS_SUCCESS, 0) };
+        complete(irp, STATUS_SUCCESS, 0);
     }
 }
 
@@ -1560,12 +1772,12 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                     state.conns[ci].connect_irp = 0;
                     state.conns[ci].connected = true;
                     nsprint!("[NETSTACK] TDI connect ESTABLISHED (conn {})\n", state.conns[ci].id);
-                    unsafe { complete(irp, STATUS_SUCCESS, 0) };
+                    complete(irp, STATUS_SUCCESS, 0);
                 }
                 State::Closed | State::TimeWait | State::Closing => {
                     let irp = state.conns[ci].connect_irp;
                     state.conns[ci].connect_irp = 0;
-                    unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                    complete(irp, STATUS_CONNECTION_REFUSED, 0);
                 }
                 // smoltcp never gives up on a SYN by itself, and one parked in SYN-SENT
                 // for a host that never answers ARP re-ARPs every second -- smoltcp
@@ -1580,7 +1792,7 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                     let irp = state.conns[ci].connect_irp;
                     state.conns[ci].connect_irp = 0;
                     nsprint!("[NETSTACK] TDI connect timed out in SYN-SENT (conn {})\n", state.conns[ci].id);
-                    unsafe { complete(irp, STATUS_IO_TIMEOUT, 0) };
+                    complete(irp, STATUS_IO_TIMEOUT, 0);
                 }
                 _ => {}
             }
@@ -1596,14 +1808,15 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
 
         // Send drain: push pended TDI_SEND bytes as tx space frees; complete
         // each IRP only when its WHOLE buffer is queued (TDI semantics — see
-        // Conn.send_q). A dead socket fails the remaining queue loudly.
-        while !state.conns[ci].send_q.is_empty() {
+        // Conn.send_q). A dead socket fails the remaining queue loudly. A tail goes first: it is older.
+        push_tail(s, &mut state.conns[ci].tail);
+        while state.conns[ci].tail.is_empty() && !state.conns[ci].send_q.is_empty() {
             use tcp::State;
             match s.state() {
                 State::Established | State::CloseWait => {}
                 _ => {
                     for (irp, _, _, _) in state.conns[ci].send_q.drain(..) {
-                        unsafe { complete(irp, STATUS_CONNECTION_RESET, 0) };
+                        complete(irp, STATUS_CONNECTION_RESET, 0);
                     }
                     break;
                 }
@@ -1619,11 +1832,16 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
             };
             if off + n == len {
                 state.conns[ci].send_q.remove(0);
-                unsafe { complete(irp, STATUS_SUCCESS, len) };
+                complete(irp, STATUS_SUCCESS, len);
             } else {
                 state.conns[ci].send_q[0].3 = off + n;
                 break; // tx buffer full — resume next pump iteration
             }
+        }
+        let c = &mut state.conns[ci];
+        if c.ending && c.tail.is_empty() && c.send_q.is_empty() {
+            c.ending = false;
+            s.close();
         }
 
         // Receive delivery.
@@ -1631,19 +1849,9 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
             // AFD model: upcall the registered TDI_EVENT_RECEIVE handler.
             indicate_receive(s, handler, context, conn_ctx);
         } else {
-            // Legacy IRP-receive model (kernel self-test before the event path).
-            while !state.conns[ci].recv.is_empty() && s.can_recv() {
-                let (irp, buf, len) = state.conns[ci].recv.remove(0);
-                let got = with_pending(irp, || {
-                    let dst = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, len) };
-                    s.recv_slice(dst)
-                });
-                match got {
-                    Some(Ok(n)) => unsafe { complete(irp, STATUS_SUCCESS, n) },
-                    Some(Err(_)) => unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) },
-                    None => {} // cancelled
-                }
-            }
+            // AFD's way: a waiting TDI_RECEIVE. (The event handler above has only the kernel
+            // self-test as a user, which does not look for the end of the stream.)
+            deliver_received(s, &mut state.conns[ci]);
         }
     }
 
@@ -1668,7 +1876,7 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                 });
                 if copied.is_some() {
                     a.local_dg.remove(0);
-                    unsafe { complete(irp, STATUS_SUCCESS, n) };
+                    complete(irp, STATUS_SUCCESS, n);
                 }
             }
         }
@@ -1681,6 +1889,120 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
             deliver_datagrams_irp(s, &mut state.addrs[ai].recv_dg);
         }
     }
+}
+
+/// Completes a connection's waiting receives: first with all that has arrived, then, when nothing
+/// more can come, with 0 bytes if the peer has ended its stream and an error if the connection broke.
+fn deliver_received(s: &mut tcp::Socket, c: &mut Conn) {
+    use tcp::State;
+    if matches!(
+        s.state(),
+        State::CloseWait | State::LastAck | State::Closing | State::TimeWait
+    ) {
+        c.ended = true;
+    }
+    if s.state() == State::TimeWait && s.can_recv() {
+        // No pool: the next pass tries again.
+        if let Some(mut rest) = buffer(s.recv_queue()) {
+            let n = s.recv_slice(&mut rest).unwrap_or(0);
+            rest.truncate(n);
+            c.rest = rest;
+        }
+    }
+    while !c.recv.is_empty() && (!c.rest.is_empty() || s.can_recv()) {
+        let (irp, buf, len) = c.recv.remove(0);
+        let got = with_pending(irp, || {
+            let dst = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, len) };
+            if c.rest.is_empty() {
+                return s.recv_slice(dst).unwrap_or(0);
+            }
+            let n = len.min(c.rest.len());
+            dst[..n].copy_from_slice(&c.rest[..n]);
+            c.rest.drain(..n);
+            n
+        });
+        // None: cancelled.
+        if let Some(n) = got {
+            complete(irp, STATUS_SUCCESS, n);
+        }
+    }
+    if c.connected && c.rest.is_empty() && !s.may_recv() {
+        // A FIN and a reset can arrive together, and only this shows the FIN then.
+        c.ended |= matches!(s.recv(|_| (0, ())), Err(tcp::RecvError::Finished));
+        let status = if c.ended {
+            STATUS_SUCCESS
+        } else {
+            STATUS_CONNECTION_RESET
+        };
+        for (irp, _, _) in c.recv.drain(..) {
+            complete(irp, status, 0);
+        }
+    }
+}
+
+/// Lets closed connections finish: the peer still gets what was sent before the close.
+fn finish_closing(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
+    use tcp::State;
+    let now_ms = now().total_millis();
+    let open = |sockets: &SocketSet<'static>, c: &Closing| {
+        sockets.get::<tcp::Socket>(c.socket).state() != State::Closed
+    };
+    for _ in CLOSING_MAX..state.closing.iter().filter(|c| open(sockets, c)).count() {
+        let Some(h) = state
+            .closing
+            .iter()
+            .filter(|c| open(sockets, c))
+            .min_by_key(|c| c.until_ms)
+            .map(|c| c.socket)
+        else {
+            break;
+        };
+        sockets.get_mut::<tcp::Socket>(h).abort();
+    }
+    state.closing.retain_mut(|c| {
+        let s = sockets.get_mut::<tcp::Socket>(c.socket);
+        if s.can_recv() {
+            if s.state() == State::FinWait2 {
+                // The peer has all our data and goes on sending: tell it that nobody reads.
+                s.abort();
+            } else {
+                let _ = s.recv(|b| (b.len(), ()));
+            }
+        }
+        if !c.tail.is_empty() {
+            push_tail(s, &mut c.tail);
+            if c.tail.is_empty() {
+                s.close();
+            }
+        }
+        let unsent = s.send_queue() + c.tail.len();
+        if unsent < c.unsent {
+            c.unsent = unsent;
+            c.until_ms = now_ms + closing_ms(c.unsent);
+        }
+        if c.reset && c.unsent == 0 {
+            s.abort();
+        }
+        if matches!(s.state(), State::Closed | State::TimeWait) {
+            c.until_ms = c.until_ms.min(now_ms + LAST_PACKET_MS);
+        }
+        let over = now_ms >= c.until_ms;
+        let done = match s.state() {
+            // smoltcp drops the endpoint once the reset has left.
+            State::Closed => over || s.remote_endpoint().is_none(),
+            State::TimeWait => over,
+            _ => {
+                if over {
+                    s.abort();
+                }
+                false
+            }
+        };
+        if done {
+            sockets.remove(c.socket);
+        }
+        !done
+    });
 }
 
 /// Upcall AFD's TDI_EVENT_RECEIVE handler for all currently-available stream data

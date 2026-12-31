@@ -38,6 +38,9 @@ impl Rule for ExportNamePrefix {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 static PREFIXED: LazyLock<Regex> = LazyLock::new(|| {

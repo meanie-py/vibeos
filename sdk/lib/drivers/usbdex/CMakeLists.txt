@@ -34,7 +34,7 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
         ${USBDEX_RUST_TARGET_DIR}/${USBDEX_RUST_TARGET}/release/libusbdex_rust.a
         ${USBDEX_RUST_LIB}
-    DEPENDS ${USBDEX_RUST_SRCS}
+    DEPENDS ${RUST_TOOLCHAIN_INPUTS} ${USBDEX_RUST_SRCS}
             ${USBDEX_RUST_WORKSPACE_DIR}/usbdex-rust/Cargo.toml
     WORKING_DIRECTORY ${USBDEX_RUST_WORKSPACE_DIR}
     COMMENT "Building usbdex-rust (${USBDEX_RUST_TARGET})"

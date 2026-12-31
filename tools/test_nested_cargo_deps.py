@@ -1,5 +1,6 @@
 """Exercise shipping nested-Cargo dependency propagation through real Ninja builds."""
 
+import json
 import os
 import subprocess
 import sys
@@ -303,9 +304,15 @@ def test_compile_db_shards_rebuild_only_their_readers(tmp_path):
     root.mkdir()
     reader = REPO / "sdk/lib/rust/reactos-link/src/ccdb_shard.rs"
     context = REPO / "sdk/cmake/cargo_link_context.cmake"
-    readers = {"whole": None, "reads_sample": "sample", "reads_other": "other"}
+    # "none" has no entry in the database, like a library whose sources are all Rust.
+    readers = {
+        "whole": None,
+        "reads_sample": "sample",
+        "reads_other": "other",
+        "reads_none": "none",
+    }
     (root / "Cargo.toml").write_text(
-        '[workspace]\nmembers=["whole", "reads_sample", "reads_other"]\nresolver="2"\n'
+        f'[workspace]\nmembers={json.dumps(list(readers))}\nresolver="2"\n'
     )
     commands = []
     for package, target in readers.items():
@@ -386,13 +393,17 @@ add_dependencies({package}_target reactos_cargo_compile_db)
         } == dict(zip(readers, expected_counts, strict=True))
         assert [run(str(root / "build" / name)).strip() for name in readers] == expected_values
 
-    build([], [1, 1, 1], ["false", "false", "false"])
+    build([], [1, 1, 1, 1], ["false", "false", "false", "false"])
     # A new target changes the database but no reader's shard: only the whole-db watch runs.
-    build(["-DEXTRA=ON"], [2, 1, 1], ["false", "false", "false"])
+    build(["-DEXTRA=ON"], [2, 1, 1, 1], ["false", "false", "false", "false"])
     # sample's own command changed: its reader relinks, other's does not.
-    build(["-DCOMMAND_FLAG=ON"], [3, 2, 1], ["true", "true", "false"])
-    build([], [3, 2, 1], ["true", "true", "false"])
+    build(["-DCOMMAND_FLAG=ON"], [3, 2, 1, 1], ["true", "true", "false", "false"])
+    build([], [3, 2, 1, 1], ["true", "true", "false", "false"])
     assert (root / "build/CMakeFiles/reactos-link-ccdb/count").read_text() == "4096\n"
+    # The target's own file is what the reader read, and what the cell cache keys on.
+    own = root / "build/CMakeFiles/reactos-link-ccdb/by-target/sample.json"
+    assert "sample.c" in own.read_text() and "other.c" not in own.read_text()
+    assert "by-target/sample.json" in (root / "build/reads_sample.d").read_text()
 
 
 def test_adding_a_workspace_crate_relinks_nothing(tmp_path):
