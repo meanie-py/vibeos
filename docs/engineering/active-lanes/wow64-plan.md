@@ -494,7 +494,8 @@ Progress + audited `BTCpuProcessInit` dependency list (from WOW64/Module.cpp):
   services — ECHO (0xF00D: guest-stack args in, magic 0x5CA11ED back in guest
   EAX) and VERDICT (0xD00E: guest returns the magic, host prints
   `[FEX-WOW64B] ... PASS` and `NtTerminateProcess(0x600D)`). BTCpuSimulate
-  never returns by design.
+  never returns by design. (Since 2026-12-31 wow64.dll has no probe services: the
+  guest calls NtReadVirtualMemory and NtTerminateProcess, and the exit code is the verdict.)
 - [x] Guest FS base: `GetWowTEB` reads the LONG at TEB+0x180c (WowTebOffset)
   and adds it to the TEB — zero on our TEB, so guest FS base = TEB64. Fine
   while the probe blob avoids FS; real TEB32 is Phase C.
