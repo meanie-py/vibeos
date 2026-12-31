@@ -4,6 +4,8 @@
 if(ARCH STREQUAL "arm64")
     add_executable(ntdll_apitest
         RtlLocale.c
+        RtlReAllocateHeap.c
+        RtlValidateHeap.c
         Win10Exports.c
         Wnf.c
         testlist_arm64.c)
