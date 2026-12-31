@@ -54,12 +54,12 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 #[derive(Clone, Copy)]
-struct Tok<'a> {
-    s: &'a str,
-    at: usize,
+pub(super) struct Tok<'a> {
+    pub(super) s: &'a str,
+    pub(super) at: usize,
 }
 /// `blanked` has no comments and strings any more; a C directive's line is no code either.
-fn tokens(blanked: &str, rust: bool) -> Vec<Tok<'_>> {
+pub(super) fn tokens(blanked: &str, rust: bool) -> Vec<Tok<'_>> {
     let mut out = Vec::new();
     let mut at = 0;
     let mut directive = false;
@@ -73,14 +73,14 @@ fn tokens(blanked: &str, rust: bool) -> Vec<Tok<'_>> {
     }
     out
 }
-fn word(s: &str) -> bool {
+pub(super) fn word(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
 }
-fn number(s: &str) -> bool {
+pub(super) fn number(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_digit())
 }
 /// The index of the bracket that closes the one at `open`.
-fn close(t: &[Tok], open: usize) -> Option<usize> {
+pub(super) fn close(t: &[Tok], open: usize) -> Option<usize> {
     let mut depth = 0;
     for (i, x) in t.iter().enumerate().skip(open) {
         match x.s {
@@ -244,13 +244,13 @@ fn uncast<'a>(t: &[Tok<'a>], rust: bool) -> Vec<Tok<'a>> {
     }
     out
 }
-fn unwrap<'a, 'b>(mut t: &'b [Tok<'a>]) -> &'b [Tok<'a>] {
+pub(super) fn unwrap<'a, 'b>(mut t: &'b [Tok<'a>]) -> &'b [Tok<'a>] {
     while t.len() > 2 && t[0].s == "(" && close(t, 0) == Some(t.len() - 1) {
         t = &t[1..t.len() - 1];
     }
     t
 }
-fn top(t: &[Tok], is: impl Fn(&str) -> bool) -> Vec<usize> {
+pub(super) fn top(t: &[Tok], is: impl Fn(&str) -> bool) -> Vec<usize> {
     let mut depth = 0;
     let mut out = Vec::new();
     for (i, x) in t.iter().enumerate() {
@@ -321,7 +321,7 @@ fn form(t: &[Tok], rust: bool) -> Option<Form> {
         let truth = matches!(unwrap(b), [x] if matches!(x.s, "true" | "false"));
         if is_zero(b) || one(b) && matches!(op, "==" | "!=") {
             // In Rust `!flags == 0` is a bitwise not; only next to true and false it isn't.
-            let whole = if rust && !truth && a.first().is_some_and(|x| x.s == "!") {
+            let whole = if rust && !truth && unwrap(a).first().is_some_and(|x| x.s == "!") {
                 Form::Is(Kind::Zero, key(a)?, false)
             } else {
                 form(a, rust)?
