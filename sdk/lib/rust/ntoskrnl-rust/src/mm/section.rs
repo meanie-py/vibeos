@@ -1309,7 +1309,7 @@ pub unsafe extern "system" fn MmCanFileBeTruncated(
         fn CcRosIsBeingTornDown(SectionObjectPointer: PSECTION_OBJECT_POINTERS) -> BOOLEAN;
     }
     // A section that the cache is about to let go of is no reason to refuse. That needs none of the locks
-    // the caller holds. The limit is only a safeguard, about a second.
+    // the caller holds. The limit is only a safeguard: 100 clock ticks, so 1 to 1.6 s.
     for tries in 0..=100 {
         if can_be_truncated(SectionObjectPointer, NewFileSize) != 0 {
             return 1u8;
