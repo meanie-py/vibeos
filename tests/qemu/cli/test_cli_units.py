@@ -3326,6 +3326,12 @@ def _fex_ladder_rides_fake_smoke(monkeypatch):
         "_fex_media_once",
         lambda repo, root: {"arch": "arm64-fex", "ok": True, "exit": 0, "seconds": 0.0},
     )
+    # The boot sector lane starts QEMUs of its own; every gate with amd64 runs it.
+    monkeypatch.setattr(
+        gate_mod,
+        "_loader_fat_once",
+        lambda repo, root: gate_mod._smoke_once(repo, "loader-fat:amd64-bios", root, []),
+    )
     # Likewise the payload lanes (gate_run::PAYLOAD_LANES), which a gate building i386 and
     # amd64 runs when each is due; always, here, so the tests never read this tree's ledgers.
     # Every other lane keeps its default, even when the gate running these tests forces it on:

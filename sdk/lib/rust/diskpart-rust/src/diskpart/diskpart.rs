@@ -76,6 +76,8 @@ pub unsafe extern "C" fn wmain(
     let mut index: i32;
     let mut timeout: i32;
     let mut result: i32 = (EXIT_SUCCESS) as i32;
+    // Set by what ends the program at once: the usage text, or an argument it doesn't know.
+    let mut done = false;
 
     ConInitStdStreams();
 
@@ -105,12 +107,14 @@ pub unsafe extern "C" fn wmain(
             } else {
                 ConResPrintf(StdErr, IDS_ERROR_MSG_BAD_ARG, *argv.add(index as usize));
                 result = (EXIT_SYNTAX) as i32;
+                done = true;
                 break;
             }
 
             if _wcsicmp(tmpBuffer, RUSTCONV_WSTR_1B9E0FE7B740.as_ptr()) == 0 {
                 ConResPuts(StdOut, IDS_APP_USAGE);
                 result = (EXIT_SUCCESS) as i32;
+                done = true;
                 break;
             } else if _wcsicmp(tmpBuffer, RUSTCONV_WSTR_52E9E3ADD38B.as_ptr()) == 0 {
                 if (index + 1) < argc {
@@ -129,13 +133,14 @@ pub unsafe extern "C" fn wmain(
             } else {
                 ConResPrintf(StdErr, IDS_ERROR_MSG_BAD_ARG, tmpBuffer);
                 result = (EXIT_SYNTAX) as i32;
+                done = true;
                 break;
             }
 
             index += 1;
         }
 
-        if (result) as u32 == EXIT_SUCCESS {
+        if !done {
             ShowHeader();
 
             if !script.is_null() {
@@ -158,7 +163,7 @@ pub unsafe extern "C" fn wmain(
         }
     }
 
-    if (result) as u32 == EXIT_SUCCESS {
+    if !done && (result) as u32 == EXIT_SUCCESS {
         ConResPuts(StdOut, IDS_APP_LEAVING);
     }
 

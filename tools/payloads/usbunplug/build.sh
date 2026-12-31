@@ -10,7 +10,7 @@ declare -A CC=( [arm64]=aarch64-w64-mingw32-gcc [amd64]=x86_64-w64-mingw32-gcc [
 for A in $ARCHES; do
     # GUI subsystem + classic msvcrt, same recipe and reasons as ../regdiff/build.sh.
     "$TC/${CC[$A]}" -O2 -Wall -o "$HERE/usbunplug-$A.exe" "$HERE/usbunplug.c" \
-        -lmsvcrt-os -lntdll -lkernel32 \
+        -lmsvcrt-os -ladvapi32 -luser32 -lntdll -lkernel32 \
         -Wl,--subsystem,windows -Wl,-e,mainCRTStartup
     python3 "$(dirname "$HERE")/pecheck.py" "$HERE/usbunplug-$A.exe" --tag usbunplug --forbid-dll api-ms-win-crt
 done

@@ -19,6 +19,9 @@ impl Rule for ByteptrStride {
         }
         Ok(out)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 static SHAPE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?s)as\s+\*(?:mut|const)\s+((?:P|LP)(?:BYTE|UCHAR))\s*\)\s*\.\s*(offset|add|sub|wrapping_add|wrapping_sub|wrapping_offset)\s*\(").unwrap()

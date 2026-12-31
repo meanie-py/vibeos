@@ -85,24 +85,92 @@ fn merge_facts(dst: &mut Facts, src: Facts) {
         dst.ret_decl.entry(name).or_default().extend(values);
     }
 }
-fn split_island_facts(extracted: Facts) -> (Facts, Facts) {
-    let Facts {
-        aliases,
-        aggregates,
-        decls,
-        ..
-    } = extracted;
-    (
-        Facts {
+/// Of an island only the names of its types and its declarations count.
+fn island_facts(all: Facts) -> Facts {
+    Facts {
+        aliases: all.aliases,
+        aggregates: all.aggregates,
+        decls: all.decls,
+        ..Facts::default()
+    }
+}
+type SigRow = (Vec<String>, bool);
+/// `Facts` as its record in the store holds it.
+type Record = (
+    BTreeMap<String, BTreeSet<String>>,
+    BTreeSet<String>,
+    BTreeMap<String, Vec<(String, String, SigRow, String)>>,
+    BTreeMap<String, Vec<(String, usize, SigRow, bool, String)>>,
+    BTreeMap<String, BTreeSet<String>>,
+    BTreeMap<String, BTreeSet<String>>,
+    BTreeSet<(String, usize)>,
+    BTreeMap<String, Vec<(String, String, String)>>,
+    BTreeMap<String, Vec<(String, usize, String)>>,
+    BTreeMap<String, Vec<(String, String, String)>>,
+    BTreeMap<String, Vec<(String, usize, String, String)>>,
+);
+impl Facts {
+    fn record(&self) -> serde_json::Value {
+        let sig = |s: &Sig| (s.params.clone(), s.variadic);
+        let defs = self.defs.iter().map(|(name, rows)| {
+            let rows = rows.iter().map(|(a, b, s, c)| (a, b, sig(s), c));
+            (name, rows.collect::<Vec<_>>())
+        });
+        let decls = self.decls.iter().map(|(name, rows)| {
+            let rows = rows.iter().map(|(a, b, s, c, d)| (a, b, sig(s), c, d));
+            (name, rows.collect::<Vec<_>>())
+        });
+        serde_json::json!([
+            self.aliases,
+            self.aggregates,
+            defs.collect::<BTreeMap<_, _>>(),
+            decls.collect::<BTreeMap<_, _>>(),
+            self.called,
+            self.read,
+            self.only_32,
+            self.statics_def,
+            self.statics_decl,
+            self.ret_def,
+            self.ret_decl,
+        ])
+    }
+    fn from_record(record: serde_json::Value) -> Option<Self> {
+        let (
             aliases,
             aggregates,
-            ..Facts::default()
-        },
-        Facts {
+            defs,
             decls,
-            ..Facts::default()
-        },
-    )
+            called,
+            read,
+            only_32,
+            statics_def,
+            statics_decl,
+            ret_def,
+            ret_decl,
+        ): Record = serde_json::from_value(record).ok()?;
+        let sig = |(params, variadic): SigRow| Sig { params, variadic };
+        let defs = defs.into_iter().map(|(name, rows)| {
+            let rows = rows.into_iter().map(|(a, b, s, c)| (a, b, sig(s), c));
+            (name, rows.collect())
+        });
+        let decls = decls.into_iter().map(|(name, rows)| {
+            let rows = rows.into_iter().map(|(a, b, s, c, d)| (a, b, sig(s), c, d));
+            (name, rows.collect())
+        });
+        Some(Self {
+            aliases,
+            aggregates,
+            defs: defs.collect(),
+            decls: decls.collect(),
+            called,
+            read,
+            only_32,
+            statics_def,
+            statics_decl,
+            ret_def,
+            ret_decl,
+        })
+    }
 }
 #[derive(Default)]
 struct Types {
@@ -425,11 +493,17 @@ fn only_32(decl: tree_sitter::Node<'_>, src: &str) -> bool {
     let mut at = Some(decl);
     while let Some(n) = at {
         let mut before = n.prev_named_sibling();
-        while let Some(a) = before.filter(|a| matches!(a.kind(), "attribute_item" | "line_comment" | "block_comment")) {
+        while let Some(a) = before.filter(|a| {
+            matches!(
+                a.kind(),
+                "attribute_item" | "line_comment" | "block_comment"
+            )
+        }) {
             let t = text(a, src);
             if a.kind() == "attribute_item"
                 && !t.contains("not(")
-                && (t.contains("target_arch = \"x86\"") || t.contains("target_pointer_width = \"32\""))
+                && (t.contains("target_arch = \"x86\"")
+                    || t.contains("target_pointer_width = \"32\""))
             {
                 return true;
             }
@@ -899,7 +973,9 @@ fn linked_with(manifests: &[&SourceFile]) -> BTreeMap<PathBuf, BTreeSet<PathBuf>
     for m in manifests {
         let dir = m.path.parent().unwrap();
         let on = path_re.captures_iter(&m.text);
-        let on = on.map(|c| dir.parent().unwrap_or(dir).join(&c[1])).collect();
+        let on = on
+            .map(|c| dir.parent().unwrap_or(dir).join(&c[1]))
+            .collect();
         deps.insert(dir.to_path_buf(), on);
         let image = dir.to_string_lossy().ends_with("-cargo");
         if image || m.text.contains("\"staticlib\"") || m.text.contains("\"cdylib\"") {
@@ -916,7 +992,9 @@ fn linked_with(manifests: &[&SourceFile]) -> BTreeMap<PathBuf, BTreeSet<PathBuf>
             }
         }
         for dir in &all {
-            out.entry(dir.clone()).or_default().extend(all.iter().cloned());
+            out.entry(dir.clone())
+                .or_default()
+                .extend(all.iter().cloned());
         }
     }
     out
@@ -928,7 +1006,10 @@ fn spec_exports<'a>(specs: impl Iterator<Item = &'a SourceFile>) -> BTreeSet<&'a
     )
     .unwrap();
     specs
-        .flat_map(|f| line.captures_iter(&f.text).map(|c| c.get(1).unwrap().as_str()))
+        .flat_map(|f| {
+            line.captures_iter(&f.text)
+                .map(|c| c.get(1).unwrap().as_str())
+        })
         .collect()
 }
 /// A declaration against the Rust definition in ANOTHER crate of the same image, or else of a
@@ -944,7 +1025,9 @@ fn compare_linked_returns(
 ) {
     let linked = linked_with(manifests);
     let crate_of = |path: &str| {
-        let dir = Path::new(path).ancestors().find(|d| crate_dirs.contains(*d));
+        let dir = Path::new(path)
+            .ancestors()
+            .find(|d| crate_dirs.contains(*d));
         dir.map(Path::to_path_buf)
     };
     let by_crate = |of: &BTreeMap<String, BTreeSet<String>>| {
@@ -966,7 +1049,9 @@ fn compare_linked_returns(
                 continue;
             };
             // `-> !` on a function that never returns is right, whatever its definition says.
-            if matches!(rty.as_str(), "" | "()" | "!") || !called.get(&owner).is_some_and(|c| c.contains(ident)) {
+            if matches!(rty.as_str(), "" | "()" | "!")
+                || !called.get(&owner).is_some_and(|c| c.contains(ident))
+            {
                 continue;
             }
             if defs.iter().any(|(o, _, _)| Path::new(o) == owner) {
@@ -984,7 +1069,11 @@ fn compare_linked_returns(
                 near.extend(defs);
             }
             let defs = near;
-            let used = if is_read { "result read" } else { "result not read" };
+            let used = if is_read {
+                "result read"
+            } else {
+                "result not read"
+            };
             let widths = defs
                 .iter()
                 .map(|(_, _, t)| if t.is_empty() { None } else { c_width(t, ty) })
@@ -996,11 +1085,16 @@ fn compare_linked_returns(
                 out.push(format!("{path}:{line}: {sym}: RETURN OF NOTHING decl `-> {rty}`, but {at} returns nothing [{used}]"));
                 continue;
             }
-            let (Some(mut cw), Some(mut dw)) = (c_width(rty, ty), widths.into_iter().next().flatten())
+            let (Some(mut cw), Some(mut dw)) =
+                (c_width(rty, ty), widths.into_iter().next().flatten())
             else {
                 continue;
             };
-            let ptr = if facts.only_32.contains(&(path.clone(), *line)) { Some(4) } else { arch_ptr(path) };
+            let ptr = if facts.only_32.contains(&(path.clone(), *line)) {
+                Some(4)
+            } else {
+                arch_ptr(path)
+            };
             if let Some(ptr) = ptr {
                 for w in [&mut cw, &mut dw] {
                     if w == PTR {
@@ -1071,61 +1165,68 @@ impl Rule for ExternDeclDrift {
         // balanced badly: the chunk holding the multi-MB bindgen/types files ran
         // alone at the end (26.6 s of extraction, 2026-12-12).
         let pool = crate::width::pool(8).build().map_err(|e| e.to_string())?;
-        let extracted: Vec<Result<(Facts, Option<(PathBuf, Facts)>), String>> =
-            pool.install(|| {
-                files
-                    .par_iter()
-                    .map(|f| {
-                        let owner = f.path.ancestors().find(|d| crate_dirs.contains(*d));
-                        let owner_key = owner.map(|p| p.to_string_lossy().to_string());
-                        let tree = f.rust_tree()?;
-                        let mut local = Facts::default();
-                        let island_dep = if owner.is_none()
-                            && f.path
-                                .file_name()
-                                .is_some_and(|n| n.to_string_lossy().contains("bindgen"))
-                        {
-                            sys_deps
-                                .values()
-                                .flatten()
-                                .find(|d| f.path.starts_with(d))
-                                .cloned()
-                        } else {
-                            None
-                        };
-                        let island = if let Some(sd) = island_dep {
-                            // For an island file, the owner-less pass contributes
-                            // only aliases and aggregate names to global facts.
-                            // The island-owned pass contributes those same names
-                            // plus declarations; only its declarations are used by
-                            // the caller. Extract once, then split the useful facts.
-                            let mut extracted = Facts::default();
-                            file_facts(f, &tree, Some("island"), &mut extracted)?;
-                            let (shared, island) = split_island_facts(extracted);
-                            local.aliases = shared.aliases;
-                            local.aggregates = shared.aggregates;
-                            Some((sd, island))
-                        } else {
-                            file_facts(f, &tree, owner_key.as_deref(), &mut local)?;
-                            None
-                        };
-                        Ok((local, island))
+        // What the file's own text doesn't tell: the crate that owns it, or that it is an
+        // island, whose declarations count for the crates that depend on it.
+        const ISLAND: &str = "island";
+        let mut island_of = HashMap::new();
+        let inputs: Vec<_> = files
+            .iter()
+            .enumerate()
+            .map(|(at, f)| {
+                let owner = f.path.ancestors().find(|d| crate_dirs.contains(*d));
+                let bindgen = f
+                    .path
+                    .file_name()
+                    .is_some_and(|n| n.to_string_lossy().contains("bindgen"));
+                let input = match owner {
+                    Some(dir) => format!("owner {}", dir.to_string_lossy()),
+                    None if bindgen => {
+                        let mut sys = sys_deps.values().flatten();
+                        match sys.find(|d| f.path.starts_with(d)) {
+                            Some(dir) => {
+                                island_of.insert(at, dir.clone());
+                                ISLAND.to_owned()
+                            }
+                            None => String::new(),
+                        }
+                    }
+                    None => String::new(),
+                };
+                (*f, input)
+            })
+            .collect();
+        let extracted = pool.install(|| {
+            crate::file_local::each(
+                c.file_facts.get(),
+                "extern-decl-drift-v1",
+                &inputs,
+                |f, input| {
+                    let owner = input.strip_prefix("owner ");
+                    let mut facts = Facts::default();
+                    let island = (input == ISLAND).then_some(ISLAND);
+                    let tree = f.rust_tree()?;
+                    file_facts(f, &tree, owner.or(island), &mut facts)?;
+                    Ok(match island {
+                        Some(_) => island_facts(facts),
+                        None => facts,
                     })
-                    .collect()
-            });
+                },
+                Facts::record,
+                Facts::from_record,
+            )
+        })?;
         let mut facts = Facts::default();
-        for item in extracted {
-            let (local, island) = item?;
-            merge_facts(&mut facts, local);
-            if let Some((sd, local)) = island {
-                let entry = islands.entry(sd).or_default();
-                for (name, rows) in local.decls {
+        for (at, mut local) in extracted.into_iter().enumerate() {
+            if let Some(dir) = island_of.remove(&at) {
+                let entry = islands.entry(dir).or_default();
+                for (name, rows) in std::mem::take(&mut local.decls) {
                     entry
                         .entry(name)
                         .or_default()
                         .extend(rows.into_iter().map(|(_, ln, sig, _, id)| (ln, sig, id)));
                 }
             }
+            merge_facts(&mut facts, local);
         }
         const CRT_CRATES: &[&str] = &["ucrt-rust", "msvcrt-crt-rust"];
         let crt_dirs = crate_dirs
@@ -1175,6 +1276,16 @@ impl Rule for ExternDeclDrift {
             .map(|src| src.parent().unwrap_or(src))
             .collect::<BTreeSet<_>>();
         let ret_sites = ret_sites_by_owner(&facts, &owners);
+        // Which symbols each crate declares; the others need no comparison there. Working out
+        // every island symbol for each of 600 crates took 10 s of the rule (2026-12-28).
+        let mut declared = HashMap::<&Path, BTreeSet<&str>>::new();
+        for (sym, sites) in &facts.decls {
+            for (path, ..) in sites {
+                for dir in Path::new(path).ancestors() {
+                    declared.entry(dir).or_default().insert(sym);
+                }
+            }
+        }
         for (crate_src, deps) in &sys_deps {
             let crate_owner = crate_src.parent().unwrap_or(crate_src).to_string_lossy();
             let owner_path = crate_src.parent().unwrap_or(crate_src);
@@ -1189,11 +1300,15 @@ impl Rule for ExternDeclDrift {
                 &mut types,
                 &mut out,
             );
+            let Some(here) = declared.get(crate_src.as_path()) else {
+                continue;
+            };
             let mut oracle =
                 BTreeMap::<String, (Vec<(Option<usize>, Option<String>)>, Vec<String>)>::new();
             let mut all_sites = BTreeMap::<String, Vec<&(usize, Sig, String)>>::new();
             for dep in deps {
-                for (sym, sites) in islands.get(dep).into_iter().flatten() {
+                let sites = islands.get(dep).into_iter().flatten();
+                for (sym, sites) in sites.filter(|(sym, _)| here.contains(sym.as_str())) {
                     all_sites.entry(sym.clone()).or_default().extend(sites);
                 }
             }
@@ -1239,7 +1354,10 @@ impl Rule for ExternDeclDrift {
                     );
                 }
             }
-            for (sym, defs) in &facts.defs {
+            for &sym in here {
+                let Some(defs) = facts.defs.get(sym) else {
+                    continue;
+                };
                 // Python's per-crate `defs[name] = ...` keeps the last
                 // definition encountered for a symbol. Match that authority
                 // selection instead of treating every duplicate as independent.
@@ -1305,7 +1423,14 @@ impl Rule for ExternDeclDrift {
             }
         }
         let exported = spec_exports(c.sources("drift_specs"));
-        compare_linked_returns(&manifests, &exported, &crate_dirs, &facts, &mut types, &mut out);
+        compare_linked_returns(
+            &manifests,
+            &exported,
+            &crate_dirs,
+            &facts,
+            &mut types,
+            &mut out,
+        );
         out.sort();
         out.dedup();
         Ok(out)
@@ -1482,33 +1607,78 @@ extern "C" {
 
     /// ps-rust calls what ntoskrnl-rust defines; `image` says whether one package links both.
     fn two_crates(image: bool, def: &str, decl: &str, call: &str) -> Vec<String> {
-        let both = "ps-rust = { path = \"../ps-rust\" }\nkernel-rust = { path = \"../kernel-rust\" }\n";
+        let both =
+            "ps-rust = { path = \"../ps-rust\" }\nkernel-rust = { path = \"../kernel-rust\" }\n";
         run_owned(vec![
             ("ntoskrnl-cargo/Cargo.toml".into(), "[package]\n".into()),
-            ("all-rust/Cargo.toml".into(), format!("[lib]\ncrate-type = [\"staticlib\"]\n[dependencies]\n{}", if image { both } else { "" })),
-            ("kernel-rust/Cargo.toml".into(), "[dependencies]\nntoskrnl-rust = { path = \"../ntoskrnl-rust\" }\n".into()),
+            (
+                "all-rust/Cargo.toml".into(),
+                format!(
+                    "[lib]\ncrate-type = [\"staticlib\"]\n[dependencies]\n{}",
+                    if image { both } else { "" }
+                ),
+            ),
+            (
+                "kernel-rust/Cargo.toml".into(),
+                "[dependencies]\nntoskrnl-rust = { path = \"../ntoskrnl-rust\" }\n".into(),
+            ),
             ("ntoskrnl-rust/Cargo.toml".into(), "[package]\n".into()),
             ("ps-rust/Cargo.toml".into(), "[package]\n".into()),
-            ("ntoskrnl-rust/src/a.rs".into(), format!("#[no_mangle]\npub unsafe extern \"C\" fn Flag(t: u32) {def} {{ loop {{}} }}\n")),
-            ("ps-rust/src/ffi.rs".into(), format!("pub type BOOL = i32;\nextern \"C\" {{ pub fn Flag(t: u32) {decl}; }}\n")),
-            ("ps-rust/src/b.rs".into(), format!("use crate::ffi::*;\npub unsafe fn go() -> bool {{ {call} }}\n")),
+            (
+                "ntoskrnl-rust/src/a.rs".into(),
+                format!(
+                    "#[no_mangle]\npub unsafe extern \"C\" fn Flag(t: u32) {def} {{ loop {{}} }}\n"
+                ),
+            ),
+            (
+                "ps-rust/src/ffi.rs".into(),
+                format!("pub type BOOL = i32;\nextern \"C\" {{ pub fn Flag(t: u32) {decl}; }}\n"),
+            ),
+            (
+                "ps-rust/src/b.rs".into(),
+                format!("use crate::ffi::*;\npub unsafe fn go() -> bool {{ {call} }}\n"),
+            ),
         ])
     }
     #[test]
     fn a_result_from_a_function_that_returns_nothing_is_reported_across_crates() {
         let got = two_crates(true, "", "-> i32", "Flag(1) != 0");
         assert_eq!(got, ["ps-rust/src/ffi.rs:2: Flag: RETURN OF NOTHING decl `-> i32`, but ntoskrnl-rust/src/a.rs returns nothing [result read]"]);
-        for dropped in ["Flag(1); true", "unsafe { Flag(1) }; true", "let _ = Flag(1); true", "unsafe { Flag(1); } true"] {
+        for dropped in [
+            "Flag(1); true",
+            "unsafe { Flag(1) }; true",
+            "let _ = Flag(1); true",
+            "unsafe { Flag(1); } true",
+        ] {
             let got = two_crates(true, "", "-> i32", dropped);
-            assert!(got.len() == 1 && got[0].ends_with("[result not read]"), "{dropped}: {got:?}");
+            assert!(
+                got.len() == 1 && got[0].ends_with("[result not read]"),
+                "{dropped}: {got:?}"
+            );
         }
-        for read in ["let x = unsafe { Flag(1) }; x != 0", "if Flag(1) == 0 { return true } false", "Flag(1); Flag(2) == 1"] {
-            assert!(two_crates(true, "", "-> i32", read)[0].ends_with("[result read]"), "{read}");
+        for read in [
+            "let x = unsafe { Flag(1) }; x != 0",
+            "if Flag(1) == 0 { return true } false",
+            "Flag(1); Flag(2) == 1",
+        ] {
+            assert!(
+                two_crates(true, "", "-> i32", read)[0].ends_with("[result read]"),
+                "{read}"
+            );
         }
-        assert!(two_crates(false, "", "-> i32", "Flag(1) != 0").is_empty(), "never in one image");
-        assert!(two_crates(true, "", "", "Flag(1); true").is_empty(), "both return nothing");
+        assert!(
+            two_crates(false, "", "-> i32", "Flag(1) != 0").is_empty(),
+            "never in one image"
+        );
+        assert!(
+            two_crates(true, "", "", "Flag(1); true").is_empty(),
+            "both return nothing"
+        );
         assert!(two_crates(true, "-> i32", "-> i32", "Flag(1) != 0").is_empty());
-        assert!(two_crates(true, "-> i32", "", "Flag(1); true").is_empty(), "a result nobody asked for");
+        assert!(
+            two_crates(true, "-> i32", "", "Flag(1); true").is_empty(),
+            "a result nobody asked for"
+        );
     }
     #[test]
     fn a_result_from_another_dll_is_checked_when_that_dll_exports_the_name() {
@@ -1523,9 +1693,15 @@ extern "C" {
         };
         for spec in ["@ stdcall Setup()\n", "12 cdecl -arch=i386 Setup()"] {
             let got = tree(spec);
-            assert!(got.len() == 1 && got[0].contains("RETURN OF NOTHING"), "{spec}: {got:?}");
+            assert!(
+                got.len() == 1 && got[0].contains("RETURN OF NOTHING"),
+                "{spec}: {got:?}"
+            );
         }
-        assert!(tree("@ stdcall SetupOther()\n@ stub Setup\n").is_empty(), "two programs, one name");
+        assert!(
+            tree("@ stdcall SetupOther()\n@ stub Setup\n").is_empty(),
+            "two programs, one name"
+        );
     }
     #[test]
     fn a_pointer_sized_result_is_checked_only_where_the_declaration_holds() {
@@ -1540,15 +1716,26 @@ extern "C" {
         };
         let named = "#[link_name = \"GetLong\"]";
         let got = tree(named, "");
-        assert!(got.len() == 1 && got[0].contains("GetLong: LINKED RETURN WIDTH"), "{got:?}");
+        assert!(
+            got.len() == 1 && got[0].contains("GetLong: LINKED RETURN WIDTH"),
+            "{got:?}"
+        );
         assert_eq!(tree(named, "#[cfg(not(target_arch = \"x86\"))]").len(), 1);
-        assert!(tree("#[cfg_attr(target_arch = \"x86\", link_name = \"GetLong\")]", "").is_empty());
+        assert!(tree(
+            "#[cfg_attr(target_arch = \"x86\", link_name = \"GetLong\")]",
+            ""
+        )
+        .is_empty());
         assert!(tree(named, "#[cfg(target_pointer_width = \"32\")]").is_empty());
     }
     #[test]
     fn a_byte_declared_as_a_bool_is_reported_across_crates() {
         let got = two_crates(true, "-> u8", "-> BOOL", "Flag(1) != 0");
-        assert!(got.len() == 1 && got[0].contains("LINKED RETURN WIDTH decl `-> BOOL` (4) wider than `-> u8` (1)"), "{got:?}");
+        assert!(
+            got.len() == 1
+                && got[0].contains("LINKED RETURN WIDTH decl `-> BOOL` (4) wider than `-> u8` (1)"),
+            "{got:?}"
+        );
         assert!(two_crates(true, "-> u8", "-> u8", "Flag(1) != 0").is_empty());
     }
     #[test]
@@ -1763,9 +1950,8 @@ extern "C" {
         assert!(run_owned(crt_tree(true, "c_int")).is_empty());
         assert!(run_owned(crt_tree(false, "u16")).is_empty());
     }
-    // Add this test inside extern_decl_drift.rs's existing `mod tests`.
     #[test]
-    fn island_split_keeps_aliases_aggregates_and_declarations_only() {
+    fn an_island_keeps_aliases_aggregates_and_declarations_only() {
         let src = r#"
 pub type Handle = usize;
 pub struct Token;
@@ -1788,17 +1974,9 @@ pub unsafe fn caller() { IslandCall(0); }
         assert!(extracted.defs.contains_key("ExportedDefinition"));
         assert!(extracted.ret_def.contains_key("ExportedDefinition"));
 
-        let (global, island) = split_island_facts(extracted);
-        assert_eq!(global.aliases["Handle"], BTreeSet::from(["usize".into()]));
-        assert!(global.aggregates.contains("Token"));
-        assert!(global.decls.is_empty());
-        assert!(global.called.is_empty());
-        assert!(global.statics_decl.is_empty());
-        assert!(global.defs.is_empty());
-        assert!(global.ret_def.is_empty());
-
-        assert!(island.aliases.is_empty());
-        assert!(island.aggregates.is_empty());
+        let island = island_facts(extracted);
+        assert_eq!(island.aliases["Handle"], BTreeSet::from(["usize".into()]));
+        assert!(island.aggregates.contains("Token"));
         assert!(island.decls.contains_key("IslandCall"));
         assert!(island.called.is_empty());
         assert!(island.statics_decl.is_empty());

@@ -2,6 +2,38 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **A UEFI install lost what was in `C:\Users` (one of ten installs of f17f859d192; FIXED 2026-12-28: `ec39b78d5fc`, batch 538).**
+  After the restart `C:\Users` pointed to a new, almost empty folder; the original with Default and Public was still on the
+  disk with no entry pointing to it, and `LoadUserProfileW` failed (`20261227-103535-OKmE9M`). The gap was in the cache:
+  fastfat marks a pinned folder entry dirty, looks for free clusters and only then writes the first cluster into the entry. A
+  flush in between wrote the old entry and cleaned the page, and the change stayed in memory only. Now the unpin marks the page
+  again (`cc-rust/src/pin.rs`). kmtest CcPinRead, test 7, is red without that (`20261227-110522-G9bFYK`) and green with it
+  (`20261227-111923-Skx5YM`, arm64 `20261227-115029-zTHl1T`).
+  Closed by the agreed rule, 30 installs without a loss: 33 full amd64 installs with the fix (25 UEFI, 8 BIOS;
+  commits 6a4cb4f8b60 to 3c9af7dbbdb), every folder and both FAT copies checked on the finished disk, 0 losses. At one loss in ten that
+  would happen by chance in 3% of cases. The loss itself was never reproduced, so it isn't shown that this gap caused it; 22 of
+  the 33 also contain the change below. The install test checks the folders of every finished disk (`tests/qemu/fat_folders.py`):
+  a lost folder there reopens this entry.
+
+- **Two writes of one page of a file could be under way at the same time (found 2026-12-27 by reading, no failure seen; FIXED
+  2026-12-27: `ef4abf28b3b`, batch 540).** `MmCheckDirtySegment` unlocks the segment while it writes, so a page marked dirty
+  again could be written a second time before the first write ended; if the older one reached the disk last, the change would
+  be lost. Now a page has one write at a time, and `MmFlushSegment` waits for a write under way and looks at the page again. It
+  takes the file's lock before it writes or waits; its comment says why that can't close a circle. kmtest CcPinRead, test 8,
+  is red without the change (`20261227-151033-byqu8u`) and green with it (amd64 and arm64).
+
+- **Stopping one service cut off the RPC of the others in its svchost (2026-12-27, upstream-sync; FIXED 2026-12-28: `84e7921e212`).**
+  rpcrt4 has one listening state per process. svchost counts the services that use it, but only Seclogon went through that
+  count. Now schedsvc, srvsvc, wkssvc, browser, dhcpcsvc and seclogon all do, with the crate `svchost-rpc`: it registers and
+  unregisters a service's own interface and counts each service once. A service must not call `RpcServerListen` or
+  `RpcMgmtStopServerListening` itself. Checked by the modrun suite `svcshared` (amd64, arm64): it stops and starts the six in
+  turn and asks the scheduler, the server, the workstation and Seclogon each time.
+
+- **A scheduled job (`at`, `NetScheduleJobAdd`) never ran (2026-12-27, upstream-sync; FIXED 2026-12-27: `5deaba28f01`).** The
+  scheduler armed its timer for time 0 and lost the next start time. It now waits for the earliest job's local start time;
+  a job for a later date starts on that date, and a job without days is deleted once it has run. Checked by the modrun suite
+  `schedjob` (amd64, arm64): one job without days, one for today's date and one for another day.
+
 - **A changed resource header is not built into existing modules (2026-12-26, CRT; FIXED 2026-12-26: `9bee4cee7c1`).** `reactos-link/src/rc.rs`
   recorded the folder an `.rc` file is in, not what it includes from elsewhere (`version.rc`, the manifests,
   shared headers, icons of another module). After a change to such a file ninja said "no work to do", and the cell

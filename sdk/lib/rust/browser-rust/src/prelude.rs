@@ -182,4 +182,4 @@ extern "system" {
 }
 
 // Defined in the sibling module; browser.rs hands it to CreateThread.
-pub use crate::browser::rpcserver::RpcThreadRoutine;
+pub use crate::browser::rpcserver::RPC_SERVER;

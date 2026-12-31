@@ -98,6 +98,7 @@ extern "system" {
     pub fn CreateIpForwardEntry(arg1: PMIB_IPFORWARDROW) -> DWORD; // tracert-rust/src/types_i386.rs
     pub fn DeleteIpForwardEntry(arg1: PMIB_IPFORWARDROW) -> DWORD; // tracert-rust/src/types_i386.rs
     pub fn GetAdaptersAddresses( arg1: ULONG, arg2: ULONG, arg3: PVOID, arg4: PIP_ADAPTER_ADDRESSES, arg5: PULONG, ) -> DWORD; // tracert-rust/src/types_i386.rs
+    pub fn GetBestInterface(dwDestAddr: IPAddr, pdwBestIfIndex: PDWORD) -> DWORD; // iphlpapi.h
     pub fn GetIpForwardTable(arg1: PMIB_IPFORWARDTABLE, arg2: PULONG, arg3: BOOL) -> DWORD; // tracert-rust/src/types_i386.rs
     pub fn RegCloseKey(hKey: HKEY) -> LSTATUS; // desk-rust/src/types_i386.rs
     pub fn RegCreateKeyExW( hKey: HKEY, lpSubKey: LPCWSTR, Reserved: DWORD, lpClass: LPWSTR, dwOptions: DWORD, samDesired: REGSAM, lpSecurityAttributes: LPSECURITY_ATTRIBUTES, phkResult: PHKEY, lpdwDisposition: PDWORD, ) -> LSTATUS; // desk-rust/src/types_i386.rs

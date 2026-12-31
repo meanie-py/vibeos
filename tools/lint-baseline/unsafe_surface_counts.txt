@@ -11,10 +11,10 @@ acpi-rust 283
 acppage-rust 146
 activeds-rust 68
 actxprxy-rust 32
-advapi32-rust 701
+advapi32-rust 700
 advapi32_vista-rust 1
 advpack-rust 95
-afd-rust 112
+afd-rust 111
 amstream-rust 418
 apisets-rust 1
 apphelp-rust 205
@@ -50,7 +50,7 @@ bmfd-rust 39
 bootfb-rust 3
 bootok-rust 1
 bootvid-rust 51
-browser-rust 21
+browser-rust 20
 browseui-rust 2925
 bthci-rust 2
 bthprops-rust 7
@@ -96,7 +96,7 @@ compress 9
 compstui-rust 22
 concfg-rust 31
 condrv-rust 6
-config-rust 336
+config-rust 335
 conime-rust 82
 console-rust 44
 control-rust 8
@@ -288,7 +288,7 @@ inseng-rust 230
 installfreeldr-rust 7
 interlck 7
 intl-rust 99
-iomgr-rust 530
+iomgr-rust 528
 ipconfig-rust 22
 iphlpapi-rust 262
 itss-rust 195
@@ -313,7 +313,7 @@ ke-inlines 92
 ke-macros 50
 kernel-safety 152
 kernel-safety-loom 18
-kernel32-rust 1674
+kernel32-rust 1673
 kernel32-shared-rust 6
 kernel32-vista-rust 76
 kernelbase-rust 2
@@ -446,7 +446,7 @@ netlogon-rust 58
 netplwiz-rust 14
 netsh-rust 98
 netshell-rust 398
-netstack-rust 279
+netstack-rust 260
 netstat-rust 14
 nettest-rust 6
 netutils-rust 4
@@ -505,7 +505,7 @@ pl011-rust 9
 pnpmgr-rust 278
 po-rust 72
 portcls-difftest 9
-portcls-rust 2671
+portcls-rust 2670
 powercfg-rust 49
 powrprof-rust 58
 prefix 4
@@ -598,7 +598,7 @@ sendmail-rust 74
 sensapi-rust 5
 serial-rust 59
 serialui-rust 9
-services-rust 187
+services-rust 178
 servman-rust 116
 setjmp-rt 3
 setup-rust 2
@@ -630,7 +630,7 @@ sndvol32-rust 69
 snmpapi-rust 27
 sol-rust 67
 sort-rust 3
-spapisup-rust 39
+spapisup-rust 38
 spider-rust 18
 splaytree 45
 spoolss-rust 90
@@ -652,6 +652,7 @@ strsafe-difftest 10
 strsafe-rust 92
 subst-rust 6
 svcctl-stub 6
+svchost-rpc 6
 svchost-rust 47
 swenum-rust 9
 sxs-rust 61
@@ -659,7 +660,7 @@ sysaudio-difftest 6
 sysaudio-rust 47
 sysdm-rust 145
 sysfb-rust 31
-syssetup-rust 167
+syssetup-rust 156
 t2embed-rust 16
 tapi32-rust 140
 taskkill-rust 19
@@ -753,7 +754,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5650
+win32k-rust 5642
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1570
@@ -797,7 +798,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1159
+wow64-rust 1158
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14

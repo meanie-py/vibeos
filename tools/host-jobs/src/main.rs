@@ -427,6 +427,7 @@ impl Broker {
                     Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                     Err(e) => return Err(e),
                 }
+                let _ = fs::remove_file(grow::uses_path(&p));
                 let live = self.root.join("memory-live").join(p.file_name().unwrap());
                 match fs::remove_file(live) {
                     Ok(()) => {}
@@ -1088,7 +1089,8 @@ impl Broker {
         // What is kept for the oldest growing job is not another one's to take.
         let others = if share.is_for(&body) { 0 } else { kept };
         let room = room_of(cpu_limit, is_landing(&body)).saturating_sub(others);
-        let more = number(&body, "cpu_weight_requested").unwrap_or(0).saturating_sub(weight(&body));
+        // What it wants now: its command may have said it can use fewer than it asked for.
+        let more = number(&body, "cpu_grows_to").unwrap_or(0).saturating_sub(weight(&body));
         cpus.truncate(cpus.len() - others);
         let slots: Vec<usize> =
             cpus.into_iter().filter(|i| *i < cpu_limit).take(room.min(more)).collect();
@@ -1792,6 +1794,7 @@ fn run() -> io::Result<i32> {
     let grow = grow && granted < cpus;
     if grow {
         cmd.env("VIBEOS_HOST_JOB_TICKET", &ticket.path);
+        cmd.env("VIBEOS_HOST_JOB_USES", grow::uses_path(&ticket.path));
         ticket.meta.push_str(&format!(",\"cpu_grows_to\":{cpus}"));
     }
     // Daemons retain inherited descriptors, and any command may start one: a cargo cell edge

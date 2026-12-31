@@ -177,8 +177,11 @@ pub unsafe extern "system" fn SHCreateSessionKey(samDesired: REGSAM, phKey: PHKE
 
     if hr >= 0 {
         // SUCCEEDED(hr)
+        // The user's own branch, as on Windows 11: an ordinary user can't create keys in the machine's.
+        // Windows names the key by the session's number; here that is the same for every logon, so the
+        // logon's own number stays.
         let error = RegCreateKeyExW(
-            HKEY_LOCAL_MACHINE,
+            HKEY_CURRENT_USER,
             WSZ_SESSION_KEY.as_ptr(),
             0,
             ptr::null_mut(),
@@ -196,5 +199,5 @@ pub unsafe extern "system" fn SHCreateSessionKey(samDesired: REGSAM, phKey: PHKE
     hr
 }
 
-// HKEY_LOCAL_MACHINE = (HKEY)0x80000002
-const HKEY_LOCAL_MACHINE: HKEY = 0x8000_0002u32 as i32 as isize as HKEY;
+// HKEY_CURRENT_USER = (HKEY)0x80000001
+const HKEY_CURRENT_USER: HKEY = 0x8000_0001u32 as i32 as isize as HKEY;

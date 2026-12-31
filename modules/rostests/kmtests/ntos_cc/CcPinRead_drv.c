@@ -42,6 +42,9 @@ ULONG WriteLength;
 /* Test 7: the first value of the page in the last write, and the number of writes */
 static ULONG LastWritten;
 static LONG PageWrites;
+/* Test 8: writes of the page under way, and the most there were at one time */
+static LONG WritesNow;
+static LONG WritesMost;
 /* ...and a write that waits after it has taken the data */
 static BOOLEAN HoldWrite;
 static KEVENT WriteStarted;
@@ -524,6 +527,85 @@ ChangeAfterSetDirty(CHANGE_CASE Case)
 }
 
 static
+BOOLEAN
+SetFirstValue(ULONG Value)
+{
+    LARGE_INTEGER Offset = RTL_CONSTANT_LARGE_INTEGER(0LL);
+    BOOLEAN Ret = FALSE;
+    PULONG Buffer;
+    PVOID Bcb;
+
+    KmtStartSeh();
+    Ret = CcPinRead(TestFileObject, &Offset, PAGE_SIZE, PIN_WAIT, &Bcb, (PVOID *)&Buffer);
+    KmtEndSeh(STATUS_SUCCESS);
+    if (skip(Ret == TRUE, "CcPinRead failed\n"))
+        return FALSE;
+
+    *Buffer = Value;
+    CcSetDirtyPinnedData(Bcb, NULL);
+    CcUnpinData(Bcb);
+    return TRUE;
+}
+
+/* The lazy writer writes the page, and the write is held. A flush meanwhile must not return
+ * before that write has ended. If the page has changed since, the new contents are written
+ * after the first write, not beside it. */
+static
+VOID
+OneWriteAtATime(VOID)
+{
+    PKTHREAD Thread;
+    NTSTATUS Status;
+    FLUSH_CONTEXT Flush;
+    LARGE_INTEGER Timeout;
+    ULONG Change;
+
+    for (Change = 0; Change < 2; Change++)
+    {
+        ULONG First = 0xA0000001 + 0x10 * Change;
+        ULONG Last = First + Change;
+        LONG WritesBefore = PageWrites;
+
+        KeInitializeEvent(&WriteStarted, NotificationEvent, FALSE);
+        KeInitializeEvent(&WriteMayEnd, NotificationEvent, FALSE);
+        KeInitializeEvent(&Flush.Done, NotificationEvent, FALSE);
+        Flush.Offset.QuadPart = 0;
+        WritesMost = 0;
+        HoldWrite = TRUE;
+
+        if (!SetFirstValue(First))
+        {
+            HoldWrite = FALSE;
+            return;
+        }
+
+        Timeout.QuadPart = -30 * 1000 * 1000 * 10LL;
+        Status = KeWaitForSingleObject(&WriteStarted, Executive, KernelMode, FALSE, &Timeout);
+        if (!skip(Status == STATUS_SUCCESS, "The lazy writer did not write the page\n"))
+        {
+            if (Change)
+                SetFirstValue(Last);
+
+            Thread = KmtStartThread(FlushInAnotherThread, &Flush);
+            Timeout.QuadPart = -2 * 1000 * 1000 * 10LL;
+            Status = KeWaitForSingleObject(&Flush.Done, Executive, KernelMode, FALSE, &Timeout);
+            ok_eq_hex(Status, STATUS_TIMEOUT);
+            ok_eq_long(PageWrites, WritesBefore + 1);
+
+            HoldWrite = FALSE;
+            KeSetEvent(&WriteMayEnd, IO_NO_INCREMENT, FALSE);
+            KmtFinishThread(Thread, NULL);
+            ok_eq_hex(LastWritten, Last);
+            ok_eq_long(PageWrites, WritesBefore + 1 + (LONG)Change);
+            ok_eq_long(WritesMost, 1L);
+        }
+
+        HoldWrite = FALSE;
+        KeSetEvent(&WriteMayEnd, IO_NO_INCREMENT, FALSE);
+    }
+}
+
+static
 VOID
 PerformTest(
     ULONG TestId,
@@ -817,6 +899,12 @@ PerformTest(
                     for (Case = ChangeThenUnpin; Case < ChangeCases; Case++)
                         ChangeAfterSetDirty(Case);
                 }
+                else if (TestId == 8)
+                {
+                    LastWritten = 0;
+                    PageWrites = 0;
+                    OneWriteAtATime();
+                }
             }
         }
     }
@@ -974,13 +1062,17 @@ TestIrpHandler(
         Offset = IoStack->Parameters.Write.ByteOffset;
         Length = IoStack->Parameters.Write.Length;
 
-        ok((TestTestId >= 5) && (TestTestId <= 7), "Unexpected test id: %d\n", TestTestId);
+        ok((TestTestId >= 5) && (TestTestId <= 8), "Unexpected test id: %d\n", TestTestId);
         ok_eq_pointer(DeviceObject, TestDeviceObject);
         ok_eq_pointer(IoStack->FileObject, TestFileObject);
 
         ok(FlagOn(Irp->Flags, IRP_NOCACHE), "Not coming from Cc\n");
 
-        ok_irql(PASSIVE_LEVEL);
+        /* The page-out may get to a dirty page before the lazy writer does; it writes at APC_LEVEL. */
+        if (IoGetTopLevelIrp() == (PIRP)FSRTL_MOD_WRITE_TOP_LEVEL_IRP)
+            ok(KeGetCurrentIrql() <= APC_LEVEL, "IRQL is %d\n", KeGetCurrentIrql());
+        else
+            ok_irql(PASSIVE_LEVEL);
 
         if (TestTestId == 5)
         {
@@ -1000,19 +1092,25 @@ TestIrpHandler(
                 WriteLength = Length;
             }
         }
-        else if (TestTestId == 7)
+        else if (TestTestId >= 7)
         {
+            LONG Now;
+
             Buffer = MapAndLockUserBuffer(Irp, Length);
             ok(Buffer != NULL, "Null pointer!\n");
             if (Buffer != NULL && Offset.QuadPart == 0)
             {
                 LastWritten = *(PULONG)Buffer;
                 InterlockedIncrement(&PageWrites);
+                Now = InterlockedIncrement(&WritesNow);
+                if (Now > WritesMost)
+                    WritesMost = Now;
                 if (HoldWrite)
                 {
                     KeSetEvent(&WriteStarted, IO_NO_INCREMENT, FALSE);
                     KeWaitForSingleObject(&WriteMayEnd, Executive, KernelMode, FALSE, NULL);
                 }
+                InterlockedDecrement(&WritesNow);
             }
         }
         else

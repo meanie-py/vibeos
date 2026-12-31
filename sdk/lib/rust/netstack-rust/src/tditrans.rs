@@ -16,7 +16,7 @@ use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
 use smoltcp::iface::{Interface, SocketHandle, SocketSet};
 use smoltcp::phy::ChecksumCapabilities;
 use smoltcp::socket::{icmp, tcp, udp};
-use smoltcp::wire::{Icmpv4Packet, Icmpv4Repr, IpAddress, IpEndpoint, Ipv4Address};
+use smoltcp::wire::{Icmpv4Packet, Icmpv4Repr, IpAddress, IpEndpoint};
 
 use ntkrnl_sys::ddk::{
     IoAcquireCancelSpinLock, IoReleaseCancelSpinLock, IofCompleteRequest, KIRQL, NTSTATUS,
@@ -61,23 +61,26 @@ unsafe fn complete_unregistered(irp: usize, status: NTSTATUS, info: usize) {
     IofCompleteRequest(irp, 0);
 }
 
-/// Worker→IRP completion of a pended IRP, named by its pend TOKEN (see PENDING). Safe to
-/// call at PASSIVE with no engine lock held. A no-op if the cancel routine claimed the IRP
+/// Worker→IRP completion of a pended IRP, named by its pend TOKEN (see PENDING). Call it
+/// at PASSIVE with no engine lock held. A no-op if the cancel routine claimed the IRP
 /// first: it has completed it, and it may already be freed, so it must not be touched.
-unsafe fn complete(tok: usize, status: NTSTATUS, info: usize) {
+fn complete(tok: usize, status: NTSTATUS, info: usize) {
     let Some(irp) = (if tok == 0 { None } else { claim(tok) }) else {
         return;
     };
-    crate::watch::phase(crate::watch::Phase::Complete, irp);
-    if IoSetCancelRoutine(irp as PIRP, None).is_none() {
-        // IoCancelIrp has already called the routine, which lost the claim to us. It
-        // holds the cancel spinlock until its first statement has read CancelIrql;
-        // wait for that before the IRP can be freed under it.
-        let mut irql: KIRQL = 0;
-        IoAcquireCancelSpinLock(&mut irql);
-        IoReleaseCancelSpinLock(irql);
+    // SAFETY: the claim makes this the only owner of a request that isn't completed yet.
+    unsafe {
+        crate::watch::phase(crate::watch::Phase::Complete, irp);
+        if IoSetCancelRoutine(irp as PIRP, None).is_none() {
+            // IoCancelIrp has already called the routine, which lost the claim to us. It
+            // holds the cancel spinlock until its first statement has read CancelIrql;
+            // wait for that before the IRP can be freed under it.
+            let mut irql: KIRQL = 0;
+            IoAcquireCancelSpinLock(&mut irql);
+            IoReleaseCancelSpinLock(irql);
+        }
+        complete_unregistered(irp, status, info);
     }
-    complete_unregistered(irp, status, info);
 }
 
 // --------------------------------------------------------------------------- #
@@ -127,9 +130,15 @@ static ENDPOINTS: Endpoints = Endpoints { lock: UnsafeCell::new(0), table: Unsaf
 /// The local endpoint the worker last published for object `id` (an address or a
 /// connection), or None if the worker has not seen it yet.
 pub fn published_endpoint(id: u64) -> Option<([u8; 4], u16)> {
+    with_endpoints(|t| t.iter().find(|e| e.0 == id).map(|e| (e.1, e.2)))
+}
+
+/// `body` runs under a spinlock: it must neither allocate nor free.
+fn with_endpoints<R>(body: impl FnOnce(&mut Vec<(u64, [u8; 4], u16)>) -> R) -> R {
+    // SAFETY: the lock makes this the only reference to the table; no caller nests.
     unsafe {
         let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
-        (*ENDPOINTS.table.get()).iter().find(|e| e.0 == id).map(|e| (e.1, e.2))
+        body(&mut *ENDPOINTS.table.get())
     }
 }
 
@@ -150,16 +159,13 @@ fn local_endpoint(id: u64, iface: &Interface, sockets: &SocketSet<'static>, stat
 }
 
 fn publish_one(id: u64, ip: [u8; 4], port: u16) {
-    unsafe {
-        let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
-        let t = &mut *ENDPOINTS.table.get();
-        if t.len() == t.capacity() {
-            // Growing allocates; never under the spinlock. Rare: the end-of-pump publish
-            // rebuilds the table with room for every object.
-            return;
+    with_endpoints(|t| {
+        // Growing allocates; never under the spinlock. Rare: the end-of-pump publish
+        // rebuilds the table with room for every object.
+        if t.len() < t.capacity() {
+            t.push((id, ip, port));
         }
-        t.push((id, ip, port));
-    }
+    });
 }
 
 fn publish_endpoints(iface: &Interface, sockets: &SocketSet<'static>, state: &TdiState) {
@@ -170,10 +176,7 @@ fn publish_endpoints(iface: &Interface, sockets: &SocketSet<'static>, state: &Td
             fresh.push((id, ip, port));
         }
     }
-    unsafe {
-        let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
-        core::mem::swap(&mut *ENDPOINTS.table.get(), &mut fresh);
-    }
+    with_endpoints(|t| core::mem::swap(t, &mut fresh));
     // `fresh` (the old table) is freed here, outside the spinlock.
 }
 
@@ -200,6 +203,27 @@ fn claim(tok: usize) -> Option<usize> {
         let pos = irps.iter().position(|&(t, _)| t == tok)?;
         Some(irps.swap_remove(pos).1)
     }
+}
+
+/// Copies what waiting sends still have to pass on to the end of `tail` and completes them. Whether
+/// there was any, or None if there is no pool: then the rest stay where they are.
+fn take_over(sends: &mut Vec<(usize, usize, usize, usize)>, tail: &mut Vec<u8>) -> Option<bool> {
+    let mut any = false;
+    while let Some(&(irp, data, len, off)) = sends.first() {
+        // Allocated outside the PENDING spinlock; filled under it.
+        tail.try_reserve_exact(len - off).ok()?;
+        let copied = with_pending(irp, || {
+            tail.extend_from_slice(unsafe {
+                core::slice::from_raw_parts((data + off) as *const u8, len - off)
+            });
+        });
+        sends.remove(0);
+        if copied.is_some() {
+            complete(irp, STATUS_SUCCESS, len);
+        }
+        any = true;
+    }
+    Some(any)
 }
 
 /// The cancel routine's claim: it knows only the IRP. An IRP is pended at most once at a
@@ -285,13 +309,24 @@ pub enum Cmd {
     },
     /// getsockname: report the local address of a connection or address object
     /// into the IRP's MDL (out/out_len), then complete.
-    QueryAddress { id: u64, irp: usize, out: usize, out_len: usize },
-    /// IOCTL_TCP_SET_INFORMATION_EX route programming (M9 item 4): add or remove
-    /// the IPv4 default route via `gw`. The dispatch acks the IRP synchronously;
-    /// this only reprograms the worker-owned interface routing table.
-    SetDefaultRoute { gw: [u8; 4], add: bool },
-    Send { conn_id: u64, irp: usize, data: usize, len: usize },
-    Receive { conn_id: u64, irp: usize, buf: usize, len: usize },
+    QueryAddress {
+        id: u64,
+        irp: usize,
+        out: usize,
+        out_len: usize,
+    },
+    Send {
+        conn_id: u64,
+        irp: usize,
+        data: usize,
+        len: usize,
+    },
+    Receive {
+        conn_id: u64,
+        irp: usize,
+        buf: usize,
+        len: usize,
+    },
     /// `abort`: end the connection with a reset instead of after what was sent.
     Disconnect {
         conn_id: u64,
@@ -456,7 +491,6 @@ unsafe fn fail_dead(cmd: Cmd) {
         | Cmd::CreateConn { .. }
         | Cmd::SetEvent { .. }
         | Cmd::Associate { .. }
-        | Cmd::SetDefaultRoute { .. }
         | Cmd::CloseConn { .. }
         | Cmd::CloseAddr { .. }
         // The cancel routine already completed this IRP; completing it again would
@@ -532,6 +566,21 @@ struct Conn {
     rest: Vec<u8>,
     /// AFD asked for the connection to end, so closing it lets the data already sent arrive.
     disconnected: bool,
+    /// Taken over from sends when AFD asked for the end, still to go into the socket: AFD's request
+    /// does not wait for a peer that reads slowly.
+    tail: Vec<u8>,
+    /// End the connection in order as soon as `tail` and `send_q` are empty.
+    ending: bool,
+}
+
+/// Puts what fits of `tail` into the socket, and drops it when the connection is gone.
+fn push_tail(s: &mut tcp::Socket, tail: &mut Vec<u8>) {
+    if !s.may_send() {
+        *tail = Vec::new();
+    } else if !tail.is_empty() && s.can_send() {
+        let n = s.send_slice(tail).unwrap_or(0);
+        tail.drain(..n);
+    }
 }
 
 /// A closed connection whose last data and FIN, or whose reset, are still on their way.
@@ -541,6 +590,8 @@ struct Closing {
     /// as on Windows 11.
     reset: bool,
     local_port: u16,
+    /// See `Conn::tail`.
+    tail: Vec<u8>,
     /// What the peer has not yet acknowledged, and when it stops being worth waiting for.
     unsent: usize,
     until_ms: i64,
@@ -819,7 +870,7 @@ pub fn pump(
 }
 
 /// The command's kind for the watchdog (crate::watch): 1-based, in `Cmd`'s declaration order
-/// (1 CreateAddr, 2 CreateConn, 3 SetEvent, 4 Associate, 5 Connect, 6 Listen, 7 QueryAddress, 8 SetDefaultRoute, 9 Send, 10 Receive, 11 Disconnect, 12 SendDatagram, 13 ReceiveDatagram, 14 CloseConn, 15 CloseAddr, 16 Cancel, 17 IcmpEcho).
+/// (1 CreateAddr, 2 CreateConn, 3 SetEvent, 4 Associate, 5 Connect, 6 Listen, 7 QueryAddress, 9 Send, 10 Receive, 11 Disconnect, 12 SendDatagram, 13 ReceiveDatagram, 14 CloseConn, 15 CloseAddr, 16 Cancel, 17 IcmpEcho).
 fn cmd_kind(cmd: &Cmd) -> usize {
     match cmd {
         Cmd::CreateAddr { .. } => 1,
@@ -829,7 +880,6 @@ fn cmd_kind(cmd: &Cmd) -> usize {
         Cmd::Connect { .. } => 5,
         Cmd::Listen { .. } => 6,
         Cmd::QueryAddress { .. } => 7,
-        Cmd::SetDefaultRoute { .. } => 8,
         Cmd::Send { .. } => 9,
         Cmd::Receive { .. } => 10,
         Cmd::Disconnect { .. } => 11,
@@ -892,6 +942,8 @@ fn apply(
                 ended: false,
                 rest: Vec::new(),
                 disconnected: false,
+                tail: Vec::new(),
+                ending: false,
             });
         }
         Cmd::SetEvent { addr_id, ev_type, handler, context } => {
@@ -915,7 +967,7 @@ fn apply(
             // Fresh tcp socket for this connection.
             let want = window_for(rx_frames, windows_in_use(sockets, &state.closing));
             let Some((rx, tx)) = buffer(want).zip(buffer(want.max(TX_BUF_MIN))) else {
-                unsafe { complete(irp, STATUS_INSUFFICIENT_RESOURCES, 0) };
+                complete(irp, STATUS_INSUFFICIENT_RESOURCES, 0);
                 return;
             };
             let mut sock = tcp::Socket::new(tcp::SocketBuffer::new(rx), tcp::SocketBuffer::new(tx));
@@ -957,7 +1009,7 @@ fn apply(
                     c.connect_irp = irp;
                     c.connect_ms = crate::time::now().total_millis();
                 }
-                _ => unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) },
+                _ => complete(irp, STATUS_CONNECTION_REFUSED, 0),
             }
         }
         Cmd::Listen {
@@ -975,7 +1027,7 @@ fn apply(
                 .map(|a| a.local_port)
                 .unwrap_or(0);
             if local_port == 0 || state.conn(conn_id).is_none() {
-                unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                complete(irp, STATUS_CONNECTION_REFUSED, 0);
             } else {
                 let lpi = match state
                     .listen_ports
@@ -1035,24 +1087,14 @@ fn apply(
                 // Upstream d1a2948f95's tcpip answer; this used to succeed with port 0.
                 None => (STATUS_ADDRESS_NOT_ASSOCIATED, 0),
             };
-            unsafe { complete(irp, status, written) };
-        }
-        Cmd::SetDefaultRoute { gw, add } => {
-            if add {
-                let r = Ipv4Address::new(gw[0], gw[1], gw[2], gw[3]);
-                let _ = iface.routes_mut().add_default_ipv4_route(r);
-                nsprint!("[NETSTACK] route: default via {}.{}.{}.{}\n", gw[0], gw[1], gw[2], gw[3]);
-            } else {
-                iface.routes_mut().remove_default_ipv4_route();
-                nsprint!("[NETSTACK] route: default removed\n");
-            }
+            complete(irp, status, written);
         }
         Cmd::Send { conn_id, irp, data, len } => {
             // Queue; the bridge drains into the socket as tx space frees and
             // completes the IRP only once ALL bytes are accepted (see send_q).
             match state.conn(conn_id) {
                 Some(c) if c.handle.is_some() => c.send_q.push((irp, data, len, 0)),
-                _ => unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) },
+                _ => complete(irp, STATUS_CONNECTION_REFUSED, 0),
             }
         }
         Cmd::Receive { conn_id, irp, buf, len } => {
@@ -1060,7 +1102,7 @@ fn apply(
                 c.unaccepted = 0;
                 c.recv.push((irp, buf, len));
             } else {
-                unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                complete(irp, STATUS_CONNECTION_REFUSED, 0);
             }
         }
         Cmd::Disconnect {
@@ -1072,14 +1114,26 @@ fn apply(
                 c.disconnected = true;
                 if let Some(h) = c.handle {
                     let s = sockets.get_mut::<tcp::Socket>(h);
-                    if abort {
-                        s.abort()
-                    } else {
-                        s.close()
+                    let took = if abort { None } else { take_over(&mut c.send_q, &mut c.tail) };
+                    match took {
+                        // AFD may have passed on more bytes when these sends completed. They are in
+                        // the inbox now, so look again after them.
+                        Some(true) => {
+                            post(Cmd::Disconnect { conn_id, irp, abort });
+                            return;
+                        }
+                        // bridge() closes it, in this pass if there is nothing to send.
+                        Some(false) => c.ending = true,
+                        // Without pool too: the peer must not take what it got for everything.
+                        None => {
+                            c.tail = Vec::new();
+                            c.ending = false;
+                            s.abort();
+                        }
                     }
                 }
             }
-            unsafe { complete(irp, STATUS_SUCCESS, 0) };
+            complete(irp, STATUS_SUCCESS, 0);
         }
         Cmd::SendDatagram { addr_id, irp, data, len, ip, port } => {
             // `data` is the request's MDL mapping: read it only inside with_pending. The
@@ -1118,14 +1172,14 @@ fn apply(
             if done == STATUS_SUCCESS && broadcast {
                 loop_back_broadcast(state, sockets, iface_ipv4(iface), src_port, port, &local_copy);
             }
-            unsafe { complete(irp, done, sent) };
+            complete(irp, done, sent);
         }
         Cmd::ReceiveDatagram { addr_id, irp, buf, len, ret_info } => {
             if let Some(a) = state.addr(addr_id) {
                 ensure_udp(a, sockets);
                 a.recv_dg.push((irp, buf, len, ret_info));
             } else {
-                unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                complete(irp, STATUS_CONNECTION_REFUSED, 0);
             }
         }
         Cmd::Cancel { irp } => {
@@ -1154,14 +1208,20 @@ fn apply(
             if let Some(pos) = state.conns.iter().position(|c| c.id == id) {
                 let conn = state.conns.swap_remove(pos);
                 if let Some(h) = conn.handle {
-                    let s = sockets.get::<tcp::Socket>(h);
-                    let (local_port, unsent) =
-                        (s.local_endpoint().map_or(0, |e| e.port), s.send_queue());
+                    let s = sockets.get_mut::<tcp::Socket>(h);
+                    if conn.disconnected && conn.tail.is_empty() {
+                        s.close();
+                    }
+                    let (local_port, unsent) = (
+                        s.local_endpoint().map_or(0, |e| e.port),
+                        s.send_queue() + conn.tail.len(),
+                    );
                     let until_ms = now().total_millis() + closing_ms(unsent);
                     state.closing.push(Closing {
                         socket: h,
                         reset: !conn.disconnected,
                         local_port,
+                        tail: conn.tail,
                         unsent,
                         until_ms,
                     });
@@ -1589,8 +1649,8 @@ fn deliver_datagrams_irp(s: &mut udp::Socket, recv_dg: &mut Vec<(usize, usize, u
             Err(_) => Err(()),
         });
         match got {
-            Some(Ok(n)) => unsafe { complete(irp, STATUS_SUCCESS, n) },
-            Some(Err(())) => unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) },
+            Some(Ok(n)) => complete(irp, STATUS_SUCCESS, n),
+            Some(Err(())) => complete(irp, STATUS_CONNECTION_REFUSED, 0),
             None => {}
         }
     }
@@ -1680,7 +1740,7 @@ fn bridge_listen_backlog(sockets: &mut SocketSet<'static>, state: &mut TdiState)
             }
         }
         nsprint!("[NETSTACK] TDI LISTEN accepted (conn {})\n", state.conns[ci].id);
-        unsafe { complete(irp, STATUS_SUCCESS, 0) };
+        complete(irp, STATUS_SUCCESS, 0);
     }
 }
 
@@ -1712,12 +1772,12 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                     state.conns[ci].connect_irp = 0;
                     state.conns[ci].connected = true;
                     nsprint!("[NETSTACK] TDI connect ESTABLISHED (conn {})\n", state.conns[ci].id);
-                    unsafe { complete(irp, STATUS_SUCCESS, 0) };
+                    complete(irp, STATUS_SUCCESS, 0);
                 }
                 State::Closed | State::TimeWait | State::Closing => {
                     let irp = state.conns[ci].connect_irp;
                     state.conns[ci].connect_irp = 0;
-                    unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
+                    complete(irp, STATUS_CONNECTION_REFUSED, 0);
                 }
                 // smoltcp never gives up on a SYN by itself, and one parked in SYN-SENT
                 // for a host that never answers ARP re-ARPs every second -- smoltcp
@@ -1732,7 +1792,7 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                     let irp = state.conns[ci].connect_irp;
                     state.conns[ci].connect_irp = 0;
                     nsprint!("[NETSTACK] TDI connect timed out in SYN-SENT (conn {})\n", state.conns[ci].id);
-                    unsafe { complete(irp, STATUS_IO_TIMEOUT, 0) };
+                    complete(irp, STATUS_IO_TIMEOUT, 0);
                 }
                 _ => {}
             }
@@ -1748,14 +1808,15 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
 
         // Send drain: push pended TDI_SEND bytes as tx space frees; complete
         // each IRP only when its WHOLE buffer is queued (TDI semantics — see
-        // Conn.send_q). A dead socket fails the remaining queue loudly.
-        while !state.conns[ci].send_q.is_empty() {
+        // Conn.send_q). A dead socket fails the remaining queue loudly. A tail goes first: it is older.
+        push_tail(s, &mut state.conns[ci].tail);
+        while state.conns[ci].tail.is_empty() && !state.conns[ci].send_q.is_empty() {
             use tcp::State;
             match s.state() {
                 State::Established | State::CloseWait => {}
                 _ => {
                     for (irp, _, _, _) in state.conns[ci].send_q.drain(..) {
-                        unsafe { complete(irp, STATUS_CONNECTION_RESET, 0) };
+                        complete(irp, STATUS_CONNECTION_RESET, 0);
                     }
                     break;
                 }
@@ -1771,11 +1832,16 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
             };
             if off + n == len {
                 state.conns[ci].send_q.remove(0);
-                unsafe { complete(irp, STATUS_SUCCESS, len) };
+                complete(irp, STATUS_SUCCESS, len);
             } else {
                 state.conns[ci].send_q[0].3 = off + n;
                 break; // tx buffer full — resume next pump iteration
             }
+        }
+        let c = &mut state.conns[ci];
+        if c.ending && c.tail.is_empty() && c.send_q.is_empty() {
+            c.ending = false;
+            s.close();
         }
 
         // Receive delivery.
@@ -1810,7 +1876,7 @@ fn bridge(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                 });
                 if copied.is_some() {
                     a.local_dg.remove(0);
-                    unsafe { complete(irp, STATUS_SUCCESS, n) };
+                    complete(irp, STATUS_SUCCESS, n);
                 }
             }
         }
@@ -1857,7 +1923,7 @@ fn deliver_received(s: &mut tcp::Socket, c: &mut Conn) {
         });
         // None: cancelled.
         if let Some(n) = got {
-            unsafe { complete(irp, STATUS_SUCCESS, n) };
+            complete(irp, STATUS_SUCCESS, n);
         }
     }
     if c.connected && c.rest.is_empty() && !s.may_recv() {
@@ -1869,7 +1935,7 @@ fn deliver_received(s: &mut tcp::Socket, c: &mut Conn) {
             STATUS_CONNECTION_RESET
         };
         for (irp, _, _) in c.recv.drain(..) {
-            unsafe { complete(irp, status, 0) };
+            complete(irp, status, 0);
         }
     }
 }
@@ -1903,8 +1969,15 @@ fn finish_closing(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
                 let _ = s.recv(|b| (b.len(), ()));
             }
         }
-        if s.send_queue() < c.unsent {
-            c.unsent = s.send_queue();
+        if !c.tail.is_empty() {
+            push_tail(s, &mut c.tail);
+            if c.tail.is_empty() {
+                s.close();
+            }
+        }
+        let unsent = s.send_queue() + c.tail.len();
+        if unsent < c.unsent {
+            c.unsent = unsent;
             c.until_ms = now_ms + closing_ms(c.unsent);
         }
         if c.reset && c.unsent == 0 {

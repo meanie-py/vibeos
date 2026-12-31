@@ -59,8 +59,7 @@ advapi32_apitest.exe ServiceArgs OK pass=817 fail=0 skip=0 exit=0
 advapi32_apitest.exe ServiceEnv OK pass=17 fail=0 skip=0 exit=0
 advapi32_apitest.exe ServiceNetwork FAIL-EXIT pass=20 fail=4 skip=0 exit=4
     assert svchlp.c:259
-advapi32_apitest.exe StringSecurityDescriptor FAIL-EXIT pass=14 fail=1 skip=0 exit=1
-    assert StringSecurityDescriptor.c:71
+advapi32_apitest.exe StringSecurityDescriptor OK pass=209 fail=0 skip=0 exit=0
 advapi32_apitest.exe eventlog_supp FAIL-EXIT pass=0 fail=1 skip=0 exit=1
     assert eventlog.c:52
 advpack_apitest.exe <single> FAIL-EXIT pass=582 fail=28 skip=0 exit=28
@@ -403,9 +402,7 @@ gdi32_apitest.exe AddFontResource FAIL-EXIT pass=22 fail=2 skip=0 exit=2
 gdi32_apitest.exe AddFontResourceEx OK pass=10 fail=0 skip=0 exit=0
 gdi32_apitest.exe BeginPath OK pass=4 fail=0 skip=0 exit=0
 gdi32_apitest.exe CombineRgn OK pass=890 fail=0 skip=0 exit=0
-gdi32_apitest.exe CombineTransform FAIL-EXIT pass=455 fail=2 skip=0 exit=2
-    assert CombineTransform.c:180
-    assert CombineTransform.c:181
+gdi32_apitest.exe CombineTransform OK pass=457 fail=0 skip=0 exit=0
 gdi32_apitest.exe CreateBitmap OK pass=390 fail=0 skip=0 exit=0
 gdi32_apitest.exe CreateBitmapIndirect OK pass=4 fail=0 skip=0 exit=0
 gdi32_apitest.exe CreateCompatibleDC OK pass=10 fail=0 skip=0 exit=0
@@ -427,8 +424,7 @@ gdi32_apitest.exe CreateHalftonePalette OK pass=24 fail=0 skip=0 exit=0
 gdi32_apitest.exe CreateIconIndirect OK pass=158 fail=0 skip=0 exit=0
 gdi32_apitest.exe CreatePen OK pass=34 fail=0 skip=0 exit=0
 gdi32_apitest.exe CreateRectRgn OK pass=0 fail=0 skip=0 exit=0
-gdi32_apitest.exe DPtoLP FAIL-EXIT pass=3217 fail=2 skip=0 exit=2
-    assert DPtoLP.c:435
+gdi32_apitest.exe DPtoLP OK pass=3219 fail=0 skip=0 exit=0
 gdi32_apitest.exe EngAcquireSemaphore OK pass=10 fail=0 skip=0 exit=0
 gdi32_apitest.exe EngCreateSemaphore OK pass=11 fail=0 skip=0 exit=0
 gdi32_apitest.exe EngReleaseSemaphore OK pass=11 fail=0 skip=0 exit=0
@@ -441,10 +437,7 @@ gdi32_apitest.exe EnumFontFamilies FAIL-EXIT pass=334 fail=32 skip=0 exit=32
     assert EnumFontFamilies.c:181
 gdi32_apitest.exe ExcludeClipRect OK pass=38 fail=0 skip=0 exit=0
 gdi32_apitest.exe ExtCreatePen OK pass=102 fail=0 skip=0 exit=0
-gdi32_apitest.exe ExtCreateRegion FAIL-EXIT pass=23 fail=4 skip=0 exit=4
-    assert ExtCreateRegion.c:113
-    assert ExtCreateRegion.c:114
-    assert ExtCreateRegion.c:120
+gdi32_apitest.exe ExtCreateRegion OK pass=27 fail=0 skip=0 exit=0
 gdi32_apitest.exe FrameRgn OK pass=69 fail=0 skip=0 exit=0
 gdi32_apitest.exe GdiConvertBitmap OK pass=4 fail=0 skip=0 exit=0
 gdi32_apitest.exe GdiConvertBrush OK pass=4 fail=0 skip=0 exit=0
@@ -483,9 +476,7 @@ gdi32_apitest.exe GetRandomRgn FAIL-EXIT pass=62 fail=4 skip=0 exit=4
     assert GetRandomRgn.c:165
     assert GetRandomRgn.c:166
     assert GetRandomRgn.c:167
-gdi32_apitest.exe GetStockObject FAIL-EXIT pass=27 fail=2 skip=0 exit=2
-    assert GetStockObject.c:15
-    assert GetStockObject.c:45
+gdi32_apitest.exe GetStockObject OK pass=29 fail=0 skip=0 exit=0
 gdi32_apitest.exe GetTextExtentExPoint OK pass=16 fail=0 skip=0 exit=0
 gdi32_apitest.exe GetTextFace FAIL-EXIT pass=46 fail=2 skip=0 exit=2
     assert GetTextFace.c:133
@@ -514,20 +505,17 @@ gdi32_apitest.exe GetTextMetrics FAIL-EXIT pass=386 fail=46 skip=2 exit=46
     assert GetTextMetrics.c:217
     assert GetTextMetrics.c:221
     assert GetTextMetrics.c:223
-gdi32_apitest.exe LPtoDP FAIL-EXIT pass=3213 fail=6 skip=0 exit=6
-    assert LPtoDP.c:412
+gdi32_apitest.exe LPtoDP OK pass=3219 fail=0 skip=0 exit=0
 gdi32_apitest.exe MaskBlt OK pass=65 fail=0 skip=0 exit=0
 gdi32_apitest.exe NtGdiAddFontResource OK pass=8 fail=0 skip=0 exit=0
 gdi32_apitest.exe OffsetClipRgn OK pass=18 fail=0 skip=0 exit=0
 gdi32_apitest.exe OffsetRgn OK pass=17 fail=0 skip=0 exit=0
-gdi32_apitest.exe PaintRgn FAIL-EXIT pass=13 fail=1 skip=0 exit=1
-    assert PaintRgn.c:53
+gdi32_apitest.exe PaintRgn OK pass=14 fail=0 skip=0 exit=0
 gdi32_apitest.exe PatBlt OK pass=302 fail=0 skip=0 exit=0
 gdi32_apitest.exe PolyTo OK pass=85 fail=0 skip=0 exit=0
 gdi32_apitest.exe RealizePalette OK pass=5 fail=0 skip=0 exit=0
 gdi32_apitest.exe Rectangle OK pass=41 fail=0 skip=0 exit=0
-gdi32_apitest.exe SelectObject FAIL-EXIT pass=31 fail=1 skip=0 exit=1
-    assert SelectObject.c:119
+gdi32_apitest.exe SelectObject OK pass=32 fail=0 skip=0 exit=0
 gdi32_apitest.exe SetBoundsRect OK pass=10 fail=0 skip=0 exit=0
 gdi32_apitest.exe SetBrushOrgEx OK pass=23 fail=0 skip=0 exit=0
 gdi32_apitest.exe SetDCPenColor OK pass=9 fail=0 skip=0 exit=0
@@ -545,12 +533,8 @@ gdi32_apitest.exe SetLayout FAIL-EXIT pass=587 fail=520 skip=0 exit=255
 gdi32_apitest.exe SetMapMode OK pass=86 fail=0 skip=0 exit=0
 gdi32_apitest.exe SetPixel OK pass=66 fail=0 skip=0 exit=0
 gdi32_apitest.exe SetSysColors OK pass=44 fail=0 skip=0 exit=0
-gdi32_apitest.exe SetWindowExtEx FAIL-EXIT pass=88 fail=1 skip=0 exit=1
-    assert SetWindowExtEx.c:181
-gdi32_apitest.exe SetWorldTransform FAIL-EXIT pass=25 fail=3 skip=0 exit=3
-    assert SetWorldTransform.c:91
-    assert SetWorldTransform.c:97
-    assert SetWorldTransform.c:98
+gdi32_apitest.exe SetWindowExtEx OK pass=89 fail=0 skip=0 exit=0
+gdi32_apitest.exe SetWorldTransform OK pass=28 fail=0 skip=0 exit=0
 gdi32_apitest.exe StretchBlt OK pass=95 fail=0 skip=0 exit=0
 gdi32_apitest.exe TextTransform FAIL-EXIT pass=2955 fail=125 skip=0 exit=125
     assert TextTransform.c:387
@@ -722,11 +706,7 @@ kernel32_apitest.exe DeviceIoControl FAIL-EXIT pass=73 fail=8 skip=0 exit=8
     assert DeviceIoControl.c:235
     assert DeviceIoControl.c:248
 kernel32_apitest.exe DnsHostnameToComputerName OK pass=71 fail=0 skip=0 exit=0
-kernel32_apitest.exe EnumSystemCodePages FAIL-EXIT pass=500 fail=18 skip=0 exit=18
-    assert EnumSystemCodePages.c:22
-    assert EnumSystemCodePages.c:82
-    assert EnumSystemCodePages.c:83
-    assert EnumSystemCodePages.c:96
+kernel32_apitest.exe EnumSystemCodePages OK pass=789 fail=0 skip=0 exit=0
 kernel32_apitest.exe FLS NO-END pass=0 fail=0 skip=0 exit=87
 kernel32_apitest.exe FindActCtxSectionStringW FAIL-EXIT pass=150 fail=11 skip=1 exit=11
     assert FindActCtxSectionStringW.c:136
@@ -766,6 +746,7 @@ kernel32_apitest.exe InitOnce OK pass=21 fail=0 skip=0 exit=0
 kernel32_apitest.exe IoCancelEx OK pass=42 fail=0 skip=0 exit=0
 kernel32_apitest.exe IsDBCSLeadByteEx OK pass=15 fail=0 skip=0 exit=0
 kernel32_apitest.exe JapaneseCalendar OK pass=42 fail=0 skip=0 exit=0
+kernel32_apitest.exe JapaneseEras OK pass=10 fail=0 skip=0 exit=0
 kernel32_apitest.exe JobObject OK pass=99 fail=0 skip=0 exit=0
 kernel32_apitest.exe LCMapString OK pass=13 fail=0 skip=0 exit=0
 kernel32_apitest.exe LoadLibraryExW OK pass=27 fail=0 skip=0 exit=0
@@ -931,17 +912,11 @@ npfs_apitest.exe <single> FAIL-EXIT pass=21 fail=19 skip=0 exit=19
     assert GetConnectionAttributes.c:197
     assert GetConnectionAttributes.c:215
     assert GetConnectionAttributes.c:235
-ntdll_apitest.exe DllLoadNotification FAIL-EXIT pass=7 fail=5 skip=0 exit=5
-    assert DllLoadNotification.c:201
-    assert DllLoadNotification.c:204
-    assert DllLoadNotification.c:211
-    assert DllLoadNotification.c:213
-    assert DllLoadNotification.c:223
+ntdll_apitest.exe DllLoadNotification OK pass=27 fail=0 skip=0 exit=0
 ntdll_apitest.exe LdrEnumResources NO-END pass=0 fail=0 skip=0 exit=-1073741819
 ntdll_apitest.exe LdrFindResource_U OK pass=1 fail=0 skip=0 exit=0
 ntdll_apitest.exe LdrLoadDll NO-END pass=0 fail=0 skip=0 exit=-1073741819
-ntdll_apitest.exe NtAcceptConnectPort FAIL-EXIT pass=38 fail=1 skip=0 exit=1
-    assert NtAcceptConnectPort.c:113
+ntdll_apitest.exe NtAcceptConnectPort OK pass=39 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtAccessCheck OK pass=2 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtAccessCheckByType OK pass=66 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtAccessCheckByTypeResultList OK pass=66 fail=0 skip=0 exit=0
@@ -1021,8 +996,7 @@ ntdll_apitest.exe NtQueryInformationToken FAIL-EXIT pass=46 fail=2 skip=0 exit=2
 ntdll_apitest.exe NtQueryKey OK pass=99 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQueryObject OK pass=14 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQueryOpenSubKeys OK pass=8 fail=0 skip=0 exit=0
-ntdll_apitest.exe NtQuerySection FAIL-EXIT pass=45 fail=1 skip=0 exit=1
-    assert NtQuerySection.c:107
+ntdll_apitest.exe NtQuerySection OK pass=46 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQuerySystemEnvironmentValue OK pass=30 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQuerySystemInformation OK pass=23 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQueryValueKey OK pass=18 fail=0 skip=0 exit=0
@@ -1071,15 +1045,7 @@ ntdll_apitest.exe NtStartProfile FAIL-EXIT pass=5 fail=4 skip=0 exit=4
 ntdll_apitest.exe NtSystemInformation FAIL-EXIT pass=97 fail=2 skip=0 exit=2
     assert SystemInfo.c:228
     assert SystemInfo.c:244
-ntdll_apitest.exe NtUnloadDriver FAIL-EXIT pass=5 fail=8 skip=0 exit=8
-    assert NtUnloadDriver.c:54
-    assert NtUnloadDriver.c:60
-    assert NtUnloadDriver.c:66
-    assert NtUnloadDriver.c:72
-    assert NtUnloadDriver.c:78
-    assert NtUnloadDriver.c:84
-    assert NtUnloadDriver.c:91
-    assert NtUnloadDriver.c:98
+ntdll_apitest.exe NtUnloadDriver OK pass=13 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtWriteFile FAIL-EXIT pass=3 fail=21 skip=0 exit=21
     assert NtWriteFile.c:115
     assert NtWriteFile.c:127
@@ -1126,9 +1092,7 @@ ntdll_apitest.exe RtlDoesFileExists OK pass=184 fail=0 skip=3 exit=0
 ntdll_apitest.exe RtlDosApplyFileIsolationRedirection_Ustr FAIL-EXIT pass=1 fail=8 skip=0 exit=8
 ntdll_apitest.exe RtlDosPathNameToNtPathName_U OK pass=555 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlDosSearchPath_U NO-END pass=0 fail=0 skip=0 exit=-1073741819
-ntdll_apitest.exe RtlDosSearchPath_Ustr FAIL-EXIT pass=354 fail=2 skip=0 exit=2
-    assert RtlDosSearchPath_Ustr.c:84
-    assert RtlDosSearchPath_Ustr.c:94
+ntdll_apitest.exe RtlDosSearchPath_Ustr OK pass=356 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlFirstFreeAce OK pass=32 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlFls NO-END pass=0 fail=0 skip=0 exit=-1073741819
 ntdll_apitest.exe RtlGenerate8dot3Name OK pass=390 fail=0 skip=0 exit=0
@@ -1154,8 +1118,7 @@ ntdll_apitest.exe RtlHandle OK pass=36911 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlImageDirectoryEntryToData OK pass=4 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlImageRvaToVa NO-END pass=0 fail=0 skip=0 exit=-1073741819
 ntdll_apitest.exe RtlInitializeContext NO-END pass=0 fail=0 skip=0 exit=-531475628
-ntdll_apitest.exe RtlInitializeNtUserPfn FAIL-EXIT pass=12 fail=1 skip=0 exit=1
-    assert RtlInitializeNtUserPfn.c:89
+ntdll_apitest.exe RtlInitializeNtUserPfn OK pass=13 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlIntSafe OK pass=188 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlIsNameInExpression OK pass=372 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlIsNameLegalDOS8Dot3 FAIL-EXIT pass=5 fail=1 skip=0 exit=1
@@ -1185,15 +1148,7 @@ ntdll_apitest.exe RtlUpcaseUnicodeStringToCountedOemString FAIL-EXIT pass=4 fail
 ntdll_apitest.exe RtlValidateUnicodeString OK pass=21 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlVirtualUnwind OK pass=55 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlpApplyLengthFunction OK pass=193 fail=0 skip=0 exit=0
-ntdll_apitest.exe RtlpEnsureBufferSize FAIL-EXIT pass=188 fail=8 skip=1 exit=8
-    assert RtlpEnsureBufferSize.c:144
-    assert RtlpEnsureBufferSize.c:148
-    assert RtlpEnsureBufferSize.c:153
-    assert RtlpEnsureBufferSize.c:156
-    assert RtlpEnsureBufferSize.c:157
-    assert RtlpEnsureBufferSize.c:163
-    assert RtlpEnsureBufferSize.c:166
-    assert RtlpEnsureBufferSize.c:167
+ntdll_apitest.exe RtlpEnsureBufferSize OK pass=196 fail=0 skip=1 exit=0
 ntdll_apitest.exe RtlxUnicodeStringToAnsiSize OK pass=8 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlxUnicodeStringToOemSize FAIL-EXIT pass=6 fail=2 skip=0 exit=2
     assert RtlxUnicodeStringToOemSize.c:30
@@ -2001,45 +1956,12 @@ win32u_apitest.exe NtGdiCreateBitmap FAIL-EXIT pass=88 fail=2 skip=0 exit=2
     assert NtGdiCreateBitmap.c:55
 win32u_apitest.exe NtGdiCreateCompatibleBitmap OK pass=0 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiCreateCompatibleDC OK pass=5 fail=0 skip=0 exit=0
-win32u_apitest.exe NtGdiCreateDIBSection FAIL-EXIT pass=77 fail=29 skip=0 exit=29
-    assert NtGdiCreateDIBSection.c:108
-    assert NtGdiCreateDIBSection.c:109
-    assert NtGdiCreateDIBSection.c:110
-    assert NtGdiCreateDIBSection.c:128
-    assert NtGdiCreateDIBSection.c:137
-    assert NtGdiCreateDIBSection.c:143
-    assert NtGdiCreateDIBSection.c:144
-    assert NtGdiCreateDIBSection.c:157
-    assert NtGdiCreateDIBSection.c:164
-    assert NtGdiCreateDIBSection.c:173
-    assert NtGdiCreateDIBSection.c:232
-    assert NtGdiCreateDIBSection.c:289
-    assert NtGdiCreateDIBSection.c:290
-    assert NtGdiCreateDIBSection.c:302
-    assert NtGdiCreateDIBSection.c:303
-    assert NtGdiCreateDIBSection.c:317
-    assert NtGdiCreateDIBSection.c:318
-    assert NtGdiCreateDIBSection.c:319
-    assert NtGdiCreateDIBSection.c:326
-    assert NtGdiCreateDIBSection.c:327
-    assert NtGdiCreateDIBSection.c:335
-    assert NtGdiCreateDIBSection.c:336
-    assert NtGdiCreateDIBSection.c:337
-    assert NtGdiCreateDIBSection.c:344
-    assert NtGdiCreateDIBSection.c:345
-    assert NtGdiCreateDIBSection.c:366
-    assert NtGdiCreateDIBSection.c:367
-    assert NtGdiCreateDIBSection.c:377
-    assert NtGdiCreateDIBSection.c:378
+win32u_apitest.exe NtGdiCreateDIBSection OK pass=106 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiDdCreateDirectDrawObject FAIL-EXIT pass=4 fail=1 skip=0 exit=1
     assert NtGdiDdCreateDirectDrawObject.c:35
 win32u_apitest.exe NtGdiDdDeleteDirectDrawObject FAIL-EXIT pass=5 fail=1 skip=0 exit=1
     assert NtGdiDdDeleteDirectDrawObject.c:35
-win32u_apitest.exe NtGdiDeleteObjectApp FAIL-EXIT pass=58 fail=4 skip=0 exit=4
-    assert NtGdiDeleteObjectApp.c:129
-    assert NtGdiDeleteObjectApp.c:20
-    assert NtGdiDeleteObjectApp.c:62
-    assert NtGdiDeleteObjectApp.c:72
+win32u_apitest.exe NtGdiDeleteObjectApp OK pass=62 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiDoPalette FAIL-EXIT pass=52 fail=8 skip=0 exit=8
     assert NtGdiDoPalette.c:100
     assert NtGdiDoPalette.c:104
@@ -2049,88 +1971,36 @@ win32u_apitest.exe NtGdiDoPalette FAIL-EXIT pass=52 fail=8 skip=0 exit=8
     assert NtGdiDoPalette.c:187
     assert NtGdiDoPalette.c:92
     assert NtGdiDoPalette.c:96
-win32u_apitest.exe NtGdiEngCreatePalette FAIL-EXIT pass=4 fail=1 skip=0 exit=1
-    assert NtGdiEngCreatePalette.c:22
+win32u_apitest.exe NtGdiEngCreatePalette OK pass=5 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiEnumFontOpen OK pass=0 fail=0 skip=1 exit=0
 win32u_apitest.exe NtGdiExcludeClipRect OK pass=4 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiExtSelectClipRgn OK pass=26 fail=0 skip=0 exit=0
-win32u_apitest.exe NtGdiExtTextOutW FAIL-EXIT pass=21 fail=15 skip=0 exit=15
-    assert NtGdiExtTextOutW.c:100
-    assert NtGdiExtTextOutW.c:42
-    assert NtGdiExtTextOutW.c:57
-    assert NtGdiExtTextOutW.c:76
-    assert NtGdiExtTextOutW.c:77
-    assert NtGdiExtTextOutW.c:82
-    assert NtGdiExtTextOutW.c:84
-    assert NtGdiExtTextOutW.c:86
-    assert NtGdiExtTextOutW.c:88
-    assert NtGdiExtTextOutW.c:89
-    assert NtGdiExtTextOutW.c:91
-    assert NtGdiExtTextOutW.c:92
-    assert NtGdiExtTextOutW.c:97
-    assert NtGdiExtTextOutW.c:98
-    assert NtGdiExtTextOutW.c:99
+win32u_apitest.exe NtGdiExtTextOutW OK pass=36 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiGetBitmapBits OK pass=18 fail=0 skip=0 exit=0
-win32u_apitest.exe NtGdiGetDIBitsInternal FAIL-EXIT pass=20 fail=13 skip=0 exit=13
-    assert NtGdiGetDIBitsInternal.c:104
-    assert NtGdiGetDIBitsInternal.c:105
-    assert NtGdiGetDIBitsInternal.c:106
-    assert NtGdiGetDIBitsInternal.c:107
-    assert NtGdiGetDIBitsInternal.c:117
-    assert NtGdiGetDIBitsInternal.c:121
-    assert NtGdiGetDIBitsInternal.c:122
-    assert NtGdiGetDIBitsInternal.c:123
-    assert NtGdiGetDIBitsInternal.c:124
-    assert NtGdiGetDIBitsInternal.c:132
-    assert NtGdiGetDIBitsInternal.c:78
-    assert NtGdiGetDIBitsInternal.c:88
-    assert NtGdiGetDIBitsInternal.c:98
+win32u_apitest.exe NtGdiGetDIBitsInternal OK pass=33 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiGetRandomRgn OK pass=35 fail=0 skip=0 exit=0
-win32u_apitest.exe NtGdiGetStockObject FAIL-EXIT pass=71 fail=3 skip=0 exit=3
-    assert NtGdiGetStockObject.c:121
-    assert NtGdiGetStockObject.c:122
-    assert NtGdiGetStockObject.c:123
+win32u_apitest.exe NtGdiGetStockObject OK pass=74 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiIntersectClipRect OK pass=4 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiLineTo OK pass=293 fail=0 skip=0 exit=0
-win32u_apitest.exe NtGdiOffsetClipRgn FAIL-EXIT pass=3 fail=1 skip=0 exit=1
-    assert NtGdiOffsetClipRgn.c:28
+win32u_apitest.exe NtGdiOffsetClipRgn OK pass=4 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiPolyPolyDraw FAIL-EXIT pass=55 fail=5 skip=0 exit=5
     assert NtGdiPolyPolyDraw.c:123
     assert NtGdiPolyPolyDraw.c:201
     assert NtGdiPolyPolyDraw.c:88
     assert NtGdiPolyPolyDraw.c:93
     assert NtGdiPolyPolyDraw.c:98
-win32u_apitest.exe NtGdiRestoreDC FAIL-EXIT pass=80 fail=1 skip=0 exit=1
-    assert NtGdiRestoreDC.c:87
-win32u_apitest.exe NtGdiSaveDC FAIL-EXIT pass=24 fail=2 skip=0 exit=2
-    assert NtGdiSaveDC.c:65
-    assert NtGdiSaveDC.c:73
+win32u_apitest.exe NtGdiRestoreDC OK pass=81 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiSaveDC OK pass=26 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiSelectBitmap OK pass=16 fail=0 skip=0 exit=0
-win32u_apitest.exe NtGdiSelectBrush FAIL-EXIT pass=12 fail=1 skip=0 exit=1
-    assert NtGdiSelectBrush.c:41
+win32u_apitest.exe NtGdiSelectBrush OK pass=13 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiSelectFont OK pass=11 fail=0 skip=0 exit=0
-win32u_apitest.exe NtGdiSelectPen FAIL-EXIT pass=16 fail=1 skip=0 exit=1
-    assert NtGdiSelectPen.c:42
+win32u_apitest.exe NtGdiSelectPen OK pass=17 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiSetBitmapBits FAIL-EXIT pass=205 fail=2 skip=0 exit=2
     assert NtGdiSetBitmapBits.c:122
     assert NtGdiSetBitmapBits.c:99
 win32u_apitest.exe NtGdiSetDIBitsToDeviceInternal OK pass=4 fail=0 skip=0 exit=0
-win32u_apitest.exe NtGdiSetPixel FAIL-EXIT pass=108 fail=10 skip=0 exit=10
-    assert NtGdiSetPixel.c:218
-    assert NtGdiSetPixel.c:335
-    assert NtGdiSetPixel.c:337
-    assert NtGdiSetPixel.c:339
-    assert NtGdiSetPixel.c:44
-    assert NtGdiSetPixel.c:46
-    assert NtGdiSetPixel.c:50
-    assert NtGdiSetPixel.c:54
-    assert NtGdiSetPixel.c:61
-    assert NtGdiSetPixel.c:71
-win32u_apitest.exe NtGdiTransformPoints FAIL-EXIT pass=194 fail=4 skip=0 exit=4
-    assert NtGdiTransformPoints.c:177
-    assert NtGdiTransformPoints.c:178
-    assert NtGdiTransformPoints.c:279
-    assert NtGdiTransformPoints.c:280
+win32u_apitest.exe NtGdiSetPixel OK pass=118 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiTransformPoints OK pass=198 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserConvertMemHandle OK pass=2 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserCountClipboardFormats OK pass=1 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserCreateAcceleratorTable FAIL-EXIT pass=21 fail=3 skip=0 exit=3
@@ -2170,9 +2040,7 @@ win32u_apitest.exe NtUserSBGetParms FAIL-EXIT pass=8 fail=8 skip=0 exit=8
     assert NtUserSBGetParms.c:81
 win32u_apitest.exe NtUserScrollDC FAIL-EXIT pass=16 fail=1 skip=0 exit=1
     assert NtUserScrollDC.c:76
-win32u_apitest.exe NtUserSelectPalette FAIL-EXIT pass=11 fail=2 skip=0 exit=2
-    assert NtUserSelectPalette.c:91
-    assert NtUserSelectPalette.c:95
+win32u_apitest.exe NtUserSelectPalette OK pass=13 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserSetTimer OK pass=5 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserSystemParametersInfo OK pass=109 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserToUnicodeEx OK pass=405 fail=0 skip=0 exit=0

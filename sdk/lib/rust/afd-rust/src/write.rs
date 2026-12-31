@@ -41,6 +41,21 @@ fn may_be_partial(afd_flags: DWORD, socket_non_blocking: bool) -> bool {
     afd_flags & AFD_OVERLAPPED == 0 && (afd_flags & AFD_IMMEDIATE != 0 || socket_non_blocking)
 }
 
+/// The bytes in the send window that belong to no pending send: theirs has completed already, or was
+/// cancelled. They are taken as the oldest ones.
+unsafe fn unowned(fcb: PAFD_FCB) -> usize {
+    let list = core::ptr::addr_of_mut!((*fcb).PendingIrpList[FUNCTION_SEND as usize]);
+    let mut owned = 0;
+    let mut entry = (*list).Flink;
+    while entry != list {
+        let irp = (entry as usize
+            - core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry)) as PIRP;
+        owned += (*irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[3] as usize;
+        entry = (*entry).Flink;
+    }
+    ((*fcb).Send.BytesUsed as usize).saturating_sub(owned)
+}
+
 /// Whether the last pending send still has bytes to copy: a later one must not overtake them.
 unsafe fn send_waiting(fcb: PAFD_FCB) -> bool {
     let list = core::ptr::addr_of_mut!((*fcb).PendingIrpList[FUNCTION_SEND as usize]);
@@ -111,6 +126,14 @@ unsafe extern "system" fn SendComplete(
     }
 
     if !NT_SUCCESS(Status) {
+        // A send that has completed can't report this any more: the next one does.
+        if unowned(FCB) != 0 {
+            (*FCB).PollState |= AFD_EVENT_CLOSE;
+            (*FCB).PollStatus[FD_CLOSE_BIT as usize] = Status;
+            PollReeval(((*FCB).DeviceExt as PVOID) as _, (*FCB).FileObject);
+        }
+        (*FCB).Send.BytesUsed = 0;
+
         while !IsListEmpty(core::ptr::addr_of_mut!((*FCB).PendingIrpList[FUNCTION_SEND as usize])) {
             NextIrpEntry = RemoveHeadList(core::ptr::addr_of_mut!((*FCB).PendingIrpList[FUNCTION_SEND as usize]));
             NextIrp = (NextIrpEntry as usize - core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry)) as PIRP;
@@ -144,6 +167,11 @@ unsafe extern "system" fn SendComplete(
 
     SendLength = (*Irp).IoStatus.Information as UINT;
     HaltSendQueue = 0u8;
+
+    let Unowned = MIN(unowned(FCB) as UINT, SendLength);
+    (*FCB).Send.BytesUsed -= Unowned;
+    SendLength -= Unowned;
+
     while !IsListEmpty(core::ptr::addr_of_mut!((*FCB).PendingIrpList[FUNCTION_SEND as usize])) && SendLength > 0 {
         NextIrpEntry = RemoveHeadList(core::ptr::addr_of_mut!((*FCB).PendingIrpList[FUNCTION_SEND as usize]));
         NextIrp = (NextIrpEntry as usize - core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry)) as PIRP;
@@ -317,9 +345,8 @@ unsafe extern "system" fn SendComplete(
             Some(SendComplete),
             FCB as PVOID,
         );
-    } else {
-        RetryDisconnectCompletion(FCB);
     }
+    RetryDisconnectCompletion(FCB);
 
     SocketStateUnlock(FCB);
 
@@ -630,6 +657,28 @@ pub unsafe extern "system" fn AfdConnectedSocketWriteData(
         PollReeval(((*FCB).DeviceExt as PVOID) as _, (*FCB).FileObject);
     } else {
         (*FCB).PollState &= !AFD_EVENT_SEND;
+    }
+
+    // A non-blocking send is done once its bytes are in the window. The C let the caller wait until
+    // the transport had them, which never happens if the same thread has to read at the other end.
+    if Partial && IsListEmpty(core::ptr::addr_of_mut!((*FCB).PendingIrpList[FUNCTION_SEND as usize])) {
+        UnlockBuffers((*SendReq).BufferArray, (*SendReq).BufferCount, (0u8) as _);
+        if (*FCB).SendIrp.InFlightRequest.is_null() {
+            Status = TdiSend(
+                core::ptr::addr_of_mut!((*FCB).SendIrp.InFlightRequest),
+                (*FCB).Connection.Object,
+                0,
+                (*FCB).Send.Window,
+                (*FCB).Send.BytesUsed,
+                Some(SendComplete),
+                FCB as PVOID,
+            );
+            if !NT_SUCCESS(Status) && (*FCB).SendIrp.InFlightRequest.is_null() {
+                (*FCB).Send.BytesUsed = 0;
+                return UnlockAndMaybeComplete(FCB, Status, Irp, 0);
+            }
+        }
+        return UnlockAndMaybeComplete(FCB, STATUS_SUCCESS, Irp, TotalBytesCopied);
     }
 
     (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[3] = (*Irp).IoStatus.Information as PVOID;

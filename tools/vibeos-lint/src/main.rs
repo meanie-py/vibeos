@@ -80,6 +80,10 @@ fn run() -> Result<(), String> {
             "--rules" => names = Some(args.next().ok_or("--rules requires names")?),
             "--all-ported" => all = true,
             "--list-rules" => list = true,
+            "--list-one-file-rules" => {
+                println!("{}", vibeos_lint::rules::one_file_rules().join("\n"));
+                return Ok(());
+            }
             // Stage verdicts vs baselines: JSON request on stdin, JSON result on stdout.
             // The root is used verbatim, as the caller spelled it, to relativize output.
             "--verdicts" => {

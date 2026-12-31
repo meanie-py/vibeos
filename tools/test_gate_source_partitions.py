@@ -33,6 +33,26 @@ def _registered_flags(scanner: str) -> list[str]:
     raise AssertionError(f"{scanner} is in EARLY_SOURCE_CHECKS but has no spec")
 
 
+def test_the_gate_compares_every_one_file_rule_with_fresh_results():
+    """Rules whose findings may come from the lint facts store are compared with fresh ones once
+    a day, by the parts of the gate that gate_child.rs gives VIBEOS_LINT_FACTS_VERIFY: these."""
+    from tests.qemu.cli import rustlints
+
+    out = subprocess.run(
+        [str(rustlints.ensure(REPO)), "--list-one-file-rules"], capture_output=True, text=True
+    )
+    rules = set(out.stdout.split())
+    assert len(rules) > 40, out
+    parts = {
+        part: {name for name, _cmd, _src in source_partition_specs(REPO, part)}
+        for part in ("source-early", "source-deferred")
+    }
+    missing = rules - parts["source-early"] - parts["source-deferred"]
+    assert not missing, "in no part of the gate that compares the store"
+    # Two processes, so two notes of a comparison (file_local.rs `note`).
+    assert all(rules & names for names in parts.values()), parts
+
+
 def _run_native_audited(root: Path, command: list[str]) -> subprocess.CompletedProcess:
     """Observe native opens through the kernel, independently of the lint binary."""
     libc = ctypes.CDLL(None, use_errno=True)

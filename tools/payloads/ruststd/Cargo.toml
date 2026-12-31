@@ -1,0 +1,11 @@
+[package]
+name = "ruststd"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# The kernel's workspace is no_std with panic=abort; this program is about std and unwinding.
+[profile.release]
+panic = "unwind"
+
+[workspace]

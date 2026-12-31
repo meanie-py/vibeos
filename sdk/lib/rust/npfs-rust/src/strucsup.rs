@@ -134,13 +134,15 @@ pub(crate) unsafe fn NpDeleteFcb(
         ObDereferenceSecurityDescriptor((*Fcb).SecurityDescriptor, 1);
     }
 
-    RtlRemoveUnicodePrefix(
-        addr_of_mut!((*NpVcb).PrefixTable),
-        addr_of_mut!((*Fcb).PrefixTableEntry),
-    );
-    ExFreePool((*Fcb).FullName.Buffer as PVOID);
+    if !(*Fcb).FullName.Buffer.is_null() {
+        RtlRemoveUnicodePrefix(
+            addr_of_mut!((*NpVcb).PrefixTable),
+            addr_of_mut!((*Fcb).PrefixTableEntry),
+        );
+        ExFreePool((*Fcb).FullName.Buffer as PVOID);
+        NpCheckForNotify(Dcb, TRUE, ListEntry);
+    }
     ExFreePool(Fcb as PVOID);
-    NpCheckForNotify(Dcb, TRUE, ListEntry);
 }
 
 pub unsafe extern "system" fn NpDeleteCcb(Ccb: PNP_CCB, ListEntry: *mut LIST_ENTRY) {
@@ -281,6 +283,26 @@ pub unsafe extern "system" fn NpCreateFcb(
     NamedPipeType: USHORT,
     NewFcb: *mut PNP_FCB,
 ) -> NTSTATUS {
+    // No name: a pipe that only its server handle leads to. The client end is opened with that
+    // handle as the root directory. It isn't in the prefix table and FullName stays empty.
+    if (*PipeName).Length == 0 {
+        let Fcb = ExAllocatePoolWithTag(PagedPool, size_of::<NP_FCB>() as _, NPFS_FCB_TAG) as PNP_FCB;
+        if Fcb.is_null() {
+            return STATUS_INSUFFICIENT_RESOURCES;
+        }
+        RtlZeroMemory(Fcb as PVOID, size_of::<NP_FCB>() as _);
+        (*Fcb).MaximumInstances = MaximumInstances;
+        (*Fcb).Timeout = Timeout;
+        (*Fcb).NodeType = NPFS_NTC_FCB;
+        (*Fcb).ParentDcb = Dcb as PVOID;
+        (*Fcb).NamedPipeConfiguration = NamedPipeConfiguration;
+        (*Fcb).NamedPipeType = NamedPipeType;
+        InitializeListHead(addr_of_mut!((*Fcb).CcbList));
+        InsertTailList(addr_of_mut!((*Dcb).FcbList), addr_of_mut!((*Fcb).DcbEntry));
+        *NewFcb = Fcb;
+        return STATUS_SUCCESS;
+    }
+
     let Fcb: PNP_FCB;
     let mut RootPipe: BOOLEAN;
     let NameBuffer: *mut u16;

@@ -31,6 +31,9 @@ impl Rule for ContainerPtrRead {
         findings.sort();
         Ok(findings)
     }
+    fn one_rust_file(&self) -> bool {
+        true
+    }
 }
 
 static RE: LazyLock<Regex> = LazyLock::new(|| {

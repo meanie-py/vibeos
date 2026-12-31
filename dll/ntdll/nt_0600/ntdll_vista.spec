@@ -1,5 +1,5 @@
-@ stdcall LdrRegisterDllNotification(long ptr ptr ptr)
-@ stdcall LdrUnregisterDllNotification(ptr)
+@ stdcall LdrRegisterDllNotification(long ptr ptr ptr) ntdll.LdrRegisterDllNotification
+@ stdcall LdrUnregisterDllNotification(ptr) ntdll.LdrUnregisterDllNotification
 
 @ stdcall RtlInitializeConditionVariable(ptr)
 @ stdcall RtlWakeConditionVariable(ptr)

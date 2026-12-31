@@ -248,7 +248,10 @@ unsafe extern "C" fn BuildSidListFromDomainAndName(
                 &raw mut Domains,
                 &raw mut Sids,
             ) as i32;
-            if !NT_SUCCESS(Status) {
+            if Status == STATUS_SOME_NOT_MAPPED as i32 || Status == STATUS_NONE_MAPPED as i32 {
+                /* A name that was not found has no domain (index -1). */
+                ApiStatus = ERROR_NO_SUCH_MEMBER as _;
+            } else if !NT_SUCCESS(Status) {
                 ApiStatus = NetpNtStatusToApiStatus(Status);
             } else {
                 ApiStatus = NetApiBufferAllocate(
