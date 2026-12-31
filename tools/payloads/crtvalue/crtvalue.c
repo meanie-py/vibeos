@@ -72,6 +72,7 @@ extern const char Table[];
 #define EXAMPLES 20 /* a row; the serial line is slow */
 #endif
 static const char *Want; static unsigned Tn, Bad, Kept[26], Rows, RowsBad, Total, TotBad, TotKept;
+static char Last[26][160]; /* the last such difference of each kind, shown when there are too many */
 static uint64_t unhex(const char **p) { uint64_t v = 0; int c; for (;; ++*p) { c = **p; if (c >= '0' && c <= '9') c -= '0'; else if (c >= 'a' && c <= 'f') c -= 'a' - 10; else return v; v = v << 4 | c; } }
 static void begin_row(void)
 {
@@ -113,15 +114,17 @@ static unsigned allowed(char why)
     }
     return 0;
 }
-/* Differences we know of, each with the letter known.inc counts it under. Deliberate: s b l h x a c f w.
+/* Differences we know of, each with the letter known.inc counts it under. Deliberate: s e b l h x a c f w.
  * Open: m (an export we lack) and p. */
 static char known(const char *g, const char *w)
 {
     int num = g[0] == w[0] && (g[0] == 'd' || g[0] == 'f');
     const char *a = g + 1, *b = w + 1; uint64_t x = num ? unhex(&a) : 0, y = num ? unhex(&b) : 0, gap = x > y ? x - y : y - x;
     /* A signalling NaN: Windows' functions differ, one from the next, in whether they quiet it and
-     * report it. Ours always quiet it. */
+     * report it. Ours mostly quiet it. */
     if (has(Arg, " 0x7ff0000000000001") || has(Arg, " 0x7f800001")) return 's';
+    /* fma of an invalid operation: EDOM here, as Wine's test expects; none on Windows 11. */
+    if (is("fma") || is("fmaf")) { while (*g && *g != '/') g++; while (*w > ' ' && *w != '/') w++; if (g[0] == '/' && g[1] == '3' && g[2] == '3' && w[0] == '/' && w[1] == '0') return 'e'; }
     /* Bessel functions: ours are FDLIBM's, and the more accurate of the two; Microsoft's lose digits near
      * the zeros and for large arguments. */
     if (num && Name[0] == '_' && (Name[1] == 'j' || Name[1] == 'y') && a[0] == b[0] && a[1] == b[1]) return 'b';
@@ -175,9 +178,12 @@ static void tok(void)
     if (Want) {
         const char *e = Want; char w[200]; int wn = 0; while (*e > ' ') e++;
         int j = judge(Row, Want, (int)(e - Want));
-        if (j > 1) Kept[j - 'a']++;
-        else if (!j && Bad++ < EXAMPLES) {
-            while (Want + wn < e && wn < 199) { w[wn] = Want[wn]; wn++; } w[wn] = 0;
+        while (Want + wn < e && wn < 199) { w[wn] = Want[wn]; wn++; } w[wn] = 0;
+        if (j > 1) {
+            const char *part[] = { "(", Arg, " ) = ", Row, ", Windows ", w }; char *l = Last[j - 'a']; int n = 0;
+            for (int i = 0; i < 6; i++) for (const char *s = part[i]; *s && n < (int)sizeof Last[0] - 1; s++) l[n++] = *s;
+            l[n] = 0; Kept[j - 'a']++;
+        } else if (!j && Bad++ < EXAMPLES) {
             Row[Rn < 200 ? Rn : 200] = 0;
             DbgPrint("[CRTVALUE] %s!%s(%s ) = %s, Windows %s\n", Dll, Name, Arg, Row, w);
         }
@@ -195,7 +201,7 @@ static void end_row(void)
         TotKept += n;
 #ifndef HOST
         unsigned may = allowed(why[0]);
-        if (n > may) { Bad += n - may; DbgPrint("[CRTVALUE] %s!%s: %u differences of kind %s, known.inc allows %u\n", Dll, Name, n, why, may); }
+        if (n > may) { Bad += n - may; DbgPrint("[CRTVALUE] %s!%s: %u differences of kind %s, known.inc allows %u; the last: %s\n", Dll, Name, n, why, may, Last[i]); }
         if (n < may) DbgPrint("[CRTVALUE] LOWER %s!%s %s to %u in known.inc (now %u)\n", Dll, Name, why, n, may);
 #endif
     }
@@ -314,6 +320,25 @@ static void math(void)
     if (open_fn("modf")) {
         for (i = 0; i < N(D); i++) { double e = 77; arg0(); argx(D[i]); seterr(); double r = ((double (__cdecl *)(double, double *))F)(D_(i), &e);
             dbl(r); err(); tok(); dbl(e); tok(); }
+        end_row(); }
+    if (open_fn("remquo")) {
+        for (i = 0; i < N(D); i += 2) for (j = 0; j < N(D); j += 2) { int q = 77; arg0(); argx(D[i]); argx(D[j]); seterr();
+            double r = ((double (__cdecl *)(double, double, int *))F)(D_(i), D_(j), &q); dbl(r); err(); tok(); dec(q); tok(); }
+        end_row(); }
+    if (open_fn("remquof")) {
+        for (i = 0; i < N(S); i += 2) for (j = 1; j < N(S); j += 2) { int q = 77; arg0(); argx(S[i]); argx(S[j]); seterr();
+            float r = ((float (__cdecl *)(float, float, int *))F)(S_(i), S_(j), &q); flt(r); err(); tok(); dec(q); tok(); }
+        end_row(); }
+    /* fma: a zero, a number, and everything that isn't finite, in each of the three places */
+    static const uint64_t A3[] = { 0, 0xbff0000000000000ull, 0x7ff0000000000000ull, 0xfff0000000000000ull, 0x7ff8000000000000ull, 0xfff8000000000000ull, 0x7ff8000000001234ull, 0x7ff0000000000001ull };
+    static const uint32_t B3[] = { 0, 0xbf800000, 0x7f800000, 0xff800000, 0x7fc00000, 0xffc00000, 0x7fc01234, 0x7f800001 };
+    if (open_fn("fma")) {
+        for (i = 0; i < 512; i++) { du a, b, c; a.u = A3[i >> 6]; b.u = A3[i >> 3 & 7]; c.u = A3[i & 7]; arg0(); argx(a.u); argx(b.u); argx(c.u); seterr();
+            double r = ((double (__cdecl *)(double, double, double))F)(a.d, b.d, c.d); dbl(r); err(); tok(); }
+        end_row(); }
+    if (open_fn("fmaf")) {
+        for (i = 0; i < 512; i++) { fu a, b, c; a.u = B3[i >> 6]; b.u = B3[i >> 3 & 7]; c.u = B3[i & 7]; arg0(); argx(a.u); argx(b.u); argx(c.u); seterr();
+            float r = ((float (__cdecl *)(float, float, float))F)(a.f, b.f, c.f); flt(r); err(); tok(); }
         end_row(); }
     static const char *JN[] = { "_jn", "_yn" };
     for (unsigned f = 0; f < 2; f++) if (open_fn(JN[f])) {
