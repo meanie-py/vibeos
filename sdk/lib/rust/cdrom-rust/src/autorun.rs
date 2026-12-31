@@ -207,7 +207,6 @@ const SRB_CLASS_FLAGS_LOW_PRIORITY: u32 = 0x10000000; // Unknown  // was 0x100 (
 const SRB_FLAGS_NO_QUEUE_FREEZE: u32 = 0x100; // Unknown  // was 0x200 (LLM-invented); bindgen-correct
 const SRB_FLAGS_DISABLE_SYNCH_TRANSFER: u32 = 0x8; // Unknown  // was 0x400 (LLM-invented); bindgen-correct
 const SRB_FLAGS_NO_KEEP_AWAKE: u32 = 0x100000; // Unknown  // was 0x800 (LLM-invented); bindgen-correct
-const GUID_CONSOLE_DISPLAY_STATE: *const core::ffi::c_void = 0x1 as *const core::ffi::c_void; // Placeholder
 #[no_mangle]
 pub unsafe extern "C" fn GesnDataInterpret(
     DeviceExtension: *mut CDROM_DEVICE_EXTENSION,
@@ -1220,7 +1219,7 @@ pub unsafe extern "C" fn DeviceInitializeMcn(
             if status >= 0 && PlatformInfo.AoAc != 0 {
                 PoRegisterPowerSettingCallback(
                     (*DeviceExtension).DeviceObject as *mut core::ffi::c_void,
-                    GUID_CONSOLE_DISPLAY_STATE,
+                    (&raw const crate::guid_data::GUID_CONSOLE_DISPLAY_STATE).cast(),
                     DevicePowerSettingCallback as *mut core::ffi::c_void,
                     DeviceExtension as *mut core::ffi::c_void,
                     &mut (*mediaChangeInfo).DisplayStateCallbackHandle,

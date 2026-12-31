@@ -440,8 +440,11 @@ const STATUS_INTEGER_OVERFLOW_: NTSTATUS = 0xC0000095u32 as NTSTATUS;
 #[no_mangle] pub unsafe extern "C" fn RtlULongSub(a: u32, b: u32, result: *mut u32) -> i32 {
     match a.checked_sub(b) { Some(s) => { *result = s; 0 } None => STATUS_INTEGER_OVERFLOW_ }
 }
-// ValidChar: c2rust device-name char validation — printable ASCII (approx; TODO confirm macro).
-#[no_mangle] pub unsafe extern "C" fn ValidChar(c: u8) -> i32 { ((c >= 0x20) && (c < 0x7F)) as i32 }
+/// The characters a program may name itself with when it asks for a drive of its own.
+#[no_mangle]
+pub extern "C" fn ValidChar(c: u8) -> i32 {
+    (c.is_ascii_alphanumeric() || b" .,:;_-".contains(&c)) as i32
+}
 // PLAY_ACTIVE(dev) := &dev->DeviceAdditionalData.PlayActive (lvalue pointer).
 #[no_mangle] pub unsafe extern "C" fn PLAY_ACTIVE(DeviceExtension: PCDROM_DEVICE_EXTENSION) -> *mut i32 {
     core::ptr::addr_of_mut!((*DeviceExtension).DeviceAdditionalData.PlayActive) as *mut i32
