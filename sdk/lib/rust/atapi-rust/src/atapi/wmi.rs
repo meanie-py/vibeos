@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Port Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     WMI support
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/atapi/wmi.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{IoWMIRegistrationControl, PDEVICE_OBJECT, PIRP, PUNICODE_STRING};
 use core::ffi::c_void;

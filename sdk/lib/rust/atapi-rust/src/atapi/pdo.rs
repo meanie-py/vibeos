@@ -1,3 +1,10 @@
+// PROJECT:     ReactOS ATA Port Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     Child device object (PDO) dispatch routines
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Translated to Rust from drivers/storage/ide/atapi/pdo.c
+
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 pub static RUSTCONV_WSTR_0E21877A26E8: [u16; 30] = [
     0x0043u16, 0x0068, 0x0061, 0x006E, 0x006E, 0x0065, 0x006C, 0x0020, 0x0025, 0x0075,

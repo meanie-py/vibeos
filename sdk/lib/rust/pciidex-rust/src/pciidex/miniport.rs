@@ -1,3 +1,10 @@
+// PROJECT:     PCI IDE bus driver extension
+// LICENSE:     See COPYING in the top level directory
+// PURPOSE:     Miniport functions
+// COPYRIGHT:   Copyright 2005 Hervé Poussineau <hpoussin@reactos.org>
+//
+// Translated to Rust from drivers/storage/ide/pciidex/miniport.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{IoGetDeviceProperty, PCCHAR, va_list};
 use core::ffi::c_void;
