@@ -1183,6 +1183,28 @@ A row goes once its fix has landed. **Plan:** this section.
     keeps the XP form of file associations (`CQueryAssociations.cpp`).
 
   Large. **Done when:** a program opens and saves a file through each of the two interfaces.
+- **A program gets one address of a name, even if it has several.** mswsock keeps only the last one, so no program can fall back to a
+  server's second address. The old C did the same. ws2_32 is in the way too: it gives a lookup 512 bytes, its second try with
+  more never happens, and on 64-bit a canonical name of more than 104 characters doesn't fit, so that lookup fails today.
+  Medium: ws2_32's buffer first, then the list in mswsock.
+  **Done when:** `getaddrinfo` returns every address of a name with several, and finds a name whose canonical name has 200 characters.
+- **`DnsQuery` finds only IPv4 addresses, and there is no reverse lookup.** Asking for MX, TXT, SRV, PTR or NS records gives "out of
+  memory", and names that begin with `_`, as every SRV name does, are refused. `gethostbyaddr` and `getnameinfo` can't turn an address
+  into a name. The old C could do no more. AAAA has its own entry. Medium: dns-wire reads only A and CNAME records so far.
+  The hosts file belongs to it: it is read only when the DNS Client service starts, and only the first name on a line counts.
+  **Done when:** `DnsQuery` answers for each of these types as Windows 11 does, and `getnameinfo` finds a name.
+- **What Wi-Fi and NDIS 6 can't do yet.** NDIS 6 is new code without a C original. Each point can be done by itself:
+  - Wi-Fi reads one network from `\SystemRoot\bin\wifi.txt`. There is no window to choose a network and nothing behind the WLAN service.
+  - Only WPA2-Personal with AES: no open networks, no WPA3, no company networks (802.1X), and none that insist on
+    protected management frames.
+  - No change to a better access point while connected.
+  - The speed shown for a WDI adapter is always 433 Mbit/s, a fixed number in `wdi.rs`.
+  - A network card that can only address 4 GB can't send data that lies above that: ndis has no bounce buffers and refuses, the
+    driver drops the frame, and a line in the log says so. This matters on machines with more memory than that.
+  - Cards that offer only MSI interrupts are refused, and so is a ninth NDIS 6 adapter.
+  - Frames over 1536 bytes are cut, which matters once jumbo frames are turned on. Drivers hear nothing about sleep.
+
+  Together large. **Done when:** each point is fixed or has an entry of its own; the choice of a network and WPA3 matter most to users.
 
 ### Kernel requests the Rust does not answer (2026-12-24)
 
