@@ -18,17 +18,13 @@ extern "C" {
     fn TdiSetEventHandler( Handle: PVOID, EventType: ULONG, EventHandler: PVOID, EventContext: PVOID, ) -> NTSTATUS;
 }
 #[no_mangle]
-pub unsafe extern "C" fn AfdEventError(
-    TdiEventContext: PVOID,
-    Status: NTSTATUS,
-) -> NTSTATUS {
-
+pub extern "C" fn AfdEventError(TdiEventContext: PVOID, Status: NTSTATUS) -> NTSTATUS {
     AFD_DbgPrint!(MAX_TRACE, b"Called.\n\0".as_ptr() as PCHAR);
 
     STATUS_SUCCESS
 }
 #[no_mangle]
-pub unsafe extern "C" fn AfdEventDisconnect(
+pub extern "C" fn AfdEventDisconnect(
     TdiEventContext: PVOID,
     ConnectionContext: CONNECTION_CONTEXT,
     DisconnectDataLength: LONG,
@@ -111,7 +107,7 @@ pub unsafe extern "C" fn AfdEventReceive(
     STATUS_SUCCESS
 }
 #[no_mangle]
-pub unsafe extern "C" fn ClientEventReceiveExpedited(
+pub extern "C" fn ClientEventReceiveExpedited(
     TdiEventContext: PVOID,
     ConnectionContext: CONNECTION_CONTEXT,
     ReceiveFlags: ULONG,
@@ -126,7 +122,7 @@ pub unsafe extern "C" fn ClientEventReceiveExpedited(
     STATUS_SUCCESS
 }
 #[no_mangle]
-pub unsafe extern "C" fn ClientEventChainedReceive(
+pub extern "C" fn ClientEventChainedReceive(
     TdiEventContext: PVOID,
     ConnectionContext: CONNECTION_CONTEXT,
     ReceiveFlags: ULONG,
