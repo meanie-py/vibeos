@@ -1237,7 +1237,11 @@ pub unsafe extern "system" fn FatSetAllocationInfo(
     // a data section, we have to cache the file to avoid a bunch of
     // extra work.
     if ((*(*FileObject).SectionObjectPointer).DataSectionObject != core::ptr::null_mut()
-        || cuts_a_sector(Fcb, NewAllocationSize))
+        || cuts_a_sector(
+            (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart,
+            NewAllocationSize,
+            (*(*Fcb).Vcb).Bpb.BytesPerSector as u32,
+        ))
         && (*(*FileObject).SectionObjectPointer).SharedCacheMap == core::ptr::null_mut()
         && FlagOn((*Irp).Flags, IRP_PAGING_IO) == 0
     {
@@ -2481,9 +2485,8 @@ const STATUS_FILE_CLOSED: NTSTATUS = 0xC0000128_u32 as i32;
 /// Does making the file this short leave a part of its last sector? The cache zeroes that part when it is told
 /// the new sizes, so such a file has to be cached for it. The C leaves the old bytes on the disk, and they show
 /// once the file is made longer without the cache.
-unsafe fn cuts_a_sector(Fcb: *const FCB, new_size: u32) -> bool {
-    new_size < (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart
-        && new_size % (*(*Fcb).Vcb).Bpb.BytesPerSector as u32 != 0
+fn cuts_a_sector(old_size: u32, new_size: u32, sector: u32) -> bool {
+    new_size < old_size && new_size % sector != 0
 }
 
 #[no_mangle]
@@ -2541,7 +2544,11 @@ pub unsafe extern "system" fn FatSetEndOfFileInfo(
 
                 if ((*(*FileObject).SectionObjectPointer).DataSectionObject
                     != core::ptr::null_mut()
-                    || cuts_a_sector(Fcb, *p_new_file_size))
+                    || cuts_a_sector(
+            (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart,
+            *p_new_file_size,
+            (*(*Fcb).Vcb).Bpb.BytesPerSector as u32,
+        ))
                 && (*(*FileObject).SectionObjectPointer).SharedCacheMap == core::ptr::null_mut()
                 && FlagOn((*Irp).Flags, IRP_PAGING_IO) == 0
             {
