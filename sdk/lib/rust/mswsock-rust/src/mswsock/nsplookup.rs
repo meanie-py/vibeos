@@ -428,21 +428,18 @@ pub unsafe extern "C" fn NSP_GetHostByNameHeapAllocW(
     let mut dp: PDNS_RECORDW = core::ptr::null_mut();
     let mut curr: PDNS_RECORDW;
     let mut result: INT = ERROR_SUCCESS as INT;
-    let mut dwQueryFlags: DWORD = DNS_QUERY_STANDARD;
     let mut Aliases: [PWCHAR; 512] = [core::ptr::null_mut(); 512];
     let mut AliasIndex: ::core::ffi::c_int = 0;
 
     if (*data).hostnameW.is_null() {
         result = ERROR_INVALID_PARAMETER as INT;
     } else {
-        if (*data).dwControlFlags & LUP_DEEP == 0 {
-            dwQueryFlags |= DNS_QUERY_NO_RECURSION;
-        }
-
+        // The C asks for DNS_QUERY_NO_RECURSION without LUP_DEEP, which nothing in ws2_32 sets. A
+        // public server answers such a query only from its cache, or refuses it.
         dns_status = DnsQuery_W(
             (*data).hostnameW,
             DNS_TYPE_A as u16,
-            dwQueryFlags,
+            DNS_QUERY_STANDARD,
             core::ptr::null_mut(),
             core::ptr::addr_of_mut!(dp),
             core::ptr::null_mut(),
