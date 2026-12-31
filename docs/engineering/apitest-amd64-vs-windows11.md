@@ -47,7 +47,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `kernel32_apitest` `SystemFirmware` | firmware table query; the test breaks off | conformance |
 | `ntdll_apitest` `NtQueryVolumeInformationFile` | the CD file system reports 0 bytes when a short buffer only earns a warning | conformance |
 | `shlwapi_apitest` `SHPropertyBag` | the property bag in memory follows Windows XP, not Vista and later | conformance |
-| `imm32_apitest` `ImmEnumInputContext`, `ImmGetImeInfoEx`, `himc`; `user32_apitest` `MessageStateAnalyzer` | no default input context for a thread | conformance |
+| `imm32_apitest` `ImmEnumInputContext`, `ImmGetImeInfoEx`, `himc`; `user32_apitest` `MessageStateAnalyzer` | no default input context for a thread. `ImmEnumInputContext` also fails by itself: imm32's list of contexts comes back empty whenever its memory was allocated | fex (roadmap: no default input context); both fixes are on branch win32k-imm-nls |
 | `iphlpapi_apitest` `GetExtendedTcpTable`, `GetExtendedUdpTable`, `GetOwnerModuleFromTcpEntry`, `GetOwnerModuleFromUdpEntry` | connection tables empty: the network driver doesn't answer | conformance |
 | `gdi32_apitest` `SetLayout` | mirrored windows for Arabic and Hebrew | conformance, a request of its own |
 | `kernel32_apitest` `ReadFile`, `WriteFile` | last error after a successful `GetOverlappedResult` | conformance |
@@ -71,7 +71,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `apphelp_apitest` `layerapi` | a new compatibility layer goes to the end of the list, since Windows 8 it goes first (28 checks); an empty default value in the `Layers` key (5) | CRT |
 | `apphelp_apitest` `db` | `apphelp.dll` says it is version 6.0; with 10.0, `env` runs checks it skips today and `apphelp` expects other results | CRT |
 | `appshim_apitest` `ignoreloadlib` | the shim is in `acgenral.dll` since Windows 8, ours is in `aclayers.dll`; the test stops there | CRT |
-| `appshim_apitest` `ignorefreelib` | probably DLLs with thread-local data staying loaded | conformance (with the TLS unload work) |
+| `appshim_apitest` `ignorefreelib` | probably DLLs with thread-local data staying loaded | rustconv-speedrun (with the TLS unload work) |
 | `com_apitest` `windows_storage` | `MruPidlList` and `MruLongList` can't be created through `IUnknown` (2 checks) | CRT |
 | `com_apitest`, the rest of the six rows | mostly which DLL holds a class, which programs don't notice; missing interfaces, of which `IPropertyStore` on shortcuts matters most (roadmap) | none |
 
@@ -181,6 +181,69 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `ws2_32_apitest` | `getservbyname` | 8 | 122 |  |
 | `ws2_32_apitest` | `getservbyport` | 10 | 130 |  |
 | `ws2_32_apitest` | `open_osfhandle` | 1 | 7 |  |
+
+## Rows that fail on Windows 11 too, but in other checks
+
+The main list holds only rows that Windows 11 passes completely. 65 more rows fail on both systems and have checks that
+fail only here. The analyst read the ones below on 2026-12-31 (master `0e42d8ad47f`, sweep `20261226-000629-bSh8Kx`);
+no fix has been tried yet. Unless noted, the C does the same as our Rust.
+
+| Rows | Checks that fail only here | Cause | Owner |
+|---|---|---|---|
+| `ntdll_apitest` `load_notifications`, `RtlGetUnloadEventTrace` | nearly all | a DLL with thread-local data that a program loads itself is never unloaded (our Rust only) | rustconv-speedrun (TLS unload work) |
+| `ntdll_apitest` `load_notifications` | :136 :138 | a DLL whose start code raised an exception is still told to detach; Windows 11 doesn't do that | none |
+| `opengl32_apitest` `sw_pixelformat` | :169 to :181 | changing to a display mode we don't have reports success and changes nothing | upstream-sync |
+| `user32_apitest` `TrackPopupMenuEx` | :46 | `TPM_WORKAREA` is refused, so such a menu never opens | upstream-sync |
+| `user32_apitest` `DeferWindowPos` | 14 checks | `SWP_NOOWNERZORDER` is ignored: owned popups are raised too | upstream-sync |
+| `user32_apitest` `DeferWindowPos` | 15 checks | an owner and its popups don't move as one group, a batch is applied one window at a time, one last error | upstream-sync; measure Windows 11's messages first |
+| `gdi32_apitest` `GetRandomRgn` | :164 to :167 | the clip region of a window's DC is shifted when the window moves | upstream-sync |
+| `gdi32_apitest` `SetDIBitsToDevice` | :549 :550 | a band of a top-down image is skipped | upstream-sync |
+| `gdi32_apitest` `CreateDIBitmap` | 140 checks | six argument checks differ; hardly visible | upstream-sync |
+| `user32_apitest` `CreateIconFromResourceEx` | :89 | the PNG library is asked before the data is known to be a PNG, which changes the last error | none |
+| `kernel32_apitest` `DefaultActCtx`, `FindActCtxSectionStringW` | all | queries on the default activation context, its assembly section, and two class lists of the common controls | none |
+| `com_apitest` `explorerframe` | 24 checks | we have no `explorerframe.dll`; `browseui` holds its classes | none |
+| `utildll_apitest` `CachedGetUserFromSid` | :74 | we have no `utildll.dll` | none |
+| `dbghelp_apitest` `pdb` | :408; :446 to :448 | one flag of a public symbol; the test depends on the order of the symbols | none |
+| `wlanapi_apitest` | :71 | an invalid handle gives another error; see the RPC entry in the roadmap | upstream-sync |
+| `advapi32_apitest` `LockServiceDatabase` | 13 checks | last error after success, and the lock's owner; the test breaks off on Windows 11 | none |
+
+Not ours: `advapi32_apitest` `eventlog_supp` (the event log can't write its files on the read-only live CD, which
+therefore has no event log), and `uxtheme_apitest` `DrawThemeParentBackground` (the test wants a fault inside the call;
+we check the address without one and return the right error).
+
+The other 45 rows were read later the same day. Same master, same sweep, no fix tried. "Ours" means the C does it right.
+
+| Rows | Checks that fail only here | Cause | Owner |
+|---|---|---|---|
+| `win32u_apitest` `NtUserGetThreadState`; `comctl32_apitest` `buttonv6` | :87 :212; :796 | ours: no default input context (roadmap) | fex |
+| `user32_apitest` `GetSystemMetrics` | :360 | ours: the DBCS flag is read from the wrong place (roadmap) | fex |
+| `user32_apitest` `GetSystemMetrics` | 83 checks | last error 126, probably left behind when `uxtheme.dll` loads: `DisableThreadLibraryCalls` fails for a DLL with thread-local data | none |
+| `iphlpapi_apitest` `SendARP` | 69 checks | ours: the network driver doesn't know the request (roadmap) | rpi-bringup |
+| `afd_apitest` `windowsize` | :117 to :162 | buffer sizes are refused before `connect` (roadmap) | rustconv-speedrun |
+| `afd_apitest` `send`, `windowsize` | 6 checks | a socket opened directly at the driver uses the packet from Vista on; we expect the older one | none |
+| `user32_apitest` `MenuUI` | 12 checks | a right click outside an open menu is ignored (roadmap) | upstream-sync |
+| `com_apitest` `ieframe`, `shdocvw`, `shell32`, `zipfldr` | many | missing classes and interfaces. `ShellUIHelper` has code but can't be created: upstream-sync. Attachment services, shell links and icons for `.url` files, folder shortcuts: none | see left |
+| `ntdll_apitest` `NtQueryInformationThread` | 45 checks | 15 information classes are missing; ideal processor, page priority, cycle time and suspend count matter most | none |
+| `kernel32_apitest` `SetComputerNameExW` | 82 checks | the live CD has no `NV Hostname`; its `Hostname` is still `ROSHost` | none |
+| `apphelp_apitest` `apphelp` | 57 checks | `apphelp.dll` says it is version 6.0; 10.0 also needs the newer names | CRT |
+| `shlwapi_apitest` `AssocQueryKey` | 4 checks | an unknown file type doesn't fall back to `HKCR\Unknown` | none |
+| `kernel32_apitest` `DeviceIoControl` | 6 checks | partmgr's answers to short buffers and to the suggested link name | none |
+| `ntdll_apitest` `NtSetInformationProcess` | 5 checks | the size of an LDT entry; working set watch and handle tracing are missing | none |
+| `ntdll_apitest` `NtSetDefaultLocale` | 7 checks | nonsense locales are refused (roadmap) | upstream-sync |
+| `ntdll_apitest` `NtSystemInformation`; `iphlpapi_apitest` `icmp` | 1; 2 | another error for a time adjustment of 0; closing the handle −1 succeeds | none |
+| `user32_apitest` `GetClassInfo`; `win32u_apitest` `NtUserCreateWindowEx` | 2; 2 | the desktop class has Windows 2003's values; the menu name is returned twice. The `win32u_apitest` row has no comparison: Windows 11 no longer has a function it calls | none |
+| `user32_apitest` `desktop` | :342 :345 | `CloseHandle` closes a desktop handle | none |
+| `user32_apitest` `TrackMouseEvent` | :431 | the cursor's position is kept although a low-level hook dropped the move | none |
+| `comctl32_apitest` `buttonv6` | :788 :792 :799 :807 | no `NM_THEMECHANGED`, one colour request too few, state bit 0x20 | none |
+| `gdi32_apitest` `AddFontResource` | :91 :93 | the metrics file of a Type 1 font is loaded as a font | none |
+| `win32u_apitest` `NtGdiCreateBitmap`, `NtGdiDoPalette`, `NtGdiPolyPolyDraw`, `NtUserCreateAcceleratorTable` | 2; 4; 5; 1 | last errors, an internal palette flag, the order of two checks | none |
+| `win32u_apitest` `NtGdiDdCreateDirectDrawObject`, `NtGdiDdDeleteDirectDrawObject` | 1; 1 | the delete function is a placeholder. No comparison: Windows 11 no longer has these functions | none |
+| `ntdll_apitest` `_stricmp`, `_strnicmp`, `_wcsicmp`, `_wcsnicmp`, `_strlwr`, `_wcsupr` | 18 checks | ours: a null string counts as empty instead of faulting | none |
+| `ntdll_apitest`, `msvcrt_apitest` `strlen`; `msvcrt_apitest` `_mbsstr`, `_mbsncmp` | 9 checks | the same, as in the C | none |
+
+Fixed on master since that sweep: `user32_apitest` `GetUserObjectInformation` (27 checks) and `ntdll_apitest`
+`NtQueryInformationToken` (:779). Probably not ours: `msvcrt_apitest` `fpcontrol` (16 checks; QEMU's software emulation doesn't
+raise these exceptions, one run on WHPX or KVM would show it) and `umkm_apitest` `SystemCall` (:255, the test).
 
 ## Expected differences: our Tahoma and Marlett are not Microsoft's (324 checks in 2 rows)
 

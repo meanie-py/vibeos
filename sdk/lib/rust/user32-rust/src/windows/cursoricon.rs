@@ -145,6 +145,8 @@ const COPYIMAGE_VALID_FLAGS: UINT = LR_DEFAULTCOLOR | LR_DEFAULTSIZE | LR_LOADFR
     | LR_CREATEDIBSECTION | LR_COPYRETURNORG | LR_COPYDELETEORG | LR_LOADTRANSPARENT
     | LR_LOADMAP3DCOLORS | LR_COLOR | LR_MONOCHROME | LR_COPYFROMRESOURCE | LR_SHARED
     | 0x0080 | 0x0800;
+/// A flag without a name that Windows 11's CopyImage accepts too (ReactOS c3f11551946).
+const COPYIMAGE_UNNAMED_FLAG: UINT = 0x10000;
 const GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS: DWORD = 0x00000004;
 const GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT: DWORD = 0x00000002;
 
@@ -2949,7 +2951,7 @@ pub unsafe extern "system" fn CopyImage(
     cyDesired: core::ffi::c_int,
     fuFlags: UINT,
 ) -> HANDLE {
-    if (fuFlags & !COPYIMAGE_VALID_FLAGS) != 0 {
+    if (fuFlags & !(COPYIMAGE_VALID_FLAGS | COPYIMAGE_UNNAMED_FLAG)) != 0 {
         SetLastError(ERROR_INVALID_PARAMETER);
         return core::ptr::null_mut();
     }

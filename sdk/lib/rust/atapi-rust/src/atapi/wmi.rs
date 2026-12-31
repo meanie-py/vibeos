@@ -66,7 +66,7 @@ unsafe extern "system" fn AtaQueryWmiDataBlock(DeviceObject: PDEVICE_OBJECT, Irp
 
     PAGED_CODE!();
 
-    if GuidIndex as usize > RTL_NUMBER_OF!(AtapWmiGuidList) as usize {
+    if GuidIndex as usize >= RTL_NUMBER_OF!(AtapWmiGuidList) as usize {
         Status = STATUS_WMI_GUID_NOT_FOUND;
         return WmiCompleteRequest(
             DeviceObject,

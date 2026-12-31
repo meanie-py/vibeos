@@ -46,49 +46,30 @@ pub static mut KiTimeIncrementShiftCount: UCHAR = 0;
 #[no_mangle]
 pub static mut KiEnableTimerWatchdog: BOOLEAN = 0u8;
 
-#[cfg(target_arch = "x86")]
-#[no_mangle]
-pub unsafe extern "fastcall" fn KiInsertTreeTimer(
-    Timer: PKTIMER,
-    Interval: LARGE_INTEGER,
-) -> BOOLEAN {
-    let Timer = opaque_ptr(Timer);
-    KiInsertTreeTimerImpl(Timer, Interval)
-}
+/// Sets a periodic timer again, counted from its last due time so that it keeps its rate. The
+/// caller holds the dispatcher lock and has taken the timer out of the table. The C's
+/// KiInsertTreeTimer did this from the last tick; nothing else called it.
+pub(super) unsafe fn KiInsertPeriodicTimer(Timer: PKTIMER, Period: ULONG) {
+    // A due time was absolute at most the first time; a change of the clock doesn't move the others.
+    (*Timer).Header.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_1.set_Absolute(0);
+    loop {
+        (*Timer).DueTime.QuadPart = super::exact_time::next_due_time((*Timer).DueTime.QuadPart as u64, Period);
+        let Hand = KiComputeTimerTableIndex((*Timer).DueTime.QuadPart as u64);
+        (*Timer).Header.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_2.Hand = Hand as u8;
+        (*Timer).Header.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_3.Inserted = 1u8;
 
-#[cfg(not(target_arch = "x86"))]
-#[no_mangle]
-pub unsafe extern "C" fn KiInsertTreeTimer(
-    Timer: PKTIMER,
-    Interval: LARGE_INTEGER,
-) -> BOOLEAN {
-    let Timer = opaque_ptr(Timer);
-    KiInsertTreeTimerImpl(Timer, Interval)
-}
-
-#[inline(always)]
-unsafe fn KiInsertTreeTimerImpl(
-    Timer: PKTIMER,
-    Interval: LARGE_INTEGER,
-) -> BOOLEAN {
-    let mut Inserted: BOOLEAN = 0u8;
-    let mut Hand: ULONG = 0;
-    let mut LockQueue: PKSPIN_LOCK_QUEUE;
-
-    if KiComputeDueTime(Timer, Interval, &mut Hand) != 0 {
-        LockQueue = KiAcquireTimerLock(Hand);
-
-        if KiInsertTimerTable(Timer, Hand) != 0 {
+        let LockQueue = KiAcquireTimerLock(Hand);
+        let Expired = KiInsertTimerTable(Timer, Hand) != 0;
+        if Expired {
+            // A tick came in between: on to the next period.
             KiRemoveEntryTimer(Timer);
             (*Timer).Header.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_3.Inserted = 0u8;
-        } else {
-            Inserted = 1u8;
         }
-
         KiReleaseTimerLock(LockQueue);
+        if !Expired {
+            return;
+        }
     }
-
-    Inserted
 }
 
 #[cfg(target_arch = "x86")]
@@ -180,7 +161,6 @@ unsafe fn KiSignalTimerImpl(Timer: PKTIMER) -> BOOLEAN {
     let mut RequestInterrupt: BOOLEAN = 0u8;
     let Dpc: PKDPC = (*Timer).Dpc;
     let Period: ULONG = (*Timer).Period;
-    let mut Interval: LARGE_INTEGER = core::mem::zeroed();
     let mut SystemTime: LARGE_INTEGER = core::mem::zeroed();
 
     (*Timer).Header.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_3.Inserted = 0u8;
@@ -195,8 +175,7 @@ unsafe fn KiSignalTimerImpl(Timer: PKTIMER) -> BOOLEAN {
     }
 
     if Period != 0 {
-        Interval.QuadPart = ((Period as i64) * (-10000i64));
-        while KiInsertTreeTimer(Timer, Interval) == 0 {}
+        KiInsertPeriodicTimer(Timer, Period);
     }
 
     if !Dpc.is_null() {

@@ -399,7 +399,7 @@ const _: () = assert!(size_of::<super::ddk::_EX_WORK_QUEUE>() == 60);
 const _: () = assert!(size_of::<super::ddk::_FAST_IO_DISPATCH>() == 112);
 const _: () = assert!(size_of::<super::ddk::_FAST_MUTEX>() == 32);
 const _: () = assert!(size_of::<super::ddk::_FAT_STATISTICS>() == 36);
-const _: () = assert!(size_of::<super::ddk::_FIBER>() == 748);
+const _: () = assert!(size_of::<super::ddk::_FIBER>() == 756);
 const _: () = assert!(size_of::<super::ddk::_FILEINFORMATION>() == 72);
 const _: () = assert!(size_of::<super::ddk::_FILEOFFSET_INFORMATION>() == 8);
 const _: () = assert!(size_of::<super::ddk::_FILESYSTEM_STATISTICS>() == 56);
