@@ -1121,6 +1121,69 @@ translated the stubs, so the C to translate is in the tree:
 A wider one-off search, which also counts C that is deleted from the tree, found 259 such functions;
 39 have been read, 220 have not.
 
+### Where the Rust does less than the C: reading of 2026-12-31
+
+Found by comparing the Rust with the C it replaced, and new drivers with what their neighbours expect.
+Read in the code, not measured, unless a row says so. "Branch" means that the fix is written but not in master.
+A row goes once its fix has landed. **Plan:** this section.
+
+| What | Who or what notices | Owner, state |
+|---|---|---|
+| **SD card (sdhc):** a write that the card reports as failed counts as written; only "ready" is read from its status | a file is damaged and nobody hears of it | rpi-bringup |
+| **SD card:** a passing error on the bus counts as a bad block and is not tried again | a write is lost that a second try would have saved | rpi-bringup |
+| **NVMe, virtio disk:** every error counts as a bad block and is not tried again | as above | CRT, branch nvme-errors |
+| **virtio disk on PCI:** a flush reports success after the driver has given up on the disk | a database believes that its data is safe | CRT, branch nvme-errors |
+| **USB stick:** the count of bytes the stick did not take is ignored, in the C too | a write cut short counts as whole. Some sticks report it wrongly, so for now it is only to be logged | smp-bringup |
+| **CD writer:** 4 s for a cache flush instead of 40 s, or 260 s | burning ends with an error | CRT, branch cdrom-shims |
+| **VERIFY** answers "good" without reading: NVMe, virtio and SD card | a surface check never finds a bad block | CRT (scsidisk), rpi-bringup (sdhc has its own copy), if small |
+| **usbxhci:** resetting a pipe that has not halted leaves the controller's packet counter as it was | one error on a stick costs a second timeout; other drivers can lose a packet | smp-bringup |
+| **usbxhci:** `InterruptNextSOF` is empty, so a change of a pipe's state waits for usbport's 500 ms timer | a new device is slow to start, a cancelled read hangs on | smp-bringup |
+| **usbxhci:** a device in a 10 Gbit/s port is taken for a full-speed one | it probably doesn't appear | smp-bringup |
+| **usbxhci:** at most 16 devices per controller, hubs included | the 17th doesn't work | smp-bringup |
+| **Ping:** the TTL is ignored and routers' error replies are dropped (netstack) | `tracert` shows one hop, `ping` never says "unreachable" | rpi-bringup |
+| **Network counters** are always 0, the speed always 100 Mbit/s (netstack) | 0 bytes in the connection's status window and in `netstat -e` | rpi-bringup |
+| **ARP table** is always empty, and adding an entry reports success (netstack) | `arp -a` lists nothing, `arp -s` has no effect | rpi-bringup |
+| **Raw sockets** can be opened, but send UDP packets (netstack) | should be refused until they work | rpi-bringup |
+| **Screen size** is always 320 x 240 mm (sysfb) | drawing in mm or inches is a third too wide at 1920x1080 | upstream-sync |
+| **`Shell.Application`:** Suspend, EjectPC and RefreshMenu do nothing | scripts | upstream-sync |
+| **`D3DXComputeTangent`** is a stub; it came from a Wine-Staging patch that the last import left out | an old Direct3D 9 game | upstream-sync |
+| **`RtlFreeSid`** never frees | every SID from `AllocateAndInitializeSid` leaks | fex |
+| **`CallbackMayRunLong`** always says no | thread pool users | fex |
+| **`ImmEnumInputContext`** always fails | input methods, `imm32_apitest` | fex, branch win32k-imm-nls |
+| **gdiplus, mpr, msvfw32, fltmc, gdi32:** one condition each is the wrong way round | among others, `GdipAddPathRectanglesI` refuses every valid call | lint-rs, branch inverted-conditions; a lint follows |
+| **ws2_32:** two conditions about socket providers are the wrong way round | systems with a second provider | rustconv-speedrun, branch winsock-on-demand |
+| **classpnp, cdrom:** the wrong list of errors that a user can fix; stack flags and registry names in cdrom | "insert a disc" messages; the safe-removal choice is gone after a restart | CRT, branches userinduced-errors and cdrom-shims |
+| **Page faults:** a check that turns a locking mistake in the kernel into a clear error is missing | only when the kernel already has a bug | research, check first |
+
+**Without an owner:**
+
+- **NVMe gets no shutdown notice.** The driver never sets the controller's shutdown bits. The last flush has gone out by then,
+  so no data is lost, but the drive counts an unsafe shutdown at every power-off, and some start more slowly afterwards.
+  Small to medium. **Done when:** the drive's count of unsafe shutdowns stays the same over a normal power-off.
+- **An NVMe controller that won't stop leaves its requests open for ever.** Their threads hang, also at shutdown. Giving the
+  memory back would be worse, since the drive may still write to it. A way out is to reset the PCI function first and complete the requests
+  then. Medium. **Done when:** a test with a controller that ignores the stop ends with errors, not hangs.
+- **usbxhci sees only the first group of USB 2 ports and the first of USB 3 ports.** A controller may list more, for example
+  5 and 10 Gbit/s ports apart; the other ports are dead. None of our machines is known to have one. Small to medium: a table of
+  ports instead of a first port and a count. **Done when:** the start line in the log lists every group.
+- **No battery drivers.** They went on 2026-05-29 (dc52225e248), because a VM has no battery. The kernel (`po`) and the power options still
+  ask for battery devices, and nobody answers: a laptop shows no charge and gets no warning before it runs empty.
+  The old C (battc, compbatt, cmbatt) is about 6,900 lines, and arm64 has no ACPI bus driver yet. Medium.
+  **Done when:** a laptop shows its charge, and the change to mains power.
+- **No UDF.** The driver went on 2026-06-09 (14a0563b291), because no test read a UDF disc. The most likely case is a Windows
+  installation disc or image: most of its files are visible only through UDF. DVDs and Blu-rays are the other. The old driver was 57,000 lines
+  of C++ and could write too. A new one that only reads is far smaller. Large all the same.
+  **Done when:** `setup.exe` on a mounted Windows 11 image can be opened.
+- **No modern file dialog (`IFileOpenDialog`, `IFileSaveDialog`).** comdlg32 answers "class not available". Programs written for Vista or
+  later ask for it, and we say that we are Windows 11; without a fallback of its own, such a program can't open or save a file.
+  - The C is in the tree: `itemdlg.c`, 4,863 lines, Wine 11.19. It is switched off, as the class and its registration are, because we build
+    with `DLL_EXPORT_VERSION` 0x502. Take it with the next Wine update of comdlg32 instead of translating it by itself.
+  - In shell32 the same switch hides four exports: `SHCreateItemInKnownFolder`, which is written, `SHEvaluateSystemCommandTemplate`,
+    `SHCreateItemWithParent` (a stub) and `AssocCreateElement` (only an ordinal). The other shell item functions are there. It also
+    keeps the XP form of file associations (`CQueryAssociations.cpp`).
+
+  Large. **Done when:** a program opens and saves a file through each of the two interfaces.
+
 ### Kernel requests the Rust does not answer (2026-12-24)
 
 - `NtSetInformationThread` and `NtQueryInformationThread` have no `ThreadNameInformation` (upstream #8484, C
@@ -3565,11 +3628,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - VirtIO disks get no flush. vioblk can send one, but reports `CachesData = FALSE` (`miniport.rs`), and
     scsiport then completes SRB_FUNCTION_FLUSH and SHUTDOWN itself. Counted on arm64, 2026-12-26: 1,790
     flushes in the guest, 1 at QEMU's disk. A power-cut test on such a disk proves nothing.
-  - Write-through: classpnp sets the ForceUnitAccess bit, and uniata, NVMe and virtio-blk ignore it.
-    A file opened with FILE_FLAG_WRITE_THROUGH may sit in the disk's cache after the write returns.
+  - Write-through: classpnp sets the ForceUnitAccess bit only for a disk that reports a write cache in its caching
+    page. uniata ignores the bit. NVMe and virtio-blk have no such page, so the bit never reaches them. NVMe switches its
+    cache off at start, which is enough unless the drive refuses; for that case, branch nvme-errors (CRT) adds the page and the bit. A file opened with FILE_FLAG_WRITE_THROUGH may sit in the disk's cache after the write returns.
     Idea: the driver sends a flush after such a write, once its cost has been measured.
   - USB sticks: usbstor only waits for its queue at SRB_FUNCTION_FLUSH. The stick gets SYNCHRONIZE
-    CACHE only if disk.sys believes that it has a write cache; whether it does is unchecked.
+    CACHE at a flush only if disk.sys believes that it has a write cache, and it believes what the stick's own caching page
+    says. A stick that has a cache but no such page gets the command only at power-down. Read in the code.
   - storahci refuses SRB_FUNCTION_FLUSH and SYNCHRONIZE CACHE. No device entry uses it (AHCI goes to
     uniata), so this matters only if that changes.
   - Two disks on one IDE channel: one that hangs in a flush holds up the other for the flush's whole
