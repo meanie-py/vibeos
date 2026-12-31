@@ -1141,6 +1141,9 @@ fn lint_width(argv: &[String], cpus: usize) -> usize {
     if wide {
         return cpus.min(STRICT_BINARY_WIDTH);
     }
+    if argv.iter().any(|a| a == "--store-owners") {
+        return cpus.min(6); // vibeos-lint's READERS: more would only wait for the disk
+    }
     cpus.min(binary.map_or(8, |names| names.split(',').count().min(3)))
 }
 
@@ -1297,6 +1300,45 @@ fn committed_drift(run: &mut Run, repo: &Path, arch: Option<&str>, python: &str)
     );
     st.exit = cp.returncode;
     run.add(st);
+}
+
+/// The stage for what `vibeos-lint --store-owners` answered. Only a whole answer that read this
+/// tree's own references is a proof; a run that was cut off gives none.
+fn store_owners_stage(cp: &Done) -> Stage {
+    const NAME: &str = "store_owners";
+    let red = |detail: String, salient: Vec<String>| {
+        let mut st = Stage::new(NAME, "fail", detail).salient(salient);
+        st.exit = if cp.returncode == 0 { 1 } else { cp.returncode };
+        st
+    };
+    let r: Value = match serde_json::from_str(cp.stdout.trim()) {
+        Ok(r) if cp.returncode == 0 => r,
+        _ => {
+            let said = splitlines(&cp.stderr);
+            let tail = said[said.len().saturating_sub(3)..].iter().map(|l| (*l).to_owned()).collect();
+            return red(format!("no proof: vibeos-lint exited {}", cp.returncode), tail);
+        }
+    };
+    let (Some(read), Some(own), Some(errors)) =
+        (r["read"].as_u64(), r["own"].as_u64(), r["errors"].as_array())
+    else {
+        return red("no proof: an answer without counts".into(), vec![]);
+    };
+    if !errors.is_empty() {
+        let mut lines: Vec<String> =
+            errors.iter().take(5).map(|e| e.as_str().unwrap_or("?").to_owned()).collect();
+        lines.push("delete the ref-owners-v1 and store-refs-v1 folders and report this".into());
+        return red(format!("{} of {read} references are on file wrongly", errors.len()), lines);
+    }
+    if r["store"] == false {
+        return Stage::new(NAME, "ok", "this host has no artifact store");
+    }
+    if own == 0 {
+        return red(format!("no proof: none of the {read} references is this tree's"), vec![]);
+    }
+    let of = |a: &str| r["arches"][a].as_u64().unwrap_or(0);
+    let arches = ["i386", "amd64", "arm64"].map(|a| format!("{a} {}", of(a))).join(", ");
+    Stage::new(NAME, "ok", format!("{read} references read, {own} of this tree ({arches})"))
 }
 
 /// The arches whose build this gate already reported as failed (gate_child::check).
@@ -1671,6 +1713,17 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                 }
             }
             "source" => source_lints(&mut run, repo, env, &specs, true, None, None, &python, false)?,
+            "store-owners" => {
+                let argv = vec![
+                    runner.display().to_string(),
+                    "--root".into(),
+                    repo.display().to_string(),
+                    "--store-owners".into(),
+                ];
+                let argv = brokered_lint(repo, argv)?;
+                let cp = command(&mut run, repo, &argv, repo, "lint:store-owners")?;
+                run.add(store_owners_stage(&cp));
+            }
             _ => strict_arch_checks(&mut run, repo, env, arch, &python)?,
         },
         "partial" => {
@@ -1733,6 +1786,32 @@ mod tests {
             "rust_ub_deny",
         ] {
             assert!(i386.iter().any(|n| n == rule), "{rule}");
+        }
+    }
+
+    #[test]
+    fn only_a_whole_answer_about_this_trees_references_proves_the_owners() {
+        let stage = |returncode, stdout: &str| {
+            let cp = Done { returncode, stdout: stdout.into(), stderr: "FATAL: x".into() };
+            let st = store_owners_stage(&cp);
+            (st.status, st.exit != 0, st.detail)
+        };
+        let whole = r#"{"store":true,"read":9,"own":3,"errors":[],"arches":{"i386":1,"amd64":2,"arm64":0}}"#;
+        assert_eq!(
+            stage(0, whole),
+            ("ok", false, "9 references read, 3 of this tree (i386 1, amd64 2, arm64 0)".into())
+        );
+        for (rc, answer) in [
+            (0, ""),
+            (0, "{}"),
+            (0, &whole[..30]),
+            (-9, ""),
+            (2, whole),
+            (0, r#"{"store":true,"read":9,"own":0,"errors":[]}"#),
+            (0, r#"{"store":true,"read":9,"own":3,"errors":["store ref a: wrong"]}"#),
+        ] {
+            let (status, exits, detail) = stage(rc, answer);
+            assert!(status == "fail" && exits, "{rc} {answer}: {status} {detail}");
         }
     }
 

@@ -878,7 +878,7 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     match kind {
         "lint" => {
             cmd.extend(["check".into(), "--strict".into(), "--scope".into()]);
-            if arch.starts_with("source") {
+            if arch.starts_with("source") || arch == crate::gate_run::OWNERS_LANE {
                 cmd.push(arch.into())
             } else {
                 cmd.extend(["arch".into(), "--arch".into(), arch.into()]);
@@ -899,6 +899,10 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         // The gate's run is the one that compares the lint facts store with fresh results, in
         // every part of the source rules: only 3 of the 51 one-file rules are in the early one.
         env["VIBEOS_LINT_FACTS_VERIFY"] = json!("daily");
+    }
+    if kind == "lint" && !arch.starts_with("source") && arch != crate::gate_run::OWNERS_LANE {
+        // The gate proves the owners once, after all builds (gate_run::OWNERS_LANE).
+        env["VIBEOS_REF_OWNERS"] = json!("gate");
     }
     let start = Instant::now();
     let cp = execute(host, repo, &root, json!(cmd), env, Value::Null)?;
