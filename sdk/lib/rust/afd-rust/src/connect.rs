@@ -5,11 +5,13 @@ use crate::lock::LockRequest;
 use crate::glue::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
+use ntkrnl_sys::ddk::{
+    IRP, KPROCESSOR_MODE, PDEVICE_OBJECT, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP,
+};
 use ntkrnl_sys::driver_ddk::*;
 use ntkrnl_sys::ex::*;
-use ntkrnl_sys::mm::*;
-use ntkrnl_sys::ddk::{IRP, KPROCESSOR_MODE, PDEVICE_OBJECT, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP};
 use ntkrnl_sys::inline::tier1::{IoGetCurrentIrpStackLocation, IoSetCancelRoutine};
+use ntkrnl_sys::mm::*;
 
 extern "C" {
     fn LostSocket(Irp: PIRP) -> i32;
