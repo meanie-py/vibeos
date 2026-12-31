@@ -2,6 +2,14 @@
 #![no_std]
 #![deny(unsafe_op_in_unsafe_fn)]
 
+// The host models compile the win32k adapter inside this crate.
+#[cfg(any(test, kani))]
+extern crate self as kernel_safety;
+
+mod reply;
+pub use reply::{CallbackReply, ReplyError, ReplySize};
+mod byte_len;
+pub use byte_len::ByteLen;
 mod ownership;
 mod spin;
 use core::sync::atomic;
