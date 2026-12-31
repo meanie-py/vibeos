@@ -967,6 +967,101 @@ mod tests {
         whole(&f.s);
     }
 
+    /// The same with whole processes, six that work to their end and two that are killed at any
+    /// point and replaced: `Store::gc`'s test of that name, for this collection.
+    #[test]
+    fn it_never_takes_what_eight_processes_use_while_some_are_killed() {
+        struct Group(Vec<std::process::Child>);
+        impl Drop for Group {
+            fn drop(&mut self) {
+                for c in &mut self.0 {
+                    let _ = c.kill();
+                    let _ = c.wait();
+                }
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("store");
+        let s = Store::new(&path).unwrap();
+        let spawn = |n: usize| {
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "store_sweep::tests::consumer_worker", "--ignored"])
+                .env("VIBEOS_SWEEP_TEST_WORKER", n.to_string())
+                .env("VIBEOS_SWEEP_TEST_STORE", &path)
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap()
+        };
+        let every = |_: &Value| Ok(true);
+        let sweep = |hold| collect(&s, Options { grace: 0.0, alive: &every, hold, pause: Duration::ZERO, step: &mut |_| {} }).unwrap();
+        let mut steady = Group((0..6).map(spawn).collect());
+        let mut victims = Group((100..102).map(spawn).collect());
+        let (mut runs, mut removed, mut killed) = (0, 0, 0);
+        while steady.0.iter_mut().any(|c| c.try_wait().unwrap().is_none()) {
+            // One removal per hold and many, in turn.
+            removed += sweep(if runs % 2 == 0 { Duration::ZERO } else { HOLD })["actions"].as_u64().unwrap();
+            runs += 1;
+            // Wherever the victim is: a different number of collections each time.
+            if runs % (3 + killed % 5) == 0 {
+                let v = &mut victims.0[killed % 2];
+                let _ = v.kill();
+                v.wait().unwrap();
+                *v = spawn(106 + killed);
+                killed += 1;
+            }
+        }
+        drop(victims);
+        for (n, c) in steady.0.iter_mut().enumerate() {
+            assert!(c.wait().unwrap().success(), "consumer {n} lost something it used");
+        }
+        println!("{runs} collections removed {removed} actions; {killed} processes killed");
+        assert!(runs > 20 && removed > 20 && killed > 4, "{runs} collections, {removed} removed, {killed} killed");
+        // What is still referenced is whole, and nothing else is left.
+        sweep(HOLD);
+        whole(&s);
+        let held: BTreeSet<_> = names(&s.base.join("refs")).unwrap().iter()
+            .map(|n| reference(&s, n, 0.0, 0.0).unwrap().unwrap().0["action_key"].as_str().unwrap().to_owned()).collect();
+        assert_eq!(names(&s.base.join("actions")).unwrap(), held.into_iter().collect::<Vec<_>>());
+        assert!(names(&s.base.join("leases")).unwrap().is_empty());
+    }
+
+    #[test]
+    #[ignore = "subprocess; invoked by it_never_takes_what_eight_processes_use_while_some_are_killed"]
+    fn consumer_worker() {
+        let me: usize = std::env::var("VIBEOS_SWEEP_TEST_WORKER").unwrap().parse().unwrap();
+        let s = Store::new(Path::new(&std::env::var_os("VIBEOS_SWEEP_TEST_STORE").expect("a store of its own"))).unwrap();
+        let read = |k: &str, session: &Session| fs::read_to_string(s.lookup(k, session).unwrap().blob_path().unwrap()).unwrap();
+        for round in 0..12 {
+            let session = s.session().unwrap();
+            let mut keys = vec![];
+            for i in 0..5 {
+                // Every action is wanted by several processes, and two share each body.
+                let id = (me + round * 7 + i * 3) % 40;
+                let body = format!("body {}", id / 2);
+                let k = make(&s, &session, &format!("shared{id}"), &body, &[]);
+                assert_eq!(read(&k, &session), body);
+                let (lane, consumer) = (format!("lane-{me}"), format!("cell-{i}"));
+                s.bind(&lane, &consumer, &k, &session).unwrap();
+                assert_eq!(read(&k, &session), body);
+                if (round + i) % 4 == 0 {
+                    let guard = s.consumer_guard(&lane, &consumer).unwrap();
+                    s.release_ref(&lane, &consumer, &guard).unwrap();
+                    // Released, but still pinned by this session.
+                    assert_eq!(read(&k, &session), body);
+                }
+                keys.push((format!("many-{i}"), k, body));
+            }
+            // What a restored cell does, by a session that has pinned nothing yet.
+            let rows: Vec<(&str, &str)> = keys.iter().map(|(c, k, _)| (c.as_str(), k.as_str())).collect();
+            let restoring = s.session().unwrap();
+            s.bind_all(&format!("cells-{me}"), &rows, &restoring).unwrap();
+            drop(session);
+            for (_, k, body) in &keys {
+                assert_eq!(read(k, &restoring), *body);
+            }
+        }
+    }
+
     fn whole_ref(s: &Store, consumer: &str) {
         let r = read_json(&s.ref_path("/here", consumer).unwrap()).unwrap();
         let m = manifest(s, r["action_key"].as_str().unwrap(), 0.0, 0.0).unwrap().expect("its action");
