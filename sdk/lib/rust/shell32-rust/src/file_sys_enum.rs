@@ -743,32 +743,7 @@ pub unsafe fn CFileSysEnum_AddToEnumList_body(this: *mut CFileSysEnum, pidl: LPI
 }
 
 pub unsafe fn OpenKeyFromFileType_body(pExtension: LPCWSTR, KeyName: LPCWSTR) -> HKEY {
-    let mut hkey: HKEY = core::ptr::null_mut();
-
-    let mut FullName: [u16; MAX_PATH] = [0; MAX_PATH];
-    let mut dwSize: u32 = core::mem::size_of_val(&FullName) as u32;
-    wsprintfW(FullName.as_mut_ptr(), CPP_COM_WSTR_BA2342D760A2.as_ptr(), pExtension, KeyName);
-
-    let mut res: i32 = RegOpenKeyExW(HKEY_CLASSES_ROOT, FullName.as_ptr(), 0, KEY_READ, &mut hkey);
-    if res == 0 {
-        return hkey;
-    }
-
-    res = RegGetValueW(HKEY_CLASSES_ROOT, pExtension, core::ptr::null_mut(), RRF_RT_REG_SZ, core::ptr::null_mut(), FullName.as_mut_ptr().cast(), &mut dwSize);
-    if res != 0 {
-        return core::ptr::null_mut();
-    }
-
-    wcscat(FullName.as_mut_ptr(), CPP_COM_WSTR_B7FC02907B1F.as_ptr());
-    wcscat(FullName.as_mut_ptr(), KeyName);
-
-    hkey = core::ptr::null_mut();
-    res = RegOpenKeyExW(HKEY_CLASSES_ROOT, FullName.as_ptr(), 0, KEY_READ, &mut hkey);
-    if res != 0 {
-        WARN!("Could not open key %S for extension %S\n", KeyName, pExtension);
-    }
-
-    hkey
+    crate::cfs_folder_tu::OpenKeyFromFileType(pExtension, KeyName)
 }
 
 pub unsafe fn CFileSysEnum_DeleteList_body(this: *mut CFileSysEnum) -> BOOL {

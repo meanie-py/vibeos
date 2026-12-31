@@ -131,33 +131,38 @@ unsafe extern "C" fn GetItemDescription(pidl: PCUITEMID_CHILD, Buf: PWSTR, cchMa
         *Buf.offset(0 as isize) = UNICODE_NULL;
     }
 }
-unsafe extern "C" fn OpenKeyFromFileType(pExtension: LPCWSTR, KeyName: LPCWSTR) -> HKEY {
-    let mut hkey: HKEY = core::ptr::null_mut();
-
-    let mut FullName: [u16; MAX_PATH] = [0; MAX_PATH];
-    let dwSize: DWORD = core::mem::size_of_val(&FullName) as DWORD;
-    wsprintfW(FullName.as_mut_ptr(), CPP_COM_WSTR_BA2342D760A2.as_ptr(), pExtension, KeyName);
-
-    let mut res: LONG = RegOpenKeyExW(HKEY_CLASSES_ROOT, FullName.as_ptr(), 0, KEY_READ, &mut hkey);
-    if res == 0 {
+/// The key `KeyName` of a file type: under its extension, else under the class the extension names.
+pub(crate) unsafe extern "C" fn OpenKeyFromFileType(pExtension: LPCWSTR, KeyName: LPCWSTR) -> HKEY {
+    let mut class: [u16; MAX_PATH] = [0; MAX_PATH];
+    let mut hkey = OpenClassSubKey(pExtension, KeyName);
+    if !hkey.is_null() {
         return hkey;
     }
 
-    let mut dwSize_local = dwSize;
-    res = RegGetValueW(HKEY_CLASSES_ROOT, pExtension, core::ptr::null(), RRF_RT_REG_SZ, core::ptr::null_mut(), FullName.as_mut_ptr() as *mut c_void, &mut dwSize_local);
+    let mut size = core::mem::size_of_val(&class) as DWORD;
+    let res = RegGetValueW(HKEY_CLASSES_ROOT, pExtension, core::ptr::null(), RRF_RT_REG_SZ, core::ptr::null_mut(), class.as_mut_ptr() as *mut c_void, &mut size);
     if res != 0 {
         return core::ptr::null_mut();
     }
 
-    wcscat(FullName.as_mut_ptr(), CPP_COM_WSTR_B7FC02907B1F.as_ptr());
-    wcscat(FullName.as_mut_ptr(), KeyName);
-
-    hkey = core::ptr::null_mut();
-    res = RegOpenKeyExW(HKEY_CLASSES_ROOT, FullName.as_ptr(), 0, KEY_READ, &mut hkey);
-    if res != 0 {
+    hkey = OpenClassSubKey(class.as_ptr(), KeyName);
+    if hkey.is_null() {
         WARN!("Could not open key %S for extension %S\n", KeyName, pExtension);
     }
-
+    hkey
+}
+/// Opens `HKEY_CLASSES_ROOT\<class>\<name>` for reading; null if there's no such key.
+unsafe fn OpenClassSubKey(class: LPCWSTR, name: LPCWSTR) -> HKEY {
+    // A file name's extension or a class name, and one of this file's own key names.
+    let mut path: [u16; 2 * MAX_PATH] = [0; 2 * MAX_PATH];
+    let mut hkey: HKEY = core::ptr::null_mut();
+    if StringCchCopyW(path.as_mut_ptr(), path.len(), class) < 0
+        || StringCchCatW(path.as_mut_ptr(), path.len(), CPP_COM_WSTR_B7FC02907B1F.as_ptr()) < 0
+        || StringCchCatW(path.as_mut_ptr(), path.len(), name) < 0
+        || RegOpenKeyExW(HKEY_CLASSES_ROOT, path.as_ptr(), 0, KEY_READ, &mut hkey) != 0
+    {
+        return core::ptr::null_mut();
+    }
     hkey
 }
 unsafe extern "C" fn ExtensionFromPidl(pidl: PCUIDLIST_RELATIVE, Buf: PWSTR, cchMax: u32, AllowFolder: u8) -> *const u16 {
