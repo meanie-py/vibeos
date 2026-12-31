@@ -557,6 +557,7 @@ pub const AFD_INFO_RECEIVE_WINDOW_SIZE: u32 = 6;
 pub const AFD_INFO_SEND_WINDOW_SIZE: u32 = 7;
 pub const AFD_INFO_GROUP_ID_TYPE: u32 = 16;
 pub const AFD_INFO_RECEIVE_CONTENT_SIZE: u32 = 17;
+pub const AFD_INFO_CONNECT_STATUS: u32 = 18;
 pub const AFD_SHARE_UNIQUE: u32 = 0;
 pub const AFD_SHARE_REUSE: u32 = 1;
 pub const AFD_SHARE_WILDCARD: u32 = 2;
@@ -2693,7 +2694,7 @@ pub type PAFD_HANDLE = *mut _AFD_HANDLE_;
 pub struct _AFD_POLL_INFO {
     pub Timeout: LARGE_INTEGER,
     pub HandleCount: ULONG,
-    pub Exclusive: ULONG_PTR,
+    pub Exclusive: ULONG,
     pub Handles: [AFD_HANDLE; 1usize],
 }
 pub type AFD_POLL_INFO = _AFD_POLL_INFO;

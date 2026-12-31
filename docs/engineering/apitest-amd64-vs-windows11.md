@@ -20,6 +20,9 @@ automatically on the live CD; session 0 from reading the code, not printed, and 
 printed either. A search of the failure messages for access denied, privileges, tokens and sessions finds
 only the two setup rows below; that is a text search, not a test.
 
+**Fixed since, taken out of the list:** 21 GDI rows (2026-12-28; sweeps `20261227-020558-6C7LuF` and
+`20261228-021209-XwGslh`, the same in both; Windows 11 passes them with the same number of checks).
+
 **Failed checks** is the count in each sweep (one number when all eight agree). "Breaks off" means the
 test stopped with that exception, so its later checks are not seen.
 
@@ -30,8 +33,6 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | Rows | Area | Owner |
 |---|---|---|
 | `gdi32_apitest` `GetTextFace`, `EnumFontFamilies`, `CreateFontIndirect` | fonts: System bitmap font and the face chosen for an unknown name | upstream-sync, with the System and Fixed fonts |
-| `gdi32_apitest` `SelectObject`; `win32u_apitest` `NtGdiDeleteObjectApp`, `NtGdiOffsetClipRgn`, `NtGdiExtTextOutW` | last error set by GDI calls | conformance |
-| `win32u_apitest` `NtGdiRestoreDC`, `NtGdiSaveDC`, `NtGdiSelectPen`, `NtUserSelectPalette` | selecting objects into a device context | conformance |
 | `ntdll_apitest` `NtNotifyChangeMultipleKeys` | registry change notification | research |
 | `shlwapi_apitest` `CharUpperNoDBCS`, `IStreamPidl`, `MapWin32ErrorToSTG`, `NextPath`, `SHGetFileDescription`, `SHInvokeCommandsOnContextMenu` | exports that are still placeholders; the test breaks off | conformance |
 | `ntdll_apitest` `_snprintf`, `_snwprintf`, `_vsnprintf`, `_vsnwprintf`, `sprintf` | the printf family inside ntdll behaves like Windows XP | CRT, after measuring on Windows 11 |
@@ -40,8 +41,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `shlwapi_apitest` `SHPropertyBag` | the property bag in memory follows Windows XP, not Vista and later | conformance |
 | `imm32_apitest` `ImmEnumInputContext`, `ImmGetImeInfoEx`, `himc`; `user32_apitest` `MessageStateAnalyzer` | no default input context for a thread | conformance |
 | `iphlpapi_apitest` `GetExtendedTcpTable`, `GetExtendedUdpTable`, `GetOwnerModuleFromTcpEntry`, `GetOwnerModuleFromUdpEntry` | connection tables empty: the network driver doesn't answer | conformance |
-| `gdi32_apitest` `DPtoLP`, `LPtoDP`; `win32u_apitest` `NtGdiTransformPoints` | coordinates cut off instead of rounded | conformance, one GDI branch with the next two rows |
-| GDI one by one: `gdi32_apitest` `CombineTransform`, `ExtCreateRegion`, `GetStockObject`, `PaintRgn`, `SetLayout`, `SetWindowExtEx`, `SetWorldTransform`; `win32u_apitest` `NtGdiCreateDIBSection`, `NtGdiEngCreatePalette`, `NtGdiGetDIBitsInternal`, `NtGdiSetPixel` | right-to-left layout, rotated regions, stock colour space, DIB and pixel edge cases | conformance |
+| `gdi32_apitest` `SetLayout` | mirrored windows for Arabic and Hebrew | conformance, a request of its own |
 | `kernel32_apitest` `ReadFile`, `WriteFile` | last error after a successful `GetOverlappedResult` | conformance |
 | `advapi32_apitest` `RegOpenKeyExW`; `ntdll_apitest` `NtOpenKey`, `NtCreateProfile` | unaligned pointers refused | conformance |
 | `msvcrt_apitest` `acos`; `ucrtbase_apitest` `acos` | `acosf` one bit off for very small inputs and at −1 | CRT |
@@ -90,22 +90,13 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `fontext_apitest` | `GetDisplayNameOf` | 2 | 30 |  |
 | `fontext_apitest` | `shellext` | 2 | 16 |  |
 | `gdi32_apitest` | `AddFontMemResourceEx` | 23 | 152 |  |
-| `gdi32_apitest` | `CombineTransform` | 2 | 457 |  |
 | `gdi32_apitest` | `CreateFontIndirect` | 3 | 152 |  |
-| `gdi32_apitest` | `DPtoLP` | 2 | 3219 |  |
 | `gdi32_apitest` | `EnumFontFamilies` | 32 | 364 |  |
-| `gdi32_apitest` | `ExtCreateRegion` | 4 | 27 |  |
 | `gdi32_apitest` | `GetFontResourceInfoW` | 1 | 295 | runs more checks since the writable folder (1 of 232 fail; before, 0 of 174) |
 | `gdi32_apitest` | `GetGlyphOutline` | 355 | 1684 | 287 of them expected: our font files (below) |
-| `gdi32_apitest` | `GetStockObject` | 2 | 29 |  |
 | `gdi32_apitest` | `GetTextFace` | 2 | 48 |  |
 | `gdi32_apitest` | `GetTextMetrics` | 46 | 864 | 37 of them expected: our font files (below) |
-| `gdi32_apitest` | `LPtoDP` | 6 | 3219 |  |
-| `gdi32_apitest` | `PaintRgn` | 1 | 14 |  |
-| `gdi32_apitest` | `SelectObject` | 1 | 32 |  |
 | `gdi32_apitest` | `SetLayout` | 520 | 1107 |  |
-| `gdi32_apitest` | `SetWindowExtEx` | 1 | 89 |  |
-| `gdi32_apitest` | `SetWorldTransform` | 3 | 28 |  |
 | `gdi32_apitest` | `TextTransform` | 125 | 3080 |  |
 | `imm32_apitest` | `ImmEnumInputContext` | 21 | 44 |  |
 | `imm32_apitest` | `ImmGetImeInfoEx` | 8 | 24 |  |
@@ -183,20 +174,8 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `user32_apitest` | `VirtualKey` | 1 | 18 |  |
 | `user32_apitest` | `keybd_event` | 16 | 32 |  |
 | `uxtheme_apitest` | `GetThemeParseErrorInfo` | 7 | 3 | runs more checks since the writable folder (7 of 12 fail; before, 0 of 0) |
-| `win32u_apitest` | `NtGdiCreateDIBSection` | 29 | 106 |  |
-| `win32u_apitest` | `NtGdiDeleteObjectApp` | 4 | 62 |  |
-| `win32u_apitest` | `NtGdiEngCreatePalette` | 1 | 5 |  |
-| `win32u_apitest` | `NtGdiExtTextOutW` | 15 | 36 |  |
-| `win32u_apitest` | `NtGdiGetDIBitsInternal` | 13 | 33 |  |
-| `win32u_apitest` | `NtGdiOffsetClipRgn` | 1 | 4 |  |
-| `win32u_apitest` | `NtGdiRestoreDC` | 1 | 81 |  |
-| `win32u_apitest` | `NtGdiSaveDC` | 2 | 26 |  |
-| `win32u_apitest` | `NtGdiSelectPen` | 1 | 17 |  |
-| `win32u_apitest` | `NtGdiSetPixel` | 10 | 118 |  |
-| `win32u_apitest` | `NtGdiTransformPoints` | 4 | 198 |  |
 | `win32u_apitest` | `NtUserProcessConnect` | 1 | 1 |  |
 | `win32u_apitest` | `NtUserScrollDC` | 1 | 17 |  |
-| `win32u_apitest` | `NtUserSelectPalette` | 2 | 13 |  |
 | `win32u_apitest` | `NtUserUpdatePerUserSystemParameters` | 6 | 6 |  |
 | `winhttp_apitest` | (whole suite) | 1 | 19 |  |
 | `wininet_apitest` | (whole suite) | 1 | 16 |  |

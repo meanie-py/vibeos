@@ -637,6 +637,7 @@ pub const AFD_INFO_RECEIVE_WINDOW_SIZE: u32 = 6;
 pub const AFD_INFO_SEND_WINDOW_SIZE: u32 = 7;
 pub const AFD_INFO_GROUP_ID_TYPE: u32 = 16;
 pub const AFD_INFO_RECEIVE_CONTENT_SIZE: u32 = 17;
+pub const AFD_INFO_CONNECT_STATUS: u32 = 18;
 pub const AFD_SHARE_UNIQUE: u32 = 0;
 pub const AFD_SHARE_REUSE: u32 = 1;
 pub const AFD_SHARE_WILDCARD: u32 = 2;
@@ -965,7 +966,7 @@ pub type PAFD_HANDLE = *mut _AFD_HANDLE_;
 pub struct _AFD_POLL_INFO {
     pub Timeout: LARGE_INTEGER,
     pub HandleCount: ULONG,
-    pub Exclusive: ULONG_PTR,
+    pub Exclusive: ULONG,
     pub Handles: [AFD_HANDLE; 1usize],
 }
 pub type AFD_POLL_INFO = _AFD_POLL_INFO;
@@ -2008,6 +2009,9 @@ pub struct _AFD_ACTIVE_POLL {
     pub Timer: KTIMER,
     pub EventObject: PKEVENT,
     pub Exclusive: BOOLEAN,
+    pub TimerDone: BOOLEAN,
+    pub HandleCount: UINT,
+    pub Handles: PAFD_HANDLE,
 }
 pub type AFD_ACTIVE_POLL = _AFD_ACTIVE_POLL;
 pub type PAFD_ACTIVE_POLL = *mut _AFD_ACTIVE_POLL;
@@ -2308,9 +2312,6 @@ unsafe extern "C" {
     pub fn LostSocket(Irp: PIRP) -> NTSTATUS;
 }
 unsafe extern "C" {
-    pub fn LockHandles(HandleArray: PAFD_HANDLE, HandleCount: UINT) -> PAFD_HANDLE;
-}
-unsafe extern "C" {
     pub fn UnlockHandles(HandleArray: PAFD_HANDLE, HandleCount: UINT);
 }
 unsafe extern "C" {
@@ -2413,17 +2414,6 @@ unsafe extern "C" {
         DeviceExt: PAFD_DEVICE_EXTENSION,
         FileObject: PFILE_OBJECT,
         ExclusiveOnly: BOOLEAN,
-    );
-}
-unsafe extern "C" {
-    pub fn ZeroEvents(HandleArray: PAFD_HANDLE, HandleCount: UINT);
-}
-unsafe extern "C" {
-    pub fn SignalSocket(
-        Poll: PAFD_ACTIVE_POLL,
-        _Irp: PIRP,
-        PollReq: PAFD_POLL_INFO,
-        Status: NTSTATUS,
     );
 }
 unsafe extern "system" {

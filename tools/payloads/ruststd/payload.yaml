@@ -1,0 +1,20 @@
+# ruststd — does a Rust program that uses std work: threads, locks, thread-locals, unwinding,
+# files, processes, sockets, time, environment.
+#   tools/payloads/ruststd/build.sh <arch>
+#   VIBEOS_PAYLOAD=ruststd ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload ruststd
+name: ruststd
+description: a Rust program with std, one check for each part of it
+
+arches: [amd64, arm64]
+build_hint: "tools/payloads/ruststd/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/ruststd/ruststd-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/ruststd.exe
+
+test:
+  launch_marker: "[RUSTSTD] done"
+  pass_marker: "[RUSTSTD] done PASS"
+  launch_drain_secs: 300

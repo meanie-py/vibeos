@@ -52,10 +52,58 @@ use crate::xformobj::{EXFORMOBJ_iSetXform, EXFORMOBJ_iCombine, EXFORMOBJ_iInvers
 }
 
 // ── coord.h FORCEINLINE helpers (no exported symbol → local Rust impls) ──────
-// INTERNAL_APPLY_MATRIX: apply `matrix` to `count` points in place, FALSE as soon as a
-// coordinate does not fit a LONG. The crate's one copy (line.rs's now forwards here).
+/// Takes `count` points from logical to device units in place; FALSE as soon as a coordinate
+/// doesn't fit a LONG.
+/// On purpose not as Windows 11, whose LPtoDP then returns TRUE with a number left over from the
+/// point before (20261227-021747-SOjWOM).
+pub(crate) unsafe fn apply_world_to_device(matrix: PMATRIX, points: LPPOINT, count: INT) -> BOOL {
+    apply_matrix(
+        matrix,
+        points,
+        count,
+        crate::floatobj::to_device_long,
+        false,
+    )
+}
+
+/// The way back, from device to logical units.
+pub(crate) unsafe fn apply_device_to_world(matrix: PMATRIX, points: LPPOINT, count: INT) -> BOOL {
+    apply_matrix(
+        matrix,
+        points,
+        count,
+        crate::floatobj::to_logical_long,
+        false,
+    )
+}
+
+/// DPtoLP: a coordinate that doesn't fit a LONG stays as it was and the rest is converted, as on
+/// Windows 11. FALSE, with the points untouched, only when the transform has no inverse.
+unsafe fn device_points_to_logical(pdc: PDC, points: LPPOINT, count: INT) -> BOOL {
+    let matrix = DC_pmxDeviceToWorld(pdc);
+    // Still marked after the update: nothing could be computed.
+    if (*(*pdc).pdcattr).flXform & DEVICE_TO_WORLD_INVALID as core::ffi::c_ulong != 0 {
+        return FALSE as BOOL;
+    }
+    apply_matrix(
+        matrix,
+        points,
+        count,
+        crate::floatobj::to_logical_long,
+        true,
+    )
+}
+
+/// INTERNAL_APPLY_MATRIX, the crate's one copy; `to_long` rounds a coordinate. One that
+/// doesn't fit stays as it was with `misfits_stay`, and ends the call otherwise.
 #[inline(always)]
-pub(crate) unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, count: INT) -> BOOL {
+unsafe fn apply_matrix(
+    matrix: PMATRIX,
+    points: LPPOINT,
+    count: INT,
+    to_long: fn(FLOATOBJ) -> Option<i32>,
+    misfits_stay: bool,
+) -> BOOL {
     let mut count = count as u32;
     while count != 0 {
         count -= 1;
@@ -74,9 +122,20 @@ pub(crate) unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, cou
         tmp = (*matrix).efM12;
         FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).x);
         FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efDy));
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(x), core::ptr::addr_of_mut!((*p).x)) == 0 { return FALSE as BOOL; }
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(y), core::ptr::addr_of_mut!((*p).y)) == 0 { return FALSE as BOOL; }
+        FLOATOBJ_Add(
+            core::ptr::addr_of_mut!(y),
+            core::ptr::addr_of_mut!((*matrix).efDy),
+        );
+        match to_long(x) {
+            Some(long) => (*p).x = long,
+            None if misfits_stay => {}
+            None => return FALSE as BOOL,
+        }
+        match to_long(y) {
+            Some(long) => (*p).y = long,
+            None if misfits_stay => {}
+            None => return FALSE as BOOL,
+        }
     }
     TRUE as BOOL
 }
@@ -139,6 +198,15 @@ pub unsafe extern "C" fn DC_vFixIsotropicMapping(pdc: PDC) {
     DC_vFixIsotropicMapping_impl(pdc)
 }
 
+/// `product / divisor` to the nearest number, with the sign of `like`.
+fn divide_rounded(product: i64, divisor: LONG, like: LONG) -> LONG {
+    let divisor = i64::from(divisor).abs();
+    ((product + divisor / 2) / divisor * i64::from(like.signum())) as LONG
+}
+
+/// Shrinks one viewport extent to the proportions of the window. As on Windows 11, each read of
+/// the changed extents does this again, until DC_vUpdateWorldToDevice takes them as they are: a
+/// width that was rounded to 0 makes the height 0 too the next time.
 unsafe fn DC_vFixIsotropicMapping_impl(pdc: PDC) {
 
     let pdcattr: PDC_ATTR = (*pdc).pdcattr;
@@ -146,9 +214,7 @@ unsafe fn DC_vFixIsotropicMapping_impl(pdc: PDC) {
     let szlWindowExt: SIZEL = (*pdcattr).szlWindowExt;
     let szlViewportExt: SIZEL = (*pdcattr).szlViewportExt;
 
-    if szlWindowExt.cx == 0 || szlWindowExt.cy == 0
-        || szlViewportExt.cx == 0 || szlViewportExt.cy == 0
-    {
+    if szlWindowExt.cx == 0 || szlWindowExt.cy == 0 || szlViewportExt.cy == 0 {
         return;
     }
 
@@ -157,14 +223,10 @@ unsafe fn DC_vFixIsotropicMapping_impl(pdc: PDC) {
     let fy: i64 = (szlWindowExt.cy as i64 * szlViewportExt.cx as i64).abs();
 
     if fx < fy {
-        let s: i64 = if (szlWindowExt.cy ^ szlViewportExt.cx) > 0 { 1 } else { -1 };
-        (*pdcattr).szlViewportExt.cx = (fx * s / szlWindowExt.cy as i64) as i32;
+        (*pdcattr).szlViewportExt.cx = divide_rounded(fx, szlWindowExt.cy, szlViewportExt.cx);
     } else if fx > fy {
-        let s: i64 = if (szlWindowExt.cx ^ szlViewportExt.cy) > 0 { 1 } else { -1 };
-        (*pdcattr).szlViewportExt.cy = (fy * s / szlWindowExt.cx as i64) as i32;
+        (*pdcattr).szlViewportExt.cy = divide_rounded(fy, szlWindowExt.cx, szlViewportExt.cy);
     }
-
-    (*(*pdc).pdcattr).flXform &= !PAGE_EXTENTS_CHANGED;
 }
 
 #[cfg(target_arch = "x86")]
@@ -243,7 +305,8 @@ unsafe fn DC_vUpdateWorldToDevice_impl(pdc: PDC) {
     XFORMOBJ_vInit(&mut xoWorldToDevice, core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as *mut MATRIX);
     XFORMOBJ_iCombine(&mut xoWorldToDevice, &mut xoWorldToPage, &mut xoPageToDevice);
 
-    (*(*pdc).pdcattr).flXform &= !(WORLD_XFORM_CHANGED as core::ffi::c_ulong);
+    (*(*pdc).pdcattr).flXform &=
+        !((WORLD_XFORM_CHANGED | PAGE_EXTENTS_CHANGED) as core::ffi::c_ulong);
 }
 #[cfg(target_arch = "x86")]
 #[no_mangle]
@@ -479,10 +542,10 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
 
         match iMode as u32 {
             GdiDpToLp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxDeviceToWorld(pdc), Points.as_ptr(), Count);
+                ret = device_points_to_logical(pdc, Points.as_ptr(), Count);
             }
             GdiLpToDp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
+                ret = apply_world_to_device(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
             }
             _ => {
                 EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -568,10 +631,10 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
 
         match iMode as u32 {
             GdiDpToLp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxDeviceToWorld(pdc), Points.as_ptr(), Count);
+                ret = device_points_to_logical(pdc, Points.as_ptr(), Count);
             }
             GdiLpToDp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
+                ret = apply_world_to_device(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
             }
             _ => {
                 EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -959,6 +1022,11 @@ pub unsafe extern "system" fn NtGdiOffsetWindowOrgEx(
 
     1
 }
+/// `extent * num / denom` with a 32-bit product, as on Windows; None when it can't be divided.
+fn scale(extent: LONG, num: i32, denom: i32) -> Option<LONG> {
+    extent.wrapping_mul(num).checked_div(denom)
+}
+
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
@@ -984,12 +1052,12 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
     }
     pdcattr = (*pDC).pdcattr;
 
+    let old = (*pdcattr).szlViewportExt;
     if (*pdcattr).iMapMode > MM_TWIPS as i32 {
         if Xdenom != 0 && Ydenom != 0 {
-            DC_pszlViewportExt(pDC);
-            X = Xnum * (*pdcattr).szlViewportExt.cx / Xdenom;
+            X = scale((*pdcattr).szlViewportExt.cx, Xnum, Xdenom).unwrap_or(0);
             if X != 0 {
-                Y = Ynum * (*pdcattr).szlViewportExt.cy / Ydenom;
+                Y = scale((*pdcattr).szlViewportExt.cy, Ynum, Ydenom).unwrap_or(0);
                 if Y != 0 {
                     (*pdcattr).szlViewportExt.cx = X;
                     (*pdcattr).szlViewportExt.cy = Y;
@@ -1001,10 +1069,6 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
                         | INVALIDATE_ATTRIBUTES
                         | WORLD_XFORM_CHANGED
                         | DEVICE_TO_WORLD_INVALID;
-
-                    if (*pdcattr).iMapMode == MM_ISOTROPIC as i32 {
-                        DC_vFixIsotropicMapping(pDC);
-                    }
 
                     Ret = 1;
                 }
@@ -1025,8 +1089,8 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
             Ret = 0;
         } else {
             let mut SafeSize: SIZE = core::mem::zeroed();
-            SafeSize.cx = (*pdcattr).szlViewportExt.cx;
-            SafeSize.cy = (*pdcattr).szlViewportExt.cy;
+            SafeSize.cx = old.cx;
+            SafeSize.cy = old.cy;
             // The probe only range-checks (validate-only by design under
             // USE_DUMMY_PSEH); the C wrapped probe AND store in one _SEH2_TRY, so
             // the store itself must be the fault-tolerant copy.
@@ -1070,12 +1134,12 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
     }
     pdcattr = (*pDC).pdcattr;
 
+    let old = (*pdcattr).szlViewportExt;
     if (*pdcattr).iMapMode > MM_TWIPS as i32 {
         if Xdenom != 0 && Ydenom != 0 {
-            DC_pszlViewportExt(pDC);
-            X = Xnum * (*pdcattr).szlViewportExt.cx / Xdenom;
+            X = scale((*pdcattr).szlViewportExt.cx, Xnum, Xdenom).unwrap_or(0);
             if X != 0 {
-                Y = Ynum * (*pdcattr).szlViewportExt.cy / Ydenom;
+                Y = scale((*pdcattr).szlViewportExt.cy, Ynum, Ydenom).unwrap_or(0);
                 if Y != 0 {
                     (*pdcattr).szlViewportExt.cx = X;
                     (*pdcattr).szlViewportExt.cy = Y;
@@ -1087,10 +1151,6 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
                         | INVALIDATE_ATTRIBUTES
                         | WORLD_XFORM_CHANGED
                         | DEVICE_TO_WORLD_INVALID;
-
-                    if (*pdcattr).iMapMode == MM_ISOTROPIC as i32 {
-                        DC_vFixIsotropicMapping(pDC);
-                    }
 
                     Ret = 1;
                 }
@@ -1111,8 +1171,8 @@ pub unsafe extern "system" fn NtGdiScaleViewportExtEx(
             Ret = 0;
         } else {
             let mut SafeSize: SIZE = core::mem::zeroed();
-            SafeSize.cx = (*pdcattr).szlViewportExt.cx;
-            SafeSize.cy = (*pdcattr).szlViewportExt.cy;
+            SafeSize.cx = old.cx;
+            SafeSize.cy = old.cy;
             // The probe only range-checks (validate-only by design under
             // USE_DUMMY_PSEH); the C wrapped probe AND store in one _SEH2_TRY, so
             // the store itself must be the fault-tolerant copy.
@@ -1185,9 +1245,9 @@ pub unsafe extern "system" fn NtGdiScaleWindowExtEx(
 
     if (*pdcattr).iMapMode > MM_TWIPS as i32 {
         if Xdenom != 0 && Ydenom != 0 {
-            X = Xnum * (*pdcattr).szlWindowExt.cx / Xdenom;
+            X = scale((*pdcattr).szlWindowExt.cx, Xnum, Xdenom).unwrap_or(0);
             if X != 0 {
-                Y = Ynum * (*pdcattr).szlWindowExt.cy / Ydenom;
+                Y = scale((*pdcattr).szlWindowExt.cy, Ynum, Ydenom).unwrap_or(0);
                 if Y != 0 {
                     (*pdcattr).szlWindowExt.cx = X;
                     (*pdcattr).szlWindowExt.cy = Y;
@@ -1266,9 +1326,9 @@ pub unsafe extern "system" fn NtGdiScaleWindowExtEx(
 
     if (*pdcattr).iMapMode > MM_TWIPS as i32 {
         if Xdenom != 0 && Ydenom != 0 {
-            X = Xnum * (*pdcattr).szlWindowExt.cx / Xdenom;
+            X = scale((*pdcattr).szlWindowExt.cx, Xnum, Xdenom).unwrap_or(0);
             if X != 0 {
-                Y = Ynum * (*pdcattr).szlWindowExt.cy / Ydenom;
+                Y = scale((*pdcattr).szlWindowExt.cy, Ynum, Ydenom).unwrap_or(0);
                 if Y != 0 {
                     (*pdcattr).szlWindowExt.cx = X;
                     (*pdcattr).szlWindowExt.cy = Y;
@@ -1653,16 +1713,25 @@ unsafe fn IntMirrorWindowOrgImpl(dc: PDC) {
         return;
     }
 
-    let cx: LONG = (*pdcattr).szlViewportExt.cx;
-    if cx == 0 {
+    // The program can write the extents, so each is read once and any value has to do.
+    let window = i64::from(core::ptr::read_volatile(
+        &raw const (*pdcattr).szlWindowExt.cx,
+    ));
+    let viewport = i64::from(core::ptr::read_volatile(
+        &raw const (*pdcattr).szlViewportExt.cx,
+    ));
+    let width = i64::from((*dc).erclWindow.right) - i64::from((*dc).erclWindow.left) - 1;
+    let Some(x) = width
+        .checked_mul(window)
+        .and_then(|x| x.checked_div(viewport))
+    else {
         return;
-    }
+    };
+    let Ok(x) = LONG::try_from(i64::from((*pdcattr).lWindowOrgx).saturating_sub(x)) else {
+        return;
+    };
 
-    let mut X: LONG = ((*dc).erclWindow.right - (*dc).erclWindow.left) - 1;
-
-    X = (X * (*pdcattr).szlWindowExt.cx) / cx;
-
-    (*pdcattr).ptlWindowOrg.x = (*pdcattr).lWindowOrgx - X;
+    (*pdcattr).ptlWindowOrg.x = x;
     (*pdcattr).flXform |= (PAGE_XLATE_CHANGED | WORLD_XFORM_CHANGED | DEVICE_TO_WORLD_INVALID) as u32;
 }
 
@@ -3456,33 +3525,41 @@ pub unsafe extern "system" fn NtGdiGetDCPoint(
 
 /// coord.h `INTERNAL_LPTODP`: the world-to-device matrix as it stands (no update).
 #[inline(always)]
-pub(crate) unsafe fn INTERNAL_LPTODP(dc: PDC, points: LPPOINT, count: u32) -> u8 {
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*dc).pdcattr).mxWorldToDevice), points, count as INT) as u8
+pub(crate) unsafe fn INTERNAL_LPTODP(dc: PDC, points: LPPOINT, count: INT) -> BOOL {
+    apply_world_to_device(
+        core::ptr::addr_of_mut!((*(*dc).pdcattr).mxWorldToDevice),
+        points,
+        count,
+    )
 }
 
 /// coord.h `INTERNAL_DPTOLP`.
 #[inline(always)]
-pub(crate) unsafe fn INTERNAL_DPTOLP(dc: PDC, points: LPPOINT, count: u32) -> u8 {
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*dc).pdcattr).mxDeviceToWorld), points, count as INT) as u8
+pub(crate) unsafe fn INTERNAL_DPTOLP(dc: PDC, points: LPPOINT, count: INT) -> BOOL {
+    apply_device_to_world(
+        core::ptr::addr_of_mut!((*(*dc).pdcattr).mxDeviceToWorld),
+        points,
+        count,
+    )
 }
 
 /// coord.h `IntLPtoDP`: refresh the world-to-device xform, then apply it.
 #[inline(always)]
-pub(crate) unsafe fn IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: u32) -> u8 {
+pub(crate) unsafe fn IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL {
     DC_vUpdateWorldToDevice(pdc);
     INTERNAL_LPTODP(pdc, ppt, count)
 }
 
 /// coord.h `IntDPtoLP`.
 #[inline(always)]
-pub(crate) unsafe fn IntDPtoLP(pdc: PDC, ppt: LPPOINT, count: u32) -> u8 {
+pub(crate) unsafe fn IntDPtoLP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL {
     DC_vUpdateDeviceToWorld(pdc);
     INTERNAL_DPTOLP(pdc, ppt, count)
 }
 
 /// coord.h `#define CoordLPtoDP(pdc, ppt) INTERNAL_LPTODP(pdc, ppt, 1)`.
 #[inline(always)]
-pub(crate) unsafe fn CoordLPtoDP(pdc: PDC, ppt: LPPOINT) -> u8 {
+pub(crate) unsafe fn CoordLPtoDP(pdc: PDC, ppt: LPPOINT) -> BOOL {
     INTERNAL_LPTODP(pdc, ppt, 1)
 }
 
