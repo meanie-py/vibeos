@@ -10,7 +10,7 @@
  * The same steps are applied to a copy in memory. Compared: through the same handle and a second one before the
  * close, after the close (a view may still be open), after the view is gone, and past the cache at the end.
  * Runs on the first FAT volume named USBFAT, else in the TEMP directory. The same program runs on Windows:
- * 11 (26300) passes all 186 runs on NTFS and on FAT32.
+ * 11 (26300) passes all 190 runs on NTFS and on FAT32.
  */
 #include <windows.h>
 #include <stdio.h>
@@ -32,7 +32,7 @@ static const char *const cases[] = {
     "w0+1048576 | e5000 e1048576 !", "w0+1048576 | e5000 ! | e1048576 !", "w0+5000 e1048576 | e6000 e1048576 !",
     "w0+5000 | e1048576 !", "e1048576 | e5000 | e1048576 !",
     /* the rest of the last sector, never in the cache */
-    "x0+8192 e5000 | e1048576 !", "x0+8192 e5000 | w20000+100 !", "x0+8192 e5000 | w8192+100 | w20000+100 !",
+    "x0+8192 e5000 | e1048576 !", "x0+8192 a5000 | e1048576 !", "x0+8192 e5000 | w20000+100 !", "x0+8192 e5000 | w8192+100 | w20000+100 !",
     /* the size first, the contents later, in any order */
     "e1048576 w0+5000 !", "e1048576 ! w600000+70000 ! w100000+70000 !", "e1048576 ! w1000000+48576 ! w0+5000 !",
     "a1048576 ! w300000+5000 ! w0+5000",
