@@ -2,6 +2,23 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **A 32-bit program can start a 64-bit one (found 2026-12-07 by fex; done 2026-12-31, CRT).**
+  kernel32 builds the child's PEB data by hand at the parent's width; `wow64-rust`'s
+  `native_child.rs` gives it a 32-bit stand-in and writes the 64-bit PEB, parameters, environment
+  and start address itself. Payload `xstart` compares handles, environment, current directory, exit
+  code and SysWOW64 redirection with Windows 11; `inherit` and the ladder's spawn32 rung cover the
+  same path.
+  *Closed 2026-12-31: on master since batch 549 (merge `0e42d8ad47f`).*
+
+- [x] **Holiday boot logos, Christmas first** *(filed 2026-12-27, wished for by the user)*. One table of holidays
+  (`sdk/lib/rust/inbv-rust/src/holiday.rs`), each entry with its dates, where it applies and its picture. Christmas is
+  our own logo with a red hat, 20 to 31 December. `Session Manager\BootHoliday` switches holiday logos off or forces
+  one. **Owner:** upstream-sync. **Plan:**
+  [`boot-holidays-design.md`](../engineering/boot-holidays-design.md). **DONE 2026-12-31**
+  (batch 548): on amd64, a boot dated 25 December and one in July with the switch at 100 show the hat; one in July and
+  one on 25 December with the switch at 0 don't.
+  *Closed 2026-12-31: on master since batch 548.*
+
 - **A 32-bit service program can't read what the service manager sends it (OPEN, 2026-12-28, upstream-sync; from reading, not run).**
   `SCM_CONTROL_PACKET` (`sdk/include/reactos/services/services.h`) goes through a pipe as it lies in memory, and has a
   `SERVICE_STATUS_HANDLE` in the middle: 8 bytes in services.exe on amd64 and arm64, 4 in a 32-bit program, which therefore

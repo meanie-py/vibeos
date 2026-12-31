@@ -100,10 +100,21 @@ def test_a_later_verdict_wins_over_an_earlier_one():
 
 def test_non_parity_guests_are_reported_but_not_required():
     """arm64 stages fexprobe/wow64probe; they must not become a parity demand."""
-    text = _all_pass() + _serial(fexprobe=0x600D)
+    text = _all_pass() + _serial(fexprobe=0, wow64probe=0x600D)
     assert ladder.check(text) is None
     assert "non-parity" in ladder.summary(text)
     assert "fexprobe" in ladder.summary(text)
+
+
+def test_a_cpu_layer_probe_that_ran_has_to_pass():
+    """wow64probe crashed for a day while every parity guest passed and the ladder was green."""
+    for probe, code in (("wow64probe", 0xC0000096), ("fexprobe", 1)):
+        got = _red(_all_pass() + _serial(**{probe: code}))
+        assert got["classification"] == "LADDER_FAIL"
+        assert any(probe in s and f"0x{code:04x}" in s for s in got["salient"])
+    started = "[WINLOGON] wow64probe.exe created (PID 720) - waiting\n"
+    got = _red(started + _all_pass())
+    assert any("wow64probe" in s and "never reported" in s for s in got["salient"])
 
 
 # --- gate policy ---------------------------------------------------------

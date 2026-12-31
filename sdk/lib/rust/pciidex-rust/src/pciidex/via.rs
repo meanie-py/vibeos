@@ -1,3 +1,13 @@
+// PROJECT:     ReactOS ATA Bus Driver
+// LICENSE:     BSD-2-Clause (https://spdx.org/licenses/BSD-2-Clause)
+// PURPOSE:     VIA ATA controller minidriver
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// Some code taken from the NetBSD viaide driver
+// Copyright (c) 1999, 2000, 2001 Manuel Bouyer
+//
+// Translated to Rust from drivers/storage/ide/pciidex/chipset/via.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{PCI_SLOT_NUMBER, PPCI_COMMON_HEADER};
 use core::ffi::c_void;

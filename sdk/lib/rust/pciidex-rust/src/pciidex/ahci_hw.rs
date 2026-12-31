@@ -1,3 +1,13 @@
+// PROJECT:     ReactOS ATA Bus Driver
+// LICENSE:     MIT (https://spdx.org/licenses/MIT)
+// PURPOSE:     AHCI hardware support
+// COPYRIGHT:   Copyright 2026 Dmitry Borisov <di.sean@protonmail.com>
+//
+// The PMP configuration code derives from the FreeBSD ATA driver
+// Copyright (c) 2009 Alexander Motin <mav@FreeBSD.org>
+//
+// Translated to Rust from drivers/storage/ide/pciidex/chipset/ahci_hw.c
+
 use crate::prelude::*;
 use ntkrnl_sys::ddk::KeStallExecutionProcessor;
 use core::ffi::c_void;

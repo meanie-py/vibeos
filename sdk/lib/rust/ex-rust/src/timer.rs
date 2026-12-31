@@ -75,6 +75,7 @@ extern "system" {
     fn KeSetTimerEx( Timer: *mut _KTIMER, DueTime: LARGE_INTEGER, Period: LONG, Dpc: *mut _KDPC, ) -> BOOLEAN;
 }
 extern "C" {
+    fn KiQueryExactInterruptTime() -> u64;
     fn ProbeForWriteBoolean(Address: PBOOLEAN);
     fn ProbeForWriteHandle(Address: PHANDLE);
     fn ProbeForReadLargeInteger(Address: PLARGE_INTEGER) -> LARGE_INTEGER;
@@ -546,8 +547,9 @@ pub unsafe extern "system" fn NtQueryTimer(
             return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
         };
         let result = (|| -> Result<(), NTSTATUS> {
+            // By the clock that set the due time.
             let remaining_time = (*Timer.as_ptr()).KeTimer.DueTime.QuadPart as i64
-                - KeQueryInterruptTime() as i64;
+                - KiQueryExactInterruptTime() as i64;
             write_user(
                 core::ptr::addr_of_mut!((*BasicInfo).TimeRemaining),
                 LARGE_INTEGER {

@@ -125,11 +125,16 @@ pub unsafe extern "C" fn CMruPidlList_CreateInstance(dwUnused1: DWORD_PTR, ppv: 
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn CMruClassFactory_CreateInstance(riid: &IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+pub unsafe extern "C" fn CMruClassFactory_CreateInstance(
+    pidl: bool,
+    riid: &IID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
     let mut pFactory: *mut CMruClassFactory = CMruClassFactory__new_0();
     if pFactory.is_null() {
         return E_OUTOFMEMORY;
     }
+    (*pFactory).m_pidl = pidl;
 
     let mut hr: HRESULT = (*pFactory).QueryInterface(riid, ppv);
     (*pFactory).Release();
@@ -1308,15 +1313,31 @@ impl CMruClassFactory {
             return CLASS_E_NOAGGREGATION;
         }
 
-        if IsEqualGUID!(riid as *const IID, core::ptr::addr_of!(IID_IMruDataList)) != false {
-            return CMruLongList_CreateInstance(0, ppvObject, 0);
+        if ppvObject.is_null() {
+            return E_POINTER;
         }
+        *ppvObject = core::ptr::null_mut();
 
-        if IsEqualGUID!(riid as *const IID, core::ptr::addr_of!(IID_IMruPidlList)) != false {
-            return CMruPidlList_CreateInstance(0, ppvObject, 0);
+        // The C++ chooses the class by the interface asked for, so it refuses IUnknown.
+        let mut object: *mut core::ffi::c_void = core::ptr::null_mut();
+        let mut hr: HRESULT = if (*this_).m_pidl {
+            CMruPidlList_CreateInstance(0, &mut object, 0)
+        } else {
+            CMruLongList_CreateInstance(0, &mut object, 0)
+        };
+        if hr < 0 {
+            return hr;
         }
-
-        return E_NOINTERFACE;
+        let unknown = object as *mut IUnknown;
+        let (Some(query), Some(release)) = (
+            (*(*unknown).lpVtbl).QueryInterface,
+            (*(*unknown).lpVtbl).Release,
+        ) else {
+            return E_FAIL;
+        };
+        hr = query(unknown, riid, ppvObject);
+        release(unknown);
+        return hr;
     }
     pub unsafe fn LockServer(&mut self, fLock: BOOL) -> HRESULT {
         let this_: *mut Self = self;
