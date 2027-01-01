@@ -157,7 +157,7 @@ const MAX_INFO_BYTES: usize = core::mem::size_of::<BITMAPV5HEADER>() + COLOR_TAB
 /// Copies a caller's BITMAPINFO of `max_info` bytes, at most MAX_INFO_BYTES. Its `biSize` lies
 /// within the copied bytes, and there is room for a whole colour table behind it; what the caller
 /// left out is zero.
-unsafe fn capture_bitmapinfo(
+unsafe fn ProbeAndCaptureBitmapInfo(
     info: *const BITMAPINFO,
     max_info: u32,
     tag: u32,
@@ -622,7 +622,7 @@ pub unsafe extern "system" fn NtGdiSetDIBitsToDeviceInternal(
         return 0;
     }
 
-    let Ok(bmiGuard) = capture_bitmapinfo(bmi, cjMaxInfo, TAG_GDITMP) else {
+    let Ok(bmiGuard) = ProbeAndCaptureBitmapInfo(bmi, cjMaxInfo, TAG_GDITMP) else {
         return 0;
     };
     pbmiSafe = bmiGuard.as_ptr();
@@ -1364,7 +1364,7 @@ pub unsafe extern "system" fn NtGdiGetDIBitsInternal(
         cjMaxInfo = size;
     }
 
-    let Ok(bmiGuard) = capture_bitmapinfo(pbmi, cjMaxInfo, TAG_GBMI) else {
+    let Ok(bmiGuard) = ProbeAndCaptureBitmapInfo(pbmi, cjMaxInfo, TAG_GBMI) else {
         return 0;
     };
     pbmiSafe = bmiGuard.as_ptr();
@@ -1466,7 +1466,7 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
         return 0;
     }
 
-    let Ok(bmiGuard) = capture_bitmapinfo(pbmi, cjMaxInfo, TAG_GBMI) else {
+    let Ok(bmiGuard) = ProbeAndCaptureBitmapInfo(pbmi, cjMaxInfo, TAG_GBMI) else {
         return 0;
     };
     pbmiSafe = bmiGuard.as_ptr();
@@ -1862,7 +1862,7 @@ pub unsafe extern "system" fn NtGdiCreateDIBitmapInternal(
         }
 
         if !pbmi.is_null() {
-            match capture_bitmapinfo(pbmi, cjMaxInitInfo, TAG_DIB) {
+            match ProbeAndCaptureBitmapInfo(pbmi, cjMaxInitInfo, TAG_DIB) {
                 Ok(copy) => pbmiSafe = bmiGuard.insert(copy).as_ptr(),
                 Err(status) => {
                     SetLastNtError(status);
