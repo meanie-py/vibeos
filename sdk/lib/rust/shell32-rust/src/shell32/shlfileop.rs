@@ -40,6 +40,8 @@ pub struct FILE_OPERATION {
     /// Why the first file inside a folder wasn't copied or moved. The others still are, but the
     /// caller must hear of it: after a "move" that says 0, some delete the source.
     pub dwFailed: u32,
+    /// The user answered a question with no: they need no message about it.
+    pub bSaidNo: bool,
 }
 
 /// `dir\name` in `out`. False with ERROR_FILENAME_EXCED_RANGE if that doesn't fit, or if `dir` is
@@ -1843,6 +1845,7 @@ unsafe extern "C" fn copy_file_to_file(op: *mut FILE_OPERATION, szFrom: PCWSTR, 
         } else if ((*(*op).req).fFlags & (FOF_NOCONFIRMATION) as u16) == 0 {
             if SHELL_ConfirmDialogW((*op).hWndOwner, (ASK_OVERWRITE_FILE) as i32, PathFindFileNameW(szTo), op) == 0 {
                 (*(*op).req).fAnyOperationsAborted = TRUE;
+                (*op).bSaidNo = true;
                 return FALSE;
             }
         }
@@ -2080,6 +2083,7 @@ unsafe extern "C" fn delete_files(op: *mut FILE_OPERATION, flFrom: *const FILE_L
     if confirm || (bTrash == 0 && ((*(*op).req).fFlags & (FOF_WANTNUKEWARNING) as u16) != 0) {
         if confirm_delete_list((*op).hWndOwner, ((*(*op).req).fFlags) as u32, bTrash, flFrom) == 0 {
             (*(*op).req).fAnyOperationsAborted = TRUE;
+            (*op).bSaidNo = true;
             return 0;
         }
     }
@@ -2138,6 +2142,7 @@ unsafe extern "C" fn delete_files(op: *mut FILE_OPERATION, flFrom: *const FILE_L
             }
             if bDelete == 0 {
                 (*(*op).req).fAnyOperationsAborted = TRUE;
+                (*op).bSaidNo = true;
                 break;
             }
         }
@@ -2246,6 +2251,7 @@ unsafe extern "C" fn move_file_to_file(op: *mut FILE_OPERATION, szFrom: PCWSTR, 
         } else if (*(*op).req).fFlags & (FOF_NOCONFIRMATION) as u16 == 0 {
             if SHELL_ConfirmDialogW((*op).hWndOwner, (ASK_OVERWRITE_FILE) as i32, PathFindFileNameW(szTo), op) == 0 {
                 (*(*op).req).fAnyOperationsAborted = TRUE;
+                (*op).bSaidNo = true;
                 return FALSE;
             }
         }
@@ -2310,7 +2316,7 @@ unsafe extern "C" fn move_files(
 
     // Restoring from the bin brings a missing folder back, as on Windows.
     create_dest_dirs((*(*flTo).feFiles).szDirectory);
-    if PathFileExistsW((*(*flTo).feFiles).szDirectory) == 0 {
+    if !make_folder(op, (*(*flTo).feFiles).szDirectory) {
         return ERROR_CANCELLED;
     }
 
@@ -2672,8 +2678,7 @@ pub unsafe extern "C" fn SHELL32_FileOperation(
         SHUpdateRecycleBinIcon();
     }
 
-    let failed = ret == 0 && op.dwFailed != 0;
-    if failed {
+    if ret == 0 && op.dwFailed != 0 {
         ret = op.dwFailed as i32;
         (*lpFileOp).fAnyOperationsAborted = TRUE;
     }
@@ -2684,15 +2689,15 @@ pub unsafe extern "C" fn SHELL32_FileOperation(
         ret = (ERROR_FILE_NOT_FOUND) as i32;
     }
 
-    // The message names what went wrong, not that something did.
-    let aborted = if failed { 0 } else { ((*lpFileOp).fAnyOperationsAborted) as u8 };
-    let hr = SHELL32_FileOpErrorToHResult(ret, aborted);
+    // The caller and the message get what went wrong, not that something did.
+    let said_no = op.dwFailed == 0 && (op.bSaidNo || op.bCancelled != 0);
+    let reason = if op.dwFailed != 0 { op.dwFailed as i32 } else { ret };
+    let aborted = if reason == 0 || said_no { ((*lpFileOp).fAnyOperationsAborted) as u8 } else { 0 };
+    let hr = SHELL32_FileOpErrorToHResult(reason, aborted);
 
     FileOpCallback(&mut op, FOCE_FINISHOPERATIONS, core::ptr::null(), core::ptr::null(), 0, hr);
 
-    // Whoever said no knows it.
-    let cancelled = hr == HRESULT_FROM_WIN32((ERROR_CANCELLED) as i32);
-    if hr < 0 && !cancelled && CanShowFileOpErrorUI(op.req as *const SHFILEOPSTRUCTW) != 0 && op.bHasDisplayedError == 0 {
+    if hr < 0 && !said_no && CanShowFileOpErrorUI(op.req as *const SHFILEOPSTRUCTW) != 0 && op.bHasDisplayedError == 0 {
         SHELL_ErrorBox((op.hWndOwner as *mut c_void).cast(), (hr) as u32);
     }
 

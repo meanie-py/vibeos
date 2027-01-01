@@ -914,6 +914,7 @@ pub unsafe fn RecycleBin5_DeleteFile_body(this: *mut RecycleBin5, szFileName: LP
         ) == 0
         {
             // Too long in this code page. Nothing reads it here; the start is enough for others.
+            core::ptr::addr_of_mut!(record.FileNameA).cast::<u8>().write_bytes(0, MAX_PATH as usize);
             WideCharToMultiByte(
                 CP_ACP,
                 0,
