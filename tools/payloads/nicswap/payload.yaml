@@ -5,7 +5,7 @@
 # With special pool: --tripwire "SPECIALPOOL=NdsP" (netstack's frames).
 name: nicswap
 description: a network adapter is taken away and comes back while it is in use
-arches: [amd64]
+arches: [amd64, arm64]
 
 build_hint: "tools/payloads/nicswap/build.sh {arch}"
 
