@@ -2252,7 +2252,7 @@ pub unsafe extern "system" fn SHFlushClipboard() -> HRESULT {
 
 /// SHWaitForFileToOpen [SHELL32.97] (stub)
 #[no_mangle]
-pub unsafe extern "system" fn SHWaitForFileToOpen(
+pub extern "system" fn SHWaitForFileToOpen(
     pidl: LPCITEMIDLIST,
     dwFlags: DWORD,
     dwTimeout: DWORD,
@@ -2268,7 +2268,7 @@ pub extern "system" fn RLBuildListOfPaths() -> DWORD {
 
 /// SHValidateUNC [SHELL32.173] (stub)
 #[no_mangle]
-pub unsafe extern "system" fn SHValidateUNC(hwndOwner: HWND, pszFile: PWSTR, fConnect: UINT) -> BOOL {
+pub extern "system" fn SHValidateUNC(hwndOwner: HWND, pszFile: PWSTR, fConnect: UINT) -> BOOL {
     FALSE
 }
 

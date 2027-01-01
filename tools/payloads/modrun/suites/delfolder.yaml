@@ -3,7 +3,8 @@
 # still there. No oracle: the C deletes the current folder's files. The guest's FAT disk has no
 # links; `vibeos-cli winref run` shows those cases on Windows 11 (20261231-190343-dV3w8N): it
 # removes or moves the link alone, and where a file has the link's name it gives 126. A copy whose
-# path gets too long gives 121 there too; the deletes and the move work there.
+# path gets too long gives 121 there too; the deletes and the move work there. Here a delete stops at
+# the first path that doesn't fit, and what came before it is gone (files= counts what's left).
 module: delfolder
 variants:
   rust: '%SystemRoot%\bin\modrun\delfolder.exe'
@@ -12,11 +13,11 @@ stage:
 cases:
   - id: all
     expect:
-      - 'long-file: result=206 aborted=0 tree=1 deep=1 cwd=3 outside=2'
-      - 'long-folder: result=206 aborted=0 tree=1 deep=1 cwd=3 outside=2'
+      - 'long-file: result=206 aborted=0 tree=1 deep=1 files=1 cwd=3 outside=2'
+      - 'long-folder: result=206 aborted=0 tree=1 deep=1 files=1 cwd=3 outside=2'
       - 'long-copy: result=121 aborted=0 source=1 arrived=0 cwd=3 outside=2'
       - 'long-move: result=121 aborted=0 source=1 arrived=0 cwd=3 outside=2'
-      - 'edge: result=206 aborted=0 tree=1 deep=1 cwd=3 outside=2'
+      - 'edge: result=206 aborted=0 tree=1 deep=1 files=0 cwd=3 outside=2'
       - 'large: copy=0/200 move=0/0/200 delete=0/0 bin=0/0 aborted=0 cwd=3 outside=2'
       - 'junction-inside: no link, err=1 cwd=3 outside=2'
       - 'junction-itself: no link, err=1 cwd=3 outside=2'

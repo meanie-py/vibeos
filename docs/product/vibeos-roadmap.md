@@ -1390,6 +1390,13 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   symlink, a file symlink, and a link that points nowhere; marker files in the linked folder must
   survive. The `delprofile` modrun suite has the two junction cases ready.
   **Owner:** whoever lands that file system. **Plan:** this entry.
+- [ ] **Recycle Bin: what is left** *(filed 2026-12-31)*. Nothing is lost any more on a full disk,
+  with a file in use or with four programs at once (`modrun/suites/binloss.yaml`). Left: a file over
+  4 GB has never been tried, because the guest's FAT disk can't hold one; the record isn't flushed
+  before the file moves, so a power cut can leave a file in the bin that its list doesn't show; and
+  `parse_wildcard_files` (`shlfileop.rs`) takes an error from `FindNextFileW` for the end of the
+  folder. Windows' own bin isn't measured: the test's drive letter there has none.
+  **Owner:** lint-rs. **Plan:** this entry.
 - [ ] **Functions with no C to compare messages against** *(counted 2026-12-23)*: the lost-message
   scan finds no matching C function for 61,104 Rust functions, so it says nothing about them. Many
   need none (new Rust code, generated code, C++ methods under another name); how many do is unknown.
