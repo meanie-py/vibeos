@@ -3107,7 +3107,10 @@ unsafe extern "C" fn OnCommand(mut hWnd: HWND, mut wParam: WPARAM, mut lParam: L
 
             mi.cbSize = core::mem::size_of::<MENUITEMINFOW>() as UINT;
             mi.fMask = MIIM_DATA;
-            if GetMenuItemInfoW(hMenu, LOWORD!(wParam) as UINT, FALSE as BOOL, &raw mut mi) != 0 {
+            // The C opens it at once, and unsaved changes are lost.
+            if prompt_save_changes() != 0
+                && GetMenuItemInfoW(hMenu, LOWORD!(wParam) as UINT, FALSE as BOOL, &raw mut mi) != 0
+            {
                 DoOpenFile(mi.dwItemData as LPWSTR);
             }
         }
