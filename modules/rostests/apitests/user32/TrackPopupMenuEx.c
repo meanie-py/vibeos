@@ -334,9 +334,106 @@ TEST_Tracking(VOID)
     }
 }
 
+static RECT s_rcMenu;
+
+static VOID CALLBACK
+MenuTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime)
+{
+    HWND hwndMenu = FindWindowW(L"#32768", NULL);
+    if (hwndMenu && IsWindowVisible(hwndMenu))
+    {
+        GetWindowRect(hwndMenu, &s_rcMenu);
+        EndMenu();
+    }
+}
+
+/* Where a menu appears when TPM_WORKAREA keeps it out of the rest of the screen */
+static VOID
+TEST_WorkArea(VOID)
+{
+    RECT rcOld, rcWork;
+    INT i, cx, cy, xScreen = GetSystemMetrics(SM_CXSCREEN), yScreen = GetSystemMetrics(SM_CYSCREEN);
+    HWND hwnd = CreateWindowW(L"STATIC", L"Work area", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                              10, 10, 200, 200, NULL, NULL, NULL, NULL);
+    HMENU hMenu = CreatePopupMenu();
+    UINT_PTR idTimer;
+
+    for (i = 0; i < 6; ++i)
+        AppendMenuW(hMenu, MF_STRING, 100 + i, L"An entry");
+
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &rcOld, 0);
+    SetRect(&rcWork, 50, 40, xScreen - 60, yScreen - 120);
+    SystemParametersInfoW(SPI_SETWORKAREA, 0, &rcWork, 0);
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &rcWork, 0);
+
+    SetForegroundWindow(hwnd);
+    idTimer = SetTimer(hwnd, 1, 300, MenuTimerProc);
+
+#define SHOW(uFlags, x, y) \
+    SetRectEmpty(&s_rcMenu); \
+    SetLastError(0xBEEFCAFE); \
+    ok_int(TrackPopupMenuEx(hMenu, (uFlags), (x), (y), hwnd, NULL), TRUE)
+
+    /* In the middle nothing changes, and this gives the menu's size */
+    SHOW(TPM_WORKAREA, 300, 200);
+    ok_long(s_rcMenu.left, 300);
+    ok_long(s_rcMenu.top, 200);
+    cx = s_rcMenu.right - s_rcMenu.left;
+    cy = s_rcMenu.bottom - s_rcMenu.top;
+    ok(cx > 0 && cy > 0, "The menu didn't appear\n");
+
+    /* The lower right corner of the screen, without and with the flag */
+    SHOW(0, xScreen - 5, yScreen - 5);
+    ok_long(s_rcMenu.right, xScreen);
+    ok_long(s_rcMenu.bottom, yScreen - 5);
+    SHOW(TPM_WORKAREA, xScreen - 5, yScreen - 5);
+    ok_long(s_rcMenu.right, rcWork.right);
+    ok_long(s_rcMenu.bottom, rcWork.bottom);
+
+    /* The upper left corner */
+    SHOW(0, 2, 2);
+    ok_long(s_rcMenu.left, 2);
+    ok_long(s_rcMenu.top, 2);
+    SHOW(TPM_WORKAREA, 2, 2);
+    ok_long(s_rcMenu.left, rcWork.left);
+    ok_long(s_rcMenu.top, rcWork.top);
+
+    /* Aligned to the lower right, as a notification icon's menu is */
+    SHOW(TPM_WORKAREA | TPM_RIGHTALIGN | TPM_BOTTOMALIGN, rcWork.right - 10, rcWork.bottom - 10);
+    ok_long(s_rcMenu.right, rcWork.right - 10);
+    ok_long(s_rcMenu.bottom, rcWork.bottom - 10);
+    SHOW(TPM_WORKAREA | TPM_RIGHTALIGN | TPM_BOTTOMALIGN, xScreen - 5, yScreen - 5);
+    ok_long(s_rcMenu.right, rcWork.right);
+    /* It opens above the point; what still reaches out of the work area moves up */
+    ok_long(s_rcMenu.top, min(yScreen - 5 - 2 * cy, rcWork.bottom - cy));
+
+    /* Without room below the point, it ends there */
+    SHOW(TPM_WORKAREA, 300, rcWork.bottom - 40);
+    ok_long(s_rcMenu.bottom, rcWork.bottom - 40);
+
+    /* The same with a lower menu */
+    for (i = 0; i < 4; ++i)
+        DeleteMenu(hMenu, 0, MF_BYPOSITION);
+    SHOW(TPM_WORKAREA, 300, 200);
+    cy = s_rcMenu.bottom - s_rcMenu.top;
+    SHOW(TPM_WORKAREA | TPM_RIGHTALIGN | TPM_BOTTOMALIGN, xScreen - 5, yScreen - 5);
+    ok_long(s_rcMenu.right, rcWork.right);
+    ok_long(s_rcMenu.top, min(yScreen - 5 - 2 * cy, rcWork.bottom - cy));
+    SHOW(TPM_WORKAREA, 300, rcWork.bottom - cy / 2);
+    ok_long(s_rcMenu.bottom, rcWork.bottom - cy / 2);
+#undef SHOW
+
+    KillTimer(hwnd, idTimer);
+    SystemParametersInfoW(SPI_SETWORKAREA, 0, &rcOld, 0);
+    DestroyMenu(hMenu);
+    DestroyWindow(hwnd);
+}
+
 START_TEST(TrackPopupMenuEx)
 {
     TEST_InvalidFlags();
+    if (IsWindows7OrGreater())
+        TEST_WorkArea();
     TEST_InvalidSize();
     TEST_Tracking();
 }

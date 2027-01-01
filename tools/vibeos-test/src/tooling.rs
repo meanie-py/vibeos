@@ -142,8 +142,8 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             "cargo","test","--offline","--locked","--jobs","1","--lib",
             "--manifest-path","sdk/lib/rust/Cargo.toml","-p","fsrtl-mcb-test",
             "--target-dir",".cache/fsrtl-mcb/test-target"]}));
-        // GIF's fixed colours, and temporary file names: no boot looks at either.
-        for name in ["gdiplus-halftone-test", "safe-save"] {
+        // GIF's fixed colours, temporary file names, text cut into blocks at every position: no boot looks at them.
+        for name in ["gdiplus-halftone-test", "riched20-blocks-test", "safe-save"] {
             checks.push(json!({"label":format!("rust:{name}"),"cmd":[
                 "cargo","test","--offline","--locked","--jobs","1","--lib",
                 "--manifest-path","sdk/lib/rust/Cargo.toml","-p",name,

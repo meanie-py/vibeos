@@ -158,6 +158,7 @@ Per favore usare un altro programma."
 \nPer favore digitare qualcosa e riprovare"
     STRING_DOESNOTEXIST "Il file '%s'\nnon esiste\n\n\
 Creare un nuovo file?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "Il file '%s'\nè stato modificato\n\
 Salvare le modifiche?"
     STRING_NOTFOUND "'%s' non è stato trovato."

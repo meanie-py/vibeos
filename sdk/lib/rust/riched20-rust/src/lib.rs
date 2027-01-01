@@ -19,6 +19,7 @@ mod va_entries;
 
 #[allow(clippy::module_inception)]
 pub mod riched20 {
+    pub mod blocks;
     pub mod caret;
     pub mod clipboard;
     pub mod context;

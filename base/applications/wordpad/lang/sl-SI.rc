@@ -181,6 +181,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Izbrali ste shranjevanje v čisti besedilni obliki, kar bo povzročilo izgubo oblikovanja. Ali ste prepričani, da želite shraniti dokument v tej obliki?"
     STRING_INVALID_NUMBER,       "Neveljavna oblika števila"
     STRING_OLE_STORAGE_NOT_SUPPORTED, "Dokumenti z OLE predmeti niso podprti"
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "Napaka pri shranjevanju datoteke."
     STRING_WRITE_ACCESS_DENIED,       "Nimate pravic za shranjevanje te datoteke."
     STRING_OPEN_FAILED,               "Napaka pri odpiranju datoteke."

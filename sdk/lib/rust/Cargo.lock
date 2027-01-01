@@ -8574,6 +8574,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "safe-save",
  "strsafe-rust",
  "win32macros-rust",
 ]
@@ -9968,6 +9969,7 @@ dependencies = [
  "conutils-h",
  "ntdll-sys",
  "panic-common",
+ "safe-save",
  "strsafe-rust",
  "varargs-rust",
  "win32macros-rust",
@@ -10057,6 +10059,10 @@ dependencies = [
  "panic-lean",
  "reactos-link",
 ]
+
+[[package]]
+name = "riched20-blocks-test"
+version = "0.1.0"
 
 [[package]]
 name = "riched20-cargo"
@@ -14523,6 +14529,7 @@ dependencies = [
  "conutils-h",
  "ntdll-sys",
  "panic-common",
+ "safe-save",
  "strsafe-rust",
  "win32macros-rust",
 ]

@@ -537,7 +537,8 @@ pub fn finalize(a: &Value) -> Result<Value> {
         summary["store_lock"] = waits;
     }
     pretty(&dir.join("summary.json"), &summary)?;
-    if !matches!(text(&state, "verdict", "OK"), "OK" | "WARN") {
+    // A run that tested nothing has nothing to keep for the flake farm.
+    if !matches!(text(&state, "verdict", "OK"), "OK" | "WARN" | "NOT_RUN") {
         if let Some(farm) = a["farm"].as_str() {
             match preserve(
                 &dir,
@@ -799,6 +800,14 @@ fn log_output(
     }
     Ok(())
 }
+/// Whether the integrator's hold on new boots at `path` stops the clock of a run that waits for
+/// its VM. One that somebody forgot does so no longer than a batch's boots and installs take.
+pub fn hold_stops_clock(path: &Path) -> bool {
+    const FORGOTTEN: Duration = Duration::from_secs(4 * 3600);
+    let set = fs::metadata(path).and_then(|m| m.modified());
+    set.is_ok_and(|t| t.elapsed().map_or(true, |age| age < FORGOTTEN))
+}
+
 pub fn command(a: &Value) -> Result<Value> {
     // A command of no run goes to a place that every lane shares and nothing prunes.
     let of_no_run = a["dir"].is_null();
@@ -866,7 +875,18 @@ pub fn command(a: &Value) -> Result<Value> {
         brokered.set(brokered.get() || share.is_some());
         share.unwrap_or(0.0)
     };
-    let waiting: &dyn Fn() -> f64 = &waiting;
+    // `hold`: this command waits for a VM, which that file keeps back. `slot_note` is where the
+    // VM says how its wait stands: one that has its places is held by nothing.
+    let hold = a["hold"].as_str().map(Path::new);
+    let granted = || {
+        let note = a["slot_note"].as_str().and_then(|p| fs::read(p).ok());
+        note.and_then(|n| serde_json::from_slice::<Value>(&n).ok()).is_some_and(|n| n["state"] == "granted")
+    };
+    let held = || if hold.is_some_and(hold_stops_clock) && !granted() { 1.0 } else { 0.0 };
+    let waiting: Option<&dyn Fn() -> f64> = match hold {
+        Some(_) => Some(&held),
+        None => (a["load_scaled"] == true).then_some(&waiting),
+    };
     let broker_root = PathBuf::from(a["repo"].as_str().unwrap_or("."));
     let measure = || {
         let load = crate::artifact_executor::oversubscription();
@@ -882,7 +902,7 @@ pub fn command(a: &Value) -> Result<Value> {
         File::create(&err_path)?,
         timeout,
         (a["load_scaled"] == true).then_some(measure),
-        (a["load_scaled"] == true).then_some(waiting),
+        waiting,
     );
     let mut extension = None;
     let mut queue_wait = Duration::ZERO;
@@ -916,6 +936,9 @@ pub fn command(a: &Value) -> Result<Value> {
     if a["load_scaled"] == true {
         // Not charged to the stage's limit: what its own jobs spent waiting in the broker.
         timing["queue_wait_seconds"] = json!((queue_wait.as_secs_f64() * 10.0).round() / 10.0);
+    }
+    if hold.is_some() && !queue_wait.is_zero() {
+        timing["hold_seconds"] = json!((queue_wait.as_secs_f64() * 10.0).round() / 10.0);
     }
     if let Some(e) = extension {
         // Rounded, so the record reads as the measurement it is.

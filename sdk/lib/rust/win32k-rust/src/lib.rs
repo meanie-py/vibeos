@@ -433,3 +433,9 @@ pub mod ntddraw_mocomp;
 //
 // pub mod drvdbg; // nolint(hidden_translation_module): orphan by design, upstream builds no drvdbg.c
 // pub mod bitblt_new; // nolint(hidden_translation_module): USE_DIBLIB is FALSE; collides with bitblt.rs + copybits.rs
+
+// One ordinary Object Manager pointer reference per successful handle lookup.
+pub(crate) const HANDLE_REFS: kernel_safety::ObjectReferences = kernel_safety::ObjectReferences {
+    reference: ntkrnl_sys::ob::ObReferenceObject,
+    dereference: ntkrnl_sys::ob::ObDereferenceObject,
+};

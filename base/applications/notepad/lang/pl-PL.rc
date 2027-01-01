@@ -155,6 +155,7 @@ BEGIN
     STRING_TOOLARGE "Plik '%s' jest za duży dla Notatnika.\nProszę użyć innego edytora."
     STRING_NOTEXT "Nie wprowadziłeś żadnego tekstu.\nProszę coś wpisać i spróbować ponownie."
     STRING_DOESNOTEXIST "Plik '%s' nie istnieje\n\nCzy chcesz utworzyć nowy plik?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "Plik '%s'\nzostał zmodyfikowany\n\nCzy chcesz zachować zmiany?"
     STRING_NOTFOUND "Nie można odnaleźć '%s'."
     STRING_OUT_OF_MEMORY "Za mało pamięci do wykonania tego zadania.\nZamknij jedną lub więcej aplikacji, by zwiększyć ilość wolnej pamięci."

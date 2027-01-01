@@ -185,6 +185,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "你已经选择保存为文本文件，而这可能导致格式丢失。你确定要这么做吗？"
     STRING_INVALID_NUMBER,       "数字格式无效"
     STRING_OLE_STORAGE_NOT_SUPPORTED, "不支持 OLE 储存文件"
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "不能保存文件。"
     STRING_WRITE_ACCESS_DENIED,       "你没有保存文件的权限。"
     STRING_OPEN_FAILED,               "不能打开文件。"

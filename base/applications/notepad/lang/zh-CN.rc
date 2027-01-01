@@ -166,6 +166,7 @@ BEGIN
 \n请输入一些再试试"
     STRING_DOESNOTEXIST "文件“%s”\n不存在\n\n\
 您想新建一个文件吗？"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "文件“%s”\n已经被更改\n\n\
 是否保存更改？"
     STRING_NOTFOUND "找不到文件“%s”"
