@@ -499,12 +499,41 @@ static void import_menu(HWND main, DWORD pid, const char *data, WCHAR *result)
     if (box) answer(box, IDOK);
 }
 
+/* regedit FILE: how many boxes come up. */
+static int import_line(const char *data, const WCHAR *option)
+{
+    WCHAR path[MAX_PATH], line[2 * MAX_PATH];
+    char all[1000];
+    int boxes = 0;
+    STARTUPINFOW si = {sizeof(si)};
+    PROCESS_INFORMATION pi;
+    lstrcpynA(all, data, sizeof(all));
+    wsprintfW(path, L"%s\\import.reg", dir);
+    put(path, all);
+    wsprintfW(line, L"regedit.exe %s\"%s\"", option, path);
+    if (!CreateProcessW(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return -1;
+    for (int i = 0; i < 300 && WaitForSingleObject(pi.hProcess, 200); i++)
+    {
+        HWND box = window(pi.dwProcessId, BOX, NULL, 0);
+        if (!box) continue;
+        answer(box, boxes++ ? IDOK : IDYES);
+        for (int j = 0; j < 50 && IsWindow(box); j++) Sleep(100);
+    }
+    if (WaitForSingleObject(pi.hProcess, 0)) boxes = -1;
+    finish(&pi);
+    return boxes;
+}
+
 static void import(void)
 {
 #define HEAD "REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Software\\EditSave\\in]\r\n"
     static const struct { const char *what, *text; } cuts[] = {
         {"a name that isn't finished", HEAD "\"na"},
         {"a text that isn't finished", HEAD "\"name\"=\"tex"},
+        {"a name without a value", HEAD "\"name\""},
+        {"a name with an empty value", HEAD "\"name\"="},
+        {"a type that isn't finished", HEAD "\"name\"=dw"},
+        {"a number that isn't there", HEAD "\"name\"=dword:"},
         {"a key that isn't finished", HEAD "[HKEY_CURRENT_USER\\Softw"},
         {"bytes that should go on", HEAD "\"name\"=hex:01,02,\\\r\n"},
     };
@@ -530,6 +559,11 @@ static void import(void)
         check(good[0] && other[0] && lstrcmpW(good, other), L"import reports", cuts[i].what);
     }
     finish(&pi);
+    /* From the command line: the question, and another box only if something is wrong. */
+    check(import_line(HEAD "\"line\"=\"all\"\r\n", L"") == 1, L"regedit file", "a complete file brings no message");
+    registry_text(L"line", L"all", 8, "a file on the command line");
+    check(import_line(HEAD "\"name\"=\"tex", L"") == 2, L"regedit file", "a file that is cut off is reported");
+    check(import_line(HEAD "\"name\"=\"tex", L"/s ") == 0, L"regedit file", "/s is silent");
 }
 
 /* ---- the rich edit control reads UTF-8 ---- */
@@ -544,6 +578,43 @@ static DWORD CALLBACK give(DWORD_PTR cookie, BYTE *to, LONG room, LONG *got)
     source.left -= n;
     *got = n;
     return 0;
+}
+
+static struct { char *to; DWORD size, room; } target;
+static DWORD CALLBACK take(DWORD_PTR cookie, BYTE *from, LONG size, LONG *done)
+{
+    (void)cookie;
+    *done = min((DWORD)size, target.room - target.size);
+    memcpy(target.to + target.size, from, *done);
+    target.size += *done;
+    return 0;
+}
+
+/* One long word of characters with two units each: the lines of a narrow window end inside some of them. */
+static void wrapped(void)
+{
+    static WCHAR text[3001];
+    static char want[12000], got[12000];
+    HWND edit = CreateWindowW(L"RichEdit20W", NULL, WS_POPUP | WS_VISIBLE | ES_MULTILINE, 0, 0, 97, 300, NULL, NULL, NULL, NULL);
+    check(edit != NULL, L"rich edit", "the narrow control");
+    if (!edit) return;
+    int n = 0;
+    text[n++] = 'a';
+    while (n < 2999) { text[n++] = 0xD834; text[n++] = 0xDD1E; }
+    text[n] = 0;
+    int size = WideCharToMultiByte(CP_UTF8, 0, text, n, want, sizeof(want), NULL, NULL);
+    SendMessageW(edit, WM_SETTEXT, 0, (LPARAM)text);
+    UpdateWindow(edit);
+    int lines = SendMessageW(edit, EM_GETLINECOUNT, 0, 0);
+    target.to = got;
+    target.size = 0;
+    target.room = sizeof(got);
+    EDITSTREAM es = {0, 0, take};
+    SendMessageW(edit, EM_STREAMOUT, SF_TEXT | SF_USECODEPAGE | (CP_UTF8 << 16), (LPARAM)&es);
+    char what[90];
+    sprintf(what, "UTF-8 written from %d lines: %lu of %d bytes", lines, target.size, size);
+    check(lines > 10 && target.size >= (DWORD)size && !memcmp(want, got, size), L"rich edit", what);
+    DestroyWindow(edit);
 }
 
 static void utf8(void)
@@ -581,6 +652,24 @@ static void utf8(void)
                     blocks[b], shift, got, n, at);
             check(got == n && at == n, L"rich edit", what);
         }
+    /* A character of four bytes whose last one starts the second block, and nothing but letters after it. */
+    for (int ends = 1; ends < 4; ends++)
+    {
+        static const char sign[] = "\xF0\x9D\x84\x9E";
+        char what[80];
+        memset(bytes, 'a', 14000);
+        memcpy(bytes, "\xEF\xBB\xBF", 3);
+        memcpy(bytes + 4096 - ends, sign, 4);
+        source.data = bytes;
+        source.left = 14000;
+        source.block = 1 << 20;
+        EDITSTREAM es = {0, 0, give};
+        SendMessageW(edit, EM_STREAMIN, SF_TEXT, (LPARAM)&es);
+        GETTEXTLENGTHEX ask = {GTL_NUMCHARS | GTL_PRECISE, 1200};
+        int length = SendMessageW(edit, EM_GETTEXTLENGTHEX, (WPARAM)&ask, 0);
+        sprintf(what, "a full block after %d bytes of a character: %d of 13995", ends, length);
+        check(length == 13995, L"rich edit", what);
+    }
     /* Not UTF-8 at all: only the program must go on. */
     memset(bytes, 0x80, sizeof(bytes));
     memcpy(bytes, "\xEF\xBB\xBF", 3);
@@ -631,6 +720,7 @@ int main(void)
     int others = 0;
 
     utf8();
+    wrapped();
     wait_for_setup();
     work_folder(L"editsave");
     make_key();
