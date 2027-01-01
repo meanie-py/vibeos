@@ -6,7 +6,8 @@
 # path gets too long gives 121 there too; the deletes and the move work there. Here a delete stops at
 # the first path that doesn't fit, and what came before it is gone (files= counts what's left).
 # extra-*: a target name too long for a path is no error where no source needs it, as in Wine's
-# shlfileop test. These and needed-* haven't been run on Windows 11.
+# shlfileop test, and Windows 11 prints the same lines (20270101-004027-sHHNIp). Where the name is
+# needed (needed-*) nothing is copied or moved there either, but its result is 5.
 module: delfolder
 variants:
   rust: '%SystemRoot%\bin\modrun\delfolder.exe'

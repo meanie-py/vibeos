@@ -511,38 +511,10 @@ pub unsafe extern "C" fn SHILAppend(pidl: LPITEMIDLIST, ppidl: *mut LPITEMIDLIST
 
 #[no_mangle]
 pub unsafe extern "system" fn SHShouldShowWizards(
-    pUnknown: *mut IUnknown,
+    _pUnknown: *mut IUnknown,
 ) -> HRESULT {
-    let mut pBrowser: *mut IShellBrowser = core::ptr::null_mut();
-    let mut hr: HRESULT = IUnknown_QueryService(
-        pUnknown.cast(),
-        &SID_STopWindow,
-        &IID_IShellBrowser,
-        core::ptr::addr_of_mut!(pBrowser).cast(),
-    );
-    if hr < 0 {
-        return hr;
-    }
-
-    let mut state: SHELLSTATE = core::mem::zeroed();
-    SHGetSetSettings(
-        &mut state,
-        SSF_WEBVIEW,
-        FALSE,
-    );
-    if state.fWebView() != 0
-        && SHRegGetBoolUSValueW(
-            CPP_COM_WSTR_8888EF3C3D8B.as_ptr(),
-            CPP_COM_WSTR_3C3501C6F1F3.as_ptr(),
-            FALSE,
-            FALSE,
-        ) == 0
-    {
-        hr = S_FALSE;
-    }
-
-    ((*(*pBrowser).lpVtbl).Release)(pBrowser);
-    return hr;
+    // EMPTY-BY-DESIGN: Windows 8 and later never do, whatever the folder settings say.
+    S_FALSE
 }
 unsafe extern "C" fn OpenEffectiveToken(DesiredAccess: DWORD, phToken: *mut HANDLE) -> BOOL {
     if phToken == core::ptr::null_mut() {

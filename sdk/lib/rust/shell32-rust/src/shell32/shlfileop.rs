@@ -1299,7 +1299,7 @@ pub unsafe extern "system" fn SHCreateDirectoryExW(
                 path,
                 (MAX_PATH) as i32,
             );
-            let pEnd: PCWSTR = PathAddBackslashW(szTemp.as_mut_ptr());
+            let pEnd: PCWSTR = szTemp.as_ptr().add(end_with_backslash(&mut szTemp));
             let mut pSlash: PWSTR = szTemp.as_mut_ptr().add(3 as usize);
             while *pSlash != 0 {
                 while *pSlash != 0 && *pSlash != 0x5Cu16 {
@@ -2468,6 +2468,17 @@ unsafe extern "C" fn check_flags(fFlags: FILEOP_FLAGS) {
         );
     }
 }
+/// End a path of any valid length with a backslash; its new length. PathAddBackslashW refuses the
+/// longest one, which has no room for it in a buffer of MAX_PATH.
+fn end_with_backslash(path: &mut [WCHAR; MAX_PATH as usize + 1]) -> usize {
+    let length = path.iter().position(|&c| c == 0).unwrap_or(path.len());
+    if length == 0 || path[length - 1] == 0x5C || length + 1 >= path.len() {
+        return length;
+    }
+    path[length] = 0x5C;
+    path[length + 1] = 0;
+    length + 1
+}
 unsafe extern "C" fn validate_operation(op: &mut FileOperation, flFrom: *const FILE_LIST, flTo: *const FILE_LIST) -> DWORD {
     let mut i: DWORD;
     let mut k: DWORD;
@@ -2525,8 +2536,8 @@ unsafe extern "C" fn validate_operation(op: &mut FileOperation, flFrom: *const F
             }
 
             if IsAttribDir!((*feFrom).attributes) {
-                let cchFrom = PathAddBackslashW(szFrom.as_mut_ptr()).offset_from(szFrom.as_ptr()) as usize;
-                let cchTo = PathAddBackslashW(szTo.as_mut_ptr()).offset_from(szTo.as_ptr()) as usize;
+                let cchFrom = end_with_backslash(&mut szFrom);
+                let cchTo = end_with_backslash(&mut szTo);
                 if cchFrom < cchTo {
                     let ch = szTo[cchFrom];
                     szTo[cchFrom] = 0;

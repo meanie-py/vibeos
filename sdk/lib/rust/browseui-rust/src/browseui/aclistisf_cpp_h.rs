@@ -294,6 +294,9 @@ impl CACListISF {
         let this_: *mut Self = self;
         (*this_).m_iNextLocation = CACListISF_LOCATION_TYPE_LT_DIRECTORY;
         (*this_).m_szRawPath = CStringW::from_ptr(CPP_COM_WSTR_96A296D224F2.as_ptr());
+        // What an Expand has listed is gone as well; the C kept it unless ACLO_CURRENTDIR was set.
+        (*this_).m_szExpanded = CStringW::from_ptr(CPP_COM_WSTR_96A296D224F2.as_ptr());
+        (*this_).SetLocation(core::ptr::null_mut());
 
         let mut ss: SHELLSTATE = core::mem::zeroed();
         SHGetSetSettings(core::ptr::addr_of_mut!(ss), SSF_SHOWALLOBJECTS, (FALSE) as BOOL);
@@ -307,9 +310,9 @@ impl CACListISF {
                     (*this_).Initialize(pidl.Get());
                 }
             }
-            let hr: HRESULT = (*this_).SetLocation(pidl.Detach());
-            if FAILED_UNEXPECTEDLY!(hr) {
-                return S_FALSE;
+            // Without a current directory the list goes on with the next place: no error since Vista.
+            if !pidl.is_null() {
+                (*this_).SetLocation(pidl.Detach());
             }
         }
         return S_OK;
@@ -427,7 +430,15 @@ impl CACListISF {
     ) -> HRESULT {
         let this_: *mut Self = self;
         // TRACE("(%p, %p, %ld)\n", this_, pwzPath, cchSize);
-        E_NOTIMPL
+        // The C leaves this out (E_NOTIMPL, as on Windows 2003). Since Vista it answers.
+        let mut path: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+        if pwzPath.is_null()
+            || (*this_).m_pidlCurDir.is_null()
+            || SHGetPathFromIDListW((*this_).m_pidlCurDir.Get(), path.as_mut_ptr()) == 0
+        {
+            return E_UNEXPECTED;
+        }
+        StringCchCopyW(pwzPath, cchSize as usize, path.as_ptr())
     }
     pub unsafe fn SetDirectory(&mut self, pwzPath: LPCWSTR) -> HRESULT {
         let this_: *mut Self = self;

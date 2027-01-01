@@ -289,7 +289,7 @@ unsafe extern "C" fn PROPSHEET_CollectSheetInfoCommon(psInfo: *mut PropSheetInfo
     PROPSHEET_UnImplementedFlags(dwFlags);
 
     (*psInfo).hasHelp = (dwFlags & PSH_HASHELP) as BOOL;
-    (*psInfo).hasApply = !(dwFlags & PSH_NOAPPLYNOW) as BOOL;
+    (*psInfo).hasApply = ((dwFlags & PSH_NOAPPLYNOW) == 0) as BOOL;
     (*psInfo).hasFinish = (dwFlags & PSH_WIZARDHASFINISH) as BOOL;
     (*psInfo).isModeless = (dwFlags & PSH_MODELESS) as BOOL;
     (*psInfo).usePropPage = (dwFlags & PSH_PROPSHEETPAGE) as BOOL;

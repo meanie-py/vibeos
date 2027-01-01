@@ -2028,7 +2028,7 @@ impl CApplicationView {
             (*(*this_).m_Toolbar).__base0.__base2.__base0.SendMessageW__0(TB_ENABLEBUTTON, (ID_INSTALL) as WPARAM, (FALSE) as LPARAM);
         } else if (*this_).ApplicationViewType == AppViewTypeAvailableApps {
             // We shouldn't get there in APPWIZ-mode.
-            ATLASSERT!(!(*(*this_).m_MainWindow).m_bAppwizMode);
+            ATLASSERT!((*(*this_).m_MainWindow).m_bAppwizMode == 0);
 
             /* Even if no ListView item is focused at this point, enable
              * or disable ID_INSTALL if there are selected applications. */

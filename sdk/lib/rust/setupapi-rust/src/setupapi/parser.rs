@@ -871,7 +871,7 @@ unsafe extern "C" fn add_field_from_token(parser: *mut parser, is_key: BOOL) -> 
                 break 'error;
             }
         } else {
-            ASSERT!(!is_key);
+            ASSERT!(is_key == 0);
         }
 
         text = push_string((*parser).file, &raw mut (*parser).token as *mut WCHAR);

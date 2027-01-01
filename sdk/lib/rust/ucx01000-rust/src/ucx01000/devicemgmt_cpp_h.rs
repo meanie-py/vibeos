@@ -340,7 +340,7 @@ impl UcxUsbDevice {
                 if (*Urb).__bindgen_anon_1.UrbHeader.Function == (URB_FUNCTION_OPEN_STATIC_STREAMS as u16) {
                     let Endpoint: *mut UcxEndpoint = UcxEndpoint::FromPipe((*Urb).__bindgen_anon_1.UrbOpenStaticStreams.PipeHandle);
 
-                    NT_ASSERT!(!(*Endpoint).m_OpenFailedOnReset);
+                    NT_ASSERT!((*Endpoint).m_OpenFailedOnReset == 0);
                     (*Endpoint).m_OpenFailedOnReset = TRUE;
                     DPRINT1!("Endpoint %p static streams open failed by controller reset\n", (*Endpoint).m_Handle);
                     WdfRequestComplete(Request, STATUS_NO_SUCH_DEVICE);
@@ -353,7 +353,7 @@ impl UcxUsbDevice {
             }
 
             IOCTL_UCXHUB_DEVICE_RESET => {
-                NT_ASSERT!(!(*this_).m_ResetFailedByControllerReset);
+                NT_ASSERT!((*this_).m_ResetFailedByControllerReset == 0);
                 (*this_).m_ResetFailedByControllerReset = TRUE;
                 (*this_).HandleHubReset(Request, TRUE);
             }
@@ -367,7 +367,7 @@ impl UcxUsbDevice {
             }
 
             IOCTL_UCXHUB_ENDPOINT_RESET => {
-                NT_ASSERT!(!(*this_).m_EndpointResetFailedByControllerReset);
+                NT_ASSERT!((*this_).m_EndpointResetFailedByControllerReset == 0);
                 (*this_).m_EndpointResetFailedByControllerReset = TRUE;
                 DPRINT1!("UsbDevice %p endpoint reset failed by controller reset\n", (*this_).m_Handle);
                 WdfRequestComplete(Request, STATUS_NO_SUCH_DEVICE);
