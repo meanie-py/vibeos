@@ -1316,6 +1316,7 @@ unsafe extern "C" fn SHELL_FindExecutableByVerb(
     mut commandlen: i32,
 ) -> u32 {
     let mut verb: [u16; (MAX_PATH) as usize] = [0u16; (MAX_PATH) as usize];
+    let command_size = commandlen;
 
     let mut hkey_class: HKEY = core::ptr::null_mut();
     if RegOpenKeyExW(
@@ -1336,6 +1337,7 @@ unsafe extern "C" fn SHELL_FindExecutableByVerb(
         ARRAY_SIZE!(verb),
     ) == 0
     {
+        RegCloseKey(hkey_class);
         return SE_ERR_NOASSOC;
     }
 
@@ -1358,8 +1360,8 @@ unsafe extern "C" fn SHELL_FindExecutableByVerb(
         core::ptr::addr_of_mut!(commandlen),
     ) == (ERROR_SUCCESS) as i32
     {
-        // The length includes the terminator.
-        commandlen = (commandlen / 2 - 1).max(0);
+        // The length may or may not include a terminator; one always fits behind the text.
+        commandlen = (commandlen / 2).min(command_size / 2 - 1);
         if !key.is_null() {
             wcscpy(key, classname);
         }
@@ -1926,15 +1928,14 @@ pub unsafe extern "system" fn FindExecutableW(
     }
     dirs[1 as usize] = core::ptr::null();
 
-    if GetShortPathNameW(lpFile, res.as_mut_ptr(), MAX_PATH as u32) == 0 {
-        StringCchCopyW(
-            res.as_mut_ptr(),
-            (MAX_PATH as u32) as usize,
-            lpFile,
-        );
-    }
+    // For a short name that doesn't fit, the answer is the size it needs.
+    let name_fits = match GetShortPathNameW(lpFile, res.as_mut_ptr(), res.len() as u32) {
+        0 => StringCchCopyW(res.as_mut_ptr(), res.len(), lpFile) >= 0,
+        length => (length as usize) < res.len(),
+    };
 
-    if PathResolveW(
+    if name_fits
+        && PathResolveW(
         res.as_mut_ptr(),
         dirs.as_mut_ptr(),
         (PRF_TRYPROGRAMEXTENSIONS | PRF_FIRSTDIRDEF) as u32,
