@@ -451,11 +451,7 @@ gdi32_apitest.exe GetGlyphOutline FAIL-EXIT pass=1329 fail=355 skip=0 exit=255
     assert GetGlyphOutline.c:435
 gdi32_apitest.exe GetObject OK pass=346 fail=0 skip=0 exit=0
 gdi32_apitest.exe GetPixel OK pass=8 fail=0 skip=0 exit=0
-gdi32_apitest.exe GetRandomRgn FAIL-EXIT pass=62 fail=4 skip=0 exit=4
-    assert GetRandomRgn.c:164
-    assert GetRandomRgn.c:165
-    assert GetRandomRgn.c:166
-    assert GetRandomRgn.c:167
+gdi32_apitest.exe GetRandomRgn OK pass=66 fail=0 skip=0 exit=0
 gdi32_apitest.exe GetStockObject OK pass=29 fail=0 skip=0 exit=0
 gdi32_apitest.exe GetTextExtentExPoint OK pass=16 fail=0 skip=0 exit=0
 gdi32_apitest.exe GetTextFace FAIL-EXIT pass=46 fail=2 skip=0 exit=2
@@ -500,9 +496,7 @@ gdi32_apitest.exe SetBoundsRect OK pass=10 fail=0 skip=0 exit=0
 gdi32_apitest.exe SetBrushOrgEx OK pass=23 fail=0 skip=0 exit=0
 gdi32_apitest.exe SetDCPenColor OK pass=9 fail=0 skip=0 exit=0
 gdi32_apitest.exe SetDIBits OK pass=17 fail=0 skip=0 exit=0
-gdi32_apitest.exe SetDIBitsToDevice FAIL-EXIT pass=78 fail=2 skip=0 exit=2
-    assert SetDIBitsToDevice.c:549
-    assert SetDIBitsToDevice.c:550
+gdi32_apitest.exe SetDIBitsToDevice OK pass=23031 fail=0 skip=0 exit=0
 gdi32_apitest.exe SetLayout FAIL-EXIT pass=587 fail=520 skip=0 exit=255
     assert SetLayout.c:104
     assert SetLayout.c:166
@@ -1720,10 +1714,8 @@ user32_apitest.exe CreateWindowEx FAIL-EXIT pass=394 fail=82 skip=0 exit=82
     assert CreateWindowEx.c:1105
     assert CreateWindowEx.c:1119
 user32_apitest.exe DM_REPOSITION OK pass=42 fail=0 skip=0 exit=0
-user32_apitest.exe DeferWindowPos FAIL-EXIT pass=312 fail=38 skip=0 exit=38
+user32_apitest.exe DeferWindowPos FAIL-EXIT pass=316 fail=23 skip=0 exit=23
     assert DeferWindowPos.c:184
-    assert DeferWindowPos.c:310
-    assert DeferWindowPos.c:322
     assert DeferWindowPos.c:336
     assert DeferWindowPos.c:362
     assert DeferWindowPos.c:430
@@ -1732,13 +1724,6 @@ user32_apitest.exe DeferWindowPos FAIL-EXIT pass=312 fail=38 skip=0 exit=38
     assert DeferWindowPos.c:448
     assert DeferWindowPos.c:452
     assert DeferWindowPos.c:457
-    assert DeferWindowPos.c:471
-    assert DeferWindowPos.c:472
-    assert DeferWindowPos.c:477
-    assert DeferWindowPos.c:482
-    assert DeferWindowPos.c:486
-    assert DeferWindowPos.c:487
-    assert DeferWindowPos.c:492
 user32_apitest.exe DestroyCursorIcon OK pass=13 fail=0 skip=0 exit=0
 user32_apitest.exe DrawIconEx OK pass=11 fail=0 skip=0 exit=0
 user32_apitest.exe DrawText FAIL-EXIT pass=1079 fail=2 skip=0 exit=2
@@ -1759,7 +1744,7 @@ user32_apitest.exe GetDCEx FAIL-EXIT pass=127 fail=3 skip=0 exit=3
     assert GetDCEx.c:445
     assert? GetDCEx.c:464
     assert GetDCEx.c:465
-user32_apitest.exe GetIconInfo FAIL-EXIT pass=351 fail=4 skip=0 exit=4
+user32_apitest.exe GetIconInfo FAIL-EXIT pass=242 fail=1 skip=3 exit=1
     assert GetIconInfo.c:238
 user32_apitest.exe GetKeyState FAIL-EXIT pass=13 fail=1 skip=0 exit=1
     assert GetKeyState.c:40
@@ -1892,48 +1877,13 @@ user32_apitest.exe KbdLayout FAIL-EXIT pass=118 fail=16 skip=0 exit=16
 user32_apitest.exe KeyMenu OK pass=14 fail=0 skip=0 exit=0
 user32_apitest.exe LoadImage OK pass=47 fail=0 skip=0 exit=0
 user32_apitest.exe LoadImageGCC NO-END pass=0 fail=0 skip=0 exit=-1073741819
-user32_apitest.exe LookupIconIdFromDirectoryEx FAIL-EXIT pass=40 fail=21 skip=0 exit=21
+user32_apitest.exe LookupIconIdFromDirectoryEx FAIL-EXIT pass=26 fail=7 skip=28 exit=7
     assert LookupIconIdFromDirectoryEx.c:115
 user32_apitest.exe MenuItemFromPoint OK pass=7 fail=0 skip=0 exit=0
-user32_apitest.exe MenuUI FAIL-EXIT pass=93 fail=38 skip=0 exit=38
-    assert MenuUI.c:295
-    assert MenuUI.c:298
-    assert MenuUI.c:303
-    assert MenuUI.c:304
-    assert MenuUI.c:305
-    assert MenuUI.c:312
-    assert MenuUI.c:317
-    assert MenuUI.c:318
-    assert MenuUI.c:324
-    assert MenuUI.c:325
+user32_apitest.exe MenuUI FAIL-EXIT pass=128 fail=3 skip=0 exit=3
     assert MenuUI.c:371
-    assert MenuUI.c:429
-    assert MenuUI.c:468
-    assert MenuUI.c:471
-    assert MenuUI.c:474
-    assert MenuUI.c:479
-    assert MenuUI.c:480
-    assert MenuUI.c:481
-    assert MenuUI.c:486
-    assert MenuUI.c:487
-    assert MenuUI.c:488
-    assert MenuUI.c:505
     assert MenuUI.c:571
-    assert MenuUI.c:578
-    assert MenuUI.c:584
     assert MenuUI.c:623
-    assert MenuUI.c:658
-    assert MenuUI.c:663
-    assert MenuUI.c:664
-    assert MenuUI.c:665
-    assert MenuUI.c:670
-    assert MenuUI.c:671
-    assert MenuUI.c:712
-    assert MenuUI.c:713
-    assert MenuUI.c:714
-    assert MenuUI.c:719
-    assert MenuUI.c:720
-    assert MenuUI.c:724
 user32_apitest.exe MessageStateAnalyzer FAIL-EXIT pass=27 fail=10 skip=0 exit=10
     assert MessageStateAnalyzer.c:162
     assert MessageStateAnalyzer.c:166
@@ -1980,8 +1930,7 @@ user32_apitest.exe TrackMouseEvent FAIL-EXIT pass=167 fail=7 skip=0 exit=7
     assert TrackMouseEvent.c:432
     assert TrackMouseEvent.c:436
     assert TrackMouseEvent.c:437
-user32_apitest.exe TrackPopupMenuEx FAIL-EXIT pass=47 fail=1 skip=0 exit=1
-    assert TrackPopupMenuEx.c:46
+user32_apitest.exe TrackPopupMenuEx OK pass=78 fail=0 skip=0 exit=0
 user32_apitest.exe UserHandleGrantAccess OK pass=67 fail=0 skip=0 exit=0
 user32_apitest.exe VirtualKey FAIL-EXIT pass=17 fail=1 skip=0 exit=1
     assert VirtualKey.c:52
