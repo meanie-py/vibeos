@@ -418,6 +418,31 @@ static void rapps(const WCHAR *dir)
     RegCloseKey(key);
 }
 
+/* A folder that takes a file: on the live CD that is %TEMP% on arm64 and the test disk C: on amd64. msi and rapps
+ * write temporary files of their own, so it becomes %TEMP% for them too. */
+static BOOL work_folder(WCHAR *dir)
+{
+    WCHAR file[MAX_PATH];
+    HANDLE h;
+    int i;
+
+    for (i = 0; i < 2; i++)
+    {
+        if (i == 0) GetTempPathW(MAX_PATH, dir); else lstrcpyW(dir, L"C:\\");
+        lstrcatW(dir, L"archchoices");
+        CreateDirectoryW(dir, NULL);
+        wsprintfW(file, L"%ls\\probe.tmp", dir);
+        h = CreateFileW(file, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        CloseHandle(h);
+        SetEnvironmentVariableW(L"TEMP", dir);
+        SetEnvironmentVariableW(L"TMP", dir);
+        printf("folder %ls\n", i ? L"on C:" : L"in TEMP");
+        return TRUE;
+    }
+    return FALSE;
+}
+
 int main(void)
 {
     SYSTEM_INFO info;
@@ -431,9 +456,7 @@ int main(void)
     runs_x64 = native_arm64 && exists(L"\\sysamd64\\ntdll.dll") && exists(L"\\System32\\libwowx64fex.dll");
     printf("native %s, x86 programs %d, x64 programs under emulation %d\n", native_arm64 ? "arm64" : "x64", runs_x86, runs_x64);
 
-    GetTempPathW(MAX_PATH, dir);
-    lstrcatW(dir, L"archchoices");
-    if (!CreateDirectoryW(dir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) check(FALSE, "folder", "not writable");
+    if (!work_folder(dir)) { check(FALSE, "folder", "not writable"); return failures; }
     machines();
     msi(dir);
     rapps(dir);
