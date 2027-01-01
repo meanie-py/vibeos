@@ -32,7 +32,7 @@ pub(crate) enum Medium {
 
 const PAGE: u32 = 0x1000;
 /// Read at once. At most 128 sectors, a bit each.
-const PIECE: u32 = 0x10000;
+const WINDOW: u32 = 0x10000;
 
 /// With the volume held exclusively: an allocation in progress has changed a page that isn't on the
 /// list of dirty sectors for a moment. `quiet`: a failed read is reported, otherwise raised.
@@ -52,7 +52,7 @@ pub(crate) unsafe fn compare(irp_context: *mut IRP_CONTEXT, vcb: *mut VCB, quiet
         &mut (),
         |_| {
             // 4: NonPagedPoolCacheAligned.
-            *p_buffer = FsRtlAllocatePoolWithTag(4, PIECE, 0x6346_6146);
+            *p_buffer = FsRtlAllocatePoolWithTag(4, WINDOW, 0x6346_6146);
             *p_result = pieces(irp_context, vcb, quiet, (*p_buffer).cast(), p_bcb);
         },
         |_, _| {
@@ -99,16 +99,16 @@ unsafe fn pieces(
     let (mut compared, mut waiting, mut read) = (0u32, 0u32, 0u32);
     let begun = KeQueryInterruptTime();
 
-    let mut piece = fat & !(PIECE - 1);
+    let mut piece = fat & !(WINDOW - 1);
     while piece < fat_end {
-        let (start, end) = (piece.max(fat), (piece + PIECE).min(fat_end));
+        let (start, end) = (piece.max(fat), (piece + WINDOW).min(fat_end));
         // Any other page would be read from this medium now, and compared with itself.
         let part = |i: u32| {
             let page = piece + i * PAGE;
             let (from, to) = (page.max(start), (page + PAGE).min(end));
             (from < to).then_some((from, to))
         };
-        let pages = (0..PIECE / PAGE).filter(|&i| {
+        let pages = (0..WINDOW / PAGE).filter(|&i| {
             let found = part(i).is_some_and(|(from, to)| map(vcb, from, to - from, bcb).is_some());
             unmap(bcb);
             found
@@ -117,7 +117,7 @@ unsafe fn pieces(
         if pages != 0 {
             // Before the medium is read: a sector may be written and off the list afterwards, but one
             // that is clean now stays so.
-            let dirty = crate::fat_writes::unwritten(vcb, piece, PIECE / sector);
+            let dirty = crate::fat_writes::unwritten(vcb, piece, WINDOW / sector);
             if crate::fsctrl::FatPerformVerifyDiskRead(
                 irp_context,
                 vcb,
@@ -130,7 +130,7 @@ unsafe fn pieces(
                 return Medium::Unreadable;
             }
             read += end - start;
-            for (from, to) in (0..PIECE / PAGE)
+            for (from, to) in (0..WINDOW / PAGE)
                 .filter(|i| pages & 1 << i != 0)
                 .filter_map(part)
             {
@@ -161,7 +161,7 @@ unsafe fn pieces(
                 unmap(bcb);
             }
         }
-        piece += PIECE;
+        piece += WINDOW;
     }
     DbgPrint(
         c"[FASTFAT] verify: the same medium, %lu sectors of the FAT compared, %lu waiting to be written (%lu of %lu KB read, %lu ms)\n"

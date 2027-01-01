@@ -492,7 +492,7 @@ openglcfg-rust 10
 osk-rust 24
 panic-common 8
 panic-lean 2
-partmgr-rust 64
+partmgr-rust 65
 pci-rust 71
 pciide-rust 5
 pciidex-legacy-rust 55

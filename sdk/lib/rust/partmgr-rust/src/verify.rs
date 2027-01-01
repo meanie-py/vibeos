@@ -24,7 +24,7 @@ use ntkrnl_sys::inline::tier1::{
     IoSetCompletionRoutine,
 };
 use ntkrnl_sys::ob::*;
-use ntkrnl_sys::token::{with_token, AtMostDispatch};
+use ntkrnl_sys::token::{with_token, AtMostDispatch, RunToken};
 
 const DO_VERIFY_VOLUME: u32 = 2;
 const SL_OVERRIDE_VERIFY_VOLUME: u8 = 2;
@@ -58,10 +58,12 @@ pub unsafe fn initialize(disk: PFDO_EXTENSION) {
 
 /// Every change to the links of the partition list goes through here; who only reads them has either this
 /// lock or the layout lock.
-pub unsafe fn with_list<R>(disk: PFDO_EXTENSION, body: impl FnOnce() -> R) -> R {
-    with_token::<AtMostDispatch, _>(|mut run| {
-        run.with_spin_lock((&raw mut (*state(disk)).lock).cast(), body)
-    })
+pub unsafe fn with_list<R>(
+    run: &mut RunToken<'_, AtMostDispatch>,
+    disk: PFDO_EXTENSION,
+    body: impl FnOnce() -> R,
+) -> R {
+    run.with_spin_lock((&raw mut (*state(disk)).lock).cast(), body)
 }
 
 unsafe fn flags<'a>(device: PDEVICE_OBJECT) -> &'a AtomicU32 {
@@ -102,8 +104,8 @@ unsafe fn hand_on_soon(disk: PFDO_EXTENSION) {
 /// The disk driver asks for the partitions to be read again, as it does once it has noticed another medium. If one
 /// of its own commands found out, no request has come back to tell. A file system answers much from what it
 /// remembers, the volume's name for one, and would go on with the old medium until it next reads or writes.
-pub unsafe fn medium_noticed(disk: PFDO_EXTENSION) {
-    with_list(disk, || {
+pub unsafe fn medium_noticed(run: &mut RunToken<'_, AtMostDispatch>, disk: PFDO_EXTENSION) {
+    with_list(run, disk, || {
         if flags((*disk).LowerDevice).load(Ordering::SeqCst) & DO_VERIFY_VOLUME != 0 {
             hand_on_soon(disk);
         }
@@ -112,13 +114,14 @@ pub unsafe fn medium_noticed(disk: PFDO_EXTENSION) {
 
 /// A request for a partition is about to go to the disk. Err: with this status it doesn't.
 pub unsafe fn enter(
+    run: &mut RunToken<'_, AtMostDispatch>,
     disk: PFDO_EXTENSION,
     partition: PPARTITION_EXTENSION,
     irp: PIRP,
 ) -> Result<(), NTSTATUS> {
     let verifying = (*IoGetCurrentIrpStackLocation(irp)).Flags & SL_OVERRIDE_VERIFY_VOLUME != 0;
     let device = (*partition).DeviceObject;
-    let result = with_list(disk, || {
+    let result = with_list(run, disk, || {
         if (*partition).Attached == 0 {
             // The table of the medium that's in the drive now doesn't have it.
             return Err(STATUS_DEVICE_DOES_NOT_EXIST);
@@ -138,9 +141,9 @@ pub unsafe fn enter(
 }
 
 /// The disk driver has returned from the request that `enter` let through.
-pub unsafe fn leave(disk: PFDO_EXTENSION) {
+pub unsafe fn leave(run: &mut RunToken<'_, AtMostDispatch>, disk: PFDO_EXTENSION) {
     let device = (*disk).DeviceObject;
-    with_list(disk, || {
+    with_list(run, disk, || {
         let state = state(disk);
         (*state).passing -= 1;
         if (*state).passing == 0 && (*state).pending {
@@ -192,7 +195,9 @@ pub unsafe extern "system" fn disk_done(
 ) -> NTSTATUS {
     let disk = context as PFDO_EXTENSION;
     if (*irp).IoStatus.__bindgen_anon_1.Status == STATUS_VERIFY_REQUIRED {
-        with_list(disk, || hand_on_soon(disk));
+        with_token::<AtMostDispatch, _>(|mut run| {
+            with_list(&mut run, disk, || hand_on_soon(disk))
+        });
     }
     propagate_pending(irp);
     STATUS_SUCCESS

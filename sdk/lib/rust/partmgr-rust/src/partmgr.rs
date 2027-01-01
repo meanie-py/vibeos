@@ -7,6 +7,7 @@
 #[allow(unused_imports)] use ntkrnl_sys::ke::KeGetCurrentIrql; // FORCEINLINE on amd64/arm64
 
 use ntkrnl_sys::globals::*;
+use ntkrnl_sys::token::{with_token, AtMostDispatch, RunToken};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::driver_ddk::*;
@@ -332,6 +333,16 @@ pub unsafe extern "C" fn PartMgrUpdatePartitionDevices(
     FdoExtension: PFDO_EXTENSION,
     NewLayout: PDRIVE_LAYOUT_INFORMATION_EX,
 ) {
+    with_token::<AtMostDispatch, _>(|mut run| {
+        update_partition_devices(&mut run, FdoExtension, NewLayout)
+    })
+}
+
+unsafe fn update_partition_devices(
+    run: &mut RunToken<'_, AtMostDispatch>,
+    FdoExtension: PFDO_EXTENSION,
+    NewLayout: PDRIVE_LAYOUT_INFORMATION_EX,
+) {
     let mut totalPartitions: u32 = 0;
 
     // Clear partition numbers
@@ -395,7 +406,7 @@ pub unsafe extern "C" fn PartMgrUpdatePartitionDevices(
             curEntry = (*curEntry).Next;
         } else {
             // Remove device from list
-            crate::verify::with_list(FdoExtension, || {
+            crate::verify::with_list(run, FdoExtension, || {
                 (*prevEntry).Next = (*curEntry).Next;
                 (*partExt).Attached = 0;
             });
@@ -480,7 +491,7 @@ pub unsafe extern "C" fn PartMgrUpdatePartitionDevices(
         } else {
             prevEntry
         };
-        crate::verify::with_list(FdoExtension, || {
+        crate::verify::with_list(run, FdoExtension, || {
             (*partExt).ListEntry.Next = (*before).Next;
             (*before).Next = &raw mut (*partExt).ListEntry;
             (*partExt).Attached = 1;
@@ -1034,7 +1045,9 @@ pub unsafe extern "C" fn FdoIoctlDiskUpdateProperties(
         }
     }
     // Not in the C.
-    crate::verify::medium_noticed(FdoExtension);
+    with_token::<AtMostDispatch, _>(|mut run| {
+        crate::verify::medium_noticed(&mut run, FdoExtension)
+    });
     PartMgrAcquireLayoutLock(FdoExtension);
     (*FdoExtension).LayoutValid = 0u8;
     PartMgrReleaseLayoutLock(FdoExtension);
@@ -1409,11 +1422,13 @@ pub unsafe extern "C" fn FdoHandleSurpriseRemoval(
         }
     }
 
-    let mut curEntry: PSINGLE_LIST_ENTRY = crate::verify::with_list(FdoExtension, || {
-        core::ptr::replace(
-            &raw mut (*FdoExtension).PartitionList.Next,
-            core::ptr::null_mut(),
-        )
+    let mut curEntry: PSINGLE_LIST_ENTRY = with_token::<AtMostDispatch, _>(|mut run| {
+        crate::verify::with_list(&mut run, FdoExtension, || {
+            core::ptr::replace(
+                &raw mut (*FdoExtension).PartitionList.Next,
+                core::ptr::null_mut(),
+            )
+        })
     })
     .cast();
     while !curEntry.is_null() {
@@ -1664,20 +1679,22 @@ pub unsafe extern "system" fn PartMgrReadWrite(
             (*ioStack).Parameters.Read.ByteOffset.QuadPart =
                 ((*ioStack).Parameters.Read.ByteOffset.QuadPart).wrapping_add(((*partExt).StartingOffset) as i64);
             let disk = (*(*partExt).LowerDevice).DeviceExtension as PFDO_EXTENSION;
-            if let Err(status) = crate::verify::enter(disk, partExt, Irp) {
-                (*Irp).IoStatus.Information = 0;
-                (*Irp).IoStatus.__bindgen_anon_1.Status = status;
-                IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);
-                return status;
-            }
-            let status = crate::verify::send(
-                (*partExt).LowerDevice,
-                Irp,
-                crate::verify::partition_done,
-                DeviceObject as PVOID,
-            );
-            crate::verify::leave(disk);
-            return status;
+            return with_token::<AtMostDispatch, _>(|mut run| {
+                if let Err(status) = crate::verify::enter(&mut run, disk, partExt, Irp) {
+                    (*Irp).IoStatus.Information = 0;
+                    (*Irp).IoStatus.__bindgen_anon_1.Status = status;
+                    IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);
+                    return status;
+                }
+                let status = crate::verify::send(
+                    (*partExt).LowerDevice,
+                    Irp,
+                    crate::verify::partition_done,
+                    DeviceObject as PVOID,
+                );
+                crate::verify::leave(&mut run, disk);
+                status
+            });
         }
     }
     crate::verify::send(
