@@ -389,6 +389,19 @@ pub unsafe fn RecycleBin5Enum_Release_body(this: *mut RecycleBin5Enum) -> ULONG 
     refCount
 }
 
+/// Whether record `i` leads to the file of a record before it, or has no name. Older bins have such
+/// records: a file that couldn't be moved in left its record behind, under a number given out before.
+unsafe fn names_an_older_file(records: *const DELETED_FILE_RECORD, i: usize) -> bool {
+    let record = records.add(i);
+    let extension = |r: *const DELETED_FILE_RECORD| PathFindExtensionW(core::ptr::addr_of!((*r).FileNameW).cast::<u16>());
+    let same = |r: *const DELETED_FILE_RECORD| {
+        (*r).dwRecordUniqueId == (*record).dwRecordUniqueId
+            && (*r).dwDriveNumber == (*record).dwDriveNumber
+            && lstrcmpiW(extension(r), extension(record)) == 0
+    };
+    core::ptr::addr_of!((*record).FileNameW).cast::<u16>().read_unaligned() == 0 || (0..i).any(|j| same(records.add(j)))
+}
+
 pub unsafe fn RecycleBin5Enum_Next_body(this: *mut RecycleBin5Enum, celt: DWORD, rgelt: *mut *mut IRecycleBinFile, pceltFetched: *mut DWORD) -> HRESULT {
     if rgelt.is_null() {
         return E_POINTER;
@@ -420,12 +433,16 @@ pub unsafe fn RecycleBin5Enum_Next_body(this: *mut RecycleBin5Enum, celt: DWORD,
         // `rgelt.add(fetched)`. The previous `&mut *(*rgelt).add(...)` instead dereferenced
         // rgelt FIRST (reading whatever garbage pointer was at slot 0) and then walked off of
         // THAT as if it were itself an array -- a real bug, not just a type mismatch.
-        let hr = RecycleBin5File_Constructor_body(
+        let hr = if names_an_older_file((pInfo_ptr.add(1) as *const DELETED_FILE_RECORD), iEntry as usize) {
+            E_FAIL
+        } else {
+            RecycleBin5File_Constructor_body(
             (*this).m_recycleBin,
             (*this).m_pszPrefix,
             pDeletedFile,
             rgelt.add(fetched as usize),
-        );
+            )
+        };
         if hr >= 0 {
             fetched += 1;
         }

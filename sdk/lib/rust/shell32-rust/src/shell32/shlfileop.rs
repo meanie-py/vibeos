@@ -37,6 +37,9 @@ pub struct FILE_OPERATION {
     /// The first item left alone because it could not be done safely: a path that doesn't fit, a
     /// link that can't be moved. Ends the operation with this error.
     pub dwRefused: u32,
+    /// Why the first file inside a folder wasn't copied or moved. The others still are, but the
+    /// caller must hear of it: after a "move" that says 0, some delete the source.
+    pub dwFailed: u32,
 }
 
 /// `dir\name` in `out`. False with ERROR_FILENAME_EXCED_RANGE if that doesn't fit, or if `dir` is
@@ -83,6 +86,23 @@ unsafe fn is_folder_link(path: PCWSTR) -> bool {
     const NAME_SURROGATE: u32 = 0x2000_0000;
     wfd.dwReserved0 & NAME_SURROGATE != 0
 }
+/// Notes a failed item; the operation goes on with the next.
+unsafe fn failed(op: *mut FILE_OPERATION, error: u32) {
+    if (*op).dwFailed == 0 {
+        (*op).dwFailed = error;
+    }
+}
+
+/// Makes the folder. If it isn't there afterwards, notes why.
+unsafe fn make_folder(op: *mut FILE_OPERATION, path: PCWSTR) -> bool {
+    let error = SHNotifyCreateDirectoryW(path, core::ptr::null_mut());
+    let there = error == 0 || PathIsDirectoryW(path) != 0;
+    if !there {
+        failed(op, error);
+    }
+    there
+}
+
 unsafe fn refuse(op: *mut FILE_OPERATION, error: u32) {
     if (*op).dwRefused == 0 {
         (*op).dwRefused = error;
@@ -1122,6 +1142,7 @@ unsafe extern "C" fn SHNotifyMoveFileW(op: *mut FILE_OPERATION, src: PCWSTR, des
         }
         return (ERROR_SUCCESS) as u32;
     }
+    failed(op, last_error);
     CheckForError(op, last_error, src)
 }
 unsafe extern "C" fn SHIsCdRom(path: PCWSTR) -> i32 {
@@ -1173,6 +1194,7 @@ unsafe extern "C" fn SHNotifyCopyFileW(op: *mut FILE_OPERATION, src: PCWSTR, des
         SHChangeNotify((SHCNE_CREATE) as i32, SHCNF_PATHW, (dest).cast(), core::ptr::null_mut());
         return (ERROR_SUCCESS) as u32;
     }
+    failed(op, error);
     return CheckForError(op, error, src);
 }
 
@@ -1756,7 +1778,9 @@ unsafe extern "C" fn copy_dir_to_dir(op: *mut FILE_OPERATION, feFrom: *const FIL
         szTo[len + 1 as usize] = 0u16;
     }
 
-    SHNotifyCreateDirectoryW(szTo.as_ptr(), core::ptr::null_mut());
+    if !make_folder(op, szTo.as_ptr()) {
+        return;
+    }
 
     {
         let len = lstrlenW(szFrom.as_ptr()) as usize;
@@ -1782,6 +1806,7 @@ unsafe extern "C" fn copy_file_to_file(op: *mut FILE_OPERATION, szFrom: PCWSTR, 
             }
         } else if ((*(*op).req).fFlags & (FOF_NOCONFIRMATION) as u16) == 0 {
             if SHELL_ConfirmDialogW((*op).hWndOwner, (ASK_OVERWRITE_FILE) as i32, PathFindFileNameW(szTo), op) == 0 {
+                (*(*op).req).fAnyOperationsAborted = TRUE;
                 return FALSE;
             }
         }
@@ -1790,7 +1815,7 @@ unsafe extern "C" fn copy_file_to_file(op: *mut FILE_OPERATION, szFrom: PCWSTR, 
 }
 unsafe extern "C" fn copy_to_dir(op: *mut FILE_OPERATION, feFrom: *const FILE_ENTRY, feTo: *const FILE_ENTRY) {
     if PathFileExistsW((*feTo).szFullPath) == 0 {
-        SHNotifyCreateDirectoryW((*feTo).szFullPath, core::ptr::null_mut());
+        make_folder(op, (*feTo).szFullPath);
     }
 
     if IsAttribFile!((*feFrom).attributes) {
@@ -2056,6 +2081,7 @@ unsafe extern "C" fn delete_files(op: *mut FILE_OPERATION, flFrom: *const FILE_L
                 continue;
             }
 
+            let error = GetLastError();
             let bDelete;
             if ((*(*op).req).fFlags & (FOF_NOCONFIRMATION) as u16) == 0
                 || ((*(*op).req).fFlags & (FOF_WANTNUKEWARNING) as u16) != 0
@@ -2066,6 +2092,10 @@ unsafe extern "C" fn delete_files(op: *mut FILE_OPERATION, flFrom: *const FILE_L
                     (*file_entry).szFullPath,
                     core::ptr::null_mut(),
                 );
+            } else if error == ERROR_SHARING_VIOLATION {
+                // The bin or the file is busy. Nobody is asked here, so nothing is lost for good.
+                (*(*op).req).fAnyOperationsAborted = TRUE;
+                return error as i32;
             } else {
                 bDelete = TRUE;
             }
@@ -2130,7 +2160,10 @@ unsafe extern "C" fn move_dir_to_dir(op: *mut FILE_OPERATION, feFrom: *const FIL
         return;
     }
 
-    SHNotifyCreateDirectoryW(szDestPath as *mut u16, core::ptr::null_mut());
+    if !make_folder(op, szDestPath) {
+        FileOpCallback(op, FOCE_POSTMOVEITEM, (*feFrom).szFullPath, szDestPath, attrib, E_FAIL);
+        return;
+    }
 
     *szFrom.as_mut_ptr().add(lstrlenW(szFrom.as_ptr()) as usize + 1 as usize) = 0;
 
@@ -2167,6 +2200,7 @@ unsafe extern "C" fn move_file_to_file(op: *mut FILE_OPERATION, szFrom: PCWSTR, 
             }
         } else if (*(*op).req).fFlags & (FOF_NOCONFIRMATION) as u16 == 0 {
             if SHELL_ConfirmDialogW((*op).hWndOwner, (ASK_OVERWRITE_FILE) as i32, PathFindFileNameW(szTo), op) == 0 {
+                (*(*op).req).fAnyOperationsAborted = TRUE;
                 return FALSE;
             }
         }
@@ -2180,7 +2214,7 @@ unsafe extern "C" fn move_to_dir(op: *mut FILE_OPERATION, feFrom: *const FILE_EN
     }
 
     if PathFileExistsW((*feTo).szFullPath) == 0 {
-        SHNotifyCreateDirectoryW((*feTo).szFullPath, core::ptr::null_mut());
+        make_folder(op, (*feTo).szFullPath);
     }
 
     let mut szDestPath = [0u16; MAX_PATH as usize + 1];
@@ -2229,9 +2263,9 @@ unsafe extern "C" fn move_files(
         return ERROR_CANCELLED;
     }
 
-    if PathFileExistsW((*(*flTo).feFiles.offset(0 as isize)).szDirectory)
-        == 0
-    {
+    // Restoring from the bin brings a missing folder back, as on Windows.
+    create_dest_dirs((*(*flTo).feFiles).szDirectory);
+    if PathFileExistsW((*(*flTo).feFiles).szDirectory) == 0 {
         return ERROR_CANCELLED;
     }
 
@@ -2253,6 +2287,7 @@ unsafe extern "C" fn move_files(
                 break;
             }
             fileDest = (*flTo).feFiles.offset(i as isize);
+            create_dest_dirs((*fileDest).szDirectory);
             if mismatched != 0 && (*fileDest).bExists == 0 {
                 create_dest_dirs((*(*flTo).feFiles.offset(i as isize)).szFullPath);
                 (*fileDest).bExists = TRUE;
@@ -2581,6 +2616,10 @@ pub unsafe extern "C" fn SHELL32_FileOperation(
         SHUpdateRecycleBinIcon();
     }
 
+    if ret == 0 && op.dwFailed != 0 {
+        ret = op.dwFailed as i32;
+        (*lpFileOp).fAnyOperationsAborted = TRUE;
+    }
     if ret == (ERROR_CANCELLED) as i32 {
         (*lpFileOp).fAnyOperationsAborted = TRUE;
     }

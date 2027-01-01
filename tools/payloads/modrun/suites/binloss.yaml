@@ -1,0 +1,13 @@
+# What goes into the Recycle Bin comes out again: a full disk, a busy file, record files with gaps,
+# four programs at once, a folder that is gone. Nothing may be lost. No oracle: the C loses files.
+# The guest's FAT disk can't hold a file over 4 GB; on Windows 11 the same program tries one, with
+# our shell32 as its argument (`vibeos-cli winref run`).
+module: binloss
+variants:
+  rust: '%SystemRoot%\bin\modrun\binloss.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/binloss-{arch}.exe', dest: bin/modrun/binloss.exe}
+cases:
+  - id: all
+    expect: ['probe done']
+    timeout: 600
