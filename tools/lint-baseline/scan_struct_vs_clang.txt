@@ -87,14 +87,6 @@ sdk/lib/rust/ntoskrnl-rust/src/ke/clock.rs:54: struct-vs-clang ntoskrnl-rust KTI
 sdk/lib/rust/ntoskrnl-vista-rust/src: struct-vs-clang ntoskrnl-vista-rust: not checked: C twin drivers/storage/class/classpnp/autorun.c cannot be probed
 sdk/lib/rust/ntoskrnl-vista-rust/src: struct-vs-clang ntoskrnl-vista-rust: not checked: C twin drivers/storage/class/classpnp/class.c cannot be probed
 sdk/lib/rust/opengl32-rust/src: struct-vs-clang opengl32-rust: not checked: C twin dll/opengl/opengl32/swimpl.c cannot be probed
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_generic.rs:13: struct-vs-clang recyclebin-rust RecycleBinGeneric: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_generic_enumerator.rs:13: struct-vs-clang recyclebin-rust RecycleBinGenericEnum: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs:17: struct-vs-clang recyclebin-rust IRecycleBin5: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs:22: struct-vs-clang recyclebin-rust CStringW: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs:25: struct-vs-clang recyclebin-rust CZZWStr: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs:30: struct-vs-clang recyclebin-rust RecycleBin5: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5_enumerator.rs:14: struct-vs-clang recyclebin-rust RecycleBin5File: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5_enumerator.rs:23: struct-vs-clang recyclebin-rust RecycleBin5Enum: not checked: its Rust did not compile in the probe
 sdk/lib/rust/rtl-heappage/src/heappage.rs:137: struct-vs-clang rtl-heappage _DPH_BLOCK_INFORMATION: not checked: its Rust did not compile in the probe
 sdk/lib/rust/rtl-heappage/src/heappage.rs:156: struct-vs-clang rtl-heappage _DPH_HEAP_BLOCK: not checked: its Rust did not compile in the probe
 sdk/lib/rust/rtl-heappage/src/heappage.rs:180: struct-vs-clang rtl-heappage _DPH_HEAP_ROOT: not checked: its Rust did not compile in the probe

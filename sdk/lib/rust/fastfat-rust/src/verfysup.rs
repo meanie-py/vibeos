@@ -167,6 +167,117 @@ pub unsafe extern "system" fn FatMatchFileSize(
 // NOTE: FatMarkFcbCondition is defined in full below (authoritative re-stitched body);
 // its forward extern decl was removed to avoid E0428 redefinition.
 
+/// Whether a folder's entry has the name and the first cluster of `Fcb`.
+unsafe fn is_entry_of(IrpContext: *mut IRP_CONTEXT, Dirent: *mut DIRENT, Fcb: *mut FCB) -> bool {
+    let mut Buffer = [0i8; 16];
+    let mut Name = OEM_STRING {
+        Length: 0,
+        MaximumLength: 16,
+        Buffer: Buffer.as_mut_ptr(),
+    };
+    Fat8dot3ToString(IrpContext, Dirent, 0, &mut Name);
+
+    // FAT32 splits the number of the cluster.
+    let mut FirstClusterOfFile = (*Dirent).FirstClusterOfFile as u32;
+    if FatIsFat32((*Fcb).Vcb) != 0 {
+        FirstClusterOfFile +=
+            (*(*Dirent).__bindgen_anon_1.FirstClusterOfFileHi.as_ref() as u32) << 16;
+    }
+    FirstClusterOfFile == (*Fcb).FirstClusterOfFile
+        && RtlEqualString(
+            &Name as *const OEM_STRING as *const ntkrnl_sys::ddk::STRING,
+            (*Fcb).ShortName.Name.Oem.as_ref() as *const OEM_STRING
+                as *const ntkrnl_sys::ddk::STRING,
+            1,
+        ) != 0
+}
+
+/// For a verify that has found the same volume, before the files are flushed and looked at again
+/// (FatDetermineAndMarkFcbCondition): gives the entries of files that are being extended their present size. Such a
+/// file gets its size in the folder only when it's closed, so it would be refused from then on, and what was written
+/// to it lost.
+///
+/// The medium may have been changed elsewhere in the meantime, and then it is right and not we. So the FAT and the
+/// folders are flushed and dropped from the cache first, and a size is only written for a file that is open for
+/// writing and whose entry on the medium still has the size that we know. What was waiting here to be written to
+/// the FAT or a folder still goes over what another computer wrote to the same place, as in the C.
+/// Not in the C. With the volume held exclusively, and all files marked as FcbNeedsToBeVerified.
+pub unsafe fn record_file_sizes(IrpContext: *mut IRP_CONTEXT, Vcb: *mut VCB) {
+    const FAT_NTC_FCB: u16 = 0x0502;
+    const FLUSH: u32 = 1;
+    let root = (*Vcb).RootDcb;
+
+    // Without these clusters the files' data couldn't be written: they stay in the cache for the caller's next try.
+    if FlagOn((*Vcb).VcbState, VCB_STATE_FLAG_WRITE_PROTECTED) != 0
+        || crate::flush::FatFlushFat(IrpContext.cast(), Vcb) < 0
+    {
+        return;
+    }
+    let purge = |section| {
+        let gone = crate::externs::CcPurgeCacheSection(section, core::ptr::null_mut(), 0, 0) != 0;
+        if !gone {
+            crate::externs::DbgPrint(c"[FASTFAT] verify: still in the cache, no file sizes recorded\n".as_ptr());
+        }
+        gone
+    };
+    if !purge(&raw mut (*Vcb).SectionObjectPointers) {
+        return;
+    }
+    // As in FatPurgeReferencedFileObjects: a folder may go away with its last reference.
+    crate::close::FatFspClose(Vcb);
+    let mut Fcb = root;
+    while !Fcb.is_null() {
+        let next = FatGetNextFcbTopDown(IrpContext, Fcb, root);
+        if NodeType!((Fcb).cast()) != FAT_NTC_FCB {
+            crate::filobsup::FatForceCacheMiss(IrpContext, Fcb, FLUSH as _);
+        }
+        Fcb = next;
+    }
+
+    Fcb = root;
+    while !Fcb.is_null() {
+        let next = FatGetNextFcbTopDown(IrpContext, Fcb, root);
+        if NodeType!((Fcb).cast()) != FAT_NTC_FCB {
+            // Comes before the folder's files. FatForceCacheMiss doesn't say whether the folder has left the cache,
+            // and an entry from there would only be compared with itself.
+            if !purge(&raw mut (*(*Fcb).NonPaged).SectionObjectPointers) {
+                return;
+            }
+        } else if (*Fcb).ShareAccess.Writers != 0
+            && (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart != (*Fcb).EntrySize
+        {
+            // A file whose entry can't be read is left to the look afterwards.
+            let read = crate::seh::fat_try_except(core::ptr::addr_of!(IrpContext), || {
+                let mut Dirent: *mut DIRENT = core::ptr::null_mut();
+                let mut DirentBcb: *mut BCB = core::ptr::null_mut();
+                FatGetDirentFromFcbOrDcb(IrpContext, Fcb, 1, &mut Dirent, &mut DirentBcb);
+                if DirentBcb.is_null() || Dirent.is_null() {
+                    return;
+                }
+                let bcb = core::ptr::addr_of_mut!(DirentBcb);
+                crate::seh::try_finally(
+                    &mut (),
+                    |_| {
+                        if (*Dirent).FileSize == (*Fcb).EntrySize
+                            && is_entry_of(IrpContext, Dirent, Fcb)
+                        {
+                            (*Dirent).FileSize = (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart;
+                            (*Fcb).EntrySize = (*Dirent).FileSize;
+                            // Not reversible: the repinned page couldn't be purged.
+                            crate::cachesup::FatSetDirtyBcb(IrpContext, (*bcb).cast(), Vcb, 0);
+                        }
+                    },
+                    |_, _| FatUnpinBcb(IrpContext, bcb as *mut *mut core::ffi::c_void),
+                );
+            });
+            if read.is_err() {
+                crate::seh::FatResetExceptionState(IrpContext);
+            }
+        }
+        Fcb = next;
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn FatDetermineAndMarkFcbCondition(
     IrpContext: *mut IRP_CONTEXT,
@@ -174,12 +285,6 @@ pub unsafe extern "system" fn FatDetermineAndMarkFcbCondition(
 ) {
     let mut Dirent: *mut DIRENT = core::ptr::null_mut();
     let mut DirentBcb: *mut BCB = core::ptr::null_mut();
-    let mut Name: OEM_STRING = OEM_STRING {
-        Length: 0,
-        MaximumLength: 0,
-        Buffer: core::ptr::null_mut(),
-    };
-    let mut Buffer: [i8; 16] = [0i8; 16];
     // PAGED_CODE(); (comment)
 
     //
@@ -223,32 +328,8 @@ pub unsafe extern "system" fn FatDetermineAndMarkFcbCondition(
     // _SEH2_TRY / _SEH2_FINALLY
     let p_dirent_bcb = core::ptr::addr_of_mut!(DirentBcb);
     crate::seh::try_finally(&mut (), |_| {
-        Name.MaximumLength = 16;
-        Name.Buffer = Buffer.as_mut_ptr();
-
-        Fat8dot3ToString(
-            IrpContext,
-            Dirent,
-            (0u8) as _, /* FALSE */
-            &mut Name,
-        );
-
-        //
-        //  We need to calculate the first cluster 'cause FAT32 splits
-        //  this field across the dirent.
-        //
-        let mut FirstClusterOfFile: u32 = ((*Dirent).FirstClusterOfFile) as u32;
-        if FatIsFat32((*Fcb).Vcb) != 0 {
-            FirstClusterOfFile += (*(*Dirent).__bindgen_anon_1.FirstClusterOfFileHi.as_ref() as u32) << 16;
-        }
-
-        if RtlEqualString(
-            &Name as *const OEM_STRING as *const ntkrnl_sys::ddk::STRING,
-            (*Fcb).ShortName.Name.Oem.as_ref() as *const OEM_STRING as *const ntkrnl_sys::ddk::STRING,
-            1u8, /* TRUE */
-        ) == 0
+        if !is_entry_of(IrpContext, Dirent, Fcb)
             || FatMatchFileSize(IrpContext, Dirent, Fcb) == 0
-            || FirstClusterOfFile != (*Fcb).FirstClusterOfFile
             || (*Dirent).Attributes != (*Fcb).DirentFatFlags
         {
             FatMarkFcbCondition(IrpContext, Fcb, FcbBad as i32, 0/*FALSE*/);
@@ -256,6 +337,7 @@ pub unsafe extern "system" fn FatDetermineAndMarkFcbCondition(
             //
             //  We passed.  Get the Fcb ready to use again.
             //
+            (*Fcb).EntrySize = (*Dirent).FileSize;
             FatMarkFcbCondition(IrpContext, Fcb, FcbGood as i32, 0/*FALSE*/);
         }
     }, |_, _| {
@@ -1256,6 +1338,11 @@ pub unsafe extern "system" fn FatMarkVolume(
 
             let stack_loc = IoGetNextIrpStackLocation(*p_irp);
             *core::ptr::addr_of_mut!((*stack_loc).Flags) |= SL_WRITE_THROUGH;
+            // Like the other requests of a verify (deviosup.rs). Not in the C, where the mark doesn't arrive then.
+            const SL_OVERRIDE_VERIFY_VOLUME: u8 = 0x02;
+            if (*Vcb).VerifyThread == KeGetCurrentThread().cast() {
+                *core::ptr::addr_of_mut!((*stack_loc).Flags) |= SL_OVERRIDE_VERIFY_VOLUME;
+            }
 
             IoSetCompletionRoutine(
                 *p_irp,

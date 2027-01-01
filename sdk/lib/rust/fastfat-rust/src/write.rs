@@ -512,6 +512,15 @@ pub unsafe extern "system" fn FatCommonWrite(
 
         DebugTrace!(0, Dbg, b"Type of write is Virtual Volume File\n\0".as_ptr() as *const i8, 0);
 
+        // Another volume has been found in this one's place, so this FAT isn't on the medium any more. Writes
+        // to files are refused in FatVerifyFcb; the C has no check here.
+        if (*Vcb).VcbCondition == crate::types::_VCB_CONDITION_VcbNotMounted {
+            const STATUS_FILE_INVALID: NTSTATUS = 0xC000_0098_u32 as NTSTATUS;
+            (*Irp).IoStatus.Information = 0;
+            FatCompleteRequest(IrpContext, Irp, STATUS_FILE_INVALID);
+            return STATUS_FILE_INVALID;
+        }
+
         if Wait == 0 {
             DebugTrace!(0, Dbg, b"Passing request to Fsp\n\0".as_ptr() as *const i8, 0);
             Status = FatFsdPostRequest(IrpContext, Irp);
@@ -549,6 +558,18 @@ pub unsafe extern "system" fn FatCommonWrite(
         }
         StartingDirtyVbo = (*p_under_way).start;
         WriteLength = (*p_under_way).length;
+
+        // Again: a verify that finds another volume doesn't wait for a write that hadn't begun.
+        if (*Vcb).VcbCondition == crate::types::_VCB_CONDITION_VcbNotMounted {
+            const STATUS_FILE_INVALID: NTSTATUS = 0xC000_0098_u32 as NTSTATUS;
+            crate::fat_writes::finish(p_under_way, STATUS_FILE_INVALID);
+            if IoRuns != StackIoRuns.as_mut_ptr() {
+                ExFreePool(IoRuns as *mut c_void);
+            }
+            (*Irp).IoStatus.Information = 0;
+            FatCompleteRequest(IrpContext, Irp, STATUS_FILE_INVALID);
+            return STATUS_FILE_INVALID;
+        }
 
         RaiseIosb.__bindgen_anon_1.Status = STATUS_SUCCESS;
         RaiseIosb.Information = ByteCount as _;

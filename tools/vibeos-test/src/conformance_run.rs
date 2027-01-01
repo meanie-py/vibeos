@@ -692,6 +692,10 @@ fn once(
     } else if done.is_null() {
         broken.push("SWEEP DID NOT FINISH".to_owned());
     }
+    let refused = crate::smoke_checks::tripwire_check(&serial, root);
+    if let Some(why) = refused["detail"].as_str() {
+        broken.push(why.to_owned());
+    }
     if !faults.is_empty() {
         broken.push(format!("SYSTEM PROCESS CRASHED: {}", faults.join(", ")));
     }
@@ -1522,6 +1526,10 @@ mod controller_fixture_tests {
             (hung, "PROBE_HUNG"),
             (format!("{amd64}{good}"), "SYSTEM PROCESS CRASHED: services.exe code=0xc0000005"),
             (format!("{i386}{good}"), "SYSTEM PROCESS CRASHED: lsass.exe code=0xc0000005"),
+            (
+                format!("[TRIPWIRE] ERROR: unknown tripwire token 'NETSTACK=NDIS' (ignored)\n{good}"),
+                "refused the tripwire: unknown tripwire token 'NETSTACK=NDIS'",
+            ),
             ("guest progress\n".to_owned(), "SWEEP DID NOT FINISH"),
         ] {
             for floor in [None, Some("A OK pass=10 fail=0 skip=0\n")] {

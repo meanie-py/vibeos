@@ -1,4 +1,5 @@
-//! Compare in-body Rust architecture cfgs with the partitions drawn by the C twin.
+//! Compare in-body Rust architecture cfgs with the partitions drawn by the C twin, and the other
+//! way round (`cfg_vs_c_lost`).
 use crate::{twins, Corpus, Rule, SourceSet};
 use regex::Regex;
 use std::{
@@ -17,9 +18,11 @@ const U: &[&str] = &[
     "aarch64/mp",
 ];
 const ARCHES: &[&str] = &["x86", "x86_64", "aarch64"];
-const INPUTS: &[SourceSet] =
-    &[SourceSet::tree("cfg-vs-c-rust", &["sdk/lib/rust"], &["rs"], &["Cargo.toml"]).with_inputs()];
-const NOLINT: &str = "nolint: cfg-vs-c";
+const INPUTS: &[SourceSet] = &[
+    SourceSet::tree("cfg-vs-c-rust", &["sdk/lib/rust"], &["rs"], &["Cargo.toml"]).with_inputs(),
+    SourceSet::tracked("cfg-vs-c-c", &["c", "cpp", "h"], &[]),
+];
+pub(super) const NOLINT: &str = "nolint: cfg-vs-c";
 static C_SMP: LazyLock<Regex> =
     LazyLock::new(|| crate::regexes::cached(r"\bCONFIG_SMP\b").unwrap());
 static C_ARM64: LazyLock<Regex> = LazyLock::new(|| {
@@ -73,7 +76,7 @@ fn canonical(values: Vec<String>) -> Vec<String> {
         .map(|x| (*x).to_owned())
         .collect()
 }
-fn lift(arches: &[&str]) -> Vec<String> {
+pub(super) fn lift(arches: &[&str]) -> Vec<String> {
     canonical(
         arches
             .iter()
@@ -112,7 +115,7 @@ fn union(a: &[String], b: &[String]) -> Vec<String> {
 fn intersect(a: &[String], b: &[String]) -> Vec<String> {
     canonical(a.iter().filter(|x| b.contains(x)).cloned().collect())
 }
-fn rust_set(pred: &str) -> Option<Vec<String>> {
+pub(super) fn rust_set(pred: &str) -> Option<Vec<String>> {
     let p = pred.trim();
     if let Some(m) = RUST_ARCH_PRED.captures(p) {
         return RS_ARCH.iter().find(|x| x.0 == &m[1]).map(|x| lift(x.1));
@@ -172,7 +175,7 @@ fn c_arch(name: &str) -> Option<Vec<String>> {
     };
     Some(x)
 }
-fn c_set(expr: &str) -> Option<Vec<String>> {
+pub(super) fn c_set(expr: &str) -> Option<Vec<String>> {
     let toks: Vec<String> = C_TOK
         .find_iter(expr.trim())
         .map(|m| m.as_str().trim().into())
@@ -341,7 +344,7 @@ fn splits(s: &[String], parts: &[Vec<String>]) -> Option<Vec<String>> {
         .find(|p| !intersect(p, s).is_empty() && !complement(s, p).is_empty())
         .cloned()
 }
-fn show(points: &[String]) -> Vec<String> {
+pub(super) fn show(points: &[String]) -> Vec<String> {
     ARCHES
         .iter()
         .filter_map(|a| {
@@ -567,6 +570,8 @@ impl Rule for CfgVsC {
         for (f, ln, _) in dead {
             out.push(format!("{}:{ln}: dead-cfg", f.path.display()))
         }
+        let sources: Vec<_> = c.sources("cfg-vs-c-c").collect();
+        out.extend(super::cfg_vs_c_lost::findings(c, &files, &sources));
         out.sort();
         Ok(out)
     }

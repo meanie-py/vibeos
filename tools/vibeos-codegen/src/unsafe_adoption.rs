@@ -46,6 +46,9 @@ fn marker(name: &str, path: &str) -> Option<&'static str> {
         "IoSkipCurrentIrpStackLocation" => "native.skip_stack",
         "UserRefObjectCo" => "native.window",
         "UserLeaveCo" => "native.leave_user",
+        "call_and_probe_callback_reply" => "typed.callback_reply",
+        "array" | "new" if path.contains("ByteLen::") => "typed.byte_len",
+        "try_buffer" => "typed.pool_buffer",
         "adopt" if path.ends_with("PoolBuffer::adopt") => "typed.pool_buffer",
         "adopt" | "acquire"
             if ["HANDLE_REFS", "DRIVER_REFS", "OBJECTS"].iter().any(|v| {
@@ -247,6 +250,25 @@ mod tests {
         assert_eq!(r.counts["native.pool_free"], 1);
         assert_eq!(r.counts["typed.object"], 1);
         assert_eq!(r.counts["typed.guest_args"], 1);
+    }
+
+    #[test]
+    fn track_consumer_calls_once_per_extent_and_reply() {
+        let src = "fn f() {
+            let n = kernel_safety::ByteLen::array::<Point>(count)?.checked_add(header)?;
+            let other = ByteLen::new(width)?.checked_mul(count)?;
+            let buf = pool.try_buffer::<Point>(n)?;
+            call_and_probe_callback_reply(id, p, len, size, |r| r.copy::<4>());
+            Other::array::<Point>(n);
+        }";
+        let mut p = Parser::new();
+        p.set_language(&tree_sitter_rust::LANGUAGE.into()).unwrap();
+        let mut r = Report::default();
+        r.add_source(&mut p, "example.rs", src).unwrap();
+        assert_eq!(r.counts["typed.pool_buffer"], 1);
+        assert_eq!(r.counts["typed.byte_len"], 2);
+        assert_eq!(r.counts["typed.callback_reply"], 1);
+        assert_eq!(r.sites.len(), 4);
     }
 
     #[test]

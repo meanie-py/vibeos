@@ -1,7 +1,7 @@
 //! Kernel callbacks are bound once by the subsystem. The unsafe acquisition
 //! sites establish provenance and execution context. Owners stay on the
 //! current thread. Only a private PoolBox provides mutable access.
-use crate::{UnicodeError, UnicodeParts};
+use crate::{ByteLen, UnicodeError, UnicodeParts};
 use core::{
     ffi::c_void,
     mem,
@@ -131,6 +131,15 @@ impl<T> PoolBuffer<T> {
     pub fn as_ptr(&self) -> *mut T {
         self.base.as_ptr()
     }
+
+    /// Transfer the original base and its single free obligation to a
+    /// native owner that already knows the tag and release routine.
+    #[must_use]
+    pub fn into_raw(self) -> *mut T {
+        let base = self.as_ptr();
+        mem::forget(self);
+        base
+    }
 }
 
 impl<T> Drop for PoolBuffer<T> {
@@ -150,16 +159,21 @@ pub struct PoolBox<T> {
 }
 
 impl TaggedPool {
+    /// Allocate a checked byte extent aligned for T. T gives only the
+    /// alignment, and the returned buffer is still uninitialized.
+    ///
     /// # Safety
     /// For any nonzero request the allocator must return null or fresh,
     /// exclusive storage of at least that many bytes, valid for reads and
     /// writes once initialized. The free callback must accept that exact
     /// base and tag even if the address is insufficiently aligned for T.
-    /// Residency and IRQL must permit every access and the final free.
+    /// Both callbacks must remain available and never unwind. End all
+    /// external access before drop. Residency and IRQL must permit every
+    /// access and the final free.
     #[inline]
-    unsafe fn allocate_for<T>(&self, bytes: usize) -> Option<PoolBuffer<T>> {
-        // Raw byte offsets must fit isize, including on the 32-bit target.
-        if bytes == 0 || bytes > isize::MAX as usize {
+    pub unsafe fn try_buffer<T>(&self, bytes: ByteLen) -> Option<PoolBuffer<T>> {
+        let bytes = bytes.get();
+        if bytes == 0 {
             return None;
         }
         // SAFETY: nonzero request to the caller's matched pool operations.
@@ -189,7 +203,7 @@ impl TaggedPool {
     pub unsafe fn try_boxed<T>(&self, value: T) -> Option<PoolBox<T>> {
         // SAFETY: the caller supplies the matched allocator. Its result is
         // exclusive, correctly sized and checked for null and alignment.
-        let allocation = unsafe { self.allocate_for::<T>(mem::size_of::<T>()) }?;
+        let allocation = unsafe { self.try_buffer::<T>(ByteLen::array::<T>(1)?) }?;
         // SAFETY: first write to fresh storage. No fallible step follows it.
         unsafe { allocation.base.as_ptr().write(value) };
         Some(PoolBox { allocation })
@@ -361,8 +375,10 @@ impl TaggedPool {
         } else {
             // SAFETY: the caller supplies the pool pair. No reference to
             // the source is held across the allocator call.
-            let storage = unsafe { self.allocate_for::<u16>(usize::from(capacity)) }
-                .ok_or(CaptureError::NoMemory)?;
+            let storage = unsafe {
+                self.try_buffer::<u16>(ByteLen::new(capacity.into()).ok_or(CaptureError::NoMemory)?)
+            }
+            .ok_or(CaptureError::NoMemory)?;
             let buffer = storage.base.as_ptr();
             // SAFETY: checked_units guarantees a whole count within capacity.
             // The input is readable and the destination is fresh and aligned.
@@ -524,7 +540,9 @@ impl TaggedPool {
         let (length, capacity, bytes) = name_layout(units)?;
         // SAFETY: bytes includes the terminator. Initialize the entire
         // allocation before lending a slice to any producer.
-        let allocation = unsafe { self.allocate_for::<u16>(bytes) }.ok_or(NameError::NoMemory)?;
+        let allocation =
+            unsafe { self.try_buffer::<u16>(ByteLen::new(bytes).ok_or(NameError::NoMemory)?) }
+                .ok_or(NameError::NoMemory)?;
         let text = unsafe {
             let p = allocation.base.as_ptr();
             p.write_bytes(0, units + 1);
@@ -577,8 +595,8 @@ impl TaggedPool {
         bytes: usize,
         use_buffer: impl FnOnce(*mut T) -> R,
     ) -> Option<R> {
-        // SAFETY: allocate_for checks the alignment and owns failure cleanup.
-        let storage = unsafe { self.allocate_for::<T>(bytes) }?;
+        // SAFETY: try_buffer checks the alignment and owns failure cleanup.
+        let storage = unsafe { self.try_buffer::<T>(ByteLen::new(bytes)?) }?;
         Some(use_buffer(storage.base.as_ptr()))
     }
 }

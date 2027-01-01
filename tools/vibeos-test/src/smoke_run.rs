@@ -803,6 +803,13 @@ fn boot_evidence(c: &mut Context<'_>, results: &[Value]) -> Result<()> {
 /// What `SPECIALPOOL=` covered in the VMs of these boots, payload ones too: the worst of their
 /// `smoke_checks::special_pool_check` results, or null when it wasn't asked for.
 pub fn special_pool_evidence(run_dir: &Path, results: &[Value], env: &Env) -> Result<Value> {
+    worst_stage(run_dir, results, |log| smoke_checks::special_pool_check(log, env))
+}
+/// `smoke_checks::tripwire_check` over the same logs.
+pub fn tripwire_evidence(root: &Path, run_dir: &Path, results: &[Value]) -> Result<Value> {
+    worst_stage(run_dir, results, |log| smoke_checks::tripwire_check(log, root))
+}
+fn worst_stage(run_dir: &Path, results: &[Value], check: impl Fn(&str) -> Value) -> Result<Value> {
     let mut logs: Vec<PathBuf> = results
         .iter()
         .map(|r| text(r, "serial_log"))
@@ -827,12 +834,27 @@ pub fn special_pool_evidence(run_dir: &Path, results: &[Value], env: &Env) -> Re
     };
     let mut worst = Value::Null;
     for path in logs.iter().filter(|p| p.is_file()) {
-        let stage = smoke_checks::special_pool_check(&read_lossy(path)?, env);
+        let stage = check(&read_lossy(path)?);
         if rank(&stage) > rank(&worst) {
             worst = stage
         }
     }
     Ok(worst)
+}
+fn tripwire_stage(c: &mut Context<'_>, root: &Path, results: &[Value]) -> Result<()> {
+    let refused = tripwire_evidence(root, &c.run_dir, results)?;
+    if refused.is_null() {
+        return Ok(());
+    }
+    if c.classification()?.is_empty() {
+        c.class("TRIPWIRE_REFUSED")?
+    }
+    c.stage(
+        "tripwire",
+        "fail",
+        text(&refused, "detail"),
+        refused["salient"].clone(),
+    )
 }
 fn special_pool_stage(c: &mut Context<'_>, results: &[Value]) -> Result<()> {
     let worst = special_pool_evidence(&c.run_dir, results, &c.env)?;
@@ -1472,6 +1494,7 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             )?
         }
     }
+    tripwire_stage(&mut c, root, &results)?;
     special_pool_stage(&mut c, &results)?;
     if actual_total > 1 {
         c.update(json!({"extra":{"flake_rate":format!("{passes}/{actual_total}")}}))?;
