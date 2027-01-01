@@ -336,10 +336,22 @@ def _derived_kernel_entry(repo_root: Path, arch: str, source: Path) -> list[str]
 
 
 #: The user-mode C TU that lends its compiler, target and codegen flags to a synthesized
-#: command for a cargo-linked Win32 module. Its 22 `-D`s are exactly the repo-wide user-mode
-#: defaults on every arch (WINVER, _WIN32_WINNT, _M_*, DBG, __REACTOS__ ...) -- ufat adds
-#: none of its own -- so they are kept, minus any the module's CMakeLists removes.
-_USER_BASE_TU = "dll/win32/ufat/ufat.c"
+#: command for a cargo-linked Win32 module. Its `-D`s are exactly the repo-wide user-mode
+#: defaults on every arch (WINVER, _WIN32_WINNT, _M_*, DBG, __REACTOS__ ...), so they are
+#: kept, minus any the module's CMakeLists removes. It belongs to shcore's C oracle, which
+#: stays C; the last one, ufat.c, was flipped, and every command here silently became None.
+_USER_BASE_TU = "dll/win32/shcore/main.c"
+
+
+def _all_languages(repo_root: Path) -> list[str]:
+    """CMake's I18N_DEFS for the default I18N_LANG, `all`. The top CMakeLists sets it, so a
+    module's own one doesn't say what it is; without it setup's text tables come out empty."""
+    path = repo_root / "sdk" / "cmake" / "localization.cmake"
+    branch = re.search(r'STREQUAL "all"\)(.*?)(?:elseif|else|endif)\(', path.read_text(), re.S)
+    found = re.findall(r"-DLANGUAGE_\w+", branch.group(1)) if branch else []
+    if not found:
+        raise MacroAuthorityError(f"{path}: no LANGUAGE_ defines for `all`")
+    return found
 
 
 def _derived_cargo_user_entry(repo_root: Path, arch: str, source: Path) -> list[str] | None:
@@ -360,6 +372,11 @@ def _derived_cargo_user_entry(repo_root: Path, arch: str, source: Path) -> list[
         return None
     base = _compile_entry(repo_root, arch, repo_root / _USER_BASE_TU)
     if base is None:
+        if not (repo_root / _USER_BASE_TU).is_file():
+            raise MacroAuthorityError(
+                f"{_USER_BASE_TU} is gone, which lends its flags to cargo-linked modules\n"
+                "fix: name another plain user-mode .c in macro_authority._USER_BASE_TU"
+            )
         return None
     from . import profile_derive  # local: profile_derive is heavy and only needed here
 
@@ -398,8 +415,16 @@ def _derived_cargo_user_entry(repo_root: Path, arch: str, source: Path) -> list[
         if arg.endswith(_USER_BASE_TU):
             continue
         kept.append(arg)
-    includes = [f"-I{d}" for d, _kind in derived.env.search]
+    search = [d for d, _kind in derived.env.search]
+    # Only a module that asks for Wine's headers sees them before the SDK's: with wine/winnt.h
+    # first, usetup's NDK headers define the same structure twice.
+    wine = repo_root / "sdk" / "include" / "wine"
+    if "sdk/include/wine" not in cmake.read_text(errors="replace"):
+        search.sort(key=lambda d: Path(d) == wine)
+    includes = [f"-I{d}" for d in search]
     defines = [*derived.module.definitions, *derived.ver_defs]
+    if "${I18N_DEFS}" in cmake.read_text(errors="replace"):
+        defines += _all_languages(repo_root)
     # UNICODE comes from set_module_type(... UNICODE), which a cell no longer has, so the
     # CMake parse above never sees it: 90 UNICODE cells were synthesized ANSI, and their
     # c2rust anchors and macro sets saw TCHAR as char and every generic API as its A form.
@@ -440,6 +465,7 @@ def compile_argv(repo_root: Path, arch: str, source: Path) -> list[str] | None:
         _compile_entry(repo_root, arch, source)
         or _sibling_target_entry(repo_root, arch, source)
         or _derived_kernel_entry(repo_root, arch, source)
+        or _derived_cargo_user_entry(repo_root, arch, source)
     )
 
 

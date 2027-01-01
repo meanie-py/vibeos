@@ -148,8 +148,11 @@ def _disk(work: Path) -> Path:
     return disk
 
 
-def _two_partitions(work: Path) -> Path:
-    """An active NTFS partition, as Windows leaves it, a FAT32 one, each with a file; free space."""
+def _two_partitions(arch: str, work: Path) -> Path:
+    """An active NTFS partition, as Windows leaves it, a FAT32 one, each with a file; free space.
+    With a BIOS no partition is active: the test CD has no "press any key" and would start the
+    disk instead of setup (isoboot.S)."""
+    active = "bios" not in arch
     disk, file = _disk(work), work / "FILE.BIN"
     file.write_bytes(os.urandom(4 << 20))
     windows, data = work / "windows.img", work / "data.img"
@@ -163,7 +166,9 @@ def _two_partitions(work: Path) -> Path:
         ["mcopy", "-i", str(data), str(file), "::"],
     ):
         subprocess.run(command, check=True, capture_output=True)
-    install.write_partitions(disk, work, [(7, *WINDOWS, windows, True), (0x0C, *DATA, data, False)])
+    install.write_partitions(
+        disk, work, [(7, *WINDOWS, windows, active), (0x0C, *DATA, data, False)]
+    )
     windows.unlink()
     data.unlink()
     shutil.copyfile(disk, work / "before.qcow2")
@@ -187,7 +192,7 @@ def _data_file(work: Path, now: Path) -> bytes:
 
 
 def test_enter_and_escape_keep_every_file(arch: str, work: Path) -> None:
-    disk = _two_partitions(work)
+    disk = _two_partitions(arch, work)
     same = _untouched(work)
     warning = _says(
         work,
@@ -232,11 +237,13 @@ def test_enter_and_escape_keep_every_file(arch: str, work: Path) -> None:
             ("directory", [], kept),
         ]
     )
+    if "bios" in arch:  # no active partition, so setup doesn't ask about another one
+        walk.steps = [step for step in walk.steps if step[0] != "change-system"]
     _run(arch, work, disk, walk)
 
 
 def test_l_formats_the_chosen_partition_only(arch: str, work: Path) -> None:
-    disk = _two_partitions(work)
+    disk = _two_partitions(arch, work)
 
     def formatted(vm) -> None:
         now = _snapshot(vm, work / "now.qcow2")

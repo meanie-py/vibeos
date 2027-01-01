@@ -3173,7 +3173,7 @@ unsafe extern "C" {
     pub static mut deDEPages: [MUI_PAGE; 30usize];
 }
 unsafe extern "C" {
-    pub static mut deDEStrings: [MUI_STRING; 58usize];
+    pub static mut deDEStrings: [MUI_STRING; 68usize];
 }
 unsafe extern "C" {
     pub static mut elGRSetupInitPageEntries: [MUI_ENTRY; 5usize];
@@ -3365,7 +3365,7 @@ unsafe extern "C" {
     pub static mut enUSPages: [MUI_PAGE; 30usize];
 }
 unsafe extern "C" {
-    pub static mut enUSStrings: [MUI_STRING; 58usize];
+    pub static mut enUSStrings: [MUI_STRING; 68usize];
 }
 unsafe extern "C" {
     pub static mut esESSetupInitPageEntries: [MUI_ENTRY; 5usize];
