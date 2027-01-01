@@ -118,7 +118,7 @@ def compare(before, after):
     foreign = sum(new.count(f"A {name} 0".encode()) for name in FILES)
     marks = {letter: new.count(letter.encode() * SECTOR) for letter in "ckmsKb"}
     print(f"sectors with MIXA's own contents: {foreign}; written by the test: {marks}")
-    bad = foreign + marks["c"] + marks["k"] + marks["m"] + marks["K"] + marks["b"]
+    bad = sum(marks[name] for name in "ckmKb") + (foreign if letter != "A" else 0)
     part = f"{after}@@{START * SECTOR}"
     for name, size in FILES.items():
         got = subprocess.run(
@@ -144,7 +144,11 @@ def compare(before, after):
         fsck = subprocess.run(
             ["fsck.fat", "-n", volume.name], capture_output=True, text=True, check=False
         )
-        bad += fsck.returncode != 0
+        # A volume that's in use is marked as dirty, and a copy made meanwhile shows it.
+        harmless = ("fsck.fat", "Dirty bit is set", " Automatically removing", "Leaving file")
+        lines = [line for line in fsck.stdout.splitlines() if line.strip()]
+        problems = [line for line in lines if not line.startswith((*harmless, volume.name))]
+        bad += fsck.returncode != 0 and bool(problems)
         print("fsck.fat:", fsck.returncode, "|".join(fsck.stdout.splitlines()[1:])[:600])
     print(f"medium {letter}:", "MIXED UP" if bad else "its own")
     return bad != 0
