@@ -1461,11 +1461,12 @@ pub fn land_direct(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         let first = msg.lines().next().unwrap_or("").to_owned();
         run.add(Stage::new("land", "fail", first).salient(vec![msg]));
     }
-    let code = run.finalize(repo);
-    // After the seeds: publishing them needs the store's lock too.
     let store = vibeos_build::cli_build_entry::default_store(
         &json!({"env": full_env(&[]), "home": env.get("HOME")}),
     );
+    run.add(crate::store_gc::stage(&store));
+    let code = run.finalize(repo);
+    // After the seeds: publishing them needs the store's lock too.
     crate::store_gc::after_gate(repo, &store, &log);
     code
 }
