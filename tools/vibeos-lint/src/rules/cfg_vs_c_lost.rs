@@ -460,16 +460,7 @@ pub(super) fn findings(c: &Corpus, rust: &[&SourceFile], sources: &[&SourceFile]
             continue;
         }
         let raw = &f.file.text[g.body_start..g.body_start + g.body.len()];
-        let line = f.file.text[..g.body_start].matches('\n').count() + 1;
-        let above: String = f
-            .file
-            .text
-            .lines()
-            .take(line)
-            .skip(line.saturating_sub(12))
-            .collect::<Vec<_>>()
-            .join("\n");
-        if above.contains(NOLINT) || raw.contains(NOLINT) {
+        if twins::marked(&f.file.text, g, NOLINT) || raw.contains(NOLINT) {
             continue;
         }
         // The architectures this file is built for.

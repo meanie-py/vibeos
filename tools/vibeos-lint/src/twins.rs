@@ -251,6 +251,19 @@ pub fn c_functions(text: &str, path: &Path, names: &HashSet<String>) -> Vec<Func
     }
     out
 }
+/// Does a function carry the marker: in the comments right above it, or anywhere in its signature?
+/// rustfmt gives a comment after the opening parenthesis a line of its own.
+pub fn marked(text: &str, function: &Function, marker: &str) -> bool {
+    let first = function.line - 1;
+    let above = text.lines().take(first).collect::<Vec<_>>();
+    let above = above.iter().rev().take_while(|l| {
+        let l = l.trim_start();
+        l.starts_with("//") || l.starts_with("#[")
+    });
+    let body = text[..function.body_start].matches('\n').count() + 1;
+    let signature = text.lines().take(body).skip(first);
+    above.copied().chain(signature).any(|l| l.contains(marker))
+}
 /// Definitions at file scope. Skipping bodies prevents calls from seeding the oracle.
 pub fn defined_names(text: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -501,6 +514,18 @@ impl CIndex {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_marker_counts_in_the_whole_signature_and_right_above() {
+        let marked = |text: &str| {
+            let all = super::rust_functions(&super::blank_rust(text), Path::new("a.rs"));
+            super::marked(text, all.iter().find(|f| f.name == "f").unwrap(), "nolint: x")
+        };
+        assert!(marked("fn f(\n    // nolint: x\n    a: u32,\n) {\n}"));
+        assert!(marked("// nolint: x (why)\n#[no_mangle]\nfn f() {\n}"));
+        // Not another function's, nor one in the body.
+        assert!(!marked("// nolint: x\nfn g() {}\nfn f() {\n}"));
+        assert!(!marked("fn f() {\n    // nolint: x\n}"));
+    }
     #[test]
     fn a_raw_string_ends_at_its_own_quote() {
         // Each time the code after the string has to stay, and the string has to go.
