@@ -238,9 +238,6 @@ static LONG mapped_files(void)
 
 /* A file of several MB, replaced by a short one that gets the old length again. */
 #define LARGE 0x600000
-/* 0: a file filled from the back is only reported. The purge stops too early in one (roadmap: "A purge can miss
- * pages of a file written from back to front"). */
-#define BACK_IS_RIGHT 0
 static LONG large_files(void)
 {
     WCHAR path[MAX_PATH];
@@ -285,7 +282,7 @@ static LONG large_files(void)
         DeleteFileW(path);
         say("large: from the %s%s%s: %lu KB old data, %lu KB otherwise wrong", kind & 1 ? "back" : "front",
             kind & 2 ? ", flushed" : "", kind & 4 ? ", replaced 5 s later" : "", (own + 255) / 256, (other + 255) / 256);
-        bad += !ok || other || (own && (BACK_IS_RIGHT || !(kind & 1)));
+        bad += !ok || other || own;
     }
     VirtualFree(data, 0, MEM_RELEASE);
     return bad;
