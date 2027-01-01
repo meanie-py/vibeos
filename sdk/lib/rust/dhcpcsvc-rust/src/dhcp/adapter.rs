@@ -847,8 +847,8 @@ pub unsafe extern "system" fn AdapterDiscoveryThread(Context: LPVOID) -> DWORD {
 
             if !Adapter.is_null()
                 && ((*(*Table).table.as_ptr().add(i as usize)).dwType == MIB_IF_TYPE_ETHERNET
-                    || (*(*Table).table.as_ptr().add(i as usize)).dwType == IF_TYPE_IEEE80211
-                    && InterfaceConnected((*Table).table.as_ptr().add(i as usize)) != 0)
+                    || (*(*Table).table.as_ptr().add(i as usize)).dwType == IF_TYPE_IEEE80211)
+                && InterfaceConnected((*Table).table.as_ptr().add(i as usize)) != 0
             {
                 core::ptr::copy_nonoverlapping(
                     (*Table).table.as_ptr().add(i as usize),

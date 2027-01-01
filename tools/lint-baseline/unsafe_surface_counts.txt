@@ -249,7 +249,7 @@ gdi32-rust 584
 gdi32_vista-rust 14
 gdiplus-rust 1078
 gendib-difftest 13
-generictable 51
+generictable 48
 getopt-rust 16
 getuname-rust 2
 hal-rust 871
@@ -462,7 +462,7 @@ nt-rust 3
 ntdll-rust 361
 ntdll-sys 20
 ntdsapi-rust 10
-ntkrnl-sys 832
+ntkrnl-sys 833
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
@@ -611,7 +611,7 @@ sfcfiles-rust 3
 shcore-rust 110
 shdocvw-rust 63
 shdocvw_sublib-rust 859
-shell32-rust 6061
+shell32-rust 6059
 shellbars-rust 556
 shellfind-rust 401
 shimgvw-rust 137
@@ -754,7 +754,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5641
+win32k-rust 5618
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1570

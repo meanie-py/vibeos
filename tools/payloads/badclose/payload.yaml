@@ -1,0 +1,20 @@
+# badclose — does BADCLOSE=1 name a program that closes a handle twice? The counter-check for a
+# run with the option that names nobody.
+#
+#   VIBEOS_PAYLOAD=badclose ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload badclose --tripwire "BADCLOSE=1"
+name: badclose
+description: close a handle twice and look for the kernel's line about it
+
+build_hint: "tools/payloads/badclose/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/badclose/badclose-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/badclose.exe
+
+test:
+  net: false
+  launch_marker: "[BADCLOSETEST] done"
+  pass_marker: "badclose.exe closes"
+  launch_drain_secs: 60

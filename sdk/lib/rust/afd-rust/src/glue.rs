@@ -84,8 +84,8 @@ pub const FILE_DEVICE_NAMED_PIPE: u32 = 0x00000011;
 
 // --- MDL macros the C source uses (mm.h FORCEINLINE) -----------------------
 #[inline(always)]
-pub unsafe fn MmGetMdlByteCount(mdl: *mut MDL) -> u32 {
-    (*mdl).ByteCount
+pub fn MmGetMdlByteCount(mdl: &MDL) -> u32 {
+    mdl.ByteCount
 }
 // Non-"Safe" MdL system-VA macro: ntkrnl-sys only exposes the Safe variant, so
 // map onto it with NormalPagePriority (afd always probes+locks first, so the VA

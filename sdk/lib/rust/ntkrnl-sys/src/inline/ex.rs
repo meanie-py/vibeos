@@ -312,6 +312,20 @@ pub unsafe fn ExAcquirePushLockExclusiveSited(push_lock: ddk::PEX_PUSH_LOCK, sit
     lockdep_acquire(push_lock as _, 2, site);
 }
 
+/// ExTryToAcquirePushLockExclusive (FORCEINLINE from ex.h): takes the lock if nobody holds
+/// it, never waits.
+#[inline]
+pub unsafe fn ExTryToAcquirePushLockExclusive(push_lock: ddk::PEX_PUSH_LOCK) -> bool {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    let atomic = &*(push_lock as *const AtomicUsize);
+    if atomic.fetch_or(EX_PUSH_LOCK_LOCK, Ordering::SeqCst) & EX_PUSH_LOCK_LOCK != 0 {
+        return false;
+    }
+    crate::ASSERT!(push_lock_locked(push_lock));
+    lockdep_acquire(push_lock as _, 2, 0);
+    true
+}
+
 // ============================================================================
 // ExAcquirePushLockShared (FORCEINLINE from ex.h)
 // ============================================================================
