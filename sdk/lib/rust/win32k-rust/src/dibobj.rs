@@ -35,11 +35,11 @@ fn WIN32_ROP3_TO_ENG_ROP4(dwRop4: u32) -> u32 {
     ((dwRop4 & 0x00FF0000) >> 16) | ((dwRop4 & 0x00FF0000) >> 8)
 }
 #[inline(always)]
-unsafe fn RECTL_vOffsetRect(prcl: *mut RECTL, cx: i32, cy: i32) {
-    (*prcl).left += cx;
-    (*prcl).right += cx;
-    (*prcl).top += cy;
-    (*prcl).bottom += cy;
+fn RECTL_vOffsetRect(prcl: &mut RECTL, cx: i32, cy: i32) {
+    prcl.left += cx;
+    prcl.right += cx;
+    prcl.top += cy;
+    prcl.bottom += cy;
 }
 #[inline(always)]
 unsafe fn SURFACE_ShareLockSurface(h: HBITMAP) -> PSURFACE {
@@ -63,7 +63,7 @@ unsafe fn PALETTE_UnlockPalette(p: PPALETTE) {
 #[inline(always)] fn WIDTH_BYTES_ALIGN16<A: Into<i64>, B: Into<i64>>(cx: A, bpp: B) -> ULONG { let cx: i64 = cx.into(); let bpp: i64 = bpp.into(); (((cx * bpp + 15) & !15) >> 3) as ULONG }
 #[inline(always)] fn WIDTH_BYTES_ALIGN32<A: Into<i64>, B: Into<i64>>(cx: A, bpp: B) -> ULONG { let cx: i64 = cx.into(); let bpp: i64 = bpp.into(); (((cx * bpp + 31) & !31) >> 3) as ULONG }
 #[inline(always)] fn UlongToPtr(ul: u32) -> *mut c_void { ul as usize as *mut c_void }
-#[inline(always)] unsafe fn NtCurrentProcess() -> HANDLE { (-1isize as usize) as HANDLE }
+#[inline(always)] fn NtCurrentProcess() -> HANDLE { (-1isize as usize) as HANDLE }
 #[inline(always)] unsafe fn PALETTE_ShareLockPalette(h: HPALETTE) -> PPALETTE { GDIOBJ_ShareLockObj(h as HGDIOBJ, GDI_OBJECT_TYPE_PALETTE as DWORD) as PPALETTE }
 #[inline(always)] fn ROP4_FROM_INDEX(index: u32) -> u32 { index | (index << 8) }
 
@@ -1550,7 +1550,7 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
             rcDst.bottom = rcDst.top + cyDst;
             IntLPtoDP(pdc, core::ptr::addr_of_mut!(rcDst) as LPPOINT, 2);
             RECTL_vOffsetRect(
-                core::ptr::addr_of_mut!(rcDst),
+                &mut rcDst,
                 (*pdc).ptlDCOrig.x,
                 (*pdc).ptlDCOrig.y,
             );
