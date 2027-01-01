@@ -149,6 +149,9 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/bootcd.cmake.lst "${CMAKE_CURRENT_BINARY_
 # What a CD holds: 80 minutes, 360000 sectors of 2048 bytes.
 set(_cd_bytes 737280000)
 
+# The licence texts every image must hold (bootdata/CMakeLists.txt writes them).
+set(_licence_dir ${CMAKE_CURRENT_BINARY_DIR}/bootdata/licenses)
+
 # Same debug-strip pass as livecd below; reactos.cab's files get it before they are packed
 # (sdk/cmake/CMakeMacros.cmake).
 add_custom_target(bootcd
@@ -164,6 +167,7 @@ add_custom_target(bootcd
         -no-cache-inodes -graft-points -path-list ${CMAKE_CURRENT_BINARY_DIR}/bootcd.stripped.lst
     ${ISO_HYBRID_bootcd}
     COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra media-limit ${REACTOS_BINARY_DIR}/bootcd.iso ${_cd_bytes}
+    COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra media-licences ${REACTOS_BINARY_DIR}/bootcd.iso ${_licence_dir}
     DEPENDS native-mkisofs ${ISO_HYBRID_DEPENDS}
     VERBATIM)
 
@@ -230,6 +234,7 @@ else()
             -sort ${CMAKE_CURRENT_BINARY_DIR}/bootfiles.sort
             -no-cache-inodes -graft-points -path-list ${CMAKE_CURRENT_BINARY_DIR}/livecd.stripped.lst
         ${ISO_HYBRID_livecd}
+        COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra media-licences ${REACTOS_BINARY_DIR}/livecd.iso ${_licence_dir}
         DEPENDS native-mkisofs ${ISO_HYBRID_DEPENDS}
         VERBATIM)
 endif()

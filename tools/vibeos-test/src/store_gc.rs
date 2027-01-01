@@ -9,6 +9,10 @@
 //! one of its own builds, and the other two stood still for 192 s (20261227-022402). Now the gate
 //! or the landing starts it when it is done, as a process nobody waits for (`after_gate`).
 //!
+//! It was also put off for every install, and on 31 December one followed the other for hours
+//! (20261231-230223, 234328). So an install that starts lets a collection that is due go first,
+//! and when that is `TURN` late, new installs wait until the running ones are done (`make_way`).
+//!
 //! Here and not in `artifact_runtime::scheduled_gc`, whose file is part of the artifact
 //! identity: a change there rebuilds every cell in every lane.
 use serde_json::Value;
@@ -41,6 +45,117 @@ const GATE_DISK: u64 = 140 * GIB;
 const FAILED: &str = "gc-failed";
 /// After this long without one, a build that puts it off says so as a warning.
 const OVERDUE: f64 = 2.0 * 86400.0;
+
+/// This long after it was due, new installs wait for the running ones to end, so that it gets
+/// its turn.
+const TURN: f64 = 3.0 * 3600.0;
+/// And no install waits longer than one can run (`install_smoke`'s limit).
+const LONGEST_INSTALL: f64 = 2.25 * 3600.0;
+
+/// Turns the collection off for every lane, whatever is in it, unless it is exactly what `mark`
+/// writes: then it stops only trees older than the `VERSION` it names. Every collector before 553
+/// stops at the file in any case, and one of them ran on 1 January beside an install
+/// (20261231-235455), since its tree was old.
+const OFF: &str = "gc-disabled";
+/// Raise it when an older collector must not run any more.
+const VERSION: u32 = 2;
+
+/// Keep these words: a collector that doesn't find them takes the file for an order to stop.
+fn marked(version: u32) -> String {
+    format!("only collectors from version {version} on\n")
+}
+
+/// The version that `mark` wrote, or `None` for an order to stop: other words, none, or a `touch`,
+/// which shows since a mark's time is its version, in seconds from 1970.
+fn needed_version(file: &Path) -> Option<u32> {
+    let text = fs::read_to_string(file).ok()?;
+    let version = text.split_whitespace().nth(4)?.parse().ok()?;
+    let at = fs::metadata(file).and_then(|m| m.modified()).ok()?;
+    (text == marked(version) && at == UNIX_EPOCH + std::time::Duration::from_secs(version.into())).then_some(version)
+}
+
+/// Why this tree may not collect, if it may not.
+fn off(store: &Path) -> Option<String> {
+    let file = store.join(OFF);
+    if matches!(file.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        return None;
+    }
+    match needed_version(&file) {
+        Some(v) if v <= VERSION => None,
+        Some(v) => Some(format!("the store needs collector version {v} and this tree has {VERSION}: merge master")),
+        None => Some(format!("switched off for every lane by {}", file.display())),
+    }
+}
+
+/// Keeps older collectors away from now on. An order to stop stays as it is.
+fn mark(store: &Path) -> Result<()> {
+    use std::io::Write;
+    let file = store.join(OFF);
+    let there = file.symlink_metadata().is_ok();
+    if there && needed_version(&file).is_none_or(|v| v >= VERSION) {
+        return Ok(());
+    }
+    let new = store.join(format!(".{OFF}.{}", std::process::id()));
+    let put = || -> std::io::Result<()> {
+        let mut f = fs::File::create(&new)?;
+        f.write_all(marked(VERSION).as_bytes())?;
+        f.set_modified(UNIX_EPOCH + std::time::Duration::from_secs(VERSION.into()))?;
+        f.sync_all()?;
+        if there {
+            return fs::rename(&new, &file);
+        }
+        match fs::hard_link(&new, &file) {
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => Err(e),
+            _ => Ok(()), // or somebody has just put an order to stop there
+        }
+    };
+    let put = put();
+    let _ = fs::remove_file(&new);
+    Ok(put?)
+}
+
+/// What a gate or a landing says of the clean-up in its summary, and whether as a warning: there
+/// it can't go quiet unnoticed. That gate itself is no reason to wait, as it ends now.
+fn state(store: &Path, f: &Facts<'_>) -> (bool, String) {
+    let last = age(store, (f.now)());
+    let ago = last.map_or("it never ran".into(), |a| format!("last one {:.0} h ago", a / 3600.0));
+    let late = last.is_none_or(|a| a > OVERDUE);
+    if let Some(why) = off(store) {
+        return (true, format!("NOT RUNNING, {why} ({ago})"));
+    }
+    if let Ok(why) = fs::read_to_string(store.join(FAILED)) {
+        return (true, format!("the last one FAILED: {why} ({ago})"));
+    }
+    if claimed(store) {
+        return (false, format!("running now ({ago})"));
+    }
+    if !due(store, f) {
+        return (false, format!("not due: {ago}"));
+    }
+    match running(f.runs, &["install-smoke"]).filter(|_| f.free >= GATE_DISK) {
+        Some(install) => (late, format!("put off: an install is running ({install}); a later build starts it ({ago})")),
+        None => (late, format!("due, starts now that this run is over; how it went is at the end of this run's full.log ({ago})")),
+    }
+}
+
+/// `state` of the host, as a stage for the summary of a gate or a landing.
+pub fn stage(store: &Path) -> crate::cli_run::Stage {
+    let runs = run_folders();
+    let facts = Facts {
+        runs: &runs,
+        now: &|| SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64(),
+        available: &|| 0, // not asked here
+        free: vibeos_build::diskspace::free_bytes(store).unwrap_or(u64::MAX),
+    };
+    let (warn, text) = if !store.join("v1").is_dir() {
+        (false, format!("no store at {}", store.display()))
+    } else if std::env::var("VIBEOS_STORE_GC").as_deref() == Ok("0") {
+        (true, "NOT RUNNING, this run has VIBEOS_STORE_GC=0".into())
+    } else {
+        state(store, &facts)
+    };
+    crate::cli_run::Stage::new("store-gc", if warn { "warn" } else { "ok" }, format!("the artifact store's clean-up: {text}"))
+}
 
 /// What the decision reads from the host.
 struct Facts<'a> {
@@ -143,6 +258,17 @@ fn claimed(store: &Path) -> bool {
     unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) != 0 }
 }
 
+/// Everything but the staging folders by number only: of those there are a few.
+fn removed(report: &Value) -> String {
+    let n = |what: &str| report[what].as_u64().unwrap_or(0);
+    let mut line = format!("{} references, {} actions, {} blobs, {} leases, {} staging folders",
+        n("dead_refs"), n("actions"), n("blobs"), n("stale_leases") + n("torn_leases"), n("staging") + n("torn_stages"));
+    for (i, name) in report["staging_removed"].as_array().into_iter().flatten().enumerate() {
+        line += &format!("{} {}", if i == 0 { ":" } else { "," }, name.as_str().unwrap_or("?"));
+    }
+    line
+}
+
 fn ended(seconds: f64, peak: Option<u64>, estimate: u64) -> String {
     let gib = |n: u64| format!("{:.1} GiB", n as f64 / GIB as f64);
     let mut line = format!("[store-gc] ended after {seconds:.0} s, this build's peak memory {}", peak.map_or("unknown".into(), gib));
@@ -158,7 +284,14 @@ fn run(
     collect: &mut dyn FnMut() -> Result<Option<Value>>,
     say: &mut dyn FnMut(String),
 ) -> Result<Option<Value>> {
-    if !store.join("v1").is_dir() || store.join("gc-disabled").exists() || !due(store, f) || claimed(store) {
+    if !store.join("v1").is_dir() {
+        return Ok(None);
+    }
+    if let Some(why) = off(store) {
+        say(format!("[store-gc] WARNING: not running: {why}"));
+        return Ok(None);
+    }
+    if !due(store, f) || claimed(store) {
         return Ok(None);
     }
     if let Some(why) = blocked(store, f) {
@@ -189,11 +322,19 @@ fn run(
         .and_then(|t| t.lines().find_map(|l| l.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB")?.trim().parse::<u64>().ok()))
         .map(|kib| kib << 10);
     say(ended(clock.elapsed().as_secs_f64(), peak, estimate));
+    if let Ok(Some(r)) = &got {
+        say(format!("[store-gc] removed: {}", removed(r)));
+    }
     let marker = store.join(FAILED);
     match &got {
         Err(e) => fs::write(marker, &e.message)?,
         Ok(Some(_)) if marker.exists() => fs::remove_file(marker)?,
         Ok(_) => {}
+    }
+    if matches!(got, Ok(Some(_))) {
+        if let Err(e) = mark(store) {
+            say(format!("[store-gc] WARNING: older collectors can still run here: {}", e.message));
+        }
     }
     got
 }
@@ -269,6 +410,70 @@ pub(crate) fn hand_over(program: &Path, root: &Path, what: &str, at: &Path, log:
 /// Whether the last collection ended after `since`, for the report of a gate it may have held up.
 pub fn collected_since(store: &Path, since: SystemTime) -> bool {
     fs::metadata(store.join("last-gc")).and_then(|m| m.modified()).is_ok_and(|at| at >= since)
+}
+
+/// What an install does before it counts as running: lets a collection that is due go first.
+/// `start` runs one to its end, or to where it is put off. A landing's installs run side by side, so
+/// they never wait for another install.
+fn make_way(store: &Path, f: &Facts<'_>, landing: bool, start: &mut dyn FnMut(), pause: &mut dyn FnMut(), say: &mut dyn FnMut(String)) {
+    let (begun, mut tried, mut said) = ((f.now)(), false, String::new());
+    // Not due is also how it looks once one has ended, and while one that failed is left alone.
+    while store.join("v1").is_dir() && off(store).is_none() && due(store, f) {
+        let why = if claimed(store) {
+            "the artifact store's clean-up is running".to_owned()
+        } else if running_gate(f.runs).is_some() {
+            return; // that one starts it when it is done
+        } else if let Some(install) = running(f.runs, &["install-smoke"]) {
+            let late = age(store, (f.now)()).map_or(f64::INFINITY, |a| a - every(f));
+            if landing || late < TURN {
+                return;
+            }
+            format!("the artifact store's clean-up is overdue, so new installs start after it, and it after {install}")
+        } else if tried {
+            return; // put off for another reason, which `start` has logged
+        } else {
+            say("[store-gc] the artifact store's clean-up is due and goes first".into());
+            tried = true;
+            start();
+            continue;
+        };
+        if (f.now)() - begun > LONGEST_INSTALL {
+            say(format!("[store-gc] WARNING: this install waited long enough and starts, though {why}"));
+            return;
+        }
+        if said != why {
+            say(format!("[store-gc] waiting: {why}"));
+            said = why;
+        }
+        pause();
+    }
+}
+
+/// `make_way` for `vibeos-cli install-smoke`, called before its run folder exists: an install that
+/// waits must not count as one that runs.
+pub fn before_install(root: &Path, store: &Path) {
+    if std::env::var("VIBEOS_STORE_GC").as_deref() == Ok("0") {
+        return;
+    }
+    let runs = run_folders();
+    let log = runs.join("store-gc.log");
+    let mut start = || {
+        let ran = std::env::current_exe().map_err(Error::from)
+            .and_then(|me| hand_over(&me, root, "store-gc", store, &log))
+            .and_then(|mut c| Ok(c.wait()?));
+        match ran {
+            Ok(_) => eprintln!("[store-gc] done, or put off: see {}", log.display()),
+            Err(e) => eprintln!("[store-gc] could not start, so a later build will: {}", e.message),
+        }
+    };
+    let facts = Facts {
+        runs: &runs,
+        now: &|| SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64(),
+        available: &|| 0, // not asked here
+        free: vibeos_build::diskspace::free_bytes(store).unwrap_or(u64::MAX),
+    };
+    let landing = std::env::var("VIBEOS_JOB_CLASS").as_deref() == Ok("integration");
+    make_way(store, &facts, landing, &mut start, &mut || std::thread::sleep(std::time::Duration::from_secs(5)), &mut |l| eprintln!("{l}"));
 }
 
 /// The collection as a build's last step runs it, or the process `after_gate` started: its
@@ -458,6 +663,161 @@ mod tests {
         let words: Vec<&str> = line.split_whitespace().collect();
         assert_eq!(words[..5], ["--root", "/tree", "store-gc", "/store", "session"]);
         assert_eq!(words[5], words[6], "the leader of its own session");
+    }
+
+    #[test]
+    fn an_install_lets_a_collection_that_is_due_go_first_and_new_ones_wait_when_it_is_late() {
+        let t = tempfile::tempdir().unwrap();
+        let (store, runs) = (t.path().join("store"), t.path().join("runs"));
+        Store::new(&store).unwrap();
+        fs::create_dir_all(&runs).unwrap();
+        let stamp = || fs::write(store.join("last-gc"), "{}").unwrap();
+        stamp();
+        let begin = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64() + 60.0;
+        let hours = Cell::new(0.0);
+        let now = || begin + hours.get() * H;
+        let facts = Facts { runs: &runs, now: &now, available: &|| 0, free: u64::MAX };
+        let (me, other) = (std::process::id(), runs.join("1-a-install-smoke-amd64"));
+        let install = || gate(&runs, "1-a-install-smoke-amd64", json!({"command": "install-smoke", "verdict": "RUNNING", "pid": me, "pid_start_ticks": started(me)}));
+        // What it starts, pauses and says; `collects`: whether a started one gets to its end.
+        let arrives_as = |landing: bool, collects: bool, pause: &mut dyn FnMut(u32)| {
+            let (mut starts, mut pauses, mut said) = (0, 0, vec![]);
+            make_way(&store, &facts, landing, &mut || {
+                starts += 1;
+                if collects { stamp() }
+            }, &mut || { pauses += 1; pause(pauses) }, &mut |l| said.push(l));
+            (starts, pauses, said.join("\n"))
+        };
+        let arrives = |collects: bool, pause: &mut dyn FnMut(u32)| arrives_as(false, collects, pause);
+        let never = &mut |_: u32| panic!("nothing to wait for");
+
+        hours.set(23.0);
+        assert_eq!(arrives(true, never), (0, 0, String::new()), "not due");
+        hours.set(25.0);
+        assert_eq!(arrives(false, never).0, 1, "put off all the same: tried once, and the install goes on");
+        install();
+        assert_eq!(arrives(true, never), (0, 0, String::new()), "one hour late: nobody waits for another install");
+
+        // Late, but a landing's installs run side by side.
+        hours.set(28.0);
+        assert_eq!(arrives_as(true, true, never), (0, 0, String::new()));
+        // Late: it waits for the other install to end, then for the collection, which it starts.
+        hours.set(28.0);
+        let (starts, pauses, said) = arrives(true, &mut |n| if n == 3 { fs::remove_dir_all(&other).unwrap() });
+        assert_eq!((starts, pauses), (1, 3), "{said}");
+        assert!(said.contains("it after 1-a-install-smoke-amd64") && said.ends_with("goes first"), "{said}");
+        assert_eq!(arrives_as(true, true, never).0, 1, "a landing's first one starts it too");
+        // The stamp's date is the real clock's, so it is as late as before; another one is at it.
+        let lock = RefCell::new(Some(fs::File::create(store.join("gc-claim.lock")).unwrap()));
+        lock.borrow().as_ref().unwrap().lock().unwrap();
+        let (starts, pauses, said) = arrives_as(true, true, &mut |n| if n == 2 { lock.take(); hours.set(0.0) });
+        assert_eq!((starts, pauses), (0, 2), "{said}");
+        assert!(said.ends_with("clean-up is running"), "{said}");
+
+        // A gate starts the collection itself. And no install waits for ever.
+        hours.set(28.0);
+        install();
+        let name = "2-a-gate-x";
+        gate(&runs, name, json!({"command": "gate", "verdict": "RUNNING", "pid": me, "pid_start_ticks": started(me)}));
+        assert_eq!(arrives(true, never), (0, 0, String::new()));
+        fs::remove_dir_all(runs.join(name)).unwrap();
+        let (starts, pauses, said) = arrives(true, &mut |_| hours.set(hours.get() + 1.0));
+        assert_eq!((starts, pauses), (0, 3), "{said}");
+        assert!(said.ends_with("it after 1-a-install-smoke-amd64") && said.contains("WARNING"), "{said}");
+    }
+
+    #[test]
+    fn a_collection_keeps_older_collectors_away_and_an_order_to_stop_stands() {
+        let t = tempfile::tempdir().unwrap();
+        let store = t.path().join("store");
+        Store::new(&store).unwrap();
+        let file = store.join(OFF);
+        let hours = Cell::new(0.0);
+        let start = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64() + 60.0;
+        let build = || {
+            hours.set(hours.get() + 25.0);
+            let facts = Facts { runs: t.path(), now: &|| start + hours.get() * H, available: &|| u64::MAX, free: u64::MAX };
+            run(&store, &facts, &mut || Ok(Some(json!({}))), &mut |_| {}).unwrap().is_some()
+        };
+        assert!(off(&store).is_none() && build());
+        // The ones before this look only for the file.
+        assert!(rt::scheduled_gc(&store, None, true).unwrap().is_none(), "an older one");
+        assert!(off(&store).is_none() && build(), "this one goes on");
+        let version = |v: u32| {
+            fs::write(&file, marked(v)).unwrap();
+            let at = UNIX_EPOCH + std::time::Duration::from_secs(v.into());
+            fs::File::options().write(true).open(&file).unwrap().set_modified(at).unwrap();
+        };
+        version(VERSION - 1);
+        assert!(build());
+        assert_eq!(needed_version(&file), Some(VERSION), "raised");
+        version(VERSION + 1);
+        assert!(off(&store).unwrap().contains("merge master") && !build(), "a newer tree has collected here");
+        // An order to stop wins over a version that is there, also if it is only touched or added to.
+        let now = || fs::File::options().write(true).open(&file).unwrap().set_modified(SystemTime::now()).unwrap();
+        for order in ["".to_owned(), "off until the disk is replaced\n".into(), marked(VERSION), marked(VERSION) + "off\n"] {
+            fs::write(&file, &order).unwrap();
+            now();
+            mark(&store).unwrap();
+            assert!(off(&store).unwrap().starts_with("switched off") && !build(), "{order:?}");
+            assert_eq!(fs::read_to_string(&file).unwrap(), order);
+        }
+        fs::write(&file, [0xff, 0xfe]).unwrap();
+        assert!(off(&store).is_some(), "unreadable");
+        fs::remove_file(&file).unwrap();
+        fs::create_dir(&file).unwrap();
+        mark(&store).unwrap();
+        assert!(off(&store).is_some() && !build(), "no file at all");
+        fs::remove_dir(&file).unwrap();
+        // One that fails, or finds another at it, marks nothing.
+        for got in [Ok(None), Err(Error::new("full"))] {
+            let mut got = Some(got);
+            let facts = Facts { runs: t.path(), now: &|| start + 9000.0 * H, available: &|| u64::MAX, free: u64::MAX };
+            let _ = run(&store, &facts, &mut || got.take().unwrap(), &mut |_| {});
+            assert!(!file.exists());
+        }
+        let left = fs::read_dir(&store).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with(".gc")).count();
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn a_gate_says_whether_it_ran_is_due_was_put_off_or_is_off() {
+        let t = tempfile::tempdir().unwrap();
+        let (store, runs) = (t.path().join("store"), t.path().join("runs"));
+        Store::new(&store).unwrap();
+        fs::create_dir_all(&runs).unwrap();
+        let start = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+        let after = |hours: f64| {
+            let facts = Facts { runs: &runs, now: &|| start + hours * H, available: &|| 0, free: u64::MAX };
+            state(&store, &facts)
+        };
+        let is = |got: (bool, String), warn: bool, what: &str| assert!(got.0 == warn && got.1.contains(what), "{got:?}");
+        is(after(0.0), true, "due, starts now that this run is over");
+        fs::write(store.join("last-gc"), "{}").unwrap();
+        is(after(3.0), false, "not due: last one 3 h ago");
+        is(after(25.0), false, "due, starts now");
+        is(after(49.0), true, "due, starts now");
+        let me = std::process::id();
+        let of = |command: &str| json!({"command": command, "verdict": "RUNNING", "pid": me, "pid_start_ticks": started(me)});
+        gate(&runs, "1-a-gate-x", of("gate"));
+        is(after(25.0), false, "due, starts now");
+        gate(&runs, "2-a-install-smoke-x", of("install-smoke"));
+        is(after(25.0), false, "put off: an install is running (2-a-install-smoke-x)");
+        is(after(49.0), true, "put off");
+        let claim = fs::File::create(store.join("gc-claim.lock")).unwrap();
+        claim.lock().unwrap();
+        is(after(25.0), false, "running now");
+        fs::write(store.join(FAILED), "over its limit").unwrap();
+        is(after(3.0), true, "FAILED: over its limit");
+        fs::write(store.join(OFF), "").unwrap();
+        is(after(3.0), true, "NOT RUNNING, switched off for every lane");
+    }
+
+    #[test]
+    fn it_names_the_staging_folders_it_removed() {
+        let report = json!({"dead_refs": 5, "actions": 4, "blobs": 3, "stale_leases": 2, "torn_leases": 1, "staging": 1, "torn_stages": 1, "staging_removed": ["a-1", "b-2"]});
+        assert_eq!(removed(&report), "5 references, 4 actions, 3 blobs, 3 leases, 2 staging folders: a-1, b-2");
+        assert!(removed(&json!({})).ends_with("0 staging folders"));
     }
 
     #[test]
