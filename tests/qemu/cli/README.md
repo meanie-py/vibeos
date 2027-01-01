@@ -410,7 +410,9 @@ all included), then auto-triage on failure.
   fw_cfg (no media rebuild; kernel side `ntoskrnl-rust/src/tripwire.rs`) —
   special pool turns silent pool corruption into an immediate symbolicated
   bugcheck at the corrupting store. The `special-pool` stage says what it did
-  not cover. Full recipe: field manual §9.18.
+  not cover. Full recipe: field manual §9.18. A word the kernel doesn't know, or can't act on,
+  fails the run (`TRIPWIRE_REFUSED`) and the message lists the words there are. Loader options
+  such as `/NETSTACK=NDIS` aren't tripwires.
 - `--tripwire "BADCLOSE=1"` prints a `[BADCLOSE]` line with the process, the handle and the
   caller's stack (module+offset) for every close of a handle that isn't open, from the kernel and
   from 64-bit and 32-bit programs. Such a close can hit someone else's handle once the number is

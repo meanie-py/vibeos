@@ -1071,6 +1071,7 @@ pub unsafe extern "system" fn FatCreateFcb(
         (**p_fcb).Header.FileSize.__bindgen_anon_1.LowPart = (*Dirent).FileSize;
         (**p_fcb).Header.ValidDataLength.__bindgen_anon_1.LowPart = (*Dirent).FileSize;
         (**p_fcb).ValidDataToDisk = (*Dirent).FileSize;
+        (**p_fcb).EntrySize = (*Dirent).FileSize;
 
         // First cluster calculation
         (**p_fcb).FirstClusterOfFile = (*Dirent).FirstClusterOfFile as u32;

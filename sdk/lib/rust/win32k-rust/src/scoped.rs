@@ -102,7 +102,7 @@ pub(crate) fn outside_user<R>(
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CallbackSize {
-    pub(crate) bytes: u32,
+    pub(crate) bytes: kernel_safety::ByteLen,
     pub(crate) payload: Option<usize>,
 }
 
@@ -112,18 +112,23 @@ impl CallbackSize {
             -1 => None,
             n => Some(usize::try_from(n).ok()?),
         };
-        let size = header.checked_add(payload.unwrap_or_default())?;
-        if size.checked_add(overhead)? > isize::MAX as usize {
-            return None;
-        }
-        Some(Self {
-            bytes: u32::try_from(size).ok()?,
-            payload,
-        })
+        let bytes =
+            kernel_safety::ByteLen::new(header)?.checked_add(payload.unwrap_or_default())?;
+        // The allocation includes a private prefix outside the callback ABI.
+        let _allocation = bytes.checked_add(overhead)?;
+        bytes.as_u32()?;
+        Some(Self { bytes, payload })
     }
-    pub(crate) fn accepts(self, available: u32) -> bool {
-        available >= self.bytes
+}
+
+/// Read the leading BOOL from a private IME reply. Keep the native record
+/// opaque, including any alignment padding ahead of it.
+pub(crate) fn ime_result(bytes: &[u8], offset: usize, len: usize) -> Option<(i32, &[u8])> {
+    let ret = i32::from_ne_bytes(*bytes.first_chunk()?);
+    if ret == 0 {
+        return None;
     }
+    Some((ret, bytes.get(offset..)?.get(..len)?))
 }
 
 #[cfg(test)]
@@ -232,6 +237,17 @@ mod tests {
     }
 
     #[test]
+    fn ime_publishes_only_a_complete_successful_record() {
+        let mut bytes = [0u8; 12];
+        bytes[8..].copy_from_slice(&[1, 2, 3, 4]);
+        assert_eq!(ime_result(&bytes, 8, 4), None);
+        bytes[..4].copy_from_slice(&(-1i32).to_ne_bytes());
+        assert_eq!(ime_result(&bytes, 8, 4), Some((-1, &bytes[8..])));
+        assert_eq!(ime_result(&bytes[..11], 8, 4), None);
+        assert_eq!(ime_result(&bytes[..3], 8, 4), None);
+    }
+
+    #[test]
     fn callback_extent_and_short_return() {
         assert!(CallbackSize::new(64, 16, -2).is_none());
         assert!(CallbackSize::new(usize::MAX, 16, 1).is_none());
@@ -240,8 +256,10 @@ mod tests {
                 panic!()
             };
             assert_eq!(s.payload.is_none(), n == -1);
-            assert!(!s.accepts(s.bytes - 1));
-            assert!(s.accepts(s.bytes));
+            let len = s.bytes.as_u32().unwrap();
+            let prefix = kernel_safety::ReplySize::Prefix(s.bytes);
+            assert!(prefix.checked_len(len - 1).is_err());
+            assert_eq!(prefix.checked_len(len), Ok(len));
         }
     }
 }
@@ -260,7 +278,12 @@ fn callback_extent() {
     );
     if let Some(s) = shape {
         assert_eq!(s.payload.is_none(), n == -1);
-        assert_eq!(u64::from(s.bytes), expected);
-        assert_eq!(s.accepts(available), u64::from(available) >= expected);
+        assert_eq!(s.bytes.get() as u64, expected);
+        assert_eq!(
+            kernel_safety::ReplySize::Prefix(s.bytes)
+                .checked_len(available)
+                .is_ok(),
+            u64::from(available) >= expected
+        );
     }
 }

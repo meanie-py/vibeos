@@ -45,8 +45,8 @@ use ntkrnl_sys::ddk::{
 const SRB_STATUS_NO_DEVICE: UCHAR = 0x08;
 const STATUS_DEVICE_DOES_NOT_EXIST: NTSTATUS = 0xC00000C0u32 as NTSTATUS;
 
-/// What an FDO's device extension really holds: the C's structure, and the remove lock that
-/// the C lacks ("FIXME: wait for devices finished processing").
+/// What an FDO's device extension really holds: the C's structure, the remove lock that
+/// the C lacks ("FIXME: wait for devices finished processing"), and `reason`'s state.
 ///
 /// USBSTOR_QueueAddIrp takes a hold for each request. It is given back after the last use of
 /// the FDO on the request's behalf, which comes AFTER the request is complete: starting the
@@ -56,12 +56,18 @@ const STATUS_DEVICE_DOES_NOT_EXIST: NTSTATUS = 0xC00000C0u32 as NTSTATUS;
 pub struct FdoStorage {
     Extension: FDO_DEVICE_EXTENSION,
     RemoveLock: IO_REMOVE_LOCK_COMMON_BLOCK,
+    Reason: crate::reason::Reason,
 }
 
 const REMOVE_LOCK_SIZE: ULONG = core::mem::size_of::<IO_REMOVE_LOCK_COMMON_BLOCK>() as ULONG;
 
 unsafe fn remove_lock(Fdo: PDEVICE_OBJECT) -> PIO_REMOVE_LOCK {
     (&raw mut (*((*Fdo).DeviceExtension as *mut FdoStorage)).RemoveLock).cast()
+}
+
+/// For the completion of the running command.
+pub unsafe fn reason_of<'a>(extension: PFDO_DEVICE_EXTENSION) -> &'a mut crate::reason::Reason {
+    &mut (*extension.cast::<FdoStorage>()).Reason
 }
 
 pub unsafe fn hold_initialize(Fdo: PDEVICE_OBJECT) {
@@ -333,6 +339,105 @@ unsafe fn pop_first(FDODeviceExtension: PFDO_DEVICE_EXTENSION) -> PIRP {
         .cast::<IRP>();
     IoSetCancelRoutine(Irp, None);
     Irp
+}
+
+/// Ends the running request, whose answer is that the drive's medium was changed or that the drive was reset.
+/// The drive says so once, and would carry out the reads and writes that are waiting behind this one. They were
+/// meant for what was there before, so they get the same answer, `sense`.
+///
+/// The running request is completed here, and its slot is free only at the end: until the class driver has seen the
+/// answer it lets more requests through, and nobody may start one of them. Not in the C.
+pub unsafe fn answer_all(Fdo: PDEVICE_OBJECT, running: PIRP, sense: &[u8]) {
+    let extension = (*Fdo).DeviceExtension as PFDO_DEVICE_EXTENSION;
+    // Nobody's request, so that the place is taken also when the request's memory is used again.
+    let nobody: PSCSI_REQUEST_BLOCK = &raw mut (*extension).CurrentIrpContext.SenseSrb;
+
+    let mut waiting = core::mem::zeroed::<LIST_ENTRY>();
+    InitializeListHead(&raw mut waiting);
+    with_queue_locked(extension, || {
+        take_transfers(extension, &raw mut waiting);
+        (*extension).ActiveSrb = nobody;
+    });
+    IoCompleteRequest(running, IO_NO_INCREMENT as CCHAR);
+    answer(Fdo, &raw mut waiting, sense);
+
+    // Those that came in meanwhile, and no more than once. What was sent again in answer to the first ones is among
+    // them; it's meant for the new medium, and costs one more verify.
+    with_queue_locked(extension, || take_transfers(extension, &raw mut waiting));
+    answer(Fdo, &raw mut waiting, sense);
+
+    // What USBSTOR_QueueTerminateRequest does for a request that still exists.
+    with_queue_locked(extension, || {
+        (*extension).ActiveSrb = core::ptr::null_mut();
+        (*extension).IrpPendingCount -= 1;
+        if (*extension).IrpPendingCount == 0 {
+            KeSetEvent(
+                (&raw mut (*extension).NoPendingRequests) as PVOID,
+                IO_NO_INCREMENT as KPRIORITY,
+                0,
+            );
+        }
+    });
+}
+
+unsafe fn irp_of(entry: PLIST_ENTRY) -> PIRP {
+    entry
+        .wrapping_byte_sub(core::mem::offset_of!(
+            IRP,
+            Tail.Overlay.__bindgen_anon_2.ListEntry
+        ))
+        .cast::<IRP>()
+}
+
+/// Moves every waiting read and write to the list `to`. Inside with_queue_locked.
+unsafe fn take_transfers(extension: PFDO_DEVICE_EXTENSION, to: PLIST_ENTRY) {
+    const READ_6_10_12_16: [u8; 4] = [0x08, 0x28, 0xA8, 0x88];
+    let head = &raw mut (*extension).IrpListHead;
+    let mut entry = (*head).Flink;
+    while entry != head {
+        let following = (*entry).Flink;
+        let irp = irp_of(entry);
+        // A write's code is the read's and 2.
+        let code = *(&raw const (*request_of(irp)).Cdb).cast::<u8>() & !2;
+        if READ_6_10_12_16.contains(&code) {
+            RemoveEntryList(entry);
+            IoSetCancelRoutine(irp, None);
+            InsertTailList(to, entry);
+        }
+        entry = following;
+    }
+}
+
+/// Completes the requests of a list that is only ours, and empties it.
+unsafe fn answer(Fdo: PDEVICE_OBJECT, list: PLIST_ENTRY, sense: &[u8]) {
+    const SRB_STATUS_ERROR: UCHAR = 0x04;
+    const SRB_STATUS_AUTOSENSE_VALID: UCHAR = 0x80;
+    const CHECK_CONDITION: UCHAR = 2;
+    const STATUS_IO_DEVICE_ERROR: NTSTATUS = 0xC000_0185_u32 as NTSTATUS;
+    while !IsListEmpty(list) {
+        let irp = irp_of(RemoveHeadList(list));
+        let request = request_of(irp);
+        let length = sense.len().min((*request).SenseInfoBufferLength as usize);
+        (*request).SrbStatus = SRB_STATUS_ERROR;
+        if length != 0 && !(*request).SenseInfoBuffer.is_null() {
+            core::ptr::copy_nonoverlapping(
+                sense.as_ptr(),
+                (*request).SenseInfoBuffer.cast::<u8>(),
+                length,
+            );
+            (*request).SenseInfoBufferLength = length as UCHAR;
+            (*request).SrbStatus |= SRB_STATUS_AUTOSENSE_VALID;
+        } else {
+            (*request).SenseInfoBufferLength = 0;
+        }
+        (*request).ScsiStatus = CHECK_CONDITION;
+        (*request).DataTransferLength = 0;
+        (*irp).IoStatus.Information = 0;
+        (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_IO_DEVICE_ERROR;
+        USBSTOR_QueueTerminateRequest(Fdo, irp);
+        IoCompleteRequest(irp, IO_NO_INCREMENT as CCHAR);
+        hold_release(Fdo);
+    }
 }
 
 unsafe fn request_of(Irp: PIRP) -> PSCSI_REQUEST_BLOCK {
