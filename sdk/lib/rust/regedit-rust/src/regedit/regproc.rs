@@ -1797,26 +1797,32 @@ unsafe extern "C" fn export_registry_data(
     free(subkey_name as *mut ::core::ffi::c_void);
 }
 
-unsafe extern "C" fn REGPROC_open_export_file(
-    mut file_name: *mut WCHAR,
-    mut unicode: BOOL,
-) -> *mut FILE {
-    const REACTOS: bool = true;
-    let mut file: *mut FILE = core::ptr::null_mut::<FILE>();
+/// Writes an export to the file `file_name`, or to the standard output if that is "-".
+unsafe fn export_to(
+    file_name: *mut WCHAR,
+    owner: HWND,
+    unicode: BOOL,
+    mut body: impl FnMut(*mut FILE) -> bool,
+) -> BOOL {
     if lstrcmpW(file_name as LPCWSTR, RUSTCONV_WSTR_28276425D458.as_ptr()) == 0 {
-        file = (__iob_func() as *mut FILE).offset(1) as *mut FILE;
+        let file = (__iob_func() as *mut FILE).offset(1) as *mut FILE;
         _setmode(_fileno((file).cast()), (_O_BINARY as i32));
-    } else {
-        file = (_wfopen(file_name, RUSTCONV_WSTR_1EA9E69A696A.as_ptr())).cast();
-        if file.is_null() {
-            _wperror(RUSTCONV_WSTR_E89B9A83645C.as_ptr());
-            {
-                output_message(STRING_CANNOT_OPEN_FILE, file_name);
-                return core::ptr::null_mut::<FILE>();
-            }
-        }
+        export_header(file, unicode);
+        let complete = body(file);
+        fclose(file);
+        return complete as BOOL;
     }
+    let saved = crate::regedit::save::save_stream(file_name, owner, |file| {
+        export_header(file, unicode);
+        body(file)
+    });
+    if !saved {
+        output_message(STRING_CANNOT_OPEN_FILE, file_name);
+    }
+    saved as BOOL
+}
 
+unsafe fn export_header(file: *mut FILE, unicode: BOOL) {
     if unicode != 0 {
         static bom: [BYTE; 2] = [0xff, 0xfe];
         static header: [WCHAR; 39] = [
@@ -1844,8 +1850,6 @@ unsafe extern "C" fn REGPROC_open_export_file(
             file,
         );
     }
-
-    return file;
 }
 
 unsafe extern "C" fn open_export_key(key_class: HKEY, subkey: *mut WCHAR, path: *mut WCHAR) -> HKEY {
@@ -1869,11 +1873,11 @@ unsafe extern "C" fn export_key(
     mut file_name: *mut WCHAR,
     mut path: *mut WCHAR,
     mut unicode: BOOL,
+    owner: HWND,
 ) -> BOOL {
     let mut key_class: HKEY = core::ptr::null_mut();
     let mut key: HKEY = core::ptr::null_mut();
     let mut subkey: *mut WCHAR = core::ptr::null_mut();
-    let mut fp: *mut FILE = core::ptr::null_mut();
 
     key_class = parse_key_name(path, core::ptr::addr_of_mut!(subkey));
     if key_class.is_null() {
@@ -1889,61 +1893,59 @@ unsafe extern "C" fn export_key(
         return (FALSE) as BOOL;
     }
 
-    fp = REGPROC_open_export_file(file_name, unicode);
-    if fp.is_null() {
-        return (TRUE) as BOOL;
-    }
-    export_registry_data(fp, key, path, unicode);
-    export_newline(fp, unicode);
-    fclose(fp);
+    let saved = export_to(file_name, owner, unicode, |fp| {
+        export_registry_data(fp, key, path, unicode);
+        export_newline(fp, unicode);
+        true
+    });
 
     RegCloseKey(key);
-    return (TRUE) as BOOL;
+    saved
 }
 
-unsafe extern "C" fn export_all(mut file_name: *mut WCHAR, mut path: *mut WCHAR, mut unicode: BOOL) -> BOOL {
-    let mut fp: *mut FILE = ::core::ptr::null_mut::<FILE>();
-    let mut i: ::core::ffi::c_int = 0;
-    let mut classes: [HKEY; 2] = [HKEY_LOCAL_MACHINE, HKEY_USERS];
-    let mut key: HKEY = ::core::ptr::null_mut::<HKEY__>();
-    let mut class_name: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
-    fp = REGPROC_open_export_file(file_name, unicode);
-    if fp.is_null() {
-        return (TRUE) as BOOL;
-    }
-    i = 0 as ::core::ffi::c_int;
-    while (i as usize) < ARRAY_SIZE!(classes) as usize {
-        key = open_export_key(classes[i as usize], ::core::ptr::null_mut::<WCHAR>(), path);
-        if key.is_null() {
-            fclose(fp);
-            return (FALSE) as BOOL;
+unsafe extern "C" fn export_all(
+    file_name: *mut WCHAR,
+    path: *mut WCHAR,
+    unicode: BOOL,
+    owner: HWND,
+) -> BOOL {
+    let classes: [HKEY; 2] = [HKEY_LOCAL_MACHINE, HKEY_USERS];
+    export_to(file_name, owner, unicode, |fp| {
+        for (i, &class) in classes.iter().enumerate() {
+            let key = open_export_key(class, core::ptr::null_mut(), path);
+            if key.is_null() {
+                return false;
+            }
+            let name = *(&raw const reg_class_namesW as *const *const WCHAR).add(i);
+            let class_name = malloc(
+                (lstrlenW(name) as usize + 1) as size_t * core::mem::size_of::<WCHAR>() as size_t,
+            ) as *mut WCHAR;
+            if class_name.is_null() {
+                RegCloseKey(key);
+                return false;
+            }
+            lstrcpyW(class_name, name);
+            export_registry_data(fp, class, class_name, unicode);
+            free(class_name as *mut core::ffi::c_void);
+            RegCloseKey(key);
         }
-        class_name = malloc(
-            ((lstrlenW(
-                *(&raw mut reg_class_namesW as *mut *const WCHAR).offset(i as isize) as LPCWSTR,
-            ) + 1 as ::core::ffi::c_int) as size_t)
-                .wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t),
-        ) as *mut WCHAR;
-        lstrcpyW(
-            class_name as LPWSTR,
-            *(&raw mut reg_class_namesW as *mut *const WCHAR).offset(i as isize) as LPCWSTR,
-        );
-        export_registry_data(fp, classes[i as usize], class_name, unicode);
-        free(class_name as *mut ::core::ffi::c_void);
-        RegCloseKey(key);
-        i += 1;
-    }
-    export_newline(fp, unicode);
-    fclose(fp);
-    return (TRUE) as BOOL;
+        export_newline(fp, unicode);
+        true
+    })
 }
+/// `owner` is null for the command line.
 #[no_mangle]
-pub unsafe extern "C" fn export_registry_key(file_name: *mut WCHAR, path: *mut WCHAR, format: DWORD) -> BOOL {
+pub unsafe extern "C" fn export_registry_key(
+    file_name: *mut WCHAR,
+    path: *mut WCHAR,
+    format: DWORD,
+    owner: HWND,
+) -> BOOL {
     let unicode: BOOL = (format == REG_FORMAT_5) as BOOL;
 
     if !path.is_null() && *path != 0 {
-        return export_key(file_name, path, unicode);
+        return export_key(file_name, path, unicode, owner);
     } else {
-        return export_all(file_name, path, unicode);
+        return export_all(file_name, path, unicode, owner);
     }
 }

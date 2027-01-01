@@ -209,9 +209,19 @@ unsafe extern "C" fn PerformRegAction(action: REGEDIT_ACTION, argv: *mut *mut WC
             let mut key_name: *mut WCHAR = *argv.offset(*i as isize);
 
             if !key_name.is_null() && *key_name != 0 {
-                export_registry_key(filename_0, key_name, REG_FORMAT_5 as DWORD);
+                export_registry_key(
+                    filename_0,
+                    key_name,
+                    REG_FORMAT_5 as DWORD,
+                    core::ptr::null_mut(),
+                );
             } else {
-                export_registry_key(filename_0, core::ptr::null_mut(), REG_FORMAT_5 as DWORD);
+                export_registry_key(
+                    filename_0,
+                    core::ptr::null_mut(),
+                    REG_FORMAT_5 as DWORD,
+                    core::ptr::null_mut(),
+                );
             }
             // break
         }
