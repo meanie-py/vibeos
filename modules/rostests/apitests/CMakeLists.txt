@@ -5,7 +5,7 @@ include_directories(include)
 
 # Real exception handlers for every apitest. The build's default, _USE_DUMMY_PSEH, turns
 # _SEH2_EXCEPT into dead code: a test that faults on purpose (StartSeh ... EndSeh) then dies
-# there, on Windows as well, and what comes after it is never tested. Handlers.c in
+# there, on Windows as well, and what comes after it is never tested. The test Handlers in
 # kernel32 and shlwapi check that this works.
 #
 # -fasync-exceptions covers a fault in the __try block's own code; without it only one in a
@@ -29,7 +29,7 @@ function(apitest_own_snprintf _target)
     set_source_files_properties(${_source} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endfunction()
 
-# For a program whose __try blocks call an inline function of the SDK (seh_shims.c).
+# For a program whose __try blocks call an inline function of the SDK (see seh_shims).
 function(apitest_seh_shims _target)
     set(_source ${ApiTests_SOURCE_DIR}/seh_shims.c)
     target_sources(${_target} PRIVATE ${_source})

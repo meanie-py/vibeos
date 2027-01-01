@@ -5,8 +5,9 @@
 # keybd_event and the two ole32 rows are from 20261228-021209-XwGslh and 20261227-020558-6C7LuF, the same in both.
 # A sweep with `--payload apitest` compares itself with this table and fails on anything worse.
 # Which of these Windows 11 passes: ../win11-amd64/apitest.txt.
-# `count-varies:` marks were measured one by one. NtCreateThread: x87 state. NtQueryInformationProcess :169/:166:
-# the UserTime/KernelTime "values must have increased" checks need a clock tick charged to that mode between two reads.
+# `count-varies:` marks were measured one by one. NtCreateThread: x87 state. NtQueryInformationProcess :169/:166/:173:
+# the UserTime/KernelTime "values must have increased" checks need a clock tick charged to that mode between two reads,
+# and :173 fails when the ticks fill the time between them exactly (20261231-180036-xGCVCP).
 # `setup:` rows are not judged: the sweep's setup breaks them.
 # setup: user32_apitest.exe LoadImageGCC: writes below %SystemRoot%, which is the read-only live CD in a sweep; the test doesn't check the open and crashes, and on Windows it returns at once
 # setup: ntdll_apitest.exe NtReadFile: writes below %SystemRoot%, which is the read-only live CD in a sweep
@@ -1002,6 +1003,7 @@ ntdll_apitest.exe NtQueryInformationFile OK pass=6 fail=0 skip=0 exit=0
 ntdll_apitest.exe NtQueryInformationProcess FAIL-EXIT pass=180 fail=8 skip=33 exit=8
     assert? NtQueryInformationProcess.c:166
     assert? NtQueryInformationProcess.c:169
+    assert? NtQueryInformationProcess.c:173
     assert probelib.c:131
 ntdll_apitest.exe NtQueryInformationThread FAIL-EXIT pass=253 fail=46 skip=0 exit=46
     assert NtQueryInformationThread.c:204
