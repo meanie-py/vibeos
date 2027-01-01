@@ -1370,6 +1370,16 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
 - On purpose, stays: amd64 `PTE_WRITECOPY` carries NX, as on Windows; the C's has no NX.
 
 ### Owed work (moved from closed docs)
+- [ ] **SetDIBitsToDevice: bands of a bottom-up image** *(filed 2026-12-31)*. Of 300 combinations of source row, height,
+  first row and row count, 160 draw other rows than Windows 11 and 122 return another count; the 300 with a top-down
+  image are all the same. Work out Windows' rule from the measurement, as `TopDownBand` in gdi32-rust's bitmap.rs has it
+  for top-down images. **Measurement and program:** `~/vibeos-rust-staging/upstream-sync/vis5/` (`win.txt`, `vis5.c`).
+  **Size:** a day.
+- [ ] **SetWindowPos: an owner and its popups move as one group** *(filed 2026-12-31)*. `SWP_NOOWNERZORDER` leaves the
+  popups in place now; without it, Windows moves owner and popups together, and DeferWindowPos applies its batch as a
+  whole (user32_apitest DeferWindowPos, 14 checks). **First:** measure on Windows 11 the order of the windows and the
+  WM_WINDOWPOSCHANGING/CHANGED messages for an owner with two popups, one of them topmost, moved up, down and behind
+  another window, one at a time and in a batch. Windows 11 fails some of the test's checks itself. **Size:** days.
 - [ ] **More holiday logos: Valentine's Day, New Year, local cultural holidays** *(filed 2026-12-31, wished for by the
   user)*. Each is one table entry and one picture (190x224, 16 colours, two of them its own). Fixed dates and the choice
   by region are in place; the region is the system locale's, since no user is loaded when the logo is drawn. Moving

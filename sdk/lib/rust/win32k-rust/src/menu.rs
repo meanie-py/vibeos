@@ -323,7 +323,7 @@ pub static mut fInEndMenu: BOOL = 0;
 pub const MM_SETMENUHANDLE: UINT = WM_USER + 0;
 pub const MM_GETMENUHANDLE: UINT = WM_USER + 1;
 
-pub const TF_ENDMENU: UINT = 0x10000;
+pub const TF_ENDMENU: UINT = 0x80000; // travels with the caller's TPM_ flags, so it needs a bit of its own
 pub const TF_SUSPENDPOPUP: UINT = 0x20000;
 pub const TF_SKIPREMOVE: UINT = 0x40000;
 
@@ -370,6 +370,7 @@ pub struct MTRACKER {
 pub const TPM_INTERNAL: UINT = 0xF0000000;
 pub const TPM_BUTTONDOWN: UINT = 0x40000000;
 pub const TPM_POPUPMENU: UINT = 0x20000000;
+pub const TPM_WORKAREA: UINT = 0x10000; // winuser.h, from Windows 7 on
 
 pub const ITEM_PREV: INT = -1;
 pub const ITEM_NEXT: INT = 1;
@@ -390,7 +391,8 @@ pub const VALID_TPM_FLAGS: UINT = TPM_LAYOUTRTL
     | TPM_RIGHTALIGN
     | TPM_CENTERALIGN
     | TPM_RIGHTBUTTON
-    | TPM_RECURSE;
+    | TPM_RECURSE
+    | TPM_WORKAREA;
 
 
 // GetNCHitEx — FASTCALL (nonclient.rs `@GetNCHitEx@12`). i386 fastcall, cdecl else.
@@ -3794,27 +3796,35 @@ unsafe fn RECTL_Intersect(pRect: *const RECT, x: INT, y: INT, width: UINT, heigh
     RECTL_bIntersectRect((&mut dum as *mut RECT).cast(), pRect.cast(), (&mut other as *mut RECT).cast())
 }
 
-unsafe fn MENU_MoveRect(flags: UINT, x: *mut INT, y: *mut INT, width: INT, height: INT, pExclude: *const RECT, monitor: PMONITOR) -> BOOL {
+unsafe fn MENU_MoveRect(
+    flags: UINT,
+    x: *mut INT,
+    y: *mut INT,
+    width: INT,
+    height: INT,
+    pExclude: *const RECT,
+    area: &RECTL,
+) -> BOOL {
     if flags & TPM_VERTICAL != 0 {
         if flags & TPM_BOTTOMALIGN != 0 {
-            if (*pExclude).top - height >= (*monitor).rcMonitor.top {
+            if (*pExclude).top - height >= area.top {
                 *y = (*pExclude).top - height;
                 return 1;
             }
         } else {
-            if (*pExclude).bottom + height < (*monitor).rcMonitor.bottom {
+            if (*pExclude).bottom + height < area.bottom {
                 *y = (*pExclude).bottom;
                 return 1;
             }
         }
     } else {
         if flags & TPM_RIGHTALIGN != 0 {
-            if (*pExclude).left - width >= (*monitor).rcMonitor.left {
+            if (*pExclude).left - width >= area.left {
                 *x = (*pExclude).left - width;
                 return 1;
             }
         } else {
-            if (*pExclude).right + width < (*monitor).rcMonitor.right {
+            if (*pExclude).right + width < area.right {
                 *x = (*pExclude).right;
                 return 1;
             }
@@ -3869,34 +3879,38 @@ unsafe fn MENU_ShowPopup(pwndOwner: PWND, menu: PMENU, id: UINT, mut flags: UINT
     if monitor.is_null() {
         return FALSE as BOOL; // no monitor to show it on
     }
+    // DIVERGES from the C, which refuses the flag: as on Windows 11, the work area takes the
+    // whole monitor's place in all that follows.
+    let area: RECTL = if flags & TPM_WORKAREA != 0 { (*monitor).rcWork } else { (*monitor).rcMonitor };
 
-    if x + width > (*monitor).rcMonitor.right {
-        x = (*monitor).rcMonitor.right - width;
+    if x + width > area.right {
+        x = area.right - width;
     }
 
-    if x < (*monitor).rcMonitor.left {
+    if x < area.left {
         x = 0;
 
-        if x < (*monitor).rcMonitor.left || x >= (*monitor).rcMonitor.right || bIsPopup != 0 {
-            x = (*monitor).rcMonitor.left;
+        if x < area.left || x >= area.right || bIsPopup != 0 {
+            x = area.left;
         }
     }
 
-    if y < (*monitor).rcMonitor.top {
+    if y < area.top {
         y += height;
 
-        if y < (*monitor).rcMonitor.top || y >= (*monitor).rcMonitor.bottom || bIsPopup != 0 {
-            y = (*monitor).rcMonitor.top;
+        if y < area.top || y >= area.bottom || bIsPopup != 0 {
+            y = area.top;
         }
     }
 
-    if y + height > (*monitor).rcMonitor.bottom {
-        if (y - height) < (*monitor).rcMonitor.top || y >= (*monitor).rcMonitor.bottom {
-            y = (*monitor).rcMonitor.bottom - height;
+    if y + height > area.bottom {
+        if (y - height) < area.top || y >= area.bottom {
+            y = area.bottom - height;
         } else {
+            // A submenu ends level with its entry; a menu opened at a point ends there, as on Windows 11.
             let adjHgt: INT = y + UserGetSystemMetrics(SM_CYMENUSIZE as ULONG) +
                 2 * UserGetSystemMetrics(SM_CYDLGFRAME as ULONG);
-            if adjHgt >= (*monitor).rcMonitor.bottom {
+            if bIsPopup != 0 || adjHgt >= area.bottom {
                 y -= height;
             } else {
                 y = adjHgt - height;
@@ -3907,7 +3921,7 @@ unsafe fn MENU_ShowPopup(pwndOwner: PWND, menu: PMENU, id: UINT, mut flags: UINT
     if !pExclude.is_null() {
         let mut Cleaned: RECT = core::mem::zeroed();
 
-        if RECTL_bIntersectRect((&mut Cleaned as *mut RECT).cast(), pExclude.cast(), core::ptr::addr_of!((*monitor).rcMonitor).cast()) != 0 &&
+        if RECTL_bIntersectRect((&mut Cleaned as *mut RECT).cast(), pExclude.cast(), core::ptr::from_ref(&area).cast()) != 0 &&
             RECTL_Intersect(&Cleaned, x, y, width as u32, height as u32) != 0 {
             let flag_mods: [UINT; 4] = [
                 0,
@@ -3921,7 +3935,7 @@ unsafe fn MENU_ShowPopup(pwndOwner: PWND, menu: PMENU, id: UINT, mut flags: UINT
                 let mut tx: INT = x;
                 let mut ty: INT = y;
 
-                if MENU_MoveRect(flags ^ flag_mods[n as usize], &mut tx, &mut ty, width, height, &Cleaned, monitor) != 0 &&
+                if MENU_MoveRect(flags ^ flag_mods[n as usize], &mut tx, &mut ty, width, height, &Cleaned, &area) != 0 &&
                     RECTL_Intersect(&Cleaned, tx, ty, width as u32, height as u32) == 0 {
                     x = tx;
                     y = ty;
@@ -4879,6 +4893,7 @@ unsafe fn MENU_TrackMenu(
     let mut msg: MSG = core::mem::zeroed();
     let mut fRemove: BOOL;
     let mut executedMenuId: INT = -1;
+    let mut pressed_outside = false;
     let mut mt: MTRACKER = core::mem::zeroed();
     let capture_win: HWND;
     let mut pmMouse: PMENU;
@@ -5007,6 +5022,14 @@ unsafe fn MENU_TrackMenu(
             pmMouse = MENU_PtMenu(mt.TopMenu, mt.Pt);
 
             match msg.message {
+                // As on Windows 11: a press outside every menu ends the menu, whatever the flags,
+                // and stays in the queue for the window it is meant for.
+                WM_RBUTTONDBLCLK | WM_RBUTTONDOWN | WM_LBUTTONDBLCLK | WM_LBUTTONDOWN
+                    if pmMouse.is_null() =>
+                {
+                    fInsideMenuLoop = 0;
+                    pressed_outside = true;
+                }
                 m if m == WM_RBUTTONDBLCLK || m == WM_RBUTTONDOWN => {
                     if wFlags & TPM_RIGHTBUTTON == 0 {
                         if msg.message == WM_RBUTTONDBLCLK {
@@ -5021,7 +5044,9 @@ unsafe fn MENU_TrackMenu(
                         } else {
                             fRemove = MENU_ButtonDown(&mut mt, pmMouse, wFlags);
                         }
-                        fInsideMenuLoop = fRemove;
+                        // On the frame of a popup nothing is chosen, and the menu stays open.
+                        fInsideMenuLoop =
+                            (fRemove != 0 || (*pmMouse).fFlags & MNF_POPUP != 0) as BOOL;
                         if msg.message == WM_RBUTTONDBLCLK {
                             fInsideMenuLoop = 0;
                         }
@@ -5036,7 +5061,8 @@ unsafe fn MENU_TrackMenu(
                     } else {
                         fRemove = MENU_ButtonDown(&mut mt, pmMouse, wFlags);
                     }
-                    fInsideMenuLoop = fRemove;
+                    // On the frame of a popup nothing is chosen, and the menu stays open.
+                    fInsideMenuLoop = (fRemove != 0 || (*pmMouse).fFlags & MNF_POPUP != 0) as BOOL;
                     if msg.message == WM_RBUTTONDBLCLK {
                         fInsideMenuLoop = 0;
                     }
@@ -5284,6 +5310,20 @@ unsafe fn MENU_TrackMenu(
         (*mt.TopMenu).TimeToHide = 0;
     }
 
+    if pressed_outside {
+        // The menu is gone; another program's window gets the press now, before its button is released,
+        // and may open a menu with it.
+        MENU_ForgetTopPopup();
+        co_IntGetPeekMessage(
+            &mut msg,
+            core::ptr::null_mut(),
+            WM_MOUSEFIRST,
+            WM_MOUSELAST,
+            PM_NOREMOVE,
+            0,
+        );
+    }
+
     EngSetLastError(ERROR_SUCCESS);
     if wFlags & TPM_RETURNCMD == 0 {
         return 1;
@@ -5365,6 +5405,16 @@ unsafe extern "C" fn MENU_ExitTracking(pWnd: PWND, bPopup: BOOL, wFlags: UINT) -
     MENU_ExitTracking_impl(pWnd, bPopup, wFlags)
 }
 
+/// `top_popup` is one for all programs: a thread clears it only for a menu of its own, since the
+/// press that ended that menu may have opened another program's meanwhile.
+unsafe fn MENU_ForgetTopPopup() {
+    let window = ValidateHwndNoErr(top_popup);
+    if window.is_null() || head_pti(window) == GetW32ThreadInfo() {
+        top_popup = core::ptr::null_mut();
+        top_popup_hmenu = core::ptr::null_mut();
+    }
+}
+
 unsafe fn MENU_ExitTracking_impl(pWnd: PWND, bPopup: BOOL, wFlags: UINT) -> BOOL {
     IntNotifyWinEvent(EVENT_SYSTEM_MENUEND as DWORD, pWnd, OBJID_WINDOW as LONG, CHILDID_SELF as LONG, 0);
 
@@ -5374,8 +5424,7 @@ unsafe fn MENU_ExitTracking_impl(pWnd: PWND, bPopup: BOOL, wFlags: UINT) -> BOOL
 
     co_UserShowCaret(core::ptr::null_mut());
 
-    top_popup = core::ptr::null_mut();
-    top_popup_hmenu = core::ptr::null_mut();
+    MENU_ForgetTopPopup();
 
     TRUE as BOOL
 }
@@ -5495,6 +5544,7 @@ pub unsafe extern "fastcall" fn IntTrackPopupMenuEx(
     }
 
     if pti != head_pti(pWnd) {
+        EngSetLastError(ERROR_INVALID_PARAMETER); // as Windows 11 for the desktop window
         return ret;
     }
 
@@ -5590,6 +5640,7 @@ pub unsafe extern "C" fn IntTrackPopupMenuEx(
     }
 
     if pti != head_pti(pWnd) {
+        EngSetLastError(ERROR_INVALID_PARAMETER); // as Windows 11 for the desktop window
         return ret;
     }
 
