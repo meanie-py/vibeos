@@ -84,15 +84,16 @@ const fn is_link(attributes: u32, reparse_tag: u32) -> bool {
 const _: () = {
     const DIR: u32 = FILE_ATTRIBUTE_DIRECTORY;
     const REPARSE: u32 = FILE_ATTRIBUTE_REPARSE_POINT;
-    const JUNCTION: u32 = 0xA000_0003; // and a mounted volume
-    const SYMLINK: u32 = 0xA000_000C;
-    const CLOUD: u32 = 0x9000_001A;
-    assert!(is_link(DIR | REPARSE, JUNCTION) && is_link(DIR | REPARSE, SYMLINK));
-    assert!(!is_link(DIR | REPARSE, CLOUD));
-    assert!(!is_link(DIR, JUNCTION)); // the field means nothing then
-    assert!(!is_link(REPARSE, SYMLINK)); // to a file: DeleteFile takes only the link
+    const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA000_0003; // a junction's too
+    const IO_REPARSE_TAG_SYMLINK: u32 = 0xA000_000C;
+    const IO_REPARSE_TAG_CLOUD: u32 = 0x9000_001A;
+    assert!(is_link(DIR | REPARSE, IO_REPARSE_TAG_MOUNT_POINT));
+    assert!(is_link(DIR | REPARSE, IO_REPARSE_TAG_SYMLINK));
+    assert!(!is_link(DIR | REPARSE, IO_REPARSE_TAG_CLOUD));
+    assert!(!is_link(DIR, IO_REPARSE_TAG_MOUNT_POINT)); // the field means nothing then
+    assert!(!is_link(REPARSE, IO_REPARSE_TAG_SYMLINK)); // to a file: DeleteFile takes only the link
 };
-unsafe fn is_link_entry(wfd: &WIN32_FIND_DATAW) -> bool {
+fn is_link_entry(wfd: &WIN32_FIND_DATAW) -> bool {
     is_link(wfd.dwFileAttributes, wfd.dwReserved0)
 }
 /// Whether `path` is a junction, a mounted volume or a symbolic link to a folder. What lies behind
@@ -2127,8 +2128,9 @@ unsafe extern "C" fn delete_files(op: *mut FILE_OPERATION, flFrom: *const FILE_L
                     (*file_entry).szFullPath,
                     core::ptr::null_mut(),
                 );
-            } else if error == ERROR_SHARING_VIOLATION {
-                // The bin or the file is busy. Nobody is asked here, so nothing is lost for good.
+            } else if error != ERROR_NOT_SUPPORTED {
+                // A file too large for the bin is deleted. For anything else, such as a full disk or
+                // a file in use, nobody is asked here, so it stays.
                 (*(*op).req).fAnyOperationsAborted = TRUE;
                 return error as i32;
             } else {
@@ -2670,7 +2672,8 @@ pub unsafe extern "C" fn SHELL32_FileOperation(
         SHUpdateRecycleBinIcon();
     }
 
-    if ret == 0 && op.dwFailed != 0 {
+    let failed = ret == 0 && op.dwFailed != 0;
+    if failed {
         ret = op.dwFailed as i32;
         (*lpFileOp).fAnyOperationsAborted = TRUE;
     }
@@ -2681,11 +2684,15 @@ pub unsafe extern "C" fn SHELL32_FileOperation(
         ret = (ERROR_FILE_NOT_FOUND) as i32;
     }
 
-    let hr = SHELL32_FileOpErrorToHResult(ret, ((*lpFileOp).fAnyOperationsAborted) as u8);
+    // The message names what went wrong, not that something did.
+    let aborted = if failed { 0 } else { ((*lpFileOp).fAnyOperationsAborted) as u8 };
+    let hr = SHELL32_FileOpErrorToHResult(ret, aborted);
 
     FileOpCallback(&mut op, FOCE_FINISHOPERATIONS, core::ptr::null(), core::ptr::null(), 0, hr);
 
-    if hr < 0 && CanShowFileOpErrorUI(op.req as *const SHFILEOPSTRUCTW) != 0 && op.bHasDisplayedError == 0 {
+    // Whoever said no knows it.
+    let cancelled = hr == HRESULT_FROM_WIN32((ERROR_CANCELLED) as i32);
+    if hr < 0 && !cancelled && CanShowFileOpErrorUI(op.req as *const SHFILEOPSTRUCTW) != 0 && op.bHasDisplayedError == 0 {
         SHELL_ErrorBox((op.hWndOwner as *mut c_void).cast(), (hr) as u32);
     }
 

@@ -482,21 +482,12 @@ pub unsafe fn SHELL_SingleFileOperation_body(hWnd: HWND, Op: UINT, pszFrom: LPCW
     SHFileOperationW(&mut fos)
 }
 
-/// Whether a path with these attributes is a junction, a mounted volume or a symbolic link to a
-/// folder. Other reparse points, such as a cloud drive's folders, hold their files themselves.
-unsafe fn is_folder_link(path: LPCWSTR, attributes: u32) -> bool {
+/// A junction, a mounted volume or a symbolic link to a folder, by what FindFirstFile says of it.
+/// Other reparse points, such as a cloud drive's folders, hold their files themselves.
+const fn is_folder_link(attributes: u32, reparse_tag: u32) -> bool {
     const LINK: u32 = FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT;
     const NAME_SURROGATE: u32 = 0x2000_0000;
-    if attributes & LINK != LINK {
-        return false;
-    }
-    let mut found: WIN32_FIND_DATAW = core::mem::zeroed();
-    let search = FindFirstFileW(path, (&mut found as *mut WIN32_FIND_DATAW).cast());
-    if search == INVALID_HANDLE_VALUE {
-        return true;
-    }
-    FindClose(search);
-    found.dwReserved0 & NAME_SURROGATE != 0
+    attributes & LINK == LINK && reparse_tag & NAME_SURROGATE != 0
 }
 
 pub unsafe fn IntDeleteRecursive_body(FullName: LPCWSTR) -> BOOL {
@@ -519,7 +510,14 @@ pub unsafe fn IntDeleteRecursive_body(FullName: LPCWSTR) -> BOOL {
                 break 'cleanup;
             }
         }
-        if is_folder_link(FullName, file_attributes) {
+        // Without an answer a reparse point counts as a link, so that nothing behind it goes.
+        find_data.dwReserved0 = u32::MAX;
+        h_search = FindFirstFileW(FullName, (&mut find_data as *mut WIN32_FIND_DATAW).cast());
+        if h_search != INVALID_HANDLE_VALUE {
+            FindClose(h_search);
+            h_search = INVALID_HANDLE_VALUE;
+        }
+        if is_folder_link(file_attributes, find_data.dwReserved0) {
             // What a junction or a symbolic link leads to isn't in the bin: only the link goes.
             if RemoveDirectoryW(FullName) == 0 {
                 break 'cleanup;
@@ -704,6 +702,18 @@ unsafe fn resize_database(this: *mut RecycleBin5, records: i32) -> HRESULT {
     hr
 }
 
+/// The start of an INFO2 without records, in a file that is empty or stops before its end.
+unsafe fn write_header(file: HANDLE) -> HRESULT {
+    let header: [u32; 5] = [5, 0, 0, RECORD as u32, 0];
+    let bytes = core::mem::size_of_val(&header) as u32;
+    let mut written = 0;
+    SetFilePointer(file, 0, core::ptr::null_mut(), FILE_BEGIN);
+    if WriteFile(file, header.as_ptr().cast(), bytes, &mut written, core::ptr::null_mut()) == 0 {
+        return HResultFromWin32(GetLastError());
+    }
+    if written == bytes { S_OK } else { HRESULT_FROM_WIN32(ERROR_DISK_FULL) }
+}
+
 /// INFO2 in memory and the number of its records. The caller unmaps it.
 unsafe fn map_database(this: *mut RecycleBin5) -> Result<(*mut INFO2_HEADER, usize), HRESULT> {
     let size = GetFileSize((*this).m_hInfo, core::ptr::null_mut());
@@ -878,7 +888,11 @@ pub unsafe fn RecycleBin5_DeleteFile_body(this: *mut RecycleBin5, szFileName: LP
 
         let mut record: DELETED_FILE_RECORD = core::mem::zeroed();
         record.dwDriveNumber = (tolower(*szFullName as i32) - 0x61i32) as DWORD;
-        record.dwPhysicalFileSize = ROUND_UP(size, BytesPerSector * SectorsPerCluster);
+        record.dwPhysicalFileSize = if size > u32::MAX - BytesPerSector * SectorsPerCluster {
+            u32::MAX // one cluster below 4 GB there's nothing to round up to
+        } else {
+            ROUND_UP(size, BytesPerSector * SectorsPerCluster)
+        };
         GetSystemTime(&mut SystemTime);
         let mut deletion_time: FILETIME = core::mem::zeroed();
         if SystemTimeToFileTime(&SystemTime, &mut deletion_time) == 0 {
@@ -899,8 +913,17 @@ pub unsafe fn RecycleBin5_DeleteFile_body(this: *mut RecycleBin5, szFileName: LP
             core::ptr::null_mut(),
         ) == 0
         {
-            hr = HRESULT_FROM_WIN32(ERROR_INVALID_NAME);
-            break 'main_body;
+            // Too long in this code page. Nothing reads it here; the start is enough for others.
+            WideCharToMultiByte(
+                CP_ACP,
+                0,
+                szFullName,
+                MAX_PATH as i32 / 4,
+                core::ptr::addr_of_mut!(record.FileNameA) as LPSTR,
+                MAX_PATH as i32 - 1,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+            );
         }
 
         record.dwRecordUniqueId = match next_number(this) {
@@ -1240,31 +1263,7 @@ pub unsafe fn RecycleBin5_Create_body(Folder: LPCWSTR, OwnerSid: PSID) -> HRESUL
             break 'cleanup_main;
         }
 
-        let info2_contents: [u32; 5] = [
-            5 as u32,
-            0 as u32,
-            0 as u32,
-            0x320 as u32,
-            0 as u32,
-        ];
-        let bytes_to_write = core::mem::size_of_val(&info2_contents) as u32;
-        bytes_written = 0;
-        if WriteFile(
-            hFile,
-            info2_contents.as_ptr().cast(),
-            bytes_to_write,
-            &mut bytes_written,
-            core::ptr::null_mut(),
-        ) == 0
-        {
-            hr = HRESULT_FROM_WIN32(GetLastError());
-            break 'cleanup_main;
-        }
-        if bytes_written == bytes_to_write {
-            hr = S_OK;
-        } else {
-            hr = E_FAIL;
-        }
+        hr = write_header(hFile);
         break 'cleanup_main;
     }
 
@@ -1404,6 +1403,13 @@ pub unsafe fn RecycleBin5_Init_body(this: *mut RecycleBin5, VolumePath: LPCWSTR)
         if (*this).m_hInfo == INVALID_HANDLE_VALUE {
             hr = HRESULT_FROM_WIN32(GetLastError());
             break 'init hr;
+        }
+        // Made when the disk was full, or by a program that was stopped just then.
+        if (GetFileSize((*this).m_hInfo, core::ptr::null_mut()) as usize) < core::mem::size_of::<INFO2_HEADER>() {
+            hr = write_header((*this).m_hInfo);
+            if hr < 0 {
+                break 'init hr;
+            }
         }
 
         (*this).m_hInfoMapped = CreateFileMappingW(
