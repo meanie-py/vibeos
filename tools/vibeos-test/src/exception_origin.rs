@@ -55,7 +55,10 @@ fn reports(log: &str) -> Vec<Option<Report>> {
         .map(|text| {
             let (mut code, mut pc, mut sp, mut thread) = (None, None, None, None);
             for c in REGISTERS.captures_iter(text) {
-                let hex = |i: usize| c.get(i).and_then(|m| u64::from_str_radix(m.as_str(), 16).ok());
+                let hex = |i: usize| {
+                    c.get(i)
+                        .and_then(|m| u64::from_str_radix(m.as_str(), 16).ok())
+                };
                 let (slot, value) = match (hex(1), hex(2).or(hex(3)), hex(4), hex(5)) {
                     (Some(v), ..) => (&mut code, v),
                     (_, Some(v), ..) => (&mut pc, v),
@@ -117,7 +120,10 @@ pub fn of(serial: &str, image: &str, status: u32, end: usize) -> Option<Exceptio
     if mixed {
         return None;
     }
-    all[first].as_ref().map(|r| Exception { code: r.code, pc: r.pc })
+    all[first].as_ref().map(|r| Exception {
+        code: r.code,
+        pc: r.pc,
+    })
 }
 
 /// The module a user address lies in and the offset in it, by the base addresses the 64-bit
@@ -183,10 +189,16 @@ fn plain(symbol: &str) -> &str {
     let (mut at, mut name) = (2, symbol);
     while let Some(digits) = symbol[at..].find(|c: char| c.is_ascii_digit()) {
         let from = at + digits;
-        let n = symbol[from..].bytes().take_while(u8::is_ascii_digit).count();
+        let n = symbol[from..]
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count();
         // An identifier that begins with a digit or `_` has a `_` in front.
         let start = from + n + usize::from(symbol[from + n..].starts_with('_'));
-        let end = symbol[from..from + n].parse().ok().and_then(|l: usize| start.checked_add(l));
+        let end = symbol[from..from + n]
+            .parse()
+            .ok()
+            .and_then(|l: usize| start.checked_add(l));
         match end.and_then(|e| symbol.get(start..e)) {
             Some(id) if id.len() > 1 && !id.starts_with(|c: char| c.is_ascii_digit()) => {
                 name = id;
@@ -275,7 +287,10 @@ mod tests {
         let log = example() + mixed + &arm64(0xC000_0005, 2, 0x12_8F10, TEB);
         assert_eq!(cause(&log), FIRST);
         // The report is another program's.
-        assert_eq!(cause(&(example() + &arm64_end("sol.exe", 0xC000_0005, TEB))), None);
+        assert_eq!(
+            cause(&(example() + &arm64_end("sol.exe", 0xC000_0005, TEB))),
+            None
+        );
     }
 
     #[test]

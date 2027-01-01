@@ -147,8 +147,7 @@ pub fn registry(repo: &Path) -> String {
 }
 
 static ORIGIN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"first exception (0x[0-9A-F]{8}) at ([A-Za-z0-9_]+)!([A-Za-z0-9_]+)")
-        .unwrap()
+    Regex::new(r"first exception (0x[0-9A-F]{8}) at ([A-Za-z0-9_]+)!([A-Za-z0-9_]+)").unwrap()
 });
 
 /// The entries of the registry: each begins with `- **` at the start of a line.
@@ -221,13 +220,19 @@ mod tests {
 
     #[test]
     fn an_ended_program_is_known_by_where_its_trouble_began() {
-        let registry = "## Known\n- **Out of pages** 0xC0000006, in ntdll's `RtlpCommit`, 0xC0000005\n\
+        let registry =
+            "## Known\n- **Out of pages** 0xC0000006, in ntdll's `RtlpCommit`, 0xC0000005\n\
                         - **Other** StartupHasBeenRun RtlpFree 0xC0000005 ntdll\n";
         let sig = |origin: &str| {
             format!("probe viewprot: PROBE_NEVER_RAN: {origin}, explorer ended with 0xC0000005, and the next one left the startup programs out (\"StartupHasBeenRun already set\")")
         };
         assert_eq!(
-            known(&sig("first exception 0xC0000006 at ntdll!RtlpCommit"), &[], registry).unwrap(),
+            known(
+                &sig("first exception 0xC0000006 at ntdll!RtlpCommit"),
+                &[],
+                registry
+            )
+            .unwrap(),
             "roadmap names 0xC0000006 at ntdll!RtlpCommit"
         );
         for origin in [
