@@ -108,6 +108,7 @@ def main():
     print(command(qmp, "qmp_capabilities"), flush=True)
     done = set()
     changed = set()
+    refused = False
     late = []
     drives = command(qmp, "query-block")["return"]
     discs = {drive["device"]: drive["inserted"]["file"] for drive in drives if "inserted" in drive}
@@ -178,6 +179,7 @@ def main():
                 force=True,
             )
             print(time.strftime("%T"), cycle, "disc", disc, "->", reply, flush=True)
+            refused |= "error" in reply
             # Should the guest never ask for the image: copies of it while it's in the drive.
             if (
                 save and int(cycle) < 600
@@ -186,15 +188,20 @@ def main():
                     (time.time() + after, disc, f"{disc}.cycle{cycle}.after{after}s")
                     for after in (10, 30, 90, 300)
                 ]
-        for cycle, drive, disc in re.findall(
-            r"\[UNPLUG\] cycle (\d+) grow dev=(\w+) drive=(\w+)\s", text
-        ):
+        for cycle, disc in re.findall(r"\[UNPLUG\] cycle (\d+) grow dev=\w+ drive=(\w+)\s", text):
             if (cycle, "grow") in done:
                 continue
             done.add((cycle, "grow"))
             # The medium stays, and the drive reports a unit attention: another capacity.
             size = os.path.getsize(on_linux(discs[disc])) + (1 << 20)
-            reply = command(qmp, "block_resize", id=disks.get(drive, drive), size=size)
+            # By the node that has this image now: block_resize doesn't know the drive's id.
+            node = next(
+                drive["inserted"]["node-name"]
+                for drive in command(qmp, "query-block")["return"]
+                if drive.get("inserted", {}).get("file") == discs[disc]
+            )
+            reply = command(qmp, "block_resize", **{"node-name": node}, size=size)
+            refused |= "error" in reply
             print(time.strftime("%T"), cycle, "grow", disc, size, "->", reply, flush=True)
         for cycle, disc, name in re.findall(
             r"\[UNPLUG\] cycle (\d+) save drive=(\w+) as=(\w+)\s", text
@@ -223,8 +230,9 @@ def main():
         if "[UNPLUG] done" in text:
             break
         time.sleep(0.5)
-    print("end", flush=True)
+    print("FAIL a change was refused, see above" if refused else "end", flush=True)
+    return refused
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
