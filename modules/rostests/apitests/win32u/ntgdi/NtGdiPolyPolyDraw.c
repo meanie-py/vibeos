@@ -203,10 +203,51 @@ Test_Params(void)
 }
 
 
+/* The counts, their sum and the function decide together; the answers are Windows 11's */
+static void
+Test_Counts(void)
+{
+    static const struct { INT iFunc; ULONG Counts[2]; BOOL Drawn; DWORD Error; } Tests[] =
+    {
+        { GdiPolyPolygon,  { 3, 3 },                   TRUE,  0xBEEF },
+        { GdiPolyPolygon,  { 1, 3 },                   FALSE, ERROR_INVALID_PARAMETER },
+        { GdiPolyPolygon,  { 0x80000000, 0x80000000 }, FALSE, ERROR_INVALID_PARAMETER },
+        { GdiPolyPolygon,  { 0xFFFFFFFF, 4 },          FALSE, ERROR_INVALID_PARAMETER },
+        { GdiPolyPolygon,  { 0x20000000, 3 },          FALSE, 0xBEEF },
+        { GdiPolyPolygon,  { 0x7FFFFFFF, 3 },          FALSE, 0xBEEF },
+        { GdiPolyPolyLine, { 3, 3 },                   TRUE,  0xBEEF },
+        { GdiPolyPolyLine, { 0xFFFFFFFE, 5 },          FALSE, ERROR_INVALID_PARAMETER },
+        { GdiPolyPolyRgn,  { 3, 3 },                   TRUE,  0xBEEF },
+        { GdiPolyPolyRgn,  { 0xFFFFFFFE, 5 },          FALSE, ERROR_INVALID_PARAMETER },
+        { GdiPolyPolyRgn,  { 0x20000000, 3 },          FALSE, 0xBEEF },
+        /* One curve at a time */
+        { GdiPolyBezier,   { 3, 3 },                   FALSE, 0xBEEF },
+        { GdiPolyLineTo,   { 3, 3 },                   FALSE, 0xBEEF },
+        { GdiPolyBezierTo, { 3, 3 },                   FALSE, 0xBEEF },
+    };
+    POINT Points[6] = {{0,0}, {1,1}, {3,-3}, {-2,2}, {4,2}, {2,4}};
+    HDC hDC = CreateCompatibleDC(NULL);
+    ULONG_PTR ret;
+    INT i;
+
+    for (i = 0; i < _countof(Tests); i++)
+    {
+        BOOL Region = (Tests[i].iFunc == GdiPolyPolyRgn);
+
+        SetLastError(0xBEEF);
+        ret = NtGdiPolyPolyDraw(Region ? (HDC)ALTERNATE : hDC, Points, (PULONG)Tests[i].Counts, 2, Tests[i].iFunc);
+        ok((ret != 0) == Tests[i].Drawn, "%d: got %Ix\n", i, ret);
+        ok(GetLastError() == Tests[i].Error, "%d: error %lu, expected %lu\n", i, GetLastError(), Tests[i].Error);
+        if (Region && ret)
+            DeleteObject((HGDIOBJ)ret);
+    }
+    DeleteDC(hDC);
+}
 
 START_TEST(NtGdiPolyPolyDraw)
 {
     Test_Params();
+    Test_Counts();
 
 }
 

@@ -1127,7 +1127,6 @@ A row goes once its fix has landed. **Plan:** this section.
 |---|---|---|
 | **SD card (sdhc):** a write that the card reports as failed counts as written; only "ready" is read from its status | a file is damaged and nobody hears of it | rpi-bringup |
 | **SD card:** a passing error on the bus counts as a bad block and is not tried again | a write is lost that a second try would have saved | rpi-bringup |
-| **CD writer:** 4 s for a cache flush instead of 40 s, or 260 s | burning ends with an error | CRT, branch cdrom-shims |
 | **VERIFY** on an SD card answers "good" without reading | a surface check never finds a bad block | rpi-bringup |
 | **Ping:** the TTL is ignored and routers' error replies are dropped (netstack) | `tracert` shows one hop, `ping` never says "unreachable" | rpi-bringup |
 | **Network counters** are always 0, the speed always 100 Mbit/s (netstack) | 0 bytes in the connection's status window and in `netstat -e` | rpi-bringup |
@@ -1139,9 +1138,7 @@ A row goes once its fix has landed. **Plan:** this section.
 | **`RtlFreeSid`** never frees | every SID from `AllocateAndInitializeSid` leaks | fex |
 | **`CallbackMayRunLong`** always says no | thread pool users | fex |
 | **`ImmEnumInputContext`** always fails | input methods, `imm32_apitest` | fex, branch win32k-imm-nls |
-| **gdiplus, mpr, msvfw32, fltmc, gdi32:** one condition each is the wrong way round | among others, `GdipAddPathRectanglesI` refuses every valid call | lint-rs, branch inverted-conditions; a lint follows |
-| **ws2_32:** two conditions about socket providers are the wrong way round | systems with a second provider | rustconv-speedrun, branch winsock-on-demand |
-| **classpnp, cdrom:** the wrong list of errors that a user can fix; stack flags and registry names in cdrom | "insert a disc" messages; the safe-removal choice is gone after a restart | CRT, branches userinduced-errors and cdrom-shims |
+| **classpnp:** the wrong list of errors that a user can fix | "insert a disc" messages | CRT, branch userinduced-errors |
 | **Page faults:** a check that turns a locking mistake in the kernel into a clear error is missing | only when the kernel already has a bug | research, check first |
 
 **USB, owner smp-bringup:**
@@ -1211,7 +1208,8 @@ A row goes once its fix has landed. **Plan:** this section.
   into a name. The old C could do no more. AAAA has its own entry. Medium: dns-wire reads only A and CNAME records so far.
   The hosts file belongs to it: it is read only when the DNS Client service starts, and only the first name on a line counts. A PTR
   query for an address in it does work.
-  **Done when:** `DnsQuery` answers for each of these types as Windows 11 does, and `getnameinfo` finds a name.
+  **Done when:** `DnsQuery` answers for each of these types as Windows 11 does, `getnameinfo` finds a name, and payload `namelookup`
+  no longer prints "SKIPPED" for its AAAA and ANY cases.
 - **What Wi-Fi and NDIS 6 can't do yet.** NDIS 6 is new code without a C original. Each point can be done by itself:
   - Wi-Fi reads one network from `\SystemRoot\bin\wifi.txt`. There is no window to choose a network and nothing behind the WLAN service.
   - Only WPA2-Personal with AES: no open networks, no WPA3, no company networks (802.1X), and none that insist on
@@ -1222,6 +1220,8 @@ A row goes once its fix has landed. **Plan:** this section.
     driver drops the frame, and a line in the log says so. This matters on machines with more memory than that.
   - Cards that offer only MSI interrupts are refused, and so is a ninth NDIS 6 adapter.
   - Frames over 1536 bytes are cut, which matters once jumbo frames are turned on. Drivers hear nothing about sleep.
+  - An NDIS 5 driver that isn't deserialized expects ndis to call one of its handlers at a time. Ours calls the send handler and
+    the interrupt's DPC together on two processors. Our own e1000 and rtl8139 have a lock for it; a vendor's driver may not.
 
   Together large. **Done when:** each point is fixed or has an entry of its own; the choice of a network and WPA3 matter most to users.
 
@@ -1265,6 +1265,10 @@ file unchanged; WordPad asks before it discards changes; importing a .reg file t
 From the apitest rows of shell32, browseui and atl that are clean on Windows 11 and not here. Read in the code, not
 reproduced on the desktop. The old C does the same in every point. Sorted by effect; numbers are failed checks on amd64.
 **Plan:** this section. A point goes once its fix has landed.
+
+- **A network connection can be disabled in the network settings, but not enabled again** (2027-01-01, owner rpi-bringup).
+  `INetConnection::Connect` answers E_NOTIMPL (netshell `connectmanager_cpp_h.rs`), as in the C. **Done when:** a disabled
+  connection stays in the list, and "Enable" brings it back.
 
 **Without an owner:**
 
@@ -1899,6 +1903,10 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Fonts that are removed don't give back all their memory (OPEN, 2027-01-01, owner lint-rs).**
+  Then poolback's font case counts memory again.
+- **The system can stop with 0x50 in rare cases, with more than one processor (OPEN, 2026-12-31, owner research).**
+  Seen once: `20261231-225735-RSrn3X`. **Done when** the cause is fixed and a test covers it.
 - **Printers can't be changed, added or printed to through spoolsv (OPEN, 2026-12-27, owner
   upstream-sync).** `SetPrinter` answers ERROR_INVALID_FUNCTION without doing anything, and
   `AddPrinter` does the same (spoolsv-rust `printers.rs`, as in the C). `StartDocPrinter` fails
@@ -3769,9 +3777,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261227-085437-iGv6Kh`). Early versions of the test lost their own process that way, too
   (`20261227-020240-YF8i37`).
   arm64 has it too, in conformance while MmMdl has used up the memory: always the write at ntdll +0x31110,
-  6 bytes before a page boundary in the two runs whose address is known, not near the thread's stack
-  (`20261231-201741-AYNSNq`, `20270101-001158-xScqtP`, `20270101-024200-AiUIJF`). In the last one it was explorer. The system started it
-  again, but the new one leaves the startup programs out, so probe `viewprot` never ran and the lane was red
+  6 bytes before a page boundary in the runs whose address is known, not near the thread's stack
+  (`20261231-201741-AYNSNq`, `20270101-001158-xScqtP`, `20270101-024200-AiUIJF`, `20270101-055233-i7CNum`, `20270101-055619-Eg3slf`).
+  There the heap writes to a page it has just committed while no page is free. Since 31 December it has come in most such runs.
+  In `AiUIJF` and `i7CNum` it was explorer. The system started it again, but the new one leaves the startup programs out, so probe `viewprot` never ran and the lane was red
   (PROBE_NEVER_RAN); the repeat was green. The guest had not died.
   A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** measure on Windows 11 whether a driver can take the last pages through MDLs at all, and set the same limit if it can't; that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
 - **Payload `reclaimtlb` sometimes gives no result before the time limit (open, found 2026-12-27,
