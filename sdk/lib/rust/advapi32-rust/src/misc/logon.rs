@@ -474,46 +474,6 @@ unsafe fn InsertTokenToProcessCommon(
     STATUS_SUCCESS
 }
 
-/// The token to start a program with, as a handle that can be queried, duplicated and assigned. As on
-/// Windows 11 the caller's handle must have the rights to query and to assign; the right to duplicate isn't
-/// needed, and is asked of the token when it is missing. Returns the handle and whether it is a new one.
-unsafe fn TokenForNewProcess(hToken: HANDLE) -> Result<(HANDLE, bool), NTSTATUS> {
-    let needed = TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY;
-    let mut info: OBJECT_BASIC_INFORMATION = core::mem::zeroed();
-    let status = NtQueryObject(
-        hToken,
-        _OBJECT_INFORMATION_CLASS_ObjectBasicInformation,
-        core::ptr::addr_of_mut!(info) as PVOID,
-        core::mem::size_of::<OBJECT_BASIC_INFORMATION>() as ULONG,
-        core::ptr::null_mut(),
-    );
-    if !NT_SUCCESS(status) {
-        return Err(status);
-    }
-    if info.GrantedAccess & needed != needed {
-        return Err(STATUS_ACCESS_DENIED);
-    }
-    if info.GrantedAccess & TOKEN_DUPLICATE != 0 {
-        return Ok((hToken, false));
-    }
-    let process = -1isize as HANDLE;
-    let mut token: HANDLE = core::ptr::null_mut();
-    let status = NtDuplicateObject(
-        process,
-        hToken,
-        process,
-        &mut token,
-        needed | TOKEN_DUPLICATE,
-        0,
-        0,
-    );
-    if NT_SUCCESS(status) {
-        Ok((token, true))
-    } else {
-        Err(status)
-    }
-}
-
 unsafe fn CreateProcessAsUserCommon(
     mut hToken: HANDLE,
     dwCreationFlags: DWORD,
@@ -563,16 +523,41 @@ unsafe fn CreateProcessAsUserCommon(
                 }
             }
 
-            match TokenForNewProcess(hToken) {
-                Ok((token, new)) => {
+            // The token is used through a handle that can be queried, duplicated and assigned. As on Windows 11
+            // the caller's handle must have the rights to query and to assign; the right to duplicate isn't
+            // needed, and is asked of the token when it is missing.
+            let needed = TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY;
+            let mut info: OBJECT_BASIC_INFORMATION = core::mem::zeroed();
+            Status = NtQueryObject(
+                hToken,
+                _OBJECT_INFORMATION_CLASS_ObjectBasicInformation,
+                core::ptr::addr_of_mut!(info) as PVOID,
+                core::mem::size_of::<OBJECT_BASIC_INFORMATION>() as ULONG,
+                core::ptr::null_mut(),
+            );
+            if NT_SUCCESS(Status) && info.GrantedAccess & needed != needed {
+                Status = STATUS_ACCESS_DENIED;
+            }
+            if NT_SUCCESS(Status) && info.GrantedAccess & TOKEN_DUPLICATE == 0 {
+                let process = -1isize as HANDLE;
+                let mut token: HANDLE = core::ptr::null_mut();
+                Status = NtDuplicateObject(
+                    process,
+                    hToken,
+                    process,
+                    &mut token,
+                    needed | TOKEN_DUPLICATE,
+                    0,
+                    0,
+                );
+                if NT_SUCCESS(Status) {
                     hToken = token;
-                    TokenIsNew = new;
+                    TokenIsNew = true;
                 }
-                Err(status) => {
-                    Status = status;
-                    Success = 0;
-                    break 'quit;
-                }
+            }
+            if !NT_SUCCESS(Status) {
+                Success = 0;
+                break 'quit;
             }
 
             if CreateDefaultProcessSecurityCommon(hToken, &mut DefaultSd) == 0 {
