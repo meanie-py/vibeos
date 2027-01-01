@@ -160,6 +160,14 @@ pub unsafe extern "system" fn KeUserModeCallback(
     );
     let FrameBase: ULONG_PTR = ArgBase.wrapping_sub(core::mem::size_of::<USER_CALLOUT_FRAME>());
 
+    if let Err(status) = crate::ke::userstack::grow(
+        (*KiGetCurrentThread()).Teb as PTEB,
+        OldStack as usize,
+        FrameBase as usize,
+    ) {
+        return status;
+    }
+
     // C: inside a try whose handler returns the exception's code.
     if let Err(status) = ntkrnl_sys::probe::probe_user_buffer_write(
         FrameBase as PVOID,
