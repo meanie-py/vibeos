@@ -2823,9 +2823,11 @@ pub unsafe fn ShellLink_UpdatePath_body(sPathRel: LPCWSTR, path: LPCWSTR, sWorkD
         } else if !sWorkDir.is_null() {
             wcscpy(buffer.as_mut_ptr(), sWorkDir);
             let backslash_result = PathAddBackslashW(buffer.as_mut_ptr());
-            wcscpy(backslash_result, sPathRel);
+            if !backslash_result.is_null() {
+                wcscpy(backslash_result, sPathRel);
+            }
 
-            if SHELL_ExistsFileW_body(buffer.as_mut_ptr()) != 0 {
+            if !backslash_result.is_null() && SHELL_ExistsFileW_body(buffer.as_mut_ptr()) != 0 {
                 if GetFullPathNameW(
                     buffer.as_mut_ptr(),
                     MAX_PATH,
