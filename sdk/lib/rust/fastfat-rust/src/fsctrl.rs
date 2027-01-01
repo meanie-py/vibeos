@@ -880,6 +880,19 @@ pub unsafe extern "system" fn FatVerifyVolume(
             FatMarkFcbCondition(IrpContext, (*Vcb).RootDcb, (crate::types::_FCB_CONDITION_FcbNeedsToBeVerified as u32) as i32, 1);
         }
 
+        //  Not in the C: a copy of the medium has the same label, serial number and layout.
+        if !*VerifyAlreadyDone_ptr && *Status_ptr == STATUS_SUCCESS && (*Vcb).VcbCondition == VcbGood {
+            let quiet = BooleanFlagOn(((*IrpSp).Flags) as u32, 0x1 /* SL_ALLOW_RAW_MOUNT */);
+            match crate::fat_compare::compare(IrpContext, Vcb, quiet) {
+                crate::fat_compare::Medium::Same => {}
+                crate::fat_compare::Medium::Unreadable => *Status_ptr = STATUS_WRONG_VOLUME,
+                crate::fat_compare::Medium::Other => {
+                    SetFlag!((*Vcb).VcbState, crate::fat_compare::VCB_STATE_FLAG_NO_REMOUNT);
+                    *Status_ptr = STATUS_WRONG_VOLUME;
+                }
+            }
+        }
+
         //  If the verify didn't succeed, get the volume ready for a
         //  remount or eventual deletion.
         if (*Vcb).VcbCondition == VcbNotMounted {
@@ -923,8 +936,11 @@ pub unsafe extern "system" fn FatVerifyVolume(
             FatPurgeReferencedFileObjects(IrpContext, (*Vcb).RootDcb, 1 /* Flush */);
 
             //  Flush and Purge the volume file.
-            let _ = FatFlushFat((IrpContext).cast(), Vcb);
-            CcPurgeCacheSection(core::ptr::addr_of_mut!((*Vcb).SectionObjectPointers), core::ptr::null_mut(), 0, 0);
+            let flushed = FatFlushFat((IrpContext).cast(), Vcb) >= 0;
+            let gone = CcPurgeCacheSection(core::ptr::addr_of_mut!((*Vcb).SectionObjectPointers), core::ptr::null_mut(), 0, 0) != 0;
+            if !flushed && !gone {
+                crate::fat_writes::list_lost();
+            }
 
             //  Redo the allocation support with newly paged stuff.
             FatTearDownAllocationSupport(IrpContext, Vcb);
@@ -12234,6 +12250,7 @@ pub unsafe extern "system" fn FatMountVolume(
 
             if (*OldVpb).SerialNumber == (*Vpb).SerialNumber
                 && (**p_old_vcb).VcbCondition == VcbNotMounted
+                && FlagOn((**p_old_vcb).VcbState, crate::fat_compare::VCB_STATE_FLAG_NO_REMOUNT) == 0
                 && (*OldVpb).RealDevice == (*p_real_device)
                 && (*OldVpb).VolumeLabelLength == (*Vpb).VolumeLabelLength
                 && RtlEqualMemory(

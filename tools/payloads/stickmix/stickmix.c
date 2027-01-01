@@ -190,14 +190,92 @@ static BOOL new_files(void)
     return !refused;
 }
 
-/* On another computer a file that is only open for reading becomes longer, and one that is being extended here
- * shorter. What is on the medium counts. One that is being extended and wasn't touched goes on. */
+static volatile LONG stop;
+
+/* Files become longer, are emptied, made and deleted all the time, so that there is always a part of the FAT on its
+ * way to the medium. */
+static DWORD WINAPI churn(void *refused)
+{
+    static const WCHAR *const names[] = { L"W0.BIN", L"W1.BIN", L"W2.BIN", L"W3.BIN" };
+    HANDLE h[4], t;
+    WCHAR name[] = L"T0.BIN";
+    BYTE text[5000];
+    DWORD done, size[4] = { 0 };
+    int i, n, errors = 0;
+
+    FillMemory(text, sizeof(text), 'w');
+    for (i = 0; i < 4; i++) h[i] = create(names[i], CREATE_ALWAYS);
+    for (n = 0; !stop; n++)
+    {
+        for (i = 0; i < 4; i++)
+        {
+            if (size[i] > 1000000)
+            {
+                SetFilePointer(h[i], 0, NULL, FILE_BEGIN);
+                if (!SetEndOfFile(h[i])) errors++;
+                size[i] = 0;
+            }
+            if (WriteFile(h[i], text, 3000, &done, NULL)) size[i] += done;
+            else if (!errors++) SAY("busy, the same medium: refused, error %lu\n", GetLastError());
+        }
+        name[1] = '0' + n % 8;
+        t = create(name, CREATE_ALWAYS);
+        if (t == INVALID_HANDLE_VALUE || !WriteFile(t, text, sizeof(text), &done, NULL)) errors++;
+        if (t != INVALID_HANDLE_VALUE) CloseHandle(t);
+        name[1] = '0' + (n + 4) % 8;
+        if (n >= 4 && !DeleteFileW(on(name))) errors++;
+        Sleep(5);
+    }
+    for (i = 0; i < 4; i++)
+    {
+        if (!FlushFileBuffers(h[i])) errors++;
+        SAY("busy, the same medium: W%d.BIN has %lu bytes\n", i, size[i]);
+        CloseHandle(h[i]);
+    }
+    SAY("busy, the same medium: %d times round, %d refusals\n", n, errors);
+    *(int *)refused = errors;
+    return 0;
+}
+
+/* The drive reports a change 24 times meanwhile, and the same medium is in it each time. */
+static BOOL busy(void)
+{
+    WCHAR name[] = L"N00.BIN";
+    HANDLE thread;
+    int i, refused = -1;
+
+    DeleteFileW(on(L"LOAD.BIN"));
+    for (i = 0; i < 40; i++)
+    {
+        name[1] = '0' + i / 10;
+        name[2] = '0' + i % 10;
+        DeleteFileW(on(name));
+    }
+    thread = CreateThread(NULL, 0, churn, &refused, 0, NULL);
+    for (i = 0; i < 24; i++)
+    {
+        Sleep(900 + 37 * i);
+        medium(700 + i, "mixa", 0);
+    }
+    Sleep(3000);
+    stop = TRUE;
+    WaitForSingleObject(thread, 120000);
+    CloseHandle(thread);
+    Sleep(5000);
+    SAY("cycle 210 copy drive=mixa as=busy\n");
+    Sleep(5000);
+    return !refused;
+}
+
+/* Another computer makes a file longer that is only open for reading here, within its last cluster: the FAT stays as
+ * it is, and the files that are being extended here go on. Then it makes one shorter that is being extended here.
+ * From then on the FAT that we know is wrong, so it's another medium, and what is on it counts. */
 static BOOL changed_elsewhere(void)
 {
     HANDLE cut, grow, deep, h = CreateFileW(on(L"DIR\\READ.TXT"), GENERIC_READ, 7, NULL, OPEN_EXISTING, 0, NULL);
     FILETIME time = { 0, 0x01D00000 };
     DWORD got = 0;
-    BOOL ok = ReadFile(h, buf, 4096, &got, NULL);
+    BOOL ok = ReadFile(h, buf, 4096, &got, NULL), on_it, more;
     SAY("READ.TXT: read %lu bytes, error %lu\n", got, ok ? 0 : GetLastError());
     cut = create(L"DIR\\CUT.TXT", OPEN_EXISTING);
     SetFilePointer(cut, 0, NULL, FILE_END);
@@ -215,24 +293,92 @@ static BOOL changed_elsewhere(void)
     put(deep, '1', 3000, "DEEP.BIN");
     SAY("cycle 206 disc dev=stick drive=mixa pause=2 edit\n");
     Sleep(6000);
-    whose("changed elsewhere");
-    put(cut, 'X', 3000, "CUT.TXT, shortened elsewhere");
+    whose("one longer elsewhere");
     FillMemory(buf, 3000, '1');
-    ok = WriteFile(grow, buf, 3000, &got, NULL) && FlushFileBuffers(grow);
-    SAY("GROW.BIN: %s, error %lu\n", ok ? "goes on" : "refused", ok ? 0 : GetLastError());
     SetLastError(0);
-    ok &= WriteFile(deep, buf, 3000, &got, NULL) && FlushFileBuffers(deep);
-    SAY("DEEP.BIN: after the change, error %lu\n", GetLastError());
-    SetLastError(0);
+    on_it = WriteFile(grow, buf, 3000, &got, NULL) && FlushFileBuffers(grow);
+    on_it &= WriteFile(deep, buf, 3000, &got, NULL) && FlushFileBuffers(deep);
+    SAY("one longer elsewhere: the others %s, error %lu\n", on_it ? "go on" : "REFUSED", GetLastError());
     SAY("READ.TXT: read %s", ReadFile(h, buf, 4096, &got, NULL) ? "went well\n" : "refused\n");
+    Sleep(15000);
+    SAY("cycle 208 disc dev=stick drive=mixa pause=2 edit\n");
+    Sleep(6000);
+    whose("one shorter elsewhere");
+    put(cut, 'X', 3000, "CUT.TXT, shortened elsewhere");
+    FillMemory(buf, 3000, 'Z');
+    more = WriteFile(grow, buf, 3000, &got, NULL) && FlushFileBuffers(grow);
+    more |= WriteFile(deep, buf, 3000, &got, NULL) && FlushFileBuffers(deep);
+    SAY("one shorter elsewhere: the others %s, error %lu\n", more ? "GO ON" : "are refused", GetLastError());
     CloseHandle(h);
     CloseHandle(cut);
     CloseHandle(grow);
     CloseHandle(deep);
+    h = create(L"AFTER.BIN", CREATE_ALWAYS);
+    put(h, '3', 3000, "AFTER.BIN, a new file");
+    CloseHandle(h);
     Sleep(15000);
     SAY("cycle 207 copy drive=mixa as=edited\n");
     Sleep(5000);
-    return ok;
+    return on_it && !more;
+}
+
+/* Both write past the file system's cache, and closing their handle makes the drive be verified. */
+static BOOL tools(void)
+{
+    static const char answers[] = "\r\nMIXA\r\nY\r\n\r\n\r\n";
+    WCHAR line[] = L"cmd /c chkdsk A: /F <C:\\answers.txt >C:\\tool.txt";
+    WCHAR format[] = L"cmd /c format A: /FS:FAT /Q /V:MIXA <C:\\answers.txt >C:\\tool.txt";
+    WCHAR *const lines[] = { line, format };
+    HANDLE h = CreateFileW(L"C:\\answers.txt", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    DWORD done;
+    BOOL good = TRUE;
+    int i;
+
+    WriteFile(h, answers, sizeof(answers) - 1, &done, NULL);
+    CloseHandle(h);
+    if (!wait_for(L"MIXA", 90000)) return FALSE;
+    line[14] = format[14] = drive;
+    for (i = 0; i < 2; i++)
+    {
+        STARTUPINFOW start = { sizeof(start) };
+        PROCESS_INFORMATION process;
+        DWORD code = ~0u;
+        char *text = (char *)buf, *next;
+
+        h = create(L"BEFORE.BIN", CREATE_ALWAYS);
+        put(h, '5', 30000, "BEFORE.BIN");
+        CloseHandle(h);
+        if (!CreateProcessW(NULL, lines[i], NULL, NULL, FALSE, 0, NULL, NULL, &start, &process)) return FALSE;
+        if (WaitForSingleObject(process.hProcess, 120000)) TerminateProcess(process.hProcess, 99);
+        GetExitCodeProcess(process.hProcess, &code);
+        CloseHandle(process.hProcess);
+        CloseHandle(process.hThread);
+        SAY("%ls: exit code %lu\n", lines[i], code);
+        h = CreateFileW(L"C:\\tool.txt", GENERIC_READ, 7, NULL, OPEN_EXISTING, 0, NULL);
+        done = 0;
+        ReadFile(h, buf, 4000, &done, NULL);
+        CloseHandle(h);
+        buf[done] = 0;
+        for (; *text; text = next)
+        {
+            for (next = text; *next && *next != '\r' && *next != '\n'; next++) ;
+            if (*next) *next++ = 0;
+            if (*text) SAY("  %.200s\n", text);
+        }
+        whose(i ? "formatted" : "checked");
+        h = create(L"AFTER.BIN", CREATE_ALWAYS);
+        put(h, '4', 30000, "AFTER.BIN");
+        good &= h != INVALID_HANDLE_VALUE && FlushFileBuffers(h);
+        CloseHandle(h);
+        h = CreateFileW(on(L"BEFORE.BIN"), GENERIC_READ, 7, NULL, OPEN_EXISTING, 0, NULL);
+        SAY("BEFORE.BIN is %s\n", h == INVALID_HANDLE_VALUE ? "gone" : "there");
+        good &= (h == INVALID_HANDLE_VALUE) == (i == 1) && !code;
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        Sleep(8000);
+        SAY("cycle %d copy drive=mixa as=%s\n", 211 + i, i ? "formatted" : "checked");
+        Sleep(5000);
+    }
+    return good;
 }
 
 /* The swap under a large write again and again, as its outcome depends on the moment. */
@@ -305,7 +451,7 @@ int main(void)
         Sleep(12000);
     }
     good = round == ROUNDS && same_again();
-    if (good) good = new_files() & changed_elsewhere() & storm();
+    if (good) good = new_files() & busy() & changed_elsewhere() & storm() & tools();
     SAY("done VERDICT=%s\n", good ? "PASS" : "FAIL");
     return 0;
 }

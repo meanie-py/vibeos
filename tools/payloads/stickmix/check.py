@@ -6,8 +6,9 @@ python3 check.py same ONE TWO            whether two images are the same
 python3 check.py load IMAGE              whether all of LOAD.BIN is there (the same medium again)
 python3 check.py new IMAGE               whether the new files N00.BIN to N39.BIN are
 python3 check.py edit IMAGE              what another computer does: DIR/READ.TXT becomes longer,
-                                         DIR/CUT.TXT shorter
-python3 check.py edited IMAGE            whether both still are, and GROW.BIN and DEEP.BIN are whole
+                                         DIR/CUT.TXT shorter the next time
+python3 check.py edited IMAGE            whether both still are, and nothing was written over them
+python3 check.py busy IMAGE              whether W0.BIN to W3.BIN and the file system are whole
 """
 
 import os
@@ -123,7 +124,7 @@ SHORTER = contents("A", "DIR/CUT.TXT")[:20000]
 
 
 def edit(image):
-    """READ.TXT grows within its last cluster. CUT.TXT loses clusters, also the guest's."""
+    """READ.TXT grows within its last cluster. The next time CUT.TXT loses clusters."""
     with open(image, "r+b") as disk:
         data = bytearray(disk.read())
         boot = data[START * SECTOR :][:SECTOR]
@@ -133,8 +134,6 @@ def edit(image):
 
         def entry(name):
             at = data.index(name)
-            while int.from_bytes(data[at + 28 : at + 32], "little") != 50000:
-                at = data.index(name, at + 1)
             chain = [int.from_bytes(data[at + 26 : at + 28], "little")]
             while (following := word(0, chain[-1])) < 0xFFF8:
                 chain.append(following)
@@ -149,11 +148,19 @@ def edit(image):
         def cluster_at(cluster):
             return (START + first) * SECTOR + (cluster - 2) * size
 
+        def write():
+            disk.seek(0)
+            disk.write(data)
+
         at, chain = entry(b"READ    TXT")
+        first_time = int.from_bytes(data[at + 28 : at + 32], "little") != len(LONGER)
         data[at + 28 : at + 32] = len(LONGER).to_bytes(4, "little")
         last = (len(LONGER) - 1) // size
         text = LONGER[last * size :]
         data[cluster_at(chain[last]) : cluster_at(chain[last]) + len(text)] = text
+        if first_time:
+            write()
+            return False
 
         at, chain = entry(b"CUT     TXT")
         print(f"CUT.TXT: {len(chain)} clusters before")
@@ -166,32 +173,56 @@ def edit(image):
         # Free now, and so it has to stay as it is.
         for cluster in chain[kept:]:
             data[cluster_at(cluster) : cluster_at(cluster) + size] = b"F" * size
-        disk.seek(0)
-        disk.write(data)
+        write()
     return read(image, "DIR/READ.TXT") != LONGER or read(image, "DIR/CUT.TXT") != SHORTER
 
 
-def edited(image):
-    wanted = {"DIR/READ.TXT": LONGER, "DIR/CUT.TXT": SHORTER}
-    wanted |= {"GROW.BIN": b"1" * 9000, "DIR/SUB/DEEP.BIN": b"1" * 9000}
-    bad = [name for name, text in wanted.items() if read(image, name) != text]
-    for name, text in wanted.items():
-        print(
-            f"{'FAIL' if name in bad else 'ok  '} {name}: {len(read(image, name))} of {len(text)}"
-        )
-    with open(image, "rb") as disk:
-        freed = disk.read().count(b"F" * SECTOR)
+def checked(image):
+    """Prints what fsck.fat finds, and whether it's more than the mark of a volume in use."""
     with tempfile.NamedTemporaryFile() as volume:
         with open(image, "rb") as disk:
             disk.seek(START * SECTOR)
             volume.write(disk.read(MIB << 20))
         volume.flush()
-        fsck = subprocess.run(
-            ["fsck.fat", "-n", volume.name], capture_output=True, text=True, check=False
-        )
-    print(f"sectors of the freed clusters as they were: {freed}")
+        command = ["fsck.fat", "-n", volume.name]
+        fsck = subprocess.run(command, capture_output=True, text=True, check=False)
     print("fsck.fat:", fsck.returncode, "|".join(fsck.stdout.splitlines()[1:])[:600])
-    return bool(bad)
+    return any(
+        word in fsck.stdout for word in ("Reclaimed", "differ", "share", "truncat", "size is")
+    )
+
+
+def busy(image):
+    """W0.BIN to W3.BIN; their sizes are in the guest's log."""
+    bad = checked(image)
+    for name in (f"W{i}.BIN" for i in range(4)):
+        text = read(image, name)
+        whole = bool(text) and text == b"w" * len(text)
+        bad |= not whole
+        print(f"{'ok  ' if whole else 'FAIL'} {name}: {len(text)} bytes")
+    return bad
+
+
+def edited(image):
+    bad = False
+    for name, text in {
+        "DIR/READ.TXT": LONGER,
+        "DIR/CUT.TXT": SHORTER,
+        "AFTER.BIN": b"3" * 3000,
+    }.items():
+        good = read(image, name) == text
+        bad |= not good
+        print(f"{'ok  ' if good else 'FAIL'} {name}: {len(read(image, name))} of {len(text)}")
+    # Written before the change that counts, and refused after it.
+    for name in ("GROW.BIN", "DIR/SUB/DEEP.BIN"):
+        text = read(image, name)
+        good = text == b"1" * len(text)
+        bad |= not good
+        print(f"{'ok  ' if good else 'FAIL'} {name}: {len(text)} bytes")
+    with open(image, "rb") as disk:
+        freed = disk.read().count(b"F" * SECTOR)
+    print(f"sectors of the freed clusters as they were: {freed}")
+    return checked(image) or bad
 
 
 def compare(before, after):
@@ -248,5 +279,5 @@ def compare(before, after):
 
 
 if __name__ == "__main__":
-    commands = (make, compare, same, load, new, edit, edited)
+    commands = (make, compare, same, load, new, busy, edit, edited)
     sys.exit({command.__name__: command for command in commands}[sys.argv[1]](*sys.argv[2:]))
