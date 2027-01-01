@@ -490,6 +490,22 @@ void Test_GetDIBits()
     ReleaseDC(NULL, hdcScreen);
 }
 
+/* Without planes there is no image */
+static void Test_GetDIBits_NoPlanes(void)
+{
+    BITMAPINFO bmi = { { sizeof(BITMAPINFOHEADER), 16, 8, 0, 32, BI_RGB } };
+    ULONG Bits[16 * 8] = { 0xA5A5A5A5 };
+    HDC hdc = CreateCompatibleDC(NULL);
+    HBITMAP hbmp = CreateBitmap(16, 8, 1, 32, NULL);
+
+    ok_int(GetDIBits(hdc, hbmp, 0, 8, Bits, &bmi, DIB_RGB_COLORS), 0);
+    ok_hex(Bits[0], 0xA5A5A5A5);
+    bmi.bmiHeader.biPlanes = 1;
+    ok_int(GetDIBits(hdc, hbmp, 0, 8, Bits, &bmi, DIB_RGB_COLORS), 8);
+    DeleteObject(hbmp);
+    DeleteDC(hdc);
+}
+
 void Test_GetDIBits_BI_BITFIELDS()
 {
 }
@@ -505,4 +521,5 @@ START_TEST(GetDIBits)
     Test_GetDIBits_xBpp(24);
     Test_GetDIBits_xBpp(32);
     Test_GetDIBits();
+    Test_GetDIBits_NoPlanes();
 }

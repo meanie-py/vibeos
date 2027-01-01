@@ -6,6 +6,10 @@
 
 #include "../win32nt.h"
 
+#ifndef CBM_CREATDIB
+#define CBM_CREATDIB 2
+#endif
+
 START_TEST(NtGdiStretchDIBitsInternal)
 {
     /* The size of the header, the size that is passed with it, and whether that works */
@@ -44,6 +48,17 @@ START_TEST(NtGdiStretchDIBitsInternal)
         hbmNew = NtGdiCreateDIBitmapInternal(hdc, 4, 4, CBM_INIT, Bits, (BITMAPINFO *)&Info, DIB_RGB_COLORS,
                                              Sizes[i].MaxInfo, sizeof(Bits), 0, NULL);
         ok((hbmNew != NULL) == Sizes[i].Works, "%d: CreateDIBitmap gives %p\n", i, hbmNew);
+        DeleteObject(hbmNew);
+    }
+    /* A format of its own needs a header; without one the bitmap is like the DC's */
+    for (i = 0; i < 4; i++)
+    {
+        DWORD Init = (i & 1 ? CBM_CREATDIB : 0) | (i & 2 ? CBM_INIT : 0);
+
+        SetLastError(0xdeadbeef);
+        hbmNew = NtGdiCreateDIBitmapInternal(hdc, 4, 4, Init, Bits, NULL, DIB_RGB_COLORS, 0, sizeof(Bits), 0, NULL);
+        ok((hbmNew != NULL) == !(i & 1), "init %lu without a header gives %p\n", Init, hbmNew);
+        ok_err(i & 1 ? ERROR_INVALID_PARAMETER : 0xdeadbeef);
         DeleteObject(hbmNew);
     }
     DeleteDC(hdc);

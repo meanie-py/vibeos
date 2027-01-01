@@ -19,10 +19,26 @@ const STATUS_INSUFFICIENT_RESOURCES: NTSTATUS = 0xC000009A_u32 as NTSTATUS;
 // C: win32ss/user/ntuser/tags.h `#define TAG_DIB ' BID'` (big-endian).
 const TAG_DIB: u32 = u32::from_be_bytes(*b" BID");
 const TAG_GBMI: u32 = u32::from_le_bytes(*b"GBmi");
-#[inline(always)] fn abs_i32(x: i32) -> i32 { x.wrapping_abs() }
-#[inline(always)] fn min_u32(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
-#[inline(always)] fn NT_SUCCESS(s: NTSTATUS) -> bool { s >= 0 }
-#[inline(always)] unsafe fn RtlCopyMemory(d: *mut c_void, sc: *const c_void, n: usize) { core::ptr::copy(sc as *const u8, d as *mut u8, n); }
+#[inline(always)]
+fn abs_i32(x: i32) -> i32 {
+    x.wrapping_abs()
+}
+#[inline(always)]
+fn min_u32(a: u32, b: u32) -> u32 {
+    if a < b {
+        a
+    } else {
+        b
+    }
+}
+#[inline(always)]
+fn NT_SUCCESS(s: NTSTATUS) -> bool {
+    s >= 0
+}
+#[inline(always)]
+unsafe fn RtlCopyMemory(d: *mut c_void, sc: *const c_void, n: usize) {
+    core::ptr::copy(sc as *const u8, d as *mut u8, n);
+}
 
 // ---- FORCEINLINE / macro helpers (no exported symbol) ----
 #[inline(always)]
@@ -1747,6 +1763,11 @@ unsafe fn IntCreateDIBitmap_impl(
             let Surface: PSURFACE;
             let Palette: PPALETTE;
 
+            // The format comes from the header, so there has to be one.
+            if data.is_null() {
+                EngSetLastError(ERROR_INVALID_PARAMETER);
+                return core::ptr::null_mut();
+            }
             handle = IntCreateCompatibleBitmap(Dc, width, height, planes, bpp);
             if handle.is_null() {
                 return core::ptr::null_mut();
@@ -2724,7 +2745,11 @@ unsafe fn DIB_ConvertBitmapInfo_impl(pbmi: *const BITMAPINFO, Usage: DWORD) -> *
     let pNewBmi = ExAllocatePoolWithTag(PagedPool, (core::mem::size_of::<BITMAPINFOHEADER>() as u32 + ColorsSize) as _, TAG_DIB) as *mut BITMAPINFO;
     if pNewBmi.is_null() { return core::ptr::null_mut(); }
 
-    core::ptr::write_bytes(pNewBmi as *mut u8, 0, core::mem::size_of::<BITMAPINFOHEADER>() + ColorsSize as usize);
+    core::ptr::write_bytes(
+        pNewBmi as *mut u8,
+        0,
+        core::mem::size_of::<BITMAPINFOHEADER>() + ColorsSize as usize,
+    );
 
     (*pNewBmi).bmiHeader.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
     (*pNewBmi).bmiHeader.biBitCount = (*pbmci).bmciHeader.bcBitCount;
