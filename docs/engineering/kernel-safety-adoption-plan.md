@@ -1,16 +1,15 @@
 # Which safety families to adopt next
 
-Status: DRAFT, 2026-12-19, for review by the user and the Codex lane. Read from origin/master
-`af42ac4e654` and Codex's unlanded `adopt-*` branches. I have not built or run any of it.
-
-Owner: Codex (safety work, per the roadmap). **Next:** land the remaining `adopt-*` branches, then family 1.
-**Done when** each family below is adopted or declined.
+Updated 2026-12-31. Codex owns the adoption work. The previous stack landed in
+`5adf78c8454`. Families 1 and 2 now have win32k pilots. Next, extend coverage of
+already checked copies with `UserPtr` and `UserSlice`, keeping the existing probe
+and fault contracts. Track progress by the obligations each caller gives up.
 
 Parent: roadmap Phase 1 item 1, Phase B. Design: `kernel-safety-design.md`.
 
 ## Recommendation
 
-After the branches Codex has already written, do these in order:
+Adopt the families in this order.
 
 1. **Checked user buffers**, starting in win32k.
 2. **Checked sizes** for allocations and copies.
@@ -35,7 +34,7 @@ Unsafe code count times how easily a program can reach it. Two adjustments:
 - **Volume alone does not decide.** The roadmap already rejects the raw unsafe count as a goal: measure
   the manual obligations that a type takes over.
 
-| Family | Manual sites | Reach | Type today |
+| Family | Manual sites | Reach | Type at survey |
 |---|---|---|---|
 | User buffers | not countable by name, see below | direct, any program | partial |
 | Sizes | not counted | direct, any program | none |
@@ -45,21 +44,10 @@ Unsafe code count times how easily a program can reach it. Two adjustments:
 | Object references | 1,118 in 48 crates | direct | `ObRef`, with a codemod |
 | Pool memory | 2,610 in 92 crates | direct and indirect | `PoolBox`, with a codemod |
 
-Site counts are text matches on master, before Codex's unlanded branches. They are for comparison only,
-and `adopt-site-report` should replace them.
-
-## Already in flight: do not duplicate
-
-On master, 2026-12-19: CPU statistics, handle references, pool temporaries, native locks, driver
-requests, GDI objects, dispatcher waits, loader ownership. Landed since: counted names (`b6c7e6384f0`)
-and guest arguments (`1ffe660ca23`).
-
-Written and not landed (checked 2026-12-20), in stack order: pipe resources, push locks,
-executive resources, USER callouts, boundary captures, LPC replies, APIC service, I/O counters, input
-workers, UART startup, site report, keyed waits, pipe names, registry components. Newer branches, also
-not landed: census dashboard, loader sections, loader temporaries.
-
-**These should land before a new family starts.** Several touch the same files.
+These are historical text matches on `af42ac4e654`. For current comparisons use the
+adoption report over the same files at both commits. `typed.callback_reply` counts
+calls to the win32k adapter. `typed.byte_len` counts extent constructors. Neither
+measures how much unsafe work remains behind a call.
 
 ## Family 1: checked user buffers
 
@@ -78,7 +66,7 @@ lint every source first, because it supplies the work list.
 |---|---|---|
 | `UserPtr<T>` | an address from user mode | `read()` and `write()`, which check the range, copy under the fault guard and return an error. No way to borrow |
 | `UserSlice<T>` | address and element count, with the byte size checked when built | copy in, copy out, zero, `to_kernel()`. No method takes a length |
-| `CallbackReply` | the reply address **and** length from `KeUserModeCallback` | `copy<T>()`, which rejects a short reply, and `copy_into(&mut [u8])`, which never copies more than the buffer |
+| `CallbackReply` | a single scoped return from `KeUserModeCallback` | `copy::<N>()` for a complete byte array or `copy_suffix_into` for the output end of a checked layout |
 
 `T` must be a plain type that is valid for any bytes. Pointers inside a copied struct stay `UserPtr`.
 
@@ -103,8 +91,9 @@ Five rules the types should enforce:
 
 **Order of work:**
 
-1. `CallbackReply`. It has few call sites, so it is a good pilot. Codex's `adopt-user-callouts` changes
-   the locking around the same code, not the reads.
+1. The `CallbackReply` pilot covers `co_IntCallWindowProc` and `co_ClientImmLoadLayout`.
+   They respectively allow an extended reply and require an exact match. Both consume
+   the result before re-entering USER. Other callbacks still need individual review.
 2. The sites the extended lint reports.
 3. Structures with a size in their header, together with family 2.
 4. The remaining win32k `Nt*` functions, then replace win32k's own helpers with the shared types.
@@ -112,17 +101,18 @@ Five rules the types should enforce:
 **Done when** no `Nt*` function in win32k takes a raw user pointer past its first lines, and the fixed
 lint has an empty baseline.
 
-**Coordination.** Ordinary bug fixes do not wait for this family. Land `adopt-user-callouts` first or
-agree on an order: both edit `callback.rs`.
-
 ## Family 2: checked sizes
 
 **The problem.** Size arithmetic uses plain integers. The C's `sizeof` makes a product 64-bit on 64-bit
 kernels, and a port can lose that by multiplying in `u32`. Nothing in the type shows whether a size was
 checked.
 
-**The type.** `ByteLen`, built only by checked operations: `ByteLen::array::<T>(count)?`,
-`.add(header)?`. `PoolBuffer` and `UserSlice` accept a `ByteLen` and not a plain integer.
+**The pilot.** `ByteLen::array::<T>(count)?`, `checked_mul` and `checked_add` produce
+extents no larger than `isize::MAX`. Narrow to ULONG with `as_u32` only at the ABI.
+The callback allocator reuses one extent for allocation and clearing. The GDI outline
+and rectangle array keep their tighter signed 32-bit limit. Both pass a `ByteLen` to
+`TaggedPool::try_buffer`. The outline drops locally and the region takes its finished
+array via `PoolBuffer::into_raw`. Use the same checked extents for the planned `UserSlice`.
 
 **Order of work:** win32k allocations whose size contains a multiply; then ioctl handlers in afd, ks and
 the file systems. A lint can list allocations that multiply in `u32`.

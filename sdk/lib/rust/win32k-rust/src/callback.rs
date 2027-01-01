@@ -1,4 +1,5 @@
 use win32k_sys::win32k::*;
+use kernel_safety::{ByteLen, CallbackReply, ReplyError, ReplySize};
 use ntkrnl_sys::ddk::{KeUserModeCallback, PsGetCurrentProcessWin32Process, PsGetCurrentThreadWin32Thread, RtlCopyUnicodeString};
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 use ntkrnl_sys::base::NT_SUCCESS;
@@ -138,20 +139,18 @@ pub unsafe extern "C" fn IntCbAllocateMemory(Size: ULONG) -> PVOID {
 }
 
 unsafe fn IntCbAllocateMemory_impl(Size: ULONG) -> PVOID {
-    let Mem: PINT_CALLBACK_HEADER = ExAllocatePoolWithTag(
-        PagedPool,
-        (Size as usize + core::mem::size_of::<INT_CALLBACK_HEADER>()) as SIZE_T,
-        USERTAG_CALLBACK,
-    ) as PINT_CALLBACK_HEADER;
-
+    let Some(bytes) = ByteLen::new(Size as usize)
+        .and_then(|n| n.checked_add(core::mem::size_of::<INT_CALLBACK_HEADER>()))
+    else {
+        return core::ptr::null_mut();
+    };
+    let Mem = ExAllocatePoolWithTag(PagedPool, bytes.get() as SIZE_T, USERTAG_CALLBACK)
+        as PINT_CALLBACK_HEADER;
     if Mem.is_null() {
         return core::ptr::null_mut();
     }
 
-    RtlZeroMemory(
-        Mem as PVOID,
-        (Size as usize + core::mem::size_of::<INT_CALLBACK_HEADER>()) as SIZE_T,
-    );
+    RtlZeroMemory(Mem.cast(), bytes.get() as SIZE_T);
 
     let W32Thread: PTHREADINFO = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
 
@@ -497,6 +496,37 @@ pub unsafe extern "system" fn co_IntCallSentMessageCallback(
         )
     });
 }
+
+/// Invoke while outside USER. Supply the private input for this callback ID
+/// and consume its output immediately on this thread, before any re-entry.
+unsafe fn call_and_probe_callback_reply<R>(
+    id: ULONG,
+    input: PVOID,
+    input_len: ULONG,
+    size: ReplySize,
+    consume: impl for<'a> FnOnce(CallbackReply<'a>) -> Result<R, ReplyError>,
+) -> Result<R, (NTSTATUS, ULONG)> {
+    use ntkrnl_sys::constants::{STATUS_ACCESS_VIOLATION, STATUS_INFO_LENGTH_MISMATCH};
+
+    let mut reply: PVOID = core::ptr::null_mut();
+    let mut returned = size.expected().as_u32().ok_or((STATUS_INFO_LENGTH_MISMATCH, 0))?;
+    let status = KeUserModeCallback(id, input, input_len, &mut reply, &mut returned);
+    if !NT_SUCCESS(status) {
+        return Err((status, returned));
+    }
+    // SAFETY: the address and extent are this invocation's pair. The reader
+    // probes each requested range and copies with KmProtectedCopyMemory.
+    CallbackReply::with(reply, returned, size, crate::copy::_MmCopyFromCaller, consume)
+        .map_err(|error| {
+            let status = match error {
+                ReplyError::Length => STATUS_INFO_LENGTH_MISMATCH,
+                ReplyError::Address => STATUS_ACCESS_VIOLATION,
+                ReplyError::Copy(status) => status,
+            };
+            (status, returned)
+        })
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn co_IntCallWindowProc(
     Proc: WNDPROC,
@@ -514,10 +544,11 @@ pub unsafe extern "system" fn co_IntCallWindowProc(
     let header = size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>();
     let Some(size) = CallbackSize::new(header, size_of::<INT_CALLBACK_HEADER>(), lParamBufferSize)
         else { return -1 };
+    let Some(len) = size.bytes.as_u32() else { return -1 };
     let mut stack: WINDOWPROC_CALLBACK_ARGUMENTS = core::mem::zeroed();
     let allocation;
     let args = if let Some(bytes) = size.payload {
-        let Some(owner) = LocalOwner::claim(IntCbAllocateMemory(size.bytes).cast(), free_args)
+        let Some(owner) = LocalOwner::claim(IntCbAllocateMemory(len).cast(), free_args)
             else { return -1 };
         allocation = owner;
         let p = allocation.raw();
@@ -537,23 +568,21 @@ pub unsafe extern "system" fn co_IntCallWindowProc(
     (*args).lParam = lParam;
     (*args).lParamBufferSize = lParamBufferSize;
     let success = with_callback_window(Wnd, || {
-        let mut reply: PVOID = core::ptr::null_mut();
-        let mut returned = size.bytes;
-        let status = KeUserModeCallback(
-            USER32_CALLBACK_WINDOWPROC, args.cast(), size.bytes, &mut reply, &mut returned,
-        );
-        if !NT_SUCCESS(status) || reply.is_null() || !size.accepts(returned) {
-            return false;
-        }
-        // Only Result and the trailing payload are output. Keep the
-        // function pointer and input sizes entirely kernel-controlled.
-        let offset = offset_of!(WINDOWPROC_CALLBACK_ARGUMENTS, Result);
-        let Some(src) = reply.addr().checked_add(offset) else { return false };
-        NT_SUCCESS(crate::copy::_MmCopyFromCaller(
-            args.cast::<u8>().add(offset).cast(),
-            reply.with_addr(src),
-            size.bytes - offset as UINT,
-        ))
+        call_and_probe_callback_reply(
+            USER32_CALLBACK_WINDOWPROC, args.cast(), len, ReplySize::Prefix(size.bytes),
+            |reply| {
+                // SAFETY: only Result and the trailing payload are output.
+                // The stack or callback allocation is private again after
+                // return. Padding may be uninitialized. Keep inputs intact.
+                let offset = offset_of!(WINDOWPROC_CALLBACK_ARGUMENTS, Result);
+                let count = size.bytes.get().checked_sub(offset).ok_or(ReplyError::Length)?;
+                let output = core::slice::from_raw_parts_mut(
+                    args.cast::<u8>().add(offset).cast::<core::mem::MaybeUninit<u8>>(),
+                    count,
+                );
+                reply.copy_suffix_into(output)
+            },
+        ).is_ok()
     });
     if success != Some(true) {
         return 0;
@@ -1584,67 +1613,43 @@ pub unsafe extern "system" fn co_ClientImmLoadLayout(
     hKL: HKL,
     pImeInfoEx: PIMEINFOEX,
 ) -> i32 {
-    let mut ret: i32 = 0;
-    let mut Status: i32;
-    let mut Common: IMMLOADLAYOUT_CALLBACK_ARGUMENTS = core::mem::zeroed();
-    Common.hKL = hKL;
-    let mut ResultLength: u32 = core::mem::size_of::<IMMLOADLAYOUT_CALLBACK_OUTPUT>() as u32;
-    let mut ResultPointer: PIMMLOADLAYOUT_CALLBACK_OUTPUT = core::ptr::null_mut();
+    use core::mem::{offset_of, size_of};
+    const BYTES: usize = size_of::<IMMLOADLAYOUT_CALLBACK_OUTPUT>();
+    let mut common: IMMLOADLAYOUT_CALLBACK_ARGUMENTS = core::mem::zeroed();
+    common.hKL = hKL;
+    RtlZeroMemory(pImeInfoEx.cast(), size_of::<IMEINFOEX>() as SIZE_T);
 
-    RtlZeroMemory(pImeInfoEx as *mut _, core::mem::size_of::<IMEINFOEX>() as SIZE_T);
-
-    Status = crate::scoped::outside_user(
+    let Some(expected) = ByteLen::new(BYTES) else { return 0 };
+    let captured = crate::scoped::outside_user(
         || UserLeaveCo(),
         || UserEnterCo(),
         || {
-            KeUserModeCallback(
+            call_and_probe_callback_reply(
                 USER32_CALLBACK_IMMLOADLAYOUT,
-                core::ptr::addr_of_mut!(Common) as *mut _,
-                core::mem::size_of::<IMMLOADLAYOUT_CALLBACK_ARGUMENTS>() as u32,
-                core::ptr::addr_of_mut!(ResultPointer) as *mut *mut _,
-                &mut ResultLength,
+                (&raw mut common).cast(),
+                size_of::<IMMLOADLAYOUT_CALLBACK_ARGUMENTS>() as u32,
+                ReplySize::Exact(expected),
+                |reply| reply.copy::<BYTES>(),
             )
         },
     );
-
-    if !NT_SUCCESS(Status)
-        || ResultPointer.is_null()
-        || ResultLength != core::mem::size_of::<IMMLOADLAYOUT_CALLBACK_OUTPUT>() as u32
-    {
-        ERR!(
-            "0x%lX, %p, %lu\n",
-            Status,
-            ResultPointer,
-            ResultLength,
-        );
-        return 0;
-    }
-
-    Status = SafeProbeForRead(ResultPointer as *mut _, ResultLength as _, 1);
-    if !NT_SUCCESS(Status) {
-        ret = 0;
-    } else {
-        // Probe is validate-only; the C had probe AND both loads in one _SEH2_TRY.
-        // ResultPointer is a user-mode buffer, so BOTH the flag and the struct it
-        // guards have to come across through the fault-tolerant copy.
-        if !crate::copy::capture_from_user(
-            core::ptr::addr_of_mut!(ret) as *mut core::ffi::c_void,
-            core::ptr::addr_of!((*ResultPointer).ret) as *const core::ffi::c_void,
-            core::mem::size_of::<i32>(),
-        ) {
-            ret = 0;
+    let bytes = match captured {
+        Ok(bytes) => bytes,
+        Err((status, returned)) => {
+            ERR!("IME layout callback failed (0x%lX, %lu bytes)\n", status, returned);
+            return 0;
         }
-        if ret != 0
-            && !crate::copy::capture_from_user(
-                pImeInfoEx as *mut core::ffi::c_void,
-                core::ptr::addr_of!((*ResultPointer).iiex) as *const core::ffi::c_void,
-                core::mem::size_of::<IMEINFOEX>(),
-            )
-        {
-            ret = 0;
-        }
-    }
+    };
 
+    // Decode just the BOOL from the complete kernel copy. Publish opaque
+    // IME bytes only on success and after reacquiring USER.
+    const _: () = assert!(offset_of!(IMMLOADLAYOUT_CALLBACK_OUTPUT, ret) == 0);
+    let Some((ret, info)) = crate::scoped::ime_result(
+        &bytes,
+        offset_of!(IMMLOADLAYOUT_CALLBACK_OUTPUT, iiex),
+        size_of::<IMEINFOEX>(),
+    ) else { return 0 };
+    core::ptr::copy_nonoverlapping(info.as_ptr(), pImeInfoEx.cast::<u8>(), info.len());
     ret
 }
 

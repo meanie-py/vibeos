@@ -1013,6 +1013,11 @@ pub unsafe extern "system" fn ClasspUpdateDiskProperties(
     let fdoData: PCLASS_PRIVATE_FDO_DATA = (*fdoExt).PrivateFdoData;
     let WorkItem: PIO_WORKITEM = Context as PIO_WORKITEM;
 
+    // Before the request, where the C does it afterwards: a change during it needs another one.
+    (*(core::ptr::addr_of_mut!((*fdoData).UpdateDiskPropertiesWorkItemActive)
+        as *const core::sync::atomic::AtomicI32))
+        .swap(0, core::sync::atomic::Ordering::SeqCst);
+
     KeInitializeEvent(&mut event, _EVENT_TYPE_SynchronizationEvent, 0u8);
 
     topOfStack = IoGetAttachedDeviceReference(Fdo);
@@ -1044,11 +1049,6 @@ pub unsafe extern "system" fn ClasspUpdateDiskProperties(
     } else {
         status = STATUS_INSUFFICIENT_RESOURCES;
     }
-
-    // InterlockedExchange(&UpdateDiskPropertiesWorkItemActive, 0) — portable atomic swap.
-    (*(core::ptr::addr_of_mut!((*fdoData).UpdateDiskPropertiesWorkItemActive)
-        as *const core::sync::atomic::AtomicI32))
-        .swap(0, core::sync::atomic::Ordering::SeqCst);
 
     if !NT_SUCCESS(status) {
         TracePrint(
