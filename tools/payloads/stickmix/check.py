@@ -250,12 +250,12 @@ def edited(image):
         good = read(image, name) == text
         bad |= not good
         print(f"{'ok  ' if good else 'FAIL'} {name}: {len(read(image, name))} of {len(text)}")
-    # Written before the change that counts, and refused after it.
+    # Three writes of 3000 bytes before the change that counts; refused after it.
     for name in ("GROW.BIN", "DIR/SUB/DEEP.BIN"):
         text = read(image, name)
-        good = text == b"1" * len(text)
+        good = text == b"1" * 9000
         bad |= not good
-        print(f"{'ok  ' if good else 'FAIL'} {name}: {len(text)} bytes")
+        print(f"{'ok  ' if good else 'FAIL'} {name}: {len(text)} of 9000 bytes")
     with open(image, "rb") as disk:
         freed = disk.read().count(b"F" * SECTOR)
     print(f"sectors of the freed clusters as they were: {freed}")
