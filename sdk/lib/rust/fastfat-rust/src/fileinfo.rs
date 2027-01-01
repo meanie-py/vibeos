@@ -2591,6 +2591,7 @@ pub unsafe extern "system" fn FatSetEndOfFileInfo(
                     crate::seh::try_finally(&mut (), |_| {
                         if *p_new_file_size > (*Dirent).FileSize {
                             (*Dirent).FileSize = *p_new_file_size;
+                            (*Fcb).EntrySize = *p_new_file_size;
 
                             FatSetDirtyBcb(IrpContext, (*p_dirent_bcb).cast(), (*Fcb).Vcb, 1);
 
