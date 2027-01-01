@@ -1205,22 +1205,26 @@ pub unsafe extern "system" fn MmCreatePhysicalMemorySection() -> NTSTATUS {
     if !NT_SUCCESS(Status) {
         return Status;
     }
-    core::ptr::write_bytes(PhysSection as *mut u8, 0, core::mem::size_of::<_SECTION>());
-    (*PhysSection).u.Flags.set_filler(1);
-    (*PhysSection).InitialPageProtection = PAGE_EXECUTE_READWRITE;
-    (*PhysSection).u.Flags.set_PhysicalMemory(1);
-    (*PhysSection).SizeOfSection = SectionSize;
+    // SAFETY: the successful call transferred one reference.
+    let Some(PhysSection) = crate::HANDLE_REFS.adopt(PhysSection) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
+    core::ptr::write_bytes(PhysSection.as_ptr() as *mut u8, 0, core::mem::size_of::<_SECTION>());
+    (*PhysSection.as_ptr()).u.Flags.set_filler(1);
+    (*PhysSection.as_ptr()).InitialPageProtection = PAGE_EXECUTE_READWRITE;
+    (*PhysSection.as_ptr()).u.Flags.set_PhysicalMemory(1);
+    (*PhysSection.as_ptr()).SizeOfSection = SectionSize;
     let Segment = ExAllocatePoolWithTag(
         NonPagedPool,
         core::mem::size_of::<MM_SECTION_SEGMENT>(),
         TAG_MM_SECTION_SEGMENT,
     ) as PMM_SECTION_SEGMENT;
     if Segment.is_null() {
-        ObDereferenceObject(PhysSection as PVOID);
+        drop(PhysSection);
         return STATUS_NO_MEMORY;
     }
     core::ptr::write_bytes(Segment as *mut u8, 0, core::mem::size_of::<MM_SECTION_SEGMENT>());
-    (*PhysSection).Segment = Segment as *mut _;
+    (*PhysSection.as_ptr()).Segment = Segment as *mut _;
     (*Segment).RefCount = 1;
     (*Segment).ReferenceCount = core::ptr::addr_of_mut!((*Segment).RefCount);
     (*Segment).Flags = core::ptr::addr_of_mut!((*Segment).SegFlags);
@@ -1237,7 +1241,7 @@ pub unsafe extern "system" fn MmCreatePhysicalMemorySection() -> NTSTATUS {
 
     let mut Handle: HANDLE = core::ptr::null_mut();
     Status = ObInsertObject(
-        PhysSection as PVOID,
+        PhysSection.into_raw() as PVOID,
         core::ptr::null_mut(),
         SECTION_ALL_ACCESS,
         0,
@@ -3764,10 +3768,14 @@ pub unsafe extern "system" fn NtQuerySection(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(Section) = crate::HANDLE_REFS.adopt(Section) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    Status = handle_query_section_match(Section, SectionInformationClass, SectionInformation, ResultLength);
+    Status = handle_query_section_match(Section.as_ptr(), SectionInformationClass, SectionInformation, ResultLength);
 
-    ObDereferenceObject(Section as PVOID);
+    drop(Section);
     Status
 }
 
