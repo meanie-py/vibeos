@@ -309,13 +309,57 @@ pub(super) static mut huHUSelectFSEntries: [MUI_ENTRY; 7] = [
 ];
 
 pub(super) static mut huHUDeletePartitionEntries: [MUI_ENTRY; 7] = [
-    MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" telep\xa1t\x8b ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 6, Y: 8, Buffer: c"A part\xa1ci\xa2 t\x94rl\x82s\x82t v\xa0lasztotta".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 8, Y: 18, Buffer: c"\x07  Nyomjon L-t a part\xa1ci\xa2 t\x94rl\x82s\x82hez.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 11, Y: 19, Buffer: c"FIGYELEM: A part\xa1ci\xa2n l\x82v\x8b \x94sszes adat el fog veszni!".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_DATA_LOST as INT },
-    MUI_ENTRY { X: 8, Y: 21, Buffer: c"\x07  Nyomjon ESC-et ha m\x82gsem szeretn\x82 t\x94r\x94lni.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: c"L = Part\xa1ci\xa2 t\x94rl\x82se   ESC = M\x82gse   F3 = Kil\x82p\x82s".as_ptr() as PCSTR, Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
+    MUI_ENTRY {
+        X: 4,
+        Y: 3,
+        Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" telep\xa1t\x8b ").as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_UNDERLINE as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 6,
+        Y: 8,
+        Buffer: c"A part\xa1ci\xa2 t\x94rl\x82s\x82t v\xa0lasztotta".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 18,
+        Buffer: c"\x07  Nyomjon L-t a part\xa1ci\xa2 t\x94rl\x82s\x82hez.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 11,
+        Y: 19,
+        Buffer: c"FIGYELEM: A part\xa1ci\xa2n l\x82v\x8b \x94sszes adat el fog veszni!".as_ptr()
+            as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_DATA_LOST as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 21,
+        Buffer: c"\x07  Nyomjon ESC-et ha m\x82gsem szeretn\x82 t\x94r\x94lni.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: c"L = Part\xa1ci\xa2 t\x94rl\x82se   ESC = M\x82gse   F3 = Kil\x82p\x82s".as_ptr()
+            as PCSTR,
+        Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: core::ptr::null(),
+        Flags: 0,
+        TextID: 0,
+    },
 ];
 
 pub(super) static mut huHURegistryEntries: [MUI_ENTRY; 4] = [

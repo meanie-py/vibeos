@@ -74,14 +74,16 @@ def install_smoke(args, repo: Path) -> int:
     )
     if smp > 0:
         env["VIBEOS_QEMU_SMP"] = str(smp)
+    pages = env.get("VIBEOS_INSTALL_PAGES") == "1"
     cmd = [
         sys.executable,
         "-m",
         "pytest",
-        _PAGES_TEST if env.get("VIBEOS_INSTALL_PAGES") == "1" else _TEST,
+        _PAGES_TEST if pages else _TEST,
         "--arch",
         arch,
-        "-x",
+        # The page tests don't build on each other: one failure doesn't hide the next.
+        "--maxfail=99" if pages else "-x",
         "-s",
         "-p",
         "no:cacheprovider",

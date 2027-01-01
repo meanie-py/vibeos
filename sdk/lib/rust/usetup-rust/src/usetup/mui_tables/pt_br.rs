@@ -331,14 +331,63 @@ pub(super) static mut ptBRSelectFSEntries: [MUI_ENTRY; 7] = [
 ];
 
 pub(super) static mut ptBRDeletePartitionEntries: [MUI_ENTRY; 8] = [
-    MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" Instala\x87\xc6o do ReactOS ", KERNEL_VERSION_STR, b" ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 6, Y: 8, Buffer: c"Voc\x88 solicitou a exclus\xc6o da parti\x87\xc6o".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 8, Y: 18, Buffer: c"\x07  Para excluir esta parti\x87\xc6o, pressione L".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 11, Y: 19, Buffer: c"CUIDADO: todos os dados da parti\x87\xc6o ser\xc6o perdidos!".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_DATA_LOST as INT },
-    MUI_ENTRY { X: 8, Y: 21, Buffer: c"\x07  Para retornar \x85 tela anterior sem excluir".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 11, Y: 22, Buffer: c"a parti\x87\xc6o, pressione ESC.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: c"L=Excluir  ESC=Cancelar  F3=Sair".as_ptr() as PCSTR, Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
+    MUI_ENTRY {
+        X: 4,
+        Y: 3,
+        Buffer: cstr_cat!(b" Instala\x87\xc6o do ReactOS ", KERNEL_VERSION_STR, b" ").as_ptr()
+            as PCSTR,
+        Flags: TEXT_STYLE_UNDERLINE as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 6,
+        Y: 8,
+        Buffer: c"Voc\x88 solicitou a exclus\xc6o da parti\x87\xc6o".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 18,
+        Buffer: c"\x07  Para excluir esta parti\x87\xc6o, pressione L".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 11,
+        Y: 19,
+        Buffer: c"CUIDADO: todos os dados da parti\x87\xc6o ser\xc6o perdidos!".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_DATA_LOST as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 21,
+        Buffer: c"\x07  Para retornar \x85 tela anterior sem excluir".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 11,
+        Y: 22,
+        Buffer: c"a parti\x87\xc6o, pressione ESC.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: c"L=Excluir  ESC=Cancelar  F3=Sair".as_ptr() as PCSTR,
+        Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: core::ptr::null(),
+        Flags: 0,
+        TextID: 0,
+    },
 ];
 
 pub(super) static mut ptBRRegistryEntries: [MUI_ENTRY; 4] = [

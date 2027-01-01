@@ -327,13 +327,55 @@ pub(super) static mut idIDSelectFSEntries: [MUI_ENTRY; 7] = [
 ];
 
 pub(super) static mut idIDDeletePartitionEntries: [MUI_ENTRY; 7] = [
-    MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" Penyetelan ReactOS ", KERNEL_VERSION_STR, b" ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 6, Y: 8, Buffer: c"Anda telah memilih untuk menghapus partisi ini".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 8, Y: 18, Buffer: c"\x07  Tekan L untuk menghapuskan partisi tersebut.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 11, Y: 19, Buffer: c"PERINGATAN: Semua data pada partisi ini akan terhapus!".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_DATA_LOST as INT },
-    MUI_ENTRY { X: 8, Y: 21, Buffer: c"\x07  Tekan ESC untuk membatalkan.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: c"L = Hapus Partisi   ESC = Batal   F3 = Keluar".as_ptr() as PCSTR, Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
+    MUI_ENTRY {
+        X: 4,
+        Y: 3,
+        Buffer: cstr_cat!(b" Penyetelan ReactOS ", KERNEL_VERSION_STR, b" ").as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_UNDERLINE as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 6,
+        Y: 8,
+        Buffer: c"Anda telah memilih untuk menghapus partisi ini".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 18,
+        Buffer: c"\x07  Tekan L untuk menghapuskan partisi tersebut.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 11,
+        Y: 19,
+        Buffer: c"PERINGATAN: Semua data pada partisi ini akan terhapus!".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_DATA_LOST as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 21,
+        Buffer: c"\x07  Tekan ESC untuk membatalkan.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: c"L = Hapus Partisi   ESC = Batal   F3 = Keluar".as_ptr() as PCSTR,
+        Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: core::ptr::null(),
+        Flags: 0,
+        TextID: 0,
+    },
 ];
 
 pub(super) static mut idIDRegistryEntries: [MUI_ENTRY; 4] = [

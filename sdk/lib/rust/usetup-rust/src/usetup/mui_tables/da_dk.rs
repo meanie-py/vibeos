@@ -327,13 +327,55 @@ pub(super) static mut daDKSelectFSEntries: [MUI_ENTRY; 7] = [
 ];
 
 pub(super) static mut daDKDeletePartitionEntries: [MUI_ENTRY; 7] = [
-    MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" installationen ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 6, Y: 8, Buffer: c"Du har valgt at slette partitionen".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 8, Y: 18, Buffer: c"\x07  Tryk p\x86 L for at slette partitionen.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 11, Y: 19, Buffer: c"ADVARSELL Alle data p\x86 partitionen vil g\x86 tabt!".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_DATA_LOST as INT },
-    MUI_ENTRY { X: 8, Y: 21, Buffer: c"\x07  Tryk p\x86 ESC for at annulere.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: c"L = Slet partition   ESC = Annuller   F3 = Afslut".as_ptr() as PCSTR, Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
+    MUI_ENTRY {
+        X: 4,
+        Y: 3,
+        Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" installationen ").as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_UNDERLINE as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 6,
+        Y: 8,
+        Buffer: c"Du har valgt at slette partitionen".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 18,
+        Buffer: c"\x07  Tryk p\x86 L for at slette partitionen.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 11,
+        Y: 19,
+        Buffer: c"ADVARSELL Alle data p\x86 partitionen vil g\x86 tabt!".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_DATA_LOST as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 21,
+        Buffer: c"\x07  Tryk p\x86 ESC for at annulere.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: c"L = Slet partition   ESC = Annuller   F3 = Afslut".as_ptr() as PCSTR,
+        Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: core::ptr::null(),
+        Flags: 0,
+        TextID: 0,
+    },
 ];
 
 pub(super) static mut daDKRegistryEntries: [MUI_ENTRY; 4] = [

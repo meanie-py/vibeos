@@ -1937,7 +1937,8 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         test,
         "--arch",
         arch,
-        "-x",
+        // The page tests don't build on each other: one failure doesn't hide the next.
+        if pages { "--maxfail=99" } else { "-x" },
         "-s",
         "-p",
         "no:cacheprovider",

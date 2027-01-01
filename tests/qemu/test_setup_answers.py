@@ -21,7 +21,7 @@ from tests.qemu import test_install as install
 pytestmark = pytest.mark.timeout(1800)  # a walk boots the CD and copies the disk at each check
 
 MIB = 2048  # sectors
-WINDOWS, DATA = (1 * MIB, 1024 * MIB), (1025 * MIB, 512 * MIB)
+WINDOWS, DATA = (1 * MIB, 1024 * MIB), (1025 * MIB, 1024 * MIB)  # setup wants 800 MB
 # What comes before the list of partitions, whatever disks there are.
 _BEFORE = {
     "language": ["ret"],
@@ -238,6 +238,8 @@ def test_enter_and_escape_keep_every_file(arch: str, work: Path) -> None:
         ]
     )
     if "bios" in arch:  # no active partition, so setup doesn't ask about another one
+        at = [step[0] for step in walk.steps].index("change-system")
+        del walk.steps[at : at + 2]  # ESC there, and ENTER on the list again
         walk.steps = [step for step in walk.steps if step[0] != "change-system"]
     _run(arch, work, disk, walk)
 

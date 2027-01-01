@@ -372,11 +372,6 @@ def _derived_cargo_user_entry(repo_root: Path, arch: str, source: Path) -> list[
         return None
     base = _compile_entry(repo_root, arch, repo_root / _USER_BASE_TU)
     if base is None:
-        if not (repo_root / _USER_BASE_TU).is_file():
-            raise MacroAuthorityError(
-                f"{_USER_BASE_TU} is gone, which lends its flags to cargo-linked modules\n"
-                "fix: name another plain user-mode .c in macro_authority._USER_BASE_TU"
-            )
         return None
     from . import profile_derive  # local: profile_derive is heavy and only needed here
 

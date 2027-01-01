@@ -328,13 +328,55 @@ pub(super) static mut nlNLSelectFSEntries: [MUI_ENTRY; 7] = [
 ];
 
 pub(super) static mut nlNLDeletePartitionEntries: [MUI_ENTRY; 7] = [
-    MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" Setup ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 6, Y: 8, Buffer: c"U wilt de partitie verwijderen.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 8, Y: 18, Buffer: c"\x07  Druk op L om de partitie te verwijderen.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 11, Y: 19, Buffer: c"WAARSCHUWING: Alle gegevens op deze partitie worden gewist!".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_DATA_LOST as INT },
-    MUI_ENTRY { X: 8, Y: 21, Buffer: c"\x07  Druk op ESC om te annuleren.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: c"L = Verwijder partitie   ESC = Annuleren   F3 = Afsluiten".as_ptr() as PCSTR, Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
+    MUI_ENTRY {
+        X: 4,
+        Y: 3,
+        Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" Setup ").as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_UNDERLINE as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 6,
+        Y: 8,
+        Buffer: c"U wilt de partitie verwijderen.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 18,
+        Buffer: c"\x07  Druk op L om de partitie te verwijderen.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 11,
+        Y: 19,
+        Buffer: c"WAARSCHUWING: Alle gegevens op deze partitie worden gewist!".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_DATA_LOST as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 21,
+        Buffer: c"\x07  Druk op ESC om te annuleren.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: c"L = Verwijder partitie   ESC = Annuleren   F3 = Afsluiten".as_ptr() as PCSTR,
+        Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: core::ptr::null(),
+        Flags: 0,
+        TextID: 0,
+    },
 ];
 
 pub(super) static mut nlNLRegistryEntries: [MUI_ENTRY; 4] = [

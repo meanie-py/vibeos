@@ -327,13 +327,55 @@ pub(super) static mut enUSSelectFSEntries: [MUI_ENTRY; 7] = [
 ];
 
 pub(super) static mut enUSDeletePartitionEntries: [MUI_ENTRY; 7] = [
-    MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" Setup ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 6, Y: 8, Buffer: c"You have chosen to delete the partition".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 8, Y: 18, Buffer: c"\x07  Press L to delete the partition.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 11, Y: 19, Buffer: c"WARNING: All data on this partition will be lost!".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_DATA_LOST as INT },
-    MUI_ENTRY { X: 8, Y: 21, Buffer: c"\x07  Press ESC to cancel.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: c"L = Delete Partition   ESC = Cancel   F3 = Quit".as_ptr() as PCSTR, Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
+    MUI_ENTRY {
+        X: 4,
+        Y: 3,
+        Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" Setup ").as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_UNDERLINE as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 6,
+        Y: 8,
+        Buffer: c"You have chosen to delete the partition".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 18,
+        Buffer: c"\x07  Press L to delete the partition.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 11,
+        Y: 19,
+        Buffer: c"WARNING: All data on this partition will be lost!".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_DATA_LOST as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 21,
+        Buffer: c"\x07  Press ESC to cancel.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: c"L = Delete Partition   ESC = Cancel   F3 = Quit".as_ptr() as PCSTR,
+        Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: core::ptr::null(),
+        Flags: 0,
+        TextID: 0,
+    },
 ];
 
 pub(super) static mut enUSRegistryEntries: [MUI_ENTRY; 4] = [
@@ -428,72 +470,279 @@ pub static mut enUSPages: [MUI_PAGE; 30] = [
 
 #[no_mangle]
 pub static mut enUSStrings: [MUI_STRING; 68] = [
-    MUI_STRING { Number: STRING_PLEASEWAIT as LONG, String: c"   Please wait...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_INSTALLCREATEPARTITION as LONG, String: c"   ENTER = Install   C = Create Primary   E = Create Extended   F3 = Quit".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_INSTALLCREATELOGICAL as LONG, String: c"   ENTER = Install   C = Create Logical Partition   F3 = Quit".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_INSTALLDELETEPARTITION as LONG, String: c"   ENTER = Install   D = Delete Partition   F3 = Quit".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DELETEPARTITION as LONG, String: c"   D = Delete Partition   F3 = Quit".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_PARTITIONSIZE as LONG, String: c"Size of new partition:".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CHOOSE_NEW_PARTITION as LONG, String: c"You have chosen to create a primary partition on".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CHOOSE_NEW_EXTENDED_PARTITION as LONG, String: c"You have chosen to create an extended partition on".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CHOOSE_NEW_LOGICAL_PARTITION as LONG, String: c"You have chosen to create a logical partition on".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_HDPARTSIZE as LONG, String: c"Please enter the size of the new partition in megabytes.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CREATEPARTITION as LONG, String: c"   ENTER = Create Partition   ESC = Cancel   F3 = Quit".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_NEWPARTITION as LONG, String: c"Setup created a new partition on".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_PARTFORMAT as LONG, String: c"This Partition will be formatted next.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_NONFORMATTEDPART as LONG, String: c"You chose to install ReactOS on a new or unformatted Partition.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_NONFORMATTEDSYSTEMPART as LONG, String: c"The system partition is not formatted yet.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_NONFORMATTEDOTHERPART as LONG, String: c"The new partition is not formatted yet.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_INSTALLONPART as LONG, String: c"Setup installs ReactOS onto Partition".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CONTINUE as LONG, String: c"ENTER = Continue".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_QUITCONTINUE as LONG, String: c"F3 = Quit  ENTER = Continue".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_REBOOTCOMPUTER as LONG, String: c"ENTER = Reboot computer".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DELETING as LONG, String: c"   Deleting file: %S".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_MOVING as LONG, String: c"   Moving file: %S to: %S".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_RENAMING as LONG, String: c"   Renaming file: %S to: %S".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_COPYING as LONG, String: c"   Copying file: %S".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_SETUPCOPYINGFILES as LONG, String: c"Setup is copying files...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_REGHIVEUPDATE as LONG, String: c"   Updating registry hives...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_IMPORTFILE as LONG, String: c"   Importing %S...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DISPLAYSETTINGSUPDATE as LONG, String: c"   Updating display registry settings...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_LOCALESETTINGSUPDATE as LONG, String: c"   Updating locale settings...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_KEYBOARDSETTINGSUPDATE as LONG, String: c"   Updating keyboard layout settings...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CODEPAGEINFOUPDATE as LONG, String: c"   Adding codepage information...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DONE as LONG, String: c"   Done...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_REBOOTCOMPUTER2 as LONG, String: c"   ENTER = Reboot computer".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_REBOOTPROGRESSBAR as LONG, String: c" Your computer will reboot in %li second(s)... ".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CONSOLEFAIL1 as LONG, String: c"Unable to open the console\x0d\x0a\x0d\x0a".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CONSOLEFAIL2 as LONG, String: c"The most common cause of this is using an USB keyboard\x0d\x0a".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CONSOLEFAIL3 as LONG, String: c"USB keyboards are not fully supported yet\x0d\x0a".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATTINGPART as LONG, String: c"Setup is formatting the partition...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CHECKINGDISK as LONG, String: c"Setup is checking the disk...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATDISK1 as LONG, String: c" Format partition as %S file system (quick format) ".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATDISK2 as LONG, String: c" Format partition as %S file system ".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATWARNING as LONG, String: c"\x07  Press L to format the partition.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATSTATUS as LONG, String: c"   L = Format Partition   ESC = Cancel   F3 = Quit".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DISKNOTABLE as LONG, String: c"This disk has no partition table, but it isn't empty.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DISKUNKNOWNDATA as LONG, String: c"It seems to hold data that Setup can't read.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_USEDISK as LONG, String: c"\x07  Press L to use this disk.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DISKDATALOST as LONG, String: c"WARNING: All data on this disk will be lost!".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_USEDISKSTATUS as LONG, String: c"   L = Use Disk   ESC = Cancel   F3 = Quit".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_BOOTDISK as LONG, String: c"Your computer starts from this disk, not from the one you chose.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_BOOTDISKLOADER as LONG, String: c"Setup has to write the files that start ReactOS to this disk.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_BOOTDISKCODE as LONG, String: c"Another system on this disk may no longer start.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_KEEPFORMAT as LONG, String: c" Keep current file system (no changes) ".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_HDDISK1 as LONG, String: c"%s.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_HDDISK2 as LONG, String: c"on %s.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_PARTTYPE as LONG, String: c"Type 0x%02x".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_HDDINFO1 as LONG, String: c"%I64u %s Harddisk %lu (Port=%hu, Bus=%hu, Id=%hu) on %wZ [%s]".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_HDDINFO2 as LONG, String: c"%I64u %s Harddisk %lu (Port=%hu, Bus=%hu, Id=%hu) [%s]".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_UNPSPACE as LONG, String: c"Unpartitioned space".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_MAXSIZE as LONG, String: c"MB (max. %lu MB)".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_EXTENDED_PARTITION as LONG, String: c"Extended Partition".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_UNFORMATTED as LONG, String: c"New (Unformatted)".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATUNUSED as LONG, String: c"Unused".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATUNKNOWN as LONG, String: c"Unknown".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_KB as LONG, String: c"KB".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_MB as LONG, String: c"MB".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_GB as LONG, String: c"GB".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_ADDKBLAYOUTS as LONG, String: c"Adding keyboard layouts".as_ptr() as PCSTR },
-    MUI_STRING { Number: 0, String: core::ptr::null() },
+    MUI_STRING {
+        Number: STRING_PLEASEWAIT as LONG,
+        String: c"   Please wait...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_INSTALLCREATEPARTITION as LONG,
+        String: c"   ENTER = Install   C = Create Primary   E = Create Extended   F3 = Quit"
+            .as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_INSTALLCREATELOGICAL as LONG,
+        String: c"   ENTER = Install   C = Create Logical Partition   F3 = Quit".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_INSTALLDELETEPARTITION as LONG,
+        String: c"   ENTER = Install   D = Delete Partition   F3 = Quit".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DELETEPARTITION as LONG,
+        String: c"   D = Delete Partition   F3 = Quit".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_PARTITIONSIZE as LONG,
+        String: c"Size of new partition:".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CHOOSE_NEW_PARTITION as LONG,
+        String: c"You have chosen to create a primary partition on".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CHOOSE_NEW_EXTENDED_PARTITION as LONG,
+        String: c"You have chosen to create an extended partition on".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CHOOSE_NEW_LOGICAL_PARTITION as LONG,
+        String: c"You have chosen to create a logical partition on".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_HDPARTSIZE as LONG,
+        String: c"Please enter the size of the new partition in megabytes.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CREATEPARTITION as LONG,
+        String: c"   ENTER = Create Partition   ESC = Cancel   F3 = Quit".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_NEWPARTITION as LONG,
+        String: c"Setup created a new partition on".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_PARTFORMAT as LONG,
+        String: c"This Partition will be formatted next.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_NONFORMATTEDPART as LONG,
+        String: c"You chose to install ReactOS on a new or unformatted Partition.".as_ptr()
+            as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_NONFORMATTEDSYSTEMPART as LONG,
+        String: c"The system partition is not formatted yet.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_NONFORMATTEDOTHERPART as LONG,
+        String: c"The new partition is not formatted yet.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_INSTALLONPART as LONG,
+        String: c"Setup installs ReactOS onto Partition".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CONTINUE as LONG,
+        String: c"ENTER = Continue".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_QUITCONTINUE as LONG,
+        String: c"F3 = Quit  ENTER = Continue".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_REBOOTCOMPUTER as LONG,
+        String: c"ENTER = Reboot computer".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DELETING as LONG,
+        String: c"   Deleting file: %S".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_MOVING as LONG,
+        String: c"   Moving file: %S to: %S".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_RENAMING as LONG,
+        String: c"   Renaming file: %S to: %S".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_COPYING as LONG,
+        String: c"   Copying file: %S".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_SETUPCOPYINGFILES as LONG,
+        String: c"Setup is copying files...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_REGHIVEUPDATE as LONG,
+        String: c"   Updating registry hives...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_IMPORTFILE as LONG,
+        String: c"   Importing %S...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DISPLAYSETTINGSUPDATE as LONG,
+        String: c"   Updating display registry settings...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_LOCALESETTINGSUPDATE as LONG,
+        String: c"   Updating locale settings...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_KEYBOARDSETTINGSUPDATE as LONG,
+        String: c"   Updating keyboard layout settings...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CODEPAGEINFOUPDATE as LONG,
+        String: c"   Adding codepage information...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DONE as LONG,
+        String: c"   Done...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_REBOOTCOMPUTER2 as LONG,
+        String: c"   ENTER = Reboot computer".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_REBOOTPROGRESSBAR as LONG,
+        String: c" Your computer will reboot in %li second(s)... ".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CONSOLEFAIL1 as LONG,
+        String: c"Unable to open the console\x0d\x0a\x0d\x0a".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CONSOLEFAIL2 as LONG,
+        String: c"The most common cause of this is using an USB keyboard\x0d\x0a".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CONSOLEFAIL3 as LONG,
+        String: c"USB keyboards are not fully supported yet\x0d\x0a".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATTINGPART as LONG,
+        String: c"Setup is formatting the partition...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CHECKINGDISK as LONG,
+        String: c"Setup is checking the disk...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATDISK1 as LONG,
+        String: c" Format partition as %S file system (quick format) ".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATDISK2 as LONG,
+        String: c" Format partition as %S file system ".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATWARNING as LONG,
+        String: c"\x07  Press L to format the partition.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATSTATUS as LONG,
+        String: c"   L = Format Partition   ESC = Cancel   F3 = Quit".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DISKNOTABLE as LONG,
+        String: c"This disk has no partition table, but it isn't empty.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DISKUNKNOWNDATA as LONG,
+        String: c"It seems to hold data that Setup can't read.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_USEDISK as LONG,
+        String: c"\x07  Press L to use this disk.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DISKDATALOST as LONG,
+        String: c"WARNING: All data on this disk will be lost!".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_USEDISKSTATUS as LONG,
+        String: c"   L = Use Disk   ESC = Cancel   F3 = Quit".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_BOOTDISK as LONG,
+        String: c"Your computer starts from this disk, not from the one you chose.".as_ptr()
+            as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_BOOTDISKLOADER as LONG,
+        String: c"Setup has to write the files that start ReactOS to this disk.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_BOOTDISKCODE as LONG,
+        String: c"Another system on this disk may no longer start.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_KEEPFORMAT as LONG,
+        String: c" Keep current file system (no changes) ".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_HDDISK1 as LONG,
+        String: c"%s.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_HDDISK2 as LONG,
+        String: c"on %s.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_PARTTYPE as LONG,
+        String: c"Type 0x%02x".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_HDDINFO1 as LONG,
+        String: c"%I64u %s Harddisk %lu (Port=%hu, Bus=%hu, Id=%hu) on %wZ [%s]".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_HDDINFO2 as LONG,
+        String: c"%I64u %s Harddisk %lu (Port=%hu, Bus=%hu, Id=%hu) [%s]".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_UNPSPACE as LONG,
+        String: c"Unpartitioned space".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_MAXSIZE as LONG,
+        String: c"MB (max. %lu MB)".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_EXTENDED_PARTITION as LONG,
+        String: c"Extended Partition".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_UNFORMATTED as LONG,
+        String: c"New (Unformatted)".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATUNUSED as LONG,
+        String: c"Unused".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATUNKNOWN as LONG,
+        String: c"Unknown".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_KB as LONG,
+        String: c"KB".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_MB as LONG,
+        String: c"MB".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_GB as LONG,
+        String: c"GB".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_ADDKBLAYOUTS as LONG,
+        String: c"Adding keyboard layouts".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: 0,
+        String: core::ptr::null(),
+    },
 ];

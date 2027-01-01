@@ -326,13 +326,56 @@ pub(super) static mut deDESelectFSEntries: [MUI_ENTRY; 7] = [
 ];
 
 pub(super) static mut deDEDeletePartitionEntries: [MUI_ENTRY; 7] = [
-    MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" Setup ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 6, Y: 8, Buffer: c"Sie haben sich entschieden, diese Partition zu l\x94schen".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 8, Y: 18, Buffer: c"\x07  Dr\x81cken Sie L, um die Partition zu l\x94schen.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 11, Y: 19, Buffer: c"Warnung: Alle Daten auf dieser Partition werden gel\x94scht!".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_DATA_LOST as INT },
-    MUI_ENTRY { X: 8, Y: 21, Buffer: c"\x07  ESC um abzubrechen.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: c"L = L\x94sche Partition   ESC = Abbrechen   F3 = Installation abbrechen".as_ptr() as PCSTR, Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD, TextID: TEXT_ID_STATIC as INT },
-    MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
+    MUI_ENTRY {
+        X: 4,
+        Y: 3,
+        Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" Setup ").as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_UNDERLINE as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 6,
+        Y: 8,
+        Buffer: c"Sie haben sich entschieden, diese Partition zu l\x94schen".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 18,
+        Buffer: c"\x07  Dr\x81cken Sie L, um die Partition zu l\x94schen.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 11,
+        Y: 19,
+        Buffer: c"Warnung: Alle Daten auf dieser Partition werden gel\x94scht!".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_DATA_LOST as INT,
+    },
+    MUI_ENTRY {
+        X: 8,
+        Y: 21,
+        Buffer: c"\x07  ESC um abzubrechen.".as_ptr() as PCSTR,
+        Flags: TEXT_STYLE_NORMAL as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: c"L = L\x94sche Partition   ESC = Abbrechen   F3 = Installation abbrechen".as_ptr()
+            as PCSTR,
+        Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD,
+        TextID: TEXT_ID_STATIC as INT,
+    },
+    MUI_ENTRY {
+        X: 0,
+        Y: 0,
+        Buffer: core::ptr::null(),
+        Flags: 0,
+        TextID: 0,
+    },
 ];
 
 pub(super) static mut deDERegistryEntries: [MUI_ENTRY; 4] = [
@@ -427,72 +470,292 @@ pub static mut deDEPages: [MUI_PAGE; 30] = [
 
 #[no_mangle]
 pub static mut deDEStrings: [MUI_STRING; 68] = [
-    MUI_STRING { Number: STRING_PLEASEWAIT as LONG, String: c"   Bitte warten...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_INSTALLCREATEPARTITION as LONG, String: c"  ENTER = Installieren   C = Prim\x84re   E = Erweiterte   F3 = Installation abbr.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_INSTALLCREATELOGICAL as LONG, String: c"  ENTER = Installieren   C = Logische Partition   F3 = Installation abbrechen".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_INSTALLDELETEPARTITION as LONG, String: c"  ENTER = Installieren   D = Partition l\x94schen   F3 = Installation abbrechen".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DELETEPARTITION as LONG, String: c"   D = Partition l\x94schen   F3 = Installation abbrechen".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_PARTITIONSIZE as LONG, String: c"Gr\x94\xe1e der neuen Partition:".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CHOOSE_NEW_PARTITION as LONG, String: c"Eine prim\x84re Partition soll hier erstellt werden:".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CHOOSE_NEW_EXTENDED_PARTITION as LONG, String: c"Eine erweiterte Partition soll hier erstellt werden:".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CHOOSE_NEW_LOGICAL_PARTITION as LONG, String: c"Eine logische Partition soll hier erstellt werden:".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_HDPARTSIZE as LONG, String: c"Bitte geben Sie die Gr\x94\xe1e der neuen Partition in Megabyte ein.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CREATEPARTITION as LONG, String: c"  ENTER = Partition erstellen   ESC = Abbrechen   F3 = Installation abbrechen".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_NEWPARTITION as LONG, String: c"Setup erstellte eine neue Partition auf".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_PARTFORMAT as LONG, String: c"Diese Partition wird als n\x84chstes formatiert.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_NONFORMATTEDPART as LONG, String: c"Sie wollen ReactOS auf einer neuen/unformatierten Partition installieren.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_NONFORMATTEDSYSTEMPART as LONG, String: c"Die Systempartition ist noch nicht formartiert.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_NONFORMATTEDOTHERPART as LONG, String: c"Die neue Partition ist noch nicht formatiert.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_INSTALLONPART as LONG, String: c"ReactOS wird auf dieser Partition installiert.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CONTINUE as LONG, String: c"ENTER = Fortsetzen".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_QUITCONTINUE as LONG, String: c"F3 = Beenden   ENTER = Fortsetzen".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_REBOOTCOMPUTER as LONG, String: c"ENTER = Computer neu starten".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DELETING as LONG, String: c"   Deleting file: %S".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_MOVING as LONG, String: c"   Moving file: %S to: %S".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_RENAMING as LONG, String: c"   Renaming file: %S to: %S".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_COPYING as LONG, String: c"   Kopiere Datei: %S".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_SETUPCOPYINGFILES as LONG, String: c"Dateien werden kopiert...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_REGHIVEUPDATE as LONG, String: c"   Registrierungseintr\x84ge werden aktualisiert...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_IMPORTFILE as LONG, String: c"   Importiere %S...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DISPLAYSETTINGSUPDATE as LONG, String: c"   Anzeigeeinstellungen werden aktualisiert...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_LOCALESETTINGSUPDATE as LONG, String: c"   Lokalisierungseinstellungen werden aktualisiert...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_KEYBOARDSETTINGSUPDATE as LONG, String: c"   Tastaturlayouteinstellungen werden aktualisiert...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CODEPAGEINFOUPDATE as LONG, String: c"   Codepage-Informationen werden hinzugef\x81gt...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DONE as LONG, String: c"   Fertig...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_REBOOTCOMPUTER2 as LONG, String: c"   ENTER = Computer neu starten".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_REBOOTPROGRESSBAR as LONG, String: c" Der Computer wird in %li Sekunde(n) neugestartet... ".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CONSOLEFAIL1 as LONG, String: c"Konsole konnte nicht ge\x94ffnet werden\x0d\x0a\x0d\x0a".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CONSOLEFAIL2 as LONG, String: c"Der h\x84ufigste Grund hierf\x81r ist die Verwendung einer USB-Tastatur\x0d\x0a".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CONSOLEFAIL3 as LONG, String: c"USB-Tastaturen werden noch nicht vollst\x84ndig unterst\x81tzt\x0d\x0a".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATTINGPART as LONG, String: c"Die Partition wird formatiert...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_CHECKINGDISK as LONG, String: c"Die Festplatte wird \x81berpr\x81ft...".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATDISK1 as LONG, String: c" Partition mit dem %S-Dateisystem formatieren (Schnell) ".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATDISK2 as LONG, String: c" Partition mit dem %S-Dateisystem formatieren ".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATWARNING as LONG, String: c"\x07  Dr\x81cken Sie L, um die Partition zu formatieren.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATSTATUS as LONG, String: c"   L = Partition formatieren   ESC = Abbrechen   F3 = Installation abbrechen".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DISKNOTABLE as LONG, String: c"Diese Festplatte hat keine Partitionstabelle, ist aber nicht leer.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DISKUNKNOWNDATA as LONG, String: c"Sie enth\x84lt anscheinend Daten, die Setup nicht lesen kann.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_USEDISK as LONG, String: c"\x07  Dr\x81cken Sie L, um diese Festplatte zu verwenden.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_DISKDATALOST as LONG, String: c"Warnung: Alle Daten auf dieser Festplatte werden gel\x94scht!".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_USEDISKSTATUS as LONG, String: c"   L = Festplatte verwenden   ESC = Abbrechen   F3 = Installation abbrechen".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_BOOTDISK as LONG, String: c"Ihr Computer startet von dieser Festplatte, nicht von der gew\x84hlten.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_BOOTDISKLOADER as LONG, String: c"Setup muss die Startdateien von ReactOS auf diese Festplatte schreiben.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_BOOTDISKCODE as LONG, String: c"Ein anderes System auf dieser Festplatte startet dann evtl. nicht mehr.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_KEEPFORMAT as LONG, String: c" Dateisystem beibehalten (Keine Ver\x84nderungen) ".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_HDDISK1 as LONG, String: c"%s.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_HDDISK2 as LONG, String: c"auf %s.".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_PARTTYPE as LONG, String: c"Typ 0x%02x".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_HDDINFO1 as LONG, String: c"%I64u %s Festplatte %lu (Port=%hu, Bus=%hu, Id=%hu) auf %wZ [%s]".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_HDDINFO2 as LONG, String: c"%I64u %s Festplatte %lu (Port=%hu, Bus=%hu, Id=%hu) [%s]".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_UNPSPACE as LONG, String: c"Unpartitionierter Speicher".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_MAXSIZE as LONG, String: c"MB (max. %lu MB)".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_EXTENDED_PARTITION as LONG, String: c"Erweiterte Partition".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_UNFORMATTED as LONG, String: c"Neu (Unformatiert)".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATUNUSED as LONG, String: c"Ungenutzt".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_FORMATUNKNOWN as LONG, String: c"Unbekannt".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_KB as LONG, String: c"KB".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_MB as LONG, String: c"MB".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_GB as LONG, String: c"GB".as_ptr() as PCSTR },
-    MUI_STRING { Number: STRING_ADDKBLAYOUTS as LONG, String: c"Tastaturlayout hinzuf\x81gen".as_ptr() as PCSTR },
-    MUI_STRING { Number: 0, String: core::ptr::null() },
+    MUI_STRING {
+        Number: STRING_PLEASEWAIT as LONG,
+        String: c"   Bitte warten...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_INSTALLCREATEPARTITION as LONG,
+        String:
+            c"  ENTER = Installieren   C = Prim\x84re   E = Erweiterte   F3 = Installation abbr."
+                .as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_INSTALLCREATELOGICAL as LONG,
+        String: c"  ENTER = Installieren   C = Logische Partition   F3 = Installation abbrechen"
+            .as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_INSTALLDELETEPARTITION as LONG,
+        String: c"  ENTER = Installieren   D = Partition l\x94schen   F3 = Installation abbrechen"
+            .as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DELETEPARTITION as LONG,
+        String: c"   D = Partition l\x94schen   F3 = Installation abbrechen".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_PARTITIONSIZE as LONG,
+        String: c"Gr\x94\xe1e der neuen Partition:".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CHOOSE_NEW_PARTITION as LONG,
+        String: c"Eine prim\x84re Partition soll hier erstellt werden:".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CHOOSE_NEW_EXTENDED_PARTITION as LONG,
+        String: c"Eine erweiterte Partition soll hier erstellt werden:".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CHOOSE_NEW_LOGICAL_PARTITION as LONG,
+        String: c"Eine logische Partition soll hier erstellt werden:".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_HDPARTSIZE as LONG,
+        String: c"Bitte geben Sie die Gr\x94\xe1e der neuen Partition in Megabyte ein.".as_ptr()
+            as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CREATEPARTITION as LONG,
+        String: c"  ENTER = Partition erstellen   ESC = Abbrechen   F3 = Installation abbrechen"
+            .as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_NEWPARTITION as LONG,
+        String: c"Setup erstellte eine neue Partition auf".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_PARTFORMAT as LONG,
+        String: c"Diese Partition wird als n\x84chstes formatiert.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_NONFORMATTEDPART as LONG,
+        String: c"Sie wollen ReactOS auf einer neuen/unformatierten Partition installieren."
+            .as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_NONFORMATTEDSYSTEMPART as LONG,
+        String: c"Die Systempartition ist noch nicht formartiert.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_NONFORMATTEDOTHERPART as LONG,
+        String: c"Die neue Partition ist noch nicht formatiert.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_INSTALLONPART as LONG,
+        String: c"ReactOS wird auf dieser Partition installiert.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CONTINUE as LONG,
+        String: c"ENTER = Fortsetzen".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_QUITCONTINUE as LONG,
+        String: c"F3 = Beenden   ENTER = Fortsetzen".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_REBOOTCOMPUTER as LONG,
+        String: c"ENTER = Computer neu starten".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DELETING as LONG,
+        String: c"   Deleting file: %S".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_MOVING as LONG,
+        String: c"   Moving file: %S to: %S".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_RENAMING as LONG,
+        String: c"   Renaming file: %S to: %S".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_COPYING as LONG,
+        String: c"   Kopiere Datei: %S".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_SETUPCOPYINGFILES as LONG,
+        String: c"Dateien werden kopiert...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_REGHIVEUPDATE as LONG,
+        String: c"   Registrierungseintr\x84ge werden aktualisiert...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_IMPORTFILE as LONG,
+        String: c"   Importiere %S...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DISPLAYSETTINGSUPDATE as LONG,
+        String: c"   Anzeigeeinstellungen werden aktualisiert...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_LOCALESETTINGSUPDATE as LONG,
+        String: c"   Lokalisierungseinstellungen werden aktualisiert...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_KEYBOARDSETTINGSUPDATE as LONG,
+        String: c"   Tastaturlayouteinstellungen werden aktualisiert...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CODEPAGEINFOUPDATE as LONG,
+        String: c"   Codepage-Informationen werden hinzugef\x81gt...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DONE as LONG,
+        String: c"   Fertig...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_REBOOTCOMPUTER2 as LONG,
+        String: c"   ENTER = Computer neu starten".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_REBOOTPROGRESSBAR as LONG,
+        String: c" Der Computer wird in %li Sekunde(n) neugestartet... ".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CONSOLEFAIL1 as LONG,
+        String: c"Konsole konnte nicht ge\x94ffnet werden\x0d\x0a\x0d\x0a".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CONSOLEFAIL2 as LONG,
+        String: c"Der h\x84ufigste Grund hierf\x81r ist die Verwendung einer USB-Tastatur\x0d\x0a"
+            .as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CONSOLEFAIL3 as LONG,
+        String: c"USB-Tastaturen werden noch nicht vollst\x84ndig unterst\x81tzt\x0d\x0a".as_ptr()
+            as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATTINGPART as LONG,
+        String: c"Die Partition wird formatiert...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_CHECKINGDISK as LONG,
+        String: c"Die Festplatte wird \x81berpr\x81ft...".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATDISK1 as LONG,
+        String: c" Partition mit dem %S-Dateisystem formatieren (Schnell) ".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATDISK2 as LONG,
+        String: c" Partition mit dem %S-Dateisystem formatieren ".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATWARNING as LONG,
+        String: c"\x07  Dr\x81cken Sie L, um die Partition zu formatieren.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATSTATUS as LONG,
+        String: c"   L = Partition formatieren   ESC = Abbrechen   F3 = Installation abbrechen"
+            .as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DISKNOTABLE as LONG,
+        String: c"Diese Festplatte hat keine Partitionstabelle, ist aber nicht leer.".as_ptr()
+            as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DISKUNKNOWNDATA as LONG,
+        String: c"Sie enth\x84lt anscheinend Daten, die Setup nicht lesen kann.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_USEDISK as LONG,
+        String: c"\x07  Dr\x81cken Sie L, um diese Festplatte zu verwenden.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_DISKDATALOST as LONG,
+        String: c"Warnung: Alle Daten auf dieser Festplatte werden gel\x94scht!".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_USEDISKSTATUS as LONG,
+        String: c"   L = Festplatte verwenden   ESC = Abbrechen   F3 = Installation abbrechen"
+            .as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_BOOTDISK as LONG,
+        String: c"Ihr Computer startet von dieser Festplatte, nicht von der gew\x84hlten.".as_ptr()
+            as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_BOOTDISKLOADER as LONG,
+        String: c"Setup muss die Startdateien von ReactOS auf diese Festplatte schreiben.".as_ptr()
+            as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_BOOTDISKCODE as LONG,
+        String: c"Ein anderes System auf dieser Festplatte startet dann evtl. nicht mehr.".as_ptr()
+            as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_KEEPFORMAT as LONG,
+        String: c" Dateisystem beibehalten (Keine Ver\x84nderungen) ".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_HDDISK1 as LONG,
+        String: c"%s.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_HDDISK2 as LONG,
+        String: c"auf %s.".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_PARTTYPE as LONG,
+        String: c"Typ 0x%02x".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_HDDINFO1 as LONG,
+        String: c"%I64u %s Festplatte %lu (Port=%hu, Bus=%hu, Id=%hu) auf %wZ [%s]".as_ptr()
+            as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_HDDINFO2 as LONG,
+        String: c"%I64u %s Festplatte %lu (Port=%hu, Bus=%hu, Id=%hu) [%s]".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_UNPSPACE as LONG,
+        String: c"Unpartitionierter Speicher".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_MAXSIZE as LONG,
+        String: c"MB (max. %lu MB)".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_EXTENDED_PARTITION as LONG,
+        String: c"Erweiterte Partition".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_UNFORMATTED as LONG,
+        String: c"Neu (Unformatiert)".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATUNUSED as LONG,
+        String: c"Ungenutzt".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_FORMATUNKNOWN as LONG,
+        String: c"Unbekannt".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_KB as LONG,
+        String: c"KB".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_MB as LONG,
+        String: c"MB".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_GB as LONG,
+        String: c"GB".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: STRING_ADDKBLAYOUTS as LONG,
+        String: c"Tastaturlayout hinzuf\x81gen".as_ptr() as PCSTR,
+    },
+    MUI_STRING {
+        Number: 0,
+        String: core::ptr::null(),
+    },
 ];
