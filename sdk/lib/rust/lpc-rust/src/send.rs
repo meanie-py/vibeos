@@ -430,18 +430,22 @@ pub unsafe extern "system" fn NtRequestPort(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(Port) = crate::HANDLE_REFS.adopt(Port) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    let bounded = match snapshot.bind((*Port).MaxMessageLength as u32) {
+    let bounded = match snapshot.bind((*Port.as_ptr()).MaxMessageLength as u32) {
         Ok(value) => value,
         Err(st) => {
-            ObDereferenceObject(Port as PVOID);
+            drop(Port);
             return st;
         }
     };
 
     Message = LpcpAllocateFromPortZone();
     if Message.is_null() {
-        ObDereferenceObject(Port as PVOID);
+        drop(Port);
         return STATUS_NO_MEMORY;
     }
 
@@ -449,7 +453,7 @@ pub unsafe extern "system" fn NtRequestPort(
     // acquired LpcpLock yet, so a payload fault frees with flags zero.
     if let Err(st) = bounded.write(Message, MessageType, core::ptr::addr_of_mut!((*Thread).Cid).cast()) {
         LpcpFreeToPortZone(Message, 0);
-        ObDereferenceObject(Port as PVOID);
+        drop(Port);
         return st;
     }
 
@@ -457,29 +461,29 @@ pub unsafe extern "system" fn NtRequestPort(
 
     (*Message).PortContext = core::ptr::null_mut();
 
-    if ((*Port).Flags & LPCP_PORT_TYPE_MASK) != LPCP_CONNECTION_PORT {
-        QueuePort = (*Port).ConnectedPort;
+    if ((*Port.as_ptr()).Flags & LPCP_PORT_TYPE_MASK) != LPCP_CONNECTION_PORT {
+        QueuePort = (*Port.as_ptr()).ConnectedPort;
         if QueuePort.is_null() {
             LpcpFreeToPortZone(Message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
-            ObDereferenceObject(Port as PVOID);
+            drop(Port);
             return STATUS_PORT_DISCONNECTED;
         }
 
-        if ((*Port).Flags & LPCP_PORT_TYPE_MASK) == LPCP_CLIENT_PORT {
+        if ((*Port.as_ptr()).Flags & LPCP_PORT_TYPE_MASK) == LPCP_CLIENT_PORT {
             (*Message).PortContext = (*QueuePort).PortContext;
-            ConnectionPort = (*Port).ConnectionPort;
+            ConnectionPort = (*Port.as_ptr()).ConnectionPort;
             QueuePort = ConnectionPort;
             if ConnectionPort.is_null() {
                 LpcpFreeToPortZone(Message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
-                ObDereferenceObject(Port as PVOID);
+                drop(Port);
                 return STATUS_PORT_DISCONNECTED;
             }
-        } else if ((*Port).Flags & LPCP_PORT_TYPE_MASK) != LPCP_COMMUNICATION_PORT {
-            ConnectionPort = (*Port).ConnectionPort;
+        } else if ((*Port.as_ptr()).Flags & LPCP_PORT_TYPE_MASK) != LPCP_COMMUNICATION_PORT {
+            ConnectionPort = (*Port.as_ptr()).ConnectionPort;
             QueuePort = ConnectionPort;
             if ConnectionPort.is_null() {
                 LpcpFreeToPortZone(Message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
-                ObDereferenceObject(Port as PVOID);
+                drop(Port);
                 return STATUS_PORT_DISCONNECTED;
             }
         }
@@ -488,11 +492,11 @@ pub unsafe extern "system" fn NtRequestPort(
             ObReferenceObject(ConnectionPort as PVOID);
         }
     } else {
-        QueuePort = Port;
+        QueuePort = Port.as_ptr();
     }
 
     if !QueuePort.is_null() && ObReferenceObjectSafe(QueuePort as PVOID) != 0 {
-        (*Message).SenderPort = Port;
+        (*Message).SenderPort = Port.as_ptr();
 
         (*Message).Request.MessageId = LpcpNextMessageId;
         LpcpNextMessageId = LpcpNextMessageId.wrapping_add(1);
@@ -522,7 +526,7 @@ pub unsafe extern "system" fn NtRequestPort(
             ObDereferenceObject(ConnectionPort as PVOID);
         }
         ObDereferenceObject(QueuePort as PVOID);
-        ObDereferenceObject(Port as PVOID);
+        drop(Port);
         return STATUS_SUCCESS;
     }
 
@@ -532,7 +536,7 @@ pub unsafe extern "system" fn NtRequestPort(
         LpcpFreeToPortZone(Message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
     }
 
-    ObDereferenceObject(Port as PVOID);
+    drop(Port);
     if !ConnectionPort.is_null() {
         ObDereferenceObject(ConnectionPort as PVOID);
     }
@@ -790,24 +794,30 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(Port) = crate::HANDLE_REFS.adopt(Port) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if (CapturedLpcRequest.u1.s1.TotalLength as ULONG) > (*Port).MaxMessageLength as ULONG
+    if (CapturedLpcRequest.u1.s1.TotalLength as ULONG) > (*Port.as_ptr()).MaxMessageLength as ULONG
         || (CapturedLpcRequest.u1.s1.TotalLength as ULONG) <= (CapturedLpcRequest.u1.s1.DataLength as ULONG)
     {
         DPRINT1!("Invalid message length: %u, %u\n", CapturedLpcRequest.u1.s1.DataLength, CapturedLpcRequest.u1.s1.TotalLength);
-        ObDereferenceObject(Port as PVOID);
+        drop(Port);
         return STATUS_PORT_MESSAGE_TOO_LONG;
     }
 
     Message = LpcpAllocateFromPortZone();
     if Message.is_null() {
         DPRINT1!("Failed to allocate a message!\n");
-        ObDereferenceObject(Port as PVOID);
+        drop(Port);
         return STATUS_NO_MEMORY;
     }
 
     if Callback != 0 {
         Semaphore = core::ptr::null_mut();
+        LpcpFreeToPortZone(Message, 0);
+        drop(Port);
         return STATUS_NOT_IMPLEMENTED;
     } else {
         // FAULT-PROTECTED as ONE unit (send.c:843-876, one _SEH2_TRY over the
@@ -837,7 +847,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
             Err(st) => {
                 DPRINT1!("Got exception!\n");
                 LpcpFreeToPortZone(Message, 0);
-                ObDereferenceObject(Port as PVOID);
+                drop(Port);
                 return st;
             }
         };
@@ -852,14 +862,14 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
                 Err(st) => {
                     DPRINT1!("Got exception!\n");
                     LpcpFreeToPortZone(Message, 0);
-                    ObDereferenceObject(Port as PVOID);
+                    drop(Port);
                     return st;
                 }
             };
             if NumberOfEntries != NumberOfDataEntries {
                 DPRINT1!("NumberOfEntries has changed: %u, %u\n", NumberOfEntries, NumberOfDataEntries);
                 LpcpFreeToPortZone(Message, 0);
-                ObDereferenceObject(Port as PVOID);
+                drop(Port);
                 return STATUS_INVALID_PARAMETER;
             }
         }
@@ -876,7 +886,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
         if Status < 0 {
             DPRINT1!("Got exception!\n");
             LpcpFreeToPortZone(Message, 0);
-            ObDereferenceObject(Port as PVOID);
+            drop(Port);
             return Status;
         }
 
@@ -884,28 +894,28 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
 
         (*Message).PortContext = core::ptr::null_mut();
 
-        if ((*Port).Flags & LPCP_PORT_TYPE_MASK) != LPCP_CONNECTION_PORT {
-            QueuePort = (*Port).ConnectedPort;
+        if ((*Port.as_ptr()).Flags & LPCP_PORT_TYPE_MASK) != LPCP_CONNECTION_PORT {
+            QueuePort = (*Port.as_ptr()).ConnectedPort;
             if QueuePort.is_null() {
                 DPRINT1!("No connected port\n");
                 LpcpFreeToPortZone(Message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
-                ObDereferenceObject(Port as PVOID);
+                drop(Port);
                 return STATUS_PORT_DISCONNECTED;
             }
 
             ReplyPort = QueuePort;
 
-            if ((*Port).Flags & LPCP_PORT_TYPE_MASK) == LPCP_CLIENT_PORT {
+            if ((*Port.as_ptr()).Flags & LPCP_PORT_TYPE_MASK) == LPCP_CLIENT_PORT {
                 (*Message).PortContext = (*QueuePort).PortContext;
             }
 
-            if ((*Port).Flags & LPCP_PORT_TYPE_MASK) != LPCP_COMMUNICATION_PORT {
-                ConnectionPort = (*Port).ConnectionPort;
+            if ((*Port.as_ptr()).Flags & LPCP_PORT_TYPE_MASK) != LPCP_COMMUNICATION_PORT {
+                ConnectionPort = (*Port.as_ptr()).ConnectionPort;
                 QueuePort = ConnectionPort;
                 if ConnectionPort.is_null() {
                     DPRINT1!("No connection port\n");
                     LpcpFreeToPortZone(Message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
-                    ObDereferenceObject(Port as PVOID);
+                    drop(Port);
                     return STATUS_PORT_DISCONNECTED;
                 }
             }
@@ -914,12 +924,12 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
                 ObReferenceObject(ConnectionPort as PVOID);
             }
         } else {
-            QueuePort = Port;
-            ReplyPort = Port;
+            QueuePort = Port.as_ptr();
+            ReplyPort = Port.as_ptr();
         }
 
         (*Message).RepliedToThread = core::ptr::null_mut();
-        (*Message).SenderPort = Port;
+        (*Message).SenderPort = Port.as_ptr();
 
         (*Message).Request.MessageId = LpcpNextMessageId;
         LpcpNextMessageId = LpcpNextMessageId.wrapping_add(1);
@@ -939,7 +949,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
             core::ptr::addr_of_mut!((*ReplyPort).LpcReplyChainHead),
             core::ptr::addr_of_mut!((*Thread).__bindgen_anon_1.LpcReplyChain),
         );
-        LpcpSetPortToThread(Thread, Port);
+        LpcpSetPortToThread(Thread, Port.as_ptr());
 
         KeEnterCriticalRegion();
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
@@ -1003,7 +1013,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
             if (LpcpGetMessageType(core::ptr::addr_of_mut!((*Message).Request)) == LPC_REQUEST)
                 && ((*Message).Request.u2.s2.DataInfoOffset != 0)
             {
-                LpcpSaveDataInfoMessage(Port, Message, 0);
+                LpcpSaveDataInfoMessage(Port.as_ptr(), Message, 0);
             } else {
                 LpcpFreeToPortZone(Message, 0);
             }
@@ -1016,7 +1026,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
         }
     }
 
-    ObDereferenceObject(Port as PVOID);
+    drop(Port);
     if !ConnectionPort.is_null() {
         ObDereferenceObject(ConnectionPort as PVOID);
     }

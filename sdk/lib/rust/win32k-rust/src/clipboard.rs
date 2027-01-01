@@ -1660,6 +1660,12 @@ pub unsafe extern "system" fn NtUserConvertMemHandle(
     UserEnterExclusive();
 
     'cleanup: {
+        // The object holds its head and the data; their sum has to fit its 32-bit size.
+        let Some(cbObject) = (core::mem::size_of::<CLIPBOARDDATA>() as DWORD).checked_add(cbData)
+        else {
+            break 'cleanup;
+        };
+
         /* Create Clipboard data object */
         pMemObj = UserCreateObject(
             gHandleTable,
@@ -1667,7 +1673,7 @@ pub unsafe extern "system" fn NtUserConvertMemHandle(
             core::ptr::null_mut(),
             &mut hMem,
             TYPE_CLIPDATA,
-            (core::mem::size_of::<CLIPBOARDDATA>() as DWORD + cbData) as _,
+            cbObject,
         ) as PCLIPBOARDDATA;
         if pMemObj.is_null() {
             break 'cleanup;

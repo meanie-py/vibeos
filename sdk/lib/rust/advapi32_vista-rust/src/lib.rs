@@ -61,6 +61,10 @@ pub mod externs {
     pub use crate::reg_vista::{RegCleanup, RegInitialize};
     extern "system" {
         pub fn RegCloseKey(hKey: HKEY) -> LONG;
+        pub fn RegCreateKeyExW(hKey: HKEY, lpSubKey: LPCWSTR, Reserved: DWORD, lpClass: LPWSTR,
+                               dwOptions: DWORD, samDesired: REGSAM,
+                               lpSecurityAttributes: LPSECURITY_ATTRIBUTES, phkResult: PHKEY,
+                               lpdwDisposition: LPDWORD) -> LONG;
         pub fn RegDeleteKeyW(hKey: HKEY, lpSubKey: LPCWSTR) -> LONG;
         pub fn RegDeleteValueW(hKey: HKEY, lpValueName: LPCWSTR) -> LONG;
         pub fn RegEnumKeyExW(hKey: HKEY, dwIndex: DWORD, lpName: LPWSTR, lpcbName: LPDWORD,

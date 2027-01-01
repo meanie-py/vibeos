@@ -1,0 +1,11 @@
+[package]
+name = "safe-save"
+version = "0.1.0"
+edition = "2021"
+description = "Replaces a file only once the new one is complete"
+
+[lib]
+# rlib; the consumer links kernel32, advapi32 and, to ask the user, user32.
+crate-type = ["rlib"]
+
+[dependencies]

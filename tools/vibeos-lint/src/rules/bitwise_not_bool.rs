@@ -200,9 +200,15 @@ impl Rule for BitwiseNotBool {
             let names = int_fields(&f.text, &p);
             fields.entry(crate_of(&f.path)).or_default().extend(names);
         }
+        let mut typed: HashMap<_, Vec<usize>> = HashMap::new();
+        for (path, line) in super::bitwise_not_truth::places(corpus) {
+            typed.entry(path).or_default().push(line);
+        }
         let mut out = Vec::new();
         for f in files {
-            let mut lines = scan(&f.text, &p);
+            let mut lines = typed.remove(f.path.as_path()).unwrap_or_default();
+            lines.retain(|&n| !f.text.lines().nth(n - 1).is_some_and(|l| p.nolint.is_match(l)));
+            lines.extend(scan(&f.text, &p));
             lines.extend(scan_toggles(&f.text, &fields[&crate_of(&f.path)], &p));
             lines.sort_unstable();
             lines.dedup();

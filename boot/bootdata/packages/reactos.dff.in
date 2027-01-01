@@ -105,6 +105,7 @@ Signature = "$Windows NT$"
 83 = bin\testdata\old
 84 = syswow64
 85 = syswow64\wbem
+86 = system32\licenses
 
 .InfEnd
 

@@ -459,7 +459,7 @@ impl HubFdo {
         let mut OldIrql: KIRQL = 0;
         let mut Status: NTSTATUS;
 
-        NT_ASSERT!(!(*this_).HasFlag(HubFlag_PowerReferencePending));
+        NT_ASSERT!((*this_).HasFlag(HubFlag_PowerReferencePending) == 0);
 
         KeRaiseIrql((DISPATCH_LEVEL) as KIRQL, core::ptr::addr_of_mut!(OldIrql));
         Status = WdfDeviceStopIdle((*this_).m_Device, FALSE);

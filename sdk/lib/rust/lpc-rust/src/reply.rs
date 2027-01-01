@@ -356,11 +356,15 @@ pub unsafe extern "system" fn NtReplyPort(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(port) = crate::HANDLE_REFS.adopt(port) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    let bounded = match snapshot.bind((*port).MaxMessageLength as u32) {
+    let bounded = match snapshot.bind((*port.as_ptr()).MaxMessageLength as u32) {
         Ok(value) => value,
         Err(st) => {
-            ObDereferenceObject(port as PVOID);
+            drop(port);
             return st;
         }
     };
@@ -371,14 +375,14 @@ pub unsafe extern "system" fn NtReplyPort(
         core::ptr::addr_of_mut!(wakeup_thread),
     );
     if status < 0 {
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return status;
     }
 
     message = LpcpAllocateFromPortZone();
     if message.is_null() {
         ObDereferenceObject(wakeup_thread as PVOID);
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return STATUS_NO_MEMORY;
     }
 
@@ -392,7 +396,7 @@ pub unsafe extern "system" fn NtReplyPort(
     {
         LpcpFreeToPortZone(message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
         ObDereferenceObject(wakeup_thread as PVOID);
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return STATUS_REPLY_MESSAGE_MISMATCH;
     }
 
@@ -401,7 +405,7 @@ pub unsafe extern "system" fn NtReplyPort(
     if let Err(st) = bounded.write(message, LPC_REPLY, core::ptr::null_mut()) {
         LpcpFreeToPortZone(message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
         ObDereferenceObject(wakeup_thread as PVOID);
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return st;
     }
 
@@ -426,7 +430,7 @@ pub unsafe extern "system" fn NtReplyPort(
     }
 
     LpcpFreeDataInfoMessage(
-        port,
+        port.as_ptr(),
         captured_reply_message.MessageId,
         captured_reply_message.__bindgen_anon_2.CallbackId,
         captured_reply_message.__bindgen_anon_1.ClientId,
@@ -436,7 +440,7 @@ pub unsafe extern "system" fn NtReplyPort(
     LpcpCompleteWait(core::ptr::addr_of_mut!((*wakeup_thread).__bindgen_anon_4.LpcReplySemaphore) as PVOID);
 
     ObDereferenceObject(wakeup_thread as PVOID);
-    ObDereferenceObject(port as PVOID);
+    drop(port);
     status
 }
 
@@ -939,6 +943,10 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         DPRINT1!("Failed to reference port handle: 0x%lx\n", status);
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(port) = crate::HANDLE_REFS.adopt(port) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     status = PsLookupProcessThreadByCid(
         core::ptr::addr_of_mut!(captured_message.__bindgen_anon_1.ClientId),
@@ -952,7 +960,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
             captured_message.__bindgen_anon_1.ClientId.UniqueThread,
             status
         );
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return status;
     }
 
@@ -965,21 +973,21 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         status = STATUS_REPLY_MESSAGE_MISMATCH;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return status;
     }
 
-    if LpcpValidateClientPort(client_thread, port) == 0 {
+    if LpcpValidateClientPort(client_thread, port.as_ptr()) == 0 {
         DPRINT1!("LpcpValidateClientPort failed\n");
         status = STATUS_REPLY_MESSAGE_MISMATCH;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return status;
     }
 
     info_message = LpcpFindDataInfoMessage(
-        port,
+        port.as_ptr(),
         captured_message.MessageId,
         captured_message.__bindgen_anon_1.ClientId,
     );
@@ -988,7 +996,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         status = STATUS_INVALID_PARAMETER;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return status;
     }
 
@@ -999,7 +1007,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         status = STATUS_INVALID_PARAMETER;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return status;
     }
 
@@ -1015,7 +1023,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         status = STATUS_INVALID_PARAMETER;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return status;
     }
 
@@ -1048,7 +1056,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
     if status < 0 {
         DPRINT1!("MmCopyVirtualMemory failed: 0x%lx\n", status);
         ObDereferenceObject(client_thread as PVOID);
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return status;
     }
 
@@ -1075,7 +1083,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
     }
 
     ObDereferenceObject(client_thread as PVOID);
-    ObDereferenceObject(port as PVOID);
+    drop(port);
     status
 }
 

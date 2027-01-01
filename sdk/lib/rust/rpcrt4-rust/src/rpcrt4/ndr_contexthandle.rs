@@ -66,12 +66,20 @@ pub type Pcontext_handle_entry = *mut context_handle_entry;
 // static CRITICAL_SECTION ndr_context_cs;  -- defined by c2rust file-scope data, not emitted here
 // context_handle_list, ndr_context_debug: defined by c2rust file-scope data, not emitted here
 
+/// The entry behind a client's context handle, or null when the list doesn't hold it. The caller
+/// holds `ndr_context_cs`. DIVERGES from the C, which read the entry's magic through the handle.
 unsafe extern "C" fn get_context_entry(CContext: NDR_CCONTEXT) -> *mut context_handle_entry {
-    let mut che: *mut context_handle_entry = CContext as *mut context_handle_entry;
-    if (*che).magic != NDR_CONTEXT_HANDLE_MAGIC as DWORD {
-        return core::ptr::null_mut::<context_handle_entry>();
+    let head = &raw mut context_handle_list;
+    let mut entry = (*head).next;
+    while entry != head {
+        let che = entry.byte_sub(core::mem::offset_of!(context_handle_entry, entry))
+            as *mut context_handle_entry;
+        if che as NDR_CCONTEXT == CContext {
+            return che;
+        }
+        entry = (*entry).next;
     }
-    return che;
+    core::ptr::null_mut()
 }
 
 unsafe extern "C" fn context_entry_from_guid(uuid: LPCGUID) -> *mut context_handle_entry {
@@ -117,12 +125,17 @@ pub unsafe extern "system" fn NDRCContextMarshall(CContext: NDR_CCONTEXT, pBuff:
     if !CContext.is_null() {
         EnterCriticalSection(&raw mut ndr_context_cs);
         che = get_context_entry(CContext);
-        memcpy(
-            pBuff,
-            &raw mut (*che).wire_data as *const core::ffi::c_void,
-            core::mem::size_of::<ndr_context_handle>() as usize,
-        );
+        if !che.is_null() {
+            memcpy(
+                pBuff,
+                &raw mut (*che).wire_data as *const core::ffi::c_void,
+                core::mem::size_of::<ndr_context_handle>() as usize,
+            );
+        }
         LeaveCriticalSection(&raw mut ndr_context_cs);
+        if che.is_null() {
+            RpcRaiseException((RPC_X_SS_CONTEXT_MISMATCH) as RPC_STATUS);
+        }
     } else {
         let wire_data: *mut ndr_context_handle = pBuff as *mut ndr_context_handle;
         (*wire_data).attributes = 0;

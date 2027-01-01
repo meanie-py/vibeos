@@ -2,7 +2,7 @@ use crate::prelude::*;
 use core::ffi::c_void;
 
 #[no_mangle]
-pub unsafe extern "system" fn NdisClGetProtocolVcContextFromTapiCallId(
+pub extern "system" fn NdisClGetProtocolVcContextFromTapiCallId(
     TapiCallId: _UNICODE_STRING,
     ProtocolVcContext: PNDIS_HANDLE,
 ) -> NDIS_STATUS {
@@ -11,7 +11,7 @@ pub unsafe extern "system" fn NdisClGetProtocolVcContextFromTapiCallId(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NdisClAddParty(
+pub extern "system" fn NdisClAddParty(
     NdisVcHandle: NDIS_HANDLE,
     ProtocolPartyContext: NDIS_HANDLE,
     CallParameters: PCO_CALL_PARAMETERS,
@@ -22,13 +22,13 @@ pub unsafe extern "system" fn NdisClAddParty(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NdisClCloseAddressFamily(NdisAfHandle: NDIS_HANDLE) -> NDIS_STATUS {
+pub extern "system" fn NdisClCloseAddressFamily(NdisAfHandle: NDIS_HANDLE) -> NDIS_STATUS {
     // UNIMPLEMENTED;
     NDIS_STATUS_FAILURE
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NdisClCloseCall(
+pub extern "system" fn NdisClCloseCall(
     NdisVcHandle: NDIS_HANDLE,
     NdisPartyHandle: NDIS_HANDLE,
     Buffer: PVOID,
@@ -39,13 +39,13 @@ pub unsafe extern "system" fn NdisClCloseCall(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NdisClDeregisterSap(NdisSapHandle: NDIS_HANDLE) -> NDIS_STATUS {
+pub extern "system" fn NdisClDeregisterSap(NdisSapHandle: NDIS_HANDLE) -> NDIS_STATUS {
     // UNIMPLEMENTED;
     NDIS_STATUS_FAILURE
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NdisClDropParty(
+pub extern "system" fn NdisClDropParty(
     NdisPartyHandle: NDIS_HANDLE,
     Buffer: PVOID,
     Size: UINT,
@@ -55,7 +55,7 @@ pub unsafe extern "system" fn NdisClDropParty(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NdisClIncomingCallComplete(
+pub extern "system" fn NdisClIncomingCallComplete(
     Status: NDIS_STATUS,
     NdisVcHandle: NDIS_HANDLE,
     CallParameters: PCO_CALL_PARAMETERS,
@@ -64,7 +64,7 @@ pub unsafe extern "system" fn NdisClIncomingCallComplete(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NdisClMakeCall(
+pub extern "system" fn NdisClMakeCall(
     NdisVcHandle: NDIS_HANDLE,
     CallParameters: PCO_CALL_PARAMETERS,
     ProtocolPartyContext: NDIS_HANDLE,
@@ -75,7 +75,7 @@ pub unsafe extern "system" fn NdisClMakeCall(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NdisClModifyCallQoS(
+pub extern "system" fn NdisClModifyCallQoS(
     NdisVcHandle: NDIS_HANDLE,
     CallParameters: PCO_CALL_PARAMETERS,
 ) -> NDIS_STATUS {
@@ -84,7 +84,7 @@ pub unsafe extern "system" fn NdisClModifyCallQoS(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NdisClOpenAddressFamily(
+pub extern "system" fn NdisClOpenAddressFamily(
     NdisBindingHandle: NDIS_HANDLE,
     AddressFamily: PCO_ADDRESS_FAMILY,
     ProtocolAfContext: NDIS_HANDLE,
@@ -97,7 +97,7 @@ pub unsafe extern "system" fn NdisClOpenAddressFamily(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NdisClRegisterSap(
+pub extern "system" fn NdisClRegisterSap(
     NdisAfHandle: NDIS_HANDLE,
     ProtocolSapContext: NDIS_HANDLE,
     Sap: PCO_SAP,

@@ -310,12 +310,8 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
     let mut pTemp: *mut core::ffi::c_void;
     let mut SafePoints: LPPOINT;
     let mut SafeCounts: *mut u32;
-    let mut Status: i32 = STATUS_SUCCESS;
+    let mut Status: i32;
     let mut Ret: i32 = 1;
-    let mut nPoints: u32 = 0;
-    let mut nMaxPoints: u32 = 0;
-    let mut nInvalid: u32 = 0;
-    let mut i: u32;
 
     if UnsafePoints.is_null() || UnsafeCounts.is_null() ||
         Count == 0 || iFunc == 0 || iFunc > GdiPolyPolyRgn as i32
@@ -323,136 +319,86 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
         return 0;
     }
 
+    // The three single curves take exactly one count; Windows 11 refuses more without an error.
+    if Count > (isize::MAX as u32) / core::mem::size_of::<POINT>() as u32
+        || (matches!(iFunc, 3..=5) && Count != 1)
     {
-        if Count > (isize::MAX as u32) / core::mem::size_of::<POINT>() as u32 {
-            Status = -1073741670;
-        } else if Count > (isize::MAX as u32) / core::mem::size_of::<u32>() as u32 {
-            Status = -1073741670;
-        } else {
-            // The C probes both arrays here — ProbeForRead(UnsafePoints, Count *
-            // sizeof(POINT), 1) and ProbeForRead(UnsafeCounts, Count * sizeof(ULONG), 1)
-            // — inside a _SEH2_TRY that stashes the exception code in Status. Both were
-            // dropped, so the loop below read UnsafeCounts[] straight off the caller's
-            // pointer. Note what survived and what did not: the overflow guards above
-            // were kept, the probes were not, and an overflow guard bounds the SIZE of
-            // an access, never its ADDRESS.
-            Status = SafeProbeForRead(
-                UnsafePoints as *const c_void,
-                Count as usize * core::mem::size_of::<POINT>(),
-                1,
-            );
-            if NT_SUCCESS(Status) {
-                Status = SafeProbeForRead(
-                    UnsafeCounts as *const c_void,
-                    Count as usize * core::mem::size_of::<u32>(),
-                    1,
-                );
-            }
-            i = 0;
-            while NT_SUCCESS(Status) && i < Count {
-                // Probe is validate-only; the C had probe AND these loads in one
-                // _SEH2_TRY. Count is caller-controlled, so capture per element
-                // rather than allocating a kernel mirror of the whole array.
-                let mut count_val: u32 = 0;
-                if !crate::copy::capture_from_user(
-                    core::ptr::addr_of_mut!(count_val) as *mut core::ffi::c_void,
-                    UnsafeCounts.add(i as usize) as *const core::ffi::c_void,
-                    core::mem::size_of::<u32>(),
-                ) {
-                    Status = STATUS_ACCESS_VIOLATION;
-                    break;
-                }
-                // The "To" calls start at the current position, which the kernel adds: one
-                // point is a line, and a curve needs three for each segment.
-                let count_ok = match iFunc {
-                    4 => count_val >= 1,
-                    5 => count_val != 0 && count_val % 3 == 0,
-                    _ => count_val >= 2,
-                };
-                if !count_ok {
-                    nInvalid += 1;
-                }
-                nPoints = nPoints.wrapping_add(count_val);
-                if count_val > nMaxPoints {
-                    nMaxPoints = count_val;
-                }
-                i += 1;
-            }
-        }
+        return 0;
     }
-
+    let counts_bytes = Count as usize * core::mem::size_of::<u32>();
+    Status = SafeProbeForRead(
+        UnsafePoints as *const c_void,
+        Count as usize * core::mem::size_of::<POINT>(),
+        1,
+    );
+    if NT_SUCCESS(Status) {
+        Status = SafeProbeForRead(UnsafeCounts as *const c_void, counts_bytes, 1);
+    }
     if !NT_SUCCESS(Status) {
         return 0;
     }
 
-    if nPoints == 0 || nPoints < nMaxPoints {
-        return 0;
-    }
-
-    if nInvalid != 0 {
-        EngSetLastError(ERROR_INVALID_PARAMETER);
-        return 0;
-    }
-
-    // nPoints is the SUM of the caller's count array, so unlike Count (guarded above)
-    // nothing has bounded it — it can reach 0xFFFFFFFF. Both the allocation below and
-    // the copy that fills it size themselves on `nPoints * sizeof(POINT)`, which on a
-    // 32-bit usize wraps SILENTLY in release: a wrapped size allocates a small buffer,
-    // the range check passes on the same small length, and the copy then writes the
-    // real (huge) count into it. The C has the identical shape in size_t and is wrong
-    // the same way on i386. Settle the arithmetic once, here, where both users of it
-    // are still downstream.
-    let Some(points_bytes) = (nPoints as usize).checked_mul(core::mem::size_of::<POINT>())
-    else {
-        EngSetLastError(ERROR_INVALID_PARAMETER);
-        return 0;
-    };
-    let Some(temp_bytes) =
-        (Count as usize).checked_mul(core::mem::size_of::<u32>()).and_then(|c| c.checked_add(points_bytes))
-    else {
-        EngSetLastError(ERROR_INVALID_PARAMETER);
-        return 0;
-    };
-
-    pTemp = ExAllocatePoolWithTag(
-        PagedPool,
-        temp_bytes as SIZE_T,
+    // The counts are read from the caller once; the checks and the drawing use the same copy.
+    // SAFETY: the synchronous draw and the region are done with the counts before release.
+    let Some(Counts) = kernel_safety::PoolBuffer::adopt(
+        ExAllocatePoolWithTag(PagedPool, counts_bytes as SIZE_T, TAG_SHAPE) as *mut u32,
         TAG_SHAPE,
-    );
-    // SAFETY: the count and point arrays share this one temporary allocation.
+        ExFreePoolWithTag,
+    ) else {
+        EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return 0;
+    };
+    SafeCounts = Counts.as_ptr();
+    if !crate::copy::capture_from_user(
+        SafeCounts as *mut c_void,
+        UnsafeCounts as *const c_void,
+        counts_bytes,
+    ) {
+        return 0;
+    }
+
+    let counts = core::slice::from_raw_parts(SafeCounts as *const u32, Count as usize);
+    // The "To" calls start at the current position, which the kernel adds: one point is a
+    // line, and a curve needs three for each segment.
+    let counts_ok = counts.iter().all(|&count| match iFunc {
+        4 => count >= 1,
+        5 => count != 0 && count % 3 == 0,
+        _ => count >= 2,
+    });
+    let nPoints = counts
+        .iter()
+        .try_fold(0u32, |sum, &count| sum.checked_add(count));
+    if nPoints == Some(0) {
+        return 0;
+    }
+    let (true, Some(nPoints)) = (counts_ok, nPoints) else {
+        EngSetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
+    };
+
+    // The points' size in bytes is checked once, here, for the buffer and for the copy. Windows 11
+    // refuses 4 GB and more without an error.
+    let Some(points_bytes) = nPoints.checked_mul(core::mem::size_of::<POINT>() as u32) else {
+        return 0;
+    };
+    let points_bytes = points_bytes as usize;
+    pTemp = ExAllocatePoolWithTag(PagedPool, points_bytes as SIZE_T, TAG_SHAPE);
+    // SAFETY: the synchronous draw and the region are done with the points before release.
     let Some(pTemp) = kernel_safety::PoolBuffer::adopt(pTemp, TAG_SHAPE, ExFreePoolWithTag) else {
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
     };
 
-    SafeCounts = pTemp.as_ptr() as *mut u32;
-    SafePoints = SafeCounts.add(Count as usize) as *mut POINT;
+    SafePoints = pTemp.as_ptr() as *mut POINT;
 
-    // The C's SECOND _SEH2_TRY covers these two copies, and it too was dropped, which
-    // left the `if (!NT_SUCCESS(Status))` below it checking a status nothing could set.
-    // This copy is the dangerous one: its length is nPoints, the SUM of the caller's
-    // count array, so it is not bounded by the Count * sizeof(POINT) probed above and
-    // can be made arbitrarily large. Probe the length actually about to be copied.
-    //
-    // What this does NOT restore, exactly as in NtSetValueKey (#79): the C's handler
-    // also covered the window between the check and the copy. A range check proves
-    // where the buffer is, never that it stays mapped.
+    // The length is the sum of the counts, so the range is checked once more, for all points.
     Status = SafeProbeForRead(UnsafePoints as *const c_void, points_bytes, 1);
-
-    // The probes VALIDATE only -- which is exactly what the comment above says a range
-    // check cannot do about staying mapped. These two copies ARE the access, so they go
-    // through the protected path and a fault lands in Status, checked just below.
-    // `points_bytes` and the counts length are the same byte counts the probes used.
     if NT_SUCCESS(Status)
-        && (!crate::copy::capture_from_user(
-            SafeCounts as *mut c_void,
-            UnsafeCounts as *const c_void,
-            (Count as usize) * core::mem::size_of::<u32>(),
-        ) || !crate::copy::capture_from_user(
+        && !crate::copy::capture_from_user(
             SafePoints as *mut c_void,
             UnsafePoints as *const c_void,
             points_bytes,
-        ))
+        )
     {
         Status = STATUS_ACCESS_VIOLATION;
     }
@@ -773,8 +719,6 @@ pub unsafe extern "system" fn NtGdiGradientFill(
     let mut bRet: BOOL;
     let mut SafeVertex: PTRIVERTEX;
     let mut SafeMesh: PVOID;
-    let mut cbVertex: ULONG;
-    let mut cbMesh: ULONG;
     let mut Status: NTSTATUS;
 
     if pVertex.is_null() || nVertex == 0 || pMesh.is_null() || nMesh == 0 {
@@ -782,27 +726,31 @@ pub unsafe extern "system" fn NtGdiGradientFill(
         return 0;
     }
 
-    match ulMode {
-        GRADIENT_FILL_RECT_H | GRADIENT_FILL_RECT_V => {
-            cbMesh = nMesh.wrapping_mul(core::mem::size_of::<GRADIENT_RECT>() as ULONG);
-        }
-        GRADIENT_FILL_TRIANGLE => {
-            cbMesh = nMesh.wrapping_mul(core::mem::size_of::<GRADIENT_TRIANGLE>() as ULONG);
-        }
+    let cbMeshEntry = match ulMode {
+        GRADIENT_FILL_RECT_H | GRADIENT_FILL_RECT_V => core::mem::size_of::<GRADIENT_RECT>(),
+        GRADIENT_FILL_TRIANGLE => core::mem::size_of::<GRADIENT_TRIANGLE>(),
         _ => {
             EngSetLastError(ERROR_INVALID_PARAMETER);
             return 0;
         }
-    }
+    };
 
-    cbVertex = nVertex.wrapping_mul(core::mem::size_of::<TRIVERTEX>() as ULONG);
-    if cbVertex.wrapping_add(cbMesh) <= cbVertex {
+    // Both sizes and their sum are checked before the buffer is made.
+    let sizes = nVertex
+        .checked_mul(core::mem::size_of::<TRIVERTEX>() as ULONG)
+        .zip(nMesh.checked_mul(cbMeshEntry as ULONG))
+        .filter(|(vertex, mesh)| vertex.checked_add(*mesh).is_some());
+    let Some((cbVertex, cbMesh)) = sizes else {
+        EngSetLastError(ERROR_INVALID_PARAMETER);
         return 0;
-    }
+    };
 
-    SafeVertex = ExAllocatePoolWithTag(PagedPool, cbVertex.wrapping_add(cbMesh) as SIZE_T, TAG_SHAPE) as PTRIVERTEX;
+    SafeVertex =
+        ExAllocatePoolWithTag(PagedPool, (cbVertex + cbMesh) as SIZE_T, TAG_SHAPE) as PTRIVERTEX;
     // SAFETY: both the vertex and mesh arrays are consumed by the synchronous draw.
-    let Some(SafeVertex) = kernel_safety::PoolBuffer::adopt(SafeVertex, TAG_SHAPE, ExFreePoolWithTag) else {
+    let Some(SafeVertex) =
+        kernel_safety::PoolBuffer::adopt(SafeVertex, TAG_SHAPE, ExFreePoolWithTag)
+    else {
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
     };

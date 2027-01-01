@@ -158,6 +158,7 @@ Vennligst bruk en annen editor."
 \nVennligst skriv noe og pr?jen"
     STRING_DOESNOTEXIST "Filen '%s'\n eksistere ikke\n\n\
 Vil du opprette en ny fil?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "Filen '%s'\nhar ikke blitt lagret\n\n\
 Vil du lagre endringen?"
     STRING_NOTFOUND "'%s' ble ikke funnet."

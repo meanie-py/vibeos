@@ -181,6 +181,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Jūs pasirinkote išsaugoti paprasto teksto formatu, todėl bus prarastas visas formatavimas. Ar tikrai norite tai padaryti?"
     STRING_INVALID_NUMBER,       "Neteisingas skaičiaus formatas"
     STRING_OLE_STORAGE_NOT_SUPPORTED, "OLE saugyklos dokumentai yra nepalaikomi"
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "Nepavyko išsaugoti failo."
     STRING_WRITE_ACCESS_DENIED,       "Jūs neturite prieigos failui išsaugoti."
     STRING_OPEN_FAILED,               "Nepavyko atverti failo."

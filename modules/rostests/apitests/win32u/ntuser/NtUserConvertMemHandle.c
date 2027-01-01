@@ -90,6 +90,13 @@ START_TEST(NtUserConvertMemHandle)
     hMem = NtUserConvertMemHandle(UlongToPtr(0xDEADBEEF), 0xFFFF);
     ok_hdl(hMem, NULL);
 
+    // Lengths that don't fit an object
+    SetLastError(0xBEEF);
+    ok_hdl(NtUserConvertMemHandle((PVOID)testString, 0xFFFFFFFF), NULL);
+    ok_hdl(NtUserConvertMemHandle((PVOID)testString, 0xFFFFFFF0), NULL);
+    ok_hdl(NtUserConvertMemHandle((PVOID)testString, 0xFFFFFFE0), NULL);
+    ok_err(0xBEEF);
+
     // Alloc global memory
     hGlobal = createGlobalMemory(testString, sizeof(testString));
     if (hGlobal == NULL)

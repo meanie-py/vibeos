@@ -160,6 +160,7 @@ Ju lutem perdorni editor tjeter."
 Ju lutem shkruani diqka dhe provoni perseri"
     STRING_DOESNOTEXIST "Dokumenti '%s'\nnuk ekziston\n\n\
 Doni te krijoni nje dokument te ri?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "Dokumenti '%s'\nështë modifikuar\n\n\
 Doni te ruani ndryshimet?"
     STRING_NOTFOUND "'%s' nuk gjindet."

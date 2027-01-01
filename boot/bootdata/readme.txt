@@ -44,7 +44,9 @@ others in the future.
 --------------------
 
 Yes we are.
-All the code of ReactOS has been written from scratch by our developers.
+The code of ReactOS itself is written by its developers. The system also contains
+software by others; their copyright notices and licences are in the folder
+"licenses" on the install CD and in reactos\system32\licenses.
 We go to great lengths to ensure that the code our developers create is clean,
 same applies to the variety of methods we use to understand Windows internals,
 including clean room reverse engineering, using existing documentation freely

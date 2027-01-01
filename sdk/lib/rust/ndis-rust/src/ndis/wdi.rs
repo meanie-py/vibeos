@@ -24,15 +24,16 @@
 
 use crate::prelude::*;
 use crate::ndis::ndis6::{
-    MiniportDriverCharacteristics, MiniportInitParameters, NdisMRegisterMiniportDriver,
-    NdisMSetMiniportAttributes, NdisMDeregisterMiniportDriver, NdisMSendNetBufferListsComplete,
-    NdisObjectHeader, NdisOidRequest, RegistrationAttributes, GeneralAttributes, StatusIndication,
-    NetBufferList, LinkState, NblPoolParameters, NdisAllocateNetBufferListPool,
-    NdisAllocateNetBufferAndNetBufferList, NdisFreeNetBufferList, NdisMIndicateReceiveNetBufferLists,
-    copy_nb, indicate_link_state, MEDIA_CONNECT_STATE_CONNECTED, NDIS_RECEIVE_FLAGS_RESOURCES,
-    NDIS_OBJECT_TYPE_DEFAULT, NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES,
-    NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES, NDIS_OBJECT_TYPE_MINIPORT_DRIVER_CHARACTERISTICS,
-    NDIS_OBJECT_TYPE_OID_REQUEST, NDIS_STATUS_MEDIA_DISCONNECTED,
+    copy_nb, indicate_link_state, GeneralAttributes, LinkState, MiniportDriverCharacteristics,
+    MiniportInitParameters, NblPoolParameters, NdisAllocateNetBufferAndNetBufferList,
+    NdisAllocateNetBufferListPool, NdisFreeNetBufferList, NdisFreeNetBufferListPool,
+    NdisMDeregisterMiniportDriver, NdisMIndicateReceiveNetBufferLists, NdisMRegisterMiniportDriver,
+    NdisMSendNetBufferListsComplete, NdisMSetMiniportAttributes, NdisObjectHeader, NdisOidRequest,
+    NetBufferList, RegistrationAttributes, StatusIndication, MEDIA_CONNECT_STATE_CONNECTED,
+    NDIS_OBJECT_TYPE_DEFAULT, NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES,
+    NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES,
+    NDIS_OBJECT_TYPE_MINIPORT_DRIVER_CHARACTERISTICS, NDIS_OBJECT_TYPE_OID_REQUEST,
+    NDIS_RECEIVE_FLAGS_RESOURCES, NDIS_STATUS_MEDIA_DISCONNECTED,
 };
 use crate::ndis::wpa;
 use ntkrnl_sys::ddk::{ExFreePool, IoAllocateMdl, IoFreeMdl, KeInitializeEvent, KeWaitForSingleObject, MmBuildMdlForNonPagedPool};
@@ -432,6 +433,8 @@ pub struct WdiAdapter {
     port_id: u16,
     port_mac: [u8; 6],
     up: bool,
+    /// What bring-up has done so far (the UNDO_ bits), for take_down.
+    undo: u32,
 
     bss_lock: KSPIN_LOCK,
     bss: [Bss; MAX_BSS],
@@ -1160,9 +1163,108 @@ unsafe extern "system" fn close_adapter_complete(handle: NDIS_HANDLE, status: ND
 unsafe extern "system" fn idle_confirm(_handle: NDIS_HANDLE, _state: u32) {}
 unsafe extern "system" fn idle_complete(_handle: NDIS_HANDLE) {}
 
-unsafe fn remove(a: *mut WdiAdapter) {
+const UNDO_ALLOCATE: u32 = 0x01;
+const UNDO_OPEN: u32 = 0x02;
+const UNDO_TAL: u32 = 0x04;
+const UNDO_TAL_START: u32 = 0x08;
+const UNDO_PORT: u32 = 0x10;
+const UNDO_OPERATION: u32 = 0x20;
+/// The LE never answered an open or a close: it may still use everything it was given.
+const UNDO_NEVER: u32 = 0x40;
+
+unsafe fn unlist(a: *mut WdiAdapter) {
     for slot in ADAPTERS.iter() {
         let _ = slot.compare_exchange(a, null_mut(), Ordering::AcqRel, Ordering::Acquire);
+    }
+}
+
+/// Free the adapter's record and its buffers. Nothing of the LE's may still use them.
+unsafe fn release(a: *mut WdiAdapter) {
+    unlist(a);
+    NdisFreeNetBufferList((*a).rx_nbl);
+    if !(*a).rx_mdl.is_null() {
+        IoFreeMdl((*a).rx_mdl);
+    }
+    NdisFreeNetBufferListPool((*a).tx_pool);
+    for p in [
+        (*a).cmd_buf,
+        (*a).ind_buf,
+        (*a).target,
+        (*a).rx_buf,
+        (*a).rx_eth,
+    ] {
+        if !p.is_null() {
+            ExFreePool(p as PVOID);
+        }
+    }
+    ExFreePool(a as PVOID);
+}
+
+/// Undo what bring-up did, newest first, and release the adapter. When the LE doesn't finish
+/// closing, its memory stays allocated.
+unsafe fn take_down(a: *mut WdiAdapter) {
+    let w = &(*(*a).drv).wdi;
+    let undo = (*a).undo;
+    if undo & UNDO_NEVER != 0 {
+        unlist(a);
+        return;
+    }
+    if undo & UNDO_OPERATION != 0 {
+        if let Some(stop) = w.StopOperation {
+            stop((*a).ihv_ctx);
+        }
+    }
+    if undo & UNDO_PORT != 0 {
+        if let Some(del) = (*a).data.TalTxRxDeletePort {
+            del((*a).tal, (*a).port_id);
+        }
+    }
+    if undo & UNDO_TAL_START != 0 {
+        if let Some(stop) = (*a).data.TalTxRxStop {
+            stop((*a).tal);
+        }
+    }
+    if undo & UNDO_TAL != 0 {
+        drop_queued(a);
+        if let Some(deinit) = w.TalTxRxDeinitialize {
+            deinit((*a).tal);
+        }
+    }
+    if undo & UNDO_OPEN != 0 {
+        if let Some(close) = w.CloseAdapter {
+            KeClearEvent(addr_of_mut!((*a).open_event));
+            let s = close((*a).ihv_ctx);
+            if (s == NDIS_STATUS_SUCCESS || s == NDIS_STATUS_PENDING)
+                && !ms_wait(addr_of_mut!((*a).open_event), 10_000)
+            {
+                logw!("CloseAdapter: no completion in 10 s\n");
+                unlist(a);
+                return;
+            }
+        }
+    }
+    if undo & UNDO_ALLOCATE != 0 {
+        if let Some(free) = w.FreeAdapter {
+            free((*a).ihv_ctx);
+        }
+    }
+    release(a);
+}
+
+/// Free the frames the LE hasn't pulled.
+unsafe fn drop_queued(a: *mut WdiAdapter) {
+    let mut irql: KIRQL = 0;
+    KeAcquireSpinLock(addr_of_mut!((*a).tx_lock), &mut irql);
+    let mut nbl = (*a).tx_head;
+    (*a).tx_head = null_mut();
+    (*a).tx_tail = null_mut();
+    (*a).tx_queued = 0;
+    KeReleaseSpinLock(addr_of_mut!((*a).tx_lock), irql);
+    while !nbl.is_null() {
+        let next = (*nbl).u.h.Next;
+        (*nbl).u.h.Next = null_mut();
+        finish_frame(a, nbl, true);
+        nbl = next;
     }
 }
 
@@ -1182,6 +1284,7 @@ unsafe extern "system" fn ue_initialize(handle: NDIS_HANDLE, driver_context: NDI
     if (*a).cmd_buf.is_null() || (*a).ind_buf.is_null() || (*a).target.is_null() || (*a).rx_buf.is_null()
         || (*a).rx_eth.is_null()
     {
+        release(a);
         return NDIS_STATUS_RESOURCES;
     }
     // One NBL for the receive path: every indication is copied by NDIS before it returns.
@@ -1192,11 +1295,13 @@ unsafe extern "system" fn ue_initialize(handle: NDIS_HANDLE, driver_context: NDI
     (*a).tx_pool = NdisAllocateNetBufferListPool(handle, &mut pp);
     (*a).rx_mdl = IoAllocateMdl((*a).rx_eth as PVOID, ETH_MAX as u32, FALSE as BOOLEAN, FALSE as BOOLEAN, null_mut());
     if (*a).tx_pool.is_null() || (*a).rx_mdl.is_null() {
+        release(a);
         return NDIS_STATUS_RESOURCES;
     }
     MmBuildMdlForNonPagedPool((*a).rx_mdl);
     (*a).rx_nbl = NdisAllocateNetBufferAndNetBufferList((*a).tx_pool, 0, 0, (*a).rx_mdl, 0, 0);
     if (*a).rx_nbl.is_null() {
+        release(a);
         return NDIS_STATUS_RESOURCES;
     }
     KeInitializeEvent(addr_of_mut!((*a).open_event), _EVENT_TYPE_NotificationEvent, FALSE as BOOLEAN);
@@ -1212,12 +1317,13 @@ unsafe extern "system" fn ue_initialize(handle: NDIS_HANDLE, driver_context: NDI
     KeInitializeSpinLock(addr_of_mut!((*a).tx_lock));
     KeInitializeSpinLock(addr_of_mut!((*a).rx_lock));
     if !ADAPTERS.iter().any(|s| s.compare_exchange(null_mut(), a, Ordering::AcqRel, Ordering::Acquire).is_ok()) {
+        release(a);
         return NDIS_STATUS_RESOURCES;
     }
     let status = bring_up(a, params);
     if status != NDIS_STATUS_SUCCESS {
         logw!("bring-up failed: %x\n", status);
-        remove(a);
+        take_down(a);
         return status;
     }
     let mut thread: HANDLE = null_mut();
@@ -1255,6 +1361,7 @@ unsafe fn bring_up(a: *mut WdiAdapter, params: *mut MiniportInitParameters) -> N
         return s;
     }
     (*a).ihv_ctx = reg.MiniportAdapterContext;
+    (*a).undo |= UNDO_ALLOCATE;
 
     // The UE is the adapter NDIS dispatches to.
     let mut ours: RegistrationAttributes = core::mem::zeroed();
@@ -1276,12 +1383,14 @@ unsafe fn bring_up(a: *mut WdiAdapter, params: *mut MiniportInitParameters) -> N
     }
     if !ms_wait(addr_of_mut!((*a).open_event), 30_000) {
         logw!("OpenAdapter: no completion in 30 s\n");
+        (*a).undo |= UNDO_NEVER;
         return NDIS_STATUS_FAILURE;
     }
     if (*a).open_status != NDIS_STATUS_SUCCESS {
         logw!("OpenAdapter completed with %x\n", (*a).open_status);
         return (*a).open_status;
     }
+    (*a).undo |= UNDO_OPEN;
 
     // The data path: exchange entry points.
     (*a).data_api = WdiDataApi {
@@ -1316,6 +1425,7 @@ unsafe fn bring_up(a: *mut WdiAdapter, params: *mut MiniportInitParameters) -> N
         logw!("TalTxRxInitialize failed %x\n", s);
         return s;
     }
+    (*a).undo |= UNDO_TAL;
     logw!("data path: handlers revision %u, %u bytes of metadata space\n", (*a).data.Header.Revision as u32, (*a).metadata_extra);
 
     let mut cfg = TxRxTargetConfiguration::default();
@@ -1335,6 +1445,7 @@ unsafe fn bring_up(a: *mut WdiAdapter, params: *mut MiniportInitParameters) -> N
             logw!("TalTxRxStart failed %x\n", s);
             return s;
         }
+        (*a).undo |= UNDO_TAL_START;
         logw!("data path started, %u outstanding transfers\n", max_transfers as u32);
     }
     let s = create_port(a);
@@ -1343,6 +1454,7 @@ unsafe fn bring_up(a: *mut WdiAdapter, params: *mut MiniportInitParameters) -> N
     }
     if let Some(add) = (*a).data.TalTxRxAddPort {
         add((*a).tal, (*a).port_id, 0 /* WDI_OPERATION_MODE_STA in the TAL's enum */);
+        (*a).undo |= UNDO_PORT;
     }
     let s = set_packet_filter(a, WDI_PACKET_FILTER_DIRECTED | WDI_PACKET_FILTER_MULTICAST | WDI_PACKET_FILTER_BROADCAST);
     if s != NDIS_STATUS_SUCCESS {
@@ -1354,6 +1466,7 @@ unsafe fn bring_up(a: *mut WdiAdapter, params: *mut MiniportInitParameters) -> N
             logw!("StartOperation failed %x\n", s);
             return s;
         }
+        (*a).undo |= UNDO_OPERATION;
     }
 
     // To NDIS: an Ethernet adapter, cable unplugged until the station associates.
@@ -1760,38 +1873,18 @@ unsafe fn push_eapol(a: *mut WdiAdapter, frame: &[u8]) {
 
 unsafe extern "system" fn ue_halt(ctx: NDIS_HANDLE, _action: u32) {
     let a = ctx as *mut WdiAdapter;
-    let drv = (*a).drv;
-    let w = &(*drv).wdi;
     // The worker first: it issues commands and reads the adapter. Its longest wait is one
     // command's completion (20 s for a scan or a connect).
     (*a).stopping.store(true, Ordering::Release);
     KeSetEvent(addr_of_mut!((*a).stop_event), 0, FALSE as BOOLEAN);
     KeSetEvent(addr_of_mut!((*a).eapol_event), 0, FALSE as BOOLEAN);
     if !ms_wait(addr_of_mut!((*a).worker_done), 60_000) {
+        // It still uses the adapter: leave everything, rather than free it under the worker.
         logw!("halt: the worker did not stop in 60 s\n");
+        unlist(a);
+        return;
     }
-    if let Some(stop) = w.StopOperation {
-        stop((*a).ihv_ctx);
-    }
-    if let Some(del) = (*a).data.TalTxRxDeletePort {
-        del((*a).tal, (*a).port_id);
-    }
-    if let Some(stop) = (*a).data.TalTxRxStop {
-        stop((*a).tal);
-    }
-    if let Some(deinit) = w.TalTxRxDeinitialize {
-        deinit((*a).tal);
-    }
-    if let Some(close) = w.CloseAdapter {
-        KeClearEvent(addr_of_mut!((*a).open_event));
-        if close((*a).ihv_ctx) == NDIS_STATUS_SUCCESS {
-            ms_wait(addr_of_mut!((*a).open_event), 10_000);
-        }
-    }
-    if let Some(free) = w.FreeAdapter {
-        free((*a).ihv_ctx);
-    }
-    remove(a);
+    take_down(a);
 }
 
 unsafe extern "system" fn ue_pause(ctx: NDIS_HANDLE, params: PVOID) -> NDIS_STATUS {
@@ -2221,10 +2314,10 @@ unsafe fn receive_msdu(a: *mut WdiAdapter, f: &[u8]) {
     let (fc0, fc1) = (f[0], f[1]);
     if (*a).rx_logged < 4 {
         (*a).rx_logged += 1;
+        // What follows the header, 0 where the frame has already ended.
+        let b = |i: usize| f.get(WLAN_HDR + i).copied().unwrap_or(0) as u32;
         logw!("rx: %u bytes, frame control %02x %02x, %02x %02x %02x %02x %02x %02x %02x %02x\n", f.len() as u32,
-            fc0 as u32, fc1 as u32, f[24] as u32, f[25] as u32, f[26] as u32, f[27] as u32,
-            f.get(28).copied().unwrap_or(0) as u32, f.get(29).copied().unwrap_or(0) as u32,
-            f.get(30).copied().unwrap_or(0) as u32, f.get(31).copied().unwrap_or(0) as u32);
+            fc0 as u32, fc1 as u32, b(0), b(1), b(2), b(3), b(4), b(5), b(6), b(7));
     }
     // Data frames only, not null-function (subtype bit 2).
     if (fc0 >> 2) & 3 != 2 || fc0 & 0x40 != 0 {

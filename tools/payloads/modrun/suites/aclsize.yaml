@@ -1,0 +1,23 @@
+# A new object's security descriptor: an ACL shorter than its header is refused.
+# Windows 11 (build 26300) prints the same lines.
+module: aclsize
+variants:
+  rust: '%SystemRoot%\bin\modrun\aclsize.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/aclsize-{arch}.exe', dest: bin/modrun/aclsize.exe}
+cases:
+  - id: all
+    expect:
+      - 'absolute, 0: status=0xc0000077'
+      - 'self-relative, 0: status=0xc0000077'
+      - 'absolute, 1: status=0xc0000077'
+      - 'self-relative, 1: status=0xc0000077'
+      - 'absolute, 4: status=0xc0000077'
+      - 'self-relative, 4: status=0xc0000077'
+      - 'absolute, 7: status=0xc0000077'
+      - 'self-relative, 7: status=0xc0000077'
+      - 'absolute, 8: status=0x0'
+      - 'self-relative, 8: status=0x0'
+      - 'absolute, 12: status=0x0'
+      - 'self-relative, 12: status=0x0'
+      - 'probe done'

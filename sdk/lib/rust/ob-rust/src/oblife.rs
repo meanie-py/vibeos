@@ -1,3 +1,4 @@
+use kernel_safety::MaybeRef;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::macros::*;
@@ -1282,6 +1283,8 @@ pub unsafe extern "system" fn NtQueryObject(
         ObjectHeader = OBJECT_TO_OBJECT_HEADER(Object);
         ObjectType = (*ObjectHeader).Type;
     }
+    // SAFETY: a successful call transferred one reference; without one this is null.
+    let Object = crate::HANDLE_REFS.adopt(Object);
 
     match ObjectInformationClass {
         _OBJECT_INFORMATION_CLASS_ObjectBasicInformation => {
@@ -1317,7 +1320,7 @@ pub unsafe extern "system" fn NtQueryObject(
                     + core::mem::size_of::<u16>() as ULONG;
 
                 if (*ObjectHeader).Type == ObpSymbolicLinkObjectType {
-                    (*BasicInfo).CreationTime.QuadPart = (*(Object as POBJECT_SYMBOLIC_LINK)).CreationTime.QuadPart;
+                    (*BasicInfo).CreationTime.QuadPart = (*(Object.as_ptr() as POBJECT_SYMBOLIC_LINK)).CreationTime.QuadPart;
                 } else {
                     (*BasicInfo).CreationTime.QuadPart = 0;
                 }
@@ -1331,7 +1334,7 @@ pub unsafe extern "system" fn NtQueryObject(
 
                     crate::obsecure::ObpCallSecurityProcedure(
             (*ObjectType).TypeInfo.SecurityProcedure,
-                        Object,
+                        Object.as_ptr(),
                         _SECURITY_OPERATION_CODE_QuerySecurityDescriptor,
                         core::ptr::addr_of_mut!(SecurityInformation),
                         core::ptr::null_mut(),
@@ -1347,7 +1350,7 @@ pub unsafe extern "system" fn NtQueryObject(
         }
         _OBJECT_INFORMATION_CLASS_ObjectNameInformation => {
             Status = ObQueryNameString(
-                Object,
+                Object.as_ptr(),
                 ObjectInformation as POBJECT_NAME_INFORMATION,
                 Length,
                 core::ptr::addr_of_mut!(InfoLength),
@@ -1413,7 +1416,7 @@ pub unsafe extern "system" fn NtQueryObject(
     }
 
     if !Object.is_null() {
-        ObDereferenceObject(Object);
+        drop(Object);
     }
 
     Status

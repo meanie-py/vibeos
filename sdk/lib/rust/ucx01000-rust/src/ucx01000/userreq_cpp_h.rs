@@ -755,8 +755,14 @@ unsafe extern "stdcall" fn UcxRunUserRequest(User: &mut UcxUserRequest, Fdo: WDF
             // Only consumed by the assert, so it is unused in free builds
             let mut ParameterLength: ULONG = 0;
 
-            DPRINT1!("Unknown USBUSER request 0x%lx\n", (*User.Header()).UsbUserRequest);
-            NT_ASSERT!(!UcxLookupUserRequestSize((*User.Header()).UsbUserRequest, &mut ParameterLength));
+            DPRINT1!(
+                "Unknown USBUSER request 0x%lx\n",
+                (*User.Header()).UsbUserRequest
+            );
+            NT_ASSERT!(
+                UcxLookupUserRequestSize((*User.Header()).UsbUserRequest, &mut ParameterLength)
+                    == 0
+            );
             UNREFERENCED_PARAMETER!(ParameterLength);
             User.SetStatus(UsbUserInvalidRequestCode);
         }
@@ -817,8 +823,14 @@ unsafe extern "C" fn UcxRunUserRequest(User: &mut UcxUserRequest, Fdo: WDFDEVICE
             // Only consumed by the assert, so it is unused in free builds
             let mut ParameterLength: ULONG = 0;
 
-            DPRINT1!("Unknown USBUSER request 0x%lx\n", (*User.Header()).UsbUserRequest);
-            NT_ASSERT!(!UcxLookupUserRequestSize((*User.Header()).UsbUserRequest, &mut ParameterLength));
+            DPRINT1!(
+                "Unknown USBUSER request 0x%lx\n",
+                (*User.Header()).UsbUserRequest
+            );
+            NT_ASSERT!(
+                UcxLookupUserRequestSize((*User.Header()).UsbUserRequest, &mut ParameterLength)
+                    == 0
+            );
             UNREFERENCED_PARAMETER!(ParameterLength);
             User.SetStatus(UsbUserInvalidRequestCode);
         }

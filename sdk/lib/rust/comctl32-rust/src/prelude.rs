@@ -1438,7 +1438,7 @@ pub(crate) use BUTTON_NOTIFY_PARENT;
 #[allow(unused_macros)]
 macro_rules! CB_DISABLED {
     ($lphc:expr $(,)?) => {
-        (!IsWindowEnabled((*$lphc).self_))
+        ((IsWindowEnabled((*$lphc).self_) == 0) as BOOL)
     };
 }
 #[allow(unused_imports)]

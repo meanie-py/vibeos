@@ -9,11 +9,11 @@
 use core::ptr::null_mut;
 
 use ntkrnl_sys::ddk::{
-    ExAllocatePoolWithTag, ExFreePoolWithTag, KeDelayExecutionThread, KeQueryPerformanceCounter, KeStallExecutionProcessor,
-    KeWaitForSingleObject,
-    MmMapIoSpace, ZwClose, ZwCreateFile, ZwQueryInformationFile, ZwReadFile,
-    _FILE_INFORMATION_CLASS_FileStandardInformation, _MEMORY_CACHING_TYPE_MmNonCached, FILE_STANDARD_INFORMATION,
-    HANDLE, IO_STATUS_BLOCK, LARGE_INTEGER, NTSTATUS, OBJECT_ATTRIBUTES, PHYSICAL_ADDRESS, PVOID, ULONG,
+    _FILE_INFORMATION_CLASS_FileStandardInformation, _MEMORY_CACHING_TYPE_MmNonCached,
+    ExAllocatePoolWithTag, ExFreePoolWithTag, KeDelayExecutionThread, KeQueryPerformanceCounter,
+    KeStallExecutionProcessor, KeWaitForSingleObject, MmMapIoSpace, MmUnmapIoSpace, ZwClose,
+    ZwCreateFile, ZwQueryInformationFile, ZwReadFile, FILE_STANDARD_INFORMATION, HANDLE,
+    IO_STATUS_BLOCK, LARGE_INTEGER, NTSTATUS, OBJECT_ATTRIBUTES, PHYSICAL_ADDRESS, PVOID, ULONG,
     UNICODE_STRING,
 };
 use sdhci_rust::Platform;
@@ -69,7 +69,7 @@ pub struct Kernel {
 
 impl Kernel {
     pub fn now_us_static() -> u64 {
-        let mut freq: LARGE_INTEGER = unsafe { core::mem::zeroed() };
+        let mut freq: LARGE_INTEGER = LARGE_INTEGER { QuadPart: 0 };
         let count = unsafe { KeQueryPerformanceCounter(&mut freq) };
         let f = unsafe { freq.QuadPart }.max(1) as u128;
         (unsafe { count.QuadPart } as u128 * 1_000_000 / f) as u64
@@ -95,7 +95,7 @@ impl Platform for Kernel {
     /// The worker's wake event: the interrupt's DPC sets it, and so do a queued frame
     /// and halt, which only make a command wait look again sooner.
     fn irq_wait(&self, us: u64) -> bool {
-        let mut t: LARGE_INTEGER = unsafe { core::mem::zeroed() };
+        let mut t: LARGE_INTEGER = LARGE_INTEGER { QuadPart: 0 };
         t.QuadPart = -((us.max(1) * 10) as i64);
         // Executive, KernelMode, not alertable: STATUS_SUCCESS when it was set.
         unsafe { KeWaitForSingleObject(self.wake.cast(), 0, 0, 0, &mut t) == 0 }
@@ -110,7 +110,7 @@ impl Kernel {
 }
 
 pub fn sleep_ms(ms: i64) {
-    let mut t: LARGE_INTEGER = unsafe { core::mem::zeroed() };
+    let mut t: LARGE_INTEGER = LARGE_INTEGER { QuadPart: 0 };
     t.QuadPart = -(ms * 10_000);
     // KernelMode (0), not alertable.
     unsafe { KeDelayExecutionThread(0, 0, &mut t) };
@@ -238,14 +238,14 @@ unsafe fn read_driver_file(path: &str) -> Result<(*mut u8, usize), NTSTATUS> {
     Ok((buf, size))
 }
 
-/// Map the SDIO host at `pa`, power the chip, bring the bus up and read the chip:
+/// Unmap a window `map` returned.
+pub(crate) unsafe fn unmap(regs: *mut u8, len: usize) {
+    MmUnmapIoSpace(regs.cast(), len as _);
+}
+
+/// With the SDIO host at `pa` mapped at `regs`: power the chip, bring the bus up and read the chip:
 /// the chip, halted, ready for its firmware. None (logged) when any step fails.
-pub unsafe fn attach(pa: u64, len: usize) -> Option<Chip<Kernel>> {
-    let regs = map(pa, len);
-    if regs.is_null() {
-        bwprint!("could not map the SDIO host at {:#x}\n", pa);
-        return None;
-    }
+pub unsafe fn attach(regs: *mut u8, pa: u64, len: usize) -> Option<Chip<Kernel>> {
     let p = Kernel { regs: regs.cast(), wake: core::ptr::null_mut() };
     bwprint!(
         "SDIO host {:#x}+{:#x}: version {:#x}, caps {:#010x}, firmware left clock {:#06x} host {:#010x}\n",
