@@ -4,7 +4,7 @@
  * A small server in this program answers on 127.0.0.1:53. Like 9.9.9.9 it refuses a query that
  * doesn't ask for recursion. The names are asked for without the DNS Client service, as the live CD
  * runs, and then with it; only the service reads the hosts file and remembers answers: for as long as
- * their TTL says, each type by itself, and a "no" for some seconds. dnsq calls DnsQuery itself; this goes the way programs go. The expected
+ * their TTL says, each type by itself (ANY is one of them), and a "no" for some seconds. dnsq calls DnsQuery itself; this goes the way programs go. The expected
  * codes are Windows 11's. "namelookup prepared": the caller has set server, domain and hosts file.
  * Verdict: "[NAMELOOKUP] done VERDICT=PASS". */
 #define _WIN32_WINNT 0x0601
@@ -69,7 +69,7 @@ static DWORD WINAPI server(void *arg)
         if (!(type = name_of(q, len, name)))
             continue;
         end = type + 4;
-        a = q[type] == 0 && q[type + 1] == 1;
+        a = q[type] == 0 && (q[type + 1] == 1 || q[type + 1] == 255);
         InterlockedIncrement(&queries);
         if (!lstrcmpA(name, watched))
             InterlockedIncrement(&asked);
@@ -100,6 +100,14 @@ static DWORD WINAPI server(void *arg)
             }
             else if (!lstrcmpA(name, "only6." DOMAIN))
                 found = TRUE;
+            else if (!lstrcmpA(name, "noany1." DOMAIN) || !lstrcmpA(name, "noany2." DOMAIN))
+            {
+                /* It has an address, but the answer for ANY is empty. */
+                static const BYTE rr[] = {0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 10, 1, 2, 4};
+                found = TRUE;
+                if (a && q[type + 1] == 1)
+                    CopyMemory(q + end, rr, sizeof(rr)), end += sizeof(rr), q[7] = 1;
+            }
             else if (!lstrcmpA(name, "ttl0." DOMAIN) || !lstrcmpA(name, "ttl2." DOMAIN) || !lstrcmpA(name, "ttl9." DOMAIN) ||
                      (!lstrcmpA(name, "later." DOMAIN) && exists))
             {
@@ -263,7 +271,7 @@ static DWORD query(const char *what, const char *name, WORD type, DWORD options,
         text = ansi ? wide : (WCHAR *)r->pName;
         if (ansi)
             MultiByteToWideChar(CP_ACP, 0, (char *)r->pName, -1, wide, 64);
-        ok = ok && r->wType == type && r->Flags.S.Section == DnsSectionAnswer && r->dwTtl <= ttl && r->dwTtl + (ttl == HOSTS_TTL ? 3600 : 1) >= ttl;
+        ok = ok && r->wType == (type == DNS_TYPE_ALL ? DNS_TYPE_A : type) && r->Flags.S.Section == DnsSectionAnswer && r->dwTtl <= ttl && r->dwTtl + (ttl == HOSTS_TTL ? 3600 : 1) >= ttl;
         for (; *name; name++, text++)
             ok = ok && *text == (WCHAR)*name;
         ok = ok && (type == DNS_TYPE_PTR ? text[0] == '.' && !text[1] : !text[0]);
@@ -308,9 +316,29 @@ static void cache(void)
     query("now there is one", "later." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_ERROR_RCODE_NAME_ERROR, 0, 0);
     Sleep(10500);
     query("after 10.5 s", "later." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 60, 1);
+    /* ANY is a type like the others: what is known about A and AAAA doesn't answer it. */
+    query("no AAAA", "later." DOMAIN, DNS_TYPE_AAAA, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 1);
+    query("ANY, cache only", "later." DOMAIN, DNS_TYPE_ALL, DNS_QUERY_NO_WIRE_QUERY, FALSE, DNS_ERROR_RECORD_DOES_NOT_EXIST, 0, 0);
+    query("ANY", "later." DOMAIN, DNS_TYPE_ALL, 0, FALSE, 0, 60, 1);
+    query("ANY, at once", "later." DOMAIN, DNS_TYPE_ALL, 0, FALSE, 0, 60, 0);
+    query("still no AAAA", "later." DOMAIN, DNS_TYPE_AAAA, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 0);
+    /* But a name that doesn't exist has no type at all. */
+    query("no such name", "gone." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_ERROR_RCODE_NAME_ERROR, 0, 1);
+    query("nor for AAAA", "gone." DOMAIN, DNS_TYPE_AAAA, 0, FALSE, DNS_ERROR_RCODE_NAME_ERROR, 0, 0);
+    query("nor for ANY", "gone." DOMAIN, DNS_TYPE_ALL, 0, FALSE, DNS_ERROR_RCODE_NAME_ERROR, 0, 0);
+    query("no data for ANY", "only6." DOMAIN, DNS_TYPE_ALL, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 1);
+    query("the same, at once", "only6." DOMAIN, DNS_TYPE_ALL, 0, FALSE, DNS_ERROR_RCODE_NAME_ERROR, 0, 0);
+    query("empty answer for ANY", "noany1." DOMAIN, DNS_TYPE_ALL, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 1);
+    query("then A, at once", "noany1." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_ERROR_RCODE_NAME_ERROR, 0, 0);
+    query("A first", "noany2." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 60, 1);
+    query("empty answer for ANY", "noany2." DOMAIN, DNS_TYPE_ALL, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 1);
+    query("A is still known", "noany2." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 60, 0);
+    Sleep(10500);
+    query("A, after 10.5 s", "noany1." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 60, 1);
     query("no data", "only6." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_INFO_NO_RECORDS, 0, -1);
     query("server failure", "servfail." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_ERROR_RCODE_SERVER_FAILURE, 0, -1);
     query("at once", "servfail." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_ERROR_RCODE_SERVER_FAILURE, 0, 0);
+    query("another type", "servfail." DOMAIN, DNS_TYPE_AAAA, DNS_QUERY_NO_WIRE_QUERY, FALSE, DNS_ERROR_RECORD_DOES_NOT_EXIST, 0, 0);
     ask("server failure", "servfail." DOMAIN, WSATRY_AGAIN, WSATRY_AGAIN, "-");
     query("refused", "refused." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_ERROR_RCODE_REFUSED, 0, -1);
     ask("refused", "refused." DOMAIN, WSAHOST_NOT_FOUND, WSAHOST_NOT_FOUND, "-");
@@ -320,6 +348,7 @@ static void cache(void)
     query("hosts file, IPv6", "hosts6", DNS_TYPE_AAAA, 0, FALSE, 0, HOSTS_TTL, 0);
     query("hosts file, IPv6", "hosts6", DNS_TYPE_AAAA, 0, TRUE, 0, HOSTS_TTL, 0);
     query("hosts file, not IPv6", "hosts4", DNS_TYPE_AAAA, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 0);
+    query("hosts file, ANY", "hosts4", DNS_TYPE_ALL, DNS_QUERY_NO_WIRE_QUERY, FALSE, DNS_ERROR_RECORD_DOES_NOT_EXIST, 0, 0);
     query("hosts file, reverse", "6.5.4.10.in-addr.arpa", DNS_TYPE_PTR, 0, FALSE, 0, HOSTS_TTL, 0);
     query("hosts file, reverse", "6.5.4.10.in-addr.arpa", DNS_TYPE_PTR, 0, TRUE, 0, HOSTS_TTL, 0);
 }
