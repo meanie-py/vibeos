@@ -251,6 +251,7 @@ static BOOL busy(void)
         name[2] = '0' + i % 10;
         DeleteFileW(on(name));
     }
+    SAY("busy, the same medium: begins\n");
     thread = CreateThread(NULL, 0, churn, &refused, 0, NULL);
     for (i = 0; i < 24; i++)
     {

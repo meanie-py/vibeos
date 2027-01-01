@@ -868,29 +868,33 @@ pub unsafe extern "system" fn FatVerifyVolume(
 
         // try_exit: NOTHING;
 
+        //  Not in the C: a copy of the medium has the same label, serial number and layout. Before
+        //  anything is flushed, the Ea file included.
+        if !*VerifyAlreadyDone_ptr {
+            FatAcquireExclusiveVolume(IrpContext, Vcb);
+            *ReleaseEntireVolume_ptr = true;
+
+            if *Status_ptr == STATUS_SUCCESS && (*Vcb).VcbCondition == VcbGood {
+                let quiet = BooleanFlagOn(((*IrpSp).Flags) as u32, 0x1 /* SL_ALLOW_RAW_MOUNT */);
+                ClearFlag!((*Vcb).VcbState, crate::fat_compare::VCB_STATE_FLAG_NO_REMOUNT);
+                match crate::fat_compare::compare(IrpContext, Vcb, quiet) {
+                    crate::fat_compare::Medium::Same => {}
+                    crate::fat_compare::Medium::Unreadable => *Status_ptr = STATUS_WRONG_VOLUME,
+                    crate::fat_compare::Medium::Other => {
+                        SetFlag!((*Vcb).VcbState, crate::fat_compare::VCB_STATE_FLAG_NO_REMOUNT);
+                        *Status_ptr = STATUS_WRONG_VOLUME;
+                    }
+                }
+            }
+        }
+
         //  Put the Ea file back in a initial state.
         FatCloseEaFile(IrpContext, Vcb, (*Status_ptr == STATUS_SUCCESS) as u8);
 
         //  Mark all Fcbs as needing verification, but only if we really have
         //  to do it.
         if !*VerifyAlreadyDone_ptr {
-            FatAcquireExclusiveVolume(IrpContext, Vcb);
-            *ReleaseEntireVolume_ptr = true;
-
             FatMarkFcbCondition(IrpContext, (*Vcb).RootDcb, (crate::types::_FCB_CONDITION_FcbNeedsToBeVerified as u32) as i32, 1);
-        }
-
-        //  Not in the C: a copy of the medium has the same label, serial number and layout.
-        if !*VerifyAlreadyDone_ptr && *Status_ptr == STATUS_SUCCESS && (*Vcb).VcbCondition == VcbGood {
-            let quiet = BooleanFlagOn(((*IrpSp).Flags) as u32, 0x1 /* SL_ALLOW_RAW_MOUNT */);
-            match crate::fat_compare::compare(IrpContext, Vcb, quiet) {
-                crate::fat_compare::Medium::Same => {}
-                crate::fat_compare::Medium::Unreadable => *Status_ptr = STATUS_WRONG_VOLUME,
-                crate::fat_compare::Medium::Other => {
-                    SetFlag!((*Vcb).VcbState, crate::fat_compare::VCB_STATE_FLAG_NO_REMOUNT);
-                    *Status_ptr = STATUS_WRONG_VOLUME;
-                }
-            }
         }
 
         //  If the verify didn't succeed, get the volume ready for a

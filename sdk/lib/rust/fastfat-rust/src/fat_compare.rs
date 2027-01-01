@@ -81,6 +81,8 @@ unsafe fn pieces(
     // The first two entries belong to no cluster, and the second one holds the dirty mark.
     let marks = u32::from((*vcb).AllocationSupport.FatIndexBitSize) * 2 / 8;
 
+    let (mut compared, mut waiting) = (0u32, 0u32);
+
     let mut piece = fat & !(PIECE - 1);
     while piece < fat_end {
         let (start, end) = (piece.max(fat), (piece + PIECE).min(fat_end));
@@ -127,9 +129,13 @@ unsafe fn pieces(
                     let length = (sector - skip) as usize;
                     let ours = cached.cast::<u8>().add((at - from + skip) as usize);
                     let theirs = buffer.add((at - start + skip) as usize);
-                    if dirty & 1 << ((at - piece) / sector) == 0
-                        && core::slice::from_raw_parts(ours, length)
-                            != core::slice::from_raw_parts(theirs, length)
+                    if dirty & 1 << ((at - piece) / sector) != 0 {
+                        waiting += 1;
+                        continue;
+                    }
+                    compared += 1;
+                    if core::slice::from_raw_parts(ours, length)
+                        != core::slice::from_raw_parts(theirs, length)
                     {
                         DbgPrint(
                             c"[FASTFAT] verify: sector %lu of the FAT isn't the one that we know, so this is another medium\n"
@@ -144,5 +150,11 @@ unsafe fn pieces(
         }
         piece += PIECE;
     }
+    DbgPrint(
+        c"[FASTFAT] verify: the same medium, %lu sectors of the FAT compared, %lu waiting to be written\n"
+            .as_ptr(),
+        compared,
+        waiting,
+    );
     Medium::Same
 }
