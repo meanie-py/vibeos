@@ -252,6 +252,24 @@ static void busy_file(void)
     printf("back=%d%d", right(TREE L"\\a.txt"), right(TREE L"\\b.txt"));
 }
 
+/* A folder goes into the bin whole or not at all, even with a file in it that is open. */
+static void busy_folder(void)
+{
+    HANDLE file;
+    int result, there;
+    CreateDirectoryW(TREE L"\\sub", NULL);
+    touch(TREE L"\\sub\\a.txt");
+    touch(TREE L"\\sub\\held.txt");
+    touch(TREE L"\\sub\\z.txt");
+    file = CreateFileW(TREE L"\\sub\\held.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    result = throw_away(TREE L"\\sub");
+    there = count(TREE);
+    CloseHandle(file);
+    printf("result=%d aborted=%d there=%d bin: ", result, aborted, there);
+    bin_items(TRUE, TRUE);
+    printf("after=%d", count(TREE));
+}
+
 /* Our INFO2 as older versions left it: an empty record, and one that gives a.txt's number to
  * another file. Windows' own bin has no INFO2. */
 static BOOL find_info(wchar_t *path)
@@ -344,14 +362,12 @@ static void full_disk(void)
     LARGE_INTEGER size;
     wchar_t path[MAX_PATH];
     HANDLE file;
-    int i, back = 0, was = 0;
-    BOOL in_bin[24];
+    int i, lost = 0, was = 0;
     for (i = 0; i < 24; i++) {
         _snwprintf(path, MAX_PATH, TREE L"\\f%d.txt", i);
         touch(path);
     }
     throw_away(TREE L"\\f0.txt");
-    in_bin[0] = TRUE;
     file = CreateFileW(BASE L"\\fill", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
     GetDiskFreeSpaceExW(L"C:\\", &room, NULL, NULL);
     /* By halves, down to the last cluster. */
@@ -368,17 +384,16 @@ static void full_disk(void)
         int before = bin_items(FALSE, FALSE);
         _snwprintf(path, MAX_PATH, TREE L"\\f%d.txt", i);
         throw_away(path);
-        in_bin[i] = bin_items(FALSE, FALSE) > before;
-        was += !in_bin[i];
+        was += bin_items(FALSE, FALSE) == before;
     }
     CloseHandle(file);
     DeleteFileW(BASE L"\\fill");
     bin_items(TRUE, FALSE);
     for (i = 0; i < 24; i++) {
         _snwprintf(path, MAX_PATH, TREE L"\\f%d.txt", i);
-        back += in_bin[i] && !right(path);
+        lost += !right(path); /* neither left where it was nor back from the bin */
     }
-    printf("full=%d lost=%d", was > 0, back);
+    printf("full=%d lost=%d", was > 0, lost);
 }
 
 /* Four programs delete at once. */
@@ -462,7 +477,7 @@ static void missing_target(void)
 }
 
 static const char *const cases[] = {
-    "missing-folder", "busy-file", "old-gaps", "over-4gb", "at-once", "held-copy", "held-move",
+    "missing-folder", "busy-file", "busy-folder", "old-gaps", "over-4gb", "at-once", "held-copy", "held-move",
     "blocked-copy", "blocked-move", "missing-target", "full-disk",
 };
 static void one(const char *what, const char *self, const char *dll)
@@ -471,6 +486,7 @@ static void one(const char *what, const char *self, const char *dll)
     empty_bin();
     if (!strcmp(what, "missing-folder")) missing_folder();
     else if (!strcmp(what, "busy-file")) busy_file();
+    else if (!strcmp(what, "busy-folder")) busy_folder();
     else if (!strcmp(what, "old-gaps")) old_gaps();
     else if (!strcmp(what, "over-4gb")) over_4gb();
     else if (!strcmp(what, "at-once")) at_once(self, dll);

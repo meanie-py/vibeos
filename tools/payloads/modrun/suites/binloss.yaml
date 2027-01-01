@@ -11,6 +11,7 @@ cases:
     expect:
       - 'missing-folder: result=0 inbin=1 back=1 left=0'
       - 'busy-file: results=0/1/0 still=1 bin: a b back=11'
+      - 'busy-folder: result=5 aborted=1 there=3 bin: after=3'
       - 'old-gaps: third=0 bin: a b c back=111 wrong=0 left=0'
       - 'over-4gb: no large file'
       - 'at-once: lost=0 unreported=0 back=100'

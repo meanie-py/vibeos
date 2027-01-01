@@ -30,15 +30,15 @@ extern "system" {
     fn Shell32RustObjectLock();
     fn Shell32RustObjectUnlock();
 }
-trait CppComSize { fn cpp_com_size(self) -> usize; }
+pub(super) trait CppComSize { fn cpp_com_size(self) -> usize; }
 impl CppComSize for usize { fn cpp_com_size(self) -> usize { self } }
 impl CppComSize for u32 { fn cpp_com_size(self) -> usize { self as usize } }
 #[inline]
-unsafe fn HeapAlloc<N: CppComSize>(heap: HANDLE, flags: DWORD, bytes: N) -> *mut core::ffi::c_void {
+pub(super) unsafe fn HeapAlloc<N: CppComSize>(heap: HANDLE, flags: DWORD, bytes: N) -> *mut core::ffi::c_void {
     cpp_com_HeapAlloc(heap, flags, bytes.cpp_com_size() as SIZE_T)
 }
 #[inline]
-unsafe fn HeapFree<T>(heap: HANDLE, flags: DWORD, memory: *mut T) -> BOOL {
+pub(super) unsafe fn HeapFree<T>(heap: HANDLE, flags: DWORD, memory: *mut T) -> BOOL {
     cpp_com_HeapFree(heap, flags, memory.cast())
 }
 extern "C" {
@@ -145,7 +145,7 @@ pub unsafe fn RecycleBin5_delete(this: *mut RecycleBin5) {
 }
 
 #[inline]
-unsafe fn cpp_com_iid_equal(left: REFIID, right: REFIID) -> bool {
+pub(super) unsafe fn cpp_com_iid_equal(left: REFIID, right: REFIID) -> bool {
     !left.is_null() && !right.is_null()
         && (*left).Data1 == (*right).Data1
         && (*left).Data2 == (*right).Data2
@@ -423,7 +423,7 @@ extern "C" {
 }
 
 #[inline]
-unsafe fn memcpy<D, S, N: CppComSize>(dst: *mut D, src: *const S, bytes: N) -> *mut core::ffi::c_void {
+pub(super) unsafe fn memcpy<D, S, N: CppComSize>(dst: *mut D, src: *const S, bytes: N) -> *mut core::ffi::c_void {
     cpp_com_memcpy(dst.cast(), src.cast(), bytes.cpp_com_size())
 }
 
@@ -431,7 +431,7 @@ extern "system" {
     #[link_name = "SHFree"] fn cpp_com_SHFree(memory: LPVOID);
 }
 #[inline]
-unsafe fn SHFree<T>(memory: *mut T) { cpp_com_SHFree(memory.cast()); }
+pub(super) unsafe fn SHFree<T>(memory: *mut T) { cpp_com_SHFree(memory.cast()); }
 
 extern "C" {
     static IID_IRecycleBin: GUID;
@@ -441,12 +441,12 @@ extern "C" {
     fn memset(dst: *mut core::ffi::c_void, value: INT, bytes: usize) -> *mut core::ffi::c_void;
 }
 #[inline]
-unsafe fn CopyMemory<D, S, N: CppComSize>(
+pub(super) unsafe fn CopyMemory<D, S, N: CppComSize>(
     dst: *mut D, src: *const S, bytes: N) {
     let _ = memcpy(dst, src, bytes);
 }
 #[inline]
-unsafe fn ZeroMemory<T, N: CppComSize>(dst: *mut T, bytes: N) {
+pub(super) unsafe fn ZeroMemory<T, N: CppComSize>(dst: *mut T, bytes: N) {
     let _ = memset(dst.cast(), 0, bytes.cpp_com_size());
 }
 
