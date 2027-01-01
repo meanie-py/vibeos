@@ -6,8 +6,7 @@ pub fn parse(text: &str) -> Result<Tree, String> {
     parser
         .set_language(&tree_sitter_rust::LANGUAGE.into())
         .map_err(|e| format!("Rust grammar: {e}"))?;
-    parser
-        .parse(text, None)
+    vibeos_codegen::rust_syntax::parse(&mut parser, text)
         .ok_or_else(|| "Rust syntax parser cancelled".to_owned())
 }
 
@@ -42,6 +41,16 @@ pub fn preorder<'tree>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_comparison_behind_a_cast_keeps_its_text() {
+        let src = "fn f() { if x as u32 <= n { g(); } }";
+        let tree = parse(src).unwrap();
+        assert!(!tree.root_node().has_error());
+        let test = preorder(tree.root_node()).find(|n| n.kind() == "binary_expression").unwrap();
+        assert_eq!(&src[test.byte_range()], "x as u32 <= n");
+    }
+
     #[test]
     fn preorder_keeps_unnamed_nodes_and_stays_inside_its_root() {
         let tree = parse("fn first() { let x = 1; } fn second() {}").unwrap();

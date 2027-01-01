@@ -347,6 +347,7 @@ pub const ERROR_INVALID_NAME: DWORD = 123;
 pub const ERROR_INTERNAL_ERROR: DWORD = 1359; // winerror.h
 pub const ERROR_TIMEOUT: DWORD = 1460; // winerror.h
 pub const DNS_ERROR_RCODE_SERVER_FAILURE: DWORD = 9002; // winerror.h
+pub const DNS_ERROR_RCODE_REFUSED: DWORD = 9005; // winerror.h
 pub const DNS_ERROR_RCODE_NAME_ERROR: DWORD = 9003; // winerror.h
 pub const DNS_INFO_NO_RECORDS: DWORD = 9501; // winerror.h
 pub const DNS_ERROR_CNAME_LOOP: DWORD = 9707; // winerror.h
@@ -594,4 +595,3 @@ pub unsafe fn DNS_RRSET_TERMINATE(rrset: *mut DNS_RRSET) {
 
 // 4m. intra-crate helpers the C compiled in one TU. In Rust each module is its own scope, so the
 //     shared helpers are made `pub` at their definition site and re-exported here (netapi32 pattern).
-pub use crate::dnsapi::query::DnsIntFreeRecordList;

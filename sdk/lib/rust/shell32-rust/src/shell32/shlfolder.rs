@@ -877,8 +877,9 @@ pub unsafe extern "system" fn SHOpenFolderAndSelectItems(
     let mut freeItem: CComHeapPtr<ITEMIDLIST> = CComHeapPtr::<ITEMIDLIST>::new();
     let pidlItem: PCIDLIST_ABSOLUTE;
     if cidl != 0 {
-        if ILIsSingle((apidl.add(0)).cast()) == 0 {
-            pidlItem = (apidl.add(0)).cast();
+        // Firefox sends a full pidl here, although it is a PCUITEMID_CHILD_ARRAY.
+        if ILIsSingle((*apidl).cast()) == 0 {
+            pidlItem = (*apidl).cast();
         } else {
             let mut hr: HRESULT;
             let mut tmp: PCIDLIST_ABSOLUTE = core::ptr::null_mut();
@@ -912,7 +913,7 @@ pub unsafe extern "system" fn SHOpenFolderAndSelectItems(
         return hr;
     }
 
-    let mut wszParams: [u16; (MAX_PATH) as usize] = [0u16; (MAX_PATH) as usize];
+    let mut wszParams = [0u16; "/select,".len() + MAX_PATH as usize];
     wcscpy(wszParams.as_mut_ptr(), CPP_COM_WSTR_84B1405B4E34.as_ptr());
     wcscat(wszParams.as_mut_ptr(), wszBuf.as_ptr());
 

@@ -182,7 +182,7 @@ impl crate::types::_BM_REQUEST_TYPE {
 // ---- USBPORT_MPStatusToRHStatus (roothub.c:18) — dropped by the pure-LLM pass; faithful re-add. ----
 pub const RH_STATUS_SUCCESS: ntkrnl_sys::ddk::ULONG = 0;
 #[no_mangle]
-pub unsafe extern "system" fn USBPORT_MPStatusToRHStatus(MPStatus: MPSTATUS) -> RHSTATUS {
+pub extern "system" fn USBPORT_MPStatusToRHStatus(MPStatus: MPSTATUS) -> RHSTATUS {
     let mut rh: RHSTATUS = RH_STATUS_SUCCESS;
     if MPStatus != 0 {
         rh = (MPStatus != MP_STATUS_FAILURE) as RHSTATUS;
@@ -307,7 +307,7 @@ pub unsafe extern "C" fn URB_FROM_IRP(Irp: ntkrnl_sys::ddk::PIRP) -> PURB {
         .Argument1 as PURB
 }
 #[no_mangle]
-pub unsafe extern "C" fn USBD_TRANSFER_DIRECTION_FLAG(flags: u32) -> u32 {
+pub extern "C" fn USBD_TRANSFER_DIRECTION_FLAG(flags: u32) -> u32 {
     flags & 0x00000001 // USBD_TRANSFER_DIRECTION
 }
 #[no_mangle]
@@ -351,11 +351,11 @@ pub unsafe extern "C" fn KeInitializeSpinLock(SpinLock: *mut usize) {
 }
 // USBD_SUCCESS(Status) = ((USBD_STATUS)(Status) >= 0); USBD_ERROR = (< 0). Sign-tested as LONG.
 #[no_mangle]
-pub unsafe extern "system" fn USBD_SUCCESS(Status: USBD_STATUS) -> BOOLEAN {
+pub extern "system" fn USBD_SUCCESS(Status: USBD_STATUS) -> BOOLEAN {
     ((Status as i32) >= 0) as BOOLEAN
 }
 #[no_mangle]
-pub unsafe extern "system" fn USBD_ERROR(Status: USBD_STATUS) -> BOOLEAN {
+pub extern "system" fn USBD_ERROR(Status: USBD_STATUS) -> BOOLEAN {
     ((Status as i32) < 0) as BOOLEAN
 }
 // RtlStringCbPrintfW / RtlStringCbPrintfExW / RtlStringCbCopyW: ntstrsafe FORCEINLINEs

@@ -30,15 +30,15 @@ extern "system" {
     fn Shell32RustObjectLock();
     fn Shell32RustObjectUnlock();
 }
-trait CppComSize { fn cpp_com_size(self) -> usize; }
+pub(super) trait CppComSize { fn cpp_com_size(self) -> usize; }
 impl CppComSize for usize { fn cpp_com_size(self) -> usize { self } }
 impl CppComSize for u32 { fn cpp_com_size(self) -> usize { self as usize } }
 #[inline]
-unsafe fn HeapAlloc<N: CppComSize>(heap: HANDLE, flags: DWORD, bytes: N) -> *mut core::ffi::c_void {
+pub(super) unsafe fn HeapAlloc<N: CppComSize>(heap: HANDLE, flags: DWORD, bytes: N) -> *mut core::ffi::c_void {
     cpp_com_HeapAlloc(heap, flags, bytes.cpp_com_size() as SIZE_T)
 }
 #[inline]
-unsafe fn HeapFree<T>(heap: HANDLE, flags: DWORD, memory: *mut T) -> BOOL {
+pub(super) unsafe fn HeapFree<T>(heap: HANDLE, flags: DWORD, memory: *mut T) -> BOOL {
     cpp_com_HeapFree(heap, flags, memory.cast())
 }
 extern "C" {
@@ -145,7 +145,7 @@ pub unsafe fn RecycleBin5_delete(this: *mut RecycleBin5) {
 }
 
 #[inline]
-unsafe fn cpp_com_iid_equal(left: REFIID, right: REFIID) -> bool {
+pub(super) unsafe fn cpp_com_iid_equal(left: REFIID, right: REFIID) -> bool {
     !left.is_null() && !right.is_null()
         && (*left).Data1 == (*right).Data1
         && (*left).Data2 == (*right).Data2
@@ -423,7 +423,7 @@ extern "C" {
 }
 
 #[inline]
-unsafe fn memcpy<D, S, N: CppComSize>(dst: *mut D, src: *const S, bytes: N) -> *mut core::ffi::c_void {
+pub(super) unsafe fn memcpy<D, S, N: CppComSize>(dst: *mut D, src: *const S, bytes: N) -> *mut core::ffi::c_void {
     cpp_com_memcpy(dst.cast(), src.cast(), bytes.cpp_com_size())
 }
 
@@ -431,7 +431,7 @@ extern "system" {
     #[link_name = "SHFree"] fn cpp_com_SHFree(memory: LPVOID);
 }
 #[inline]
-unsafe fn SHFree<T>(memory: *mut T) { cpp_com_SHFree(memory.cast()); }
+pub(super) unsafe fn SHFree<T>(memory: *mut T) { cpp_com_SHFree(memory.cast()); }
 
 extern "C" {
     static IID_IRecycleBin: GUID;
@@ -441,12 +441,12 @@ extern "C" {
     fn memset(dst: *mut core::ffi::c_void, value: INT, bytes: usize) -> *mut core::ffi::c_void;
 }
 #[inline]
-unsafe fn CopyMemory<D, S, N: CppComSize>(
+pub(super) unsafe fn CopyMemory<D, S, N: CppComSize>(
     dst: *mut D, src: *const S, bytes: N) {
     let _ = memcpy(dst, src, bytes);
 }
 #[inline]
-unsafe fn ZeroMemory<T, N: CppComSize>(dst: *mut T, bytes: N) {
+pub(super) unsafe fn ZeroMemory<T, N: CppComSize>(dst: *mut T, bytes: N) {
     let _ = memset(dst.cast(), 0, bytes.cpp_com_size());
 }
 
@@ -656,21 +656,130 @@ pub unsafe fn RecycleBin5_Release_body(this: *mut RecycleBin5) -> ULONG {
     refCount as ULONG
 }
 
+const RECORD: usize = core::mem::size_of::<DELETED_FILE_RECORD>();
+
+/// Opens INFO2. Each user has it to itself, mostly for a moment, so this waits up to five seconds:
+/// others may come first more than once.
+unsafe fn open_database(path: LPCWSTR) -> HANDLE {
+    let start = GetTickCount();
+    loop {
+        let file = CreateFileW(
+            path,
+            GENERIC_READ | GENERIC_WRITE,
+            0,
+            core::ptr::null_mut(),
+            OPEN_EXISTING,
+            0,
+            core::ptr::null_mut(),
+        );
+        if file != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION {
+            return file;
+        }
+        if GetTickCount().wrapping_sub(start) >= 5000 {
+            SetLastError(ERROR_SHARING_VIOLATION);
+            return file;
+        }
+        Sleep(10);
+    }
+}
+
+/// Makes INFO2 `records` longer (or shorter) and maps it again, also when there's no room for that.
+unsafe fn resize_database(this: *mut RecycleBin5, records: i32) -> HRESULT {
+    CloseHandle((*this).m_hInfoMapped);
+    let mut hr = S_OK;
+    if SetFilePointer((*this).m_hInfo, records * RECORD as i32, core::ptr::null_mut(), FILE_END) == u32::MAX
+        || SetEndOfFile((*this).m_hInfo) == 0
+    {
+        hr = HResultFromWin32(GetLastError());
+    }
+    (*this).m_hInfoMapped = CreateFileMappingW(
+        (*this).m_hInfo,
+        core::ptr::null_mut(),
+        PAGE_READWRITE | SEC_COMMIT,
+        0,
+        0,
+        core::ptr::null_mut(),
+    );
+    if (*this).m_hInfoMapped.is_null() && hr >= 0 {
+        hr = HResultFromWin32(GetLastError());
+    }
+    hr
+}
+
+/// The start of an INFO2 without records, in a file that is empty or stops before its end.
+unsafe fn write_header(file: HANDLE) -> HRESULT {
+    let header: [u32; 5] = [5, 0, 0, RECORD as u32, 0];
+    let bytes = core::mem::size_of_val(&header) as u32;
+    let mut written = 0;
+    SetFilePointer(file, 0, core::ptr::null_mut(), FILE_BEGIN);
+    if WriteFile(file, header.as_ptr().cast(), bytes, &mut written, core::ptr::null_mut()) == 0 {
+        return HResultFromWin32(GetLastError());
+    }
+    if written == bytes { S_OK } else { HRESULT_FROM_WIN32(ERROR_DISK_FULL) }
+}
+
+/// INFO2 in memory and the number of its records. The caller unmaps it.
+unsafe fn map_database(this: *mut RecycleBin5) -> Result<(*mut INFO2_HEADER, usize), HRESULT> {
+    let size = GetFileSize((*this).m_hInfo, core::ptr::null_mut());
+    if size == u32::MAX || (size as usize) < core::mem::size_of::<INFO2_HEADER>() {
+        return Err(HRESULT_FROM_WIN32(ERROR_INVALID_DATA));
+    }
+    let header = MapViewOfFile((*this).m_hInfoMapped, FILE_MAP_WRITE, 0, 0, 0) as *mut INFO2_HEADER;
+    if header.is_null() {
+        return Err(HResultFromWin32(GetLastError()));
+    }
+    Ok((header, (size as usize - core::mem::size_of::<INFO2_HEADER>()) / RECORD))
+}
+
+/// The number for the next file: above every number in use, whatever the order of the records.
+unsafe fn next_number(this: *mut RecycleBin5) -> Result<DWORD, HRESULT> {
+    let (header, count) = map_database(this)?;
+    let records = header.add(1) as *const DELETED_FILE_RECORD;
+    let highest = (0..count).map(|i| (*records.add(i)).dwRecordUniqueId).max();
+    UnmapViewOfFile(header as *const c_void);
+    Ok(highest.map_or(0, |n| n.wrapping_add(1)))
+}
+
+/// Puts the record at the end of INFO2, or changes nothing.
+unsafe fn append_record(this: *mut RecycleBin5, record: &DELETED_FILE_RECORD) -> HRESULT {
+    let (header, before) = match map_database(this) {
+        Ok(x) => x,
+        Err(hr) => return hr,
+    };
+    UnmapViewOfFile(header as *const c_void);
+    let hr = resize_database(this, 1);
+    if hr < 0 {
+        return hr;
+    }
+    match map_database(this) {
+        Ok((header, count)) => {
+            // A longer file is the only proof that the last record isn't an older file's.
+            let grown = count == before + 1;
+            if grown {
+                (header.add(1) as *mut DELETED_FILE_RECORD).add(before).write_unaligned(*record);
+            }
+            UnmapViewOfFile(header as *const c_void);
+            if grown { S_OK } else { HRESULT_FROM_WIN32(ERROR_DISK_FULL) }
+        }
+        Err(hr) => {
+            resize_database(this, -1);
+            hr
+        }
+    }
+}
+
 pub unsafe fn RecycleBin5_DeleteFile_body(this: *mut RecycleBin5, szFileName: LPCWSTR) -> HRESULT {
     let mut szFullName: LPWSTR = core::ptr::null_mut();
     let mut dwBufferLength: u32 = 0;
     let mut lpFilePart: LPWSTR = core::ptr::null_mut();
     let mut len: u32;
     let mut hFile: HANDLE = INVALID_HANDLE_VALUE;
-    let mut pHeader: *mut INFO2_HEADER = core::ptr::null_mut();
-    let mut pDeletedFile: *mut DELETED_FILE_RECORD;
     // Declared uninitialized in the C++ (`ULARGE_INTEGER FileSize;`), but every use here is
     // `&mut FileSize.u.LowPart`/`.HighPart` -- an FFI out-param write the Rust definite-init
     // checker cannot see as initializing the union. Zeroed to satisfy it; every read site
     // happens only after the corresponding write.
     let mut FileSize: ULARGE_INTEGER = ULARGE_INTEGER::default();
     let mut dwAttributes: u32;
-    let mut dwEntries: u32;
     let mut SystemTime: SYSTEMTIME = core::mem::zeroed();
     let mut hr: HRESULT = 0;
     let mut wfd: WIN32_FIND_DATAW = core::mem::zeroed();
@@ -714,6 +823,12 @@ pub unsafe fn RecycleBin5_DeleteFile_body(this: *mut RecycleBin5, szFileName: LP
             }
         }
 
+        // The record has room for MAX_PATH characters.
+        if len as usize >= MAX_PATH as usize {
+            hr = HRESULT_FROM_WIN32(ERROR_FILENAME_EXCED_RANGE);
+            break 'main_body;
+        }
+
         dwAttributes = GetFileAttributesW(szFullName);
         if dwAttributes == INVALID_FILE_ATTRIBUTES {
             CoTaskMemFree(szFullName.cast());
@@ -749,58 +864,9 @@ pub unsafe fn RecycleBin5_DeleteFile_body(this: *mut RecycleBin5, szFileName: LP
             break 'main_body;
         }
 
-        CloseHandle((*this).m_hInfoMapped);
-        SetFilePointer(
-            (*this).m_hInfo,
-            core::mem::size_of::<DELETED_FILE_RECORD>() as i32,
-            core::ptr::null_mut(),
-            FILE_END,
-        );
-        SetEndOfFile((*this).m_hInfo);
-        (*this).m_hInfoMapped = CreateFileMappingW(
-            (*this).m_hInfo,
-            core::ptr::null_mut(),
-            PAGE_READWRITE | SEC_COMMIT,
-            0,
-            0,
-            core::ptr::null_mut(),
-        );
-        if (*this).m_hInfoMapped.is_null() {
-            hr = HResultFromWin32(GetLastError());
-            break 'main_body;
-        }
-
-        pHeader = MapViewOfFile(
-            (*this).m_hInfoMapped,
-            FILE_MAP_WRITE,
-            0,
-            0,
-            0,
-        ) as *mut INFO2_HEADER;
-        if pHeader.is_null() {
-            hr = HResultFromWin32(GetLastError());
-            break 'main_body;
-        }
-
-        FileSize.u.LowPart =
-            GetFileSize((*this).m_hInfo, &mut FileSize.u.HighPart);
-        if FileSize.u.LowPart < core::mem::size_of::<INFO2_HEADER>() as u32 {
-            hr = HResultFromWin32(GetLastError());
-            break 'main_body;
-        }
-        dwEntries = ((FileSize.QuadPart
-            - core::mem::size_of::<INFO2_HEADER>() as u64)
-            / core::mem::size_of::<DELETED_FILE_RECORD>() as u64)
-            as u32
-            - 1;
-        pDeletedFile = (pHeader.add(1 as usize) as *mut DELETED_FILE_RECORD)
-            .add(dwEntries as usize);
-
-        FileSize.u.LowPart =
-            GetFileSize(hFile, &mut FileSize.u.HighPart);
-        if FileSize.u.LowPart == INVALID_FILE_SIZE
-            && GetLastError() != NO_ERROR
-        {
+        // Every check comes before the record: one without its file would show other files' names.
+        FileSize.u.LowPart = GetFileSize(hFile, &mut FileSize.u.HighPart);
+        if FileSize.u.LowPart == INVALID_FILE_SIZE && GetLastError() != NO_ERROR {
             hr = HResultFromWin32(GetLastError());
             break 'main_body;
         }
@@ -808,37 +874,7 @@ pub unsafe fn RecycleBin5_DeleteFile_body(this: *mut RecycleBin5, szFileName: LP
             hr = HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
             break 'main_body;
         }
-        (*pHeader).dwTotalLogicalSize += FileSize.u.LowPart;
-
-        let Extension: LPCWSTR = PathFindExtensionW(szFullName);
-        ZeroMemory(
-            pDeletedFile as *mut c_void,
-            core::mem::size_of::<DELETED_FILE_RECORD>(),
-        );
-        if dwEntries == 0 {
-            (*pDeletedFile).dwRecordUniqueId = 0;
-        } else {
-            let pLastDeleted = (pHeader.add(1 as usize)
-                as *mut DELETED_FILE_RECORD)
-                .add((dwEntries - 1) as usize);
-            (*pDeletedFile).dwRecordUniqueId =
-                (*pLastDeleted).dwRecordUniqueId + 1;
-        }
-
-        (*pDeletedFile).dwDriveNumber =
-            (tolower(*szFullName.add(0 as usize) as i32) - 0x61i32) as DWORD;
-        _ultow(
-            (*pDeletedFile).dwRecordUniqueId,
-            szUniqueId.as_mut_ptr(),
-            10,
-        );
-
-        DeletedFileName.assign_cstringw(&(*this).m_Folder);
-        DeletedFileName.append_str(CPP_COM_WSTR_8CC2401ABCDF.as_ptr());
-        let drive_char: u16 = 0x0061u16 + (*pDeletedFile).dwDriveNumber as u16;
-        DeletedFileName.append_char(drive_char);
-        DeletedFileName.append_str(szUniqueId.as_ptr());
-        DeletedFileName.append_str(Extension);
+        let size = FileSize.u.LowPart;
 
         let mut SectorsPerCluster: u32 = 0;
         let mut BytesPerSector: u32 = 0;
@@ -853,51 +889,72 @@ pub unsafe fn RecycleBin5_DeleteFile_body(this: *mut RecycleBin5, szFileName: LP
             hr = HResultFromWin32(GetLastError());
             break 'main_body;
         }
-        let ClusterSize = BytesPerSector * SectorsPerCluster;
 
+        let mut record: DELETED_FILE_RECORD = core::mem::zeroed();
+        record.dwDriveNumber = (tolower(*szFullName as i32) - 0x61i32) as DWORD;
+        record.dwPhysicalFileSize = if size > u32::MAX - BytesPerSector * SectorsPerCluster {
+            u32::MAX // one cluster below 4 GB there's nothing to round up to
+        } else {
+            ROUND_UP(size, BytesPerSector * SectorsPerCluster)
+        };
         GetSystemTime(&mut SystemTime);
-        // DELETED_FILE_RECORD is #[repr(C, packed)]; `&mut (*pDeletedFile).DeletionTime` would
-        // be an unaligned reference (E0793). Write through a local FILETIME and store it back
-        // with `write_unaligned`, which is exactly what packed-field writes need.
         let mut deletion_time: FILETIME = core::mem::zeroed();
-        if SystemTimeToFileTime(
-            &SystemTime,
-            &mut deletion_time,
-        ) == 0
-        {
+        if SystemTimeToFileTime(&SystemTime, &mut deletion_time) == 0 {
             hr = HResultFromWin32(GetLastError());
             break 'main_body;
         }
-        core::ptr::addr_of_mut!((*pDeletedFile).DeletionTime).write_unaligned(deletion_time);
-        (*pDeletedFile).dwPhysicalFileSize =
-            ROUND_UP(FileSize.u.LowPart, ClusterSize);
-
-        // DELETED_FILE_RECORD is #[repr(C, packed)] (types_amd64.rs:16611) -- `.as_ptr()` /
-        // `.as_mut_ptr()` on a field array would borrow `&(*pDeletedFile).FileNameW`, an
-        // unaligned reference (AGENTS.md / repair brief rule on packed fields). `addr_of!`
-        // takes the address without ever forming a reference.
-        wcscpy(
-            core::ptr::addr_of_mut!((*pDeletedFile).FileNameW).cast::<u16>(),
-            szFullName,
-        );
+        record.DeletionTime = deletion_time;
+        // The record is packed: `addr_of!` takes a field's address without a reference to it.
+        wcscpy(core::ptr::addr_of_mut!(record.FileNameW).cast::<u16>(), szFullName);
         if WideCharToMultiByte(
             CP_ACP,
             0,
-            core::ptr::addr_of!((*pDeletedFile).FileNameW).cast::<u16>(),
+            szFullName,
             -1,
-            core::ptr::addr_of_mut!((*pDeletedFile).FileNameA) as LPSTR,
+            core::ptr::addr_of_mut!(record.FileNameA) as LPSTR,
             MAX_PATH as i32,
             core::ptr::null_mut(),
             core::ptr::null_mut(),
         ) == 0
         {
-            hr = HRESULT_FROM_WIN32(ERROR_INVALID_NAME);
-            SetLastError(ERROR_INVALID_NAME);
-            break 'main_body;
+            // Too long in this code page. Nothing reads it here; the start is enough for others.
+            core::ptr::addr_of_mut!(record.FileNameA).cast::<u8>().write_bytes(0, MAX_PATH as usize);
+            WideCharToMultiByte(
+                CP_ACP,
+                0,
+                szFullName,
+                MAX_PATH as i32 / 4,
+                core::ptr::addr_of_mut!(record.FileNameA) as LPSTR,
+                MAX_PATH as i32 - 1,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+            );
+        }
+
+        record.dwRecordUniqueId = match next_number(this) {
+            Ok(number) => number,
+            Err(error) => {
+                hr = error;
+                break 'main_body;
+            }
+        };
+        let Extension: LPCWSTR = PathFindExtensionW(szFullName);
+        loop {
+            _ultow(record.dwRecordUniqueId, szUniqueId.as_mut_ptr(), 10);
+            DeletedFileName.assign_cstringw(&(*this).m_Folder);
+            DeletedFileName.append_str(CPP_COM_WSTR_8CC2401ABCDF.as_ptr());
+            DeletedFileName.append_char(0x0061u16 + record.dwDriveNumber as u16);
+            DeletedFileName.append_str(szUniqueId.as_ptr());
+            DeletedFileName.append_str(Extension);
+            // A file whose record is lost keeps its number.
+            if GetFileAttributesW(DeletedFileName.as_ptr()) == INVALID_FILE_ATTRIBUTES {
+                break;
+            }
+            record.dwRecordUniqueId = record.dwRecordUniqueId.wrapping_add(1);
         }
 
         wfd.dwFileAttributes = dwAttributes;
-        wfd.nFileSizeLow = FileSize.u.LowPart;
+        wfd.nFileSizeLow = size;
         GetFileTime(
             hFile,
             &mut wfd.ftCreationTime,
@@ -905,26 +962,29 @@ pub unsafe fn RecycleBin5_DeleteFile_body(this: *mut RecycleBin5, szFileName: LP
             &mut wfd.ftLastWriteTime,
         );
 
-        if MoveFileW(szFullName, DeletedFileName.as_ptr()) != 0 {
-            hr = S_OK;
-        } else {
+        hr = append_record(this, &record);
+        if hr < 0 {
+            break 'main_body;
+        }
+        if MoveFileW(szFullName, DeletedFileName.as_ptr()) == 0 {
             hr = HResultFromWin32(GetLastError());
+            resize_database(this, -1);
+            break 'main_body;
+        }
+        if let Ok((header, _)) = map_database(this) {
+            (*header).dwTotalLogicalSize = (*header).dwTotalLogicalSize.wrapping_add(size);
+            UnmapViewOfFile(header as *const c_void);
         }
 
-        if hr >= 0 {
-            let ident = RECYCLEBINFILEIDENTITY {
-                DeletionTime: (*pDeletedFile).DeletionTime,
-                RecycledFullPath: DeletedFileName.as_ptr(),
-            };
-            CRecycleBin_NotifyRecycled(szFullName, (&wfd as *const WIN32_FIND_DATAW).cast(), &ident);
-        }
+        let ident = RECYCLEBINFILEIDENTITY {
+            DeletionTime: deletion_time,
+            RecycledFullPath: DeletedFileName.as_ptr(),
+        };
+        CRecycleBin_NotifyRecycled(szFullName, (&wfd as *const WIN32_FIND_DATAW).cast(), &ident);
 
         break 'main_body;
     }
 
-    if !pHeader.is_null() {
-        UnmapViewOfFile(pHeader as *const c_void);
-    }
     if hFile != INVALID_HANDLE_VALUE {
         CloseHandle(hFile);
     }
@@ -1030,99 +1090,31 @@ pub unsafe fn RecycleBin5_Restore_v1_body(this: *mut RecycleBin5, pDeletedFileNa
 }
 
 pub unsafe fn RecycleBin5_RemoveFromDatabase_v1_body(this: *mut RecycleBin5, pDeletedFileName: LPCWSTR, pDeletedFile: *mut DELETED_FILE_RECORD) -> HRESULT {
-    let mut FileSize: ULARGE_INTEGER = ULARGE_INTEGER::default();
-    let pHeader: PINFO2_HEADER;
-    let mut pRecord: *const DELETED_FILE_RECORD;
-    let pLast: *const DELETED_FILE_RECORD;
-    let mut dwEntries: DWORD;
-    let mut i: DWORD;
-
     if (*this).m_EnumeratorCount != 0 {
         return HRESULT_FROM_WIN32(ERROR_SHARING_VIOLATION);
     }
-
-    pHeader = MapViewOfFile(
-        (*this).m_hInfoMapped,
-        FILE_MAP_WRITE,
-        0,
-        0,
-        0,
-    ) as PINFO2_HEADER;
-    if pHeader.is_null() {
-        return HRESULT_FROM_WIN32(GetLastError());
+    let (header, count) = match map_database(this) {
+        Ok(x) => x,
+        Err(hr) => return hr,
+    };
+    let records = header.add(1) as *mut DELETED_FILE_RECORD;
+    // The whole record, not its number: older bins gave out numbers twice.
+    let bytes = |record: *const DELETED_FILE_RECORD| core::slice::from_raw_parts(record as *const u8, RECORD);
+    let found = (0..count).find(|&i| bytes(records.add(i)) == bytes(pDeletedFile));
+    if let Some(i) = found {
+        core::ptr::copy(records.add(i + 1) as *const u8, records.add(i) as *mut u8, (count - i - 1) * RECORD);
+        core::ptr::write_bytes(records.add(count - 1) as *mut u8, 0, RECORD);
     }
-
-    FileSize.u.LowPart = GetFileSize((*this).m_hInfo, &mut FileSize.u.HighPart);
-    if FileSize.u.LowPart == 0 {
-        UnmapViewOfFile(pHeader as *mut c_void);
-        return HRESULT_FROM_WIN32(GetLastError());
+    UnmapViewOfFile(header as *const c_void);
+    if found.is_none() {
+        return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
     }
-    dwEntries = ((FileSize.QuadPart - core::mem::size_of::<INFO2_HEADER>() as u64)
-        / core::mem::size_of::<DELETED_FILE_RECORD>() as u64) as DWORD;
-
-    pRecord = (pHeader as *const u8)
-        .add(core::mem::size_of::<INFO2_HEADER>() * 1 as usize)
-        as *const DELETED_FILE_RECORD;
-
-    i = 0;
-    while i < dwEntries {
-        if (*pRecord).dwRecordUniqueId == (*pDeletedFile).dwRecordUniqueId {
-            // FIXME: The caller does not release pHeader!
-            // Clear last entry in the file
-            // recyclebin_v5.cpp:719 `MoveMemory(pRecord, pRecord + 1, ...)` -- dest is the
-            // record being removed, src is the record AFTER it (shift the tail down by one
-            // slot). The prior translation had dest/src swapped (`pRecord.add(1)` as dest,
-            // `pRecord` as src), which corrupts the INFO2 database by shifting the wrong way
-            // instead of deleting the entry. `MoveMemory` is also a MACRO (prelude.rs), not a
-            // function -- called here as `MoveMemory!`.
-            MoveMemory!(
-                pRecord as *mut c_void,
-                (pRecord as *const u8).add(core::mem::size_of::<DELETED_FILE_RECORD>() * 1 as usize),
-                (dwEntries - i - 1) as usize * core::mem::size_of::<DELETED_FILE_RECORD>(),
-            );
-            pLast = (pRecord as *const u8).add(
-                (dwEntries - i - 1) as usize
-                    * core::mem::size_of::<DELETED_FILE_RECORD>(),
-            ) as *const DELETED_FILE_RECORD;
-            ZeroMemory(
-                pLast as *mut c_void,
-                core::mem::size_of::<DELETED_FILE_RECORD>(),
-            );
-            UnmapViewOfFile(pHeader as *mut c_void);
-
-            // Resize file
-            CloseHandle((*this).m_hInfoMapped);
-            SetFilePointer(
-                (*this).m_hInfo,
-                -(core::mem::size_of::<DELETED_FILE_RECORD>() as i32),
-                core::ptr::null_mut(),
-                FILE_END,
-            );
-            SetEndOfFile((*this).m_hInfo);
-            (*this).m_hInfoMapped = CreateFileMappingW(
-                (*this).m_hInfo,
-                core::ptr::null_mut(),
-                PAGE_READWRITE | SEC_COMMIT,
-                0,
-                0,
-                core::ptr::null_mut(),
-            );
-            if (*this).m_hInfoMapped.is_null() {
-                return HResultFromWin32(GetLastError());
-            }
-            dwEntries -= 1;
-            return if (dwEntries as i32) < 0 {
-                INT_MAX as HRESULT
-            } else {
-                dwEntries as HRESULT
-            };
-        }
-        pRecord = pRecord.add(1);
-        i += 1;
+    let hr = resize_database(this, -1);
+    if hr < 0 {
+        return hr;
     }
-
-    UnmapViewOfFile(pHeader as *mut c_void);
-    HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)
+    // How many are left.
+    (count - 1).min(INT_MAX as usize) as HRESULT
 }
 
 pub unsafe fn RecycleBin5_OnClosing_body(this: *mut RecycleBin5, prbel: *mut IRecycleBinEnumList) -> HRESULT {
@@ -1262,40 +1254,21 @@ pub unsafe fn RecycleBin5_Create_body(Folder: LPCWSTR, OwnerSid: PSID) -> HRESUL
             GENERIC_READ | GENERIC_WRITE,
             0,
             core::ptr::null_mut(),
-            CREATE_ALWAYS,
+            CREATE_NEW,
             FILE_ATTRIBUTE_HIDDEN,
             core::ptr::null_mut(),
         );
+        if hFile == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_EXISTS {
+            // Another program made it just now, perhaps with a file in it already.
+            hr = S_OK;
+            break 'cleanup_main;
+        }
         if hFile == INVALID_HANDLE_VALUE {
             hr = HRESULT_FROM_WIN32(GetLastError());
             break 'cleanup_main;
         }
 
-        let info2_contents: [u32; 5] = [
-            5 as u32,
-            0 as u32,
-            0 as u32,
-            0x320 as u32,
-            0 as u32,
-        ];
-        let bytes_to_write = core::mem::size_of_val(&info2_contents) as u32;
-        bytes_written = 0;
-        if WriteFile(
-            hFile,
-            info2_contents.as_ptr().cast(),
-            bytes_to_write,
-            &mut bytes_written,
-            core::ptr::null_mut(),
-        ) == 0
-        {
-            hr = HRESULT_FROM_WIN32(GetLastError());
-            break 'cleanup_main;
-        }
-        if bytes_written == bytes_to_write {
-            hr = S_OK;
-        } else {
-            hr = E_FAIL;
-        }
+        hr = write_header(hFile);
         break 'cleanup_main;
     }
 
@@ -1408,15 +1381,7 @@ pub unsafe fn RecycleBin5_Init_body(this: *mut RecycleBin5, VolumePath: LPCWSTR)
         (*this).m_Folder.append_str(CPP_COM_WSTR_B7FC02907B1F.as_ptr());
         (*this).m_Folder.append_str(RECYCLE_BIN_FILE_NAME);
 
-        (*this).m_hInfo = CreateFileW(
-            (*this).m_Folder.as_ptr(),
-            GENERIC_READ | GENERIC_WRITE,
-            0,
-            core::ptr::null_mut(),
-            OPEN_EXISTING,
-            0,
-            core::ptr::null_mut(),
-        );
+        (*this).m_hInfo = open_database((*this).m_Folder.as_ptr());
 
         if (*this).m_hInfo == INVALID_HANDLE_VALUE
             && (GetLastError() == ERROR_PATH_NOT_FOUND
@@ -1437,20 +1402,19 @@ pub unsafe fn RecycleBin5_Init_body(this: *mut RecycleBin5, VolumePath: LPCWSTR)
             if (hr as i32) < 0 {
                 break 'init hr;
             }
-            (*this).m_hInfo = CreateFileW(
-                (*this).m_Folder.as_ptr(),
-                GENERIC_READ | GENERIC_WRITE,
-                0,
-                core::ptr::null_mut(),
-                OPEN_EXISTING,
-                0,
-                core::ptr::null_mut(),
-            );
+            (*this).m_hInfo = open_database((*this).m_Folder.as_ptr());
         }
 
         if (*this).m_hInfo == INVALID_HANDLE_VALUE {
             hr = HRESULT_FROM_WIN32(GetLastError());
             break 'init hr;
+        }
+        // Made when the disk was full, or by a program that was stopped just then.
+        if (GetFileSize((*this).m_hInfo, core::ptr::null_mut()) as usize) < core::mem::size_of::<INFO2_HEADER>() {
+            hr = write_header((*this).m_hInfo);
+            if hr < 0 {
+                break 'init hr;
+            }
         }
 
         (*this).m_hInfoMapped = CreateFileMappingW(

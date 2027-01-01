@@ -300,7 +300,7 @@ pub unsafe extern "system" fn RtlDebugReAllocateHeap(
     RtlpValidateHeap(Heap, 0u8);
 
     /* Get the existing heap entry */
-    let HeapEntry = (Ptr as PHEAP_ENTRY).offset(-1);
+    let HeapEntry = (Ptr as PHEAP_ENTRY).wrapping_sub(1);
 
     /* Validate it */
     if RtlpValidateHeapEntry(Heap, HeapEntry) != 0 {
@@ -355,7 +355,7 @@ pub unsafe extern "system" fn RtlDebugFreeHeap(
     RtlpValidateHeap(Heap, 0u8);
 
     /* Get the existing heap entry */
-    let HeapEntry = (Ptr as PHEAP_ENTRY).offset(-1);
+    let HeapEntry = (Ptr as PHEAP_ENTRY).wrapping_sub(1);
 
     /* Validate it */
     if RtlpValidateHeapEntry(Heap, HeapEntry) != 0 {
@@ -410,7 +410,7 @@ pub unsafe extern "system" fn RtlDebugGetUserInfoHeap(
     RtlpValidateHeap(Heap, 0u8);
 
     /* Get the existing heap entry */
-    let HeapEntry = (BaseAddress as PHEAP_ENTRY).offset(-1);
+    let HeapEntry = (BaseAddress as PHEAP_ENTRY).wrapping_sub(1);
 
     /* Validate it */
     if RtlpValidateHeapEntry(Heap, HeapEntry) != 0 {
@@ -460,7 +460,7 @@ pub unsafe extern "system" fn RtlDebugSetUserValueHeap(
     RtlpValidateHeap(Heap, 0u8);
 
     /* Get the existing heap entry */
-    let HeapEntry = (BaseAddress as PHEAP_ENTRY).offset(-1);
+    let HeapEntry = (BaseAddress as PHEAP_ENTRY).wrapping_sub(1);
 
     /* Validate it */
     if RtlpValidateHeapEntry(Heap, HeapEntry) != 0 {
@@ -527,7 +527,7 @@ pub unsafe extern "system" fn RtlDebugSetUserFlagsHeap(
     RtlpValidateHeap(Heap, 0u8);
 
     /* Get the existing heap entry */
-    let HeapEntry = (BaseAddress as PHEAP_ENTRY).offset(-1);
+    let HeapEntry = (BaseAddress as PHEAP_ENTRY).wrapping_sub(1);
 
     /* Validate it */
     if RtlpValidateHeapEntry(Heap, HeapEntry) != 0 {
@@ -580,7 +580,7 @@ pub unsafe extern "system" fn RtlDebugSizeHeap(
     RtlpValidateHeap(Heap, 0u8);
 
     /* Get the existing heap entry */
-    let HeapEntry = (Ptr as PHEAP_ENTRY).offset(-1);
+    let HeapEntry = (Ptr as PHEAP_ENTRY).wrapping_sub(1);
 
     /* Validate it */
     if RtlpValidateHeapEntry(Heap, HeapEntry) != 0 {

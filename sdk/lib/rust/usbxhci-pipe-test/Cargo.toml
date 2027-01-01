@@ -1,0 +1,7 @@
+# Tests usbxhci-rust's pipe_reset.rs on the host against a model of the controller's endpoint
+# states: no emulator checks the packet count.
+[package]
+name = "usbxhci-pipe-test"
+version = "0.1.0"
+edition = "2021"
+publish = false
