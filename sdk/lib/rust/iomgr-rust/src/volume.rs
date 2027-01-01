@@ -912,12 +912,12 @@ pub unsafe extern "system" fn IoVerifyVolume(
     };
 
     if Status == STATUS_WRONG_VOLUME as i32 {
-        let VpbStatus = IopCreateVpb(DeviceObject);
+        let mut VpbStatus = IopCreateVpb(DeviceObject);
         if VpbStatus >= 0 {
             PoVolumeDevice(DeviceObject);
 
             let mut NewVpb: PVPB = core::ptr::null_mut();
-            let VpbStatus = IopMountVolume(DeviceObject, AllowRawMount, 1u8, 0u8, &mut NewVpb);
+            VpbStatus = IopMountVolume(DeviceObject, AllowRawMount, 1u8, 0u8, &mut NewVpb);
 
             if !NewVpb.is_null() {
                 IopInterlockedDecrementUlong(
