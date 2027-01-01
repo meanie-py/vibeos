@@ -41,7 +41,9 @@ VIBEOS_INSTALL_DISK_SIZE (default 4G); VIBEOS_INSTALL_CD boots a prepared stage-
 (`tools/optiplex/netboot.sh build-setup`, the board's image); VIBEOS_INSTALL_DAMAGED=<file> says
 that this CD is damaged there, so the run passes if setup names that file and stops;
 VIBEOS_INSTALL_USER=1 has somebody who is not an administrator use the installed system (see
-_USER). The CD stays on IDE in stage 1: it is the installer's medium, not what is under test.
+_USER). VIBEOS_INSTALL_NIC=rtl8139 gives the installed disk a network card that an NDIS driver
+runs; each boot after the first must then get an address, and the run prints one line that starts
+with "[install] network card" and ends with OK or FAIL. The CD stays on IDE in stage 1: it is the installer's medium, not what is under test.
 Daily-driver plan steps D1-D2
 (docs/engineering/daily-driver-self-hosting-plan.md).
 
@@ -68,7 +70,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageChops
 
-from tests.qemu import fat_folders, hive_rights, ovmf, setupcab, setupscreen
+from tests.qemu import fat_folders, hive_rights, ovmf, restart_network, setupcab, setupscreen
 from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
@@ -192,6 +194,9 @@ _IMPERSONATION_FAILED = ("ImpersonateNamedPipeClient failed", "RpcImpersonateCli
 # VIBEOS_INSTALL_FAT16=1: onto an existing FAT16 partition of 2 GB, which setup keeps. Setup itself
 # formats FAT16 only below 512 MB, less than the system needs, so nothing else installs onto it.
 _FAT16 = os.environ.get("VIBEOS_INSTALL_FAT16", "0") == "1"
+# VIBEOS_INSTALL_NIC=rtl8139: the installed disk boots with this network card, which an NDIS driver
+# runs, and must have an address after each restart (restart_network.py).
+_NIC = os.environ.get("VIBEOS_INSTALL_NIC", "")
 
 # VIBEOS_INSTALL_RESOLUTION=3840x2160: the resolution the UEFI firmware starts in.
 _RESOLUTION = os.environ.get("VIBEOS_INSTALL_RESOLUTION", "")
@@ -502,6 +507,7 @@ def _installed_args(self, work_dir: Path) -> list[str]:
         *_firmware_args(self.arch, work_dir),
         *_decoy_args(self.disk.parent),
         *_target_args(self.disk, boot=True),
+        *restart_network.qemu_args(_NIC),
         *_input_args(),
         *_trace_args(),
         *_vga_args(),
@@ -713,6 +719,7 @@ def restore_vm() -> None:
 def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
     if arch not in INSTALL_ARCHES:
         pytest.skip(f"the install smoke runs on {', '.join(INSTALL_ARCHES)}")
+    restart_network.check_card(_NIC)
     freshness = check_staleness(PROJECT_DIR, base_arch(arch))
     assert freshness.fresh, f"vibeos-cli build --arch {base_arch(arch)}: {freshness.reasons}"
     # One ninja per build dir: two install-smokes of one arch (usb + sata in parallel) both
@@ -1746,6 +1753,11 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             more, broken = _use_desktop(vm, root)
             serial += more
             problems += broken
+        if failure is None and _NIC and not restart_network.has_address(serial):
+            try:
+                serial += vm.serial.read_until(restart_network.LEASE, timeout=60)
+            except (TimeoutError, ConnectionError):
+                pass  # the check below says so
         # What the installed system wrote is evidence (its registry, its logs), and a
         # windows-host boot runs on a staged copy that goes with the VM.
         _pause(vm)
@@ -1760,6 +1772,10 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             + "\n".join(broken_folders[:20])
         )
     boots = serial.count(_SMSS)
+    if _NIC:
+        network = restart_network.problems(serial, _INSTALLED_BOOTS)
+        problems += network
+        print(restart_network.verdict(_NIC, network, _INSTALLED_BOOTS))
     if _IDE_NO_DMA and serial.count(_IDE_NO_DMA_MARKER) < boots:
         problems.append("stage 2: an installed boot ran without /IDENODMA")
     _check_decoy(root, "stage 2 (installed boots)")
