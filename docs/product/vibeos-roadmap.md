@@ -457,10 +457,6 @@ that, these items in this order (item 9 was added 2026-12-18):
     **Done when:** no MS-PL tree or translation of one is in the tree.
 
 11. **Code with a licence that doesn't fit, or none (decided 2026-12-26).**
-    - `sdk/lib/rust/win32k-rust/src/drawing.rs` carries a third-party licence with a no-sale clause, and is to be
-      replaced. **Owner:** control-plane. The test and a table of Windows 11's results: upstream-sync. The new
-      file is written by a fresh agent with no history, from a folder holding only the interface, that table and
-      published sources. The table and its host test exist, and that agent started on 2026-12-26.
     - Code with no licence grant: Rust that is already translated stays where a compatible interface needs it
       (the user named ucrt, which has difftests), since another rewrite would only give Rust again; a vendored
       library without a grant is to be replaced. control-plane's reading, not the user's words: ucrt and the
@@ -470,8 +466,7 @@ that, these items in this order (item 9 was added 2026-12-18):
       `ddk/wmilib.h` (wmilib, USB hub, storage IDE), `psdk/wmistr.h` (storage class drivers, WDF, the kernel's
       WMI and `ex/sysinfo.c`) and `ddk/wmidata.h` (storage class drivers, dmilib, the kernel's WMI and
       `ex/sysinfo.c`, i8042prt). **Owner:** none.
-    **Owner:** none, apart from those named. **Next:** connect the new `drawing.rs` in place of the old one
-    (upstream-sync).
+    **Owner:** none.
 12. **Replace UniATA with the pciide/pciidex/atapi stack (control-plane, 2026-12-26).** The stack is in the tree
     and built as Rust, behind `build --ata-stack`. Its licences fit: the pciidex core and pciide are
     GPL-2.0, like vibeos; six chipset files are BSD-2-Clause and need their notices kept. It drives AHCI
@@ -957,6 +952,7 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
   [`rdp-server-design.md`](../engineering/rdp-server-design.md). Rust `std` and tokio work in the guest
   (payloads `ruststd` and `tokioecho`; tokioecho amd64 `20261228-054258-zvH7Sh`).
   A test server around `ironrdp-server` 0.15 works on Linux with TLS and NLA, and builds for the guest (2026-12-31).
+  TLS uses RustCrypto, for the home network only; conditions in the plan (the user, 2026-12-31).
   **Next:** the payload `rdpsrv`, which only shows a picture; then input with `mstsc`, then the SAS work, then the service. Accepted connections
   need more than 2 KB of buffer before it is used over Wi-Fi or from outside (registry, "Connections that programs in vibeos accept").
   At first users log on at winlogon's own screen over TLS; NLA comes later (the user, 2026-12-31). Until then the service is off by default and for the
@@ -1183,6 +1179,103 @@ A row goes once its fix has landed. **Plan:** this section.
     keeps the XP form of file associations (`CQueryAssociations.cpp`).
 
   Large. **Done when:** a program opens and saves a file through each of the two interfaces.
+- **A program gets one address of a name, even if it has several.** mswsock keeps only the first one, so no program can fall back to a
+  server's second address. The old C did the same. ws2_32 is in the way too: it gives a lookup 512 bytes, its second try with
+  more never happens, and on 64-bit a canonical name of more than 104 characters doesn't fit, so that lookup fails today.
+  Medium: ws2_32's buffer first, then the list in mswsock.
+  **Done when:** `getaddrinfo` returns every address of a name with several, and finds a name whose canonical name has 200 characters.
+- **`DnsQuery` finds only IPv4 addresses, and there is no reverse lookup.** Asking for MX, TXT, SRV, PTR or NS records gives "out of
+  memory", and names that begin with `_`, as every SRV name does, are refused. `gethostbyaddr` and `getnameinfo` can't turn an address
+  into a name. The old C could do no more. AAAA has its own entry. Medium: dns-wire reads only A and CNAME records so far.
+  The hosts file belongs to it: it is read only when the DNS Client service starts, and only the first name on a line counts.
+  **Done when:** `DnsQuery` answers for each of these types as Windows 11 does, and `getnameinfo` finds a name.
+- **What Wi-Fi and NDIS 6 can't do yet.** NDIS 6 is new code without a C original. Each point can be done by itself:
+  - Wi-Fi reads one network from `\SystemRoot\bin\wifi.txt`. There is no window to choose a network and nothing behind the WLAN service.
+  - Only WPA2-Personal with AES: no open networks, no WPA3, no company networks (802.1X), and none that insist on
+    protected management frames.
+  - No change to a better access point while connected.
+  - The speed shown for a WDI adapter is always 433 Mbit/s, a fixed number in `wdi.rs`.
+  - A network card that can only address 4 GB can't send data that lies above that: ndis has no bounce buffers and refuses, the
+    driver drops the frame, and a line in the log says so. This matters on machines with more memory than that.
+  - Cards that offer only MSI interrupts are refused, and so is a ninth NDIS 6 adapter.
+  - Frames over 1536 bytes are cut, which matters once jumbo frames are turned on. Drivers hear nothing about sleep.
+
+  Together large. **Done when:** each point is fixed or has an entry of its own; the choice of a network and WPA3 matter most to users.
+
+### Saving in our own programs: an error can cost the old file
+
+Read on 2026-12-31 in the Rust and the C, which do the same; not measured. Notepad, WordPad and regedit write straight over
+the existing file. If the disk fills up or a stick is pulled halfway, the old file is gone and the new one is incomplete, and only
+Notepad always says so. Paint and gdiplus come first and are not listed here.
+
+**Plan:** this section. **Owner:** smp-bringup, with one function that all these programs and Paint share. **The way to do it:** write to a temporary file in the same folder, check every write and
+the close, carry over the old file's permissions and attributes, then `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING` only. If a step fails,
+the old file is still there: delete the temporary file and tell the user. Don't use `ReplaceFileW` until it is fixed (CRT): ours
+empties the old file before it opens the new one. If the folder takes no new file, ask before writing over the old one.
+
+| Program | What goes wrong | Size |
+|---|---|---|
+| **WordPad** | An error after the first 4 KB leaves a cut-off file, marked as saved, without a message. An earlier error has no message either | ~5 lines for the message |
+| **WordPad** | After a read error on opening, the partial text looks complete, and saving makes that permanent | ~8 lines |
+| **WordPad** | Opening a recent file from the File menu discards unsaved changes without asking; so does logging off | 1-2 and ~5 lines |
+| **WordPad, rich edit** | UTF-8 text with a byte order mark, longer than about 12 KB, can lose a piece of 4 KB on opening (`copy` in riched20's `editor.rs` is never reset) | 1 line |
+| **WordPad, rich edit** | Saving RTF probably stops at a bitmap picture and reports success | ~10 lines |
+| **Notepad** | A failed save leaves only the start of the new text. It is reported, and the text stays open | 30-40 lines for the temporary file |
+| **Notepad** | After a failed Save As of an unchanged text, closing asks nothing | 1 line |
+| **Notepad (ANSI), WordPad (text files)** | Characters that the code page lacks become "?" without a warning | 15-20 lines |
+| **regedit, .reg and text export** | A full disk is reported as success; keys that can't be opened are left out without a word | ~20 lines |
+| **regedit, hive export** | The old file is deleted before the new one exists. The kernel ignores the result of `HvWriteHive`, so a full disk is reported as success | ~10 and ~3 lines |
+| **regedit, import** | A cut-off or unreadable .reg file is reported as successfully imported | 15-25 lines |
+
+The one-line fixes and the missing messages can go first, without the temporary file.
+
+**Done when:** on a small volume that is nearly full, saving over an existing file with each program ends with a message and the old
+file unchanged; WordPad asks before it discards changes; importing a .reg file that ends in the middle of a value says so; and
+`riched20` tests cover a write that fails on its second call and a UTF-8 text of more than 12 KB.
+
+### What the shell can't do yet: reading of 2026-12-31
+
+From the apitest rows of shell32, browseui and atl that are clean on Windows 11 and not here. Read in the code, not
+reproduced on the desktop. The old C does the same in every point. Sorted by effect; numbers are failed checks on amd64.
+**Plan:** this section. A point goes once its fix has landed.
+
+**Without an owner:**
+
+- **The suggestions in the address bar can be out of order, show duplicates and take long.** `CAutoComplete`'s quicksort
+  compares with an element that it moves while sorting. A small copy of the algorithm left 300 names unsorted and needed
+  504,495 comparisons for 1,000 names that were in order already. About 25 lines: a merge sort. Do it together with "browseui's
+  auto-complete thread" under the open bugs, which ends the same test. **Done when:** `browseui_apitest IAutoComplete` is clean.
+- **A file type whose handler draws its own icons shows the default icon.** `PidlToSicIndex` (`iconcache.rs`) ignores the
+  handler's flags and never calls its `Extract`. About 40 lines. Only after that, `SHCreateFileExtractIconW` (172) can answer
+  with an index into the image list as Windows does, about 120 lines; before it, some folders would lose their icons.
+  **Done when:** a handler that draws its icon shows it.
+- **An installer can't make a shortcut to a program that isn't there yet.** `SetPath("foo.exe")` fails, where Windows since
+  Vista takes the desktop's folder (CShellLink, 10 of 30). About 8 lines. Leave the 7 checks about the icon's location:
+  Windows' answer there would take the icons of their own from shortcuts here.
+- **The shell's data object acts like Windows 2003's** (CIDLData 20, SHCreateDataObject 13, SHCreateFileDataObject 13): other error
+  codes, one format instead of four for some callers, and a request that allows several kinds of storage is refused. About 40
+  lines. Offer the file formats only for items that have a path.
+- **A program that asks for both levels of change messages gets each change twice** (SHChangeNotify, 5 on arm64). The live CD hides it
+  on amd64, where the test can't write files. About 50 lines.
+- **Shell extensions can't add to a folder's menu bar** (IShellFolderViewCB, 18 of 22; the other 4 count references and don't
+  matter), about 40 lines. **Nothing can be dropped on the background of This PC** (CMyComputer, 3), about 30 lines.
+- **Answers of folder objects differ from Windows'** (CFSFolder 18, CShellDesktop 4), about 35 lines. Only programs that use these
+  objects directly notice.
+- **Menus are filled before the program is asked** (`SMC_INITMENU`), Windows does it after (menu, 18). Up to 100 lines.
+
+**With an owner:**
+
+- **arm64: open folders and the desktop don't ask to be told of changes**, so a new file shows only after a refresh. Left out on
+  purpose, because asking froze the arm64 desktop at its start (`CDefView.rs`, `m_hNotify = 0`). **Owner:** rpi-bringup, after the other
+  shell32 fixes. **Next:** ask again and see; if it still freezes, the fault is in win32k's messages between threads. **Done when:** a new
+  file shows by itself on arm64.
+- **"Window destroyed" is reported too often** to programs that watch the shell's windows (ShellHook, 204): for windows that were never
+  shown, and at every hiding. About 15 lines in win32k's `window.rs` and `winpos.rs`. **Owner:** fex. **First check:** whether destroying
+  a visible window always hides it first. **Done when:** the row is clean.
+
+**No fix planned:** AssocCreateElement (17, the XP form of an undocumented interface), SHEnumClassesOfCategories (15, not on Windows 11),
+PIDL 4, ILIsEqual 2, PathIsTemporary 2, SHDefExtractIcon 2, CShellItem 1. PathProcessCommand (12) is skipped on Windows 11.
+SHGetNewLinkInfo (9) fails only because the live CD can't be written to. Add the reason to the row when its table is next changed.
 
 ### Kernel requests the Rust does not answer (2026-12-24)
 
@@ -1278,11 +1371,18 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   the first file system or network client that can report a reparse point (a disk driver, or a
   mounted share). Not reachable today: fastfat and cdfs are the only disk file systems, and neither
   has links (making a junction on the guest's FAT disk fails with error 1, run
-  20261223-065433-SJJPRC). From reading the code, five deletes recurse into any directory entry
-  without looking at `FILE_ATTRIBUTE_REPARSE_POINT`: cmd `rd /s` (`internal.rs` `DeleteFolder`), the
-  shell (`shlfileop.rs` `SHELL_DeleteDirectoryW`), the recycle bin (`recyclebin_v5.rs`
-  `IntDeleteRecursive`), advpack (`files.rs` `DELNODE_recurse_dirtree`) and scrrun
-  (`filesystem.rs` `delete_folder`). userenv's `RecursiveRemoveDir` (behind `DeleteProfileW` and
+  20261223-065433-SJJPRC). From reading the code, three deletes recurse into any directory entry
+  without looking at `FILE_ATTRIBUTE_REPARSE_POINT`: cmd `rd /s` (`internal.rs` `DeleteFolder`),
+  advpack (`files.rs` `DELNODE_recurse_dirtree`) and scrrun (`filesystem.rs` `delete_folder`). The
+  shell (`shlfileop.rs`) and the recycle bin (`RecycleBin5.rs`) remove only the link since
+  2026-12-31, for the folder itself as well; `modrun/probes/delfolder.c` has the cases, for the
+  guest and Windows 11. **Left in the shell:** moving a link to another drive, which Windows does
+  by making the link anew there, ends with an error here and leaves the link where it is. And
+  trees with a path of 260 characters or more: Windows 11 deletes and moves them whole, here both
+  end with an error, so Explorer can't get rid of such a folder. **Not tested:** no run of ours has
+  deleted or moved a real link yet. What Windows does is measured (20261231-190343-dV3w8N), ours is
+  read and the test for a link is checked by the build. It takes a file system in the guest that
+  can hold one; then the `delfolder` suite's junction and symlink cases run as they are. userenv's `RecursiveRemoveDir` (behind `DeleteProfileW` and
   `DeleteGroupW`) has the check, untested; its path check compares text only, so a link between the
   root and the target still passes. Share one check ("a link: remove only the link") if the callers
   can. Windows 11 decides the behaviour (`vibeos-cli winref run`), for `rd /s`, the shell's delete
@@ -1875,6 +1975,57 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** conformance. **Next:** change the branch to that rule and land it, after four clean boots at 1 GB with
     two processors. **Done when** it is on master
     and a full apitest sweep with the WoW64 stage there has no `[POOL] no room` line.
+- **Four ntdll tests end in a Rust panic of our own ntdll (OPEN, 2026-12-31).** A bad argument ends the
+  program with 0xE0525354, where Windows raises an exception the caller can catch, or carries on.
+  Same four in 20261231-140456-qH53MK and 20261231-143501-5YrXt5 (amd64):
+  - `RtlBitmapApi`: bitmap/src/ops.rs:205, index 1 of a buffer of length 1. First, since Windows is
+    clean there (246 checks).
+  - `RtlMultipleAllocateHeap`: rtl-heap/src/heap.rs:2226, the entry before a pointer that is no
+    block's address. Windows' own process ends there too, with 0xC0000374.
+  - `RtlInitializeContext` (clean on Windows, 166 checks) and `RtlMemoryStream`: `write_bytes` to a
+    null or misaligned pointer.
+  - **Owner:** none. **Next:** RtlBitmapApi, then RtlInitializeContext. **Done when** no apitest row has exit=-531475628.
+- **Thirteen apitests are clean on Windows 11 and not here (OPEN, traced 2026-12-31).** Until the
+  apitests had working exception handlers they died at their first deliberate fault, so nobody saw
+  these. Passed and failed checks here, amd64:
+  - kernel32 SystemFirmware 269/18, ntdll RtlDetermineDosPathNameType 168/14: owner lint-rs.
+  - ntdll sprintf 76/3, `_vsnprintf` 10/2, `_vsnwprintf` 9/2: a NULL format, or a NULL buffer with a
+    size, must return -1. Owner lint-rs.
+  - user32 CharFuncs 232/27: CharNextW and CharPrevW stop between a letter and its combining marks.
+  - shlwapi IsQSForward 4720/47: the error code of Windows 2003 (OLECMDERR_E_NOTSUPPORTED instead of
+    OLECMDERR_E_UNKNOWNGROUP).
+  - shell32 AddCommas 9/2: 0 becomes an empty string; AddCommasW must ask for the leading zero.
+  - ntdll NtAllocateVirtualMemory 211/1: one check, line 624.
+  - No fix planned: spoolss ReallocSplStr 5/1, user32 wsprintfApi 73/5, ntdll
+    RtlGetFullPathName_UstrEx 366/3 and UserModeException 360/5. The reasons stand in the head of
+    `tools/conformance-baseline/amd64/apitest.txt`.
+  - **Owner:** lint-rs for the first two lines, upstream-sync for CharFuncs, IsQSForward and
+    AddCommas. **Next:** the ntdll and kernel32 rows.
+    **Done when** each row equals `tools/conformance-baseline/win11-amd64/apitest.txt` or has its
+    reason there.
+- **shell32 ExtractIconEx and SHParseDisplayName pass one check fewer than on 2026-12-26 (OPEN,
+  2026-12-31).** 8 instead of 9, 113 instead of 114, in four sweeps on base 0e42d8ad47f. Their rows
+  in the amd64 table keep the old count, so a sweep stays red. Neither is a fault in shell32:
+  - ExtractIconEx: ROS.ico's 256x256 picture finds no room in the 32 MB paged pool. Its other two
+    failures (explorer.exe has 18 icons, the test wants 28) are Windows 11's as well.
+  - SHParseDisplayName: `shell:programfiles` is found now, most likely since 4571d6d9c4d. The test
+    wants it refused, as Windows has done here since Vista.
+  - **Owner:** conformance for the first (`paged-pool-from-ram`), upstream-sync for the second.
+    **Done when** both rows are back.
+- **arm64: no exception gets out of a delay-loaded import whose library or function is missing (OPEN,
+  toolchain, 2026-12-31).** The helper raises 0xC06D007E or 0xC06D007F, which the caller may catch.
+  On arm64 the program ends instead: lld writes the thunk that calls the helper
+  (`TailMergeChunkARM64`, lld/COFF/DLL.cpp) without unwind data, so the unwinder can't get past it.
+  amd64 is fine. Seen as `delayimp_globalhook_apitest` and `delayimp_runtimehook_apitest` ending with
+  0xC06D007F (20261231-162201-8Namoe).
+  - **A newer LLVM doesn't help:** ours is 19.1.7; 20.1.0, 21.1.0, 22.1.0, 23.1.0 and main (read on
+    2026-12-31) still return no unwind data there for arm64, under a FIXME.
+  - **Who uses it:** 81 of our arm64 programs and libraries in the live CD's list delay-load
+    something, among them shell32 (14 libraries), shlwapi, msi, rpcrt4, ole32, user32, setupapi,
+    explorer and cmd. It matters only when a load fails; a call that finds its function is
+    unaffected.
+  - **Owner:** none. **Plan:** give the thunk a .pdata entry, in lld (and upstream) or in a step of
+    ours after the link. **Done when** both tests pass on arm64.
 - **arm64: nonpaged pool is limited to 128 MB whatever the RAM (OPEN, 2026-12-31, from reading).** The limit is a
   constant in `ntoskrnl-rust`'s arm64 memory start-up; amd64 allows about 40 % of the RAM. **Owner:** conformance, after the paged pool.
   **Plan:** this entry. **Next:** use amd64's formula. **Done when:** an arm64 guest with 4 GB has more than 128 MB,
@@ -2389,6 +2540,28 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** a recurrence is explained, or conformance's two-processor sweeps since batch 521
   stay clean for a month.
 
+- **Dashed pens don't match Windows (OPEN, 2026-12-27, no owner).** The thin outlines of ellipses,
+  round rectangles and arcs are solid with a dashed pen, because gdishapes gives its runs row by row
+  and a dash needs the order along the curve. Straight dashed lines have other dash lengths than
+  Windows, and with an opaque background the gaps stay empty instead of taking the background
+  colour. **Done when** `windash.exe` gives Windows 11's 280 pictures
+  (`~/vibeos-rust-staging/upstream-sync/shapes/windows11-dashes.txt`; 16 match today).
+- **Shapes: what still differs from Windows 11 (OPEN, 2026-12-27, no owner, low).** 727 of 6,892
+  measured shapes differ by 1 to 8 pixels, 1,308 pixels in all; ALGORITHM.md in gdishapes-rust says
+  where. Three more:
+  - Windows draws parts of a one-pixel outline twice, all but the ends of an ellipse one pixel wide
+    or high, so R2_XORPEN takes them away again. Ours draws each pixel once.
+  - Where a mapping stretches the axes differently, Windows' wide pen is an ellipse; ours is round,
+    of the mean width.
+  - Wide lines and the wide outlines of polygons and paths come from path.rs (PATH_WidenPath), whose
+    corners and ends are not Windows' pixel for pixel.
+- **Large curved shapes with a wide pen are slow (OPEN, 2026-12-28, no owner, low).** Time per shape on amd64 with a solid
+  brush, before gdishapes-rust and with it, on a loaded machine: pie of 200 pixels with pen 5, 0.3 and 1.7 ms; ellipse of
+  200 pixels with pen 5, 1.2 and 3.9 ms; at 680 pixels round rectangle and pie with pens 1 and 5 and ellipse with pen 5,
+  2.4 to 3.8 times as long, 4 to 13 ms. Smaller ones come from the store of the last shapes and are about as fast as before or faster. **Next:** draw a wide outline in
+  whole spans, where neighbouring rows differ only in where the edge lies, instead of working out each row; a larger
+  store would only move the limit. **Measure:** `shapetime.exe` (`~/vibeos-rust-staging/upstream-sync/shapes/win/shapetime.c`).
+  **Done when** none of them takes more than twice the old time (`shapes/before-2/st.txt` there).
 - **amd64 win32k BUGCHECK 0x1E in ftGdiGetTextCharsetInfo under 32-bit wordpad (OPEN, found
   2026-12-18 by fex, 1 of 12 appstorm32 boots at `--smp 2`).** Run 6 of
   `/tmp/vibeos-cli/20261218-093343-SXFUwf-smoke-amd64` (`payload6/amd64-uefi_serial.log:11444`):
@@ -2902,6 +3075,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
   **Next:** `route -p` and the adapter's metric. **Done when:** `route print` with one adapter and with two shows what
   Windows 11 shows, and a persistent route is there after a restart.
+- **UDP datagrams larger than a packet don't arrive (OPEN, 2026-12-31, owner: none).** On amd64, datagrams of 1500 and
+  3000 bytes sent over loopback never arrived; those of 1000 bytes did (`recvsize`, 20261231-130648-KZHrEy). Windows 11
+  delivers both. netstack's packets take 1500 bytes, headers included, and smoltcp is built without
+  `proto-ipv4-fragmentation`. **Next:** switch it on with buffers for 64 KB and look at the memory it takes; `recvsize`
+  notes whether its 3000-byte datagrams came.
 - **netstack: requests should fail alone when nonpaged pool runs out (OPEN, 2026-12-28, owner rpi-bringup).**
   **Next:** each request reserves its memory first and answers with an error if that fails. **Done when:** a payload
   shows that, and that the network works again afterwards.
@@ -5173,7 +5351,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (20261227-002240-G29pMj). The sixth ran to the end with 4 failures (20261227-020558-6C7LuF). The thread
   is started with the bare pointer and holds no reference, in the C++ as well. By reading, not proven:
   the test releases the object meanwhile. A reference for the thread would do, but the last release must
-  not then destroy the windows from the thread. **Done when** the test runs to the end in ten boots.
+  not then destroy the windows from the thread. A simpler way (2026-12-31): give the thread a block of its own, with
+  its job, the window and a "cancelled" flag, so that it never touches the object; about 60 lines. The sort it runs is
+  wrong as well, see "What the shell can't do yet". **Done when** the test runs to the end in ten boots.
 - **A region that is millions of rows high can't be slanted here. DELIBERATE, not a bug** (2026-12-27).
   `ExtCreateRegion` and painting stop at 4 million rectangles (`MAX_TRANSFORMED_RECTS` in win32k's
   region.rs) and fail with error 8. Windows 11 takes a single slanted rectangle of 100 million rows and
@@ -5216,7 +5396,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     (`20261226-041016-5lHnCL`). Ours: Administrator, logged on automatically on the live CD; session 0
     from reading the code, not printed. No failure message points at that, but a row that depends on it
     without saying so would not show; a failure only the account explains isn't our bug.
-  - Fixed since the count: 32 rows, 21 of them GDI (2026-12-31). 102 of the 134 are left; the list names the fixed ones.
+  - Fixed since the count: 34 rows, 21 of them GDI (2026-12-31). 100 of the 134 are left; the list names the fixed ones.
   - Good small first ones: `msvcrt_apitest` `static_construct` (cause in the entry below).
   **Owner:** conformance. **Plan:** this entry and the list. **Next:** make the sweep report compare a sweep
   with the list. **Done when:** the list is on master and the sweep report flags a row that gets worse.

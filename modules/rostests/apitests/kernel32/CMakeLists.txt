@@ -26,6 +26,7 @@ list(APPEND SOURCE
     GetModuleFileName.c
     GetStringTypeW.c
     GetVolumeInformation.c
+    Handlers.c
     InitOnce.c
     IoCancelEx.c
     interlck.c

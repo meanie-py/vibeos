@@ -71,7 +71,6 @@ win32ss/gdi/ntgdi/dcstate.c: flipped to win32k-rust, but its C twin is neither i
 win32ss/gdi/ntgdi/dcutil.c: flipped to win32k-rust, but its C twin is neither in the repo nor under VIBEOS_C_ORACLE_ROOT, so the C-comparison rules have nothing to check it against
 win32ss/gdi/ntgdi/device.c: flipped to win32k-rust, but its C twin is neither in the repo nor under VIBEOS_C_ORACLE_ROOT, so the C-comparison rules have nothing to check it against
 win32ss/gdi/ntgdi/dibobj.c: flipped to win32k-rust, but its C twin is neither in the repo nor under VIBEOS_C_ORACLE_ROOT, so the C-comparison rules have nothing to check it against
-win32ss/gdi/ntgdi/drawing.c: flipped to win32k-rust, but its C twin is neither in the repo nor under VIBEOS_C_ORACLE_ROOT, so the C-comparison rules have nothing to check it against
 win32ss/gdi/ntgdi/fillshap.c: flipped to win32k-rust, but its C twin is neither in the repo nor under VIBEOS_C_ORACLE_ROOT, so the C-comparison rules have nothing to check it against
 win32ss/gdi/ntgdi/font.c: flipped to win32k-rust, but its C twin is neither in the repo nor under VIBEOS_C_ORACLE_ROOT, so the C-comparison rules have nothing to check it against
 win32ss/gdi/ntgdi/freetype.c: flipped to win32k-rust, but its C twin is neither in the repo nor under VIBEOS_C_ORACLE_ROOT, so the C-comparison rules have nothing to check it against

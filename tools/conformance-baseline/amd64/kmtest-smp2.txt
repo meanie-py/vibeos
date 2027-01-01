@@ -141,7 +141,8 @@ NpfsFileInfo OK pass=56 fail=19 skip=0 exit=0
     assert NpfsFileInfo.c:99
 NpfsReadWrite OK pass=7154 fail=0 skip=0 exit=0
 NpfsVolumeInfo OK pass=63 fail=0 skip=0 exit=0
-ObHandle OK pass=316 fail=0 skip=2 exit=0
+ObHandle OK pass=317 fail=0 skip=2 exit=0
+ObHandleStress OK pass=84 fail=0 skip=0 exit=0
 ObQuery OK pass=19 fail=0 skip=0 exit=0
 ObReference OK pass=1224 fail=722 skip=65 exit=0
     assert ObReference.c:118
