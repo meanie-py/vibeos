@@ -445,6 +445,9 @@ pub unsafe extern "system" fn PathAddBackslashA(mut lpszPath: LPSTR) -> LPSTR {
             }
         }
         if *prev != b'\\' as CHAR {
+            if iLen + 1 >= MAX_PATH as usize {
+                return core::ptr::null_mut(); // no room for it in a path's buffer
+            }
             let fresh15 = lpszPath;
             lpszPath = lpszPath.offset(1);
             *fresh15 = b'\\' as CHAR;
@@ -467,6 +470,9 @@ pub unsafe extern "system" fn PathAddBackslashW(mut lpszPath: LPWSTR) -> LPWSTR 
     if iLen != 0 {
         lpszPath = lpszPath.offset(iLen as isize);
         if *lpszPath.offset(-(1 as isize)) != '\\' as WCHAR {
+            if iLen + 1 >= MAX_PATH as usize {
+                return core::ptr::null_mut(); // no room for it in a path's buffer
+            }
             let fresh16 = lpszPath;
             lpszPath = lpszPath.offset(1);
             *fresh16 = '\\' as WCHAR;

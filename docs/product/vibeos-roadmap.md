@@ -1227,12 +1227,16 @@ A row goes once its fix has landed. **Plan:** this section.
 
 Read on 2026-12-31 in the Rust and the C, which do the same; not measured. Notepad, WordPad and regedit write straight over
 the existing file. If the disk fills up or a stick is pulled halfway, the old file is gone and the new one is incomplete, and only
-Notepad always says so. Paint and gdiplus come first and are not listed here.
+Notepad always says so. Paint saves the new way since 2026-12-31; gdiplus keeps writing straight over the file, as on Windows.
 
-**Plan:** this section. **Owner:** smp-bringup, with one function that all these programs and Paint share. **The way to do it:** write to a temporary file in the same folder, check every write and
-the close, carry over the old file's permissions and attributes, then `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING` only. If a step fails,
-the old file is still there: delete the temporary file and tell the user. Don't use `ReplaceFileW` until it is fixed (CRT): ours
-empties the old file before it opens the new one. If the folder takes no new file, ask before writing over the old one.
+**Plan:** this section. **Owner:** smp-bringup. **The way to do it:** the crate `sdk/lib/rust/safe-save`. It writes to a temporary file
+in the same folder, carries over the old file's permissions and attributes, and puts the new file in its place. If a step fails, the
+old file is still there and the temporary one is deleted. If the file can be written but not replaced, the program asks before it
+writes over it. Tests: the payloads `safesave` (the crate, 20 cases, all passing on Windows 11; 3 of them need NTFS and are skipped here) and `paintsave` (Paint's window).
+
+The replacing is done with `MoveFileExW` and `MOVEFILE_REPLACE_EXISTING`. Windows refuses that with error 5 as soon as anybody has the
+old file open, whatever they share. `ReplaceFileW` does replace a file opened with `FILE_SHARE_DELETE`, but ours empties the old file
+before it opens the new one. **Next:** when that is fixed (CRT) and `safesave` passes with it, `replace()` in the crate switches to it.
 
 | Program | What goes wrong | Size |
 |---|---|---|
@@ -1416,7 +1420,11 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   4 GB has never been tried, because the guest's FAT disk can't hold one; the record isn't flushed
   before the file moves, so a power cut can leave a file in the bin that its list doesn't show; and
   `parse_wildcard_files` (`shlfileop.rs`) takes an error from `FindNextFileW` for the end of the
-  folder. Windows' own bin isn't measured: the test's drive letter there has none.
+  folder. Windows' own bin isn't measured: the test's drive letter there has none. Two error codes
+  of copies and moves differ: a source name that is too long gives 206 (Windows: 124), and a target
+  name that is needed and too long gives 206 (Windows 11: 5). Nothing is copied or moved in either.
+  And a file of an unknown type: ShellExecuteEx with SEE_MASK_FLAG_NO_UI shows the window for choosing
+  a program on Windows 11 and succeeds; here it fails with 1155, which Wine's shell32 test expects.
   **Owner:** lint-rs. **Plan:** this entry.
 - [ ] **Functions with no C to compare messages against** *(counted 2026-12-23)*: the lost-message
   scan finds no matching C function for 61,104 Rust functions, so it says nothing about them. Many
@@ -3760,7 +3768,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261227-091157-9zEmeL`), 25 in 12 boots with the page protection work of the same day (for example
   `20261227-085437-iGv6Kh`). Early versions of the test lost their own process that way, too
   (`20261227-020240-YF8i37`).
-  A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
+  arm64 has it too, in conformance while MmMdl has used up the memory: always the write at ntdll +0x31110,
+  6 bytes before a page boundary in the two runs whose address is known, not near the thread's stack
+  (`20261231-201741-AYNSNq`, `20270101-001158-xScqtP`, `20270101-024200-AiUIJF`). In the last one it was explorer. The system started it
+  again, but the new one leaves the startup programs out, so probe `viewprot` never ran and the lane was red
+  (PROBE_NEVER_RAN); the repeat was green. The guest had not died.
+  A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** measure on Windows 11 whether a driver can take the last pages through MDLs at all, and set the same limit if it can't; that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
 - **Payload `reclaimtlb` sometimes gives no result before the time limit (open, found 2026-12-27,
   amd64, 1 GB, two processors).** The program starts, uses up the memory, and nothing comes from it for
   the 12 minutes the test waits; the system goes on running. 1 of 12 boots of batch 535

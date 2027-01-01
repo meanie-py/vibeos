@@ -52,6 +52,7 @@ older than the build it is checked against.
 
 from __future__ import annotations
 
+import configparser
 import errno
 import fcntl
 import json
@@ -978,6 +979,28 @@ def _arm_probe(arch: str, disk: Path, work: Path, name: str, mode: str) -> None:
     )
 
 
+def _check_boot_entries(disk: Path, work: Path) -> list[str]:
+    """The installed system starts with the boot logo; "ReactOS (Debug)" keeps the text (/SOS)."""
+    ini = work / "installed-freeldr.ini"
+
+    def run(image: str, env: dict[str, str]) -> None:
+        subprocess.run(
+            ["mcopy", "-n", "-i", image, "::/freeldr.ini", str(ini)], check=True, env=env
+        )
+
+    _mtools(disk, run, write=False)
+    sections = configparser.ConfigParser(interpolation=None, strict=False, allow_no_value=True)
+    sections.read_string(ini.read_text("latin-1"))
+    problems = []
+    if (default := sections.get("FREELOADER", "DefaultOS", fallback=None)) != "ReactOS":
+        problems.append(f"stage 1: the installed system starts {default!r} by default")
+    for entry, text in (("ReactOS", False), ("ReactOS_Debug", True)):
+        options = sections.get(entry, "Options", fallback="").split()
+        if not options or ("/SOS" in options) != text:
+            problems.append(f"stage 1: the boot entry {entry} has the options {options}")
+    return problems
+
+
 def _add_boot_option(disk: Path, work: Path, option: str) -> None:
     """Add `option` to every entry of the installed disk's freeldr.ini."""
     ini = work / "freeldr.ini"
@@ -1691,6 +1714,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         _check_vbr(arch, install_disk)
         problems += _check_skipped_files(serial)
         problems += _check_copied_files(arch, install_disk, root)
+        problems += _check_boot_entries(install_disk, root)
         if _by_keyboard(arch):
             _answer_gui_setup(install_disk, root)
 

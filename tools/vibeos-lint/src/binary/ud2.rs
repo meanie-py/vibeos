@@ -76,6 +76,11 @@ const NEVER_RETURNS: &[(&str, &str, &str)] = &[
         "",
     ),
     (
+        "core::char::methods::encode_utf8_raw::do_panic::runtime",
+        "",
+        "",
+    ),
+    (
         "core::num::imp::int_log10::panic_for_nonpositive_argument",
         "",
         "",
@@ -1237,6 +1242,10 @@ mod tests {
                 f[0]["expected"].as_bool().unwrap()
             };
             assert!(judge("__RNvNtCs1_4core9panicking9panic_fmt"), "{clean}");
+            assert!(
+                judge("__RNvNvNvNtNtCscfaBvTLkYCt_4core4char7methods15encode_utf8_raw8do_panic7runtime"),
+                "{clean}"
+            );
             assert!(!judge("_memcpy"), "{clean}");
             assert!(!judge("_RtlAssert@16"), "{clean}");
         }

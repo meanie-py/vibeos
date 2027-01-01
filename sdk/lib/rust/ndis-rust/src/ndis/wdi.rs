@@ -2221,10 +2221,10 @@ unsafe fn receive_msdu(a: *mut WdiAdapter, f: &[u8]) {
     let (fc0, fc1) = (f[0], f[1]);
     if (*a).rx_logged < 4 {
         (*a).rx_logged += 1;
+        // What follows the header, 0 where the frame has already ended.
+        let b = |i: usize| f.get(WLAN_HDR + i).copied().unwrap_or(0) as u32;
         logw!("rx: %u bytes, frame control %02x %02x, %02x %02x %02x %02x %02x %02x %02x %02x\n", f.len() as u32,
-            fc0 as u32, fc1 as u32, f[24] as u32, f[25] as u32, f[26] as u32, f[27] as u32,
-            f.get(28).copied().unwrap_or(0) as u32, f.get(29).copied().unwrap_or(0) as u32,
-            f.get(30).copied().unwrap_or(0) as u32, f.get(31).copied().unwrap_or(0) as u32);
+            fc0 as u32, fc1 as u32, b(0), b(1), b(2), b(3), b(4), b(5), b(6), b(7));
     }
     // Data frames only, not null-function (subtype bit 2).
     if (fc0 >> 2) & 3 != 2 || fc0 & 0x40 != 0 {

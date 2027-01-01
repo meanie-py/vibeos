@@ -252,8 +252,14 @@ const DVD_RPC_KEY_LENGTH: u32 =
 /// 0x6C43 0x7373... — a subkey that does not exist. Every parameter fetched
 /// through it silently kept its default. One call site in this file already
 /// widened correctly (DeviceInitializeHotplugInfo); these three did not.
-fn widen<const N: usize>(b: &[u8; N]) -> [u16; N] {
-    core::array::from_fn(|i| b[i] as u16)
+pub(crate) const fn widen<const N: usize>(b: &[u8; N]) -> [u16; N] {
+    let mut wide = [0; N];
+    let mut i = 0;
+    while i < N {
+        wide[i] = b[i] as u16;
+        i += 1;
+    }
+    wide
 }
 
 #[no_mangle]
