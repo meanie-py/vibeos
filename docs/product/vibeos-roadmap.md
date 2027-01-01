@@ -3148,7 +3148,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 - **A datagram in several buffers uses only the first (OPEN, 2027-01-01, owner: none, from reading).** `WSASendTo` and
   `WSARecvFrom` take a list of buffers; afd's datagram paths (write.rs, read.rs) look at the first. **Next:** copy
   through all of them, as the stream paths do. **Done when:** a payload sends and receives with three buffers, as on
-  Windows 11.
+  Windows 11. Without any buffer, `WSARecvFrom` gives
+  error 10022 here and the datagram stays; Windows 11 gives 10040 and drops it.
+- **A bind that fails halfway keeps its address open (OPEN, 2027-01-01, owner: none, from reading).** In afd's
+  `AfdBindSocket`, the socket stays unbound when `ObOpenObjectByPointer` fails after `WarmSocketForBind`, but its address
+  file stays open, and the next bind overwrites it. **Next:** close the address file there, also when `WarmSocketForBind`
+  itself fails after opening it. **Done when:** a bind after such a failure works and leaves no handle behind.
+- **closesocket on a non-blocking socket that lingers counts its users wrong (OPEN, 2027-01-01, owner: none, from
+  reading).** `WSPCloseSocket` takes one off `RefCount` before it waits for unsent data, and returns `WSAEWOULDBLOCK` without
+  putting it back, so the next closesocket skips the clean-up. **Done when:** a payload closes such a socket twice, as on
+  Windows 11, and gets its handles and memory back.
 - **netstack: requests should fail alone when nonpaged pool runs out (OPEN, 2026-12-28, owner rpi-bringup).**
   **Next:** each request reserves its memory first and answers with an error if that fails. **Done when:** a payload
   shows that, and that the network works again afterwards.
