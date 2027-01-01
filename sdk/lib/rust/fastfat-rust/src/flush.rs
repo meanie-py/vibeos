@@ -530,6 +530,7 @@ pub unsafe extern "system" fn FatFlushDirectory(
 
                             if (**p_dirent).FileSize != CorrectedFileSize {
                                 (**p_dirent).FileSize = CorrectedFileSize;
+                                (*Fcb).EntrySize = CorrectedFileSize;
                                 // The C doesn't mark the page, so the size could stay in memory.
                                 // Not reversible: that would hold the Bcb over the flush below.
                                 FatSetDirtyBcb(IrpContext, (*p_dirent_bcb).cast(), Vcb, 0);

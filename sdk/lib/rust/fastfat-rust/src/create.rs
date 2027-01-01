@@ -3806,6 +3806,7 @@ pub unsafe extern "system" fn FatSupersedeOrOverwriteFile(
         FatGetDirentFromFcbOrDcb(irp_context, fcb, (0u8) as _, &mut dirent, &mut dirent_bcb);
 
         (*dirent).FileSize = 0;
+        (*fcb).EntrySize = 0;
 
         let mut new_attrs: u8 = file_attributes as u8 | FILE_ATTRIBUTE_ARCHIVE as u8;
 
