@@ -64,6 +64,7 @@ pub mod ucrt_refset;
 pub mod unorm;
 mod unsafe_adoption;
 mod unsafe_boundaries;
+pub mod rust_syntax;
 pub mod unsafe_census;
 pub mod unsafe_lower;
 pub mod upstream;

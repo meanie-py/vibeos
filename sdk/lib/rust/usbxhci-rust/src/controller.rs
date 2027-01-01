@@ -14,9 +14,10 @@ use ntkrnl_sys::ke::{KeAcquireSpinLock, KeReleaseSpinLock};
 
 pub const PAGE: usize = 4096;
 
-/// Device slots we enable. Keyboards, mice and a hub or two need far fewer; the
-/// cap bounds the per-slot memory (two pages each) and the lookup tables.
-pub const MAX_SLOTS: usize = 16;
+/// Device slots we enable, one per device, hubs included; an unplugged device keeps its slot
+/// until its place or address is used again. The cap bounds the per-slot memory (two pages
+/// each, in one contiguous common buffer) and the lookup tables.
+pub const MAX_SLOTS: usize = 32;
 /// Scratchpad pages we can provide (HCSPARAMS2). QEMU asks for none; real
 /// controllers ask for a handful. More than this fails the start loudly.
 pub const MAX_SCRATCHPADS: usize = 32;
@@ -753,16 +754,23 @@ pub unsafe extern "system" fn XHCI_Get32BitFrameNumber(xhciExtension: PVOID) -> 
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_InterruptNextSOF(_xhciExtension: PVOID) {}
+pub unsafe extern "system" fn XHCI_InterruptNextSOF(xhciExtension: PVOID) {
+    // xHCI has no interrupt at the start of a frame. usbport's soft interrupt comes a tick later,
+    // and usbport asks again if the frame has not changed by then (as usbehci does it).
+    let p = &*core::ptr::addr_of!(crate::RegPacket);
+    if let Some(f) = p.UsbPortInvalidateController {
+        f(xhciExtension, USBPORT_INVALIDATE_CONTROLLER_SOFT_INTERRUPT);
+    }
+}
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_FlushInterrupts(_xhciExtension: PVOID) {}
+pub extern "system" fn XHCI_FlushInterrupts(_xhciExtension: PVOID) {}
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_TakePortControl(_xhciExtension: PVOID) {}
+pub extern "system" fn XHCI_TakePortControl(_xhciExtension: PVOID) {}
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_StartSendOnePacket(
+pub extern "system" fn XHCI_StartSendOnePacket(
     _xhciExtension: PVOID,
     _PacketParameters: PVOID,
     _Data: PVOID,
@@ -776,7 +784,7 @@ pub unsafe extern "system" fn XHCI_StartSendOnePacket(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_EndSendOnePacket(
+pub extern "system" fn XHCI_EndSendOnePacket(
     _xhciExtension: PVOID,
     _PacketParameters: PVOID,
     _Data: PVOID,
@@ -790,7 +798,7 @@ pub unsafe extern "system" fn XHCI_EndSendOnePacket(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn XHCI_PassThru(
+pub extern "system" fn XHCI_PassThru(
     _xhciExtension: PVOID,
     _PassThruParameters: PVOID,
     _ParameterLength: ULONG,

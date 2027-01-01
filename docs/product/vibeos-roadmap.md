@@ -1129,13 +1129,8 @@ A row goes once its fix has landed. **Plan:** this section.
 | **SD card:** a passing error on the bus counts as a bad block and is not tried again | a write is lost that a second try would have saved | rpi-bringup |
 | **NVMe, virtio disk:** every error counts as a bad block and is not tried again | as above | CRT, branch nvme-errors |
 | **virtio disk on PCI:** a flush reports success after the driver has given up on the disk | a database believes that its data is safe | CRT, branch nvme-errors |
-| **USB stick:** the count of bytes the stick did not take is ignored, in the C too | a write cut short counts as whole. Some sticks report it wrongly, so for now it is only to be logged | smp-bringup |
 | **CD writer:** 4 s for a cache flush instead of 40 s, or 260 s | burning ends with an error | CRT, branch cdrom-shims |
 | **VERIFY** answers "good" without reading: NVMe, virtio and SD card | a surface check never finds a bad block | CRT (scsidisk), rpi-bringup (sdhc has its own copy), if small |
-| **usbxhci:** resetting a pipe that has not halted leaves the controller's packet counter as it was | one error on a stick costs a second timeout; other drivers can lose a packet | smp-bringup |
-| **usbxhci:** `InterruptNextSOF` is empty, so a change of a pipe's state waits for usbport's 500 ms timer | a new device is slow to start, a cancelled read hangs on | smp-bringup |
-| **usbxhci:** a device in a 10 Gbit/s port is taken for a full-speed one | it probably doesn't appear | smp-bringup |
-| **usbxhci:** at most 16 devices per controller, hubs included | the 17th doesn't work | smp-bringup |
 | **Ping:** the TTL is ignored and routers' error replies are dropped (netstack) | `tracert` shows one hop, `ping` never says "unreachable" | rpi-bringup |
 | **Network counters** are always 0, the speed always 100 Mbit/s (netstack) | 0 bytes in the connection's status window and in `netstat -e` | rpi-bringup |
 | **ARP table** is always empty, and adding an entry reports success (netstack) | `arp -a` lists nothing, `arp -s` has no effect | rpi-bringup |
@@ -1151,6 +1146,28 @@ A row goes once its fix has landed. **Plan:** this section.
 | **classpnp, cdrom:** the wrong list of errors that a user can fix; stack flags and registry names in cdrom | "insert a disc" messages; the safe-removal choice is gone after a restart | CRT, branches userinduced-errors and cdrom-shims |
 | **Page faults:** a check that turns a locking mistake in the kernel into a clear error is missing | only when the kernel already has a bug | research, check first |
 
+**USB, owner smp-bringup:**
+
+- **A USB transfer has no time limit.** The C never had one either: `USBPORT_TimeoutAllEndpoints` is UNIMPLEMENTED, `Transfer->Time`
+  is computed and never read, and usbstor's timer is commented out. A device that stops answering keeps its reader waiting for ever. Read, not
+  tested. The memory of a transfer may only be released once the controller has let go of it (stop the endpoint, then
+  complete), and a late completion must not finish a request twice. Medium. **Next:** choose the limit once usbstorm's freeze fix
+  is in. **Done when:** a read from a test device that stops answering fails within its limit, and the stick works again
+  after the reset.
+- **After a reset of its port, a device's data pipes stay on its old slot** (usbxhci). `USBPORT_RestoreDevice` moves them to the
+  new address and calls ReopenEndpoint, which changes the slot of nothing but the default pipe. Read, not tested; usbstor's own reset
+  is not a port reset, so sticks don't come this way today. Small, goes with the time limit. **Done when:** a stick is read
+  again after a port reset.
+- **The packet count of a reset pipe is not proven on hardware.** usbxhci now takes the way the specification gives, and a host
+  test checks the order of the commands, but QEMU does not check the count. **Done when:** on a machine with xHCI a stick's
+  transfer is made to fail, and the request succeeds after one timeout, not two.
+- **A running USB controller can't be disabled** (usbport). It refuses when Windows asks whether it may go (`IRP_MN_QUERY_REMOVE_DEVICE`),
+  because nothing shuts it down yet: `USBPORT_StopDevice` does nothing, as in the C, and `IRP_MN_REMOVE_DEVICE` deletes the object at
+  once. Before it may agree, in this order: take no more requests and end the open ones, stop the controller, disconnect the
+  interrupt, cancel the three timers, wait for the DPCs, end the worker thread, then delete. usbehci's `StopController` is
+  empty and has to be written. Medium. **Done when:** in QEMU a controller of each kind is disabled and enabled again
+  while a stick behind it is being read, twenty times, and the stick works afterwards.
+
 **Without an owner:**
 
 - **NVMe gets no shutdown notice.** The driver never sets the controller's shutdown bits. The last flush has gone out by then,
@@ -1159,6 +1176,9 @@ A row goes once its fix has landed. **Plan:** this section.
 - **An NVMe controller that won't stop leaves its requests open for ever.** Their threads hang, also at shutdown. Giving the
   memory back would be worse, since the drive may still write to it. A way out is to reset the PCI function first and complete the requests
   then. Medium. **Done when:** a test with a controller that ignores the stop ends with errors, not hangs.
+- **A USB stick's count of bytes it did not take is only logged** (usbstor, once per device). The write still succeeds, since some
+  sticks report the count wrongly. Small. **Done when:** real sticks have shown whether it can be trusted, and it is acted on or
+  the reason why not stands in the code.
 - **usbxhci sees only the first group of USB 2 ports and the first of USB 3 ports.** A controller may list more, for example
   5 and 10 Gbit/s ports apart; the other ports are dead. None of our machines is known to have one. Small to medium: a table of
   ports instead of a first port and a count. **Done when:** the start line in the log lists every group.
@@ -1187,7 +1207,8 @@ A row goes once its fix has landed. **Plan:** this section.
 - **`DnsQuery` finds only IPv4 addresses, and there is no reverse lookup.** Asking for MX, TXT, SRV, PTR or NS records gives "out of
   memory", and names that begin with `_`, as every SRV name does, are refused. `gethostbyaddr` and `getnameinfo` can't turn an address
   into a name. The old C could do no more. AAAA has its own entry. Medium: dns-wire reads only A and CNAME records so far.
-  The hosts file belongs to it: it is read only when the DNS Client service starts, and only the first name on a line counts.
+  The hosts file belongs to it: it is read only when the DNS Client service starts, and only the first name on a line counts. A PTR
+  query for an address in it does work.
   **Done when:** `DnsQuery` answers for each of these types as Windows 11 does, and `getnameinfo` finds a name.
 - **What Wi-Fi and NDIS 6 can't do yet.** NDIS 6 is new code without a C original. Each point can be done by itself:
   - Wi-Fi reads one network from `\SystemRoot\bin\wifi.txt`. There is no window to choose a network and nothing behind the WLAN service.
@@ -1390,6 +1411,13 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   symlink, a file symlink, and a link that points nowhere; marker files in the linked folder must
   survive. The `delprofile` modrun suite has the two junction cases ready.
   **Owner:** whoever lands that file system. **Plan:** this entry.
+- [ ] **Recycle Bin: what is left** *(filed 2026-12-31)*. Nothing is lost any more on a full disk,
+  with a file in use or with four programs at once (`modrun/suites/binloss.yaml`). Left: a file over
+  4 GB has never been tried, because the guest's FAT disk can't hold one; the record isn't flushed
+  before the file moves, so a power cut can leave a file in the bin that its list doesn't show; and
+  `parse_wildcard_files` (`shlfileop.rs`) takes an error from `FindNextFileW` for the end of the
+  folder. Windows' own bin isn't measured: the test's drive letter there has none.
+  **Owner:** lint-rs. **Plan:** this entry.
 - [ ] **Functions with no C to compare messages against** *(counted 2026-12-23)*: the lost-message
   scan finds no matching C function for 61,104 Rust functions, so it says nothing about them. Many
   need none (new Rust code, generated code, C++ methods under another name); how many do is unknown.
@@ -1400,7 +1428,9 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   `[SourceDisksNames.arm64]`, no `[Computer.NTarm64]` and no arm64 kernel/HAL file list (x86 and
   amd64 have all three; text setup is expected to stop there, not yet tried), and install-smoke
   needs a two-disk virtio/NVMe layout; ~~arm64 AP-local vtimer arming (the M5c
-  tail)~~ (done 2026-07-14, `503ba99aa99`); `KiSwapProcess` does a full-TLB flush (ASIDs would localize it). None is a bug.
+  tail)~~ (done 2026-07-14, `503ba99aa99`); `KiSwapProcess` flushes
+  the whole TLB on all CPUs (`tlbi vmalle1is`), as there are no ASIDs: 22 to 31 µs each time, but only 6 to 8 µs of the 1,220 µs that writing a page to a
+  USB disk takes (QEMU, 2 CPUs, busy host, 2026-12-30), so it matters for loads with many processes. None is a bug.
   **Owner:** smp-bringup. **Plan:** this entry. **Next:** the txtsetup.sif sections, then
   install-smoke's arm64 disk layout.
   **Done when:** install-smoke runs on arm64 and the flush is per address space.
@@ -1974,22 +2004,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** conformance. **Next:** change the branch to that rule and land it, after four clean boots at 1 GB with
     two processors. **Done when** it is on master
     and a full apitest sweep with the WoW64 stage there has no `[POOL] no room` line.
-- **Four ntdll tests end in a Rust panic of our own ntdll (OPEN, 2026-12-31).** A bad argument ends the
-  program with 0xE0525354, where Windows raises an exception the caller can catch, or carries on.
-  Same four in 20261231-140456-qH53MK and 20261231-143501-5YrXt5 (amd64):
-  - `RtlBitmapApi`: bitmap/src/ops.rs:205, index 1 of a buffer of length 1. First, since Windows is
-    clean there (246 checks).
-  - `RtlMultipleAllocateHeap`: rtl-heap/src/heap.rs:2226, the entry before a pointer that is no
-    block's address. Windows' own process ends there too, with 0xC0000374.
-  - `RtlInitializeContext` (clean on Windows, 166 checks) and `RtlMemoryStream`: `write_bytes` to a
-    null or misaligned pointer.
-  - **Owner:** none. **Next:** RtlBitmapApi, then RtlInitializeContext. **Done when** no apitest row has exit=-531475628.
-- **Thirteen apitests are clean on Windows 11 and not here (OPEN, traced 2026-12-31).** Until the
+- **ntdll RtlInitializeContext passes 73 of 166 checks; Windows 11 passes all (OPEN, 2026-12-31).** It ran to its end for
+  the first time in 20261231-192105-QSC3CO, once a caller's bad pointer faulted in the caller instead of ending
+  the program. The rest
+  is what upstream's 652403caf28 corrects: which registers the function sets, and that it leaves the stack pointer alone.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** take 652403caf28. **Done when** the row equals Windows 11's.
+- **Eight apitests are clean on Windows 11 and not here (OPEN, traced 2026-12-31).** Until the
   apitests had working exception handlers they died at their first deliberate fault, so nobody saw
   these. Passed and failed checks here, amd64:
-  - kernel32 SystemFirmware 269/18, ntdll RtlDetermineDosPathNameType 168/14: owner lint-rs.
-  - ntdll sprintf 76/3, `_vsnprintf` 10/2, `_vsnwprintf` 9/2: a NULL format, or a NULL buffer with a
-    size, must return -1. Owner lint-rs.
   - user32 CharFuncs 232/27: CharNextW and CharPrevW stop between a letter and its combining marks.
   - shlwapi IsQSForward 4720/47: the error code of Windows 2003 (OLECMDERR_E_NOTSUPPORTED instead of
     OLECMDERR_E_UNKNOWNGROUP).
@@ -1998,8 +2020,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - No fix planned: spoolss ReallocSplStr 5/1, user32 wsprintfApi 73/5, ntdll
     RtlGetFullPathName_UstrEx 366/3 and UserModeException 360/5. The reasons stand in the head of
     `tools/conformance-baseline/amd64/apitest.txt`.
-  - **Owner:** lint-rs for the first two lines, upstream-sync for CharFuncs, IsQSForward and
-    AddCommas. **Next:** the ntdll and kernel32 rows.
+  - **Owner:** upstream-sync for CharFuncs, IsQSForward and AddCommas. **Next:** those three.
     **Done when** each row equals `tools/conformance-baseline/win11-amd64/apitest.txt` or has its
     reason there.
 - **shell32 ExtractIconEx and SHParseDisplayName pass one check fewer than on 2026-12-26 (OPEN,
@@ -2691,6 +2712,38 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
   **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
   thread flushes the file under PagingIoResource finishes, and the page is on the disk.
+- **A purge can miss pages, only in files over 1 MB changed through a mapping from back to front (OPEN, fix on
+  branch `last-page-alone`, 2026-12-31).** `MmPurgeSegment` (`mm/section.rs`) takes the last page table that was added for
+  the end of the file's pages, not the one with the highest offset. A table covers 1 MB, so a larger file whose pages
+  did not come in order keeps old ones when it is cut or overwritten, and shows its own earlier contents when it
+  grows again: 1,280 pages of a 6 MB file (20261231-210959-CUvo1n, payload `flushgrow`; Windows 11: 0). Files written
+  with WriteFile are not affected (payload `overwrite`): FAT zeroes the part in front of such a write first.
+  **Owner:** conformance. **Plan:** this entry. **Next:** land `last-page-alone` after `overwrite-refused`.
+  **Done when:** payload `overwrite` has the case through a mapping and passes, and `flushgrow` shows 0 pages.
+- **A file shortened to the middle of a page can keep that page's old bytes (OPEN, from reading, 2026-12-31; not
+  seen in a run).** `CcSetFileSizes` clears them through the cache map. FAT sets one up first when the file has none
+  (`FatSetEndOfFileInfo`, `FatSetAllocationInfo`), but if it finds one that is being given up by another handle's
+  close, that one can be gone before the new size is set. The bytes past the end then stay in memory, and a file that
+  grows again while the page is there shows its own earlier contents.
+  **Owner:** conformance. **Plan:** this entry. **Next:** let both functions set up a map whenever this file object
+  has none of its own (`PrivateCacheMap`), which keeps the map until the size is set. **Done when:** payload
+  `overwrite` has a case that writes, closes, shortens to 1,000 bytes and lengthens again through a new handle, at
+  different moments after the close, and a run with a pause at that place is red without the change and green with it.
+- **A file with an open view can be replaced or shortened once its section handle is closed (OPEN, seen
+  2026-12-28; arm64, FAT, 3 of 3 boots, batch 544 included).** Windows 11 answers CREATE_ALWAYS and a
+  shorter end with error 1224 as long as a section or a view of the file exists, on NTFS and on FAT32.
+  Here both work when only the view is left. By reading: `MmCanFileBeTruncated` (`mm/section.rs`) looks at
+  `SectionCount`, which falls with the section object, and a view holds only the segment.
+  FAT also deletes a file that a program has mapped, by a section or a view; Windows' FAT32 answers
+  error 5 (NTFS deletes it).
+  **Owner:** conformance. **Plan:** this entry. **Next:** count a program's views of a data segment, not the
+  cache's own, and refuse while there is one. **Done when:** payload `overwrite` has no
+  "(known)" rows left on FAT, and its list of them is gone.
+- [ ] **`MmCreateDataFileSection` never sets the section's `Reserve` flag**, not even for SEC_RESERVE, nor
+  does the C. `MmExtendSection` skips sections that have it, so the cache's own section gets a length once
+  the file grows. Found by fex, 2026-12-31. **Owner:** none. **Plan:** this entry. **Next:** read who else
+  looks at the flag and what `NtQuerySection` would report. **Done when:** the flag is set, or a comment
+  says why not.
 - **No thread gets a default input context, so input methods can't work (OPEN, 2026-12-31, read in the code).** `ImmGetContext`
   gives null. `IS_IMM_MODE` in win32k's `main.rs` always says no; the C, and our other files, look at `SRVINFO_IMM32`.
   `win32u_apitest` `NtUserGetThreadState` (:87 :212), `comctl32_apitest` `buttonv6` (:796), and probably the `imm32_apitest` rows.
@@ -3469,20 +3522,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owed:** an arm64 `setjmp_helper.s` so the register-image test runs, and FPCR rows for
     `fpcontrol`. ucrtbase `ceil` keeps sNaN unquieted on BOTH arches (4 each).
   **Owner:** CRT. **Plan:** this entry. **Next:** add an arm64 `setjmp_helper.s` so the register-image test runs. **Done when:** each item above passes, or is recorded as a difference with a Windows arm64 reference.
-- **ntdll's printf family differs from Windows 11 in two ways (OPEN, filed 2026-12-23 by the CRT
-  lane, which takes it next).** (1) A NULL format, or a NULL buffer with a count, faults (`sprintf`
-  in `ntdll_apitest`, at ntdll.dll+0x79c00 reading address 0, which ends the suite before its
-  other checks); Windows returns -1 and leaves errno alone. (2) `%n` stores a count; Windows prints
-  the letter n and stores nothing. The formatter is `cnt-rust`'s `streamout`, which the kernel, HAL,
-  boot loader and many drivers also link, so check their use first. **Done when:** `ntdll_apitest
-  sprintf` finishes and `crtvalue` grades ntdll's `%n`.
-- **Five apitests end early here and finish on Windows 11 (OPEN, filed 2026-12-25 by rpi-bringup).**
-  `kernel32_apitest SystemFirmware`, `ntdll_apitest NtQueryVolumeInformationFile` and `user32_apitest
-  LoadImageGCC` end with 0xC0000005; `setupapi_apitest SetupDiInstallClassExA` and
-  `SetupInstallServicesFromInfSectionEx` end with exit code 3. The same with and without a logon (amd64
-  `20261225-112220-KosOFv`, `20261225-112220-W8GhPU`; Windows 11 `20261225-112223-3fgNOb`). No cause has been
-  looked for. `_vsnprintf`, `_vsnwprintf` and `sprintf` end early too; the entry above covers them.
-  **Owner:** none. **Plan:** this entry. **Done when:** all five run to their end.
+- **ntdll's printf family stores a count for `%n` (OPEN, filed 2026-12-23 by the CRT lane, which takes it next).**
+  Windows 11 prints the letter n and stores nothing. The formatter is `cnt-rust`'s `streamout`, which the
+  kernel, HAL, boot loader and many drivers also link, so check their use first. (A NULL format, or a NULL
+  buffer with a count, returns -1 since 2026-12-31.) **Done when:** `crtvalue` grades ntdll's `%n`.
+- **`ntdll_apitest NtQueryVolumeInformationFile` ends early here and finishes on Windows 11 (OPEN, filed 2026-12-25 by
+  rpi-bringup).** It ends with 0xC0000005, with and without a logon (amd64 `20261225-112220-KosOFv`,
+  `20261225-112220-W8GhPU`, `20261231-192105-QSC3CO`; Windows 11 `20261225-112223-3fgNOb`). No cause has been
+  looked for. Of the others in this entry, SystemFirmware and the two setupapi tests run to their end now, and
+  `user32_apitest LoadImageGCC` ends early because it writes to the read-only live CD.
+  **Owner:** none. **Plan:** this entry. **Done when:** it runs to its end.
 - **ntdll exports that programs import and we lack (OPEN, filed 2026-12-22 by the CRT lane).** The
   import tables of about 37,000 installed Windows program files and 9,500 of Windows 11's own were
   compared with our export lists. 641 missing names, besides the C runtime's, have an importer;
