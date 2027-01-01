@@ -1187,6 +1187,29 @@ A row goes once its fix has landed. **Plan:** this section.
   empty and has to be written. Medium. **Done when:** in QEMU a controller of each kind is disabled and enabled again
   while a stick behind it is being read, twenty times, and the stick works afterwards.
 
+**Changed USB sticks and memory cards, owner CRT.** A verify tells another medium by its label, serial number and the FAT sectors
+that are in memory (fastfat `fat_compare.rs`). Payloads stickmix and stickcalm test it. What is left:
+
+- **Unwritten FAT sectors and folder pages go over another computer's changes.** A stick is taken out with changes still in
+  memory, another computer writes to it, and it comes back. Sectors that we have changed are left out of the comparison, and
+  ours are written. Seen in runs: clusters that stay marked as used. Concluded from the mechanism, no test shows it:
+  clusters that the other computer took could be marked as free, and a later file would get them. Medium: keep a checksum per sector of what was
+  last read or written, and compare that. A false alarm loses good data, so it needs its own tests. **Done when:**
+  stickmix changes such a sector elsewhere, and the stick counts as another medium.
+- **An exact copy of a stick isn't told from the first,** nor is one that differs only in FAT sectors that aren't in memory, or that we have
+  changed. **Next:** measure what Windows 11 does. **Done when:** ours is at least as careful.
+- **A program isn't told when its data is lost that way.** Its next call fails, but data that was only in the cache goes with a line
+  in the log. Small. **Done when:** the desktop shows which file it was.
+- **A swap can go unnoticed when the stick gives no reason for an error** (usbstor `reason.rs`): if it fails to answer twice
+  within a minute, and is changed exactly at the second time. If the new one has another size, that may stay unknown after the first time
+  already. **Done when:** the drive is asked with TEST UNIT READY before the next command, or the reason why not is here.
+- **A piece of a large write may still be sent after a change** if it was checked before the count went up, and reaches
+  usbstor after that has emptied its queue. Microseconds; never seen. **Done when:** usbstor compares the count itself.
+- **A sense buffer that a port driver allocates is never freed.** `PORT_ALLOCATED_SENSE` is always 0 and
+  `FREE_PORT_ALLOCATED_SENSE_BUFFER` does nothing in classpnp and cdrom; the C reads SrbFlags. Small. **Done when:** both read the
+  flags, and a test port driver gets its buffer back.
+- **Only tested in QEMU.** Not tested: a real stick, one that loses its own cache in a reset, and a reset reported as such (29h).
+
 **Without an owner:**
 
 - **NVMe gets no shutdown notice.** The driver never sets the controller's shutdown bits. The last flush has gone out by then,
@@ -1356,6 +1379,18 @@ SHGetNewLinkInfo (9) fails only because the live CD can't be written to. Add the
   runs: `RtlpInitializeTimerThread` (`rtl-threadpool`, and the C before it) only returns
   STATUS_NOT_IMPLEMENTED. It needs a thread that never ends and takes the items as APCs. Done when modrun's
   procpool suite expects `persistent: queued=200 finished=1 ran=200`. Owner: upstream-sync.
+
+- **The built-in kernel debugger (`kdbg-rust`) is linked on amd64, but nothing starts it.** None of its commands has ever run
+  from the Rust. The structure sizes in `!pool`, `idt`, `gdt` and the expression registers were compared only with the C and with the
+  structures' definitions. Owner: lint-rs. To do, as a request of its own and only behind a boot option, off by default:
+  - Connect it: the fourth provider in `kd-rust` (`KdMax`, `InitRoutines`), and the calls in `kd64-rust`'s `kdapi.rs` that the C's
+    `ntoskrnl.h` sends to `KdbgSendPacket` and `KdbgReceivePacket`.
+  - Input: the `KdIoReadLine` part of the C's `KdReceivePacket`. Without it the prompt never gets a line.
+  - Output: in a trial boot, text printed through `KdbPuts` did not reach the serial log. The cause is not known.
+  - First: in that trial an exception during device enumeration opened the prompt, before `KDBinit` was read. Find its code and address,
+    which an ordinary boot can log without the debugger, and whether the C would have stopped there too.
+  - Done when a test stops, runs `!pool`, backtrace, registers, memory and processes, and continues; when the commands survive bad
+    addresses; and when a boot without the option behaves as before.
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. (`KiSaveProcessorControlState` and its Restore are written, tested in QEMU, and untested on a
@@ -3123,6 +3158,26 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   changes the same path: reads per second must be at least master's above. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
   logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s. (One `usbunplug` boot passing on arm64
   was part of this; three have.)
+
+- **With one processor, services may not be told when a USB disk comes or goes (found 2027-01-01, amd64-bios).** In
+  `usbunplug` the disk was back after 0.9 and 1.3 s without a read error, but 30 s later the payload's service had got no
+  `SERVICE_CONTROL_DEVICEEVENT` at all. Red on `5882110c413` (`20270101-150248-e4Vbse`) and on `7396ad1c6cb`
+  (`20270101-135246-MF6p3v`), one run each; with four processors `7396ad1c6cb` passes all eight cycles (`20270101-145933-iS0gTU`).
+  Cause not proven. Suspected: umpnpmgr's event thread sends `WM_DEVICECHANGE` to every window and waits for each
+  answer before it takes the next event (`event.rs`), so a busy window holds up all later ones.
+  **Owner:** CRT. **Plan:** this entry, branch `device-broadcast`. **Next:** run `usbunplug` with a window that answers no
+  messages, without and with the notice sent without waiting. **Done when:** that payload passes three times with one
+  processor, with the 30 s limit unchanged.
+
+- **With one processor, `sysfbprobe` may stop before its sleep request (found 2027-01-01, amd64-bios).** The payload's last
+  line is "root enabled"; it then draws on the screen and asks for sleep, and neither an answer nor an end comes within
+  its time. The rest of the system goes on. Red on `5882110c413` (`20270101-152448-w7H0E6`) and on `7396ad1c6cb`
+  (`20270101-141505-3wkQLW`), one run each, both with the 32-bit user32 tests on the medium (a tree with `build-i386-tests`).
+  Green without those tests on `5882110c413` (`20270101-145149-MvZZ6h`), and with them and four processors on
+  `7396ad1c6cb` (`20270101-144854-bA8f1F`). Cause not known.
+  **Owner:** CRT. **Plan:** this entry. **Next:** a run on a build that prints each step, in the payload and in
+  `NtSetSystemPowerState`. **Done when:** the call that stops is named and fixed, and the payload passes three times with one
+  processor and those tests, with its time limit unchanged.
 - **arm64: an unplugged USB disk is sometimes noticed only after more than a minute (OPEN, found 2026-12-26,
   smp-bringup).** 65 s and 81 s in `20261226-130258-9VTBb4` and `20261226-133447-O8haMF` (`usbunplug`, two CPUs); all
   eight rounds still passed. It may be the starvation in the usbstorm entry above. That is settled only when the
@@ -3984,11 +4039,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   as dirty and is checked once. The C is the same. **Owner:** none. **Plan:** this entry.
   **Next:** clear the mark in the copy that goes to the backup sector.
   **Done when:** `fsck.fat -n` reports no difference after an `amd64-bios` installation.
-- **`FlushFileBuffers` on a raw disk fails (OPEN, found 2026-12-24 with `idesum`).** On
-  `\\.\PhysicalDriveN` it returns ERROR_INVALID_FUNCTION: RawFs has no case for IRP_MJ_FLUSH_BUFFERS, so
-  the request never reaches the disk driver, which does handle it. The C is the same. **Owner:** none.
-  **Plan:** this entry. **Next:** check what Windows 11 answers, then pass the request to the device below.
-  **Done when:** `idesum` prints no `flush: error`.
 - **IDE disks stay in PIO on every untested chip (OPEN, 2026-12-24).** Only the PIIX3 and PIIX4 IDE
   controllers have run, so only they use DMA (`TESTED_IDE`, `uniata-rust` `dma_choice.rs`). The
   AMD/nVidia, VIA, HPT, Cyrix, CMD, ITE and SiI code has only been read (AMD and HPT timings compared

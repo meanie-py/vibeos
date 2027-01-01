@@ -210,7 +210,7 @@ Upstream merge-base: `539b424a612`. 678 files, 65488 changed lines.
 | `dll/win32/shell32/folders/CNetFolder.cpp` | `shell32-rust/src/folders/CNetFolder.rs` | 26b45cebea8 | 4 | rust |  |  |
 | `dll/win32/shell32/folders/CRegFolder.cpp` | `shell32-rust/src/folders/CRegFolder.rs` | cb3fc7e5326 a790beb22ba | 4 | rust |  |  |
 | `dll/win32/shell32/propsheet.cpp` | `shell32-rust/src/propsheet.rs` | 16bb138e325(cited) | 4 | rust |  |  |
-| `dll/win32/shell32/shellrecyclebin/recyclebin_generic.cpp` | `recyclebin-rust/src/shellrecyclebin/recyclebin_generic.rs` | 1cf31524d50 | 4 | map | cosmetic: C-only swprintf rename | upstream-sync |
+| `dll/win32/shell32/shellrecyclebin/recyclebin_generic.cpp` | `recyclebin-rust/src/shellrecyclebin/RecycleBinGeneric.rs` | 1cf31524d50 | 4 | map | cosmetic: C-only swprintf rename | upstream-sync |
 | `dll/win32/syssetup/proppage.c` | `syssetup-rust/src/syssetup/proppage.rs` | 0a2244b0b54(cited) | 4 | rust |  |  |
 | `win32ss/user/user32/controls/ghost.c` | `user32-rust/src/controls/ghost.rs` | a59131c637f | 4 | rust |  |  |
 | `win32ss/user/user32/controls/scrollbar.c` | `user32-rust/src/controls/scrollbar.rs` | a59131c637f | 4 | rust |  |  |
