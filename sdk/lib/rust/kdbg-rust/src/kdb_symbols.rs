@@ -57,7 +57,7 @@ extern "C" {
     fn InitializeObjectAttributes( p: *mut _OBJECT_ATTRIBUTES, n: PUNICODE_STRING, a: ULONG, r: HANDLE, s: PVOID, );
     static mut PsLoadedModuleSpinLock: KSPIN_LOCK;
     static mut PsLoadedModuleList: LIST_ENTRY;
-    static mut KeLoaderBlock: *mut core::ffi::c_void;
+    static mut KeLoaderBlock: ntkrnl_sys::ddk::PLOADER_PARAMETER_BLOCK;
     fn RosSymGetAddressInformation( info: PVOID, address: ULONG_PTR, line_number: *mut ULONG, file_name: PSTR, function_name: PSTR, ) -> BOOLEAN;
     fn RosSymCreateFromFile(file_handle: *mut HANDLE, info: *mut PVOID) -> BOOLEAN;
     fn RosSymDelete(info: PVOID);
@@ -449,7 +449,7 @@ pub unsafe extern "C" fn KdbSymInit(BootPhase: ULONG) -> BOOLEAN {
             LoadSymbols = 0u8;
         }
 
-        CommandLine = *(KeLoaderBlock as *mut PSTR).add(8 / core::mem::size_of::<PSTR>());
+        CommandLine = (*KeLoaderBlock).LoadOptions;
         while *CommandLine != 0 {
             while isspace(*CommandLine as i32) != 0 {
                 CommandLine = CommandLine.add(1);

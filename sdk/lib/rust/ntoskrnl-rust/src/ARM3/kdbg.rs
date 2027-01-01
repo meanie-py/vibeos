@@ -23,8 +23,6 @@ extern "C" {
     static PoolBigPageTable: PPOOL_TRACKER_BIG_PAGES;
 }
 
-const POOL_BLOCK_SIZE: usize = 8;
-
 fn POOL_ENTRY(x: PVOID) -> PPOOL_HEADER {
     ((x as ULONG_PTR) - core::mem::size_of::<POOL_HEADER>()) as PPOOL_HEADER
 }
@@ -249,14 +247,14 @@ extern "C" {
         if (*Entry).BlockSize() <= 0 {
             return 0u8;
         }
-        if ((*Entry).BlockSize() as usize * 8) + (Entry as ULONG_PTR) - (BaseVa as ULONG_PTR) > PAGE_SIZE {
+        if ((*Entry).BlockSize() as usize * POOL_BLOCK_SIZE) + (Entry as ULONG_PTR) - (BaseVa as ULONG_PTR) > PAGE_SIZE {
             return 0u8;
         }
 
         if (*Entry).PreviousSize() == 0 && BaseVa != Entry as PVOID {
             return 0u8;
         }
-        if ((*Entry).PreviousSize() as usize * 8) > (Entry as ULONG_PTR) - (BaseVa as ULONG_PTR) {
+        if ((*Entry).PreviousSize() as usize * POOL_BLOCK_SIZE) > (Entry as ULONG_PTR) - (BaseVa as ULONG_PTR) {
             return 0u8;
         }
 
@@ -308,7 +306,7 @@ extern "C" {
                 Entry = BaseVa as PPOOL_HEADER;
                 while (Entry as ULONG_PTR) + core::mem::size_of::<POOL_HEADER>() < ((BaseVa as ULONG_PTR) + PAGE_SIZE) {
                     if ExpKdbgExtValidatePoolHeader(BaseVa, Entry, PagedPool) == 0 {
-                        Entry = ((Entry as ULONG_PTR) + 8) as PPOOL_HEADER;
+                        Entry = ((Entry as ULONG_PTR) + POOL_BLOCK_SIZE) as PPOOL_HEADER;
                         continue;
                     }
 
@@ -330,7 +328,7 @@ extern "C" {
                         }
                     }
 
-                    Entry = ((Entry as ULONG_PTR) + 8) as PPOOL_HEADER;
+                    Entry = ((Entry as ULONG_PTR) + POOL_BLOCK_SIZE) as PPOOL_HEADER;
                 }
             }
 
@@ -367,7 +365,7 @@ extern "C" {
             Entry = BaseVa as PPOOL_HEADER;
             while (Entry as ULONG_PTR) + core::mem::size_of::<POOL_HEADER>() < ((BaseVa as ULONG_PTR) + PAGE_SIZE) {
                 if ExpKdbgExtValidatePoolHeader(BaseVa, Entry, NonPagedPool) == 0 {
-                    Entry = ((Entry as ULONG_PTR) + 8) as PPOOL_HEADER;
+                    Entry = ((Entry as ULONG_PTR) + POOL_BLOCK_SIZE) as PPOOL_HEADER;
                     continue;
                 }
 
@@ -389,7 +387,7 @@ extern "C" {
                     }
                 }
 
-                Entry = ((Entry as ULONG_PTR) + 8) as PPOOL_HEADER;
+                Entry = ((Entry as ULONG_PTR) + POOL_BLOCK_SIZE) as PPOOL_HEADER;
             }
 
             BaseVa = ((BaseVa as ULONG_PTR) + PAGE_SIZE) as PVOID;
