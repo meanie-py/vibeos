@@ -8,7 +8,7 @@ python3 check.py new IMAGE               whether the new files N00.BIN to N39.BI
 python3 check.py edit IMAGE              what another computer does: DIR/READ.TXT becomes longer,
                                          DIR/CUT.TXT shorter the next time
 python3 check.py edited IMAGE            whether both still are, and nothing was written over them
-python3 check.py compared LOG            whether the verifies of the busy round did compare the FAT
+python3 check.py compared LOG            whether the verifies under load did compare the FAT
 python3 check.py checked IMAGE           what fsck.fat says
 python3 check.py busy IMAGE              whether W0.BIN to W3.BIN and the file system are whole
 """
@@ -207,18 +207,24 @@ def busy(image):
 
 
 def compared(log):
-    """The busy round proves something only if the verifies did compare a part of the FAT."""
+    """These rounds prove something only if the verifies did compare sectors, under the load."""
     with open(log, errors="replace") as file:
         text = file.read()
-    begin = text.index("busy, the same medium: begins")
-    text = text[begin : text.index("as=busy", begin)]
-    found = re.findall(r"the same medium, (\d+) sectors of the FAT compared, (\d+) waiting", text)
-    some = [int(clean) for clean, _ in found if int(clean)]
-    waiting = [int(count) for _, count in found]
-    others = text.count("so this is another medium")
-    print(f"busy: {len(found)} verifies, {len(some)} of them compared sectors: {some}")
-    print(f"busy: sectors waiting to be written: {waiting}; taken for another medium: {others}")
-    return len(some) < 24 or others != 0
+    bad = False
+    for name, first, last, least in (
+        ("busy", "busy, the same medium: begins", "as=busy", 24),
+        ("another capacity", "cycle 213 grow", "another capacity: ", 1),
+    ):
+        begin = text.index(first)
+        part = text[begin : text.index(last, begin)]
+        found = re.findall(r"the same medium, (\d+) sectors of the FAT compared, (\d+) waiting", part)
+        some = [int(clean) for clean, _ in found if int(clean)]
+        waiting = [int(count) for _, count in found]
+        others = part.count("so this is another medium")
+        print(f"{name}: {len(found)} verifies, {len(some)} of them compared sectors: {some}")
+        print(f"{name}: sectors waiting to be written: {waiting}; taken for another: {others}")
+        bad |= len(some) < least or others != 0
+    return bad
 
 
 def edited(image):

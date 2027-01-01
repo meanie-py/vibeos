@@ -7,11 +7,12 @@
 //! What can't be told apart: a copy that is the same sector by sector, a change that is only in
 //! sectors waiting here to be written, and anything in a part of the FAT that isn't in memory.
 
-use crate::externs::{DbgPrint, FatBytesPerFat, FatReservedBytes, FatUnpinBcb};
+use crate::externs::{DbgPrint, FatBytesPerFat, FatReservedBytes};
 use crate::types::{
     IRP_CONTEXT, VCB, VCB_STATE_FLAG_BOOT_OR_PAGING_FILE, VCB_STATE_FLAG_REMOVABLE_MEDIA,
 };
-use ntkrnl_sys::ddk::{ExFreePool, MmIsDataSectionResident};
+use core::ffi::c_void;
+use ntkrnl_sys::ddk::{CcMapData, CcUnpinData, ExFreePool};
 
 extern "system" {
     /// Raises if there is none.
@@ -58,7 +59,7 @@ pub(crate) unsafe fn compare(
             *p_result = pieces(irp_context, vcb, quiet, (*p_buffer).cast(), p_bcb);
         },
         |_, _| {
-            FatUnpinBcb(irp_context, p_bcb);
+            unmap(p_bcb);
             if !(*p_buffer).is_null() {
                 ExFreePool(*p_buffer);
             }
@@ -67,12 +68,29 @@ pub(crate) unsafe fn compare(
     result
 }
 
+/// The cached bytes of the volume file, only if they are in memory: the cache doesn't wait for a read.
+unsafe fn map(vcb: *mut VCB, from: u32, length: u32, bcb: *mut *mut c_void) -> Option<*const u8> {
+    let mut offset = core::mem::zeroed::<ntkrnl_sys::ddk::LARGE_INTEGER>();
+    offset.QuadPart = from.into();
+    let mut cached = core::ptr::null_mut();
+    let file = (*vcb).VirtualVolumeFile;
+    (CcMapData(file, &raw mut offset, length, 0, bcb, &raw mut cached) != 0)
+        .then_some(cached.cast_const().cast())
+}
+
+unsafe fn unmap(bcb: *mut *mut c_void) {
+    if !(*bcb).is_null() {
+        CcUnpinData(*bcb);
+        *bcb = core::ptr::null_mut();
+    }
+}
+
 unsafe fn pieces(
     irp_context: *mut IRP_CONTEXT,
     vcb: *mut VCB,
     quiet: bool,
     buffer: *mut u8,
-    bcb: *mut *mut core::ffi::c_void,
+    bcb: *mut *mut c_void,
 ) -> Medium {
     let bpb = (&raw const (*vcb).Bpb).cast();
     let fat = FatReservedBytes(bpb);
@@ -87,12 +105,15 @@ unsafe fn pieces(
     while piece < fat_end {
         let (start, end) = (piece.max(fat), (piece + PIECE).min(fat_end));
         // Any other page would be read from this medium now, and compared with itself.
-        let resident = |page: u32| {
-            MmIsDataSectionResident(&raw mut (*vcb).SectionObjectPointers, page.into(), PAGE) != 0
-        };
-        let pages = (0..PIECE / PAGE).filter(|i| {
+        let part = |i: u32| {
             let page = piece + i * PAGE;
-            page < end && page + PAGE > start && resident(page)
+            let (from, to) = (page.max(start), (page + PAGE).min(end));
+            (from < to).then_some((from, to))
+        };
+        let pages = (0..PIECE / PAGE).filter(|&i| {
+            let found = part(i).is_some_and(|(from, to)| map(vcb, from, to - from, bcb).is_some());
+            unmap(bcb);
+            found
         });
         let pages = pages.fold(0u32, |bits, i| bits | 1 << i);
         if pages != 0 {
@@ -110,24 +131,17 @@ unsafe fn pieces(
             {
                 return Medium::Unreadable;
             }
-            for page in (0..PIECE / PAGE)
+            for (from, to) in (0..PIECE / PAGE)
                 .filter(|i| pages & 1 << i != 0)
-                .map(|i| piece + i * PAGE)
+                .filter_map(part)
             {
-                let (from, to) = (page.max(start), (page + PAGE).min(end));
-                let mut cached = core::ptr::null_mut();
-                crate::cachesup::FatReadVolumeFile(
-                    irp_context,
-                    vcb,
-                    from,
-                    to - from,
-                    bcb.cast(),
-                    &raw mut cached,
-                );
+                let Some(cached) = map(vcb, from, to - from, bcb) else {
+                    continue; // It has left memory since.
+                };
                 for at in (from..to).step_by(sector as usize) {
                     let skip = if at == fat { marks } else { 0 };
                     let length = (sector - skip) as usize;
-                    let ours = cached.cast::<u8>().add((at - from + skip) as usize);
+                    let ours = cached.add((at - from + skip) as usize);
                     let theirs = buffer.add((at - start + skip) as usize);
                     if dirty & 1 << ((at - piece) / sector) != 0 {
                         waiting += 1;
@@ -145,7 +159,7 @@ unsafe fn pieces(
                         return Medium::Other;
                     }
                 }
-                FatUnpinBcb(irp_context, bcb);
+                unmap(bcb);
             }
         }
         piece += PIECE;
