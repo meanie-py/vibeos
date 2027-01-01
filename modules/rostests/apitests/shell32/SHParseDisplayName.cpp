@@ -62,23 +62,16 @@ struct test_data Tests[] =
     {__LINE__, L"shell:::{", NULL, 0, HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND), 0},
     {__LINE__, L"shell:fail", NULL, 0, HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND), 0},
     {__LINE__, L"shell:::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", L"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", 0, S_OK, 0},
-    {__LINE__, L"shell:desktop", NULL, CSIDL_DESKTOPDIRECTORY, S_OK, T_PRE_VISTA},
-    {__LINE__, L"shell:windows", NULL, CSIDL_WINDOWS, S_OK, T_PRE_VISTA},
-    {__LINE__, L"shell:system", NULL, CSIDL_SYSTEM, S_OK, T_PRE_VISTA},
-    {__LINE__, L"shell:personal", NULL, CSIDL_MYDOCUMENTS, S_OK, T_PRE_VISTA},
-    {__LINE__, L"shell:programs", NULL, CSIDL_PROGRAMS, S_OK, T_PRE_VISTA},
-    {__LINE__, L"shell:programfiles", NULL, CSIDL_PROGRAM_FILES, S_OK, T_PRE_VISTA},
-    {__LINE__, L"shell:windows\\system32", NULL, CSIDL_SYSTEM, S_OK, T_PRE_VISTA},
-    {__LINE__, L"shell:windows\\fonts", NULL, CSIDL_FONTS, S_OK, T_PRE_VISTA},
-    /* The following tests are confusing. They don't work for SHParseDisplayName but work on psfDesktop->ParseDisplayName */
-    {__LINE__, L"shell:desktop", NULL, 0, HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND), T_VISTA_PLUS},
-    {__LINE__, L"shell:windows",  NULL, 0, HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND), T_VISTA_PLUS},
-    {__LINE__, L"shell:system",  NULL, 0, HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND), T_VISTA_PLUS},
-    {__LINE__, L"shell:personal",  NULL, 0, HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND), T_VISTA_PLUS},
-    {__LINE__, L"shell:programs",  NULL, 0, HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND), T_VISTA_PLUS},
-    {__LINE__, L"shell:programfiles",  NULL, 0, HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND), T_VISTA_PLUS},
-    {__LINE__, L"shell:windows\\system32", NULL, 0, HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND), T_VISTA_PLUS},
-    {__LINE__, L"shell:windows\\fonts", NULL, 0, HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND), T_VISTA_PLUS},
+    /* These names need COM: since Vista they give ERROR_PATH_NOT_FOUND on a thread without it */
+    {__LINE__, L"shell:desktop", NULL, CSIDL_DESKTOPDIRECTORY, S_OK, 0},
+    {__LINE__, L"shell:windows", NULL, CSIDL_WINDOWS, S_OK, 0},
+    {__LINE__, L"shell:system", NULL, CSIDL_SYSTEM, S_OK, 0},
+    {__LINE__, L"shell:personal", NULL, CSIDL_MYDOCUMENTS, S_OK, 0},
+    {__LINE__, L"shell:programs", NULL, CSIDL_PROGRAMS, S_OK, 0},
+    {__LINE__, L"shell:programfiles", NULL, CSIDL_PROGRAM_FILES, S_OK, 0},
+    {__LINE__, L"shell:windows\\system32", NULL, CSIDL_SYSTEM, S_OK, 0},
+    {__LINE__, L"shell:windows\\fonts", NULL, CSIDL_FONTS, S_OK, 0},
+    {__LINE__, L"shell:fonts", NULL, CSIDL_FONTS, S_OK, 0},
     /* Tests for CInternet */
     {__LINE__, L"aa:", NULL, 0, E_INVALIDARG, T_PRE_VISTA},
     {__LINE__, L"garbage:", NULL, 0, E_INVALIDARG, T_PRE_VISTA},
@@ -155,6 +148,9 @@ START_TEST(SHParseDisplayName)
     ok (os_flag != 0, "Incompatible os version %d!", os_flag);
     if (os_flag == 0)
         return;
+
+    hr = CoInitialize(NULL);
+    ok(hr == S_OK, "hr = %lx\n", hr);
 
     IShellFolder *psfDesktop;
     hr = SHGetDesktopFolder(&psfDesktop);
