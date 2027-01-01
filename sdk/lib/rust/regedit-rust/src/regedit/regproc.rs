@@ -899,6 +899,7 @@ unsafe extern "C" fn data_start_state(mut parser: *mut parser, mut pos: *mut WCH
         }
         return p;
     }
+    (*parser).cut = true;
     set_state(parser, (LINE_START) as parser_state);
     p
 }
@@ -925,6 +926,7 @@ unsafe extern "C" fn data_type_state(parser: *mut parser, pos: *mut WCHAR) -> *m
     let mut line: *mut WCHAR = pos;
 
     if parse_data_type(parser, core::ptr::addr_of_mut!(line)) == 0 {
+        (*parser).cut = true;
         set_state(parser, (LINE_START) as parser_state);
         return line;
     }
@@ -988,6 +990,7 @@ unsafe extern "C" fn dword_data_state(parser: *mut parser, pos: *mut WCHAR) -> *
 
     if convert_hex_to_dword(line, (*parser).data as *mut DWORD) == 0 {
         // goto invalid
+        (*parser).cut = true;
         free_parser_data(parser);
         set_state(parser, (LINE_START) as parser_state);
         return line;

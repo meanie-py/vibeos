@@ -192,7 +192,23 @@ unsafe extern "C" fn PerformRegAction(action: REGEDIT_ACTION, argv: *mut *mut WC
                     return;
                 }
             }
-            import_registry_file(reg_file);
+            // The C says nothing.
+            if import_registry_file(reg_file) == 0 && silent == 0 {
+                let mut szText: [WCHAR; 512] = [0; 512];
+                LoadStringW(
+                    hInst,
+                    IDS_IMPORT_ERROR as UINT,
+                    szText.as_mut_ptr(),
+                    ARRAY_SIZE!(szText) as c_int,
+                );
+                InfoMessageBox(
+                    core::ptr::null_mut(),
+                    MB_OK | MB_ICONERROR,
+                    core::ptr::addr_of!(szTitle) as LPCWSTR,
+                    szText.as_ptr(),
+                    filename,
+                );
+            }
             if !realname.is_null() {
                 free(realname as *mut core::ffi::c_void);
                 fclose(reg_file);
