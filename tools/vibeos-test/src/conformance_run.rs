@@ -218,6 +218,9 @@ pub fn probe_verdicts(build: &Path, serial: &str) -> Vec<(String, String)> {
         .iter()
         .filter_map(|v| v.as_str().map(str::to_owned))
         .collect();
+    // `build` is <tree>/build-<arch>: the symbols are this tree's own.
+    let repo = build.parent().unwrap_or(build);
+    let arch = build.file_name().and_then(|n| n.to_str()?.strip_prefix("build-")).unwrap_or("");
     let mut out = Vec::new();
     for name in media {
         let tag = match name.as_str() {
@@ -236,7 +239,7 @@ pub fn probe_verdicts(build: &Path, serial: &str) -> Vec<(String, String)> {
             format!("PROBE_FAIL ({l})")
         } else if line("start").is_some() {
             "PROBE_HUNG: started, never printed its done line".to_owned()
-        } else if let Some(lost) = crate::payload::startup_programs_lost(serial) {
+        } else if let Some(lost) = crate::payload::startup_programs_lost_why(repo, arch, serial) {
             format!("PROBE_NEVER_RAN: {lost}")
         } else {
             "PROBE_NEVER_RAN: no start line (the guest died or the payload never launched)"
@@ -1214,7 +1217,7 @@ mod tests {
         assert!(one("*** BUGCHECK: 0x1E\n").starts_with("PROBE_NEVER_RAN"));
         let lost = one("[KI-EXC] explorer.exe teb=7f0 code=c0000006 rip=1\n[EXPLORER] startup: StartupHasBeenRun already set -- SKIP\n");
         assert!(
-            lost.starts_with("PROBE_NEVER_RAN: explorer ended with 0xC0000006"),
+            lost.contains("explorer ended with 0xC0000006"),
             "{lost}"
         );
         fs::write(

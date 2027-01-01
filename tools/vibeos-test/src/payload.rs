@@ -207,6 +207,23 @@ impl Observer<'_> {
 /// reached are lost, and waiting for them is wasted (conformance 20270101-024200-AiUIJF waited 25 minutes).
 /// The end alone proves nothing, since the next explorer may run them.
 pub fn startup_programs_lost(serial: &str) -> Option<String> {
+    Some(startup_programs_lost_from(serial)?.0)
+}
+/// The same with where it began, which is what the gate compares with the known bugs. `arch` may
+/// carry the firmware (`amd64-uefi`).
+pub fn startup_programs_lost_why(repo: &Path, arch: &str, serial: &str) -> Option<String> {
+    let (lost, origin) = startup_programs_lost_from(serial)?;
+    let arch = arch.split('-').next().unwrap_or(arch);
+    let origin = origin.map_or_else(
+        || "first exception not in the log".to_owned(),
+        |e| crate::exception_origin::describe(repo, arch, &e),
+    );
+    Some(format!("{origin}, {lost}"))
+}
+/// The same, with the exception that began explorer's end, where the log names it.
+pub fn startup_programs_lost_from(
+    serial: &str,
+) -> Option<(String, Option<crate::exception_origin::Exception>)> {
     let end = regex::Regex::new(concat!(
         r"(?m)^(?:\[\+ *([0-9.]+)\] )?[^\n]*(?:",
         r"ExitStatus=0x(?:F{8})?(C[0-9A-F]{7})[^\n]*Image=explorer|",
@@ -221,12 +238,22 @@ pub fn startup_programs_lost(serial: &str) -> Option<String> {
         Some((c, skip.find(&serial[at..])?.as_str().trim()))
     })?;
     let status = end.get(2).or(end.get(3))?.as_str().to_uppercase();
+    let line_end = serial[end.get(0)?.end()..].find('\n').map_or(serial.len(), |n| end.get(0).unwrap().end() + n);
+    let origin = crate::exception_origin::of(
+        serial,
+        "explorer.exe",
+        u32::from_str_radix(&status, 16).ok()?,
+        line_end,
+    );
     let when = end
         .get(1)
         .map(|t| format!(" at {} s", t.as_str()))
         .unwrap_or_default();
-    Some(format!(
-        "explorer ended with 0x{status}{when}, and the next one left the startup programs out ({skip:?})"
+    Some((
+        format!(
+            "explorer ended with 0x{status}{when}, and the next one left the startup programs out ({skip:?})"
+        ),
+        origin,
     ))
 }
 /// Wall-clock bounded, with idle and incomplete marker-line fences. A caller-supplied
@@ -511,7 +538,7 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
         out = s(&result, "output").into();
         say(h, format!("[payload] drain-end: {}", s(&result, "reason")))?;
         if s(&result, "reason") == "startup-lost" {
-            let why = startup_programs_lost(&out).unwrap_or_default();
+            let why = startup_programs_lost_why(root, s(a, "arch"), &out).unwrap_or_default();
             return Err(assertion(format!("--payload {name}: never started: {why}")));
         }
         if s(&result, "reason") == "stall" && !out.contains(marker) {

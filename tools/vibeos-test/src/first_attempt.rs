@@ -146,16 +146,46 @@ pub fn registry(repo: &Path) -> String {
     rest[..end].to_owned()
 }
 
+static ORIGIN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"first exception (0x[0-9A-F]{8}) at ([A-Za-z0-9_]+)!([A-Za-z0-9_]+)")
+        .unwrap()
+});
+
+/// The entries of the registry: each begins with `- **` at the start of a line.
+fn entries(registry: &str) -> impl Iterator<Item = &str> {
+    registry.split("\n- **")
+}
+
+fn names(text: &str, word: &str) -> bool {
+    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .any(|w| w.eq_ignore_ascii_case(word))
+}
+
 /// Where a signature was seen before, or None when it is NEW. `seen` is the flake ledger's
 /// earlier signatures (flake-report's samples from before this gate began); `registry` is
 /// the roadmap's open-bug section.
+///
+/// A program that ended with an exception is known only by where its trouble began: one entry
+/// has to name the code, the module and the function. The exit code can be a follow-up's, and a
+/// code alone names no bug at all.
 pub fn known(sig: &str, seen: &[String], registry: &str) -> Option<String> {
+    let ended = sig.contains(" ended with 0x");
+    let origin = ORIGIN.captures(sig);
+    if ended && origin.is_none() {
+        return None;
+    }
     let n = seen.iter().filter(|s| s.as_str() == sig).count();
     if n > 0 {
         return Some(format!("seen {n}x in the flake ledger"));
     }
+    if let Some(c) = origin.filter(|_| ended) {
+        return entries(registry)
+            .any(|e| (1..=3).all(|i| names(e, &c[i])))
+            .then(|| format!("roadmap names {} at {}!{}", &c[1], &c[2], &c[3]));
+    }
     tokens(sig)
         .into_iter()
+        .filter(|t| !t.starts_with("0x"))
         .find(|t| registry.contains(t.as_str()))
         .map(|t| format!("roadmap names {t}"))
 }
@@ -188,6 +218,35 @@ pub fn known_context(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_ended_program_is_known_by_where_its_trouble_began() {
+        let registry = "## Known\n- **Out of pages** 0xC0000006, in ntdll's `RtlpCommit`, 0xC0000005\n\
+                        - **Other** StartupHasBeenRun RtlpFree 0xC0000005 ntdll\n";
+        let sig = |origin: &str| {
+            format!("probe viewprot: PROBE_NEVER_RAN: {origin}, explorer ended with 0xC0000005, and the next one left the startup programs out (\"StartupHasBeenRun already set\")")
+        };
+        assert_eq!(
+            known(&sig("first exception 0xC0000006 at ntdll!RtlpCommit"), &[], registry).unwrap(),
+            "roadmap names 0xC0000006 at ntdll!RtlpCommit"
+        );
+        for origin in [
+            // The same exit code from somewhere else, and the code and place of two entries mixed.
+            "first exception 0xC0000005 at ntdll!RtlpOther",
+            "first exception 0xC0000006 at ntdll!RtlpFree",
+            "first exception 0xC0000006 at kernel32!RtlpCommit",
+            // No function: an offset moves with every build. And nothing known at all.
+            "first exception 0xC0000006 at ntdll+0x303E4",
+            "first exception not in the log",
+        ] {
+            assert_eq!(known(&sig(origin), &[], registry), None, "{origin}");
+        }
+        // Having been seen vouches only for a place.
+        let place = sig("first exception 0xC0000005 at ntdll!RtlpOther");
+        assert!(known(&place, &[place.clone()], registry).is_some());
+        let none = sig("first exception not in the log");
+        assert_eq!(known(&none, &[none.clone()], registry), None);
+    }
 
     #[test]
     fn a_lane_signature_wins_and_origin_follows_the_serial() {
@@ -245,6 +304,8 @@ mod tests {
         );
         // Classification words alone never make a signature known.
         assert!(known("MmMdl: OK -> TIMEOUT", &[], "PROBE_HUNG TIMEOUT OK").is_none());
+        // Nor does a code, whatever it is the code of.
+        assert!(known("BUGCHECK 0x50", &[], "- **stop 0x50 in rare cases** 0x50").is_none());
         assert_eq!(
             tokens("NET_FLAKE test_tdi_selftest_roundtrip"),
             ["test_tdi_selftest_roundtrip"]
