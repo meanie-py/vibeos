@@ -943,7 +943,7 @@ unsafe extern "system" fn FormatDlgProc(
                                     hDlg,
                                     MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2,
                                     Title.as_ptr(),
-                                    MAKEINTRESOURCEW!(IDS_WARN_FORMAT_PARTITION),
+                                    MAKEINTRESOURCEW!(IDS_WARN_FORMAT_PARTITION), // nolint: res-id-vs-c (ours, the C has no warning)
                                 ) != IDOK as i32
                                 {
                                     return TRUE as INT_PTR;

@@ -121,6 +121,7 @@ pub const VOLUME_NEW_AUTOCREATE: i32 = 0x80;
 struct FORMAT_ANSWER {
     Volume: PVOLENTRY,
     Result: FSVOL_OP,
+    /// Null unless the volume is to be formatted
     FileSystem: PCWSTR,
     QuickFormat: BOOLEAN,
 }
@@ -2041,14 +2042,13 @@ unsafe extern "C" fn StartPartitionOperationsPage(Ir: PINPUT_RECORD) -> PAGE_NUM
             while Link != Head {
                 let Part: PPARTENTRY = CONTAINING_RECORD!(Link, PARTENTRY, ListEntry);
                 Link = (*Link).Flink;
-                if (*Part).IsPartitioned == 0 {
-                    continue;
+                if (*Part).IsPartitioned != 0 {
+                    match Partitions.get_mut(PartitionCount) {
+                        Some(Slot) => *Slot = (Part, (*Part).BootIndicator),
+                        None => Complete = false,
+                    }
+                    PartitionCount += 1;
                 }
-                match Partitions.get_mut(PartitionCount) {
-                    Some(Slot) => *Slot = (Part, (*Part).BootIndicator),
-                    None => Complete = false,
-                }
-                PartitionCount += 1;
             }
         }
     }
@@ -2672,7 +2672,7 @@ unsafe extern "system" fn FsVolCallback(
                     let Answer = FormatAnswers[Slot];
                     if !Answer.Volume.is_null() && Answer.Volume == (*FmtInfo).Volume {
                         FormatAnswers[Slot] = NO_ANSWER;
-                        if Answer.Result == FSVOL_DOIT {
+                        if !Answer.FileSystem.is_null() {
                             let mut Item: FILE_SYSTEM_ITEM = core::mem::zeroed();
                             Item.FileSystem = Answer.FileSystem;
                             Item.QuickFormat = Answer.QuickFormat;
