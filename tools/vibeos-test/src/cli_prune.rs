@@ -816,7 +816,8 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String],
     use crate::share_blocks as sb;
     let home = f.env.get("HOME").cloned().unwrap_or_default();
     let state = share_nightly::state_dir(&home);
-    if let Some(why) = share_nightly::stopped_for_good(&state).filter(|_| apply) {
+    let handoff = staging(f).join("handoff");
+    if let Some(why) = share_nightly::stopped_for_good(&state, &handoff).filter(|_| apply) {
         return Err(refused(format!("sharing is stopped: {why}")));
     }
     let all = f.git_worktrees()?;
@@ -852,14 +853,19 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String],
         }
     }
     let began = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64);
-    let hold = staging(f).join("handoff/BUILD-HOLD");
+    let hold = handoff.join("BUILD-HOLD");
+    std::fs::create_dir_all(&state)?;
+    let sign = state.join(share_nightly::SIGN);
+    let for_good = || share_nightly::stopped_for_good(&state, &handoff).map(|why| format!("sharing is stopped: {why}"));
+    let nights_end = night.map(|n| n.over);
+    let over = || for_good().or_else(|| nights_end.and_then(|ends| ends()));
     let look = Duration::from_secs(5);
     let brake: Box<dyn Fn() -> Option<String>> = match night {
-        Some(n) => Box::new(share_brake(n.stop, n.over, host_busy, PATIENCE, look)),
-        None => Box::new(share_brake(share_stop(runs.clone(), hold.clone()), || None, host_busy, PATIENCE, look)),
+        Some(n) => Box::new(share_brake(n.stop, &over, host_busy, PATIENCE, look)),
+        None => Box::new(share_brake(share_stop(runs.clone(), hold.clone()), &over, host_busy, PATIENCE, look)),
     };
     // The search waits too, and keeps what it has found: it takes a quarter of an hour.
-    let wait = night.map(|n| share_brake(n.stop, n.over, || false, PATIENCE, look));
+    let wait = night.map(|n| share_brake(n.stop, &over, || false, PATIENCE, look));
     let halt = wait.as_ref().map(|w| w as &(dyn Fn() -> Option<String> + Sync));
     if apply && night.is_none() {
         if let Some(why) = share_stop(runs.clone(), hold)() {
@@ -868,7 +874,7 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String],
     }
     let at = if apply { list_of_this_run(&runs)? } else { runs.join("share-blocks.jsonl") };
     let mut log = std::io::BufWriter::new(std::fs::File::create(&at)?);
-    let r = sb::run(&roots, sb::Options { skip: &skip, beside: &beside, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log), memory: Some((&runs.join("share-blocks.hashes"), !only.is_empty() || since.is_some())), since, halt, in_use: night.map(|n| n.in_use) })?;
+    let r = sb::run(&roots, sb::Options { skip: &skip, beside: &beside, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log), memory: Some((&runs.join("share-blocks.hashes"), !only.is_empty() || since.is_some())), since, halt, in_use: night.map(|n| n.in_use), sign: Some(&sign) })?;
     std::io::Write::flush(&mut log)?;
     println!("\n  file size              files   would share       freed");
     for (i, c) in r.classes.iter().enumerate().filter(|(_, c)| c.files > 0) {
@@ -921,7 +927,7 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String],
         println!("  this round, also in {}:\n  {line}", history.display());
     }
     if !r.wrong.is_empty() && night.is_none() {
-        share_nightly::stop_for_good(&state, &staging(f).join("handoff"), &r.wrong, local_now())?;
+        share_nightly::stop_for_good(&state, &handoff, &r.wrong, local_now())?;
     }
     Ok(Round { shared: r.shared, checked: r.checked + r.changed + r.wrong.len() as u64, wrong: r.wrong, stopped: r.stopped, without: vec![], left: r.left })
 }
@@ -981,24 +987,39 @@ fn on_master(tree: &Path) -> bool {
 
 fn nightly(f: &Fleet, what: &str) -> Result<u8> {
     let home = f.env.get("HOME").cloned().unwrap_or_default();
+    let handoff = staging(f).join("handoff");
     match what {
-        "status" => share_nightly::status(&home),
+        "status" => share_nightly::status(&home, &handoff),
         "remove" => share_nightly::remove(&home, &systemctl)?,
         "install" => {
             // The main checkout stays; a lane's worktree goes when its branch has landed.
             let main = f.git_worktrees()?.into_iter().find(|w| w.join(".git").is_dir()).ok_or_else(|| refused("no main checkout found"))?;
-            share_nightly::install(&home, &std::env::current_exe()?, &main, &systemctl)?;
+            share_nightly::install(&home, &handoff, &std::env::current_exe()?, &main, &systemctl)?;
         }
         _ => return nightly_run(f, &home),
     }
     Ok(0)
 }
 
+/// Whether a file's worktree is in use: looked up every few seconds, and at once after a pause,
+/// which sets `old`.
+fn trees_in_use<'a>(busy: impl Fn() -> Vec<PathBuf> + 'a, old: &'a std::sync::atomic::AtomicBool) -> impl Fn(&Path) -> bool + 'a {
+    let seen = std::cell::RefCell::new(None::<(Instant, Vec<PathBuf>)>);
+    move |p| {
+        let mut seen = seen.borrow_mut();
+        if old.swap(false, Ordering::SeqCst) || seen.as_ref().is_none_or(|s| s.0.elapsed() > Duration::from_secs(5)) {
+            *seen = Some((Instant::now(), busy()));
+        }
+        seen.as_ref().is_some_and(|s| s.1.iter().any(|w| p.starts_with(w)))
+    }
+}
 fn nightly_run(f: &Fleet, home: &str) -> Result<u8> {
     let trees = f.git_worktrees()?;
     let integrator = trees.iter().find(|w| name(w) == INTEGRATOR).cloned();
     let handoff = staging(f).join("handoff");
-    let stop = night_stop(runs_root(f), handoff.join("BUILD-HOLD"), crate::cli_seed::root()?, integrator.clone());
+    let ask = night_stop(runs_root(f), handoff.join("BUILD-HOLD"), crate::cli_seed::root()?, integrator.clone());
+    let old = std::sync::atomic::AtomicBool::new(false);
+    let stop = || ask().inspect(|_| old.store(true, Ordering::SeqCst));
     let over = || night_over(local_now, available_memory);
     let busy = || -> Vec<(PathBuf, &str)> {
         // Unreadable process tables count as "everything builds", as for prune.
@@ -1007,14 +1028,7 @@ fn nightly_run(f: &Fleet, home: &str) -> Result<u8> {
         all.extend(crate::store_gc::trees_running(&runs_root(f), &["install-smoke"]).into_iter().map(|w| (w, "installing")));
         all
     };
-    let seen = std::cell::RefCell::new((Instant::now(), busy()));
-    let in_use = |p: &Path| {
-        let mut seen = seen.borrow_mut();
-        if seen.0.elapsed() > Duration::from_secs(5) {
-            *seen = (Instant::now(), busy());
-        }
-        seen.1.iter().any(|(w, _)| p.starts_with(w))
-    };
+    let in_use = trees_in_use(|| busy().into_iter().map(|(w, _)| w).collect(), &old);
     let mut round = || -> Result<Round> {
         let skip = busy();
         // The program is a copy from its installation: the list may have grown since.
@@ -1508,6 +1522,75 @@ mod tests {
         let over = || (asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 2).then(|| "its hours are over".to_owned());
         let brake = share_brake(|| Some("a hold".into()), over, || false, PATIENCE, Duration::ZERO);
         assert_eq!(brake().as_deref(), Some("its hours are over, while it waited for: a hold"));
+    }
+    /// With the real brake: a hold stops it within seconds in the middle of a file, its lock says when
+    /// that is so, and a worktree that got busy meanwhile keeps its file.
+    #[test]
+    fn a_hold_stops_a_round_within_a_file_and_the_list_of_busy_trees_is_new_after_it() {
+        use crate::share_blocks as sb;
+        use std::sync::atomic::{AtomicBool, AtomicUsize};
+        for builds in [false, true] {
+            let t = tempfile::tempdir().unwrap();
+            let at = |n: &str| t.path().join(n);
+            let big: Vec<u8> = (0..16usize << 20).map(|i| (i * 7 % 251) as u8).collect();
+            for n in ["a", "b"] {
+                std::fs::create_dir(at(n)).unwrap();
+                std::fs::write(at(n).join("x"), &big).unwrap();
+                std::fs::File::open(at(n).join("x")).unwrap().sync_all().unwrap();
+            }
+            let (hold, sign) = (at("BUILD-HOLD"), at("sign"));
+            let (old, building, pieces) = (AtomicBool::new(false), AtomicBool::new(false), AtomicUsize::new(0));
+            let (at_work, started) = std::sync::mpsc::channel();
+            let r = std::thread::scope(|s| {
+                let round = s.spawn(|| {
+                    let ask = share_stop(at("runs"), hold.clone());
+                    let stop = || ask().inspect(|_| old.store(true, Ordering::SeqCst));
+                    let brake = share_brake(stop, || None, || false, PATIENCE, Duration::from_millis(10));
+                    let b = at("b");
+                    let list = trees_in_use(|| building.load(Ordering::SeqCst).then(|| b.clone()).into_iter().collect(), &old);
+                    let in_use = |p: &Path| {
+                        pieces.fetch_add(1, Ordering::SeqCst);
+                        let _ = at_work.send(());
+                        // So slow that the file isn't through when the brake looks again, after 2 s.
+                        std::thread::sleep(Duration::from_millis(100));
+                        list(p)
+                    };
+                    sb::run(&[at("a"), at("b")], sb::Options { skip: &[], beside: &[], min: 1, threads: 2, apply: Some(&brake), log: None, memory: None, since: None, halt: None, in_use: Some(&in_use), sign: Some(&sign) }).unwrap()
+                });
+                if started.recv().is_err() {
+                    return round.join().unwrap(); // no shared blocks on this file system
+                }
+                // Lifted when a check below fails as well, or the round would wait on and the test hang.
+                struct Hold(PathBuf);
+                impl Drop for Hold {
+                    fn drop(&mut self) {
+                        let _ = std::fs::remove_file(&self.0);
+                    }
+                }
+                std::fs::write(&hold, "").unwrap();
+                let held = Hold(hold.clone());
+                // What the integrator's script does.
+                let lock = std::fs::File::open(&sign).unwrap();
+                let mut budget = test_budget::fixed(Duration::from_secs(20));
+                while lock.try_lock().is_err() {
+                    budget.check(|| "the round works on in spite of the hold".into());
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                lock.unlock().unwrap();
+                let then = pieces.load(Ordering::SeqCst);
+                assert!(!round.is_finished() && then < 30, "in the middle of the file: {then}");
+                std::thread::sleep(Duration::from_millis(300));
+                assert_eq!(pieces.load(Ordering::SeqCst), then, "it stands still");
+                building.store(builds, Ordering::SeqCst);
+                drop(held);
+                round.join().unwrap()
+            });
+            if r.shared == 0 {
+                return; // no shared blocks on this file system
+            }
+            assert_eq!((r.stopped, r.refused, r.left), (None, 0, u64::from(builds)));
+            assert_eq!(r.shared < big.len() as u64, builds, "{}", r.shared);
+        }
     }
     #[test]
     fn a_round_that_is_going_stops_for_a_hold_a_gate_an_install_smoke_and_a_landing() {

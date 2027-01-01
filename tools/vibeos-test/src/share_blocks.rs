@@ -88,17 +88,41 @@ impl Report {
     }
 }
 
+/// A thread's share of the sign that a round is at work: a shared lock on one file, which it lets
+/// go of while it asks whether to go on. Whoever gets that file's lock alone knows that every thread
+/// has stopped, in the middle of a file too; a killed round holds none (`share_nightly::SIGN`).
+struct Working(Option<File>);
+impl Working {
+    fn new(sign: Option<&Path>) -> std::io::Result<Self> {
+        let open = |p| File::options().create(true).append(true).open(p);
+        sign.map(open).transpose().map(Self)
+    }
+    fn rest(&self) {
+        // Closing it, at the latest, lets go of it too.
+        let _ = self.0.as_ref().map(File::unlock);
+    }
+    /// True: stop. Else the thread is at work from here on, until it asks again or rests.
+    fn asks(&self, stop: impl FnOnce() -> bool) -> bool {
+        self.rest();
+        stop() || self.0.as_ref().is_some_and(|f| f.lock_shared().is_err())
+    }
+}
+
+/// How often the searching threads ask, in seconds.
+const EVERY: u64 = if cfg!(test) { 0 } else { 2 };
+
 /// Asked by the threads that look for identical files: whether to stop there, every 2 s at most.
 /// The question may also take its time, for as long as something has the right of way: then all
 /// threads wait, and what they have found so far stays.
 struct Halt<'a> {
     ask: Option<&'a (dyn Fn() -> Option<String> + Sync)>,
+    sign: Option<&'a Path>,
     asked: Mutex<Option<Instant>>,
     why: std::sync::OnceLock<String>,
 }
 impl<'a> Halt<'a> {
-    fn new(ask: Option<&'a (dyn Fn() -> Option<String> + Sync)>) -> Self {
-        Self { ask, asked: Mutex::new(None), why: std::sync::OnceLock::new() }
+    fn new(ask: Option<&'a (dyn Fn() -> Option<String> + Sync)>, sign: Option<&'a Path>) -> Self {
+        Self { ask, sign, asked: Mutex::new(None), why: std::sync::OnceLock::new() }
     }
     fn now(&self) -> bool {
         let Some(ask) = self.ask else { return false };
@@ -109,7 +133,7 @@ impl<'a> Halt<'a> {
         if self.why.get().is_some() {
             return true;
         }
-        if asked.is_some_and(|t| t.elapsed().as_secs() < 2) {
+        if asked.is_some_and(|t| t.elapsed().as_secs() < EVERY) {
             return false;
         }
         let why = ask();
@@ -118,20 +142,29 @@ impl<'a> Halt<'a> {
     }
 }
 
-/// Runs `work` over 0..n on `threads` threads and collects what it returns, up to a halt.
-fn each<T: Send>(halt: &Halt, threads: usize, n: usize, work: impl Fn(usize) -> Option<T> + Sync) -> Vec<T> {
+/// Runs `work` over 0..n on `threads` threads and collects what it returns, up to a halt. Work that
+/// takes long asks the question it gets with the number: true means stop.
+fn each<T: Send>(halt: &Halt, threads: usize, n: usize, work: impl Fn(usize, &dyn Fn() -> bool) -> Option<T> + Sync) -> Vec<T> {
     let next = AtomicUsize::new(0);
     let all = Mutex::new(vec![]);
     std::thread::scope(|s| {
         for _ in 0..threads {
             s.spawn(|| {
                 let mut mine = vec![];
+                let working = match Working::new(halt.sign) {
+                    Ok(w) => w,
+                    Err(e) => {
+                        let _ = halt.why.set(format!("the sign that it works can't be given: {e}"));
+                        return;
+                    }
+                };
+                let stop = || working.asks(|| halt.now());
                 loop {
                     let at = next.fetch_add(64, Ordering::Relaxed);
                     if at >= n {
                         break;
                     }
-                    mine.extend((at..n.min(at + 64)).take_while(|_| !halt.now()).filter_map(&work));
+                    mine.extend((at..n.min(at + 64)).take_while(|_| !stop()).filter_map(|i| work(i, &stop)));
                 }
                 all.lock().unwrap().extend(mine);
             });
@@ -162,7 +195,7 @@ fn walk(
     let mut inodes = std::collections::HashSet::new();
     while !level.is_empty() {
         let now = &dirs[level.clone()];
-        let found = each(halt, threads, now.len(), |i| {
+        let found = each(halt, threads, now.len(), |i, _| {
             let mut sub = vec![];
             let mut here = vec![];
             for e in std::fs::read_dir(&now[i]).ok()?.flatten() {
@@ -305,8 +338,8 @@ impl Memory {
     }
 
     /// The hash of a file's first bytes (`limit`) or of all of it, from memory if the file has
-    /// not changed since.
-    fn hash(&self, path: &Path, limit: Option<usize>) -> Option<[u8; 32]> {
+    /// not changed since. None as well when `stop` says so on the way.
+    fn hash(&self, path: &Path, limit: Option<usize>, stop: &dyn Fn() -> bool) -> Option<[u8; 32]> {
         let mut f = File::open(path).ok()?;
         let seen = |f: &File| {
             let m = f.metadata().ok()?;
@@ -326,6 +359,9 @@ impl Memory {
             self.read.fetch_add(n as u64, Ordering::Relaxed);
             if n == 0 || limit.is_some() {
                 break;
+            }
+            if stop() {
+                return None;
             }
         }
         let h = h.finalize().into();
@@ -401,22 +437,31 @@ fn read_ahead(files: [&File; 2], at: u64) {
 /// Whether `path` still has the contents `want`; None when somebody changed it since `began`.
 /// `read` runs between reading and the second look at the dates: without that look, a build
 /// that replaced a file while others were being hashed was reported as damage (2026-12-26).
-fn as_before(path: &Path, began: i64, want: &[u8; 32], read: impl Fn()) -> Option<bool> {
+fn as_before(path: &Path, began: i64, want: &[u8; 32], read: impl Fn(), stop: &dyn Fn() -> bool) -> Option<bool> {
     let seen = || {
         let m = std::fs::metadata(path).ok()?;
         Some((m.ino(), m.len(), m.ctime() * 1_000_000_000 + m.ctime_nsec()))
     };
     let before = seen().filter(|s| s.2 < began)?;
-    let same = Memory::default().hash(path, None)? == *want;
+    let same = Memory::default().hash(path, None, stop)? == *want;
     read();
     (seen()? == before).then_some(same)
 }
 
-/// Makes `to` use the blocks of `from`, as far as the kernel finds the bytes equal.
+#[cfg(test)]
 fn share(from: &File, to: &File, size: u64) -> std::io::Result<u64> {
+    share_while(from, to, size, &|| true)
+}
+
+/// Makes `to` use the blocks of `from`, as far as the kernel finds the bytes equal and `go_on`,
+/// asked between two pieces, lets it.
+fn share_while(from: &File, to: &File, size: u64, go_on: &dyn Fn() -> bool) -> std::io::Result<u64> {
     const FIDEDUPERANGE: u64 = 0xC018_9436;
     let mut at = 0;
     while at < size {
+        if at > 0 && !go_on() {
+            break;
+        }
         read_ahead([from, to], at);
         // struct file_dedupe_range (3 words) with one file_dedupe_range_info (4 words).
         let mut b = [at, RANGE.min(size - at), 1, to.as_raw_fd() as u64, at, 0, 0];
@@ -445,8 +490,8 @@ pub struct Options<'a> {
     /// Smaller files are left out.
     pub min: u64,
     pub threads: usize,
-    /// Share the files, not only count them. Called before each group: it can wait, or say why
-    /// to stop there. A stopped or killed run leaves nothing half done; the next one goes on.
+    /// Share the files, not only count them. Called before each file and each MiB of
+    /// it: it can wait, or say why to stop there. A stopped or killed run leaves nothing half done; the next one goes on.
     pub apply: Option<&'a dyn Fn() -> Option<String>>,
     /// Takes one JSON line per group of identical files that do not share all blocks yet:
     /// its size, and its files by the place on the disk they use.
@@ -461,6 +506,8 @@ pub struct Options<'a> {
     pub halt: Option<&'a (dyn Fn() -> Option<String> + Sync)>,
     /// Files to leave alone at this moment: their worktree is in use.
     pub in_use: Option<&'a dyn Fn(&Path) -> bool>,
+    /// The file whose lock its threads share while they read or share files, and not while they wait.
+    pub sign: Option<&'a Path>,
 }
 
 /// Finds identical files under `roots` and, if asked to, shares them.
@@ -476,8 +523,21 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         since,
         halt,
         in_use,
+        sign,
     } = o;
-    let halt = Halt::new(halt);
+    let halt = Halt::new(halt, sign);
+    let working = Working::new(sign)?;
+    let stopped = std::cell::RefCell::new(None::<String>);
+    // Before each piece it shares: true ends the round.
+    let stop = || {
+        working.asks(|| {
+            let mut stopped = stopped.borrow_mut();
+            if stopped.is_none() {
+                *stopped = apply.and_then(|ask| ask());
+            }
+            stopped.is_some()
+        })
+    };
     let in_use = |p: &Path| in_use.is_some_and(|f| f(p));
     let known = Memory::load(memory.map(|m| m.0));
     let mut r = Report::default();
@@ -527,7 +587,7 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
             continue;
         }
         let t = Instant::now();
-        let maps = each(&halt, threads, twins.len(), |i| {
+        let maps = each(&halt, threads, twins.len(), |i, _| {
             Some((i, File::open(path(&twins[i])).ok().and_then(|f| layout(&f))))
         });
         // One group per place on the disk: its files are identical without reading them.
@@ -557,7 +617,7 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         }
         // Places that a file beside ours uses. The block map says "shared", but not with whom.
         let ours: HashMap<&(u64, Layout), usize> = places.iter().enumerate().map(|(n, (place, _))| (place, n)).collect();
-        let taken: std::collections::HashSet<usize> = each(&halt, threads, theirs.len(), |i| {
+        let taken: std::collections::HashSet<usize> = each(&halt, threads, theirs.len(), |i, _| {
             let f = &theirs[i];
             if sizes.get(&f.size).is_none_or(|n| *n < 2) {
                 return None;
@@ -576,11 +636,11 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         let t = Instant::now();
         let file = |p: usize| &twins[places[p].1[0]];
         // Large files are told apart by their first bytes where that is enough.
-        let heads: HashMap<usize, [u8; 32]> = each(&halt, threads, places.len(), |p| {
+        let heads: HashMap<usize, [u8; 32]> = each(&halt, threads, places.len(), |p, stop| {
             Some((
                 p,
                 if file(p).size > CLASSES[1] {
-                    known.hash(&path(file(p)), Some(HEAD))?
+                    known.hash(&path(file(p)), Some(HEAD), stop)?
                 } else {
                     [0; 32]
                 },
@@ -592,9 +652,9 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         for (p, h) in &heads {
             *like.entry((file(*p).size, *h)).or_default() += 1;
         }
-        let hashes = each(&halt, threads, places.len(), |p| {
+        let hashes = each(&halt, threads, places.len(), |p, stop| {
             let head = heads.get(&p)?;
-            (like[&(file(p).size, *head)] > 1).then(|| Some((p, known.hash(&path(file(p)), None)?)))?
+            (like[&(file(p).size, *head)] > 1).then(|| Some((p, known.hash(&path(file(p)), None, stop)?)))?
         });
         let mut same: HashMap<(u64, [u8; 32]), Vec<usize>> = HashMap::new();
         for (p, h) in hashes {
@@ -660,8 +720,7 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
                 r.pieces.0 += users * map.len() as u64;
                 r.pieces.1 += users * kept.len() as u64;
             }
-            let Some(before_each) = apply else { continue };
-            if r.stopped.is_some() {
+            if apply.is_none() || stopped.borrow().is_some() {
                 continue;
             }
             let kept = path(file(group[0]));
@@ -669,50 +728,55 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
                 r.refused += group[1..].iter().map(|p| places[*p].1.len() as u64).sum::<u64>();
                 continue;
             };
+            let is_still = |p: &Path, f: &File| std::fs::metadata(p).is_ok_and(|m| f.metadata().is_ok_and(|f| f.ino() == m.ino()));
             for i in group[1..].iter().flat_map(|p| &places[*p].1) {
-                r.stopped = before_each();
-                if r.stopped.is_some() {
-                    break;
-                }
-                // That may have been a pause of hours, so both files are looked at again now. A
-                // kept file that is gone would keep its blocks only for those that join it.
-                let same = |m: std::fs::Metadata| from.metadata().is_ok_and(|f| f.ino() == m.ino());
-                if !std::fs::metadata(&kept).is_ok_and(same) {
-                    r.refused += 1;
+                let other = path(&twins[*i]);
+                let busy = std::cell::Cell::new(false);
+                // Each question may have been a pause of hours, so both files and their worktrees
+                // are looked at again after it. A kept file that is gone would keep its blocks only
+                // for those that join it.
+                let go_on = || {
+                    if stop() {
+                        return false;
+                    }
+                    busy.set(in_use(&kept) || in_use(&other));
+                    !busy.get() && is_still(&kept, &from)
+                };
+                let n = if go_on() {
+                    File::open(&other).and_then(|to| share_while(&from, &to, size, &|| go_on() && is_still(&other, &to))).unwrap_or(0)
+                } else {
+                    0
+                };
+                r.shared += n;
+                if n < size {
+                    if stopped.borrow().is_some() {
+                        break;
+                    }
+                    *(if busy.get() { &mut r.left } else { &mut r.refused }) += 1;
                     continue;
                 }
-                if in_use(&kept) || in_use(&path(&twins[*i])) {
-                    r.left += 1;
-                    continue;
-                }
-                match File::open(path(&twins[*i])).and_then(|to| share(&from, &to, size)) {
-                    Ok(n) => {
-                        r.shared += n;
-                        r.refused += u64::from(n < size);
-                        done += u64::from(n == size);
-                        if n == size && done % CHECKED == 1 {
-                            let p = path(&twins[*i]);
-                            match as_before(&p, began, &hash, || ()) {
-                                Some(true) => r.checked += 1,
-                                None => r.changed += 1,
-                                Some(false) => {
-                                    r.stopped = Some(format!("{} has other contents than before", p.display()));
-                                    r.wrong.push(p);
-                                    break;
-                                }
-                            }
+                done += 1;
+                if done % CHECKED == 1 {
+                    match as_before(&other, began, &hash, || (), &stop) {
+                        Some(true) => r.checked += 1,
+                        None if stopped.borrow().is_some() => break,
+                        None => r.changed += 1,
+                        Some(false) => {
+                            *stopped.borrow_mut() = Some(format!("{} has other contents than before", other.display()));
+                            r.wrong.push(other);
+                            break;
                         }
                     }
-                    Err(_) => r.refused += 1,
                 }
             }
+            working.rest();
         }
         r.share_s += t.elapsed().as_secs_f64();
-        if r.stopped.is_some() {
+        if stopped.borrow().is_some() {
             break;
         }
     }
-    r.stopped = r.stopped.or_else(|| halt.why.get().cloned());
+    r.stopped = stopped.take().or_else(|| halt.why.get().cloned());
     r.read = known.read.load(Ordering::Relaxed);
     if let Some((at, keep_rest)) = memory {
         // A round that stopped came across a part of the files only.
@@ -747,7 +811,7 @@ mod tests {
         let memory = at("hashes");
         let go = |halt, in_use, keep| {
             run(&[at("a"), at("b"), at("c")], Options {
-                skip: &[], beside: &[], min: 1, threads: 2, apply: Some(&|| None), log: None, memory: Some((&memory, keep)), since: None, halt, in_use,
+                skip: &[], beside: &[], min: 1, threads: 2, apply: Some(&|| None), log: None, memory: Some((&memory, keep)), since: None, halt, in_use, sign: None,
             })
             .unwrap()
         };
@@ -782,16 +846,16 @@ mod tests {
         let (asked, waiting) = (AtomicUsize::new(0), AtomicUsize::new(0));
         let wait = || {
             assert_eq!(waiting.fetch_add(1, Ordering::SeqCst), 0);
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(Duration::from_millis(2));
             waiting.fetch_sub(1, Ordering::SeqCst);
             asked.fetch_add(1, Ordering::SeqCst);
             None
         };
-        // Sharing may take one file, then it has to stop.
+        // Sharing may take one file, which is two pieces, then it has to stop.
         let files = AtomicUsize::new(0);
-        let one = || (files.fetch_add(1, Ordering::SeqCst) > 0).then(|| "enough".to_owned());
+        let one = || (files.fetch_add(1, Ordering::SeqCst) > 1).then(|| "enough".to_owned());
         let r = run(&[at("a"), at("b")], Options {
-            skip: &[], beside: &[], min: 1, threads: 4, apply: Some(&one), log: None, memory: None, since: None, halt: Some(&wait), in_use: None,
+            skip: &[], beside: &[], min: 1, threads: 4, apply: Some(&one), log: None, memory: None, since: None, halt: Some(&wait), in_use: None, sign: None,
         })
         .unwrap();
         assert!(asked.load(Ordering::SeqCst) > 0);
@@ -842,7 +906,7 @@ mod tests {
             };
             let in_use = |p: &Path| paused.get() && busy.is_some_and(|b| p.starts_with(at(b)));
             let r = run(&trees.map(at), Options {
-                skip: &[], beside: &[], min: 1, threads: 2, apply: Some(&pause), log: None, memory: None, since: None, halt: None, in_use: Some(&in_use),
+                skip: &[], beside: &[], min: 1, threads: 2, apply: Some(&pause), log: None, memory: None, since: None, halt: None, in_use: Some(&in_use), sign: None,
             })
             .unwrap();
             assert_eq!((r.stopped, r.wrong), (None, vec![]), "{what}: it goes on to the end");
@@ -853,6 +917,78 @@ mod tests {
                     Err(_) => assert!(what.contains("deleted"), "{what}: {n}"),
                 }
             }
+        }
+    }
+
+    /// What comes up in the middle of a large file counts at once, and while the round waits no
+    /// thread of it works.
+    #[test]
+    fn it_waits_in_the_middle_of_a_file_and_goes_by_what_is_there_then() {
+        const PIECES: usize = 6;
+        let big: Vec<u8> = (0..PIECES << 20).map(|i| (i * 7 % 251) as u8).collect();
+        let changed = vec![7u8; big.len()];
+        type During<'a> = &'a dyn Fn(&Path);
+        // What happens after two pieces; why it ends; what it left and refused.
+        let cases: [(&str, During, Option<&str>, Option<&str>, (u64, u64)); 6] = [
+            ("nothing", &|_| (), None, None, (0, 0)),
+            ("its tree starts to build", &|_| (), Some("b"), None, (1, 0)),
+            ("the kept one's tree starts to build", &|_| (), Some("a"), None, (1, 0)),
+            ("it is replaced", &|t| {
+                write(&t.join("new"), &changed);
+                std::fs::rename(t.join("new"), t.join("b/x")).unwrap();
+            }, None, None, (0, 1)),
+            ("it is rewritten", &|t| std::fs::write(t.join("b/x"), &changed).unwrap(), None, None, (0, 1)),
+            ("the round is to end", &|_| (), None, Some("stopped for good"), (0, 0)),
+        ];
+        for (what, during, busy, end, want) in cases {
+            let t = tempfile::tempdir().unwrap();
+            let at = |n: &str| t.path().join(n);
+            for n in ["a/x", "b/x", "probe", "other"] {
+                write(&at(n), &big);
+            }
+            if share(&File::open(at("probe")).unwrap(), &File::open(at("other")).unwrap(), 1).is_err() {
+                return; // no shared blocks on this file system
+            }
+            let sign = at("sign");
+            // Whether somebody else can have the sign's lock alone.
+            let at_rest = || File::options().create(true).append(true).open(&sign).unwrap().try_lock().is_ok();
+            // The threads that search are in the middle of a file when one of them is told to wait.
+            let (asked, rested) = (AtomicUsize::new(0), AtomicUsize::new(0));
+            let search = || {
+                asked.fetch_add(1, Ordering::SeqCst);
+                let mut budget = test_budget::fixed(Duration::from_secs(30));
+                while !at_rest() {
+                    budget.check(|| "a thread works on while the round waits".into());
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                rested.fetch_add(1, Ordering::SeqCst);
+                None
+            };
+            let pieces = std::cell::Cell::new(0);
+            let pause = || {
+                assert!(at_rest(), "{what}: it waits and still says that it works");
+                pieces.set(pieces.get() + 1);
+                if pieces.get() == 3 {
+                    during(t.path());
+                    return end.map(str::to_owned);
+                }
+                None
+            };
+            let in_use = |p: &Path| {
+                assert!(!at_rest(), "{what}: it works and doesn't say so");
+                pieces.get() >= 3 && busy.is_some_and(|b| p.starts_with(at(b)))
+            };
+            let r = run(&[at("a"), at("b")], Options {
+                skip: &[], beside: &[], min: 1, threads: 2, apply: Some(&pause), log: None, memory: None, since: None, halt: Some(&search), in_use: Some(&in_use), sign: Some(&sign),
+            })
+            .unwrap();
+            assert!(asked.load(Ordering::SeqCst) > PIECES, "{what}: it asks within a file");
+            assert_eq!(asked.load(Ordering::SeqCst), rested.load(Ordering::SeqCst));
+            assert_eq!((r.stopped.as_deref(), r.left, r.refused), (end, want.0, want.1), "{what}");
+            assert_eq!(r.shared, if what == "nothing" { big.len() as u64 } else { 2 << 20 }, "{what}");
+            assert!(r.wrong.is_empty() && at_rest(), "{what}");
+            let now = std::fs::read(at("b/x")).unwrap();
+            assert!(now == if what.starts_with("it is") { &changed[..] } else { &big[..] }, "{what}: every byte is right");
         }
     }
 
@@ -904,7 +1040,7 @@ mod tests {
                 memory: None,
                 since: None,
                 halt: None,
-                in_use: None,
+                in_use: None, sign: None,
             };
             run(&roots, o).unwrap()
         };
@@ -919,7 +1055,7 @@ mod tests {
             memory: None,
             since: None,
             halt: None,
-            in_use: None,
+            in_use: None, sign: None,
         };
         run(&roots, o).unwrap();
         let line: serde_json::Value = serde_json::from_slice(&log).unwrap();
@@ -979,17 +1115,17 @@ mod tests {
         write(&p, b"old contents");
         let hash = |b: &[u8]| -> [u8; 32] { Sha256::digest(b).into() };
         let (old, later, m) = (hash(b"old contents"), i64::MAX, std::fs::metadata(&p).unwrap());
-        assert_eq!(as_before(&p, later, &old, || ()), Some(true));
-        assert_eq!(as_before(&p, later, &hash(b"others"), || ()), Some(false));
+        assert_eq!(as_before(&p, later, &old, || (), &|| false), Some(true));
+        assert_eq!(as_before(&p, later, &hash(b"others"), || (), &|| false), Some(false));
         let replace = || {
             write(&t.path().join("new"), b"new contents");
             std::fs::rename(t.path().join("new"), &p).unwrap();
         };
-        assert_eq!(as_before(&p, later, &hash(b"others"), replace), None);
+        assert_eq!(as_before(&p, later, &hash(b"others"), replace, &|| false), None);
         let ctime = m.ctime() * 1_000_000_000 + m.ctime_nsec();
-        assert_eq!(as_before(&p, ctime, &old, || ()), None, "changed since the run began");
+        assert_eq!(as_before(&p, ctime, &old, || (), &|| false), None, "changed since the run began");
         std::fs::remove_file(&p).unwrap();
-        assert_eq!(as_before(&p, later, &old, || ()), None);
+        assert_eq!(as_before(&p, later, &old, || (), &|| false), None);
     }
 
     /// Pairs of identical files; the whole test binary run again on `dir` kills itself midway.
@@ -1007,21 +1143,22 @@ mod tests {
                 memory: None,
                 since: None,
                 halt: None,
-                in_use: None,
+                in_use: None, sign: None,
             };
             run(&[dir.to_owned()], o).unwrap()
         };
         if let Some(dir) = std::env::var_os(CHILD) {
-            let groups = std::cell::Cell::new(0);
+            let asked = std::cell::Cell::new(0);
             all(Path::new(&dir), &|| {
-                groups.set(groups.get() + 1);
-                if groups.get() == 4 {
+                asked.set(asked.get() + 1);
+                // The first file is read again, which asks as well.
+                if asked.get() == 5 {
                     // SAFETY: ends this process, a child made for it.
                     unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
                 }
                 None
             });
-            unreachable!("killed at the fourth group");
+            unreachable!("killed before the fourth file");
         }
         let t = tempfile::tempdir().unwrap();
         let file = |i: usize, twin: &str| t.path().join(format!("{twin}{i}"));
@@ -1105,7 +1242,7 @@ mod tests {
                 memory: None,
                 since: None,
                 halt: None,
-                in_use: None,
+                in_use: None, sign: None,
             };
             run(&[at("a"), at("b")], o).unwrap().total()
         };
@@ -1137,7 +1274,7 @@ mod tests {
                 memory: Some((&at, keep_rest)),
                 since: None,
                 halt: None,
-                in_use: None,
+                in_use: None, sign: None,
             };
             run(&[dir.clone()], o).unwrap()
         };
@@ -1208,7 +1345,7 @@ mod tests {
         let last = ["a1", "a2", "b1", "b2"].map(changed).into_iter().max().unwrap();
         let round = |since| {
             let mut log = vec![];
-            let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: None, log: Some(&mut log), memory: None, since: Some(since), halt: None, in_use: None };
+            let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: None, log: Some(&mut log), memory: None, since: Some(since), halt: None, in_use: None, sign: None, };
             let r = run(&[t.path().to_owned()], o).unwrap();
             (r.read, String::from_utf8(log).unwrap())
         };
@@ -1232,7 +1369,7 @@ mod tests {
         // Sharing leaves ctime alone, so a round does not make its own files new, and the next one
         // can start where this one began: nothing written meanwhile is missed.
         let before = ["a1", "a2", "b1", "b2", "b3"].map(changed);
-        let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: Some(&|| None), log: None, memory: None, since: None, halt: None, in_use: None };
+        let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: Some(&|| None), log: None, memory: None, since: None, halt: None, in_use: None, sign: None, };
         let r = run(&[t.path().to_owned()], o).unwrap();
         if r.shared == 0 {
             eprintln!("no shared blocks on {}: ctime after sharing not tested", t.path().display());
@@ -1328,6 +1465,7 @@ mod tests {
             since: None,
             halt: None,
             in_use: None,
+            sign: None,
             apply,
             log: None,
         };

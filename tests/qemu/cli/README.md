@@ -1167,13 +1167,18 @@ to `/tmp/vibeos-cli/share-blocks.history`: what it shared, the free space, how m
 at 04:30; `status` shows the last nights and `remove` takes it away. The round makes way for the
 integrator: it doesn't start while there is a BUILD-HOLD, while a gate or a landing runs or while
 the integrator's worktree is busy or a seed is being published. When one of these begins later, it
-pauses and goes on afterwards with the files it has found. With less than 8 GiB of memory available
+pauses within seconds, in the middle of a large file too, and goes on afterwards with the files it
+has found, as far as they and their worktrees are still as they were. While its threads read or
+share files they hold a lock on `~/.local/state/vibeos/share.working`. To be sure that they stand
+still, write the BUILD-HOLD and then wait for that lock, with a limit:
+`flock -w 60 ~/.local/state/vibeos/share.working true` (exit 1: not within 60 s). With less than 8 GiB of memory available
 it ends. It tries again every 15 minutes and is over by 06:00. Worktrees that build or install are
 left out, and the integrator's while it isn't on `master`. Each night is
 one line in `~/.local/state/vibeos/share-nightly.log`: what was shared, what was left out and why.
-If a shared file ever reads back with other contents, no round starts any more, by hand neither:
-the reason is in `share-nightly.stopped` beside the log and in the integrator's handoff folder as
-`SHARE-STOPPED`. The timer runs a copy of the tool, so install again after changing it, and only
+If a shared file ever reads back with other contents, no round starts any more, by hand neither, and
+one that runs ends: the reason is in `share-nightly.stopped` beside the log and in the integrator's
+handoff folder as `SHARE-STOPPED`. Either note is enough, so both must go before it shares again,
+and anybody may write the second one to stop it. The timer runs a copy of the tool, so install again after changing it, and only
 while the user's systemd is up (without lingering: while somebody is logged in).
 
 A full prune and `--trim` leave the trees in `tools/vibeos-build/src/off_limits.txt` out, and

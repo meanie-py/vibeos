@@ -8,8 +8,15 @@
 //! from starting, it tries again every 15 minutes until 06:00. Files of a worktree that builds or
 //! installs stay as they are, and those of the integrator's while it isn't on master.
 //!
+//! It asks before every file and every MiB of one, and holds a lock on `SIGN` except while it waits.
+//! So whoever needs the disk to themselves writes the BUILD-HOLD and then waits for that lock:
+//! `flock -w 60 ~/.local/state/vibeos/share.working true`. That takes a few seconds, no longer than
+//! the limit it names, and nothing if no round runs or one was killed.
+//!
 //! One line a night goes to `share-nightly.log`. If a shared file reads back other than before,
-//! no round starts any more, by hand neither, until somebody has looked and removed the note.
+//! no round starts any more, by hand neither, and one that runs ends, until somebody has looked and
+//! removed both notes: `share-nightly.stopped`, and SHARE-STOPPED in the handoff folder, which
+//! anybody may write.
 use crate::{Error, Result};
 use chrono::{NaiveDateTime, NaiveTime};
 use std::{
@@ -23,6 +30,9 @@ pub const UNIT: &str = "vibeos-share-nightly";
 const FROM: (u32, u32) = (4, 30);
 const TO: (u32, u32) = (6, 0);
 const AGAIN: Duration = Duration::from_secs(15 * 60);
+
+/// Locked in the state folder by a round's threads while they work.
+pub const SIGN: &str = "share.working";
 
 /// What a round of `prune --share --apply` did.
 #[derive(Debug, Default, Clone)]
@@ -59,14 +69,13 @@ pub fn outside(now: NaiveDateTime) -> bool {
 pub fn state_dir(home: &str) -> PathBuf {
     Path::new(home).join(".local/state/vibeos")
 }
-/// Why nothing may be shared any more, if a round once found a wrong file.
-pub fn stopped_for_good(state: &Path) -> Option<String> {
-    let note = state.join("share-nightly.stopped");
-    match fs::read_to_string(&note) {
+/// Why nothing may be shared any more: a round once found a wrong file, or somebody says so.
+pub fn stopped_for_good(state: &Path, handoff: &Path) -> Option<String> {
+    [state.join("share-nightly.stopped"), handoff.join("SHARE-STOPPED")].iter().find_map(|note| match fs::read_to_string(note) {
         Ok(text) => Some(format!("{} (remove {} once the cause is known)", text.lines().next().unwrap_or("stopped"), note.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => None,
         Err(e) => Some(format!("{} can't be read: {e}", note.display())),
-    }
+    })
 }
 /// Any round that finds a wrong file ends the sharing, the nightly one and those by hand.
 pub fn stop_for_good(state: &Path, handoff: &Path, wrong: &[PathBuf], when: NaiveDateTime) -> Result<()> {
@@ -76,7 +85,7 @@ pub fn stop_for_good(state: &Path, handoff: &Path, wrong: &[PathBuf], when: Naiv
     }
     fs::create_dir_all(state)?;
     fs::write(state.join("share-nightly.stopped"), &text)?;
-    // The note above is what stops it. This one is for the integrator and the control plane.
+    // Either note stops it. This one is where the integrator and the control plane look.
     if handoff.is_dir() {
         fs::write(handoff.join("SHARE-STOPPED"), &text)?;
     }
@@ -93,7 +102,7 @@ fn log(n: &Night, began: NaiveDateTime, what: &str) -> Result<()> {
 
 pub fn night(n: &mut Night) -> Result<u8> {
     let began = (n.clock)();
-    if let Some(why) = stopped_for_good(n.state) {
+    if let Some(why) = stopped_for_good(n.state, n.handoff) {
         log(n, began, &format!("nothing: stopped for good, {why}"))?;
         return Ok(0);
     }
@@ -128,6 +137,11 @@ pub fn night(n: &mut Night) -> Result<u8> {
                 }
             }
         };
+        // Written while the round ran: no new try, not even after the note's removal this night.
+        if let Some(why) = stopped_for_good(n.state, n.handoff) {
+            log(n, began, &format!("STOPPED FOR GOOD: {why}; {}, not a whole round", summary(&all)))?;
+            return Ok(0);
+        }
         if !whys.contains(&why) {
             whys.push(why);
         }
@@ -184,8 +198,8 @@ fn unit_files(home: &str) -> [PathBuf; 2] {
 
 type Systemctl<'a> = &'a dyn Fn(&[&str]) -> Result<()>;
 
-pub fn install(home: &str, from: &Path, repo: &Path, systemctl: Systemctl) -> Result<()> {
-    if let Some(why) = stopped_for_good(&state_dir(home)) {
+pub fn install(home: &str, handoff: &Path, from: &Path, repo: &Path, systemctl: Systemctl) -> Result<()> {
+    if let Some(why) = stopped_for_good(&state_dir(home), handoff) {
         return Err(Error::new(format!("sharing is stopped: {why}")).with_kind("Refused"));
     }
     let program = program(home);
@@ -225,9 +239,9 @@ pub fn remove(home: &str, systemctl: Systemctl) -> Result<()> {
     Ok(())
 }
 
-pub fn status(home: &str) {
+pub fn status(home: &str, handoff: &Path) {
     println!("{UNIT}: {}", if unit_files(home).iter().all(|f| f.exists()) { "installed" } else { "not installed" });
-    if let Some(why) = stopped_for_good(&state_dir(home)) {
+    if let Some(why) = stopped_for_good(&state_dir(home), handoff) {
         println!("  STOPPED: {why}");
     }
     let log = fs::read_to_string(state_dir(home).join("share-nightly.log")).unwrap_or_default();
@@ -311,12 +325,41 @@ mod tests {
         assert_eq!((rc, ran), (1, 1));
         assert!(log.contains("STOPPED FOR GOOD"), "{log}");
         assert!(fs::read_to_string(t.path().join("SHARE-STOPPED")).unwrap().contains("/w/build-amd64/x.dll"));
-        assert!(stopped_for_good(t.path()).unwrap().contains("share-nightly.stopped"));
+        assert!(stopped_for_good(t.path(), t.path()).unwrap().contains("share-nightly.stopped"));
         // The next nights don't share, and an installation doesn't get round it.
         assert_eq!(run(t.path(), day(4, 30), |_| None, vec![]).1, 0);
         let home = t.path().join("home");
         stop_for_good(&state_dir(home.to_str().unwrap()), t.path(), &[], day(5, 0)).unwrap();
-        assert!(install(home.to_str().unwrap(), Path::new("/bin/true"), t.path(), &|_| panic!("no systemctl")).is_err());
+        assert!(install(home.to_str().unwrap(), &home, Path::new("/bin/true"), t.path(), &|_| panic!("no systemctl")).is_err());
+    }
+    #[test]
+    fn a_stop_note_written_while_it_runs_or_waits_ends_the_night() {
+        for waits in [false, true] {
+            let t = tempfile::tempdir().unwrap();
+            let note = t.path().join("SHARE-STOPPED");
+            let stop = |now| {
+                (waits && now >= day(4, 45)).then(|| fs::write(&note, "by hand\n").unwrap());
+                waits.then(|| "BUILD-HOLD".into())
+            };
+            let now = Cell::new(day(4, 30));
+            let mut ran = 0;
+            night(&mut Night {
+                state: &t.path().join("state"),
+                handoff: t.path(),
+                clock: &|| now.get(),
+                stop: &|| stop(now.get()),
+                round: &mut || {
+                    ran += 1;
+                    fs::write(&note, "by hand\n").unwrap();
+                    Ok(Round { stopped: Some("sharing is stopped".into()), ..round(1) })
+                },
+                sleep: &|d| now.set(now.get() + d),
+            })
+            .unwrap();
+            assert_eq!((ran, now.get()), if waits { (0, day(4, 45)) } else { (1, day(4, 30)) });
+            let log = fs::read_to_string(t.path().join("state/share-nightly.log")).unwrap();
+            assert!(log.contains("STOPPED FOR GOOD: by hand") && log.contains("SHARE-STOPPED") && log.lines().count() == 1, "{log}");
+        }
     }
     #[test]
     fn it_installs_a_copy_of_the_program_and_takes_everything_away_again() {
@@ -327,7 +370,7 @@ mod tests {
         let calls = RefCell::new(vec![]);
         let systemctl = |a: &[&str]| { calls.borrow_mut().push(a.join(" ")); Ok(()) };
         for _ in 0..2 {
-            install(home, &from, Path::new("/r/50% \"q\""), &systemctl).unwrap();
+            install(home, t.path(), &from, Path::new("/r/50% \"q\""), &systemctl).unwrap();
         }
         let service = fs::read_to_string(&unit_files(home)[0]).unwrap();
         assert!(service.contains("--root \"/r/50%% \\\"q\\\"\" cli prune --share --nightly run\n"), "{service}");
