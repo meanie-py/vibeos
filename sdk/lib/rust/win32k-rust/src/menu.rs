@@ -5311,7 +5311,9 @@ unsafe fn MENU_TrackMenu(
     }
 
     if pressed_outside {
-        // The menu is gone; another program's window gets the press now, before its button is released.
+        // The menu is gone; another program's window gets the press now, before its button is released,
+        // and may open a menu with it.
+        MENU_ForgetTopPopup();
         co_IntGetPeekMessage(
             &mut msg,
             core::ptr::null_mut(),
@@ -5403,6 +5405,16 @@ unsafe extern "C" fn MENU_ExitTracking(pWnd: PWND, bPopup: BOOL, wFlags: UINT) -
     MENU_ExitTracking_impl(pWnd, bPopup, wFlags)
 }
 
+/// `top_popup` is one for all programs: a thread clears it only for a menu of its own, since the
+/// press that ended that menu may have opened another program's meanwhile.
+unsafe fn MENU_ForgetTopPopup() {
+    let window = ValidateHwndNoErr(top_popup);
+    if window.is_null() || head_pti(window) == GetW32ThreadInfo() {
+        top_popup = core::ptr::null_mut();
+        top_popup_hmenu = core::ptr::null_mut();
+    }
+}
+
 unsafe fn MENU_ExitTracking_impl(pWnd: PWND, bPopup: BOOL, wFlags: UINT) -> BOOL {
     IntNotifyWinEvent(EVENT_SYSTEM_MENUEND as DWORD, pWnd, OBJID_WINDOW as LONG, CHILDID_SELF as LONG, 0);
 
@@ -5412,8 +5424,7 @@ unsafe fn MENU_ExitTracking_impl(pWnd: PWND, bPopup: BOOL, wFlags: UINT) -> BOOL
 
     co_UserShowCaret(core::ptr::null_mut());
 
-    top_popup = core::ptr::null_mut();
-    top_popup_hmenu = core::ptr::null_mut();
+    MENU_ForgetTopPopup();
 
     TRUE as BOOL
 }
