@@ -103,17 +103,25 @@ TestMessageHandler(
     if (!Result->IsWindowThread)
         return STATUS_SUCCESS;
 
-    Result->LimitBefore = StackLimit();
-    for (Round = 0; Round < OOM_DRAIN_ROUNDS; Round++)
+    /* Another thread can free a page between the last drain and the callback, and then the stack grows
+     * rightly. There is room for one more try: each growth takes 12 KB for good, the last one below included, and
+     * a stack of 72 KB starts with 48. */
+    for (Result->PagesCame = 0; ; Result->PagesCame++)
     {
+        Result->LimitBefore = StackLimit();
+        for (Round = 0; Round < OOM_DRAIN_ROUNDS; Round++)
+        {
+            Count = DrainPages(Count);
+            Timeout.QuadPart = -50 * 10 * 1000; /* 50 ms */
+            KeDelayExecutionThread(KernelMode, FALSE, &Timeout);
+        }
         Count = DrainPages(Count);
-        Timeout.QuadPart = -50 * 10 * 1000; /* 50 ms */
-        KeDelayExecutionThread(KernelMode, FALSE, &Timeout);
-    }
-    Count = DrainPages(Count);
 
-    Result->StatusWithoutPages = CallBack();
-    Result->LimitWithoutPages = StackLimit();
+        Result->StatusWithoutPages = CallBack();
+        Result->LimitWithoutPages = StackLimit();
+        if (Result->LimitWithoutPages == Result->LimitBefore || Result->PagesCame == 1)
+            break;
+    }
 
     GiveBackPages(0, Count);
 

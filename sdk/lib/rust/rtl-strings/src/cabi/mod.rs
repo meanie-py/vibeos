@@ -2559,6 +2559,7 @@ pub unsafe extern "system" fn RtlEqualPrefixSid(s1: *const u8, s2: *const u8) ->
 }
 
 /// `NTSTATUS NTAPI RtlCopySidAndAttributesArray(...)`.
+/// Either array may stand directly behind a SID, which ends on a multiple of 4.
 #[cfg_attr(not(feature = "bldr"), no_mangle)]
 pub unsafe extern "system" fn RtlCopySidAndAttributesArray(
     count: u32,
@@ -2572,15 +2573,15 @@ pub unsafe extern "system" fn RtlCopySidAndAttributesArray(
     let mut area = sid_area;
     let mut area_size = sid_area_size;
     for i in 0..count as usize {
-        let s = &*src.add(i);
+        let s = src.add(i).read_unaligned();
         let sid_length = sid::length(*s.sid.add(1));
         if sid_length > area_size {
             return STATUS_BUFFER_TOO_SMALL;
         }
         area_size -= sid_length;
-        let d = &mut *dest.add(i);
-        d.sid = area;
-        d.attributes = s.attributes;
+        let d = dest.add(i);
+        (&raw mut (*d).sid).write_unaligned(area);
+        (&raw mut (*d).attributes).write_unaligned(s.attributes);
         core::ptr::copy(s.sid as *const u8, area, sid_length as usize);
         area = area.add(sid_length as usize);
     }

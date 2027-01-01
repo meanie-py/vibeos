@@ -1,7 +1,7 @@
 /*
- * NtLockFile with an event: a handle that isn't an event is answered with an error, and the file can
- * be closed and deleted afterwards. With a real event the lock is taken. Prints the same lines on
- * Windows 11 (`vibeos-cli winref run`).
+ * NtLockFile with an event: whatever the handle is, the file can be closed and deleted afterwards.
+ * The lines are the same on Windows 11 (`vibeos-cli winref run`), except for the notes: it takes a
+ * lock that needs no waiting without looking at the event, so a wrong handle is no error there.
  */
 #include <windows.h>
 #include <winternl.h>
@@ -26,8 +26,9 @@ static void try(const char *what, HANDLE event)
     status = NtLockFile(file, event, NULL, NULL, &iosb, &offset, &length, 0, TRUE, TRUE);
     closed = CloseHandle(file);
     deleted = DeleteFileW(path);
-    printf("%s: status=0x%lx closed=%d deleted=%d there=%d\n", what, (unsigned long)status, closed,
-           deleted, GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES);
+    printf("note: %s status=0x%lx\n", what, (unsigned long)status);
+    printf("%s: closed=%d deleted=%d there=%d\n", what, closed, deleted,
+           GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES);
 }
 int main(void)
 {
