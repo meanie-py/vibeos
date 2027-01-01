@@ -107,6 +107,8 @@ pub struct parser {
     pub backslash: BOOL,
     pub unicode_in_asc: BOOL,
     pub state: i32,
+    /// The last line read ends in the middle of something. The C has no such field.
+    pub cut: bool,
 }
 pub type PPARSER = *mut parser;
 
@@ -765,6 +767,7 @@ unsafe extern "C" fn line_start_state(parser: *mut parser, pos: *mut WCHAR) -> *
         return core::ptr::null_mut();
     }
 
+    (*parser).cut = false;
     p = line;
     while *p != 0 {
         match *p as i32 {
@@ -802,6 +805,7 @@ unsafe extern "C" fn key_name_state(mut parser: *mut parser, mut pos: *mut WCHAR
         }
         key_end = wcsrchr(p, ']' as WCHAR) as *mut WCHAR;
         if key_end.is_null() {
+            (*parser).cut = true;
             break 'done;
         }
 
@@ -845,6 +849,7 @@ unsafe extern "C" fn quoted_value_name_state(
     free((*parser).value_name as *mut core::ffi::c_void);
     (*parser).value_name = core::ptr::null_mut::<WCHAR>();
     if REGPROC_unescape_string(val_name, core::ptr::addr_of_mut!(p)) == 0 {
+        (*parser).cut = true;
         set_state(parser, (LINE_START) as parser_state);
         return val_name;
     } else {
@@ -950,6 +955,7 @@ unsafe extern "C" fn string_data_state(parser: *mut parser, pos: *mut WCHAR) -> 
 
     'invalid: {
         if REGPROC_unescape_string((*parser).data as *mut WCHAR, core::ptr::addr_of_mut!(line)) == 0 {
+            (*parser).cut = true;
             break 'invalid;
         }
 
@@ -1042,6 +1048,8 @@ unsafe extern "C" fn hex_multiline_state(parser: *mut parser, pos: *mut WCHAR) -
 
     line = (get_line.unwrap_unchecked())((*parser).file);
     if line.is_null() {
+        // After a backslash there should have been more. What there is counts, as on Windows.
+        (*parser).cut = true;
         prepare_hex_string_data(parser);
         set_state(parser, (SET_VALUE) as parser_state);
         return pos;
@@ -1262,6 +1270,7 @@ pub unsafe extern "C" fn import_registry_file(mut reg_file: *mut FILE) -> BOOL {
         backslash: 0,
         unicode_in_asc: 0,
         state: HEADER,
+        cut: false,
     };
     let mut pos: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
 
@@ -1321,7 +1330,11 @@ pub unsafe extern "C" fn import_registry_file(mut reg_file: *mut FILE) -> BOOL {
     free(parser.value_name as *mut ::core::ffi::c_void);
     close_key(&raw mut parser);
 
-    return (TRUE) as BOOL;
+    // The C reports success for a file that can't be read to its end or that is cut off.
+    extern "C" {
+        fn ferror(file: *mut FILE) -> i32;
+    }
+    return (!parser.cut && ferror(reg_file) == 0) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn delete_registry_key(mut reg_key_name: *mut WCHAR) {
