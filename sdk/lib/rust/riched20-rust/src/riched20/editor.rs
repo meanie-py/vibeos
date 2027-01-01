@@ -304,6 +304,10 @@ unsafe extern "C" fn ME_StreamInText(
     let mut is_read: BOOL = (FALSE as i32);
     let mut cp: DWORD = CP_ACP;
     let mut copy: DWORD = 0;
+    // Carriage returns at the end of a block wait for the next one: a line feed there belongs to
+    // the same line break. The C makes two of it.
+    const BREAK: [WCHAR; 3] = [0x0D, 0x0D, 0x0A];
+    let mut returns: usize = 0;
     let mut conv_buf: [::core::ffi::c_char; (4 + STREAMIN_BUFFER_SIZE) as _] =
         [0; (4 + STREAMIN_BUFFER_SIZE) as _];
     static bom_utf8: [::core::ffi::c_char; 3] = [
@@ -419,6 +423,23 @@ unsafe extern "C" fn ME_StreamInText(
                 as *mut WCHAR;
         }
 
+        if returns > 0 && nWideChars > 0 {
+            let feed = (*pText == 0x0A) as usize;
+            ME_InsertTextFromCursor(
+                editor,
+                0,
+                BREAK[2 - returns..].as_ptr(),
+                (returns + feed) as i32,
+                style,
+            );
+            pText = pText.add(feed);
+            nWideChars -= feed as LONG;
+            returns = 0;
+        }
+        while returns < 2 && nWideChars > 0 && *pText.add(nWideChars as usize - 1) == 0x0D {
+            nWideChars -= 1;
+            returns += 1;
+        }
         ME_InsertTextFromCursor(
             editor,
             0,
@@ -433,6 +454,9 @@ unsafe extern "C" fn ME_StreamInText(
         if (1) == 0 {
             break;
         }
+    }
+    if returns > 0 {
+        ME_InsertTextFromCursor(editor, 0, BREAK.as_ptr(), returns as i32, style);
     }
     return total_bytes_read;
 }
