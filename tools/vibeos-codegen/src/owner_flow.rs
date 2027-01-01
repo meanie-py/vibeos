@@ -403,6 +403,17 @@ fn fails(stmt: Node, src: &str, status: &str, var: &str) -> bool {
         })
 }
 
+/// The arm for a good status, when there's no other.
+fn succeeds<'t>(stmt: Node<'t>, src: &str, status: &str) -> Option<Node<'t>> {
+    let branch = if stmt.kind() == "expression_statement" { stmt.named_child(0)? } else { stmt };
+    let cond = text(branch.child_by_field_name("condition")?, src);
+    (branch.kind() == "if_expression"
+        && branch.child_by_field_name("alternative").is_none()
+        && [format!("{status} >= 0"), format!("NT_SUCCESS({status})"), format!("NT_SUCCESS!({status})"),
+            format!("{status} == STATUS_SUCCESS")].contains(&cond.to_owned()))
+    .then(|| branch.child_by_field_name("consequence").unwrap())
+}
+
 /// `ObCreateObject` hands its object out through the last argument, a lookup through the fifth.
 fn acquired<'s>(stmt: Node, src: &'s str) -> Option<(&'s str, &'s str)> {
     status_and_slot(stmt, src, "ObReferenceObjectByHandle", 6, 4)
@@ -444,8 +455,16 @@ fn site<'t>(items: &[Node<'t>], at: usize, block: Node<'t>, function: Node<'t>, 
     }) {
         check += 1;
     }
-    let Some(test) = items.get(check).filter(|n| fails(**n, src, status, var)) else {
-        return left(items[at], "no plain check of the status with a return behind it");
+    let Some(test) = items.get(check).copied() else {
+        return left(items[at], "nothing behind the call");
+    };
+    // Either the failure returns and the rest of the block has the reference, or an arm has it.
+    let (block, rest, start) = if fails(test, src, status, var) {
+        (block, items[check + 1..].to_vec(), test.end_byte())
+    } else if let Some(arm) = succeeds(test, src, status) {
+        (arm, children(arm), arm.start_byte() + 1)
+    } else {
+        return left(items[at], "no plain check of the status behind the call");
     };
     let returns = function.child_by_field_name("return_type").map(|n| text(n, src));
     if returns != Some("NTSTATUS") {
@@ -454,10 +473,9 @@ fn site<'t>(items: &[Node<'t>], at: usize, block: Node<'t>, function: Node<'t>, 
     if outlives(block, items[at], function, src, var) {
         return left(items[at], "the pointer is used outside the block that fetched it");
     }
-    let rest = &items[check + 1..];
     let whole = function.child_by_field_name("body") == Some(block);
     let result = rest.last().copied().filter(|n| whole && n.kind() != "expression_statement");
-    let stores = stores(rest, result, src, var);
+    let stores = stores(&rest, result, src, var);
     if stores.len() > 6 {
         return left(items[at], "stored in more than six places");
     }
@@ -468,7 +486,7 @@ fn site<'t>(items: &[Node<'t>], at: usize, block: Node<'t>, function: Node<'t>, 
         let handed: Vec<Node> = stores.iter().enumerate()
             .filter(|(i, _)| choice >> i & 1 == 1).map(|(_, n)| *n).collect();
         let mut flow = Flow { src, var, handed: &handed, loops: vec![], edits: vec![], releases: 0, exits: 0 };
-        let end = flow.sequence(rest.to_vec(), Way::Held).and_then(|end| flow.leave(block, end));
+        let end = flow.sequence(rest.clone(), Way::Held).and_then(|end| flow.leave(block, end));
         match end {
             // One store keeps the reference and another only the address: which is which?
             Ok(_) if !handed.is_empty() && handed.len() < stores.len() => {
@@ -484,9 +502,10 @@ fn site<'t>(items: &[Node<'t>], at: usize, block: Node<'t>, function: Node<'t>, 
     let Some((mut edits, releases, exits)) = answers.pop() else {
         return Err(first.unwrap());
     };
-    let start = src[..test.start_byte()].rfind('\n').map_or(0, |i| i + 1);
-    let indent: String = src[start..].chars().take_while(|c| *c == ' ').collect();
-    edits.push((test.end_byte()..test.end_byte(), guard(&indent, var)));
+    let first = rest.first().map_or(test, |n| *n);
+    let line = src[..first.start_byte()].rfind('\n').map_or(0, |i| i + 1);
+    let indent: String = src[line..].chars().take_while(|c| *c == ' ').collect();
+    edits.push((start..start, guard(&indent, var)));
     Ok((edits, releases, exits))
 }
 
@@ -535,6 +554,8 @@ pub struct Found {
     /// Line, function, variable, releases, exits after one.
     pub done: Vec<(Site, usize, usize)>,
     pub left: Vec<(Site, Left)>,
+    /// Places with a guard already.
+    pub owned: usize,
 }
 
 pub fn find(src: &str, only: &BTreeSet<String>) -> Result<Found, String> {
@@ -565,7 +586,7 @@ pub fn find(src: &str, only: &BTreeSet<String>) -> Result<Found, String> {
                         found.done.push((place, releases, exits));
                         vars.insert(var);
                     }
-                    Err(why) if why.why == OWNED => {}
+                    Err(why) if why.why == OWNED => found.owned += 1,
                     Err(why) => found.left.push((place, why)),
                 }
             }
@@ -597,7 +618,7 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
     if files.is_empty() {
         return Err(USAGE.into());
     }
-    let (mut sites, mut releases, mut skipped) = (0, 0, 0);
+    let (mut sites, mut releases, mut skipped, mut owned) = (0, 0, 0, 0);
     let mut changes = vec![];
     for file in files {
         let path = root.join(file).canonicalize().map_err(|e| format!("{file}: {e}"))?;
@@ -612,6 +633,7 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
         }
         sites += found.done.len();
         skipped += found.left.len();
+        owned += found.owned;
         if write && !found.edits.is_empty() {
             let krate = path.ancestors().find(|p| p.join("src/lib.rs").exists()).ok_or(USAGE)?;
             let lib = fs::read_to_string(krate.join("src/lib.rs")).map_err(|e| e.to_string())?;
@@ -625,7 +647,7 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
         fs::write(&path, out).map_err(|e| e.to_string())?;
     }
     println!(
-        "{} {sites} references with {releases} releases, left {skipped}",
+        "{} {sites} references with {releases} releases, left {skipped}, {owned} have a guard",
         if write { "converted" } else { "would convert" }
     );
     Ok(0)
@@ -714,7 +736,7 @@ mod tests {
             ("    Lock(Token);", "    ObReferenceObject(Token);",
                 "ObReferenceObject changes the count in a form that isn't a plain release"),
             ("        return Status;\n", "        note(Status);\n",
-                "no plain check of the status with a return behind it"),
+                "no plain check of the status behind the call"),
             ("-> NTSTATUS", "-> BOOLEAN", "the function doesn't return a status"),
         ] {
             let src = INPUT.replacen(from, to, 1);
@@ -751,6 +773,22 @@ mod tests {
         assert!(why(&src).starts_with("the pointer is used outside"));
         let src = src.replace("finish(Token)", "finish()").replace("if wanted {", "while again(Token) {");
         assert!(why(&src).starts_with("the pointer is used outside"));
+    }
+
+    #[test]
+    fn the_arm_for_a_good_status_has_the_reference() {
+        let src = INPUT.replace(
+            "    if Status < 0 {\n        DPRINT1!(\"no token\\n\");\n        return Status;\n    }\n",
+            "    if Status >= 0 {\n",
+        ).replace("    finish()", "    }\n    finish()");
+        let found = all(&src);
+        assert_eq!(found.done.len(), 1, "{:?}", found.left);
+        let out = render(&src, found.edits).unwrap();
+        assert!(out.contains("if Status >= 0 {\n    // SAFETY"), "{out}");
+        assert!(why(&src.replace("    finish()", "    finish(Token)")).starts_with("the pointer is used outside"));
+        assert!(why(&src.replace("    ObfDereferenceObject(Token as PVOID);\n", "")).starts_with("EXIT WITHOUT"));
+        let other = src.replace("    }\n    finish()", "    } else { log(); }\n    finish()");
+        assert!(why(&other).starts_with("no plain check"));
     }
 
     #[test]
