@@ -1,0 +1,33 @@
+# shell32's file operations on folders: a path that doesn't fit is an error, and neither that nor a
+# link to a folder makes them touch another folder: cwd=3 and outside=2 say that the marker files are
+# still there. No oracle: the C deletes the current folder's files. The guest's FAT disk has no
+# links; `vibeos-cli winref run` shows those cases on Windows 11 (20261231-190343-dV3w8N): it
+# removes or moves the link alone, and where a file has the link's name it gives 126. A copy whose
+# path gets too long gives 121 there too; the deletes and the move work there.
+module: delfolder
+variants:
+  rust: '%SystemRoot%\bin\modrun\delfolder.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/delfolder-{arch}.exe', dest: bin/modrun/delfolder.exe}
+cases:
+  - id: all
+    expect:
+      - 'long-file: result=206 aborted=0 tree=1 deep=1 cwd=3 outside=2'
+      - 'long-folder: result=206 aborted=0 tree=1 deep=1 cwd=3 outside=2'
+      - 'long-copy: result=121 aborted=0 source=1 arrived=0 cwd=3 outside=2'
+      - 'long-move: result=121 aborted=0 source=1 arrived=0 cwd=3 outside=2'
+      - 'edge: result=206 aborted=0 tree=1 deep=1 cwd=3 outside=2'
+      - 'large: copy=0/200 move=0/0/200 delete=0/0 bin=0/0 aborted=0 cwd=3 outside=2'
+      - 'junction-inside: no link, err=1 cwd=3 outside=2'
+      - 'junction-itself: no link, err=1 cwd=3 outside=2'
+      - 'junction-bin: no link, err=1 cwd=3 outside=2'
+      - 'junction-move-inside: no link, err=1 cwd=3 outside=2'
+      - 'junction-move-itself: no link, err=1 cwd=3 outside=2'
+      - 'junction-onto-file: no link, err=1 cwd=3 outside=2'
+      - 'symlink-inside: no link, err=1 cwd=3 outside=2'
+      - 'symlink-itself: no link, err=1 cwd=3 outside=2'
+      - 'symlink-bin: no link, err=1 cwd=3 outside=2'
+      - 'symlink-move-inside: no link, err=1 cwd=3 outside=2'
+      - 'symlink-move-itself: no link, err=1 cwd=3 outside=2'
+      - 'probe done'
+    timeout: 300
