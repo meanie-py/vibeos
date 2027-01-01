@@ -12177,6 +12177,11 @@ per-arch accelerator cap, so a parallel repro just queues.
   that symbolicates the whole retained crash corpus offline, no VM. Stable across boots on arm64
   for a given build. The derive-from-`module+offset`-pairs method below is the *fallback* for
   logs predating this line.
+- **Which of the two kernels it was, the next line says:** `[KRNLBASE] this kernel is ntkrnlmp.exe`
+  (or `ntoskrnl.exe`). The file name doesn't: setup installs `ntkrnlmp.exe` as `ntoskrnl.exe`, so
+  an installed system's `[FLDR] load` line and crash banner say `ntoskrnl.exe` for both. `sym`, the
+  triage and `pc-sample` go by this line. For a log without it they name no function and say that
+  the kernel is unknown, unless the loader read `ntkrnlmp.exe`; then pass `--module ntkrnlmp.exe` or `--image`.
 - **A relocated driver: pass the bugcheck's `module+offset` straight to `sym`:**
   `./vibeos-cli sym --arch arm64 ndis.sys+0x12D10` (or `--module ndis.sys 0x12D10`). **arm64 0x1E
   with `TrapFrame.Pc = 0`** is a call through a NULL function pointer: the caller is only in

@@ -1293,15 +1293,21 @@ def _check_computer_type(serial: str) -> list[str]:
 
 
 def _check_processors(serial: str, boots: int) -> list[str]:
-    """Every installed boot brings up all the processors that VIBEOS_QEMU_SMP asked for."""
+    """Every installed boot runs the multiprocessor kernel, named ntoskrnl.exe there, and brings up
+    all the processors that VIBEOS_QEMU_SMP asked for."""
     smp = int(os.environ.get("VIBEOS_QEMU_SMP", "").strip() or 1)
     online = [len(re.findall(rf"\[SMP\] processor {n} online", serial)) for n in range(1, smp)]
     print(f"[install] {smp} processor(s), {boots} boots; further ones online: {online}")
-    return [
+    kernels = re.findall(r"\[KRNLBASE\] this kernel is (\S+)", serial)
+    print(f"[install] installed kernel: {', '.join(sorted(set(kernels))) or 'not named'}")
+    problems = [
         f"stage 2: processor {n} came online in {count} of {boots} boots"
         for n, count in enumerate(online, 1)
         if count != boots
     ]
+    if kernels != ["ntkrnlmp.exe"] * boots:
+        problems.append(f"stage 2: {boots} boots ran the kernels {kernels}, not ntkrnlmp.exe each")
+    return problems
 
 
 def _check_skipped_files(serial: str) -> list[str]:

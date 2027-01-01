@@ -516,8 +516,8 @@ unsafe extern "C" fn GetComputerIdentifier(
         return (FALSE) as u8;
     }
 
-    // Every amd64 computer gets the multiprocessor kernel and HAL, as in the C. They run on a single
-    // processor too, and a virtual machine may be given more of them later.
+    // Every amd64 computer gets the multiprocessor kernel and HAL, as the C does without KDBG. They
+    // run on a single processor too, and a virtual machine may be given more of them later.
     #[cfg(target_arch = "x86_64")]
     {
         ComputerIdentifier = COMPUTER_X64_MP.as_ptr();
