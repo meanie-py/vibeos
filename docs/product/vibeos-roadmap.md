@@ -1165,6 +1165,29 @@ A row goes once its fix has landed. **Plan:** this section.
   empty and has to be written. Medium. **Done when:** in QEMU a controller of each kind is disabled and enabled again
   while a stick behind it is being read, twenty times, and the stick works afterwards.
 
+**Changed USB sticks and memory cards, owner CRT.** A verify tells another medium by its label, serial number and the FAT sectors
+that are in memory (fastfat `fat_compare.rs`). Payloads stickmix and stickcalm test it. What is left:
+
+- **Unwritten FAT sectors and folder pages go over another computer's changes.** A stick is taken out with changes still in
+  memory, another computer writes to it, and it comes back. Sectors that we have changed are left out of the comparison, and
+  ours are written. Seen in runs: clusters that stay marked as used. Concluded from the mechanism, no test shows it:
+  clusters that the other computer took could be marked as free, and a later file would get them. Medium: keep a checksum per sector of what was
+  last read or written, and compare that. A false alarm loses good data, so it needs its own tests. **Done when:**
+  stickmix changes such a sector elsewhere, and the stick counts as another medium.
+- **An exact copy of a stick isn't told from the first,** nor is one that differs only in FAT sectors that aren't in memory, or that we have
+  changed. **Next:** measure what Windows 11 does. **Done when:** ours is at least as careful.
+- **A program isn't told when its data is lost that way.** Its next call fails, but data that was only in the cache goes with a line
+  in the log. Small. **Done when:** the desktop shows which file it was.
+- **A swap can go unnoticed when the stick gives no reason for an error** (usbstor `reason.rs`): if it fails to answer twice
+  within a minute, and is changed exactly at the second time. If the new one has another size, that may stay unknown after the first time
+  already. **Done when:** the drive is asked with TEST UNIT READY before the next command, or the reason why not is here.
+- **A piece of a large write may still be sent after a change** if it was checked before the count went up, and reaches
+  usbstor after that has emptied its queue. Microseconds; never seen. **Done when:** usbstor compares the count itself.
+- **A sense buffer that a port driver allocates is never freed.** `PORT_ALLOCATED_SENSE` is always 0 and
+  `FREE_PORT_ALLOCATED_SENSE_BUFFER` does nothing in classpnp and cdrom; the C reads SrbFlags. Small. **Done when:** both read the
+  flags, and a test port driver gets its buffer back.
+- **Only tested in QEMU.** Not tested: a real stick, one that loses its own cache in a reset, and a reset reported as such (29h).
+
 **Without an owner:**
 
 - **NVMe gets no shutdown notice.** The driver never sets the controller's shutdown bits. The last flush has gone out by then,
