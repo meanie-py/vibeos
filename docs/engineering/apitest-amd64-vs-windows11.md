@@ -22,7 +22,7 @@ only the two setup rows below; that is a text search, not a test.
 
 **Fixed since, taken out of the list:** 21 GDI rows (2026-12-28; sweeps `20261227-020558-6C7LuF` and
 `20261228-021209-XwGslh`, the same in both; Windows 11 passes them with the same number of checks).
-And 11 more by 2026-12-31. All but `EnumSystemCodePages` pass in `20261228-021209-XwGslh`, a sweep of batch 540 with the GDI branch:
+And 13 more by 2026-12-31. Those up to batch 540 pass in `20261228-021209-XwGslh`, a sweep of batch 540 with the GDI branch:
 
 | Rows | Fixed in batch | Remark |
 |---|---|---|
@@ -30,6 +30,7 @@ And 11 more by 2026-12-31. All but `EnumSystemCodePages` pass in `20261228-02120
 | `advapi32_apitest` `StringSecurityDescriptor` | 539 | the test has 209 checks now, 14 when Windows 11 ran it |
 | `ntdll_apitest` `DllLoadNotification`, `NtAcceptConnectPort`, `NtQuerySection`, `NtUnloadDriver`, `RtlDosSearchPath_Ustr`, `RtlInitializeNtUserPfn`, `RtlpEnsureBufferSize` | 540 | same number of checks as Windows 11, but `RtlpEnsureBufferSize` skips one part (196 checks, Windows 199) |
 | `kernel32_apitest` `EnumSystemCodePages` | 543 | 789 checks, Windows 866 (`20261228-030300-sjZOjY`) |
+| `apphelp_apitest` `layerapi`; `appshim_apitest` `ignoreloadlib` | 550 | from the baseline that came with the fix: 676 checks (Windows 637) and 78 (Windows 78) |
 
 **Failed checks** is the count in each sweep (one number when all eight agree). "Breaks off" means the
 test stopped with that exception, so its later checks are not seen.
@@ -68,14 +69,12 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `npfs_apitest` | named pipe limits | fex, after its repair work |
 | `acpi_apitest` `Bus_PDO_EvalMethod` | ACPI method evaluation | research, last |
 | `cmd_apitest` `fc`; `advpack_apitest`; `fontext_apitest` `GetDisplayNameOf`, `shellext`; `setupapi_apitest` `SetupDiInstallClassExA`; `sfc_apitest` `SfcIsFileProtected`; `shdocvw_apitest` `WinList`; `shlwapi_apitest` `IShellFolderHelpers`, `PathFindOnPath`; `ws2_32_apitest` `open_osfhandle`; `uxtheme_apitest` `GetThemeParseErrorInfo` | one per module (with the Fonts folder names) | rustconv-speedrun |
-| `apphelp_apitest` `layerapi` | a new compatibility layer goes to the end of the list, since Windows 8 it goes first (28 checks); an empty default value in the `Layers` key (5) | CRT |
-| `apphelp_apitest` `db` | `apphelp.dll` says it is version 6.0; with 10.0, `env` runs checks it skips today and `apphelp` expects other results | CRT |
-| `appshim_apitest` `ignoreloadlib` | the shim is in `acgenral.dll` since Windows 8, ours is in `aclayers.dll`; the test stops there | CRT |
+| `apphelp_apitest` `db` | `apphelp.dll` says it is version 6.0; with 10.0, two tests expect Windows 10's tag names and database version | none (roadmap: compatibility shims) |
 | `appshim_apitest` `ignorefreelib` | probably DLLs with thread-local data staying loaded | rustconv-speedrun (with the TLS unload work) |
 | `com_apitest` `windows_storage` | `MruPidlList` and `MruLongList` can't be created through `IUnknown` (2 checks) | CRT |
 | `com_apitest`, the rest of the six rows | mostly which DLL holds a class, which programs don't notice; missing interfaces, of which `IPropertyStore` on shortcuts matters most (roadmap) | none |
 
-## Main list (102 left of 134)
+## Main list (100 left of 134)
 
 | Suite | Subtest | Failed checks | Windows passes | Note |
 |---|---|---|---|---|
@@ -83,9 +82,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `advapi32_apitest` | `RegOpenKeyExW` | 1 | 5 |  |
 | `advpack_apitest` | (whole suite) | 28 | 610 |  |
 | `apphelp_apitest` | `db` | 1 | 908 | runs more checks since the writable folder (1 of 910 fail; before, 0 of 0) |
-| `apphelp_apitest` | `layerapi` | 33 | 637 | runs more checks since the writable folder (33 of 676 fail; before, 23 of 66) |
 | `appshim_apitest` | `ignorefreelib` | 3 | 32 |  |
-| `appshim_apitest` | `ignoreloadlib` | 2 | 78 |  |
 | `cmd_apitest` | `cd` | 7 | 27 | test setup for 4 of 7: lines 51 and 53 use `C:\Program Files`, which the live CD's scratch disk C: doesn't have; line 54 (`cd ""`) is ours |
 | `cmd_apitest` | `fc` | 25 | 310 | runs more checks since the writable folder (25 of 310 fail; before, 0 of 0) |
 | `cmd_apitest` | `pushd` | 6 | 195 | test setup: all 6 come from lines 118, 124 and 125, which use `C:\Program Files` |
@@ -161,7 +158,7 @@ Rows that share a cause are handed out together. Each owner has the reading behi
 | `shlwapi_apitest` | `SHInvokeCommandsOnContextMenu` | breaks off, 0x80000100 | 24 |  |
 | `shlwapi_apitest` | `SHPropertyBag` | breaks off, 0xc0000005 | 241 |  |
 | `ucrtbase_apitest` | `acos` | 14 | 230 |  |
-| `user32_apitest` | `CopyImage` | 3 | 162 |  |
+| `user32_apitest` | `CopyImage` | 3 | 162 | flag 0x10000 is accepted since batch 550; no new run yet |
 | `user32_apitest` | `CreateDialog` | 1 | 4 |  |
 | `user32_apitest` | `CreateWindowEx` | 82 | 482 |  |
 | `user32_apitest` | `DrawText` | 2 | 1081 |  |
@@ -225,7 +222,7 @@ The other 45 rows were read later the same day. Same master, same sweep, no fix 
 | `com_apitest` `ieframe`, `shdocvw`, `shell32`, `zipfldr` | many | missing classes and interfaces. `ShellUIHelper` has code but can't be created: upstream-sync. Attachment services, shell links and icons for `.url` files, folder shortcuts: none | see left |
 | `ntdll_apitest` `NtQueryInformationThread` | 45 checks | 15 information classes are missing; ideal processor, page priority, cycle time and suspend count matter most | none |
 | `kernel32_apitest` `SetComputerNameExW` | 82 checks | the live CD has no `NV Hostname`; its `Hostname` is still `ROSHost` | none |
-| `apphelp_apitest` `apphelp` | 57 checks | `apphelp.dll` says it is version 6.0; 10.0 also needs the newer names | CRT |
+| `apphelp_apitest` `apphelp` | 57 checks | `apphelp.dll` says it is version 6.0; 10.0 also needs the newer names | none (roadmap: compatibility shims) |
 | `shlwapi_apitest` `AssocQueryKey` | 4 checks | an unknown file type doesn't fall back to `HKCR\Unknown` | none |
 | `kernel32_apitest` `DeviceIoControl` | 6 checks | partmgr's answers to short buffers and to the suggested link name | none |
 | `ntdll_apitest` `NtSetInformationProcess` | 5 checks | the size of an LDT entry; working set watch and handle tracing are missing | none |

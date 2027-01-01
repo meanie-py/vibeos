@@ -181,6 +181,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Du har valgt å lagre i rent tekstformat, noe som vil føre til at all formatering går tapt. Er du sikker på at du vil fortsette?"
     STRING_INVALID_NUMBER,       "Ugyldig tallformat"
     STRING_OLE_STORAGE_NOT_SUPPORTED, "OLE storage-dokumenter støttes ikke"
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "Klarte ikke lagre filen."
     STRING_WRITE_ACCESS_DENIED,       "Du har ikke tilgang til å lagre filen."
     STRING_OPEN_FAILED,               "Klarte ikke åpne filen."

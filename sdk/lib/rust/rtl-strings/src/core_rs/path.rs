@@ -73,17 +73,19 @@ pub fn determine_dos_path_name_type_ustr(buf: &[u16]) -> u32 {
     }
 }
 
-/// C-string flavor of the type decision — `RtlDetermineDosPathNameType_U`
-/// (lines 1613-1632 of path.c) peeks `Path[0..=3]` unconditionally.
-/// The cabi shim reads those 4 wide chars; this is the pure decision.
-pub fn determine_dos_path_name_type_u_prefix(p0: u16, p1: u16, p2: u16, p3: u16) -> u32 {
+/// C-string flavor of the type decision, `RtlDetermineDosPathNameType_U`. `at(i)` is the path's
+/// character `i`, asked for only when the ones before it call for it, as in the C.
+pub fn determine_dos_path_name_type_u(at: impl Fn(usize) -> u16) -> u32 {
+    let p0 = at(0);
     if is_path_separator(p0) {
-        if !is_path_separator(p1) {
+        if !is_path_separator(at(1)) {
             return RTL_PATH_TYPE_ROOTED;
         }
+        let p2 = at(2);
         if p2 != b'.' as u16 && p2 != b'?' as u16 {
             return RTL_PATH_TYPE_UNC_ABSOLUTE;
         }
+        let p3 = at(3);
         if is_path_separator(p3) {
             return RTL_PATH_TYPE_LOCAL_DEVICE;
         }
@@ -92,10 +94,10 @@ pub fn determine_dos_path_name_type_u_prefix(p0: u16, p1: u16, p2: u16, p3: u16)
         }
         RTL_PATH_TYPE_ROOT_LOCAL_DEVICE
     } else {
-        if p0 == 0 || p1 != b':' as u16 {
+        if p0 == 0 || at(1) != b':' as u16 {
             return RTL_PATH_TYPE_RELATIVE;
         }
-        if is_path_separator(p2) {
+        if is_path_separator(at(2)) {
             return RTL_PATH_TYPE_DRIVE_ABSOLUTE;
         }
         RTL_PATH_TYPE_DRIVE_RELATIVE
@@ -229,21 +231,29 @@ mod tests {
 
     #[test]
     fn cstring_flavor_drive_absolute() {
-        // "C:\0" — but the C-string flavor reads p0..=p3 unconditionally,
-        // including past the NUL. Mirror that.
-        assert_eq!(
-            determine_dos_path_name_type_u_prefix(b'C' as u16, b':' as u16, b'\\' as u16, 0),
-            RTL_PATH_TYPE_DRIVE_ABSOLUTE
-        );
+        assert_eq!(cstring("C:\\"), RTL_PATH_TYPE_DRIVE_ABSOLUTE);
     }
 
     #[test]
     fn cstring_flavor_relative_on_empty() {
-        // Single NUL at front.
-        assert_eq!(
-            determine_dos_path_name_type_u_prefix(0, 0, 0, 0),
-            RTL_PATH_TYPE_RELATIVE
-        );
+        assert_eq!(cstring(""), RTL_PATH_TYPE_RELATIVE);
+    }
+
+    /// Panics on a character behind the terminator.
+    fn cstring(path: &str) -> u32 {
+        let mut chars = w(path);
+        chars.push(0);
+        determine_dos_path_name_type_u(|i| chars[i])
+    }
+
+    #[test]
+    fn cstring_flavor_agrees_with_the_counted_one_and_stops_at_the_terminator() {
+        for path in [
+            "", "C", "C:", r"C:\", "C:x", "x", "xy", r"\", "/", r"\x", r"\\", "//", r"\\x", r"\\.", r"\\?",
+            r"\\.\", r"\\?\", r"\\.x", r"\\?x", "//./", r"\/.\x",
+        ] {
+            assert_eq!(cstring(path), determine_dos_path_name_type_ustr(&w(path)), "{path}");
+        }
     }
 
     // ------ length_without_trailing_separators ------

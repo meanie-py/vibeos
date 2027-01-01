@@ -109,8 +109,10 @@ fn gate_command(a: &Value) -> Result<Value> {
     let cwd = a["cwd"].as_str().unwrap_or(".");
     let root = a["root"].as_str().unwrap_or(cwd);
     let dir = (Path::new(root) != Path::new(cwd)).then(|| Path::new(root).join(".command-output"));
+    let (hold, note) = crate::vm_memory::command_hold(&a["env"]).unzip();
     let result = cli_artifacts::command(&json!({"dir": dir, "repo": cwd, "argv": a["argv"],
-        "cwd": cwd, "env": a["env"], "timeout": a["timeout"]}))?;
+        "cwd": cwd, "env": a["env"], "timeout": a["timeout"],
+        "hold": hold, "slot_note": note.flatten()}))?;
     if let Some(e) = result["launch_error"].as_str().filter(|e| !e.is_empty()) {
         return Err(Error::new(e));
     }
@@ -650,6 +652,8 @@ impl Host for GateHost {
                         "ok",
                         "the store was collected during this gate; its builds may have waited (their logs say why)",
                     ));
+                } else {
+                    run.add(crate::store_gc::stage(&self.shared.store));
                 }
                 Ok(json!(run.finalize(&self.shared.repo)?))
             }
@@ -677,7 +681,7 @@ fn update(run: &mut Run, a: &Value) {
 }
 
 /// The store this gate's builds use, which is the one to collect after it.
-fn store_of(env: &Environment, args: &Value) -> PathBuf {
+pub(crate) fn store_of(env: &Environment, args: &Value) -> PathBuf {
     match args["artifact_store"].as_str().filter(|s| !s.is_empty()) {
         Some(named) => PathBuf::from(named),
         None => cli_build_entry::default_store(&json!({"env": env, "home": env.get("HOME")})),

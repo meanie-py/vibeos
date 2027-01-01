@@ -7,7 +7,7 @@ use std::{
     process::{Command, ExitCode},
 };
 use vibeos_build::{self as b, Error, Result};
-const HELP:&str="Usage: tools/build-infra [--root DIR] COMMAND [OPTIONS]\n\nCommands:\n  build-bench --arches ARCH... [--clean] [--repeat N] [--output FILE]\n  cargo-orchestrate --arch ARCH [--manifest] [--list] [--dry-run] [TARGET...]\n  ramdisk-tree LIST... --out DIR [--canon FROM TO]\n  strip-cd-media --lst|--dff FILE --out FILE --cache DIR --objcopy TOOL\n  media-limit FILE BYTES\n  fix-lld-forwarding FILE... (i386 PE32 forwarder underscore; post-link)\n  artifact-executor [--repo DIR --store DIR --toolchain DIR --body NAME --output DIR]\n  artifact-runtime request|repair --supervisor FILE [OPTIONS]\n  artifact-economics INVENTORY REPO OUTPUT [--eligibility-top N --scratch DIR] [--cargo PATH]\n  cargo-depgraph --manifest FILE --packages NAME...\n  retarget-depfile --source FILE --cargo-output FILE --target FILE --output FILE\n    [--dependency-source FILE --dependency-snapshot FILE] [--publish-dir DIR OUTPUT...]\n  ccdb-shards --source FILE --snapshot FILE --dir DIR (per-target compile_commands shards)\n  workspace-inputs --workspace DIR --dir DIR (what of Cargo.toml/Cargo.lock cells depend on)\n  ninja-prune BUILD TARGET... [--canon-root DIR] [--delete]\n  link-guard LLD_ARGS...\n  ensure-toolchain (link .build-tools/llvm-mingw to the sibling pinned toolchain)\n  cell-manifest --write|--check [--arch ARCH]\n  media-manifest --write|--check|--assemble [--arch ARCH] [--cd livecd] [--out DIR] [--cells DIR] [--allow-drop]\n  sdk-recipe --write|--check|--run [--arch ARCH] [--gen DIR]\n\n--api-json reads one request; --api-jsonl serves newline-delimited requests until EOF. Inspect/check modes never write.\n";
+const HELP:&str="Usage: tools/build-infra [--root DIR] COMMAND [OPTIONS]\n\nCommands:\n  build-bench --arches ARCH... [--clean] [--repeat N] [--output FILE]\n  cargo-orchestrate --arch ARCH [--manifest] [--list] [--dry-run] [TARGET...]\n  ramdisk-tree LIST... --out DIR [--canon FROM TO]\n  strip-cd-media --lst|--dff FILE --out FILE --cache DIR --objcopy TOOL\n  media-limit FILE BYTES\n  licence-text IN OUT\n  media-licences ISO|TREE DIR\n  fix-lld-forwarding FILE... (i386 PE32 forwarder underscore; post-link)\n  artifact-executor [--repo DIR --store DIR --toolchain DIR --body NAME --output DIR]\n  artifact-runtime request|repair --supervisor FILE [OPTIONS]\n  artifact-economics INVENTORY REPO OUTPUT [--eligibility-top N --scratch DIR] [--cargo PATH]\n  cargo-depgraph --manifest FILE --packages NAME...\n  retarget-depfile --source FILE --cargo-output FILE --target FILE --output FILE\n    [--dependency-source FILE --dependency-snapshot FILE] [--publish-dir DIR OUTPUT...]\n  ccdb-shards --source FILE --snapshot FILE --dir DIR (per-target compile_commands shards)\n  workspace-inputs --workspace DIR --dir DIR (what of Cargo.toml/Cargo.lock cells depend on)\n  ninja-prune BUILD TARGET... [--canon-root DIR] [--delete]\n  link-guard LLD_ARGS...\n  ensure-toolchain (link .build-tools/llvm-mingw to the sibling pinned toolchain)\n  cell-manifest --write|--check [--arch ARCH]\n  media-manifest --write|--check|--assemble [--arch ARCH] [--cd livecd] [--out DIR] [--cells DIR] [--allow-drop]\n  sdk-recipe --write|--check|--run [--arch ARCH] [--gen DIR]\n\n--api-json reads one request; --api-jsonl serves newline-delimited requests until EOF. Inspect/check modes never write.\n";
 fn atomic(path: &Path, bytes: &[u8], serial: usize) -> Result<()> {
     if path.is_symlink() {
         return Err(Error::new(format!(
@@ -296,6 +296,12 @@ fn run() -> Result<u8> {
     }
     if command == "media-limit" {
         return b::media_stage::limit_cli(&rest);
+    }
+    if command == "licence-text" {
+        return b::licences::text_cli(&rest);
+    }
+    if command == "media-licences" {
+        return b::licences::media_cli(&rest);
     }
     if command == "artifact-executor" {
         return b::artifact_executor::cli(&rest);

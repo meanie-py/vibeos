@@ -3752,6 +3752,14 @@ CONTROLS: list[Control] = [
         bad={"bad.rs": _BITWISE_NOT_BAD},
         good={"good.rs": _BITWISE_NOT_GOOD},
     ),
+    # Its second half goes by the operand's type: no comparison needed, and a bool is fine.
+    Control(
+        name="scan_bitwise_not_bool",
+        script="tools/scan_bitwise_not_bool.py",
+        argv=["--lint"],
+        bad={"cast.rs": "pub fn apply(flags: u32) -> BOOL {\n    !(flags & 0x80) as BOOL\n}\n"},
+        good={"cast.rs": "pub fn apply(ready: bool) -> BOOL {\n    (!ready) as BOOL\n}\n"},
+    ),
     Control(
         name="scan_abandoned_translation",
         script="tools/scan_abandoned_translation.py",
@@ -4927,6 +4935,14 @@ UNCOVERED: dict[str, str] = {
         "`!lstrcmpW(..)` (mapi32 FEqualNames, a bitwise not); its must-not cases pin `== 0`, "
         "`!(.. != 0)`, `(.. != 0) as BOOL ^ 1`, an inverted if with an empty then-arm, a C "
         "`!!cmp`, a C twin that tests the same operand both ways, and nolint."
+    ),
+    "scan_condition_sense_vs_c": (
+        "pairs each Rust function's conditions with its C twin's, so a fixture dir would only "
+        "restate its unit tests. tools/vibeos-lint/src/rules/condition_sense_vs_c.rs drives scan() "
+        "with every inversion that shipped (gdiplus, mpr, msvfw32, gdi32, fltmc, ws2_32, comctl32, "
+        "uxtheme, msi, dhcpcsvc: positives) and with the same conditions in other words, swapped "
+        "branches, a while turned into loop and break, another order or number, and nolint "
+        "(negatives)."
     ),
     "scan_calloc_elem_type": (
         "main() walks the real tree, but the decision is scan_text(), a pure function over a "

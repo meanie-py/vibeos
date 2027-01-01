@@ -18,6 +18,7 @@ enum S {
     Nx,
     NoData,
     ServFail,
+    Refused,
     Tc,
     Timeout,
     Net,
@@ -39,6 +40,9 @@ fn ex(s: S, qname: &Name) -> Exchange {
         S::Nx => Exchange::Answer(Answer::NxDomain),
         S::NoData => Exchange::Answer(Answer::NoData),
         S::ServFail => Exchange::Answer(Answer::ServerError { rcode: 2 }),
+        S::Refused => Exchange::Answer(Answer::ServerError {
+            rcode: RCODE_REFUSED,
+        }),
         S::Tc => Exchange::Answer(Answer::Truncated),
         S::Timeout => Exchange::Timeout,
         S::Net => Exchange::NetError,
@@ -117,11 +121,21 @@ fn only_negative_answers_move_the_search_on() {
     f.udp.push((0, "host.corp.example", S::ServFail));
     assert_eq!(first_octet(resolve_a(&mut f, &cfg(1, Some(&dom)), b"host")), Err(Error::ServerFailure));
     assert!(!f.log.iter().any(|l| l == "udp0 host"), "{:?}", f.log);
-    // NODATA then NXDOMAIN: the last negative answer is the error.
-    let mut f = Fake::new();
-    f.udp.push((0, "host.corp.example", S::NoData));
-    f.udp.push((0, "host", S::Nx));
-    assert_eq!(first_octet(resolve_a(&mut f, &cfg(1, Some(&dom)), b"host")), Err(Error::NxDomain));
+    // NODATA then NXDOMAIN: one of the names exists, and Windows 11 says so (adns returned the last
+    // negative answer).
+    for (name, first, second) in [
+        ("host", "host.corp.example", "host"),
+        ("a.b", "a.b", "a.b.corp.example"),
+    ] {
+        let mut f = Fake::new();
+        f.udp.push((0, first, S::NoData));
+        f.udp.push((0, second, S::Nx));
+        assert_eq!(
+            first_octet(resolve_a(&mut f, &cfg(1, Some(&dom)), name.as_bytes())),
+            Err(Error::NoData)
+        );
+        assert_eq!(f.log.len(), 2);
+    }
 }
 
 #[test]
@@ -142,6 +156,20 @@ fn failover_rounds_and_dead_servers() {
     f.udp.push((1, "x.example", S::ServFail));
     assert_eq!(first_octet(resolve_a(&mut f, &cfg(2, None), b"x.example")), Err(Error::ServerFailure));
     assert_eq!(f.log.len(), 2);
+    // "Refused" is an answer of its own only if every server says so.
+    for (first, second, error) in [
+        (S::Refused, S::Refused, Error::Refused),
+        (S::Refused, S::ServFail, Error::ServerFailure),
+        (S::Refused, S::Timeout, Error::Timeout),
+    ] {
+        let mut f = Fake::new();
+        f.udp.push((0, "x.example", first));
+        f.udp.push((1, "x.example", second));
+        assert_eq!(
+            first_octet(resolve_a(&mut f, &cfg(2, None), b"x.example")),
+            Err(error)
+        );
+    }
     // An unusable socket is dropped and reports as no answer.
     let mut f = Fake::new();
     f.udp.push((0, "x.example", S::Net));

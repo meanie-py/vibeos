@@ -43,6 +43,8 @@ fn walk(first: &Cell<u8>, second: &Cell<u8>, has_root: bool, has_next: bool, sto
     // independently. Both counters outlive the walk and its destructors.
     let root = unsafe { objects.adopt(owned) };
     assert_eq!(root.is_some(), !owned.is_null());
+    assert_eq!(MaybeRef::is_null(&root), owned.is_null());
+    assert_eq!(MaybeRef::as_ptr(&root), owned);
     assert_eq!(first.get(), 1 + u8::from(has_root));
     if stop == 0 {
         return;
@@ -62,11 +64,11 @@ fn walk(first: &Cell<u8>, second: &Cell<u8>, has_root: bool, has_next: bool, sto
         parent = child;
         assert_eq!(second.get(), before + 1);
     }
-    if let Some(root) = root {
-        let before = first.get();
-        let address = root.into_raw();
-        assert_eq!(address, owned);
-        assert_eq!(first.get(), before);
+    let before = first.get();
+    let address = MaybeRef::into_raw(root);
+    assert_eq!(address, owned);
+    assert_eq!(first.get(), before);
+    if !address.is_null() {
         // SAFETY: the modeled native recipient now owns exactly one count.
         unsafe { release(address.cast()) };
     }
@@ -347,7 +349,7 @@ fn pool_box_ownership() {
     box_case(kind, kani::any(), kani::any());
 }
 
-fn buffer_case(present: bool, early: bool, tag: u32) {
+fn buffer_case(present: bool, early: bool, transfer: bool, tag: u32) {
     // A mock pool with one slot. Only the allocator knows the true layout.
     // The native pointer type describes more bytes than this request owns.
     struct Slot {
@@ -371,7 +373,12 @@ fn buffer_case(present: bool, early: bool, tag: u32) {
         assert!(present);
         let moved = owner;
         assert!(moved.as_ptr() == raw);
-        if !early {
+        if transfer {
+            let base = moved.into_raw();
+            assert!(base == raw && !slot.freed);
+            // SAFETY: the native recipient now owns the only free.
+            unsafe { free(base.cast(), tag) };
+        } else if !early {
             drop(moved);
         }
     }
@@ -382,7 +389,9 @@ fn buffer_case(present: bool, early: bool, tag: u32) {
 fn native_buffer_lifetime() {
     for present in [false, true] {
         for early in [false, true] {
-            buffer_case(present, early, 0x5a5a);
+            for transfer in [false, true] {
+                buffer_case(present, early, transfer, 0x5a5a);
+            }
         }
     }
 }
@@ -390,7 +399,7 @@ fn native_buffer_lifetime() {
 #[cfg(kani)]
 #[kani::proof]
 fn native_buffer_ownership() {
-    buffer_case(kani::any(), kani::any(), kani::any());
+    buffer_case(kani::any(), kani::any(), kani::any(), kani::any());
 }
 
 fn spin_case(apc: bool, early: bool, value: u32) {

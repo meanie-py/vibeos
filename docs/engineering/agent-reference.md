@@ -236,8 +236,7 @@ bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ di
   shared by every worktree at `$VIBEOS_ARTIFACT_STORE_ROOT/cells-v2` (default
   `~/vibeos-artifact-store/cells-v2`), capped by `VIBEOS_CELL_CACHE_MAX_GIB` (default 40).
   A hit and a recording name their entry and the worktree and commit that built it; the
-  entry's `by-<inputs>` file holds the same. `cells-v1` is retired (2026-12-21: seeded trees
-  could have recorded old code there) and goes once no lane's tools read it.
+  entry's `by-<inputs>` file holds the same.
   `VIBEOS_CELL_CACHE=0` turns it off, and `VIBEOS_EMIT_LLVM_IR`, `VIBEOS_LINK_MAP`,
   `VIBEOS_LINK_TRACE` and `VIBEOS_ARTIFACT_VERIFY_NONCE` bypass it. A restored `.exe` has a
   `<exe>.cell-cache` marker beside it. Known gap: when the harness binary isn't current the
@@ -525,7 +524,8 @@ It complements the hand-written `*-difftest` crates (`./vibeos-cli difftest`, wh
 `--only <crate> --case <name>` for one exact case in crates honouring `--exact`).
 
 Each bug class it finds becomes a gated `check` scanner over every body. The first four, plus
-`scan_bool_width` and `scan_cfg_vs_c` (all with EMPTY baselines, all run by `./vibeos-cli check`):
+`scan_bool_width` and `scan_cfg_vs_c` (all run by `./vibeos-cli check`; the baselines are empty
+but for `scan_cfg_vs_c`'s C-side rows):
 
 - `scan_ptr_byte_diff`: `a as isize - b as isize` on WCHAR/ULONG pointers where the C's
   `a - b` counted ELEMENTS. The fix is `a.offset_from(b)`.
@@ -562,6 +562,11 @@ Each bug class it finds becomes a gated `check` scanner over every body. The fir
   population splits: ~440 agree with the C mechanically, ~650 have no C arch `#if` to
   compare (Rust-only cfgs — those still need reading). Per-function, not per-block, so a
   Rust-only block in a function with an unrelated C `#if` is flagged: read, then `nolint`.
+  It also looks from the C's side, since a dropped branch leaves no cfg to compare:
+  `arch-branch-lost` (the C function differs between our architectures; neither the Rust
+  function nor a helper or constant it names does), `arch-define-lost` (a `#define` with a
+  value per architecture, one Rust constant) and `arch-in-literal` (a UTF-16 text such as
+  `Section.x86` that the C puts together). Its baseline gives the reason for each group.
 - `scan_asm_memory_order`: inline asm that changes interrupts, IRQL, page or descriptor tables,
   or is a barrier or a wait, with `options(nomem)`, `readonly` or `pure`. The compiler may then
   move loads and stores across it. The fix is to drop the option. Reading the interrupt state

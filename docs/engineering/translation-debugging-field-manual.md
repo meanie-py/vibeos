@@ -4842,6 +4842,13 @@ met, the note is describing a bug.
   C use of that key tests equal. Its must-not shapes are C `!!cmp` (means "differs"),
   `!(cmp != 0)`, `(cmp != 0) as BOOL ^ 1`, an inverted `if .. {} else`, and a local `-> bool`
   helper of the same name.
+- **A feature never works, or fails for exactly the valid input, and the Rust reads fine: a
+  condition the wrong way round.** `!rects.is_null() || count == 0` for `!rects || count == 0`
+  refused every valid GdipAddPathRectanglesI; uxtheme cleared the theme's file name after reading
+  it, so no theme loaded; a list box with one entry said there was nothing under the mouse
+  (`nb_items == 1` for `!nb_items`). Guard: `scan_condition_sense_vs_c` compares the truth table of
+  each condition with its C twin's. It sees only conditions that compare the same things on both
+  sides, equally often in the function; what was rebuilt is still for a reader.
 - **A `!` widened over a trailing `&&` operand: wined3d's CS thread slept with the doorbell off.**
   Symptom: `IDirect3D9::CreateDevice` (GL) hung forever on amd64/arm64; main thread in
   `NtDelayExecution` (`wined3d_cs_finish`), CS thread in `NtWaitForSingleObject`, trace `Queuing
@@ -5526,8 +5533,9 @@ build, boot and smoke, and are found by diffing against the C or by a differenti
   `!(ChannelBitmap & (1 << i))` made QUERY_BUS_RELATIONS report zero channels (0x6B); atapi
   `IsNewDevice = !(Flags & 0x400) as BOOLEAN` kept the complement's low byte (0xFF for every
   value). The toggle form `x = !x` on a BOOL (access's keyboard preference could never be
-  switched off; nor could browseui's status bar) is the same bug. It is caught when x is a
-  struct field its crate declares as a C int, not for a local, because `!x` on a bool is right.
+  switched off; nor could browseui's status bar) is the same bug, and so is `(!x) as BOOL`, or `!x`
+  as an argument, without any comparison (23 places, 2026-12-31). The lint catches those by the
+  type of x where the file or crate shows it, because `!x` on a bool is right.
   A flag at -2 can also read as an error: msxml3's `not()` failed every query over it.
   Guard: lint rule `bitwise_not_bool` (tools/vibeos-lint/src/rules/bitwise_not_bool.rs), baseline
   empty; `port integrate` repairs `!(E) != 0` against the C (`logical_not.py`). Scanner traps: a

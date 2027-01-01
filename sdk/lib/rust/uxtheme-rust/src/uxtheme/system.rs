@@ -506,7 +506,7 @@ pub unsafe extern "C" fn UXTHEME_LoadTheme(bLoad: BOOL) {
                 core::ptr::null_mut(),
                 szCurrentColor.as_mut_ptr() as LPBYTE,
                 &mut buffsize,
-            ) == 0
+            ) != 0
             {
                 szCurrentColor[0] = 0 as WCHAR;
             }
@@ -518,7 +518,7 @@ pub unsafe extern "C" fn UXTHEME_LoadTheme(bLoad: BOOL) {
                 core::ptr::null_mut(),
                 szCurrentSize.as_mut_ptr() as LPBYTE,
                 &mut buffsize,
-            ) == 0
+            ) != 0
             {
                 szCurrentSize[0] = 0 as WCHAR;
             }
@@ -526,7 +526,7 @@ pub unsafe extern "C" fn UXTHEME_LoadTheme(bLoad: BOOL) {
                 hKey,
                 szDllName.as_ptr() as LPCWSTR,
                 szCurrentTheme.as_mut_ptr() as LPVOID,
-            ) == 0
+            ) != 0
             {
                 szCurrentTheme[0] = 0 as WCHAR;
             }

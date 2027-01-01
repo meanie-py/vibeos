@@ -856,7 +856,7 @@ impl CMiniportDMusUART {
         *SchedulePreFetch = 0;
 
         // if we don't have any streams already open, get the hardware ready.
-        if ((((!(*this_).m_NumCaptureStreams)) != 0) && (((!(*this_).m_NumRenderStreams)) != 0)) {
+        if (*this_).m_NumCaptureStreams == 0 && (*this_).m_NumRenderStreams == 0 {
             ntStatus = ResetHardware((*this_).m_pPortBase);
             if (!NT_SUCCESS!(ntStatus)) {
                 DPRINT!("CMiniportDMusUART::NewStream ResetHardware failed");

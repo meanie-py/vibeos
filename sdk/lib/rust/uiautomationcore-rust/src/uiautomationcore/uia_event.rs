@@ -2248,7 +2248,7 @@ unsafe extern "C" fn uia_raise_elprov_event(
         return hr;
     }
 
-    event_data.clientside_only = (!(prov_opts & ProviderOptions_ServerSideProvider)) as BOOL;
+    event_data.clientside_only = ((prov_opts & ProviderOptions_ServerSideProvider) == 0) as BOOL;
     hr = uia_event_for_each(
         (*args).simple_args.EventId,
         Some(uia_raise_elprov_event_callback),

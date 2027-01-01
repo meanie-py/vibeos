@@ -237,6 +237,8 @@ While `~/vibeos-rust-staging/handoff/BUILD-HOLD` exists, `tools/{test,build,benc
 the shared store, still run. The lane whose slot it is, and a gate that sets the file itself,
 run with `VIBEOS_IN_HOLD=1`. The file's first line and
 its age are shown to whoever is refused. `kill`, `ps` and `host-status` always get through.
+A `vibeos-cli build` looks at it again once it has its build folder and its disk space, and gives
+them back until the file is gone. `VIBEOS_JOB_CLASS=integration` isn't held either.
 
 ## Recovered cells
 

@@ -2128,6 +2128,9 @@ pub struct _AFD_FCB {
     pub PendingIrpList: [LIST_ENTRY; 8usize],
     pub DatagramList: LIST_ENTRY,
     pub PendingConnections: LIST_ENTRY,
+    pub NextRecvWindow: PCHAR,
+    pub NextRecvSize: UINT,
+    pub RecvLandingSize: UINT,
 }
 pub type AFD_FCB = _AFD_FCB;
 pub type PAFD_FCB = *mut _AFD_FCB;

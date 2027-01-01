@@ -43,11 +43,14 @@ pub unsafe extern "system" fn NtGdiCreateServerMetaFile(
     let pmto: PMETATYPEOBJ;
     let Status: NTSTATUS;
 
-    if (iType == GDITAG_TYPE_EMF || iType == GDITAG_TYPE_MFP) && cjData != 0 && !pjData.is_null() {
-        pmto = GDIOBJ_AllocObjWithHandle(
-            GDILoObjType_LO_META_TYPE as _,
-            (core::mem::size_of::<METATYPEOBJ>() as ULONG + cjData) as _,
-        ) as PMETATYPEOBJ;
+    // An object without data is fine, as on Windows 11.
+    if (iType == GDITAG_TYPE_EMF || iType == GDITAG_TYPE_MFP) && !pjData.is_null() {
+        // The object holds its head and the data; their sum has to fit its 32-bit size.
+        let Some(cjObject) = (core::mem::size_of::<METATYPEOBJ>() as ULONG).checked_add(cjData)
+        else {
+            return core::ptr::null_mut();
+        };
+        pmto = GDIOBJ_AllocObjWithHandle(GDILoObjType_LO_META_TYPE as _, cjObject) as PMETATYPEOBJ;
         if !pmto.is_null() {
             (*pmto).iType = iType;
             (*pmto).mm = mm;
@@ -72,8 +75,9 @@ pub unsafe extern "system" fn NtGdiCreateServerMetaFile(
                     core::ptr::addr_of_mut!((*pmto).BaseObject) as _,
                     GDI_OBJ_HMGR_PUBLIC as _,
                 );
+                let hmo = (*pmto).BaseObject.hHmgr;
                 GDIOBJ_vUnlockObject(core::ptr::addr_of_mut!((*pmto).BaseObject) as _);
-                return (*pmto).BaseObject.hHmgr;
+                return hmo;
             } else {
                 GDIOBJ_vDeleteObject(core::ptr::addr_of_mut!((*pmto).BaseObject) as _);
             }

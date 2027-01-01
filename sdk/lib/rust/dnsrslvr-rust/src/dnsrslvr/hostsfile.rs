@@ -7,8 +7,14 @@ pub static szHexChar: [u16; 17] = [
     0x61, 0x62, 0x63, 0x64, 0x65, 0x66,
     0x00,
 ];
+
+/// Seconds a name from the hosts file is good for, as Windows 11 says. It stays in the cache after that.
+const HOSTS_TTL: DWORD = 7 * 24 * 60 * 60;
+/// winnls.h
+const CP_ACP: UINT = 0;
+
 unsafe extern "C" fn AnsiToUnicode(NarrowString: PSTR) -> PWSTR {
-    let WideLen = MultiByteToWideChar(0, 0, NarrowString, -1, core::ptr::null_mut(), 0);
+    let WideLen = MultiByteToWideChar(CP_ACP, 0, NarrowString, -1, core::ptr::null_mut(), 0);
     if WideLen == 0 {
         return core::ptr::null_mut();
     }
@@ -23,7 +29,7 @@ unsafe extern "C" fn AnsiToUnicode(NarrowString: PSTR) -> PWSTR {
         return core::ptr::null_mut();
     }
 
-    MultiByteToWideChar(0, 0, NarrowString, -1, WideString, WideLen);
+    MultiByteToWideChar(CP_ACP, 0, NarrowString, -1, WideString, WideLen);
 
     WideString
 }
@@ -59,38 +65,13 @@ unsafe extern "C" fn AddIpv4HostEntries(pszHostName: PWSTR, pAddress: PIN_ADDR) 
     ARecord.wDataLength = core::mem::size_of::<_DNS_A_DATA>() as u16;
     ARecord.Flags.S.as_mut().set_Section(DnsSectionAnswer);
     ARecord.Flags.S.as_mut().set_CharSet(DnsCharSetUnicode);
-    ARecord.dwTtl = 86400;
+    ARecord.dwTtl = HOSTS_TTL;
     ARecord.Data.A.as_mut().IpAddress = (*pAddress).S_un.S_addr;
 
     let mut szReverseName: [u16; 32] = [0u16; 32];
-    let format_wide: [u16; 23] = [
-        b'%' as u16,
-        b'u' as u16,
-        b'.' as u16,
-        b'u' as u16,
-        b'.' as u16,
-        b'u' as u16,
-        b'.' as u16,
-        b'u' as u16,
-        b'.' as u16,
-        b'i' as u16,
-        b'n' as u16,
-        b'-' as u16,
-        b'a' as u16,
-        b'd' as u16,
-        b'd' as u16,
-        b'r' as u16,
-        b'.' as u16,
-        b'a' as u16,
-        b'r' as u16,
-        b'p' as u16,
-        b'a' as u16,
-        b'.' as u16,
-        0u16,
-    ];
     swprintf(
         szReverseName.as_mut_ptr(),
-        format_wide.as_ptr(),
+        w!("%u.%u.%u.%u.in-addr.arpa."),
         (*pAddress).S_un.S_un_b.s_b4 as u32,
         (*pAddress).S_un.S_un_b.s_b3 as u32,
         (*pAddress).S_un.S_un_b.s_b2 as u32,
@@ -107,7 +88,7 @@ unsafe extern "C" fn AddIpv4HostEntries(pszHostName: PWSTR, pAddress: PIN_ADDR) 
     PtrRecord.wDataLength = core::mem::size_of::<_DNS_PTR_DATA>() as u16;
     PtrRecord.Flags.S.as_mut().set_Section(DnsSectionAnswer);
     PtrRecord.Flags.S.as_mut().set_CharSet(DnsCharSetUnicode);
-    PtrRecord.dwTtl = 86400;
+    PtrRecord.dwTtl = HOSTS_TTL;
     PtrRecord.Data.PTR.as_mut().pNameHost = pszHostName;
 
     DnsIntCacheAddEntry(&mut ARecord as *mut _DNS_RECORDW, 1);
@@ -125,7 +106,7 @@ unsafe extern "C" fn AddIpv6HostEntries(pszHostName: PWSTR, pAddress: PIN6_ADDR)
     AAAARecord.wDataLength = core::mem::size_of::<DNS_AAAA_DATA>() as u16;
     AAAARecord.Flags.S.as_mut().set_Section(DnsSectionAnswer);
     AAAARecord.Flags.S.as_mut().set_CharSet(DnsCharSetUnicode);
-    AAAARecord.dwTtl = 86400;
+    AAAARecord.dwTtl = HOSTS_TTL;
 
     CopyMemory(
         core::ptr::addr_of_mut!(AAAARecord.Data.AAAA.as_mut().Ip6Address) as *mut _,
@@ -172,7 +153,7 @@ unsafe extern "C" fn AddIpv6HostEntries(pszHostName: PWSTR, pAddress: PIN6_ADDR)
     PtrRecord.wDataLength = core::mem::size_of::<DNS_PTR_DATA>() as u16;
     PtrRecord.Flags.S.as_mut().set_Section(DnsSectionAnswer);
     PtrRecord.Flags.S.as_mut().set_CharSet(DnsCharSetUnicode);
-    PtrRecord.dwTtl = 86400;
+    PtrRecord.dwTtl = HOSTS_TTL;
     PtrRecord.Data.PTR.as_mut().pNameHost = pszHostName;
 
     DnsIntCacheAddEntry(core::ptr::addr_of_mut!(AAAARecord), 1u8);

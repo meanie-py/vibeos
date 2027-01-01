@@ -158,6 +158,7 @@ Kérem használjon másik szövegszerkesztő programot."
 \nKérem gépeljen be néhány karaktert és próbálja újra!"
     STRING_DOESNOTEXIST "A megadott '%s'\nfájl nem létezik!\n\n\
 Kíván létrehozni új fájlt?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "'%s' fájl\nmódosult\n\n\
 Szeretné menteni a változásokat?"
     STRING_NOTFOUND "'%s' nem található!"

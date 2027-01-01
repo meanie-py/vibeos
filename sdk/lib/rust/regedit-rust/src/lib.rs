@@ -30,6 +30,7 @@ pub mod regedit {
     pub mod main;
     pub mod regedit;
     pub mod regproc;
+    pub mod save;
     pub mod security;
     pub mod settings;
     pub mod treeview;

@@ -3,6 +3,7 @@
 python3 host.py ARCH [--keep-cache]: with it, nvme.sys leaves the drive's write cache on.
 """
 
+import contextlib
 import glob
 import os
 import re
@@ -14,7 +15,8 @@ import tempfile
 import threading
 import time
 
-SIZE = 64 << 20
+SIZE = 48 << 20
+MARK = b"DISKERR\0"  # at byte 4 of the last block: how the guest knows the disk
 BLOCK = 4096
 READ, WRITE, DISC, FLUSH = range(4)
 KINDS = {"none": None, "read": READ, "write": WRITE, "flush": FLUSH}
@@ -27,6 +29,7 @@ class Disk:
 
     def __init__(self, address):
         self.data = bytearray(SIZE)
+        self.data[SIZE - BLOCK + 4 : SIZE - BLOCK + 12] = MARK
         self.lock = threading.Lock()
         self.kind, self.count, self.case = None, 0, 0
         self.log = {0: []}
@@ -84,15 +87,22 @@ def serial_text(since):
     logs += glob.glob(
         os.path.join(tempfile.gettempdir(), "vibeos-cli", "*", "*", "serial.copy")
     )  # QEMU on Linux
-    for path in sorted(logs, key=os.path.getmtime, reverse=True)[:6]:
-        with open(path, "rb") as log:
+    newest = []
+    for path in logs:
+        with contextlib.suppress(FileNotFoundError):  # another VM ended meanwhile
+            newest.append((os.path.getmtime(path), path))
+    for changed, path in sorted(newest, reverse=True)[:6]:
+        if changed <= since:
+            break
+        # Gone meanwhile, or no memory for the read: there's another look soon.
+        with contextlib.suppress(OSError), open(path, "rb") as log:
             text = log.read()
-        if b"[DISKERR]" in text and os.path.getmtime(path) > since:
-            return path, text.decode("latin1")
+            if b"[DISKERR]" in text:
+                return path, text.decode("latin1")
     return "", ""
 
 
-def check(disk, keep_cache):
+def check(disk, keep_cache, text):
     """What the disk saw, by case number (main() in diskerr.c). Returns the number of failures."""
     failures = 0
 
@@ -131,8 +141,10 @@ def check(disk, keep_cache):
     megabyte = [e for e in disk.log.get(11, []) if e[0] == READ and 11 << 20 <= e[2] < 12 << 20]
     expect("case 11: the disk is read for a verify", bool(megabyte), True)
     if keep_cache:
-        expect("case 9: write-through asks for the medium", [e[1] for e in seen(9, WRITE)], [True])
-        expect("case 10: a plain write doesn't", [e[1] for e in seen(10, WRITE)], [False])
+        # As the driver tells it: QEMU's nvme (11.1) doesn't look at the command's bit.
+        through = re.findall(r"tripwire: a write to the medium itself at block (\d+)\s", text)
+        expect("case 9: write-through asks for the medium", str(9 << 11) in through, True)
+        expect("case 10: a plain write doesn't", str(10 << 11) in through, False)
     return failures
 
 
@@ -154,15 +166,19 @@ def main():
     started = time.time()
     smoke = subprocess.Popen(command, env=env)
     armed = set()
+    last = ""
     while smoke.poll() is None:
         # The smoke's own boot may run the test as well, before the payload's; the last run counts.
         path, text = serial_text(started)
+        last = text or last
         for case, kind, count in re.findall(r"\[DISKERR\] arm (\d+) (\w+) (-?\d+)\s", text):
             if (path, case) not in armed:
                 armed.add((path, case))
                 disk.arm(int(case), KINDS[kind], int(count))
         time.sleep(0.3)
-    failures = check(disk, keep_cache)
+    if not armed:
+        sys.exit(f"host: the test never ran (smoke exit {smoke.returncode}), nothing to check")
+    failures = check(disk, keep_cache, last)
     print("host: ", "PASS" if not failures else f"{failures} FAILED")
     sys.exit(smoke.returncode or bool(failures))
 

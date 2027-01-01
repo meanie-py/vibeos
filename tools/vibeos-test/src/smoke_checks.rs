@@ -3,6 +3,7 @@ use crate::verdict::{args, kernel_asserts, py_lines, re, string};
 use crate::{Error, Result};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::path::Path;
 pub type Env = BTreeMap<String, String>;
 fn env<'a>(e: &'a Env, name: &str) -> &'a str {
     e.get(name).map(String::as_str).unwrap_or("")
@@ -188,6 +189,37 @@ pub fn kernel_assert_check(text: &str) -> Value {
             ),
         )
     }
+}
+/// The words tripwire.rs takes, read from its source so that the list exists once.
+fn tripwire_words(root: &Path) -> Vec<String> {
+    let source = root.join("sdk/lib/rust/ntoskrnl-rust/src/tripwire.rs");
+    let text = std::fs::read_to_string(source).unwrap_or_default();
+    let mut words: Vec<String> = re(r#"(?:token_val\(tok, |tok == |tok\.starts_with\()b"([A-Z0-9_]+)(=[A-Z0-9]+)?""#)
+        .captures_iter(&text)
+        .map(|c| format!("{}{}", &c[1], c.get(2).map_or("", |v| v.as_str())))
+        .collect();
+    words.sort();
+    words.dedup();
+    words
+}
+/// A tripwire the kernel refused: null when there was none, else a failed stage. Whatever else
+/// such a boot did, it didn't test what it was asked to.
+pub fn tripwire_check(text: &str, root: &Path) -> Value {
+    let mut errors: Vec<String> = re(r"\[TRIPWIRE\] ERROR: ([^\r\n]+)")
+        .captures_iter(text)
+        .map(|c| c[1].trim().to_owned())
+        .collect();
+    errors.dedup();
+    let Some(first) = errors.first().cloned() else {
+        return Value::Null;
+    };
+    if errors.iter().any(|e| e.starts_with("unknown tripwire token")) {
+        errors.push(format!(
+            "the kernel's words (ntoskrnl-rust/src/tripwire.rs): {}",
+            tripwire_words(root).join(" ")
+        ));
+    }
+    json!({"status":"fail","detail":format!("the kernel refused the tripwire: {first}"),"salient":errors})
 }
 /// What a boot with `SPECIALPOOL=` armed really covered: null when it wasn't asked for, else a
 /// stage's `status`, `detail` and `salient`. A clean run says nothing about an allocation that
@@ -721,6 +753,23 @@ pub fn dispatch(_root: &std::path::Path, request: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_refused_tripwire_fails_and_names_the_words_there_are() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        assert!(tripwire_check("[TRIPWIRE] config received (11 bytes)\n", &root).is_null());
+        let line = "[TRIPWIRE] ERROR: unknown tripwire token 'NETSTACK=NDIS' (ignored)\r\n";
+        let stage = tripwire_check(line, &root);
+        assert_eq!(stage["status"], "fail");
+        assert!(stage["detail"].as_str().unwrap().contains("'NETSTACK=NDIS'"));
+        let words = stage["salient"][1].as_str().unwrap();
+        for word in ["SPECIALPOOL", "X2APIC", "USBPORT_REFUSE", "SMMU=TRANSLATE", "QUIET"] {
+            assert!(words.split(' ').any(|w| w == word), "{word} not in {words}");
+        }
+        // The lines of kernels that don't name the word, and of a tripwire that has no effect.
+        for line in ["unknown tripwire token (ignored)", "CSWITCH_SELFTEST armed but cswitchdep NOT built in"] {
+            assert_eq!(tripwire_check(&format!("[TRIPWIRE] ERROR: {line}\n"), &root)["status"], "fail");
+        }
+    }
     #[test]
     fn special_pool_verdict_names_what_was_not_covered() {
         let mut env = Env::new();

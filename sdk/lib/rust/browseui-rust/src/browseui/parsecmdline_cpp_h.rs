@@ -29,7 +29,8 @@ unsafe extern "C" fn _CopyAndUnquoteText(mut strFieldSource: LPCWSTR, strField: 
         cChar = *strFieldSource;
     }
 
-    while cChar != 0 && cChar != 0x003Du16 && cChar != 0x002Cu16
+    // The C stops at a separator inside quotes too: `explorer "C:\a, b"` then opens C:\a.
+    while cChar != 0 && (inQuote != 0 || (cChar != 0x003Du16 && cChar != 0x002Cu16))
     {
         if cChar == 0x0022u16
         {
@@ -321,6 +322,16 @@ pub unsafe extern "system" fn SHExplorerParseCmdLine(pInfo: PEXPLORER_CMDLINE_PA
             }
 
             (*pInfo).pidlRoot = pidlRoot;
+
+            // A root that exists is also the folder to show, until a later argument names another.
+            // No name (`/root,`) leaves it alone, though that parses to a folder too.
+            // The caller's pidlPath is not ours to free unless we put it there.
+            if !pidlRoot.is_null() && strField[0] != 0 {
+                if ((*pInfo).dwFlags & SH_EXPLORER_CMDLINE_FLAG_IDLIST) != 0 {
+                    ILFree((*pInfo).pidlPath);
+                }
+                (*pInfo).pidlPath = ILClone(pidlRoot);
+            }
 
             // The root defaults to the desktop
             if pidlRoot.is_null() {

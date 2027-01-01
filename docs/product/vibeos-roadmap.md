@@ -457,10 +457,6 @@ that, these items in this order (item 9 was added 2026-12-18):
     **Done when:** no MS-PL tree or translation of one is in the tree.
 
 11. **Code with a licence that doesn't fit, or none (decided 2026-12-26).**
-    - `sdk/lib/rust/win32k-rust/src/drawing.rs` carries a third-party licence with a no-sale clause, and is to be
-      replaced. **Owner:** control-plane. The test and a table of Windows 11's results: upstream-sync. The new
-      file is written by a fresh agent with no history, from a folder holding only the interface, that table and
-      published sources. The table and its host test exist, and that agent started on 2026-12-26.
     - Code with no licence grant: Rust that is already translated stays where a compatible interface needs it
       (the user named ucrt, which has difftests), since another rewrite would only give Rust again; a vendored
       library without a grant is to be replaced. control-plane's reading, not the user's words: ucrt and the
@@ -470,15 +466,14 @@ that, these items in this order (item 9 was added 2026-12-18):
       `ddk/wmilib.h` (wmilib, USB hub, storage IDE), `psdk/wmistr.h` (storage class drivers, WDF, the kernel's
       WMI and `ex/sysinfo.c`) and `ddk/wmidata.h` (storage class drivers, dmilib, the kernel's WMI and
       `ex/sysinfo.c`, i8042prt). **Owner:** none.
-    **Owner:** none, apart from those named. **Next:** connect the new `drawing.rs` in place of the old one
-    (upstream-sync).
+    **Owner:** none.
 12. **Replace UniATA with the pciide/pciidex/atapi stack (control-plane, 2026-12-26).** The stack is in the tree
     and built as Rust, behind `build --ata-stack`. Its licences fit: the pciidex core and pciide are
     GPL-2.0, like vibeos; six chipset files are BSD-2-Clause and need their notices kept. It drives AHCI
     itself, with hotplug. Chips without code of their own use the generic driver, which is enough for
     the machines we target; legacy ISA IDE went with the native i386 kernel. In order:
     1. Copyright notices in the stack's Rust: `tools/rust-notices.tsv` lists every translated C file of it, the
-       BSD ones included. *Done when* no row of atapi, pciidex and pciide has `-` as its seal.
+       BSD ones included. **Done** (batch 550).
     2. Three boots with `--ata-stack`: amd64 on IDE and AHCI, arm64 on AHCI (the last recorded boot is from
        2026-10-09).
     3. Data: `ideprobe` and `idesum` on the new stack, with a disk over 2 TiB as well.
@@ -493,13 +488,13 @@ that, these items in this order (item 9 was added 2026-12-18):
        start after the change.
     10. UniATA goes, after two weeks in which the new stack was the default without an open ATA bug.
     1 and 2 can go side by side, and 6 any time after 2.
-    **Owner:** CRT. **Plan:** this item. **Next:** step 1. **Done when:** UniATA is out of the tree.
+    **Owner:** CRT. **Plan:** this item. **Next:** step 2. **Done when:** UniATA is out of the tree.
 13. **Licence texts with the binaries (found 2026-12-31).** Many licences of the code we use (MIT, BSD, ISC, Apache,
     MS-PL, GPL, LGPL, most font licences) want their text passed on with the binaries. `THIRD-PARTY-NOTICES.md` is
-    generated and checked, but it is on neither CD and so not in an installed system; only the GPL 2 text ships,
-    inside `sysdm.cpl` and `syssetup.dll`, and what some fonts carry themselves. In order:
+    generated and checked, and since step 1 it is on both CDs and in an installed system. In order:
     1. The existing file and the texts of GPL 3, LGPL 2.1 and MS-PL on both CDs and in the installed system, a
-       check of the finished CD that they are there, and a corrected `boot/bootdata/readme.txt`.
+       check of the finished CD that they are there, and a corrected `boot/bootdata/readme.txt`. **Done:** GPL 2 as
+       well; `build-infra media-licences` refuses an image that lacks one (`boot/bootdata/CMakeLists.txt` has the list).
     2. The texts of the Rust crates we ship (the file has only their names) and of Rust's own library; `check` fails
        for a shipped crate without a text.
     3. The fonts, as entries in `vendor.yaml`; `check` fails for a font without one. Fixedsys Excelsior has no clear
@@ -508,7 +503,7 @@ that, these items in this order (item 9 was added 2026-12-18):
     5. The copyright lines of our Rust that was translated from BSD and MIT files (376 files), out of
        `tools/rust-notices.tsv`, together with the notices run.
     6. The 163 C files and headers outside `vendor/` with a licence text of their own, as a list that may only shrink.
-    **Owner:** CRT for step 1; the others have none. **Plan:** this item. **Next:** step 1. **Done when:** both CDs and
+    **Owner:** none for steps 2 to 6. **Plan:** this item. **Next:** step 2. **Done when:** both CDs and
     an installed system carry the text for everything on them that needs one, and `check` finds a new
     dependency without one.
 
@@ -957,6 +952,7 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
   [`rdp-server-design.md`](../engineering/rdp-server-design.md). Rust `std` and tokio work in the guest
   (payloads `ruststd` and `tokioecho`; tokioecho amd64 `20261228-054258-zvH7Sh`).
   A test server around `ironrdp-server` 0.15 works on Linux with TLS and NLA, and builds for the guest (2026-12-31).
+  TLS uses RustCrypto, for the home network only; conditions in the plan (the user, 2026-12-31).
   **Next:** the payload `rdpsrv`, which only shows a picture; then input with `mstsc`, then the SAS work, then the service. Accepted connections
   need more than 2 KB of buffer before it is used over Wi-Fi or from outside (registry, "Connections that programs in vibeos accept").
   At first users log on at winlogon's own screen over TLS; NLA comes later (the user, 2026-12-31). Until then the service is off by default and for the
@@ -965,6 +961,30 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
   a headless board.
 - **10h.** **Owner:** none. **Plan:** [`sysfb-pnp-design.md`](../engineering/sysfb-pnp-design.md). **Next:**
   step 5 on the Pi 4. **Done when:** sysfbprobe passes on all three boards.
+
+**What a PC of the last ten years still needs (filed 2027-01-01, from reading the code and the command lines of our test runs).**
+
+- **Setup can't install onto a GPT disk.** Nearly every PC since about 2012 has one. A user sees their disk in the list without any
+  partition, and can install only after erasing the disk with another tool. Setup's partition code (`setuplib-rust` `partlist.rs`) knows only the old
+  MBR tables; the kernel, the disk drivers and the loader do read GPT. Large. In steps: show such a disk, install into an existing partition, share
+  the EFI system partition with Windows without changing its files, add an entry to the firmware's boot menu (the kernel can't
+  write those yet), create partitions in free space. UEFI only at first.
+  **Owner:** CRT, after the storage work. **Plan:** this entry. **Next:** see what upstream has by now, then list GPT partitions without writing anything.
+  **Done when:** in QEMU, VibeOS installs beside a prepared Windows layout on a GPT disk and starts from the firmware's menu, and
+  every other partition and every file that was on the EFI system partition is unchanged.
+- **No driver for the most common wired network cards:** Realtek's gigabit family (RTL8111/8168) and Intel's I219. A user has no
+  network after the installation, and so can't download a driver either. Ours are the 8254x, I217 and I218 from Intel, virtio, and the old
+  RTL8139. The I219 is near the I217 (netstack's `pch.rs`), but keeps its settings elsewhere and needs its rings emptied before a reset; Realtek's is a
+  new driver. QEMU has neither card, so both need real hardware. Medium each.
+  **Owner:** rpi-bringup, after the network settings. **Plan:** this entry. **Next:** find out which PC or card we can test with; then the I219, since most of it exists.
+  **Done when:** each card gets an address by DHCP and moves 1 GiB intact in both directions, also after a restart.
+- **Programs are tested almost only on the live CD.** The apps, the Wine tests and the conformance suites all start from it. An installed system differs:
+  its registry and files are written to a disk, it has a paging file, other services start, and files are replaced at the next start. A program
+  that fails only there is found first by a user. The installs check the desktop, a 32-bit Command Prompt, an
+  ordinary user's rights and the network. Small to medium: `test_install.py` can already start one program after the installation (`_arm_probe`);
+  a payload with many files needs them copied onto the disk.
+  **Owner:** none. **Plan:** this entry. **Next:** run `appstorm32` in the last boot of one install, by hand.
+  **Done when:** one of the installs for a batch runs it every time, without the gate getting longer.
 
 Not trash, leave alone: the firmware-framebuffer display driver (`sysfb`, formerly
 `arm64vid`, shared by all arches) and the PL011 UART (a real ARM peripheral).
@@ -1131,15 +1151,7 @@ A row goes once its fix has landed. **Plan:** this section.
 |---|---|---|
 | **SD card (sdhc):** a write that the card reports as failed counts as written; only "ready" is read from its status | a file is damaged and nobody hears of it | rpi-bringup |
 | **SD card:** a passing error on the bus counts as a bad block and is not tried again | a write is lost that a second try would have saved | rpi-bringup |
-| **NVMe, virtio disk:** every error counts as a bad block and is not tried again | as above | CRT, branch nvme-errors |
-| **virtio disk on PCI:** a flush reports success after the driver has given up on the disk | a database believes that its data is safe | CRT, branch nvme-errors |
-| **USB stick:** the count of bytes the stick did not take is ignored, in the C too | a write cut short counts as whole. Some sticks report it wrongly, so for now it is only to be logged | smp-bringup |
-| **CD writer:** 4 s for a cache flush instead of 40 s, or 260 s | burning ends with an error | CRT, branch cdrom-shims |
-| **VERIFY** answers "good" without reading: NVMe, virtio and SD card | a surface check never finds a bad block | CRT (scsidisk), rpi-bringup (sdhc has its own copy), if small |
-| **usbxhci:** resetting a pipe that has not halted leaves the controller's packet counter as it was | one error on a stick costs a second timeout; other drivers can lose a packet | smp-bringup |
-| **usbxhci:** `InterruptNextSOF` is empty, so a change of a pipe's state waits for usbport's 500 ms timer | a new device is slow to start, a cancelled read hangs on | smp-bringup |
-| **usbxhci:** a device in a 10 Gbit/s port is taken for a full-speed one | it probably doesn't appear | smp-bringup |
-| **usbxhci:** at most 16 devices per controller, hubs included | the 17th doesn't work | smp-bringup |
+| **VERIFY** on an SD card answers "good" without reading | a surface check never finds a bad block | rpi-bringup |
 | **Ping:** the TTL is ignored and routers' error replies are dropped (netstack) | `tracert` shows one hop, `ping` never says "unreachable" | rpi-bringup |
 | **Network counters** are always 0, the speed always 100 Mbit/s (netstack) | 0 bytes in the connection's status window and in `netstat -e` | rpi-bringup |
 | **ARP table** is always empty, and adding an entry reports success (netstack) | `arp -a` lists nothing, `arp -s` has no effect | rpi-bringup |
@@ -1150,10 +1162,53 @@ A row goes once its fix has landed. **Plan:** this section.
 | **`RtlFreeSid`** never frees | every SID from `AllocateAndInitializeSid` leaks | fex |
 | **`CallbackMayRunLong`** always says no | thread pool users | fex |
 | **`ImmEnumInputContext`** always fails | input methods, `imm32_apitest` | fex, branch win32k-imm-nls |
-| **gdiplus, mpr, msvfw32, fltmc, gdi32:** one condition each is the wrong way round | among others, `GdipAddPathRectanglesI` refuses every valid call | lint-rs, branch inverted-conditions; a lint follows |
-| **ws2_32:** two conditions about socket providers are the wrong way round | systems with a second provider | rustconv-speedrun, branch winsock-on-demand |
-| **classpnp, cdrom:** the wrong list of errors that a user can fix; stack flags and registry names in cdrom | "insert a disc" messages; the safe-removal choice is gone after a restart | CRT, branches userinduced-errors and cdrom-shims |
+| **classpnp:** the wrong list of errors that a user can fix | "insert a disc" messages | CRT, branch userinduced-errors |
 | **Page faults:** a check that turns a locking mistake in the kernel into a clear error is missing | only when the kernel already has a bug | research, check first |
+
+**USB, owner smp-bringup:**
+
+- **A USB transfer has no time limit.** The C never had one either: `USBPORT_TimeoutAllEndpoints` is UNIMPLEMENTED, `Transfer->Time`
+  is computed and never read, and usbstor's timer is commented out. A device that stops answering keeps its reader waiting for ever. Read, not
+  tested. The memory of a transfer may only be released once the controller has let go of it (stop the endpoint, then
+  complete), and a late completion must not finish a request twice. Medium. **Next:** choose the limit once usbstorm's freeze fix
+  is in. **Done when:** a read from a test device that stops answering fails within its limit, and the stick works again
+  after the reset.
+- **After a reset of its port, a device's data pipes stay on its old slot** (usbxhci). `USBPORT_RestoreDevice` moves them to the
+  new address and calls ReopenEndpoint, which changes the slot of nothing but the default pipe. Read, not tested; usbstor's own reset
+  is not a port reset, so sticks don't come this way today. Small, goes with the time limit. **Done when:** a stick is read
+  again after a port reset.
+- **The packet count of a reset pipe is not proven on hardware.** usbxhci now takes the way the specification gives, and a host
+  test checks the order of the commands, but QEMU does not check the count. **Done when:** on a machine with xHCI a stick's
+  transfer is made to fail, and the request succeeds after one timeout, not two.
+- **A running USB controller can't be disabled** (usbport). It refuses when Windows asks whether it may go (`IRP_MN_QUERY_REMOVE_DEVICE`),
+  because nothing shuts it down yet: `USBPORT_StopDevice` does nothing, as in the C, and `IRP_MN_REMOVE_DEVICE` deletes the object at
+  once. Before it may agree, in this order: take no more requests and end the open ones, stop the controller, disconnect the
+  interrupt, cancel the three timers, wait for the DPCs, end the worker thread, then delete. usbehci's `StopController` is
+  empty and has to be written. Medium. **Done when:** in QEMU a controller of each kind is disabled and enabled again
+  while a stick behind it is being read, twenty times, and the stick works afterwards.
+
+**Changed USB sticks and memory cards, owner CRT.** A verify tells another medium by its label, serial number and the FAT sectors
+that are in memory (fastfat `fat_compare.rs`). Payloads stickmix and stickcalm test it. What is left:
+
+- **Unwritten FAT sectors and folder pages go over another computer's changes.** A stick is taken out with changes still in
+  memory, another computer writes to it, and it comes back. Sectors that we have changed are left out of the comparison, and
+  ours are written. Seen in runs: clusters that stay marked as used. Concluded from the mechanism, no test shows it:
+  clusters that the other computer took could be marked as free, and a later file would get them. Medium: keep a checksum per sector of what was
+  last read or written, and compare that. A false alarm loses good data, so it needs its own tests. **Done when:**
+  stickmix changes such a sector elsewhere, and the stick counts as another medium.
+- **An exact copy of a stick isn't told from the first,** nor is one that differs only in FAT sectors that aren't in memory, or that we have
+  changed. **Next:** measure what Windows 11 does. **Done when:** ours is at least as careful.
+- **A program isn't told when its data is lost that way.** Its next call fails, but data that was only in the cache goes with a line
+  in the log. Small. **Done when:** the desktop shows which file it was.
+- **A swap can go unnoticed when the stick gives no reason for an error** (usbstor `reason.rs`): if it fails to answer twice
+  within a minute, and is changed exactly at the second time. If the new one has another size, that may stay unknown after the first time
+  already. **Done when:** the drive is asked with TEST UNIT READY before the next command, or the reason why not is here.
+- **A piece of a large write may still be sent after a change** if it was checked before the count went up, and reaches
+  usbstor after that has emptied its queue. Microseconds; never seen. **Done when:** usbstor compares the count itself.
+- **A sense buffer that a port driver allocates is never freed.** `PORT_ALLOCATED_SENSE` is always 0 and
+  `FREE_PORT_ALLOCATED_SENSE_BUFFER` does nothing in classpnp and cdrom; the C reads SrbFlags. Small. **Done when:** both read the
+  flags, and a test port driver gets its buffer back.
+- **Only tested in QEMU.** Not tested: a real stick, one that loses its own cache in a reset, and a reset reported as such (29h).
 
 **Without an owner:**
 
@@ -1163,6 +1218,13 @@ A row goes once its fix has landed. **Plan:** this section.
 - **An NVMe controller that won't stop leaves its requests open for ever.** Their threads hang, also at shutdown. Giving the
   memory back would be worse, since the drive may still write to it. A way out is to reset the PCI function first and complete the requests
   then. Medium. **Done when:** a test with a controller that ignores the stop ends with errors, not hangs.
+- **A write-through doesn't reach every virtio disk.** vioblk tells Windows that the disk has no write cache, so nobody asks for
+  the medium itself, and a program that writes through learns "done" while the data may still be in the host's cache. Flushes work.
+  Real machines have no such disk; it matters for a VM whose host loses power. Small to medium: read the disk's
+  cache setting, and flush after such a write. **Done when:** the host sees a flush after a write-through (payload diskerr, case 9).
+- **A USB stick's count of bytes it did not take is only logged** (usbstor, once per device). The write still succeeds, since some
+  sticks report the count wrongly. Small. **Done when:** real sticks have shown whether it can be trusted, and it is acted on or
+  the reason why not stands in the code.
 - **usbxhci sees only the first group of USB 2 ports and the first of USB 3 ports.** A controller may list more, for example
   5 and 10 Gbit/s ports apart; the other ports are dead. None of our machines is known to have one. Small to medium: a table of
   ports instead of a first port and a count. **Done when:** the start line in the log lists every group.
@@ -1183,6 +1245,117 @@ A row goes once its fix has landed. **Plan:** this section.
     keeps the XP form of file associations (`CQueryAssociations.cpp`).
 
   Large. **Done when:** a program opens and saves a file through each of the two interfaces.
+- **A program gets one address of a name, even if it has several.** mswsock keeps only the first one, so no program can fall back to a
+  server's second address. The old C did the same. ws2_32 is in the way too: it gives a lookup 512 bytes, its second try with
+  more never happens, and on 64-bit a canonical name of more than 104 characters doesn't fit, so that lookup fails today.
+  Medium: ws2_32's buffer first, then the list in mswsock.
+  **Done when:** `getaddrinfo` returns every address of a name with several, and finds a name whose canonical name has 200 characters.
+- **`DnsQuery` finds only IPv4 addresses, and there is no reverse lookup.** Asking for MX, TXT, SRV, PTR or NS records gives "out of
+  memory", and names that begin with `_`, as every SRV name does, are refused. `gethostbyaddr` and `getnameinfo` can't turn an address
+  into a name. The old C could do no more. AAAA has its own entry. Medium: dns-wire reads only A and CNAME records so far.
+  The hosts file belongs to it: it is read only when the DNS Client service starts, and only the first name on a line counts. A PTR
+  query for an address in it does work.
+  **Done when:** `DnsQuery` answers for each of these types as Windows 11 does, `getnameinfo` finds a name, and payload `namelookup`
+  no longer prints "SKIPPED" for its AAAA and ANY cases.
+- **What Wi-Fi and NDIS 6 can't do yet.** NDIS 6 is new code without a C original. Each point can be done by itself:
+  - Wi-Fi reads one network from `\SystemRoot\bin\wifi.txt`. There is no window to choose a network and nothing behind the WLAN service.
+  - Only WPA2-Personal with AES: no open networks, no WPA3, no company networks (802.1X), and none that insist on
+    protected management frames.
+  - No change to a better access point while connected.
+  - The speed shown for a WDI adapter is always 433 Mbit/s, a fixed number in `wdi.rs`.
+  - A network card that can only address 4 GB can't send data that lies above that: ndis has no bounce buffers and refuses, the
+    driver drops the frame, and a line in the log says so. This matters on machines with more memory than that.
+  - Cards that offer only MSI interrupts are refused, and so is a ninth NDIS 6 adapter.
+  - Frames over 1536 bytes are cut, which matters once jumbo frames are turned on. Drivers hear nothing about sleep.
+  - An NDIS 5 driver that isn't deserialized expects ndis to call one of its handlers at a time. Ours calls the send handler and
+    the interrupt's DPC together on two processors. Our own e1000 and rtl8139 have a lock for it; a vendor's driver may not.
+
+  Together large. **Done when:** each point is fixed or has an entry of its own; the choice of a network and WPA3 matter most to users.
+
+### Saving in our own programs: an error can cost the old file
+
+Paint, Notepad, WordPad and regedit's exports keep the old file until the new one is complete, and say when a save fails. gdiplus
+keeps writing straight over the file, as on Windows. What is left was read on 2026-12-31 in the Rust and the C, not measured.
+
+**Plan:** this section. **Owner:** smp-bringup. **The way to do it:** the crate `sdk/lib/rust/safe-save`. It writes to a temporary file
+in the same folder, carries over the old file's permissions and attributes, and puts the new file in its place. If a step fails, the
+old file is still there and the temporary one is deleted. If the file can be written but not replaced, the program asks before it
+writes over it. Tests: the payloads `safesave` (the crate, 20 cases, all passing on Windows 11; 3 of them need NTFS and are skipped here) `paintsave` (Paint's
+window) and `editsave` (Notepad, WordPad and regedit).
+
+The replacing is done with `MoveFileExW` and `MOVEFILE_REPLACE_EXISTING`. Windows refuses that with error 5 as soon as anybody has the
+old file open, whatever they share. `ReplaceFileW` does replace a file opened with `FILE_SHARE_DELETE`, but ours empties the old file
+before it opens the new one. **Next:** when that is fixed (CRT) and `safesave` passes with it, `replace()` in the crate switches to it.
+
+| Program | What goes wrong | Size |
+|---|---|---|
+| **WordPad** | After a read error on opening, the partial text looks complete, and saving makes that permanent | ~8 lines |
+| **WordPad** | Logging off discards unsaved changes without asking | ~5 lines |
+| **WordPad, rich edit** | Saving RTF probably stops at a bitmap picture and reports success | ~10 lines |
+| **Notepad (ANSI), WordPad (text files)** | Characters that the code page lacks become "?" without a warning | 15-20 lines |
+| **regedit, .reg and text export** | Keys that can't be opened are left out without a word | a few lines |
+| **regedit, import** | A file that was cut off between two lines, or within the digits of a `dword:`, can't be told from a complete one | - |
+| **regedit, import** | For a file that was cut off it shows the message for a file that can't be opened, although it has imported what was there | one text in all languages |
+| **rich edit, RTF in UTF-8** | A character of two units is broken when a line of the window ends inside it. WordPad doesn't write this format | ~10 lines |
+
+A program's window gets a long text (`WM_SETTEXT` and the like from another program) on its stack. A text that is larger than the
+stack that is left fails; Windows takes memory for it instead (`ke/userstack.rs`).
+
+The UTF-8 decoder of ntdll (`RtlUTF8ToUnicodeN`, which `MultiByteToWideChar` uses) gives up the rest of its input at a first byte that
+announces more bytes than are left, also if the next one doesn't fit: `E0 41` becomes one replacement character, and the `41` is gone.
+The C and Wine do the same. riched20 decodes with three zero bytes behind the text, so it isn't affected (`riched20/blocks.rs`,
+tested with every cut by `riched20-blocks-test`). **Next:** compare with Windows 11 on every broken ending, then do what it does.
+
+**Done when:** on a small volume that is nearly full, saving over an existing file with each program ends with a message and the old
+file unchanged (`editsave`); WordPad asks at log-off too; and a picture in an RTF file is saved or reported.
+
+### What the shell can't do yet: reading of 2026-12-31
+
+From the apitest rows of shell32, browseui and atl that are clean on Windows 11 and not here. Read in the code, not
+reproduced on the desktop. The old C does the same in every point. Sorted by effect; numbers are failed checks on amd64.
+**Plan:** this section. A point goes once its fix has landed.
+
+- **A network connection can be disabled in the network settings, but not enabled again** (2027-01-01, owner rpi-bringup).
+  `INetConnection::Connect` answers E_NOTIMPL (netshell `connectmanager_cpp_h.rs`), as in the C. **Done when:** a disabled
+  connection stays in the list, and "Enable" brings it back.
+
+**Without an owner:**
+
+- **The suggestions in the address bar can be out of order, show duplicates and take long.** `CAutoComplete`'s quicksort
+  compares with an element that it moves while sorting. A small copy of the algorithm left 300 names unsorted and needed
+  504,495 comparisons for 1,000 names that were in order already. About 25 lines: a merge sort. Do it together with "browseui's
+  auto-complete thread" under the open bugs, which ends the same test. **Done when:** `browseui_apitest IAutoComplete` is clean.
+- **A file type whose handler draws its own icons shows the default icon.** `PidlToSicIndex` (`iconcache.rs`) ignores the
+  handler's flags and never calls its `Extract`. About 40 lines. Only after that, `SHCreateFileExtractIconW` (172) can answer
+  with an index into the image list as Windows does, about 120 lines; before it, some folders would lose their icons.
+  **Done when:** a handler that draws its icon shows it.
+- **An installer can't make a shortcut to a program that isn't there yet.** `SetPath("foo.exe")` fails, where Windows since
+  Vista takes the desktop's folder (CShellLink, 10 of 30). About 8 lines. Leave the 7 checks about the icon's location:
+  Windows' answer there would take the icons of their own from shortcuts here.
+- **The shell's data object acts like Windows 2003's** (CIDLData 20, SHCreateDataObject 13, SHCreateFileDataObject 13): other error
+  codes, one format instead of four for some callers, and a request that allows several kinds of storage is refused. About 40
+  lines. Offer the file formats only for items that have a path.
+- **A program that asks for both levels of change messages gets each change twice** (SHChangeNotify, 5 on arm64). The live CD hides it
+  on amd64, where the test can't write files. About 50 lines.
+- **Shell extensions can't add to a folder's menu bar** (IShellFolderViewCB, 18 of 22; the other 4 count references and don't
+  matter), about 40 lines. **Nothing can be dropped on the background of This PC** (CMyComputer, 3), about 30 lines.
+- **Answers of folder objects differ from Windows'** (CFSFolder 18, CShellDesktop 4), about 35 lines. Only programs that use these
+  objects directly notice.
+- **Menus are filled before the program is asked** (`SMC_INITMENU`), Windows does it after (menu, 18). Up to 100 lines.
+
+**With an owner:**
+
+- **arm64: open folders and the desktop don't ask to be told of changes**, so a new file shows only after a refresh. Left out on
+  purpose, because asking froze the arm64 desktop at its start (`CDefView.rs`, `m_hNotify = 0`). **Owner:** rpi-bringup, after the other
+  shell32 fixes. **Next:** ask again and see; if it still freezes, the fault is in win32k's messages between threads. **Done when:** a new
+  file shows by itself on arm64.
+- **"Window destroyed" is reported too often** to programs that watch the shell's windows (ShellHook, 204): for windows that were never
+  shown, and at every hiding. About 15 lines in win32k's `window.rs` and `winpos.rs`. **Owner:** fex. **First check:** whether destroying
+  a visible window always hides it first. **Done when:** the row is clean.
+
+**No fix planned:** AssocCreateElement (17, the XP form of an undocumented interface), SHEnumClassesOfCategories (15, not on Windows 11),
+PIDL 4, ILIsEqual 2, PathIsTemporary 2, SHDefExtractIcon 2, CShellItem 1. PathProcessCommand (12) is skipped on Windows 11.
+SHGetNewLinkInfo (9) fails only because the live CD can't be written to. Add the reason to the row when its table is next changed.
 
 ### Kernel requests the Rust does not answer (2026-12-24)
 
@@ -1195,12 +1368,29 @@ A row goes once its fix has landed. **Plan:** this section.
   Windows 11 answers (measured, no change made to the machine): client area animation 1, ClearType 1,
   wheel scroll characters 3, disable overlapped content 0, speech recognition 0, hung-application timeout
   5000, message duration 5, caret timeout 5000. The on/off ones are set through `pvParam`.
+- Small differences from Windows 11, found by reading the version conditions in the C (2027-01-01), not measured:
+  `SHPropertyBag_ReadGUID` returns success for a value of another type and doesn't set the GUID (owner upstream-sync);
+  `ReadConsoleOutput` drops the flags for double-width characters, which Windows keeps from version 8 on, and
+  `WTSQuerySessionInformation` gives another error for the newer information classes (both: owner proposed
+  upstream-sync); opening an EMF or WMF picture as a gdiplus bitmap fails (owner smp-bringup).
 - A console line read with echo off: on Enter, Windows 11 (build 26300) moves the cursor to the next line, ours
   stays (`LineInputKeyDown`, as in the C). Small; decide with the next change there. Owner: upstream-sync.
 - `QueueUserWorkItem` with `WT_EXECUTEINPERSISTENTTHREAD` fails with ERROR_INVALID_FUNCTION and nothing
   runs: `RtlpInitializeTimerThread` (`rtl-threadpool`, and the C before it) only returns
   STATUS_NOT_IMPLEMENTED. It needs a thread that never ends and takes the items as APCs. Done when modrun's
   procpool suite expects `persistent: queued=200 finished=1 ran=200`. Owner: upstream-sync.
+
+- **The built-in kernel debugger (`kdbg-rust`) is linked on amd64, but nothing starts it.** None of its commands has ever run
+  from the Rust. The structure sizes in `!pool`, `idt`, `gdt` and the expression registers were compared only with the C and with the
+  structures' definitions. Owner: lint-rs. To do, as a request of its own and only behind a boot option, off by default:
+  - Connect it: the fourth provider in `kd-rust` (`KdMax`, `InitRoutines`), and the calls in `kd64-rust`'s `kdapi.rs` that the C's
+    `ntoskrnl.h` sends to `KdbgSendPacket` and `KdbgReceivePacket`.
+  - Input: the `KdIoReadLine` part of the C's `KdReceivePacket`. Without it the prompt never gets a line.
+  - Output: in a trial boot, text printed through `KdbPuts` did not reach the serial log. The cause is not known.
+  - First: in that trial an exception during device enumeration opened the prompt, before `KDBinit` was read. Find its code and address,
+    which an ordinary boot can log without the debugger, and whether the C would have stopped there too.
+  - Done when a test stops, runs `!pool`, backtrace, registers, memory and processes, and continues; when the commands survive bad
+    addresses; and when a boot without the option behaves as before.
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. (`KiSaveProcessorControlState` and its Restore are written, tested in QEMU, and untested on a
@@ -1248,6 +1438,16 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
 - On purpose, stays: amd64 `PTE_WRITECOPY` carries NX, as on Windows; the C's has no NX.
 
 ### Owed work (moved from closed docs)
+- [ ] **SetDIBitsToDevice: bands of a bottom-up image** *(filed 2026-12-31)*. Of 300 combinations of source row, height,
+  first row and row count, 160 draw other rows than Windows 11 and 122 return another count; the 300 with a top-down
+  image are all the same. Work out Windows' rule from the measurement, as `TopDownBand` in gdi32-rust's bitmap.rs has it
+  for top-down images. **Measurement and program:** `~/vibeos-rust-staging/upstream-sync/vis5/` (`win.txt`, `vis5.c`).
+  **Size:** a day.
+- [ ] **SetWindowPos: an owner and its popups move as one group** *(filed 2026-12-31)*. `SWP_NOOWNERZORDER` leaves the
+  popups in place now; without it, Windows moves owner and popups together, and DeferWindowPos applies its batch as a
+  whole (user32_apitest DeferWindowPos, 14 checks). **First:** measure on Windows 11 the order of the windows and the
+  WM_WINDOWPOSCHANGING/CHANGED messages for an owner with two popups, one of them topmost, moved up, down and behind
+  another window, one at a time and in a batch. Windows 11 fails some of the test's checks itself. **Size:** days.
 - [ ] **More holiday logos: Valentine's Day, New Year, local cultural holidays** *(filed 2026-12-31, wished for by the
   user)*. Each is one table entry and one picture (190x224, 16 colours, two of them its own). Fixed dates and the choice
   by region are in place; the region is the system locale's, since no user is loaded when the logo is drawn. Moving
@@ -1278,11 +1478,18 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   the first file system or network client that can report a reparse point (a disk driver, or a
   mounted share). Not reachable today: fastfat and cdfs are the only disk file systems, and neither
   has links (making a junction on the guest's FAT disk fails with error 1, run
-  20261223-065433-SJJPRC). From reading the code, five deletes recurse into any directory entry
-  without looking at `FILE_ATTRIBUTE_REPARSE_POINT`: cmd `rd /s` (`internal.rs` `DeleteFolder`), the
-  shell (`shlfileop.rs` `SHELL_DeleteDirectoryW`), the recycle bin (`recyclebin_v5.rs`
-  `IntDeleteRecursive`), advpack (`files.rs` `DELNODE_recurse_dirtree`) and scrrun
-  (`filesystem.rs` `delete_folder`). userenv's `RecursiveRemoveDir` (behind `DeleteProfileW` and
+  20261223-065433-SJJPRC). From reading the code, three deletes recurse into any directory entry
+  without looking at `FILE_ATTRIBUTE_REPARSE_POINT`: cmd `rd /s` (`internal.rs` `DeleteFolder`),
+  advpack (`files.rs` `DELNODE_recurse_dirtree`) and scrrun (`filesystem.rs` `delete_folder`). The
+  shell (`shlfileop.rs`) and the recycle bin (`RecycleBin5.rs`) remove only the link since
+  2026-12-31, for the folder itself as well; `modrun/probes/delfolder.c` has the cases, for the
+  guest and Windows 11. **Left in the shell:** moving a link to another drive, which Windows does
+  by making the link anew there, ends with an error here and leaves the link where it is. And
+  trees with a path of 260 characters or more: Windows 11 deletes and moves them whole, here both
+  end with an error, so Explorer can't get rid of such a folder. **Not tested:** no run of ours has
+  deleted or moved a real link yet. What Windows does is measured (20261231-190343-dV3w8N), ours is
+  read and the test for a link is checked by the build. It takes a file system in the guest that
+  can hold one; then the `delfolder` suite's junction and symlink cases run as they are. userenv's `RecursiveRemoveDir` (behind `DeleteProfileW` and
   `DeleteGroupW`) has the check, untested; its path check compares text only, so a link between the
   root and the target still passes. Share one check ("a link: remove only the link") if the callers
   can. Windows 11 decides the behaviour (`vibeos-cli winref run`), for `rd /s`, the shell's delete
@@ -1290,6 +1497,17 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   symlink, a file symlink, and a link that points nowhere; marker files in the linked folder must
   survive. The `delprofile` modrun suite has the two junction cases ready.
   **Owner:** whoever lands that file system. **Plan:** this entry.
+- [ ] **Recycle Bin: what is left** *(filed 2026-12-31)*. Nothing is lost any more on a full disk,
+  with a file in use or with four programs at once (`modrun/suites/binloss.yaml`). Left: a file over
+  4 GB has never been tried, because the guest's FAT disk can't hold one; the record isn't flushed
+  before the file moves, so a power cut can leave a file in the bin that its list doesn't show; and
+  `parse_wildcard_files` (`shlfileop.rs`) takes an error from `FindNextFileW` for the end of the
+  folder. Windows' own bin isn't measured: the test's drive letter there has none. Two error codes
+  of copies and moves differ: a source name that is too long gives 206 (Windows: 124), and a target
+  name that is needed and too long gives 206 (Windows 11: 5). Nothing is copied or moved in either.
+  And a file of an unknown type: ShellExecuteEx with SEE_MASK_FLAG_NO_UI shows the window for choosing
+  a program on Windows 11 and succeeds; here it fails with 1155, which Wine's shell32 test expects.
+  **Owner:** lint-rs. **Plan:** this entry.
 - [ ] **Functions with no C to compare messages against** *(counted 2026-12-23)*: the lost-message
   scan finds no matching C function for 61,104 Rust functions, so it says nothing about them. Many
   need none (new Rust code, generated code, C++ methods under another name); how many do is unknown.
@@ -1300,7 +1518,9 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   `[SourceDisksNames.arm64]`, no `[Computer.NTarm64]` and no arm64 kernel/HAL file list (x86 and
   amd64 have all three; text setup is expected to stop there, not yet tried), and install-smoke
   needs a two-disk virtio/NVMe layout; ~~arm64 AP-local vtimer arming (the M5c
-  tail)~~ (done 2026-07-14, `503ba99aa99`); `KiSwapProcess` does a full-TLB flush (ASIDs would localize it). None is a bug.
+  tail)~~ (done 2026-07-14, `503ba99aa99`); `KiSwapProcess` flushes
+  the whole TLB on all CPUs (`tlbi vmalle1is`), as there are no ASIDs: 22 to 31 µs each time, but only 6 to 8 µs of the 1,220 µs that writing a page to a
+  USB disk takes (QEMU, 2 CPUs, busy host, 2026-12-30), so it matters for loads with many processes. None is a bug.
   **Owner:** smp-bringup. **Plan:** this entry. **Next:** the txtsetup.sif sections, then
   install-smoke's arm64 disk layout.
   **Done when:** install-smoke runs on arm64 and the flush is per address space.
@@ -1626,8 +1846,9 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   (`BTCpuNotifyReadFile`), and a read that returns pending may be finished after the page is protected again. NtWriteVirtualMemory tells
   FEX only after the write, and NtDeviceIoControlFile (a socket's recv) and the query services never do. Programs that unpack code into
   a page they have run are affected.
-  **Owner:** none (offered to fex). **Plan:** this entry. **Next:** a 32-bit test that runs code from a page and then writes into it with a file read,
-  a pending read, recv, NtReadVirtualMemory and NtWriteVirtualMemory; compare with Windows 11, then fix it in wow64. **Done when:** the
+  **Owner:** CRT, fex reviews. **Plan:** this entry. **Next:** a 32-bit test that runs code from a page and then writes into it with a file read,
+  a pending read, recv, NtReadVirtualMemory and NtWriteVirtualMemory; compare with Windows 11, then fix it in wow64. Two cases need a test of their
+  own: a read that is finished after the page is protected again, and a pipe read that waits while NtReadFile holds FEX's locks. **Done when:** the
   test passes on arm64 and amd64, and the new code in the page is what runs.
 - [ ] **Compatibility shims: what is still missing** (filed 2026-12-31). Since the table of shims is found again, the appshim tests run on
   amd64 and arm64. Missing: the shims IgnoreChromeSandbox, AddProcessParametersFlags and VerifyVersionInfoLite; IgnoreFreeLibrary has three
@@ -1758,6 +1979,16 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Fonts that are removed don't give back all their memory (OPEN, 2027-01-01, owner lint-rs).**
+  Then poolback's font case counts memory again.
+- **arm64 started with `/DEBUG`: when a critical process ends, the system stops at a breakpoint instead of with 0xF4 (OPEN, from reading
+  the code, 2027-01-01, owner rpi-bringup).** The screen and the log then don't name the process. With no debugger attached, `KdReceivePacket` (`kd-rust`
+  `kdio.rs`) reports an answer without a length, so the kernel's question "Break or Ignore?" gets its own first letters as the answer, and
+  `PspCatchCriticalBreak` (`ps-rust` `kill.rs`) takes that for "Break". x86 and amd64 turn the debugger off in that case. **Next:** an empty answer
+  has length 0, and `kill.rs` takes it as "nobody answered". **Done when:** arm64 with `/DEBUG` stops with 0xF4 and the process's
+  name when a critical process is ended.
+- **The system can stop with 0x50 in rare cases, with more than one processor (OPEN, 2026-12-31, owner research).**
+  Seen once: `20261231-225735-RSrn3X`. **Done when** the cause is fixed and a test covers it.
 - **Printers can't be changed, added or printed to through spoolsv (OPEN, 2026-12-27, owner
   upstream-sync).** `SetPrinter` answers ERROR_INVALID_FUNCTION without doing anything, and
   `AddPrinter` does the same (spoolsv-rust `printers.rs`, as in the C). `StartDocPrinter` fails
@@ -1874,6 +2105,48 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** conformance. **Next:** change the branch to that rule and land it, after four clean boots at 1 GB with
     two processors. **Done when** it is on master
     and a full apitest sweep with the WoW64 stage there has no `[POOL] no room` line.
+- **ntdll RtlInitializeContext passes 73 of 166 checks; Windows 11 passes all (OPEN, 2026-12-31).** It ran to its end for
+  the first time in 20261231-192105-QSC3CO, once a caller's bad pointer faulted in the caller instead of ending
+  the program. The rest
+  is what upstream's 652403caf28 corrects: which registers the function sets, and that it leaves the stack pointer alone.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** take 652403caf28. **Done when** the row equals Windows 11's.
+- **Eight apitests are clean on Windows 11 and not here (OPEN, traced 2026-12-31).** Until the
+  apitests had working exception handlers they died at their first deliberate fault, so nobody saw
+  these. Passed and failed checks here, amd64:
+  - user32 CharFuncs 232/27: CharNextW and CharPrevW stop between a letter and its combining marks.
+  - shlwapi IsQSForward 4720/47: the error code of Windows 2003 (OLECMDERR_E_NOTSUPPORTED instead of
+    OLECMDERR_E_UNKNOWNGROUP).
+  - shell32 AddCommas 9/2: 0 becomes an empty string; AddCommasW must ask for the leading zero.
+  - ntdll NtAllocateVirtualMemory 211/1: one check, line 624.
+  - No fix planned: spoolss ReallocSplStr 5/1, user32 wsprintfApi 73/5, ntdll
+    RtlGetFullPathName_UstrEx 366/3 and UserModeException 360/5. The reasons stand in the head of
+    `tools/conformance-baseline/amd64/apitest.txt`.
+  - **Owner:** upstream-sync for CharFuncs, IsQSForward and AddCommas. **Next:** those three.
+    **Done when** each row equals `tools/conformance-baseline/win11-amd64/apitest.txt` or has its
+    reason there.
+- **shell32 ExtractIconEx and SHParseDisplayName pass one check fewer than on 2026-12-26 (OPEN,
+  2026-12-31).** 8 instead of 9, 113 instead of 114, in four sweeps on base 0e42d8ad47f. Their rows
+  in the amd64 table keep the old count, so a sweep stays red. Neither is a fault in shell32:
+  - ExtractIconEx: ROS.ico's 256x256 picture finds no room in the 32 MB paged pool. Its other two
+    failures (explorer.exe has 18 icons, the test wants 28) are Windows 11's as well.
+  - SHParseDisplayName: `shell:programfiles` is found now, most likely since 4571d6d9c4d. The test
+    wants it refused, as Windows has done here since Vista.
+  - **Owner:** conformance for the first (`paged-pool-from-ram`), upstream-sync for the second.
+    **Done when** both rows are back.
+- **arm64: no exception gets out of a delay-loaded import whose library or function is missing (OPEN,
+  toolchain, 2026-12-31).** The helper raises 0xC06D007E or 0xC06D007F, which the caller may catch.
+  On arm64 the program ends instead: lld writes the thunk that calls the helper
+  (`TailMergeChunkARM64`, lld/COFF/DLL.cpp) without unwind data, so the unwinder can't get past it.
+  amd64 is fine. Seen as `delayimp_globalhook_apitest` and `delayimp_runtimehook_apitest` ending with
+  0xC06D007F (20261231-162201-8Namoe).
+  - **A newer LLVM doesn't help:** ours is 19.1.7; 20.1.0, 21.1.0, 22.1.0, 23.1.0 and main (read on
+    2026-12-31) still return no unwind data there for arm64, under a FIXME.
+  - **Who uses it:** 81 of our arm64 programs and libraries in the live CD's list delay-load
+    something, among them shell32 (14 libraries), shlwapi, msi, rpcrt4, ole32, user32, setupapi,
+    explorer and cmd. It matters only when a load fails; a call that finds its function is
+    unaffected.
+  - **Owner:** none. **Plan:** give the thunk a .pdata entry, in lld (and upstream) or in a step of
+    ours after the link. **Done when** both tests pass on arm64.
 - **arm64: nonpaged pool is limited to 128 MB whatever the RAM (OPEN, 2026-12-31, from reading).** The limit is a
   constant in `ntoskrnl-rust`'s arm64 memory start-up; amd64 allows about 40 % of the RAM. **Owner:** conformance, after the paged pool.
   **Plan:** this entry. **Next:** use amd64's formula. **Done when:** an arm64 guest with 4 GB has more than 128 MB,
@@ -2388,6 +2661,28 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** a recurrence is explained, or conformance's two-processor sweeps since batch 521
   stay clean for a month.
 
+- **Dashed pens don't match Windows (OPEN, 2026-12-27, no owner).** The thin outlines of ellipses,
+  round rectangles and arcs are solid with a dashed pen, because gdishapes gives its runs row by row
+  and a dash needs the order along the curve. Straight dashed lines have other dash lengths than
+  Windows, and with an opaque background the gaps stay empty instead of taking the background
+  colour. **Done when** `windash.exe` gives Windows 11's 280 pictures
+  (`~/vibeos-rust-staging/upstream-sync/shapes/windows11-dashes.txt`; 16 match today).
+- **Shapes: what still differs from Windows 11 (OPEN, 2026-12-27, no owner, low).** 727 of 6,892
+  measured shapes differ by 1 to 8 pixels, 1,308 pixels in all; ALGORITHM.md in gdishapes-rust says
+  where. Three more:
+  - Windows draws parts of a one-pixel outline twice, all but the ends of an ellipse one pixel wide
+    or high, so R2_XORPEN takes them away again. Ours draws each pixel once.
+  - Where a mapping stretches the axes differently, Windows' wide pen is an ellipse; ours is round,
+    of the mean width.
+  - Wide lines and the wide outlines of polygons and paths come from path.rs (PATH_WidenPath), whose
+    corners and ends are not Windows' pixel for pixel.
+- **Large curved shapes with a wide pen are slow (OPEN, 2026-12-28, no owner, low).** Time per shape on amd64 with a solid
+  brush, before gdishapes-rust and with it, on a loaded machine: pie of 200 pixels with pen 5, 0.3 and 1.7 ms; ellipse of
+  200 pixels with pen 5, 1.2 and 3.9 ms; at 680 pixels round rectangle and pie with pens 1 and 5 and ellipse with pen 5,
+  2.4 to 3.8 times as long, 4 to 13 ms. Smaller ones come from the store of the last shapes and are about as fast as before or faster. **Next:** draw a wide outline in
+  whole spans, where neighbouring rows differ only in where the edge lies, instead of working out each row; a larger
+  store would only move the limit. **Measure:** `shapetime.exe` (`~/vibeos-rust-staging/upstream-sync/shapes/win/shapetime.c`).
+  **Done when** none of them takes more than twice the old time (`shapes/before-2/st.txt` there).
 - **amd64 win32k BUGCHECK 0x1E in ftGdiGetTextCharsetInfo under 32-bit wordpad (OPEN, found
   2026-12-18 by fex, 1 of 12 appstorm32 boots at `--smp 2`).** Run 6 of
   `/tmp/vibeos-cli/20261218-093343-SXFUwf-smoke-amd64` (`payload6/amd64-uefi_serial.log:11444`):
@@ -2518,6 +2813,30 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
   **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
   thread flushes the file under PagingIoResource finishes, and the page is on the disk.
+- **A file shortened to the middle of a page can keep that page's old bytes (OPEN, from reading, 2026-12-31; not
+  seen in a run).** `CcSetFileSizes` clears them through the cache map. FAT sets one up first when the file has none
+  (`FatSetEndOfFileInfo`, `FatSetAllocationInfo`), but if it finds one that is being given up by another handle's
+  close, that one can be gone before the new size is set. The bytes past the end then stay in memory, and a file that
+  grows again while the page is there shows its own earlier contents.
+  **Owner:** conformance. **Plan:** this entry. **Next:** let both functions set up a map whenever this file object
+  has none of its own (`PrivateCacheMap`), which keeps the map until the size is set. **Done when:** payload
+  `overwrite` has a case that writes, closes, shortens to 1,000 bytes and lengthens again through a new handle, at
+  different moments after the close, and a run with a pause at that place is red without the change and green with it.
+- **A file with an open view can be replaced or shortened once its section handle is closed (OPEN, seen
+  2026-12-28; arm64, FAT, 3 of 3 boots, batch 544 included).** Windows 11 answers CREATE_ALWAYS and a
+  shorter end with error 1224 as long as a section or a view of the file exists, on NTFS and on FAT32.
+  Here both work when only the view is left. By reading: `MmCanFileBeTruncated` (`mm/section.rs`) looks at
+  `SectionCount`, which falls with the section object, and a view holds only the segment.
+  FAT also deletes a file that a program has mapped, by a section or a view; Windows' FAT32 answers
+  error 5 (NTFS deletes it).
+  **Owner:** conformance. **Plan:** this entry. **Next:** count a program's views of a data segment, not the
+  cache's own, and refuse while there is one. **Done when:** payload `overwrite` has no
+  "(known)" rows left on FAT, and its list of them is gone.
+- [ ] **`MmCreateDataFileSection` never sets the section's `Reserve` flag**, not even for SEC_RESERVE, nor
+  does the C. `MmExtendSection` skips sections that have it, so the cache's own section gets a length once
+  the file grows. Found by fex, 2026-12-31. **Owner:** none. **Plan:** this entry. **Next:** read who else
+  looks at the flag and what `NtQuerySection` would report. **Done when:** the flag is set, or a comment
+  says why not.
 - **No thread gets a default input context, so input methods can't work (OPEN, 2026-12-31, read in the code).** `ImmGetContext`
   gives null. `IS_IMM_MODE` in win32k's `main.rs` always says no; the C, and our other files, look at `SRVINFO_IMM32`.
   `win32u_apitest` `NtUserGetThreadState` (:87 :212), `comctl32_apitest` `buttonv6` (:796), and probably the `imm32_apitest` rows.
@@ -2839,6 +3158,26 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   changes the same path: reads per second must be at least master's above. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
   logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s. (One `usbunplug` boot passing on arm64
   was part of this; three have.)
+
+- **With one processor, services may not be told when a USB disk comes or goes (found 2027-01-01, amd64-bios).** In
+  `usbunplug` the disk was back after 0.9 and 1.3 s without a read error, but 30 s later the payload's service had got no
+  `SERVICE_CONTROL_DEVICEEVENT` at all. Red on `5882110c413` (`20270101-150248-e4Vbse`) and on `7396ad1c6cb`
+  (`20270101-135246-MF6p3v`), one run each; with four processors `7396ad1c6cb` passes all eight cycles (`20270101-145933-iS0gTU`).
+  Cause not proven. Suspected: umpnpmgr's event thread sends `WM_DEVICECHANGE` to every window and waits for each
+  answer before it takes the next event (`event.rs`), so a busy window holds up all later ones.
+  **Owner:** CRT. **Plan:** this entry, branch `device-broadcast`. **Next:** run `usbunplug` with a window that answers no
+  messages, without and with the notice sent without waiting. **Done when:** that payload passes three times with one
+  processor, with the 30 s limit unchanged.
+
+- **With one processor, `sysfbprobe` may stop before its sleep request (found 2027-01-01, amd64-bios).** The payload's last
+  line is "root enabled"; it then draws on the screen and asks for sleep, and neither an answer nor an end comes within
+  its time. The rest of the system goes on. Red on `5882110c413` (`20270101-152448-w7H0E6`) and on `7396ad1c6cb`
+  (`20270101-141505-3wkQLW`), one run each, both with the 32-bit user32 tests on the medium (a tree with `build-i386-tests`).
+  Green without those tests on `5882110c413` (`20270101-145149-MvZZ6h`), and with them and four processors on
+  `7396ad1c6cb` (`20270101-144854-bA8f1F`). Cause not known.
+  **Owner:** CRT. **Plan:** this entry. **Next:** a run on a build that prints each step, in the payload and in
+  `NtSetSystemPowerState`. **Done when:** the call that stops is named and fixed, and the payload passes three times with one
+  processor and those tests, with its time limit unchanged.
 - **arm64: an unplugged USB disk is sometimes noticed only after more than a minute (OPEN, found 2026-12-26,
   smp-bringup).** 65 s and 81 s in `20261226-130258-9VTBb4` and `20261226-133447-O8haMF` (`usbunplug`, two CPUs); all
   eight rounds still passed. It may be the starvation in the usbstorm entry above. That is settled only when the
@@ -2901,6 +3240,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
   **Next:** `route -p` and the adapter's metric. **Done when:** `route print` with one adapter and with two shows what
   Windows 11 shows, and a persistent route is there after a restart.
+- **UDP datagrams larger than a packet don't arrive (OPEN, 2026-12-31, owner: none).** On amd64, datagrams of 1500 and
+  3000 bytes sent over loopback never arrived; those of 1000 bytes did (`recvsize`, 20261231-130648-KZHrEy). Windows 11
+  delivers both. netstack's packets take 1500 bytes, headers included, and smoltcp is built without
+  `proto-ipv4-fragmentation`. **Next:** switch it on with buffers for 64 KB and look at the memory it takes; `recvsize`
+  notes whether its 3000-byte datagrams came.
 - **netstack: requests should fail alone when nonpaged pool runs out (OPEN, 2026-12-28, owner rpi-bringup).**
   **Next:** each request reserves its memory first and answers with an error if that fails. **Done when:** a payload
   shows that, and that the network works again afterwards.
@@ -3291,20 +3635,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owed:** an arm64 `setjmp_helper.s` so the register-image test runs, and FPCR rows for
     `fpcontrol`. ucrtbase `ceil` keeps sNaN unquieted on BOTH arches (4 each).
   **Owner:** CRT. **Plan:** this entry. **Next:** add an arm64 `setjmp_helper.s` so the register-image test runs. **Done when:** each item above passes, or is recorded as a difference with a Windows arm64 reference.
-- **ntdll's printf family differs from Windows 11 in two ways (OPEN, filed 2026-12-23 by the CRT
-  lane, which takes it next).** (1) A NULL format, or a NULL buffer with a count, faults (`sprintf`
-  in `ntdll_apitest`, at ntdll.dll+0x79c00 reading address 0, which ends the suite before its
-  other checks); Windows returns -1 and leaves errno alone. (2) `%n` stores a count; Windows prints
-  the letter n and stores nothing. The formatter is `cnt-rust`'s `streamout`, which the kernel, HAL,
-  boot loader and many drivers also link, so check their use first. **Done when:** `ntdll_apitest
-  sprintf` finishes and `crtvalue` grades ntdll's `%n`.
-- **Five apitests end early here and finish on Windows 11 (OPEN, filed 2026-12-25 by rpi-bringup).**
-  `kernel32_apitest SystemFirmware`, `ntdll_apitest NtQueryVolumeInformationFile` and `user32_apitest
-  LoadImageGCC` end with 0xC0000005; `setupapi_apitest SetupDiInstallClassExA` and
-  `SetupInstallServicesFromInfSectionEx` end with exit code 3. The same with and without a logon (amd64
-  `20261225-112220-KosOFv`, `20261225-112220-W8GhPU`; Windows 11 `20261225-112223-3fgNOb`). No cause has been
-  looked for. `_vsnprintf`, `_vsnwprintf` and `sprintf` end early too; the entry above covers them.
-  **Owner:** none. **Plan:** this entry. **Done when:** all five run to their end.
+- **ntdll's printf family stores a count for `%n` (OPEN, filed 2026-12-23 by the CRT lane, which takes it next).**
+  Windows 11 prints the letter n and stores nothing. The formatter is `cnt-rust`'s `streamout`, which the
+  kernel, HAL, boot loader and many drivers also link, so check their use first. (A NULL format, or a NULL
+  buffer with a count, returns -1 since 2026-12-31.) **Done when:** `crtvalue` grades ntdll's `%n`.
+- **`ntdll_apitest NtQueryVolumeInformationFile` ends early here and finishes on Windows 11 (OPEN, filed 2026-12-25 by
+  rpi-bringup).** It ends with 0xC0000005, with and without a logon (amd64 `20261225-112220-KosOFv`,
+  `20261225-112220-W8GhPU`, `20261231-192105-QSC3CO`; Windows 11 `20261225-112223-3fgNOb`). No cause has been
+  looked for. Of the others in this entry, SystemFirmware and the two setupapi tests run to their end now, and
+  `user32_apitest LoadImageGCC` ends early because it writes to the read-only live CD.
+  **Owner:** none. **Plan:** this entry. **Done when:** it runs to its end.
 - **ntdll exports that programs import and we lack (OPEN, filed 2026-12-22 by the CRT lane).** The
   import tables of about 37,000 installed Windows program files and 9,500 of Windows 11's own were
   compared with our export lists. 641 missing names, besides the C runtime's, have an importer;
@@ -3538,7 +3878,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261227-091157-9zEmeL`), 25 in 12 boots with the page protection work of the same day (for example
   `20261227-085437-iGv6Kh`). Early versions of the test lost their own process that way, too
   (`20261227-020240-YF8i37`).
-  A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
+  arm64 has it too, in conformance while MmMdl has used up the memory: always the write at ntdll +0x31110,
+  6 bytes before a page boundary in the runs whose address is known, not near the thread's stack
+  (`20261231-201741-AYNSNq`, `20270101-001158-xScqtP`, `20270101-024200-AiUIJF`, `20270101-055233-i7CNum`, `20270101-055619-Eg3slf`).
+  There the heap writes to a page it has just committed while no page is free. Since 31 December it has come in most such runs.
+  In `AiUIJF` and `i7CNum` it was explorer. The system started it again, but the new one leaves the startup programs out, so probe `viewprot` never ran and the lane was red
+  (PROBE_NEVER_RAN); the repeat was green. The guest had not died.
+  A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** measure on Windows 11 whether a driver can take the last pages through MDLs at all, and set the same limit if it can't; that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
 - **Payload `reclaimtlb` sometimes gives no result before the time limit (open, found 2026-12-27,
   amd64, 1 GB, two processors).** The program starts, uses up the memory, and nothing comes from it for
   the 12 minutes the test waits; the system goes on running. 1 of 12 boots of batch 535
@@ -3661,11 +4007,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   as dirty and is checked once. The C is the same. **Owner:** none. **Plan:** this entry.
   **Next:** clear the mark in the copy that goes to the backup sector.
   **Done when:** `fsck.fat -n` reports no difference after an `amd64-bios` installation.
-- **`FlushFileBuffers` on a raw disk fails (OPEN, found 2026-12-24 with `idesum`).** On
-  `\\.\PhysicalDriveN` it returns ERROR_INVALID_FUNCTION: RawFs has no case for IRP_MJ_FLUSH_BUFFERS, so
-  the request never reaches the disk driver, which does handle it. The C is the same. **Owner:** none.
-  **Plan:** this entry. **Next:** check what Windows 11 answers, then pass the request to the device below.
-  **Done when:** `idesum` prints no `flush: error`.
 - **IDE disks stay in PIO on every untested chip (OPEN, 2026-12-24).** Only the PIIX3 and PIIX4 IDE
   controllers have run, so only they use DMA (`TESTED_IDE`, `uniata-rust` `dma_choice.rs`). The
   AMD/nVidia, VIA, HPT, Cyrix, CMD, ITE and SiI code has only been read (AMD and HPT timings compared
@@ -5172,7 +5513,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (20261227-002240-G29pMj). The sixth ran to the end with 4 failures (20261227-020558-6C7LuF). The thread
   is started with the bare pointer and holds no reference, in the C++ as well. By reading, not proven:
   the test releases the object meanwhile. A reference for the thread would do, but the last release must
-  not then destroy the windows from the thread. **Done when** the test runs to the end in ten boots.
+  not then destroy the windows from the thread. A simpler way (2026-12-31): give the thread a block of its own, with
+  its job, the window and a "cancelled" flag, so that it never touches the object; about 60 lines. The sort it runs is
+  wrong as well, see "What the shell can't do yet". **Done when** the test runs to the end in ten boots.
 - **A region that is millions of rows high can't be slanted here. DELIBERATE, not a bug** (2026-12-27).
   `ExtCreateRegion` and painting stop at 4 million rectangles (`MAX_TRANSFORMED_RECTS` in win32k's
   region.rs) and fail with error 8. Windows 11 takes a single slanted rectangle of 100 million rows and
@@ -5215,7 +5558,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     (`20261226-041016-5lHnCL`). Ours: Administrator, logged on automatically on the live CD; session 0
     from reading the code, not printed. No failure message points at that, but a row that depends on it
     without saying so would not show; a failure only the account explains isn't our bug.
-  - Fixed since the count: 32 rows, 21 of them GDI (2026-12-31). 102 of the 134 are left; the list names the fixed ones.
+  - Fixed since the count: 34 rows, 21 of them GDI (2026-12-31). 100 of the 134 are left; the list names the fixed ones.
   - Good small first ones: `msvcrt_apitest` `static_construct` (cause in the entry below).
   **Owner:** conformance. **Plan:** this entry and the list. **Next:** make the sweep report compare a sweep
   with the list. **Done when:** the list is on master and the sweep report flags a row that gets worse.

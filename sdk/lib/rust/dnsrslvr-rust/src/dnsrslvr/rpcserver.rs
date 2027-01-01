@@ -1,3 +1,4 @@
+use crate::dnsrslvr::cache::{remember, DNS_ERROR_RECORD_DOES_NOT_EXIST};
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -53,8 +54,10 @@ pub unsafe extern "system" fn R_ResolverFlushCacheEntry(
     }
     DnsIntFlushCacheEntry(pszName, wType)
 }
+// The C takes DNS_INFO_NO_RECORDS for "the cache knows nothing"; here that is an answer of its own.
 #[no_mangle]
 pub unsafe extern "system" fn R_ResolverQuery(
+    // nolint: compare-const-vs-c (see above)
     pszServerName: *mut core::ffi::c_void,
     pszName: *const u16,
     wType: u16,
@@ -75,6 +78,17 @@ pub unsafe extern "system" fn R_ResolverQuery(
     if (dwFlags & (DNS_QUERY_WIRE_ONLY | DNS_QUERY_BYPASS_CACHE)) != 0 && (dwFlags & DNS_QUERY_NO_WIRE_QUERY) != 0 {
         return ERROR_INVALID_PARAMETER;
     }
+    // Ask the servers and remember the outcome. Without recursion a server says only what it happens
+    // to know, so a "no" counts for nothing then.
+    let ask_servers = || {
+        let status = Query_Main(pszName, wType, dwFlags, ppResultRecords);
+        if status == ERROR_SUCCESS {
+            remember(pszName, wType, status, *ppResultRecords, false);
+        } else if dwFlags & DNS_QUERY_NO_RECURSION == 0 {
+            remember(pszName, wType, status, core::ptr::null_mut(), false);
+        }
+        status
+    };
     let mut Status: u32 = ERROR_SUCCESS;
     if dwFlags & DNS_QUERY_WIRE_ONLY != 0 {
         DPRINT!("DNS query!\n");
@@ -83,23 +97,16 @@ pub unsafe extern "system" fn R_ResolverQuery(
         // The C never read BYPASS_CACHE, so a query that asked to skip the cache was
         // answered from it. Ask the wire; the answer still refreshes the cache.
         DPRINT!("DNS query, cache bypassed!\n");
-        Status = Query_Main(pszName, wType, dwFlags, ppResultRecords);
-        if Status == ERROR_SUCCESS {
-            DnsIntCacheAddEntry(*ppResultRecords, 0u8);
-        }
+        Status = ask_servers();
     } else if dwFlags & DNS_QUERY_NO_WIRE_QUERY != 0 {
         DPRINT!("DNS cache query!\n");
         Status = DnsIntCacheGetEntryByName(pszName, wType, dwFlags, ppResultRecords);
     } else {
         DPRINT!("DNS cache query!\n");
         Status = DnsIntCacheGetEntryByName(pszName, wType, dwFlags, ppResultRecords);
-        if Status == DNS_INFO_NO_RECORDS {
+        if Status == DNS_ERROR_RECORD_DOES_NOT_EXIST {
             DPRINT!("DNS query!\n");
-            Status = Query_Main(pszName, wType, dwFlags, ppResultRecords);
-            if Status == ERROR_SUCCESS {
-                DPRINT!("DNS query successful!\n");
-                DnsIntCacheAddEntry(*ppResultRecords, 0u8);
-            }
+            Status = ask_servers();
         }
     }
     if !dwRecords.is_null() {

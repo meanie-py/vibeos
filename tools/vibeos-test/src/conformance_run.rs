@@ -236,6 +236,8 @@ pub fn probe_verdicts(build: &Path, serial: &str) -> Vec<(String, String)> {
             format!("PROBE_FAIL ({l})")
         } else if line("start").is_some() {
             "PROBE_HUNG: started, never printed its done line".to_owned()
+        } else if let Some(lost) = crate::payload::startup_programs_lost(serial) {
+            format!("PROBE_NEVER_RAN: {lost}")
         } else {
             "PROBE_NEVER_RAN: no start line (the guest died or the payload never launched)"
                 .to_owned()
@@ -686,6 +688,10 @@ fn once(
         broken.push(format!("BUGCHECK: {}", bug.as_str().map_or_else(|| bug.to_string(), str::to_owned)));
     } else if done.is_null() {
         broken.push("SWEEP DID NOT FINISH".to_owned());
+    }
+    let refused = crate::smoke_checks::tripwire_check(&serial, root);
+    if let Some(why) = refused["detail"].as_str() {
+        broken.push(why.to_owned());
     }
     if !faults.is_empty() {
         broken.push(format!("SYSTEM PROCESS CRASHED: {}", faults.join(", ")));
@@ -1210,6 +1216,11 @@ mod tests {
         assert!(one("[TEBSWITCH] done FAIL checks=3 first=worker 1\n").starts_with("PROBE_FAIL"));
         assert!(one("[TEBSWITCH] start workers=8\n[KMTEST-SWEEP] done\n").starts_with("PROBE_HUNG"));
         assert!(one("*** BUGCHECK: 0x1E\n").starts_with("PROBE_NEVER_RAN"));
+        let lost = one("[KI-EXC] explorer.exe teb=7f0 code=c0000006 rip=1\n[EXPLORER] startup: StartupHasBeenRun already set -- SKIP\n");
+        assert!(
+            lost.starts_with("PROBE_NEVER_RAN: explorer ended with 0xC0000006"),
+            "{lost}"
+        );
         fs::write(
             d.path().join("payload-selection.json"),
             r#"{"payloads":["kmtest","viewprot"]}"#,
@@ -1512,6 +1523,10 @@ mod controller_fixture_tests {
             (hung, "PROBE_HUNG"),
             (format!("{amd64}{good}"), "SYSTEM PROCESS CRASHED: services.exe code=0xc0000005"),
             (format!("{i386}{good}"), "SYSTEM PROCESS CRASHED: lsass.exe code=0xc0000005"),
+            (
+                format!("[TRIPWIRE] ERROR: unknown tripwire token 'NETSTACK=NDIS' (ignored)\n{good}"),
+                "refused the tripwire: unknown tripwire token 'NETSTACK=NDIS'",
+            ),
             ("guest progress\n".to_owned(), "SWEEP DID NOT FINISH"),
         ] {
             for floor in [None, Some("A OK pass=10 fail=0 skip=0\n")] {

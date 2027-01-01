@@ -20,6 +20,12 @@ use crate::gdiobj::GDI_HANDLE_GET_TYPE;
 
 // tags.h: TAG_REGION is GDITAG_HMGR_LOOKASIDE_RGN_TYPE ('Gla4'), not GDITAG_REGION ('ngrG').
 const TAG_REGION: u32 = 0x34616C47; // was 0x6E677247; win32ss/reactx/ntddraw/d3d.c compiles 0x34616C47 (scan_const_vs_clang)
+const REGION_POOL: kernel_safety::TaggedPool = kernel_safety::TaggedPool {
+    kind: PagedPool,
+    tag: TAG_REGION,
+    allocate: ntkrnl_sys::ex::ExAllocatePoolWithTag,
+    free: ntkrnl_sys::ex::ExFreePoolWithTag,
+};
 // bindgen types these as u32; region uses them as INT (i32). Shadow locally.
 const INT_MAX: INT = i32::MAX;
 const INT_MIN: INT = i32::MIN;
@@ -1565,6 +1571,8 @@ unsafe fn REGION_bMakeSimpleFrameRgn(
     }
 
     if i != 0 {
+        // The frame reaches as far as the rectangle does.
+        (*prgn).rdh.rcBound = *prclSrc;
         (*prgn).rdh.nCount = i;
         NT_ASSERT!((*prgn).rdh.nCount > 1);
         (*prgn).rdh.nRgnSize = (*prgn).rdh.nCount * core::mem::size_of::<RECT>() as u32;
@@ -1785,20 +1793,19 @@ unsafe fn transform_region(prgn: PREGION, pmx: PMATRIX, corners: Corners) -> BOO
             + core::mem::size_of::<Edge>()
             + core::mem::size_of::<POINT>())
         + 11 * core::mem::size_of::<u32>();
-    let Some(size) = n
-        .checked_mul(each)
-        .filter(|&size| size <= i32::MAX as usize)
+    let Some(size) = kernel_safety::ByteLen::new(each)
+        .and_then(|width| width.checked_mul(n))
+        .filter(|size| size.get() <= i32::MAX as usize)
     else {
         return 0;
     };
-    let memory = ExAllocatePoolWithTag(PagedPool, size as SIZE_T, TAG_REGION) as *mut Corner;
-    // SAFETY: a fresh allocation that nothing else frees.
-    let Some(memory) = kernel_safety::PoolBuffer::adopt(memory, TAG_REGION, ExFreePoolWithTag)
-    else {
+    // SAFETY: the outline is private paged scratch space. All views end
+    // here before the matching tagged free.
+    let Some(memory) = REGION_POOL.try_buffer::<Corner>(size) else {
         return 0;
     };
     let vertices = memory.as_ptr();
-    core::ptr::write_bytes(vertices as *mut u8, 0, size);
+    core::ptr::write_bytes(vertices as *mut u8, 0, size.get());
     let edges = vertices.add(4 * n) as *mut Edge;
     let points = edges.add(4 * n) as *mut POINT;
     let active = points.add(4 * n) as *mut u32;
@@ -3060,16 +3067,17 @@ unsafe fn REGION_PtsToRegion(
 /// Replaces the rectangles of `reg` by those that `add` puts into the bands, at most `room`.
 unsafe fn REGION_fill(reg: PREGION, room: usize, add: impl FnOnce(&mut Bands)) -> INT {
     let room = room.max(1);
-    let Some(size) = room
-        .checked_mul(core::mem::size_of::<RECTL>())
-        .filter(|&size| size <= i32::MAX as usize)
+    let Some(size) = kernel_safety::ByteLen::array::<RECTL>(room)
+        .filter(|size| size.get() <= i32::MAX as usize)
     else {
         return 0;
     };
-    let rects = ExAllocatePoolWithTag(PagedPool, size as SIZE_T, TAG_REGION) as *mut RECTL;
-    if rects.is_null() {
+    // SAFETY: private paged storage until the locked region takes over
+    // the matching TAG_REGION free after all bands are complete.
+    let Some(allocation) = REGION_POOL.try_buffer::<RECTL>(size) else {
         return 0;
-    }
+    };
+    let rects = allocation.as_ptr();
     core::ptr::write_bytes(rects, 0, room);
     // SAFETY: a new, zeroed allocation of that many rectangles.
     let mut bands = Bands::new(core::slice::from_raw_parts_mut(rects, room));
@@ -3080,7 +3088,7 @@ unsafe fn REGION_fill(reg: PREGION, room: usize, add: impl FnOnce(&mut Bands)) -
     if !old.is_null() && old != core::ptr::addr_of_mut!((*reg).rdh.rcBound) {
         ExFreePoolWithTag(old as *mut core::ffi::c_void, TAG_REGION);
     }
-    (*reg).Buffer = rects;
+    (*reg).Buffer = allocation.into_raw();
     (*reg).rdh.nCount = count as u32;
     (*reg).rdh.rcBound = bounds;
     1

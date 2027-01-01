@@ -564,6 +564,7 @@ BEGIN
     IDS_IMPORT_PROMPT "Вы уверены, что хотите добавить данные из файла '%s'?\n Добавление информации из непроверенных источников может непреднамеренно изменить или удалить некоторые значения и привести к нестабильной работе системы.\n Если вы не доверяете источнику этого файла, не добавляйте данные в реестр."
     IDS_IMPORT_OK "Значения из файла '%s' были успешно добавлены в реестр."
     IDS_IMPORT_ERROR "Не удается импортировать файл '%s': Ошибка при открытии файла."
+    IDS_EXPORT_WRITEOVER "%s\n\nThis file can only be saved by writing over the old one. If that fails, for example because the disk is full, the old file is lost. Save it anyway?"
     IDS_EXPORT_ERROR "Не удается экспортировать данные в файл '%s': Ошибка при записи в файл."
 END
 

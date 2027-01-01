@@ -47,6 +47,7 @@ pub mod prcb_unpinned;
 pub mod stubbed_condition;
 pub mod guard_compares_own_error;
 pub mod bitwise_not_bool;
+mod bitwise_not_truth;
 pub mod com_vtbl_c_abi;
 pub mod flag_word_raw_hex;
 pub mod abandoned_translation;
@@ -82,6 +83,7 @@ pub mod containing_record_value;
 pub mod list_walk_offset;
 pub mod list_walk_freed_step;
 pub mod cmp_polarity_vs_c;
+pub mod condition_sense_vs_c;
 pub mod narrow_vs_wide_literal;
 pub mod noop_goto;
 pub mod opaque_ptr_arith;
@@ -185,6 +187,7 @@ pub mod const_within_crate;
 pub mod call_literal_vs_c;
 pub mod asm_memory_order;
 pub mod cfg_vs_c;
+mod cfg_vs_c_lost;
 pub mod rc_language;
 pub mod dead_gate_vs_c;
 pub mod undeclared_cfg;
@@ -563,7 +566,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // the rest were live branches, including classpnp's ADJUST_FUA_FLAG collapsing to
         // its first term (forcing FUA onto devices that had reported it unsupported) and an
         // always-true arm that disabled win32k's CJK line-break rule. Nothing but reading
-        // the C finds these, which is exactly why it is a gate. Baseline is EMPTY.
+        // the C finds these, which is exactly why it is a gate. Baseline is EMPTY. The same without
+        // a comparison, `(!flag) as BOOL`, in ten places (2026-12-31): bitwise_not_truth.
         Box::new(bitwise_not_bool::BitwiseNotBool),
         // A c2rust COM vtable (`I..Vtbl` with a `*mut I..` slot) left `extern "C"`: compiles
         // on every arch, corrupts the stack on i386 only. c2rust drops __stdcall; urlmon's
@@ -601,6 +605,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         //     reads a BOOL — 56 definitions across userenv, win32k, shell32, winsrv, ks, msvcrt.
         //   cfg_vs_c: a per-arch `#[cfg]` whose arch set the C twin's `#if`s never draw — e.g.
         //     `_WIN64` translated as `target_arch = "x86_64"` (user32 GetClassLongA/W on arm64).
+        //     And the other way (cfg_vs_c_lost.rs): a branch of the C that the Rust dropped
+        //     (setup installed the single-processor kernel on amd64).
         //   constant_placement: the C's constants all present but in each other's places
         //     (`a = 10; b = 20;` -> `a = 20; b = 10;`), which the fact seal's SET check passes.
         // All were driven to zero before wiring; baselines are EMPTY.
@@ -1288,6 +1294,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // BITWISE not in Rust): advpack's file_in_list extracted the files NOT asked for, and the
         // first scan found the shape in 12 functions across 9 modules. Baseline EMPTY.
         Box::new(cmp_polarity_vs_c::CmpPolarityVsC),
+        // `if !rects.is_null() || count == 0` for the C's `if (!rects || count == 0)`: a condition
+        // with another truth table than its C twin's. The first scan found it in 12 functions of
+        // 10 modules (2026-12-31).
+        Box::new(condition_sense_vs_c::ConditionSenseVsC),
         // `(blob as *const UCHAR).add(1)` for the C's `(const UCHAR *)(blob + 1)`: one byte
         // instead of one struct. bcrypt's import_rsa_key read the exponent and modulus from
         // inside the key-blob header, and every RSA private import failed (39 winetests).

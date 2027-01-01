@@ -7,11 +7,15 @@
 //! One VM decides at a time (`winmem.lock`), and what it takes stands in a file it holds locked
 //! for as long as its QEMU lives. Until that QEMU runs, Windows cannot know of it: the ones that
 //! say so in their file count with all they need. A landing's VMs go first.
+//!
+//! When Windows is that short of memory, PowerShell may not answer or not even start. For a lane
+//! that is a reason to wait, not to go ahead.
 use crate::{
     admission::{lock_file, write_meta, HeldLock, Ticket},
     Error, Result,
 };
 use serde_json::{json, Value};
+use vibeos_build::cli_artifacts::hold_stops_clock;
 use std::{
     collections::BTreeMap,
     fs,
@@ -21,6 +25,8 @@ use std::{
 
 /// What has to be left to commit once this VM runs.
 const KEEP: u64 = 4 << 10;
+/// What has to be left before a lane's VM starts, however small it is.
+const LANE: u64 = 10 << 10;
 /// What QEMU commits besides the guest's memory, most of it for translated code: guests of 1 GiB
 /// took 2,218 to 2,662 MB, and one of 8 GiB under WHPX, which translates nothing, 8,652
 /// (2026-12-31).
@@ -41,17 +47,23 @@ pub struct Windows {
     pub qemus: usize,
 }
 
+/// The error's kind when Windows was asked and gave no figures. Any other one: it can't be asked.
+const NO_ANSWER: &str = "NoAnswer";
+
 /// Asked afresh every time: Windows moves its limit when it grows the page file. One second.
 pub fn ask() -> Result<Windows> {
     let script = "$o=Get-CimInstance Win32_OperatingSystem -Property TotalVirtualMemorySize,FreeVirtualMemory; \
         $q=@(Get-CimInstance Win32_Process -Property ProcessId -Filter \"Name LIKE 'qemu-system-%' AND CommandLine LIKE '%vibeos-%'\"); \
         \"$($o.TotalVirtualMemorySize) $($o.FreeVirtualMemory) $($q.Count)\"";
     let args = ["-NoProfile".into(), "-Command".into(), script.into()];
-    // Others wait for the answer too, so no retries here: without one the VM just starts.
-    match crate::backend::run_capture("powershell.exe", &args, ANSWER)? {
-        (0, out, _) => parse(&out),
-        (code, _, err) => Err(Error::new(format!("PowerShell exited {code}: {}", err.trim()))),
+    // Others wait for the answer too, so no retries here.
+    match crate::backend::run_capture("powershell.exe", &args, ANSWER) {
+        Ok((0, out, _)) => parse(&out),
+        Ok((code, _, err)) => Err(Error::new(format!("PowerShell exited {code}: {}", err.trim()))),
+        Err(e) if e.message.contains("timed out") => Err(e),
+        Err(e) => return Err(e),
     }
+    .map_err(|e| e.with_kind(NO_ANSWER))
 }
 
 fn parse(said: &str) -> Result<Windows> {
@@ -77,9 +89,55 @@ pub fn need(args: &[String], default: &str, accel: &str) -> u64 {
     mib as u64 + if accel.starts_with("whpx") { BESIDES_WHPX } else { BESIDES }
 }
 
+/// How long something may wait for a VM's places. A hold of the integrator's stops this clock.
+pub struct Limit {
+    hold: Option<PathBuf>,
+    end: Instant,
+    seen: Instant,
+    counted: Duration,
+}
+impl Limit {
+    pub fn new(hold: Option<PathBuf>, timeout: Duration) -> Self {
+        let now = Instant::now();
+        Self { hold, end: now + timeout, seen: now, counted: Duration::ZERO }
+    }
+    /// For a VM started with `env`.
+    pub fn of(env: &BTreeMap<String, String>, timeout: Duration) -> Self {
+        Self::new(may_hold(env), timeout)
+    }
+    /// Asked at least every few seconds: what passed since the last time counts or not as a whole.
+    pub fn over(&mut self) -> bool {
+        let now = Instant::now();
+        let passed = now - self.seen;
+        self.seen = now;
+        if self.hold.as_deref().is_some_and(hold_stops_clock) {
+            self.end += passed;
+        } else {
+            self.counted += passed;
+        }
+        now >= self.end
+    }
+    fn pause(&self, most: Duration) {
+        std::thread::sleep(self.next(most));
+    }
+    /// Until when to sleep: no longer than is left, except under a hold, when nothing runs out.
+    fn next(&self, most: Duration) -> Duration {
+        if self.hold.as_deref().is_some_and(hold_stops_clock) {
+            return most;
+        }
+        most.min(self.end.saturating_duration_since(self.seen))
+    }
+    /// What of the wait so far no hold was the reason for.
+    pub fn counted(&self) -> Duration {
+        self.counted
+    }
+}
+
 pub struct Asked {
     pub need: u64,
     pub landing: bool,
+    /// A Windows 11 of 8 GiB and more: one at a time on the host.
+    pub winref: bool,
     pub fair: bool,
     /// Who asks, for `host-status`.
     pub meta: Value,
@@ -96,33 +154,48 @@ pub fn boot_hold(env: &BTreeMap<String, String>) -> PathBuf {
     )
 }
 
-/// What the integrator's hold says, if it keeps this VM back: not a landing's own, and not one with
-/// a lock folder of its own, which is a test with a stand-in for QEMU (check-tooling must run
+/// The file that keeps this VM back while it is there: not a landing's own, and not one with a
+/// lock folder of its own, which is a test with a stand-in for QEMU (check-tooling must run
 /// through a hold), unless that test names its hold.
-pub fn held_back(env: &BTreeMap<String, String>) -> Option<String> {
+pub fn may_hold(env: &BTreeMap<String, String>) -> Option<PathBuf> {
     let set = |name| env.get(name).is_some_and(|v| !v.is_empty());
     if env.get("VIBEOS_JOB_CLASS").is_some_and(|c| c == "integration")
         || (set("VIBEOS_HOSTLOCK_DIR") && !set("VIBEOS_BOOT_HOLD"))
     {
         return None;
     }
-    fs::read_to_string(boot_hold(env)).ok().map(|reason| reason.trim().to_owned())
+    Some(boot_hold(env))
+}
+
+/// What the integrator's hold says, if it keeps this VM back.
+pub fn held_back(env: &BTreeMap<String, String>) -> Option<String> {
+    fs::read_to_string(may_hold(env)?).ok().map(|reason| reason.trim().to_owned())
+}
+
+/// For a command that `vm::allow_slot_wait` gave time for its VM's places: the hold that keeps the
+/// VM back and the note in which the VM says whether it has them. While the one is there and the
+/// other doesn't say so, the command's own limit stands still too.
+pub fn command_hold(env: &Value) -> Option<(PathBuf, Option<PathBuf>)> {
+    env["VIBEOS_HOST_LOCK_TIMEOUT"].as_str()?;
+    let hold = may_hold(&serde_json::from_value(env.clone()).ok()?)?;
+    let note = env["VIBEOS_ARTIFACT_DIR"].as_str().map(|dir| Path::new(dir).join(crate::vm::SLOT_NOTE));
+    Some((hold, note))
 }
 
 /// Waits until no hold keeps this VM back. `take` does that for one that also needs memory.
 pub fn past_hold(env: &BTreeMap<String, String>, timeout: Duration, say: &mut dyn FnMut(String)) -> Result<()> {
-    let end = Instant::now() + timeout;
+    let mut limit = Limit::of(env, timeout);
     let mut said = String::new();
     while let Some(reason) = held_back(env) {
         let now = format!("the integrator holds new boots: {reason}");
-        if Instant::now() >= end {
+        if limit.over() {
             return Err(Error::new(format!("this VM couldn't start within {:.0} s: {now}", timeout.as_secs_f64())).with_kind("AdmissionError"));
         }
         if said != now {
             say(format!("waiting: {now}"));
             said = now;
         }
-        std::thread::sleep(AGAIN.min(end.saturating_duration_since(Instant::now())));
+        limit.pause(AGAIN);
     }
     Ok(())
 }
@@ -142,16 +215,56 @@ fn holders(host: &Path) -> Vec<(u64, bool)> {
     }).collect()
 }
 
+/// The folder of the run whose Windows reference VM holds memory now.
+fn other_winref(host: &Path) -> Option<String> {
+    (0..VMS).map(|i| host.join(format!("winmem-{i:02}"))).filter(|p| crate::hostlock::is_held(p)).find_map(|p| {
+        let v: Value = serde_json::from_slice(&fs::read(p).ok()?).ok()?;
+        (v["kind"] == "boot:winref").then(|| v["work_dir"].as_str().unwrap_or("?").to_owned())
+    })
+}
+
 /// Waits until Windows has memory for this VM and takes it. `say` gets a line when it has to
-/// wait, when it goes ahead without enough, and when Windows does not answer.
+/// wait, and always one with the figures it starts on.
 pub fn take(host: &Path, a: &Asked, ask: &dyn Fn() -> Result<Windows>, say: &mut dyn FnMut(String)) -> Result<HeldLock> {
+    let mut limit = Limit::new((!a.landing).then(|| a.hold.clone()), a.timeout);
+    take_within(host, a, ask, say, &mut limit)
+}
+
+/// `take` on a clock of the caller's, who wants to know how much of the wait counted.
+pub fn take_within(
+    host: &Path,
+    a: &Asked,
+    ask: &dyn Fn() -> Result<Windows>,
+    say: &mut dyn FnMut(String),
+    limit: &mut Limit,
+) -> Result<HeldLock> {
     let gib = |mib: u64| mib as f64 / 1024.0;
-    let end = Instant::now() + a.timeout;
     let mut meta = a.meta.clone();
     meta["need"] = json!(a.need);
     meta["running"] = json!(false);
-    let ticket = Ticket::take(host, if a.landing { "winmem-land" } else { "winmem" }, a.fair, &meta)?;
     let mut why = String::new();
+    // Waited for before the place in the queue below, in which smaller VMs would stand behind.
+    let turn = if a.winref { Some(Ticket::take(host, "winref", true, &meta)?) } else { None };
+    while let Some(turn) = turn.as_ref() {
+        let first = turn.as_ref().map(Ticket::first).transpose()?.unwrap_or(true);
+        let other = other_winref(host);
+        if first && other.is_none() {
+            break;
+        }
+        let now = format!("one Windows reference VM runs at a time, {}", match other {
+            Some(dir) => format!("now that of {dir}"),
+            None => "and others came before".into(),
+        });
+        if limit.over() {
+            return Err(Error::new(format!("this VM couldn't start within {:.0} s: {now}", a.timeout.as_secs_f64())).with_kind("AdmissionError"));
+        }
+        if why != now {
+            say(format!("waiting: {now}"));
+            why = now;
+        }
+        limit.pause(AGAIN);
+    }
+    let ticket = Ticket::take(host, if a.landing { "winmem-land" } else { "winmem" }, a.fair, &meta)?;
     loop {
         let mut pause = Duration::from_millis(100);
         // Another one is just deciding, which takes it about a second. Its end is worth waiting for.
@@ -172,26 +285,39 @@ pub fn take(host: &Path, a: &Asked, ask: &dyn Fn() -> Result<Windows>, say: &mut
                 let others = holders(host);
                 let coming: u64 = others.iter().filter(|(_, running)| !running).map(|(need, _)| need).sum();
                 let go = match ask() {
+                    Err(e) if e.kind.as_deref() == Some(NO_ANSWER) && !a.landing => {
+                        let now = "Windows gives no figures about its memory, which it may be short of".to_owned();
+                        if why != now {
+                            say(format!("waiting for memory: {now}: {}", e.message));
+                        }
+                        why = now;
+                        false
+                    }
                     Err(e) => {
-                        say(format!("Windows' memory can't be told, so this VM starts without the check: {}", e.message));
+                        why = format!("Windows' memory can't be told, so this VM starts without the check: {}", e.message);
+                        say(why.clone());
                         true
                     }
-                    Ok(w) if w.left >= a.need + coming + KEEP => true,
                     Ok(w) => {
-                        let now = format!("Windows has {:.1} of {:.1} GiB left to commit{}; this VM needs {:.1} and {:.0} must stay free ({} QEMUs run)",
+                        let free = w.left.saturating_sub(coming);
+                        let enough = free >= a.need + KEEP && (a.landing || free >= LANE);
+                        let now = format!("Windows has {:.1} of {:.1} GiB left to commit{}; this VM needs {:.1} and {:.0} must stay free{} ({} QEMUs run)",
                             gib(w.left), gib(w.limit), if coming > 0 { format!(", {:.1} of it for VMs that are starting", gib(coming)) } else { String::new() },
-                            gib(a.need), gib(KEEP), w.qemus);
+                            gib(a.need), gib(KEEP), if a.landing { String::new() } else { format!(", {:.0} before it starts", gib(LANE)) }, w.qemus);
                         let alone = others.is_empty() && w.qemus == 0;
-                        if alone {
+                        if enough {
+                            say(format!("starts: {now}"));
+                        } else if alone {
                             say(format!("WARNING: {now}; no other VM is there to wait for, so it starts"));
-                        } else if !why.starts_with("Windows") {
+                        } else if !why.starts_with("Windows has") {
                             say(format!("waiting for memory: {now}"));
                         }
                         why = now;
-                        alone
+                        enough || alone
                     }
                 };
                 if go {
+                    meta["started_on"] = json!(why);
                     for i in 0..VMS {
                         let path = host.join(format!("winmem-{i:02}"));
                         if let Some(mut f) = lock_file(&path, true, true)? {
@@ -204,12 +330,22 @@ pub fn take(host: &Path, a: &Asked, ask: &dyn Fn() -> Result<Windows>, say: &mut
                 pause = AGAIN;
             }
         }
-        if Instant::now() >= if busy { end + ANSWER * 2 } else { end } {
+        if limit.over() && (!busy || Instant::now() >= limit.end + ANSWER * 2) {
             let what = if why.is_empty() { "others wait for it too, a landing first".into() } else { why };
             return Err(Error::new(format!("this VM couldn't start within {:.0} s: {what}", a.timeout.as_secs_f64())).with_kind("AdmissionError"));
         }
-        std::thread::sleep(if busy { pause } else { pause.min(end.saturating_duration_since(Instant::now())) });
+        if busy {
+            std::thread::sleep(pause);
+        } else {
+            limit.pause(pause);
+        }
     }
+}
+
+/// The figures it was let in on.
+pub fn started_on(held: &HeldLock) -> Value {
+    let meta: Value = fs::read(&held.path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    meta["started_on"].clone()
 }
 
 /// Its QEMU runs, so Windows' own figures have it now.
@@ -230,7 +366,7 @@ mod tests {
     const LONG: Duration = Duration::from_secs(3600);
 
     fn asked(need: u64, landing: bool, timeout: Duration) -> Asked {
-        Asked { need, landing, fair: true, meta: json!({"kind": "boot:test"}), timeout, hold: "/nonexistent".into() }
+        Asked { need, landing, winref: false, fair: true, meta: json!({"kind": "boot:test"}), timeout, hold: "/nonexistent".into() }
     }
     fn windows(left: u64, qemus: usize) -> Result<Windows> {
         Ok(Windows { limit: 128 << 10, left, qemus })
@@ -270,16 +406,16 @@ mod tests {
     fn one_that_only_starts_counts_until_its_qemu_runs() {
         let t = tempfile::tempdir().unwrap();
         // Windows shows the same all along: it doesn't know of the first one yet.
-        let (mut first, _) = starts(t.path(), 2600, 9000, 0);
-        let (second, said) = once(t.path(), 2600, false, 9000, 0);
+        let (mut first, _) = starts(t.path(), 2600, 12000, 0);
+        let (second, said) = once(t.path(), 2600, false, 12000, 0);
         assert!(second.err().unwrap().message.contains("this VM couldn't start"));
         assert!(said.contains("2.5 of it for VMs that are starting"), "{said}");
         running(&mut first).unwrap();
         // Windows' figures have the first one now.
-        drop(starts(t.path(), 2600, 9000, 1));
+        drop(starts(t.path(), 2600, 12000, 1));
         drop(first);
         // An ended VM holds nothing.
-        starts(t.path(), 2600, 9000, 0);
+        starts(t.path(), 2600, 12000, 0);
     }
 
     #[test]
@@ -301,6 +437,66 @@ mod tests {
             .collect();
         assert_eq!(held.len(), 5);
         assert!(said.contains("without the check: no interop"), "{said}");
+    }
+
+    #[test]
+    fn a_lane_waits_while_windows_is_too_busy_to_answer() {
+        let t = tempfile::tempdir().unwrap();
+        let silent = || Err(Error::new("powershell.exe timed out after 10s").with_kind(NO_ANSWER));
+        let mut said = vec![];
+        let lane = take(t.path(), &asked(2600, false, Duration::ZERO), &silent, &mut |l| said.push(l));
+        assert!(lane.err().unwrap().message.contains("gives no figures"));
+        assert!(said[0].starts_with("waiting for memory") && said[0].ends_with("after 10s"), "{said:?}");
+        // It asks again, and starts on the first answer that shows enough.
+        let asks = std::cell::Cell::new(0);
+        let later = || { asks.set(asks.get() + 1); if asks.get() < 4 { silent() } else { windows(90000, 3) } };
+        said.clear();
+        take(t.path(), &asked(2600, false, LONG), &later, &mut |l| said.push(l)).unwrap();
+        assert_eq!((asks.get(), said.len()), (4, 2), "{said:?}");
+        // A landing isn't held up by it.
+        take(t.path(), &asked(2600, true, LONG), &silent, &mut |_| ()).unwrap();
+        // The real question tells the two apart.
+        assert_eq!(parse("").map_err(|e| e.with_kind(NO_ANSWER)).unwrap_err().kind.as_deref(), Some(NO_ANSWER));
+    }
+
+    #[test]
+    fn a_lane_needs_ten_gib_left_and_a_landing_only_what_must_stay() {
+        let t = tempfile::tempdir().unwrap();
+        let left = 9 << 10;
+        let (lane, said) = once(t.path(), 2600, false, left, 1);
+        assert!(lane.is_err() && said.contains("10 before it starts"), "{said}");
+        let (landing, said) = once(t.path(), 2600, true, left, 1);
+        landing.unwrap();
+        assert!(said.starts_with("starts: Windows has 9.0 of 128.0 GiB left"), "{said}");
+        let (mut lane, said) = starts(t.path(), 2600, 10 << 10, 1);
+        running(&mut lane).unwrap();
+        assert_eq!(format!("starts: {}", started_on(&lane).as_str().unwrap()), said);
+        assert!(said.starts_with("starts: Windows has 10.0 of"), "{said}");
+    }
+
+    #[test]
+    fn only_one_windows_reference_vm_runs_and_others_pass_the_one_that_waits() {
+        let t = tempfile::tempdir().unwrap();
+        let host = t.path();
+        let winref = |dir: &str, timeout| Asked {
+            winref: true, meta: json!({"kind": "boot:winref", "work_dir": dir}), ..asked(8704, false, timeout)
+        };
+        let plenty = || windows(90000, 1);
+        let first = take(host, &winref("/runs/one", LONG), &plenty, &mut |_| ()).unwrap();
+        let refused = take(host, &winref("/runs/two", Duration::ZERO), &plenty, &mut |_| ()).err().unwrap();
+        assert!(refused.message.contains("now that of /runs/one"), "{}", refused.message);
+        std::thread::scope(|s| {
+            let (tell, told) = std::sync::mpsc::channel();
+            let second = winref("/runs/two", LONG);
+            let waits = s.spawn(move || take(host, &second, &|| windows(90000, 1), &mut |l| tell.send(l).unwrap()).map(drop));
+            assert!(told.recv().unwrap().starts_with("waiting: one Windows reference VM runs at a time"));
+            // A lane's own VM isn't behind it.
+            drop(starts(host, 2600, 90000, 1));
+            assert!(!waits.is_finished());
+            drop(first);
+            waits.join().unwrap().unwrap();
+            assert!(told.recv().unwrap().starts_with("starts: "));
+        });
     }
 
     #[test]
@@ -352,6 +548,51 @@ mod tests {
     }
 
     #[test]
+    fn a_hold_stops_the_clock_and_a_forgotten_one_does_not() {
+        let t = tempfile::tempdir().unwrap();
+        let hold = t.path().join("BOOT-HOLD");
+        let short = Duration::from_millis(20);
+        let past = || std::thread::sleep(short * 3);
+        fs::write(&hold, "batch 555").unwrap();
+        let mut limit = Limit::new(Some(hold.clone()), short);
+        past();
+        assert!(!limit.over());
+        assert_eq!(limit.counted(), Duration::ZERO);
+        // Little is left, and it still doesn't ask in a tight loop.
+        assert_eq!(limit.next(LONG), LONG);
+        fs::remove_file(&hold).unwrap();
+        assert!(limit.next(LONG) <= short);
+        past();
+        assert!(limit.over());
+        assert!(limit.counted() >= short);
+
+        fs::write(&hold, "batch 555").unwrap();
+        let old = std::time::SystemTime::now() - Duration::from_secs(5 * 3600);
+        fs::File::options().write(true).open(&hold).unwrap().set_modified(old).unwrap();
+        let mut limit = Limit::new(Some(hold), short);
+        past();
+        assert!(limit.over());
+    }
+
+    #[test]
+    fn only_a_command_that_waits_for_a_vm_gets_the_hold() {
+        let env = |more: Value| {
+            let mut env = json!({"HOME": "/h"});
+            env.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            command_hold(&env)
+        };
+        let hold = PathBuf::from("/h/vibeos-rust-staging/handoff/BOOT-HOLD");
+        assert_eq!(env(json!({"VIBEOS_HOST_LOCK_TIMEOUT": "1800"})), Some((hold.clone(), None)));
+        assert_eq!(
+            env(json!({"VIBEOS_HOST_LOCK_TIMEOUT": "1800", "VIBEOS_ARTIFACT_DIR": "/r/net"})),
+            Some((hold, Some("/r/net/vm-slot.json".into())))
+        );
+        assert_eq!(env(json!({})), None);
+        assert_eq!(env(json!({"VIBEOS_HOST_LOCK_TIMEOUT": "1800", "VIBEOS_JOB_CLASS": "integration"})), None);
+        assert_eq!(command_hold(&Value::Null), None);
+    }
+
+    #[test]
     fn a_hold_is_for_real_vms_of_lanes_on_either_side() {
         let t = tempfile::tempdir().unwrap();
         let hold = t.path().join("vibeos-rust-staging/handoff/BOOT-HOLD");
@@ -388,7 +629,7 @@ mod tests {
     /// A Windows that shows a VM only once its QEMU runs, and twelve VMs that come at once.
     #[test]
     fn vms_that_come_together_never_take_the_same_memory() {
-        const ROOM: u64 = 12000;
+        const ROOM: u64 = 20000;
         const NEED: u64 = 2500;
         let t = tempfile::tempdir().unwrap();
         // What Windows shows as taken, and what the VMs really take.

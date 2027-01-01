@@ -7,6 +7,17 @@ use std::{collections::BTreeSet, fs, path::Path};
 use tree_sitter::Node;
 
 fn lookup<'a>(stmt: Node, src: &'a str) -> Option<(&'a str, &'a str)> {
+    status_and_slot(stmt, src, "ObReferenceObjectByHandle", 6, 4)
+}
+
+/// `status = callee(.., &mut var, ..)`: the names of the status and of the pointer's variable.
+pub(crate) fn status_and_slot<'a>(
+    stmt: Node,
+    src: &'a str,
+    callee: &str,
+    count: usize,
+    at: usize,
+) -> Option<(&'a str, &'a str)> {
     let (status, call) = match stmt.kind() {
         "let_declaration" => (
             stmt.child_by_field_name("pattern")?,
@@ -27,11 +38,11 @@ fn lookup<'a>(stmt: Node, src: &'a str) -> Option<(&'a str, &'a str)> {
     if status.kind() != "identifier" {
         return None;
     }
-    let args = direct(call, src, "ObReferenceObjectByHandle")?;
-    if args.len() != 6 {
+    let args = direct(call, src, callee)?;
+    if args.len() != count {
         return None;
     }
-    let mut slot = args[4];
+    let mut slot = args[at];
     while slot.kind() == "type_cast_expression" {
         slot = slot.child_by_field_name("value")?;
     }
@@ -52,7 +63,7 @@ fn lookup<'a>(stmt: Node, src: &'a str) -> Option<(&'a str, &'a str)> {
     (var.kind() == "identifier").then(|| (text(status, src), text(var, src)))
 }
 
-fn release(stmt: Node, src: &str, var: &str) -> bool {
+pub(crate) fn release(stmt: Node, src: &str, var: &str) -> bool {
     if stmt.kind() != "expression_statement" || text(stmt, src).contains('/') {
         return false;
     }

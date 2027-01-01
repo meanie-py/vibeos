@@ -96,7 +96,11 @@ fn FAILED(hr: HRESULT) -> bool {
 
 #[inline(always)]
 unsafe fn is_equal_guid(a: *const GUID, b: *const GUID) -> bool {
-    *(a as *const [u8; 16]) == *(b as *const [u8; 16])
+    // A null RequestedIid faults in the caller, as in the C.
+    let mut both = [[0u8; 16]; 2];
+    RtlCopyMemory((&raw mut both[0]).cast(), a.cast(), 16);
+    RtlCopyMemory((&raw mut both[1]).cast(), b.cast(), 16);
+    both[0] == both[1]
 }
 
 #[inline(always)]
@@ -165,7 +169,7 @@ unsafe fn IStream_To_RTL_MEMORY_STREAM(
 
 #[no_mangle]
 pub unsafe extern "system" fn RtlInitMemoryStream(Stream: PRTL_MEMORY_STREAM) {
-    core::ptr::write_bytes(Stream as *mut u8, 0, core::mem::size_of::<RTL_MEMORY_STREAM>());
+    RtlZeroMemory(Stream as PVOID, core::mem::size_of::<RTL_MEMORY_STREAM>() as SIZE_T);
     (*Stream).Vtbl = &RtlMemoryStreamVtbl as *const _ as *mut _;
 }
 
@@ -173,7 +177,7 @@ pub unsafe extern "system" fn RtlInitMemoryStream(Stream: PRTL_MEMORY_STREAM) {
 pub unsafe extern "system" fn RtlInitOutOfProcessMemoryStream(
     Stream: PRTL_MEMORY_STREAM,
 ) {
-    core::ptr::write_bytes(Stream as *mut u8, 0, core::mem::size_of::<RTL_MEMORY_STREAM>());
+    RtlZeroMemory(Stream as PVOID, core::mem::size_of::<RTL_MEMORY_STREAM>() as SIZE_T);
     (*Stream).Vtbl = &RtlOutOfProcessMemoryStreamVtbl as *const _ as *mut _;
     (*Stream).FinalRelease = Some(RtlFinalReleaseOutOfProcessMemoryStream);
 }
@@ -195,11 +199,11 @@ pub unsafe extern "system" fn RtlQueryInterfaceMemoryStream(
         || is_equal_guid(RequestedIid, &raw const IID_IStream)
     {
         IStream_AddRef(This);
-        core::ptr::write_volatile(ResultObject, This as PVOID);
+        crate::store(ResultObject, This as PVOID);
         return S_OK;
     }
 
-    core::ptr::write_volatile(ResultObject, core::ptr::null_mut());
+    crate::store(ResultObject, core::ptr::null_mut());
     E_NOINTERFACE
 }
 
@@ -242,7 +246,7 @@ pub unsafe extern "system" fn RtlReadMemoryStream(
         ((*Stream).End as PUCHAR as usize - (*Stream).Current as PUCHAR as usize) as SIZE_T;
 
     if !BytesRead.is_null() {
-        core::ptr::write_volatile(BytesRead, 0);
+        crate::store(BytesRead, 0);
     }
 
     if Length == 0 {
@@ -253,15 +257,11 @@ pub unsafe extern "system" fn RtlReadMemoryStream(
     // first turns a stream with 4 GiB + n left into a read of n.
     let CopyLength: ULONG = core::cmp::min(Available, Length as SIZE_T) as ULONG;
 
-    core::ptr::copy(
-        (*Stream).Current as *const u8,
-        Buffer as *mut u8,
-        CopyLength as usize,
-    );
+    RtlCopyMemory(Buffer, (*Stream).Current, CopyLength as SIZE_T);
 
     (*Stream).Current = ((*Stream).Current as PUCHAR).add(CopyLength as usize) as PVOID;
 
-    core::ptr::write_volatile(BytesRead, CopyLength);
+    crate::store(BytesRead, CopyLength);
 
     S_OK
 }
@@ -281,7 +281,7 @@ pub unsafe extern "system" fn RtlReadOutOfProcessMemoryStream(
     let mut LocalBytesRead: SIZE_T = 0;
 
     if !BytesRead.is_null() {
-        core::ptr::write_volatile(BytesRead, 0);
+        crate::store(BytesRead, 0);
     }
 
     if Length == 0 {
@@ -301,7 +301,7 @@ pub unsafe extern "system" fn RtlReadOutOfProcessMemoryStream(
     if NT_SUCCESS(Status) {
         (*Stream).Current = ((*Stream).Current as PUCHAR).add(LocalBytesRead as usize) as PVOID;
         if !BytesRead.is_null() {
-            core::ptr::write_volatile(BytesRead, LocalBytesRead as ULONG);
+            crate::store(BytesRead, LocalBytesRead as ULONG);
         }
     }
 

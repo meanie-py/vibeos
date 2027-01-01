@@ -4698,6 +4698,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "gdiplus-halftone-test"
+version = "0.1.0"
+
+[[package]]
 name = "gdiplus-rust"
 version = "0.1.0"
 dependencies = [
@@ -4708,6 +4712,10 @@ dependencies = [
  "win32macros-rust",
  "winelist-rust",
 ]
+
+[[package]]
+name = "gdishapes-rust"
+version = "0.1.0"
 
 [[package]]
 name = "gendib-difftest"
@@ -7639,6 +7647,7 @@ dependencies = [
  "atlclasses-rust",
  "ntdll-sys",
  "panic-common",
+ "safe-save",
  "strsafe-rust",
  "varargs-rust",
  "win32macros-rust",
@@ -8565,6 +8574,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "safe-save",
  "strsafe-rust",
  "win32macros-rust",
 ]
@@ -9959,6 +9969,7 @@ dependencies = [
  "conutils-h",
  "ntdll-sys",
  "panic-common",
+ "safe-save",
  "strsafe-rust",
  "varargs-rust",
  "win32macros-rust",
@@ -10048,6 +10059,10 @@ dependencies = [
  "panic-lean",
  "reactos-link",
 ]
+
+[[package]]
+name = "riched20-blocks-test"
+version = "0.1.0"
 
 [[package]]
 name = "riched20-cargo"
@@ -10552,6 +10567,10 @@ checksum = "4813ee49326057f105d6d8ca3d8f9265095f26aa7b42094e487028403a594f4c"
 dependencies = [
  "zerocopy",
 ]
+
+[[package]]
+name = "safe-save"
+version = "0.1.0"
 
 [[package]]
 name = "sam-stub"
@@ -13093,6 +13112,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "usbxhci-pipe-test"
+version = "0.1.0"
+
+[[package]]
 name = "usbxhci-rust"
 version = "0.1.0"
 dependencies = [
@@ -13768,6 +13791,7 @@ dependencies = [
 name = "win32k-rust"
 version = "0.1.0"
 dependencies = [
+ "gdishapes-rust",
  "kernel-safety",
  "ntkrnl-sys",
  "ntprintf",
@@ -14506,6 +14530,7 @@ dependencies = [
  "conutils-h",
  "ntdll-sys",
  "panic-common",
+ "safe-save",
  "strsafe-rust",
  "win32macros-rust",
 ]

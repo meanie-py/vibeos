@@ -165,6 +165,7 @@ Vui lòng sử dụng một trình soạn thảo khác."
 Vui lòng nhập nội dung nào đó và thử lại."
     STRING_DOESNOTEXIST "Tệp '%s'\nkhông tồn tại.\n\n\
 Bạn có muốn tạo tệp mới không?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "Tệp '%s'\nđã được thay đổi.\n\n\
 Bạn có muốn lưu các thay đổi không?"
     STRING_NOTFOUND "Không thể tìm thấy '%s'."

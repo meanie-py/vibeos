@@ -1656,8 +1656,9 @@ fn identity_of(program: &str) -> String {
 /// Batch 330 (2026-12-10) waited ~40 min to drain the fleet for a lint profile its own fix
 /// had made stale. An oversize head whose profile came from another build of its tool is
 /// re-estimated at the kind's default and starts beside running work; with the SAME build,
-/// the profile is trusted and it keeps waiting.
-fn oversize_head_with_tool(recorded: impl Fn() -> String) -> (bool, String) {
+/// the profile is trusted and it keeps waiting. `patience` is how long it gets to start: a minute
+/// where it must, as the host may be busy, and a moment where it must not.
+fn oversize_head_with_tool(recorded: impl Fn() -> String, patience: u64) -> (bool, String) {
     let f = Fixture::new();
     let spawn = |name: &str, mib: Option<&str>| {
         let mut c = f.command();
@@ -1706,7 +1707,7 @@ fn oversize_head_with_tool(recorded: impl Fn() -> String) -> (bool, String) {
     f.wait("held");
     let mut queued = spawn("queued", None);
     let started = {
-        let mut end = test_budget::fixed(Duration::from_secs(3));
+        let mut end = test_budget::fixed(Duration::from_secs(patience));
         loop {
             if f.0.join("queued").exists() {
                 break true;
@@ -1728,7 +1729,7 @@ fn oversize_head_with_tool(recorded: impl Fn() -> String) -> (bool, String) {
 
 #[test]
 fn an_oversize_head_whose_tool_changed_is_reestimated_and_does_not_drain() {
-    let (beside, row) = oversize_head_with_tool(|| "0:0:0:0.0".into());
+    let (beside, row) = oversize_head_with_tool(|| "0:0:0:0.0".into(), 60);
     assert!(beside, "a stale profile must not make it wait for `held` to finish");
     assert!(row.contains("\"stale_profile_kib\":"), "{row}");
     assert!(row.contains("\"memory_kib\":524288,"), "the compile default: {row}");
@@ -1736,7 +1737,7 @@ fn an_oversize_head_whose_tool_changed_is_reestimated_and_does_not_drain() {
 
 #[test]
 fn an_oversize_head_with_the_same_tool_keeps_its_profile_and_waits() {
-    let (beside, row) = oversize_head_with_tool(|| identity_of("sh"));
+    let (beside, row) = oversize_head_with_tool(|| identity_of("sh"), 3);
     assert!(!beside, "a profile from this very build is trusted: it waits for the drain");
     assert!(!row.contains("stale_profile_kib"), "{row}");
 }

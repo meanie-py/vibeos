@@ -13902,14 +13902,14 @@
     ],
     "evidence": [
       {
-        "detail": "dll/appcompat/shims/layer/CMakeLists.txt:12: # ignoreloadlibrary.c  # replaced by Rust (sdk/lib/rust/aclayers-rust/src/aclayers/ignoreloadlibrary.rs)",
+        "detail": "dll/appcompat/shims/layer/CMakeLists.txt:12: # ignoreloadlibrary.c  # replaced by Rust (sdk/lib/rust/acgenral-rust/src/acgenral/ignoreloadlibrary.rs)",
         "kind": "inline"
       }
     ],
     "exists_on_disk": true,
-    "rust_crate": "aclayers-rust",
+    "rust_crate": "acgenral-rust",
     "rust_files": [
-      "sdk/lib/rust/aclayers-rust/src/aclayers/ignoreloadlibrary.rs"
+      "sdk/lib/rust/acgenral-rust/src/acgenral/ignoreloadlibrary.rs"
     ]
   },
   "dll/appcompat/shims/layer/main.c": {
@@ -63956,25 +63956,6 @@
     "rust_crate": "win32k-rust",
     "rust_files": [
       "sdk/lib/rust/win32k-rust/src/dibobj.rs"
-    ]
-  },
-  "win32ss/gdi/ntgdi/drawing.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "win32ss/gdi/ntgdi/drawing.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "win32ss/CMakeLists.txt:175"
-    ],
-    "evidence": [
-      {
-        "detail": "win32ss/CMakeLists.txt:175: # gdi/ntgdi/drawing.c  # replaced by Rust (sdk/lib/rust/win32k-rust/src/drawing.rs) \u2014 cohabitation [Phase 2c geometry wave 3: drawing primitives]",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": false,
-    "rust_crate": "win32k-rust",
-    "rust_files": [
-      "sdk/lib/rust/win32k-rust/src/drawing.rs"
     ]
   },
   "win32ss/gdi/ntgdi/fillshap.c": {

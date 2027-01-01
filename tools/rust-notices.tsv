@@ -3202,11 +3202,7 @@ sdk/lib/rust/reactos-rust/src/reactos/infsupp.rs	base/setup/reactos/spapisup/inf
 sdk/lib/rust/reactos-rust/src/reactos/reactos.rs	base/setup/reactos/reactos.c	-
 sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/guid.rs	dll/win32/shell32/shellrecyclebin/guid.c	-
 sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin.rs	dll/win32/shell32/shellrecyclebin/recyclebin.c	-
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_generic.rs	dll/win32/shell32/shellrecyclebin/recyclebin_generic.cpp	-
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_generic_enumerator.rs	dll/win32/shell32/shellrecyclebin/recyclebin_generic_enumerator.cpp	-
 sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_generic_free.rs	dll/win32/shell32/shellrecyclebin/recyclebin_generic.cpp	-
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs	dll/win32/shell32/shellrecyclebin/recyclebin_v5.cpp	-
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5_enumerator.rs	dll/win32/shell32/shellrecyclebin/recyclebin_v5_enumerator.cpp	-
 sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5_enumerator_free.rs	dll/win32/shell32/shellrecyclebin/recyclebin_v5_enumerator.cpp	-
 sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5_free.rs	dll/win32/shell32/shellrecyclebin/recyclebin_v5.cpp	-
 sdk/lib/rust/reg-rust/src/reg/add.rs	base/applications/cmdutils/reg/add.c	-
@@ -4562,7 +4558,6 @@ sdk/lib/rust/win32k-rust/src/dib_stretchblt.rs	8d3c33ee41e1e3c6a75f442cd890b25d3
 sdk/lib/rust/win32k-rust/src/dibobj.rs	8d3c33ee41e1e3c6a75f442cd890b25d3cf46410^:win32ss/gdi/ntgdi/dibobj.c	-
 sdk/lib/rust/win32k-rust/src/display.rs	8d3c33ee41e1e3c6a75f442cd890b25d3cf46410^:win32ss/user/ntuser/display.c	-
 sdk/lib/rust/win32k-rust/src/draw.rs	8d3c33ee41e1e3c6a75f442cd890b25d3cf46410^:win32ss/user/ntuser/draw.c	-
-sdk/lib/rust/win32k-rust/src/drawing.rs	8d3c33ee41e1e3c6a75f442cd890b25d3cf46410^:win32ss/gdi/ntgdi/drawing.c	-
 sdk/lib/rust/win32k-rust/src/driverobj.rs	8d3c33ee41e1e3c6a75f442cd890b25d3cf46410^:win32ss/gdi/eng/driverobj.c	-
 sdk/lib/rust/win32k-rust/src/drvdbg.rs	win32ss/gdi/eng/drvdbg.c	-
 sdk/lib/rust/win32k-rust/src/engbrush.rs	8d3c33ee41e1e3c6a75f442cd890b25d3cf46410^:win32ss/gdi/eng/engbrush.c	-
