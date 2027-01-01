@@ -1603,15 +1603,22 @@ pub unsafe extern "system" fn NtGdiGetFontResourceInfoInternalW(
 ) -> BOOL {
     let mut Status: NTSTATUS = STATUS_SUCCESS as NTSTATUS;
     let mut dwBytes: DWORD = 0;
-    let dwBytesRequested: DWORD;
     let mut SafeFileNames: _UNICODE_STRING = core::mem::zeroed();
     let mut bRet: BOOL = 0;
     let cbStringSize: ULONG;
     let Buffer: LPVOID;
 
+    const MAX_NAME_CHARS: ULONG = u16::MAX as ULONG / core::mem::size_of::<u16>() as ULONG;
+
     /* Check for valid dwType values */
     if dwType > 5 {
         EngSetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
+
+    // The length is checked before the buffer is made: cwc counts the terminator, the whole name
+    // has to fit a UNICODE_STRING, and there is one name. Windows 11 sets no error for these.
+    if cwc == 0 || cwc > MAX_NAME_CHARS || cFiles != 1 {
         return 0;
     }
 
@@ -1627,16 +1634,7 @@ pub unsafe extern "system" fn NtGdiGetFontResourceInfoInternalW(
     RtlZeroMemory(SafeFileNames.Buffer as *mut core::ffi::c_void, SafeFileNames.MaximumLength as usize);
 
     /* Check buffers and copy pwszFiles to safe unicode string */
-    // The C probes all three user pointers inside a _SEH2_TRY and stashes the exception
-    // code in Status; ALL THREE were dropped. That did two things. It left the
-    // `if (!NT_SUCCESS(Status))` below checking a status nothing could ever set — the
-    // same dead-check shape as NtSetValueKey (#79) — and it let `*pdwBytes` be read and
-    // `pvBuf` be written at whatever addresses the caller passed, from an unprivileged
-    // syscall. Under DUMMY_PSEH a fault here is not an access violation, it is the box.
-    //
-    // Validate-first, so the existing status check now sits BEFORE the dereferences it
-    // was supposed to guard rather than after them. pvBuf is probed only when non-null,
-    // matching the C's `if (pvBuf)`.
+    // The ranges are checked here, before any access; pvBuf may be NULL.
     Status = SafeProbeForRead(pwszFiles as PVOID, cbStringSize as usize, 1);
     if NT_SUCCESS(Status) {
         Status = SafeProbeForWrite(pdwBytes as PVOID, core::mem::size_of::<DWORD>(), 1);
@@ -1651,14 +1649,7 @@ pub unsafe extern "system" fn NtGdiGetFontResourceInfoInternalW(
         return 0;
     }
 
-    // Probe is validate-only (USE_DUMMY_PSEH); the C wrapped the probes AND both of
-    // these accesses in one _SEH2_TRY. pwszFiles is a user buffer, so the copy out of
-    // it is as exposed as the DWORD load.
     if !crate::copy::capture_from_user(
-        core::ptr::addr_of_mut!(dwBytes) as *mut core::ffi::c_void,
-        pdwBytes as *const core::ffi::c_void,
-        core::mem::size_of::<DWORD>(),
-    ) || !crate::copy::capture_from_user(
         SafeFileNames.Buffer as *mut core::ffi::c_void,
         pwszFiles as *const core::ffi::c_void,
         cbStringSize as usize,
@@ -1667,11 +1658,14 @@ pub unsafe extern "system" fn NtGdiGetFontResourceInfoInternalW(
         ExFreePoolWithTag(SafeFileNames.Buffer as LPVOID, TAG_USTR);
         return 0;
     }
-    dwBytesRequested = dwBytes;
-    if dwBytes > 0 {
-        Buffer = ExAllocatePoolWithTag(PagedPool, dwBytes as usize, TAG_FINF);
-    } else {
-        Buffer = ExAllocatePoolWithTag(PagedPool, core::mem::size_of::<DWORD>(), TAG_FINF);
+    // As on Windows 11, cjIn alone is the size of pvBuf; *pdwBytes only takes the answer's size.
+    dwBytes = cjIn;
+    let cbBuffer = (dwBytes as usize).max(core::mem::size_of::<DWORD>());
+    Buffer = ExAllocatePoolWithTag(PagedPool, cbBuffer, TAG_FINF);
+    if Buffer.is_null() {
+        EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        ExFreePoolWithTag(SafeFileNames.Buffer as LPVOID, TAG_USTR);
+        return 0;
     }
 
     /* Do the actual call */
@@ -1682,15 +1676,18 @@ pub unsafe extern "system" fn NtGdiGetFontResourceInfoInternalW(
         dwType,
     );
 
+    // dwBytes is the answer's size now. A size of 0 asks for it; a buffer that is too small stays
+    // as it is, and so does *pdwBytes.
+    if cjIn != 0 && dwBytes > cjIn {
+        bRet = 0;
+    }
+
     /* Check if succeeded */
     if bRet != 0 {
         /* Copy the data back to caller */
-        // Probes are validate-only (USE_DUMMY_PSEH); the C had them AND these stores
-        // inside one _SEH2_TRY. RtlCopyMemory into a user buffer is a plain memcpy.
         let mut ok = true;
-        if !pvBuf.is_null() && dwBytesRequested > 0 {
-            let count = if dwBytesRequested < dwBytes { dwBytesRequested } else { dwBytes };
-            ok = crate::copy::publish_to_user(pvBuf, Buffer, count as usize);
+        if !pvBuf.is_null() && cjIn != 0 {
+            ok = crate::copy::publish_to_user(pvBuf, Buffer, dwBytes as usize);
         }
         if !ok
             || !crate::copy::publish_to_user(

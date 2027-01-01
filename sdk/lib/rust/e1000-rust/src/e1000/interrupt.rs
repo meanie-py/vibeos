@@ -177,8 +177,9 @@ pub unsafe extern "system" fn MiniportHandleInterrupt(MiniportAdapterContext: ND
             | (E1000_IMS_TXQE as ULONG))
         != 0
     {
-        let mut AckPackets: [PNDIS_PACKET; 40 as usize] =
-            [core::ptr::null_mut::<_NDIS_PACKET>(); 40 as usize];
+        // Room for the whole ring: what is left over here would wait for an interrupt that may not come.
+        let mut AckPackets: [PNDIS_PACKET; NUM_TRANSMIT_DESCRIPTORS as usize] =
+            [core::ptr::null_mut::<_NDIS_PACKET>(); NUM_TRANSMIT_DESCRIPTORS as usize];
         let mut NumPackets: ULONG = 0 as ULONG;
         let mut i: ULONG;
 
@@ -187,6 +188,9 @@ pub unsafe extern "system" fn MiniportHandleInterrupt(MiniportAdapterContext: ND
             | (E1000_IMS_TXDW as ULONG)
             | (E1000_IMS_TXQE as ULONG));
 
+        // Released before the packets are handed back: their owner may send the next one from there.
+        let ring =
+            ntkrnl_sys::guards::SpinLockGuard::acquire((&raw mut (*Adapter).TransmitLock).cast());
         while ((*Adapter).TxFull != 0 || (*Adapter).LastTxDesc != (*Adapter).CurrentTxDesc)
             && NumPackets < ARRAYSIZE!(AckPackets) as ULONG
         {
@@ -215,6 +219,8 @@ pub unsafe extern "system" fn MiniportHandleInterrupt(MiniportAdapterContext: ND
                 break;
             }
         }
+
+        drop(ring);
 
         if NumPackets != 0 {
             NDIS_DbgPrint!(

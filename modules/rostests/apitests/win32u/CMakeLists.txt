@@ -18,6 +18,7 @@ list(APPEND SOURCE
     ntgdi/NtGdiCreateCompatibleBitmap.c
     ntgdi/NtGdiCreateCompatibleDC.c
     ntgdi/NtGdiCreateDIBSection.c
+    ntgdi/NtGdiCreateServerMetaFile.c
     ntgdi/NtGdiDeleteObjectApp.c
     ntgdi/NtGdiDoPalette.c
     ntgdi/NtGdiEngCreatePalette.c
@@ -28,9 +29,10 @@ list(APPEND SOURCE
     #ntgdi/NtGdiFlushUserBatch.c
     ntgdi/NtGdiGetBitmapBits.c
     ntgdi/NtGdiGetDIBitsInternal.c
-    #ntgdi/NtGdiGetFontResourceInfoInternalW.c
+    ntgdi/NtGdiGetFontResourceInfoInternalW.c
     ntgdi/NtGdiGetRandomRgn.c
     ntgdi/NtGdiGetStockObject.c
+    ntgdi/NtGdiGradientFill.c
     ntgdi/NtGdiIntersectClipRect.c
     ntgdi/NtGdiLineTo.c
     ntgdi/NtGdiOffsetClipRgn.c

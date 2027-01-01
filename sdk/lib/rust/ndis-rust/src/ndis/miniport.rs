@@ -9,8 +9,23 @@ pub static RUSTCONV_WSTR_E56EFEA51CCC: [u16; 11] = [
 pub static RUSTCONV_WSTR_FB83D8E92731: [u16; 8] = [0x0042u16, 0x0075, 0x0073, 0x0054, 0x0079, 0x0070, 0x0065, 0x0000];
 
 use crate::prelude::*;
-use ntkrnl_sys::ddk::{CM_RESOURCE_LIST, ExAllocatePool, ExFreePool, _KWAIT_REASON_Executive, IoAllocateDriverObjectExtension, IoAllocateWorkItem, IoAttachDeviceToDeviceStack, IoCreateDevice, IoCreateSymbolicLink, IoDeleteDevice, IoDeleteSymbolicLink, IoDetachDevice, IoFreeWorkItem, IoGetDeviceProperty, IoGetDriverObjectExtension, IoOpenDeviceRegistryKey, IoQueueWorkItem, IoRegisterDeviceInterface, IoRegisterShutdownNotification, IoSetDeviceInterfaceState, IoUnregisterShutdownNotification, KBUGCHECK_CALLBACK_RECORD, KEVENT, KTIMER, KeCancelTimer, KeDeregisterBugCheckCallback, KeInitializeDpc, KeInitializeEvent, KeInitializeTimer, KeRegisterBugCheckCallback, KeSetTimer, KeSetTimerEx, KeSynchronizeExecution, KeWaitForSingleObject, LARGE_INTEGER, LIST_ENTRY, _EVENT_TYPE_NotificationEvent, PCI_SLOT_NUMBER, PCM_RESOURCE_LIST, PCSTR, PDEVICE_OBJECT, PDRIVER_DISPATCH, PDRIVER_OBJECT, PDRIVER_UNLOAD, PIO_STACK_LOCATION, PIO_WORKITEM, PIRP, PKEVENT, PKSYNCHRONIZE_ROUTINE, PSCATTER_GATHER_LIST, PUNICODE_STRING, RTL_QUERY_REGISTRY_TABLE, RtlCompareMemory, RtlCompareUnicodeString, RtlCopyUnicodeString, RtlFreeUnicodeString, RtlInitUnicodeString, RtlQueryRegistryValues, ZwClose};
 use core::ffi::c_void;
+use ntkrnl_sys::ddk::{
+    _EVENT_TYPE_NotificationEvent, _KWAIT_REASON_Executive, ExAllocatePool, ExFreePool,
+    IoAllocateDriverObjectExtension, IoAllocateWorkItem, IoAttachDeviceToDeviceStack,
+    IoCreateDevice, IoCreateSymbolicLink, IoDeleteDevice, IoDeleteSymbolicLink, IoDetachDevice,
+    IoFreeWorkItem, IoGetDeviceProperty, IoGetDriverObjectExtension, IoOpenDeviceRegistryKey,
+    IoQueueWorkItem, IoRegisterDeviceInterface, IoRegisterShutdownNotification,
+    IoSetDeviceInterfaceState, IoUnregisterShutdownNotification, KeCancelTimer,
+    KeDeregisterBugCheckCallback, KeFlushQueuedDpcs, KeInitializeDpc, KeInitializeEvent,
+    KeInitializeTimer, KeRegisterBugCheckCallback, KeSetTimer, KeSetTimerEx,
+    KeSynchronizeExecution, KeWaitForSingleObject, RtlCompareMemory, RtlCompareUnicodeString,
+    RtlCopyUnicodeString, RtlFreeUnicodeString, RtlInitUnicodeString, RtlQueryRegistryValues,
+    ZwClose, CM_RESOURCE_LIST, KBUGCHECK_CALLBACK_RECORD, KEVENT, KTIMER, LARGE_INTEGER,
+    LIST_ENTRY, PCI_SLOT_NUMBER, PCM_RESOURCE_LIST, PCSTR, PDEVICE_OBJECT, PDRIVER_DISPATCH,
+    PDRIVER_OBJECT, PDRIVER_UNLOAD, PIO_STACK_LOCATION, PIO_WORKITEM, PIRP, PKEVENT,
+    PKSYNCHRONIZE_ROUTINE, PSCATTER_GATHER_LIST, PUNICODE_STRING, RTL_QUERY_REGISTRY_TABLE,
+};
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -604,6 +619,8 @@ pub unsafe extern "system" fn MiniRequestComplete(MiniportAdapterHandle: NDIS_HA
     KeReleaseSpinLockFromDpcLevel(core::ptr::addr_of_mut!((*Adapter).NdisMiniportBlock.Lock));
 
     MacBlock = core::ptr::addr_of_mut!((*Request).MacReserved) as PNDIS_REQUEST_MAC_BLOCK;
+    /* The request belongs to the protocol again once its handler has run */
+    let Binding = (*MacBlock).Binding;
 
     /* We may or may not be doing this request on behalf of an adapter binding */
     if !(*MacBlock).Binding.is_null() {
@@ -643,6 +660,9 @@ pub unsafe extern "system" fn MiniRequestComplete(MiniportAdapterHandle: NDIS_HA
     KeLowerIrql(OldIrql);
 
     MiniWorkItemComplete(Adapter, NdisWorkItemRequest);
+    if !Binding.is_null() {
+        crate::ndis::protocol::done_with_binding(Binding as PADAPTER_BINDING);
+    }
 }
 #[no_mangle]
 pub unsafe extern "system" fn MiniSendComplete(MiniportAdapterHandle: NDIS_HANDLE, Packet: PNDIS_PACKET, Status: NDIS_STATUS) {
@@ -687,6 +707,7 @@ pub unsafe extern "system" fn MiniSendComplete(MiniportAdapterHandle: NDIS_HANDL
     KeLowerIrql(OldIrql);
 
     MiniWorkItemComplete(Adapter, NdisWorkItemSend);
+    crate::ndis::protocol::done_with_binding(AdapterBinding);
 }
 
 #[no_mangle]
@@ -714,6 +735,7 @@ pub unsafe extern "system" fn MiniTransferDataComplete(MiniportAdapterHandle: ND
         BytesTransferred,
     );
     KeLowerIrql(OldIrql);
+    crate::ndis::protocol::done_with_binding(AdapterBinding);
 }
 #[no_mangle]
 pub unsafe extern "C" fn MiniAdapterHasAddress(
@@ -1027,7 +1049,10 @@ pub unsafe extern "C" fn MiniReset(Adapter: PLOGICAL_ADAPTER) -> NDIS_STATUS {
     NdisMIndicateStatusComplete(Adapter as NDIS_HANDLE);
 
     KeRaiseIrql((DISPATCH_LEVEL) as KIRQL, core::ptr::addr_of_mut!(OldIrql));
-    Status = (((*(*Adapter).NdisMiniportBlock.DriverHandle).MiniportCharacteristics.ResetHandler).unwrap_unchecked())(
+    Status = (((*(*Adapter).NdisMiniportBlock.DriverHandle)
+        .MiniportCharacteristics
+        .ResetHandler)
+        .unwrap_unchecked())(
         core::ptr::addr_of_mut!(AddressingReset),
         (*Adapter).NdisMiniportBlock.MiniportAdapterContext,
     );
@@ -1698,10 +1723,11 @@ pub unsafe extern "system" fn MiniStatusComplete(MiniportAdapterHandle: NDIS_HAN
             .sub(core::mem::offset_of!(ADAPTER_BINDING, AdapterListEntry))
             as *mut ADAPTER_BINDING) as PADAPTER_BINDING;
 
-        ((*(*AdapterBinding).ProtocolBinding).Chars.__bindgen_anon_1.StatusCompleteHandler
-            .unwrap_unchecked())(
-            (*AdapterBinding).NdisOpenBlock.ProtocolBindingContext,
-        );
+        ((*(*AdapterBinding).ProtocolBinding)
+            .Chars
+            .__bindgen_anon_1
+            .StatusCompleteHandler
+            .unwrap_unchecked())((*AdapterBinding).NdisOpenBlock.ProtocolBindingContext);
 
         CurrentEntry = (*CurrentEntry).Flink;
     }
@@ -2545,10 +2571,7 @@ pub unsafe extern "system" fn NdisIPnPStartDevice(
             MIN_TRACE,
             b"MiniportInitialize() selected a bad index\n\0".as_ptr() as PCSTR,
         );
-        ExInterlockedRemoveEntryList!(
-            core::ptr::addr_of_mut!((*Adapter).ListEntry),
-            core::ptr::addr_of_mut!(AdapterListLock),
-        );
+        undo_start(Adapter);
         return NDIS_STATUS_UNSUPPORTED_MEDIA;
     }
 
@@ -2570,10 +2593,7 @@ pub unsafe extern "system" fn NdisIPnPStartDevice(
                 );
 
                 if NdisStatus != NDIS_STATUS_SUCCESS {
-                    ExInterlockedRemoveEntryList!(
-                        core::ptr::addr_of_mut!((*Adapter).ListEntry),
-                        core::ptr::addr_of_mut!(AdapterListLock),
-                    );
+                    undo_start(Adapter);
                     NDIS_DbgPrint!(
                         MIN_TRACE,
                         b"MiniQueryInformation failed (%x)\n\0".as_ptr() as PCSTR,
@@ -2602,10 +2622,7 @@ pub unsafe extern "system" fn NdisIPnPStartDevice(
                 b"error: unsupported media\n\0".as_ptr() as PCSTR,
             );
 
-            ExInterlockedRemoveEntryList!(
-                core::ptr::addr_of_mut!((*Adapter).ListEntry),
-                core::ptr::addr_of_mut!(AdapterListLock),
-            );
+            undo_start(Adapter);
             return STATUS_UNSUCCESSFUL;
         }
     }
@@ -2616,6 +2633,7 @@ pub unsafe extern "system" fn NdisIPnPStartDevice(
             b"couldn't create filter (%x)\n\0".as_ptr() as PCSTR,
             NdisStatus,
         );
+        undo_start(Adapter);
         return NdisStatus as NTSTATUS;
     }
 
@@ -2652,6 +2670,7 @@ pub unsafe extern "system" fn NdisIPnPStartDevice(
     );
 
     /* Refresh bindings for all protocols */
+    let _binding_changes = crate::ndis::protocol::BindingChanges::lock();
     CurrentEntry = ProtocolListHead.Flink as PLIST_ENTRY;
     while CurrentEntry != core::ptr::addr_of_mut!(ProtocolListHead) {
         ProtocolBinding = (CurrentEntry as ULONG_PTR).wrapping_sub(
@@ -2668,12 +2687,9 @@ pub unsafe extern "system" fn NdisIPnPStartDevice(
 
     return STATUS_SUCCESS as NTSTATUS;
 }
-#[no_mangle]
-pub unsafe extern "system" fn NdisIPnPStopDevice(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-) -> NTSTATUS {
-    let mut Adapter: PLOGICAL_ADAPTER = (*DeviceObject).DeviceExtension as PLOGICAL_ADAPTER;
+/// Take a started adapter out of service: no new bindings, the protocols close theirs, the driver halts it.
+unsafe fn stop_adapter(Adapter: PLOGICAL_ADAPTER) {
+    let _binding_changes = crate::ndis::protocol::BindingChanges::lock();
 
     /* Remove adapter from adapter list for this miniport */
     ExInterlockedRemoveEntryList!(
@@ -2690,21 +2706,43 @@ pub unsafe extern "system" fn NdisIPnPStopDevice(
     KeCancelTimer(core::ptr::addr_of_mut!(
         (*Adapter).NdisMiniportBlock.WakeUpDpcTimer.Timer
     ));
+    /* The hang check may be running on another processor */
+    KeFlushQueuedDpcs();
+
+    crate::ndis::protocol::unbind_protocols(Adapter);
+
+    /* What is left in the queue is a reset nobody needs any more: sends and requests were waited for */
+    loop {
+        let mut OldIrql: KIRQL = 0;
+        let mut WorkItemType: NDIS_WORK_ITEM_TYPE = NdisWorkItemRequest;
+        let mut WorkItemContext: PVOID = core::ptr::null_mut();
+        KeAcquireSpinLock(
+            core::ptr::addr_of_mut!((*Adapter).NdisMiniportBlock.Lock),
+            &mut OldIrql,
+        );
+        let found = MiniDequeueWorkItem(Adapter, &mut WorkItemType, &mut WorkItemContext);
+        KeReleaseSpinLock(
+            core::ptr::addr_of_mut!((*Adapter).NdisMiniportBlock.Lock),
+            OldIrql,
+        );
+        if found != NDIS_STATUS_SUCCESS {
+            break;
+        }
+    }
 
     /* Set this here so MiniportISR will be forced to run for interrupts generated in MiniportHalt */
     (*Adapter).NdisMiniportBlock.OldPnPDeviceState = (*Adapter).NdisMiniportBlock.PnPDeviceState;
     (*Adapter).NdisMiniportBlock.PnPDeviceState = NdisPnPDeviceStopped;
 
-    ((*(*Adapter).NdisMiniportBlock.DriverHandle)
-        .MiniportCharacteristics
-        .HaltHandler
-        .unwrap_unchecked())(Adapter as NDIS_HANDLE);
-
-    IoSetDeviceInterfaceState(
-        core::ptr::addr_of_mut!((*Adapter).NdisMiniportBlock.SymbolicLinkName),
-        FALSE,
+    halt_adapter(Adapter);
+    ntkrnl_sys::driver_ddk::DbgPrint(
+        c"[NDIS] adapter %wZ is out of service\n".as_ptr(),
+        core::ptr::addr_of!((*Adapter).NdisMiniportBlock.MiniportName),
     );
+}
 
+/// What a start has allocated. Everything is optional, so this also follows a start that failed.
+unsafe fn release_resources(Adapter: PLOGICAL_ADAPTER) {
     if !(*Adapter).NdisMiniportBlock.AllocatedResources.is_null() {
         ExFreePool((*Adapter).NdisMiniportBlock.AllocatedResources as PVOID);
         (*Adapter).NdisMiniportBlock.AllocatedResources =
@@ -2733,6 +2771,45 @@ pub unsafe extern "system" fn NdisIPnPStopDevice(
         EthDeleteFilter((*Adapter).NdisMiniportBlock.__bindgen_anon_1.EthDB);
         (*Adapter).NdisMiniportBlock.__bindgen_anon_1.EthDB = core::ptr::null_mut::<_X_FILTER>();
     }
+}
+
+/// The driver's halt handler, with the context the driver has set, as its other handlers get it.
+unsafe fn halt_adapter(Adapter: PLOGICAL_ADAPTER) {
+    ((*(*Adapter).NdisMiniportBlock.DriverHandle)
+        .MiniportCharacteristics
+        .HaltHandler
+        .unwrap_unchecked())((*Adapter).NdisMiniportBlock.MiniportAdapterContext);
+}
+
+/// A start that fails after the driver's own part went well: undo that part.
+unsafe fn undo_start(Adapter: PLOGICAL_ADAPTER) {
+    ExInterlockedRemoveEntryList!(
+        core::ptr::addr_of_mut!((*Adapter).ListEntry),
+        core::ptr::addr_of_mut!(AdapterListLock),
+    );
+    halt_adapter(Adapter);
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn NdisIPnPStopDevice(
+    DeviceObject: PDEVICE_OBJECT,
+    Irp: PIRP,
+) -> NTSTATUS {
+    let mut Adapter: PLOGICAL_ADAPTER = (*DeviceObject).DeviceExtension as PLOGICAL_ADAPTER;
+
+    /* An adapter that never started has nothing to stop */
+    if (*Adapter).NdisMiniportBlock.PnPDeviceState as ::core::ffi::c_uint
+        == NdisPnPDeviceStarted as ::core::ffi::c_uint
+    {
+        stop_adapter(Adapter);
+    }
+
+    IoSetDeviceInterfaceState(
+        core::ptr::addr_of_mut!((*Adapter).NdisMiniportBlock.SymbolicLinkName),
+        FALSE,
+    );
+
+    release_resources(Adapter);
 
     return STATUS_SUCCESS;
 }
@@ -2814,6 +2891,13 @@ unsafe extern "C" fn NdisIPnPRemoveDevice(
     let mut Status: NTSTATUS = 0;
     let mut Adapter: PLOGICAL_ADAPTER = (*DeviceObject).DeviceExtension as PLOGICAL_ADAPTER;
 
+    /* Before the IRP goes down: the driver still needs its device while it halts. The C halts afterwards. */
+    if (*Adapter).NdisMiniportBlock.PnPDeviceState as ::core::ffi::c_uint
+        == NdisPnPDeviceStarted as ::core::ffi::c_uint
+    {
+        stop_adapter(Adapter);
+    }
+
     if !(*Adapter).NdisMiniportBlock.SymbolicLinkName.Buffer.is_null() {
         IoSetDeviceInterfaceState(
             &raw mut (*Adapter).NdisMiniportBlock.SymbolicLinkName,
@@ -2822,6 +2906,8 @@ unsafe extern "C" fn NdisIPnPRemoveDevice(
         RtlFreeUnicodeString(&raw mut (*Adapter).NdisMiniportBlock.SymbolicLinkName);
     }
 
+    release_resources(Adapter);
+
     (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
     IoSkipCurrentIrpStackLocation(Irp);
     Status = IoCallDriver((*Adapter).NdisMiniportBlock.NextDeviceObject, Irp);
@@ -2829,50 +2915,6 @@ unsafe extern "C" fn NdisIPnPRemoveDevice(
     IoDetachDevice((*Adapter).NdisMiniportBlock.NextDeviceObject);
 
     RtlFreeUnicodeString(&raw mut (*Adapter).NdisMiniportBlock.MiniportName);
-
-    if (*Adapter).NdisMiniportBlock.PnPDeviceState as ::core::ffi::c_uint
-        == NdisPnPDeviceStarted as ::core::ffi::c_uint
-    {
-        /* Remove adapter from adapter list for this miniport */
-        ExInterlockedRemoveEntryList!(
-            &raw mut (*Adapter).MiniportListEntry,
-            &raw mut (*(*Adapter).NdisMiniportBlock.DriverHandle).Lock,
-        );
-
-        /* Remove adapter from global adapter list */
-        ExInterlockedRemoveEntryList!(&raw mut (*Adapter).ListEntry, &raw mut AdapterListLock);
-
-        KeCancelTimer(&raw mut (*Adapter).NdisMiniportBlock.WakeUpDpcTimer.Timer);
-
-        (*(*Adapter).NdisMiniportBlock.DriverHandle)
-            .MiniportCharacteristics
-            .HaltHandler
-            .unwrap_unchecked()(Adapter as NDIS_HANDLE);
-    }
-
-    if !(*Adapter).NdisMiniportBlock.__bindgen_anon_1.EthDB.is_null() {
-        EthDeleteFilter((*Adapter).NdisMiniportBlock.__bindgen_anon_1.EthDB);
-        (*Adapter).NdisMiniportBlock.__bindgen_anon_1.EthDB = ::core::ptr::null_mut::<_X_FILTER>();
-    }
-
-    if !(*Adapter).NdisMiniportBlock.Resources.is_null() {
-        ExFreePool((*Adapter).NdisMiniportBlock.Resources as PVOID);
-        (*Adapter).NdisMiniportBlock.Resources = ::core::ptr::null_mut::<_CM_RESOURCE_LIST>();
-    }
-
-    if !(*Adapter).NdisMiniportBlock.AllocatedResources.is_null() {
-        ExFreePool((*Adapter).NdisMiniportBlock.AllocatedResources as PVOID);
-        (*Adapter).NdisMiniportBlock.AllocatedResources =
-            ::core::ptr::null_mut::<_CM_RESOURCE_LIST>();
-    }
-
-    if !(*Adapter).NdisMiniportBlock.AllocatedResourcesTranslated.is_null() {
-        ExFreePool(
-            (*Adapter).NdisMiniportBlock.AllocatedResourcesTranslated as PVOID,
-        );
-        (*Adapter).NdisMiniportBlock.AllocatedResourcesTranslated =
-            ::core::ptr::null_mut::<_CM_RESOURCE_LIST>();
-    }
 
     IoDeleteDevice(DeviceObject);
 
@@ -3850,14 +3892,17 @@ pub unsafe extern "system" fn NdisCompletePnPEvent(
     while CurrentEntry != &raw mut (*Adapter).ProtocolListHead {
         AdapterBinding = CONTAINING_RECORD!(CurrentEntry, ADAPTER_BINDING, AdapterListEntry);
 
-        let PnPHandler = (*(*AdapterBinding).ProtocolBinding)
+        NdisStatus = match (*(*AdapterBinding).ProtocolBinding)
             .Chars
-            .__bindgen_anon_1.PnPEventHandler
-            .unwrap_unchecked();
-        NdisStatus = PnPHandler(
-            (*AdapterBinding).NdisOpenBlock.ProtocolBindingContext,
-            NetPnPEvent,
-        );
+            .__bindgen_anon_1
+            .PnPEventHandler
+        {
+            Some(handler) => handler(
+                (*AdapterBinding).NdisOpenBlock.ProtocolBindingContext,
+                NetPnPEvent,
+            ),
+            None => NDIS_STATUS_SUCCESS,
+        };
 
         if NdisStatus == NDIS_STATUS_PENDING {
             (*NetPnPEvent).NdisReserved[1 as usize] =

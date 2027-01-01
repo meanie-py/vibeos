@@ -1,0 +1,25 @@
+# No oracle: the kernel's pool use is counted, so the same numbers hold for every module.
+# StretchDIBits and GetCharWidth give back all kernel memory they take, at every exit, and so does
+# AddFontMemResourceEx when the font is no font. The probe's first line on memory shows that the count
+# sees memory that is kept. A font that loads is only checked for loading: what it keeps is an open
+# row in the roadmap.
+module: poolback
+variants:
+  rust: '%SystemRoot%\bin\modrun\poolback.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/poolback-{arch}.exe', dest: bin/modrun/poolback.exe}
+cases:
+  - id: all
+    expect:
+      - 'setup: calls=1 dc=1 font=1'
+      - 'measure: kept-memory-shows=1'
+      - 'bitmap: succeeded=all memory-back=1'
+      - 'bitmap, no such dc: succeeded=none memory-back=1'
+      - 'bitmap, unreadable pixels: succeeded=none memory-back=1'
+      - 'widths: succeeded=all memory-back=1'
+      - 'widths, no such dc: succeeded=none memory-back=1'
+      - 'widths, unreadable text: succeeded=none memory-back=1'
+      - 'font, not a font: succeeded=none memory-back=1'
+      - 'font: succeeded=all'
+      - 'probe done'
+    timeout: 180

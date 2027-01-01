@@ -14,6 +14,7 @@ extern void func_NtGdiCreateBitmap(void);
 extern void func_NtGdiCreateCompatibleBitmap(void);
 extern void func_NtGdiCreateCompatibleDC(void);
 extern void func_NtGdiCreateDIBSection(void);
+extern void func_NtGdiCreateServerMetaFile(void);
 extern void func_NtGdiDeleteObjectApp(void);
 extern void func_NtGdiDoPalette(void);
 extern void func_NtGdiEngCreatePalette(void);
@@ -27,6 +28,7 @@ extern void func_NtGdiGetDIBitsInternal(void);
 extern void func_NtGdiGetFontResourceInfoInternalW(void);
 extern void func_NtGdiGetRandomRgn(void);
 extern void func_NtGdiGetStockObject(void);
+extern void func_NtGdiGradientFill(void);
 extern void func_NtGdiIntersectClipRect(void);
 extern void func_NtGdiLineTo(void);
 extern void func_NtGdiOffsetClipRgn(void);
@@ -87,6 +89,7 @@ const struct test winetest_testlist[] =
     { "NtGdiCreateCompatibleBitmap", func_NtGdiCreateCompatibleBitmap },
     { "NtGdiCreateCompatibleDC", func_NtGdiCreateCompatibleDC },
     { "NtGdiCreateDIBSection", func_NtGdiCreateDIBSection },
+    { "NtGdiCreateServerMetaFile", func_NtGdiCreateServerMetaFile },
     { "NtGdiDeleteObjectApp", func_NtGdiDeleteObjectApp },
     { "NtGdiDoPalette", func_NtGdiDoPalette },
     { "NtGdiEngCreatePalette", func_NtGdiEngCreatePalette },
@@ -97,9 +100,10 @@ const struct test winetest_testlist[] =
     //{ "NtGdiFlushUserBatch", func_NtGdiFlushUserBatch },
     { "NtGdiGetBitmapBits", func_NtGdiGetBitmapBits },
     { "NtGdiGetDIBitsInternal", func_NtGdiGetDIBitsInternal },
-    //{ "NtGdiGetFontResourceInfoInternalW", func_NtGdiGetFontResourceInfoInternalW },
+    { "NtGdiGetFontResourceInfoInternalW", func_NtGdiGetFontResourceInfoInternalW },
     { "NtGdiGetRandomRgn", func_NtGdiGetRandomRgn },
     { "NtGdiGetStockObject", func_NtGdiGetStockObject },
+    { "NtGdiGradientFill", func_NtGdiGradientFill },
     { "NtGdiIntersectClipRect", func_NtGdiIntersectClipRect },
     { "NtGdiLineTo", func_NtGdiLineTo },
     { "NtGdiOffsetClipRgn", func_NtGdiOffsetClipRgn },
