@@ -4,6 +4,9 @@ python3 check.py make DIR            writes DIR/a.img, DIR/b.img and DIR/c.img
 python3 check.py compare BEFORE AFTER   what changed, sector by sector and file by file
 python3 check.py same ONE TWO            whether two images are the same
 python3 check.py load IMAGE              whether all of LOAD.BIN is there (the same medium again)
+python3 check.py new IMAGE               whether the new files N00.BIN to N39.BIN are
+python3 check.py lengthen IMAGE          what another computer does: DIR/READ.TXT becomes longer
+python3 check.py longer IMAGE            whether it still is
 """
 
 import os
@@ -19,6 +22,7 @@ FILES = {
     "BIG.BIN": 5 << 20,
     "DIR/MORE.TXT": 50000,
     "DIR/LAST.BIN": 2 << 20,
+    "DIR/READ.TXT": 50000,
 }
 ENV = dict(os.environ, MTOOLS_SKIP_CHECK="1")
 
@@ -101,6 +105,46 @@ def load(image):
     return len(got) != 96 << 16 or bool(wrong)
 
 
+def read(image, name):
+    command = ["mcopy", "-n", "-i", f"{image}@@{START * SECTOR}", "::/" + name, "-"]
+    return subprocess.run(command, capture_output=True, env=ENV, check=False).stdout
+
+
+def new(image):
+    bad = [i for i in range(40) if read(image, f"N{i:02}.BIN") != b"1" * 3000 + b"2" * 3000]
+    print(f"new files: {40 - len(bad)} of 40 right, wrong: {bad}")
+    return bool(bad)
+
+
+LONGER = contents("A", "DIR/READ.TXT") + b"E" * 1000
+
+
+def lengthen(image):
+    """Within its last cluster, so that only its entry's size and the contents change."""
+    if len(read(image, "DIR/READ.TXT")) != FILES["DIR/READ.TXT"]:
+        sys.exit("READ.TXT isn't what it was at the start")
+    with open(image, "r+b") as disk:
+        data = disk.read()
+        old = FILES["DIR/READ.TXT"].to_bytes(4, "little")
+        entry = data.index(b"READ    TXT")
+        while data[entry + 28 : entry + 32] != old:
+            entry = data.index(b"READ    TXT", entry + 1)
+        disk.seek(entry + 28)
+        disk.write(len(LONGER).to_bytes(4, "little"))
+        last = (len(LONGER) - 1) // SECTOR
+        place = data.index(f"A DIR/READ.TXT {97:08} ".encode())
+        assert last - 97 < 4 and 97 % 4 == 1  # the same cluster
+        disk.seek(place)
+        disk.write(LONGER[97 * SECTOR :])
+    return read(image, "DIR/READ.TXT") != LONGER
+
+
+def longer(image):
+    got = read(image, "DIR/READ.TXT")
+    print(f"READ.TXT: {len(got)} bytes,", "as changed elsewhere" if got == LONGER else "WRONG")
+    return got != LONGER
+
+
 def compare(before, after):
     with open(before, "rb") as one, open(after, "rb") as two:
         old, new = one.read(), two.read()
@@ -155,6 +199,5 @@ def compare(before, after):
 
 
 if __name__ == "__main__":
-    sys.exit(
-        {"make": make, "compare": compare, "same": same, "load": load}[sys.argv[1]](*sys.argv[2:])
-    )
+    commands = (make, compare, same, load, new, lengthen, longer)
+    sys.exit({command.__name__: command for command in commands}[sys.argv[1]](*sys.argv[2:]))

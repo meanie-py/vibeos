@@ -154,8 +154,69 @@ static BOOL same_again(void)
     return !refused;
 }
 
+/* New files while the drive reports a change with the same medium in it: the first one is made before and gets its
+ * first bytes after, the others come one after the other. All stay open until the end. */
+static BOOL new_files(void)
+{
+    HANDLE h[40];
+    WCHAR name[] = L"N00.BIN";
+    DWORD done;
+    int i, refused = 0;
+
+    for (i = 0; i < 40; i++)
+    {
+        name[1] = '0' + i / 10;
+        name[2] = '0' + i % 10;
+        h[i] = create(name, CREATE_ALWAYS);
+        if (!i) { medium(204, "mixa", 0); continue; }
+        FillMemory(buf, 3000, '1');
+        if (!WriteFile(h[i], buf, 3000, &done, NULL)) refused++;
+        Sleep(50);
+    }
+    Sleep(3000);
+    for (i = 0; i < 40; i++)
+    {
+        FillMemory(buf, 3000, '1');
+        if (!i && !WriteFile(h[i], buf, 3000, &done, NULL)) refused++;
+        FillMemory(buf, 3000, '2');
+        if (!WriteFile(h[i], buf, 3000, &done, NULL)) refused++;
+        if (!FlushFileBuffers(h[i])) refused++;
+        CloseHandle(h[i]);
+    }
+    Sleep(5000);
+    SAY("new files, the same medium again: %d refusals\n", refused);
+    SAY("cycle 205 copy drive=mixa as=new\n");
+    Sleep(5000);
+    return !refused;
+}
+
+/* A file that is only open for reading becomes longer on another computer. What is on the medium counts. */
+static void changed_elsewhere(void)
+{
+    HANDLE h = CreateFileW(on(L"DIR\\READ.TXT"), GENERIC_READ, 7, NULL, OPEN_EXISTING, 0, NULL), other;
+    DWORD got = 0;
+    BOOL ok = ReadFile(h, buf, 4096, &got, NULL);
+    SAY("READ.TXT: read %lu bytes, error %lu\n", got, ok ? 0 : GetLastError());
+    /* Once without a difference, so that the folder isn't in the cache any more. */
+    medium(206, "mixa", 2);
+    Sleep(6000);
+    whose("the same medium");
+    SAY("cycle 207 disc dev=stick drive=mixa pause=2 edit\n");
+    Sleep(6000);
+    whose("changed elsewhere");
+    other = create(L"OTHER.BIN", CREATE_ALWAYS);
+    if (other != INVALID_HANDLE_VALUE) { put(other, 'o', 3000, "OTHER.BIN"); CloseHandle(other); }
+    ok = ReadFile(h, buf, 4096, &got, NULL);
+    SAY("READ.TXT: read %lu bytes, error %lu\n", got, ok ? 0 : GetLastError());
+    CloseHandle(h);
+    Sleep(15000);
+    SAY("cycle 208 copy drive=mixa as=longer\n");
+    Sleep(5000);
+}
+
 int main(void)
 {
+    BOOL good;
     int round;
 
     SetErrorMode(SEM_FAILCRITICALERRORS);
@@ -200,6 +261,8 @@ int main(void)
         medium(2 * round + 2, "mixa", 6);
         Sleep(12000);
     }
-    SAY("done VERDICT=%s\n", round == ROUNDS && same_again() ? "PASS" : "FAIL");
+    good = round == ROUNDS && same_again();
+    if (good) { good = new_files(); changed_elsewhere(); }
+    SAY("done VERDICT=%s\n", good ? "PASS" : "FAIL");
     return 0;
 }

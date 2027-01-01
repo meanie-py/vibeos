@@ -5,7 +5,8 @@ again (device_add) when the guest prints "[UNPLUG] cycle N gone". A " dev=NAME" 
 the disk; without one it is storm2.
 
 "[UNPLUG] cycle N disc dev=ID drive=NAME" puts the disc that -drive id=NAME
-had at the start in the drive.
+had at the start in the drive. With " pause=SECONDS" the drive is empty before that, and with
+" edit" after it, what --edit names changes the image meanwhile, as another computer would.
 
 --fat IMAGE: first create that image, 64 MiB with one FAT16 partition (usbremove needs it).
 """
@@ -15,6 +16,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import struct
@@ -85,6 +87,7 @@ def main():
     options = argparse.ArgumentParser()
     options.add_argument("--fat", metavar="IMAGE", help="create this image first")
     options.add_argument("--save", metavar="DIR", default="", help="keep images of the media here")
+    options.add_argument("--edit", metavar="COMMAND", default="", help="gets the image's name")
     options.add_argument("--port", type=int, default=PORT, help="as in the payload.yaml")
     options = options.parse_args()
     if options.fat:
@@ -147,8 +150,8 @@ def main():
                     id=drive + "dev",
                 )
             print(time.strftime("%T"), cycle, what, "->", reply, flush=True)
-        for cycle, drive, disc, pause in re.findall(
-            r"\[UNPLUG\] cycle (\d+) disc dev=(\w+) drive=(\w+)(?: pause=([\d.]+))?\s", text
+        for cycle, drive, disc, pause, edit in re.findall(
+            r"\[UNPLUG\] cycle (\d+) disc dev=(\w+) drive=(\w+)(?: pause=([\d.]+))?( edit)?\s", text
         ):
             if cycle in changed:
                 continue
@@ -156,6 +159,11 @@ def main():
             if pause:  # the drive is empty for so many seconds
                 command(qmp, "eject", id=disks.get(drive, drive), force=True)
                 time.sleep(float(pause))
+            if edit:
+                editor = subprocess.run(
+                    [*shlex.split(options.edit), on_linux(discs[disc])], check=False
+                )
+                print(time.strftime("%T"), cycle, "edited", disc, editor.returncode, flush=True)
             reply = command(
                 qmp,
                 "blockdev-change-medium",
