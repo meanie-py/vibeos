@@ -591,7 +591,7 @@ int main(void)
     changing_sender(1500000);
     queued(200000, 1, 190, 210);
     queued(200000, 0, 190, 210);
-    queued(0, 1, 1, 1);
+    queued(0, 1, 1, 9); /* one, and the eight that our transport holds (none on Windows) */
     tiny(1, 8192, 1);
     tiny(0, 8192, 1);
     tiny(1, 1 << 20, 0);
