@@ -14,11 +14,14 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ddk::{
-    IoGetCurrentIrpStackLocation, IoGetNextIrpStackLocation, IoSetHardErrorOrVerifyDevice, KeInitializeSpinLock,
-    KSPIN_LOCK, PDEVICE_OBJECT, PIRP, _IO_STACK_LOCATION,
+    IoSetHardErrorOrVerifyDevice, KeInitializeSpinLock, _IO_STACK_LOCATION, KSPIN_LOCK,
+    PDEVICE_OBJECT, PIRP,
 };
 use ntkrnl_sys::driver_ddk::*;
-use ntkrnl_sys::inline::tier1::{IoMarkIrpPending, IoSetCompletionRoutine};
+use ntkrnl_sys::inline::tier1::{
+    IoGetCurrentIrpStackLocation, IoGetNextIrpStackLocation, IoMarkIrpPending,
+    IoSetCompletionRoutine,
+};
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::token::{with_token, AtMostDispatch};
 
@@ -55,7 +58,9 @@ pub unsafe fn initialize(disk: PFDO_EXTENSION) {
 /// Every change to the links of the partition list goes through here; who only reads them has either this
 /// lock or the layout lock.
 pub unsafe fn with_list<R>(disk: PFDO_EXTENSION, body: impl FnOnce() -> R) -> R {
-    with_token::<AtMostDispatch, _>(|mut run| run.with_spin_lock((&raw mut (*state(disk)).lock).cast(), body))
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*state(disk)).lock).cast(), body)
+    })
 }
 
 pub unsafe fn is_removable(disk: PFDO_EXTENSION) -> bool {
@@ -71,7 +76,9 @@ unsafe fn flags<'a>(device: PDEVICE_OBJECT) -> &'a AtomicU32 {
 unsafe fn flag_partitions(disk: PFDO_EXTENSION) {
     let mut entry = (*disk).PartitionList.Next;
     while !entry.is_null() {
-        let partition = entry.byte_sub(offset_of!(PARTITION_EXTENSION, ListEntry)).cast::<PARTITION_EXTENSION>();
+        let partition = entry
+            .byte_sub(offset_of!(PARTITION_EXTENSION, ListEntry))
+            .cast::<PARTITION_EXTENSION>();
         flags((*partition).DeviceObject).fetch_or(DO_VERIFY_VOLUME, Ordering::SeqCst);
         entry = (*entry).Next;
     }
@@ -86,7 +93,11 @@ unsafe fn hand_on(disk: PFDO_EXTENSION) {
 }
 
 /// A request for a partition is about to go to the disk. Err: with this status it doesn't.
-pub unsafe fn enter(disk: PFDO_EXTENSION, partition: PPARTITION_EXTENSION, irp: PIRP) -> Result<(), NTSTATUS> {
+pub unsafe fn enter(
+    disk: PFDO_EXTENSION,
+    partition: PPARTITION_EXTENSION,
+    irp: PIRP,
+) -> Result<(), NTSTATUS> {
     let verifying = (*IoGetCurrentIrpStackLocation(irp)).Flags & SL_OVERRIDE_VERIFY_VOLUME != 0;
     let device = (*partition).DeviceObject;
     let result = with_list(disk, || {
@@ -135,7 +146,10 @@ pub unsafe fn send(
     routine: unsafe extern "system" fn(PDEVICE_OBJECT, PIRP, PVOID) -> NTSTATUS,
     context: PVOID,
 ) -> NTSTATUS {
-    let (current, next) = (IoGetCurrentIrpStackLocation(irp), IoGetNextIrpStackLocation(irp));
+    let (current, next) = (
+        IoGetCurrentIrpStackLocation(irp),
+        IoGetNextIrpStackLocation(irp),
+    );
     core::ptr::copy_nonoverlapping(
         current.cast::<u8>(),
         next.cast::<u8>(),
@@ -153,7 +167,11 @@ unsafe fn propagate_pending(irp: PIRP) {
 }
 
 /// Completion of a read or write of the whole disk, which every request for a partition becomes too.
-pub unsafe extern "system" fn disk_done(_device: PDEVICE_OBJECT, irp: PIRP, context: PVOID) -> NTSTATUS {
+pub unsafe extern "system" fn disk_done(
+    _device: PDEVICE_OBJECT,
+    irp: PIRP,
+    context: PVOID,
+) -> NTSTATUS {
     let disk = context as PFDO_EXTENSION;
     if (*irp).IoStatus.__bindgen_anon_1.Status == STATUS_VERIFY_REQUIRED {
         with_list(disk, || {
@@ -170,7 +188,11 @@ pub unsafe extern "system" fn disk_done(_device: PDEVICE_OBJECT, irp: PIRP, cont
 }
 
 /// Completion of a read or write of a partition, after `disk_done`.
-pub unsafe extern "system" fn partition_done(_device: PDEVICE_OBJECT, irp: PIRP, context: PVOID) -> NTSTATUS {
+pub unsafe extern "system" fn partition_done(
+    _device: PDEVICE_OBJECT,
+    irp: PIRP,
+    context: PVOID,
+) -> NTSTATUS {
     if (*irp).IoStatus.__bindgen_anon_1.Status == STATUS_VERIFY_REQUIRED {
         // The disk driver has put the disk there.
         name_device(irp, context as PDEVICE_OBJECT);
