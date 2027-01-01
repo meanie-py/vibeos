@@ -501,6 +501,62 @@ def test_the_first_disk_is_left_alone(arch: str, work: Path) -> None:
     _run(arch, work, disk, Walk(steps))
 
 
+# The German pages' own lines, by the names in setupscreen.PAGES
+_GERMAN = {
+    "disk-data": "Sie enthält anscheinend Daten",
+    "format-warning": "Alle Daten auf dieser Partition werden gelöscht",
+    "german": "Bitte wählen Sie die Sprache",
+    "language": "Please choose the language used for the installation",
+    "welcome": "Willkommen zum ReactOS-Setup",
+    "version-status": "befindet sich noch im Alpha Stadium",
+    "device-settings": "zeigt die derzeitigen Geräteeinstellungen",
+    "partitions": "Diese Liste zeigt die existierenden Partitionen",
+    "file-system": "Wählen Sie ein Dateisystem",
+}
+
+
+def test_the_warnings_in_german(arch: str, work: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Disk 0 holds data without a partition table, disk 1 an NTFS partition. Both warnings show
+    in the language that was chosen on the first page, umlauts included."""
+    if "bios" in arch:
+        pytest.skip("the same texts; a PC with a BIOS can't use its second disk here")
+    monkeypatch.setattr(setupscreen, "PAGES", _GERMAN)
+    with (work / install._DECOY_DISK).open("wb") as first:
+        first.truncate(1 << 30)
+        first.seek(4096)
+        first.write(os.urandom(4096))
+    disk = _two_partitions(arch, work)
+    same = _untouched(work)
+    disk_data = _says(
+        work,
+        "Diese Festplatte hat keine Partitionstabelle, ist aber nicht leer.",
+        "Sie enthält anscheinend Daten, die Setup nicht lesen kann.",
+        "Warnung: Alle Daten auf dieser Festplatte werden gelöscht!",
+        "Drücken Sie L, um diese Festplatte zu verwenden.",
+        "L = Festplatte verwenden",
+    )
+    partition_data = _says(
+        work,
+        "Warnung: Alle Daten auf dieser Partition werden gelöscht!",
+        "Drücken Sie L, um die Partition zu formatieren.",
+        "L = Partition formatieren",
+    )
+    steps: list = [
+        ("language", ["g", "g"], None),  # Galician, then German (Germany)
+        ("german", ["ret"], None),
+        ("welcome", ["ret"], None),
+        ("version-status", ["ret"], None),
+        ("device-settings", ["ret"], None),
+        ("partitions", ["ret"], None),
+        ("disk-data", ["ret", "esc"], disk_data),
+        ("partitions", ["down", "ret"], same),
+        ("file-system", ["ret"], None),
+        ("format-warning", ["ret", "esc"], partition_data),
+        ("partitions", [], same),
+    ]
+    _run(arch, work, disk, Walk(steps))
+
+
 def test_a_blank_disk_asks_nothing_more(arch: str, work: Path) -> None:
     disk = _disk(work)
     shutil.copyfile(disk, work / "before.qcow2")

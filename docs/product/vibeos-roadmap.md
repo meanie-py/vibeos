@@ -1950,6 +1950,10 @@ Open items moved out of docs archived that day. None has an owner.
   Finnish, Hebrew, Hindi, Japanese, Norwegian, Vietnamese and Chinese; the rest of the latter comes from text setup's own texts.
   No native speaker has read them. Text setup shows its new lines in English where a language lacks them.
   **Done when** somebody who speaks the language has read each of them, and text setup has the new lines in every language.
+- **Setup can check a volume that the user backed out of after a failed format (OPEN, 2027-01-01, owner none).**
+  `FsVolCommitOpsQueue` marks the system and install volumes for checking. When a format ends in `STATUS_NOT_SUPPORTED`,
+  the file system page comes again, and Escape there returns to the list of partitions with both marks still set. The C does the same.
+  **Done when** the marks are gone after that Escape.
 - **On a BIOS PC whose first disk holds data without a partition table, setup can't install onto another disk (OPEN,
   2027-01-01, owner none).** The BIOS starts from the first disk, and setup leaves that one alone. Text setup says so and
   names the way out, another boot order; the graphical one only says that there is no system partition.
