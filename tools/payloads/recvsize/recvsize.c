@@ -555,7 +555,7 @@ static void closed_full(void)
         closesocket(s);
     }
     Sleep(500); after = pool();
-    check(before > 0 && middle - before < 5000 && after - middle < 5000, "udp twice 100 sockets closed with a full queue: the memory comes back");
+    check(before > 0 && middle - before < 500 && after - middle < 500, "udp twice 100 sockets closed with a full queue: the memory comes back");
     note("nonpaged pool %ld KB before, %ld KB after 100, %ld KB after 200", before, middle, after);
     tags(then);
     closesocket(c);
