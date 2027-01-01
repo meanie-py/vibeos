@@ -1,4 +1,5 @@
 use crate::glue::*;
+use crate::reason::Next;
 use crate::types::*;
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicU32, Ordering};
@@ -286,6 +287,10 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
             (*IoStack).Parameters.Scsi.Srb = Request as *mut _;
             (*Request).SrbStatus =
                 ((*Request).SrbStatus as i32 | SRB_STATUS_AUTOSENSE_VALID) as UCHAR;
+            if (*Request).SenseInfoBufferLength > 2 {
+                let key = *(*Request).SenseInfoBuffer.cast::<u8>().add(2) & 0xF;
+                crate::queue::reason_of(FDODeviceExtension).answered(key);
+            }
         } else {
             let residue = (*Context).__bindgen_anon_1.csw.as_ref().DataResidue;
             let flags = AtomicU32::from_ptr((&raw mut (*FDODeviceExtension).Flags).cast());
@@ -305,9 +310,22 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
         if (*FDODeviceExtension).ActiveSrb != Request {
             // It was the question about a failed command that failed. Diverges from the C, which then ends the
             // question instead of the command, whose place in the queue is never free again.
+            let now = ntkrnl_sys::inline::ke::KeQueryInterruptTime();
+            let next = crate::queue::reason_of(FDODeviceExtension).question_failed(now);
+            if matches!(next, Next::AskAgain) {
+                USBSTOR_IssueRequestSense(FDODeviceExtension, Irp);
+                return STATUS_MORE_PROCESSING_REQUIRED;
+            }
             Request = (*FDODeviceExtension).ActiveSrb;
             (*IoStack).Parameters.Scsi.Srb = Request as *mut _;
-            sense_unknown(&mut *Request);
+            DbgPrint(
+                c"[USBSTOR] device %p doesn't say why command %02x failed\n".as_ptr(),
+                (*FDODeviceExtension).FunctionalDeviceObject,
+                (*Request).Cdb[0] as u32,
+            );
+            if matches!(next, Next::UnitAttention) {
+                sense_unknown(&mut *Request);
+            }
         } else {
             // the command is correct but with failed status - issue request sense
 
@@ -323,6 +341,7 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
                 && (*Request).SenseInfoBufferLength as i32 != 0
                 && !(*Request).SenseInfoBuffer.is_null()
             {
+                crate::queue::reason_of(FDODeviceExtension).asked();
                 USBSTOR_IssueRequestSense(FDODeviceExtension, Irp);
                 return STATUS_MORE_PROCESSING_REQUIRED;
             }

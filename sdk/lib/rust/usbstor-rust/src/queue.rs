@@ -45,8 +45,8 @@ use ntkrnl_sys::ddk::{
 const SRB_STATUS_NO_DEVICE: UCHAR = 0x08;
 const STATUS_DEVICE_DOES_NOT_EXIST: NTSTATUS = 0xC00000C0u32 as NTSTATUS;
 
-/// What an FDO's device extension really holds: the C's structure, and the remove lock that
-/// the C lacks ("FIXME: wait for devices finished processing").
+/// What an FDO's device extension really holds: the C's structure, the remove lock that
+/// the C lacks ("FIXME: wait for devices finished processing"), and `reason`'s state.
 ///
 /// USBSTOR_QueueAddIrp takes a hold for each request. It is given back after the last use of
 /// the FDO on the request's behalf, which comes AFTER the request is complete: starting the
@@ -56,12 +56,18 @@ const STATUS_DEVICE_DOES_NOT_EXIST: NTSTATUS = 0xC00000C0u32 as NTSTATUS;
 pub struct FdoStorage {
     Extension: FDO_DEVICE_EXTENSION,
     RemoveLock: IO_REMOVE_LOCK_COMMON_BLOCK,
+    Reason: crate::reason::Reason,
 }
 
 const REMOVE_LOCK_SIZE: ULONG = core::mem::size_of::<IO_REMOVE_LOCK_COMMON_BLOCK>() as ULONG;
 
 unsafe fn remove_lock(Fdo: PDEVICE_OBJECT) -> PIO_REMOVE_LOCK {
     (&raw mut (*((*Fdo).DeviceExtension as *mut FdoStorage)).RemoveLock).cast()
+}
+
+/// For the completion of the running command.
+pub unsafe fn reason_of<'a>(extension: PFDO_DEVICE_EXTENSION) -> &'a mut crate::reason::Reason {
+    &mut (*extension.cast::<FdoStorage>()).Reason
 }
 
 pub unsafe fn hold_initialize(Fdo: PDEVICE_OBJECT) {
