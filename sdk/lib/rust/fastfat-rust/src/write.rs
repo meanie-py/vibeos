@@ -559,6 +559,18 @@ pub unsafe extern "system" fn FatCommonWrite(
         StartingDirtyVbo = (*p_under_way).start;
         WriteLength = (*p_under_way).length;
 
+        // Again: a verify that finds another volume doesn't wait for a write that hadn't begun.
+        if (*Vcb).VcbCondition == crate::types::_VCB_CONDITION_VcbNotMounted {
+            const STATUS_FILE_INVALID: NTSTATUS = 0xC000_0098_u32 as NTSTATUS;
+            crate::fat_writes::finish(p_under_way, STATUS_FILE_INVALID);
+            if IoRuns != StackIoRuns.as_mut_ptr() {
+                ExFreePool(IoRuns as *mut c_void);
+            }
+            (*Irp).IoStatus.Information = 0;
+            FatCompleteRequest(IrpContext, Irp, STATUS_FILE_INVALID);
+            return STATUS_FILE_INVALID;
+        }
+
         RaiseIosb.__bindgen_anon_1.Status = STATUS_SUCCESS;
         RaiseIosb.Information = ByteCount as _;
 

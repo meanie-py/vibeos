@@ -909,7 +909,32 @@ pub unsafe extern "system" fn FatVerifyVolume(
 
         if *ClearVerify_ptr {
             //  Mark the device as no longer needing verification.
-            ClearFlag!((*(*Vpb).RealDevice).Flags, 0x2 /* DO_VERIFY_VOLUME */);
+                crate::flags::set_verify((*Vpb).RealDevice.cast(), false);
+
+                // The medium may have been changed once more since it was read above, and this would hide it. The C
+                // keeps the count and doesn't look at it.
+                if FlagOn(
+                    (*(*Vcb).TargetDeviceObject).Characteristics,
+                    0x1, /* FILE_REMOVABLE_MEDIA */
+                ) != 0
+                {
+                    let mut Count: u32 = 0;
+                    let Check = FatPerformDevIoCtrl(
+                        (IrpContext).cast(),
+                        0x00074800, /* IOCTL_DISK_CHECK_VERIFY */
+                        (*Vcb).TargetDeviceObject,
+                        core::ptr::null_mut(),
+                        0,
+                        &mut Count as *mut _ as *mut c_void,
+                        core::mem::size_of::<u32>() as u32,
+                        (false) as u8,
+                        (true) as u8,
+                        &mut Iosb,
+                    );
+                    if Check < 0 || Count != (*Vcb).ChangeCount {
+                        crate::flags::set_verify((*Vpb).RealDevice.cast(), true);
+                    }
+                }
         }
     }, |_, abnormal| {
         DebugUnwind!(b"FatVerifyVolume\0".as_ptr() as *const i8);
@@ -12026,7 +12051,7 @@ pub unsafe extern "system" fn FatMountVolume(
         *p_real_device = (*Vpb).RealDevice;
 
         if FlagOn(((**p_real_device).Flags) as u32, DO_VERIFY_VOLUME) != 0 {
-            ClearFlag!((**p_real_device).Flags, DO_VERIFY_VOLUME);
+                crate::flags::set_verify((*p_real_device).cast(), false);
             *p_we_cleared = 1u8;
         }
 

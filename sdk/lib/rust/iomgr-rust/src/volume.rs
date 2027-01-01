@@ -559,7 +559,7 @@ pub unsafe extern "system" fn IopMountVolume(
     if ((*(*DeviceObject).Vpb).Flags & (VPB_MOUNTED | VPB_REMOVE_PENDING)) == 0 {
         KeInitializeEvent(&mut Event, _EVENT_TYPE_NotificationEvent, 0u8);
 
-        (*DeviceObject).Flags &= !DO_VERIFY_VOLUME;
+        clear_verify(DeviceObject);
         while !(*AttachedDeviceObject).AttachedDevice.is_null() {
             AttachedDeviceObject = (*AttachedDeviceObject).AttachedDevice;
         }
@@ -841,6 +841,13 @@ pub unsafe extern "system" fn IoEnumerateRegisteredFiltersList(
     }).unwrap_or(STATUS_INSUFFICIENT_RESOURCES)
 }
 
+/// Others change a device's flags at any time, the drive's completions among them, so a plain read and write back
+/// could lose what they set.
+pub(crate) unsafe fn clear_verify(device: PDEVICE_OBJECT) {
+    core::sync::atomic::AtomicU32::from_ptr(&raw mut (*device).Flags)
+        .fetch_and(!DO_VERIFY_VOLUME, core::sync::atomic::Ordering::SeqCst);
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn IoVerifyVolume(
     DeviceObject: PDEVICE_OBJECT,
@@ -928,7 +935,7 @@ pub unsafe extern "system" fn IoVerifyVolume(
         }
 
         if VpbStatus < 0 {
-            (*DeviceObject).Flags &= !DO_VERIFY_VOLUME;
+            clear_verify(DeviceObject);
         }
     }
 

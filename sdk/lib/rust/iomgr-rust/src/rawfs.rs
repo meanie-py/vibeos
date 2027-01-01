@@ -628,7 +628,7 @@ unsafe fn RawFileSystemControl(
             );
 
             Status = STATUS_WRONG_VOLUME;
-            (*(*(*Vcb).Vpb).RealDevice).Flags &= !DO_VERIFY_VOLUME;
+            crate::volume::clear_verify((*(*Vcb).Vpb).RealDevice.cast());
 
             if (*Vcb).OpenCount != 0 || RawCheckForDismount(Vcb, 0u8) == 0 {
                 KeReleaseMutex(core::ptr::addr_of_mut!((*Vcb).Mutex), 0u8);
