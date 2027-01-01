@@ -219,6 +219,24 @@ struct Opts {
 }
 
 /// `prune._prune`: plan, print, and (with apply) delete the eligible trees.
+struct Cand { worktree: PathBuf, dirs: Vec<(PathBuf, u64)>, eligible: bool, skip: String }
+impl Cand {
+    fn total(&self) -> u64 {
+        self.dirs.iter().map(|(_, s)| s).sum()
+    }
+}
+/// A tree's row, and under one that goes, each folder --apply would delete: whoever knows of
+/// something that must stay sees whether it is among them. (With --apply each is named as it goes.)
+fn plan_rows(c: &Cand, apply: bool) -> Vec<String> {
+    let (mark, note) = if c.eligible { ("PRUNE ", String::new()) } else { ("keep  ", format!("  ({})", c.skip)) };
+    let mut rows = vec![format!("  {mark} {}  {}{note}", fmt_size(c.total()), name(&c.worktree))];
+    if c.eligible && !apply {
+        rows.extend(c.dirs.iter().map(|(d, size)| {
+            format!("           {}  {}", fmt_size(*size), d.strip_prefix(&c.worktree).unwrap_or(d).display())
+        }));
+    }
+    rows
+}
 fn full_prune(f: &Fleet, o: &Opts) -> Result<u8> {
     let all = f.git_worktrees()?;
     if all.is_empty() {
@@ -253,7 +271,6 @@ fn full_prune(f: &Fleet, o: &Opts) -> Result<u8> {
         }
         Err(e) => return Err(e),
     };
-    struct Cand { worktree: PathBuf, dirs: Vec<(PathBuf, u64)>, eligible: bool, skip: String }
     let candidates: Vec<Cand> = plan["candidates"].as_array().into_iter().flatten().map(|c| Cand {
         worktree: PathBuf::from(c["worktree"].as_str().unwrap_or("")),
         dirs: c["dirs"].as_array().into_iter().flatten()
@@ -261,14 +278,15 @@ fn full_prune(f: &Fleet, o: &Opts) -> Result<u8> {
         eligible: c["eligible"] == true,
         skip: c["skip_reason"].as_str().unwrap_or("None").to_owned(),
     }).collect();
-    let total = |c: &Cand| c.dirs.iter().map(|(_, s)| s).sum::<u64>();
+    let total = Cand::total;
     let reclaim: u64 = candidates.iter().filter(|c| c.eligible).map(total).sum();
     let held: u64 = candidates.iter().filter(|c| !c.eligible).map(total).sum();
     let header = if o.apply { "PRUNING" } else { "DRY-RUN (nothing deleted; pass --apply)" };
     println!("vibeos-cli prune — {header}\n");
     for c in &candidates {
-        let (mark, note) = if c.eligible { ("PRUNE ", String::new()) } else { ("keep  ", format!("  ({})", c.skip)) };
-        println!("  {mark} {}  {}{note}", fmt_size(total(c)), name(&c.worktree));
+        for line in plan_rows(c, o.apply) {
+            println!("{line}");
+        }
     }
     println!();
     println!("  reclaimable: {}   held (in use/recent): {}", fmt_size(reclaim), fmt_size(held));
@@ -1656,6 +1674,23 @@ mod tests {
         }
     }
     #[test]
+    fn a_dry_run_names_every_folder_that_would_go() {
+        let mut c = Cand {
+            worktree: "/w/lane".into(),
+            dirs: vec![("/w/lane/build-amd64".into(), 2 << 30), ("/w/lane/sdk/lib/rust/target".into(), 1 << 30)],
+            eligible: true,
+            skip: String::new(),
+        };
+        let rows = plan_rows(&c, false);
+        assert_eq!(rows.len(), 3);
+        assert!(rows[0].contains("PRUNE") && rows[0].ends_with("  lane"), "{rows:?}");
+        assert!(rows[1].ends_with("  build-amd64") && rows[2].ends_with("  sdk/lib/rust/target"), "{rows:?}");
+        // What is deleted is named as it goes; what is kept has nothing to name.
+        assert_eq!(plan_rows(&c, true).len(), 1);
+        (c.eligible, c.skip) = (false, "in use".into());
+        assert_eq!(plan_rows(&c, false).len(), 1);
+    }
+    #[test]
     fn a_full_prune_deletes_nothing_in_an_off_limits_tree() {
         let t = tempfile::tempdir().unwrap();
         let at = |n: &str| t.path().join(n);
@@ -1683,9 +1718,14 @@ mod tests {
             })
         };
         assert!(run(&["vibeos-unsafe"]).unwrap_err().message.contains("vibeos-unsafe is off limits"));
-        assert_eq!(run(&[]).unwrap(), 0);
+        // The host's own processes count too: beside a compiler that is just ending, whose tree
+        // can't be told, every tree is kept. Then once more.
+        let mut budget = test_budget::fixed(std::time::Duration::from_secs(60));
+        while at("lane/build-amd64").exists() {
+            budget.check(|| "the others are pruned as before".to_owned());
+            assert!(matches!(run(&[]), Ok(0)) || at("lane/build-amd64").exists());
+        }
         assert!(at("vibeos-unsafe/build-amd64/x.o").exists());
-        assert!(!at("lane/build-amd64").exists(), "the others are pruned as before");
     }
     #[test]
     fn a_prune_from_another_tree_leaves_the_off_limits_trees_out() {

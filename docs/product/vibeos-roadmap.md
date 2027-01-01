@@ -2854,18 +2854,27 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `TPM_RIGHTBUTTON` the menu stays open and keeps the mouse; the C does the same. Probably also: the click that closes a menu doesn't
   reach the window below it. **Owner:** upstream-sync. **Plan:** this entry. **Next:** end the menu on such a click whatever the flags.
   **Done when:** a right click on another window closes the menu and activates that window, as on Windows 11.
+- **The suites' lists count failed checks and don't say which (OPEN, 2027-01-01).** A `lines` row in
+  `tools/payloads/*/ratchet-*.txt` holds a number. If one old failure goes away and a new one comes in the same run,
+  the number stays and the run is green. Two subtests are checked by name already, with a `steady` row: oleacc `main` and
+  user32 `menu` of `wow64winetest`.
+  **Owner:** lint-rs. **Plan:** this entry. **Next:** see in the saved runs which other subtests fail in the same checks every
+  time, and give those a `steady` row. **Done when:** a new failed check is red even if another one went away.
 - **A window activated from another thread gets the focus only later (OPEN, seen 2026-12-27 by
   merge-integrator in 2 of 16 wow64-wine boots of batch 539, amd64, 2 CPUs; in none of 30 boots
   before it, which is no proof that it is new).** `co_IntSetForegroundMessageQueue`
   (`win32k-rust/src/focus.rs`) makes the other thread's queue foreground at once, but only posts the
   activation (POSTEVENT_SAW), and the focus is set at the end of `co_IntSetActiveWindow` in that thread.
-  - **oleacc `main` main.c:1074** (`20261227-171436-ScHisY`): a second thread calls ShowWindow and
+  - **oleacc `main` main.c:1074** (`20261227-171436-ScHisY`, `20270101-161445-ifip3c`): a second thread calls ShowWindow and
     reads the focus right after. ShowWindow doesn't wait, so GetGUIThreadInfo(0) finds the new queue
     without a focus. Clear from the code.
   - **user32 `menu` menu.c:658** (`20261227-172801-JKsXIK`), TrackPopupMenu returns 0: LIKELY the same,
     not shown. A deactivation posted earlier (POSTEVENT_DAW) would arrive in the menu loop,
     `IntDeactivateWindow` sends WM_CANCELMODE to the capture window, and `MENU_EndMenu` ends the menu.
     Which thread took the foreground is unknown.
+
+  Both have a `repeat` row in `tools/payloads/wow64winetest/ratchet-amd64.txt`: the gate repeats the lane once if
+  nothing else got worse. The rows go with the fix.
 
   **Owner:** conformance. **Plan:** this entry. **Next:** loop both tests on amd64 with 2 CPUs under
   load; log who took the foreground when a menu is cancelled; measure on Windows 11 whether the focus is
@@ -3878,12 +3887,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261227-091157-9zEmeL`), 25 in 12 boots with the page protection work of the same day (for example
   `20261227-085437-iGv6Kh`). Early versions of the test lost their own process that way, too
   (`20261227-020240-YF8i37`).
-  arm64 has it too, in conformance while MmMdl has used up the memory: always the write at ntdll +0x31110,
+  arm64 has it too, in conformance while MmMdl has used up the memory: the write in ntdll's `RtlpFindAndCommitPages` (+0x31110 in batch 556),
   6 bytes before a page boundary in the runs whose address is known, not near the thread's stack
   (`20261231-201741-AYNSNq`, `20270101-001158-xScqtP`, `20270101-024200-AiUIJF`, `20270101-055233-i7CNum`, `20270101-055619-Eg3slf`).
   There the heap writes to a page it has just committed while no page is free. Since 31 December it has come in most such runs.
   In `AiUIJF` and `i7CNum` it was explorer. The system started it again, but the new one leaves the startup programs out, so probe `viewprot` never ran and the lane was red
   (PROBE_NEVER_RAN); the repeat was green. The guest had not died.
+  In `20270101-125405-uHfmJU` explorer's first exception was the same 0xC0000006 one step later, in ntdll's
+  `RtlpInsertFreeBlockHelper` (+0x303E4 there); more than a hundred faults while reporting it followed, so its exit code was 0xC0000005.
   A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** measure on Windows 11 whether a driver can take the last pages through MDLs at all, and set the same limit if it can't; that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
 - **Payload `reclaimtlb` sometimes gives no result before the time limit (open, found 2026-12-27,
   amd64, 1 GB, two processors).** The program starts, uses up the memory, and nothing comes from it for
