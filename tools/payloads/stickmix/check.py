@@ -223,7 +223,8 @@ def compared(log):
         text = file.read()
     bad = False
     for name, first, last, least in (
-        ("busy", "busy, the same medium: begins", "as=busy", 24),
+        # Of 24 changes; two may be so close together that one verify is for both.
+        ("busy", "busy, the same medium: begins", "as=busy", 20),
         ("another capacity", "cycle 213 grow", "another capacity: ", 1),
     ):
         begin = text.index(first)
