@@ -307,8 +307,11 @@ unsafe extern "system" fn stream_out(cookie: DWORD_PTR, buffer: LPBYTE, cb: LONG
 
     ret = WriteFile(hFile, buffer as LPCVOID, cb as DWORD, core::ptr::addr_of_mut!(written), core::ptr::null_mut());
 
-    if ret == 0 || (cb as DWORD) != written {
-        return 1 as DWORD;
+    if ret == 0 {
+        return GetLastError().max(1);
+    }
+    if (cb as DWORD) != written {
+        return ERROR_DISK_FULL as DWORD;
     }
 
     *pcb = cb;
@@ -1273,75 +1276,70 @@ unsafe extern "C" fn ShowWriteError(Code: DWORD) {
     );
 }
 
+/// Diverges from the C, which writes over the old file and so loses it when the save fails: the
+/// document goes to a temporary file first (see the safe-save crate).
 unsafe extern "C" fn DoSaveFile(wszSaveFileName: LPCWSTR, format: WPARAM) -> BOOL {
-    let mut hFile: HANDLE = core::ptr::null_mut();
-    let mut stream: EDITSTREAM = core::mem::zeroed();
-    let mut ret: LRESULT = 0;
-
-    hFile = if true {
-        /* Use OPEN_ALWAYS instead of CREATE_ALWAYS in order to succeed
-         * even if the file has HIDDEN or SYSTEM attributes */
-        CreateFileW(wszSaveFileName, GENERIC_WRITE as DWORD, FILE_SHARE_READ as DWORD, core::ptr::null_mut(), OPEN_ALWAYS as DWORD,
-            FILE_ATTRIBUTE_NORMAL as DWORD, core::ptr::null_mut())
-    } else {
-        CreateFileW(wszSaveFileName, GENERIC_WRITE as DWORD, 0 as DWORD, core::ptr::null_mut(), CREATE_ALWAYS as DWORD,
-            FILE_ATTRIBUTE_NORMAL as DWORD, core::ptr::null_mut())
-    };
-
-    if hFile == INVALID_HANDLE_VALUE as HANDLE {
-        ShowWriteError(GetLastError());
-        return FALSE as BOOL;
-    }
-
-    if format == (SF_TEXT | SF_UNICODE) as WPARAM {
-        static mut unicode: [BYTE; 2] = [
-            0xff as BYTE,
-            0xfe as BYTE,
-        ];
-        let mut writeOut: DWORD = 0;
-        WriteFile(
-            hFile,
-            core::ptr::addr_of!(unicode) as LPCVOID,
-            core::mem::size_of::<[BYTE; 2]>() as DWORD,
-            core::ptr::addr_of_mut!(writeOut),
-            0 as *mut _OVERLAPPED,
-        );
-
-        if writeOut as usize != core::mem::size_of::<[BYTE; 2]>() {
-            CloseHandle(hFile);
-            return FALSE as BOOL;
+    let name = core::slice::from_raw_parts(wszSaveFileName, lstrlenW(wszSaveFileName) as usize);
+    let write = |file: HANDLE| {
+        if format == (SF_TEXT | SF_UNICODE) as WPARAM {
+            let mark: [BYTE; 2] = [0xff, 0xfe];
+            let mut written: DWORD = 0;
+            if WriteFile(
+                file,
+                mark.as_ptr().cast(),
+                2,
+                &raw mut written,
+                core::ptr::null_mut(),
+            ) == 0
+            {
+                return Err(GetLastError());
+            }
+            if written != 2 {
+                return Err(ERROR_DISK_FULL as u32);
+            }
         }
-    }
 
-    stream.dwCookie = hFile as DWORD_PTR;
-    stream.pfnCallback =
-        Some(stream_out);
-
-    ret = SendMessageW(
-        hEditorWnd,
-        EM_STREAMOUT as UINT,
-        format,
-        core::ptr::addr_of_mut!(stream) as LPARAM,
-    );
-
-    /* Truncate the file and close it */
-    SetEndOfFile(hFile);
-    CloseHandle(hFile);
-
-    SetFocus(hEditorWnd);
-
-    if ret == 0 {
-        let mut gt: GETTEXTLENGTHEX = core::mem::zeroed();
-        gt.flags = GTL_DEFAULT as DWORD;
-        gt.codepage = 1200 as UINT;
-
-        if SendMessageW(
+        let mut stream: EDITSTREAM = core::mem::zeroed();
+        stream.dwCookie = file as DWORD_PTR;
+        stream.pfnCallback = Some(stream_out);
+        let ret = SendMessageW(
             hEditorWnd,
-            EM_GETTEXTLENGTHEX as UINT,
-            core::ptr::addr_of_mut!(gt) as WPARAM,
-            0 as LPARAM,
-        ) != 0
-        {
+            EM_STREAMOUT as UINT,
+            format,
+            &raw mut stream as LPARAM,
+        );
+        // The C looks only at the count, which is not 0 when the write fails half-way.
+        if stream.dwError != 0 {
+            return Err(stream.dwError);
+        }
+        if ret == 0 {
+            let mut gt: GETTEXTLENGTHEX = core::mem::zeroed();
+            gt.flags = GTL_DEFAULT as DWORD;
+            gt.codepage = 1200 as UINT;
+            if SendMessageW(
+                hEditorWnd,
+                EM_GETTEXTLENGTHEX as UINT,
+                &raw mut gt as WPARAM,
+                0 as LPARAM,
+            ) != 0
+            {
+                return Err(ERROR_WRITE_FAULT as u32);
+            }
+        }
+        Ok(())
+    };
+    let ask = || safe_save::ask_to_write_over(hMainWnd.cast(), 0, STRING_WRITEOVER, name);
+    let outcome = safe_save::save(
+        name,
+        |path| safe_save::write_file(path, |file| write(file.cast())),
+        ask,
+    );
+    SetFocus(hEditorWnd);
+    match outcome {
+        safe_save::Outcome::Saved => {}
+        safe_save::Outcome::Declined => return FALSE as BOOL,
+        safe_save::Outcome::Failed(error) => {
+            ShowWriteError(error);
             return FALSE as BOOL;
         }
     }
@@ -3107,7 +3105,10 @@ unsafe extern "C" fn OnCommand(mut hWnd: HWND, mut wParam: WPARAM, mut lParam: L
 
             mi.cbSize = core::mem::size_of::<MENUITEMINFOW>() as UINT;
             mi.fMask = MIIM_DATA;
-            if GetMenuItemInfoW(hMenu, LOWORD!(wParam) as UINT, FALSE as BOOL, &raw mut mi) != 0 {
+            // The C opens it at once, and unsaved changes are lost.
+            if prompt_save_changes() != 0
+                && GetMenuItemInfoW(hMenu, LOWORD!(wParam) as UINT, FALSE as BOOL, &raw mut mi) != 0
+            {
                 DoOpenFile(mi.dwItemData as LPWSTR);
             }
         }

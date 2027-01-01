@@ -185,6 +185,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "您已經選擇儲存為純文字格式, 這可能導致格式遺失。 您確定要這麼做嗎？"
     STRING_INVALID_NUMBER,       "無效的數字格式。"
     STRING_OLE_STORAGE_NOT_SUPPORTED, "OLE 儲存體文件未被支援。"
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "無法儲存檔案。"
     STRING_WRITE_ACCESS_DENIED,       "您沒有儲存檔案的權限。"
     STRING_OPEN_FAILED,               "無法開啟檔案。"

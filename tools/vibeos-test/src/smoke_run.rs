@@ -202,6 +202,11 @@ impl<'a> Context<'a> {
     }
     fn finish(&mut self) -> Result<Value> {
         self.serial_copy_stage()?;
+        let run = self.state()?;
+        let red = || run["stages"].as_array().into_iter().flatten().filter(|s| s["status"] == "fail");
+        if red().next().is_some() && red().all(|s| text(s, "detail").ends_with(NOTHING_TESTED)) {
+            self.update(json!({"verdict":"NOT_RUN"}))?;
+        }
         self.call("finalize", json!({}))
     }
     fn python(&self) -> String {
@@ -380,6 +385,9 @@ fn net_stage(c: &mut Context<'_>) -> Result<()> {
     }
     c.stage("net","fail","net suite FAILED",json!([summary,"repro: pytest tests/qemu/test_net.py --arch amd64-uefi-net"]))
 }
+/// How a stage ends its detail when its VM never got a place. If no other stage is red, the run's
+/// verdict is NOT_RUN: not green for anybody, and no failure of what it was to test.
+const NOTHING_TESTED: &str = "; nothing was tested";
 /// Nothing was tested, so nothing is said about the tests: net and a payload once read as
 /// NET_FLAKE after 600 and 720 s in the queue (20261228-092403-wpkxrO).
 fn never_booted(c: &mut Context<'_>, stage: &str, why: String) -> Result<()> {
@@ -387,7 +395,7 @@ fn never_booted(c: &mut Context<'_>, stage: &str, why: String) -> Result<()> {
         c.class("HOST_STARVED")?
     }
     let hint = "`vibeos-cli ps` names the VMs that hold the places";
-    c.stage(stage, "fail", format!("{why}; nothing was tested"), json!([why, hint]))
+    c.stage(stage, "fail", format!("{why}{NOTHING_TESTED}"), json!([why, hint]))
 }
 #[derive(Debug)]
 struct PayloadPlan {
@@ -1888,14 +1896,16 @@ mod tests {
             Ok(match op {
                 "get_run" => self.state.clone(),
                 "set_run" => {
-                    self.state["classification"] = a["classification"].clone();
+                    for (key, value) in a.as_object().unwrap() {
+                        self.state[key] = value.clone();
+                    }
                     Value::Null
                 }
                 "stage" => {
                     self.state["stages"].as_array_mut().unwrap().push(a);
                     Value::Null
                 }
-                "log" => Value::Null,
+                "log" | "finalize" => Value::Null,
                 "command" => {
                     self.timeout = a["timeout"].as_u64().unwrap();
                     let dir = Path::new(text(&a["env"], "VIBEOS_ARTIFACT_DIR"));
@@ -1954,6 +1964,29 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn a_run_whose_only_red_stages_never_booted_is_not_run() {
+        let dir = tempfile::tempdir().unwrap();
+        for (others, verdict) in [
+            (vec![("boot", "ok"), ("staleness", "warn")], "NOT_RUN"),
+            (vec![("boot", "fail")], "FAIL"),
+        ] {
+            let stages: Vec<_> = others.iter().map(|(n, s)| json!({"name":n,"status":s,"detail":"x"})).collect();
+            let state = json!({"stages":stages,"classification":"","extra":{},"verdict":"FAIL"});
+            let mut host = SlotHost { state, note: "", timeout: 0 };
+            let a = json!({"run_dir":dir.path(),"env":{}});
+            let mut c = Context::new(dir.path(), &a, &mut host).unwrap();
+            never_booted(&mut c, "net", "no VM slot after 7 s".into()).unwrap();
+            c.finish().unwrap();
+            assert_eq!(host.state["verdict"], verdict);
+        }
+        // Nothing red: the verdict stays what the stages made it.
+        let state = json!({"stages":[{"name":"boot","status":"ok"}],"extra":{},"verdict":"OK"});
+        let mut host = SlotHost { state, note: "", timeout: 0 };
+        let a = json!({"run_dir":dir.path(),"env":{}});
+        Context::new(dir.path(), &a, &mut host).unwrap().finish().unwrap();
+        assert_eq!(host.state["verdict"], "OK");
     }
     struct PreflightHost {
         state: Value,

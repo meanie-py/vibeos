@@ -160,6 +160,7 @@ Na otvorenie súboru použite iný editor."
 Prosím, napíšte niečo a skúste to znova."
     STRING_DOESNOTEXIST "Nie je možné nájsť súbor '%s'\n\n\
 Chcete vytvoriť nový súbor?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "Text súboru '%s'\nsa zmenil.\n\n\
 Chcete uložiť zmeny?"
     STRING_NOTFOUND "Nie je možné nájsť '%s' ."

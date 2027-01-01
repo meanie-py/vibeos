@@ -461,18 +461,7 @@ unsafe extern "C" fn txt_export_registry_data(mut fp: *mut FILE, mut key: HKEY, 
     free(subkey_name as *mut core::ffi::c_void);
 }
 
-unsafe extern "C" fn txt_open_export_file(file_name: LPCWSTR) -> *mut FILE {
-    let mut file: *mut FILE = (_wfopen(file_name, RUSTCONV_WSTR_1EA9E69A696A.as_ptr())).cast();
-    if !file.is_null() {
-        fwrite(
-            b"\xFF\xFE\0".as_ptr() as *const core::ffi::c_void,
-            2,
-            1,
-            (file).cast(),
-        );
-    }
-    return file;
-}
+const UNICODE_MARK: &[u8] = b"\xff\xfe";
 
 unsafe extern "C" fn txt_open_export_key(key_class: HKEY, subkey: LPCWSTR, path: LPCWSTR) -> HKEY {
     let mut key: HKEY = core::ptr::null_mut();
@@ -482,11 +471,14 @@ unsafe extern "C" fn txt_open_export_key(key_class: HKEY, subkey: LPCWSTR, path:
     return key;
 }
 
-unsafe extern "C" fn txt_export_key(mut file_name: LPCWSTR, mut path: LPCWSTR) -> BOOL {
+unsafe extern "C" fn txt_export_key(
+    mut file_name: LPCWSTR,
+    mut path: LPCWSTR,
+    owner: HWND,
+) -> BOOL {
     let mut key_class: HKEY = core::ptr::null_mut::<HKEY__>();
     let mut key: HKEY = core::ptr::null_mut::<HKEY__>();
     let mut subkey: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
-    let mut fp: *mut FILE = core::ptr::null_mut::<FILE>();
 
     key_class = txt_parse_key_name(path, core::ptr::addr_of_mut!(subkey));
     if key_class.is_null() {
@@ -501,65 +493,44 @@ unsafe extern "C" fn txt_export_key(mut file_name: LPCWSTR, mut path: LPCWSTR) -
         return FALSE as BOOL;
     }
 
-    fp = txt_open_export_file(file_name);
-    if !fp.is_null() {
+    let saved = crate::regedit::save::save_stream(file_name, owner, UNICODE_MARK, |fp| {
         txt_export_registry_data(fp, key, path);
         txt_newline(fp);
-        fclose(fp);
-    }
+        true
+    });
 
     RegCloseKey(key);
-    return (!fp.is_null()) as ::core::ffi::c_int;
+    return saved as BOOL;
 }
 
-unsafe extern "C" fn txt_export_all(file_name: LPCWSTR, path: LPCWSTR) -> BOOL {
-    let mut fp: *mut FILE = core::ptr::null_mut::<FILE>();
-    let mut i: ::core::ffi::c_int = 0;
-    let mut classes: [HKEY; 2] = [HKEY_LOCAL_MACHINE, HKEY_USERS];
-    let mut key: HKEY = core::ptr::null_mut::<HKEY__>();
-    let mut class_name: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
-
-    fp = txt_open_export_file(file_name);
-    if fp.is_null() {
-        return (FALSE) as BOOL;
-    }
-
-    i = 0 as ::core::ffi::c_int;
-    while (i as usize) < _countof!(classes) as usize {
-        key = txt_open_export_key(classes[i as usize], core::ptr::null::<WCHAR>(), path);
-        if key.is_null() {
-            fclose(fp);
-            return (FALSE) as BOOL;
+unsafe extern "C" fn txt_export_all(file_name: LPCWSTR, path: LPCWSTR, owner: HWND) -> BOOL {
+    let classes: [HKEY; 2] = [HKEY_LOCAL_MACHINE, HKEY_USERS];
+    crate::regedit::save::save_stream(file_name, owner, UNICODE_MARK, |fp| {
+        for (i, &class) in classes.iter().enumerate() {
+            let key = txt_open_export_key(class, core::ptr::null(), path);
+            if key.is_null() {
+                return false;
+            }
+            txt_export_registry_data(
+                fp,
+                class,
+                *(&raw const reg_class_namesW as *const *const WCHAR).add(i),
+            );
+            RegCloseKey(key);
         }
-
-        class_name = malloc(
-            ((lstrlenW(
-                *(&raw mut reg_class_namesW as *mut *const WCHAR).offset(i as isize) as LPCWSTR,
-            ) + 1 as ::core::ffi::c_int) as usize)
-                * core::mem::size_of::<WCHAR>(),
-        ) as *mut WCHAR;
-        lstrcpyW(
-            class_name as LPWSTR,
-            *(&raw mut reg_class_namesW as *mut *const WCHAR).offset(i as isize) as LPCWSTR,
-        );
-
-        txt_export_registry_data(fp, classes[i as usize], class_name as LPCWSTR);
-
-        free(class_name as *mut ::core::ffi::c_void);
-        RegCloseKey(key);
-        i += 1;
-    }
-
-    txt_newline(fp);
-    fclose(fp);
-
-    return (TRUE) as BOOL;
+        txt_newline(fp);
+        true
+    }) as BOOL
 }
 #[no_mangle]
-pub unsafe extern "C" fn txt_export_registry_key(file_name: LPCWSTR, path: LPCWSTR) -> BOOL {
+pub unsafe extern "C" fn txt_export_registry_key(
+    file_name: LPCWSTR,
+    path: LPCWSTR,
+    owner: HWND,
+) -> BOOL {
     if !path.is_null() && *path != 0 {
-        return txt_export_key(file_name, path);
+        return txt_export_key(file_name, path, owner);
     } else {
-        return txt_export_all(file_name, path);
+        return txt_export_all(file_name, path, owner);
     }
 }

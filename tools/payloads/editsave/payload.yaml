@@ -1,0 +1,18 @@
+# editsave: Notepad, WordPad and the registry editor save over an existing file (see editsave.c).
+#   tools/payloads/editsave/build.sh arm64
+#   VIBEOS_PAYLOAD=editsave ./vibeos-cli build --arch arm64
+#   ./vibeos-cli smoke --arch arm64 --payload editsave --payload-only
+name: editsave
+description: Notepad, WordPad and regedit save over an existing file and keep the old one when that fails
+
+build_hint: "tools/payloads/editsave/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/editsave/editsave-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/editsave.exe
+
+test:
+  launch_marker: "[EDITSAVE] done"
+  pass_marker: "[EDITSAVE] done VERDICT=PASS"
+  launch_drain_secs: 900

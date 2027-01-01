@@ -119,7 +119,7 @@ extern "system" {
     fn HvReallocateCell(Hive: PHHIVE, Cell: HCELL_INDEX, Size: u32) -> HCELL_INDEX;
     static mut SharedUserData: *mut KUSER_SHARED_DATA;
     fn KeQuerySystemTime(CurrentTime: *mut LARGE_INTEGER);
-    fn HvWriteHive(Hive: PHHIVE);
+    fn HvWriteHive(Hive: PHHIVE) -> i32;
 }
 extern "C" {
     fn HvGetCellType(Cell: HCELL_INDEX) -> u32;
@@ -2498,7 +2498,11 @@ pub unsafe extern "system" fn CmSaveKey(
 
         (*KeyHive).FileHandles[HFILE_TYPE_PRIMARY as usize] = FileHandle;
 
-        HvWriteHive(core::ptr::addr_of_mut!((*KeyHive).Hive));
+        // The C ignores the result, and a save to a full disk reports success.
+        const STATUS_REGISTRY_IO_FAILED: i32 = 0xC000_014Du32 as i32;
+        if HvWriteHive(core::ptr::addr_of_mut!((*KeyHive).Hive)) == 0 {
+            Status = STATUS_REGISTRY_IO_FAILED;
+        }
 
         break 'Cleanup;
     }
