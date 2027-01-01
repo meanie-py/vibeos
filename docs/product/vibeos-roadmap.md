@@ -3758,7 +3758,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261227-091157-9zEmeL`), 25 in 12 boots with the page protection work of the same day (for example
   `20261227-085437-iGv6Kh`). Early versions of the test lost their own process that way, too
   (`20261227-020240-YF8i37`).
-  A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
+  arm64 has it too, in conformance while MmMdl has used up the memory: always the write at ntdll +0x31110,
+  6 bytes before a page boundary in the two runs whose address is known, not near the thread's stack
+  (`20261231-201741-AYNSNq`, `20270101-001158-xScqtP`, `20270101-024200-AiUIJF`). In the last one it was explorer. The system started it
+  again, but the new one leaves the startup programs out, so probe `viewprot` never ran and the lane was red
+  (PROBE_NEVER_RAN); the repeat was green. The guest had not died.
+  A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** measure on Windows 11 whether a driver can take the last pages through MDLs at all, and set the same limit if it can't; that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
 - **Payload `reclaimtlb` sometimes gives no result before the time limit (open, found 2026-12-27,
   amd64, 1 GB, two processors).** The program starts, uses up the memory, and nothing comes from it for
   the 12 minutes the test waits; the system goes on running. 1 of 12 boots of batch 535
