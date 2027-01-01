@@ -1526,6 +1526,9 @@ pub struct _FCB {
     pub ExactCaseLongName: UNICODE_STRING,
     pub LongName: _FCB__bindgen_ty_2,
     pub MoveFileEvent: PKEVENT,
+    /// The size in the file's entry when it was last read or written here (verfysup.rs, record_file_sizes). Not in
+    /// the C.
+    pub EntrySize: ULONG,
 }
 #[repr(C)]
 pub struct _FCB__bindgen_ty_1 {

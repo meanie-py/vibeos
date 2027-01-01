@@ -158,6 +158,7 @@ Použijte jiný editor, prosím."
 \nVložte nějaký text a zkuste to znovu."
     STRING_DOESNOTEXIST "Soubor '%s'\nneexistuje.\n\n\
 Chcete ho vytvořit?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "Soubor '%s'\nbyl změněn.\n\n\
 Chcete uložit změny?"
     STRING_NOTFOUND "'%s' nebyl nalezen."

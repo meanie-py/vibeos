@@ -72,13 +72,18 @@ pub type INT = i32;
 #[allow(non_camel_case_types)]
 pub type ULONG64 = u64;
 
-// KDESCRIPTOR (i386 IDTR layout) — see ndk/i386/ketypes.h
-#[repr(C, packed)]
-#[derive(Copy, Clone)]
-pub struct KDESCRIPTOR {
-    pub Pad: USHORT,
-    pub Limit: USHORT,
-    pub Base: ULONG,
+use ntkrnl_sys::ddk::KDESCRIPTOR;
+
+/// An interrupt gate is 8 bytes in 32-bit mode and 16 in 64-bit mode, where the upper half
+/// of the handler's address follows in the third doubleword.
+pub(crate) const IDT_ENTRY_SIZE: usize = 2 * core::mem::size_of::<ULONG_PTR>();
+
+/// The handler's address in an interrupt or trap gate.
+pub(crate) fn gate_offset(Gate: &[ULONG; IDT_ENTRY_SIZE / 4]) -> ULONG_PTR {
+    let Low = ((Gate[1] & 0xffff0000) | (Gate[0] & 0x0000ffff)) as ULONG_PTR;
+    #[cfg(target_arch = "x86_64")]
+    let Low = Low | ((Gate[2] as ULONG_PTR) << 32);
+    Low
 }
 
 // Status codes used here that are not reexported via constants.
@@ -241,7 +246,7 @@ unsafe fn __writeeflags(value: ULONG_PTR) {
 
 #[cfg(target_arch = "x86")]
 #[inline(always)]
-unsafe fn __sidt(dest: PVOID) {
+pub(crate) unsafe fn __sidt(dest: PVOID) {
     core::arch::asm!("sidt [{}]", in(reg) dest, options(nostack));
 }
 
@@ -275,7 +280,7 @@ unsafe fn __writeeflags(value: ULONG_PTR) {
 
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
-unsafe fn __sidt(dest: PVOID) {
+pub(crate) unsafe fn __sidt(dest: PVOID) {
     core::arch::asm!("sidt [{}]", in(reg) dest, options(nostack));
 }
 
@@ -514,7 +519,7 @@ unsafe fn KdbpStepIntoInstruction(
     let mut Idtr: KDESCRIPTOR = core::mem::zeroed();
     let mut Mem: [UCHAR; 2] = [0; 2];
     let IntVect: INT;
-    let mut IntDesc: [ULONG; 2] = [0; 2];
+    let mut IntDesc: [ULONG; IDT_ENTRY_SIZE / 4] = [0; IDT_ENTRY_SIZE / 4];
     let TargetEip: ULONG_PTR;
 
     if !NT_SUCCESS(KdbpSafeReadMemory(
@@ -541,13 +546,13 @@ unsafe fn KdbpStepIntoInstruction(
     }
 
     __sidt(core::ptr::addr_of_mut!(Idtr.Limit) as PVOID);
-    if IntVect >= ((Idtr.Limit + 1) / 8) as INT {
+    if IntVect as usize >= (Idtr.Limit as usize + 1) / IDT_ENTRY_SIZE {
         return 1u8;
     }
 
     if !NT_SUCCESS(KdbpSafeReadMemory(
         IntDesc.as_mut_ptr() as PVOID,
-        (Idtr.Base as ULONG_PTR + (IntVect as ULONG_PTR * 8)) as PVOID,
+        (Idtr.Base as ULONG_PTR + IntVect as usize * IDT_ENTRY_SIZE) as PVOID,
         core::mem::size_of_val(&IntDesc) as ULONG,
     ))
     {
@@ -560,7 +565,7 @@ unsafe fn KdbpStepIntoInstruction(
     if (IntDesc[1] & 0x1f00) == 0x0500 {
         return 0u8;
     } else if ((IntDesc[1] & 0x1fe0) == 0x0e00) || ((IntDesc[1] & 0x1fe0) == 0x0f00) {
-        TargetEip = ((IntDesc[1] & 0xffff0000) | (IntDesc[0] & 0x0000ffff)) as ULONG_PTR;
+        TargetEip = gate_offset(&IntDesc);
     } else {
         return 0u8;
     }

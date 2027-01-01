@@ -2570,6 +2570,10 @@ pub unsafe extern "system" fn NtDuplicateObject(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(source_process) = crate::HANDLE_REFS.adopt(source_process) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     if !target_process_handle.is_null() {
         status = ObReferenceObjectByHandle(
@@ -2591,7 +2595,7 @@ pub unsafe extern "system" fn NtDuplicateObject(
     }
 
     status = ObDuplicateObject(
-        source_process,
+        source_process.as_ptr(),
         source_handle,
         target,
         &mut h_target as *mut _,
@@ -2608,7 +2612,7 @@ pub unsafe extern "system" fn NtDuplicateObject(
     if !target.is_null() {
         ObDereferenceObject(target as PVOID);
     }
-    ObDereferenceObject(source_process as PVOID);
+    drop(source_process);
     status
 }
 

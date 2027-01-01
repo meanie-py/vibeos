@@ -49,6 +49,37 @@ def test_owned_descendant_cannot_hold_output_pipes_open(tmp_path, monkeypatch, t
     assert summary["command_timings"][0]["exit"] == result.returncode
 
 
+def test_a_hold_on_boots_stops_the_limit_of_the_command_that_waits_for_one(tmp_path):
+    hold = tmp_path / "BOOT-HOLD"
+    note = tmp_path / "vm-slot.json"
+
+    def run(name):
+        request = {
+            "dir": tmp_path / name,
+            "repo": artifacts.native.REPO,
+            "argv": ["sleep", "3"],
+            "timeout": 1,
+            "hold": hold,
+            "slot_note": note,
+        }
+        with artifacts.native.DedicatedSession("--api-jsonl") as session:
+            return session.call("cli_artifacts_command", request)
+
+    hold.write_text("batch 555")
+    held = run("held")
+    assert (held["returncode"], held["timed_out"]) == (0, False)
+    assert held["timing"]["hold_seconds"] > 1.5
+    note.write_text('{"state":"waiting"}')
+    assert not run("waiting")["timed_out"]
+    # A VM that has its places is held by nothing: what hangs now ends in its own time.
+    note.write_text('{"state":"granted"}')
+    assert run("granted")["timed_out"]
+    note.unlink()
+    hold.unlink()
+    free = run("free")
+    assert free["timed_out"] and "hold_seconds" not in free["timing"]
+
+
 def test_parallel_commands_reach_each_other_before_either_can_finish(tmp_path, monkeypatch):
     monkeypatch.setattr(artifacts, "ARTIFACT_ROOT", tmp_path / "runs")
     run = artifacts.Run("fixture", "all")

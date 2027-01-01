@@ -410,7 +410,9 @@ all included), then auto-triage on failure.
   fw_cfg (no media rebuild; kernel side `ntoskrnl-rust/src/tripwire.rs`) —
   special pool turns silent pool corruption into an immediate symbolicated
   bugcheck at the corrupting store. The `special-pool` stage says what it did
-  not cover. Full recipe: field manual §9.18.
+  not cover. Full recipe: field manual §9.18. A word the kernel doesn't know, or can't act on,
+  fails the run (`TRIPWIRE_REFUSED`) and the message lists the words there are. Loader options
+  such as `/NETSTACK=NDIS` aren't tripwires.
 - `--tripwire "BADCLOSE=1"` prints a `[BADCLOSE]` line with the process, the handle and the
   caller's stack (module+offset) for every close of a handle that isn't open, from the kernel and
   from 64-bit and 32-bit programs. Such a close can hit someone else's handle once the number is
@@ -693,7 +695,10 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   Windows doesn't answer, the VM starts without the check and says so. While the integrator's
   `~/vibeos-rust-staging/handoff/BOOT-HOLD` exists, only a landing's VMs start; the others wait.
   That goes for VMs on the Linux side too, and each looks for the file once more right before its
-  QEMU starts, as its media may have taken 40 s.
+  QEMU starts, as its media may have taken 40 s. A hold's time counts neither for the wait nor,
+  while its VM has no place, for the limit of the suite around it, unless the file is over four
+  hours old. A run whose only red stages never got a VM ends as `NOT_RUN`: exit 1 and green for
+  nobody, but no failure of what it was to test, and nothing for the flake farm.
 - **`cohab:<arch>` — fresh object coverage.** `tools/verify_cohab_
   coverage.py` asks each flipped C object what it *exports* (`llvm-nm`, after every
   `-D`, `#ifdef` and ABI decoration) and checks that something linking ahead of the

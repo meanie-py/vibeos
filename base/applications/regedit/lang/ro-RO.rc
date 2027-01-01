@@ -561,6 +561,7 @@ BEGIN
     IDS_IMPORT_PROMPT "Adăugarea de informaţii poate în mod neintenţionat modifica sau şterge valori (de registru) şi cauza funcţionare incorectă. Dacă nu aveţi încredere în sursa acestei informaţii din '%s', nu o adăugaţi în registru.\n\nSigur doriţi să continuaţi?"
     IDS_IMPORT_OK "Cheile şi valorile conţinute în '%s' au fost adăugate cu succes în registru."
     IDS_IMPORT_ERROR "Nu s-a putut importa '%s' : Eroare la deschiderea fişierului. Poate fi o problemă a discului, a sistemului de fişiere sau fişierul în cauză să nu existe."
+    IDS_EXPORT_WRITEOVER "%s\n\nThis file can only be saved by writing over the old one. If that fails, for example because the disk is full, the old file is lost. Save it anyway?"
     IDS_EXPORT_ERROR "Nu s-a putut exporta '%s': Eroare la crearea sau scrierea în fişier. Poate fi o problemă a discului sau a sistemului de fişiere."
 END
 

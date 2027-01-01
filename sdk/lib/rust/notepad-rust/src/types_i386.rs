@@ -2153,6 +2153,7 @@ pub const STRING_NOTSAVED: u32 = 378;
 pub const STRING_NOTFOUND: u32 = 379;
 pub const STRING_OUT_OF_MEMORY: u32 = 380;
 pub const STRING_CANNOTFIND: u32 = 381;
+pub const STRING_WRITEOVER: u32 = 382;
 pub const STRING_ANSI: u32 = 384;
 pub const STRING_UNICODE: u32 = 385;
 pub const STRING_UNICODE_BE: u32 = 386;

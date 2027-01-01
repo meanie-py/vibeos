@@ -158,6 +158,7 @@ Faylni o‘zgartirish uchun boshqa matn muharriridan foydalaning."
 Введите что-нибудь и попробуйте еще."
     STRING_DOESNOTEXIST "'%s'\nfaylni topa olmadi\n\n\
 Yangi fayl yaratishni istaysizmi?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "'%s'\nfayldagi matn o‘zgartirilgan.\n\n\
 O‘zgarishlarni saqlashni istaysizmi?"
     STRING_NOTFOUND "'%s' ni topa olmadi."

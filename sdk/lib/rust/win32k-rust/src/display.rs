@@ -984,18 +984,22 @@ pub unsafe extern "system" fn UserChangeDisplaySettings(
     /* Save original bit count */
     OrigBC = (*gpsi_per_user()).BitCount;
 
-    /* Check params */
-    if (dm.dmFields & (DM_PELSWIDTH | DM_PELSHEIGHT)) != (DM_PELSWIDTH | DM_PELSHEIGHT) {
-        return DISP_CHANGE_BADMODE as LONG;
-    }
-
     /* Get the PDEV */
     ppdev = EngpGetPDEV(pustrDevice);
     if ppdev.is_null() {
         return DISP_CHANGE_BADPARAM as LONG;
     }
 
-    /* Fixup values */
+    /* Fixup values: what isn't named stays as it is now (as on Windows 11; the C refuses a request
+    without a width and a height) */
+    if dm.dmFields & DM_PELSWIDTH == 0 {
+        dm.dmPelsWidth = (*(*ppdev).pdmwDev).dmPelsWidth;
+        dm.dmFields |= DM_PELSWIDTH;
+    }
+    if dm.dmFields & DM_PELSHEIGHT == 0 {
+        dm.dmPelsHeight = (*(*ppdev).pdmwDev).dmPelsHeight;
+        dm.dmFields |= DM_PELSHEIGHT;
+    }
     if dm.dmBitsPerPel == 0 || (dm.dmFields & DM_BITSPERPEL) == 0 {
         dm.dmBitsPerPel = (*(*ppdev).pdmwDev).dmBitsPerPel;
         dm.dmFields |= DM_BITSPERPEL;

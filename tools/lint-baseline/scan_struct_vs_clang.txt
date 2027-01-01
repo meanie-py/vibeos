@@ -19,6 +19,7 @@ struct-vs-clang waived: oleaut32-rust OLEFontImpl (sdk/lib/rust/oleaut32-rust/sr
 struct-vs-clang waived: pci-rust _FDO_DEVICE_EXTENSION (sdk/lib/rust/pci-rust/src/shared.rs:112): layouts differ (amd64: size_of 120 (rust) vs 80 (C); arm64: size_of 120 (rust) vs 80 (C); i386: size_of 68 (rust) vs 48 (C))
 struct-vs-clang waived: pci-rust _PCI_DEVICE (sdk/lib/rust/pci-rust/src/shared.rs:53): layouts differ (amd64: size_of 304 (rust) vs 296 (C); arm64: size_of 304 (rust) vs 296 (C); i386: size_of 288 (rust) vs 280 (C))
 struct-vs-clang waived: rapps-rust CAppDB (sdk/lib/rust/rapps-rust/src/rapps/cpp_classes.rs:455): layouts differ (amd64: size_of 56 (rust) vs 104 (C); arm64: size_of 56 (rust) vs 104 (C); i386: size_of 28 (rust) vs 52 (C))
+struct-vs-clang waived: regedit-rust parser (sdk/lib/rust/regedit-rust/src/regedit/regproc.rs:97): layouts differ (amd64: size_of 88 (rust) vs 80 (C); arm64: size_of 88 (rust) vs 80 (C); i386: size_of 60 (rust) vs 56 (C))
 struct-vs-clang waived: shell32-rust IApplicationDestinationsImpl (sdk/lib/rust/shell32-rust/src/wine/shellpath.rs:3013): layouts differ (amd64: size_of 16 (rust) vs 12 (C), align_of 8 (rust) vs 4 (C); arm64: size_of 16 (rust) vs 12 (C), align_of 8 (rust) vs 4 (C))
 struct-vs-clang waived: shell32-rust IApplicationDocumentListsImpl (sdk/lib/rust/shell32-rust/src/wine/shellpath.rs:3021): layouts differ (amd64: size_of 16 (rust) vs 12 (C), align_of 8 (rust) vs 4 (C); arm64: size_of 16 (rust) vs 12 (C), align_of 8 (rust) vs 4 (C))
 struct-vs-clang waived: sysfb-rust SYSFB_DEVICE_EXTENSION (sdk/lib/rust/sysfb-rust/src/sysfb.rs:279): layouts differ (amd64: size_of 88 (rust) vs 80 (C); arm64: size_of 88 (rust) vs 80 (C))
@@ -86,14 +87,6 @@ sdk/lib/rust/ntoskrnl-rust/src/ke/clock.rs:54: struct-vs-clang ntoskrnl-rust KTI
 sdk/lib/rust/ntoskrnl-vista-rust/src: struct-vs-clang ntoskrnl-vista-rust: not checked: C twin drivers/storage/class/classpnp/autorun.c cannot be probed
 sdk/lib/rust/ntoskrnl-vista-rust/src: struct-vs-clang ntoskrnl-vista-rust: not checked: C twin drivers/storage/class/classpnp/class.c cannot be probed
 sdk/lib/rust/opengl32-rust/src: struct-vs-clang opengl32-rust: not checked: C twin dll/opengl/opengl32/swimpl.c cannot be probed
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_generic.rs:13: struct-vs-clang recyclebin-rust RecycleBinGeneric: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_generic_enumerator.rs:13: struct-vs-clang recyclebin-rust RecycleBinGenericEnum: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs:17: struct-vs-clang recyclebin-rust IRecycleBin5: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs:22: struct-vs-clang recyclebin-rust CStringW: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs:25: struct-vs-clang recyclebin-rust CZZWStr: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs:30: struct-vs-clang recyclebin-rust RecycleBin5: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5_enumerator.rs:14: struct-vs-clang recyclebin-rust RecycleBin5File: not checked: its Rust did not compile in the probe
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5_enumerator.rs:23: struct-vs-clang recyclebin-rust RecycleBin5Enum: not checked: its Rust did not compile in the probe
 sdk/lib/rust/rtl-heappage/src/heappage.rs:137: struct-vs-clang rtl-heappage _DPH_BLOCK_INFORMATION: not checked: its Rust did not compile in the probe
 sdk/lib/rust/rtl-heappage/src/heappage.rs:156: struct-vs-clang rtl-heappage _DPH_HEAP_BLOCK: not checked: its Rust did not compile in the probe
 sdk/lib/rust/rtl-heappage/src/heappage.rs:180: struct-vs-clang rtl-heappage _DPH_HEAP_ROOT: not checked: its Rust did not compile in the probe
