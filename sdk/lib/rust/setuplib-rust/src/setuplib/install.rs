@@ -611,6 +611,11 @@ pub unsafe extern "C" fn PrepareCopyInfFile(
 
             (*pSetupData).ComputerType = (*(GetListEntryData(Entry) as PGENENTRY)).Id;
 
+            DPRINT1!(
+                b"[SETUPLIB] computer type: %S\n\0".as_ptr() as *const i8,
+                (*pSetupData).ComputerType
+            );
+
             if ProcessComputerFiles(InfFile, (*pSetupData).ComputerType, &mut AdditionalSectionName) == 0 {
                 return (FALSE) as u8;
             }

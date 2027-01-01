@@ -208,6 +208,7 @@ pub struct _LANG_ENTRY_PARAM {
 }
 pub type LANG_ENTRY_PARAM = _LANG_ENTRY_PARAM;
 pub type PLANG_ENTRY_PARAM = *mut _LANG_ENTRY_PARAM;
+#[cfg(not(target_arch = "x86_64"))]
 unsafe extern "C" fn IsAcpiComputer() -> BOOLEAN {
     let mut MultiKeyPathU: _UNICODE_STRING = RTL_CONSTANT_STRING!(RUSTCONV_WSTR_62A77C7DF8CF.as_ptr());
     let mut IdentifierU: _UNICODE_STRING = RTL_CONSTANT_STRING!(RUSTCONV_WSTR_344F2CEBFA6E.as_ptr());
@@ -466,6 +467,10 @@ unsafe extern "C" fn IsAcpiComputer() -> BOOLEAN {
     return ret;
 }
 
+/// "X64 MP"
+#[cfg(target_arch = "x86_64")]
+static COMPUTER_X64_MP: [u16; 7] = [0x0058, 0x0036, 0x0034, 0x0020, 0x004D, 0x0050, 0x0000];
+
 unsafe extern "C" fn GetComputerIdentifier(
     mut Identifier: PWSTR,
     mut IdentifierLength: ULONG,
@@ -511,17 +516,26 @@ unsafe extern "C" fn GetComputerIdentifier(
         return (FALSE) as u8;
     }
 
-    if IsAcpiComputer() != 0 {
-        if (*pFullInfo).SubKeys == 1 {
-            ComputerIdentifier = RUSTCONV_WSTR_252BD2199A94.as_ptr();
+    // Every amd64 computer gets the multiprocessor kernel and HAL, as in the C. They run on a single
+    // processor too, and a virtual machine may be given more of them later.
+    #[cfg(target_arch = "x86_64")]
+    {
+        ComputerIdentifier = COMPUTER_X64_MP.as_ptr();
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        if IsAcpiComputer() != 0 {
+            if (*pFullInfo).SubKeys == 1 {
+                ComputerIdentifier = RUSTCONV_WSTR_252BD2199A94.as_ptr();
+            } else {
+                ComputerIdentifier = RUSTCONV_WSTR_CD5D42B78159.as_ptr();
+            }
         } else {
-            ComputerIdentifier = RUSTCONV_WSTR_CD5D42B78159.as_ptr();
-        }
-    } else {
-        if (*pFullInfo).SubKeys == 1 {
-            ComputerIdentifier = RUSTCONV_WSTR_D700A80DF51A.as_ptr();
-        } else {
-            ComputerIdentifier = RUSTCONV_WSTR_3F9A22015E8C.as_ptr();
+            if (*pFullInfo).SubKeys == 1 {
+                ComputerIdentifier = RUSTCONV_WSTR_D700A80DF51A.as_ptr();
+            } else {
+                ComputerIdentifier = RUSTCONV_WSTR_3F9A22015E8C.as_ptr();
+            }
         }
     }
 
@@ -728,6 +742,15 @@ pub unsafe extern "C" fn AddComputerTypeEntries(
         if SpInfFindNextLine!(&mut Context, &mut Context) == 0 {
             break;
         }
+    }
+
+    if ComputerKey[0] == 0 {
+        DPRINT1!(
+            b"[SETUPLIB] no computer type for '%S' in [%S]: the first one in the list is the default\n\0".as_ptr()
+                as *const i8,
+            ComputerIdentifier.as_ptr(),
+            SectionName,
+        );
     }
 
     Count1 = (AddEntriesFromInfSection(
