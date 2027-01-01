@@ -5,8 +5,9 @@ python3 check.py compare BEFORE AFTER   what changed, sector by sector and file 
 python3 check.py same ONE TWO            whether two images are the same
 python3 check.py load IMAGE              whether all of LOAD.BIN is there (the same medium again)
 python3 check.py new IMAGE               whether the new files N00.BIN to N39.BIN are
-python3 check.py lengthen IMAGE          what another computer does: DIR/READ.TXT becomes longer
-python3 check.py longer IMAGE            whether it still is
+python3 check.py edit IMAGE              what another computer does: DIR/READ.TXT becomes longer,
+                                         DIR/CUT.TXT shorter
+python3 check.py edited IMAGE            whether both still are, and GROW.BIN is whole
 """
 
 import os
@@ -23,6 +24,7 @@ FILES = {
     "DIR/MORE.TXT": 50000,
     "DIR/LAST.BIN": 2 << 20,
     "DIR/READ.TXT": 50000,
+    "DIR/CUT.TXT": 50000,
 }
 ENV = dict(os.environ, MTOOLS_SKIP_CHECK="1")
 
@@ -117,32 +119,78 @@ def new(image):
 
 
 LONGER = contents("A", "DIR/READ.TXT") + b"E" * 1000
+SHORTER = contents("A", "DIR/CUT.TXT")[:20000]
 
 
-def lengthen(image):
-    """Within its last cluster, so that only its entry's size and the contents change."""
-    if len(read(image, "DIR/READ.TXT")) != FILES["DIR/READ.TXT"]:
-        sys.exit("READ.TXT isn't what it was at the start")
+def edit(image):
+    """READ.TXT grows within its last cluster. CUT.TXT loses clusters, also those the guest added."""
     with open(image, "r+b") as disk:
-        data = disk.read()
-        old = FILES["DIR/READ.TXT"].to_bytes(4, "little")
-        entry = data.index(b"READ    TXT")
-        while data[entry + 28 : entry + 32] != old:
-            entry = data.index(b"READ    TXT", entry + 1)
-        disk.seek(entry + 28)
-        disk.write(len(LONGER).to_bytes(4, "little"))
-        last = (len(LONGER) - 1) // SECTOR
-        place = data.index(f"A DIR/READ.TXT {97:08} ".encode())
-        assert last - 97 < 4 and 97 % 4 == 1  # the same cluster
-        disk.seek(place)
-        disk.write(LONGER[97 * SECTOR :])
-    return read(image, "DIR/READ.TXT") != LONGER
+        data = bytearray(disk.read())
+        boot = data[START * SECTOR :][:SECTOR]
+        reserved, fats, fat = boot[14] | boot[15] << 8, boot[16], boot[22] | boot[23] << 8
+        first = reserved + fats * fat + (boot[17] | boot[18] << 8) * 32 // SECTOR
+        size = boot[13] * SECTOR
+
+        def entry(name):
+            at = data.index(name)
+            while int.from_bytes(data[at + 28 : at + 32], "little") != 50000:
+                at = data.index(name, at + 1)
+            chain = [int.from_bytes(data[at + 26 : at + 28], "little")]
+            while (following := word(0, chain[-1])) < 0xFFF8:
+                chain.append(following)
+            return at, chain
+
+        def place(copy, cluster):
+            return (START + reserved + copy * fat) * SECTOR + 2 * cluster
+
+        def word(copy, cluster):
+            return int.from_bytes(data[place(copy, cluster) :][:2], "little")
+
+        def cluster_at(cluster):
+            return (START + first) * SECTOR + (cluster - 2) * size
+
+        at, chain = entry(b"READ    TXT")
+        data[at + 28 : at + 32] = len(LONGER).to_bytes(4, "little")
+        last = (len(LONGER) - 1) // size
+        text = LONGER[last * size :]
+        data[cluster_at(chain[last]) : cluster_at(chain[last]) + len(text)] = text
+
+        at, chain = entry(b"CUT     TXT")
+        print(f"CUT.TXT: {len(chain)} clusters before")
+        data[at + 28 : at + 32] = len(SHORTER).to_bytes(4, "little")
+        kept = (len(SHORTER) - 1) // size + 1
+        for copy in range(fats):
+            for number, cluster in enumerate(chain[kept - 1 :]):
+                value = b"\0\0" if number else b"\xff\xff"
+                data[place(copy, cluster) : place(copy, cluster) + 2] = value
+        # Free now, and so it has to stay as it is.
+        for cluster in chain[kept:]:
+            data[cluster_at(cluster) : cluster_at(cluster) + size] = b"F" * size
+        disk.seek(0)
+        disk.write(data)
+    return read(image, "DIR/READ.TXT") != LONGER or read(image, "DIR/CUT.TXT") != SHORTER
 
 
-def longer(image):
-    got = read(image, "DIR/READ.TXT")
-    print(f"READ.TXT: {len(got)} bytes,", "as changed elsewhere" if got == LONGER else "WRONG")
-    return got != LONGER
+def edited(image):
+    wanted = {"DIR/READ.TXT": LONGER, "DIR/CUT.TXT": SHORTER, "GROW.BIN": b"1" * 9000}
+    bad = [name for name, text in wanted.items() if read(image, name) != text]
+    for name, text in wanted.items():
+        print(
+            f"{'FAIL' if name in bad else 'ok  '} {name}: {len(read(image, name))} of {len(text)}"
+        )
+    with open(image, "rb") as disk:
+        freed = disk.read().count(b"F" * SECTOR)
+    with tempfile.NamedTemporaryFile() as volume:
+        with open(image, "rb") as disk:
+            disk.seek(START * SECTOR)
+            volume.write(disk.read(MIB << 20))
+        volume.flush()
+        fsck = subprocess.run(
+            ["fsck.fat", "-n", volume.name], capture_output=True, text=True, check=False
+        )
+    print(f"sectors of the freed clusters as they were: {freed}")
+    print("fsck.fat:", fsck.returncode, "|".join(fsck.stdout.splitlines()[1:])[:600])
+    return bool(bad)
 
 
 def compare(before, after):
@@ -199,5 +247,5 @@ def compare(before, after):
 
 
 if __name__ == "__main__":
-    commands = (make, compare, same, load, new, lengthen, longer)
+    commands = (make, compare, same, load, new, edit, edited)
     sys.exit({command.__name__: command for command in commands}[sys.argv[1]](*sys.argv[2:]))

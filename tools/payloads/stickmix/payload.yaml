@@ -3,11 +3,11 @@
 #   VIBEOS_PAYLOAD=stickmix ./vibeos-cli build --arch <arch>
 # The host changes the medium and keeps the images, so start this first, in another shell:
 #   python3 tools/payloads/usbunplug/unplug.py --port 47612 --save <folder> \
-#     --edit "python3 tools/payloads/stickmix/check.py lengthen"
+#     --edit "python3 tools/payloads/stickmix/check.py edit"
 #   ./vibeos-cli smoke --arch <arch> --payload stickmix
 # The verdict is the comparison: python3 tools/payloads/stickmix/check.py compare \
 #   <folder>/mixb.before.img <folder>/round0.img   (the rounds are in stickmix.c)
-# and check.py load again-flushed.img, new new.img, longer longer.img.
+# and check.py load again-flushed.img, new new.img, edited edited.img.
 name: stickmix
 description: nothing of a removable medium ends up on the one that takes its place
 build_hint: "tools/payloads/stickmix/build.sh {arch}"

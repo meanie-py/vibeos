@@ -190,28 +190,38 @@ static BOOL new_files(void)
     return !refused;
 }
 
-/* A file that is only open for reading becomes longer on another computer. What is on the medium counts. */
-static void changed_elsewhere(void)
+/* On another computer a file that is only open for reading becomes longer, and one that is being extended here
+ * shorter. What is on the medium counts. One that is being extended and wasn't touched goes on. */
+static BOOL changed_elsewhere(void)
 {
-    HANDLE h = CreateFileW(on(L"DIR\\READ.TXT"), GENERIC_READ, 7, NULL, OPEN_EXISTING, 0, NULL), other;
+    HANDLE cut, grow, h = CreateFileW(on(L"DIR\\READ.TXT"), GENERIC_READ, 7, NULL, OPEN_EXISTING, 0, NULL);
     DWORD got = 0;
     BOOL ok = ReadFile(h, buf, 4096, &got, NULL);
     SAY("READ.TXT: read %lu bytes, error %lu\n", got, ok ? 0 : GetLastError());
-    /* Once without a difference, so that the folder isn't in the cache any more. */
-    medium(206, "mixa", 2);
-    Sleep(6000);
-    whose("the same medium");
-    SAY("cycle 207 disc dev=stick drive=mixa pause=2 edit\n");
+    cut = create(L"DIR\\CUT.TXT", OPEN_EXISTING);
+    SetFilePointer(cut, 0, NULL, FILE_END);
+    put(cut, 'x', 10000, "CUT.TXT");
+    grow = create(L"GROW.BIN", CREATE_ALWAYS);
+    put(grow, '1', 3000, "GROW.BIN");
+    /* The lazy writer has been round by then. */
+    Sleep(15000);
+    put(grow, '1', 3000, "GROW.BIN");
+    SAY("cycle 206 disc dev=stick drive=mixa pause=2 edit\n");
     Sleep(6000);
     whose("changed elsewhere");
-    other = create(L"OTHER.BIN", CREATE_ALWAYS);
-    if (other != INVALID_HANDLE_VALUE) { put(other, 'o', 3000, "OTHER.BIN"); CloseHandle(other); }
-    ok = ReadFile(h, buf, 4096, &got, NULL);
-    SAY("READ.TXT: read %lu bytes, error %lu\n", got, ok ? 0 : GetLastError());
+    put(cut, 'X', 3000, "CUT.TXT, shortened elsewhere");
+    FillMemory(buf, 3000, '1');
+    ok = WriteFile(grow, buf, 3000, &got, NULL) && FlushFileBuffers(grow);
+    SAY("GROW.BIN: %s, error %lu\n", ok ? "goes on" : "refused", ok ? 0 : GetLastError());
+    SetLastError(0);
+    SAY("READ.TXT: read %s", ReadFile(h, buf, 4096, &got, NULL) ? "went well\n" : "refused\n");
     CloseHandle(h);
+    CloseHandle(cut);
+    CloseHandle(grow);
     Sleep(15000);
-    SAY("cycle 208 copy drive=mixa as=longer\n");
+    SAY("cycle 207 copy drive=mixa as=edited\n");
     Sleep(5000);
+    return ok;
 }
 
 int main(void)
@@ -262,7 +272,7 @@ int main(void)
         Sleep(12000);
     }
     good = round == ROUNDS && same_again();
-    if (good) { good = new_files(); changed_elsewhere(); }
+    if (good) good = new_files() & changed_elsewhere();
     SAY("done VERDICT=%s\n", good ? "PASS" : "FAIL");
     return 0;
 }
