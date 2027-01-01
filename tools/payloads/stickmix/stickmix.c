@@ -84,15 +84,32 @@ static const struct
     BOOL dirty;       /* change files first, without flushing, and keep one open */
     int pause;        /* seconds without a medium */
     const char *next; /* the medium that comes in */
+    BOOL writing;     /* one write of 4 MiB after the other meanwhile, past the cache */
 } rounds[] = {
     { "nothing changed", FALSE, 0, "mixb" },
     { "unflushed changes", TRUE, 0, "mixb" },
     { "unflushed changes, the drive empty for a while", TRUE, 4, "mixb" },
     { "unflushed changes, the same medium comes back", TRUE, 4, "mixa" },
+    { "large writes under way", FALSE, 0, "mixb", TRUE },
     /* Its label and serial number are MIXA's, its files aren't. */
     { "unflushed changes, a clone", TRUE, 0, "mixc" },
 };
 #define ROUNDS (sizeof(rounds) / sizeof(rounds[0]))
+
+/* Over BIG.BIN's own clusters, until one is refused. */
+static DWORD WINAPI write_on(void *unused)
+{
+    BYTE *big = VirtualAlloc(NULL, 4 << 20, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    HANDLE h = CreateFileW(on(L"BIG.BIN"), GENERIC_READ | GENERIC_WRITE, 7, NULL, OPEN_EXISTING,
+                           FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH, NULL);
+    DWORD done = 0, writes = 0, start = GetTickCount();
+    FillMemory(big, 4 << 20, 'b');
+    while (GetTickCount() - start < 20000 && !SetFilePointer(h, 0, NULL, FILE_BEGIN) && WriteFile(h, big, 4 << 20, &done, NULL))
+        writes++;
+    SAY("BIG.BIN: %lu writes went well, the next one: %lu bytes, error %lu\n", writes, done, GetLastError());
+    CloseHandle(h);
+    return 0;
+}
 
 static void medium(int cycle, const char *name, int pause)
 {
@@ -107,7 +124,7 @@ int main(void)
     SetErrorMode(SEM_FAILCRITICALERRORS);
     for (round = 0; round < ROUNDS; round++)
     {
-        HANDLE change, kept = INVALID_HANDLE_VALUE, h;
+        HANDLE change, kept = INVALID_HANDLE_VALUE, h, writer = NULL;
 
         if (!wait_for(L"MIXA", 90000)) break;
         SAY("round %d: %s\n", round, rounds[round].what);
@@ -123,6 +140,7 @@ int main(void)
             put(change, 'm', 30000, "MORE.TXT");
             CloseHandle(change);
         }
+        if (rounds[round].writing) { writer = CreateThread(NULL, 0, write_on, NULL, 0, NULL); Sleep(500); }
         medium(2 * round + 1, rounds[round].next, rounds[round].pause);
         /* The host looks every half second. */
         Sleep(3000 + 1000 * rounds[round].pause);
@@ -135,6 +153,7 @@ int main(void)
             SAY("KEPT.TXT, still open: flush %s\n", FlushFileBuffers(kept) ? "done" : "refused");
             CloseHandle(kept);
         }
+        if (writer) { WaitForSingleObject(writer, 60000); CloseHandle(writer); }
         /* The lazy writer has been round by then. */
         Sleep(15000);
         whose("15 seconds later");

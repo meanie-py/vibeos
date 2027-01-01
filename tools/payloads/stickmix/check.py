@@ -104,9 +104,9 @@ def compare(before, after):
         print(f"changed: {where}, {len(sectors)} sectors, the first starts {sectors[0]}")
     print(f"changed places: {len(changed)}")
     foreign = sum(new.count(f"A {name} 0".encode()) for name in FILES)
-    marks = {letter: new.count(letter.encode() * SECTOR) for letter in "ckmsK"}
+    marks = {letter: new.count(letter.encode() * SECTOR) for letter in "ckmsKb"}
     print(f"sectors with MIXA's own contents: {foreign}; written by the test: {marks}")
-    bad = foreign + marks["c"] + marks["k"] + marks["m"] + marks["K"]
+    bad = foreign + marks["c"] + marks["k"] + marks["m"] + marks["K"] + marks["b"]
     part = f"{after}@@{START * SECTOR}"
     for name, size in FILES.items():
         got = subprocess.run(
