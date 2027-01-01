@@ -525,7 +525,8 @@ It complements the hand-written `*-difftest` crates (`./vibeos-cli difftest`, wh
 `--only <crate> --case <name>` for one exact case in crates honouring `--exact`).
 
 Each bug class it finds becomes a gated `check` scanner over every body. The first four, plus
-`scan_bool_width` and `scan_cfg_vs_c` (all with EMPTY baselines, all run by `./vibeos-cli check`):
+`scan_bool_width` and `scan_cfg_vs_c` (all run by `./vibeos-cli check`; the baselines are empty
+but for `scan_cfg_vs_c`'s C-side rows):
 
 - `scan_ptr_byte_diff`: `a as isize - b as isize` on WCHAR/ULONG pointers where the C's
   `a - b` counted ELEMENTS. The fix is `a.offset_from(b)`.
@@ -562,6 +563,11 @@ Each bug class it finds becomes a gated `check` scanner over every body. The fir
   population splits: ~440 agree with the C mechanically, ~650 have no C arch `#if` to
   compare (Rust-only cfgs — those still need reading). Per-function, not per-block, so a
   Rust-only block in a function with an unrelated C `#if` is flagged: read, then `nolint`.
+  It also looks from the C's side, since a dropped branch leaves no cfg to compare:
+  `arch-branch-lost` (the C function differs between our architectures; neither the Rust
+  function nor a helper or constant it names does), `arch-define-lost` (a `#define` with a
+  value per architecture, one Rust constant) and `arch-in-literal` (a UTF-16 text such as
+  `Section.x86` that the C puts together). Its baseline gives the reason for each group.
 - `scan_asm_memory_order`: inline asm that changes interrupts, IRQL, page or descriptor tables,
   or is a barrier or a wait, with `options(nomem)`, `readonly` or `pure`. The compiler may then
   move loads and stores across it. The fix is to drop the option. Reading the interrupt state

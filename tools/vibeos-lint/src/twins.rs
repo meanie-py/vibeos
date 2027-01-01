@@ -67,7 +67,7 @@ pub fn blank_c(text: &str) -> String {
 pub fn blank_c_first_branch(text: &str) -> String {
     blank_c_first_branch_of_blanked(&blank_c(text))
 }
-fn blank_c_first_branch_of_blanked(blanked: &str) -> String {
+pub(crate) fn blank_c_first_branch_of_blanked(blanked: &str) -> String {
     let mut out = String::with_capacity(blanked.len());
     // One entry per open conditional: is this line inside a later (#elif/#else) arm?
     let mut alternate: Vec<bool> = Vec::new();
