@@ -190,6 +190,54 @@ static void note(const char *what, LARGE_INTEGER from, int times)
     DbgPrint(TAG "%s: %lu microseconds each\n", what, each);
 }
 
+/* What a new program's first random bytes cost beyond later ones: getting and setting up the seed.
+ * Where advapi32 gets it while it loads, that time is part of the start, and this is close to 0. */
+static int first_call(void)
+{
+    LARGE_INTEGER from, middle, to, second;
+    BYTE buffer[64];
+
+    QueryPerformanceFrequency(&second);
+    QueryPerformanceCounter(&from);
+    generate(buffer, sizeof buffer);
+    QueryPerformanceCounter(&middle);
+    generate(buffer, sizeof buffer);
+    QueryPerformanceCounter(&to);
+    return (int)(((middle.QuadPart - from.QuadPart) - (to.QuadPart - middle.QuadPart)) * 1000000 / second.QuadPart);
+}
+
+static int by_size(const void *a, const void *b)
+{
+    return *(const int *)a - *(const int *)b;
+}
+
+static void first_calls(const char *path)
+{
+    char command[MAX_PATH + 8];
+    int took[101], i, n = 0;
+
+    sprintf(command, "\"%s\" first", path);
+    for (i = 0; i < 101; i++)
+    {
+        STARTUPINFOA start = { sizeof start };
+        PROCESS_INFORMATION info;
+        DWORD code;
+
+        if (!CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL, &start, &info))
+            continue;
+        WaitForSingleObject(info.hProcess, 60000);
+        if (GetExitCodeProcess(info.hProcess, &code))
+            took[n++] = (int)code;
+        CloseHandle(info.hThread);
+        CloseHandle(info.hProcess);
+    }
+    qsort(took, n, sizeof *took, by_size);
+    if (!n)
+        return;
+    printf(TAG "the seed in a new program: median %d, a tenth take over %d microseconds (%d programs)\n", took[n / 2], took[n * 9 / 10], n);
+    DbgPrint(TAG "the seed in a new program: median %d, a tenth take over %d microseconds (%d programs)\n", took[n / 2], took[n * 9 / 10], n);
+}
+
 /* What a seed costs, and what starting a program that loads advapi32 costs. */
 static void times(const char *path)
 {
@@ -245,6 +293,8 @@ int main(int argc, char **argv)
     generate = (void *)GetProcAddress(LoadLibraryW(L"advapi32.dll"), "SystemFunction036");
     if (!prng || !generate)
         say(0, "no ProcessPrng or RtlGenRandom: %lu", GetLastError());
+    else if (argc > 1 && !strcmp(argv[1], "first"))
+        return first_call();
     else if (argc > 1)
         return child(atoi(argv[1]));
     else
@@ -266,6 +316,7 @@ int main(int argc, char **argv)
             GetExitCodeProcess(info.hProcess, &code);
             say(!code, "%s: exit code %lx", cases[i], code);
         }
+        first_calls(path);
         times(path);
         sizes();
         large();
