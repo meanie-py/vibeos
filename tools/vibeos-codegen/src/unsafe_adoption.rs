@@ -33,6 +33,7 @@ struct Site {
 fn marker(name: &str, path: &str) -> Option<&'static str> {
     Some(match name {
         "ObDereferenceObject" | "ObfDereferenceObject" => "native.object_release",
+        "ZwClose" => "native.handle_close",
         "ExFreePool" | "ExFreePoolWithTag" => "native.pool_free",
         "KeAcquireSpinLock" | "KfAcquireSpinLock" | "KeAcquireInStackQueuedSpinLock" => {
             "native.spin"
@@ -48,6 +49,14 @@ fn marker(name: &str, path: &str) -> Option<&'static str> {
         "UserLeaveCo" => "native.leave_user",
         "call_and_probe_callback_reply" => "typed.callback_reply",
         "array" | "new" if path.contains("ByteLen::") => "typed.byte_len",
+        "open"
+            if matches!(
+                path,
+                "crate::kernel_handles().open" | "kernel_handles().open"
+            ) =>
+        {
+            "typed.kernel_handle"
+        }
         "try_buffer" => "typed.pool_buffer",
         "adopt" if path.ends_with("PoolBuffer::adopt") => "typed.pool_buffer",
         "adopt" | "acquire"
@@ -250,6 +259,24 @@ mod tests {
         assert_eq!(r.counts["native.pool_free"], 1);
         assert_eq!(r.counts["typed.object"], 1);
         assert_eq!(r.counts["typed.guest_args"], 1);
+    }
+
+    #[test]
+    fn distinguish_kernel_handle_opens_from_unrelated_methods() {
+        let src = "fn f() {
+            ntkrnl_sys::ddk::ZwClose(h);
+            crate::kernel_handles().open(token, opener);
+            kernel_handles().open(token, opener);
+            other_kernel_handles().open(token, opener);
+            file.open();
+        }";
+        let mut p = Parser::new();
+        p.set_language(&tree_sitter_rust::LANGUAGE.into()).unwrap();
+        let mut r = Report::default();
+        r.add_source(&mut p, "example.rs", src).unwrap();
+        assert_eq!(r.counts["native.handle_close"], 1);
+        assert_eq!(r.counts["typed.kernel_handle"], 2);
+        assert_eq!(r.sites.len(), 3);
     }
 
     #[test]

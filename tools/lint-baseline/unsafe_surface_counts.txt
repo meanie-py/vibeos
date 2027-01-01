@@ -288,7 +288,7 @@ inseng-rust 230
 installfreeldr-rust 7
 interlck 7
 intl-rust 99
-iomgr-rust 529
+iomgr-rust 532
 ipconfig-rust 22
 iphlpapi-rust 262
 itss-rust 195
@@ -311,7 +311,7 @@ kdstub-rust 1
 kdvm-rust 21
 ke-inlines 92
 ke-macros 50
-kernel-safety 160
+kernel-safety 166
 kernel-safety-loom 18
 kernel32-rust 1673
 kernel32-shared-rust 6

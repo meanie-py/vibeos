@@ -328,6 +328,18 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
             "NtCancelIoFileEx" | "NtCancelSynchronousIoFile",
             "system",
         ) => "Passive",
+        // Native Io link and event routines open and close kernel handles.
+        // Only the exported entries introduce a passive execution token.
+        (
+            "iomgr-rust/src/symlink.rs",
+            "IoCreateSymbolicLink" | "IoCreateUnprotectedSymbolicLink" | "IoDeleteSymbolicLink",
+            "system",
+        )
+        | (
+            "iomgr-rust/src/ioevent.rs",
+            "IoCreateNotificationEvent" | "IoCreateSynchronizationEvent",
+            "system",
+        ) => "Passive",
         ("iomgr-rust/src/device.rs", "IoDeleteDevice", "system") => "AtMostDispatch",
         ("iomgr-rust/src/driver.rs", "IopLoadDriver", "C") => "Passive",
         ("iomgr-rust/src/driver.rs", "NtLoadDriver" | "NtUnloadDriver", "system") => "Passive",
@@ -603,6 +615,35 @@ mod tests {
 
     fn entry(body: &str) -> String {
         format!(r#"#[no_mangle] pub unsafe extern "system" fn NtLoadDriver() {{ {body} }}"#)
+    }
+
+    #[test]
+    fn handle_entries_are_exactly_passive() {
+        let links = "iomgr-rust/src/symlink.rs";
+        let events = "iomgr-rust/src/ioevent.rs";
+        for (file, name) in [
+            (links, "IoCreateSymbolicLink"),
+            (links, "IoCreateUnprotectedSymbolicLink"),
+            (links, "IoDeleteSymbolicLink"),
+            (events, "IoCreateNotificationEvent"),
+            (events, "IoCreateSynchronizationEvent"),
+        ] {
+            let src = entry(CALL).replace("NtLoadDriver", name);
+            assert!(findings(file, &src).is_empty());
+            assert_eq!(
+                findings(file, &src.replace("Passive", "BelowDispatch")).len(),
+                1
+            );
+            assert_eq!(findings(file, &src.replace("Passive", "Dispatch")).len(), 1);
+        }
+        assert_eq!(
+            findings(
+                events,
+                &entry(CALL).replace("NtLoadDriver", "IopCreateEvent")
+            )
+            .len(),
+            1
+        );
     }
 
     #[test]

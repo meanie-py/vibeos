@@ -73,6 +73,16 @@ fn public_ownership_and_view_contracts() {
         ("fn send<B: native::pfn_view::Locked>(page: native::pfn_view::Frame<'_, B>) { require_send(page); }", Some("E0277")),
         ("fn twice<B: native::pfn_view::Locked>(page: native::pfn_view::Frame<'_, B>) { unsafe { page.reference_for_return(); page.reference_for_return(); } }", Some("E0382")),
         ("fn forge() { let _ = native::vad::wide::range::VadRange { first: 1, last: 0 }; }", Some("E0451")),
+        ("let (_, h) = unsafe { handles().open(&token, |out| { out.write(std::ptr::dangling_mut()); 0 }) }.unwrap(); let (_, second) = unsafe { handles().open(&token, |out| { out.write(std::ptr::dangling_mut()); 0 }) }.unwrap(); drop(second); let _ = h.into_raw();", None),
+        ("let _ = handles().open(&token, |_| -1);", Some("E0133")),
+        ("let (_, h) = unsafe { handles().open(&token, |out| { out.write(std::ptr::dangling_mut()); 0 }) }.unwrap(); let _ = h.into_raw(); drop(h);", Some("E0382")),
+        ("let (_, h) = unsafe { handles().open(&token, |out| { out.write(std::ptr::dangling_mut()); 0 }) }.unwrap(); require_send(h);", Some("E0277")),
+        ("let (_, h) = unsafe { handles().open(&token, |out| { out.write(std::ptr::dangling_mut()); 0 }) }.unwrap(); let _guard = unsafe { token.raise(2) }; drop(h);", Some("E0502")),
+        ("let (_, h) = unsafe { handles().open(&token, |out| { out.write(std::ptr::dangling_mut()); 0 }) }.unwrap(); let _guard = unsafe { token.acquire(word) }; drop(h);", Some("E0502")),
+        ("let (_, h) = unsafe { handles().open(&token, |out| { out.write(std::ptr::dangling_mut()); 0 }) }.unwrap(); drop(token); drop(h);", Some("E0505")),
+        ("fn high(t: RunToken<'_, token::Apc>) { let _ = unsafe { handles().open(&t, |_| -1) }; }", Some("E0308")),
+        ("fn high(t: RunToken<'_, token::BelowDispatch>) { let _ = unsafe { handles().open(&t, |_| -1) }; }", Some("E0308")),
+        ("fn high(t: RunToken<'_, token::Dispatch>) { let _ = unsafe { handles().open(&t, |_| -1) }; }", Some("E0308")),
         ("let n = kernel_safety::ByteLen::array::<u16>(1).unwrap(); drop(unsafe { pool.try_buffer::<u16>(n) }.unwrap());", None),
         ("let _ = buffer.into_raw(); drop(buffer);", Some("E0382")),
         ("let _ = kernel_safety::ByteLen(2);", Some("E0423")),
@@ -220,6 +230,10 @@ fn public_ownership_and_view_contracts() {
             use native::{{base, bugcodes, constants, ddk, driver_ddk, guards, inline, intrusive, ke, probe, locks::{{Mode, PushLock}}, token::{{self, Passive, RunToken}}}};
             use kernel_safety::{{ObjectReferences, TaggedPool}};
             use std::ffi::c_void;
+            fn handles<'b>() -> kernel_safety::KernelHandles<RunToken<'b,Passive>> {{
+                extern "system" fn close(_: *mut c_void) -> i32 {{ 0 }}
+                kernel_safety::KernelHandles {{ is_kernel: |_| true, current_irql: |_| ke::KeGetCurrentIrql(), close }}
+            }}
             fn require_send<T: Send>(_: T) {{}}
             extern "system" fn allocate(_: u32, bytes: usize, _: u32) -> *mut c_void {{
                 assert_eq!(bytes, 2);

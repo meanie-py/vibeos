@@ -10,6 +10,8 @@ mod reply;
 pub use reply::{CallbackReply, ReplyError, ReplySize};
 mod byte_len;
 pub use byte_len::ByteLen;
+mod handle;
+pub use handle::{KernelHandles, OwnedKernelHandle};
 mod maybe;
 pub use maybe::MaybeRef;
 mod ownership;

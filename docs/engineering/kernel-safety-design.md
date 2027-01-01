@@ -1169,3 +1169,22 @@ and processes expansion slots and FLS after unlocking. Rust destruction
 does not cover a nonlocal transfer across the guard. The nested model
 checks ownership and recursion depth on Rust returns. It assumes RTL
 implements the lock and does not model native SEH or thread scheduling.
+
+## Kernel handle ownership at passive level
+
+`KernelHandles<P>::open` binds a native opener to a classifier, an IRQL reader
+and a close routine. The I/O binding fixes `P` to `RunToken<Passive>`. It checks
+the native kernel tag and excludes null and pseudo handles. These checks cannot
+prove ownership. The unsafe caller must obtain a fresh, closable kernel-table
+handle and keep native code from closing or protecting it behind the owner's back.
+
+`OwnedKernelHandle` holds a shared token borrow. Other opens can coexist, but a
+typed raise or spin acquisition needs that same token exclusively. Neither the
+token nor the owner may cross threads. Untyped code can still change IRQL, so
+debug builds read the real level before opening and again before closing.
+The owner ignores the cleanup status and exposes no object reference.
+
+Host tests and the Kani model check status preservation and exactly one close
+across open failure, early return, normal exit and transfer to a modeled recipient.
+Compile-fail cases check levels, token exclusion, thread transfer and moves.
+The model assumes correct native classification and close semantics.

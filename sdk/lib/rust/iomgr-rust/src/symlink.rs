@@ -3,23 +3,34 @@ use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 
 use ntkrnl_sys::ddk::{
-    _OBJECT_ATTRIBUTES,
-    PUNICODE_STRING,
-    _SECURITY_DESCRIPTOR,
-    HANDLE, PSECURITY_DESCRIPTOR, PACL,
-    ZwClose,
-    ZwCreateSymbolicLinkObject,
-    ZwMakeTemporaryObject,
-    ZwOpenSymbolicLinkObject,
-    RtlCreateSecurityDescriptor,
-    RtlSetDaclSecurityDescriptor,
+    RtlCreateSecurityDescriptor, RtlSetDaclSecurityDescriptor, ZwCreateSymbolicLinkObject,
+    ZwMakeTemporaryObject, ZwOpenSymbolicLinkObject, _OBJECT_ATTRIBUTES, _SECURITY_DESCRIPTOR,
+    PACL, PSECURITY_DESCRIPTOR, PUNICODE_STRING,
 };
 
 use ntkrnl_sys::inline::common::InitializeObjectAttributes;
+use ntkrnl_sys::token::{with_token, Passive};
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 extern "system" {
     static mut SePublicDefaultSd: *mut core::ffi::c_void;
+}
+
+// Both create entries have already built OBJ_KERNEL_HANDLE attributes.
+// Keep the exact create status, including informational success.
+unsafe fn create_link(
+    passive: &ntkrnl_sys::token::RunToken<'_, Passive>,
+    attributes: &mut _OBJECT_ATTRIBUTES,
+    device: PUNICODE_STRING,
+) -> NTSTATUS {
+    // SAFETY: a successful create returns one private kernel handle. Its
+    // permanent link survives closing the handle at the end of this call.
+    match crate::kernel_handles().open(passive, |out| {
+        ZwCreateSymbolicLinkObject(out, SYMBOLIC_LINK_ALL_ACCESS, attributes, device)
+    }) {
+        Ok((status, _handle)) => status,
+        Err(status) => status,
+    }
 }
 
 #[no_mangle]
@@ -30,7 +41,6 @@ pub unsafe extern "system" fn IoCreateSymbolicLink(
     let SymbolicLinkName = opaque_ptr(SymbolicLinkName);
     let DeviceName = opaque_ptr(DeviceName);
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
-    let mut Handle: HANDLE = core::ptr::null_mut();
 
     InitializeObjectAttributes(
         &mut ObjectAttributes,
@@ -40,18 +50,8 @@ pub unsafe extern "system" fn IoCreateSymbolicLink(
         SePublicDefaultSd,
     );
 
-    let Status = ZwCreateSymbolicLinkObject(
-        &mut Handle,
-        SYMBOLIC_LINK_ALL_ACCESS,
-        &mut ObjectAttributes,
-        DeviceName,
-    );
-
-    if Status >= 0 {
-        ZwClose(Handle);
-    }
-
-    Status
+    // SAFETY: the exported Io routine requires PASSIVE_LEVEL.
+    with_token::<Passive, _>(|token| create_link(&token, &mut ObjectAttributes, DeviceName))
 }
 
 #[no_mangle]
@@ -63,7 +63,6 @@ pub unsafe extern "system" fn IoCreateUnprotectedSymbolicLink(
     let DeviceName = opaque_ptr(DeviceName);
     let mut SecurityDescriptor: _SECURITY_DESCRIPTOR = core::mem::zeroed();
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
-    let mut Handle: HANDLE = core::ptr::null_mut();
 
     let mut Status = RtlCreateSecurityDescriptor(
         &mut SecurityDescriptor as *mut _SECURITY_DESCRIPTOR as PSECURITY_DESCRIPTOR,
@@ -91,18 +90,8 @@ pub unsafe extern "system" fn IoCreateUnprotectedSymbolicLink(
         &mut SecurityDescriptor as *mut _SECURITY_DESCRIPTOR as *mut core::ffi::c_void,
     );
 
-    Status = ZwCreateSymbolicLinkObject(
-        &mut Handle,
-        SYMBOLIC_LINK_ALL_ACCESS,
-        &mut ObjectAttributes,
-        DeviceName,
-    );
-
-    if Status >= 0 {
-        ZwClose(Handle);
-    }
-
-    Status
+    // SAFETY: the exported Io routine requires PASSIVE_LEVEL.
+    with_token::<Passive, _>(|token| create_link(&token, &mut ObjectAttributes, DeviceName))
 }
 
 #[no_mangle]
@@ -111,7 +100,6 @@ pub unsafe extern "system" fn IoDeleteSymbolicLink(
 ) -> NTSTATUS {
     let SymbolicLinkName = opaque_ptr(SymbolicLinkName);
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
-    let mut Handle: HANDLE = core::ptr::null_mut();
 
     InitializeObjectAttributes(
         &mut ObjectAttributes,
@@ -121,21 +109,17 @@ pub unsafe extern "system" fn IoDeleteSymbolicLink(
         core::ptr::null_mut(),
     );
 
-    let mut Status = ZwOpenSymbolicLinkObject(
-        &mut Handle,
-        DELETE,
-        &mut ObjectAttributes,
-    );
-    if Status < 0 {
-        return Status;
-    }
-
-    Status = ZwMakeTemporaryObject(Handle);
-    if Status >= 0 {
-        ZwClose(Handle);
-    }
-
-    Status
+    // SAFETY: passive entry, OBJ_KERNEL_HANDLE, no other owner. Making
+    // the link temporary consumes no handle, even on failure.
+    with_token::<Passive, _>(|token| {
+        let handle = match crate::kernel_handles().open(&token, |out| {
+            ZwOpenSymbolicLinkObject(out, DELETE, &mut ObjectAttributes)
+        }) {
+            Ok((_, handle)) => handle,
+            Err(status) => return status,
+        };
+        ZwMakeTemporaryObject(handle.as_raw())
+    })
 }
 
 
