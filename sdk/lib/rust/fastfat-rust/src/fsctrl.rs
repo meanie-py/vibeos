@@ -877,6 +877,10 @@ pub unsafe extern "system" fn FatVerifyVolume(
             FatAcquireExclusiveVolume(IrpContext, Vcb);
             *ReleaseEntireVolume_ptr = true;
 
+            if *Status_ptr == STATUS_SUCCESS && (*Vcb).VcbCondition != VcbNotMounted {
+                crate::verfysup::record_file_sizes(IrpContext, Vcb);
+            }
+
             FatMarkFcbCondition(IrpContext, (*Vcb).RootDcb, (crate::types::_FCB_CONDITION_FcbNeedsToBeVerified as u32) as i32, 1);
         }
 

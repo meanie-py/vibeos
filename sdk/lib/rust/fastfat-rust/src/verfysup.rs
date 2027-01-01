@@ -167,6 +167,72 @@ pub unsafe extern "system" fn FatMatchFileSize(
 // NOTE: FatMarkFcbCondition is defined in full below (authoritative re-stitched body);
 // its forward extern decl was removed to avoid E0428 redefinition.
 
+/// Whether a folder's entry has the name and the first cluster of `Fcb`.
+unsafe fn is_entry_of(IrpContext: *mut IRP_CONTEXT, Dirent: *mut DIRENT, Fcb: *mut FCB) -> bool {
+    let mut Buffer = [0i8; 16];
+    let mut Name = OEM_STRING {
+        Length: 0,
+        MaximumLength: 16,
+        Buffer: Buffer.as_mut_ptr(),
+    };
+    Fat8dot3ToString(IrpContext, Dirent, 0, &mut Name);
+
+    // FAT32 splits the number of the cluster.
+    let mut FirstClusterOfFile = (*Dirent).FirstClusterOfFile as u32;
+    if FatIsFat32((*Fcb).Vcb) != 0 {
+        FirstClusterOfFile +=
+            (*(*Dirent).__bindgen_anon_1.FirstClusterOfFileHi.as_ref() as u32) << 16;
+    }
+    FirstClusterOfFile == (*Fcb).FirstClusterOfFile
+        && RtlEqualString(
+            &Name as *const OEM_STRING as *const ntkrnl_sys::ddk::STRING,
+            (*Fcb).ShortName.Name.Oem.as_ref() as *const OEM_STRING
+                as *const ntkrnl_sys::ddk::STRING,
+            1,
+        ) != 0
+}
+
+/// Gives the entries of open files their present size, before a verify that has found the same volume flushes the
+/// folders and looks at the files again (FatDetermineAndMarkFcbCondition). A file that is being extended gets its
+/// size in the folder only when it's closed, so it would be refused from then on, and what was written to it lost.
+/// Not in the C. With the volume held exclusively.
+pub unsafe fn record_file_sizes(IrpContext: *mut IRP_CONTEXT, Vcb: *mut VCB) {
+    const FAT_NTC_FCB: u16 = 0x0502;
+    let root = (*Vcb).RootDcb;
+    let mut Fcb = root;
+    while !Fcb.is_null() {
+        if NodeType!((Fcb).cast()) == FAT_NTC_FCB && (*Fcb).FcbCondition == FcbGood as _ {
+            // A file whose entry can't be read is left to the look afterwards.
+            let read = crate::seh::fat_try_except(core::ptr::addr_of!(IrpContext), || {
+                let mut Dirent: *mut DIRENT = core::ptr::null_mut();
+                let mut DirentBcb: *mut BCB = core::ptr::null_mut();
+                FatGetDirentFromFcbOrDcb(IrpContext, Fcb, 1, &mut Dirent, &mut DirentBcb);
+                if DirentBcb.is_null() {
+                    return;
+                }
+                let bcb = core::ptr::addr_of_mut!(DirentBcb);
+                crate::seh::try_finally(
+                    &mut (),
+                    |_| {
+                        if FatMatchFileSize(IrpContext, Dirent, Fcb) == 0
+                            && is_entry_of(IrpContext, Dirent, Fcb)
+                        {
+                            (*Dirent).FileSize = (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart;
+                            // Not reversible: the repinned page couldn't be purged.
+                            crate::cachesup::FatSetDirtyBcb(IrpContext, (*bcb).cast(), Vcb, 0);
+                        }
+                    },
+                    |_, _| FatUnpinBcb(IrpContext, bcb as *mut *mut core::ffi::c_void),
+                );
+            });
+            if read.is_err() {
+                crate::seh::FatResetExceptionState(IrpContext);
+            }
+        }
+        Fcb = FatGetNextFcbTopDown(IrpContext, Fcb, root);
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn FatDetermineAndMarkFcbCondition(
     IrpContext: *mut IRP_CONTEXT,
@@ -174,12 +240,6 @@ pub unsafe extern "system" fn FatDetermineAndMarkFcbCondition(
 ) {
     let mut Dirent: *mut DIRENT = core::ptr::null_mut();
     let mut DirentBcb: *mut BCB = core::ptr::null_mut();
-    let mut Name: OEM_STRING = OEM_STRING {
-        Length: 0,
-        MaximumLength: 0,
-        Buffer: core::ptr::null_mut(),
-    };
-    let mut Buffer: [i8; 16] = [0i8; 16];
     // PAGED_CODE(); (comment)
 
     //
@@ -223,32 +283,8 @@ pub unsafe extern "system" fn FatDetermineAndMarkFcbCondition(
     // _SEH2_TRY / _SEH2_FINALLY
     let p_dirent_bcb = core::ptr::addr_of_mut!(DirentBcb);
     crate::seh::try_finally(&mut (), |_| {
-        Name.MaximumLength = 16;
-        Name.Buffer = Buffer.as_mut_ptr();
-
-        Fat8dot3ToString(
-            IrpContext,
-            Dirent,
-            (0u8) as _, /* FALSE */
-            &mut Name,
-        );
-
-        //
-        //  We need to calculate the first cluster 'cause FAT32 splits
-        //  this field across the dirent.
-        //
-        let mut FirstClusterOfFile: u32 = ((*Dirent).FirstClusterOfFile) as u32;
-        if FatIsFat32((*Fcb).Vcb) != 0 {
-            FirstClusterOfFile += (*(*Dirent).__bindgen_anon_1.FirstClusterOfFileHi.as_ref() as u32) << 16;
-        }
-
-        if RtlEqualString(
-            &Name as *const OEM_STRING as *const ntkrnl_sys::ddk::STRING,
-            (*Fcb).ShortName.Name.Oem.as_ref() as *const OEM_STRING as *const ntkrnl_sys::ddk::STRING,
-            1u8, /* TRUE */
-        ) == 0
+        if !is_entry_of(IrpContext, Dirent, Fcb)
             || FatMatchFileSize(IrpContext, Dirent, Fcb) == 0
-            || FirstClusterOfFile != (*Fcb).FirstClusterOfFile
             || (*Dirent).Attributes != (*Fcb).DirentFatFlags
         {
             FatMarkFcbCondition(IrpContext, Fcb, FcbBad as i32, 0/*FALSE*/);
