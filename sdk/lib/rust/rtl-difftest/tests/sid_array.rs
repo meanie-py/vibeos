@@ -25,8 +25,13 @@ fn copy(sids: &[Vec<u8>], from: usize, to: usize, gap: usize, short: usize) {
     unsafe {
         let source = (source.as_mut_ptr() as *mut u8).add(from);
         for (i, sid) in sids.iter_mut().enumerate() {
-            let entry = SidAndAttributes { sid: sid.as_mut_ptr(), attributes: 0x1000 + i as u32 };
-            (source as *mut SidAndAttributes).add(i).write_unaligned(entry);
+            let entry = SidAndAttributes {
+                sid: sid.as_mut_ptr(),
+                attributes: 0x1000 + i as u32,
+            };
+            (source as *mut SidAndAttributes)
+                .add(i)
+                .write_unaligned(entry);
         }
         let target = (target.as_mut_ptr() as *mut u8).add(to);
         let area = target.add(sids.len() * ENTRY - gap);
@@ -40,20 +45,39 @@ fn copy(sids: &[Vec<u8>], from: usize, to: usize, gap: usize, short: usize) {
             &mut rest,
             &mut rest_size,
         );
-        let case = format!("{} SIDs, {total} bytes, from {from}, to {to}, gap {gap}, short {short}", sids.len());
+        let case = format!(
+            "{} SIDs, {total} bytes, from {from}, to {to}, gap {gap}, short {short}",
+            sids.len()
+        );
         // Nothing is written behind the room for the SIDs.
         assert_eq!(area.add(total - short).read(), 0xCC, "{case}");
         if short != 0 {
             assert_eq!(status, BUFFER_TOO_SMALL, "{case}");
             return;
         }
-        assert_eq!((status, rest, rest_size), (SUCCESS, area.add(total), 0), "{case}");
+        assert_eq!(
+            (status, rest, rest_size),
+            (SUCCESS, area.add(total), 0),
+            "{case}"
+        );
         let mut at = area;
         for (i, sid) in sids.iter().enumerate() {
             let entry = target.add(i * ENTRY) as *const SidAndAttributes;
-            assert_eq!((&raw const (*entry).sid).read_unaligned(), at, "{case}: entry {i}");
-            assert_eq!((&raw const (*entry).attributes).read_unaligned(), 0x1000 + i as u32, "{case}: entry {i}");
-            assert_eq!(core::slice::from_raw_parts(at, sid.len()), &sid[..], "{case}: SID {i}");
+            assert_eq!(
+                (&raw const (*entry).sid).read_unaligned(),
+                at,
+                "{case}: entry {i}"
+            );
+            assert_eq!(
+                (&raw const (*entry).attributes).read_unaligned(),
+                0x1000 + i as u32,
+                "{case}: entry {i}"
+            );
+            assert_eq!(
+                core::slice::from_raw_parts(at, sid.len()),
+                &sid[..],
+                "{case}: SID {i}"
+            );
             at = at.add(sid.len());
         }
     }
@@ -65,8 +89,9 @@ fn sids_arrive_whole_at_every_alignment() {
     let padding = ENTRY - size_of::<*mut u8>() - size_of::<u32>();
     for count in 1..=3 {
         for lengths in 0..4usize.pow(count) {
-            let sids: Vec<_> =
-                (0..count).map(|i| sid(1 + lengths / 4usize.pow(i) % 4, 0x51 + i as u8)).collect();
+            let sids: Vec<_> = (0..count)
+                .map(|i| sid(1 + lengths / 4usize.pow(i) % 4, 0x51 + i as u8))
+                .collect();
             for (from, to) in [(0, 0), (0, 4), (4, 0), (4, 4)] {
                 for gap in [0, padding] {
                     for short in [0, 1] {
