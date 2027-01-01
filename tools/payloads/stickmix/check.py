@@ -217,7 +217,9 @@ def compared(log):
     ):
         begin = text.index(first)
         part = text[begin : text.index(last, begin)]
-        found = re.findall(r"the same medium, (\d+) sectors of the FAT compared, (\d+) waiting", part)
+        found = re.findall(
+            r"the same medium, (\d+) sectors of the FAT compared, (\d+) waiting", part
+        )
         some = [int(clean) for clean, _ in found if int(clean)]
         waiting = [int(count) for _, count in found]
         others = part.count("so this is another medium")
