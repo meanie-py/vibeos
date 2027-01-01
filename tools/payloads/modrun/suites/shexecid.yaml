@@ -1,5 +1,6 @@
-# ShellExecuteEx by path and by item list, with known and unknown verbs: what starts and which error
-# comes back. Expected: what Windows 11 printed (`vibeos-cli winref run`).
+# ShellExecuteEx with and without SEE_MASK_INVOKEIDLIST (+id): a web address, a file of a known type, of
+# an unknown one and a missing one. What starts, and which error comes back. Expected: what Windows 11
+# printed (`vibeos-cli winref run`).
 module: shexecid
 variants:
   rust: '%SystemRoot%\bin\modrun\shexecid.exe'
