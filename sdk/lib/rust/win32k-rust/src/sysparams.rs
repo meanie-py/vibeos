@@ -820,10 +820,20 @@ unsafe fn SpiGetUserPref(dwMask: DWORD, pvParam: PVOID, fl: FLONG) -> UINT_PTR {
     SpiGetInt(pvParam, core::ptr::addr_of_mut!(iValue) as PVOID, fl)
 }
 
+/// Reads `bytes` of a parameter: a program's (SPIF_PROTECT) from user memory only, the kernel's own
+/// directly. False, with the last error set, when they can't be read.
+unsafe fn read_parameter(dst: PVOID, src: PVOID, bytes: usize, fl: FLONG) -> bool {
+    if fl & SPIF_PROTECT == 0 {
+        return SpiMemCopy(dst, src, bytes as ULONG, 0) != 0;
+    }
+    crate::safe_user_io::copy_from_user(dst, src, bytes, 1)
+        .map_err(|status| SetLastNtError(status))
+        .is_ok()
+}
+
 unsafe fn SpiSetWallpaper(pvParam: PVOID, fl: FLONG) -> UINT_PTR {
     let mut ustr: _UNICODE_STRING = core::mem::zeroed();
     let mut awc: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
-    let mut bResult: BOOL;
     let hbmp: HBITMAP;
     let hOldBitmap: HBITMAP;
     let psurfBmp: *mut SURFACE;
@@ -839,28 +849,29 @@ unsafe fn SpiSetWallpaper(pvParam: PVOID, fl: FLONG) -> UINT_PTR {
         return KEY_DESKTOP.as_ptr() as UINT_PTR;
     }
 
-    bResult = SpiMemCopy(
+    if !read_parameter(
         core::ptr::addr_of_mut!(ustr) as PVOID,
         pvParam,
-        core::mem::size_of::<_UNICODE_STRING>() as ULONG,
-        (fl & SPIF_PROTECT) as BOOL,
-    ) as BOOL;
-    if bResult == 0 {
+        core::mem::size_of::<_UNICODE_STRING>(),
+        fl,
+    ) {
         return 0;
     }
     if ustr.Length as usize > MAX_PATH as usize * core::mem::size_of::<WCHAR>() {
         return 0;
     }
 
-    bResult = SpiMemCopy(
-        (*(&raw mut gspv)).awcWallpaper.as_mut_ptr() as PVOID,
+    // Read aside first: when it fails, the current name stays.
+    let mut name: [WCHAR; MAX_PATH as usize + 1] = [0; MAX_PATH as usize + 1];
+    if !read_parameter(
+        name.as_mut_ptr() as PVOID,
         ustr.Buffer as PVOID,
-        ustr.Length as ULONG,
-        (fl & SPIF_PROTECT) as BOOL,
-    ) as BOOL;
-    if bResult == 0 {
+        ustr.Length as usize,
+        fl,
+    ) {
         return 0;
     }
+    (*(&raw mut gspv)).awcWallpaper = name;
 
     gspv.ustrWallpaper.Buffer = (*(&raw mut gspv)).awcWallpaper.as_mut_ptr();
     gspv.ustrWallpaper.MaximumLength = (MAX_PATH as usize * core::mem::size_of::<WCHAR>()) as u16;
