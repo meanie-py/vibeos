@@ -199,15 +199,30 @@ unsafe fn is_entry_of(IrpContext: *mut IRP_CONTEXT, Dirent: *mut DIRENT, Fcb: *m
 ///
 /// The medium may have been changed elsewhere in the meantime, and then it is right and not we. So the FAT and the
 /// folders are flushed and dropped from the cache first, and a size is only written for a file that is open for
-/// writing and whose entry on the medium still has the size that we know.
+/// writing and whose entry on the medium still has the size that we know. What was waiting here to be written to
+/// the FAT or a folder still goes over what another computer wrote to the same place, as in the C.
 /// Not in the C. With the volume held exclusively, and all files marked as FcbNeedsToBeVerified.
 pub unsafe fn record_file_sizes(IrpContext: *mut IRP_CONTEXT, Vcb: *mut VCB) {
     const FAT_NTC_FCB: u16 = 0x0502;
     const FLUSH: u32 = 1;
     let root = (*Vcb).RootDcb;
 
-    let _ = crate::flush::FatFlushFat(IrpContext.cast(), Vcb);
-    crate::externs::CcPurgeCacheSection(&raw mut (*Vcb).SectionObjectPointers, core::ptr::null_mut(), 0, 0);
+    // Without these clusters the files' data couldn't be written: they stay in the cache for the caller's next try.
+    if FlagOn((*Vcb).VcbState, VCB_STATE_FLAG_WRITE_PROTECTED) != 0
+        || crate::flush::FatFlushFat(IrpContext.cast(), Vcb) < 0
+    {
+        return;
+    }
+    let purge = |section| {
+        let gone = crate::externs::CcPurgeCacheSection(section, core::ptr::null_mut(), 0, 0) != 0;
+        if !gone {
+            ntkrnl_sys::ddk::DbgPrint(c"[FASTFAT] verify: still in the cache, no file sizes recorded\n".as_ptr());
+        }
+        gone
+    };
+    if !purge(&raw mut (*Vcb).SectionObjectPointers) {
+        return;
+    }
     // As in FatPurgeReferencedFileObjects: a folder may go away with its last reference.
     crate::close::FatFspClose(Vcb);
     let mut Fcb = root;
@@ -221,8 +236,13 @@ pub unsafe fn record_file_sizes(IrpContext: *mut IRP_CONTEXT, Vcb: *mut VCB) {
 
     Fcb = root;
     while !Fcb.is_null() {
-        if NodeType!((Fcb).cast()) == FAT_NTC_FCB
-            && (*Fcb).ShareAccess.Writers != 0
+        if NodeType!((Fcb).cast()) != FAT_NTC_FCB {
+            // Comes before the folder's files. FatForceCacheMiss doesn't say whether the folder has left the cache,
+            // and an entry from there would only be compared with itself.
+            if !purge(&raw mut (*(*Fcb).NonPaged).SectionObjectPointers) {
+                return;
+            }
+        } else if (*Fcb).ShareAccess.Writers != 0
             && (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart != (*Fcb).EntrySize
         {
             // A file whose entry can't be read is left to the look afterwards.
@@ -316,6 +336,7 @@ pub unsafe extern "system" fn FatDetermineAndMarkFcbCondition(
             //
             //  We passed.  Get the Fcb ready to use again.
             //
+            (*Fcb).EntrySize = (*Dirent).FileSize;
             FatMarkFcbCondition(IrpContext, Fcb, FcbGood as i32, 0/*FALSE*/);
         }
     }, |_, _| {

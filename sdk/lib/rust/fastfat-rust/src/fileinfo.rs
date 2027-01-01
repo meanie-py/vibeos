@@ -893,6 +893,7 @@ unsafe extern "system" fn FatSetBasicInfo(
         if NotifyFilter != 0 {
             if NodeType!((Fcb).cast()) == (FAT_NTC_FCB as _) {
                 (*Dirent).FileSize = (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart;
+                (*Fcb).EntrySize = (*Dirent).FileSize;
                 (*Dirent).FirstClusterOfFile = (*Fcb).FirstClusterOfFile as u16;
 
                 if FatIsFat32((*Fcb).Vcb) != 0 {
