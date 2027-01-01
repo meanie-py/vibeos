@@ -980,9 +980,10 @@ unsafe extern "C" fn pe_load_export_debug_info(
         }
     }
     /* no real debug info, only entry points */
-    if (*module).module.SymType as ::core::ffi::c_uint
-        == SymDeferred as ::core::ffi::c_int as ::core::ffi::c_uint
-    {
+    // Also when the symbols are loaded at once (SymNone until here). The C asks for SymDeferred only, and
+    // then no lookup uses the names that were just read.
+    let found = (*module).module.SymType as ::core::ffi::c_uint;
+    if found == SymDeferred as ::core::ffi::c_uint || found == SymNone as ::core::ffi::c_uint {
         (*module).module.SymType = SymExport;
     }
     pe_unmap_full(fmap);

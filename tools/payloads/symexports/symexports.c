@@ -120,7 +120,10 @@ static void damaged(void)
 
     GetSystemDirectoryW(path, MAX_PATH);
     lstrcatW(path, L"\\version.dll");
-    GetTempPathW(MAX_PATH, copy);
+    /* vibeOS' live CD can't be written to; its test disk has this folder. */
+    lstrcpyW(copy, L"C:\\TEMP\\");
+    if (GetFileAttributesW(copy) == INVALID_FILE_ATTRIBUTES)
+        GetTempPathW(MAX_PATH, copy);
     lstrcatW(copy, L"symexp.dll");
     h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
     size = GetFileSize(h, NULL);
@@ -156,7 +159,12 @@ static void damaged(void)
         case 5: *(DWORD *)(file + offset_of(file, exports->AddressOfNames)) = 0x7ffffff0; break;
         }
         h = CreateFileW(copy, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-        WriteFile(h, file, size, &got, NULL);
+        if (h == INVALID_HANDLE_VALUE || !WriteFile(h, file, size, &got, NULL) || got != size)
+        {
+            SAY("FAIL %S can't be written, error %lu\n", copy, GetLastError());
+            failures++;
+            return;
+        }
         CloseHandle(h);
         SetLastError(0);
         loaded = SymLoadModuleExW(GetCurrentProcess(), NULL, copy, NULL, base, headers(file)->OptionalHeader.SizeOfImage, NULL, 0);
