@@ -37,13 +37,14 @@ static void known(int ok, const char *f, ...)
     va_start(a, f); say(ok ? "ok   " : "OPEN ", f, a); va_end(a);
 }
 
-/* Nonpaged pool in use, in KB. */
+/* Nonpaged pool in use, in KB. Asked of ntdll, since GetPerformanceInfo fails in our 32-bit programs (roadmap). */
 static long pool(void)
 {
-    typedef struct { DWORD cb; SIZE_T a[3], physical[3], kernel, paged, nonpaged, page; DWORD n[3]; } INFO;
-    BOOL (WINAPI *query)(INFO *, DWORD) = (void *)GetProcAddress(LoadLibraryA("psapi.dll"), "GetPerformanceInfo");
-    INFO info = { sizeof info };
-    return query && query(&info, sizeof info) ? (long)(info.nonpaged * (info.page / 1024)) : -1;
+    LONG (WINAPI *query)(ULONG, void *, ULONG, ULONG *) =
+        (void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQuerySystemInformation");
+    ULONG info[312 / sizeof(ULONG)], size = 0; /* SYSTEM_PERFORMANCE_INFORMATION; NonPagedPoolPages is at 116 */
+    LONG status = query(2, info, sizeof info, &size);
+    return status >= 0 ? (long)(info[116 / sizeof(ULONG)] * 4) : -1;
 }
 static DWORD handles(void) { DWORD n = 0; GetProcessHandleCount(GetCurrentProcess(), &n); return n; }
 

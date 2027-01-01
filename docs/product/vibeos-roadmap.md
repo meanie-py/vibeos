@@ -3204,8 +3204,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `WSADuplicateSocket` works. msafd only knows the sockets in its own list (`GetSocketStructure`). **Next:** for an
   unknown handle, ask afd for the context that the creator left there and build the record from it. **Done when:** sockclose
   has no OPEN line for inherited sockets.
+- **GetPerformanceInfo fails in 32-bit programs (OPEN, 2027-01-01, owner: none).** wow64 passes `NtQuerySystemInformation`
+  class 21 (`SystemFileCacheInformation`) through with the 32-bit size, 36 bytes, and gets c0000004
+  (20270101-145850-5zzwq9). **Next:** convert the structure in wow64, as for the other classes with pointer-sized
+  fields. **Done when:** a 32-bit program gets the same numbers as a 64-bit one.
 - **closesocket fails on a duplicated listening socket (OPEN, 2027-01-01, owner: none).** In the process that got it, after one
-  accepted connection (same run). **Next:** the error code, which sockclose now prints. **Done when:** sockclose has no OPEN
+  accepted connection: error 10038 (20270101-135859-XFNgNA). **Next:** find which check in `WSPCloseSocket` says so. **Done when:** sockclose has no OPEN
   line for duplicated sockets.
 - **Two sockets can be bound to the same port (OPEN, 2027-01-01, owner: none).** The second bind succeeds, for UDP and TCP (same
   run); Windows 11 gives error 10048 unless `SO_REUSEADDR` is set. **Next:** netstack refuses an address that another one has,
