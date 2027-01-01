@@ -35,6 +35,10 @@ pub unsafe fn remember(fdo: PDEVICE_OBJECT, irp: PIRP) {
 
 /// Whether the disk's medium can be changed, also as a setting for a disk that doesn't say so itself. A fixed
 /// disk's count goes up too, when it was reset, but its requests are just tried again.
+///
+/// The setting is FDO_HACK_CANNOT_LOCK_MEDIA, which is off unless it was made for this model of drive. On such a
+/// disk a plain reset or another capacity also fails the running requests and asks for a verify, page reads
+/// included; on other fixed disks they are tried again.
 pub unsafe fn can_change(fdo: PDEVICE_OBJECT) -> bool {
     let extension = (*fdo).DeviceExtension as PFUNCTIONAL_DEVICE_EXTENSION;
     (*fdo).Characteristics & FILE_REMOVABLE_MEDIA != 0
