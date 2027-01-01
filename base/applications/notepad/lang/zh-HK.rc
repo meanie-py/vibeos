@@ -166,6 +166,7 @@ BEGIN
 請輸入文字後再試一次。"
     STRING_DOESNOTEXIST "檔案「%s」不存在。\n\
 是否要開新檔案？"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "檔案「%s」已被修改。\n\
 是否要儲存這些變更？"
     STRING_NOTFOUND "找不到檔案「%s」"

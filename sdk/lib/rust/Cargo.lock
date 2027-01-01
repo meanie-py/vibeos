@@ -8574,6 +8574,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "safe-save",
  "strsafe-rust",
  "win32macros-rust",
 ]
@@ -14519,6 +14520,7 @@ dependencies = [
  "conutils-h",
  "ntdll-sys",
  "panic-common",
+ "safe-save",
  "strsafe-rust",
  "win32macros-rust",
 ]

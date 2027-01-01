@@ -302,17 +302,49 @@ pub unsafe extern "C" fn HasFileExtension(mut szFilename: LPCTSTR) -> BOOL {
     return (_tcsrchr(szFilename, ('.' as u16)) != core::ptr::null_mut()) as BOOL;
 }
 
-unsafe extern "C" fn DoSaveFile() -> BOOL {
-    let mut bRet: BOOL = (FALSE) as i32;
-    let mut hFile: HANDLE;
-    let mut cchText: DWORD;
+/// The file can be written but not replaced: may the text go straight over the old one?
+unsafe fn MayWriteOver() -> bool {
+    let mut szFormat: [TCHAR; 512] = [0; 512];
+    let mut szMessage: [TCHAR; 1024] = [0; 1024];
+    let mut szTitle: [TCHAR; MAX_STRING_LEN as usize] = [0; MAX_STRING_LEN as usize];
 
-    WaitCursor((TRUE) as BOOL);
+    LoadString(
+        Globals.hInstance,
+        STRING_WRITEOVER as UINT,
+        szFormat.as_mut_ptr(),
+        szFormat.len() as c_int,
+    );
+    LoadString(
+        Globals.hInstance,
+        STRING_NOTEPAD as UINT,
+        szTitle.as_mut_ptr(),
+        szTitle.len() as c_int,
+    );
+    StringCchPrintf!(
+        szMessage.as_mut_ptr() as STRSAFE_LPWSTR,
+        szMessage.len() as size_t,
+        szFormat.as_ptr() as STRSAFE_LPCWSTR,
+        core::ptr::addr_of!(Globals.szFileName) as LPCWSTR
+    );
+    MessageBox(
+        Globals.hMainWnd,
+        szMessage.as_ptr(),
+        szTitle.as_ptr(),
+        MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+    ) as u32
+        == IDYES
+}
 
+extern "system" {
+    fn GetFileType(hFile: HANDLE) -> DWORD;
+}
+
+/// The whole text goes to `szPath`, which ends in a zero.
+unsafe fn WriteFileText(szPath: &[TCHAR]) -> Result<(), u32> {
     /* Use OPEN_ALWAYS instead of CREATE_ALWAYS in order to succeed
      * even if the file has HIDDEN or SYSTEM attributes */
-    hFile = CreateFileW(
-        core::ptr::addr_of_mut!(Globals.szFileName) as *mut TCHAR as LPCWSTR,
+    let hFile = CreateFileW(
+        szPath.as_ptr(),
         GENERIC_WRITE,
         FILE_SHARE_READ,
         core::ptr::null_mut(),
@@ -321,56 +353,64 @@ unsafe extern "C" fn DoSaveFile() -> BOOL {
         core::ptr::null_mut(),
     );
     if hFile == INVALID_HANDLE_VALUE {
-        ShowLastError();
-        WaitCursor((FALSE) as BOOL);
-        return (FALSE) as BOOL;
+        return Err(GetLastError());
     }
 
-    cchText = GetWindowTextLengthW(Globals.hEdit) as DWORD;
-    if cchText <= 0 {
-        bRet = (TRUE) as i32;
-    } else {
-        let mut hLocal: HLOCAL = SendMessageW(
-            Globals.hEdit,
-            EM_GETHANDLE,
-            0,
-            0,
-        ) as HLOCAL;
-        let mut pszText: LPWSTR = LocalLock(hLocal) as LPWSTR;
-        if !pszText.is_null() {
-            bRet = WriteText(
+    let mut result = Ok(());
+    let cchText = GetWindowTextLengthW(Globals.hEdit) as DWORD;
+    if cchText != 0 {
+        let hLocal = SendMessageW(Globals.hEdit, EM_GETHANDLE, 0, 0) as HLOCAL;
+        let pszText = LocalLock(hLocal) as LPWSTR;
+        if pszText.is_null() {
+            result = Err(GetLastError());
+        } else {
+            if WriteText(
                 hFile,
                 pszText as LPCWSTR,
                 cchText,
                 Globals.encFile,
                 Globals.iEoln,
-            );
-            if bRet == 0 {
-                ShowLastError();
+            ) == 0
+            {
+                result = Err(GetLastError());
             }
-
             LocalUnlock(hLocal);
-        } else {
-            ShowLastError();
         }
     }
 
-    /* Truncate the file and close it */
-    SetEndOfFile(hFile);
-    CloseHandle(hFile);
-
-    if bRet != 0 {
-        SendMessage(
-            Globals.hEdit,
-            EM_SETMODIFY,
-            (FALSE) as _,
-            0,
-        );
-        SetFileName(core::ptr::addr_of_mut!(Globals.szFileName) as *mut TCHAR as LPCTSTR);
+    /* Truncate the file, which a device has no need of, and close it */
+    if SetEndOfFile(hFile) == 0 && result.is_ok() && GetFileType(hFile) == FILE_TYPE_DISK as DWORD {
+        result = Err(GetLastError());
     }
+    if CloseHandle(hFile) == 0 && result.is_ok() {
+        result = Err(GetLastError());
+    }
+    result
+}
 
+/// Diverges from the C, which writes over the old file and so loses it when the save fails: the
+/// text goes to a temporary file first (see the safe-save crate).
+unsafe extern "C" fn DoSaveFile() -> BOOL {
+    WaitCursor((TRUE) as BOOL);
+    let szFileName = Globals.szFileName;
+    let outcome = safe_save::save(
+        &szFileName,
+        |szPath| WriteFileText(szPath),
+        || MayWriteOver(),
+    );
+    match outcome {
+        safe_save::Outcome::Saved => {
+            SendMessage(Globals.hEdit, EM_SETMODIFY, (FALSE) as _, 0);
+            SetFileName(szFileName.as_ptr());
+        }
+        safe_save::Outcome::Declined => {}
+        safe_save::Outcome::Failed(error) => {
+            SetLastError(error);
+            ShowLastError();
+        }
+    }
     WaitCursor((FALSE) as BOOL);
-    return bRet;
+    (outcome == safe_save::Outcome::Saved) as BOOL
 }
 #[no_mangle]
 pub unsafe extern "C" fn DoCloseFile() -> BOOL {
