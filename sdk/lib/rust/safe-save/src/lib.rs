@@ -48,6 +48,8 @@ const GENERIC_WRITE: u32 = 0x4000_0000;
 const DELETE: u32 = 0x1_0000;
 const READ_CONTROL: u32 = 0x2_0000;
 const WRITE_DAC: u32 = 0x4_0000;
+const FILE_SHARE_READ: u32 = 1;
+const OPEN_ALWAYS: u32 = 4;
 const SHARE_ALL: u32 = 7;
 const CREATE_NEW: u32 = 1;
 const OPEN_EXISTING: u32 = 3;
@@ -120,6 +122,7 @@ extern "system" {
     fn GetProcessHeap() -> Handle;
     fn HeapAlloc(heap: Handle, flags: u32, bytes: usize) -> *mut c_void;
     fn HeapFree(heap: Handle, flags: u32, memory: *mut c_void) -> i32;
+    fn SetEndOfFile(file: Handle) -> i32;
     fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32;
     fn SetFileAttributesW(name: *const u16, attributes: u32) -> i32;
     fn SetFileTime(
@@ -153,13 +156,65 @@ pub enum Error {
     CannotReplace(u32),
 }
 
+/// What became of a `save`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Saved,
+    /// Only writing over the old file would have worked, and the user didn't want that.
+    Declined,
+    /// A Win32 error code. The old file is as it was, unless the user agreed to write over it.
+    Failed(u32),
+}
+
+/// A whole save. `write` puts everything into the file it is given (the path ends in a zero, and
+/// the file may exist) and closes it. It runs again, on `target` itself, if no new file can take the
+/// target's place and `may_write_over` says yes: ask the user there.
+pub fn save(
+    target: &[u16],
+    mut write: impl FnMut(&[u16]) -> Result<(), u32>,
+    may_write_over: impl FnOnce() -> bool,
+) -> Outcome {
+    let result = SafeSave::begin(target).and_then(|save| {
+        write(save.path()).map_err(Error::Refused)?;
+        save.commit()
+    });
+    let result = match result {
+        Ok(()) => Ok(()),
+        Err(Error::Refused(error)) => Err(error),
+        Err(Error::CannotReplace(_)) if !may_write_over() => return Outcome::Declined,
+        Err(Error::CannotReplace(_)) => match name::terminated(target) {
+            Some(path) => write(&path),
+            None => Err(ERROR_FILENAME_EXCED_RANGE),
+        },
+    };
+    match result {
+        Ok(()) => Outcome::Saved,
+        Err(error) => Outcome::Failed(error),
+    }
+}
+
+/// Opens the file `path` for `write`, and cuts it off where `write` stopped. For use in the
+/// `write` of `save`. Files that are hidden or system files can be written too.
+pub fn write_file(path: &[u16], write: impl FnOnce(Handle) -> Result<(), u32>) -> Result<(), u32> {
+    let path = name::terminated(path).ok_or(ERROR_FILENAME_EXCED_RANGE)?;
+    let file = File::open_shared(&path, GENERIC_WRITE, OPEN_ALWAYS, FILE_SHARE_READ)?;
+    write(file.0)?;
+    let cut = check(unsafe { SetEndOfFile(file.0) });
+    // A device has no end to set.
+    if cut.is_err() && file.is_on_disk() {
+        return cut;
+    }
+    file.close()
+}
+
 /// Asks the user whether the new contents may go straight over the old file, after
 /// `Error::CannotReplace`. `title` and `text` are numbers of strings in the program itself; "%s" in
-/// the text stands for the file. No is the default.
+/// the text stands for the file. Title 0 is the owner's own title. No is the default.
 pub fn ask_to_write_over(owner: Handle, title: u32, text: u32, file: &[u16]) -> bool {
     extern "system" {
         fn GetModuleHandleW(name: *const u16) -> Handle;
         fn LoadStringW(module: Handle, id: u32, to: *mut u16, chars: i32) -> i32;
+        fn GetWindowTextW(window: Handle, to: *mut u16, chars: i32) -> i32;
         fn MessageBoxW(owner: Handle, text: *const u16, title: *const u16, flags: u32) -> i32;
     }
     const YESNO_WARNING_DEFAULT_NO: u32 = 0x4 | 0x30 | 0x100;
@@ -170,6 +225,9 @@ pub fn ask_to_write_over(owner: Handle, title: u32, text: u32, file: &[u16]) -> 
         let program = GetModuleHandleW(null());
         for (id, to) in [title, text].into_iter().zip(&mut strings) {
             LoadStringW(program, id, to.as_mut_ptr(), to.len() as i32);
+        }
+        if title == 0 {
+            GetWindowTextW(owner, strings[0].as_mut_ptr(), strings[0].len() as i32);
         }
         name::insert(&strings[1], file, &mut message);
         MessageBoxW(
@@ -183,6 +241,10 @@ pub fn ask_to_write_over(owner: Handle, title: u32, text: u32, file: &[u16]) -> 
 
 fn last_error() -> u32 {
     unsafe { GetLastError() }
+}
+
+fn attributes_of(path: &Path) -> u32 {
+    unsafe { GetFileAttributesW(path.as_ptr()) }
 }
 
 fn check(ok: i32) -> Result<(), u32> {
@@ -199,11 +261,15 @@ struct File(Handle);
 impl File {
     /// `path` ends in a zero, as every `Path` does.
     fn open(path: &Path, access: u32, disposition: u32) -> Result<File, u32> {
+        File::open_shared(path, access, disposition, SHARE_ALL)
+    }
+
+    fn open_shared(path: &Path, access: u32, disposition: u32, share: u32) -> Result<File, u32> {
         let handle = unsafe {
             CreateFileW(
                 path.as_ptr(),
                 access,
-                SHARE_ALL,
+                share,
                 null(),
                 disposition,
                 ATTRIBUTE_NORMAL,
@@ -215,6 +281,11 @@ impl File {
         } else {
             Ok(File(handle))
         }
+    }
+
+    /// Not a device or a pipe.
+    fn is_on_disk(&self) -> bool {
+        unsafe { GetFileType(self.0) == FILE_TYPE_DISK }
     }
 
     /// Close it and say whether that worked: a network file system may only report a failed
@@ -319,7 +390,7 @@ impl SafeSave {
             Ok(file) => file,
             Err(ERROR_FILE_NOT_FOUND) => {
                 // A link to a file that isn't there has attributes of its own.
-                if unsafe { GetFileAttributesW(path.as_ptr()) } != NO_ATTRIBUTES {
+                if attributes_of(&path) != NO_ATTRIBUTES {
                     return Err(Error::Refused(ERROR_FILE_NOT_FOUND));
                 }
                 let (temp, _) = create_temp(&path).map_err(Error::Refused)?;
@@ -338,7 +409,7 @@ impl SafeSave {
             }
         };
 
-        if unsafe { GetFileType(old.0) } != FILE_TYPE_DISK {
+        if !old.is_on_disk() {
             return Ok(SafeSave {
                 target: path,
                 temp: path,
@@ -351,7 +422,7 @@ impl SafeSave {
         let mut info = FileInfo::default();
         check(unsafe { GetFileInformationByHandle(old.0, &mut info) })
             .map_err(Error::CannotReplace)?;
-        let attributes = unsafe { GetFileAttributesW(path.as_ptr()) };
+        let attributes = attributes_of(&path);
         if attributes != NO_ATTRIBUTES && attributes & ATTRIBUTE_REPARSE_POINT != 0 {
             path = final_path(&old).map_err(Error::CannotReplace)?;
         }

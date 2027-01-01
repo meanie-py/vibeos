@@ -158,6 +158,7 @@ BEGIN
 Будь ласка, введіть що-небудь і спробуйте ще раз"
     STRING_DOESNOTEXIST "Файл '%s'\nне існує\n\n\
 Хочете створити новий файл?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "Файл '%s'\nбув змінений\n\n\
 Хочете зберегти зміни?"
     STRING_NOTFOUND "'%s' не знайдено."

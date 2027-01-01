@@ -1573,9 +1573,13 @@ pub unsafe extern "system" fn NtDebugContinue(
             core::ptr::null_mut(),
         );
         if status >= 0 {
-            ExAcquireFastMutex(core::ptr::addr_of_mut!((*debug_object).Mutex));
+            // SAFETY: the successful call transferred one reference.
+            let Some(debug_object) = crate::HANDLE_REFS.adopt(debug_object) else {
+                return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+            };
+            ExAcquireFastMutex(core::ptr::addr_of_mut!((*debug_object.as_ptr()).Mutex));
 
-            list_head = core::ptr::addr_of_mut!((*debug_object).EventList);
+            list_head = core::ptr::addr_of_mut!((*debug_object.as_ptr()).EventList);
             next_entry = (*list_head).Flink;
             while list_head != next_entry {
                 debug_event = CONTAINING_RECORD(
@@ -1588,7 +1592,7 @@ pub unsafe extern "system" fn NtDebugContinue(
                     if needs_wake != 0 {
                         (*debug_event).Flags &= !DEBUG_EVENT_INACTIVE;
                         KeSetEvent(
-                            core::ptr::addr_of_mut!((*debug_object).EventsPresent) as PVOID,
+                            core::ptr::addr_of_mut!((*debug_object.as_ptr()).EventsPresent) as PVOID,
                             0,
                             0u8,
                         );
@@ -1608,9 +1612,9 @@ pub unsafe extern "system" fn NtDebugContinue(
                 next_entry = (*next_entry).Flink;
             }
 
-            ExReleaseFastMutex(core::ptr::addr_of_mut!((*debug_object).Mutex));
+            ExReleaseFastMutex(core::ptr::addr_of_mut!((*debug_object.as_ptr()).Mutex));
 
-            ObDereferenceObject(debug_object as PVOID);
+            drop(debug_object);
 
             if needs_wake != 0 {
                 (*debug_event_to_wake).ApiMsg.ReturnedStatus = continue_status;
@@ -1650,9 +1654,13 @@ pub unsafe extern "system" fn NtDebugActiveProcess(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(process) = crate::HANDLE_REFS.adopt(process) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if process == PsGetCurrentProcess() || process == PsInitialSystemProcess as PEPROCESS {
-        ObDereferenceObject(process as PVOID);
+    if process.as_ptr() == PsGetCurrentProcess() || process.as_ptr() == PsInitialSystemProcess as PEPROCESS {
+        drop(process);
         return STATUS_ACCESS_DENIED;
     }
 
@@ -1665,28 +1673,33 @@ pub unsafe extern "system" fn NtDebugActiveProcess(
         core::ptr::null_mut(),
     );
     if status < 0 {
-        ObDereferenceObject(process as PVOID);
+        drop(process);
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(debug_object) = crate::HANDLE_REFS.adopt(debug_object) else {
+        drop(process);
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     if ExAcquireRundownProtection(core::ptr::addr_of_mut!(
-        (*(process as *mut _EPROCESS)).RundownProtect
+        (*(process.as_ptr() as *mut _EPROCESS)).RundownProtect
     )) == 0
     {
-        ObDereferenceObject(process as PVOID);
-        ObDereferenceObject(debug_object as PVOID);
+        drop(process);
+        drop(debug_object);
         return STATUS_PROCESS_IS_TERMINATING;
     }
 
-    status = DbgkpPostFakeProcessCreateMessages(process, debug_object, &mut last_thread);
-    status = DbgkpSetProcessDebugObject(process, debug_object, status, last_thread);
+    status = DbgkpPostFakeProcessCreateMessages(process.as_ptr(), debug_object.as_ptr(), &mut last_thread);
+    status = DbgkpSetProcessDebugObject(process.as_ptr(), debug_object.as_ptr(), status, last_thread);
 
     ExReleaseRundownProtection(core::ptr::addr_of_mut!(
-        (*(process as *mut _EPROCESS)).RundownProtect
+        (*(process.as_ptr() as *mut _EPROCESS)).RundownProtect
     ));
 
-    ObDereferenceObject(process as PVOID);
-    ObDereferenceObject(debug_object as PVOID);
+    drop(process);
+    drop(debug_object);
     status
 }
 
@@ -1885,13 +1898,17 @@ pub unsafe extern "system" fn NtWaitForDebugEvent(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(debug_object) = crate::HANDLE_REFS.adopt(debug_object) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     process = core::ptr::null_mut();
     thread = core::ptr::null_mut();
 
     loop {
         status = KeWaitForSingleObject(
-            core::ptr::addr_of_mut!((*debug_object).EventsPresent) as PVOID,
+            core::ptr::addr_of_mut!((*debug_object.as_ptr()).EventsPresent) as PVOID,
             0,
             previous_mode,
             alertable,
@@ -1910,12 +1927,12 @@ pub unsafe extern "system" fn NtWaitForDebugEvent(
         }
 
         got_event = 0u8;
-        ExAcquireFastMutex(core::ptr::addr_of_mut!((*debug_object).Mutex));
+        ExAcquireFastMutex(core::ptr::addr_of_mut!((*debug_object.as_ptr()).Mutex));
 
-        if (*debug_object).__bindgen_anon_1.__bindgen_anon_1.DebuggerInactive() != 0 {
+        if (*debug_object.as_ptr()).__bindgen_anon_1.__bindgen_anon_1.DebuggerInactive() != 0 {
             status = STATUS_DEBUGGER_INACTIVE;
         } else {
-            list_head = core::ptr::addr_of_mut!((*debug_object).EventList);
+            list_head = core::ptr::addr_of_mut!((*debug_object.as_ptr()).EventList);
             next_entry = (*list_head).Flink;
             while list_head != next_entry {
                 debug_event = CONTAINING_RECORD(
@@ -1927,7 +1944,7 @@ pub unsafe extern "system" fn NtWaitForDebugEvent(
                 if (*debug_event).Flags & (DEBUG_EVENT_INACTIVE | DEBUG_EVENT_READ) == 0 {
                     got_event = 1u8;
 
-                    next_entry2 = (*debug_object).EventList.Flink;
+                    next_entry2 = (*debug_object.as_ptr()).EventList.Flink;
                     while next_entry2 != next_entry {
                         debug_event2 = CONTAINING_RECORD(
             next_entry2 as PVOID,
@@ -1965,13 +1982,13 @@ pub unsafe extern "system" fn NtWaitForDebugEvent(
 
                 (*debug_event).Flags |= DEBUG_EVENT_READ;
             } else {
-                KeClearEvent(core::ptr::addr_of_mut!((*debug_object).EventsPresent) as PVOID);
+                KeClearEvent(core::ptr::addr_of_mut!((*debug_object.as_ptr()).EventsPresent) as PVOID);
             }
 
             status = STATUS_SUCCESS;
         }
 
-        ExReleaseFastMutex(core::ptr::addr_of_mut!((*debug_object).Mutex));
+        ExReleaseFastMutex(core::ptr::addr_of_mut!((*debug_object.as_ptr()).Mutex));
         if status < 0 {
             break;
         }
@@ -1996,7 +2013,7 @@ pub unsafe extern "system" fn NtWaitForDebugEvent(
         }
     }
 
-    ObDereferenceObject(debug_object as PVOID);
+    drop(debug_object);
 
     // C: `*StateChange = WaitStateChange` under _SEH2_TRY; the handler takes the code.
     if let Err(code) = ntkrnl_sys::probe::write_back(state_change, wait_state_change) {

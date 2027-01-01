@@ -1,5 +1,6 @@
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
+use crate::regedit::save::save_stream;
 pub static RUSTCONV_WSTR_0561B80DCBE9: [u16; 6] = [0x0022u16, 0x0025, 0x0073, 0x0022, 0x003D, 0x0000];
 pub static RUSTCONV_WSTR_097381A2F37D: [u16; 5] = [0x0068u16, 0x0065, 0x0078, 0x003A, 0x0000];
 pub static RUSTCONV_WSTR_10A8D224346F: [u16; 9] = [0x000Du16, 0x000A, 0x005B, 0x0025, 0x0073, 0x005D, 0x000D, 0x000A, 0x0000];
@@ -91,6 +92,7 @@ pub const UNKNOWN_DATA: i32 = 15;
 pub const SET_VALUE: i32 = 16;
 pub const NB_PARSER_STATES: i32 = 17;
 
+// nolint: struct-vs-clang (Rust-only: regproc.c is not compiled, and only regproc.rs makes and reads this; `cut` comes after the C's fields, which keep their order and offsets)
 #[repr(C)]
 pub struct parser {
     pub file: *mut FILE,
@@ -107,6 +109,8 @@ pub struct parser {
     pub backslash: BOOL,
     pub unicode_in_asc: BOOL,
     pub state: i32,
+    /// The last line read ends in the middle of something. The C has no such field.
+    pub cut: bool,
 }
 pub type PPARSER = *mut parser;
 
@@ -591,44 +595,39 @@ unsafe extern "C" fn free_parser_data(mut parser: *mut parser) {
     (*parser).data_size = 0 as DWORD;
 }
 
+/// Gives string data a terminator if it has none. Data of no bytes stays empty.
 unsafe extern "C" fn prepare_hex_string_data(mut parser: *mut parser) {
-    if (*parser).data_type == REG_EXPAND_SZ as DWORD
-        || (*parser).data_type == REG_MULTI_SZ as DWORD
-        || (*parser).data_type == REG_SZ as DWORD
-    {
-        if (*parser).is_unicode != 0 || ((*parser).is_unicode == 0 && (*parser).unicode_in_asc != 0) {
-            let mut data: *mut WCHAR = (*parser).data as *mut WCHAR;
-            let mut len: DWORD = ((*parser).data_size as usize)
-                .wrapping_div(::core::mem::size_of::<WCHAR>() as usize)
-                as DWORD;
-            if *data.offset(len.wrapping_sub(1 as DWORD) as isize) as ::core::ffi::c_int
-                != 0 as WCHAR as ::core::ffi::c_int
-            {
-                *data.offset(len as isize) = 0 as WCHAR;
-                (*parser).data_size = ((*parser).data_size as ::core::ffi::c_ulonglong)
-                    .wrapping_add(
-                        ::core::mem::size_of::<WCHAR>() as usize as ::core::ffi::c_ulonglong
-                    ) as DWORD as DWORD;
-            }
-        } else {
-            let mut data_0: *mut BYTE = (*parser).data as *mut BYTE;
-            if *data_0.offset((*parser).data_size.wrapping_sub(1 as DWORD) as isize)
-                as ::core::ffi::c_int
-                != 0 as BYTE as ::core::ffi::c_int
-            {
-                *data_0.offset((*parser).data_size as isize) = 0 as BYTE;
-                (*parser).data_size = (*parser).data_size.wrapping_add(1);
-            }
-            (*parser).data = GetWideStringN(
-                (*parser).data as *const ::core::ffi::c_char,
-                (*parser).data_size as ::core::ffi::c_int,
-                &raw mut (*parser).data_size,
-            ) as *mut ::core::ffi::c_void;
-            (*parser).data_size = ((*parser).data_size as ::core::ffi::c_ulonglong)
-                .wrapping_mul(::core::mem::size_of::<WCHAR>() as usize as ::core::ffi::c_ulonglong)
-                as DWORD as DWORD;
-            free(data_0 as *mut ::core::ffi::c_void);
+    let size = (*parser).data_size as usize;
+    if size == 0 || !matches!((*parser).data_type, REG_EXPAND_SZ | REG_MULTI_SZ | REG_SZ) {
+        return;
+    }
+    let data = realloc((*parser).data, (size + 2) as size_t) as *mut BYTE;
+    if data.is_null() {
+        return;
+    }
+    (*parser).data = data.cast();
+    *data.add(size) = 0;
+    *data.add(size + 1) = 0;
+
+    if (*parser).is_unicode != 0 || (*parser).unicode_in_asc != 0 {
+        let text = data.cast::<WCHAR>();
+        let len = size / 2;
+        if len == 0 || *text.add(len - 1) != 0 {
+            *text.add(len) = 0;
+            (*parser).data_size += 2;
         }
+    } else {
+        if *data.add(size - 1) != 0 {
+            (*parser).data_size += 1;
+        }
+        (*parser).data = GetWideStringN(
+            data.cast(),
+            (*parser).data_size as ::core::ffi::c_int,
+            &raw mut (*parser).data_size,
+        )
+        .cast();
+        (*parser).data_size *= 2;
+        free(data.cast());
     }
 }
 
@@ -770,6 +769,7 @@ unsafe extern "C" fn line_start_state(parser: *mut parser, pos: *mut WCHAR) -> *
         return core::ptr::null_mut();
     }
 
+    (*parser).cut = false;
     p = line;
     while *p != 0 {
         match *p as i32 {
@@ -807,6 +807,7 @@ unsafe extern "C" fn key_name_state(mut parser: *mut parser, mut pos: *mut WCHAR
         }
         key_end = wcsrchr(p, ']' as WCHAR) as *mut WCHAR;
         if key_end.is_null() {
+            (*parser).cut = true;
             break 'done;
         }
 
@@ -850,6 +851,7 @@ unsafe extern "C" fn quoted_value_name_state(
     free((*parser).value_name as *mut core::ffi::c_void);
     (*parser).value_name = core::ptr::null_mut::<WCHAR>();
     if REGPROC_unescape_string(val_name, core::ptr::addr_of_mut!(p)) == 0 {
+        (*parser).cut = true;
         set_state(parser, (LINE_START) as parser_state);
         return val_name;
     } else {
@@ -898,6 +900,7 @@ unsafe extern "C" fn data_start_state(mut parser: *mut parser, mut pos: *mut WCH
         }
         return p;
     }
+    (*parser).cut = true;
     set_state(parser, (LINE_START) as parser_state);
     p
 }
@@ -924,6 +927,7 @@ unsafe extern "C" fn data_type_state(parser: *mut parser, pos: *mut WCHAR) -> *m
     let mut line: *mut WCHAR = pos;
 
     if parse_data_type(parser, core::ptr::addr_of_mut!(line)) == 0 {
+        (*parser).cut = true;
         set_state(parser, (LINE_START) as parser_state);
         return line;
     }
@@ -948,12 +952,14 @@ unsafe extern "C" fn data_type_state(parser: *mut parser, pos: *mut WCHAR) -> *m
 }
 
 unsafe extern "C" fn string_data_state(parser: *mut parser, pos: *mut WCHAR) -> *mut WCHAR {
-    let mut line: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
+    // Not null: that would end the import. The C leaves it unset.
+    let mut line: *mut WCHAR = pos;
 
     (*parser).data = pos as *mut core::ffi::c_void;
 
     'invalid: {
         if REGPROC_unescape_string((*parser).data as *mut WCHAR, core::ptr::addr_of_mut!(line)) == 0 {
+            (*parser).cut = true;
             break 'invalid;
         }
 
@@ -985,6 +991,7 @@ unsafe extern "C" fn dword_data_state(parser: *mut parser, pos: *mut WCHAR) -> *
 
     if convert_hex_to_dword(line, (*parser).data as *mut DWORD) == 0 {
         // goto invalid
+        (*parser).cut = true;
         free_parser_data(parser);
         set_state(parser, (LINE_START) as parser_state);
         return line;
@@ -1046,9 +1053,12 @@ unsafe extern "C" fn hex_multiline_state(parser: *mut parser, pos: *mut WCHAR) -
 
     line = (get_line.unwrap_unchecked())((*parser).file);
     if line.is_null() {
+        // After a backslash there should have been more. What there is counts, as on Windows.
+        // And it is the end: get_line would start again, and `pos` is gone.
+        (*parser).cut = true;
         prepare_hex_string_data(parser);
-        set_state(parser, (SET_VALUE) as parser_state);
-        return pos;
+        set_value_state(parser, pos);
+        return core::ptr::null_mut();
     }
 
     while *line == ' ' as u16 || *line == '\t' as u16 {
@@ -1266,6 +1276,7 @@ pub unsafe extern "C" fn import_registry_file(mut reg_file: *mut FILE) -> BOOL {
         backslash: 0,
         unicode_in_asc: 0,
         state: HEADER,
+        cut: false,
     };
     let mut pos: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
 
@@ -1325,7 +1336,11 @@ pub unsafe extern "C" fn import_registry_file(mut reg_file: *mut FILE) -> BOOL {
     free(parser.value_name as *mut ::core::ffi::c_void);
     close_key(&raw mut parser);
 
-    return (TRUE) as BOOL;
+    // The C reports success for a file that can't be read to its end or that is cut off.
+    extern "C" {
+        fn ferror(file: *mut FILE) -> i32;
+    }
+    return (!parser.cut && ferror(reg_file) == 0) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn delete_registry_key(mut reg_key_name: *mut WCHAR) {
@@ -1797,55 +1812,12 @@ unsafe extern "C" fn export_registry_data(
     free(subkey_name as *mut ::core::ffi::c_void);
 }
 
-unsafe extern "C" fn REGPROC_open_export_file(
-    mut file_name: *mut WCHAR,
-    mut unicode: BOOL,
-) -> *mut FILE {
-    const REACTOS: bool = true;
-    let mut file: *mut FILE = core::ptr::null_mut::<FILE>();
-    if lstrcmpW(file_name as LPCWSTR, RUSTCONV_WSTR_28276425D458.as_ptr()) == 0 {
-        file = (__iob_func() as *mut FILE).offset(1) as *mut FILE;
-        _setmode(_fileno((file).cast()), (_O_BINARY as i32));
-    } else {
-        file = (_wfopen(file_name, RUSTCONV_WSTR_1EA9E69A696A.as_ptr())).cast();
-        if file.is_null() {
-            _wperror(RUSTCONV_WSTR_E89B9A83645C.as_ptr());
-            {
-                output_message(STRING_CANNOT_OPEN_FILE, file_name);
-                return core::ptr::null_mut::<FILE>();
-            }
-        }
+/// How a .reg file begins.
+fn export_header(unicode: BOOL) -> &'static [u8] {
+    if unicode == 0 {
+        return b"REGEDIT4\r\n";
     }
-
-    if unicode != 0 {
-        static bom: [BYTE; 2] = [0xff, 0xfe];
-        static header: [WCHAR; 39] = [
-    0x0057u16, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x0020, 0x0052, 0x0065,
-    0x0067, 0x0069, 0x0073, 0x0074, 0x0072, 0x0079, 0x0020, 0x0045, 0x0064, 0x0069,
-    0x0074, 0x006F, 0x0072, 0x0020, 0x0056, 0x0065, 0x0072, 0x0073, 0x0069, 0x006F,
-    0x006E, 0x0020, 0x0035, 0x002E, 0x0030, 0x0030, 0x000D, 0x000A, 0x0000,
-];
-
-        fwrite(
-            &raw const bom as *const BYTE as *const core::ffi::c_void,
-            core::mem::size_of::<BYTE>() as size_t,
-            ARRAY_SIZE!(bom) as size_t,
-            (file).cast(),
-        );
-        fwrite(
-            &raw const header as *const WCHAR as *const core::ffi::c_void,
-            core::mem::size_of::<WCHAR>() as size_t,
-            lstrlenW(&raw const header as *const WCHAR) as size_t,
-            (file).cast(),
-        );
-    } else {
-        fputs(
-            b"REGEDIT4\r\n\0" as *const u8 as *const core::ffi::c_char,
-            file,
-        );
-    }
-
-    return file;
+    b"\xff\xfeW\0i\0n\0d\0o\0w\0s\0 \0R\0e\0g\0i\0s\0t\0r\0y\0 \0E\0d\0i\0t\0o\0r\0 \0V\0e\0r\0s\0i\0o\0n\0 \05\0.\00\00\0\r\0\n\0"
 }
 
 unsafe extern "C" fn open_export_key(key_class: HKEY, subkey: *mut WCHAR, path: *mut WCHAR) -> HKEY {
@@ -1869,11 +1841,11 @@ unsafe extern "C" fn export_key(
     mut file_name: *mut WCHAR,
     mut path: *mut WCHAR,
     mut unicode: BOOL,
+    owner: HWND,
 ) -> BOOL {
     let mut key_class: HKEY = core::ptr::null_mut();
     let mut key: HKEY = core::ptr::null_mut();
     let mut subkey: *mut WCHAR = core::ptr::null_mut();
-    let mut fp: *mut FILE = core::ptr::null_mut();
 
     key_class = parse_key_name(path, core::ptr::addr_of_mut!(subkey));
     if key_class.is_null() {
@@ -1889,61 +1861,59 @@ unsafe extern "C" fn export_key(
         return (FALSE) as BOOL;
     }
 
-    fp = REGPROC_open_export_file(file_name, unicode);
-    if fp.is_null() {
-        return (TRUE) as BOOL;
-    }
-    export_registry_data(fp, key, path, unicode);
-    export_newline(fp, unicode);
-    fclose(fp);
+    let saved = save_stream(file_name, owner, export_header(unicode), |fp| {
+        export_registry_data(fp, key, path, unicode);
+        export_newline(fp, unicode);
+        true
+    });
 
     RegCloseKey(key);
-    return (TRUE) as BOOL;
+    saved as BOOL
 }
 
-unsafe extern "C" fn export_all(mut file_name: *mut WCHAR, mut path: *mut WCHAR, mut unicode: BOOL) -> BOOL {
-    let mut fp: *mut FILE = ::core::ptr::null_mut::<FILE>();
-    let mut i: ::core::ffi::c_int = 0;
-    let mut classes: [HKEY; 2] = [HKEY_LOCAL_MACHINE, HKEY_USERS];
-    let mut key: HKEY = ::core::ptr::null_mut::<HKEY__>();
-    let mut class_name: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
-    fp = REGPROC_open_export_file(file_name, unicode);
-    if fp.is_null() {
-        return (TRUE) as BOOL;
-    }
-    i = 0 as ::core::ffi::c_int;
-    while (i as usize) < ARRAY_SIZE!(classes) as usize {
-        key = open_export_key(classes[i as usize], ::core::ptr::null_mut::<WCHAR>(), path);
-        if key.is_null() {
-            fclose(fp);
-            return (FALSE) as BOOL;
+unsafe extern "C" fn export_all(
+    file_name: *mut WCHAR,
+    path: *mut WCHAR,
+    unicode: BOOL,
+    owner: HWND,
+) -> BOOL {
+    let classes: [HKEY; 2] = [HKEY_LOCAL_MACHINE, HKEY_USERS];
+    save_stream(file_name, owner, export_header(unicode), |fp| {
+        for (i, &class) in classes.iter().enumerate() {
+            let key = open_export_key(class, core::ptr::null_mut(), path);
+            if key.is_null() {
+                return false;
+            }
+            let name = *(&raw const reg_class_namesW as *const *const WCHAR).add(i);
+            let class_name = malloc(
+                (lstrlenW(name) as usize + 1) as size_t * core::mem::size_of::<WCHAR>() as size_t,
+            ) as *mut WCHAR;
+            if class_name.is_null() {
+                RegCloseKey(key);
+                return false;
+            }
+            lstrcpyW(class_name, name);
+            export_registry_data(fp, class, class_name, unicode);
+            free(class_name as *mut core::ffi::c_void);
+            RegCloseKey(key);
         }
-        class_name = malloc(
-            ((lstrlenW(
-                *(&raw mut reg_class_namesW as *mut *const WCHAR).offset(i as isize) as LPCWSTR,
-            ) + 1 as ::core::ffi::c_int) as size_t)
-                .wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t),
-        ) as *mut WCHAR;
-        lstrcpyW(
-            class_name as LPWSTR,
-            *(&raw mut reg_class_namesW as *mut *const WCHAR).offset(i as isize) as LPCWSTR,
-        );
-        export_registry_data(fp, classes[i as usize], class_name, unicode);
-        free(class_name as *mut ::core::ffi::c_void);
-        RegCloseKey(key);
-        i += 1;
-    }
-    export_newline(fp, unicode);
-    fclose(fp);
-    return (TRUE) as BOOL;
+        export_newline(fp, unicode);
+        true
+    }) as BOOL
 }
+/// `owner` is null for the command line.
 #[no_mangle]
-pub unsafe extern "C" fn export_registry_key(file_name: *mut WCHAR, path: *mut WCHAR, format: DWORD) -> BOOL {
+pub unsafe extern "C" fn export_registry_key(
+    file_name: *mut WCHAR,
+    path: *mut WCHAR,
+    format: DWORD,
+    owner: HWND,
+) -> BOOL {
     let unicode: BOOL = (format == REG_FORMAT_5) as BOOL;
 
     if !path.is_null() && *path != 0 {
-        return export_key(file_name, path, unicode);
+        return export_key(file_name, path, unicode, owner);
     } else {
-        return export_all(file_name, path, unicode);
+        return export_all(file_name, path, unicode, owner);
     }
 }
