@@ -621,7 +621,7 @@ pub unsafe extern "system" fn WsTcFindProvider(
         Entry = (*Entry).Flink;
         Provider = (*CatalogEntry).Provider;
 
-        if !Provider.is_null() && !IsEqualGUID(core::ptr::addr_of_mut!((*CatalogEntry).ProtocolInfo.ProviderId), ProviderId) {
+        if !Provider.is_null() && IsEqualGUID(core::ptr::addr_of_mut!((*CatalogEntry).ProtocolInfo.ProviderId), ProviderId) {
             return Provider;
         }
     }
@@ -782,7 +782,7 @@ pub unsafe extern "system" fn WsTcFindIfsProviderForSocket(
 
             Entry = (*Entry).Flink;
 
-            if ((*CatalogEntry).ProtocolInfo.dwServiceFlags1 & XP1_IFS_HANDLES) != 0 {
+            if ((*CatalogEntry).ProtocolInfo.dwServiceFlags1 & XP1_IFS_HANDLES) == 0 {
                 continue;
             }
 

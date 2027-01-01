@@ -156,6 +156,7 @@ START_TEST(ObHandle)
     OBJECT_ATTRIBUTES ObjectAttributes;
     HANDLE KernelDirectoryHandle;
     HANDLE UserDirectoryHandle;
+    HANDLE EventHandle;
 
     Status = ObOpenObjectByPointer(PsInitialSystemProcess,
                                    OBJ_KERNEL_HANDLE,
@@ -253,12 +254,13 @@ START_TEST(ObHandle)
             ok_eq_hex(Status, STATUS_SUCCESS);
         else
             ok_eq_hex(Status, STATUS_INVALID_HANDLE);
-        DPRINT("Closing 123 handle (NtClose)\n");
-        Status = NtClose(LongToHandle(123));
-        if (GetNTVersion() >= _WIN32_WINNT_WIN8)
-            ok_eq_hex(Status, STATUS_SUCCESS);
-        else if (GetNTVersion() != _WIN32_WINNT_WS03)
-            ok_eq_hex(Status, STATUS_INVALID_HANDLE);
+        DPRINT("Closing an open handle (NtClose)\n");
+        /* The two low bits of a handle don't count */
+        InitializeObjectAttributes(&ObjectAttributes, NULL, 0, NULL, NULL);
+        Status = ZwCreateEvent(&EventHandle, EVENT_ALL_ACCESS, &ObjectAttributes, NotificationEvent, FALSE);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+        Status = NtClose((HANDLE)((ULONG_PTR)EventHandle | 3));
+        ok_eq_hex(Status, STATUS_SUCCESS);
         DPRINT("Closing 123 kernel handle (NtClose)\n");
         Status = NtClose(LongToHandle(123 | 0x80000000));
         ok_eq_hex(Status, STATUS_INVALID_HANDLE);
