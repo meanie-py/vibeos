@@ -1,11 +1,12 @@
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::base::*;
-use ntkrnl_sys::ddk::{INT_PTR, PULONGLONG};
+use ntkrnl_sys::ddk::{CONTEXT, INT_PTR, PULONGLONG};
 use ntkrnl_sys::ex::*;
 use ntkrnl_sys::mm::*;
 
 use core::ffi::c_void;
+use core::mem::offset_of;
 use crate::kdb::{KdbpSafeReadMemory};
 
 type RPN_BINARY_OPERATOR = Option<unsafe extern "C" fn(ULONGLONG, ULONGLONG) -> ULONGLONG>;
@@ -72,163 +73,71 @@ struct RPN_STACK_STORAGE {
 
 struct RegisterMapping {
     Name: &'static [u8],
-    Offset: UCHAR,
+    Offset: u16,
     Size: UCHAR,
+}
+
+const fn register(Name: &'static [u8], Offset: usize, Size: usize) -> RegisterMapping {
+    RegisterMapping { Name, Offset: Offset as u16, Size: Size as UCHAR }
+}
+
+const fn field_size<T, F>(_: fn(&T) -> &F) -> usize {
+    core::mem::size_of::<F>()
 }
 
 #[cfg(target_arch = "x86")]
 static REGISTER_TO_TRAP_FRAME: &[RegisterMapping] = &[
-    RegisterMapping { Name: b"eip\0", Offset: offset_of_eip(), Size: size_of_eip() },
-    RegisterMapping { Name: b"eflags\0", Offset: offset_of_eflags(), Size: size_of_eflags() },
-    RegisterMapping { Name: b"eax\0", Offset: offset_of_eax(), Size: size_of_eax() },
-    RegisterMapping { Name: b"ebx\0", Offset: offset_of_ebx(), Size: size_of_ebx() },
-    RegisterMapping { Name: b"ecx\0", Offset: offset_of_ecx(), Size: size_of_ecx() },
-    RegisterMapping { Name: b"edx\0", Offset: offset_of_edx(), Size: size_of_edx() },
-    RegisterMapping { Name: b"esi\0", Offset: offset_of_esi(), Size: size_of_esi() },
-    RegisterMapping { Name: b"edi\0", Offset: offset_of_edi(), Size: size_of_edi() },
-    RegisterMapping { Name: b"esp\0", Offset: offset_of_esp(), Size: size_of_esp() },
-    RegisterMapping { Name: b"ebp\0", Offset: offset_of_ebp(), Size: size_of_ebp() },
-    RegisterMapping { Name: b"cs\0", Offset: offset_of_cs(), Size: 2 },
-    RegisterMapping { Name: b"ds\0", Offset: offset_of_ds(), Size: size_of_ds() },
-    RegisterMapping { Name: b"es\0", Offset: offset_of_es(), Size: size_of_es() },
-    RegisterMapping { Name: b"fs\0", Offset: offset_of_fs(), Size: size_of_fs() },
-    RegisterMapping { Name: b"gs\0", Offset: offset_of_gs(), Size: size_of_gs() },
-    RegisterMapping { Name: b"ss\0", Offset: offset_of_ss(), Size: size_of_ss() },
-    RegisterMapping { Name: b"dr0\0", Offset: offset_of_dr0(), Size: size_of_dr0() },
-    RegisterMapping { Name: b"dr1\0", Offset: offset_of_dr1(), Size: size_of_dr1() },
-    RegisterMapping { Name: b"dr2\0", Offset: offset_of_dr2(), Size: size_of_dr2() },
-    RegisterMapping { Name: b"dr3\0", Offset: offset_of_dr3(), Size: size_of_dr3() },
-    RegisterMapping { Name: b"dr6\0", Offset: offset_of_dr6(), Size: size_of_dr6() },
-    RegisterMapping { Name: b"dr7\0", Offset: offset_of_dr7(), Size: size_of_dr7() },
+    register(b"eip\0", offset_of!(CONTEXT, Eip), field_size(|c: &CONTEXT| &c.Eip)),
+    register(b"eflags\0", offset_of!(CONTEXT, EFlags), field_size(|c: &CONTEXT| &c.EFlags)),
+    register(b"eax\0", offset_of!(CONTEXT, Eax), field_size(|c: &CONTEXT| &c.Eax)),
+    register(b"ebx\0", offset_of!(CONTEXT, Ebx), field_size(|c: &CONTEXT| &c.Ebx)),
+    register(b"ecx\0", offset_of!(CONTEXT, Ecx), field_size(|c: &CONTEXT| &c.Ecx)),
+    register(b"edx\0", offset_of!(CONTEXT, Edx), field_size(|c: &CONTEXT| &c.Edx)),
+    register(b"esi\0", offset_of!(CONTEXT, Esi), field_size(|c: &CONTEXT| &c.Esi)),
+    register(b"edi\0", offset_of!(CONTEXT, Edi), field_size(|c: &CONTEXT| &c.Edi)),
+    register(b"esp\0", offset_of!(CONTEXT, Esp), field_size(|c: &CONTEXT| &c.Esp)),
+    register(b"ebp\0", offset_of!(CONTEXT, Ebp), field_size(|c: &CONTEXT| &c.Ebp)),
+    // Only the lower 2 bytes.
+    register(b"cs\0", offset_of!(CONTEXT, SegCs), 2),
+    register(b"ds\0", offset_of!(CONTEXT, SegDs), field_size(|c: &CONTEXT| &c.SegDs)),
+    register(b"es\0", offset_of!(CONTEXT, SegEs), field_size(|c: &CONTEXT| &c.SegEs)),
+    register(b"fs\0", offset_of!(CONTEXT, SegFs), field_size(|c: &CONTEXT| &c.SegFs)),
+    register(b"gs\0", offset_of!(CONTEXT, SegGs), field_size(|c: &CONTEXT| &c.SegGs)),
+    register(b"ss\0", offset_of!(CONTEXT, SegSs), field_size(|c: &CONTEXT| &c.SegSs)),
+    register(b"dr0\0", offset_of!(CONTEXT, Dr0), field_size(|c: &CONTEXT| &c.Dr0)),
+    register(b"dr1\0", offset_of!(CONTEXT, Dr1), field_size(|c: &CONTEXT| &c.Dr1)),
+    register(b"dr2\0", offset_of!(CONTEXT, Dr2), field_size(|c: &CONTEXT| &c.Dr2)),
+    register(b"dr3\0", offset_of!(CONTEXT, Dr3), field_size(|c: &CONTEXT| &c.Dr3)),
+    register(b"dr6\0", offset_of!(CONTEXT, Dr6), field_size(|c: &CONTEXT| &c.Dr6)),
+    register(b"dr7\0", offset_of!(CONTEXT, Dr7), field_size(|c: &CONTEXT| &c.Dr7)),
 ];
 
 #[cfg(not(target_arch = "x86"))]
 static REGISTER_TO_TRAP_FRAME: &[RegisterMapping] = &[
-    RegisterMapping { Name: b"rip\0", Offset: offset_of_rip(), Size: size_of_rip() },
-    RegisterMapping { Name: b"eflags\0", Offset: offset_of_eflags(), Size: size_of_eflags() },
-    RegisterMapping { Name: b"rax\0", Offset: offset_of_rax(), Size: size_of_rax() },
-    RegisterMapping { Name: b"rbx\0", Offset: offset_of_rbx(), Size: size_of_rbx() },
-    RegisterMapping { Name: b"rcx\0", Offset: offset_of_rcx(), Size: size_of_rcx() },
-    RegisterMapping { Name: b"rdx\0", Offset: offset_of_rdx(), Size: size_of_rdx() },
-    RegisterMapping { Name: b"rsi\0", Offset: offset_of_rsi(), Size: size_of_rsi() },
-    RegisterMapping { Name: b"rdi\0", Offset: offset_of_rdi(), Size: size_of_rdi() },
-    RegisterMapping { Name: b"rsp\0", Offset: offset_of_rsp(), Size: size_of_rsp() },
-    RegisterMapping { Name: b"rbp\0", Offset: offset_of_rbp(), Size: size_of_rbp() },
-    RegisterMapping { Name: b"cs\0", Offset: offset_of_cs(), Size: 2 },
-    RegisterMapping { Name: b"ds\0", Offset: offset_of_ds(), Size: size_of_ds() },
-    RegisterMapping { Name: b"es\0", Offset: offset_of_es(), Size: size_of_es() },
-    RegisterMapping { Name: b"fs\0", Offset: offset_of_fs(), Size: size_of_fs() },
-    RegisterMapping { Name: b"gs\0", Offset: offset_of_gs(), Size: size_of_gs() },
-    RegisterMapping { Name: b"ss\0", Offset: offset_of_ss(), Size: size_of_ss() },
-    RegisterMapping { Name: b"dr0\0", Offset: offset_of_dr0(), Size: size_of_dr0() },
-    RegisterMapping { Name: b"dr1\0", Offset: offset_of_dr1(), Size: size_of_dr1() },
-    RegisterMapping { Name: b"dr2\0", Offset: offset_of_dr2(), Size: size_of_dr2() },
-    RegisterMapping { Name: b"dr3\0", Offset: offset_of_dr3(), Size: size_of_dr3() },
-    RegisterMapping { Name: b"dr6\0", Offset: offset_of_dr6(), Size: size_of_dr6() },
-    RegisterMapping { Name: b"dr7\0", Offset: offset_of_dr7(), Size: size_of_dr7() },
+    register(b"rip\0", offset_of!(CONTEXT, Rip), field_size(|c: &CONTEXT| &c.Rip)),
+    register(b"eflags\0", offset_of!(CONTEXT, EFlags), field_size(|c: &CONTEXT| &c.EFlags)),
+    register(b"rax\0", offset_of!(CONTEXT, Rax), field_size(|c: &CONTEXT| &c.Rax)),
+    register(b"rbx\0", offset_of!(CONTEXT, Rbx), field_size(|c: &CONTEXT| &c.Rbx)),
+    register(b"rcx\0", offset_of!(CONTEXT, Rcx), field_size(|c: &CONTEXT| &c.Rcx)),
+    register(b"rdx\0", offset_of!(CONTEXT, Rdx), field_size(|c: &CONTEXT| &c.Rdx)),
+    register(b"rsi\0", offset_of!(CONTEXT, Rsi), field_size(|c: &CONTEXT| &c.Rsi)),
+    register(b"rdi\0", offset_of!(CONTEXT, Rdi), field_size(|c: &CONTEXT| &c.Rdi)),
+    register(b"rsp\0", offset_of!(CONTEXT, Rsp), field_size(|c: &CONTEXT| &c.Rsp)),
+    register(b"rbp\0", offset_of!(CONTEXT, Rbp), field_size(|c: &CONTEXT| &c.Rbp)),
+    // Only the lower 2 bytes.
+    register(b"cs\0", offset_of!(CONTEXT, SegCs), 2),
+    register(b"ds\0", offset_of!(CONTEXT, SegDs), field_size(|c: &CONTEXT| &c.SegDs)),
+    register(b"es\0", offset_of!(CONTEXT, SegEs), field_size(|c: &CONTEXT| &c.SegEs)),
+    register(b"fs\0", offset_of!(CONTEXT, SegFs), field_size(|c: &CONTEXT| &c.SegFs)),
+    register(b"gs\0", offset_of!(CONTEXT, SegGs), field_size(|c: &CONTEXT| &c.SegGs)),
+    register(b"ss\0", offset_of!(CONTEXT, SegSs), field_size(|c: &CONTEXT| &c.SegSs)),
+    register(b"dr0\0", offset_of!(CONTEXT, Dr0), field_size(|c: &CONTEXT| &c.Dr0)),
+    register(b"dr1\0", offset_of!(CONTEXT, Dr1), field_size(|c: &CONTEXT| &c.Dr1)),
+    register(b"dr2\0", offset_of!(CONTEXT, Dr2), field_size(|c: &CONTEXT| &c.Dr2)),
+    register(b"dr3\0", offset_of!(CONTEXT, Dr3), field_size(|c: &CONTEXT| &c.Dr3)),
+    register(b"dr6\0", offset_of!(CONTEXT, Dr6), field_size(|c: &CONTEXT| &c.Dr6)),
+    register(b"dr7\0", offset_of!(CONTEXT, Dr7), field_size(|c: &CONTEXT| &c.Dr7)),
 ];
-
-#[cfg(target_arch = "x86")]
-const fn offset_of_eip() -> u8 { 0 }
-#[cfg(target_arch = "x86")]
-const fn size_of_eip() -> u8 { 4 }
-#[cfg(not(target_arch = "x86"))]
-const fn offset_of_rip() -> u8 { 0 }
-#[cfg(not(target_arch = "x86"))]
-const fn size_of_rip() -> u8 { 8 }
-
-const fn offset_of_eflags() -> u8 { 0 }
-const fn size_of_eflags() -> u8 { 4 }
-
-#[cfg(target_arch = "x86")]
-const fn offset_of_eax() -> u8 { 0 }
-#[cfg(target_arch = "x86")]
-const fn size_of_eax() -> u8 { 4 }
-#[cfg(target_arch = "x86")]
-const fn offset_of_ebx() -> u8 { 0 }
-#[cfg(target_arch = "x86")]
-const fn size_of_ebx() -> u8 { 4 }
-#[cfg(target_arch = "x86")]
-const fn offset_of_ecx() -> u8 { 0 }
-#[cfg(target_arch = "x86")]
-const fn size_of_ecx() -> u8 { 4 }
-#[cfg(target_arch = "x86")]
-const fn offset_of_edx() -> u8 { 0 }
-#[cfg(target_arch = "x86")]
-const fn size_of_edx() -> u8 { 4 }
-#[cfg(target_arch = "x86")]
-const fn offset_of_esi() -> u8 { 0 }
-#[cfg(target_arch = "x86")]
-const fn size_of_esi() -> u8 { 4 }
-#[cfg(target_arch = "x86")]
-const fn offset_of_edi() -> u8 { 0 }
-#[cfg(target_arch = "x86")]
-const fn size_of_edi() -> u8 { 4 }
-#[cfg(target_arch = "x86")]
-const fn offset_of_esp() -> u8 { 0 }
-#[cfg(target_arch = "x86")]
-const fn size_of_esp() -> u8 { 4 }
-#[cfg(target_arch = "x86")]
-const fn offset_of_ebp() -> u8 { 0 }
-#[cfg(target_arch = "x86")]
-const fn size_of_ebp() -> u8 { 4 }
-
-#[cfg(not(target_arch = "x86"))]
-const fn offset_of_rax() -> u8 { 0 }
-#[cfg(not(target_arch = "x86"))]
-const fn size_of_rax() -> u8 { 8 }
-#[cfg(not(target_arch = "x86"))]
-const fn offset_of_rbx() -> u8 { 0 }
-#[cfg(not(target_arch = "x86"))]
-const fn size_of_rbx() -> u8 { 8 }
-#[cfg(not(target_arch = "x86"))]
-const fn offset_of_rcx() -> u8 { 0 }
-#[cfg(not(target_arch = "x86"))]
-const fn size_of_rcx() -> u8 { 8 }
-#[cfg(not(target_arch = "x86"))]
-const fn offset_of_rdx() -> u8 { 0 }
-#[cfg(not(target_arch = "x86"))]
-const fn size_of_rdx() -> u8 { 8 }
-#[cfg(not(target_arch = "x86"))]
-const fn offset_of_rsi() -> u8 { 0 }
-#[cfg(not(target_arch = "x86"))]
-const fn size_of_rsi() -> u8 { 8 }
-#[cfg(not(target_arch = "x86"))]
-const fn offset_of_rdi() -> u8 { 0 }
-#[cfg(not(target_arch = "x86"))]
-const fn size_of_rdi() -> u8 { 8 }
-#[cfg(not(target_arch = "x86"))]
-const fn offset_of_rsp() -> u8 { 0 }
-#[cfg(not(target_arch = "x86"))]
-const fn size_of_rsp() -> u8 { 8 }
-#[cfg(not(target_arch = "x86"))]
-const fn offset_of_rbp() -> u8 { 0 }
-#[cfg(not(target_arch = "x86"))]
-const fn size_of_rbp() -> u8 { 8 }
-
-const fn offset_of_cs() -> u8 { 0 }
-const fn offset_of_ds() -> u8 { 0 }
-const fn size_of_ds() -> u8 { 4 }
-const fn offset_of_es() -> u8 { 0 }
-const fn size_of_es() -> u8 { 4 }
-const fn offset_of_fs() -> u8 { 0 }
-const fn size_of_fs() -> u8 { 4 }
-const fn offset_of_gs() -> u8 { 0 }
-const fn size_of_gs() -> u8 { 4 }
-const fn offset_of_ss() -> u8 { 0 }
-const fn size_of_ss() -> u8 { 4 }
-const fn offset_of_dr0() -> u8 { 0 }
-const fn size_of_dr0() -> u8 { 4 }
-const fn offset_of_dr1() -> u8 { 0 }
-const fn size_of_dr1() -> u8 { 4 }
-const fn offset_of_dr2() -> u8 { 0 }
-const fn size_of_dr2() -> u8 { 4 }
-const fn offset_of_dr3() -> u8 { 0 }
-const fn size_of_dr3() -> u8 { 4 }
-const fn offset_of_dr6() -> u8 { 0 }
-const fn size_of_dr6() -> u8 { 4 }
-const fn offset_of_dr7() -> u8 { 0 }
-const fn size_of_dr7() -> u8 { 4 }
 
 unsafe extern "C" fn RpnBinaryOperatorAdd(a: ULONGLONG, b: ULONGLONG) -> ULONGLONG {
     a.wrapping_add(b)

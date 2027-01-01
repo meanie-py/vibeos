@@ -551,6 +551,37 @@ pub unsafe extern "system" fn FatRemoveMcbEntry(
         FsRtlRemoveLargeMcbEntry(Mcb, vbo as i64, sector_count as i64);
     }
 }
+/// How often the drive's medium was changed, or None if that can't be found out. The same number as in
+/// `Vcb.ChangeCount`, which is 0 for a drive whose medium can't be changed.
+unsafe fn medium_count(IrpContext: PIRP_CONTEXT, Vcb: *mut VCB) -> Option<u32> {
+    let mut Iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
+    let mut Count: u32 = 0;
+    if FlagOn(
+        (*(*Vcb).TargetDeviceObject).Characteristics,
+        0x1, /* FILE_REMOVABLE_MEDIA */
+    ) == 0
+    {
+        return Some(0);
+    }
+    let Status = FatPerformDevIoCtrl(
+        (IrpContext).cast(),
+        0x00074800, /* IOCTL_DISK_CHECK_VERIFY */
+        (*Vcb).TargetDeviceObject,
+        core::ptr::null_mut(),
+        0,
+        (&raw mut Count).cast(),
+        core::mem::size_of::<u32>() as u32,
+        false as u8,
+        true as u8,
+        &mut Iosb,
+    );
+    // FatVerifyVolume takes an answer of another size for 0 as well.
+    if Iosb.Information != core::mem::size_of::<u32>() as _ {
+        Count = 0;
+    }
+    (Status >= 0).then_some(Count)
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn FatVerifyVolume(
     IrpContext: PIRP_CONTEXT,
@@ -837,15 +868,32 @@ pub unsafe extern "system" fn FatVerifyVolume(
 
         // try_exit: NOTHING;
 
+        //  Not in the C: a copy of the medium has the same label, serial number and layout. Before
+        //  anything is flushed, the Ea file included.
+        if !*VerifyAlreadyDone_ptr {
+            FatAcquireExclusiveVolume(IrpContext, Vcb);
+            *ReleaseEntireVolume_ptr = true;
+
+            if *Status_ptr == STATUS_SUCCESS && (*Vcb).VcbCondition == VcbGood {
+                let quiet = BooleanFlagOn(((*IrpSp).Flags) as u32, 0x1 /* SL_ALLOW_RAW_MOUNT */);
+                ClearFlag!((*Vcb).VcbState, crate::fat_compare::VCB_STATE_FLAG_NO_REMOUNT);
+                match crate::fat_compare::compare(IrpContext, Vcb, quiet) {
+                    crate::fat_compare::Medium::Same => {}
+                    crate::fat_compare::Medium::Unreadable => *Status_ptr = STATUS_WRONG_VOLUME,
+                    crate::fat_compare::Medium::Other => {
+                        SetFlag!((*Vcb).VcbState, crate::fat_compare::VCB_STATE_FLAG_NO_REMOUNT);
+                        *Status_ptr = STATUS_WRONG_VOLUME;
+                    }
+                }
+            }
+        }
+
         //  Put the Ea file back in a initial state.
         FatCloseEaFile(IrpContext, Vcb, (*Status_ptr == STATUS_SUCCESS) as u8);
 
         //  Mark all Fcbs as needing verification, but only if we really have
         //  to do it.
         if !*VerifyAlreadyDone_ptr {
-            FatAcquireExclusiveVolume(IrpContext, Vcb);
-            *ReleaseEntireVolume_ptr = true;
-
             FatMarkFcbCondition(IrpContext, (*Vcb).RootDcb, (crate::types::_FCB_CONDITION_FcbNeedsToBeVerified as u32) as i32, 1);
         }
 
@@ -884,12 +932,19 @@ pub unsafe extern "system" fn FatVerifyVolume(
                 *ReleaseEntireVolume_ptr = true;
             }
 
+            if *Status_ptr == STATUS_SUCCESS {
+                crate::verfysup::record_file_sizes(IrpContext, Vcb);
+            }
+
             //  Get rid of any cached data, flushing first.
             FatPurgeReferencedFileObjects(IrpContext, (*Vcb).RootDcb, 1 /* Flush */);
 
             //  Flush and Purge the volume file.
-            let _ = FatFlushFat((IrpContext).cast(), Vcb);
-            CcPurgeCacheSection(core::ptr::addr_of_mut!((*Vcb).SectionObjectPointers), core::ptr::null_mut(), 0, 0);
+            let flushed = FatFlushFat((IrpContext).cast(), Vcb) >= 0;
+            let gone = CcPurgeCacheSection(core::ptr::addr_of_mut!((*Vcb).SectionObjectPointers), core::ptr::null_mut(), 0, 0) != 0;
+            if !flushed && !gone {
+                crate::fat_writes::list_lost();
+            }
 
             //  Redo the allocation support with newly paged stuff.
             FatTearDownAllocationSupport(IrpContext, Vcb);
@@ -909,7 +964,16 @@ pub unsafe extern "system" fn FatVerifyVolume(
 
         if *ClearVerify_ptr {
             //  Mark the device as no longer needing verification.
-            ClearFlag!((*(*Vpb).RealDevice).Flags, 0x2 /* DO_VERIFY_VOLUME */);
+            //  Unless the medium has been changed once more since it was read above: FAT pages are written
+            //  without the volume's resource, and this flag alone keeps them off a new medium. Asked again
+            //  afterwards, for a change that came in between. The C keeps the count and doesn't look at it.
+            let unchanged = || medium_count(IrpContext, Vcb) == Some((*Vcb).ChangeCount);
+            if unchanged() {
+                crate::flags::set_verify((*Vpb).RealDevice.cast(), false);
+                if !unchanged() {
+                    crate::flags::set_verify((*Vpb).RealDevice.cast(), true);
+                }
+            }
         }
     }, |_, abnormal| {
         DebugUnwind!(b"FatVerifyVolume\0".as_ptr() as *const i8);
@@ -12026,7 +12090,7 @@ pub unsafe extern "system" fn FatMountVolume(
         *p_real_device = (*Vpb).RealDevice;
 
         if FlagOn(((**p_real_device).Flags) as u32, DO_VERIFY_VOLUME) != 0 {
-            ClearFlag!((**p_real_device).Flags, DO_VERIFY_VOLUME);
+            crate::flags::set_verify((*p_real_device).cast(), false);
             *p_we_cleared = 1u8;
         }
 
@@ -12190,6 +12254,7 @@ pub unsafe extern "system" fn FatMountVolume(
 
             if (*OldVpb).SerialNumber == (*Vpb).SerialNumber
                 && (**p_old_vcb).VcbCondition == VcbNotMounted
+                && FlagOn((**p_old_vcb).VcbState, crate::fat_compare::VCB_STATE_FLAG_NO_REMOUNT) == 0
                 && (*OldVpb).RealDevice == (*p_real_device)
                 && (*OldVpb).VolumeLabelLength == (*Vpb).VolumeLabelLength
                 && RtlEqualMemory(

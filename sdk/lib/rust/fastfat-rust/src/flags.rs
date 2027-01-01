@@ -32,3 +32,15 @@ pub(crate) unsafe fn set<T: Flag, F: Flag>(x: *mut T, f: F) {
 pub(crate) unsafe fn clear<T: Flag, F: Flag>(x: *mut T, f: F) {
     *x = T::from_bits((*x).bits() & !f.bits());
 }
+
+/// DO_VERIFY_VOLUME of a device. Others change the flags at any time, the drive's completions among them, so a plain
+/// read and write back could lose what they set.
+pub(crate) unsafe fn set_verify(device: *mut ntkrnl_sys::ddk::_DEVICE_OBJECT, on: bool) {
+    use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
+    let flags = AtomicU32::from_ptr(&raw mut (*device).Flags);
+    if on {
+        flags.fetch_or(2, SeqCst);
+    } else {
+        flags.fetch_and(!2, SeqCst);
+    }
+}
