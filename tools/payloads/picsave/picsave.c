@@ -211,7 +211,7 @@ static void wait_for_setup(void)
         DWORD done = 0, size = sizeof(done);
         if (!RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup", L"VibeosRegistrationDone", RRF_RT_REG_DWORD, NULL, &done, &size) && done) return;
     }
-    DbgPrint("[PICSAVE] the setup never finished\n");
+    say("[PICSAVE] the setup never finished\n");
 }
 
 /* %TEMP% is read-only on amd64's live CD; its scratch disk has an empty \TEMP. */
