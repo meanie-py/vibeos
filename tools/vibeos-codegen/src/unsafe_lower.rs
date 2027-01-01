@@ -837,7 +837,7 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
         ..Report::default()
     };
     for (path, src) in &files {
-        let tree = unsafe_census::parse(&mut parser, src)
+        let tree = crate::rust_syntax::parse(&mut parser, src)
             .ok_or_else(|| format!("parse failed: {path}"))?;
         if tree.root_node().has_error() {
             report.parse_errors.push(path.clone())
@@ -958,7 +958,7 @@ mod tests {
             "fn f(){(*a).field=(*b).field; (*c).field+=1; let _=core::mem::size_of_val(&*d);}";
         let mut p = Parser::new();
         p.set_language(&tree_sitter_rust::LANGUAGE.into()).unwrap();
-        let tree = unsafe_census::parse(&mut p, src).unwrap();
+        let tree = crate::rust_syntax::parse(&mut p, src).unwrap();
         for (span, expected) in [
             ("(*a)", "store"),
             ("(*b)", "value"),
@@ -1019,7 +1019,7 @@ mod tests {
         };
         let mut p = Parser::new();
         p.set_language(&tree_sitter_rust::LANGUAGE.into()).unwrap();
-        let tree = unsafe_census::parse(&mut p, src).unwrap();
+        let tree = crate::rust_syntax::parse(&mut p, src).unwrap();
         inventory(tree.root_node(), src, path, ev, &mut report);
         assert_eq!(ev.implicit.len(), 1);
         assert_eq!(report.locations[path].len(), 2);

@@ -712,8 +712,13 @@ impl Door<'_> {
                 } else {
                     json!([])
                 };
-                self.op("cli_build_check_classify", json!({"stdout": out, "stderr": err, "rc": a["rc"],
-                    "timeout": self.ninja_timeout()?, "disk": disk}))
+                let found = self.op("cli_build_check_classify", json!({"stdout": out, "stderr": err, "rc": a["rc"],
+                    "timeout": self.ninja_timeout()?, "disk": disk}))?;
+                if let Some(said) = found[2].as_array() {
+                    let said = said.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n");
+                    self.bindings.run()?.log(&said, Some("what rustc said in the isolated compile"))?;
+                }
+                Ok(found)
             }
             "cohab_rels" => self.provenance("boot_set_cohab_rels", json!({"repo": repo, "arch": arch, "cfg": self.cfg})),
             "payload_roots" => {
