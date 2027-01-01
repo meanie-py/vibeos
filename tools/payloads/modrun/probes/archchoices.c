@@ -139,7 +139,8 @@ static void put(const WCHAR *dir, const WCHAR *name, const void *data, DWORD siz
     CloseHandle(f);
 }
 
-/* Runs a command line and returns what it prints; its exit code goes to *code. */
+/* Runs a command line and returns what it prints; its exit code goes to *code. A program that still runs after a minute,
+ * say with a message box, is ended. */
 static char *run(WCHAR *line, DWORD *code)
 {
     static char out[65536];
@@ -147,7 +148,7 @@ static char *run(WCHAR *line, DWORD *code)
     STARTUPINFOW si = { sizeof(si) };
     PROCESS_INFORMATION pi;
     HANDLE r, w;
-    DWORD n, all = 0;
+    DWORD n, all = 0, waited, ended;
 
     out[0] = 0;
     *code = ~0u;
@@ -164,9 +165,21 @@ static char *run(WCHAR *line, DWORD *code)
         return out;
     }
     CloseHandle(w);
-    while (all < sizeof(out) - 1 && ReadFile(r, out + all, sizeof(out) - 1 - all, &n, NULL) && n) all += n;
+    for (waited = 0;; waited += 50)
+    {
+        ended = WaitForSingleObject(pi.hProcess, 50) == WAIT_OBJECT_0;
+        while (all < sizeof(out) - 1 && PeekNamedPipe(r, NULL, 0, NULL, &n, NULL) && n &&
+               ReadFile(r, out + all, min(n, sizeof(out) - 1 - all), &n, NULL)) all += n;
+        if (ended) break;
+        if (waited >= 60000)
+        {
+            check(FALSE, "program", "still running after a minute");
+            TerminateProcess(pi.hProcess, ~0u);
+            WaitForSingleObject(pi.hProcess, 5000);
+            break;
+        }
+    }
     out[all] = 0;
-    WaitForSingleObject(pi.hProcess, 60000);
     GetExitCodeProcess(pi.hProcess, code);
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
@@ -337,16 +350,16 @@ static void unpack(const WCHAR *rapps, const WCHAR *dir, const WCHAR *entry, con
 
 static void rapps(const WCHAR *dir)
 {
-#define GENERATE(n) "[Generate]\r\nScope=Machine\r\nDir=archchoices-" n "\r\nLnk=archchoices-" n ".lnk\r\nDelReg=HKLM\\Software\\archchoices\\removed\r\n"
+#define GENERATE(n) "[Generate]\r\nDir=archchoices-" n "\r\nLnk=archchoices-" n ".lnk\r\nDelReg=HKLM\\Software\\archchoices\\removed\r\n"
     static const struct { const WCHAR *name; const char *text; } all[] =
     {
         { L"ac-x86", "[Section]\r\nName=AC x86\r\nCategory=1\r\n[Section.x86]\r\nURLDownload=http://a.invalid/x86\r\n" },
         { L"ac-amd64", "[Section]\r\nName=AC amd64\r\nCategory=1\r\n[Section.amd64]\r\nURLDownload=http://a.invalid/amd64\r\n" },
         { L"ac-arm64", "[Section]\r\nName=AC arm64\r\nCategory=1\r\n[Section.arm64]\r\nURLDownload=http://a.invalid/arm64\r\n" },
-        { L"ac-both", "[Section]\r\nName=AC both\r\nCategory=1\r\nInstaller=Generate\r\nURLDownload=http://a.invalid/general\r\nSizeBytes=1\r\n"
+        { L"ac-both", "[Section]\r\nName=AC both\r\nCategory=1\r\nScope=Machine\r\nInstaller=Generate\r\nURLDownload=http://a.invalid/general\r\nSizeBytes=1\r\n"
                       "[Section.amd64]\r\nURLDownload=http://a.invalid/amd64\r\n[Section.arm64]\r\nURLDownload=http://a.invalid/arm64\r\n"
                       "[Section.x86]\r\nURLDownload=http://a.invalid/x86\r\n" GENERATE("both") },
-        { L"ac-general", "[Section]\r\nName=AC general\r\nCategory=1\r\nInstaller=Generate\r\nURLDownload=http://a.invalid/general\r\n"
+        { L"ac-general", "[Section]\r\nName=AC general\r\nCategory=1\r\nScope=Machine\r\nInstaller=Generate\r\nURLDownload=http://a.invalid/general\r\n"
                          GENERATE("general") },
     };
     static const WCHAR settings[] = L"Software\\ReactOS\\RApps";
