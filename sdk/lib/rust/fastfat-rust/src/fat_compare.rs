@@ -36,11 +36,7 @@ const PIECE: u32 = 0x10000;
 
 /// With the volume held exclusively: an allocation in progress has changed a page that isn't on the
 /// list of dirty sectors for a moment. `quiet`: a failed read is reported, otherwise raised.
-pub(crate) unsafe fn compare(
-    irp_context: *mut IRP_CONTEXT,
-    vcb: *mut VCB,
-    quiet: bool,
-) -> Medium {
+pub(crate) unsafe fn compare(irp_context: *mut IRP_CONTEXT, vcb: *mut VCB, quiet: bool) -> Medium {
     // A fixed disk doesn't change, and a mistake here would take the system's volume away.
     if (*vcb).VcbState & VCB_STATE_FLAG_REMOVABLE_MEDIA == 0
         || (*vcb).VcbState & VCB_STATE_FLAG_BOOT_OR_PAGING_FILE != 0

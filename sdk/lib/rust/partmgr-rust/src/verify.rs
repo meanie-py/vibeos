@@ -15,10 +15,10 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ddk::{
-    IoSetHardErrorOrVerifyDevice, KeInitializeSpinLock, _IO_STACK_LOCATION, KSPIN_LOCK,
-    PDEVICE_OBJECT, PIRP,
+    IoSetHardErrorOrVerifyDevice, _IO_STACK_LOCATION, KSPIN_LOCK, PDEVICE_OBJECT, PIRP,
 };
 use ntkrnl_sys::driver_ddk::*;
+use ntkrnl_sys::inline::ke::KeInitializeSpinLock;
 use ntkrnl_sys::inline::tier1::{
     IoGetCurrentIrpStackLocation, IoGetNextIrpStackLocation, IoMarkIrpPending,
     IoSetCompletionRoutine,

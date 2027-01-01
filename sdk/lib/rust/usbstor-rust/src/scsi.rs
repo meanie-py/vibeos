@@ -105,10 +105,16 @@ fn sense_unknown(Request: &mut SCSI_REQUEST_BLOCK) {
     const SRB_STATUS_AUTOSENSE_VALID: UCHAR = 0x80;
     // Fixed format, 10 more bytes after the first 8.
     const UNIT_ATTENTION: [u8; 18] = [0x70, 0, 6, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    let length = UNIT_ATTENTION.len().min(Request.SenseInfoBufferLength as usize);
+    let length = UNIT_ATTENTION
+        .len()
+        .min(Request.SenseInfoBufferLength as usize);
     // SAFETY: a question was asked, so the request has a buffer of that length.
     unsafe {
-        core::ptr::copy_nonoverlapping(UNIT_ATTENTION.as_ptr(), Request.SenseInfoBuffer.cast(), length);
+        core::ptr::copy_nonoverlapping(
+            UNIT_ATTENTION.as_ptr(),
+            Request.SenseInfoBuffer.cast(),
+            length,
+        );
     }
     Request.SenseInfoBufferLength = length as UCHAR;
     Request.SrbStatus = SRB_STATUS_ERROR | SRB_STATUS_AUTOSENSE_VALID;
