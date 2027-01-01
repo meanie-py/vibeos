@@ -2849,12 +2849,32 @@ unsafe extern "C" fn SHELL_execute(sei: LPSHELLEXECUTEINFOW, execfunc: SHELL_Exe
         }
     }
 
+    // A web address is no item with a menu of its own: it starts its protocol's program, as on
+    // Windows 11. file: and shell: addresses name items.
+    if (sei_tmp.fMask & SEE_MASK_INVOKEIDLIST) == SEE_MASK_INVOKEIDLIST
+        && sei_tmp.lpIDList.is_null()
+        && PathIsURLW(sei_tmp.lpFile) != 0
+        && UrlIsW(sei_tmp.lpFile, URLIS_URLIS_FILEURL) == 0
+        && StrCmpNIW(sei_tmp.lpFile, CPP_COM_WSTR_AAEB94F421D7.as_ptr(), 6) != 0
+    {
+        sei_tmp.fMask &= !SEE_MASK_INVOKEIDLIST;
+    }
+
     if (sei_tmp.fMask & SEE_MASK_INVOKEIDLIST) == SEE_MASK_INVOKEIDLIST {
         let hr: i32 = ShellExecute_ContextMenuVerb(core::ptr::addr_of_mut!(sei_tmp));
         if hr >= 0 {
             (*sei).hInstApp = 42 as HINSTANCE;
             return TRUE;
         }
+        // The item's own menu has refused: its error is the answer (upstream 16bb138e325). Going
+        // on would look for a file with an empty name.
+        let err: u32 = if (hr >> 16) & 0x1fff == FACILITY_WIN32 as i32 { (hr & 0xffff) as u32 } else { GetLastError() };
+        SetLastError(if err != 0 { err } else { ERROR_ACCESS_DENIED });
+        if ((*sei).fMask & SEE_MASK_FLAG_NO_UI) == 0 {
+            do_error_dialog(retval, (*sei).hwnd, core::ptr::null());
+        }
+        (*sei).hInstApp = retval as HINSTANCE;
+        return FALSE;
     }
 
     if ERROR_SUCCESS == (ShellExecute_FromContextMenuHandlers(core::ptr::addr_of_mut!(sei_tmp))) as u32 {
@@ -3143,6 +3163,10 @@ unsafe extern "C" fn SHELL_execute(sei: LPSHELLEXECUTEINFOW, execfunc: SHELL_Exe
         if retval <= 32 {
             do_error_dialog(retval, sei_tmp.hwnd, lpFile);
         }
+    }
+    if retval == (SE_ERR_NOASSOC) as UINT_PTR {
+        // Also for a verb that the file's type doesn't have, as on Windows 11.
+        SetLastError(ERROR_NO_ASSOCIATION);
     }
 
     (*sei).hInstApp = if retval > 32 {
