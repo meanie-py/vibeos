@@ -3250,6 +3250,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `WSADuplicateSocket` works. msafd only knows the sockets in its own list (`GetSocketStructure`). **Next:** for an
   unknown handle, ask afd for the context that the creator left there and build the record from it. **Done when:** sockclose
   has no OPEN line for inherited sockets.
+- **SO_RCVTIMEO and SO_SNDTIMEO have no effect in 32-bit programs (OPEN, 2027-01-01, owner: none).** A receive that has to
+  wait never ends by its timeout: wow64's `Wow64pIoctlCall` waits for the pending request itself, without a limit, so msafd's
+  `MsafdWaitForIo` never gets to its timeout (`sockclose32`, 20270101-170902-bMVVKr). For the same reason an overlapped
+  receive isn't overlapped there. **Next:** afd reads the 32-bit requests itself, as it does for a poll, and wow64 passes them
+  on. **Done when:** a 32-bit receive with a timeout ends with error 10060, and an overlapped one returns at once.
 - **GetPerformanceInfo fails in 32-bit programs (OPEN, 2027-01-01, owner: none).** wow64 passes `NtQuerySystemInformation`
   class 21 (`SystemFileCacheInformation`) through with the 32-bit size, 36 bytes, and gets c0000004
   (20270101-145850-5zzwq9). **Next:** convert the structure in wow64, as for the other classes with pointer-sized
