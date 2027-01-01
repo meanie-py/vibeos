@@ -815,9 +815,11 @@ pub const TRAYCMD_CASCADE: DWORD = 403;
 
 pub const TRAYCMD_DATE_AND_TIME: DWORD = 408;
 
+pub const TRAYCMD_EJECT: DWORD = 410;
 pub const TRAYCMD_HELP_AND_SUPPORT: DWORD = 503;
 
 pub const TRAYCMD_MINIMIZE_ALL: DWORD = 415;
+pub const TRAYCMD_REFRESH_MENU: DWORD = 41504;
 
 pub const TRAYCMD_RESTORE_ALL: DWORD = 416;
 
@@ -1395,9 +1397,13 @@ pub unsafe fn CShellDispatch_ShutdownWindows_body(this: *mut CShellDispatch) -> 
     S_OK
 }
 
+// The C posts TRAYCMD_SUSPEND and returns S_OK. Nothing handles that command, and the kernel can't
+// suspend yet (NtInitiatePowerAction), so the caller is told.
 pub unsafe fn CShellDispatch_Suspend_body(this: *mut CShellDispatch) -> HRESULT { E_NOTIMPL }
 
-pub unsafe fn CShellDispatch_EjectPC_body(this: *mut CShellDispatch) -> HRESULT { E_NOTIMPL }
+pub unsafe fn CShellDispatch_EjectPC_body(this: *mut CShellDispatch) -> HRESULT {
+    PostTrayCommand_body(TRAYCMD_EJECT)
+}
 
 pub unsafe fn CShellDispatch_SetTime_body(this: *mut CShellDispatch) -> HRESULT {
     return PostTrayCommand_body(TRAYCMD_DATE_AND_TIME);
@@ -1419,7 +1425,10 @@ pub unsafe fn CShellDispatch_FindComputer_body(this: *mut CShellDispatch) -> HRE
     PostTrayCommand_body(TRAYCMD_SEARCH_COMPUTERS)
 }
 
-pub unsafe fn CShellDispatch_RefreshMenu_body(this: *mut CShellDispatch) -> HRESULT { E_NOTIMPL }
+// Documented: since Windows XP this has no effect on the Start menu.
+pub unsafe fn CShellDispatch_RefreshMenu_body(this: *mut CShellDispatch) -> HRESULT {
+    PostTrayCommand_body(TRAYCMD_REFRESH_MENU)
+}
 
 pub unsafe fn CShellDispatch_ControlPanelItem_body(this: *mut CShellDispatch, szDir: BSTR) -> HRESULT {
     if SHRunControlPanel(szDir, core::ptr::null_mut()) != 0 {
