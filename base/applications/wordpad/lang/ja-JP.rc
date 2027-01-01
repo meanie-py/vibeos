@@ -181,6 +181,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "プレーンテキスト形式で保存すると、すべての書式が失われます。それでもよいですか？"
     STRING_INVALID_NUMBER,       "数の書式が不正"
     STRING_OLE_STORAGE_NOT_SUPPORTED, "OLEストレージ文書はサポートされていません。"
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "ファイルを保存できません。"
     STRING_WRITE_ACCESS_DENIED,       "ファイルに保存する権限がありません。"
     STRING_OPEN_FAILED,               "ファイルを開けません。"

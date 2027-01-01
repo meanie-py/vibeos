@@ -160,6 +160,7 @@ Sila gunakan editor yang berbeza."
 \nSila taip sesuatu dan cuba lagi"
     STRING_DOESNOTEXIST "Fail '%s'\ntidak wujud\n\n\
 Adakah anda mahu mencipta fail baru?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "Fail '%s'\ntelah diubahsuai\n\n\
 Adakah anda mahu menyimpan perubahan?"
     STRING_NOTFOUND "'%s' tidak dapat ditemui."

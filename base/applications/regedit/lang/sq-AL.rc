@@ -554,6 +554,7 @@ BEGIN
     IDS_IMPORT_PROMPT "Shtimi informacion pa qëllim mund të ndryshojë ose të fshini vlerat dhe komponentëve të shkaktojnë që të largohet nga puna si duhet.\nNëse ju nuk besoni burimin e këtij informacioni në '%s', mos e shto ne regjister.\n\nJeni te sigurte qe doni te vazhdoni?"
     IDS_IMPORT_OK "Çelësat dhe vlerat e përfshira në '%s' janë shtuar me sukses në regjistër."
     IDS_IMPORT_ERROR "Nuk importohet '%s': Error hapjes së kartelës. Nuk mund të jetë një disk, dokumenti ne sistem nuk mund të ekzistojnë."
+    IDS_EXPORT_WRITEOVER "%s\n\nThis file can only be saved by writing over the old one. If that fails, for example because the disk is full, the old file is lost. Save it anyway?"
     IDS_EXPORT_ERROR "Nuk exportohet '%s': Error krijuar apo shkrim në dosjen. Nuk mund të jetë një disk apo skedar sistemi gabim."
 END
 
