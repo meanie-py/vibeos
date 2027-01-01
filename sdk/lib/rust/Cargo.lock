@@ -10061,6 +10061,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "riched20-blocks-test"
+version = "0.1.0"
+
+[[package]]
 name = "riched20-cargo"
 version = "0.1.0"
 dependencies = [
