@@ -3,7 +3,7 @@ use crate::dib_helpers::abs;
 use crate::rect::RECTL_vSetRect;
 use crate::surface::gajBitsPerFormat;
 use core::ffi::c_void;
-use ntkrnl_sys::base::STATUS_SUCCESS;
+use ntkrnl_sys::base::{STATUS_NO_MEMORY, STATUS_SUCCESS};
 use ntkrnl_sys::ddk::{
     ExAllocatePoolWithTag, ExFreePoolWithTag, ZwMapViewOfSection, ZwQuerySystemInformation,
     ZwUnmapViewOfSection,
@@ -108,6 +108,39 @@ pub static DefLogPaletteQuads: [RGBQUAD; 20] = [
     RGBQUAD { rgbBlue: 0xff, rgbGreen: 0xff, rgbRed: 0x00, rgbReserved: 0x00 },
     RGBQUAD { rgbBlue: 0xff, rgbGreen: 0xff, rgbRed: 0xff, rgbReserved: 0x00 },
 ];
+
+/// What can follow the header: 256 colours. Masks, palette indices and RGBTRIPLEs take less.
+const COLOR_TABLE_BYTES: usize = 256 * core::mem::size_of::<RGBQUAD>();
+/// The largest BITMAPINFO anything here reads.
+const MAX_INFO_BYTES: usize = core::mem::size_of::<BITMAPV5HEADER>() + COLOR_TABLE_BYTES;
+
+/// Copies a caller's BITMAPINFO of `max_info` bytes, at most MAX_INFO_BYTES. Its `biSize` lies
+/// within the copied bytes, and there is room for a whole colour table behind it; what the caller
+/// left out is zero.
+unsafe fn capture_bitmapinfo(
+    info: *const BITMAPINFO,
+    max_info: u32,
+    tag: u32,
+) -> Result<kernel_safety::PoolBuffer<BITMAPINFO>, NTSTATUS> {
+    let bytes = (max_info as usize).min(MAX_INFO_BYTES);
+    if bytes < core::mem::size_of::<BITMAPCOREHEADER>() {
+        return Err(STATUS_INVALID_PARAMETER);
+    }
+    let room = bytes + COLOR_TABLE_BYTES;
+    let copy = kernel_safety::PoolBuffer::adopt(
+        ExAllocatePoolWithTag(PagedPool, room as _, tag) as LPBITMAPINFO,
+        tag,
+        ExFreePoolWithTag,
+    )
+    .ok_or(STATUS_NO_MEMORY)?;
+    core::ptr::write_bytes(copy.as_ptr() as *mut u8, 0, room);
+    crate::safe_user_io::copy_from_user(copy.as_ptr().cast(), info.cast(), bytes, 1)?;
+    let header = (*copy.as_ptr()).bmiHeader.biSize as usize;
+    if !(core::mem::size_of::<BITMAPCOREHEADER>()..=bytes).contains(&header) {
+        return Err(STATUS_INVALID_PARAMETER);
+    }
+    Ok(copy)
+}
 
 #[no_mangle]
 pub unsafe extern "system" fn CreateDIBPalette(
@@ -549,25 +582,14 @@ pub unsafe extern "system" fn NtGdiSetDIBitsToDeviceInternal(
         return 0;
     }
 
-    pbmiSafe = ExAllocatePoolWithTag(PagedPool, cjMaxInfo as _, u32::from_le_bytes(*b"GTmp")) as LPBITMAPINFO;
-    if pbmiSafe.is_null() {
+    let Ok(bmiGuard) = capture_bitmapinfo(bmi, cjMaxInfo, TAG_GDITMP) else {
         return 0;
-    }
+    };
+    pbmiSafe = bmiGuard.as_ptr();
 
     'exit: {
-        Status = SafeProbeForRead(bmi as *const core::ffi::c_void, cjMaxInfo as usize, 1);
-        if NT_SUCCESS(Status) {
-            Status = SafeProbeForRead(Bits as *const core::ffi::c_void, cjMaxBits as usize, 1);
-        }
-        // The probes VALIDATE only; this capture is the access. Once it succeeds `bmi`
-        // names the KERNEL copy, so every later (*bmi) read is a kernel load.
-        if !NT_SUCCESS(Status)
-            || !crate::copy::capture_from_user(
-                pbmiSafe as *mut core::ffi::c_void,
-                bmi as *const core::ffi::c_void,
-                cjMaxInfo as usize,
-            )
-        {
+        Status = SafeProbeForRead(Bits as *const core::ffi::c_void, cjMaxBits as usize, 1);
+        if !NT_SUCCESS(Status) {
             ret = 0;
             break 'exit;
         }
@@ -760,13 +782,24 @@ pub unsafe extern "system" fn NtGdiSetDIBitsToDeviceInternal(
         ret = if bResult != 0 { ScanLines as i32 } else { 0 };
     }
 
-    if !ppalDIB.is_null() { PALETTE_ShareUnlockPalette(ppalDIB); }
-    if !pSourceSurf.is_null() { EngUnlockSurface(pSourceSurf); }
-    if !hSourceBitmap.is_null() { EngDeleteSurface(hSourceBitmap as HSURF); }
-    if !pMaskSurf.is_null() { EngUnlockSurface(pMaskSurf); }
-    if !hMaskBitmap.is_null() { EngDeleteSurface(hMaskBitmap as HSURF); }
-    if !pDC.is_null() { DC_UnlockDc(pDC); }
-    ExFreePoolWithTag(pbmiSafe as *mut core::ffi::c_void, u32::from_le_bytes(*b"GTmp"));
+    if !ppalDIB.is_null() {
+        PALETTE_ShareUnlockPalette(ppalDIB);
+    }
+    if !pSourceSurf.is_null() {
+        EngUnlockSurface(pSourceSurf);
+    }
+    if !hSourceBitmap.is_null() {
+        EngDeleteSurface(hSourceBitmap as HSURF);
+    }
+    if !pMaskSurf.is_null() {
+        EngUnlockSurface(pMaskSurf);
+    }
+    if !hMaskBitmap.is_null() {
+        EngDeleteSurface(hMaskBitmap as HSURF);
+    }
+    if !pDC.is_null() {
+        DC_UnlockDc(pDC);
+    }
     if !pjBitsSafe.is_null() {
         ExFreePoolWithTag(pjBitsSafe as *mut core::ffi::c_void, TAG_DIB);
     }
@@ -1270,7 +1303,6 @@ pub unsafe extern "system" fn NtGdiGetDIBitsInternal(
     let pbmiSafe: PBITMAPINFO;
     let mut hSecure: HANDLE = core::ptr::null_mut();
     let mut iResult: INT = 0;
-    let cjAlloc: UINT;
 
     if iUsage > 2 {
         return 0;
@@ -1284,43 +1316,13 @@ pub unsafe extern "system" fn NtGdiGetDIBitsInternal(
         cjMaxInfo = size;
     }
 
-    let maxSize = (core::mem::size_of::<BITMAPV5HEADER>() + 256 * core::mem::size_of::<RGBQUAD>()) as UINT;
-    if cjMaxInfo > maxSize {
-        cjMaxInfo = maxSize;
-    }
-
-    // The colours lie behind the header, whose size may be anything up to cjMaxInfo.
-    cjAlloc = maxSize + (256 * core::mem::size_of::<RGBQUAD>()) as UINT;
-
-    pbmiSafe = ExAllocatePoolWithTag(PagedPool, cjAlloc as _, u32::from_le_bytes(*b"GBmi")) as PBITMAPINFO;
-    if pbmiSafe.is_null() {
+    let Ok(bmiGuard) = capture_bitmapinfo(pbmi, cjMaxInfo, TAG_GBMI) else {
         return 0;
-    }
-    core::ptr::write_bytes(pbmiSafe as *mut u8, 0, cjAlloc as usize);
+    };
+    pbmiSafe = bmiGuard.as_ptr();
+    cjMaxInfo = cjMaxInfo.min(MAX_INFO_BYTES as UINT);
 
     'cleanup: {
-        {
-            let __SehStatus = SafeProbeForRead(pbmi as *mut _, cjMaxInfo as usize, 1);
-            if !NT_SUCCESS(__SehStatus) {
-                break 'cleanup;
-            }
-        }
-
-        // The probe VALIDATES only; this capture is the access, and takes the same exit.
-        if !crate::copy::capture_from_user(
-            pbmiSafe as *mut core::ffi::c_void,
-            pbmi as *const core::ffi::c_void,
-            cjMaxInfo as usize,
-        ) {
-            break 'cleanup;
-        }
-
-        if ((*pbmiSafe).bmiHeader.biSize < core::mem::size_of::<BITMAPCOREHEADER>() as u32)
-            || ((*pbmiSafe).bmiHeader.biSize > cjMaxInfo)
-        {
-            break 'cleanup;
-        }
-
         if !pjBits.is_null() {
             hSecure = EngSecureMem(pjBits as *mut _, cjMaxBits);
             if hSecure.is_null() {
@@ -1363,7 +1365,6 @@ pub unsafe extern "system" fn NtGdiGetDIBitsInternal(
     if !hSecure.is_null() {
         EngUnsecureMem(hSecure);
     }
-    ExFreePoolWithTag(pbmiSafe as *mut _, u32::from_le_bytes(*b"GBmi"));
 
     iResult
 }
@@ -1398,15 +1399,12 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
     let mut pvBits: PBYTE;
 
     let pbmiSafe: LPBITMAPINFO;
-    let cjAlloc: u32;
     let hBitmap: HBITMAP;
     let mut hOldBitmap: HBITMAP = core::ptr::null_mut();
     let hdcMem: HDC;
     let mut hPal: HPALETTE = core::ptr::null_mut();
     let mut BmpFormat: u32 = 0;
     let LinesCopied: i32;
-
-    let mut cjMaxInfo = cjMaxInfo;
 
     if dwUsage > 2 {
         return 0;
@@ -1417,48 +1415,10 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
         return 0;
     }
 
-    if (cjMaxInfo as usize) < core::mem::size_of::<BITMAPCOREHEADER>() {
-        return 0;
-    }
-
-    cjMaxInfo = min_u32(
-        cjMaxInfo,
-        (core::mem::size_of::<BITMAPV5HEADER>() + 256 * core::mem::size_of::<RGBQUAD>()) as u32,
-    );
-
-    cjAlloc = (core::mem::size_of::<BITMAPV5HEADER>() + 256 * core::mem::size_of::<RGBQUAD>()) as u32;
-
-    // The guard gives the copy back at every exit.
-    let Some(bmiGuard) = kernel_safety::PoolBuffer::adopt(
-        ExAllocatePoolWithTag(PagedPool, cjAlloc as _, TAG_GBMI) as LPBITMAPINFO,
-        TAG_GBMI,
-        ExFreePoolWithTag,
-    ) else {
+    let Ok(bmiGuard) = capture_bitmapinfo(pbmi, cjMaxInfo, TAG_GBMI) else {
         return 0;
     };
     pbmiSafe = bmiGuard.as_ptr();
-
-    {
-        let __SehStatus = SafeProbeForRead(pbmi as *const core::ffi::c_void, cjMaxInfo as usize, 1);
-        if !NT_SUCCESS(__SehStatus) {
-            return 0;
-        }
-    }
-
-    // The probe VALIDATES only; this capture is the access, and takes the same exit.
-    if !crate::copy::capture_from_user(
-        pbmiSafe as *mut core::ffi::c_void,
-        pbmi as *const core::ffi::c_void,
-        cjMaxInfo as usize,
-    ) {
-        return 0;
-    }
-
-    if ((*pbmiSafe).bmiHeader.biSize < core::mem::size_of::<BITMAPCOREHEADER>() as u32)
-        || ((*pbmiSafe).bmiHeader.biSize > cjMaxInfo)
-    {
-        return 0;
-    }
 
     pdc = DC_LockDc(hdc);
     if pdc.is_null() {
@@ -1808,6 +1768,7 @@ pub unsafe extern "system" fn NtGdiCreateDIBitmapInternal(
     let mut Status: i32 = STATUS_SUCCESS;
     let mut safeBits: PBYTE = core::ptr::null_mut();
     let mut pbmiSafe: LPBITMAPINFO = core::ptr::null_mut();
+    let mut bmiGuard = None;
     let mut hbmResult: HBITMAP = core::ptr::null_mut();
     let mut fInit = fInit;
 
@@ -1827,10 +1788,7 @@ pub unsafe extern "system" fn NtGdiCreateDIBitmapInternal(
     }
 
     'cleanup: {
-        if !pbmi.is_null() {
-            Status = SafeProbeForRead(pbmi as *mut core::ffi::c_void, cjMaxInitInfo as usize, 1);
-        }
-        if NT_SUCCESS(Status) && !pjInit.is_null() && (fInit & CBM_INIT) != 0 {
+        if !pjInit.is_null() && (fInit & CBM_INIT) != 0 {
             Status = SafeProbeForRead(pjInit as *mut core::ffi::c_void, cjMaxBits as usize, 1);
         }
         if !NT_SUCCESS(Status) {
@@ -1838,7 +1796,7 @@ pub unsafe extern "system" fn NtGdiCreateDIBitmapInternal(
             break 'cleanup;
         }
 
-        // The probes above VALIDATE only; this capture is the access.
+        // The probe above only validates; this capture is the access.
         if !pjInit.is_null()
             && (fInit & CBM_INIT) != 0
             && !crate::copy::capture_from_user(
@@ -1851,33 +1809,13 @@ pub unsafe extern "system" fn NtGdiCreateDIBitmapInternal(
             break 'cleanup;
         }
 
-        // `pbmi` must be CAPTURED, not forwarded. GreCreateDIBitmapInternal reads the
-        // header and the colour table out of it, and it was being handed the caller's
-        // raw pointer -- OUTSIDE the probe, so a fault there has no handler and takes
-        // the machine down from user mode. Upstream has the same hole: it probes pbmi
-        // inside the _SEH2_TRY and then passes the user pointer to the same callee
-        // after the _SEH2_END, so this is not a translation divergence but a bug we
-        // inherited and are not obliged to keep.
         if !pbmi.is_null() {
-            // A bitmap-info pointer with a zero declared maximum has nothing that can
-            // be validated or copied, so there is no safe way to honour it.
-            if cjMaxInitInfo == 0 {
-                EngSetLastError(ERROR_INVALID_PARAMETER);
-                break 'cleanup;
-            }
-            pbmiSafe =
-                ExAllocatePoolWithTag(PagedPool, cjMaxInitInfo as _, TAG_DIB) as LPBITMAPINFO;
-            if pbmiSafe.is_null() {
-                EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
-                break 'cleanup;
-            }
-            if !crate::copy::capture_from_user(
-                pbmiSafe as *mut core::ffi::c_void,
-                pbmi as *const core::ffi::c_void,
-                cjMaxInitInfo as usize,
-            ) {
-                SetLastNtError(STATUS_ACCESS_VIOLATION);
-                break 'cleanup;
+            match capture_bitmapinfo(pbmi, cjMaxInitInfo, TAG_DIB) {
+                Ok(copy) => pbmiSafe = bmiGuard.insert(copy).as_ptr(),
+                Err(status) => {
+                    SetLastNtError(status);
+                    break 'cleanup;
+                }
             }
         }
 
@@ -1897,9 +1835,6 @@ pub unsafe extern "system" fn NtGdiCreateDIBitmapInternal(
 
     if !safeBits.is_null() {
         ExFreePoolWithTag(safeBits as *mut core::ffi::c_void, TAG_DIB);
-    }
-    if !pbmiSafe.is_null() {
-        ExFreePoolWithTag(pbmiSafe as *mut core::ffi::c_void, TAG_DIB);
     }
     hbmResult
 }
