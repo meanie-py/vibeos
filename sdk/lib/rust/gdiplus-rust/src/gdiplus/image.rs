@@ -1060,7 +1060,7 @@ static mut tiff_codecname: [WCHAR; 14] = unsafe {
 };
 
 static mut tiff_extension: [WCHAR; 13] = unsafe {
-    ::core::mem::transmute::<[u8; 26], [WCHAR; 13]>(*b"*\0.\0T\0I\0F\0F\0;\0*\0.\0T\0I\0F\0\0\0")
+    ::core::mem::transmute::<[u8; 26], [WCHAR; 13]>(*b"*\0.\0T\0I\0F\0;\0*\0.\0T\0I\0F\0F\0\0\0")
 };
 
 static mut tiff_mimetype: [WCHAR; 11] = unsafe {

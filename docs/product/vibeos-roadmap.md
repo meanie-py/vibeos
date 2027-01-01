@@ -1246,6 +1246,7 @@ before it opens the new one. **Next:** when that is fixed (CRT) and `safesave` p
 | **Notepad (ANSI), WordPad (text files)** | Characters that the code page lacks become "?" without a warning | 15-20 lines |
 | **regedit, .reg and text export** | Keys that can't be opened are left out without a word | a few lines |
 | **regedit, import** | A file that was cut off between two lines, or within the digits of a `dword:`, can't be told from a complete one | - |
+| **regedit, import** | For a file that was cut off it shows the message for a file that can't be opened, although it has imported what was there | one text in all languages |
 | **rich edit, RTF in UTF-8** | A character of two units is broken when a line of the window ends inside it. WordPad doesn't write this format | ~10 lines |
 
 A program's window gets a long text (`WM_SETTEXT` and the like from another program) on its stack. A text that is larger than the
@@ -1421,7 +1422,11 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   4 GB has never been tried, because the guest's FAT disk can't hold one; the record isn't flushed
   before the file moves, so a power cut can leave a file in the bin that its list doesn't show; and
   `parse_wildcard_files` (`shlfileop.rs`) takes an error from `FindNextFileW` for the end of the
-  folder. Windows' own bin isn't measured: the test's drive letter there has none.
+  folder. Windows' own bin isn't measured: the test's drive letter there has none. Two error codes
+  of copies and moves differ: a source name that is too long gives 206 (Windows: 124), and a target
+  name that is needed and too long gives 206 (Windows 11: 5). Nothing is copied or moved in either.
+  And a file of an unknown type: ShellExecuteEx with SEE_MASK_FLAG_NO_UI shows the window for choosing
+  a program on Windows 11 and succeeds; here it fails with 1155, which Wine's shell32 test expects.
   **Owner:** lint-rs. **Plan:** this entry.
 - [ ] **Functions with no C to compare messages against** *(counted 2026-12-23)*: the lost-message
   scan finds no matching C function for 61,104 Rust functions, so it says nothing about them. Many
@@ -3763,7 +3768,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261227-091157-9zEmeL`), 25 in 12 boots with the page protection work of the same day (for example
   `20261227-085437-iGv6Kh`). Early versions of the test lost their own process that way, too
   (`20261227-020240-YF8i37`).
-  A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
+  arm64 has it too, in conformance while MmMdl has used up the memory: always the write at ntdll +0x31110,
+  6 bytes before a page boundary in the two runs whose address is known, not near the thread's stack
+  (`20261231-201741-AYNSNq`, `20270101-001158-xScqtP`, `20270101-024200-AiUIJF`). In the last one it was explorer. The system started it
+  again, but the new one leaves the startup programs out, so probe `viewprot` never ran and the lane was red
+  (PROBE_NEVER_RAN); the repeat was green. The guest had not died.
+  A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** measure on Windows 11 whether a driver can take the last pages through MDLs at all, and set the same limit if it can't; that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
 - **Payload `reclaimtlb` sometimes gives no result before the time limit (open, found 2026-12-27,
   amd64, 1 GB, two processors).** The program starts, uses up the memory, and nothing comes from it for
   the 12 minutes the test waits; the system goes on running. 1 of 12 boots of batch 535

@@ -1528,7 +1528,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
                 } else if eventClass == SmEventRequest {
                     eligible = (((takesRequests) != 0) && (((DeviceMachine__SmCompletionsFirst) == 0) || (pass == 1))) as u8;
                 } else {
-                    eligible = !criticalOnly;
+                    eligible = (criticalOnly == 0) as BOOLEAN;
                 }
 
                 if ((eligible) != 0) {

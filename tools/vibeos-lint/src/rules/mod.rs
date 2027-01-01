@@ -47,6 +47,7 @@ pub mod prcb_unpinned;
 pub mod stubbed_condition;
 pub mod guard_compares_own_error;
 pub mod bitwise_not_bool;
+mod bitwise_not_truth;
 pub mod com_vtbl_c_abi;
 pub mod flag_word_raw_hex;
 pub mod abandoned_translation;
@@ -564,7 +565,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // the rest were live branches, including classpnp's ADJUST_FUA_FLAG collapsing to
         // its first term (forcing FUA onto devices that had reported it unsupported) and an
         // always-true arm that disabled win32k's CJK line-break rule. Nothing but reading
-        // the C finds these, which is exactly why it is a gate. Baseline is EMPTY.
+        // the C finds these, which is exactly why it is a gate. Baseline is EMPTY. The same without
+        // a comparison, `(!flag) as BOOL`, in ten places (2026-12-31): bitwise_not_truth.
         Box::new(bitwise_not_bool::BitwiseNotBool),
         // A c2rust COM vtable (`I..Vtbl` with a `*mut I..` slot) left `extern "C"`: compiles
         // on every arch, corrupts the stack on i386 only. c2rust drops __stdcall; urlmon's

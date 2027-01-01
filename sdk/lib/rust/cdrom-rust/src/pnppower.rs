@@ -388,7 +388,7 @@ pub unsafe extern "C" fn PowerContextReuseRequest(DeviceExtension: *mut CDROM_DE
 pub unsafe extern "C" fn PowerContextBeginUse(DeviceExtension: *mut CDROM_DEVICE_EXTENSION) -> NTSTATUS {
     let mut status: NTSTATUS;
 
-    NT_ASSERT!((!((*DeviceExtension).PowerContext.InUse)) as i32);
+    NT_ASSERT!((*DeviceExtension).PowerContext.InUse == 0);
 
     (*DeviceExtension).PowerContext.InUse = 1; // TRUE
     (*DeviceExtension).PowerContext.RetryCount = 3; /* MAXIMUM_RETRIES */

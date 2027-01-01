@@ -688,6 +688,7 @@ pub unsafe extern "system" fn RegDeleteTreeA(hKey: HKEY, lpSubKey: LPCSTR) -> LO
     Ret
 }
 
+/// Creates a missing subkey, as on Windows 11. The C only opens one.
 #[no_mangle]
 pub unsafe extern "system" fn RegSetKeyValueW(
     hKey: HKEY,
@@ -700,32 +701,23 @@ pub unsafe extern "system" fn RegSetKeyValueW(
     if lpSubKey.is_null() || *lpSubKey == 0 {
         return RegSetValueExW(hKey, lpValueName, 0, dwType, lpData as *const BYTE, cbData);
     }
-    // A key that isn't there is made, as on Windows (wine's advapi32 registry test). The C only opens it.
-    let mut SubKey: HKEY = core::ptr::null_mut();
-    let Ret = RegCreateKeyExW(
+    let mut key: HKEY = core::ptr::null_mut();
+    let mut result = RegCreateKeyExW(
         hKey,
         lpSubKey,
         0,
         core::ptr::null_mut(),
-        REG_OPTION_NON_VOLATILE,
+        0,
         KEY_SET_VALUE,
         core::ptr::null_mut(),
-        &mut SubKey,
+        &mut key,
         core::ptr::null_mut(),
     );
-    if Ret != ERROR_SUCCESS as LONG {
-        return Ret;
+    if result == ERROR_SUCCESS as LONG {
+        result = RegSetValueExW(key, lpValueName, 0, dwType, lpData as *const BYTE, cbData);
+        RegCloseKey(key);
     }
-    let Ret = RegSetValueExW(
-        SubKey,
-        lpValueName,
-        0,
-        dwType,
-        lpData as *const BYTE,
-        cbData,
-    );
-    RegCloseKey(SubKey);
-    Ret
+    result
 }
 
 unsafe extern "system" {
