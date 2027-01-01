@@ -110,7 +110,8 @@ fn gate_command(a: &Value) -> Result<Value> {
     let root = a["root"].as_str().unwrap_or(cwd);
     let dir = (Path::new(root) != Path::new(cwd)).then(|| Path::new(root).join(".command-output"));
     let result = cli_artifacts::command(&json!({"dir": dir, "repo": cwd, "argv": a["argv"],
-        "cwd": cwd, "env": a["env"], "timeout": a["timeout"]}))?;
+        "cwd": cwd, "env": a["env"], "timeout": a["timeout"],
+        "hold": crate::vm_memory::command_hold(&a["env"])}))?;
     if let Some(e) = result["launch_error"].as_str().filter(|e| !e.is_empty()) {
         return Err(Error::new(e));
     }
