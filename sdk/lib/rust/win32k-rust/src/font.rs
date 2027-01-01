@@ -1135,11 +1135,13 @@ pub unsafe extern "system" fn NtGdiGetGlyphOutline(
     // The renderer works on a captured copy of the caller's matrix and a local GLYPHMETRICS; the
     // metrics are copied out only when the caller passes pgm.
     if !pmat2.is_null()
-        && !crate::copy::capture_from_user(
+        && crate::safe_user_io::copy_from_user(
             core::ptr::addr_of_mut!(mat2) as *mut core::ffi::c_void,
             pmat2 as *const core::ffi::c_void,
             core::mem::size_of::<MAT2>(),
+            1,
         )
+        .is_err()
     {
         EngSetLastError(ERROR_INVALID_PARAMETER);
         return GDI_ERROR;
@@ -1232,11 +1234,13 @@ pub unsafe extern "system" fn NtGdiGetGlyphOutline(
     // The renderer works on a captured copy of the caller's matrix and a local GLYPHMETRICS; the
     // metrics are copied out only when the caller passes pgm.
     if !pmat2.is_null()
-        && !crate::copy::capture_from_user(
+        && crate::safe_user_io::copy_from_user(
             core::ptr::addr_of_mut!(mat2) as *mut core::ffi::c_void,
             pmat2 as *const core::ffi::c_void,
             core::mem::size_of::<MAT2>(),
+            1,
         )
+        .is_err()
     {
         EngSetLastError(ERROR_INVALID_PARAMETER);
         return GDI_ERROR;
