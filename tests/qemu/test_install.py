@@ -113,6 +113,7 @@ _DECOY = os.environ.get("VIBEOS_INSTALL_DECOY", "none")
 # usetup's unattended DestinationDiskBus (setuplib CheckUnattendedSetup) per target bus.
 _TARGET_BUS = {"ide": "ata", "nvme": "nvme", "usb": "usb", "sata": "sata"}
 _DECOY_DISK = "decoy.raw"
+_SECOND_DECOY = "decoy2.raw"  # test_setup_answers.py
 _DECOY_CD = "bootcd-bus.iso"
 # A prepared stage-1 CD instead of bootcdregtest.iso: `tools/optiplex/netboot.sh build-setup`'s
 # RAM-disk image, so the exact image staged for the board is what gets rehearsed. It already
@@ -382,17 +383,19 @@ def _decoy_args(work: Path) -> list[str]:
     """The board's NVMe stand-in: random bytes on an NVMe that enumerates before the target,
     so it is NT disk 0 and BIOS disk 80h, as the bench NVMe (its GRUB/iPXE chain) is. Setup
     must install by bus and leave it byte-identical; the test hashes it after each stage."""
-    decoy = work / _DECOY_DISK
-    if not decoy.is_file():
-        return []
-    return [
-        "-drive",
-        f"file={decoy},format=raw,if=none,id=decoy",
-        "-device",
-        "pci-bridge,id=decoybr,chassis_nr=2",
-        "-device",
-        "nvme,serial=VIBEOSDECOY0,drive=decoy,bus=decoybr,addr=1",
-    ]
+    args: list[str] = []
+    for number, name in enumerate((_DECOY_DISK, _SECOND_DECOY)):
+        decoy, suffix = work / name, number or ""
+        if decoy.is_file():
+            args += [
+                "-drive",
+                f"file={decoy},format=raw,if=none,id=decoy{suffix}",
+                "-device",
+                f"pci-bridge,id=decoybr{suffix},chassis_nr={2 + number}",
+                "-device",
+                f"nvme,serial=VIBEOSDECOY{number},drive=decoy{suffix},bus=decoybr{suffix},addr=1",
+            ]
+    return args
 
 
 def _remaster(arch: str, work: Path, setting: str, ask: bool = False) -> None:
@@ -420,6 +423,9 @@ def _remaster(arch: str, work: Path, setting: str, ask: bool = False) -> None:
     if ask:
         text, changed = re.subn(r"(?mi)^(UnattendSetupEnabled\s*=\s*)yes", r"\1no", text)
         assert changed == 1, f"{_iso(arch)}: unattend.inf has {changed} UnattendSetupEnabled lines"
+    # One line per key: the CD's own one goes.
+    key = re.escape(setting.split("=")[0].strip())
+    text = re.sub(rf"(?mi)^{key}[ \t]*=.*\r?\n", "", text)
     unattend.write_text(text.replace(marker, f"{marker}\r\n{setting}", 1), "latin-1")
     subprocess.run(
         [
@@ -1300,10 +1306,14 @@ def _pause(vm: QemuVM) -> None:
         pass
 
 
-def _staged_disk(vm: QemuVM) -> Path:
-    """Where QEMU actually wrote the disk: windows-host stages a copy."""
+def staged(vm: QemuVM, file: Path) -> Path:
+    """Where QEMU actually wrote a disk: windows-host stages a copy."""
     staging = getattr(vm, "_win_staging", None)
-    return staging / _DISK_NAME if staging is not None else vm.config.disk  # type: ignore[attr-defined]
+    return staging / file.name if staging is not None else file
+
+
+def _staged_disk(vm: QemuVM) -> Path:
+    return staged(vm, vm.config.disk)  # type: ignore[attr-defined]
 
 
 def _copy_disk(source: Path, target: Path) -> None:
@@ -1372,12 +1382,20 @@ def _wait_reboot(vm: QemuVM, timeout: float) -> bool:
     return False
 
 
-def _check_decoy(root: Path, stage: str) -> None:
-    """The decoy disk must leave every stage byte-identical: setup wrote nothing to it."""
+def _check_decoy(vm: QemuVM, root: Path, stage: str) -> list[str]:
+    """The decoy disk must leave every stage byte-identical: setup wrote nothing to it. Called
+    before the VM is stopped, because its staged copy goes with it."""
     want = root / "decoy.sha256"
-    if want.is_file():
-        got = _sha256(root / _DECOY_DISK)
-        assert got == want.read_text(), f"{stage} wrote to the decoy {_DECOY} disk ({got})"
+    if not want.is_file():
+        return []
+    if vm._proc is not None and vm._proc.poll() is None:
+        _pause(vm)
+    now = staged(vm, root / _DECOY_DISK)
+    got = _sha256(now)
+    if got != want.read_text():
+        return [f"{stage} wrote to the decoy {_DECOY} disk ({got})"]
+    print(f"[install] the decoy disk after {stage}: unchanged ({now})")
+    return []
 
 
 def _system_volume_lba(first: bytes) -> int:
@@ -1803,6 +1821,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
                     # Still running (it crashed instead of rebooting).
                     _pause(vm)
                 shutil.copyfile(written, install_disk)
+            if installed:
+                problems += _check_decoy(vm, root, "stage 1 (text setup)")
         finally:
             vm.stop()
         pages = re.findall(r"\[USETUP\] page (\d+)", serial)
@@ -1831,7 +1851,6 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         assert _SETUP_QUIT not in serial, f"setup quit instead of installing: pages={pages}"
         if _IDE_NO_DMA and _IDE_NO_DMA_MARKER not in serial:
             problems.append("stage 1: setup did not boot with /IDENODMA")
-        _check_decoy(root, "stage 1 (text setup)")
         if _NEIGHBOUR:
             problems += _check_neighbour(install_disk, root, "stage 1 (text setup)", True)
         _check_intx(serial, "stage 1 (text setup)")
@@ -1880,6 +1899,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         # windows-host boot runs on a staged copy that goes with the VM.
         _pause(vm)
         _copy_disk(_staged_disk(vm), root / "finished.qcow2")
+        problems += _check_decoy(vm, root, "stage 2 (installed boots)")
     finally:
         vm.stop()
     # Whatever became of the boots: a broken folder is what may have ended them.
@@ -1896,7 +1916,6 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         print(restart_network.verdict(_NIC, network, _INSTALLED_BOOTS))
     if _IDE_NO_DMA and serial.count(_IDE_NO_DMA_MARKER) < boots:
         problems.append("stage 2: an installed boot ran without /IDENODMA")
-    _check_decoy(root, "stage 2 (installed boots)")
     if _NEIGHBOUR:
         problems += _check_neighbour(
             root / "finished.qcow2", root, "stage 2 (installed boots)", False

@@ -194,3 +194,6 @@ extern CHAR CharDoubleLowerRightCorner;
 #define STRING_USEDISK                      62
 #define STRING_DISKDATALOST                 63
 #define STRING_USEDISKSTATUS                64
+#define STRING_BOOTDISK                     65
+#define STRING_BOOTDISKLOADER               66
+#define STRING_BOOTDISKCODE                 67

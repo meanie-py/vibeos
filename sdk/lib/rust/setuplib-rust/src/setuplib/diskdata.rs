@@ -59,7 +59,14 @@ mod tests {
 
     #[test]
     fn a_blank_disk_holds_nothing() {
-        for size in [SECTOR, MIB - SECTOR, MIB, MIB + 3 * SECTOR, 2 * MIB, 5 * MIB + SECTOR] {
+        for size in [
+            SECTOR,
+            MIB - SECTOR,
+            MIB,
+            MIB + 3 * SECTOR,
+            2 * MIB,
+            5 * MIB + SECTOR,
+        ] {
             assert!(!ask(&vec![0; size], 0, None), "{size}");
             assert!(!ask(&vec![0; size], SECTOR, None), "{size}");
         }

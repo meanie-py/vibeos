@@ -2619,6 +2619,26 @@ pub unsafe extern "system" fn DriveDlgProc(hwndDlg: HWND, uMsg: UINT, wParam: WP
                                         (*pSetupData).USetupData.DestinationPartitionNumber as ULONG,
                                     );
 
+                                    // Not in the C: the answer file named this disk, so it is used whatever it
+                                    // holds. -2 is the only disk on its DestinationDiskBus, as in text setup.
+                                    let Wanted = (*pSetupData).USetupData.DestinationDiskNumber;
+                                    let Head = &raw mut (*(*pSetupData).PartitionList).DiskListHead;
+                                    let Only =
+                                        (*Head).Flink != Head && (*(*Head).Flink).Flink == Head;
+                                    let mut NamedDisk: PDISKENTRY = core::ptr::null_mut();
+                                    let mut Link = (*Head).Flink;
+                                    while Link != Head {
+                                        let Disk: PDISKENTRY =
+                                            CONTAINING_RECORD!(Link, DISKENTRY, ListEntry);
+                                        if (*Disk).DiskNumber == Wanted as ULONG
+                                            || (Wanted == -2 && Only)
+                                        {
+                                            NamedDisk = Disk;
+                                            (*Disk).HoldsUnknownData = (FALSE) as u8;
+                                        }
+                                        Link = (*Link).Flink;
+                                    }
+
                                     /* Now reset DestinationDiskNumber and DestinationPartitionNumber
                                      * to *invalid* values, so that if the corresponding partition is
                                      * determined to be invalid by the code below or in CreateInstallPartition,
@@ -2641,21 +2661,25 @@ pub unsafe extern "system" fn DriveDlgProc(hwndDlg: HWND, uMsg: UINT, wParam: WP
                                         break 'cip;
                                     }
 
-                                    if (*pSetupData).USetupData.AutoPartition != 0 {
-                                        /* Use whatever selected partition (or the first one) in the list */
-                                        let mut PartItem: PPARTITEM = core::ptr::null_mut();
-                                        hList = GetDlgItem(hwndDlg, (IDC_PARTITION as i32));
-                                        PartItem = GetSelectedPartition(hList, core::ptr::null_mut());
-                                        if PartItem.is_null() {
-                                            PartItem = FindPartitionItem(hList, core::ptr::null_mut(), core::ptr::null_mut());
+                                    // Not in the C, which takes the selected entry or the first one of the whole
+                                    // list, on whatever disk it is: only free space on the named disk.
+                                    if (*pSetupData).USetupData.AutoPartition != 0
+                                        && !NamedDisk.is_null()
+                                    {
+                                        let Head = &raw mut (*NamedDisk).PrimaryPartListHead;
+                                        let mut Link = (*Head).Flink;
+                                        while Link != Head {
+                                            CurrentPartition =
+                                                CONTAINING_RECORD!(Link, PARTENTRY, ListEntry);
+                                            if (*CurrentPartition).IsPartitioned == 0
+                                                && PartitionCreateChecks(CurrentPartition, 0, 0)
+                                                    == NOT_AN_ERROR
+                                            {
+                                                // goto CreateInstallPartition;
+                                                break 'cip;
+                                            }
+                                            Link = (*Link).Flink;
                                         }
-                                        if !PartItem.is_null() {
-                                            CurrentPartition = (*PartItem).PartEntry;
-                                        }
-
-                                        // TODO: Do more checks, and loop until we find a valid partition.
-                                        // goto CreateInstallPartition;
-                                        break 'cip;
                                     }
                                     break 'dowhile;
                                 }
@@ -2672,6 +2696,12 @@ pub unsafe extern "system" fn DriveDlgProc(hwndDlg: HWND, uMsg: UINT, wParam: WP
                                     break 'dowhile;
                                 }
                             }
+                            // Not in the C: from here on somebody chooses by hand, so they get the same questions
+                            // and warnings as without an answer file.
+                            DPRINT1!(
+                                "The answer file chose no usable partition: going on by hand\n"
+                            );
+                            (*pSetupData).bUnattend = (FALSE) as _;
                         }
                         break 'sw;
                     }

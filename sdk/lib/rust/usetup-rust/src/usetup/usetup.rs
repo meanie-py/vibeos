@@ -1302,32 +1302,32 @@ unsafe fn CreatePartitionListSettled() -> *mut PARTLIST {
             } as *const i8,
         );
     }
-    // Unattended setup asks nothing and takes the disk it was told to.
-    if IsUnattendedSetup != 0 && !List.is_null() {
-        let mut Link = (*List).DiskListHead.Flink;
-        while Link != &raw mut (*List).DiskListHead {
-            (*CONTAINING_RECORD!(Link, DISKENTRY, ListEntry)).HoldsUnknownData = (FALSE) as u8;
-            Link = (*Link).Flink;
-        }
-    }
     List
 }
 
-/// Not in the C: a disk that is used without a partition table (encrypted, a RAID member, a file system on the whole
-/// disk) is shown as empty space. Its first partition is made only after L, as a partition is deleted with L.
-/// Returns the page to go to if it isn't to be made.
-unsafe fn AskForUnknownData(Ir: PINPUT_RECORD, PartEntry: PPARTENTRY) -> Option<PAGE_NUMBER> {
-    let DiskEntry = (*PartEntry).DiskEntry;
-    if (*DiskEntry).HoldsUnknownData == 0 {
-        return None;
-    }
-    let Head = &raw mut (*DiskEntry).PrimaryPartListHead;
-    let mut Link = (*Head).Flink;
-    while Link != Head {
-        if (*CONTAINING_RECORD!(Link, PARTENTRY, ListEntry)).IsPartitioned != 0 {
-            return None; // answered when that one was made
+/// Not in the C: asks for L before setup writes to a disk in a way the user may not expect. Returns the page to go to
+/// if it must not.
+/// - Before the first partition is made on a disk that is used without a partition table (encrypted, a RAID member, a
+///   file system on the whole disk). Such a disk is shown as empty space.
+/// - With `BootDisk`, before the system partition goes on another disk than the chosen one, because the BIOS starts
+///   from it.
+unsafe fn AskToUseDisk(
+    Ir: PINPUT_RECORD,
+    DiskEntry: PDISKENTRY,
+    BootDisk: bool,
+) -> Option<PAGE_NUMBER> {
+    if !BootDisk {
+        if (*DiskEntry).HoldsUnknownData == 0 {
+            return None;
         }
-        Link = (*Link).Flink;
+        let Head = &raw mut (*DiskEntry).PrimaryPartListHead;
+        let mut Link = (*Head).Flink;
+        while Link != Head {
+            if (*CONTAINING_RECORD!(Link, PARTENTRY, ListEntry)).IsPartitioned != 0 {
+                return None; // answered when that one was made
+            }
+            Link = (*Link).Flink;
+        }
     }
 
     let mut LineBuffer: [i8; 100] = [0; 100];
@@ -1346,10 +1346,19 @@ unsafe fn AskForUnknownData(Ir: PINPUT_RECORD, PartEntry: PPARTENTRY) -> Option<
             (ARRAYSIZE!(LineBuffer)) as _,
         );
         CONSOLE_SetTextXY(6, 10, LineBuffer.as_ptr());
-        CONSOLE_SetTextXY(6, 13, MUIGetString(STRING_DISKNOTABLE));
-        CONSOLE_SetTextXY(6, 14, MUIGetString(STRING_DISKUNKNOWNDATA));
+        let Lines = if BootDisk {
+            [STRING_BOOTDISK, STRING_BOOTDISKLOADER, STRING_BOOTDISKCODE]
+        } else {
+            [
+                STRING_DISKNOTABLE,
+                STRING_DISKUNKNOWNDATA,
+                STRING_DISKDATALOST,
+            ]
+        };
+        CONSOLE_SetTextXY(6, 13, MUIGetString(Lines[0]));
+        CONSOLE_SetTextXY(6, 14, MUIGetString(Lines[1]));
         CONSOLE_SetTextXY(8, 18, MUIGetString(STRING_USEDISK));
-        CONSOLE_SetTextXY(11, 19, MUIGetString(STRING_DISKDATALOST));
+        CONSOLE_SetTextXY(11, 19, MUIGetString(Lines[2]));
         CONSOLE_SetStatusText(MUIGetString(STRING_USEDISKSTATUS));
 
         loop {
@@ -1466,6 +1475,18 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                     (USetupData.DestinationPartitionNumber) as ULONG,
                 );
 
+                // Not in the C: the answer file named this disk, so it is used whatever it holds.
+                let mut NamedDisk: PDISKENTRY = core::ptr::null_mut();
+                let mut Link = (*PartitionList).DiskListHead.Flink;
+                while Link != &raw mut (*PartitionList).DiskListHead {
+                    let Disk: PDISKENTRY = CONTAINING_RECORD!(Link, DISKENTRY, ListEntry);
+                    if (*Disk).DiskNumber == USetupData.DestinationDiskNumber as ULONG {
+                        NamedDisk = Disk;
+                        (*Disk).HoldsUnknownData = (FALSE) as u8;
+                    }
+                    Link = (*Link).Flink;
+                }
+
                 /* Now reset DestinationDiskNumber and DestinationPartitionNumber
                  * to *invalid* values, so that if the corresponding partition is
                  * determined to be invalid by the code below or in CreateInstallPartition,
@@ -1479,15 +1500,39 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                     break 'CreateInstallPartition;
                 }
 
-                if USetupData.AutoPartition != 0 {
-                    CurrentPartition = ListUi.CurrentPartition;
-                    // TODO: Do more checks, and loop until we find a valid partition.
-                    // Not in the C: without one, the list below is shown.
-                    if !CurrentPartition.is_null() {
-                        break 'CreateInstallPartition;
+                // Not in the C, which takes the first entry of the whole list, on whatever disk it is: only free
+                // space on the disk that the answer file names.
+                if USetupData.AutoPartition != 0 && !NamedDisk.is_null() {
+                    let Head = &raw mut (*NamedDisk).PrimaryPartListHead;
+                    let mut Link = (*Head).Flink;
+                    while Link != Head {
+                        let Part: PPARTENTRY = CONTAINING_RECORD!(Link, PARTENTRY, ListEntry);
+                        if (*Part).IsPartitioned == 0
+                            && IsMediumLargeEnough(GetPartEntrySizeInBytes!(Part)) != 0
+                        {
+                            CurrentPartition = Part;
+                            break 'CreateInstallPartition;
+                        }
+                        Link = (*Link).Flink;
                     }
                 }
+                CurrentPartition = core::ptr::null_mut();
+                PopupError(
+                    b"Setup can't use the disk or the partition that the answer file names.\nNothing has been written to any disk.\n\nPress ENTER to choose a partition yourself.\0"
+                        .as_ptr() as *const i8,
+                    MUIGetString(STRING_CONTINUE),
+                    Ir,
+                    POPUP_WAIT_ENTER,
+                );
             }
+            // Not in the C: from here on somebody chooses by hand, so they get the same questions and warnings as
+            // without an answer file.
+            DPRINT1!(
+                b"[USETUP] the answer file chose no partition: going on by hand\n\0".as_ptr()
+                    as *const i8
+            );
+            IsUnattendedSetup = (FALSE) as BOOLEAN;
+            return SELECT_PARTITION_PAGE;
         }
 
         loop {
@@ -1601,7 +1646,7 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                     return SELECT_PARTITION_PAGE;
                 }
 
-                if let Some(Page) = AskForUnknownData(Ir, CurrentPartition) {
+                if let Some(Page) = AskToUseDisk(Ir, (*CurrentPartition).DiskEntry, false) {
                     return Page;
                 }
                 PartCreateType = PartTypeData;
@@ -1624,7 +1669,7 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                     return SELECT_PARTITION_PAGE;
                 }
 
-                if let Some(Page) = AskForUnknownData(Ir, CurrentPartition) {
+                if let Some(Page) = AskToUseDisk(Ir, (*CurrentPartition).DiskEntry, false) {
                     return Page;
                 }
                 PartCreateType = PartTypeExtended;
@@ -1713,7 +1758,7 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
             return SELECT_PARTITION_PAGE;
         }
 
-        if let Some(Page) = AskForUnknownData(Ir, CurrentPartition) {
+        if let Some(Page) = AskToUseDisk(Ir, (*CurrentPartition).DiskEntry, false) {
             return Page;
         }
 
@@ -2577,6 +2622,26 @@ unsafe extern "system" fn FsVolCallback(
                 let SystemPartitionArg: *mut PARTENTRY = Param1 as *mut PARTENTRY;
 
                 (*FsVolContext).NextPageOnAbort = SELECT_PARTITION_PAGE;
+                // Not in the C: it would go on another disk than the chosen one, see `InitSystemPartition`.
+                if Param2 != 0 {
+                    if IsUnattendedSetup != 0 {
+                        PopupError(
+                            b"The computer starts from another disk than the one that the answer file\nnames. Setup doesn't write to that disk unasked.\nNothing has been written to any disk.\n\nPress ENTER to choose a partition yourself.\0"
+                                .as_ptr() as *const i8,
+                            MUIGetString(STRING_CONTINUE),
+                            Ir,
+                            POPUP_WAIT_ENTER,
+                        );
+                        return FSVOL_ABORT;
+                    }
+                    return match AskToUseDisk(Ir, (*SystemPartitionArg).DiskEntry, true) {
+                        Some(Page) => {
+                            (*FsVolContext).NextPageOnAbort = Page;
+                            FSVOL_ABORT
+                        }
+                        None => FSVOL_DOIT,
+                    };
+                }
                 if ChangeSystemPartitionPage(Ir, SystemPartitionArg) != 0 {
                     return FSVOL_DOIT;
                 }

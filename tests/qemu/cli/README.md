@@ -896,7 +896,9 @@ always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmwar
 **Disks that hold something.** `VIBEOS_INSTALL_PAGES=1` runs `tests/qemu/test_setup_answers.py`
 instead: text setup by keyboard on a disk with an NTFS and a FAT32 partition with files, and on a
 GPT disk. ENTER alone must keep every file, ESC on each page must leave the disk byte for byte as
-it was, and L formats the chosen partition only. It installs nothing. `VIBEOS_INSTALL_NEIGHBOUR=1`
+it was, and L formats the chosen partition only. With several disks, setup writes to the one that the
+user or the answer file chose, and asks first where the BIOS starts from another one; the other disks
+are compared byte for byte, also after two unattended installs onto the second disk. `VIBEOS_INSTALL_NEIGHBOUR=1`
 is a whole install (by keyboard) behind a partition with a file: setup must not change a byte of
 it, and the installed system must leave the file whole. The payload `setupgui` asks the GUI setup.
 

@@ -1999,6 +1999,25 @@ unsafe extern "system" fn FsVolCallback(
     match FormatStatus {
         // FIXME: Deprecate!
         ChangeSystemPartition => {
+            // Not in the C: it would go on another disk than the chosen one, see `InitSystemPartition`.
+            if Param2 != 0 && (*(*FsVolContext).pSetupData).bUnattend == 0 {
+                const TEXT: &str = "Your computer starts from another disk than the one you chose. Setup has to write the files that start ReactOS to that disk too. Another system on it may no longer start.\n\nDo you want Setup to write to that disk?";
+                let mut Text: [WCHAR; TEXT.len() + 1] = [0; TEXT.len() + 1];
+                for (To, From) in Text.iter_mut().zip(TEXT.bytes()) {
+                    *To = From.into();
+                }
+                let Answer = DisplayMessage(
+                    core::ptr::null_mut(),
+                    MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2,
+                    core::ptr::null(),
+                    Text.as_ptr(),
+                );
+                if Answer == IDOK as i32 {
+                    return FSVOL_DOIT;
+                }
+            } else if Param2 != 0 {
+                DPRINT1!("The computer starts from another disk than the one that the answer file names: nothing is written\n");
+            }
             return FSVOL_ABORT;
         }
 
@@ -3535,15 +3554,6 @@ pub unsafe extern "C" fn LoadSetupData(pSetupData: PSETUPDATA) -> BOOL {
     if (*pSetupData).PartitionList.is_null() {
         DPRINT1!(b"Could not enumerate available disks; failing installation\n\0".as_ptr() as PCSTR);
         return (FALSE) as BOOL;
-    }
-    // Unattended setup asks nothing and takes the disk it was told to.
-    if (*pSetupData).bUnattend != 0 {
-        let Head = &raw mut (*(*pSetupData).PartitionList).DiskListHead;
-        let mut Link = (*Head).Flink;
-        while Link != Head {
-            (*CONTAINING_RECORD!(Link, DISKENTRY, ListEntry)).HoldsUnknownData = (FALSE) as u8;
-            Link = (*Link).Flink;
-        }
     }
 
     (*pSetupData).NtOsInstallsList = CreateNTOSInstallationsList((*pSetupData).PartitionList);

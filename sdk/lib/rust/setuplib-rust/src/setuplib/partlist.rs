@@ -1,8 +1,8 @@
 use crate::setuplib::devutils::pOpenDevice;
 use crate::setuplib::diskdata::holds_unknown_data;
-use crate::setuplib::volutil::DismountVolume;
 use crate::setuplib::fsrec::FileSystemToMBRPartitionType;
 use crate::setuplib::registry::GetRootKeyByPredefKey;
+use crate::setuplib::volutil::DismountVolume;
 use crate::setuplib::volutil::MountVolume;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
@@ -2042,19 +2042,13 @@ pub unsafe extern "C" fn GetSystemDisk(List: PPARTLIST) -> PDISKENTRY {
 
     // The disk the BIOS boots from. UEFI has no BIOS disk numbering at all (no INT13
     // 'Configuration Data', so no disk is ever BiosFound) and boots whichever disk carries
-    // the removable-media loader file, so there the first fixed disk is the system disk that setup can use. It can't
-    // use one with a GPT yet, and one that holds something without a partition table only once the user has made a
-    // partition there.
+    // the removable-media loader file, so there the first fixed disk is the system disk.
     let uefi = crate::setuplib::setuplib::BootedFromUefi();
     Entry = (*List).DiskListHead.Flink;
     while Entry != &raw mut (*List).DiskListHead {
         DiskEntry = CONTAINING_RECORD!(Entry, DISKENTRY, ListEntry);
 
-        let usable = (*DiskEntry).DiskStyle != PARTITION_STYLE_GPT
-            && ((*DiskEntry).HoldsUnknownData == 0
-                || GetPartitionCount(&raw mut (*DiskEntry).PrimaryPartListHead) != 0);
-        if (*DiskEntry).MediaType == FixedMedia && ((*DiskEntry).BiosFound != 0 || (uefi && usable))
-        {
+        if (*DiskEntry).MediaType == FixedMedia && ((*DiskEntry).BiosFound != 0 || uefi) {
             break;
         }
         Entry = (*Entry).Flink;
@@ -3197,7 +3191,14 @@ pub unsafe extern "C" fn FindSupportedSystemPartition(
 
                 CandidatePartition = core::ptr::null_mut();
 
-                DiskEntry = GetSystemDisk(List);
+                // Not in the C: UEFI starts from any disk, so setup stays on the one that was chosen.
+                let uefi =
+                    !AlternativeDisk.is_null() && crate::setuplib::setuplib::BootedFromUefi();
+                DiskEntry = if uefi {
+                    AlternativeDisk
+                } else {
+                    GetSystemDisk(List)
+                };
                 if DiskEntry.is_null() {
                     current_block = 1;
                     continue;
@@ -3209,7 +3210,11 @@ pub unsafe extern "C" fn FindSupportedSystemPartition(
                     continue;
                 }
 
-                ActivePartition = (*List).SystemPartition;
+                ActivePartition = if uefi {
+                    GetActiveDiskPartition(DiskEntry)
+                } else {
+                    (*List).SystemPartition
+                };
                 if !ActivePartition.is_null() && IsSupportedActivePartition(ActivePartition) != 0 {
                     CandidatePartition = ActivePartition;
 

@@ -291,25 +291,154 @@ def test_a_disk_used_without_partitions_asks(arch: str, work: Path, where: str) 
     _run(arch, work, disk, Walk(steps))
 
 
+def _gpt(image: Path, size: int) -> None:
+    with image.open("wb") as out:
+        out.truncate(size)
+    command = ["sgdisk", "-n", "1:2048:0", "-t", "1:0700", str(image)]
+    subprocess.run(command, check=True, capture_output=True)
+
+
+def _first_disk(work: Path, holds: str) -> Path:
+    """A disk in front of the install disk (test_install attaches it)."""
+    first = work / install._DECOY_DISK
+    if holds == "gpt":
+        _gpt(first, 64 << 20)
+        with first.open("r+b") as out:
+            out.seek(2 << 20)
+            out.write(os.urandom(32 << 20))
+    else:
+        first.write_bytes(bytes(64 << 20) if holds == "nothing" else os.urandom(64 << 20))
+    return first
+
+
+def _unchanged(*disks: Path) -> Callable[[object], None]:
+    """These disks still hold what they hold now."""
+    wanted = [(disk, install._sha256(disk)) for disk in disks]
+
+    def check(vm) -> None:
+        running = vm._proc is not None and vm._proc.poll() is None
+        if running:
+            install._pause(vm)
+        try:
+            for disk, want in wanted:
+                now = install.staged(vm, disk)
+                assert install._sha256(now) == want, f"setup wrote to {now}"
+                print(f"[setup-answers] {disk.name} is byte for byte as before ({now})")
+        finally:
+            if running:
+                vm.qmp.execute("cont")
+
+    return check
+
+
+def test_setup_never_goes_on_to_a_third_disk(arch: str, work: Path) -> None:
+    """Disk 0 is a GPT disk, disk 1 has an MBR and a partition with a file, and the user chooses
+    the blank disk 2. With UEFI, setup writes to that one only."""
+    if "bios" in arch:
+        pytest.skip("a PC with a BIOS starts from the first disk")
+    first, second = _first_disk(work, "gpt"), work / install._SECOND_DECOY
+    count = (256 << 20) // 512 - 1 * MIB
+    volume, table = work / "volume.img", work / "second.qcow2"
+    with volume.open("wb") as out:
+        out.truncate(count * 512)
+    (work / "FILE.BIN").write_bytes(os.urandom(4 << 20))
+    for command in (
+        ["qemu-img", "create", "-f", "qcow2", str(table), "256M"],
+        ["mkfs.fat", "-F", "32", "-h", str(MIB), str(volume)],
+        ["mcopy", "-i", str(volume), str(work / "FILE.BIN"), "::"],
+    ):
+        subprocess.run(command, check=True, capture_output=True)
+    install.write_partitions(table, work, [(0x0C, MIB, count, volume, True)])
+    convert = ["qemu-img", "convert", "-f", "qcow2", "-O", "raw", str(table), str(second)]
+    subprocess.run(convert, check=True, capture_output=True)
+    disk = _disk(work)
+    shutil.copyfile(disk, work / "before.qcow2")
+    others = _unchanged(first, second)
+
+    def formatted(vm) -> None:
+        others(vm)
+        now = _snapshot(vm, work / "now.qcow2")
+        compare = ["qemu-img", "compare", str(work / "before.qcow2"), str(now)]
+        same = subprocess.run(compare, capture_output=True)
+        assert same.returncode == 1, "setup did not write to the chosen disk"
+
+    steps: list = [
+        ("partitions", ["down", "down", "ret"], None),
+        ("file-system", ["ret"], _untouched(work)),
+        ("format", ["ret"], others),
+        ("directory", [], formatted),
+    ]
+    _run(arch, work, disk, Walk(steps))
+
+
+def test_the_bios_disk_is_asked_about(arch: str, work: Path) -> None:
+    """The BIOS starts from the blank disk 0 and the user chooses disk 1: the files that start
+    ReactOS have to go to disk 0, so setup asks first."""
+    if "bios" not in arch:
+        pytest.skip("UEFI starts from any disk")
+    first = _first_disk(work, "nothing")
+    disk = _disk(work)
+    shutil.copyfile(disk, work / "before.qcow2")
+    same, unchanged = _untouched(work), _unchanged(first)
+    says = _says(
+        work,
+        "Setup has to write the files that start ReactOS to this disk.",
+        "Press L to use this disk.",
+    )
+    steps: list = [
+        ("partitions", ["down", "ret"], None),
+        ("boot-disk-asks", ["ret", "spc"], says),
+        ("boot-disk-asks", ["esc"], None),
+        ("partitions", [], same),
+        ("partitions", ["ret"], unchanged),
+        ("boot-disk-asks", ["l"], None),
+        ("file-system", ["esc"], same),
+        ("partitions", [], unchanged),
+    ]
+    _run(arch, work, disk, Walk(steps))
+
+
+@pytest.mark.timeout(7200)
+@pytest.mark.parametrize("chosen", ["bus-data", "bus-gpt", "number-data"])
+def test_an_answer_file_names_the_second_disk(
+    arch: str, work: Path, monkeypatch: pytest.MonkeyPatch, chosen: str
+) -> None:
+    """Unattended, with an internal first disk that holds something and the install disk named by
+    its bus or its number. Setup installs there and never writes to the first disk; where the BIOS
+    starts from the first one, it stops and says why."""
+    by, holds = chosen.split("-")
+    first = _first_disk(work, holds)
+    disk = _disk(work)
+    if by == "bus":
+        monkeypatch.setattr(install, "_TARGET", "usb")
+        install._partition_like_a_retail_stick(disk, work)
+    shutil.copyfile(disk, work / "before.qcow2")
+    setting = "DestinationDiskBus = usb" if by == "bus" else "DestinationDiskNumber = 1"
+    install._remaster(arch, work, setting)
+    unchanged, same = _unchanged(first), _untouched(work)
+    stage = install._stage(arch, disk, installed=False)
+    stage.watch = setupscreen.Watch(work / "pages")  # type: ignore[attr-defined]
+    vm, serial, failure = install._boot(stage, work / "setup")
+    try:
+        unchanged(vm)
+        if by == "number" and "bios" in arch:
+            assert failure and install._SETUP_POPUP in serial, f"{failure}\n{serial[-3000:]}"
+            assert "Your computer starts from another disk" in serial, serial[-3000:]
+            same(vm)
+            print("[setup-answers] unattended: setup stopped and wrote to no disk")
+        else:
+            assert failure is None, f"{failure}\n{serial[-3000:]}"
+            print(f"[setup-answers] unattended, {chosen}: installed onto the named disk")
+    finally:
+        vm.stop()
+
+
 def test_the_first_disk_is_left_alone(arch: str, work: Path) -> None:
     """Disk 0 holds something without a partition table, and the user installs onto the blank
     disk 1. UEFI starts from any disk; the BIOS starts from disk 0, so there setup has to stop."""
-    first = work / install._DECOY_DISK  # test_install attaches it in front of the install disk
-    first.write_bytes(os.urandom(64 << 20))
-    want = install._sha256(first)
+    unchanged = _unchanged(_first_disk(work, "data"))
     disk = _disk(work)
     shutil.copyfile(disk, work / "before.qcow2")
-
-    def unchanged(vm) -> None:
-        staging = getattr(vm, "_win_staging", None)
-        now = first if staging is None else staging / first.name
-        install._pause(vm)
-        try:
-            got = install._sha256(now)
-        finally:
-            vm.qmp.execute("cont")
-        assert got == want, f"setup wrote to the first disk ({now})"
-        print(f"[setup-answers] the first disk is byte for byte as before ({now})")
 
     steps: list = [("partitions", ["down", "ret"], None)]
     if "bios" in arch:
