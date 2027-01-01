@@ -204,7 +204,12 @@ pub fn known(sig: &str, seen: &[String], registry: &str) -> Option<String> {
         let counts = sig.matches(" failed lines, ").count();
         let title = named.split_once(" (")?.1;
         let entry = entries(registry).skip(1).find_map(|e| {
-            let name = e.split("**").next()?.split(" (").next()?.trim_end_matches('.');
+            let name = e
+                .split("**")
+                .next()?
+                .split(" (")
+                .next()?
+                .trim_end_matches('.');
             (!name.is_empty() && title.starts_with(name)).then_some(name)
         });
         return (counts == 1 && count.contains(" failed lines, "))
@@ -315,8 +320,11 @@ mod tests {
             assert_eq!(known(sig, &[sig.to_owned()], "- **oleacc_winetest** wow64winetest"), None);
         }
         // Two failures of the same payload, of which the list and the roadmap name the first.
-        let of = |what: &str| format!("payload w: 1 subtest(s) got worse than o.exe main: 20 failed lines, 19 allowed{what}");
-        let registry = "## Known\n- **The focus comes later (OPEN, 2026-12-27).** o.exe main.c:1074\n";
+        let of = |what: &str| {
+            format!("payload w: 1 subtest(s) got worse than o.exe main: 20 failed lines, 19 allowed{what}")
+        };
+        let registry =
+            "## Known\n- **The focus comes later (OPEN, 2026-12-27).** o.exe main.c:1074\n";
         let first = of("; only known: main.c:1074 (The focus comes later)");
         assert!(known(&first, &[], registry).is_some());
         assert_eq!(known(&of(""), &[first.clone(), of("")], registry), None);
