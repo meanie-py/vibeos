@@ -650,6 +650,8 @@ impl Host for GateHost {
                         "ok",
                         "the store was collected during this gate; its builds may have waited (their logs say why)",
                     ));
+                } else {
+                    run.add(crate::store_gc::stage(&self.shared.store));
                 }
                 Ok(json!(run.finalize(&self.shared.repo)?))
             }
@@ -677,7 +679,7 @@ fn update(run: &mut Run, a: &Value) {
 }
 
 /// The store this gate's builds use, which is the one to collect after it.
-fn store_of(env: &Environment, args: &Value) -> PathBuf {
+pub(crate) fn store_of(env: &Environment, args: &Value) -> PathBuf {
     match args["artifact_store"].as_str().filter(|s| !s.is_empty()) {
         Some(named) => PathBuf::from(named),
         None => cli_build_entry::default_store(&json!({"env": env, "home": env.get("HOME")})),

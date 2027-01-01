@@ -1,0 +1,14 @@
+# NtLockFile gives the file back on every way out, also with a wrong event handle (probes/lockevent.c).
+module: lockevent
+variants:
+  rust: '%SystemRoot%\bin\modrun\lockevent.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/lockevent-{arch}.exe', dest: bin/modrun/lockevent.exe}
+cases:
+  - id: all
+    expect:
+      - 'none: closed=1 deleted=1 there=0'
+      - 'event: closed=1 deleted=1 there=0'
+      - 'closed-handle: closed=1 deleted=1 there=0'
+      - 'not-an-event: closed=1 deleted=1 there=0'
+      - 'probe done'
