@@ -1905,8 +1905,8 @@ Open items moved out of docs archived that day. None has an owner.
   Then poolback's font case counts memory again.
 - **Setup can't install on arm64 (OPEN, 2027-01-01, from reading, no owner).** `txtsetup.sif` has no
   `[Computer.NTarm64]`, `[Map.Computer.NTarm64]` and `[SourceDisksNames.arm64]`, so
-  `CreateComputerTypeList` (setuplib `settings.rs`) has nothing to offer, and `install-smoke` takes
-  amd64 only. When it comes: the multiprocessor kernel and HAL for every computer, as on amd64.
+  `CreateComputerTypeList` (setuplib `settings.rs`) has nothing to offer. The C has no arm64 branch
+  either, and `install-smoke` takes amd64 only. When it comes: the multiprocessor kernel and HAL for every computer, as on amd64.
 - **The system can stop with 0x50 in rare cases, with more than one processor (OPEN, 2026-12-31, owner research).**
   Seen once: `20261231-225735-RSrn3X`. **Done when** the cause is fixed and a test covers it.
 - **Printers can't be changed, added or printed to through spoolsv (OPEN, 2026-12-27, owner
