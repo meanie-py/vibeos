@@ -350,11 +350,16 @@ fn start_bound(ctx_box: &'static NdisCtx) -> Option<[u8; 6]> {
     let mac = query_mac(ctx_box)?;
     // Without a packet filter a miniport indicates nothing; and a lookahead of the
     // whole frame lets `protocol_receive` take any frame without NdisTransferData.
-    let filter = NDIS_PACKET_TYPE_DIRECTED | NDIS_PACKET_TYPE_MULTICAST | NDIS_PACKET_TYPE_BROADCAST;
+    let filter =
+        NDIS_PACKET_TYPE_DIRECTED | NDIS_PACKET_TYPE_MULTICAST | NDIS_PACKET_TYPE_BROADCAST;
     // The miniport refuses more than its maximum (the e1000's is 1508), so ask.
     // Frames past whatever is set come in through NdisTransferData.
     let max = query_u32(ctx_box, OID_GEN_MAXIMUM_LOOKAHEAD).unwrap_or(128);
-    if !set_oid(ctx_box, OID_GEN_CURRENT_LOOKAHEAD, max.min((FRAME_MAX - 14) as u32)) {
+    if !set_oid(
+        ctx_box,
+        OID_GEN_CURRENT_LOOKAHEAD,
+        max.min((FRAME_MAX - 14) as u32),
+    ) {
         nsprint!("[NETSTACK] NDIS: lookahead not set; longer frames go through TransferData\n");
     }
     if !set_oid(ctx_box, OID_GEN_CURRENT_PACKET_FILTER, filter) {
@@ -411,11 +416,20 @@ struct Request {
 }
 
 /// Send a request with `len` bytes of `buffer` and wait for the answer, which is left in the buffer.
-fn request(ctx: &'static NdisCtx, request_type: u32, oid: u32, buffer: [u8; 8], len: u32) -> Result<[u8; 8], NdisStatus> {
+fn request(
+    ctx: &'static NdisCtx,
+    request_type: u32,
+    oid: u32,
+    buffer: [u8; 8],
+    len: u32,
+) -> Result<[u8; 8], NdisStatus> {
     let _using = Using::binding(ctx).ok_or(NDIS_STATUS_CLOSING)?;
     let binding = ctx.binding_handle.load(Ordering::Acquire) as NdisHandle;
     // SAFETY: all zeros is a valid Request.
-    let mut req = alloc::boxed::Box::new(Request { ndis: unsafe { core::mem::zeroed() }, buffer });
+    let mut req = alloc::boxed::Box::new(Request {
+        ndis: unsafe { core::mem::zeroed() },
+        buffer,
+    });
     req.ndis.request_type = request_type;
     req.ndis.data.oid = oid;
     req.ndis.data.information_buffer = req.buffer.as_mut_ptr() as *mut c_void;
@@ -433,7 +447,11 @@ fn request(ctx: &'static NdisCtx, request_type: u32, oid: u32, buffer: [u8; 8], 
         }
         status = ctx.open_status.load(Ordering::Acquire) as i32;
     }
-    if status == NDIS_STATUS_SUCCESS { Ok(req.buffer) } else { Err(status) }
+    if status == NDIS_STATUS_SUCCESS {
+        Ok(req.buffer)
+    } else {
+        Err(status)
+    }
 }
 
 fn query_u32(ctx: &'static NdisCtx, oid: u32) -> Option<u32> {
@@ -447,23 +465,41 @@ fn set_oid(ctx: &'static NdisCtx, oid: u32, value: u32) -> bool {
     match request(ctx, NDIS_REQUEST_SET_INFORMATION, oid, buffer, 4) {
         Ok(_) => true,
         Err(status) => {
-            nsprint!("[NETSTACK] NDIS: set OID {:#010x} failed {:#010x}\n", oid, status as u32);
+            nsprint!(
+                "[NETSTACK] NDIS: set OID {:#010x} failed {:#010x}\n",
+                oid,
+                status as u32
+            );
             false
         }
     }
 }
 
 fn query_mac(ctx: &'static NdisCtx) -> Option<[u8; 6]> {
-    match request(ctx, NDIS_REQUEST_QUERY_INFORMATION, OID_802_3_CURRENT_ADDRESS, [0; 8], 6) {
+    match request(
+        ctx,
+        NDIS_REQUEST_QUERY_INFORMATION,
+        OID_802_3_CURRENT_ADDRESS,
+        [0; 8],
+        6,
+    ) {
         Ok(b) => {
             nsprint!(
                 "[NETSTACK] NDIS: bound adapter MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}\n",
-                b[0], b[1], b[2], b[3], b[4], b[5]
+                b[0],
+                b[1],
+                b[2],
+                b[3],
+                b[4],
+                b[5]
             );
             Some([b[0], b[1], b[2], b[3], b[4], b[5]])
         }
         Err(status) => {
-            nsprint!("[NETSTACK] NDIS: MAC query failed {:#010x}\n", status as u32);
+            nsprint!(
+                "[NETSTACK] NDIS: MAC query failed {:#010x}\n",
+                status as u32
+            );
             None
         }
     }
@@ -478,7 +514,8 @@ impl Using {
         let using = Using(ctx);
         // After the count: unbind_adapter sets `closing` first and then looks at the count.
         core::sync::atomic::fence(Ordering::SeqCst);
-        (!ctx.closing.load(Ordering::Acquire) && ctx.binding_handle.load(Ordering::Acquire) != 0).then_some(using)
+        (!ctx.closing.load(Ordering::Acquire) && ctx.binding_handle.load(Ordering::Acquire) != 0)
+            .then_some(using)
     }
 }
 impl Drop for Using {
@@ -508,7 +545,9 @@ fn wait_event(ctx: &NdisCtx, timeout_ms: i64) -> bool {
 /// send_complete). Called from the worker's TX token at PASSIVE.
 pub fn send_frame(frame: &[u8]) {
     let Some(ctx) = ctx() else { return };
-    let Some(_using) = Using::binding(ctx) else { return };
+    let Some(_using) = Using::binding(ctx) else {
+        return;
+    };
     let binding = ctx.binding_handle.load(Ordering::Acquire) as NdisHandle;
     let pkt_pool = ctx.packet_pool.load(Ordering::Acquire) as NdisHandle;
     let buf_pool = ctx.buffer_pool.load(Ordering::Acquire) as NdisHandle;
@@ -709,7 +748,9 @@ unsafe fn finish_transfer(packet: *mut NdisPacket, status: NdisStatus, bytes: u3
 /// copy the data in after it (NdisTransferData), now or in transfer_data_complete.
 unsafe fn transfer_frame(mac_context: NdisHandle, header: *const u8, header_size: usize, packet_size: u32) {
     let Some(ctx) = ctx() else { return };
-    let Some(_using) = Using::binding(ctx) else { return };
+    let Some(_using) = Using::binding(ctx) else {
+        return;
+    };
     let binding = ctx.binding_handle.load(Ordering::Acquire) as NdisHandle;
     let pkt_pool = ctx.packet_pool.load(Ordering::Acquire) as NdisHandle;
     let buf_pool = ctx.buffer_pool.load(Ordering::Acquire) as NdisHandle;

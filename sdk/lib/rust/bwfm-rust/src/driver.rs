@@ -9,11 +9,11 @@
 use core::ptr::null_mut;
 
 use ntkrnl_sys::ddk::{
-    ExAllocatePoolWithTag, ExFreePoolWithTag, KeDelayExecutionThread, KeQueryPerformanceCounter, KeStallExecutionProcessor,
-    KeWaitForSingleObject,
-    MmMapIoSpace, MmUnmapIoSpace, ZwClose, ZwCreateFile, ZwQueryInformationFile, ZwReadFile,
-    _FILE_INFORMATION_CLASS_FileStandardInformation, _MEMORY_CACHING_TYPE_MmNonCached, FILE_STANDARD_INFORMATION,
-    HANDLE, IO_STATUS_BLOCK, LARGE_INTEGER, NTSTATUS, OBJECT_ATTRIBUTES, PHYSICAL_ADDRESS, PVOID, ULONG,
+    _FILE_INFORMATION_CLASS_FileStandardInformation, _MEMORY_CACHING_TYPE_MmNonCached,
+    ExAllocatePoolWithTag, ExFreePoolWithTag, KeDelayExecutionThread, KeQueryPerformanceCounter,
+    KeStallExecutionProcessor, KeWaitForSingleObject, MmMapIoSpace, MmUnmapIoSpace, ZwClose,
+    ZwCreateFile, ZwQueryInformationFile, ZwReadFile, FILE_STANDARD_INFORMATION, HANDLE,
+    IO_STATUS_BLOCK, LARGE_INTEGER, NTSTATUS, OBJECT_ATTRIBUTES, PHYSICAL_ADDRESS, PVOID, ULONG,
     UNICODE_STRING,
 };
 use sdhci_rust::Platform;

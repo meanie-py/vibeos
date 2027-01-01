@@ -9,8 +9,23 @@ pub static RUSTCONV_WSTR_E56EFEA51CCC: [u16; 11] = [
 pub static RUSTCONV_WSTR_FB83D8E92731: [u16; 8] = [0x0042u16, 0x0075, 0x0073, 0x0054, 0x0079, 0x0070, 0x0065, 0x0000];
 
 use crate::prelude::*;
-use ntkrnl_sys::ddk::{CM_RESOURCE_LIST, ExAllocatePool, ExFreePool, _KWAIT_REASON_Executive, IoAllocateDriverObjectExtension, IoAllocateWorkItem, IoAttachDeviceToDeviceStack, IoCreateDevice, IoCreateSymbolicLink, IoDeleteDevice, IoDeleteSymbolicLink, IoDetachDevice, IoFreeWorkItem, IoGetDeviceProperty, IoGetDriverObjectExtension, IoOpenDeviceRegistryKey, IoQueueWorkItem, IoRegisterDeviceInterface, IoRegisterShutdownNotification, IoSetDeviceInterfaceState, IoUnregisterShutdownNotification, KeFlushQueuedDpcs, KBUGCHECK_CALLBACK_RECORD, KEVENT, KTIMER, KeCancelTimer, KeDeregisterBugCheckCallback, KeInitializeDpc, KeInitializeEvent, KeInitializeTimer, KeRegisterBugCheckCallback, KeSetTimer, KeSetTimerEx, KeSynchronizeExecution, KeWaitForSingleObject, LARGE_INTEGER, LIST_ENTRY, _EVENT_TYPE_NotificationEvent, PCI_SLOT_NUMBER, PCM_RESOURCE_LIST, PCSTR, PDEVICE_OBJECT, PDRIVER_DISPATCH, PDRIVER_OBJECT, PDRIVER_UNLOAD, PIO_STACK_LOCATION, PIO_WORKITEM, PIRP, PKEVENT, PKSYNCHRONIZE_ROUTINE, PSCATTER_GATHER_LIST, PUNICODE_STRING, RTL_QUERY_REGISTRY_TABLE, RtlCompareMemory, RtlCompareUnicodeString, RtlCopyUnicodeString, RtlFreeUnicodeString, RtlInitUnicodeString, RtlQueryRegistryValues, ZwClose};
 use core::ffi::c_void;
+use ntkrnl_sys::ddk::{
+    _EVENT_TYPE_NotificationEvent, _KWAIT_REASON_Executive, ExAllocatePool, ExFreePool,
+    IoAllocateDriverObjectExtension, IoAllocateWorkItem, IoAttachDeviceToDeviceStack,
+    IoCreateDevice, IoCreateSymbolicLink, IoDeleteDevice, IoDeleteSymbolicLink, IoDetachDevice,
+    IoFreeWorkItem, IoGetDeviceProperty, IoGetDriverObjectExtension, IoOpenDeviceRegistryKey,
+    IoQueueWorkItem, IoRegisterDeviceInterface, IoRegisterShutdownNotification,
+    IoSetDeviceInterfaceState, IoUnregisterShutdownNotification, KeCancelTimer,
+    KeDeregisterBugCheckCallback, KeFlushQueuedDpcs, KeInitializeDpc, KeInitializeEvent,
+    KeInitializeTimer, KeRegisterBugCheckCallback, KeSetTimer, KeSetTimerEx,
+    KeSynchronizeExecution, KeWaitForSingleObject, RtlCompareMemory, RtlCompareUnicodeString,
+    RtlCopyUnicodeString, RtlFreeUnicodeString, RtlInitUnicodeString, RtlQueryRegistryValues,
+    ZwClose, CM_RESOURCE_LIST, KBUGCHECK_CALLBACK_RECORD, KEVENT, KTIMER, LARGE_INTEGER,
+    LIST_ENTRY, PCI_SLOT_NUMBER, PCM_RESOURCE_LIST, PCSTR, PDEVICE_OBJECT, PDRIVER_DISPATCH,
+    PDRIVER_OBJECT, PDRIVER_UNLOAD, PIO_STACK_LOCATION, PIO_WORKITEM, PIRP, PKEVENT,
+    PKSYNCHRONIZE_ROUTINE, PSCATTER_GATHER_LIST, PUNICODE_STRING, RTL_QUERY_REGISTRY_TABLE,
+};
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -1034,7 +1049,10 @@ pub unsafe extern "C" fn MiniReset(Adapter: PLOGICAL_ADAPTER) -> NDIS_STATUS {
     NdisMIndicateStatusComplete(Adapter as NDIS_HANDLE);
 
     KeRaiseIrql((DISPATCH_LEVEL) as KIRQL, core::ptr::addr_of_mut!(OldIrql));
-    Status = (((*(*Adapter).NdisMiniportBlock.DriverHandle).MiniportCharacteristics.ResetHandler).unwrap_unchecked())(
+    Status = (((*(*Adapter).NdisMiniportBlock.DriverHandle)
+        .MiniportCharacteristics
+        .ResetHandler)
+        .unwrap_unchecked())(
         core::ptr::addr_of_mut!(AddressingReset),
         (*Adapter).NdisMiniportBlock.MiniportAdapterContext,
     );
@@ -1705,10 +1723,11 @@ pub unsafe extern "system" fn MiniStatusComplete(MiniportAdapterHandle: NDIS_HAN
             .sub(core::mem::offset_of!(ADAPTER_BINDING, AdapterListEntry))
             as *mut ADAPTER_BINDING) as PADAPTER_BINDING;
 
-        ((*(*AdapterBinding).ProtocolBinding).Chars.__bindgen_anon_1.StatusCompleteHandler
-            .unwrap_unchecked())(
-            (*AdapterBinding).NdisOpenBlock.ProtocolBindingContext,
-        );
+        ((*(*AdapterBinding).ProtocolBinding)
+            .Chars
+            .__bindgen_anon_1
+            .StatusCompleteHandler
+            .unwrap_unchecked())((*AdapterBinding).NdisOpenBlock.ProtocolBindingContext);
 
         CurrentEntry = (*CurrentEntry).Flink;
     }
@@ -2697,9 +2716,15 @@ unsafe fn stop_adapter(Adapter: PLOGICAL_ADAPTER) {
         let mut OldIrql: KIRQL = 0;
         let mut WorkItemType: NDIS_WORK_ITEM_TYPE = NdisWorkItemRequest;
         let mut WorkItemContext: PVOID = core::ptr::null_mut();
-        KeAcquireSpinLock(core::ptr::addr_of_mut!((*Adapter).NdisMiniportBlock.Lock), &mut OldIrql);
+        KeAcquireSpinLock(
+            core::ptr::addr_of_mut!((*Adapter).NdisMiniportBlock.Lock),
+            &mut OldIrql,
+        );
         let found = MiniDequeueWorkItem(Adapter, &mut WorkItemType, &mut WorkItemContext);
-        KeReleaseSpinLock(core::ptr::addr_of_mut!((*Adapter).NdisMiniportBlock.Lock), OldIrql);
+        KeReleaseSpinLock(
+            core::ptr::addr_of_mut!((*Adapter).NdisMiniportBlock.Lock),
+            OldIrql,
+        );
         if found != NDIS_STATUS_SUCCESS {
             break;
         }
@@ -2773,7 +2798,9 @@ pub unsafe extern "system" fn NdisIPnPStopDevice(
     let mut Adapter: PLOGICAL_ADAPTER = (*DeviceObject).DeviceExtension as PLOGICAL_ADAPTER;
 
     /* An adapter that never started has nothing to stop */
-    if (*Adapter).NdisMiniportBlock.PnPDeviceState as ::core::ffi::c_uint == NdisPnPDeviceStarted as ::core::ffi::c_uint {
+    if (*Adapter).NdisMiniportBlock.PnPDeviceState as ::core::ffi::c_uint
+        == NdisPnPDeviceStarted as ::core::ffi::c_uint
+    {
         stop_adapter(Adapter);
     }
 
@@ -2865,7 +2892,9 @@ unsafe extern "C" fn NdisIPnPRemoveDevice(
     let mut Adapter: PLOGICAL_ADAPTER = (*DeviceObject).DeviceExtension as PLOGICAL_ADAPTER;
 
     /* Before the IRP goes down: the driver still needs its device while it halts. The C halts afterwards. */
-    if (*Adapter).NdisMiniportBlock.PnPDeviceState as ::core::ffi::c_uint == NdisPnPDeviceStarted as ::core::ffi::c_uint {
+    if (*Adapter).NdisMiniportBlock.PnPDeviceState as ::core::ffi::c_uint
+        == NdisPnPDeviceStarted as ::core::ffi::c_uint
+    {
         stop_adapter(Adapter);
     }
 
@@ -3863,8 +3892,15 @@ pub unsafe extern "system" fn NdisCompletePnPEvent(
     while CurrentEntry != &raw mut (*Adapter).ProtocolListHead {
         AdapterBinding = CONTAINING_RECORD!(CurrentEntry, ADAPTER_BINDING, AdapterListEntry);
 
-        NdisStatus = match (*(*AdapterBinding).ProtocolBinding).Chars.__bindgen_anon_1.PnPEventHandler {
-            Some(handler) => handler((*AdapterBinding).NdisOpenBlock.ProtocolBindingContext, NetPnPEvent),
+        NdisStatus = match (*(*AdapterBinding).ProtocolBinding)
+            .Chars
+            .__bindgen_anon_1
+            .PnPEventHandler
+        {
+            Some(handler) => handler(
+                (*AdapterBinding).NdisOpenBlock.ProtocolBindingContext,
+                NetPnPEvent,
+            ),
             None => NDIS_STATUS_SUCCESS,
         };
 

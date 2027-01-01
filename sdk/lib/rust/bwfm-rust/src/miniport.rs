@@ -270,9 +270,20 @@ unsafe extern "system" fn initialize(handle: NdisHandle, _driver_ctx: NdisHandle
         bwprint!("no \\SystemRoot\\bin\\wifi.txt (ssid=, psk=): the adapter stays disconnected\n");
     }
     let mut thread: HANDLE = null_mut();
-    let s = PsCreateSystemThread(&mut thread, 0x001F_03FF, null_mut(), null_mut(), null_mut(), Some(worker), a as PVOID);
+    let s = PsCreateSystemThread(
+        &mut thread,
+        0x001F_03FF,
+        null_mut(),
+        null_mut(),
+        null_mut(),
+        Some(worker),
+        a as PVOID,
+    );
     if s < 0 {
-        bwprint!("no worker thread ({:#010x}): the adapter stays disconnected\n", s as u32);
+        bwprint!(
+            "no worker thread ({:#010x}): the adapter stays disconnected\n",
+            s as u32
+        );
         KeSetEvent(addr_of_mut!((*a).worker_done), 0, 0);
     } else {
         ZwClose(thread);

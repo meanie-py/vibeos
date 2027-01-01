@@ -28,10 +28,11 @@ use crate::ndis::io::NdisMInitializeScatterGatherDma;
 use crate::ndis::hardware::{NdisReadPciSlotInformation, NdisWritePciSlotInformation};
 use crate::ndis::config::NdisOpenConfiguration;
 use ntkrnl_sys::ddk::{
-    ExFreePool, ExQueueWorkItem, IoAllocateMdl, IoConnectInterrupt, IoCreateDevice, IoCreateSymbolicLink,
-    IoDeleteDevice, IoDeleteSymbolicLink, IoDisconnectInterrupt, IoFreeMdl, KeCancelTimer, KeInitializeDpc,
-    KeFlushQueuedDpcs, KeInitializeEvent, KeInitializeTimer, KeInsertQueueDpc, KeRemoveQueueDpc, KeSetTimerEx,
-    KeSynchronizeExecution, KeWaitForSingleObject, MmBuildMdlForNonPagedPool, MmGetPhysicalAddress,
+    ExFreePool, ExQueueWorkItem, IoAllocateMdl, IoConnectInterrupt, IoCreateDevice,
+    IoCreateSymbolicLink, IoDeleteDevice, IoDeleteSymbolicLink, IoDisconnectInterrupt, IoFreeMdl,
+    KeCancelTimer, KeFlushQueuedDpcs, KeInitializeDpc, KeInitializeEvent, KeInitializeTimer,
+    KeInsertQueueDpc, KeRemoveQueueDpc, KeSetTimerEx, KeSynchronizeExecution,
+    KeWaitForSingleObject, MmBuildMdlForNonPagedPool, MmGetPhysicalAddress,
 };
 use core::ptr::{null_mut, addr_of_mut};
 use core::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
@@ -384,7 +385,10 @@ unsafe fn remove_adapter(a6: *mut Ndis6Adapter) {
 /// The start failed after InitializeHandlerEx had succeeded: the driver takes back what it did there. The
 /// adapter is still paused, as a miniport comes up.
 unsafe fn undo_initialize(a6: *mut Ndis6Adapter) {
-    ((*(*a6).drv).chars.HaltHandlerEx.unwrap_unchecked())((*a6).ctx, NDIS_HALT_DEVICE_INITIALIZATION_FAILED);
+    ((*(*a6).drv).chars.HaltHandlerEx.unwrap_unchecked())(
+        (*a6).ctx,
+        NDIS_HALT_DEVICE_INITIALIZATION_FAILED,
+    );
     remove_adapter(a6);
 }
 

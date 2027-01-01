@@ -1,6 +1,12 @@
 use crate::prelude::*;
-use ntkrnl_sys::ddk::{DEVICE_DESCRIPTION, ExAllocatePool, ExFreePool, _KWAIT_REASON_Executive, HalGetInterruptVector, HalTranslateBusAddress, IoConnectInterrupt, IoDisconnectInterrupt, IoGetDmaAdapter, KAFFINITY, KEVENT, KeFlushQueuedDpcs, KeInitializeDpc, KeInitializeEvent, KeInsertQueueDpc, KeWaitForSingleObject, MAP_REGISTER_ENTRY, MmMapIoSpace, MmUnmapIoSpace, _EVENT_TYPE_NotificationEvent, PDEVICE_OBJECT, PDMA_ADAPTER, PHYSICAL_ADDRESS, PIRP, PKINTERRUPT};
 use core::ffi::c_void;
+use ntkrnl_sys::ddk::{
+    _EVENT_TYPE_NotificationEvent, _KWAIT_REASON_Executive, ExAllocatePool, ExFreePool,
+    HalGetInterruptVector, HalTranslateBusAddress, IoConnectInterrupt, IoDisconnectInterrupt,
+    IoGetDmaAdapter, KeFlushQueuedDpcs, KeInitializeDpc, KeInitializeEvent, KeInsertQueueDpc,
+    KeWaitForSingleObject, MmMapIoSpace, MmUnmapIoSpace, DEVICE_DESCRIPTION, KAFFINITY, KEVENT,
+    MAP_REGISTER_ENTRY, PDEVICE_OBJECT, PDMA_ADAPTER, PHYSICAL_ADDRESS, PIRP, PKINTERRUPT,
+};
 
 #[no_mangle]
 pub unsafe extern "system" fn HandleDeferredProcessing(

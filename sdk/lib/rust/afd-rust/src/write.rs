@@ -534,7 +534,11 @@ pub unsafe extern "system" fn AfdConnectedSocketWriteData(
         const LOCAL_DISCONNECT: NTSTATUS = 0xC000_013Bu32 as NTSTATUS;
         const CONNECTION_RESET: NTSTATUS = 0xC000_020Du32 as NTSTATUS;
         let ended = (*FCB).PollStatus[FD_CLOSE_BIT as usize];
-        let ended = if ended == LOCAL_DISCONNECT { CONNECTION_RESET } else { ended };
+        let ended = if ended == LOCAL_DISCONNECT {
+            CONNECTION_RESET
+        } else {
+            ended
+        };
         return UnlockAndMaybeComplete(FCB, ended, Irp, 0);
     }
 

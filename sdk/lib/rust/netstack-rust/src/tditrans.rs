@@ -1154,8 +1154,18 @@ fn apply(
             let broadcast = is_broadcast(iface, ip);
             if !broadcast && !reachable(iface, ip) {
                 // Windows 11 tells a socket bound to the address that is gone from any other.
-                let bound = state.addr(addr_id).is_some_and(|a| a.local_ip != [0; 4] && a.local_ip[0] != 127);
-                complete(irp, if bound { STATUS_INVALID_ADDRESS } else { STATUS_NETWORK_UNREACHABLE }, 0);
+                let bound = state
+                    .addr(addr_id)
+                    .is_some_and(|a| a.local_ip != [0; 4] && a.local_ip[0] != 127);
+                complete(
+                    irp,
+                    if bound {
+                        STATUS_INVALID_ADDRESS
+                    } else {
+                        STATUS_NETWORK_UNREACHABLE
+                    },
+                    0,
+                );
                 return;
             }
             // Allocated outside the PENDING spinlock; filled under it.
@@ -1570,7 +1580,11 @@ fn iface_ipv4(iface: &Interface) -> [u8; 4] {
 
 /// Without an address of its own this machine reaches only itself.
 fn reachable(iface: &Interface, ip: [u8; 4]) -> bool {
-    ip[0] == 127 || iface.ip_addrs().iter().any(|c| matches!(c.address(), IpAddress::Ipv4(a) if a.octets()[0] != 127))
+    ip[0] == 127
+        || iface
+            .ip_addrs()
+            .iter()
+            .any(|c| matches!(c.address(), IpAddress::Ipv4(a) if a.octets()[0] != 127))
 }
 
 /// An IpAddress's octets, falling back to the interface IP when unspecified

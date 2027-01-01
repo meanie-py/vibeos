@@ -189,7 +189,8 @@ pub unsafe extern "system" fn MiniportHandleInterrupt(MiniportAdapterContext: ND
             | (E1000_IMS_TXQE as ULONG));
 
         // Released before the packets are handed back: their owner may send the next one from there.
-        let ring = ntkrnl_sys::guards::SpinLockGuard::acquire((&raw mut (*Adapter).TransmitLock).cast());
+        let ring =
+            ntkrnl_sys::guards::SpinLockGuard::acquire((&raw mut (*Adapter).TransmitLock).cast());
         while ((*Adapter).TxFull != 0 || (*Adapter).LastTxDesc != (*Adapter).CurrentTxDesc)
             && NumPackets < ARRAYSIZE!(AckPackets) as ULONG
         {

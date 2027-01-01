@@ -24,15 +24,16 @@
 
 use crate::prelude::*;
 use crate::ndis::ndis6::{
-    MiniportDriverCharacteristics, MiniportInitParameters, NdisMRegisterMiniportDriver,
-    NdisMSetMiniportAttributes, NdisMDeregisterMiniportDriver, NdisMSendNetBufferListsComplete,
-    NdisObjectHeader, NdisOidRequest, RegistrationAttributes, GeneralAttributes, StatusIndication,
-    NetBufferList, LinkState, NblPoolParameters, NdisAllocateNetBufferListPool,
-    NdisAllocateNetBufferAndNetBufferList, NdisFreeNetBufferList, NdisFreeNetBufferListPool, NdisMIndicateReceiveNetBufferLists,
-    copy_nb, indicate_link_state, MEDIA_CONNECT_STATE_CONNECTED, NDIS_RECEIVE_FLAGS_RESOURCES,
-    NDIS_OBJECT_TYPE_DEFAULT, NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES,
-    NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES, NDIS_OBJECT_TYPE_MINIPORT_DRIVER_CHARACTERISTICS,
-    NDIS_OBJECT_TYPE_OID_REQUEST, NDIS_STATUS_MEDIA_DISCONNECTED,
+    copy_nb, indicate_link_state, GeneralAttributes, LinkState, MiniportDriverCharacteristics,
+    MiniportInitParameters, NblPoolParameters, NdisAllocateNetBufferAndNetBufferList,
+    NdisAllocateNetBufferListPool, NdisFreeNetBufferList, NdisFreeNetBufferListPool,
+    NdisMDeregisterMiniportDriver, NdisMIndicateReceiveNetBufferLists, NdisMRegisterMiniportDriver,
+    NdisMSendNetBufferListsComplete, NdisMSetMiniportAttributes, NdisObjectHeader, NdisOidRequest,
+    NetBufferList, RegistrationAttributes, StatusIndication, MEDIA_CONNECT_STATE_CONNECTED,
+    NDIS_OBJECT_TYPE_DEFAULT, NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES,
+    NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES,
+    NDIS_OBJECT_TYPE_MINIPORT_DRIVER_CHARACTERISTICS, NDIS_OBJECT_TYPE_OID_REQUEST,
+    NDIS_RECEIVE_FLAGS_RESOURCES, NDIS_STATUS_MEDIA_DISCONNECTED,
 };
 use crate::ndis::wpa;
 use ntkrnl_sys::ddk::{ExFreePool, IoAllocateMdl, IoFreeMdl, KeInitializeEvent, KeWaitForSingleObject, MmBuildMdlForNonPagedPool};
@@ -1185,7 +1186,13 @@ unsafe fn release(a: *mut WdiAdapter) {
         IoFreeMdl((*a).rx_mdl);
     }
     NdisFreeNetBufferListPool((*a).tx_pool);
-    for p in [(*a).cmd_buf, (*a).ind_buf, (*a).target, (*a).rx_buf, (*a).rx_eth] {
+    for p in [
+        (*a).cmd_buf,
+        (*a).ind_buf,
+        (*a).target,
+        (*a).rx_buf,
+        (*a).rx_eth,
+    ] {
         if !p.is_null() {
             ExFreePool(p as PVOID);
         }
@@ -1227,7 +1234,9 @@ unsafe fn take_down(a: *mut WdiAdapter) {
         if let Some(close) = w.CloseAdapter {
             KeClearEvent(addr_of_mut!((*a).open_event));
             let s = close((*a).ihv_ctx);
-            if (s == NDIS_STATUS_SUCCESS || s == NDIS_STATUS_PENDING) && !ms_wait(addr_of_mut!((*a).open_event), 10_000) {
+            if (s == NDIS_STATUS_SUCCESS || s == NDIS_STATUS_PENDING)
+                && !ms_wait(addr_of_mut!((*a).open_event), 10_000)
+            {
                 logw!("CloseAdapter: no completion in 10 s\n");
                 unlist(a);
                 return;

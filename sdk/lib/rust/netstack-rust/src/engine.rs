@@ -599,7 +599,8 @@ impl Link {
     /// for anew; what is still queued was for the old one.
     fn new_adapter(&mut self, slot: usize, mac: [u8; 6]) {
         self.phy = AnyPhy::Ndis(crate::ndisphy::NdisPhy::new(mac));
-        self.iface.set_hardware_addr(HardwareAddress::Ethernet(EthernetAddress(mac)));
+        self.iface
+            .set_hardware_addr(HardwareAddress::Ethernet(EthernetAddress(mac)));
         self.link_up = None;
         self.loopq.clear();
         crate::netcfg::set_mac(slot, mac, NAME_NDIS);
@@ -838,7 +839,11 @@ unsafe extern "system" fn worker(_context: PVOID) {
             let bound = crate::ndis::poll_bound();
             if let (Some(mac), Some(slot)) = (bound, again) {
                 let link = &mut links[slot];
-                let set = if slot == primary { &mut sockets } else { &mut link.own };
+                let set = if slot == primary {
+                    &mut sockets
+                } else {
+                    &mut link.own
+                };
                 sockets_dhcp(set, link.dhcp).reset();
                 link.new_adapter(slot, mac);
             } else if let Some(mac) = bound {
@@ -900,7 +905,9 @@ unsafe extern "system" fn worker(_context: PVOID) {
                     nsprint!("[NETSTACK] dhcp lease lost on adapter {}\n", i);
                 }
                 let old = core::mem::replace(&mut link.lease, lease);
-                if let Some(old) = old.filter(|old| i == primary && link.lease.as_ref().map(|l| l.ip) != Some(old.ip)) {
+                if let Some(old) = old
+                    .filter(|old| i == primary && link.lease.as_ref().map(|l| l.ip) != Some(old.ip))
+                {
                     crate::tditrans::address_gone(&mut sockets, &mut tdi_state, old.ip);
                 }
                 let iface = &link.iface;

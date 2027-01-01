@@ -95,10 +95,7 @@ pub extern "system" fn NdisCmDispatchIncomingDropParty(
 }
 
 #[no_mangle]
-pub extern "system" fn NdisCmDropPartyComplete(
-    Status: NDIS_STATUS,
-    NdisPartyHandle: NDIS_HANDLE,
-) {
+pub extern "system" fn NdisCmDropPartyComplete(Status: NDIS_STATUS, NdisPartyHandle: NDIS_HANDLE) {
     // UNIMPLEMENTED;
 }
 
