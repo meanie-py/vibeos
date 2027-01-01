@@ -962,6 +962,30 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
 - **10h.** **Owner:** none. **Plan:** [`sysfb-pnp-design.md`](../engineering/sysfb-pnp-design.md). **Next:**
   step 5 on the Pi 4. **Done when:** sysfbprobe passes on all three boards.
 
+**What a PC of the last ten years still needs (filed 2027-01-01, from reading the code and the command lines of our test runs).**
+
+- **Setup can't install onto a GPT disk.** Nearly every PC since about 2012 has one. A user sees their disk in the list without any
+  partition, and can install only after erasing the disk with another tool. Setup's partition code (`setuplib-rust` `partlist.rs`) knows only the old
+  MBR tables; the kernel, the disk drivers and the loader do read GPT. Large. In steps: show such a disk, install into an existing partition, share
+  the EFI system partition with Windows without changing its files, add an entry to the firmware's boot menu (the kernel can't
+  write those yet), create partitions in free space. UEFI only at first.
+  **Owner:** CRT, after the storage work. **Plan:** this entry. **Next:** see what upstream has by now, then list GPT partitions without writing anything.
+  **Done when:** in QEMU, VibeOS installs beside a prepared Windows layout on a GPT disk and starts from the firmware's menu, and
+  every other partition and every file that was on the EFI system partition is unchanged.
+- **No driver for the most common wired network cards:** Realtek's gigabit family (RTL8111/8168) and Intel's I219. A user has no
+  network after the installation, and so can't download a driver either. Ours are the 8254x, I217 and I218 from Intel, virtio, and the old
+  RTL8139. The I219 is near the I217 (netstack's `pch.rs`), but keeps its settings elsewhere and needs its rings emptied before a reset; Realtek's is a
+  new driver. QEMU has neither card, so both need real hardware. Medium each.
+  **Owner:** rpi-bringup, after the network settings. **Plan:** this entry. **Next:** find out which PC or card we can test with; then the I219, since most of it exists.
+  **Done when:** each card gets an address by DHCP and moves 1 GiB intact in both directions, also after a restart.
+- **Programs are tested almost only on the live CD.** The apps, the Wine tests and the conformance suites all start from it. An installed system differs:
+  its registry and files are written to a disk, it has a paging file, other services start, and files are replaced at the next start. A program
+  that fails only there is found first by a user. The installs check the desktop, a 32-bit Command Prompt, an
+  ordinary user's rights and the network. Small to medium: `test_install.py` can already start one program after the installation (`_arm_probe`);
+  a payload with many files needs them copied onto the disk.
+  **Owner:** none. **Plan:** this entry. **Next:** run `appstorm32` in the last boot of one install, by hand.
+  **Done when:** one of the installs for a batch runs it every time, without the gate getting longer.
+
 Not trash, leave alone: the firmware-framebuffer display driver (`sysfb`, formerly
 `arm64vid`, shared by all arches) and the PL011 UART (a real ARM peripheral).
 
@@ -1922,6 +1946,12 @@ Open items moved out of docs archived that day. None has an owner.
 
 - **Fonts that are removed don't give back all their memory (OPEN, 2027-01-01, owner lint-rs).**
   Then poolback's font case counts memory again.
+- **arm64 started with `/DEBUG`: when a critical process ends, the system stops at a breakpoint instead of with 0xF4 (OPEN, from reading
+  the code, 2027-01-01, owner rpi-bringup).** The screen and the log then don't name the process. With no debugger attached, `KdReceivePacket` (`kd-rust`
+  `kdio.rs`) reports an answer without a length, so the kernel's question "Break or Ignore?" gets its own first letters as the answer, and
+  `PspCatchCriticalBreak` (`ps-rust` `kill.rs`) takes that for "Break". x86 and amd64 turn the debugger off in that case. **Next:** an empty answer
+  has length 0, and `kill.rs` takes it as "nobody answered". **Done when:** arm64 with `/DEBUG` stops with 0xF4 and the process's
+  name when a critical process is ended.
 - **The system can stop with 0x50 in rare cases, with more than one processor (OPEN, 2026-12-31, owner research).**
   Seen once: `20261231-225735-RSrn3X`. **Done when** the cause is fixed and a test covers it.
 - **Printers can't be changed, added or printed to through spoolsv (OPEN, 2026-12-27, owner
