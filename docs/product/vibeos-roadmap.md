@@ -3190,6 +3190,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   delivers both. netstack's packets take 1500 bytes, headers included, and smoltcp is built without
   `proto-ipv4-fragmentation`. **Next:** switch it on with buffers for 64 KB and look at the memory it takes; `recvsize`
   notes whether its 3000-byte datagrams came.
+- **A socket inherited from another process isn't known to Winsock (OPEN, 2027-01-01, owner: none).** A child process that
+  gets a socket as an inherited handle can't use it: getsockname fails (`sockclose`, 20270101-134349-jajF8j); one passed on with
+  `WSADuplicateSocket` works. msafd only knows the sockets in its own list (`GetSocketStructure`). **Next:** for an
+  unknown handle, ask afd for the context that the creator left there and build the record from it. **Done when:** sockclose
+  has no OPEN line for inherited sockets.
+- **closesocket fails on a duplicated listening socket (OPEN, 2027-01-01, owner: none).** In the process that got it, after one
+  accepted connection (same run). **Next:** the error code, which sockclose now prints. **Done when:** sockclose has no OPEN
+  line for duplicated sockets.
+- **Two sockets can be bound to the same port (OPEN, 2027-01-01, owner: none).** The second bind succeeds, for UDP and TCP (same
+  run); Windows 11 gives error 10048 unless `SO_REUSEADDR` is set. **Next:** netstack refuses an address that another one has,
+  by afd's share mode. **Done when:** sockclose has no OPEN line for the port.
 - **A bind that fails halfway keeps its address open (OPEN, 2027-01-01, owner: none, from reading).** In afd's
   `AfdBindSocket`, the socket stays unbound when `ObOpenObjectByPointer` fails after `WarmSocketForBind`, but its address
   file stays open, and the next bind overwrites it. **Next:** close the address file there, also when `WarmSocketForBind`
