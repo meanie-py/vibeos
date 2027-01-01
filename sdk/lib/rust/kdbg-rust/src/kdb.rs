@@ -1135,7 +1135,8 @@ unsafe fn KdbpGetExceptionNumberFromStatus(
             Ret = 20;
         }
         _ => {
-            Ret = (core::mem::size_of::<[[KDB_ENTER_CONDITION; 2]; 22]>() / core::mem::size_of::<KDB_ENTER_CONDITION>()) as ULONG - 1;
+            // The table's last row: what every other exception does.
+            Ret = RTL_NUMBER_OF!((*(&raw const KdbEnterConditions))) as ULONG - 1;
         }
     }
 
