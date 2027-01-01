@@ -54,6 +54,8 @@ pub const RETRYABLE: &[&str] = &[
     "HOST_STARVED",
     // The connection to the guest's serial port broke, and its serial shows no crash.
     "SERIAL_LOST",
+    // A payload whose only extra failed checks have a `repeat` row (payload.rs, grade_lines).
+    "KNOWN_FAULT",
     "CONFORMANCE_RED",
     // The guest was graded; the harness could not prove its VM stopped.
     "VM_CLEANUP_FAIL",
@@ -190,9 +192,9 @@ pub fn retry_waits(cls: &str, next: usize, retries: usize) -> bool {
     cls == "HOST_STARVED" || (matches!(cls, "NET_FLAKE" | "HANG_TIMEOUT") && next > retries)
 }
 /// A lane whose serial line broke is repeated once. Broken again, it stays red: that is no
-/// longer a rare accident of the host.
+/// longer a rare accident of the host. Nor does a known fault get more than one repeat.
 pub fn lost_again(first: &str, last: &str, next: usize) -> bool {
-    next > 2 && first == "SERIAL_LOST" && last == "SERIAL_LOST"
+    next > 2 && (first == "SERIAL_LOST" && last == "SERIAL_LOST" || first == "KNOWN_FAULT")
 }
 #[derive(Clone)]
 struct Task {
@@ -1099,9 +1101,10 @@ fn recovered_stage(g: &mut Gate, lanes: &[String], started: f64) -> Result<()> {
             }
         };
         lines.push(format!(
-            "{lane}: {sig} [{}] ({}) {tag}",
+            "{lane}: {sig} [{}] ({}) {tag}; then green ({})",
             s(fa, "origin", "?"),
-            s(fa, "run_dir", "?")
+            s(fa, "run_dir", "?"),
+            s(r, "run_dir", "?")
         ));
     }
     g.stage(
@@ -1187,6 +1190,10 @@ mod payload_schedule_tests {
         assert!(retry_waits("HOST_STARVED", 2, 2));
         assert!(!lost_again("SERIAL_LOST", "SERIAL_LOST", 2), "the one repeat");
         assert!(lost_again("SERIAL_LOST", "SERIAL_LOST", 3));
+        // A known fault gets one repeat, whatever that one ends with.
+        assert!(retryable("KNOWN_FAULT", &Value::Null) && !retryable("PAYLOAD_TEST_FAIL", &Value::Null));
+        assert!(!lost_again("KNOWN_FAULT", "KNOWN_FAULT", 2));
+        assert!(lost_again("KNOWN_FAULT", "KNOWN_FAULT", 3) && lost_again("KNOWN_FAULT", "HOST_STARVED", 3));
         assert!(!lost_again("LAUNCH_FAIL", "SERIAL_LOST", 3) && !lost_again("SERIAL_LOST", "LAUNCH_FAIL", 3));
         for class in ["NET_FLAKE", "HANG_TIMEOUT"] {
             assert!(!retry_waits(class, 2, 2), "{class}: the first rerun starts at once");

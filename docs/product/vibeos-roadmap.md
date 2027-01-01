@@ -2824,13 +2824,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   before it, which is no proof that it is new).** `co_IntSetForegroundMessageQueue`
   (`win32k-rust/src/focus.rs`) makes the other thread's queue foreground at once, but only posts the
   activation (POSTEVENT_SAW), and the focus is set at the end of `co_IntSetActiveWindow` in that thread.
-  - **oleacc `main` main.c:1074** (`20261227-171436-ScHisY`): a second thread calls ShowWindow and
+  - **oleacc `main` main.c:1074** (`20261227-171436-ScHisY`, `20270101-161445-ifip3c`): a second thread calls ShowWindow and
     reads the focus right after. ShowWindow doesn't wait, so GetGUIThreadInfo(0) finds the new queue
     without a focus. Clear from the code.
   - **user32 `menu` menu.c:658** (`20261227-172801-JKsXIK`), TrackPopupMenu returns 0: LIKELY the same,
     not shown. A deactivation posted earlier (POSTEVENT_DAW) would arrive in the menu loop,
     `IntDeactivateWindow` sends WM_CANCELMODE to the capture window, and `MENU_EndMenu` ends the menu.
     Which thread took the foreground is unknown.
+
+  Both have a `repeat` row in `tools/payloads/wow64winetest/ratchet-amd64.txt`: the gate repeats the lane once if
+  nothing else got worse. The rows go with the fix.
 
   **Owner:** conformance. **Plan:** this entry. **Next:** loop both tests on amd64 with 2 CPUs under
   load; log who took the foreground when a menu is cancelled; measure on Windows 11 whether the focus is

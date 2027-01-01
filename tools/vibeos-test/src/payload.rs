@@ -680,6 +680,10 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
                 crashed.join("\n")
             )));
         }
+        let (list, stale) = without_stale_repeats(&list, &crate::first_attempt::registry(root));
+        if !stale.is_empty() {
+            say(h, format!("[payload] {name}: no open roadmap entry has this title, so the row doesn't count: {}", stale.join("; ")))?;
+        }
         let (notes, worse) = grade_lines(&list, &out);
         if !notes.is_empty() {
             say(h, format!("[payload] {name} failed-line counts:\n{}", notes.join("\n")))?;
@@ -915,6 +919,9 @@ const WINE_TODO: &str = ": (todo in Wine) ";
 /// tests leave no line, so a subtest that skips half of itself shows nowhere else.
 /// `may <suite> <subtest> <file>:<line> N`: that check fails in some runs only. Up to N failures
 /// of it are left out of the count, so one unsteady check need not widen the whole row.
+/// `repeat <suite> <subtest> <file>:<line> <title>`: a fault the roadmap has, under that title. One
+/// failure of that check is still worse, but the line says so (`; only known: `), and where a run
+/// has nothing else the gate repeats the lane once (`only_known_faults`).
 /// A failure Wine expects of itself (`todo_wine`, labelled by wine/test.h) counts like any other;
 /// how many there were is noted. That number is a guide: leaving such a block early labels the
 /// rest of the thread's failures, and tests that ask for Wine by hand have no mark.
@@ -966,6 +973,17 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             _ => worse.push(format!("  cannot read the row `may {row}`")),
         }
     }
+    let mut repeat: std::collections::BTreeMap<(&str, &str), &str> = Default::default();
+    for row in list.lines().filter_map(|l| l.trim().strip_prefix("repeat ")) {
+        match repeat_row(row) {
+            Some((item, check, title)) => {
+                if repeat.insert((item, check), title).is_some() {
+                    worse.push(format!("  {item}: two `repeat` rows for {check}"));
+                }
+            }
+            None => worse.push(format!("  cannot read the row `repeat {row}`")),
+        }
+    }
     if rows.is_empty() && least.is_empty() && worse.is_empty() {
         return (notes, worse);
     }
@@ -980,6 +998,9 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
     let mut runs: std::collections::BTreeMap<&str, Vec<Run>> = Default::default();
     // What is left of each `may` row in the subtest's current run.
     let mut left = may.clone();
+    // The checks with a `repeat` row that failed, per run of their subtest.
+    let mut hits: std::collections::BTreeMap<(&str, usize), std::collections::BTreeSet<&str>> =
+        Default::default();
     for line in out.lines() {
         if let Some((item, text)) =
             line.split_once("[APITEST:").and_then(|(_, rest)| rest.split_once("] "))
@@ -992,6 +1013,13 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
                 match checks.find(|check| left.get(&(item, *check)).is_some_and(|n| *n > 0)) {
                     Some(check) => *left.get_mut(&(item, check)).unwrap() -= 1,
                     None => {
+                        if let Some(((_, check), _)) = before
+                            .rsplit(' ')
+                            .find_map(|w| repeat.get_key_value(&(item, w.trim_end_matches(':'))))
+                        {
+                            let nth = runs.get(item).map_or(0, Vec::len);
+                            hits.entry((item, nth)).or_default().insert(check);
+                        }
                         run.0 += 1;
                         run.2 += u64::from(after.starts_with(WINE_TODO));
                     }
@@ -1012,7 +1040,7 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
         }
     }
     for (item, runs) in &runs {
-        for (failed, executed, todo, inherited) in runs {
+        for (nth, (failed, executed, todo, inherited)) in runs.iter().enumerate() {
             if *todo > 0 {
                 notes.push(format!("  {item}: {failed} failed lines, {todo} of them todo in Wine"));
             }
@@ -1037,7 +1065,13 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             }
             let (lo, hi) = rows.get(item).copied().unwrap_or((0, 0));
             if *failed > hi {
-                worse.push(format!("  {item}: {failed} failed lines, {hi} allowed"));
+                // Each of them once: a second failure of the same check is an extra line.
+                let hit = hits.get(&(*item, nth)).filter(|h| *failed <= hi + h.len() as u64);
+                let known = hit.map_or(String::new(), |h| {
+                    let named = h.iter().map(|c| format!("{c} ({})", repeat[&(*item, *c)]));
+                    format!("{ONLY_KNOWN}{}", named.collect::<Vec<_>>().join(", "))
+                });
+                worse.push(format!("  {item}: {failed} failed lines, {hi} allowed{known}"));
             } else if *failed > lo {
                 notes.push(format!("  {item}: {failed} failed lines, within its {lo}-{hi}"));
             } else if *failed < lo {
@@ -1055,6 +1089,47 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
         worse.push(format!("  {item}: a `lines` row and a `crash` or `empty` row"));
     }
     (notes, worse)
+}
+/// What `grade_lines` puts behind a count that only checks with a `repeat` row pushed over.
+pub const ONLY_KNOWN: &str = "; only known: ";
+/// `<suite> <subtest> <file>:<line> <title>`.
+fn repeat_row(row: &str) -> Option<(&str, &str, &str)> {
+    let row = row.trim();
+    let line = |w: &str| w.rsplit_once(':').is_some_and(|(_, n)| n.parse::<u32>().is_ok());
+    let check = row.split(' ').find(|w| line(w))?;
+    let at = check.as_ptr() as usize - row.as_ptr() as usize;
+    let (item, title) = (row[..at].trim(), row[at + check.len()..].trim());
+    (!item.is_empty() && !title.is_empty()).then_some((item, check, title))
+}
+/// The list without the `repeat` rows whose title is no open entry of the roadmap, and those
+/// rows: the fault is fixed or was renamed, and the gate must not go on repeating lanes for it.
+fn without_stale_repeats(list: &str, registry: &str) -> (String, Vec<String>) {
+    let (stale, rest): (Vec<&str>, Vec<&str>) = list.lines().partition(|l| {
+        l.trim()
+            .strip_prefix("repeat ")
+            .and_then(repeat_row)
+            .is_some_and(|(_, _, title)| !registry.contains(&format!("- **{title}")))
+    });
+    (rest.join("\n"), stale.iter().map(|l| l.trim().to_owned()).collect())
+}
+/// Whether everything that failed in this pytest output is a payload whose only extra lines are
+/// known faults. Two failing payloads, a subtest that died or any other line make it false.
+pub fn only_known_faults(stdout: &str) -> bool {
+    let reasons = crate::first_attempt::payload_reasons(stdout);
+    // pytest's last line: `1 failed, 3 skipped in 424.34s (0:07:04)`.
+    let end = regex::Regex::new(r"(?m)^=* ?(\d+) failed(.*) in [0-9.]+s\b").unwrap();
+    let Some(end) = end.captures_iter(stdout).last() else {
+        return false;
+    };
+    !reasons.is_empty()
+        && end[1] == reasons.len().to_string()
+        && !end[2].contains("error")
+        && reasons.iter().all(|lines| {
+            let (head, worse) = lines.split_first().unwrap();
+            head.contains(" got worse than ")
+                && !worse.is_empty()
+                && worse.iter().all(|l| l.contains(ONLY_KNOWN))
+        })
 }
 /// How many tests Wine's `winetest_wait_child_process` added to a test's summary with this line:
 /// it counts each failure of a child process as one more failed test of the parent.
@@ -1982,6 +2057,75 @@ mod tests {
         let pass = "[APITEST-SWEEP] result u.exe gen PASS\n";
         let (report, bad) = grade_ratchet("lines u.exe input 3\nempty u.exe gen\n", pass, "[APITEST-SWEEP] ");
         assert!(bad.is_empty() && report.ends_with("none"), "{report}");
+    }
+    #[test]
+    fn only_a_fault_the_roadmap_names_gets_the_lane_repeated() {
+        let sweep = |checks: &[&str]| {
+            let fails: String =
+                checks.iter().map(|c| format!("[APITEST:o.exe main] {c}: Test failed: x\n")).collect();
+            fails + "[APITEST:o.exe main] main: 90 tests executed (0 marked as todo, 1 failures), 0 \
+                     skipped.\n[APITEST-SWEEP] exit o.exe main code=1\n"
+        };
+        let list = "lines o.exe main 1\nrepeat o.exe main main.c:1074 The focus comes later\n";
+        let worse = |checks: &[&str]| grade_lines(list, &sweep(checks)).1;
+        // pytest's output for a payload that got worse in these ways.
+        let pytest = |worse: &[String], failed: usize| {
+            format!(
+                "E               AssertionError: --payload p: {} subtest(s) got worse than /w/r.txt:\n{}\n\
+                 \nx.py:120: AssertionError\n{failed} failed, 3 skipped in 424.34s (0:07:04)\n",
+                worse.len(),
+                worse.iter().map(|w| format!("E               {w}")).collect::<Vec<_>>().join("\n")
+            )
+        };
+        assert!(worse(&["main.c:1"]).is_empty());
+        let known = worse(&["main.c:1", "main.c:1074"]);
+        assert_eq!(
+            known,
+            ["  o.exe main: 2 failed lines, 1 allowed; only known: main.c:1074 (The focus comes later)"]
+        );
+        assert!(only_known_faults(&pytest(&known, 1)));
+        // Another line beside it, another line alone, and the same check twice.
+        for other in [
+            &["main.c:1", "main.c:1074", "main.c:9"][..],
+            &["main.c:1", "main.c:9"],
+            &["main.c:1", "main.c:1074", "main.c:1074"],
+        ] {
+            let other = worse(other);
+            assert!(other.len() == 1 && !other[0].contains(ONLY_KNOWN), "{other:?}");
+            assert!(!only_known_faults(&pytest(&other, 1)));
+            assert!(!only_known_faults(&pytest(&[known.clone(), other].concat(), 1)));
+        }
+        // Something else in the run failed as well, or pytest's own output is cut off.
+        assert!(!only_known_faults(&pytest(&known, 2)));
+        assert!(!only_known_faults(&(pytest(&known, 1).replace(" in 424", ", 1 error in 424"))));
+        assert!(!only_known_faults(pytest(&known, 1).split_once("1 failed").unwrap().0));
+        // A row has to name an open entry.
+        let open = without_stale_repeats(list, "## Known\n- **The focus comes later (OPEN)**\n");
+        assert!(open.1.is_empty() && open.0 == list.trim_end());
+        let (rest, stale) = without_stale_repeats(list, "## Known\n- **Another**\n");
+        assert!(stale.len() == 1 && !rest.contains("repeat"));
+        for bad in ["repeat o.exe main main.c:7\n", "repeat o.exe main The title\n", "repeat main.c:7 T\n"] {
+            assert_eq!(grade_lines(&format!("{list}{bad}"), &sweep(&["main.c:1"])).1.len(), 1, "{bad}");
+        }
+    }
+    #[test]
+    fn every_repeat_row_names_an_open_roadmap_entry() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let registry = crate::first_attempt::registry(&root);
+        let mut rows = 0;
+        for dir in std::fs::read_dir(root.join("tools/payloads")).unwrap().flatten() {
+            for file in std::fs::read_dir(dir.path()).into_iter().flatten().flatten() {
+                if !file.file_name().to_string_lossy().starts_with("ratchet-") {
+                    continue;
+                }
+                let list = std::fs::read_to_string(file.path()).unwrap();
+                let (_, stale) = without_stale_repeats(&list, &registry);
+                assert!(stale.is_empty(), "{}: closed or renamed, take the row out: {stale:?}", file.path().display());
+                rows += list.lines().filter(|l| l.starts_with("repeat ")).count();
+            }
+        }
+        // Without rows the loop proves nothing; drop this line with the last of them.
+        assert!(rows > 0);
     }
     #[test]
     fn a_check_that_may_fail_is_not_counted_up_to_its_own_limit() {

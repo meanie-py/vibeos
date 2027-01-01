@@ -107,19 +107,27 @@ pub fn signature(r: &Value) -> String {
     }
 }
 
-/// Why a payload's test failed, from pytest's `E   AssertionError: --payload <name>: ...` and the
-/// lines under it. The stage says only "payload suite (x) FAILED", which is the same text for every
-/// failure x can have. Paths are left out, since the same failure has others in another tree.
+/// Why payloads' tests failed, from pytest's `E   AssertionError: --payload <name>: ...` and the
+/// lines under each: one list of lines per failure.
+pub fn payload_reasons(log: &str) -> Vec<Vec<&str>> {
+    log.split("AssertionError: --payload ")
+        .skip(1)
+        .map(|rest| {
+            let mut lines = rest.lines();
+            let first = lines.next().into_iter();
+            let more = lines.map_while(|l| l.strip_prefix("E  "));
+            first.chain(more).map(str::trim).collect()
+        })
+        .collect()
+}
+
+/// The signature of a payload lane. The stage says only "payload suite (x) FAILED", which is the
+/// same text for every failure x can have. Paths are left out: another tree has others.
 fn payload_reason(log: &str) -> Option<String> {
-    let (_, rest) = log.rsplit_once("AssertionError: --payload ")?;
-    let mut lines = rest.lines();
-    let first = lines.next()?.trim();
-    let more = lines.map_while(|l| l.strip_prefix("E  ")).map(str::trim);
-    let text = std::iter::once(first).chain(more).collect::<Vec<_>>();
-    let text = text.join(" ");
-    let words = text.split(' ').filter(|w| !w.starts_with('/'));
+    let all = payload_reasons(log).concat().join(" ");
+    let words = all.split(' ').filter(|w| !w.starts_with('/'));
     let why = words.collect::<Vec<_>>().join(" ");
-    Some(format!("payload {why}").chars().take(600).collect())
+    (!why.is_empty()).then(|| format!("payload {why}").chars().take(600).collect())
 }
 
 /// `r["first_attempt"]` for a lane whose result `r` is about to be replaced by a retry's.
@@ -188,9 +196,20 @@ fn names(text: &str, word: &str) -> bool {
 /// A program that ended with an exception is known only by where its trouble began: one entry
 /// has to name the code, the module and the function. The exit code can be a follow-up's, and a
 /// code alone names no bug at all. Nor does a count of failed checks, or a payload's failure
-/// without its reason: each can be another failure every time. A check that is known to fail in
-/// some runs only has a `may` row in its suite's list, which names its file and line.
+/// without its reason: each can be another failure every time. Known are the checks that have a
+/// `repeat` row in their suite's list, as long as the roadmap has the entry the row names.
 pub fn known(sig: &str, seen: &[String], registry: &str) -> Option<String> {
+    if let Some((count, named)) = sig.split_once(crate::payload::ONLY_KNOWN) {
+        // Every count in it, not just one.
+        let counts = sig.matches(" failed lines, ").count();
+        let title = named.split_once(" (")?.1;
+        let entry = entries(registry).skip(1).find_map(|e| {
+            let name = e.split("**").next()?.split(" (").next()?.trim_end_matches('.');
+            (!name.is_empty() && title.starts_with(name)).then_some(name)
+        });
+        return (counts == 1 && count.contains(" failed lines, "))
+            .then(|| entry.map(|e| format!("roadmap has {e:?}")))?;
+    }
     let ended = sig.contains(" ended with 0x");
     let origin = ORIGIN.captures(sig);
     let vague = sig.contains(" failed lines, ") || sig.contains("payload suite (");
@@ -295,6 +314,13 @@ mod tests {
         ] {
             assert_eq!(known(sig, &[sig.to_owned()], "- **oleacc_winetest** wow64winetest"), None);
         }
+        // Two failures of the same payload, of which the list and the roadmap name the first.
+        let of = |what: &str| format!("payload w: 1 subtest(s) got worse than o.exe main: 20 failed lines, 19 allowed{what}");
+        let registry = "## Known\n- **The focus comes later (OPEN, 2026-12-27).** o.exe main.c:1074\n";
+        let first = of("; only known: main.c:1074 (The focus comes later)");
+        assert!(known(&first, &[], registry).is_some());
+        assert_eq!(known(&of(""), &[first.clone(), of("")], registry), None);
+        assert_eq!(known(&first, &[], "## Known\n- **Another**\n"), None);
         // Having been seen vouches only for a place.
         let place = sig("first exception 0xC0000005 at ntdll!RtlpOther");
         assert!(known(&place, &[place.clone()], registry).is_some());
