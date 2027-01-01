@@ -6,7 +6,7 @@
  * the data it reads back, never a key name or a handle, so the two outputs must match byte
  * for byte.
  *
- * Covered: RegSetKeyValueW into nested subkeys, a missing one, and the key itself, RegCopyTreeW from
+ * Covered: RegSetKeyValueW into nested subkeys, and the key itself, RegCopyTreeW from
  * an open key and from a predefined key + subkey (the predefined-key cache), RegDeleteTreeW
  * with and without a subkey (the second empties the key and keeps it), RegDeleteTreeA, and
  * RegLoadMUIString{W,A}: plain, REG_EXPAND_SZ, '@dll,-id' resource strings, a malformed '@'
@@ -135,9 +135,8 @@ int main(void)
     wsprintfA(rootA, "Software\\modrun-regvista-%ls", base);
     pRegDeleteTreeW(HKEY_CURRENT_USER, root); /* a previous run's leftovers */
 
-    /* RegSetKeyValueW OPENS its subkey (NtOpenKey, unlike Windows and Wine, which create it):
-     * the tree is made first, and one missing subkey is tried on its own. NULL writes on the
-     * key itself. */
+    /* The tree is made first: the C's RegSetKeyValueW opens its subkey, ours creates a missing one
+     * as Windows does (setkeyval.c). NULL writes on the key itself. */
     path(p, L"src");
     rc = RegCreateKeyExW(HKEY_CURRENT_USER, p, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &src, NULL);
     printf("create src: %ld\n", rc);
@@ -151,8 +150,6 @@ int main(void)
             if (!rc) RegCloseKey(sub);
         }
     }
-    rc = pRegSetKeyValueW(src, L"nosuch\\x", L"s", REG_SZ, L"x", 4);
-    printf("setkeyvalue missing subkey: %ld\n", rc);
     rc = pRegSetKeyValueW(src, L"a\\b", L"s", REG_SZ, L"hello", 12);
     printf("setkeyvalue nested sz: %ld\n", rc);
     dw = 42;

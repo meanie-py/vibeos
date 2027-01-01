@@ -16,7 +16,9 @@ static void set(const wchar_t *key, const wchar_t *name, const wchar_t *value)
 {
     wchar_t path[300];
     _snwprintf(path, 300, L"Software\\Classes\\%ls", key);
-    RegSetKeyValueW(HKEY_CURRENT_USER, path, name, REG_SZ, value, (wcslen(value) + 1) * sizeof(wchar_t));
+    LONG rc = RegSetKeyValueW(HKEY_CURRENT_USER, path, name, REG_SZ, value, (wcslen(value) + 1) * sizeof(wchar_t));
+    if (rc)
+        printf("registering %ls: %ld\n", key, rc);
 }
 static const wchar_t *file(const wchar_t *name, BOOL make)
 {
@@ -54,9 +56,10 @@ int main(int argc, char **argv)
     int i;
     setvbuf(stdout, NULL, _IONBF, 0);
     GetModuleFileNameW(NULL, self, MAX_PATH);
-    GetTempPathW(MAX_PATH, dir);
-    wcscat(dir, L"shexecid");
-    CreateDirectoryW(dir, NULL);
+    /* Not the temp folder, which is on the live CD in our guest and can't be written to. */
+    wcscpy(dir, L"C:\\modrun-shexecid");
+    if (!CreateDirectoryW(dir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
+        return printf("no folder: %lu\n", GetLastError());
     _snwprintf(mark, MAX_PATH, L"%ls\\started", dir);
     if (argc > 1 && !strcmp(argv[1], "/mark")) {
         CloseHandle(CreateFileW(mark, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));

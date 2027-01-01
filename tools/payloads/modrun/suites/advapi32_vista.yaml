@@ -4,8 +4,8 @@
 # probes/regvista.c, staged twice: as regvista_c.exe it loads the pre-flip C
 # (advapi32_vista_c.dll, from c_oracle.cmake) beside it, as regvista.exe the system
 # advapi32_vista.dll. Each works under its own HKCU key and prints only return codes and the
-# data it reads back, so the outputs must match byte for byte. RegSetKeyValueW OPENS its
-# subkey in this C (NtOpenKey) where Windows creates it; the Rust keeps the C's behaviour.
+# data it reads back, so the outputs must match byte for byte. Left out is
+# the one difference: a subkey that RegSetKeyValueW has to create (suite setkeyval).
 module: advapi32_vista
 variants:
   c: '%SystemRoot%\bin\modrun\regvista_c.exe'
@@ -17,7 +17,7 @@ stage:
   - {src: 'build-{arch}/dll/win32/advapi32_vista/advapi32_vista_c.dll', dest: bin/modrun/advapi32_vista_c.dll}
 cases:
   - id: reg
-    expect: ['create src: 0', 'setkeyvalue missing subkey: 2', 'setkeyvalue nested sz: 0',
+    expect: ['create src: 0', 'setkeyvalue nested sz: 0',
              'setkeyvalue dword: 0', 'setkeyvalue deep binary: 0', 'setkeyvalue null subkey: 0',
              "key 'a'", "key 'b'", "val 's' type 1 'hello'",
              'copytree key: 0', 'copytree predefined+subkey: 0', 'copytree missing: 2',
