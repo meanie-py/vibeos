@@ -3180,6 +3180,11 @@ unsafe extern "C" fn SHELL_execute(sei: LPSHELLEXECUTEINFOW, execfunc: SHELL_Exe
         };
     }
 
+    // The search for the program leaves any error behind; the caller gets the one of the result.
+    if retval == SE_ERR_FNF as UINT_PTR || retval == SE_ERR_NOASSOC as UINT_PTR {
+        SetLastError(Win32ErrFromHInst(retval as HINSTANCE) as u32);
+    }
+
     if retval <= 32 && (sei_tmp.fMask & SEE_MASK_FLAG_NO_UI) == 0 {
         if retval == (SE_ERR_NOASSOC) as UINT_PTR && ((*sei).fMask & SEE_MASK_CLASSALL) == 0 {
             retval = InvokeOpenWith(sei_tmp.hwnd, &mut *sei);
