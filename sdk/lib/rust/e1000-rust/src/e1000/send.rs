@@ -69,6 +69,10 @@ pub unsafe extern "system" fn MiniportSend(MiniportAdapterContext: NDIS_HANDLE, 
             <= MAXIMUM_FRAME_SIZE
     );
 
+    // ndis.sys doesn't keep this call and the interrupt's DPC apart. Without the lock a frame that is done
+    // before the check for a full ring makes the empty ring look full, and nothing is sent any more.
+    let _ring = ntkrnl_sys::guards::SpinLockGuard::acquire((&raw mut (*Adapter).TransmitLock).cast());
+
     if (*Adapter).TxFull != 0 {
         NDIS_DbgPrint!(
             MIN_TRACE,

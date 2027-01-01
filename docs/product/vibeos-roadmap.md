@@ -1220,6 +1220,8 @@ A row goes once its fix has landed. **Plan:** this section.
     driver drops the frame, and a line in the log says so. This matters on machines with more memory than that.
   - Cards that offer only MSI interrupts are refused, and so is a ninth NDIS 6 adapter.
   - Frames over 1536 bytes are cut, which matters once jumbo frames are turned on. Drivers hear nothing about sleep.
+  - An NDIS 5 driver that isn't deserialized expects ndis to call one of its handlers at a time. Ours calls the send handler and
+    the interrupt's DPC together on two processors. Our own e1000 and rtl8139 have a lock for it; a vendor's driver may not.
 
   Together large. **Done when:** each point is fixed or has an entry of its own; the choice of a network and WPA3 matter most to users.
 
