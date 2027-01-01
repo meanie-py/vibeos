@@ -178,6 +178,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Odabrali ste spremanje u formatu običnog teksta, što će uzrokovati gubitak cjelokupnog oblikovanja. Jeste li sigurni da to želite učiniti?"
     STRING_INVALID_NUMBER,       "Nevažeći format brojeva."
     STRING_OLE_STORAGE_NOT_SUPPORTED, "OLE dokumenti za pohranu nisu podržani."
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "Neuspješno spremanje dokumenta."
     STRING_WRITE_ACCESS_DENIED,       "Nemate dopuštenje za spremanje datoteke."
     STRING_OPEN_FAILED,               "Neuspješno otvaranje datoteke."

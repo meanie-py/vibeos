@@ -1,5 +1,6 @@
 // editor.c:4511 `#define MAX_PREFIX_LEN 9` (local to the prefix-matching function).
 const MAX_PREFIX_LEN: usize = 9;
+use crate::riched20::blocks::{Blocks, Code, BLOCK_BYTES};
 use crate::riched20::reader::BeginFile;
 use crate::riched20::style::ME_AddRefStyle;
 use crate::riched20::style::ME_ApplyStyle;
@@ -293,167 +294,63 @@ unsafe extern "C" fn editor_beep(editor: *mut ME_TextEditor, type_: UINT) -> BOO
         && MessageBeep(type_) != 0) as BOOL;
 }
 
+extern "system" {
+    fn IsDBCSLeadByte(TestChar: BYTE) -> BOOL;
+}
+
 unsafe extern "C" fn ME_StreamInText(
-    mut editor: *mut ME_TextEditor,
-    mut dwFormat: DWORD,
-    mut stream: *mut ME_InStream,
-    mut style: *mut ME_Style,
+    editor: *mut ME_TextEditor,
+    dwFormat: DWORD,
+    stream: *mut ME_InStream,
+    style: *mut ME_Style,
 ) -> LRESULT {
-    let mut pText: *mut WCHAR = core::ptr::null_mut();
     let mut total_bytes_read: LRESULT = 0;
-    let mut is_read: BOOL = (FALSE as i32);
-    let mut cp: DWORD = CP_ACP;
-    let mut copy: DWORD = 0;
-    let mut conv_buf: [::core::ffi::c_char; (4 + STREAMIN_BUFFER_SIZE) as _] =
-        [0; (4 + STREAMIN_BUFFER_SIZE) as _];
-    static bom_utf8: [::core::ffi::c_char; 3] = [
-        0xEFu8 as ::core::ffi::c_char,
-        0xBBu8 as ::core::ffi::c_char,
-        0xBFu8 as ::core::ffi::c_char,
-    ];
 
     TRACE!("%08lx %p\n", dwFormat, stream);
 
+    let mut blocks = Blocks::new(if (dwFormat & SF_UNICODE) != 0 {
+        Code::Utf16
+    } else if GetACP() == CP_UTF8 {
+        Code::Utf8
+    } else {
+        Code::System
+    });
     loop {
-        let mut nWideChars: LONG = 0;
-        let mut wszText: [WCHAR; (STREAMIN_BUFFER_SIZE + 1) as _] =
-            [0; (STREAMIN_BUFFER_SIZE + 1) as _];
-
         if (*stream).dwSize == 0 {
             ME_StreamInFill(stream);
             if (*(*stream).editstream).dwError != 0 {
-                break;
-            }
-            if (*stream).dwSize == 0 {
-                break;
+                (*stream).dwSize = 0;
             }
             total_bytes_read += (*stream).dwSize as LRESULT;
         }
-
-        if (dwFormat & SF_UNICODE) == 0 {
-            let mut buf: *mut ::core::ffi::c_char =
-                core::ptr::addr_of_mut!((*stream).buffer) as *mut ::core::ffi::c_char;
-            let mut size: DWORD = (*stream).dwSize;
-            let mut end: DWORD = 0;
-
-            if is_read == 0 {
-                is_read = (TRUE as i32);
-                if (*stream).dwSize >= 3
-                    && memcmp(
-                        core::ptr::addr_of_mut!((*stream).buffer) as *const ::core::ffi::c_void,
-                        core::ptr::addr_of!(bom_utf8) as *const ::core::ffi::c_void,
-                        3 as usize,
-                    ) == 0
-                {
-                    cp = CP_UTF8;
-                    buf = buf.offset(3 as isize);
-                    size = size.wrapping_sub(3);
-                }
-            }
-
-            if cp == CP_UTF8 {
-                if copy != 0 {
-                    memcpy(
-                        (core::ptr::addr_of_mut!(conv_buf) as *mut ::core::ffi::c_char)
-                            .offset(copy as isize) as *mut ::core::ffi::c_void,
-                        buf as *const ::core::ffi::c_void,
-                        size as usize,
-                    );
-                    buf = core::ptr::addr_of_mut!(conv_buf) as *mut ::core::ffi::c_char;
-                    size = size.wrapping_add(copy);
-                }
-                end = size;
-                while ((*buf.offset(end.wrapping_sub(1) as isize))
-                    as ::core::ffi::c_int
-                    & 0xC0)
-                    == 0x80
-                {
-                    end = end.wrapping_sub(1);
-                    total_bytes_read -= 1; /* strange, but seems to match windows */
-                }
-                if ((*buf.offset(end.wrapping_sub(1) as isize))
-                    as ::core::ffi::c_int
-                    & 0x80)
-                    != 0
-                {
-                    let mut need: DWORD = 0;
-                    if ((*buf.offset(end.wrapping_sub(1) as isize))
-                        as ::core::ffi::c_int
-                        & 0xE0)
-                        == 0xC0
-                    {
-                        need = 1;
-                    }
-                    if ((*buf.offset(end.wrapping_sub(1) as isize))
-                        as ::core::ffi::c_int
-                        & 0xF0)
-                        == 0xE0
-                    {
-                        need = 2;
-                    }
-                    if ((*buf.offset(end.wrapping_sub(1) as isize))
-                        as ::core::ffi::c_int
-                        & 0xF8)
-                        == 0xF0
-                    {
-                        need = 3;
-                    }
-
-                    if size.wrapping_sub(end) >= need {
-                        /* we have enough bytes for this sequence */
-                        end = size;
-                    } else {
-                        /* need more bytes, so don't transcode this sequence */
-                        end = end.wrapping_sub(1);
-                    }
-                }
-            } else {
-                end = size;
-            }
-
-            nWideChars = MultiByteToWideChar(
-                cp as UINT,
-                0,
-                buf as LPCSTR,
-                end as ::core::ffi::c_int,
-                core::ptr::addr_of_mut!(wszText) as LPWSTR,
-                (STREAMIN_BUFFER_SIZE as i32),
-            ) as LONG;
-            pText = core::ptr::addr_of_mut!(wszText) as *mut WCHAR;
-
-            if cp == CP_UTF8 {
-                if end != size {
-                    memcpy(
-                        core::ptr::addr_of_mut!(conv_buf) as *mut ::core::ffi::c_char
-                            as *mut ::core::ffi::c_void,
-                        buf.offset(end as isize) as *const ::core::ffi::c_void,
-                        size.wrapping_sub(end) as usize,
-                    );
-                    copy = size.wrapping_sub(end);
-                }
-            }
-        } else {
-            nWideChars = ((*stream).dwSize >> 1) as LONG;
-            pText = core::ptr::addr_of_mut!((*stream).buffer) as *mut ::core::ffi::c_char
-                as *mut WCHAR;
-        }
-
-        ME_InsertTextFromCursor(
-            editor,
-            0,
-            pText,
-            nWideChars,
-            style,
+        let last = (*stream).dwSize == 0;
+        let buffer = core::ptr::addr_of!((*stream).buffer).cast::<u8>();
+        let block = core::slice::from_raw_parts(buffer, ((*stream).dwSize as usize).min(BLOCK_BYTES));
+        let text = blocks.take(
+            block,
+            last,
+            |byte| IsDBCSLeadByte(byte) != 0,
+            |code, bytes, out| {
+                MultiByteToWideChar(
+                    if code == Code::Utf8 { CP_UTF8 } else { CP_ACP },
+                    0,
+                    bytes.as_ptr() as LPCSTR,
+                    bytes.len() as i32,
+                    out.as_mut_ptr(),
+                    out.len() as i32,
+                ) as usize
+            },
         );
-        if (*stream).dwSize == 0 {
-            break;
+        if !text.is_empty() {
+            ME_InsertTextFromCursor(editor, 0, text.as_ptr(), text.len() as i32, style);
         }
         (*stream).dwSize = 0;
-        if (1) == 0 {
+        if last {
             break;
         }
     }
-    return total_bytes_read;
+    /* strange, but seems to match windows */
+    total_bytes_read - blocks.trailing as LRESULT
 }
 
 unsafe extern "C" fn ME_ApplyBorderProperties(

@@ -85,6 +85,7 @@ pub unsafe extern "system" fn DllGetClassObject(
         || IsEqualGUID!(&CLSID_WebBrowser_V1, rclsid)
         || IsEqualGUID!(&CLSID_InternetShortcut, rclsid)
         || IsEqualGUID!(&CLSID_CUrlHistory, rclsid)
+        || IsEqualGUID!(&CLSID_ShellUIHelper, rclsid)
         || IsEqualGUID!(&CLSID_TaskbarList, rclsid)
     {
         return get_ieframe_object(rclsid, riid, ppv);

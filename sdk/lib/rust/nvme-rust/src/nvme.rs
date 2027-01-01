@@ -17,7 +17,8 @@
 //! serving as the command ID. A request that cannot start yet waits in its
 //! queue's FIFO, so a queue starts requests in the order they were submitted, and
 //! only the one at its head is ever part-way issued. A flush starts only once
-//! everything ahead of it on its queue has completed. Writes still in flight on
+//! everything ahead of it on its queue has completed, or waits for another try: such a
+//! write hasn't completed for its requester either. Writes still in flight on
 //! another CPU's queue are not waited for: NVMe's Flush covers the writes that
 //! completed before it was submitted, which is also all Windows promises for a
 //! flush (FlushFileBuffers flushes what its writes completed).
@@ -26,7 +27,8 @@
 //! entries (4.1.1) built from its MDL, whenever the MDL is one whose page list
 //! can be trusted (locked, nonpaged or partial) and the data starts on a dword,
 //! as PRP1's offset must. Anything else goes through the bounce buffer, one
-//! command at a time; its PRP list is built once, at start.
+//! command at a time; its PRP list is built once, at start. A VERIFY reads into it too,
+//! so a long one holds up its queue until it is through.
 //!
 //! Every address the controller is given comes from the DMA adapter pci.sys
 //! hands out: its queues, PRP lists, bounce and identify buffers are common
@@ -60,6 +62,10 @@
 //! rebuilt and the requests that waited start. A controller that will not come
 //! back fails everything from then on.
 //!
+//! A command the controller fails without the Do Not Retry bit gets its request sent again,
+//! whole and after a pause, a few times (scsidisk's nvme.rs has the numbers). A request on
+//! its way back waits in its queue's parked list, which the same timer looks at.
+//!
 //! Register and command layouts are from the NVM Express Base Specification
 //! (2.0); the section numbers below are that document's.
 
@@ -77,6 +83,7 @@ use ntkrnl_sys::ddk::{
 };
 use ntkrnl_sys::guards::SpinLockGuard;
 use ntkrnl_sys::ke::KSPIN_LOCK;
+use scsidisk::nvme::Status;
 
 use crate::print::nvprint;
 
@@ -145,6 +152,8 @@ const ADMIN_SET_FEATURES: u8 = 0x09;
 const NVM_FLUSH: u8 = 0x00;
 const NVM_WRITE: u8 = 0x01;
 const NVM_READ: u8 = 0x02;
+/// Write, dword 12 (NVM Command Set 1.0d, figure 63): Force Unit Access.
+const WRITE_FUA: u32 = 1 << 30;
 
 const CNS_NAMESPACE: u32 = 0x00;
 const CNS_CONTROLLER: u32 = 0x01;
@@ -171,6 +180,9 @@ pub static BAD_DMA: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU6
 /// controller wrote it. Behind a DMA-remapping domain it must not have.
 pub static STRAY_DMA: AtomicBool = AtomicBool::new(false);
 const STRAY_PATTERN: u8 = 0xA5;
+/// The test rig's `NVME_KEEP_CACHE=1`: the write cache is left on, as with a drive that
+/// refuses to switch it off.
+pub static KEEP_CACHE: AtomicBool = AtomicBool::new(false);
 static REAPED: AtomicU32 = AtomicU32::new(0);
 
 // The fields are read by Debug, in the log lines; dead-code analysis does not see that.
@@ -186,8 +198,8 @@ pub enum Error {
     Timeout(&'static str),
     /// CSTS.CFS: the controller hit a fatal error.
     Fatal,
-    /// A command completed with an error: status code type and code.
-    Status(&'static str, u8, u8),
+    /// A command completed with an error.
+    Status(&'static str, Status),
     /// The controller was reset with the command in flight (or did not come back
     /// from a reset); a retry may succeed.
     Reset,
@@ -293,12 +305,6 @@ impl Queue {
     }
 }
 
-/// Status (4.2.3): code type in 27:25, code in 24:17. None when it succeeded.
-fn status(dw3: u32) -> Option<(u8, u8)> {
-    let (sct, sc) = ((dw3 >> 25 & 7) as u8, (dw3 >> 17) as u8);
-    (sct != 0 || sc != 0).then_some((sct, sc))
-}
-
 /// What Identify Controller says about the device.
 #[derive(Clone, Copy)]
 pub struct Identity {
@@ -322,6 +328,8 @@ pub struct Namespace {
 pub enum Op {
     Read,
     Write,
+    /// A read into the bounce buffer whose data nobody wants.
+    Verify,
     Flush,
 }
 
@@ -330,6 +338,7 @@ impl Op {
         match self {
             Op::Read => "read",
             Op::Write => "write",
+            Op::Verify => "verify",
             Op::Flush => "flush",
         }
     }
@@ -343,6 +352,8 @@ pub struct Request {
     pub block_shift: u32,
     pub lba: u64,
     pub blocks: u64,
+    /// A write: complete only once it is on the medium (Force Unit Access).
+    pub through: bool,
     /// The data's pages, and how far into the MDL's bytes the data starts.
     /// Null: there is no MDL, and the data goes through the bounce buffer.
     pub mdl: PMDL,
@@ -354,13 +365,17 @@ pub struct Request {
     /// completed.
     pub done: unsafe fn(*mut Request),
     pub context: *mut c_void,
-    /// The first command to fail, if one did; the rest were not issued.
+    /// The command that failed, if one did, at the last try; the rest were not issued.
     pub error: Option<Error>,
+    /// How often the request has failed.
+    pub tries: u32,
     // The engine's, under its queue's lock.
     direct: bool,
     issued: u64,
     outstanding: u32,
     queued: bool,
+    /// While it is parked: when it goes back on the queue.
+    due: u64,
     next: *mut Request,
 }
 
@@ -372,16 +387,19 @@ impl Request {
             block_shift: ns.block_shift,
             lba,
             blocks: if op == Op::Flush { 0 } else { blocks },
+            through: false,
             mdl: null_mut(),
             mdl_offset: 0,
             system: null_mut(),
             done,
             context,
             error: None,
+            tries: 0,
             direct: false,
             issued: 0,
             outstanding: 0,
             queued: false,
+            due: 0,
             next: null_mut(),
         }
     }
@@ -392,6 +410,14 @@ impl Request {
 
     fn finished(&self) -> bool {
         self.outstanding == 0 && (self.issued == self.blocks || self.error.is_some())
+    }
+
+    /// Did it fail with a status that allows another try?
+    fn may_retry(&self) -> bool {
+        matches!(
+            self.error,
+            Some(Error::Status(_, Status { retry: true, .. }))
+        )
     }
 }
 
@@ -411,6 +437,12 @@ pub unsafe fn dma_ready(mdl: PMDL, offset: usize, bytes: usize) -> bool {
         && m.MdlFlags & MDL_IO_SPACE == 0
         && (m.ByteOffset as usize + offset) & 3 == 0
         && offset.checked_add(bytes).is_some_and(|end| end <= m.ByteCount as usize)
+}
+
+/// MmGetMdlVirtualAddress: the address of the MDL's first byte. MapTransfer and
+/// FlushAdapterBuffers take that, not the PFNs.
+pub unsafe fn mdl_va(mdl: PMDL) -> usize {
+    (*mdl).StartVa as usize + (*mdl).ByteOffset as usize
 }
 
 /// The physical address `offset` bytes into `mdl`'s data, from its page list
@@ -457,6 +489,8 @@ struct Io {
     /// The FIFO of requests not yet fully issued.
     head: *mut Request,
     tail: *mut Request,
+    /// Requests that failed and are sent again when their pause is over.
+    parked: *mut Request,
     /// With an interrupt connected: where the timer saw a completion waiting
     /// at its last tick (`Queue::position`), or u32::MAX.
     poll_mark: u32,
@@ -478,6 +512,8 @@ pub struct Stats {
     /// Controller resets, and the commands they failed back.
     pub resets: u32,
     pub reset_failed: u32,
+    /// Requests sent again after the controller failed them.
+    pub retried: u32,
 }
 
 pub struct Controller {
@@ -493,6 +529,8 @@ pub struct Controller {
     next_cid: u16,
     pub max_transfer: usize,
     pub identity: Identity,
+    /// The volatile write cache is on: the drive has one and would not switch it off.
+    cached: AtomicBool,
     /// Interrupts are MSI-X messages, not the pin: INTMS/INTMC are off limits.
     msix: bool,
     /// The I/O queues, and which one each CPU submits to.
@@ -839,6 +877,7 @@ impl Controller {
             next_cid: 0,
             max_transfer: BOUNCE,
             identity: core::mem::zeroed(),
+            cached: AtomicBool::new(false),
             msix: !targets.is_empty(),
             ios: [null_mut(); MAX_IO_QUEUES],
             io_count: 0,
@@ -945,13 +984,24 @@ impl Controller {
     fn cache_off(&mut self) {
         if self.identity.volatile_cache {
             // Every completed write is then durable, whatever disk.sys does
-            // about flushing: a cache-flush policy is not this driver's to get
-            // wrong yet. SYNCHRONIZE CACHE still flushes, should this fail.
-            let off = Command::new(ADMIN_SET_FEATURES, 0).dw(10, FEATURE_VOLATILE_WRITE_CACHE);
-            if let Err(e) = self.admin_command("disable the write cache", off) {
+            // about flushing. Should this fail, the disk reports its cache, and
+            // write-through and flushes go to the drive.
+            let keep = KEEP_CACHE.load(Ordering::Relaxed);
+            let off = Command::new(ADMIN_SET_FEATURES, 0)
+                .dw(10, FEATURE_VOLATILE_WRITE_CACHE)
+                .dw(11, keep as u32);
+            let result = self.admin_command("disable the write cache", off);
+            if let Err(e) = result {
                 nvprint!("the volatile write cache stays on: {:?}\n", e);
             }
+            self.cached
+                .store(keep || result.is_err(), Ordering::Release);
         }
+    }
+
+    /// May a completed write still be in the drive's volatile cache?
+    pub fn cached(&self) -> bool {
+        self.cached.load(Ordering::Acquire)
     }
 
     /// The controller's number, for the debug port.
@@ -1123,8 +1173,8 @@ impl Controller {
                 if dw3 as u16 != cid {
                     nvprint!("{}: completion for command {} while {} was outstanding\n", what, dw3 as u16, cid);
                 }
-                return match status(dw3) {
-                    Some((sct, sc)) => Err(Error::Status(what, sct, sc)),
+                return match Status::from_dword3(dw3) {
+                    Some(status) => Err(Error::Status(what, status)),
                     None => Ok(dw0),
                 };
             }
@@ -1158,9 +1208,15 @@ impl Controller {
     /// be reachable as the [`Request`] fields promise.
     pub unsafe fn submit(&self, r: *mut Request) {
         let req = &mut *r;
-        assert!(req.op == Op::Flush || req.blocks > 0, "an empty {}", req.op.name());
         assert!(
-            req.op == Op::Flush || dma_ready(req.mdl, req.mdl_offset, req.bytes()) || !req.system.is_null(),
+            req.op == Op::Flush || req.blocks > 0,
+            "an empty {}",
+            req.op.name()
+        );
+        assert!(
+            matches!(req.op, Op::Flush | Op::Verify)
+                || dma_ready(req.mdl, req.mdl_offset, req.bytes())
+                || !req.system.is_null(),
             "a {} with neither DMA-ready pages nor a system address",
             req.op.name()
         );
@@ -1168,23 +1224,51 @@ impl Controller {
         req.issued = 0;
         req.outstanding = 0;
         req.error = None;
+        req.tries = 0;
         req.next = null_mut();
-        if self.dead.load(Ordering::Acquire) {
-            req.error = Some(Error::Reset);
-            (req.done)(r);
-            return;
-        }
         let cpu = KeGetCurrentProcessorNumberEx(null_mut()) as usize;
         let io = &mut *self.ios[self.cpu_queue[cpu % MAX_CPUS] as usize];
-        let _g = SpinLockGuard::acquire(io.lock.get());
-        req.queued = true;
+        {
+            let _g = SpinLockGuard::acquire(io.lock.get());
+            // Under the lock: `fail_waiting` empties the queue once, after setting this.
+            if !self.dead.load(Ordering::Acquire) {
+                Self::push(io, r);
+                self.pump(io);
+                return;
+            }
+        }
+        req.error = Some(Error::Reset);
+        (req.done)(r);
+    }
+
+    /// Put `r` at the end of the FIFO, under the queue's lock.
+    unsafe fn push(io: &mut Io, r: *mut Request) {
+        (*r).queued = true;
+        (*r).next = null_mut();
         if io.tail.is_null() {
             io.head = r;
         } else {
             (*io.tail).next = r;
         }
         io.tail = r;
-        self.pump(io);
+    }
+
+    /// Put the parked requests whose pause is over back on the FIFO, from their first block.
+    unsafe fn unpark(io: &mut Io) {
+        let now = now_us();
+        let mut link = &raw mut io.parked;
+        while !(*link).is_null() {
+            let r = *link;
+            if (*r).due > now {
+                link = &raw mut (*r).next;
+                continue;
+            }
+            *link = (*r).next;
+            (*r).issued = 0;
+            (*r).error = None;
+            io.stats.retried += 1;
+            Self::push(io, r);
+        }
     }
 
     fn pop(io: &mut Io) {
@@ -1201,10 +1285,14 @@ impl Controller {
 
     /// Issue commands from the head of the FIFO while there are slots for
     /// them, then ring the doorbell once for the lot. Under the queue's lock.
-    /// Nothing is issued while a reset is pending: the queue is about to go.
+    /// Nothing is issued while a reset is pending: the queue is about to go. Nor to a dead
+    /// controller. (`dead` is set before `resetting` is cleared, so it is read second.)
     unsafe fn pump(&self, io: &mut Io) {
         let mut issued = false;
-        while !io.head.is_null() && !self.resetting.load(Ordering::Acquire) {
+        while !io.head.is_null()
+            && !self.resetting.load(Ordering::Acquire)
+            && !self.dead.load(Ordering::Acquire)
+        {
             let r = &mut *io.head;
             if r.error.is_some() {
                 // A command of it failed (and others are still in flight, or
@@ -1257,12 +1345,19 @@ impl Controller {
                     (io.bounce_phys, prp2)
                 };
                 r.issued += blocks;
+                if r.through && KEEP_CACHE.load(Ordering::Relaxed) {
+                    // For the test: an emulated drive may ignore the bit, so it can't be seen from outside.
+                    nvprint!("tripwire: a write to the medium itself at block {}\n", lba);
+                }
                 let opcode = if r.op == Op::Write { NVM_WRITE } else { NVM_READ };
                 Command::new(opcode, r.nsid)
                     .prp(prp1, prp2)
                     .dw(10, lba as u32)
                     .dw(11, (lba >> 32) as u32)
-                    .dw(12, blocks as u32 - 1) // NLB is zero-based
+                    .dw(
+                        12,
+                        blocks as u32 - 1 | if r.through { WRITE_FUA } else { 0 },
+                    ) // NLB is zero-based
             };
             io.queue.push(&cmd.cid(index as u16));
             r.outstanding += 1;
@@ -1277,7 +1372,9 @@ impl Controller {
             wmb();
             self.ring(io.queue.id, false, io.queue.tail);
         }
-        if io.in_flight > 0 && !self.timer_set.swap(true, Ordering::AcqRel) {
+        if (io.in_flight > 0 || !io.parked.is_null())
+            && !self.timer_set.swap(true, Ordering::AcqRel)
+        {
             let mut due: LARGE_INTEGER = core::mem::zeroed();
             due.QuadPart = -10_000 * POLL_MS;
             KeSetTimer(&raw mut (*self.irq).timer, due, &raw mut (*self.irq).timer_dpc);
@@ -1309,7 +1406,7 @@ impl Controller {
         };
         // Each run is contiguous to the device; every page after PRP1's goes in the
         // list, which then holds PRP2 itself when there is only one.
-        let mut va = self.data_va(r, offset);
+        let mut va = mdl_va(r.mdl) + r.mdl_offset + offset;
         let (mut left, mut prp1, mut pages) = (bytes, None, 0usize);
         while left > 0 {
             let mut run = left as ULONG;
@@ -1337,12 +1434,6 @@ impl Controller {
         }
     }
 
-    /// The system's address `offset` bytes into `r`'s data, as the MDL describes it
-    /// (MapTransfer and FlushAdapterBuffers take that, not the PFNs).
-    unsafe fn data_va(&self, r: &Request, offset: usize) -> usize {
-        (*r.mdl).StartVa as usize + (*r.mdl).ByteOffset as usize + r.mdl_offset + offset
-    }
-
     /// Give back what [`Controller::direct_prps`] mapped for a slot's command.
     unsafe fn release_direct(&self, r: &Request, slot: &mut Slot) {
         if !slot.mapped {
@@ -1350,7 +1441,14 @@ impl Controller {
         }
         slot.mapped = false;
         if let Some(flush) = (*(*self.dma).DmaOperations).FlushAdapterBuffers {
-            flush(self.dma, r.mdl, null_mut(), self.data_va(r, slot.offset) as PVOID, slot.bytes as ULONG, (r.op == Op::Write) as BOOLEAN);
+            flush(
+                self.dma,
+                r.mdl,
+                null_mut(),
+                (mdl_va(r.mdl) + r.mdl_offset + slot.offset) as PVOID,
+                slot.bytes as ULONG,
+                (r.op == Op::Write) as BOOLEAN,
+            );
         }
     }
 
@@ -1379,6 +1477,7 @@ impl Controller {
             }
             if !interrupt {
                 overdue = self.check_overdue(io);
+                Self::unpark(io);
             }
             self.pump(io);
         }
@@ -1424,15 +1523,18 @@ impl Controller {
             io.in_flight -= 1;
             r.outstanding -= 1;
             if slot.bounce {
-                if r.op == Op::Read && status(dw3).is_none() {
+                if r.op == Op::Read && Status::from_dword3(dw3).is_none() {
                     core::ptr::copy_nonoverlapping(io.bounce, r.system.add(slot.offset), slot.bytes);
                 }
                 io.bounce_busy = false;
             }
-            if let Some((sct, sc)) = status(dw3) {
-                r.error.get_or_insert(Error::Status(r.op.name(), sct, sc));
+            if let Some(status) = Status::from_dword3(dw3) {
+                // Of several, one that says not to try again decides.
+                if r.error.is_none() || r.may_retry() && !status.retry {
+                    r.error = Some(Error::Status(r.op.name(), status));
+                }
             }
-            Self::finish_if_done(io, r, finished);
+            self.finish_if_done(io, r, finished);
         }
         if n > 0 {
             self.ring(io.queue.id, true, io.queue.head);
@@ -1443,12 +1545,25 @@ impl Controller {
         n
     }
 
-    /// Link `r` onto `finished` when nothing of it is left to do.
-    unsafe fn finish_if_done(io: &mut Io, r: &mut Request, finished: &mut *mut Request) {
+    /// When nothing of `r` is left to do, link it onto `finished`, or park it for another try.
+    /// Under the lock. A dead controller gets no other try.
+    unsafe fn finish_if_done(&self, io: &mut Io, r: &mut Request, finished: &mut *mut Request) {
         if r.finished() {
             if r.queued {
                 // Only the head is ever part-way issued.
                 Self::pop(io);
+            }
+            if let Some(Error::Status(_, status)) = r.error {
+                r.tries += 1;
+                let pause = status
+                    .pause_ms(r.tries)
+                    .filter(|_| !self.dead.load(Ordering::Acquire));
+                if let Some(pause) = pause {
+                    r.due = now_us() + pause as u64 * 1000;
+                    r.next = io.parked;
+                    io.parked = r;
+                    return;
+                }
             }
             r.next = *finished;
             *finished = r;
@@ -1557,7 +1672,7 @@ impl Controller {
                 r.error.get_or_insert(Error::Reset);
                 io.in_flight -= 1;
                 failed += 1;
-                Self::finish_if_done(io, r, &mut finished);
+                c.finish_if_done(io, r, &mut finished);
             }
             io.bounce_busy = false;
             io.poll_mark = u32::MAX;
@@ -1616,6 +1731,12 @@ impl Controller {
                     finished = r;
                 }
             }
+            while !io.parked.is_null() {
+                let r = &mut *io.parked;
+                io.parked = r.next;
+                r.next = finished;
+                finished = r;
+            }
         }
         Self::call_back(finished);
     }
@@ -1631,6 +1752,7 @@ impl Controller {
             total.direct += s.direct;
             total.bounced += s.bounced;
             total.reset_failed += s.reset_failed;
+            total.retried += s.retried;
         }
         total.resets = self.resets.load(Ordering::Relaxed);
         total

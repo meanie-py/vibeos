@@ -78,11 +78,19 @@ pub struct Adapter {
     io: Option<Io>,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Read,
+    Write,
+    /// A read whose data nobody wants: there is no data buffer.
+    Verify,
+}
+
 /// The transfer in flight. A request larger than the arena goes as several chunks,
 /// each submitted when the previous one completes.
 struct Io {
     srb: PSCSI_REQUEST_BLOCK,
-    write: bool,
+    kind: Kind,
     /// First sector and length of the whole request.
     lba: u64,
     bytes: usize,
@@ -321,7 +329,7 @@ unsafe fn service(a: &mut Adapter, ext: PVOID) {
             return;
         }
         let stage = core::slice::from_raw_parts_mut(a.arena, io.chunk);
-        let r = if io.write {
+        let r = if io.kind == Kind::Write {
             blk.complete_write_blocks(io.token, &*a.req, stage, &mut *a.resp)
         } else {
             blk.complete_read_blocks(io.token, &*a.req, stage, &mut *a.resp)
@@ -330,7 +338,11 @@ unsafe fn service(a: &mut Adapter, ext: PVOID) {
             Err(e) => {
                 vlog!(
                     "{} of {} sectors at lba {} failed: {:?}",
-                    if io.write { "write" } else { "read" },
+                    match io.kind {
+                        Kind::Read => "read",
+                        Kind::Write => "write",
+                        Kind::Verify => "verify",
+                    },
                     io.chunk / SECTOR_SIZE,
                     io.lba as usize + io.done / SECTOR_SIZE,
                     e
@@ -338,13 +350,17 @@ unsafe fn service(a: &mut Adapter, ext: PVOID) {
                 Some(SRB_STATUS_ERROR)
             }
             Ok(()) => {
-                if !io.write {
+                if io.kind == Kind::Read {
                     let user = (*io.srb).DataBuffer as *mut u8;
                     ptr::copy_nonoverlapping(a.arena, user.add(io.done), io.chunk);
                 }
                 io.done += io.chunk;
                 if io.done == io.bytes {
-                    (*io.srb).DataTransferLength = io.bytes as ULONG;
+                    (*io.srb).DataTransferLength = if io.kind == Kind::Verify {
+                        0
+                    } else {
+                        io.bytes as ULONG
+                    };
                     Some(SRB_STATUS_SUCCESS)
                 } else {
                     None
@@ -370,7 +386,7 @@ unsafe fn submit(a: &mut Adapter) -> bool {
     let n = (io.bytes - io.done).min(ARENA_LEN);
     let stage = core::slice::from_raw_parts_mut(a.arena, n);
     let block = io.lba as usize + io.done / SECTOR_SIZE;
-    let r = if io.write {
+    let r = if io.kind == Kind::Write {
         let user = (*io.srb).DataBuffer as *const u8;
         ptr::copy_nonoverlapping(user.add(io.done), a.arena, n);
         blk.write_blocks_nb(block, &mut *a.req, stage, &mut *a.resp)
@@ -509,7 +525,7 @@ unsafe fn reply(srb: &mut SCSI_REQUEST_BLOCK, reply: &[u8]) -> u32 {
 unsafe fn execute(a: &mut Adapter, srb: &mut SCSI_REQUEST_BLOCK) -> u32 {
     let cdb = srb.Cdb;
     match cdb[0] as u32 {
-        SCSIOP_TEST_UNIT_READY | SCSIOP_VERIFY | SCSIOP_START_STOP_UNIT | SCSIOP_MEDIUM_REMOVAL => {
+        SCSIOP_TEST_UNIT_READY | SCSIOP_START_STOP_UNIT | SCSIOP_MEDIUM_REMOVAL => {
             srb.DataTransferLength = 0;
             SRB_STATUS_SUCCESS
         }
@@ -552,29 +568,51 @@ unsafe fn execute(a: &mut Adapter, srb: &mut SCSI_REQUEST_BLOCK) -> u32 {
             let wp = if a.readonly { 0x80 } else { 0 };
             reply(srb, &[0, 6, 0, wp, 0, 0, 0, 0])
         }
-        SCSIOP_READ => transfer(a, srb, be32(&cdb[2..6]), be16(&cdb[7..9]), false),
-        SCSIOP_WRITE => transfer(a, srb, be32(&cdb[2..6]), be16(&cdb[7..9]), true),
-        SCSIOP_READ16 => transfer(a, srb, be64(&cdb[2..10]), be32(&cdb[10..14]), false),
-        SCSIOP_WRITE16 => transfer(a, srb, be64(&cdb[2..10]), be32(&cdb[10..14]), true),
+        // BYTCHK asks to compare with a data buffer, which nobody does.
+        SCSIOP_VERIFY | SCSIOP_VERIFY16 if cdb[1] & 0x06 != 0 => SRB_STATUS_INVALID_REQUEST,
+        SCSIOP_VERIFY => transfer(a, srb, be32(&cdb[2..6]), be16(&cdb[7..9]), Kind::Verify),
+        SCSIOP_VERIFY16 => transfer(a, srb, be64(&cdb[2..10]), be32(&cdb[10..14]), Kind::Verify),
+        SCSIOP_READ => transfer(a, srb, be32(&cdb[2..6]), be16(&cdb[7..9]), Kind::Read),
+        SCSIOP_WRITE => transfer(a, srb, be32(&cdb[2..6]), be16(&cdb[7..9]), Kind::Write),
+        SCSIOP_READ16 => transfer(a, srb, be64(&cdb[2..10]), be32(&cdb[10..14]), Kind::Read),
+        SCSIOP_WRITE16 => transfer(a, srb, be64(&cdb[2..10]), be32(&cdb[10..14]), Kind::Write),
         _ => SRB_STATUS_INVALID_REQUEST,
     }
 }
 
-/// Validate a READ/WRITE and put its first chunk on the virtqueue; HwInterrupt does
+/// Validate a READ, WRITE or VERIFY and put its first chunk on the virtqueue; HwInterrupt does
 /// the rest.
-unsafe fn transfer(a: &mut Adapter, srb: &mut SCSI_REQUEST_BLOCK, lba: u64, count: u64, write: bool) -> u32 {
+unsafe fn transfer(
+    a: &mut Adapter,
+    srb: &mut SCSI_REQUEST_BLOCK,
+    lba: u64,
+    count: u64,
+    kind: Kind,
+) -> u32 {
     let bytes = count as usize * SECTOR_SIZE;
     if count == 0 {
         srb.DataTransferLength = 0;
         return SRB_STATUS_SUCCESS;
     }
-    if lba.saturating_add(count) > a.sectors || bytes > srb.DataTransferLength as usize || srb.DataBuffer.is_null() {
+    if lba.saturating_add(count) > a.sectors {
         return SRB_STATUS_ERROR;
     }
-    if (write && a.readonly) || a.blk.is_none() {
+    if kind != Kind::Verify && (bytes > srb.DataTransferLength as usize || srb.DataBuffer.is_null())
+    {
         return SRB_STATUS_ERROR;
     }
-    a.io = Some(Io { srb: ptr::from_mut(srb), write, lba, bytes, done: 0, chunk: 0, token: 0 });
+    if (kind == Kind::Write && a.readonly) || a.blk.is_none() {
+        return SRB_STATUS_ERROR;
+    }
+    a.io = Some(Io {
+        srb: ptr::from_mut(srb),
+        kind,
+        lba,
+        bytes,
+        done: 0,
+        chunk: 0,
+        token: 0,
+    });
     if submit(a) {
         PENDING
     } else {
@@ -585,7 +623,8 @@ unsafe fn transfer(a: &mut Adapter, srb: &mut SCSI_REQUEST_BLOCK, lba: u64, coun
 
 fn flush(a: &mut Adapter) -> u32 {
     match a.blk.as_mut().map(|b| b.flush()) {
-        Some(Ok(())) | None => SRB_STATUS_SUCCESS,
-        Some(Err(_)) => SRB_STATUS_ERROR,
+        Some(Ok(())) => SRB_STATUS_SUCCESS,
+        // None: the adapter was given up.
+        Some(Err(_)) | None => SRB_STATUS_ERROR,
     }
 }

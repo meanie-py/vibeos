@@ -4683,6 +4683,7 @@ pub const STRING_OPEN_FAILED: u32 = 1709;
 pub const STRING_OPEN_ACCESS_DENIED: u32 = 1710;
 pub const STRING_PRINTING_NOT_IMPLEMENTED: u32 = 1711;
 pub const STRING_MAX_TAB_STOPS: u32 = 1712;
+pub const STRING_WRITEOVER: u32 = 1713;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _DRAWPATRECT {
