@@ -1159,15 +1159,17 @@ writes every group of identical files to `/tmp/vibeos-cli/share-blocks.jsonl`. `
 `--exclude` work as for `--trim`; with `--only`, the seeds and the store are left out too.
 `--share --new` takes only groups with a file that changed since the last whole round began, which
 is what a regular round needs; it looks at every file if that round left out a tree that is
-looked at now. A `BUILD-HOLD` pauses a round like a gate does. Each round with `--apply` adds a line
+looked at now. The largest files come
+first, so a round that ends early has freed the most it could. A `BUILD-HOLD` pauses a round like a gate does. Each round with `--apply` adds a line
 to `/tmp/vibeos-cli/share-blocks.history`: what it shared, the free space, how many files it read again.
 
 `--share --nightly install` puts a systemd user timer in place that runs such a round every night
 at 04:30; `status` shows the last nights and `remove` takes it away. The round makes way for the
-integrator: it doesn't start while there is a BUILD-HOLD, while a gate, install or landing runs,
-while the integrator's worktree is busy or a seed is being published, or with less than 8 GiB of memory available, and when one
-of these begins it stops between two files. It tries again every 15 minutes and is over by 06:00.
-Worktrees that build are left out, and the integrator's while it isn't on `master`. Each night is
+integrator: it doesn't start while there is a BUILD-HOLD, while a gate or a landing runs or while
+the integrator's worktree is busy or a seed is being published. When one of these begins later, it
+pauses and goes on afterwards with the files it has found. With less than 8 GiB of memory available
+it ends. It tries again every 15 minutes and is over by 06:00. Worktrees that build or install are
+left out, and the integrator's while it isn't on `master`. Each night is
 one line in `~/.local/state/vibeos/share-nightly.log`: what was shared, what was left out and why.
 If a shared file ever reads back with other contents, no round starts any more, by hand neither:
 the reason is in `share-nightly.stopped` beside the log and in the integrator's handoff folder as

@@ -1,10 +1,12 @@
 //! `prune --share --nightly`: a sharing round every night, 04:30 to 06:00, by a systemd user
 //! timer. The user approved it on 2026-12-31; the hours and the rules are the integrator's.
 //!
-//! It makes way: while the integrator holds the builds, a gate, an install or a landing runs,
-//! the integrator's worktree is busy or memory is short, it doesn't start, and it ends where it
-//! is when that begins. It tries again every 15 minutes until 06:00. Files of a worktree that
-//! builds stay as they are, and those of the integrator's while it isn't on master.
+//! It makes way: while the integrator holds the builds, a gate or a landing runs or the
+//! integrator's worktree is busy, it doesn't start, and it pauses where it is when that begins:
+//! the first night it ended instead, for a lane's install, after a quarter of an hour of listing
+//! files and before it had shared one (2027-01-01). Short memory ends it. What ends or keeps it
+//! from starting, it tries again every 15 minutes until 06:00. Files of a worktree that builds or
+//! installs stay as they are, and those of the integrator's while it isn't on master.
 //!
 //! One line a night goes to `share-nightly.log`. If a shared file reads back other than before,
 //! no round starts any more, by hand neither, until somebody has looked and removed the note.
