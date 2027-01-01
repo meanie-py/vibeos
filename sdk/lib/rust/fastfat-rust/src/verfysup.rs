@@ -236,6 +236,7 @@ pub unsafe fn record_file_sizes(IrpContext: *mut IRP_CONTEXT, Vcb: *mut VCB) {
 
     Fcb = root;
     while !Fcb.is_null() {
+        let next = FatGetNextFcbTopDown(IrpContext, Fcb, root);
         if NodeType!((Fcb).cast()) != FAT_NTC_FCB {
             // Comes before the folder's files. FatForceCacheMiss doesn't say whether the folder has left the cache,
             // and an entry from there would only be compared with itself.
@@ -273,7 +274,7 @@ pub unsafe fn record_file_sizes(IrpContext: *mut IRP_CONTEXT, Vcb: *mut VCB) {
                 crate::seh::FatResetExceptionState(IrpContext);
             }
         }
-        Fcb = FatGetNextFcbTopDown(IrpContext, Fcb, root);
+        Fcb = next;
     }
 }
 
