@@ -116,7 +116,8 @@ unsafe fn folder_link(path: PCWSTR) -> Option<[u16; MAX_PATH as usize + 1]> {
     FindClose(find);
     is_link_entry(&wfd).then_some(bare)
 }
-/// The bin's records have room for sizes below 4 GB.
+/// Whether this is a file of 4 GB or more: the bin's records have no room for its size. Not so if
+/// the size can't be read.
 unsafe fn too_large_for_the_bin(path: PCWSTR) -> bool {
     let mut wfd: WIN32_FIND_DATAW = core::mem::zeroed();
     let find = FindFirstFileW(path, &mut wfd);
@@ -124,7 +125,7 @@ unsafe fn too_large_for_the_bin(path: PCWSTR) -> bool {
         return false;
     }
     FindClose(find);
-    wfd.nFileSizeHigh != 0
+    wfd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY == 0 && wfd.nFileSizeHigh != 0
 }
 /// Notes a failed item; the operation goes on with the next.
 unsafe fn failed(op: *mut FileOperation, error: u32) {
@@ -2148,9 +2149,9 @@ unsafe extern "C" fn delete_files(op: *mut FileOperation, flFrom: *const FILE_LI
                     core::ptr::null_mut(),
                 );
             } else if error != ERROR_NOT_SUPPORTED || !too_large_for_the_bin((*file_entry).szFullPath) {
-                // A file too large for the bin is deleted. For anything else, such as a full disk or
-                // a file in use, nobody is asked here, so it stays. The error alone doesn't tell: a
-                // file system can give the same one.
+                // A file too large for the bin is deleted. For anything else, such as a full disk, a
+                // file in use or a folder, nobody is asked here, so it stays. The error alone doesn't
+                // tell: a file system can give the same one.
                 return error as i32;
             } else {
                 bDelete = TRUE;
