@@ -3975,11 +3975,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   as dirty and is checked once. The C is the same. **Owner:** none. **Plan:** this entry.
   **Next:** clear the mark in the copy that goes to the backup sector.
   **Done when:** `fsck.fat -n` reports no difference after an `amd64-bios` installation.
-- **`FlushFileBuffers` on a raw disk fails (OPEN, found 2026-12-24 with `idesum`).** On
-  `\\.\PhysicalDriveN` it returns ERROR_INVALID_FUNCTION: RawFs has no case for IRP_MJ_FLUSH_BUFFERS, so
-  the request never reaches the disk driver, which does handle it. The C is the same. **Owner:** none.
-  **Plan:** this entry. **Next:** check what Windows 11 answers, then pass the request to the device below.
-  **Done when:** `idesum` prints no `flush: error`.
 - **IDE disks stay in PIO on every untested chip (OPEN, 2026-12-24).** Only the PIIX3 and PIIX4 IDE
   controllers have run, so only they use DMA (`TESTED_IDE`, `uniata-rust` `dma_choice.rs`). The
   AMD/nVidia, VIA, HPT, Cyrix, CMD, ITE and SiI code has only been read (AMD and HPT timings compared
