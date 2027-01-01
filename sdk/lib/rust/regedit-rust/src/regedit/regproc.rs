@@ -591,44 +591,39 @@ unsafe extern "C" fn free_parser_data(mut parser: *mut parser) {
     (*parser).data_size = 0 as DWORD;
 }
 
+/// Gives string data a terminator if it has none. Data of no bytes stays empty.
 unsafe extern "C" fn prepare_hex_string_data(mut parser: *mut parser) {
-    if (*parser).data_type == REG_EXPAND_SZ as DWORD
-        || (*parser).data_type == REG_MULTI_SZ as DWORD
-        || (*parser).data_type == REG_SZ as DWORD
-    {
-        if (*parser).is_unicode != 0 || ((*parser).is_unicode == 0 && (*parser).unicode_in_asc != 0) {
-            let mut data: *mut WCHAR = (*parser).data as *mut WCHAR;
-            let mut len: DWORD = ((*parser).data_size as usize)
-                .wrapping_div(::core::mem::size_of::<WCHAR>() as usize)
-                as DWORD;
-            if *data.offset(len.wrapping_sub(1 as DWORD) as isize) as ::core::ffi::c_int
-                != 0 as WCHAR as ::core::ffi::c_int
-            {
-                *data.offset(len as isize) = 0 as WCHAR;
-                (*parser).data_size = ((*parser).data_size as ::core::ffi::c_ulonglong)
-                    .wrapping_add(
-                        ::core::mem::size_of::<WCHAR>() as usize as ::core::ffi::c_ulonglong
-                    ) as DWORD as DWORD;
-            }
-        } else {
-            let mut data_0: *mut BYTE = (*parser).data as *mut BYTE;
-            if *data_0.offset((*parser).data_size.wrapping_sub(1 as DWORD) as isize)
-                as ::core::ffi::c_int
-                != 0 as BYTE as ::core::ffi::c_int
-            {
-                *data_0.offset((*parser).data_size as isize) = 0 as BYTE;
-                (*parser).data_size = (*parser).data_size.wrapping_add(1);
-            }
-            (*parser).data = GetWideStringN(
-                (*parser).data as *const ::core::ffi::c_char,
-                (*parser).data_size as ::core::ffi::c_int,
-                &raw mut (*parser).data_size,
-            ) as *mut ::core::ffi::c_void;
-            (*parser).data_size = ((*parser).data_size as ::core::ffi::c_ulonglong)
-                .wrapping_mul(::core::mem::size_of::<WCHAR>() as usize as ::core::ffi::c_ulonglong)
-                as DWORD as DWORD;
-            free(data_0 as *mut ::core::ffi::c_void);
+    let size = (*parser).data_size as usize;
+    if size == 0 || !matches!((*parser).data_type, REG_EXPAND_SZ | REG_MULTI_SZ | REG_SZ) {
+        return;
+    }
+    let data = realloc((*parser).data, (size + 2) as size_t) as *mut BYTE;
+    if data.is_null() {
+        return;
+    }
+    (*parser).data = data.cast();
+    *data.add(size) = 0;
+    *data.add(size + 1) = 0;
+
+    if (*parser).is_unicode != 0 || (*parser).unicode_in_asc != 0 {
+        let text = data.cast::<WCHAR>();
+        let len = size / 2;
+        if len == 0 || *text.add(len - 1) != 0 {
+            *text.add(len) = 0;
+            (*parser).data_size += 2;
         }
+    } else {
+        if *data.add(size - 1) != 0 {
+            (*parser).data_size += 1;
+        }
+        (*parser).data = GetWideStringN(
+            data.cast(),
+            (*parser).data_size as ::core::ffi::c_int,
+            &raw mut (*parser).data_size,
+        )
+        .cast();
+        (*parser).data_size *= 2;
+        free(data.cast());
     }
 }
 
