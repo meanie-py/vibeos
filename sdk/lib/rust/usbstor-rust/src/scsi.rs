@@ -298,12 +298,17 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
     }
     const SENSE_UNIT_ATTENTION: u8 = 6;
 
-    // terminate current request
-    USBSTOR_QueueTerminateRequest((*PDODeviceExtension).LowerDeviceObject, Irp);
     let Fdo = (*PDODeviceExtension).LowerDeviceObject;
     if sense[2] & 0xF == SENSE_UNIT_ATTENTION {
-        crate::queue::answer_waiting(Fdo, &sense);
+        crate::queue::answer_all(Fdo, Irp, &sense);
+        USBSTOR_QueueNextRequest(Fdo);
+        crate::queue::hold_release(Fdo);
+        // It is complete already.
+        return STATUS_MORE_PROCESSING_REQUIRED;
     }
+
+    // terminate current request
+    USBSTOR_QueueTerminateRequest(Fdo, Irp);
     USBSTOR_QueueNextRequest(Fdo);
     crate::queue::hold_release(Fdo);
 

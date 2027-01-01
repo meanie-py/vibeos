@@ -335,32 +335,94 @@ unsafe fn pop_first(FDODeviceExtension: PFDO_DEVICE_EXTENSION) -> PIRP {
     Irp
 }
 
-/// The drive has just told us, in the answer to one request, that its medium was changed or that it was
-/// reset. It says so once, and would carry out the reads and writes that were waiting behind that one. They
-/// were meant for what was there before, so they get the same answer instead, `sense`.
+/// Ends the running request, whose answer is that the drive's medium was changed or that the drive was reset.
+/// The drive says so once, and would carry out the reads and writes that are waiting behind this one. They were
+/// meant for what was there before, so they get the same answer, `sense`.
 ///
-/// Called before the next request is started. Not in the C.
-pub unsafe fn answer_waiting(Fdo: PDEVICE_OBJECT, sense: &[u8]) {
-    const SRB_STATUS_ERROR_AUTOSENSE_VALID: UCHAR = 0x84;
+/// The running request is completed here, and its slot is free only at the end: until the class driver has seen the
+/// answer it lets more requests through, and nobody may start one of them. Not in the C.
+pub unsafe fn answer_all(Fdo: PDEVICE_OBJECT, running: PIRP, sense: &[u8]) {
+    let extension = (*Fdo).DeviceExtension as PFDO_DEVICE_EXTENSION;
+    // Nobody's request, so that the place is taken also when the request's memory is used again.
+    let nobody: PSCSI_REQUEST_BLOCK = &raw mut (*extension).CurrentIrpContext.SenseSrb;
+
+    let mut waiting = core::mem::zeroed::<LIST_ENTRY>();
+    InitializeListHead(&raw mut waiting);
+    with_queue_locked(extension, || {
+        take_transfers(extension, &raw mut waiting);
+        (*extension).ActiveSrb = nobody;
+    });
+    IoCompleteRequest(running, IO_NO_INCREMENT as CCHAR);
+    answer(Fdo, &raw mut waiting, sense);
+
+    // Those that came in meanwhile. Once: one that is sent again from here on is meant for the new medium.
+    with_queue_locked(extension, || take_transfers(extension, &raw mut waiting));
+    answer(Fdo, &raw mut waiting, sense);
+
+    // What USBSTOR_QueueTerminateRequest does for a request that still exists.
+    with_queue_locked(extension, || {
+        (*extension).ActiveSrb = core::ptr::null_mut();
+        (*extension).IrpPendingCount -= 1;
+        if (*extension).IrpPendingCount == 0 {
+            KeSetEvent(
+                (&raw mut (*extension).NoPendingRequests) as PVOID,
+                IO_NO_INCREMENT as KPRIORITY,
+                0,
+            );
+        }
+    });
+}
+
+unsafe fn irp_of(entry: PLIST_ENTRY) -> PIRP {
+    entry
+        .wrapping_byte_sub(core::mem::offset_of!(
+            IRP,
+            Tail.Overlay.__bindgen_anon_2.ListEntry
+        ))
+        .cast::<IRP>()
+}
+
+/// Moves every waiting read and write to the list `to`. Inside with_queue_locked.
+unsafe fn take_transfers(extension: PFDO_DEVICE_EXTENSION, to: PLIST_ENTRY) {
+    const READ_6_10_12_16: [u8; 4] = [0x08, 0x28, 0xA8, 0x88];
+    let head = &raw mut (*extension).IrpListHead;
+    let mut entry = (*head).Flink;
+    while entry != head {
+        let following = (*entry).Flink;
+        let irp = irp_of(entry);
+        // A write's code is the read's and 2.
+        let code = *(&raw const (*request_of(irp)).Cdb).cast::<u8>() & !2;
+        if READ_6_10_12_16.contains(&code) {
+            RemoveEntryList(entry);
+            IoSetCancelRoutine(irp, None);
+            InsertTailList(to, entry);
+        }
+        entry = following;
+    }
+}
+
+/// Completes the requests of a list that is only ours, and empties it.
+unsafe fn answer(Fdo: PDEVICE_OBJECT, list: PLIST_ENTRY, sense: &[u8]) {
+    const SRB_STATUS_ERROR: UCHAR = 0x04;
+    const SRB_STATUS_AUTOSENSE_VALID: UCHAR = 0x80;
     const CHECK_CONDITION: UCHAR = 2;
     const STATUS_IO_DEVICE_ERROR: NTSTATUS = 0xC000_0185_u32 as NTSTATUS;
-    let extension = (*Fdo).DeviceExtension as PFDO_DEVICE_EXTENSION;
-    loop {
-        let irp = with_queue_locked(extension, || pop_first_transfer(extension));
-        if irp.is_null() {
-            return;
-        }
+    while !IsListEmpty(list) {
+        let irp = irp_of(RemoveHeadList(list));
         let request = request_of(irp);
         let length = sense.len().min((*request).SenseInfoBufferLength as usize);
-        if !(*request).SenseInfoBuffer.is_null() {
+        (*request).SrbStatus = SRB_STATUS_ERROR;
+        if length != 0 && !(*request).SenseInfoBuffer.is_null() {
             core::ptr::copy_nonoverlapping(
                 sense.as_ptr(),
                 (*request).SenseInfoBuffer.cast::<u8>(),
                 length,
             );
+            (*request).SenseInfoBufferLength = length as UCHAR;
+            (*request).SrbStatus |= SRB_STATUS_AUTOSENSE_VALID;
+        } else {
+            (*request).SenseInfoBufferLength = 0;
         }
-        (*request).SenseInfoBufferLength = length as UCHAR;
-        (*request).SrbStatus = SRB_STATUS_ERROR_AUTOSENSE_VALID;
         (*request).ScsiStatus = CHECK_CONDITION;
         (*request).DataTransferLength = 0;
         (*irp).IoStatus.Information = 0;
@@ -369,31 +431,6 @@ pub unsafe fn answer_waiting(Fdo: PDEVICE_OBJECT, sense: &[u8]) {
         IoCompleteRequest(irp, IO_NO_INCREMENT as CCHAR);
         hold_release(Fdo);
     }
-}
-
-/// Take the first read or write with a sense buffer off the list, or null.
-unsafe fn pop_first_transfer(extension: PFDO_DEVICE_EXTENSION) -> PIRP {
-    const READ_6_10_12_16: [u8; 4] = [0x08, 0x28, 0xA8, 0x88];
-    let head = &raw mut (*extension).IrpListHead;
-    let mut entry = (*head).Flink;
-    while entry != head {
-        let irp = entry
-            .byte_sub(core::mem::offset_of!(
-                IRP,
-                Tail.Overlay.__bindgen_anon_2.ListEntry
-            ))
-            .cast::<IRP>();
-        let request = request_of(irp);
-        // A write's code is the read's and 2.
-        let code = *(&raw const (*request).Cdb).cast::<u8>() & !2;
-        if READ_6_10_12_16.contains(&code) && (*request).SenseInfoBufferLength != 0 {
-            RemoveEntryList(entry);
-            IoSetCancelRoutine(irp, None);
-            return irp;
-        }
-        entry = (*entry).Flink;
-    }
-    core::ptr::null_mut()
 }
 
 unsafe fn request_of(Irp: PIRP) -> PSCSI_REQUEST_BLOCK {
