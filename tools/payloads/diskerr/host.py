@@ -94,7 +94,8 @@ def serial_text(since):
     for changed, path in sorted(newest, reverse=True)[:6]:
         if changed <= since:
             break
-        with contextlib.suppress(FileNotFoundError), open(path, "rb") as log:
+        # Gone meanwhile, or no memory for the read: there's another look soon.
+        with contextlib.suppress(OSError), open(path, "rb") as log:
             text = log.read()
             if b"[DISKERR]" in text:
                 return path, text.decode("latin1")
