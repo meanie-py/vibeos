@@ -1970,7 +1970,7 @@ unsafe extern "C" fn parse_suminfo(si: *mut MSISUMMARYINFO, package: *mut MSIPAC
 
 /// Whether programs for the package's platform run here. ReactOS' C asks which machine it was built for, and Wine's which one
 /// the system runs on; neither says whether an image for ARM64 has what x86 and x64 programs need.
-unsafe fn validate_package_platform(platform: platform) -> bool {
+unsafe fn validate_package_platform(/* nolint: version-vs-c */ platform: platform) -> bool {
     extern "system" {
         fn GetMachineTypeAttributes(machine: USHORT, attributes: *mut u32) -> HRESULT;
     }
