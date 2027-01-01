@@ -3476,6 +3476,13 @@ pub unsafe fn CShellLink_GetIconLocation_v4_body(this: *mut CShellLink, uFlags: 
     let mut hr: HRESULT = CShellLink_GetIconLocation_v2_body(this, pszIconFile, cchMax as i32, piIndex);
     if hr < 0 || *pszIconFile.add(0 as usize) == UNICODE_NULL {
         hr = SHELL_PidlGetIconLocationW_body((*this).m_pPidl, uFlags, pszIconFile, cchMax, piIndex, pwFlags);
+        if hr < 0 {
+            // No target to ask: S_FALSE and an empty name tell the shell to show its default icon.
+            *pszIconFile = UNICODE_NULL;
+            *piIndex = 0;
+            *pwFlags = 0;
+            hr = S_FALSE;
+        }
     } else {
         *pwFlags = GIL_NOTFILENAME | GIL_PERCLASS;
     }
