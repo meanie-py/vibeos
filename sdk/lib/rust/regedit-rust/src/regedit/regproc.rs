@@ -1050,10 +1050,11 @@ unsafe extern "C" fn hex_multiline_state(parser: *mut parser, pos: *mut WCHAR) -
     line = (get_line.unwrap_unchecked())((*parser).file);
     if line.is_null() {
         // After a backslash there should have been more. What there is counts, as on Windows.
+        // And it is the end: get_line would start again, and `pos` is gone.
         (*parser).cut = true;
         prepare_hex_string_data(parser);
-        set_state(parser, (SET_VALUE) as parser_state);
-        return pos;
+        set_value_state(parser, pos);
+        return core::ptr::null_mut();
     }
 
     while *line == ' ' as u16 || *line == '\t' as u16 {
