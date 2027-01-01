@@ -3752,6 +3752,14 @@ CONTROLS: list[Control] = [
         bad={"bad.rs": _BITWISE_NOT_BAD},
         good={"good.rs": _BITWISE_NOT_GOOD},
     ),
+    # Its second half goes by the operand's type: no comparison needed, and a bool is fine.
+    Control(
+        name="scan_bitwise_not_bool",
+        script="tools/scan_bitwise_not_bool.py",
+        argv=["--lint"],
+        bad={"cast.rs": "pub fn apply(flags: u32) -> BOOL {\n    !(flags & 0x80) as BOOL\n}\n"},
+        good={"cast.rs": "pub fn apply(ready: bool) -> BOOL {\n    (!ready) as BOOL\n}\n"},
+    ),
     Control(
         name="scan_abandoned_translation",
         script="tools/scan_abandoned_translation.py",

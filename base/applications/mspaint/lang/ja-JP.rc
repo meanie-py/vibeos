@@ -276,4 +276,5 @@ BEGIN
     IDS_SAVEERROR "次のファイルとして画像を保存するのに失敗しました:\n\n%s"
     IDS_CANTSENDMAIL "メール送信に失敗しました。"
     IDS_LOSECOLOR "この操作を行うと色情報が失われます。続行しますか？"
+    IDS_WRITEOVER "The picture can only be saved by writing over the old file:\n\n%s\n\nIf that fails, for example because the disk is full, the old picture is lost. Save it anyway?"
 END

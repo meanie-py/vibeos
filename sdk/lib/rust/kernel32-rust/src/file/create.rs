@@ -194,11 +194,13 @@ pub unsafe extern "system" fn CreateFileW(
 
     TRACE!(b"NtPathU '%wZ'\n\0" as *const u8 as LPCSTR, &NtPathU);
 
+    // The C only asks whether the last character is nonzero, and so gives every folder opened
+    // as a file ERROR_PATH_NOT_FOUND. Windows does that for a name with a backslash at the end.
     TrailingBackslash = 0;
     if NtPathU.Length as usize >= core::mem::size_of::<WCHAR>()
         && *NtPathU.Buffer.offset(
             (NtPathU.Length as usize).wrapping_div(core::mem::size_of::<WCHAR>()).wrapping_sub(1) as isize,
-        ) != 0
+        ) == '\\' as WCHAR
     {
         TrailingBackslash = 1;
     }

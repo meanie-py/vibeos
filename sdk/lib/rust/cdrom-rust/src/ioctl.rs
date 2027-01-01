@@ -124,8 +124,6 @@ extern "C" {
     );
 }
 extern "system" {
-    static CLASSP_REG_SUBKEY_NAME: u16;
-    static CLASSP_REG_REMOVAL_POLICY_VALUE_NAME: u16;
     fn ScratchBuffer_BeginUse(device_extension: *mut CDROM_DEVICE_EXTENSION);
     fn ScratchBuffer_PerformNextReadWrite(device_extension: *mut CDROM_DEVICE_EXTENSION, first: u32) -> NTSTATUS;
     fn ScratchBuffer_EndUse(DeviceExtension: PCDROM_DEVICE_EXTENSION);
@@ -4823,8 +4821,8 @@ pub unsafe extern "C" fn RequestHandleSetHotPlugInfo(
             // Store the user-defined override in the registry
             DeviceSetParameter(
                 DeviceExtension,
-                core::ptr::addr_of!(CLASSP_REG_SUBKEY_NAME) as *const u16,
-                core::ptr::addr_of!(CLASSP_REG_REMOVAL_POLICY_VALUE_NAME) as *const u16,
+                crate::init::widen(CLASSP_REG_SUBKEY_NAME).as_ptr(),
+                crate::init::widen(CLASSP_REG_REMOVAL_POLICY_VALUE_NAME).as_ptr(),
                 if (*info).DeviceHotplug != 0 {
                     RemovalPolicyExpectSurpriseRemoval
                 } else {

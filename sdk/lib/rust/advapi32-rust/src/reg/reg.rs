@@ -1027,6 +1027,7 @@ pub unsafe extern "system" fn RegGetValueA(
     ret
 }
 
+/// Creates a missing subkey, as on Windows 11. The C only opens one.
 #[no_mangle]
 pub unsafe extern "system" fn RegSetKeyValueA(
     hKey: HKEY,
@@ -1036,67 +1037,26 @@ pub unsafe extern "system" fn RegSetKeyValueA(
     lpData: LPCVOID,
     cbData: DWORD,
 ) -> LONG {
-    let mut KeyHandle: HANDLE = core::ptr::null_mut();
-    let mut CurKey: HANDLE;
-    let mut SubKeyHandle: HANDLE = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
-    let Ret: LONG;
-
-    Status = MapDefaultKey(&mut KeyHandle, hKey);
-    if !NT_SUCCESS(Status) {
-        return RtlNtStatusToDosError(Status) as LONG;
+    if lpSubKey.is_null() || *lpSubKey == 0 {
+        return RegSetValueExA(hKey, lpValueName, 0, dwType, lpData as *const BYTE, cbData);
     }
-
-    'cleanup: {
-        if lpSubKey != core::ptr::null_mut() {
-            let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
-            let mut SubKeyName: _UNICODE_STRING = core::mem::zeroed();
-
-            if RtlCreateUnicodeStringFromAsciiz(&mut SubKeyName, lpSubKey) == 0 {
-                Ret = ERROR_NOT_ENOUGH_MEMORY as LONG;
-                break 'cleanup;
-            }
-
-            ObjectAttributes.Length = core::mem::size_of::<_OBJECT_ATTRIBUTES>() as ULONG;
-            ObjectAttributes.RootDirectory = KeyHandle;
-            ObjectAttributes.ObjectName = &mut SubKeyName;
-            ObjectAttributes.Attributes = OBJ_CASE_INSENSITIVE;
-            ObjectAttributes.SecurityDescriptor = core::ptr::null_mut();
-            ObjectAttributes.SecurityQualityOfService = core::ptr::null_mut();
-
-            Status = NtOpenKey(&mut SubKeyHandle, KEY_SET_VALUE, &mut ObjectAttributes);
-
-            RtlFreeUnicodeString(&mut SubKeyName);
-
-            if !NT_SUCCESS(Status) {
-                Ret = RtlNtStatusToDosError(Status) as LONG;
-                break 'cleanup;
-            }
-
-            CurKey = SubKeyHandle;
-        } else {
-            CurKey = KeyHandle;
-        }
-
-        Ret = RegSetValueExA(
-            CurKey as HKEY,
-            lpValueName,
-            0,
-            dwType,
-            lpData as *const BYTE,
-            cbData,
-        );
-
-        if SubKeyHandle != core::ptr::null_mut() {
-            NtClose(SubKeyHandle);
-        }
+    let mut key: HKEY = core::ptr::null_mut();
+    let mut result = RegCreateKeyExA(
+        hKey,
+        lpSubKey,
+        0,
+        core::ptr::null_mut(),
+        0,
+        KEY_SET_VALUE,
+        core::ptr::null_mut(),
+        &mut key,
+        core::ptr::null_mut(),
+    );
+    if result == ERROR_SUCCESS as LONG {
+        result = RegSetValueExA(key, lpValueName, 0, dwType, lpData as *const BYTE, cbData);
+        RegCloseKey(key);
     }
-
-    if (KeyHandle as ULONG_PTR) & 0x1 != 0 {
-        NtClose(KeyHandle);
-    }
-
-    Ret
+    result
 }
 
 #[no_mangle]

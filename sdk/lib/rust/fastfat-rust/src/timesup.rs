@@ -198,7 +198,8 @@ pub unsafe extern "system" fn FatFatTimeToNtTime(
 
     if TenMilliSeconds != 0 {
         TimeFields.Second += ((TenMilliSeconds / 100) as u16) as i16;
-        TimeFields.Milliseconds = (((TenMilliSeconds % 100) * 10) as u16) as i16;
+        // Widened first: up to 990 does not fit in the u8.
+        TimeFields.Milliseconds = i16::from(TenMilliSeconds % 100) * 10;
     } else {
         TimeFields.Milliseconds = (0u16) as i16;
     }
