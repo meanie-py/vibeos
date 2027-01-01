@@ -597,7 +597,8 @@ CheckRelativeLink(PCWSTR pszLink, PCWSTR pszRelative, PCWSTR pszWorkDir)
     buffer[0] = L'x';
     hr = psl->GetPath(buffer, _countof(buffer), NULL, 0);
     ok(hr == S_FALSE && !buffer[0], "%.40ls (%d): GetPath, hr = 0x%lx, '%ls'\n", pszRelative, len, hr, buffer);
-    if (pszWorkDir)
+    /* Windows 11 reads at most MAX_PATH characters of the relative path and looks for the next string right there. */
+    if (pszWorkDir && len <= MAX_PATH)
     {
         hr = psl->GetWorkingDirectory(buffer, _countof(buffer));
         ok(hr == S_OK && !lstrcmpiW(buffer, pszWorkDir), "GetWorkingDirectory, hr = 0x%lx, '%ls'\n", hr, buffer);
