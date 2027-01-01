@@ -2361,6 +2361,9 @@ pub unsafe extern "system" fn NtQueryDirectoryFile(
     }
     // SAFETY: the successful call transferred one reference.
     let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        if !AuxBuffer.is_null() {
+            ExFreePoolWithTag(AuxBuffer, TAG_IOBUF);
+        }
         return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
     };
 

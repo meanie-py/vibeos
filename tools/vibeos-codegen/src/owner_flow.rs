@@ -514,6 +514,23 @@ fn fails(stmt: Node, src: &str, status: &str, var: &str) -> bool {
         })
 }
 
+/// What a failed call's branch gives back before it returns, without its messages. The guard's own
+/// way out, for a call that succeeds and hands out nothing, has to do the same.
+fn clean_up(test: Node, src: &str) -> Vec<String> {
+    let branch = if test.kind() == "expression_statement" {
+        test.named_child(0).unwrap()
+    } else {
+        test
+    };
+    let mut body = children(branch.child_by_field_name("consequence").unwrap());
+    body.pop();
+    let message = |n: &Node| text(*n, src).starts_with("DPRINT");
+    body.iter()
+        .filter(|n| !message(n))
+        .map(|n| text(*n, src).to_owned())
+        .collect()
+}
+
 /// The arm for a good status, when there's no other.
 fn succeeds<'t>(stmt: Node<'t>, src: &str, status: &str) -> Option<Node<'t>> {
     let branch = if stmt.kind() == "expression_statement" {
@@ -605,10 +622,11 @@ fn site<'t>(
         return left(items[at], "nothing behind the call");
     };
     // Either the failure returns and the rest of the block has the reference, or an arm has it.
-    let (block, rest, start) = if fails(test, src, status, var) {
-        (block, items[check + 1..].to_vec(), test.end_byte())
+    let (block, rest, start, before) = if fails(test, src, status, var) {
+        let rest = items[check + 1..].to_vec();
+        (block, rest, test.end_byte(), clean_up(test, src))
     } else if let Some(arm) = succeeds(test, src, status) {
-        (arm, children(arm), arm.start_byte() + 1)
+        (arm, children(arm), arm.start_byte() + 1, vec![])
     } else {
         return left(items[at], "no plain check of the status behind the call");
     };
@@ -626,7 +644,13 @@ fn site<'t>(
         return optional(block, &rest, items[at], function, src, var);
     }
     let (mut edits, releases, exits) = follow(block, &rest, whole, src, var, false)?;
-    edits.push((start..start, guard(&indent(&rest, test, src), var)));
+    if releases == 0 {
+        return left(
+            items[at],
+            "handed over on every way, a guard would release nothing",
+        );
+    }
+    edits.push((start..start, guard(&indent(&rest, test, src), var, &before)));
     Ok((edits, releases, exits))
 }
 
@@ -808,10 +832,14 @@ fn starts_null(function: Node, fetch: Node, src: &str, var: &str) -> bool {
     null == 1 && !other
 }
 
-fn guard(indent: &str, var: &str) -> String {
+fn guard(indent: &str, var: &str, before: &[String]) -> String {
+    let before: String = before
+        .iter()
+        .map(|b| format!("\n{indent}    {b}"))
+        .collect();
     format!(
         "\n{indent}// SAFETY: the successful call transferred one reference.\
-         \n{indent}let Some({var}) = crate::HANDLE_REFS.adopt({var}) else {{\
+         \n{indent}let Some({var}) = crate::HANDLE_REFS.adopt({var}) else {{{before}\
          \n{indent}    return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;\
          \n{indent}}};"
     )
@@ -847,7 +875,9 @@ fn undone(out: &str, vars: &BTreeSet<&str>) -> String {
                 .rfind("\n")
                 .and_then(|i| out[..i].rfind('\n'))
                 .unwrap();
-            let end = at + out[at..].find("};").unwrap() + 2;
+            let line = out[..at].rfind('\n').unwrap();
+            let end = format!("{}}};", &out[line..at]);
+            let end = at + out[at..].find(&end).unwrap() + end.len();
             out.replace_range(start..end, "");
         }
         out = out.replace(
@@ -1070,6 +1100,29 @@ mod tests {
         }
         assert!(!out.contains("DereferenceObject"));
         assert!(all(&out).done.is_empty(), "a second run finds nothing");
+    }
+
+    #[test]
+    fn its_way_out_gives_back_what_the_failure_gives_back() {
+        let src = INPUT.replace(
+            "        return Status;",
+            "        if !p.is_null() {\n            ExFreePool(p);\n        }\n        Leave();\n        return Status;",
+        );
+        let found = all(&src);
+        assert_eq!(found.done.len(), 1);
+        let out = render(&src, found.edits).unwrap();
+        assert!(
+            out.contains(
+                "adopt(Token) else {\n        if !p.is_null() {\n            ExFreePool(p);\n        }\n        Leave();\n        return ntkrnl"
+            ),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_reference_that_is_only_stored_needs_no_guard() {
+        let src = "unsafe fn Set() -> NTSTATUS {\n    let mut Port: PVOID = null_mut();\n    Status = ObReferenceObjectByHandle(h, a, t, m, &mut Port, n);\n    if Status < 0 {\n        return Status;\n    }\n    (*p).Port = Port;\n    0\n}";
+        assert!(why(src).contains("release nothing"));
     }
 
     #[test]

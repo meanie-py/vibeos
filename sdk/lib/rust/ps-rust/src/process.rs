@@ -595,12 +595,8 @@ pub unsafe extern "system" fn PspCreateProcess(
             }
             return status;
         }
-        // SAFETY: the successful call transferred one reference.
-        let Some(debug_object) = crate::HANDLE_REFS.adopt(debug_object) else {
-            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
-        };
 
-        (*proc).DebugPort = debug_object.into_raw() as PVOID;
+        (*proc).DebugPort = debug_object as PVOID;
 
         if (flags & PROCESS_CREATE_FLAGS_NO_DEBUG_INHERIT) != 0 {
             InterlockedOr(
@@ -630,12 +626,8 @@ pub unsafe extern "system" fn PspCreateProcess(
             }
             return status;
         }
-        // SAFETY: the successful call transferred one reference.
-        let Some(exception_port_object) = crate::HANDLE_REFS.adopt(exception_port_object) else {
-            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
-        };
 
-        (*proc).ExceptionPort = exception_port_object.into_raw();
+        (*proc).ExceptionPort = exception_port_object;
     }
 
     (*proc).SectionObject = section_object as PVOID;

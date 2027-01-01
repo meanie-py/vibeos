@@ -320,14 +320,10 @@ pub unsafe extern "system" fn NtCreateIoCompletion(
     );
 
     if Status >= 0 {
-        // SAFETY: the successful call transferred one reference.
-        let Some(Queue) = crate::HANDLE_REFS.adopt(Queue) else {
-            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
-        };
-        KeInitializeQueue(Queue.as_ptr(), NumberOfConcurrentThreads);
+        KeInitializeQueue(Queue, NumberOfConcurrentThreads);
 
         Status = ObInsertObject(
-            Queue.into_raw() as PVOID,
+            Queue as PVOID,
             core::ptr::null_mut(),
             DesiredAccess,
             0,
