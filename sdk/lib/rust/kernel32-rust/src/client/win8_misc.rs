@@ -364,22 +364,25 @@ const IMAGE_FILE_MACHINE_ARM64_: u16 = 0xAA64;
 
 /// The machine the OS runs natively, whatever this kernel32 was built for: a WoW64 guest's
 /// kernel32 asks the native side (RtlGetNativeSystemInformation), as GetNativeSystemInfo does.
-unsafe fn native_machine() -> Result<u16, NTSTATUS> {
-    let mut info: SYSTEM_PROCESSOR_INFORMATION = core::mem::zeroed();
-    let status = RtlGetNativeSystemInformation(
-        SystemProcessorInformation,
-        &mut info as *mut _ as PVOID,
-        core::mem::size_of::<SYSTEM_PROCESSOR_INFORMATION>() as ULONG,
-        core::ptr::null_mut(),
-    );
-    if !NT_SUCCESS(status) {
-        return Err(status);
+fn native_machine() -> Result<u16, NTSTATUS> {
+    // SAFETY: the calls read and write only these locals.
+    unsafe {
+        let mut info: SYSTEM_PROCESSOR_INFORMATION = core::mem::zeroed();
+        let status = RtlGetNativeSystemInformation(
+            SystemProcessorInformation,
+            &mut info as *mut _ as PVOID,
+            core::mem::size_of::<SYSTEM_PROCESSOR_INFORMATION>() as ULONG,
+            core::ptr::null_mut(),
+        );
+        if !NT_SUCCESS(status) {
+            return Err(status);
+        }
+        Ok(match info.ProcessorArchitecture {
+            9 => IMAGE_FILE_MACHINE_AMD64_,  // PROCESSOR_ARCHITECTURE_AMD64
+            12 => IMAGE_FILE_MACHINE_ARM64_, // PROCESSOR_ARCHITECTURE_ARM64
+            _ => IMAGE_FILE_MACHINE_I386_,   // PROCESSOR_ARCHITECTURE_INTEL
+        })
     }
-    Ok(match info.ProcessorArchitecture {
-        9 => IMAGE_FILE_MACHINE_AMD64_,  // PROCESSOR_ARCHITECTURE_AMD64
-        12 => IMAGE_FILE_MACHINE_ARM64_, // PROCESSOR_ARCHITECTURE_ARM64
-        _ => IMAGE_FILE_MACHINE_I386_,   // PROCESSOR_ARCHITECTURE_INTEL
-    })
 }
 
 /// The process's WoW64 guest machine, or None for a native process. Windows answers
@@ -431,27 +434,30 @@ unsafe fn machine_type_info(process: HANDLE, info: LPVOID, size: DWORD) -> BOOL 
 
 /// Whether a file is in the system's folder; `path` is relative to it and ends in a zero. Asks the kernel, so the last error
 /// stays as it was.
-unsafe fn in_system_root<const N: usize>(path: &[u8; N]) -> bool {
+fn in_system_root<const N: usize>(path: &[u8; N]) -> bool {
     const ROOT: &[u8; 12] = b"\\SystemRoot\\";
     let mut name = [0u16; 64];
     for (to, from) in name.iter_mut().zip(ROOT.iter().chain(path)) {
         *to = *from as u16;
     }
-    let mut string: UNICODE_STRING = core::mem::zeroed();
-    RtlInitUnicodeString(&mut string, name.as_ptr());
-    let mut attr: OBJECT_ATTRIBUTES = core::mem::zeroed();
-    attr.Length = core::mem::size_of::<OBJECT_ATTRIBUTES>() as ULONG;
-    attr.ObjectName = &mut string;
-    attr.Attributes = OBJ_CASE_INSENSITIVE;
-    let mut info: FILE_BASIC_INFORMATION = core::mem::zeroed();
-    NT_SUCCESS(NtQueryAttributesFile(&mut attr, &mut info))
+    // SAFETY: the calls read and write only these locals.
+    unsafe {
+        let mut string: UNICODE_STRING = core::mem::zeroed();
+        RtlInitUnicodeString(&mut string, name.as_ptr());
+        let mut attr: OBJECT_ATTRIBUTES = core::mem::zeroed();
+        attr.Length = core::mem::size_of::<OBJECT_ATTRIBUTES>() as ULONG;
+        attr.ObjectName = &mut string;
+        attr.Attributes = OBJ_CASE_INSENSITIVE;
+        let mut info: FILE_BASIC_INFORMATION = core::mem::zeroed();
+        NT_SUCCESS(NtQueryAttributesFile(&mut attr, &mut info))
+    }
 }
 
 /// MACHINE_ATTRIBUTES: how this system runs programs for `machine`, 0 if it doesn't.
 ///
 /// Programs for another machine need their own system DLLs, and on ARM64 the emulator too; an image can lack either. A 32-bit
 /// or x64 process doesn't look for the emulator: its System32 is another folder, and the DLLs come only with the emulator.
-unsafe fn machine_attributes(machine: u16) -> Result<u32, NTSTATUS> {
+fn machine_attributes(machine: u16) -> Result<u32, NTSTATUS> {
     let native = native_machine()?;
     let emulated = native == IMAGE_FILE_MACHINE_ARM64_;
     let here = cfg!(target_arch = "aarch64");
