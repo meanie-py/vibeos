@@ -291,6 +291,7 @@ and only contain letters, digits, dashes and periods. Spaces are not allowed."
     IDS_WARN_DELETE_PARTITION "Are you sure you want to delete the selected partition?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Are you sure you want to delete the selected extended partition and ALL the logical partitions it contains?"
     IDS_WARN_FORMAT_PARTITION "УВАГА: Всi данi на цьому роздiлi будуть втраченi!"
+    IDS_WARN_DISK_HOLDS_DATA "На цьому диску немає таблиці розділів, але він не порожній. Схоже, на ньому є дані, які програма встановлення не може прочитати.\n\nУВАГА: Всі дані на цьому диску будуть втрачені!"
 
     IDS_ERROR_WRITE_PTABLE "Setup failed to write partition tables."
 

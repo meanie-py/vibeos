@@ -1652,6 +1652,37 @@ unsafe extern "C" fn UpdateHwDiskNumbers(mut List: PPARTLIST) {
     }
 }
 
+/// Whether a disk without partitions holds something all the same: a file system, an encrypted volume or a RAID
+/// member that uses the whole disk. Looks for anything but zeros in the first MiB, after the sector with the partition
+/// table if there is one (`Start`), and in the last MiB, where some RAID formats keep their only mark. A disk that
+/// can't be read there counts as one that holds something. Not in the C, which takes such a disk for an empty one.
+/// `Read` fills the buffer from an offset and says whether it could.
+fn holds_unknown_data(
+    Length: i64,
+    Start: i64,
+    mut Read: impl FnMut(i64, &mut [u8]) -> bool,
+) -> bool {
+    const MIB: i64 = 1 << 20;
+    /// Disk drivers want an aligned buffer, and no sector is larger than this.
+    #[repr(align(4096))]
+    struct Block([u8; 4096]);
+    static ZEROS: Block = Block([0; 4096]);
+    let mut Buffer = Block([0; 4096]);
+
+    let FirstEnd = Length.min(MIB);
+    for (Start, End) in [(Start, FirstEnd), ((Length - MIB).max(FirstEnd), Length)] {
+        let mut Offset = Start;
+        while Offset < End {
+            let Size = (End - Offset).min(4096) as usize;
+            if !Read(Offset, &mut Buffer.0[..Size]) || Buffer.0[..Size] != ZEROS.0[..Size] {
+                return true;
+            }
+            Offset += Size as i64;
+        }
+    }
+    Length <= 0
+}
+
 unsafe extern "C" fn AddDiskToList(
     mut FileHandle: HANDLE,
     mut DiskNumber: ULONG,
@@ -1969,6 +2000,58 @@ unsafe extern "C" fn AddDiskToList(
         while i < (*(*DiskEntry).LayoutBuffer).PartitionCount {
             AddPartitionToDisk(DiskNumber, DiskEntry, i, (TRUE) as BOOLEAN);
             i += 4;
+        }
+    }
+
+    if GetPartitionCount(&raw mut (*DiskEntry).PrimaryPartListHead) == 0 {
+        // The size from the geometry ends with the last whole cylinder, before the end of the disk.
+        let mut Length: i64 = 0;
+        Status = NtDeviceIoControlFile(
+            FileHandle,
+            core::ptr::null_mut(),
+            None,
+            core::ptr::null_mut(),
+            &mut Iosb,
+            (IOCTL_DISK_GET_LENGTH_INFO) as ULONG,
+            core::ptr::null_mut(),
+            0,
+            &raw mut Length as PVOID,
+            core::mem::size_of::<i64>() as ULONG,
+        );
+        if NT_SUCCESS!(Status) == 0 {
+            DPRINT1!(
+                "No length for disk %lu (Status 0x%08lx)\n",
+                DiskNumber,
+                Status
+            );
+            Length = 0;
+        }
+        let HasTable = (*DiskEntry).DiskStyle == PARTITION_STYLE_MBR;
+        let Start = if HasTable {
+            i64::from((*DiskEntry).BytesPerSector)
+        } else {
+            0
+        };
+        if holds_unknown_data(Length, Start, |Offset, Buffer| {
+            FileOffset.QuadPart = Offset;
+            let Status = NtReadFile(
+                FileHandle,
+                core::ptr::null_mut(),
+                None,
+                core::ptr::null_mut(),
+                &mut Iosb,
+                Buffer.as_mut_ptr() as PVOID,
+                Buffer.len() as ULONG,
+                &mut FileOffset,
+                core::ptr::null_mut(),
+            );
+            NT_SUCCESS!(Status) != 0 && Iosb.Information as usize == Buffer.len()
+        }) {
+            DPRINT1!(
+                "Disk %lu has no partitions, but it isn't empty\n",
+                DiskNumber
+            );
+            (*DiskEntry).HoldsUnknownData = (TRUE) as u8;
         }
     }
 
@@ -3189,7 +3272,13 @@ pub unsafe extern "C" fn FindSupportedSystemPartition(
                         continue;
                     }
 
-                    if GetPartitionCount(&raw mut (*DiskEntry).PrimaryPartListHead) < 4 {
+                    // Not in the C: no partition is made on a disk that holds something and that the user didn't
+                    // choose. Once they have made one there, it is found above.
+                    let PartitionCount =
+                        GetPartitionCount(&raw mut (*DiskEntry).PrimaryPartListHead);
+                    if PartitionCount < 4
+                        && (PartitionCount != 0 || (*DiskEntry).HoldsUnknownData == 0)
+                    {
                         ListEntry = (*DiskEntry).PrimaryPartListHead.Flink;
                         while ListEntry != &raw mut (*DiskEntry).PrimaryPartListHead {
                             PartEntry = CONTAINING_RECORD!(ListEntry, PARTENTRY, ListEntry);

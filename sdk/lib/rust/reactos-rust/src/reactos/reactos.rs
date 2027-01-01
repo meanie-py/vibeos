@@ -319,14 +319,10 @@ static mut column_widths: [INT; 3] = [
 static mut column_alignment: [INT; 3] = [(LVCFMT_LEFT as i32), (LVCFMT_LEFT as i32), (LVCFMT_LEFT as i32)];
 
 #[no_mangle]
-pub static mut __pfnDliNotifyHook2: PfnDliHook = unsafe {
-    Some(setupDelayHook)
-};
+pub static mut __pfnDliNotifyHook2: PfnDliHook = Some(setupDelayHook);
 
 #[no_mangle]
-pub static mut __pfnDliFailureHook2: PfnDliHook = unsafe {
-    Some(setupDelayHook)
-};
+pub static mut __pfnDliFailureHook2: PfnDliHook = Some(setupDelayHook);
 
 #[no_mangle]
 pub static mut wpOrgPrshtProc: WNDPROC = None;
@@ -3539,6 +3535,15 @@ pub unsafe extern "C" fn LoadSetupData(pSetupData: PSETUPDATA) -> BOOL {
     if (*pSetupData).PartitionList.is_null() {
         DPRINT1!(b"Could not enumerate available disks; failing installation\n\0".as_ptr() as PCSTR);
         return (FALSE) as BOOL;
+    }
+    // Unattended setup asks nothing and takes the disk it was told to.
+    if (*pSetupData).bUnattend != 0 {
+        let Head = &raw mut (*(*pSetupData).PartitionList).DiskListHead;
+        let mut Link = (*Head).Flink;
+        while Link != Head {
+            (*CONTAINING_RECORD!(Link, DISKENTRY, ListEntry)).HoldsUnknownData = (FALSE) as u8;
+            Link = (*Link).Flink;
+        }
     }
 
     (*pSetupData).NtOsInstallsList = CreateNTOSInstallationsList((*pSetupData).PartitionList);

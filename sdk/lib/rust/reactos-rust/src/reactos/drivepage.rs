@@ -2002,6 +2002,34 @@ unsafe extern "C" fn DoDeletePartition(
     return (TRUE) as BOOLEAN;
 }
 
+/// Not in the C: a disk that is used without a partition table (encrypted, a RAID member, a file system on the whole
+/// disk) is shown as empty space. Before its first partition is made, the user is told what would be lost.
+unsafe fn MayUseDisk(hwndDlg: HWND, DiskEntry: PDISKENTRY) -> bool {
+    if (*DiskEntry).HoldsUnknownData == 0 {
+        return true;
+    }
+    let Head = &raw mut (*DiskEntry).PrimaryPartListHead;
+    let mut Link = (*Head).Flink;
+    while Link != Head {
+        if (*CONTAINING_RECORD!(Link, PARTENTRY, ListEntry)).IsPartitioned != 0 {
+            return true; // answered when that one was made
+        }
+        Link = (*Link).Flink;
+    }
+    let mut Title: [WCHAR; 128] = [0; 128];
+    GetWindowTextW(
+        GetParent(hwndDlg),
+        Title.as_mut_ptr(),
+        _countof!(Title) as _,
+    );
+    DisplayMessage(
+        hwndDlg,
+        MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2,
+        Title.as_ptr(),
+        MAKEINTRESOURCEW!(IDS_WARN_DISK_HOLDS_DATA), // nolint: res-id-vs-c (ours, the C has no warning)
+    ) == IDOK as i32
+}
+
 unsafe extern "C" fn SelectInstallPartition(
     mut pSetupData: PSETUPDATA,
     mut hwndDlg: HWND,
@@ -2062,6 +2090,10 @@ unsafe extern "C" fn SelectInstallPartition(
                 RUSTCONV_WSTR_DEC14CA7236F.as_ptr(),
             );
             return (FALSE) as BOOLEAN; // Fail
+        }
+
+        if !MayUseDisk(hwndDlg, (*PartEntry).DiskEntry) {
+            return (FALSE) as BOOLEAN;
         }
 
         /* Automatically create the partition on the whole empty space;
@@ -2224,6 +2256,10 @@ pub unsafe extern "system" fn DriveDlgProc(hwndDlg: HWND, uMsg: UINT, wParam: WP
                                 break 'sw;
                             }
                             ASSERT!(!(*PartEntry).Volume.is_null());
+
+                            if !MayUseDisk(hwndDlg, (*PartEntry).DiskEntry) {
+                                break 'sw;
+                            }
 
                             /* Get the partition info stored in the TreeList */
                             PartCreateCtx.PartItem = PartItem;

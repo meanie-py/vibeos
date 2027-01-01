@@ -1139,6 +1139,11 @@ pub const STRING_ADDKBLAYOUTS: u32 = 56;
 pub const STRING_REBOOTPROGRESSBAR: u32 = 57;
 pub const STRING_FORMATWARNING: u32 = 58;
 pub const STRING_FORMATSTATUS: u32 = 59;
+pub const STRING_DISKNOTABLE: u32 = 60;
+pub const STRING_DISKUNKNOWNDATA: u32 = 61;
+pub const STRING_USEDISK: u32 = 62;
+pub const STRING_DISKDATALOST: u32 = 63;
+pub const STRING_USEDISKSTATUS: u32 = 64;
 pub const CAB_STATUS_SUCCESS: u32 = 0;
 pub const CAB_STATUS_FAILURE: u32 = 1;
 pub const CAB_STATUS_NOMEMORY: u32 = 2;
@@ -1758,6 +1763,7 @@ pub struct _DISKENTRY {
     pub SectorAlignment: ULONG,
     pub CylinderAlignment: ULONG,
     pub BiosFound: BOOLEAN,
+    pub HoldsUnknownData: BOOLEAN,
     pub HwAdapterNumber: ULONG,
     pub HwControllerNumber: ULONG,
     pub HwDiskNumber: ULONG,

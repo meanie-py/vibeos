@@ -969,6 +969,7 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
   MBR tables; the kernel, the disk drivers and the loader do read GPT. Large. In steps: show such a disk, install into an existing partition, share
   the EFI system partition with Windows without changing its files, add an entry to the firmware's boot menu (the kernel can't
   write those yet), create partitions in free space. UEFI only at first.
+  Text setup says that it can't install there yet and goes back to the list, with nothing written.
   **Owner:** CRT, after the storage work. **Plan:** this entry. **Next:** see what upstream has by now, then list GPT partitions without writing anything.
   **Done when:** in QEMU, VibeOS installs beside a prepared Windows layout on a GPT disk and starts from the firmware's menu, and
   every other partition and every file that was on the EFI system partition is unchanged.
@@ -1944,9 +1945,6 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
-- **Setup can't install on a GPT disk (OPEN, 2027-01-01, owner none).** setuplib reads no partitions from one
-  (`partlist.rs`, as in the C), so text setup says that it can't and goes back to the list. Most PCs since 2012 have one.
-  **Done when** setup lists a GPT disk's partitions, installs beside them, and the firmware starts the system.
 - **Fonts that are removed don't give back all their memory (OPEN, 2027-01-01, owner lint-rs).**
   Then poolback's font case counts memory again.
 - **arm64 started with `/DEBUG`: when a critical process ends, the system stops at a breakpoint instead of with 0xF4 (OPEN, from reading

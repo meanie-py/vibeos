@@ -1,3 +1,8 @@
+use crate::usetup::cmdcons::RecoveryConsole;
+use crate::usetup::console::FillConsoleOutputAttribute;
+use crate::usetup::console::FillConsoleOutputCharacterA;
+use crate::usetup::console::FreeConsole;
+use crate::usetup::console::WriteConsoleOutputCharacterA;
 use crate::usetup::consup::CONSOLE_ClearScreen;
 use crate::usetup::consup::CONSOLE_ConInKey;
 use crate::usetup::consup::CONSOLE_ConInKeyPeek;
@@ -12,54 +17,49 @@ use crate::usetup::consup::CONSOLE_SetInputTextXY;
 use crate::usetup::consup::CONSOLE_SetStatusText;
 use crate::usetup::consup::CONSOLE_SetStatusTextV;
 use crate::usetup::consup::CONSOLE_SetTextXY;
-use crate::usetup::fslist::CreateFileSystemList;
-use crate::usetup::progress::CreateProgressBar;
-use crate::usetup::progress::CreateProgressBarEx;
-use crate::usetup::fslist::DestroyFileSystemList;
-use crate::usetup::progress::DestroyProgressBar;
-use crate::usetup::partlist::DiskDescription;
-use crate::usetup::fslist::DrawFileSystemList;
-use crate::usetup::genlist::DrawGenericList;
-use crate::usetup::genlist::DrawGenericListCurrentItem;
-use crate::usetup::partlist::DrawPartitionList;
 use crate::usetup::devinst::EnableUserModePnpManager;
+use crate::usetup::devinst::InitializeUserModePnpManager;
+use crate::usetup::devinst::TerminateUserModePnpManager;
+use crate::usetup::devinst::WaitNoPendingInstallEvents;
 use crate::usetup::fmtchk::EndCheck;
 use crate::usetup::fmtchk::EndFormat;
-use crate::usetup::console::FillConsoleOutputAttribute;
-use crate::usetup::console::FillConsoleOutputCharacterA;
-use crate::usetup::console::FreeConsole;
+use crate::usetup::fmtchk::StartCheck;
+use crate::usetup::fmtchk::StartFormat;
+use crate::usetup::fslist::CreateFileSystemList;
+use crate::usetup::fslist::DestroyFileSystemList;
+use crate::usetup::fslist::DrawFileSystemList;
+use crate::usetup::fslist::ScrollDownFileSystemList;
+use crate::usetup::fslist::ScrollUpFileSystemList;
+use crate::usetup::genlist::DrawGenericList;
+use crate::usetup::genlist::DrawGenericListCurrentItem;
 use crate::usetup::genlist::GenericListKeyPress;
 use crate::usetup::genlist::InitGenericListUi;
-use crate::usetup::partlist::InitPartitionListUi;
-use crate::usetup::devinst::InitializeUserModePnpManager;
+use crate::usetup::genlist::RedrawGenericList;
+use crate::usetup::genlist::RestoreGenericListUiState;
+use crate::usetup::genlist::ScrollDownGenericList;
+use crate::usetup::genlist::ScrollPageDownGenericList;
+use crate::usetup::genlist::ScrollPageUpGenericList;
+use crate::usetup::genlist::ScrollToPositionGenericList;
+use crate::usetup::genlist::ScrollUpGenericList;
 use crate::usetup::mui::MUIClearPage;
 use crate::usetup::mui::MUIClearStyledText;
 use crate::usetup::mui::MUIDisplayError;
 use crate::usetup::mui::MUIDisplayErrorV;
 use crate::usetup::mui::MUIDisplayPage;
-use crate::usetup::mui::MUISetText;
 use crate::usetup::mui::MUIGetString;
+use crate::usetup::mui::MUISetText;
+use crate::usetup::mui::SetConsoleCodePage;
+use crate::usetup::partlist::DiskDescription;
+use crate::usetup::partlist::DrawPartitionList;
+use crate::usetup::partlist::InitPartitionListUi;
 use crate::usetup::partlist::PartitionDescription;
+use crate::usetup::partlist::ScrollUpDownPartitionList;
+use crate::usetup::progress::CreateProgressBar;
+use crate::usetup::progress::CreateProgressBarEx;
+use crate::usetup::progress::DestroyProgressBar;
 use crate::usetup::progress::ProgressNextStep;
 use crate::usetup::progress::ProgressSetStep;
 use crate::usetup::progress::ProgressSetStepCount;
-use crate::usetup::cmdcons::RecoveryConsole;
-use crate::usetup::genlist::RedrawGenericList;
-use crate::usetup::genlist::RestoreGenericListUiState;
-use crate::usetup::fslist::ScrollDownFileSystemList;
-use crate::usetup::genlist::ScrollDownGenericList;
-use crate::usetup::genlist::ScrollPageDownGenericList;
-use crate::usetup::genlist::ScrollPageUpGenericList;
-use crate::usetup::genlist::ScrollToPositionGenericList;
-use crate::usetup::partlist::ScrollUpDownPartitionList;
-use crate::usetup::fslist::ScrollUpFileSystemList;
-use crate::usetup::genlist::ScrollUpGenericList;
-use crate::usetup::mui::SetConsoleCodePage;
-use crate::usetup::fmtchk::StartCheck;
-use crate::usetup::fmtchk::StartFormat;
-use crate::usetup::devinst::TerminateUserModePnpManager;
-use crate::usetup::devinst::WaitNoPendingInstallEvents;
-use crate::usetup::console::WriteConsoleOutputCharacterA;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
 pub static RUSTCONV_WSTR_04F17891E646: [u16; 11] = [
@@ -1302,7 +1302,71 @@ unsafe fn CreatePartitionListSettled() -> *mut PARTLIST {
             } as *const i8,
         );
     }
+    // Unattended setup asks nothing and takes the disk it was told to.
+    if IsUnattendedSetup != 0 && !List.is_null() {
+        let mut Link = (*List).DiskListHead.Flink;
+        while Link != &raw mut (*List).DiskListHead {
+            (*CONTAINING_RECORD!(Link, DISKENTRY, ListEntry)).HoldsUnknownData = (FALSE) as u8;
+            Link = (*Link).Flink;
+        }
+    }
     List
+}
+
+/// Not in the C: a disk that is used without a partition table (encrypted, a RAID member, a file system on the whole
+/// disk) is shown as empty space. Its first partition is made only after L, as a partition is deleted with L.
+/// Returns the page to go to if it isn't to be made.
+unsafe fn AskForUnknownData(Ir: PINPUT_RECORD, PartEntry: PPARTENTRY) -> Option<PAGE_NUMBER> {
+    let DiskEntry = (*PartEntry).DiskEntry;
+    if (*DiskEntry).HoldsUnknownData == 0 {
+        return None;
+    }
+    let Head = &raw mut (*DiskEntry).PrimaryPartListHead;
+    let mut Link = (*Head).Flink;
+    while Link != Head {
+        if (*CONTAINING_RECORD!(Link, PARTENTRY, ListEntry)).IsPartitioned != 0 {
+            return None; // answered when that one was made
+        }
+        Link = (*Link).Flink;
+    }
+
+    let mut LineBuffer: [i8; 100] = [0; 100];
+    loop {
+        CONSOLE_ClearScreen();
+        CONSOLE_Flush();
+        MUIDisplayPage(FORMAT_PARTITION_PAGE);
+        MUIClearStyledText(
+            FORMAT_PARTITION_PAGE,
+            (TEXT_ID_FORMAT_PROMPT) as INT,
+            (TEXT_TYPE_REGULAR) as INT,
+        );
+        DiskDescription(
+            DiskEntry,
+            LineBuffer.as_mut_ptr(),
+            (ARRAYSIZE!(LineBuffer)) as _,
+        );
+        CONSOLE_SetTextXY(6, 10, LineBuffer.as_ptr());
+        CONSOLE_SetTextXY(6, 13, MUIGetString(STRING_DISKNOTABLE));
+        CONSOLE_SetTextXY(6, 14, MUIGetString(STRING_DISKUNKNOWNDATA));
+        CONSOLE_SetTextXY(8, 18, MUIGetString(STRING_USEDISK));
+        CONSOLE_SetTextXY(11, 19, MUIGetString(STRING_DISKDATALOST));
+        CONSOLE_SetStatusText(MUIGetString(STRING_USEDISKSTATUS));
+
+        loop {
+            CONSOLE_ConInKey(Ir);
+            let Key = (*Ir).Event.KeyEvent.wVirtualKeyCode as u32;
+            if (*Ir).Event.KeyEvent.uChar.AsciiChar == 0x00 && Key == VK_F3 {
+                if ConfirmQuit(Ir) != 0 {
+                    return Some(QUIT_PAGE);
+                }
+                break;
+            } else if Key == VK_ESCAPE {
+                return Some(SELECT_PARTITION_PAGE);
+            } else if Key == 'L' as u32 {
+                return None;
+            }
+        }
+    }
 }
 
 unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
@@ -1537,6 +1601,9 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                     return SELECT_PARTITION_PAGE;
                 }
 
+                if let Some(Page) = AskForUnknownData(Ir, CurrentPartition) {
+                    return Page;
+                }
                 PartCreateType = PartTypeData;
                 return CREATE_PARTITION_PAGE;
             } else if ((*Ir).Event.KeyEvent.wVirtualKeyCode) as u32 == 'E' as u32 {
@@ -1557,6 +1624,9 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                     return SELECT_PARTITION_PAGE;
                 }
 
+                if let Some(Page) = AskForUnknownData(Ir, CurrentPartition) {
+                    return Page;
+                }
                 PartCreateType = PartTypeExtended;
                 return CREATE_PARTITION_PAGE;
             } else if ((*Ir).Event.KeyEvent.wVirtualKeyCode) as u32 == 'D' as u32 {
@@ -1641,6 +1711,10 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
         if Error != NOT_AN_ERROR {
             MUIDisplayError(Error, Ir, POPUP_WAIT_ANY_KEY);
             return SELECT_PARTITION_PAGE;
+        }
+
+        if let Some(Page) = AskForUnknownData(Ir, CurrentPartition) {
+            return Page;
         }
 
         /* Automatically create the partition on the whole empty space;
@@ -2093,8 +2167,9 @@ unsafe extern "C" fn StartPartitionOperationsPage(Ir: PINPUT_RECORD) -> PAGE_NUM
                 true
             };
             let (System, Install) = ((*SystemPartition).Volume, (*InstallPartition).Volume);
-            let mut Going = (System == Install || (*System).FormatState != Unformatted || Ask(System))
-                && Ask(Install);
+            let mut Going =
+                (System == Install || (*System).FormatState != Unformatted || Ask(System))
+                    && Ask(Install);
             let mut Link = (*PartitionList).VolumesList.Flink;
             while Going && Link != &raw mut (*PartitionList).VolumesList {
                 let Volume: PVOLENTRY = CONTAINING_RECORD!(Link, VOLENTRY, ListEntry);
@@ -2430,7 +2505,11 @@ unsafe extern "C" fn FormatPartitionPage(
         );
 
         if MayHoldFiles {
-            MUIClearStyledText(FORMAT_PARTITION_PAGE, (TEXT_ID_FORMAT_PROMPT) as INT, (TEXT_TYPE_REGULAR) as INT);
+            MUIClearStyledText(
+                FORMAT_PARTITION_PAGE,
+                (TEXT_ID_FORMAT_PROMPT) as INT,
+                (TEXT_TYPE_REGULAR) as INT,
+            );
             CONSOLE_SetTextXY(8, 18, MUIGetString(STRING_FORMATWARNING));
             MUISetText(DELETE_PARTITION_PAGE, (TEXT_ID_DATA_LOST) as INT);
             CONSOLE_SetStatusText(MUIGetString(STRING_FORMATSTATUS));

@@ -283,6 +283,7 @@ and only contain letters, digits, dashes and periods. Spaces are not allowed."
     IDS_WARN_DELETE_PARTITION "Are you sure you want to delete the selected partition?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Are you sure you want to delete the selected extended partition and ALL the logical partitions it contains?"
     IDS_WARN_FORMAT_PARTITION "ADVARSEL: Alle data på denne partisjonen vil gå tapt!"
+    IDS_WARN_DISK_HOLDS_DATA "Denne disken har ingen partisjonstabell, men den er ikke tom. Den ser ut til å inneholde data som installasjonsprogrammet ikke kan lese.\n\nADVARSEL: Alle data på denne disken vil gå tapt!"
 
     IDS_ERROR_WRITE_PTABLE "Setup failed to write partition tables."
 

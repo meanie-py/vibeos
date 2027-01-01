@@ -254,6 +254,51 @@ def test_l_formats_the_chosen_partition_only(arch: str, work: Path) -> None:
     _run(arch, work, disk, Walk(steps))
 
 
+def _write(disk: Path, offset: int, size: int) -> None:
+    command = ["qemu-io", "-f", "qcow2", "-c", f"write -P 0x5a {offset} {size}", str(disk)]
+    subprocess.run(command, check=True, capture_output=True)
+
+
+@pytest.mark.parametrize("where", ["start", "end"])
+def test_a_disk_used_without_partitions_asks(arch: str, work: Path, where: str) -> None:
+    """Encrypted volumes, RAID members and file systems can take up a whole disk. The mark at the
+    end is in the last sector, which the size from cylinders, heads and sectors leaves out."""
+    disk = _disk(work)
+    _write(disk, 4096 if where == "start" else (4 << 30) - 512, 512)
+    shutil.copyfile(disk, work / "before.qcow2")
+    same = _untouched(work)
+    warning = _says(
+        work,
+        "This disk has no partition table, but it isn't empty.",
+        "WARNING: All data on this disk will be lost!",
+        "Press L to use this disk.",
+    )
+    steps: list = []
+    for key in ("ret", "c", "e"):
+        steps += [
+            ("partitions", [key], same),
+            ("disk-data", ["ret", "spc"], warning),
+            ("disk-data", ["esc"], None),
+        ]
+    steps += [
+        ("partitions", ["ret"], same),
+        ("disk-data", ["l"], None),
+        ("file-system", ["esc"], same),
+        ("partitions", ["ret"], same),
+        ("disk-data", ["esc"], None),
+        ("partitions", [], same),
+    ]
+    _run(arch, work, disk, Walk(steps))
+
+
+def test_a_blank_disk_asks_nothing_more(arch: str, work: Path) -> None:
+    disk = _disk(work)
+    shutil.copyfile(disk, work / "before.qcow2")
+    same = _untouched(work)
+    steps: list = [("partitions", ["ret"], same), ("file-system", ["ret"], same)]
+    _run(arch, work, disk, Walk([*steps, ("format", [], same)]))
+
+
 def test_a_gpt_disk_gets_a_message(arch: str, work: Path) -> None:
     disk = _disk(work)
     raw = work / "gpt.img"

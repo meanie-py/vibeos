@@ -290,6 +290,7 @@ A szóközök nem megengedettek."
     IDS_WARN_DELETE_PARTITION "Biztosan törölni szeretné a kijelölt partíciót?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Biztosan törölni szeretné a kijelölt kiterjesztett partíciót és az ÖSSZES logikai partíciót amit tartalmaz?"
     IDS_WARN_FORMAT_PARTITION "FIGYELEM: A partíción lévő összes adat el fog veszni!"
+    IDS_WARN_DISK_HOLDS_DATA "Ezen a lemezen nincs partíciós tábla, de nem üres. Úgy tűnik, olyan adatokat tartalmaz, amelyeket a telepítő nem tud olvasni.\n\nFIGYELEM: A lemezen lévő összes adat el fog veszni!"
 
     IDS_ERROR_WRITE_PTABLE "A telepítőnek nem sikerült kiírnia a partíciós táblákat."
 

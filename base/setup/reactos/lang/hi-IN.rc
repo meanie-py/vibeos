@@ -290,6 +290,7 @@ and only contain letters, digits, dashes and periods. Spaces are not allowed."
     IDS_WARN_DELETE_PARTITION "Are you sure you want to delete the selected partition?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Are you sure you want to delete the selected extended partition and ALL the logical partitions it contains?"
     IDS_WARN_FORMAT_PARTITION "चेतावनी: इस विभाजन का सारा डेटा नष्ट हो जाएगा!"
+    IDS_WARN_DISK_HOLDS_DATA "इस डिस्क पर कोई विभाजन तालिका नहीं है, लेकिन यह खाली नहीं है। लगता है कि इसमें ऐसा डेटा है जिसे सेटअप पढ़ नहीं सकता।\n\nचेतावनी: इस डिस्क का सारा डेटा नष्ट हो जाएगा!"
 
     IDS_ERROR_WRITE_PTABLE "Setup failed to write partition tables."
 

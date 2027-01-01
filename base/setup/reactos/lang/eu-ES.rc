@@ -290,6 +290,7 @@ and only contain letters, digits, dashes and periods. Spaces are not allowed."
     IDS_WARN_DELETE_PARTITION "Are you sure you want to delete the selected partition?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Are you sure you want to delete the selected extended partition and ALL the logical partitions it contains?"
     IDS_WARN_FORMAT_PARTITION "KONTUZ: Edozein data partizio honetan dagoen galduko dira!"
+    IDS_WARN_DISK_HOLDS_DATA "Disko honek ez du partizio-taularik, baina ez dago hutsik. Instalatzaileak irakurri ezin dituen datuak dituela dirudi.\n\nKONTUZ: Disko honetako datu guztiak galduko dira!"
 
     IDS_ERROR_WRITE_PTABLE "Setup failed to write partition tables."
 

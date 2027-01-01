@@ -189,3 +189,8 @@ extern CHAR CharDoubleLowerRightCorner;
 #define STRING_REBOOTPROGRESSBAR            57
 #define STRING_FORMATWARNING                58
 #define STRING_FORMATSTATUS                 59
+#define STRING_DISKNOTABLE                  60
+#define STRING_DISKUNKNOWNDATA              61
+#define STRING_USEDISK                      62
+#define STRING_DISKDATALOST                 63
+#define STRING_USEDISKSTATUS                64
