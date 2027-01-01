@@ -219,6 +219,8 @@ typedef struct _AFD_FCB {
      * the windows follow from them (info.rs). */
     UINT RecvSizeAsked;
     UINT SendSizeAsked;
+    /* How many datagrams are in DatagramList. */
+    UINT QueuedDatagrams;
 } AFD_FCB, *PAFD_FCB;
 
 /* bind.c */

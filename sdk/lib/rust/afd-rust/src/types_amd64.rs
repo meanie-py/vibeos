@@ -2133,6 +2133,7 @@ pub struct _AFD_FCB {
     pub RecvLandingSize: UINT,
     pub RecvSizeAsked: UINT,
     pub SendSizeAsked: UINT,
+    pub QueuedDatagrams: UINT,
 }
 pub type AFD_FCB = _AFD_FCB;
 pub type PAFD_FCB = *mut _AFD_FCB;

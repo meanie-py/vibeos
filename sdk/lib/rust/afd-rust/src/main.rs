@@ -712,6 +712,16 @@ unsafe fn AfdCloseSocket(
     // Diverges from the C, which has the same use-after-free.
     afd_close_drain(FCB, &InFlightRequest);
 
+    // Nothing reaches the socket any more. What is queued goes with it, whether or not a receive was
+    // under way.
+    let Queue = core::ptr::addr_of_mut!((*FCB).DatagramList);
+    while !IsListEmpty(Queue) {
+        let Datagram = (RemoveHeadList(Queue) as usize - core::mem::offset_of!(AFD_STORED_DATAGRAM, ListEntry))
+            as PAFD_STORED_DATAGRAM;
+        ExFreePoolWithTag((*Datagram).Address as PVOID, TAG_AFD_TRANSPORT_ADDRESS);
+        ExFreePoolWithTag(Datagram as PVOID, TAG_AFD_STORED_DATAGRAM);
+    }
+
     if !(*FCB).EventSelect.is_null() {
         ObDereferenceObject((*FCB).EventSelect as PVOID);
     }

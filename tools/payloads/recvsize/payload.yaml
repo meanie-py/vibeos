@@ -16,4 +16,4 @@ binaries:
 test:
   launch_marker: "[RECVSIZE] done"
   pass_marker: "[RECVSIZE] done VERDICT=PASS"
-  launch_drain_secs: 300
+  launch_drain_secs: 900

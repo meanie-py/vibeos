@@ -490,6 +490,58 @@ static void queued(int size, int before_bind, int least, int most)
     closesocket(s); closesocket(c);
 }
 
+/* Tiny and empty datagrams fill a queue too: each takes memory of its own. */
+static void tiny(int size, int buffer, int fills)
+{
+    enum { COUNT = 20000 };
+    struct sockaddr_in to, from;
+    SOCKET s = bound(&to), c = bound(&from);
+    char data[10];
+    int i, got = 0, after, ms = 1000;
+
+    option(s, SO_RCVBUF, buffer);
+    for (i = 0; i < COUNT; i++) { sendto(c, "x", size, 0, (struct sockaddr *)&to, sizeof to); if (i % 100 == 99) Sleep(1); }
+    Sleep(300);
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (char *)&ms, sizeof ms);
+    while (got < COUNT && recv(s, data, sizeof data, 0) == size) got++;
+    put(c, &to, 9, 700); after = get(s, 700, 3000);
+    check(got > 0 && (got < COUNT || !fills) && after == 9, "udp %d datagrams of %d bytes, size %d: %sonce read, it takes the next one: %d",
+          COUNT, size, buffer, fills ? "the queue fills, and " : "", after);
+    note("udp size %d kept %d datagrams of %d bytes", buffer, got, size);
+    closesocket(s); closesocket(c);
+}
+/* The kernel's nonpaged pool in KB. */
+static long pool(void)
+{
+    typedef struct { DWORD cb; SIZE_T a[3], physical[3], kernel, paged, nonpaged, page; DWORD n[3]; } INFO;
+    BOOL (WINAPI *query)(INFO *, DWORD) = (void *)GetProcAddress(LoadLibraryA("psapi.dll"), "GetPerformanceInfo");
+    INFO info = { sizeof info };
+    return query && query(&info, sizeof info) ? (long)(info.nonpaged * (info.page / 1024)) : -1;
+}
+/* A closed socket gives back what was queued: twice 100 sockets with 200000 bytes each. */
+static void closed_full(void)
+{
+    struct sockaddr_in to, from;
+    SOCKET s, c = bound(&from);
+    long before = 0, middle = 0, after;
+    int i, k;
+
+    for (k = -5; k < 200; k++)
+    {
+        if (!k) before = pool();
+        if (k == 100) { Sleep(500); middle = pool(); }
+        s = bound(&to);
+        option(s, SO_RCVBUF, 200000);
+        for (i = 0; i < 210; i++) put(c, &to, i, 1000);
+        Sleep(10);
+        closesocket(s);
+    }
+    Sleep(500); after = pool();
+    check(before > 0 && middle - before < 5000 && after - middle < 5000, "udp twice 100 sockets closed with a full queue: the memory comes back");
+    note("nonpaged pool %ld KB before, %ld KB after 100, %ld KB after 200", before, middle, after);
+    closesocket(c);
+}
+
 int main(void)
 {
     WSADATA d;
@@ -540,6 +592,11 @@ int main(void)
     queued(200000, 1, 190, 210);
     queued(200000, 0, 190, 210);
     queued(0, 1, 1, 1);
+    tiny(1, 8192, 1);
+    tiny(0, 8192, 1);
+    tiny(1, 1 << 20, 0);
+    tiny(0, 1 << 20, 1);
+    closed_full();
     check(1, "all cases ran");
     DbgPrint("[RECVSIZE] done VERDICT=%s failures=%d\n", failures ? "FAIL" : "PASS", failures);
     printf("[RECVSIZE] done VERDICT=%s failures=%d\n", failures ? "FAIL" : "PASS", failures);
