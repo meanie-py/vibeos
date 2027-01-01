@@ -3,6 +3,7 @@
  * Each program first saves normally. Then this program holds the file open in a way that lets others write but
  * not replace it: the editors must ask, leave the file alone after No, and save after Yes. A read-only file
  * and a full disk must give an error and leave the old file as it was. No temporary file may be left.
+ * An import of a file that is cut off must say so.
  * The rich edit control must also read UTF-8 whose characters are split between two blocks.
  */
 #include <windows.h>
@@ -16,7 +17,8 @@ ULONG __cdecl DbgPrint(const char *Format, ...);
 
 #define OLD "the old file\r\n"
 #define KEY L"Software\\EditSave"
-#define ID_EXPORT 32790 /* regedit/resource.h */
+#define ID_IMPORT 32789 /* regedit/resource.h */
+#define ID_EXPORT 32790
 
 static WCHAR dir[MAX_PATH];
 static int failed, skipped;
@@ -431,6 +433,77 @@ static void menu(void)
     finish(&pi);
 }
 
+static void registry_text(const WCHAR *value, const WCHAR *want, DWORD size, const char *what)
+{
+    WCHAR got[64] = L"";
+    DWORD n = sizeof(got) - 2;
+    LONG st = RegGetValueW(HKEY_CURRENT_USER, KEY L"\\in", value, RRF_RT_ANY | RRF_NOEXPAND, NULL, got, &n);
+    if (st) SAY("     %ls: error %ld\n", value, st);
+    else SAY("     %ls: %lu bytes \"%ls\"\n", value, n, got);
+    check(!st && n == size && !memcmp(got, want, size), L"import", what);
+}
+
+/* Import through the menu. The text of the box at the end is the result. */
+static void import_menu(HWND main, DWORD pid, const char *data, WCHAR *result)
+{
+    WCHAR path[MAX_PATH];
+    char part[1000];
+    HWND label = NULL;
+    result[0] = 0;
+    lstrcpynA(part, data, sizeof(part));
+    wsprintfW(path, L"%s\\import.reg", dir);
+    put(path, part);
+    HWND dialog = command(main, pid, ID_IMPORT);
+    if (!dialog) dialog = window(pid, BOX, NULL, 15000);
+    if (!dialog) return;
+    Sleep(1000);
+    HWND name = GetDlgItem(dialog, 0x47C);
+    if (!name) name = GetDlgItem(dialog, 0x480);
+    SendMessageW(name, WM_SETTEXT, 0, (LPARAM)path);
+    PostMessageW(dialog, WM_COMMAND, IDOK, 0);
+    for (int i = 0; i < 100 && IsWindow(dialog); i++) Sleep(200);
+    HWND box = window(pid, BOX, NULL, 10000);
+    while ((label = FindWindowExW(box, label, L"Static", NULL)))
+    {
+        WCHAR text[512] = L"";
+        if (GetWindowTextW(label, text, 512)) lstrcpyW(result, text);
+    }
+    if (box) answer(box, IDOK);
+}
+
+static void import(void)
+{
+#define HEAD "REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Software\\EditSave\\in]\r\n"
+    static const struct { const char *what, *text; } cuts[] = {
+        {"a name that isn't finished", HEAD "\"na"},
+        {"a text that isn't finished", HEAD "\"name\"=\"tex"},
+        {"a key that isn't finished", HEAD "[HKEY_CURRENT_USER\\Softw"},
+        {"bytes that should go on", HEAD "\"name\"=hex:01,02,\\\r\n"},
+    };
+    WCHAR good[512], other[512];
+    PROCESS_INFORMATION pi;
+    HWND main = start(L"regedit.exe", NULL, L"REGEDIT_FRAME", &pi);
+    if (!main)
+    {
+        check(FALSE, L"import", "the window");
+        return;
+    }
+    import_menu(main, pi.dwProcessId,
+                HEAD "\"nul\"=\"a\\0b\"\r\n\"after\"=\"here\"\r\n\"none\"=hex(1):\r\n\"one\"=hex(1):41\r\n"
+                     "\"two\"=hex(2):41,42,00\r\n\"last\"=\"end\"", good);
+    registry_text(L"after", L"here", 10, "a value after a text with \\0");
+    registry_text(L"none", L"", 0, "string data of no bytes stays empty");
+    registry_text(L"one", L"A", 4, "string data gets its terminator");
+    registry_text(L"two", L"AB", 6, "string data with a terminator stays as it is");
+    registry_text(L"last", L"end", 8, "the last line needs no line end");
+    for (int i = 0; i < (int)ARRAYSIZE(cuts); i++)
+    {
+        import_menu(main, pi.dwProcessId, cuts[i].text, other);
+        check(good[0] && other[0] && lstrcmpW(good, other), L"import reports", cuts[i].what);
+    }
+    finish(&pi);
+}
+
 /* ---- the rich edit control reads UTF-8 ---- */
 
 static struct { const char *data; DWORD left, block; } source;
@@ -480,6 +553,15 @@ static void utf8(void)
                     blocks[b], shift, got, n, at);
             check(got == n && at == n, L"rich edit", what);
         }
+    /* Not UTF-8 at all: only the program must go on. */
+    memset(bytes, 0x80, sizeof(bytes));
+    memcpy(bytes, "\xEF\xBB\xBF", 3);
+    source.data = bytes;
+    source.left = 20000;
+    source.block = 1 << 20;
+    EDITSTREAM es = {0, 0, give};
+    SendMessageW(edit, EM_STREAMIN, SF_TEXT, (LPARAM)&es);
+    check(!es.dwError && !source.left, L"rich edit", "other bytes after the mark are read to the end");
     DestroyWindow(edit);
 }
 
@@ -508,7 +590,7 @@ static void work_folder(const WCHAR *name)
 static BOOL ours(const WCHAR *name)
 {
     static const WCHAR *const names[] = {L"Notepad0.txt", L"WORDPADTOP1.txt", L"WORDPADTOP2.rtf", L"recent1.txt",
-                                         L"recent2.txt", L"line.reg", L"menu.reg", L"menu.hiv", L"menu.txt"};
+                                         L"recent2.txt", L"line.reg", L"import.reg", L"menu.reg", L"menu.hiv", L"menu.txt"};
     for (int i = 0; i < (int)ARRAYSIZE(names); i++)
         if (!lstrcmpiW(name, names[i])) return TRUE;
     return name[0] == '.';
@@ -528,6 +610,7 @@ int main(void)
     recent();
     command_line();
     menu();
+    import();
     wsprintfW(pattern, L"%s\\*", dir);
     HANDLE f = FindFirstFileW(pattern, &found);
     if (f != INVALID_HANDLE_VALUE)
