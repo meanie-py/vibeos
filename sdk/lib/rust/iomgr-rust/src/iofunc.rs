@@ -2436,6 +2436,9 @@ pub unsafe extern "system" fn NtQueryDirectoryFile(
         })();
         if let Err(e) = alloc_result {
             IopCleanupAfterException(FileObject, Irp, Event, core::ptr::null_mut());
+            if !AuxBuffer.is_null() {
+                ExFreePoolWithTag(AuxBuffer, TAG_IOBUF);
+            }
             return e;
         }
     } else {
@@ -4265,6 +4268,10 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
 
     (*Irp).AssociatedIrp.SystemBuffer =
         ExAllocatePoolWithQuotaTag(NonPagedPool, Length as _, TAG_IOBUF);
+    if (*Irp).AssociatedIrp.SystemBuffer.is_null() {
+        IopCleanupAfterException(FileObject, Irp, core::ptr::null_mut(), Event);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
     (*Irp).Flags |=
         IRP_BUFFERED_IO | IRP_DEALLOCATE_BUFFER | IRP_INPUT_OPERATION | IRP_DEFER_IO_COMPLETION;
     (*StackPtr).Parameters.QueryVolume.Length = Length;

@@ -3147,21 +3147,43 @@ unsafe fn IntGdiAddFontMemResource_impl(
 ) -> HANDLE {
     let mut Ret: HANDLE = core::ptr::null_mut();
     let mut LoadFont: GDI_LOAD_FONT = core::mem::zeroed();
-    let EntryCollection: PFONT_ENTRY_COLL_MEM;
     let FaceCount: INT;
 
-    let BufferCopy: PVOID = ExAllocatePoolWithTag(PagedPool, dwSize as SIZE_T as _ , TAG_FONT);
-    if BufferCopy.is_null() {
+    // Everything that can run out of memory is allocated before the font is loaded, so a
+    // loaded font always has its handle. The guards give both back until they are handed on.
+    let Some(collectionGuard) = kernel_safety::PoolBuffer::adopt(
+        ExAllocatePoolWithTag(
+            PagedPool,
+            core::mem::size_of::<FONT_ENTRY_COLL_MEM>() as SIZE_T as _,
+            TAG_FONT,
+        ) as PFONT_ENTRY_COLL_MEM,
+        TAG_FONT,
+        ntkrnl_sys::ddk::ExFreePoolWithTag,
+    ) else {
         *pNumAdded = 0;
         return core::ptr::null_mut();
-    }
-    RtlCopyMemory(BufferCopy, Buffer, dwSize as SIZE_T as _ );
+    };
+    let Some(copyGuard) = kernel_safety::PoolBuffer::adopt(
+        ExAllocatePoolWithTag(PagedPool, dwSize as SIZE_T as _, TAG_FONT) as PBYTE,
+        TAG_FONT,
+        ntkrnl_sys::ddk::ExFreePoolWithTag,
+    ) else {
+        *pNumAdded = 0;
+        return core::ptr::null_mut();
+    };
+    RtlCopyMemory(copyGuard.as_ptr() as PVOID, Buffer, dwSize as SIZE_T as _ );
 
     RtlZeroMemory(
         core::ptr::addr_of_mut!(LoadFont) as PVOID,
         core::mem::size_of::<GDI_LOAD_FONT>() as SIZE_T as _ ,
     );
-    LoadFont.Memory = SharedMem_Create(BufferCopy as PBYTE, dwSize, 0);
+    LoadFont.Memory = SharedMem_Create(copyGuard.as_ptr(), dwSize, 0);
+    if LoadFont.Memory.is_null() {
+        *pNumAdded = 0;
+        return core::ptr::null_mut();
+    }
+    // SharedMem_Release gives the copy back from here on.
+    core::mem::forget(copyGuard);
     LoadFont.Characteristics = FR_PRIVATE | FR_NOT_ENUM;
     RtlInitUnicodeString(
         core::ptr::addr_of_mut!(LoadFont.RegValueName) as _ ,
@@ -3176,26 +3198,22 @@ unsafe fn IntGdiAddFontMemResource_impl(
     IntUnLockFreeType();
 
     if FaceCount > 0 {
-        EntryCollection = ExAllocatePoolWithTag(
-            PagedPool,
-            core::mem::size_of::<FONT_ENTRY_COLL_MEM>() as SIZE_T as _ ,
-            TAG_FONT,
-        ) as PFONT_ENTRY_COLL_MEM;
-        if !EntryCollection.is_null() {
-            let Win32Process: PPROCESSINFO = PsGetCurrentProcessWin32Process() as _ ;
-            (*EntryCollection).Entry = LoadFont.PrivateEntry;
-            IntLockFreeType();
-            IntLockProcessPrivateFonts(Win32Process as _ );
-            (*Win32Process).PrivateMemFontHandleCount += 1;
-            (*EntryCollection).Handle = ULongToHandle((*Win32Process).PrivateMemFontHandleCount);
-            InsertTailList(
-                core::ptr::addr_of_mut!((*Win32Process).PrivateMemFontListHead),
-                core::ptr::addr_of_mut!((*EntryCollection).ListEntry),
-            );
-            IntUnLockProcessPrivateFonts(Win32Process as _ );
-            IntUnLockFreeType();
-            Ret = (*EntryCollection).Handle;
-        }
+        let EntryCollection = collectionGuard.as_ptr();
+        // The process's list owns the collection from here on.
+        core::mem::forget(collectionGuard);
+        let Win32Process: PPROCESSINFO = PsGetCurrentProcessWin32Process() as _ ;
+        (*EntryCollection).Entry = LoadFont.PrivateEntry;
+        IntLockFreeType();
+        IntLockProcessPrivateFonts(Win32Process as _ );
+        (*Win32Process).PrivateMemFontHandleCount += 1;
+        (*EntryCollection).Handle = ULongToHandle((*Win32Process).PrivateMemFontHandleCount);
+        InsertTailList(
+            core::ptr::addr_of_mut!((*Win32Process).PrivateMemFontListHead),
+            core::ptr::addr_of_mut!((*EntryCollection).ListEntry),
+        );
+        IntUnLockProcessPrivateFonts(Win32Process as _ );
+        IntUnLockFreeType();
+        Ret = (*EntryCollection).Handle;
     }
     *pNumAdded = FaceCount as DWORD;
 
@@ -8244,9 +8262,16 @@ pub unsafe extern "system" fn NtGdiGetCharWidthW(
     let mut Safepwc: *mut u16 = core::ptr::null_mut();
     let plf: *mut LOGFONTW;
 
+    // The guards give both buffers back at every exit.
+    let mut pwcGuard = None;
     if !UnSafepwc.is_null() {
         let pwcSize: UINT = Count.wrapping_mul(core::mem::size_of::<u16>() as UINT);
-        Safepwc = ExAllocatePoolWithTag(PagedPool, pwcSize as usize, GDITAG_TEXT) as *mut u16;
+        pwcGuard = kernel_safety::PoolBuffer::adopt(
+            ExAllocatePoolWithTag(PagedPool, pwcSize as usize, GDITAG_TEXT) as *mut u16,
+            GDITAG_TEXT,
+            ntkrnl_sys::ddk::ExFreePoolWithTag,
+        );
+        Safepwc = pwcGuard.as_ref().map_or(core::ptr::null_mut(), |g| g.as_ptr());
 
         if Safepwc.is_null() {
             EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
@@ -8268,24 +8293,22 @@ pub unsafe extern "system" fn NtGdiGetCharWidthW(
     }
 
     BufferSize = Count.wrapping_mul(core::mem::size_of::<INT>() as UINT);
-    SafeBuff = ExAllocatePoolWithTag(PagedPool, BufferSize as usize, GDITAG_TEXT) as LPINT;
+    let buffGuard = kernel_safety::PoolBuffer::adopt(
+        ExAllocatePoolWithTag(PagedPool, BufferSize as usize, GDITAG_TEXT) as LPINT,
+        GDITAG_TEXT,
+        ntkrnl_sys::ddk::ExFreePoolWithTag,
+    );
+    SafeBuff = buffGuard.as_ref().map_or(core::ptr::null_mut(), |g| g.as_ptr());
     if fl == 0 {
         SafeBuffF = SafeBuff as PFLOAT;
     }
     if SafeBuff.is_null() {
-        if !Safepwc.is_null() {
-            ExFreePoolWithTag(Safepwc as *mut core::ffi::c_void, GDITAG_TEXT);
-        }
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
     }
 
     dc = DC_LockDc(hDC);
     if dc.is_null() {
-        if !Safepwc.is_null() {
-            ExFreePoolWithTag(Safepwc as *mut core::ffi::c_void, GDITAG_TEXT);
-        }
-        ExFreePoolWithTag(SafeBuff as *mut core::ffi::c_void, GDITAG_TEXT);
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }
@@ -8295,10 +8318,6 @@ pub unsafe extern "system" fn NtGdiGetCharWidthW(
     DC_UnlockDc(dc);
 
     if TextObj.is_null() {
-        if !Safepwc.is_null() {
-            ExFreePoolWithTag(Safepwc as *mut core::ffi::c_void, GDITAG_TEXT);
-        }
-        ExFreePoolWithTag(SafeBuff as *mut core::ffi::c_void, GDITAG_TEXT);
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }
@@ -8333,10 +8352,6 @@ pub unsafe extern "system" fn NtGdiGetCharWidthW(
     w32r_TEXTOBJ_UnlockText(TextObj);
     MmCopyToCaller(Buffer, SafeBuff as *const core::ffi::c_void, (BufferSize as usize as _));
 
-    if !Safepwc.is_null() {
-        ExFreePoolWithTag(Safepwc as *mut core::ffi::c_void, GDITAG_TEXT);
-    }
-    ExFreePoolWithTag(SafeBuff as *mut core::ffi::c_void, GDITAG_TEXT);
     1
 }
 
@@ -8365,9 +8380,16 @@ pub unsafe extern "system" fn NtGdiGetCharWidthW(
     let mut Safepwc: *mut u16 = core::ptr::null_mut();
     let plf: *mut LOGFONTW;
 
+    // The guards give both buffers back at every exit.
+    let mut pwcGuard = None;
     if !UnSafepwc.is_null() {
         let pwcSize: UINT = Count.wrapping_mul(core::mem::size_of::<u16>() as UINT);
-        Safepwc = ExAllocatePoolWithTag(PagedPool, pwcSize as usize, GDITAG_TEXT) as *mut u16;
+        pwcGuard = kernel_safety::PoolBuffer::adopt(
+            ExAllocatePoolWithTag(PagedPool, pwcSize as usize, GDITAG_TEXT) as *mut u16,
+            GDITAG_TEXT,
+            ntkrnl_sys::ddk::ExFreePoolWithTag,
+        );
+        Safepwc = pwcGuard.as_ref().map_or(core::ptr::null_mut(), |g| g.as_ptr());
 
         if Safepwc.is_null() {
             EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
@@ -8389,24 +8411,22 @@ pub unsafe extern "system" fn NtGdiGetCharWidthW(
     }
 
     BufferSize = Count.wrapping_mul(core::mem::size_of::<INT>() as UINT);
-    SafeBuff = ExAllocatePoolWithTag(PagedPool, BufferSize as usize, GDITAG_TEXT) as LPINT;
+    let buffGuard = kernel_safety::PoolBuffer::adopt(
+        ExAllocatePoolWithTag(PagedPool, BufferSize as usize, GDITAG_TEXT) as LPINT,
+        GDITAG_TEXT,
+        ntkrnl_sys::ddk::ExFreePoolWithTag,
+    );
+    SafeBuff = buffGuard.as_ref().map_or(core::ptr::null_mut(), |g| g.as_ptr());
     if fl == 0 {
         SafeBuffF = SafeBuff as PFLOAT;
     }
     if SafeBuff.is_null() {
-        if !Safepwc.is_null() {
-            ExFreePoolWithTag(Safepwc as *mut core::ffi::c_void, GDITAG_TEXT);
-        }
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
     }
 
     dc = DC_LockDc(hDC);
     if dc.is_null() {
-        if !Safepwc.is_null() {
-            ExFreePoolWithTag(Safepwc as *mut core::ffi::c_void, GDITAG_TEXT);
-        }
-        ExFreePoolWithTag(SafeBuff as *mut core::ffi::c_void, GDITAG_TEXT);
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }
@@ -8416,10 +8436,6 @@ pub unsafe extern "system" fn NtGdiGetCharWidthW(
     DC_UnlockDc(dc);
 
     if TextObj.is_null() {
-        if !Safepwc.is_null() {
-            ExFreePoolWithTag(Safepwc as *mut core::ffi::c_void, GDITAG_TEXT);
-        }
-        ExFreePoolWithTag(SafeBuff as *mut core::ffi::c_void, GDITAG_TEXT);
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }
@@ -8454,10 +8470,6 @@ pub unsafe extern "system" fn NtGdiGetCharWidthW(
     w32r_TEXTOBJ_UnlockText(TextObj);
     MmCopyToCaller(Buffer, SafeBuff as *const core::ffi::c_void, BufferSize as usize as _ );
 
-    if !Safepwc.is_null() {
-        ExFreePoolWithTag(Safepwc as *mut core::ffi::c_void, GDITAG_TEXT);
-    }
-    ExFreePoolWithTag(SafeBuff as *mut core::ffi::c_void, GDITAG_TEXT);
     1
 }
 #[cfg(target_arch = "x86")]
