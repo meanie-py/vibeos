@@ -2713,14 +2713,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
   **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
   thread flushes the file under PagingIoResource finishes, and the page is on the disk.
-- **A purge can miss pages, only in files over 1 MB changed through a mapping from back to front (OPEN, fix on
-  branch `last-page-alone`, 2026-12-31).** `MmPurgeSegment` (`mm/section.rs`) takes the last page table that was added for
-  the end of the file's pages, not the one with the highest offset. A table covers 1 MB, so a larger file whose pages
-  did not come in order keeps old ones when it is cut or overwritten, and shows its own earlier contents when it
-  grows again: 1,280 pages of a 6 MB file (20261231-210959-CUvo1n, payload `flushgrow`; Windows 11: 0). Files written
-  with WriteFile are not affected (payload `overwrite`): FAT zeroes the part in front of such a write first.
-  **Owner:** conformance. **Plan:** this entry. **Next:** land `last-page-alone` after `overwrite-refused`.
-  **Done when:** payload `overwrite` has the case through a mapping and passes, and `flushgrow` shows 0 pages.
 - **A file shortened to the middle of a page can keep that page's old bytes (OPEN, from reading, 2026-12-31; not
   seen in a run).** `CcSetFileSizes` clears them through the cache map. FAT sets one up first when the file has none
   (`FatSetEndOfFileInfo`, `FatSetAllocationInfo`), but if it finds one that is being given up by another handle's
