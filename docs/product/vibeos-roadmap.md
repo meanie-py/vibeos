@@ -2856,9 +2856,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** a right click on another window closes the menu and activates that window, as on Windows 11.
 - **The suites' lists count failed checks and don't say which (OPEN, 2027-01-01).** A `lines` row in
   `tools/payloads/*/ratchet-*.txt` holds a number. If one old failure goes away and a new one comes in the same run,
-  the number stays and the run is green; beside a check with a `repeat` row, the lane is repeated as if only that one were new.
-  **Owner:** lint-rs. **Plan:** this entry. **Next:** record which checks fail (file and line, how often) in several runs of each
-  suite, and see how many of them are steady. **Done when:** a new failed check is red even if another one went away.
+  the number stays and the run is green. Two subtests are checked by name already, with a `steady` row: oleacc `main` and
+  user32 `menu` of `wow64winetest`.
+  **Owner:** lint-rs. **Plan:** this entry. **Next:** see in the saved runs which other subtests fail in the same checks every
+  time, and give those a `steady` row. **Done when:** a new failed check is red even if another one went away.
 - **A window activated from another thread gets the focus only later (OPEN, seen 2026-12-27 by
   merge-integrator in 2 of 16 wow64-wine boots of batch 539, amd64, 2 CPUs; in none of 30 boots
   before it, which is no proof that it is new).** `co_IntSetForegroundMessageQueue`

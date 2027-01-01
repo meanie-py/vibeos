@@ -340,6 +340,7 @@ impl Gate<'_> {
         if r["ok"] != true && r["retryable"] == true {
             previous["attempts"] = json!(t.attempt);
             previous["last_classification"] = r["classification"].clone();
+            previous["last_run_dir"] = r["run_dir"].clone();
             return Ok(());
         }
         r["attempts"] = json!(t.attempt);
@@ -1007,6 +1008,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     recovered_stage(&mut g, &presentation, started)?;
+    let known_faults = known_faults_stage(&mut g, &presentation, started)?;
     let mut needed = boot.clone();
     if boot.iter().any(|s| s == "amd64") {
         if g.net {
@@ -1062,7 +1064,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let booted: Vec<_> = boot.iter().filter(|a| g.built.contains(*a)).collect();
     g.host.call(
         "finalize",
-        json!({"extra":{"arches":built,"booted":booted,"matrix":matrix}}),
+        json!({"extra":{"arches":built,"booted":booted,"matrix":matrix,"known_faults":known_faults}}),
     )
 }
 /// The batch report's list of every lane that passed only on a retry, with what its first
@@ -1118,6 +1120,42 @@ fn recovered_stage(g: &mut Gate, lanes: &[String], started: f64) -> Result<()> {
         0.,
         lines,
     )
+}
+/// The lanes repeated for a known fault, green or red in the end, with how often that check has
+/// needed it before: a repeat must not hide a fault that gets more frequent. What this returns goes
+/// into the gate's ledger line, where the next gates count it.
+fn known_faults_stage(g: &mut Gate, lanes: &[String], started: f64) -> Result<Vec<Value>> {
+    let now: Vec<Value> = lanes
+        .iter()
+        .filter_map(|lane| {
+            let r = g.results.get(lane)?;
+            let first = &r["first_attempt"];
+            let check = (first["classification"] == "KNOWN_FAULT")
+                .then(|| crate::first_attempt::named_check(s(first, "signature", "")))??;
+            let last = if r["last_run_dir"].is_null() { &r["run_dir"] } else { &r["last_run_dir"] };
+            Some(json!({"check": check, "lane": lane, "run_dir": first["run_dir"],
+                        "then": if r["ok"] == true { "green" } else { "red" }, "then_run_dir": last}))
+        })
+        .collect();
+    if now.is_empty() {
+        return Ok(now);
+    }
+    let ctx = g.host.call("gate_known_signatures", json!({"before": started}))?;
+    let before = ctx["repeats"].as_array().cloned().unwrap_or_default();
+    let lines = now
+        .iter()
+        .map(|f| {
+            let same: Vec<&Value> = before.iter().filter(|b| b["check"] == f["check"]).collect();
+            let month = same.iter().filter(|b| b["ts"].as_f64().is_some_and(|t| t > started - 30. * 86400.)).count();
+            let last = same.last().map_or(String::new(), |b| format!(", last in {}", s(b, "run_dir", "?")));
+            format!(
+                "{}: {} ({}), then {} ({}); before this gate {} time(s), {month} in 30 days{last}",
+                s(f, "check", "?"), s(f, "lane", "?"), s(f, "run_dir", "?"), s(f, "then", "?"), s(f, "then_run_dir", "?"), same.len()
+            )
+        })
+        .collect();
+    g.stage("known-faults", "warn", format!("{} lane(s) repeated for a known fault", now.len()), 0, 0., lines)?;
+    Ok(now)
 }
 pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
     let a = &r["kwargs"];

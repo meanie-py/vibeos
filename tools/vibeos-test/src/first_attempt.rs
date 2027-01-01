@@ -237,6 +237,34 @@ pub fn known(sig: &str, seen: &[String], registry: &str) -> Option<String> {
         .map(|t| format!("roadmap names {t}"))
 }
 
+/// `<suite> <subtest> <file>:<line>` in the signature of a run that only a known fault made red.
+pub fn named_check(sig: &str) -> Option<String> {
+    let (count, named) = sig.split_once(crate::payload::ONLY_KNOWN)?;
+    let (item, _) = count.rsplit_once(": ")?;
+    let mut words = item.rsplit(' ');
+    let (subtest, suite) = (words.next()?, words.next()?);
+    Some(format!("{suite} {subtest} {}", named.split(' ').next()?))
+}
+
+/// The lanes the gates repeated for a known fault, from the gates' own ledger lines, oldest first:
+/// `{check, lane, run_dir, then, then_run_dir, ts}`.
+fn repeats(ledger: &Path, before: f64) -> Vec<Value> {
+    let text = std::fs::read(ledger).unwrap_or_default();
+    String::from_utf8_lossy(&text)
+        .lines()
+        .filter(|l| l.contains("\"known_faults\""))
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|r| r["ts"].as_f64().is_some_and(|t| t < before))
+        .flat_map(|r| {
+            let list = r["known_faults"].as_array().cloned().unwrap_or_default();
+            list.into_iter().map(move |mut f| {
+                f["ts"] = r["ts"].clone();
+                f
+            })
+        })
+        .collect()
+}
+
 /// What `gate_run::recovered_stage` grades a first attempt against: the flake ledger's
 /// signatures from before this gate began (flake-report's 30-day sample set; this gate's
 /// own attempts are newer, so they never vouch for themselves) and the roadmap's open-bug
@@ -249,8 +277,9 @@ pub fn known_context(
     let before = a["before"].as_f64().unwrap_or(f64::MAX);
     let farm =
         PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-flake-farm");
+    let ledger = vibeos_build::build_policy::fleet_root(repo, env)?.join("vibeos-ledger.jsonl");
     let seen: Vec<Value> = crate::flake_report::collect(
-        &vibeos_build::build_policy::fleet_root(repo, env)?.join("vibeos-ledger.jsonl"),
+        &ledger,
         &farm.join("fails/auto"),
         &farm.join("conformance.jsonl"),
         before - 30.0 * 86400.0,
@@ -259,12 +288,40 @@ pub fn known_context(
     .filter(|s| s["ts"].as_f64().is_some_and(|t| t < before))
     .flat_map(|s| s["sigs"].as_array().cloned().unwrap_or_default())
     .collect();
-    Ok(json!({"seen": seen, "registry": registry(repo)}))
+    Ok(json!({"seen": seen, "registry": registry(repo), "repeats": repeats(&ledger, before)}))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeats_are_counted_from_the_gates_ledger_lines() {
+        let d = tempfile::tempdir().unwrap();
+        let ledger = d.path().join("l.jsonl");
+        let line = |ts: u32, faults: Value| json!({"cmd": "gate", "ts": ts, "known_faults": faults}).to_string();
+        let fault = |lane: &str| json!({"check": "o.exe main main.c:1", "lane": lane});
+        let text = [
+            line(10, json!([fault("a"), fault("b")])),
+            json!({"cmd": "gate", "ts": 11}).to_string(),
+            "{torn \"known_faults\"".into(),
+            line(30, json!([fault("c")])),
+        ];
+        std::fs::write(&ledger, text.join("\n")).unwrap();
+        let found = repeats(&ledger, 30.0);
+        assert_eq!(found.iter().map(|f| (f["lane"].as_str().unwrap(), f["ts"].as_u64().unwrap())).collect::<Vec<_>>(), [("a", 10), ("b", 10)]);
+        assert!(repeats(&d.path().join("none"), 30.0).is_empty());
+        // What a gate's summary says gets into its ledger line, and a gate without one adds nothing.
+        let row = |faults: Value| {
+            let summary = json!({"command": "gate", "verdict": "OK", "known_faults": faults});
+            crate::cli_report::ledger_context(Some(d.path()), &summary)
+        };
+        assert!(row(json!([])).get("known_faults").is_none());
+        let mut written = row(json!([fault("d")]));
+        written["ts"] = json!(20);
+        std::fs::write(&ledger, written.to_string()).unwrap();
+        assert_eq!(repeats(&ledger, 30.0)[0]["lane"], "d");
+    }
 
     #[test]
     fn a_payloads_signature_is_its_reason() {
@@ -329,6 +386,7 @@ mod tests {
         assert!(known(&first, &[], registry).is_some());
         assert_eq!(known(&of(""), &[first.clone(), of("")], registry), None);
         assert_eq!(known(&first, &[], "## Known\n- **Another**\n"), None);
+        assert_eq!(named_check(&first).unwrap(), "o.exe main main.c:1074");
         // Having been seen vouches only for a place.
         let place = sig("first exception 0xC0000005 at ntdll!RtlpOther");
         assert!(known(&place, &[place.clone()], registry).is_some());

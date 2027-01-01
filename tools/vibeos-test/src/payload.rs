@@ -921,7 +921,10 @@ const WINE_TODO: &str = ": (todo in Wine) ";
 /// of it are left out of the count, so one unsteady check need not widen the whole row.
 /// `repeat <suite> <subtest> <file>:<line> <title>`: a fault the roadmap has, under that title. One
 /// failure of that check is still worse, but the line says so (`; only known: `), and where a run
-/// has nothing else the gate repeats the lane once (`only_known_faults`).
+/// has nothing else the gate repeats the lane once (`only_known_faults`). That needs the subtest's
+/// other failing checks by name, since a count can't tell a new one from an old one that is gone:
+/// `steady <suite> <subtest> <file>:<line>[*N] ...`. In a subtest with such a row any other failed
+/// check is worse, whatever the count.
 /// A failure Wine expects of itself (`todo_wine`, labelled by wine/test.h) counts like any other;
 /// how many there were is noted. That number is a guide: leaving such a block early labels the
 /// rest of the thread's failures, and tests that ask for Wine by hand have no mark.
@@ -984,6 +987,13 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             None => worse.push(format!("  cannot read the row `repeat {row}`")),
         }
     }
+    let mut steady: std::collections::BTreeMap<(&str, &str), u64> = Default::default();
+    for row in list.lines().filter_map(|l| l.trim().strip_prefix("steady ")) {
+        match steady_row(row) {
+            Some((item, checks)) => steady.extend(checks.into_iter().map(|(c, n)| ((item, c), n))),
+            None => worse.push(format!("  cannot read the row `steady {row}`")),
+        }
+    }
     if rows.is_empty() && least.is_empty() && worse.is_empty() {
         return (notes, worse);
     }
@@ -998,9 +1008,12 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
     let mut runs: std::collections::BTreeMap<&str, Vec<Run>> = Default::default();
     // What is left of each `may` row in the subtest's current run.
     let mut left = may.clone();
-    // The checks with a `repeat` row that failed, per run of their subtest.
-    let mut hits: std::collections::BTreeMap<(&str, usize), std::collections::BTreeSet<&str>> =
-        Default::default();
+    // What is left of the `steady` rows in the current run, and the failed checks that are in none,
+    // per run of a subtest that has one.
+    let mut still = steady.clone();
+    let mut others: std::collections::BTreeMap<(&str, usize), Vec<&str>> = Default::default();
+    // The ones of the row that did not fail.
+    let mut gone: std::collections::BTreeMap<(&str, usize), Vec<&str>> = Default::default();
     for line in out.lines() {
         if let Some((item, text)) =
             line.split_once("[APITEST:").and_then(|(_, rest)| rest.split_once("] "))
@@ -1013,12 +1026,16 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
                 match checks.find(|check| left.get(&(item, *check)).is_some_and(|n| *n > 0)) {
                     Some(check) => *left.get_mut(&(item, check)).unwrap() -= 1,
                     None => {
-                        if let Some(((_, check), _)) = before
-                            .rsplit(' ')
-                            .find_map(|w| repeat.get_key_value(&(item, w.trim_end_matches(':'))))
-                        {
+                        let mut words = before.rsplit(' ').map(|w| w.trim_end_matches(':'));
+                        let old = words
+                            .clone()
+                            .find(|w| still.get(&(item, *w)).is_some_and(|n| *n > 0));
+                        if let Some(check) = old {
+                            *still.get_mut(&(item, check)).unwrap() -= 1;
+                        } else if steady.keys().any(|(i, _)| *i == item) {
                             let nth = runs.get(item).map_or(0, Vec::len);
-                            hits.entry((item, nth)).or_default().insert(check);
+                            let check = words.find(|w| names_line(w)).unwrap_or(before);
+                            others.entry((item, nth)).or_default().push(check);
                         }
                         run.0 += 1;
                         run.2 += u64::from(after.starts_with(WINE_TODO));
@@ -1035,8 +1052,14 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             .split_once("[APITEST-SWEEP] exit ")
             .and_then(|(_, rest)| rest.split_once(" code="))
         {
+            let passed: Vec<&str> =
+                still.iter().filter(|((i, _), n)| *i == item && **n > 0).map(|((_, c), _)| *c).collect();
+            if !passed.is_empty() {
+                gone.insert((item, runs.get(item).map_or(0, Vec::len)), passed);
+            }
             runs.entry(item).or_default().push(open.remove(item).unwrap_or_default());
             left.extend(may.iter().filter(|((i, _), _)| *i == item).map(|(k, n)| (*k, *n)));
+            still.extend(steady.iter().filter(|((i, _), _)| *i == item).map(|(k, n)| (*k, *n)));
         }
     }
     for (item, runs) in &runs {
@@ -1064,15 +1087,26 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
                 }
             }
             let (lo, hi) = rows.get(item).copied().unwrap_or((0, 0));
-            if *failed > hi {
-                // Each of them once: a second failure of the same check is an extra line.
-                let hit = hits.get(&(*item, nth)).filter(|h| *failed <= hi + h.len() as u64);
-                let known = hit.map_or(String::new(), |h| {
-                    let named = h.iter().map(|c| format!("{c} ({})", repeat[&(*item, *c)]));
-                    format!("{ONLY_KNOWN}{}", named.collect::<Vec<_>>().join(", "))
-                });
-                worse.push(format!("  {item}: {failed} failed lines, {hi} allowed{known}"));
-            } else if *failed > lo {
+            let passed = gone.get(&(*item, nth)).map(|g| g.join(", "));
+            if *failed > hi || others.contains_key(&(*item, nth)) {
+                let new = match others.get(&(*item, nth)).map(Vec::as_slice) {
+                    Some([one]) if repeat.contains_key(&(*item, *one)) => {
+                        format!("{ONLY_KNOWN}{one} ({})", repeat[&(*item, *one)])
+                    }
+                    Some(new) => format!(
+                        "; new: {}{}; if the change is right, update its `steady` row",
+                        new.join(", "),
+                        passed.map_or(String::new(), |g| format!("; no longer failing: {g}"))
+                    ),
+                    None => String::new(),
+                };
+                worse.push(format!("  {item}: {failed} failed lines, {hi} allowed{new}"));
+                continue;
+            }
+            if let Some(passed) = passed {
+                notes.push(format!("  {item}: no longer failing, so take it out of the `steady` row: {passed}"));
+            }
+            if *failed > lo {
                 notes.push(format!("  {item}: {failed} failed lines, within its {lo}-{hi}"));
             } else if *failed < lo {
                 notes.push(format!("  {item}: {failed} failed lines, better than {lo} (lower its row)"));
@@ -1092,11 +1126,24 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
 }
 /// What `grade_lines` puts behind a count that only checks with a `repeat` row pushed over.
 pub const ONLY_KNOWN: &str = "; only known: ";
+/// Whether this is `<file>:<line>`.
+fn names_line(word: &str) -> bool {
+    word.rsplit_once(':').is_some_and(|(file, n)| !file.is_empty() && n.parse::<u32>().is_ok())
+}
+/// `<suite> <subtest> <file>:<line>[*N] ...`.
+fn steady_row(row: &str) -> Option<(&str, Vec<(&str, u64)>)> {
+    let row = row.trim();
+    let at = row.find(row.split(' ').find(|w| w.contains(':'))?)?;
+    let checks = row[at..].split(' ').filter(|w| !w.is_empty()).map(|w| {
+        let (check, n) = w.split_once('*').unwrap_or((w, "1"));
+        names_line(check).then_some((check, n.parse().ok()?))
+    });
+    Some((Some(row[..at].trim()).filter(|i| !i.is_empty())?, checks.collect::<Option<_>>()?))
+}
 /// `<suite> <subtest> <file>:<line> <title>`.
 fn repeat_row(row: &str) -> Option<(&str, &str, &str)> {
     let row = row.trim();
-    let line = |w: &str| w.rsplit_once(':').is_some_and(|(_, n)| n.parse::<u32>().is_ok());
-    let check = row.split(' ').find(|w| line(w))?;
+    let check = row.split(' ').find(|w| names_line(w))?;
     let at = check.as_ptr() as usize - row.as_ptr() as usize;
     let (item, title) = (row[..at].trim(), row[at + check.len()..].trim());
     (!item.is_empty() && !title.is_empty()).then_some((item, check, title))
@@ -1112,8 +1159,8 @@ fn without_stale_repeats(list: &str, registry: &str) -> (String, Vec<String>) {
     });
     (rest.join("\n"), stale.iter().map(|l| l.trim().to_owned()).collect())
 }
-/// Whether everything that failed in this pytest output is a payload whose only extra lines are
-/// known faults. Two failing payloads, a subtest that died or any other line make it false.
+/// Whether all that failed in this pytest output is one payload with one extra line, a known fault.
+/// Two failing payloads or subtests, a subtest that died or any other line make it false.
 pub fn only_known_faults(stdout: &str) -> bool {
     let reasons = crate::first_attempt::payload_reasons(stdout);
     // pytest's last line: `1 failed, 3 skipped in 424.34s (0:07:04)`.
@@ -1121,15 +1168,12 @@ pub fn only_known_faults(stdout: &str) -> bool {
     let Some(end) = end.captures_iter(stdout).last() else {
         return false;
     };
-    !reasons.is_empty()
-        && end[1] == reasons.len().to_string()
+    let [reason] = reasons.as_slice() else {
+        return false;
+    };
+    &end[1] == "1"
         && !end[2].contains("error")
-        && reasons.iter().all(|lines| {
-            let (head, worse) = lines.split_first().unwrap();
-            head.contains(" got worse than ")
-                && !worse.is_empty()
-                && worse.iter().all(|l| l.contains(ONLY_KNOWN))
-        })
+        && matches!(reason[..], [head, worse] if head.contains(" got worse than ") && worse.contains(ONLY_KNOWN))
 }
 /// How many tests Wine's `winetest_wait_child_process` added to a test's summary with this line:
 /// it counts each failure of a child process as one more failed test of the parent.
@@ -2066,7 +2110,8 @@ mod tests {
             fails + "[APITEST:o.exe main] main: 90 tests executed (0 marked as todo, 1 failures), 0 \
                      skipped.\n[APITEST-SWEEP] exit o.exe main code=1\n"
         };
-        let list = "lines o.exe main 1\nrepeat o.exe main main.c:1074 The focus comes later\n";
+        let bare = "lines o.exe main 1\nrepeat o.exe main main.c:1074 The focus comes later\n";
+        let list = &format!("{bare}steady o.exe main main.c:1\n");
         let worse = |checks: &[&str]| grade_lines(list, &sweep(checks)).1;
         // pytest's output for a payload that got worse in these ways.
         let pytest = |worse: &[String], failed: usize| {
@@ -2089,12 +2134,26 @@ mod tests {
             &["main.c:1", "main.c:1074", "main.c:9"][..],
             &["main.c:1", "main.c:9"],
             &["main.c:1", "main.c:1074", "main.c:1074"],
+            // As many lines as with the known one alone, but an old one is gone and a new one came.
+            &["main.c:1074", "main.c:9"],
         ] {
             let other = worse(other);
-            assert!(other.len() == 1 && !other[0].contains(ONLY_KNOWN), "{other:?}");
+            assert!(other.len() == 1 && other[0].contains("; new: ") && !other[0].contains(ONLY_KNOWN), "{other:?}");
             assert!(!only_known_faults(&pytest(&other, 1)));
             assert!(!only_known_faults(&pytest(&[known.clone(), other].concat(), 1)));
         }
+        // Without the other checks' names nobody can say that nothing else is new.
+        let unsure = grade_lines(bare, &sweep(&["main.c:1", "main.c:1074"])).1;
+        assert!(unsure.len() == 1 && !unsure[0].contains(ONLY_KNOWN));
+        // A swap is worse though the count is as it was; an old one that is gone is only noted.
+        assert_eq!(
+            worse(&["main.c:9"]),
+            ["  o.exe main: 1 failed lines, 1 allowed; new: main.c:9; no longer failing: main.c:1; if the change is right, update its `steady` row"]
+        );
+        let (notes, bad) = grade_lines(list, &sweep(&[]));
+        assert!(bad.is_empty() && notes.iter().any(|n| n.ends_with("`steady` row: main.c:1")), "{notes:?}");
+        // The known one in the place of an old one is still only the known one.
+        assert!(only_known_faults(&pytest(&worse(&["main.c:1074"]), 1)));
         // Something else in the run failed as well, or pytest's own output is cut off.
         assert!(!only_known_faults(&pytest(&known, 2)));
         assert!(!only_known_faults(&(pytest(&known, 1).replace(" in 424", ", 1 error in 424"))));
@@ -2104,9 +2163,36 @@ mod tests {
         assert!(open.1.is_empty() && open.0 == list.trim_end());
         let (rest, stale) = without_stale_repeats(list, "## Known\n- **Another**\n");
         assert!(stale.len() == 1 && !rest.contains("repeat"));
-        for bad in ["repeat o.exe main main.c:7\n", "repeat o.exe main The title\n", "repeat main.c:7 T\n"] {
+        for bad in ["repeat o.exe main main.c:7\n", "repeat o.exe main The title\n", "repeat main.c:7 T\n", "steady o.exe main x\n", "steady o.exe main a.c:1*x\n", "steady a.c:1\n"] {
             assert_eq!(grade_lines(&format!("{list}{bad}"), &sweep(&["main.c:1"])).1.len(), 1, "{bad}");
         }
+    }
+    /// oleacc `main` in two real gates: green in 20270101-125753-Er5zdk, and with the known check in
+    /// 20270101-161445-ifip3c, in the order of their logs.
+    #[test]
+    fn the_known_check_of_a_real_run_is_told_from_a_new_one() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let list = std::fs::read_to_string(root.join("tools/payloads/wow64winetest/ratchet-amd64.txt")).unwrap();
+        let own: Vec<&str> = list.lines().filter(|l| l.contains(" oleacc_winetest.exe main ") && !l.starts_with("ran ")).collect();
+        let own = own.join("\n");
+        let run = |lines: &[u32]| {
+            let fails: String = lines.iter().map(|n| format!("[APITEST:oleacc_winetest.exe main] main.c:{n}: Test failed: x\n")).collect();
+            grade_lines(&own, &(fails + "[APITEST:oleacc_winetest.exe main] main: 1289 tests executed (17 marked as todo, 3 failures), 0 skipped.\n[APITEST-SWEEP] exit oleacc_winetest.exe main code=3\n"))
+        };
+        let green = [624, 657, 787, 844, 867, 875, 883, 891, 898, 1210, 1211, 1212, 1227, 1228, 1229, 1245, 1246, 1247, 1322];
+        assert!(run(&green).1.is_empty());
+        let red = [&green[..9], &[1074], &green[9..]].concat();
+        let worse = run(&red).1;
+        assert!(worse.len() == 1 && worse[0].contains("20 failed lines, 19 allowed; only known: main.c:1074 ("), "{worse:?}");
+        // The same with one old line gone and a new one in its place.
+        let swapped: Vec<u32> = red.iter().map(|n| if *n == 1322 { 1300 } else { *n }).collect();
+        let worse = run(&swapped).1;
+        assert!(worse.len() == 1 && !worse[0].contains(ONLY_KNOWN), "{worse:?}");
+        assert!(worse[0].contains("new: main.c:1074, main.c:1300; no longer failing: main.c:1322"), "{worse:?}");
+        // And without the known one: 19 lines as before, one of them new.
+        let quiet: Vec<u32> = swapped.iter().copied().filter(|n| *n != 1074).collect();
+        let worse = run(&quiet).1;
+        assert!(worse.len() == 1 && worse[0].contains("19 failed lines, 19 allowed; new: main.c:1300; no longer"), "{worse:?}");
     }
     #[test]
     fn every_repeat_row_names_an_open_roadmap_entry() {
@@ -2121,7 +2207,17 @@ mod tests {
                 let list = std::fs::read_to_string(file.path()).unwrap();
                 let (_, stale) = without_stale_repeats(&list, &registry);
                 assert!(stale.is_empty(), "{}: closed or renamed, take the row out: {stale:?}", file.path().display());
-                rows += list.lines().filter(|l| l.starts_with("repeat ")).count();
+                for (item, ..) in list.lines().filter_map(|l| repeat_row(l.strip_prefix("repeat ")?)) {
+                    rows += 1;
+                    let steady: u64 = list
+                        .lines()
+                        .filter_map(|l| steady_row(l.strip_prefix("steady ")?))
+                        .filter(|(i, _)| *i == item)
+                        .flat_map(|(_, checks)| checks)
+                        .map(|(_, n)| n)
+                        .sum();
+                    assert!(list.contains(&format!("\nlines {item} {steady}\n")), "{item}: its `steady` rows have {steady} lines");
+                }
             }
         }
         // Without rows the loop proves nothing; drop this line with the last of them.
