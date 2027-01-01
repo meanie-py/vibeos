@@ -611,7 +611,7 @@ sfcfiles-rust 3
 shcore-rust 110
 shdocvw-rust 63
 shdocvw_sublib-rust 859
-shell32-rust 6061
+shell32-rust 6059
 shellbars-rust 556
 shellfind-rust 401
 shimgvw-rust 137
