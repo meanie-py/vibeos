@@ -1033,6 +1033,8 @@ pub unsafe extern "C" fn FdoIoctlDiskUpdateProperties(
             );
         }
     }
+    // Not in the C.
+    crate::verify::medium_noticed(FdoExtension);
     PartMgrAcquireLayoutLock(FdoExtension);
     (*FdoExtension).LayoutValid = 0u8;
     PartMgrReleaseLayoutLock(FdoExtension);

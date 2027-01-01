@@ -89,6 +89,27 @@ unsafe fn hand_on(disk: PFDO_EXTENSION) {
     flag_partitions(disk);
 }
 
+/// Hands the disk's flag on, or has the last request on its way do it. With the lock held.
+unsafe fn hand_on_soon(disk: PFDO_EXTENSION) {
+    if (*state(disk)).passing == 0 {
+        hand_on(disk);
+    } else {
+        flag_partitions(disk);
+        (*state(disk)).pending = true;
+    }
+}
+
+/// The disk driver asks for the partitions to be read again, as it does once it has noticed another medium. If one
+/// of its own commands found out, no request has come back to tell. A file system answers much from what it
+/// remembers, the volume's name for one, and would go on with the old medium until it next reads or writes.
+pub unsafe fn medium_noticed(disk: PFDO_EXTENSION) {
+    with_list(disk, || {
+        if flags((*disk).LowerDevice).load(Ordering::SeqCst) & DO_VERIFY_VOLUME != 0 {
+            hand_on_soon(disk);
+        }
+    });
+}
+
 /// A request for a partition is about to go to the disk. Err: with this status it doesn't.
 pub unsafe fn enter(
     disk: PFDO_EXTENSION,
@@ -171,14 +192,7 @@ pub unsafe extern "system" fn disk_done(
 ) -> NTSTATUS {
     let disk = context as PFDO_EXTENSION;
     if (*irp).IoStatus.__bindgen_anon_1.Status == STATUS_VERIFY_REQUIRED {
-        with_list(disk, || {
-            if (*state(disk)).passing == 0 {
-                hand_on(disk);
-            } else {
-                flag_partitions(disk);
-                (*state(disk)).pending = true;
-            }
-        });
+        with_list(disk, || hand_on_soon(disk));
     }
     propagate_pending(irp);
     STATUS_SUCCESS
