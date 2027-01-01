@@ -12,6 +12,9 @@ use tree_sitter::Node;
 
 /// Calls that take over the caller's reference, whatever they answer.
 const CONSUMERS: [&str; 1] = ["ObInsertObject"];
+/// Clean-up functions that give back every pointer they get. Where one is used, the request (IRP)
+/// has the references by then, in ways this file doesn't follow.
+const TAKERS: [&str; 1] = ["IopCleanupFailedIrp"];
 /// Calls that don't come back, or leave frames behind without running drops.
 const NO_RETURN: [&str; 9] = [
     "KeBugCheck", "KeBugCheckEx", "PsTerminateSystemThread", "ExitThread", "RtlExitUserThread",
@@ -47,6 +50,10 @@ struct Flow<'s, 't> {
     var: &'s str,
     /// Stores and returns of the pointer that count as passing the reference on in this attempt.
     handed: &'s [Node<'t>],
+    /// The pointer may be null, which then means that there's no reference.
+    optional: bool,
+    /// Inside `if !x.is_null()`.
+    known: bool,
     /// How things stood at the start of each loop around this place.
     loops: Vec<Way>,
     edits: Vec<Edit>,
@@ -89,6 +96,16 @@ fn mentions(n: Node, src: &str, var: &str) -> bool {
 }
 
 impl<'s, 't> Flow<'s, 't> {
+    fn run(src: &'s str, var: &'s str, handed: &'s [Node<'t>], optional: bool, nodes: &[Node<'t>])
+        -> Result<(Way, Self), Left>
+    {
+        let mut flow = Flow {
+            src, var, handed, optional, known: false, loops: vec![], edits: vec![], releases: 0, exits: 0,
+        };
+        let end = flow.sequence(nodes.to_vec(), Way::Held)?;
+        Ok((end, flow))
+    }
+
     fn join(&self, at: Node, ways: impl IntoIterator<Item = Way>) -> Result<Way, Left> {
         let mut end = Way::Never;
         for way in ways {
@@ -157,6 +174,9 @@ impl<'s, 't> Flow<'s, 't> {
             if way == Way::Gone {
                 return left(n, "RELEASED TWICE");
             }
+            if self.optional && !self.known {
+                return left(n, "released without asking whether there is one");
+            }
             self.releases += 1;
             self.edits.push((n.byte_range(), format!("drop({});", self.var)));
             return Ok(Way::Gone);
@@ -189,6 +209,16 @@ impl<'s, 't> Flow<'s, 't> {
                     None if end == Way::Gone => Ok(Way::Never),
                     None => left(n, "EXIT WITHOUT A RELEASE (out of an outer loop)"),
                 }
+            }
+            "if_expression" if self.optional && self.asks(n) && field("alternative").is_none() => {
+                if way == Way::Gone {
+                    return left(n, "USED AFTER THE RELEASE");
+                }
+                let before = std::mem::replace(&mut self.known, true);
+                let yes = self.node(field("consequence").unwrap(), way)?;
+                self.known = before;
+                // Without a reference there's nothing to give back: that way counts as the other.
+                Ok(if yes == Way::Never { way } else { yes })
             }
             "if_expression" => {
                 let way = self.node(field("condition").unwrap(), way)?;
@@ -282,6 +312,12 @@ impl<'s, 't> Flow<'s, 't> {
         }
     }
 
+    /// `if !x.is_null()`, and nothing else.
+    fn asks(&self, n: Node) -> bool {
+        let cond = text(n.child_by_field_name("condition").unwrap(), self.src);
+        cond == format!("!{}.is_null()", self.var)
+    }
+
     fn a_use(&mut self, n: Node<'t>, way: Way) -> Result<Way, Left> {
         if way == Way::Gone {
             return left(n, "USED AFTER THE RELEASE");
@@ -290,7 +326,10 @@ impl<'s, 't> Flow<'s, 't> {
             self.edits.push((n.byte_range(), format!("{}.into_raw()", self.var)));
             return Ok(Way::Gone);
         }
-        self.edits.push((n.byte_range(), format!("{}.as_ptr()", self.var)));
+        // The optional form has its own is_null().
+        if !(self.optional && self.src[n.end_byte()..].starts_with(".is_null()")) {
+            self.edits.push((n.byte_range(), format!("{}.as_ptr()", self.var)));
+        }
         Ok(way)
     }
 
@@ -457,7 +496,7 @@ type Site = (usize, String, String);
 
 /// Edits for one lookup, or why it has to stay as it is.
 fn site<'t>(items: &[Node<'t>], at: usize, block: Node<'t>, function: Node<'t>, src: &str)
-    -> Result<(Vec<Edit>, usize, usize), Left>
+    -> Result<Followed, Left>
 {
     let (status, var) = acquired(items[at], src).unwrap();
     // The check may come after code of some builds only, as long as that leaves both alone.
@@ -486,14 +525,53 @@ fn site<'t>(items: &[Node<'t>], at: usize, block: Node<'t>, function: Node<'t>, 
     if rest.iter().any(|n| takes_over(*n, src, var)) {
         return left(items[at], OWNED);
     }
-    if outlives(block, items[at], function, src, var) {
-        return left(items[at], "the pointer is used outside the block that fetched it");
-    }
     let whole = function.child_by_field_name("body") == Some(block);
+    if outlives(block, items[at], function, src, var) {
+        return optional(block, &rest, items[at], function, src, var);
+    }
+    let (mut edits, releases, exits) = follow(block, &rest, whole, src, var, false)?;
+    edits.push((start..start, guard(&indent(&rest, test, src), var)));
+    Ok((edits, releases, exits))
+}
+
+fn indent(rest: &[Node], test: Node, src: &str) -> String {
+    let first = rest.first().map_or(test, |n| *n);
+    let line = src[..first.start_byte()].rfind('\n').map_or(0, |i| i + 1);
+    src[line..].chars().take_while(|c| *c == ' ').collect()
+}
+
+type Followed = (Vec<Edit>, usize, usize);
+
+/// Everything behind the place where the guard begins, to the end of its block.
+fn follow<'t>(block: Node<'t>, rest: &[Node<'t>], whole: bool, src: &str, var: &str, optional: bool)
+    -> Result<Followed, Left>
+{
     let result = rest.last().copied().filter(|n| whole && n.kind() != "expression_statement");
-    let stores = stores(&rest, result, src, var);
+    let stores = stores(rest, result, src, var);
+    // From the statement on that sets up the request, or cleans up without one, the request has it.
+    let taken = rest.iter().position(|n| calls(*n, src, &TAKERS, Some(var)));
+    if let Some(mut at) = taken {
+        if at > 0 && calls(rest[at - 1], src, &["IoAllocateIrp"], None) {
+            at -= 1;
+        }
+        let mut by_hand = None;
+        for n in &rest[at..] {
+            walk(*n, &mut |n| if release(n, src, var) { by_hand = Some(n) });
+        }
+        if let Some(n) = by_hand {
+            return left(n, "released by hand although the request has it");
+        }
+        let (end, mut flow) = Flow::run(src, var, &[], optional, &rest[..at])?;
+        if end != Way::Held {
+            return left(rest[at], "USED AFTER THE RELEASE");
+        }
+        let start = rest[at].start_byte();
+        let indent = indent(&rest[at..], rest[at], src);
+        flow.edits.push((start..start, format!("let {var} = {var}.into_raw(); {HANDED}\n{indent}")));
+        return Ok((flow.edits, flow.releases, flow.exits));
+    }
     if stores.len() > 6 {
-        return left(items[at], "stored in more than six places");
+        return left(stores[0], "stored in more than six places");
     }
     // Which of the stores pass the reference on? Only an answer that fits every way counts.
     let mut answers = vec![];
@@ -501,28 +579,82 @@ fn site<'t>(items: &[Node<'t>], at: usize, block: Node<'t>, function: Node<'t>, 
     for choice in 0..1usize << stores.len() {
         let handed: Vec<Node> = stores.iter().enumerate()
             .filter(|(i, _)| choice >> i & 1 == 1).map(|(_, n)| *n).collect();
-        let mut flow = Flow { src, var, handed: &handed, loops: vec![], edits: vec![], releases: 0, exits: 0 };
-        let end = flow.sequence(rest.clone(), Way::Held).and_then(|end| flow.leave(block, end));
-        match end {
+        match Flow::run(src, var, &handed, optional, rest).and_then(|(end, mut flow)| flow.leave(block, end).map(|_| flow)) {
             // One store keeps the reference and another only the address: which is which?
             Ok(_) if !handed.is_empty() && handed.len() < stores.len() => {
                 return left(stores[0], "stored in several places, one of them the owner");
             }
-            Ok(_) => answers.push((flow.edits, flow.releases, flow.exits)),
+            Ok(flow) => answers.push((flow.edits, flow.releases, flow.exits)),
             Err(why) => first = first.or(Some(why)),
         }
     }
     if answers.len() > 1 {
-        return left(items[at], "more than one reading of who owns it at the end");
+        return left(stores[0], "more than one reading of who owns it at the end");
     }
-    let Some((mut edits, releases, exits)) = answers.pop() else {
-        return Err(first.unwrap());
+    answers.pop().ok_or_else(|| first.unwrap())
+}
+
+/// Ends the line on which a guard lets go.
+const HANDED: &str = "// the request has it from here";
+
+/// A call of one of these functions, with the variable among its arguments if one is given.
+fn calls(n: Node, src: &str, names: &[&str], var: Option<&str>) -> bool {
+    let mut found = false;
+    walk(n, &mut |n| {
+        found |= n.kind() == "call_expression"
+            && names.contains(&last_segment(text(n.child_by_field_name("function").unwrap(), src)))
+            && var.is_none_or(|var| mentions(n.child_by_field_name("arguments").unwrap(), src, var));
+    });
+    found
+}
+
+/// `let mut x = null; if handle given { look it up }`, and x is used behind that. The guard begins
+/// behind the `if` and may be empty. Inside it the reference must be untouched: no way out, no release.
+fn optional<'t>(arm: Node<'t>, rest: &[Node<'t>], fetch: Node<'t>, function: Node<'t>, src: &str, var: &str)
+    -> Result<Followed, Left>
+{
+    const NOT: &str = "the pointer is used outside the block that fetched it";
+    let Some(branch) = arm.parent().filter(|n| n.kind() == "if_expression" && n.child_by_field_name("alternative").is_none()) else {
+        return left(fetch, NOT);
     };
-    let first = rest.first().map_or(test, |n| *n);
-    let line = src[..first.start_byte()].rfind('\n').map_or(0, |i| i + 1);
-    let indent: String = src[line..].chars().take_while(|c| *c == ' ').collect();
-    edits.push((start..start, guard(&indent, var)));
+    let Some(stmt) = branch.parent().filter(|n| n.kind() == "expression_statement") else {
+        return left(fetch, NOT);
+    };
+    let block = stmt.parent().unwrap();
+    if outlives(block, fetch, function, src, var) || !starts_null(function, fetch, src, var) {
+        return left(fetch, NOT);
+    }
+    if Flow::run(src, var, &[], false, rest)?.0 != Way::Held {
+        return left(fetch, "released in the block that fetched it");
+    }
+    let items = children(block);
+    let at = items.iter().position(|n| *n == stmt).unwrap() + 1;
+    let behind = &items[at..];
+    let whole = function.child_by_field_name("body") == Some(block);
+    let (mut edits, releases, exits) = follow(block, behind, whole, src, var, true)?;
+    let indent = indent(behind, stmt, src);
+    edits.push((stmt.end_byte()..stmt.end_byte(), format!(
+        "\n{indent}// SAFETY: a successful call transferred one reference; without one this is null.\
+         \n{indent}let {var} = crate::HANDLE_REFS.adopt({var});"
+    )));
     Ok((edits, releases, exits))
+}
+
+/// Declared as null, and not touched before the call.
+fn starts_null(function: Node, fetch: Node, src: &str, var: &str) -> bool {
+    let (mut null, mut other) = (0, false);
+    walk(function.child_by_field_name("body").unwrap(), &mut |n| {
+        if n.start_byte() >= fetch.start_byte() || !is_var(n, src, var) {
+            return;
+        }
+        let declared = n.parent().is_some_and(|p| {
+            p.kind() == "let_declaration"
+                && p.child_by_field_name("pattern") == Some(n)
+                && p.child_by_field_name("value").is_some_and(|v| text(v, src).ends_with("null_mut()"))
+        });
+        if declared { null += 1 } else { other = true }
+    });
+    null == 1 && !other
 }
 
 fn guard(indent: &str, var: &str) -> String {
@@ -539,6 +671,16 @@ fn guard(indent: &str, var: &str) -> String {
 fn undone(out: &str, vars: &BTreeSet<&str>) -> String {
     let mut out = out.to_owned();
     for var in vars {
+        out = out.replace(&format!("let {var} = {var}.into_raw(); {HANDED}\n"), "\u{1}");
+        while let Some(at) = out.find('\u{1}') {
+            let spaces = out[at + 1..].chars().take_while(|c| *c == ' ').count();
+            out.replace_range(at..at + 1 + spaces, "");
+        }
+        let optional = format!("let {var} = crate::HANDLE_REFS.adopt({var});");
+        while let Some(at) = out.find(&optional) {
+            let start = out[..at].rfind('\n').and_then(|i| out[..i].rfind('\n')).unwrap();
+            out.replace_range(start..at + optional.len(), "");
+        }
         while let Some(at) = out.find(&format!("let Some({var}) = crate::HANDLE_REFS.adopt({var}) else")) {
             let start = out[..at].rfind("\n").and_then(|i| out[..i].rfind('\n')).unwrap();
             let end = at + out[at..].find("};").unwrap() + 2;
@@ -786,7 +928,7 @@ mod tests {
         let src = inner.replace("    finish()", "    }\n    finish()");
         assert_eq!(all(&src).done.len(), 1);
         let src = inner.replace("    finish()", "    }\n    finish(Token)");
-        assert!(why(&src).starts_with("the pointer is used outside"));
+        assert_eq!(why(&src), "released in the block that fetched it");
         let src = src.replace("finish(Token)", "finish()").replace("if wanted {", "while again(Token) {");
         assert!(why(&src).starts_with("the pointer is used outside"));
     }
@@ -801,10 +943,80 @@ mod tests {
         assert_eq!(found.done.len(), 1, "{:?}", found.left);
         let out = render(&src, found.edits).unwrap();
         assert!(out.contains("if Status >= 0 {\n    // SAFETY"), "{out}");
-        assert!(why(&src.replace("    finish()", "    finish(Token)")).starts_with("the pointer is used outside"));
+        assert!(why(&src.replace("    finish()", "    finish(Token)")).starts_with("released in the block"));
         assert!(why(&src.replace("    ObfDereferenceObject(Token as PVOID);\n", "")).starts_with("EXIT WITHOUT"));
         let other = src.replace("    }\n    finish()", "    } else { log(); }\n    finish()");
         assert!(why(&other).starts_with("no plain check"));
+    }
+
+    const OPTIONAL: &str = r#"unsafe fn Wait() -> NTSTATUS {
+    let mut Event: PKEVENT = core::ptr::null_mut();
+    if !Handle.is_null() {
+        Status = ObReferenceObjectByHandle(Handle, a, t, m, &mut Event as *mut _ as *mut PVOID, n);
+        if Status < 0 {
+            return Status;
+        }
+        KeClearEvent(Event);
+    }
+    if bad() {
+        if !Event.is_null() {
+            ObDereferenceObject(Event as PVOID);
+        }
+        return STATUS_BAD;
+    }
+    start(Event);
+    if !Event.is_null() {
+        KeSetEvent(Event);
+        ObDereferenceObject(Event as PVOID);
+    }
+    finish()
+}"#;
+
+    #[test]
+    fn an_optional_reference_gets_a_guard_that_may_be_empty() {
+        let found = all(OPTIONAL);
+        assert_eq!(found.done.len(), 1, "{:?}", found.left);
+        let out = render(OPTIONAL, found.edits).unwrap();
+        for part in [
+            "        KeClearEvent(Event);\n    }\n    // SAFETY",
+            "    let Event = crate::HANDLE_REFS.adopt(Event);\n    if bad() {\n        if !Event.is_null() {\n            drop(Event);",
+            "start(Event.as_ptr());",
+            "KeSetEvent(Event.as_ptr());\n        drop(Event);",
+        ] {
+            assert!(out.contains(part), "{part}\n{out}");
+        }
+        assert!(all(&out).done.is_empty());
+        for (from, to, reason) in [
+            ("        if !Event.is_null() {\n            ObDereferenceObject(Event as PVOID);\n        }\n", "", "EXIT WITHOUT"),
+            ("    start(Event);", "    ObDereferenceObject(Event);", "released without asking"),
+            ("        KeClearEvent(Event);", "        ObDereferenceObject(Event);", "released in the block"),
+            ("        KeClearEvent(Event);", "        if odd() { return X; }", "EXIT WITHOUT"),
+            ("    finish()", "    finish(Event)", "USED AFTER"),
+            ("core::ptr::null_mut()", "default_event()", "the pointer is used outside"),
+            ("    if !Handle.is_null() {", "    Event = other;\n    if !Handle.is_null() {", "the pointer is used outside"),
+            ("    if bad()", "    while again() { Event = other; }\n    if bad()", "the pointer itself is changed"),
+        ] {
+            let src = OPTIONAL.replacen(from, to, 1);
+            assert_ne!(src, OPTIONAL, "{from}");
+            assert!(why(&src).starts_with(reason), "{to}: {}", why(&src));
+        }
+    }
+
+    #[test]
+    fn the_request_takes_over_where_it_is_set_up() {
+        let src = INPUT.replace(
+            "    while more() {",
+            "    Irp = IoAllocateIrp(n);\n    if Irp.is_null() {\n        return IopCleanupFailedIrp(Token, x);\n    }\n    while more() {",
+        );
+        // A release by hand behind that place would be one too many, or the reading is wrong.
+        assert!(why(&src).starts_with("released by hand"));
+        let src = src.replace("    ObfDereferenceObject(Token as PVOID);\n", "");
+        let out = render(&src, all(&src).edits).unwrap();
+        assert!(out.contains(
+            "    let Token = Token.into_raw(); // the request has it from here\n    Irp = IoAllocateIrp(n);"
+        ), "{out}");
+        assert!(out.contains("IopCleanupFailedIrp(Token, x)") && out.contains("odd(Token)"));
+        assert!(out.contains("Lock(Token.as_ptr());"));
     }
 
     #[test]
