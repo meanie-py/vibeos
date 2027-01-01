@@ -396,8 +396,23 @@ pub unsafe extern "C" fn GetInstalledVersion(pszVersion: *mut CStringW, szRegNam
             || GetInstalledVersion_WowUser(pszVersion, szRegName, (FALSE) as BOOL, KEY_WOW64_64KEY) != 0)) as BOOL
     );
 }
+/// Whether x86 programs run here; on arm64 that depends on the image. Not in the C.
+pub fn RunsX86Programs() -> bool {
+    extern "system" {
+        fn IsWow64GuestMachineSupported(machine: USHORT, supported: *mut BOOL) -> HRESULT;
+    }
+    let mut supported: BOOL = 0;
+    // SAFETY: the function writes one BOOL.
+    unsafe {
+        IsWow64GuestMachineSupported(IMAGE_FILE_MACHINE_I386 as USHORT, &mut supported) >= 0
+            && supported != 0
+    }
+}
 #[no_mangle]
 pub unsafe extern "C" fn IsSystem64Bit() -> BOOL {
+    if cfg!(target_pointer_width = "64") {
+        return TRUE as BOOL;
+    }
     static mut cache: UINT = 0;
     if cache == 0 {
         cache = (1 as UINT).wrapping_add(

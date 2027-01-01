@@ -502,6 +502,8 @@ impl Drop for CScopedMutex {
 pub struct CConfigParser {
     pub szConfigPath: CStringW,
     pub m_Keys: CSimpleMap<CStringW, CStringW>,
+    /// Read for x86, and not for another architecture of the system's own. Not in the C.
+    pub X86: bool,
 }
 
 impl CConfigParser {
@@ -3100,56 +3102,31 @@ impl NotifyData {
     }
 }
 
-pub unsafe fn NotifyData__zeroed() -> NotifyData { core::mem::zeroed() }
-pub unsafe fn NotifyData__make_0() -> NotifyData { let mut __obj = NotifyData__zeroed(); __obj.__ctor_0(); __obj }
-pub unsafe fn NotifyData__new_in_0(__p: *mut NotifyData) -> *mut NotifyData { if __p.is_null() { return __p; } (*__p).__ctor_0(); __p }
-pub unsafe fn NotifyData__new_0() -> *mut NotifyData { NotifyData__new_in_0(cpp_alloc::<NotifyData>()) }
-pub unsafe fn NotifyData__delete(p: *mut NotifyData) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
-
-// ---- CLocaleSections (base/applications/rapps/configparser.cpp)
-#[repr(C)]
-pub struct CLocaleSections {
-    pub Locale: CStringW,
-    pub LocaleNeutral: CStringW,
-    pub Section: CStringW,
+pub unsafe fn NotifyData__zeroed() -> NotifyData {
+    core::mem::zeroed()
 }
-
-impl CLocaleSections {
-    /// Point every vtable this object contains at this class's tables: what a C++
-    /// constructor does after its bases are built and before its members are.
-    pub unsafe fn __init_vtables(&mut self) {
-        let this: *mut Self = self;
-        let _ = this;
+pub unsafe fn NotifyData__make_0() -> NotifyData {
+    let mut __obj = NotifyData__zeroed();
+    __obj.__ctor_0();
+    __obj
+}
+pub unsafe fn NotifyData__new_in_0(__p: *mut NotifyData) -> *mut NotifyData {
+    if __p.is_null() {
+        return __p;
     }
+    (*__p).__ctor_0();
+    __p
 }
-
-pub unsafe fn CLocaleSections__zeroed() -> CLocaleSections { core::mem::zeroed() }
-pub unsafe fn CLocaleSections__make_0() -> CLocaleSections { let mut __obj = CLocaleSections__zeroed(); __obj.__ctor_0(); __obj }
-pub unsafe fn CLocaleSections__new_in_0(__p: *mut CLocaleSections) -> *mut CLocaleSections { if __p.is_null() { return __p; } (*__p).__ctor_0(); __p }
-pub unsafe fn CLocaleSections__new_0() -> *mut CLocaleSections { CLocaleSections__new_in_0(cpp_alloc::<CLocaleSections>()) }
-pub unsafe fn CLocaleSections__delete(p: *mut CLocaleSections) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
-
-// ---- CSectionNames (base/applications/rapps/configparser.cpp)
-#[repr(C)]
-pub struct CSectionNames {
-    pub ArchSpecific: CLocaleSections,
-    pub ArchNeutral: CLocaleSections,
+pub unsafe fn NotifyData__new_0() -> *mut NotifyData {
+    NotifyData__new_in_0(cpp_alloc::<NotifyData>())
 }
-
-impl CSectionNames {
-    /// Point every vtable this object contains at this class's tables: what a C++
-    /// constructor does after its bases are built and before its members are.
-    pub unsafe fn __init_vtables(&mut self) {
-        let this: *mut Self = self;
-        let _ = this;
+pub unsafe fn NotifyData__delete(p: *mut NotifyData) {
+    if p.is_null() {
+        return;
     }
+    core::ptr::drop_in_place(p);
+    cpp_free(p as *mut core::ffi::c_void);
 }
-
-pub unsafe fn CSectionNames__zeroed() -> CSectionNames { core::mem::zeroed() }
-pub unsafe fn CSectionNames__make_0() -> CSectionNames { let mut __obj = CSectionNames__zeroed(); __obj.__ctor_0(); __obj }
-pub unsafe fn CSectionNames__new_in_0(__p: *mut CSectionNames) -> *mut CSectionNames { if __p.is_null() { return __p; } (*__p).__ctor_0(); __p }
-pub unsafe fn CSectionNames__new_0() -> *mut CSectionNames { CSectionNames__new_in_0(cpp_alloc::<CSectionNames>()) }
-pub unsafe fn CSectionNames__delete(p: *mut CSectionNames) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- Deleter_CAvailableApplicationInfo (base/applications/rapps/include/misc.h)
 #[repr(C)]
@@ -3799,8 +3776,15 @@ pub unsafe extern "system" fn StartWindowProc(
     DefWindowProcW(hwnd, msg, w, l)
 }
 
-pub static mut g_Names: CSectionNames = unsafe { core::mem::zeroed() };
-pub static UsageString: [u16; 134] = [82, 65, 80, 80, 83, 32, 91, 47, 63, 93, 32, 91, 47, 73, 78, 83, 84, 65, 76, 76, 32, 91, 47, 83, 93, 32, 112, 97, 99, 107, 97, 103, 101, 110, 97, 109, 101, 93, 32, 91, 47, 85, 78, 73, 78, 83, 84, 65, 76, 76, 32, 112, 97, 99, 107, 97, 103, 101, 110, 97, 109, 101, 124, 100, 105, 115, 112, 108, 97, 121, 110, 97, 109, 101, 93, 32, 91, 47, 83, 69, 84, 85, 80, 32, 91, 47, 83, 93, 32, 102, 105, 108, 101, 110, 97, 109, 101, 93, 32, 91, 47, 70, 73, 78, 68, 32, 115, 116, 114, 105, 110, 103, 93, 32, 91, 47, 73, 78, 70, 79, 32, 112, 97, 99, 107, 97, 103, 101, 110, 97, 109, 101, 93, 0];
+pub static UsageString: [u16; 134] = [
+    82, 65, 80, 80, 83, 32, 91, 47, 63, 93, 32, 91, 47, 73, 78, 83, 84, 65, 76, 76, 32, 91, 47, 83,
+    93, 32, 112, 97, 99, 107, 97, 103, 101, 110, 97, 109, 101, 93, 32, 91, 47, 85, 78, 73, 78, 83,
+    84, 65, 76, 76, 32, 112, 97, 99, 107, 97, 103, 101, 110, 97, 109, 101, 124, 100, 105, 115, 112,
+    108, 97, 121, 110, 97, 109, 101, 93, 32, 91, 47, 83, 69, 84, 85, 80, 32, 91, 47, 83, 93, 32,
+    102, 105, 108, 101, 110, 97, 109, 101, 93, 32, 91, 47, 70, 73, 78, 68, 32, 115, 116, 114, 105,
+    110, 103, 93, 32, 91, 47, 73, 78, 70, 79, 32, 112, 97, 99, 107, 97, 103, 101, 110, 97, 109,
+    101, 93, 0,
+];
 pub static mut SettingsInfo: SETTINGS_INFO = unsafe { core::mem::zeroed() };
 
 pub const MeasureType_Type_FitContent: CUiMeasure_MeasureType = CUiMeasure_MeasureType_Type_FitContent;

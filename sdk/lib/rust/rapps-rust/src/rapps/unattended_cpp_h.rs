@@ -254,8 +254,17 @@ unsafe extern "C" fn HandleFindCommand(db: *mut CAppDB, szCommand: LPWSTR, argcL
         while !CurrentListPosition.is_null() {
             let Info: *mut CAppInfo = *List.GetNext(&mut CurrentListPosition);
 
-            if SearchPatternMatch((&(*Info).szDisplayName).GetString(), lpszSearch) != 0 || SearchPatternMatch((&(*Info).szComments).GetString(), lpszSearch) != 0 {
-                ConPrintf(core::ptr::addr_of_mut!(csStdOut), CPP_COM_WSTR_C890C70025FA.as_ptr(), (*Info).szDisplayName.GetString(), (*Info).szIdentifier.GetString());
+            if SearchPatternMatch((&(*Info).szDisplayName).GetString(), lpszSearch) != 0
+                || SearchPatternMatch((&(*Info).szComments).GetString(), lpszSearch) != 0
+            {
+                ConPrintf(
+                    core::ptr::addr_of_mut!(csStdOut),
+                    CPP_COM_WSTR_C890C70025FA.as_ptr(),
+                    (*(Info as *const CAvailableApplicationInfo))
+                        .ListName()
+                        .GetString(),
+                    (*Info).szIdentifier.GetString(),
+                );
             }
         }
 
@@ -281,7 +290,12 @@ unsafe extern "C" fn HandleInfoCommand(db: *mut CAppDB, szCommand: LPWSTR, argcL
         } else {
             ConResMsgPrintf(core::ptr::addr_of_mut!(csStdOut), 0, IDS_CMD_PACKAGE_INFO, PackageName);
 
-            ConPuts(core::ptr::addr_of_mut!(csStdOut), (&(*AppInfo).szDisplayName).GetString());
+            ConPuts(
+                core::ptr::addr_of_mut!(csStdOut),
+                (*(AppInfo as *const CAvailableApplicationInfo))
+                    .ListName()
+                    .GetString(),
+            );
 
             if !(*AppInfo).szDisplayVersion.IsEmpty() {
                 ConResPrintf(core::ptr::addr_of_mut!(csStdOut), IDS_AINFO_VERSION);
