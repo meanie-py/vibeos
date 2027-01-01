@@ -1245,10 +1245,16 @@ before it opens the new one. **Next:** when that is fixed (CRT) and `safesave` p
 | **WordPad, rich edit** | Saving RTF probably stops at a bitmap picture and reports success | ~10 lines |
 | **Notepad (ANSI), WordPad (text files)** | Characters that the code page lacks become "?" without a warning | 15-20 lines |
 | **regedit, .reg and text export** | Keys that can't be opened are left out without a word | a few lines |
-| **regedit, import** | A file that was cut off between two lines, or right after `dword:`, can't be told from a complete one | - |
+| **regedit, import** | A file that was cut off between two lines, or within the digits of a `dword:`, can't be told from a complete one | - |
+| **rich edit, RTF in UTF-8** | A character of two units is broken when a line of the window ends inside it. WordPad doesn't write this format | ~10 lines |
 
 A program's window gets a long text (`WM_SETTEXT` and the like from another program) on its stack. A text that is larger than the
 stack that is left fails; Windows takes memory for it instead (`ke/userstack.rs`).
+
+The UTF-8 decoder of ntdll (`RtlUTF8ToUnicodeN`, which `MultiByteToWideChar` uses) gives up the rest of its input at a first byte that
+announces more bytes than are left, also if the next one doesn't fit: `E0 41` becomes one replacement character, and the `41` is gone.
+The C and Wine do the same. riched20 decodes with three zero bytes behind the text, so it isn't affected (`riched20/blocks.rs`,
+tested with every cut by `riched20-blocks-test`). **Next:** compare with Windows 11 on every broken ending, then do what it does.
 
 **Done when:** on a small volume that is nearly full, saving over an existing file with each program ends with a message and the old
 file unchanged (`editsave`); WordPad asks at log-off too; and a picture in an RTF file is saved or reported.
