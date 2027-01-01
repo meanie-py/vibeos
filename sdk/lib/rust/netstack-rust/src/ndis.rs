@@ -28,7 +28,7 @@
 #![allow(dead_code)]
 
 use core::ffi::c_void;
-use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
 
 use ntkrnl_sys::ddk::{
     ExAllocatePoolWithTag, ExFreePool, KeInitializeEvent, KeWaitForSingleObject, KEVENT,
@@ -215,7 +215,8 @@ struct NdisCtx {
     rx_event: KEVENT,
     /// bind_adapter's context, kept while its open is pending.
     bind_context: AtomicUsize,
-    protocol_handle: NdisHandle,
+    /// NdisRegisterProtocol stores it here itself, before it has the adapters bound that are there already.
+    protocol_handle: AtomicPtr<c_void>,
     binding_handle: AtomicUsize,
     packet_pool: AtomicUsize,
     buffer_pool: AtomicUsize,
@@ -255,7 +256,7 @@ pub fn register() -> bool {
         event: unsafe { core::mem::zeroed() },
         rx_event: unsafe { core::mem::zeroed() },
         bind_context: AtomicUsize::new(0),
-        protocol_handle: core::ptr::null_mut(),
+        protocol_handle: AtomicPtr::new(core::ptr::null_mut()),
         binding_handle: AtomicUsize::new(0),
         packet_pool: AtomicUsize::new(0),
         buffer_pool: AtomicUsize::new(0),
@@ -299,11 +300,10 @@ pub fn register() -> bool {
     };
 
     let mut status: NdisStatus = 0;
-    let mut handle: NdisHandle = core::ptr::null_mut();
     unsafe {
         NdisRegisterProtocol(
             &mut status,
-            &mut handle,
+            ctx_box.protocol_handle.as_ptr(),
             &chars,
             core::mem::size_of::<NdisProtocolCharacteristics>() as u32,
         );
@@ -312,7 +312,6 @@ pub fn register() -> bool {
         nsprint!("[NETSTACK] NDIS: RegisterProtocol failed {:#010x}\n", status as u32);
         return false;
     }
-    ctx_box.protocol_handle = handle;
     nsprint!("[NETSTACK] NDIS: protocol registered, awaiting bind\n");
     true
 }
@@ -621,7 +620,7 @@ unsafe extern "system" fn bind_adapter(
         &mut selected,
         media.as_ptr(),
         media.len() as u32,
-        ctx.protocol_handle,
+        ctx.protocol_handle.load(Ordering::Acquire),
         ctx as *const _ as NdisHandle, // ProtocolBindingContext
         device_name,
         0,

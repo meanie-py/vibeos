@@ -1337,8 +1337,11 @@ pub unsafe extern "system" fn ndisBindMiniportsToProtocol(Status: PNDIS_STATUS, 
             {
                 let mut BindHandler: BIND_HANDLER = (*ProtocolCharacteristics).__bindgen_anon_1.BindAdapterHandler;
                 if BindHandler.is_some() {
+                    // The adapter's own result. The C returns the last one as the registration's, which then
+                    // failed, for every adapter, because of one that couldn't be opened or wasn't ready yet.
+                    let mut Bound: NDIS_STATUS = NDIS_STATUS_SUCCESS;
                     (BindHandler.unwrap_unchecked())(
-                        Status,
+                        &raw mut Bound,
                         BindContext,
                         &raw mut DeviceName,
                         (&raw mut RegistryPath).cast(),
@@ -1348,7 +1351,7 @@ pub unsafe extern "system" fn ndisBindMiniportsToProtocol(Status: PNDIS_STATUS, 
                         MID_TRACE,
                         b"%wZ's BindAdapter handler returned 0x%x for %wZ\n\0".as_ptr() as *const i8,
                         &raw mut (*ProtocolCharacteristics).__bindgen_anon_1.Name,
-                        *Status,
+                        Bound,
                         &raw mut DeviceName,
                     );
                 } else {
