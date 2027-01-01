@@ -2631,6 +2631,9 @@ pub unsafe extern "system" fn ClassInterpretSenseInfo(
                                     TracePrint(TRACE_LEVEL_ERROR, TRACE_FLAG_MCN, b"ClassInterpretSenseInfo: Media Changed on non-removable device %p\n\0".as_ptr() as PCHAR, Fdo);
                                 }
                                 ClassSetMediaChangeState(fdoExtension, MediaPresent, 0);
+                                // The state stays the same when the drive wasn't seen empty, but it's another
+                                // medium all the same, with its own size and partitions. The C leaves it at that.
+                                crate::autorun::ClasspQueueUpdateDiskProperties(fdoExtension);
                             }
 
                             SCSI_ADSENSE_BUS_RESET => {
@@ -2748,16 +2751,13 @@ pub unsafe extern "system" fn ClassInterpretSenseInfo(
                         }
 
                         if TEST_FLAG((*Fdo).Characteristics, FILE_REMOVABLE_MEDIA) != 0 {
-                            if !ClassGetVpb(Fdo).is_null()
-                                && ((*ClassGetVpb(Fdo)).Flags & (VPB_MOUNTED) as u16 != 0)
-                            {
-                                SET_FLAG!((*Fdo).Flags, DO_VERIFY_VOLUME);
+                            // Whether or not the disk itself is mounted, which is all the C looks at: the
+                            // file systems are on its partitions, and partmgr hands this on to them.
+                            core::sync::atomic::AtomicU32::from_ptr(&raw mut (*Fdo).Flags)
+                                .fetch_or(DO_VERIFY_VOLUME, core::sync::atomic::Ordering::SeqCst);
 
-                                *Status = STATUS_VERIFY_REQUIRED;
-                                retry = 0;
-                            } else {
-                                *Status = STATUS_IO_DEVICE_ERROR;
-                            }
+                            *Status = STATUS_VERIFY_REQUIRED;
+                            retry = 0;
                         } else {
                             *Status = STATUS_IO_DEVICE_ERROR;
                         }
@@ -4357,6 +4357,13 @@ pub unsafe extern "system" fn ClassSendSrbSynchronous(
                 &mut status,
                 &mut retryInterval,
             );
+
+            // These are the class driver's own commands, about whatever is in the drive now: a change of
+            // medium is no reason to give up. Reads and writes don't come this way.
+            if status == STATUS_VERIFY_REQUIRED {
+                status = STATUS_IO_DEVICE_ERROR;
+                retry = 1;
+            }
 
             if retry != 0 {
                 let mut validSense: BOOLEAN = 0u8;

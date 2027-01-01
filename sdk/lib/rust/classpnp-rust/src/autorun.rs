@@ -593,6 +593,33 @@ pub unsafe extern "C" fn ClasspInterpretGesnData(
     }
     status
 }
+/// Has the disk's size and partitions read again, by a worker, unless that is under way already.
+pub unsafe fn ClasspQueueUpdateDiskProperties(FdoExtension: PFUNCTIONAL_DEVICE_EXTENSION) {
+    let work_item_active = &*(core::ptr::addr_of_mut!(
+        (*(*FdoExtension).PrivateFdoData).UpdateDiskPropertiesWorkItemActive
+    ) as *mut AtomicI32);
+    let previous = work_item_active.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire);
+    if previous.is_ok() && previous.unwrap() == 0 {
+        let workItem = IoAllocateWorkItem(
+            (*FdoExtension)
+                .__bindgen_anon_1
+                .__bindgen_anon_1
+                .as_ref()
+                .DeviceObject,
+        );
+        if !workItem.is_null() {
+            IoQueueWorkItem(
+                workItem,
+                Some(ClasspUpdateDiskProperties),
+                DelayedWorkQueue,
+                workItem as PVOID,
+            );
+        } else {
+            let _ = work_item_active.swap(0, Ordering::SeqCst);
+        }
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ClasspInternalSetMediaChangeState(
     FdoExtension: PFUNCTIONAL_DEVICE_EXTENSION,
@@ -626,25 +653,7 @@ pub unsafe extern "C" fn ClasspInternalSetMediaChangeState(
         return;
     }
 
-    {
-        let work_item_active = &*(core::ptr::addr_of_mut!(
-            (*(*FdoExtension).PrivateFdoData).UpdateDiskPropertiesWorkItemActive
-        ) as *mut AtomicI32);
-        let previous = work_item_active.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire);
-        if previous.is_ok() && previous.unwrap() == 0 {
-            let workItem = IoAllocateWorkItem((*FdoExtension).__bindgen_anon_1.__bindgen_anon_1.as_ref().DeviceObject);
-            if !workItem.is_null() {
-                IoQueueWorkItem(
-                    workItem,
-                    Some(ClasspUpdateDiskProperties),
-                    DelayedWorkQueue,
-                    workItem as PVOID,
-                );
-            } else {
-                let _ = work_item_active.swap(0, Ordering::SeqCst);
-            }
-        }
-    }
+    ClasspQueueUpdateDiskProperties(FdoExtension);
 
     if (*info).MediaChangeDetectionDisableCount != 0 {
         TracePrint(4, TRACE_FLAG_MCN,
