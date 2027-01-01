@@ -359,6 +359,15 @@ START_TEST(NtGdiTransformPoints)
     ok_long(apt2[0].x, 128);
     ok_long(apt2[0].x, 128);
 
+    /* A number of points whose size in bytes doesn't fit 32 bits */
+    SetLastError(0xDEADBEEF);
+    ok_int(NtGdiTransformPoints(hDC, apt1, apt2, 0x20000000, GdiDpToLp), FALSE);
+    ok_err(0xDEADBEEF);
+    ok_int(NtGdiTransformPoints(hDC, apt1, apt2, 0x20000001, GdiLpToDp), FALSE);
+    ok_err(0xDEADBEEF);
+    ok_int(NtGdiTransformPoints(hDC, apt1, apt2, 0x7FFFFFFF, GdiDpToLp), FALSE);
+    ok_err(0xDEADBEEF);
+
     ret = DeleteDC(hDC);
     ok_int(ret, TRUE);
 }
