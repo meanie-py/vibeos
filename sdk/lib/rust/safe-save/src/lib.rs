@@ -153,6 +153,34 @@ pub enum Error {
     CannotReplace(u32),
 }
 
+/// Asks the user whether the new contents may go straight over the old file, after
+/// `Error::CannotReplace`. `title` and `text` are numbers of strings in the program itself; "%s" in
+/// the text stands for the file. No is the default.
+pub fn ask_to_write_over(owner: Handle, title: u32, text: u32, file: &[u16]) -> bool {
+    extern "system" {
+        fn GetModuleHandleW(name: *const u16) -> Handle;
+        fn LoadStringW(module: Handle, id: u32, to: *mut u16, chars: i32) -> i32;
+        fn MessageBoxW(owner: Handle, text: *const u16, title: *const u16, flags: u32) -> i32;
+    }
+    const YESNO_WARNING_DEFAULT_NO: u32 = 0x4 | 0x30 | 0x100;
+    const IDYES: i32 = 6;
+    let mut strings = [[0u16; 512]; 2];
+    let mut message = [0u16; 2048];
+    unsafe {
+        let program = GetModuleHandleW(null());
+        for (id, to) in [title, text].into_iter().zip(&mut strings) {
+            LoadStringW(program, id, to.as_mut_ptr(), to.len() as i32);
+        }
+        name::insert(&strings[1], file, &mut message);
+        MessageBoxW(
+            owner,
+            message.as_ptr(),
+            strings[0].as_ptr(),
+            YESNO_WARNING_DEFAULT_NO,
+        ) == IDYES
+    }
+}
+
 fn last_error() -> u32 {
     unsafe { GetLastError() }
 }

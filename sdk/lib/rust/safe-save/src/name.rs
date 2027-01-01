@@ -2,9 +2,9 @@
 
 use crate::{Path, MAX_CHARS};
 
-/// Length of the name in `path`, without the zero.
-pub fn len(path: &Path) -> usize {
-    path.iter().position(|&c| c == 0).unwrap_or(MAX_CHARS - 1)
+/// Length of the text in `path`, up to its first zero or its end.
+pub fn len(path: &[u16]) -> usize {
+    path.iter().position(|&c| c == 0).unwrap_or(path.len())
 }
 
 /// `name` up to its first zero, as a `Path`. None if it is too long.
@@ -36,6 +36,29 @@ pub fn sibling(target: &Path, number: u32) -> Option<Path> {
         });
     }
     Some(path)
+}
+
+/// Puts `text` into `out` with `file` in place of the first "%s", and a zero at the end. What
+/// doesn't fit is left out.
+pub fn insert(text: &[u16], file: &[u16], out: &mut [u16]) {
+    let text = &text[..len(text)];
+    let at = text
+        .windows(2)
+        .position(|two| two == [u16::from(b'%'), u16::from(b's')]);
+    let (before, after) = at.map_or((text, &[][..]), |at| (&text[..at], &text[at + 2..]));
+    let file = if at.is_some() {
+        &file[..len(file)]
+    } else {
+        &[]
+    };
+    let room = out.len() - 1;
+    let all = before.iter().chain(file).chain(after);
+    let mut n = 0;
+    for (to, from) in out[..room].iter_mut().zip(all) {
+        *to = *from;
+        n += 1;
+    }
+    out[n] = 0;
 }
 
 #[cfg(test)]
@@ -88,5 +111,19 @@ mod tests {
             MAX_CHARS - 1
         );
         assert!(sibling(&folder(MAX_CHARS - 12), 0).is_none());
+    }
+
+    #[test]
+    fn the_file_goes_into_the_text() {
+        let insert_into = |text: &str, file: &str, room: usize| {
+            let mut out = std::vec![7u16; room];
+            insert(&wide(text), &wide(file), &mut out);
+            std::string::String::from_utf16(&out[..len(&out)]).unwrap()
+        };
+        assert_eq!(insert_into("Over %s?\0rest", "C:\\a\0b", 50), "Over C:\\a?");
+        assert_eq!(insert_into("No file", "C:\\a", 50), "No file");
+        assert_eq!(insert_into("%s%s", "a", 50), "a%s");
+        assert_eq!(insert_into("Over %s?", "abcdef", 8), "Over ab");
+        assert_eq!(insert_into("", "a", 1), "");
     }
 }

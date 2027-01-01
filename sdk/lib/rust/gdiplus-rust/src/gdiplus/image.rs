@@ -2203,7 +2203,7 @@ pub unsafe extern "system" fn GdipBitmapGetPixel(
     return Ok_0;
 }
 
-unsafe extern "C" fn absdiff(x: u32, y: u32) -> u32 {
+fn absdiff(x: u32, y: u32) -> u32 {
     return if x > y { x.wrapping_sub(y) } else { y.wrapping_sub(x) };
 }
 
