@@ -15,7 +15,7 @@ pub unsafe extern "system" fn RtlInitializeContext(
     StackBase: PINITIAL_TEB,
 ) {
     /* Initialize everything to 0 */
-    core::ptr::write_bytes(ThreadContext, 0, 1);
+    ntkrnl_sys::rtl::RtlZeroMemory(ThreadContext.cast(), core::mem::size_of::<CONTEXT>() as _);
 
     /* Initialize StartAddress and Stack */
     (*ThreadContext).Rip = core::mem::transmute::<_, ULONG64>(ThreadStartAddress);

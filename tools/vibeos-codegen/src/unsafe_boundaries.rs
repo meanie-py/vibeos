@@ -2,7 +2,6 @@
 //! review obligation, even if the called function has a safe signature.
 //! This is conservative name matching, not a safety score or a call graph
 //! resolved by rustc. Keep compiler diagnostics separate.
-use crate::unsafe_census;
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -328,7 +327,7 @@ pub(crate) fn cli(root: &Path, files: &[String]) -> Result<u8, String> {
     let mut index = Index::default();
     for file in files.iter().collect::<BTreeSet<_>>() {
         let src = std::fs::read_to_string(root.join(file)).map_err(|e| format!("{file}: {e}"))?;
-        let tree = unsafe_census::parse(&mut parser, &src)
+        let tree = crate::rust_syntax::parse(&mut parser, &src)
             .filter(|t| !t.root_node().has_error())
             .ok_or_else(|| format!("{file}: Rust parse failed"))?;
         index.add(tree.root_node(), &src, file);

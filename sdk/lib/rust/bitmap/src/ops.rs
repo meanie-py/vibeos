@@ -137,7 +137,7 @@ pub fn run_length_set<W: Word>(buf: &[W], size: u32, start: u32, max_len: u32) -
 
 /// `RtlClearAllBits`
 pub fn clear_all<W: Word>(buf: &mut [W], size: u32) {
-    let words = ((size + W::BITS - 1) / W::BITS) as usize;
+    let words = size.div_ceil(W::BITS) as usize;
     for w in buf[..words].iter_mut() {
         *w = W::ZERO;
     }
@@ -145,7 +145,7 @@ pub fn clear_all<W: Word>(buf: &mut [W], size: u32) {
 
 /// `RtlSetAllBits`
 pub fn set_all<W: Word>(buf: &mut [W], size: u32) {
-    let words = ((size + W::BITS - 1) / W::BITS) as usize;
+    let words = size.div_ceil(W::BITS) as usize;
     for w in buf[..words].iter_mut() {
         *w = W::MAX;
     }
@@ -164,6 +164,16 @@ pub fn set_bit<W: Word>(buf: &mut [W], bit: u32) {
 /// `RtlTestBit`
 pub fn test_bit<W: Word>(buf: &[W], bit: u32) -> bool {
     (buf[(bit / W::BITS) as usize] >> (bit & (W::BITS - 1))) & one::<W>() != W::ZERO
+}
+
+/// Where `count` bits from bit `start` lie: the first word, the number of words they touch, and
+/// the position of `start` in the first one.
+pub fn window(start: u64, count: u64, word_bits: u64) -> (usize, usize, u64) {
+    let bit = start % word_bits;
+    // Not `(bit + count).div_ceil(..)`, whose sum can overflow.
+    let in_first = (word_bits - bit).min(count);
+    let words = u64::from(count != 0) + (count - in_first).div_ceil(word_bits);
+    ((start / word_bits) as usize, words as usize, bit)
 }
 
 /// `RtlClearBits` — clear a range of bits.
@@ -247,7 +257,8 @@ pub fn set_bits<W: Word>(buf: &mut [W], start: u32, count: u32) {
 
 /// `RtlAreBitsClear`
 pub fn are_bits_clear<W: Word>(buf: &[W], size: u32, start: u32, length: u32) -> bool {
-    if start + length > size || start + length <= start {
+    let end = start.wrapping_add(length);
+    if end > size || end <= start {
         return false;
     }
     run_length_clear(buf, size, start, length) >= length
@@ -255,7 +266,8 @@ pub fn are_bits_clear<W: Word>(buf: &[W], size: u32, start: u32, length: u32) ->
 
 /// `RtlAreBitsSet`
 pub fn are_bits_set<W: Word>(buf: &[W], size: u32, start: u32, length: u32) -> bool {
-    if start + length > size || start + length <= start {
+    let end = start.wrapping_add(length);
+    if end > size || end <= start {
         return false;
     }
     run_length_set(buf, size, start, length) >= length
@@ -496,7 +508,9 @@ pub fn find_clear_runs<W: Word>(
                 }
             }
         }
-        from += length;
+        // The C adds only the length, which leaves out the set bits before the run: it can then
+        // meet the same run again and list it twice.
+        from = start + length;
     }
 
     count as u32
@@ -567,6 +581,65 @@ pub fn find_least_significant_bit(value: u64) -> i8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Against counting bit by bit, and at the largest arguments the exports can be given.
+    #[test]
+    fn window_names_exactly_the_words_the_bits_lie_in() {
+        for word in [32u64, 64] {
+            for start in 0..3 * word {
+                for count in 0..3 * word {
+                    let (first, words, bit) = window(start, count, word);
+                    assert_eq!((first as u64, bit), (start / word, start % word));
+                    let touched = (start..start + count).map(|b| b / word).collect::<std::collections::BTreeSet<_>>();
+                    assert_eq!(words, touched.len(), "{start} {count} {word}");
+                }
+            }
+        }
+        assert_eq!(window(u32::MAX as u64, 1, 32), ((1 << 27) - 1, 1, 31));
+        assert_eq!(window(1, u32::MAX as u64, 32), (0, 1 << 27, 1));
+        assert_eq!(window(63, u64::MAX, 64), (0, (1 << 58) + 1, 63));
+    }
+
+    /// Set and clear on exactly the window's words: a word too few would panic here.
+    #[test]
+    fn the_window_is_enough_for_set_and_clear() {
+        for start in 0..70u32 {
+            for count in 0..70u32 {
+                let (first, words, bit) = window(start as u64, count as u64, 32);
+                let mut whole = [0u32; 5];
+                set_bits(&mut whole[first..first + words], bit as u32, count);
+                for b in 0..160 {
+                    assert_eq!(test_bit(&whole, b), b >= start && b < start + count, "{start} {count} {b}");
+                }
+                let mut whole = [!0u32; 5];
+                clear_bits(&mut whole[first..first + words], bit as u32, count);
+                for b in 0..160 {
+                    assert_eq!(test_bit(&whole, b), !(b >= start && b < start + count), "{start} {count} {b}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_longest_runs_are_listed_once_each() {
+        // Runs of 1, 2 and 9 clear bits, the longest behind a stretch of set ones.
+        let mut buf = [!0u32; 4];
+        clear_bits(&mut buf, 0, 1);
+        clear_bits(&mut buf, 5, 2);
+        clear_bits(&mut buf, 60, 9);
+        let mut runs = [(0, 0); 2];
+        assert_eq!(find_clear_runs(&buf, 128, &mut runs, true), 2);
+        runs.sort();
+        assert_eq!(runs, [(5, 2), (60, 9)]);
+    }
+
+    #[test]
+    fn a_range_whose_end_overflows_is_neither_set_nor_clear() {
+        assert!(!are_bits_clear(&[0u32; 2], 64, 5, u32::MAX));
+        assert!(!are_bits_set(&[!0u32; 2], 64, 5, u32::MAX));
+        assert!(!crate::ops64::are_bits_clear(&[0u64; 2], 128, 5, u64::MAX));
+        assert!(!crate::ops64::are_bits_set(&[!0u64; 2], 128, 5, u64::MAX));
+    }
 
     fn make<W: Word>(nwords: usize) -> Vec<W> {
         vec![W::ZERO; nwords]

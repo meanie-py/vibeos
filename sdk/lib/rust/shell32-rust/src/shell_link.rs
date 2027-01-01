@@ -2782,69 +2782,80 @@ pub unsafe fn SHELL_ExistsFileW_body(path: LPCWSTR) -> BOOL {
     TRUE
 }
 
-pub unsafe fn ShellLink_UpdatePath_body(sPathRel: LPCWSTR, path: LPCWSTR, sWorkDir: LPCWSTR, psPath: *mut LPWSTR) -> HRESULT {
-    // Preserve LPWSTR in executable code
-    let _ = core::ptr::null::<LPWSTR>();
+/// The full path of `path`, of any length, and where its last component starts (0 if it has none).
+unsafe fn full_path(path: LPCWSTR) -> Result<(CStringW, usize), HRESULT> {
+    let mut full = CStringW::new();
+    let mut needed = GetFullPathNameW(path, 0usize, core::ptr::null_mut(), core::ptr::null_mut()) as usize;
+    while needed != 0 {
+        if !full.reserve(needed) {
+            return Err(E_OUTOFMEMORY);
+        }
+        let mut file_part: LPWSTR = core::ptr::null_mut();
+        let len = GetFullPathNameW(path, full.capacity, full.buffer, &mut file_part) as usize;
+        if len >= full.capacity {
+            // The current directory has changed since the length was asked for.
+            needed = len + 1;
+            continue;
+        }
+        full.len = len;
+        let name = if file_part.is_null() { 0 } else { file_part.offset_from(full.buffer) as usize };
+        return Ok((full, name));
+    }
+    Ok((full, 0))
+}
 
+/// The full path of the file `name` in `directory`, if there is one. `directory` ends in a
+/// backslash or is empty.
+unsafe fn existing_file_in(directory: &CStringW, name: LPCWSTR) -> Result<Option<CStringW>, HRESULT> {
+    let mut candidate = CStringW::new();
+    if !candidate.reserve(directory.len + wcslen(name) + 1) {
+        return Err(E_OUTOFMEMORY);
+    }
+    candidate.append_ptr_len(directory.as_ptr(), directory.len);
+    candidate.append_ptr(name);
+    if SHELL_ExistsFileW_body(candidate.as_ptr()) == 0 {
+        return Ok(None);
+    }
+    let (full, _) = full_path(candidate.as_ptr())?;
+    Ok(Some(if full.len != 0 { full } else { candidate }))
+}
+
+/// Looks for a shortcut's relative path next to the shortcut (`path`), then in its working
+/// directory; without a file in either place the relative path itself is the target.
+unsafe fn target_from_relative_path(sPathRel: LPCWSTR, path: LPCWSTR, sWorkDir: LPCWSTR) -> Result<LPWSTR, HRESULT> {
+    let (mut directory, name) = full_path(path)?;
+    if !directory.buffer.is_null() {
+        directory.len = name;
+        *directory.buffer.add(name) = 0;
+    }
+    let mut target = existing_file_in(&directory, sPathRel)?;
+
+    if target.is_none() && !sWorkDir.is_null() {
+        let len = wcslen(sWorkDir);
+        let mut directory = CStringW::new();
+        if !directory.reserve(len + 2) {
+            return Err(E_OUTOFMEMORY);
+        }
+        directory.append_ptr_len(sWorkDir, len);
+        if len != 0 && *sWorkDir.add(len - 1) != b'\\' as WCHAR {
+            directory.append_char(b'\\' as WCHAR);
+        }
+        target = existing_file_in(&directory, sPathRel)?;
+    }
+
+    let copy = strdupW_body(target.as_ref().map_or(sPathRel, |full| full.as_ptr()));
+    if copy.is_null() { Err(E_OUTOFMEMORY) } else { Ok(copy) }
+}
+
+pub unsafe fn ShellLink_UpdatePath_body(sPathRel: LPCWSTR, path: LPCWSTR, sWorkDir: LPCWSTR, psPath: *mut LPWSTR) -> HRESULT {
     if path.is_null() || psPath.is_null() {
         return E_INVALIDARG;
     }
 
     if (*psPath).is_null() && !sPathRel.is_null() {
-        let mut buffer: [u16; (2 * MAX_PATH) as usize] =
-            [0u16; (2 * MAX_PATH) as usize];
-        let mut abs_path: [u16; (2 * MAX_PATH) as usize] =
-            [0u16; (2 * MAX_PATH) as usize];
-        let mut r#final: LPWSTR = core::ptr::null_mut();
-
-        GetFullPathNameW(
-            path,
-            (MAX_PATH * 2) as u32,
-            buffer.as_mut_ptr(),
-            &mut r#final,
-        );
-        if r#final.is_null() {
-            r#final = buffer.as_mut_ptr();
-        }
-        wcscpy(r#final, sPathRel);
-
-        *abs_path.as_mut_ptr() = 0;
-
-        if SHELL_ExistsFileW_body(buffer.as_mut_ptr()) != 0 {
-            if GetFullPathNameW(
-                buffer.as_mut_ptr(),
-                MAX_PATH,
-                abs_path.as_mut_ptr(),
-                &mut r#final,
-            ) == 0
-            {
-                wcscpy(abs_path.as_mut_ptr(), buffer.as_mut_ptr());
-            }
-        } else if !sWorkDir.is_null() {
-            wcscpy(buffer.as_mut_ptr(), sWorkDir);
-            let backslash_result = PathAddBackslashW(buffer.as_mut_ptr());
-            wcscpy(backslash_result, sPathRel);
-
-            if SHELL_ExistsFileW_body(buffer.as_mut_ptr()) != 0 {
-                if GetFullPathNameW(
-                    buffer.as_mut_ptr(),
-                    MAX_PATH,
-                    abs_path.as_mut_ptr(),
-                    &mut r#final,
-                ) == 0
-                {
-                    wcscpy(abs_path.as_mut_ptr(), buffer.as_mut_ptr());
-                }
-            }
-        }
-
-        if *abs_path.as_ptr() == 0 {
-            wcscpy(abs_path.as_mut_ptr(), sPathRel);
-        }
-
-        *psPath = strdupW_body(abs_path.as_mut_ptr());
-        if (*psPath).is_null() {
-            return E_OUTOFMEMORY;
+        match target_from_relative_path(sPathRel, path, sWorkDir) {
+            Ok(target) => *psPath = target,
+            Err(hr) => return hr,
         }
     }
 
@@ -2853,66 +2864,39 @@ pub unsafe fn ShellLink_UpdatePath_body(sPathRel: LPCWSTR, path: LPCWSTR, sWorkD
 
 pub unsafe fn CShellLink_GetPath_v1_body(this: *mut CShellLink, pszFile: LPSTR, cchMaxPath: i32, pfd: *mut WIN32_FIND_DATAA, fFlags: DWORD) -> HRESULT {
     let mut wfd: WIN32_FIND_DATAW = core::mem::zeroed();
+    let mut path: [u16; MAX_PATH] = [0; MAX_PATH];
 
-    let pszFileW = HeapAlloc(
-        GetProcessHeap(),
-        0,
-        core::cmp::max(cchMaxPath, MAX_PATH as i32) as usize * core::mem::size_of::<u16>(),
-    ) as LPWSTR;
+    let hr = CShellLink_GetPath_v2_body(this, path.as_mut_ptr(), path.len() as i32, &mut wfd, fFlags);
 
-    if pszFileW.is_null() {
-        return E_OUTOFMEMORY;
+    // Windows 11: unlike the Unicode version, a path that doesn't fit is cut off without an error.
+    if cchMaxPath > 0 {
+        let copied = WideCharToMultiByte(
+            CP_ACP, 0, path.as_ptr(), -1, pszFile, cchMaxPath,
+            core::ptr::null_mut(), core::ptr::null_mut(),
+        );
+        if copied == 0 {
+            *pszFile.add(cchMaxPath as usize - 1) = 0;
+        }
     }
-
-    let hr = CShellLink_GetPath_v2_body(this, pszFileW, cchMaxPath, &mut wfd, fFlags);
-
-    WideCharToMultiByte(
-        CP_ACP,
-        0,
-        pszFileW,
-        -1,
-        pszFile,
-        cchMaxPath,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
-
-    HeapFree(GetProcessHeap(), 0, pszFileW);
 
     if !pfd.is_null() {
         ZeroMemory(pfd, core::mem::size_of::<WIN32_FIND_DATAA>() as u32);
 
-        if *pszFile != 0 {
+        if path[0] != 0 {
             CopyMemory(
                 pfd,
                 &mut wfd,
                 core::mem::offset_of!(WIN32_FIND_DATAA, cFileName),
             );
-
-            let mut len: u32;
-
-            len = lstrlenW(wfd.cFileName.as_mut_ptr()) as u32;
             WideCharToMultiByte(
-                CP_ACP,
-                0,
-                wfd.cFileName.as_mut_ptr(),
-                len + 1,
-                (*pfd).cFileName.as_mut_ptr(),
-                MAX_PATH as u32,
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
+                CP_ACP, 0, wfd.cFileName.as_ptr(), -1,
+                (*pfd).cFileName.as_mut_ptr(), (*pfd).cFileName.len(),
+                core::ptr::null_mut(), core::ptr::null_mut(),
             );
-
-            len = lstrlenW(wfd.cAlternateFileName.as_mut_ptr()) as u32;
             WideCharToMultiByte(
-                CP_ACP,
-                0,
-                wfd.cAlternateFileName.as_mut_ptr(),
-                len + 1,
-                (*pfd).cAlternateFileName.as_mut_ptr(),
-                MAX_PATH as u32,
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
+                CP_ACP, 0, wfd.cAlternateFileName.as_ptr(), -1,
+                (*pfd).cAlternateFileName.as_mut_ptr(), (*pfd).cAlternateFileName.len(),
+                core::ptr::null_mut(), core::ptr::null_mut(),
             );
         }
     }
@@ -3262,7 +3246,7 @@ pub unsafe fn CShellLink_SetPath_v1_body(this: *mut CShellLink, pszFile: LPCSTR)
 pub unsafe fn CShellLink_GetPath_v2_body(this: *mut CShellLink, pszFile: LPWSTR, cchMaxPath: i32, pfd: *mut WIN32_FIND_DATAW, fFlags: DWORD) -> HRESULT {
     let mut buffer: [u16; MAX_PATH] = [0; MAX_PATH];
 
-    if cchMaxPath != 0 {
+    if cchMaxPath > 0 {
         *pszFile = 0;
     }
 
@@ -3303,7 +3287,7 @@ pub unsafe fn CShellLink_GetPath_v2_body(this: *mut CShellLink, pszFile: LPWSTR,
     if ((fFlags & SLGP_RAWPATH) != 0) && (((*this).m_Header.dwFlags & SLDF_HAS_EXP_SZ) != 0) {
         let pInfo: LPEXP_SZ_LINK = SHFindDataBlock((*this).m_pDBList, EXP_SZ_LINK_SIG) as LPEXP_SZ_LINK;
         if !pInfo.is_null() && (*pInfo).cbSize == core::mem::size_of::<EXP_SZ_LINK>() as DWORD {
-            lstrcpynW(buffer.as_mut_ptr(), core::ptr::addr_of!((*pInfo).szwTarget).cast(), cchMaxPath);
+            lstrcpynW(buffer.as_mut_ptr(), core::ptr::addr_of!((*pInfo).szwTarget).cast(), buffer.len());
         }
     }
 
@@ -3313,15 +3297,18 @@ pub unsafe fn CShellLink_GetPath_v2_body(this: *mut CShellLink, pszFile: LPWSTR,
         FIXME!("(%p): Unsupported flags %lu\n", this, fFlags_dbg);
     }
 
-    if buffer[0] != 0 {
-        lstrcpynW(pszFile, buffer.as_ptr(), cchMaxPath);
+    // Windows 11: the start of a path that doesn't fit, with an error.
+    if cchMaxPath <= 0 {
+        return E_INVALIDARG;
     }
-
-    if buffer[0] != 0 {
-        S_OK
-    } else {
-        S_FALSE
+    if buffer[0] == 0 {
+        return S_FALSE;
     }
+    lstrcpynW(pszFile, buffer.as_ptr(), cchMaxPath);
+    if wcslen(buffer.as_ptr()) >= cchMaxPath as usize {
+        return HRESULT_FROM_WIN32(crate::island::ERROR_INSUFFICIENT_BUFFER as LONG);
+    }
+    S_OK
 }
 
 pub unsafe fn CShellLink_GetDescription_v2_body(this: *mut CShellLink, pszName: LPWSTR, cchMaxName: i32) -> HRESULT {
@@ -3412,8 +3399,10 @@ pub unsafe fn CShellLink_GetIconLocation_v2_body(this: *mut CShellLink, pszIconP
 
         let pInfo = SHFindDataBlock((*this).m_pDBList, EXP_SZ_ICON_SIG) as LPEXP_SZ_LINK;
         if !pInfo.is_null() && ((*pInfo).cbSize == core::mem::size_of::<EXP_SZ_LINK>() as u32) {
+            let mut szTarget: [u16; MAX_PATH] = [0; MAX_PATH];
+            lstrcpynW(szTarget.as_mut_ptr(), core::ptr::addr_of!((*pInfo).szwTarget).cast(), szTarget.len());
             SHExpandEnvironmentStringsW(
-                core::ptr::addr_of!((*pInfo).szwTarget).cast(),
+                szTarget.as_ptr(),
                 szPath.as_mut_ptr(),
                 szPath.len(),
             );
@@ -3487,6 +3476,13 @@ pub unsafe fn CShellLink_GetIconLocation_v4_body(this: *mut CShellLink, uFlags: 
     let mut hr: HRESULT = CShellLink_GetIconLocation_v2_body(this, pszIconFile, cchMax as i32, piIndex);
     if hr < 0 || *pszIconFile.add(0 as usize) == UNICODE_NULL {
         hr = SHELL_PidlGetIconLocationW_body((*this).m_pPidl, uFlags, pszIconFile, cchMax, piIndex, pwFlags);
+        if hr < 0 {
+            // No target to ask: S_FALSE and an empty name tell the shell to show its default icon.
+            *pszIconFile = UNICODE_NULL;
+            *piIndex = 0;
+            *pwFlags = 0;
+            hr = S_FALSE;
+        }
     } else {
         *pwFlags = GIL_NOTFILENAME | GIL_PERCLASS;
     }
