@@ -81,15 +81,16 @@ const fn is_link(attributes: u32, reparse_tag: u32) -> bool {
 const _: () = {
     const DIR: u32 = FILE_ATTRIBUTE_DIRECTORY;
     const REPARSE: u32 = FILE_ATTRIBUTE_REPARSE_POINT;
-    const JUNCTION: u32 = 0xA000_0003; // and a mounted volume
-    const SYMLINK: u32 = 0xA000_000C;
-    const CLOUD: u32 = 0x9000_001A;
-    assert!(is_link(DIR | REPARSE, JUNCTION) && is_link(DIR | REPARSE, SYMLINK));
-    assert!(!is_link(DIR | REPARSE, CLOUD));
-    assert!(!is_link(DIR, JUNCTION)); // the field means nothing then
-    assert!(!is_link(REPARSE, SYMLINK)); // to a file: DeleteFile takes only the link
+    const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA000_0003; // a junction's too
+    const IO_REPARSE_TAG_SYMLINK: u32 = 0xA000_000C;
+    const IO_REPARSE_TAG_CLOUD: u32 = 0x9000_001A;
+    assert!(is_link(DIR | REPARSE, IO_REPARSE_TAG_MOUNT_POINT));
+    assert!(is_link(DIR | REPARSE, IO_REPARSE_TAG_SYMLINK));
+    assert!(!is_link(DIR | REPARSE, IO_REPARSE_TAG_CLOUD));
+    assert!(!is_link(DIR, IO_REPARSE_TAG_MOUNT_POINT)); // the field means nothing then
+    assert!(!is_link(REPARSE, IO_REPARSE_TAG_SYMLINK)); // to a file: DeleteFile takes only the link
 };
-unsafe fn is_link_entry(wfd: &WIN32_FIND_DATAW) -> bool {
+fn is_link_entry(wfd: &WIN32_FIND_DATAW) -> bool {
     is_link(wfd.dwFileAttributes, wfd.dwReserved0)
 }
 /// Whether `path` is a junction, a mounted volume or a symbolic link to a folder. What lies behind
