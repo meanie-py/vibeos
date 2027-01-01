@@ -261,6 +261,9 @@ static void editor(int k)
 
     for (int i = 0; i < 30000; i++) big[i] = i % 60 == 58 ? '\r' : i % 60 == 59 ? '\n' : 'a' + i % 26;
     type(edit, big);
+    int length = SendMessageW(edit, WM_GETTEXTLENGTH, 0, 0);
+    if (length < 29000) SAY("     %d of 30000 characters arrived\n", length);
+    check(length >= 29000, who, "a long text arrives");
     if (fill())
     {
         box = command(main, pi.dwProcessId, editors[k].save);
@@ -340,7 +343,13 @@ static void export_line(const WCHAR *path)
     PROCESS_INFORMATION pi;
     wsprintfW(line, L"regedit.exe /e \"%s\" \"HKEY_CURRENT_USER\\%s\"", path, KEY);
     if (!CreateProcessW(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return;
-    if (WaitForSingleObject(pi.hProcess, 120000)) SAY("     regedit /e doesn't end\n");
+    /* An error is a box. */
+    for (int i = 0; i < 600 && WaitForSingleObject(pi.hProcess, 200); i++)
+    {
+        HWND box = window(pi.dwProcessId, BOX, NULL, 0);
+        if (box) answer(box, IDOK);
+    }
+    if (WaitForSingleObject(pi.hProcess, 0)) SAY("     regedit /e doesn't end\n");
     finish(&pi);
 }
 
@@ -389,6 +398,9 @@ static HWND export_menu(HWND main, DWORD pid, const WCHAR *path, int type)
     HWND box = window(pid, BOX, dialog, 5000);
     if (box) answer(box, IDYES); /* the dialog's own question: replace the file? */
     for (int i = 0; i < 100 && IsWindow(dialog); i++) Sleep(200);
+    /* It writes the file now, which may take a while. */
+    DWORD_PTR r;
+    SendMessageTimeoutW(main, WM_NULL, 0, 0, SMTO_NORMAL, 60000, &r);
     return window(pid, BOX, NULL, 3000);
 }
 
@@ -405,7 +417,8 @@ static void menu(void)
     for (int k = 0; k < 3; k++)
     {
         WCHAR path[MAX_PATH], who[32];
-        wsprintfW(path, L"%s\\menu.%s", dir, kinds[k].ext);
+        /* One that is registered: the dialog adds ".reg" to any other. */
+        wsprintfW(path, L"%s\\menu.%s", dir, kinds[k].type == 3 ? L"txt" : L"reg");
         wsprintfW(who, L"regedit %s", kinds[k].ext);
         put(path, OLD);
         HWND box = export_menu(main, pi.dwProcessId, path, kinds[k].type);
@@ -590,7 +603,7 @@ static void work_folder(const WCHAR *name)
 static BOOL ours(const WCHAR *name)
 {
     static const WCHAR *const names[] = {L"Notepad0.txt", L"WORDPADTOP1.txt", L"WORDPADTOP2.rtf", L"recent1.txt",
-                                         L"recent2.txt", L"line.reg", L"import.reg", L"menu.reg", L"menu.hiv", L"menu.txt"};
+                                         L"recent2.txt", L"line.reg", L"import.reg", L"menu.reg", L"menu.txt"};
     for (int i = 0; i < (int)ARRAYSIZE(names); i++)
         if (!lstrcmpiW(name, names[i])) return TRUE;
     return name[0] == '.';
