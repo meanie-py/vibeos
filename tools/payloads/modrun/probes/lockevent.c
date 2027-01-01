@@ -12,17 +12,20 @@ NTSTATUS NTAPI NtLockFile(HANDLE, HANDLE, PIO_APC_ROUTINE, PVOID, PIO_STATUS_BLO
 
 static void try(const char *what, HANDLE event)
 {
-    wchar_t path[MAX_PATH];
+    /* Not %TEMP%: on the live CD that is read-only. */
+    static const wchar_t path[] = L"C:\\lockevent.tmp";
     LARGE_INTEGER offset = { { 0 } }, length = { { 16 } };
     IO_STATUS_BLOCK iosb;
     HANDLE file;
     NTSTATUS status;
     BOOL closed, deleted;
 
-    GetTempPathW(MAX_PATH, path);
-    wcscat(path, L"lockevent.tmp");
     DeleteFileW(path);
     file = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        printf("%s: no file, err=%lu\n", what, GetLastError());
+        return;
+    }
     status = NtLockFile(file, event, NULL, NULL, &iosb, &offset, &length, 0, TRUE, TRUE);
     closed = CloseHandle(file);
     deleted = DeleteFileW(path);
