@@ -704,7 +704,7 @@ pub unsafe extern "system" fn SHGetProcessDword(
     0
 }
 #[no_mangle]
-pub unsafe extern "system" fn CheckStagingArea() -> DWORD {
+pub extern "system" fn CheckStagingArea() -> DWORD {
     0
 }
 

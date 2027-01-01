@@ -103,15 +103,18 @@ pub fn resolve_a<T: Transport>(t: &mut T, cfg: &Config, name: &[u8]) -> Result<F
         Some(j) if dots < NDOTS => (j, Some(base)),
         Some(j) => (base, Some(j)),
     };
-    let mut last = Error::NxDomain;
-    for cand in [Some(first), second].into_iter().flatten() {
-        match chase(t, cfg, cand) {
-            Ok(f) => return Ok(f),
-            Err(e @ (Error::NxDomain | Error::NoData)) => last = e,
-            Err(e) => return Err(e),
-        }
+    let first_error = match chase(t, cfg, first) {
+        Err(e @ (Error::NxDomain | Error::NoData)) => e,
+        settled => return settled,
+    };
+    let Some(second) = second else {
+        return Err(first_error);
+    };
+    match chase(t, cfg, second) {
+        // If the first name exists without an address, this "no such name" doesn't hide that.
+        Err(Error::NxDomain) => Err(first_error),
+        settled => settled,
     }
-    Err(last)
 }
 
 /// Look `name` up, asking again for each CNAME target the server did not chase.
