@@ -1156,7 +1156,7 @@ A row goes once its fix has landed. **Plan:** this section.
 | **Network counters** are always 0, the speed always 100 Mbit/s (netstack) | 0 bytes in the connection's status window and in `netstat -e` | rpi-bringup |
 | **ARP table** is always empty, and adding an entry reports success (netstack) | `arp -a` lists nothing, `arp -s` has no effect | rpi-bringup |
 | **Raw sockets** can be opened, but send UDP packets (netstack) | should be refused until they work | rpi-bringup |
-| **Display modes:** there is one, the size the firmware set (sysfb); a program that asks for another at its start gets an error, as on Windows with such a display; before batch 556 it was told "done" and nothing changed | a program that insists on 640x480, 800x600 or 1024x768, or on 8 or 16 bits per pixel, doesn't go full screen | upstream-sync |
+| **Display modes:** there is one, the size the firmware set (sysfb); a program that asks for another at its start gets an error, as on Windows with such a display; before batch 556 it was told "done" and nothing changed | a program that insists on 640x480, 800x600 or 1024x768, or on 8 or 16 bits per pixel, doesn't go full screen; known so far: dxdiag's full-screen DirectDraw test (640x480) | upstream-sync |
 | **`Shell.Application`:** Suspend does nothing, because nothing here can suspend | scripts | upstream-sync |
 | **`D3DXComputeTangent`** is a stub; it came from a Wine-Staging patch that the last import left out | an old Direct3D 9 game | upstream-sync |
 | **`RtlFreeSid`** never frees | every SID from `AllocateAndInitializeSid` leaks | fex |
