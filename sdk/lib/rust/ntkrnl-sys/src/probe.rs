@@ -785,10 +785,14 @@ impl OutputBounce {
     }
 
     /// Move a pointer that points into the pool copy to the same offset in the
-    /// caller's buffer. Anything else is left alone.
+    /// caller's buffer. Anything else is left alone. `field` may have any alignment.
     pub unsafe fn rebase<T>(&self, field: *mut *mut T) {
-        if self.contains(field as *const _, core::mem::size_of::<*mut T>()) && self.contains(*field as *const _, 0) {
-            *field = ((*field as usize) - (self.pool as usize) + (self.user as usize)) as *mut T;
+        if !self.contains(field as *const _, core::mem::size_of::<*mut T>()) {
+            return;
+        }
+        let target = field.read_unaligned();
+        if self.contains(target as *const _, 0) {
+            field.write_unaligned(((target as usize) - (self.pool as usize) + (self.user as usize)) as *mut T);
         }
     }
 

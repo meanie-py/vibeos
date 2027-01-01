@@ -112,6 +112,16 @@ fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
 }
 
+/// `build_hold::place` for this process.
+fn in_no_hold<T>(take: &mut dyn FnMut() -> Result<T>) -> Result<T> {
+    let env: Environment = std::env::vars().collect();
+    let say = &mut |line: String| {
+        println!("[build] {line}");
+        let _ = std::io::stdout().flush();
+    };
+    crate::build_hold::place(&env, &mut |d| std::thread::sleep(d), say, take)
+}
+
 /// `hostlock.acquire_build_dir`: the build dir's exclusive lock, keyed by its real path;
 /// None on timeout. A wait is announced once, and its end, as Python's `_acquire_one`.
 pub(crate) fn acquire_build_dir(build: &Path, timeout: f64, extra: Value) -> Result<Option<fs::File>> {
@@ -286,17 +296,22 @@ impl Door<'_> {
         // buildpolicy.session: a shared lock on the policy, read under it.
         let root = self.policy_dir()?;
         fs::create_dir_all(&root)?;
-        let lock = fs::OpenOptions::new().read(true).append(true).create(true).open(root.join("build-policy.lock"))?;
-        flock(&lock, libc::LOCK_SH);
-        self.policy_lock = Some(lock);
-        if let Err(e) = self.policy() {
-            return refused(self, e.message);
-        }
         let timeout = std::env::var("VIBEOS_HOST_LOCK_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(3600.0);
         let build = PathBuf::from(a["build"].as_str().unwrap_or(""));
-        match acquire_build_dir(&build, timeout, json!({"arch": a["arch"]}))? {
-            Some(f) => self.dir_lock = Some(f),
-            None => return refused(self, "build-directory admission timed out; refusing unlocked work".into()),
+        let got = in_no_hold(&mut || {
+            let lock = fs::OpenOptions::new().read(true).append(true).create(true).open(root.join("build-policy.lock"))?;
+            flock(&lock, libc::LOCK_SH);
+            if let Err(e) = self.policy() {
+                return Ok(Err(e.message));
+            }
+            Ok(match acquire_build_dir(&build, timeout, json!({"arch": a["arch"]}))? {
+                Some(dir) => Ok((lock, dir)),
+                None => Err("build-directory admission timed out; refusing unlocked work".into()),
+            })
+        })?;
+        match got {
+            Ok((lock, dir)) => (self.policy_lock, self.dir_lock) = (Some(lock), Some(dir)),
+            Err(why) => return refused(self, why),
         }
         let arch = a["arch"].as_str().unwrap_or("").to_owned();
         match crate::cli_seed::discard_interrupted(self.repo(), &arch) {
@@ -471,10 +486,10 @@ impl Door<'_> {
         } else {
             "build"
         };
-        let lease = diskspace::reserve(&root, kind, || diskspace::filesystems(&paths), self.repo(), wait, 15.0, &mut |m| {
+        let lease = in_no_hold(&mut || diskspace::reserve(&root, kind, || diskspace::filesystems(&paths), self.repo(), wait, 15.0, &mut |m| {
             println!("{m}");
             let _ = std::io::stdout().flush();
-        })?;
+        }))?;
         self.reservation = Some(lease);
         // The baseline, so a warm tree's existing bytes are not mistaken for this build's.
         let device = std::fs::metadata(self.repo()).map(|m| std::os::unix::fs::MetadataExt::dev(&m).to_string());
