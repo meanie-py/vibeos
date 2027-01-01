@@ -94,17 +94,20 @@ fn failed_transfer_status(Cancel: BOOLEAN) -> NTSTATUS {
         STATUS_IO_DEVICE_ERROR
     }
 }
-/// The answer to a command that failed on a drive that doesn't say why: its medium may have changed. If it
-/// hasn't, that costs a verify; if it has, nothing meant for the old one reaches the new one.
+/// The answer to a command that failed on a drive that doesn't say why: something has changed. If the medium
+/// is the same, that costs a verify; if not, nothing meant for the old one reaches the new one.
+///
+/// Without an additional code: for 28h (medium changed) and 29h (reset) the class driver asks for the
+/// capacity at once, and a drive that never says why would keep it asking.
 fn sense_unknown(Request: &mut SCSI_REQUEST_BLOCK) {
     const SRB_STATUS_ERROR: UCHAR = 0x04;
     const SRB_STATUS_AUTOSENSE_VALID: UCHAR = 0x80;
-    // Fixed format: UNIT ATTENTION, not ready to ready change, medium may have changed.
-    const MAY_HAVE_CHANGED: [u8; 18] = [0x70, 0, 6, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0x28, 0, 0, 0, 0, 0];
-    let length = MAY_HAVE_CHANGED.len().min(Request.SenseInfoBufferLength as usize);
+    // Fixed format, 10 more bytes after the first 8.
+    const UNIT_ATTENTION: [u8; 18] = [0x70, 0, 6, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let length = UNIT_ATTENTION.len().min(Request.SenseInfoBufferLength as usize);
     // SAFETY: a question was asked, so the request has a buffer of that length.
     unsafe {
-        core::ptr::copy_nonoverlapping(MAY_HAVE_CHANGED.as_ptr(), Request.SenseInfoBuffer.cast(), length);
+        core::ptr::copy_nonoverlapping(UNIT_ATTENTION.as_ptr(), Request.SenseInfoBuffer.cast(), length);
     }
     Request.SenseInfoBufferLength = length as UCHAR;
     Request.SrbStatus = SRB_STATUS_ERROR | SRB_STATUS_AUTOSENSE_VALID;
