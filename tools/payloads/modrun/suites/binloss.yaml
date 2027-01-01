@@ -1,0 +1,27 @@
+# What goes into the Recycle Bin comes out again: a full disk, a busy file, record files with gaps,
+# four programs at once, a folder that is gone. Nothing may be lost. No oracle: the C loses files.
+# The guest's FAT disk can't hold a file over 4 GB, so that case is read, not run. On Windows 11
+# (`vibeos-cli winref run`, 20261231) the test uses a substituted drive letter, which has no bin:
+# only the copies and moves say something there.
+module: binloss
+variants:
+  rust: '%SystemRoot%\bin\modrun\binloss.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/binloss-{arch}.exe', dest: bin/modrun/binloss.exe}
+cases:
+  - id: all
+    expect:
+      - 'missing-folder: result=0 inbin=1 back=1 left=0'
+      - 'busy-file: results=0/1/0 still=1 bin: a b back=11'
+      - 'busy-folder: result=5 aborted=0 there=3 bin: after=3'
+      - 'old-gaps: third=0 bin: a b c back=111 wrong=0 left=0'
+      - 'over-4gb: no large file'
+      - 'at-once: lost=0 unreported=0 back=100'
+      - 'held-copy: result=32 aborted=0 source=3 arrived=2'
+      - 'held-move: result=32 aborted=0 source=1 arrived=2'
+      - 'blocked-copy: result=126 aborted=0 source=1 arrived=1'
+      - 'blocked-move: result=126 aborted=0 source=1 arrived=1'
+      - 'missing-target: result=0 aborted=0 source=0 arrived=1'
+      - 'full-disk: full=1 lost=0'
+      - 'probe done'
+    timeout: 600

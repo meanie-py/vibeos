@@ -207,8 +207,8 @@ static void long_delete(BOOL folder)
     int result;
     long_tree(folder);
     result = operate(FO_DELETE, TREE, NULL, QUIET);
-    printf("%s: result=%d aborted=%d tree=%d deep=%d", folder ? "long-folder" : "long-file", result,
-           aborted, exists(TREE), exists(deep));
+    printf("%s: result=%d aborted=%d tree=%d deep=%d files=%d", folder ? "long-folder" : "long-file",
+           result, aborted, exists(TREE), exists(deep), count(RAW TREE));
 }
 
 /* Into a folder whose path is so long that the one inside TREE no longer fits. Its file must not
@@ -249,7 +249,8 @@ static void edge(void)
     if (!CreateDirectoryW(deep, NULL))
         printf("no deep folder, err=%lu ", GetLastError());
     result = operate(FO_DELETE, TREE, NULL, FOF_NOCONFIRMATION | FOF_NOERRORUI);
-    printf("result=%d aborted=%d tree=%d deep=%d", result, aborted, exists(TREE), exists(deep));
+    printf("result=%d aborted=%d tree=%d deep=%d files=%d", result, aborted, exists(TREE), exists(deep),
+           count(RAW TREE));
 }
 
 static BOOL symlink_not_junction;
