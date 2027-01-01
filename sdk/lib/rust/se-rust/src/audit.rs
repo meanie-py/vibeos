@@ -187,7 +187,7 @@ pub unsafe extern "system" fn SeLocateProcessImageName(
     status
 }
 
-unsafe fn SepAdtCloseObjectAuditAlarm(
+fn SepAdtCloseObjectAuditAlarm(
     _subsystem_name: PUNICODE_STRING,
     _handle_id: PVOID,
     _sid: PSID,
