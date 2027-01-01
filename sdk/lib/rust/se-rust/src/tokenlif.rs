@@ -807,6 +807,7 @@ unsafe fn SepPerformTokenFiltering(
     }
     // SAFETY: the successful call transferred one reference.
     let Some(access_token) = crate::HANDLE_REFS.adopt(access_token) else {
+        SepReleaseTokenLock(token);
         return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
     };
 

@@ -72,6 +72,7 @@ pub unsafe extern "system" fn DriverEntry(
 
     InitializeListHead(core::ptr::addr_of_mut!(ProtocolListHead));
     KeInitializeSpinLock(core::ptr::addr_of_mut!(ProtocolListLock));
+    crate::ndis::protocol::init_binding_changes();
 
     InitializeListHead(core::ptr::addr_of_mut!(MiniportListHead));
     KeInitializeSpinLock(core::ptr::addr_of_mut!(MiniportListLock));

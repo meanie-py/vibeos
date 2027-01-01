@@ -97,6 +97,8 @@ const LIST_EVERY: u32 = 10;
 /// One adapter: the Pi has one Wi-Fi chip.
 struct Adapter {
     handle: NdisHandle,
+    /// The SDIO host's registers as mapped, and how many bytes.
+    window: (*mut u8, usize),
     /// The worker's from the moment it starts.
     bus: Option<Bus<Kernel>>,
     cfg: Option<WifiConfig>,
@@ -160,6 +162,8 @@ extern "system" {
         DataOffset: u32,
         DataLength: usize,
     ) -> *mut NetBufferList;
+    fn NdisFreeNetBufferList(NetBufferList: *mut NetBufferList);
+    fn NdisFreeNetBufferListPool(PoolHandle: NdisHandle);
 }
 
 fn header(ty: u8, size: usize) -> NdisObjectHeader {
@@ -205,23 +209,32 @@ unsafe extern "system" fn initialize(handle: NdisHandle, _driver_ctx: NdisHandle
         bwprint!("the adapter's resources carry no register window\n");
         return NDIS_STATUS_ADAPTER_NOT_FOUND;
     };
-    let Some(mut chip) = driver::attach(pa, len) else { return NDIS_STATUS_ADAPTER_NOT_FOUND };
-    if !driver::run_firmware(&mut chip) {
-        return NDIS_STATUS_ADAPTER_NOT_FOUND;
+    let regs = driver::map(pa, len);
+    if regs.is_null() {
+        bwprint!("could not map the SDIO host at {:#x}\n", pa);
+        return NDIS_STATUS_RESOURCES;
     }
-    let mut bus = Bus::new(chip, &mut *(&raw mut BUFFERS));
-    if !driver::ready(&mut bus) {
+    let Some(bus) = bring_up(regs, pa, len) else {
+        driver::unmap(regs, len);
         return NDIS_STATUS_ADAPTER_NOT_FOUND;
-    }
+    };
 
     let a = ExAllocatePoolWithTag(0, core::mem::size_of::<Adapter>() as _, BWFM_POOL_TAG) as *mut Adapter;
     let rx_buf = ExAllocatePoolWithTag(0, ETH_FRAME_MAX as _, BWFM_POOL_TAG) as *mut u8;
     if a.is_null() || rx_buf.is_null() {
+        if !a.is_null() {
+            ExFreePoolWithTag(a.cast(), BWFM_POOL_TAG);
+        }
+        if !rx_buf.is_null() {
+            ExFreePoolWithTag(rx_buf.cast(), BWFM_POOL_TAG);
+        }
+        driver::unmap(regs, len);
         return NDIS_STATUS_RESOURCES;
     }
     let mac = bus.mac;
     a.write(Adapter {
         handle,
+        window: (regs, len),
         bus: Some(bus),
         cfg: driver::read_config(),
         // An unowned spin lock is a zero word (KeInitializeSpinLock is an inline on
@@ -246,7 +259,52 @@ unsafe extern "system" fn initialize(handle: NdisHandle, _driver_ctx: NdisHandle
     });
     KeInitializeEvent(addr_of_mut!((*a).wake), _EVENT_TYPE_SynchronizationEvent, 0);
     KeInitializeEvent(addr_of_mut!((*a).worker_done), _EVENT_TYPE_NotificationEvent, 0);
+    let s = describe(a, &mac);
+    if s != NDIS_STATUS_SUCCESS {
+        release(a);
+        return s;
+    }
 
+    connect_interrupt(a);
+    if (*a).cfg.is_none() {
+        bwprint!("no \\SystemRoot\\bin\\wifi.txt (ssid=, psk=): the adapter stays disconnected\n");
+    }
+    let mut thread: HANDLE = null_mut();
+    let s = PsCreateSystemThread(
+        &mut thread,
+        0x001F_03FF,
+        null_mut(),
+        null_mut(),
+        null_mut(),
+        Some(worker),
+        a as PVOID,
+    );
+    if s < 0 {
+        bwprint!(
+            "no worker thread ({:#010x}): the adapter stays disconnected\n",
+            s as u32
+        );
+        KeSetEvent(addr_of_mut!((*a).worker_done), 0, 0);
+    } else {
+        ZwClose(thread);
+    }
+    bwprint!("NDIS adapter ready\n");
+    NDIS_STATUS_SUCCESS
+}
+
+/// The chip, running its firmware and ready to scan. None (logged) when any step fails.
+unsafe fn bring_up(regs: *mut u8, pa: u64, len: usize) -> Option<Bus<Kernel>> {
+    let mut chip = driver::attach(regs, pa, len)?;
+    if !driver::run_firmware(&mut chip) {
+        return None;
+    }
+    let mut bus = Bus::new(chip, &mut *(&raw mut BUFFERS));
+    driver::ready(&mut bus).then_some(bus)
+}
+
+/// The adapter's receive NBL, and what it is, for NDIS. The caller releases it on a failure.
+unsafe fn describe(a: *mut Adapter, mac: &[u8; 6]) -> NdisStatus {
+    let (handle, rx_buf) = ((*a).handle, (*a).rx_buf);
     // One NBL for every receive: indicated with RESOURCES, so NDIS copies the frame
     // before it returns and never hands the NBL back.
     let mut pp: NblPoolParameters = core::mem::zeroed();
@@ -288,27 +346,26 @@ unsafe extern "system" fn initialize(handle: NdisHandle, _driver_ctx: NdisHandle
     gen.SupportedPacketFilters = PACKET_FILTERS;
     gen.MaxMulticastListSize = MULTICAST_LIST;
     gen.MacAddressLength = 6;
-    gen.PermanentMacAddress[..6].copy_from_slice(&mac);
-    gen.CurrentMacAddress[..6].copy_from_slice(&mac);
-    let s = NdisMSetMiniportAttributes(handle, addr_of_mut!(gen.Header));
-    if s != NDIS_STATUS_SUCCESS {
-        return s;
-    }
+    gen.PermanentMacAddress[..6].copy_from_slice(mac);
+    gen.CurrentMacAddress[..6].copy_from_slice(mac);
+    NdisMSetMiniportAttributes(handle, addr_of_mut!(gen.Header))
+}
 
-    connect_interrupt(a);
-    if (*a).cfg.is_none() {
-        bwprint!("no \\SystemRoot\\bin\\wifi.txt (ssid=, psk=): the adapter stays disconnected\n");
+/// Free the adapter and unmap its registers: no worker and no interrupt uses them any more.
+unsafe fn release(a: *mut Adapter) {
+    if !(*a).rx_nbl.is_null() {
+        NdisFreeNetBufferList((*a).rx_nbl);
     }
-    let mut thread: HANDLE = null_mut();
-    let s = PsCreateSystemThread(&mut thread, 0x001F_03FF, null_mut(), null_mut(), null_mut(), Some(worker), a as PVOID);
-    if s < 0 {
-        bwprint!("no worker thread ({:#010x}): the adapter stays disconnected\n", s as u32);
-        KeSetEvent(addr_of_mut!((*a).worker_done), 0, 0);
-    } else {
-        ZwClose(thread);
+    if !(*a).rx_mdl.is_null() {
+        IoFreeMdl((*a).rx_mdl);
     }
-    bwprint!("NDIS adapter ready\n");
-    NDIS_STATUS_SUCCESS
+    if !(*a).rx_pool.is_null() {
+        NdisFreeNetBufferListPool((*a).rx_pool);
+    }
+    ExFreePoolWithTag((*a).rx_buf.cast(), BWFM_POOL_TAG);
+    let (regs, len) = (*a).window;
+    ExFreePoolWithTag(a.cast(), BWFM_POOL_TAG);
+    driver::unmap(regs, len);
 }
 
 unsafe extern "system" fn halt(ctx: NdisHandle, _action: u32) {
@@ -329,14 +386,11 @@ unsafe extern "system" fn halt(ctx: NdisHandle, _action: u32) {
         }
         NdisMDeregisterInterruptEx((*a).irq);
     }
-    if !(*a).rx_mdl.is_null() {
-        IoFreeMdl((*a).rx_mdl);
-    }
-    ExFreePoolWithTag((*a).rx_buf.cast(), BWFM_POOL_TAG);
-    ExFreePoolWithTag(a.cast(), BWFM_POOL_TAG);
+    // The firmware stays as it is: a start powers the chip up from reset (driver::power_on).
+    release(a);
 }
 
-unsafe extern "system" fn shutdown(_ctx: NdisHandle, _action: u32) {}
+extern "system" fn shutdown(_ctx: NdisHandle, _action: u32) {}
 
 /// Connect the SDIO host's interrupt (its PDO resource, through NDIS) and let the card
 /// raise it: the worker then sleeps until the card has something instead of polling.
@@ -520,7 +574,7 @@ unsafe extern "system" fn send(ctx: NdisHandle, nbls: *mut NetBufferList, _port:
 }
 
 /// Receives are indicated with RESOURCES: no NBL ever comes back.
-unsafe extern "system" fn return_nbls(_ctx: NdisHandle, _nbls: *mut NetBufferList, _flags: u32) {}
+extern "system" fn return_nbls(_ctx: NdisHandle, _nbls: *mut NetBufferList, _flags: u32) {}
 
 /// Hand one received frame to the protocols. At DISPATCH_LEVEL, where NDIS delivers
 /// receives and where its filter library takes its locks.
@@ -633,11 +687,12 @@ unsafe fn stay_joined(a: *mut Adapter, bus: &mut Bus<Kernel>, cfg: &WifiConfig) 
                 false
             }
         };
+        // Whatever the firmware still holds of the old association goes first, at halt too: the access
+        // point hears that this station has gone.
+        let _ = bus.leave();
         if (*a).stopping.load(Ordering::Acquire) {
             return;
         }
-        // Whatever the firmware still holds of the old association goes first.
-        let _ = bus.leave();
         bwprint!(
             "joining again in {} s (attempt {}, {})\n",
             backoff,
