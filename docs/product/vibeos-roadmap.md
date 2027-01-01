@@ -1874,22 +1874,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** conformance. **Next:** change the branch to that rule and land it, after four clean boots at 1 GB with
     two processors. **Done when** it is on master
     and a full apitest sweep with the WoW64 stage there has no `[POOL] no room` line.
-- **Four ntdll tests end in a Rust panic of our own ntdll (OPEN, 2026-12-31).** A bad argument ends the
-  program with 0xE0525354, where Windows raises an exception the caller can catch, or carries on.
-  Same four in 20261231-140456-qH53MK and 20261231-143501-5YrXt5 (amd64):
-  - `RtlBitmapApi`: bitmap/src/ops.rs:205, index 1 of a buffer of length 1. First, since Windows is
-    clean there (246 checks).
-  - `RtlMultipleAllocateHeap`: rtl-heap/src/heap.rs:2226, the entry before a pointer that is no
-    block's address. Windows' own process ends there too, with 0xC0000374.
-  - `RtlInitializeContext` (clean on Windows, 166 checks) and `RtlMemoryStream`: `write_bytes` to a
-    null or misaligned pointer.
-  - **Owner:** none. **Next:** RtlBitmapApi, then RtlInitializeContext. **Done when** no apitest row has exit=-531475628.
-- **Thirteen apitests are clean on Windows 11 and not here (OPEN, traced 2026-12-31).** Until the
+- **ntdll RtlInitializeContext passes 73 of 166 checks; Windows 11 passes all (OPEN, 2026-12-31).** It ran to its end for
+  the first time in 20261231-192105-QSC3CO, once a caller's bad pointer faulted in the caller instead of ending
+  the program. The rest
+  is what upstream's 652403caf28 corrects: which registers the function sets, and that it leaves the stack pointer alone.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** take 652403caf28. **Done when** the row equals Windows 11's.
+- **Eight apitests are clean on Windows 11 and not here (OPEN, traced 2026-12-31).** Until the
   apitests had working exception handlers they died at their first deliberate fault, so nobody saw
   these. Passed and failed checks here, amd64:
-  - kernel32 SystemFirmware 269/18, ntdll RtlDetermineDosPathNameType 168/14: owner lint-rs.
-  - ntdll sprintf 76/3, `_vsnprintf` 10/2, `_vsnwprintf` 9/2: a NULL format, or a NULL buffer with a
-    size, must return -1. Owner lint-rs.
   - user32 CharFuncs 232/27: CharNextW and CharPrevW stop between a letter and its combining marks.
   - shlwapi IsQSForward 4720/47: the error code of Windows 2003 (OLECMDERR_E_NOTSUPPORTED instead of
     OLECMDERR_E_UNKNOWNGROUP).
@@ -1898,8 +1890,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - No fix planned: spoolss ReallocSplStr 5/1, user32 wsprintfApi 73/5, ntdll
     RtlGetFullPathName_UstrEx 366/3 and UserModeException 360/5. The reasons stand in the head of
     `tools/conformance-baseline/amd64/apitest.txt`.
-  - **Owner:** lint-rs for the first two lines, upstream-sync for CharFuncs, IsQSForward and
-    AddCommas. **Next:** the ntdll and kernel32 rows.
+  - **Owner:** upstream-sync for CharFuncs, IsQSForward and AddCommas. **Next:** those three.
     **Done when** each row equals `tools/conformance-baseline/win11-amd64/apitest.txt` or has its
     reason there.
 - **shell32 ExtractIconEx and SHParseDisplayName pass one check fewer than on 2026-12-26 (OPEN,
@@ -3342,20 +3333,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owed:** an arm64 `setjmp_helper.s` so the register-image test runs, and FPCR rows for
     `fpcontrol`. ucrtbase `ceil` keeps sNaN unquieted on BOTH arches (4 each).
   **Owner:** CRT. **Plan:** this entry. **Next:** add an arm64 `setjmp_helper.s` so the register-image test runs. **Done when:** each item above passes, or is recorded as a difference with a Windows arm64 reference.
-- **ntdll's printf family differs from Windows 11 in two ways (OPEN, filed 2026-12-23 by the CRT
-  lane, which takes it next).** (1) A NULL format, or a NULL buffer with a count, faults (`sprintf`
-  in `ntdll_apitest`, at ntdll.dll+0x79c00 reading address 0, which ends the suite before its
-  other checks); Windows returns -1 and leaves errno alone. (2) `%n` stores a count; Windows prints
-  the letter n and stores nothing. The formatter is `cnt-rust`'s `streamout`, which the kernel, HAL,
-  boot loader and many drivers also link, so check their use first. **Done when:** `ntdll_apitest
-  sprintf` finishes and `crtvalue` grades ntdll's `%n`.
-- **Five apitests end early here and finish on Windows 11 (OPEN, filed 2026-12-25 by rpi-bringup).**
-  `kernel32_apitest SystemFirmware`, `ntdll_apitest NtQueryVolumeInformationFile` and `user32_apitest
-  LoadImageGCC` end with 0xC0000005; `setupapi_apitest SetupDiInstallClassExA` and
-  `SetupInstallServicesFromInfSectionEx` end with exit code 3. The same with and without a logon (amd64
-  `20261225-112220-KosOFv`, `20261225-112220-W8GhPU`; Windows 11 `20261225-112223-3fgNOb`). No cause has been
-  looked for. `_vsnprintf`, `_vsnwprintf` and `sprintf` end early too; the entry above covers them.
-  **Owner:** none. **Plan:** this entry. **Done when:** all five run to their end.
+- **ntdll's printf family stores a count for `%n` (OPEN, filed 2026-12-23 by the CRT lane, which takes it next).**
+  Windows 11 prints the letter n and stores nothing. The formatter is `cnt-rust`'s `streamout`, which the
+  kernel, HAL, boot loader and many drivers also link, so check their use first. (A NULL format, or a NULL
+  buffer with a count, returns -1 since 2026-12-31.) **Done when:** `crtvalue` grades ntdll's `%n`.
+- **`ntdll_apitest NtQueryVolumeInformationFile` ends early here and finishes on Windows 11 (OPEN, filed 2026-12-25 by
+  rpi-bringup).** It ends with 0xC0000005, with and without a logon (amd64 `20261225-112220-KosOFv`,
+  `20261225-112220-W8GhPU`, `20261231-192105-QSC3CO`; Windows 11 `20261225-112223-3fgNOb`). No cause has been
+  looked for. Of the others in this entry, SystemFirmware and the two setupapi tests run to their end now, and
+  `user32_apitest LoadImageGCC` ends early because it writes to the read-only live CD.
+  **Owner:** none. **Plan:** this entry. **Done when:** it runs to its end.
 - **ntdll exports that programs import and we lack (OPEN, filed 2026-12-22 by the CRT lane).** The
   import tables of about 37,000 installed Windows program files and 9,500 of Windows 11's own were
   compared with our export lists. 641 missing names, besides the C runtime's, have an importer;
