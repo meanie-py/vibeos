@@ -277,6 +277,7 @@ BEGIN
     IDS_WARN_DELETE_PARTITION_TITLE "パーティションを削除しますか?"
     IDS_WARN_DELETE_PARTITION "選択したパーティションを削除してもよろしいですか?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "選択した拡張パーティションとそれに含まれるすべての論理パーティションを削除してもよろしいですか?"
+    IDS_WARN_FORMAT_PARTITION "警告: このパーティション上のすべてのデータが失われます!"
 
     IDS_ERROR_WRITE_PTABLE "セットアップはパーティション テーブルの書き込みに失敗しました。"
 

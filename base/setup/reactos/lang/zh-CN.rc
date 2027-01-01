@@ -274,6 +274,7 @@ BEGIN
     IDS_WARN_DELETE_PARTITION_TITLE "删除分区？"
     IDS_WARN_DELETE_PARTITION "确定要删除所选分区吗？"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "确定要删除所选扩展分区及其包含的所有逻辑分区吗？"
+    IDS_WARN_FORMAT_PARTITION "警告：此分区上的所有数据都将丢失！"
 
     IDS_ERROR_WRITE_PTABLE "安装程序无法写入分区表。"
 

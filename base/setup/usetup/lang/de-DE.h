@@ -1769,7 +1769,7 @@ static MUI_ENTRY deDEDeletePartitionEntries[] =
         19,
         "Warnung: Alle Daten auf dieser Partition werden gel\224scht!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,
@@ -2288,6 +2288,10 @@ MUI_STRING deDEStrings[] =
     " Partition mit dem %S-Dateisystem formatieren (Schnell) "},
     {STRING_FORMATDISK2,
     " Partition mit dem %S-Dateisystem formatieren "},
+    {STRING_FORMATWARNING,
+    "\x07  Dr\201cken Sie L, um die Partition zu formatieren."},
+    {STRING_FORMATSTATUS,
+    "   L = Partition formatieren   ESC = Abbrechen   F3 = Installation abbrechen"},
     {STRING_KEEPFORMAT,
     " Dateisystem beibehalten (Keine Ver\204nderungen) "},
     {STRING_HDDISK1,

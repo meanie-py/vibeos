@@ -1775,7 +1775,7 @@ static MUI_ENTRY ukUADeletePartitionEntries[] =
         19,
         "\223\202\200\203\200: \202\341i \244\240\255i \255\240 \346\354\256\254\343 \340\256\247\244i\253i \241\343\244\343\342\354 \242\342\340\240\347\245\255i!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

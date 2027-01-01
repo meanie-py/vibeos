@@ -290,6 +290,7 @@ BEGIN
     IDS_WARN_DELETE_PARTITION_TITLE "刪除磁碟分割？"
     IDS_WARN_DELETE_PARTITION "您確定要刪除所選的磁碟分割？"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "您確定要刪除所選的延伸磁碟分割及其包含的所有邏輯磁碟分割？"
+    IDS_WARN_FORMAT_PARTITION "警告：此磁碟分割上的所有資料都將遺失！"
 
     IDS_ERROR_WRITE_PTABLE "安裝程式無法寫入磁碟分割表格。"
 

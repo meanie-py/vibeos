@@ -1767,7 +1767,7 @@ static MUI_ENTRY enUSDeletePartitionEntries[] =
         19,
         "WARNING: All data on this partition will be lost!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,
@@ -2283,6 +2283,10 @@ MUI_STRING enUSStrings[] =
     " Format partition as %S file system (quick format) "},
     {STRING_FORMATDISK2,
     " Format partition as %S file system "},
+    {STRING_FORMATWARNING,
+    "\x07  Press L to format the partition."},
+    {STRING_FORMATSTATUS,
+    "   L = Format Partition   ESC = Cancel   F3 = Quit"},
     {STRING_KEEPFORMAT,
     " Keep current file system (no changes) "},
     {STRING_HDDISK1,

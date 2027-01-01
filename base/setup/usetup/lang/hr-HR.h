@@ -1798,7 +1798,7 @@ static MUI_ENTRY hrHRDeletePartitionEntries[] =
         19,
         "UPOZORENJE: Svi podaci na particiji \206e biti izgubljeni",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

@@ -282,6 +282,7 @@ dan hanya mengandung huruf, angka, dan hanya berisi huruf, angka, tanda hubung, 
     IDS_WARN_DELETE_PARTITION_TITLE "Hapus partisi?"
     IDS_WARN_DELETE_PARTITION "Kamu yakin ingin menghapus partisi terpilih?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Apakah Anda yakin ingin menghapus partisi perluasan terpilih dan SEMUA partisi logikal yang ada di dalamnya?"
+    IDS_WARN_FORMAT_PARTITION "PERINGATAN: Semua data pada partisi ini akan terhapus!"
 
     IDS_ERROR_WRITE_PTABLE "Penyetelan gagal menulis tabel partisi."
 

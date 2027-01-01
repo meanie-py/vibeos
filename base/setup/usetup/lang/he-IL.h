@@ -1764,7 +1764,7 @@ static MUI_ENTRY heILDeletePartitionEntries[] =
         19,
         "!\203\201\200\211 \204\226\211\207\216\201 \222\203\211\216\204 \214\213 :\204\230\204\206\200",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

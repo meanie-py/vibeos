@@ -1768,7 +1768,7 @@ static MUI_ENTRY euESDeletePartitionEntries[] =
         19,
         "KONTUZ: Edozein data partizio honetan dagoen galduko dira!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

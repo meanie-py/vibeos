@@ -1804,7 +1804,7 @@ static MUI_ENTRY frFRDeletePartitionEntries[] =
         19,
         "ATTENTION: Toutes les donne\202es de cette partition seront perdues!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

@@ -930,6 +930,26 @@ unsafe extern "system" fn FormatDlgProc(
                 's_68: {
                     match (LOWORD!(wParam) as ::core::ffi::c_int) as u32 {
                         IDOK => {
+                            // Not in the C: a partition that wasn't made in this setup may hold files, also
+                            // when setup doesn't know its file system.
+                            let Volume = (*(*(*PartCreateCtx).PartItem).PartEntry).Volume;
+                            if (*PartCreateCtx).AutoFormat() == 0
+                                && !Volume.is_null()
+                                && (*Volume).New == 0
+                            {
+                                let mut Title: [WCHAR; 128] = [0; 128];
+                                GetWindowTextW(hDlg, Title.as_mut_ptr(), _countof!(Title) as _);
+                                if DisplayMessage(
+                                    hDlg,
+                                    MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2,
+                                    Title.as_ptr(),
+                                    MAKEINTRESOURCEW!(IDS_WARN_FORMAT_PARTITION),
+                                ) != IDOK as i32
+                                {
+                                    return TRUE as INT_PTR;
+                                }
+                            }
+
                             /* Retrieve the formatting options */
                             FormatDlgProcWorker(PartCreateCtx, hDlg, uMsg, wParam, lParam);
                         }

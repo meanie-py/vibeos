@@ -293,6 +293,7 @@ ve yalnızca harf, rakam, tire ve nokta içermelidir. Boşluk kullanımına izin
     IDS_WARN_DELETE_PARTITION_TITLE "Bölüm silinsin mi?"
     IDS_WARN_DELETE_PARTITION "Seçilen bölümü silmek istediğinizden emin misiniz?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Seçilen genişletilmiş bölümü ve içerdiği TÜM mantıksal bölümleri silmek istediğinizden emin misiniz?"
+    IDS_WARN_FORMAT_PARTITION "UYARI: Bu bölümdeki tüm veriler kaybedilecektir!"
 
     IDS_ERROR_WRITE_PTABLE "Kurulum, bölüm tablolarını yazamadı."
 
