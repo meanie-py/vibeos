@@ -341,7 +341,9 @@ pub unsafe extern "C" fn PORT_ALLOCATED_SENSE(
     0
 }
 #[no_mangle]
-pub unsafe extern "system" fn RequestGetCurrentStackLocationFlags(_Request: WDFREQUEST) -> u8 { 0 }
+pub unsafe extern "system" fn RequestGetCurrentStackLocationFlags(Request: WDFREQUEST) -> u8 {
+    (*IoGetCurrentIrpStackLocation(WdfRequestWdmGetIrp(Request))).Flags
+}
 // ===== translated scratch.h FORCEINLINEs the c2rust pass left declared-not-defined =====
 // ScratchBuffer_ExecuteCdb := ExecuteCdbEx(.., TimeoutValue=0) (scratch.h FORCEINLINE).
 #[no_mangle]
@@ -438,14 +440,26 @@ const STATUS_INTEGER_OVERFLOW_: NTSTATUS = 0xC0000095u32 as NTSTATUS;
 #[no_mangle] pub unsafe extern "C" fn RtlULongSub(a: u32, b: u32, result: *mut u32) -> i32 {
     match a.checked_sub(b) { Some(s) => { *result = s; 0 } None => STATUS_INTEGER_OVERFLOW_ }
 }
-// ValidChar: c2rust device-name char validation — printable ASCII (approx; TODO confirm macro).
-#[no_mangle] pub unsafe extern "C" fn ValidChar(c: u8) -> i32 { ((c >= 0x20) && (c < 0x7F)) as i32 }
+/// The characters a program may name itself with when it asks for a drive of its own.
+#[no_mangle]
+pub extern "C" fn ValidChar(c: u8) -> i32 {
+    (c.is_ascii_alphanumeric() || b" .,:;_-".contains(&c)) as i32
+}
 // PLAY_ACTIVE(dev) := &dev->DeviceAdditionalData.PlayActive (lvalue pointer).
 #[no_mangle] pub unsafe extern "C" fn PLAY_ACTIVE(DeviceExtension: PCDROM_DEVICE_EXTENSION) -> *mut i32 {
     core::ptr::addr_of_mut!((*DeviceExtension).DeviceAdditionalData.PlayActive) as *mut i32
 }
-// TimeOutValueGetCapValue: caps a per-request timeout; no-cap passthrough (TODO confirm cap policy).
-#[no_mangle] pub unsafe extern "C" fn TimeOutValueGetCapValue(_timeOutValue: u32, value: u32) -> u32 { value }
+/// The time limit in seconds for a request that may take `times` the device's normal limit: at most
+/// the limit for optimum power calibration, unless the device's own is set higher than that.
+/// (The C's product can wrap; here it stops at the largest value.)
+#[no_mangle]
+pub extern "C" fn TimeOutValueGetCapValue(time_out: u32, times: u32) -> u32 {
+    if time_out > SCSI_CDROM_OPC_TIMEOUT {
+        time_out
+    } else {
+        time_out.saturating_mul(times).min(SCSI_CDROM_OPC_TIMEOUT)
+    }
+}
 #[no_mangle] pub static D3COLD_SUPPORT_INTERFACE_VERSION: u16 = 1;
 #[no_mangle] pub unsafe extern "C" fn min(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
 #[no_mangle] pub unsafe extern "C" fn IoIsErrorUserInduced(Status: NTSTATUS) -> BOOLEAN {
@@ -461,10 +475,6 @@ const STATUS_INTEGER_OVERFLOW_: NTSTATUS = 0xC0000095u32 as NTSTATUS;
     let status = ntkrnl_sys::probe::MmTryProbeAndLockPages(mdl as _, mode as i8, access as _);
     if status < 0 { status } else { 0 }
 }
-// CLASSP_REG_* registry key/value names (wide strings). TODO confirm exact strings vs classpnp.
-#[no_mangle] pub static CLASSP_REG_SUBKEY_NAME: [u16; 6] = [b'C' as u16, b'd' as u16, b'R' as u16, b'o' as u16, b'm' as u16, 0];
-#[no_mangle] pub static CLASSP_REG_REMOVAL_POLICY_VALUE_NAME: [u16; 18] =
-    [b'U' as u16,b's' as u16,b'e' as u16,b'r' as u16,b'R' as u16,b'e' as u16,b'm' as u16,b'o' as u16,b'v' as u16,b'a' as u16,b'l' as u16,b'P' as u16,b'o' as u16,b'l' as u16,b'i' as u16,b'c' as u16,b'y' as u16,0];
 
 // ============================ final mechanical glue (whole-archive complete gap) ============================
 #[no_mangle] pub unsafe extern "system" fn SET_FLAG(flags: *mut u32, flag: u32) { *flags |= flag; }
