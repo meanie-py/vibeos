@@ -31,6 +31,56 @@ DIB_BitmapMaxBitsSize( PBITMAPINFO Info, UINT ScanLines )
 }
 
 
+/* The size of the buffer: 0 means the size that the header gives, and one that is too small fails */
+static void
+TestMaxBits(HDC hdc)
+{
+    static const struct { UINT Scans, MaxBits; INT Lines; UINT Written; } Sizes[] =
+    {
+        { 8, 512, 8, 512 }, { 8, 513, 8, 512 }, { 8, 4096, 8, 512 }, { 8, 0, 8, 512 },
+        { 8, 511, 0, 0 }, { 8, 508, 0, 0 }, { 8, 64, 0, 0 }, { 8, 1, 0, 0 },
+        { 1, 64, 1, 64 }, { 1, 512, 1, 64 }, { 1, 0, 1, 64 }, { 1, 63, 0, 0 }, { 1, 1, 0, 0 },
+    };
+    HBITMAP hbmp = CreateBitmap(16, 8, 1, 32, NULL);
+    BITMAPINFO bmi;
+    BYTE Bits[1024], *Pages;
+    DWORD dwOld;
+    INT i, k, Written;
+
+    for (i = 0; i <= _countof(Sizes); i++)
+    {
+        ZeroMemory(&bmi, sizeof(bmi));
+        bmi.bmiHeader.biSize = sizeof(bmi.bmiHeader);
+        bmi.bmiHeader.biWidth = 16;
+        bmi.bmiHeader.biHeight = 8;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        if (i == _countof(Sizes))
+            break;
+        FillMemory(Bits, sizeof(Bits), 0xA5);
+        SetLastError(0xBEEF);
+        k = NtGdiGetDIBitsInternal(hdc, hbmp, 0, Sizes[i].Scans, Bits, &bmi, DIB_RGB_COLORS,
+                                   Sizes[i].MaxBits, sizeof(bmi));
+        ok(k == Sizes[i].Lines, "%d: %d lines\n", i, k);
+        ok(GetLastError() == 0xBEEF, "%d: error %lu\n", i, GetLastError());
+        for (k = Written = 0; k < sizeof(Bits); k++)
+        {
+            if (Bits[k] != 0xA5)
+                Written = k + 1;
+        }
+        ok(Written == Sizes[i].Written, "%d: %d bytes written\n", i, Written);
+    }
+
+    /* A buffer that can't be written to the end */
+    Pages = VirtualAlloc(NULL, 2 * 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    VirtualProtect(Pages + 4096, 4096, PAGE_READONLY, &dwOld);
+    ok_int(NtGdiGetDIBitsInternal(hdc, hbmp, 0, 8, Pages + 4096 - 256, &bmi, DIB_RGB_COLORS, 512, sizeof(bmi)), 0);
+    VirtualProtect(Pages + 4096, 4096, PAGE_NOACCESS, &dwOld);
+    ok_int(NtGdiGetDIBitsInternal(hdc, hbmp, 0, 8, Pages + 4096 - 256, &bmi, DIB_RGB_COLORS, 512, sizeof(bmi)), 0);
+    VirtualFree(Pages, 0, MEM_RELEASE);
+    DeleteObject(hbmp);
+}
+
 START_TEST(NtGdiGetDIBitsInternal)
 {
     HBITMAP hBitmap;
@@ -133,6 +183,7 @@ START_TEST(NtGdiGetDIBitsInternal)
        DIB_BitmapMaxBitsSize((PBITMAPINFO)&bic, 15), 0) > 0, "The return value was <= 0.\n");
     ok_long(GetLastError(), ERROR_SUCCESS);
 
+    TestMaxBits(hDCScreen);
 
     ReleaseDC(NULL, hDCScreen);
     DeleteObject(hBitmap);

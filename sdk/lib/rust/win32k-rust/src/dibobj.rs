@@ -23,7 +23,6 @@ const TAG_GBMI: u32 = u32::from_le_bytes(*b"GBmi");
 #[inline(always)] fn min_u32(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
 #[inline(always)] fn NT_SUCCESS(s: NTSTATUS) -> bool { s >= 0 }
 #[inline(always)] unsafe fn RtlCopyMemory(d: *mut c_void, sc: *const c_void, n: usize) { core::ptr::copy(sc as *const u8, d as *mut u8, n); }
-#[inline(always)] unsafe fn RtlZeroMemory(d: *mut c_void, n: usize) { core::ptr::write_bytes(d as *mut u8, 0, n); }
 
 // ---- FORCEINLINE / macro helpers (no exported symbol) ----
 #[inline(always)]
@@ -59,13 +58,38 @@ unsafe fn PALETTE_UnlockPalette(p: PPALETTE) {
 }
 
 // more macro/FORCEINLINE helpers
-#[inline(always)] fn BitsPerFormat<T: Into<i64>>(fmt: T) -> ULONG { gajBitsPerFormat[Into::<i64>::into(fmt) as usize] as ULONG }
-#[inline(always)] fn WIDTH_BYTES_ALIGN16<A: Into<i64>, B: Into<i64>>(cx: A, bpp: B) -> ULONG { let cx: i64 = cx.into(); let bpp: i64 = bpp.into(); (((cx * bpp + 15) & !15) >> 3) as ULONG }
-#[inline(always)] fn WIDTH_BYTES_ALIGN32<A: Into<i64>, B: Into<i64>>(cx: A, bpp: B) -> ULONG { let cx: i64 = cx.into(); let bpp: i64 = bpp.into(); (((cx * bpp + 31) & !31) >> 3) as ULONG }
-#[inline(always)] fn UlongToPtr(ul: u32) -> *mut c_void { ul as usize as *mut c_void }
-#[inline(always)] fn NtCurrentProcess() -> HANDLE { (-1isize as usize) as HANDLE }
-#[inline(always)] unsafe fn PALETTE_ShareLockPalette(h: HPALETTE) -> PPALETTE { GDIOBJ_ShareLockObj(h as HGDIOBJ, GDI_OBJECT_TYPE_PALETTE as DWORD) as PPALETTE }
-#[inline(always)] fn ROP4_FROM_INDEX(index: u32) -> u32 { index | (index << 8) }
+#[inline(always)]
+fn BitsPerFormat<T: Into<i64>>(fmt: T) -> ULONG {
+    gajBitsPerFormat[Into::<i64>::into(fmt) as usize] as ULONG
+}
+#[inline(always)]
+fn WIDTH_BYTES_ALIGN16<A: Into<i64>, B: Into<i64>>(cx: A, bpp: B) -> ULONG {
+    let cx: i64 = cx.into();
+    let bpp: i64 = bpp.into();
+    (((cx * bpp + 15) & !15) >> 3) as ULONG
+}
+#[inline(always)]
+fn WIDTH_BYTES_ALIGN32<A: Into<i64>, B: Into<i64>>(cx: A, bpp: B) -> ULONG {
+    let cx: i64 = cx.into();
+    let bpp: i64 = bpp.into();
+    (((cx * bpp + 31) & !31) >> 3) as ULONG
+}
+#[inline(always)]
+fn UlongToPtr(ul: u32) -> *mut c_void {
+    ul as usize as *mut c_void
+}
+#[inline(always)]
+fn NtCurrentProcess() -> HANDLE {
+    (-1isize as usize) as HANDLE
+}
+#[inline(always)]
+unsafe fn PALETTE_ShareLockPalette(h: HPALETTE) -> PPALETTE {
+    GDIOBJ_ShareLockObj(h as HGDIOBJ, GDI_OBJECT_TYPE_PALETTE as DWORD) as PPALETTE
+}
+#[inline(always)]
+fn ROP4_FROM_INDEX(index: u32) -> u32 {
+    index | (index << 8)
+}
 
 // ---- real exported symbols ----
 // BitmapFormat, SetLastNtError, RECTL_vMakeWellOrdered = FASTCALL.
@@ -815,7 +839,7 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
     Bits: LPBYTE,
     mut Info: LPBITMAPINFO,
     Usage: UINT,
-    _MaxBits: UINT,
+    MaxBits: UINT,
     _MaxInfo: UINT,
 ) -> INT {
     let mut pbmci: *mut BITMAPCOREINFO = core::ptr::null_mut();
@@ -1139,6 +1163,14 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                 ScanLines = core::cmp::min(ScanLines, abs_h - StartScan);
             }
 
+            let Some(image_bytes) =
+                image_bytes(width, ScanLines, bpp).filter(|&n| n <= MaxBits as usize)
+            else {
+                // Windows 11 leaves the last error alone.
+                ScanLines = 0;
+                break 'done;
+            };
+
             if abs_h < (*psurf).SurfObj.sizlBitmap.cy as u32 {
                 StartScan += (*psurf).SurfObj.sizlBitmap.cy as u32 - abs_h;
             }
@@ -1228,14 +1260,13 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
             if ret == 0 {
                 ScanLines = 0;
             } else {
-                // Bits is the caller's pjBits, which NtGdiGetDIBitsInternal pins with
-                // EngSecureMem for the whole GreGetDIBitsInternal call, so this copy
-                // into it cannot fault.
-                RtlCopyMemory(
-                    Bits as *mut core::ffi::c_void, // nolint: raw-user-access (pjBits is EngSecureMem-pinned)
-                    pDIBits,
-                    DIB_GetDIBImageBytes(width, ScanLines as INT, bpp as INT) as usize,
-                );
+                // Bits is a program's buffer, whose range NtGdiGetDIBitsInternal has checked for
+                // MaxBits bytes, or the clipboard's in the kernel.
+                let copied = ntkrnl_sys::probe::safe_copy_raw(Bits.cast(), pDIBits, image_bytes);
+                if copied.is_err() {
+                    ScanLines = 0;
+                    newLines = -1;
+                }
             }
 
             if newLines != -1 {
@@ -1297,7 +1328,7 @@ pub unsafe extern "system" fn NtGdiGetDIBitsInternal(
     pjBits: LPBYTE,
     pbmi: LPBITMAPINFO,
     iUsage: UINT,
-    cjMaxBits: UINT,
+    mut cjMaxBits: UINT,
     mut cjMaxInfo: UINT,
 ) -> INT {
     let pbmiSafe: PBITMAPINFO;
@@ -1324,6 +1355,9 @@ pub unsafe extern "system" fn NtGdiGetDIBitsInternal(
 
     'cleanup: {
         if !pjBits.is_null() {
+            if cjMaxBits == 0 {
+                cjMaxBits = header_image_bytes(pbmiSafe, cScans);
+            }
             hSecure = EngSecureMem(pjBits as *mut _, cjMaxBits);
             if hSecure.is_null() {
                 break 'cleanup;
@@ -1549,11 +1583,7 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
             rcDst.right = rcDst.left + cxDst;
             rcDst.bottom = rcDst.top + cyDst;
             IntLPtoDP(pdc, core::ptr::addr_of_mut!(rcDst) as LPPOINT, 2);
-            RECTL_vOffsetRect(
-                &mut rcDst,
-                (*pdc).ptlDCOrig.x,
-                (*pdc).ptlDCOrig.y,
-            );
+            RECTL_vOffsetRect(&mut rcDst, (*pdc).ptlDCOrig.x, (*pdc).ptlDCOrig.y);
 
             if ((*pdc).fs as u32 & (DC_ACCUM_APP | DC_ACCUM_WMGR)) != 0 {
                 IntUpdateBoundsRect(pdc, core::ptr::addr_of_mut!(rcDst));
@@ -2398,6 +2428,37 @@ unsafe fn DIB_GetBitmapInfo_impl(
     -1
 }
 
+/// Bytes of `lines` rows, each padded to 32 bits; None when that doesn't fit an address.
+fn image_bytes(width: LONG, lines: UINT, bpp: WORD) -> Option<usize> {
+    let row = (u64::from(width.unsigned_abs()) * u64::from(bpp)).div_ceil(32) * 4;
+    usize::try_from(row.checked_mul(u64::from(lines))?).ok()
+}
+
+/// The size of an image of at most `scans` lines according to its header, for a caller that doesn't
+/// name one. 0 when the header names none either.
+unsafe fn header_image_bytes(info: *const BITMAPINFO, scans: UINT) -> UINT {
+    let (mut width, mut height, mut planes, mut bpp, mut compression, mut size) =
+        (0, 0, 0, 0, 0, 0);
+    DIB_GetBitmapInfo_impl(
+        info.cast(),
+        &mut width,
+        &mut height,
+        &mut planes,
+        &mut bpp,
+        &mut compression,
+        &mut size,
+    );
+    if compression != BI_RGB && compression != BI_BITFIELDS {
+        return size;
+    }
+    if planes == 0 {
+        return 0;
+    }
+    image_bytes(width, scans.min(height.unsigned_abs()), bpp)
+        .and_then(|n| UINT::try_from(n).ok())
+        .unwrap_or(0)
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn DIB_GetDIBImageBytes(width: INT, height: INT, depth: INT) -> INT {
     WIDTH_BYTES_ALIGN32(width, depth) as i32 * (if height < 0 { -height } else { height })
@@ -2663,7 +2724,7 @@ unsafe fn DIB_ConvertBitmapInfo_impl(pbmi: *const BITMAPINFO, Usage: DWORD) -> *
     let pNewBmi = ExAllocatePoolWithTag(PagedPool, (core::mem::size_of::<BITMAPINFOHEADER>() as u32 + ColorsSize) as _, TAG_DIB) as *mut BITMAPINFO;
     if pNewBmi.is_null() { return core::ptr::null_mut(); }
 
-    RtlZeroMemory(pNewBmi as *mut c_void, core::mem::size_of::<BITMAPINFOHEADER>() + ColorsSize as usize);
+    core::ptr::write_bytes(pNewBmi as *mut u8, 0, core::mem::size_of::<BITMAPINFOHEADER>() + ColorsSize as usize);
 
     (*pNewBmi).bmiHeader.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
     (*pNewBmi).bmiHeader.biBitCount = (*pbmci).bmciHeader.bcBitCount;
