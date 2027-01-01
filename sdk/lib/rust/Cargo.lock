@@ -10554,6 +10554,10 @@ dependencies = [
 ]
 
 [[package]]
+[[package]]
+name = "safe-save"
+version = "0.1.0"
+
 name = "sam-stub"
 version = "0.1.0"
 dependencies = [
