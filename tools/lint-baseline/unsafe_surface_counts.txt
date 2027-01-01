@@ -711,10 +711,10 @@ usbehci-rust 109
 usbhub-rust 190
 usbhub3-rust 3936
 usbohci-rust 82
-usbport-rust 328
+usbport-rust 326
 usbstor-rust 103
 usbuhci-rust 92
-usbxhci-rust 108
+usbxhci-rust 105
 user32-rust 2061
 user32-wsprintf-rust 13
 user32_optional_vista-rust 54

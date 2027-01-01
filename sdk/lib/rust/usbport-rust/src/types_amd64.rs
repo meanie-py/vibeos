@@ -5647,6 +5647,7 @@ pub struct _USBPORT_ENDPOINT {
     pub FlushPendingLock: LONG,
     pub StateLast: ULONG,
     pub StateNext: ULONG,
+    pub SubmitRetry: LONG,
     pub StateChangeLink: LIST_ENTRY,
     pub StateChangeSpinLock: KSPIN_LOCK,
     pub PendingTransferList: LIST_ENTRY,
@@ -5696,6 +5697,7 @@ pub struct _USBPORT_TRANSFER {
     pub SplitTransfersList: LIST_ENTRY,
     pub SplitLink: LIST_ENTRY,
     pub Period: ULONG,
+    pub RefusedSince: ULONG,
     pub IsoBlockPtr: PUSBPORT_ISO_BLOCK,
     pub SgList: USBPORT_SCATTER_GATHER_LIST,
 }
@@ -5813,7 +5815,11 @@ pub struct _USBPORT_DEVICE_EXTENSION {
     pub Usb2Extension: PUSB2_HC_EXTENSION,
     pub Bandwidth: [ULONG; 32usize],
     pub TtSpinLock: KSPIN_LOCK,
-    pub Padded: [ULONG; 28usize],
+    pub SubmitRetrySpinLock: KSPIN_LOCK,
+    pub SubmitRetryDue: ULONG,
+    pub SubmitRetryTimer: KTIMER,
+    pub SubmitRetryDpc: KDPC,
+    pub Padded: [ULONG; 56usize],
 }
 pub type USBPORT_DEVICE_EXTENSION = _USBPORT_DEVICE_EXTENSION;
 pub type PUSBPORT_DEVICE_EXTENSION = *mut _USBPORT_DEVICE_EXTENSION;
