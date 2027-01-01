@@ -2,12 +2,12 @@
 //! the start, a character, a line break) waits for the next one.
 //! From ME_StreamInText in editor.c. Tested on the host: riched20-blocks-test.
 
-pub const SIZE: usize = 4096;
+pub const BLOCK_BYTES: usize = 4096;
 const MARK: [u8; 3] = [0xEF, 0xBB, 0xBF];
 const CR: u16 = 0x0D;
 /// As many zero bytes follow UTF-8 when it is decoded, and go again afterwards. Our decoder gives up the rest of
 /// the text at a first byte that announces more than there is, also when the next one doesn't fit: E0 41.
-const PAD: usize = 3;
+const ZEROS_BEHIND: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Code {
@@ -22,10 +22,10 @@ pub struct Blocks {
     code: Option<Code>,
     /// What the text is without the mark.
     plain: Code,
-    bytes: [u8; SIZE + 3 + PAD],
+    bytes: [u8; BLOCK_BYTES + 3 + ZEROS_BEHIND],
     held: usize,
     // A block never gives more units than it has bytes, also UTF-8 that is broken.
-    wide: [u16; SIZE + 3 + PAD + 2],
+    wide: [u16; BLOCK_BYTES + 3 + ZEROS_BEHIND + 2],
     kept: core::ops::Range<usize>,
     /// How many bytes after the first of a character were at the ends of blocks.
     pub trailing: usize,
@@ -36,15 +36,15 @@ impl Blocks {
         Self {
             code: (code == Code::Utf16).then_some(code),
             plain: code,
-            bytes: [0; SIZE + 3 + PAD],
+            bytes: [0; BLOCK_BYTES + 3 + ZEROS_BEHIND],
             held: 0,
-            wide: [0; SIZE + 3 + PAD + 2],
+            wide: [0; BLOCK_BYTES + 3 + ZEROS_BEHIND + 2],
             kept: 0..0,
             trailing: 0,
         }
     }
 
-    /// The text that is complete with `block`, at most SIZE bytes. `last`: nothing comes after it.
+    /// The text that is complete with `block`, at most BLOCK_BYTES bytes. `last`: nothing comes after it.
     /// `lead`: whether a byte starts a character of two bytes in the code page of the system.
     pub fn take(
         &mut self,
@@ -101,9 +101,13 @@ impl Blocks {
                 _ if bytes.is_empty() => 0,
                 Code::System => decode(code, bytes, &mut self.wide[start..]),
                 Code::Utf8 => {
-                    self.bytes[size..size + PAD].fill(0);
-                    decode(code, &self.bytes[from..size + PAD], &mut self.wide[start..])
-                        .saturating_sub(PAD)
+                    self.bytes[size..size + ZEROS_BEHIND].fill(0);
+                    decode(
+                        code,
+                        &self.bytes[from..size + ZEROS_BEHIND],
+                        &mut self.wide[start..],
+                    )
+                    .saturating_sub(ZEROS_BEHIND)
                 }
             };
         self.bytes[..open].copy_from_slice(&waiting[..open]);

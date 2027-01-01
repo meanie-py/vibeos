@@ -1,6 +1,6 @@
 // editor.c:4511 `#define MAX_PREFIX_LEN 9` (local to the prefix-matching function).
 const MAX_PREFIX_LEN: usize = 9;
-use crate::riched20::blocks::{Blocks, Code, SIZE};
+use crate::riched20::blocks::{Blocks, Code, BLOCK_BYTES};
 use crate::riched20::reader::BeginFile;
 use crate::riched20::style::ME_AddRefStyle;
 use crate::riched20::style::ME_ApplyStyle;
@@ -325,7 +325,7 @@ unsafe extern "C" fn ME_StreamInText(
         }
         let last = (*stream).dwSize == 0;
         let buffer = core::ptr::addr_of!((*stream).buffer).cast::<u8>();
-        let block = core::slice::from_raw_parts(buffer, ((*stream).dwSize as usize).min(SIZE));
+        let block = core::slice::from_raw_parts(buffer, ((*stream).dwSize as usize).min(BLOCK_BYTES));
         let text = blocks.take(
             block,
             last,

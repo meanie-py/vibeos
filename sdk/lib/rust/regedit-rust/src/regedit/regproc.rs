@@ -92,6 +92,7 @@ pub const UNKNOWN_DATA: i32 = 15;
 pub const SET_VALUE: i32 = 16;
 pub const NB_PARSER_STATES: i32 = 17;
 
+// nolint: struct-vs-clang (Rust-only: regproc.c is not compiled, and only regproc.rs makes and reads this; `cut` comes after the C's fields, which keep their order and offsets)
 #[repr(C)]
 pub struct parser {
     pub file: *mut FILE,

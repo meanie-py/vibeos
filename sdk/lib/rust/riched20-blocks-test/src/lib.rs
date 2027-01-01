@@ -8,7 +8,7 @@ mod blocks;
 #[path = "../../rtl-strings/src/core_rs/utf8.rs"]
 mod utf8;
 
-use blocks::{Blocks, Code, SIZE};
+use blocks::{Blocks, Code, BLOCK_BYTES};
 
 const MARK: &[u8] = b"\xEF\xBB\xBF";
 
@@ -209,16 +209,16 @@ fn full_blocks() {
             for tail in [&b"a"[..], b"\0", b"\n", b"\r\n", b"\x80", "𝄞".as_bytes()] {
                 for shift in 0..9 {
                     let mut text = head.to_vec();
-                    text.resize(SIZE - shift, b'a');
+                    text.resize(BLOCK_BYTES - shift, b'a');
                     text.extend(piece);
-                    while text.len() < 3 * SIZE + 100 {
+                    while text.len() < 3 * BLOCK_BYTES + 100 {
                         text.extend(tail);
                     }
                     for code in [Code::System, Code::Utf8, Code::Utf16] {
                         check(
                             code,
                             &text,
-                            text.chunks(SIZE),
+                            text.chunks(BLOCK_BYTES),
                             &format!("{piece:02X?} {tail:02X?} {shift}"),
                         );
                     }
@@ -290,10 +290,10 @@ fn right_text_is_right() {
     for text in [
         "aé€𝄞x日".repeat(3000),
         "a\0é\0\0€\0\0\0𝄞\0\0\0\0".repeat(2000),
-        "\0".repeat(2 * SIZE - 3),
+        "\0".repeat(2 * BLOCK_BYTES - 3),
     ] {
         let bytes = [MARK, text.as_bytes()].concat();
-        for size in [SIZE, SIZE - 1, 1000, 7, 1] {
+        for size in [BLOCK_BYTES, BLOCK_BYTES - 1, 1000, 7, 1] {
             let doc = in_blocks(Code::System, bytes.chunks(size));
             assert!(
                 doc == [Part::Text(text.encode_utf16().collect())],
