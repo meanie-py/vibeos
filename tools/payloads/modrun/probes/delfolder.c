@@ -161,24 +161,70 @@ static DWORD junction(const wchar_t *link, const wchar_t *target)
 }
 
 static BOOL aborted;
-static int operate(UINT what, const wchar_t *from, const wchar_t *to, FILEOP_FLAGS flags)
+static int operate_lists(UINT what, const wchar_t *from, const wchar_t *to, FILEOP_FLAGS flags)
 {
-    static wchar_t from0[MAX_PATH + 2], to0[MAX_PATH + 2];
     int (WINAPI *op)(LPSHFILEOPSTRUCTW) = (void *)GetProcAddress(shell, "SHFileOperationW");
     SHFILEOPSTRUCTW s = { 0 };
     int result;
+    s.wFunc = what;
+    s.pFrom = from;
+    s.pTo = to;
+    s.fFlags = flags;
+    result = op(&s);
+    aborted = s.fAnyOperationsAborted;
+    return result;
+}
+
+static int operate(UINT what, const wchar_t *from, const wchar_t *to, FILEOP_FLAGS flags)
+{
+    static wchar_t from0[MAX_PATH + 2], to0[MAX_PATH + 2];
     memset(from0, 0, sizeof(from0));
     memset(to0, 0, sizeof(to0));
     wcscpy(from0, from);
     if (to)
         wcscpy(to0, to);
-    s.wFunc = what;
-    s.pFrom = from0;
-    s.pTo = to ? to0 : NULL;
-    s.fFlags = flags;
-    result = op(&s);
-    aborted = s.fAnyOperationsAborted;
-    return result;
+    return operate_lists(what, from0, to ? to0 : NULL, flags);
+}
+
+/* `targets` with one more behind them that is too long for a path. */
+static void long_name_last(UINT what, int sources, const wchar_t *targets, int length, FILEOP_FLAGS multi)
+{
+    wchar_t to[1000] = { 0 };
+    int i, result;
+    CreateDirectoryW(TREE, NULL);
+    CreateDirectoryW(DEST, NULL);
+    touch(TREE L"\\1.txt");
+    touch(TREE L"\\2.txt");
+    memcpy(to, targets, length * sizeof(wchar_t));
+    for (i = 0; i < 2 * MAX_PATH; i++)
+        to[length + i] = L'a';
+    result = operate_lists(what, sources == 1 ? TREE L"\\1.txt\0" : TREE L"\\1.txt\0" TREE L"\\2.txt\0", to,
+                           QUIET | multi);
+    printf("result=%d aborted=%d source=%d arrived=%d", result, aborted, count(TREE), count(DEST));
+}
+#define LIST(names) names, sizeof(names) / sizeof(wchar_t)
+
+static BOOL long_name(const char *what)
+{
+    static const wchar_t one[] = DEST L"\\one.txt", folder[] = DEST, two[] = DEST L"\\one.txt\0" DEST L"\\two.txt",
+                         folders[] = DEST L"\0" DEST L"\\two.txt";
+    if (!strcmp(what, "extra-copy"))
+        long_name_last(FO_COPY, 1, LIST(one), 0);
+    else if (!strcmp(what, "extra-move"))
+        long_name_last(FO_MOVE, 1, LIST(one), 0);
+    else if (!strcmp(what, "extra-copy-two"))
+        long_name_last(FO_COPY, 2, LIST(folder), 0);
+    else if (!strcmp(what, "extra-copy-multi"))
+        long_name_last(FO_COPY, 2, LIST(folders), FOF_MULTIDESTFILES);
+    else if (!strcmp(what, "extra-move-multi"))
+        long_name_last(FO_MOVE, 2, LIST(two), FOF_MULTIDESTFILES);
+    else if (!strcmp(what, "needed-copy"))
+        long_name_last(FO_COPY, 2, LIST(one), FOF_MULTIDESTFILES);
+    else if (!strcmp(what, "needed-move"))
+        long_name_last(FO_MOVE, 2, LIST(one), FOF_MULTIDESTFILES);
+    else
+        return FALSE;
+    return TRUE;
 }
 
 /* TREE\first.txt and TREE\<120>\<100>\<file of 100>: the folders' names fit, the file's does not.
@@ -352,6 +398,8 @@ static void large(void)
 
 static const char *const cases[] = {
     "long-file", "long-folder", "long-copy", "long-move", "edge", "large",
+    "extra-copy", "extra-move", "extra-copy-two", "extra-copy-multi", "extra-move-multi",
+    "needed-copy", "needed-move",
     "junction-inside", "junction-itself", "junction-bin", "junction-move-inside", "junction-move-itself",
     "junction-onto-file",
     "symlink-inside", "symlink-itself", "symlink-bin", "symlink-move-inside", "symlink-move-itself",
@@ -372,7 +420,7 @@ static void one(const char *what)
             large();
         else if (!strcmp(what, "edge"))
             edge();
-        else {
+        else if (!long_name(what)) {
             symlink_not_junction = !strncmp(what, "symlink", 7);
             if (!strcmp(link, "-bin"))
                 link_bin();

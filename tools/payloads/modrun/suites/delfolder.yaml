@@ -5,6 +5,8 @@
 # removes or moves the link alone, and where a file has the link's name it gives 126. A copy whose
 # path gets too long gives 121 there too; the deletes and the move work there. Here a delete stops at
 # the first path that doesn't fit, and what came before it is gone (files= counts what's left).
+# extra-*: a target name too long for a path is no error where no source needs it, as in Wine's
+# shlfileop test. These and needed-* haven't been run on Windows 11.
 module: delfolder
 variants:
   rust: '%SystemRoot%\bin\modrun\delfolder.exe'
@@ -19,6 +21,13 @@ cases:
       - 'long-move: result=121 aborted=0 source=1 arrived=0 cwd=3 outside=2'
       - 'edge: result=206 aborted=0 tree=1 deep=1 files=0 cwd=3 outside=2'
       - 'large: copy=0/200 move=0/0/200 delete=0/0 bin=0/0 aborted=0 cwd=3 outside=2'
+      - 'extra-copy: result=0 aborted=0 source=2 arrived=1 cwd=3 outside=2'
+      - 'extra-move: result=0 aborted=0 source=1 arrived=1 cwd=3 outside=2'
+      - 'extra-copy-two: result=0 aborted=0 source=2 arrived=2 cwd=3 outside=2'
+      - 'extra-copy-multi: result=0 aborted=0 source=2 arrived=2 cwd=3 outside=2'
+      - 'extra-move-multi: result=0 aborted=0 source=0 arrived=2 cwd=3 outside=2'
+      - 'needed-copy: result=206 aborted=0 source=2 arrived=0 cwd=3 outside=2'
+      - 'needed-move: result=206 aborted=0 source=2 arrived=0 cwd=3 outside=2'
       - 'junction-inside: no link, err=1 cwd=3 outside=2'
       - 'junction-itself: no link, err=1 cwd=3 outside=2'
       - 'junction-bin: no link, err=1 cwd=3 outside=2'

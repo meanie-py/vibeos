@@ -1657,7 +1657,20 @@ unsafe extern "C" fn parse_wildcard_files(flList: *mut FILE_LIST, szFile: PCWSTR
 
     FindClose(hFile);
 }
-unsafe extern "C" fn parse_file_list(flList: *mut FILE_LIST, szFiles: PCWSTR) -> i32 {
+/// How many of the targets an operation uses, counted from the first. Copying and moving choose
+/// theirs by this, and a target too long for a path is refused by it beforehand.
+fn targets_used(wFunc: u32, multiDest: BOOL, sources: u32, targets: u32) -> u32 {
+    match wFunc {
+        _ if multiDest == 0 => 1,
+        // One for each source, or else the first for all.
+        FO_COPY if sources != targets => 1,
+        FO_COPY | FO_MOVE => sources.min(targets),
+        _ => 1,
+    }
+}
+/// A name too long for a path is an error. With `keep_long` it is in the list as an empty one
+/// instead: the operations look at how many targets there are, also at those they don't use.
+unsafe extern "C" fn parse_file_list(flList: *mut FILE_LIST, szFiles: PCWSTR, keep_long: bool) -> i32 {
     let mut ptr = szFiles;
     let mut szCurFile = [0u16; MAX_PATH as usize + 1];
     let mut i: u32 = 0;
@@ -1688,17 +1701,23 @@ unsafe extern "C" fn parse_file_list(flList: *mut FILE_LIST, szFiles: PCWSTR) ->
             let mut folder = [0u16; MAX_PATH as usize + 1];
             let len = GetCurrentDirectoryW((MAX_PATH) as u32, folder.as_mut_ptr());
             if len >= MAX_PATH as u32 || !join_path(&mut szCurFile, folder.as_ptr(), ptr) {
-                (*flList).dwNumFiles = i;
-                return (ERROR_FILENAME_EXCED_RANGE) as i32;
+                if !keep_long {
+                    (*flList).dwNumFiles = i;
+                    return (ERROR_FILENAME_EXCED_RANGE) as i32;
+                }
+                szCurFile[0] = 0;
             }
             (*flList).feFiles.offset(i as isize).write_bytes(0, 1);
             (*(*flList).feFiles.offset(i as isize)).bFromRelative = TRUE;
         } else {
-            if lstrlenW(ptr) >= MAX_PATH as i32 {
+            if lstrlenW(ptr) < MAX_PATH as i32 {
+                lstrcpyW(szCurFile.as_mut_ptr(), ptr);
+            } else if !keep_long {
                 (*flList).dwNumFiles = i;
                 return (ERROR_FILENAME_EXCED_RANGE) as i32;
+            } else {
+                szCurFile[0] = 0;
             }
-            lstrcpyW(szCurFile.as_mut_ptr(), ptr);
             (*flList).feFiles.offset(i as isize).write_bytes(0, 1);
             (*(*flList).feFiles.offset(i as isize)).bFromRelative = FALSE;
         }
@@ -1843,8 +1862,8 @@ unsafe extern "C" fn copy_dir_to_dir(op: *mut FileOperation, feFrom: *const FILE
 
     ZeroMemory(&raw mut flFromNew as *mut c_void, core::mem::size_of::<FILE_LIST>());
     ZeroMemory(&raw mut flToNew as *mut c_void, core::mem::size_of::<FILE_LIST>());
-    parse_file_list(&raw mut flFromNew, szFrom.as_ptr());
-    parse_file_list(&raw mut flToNew, szTo.as_ptr());
+    parse_file_list(&raw mut flFromNew, szFrom.as_ptr(), false);
+    parse_file_list(&raw mut flToNew, szTo.as_ptr(), false);
 
     copy_files(op, FALSE, &flFromNew, &raw mut flToNew);
 
@@ -1923,11 +1942,12 @@ unsafe extern "C" fn copy_files(op: *mut FileOperation, multiDest: BOOL, flFrom:
         unsafe {
             destroy_file_list(flTo);
             ZeroMemory(flTo as *mut _, core::mem::size_of::<FILE_LIST>());
-            parse_file_list(flTo, curdir.as_ptr());
+            parse_file_list(flTo, curdir.as_ptr(), false);
         }
         fileDest = unsafe { (*flTo).feFiles.add(0 as usize) as *const FILE_ENTRY };
     }
 
+    let used = unsafe { targets_used(FO_COPY, multiDest, (*flFrom).dwNumFiles, (*flTo).dwNumFiles) };
     if multiDest != 0 {
         if unsafe { (*flFrom).bAnyFromWildcard != 0 } {
             return (ERROR_CANCELLED) as i32;
@@ -1981,7 +2001,7 @@ unsafe extern "C" fn copy_files(op: *mut FileOperation, multiDest: BOOL, flFrom:
     while i < unsafe { (*flFrom).dwNumFiles } {
         entryToCopy = unsafe { (*flFrom).feFiles.add(i as usize) as *const FILE_ENTRY };
 
-        if multiDest != 0 && unsafe { (*flTo).dwNumFiles > 1 } {
+        if used > 1 {
             fileDest = unsafe { (*flTo).feFiles.add(i as usize) as *const FILE_ENTRY };
         }
 
@@ -2243,8 +2263,8 @@ unsafe extern "C" fn move_dir_to_dir(op: *mut FileOperation, feFrom: *const FILE
     ZeroMemory(core::ptr::addr_of_mut!(flToNew) as *mut core::ffi::c_void,
         core::mem::size_of::<FILE_LIST>());
 
-    parse_file_list(core::ptr::addr_of_mut!(flFromNew), szFrom.as_ptr());
-    parse_file_list(core::ptr::addr_of_mut!(flToNew), szTo.as_ptr());
+    parse_file_list(core::ptr::addr_of_mut!(flFromNew), szFrom.as_ptr(), false);
+    parse_file_list(core::ptr::addr_of_mut!(flToNew), szTo.as_ptr(), false);
 
     move_files(op, FALSE, &raw const flFromNew, &raw const flToNew);
 
@@ -2340,6 +2360,7 @@ unsafe extern "C" fn move_files(
         mismatched = (*flFrom).dwNumFiles as i32 - (*flTo).dwNumFiles as i32;
     }
 
+    let used = targets_used(FO_MOVE, multiDest, (*flFrom).dwNumFiles, (*flTo).dwNumFiles);
     let mut fileDest: *mut FILE_ENTRY = (*flTo).feFiles.offset(0);
     let mut i: u32 = 0;
     while i < (*flFrom).dwNumFiles {
@@ -2350,7 +2371,7 @@ unsafe extern "C" fn move_files(
         }
 
         if multiDest != 0 {
-            if i >= (*flTo).dwNumFiles {
+            if i >= used {
                 break;
             }
             fileDest = (*flTo).feFiles.offset(i as isize);
@@ -2580,13 +2601,18 @@ pub unsafe extern "C" fn SHELL32_FileOperation(
         core::mem::size_of::<FILE_LIST>(),
     );
 
-    ret = parse_file_list(&mut flFrom, (*lpFileOp).pFrom);
+    ret = parse_file_list(&mut flFrom, (*lpFileOp).pFrom, false);
     if ret != 0 {
         return refuse_lists(lpFileOp, &mut flFrom, &mut flTo, ret);
     }
 
     if (*lpFileOp).wFunc != FO_DELETE
-        && parse_file_list(&mut flTo, (*lpFileOp).pTo) == (ERROR_FILENAME_EXCED_RANGE) as i32
+        && parse_file_list(&mut flTo, (*lpFileOp).pTo, true) == S_OK
+        && {
+            let multi = ((*lpFileOp).fFlags & FOF_MULTIDESTFILES as u16 != 0) as BOOL;
+            let used = targets_used((*lpFileOp).wFunc, multi, flFrom.dwNumFiles, flTo.dwNumFiles);
+            (0..used.min(flTo.dwNumFiles) as usize).any(|i| *(*flTo.feFiles.add(i)).szFullPath == 0)
+        }
     {
         // With no destination at all, copy_files would take the current folder.
         return refuse_lists(lpFileOp, &mut flFrom, &mut flTo, ERROR_FILENAME_EXCED_RANGE as i32);
