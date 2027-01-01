@@ -1129,7 +1129,6 @@ A row goes once its fix has landed. **Plan:** this section.
 | **SD card:** a passing error on the bus counts as a bad block and is not tried again | a write is lost that a second try would have saved | rpi-bringup |
 | **NVMe, virtio disk:** every error counts as a bad block and is not tried again | as above | CRT, branch nvme-errors |
 | **virtio disk on PCI:** a flush reports success after the driver has given up on the disk | a database believes that its data is safe | CRT, branch nvme-errors |
-| **CD writer:** 4 s for a cache flush instead of 40 s, or 260 s | burning ends with an error | CRT, branch cdrom-shims |
 | **VERIFY** answers "good" without reading: NVMe, virtio and SD card | a surface check never finds a bad block | CRT (scsidisk), rpi-bringup (sdhc has its own copy), if small |
 | **Ping:** the TTL is ignored and routers' error replies are dropped (netstack) | `tracert` shows one hop, `ping` never says "unreachable" | rpi-bringup |
 | **Network counters** are always 0, the speed always 100 Mbit/s (netstack) | 0 bytes in the connection's status window and in `netstat -e` | rpi-bringup |
@@ -1141,9 +1140,7 @@ A row goes once its fix has landed. **Plan:** this section.
 | **`RtlFreeSid`** never frees | every SID from `AllocateAndInitializeSid` leaks | fex |
 | **`CallbackMayRunLong`** always says no | thread pool users | fex |
 | **`ImmEnumInputContext`** always fails | input methods, `imm32_apitest` | fex, branch win32k-imm-nls |
-| **gdiplus, mpr, msvfw32, fltmc, gdi32:** one condition each is the wrong way round | among others, `GdipAddPathRectanglesI` refuses every valid call | lint-rs, branch inverted-conditions; a lint follows |
-| **ws2_32:** two conditions about socket providers are the wrong way round | systems with a second provider | rustconv-speedrun, branch winsock-on-demand |
-| **classpnp, cdrom:** the wrong list of errors that a user can fix; stack flags and registry names in cdrom | "insert a disc" messages; the safe-removal choice is gone after a restart | CRT, branches userinduced-errors and cdrom-shims |
+| **classpnp:** the wrong list of errors that a user can fix | "insert a disc" messages | CRT, branch userinduced-errors |
 | **Page faults:** a check that turns a locking mistake in the kernel into a clear error is missing | only when the kernel already has a bug | research, check first |
 
 **USB, owner smp-bringup:**
