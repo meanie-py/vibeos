@@ -24,8 +24,8 @@ pub unsafe extern "system" fn DllMain(
         DLL_PROCESS_ATTACH => {
             DisableThreadLibraryCalls(hinstDll);
             RegInitialize();
-            // Seeds RtlGenRandom now: its first call may come from a thread acting as a user who may
-            // not open the source. If this fails, that call tries again.
+            // Opens RtlGenRandom's source and gets the first seed while the DLL loads. If that fails,
+            // the first call does it.
             crate::misc_sysfunc::SystemFunction036([0u8].as_mut_ptr().cast(), 1);
             // A 32-bit advapi32 under WoW64 talks to the 64-bit services.exe,
             // whose byte-buffer replies need narrowing (service/wow64.rs).
