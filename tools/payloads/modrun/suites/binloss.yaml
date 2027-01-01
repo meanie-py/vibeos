@@ -1,6 +1,8 @@
 # What goes into the Recycle Bin comes out again: a full disk, a busy file, record files with gaps,
 # four programs at once, a folder that is gone. Nothing may be lost. No oracle: the C loses files.
-# The guest's FAT disk can't hold a file over 4 GB; `vibeos-cli winref run` tries one on Windows 11.
+# The guest's FAT disk can't hold a file over 4 GB, so that case is read, not run. On Windows 11
+# (`vibeos-cli winref run`, 20261231) the test uses a substituted drive letter, which has no bin:
+# only the copies and moves say something there.
 module: binloss
 variants:
   rust: '%SystemRoot%\bin\modrun\binloss.exe'
