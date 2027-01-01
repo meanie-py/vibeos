@@ -17,7 +17,7 @@ const MAXINDEX: u64 = 0xFFFF_FFFF_FFFF_FFFF;
 
 #[inline]
 fn words_for(size: u64) -> usize {
-    ((size + BITS - 1) / BITS) as usize
+    size.div_ceil(BITS) as usize
 }
 
 /// Length of a contiguous run of clear bits starting at `start`
@@ -170,14 +170,16 @@ pub fn set_bits(buf: &mut [u64], start: u64, count: u64) {
 }
 
 pub fn are_bits_clear(buf: &[u64], size: u64, start: u64, length: u64) -> bool {
-    if start + length > size || start + length <= start {
+    let end = start.wrapping_add(length);
+    if end > size || end <= start {
         return false;
     }
     run_length_clear(buf, size, start, length) >= length
 }
 
 pub fn are_bits_set(buf: &[u64], size: u64, start: u64, length: u64) -> bool {
-    if start + length > size || start + length <= start {
+    let end = start.wrapping_add(length);
+    if end > size || end <= start {
         return false;
     }
     run_length_set(buf, size, start, length) >= length
@@ -379,7 +381,8 @@ pub fn find_clear_runs(
                 }
             }
         }
-        from += length;
+        // As in ops.rs: past the run, where the C can meet the same one again.
+        from = start + length;
     }
 
     count as u64

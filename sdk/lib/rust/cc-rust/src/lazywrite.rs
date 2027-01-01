@@ -60,7 +60,7 @@ pub static CcLazyWriteIos: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
 pub static mut LazyWriter: LAZY_WRITER = unsafe { core::mem::zeroed() };
 #[no_mangle]
-pub static mut CcTwilightLookasideList: _NPAGED_LOOKASIDE_LIST = unsafe { core::mem::zeroed() };
+pub static mut CcTwilightLookasideList: _NPAGED_LOOKASIDE_LIST = crate::view::NO_LOOKASIDE;
 #[no_mangle]
 pub static mut CcExpressWorkQueue: LIST_ENTRY = crate::view::NO_LIST;
 #[no_mangle]

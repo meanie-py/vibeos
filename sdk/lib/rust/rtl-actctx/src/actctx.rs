@@ -5691,13 +5691,17 @@ pub unsafe extern "system" fn RtlFreeThreadActivationContextStack() {
 
 #[no_mangle]
 pub unsafe extern "system" fn RtlGetActiveActivationContext(handle: *mut HANDLE) -> NTSTATUS {
-    if !(*(*NtCurrentTeb()).ActivationContextStackPointer).ActiveFrame.is_null() {
-        core::ptr::write_volatile(handle, (*((*(*NtCurrentTeb()).ActivationContextStackPointer).ActiveFrame
-            as PRTL_ACTIVATION_CONTEXT_STACK_FRAME))
-            .ActivationContext as HANDLE);
-        RtlAddRefActivationContext(*handle);
+    let frame = (*(*NtCurrentTeb()).ActivationContextStackPointer).ActiveFrame
+        as PRTL_ACTIVATION_CONTEXT_STACK_FRAME;
+    let active: HANDLE = if frame.is_null() {
+        core::ptr::null_mut()
     } else {
-        core::ptr::write_volatile(handle, core::ptr::null_mut());
+        (*frame).ActivationContext as HANDLE
+    };
+    // A bad `handle` faults in the caller, as in the C; the std store would panic.
+    RtlCopyMemory(handle.cast(), (&raw const active).cast(), core::mem::size_of::<HANDLE>() as SIZE_T);
+    if !frame.is_null() {
+        RtlAddRefActivationContext(active);
     }
 
     STATUS_SUCCESS

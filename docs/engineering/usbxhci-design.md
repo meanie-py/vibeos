@@ -90,7 +90,7 @@ sees a USB2 root hub.
   ReopenEndpoint). It does this to EP0 right after SET_ADDRESS. So nothing that
   must outlive that can sit in an endpoint buffer: each slot's output device
   context and EP0 ring live in the controller's common buffer (two pages per slot,
-  16 slots), and a re-opened EP0 finds its slot by usbport's device address. Only
+  32 slots), and a re-opened EP0 finds its slot by usbport's device address. Only
   non-default endpoints keep their ring in their own buffer.
 - **The table above is right.** Open EP0 at address 0 → Enable Slot + Address
   Device (BSR=1); the SET_ADDRESS request → Address Device (BSR=0), completed

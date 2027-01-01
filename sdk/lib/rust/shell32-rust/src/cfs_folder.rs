@@ -1532,24 +1532,6 @@ pub unsafe fn CFSFolder_GetDefaultFSColumnState_body(this: *mut CFSFolder, iColu
     S_OK
 }
 
-pub unsafe fn SHELL32_GetCLSIDForDirectory_body(pwszDir: LPCWSTR, KeyName: LPCWSTR, pclsidFolder: *mut CLSID) -> HRESULT {
-    let mut wszCLSIDValue: [u16; CHARS_IN_GUID as usize] = [0u16; CHARS_IN_GUID as usize];
-    let mut wszDesktopIni: [u16; MAX_PATH] = [0u16; MAX_PATH];
-
-    StringCchCopyW(wszDesktopIni.as_mut_ptr(), MAX_PATH, pwszDir);
-    StringCchCatW(wszDesktopIni.as_mut_ptr(), MAX_PATH, CPP_COM_WSTR_0EEFFF37A29C.as_ptr());
-
-    if GetPrivateProfileStringW(CPP_COM_WSTR_932FF3CCC020.as_ptr(),
-                              KeyName,
-                              CPP_COM_WSTR_96A296D224F2.as_ptr(),
-                              wszCLSIDValue.as_mut_ptr(),
-                              CHARS_IN_GUID,
-                              wszDesktopIni.as_ptr()) != 0 {
-        return CLSIDFromString(wszCLSIDValue.as_ptr(), pclsidFolder);
-    }
-    E_FAIL
-}
-
 pub unsafe fn CFSFolder__ParseSimple_body(this: *mut CFSFolder, lpszDisplayName: LPOLESTR, pFind: *mut WIN32_FIND_DATAW, ppidl: *mut LPITEMIDLIST) -> HRESULT {
     let mut pchNext: *mut u16 = lpszDisplayName;
     *ppidl = core::ptr::null_mut();
@@ -1820,7 +1802,7 @@ pub unsafe fn CFSFolder_BindToObject_v1_body(this: *mut CFSFolder, pidl: PCUIDLI
         let attribs = (*pData).uFileAttribs as DWORD;
         if (attribs & (FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_READONLY)) != 0 {
             let mut hr: HRESULT;
-            hr = SHELL32_GetCLSIDForDirectory_body(
+            hr = crate::cfs_folder_tu::SHELL32_GetCLSIDForDirectory(
                 core::ptr::addr_of!(pfti.szTargetParsingName).cast(),
                 CPP_COM_WSTR_AFF3436D7481.as_ptr(),
                 &mut clsidFolder,
@@ -2012,7 +1994,7 @@ pub unsafe fn CFSFolder_CreateViewObject_body(this: *mut CFSFolder, hwndOwner: H
             );
             if (dwDirAttributes & (FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_READONLY)) != 0 {
                 let mut clsidFolder: CLSID = core::mem::zeroed();
-                hr = SHELL32_GetCLSIDForDirectory_body(
+                hr = crate::cfs_folder_tu::SHELL32_GetCLSIDForDirectory(
                     (*this).m_sPathTarget,
                     CPP_COM_WSTR_778F241FBB5C.as_ptr(),
                     &mut clsidFolder,
