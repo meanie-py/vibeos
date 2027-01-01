@@ -1199,9 +1199,8 @@ pub unsafe extern "system" fn InitSystemPartition(
         DPRINT1!("SetActivePartition(0x%p) failed?!\n", SystemPartition);
     }
 
-    if !(*SystemPartition).Volume.is_null() {
-        (*(*SystemPartition).Volume).NeedsCheck = (TRUE) as u8;
-    }
+    // The C marks the system volume for checking here. `FsVolCommitOpsQueue` marks it too, and until then the user can
+    // still choose another partition: a mark made here would have this volume checked, and repaired, all the same.
 
     return (TRUE) as u8;
 }

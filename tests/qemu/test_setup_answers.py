@@ -234,7 +234,7 @@ def test_enter_and_escape_keep_every_file(arch: str, work: Path) -> None:
             ("partitions", ["ret"], same),
             ("change-system", ["ret"], None),
             ("file-system", ["ret"], None),
-            ("directory", [], kept),
+            ("boot-loader", [], kept),
         ]
     )
     if "bios" in arch:  # no active partition, so setup doesn't ask about another one
@@ -261,7 +261,7 @@ def test_l_formats_the_chosen_partition_only(arch: str, work: Path) -> None:
         ("partitions", ["ret"], None),
         ("file-system", ["ret"], None),
         ("format-warning", ["l"], _untouched(work)),
-        ("directory", [], formatted),
+        ("boot-loader", [], formatted),
     ]
     _run(arch, work, disk, Walk(steps))
 
@@ -378,7 +378,7 @@ def test_setup_never_goes_on_to_a_third_disk(arch: str, work: Path) -> None:
         ("partitions", ["down", "down", "ret"], None),
         ("file-system", ["ret"], _untouched(work)),
         ("format", ["ret"], others),
-        ("directory", [], formatted),
+        ("boot-loader", [], formatted),
     ]
     _run(arch, work, disk, Walk(steps))
 
@@ -496,7 +496,7 @@ def test_the_first_disk_is_left_alone(arch: str, work: Path) -> None:
         steps += [
             ("file-system", ["ret"], _untouched(work)),
             ("format", ["ret"], unchanged),
-            ("directory", [], unchanged),
+            ("boot-loader", [], unchanged),
         ]
     _run(arch, work, disk, Walk(steps))
 
