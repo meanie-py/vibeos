@@ -215,9 +215,6 @@ impl<'s, 't> Flow<'s, 't> {
                 self.join(n, ends)
             }
             "let_declaration" => {
-                if field("value").is_some_and(|v| text(v, self.src).starts_with("crate::HANDLE_REFS.")) {
-                    return left(n, OWNED);
-                }
                 if mentions(field("pattern").unwrap(), self.src, self.var) {
                     return left(n, "the name is bound again");
                 }
@@ -420,6 +417,22 @@ fn acquired<'s>(stmt: Node, src: &'s str) -> Option<(&'s str, &'s str)> {
         .or_else(|| status_and_slot(stmt, src, "ObCreateObject", 9, 8))
 }
 
+/// `let x = REFS.adopt(var)` in any of its forms, whatever the pair of calls is named.
+fn takes_over(stmt: Node, src: &str, var: &str) -> bool {
+    stmt.kind() == "let_declaration"
+        && stmt.child_by_field_name("value").is_some_and(|value| {
+            let mut found = false;
+            walk(value, &mut |n| {
+                found |= n.kind() == "call_expression"
+                    && ["adopt", "Guard::new"]
+                        .iter()
+                        .any(|f| text(n.child_by_field_name("function").unwrap(), src).ends_with(f))
+                    && mentions(n.child_by_field_name("arguments").unwrap(), src, var);
+            });
+            found
+        })
+}
+
 /// Whether code behind the block, or an earlier turn of a loop around it, sees the same variable.
 fn outlives(block: Node, fetch: Node, function: Node, src: &str, var: &str) -> bool {
     let mut around = block.parent();
@@ -469,6 +482,9 @@ fn site<'t>(items: &[Node<'t>], at: usize, block: Node<'t>, function: Node<'t>, 
     let returns = function.child_by_field_name("return_type").map(|n| text(n, src));
     if returns != Some("NTSTATUS") {
         return left(items[at], "the function doesn't return a status");
+    }
+    if rest.iter().any(|n| takes_over(*n, src, var)) {
+        return left(items[at], OWNED);
     }
     if outlives(block, items[at], function, src, var) {
         return left(items[at], "the pointer is used outside the block that fetched it");
