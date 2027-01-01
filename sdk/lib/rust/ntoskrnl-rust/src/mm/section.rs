@@ -115,6 +115,7 @@ use ntkrnl_sys::ddk::{
     CcFlushCache,
     DbgkUnMapViewOfSection,
     RtlEnumerateGenericTable,
+    RtlEnumerateGenericTableWithoutSplaying,
     RtlGetElementGenericTable,
     RtlNumberGenericTableElements,
 };
@@ -1139,10 +1140,6 @@ unsafe fn MmMakeSegmentResident(
 }
 
 unsafe extern "system" fn MmpDeleteSection(ObjectBody: PVOID) {
-    MmpDeleteSectionInner(ObjectBody);
-}
-#[inline(always)]
-unsafe fn MmpDeleteSectionInner(ObjectBody: PVOID) {
     let Section = ObjectBody as PSECTION;
     if MiIsRosSectionObject(Section) == 0 {
         MiDeleteARM3Section(ObjectBody);
@@ -1726,6 +1723,25 @@ pub unsafe extern "system" fn MmArePagesResident(
 
 static mut TINY_TIME: LARGE_INTEGER = LARGE_INTEGER { QuadPart: -1 };
 
+/// The file offset behind the last page that the segment's page tables have room for, or 0. The segment is locked.
+/// The C takes the table that was added last, which is another one if the file was used from back to front: what
+/// lies behind it was then neither purged nor flushed. LastPage won't do either: it counts the pages in memory,
+/// and a purge also has to find one that is just being read.
+unsafe fn end_of_page_tables(segment: PMM_SECTION_SEGMENT) -> i64 {
+    let table = core::ptr::addr_of_mut!((*segment).PageTable);
+    let mut key: PVOID = core::ptr::null_mut();
+    let mut end = 0;
+    loop {
+        let page_table =
+            RtlEnumerateGenericTableWithoutSplaying(table, &mut key) as PCACHE_SECTION_PAGE_TABLE;
+        if page_table.is_null() {
+            return end; // they come by offset, so the last one counts
+        }
+        end = (*page_table).FileOffset.QuadPart
+            + ((*page_table).PageEntries.len() * PAGE_SIZE) as i64;
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn MmPurgeSegment(
     SectionObjectPointer: PSECTION_OBJECT_POINTERS,
@@ -1758,21 +1774,7 @@ pub unsafe extern "system" fn MmPurgeSegment(
     MmLockSectionSegment(segment as PVOID);
 
     if Length == 0 || Offset.is_null() {
-        let elem_count = RtlNumberGenericTableElements(
-            core::ptr::addr_of_mut!((*segment).PageTable)
-        );
-        if elem_count == 0 {
-            MmUnlockSectionSegment(segment as PVOID);
-            MmDereferenceSegment(segment);
-            return 1u8;
-        }
-
-        let page_table = RtlGetElementGenericTable(
-            core::ptr::addr_of_mut!((*segment).PageTable),
-            elem_count - 1,
-        ) as PCACHE_SECTION_PAGE_TABLE;
-        purge_end.QuadPart = (*page_table).FileOffset.QuadPart
-            + (core::mem::size_of::<[usize; 256]>() / core::mem::size_of::<usize>()) as i64 * PAGE_SIZE as i64;
+        purge_end.QuadPart = end_of_page_tables(segment);
     }
 
     purge_start.QuadPart = (purge_start.QuadPart as u64 & !(PAGE_SIZE as u64 - 1)) as i64;
@@ -1959,25 +1961,7 @@ pub unsafe extern "system" fn MmFlushSegment(
 
     if Offset.is_null() {
         flush_start.QuadPart = 0;
-
-        let elem_count = RtlNumberGenericTableElements(
-            core::ptr::addr_of_mut!((*segment).PageTable)
-        );
-        if elem_count == 0 {
-            MmUnlockSectionSegment(segment as PVOID);
-            MmDereferenceSegment(segment);
-            if !Iosb.is_null() {
-                (*Iosb).__bindgen_anon_1.Status = STATUS_SUCCESS;
-            }
-            return STATUS_SUCCESS;
-        }
-
-        let page_table = RtlGetElementGenericTable(
-            core::ptr::addr_of_mut!((*segment).PageTable),
-            elem_count - 1,
-        ) as PCACHE_SECTION_PAGE_TABLE;
-        flush_end.QuadPart = (*page_table).FileOffset.QuadPart
-            + (core::mem::size_of::<[usize; 256]>() / core::mem::size_of::<usize>()) as i64 * PAGE_SIZE as i64;
+        flush_end.QuadPart = end_of_page_tables(segment);
     }
 
     flush_start.QuadPart = (flush_start.QuadPart as u64 & !(PAGE_SIZE as u64 - 1)) as i64;

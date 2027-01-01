@@ -151,6 +151,7 @@ pub mod code_identity;
 pub mod depfile;
 pub mod helper_api;
 pub mod json;
+pub mod licences;
 pub mod link_guard;
 pub mod manifest_api;
 pub mod media_manifest;
