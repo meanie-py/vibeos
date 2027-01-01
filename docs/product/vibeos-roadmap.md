@@ -1127,9 +1127,7 @@ A row goes once its fix has landed. **Plan:** this section.
 |---|---|---|
 | **SD card (sdhc):** a write that the card reports as failed counts as written; only "ready" is read from its status | a file is damaged and nobody hears of it | rpi-bringup |
 | **SD card:** a passing error on the bus counts as a bad block and is not tried again | a write is lost that a second try would have saved | rpi-bringup |
-| **NVMe, virtio disk:** every error counts as a bad block and is not tried again | as above | CRT, branch nvme-errors |
-| **virtio disk on PCI:** a flush reports success after the driver has given up on the disk | a database believes that its data is safe | CRT, branch nvme-errors |
-| **VERIFY** answers "good" without reading: NVMe, virtio and SD card | a surface check never finds a bad block | CRT (scsidisk), rpi-bringup (sdhc has its own copy), if small |
+| **VERIFY** on an SD card answers "good" without reading | a surface check never finds a bad block | rpi-bringup |
 | **Ping:** the TTL is ignored and routers' error replies are dropped (netstack) | `tracert` shows one hop, `ping` never says "unreachable" | rpi-bringup |
 | **Network counters** are always 0, the speed always 100 Mbit/s (netstack) | 0 bytes in the connection's status window and in `netstat -e` | rpi-bringup |
 | **ARP table** is always empty, and adding an entry reports success (netstack) | `arp -a` lists nothing, `arp -s` has no effect | rpi-bringup |
@@ -1173,6 +1171,10 @@ A row goes once its fix has landed. **Plan:** this section.
 - **An NVMe controller that won't stop leaves its requests open for ever.** Their threads hang, also at shutdown. Giving the
   memory back would be worse, since the drive may still write to it. A way out is to reset the PCI function first and complete the requests
   then. Medium. **Done when:** a test with a controller that ignores the stop ends with errors, not hangs.
+- **A write-through doesn't reach every virtio disk.** vioblk tells Windows that the disk has no write cache, so nobody asks for
+  the medium itself, and a program that writes through learns "done" while the data may still be in the host's cache. Flushes work.
+  Real machines have no such disk; it matters for a VM whose host loses power. Small to medium: read the disk's
+  cache setting, and flush after such a write. **Done when:** the host sees a flush after a write-through (payload diskerr, case 9).
 - **A USB stick's count of bytes it did not take is only logged** (usbstor, once per device). The write still succeeds, since some
   sticks report the count wrongly. Small. **Done when:** real sticks have shown whether it can be trusted, and it is acted on or
   the reason why not stands in the code.
