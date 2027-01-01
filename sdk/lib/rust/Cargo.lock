@@ -11102,6 +11102,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "setuplib-difftest"
+version = "0.1.0"
+
+[[package]]
 name = "setuplib-rust"
 version = "0.1.0"
 dependencies = [

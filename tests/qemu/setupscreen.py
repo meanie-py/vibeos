@@ -69,6 +69,7 @@ def read(image) -> list[str]:
 PAGES = {
     # Shown over the list of partitions
     "gpt-message": "disk with a GUID partition table",
+    "boot-disk-data": "Your computer starts from another disk",
     "disk-data": "It seems to hold data that Setup",
     "delete": "You have chosen to delete the partition",
     "change-system": "The current system partition of your computer",

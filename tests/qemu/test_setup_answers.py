@@ -291,6 +291,43 @@ def test_a_disk_used_without_partitions_asks(arch: str, work: Path, where: str) 
     _run(arch, work, disk, Walk(steps))
 
 
+def test_the_first_disk_is_left_alone(arch: str, work: Path) -> None:
+    """Disk 0 holds something without a partition table, and the user installs onto the blank
+    disk 1. UEFI starts from any disk; the BIOS starts from disk 0, so there setup has to stop."""
+    first = work / install._DECOY_DISK  # test_install attaches it in front of the install disk
+    first.write_bytes(os.urandom(64 << 20))
+    want = install._sha256(first)
+    disk = _disk(work)
+    shutil.copyfile(disk, work / "before.qcow2")
+
+    def unchanged(vm) -> None:
+        staging = getattr(vm, "_win_staging", None)
+        now = first if staging is None else staging / first.name
+        install._pause(vm)
+        try:
+            got = install._sha256(now)
+        finally:
+            vm.qmp.execute("cont")
+        assert got == want, f"setup wrote to the first disk ({now})"
+        print(f"[setup-answers] the first disk is byte for byte as before ({now})")
+
+    steps: list = [("partitions", ["down", "ret"], None)]
+    if "bios" in arch:
+        says = _says(work, "put it first in the boot order", "Nothing has been written")
+        steps += [
+            ("boot-disk-data", ["ret"], says),
+            ("partitions", [], _untouched(work)),
+            ("partitions", [], unchanged),
+        ]
+    else:
+        steps += [
+            ("file-system", ["ret"], _untouched(work)),
+            ("format", ["ret"], unchanged),
+            ("directory", [], unchanged),
+        ]
+    _run(arch, work, disk, Walk(steps))
+
+
 def test_a_blank_disk_asks_nothing_more(arch: str, work: Path) -> None:
     disk = _disk(work)
     shutil.copyfile(disk, work / "before.qcow2")

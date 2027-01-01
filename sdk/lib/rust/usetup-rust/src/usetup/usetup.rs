@@ -2591,9 +2591,26 @@ unsafe extern "system" fn FsVolCallback(
                     }
 
                     ERROR_SYSTEM_PARTITION_NOT_FOUND => {
+                        // Not in the C: the disk that the BIOS starts from holds something setup can't read.
+                        let Head = &raw mut (*PartitionList).DiskListHead;
+                        let mut Link = (*Head).Flink;
+                        let mut BootDiskHoldsData = false;
+                        while Link != Head {
+                            let Disk: PDISKENTRY = CONTAINING_RECORD!(Link, DISKENTRY, ListEntry);
+                            if (*Disk).MediaType == FixedMedia && (*Disk).BiosFound != 0 {
+                                BootDiskHoldsData = (*Disk).HoldsUnknownData != 0;
+                                break;
+                            }
+                            Link = (*Link).Flink;
+                        }
                         PopupError(
+                            if BootDiskHoldsData {
+                                b"Your computer starts from another disk than the one you chose.\nThat disk seems to hold data, so Setup leaves it as it is.\nNothing has been written to any disk.\n\nTo install on the disk you chose, put it first in the boot order\nin your computer's BIOS settings. Then start Setup again.\n\nPress ENTER to return to the list of partitions.\0"
+                                    .as_ptr() as *const i8
+                            } else {
                             b"The ReactOS Setup could not find a supported system partition\non your system or could not create a new one. Without such a partition\nthe Setup program cannot install ReactOS.\nPress ENTER to return to the partition selection list.\0"
-                                .as_ptr() as *const i8,
+                                .as_ptr() as *const i8
+                            },
                             MUIGetString(STRING_CONTINUE),
                             Ir,
                             POPUP_WAIT_ENTER,

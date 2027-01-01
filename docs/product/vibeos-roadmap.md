@@ -1945,6 +1945,15 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Setup's warnings about lost data are unchecked in most languages (OPEN, 2027-01-01, owner none).** An agent
+  translated `IDS_WARN_DISK_HOLDS_DATA` for all languages in `base/setup/reactos/lang`, and `IDS_WARN_FORMAT_PARTITION` for
+  Finnish, Hebrew, Hindi, Japanese, Norwegian, Vietnamese and Chinese; the rest of the latter comes from text setup's own texts.
+  No native speaker has read them. Text setup shows its new lines in English where a language lacks them.
+  **Done when** somebody who speaks the language has read each of them, and text setup has the new lines in every language.
+- **On a BIOS PC whose first disk holds data without a partition table, setup can't install onto another disk (OPEN,
+  2027-01-01, owner none).** The BIOS starts from the first disk, and setup leaves that one alone. Text setup says so and
+  names the way out, another boot order; the graphical one only says that there is no system partition.
+  **Done when** the graphical setup says it too.
 - **Fonts that are removed don't give back all their memory (OPEN, 2027-01-01, owner lint-rs).**
   Then poolback's font case counts memory again.
 - **arm64 started with `/DEBUG`: when a critical process ends, the system stops at a breakpoint instead of with 0xF4 (OPEN, from reading

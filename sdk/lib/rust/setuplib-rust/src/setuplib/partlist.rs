@@ -1,8 +1,9 @@
+use crate::setuplib::devutils::pOpenDevice;
+use crate::setuplib::diskdata::holds_unknown_data;
 use crate::setuplib::volutil::DismountVolume;
 use crate::setuplib::fsrec::FileSystemToMBRPartitionType;
 use crate::setuplib::registry::GetRootKeyByPredefKey;
 use crate::setuplib::volutil::MountVolume;
-use crate::setuplib::devutils::pOpenDevice;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
 pub static RUSTCONV_WSTR_0C22BC20BFAC: [u16; 7] = [0x0025u16, 0x0073, 0x005C, 0x0025, 0x006C, 0x0075, 0x0000];
@@ -1652,37 +1653,6 @@ unsafe extern "C" fn UpdateHwDiskNumbers(mut List: PPARTLIST) {
     }
 }
 
-/// Whether a disk without partitions holds something all the same: a file system, an encrypted volume or a RAID
-/// member that uses the whole disk. Looks for anything but zeros in the first MiB, after the sector with the partition
-/// table if there is one (`Start`), and in the last MiB, where some RAID formats keep their only mark. A disk that
-/// can't be read there counts as one that holds something. Not in the C, which takes such a disk for an empty one.
-/// `Read` fills the buffer from an offset and says whether it could.
-fn holds_unknown_data(
-    Length: i64,
-    Start: i64,
-    mut Read: impl FnMut(i64, &mut [u8]) -> bool,
-) -> bool {
-    const MIB: i64 = 1 << 20;
-    /// Disk drivers want an aligned buffer, and no sector is larger than this.
-    #[repr(align(4096))]
-    struct Block([u8; 4096]);
-    static ZEROS: Block = Block([0; 4096]);
-    let mut Buffer = Block([0; 4096]);
-
-    let FirstEnd = Length.min(MIB);
-    for (Start, End) in [(Start, FirstEnd), ((Length - MIB).max(FirstEnd), Length)] {
-        let mut Offset = Start;
-        while Offset < End {
-            let Size = (End - Offset).min(4096) as usize;
-            if !Read(Offset, &mut Buffer.0[..Size]) || Buffer.0[..Size] != ZEROS.0[..Size] {
-                return true;
-            }
-            Offset += Size as i64;
-        }
-    }
-    Length <= 0
-}
-
 unsafe extern "C" fn AddDiskToList(
     mut FileHandle: HANDLE,
     mut DiskNumber: ULONG,
@@ -2072,13 +2042,19 @@ pub unsafe extern "C" fn GetSystemDisk(List: PPARTLIST) -> PDISKENTRY {
 
     // The disk the BIOS boots from. UEFI has no BIOS disk numbering at all (no INT13
     // 'Configuration Data', so no disk is ever BiosFound) and boots whichever disk carries
-    // the removable-media loader file, so there the first fixed disk is the system disk.
+    // the removable-media loader file, so there the first fixed disk is the system disk that setup can use. It can't
+    // use one with a GPT yet, and one that holds something without a partition table only once the user has made a
+    // partition there.
     let uefi = crate::setuplib::setuplib::BootedFromUefi();
     Entry = (*List).DiskListHead.Flink;
     while Entry != &raw mut (*List).DiskListHead {
         DiskEntry = CONTAINING_RECORD!(Entry, DISKENTRY, ListEntry);
 
-        if (*DiskEntry).MediaType == FixedMedia && ((*DiskEntry).BiosFound != 0 || uefi) {
+        let usable = (*DiskEntry).DiskStyle != PARTITION_STYLE_GPT
+            && ((*DiskEntry).HoldsUnknownData == 0
+                || GetPartitionCount(&raw mut (*DiskEntry).PrimaryPartListHead) != 0);
+        if (*DiskEntry).MediaType == FixedMedia && ((*DiskEntry).BiosFound != 0 || (uefi && usable))
+        {
             break;
         }
         Entry = (*Entry).Flink;
