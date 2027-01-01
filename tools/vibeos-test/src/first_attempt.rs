@@ -299,7 +299,9 @@ mod tests {
     fn repeats_are_counted_from_the_gates_ledger_lines() {
         let d = tempfile::tempdir().unwrap();
         let ledger = d.path().join("l.jsonl");
-        let line = |ts: u32, faults: Value| json!({"cmd": "gate", "ts": ts, "known_faults": faults}).to_string();
+        let line = |ts: u32, faults: Value| {
+            json!({"cmd": "gate", "ts": ts, "known_faults": faults}).to_string()
+        };
         let fault = |lane: &str| json!({"check": "o.exe main main.c:1", "lane": lane});
         let text = [
             line(10, json!([fault("a"), fault("b")])),
@@ -309,7 +311,13 @@ mod tests {
         ];
         std::fs::write(&ledger, text.join("\n")).unwrap();
         let found = repeats(&ledger, 30.0);
-        assert_eq!(found.iter().map(|f| (f["lane"].as_str().unwrap(), f["ts"].as_u64().unwrap())).collect::<Vec<_>>(), [("a", 10), ("b", 10)]);
+        assert_eq!(
+            found
+                .iter()
+                .map(|f| (f["lane"].as_str().unwrap(), f["ts"].as_u64().unwrap()))
+                .collect::<Vec<_>>(),
+            [("a", 10), ("b", 10)]
+        );
         assert!(repeats(&d.path().join("none"), 30.0).is_empty());
         // What a gate's summary says gets into its ledger line, and a gate without one adds nothing.
         let row = |faults: Value| {
