@@ -158,6 +158,7 @@ Por favor use um editor diferente."
 \nPor favor digite alguma coisa e tente novamente"
     STRING_DOESNOTEXIST "O ficheiro '%s'\nnão existe\n\n\
 Deseja criar um novo ficheiro?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "O ficheiro '%s'\nfoi modificado\n\n\
 Deseja guardar as alteraçÕes?"
     STRING_NOTFOUND "'%s' não pode ser encontrado."

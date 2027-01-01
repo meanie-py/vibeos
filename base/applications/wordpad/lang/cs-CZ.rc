@@ -181,6 +181,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Vybrali jste uložení jako obyčejný text, veškeré formátovaní bude ztraceno. Přejete si pokračovat?"
     STRING_INVALID_NUMBER,       "Neplatný formát čísla."
     STRING_OLE_STORAGE_NOT_SUPPORTED, "Dokumenty OLE storage nejsou podporovány."
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "Soubor nebylo možné uložit."
     STRING_WRITE_ACCESS_DENIED,       "Nemáte přístup k ukládanému souboru."
     STRING_OPEN_FAILED,               "Soubor nebylo možné otevřít."

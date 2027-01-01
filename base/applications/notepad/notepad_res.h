@@ -75,6 +75,7 @@
 #define STRING_NOTFOUND      0x17B
 #define STRING_OUT_OF_MEMORY 0x17C
 #define STRING_CANNOTFIND    0x17D
+#define STRING_WRITEOVER     0x17E
 
 #define STRING_ANSI       0x180
 #define STRING_UNICODE    0x181

@@ -981,32 +981,13 @@ pub unsafe extern "C" fn ExportRegistryFile(hWnd: HWND) -> BOOL {
                         core::ptr::null(),
                         (TRUE) as BOOL,
                     );
-                    lResult = RegSaveKeyW(hSubKey, ofn.lpstrFile, core::ptr::null_mut());
-                    if (lResult) as u32 == ERROR_ALREADY_EXISTS {
-                        /*
-                         * We are here, that means that we already said "yes" to the confirmation dialog.
-                         * So we absolutely want to replace the hive file.
-                         */
-                        if DeleteFileW(ofn.lpstrFile) != 0 {
-                            /* Try again */
-                            lResult = RegSaveKeyW(hSubKey, ofn.lpstrFile, core::ptr::null_mut());
-                        }
-                    }
+                    // The C deletes the old file before it has the new one.
+                    lResult = crate::regedit::save::save_hive(hSubKey, ofn.lpstrFile) as LONG;
                     EnablePrivilege(
                         SE_BACKUP_NAME,
                         core::ptr::null(),
                         (FALSE) as BOOL,
                     );
-
-                    if (lResult) as u32 != ERROR_SUCCESS {
-                        /*
-                         * If we are here, it's because RegSaveKeyW has failed for any reason.
-                         * The problem is that even if it has failed, it has created or
-                         * replaced the exported hive file with a new empty file. We don't
-                         * want to keep this file, so we delete it.
-                         */
-                        DeleteFileW(ofn.lpstrFile);
-                    }
 
                     /* Close the subkey */
                     RegCloseKey(hSubKey);
@@ -1038,6 +1019,7 @@ pub unsafe extern "C" fn ExportRegistryFile(hWnd: HWND) -> BOOL {
                     } else {
                         REG_FORMAT_5
                     }),
+                    hWnd,
                 ) == 0
                 {
                     /* Error creating the file */
@@ -1072,6 +1054,7 @@ pub unsafe extern "C" fn ExportRegistryFile(hWnd: HWND) -> BOOL {
                 bRet = txt_export_registry_key(
                     ofn.lpstrFile,
                     core::ptr::addr_of_mut!(ExportKeyPath) as *mut WCHAR,
+                    hWnd,
                 );
                 if bRet == 0 {
                     /* Error creating the file */

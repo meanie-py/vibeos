@@ -40,6 +40,7 @@ pub mod thrdschd;
 pub mod time;
 mod exact_time;
 pub mod timerobj;
+mod userstack;
 pub mod wait;
 
 // Arch-specific ke modules

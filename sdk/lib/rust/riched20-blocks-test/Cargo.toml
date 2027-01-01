@@ -1,0 +1,6 @@
+# Runs riched20-rust's blocks.rs on the host, with the UTF-8 decoder of our ntdll.
+[package]
+name = "riched20-blocks-test"
+version = "0.1.0"
+edition = "2021"
+publish = false

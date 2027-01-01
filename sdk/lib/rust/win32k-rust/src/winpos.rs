@@ -2379,7 +2379,10 @@ unsafe fn co_WinPosSetWindowPos(
         if let Some(InsertAfter) = StopsTopmost.then(|| DropTopmostGroup(Window)).flatten() {
             WinPos.flags &= !SWP_NOZORDER;
             WinPos.hwndInsertAfter = InsertAfter;
-        } else if (WinPos.flags & (SWP_NOZORDER | SWP_HIDEWINDOW | SWP_SHOWWINDOW)) != SWP_NOZORDER {
+        } else if (WinPos.flags & (SWP_NOZORDER | SWP_HIDEWINDOW | SWP_SHOWWINDOW)) != SWP_NOZORDER
+            // DIVERGES from the C, as on Windows 11: the caller wants this window alone to move.
+            && (WinPos.flags & SWP_NOOWNERZORDER) == 0
+        {
             WinPos.hwndInsertAfter = WinPosDoOwnedPopups(Window, WinPos.hwndInsertAfter);
         }
     }

@@ -302,75 +302,62 @@ pub unsafe extern "C" fn HasFileExtension(mut szFilename: LPCTSTR) -> BOOL {
     return (_tcsrchr(szFilename, ('.' as u16)) != core::ptr::null_mut()) as BOOL;
 }
 
+/// Diverges from the C, which writes over the old file and so loses it when the save fails: the
+/// text goes to a temporary file first (see the safe-save crate).
 unsafe extern "C" fn DoSaveFile() -> BOOL {
-    let mut bRet: BOOL = (FALSE) as i32;
-    let mut hFile: HANDLE;
-    let mut cchText: DWORD;
-
     WaitCursor((TRUE) as BOOL);
-
-    /* Use OPEN_ALWAYS instead of CREATE_ALWAYS in order to succeed
-     * even if the file has HIDDEN or SYSTEM attributes */
-    hFile = CreateFileW(
-        core::ptr::addr_of_mut!(Globals.szFileName) as *mut TCHAR as LPCWSTR,
-        GENERIC_WRITE,
-        FILE_SHARE_READ,
-        core::ptr::null_mut(),
-        OPEN_ALWAYS,
-        FILE_ATTRIBUTE_NORMAL,
-        core::ptr::null_mut(),
-    );
-    if hFile == INVALID_HANDLE_VALUE {
-        ShowLastError();
-        WaitCursor((FALSE) as BOOL);
-        return (FALSE) as BOOL;
-    }
-
-    cchText = GetWindowTextLengthW(Globals.hEdit) as DWORD;
-    if cchText <= 0 {
-        bRet = (TRUE) as i32;
-    } else {
-        let mut hLocal: HLOCAL = SendMessageW(
-            Globals.hEdit,
-            EM_GETHANDLE,
-            0,
-            0,
-        ) as HLOCAL;
-        let mut pszText: LPWSTR = LocalLock(hLocal) as LPWSTR;
-        if !pszText.is_null() {
-            bRet = WriteText(
-                hFile,
-                pszText as LPCWSTR,
-                cchText,
-                Globals.encFile,
-                Globals.iEoln,
-            );
-            if bRet == 0 {
-                ShowLastError();
-            }
-
-            LocalUnlock(hLocal);
+    let szFileName = Globals.szFileName;
+    let write = |hFile: HANDLE| {
+        let cchText = GetWindowTextLengthW(Globals.hEdit) as DWORD;
+        if cchText == 0 {
+            return Ok(());
+        }
+        let hLocal = SendMessageW(Globals.hEdit, EM_GETHANDLE, 0, 0) as HLOCAL;
+        let pszText = LocalLock(hLocal) as LPWSTR;
+        if pszText.is_null() {
+            return Err(GetLastError());
+        }
+        let written = WriteText(
+            hFile,
+            pszText as LPCWSTR,
+            cchText,
+            Globals.encFile,
+            Globals.iEoln,
+        );
+        let error = GetLastError();
+        LocalUnlock(hLocal);
+        if written != 0 {
+            Ok(())
         } else {
+            Err(error)
+        }
+    };
+    let ask = || {
+        safe_save::ask_to_write_over(
+            Globals.hMainWnd.cast(),
+            STRING_NOTEPAD,
+            STRING_WRITEOVER,
+            &szFileName,
+        )
+    };
+    let outcome = safe_save::save(
+        &szFileName,
+        |path| safe_save::write_file(path, |file| write(file.cast())),
+        ask,
+    );
+    match outcome {
+        safe_save::Outcome::Saved => {
+            SendMessage(Globals.hEdit, EM_SETMODIFY, (FALSE) as _, 0);
+            SetFileName(szFileName.as_ptr());
+        }
+        safe_save::Outcome::Declined => {}
+        safe_save::Outcome::Failed(error) => {
+            SetLastError(error);
             ShowLastError();
         }
     }
-
-    /* Truncate the file and close it */
-    SetEndOfFile(hFile);
-    CloseHandle(hFile);
-
-    if bRet != 0 {
-        SendMessage(
-            Globals.hEdit,
-            EM_SETMODIFY,
-            (FALSE) as _,
-            0,
-        );
-        SetFileName(core::ptr::addr_of_mut!(Globals.szFileName) as *mut TCHAR as LPCTSTR);
-    }
-
     WaitCursor((FALSE) as BOOL);
-    return bRet;
+    (outcome == safe_save::Outcome::Saved) as BOOL
 }
 #[no_mangle]
 pub unsafe extern "C" fn DoCloseFile() -> BOOL {
@@ -687,13 +674,15 @@ pub unsafe extern "C" fn DIALOG_FileSaveAs() -> BOOL {
         /* HACK: Because in ROS, Save-As boxes don't check the validity
          * of file names and thus, here, szPath can be invalid !! We only
          * see its validity when we call DoSaveFile()... */
+        let szOldName = Globals.szFileName;
         SetFileName(core::ptr::addr_of_mut!(szPath) as *mut TCHAR as LPCTSTR);
         if DoSaveFile() != 0 {
             UpdateWindowCaption((TRUE) as BOOL);
             DIALOG_StatusBarUpdateAll();
             return (TRUE) as BOOL;
         } else {
-            SetFileName((&[0x0000u16]).as_ptr() /* _T "" */ as LPCTSTR);
+            // The C forgets the name here, so that the next Save asks for one again.
+            SetFileName(szOldName.as_ptr());
             return (FALSE) as BOOL;
         }
     } else {

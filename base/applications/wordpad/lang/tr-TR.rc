@@ -184,6 +184,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Düz metin biçimiyle kaydetmeyi seçtiniz. Bu seçim tüm biçimlendirmelerin kaybolmasına neden olacak. Bunu yapmak istediğinizden emin misiniz?"
     STRING_INVALID_NUMBER,       "Geçersiz sayı biçimi."
     STRING_OLE_STORAGE_NOT_SUPPORTED, "OLE içeren belgeler desteklenmiyor."
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "Dosya kaydedilemedi."
     STRING_WRITE_ACCESS_DENIED,       "Bu dosyayı kaydetme yetkiniz yok."
     STRING_OPEN_FAILED,               "Dosya açılamadı."

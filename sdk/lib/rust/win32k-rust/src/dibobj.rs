@@ -601,7 +601,8 @@ pub unsafe extern "system" fn NtGdiSetDIBitsToDeviceInternal(
             Bits = core::ptr::null_mut();
         }
 
-        if YDest < 0 {
+        // gdi32 has already worked out which rows of a top-down image to draw.
+        if YDest < 0 && (*bmi).bmiHeader.biHeight >= 0 {
             let h = (*bmi).bmiHeader.biHeight;
             let abs_h = if h < 0 { (-h) as u32 } else { h as u32 };
             let avail = abs_h.saturating_sub(StartScan);
