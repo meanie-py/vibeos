@@ -1,0 +1,357 @@
+/* Which architecture's programs the system offers and installs (suites/archchoices.yaml).
+ *
+ *   machines  GetMachineTypeAttributes and IsWow64GuestMachineSupported (Windows 11 answers x86 5, x64 3, 0 otherwise)
+ *   msi       a package each with Intel, x64 and Arm64 in its template: installed, or refused as unsupported
+ *   rapps     a catalogue of its own: which download each entry offers, and in which registry view an unpacked program
+ *             is entered and its values are removed
+ *
+ * What an image can run is read from its files, and the checks compare the answers with that; a line says "ok" or "FAIL".
+ */
+#include <windows.h>
+#include <msi.h>
+#include <msiquery.h>
+#include <stdio.h>
+
+#define X86 0x014c
+#define X64 0x8664
+#define A64 0xaa64
+#define UNINSTALL L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\"
+
+static int failures;
+static BOOL runs_x86, runs_x64, native_x64, native_arm64;
+
+static void check(BOOL good, const char *what, const char *got)
+{
+    printf("%s %s: %s\n", good ? "ok  " : "FAIL", what, got);
+    if (!good) failures++;
+}
+
+static BOOL exists(const WCHAR *name)
+{
+    WCHAR path[MAX_PATH];
+    GetSystemWindowsDirectoryW(path, MAX_PATH);
+    lstrcatW(path, name);
+    return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
+}
+
+static void machines(void)
+{
+    static const USHORT all[] = { X86, X64, A64, 0, 1, 0x1c0, 0x1c4, 0x200, 0xa641, 0x1234 };
+    HMODULE k = GetModuleHandleW(L"kernel32.dll");
+    HRESULT (WINAPI *attributes)(USHORT, DWORD *) = (void *)GetProcAddress(k, "GetMachineTypeAttributes");
+    HRESULT (WINAPI *guest)(USHORT, BOOL *) = (void *)GetProcAddress(k, "IsWow64GuestMachineSupported");
+    int i;
+
+    for (i = 0; i < ARRAYSIZE(all); i++)
+    {
+        DWORD a = 0xcccccccc, want = 0;
+        BOOL g = 0xcc;
+        HRESULT hr1, hr2;
+        char what[40], got[80];
+
+        if (all[i] == X86 && runs_x86) want = 5;
+        if (all[i] == X64) want = native_x64 ? 3 : runs_x64 ? 1 : 0;
+        if (all[i] == A64 && native_arm64) want = 3;
+        SetLastError(0xdead);
+        hr1 = attributes(all[i], &a);
+        hr2 = guest(all[i], &g);
+        sprintf(what, "machine %04x", all[i]);
+        sprintf(got, "%lx %lu, %lx %d, error %lx", hr1, a, hr2, g, GetLastError());
+        check(!hr1 && !hr2 && a == want && g == (want == 5) && GetLastError() == 0xdead, what, got);
+    }
+}
+
+/* msi.dll is loaded at run time: the probes link against the same few libraries everywhere. */
+#define FUNCTIONS(X) X(MsiOpenDatabaseW) X(MsiGetSummaryInformationW) X(MsiSummaryInfoSetPropertyW) X(MsiSummaryInfoPersist) \
+    X(MsiDatabaseCommit) X(MsiInstallProductW) X(MsiSetInternalUI) X(MsiDatabaseOpenViewW) X(MsiViewExecute) X(MsiCloseHandle)
+#define DECLARE(name) static __typeof__(name) *p##name;
+#define LOAD(name) p##name = (void *)GetProcAddress(m, #name);
+FUNCTIONS(DECLARE)
+
+static void run_sql(MSIHANDLE db, const WCHAR *sql)
+{
+    MSIHANDLE view;
+    UINT r = pMsiDatabaseOpenViewW(db, sql, &view);
+    if (!r) { r = pMsiViewExecute(view, 0); pMsiCloseHandle(view); }
+    if (r) check(FALSE, "query", "failed");
+}
+
+static void msi(const WCHAR *dir)
+{
+    static const struct { const WCHAR *name, *template; int version; } all[] =
+    {
+        { L"intel", L"Intel;0", 200 }, { L"x64", L"x64;0", 200 }, { L"arm64", L"Arm64;0", 500 },
+        { L"itanium", L"Intel64;0", 200 },
+    };
+    HMODULE m = LoadLibraryW(L"msi.dll");
+    int i;
+
+    FUNCTIONS(LOAD)
+    pMsiSetInternalUI(INSTALLUILEVEL_NONE, NULL);
+    for (i = 0; i < ARRAYSIZE(all); i++)
+    {
+        BOOL runs = i == 0 ? runs_x86 : i == 1 ? native_x64 || runs_x64 : i == 2 ? native_arm64 : FALSE;
+        MSIHANDLE db = 0, info = 0;
+        WCHAR path[MAX_PATH];
+        char what[40], got[40];
+        UINT r;
+
+        wsprintfW(path, L"%ls\\%ls.msi", dir, all[i].name);
+        r = pMsiOpenDatabaseW(path, (LPCWSTR)MSIDBOPEN_CREATEDIRECT, &db);
+        if (r) { sprintf(got, "%u", r); check(FALSE, "create package", got); continue; }
+        run_sql(db, L"CREATE TABLE `Property` (`Property` CHAR(72) NOT NULL, `Value` CHAR(0) NOT NULL LOCALIZABLE PRIMARY KEY `Property`)");
+        run_sql(db, L"INSERT INTO `Property` (`Property`, `Value`) VALUES ('ProductCode', '{7DF88A48-996F-4EC8-A022-BF956F9B2CBB}')");
+        run_sql(db, L"INSERT INTO `Property` (`Property`, `Value`) VALUES ('ProductName', 'archchoices')");
+        run_sql(db, L"INSERT INTO `Property` (`Property`, `Value`) VALUES ('ProductVersion', '1.0.0')");
+        run_sql(db, L"INSERT INTO `Property` (`Property`, `Value`) VALUES ('ProductLanguage', '1033')");
+        run_sql(db, L"INSERT INTO `Property` (`Property`, `Value`) VALUES ('Manufacturer', 'vibeos')");
+        /* It has nothing to install, and isn't registered either. */
+        run_sql(db, L"CREATE TABLE `InstallExecuteSequence` (`Action` CHAR(72) NOT NULL, `Condition` CHAR(255), `Sequence` SHORT PRIMARY KEY `Action`)");
+        run_sql(db, L"INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) VALUES ('ValidateProductID', NULL, 700)");
+        pMsiGetSummaryInformationW(db, NULL, 8, &info);
+        pMsiSummaryInfoSetPropertyW(info, 7, VT_LPSTR, 0, NULL, all[i].template);
+        pMsiSummaryInfoSetPropertyW(info, 9, VT_LPSTR, 0, NULL, L"{004757CA-5092-49C2-AD20-28E1CE0DF5F2}");
+        pMsiSummaryInfoSetPropertyW(info, 14, VT_I4, all[i].version, NULL, NULL);
+        pMsiSummaryInfoSetPropertyW(info, 15, VT_I4, 0, NULL, NULL);
+        pMsiSummaryInfoPersist(info);
+        pMsiCloseHandle(info);
+        pMsiDatabaseCommit(db);
+        pMsiCloseHandle(db);
+
+        /* Windows opens a package for any platform, and checks it when it installs. */
+        r = pMsiInstallProductW(path, NULL);
+        sprintf(what, "package for %ls", all[i].name);
+        sprintf(got, "%u", r);
+        check(r == (runs ? ERROR_SUCCESS : ERROR_INSTALL_PLATFORM_UNSUPPORTED), what, got);
+        DeleteFileW(path);
+    }
+}
+
+static void put(const WCHAR *dir, const WCHAR *name, const void *data, DWORD size)
+{
+    WCHAR path[MAX_PATH];
+    DWORD n = 0;
+    HANDLE f;
+    wsprintfW(path, L"%ls\\%ls", dir, name);
+    f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE || !WriteFile(f, data, size, &n, NULL)) check(FALSE, "write", "failed");
+    CloseHandle(f);
+}
+
+/* Runs a command line and returns what it prints; its exit code goes to *code. */
+static char *run(WCHAR *line, DWORD *code)
+{
+    static char out[65536];
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+    STARTUPINFOW si = { sizeof(si) };
+    PROCESS_INFORMATION pi;
+    HANDLE r, w;
+    DWORD n, all = 0;
+
+    out[0] = 0;
+    *code = ~0u;
+    CreatePipe(&r, &w, &sa, 0);
+    SetHandleInformation(r, HANDLE_FLAG_INHERIT, 0);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdOutput = si.hStdError = w;
+    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    if (!CreateProcessW(NULL, line, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi))
+    {
+        check(FALSE, "start", "failed");
+        CloseHandle(r);
+        CloseHandle(w);
+        return out;
+    }
+    CloseHandle(w);
+    while (all < sizeof(out) - 1 && ReadFile(r, out + all, sizeof(out) - 1 - all, &n, NULL) && n) all += n;
+    out[all] = 0;
+    WaitForSingleObject(pi.hProcess, 60000);
+    GetExitCodeProcess(pi.hProcess, code);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    CloseHandle(r);
+    return out;
+}
+
+static DWORD crc32(const BYTE *p, DWORD n)
+{
+    DWORD c = ~0u, i;
+    while (n--) for (c ^= *p++, i = 0; i < 8; i++) c = (c >> 1) ^ (0xEDB88320 & -(c & 1));
+    return ~c;
+}
+
+/* A zip archive with one stored file. */
+static void put_zip(const WCHAR *dir, const WCHAR *name, const char *file, const char *text)
+{
+#pragma pack(push, 1)
+    struct { DWORD sig; WORD need, flags, method, time, date; DWORD crc, packed, size; WORD name, extra; } local =
+        { 0x04034b50, 10, 0, 0, 0, 0x5A21 };
+    struct { DWORD sig; WORD made, need, flags, method, time, date; DWORD crc, packed, size; WORD name, extra, comment, disk,
+             internal; DWORD external, offset; } central = { 0x02014b50, 20, 10, 0, 0, 0, 0x5A21 };
+    struct { DWORD sig; WORD disk, start, here, all; DWORD size, offset; WORD comment; } end = { 0x06054b50, 0, 0, 1, 1 };
+#pragma pack(pop)
+    BYTE buf[1024], *p = buf;
+    DWORD n = strlen(text), l = strlen(file);
+#define ADD(data, size) (memcpy(p, data, size), p += size)
+    local.crc = central.crc = crc32((const BYTE *)text, n);
+    local.packed = local.size = central.packed = central.size = n;
+    local.name = central.name = l;
+    ADD(&local, sizeof(local)); ADD(file, l); ADD(text, n);
+    end.offset = p - buf;
+    ADD(&central, sizeof(central)); ADD(file, l);
+    end.size = p - buf - end.offset;
+    ADD(&end, sizeof(end));
+    put(dir, name, buf, p - buf);
+}
+
+static BOOL has_key(const WCHAR *path, REGSAM view, HKEY *out)
+{
+    HKEY key;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path, 0, KEY_READ | view, &key)) return FALSE;
+    if (out) *out = key; else RegCloseKey(key);
+    return TRUE;
+}
+
+static void make_key(const WCHAR *path, REGSAM view)
+{
+    HKEY key;
+    if (!RegCreateKeyExW(HKEY_LOCAL_MACHINE, path, 0, NULL, 0, KEY_WRITE | view, NULL, &key, NULL)) RegCloseKey(key);
+}
+
+/* Unpacks an entry, looks for its uninstall entry, and uninstalls it with the command that it holds. */
+static void unpack(const WCHAR *rapps, const WCHAR *dir, const WCHAR *entry, const WCHAR *display, BOOL in32)
+{
+    static const WCHAR value[] = L"Software\\archchoices\\removed";
+    WCHAR line[1024], path[MAX_PATH];
+    char what[64], got[64];
+    HKEY key = NULL;
+    BOOL in[2];
+    DWORD code, size = sizeof(line);
+
+    make_key(value, KEY_WOW64_32KEY);
+    make_key(value, KEY_WOW64_64KEY);
+    wsprintfW(line, L"\"%ls\" /GENINST /S %ls \"%ls\\one.zip\"", rapps, entry, dir);
+    run(line, &code);
+    wsprintfW(path, L"%ls%ls", UNINSTALL, display);
+    in[0] = has_key(path, KEY_WOW64_32KEY, in32 ? &key : NULL);
+    in[1] = has_key(path, KEY_WOW64_64KEY, in32 ? NULL : &key);
+    sprintf(what, "unpack %ls", entry);
+    sprintf(got, "exit %lu, 32-bit view %d, 64-bit view %d", code, in[0], in[1]);
+    check(in[0] == in32 && in[1] == !in32, what, got);
+    if (!key) return;
+
+    line[0] = 0;
+    RegQueryValueExW(key, L"QuietUninstallString", NULL, NULL, (BYTE *)line, &size);
+    RegCloseKey(key);
+    printf("     %ls\n", wcsstr(line, L"/UNINSTALL") ? wcsstr(line, L"/UNINSTALL") : L"(none)");
+    if (!line[0]) { check(FALSE, what, "no uninstall command"); return; }
+    run(line, &code);
+    in[0] = has_key(path, KEY_WOW64_32KEY, NULL);
+    in[1] = has_key(path, KEY_WOW64_64KEY, NULL);
+    sprintf(what, "uninstall %ls", entry);
+    sprintf(got, "exit %lu, 32-bit view %d, 64-bit view %d", code, in[0], in[1]);
+    check(!in[0] && !in[1], what, got);
+    in[0] = has_key(value, KEY_WOW64_32KEY, NULL);
+    in[1] = has_key(value, KEY_WOW64_64KEY, NULL);
+    sprintf(what, "values of %ls", entry);
+    sprintf(got, "left in the 32-bit view %d, in the 64-bit view %d", in[0], in[1]);
+    check(in[0] == !in32 && in[1] == in32, what, got);
+}
+
+static void rapps(const WCHAR *dir)
+{
+#define GENERATE(n) "[Generate]\r\nScope=Machine\r\nDir=%TEMP%\\archchoices-" n "\r\nLnk=!\r\nDelReg=HKLM\\Software\\archchoices\\removed\r\n"
+    static const struct { const WCHAR *name; const char *text; } all[] =
+    {
+        { L"ac-x86", "[Section]\r\nName=AC x86\r\nCategory=1\r\n[Section.x86]\r\nURLDownload=http://a.invalid/x86\r\n" },
+        { L"ac-amd64", "[Section]\r\nName=AC amd64\r\nCategory=1\r\n[Section.amd64]\r\nURLDownload=http://a.invalid/amd64\r\n" },
+        { L"ac-arm64", "[Section]\r\nName=AC arm64\r\nCategory=1\r\n[Section.arm64]\r\nURLDownload=http://a.invalid/arm64\r\n" },
+        { L"ac-both", "[Section]\r\nName=AC both\r\nCategory=1\r\nInstaller=Generate\r\nURLDownload=http://a.invalid/general\r\nSizeBytes=1\r\n"
+                      "[Section.amd64]\r\nURLDownload=http://a.invalid/amd64\r\n[Section.arm64]\r\nURLDownload=http://a.invalid/arm64\r\n"
+                      "[Section.x86]\r\nURLDownload=http://a.invalid/x86\r\n" GENERATE("both") },
+        { L"ac-general", "[Section]\r\nName=AC general\r\nCategory=1\r\nInstaller=Generate\r\nURLDownload=http://a.invalid/general\r\n"
+                         GENERATE("general") },
+    };
+    static const WCHAR settings[] = L"Software\\ReactOS\\RApps";
+    static const WCHAR folders[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders";
+    const char *own = native_arm64 ? "arm64" : "amd64";
+    WCHAR program[MAX_PATH], path[MAX_PATH], line[1024], old[MAX_PATH] = L"";
+    DWORD zero = 0, size = sizeof(old), type = REG_EXPAND_SZ, code;
+    BOOL had;
+    HKEY key;
+    int i;
+
+    GetSystemDirectoryW(program, MAX_PATH);
+    lstrcatW(program, L"\\rapps.exe");
+    if (GetFileAttributesW(program) == INVALID_FILE_ATTRIBUTES) { printf("no rapps here\n"); return; }
+
+    /* The catalogue is in the user's local folder; point that at ours meanwhile. */
+    RegCreateKeyExW(HKEY_CURRENT_USER, folders, 0, NULL, 0, KEY_READ | KEY_WRITE, NULL, &key, NULL);
+    had = !RegQueryValueExW(key, L"Local AppData", NULL, &type, (BYTE *)old, &size);
+    RegSetValueExW(key, L"Local AppData", 0, REG_SZ, (const BYTE *)dir, (lstrlenW(dir) + 1) * sizeof(WCHAR));
+    RegCloseKey(key);
+    RegCreateKeyExW(HKEY_CURRENT_USER, settings, 0, NULL, 0, KEY_WRITE, NULL, &key, NULL);
+    RegSetValueExW(key, L"bUpdateAtStart", 0, REG_DWORD, (const BYTE *)&zero, sizeof(zero));
+    RegCloseKey(key);
+    wsprintfW(path, L"%ls\\RApps", dir);
+    CreateDirectoryW(path, NULL);
+    lstrcatW(path, L"\\appdb");
+    CreateDirectoryW(path, NULL);
+    for (i = 0; i < ARRAYSIZE(all); i++)
+    {
+        WCHAR name[40];
+        wsprintfW(name, L"%ls.txt", all[i].name);
+        put(path, name, all[i].text, strlen(all[i].text));
+    }
+    put_zip(dir, L"one.zip", "one.exe", "not a program");
+
+    for (i = 0; i < ARRAYSIZE(all); i++)
+    {
+        static const char *const names[] = { "AC x86", "AC amd64", "AC arm64", "AC both", "AC general" };
+        const char *want = i == 0 ? (runs_x86 ? "x86" : NULL) : i == 1 ? (native_x64 ? "amd64" : NULL) :
+                           i == 2 ? (native_arm64 ? "arm64" : NULL) : i == 3 ? own : runs_x86 ? "general" : NULL;
+        BOOL marked = i == 0 || i == 4;
+        char what[40], got[200], url[60], name[40], *out, *u, *m;
+
+        wsprintfW(line, L"\"%ls\" /INFO %ls", program, all[i].name);
+        out = run(line, &code);
+        sprintf(what, "entry %ls", all[i].name);
+        u = strstr(out, "http://");
+        m = strstr(out, names[i]);
+        sprintf(got, "%.60s from %.60s", m ? m : "-", u ? u : "-");
+        for (u = got; *u; u++) if (*u == '\r' || *u == '\n') *u = ' ';
+        sprintf(url, "http://a.invalid/%s\r", want ? want : "");
+        sprintf(name, "%s%s\r", names[i], marked ? " (32-bit)" : "");
+        check(want ? strstr(out, url) && strstr(out, name) : !strstr(out, "http://"), what, got);
+    }
+    if (runs_x86) unpack(program, dir, L"ac-general", L"AC general", TRUE);
+    unpack(program, dir, L"ac-both", L"AC both", FALSE);
+
+    RegOpenKeyExW(HKEY_CURRENT_USER, folders, 0, KEY_WRITE, &key);
+    if (had) RegSetValueExW(key, L"Local AppData", 0, type, (BYTE *)old, size);
+    else RegDeleteValueW(key, L"Local AppData");
+    RegCloseKey(key);
+}
+
+int main(void)
+{
+    SYSTEM_INFO info;
+    WCHAR dir[MAX_PATH];
+
+    setvbuf(stdout, NULL, _IONBF, 0);
+    GetNativeSystemInfo(&info);
+    native_x64 = info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64;
+    native_arm64 = info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64;
+    runs_x86 = exists(L"\\SysWOW64\\ntdll.dll") && (!native_arm64 || exists(L"\\System32\\libwow64fex.dll"));
+    runs_x64 = native_arm64 && exists(L"\\sysamd64\\ntdll.dll") && exists(L"\\System32\\libwowx64fex.dll");
+    printf("native %s, x86 programs %d, x64 programs under emulation %d\n", native_arm64 ? "arm64" : "x64", runs_x86, runs_x64);
+
+    GetTempPathW(MAX_PATH, dir);
+    lstrcatW(dir, L"archchoices");
+    if (!CreateDirectoryW(dir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) check(FALSE, "folder", "not writable");
+    machines();
+    msi(dir);
+    rapps(dir);
+    printf("archchoices: %d failures\n", failures);
+    return failures;
+}
