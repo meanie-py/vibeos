@@ -1662,13 +1662,16 @@ pub unsafe extern "system" fn ClassReadWrite(DeviceObject: *mut _DEVICE_OBJECT, 
     let mut status: NTSTATUS;
 
     isRemoved = ClassAcquireRemoveLock(DeviceObject, (Irp as *mut c_void).cast());
+    if isRemoved == 0 && (*commonExtension).__bindgen_anon_1.IsFdo() != 0 {
+        crate::medium::remember(DeviceObject, Irp);
+    }
     if isRemoved != 0 {
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_DEVICE_DOES_NOT_EXIST;
         (*Irp).IoStatus.Information = 0;
         ClassReleaseRemoveLock(DeviceObject, (Irp as *mut c_void).cast());
         ClassCompleteRequest(DeviceObject, Irp, (IO_NO_INCREMENT) as _);
         status = STATUS_DEVICE_DOES_NOT_EXIST;
-    } else if ((*DeviceObject).Flags & DO_VERIFY_VOLUME) != 0
+    } else if (core::ptr::read_volatile(&raw const (*DeviceObject).Flags) & DO_VERIFY_VOLUME) != 0
         && (*currentIrpStack).MinorFunction != (CLASSP_VOLUME_VERIFY_CHECKED) as u8
         && ((*currentIrpStack).Flags & (SL_OVERRIDE_VERIFY_VOLUME) as u8) == 0
     {

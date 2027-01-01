@@ -19,6 +19,7 @@ pub mod fdo;
 pub mod misc;
 pub mod pdo;
 pub mod queue;
+mod reason;
 pub mod scsi;
 pub mod usbstor;
 

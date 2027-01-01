@@ -187,6 +187,7 @@ pub mod const_within_crate;
 pub mod call_literal_vs_c;
 pub mod asm_memory_order;
 pub mod cfg_vs_c;
+mod cfg_vs_c_lost;
 pub mod rc_language;
 pub mod dead_gate_vs_c;
 pub mod undeclared_cfg;
@@ -604,6 +605,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         //     reads a BOOL — 56 definitions across userenv, win32k, shell32, winsrv, ks, msvcrt.
         //   cfg_vs_c: a per-arch `#[cfg]` whose arch set the C twin's `#if`s never draw — e.g.
         //     `_WIN64` translated as `target_arch = "x86_64"` (user32 GetClassLongA/W on arm64).
+        //     And the other way (cfg_vs_c_lost.rs): a branch of the C that the Rust dropped
+        //     (setup installed the single-processor kernel on amd64).
         //   constant_placement: the C's constants all present but in each other's places
         //     (`a = 10; b = 20;` -> `a = 20; b = 10;`), which the fact seal's SET check passes.
         // All were driven to zero before wiring; baselines are EMPTY.
