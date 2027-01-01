@@ -124,7 +124,8 @@ def main():
             )
     if save:
         for disc, path in discs.items():
-            shutil.copyfile(on_linux(path), os.path.join(save, disc + ".before.img"))
+            if os.path.isfile(on_linux(path)):  # and no null-co or the like
+                shutil.copyfile(on_linux(path), os.path.join(save, disc + ".before.img"))
     while time.time() < started + 2400:
         text = serial_text(started)
         for cycle, what, name in re.findall(
