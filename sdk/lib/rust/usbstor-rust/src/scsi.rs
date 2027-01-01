@@ -285,9 +285,25 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
 
     (*Irp).IoStatus.Information = (*Request).DataTransferLength as _;
 
+    // Fixed format, whose bytes 2 and 12 hold the sense key and the code. Copied now: the request's
+    // owner takes the buffer back with it.
+    let mut sense = [0u8; 18];
+    if (*Request).SrbStatus as i32 == SRB_STATUS_ERROR | SRB_STATUS_AUTOSENSE_VALID {
+        let length = sense.len().min((*Request).SenseInfoBufferLength as usize);
+        core::ptr::copy_nonoverlapping(
+            (*Request).SenseInfoBuffer.cast::<u8>(),
+            sense.as_mut_ptr(),
+            length,
+        );
+    }
+    const SENSE_UNIT_ATTENTION: u8 = 6;
+
     // terminate current request
     USBSTOR_QueueTerminateRequest((*PDODeviceExtension).LowerDeviceObject, Irp);
     let Fdo = (*PDODeviceExtension).LowerDeviceObject;
+    if sense[2] & 0xF == SENSE_UNIT_ATTENTION {
+        crate::queue::answer_waiting(Fdo, &sense);
+    }
     USBSTOR_QueueNextRequest(Fdo);
     crate::queue::hold_release(Fdo);
 
