@@ -757,6 +757,14 @@ pub fn find(src: &str, only: &BTreeSet<String>) -> Result<Found, String> {
     Ok(found)
 }
 
+/// An optional reference is an Option, whose `as_ptr` and `is_null` come from a trait.
+fn lacks_trait(src: &str, out: &str) -> bool {
+    let optional = |text: &str| {
+        text.lines().filter(|l| l.contains("= crate::HANDLE_REFS.adopt(") && !l.contains("let Some(")).count()
+    };
+    optional(out) > optional(src) && !src.contains("MaybeRef;")
+}
+
 pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
     const USAGE: &str = "usage: tools/codegen obref-flow [--write] [--only Function]... sdk/lib/rust/CRATE/src/FILE.rs ...";
     let (mut write, mut only, mut files) = (false, BTreeSet::new(), BTreeSet::new());
@@ -798,7 +806,11 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
             if !has_handle_refs(&lib)? {
                 return Err(format!("{file}: bind crate::HANDLE_REFS to the kernel ObjectReferences pair first"));
             }
-            changes.push((path, render(&src, found.edits)?));
+            let out = render(&src, found.edits)?;
+            if lacks_trait(&src, &out) {
+                return Err(format!("{file}: an optional reference needs `use kernel_safety::MaybeRef;` there first"));
+            }
+            changes.push((path, out));
         }
     }
     for (path, out) in changes {
@@ -986,6 +998,8 @@ mod tests {
             assert!(out.contains(part), "{part}\n{out}");
         }
         assert!(all(&out).done.is_empty());
+        assert!(lacks_trait(OPTIONAL, &out) && !lacks_trait(&out, &out));
+        assert!(!lacks_trait(&format!("use kernel_safety::MaybeRef;\n{OPTIONAL}"), &out));
         for (from, to, reason) in [
             ("        if !Event.is_null() {\n            ObDereferenceObject(Event as PVOID);\n        }\n", "", "EXIT WITHOUT"),
             ("    start(Event);", "    ObDereferenceObject(Event);", "released without asking"),
