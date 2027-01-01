@@ -364,6 +364,7 @@ fi
 # --- Lay it out and build the image -------------------------------------------
 TREE_BYTES=$("$PROJECT_DIR/tools/build-infra" ramdisk-tree --out "$STAGE_DIR" \
     "$LST_DIR/ramdisk-livecd.stripped.lst" "$OVERLAY_LST" "$PAYLOAD_LST") || exit 1
+"$PROJECT_DIR/tools/build-infra" media-licences "$STAGE_DIR" "$BUILD_DIR/boot/bootdata/licenses" || exit 1
 
 # Sized to the content: the FAT overhead at one sector per cluster is ~2%, and the
 # headroom is real free space, because %SystemRoot% is this writable volume (hives,

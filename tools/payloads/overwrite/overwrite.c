@@ -7,8 +7,8 @@
  * the lazy writer may have been at it. Every fourth round writes only the start and then sets the old
  * length again: the rest should read as zeros, not as what the file held before. Nobody maps a file, so no
  * step may fail. Each failed step is counted by its error, apart from contents that differ.
- * Old data behind a short write fails it too. Windows 11 (26300) showed none in 7,809 short rounds on FAT32, and
- * one in 3,357 on NTFS, so there a single one is no surprise.
+ * Old data behind a short write fails it too. Windows 11 (26300) showed none in 16,492 short rounds on FAT32, and
+ * three in 10,228 on NTFS, so there a single one is no surprise.
  * First it asks what a program's own mapping forbids: that must stay refused, as on Windows. Then it replaces
  * files of 6 MB that were filled from the front and from the back. Windows 11 keeps nothing of either.
  * Runs on the first FAT volume named USBFAT, else in the TEMP directory. The same program runs on Windows.
@@ -247,15 +247,29 @@ static LONG large_files(void)
     if (!data)
         return 1;
     wsprintfW(path, L"%sLARGE.BIN", folder);
-    for (DWORD kind = 0; kind < 8; kind++) { /* 1: from the back; 2: flushed; 4: closed for a while */
+    for (DWORD kind = 0; kind < 16; kind++) { /* 1: from the back; 2: flushed; 4: closed for a while; 8: through a view */
         DWORD *word = (DWORD *)data, own = 0, other = 0, got = 0;
         BOOL ok = TRUE;
-        HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        BYTE *view = NULL;
+        HANDLE f = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL), section;
+        if (kind & 8) { /* only so do the pages really come from the back: before a write there, FAT zeroes the front */
+            section = CreateFileMappingW(f, NULL, PAGE_READWRITE, 0, LARGE, NULL);
+            view = MapViewOfFile(section, FILE_MAP_WRITE, 0, 0, 0);
+            ok = section && view;
+        }
         for (DWORD i = 0; i < LARGE / 4; i++)
             word[i] = (kind + 1) << 24 | i;
         for (DWORD i = 0; i < LARGE / PIECE && ok; i++) {
             DWORD at = (kind & 1 ? LARGE / PIECE - 1 - i : i) * PIECE;
-            ok = SetFilePointer(f, at, NULL, FILE_BEGIN) == at && WriteFile(f, data + at, PIECE, &n, NULL) && n == PIECE;
+            if (view)
+                CopyMemory(view + at, data + at, PIECE);
+            else
+                ok = SetFilePointer(f, at, NULL, FILE_BEGIN) == at && WriteFile(f, data + at, PIECE, &n, NULL)
+                    && n == PIECE;
+        }
+        if (kind & 8) {
+            UnmapViewOfFile(view);
+            CloseHandle(section);
         }
         if (kind & 2)
             ok = ok && FlushFileBuffers(f);
@@ -280,7 +294,8 @@ static LONG large_files(void)
         }
         CloseHandle(f);
         DeleteFileW(path);
-        say("large: from the %s%s%s: %lu KB old data, %lu KB otherwise wrong", kind & 1 ? "back" : "front",
+        say("large: from the %s%s%s%s: %lu KB old data, %lu KB otherwise wrong", kind & 1 ? "back" : "front",
+            kind & 8 ? " through a view" : "",
             kind & 2 ? ", flushed" : "", kind & 4 ? ", replaced 5 s later" : "", (own + 255) / 256, (other + 255) / 256);
         bad += !ok || other || own;
     }
