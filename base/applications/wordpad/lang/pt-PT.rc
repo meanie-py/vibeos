@@ -184,6 +184,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Escolheu guardar em formato de texto simples, o que vai anular todas as formatações. Tem a certeza que quer fazer isto?"
     STRING_INVALID_NUMBER,       "Formato de número inválido"
     STRING_OLE_STORAGE_NOT_SUPPORTED, "Documentos OLE não são suportados"
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "Não foi possível guardar o ficheiro."
     STRING_WRITE_ACCESS_DENIED,       "Não tem permissões para guardar o ficheiro."
     STRING_OPEN_FAILED,               "Não foi possível abrir o ficheiro."

@@ -961,8 +961,9 @@ unsafe fn DceResetActiveDCEs_impl(Window: PWND) {
                     (*dc).ptlDCOrig.y = (*CurrentWindow).rcClient.top;
                 }
 
+                // DIVERGES from the C, as on Windows 11: prgnClip counts from the DC's origin, so it
+                // stays as it is. prgnRao is in screen coordinates and has to be made again.
                 if !(*dc).dclevel.prgnClip.is_null() {
-                    REGION_bOffsetRgn((*dc).dclevel.prgnClip, DeltaX, DeltaY);
                     (*dc).fs |= DC_DIRTY_RAO as INT;
                 }
                 if !(*pDCE).hrgnClip.is_null() {

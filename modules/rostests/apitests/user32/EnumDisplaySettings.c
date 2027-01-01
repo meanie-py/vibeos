@@ -9,6 +9,46 @@
 #define SIZEOF_DEVMODEW_400_A 148
 #define SIZEOF_DEVMODEW_500_A 156
 
+/* Only a mode that the display has is accepted; nothing is changed here */
+static void
+TEST_RequestedModes(void)
+{
+    DEVMODEW dmCurrent, dm;
+
+    ZeroMemory(&dmCurrent, sizeof(dmCurrent));
+    dmCurrent.dmSize = sizeof(dmCurrent);
+    ok(EnumDisplaySettingsW(NULL, ENUM_CURRENT_SETTINGS, &dmCurrent), "\n");
+    dmCurrent.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL;
+
+#define TEST_MODE(expected) \
+    ok_long(ChangeDisplaySettingsExW(NULL, &dm, NULL, CDS_TEST, NULL), (expected))
+
+    dm = dmCurrent;
+    TEST_MODE(DISP_CHANGE_SUCCESSFUL);
+
+    dm.dmFields |= DM_DISPLAYFREQUENCY;
+    TEST_MODE(DISP_CHANGE_SUCCESSFUL);
+    dm.dmDisplayFrequency = 1; /* the display's own rate */
+    TEST_MODE(DISP_CHANGE_SUCCESSFUL);
+    dm.dmDisplayFrequency = 1000;
+    TEST_MODE(DISP_CHANGE_BADMODE);
+
+    dm = dmCurrent;
+    dm.dmPelsWidth = 1234;
+    dm.dmPelsHeight = 777;
+    TEST_MODE(DISP_CHANGE_BADMODE);
+    dm.dmFields = DM_PELSWIDTH;
+    TEST_MODE(DISP_CHANGE_BADMODE);
+
+    dm = dmCurrent;
+    dm.dmBitsPerPel = 64;
+    TEST_MODE(DISP_CHANGE_BADMODE);
+    dm.dmFields = DM_BITSPERPEL;
+    dm.dmBitsPerPel = 24; /* 32 bits serve for it */
+    TEST_MODE(DISP_CHANGE_SUCCESSFUL);
+#undef TEST_MODE
+}
+
 START_TEST(EnumDisplaySettings)
 {
     DEVMODEW dmW;
@@ -104,4 +144,6 @@ START_TEST(EnumDisplaySettings)
     ok(dmA.dmSize == SIZEOF_DEVMODEW_300_A, "%d\n", dmA.dmSize);
 
     DeleteDC(icDisplay);
+
+    TEST_RequestedModes();
 }

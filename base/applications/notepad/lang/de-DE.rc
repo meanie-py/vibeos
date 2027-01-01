@@ -158,6 +158,7 @@ Benutzen Sie bitte einen anderen Editor, um diese Datei zu bearbeiten."
 werden könnte. Geben Sie Text ein, und versuchen Sie es\nerneut."
     STRING_DOESNOTEXIST "Die Datei '%s'\nexistiert nicht.\n\n\
 Möchten Sie eine neue Datei erstellen?"
+    STRING_WRITEOVER "%s\n\nDieses Dokument kann nur gespeichert werden, indem die alte Datei direkt überschrieben wird. Wenn das fehlschlägt, zum Beispiel weil der Datenträger voll ist, geht das alte Dokument verloren. Trotzdem speichern?"
     STRING_NOTSAVED "Datei %s\n wurde geändert.\n\n\
 Möchten Sie die Änderungen speichern?"
     STRING_NOTFOUND "'%s' kann nicht gefunden werden."

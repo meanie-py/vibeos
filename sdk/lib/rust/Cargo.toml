@@ -829,6 +829,7 @@ members = [
     # Paint and the other programs that save documents.
     "safe-save",
     "gdiplus-halftone-test",
+    "riched20-blocks-test",
     "atlclasses-rust",
     "strsafe-difftest",
     # Receiving C varargs on stable Rust (the slot-capture technique + its measured

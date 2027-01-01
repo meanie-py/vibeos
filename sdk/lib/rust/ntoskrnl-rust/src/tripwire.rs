@@ -554,6 +554,7 @@ unsafe fn apply_token(tok: &[u8]) {
         || token_val(tok, b"NVME_BAD_DMA").is_some()
         || token_val(tok, b"NVME_STRAY_DMA").is_some()
         || token_val(tok, b"NVME_PASSIVE_ISR").is_some()
+        || token_val(tok, b"NVME_KEEP_CACHE").is_some()
         || token_val(tok, b"XHCI_MSI_MESSAGES").is_some()
         || token_val(tok, b"USBPORT_EPSTATS").is_some()
         || token_val(tok, b"USBPORT_REFUSE").is_some()
