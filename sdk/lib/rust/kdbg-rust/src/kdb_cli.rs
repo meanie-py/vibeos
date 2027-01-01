@@ -75,7 +75,7 @@ pub struct ROSSYM_AGGREGATE {
 // for non-i386 builds, and use bindgen forms on i386.
 #[cfg(target_arch = "x86")]
 use ntkrnl_sys::ddk::{KDESCRIPTOR, PKDESCRIPTOR, KGDTENTRY, KTSS, PKTSS};
-use crate::kdb::{KdbpSafeReadMemory};
+use crate::kdb::{__sidt, gate_offset, KdbpSafeReadMemory, IDT_ENTRY_SIZE};
 use crate::kdb_symbols::{KdbSymPrintAddress};
 use crate::kdb::{KeGetContextPc, _strnicmp};
 
@@ -338,10 +338,6 @@ extern "C" {
         Process: *mut PEPROCESS,
         ConditionExpression: *mut PCHAR,
     ) -> BOOLEAN;
-    // i386 helpers from amd64-only/i386-only paths.
-    #[cfg(target_arch = "x86")]
-    fn __sidt(p: PVOID);
-
     // KeGetPcr — defined in C ke macros / shim; returns PCR pointer.
     fn KeGetPcr() -> PKIPCR;
     // CLI helpers from kdb.c — kdb.h declares these without NTAPI, so cdecl.
@@ -1000,7 +996,7 @@ pub unsafe extern "C" fn KdbpCmdDisassembleX(
             }
 
             if KdbSymPrintAddress(Address as PVOID, core::ptr::null_mut()) == 0 {
-                crate::kdbp_print!(b"<%08x>: \0", Address);
+                crate::kdbp_print!(b"<%p>: \0", Address);
             } else {
                 crate::kdbp_print!(b": \0");
             }
@@ -1074,8 +1070,8 @@ pub unsafe extern "C" fn KdbpCmdRegs(
         crate::kdbp_print!(b"\n\0");
     } else if *(*Argv.offset(0)).offset(0) == b'c' as i8 {
         let mut Cr0: ULONG;
-        let mut Cr2: ULONG;
-        let mut Cr3: ULONG;
+        let mut Cr2: ULONG_PTR;
+        let mut Cr3: ULONG_PTR;
         let mut Cr4: ULONG;
         let mut Gdtr: KDESCRIPTOR = core::mem::zeroed();
         let mut Idtr: KDESCRIPTOR = core::mem::zeroed();
@@ -1115,8 +1111,8 @@ pub unsafe extern "C" fn KdbpCmdRegs(
             return 1u8;
         }
         Cr0 = SpecialRegisters.Cr0 as ULONG;
-        Cr2 = SpecialRegisters.Cr2 as ULONG;
-        Cr3 = SpecialRegisters.Cr3 as ULONG;
+        Cr2 = SpecialRegisters.Cr2 as ULONG_PTR;
+        Cr3 = SpecialRegisters.Cr3 as ULONG_PTR;
         Cr4 = SpecialRegisters.Cr4 as ULONG;
 
         // On amd64, SpecialRegisters has different shape; coerce via core::mem::transmute_copy.
@@ -1141,8 +1137,8 @@ pub unsafe extern "C" fn KdbpCmdRegs(
         }
         crate::kdbp_print!(b"\n\0");
 
-        crate::kdbp_print!(b"CR2  0x%08x\n\0", Cr2);
-        crate::kdbp_print!(b"CR3  0x%08x  Pagedir-Base 0x%08x %s%s\n\0", Cr3, Cr3 & 0xfffff000 ,
+        crate::kdbp_print!(b"CR2  0x%p\n\0", Cr2);
+        crate::kdbp_print!(b"CR3  0x%p  Pagedir-Base 0x%p %s%s\n\0", Cr3, Cr3 & !0xfff,
             if (Cr3 & (1 << 3)) != 0 { b" PWT\0".as_ptr() as PSTR } else { b"\0".as_ptr() as PSTR },
             if (Cr3 & (1 << 4)) != 0 { b" PCD\0".as_ptr() as PSTR } else { b"\0".as_ptr() as PSTR }
         );
@@ -1161,9 +1157,9 @@ pub unsafe extern "C" fn KdbpCmdRegs(
         }
         crate::kdbp_print!(b"\n\0");
 
-        crate::kdbp_print!(b"GDTR Base 0x%08x  Size 0x%04x\n\0", Gdtr.Base, Gdtr.Limit as u32);
+        crate::kdbp_print!(b"GDTR Base 0x%p  Size 0x%04x\n\0", Gdtr.Base, Gdtr.Limit as u32);
         crate::kdbp_print!(b"LDTR 0x%04x\n\0", Ldtr as u32);
-        crate::kdbp_print!(b"IDTR Base 0x%08x  Size 0x%04x\n\0", Idtr.Base, Idtr.Limit as u32);
+        crate::kdbp_print!(b"IDTR Base 0x%p  Size 0x%04x\n\0", Idtr.Base, Idtr.Limit as u32);
         crate::kdbp_print!(b"TR   0x%04x\n\0", Tr as u32);
     } else if *(*Argv.offset(0)).offset(0) == b's' as i8 {
         let seg_cs = (*Context).SegCs as u32;
@@ -1192,7 +1188,7 @@ pub unsafe extern "C" fn KdbpCmdRegs(
             seg_ss, seg_ss >> 3, if (seg_ss & (1 << 2)) != 0 { b'L' as i32 } else { b'G' as i32 }, seg_ss & 3,
         );
     } else {
-        crate::kdbp_print!(b"DR0  0x%08x\nDR1  0x%08x\nDR2  0x%08x\nDR3  0x%08x\nDR6  0x%08x\nDR7  0x%08x\n\0",
+        crate::kdbp_print!(b"DR0  0x%p\nDR1  0x%p\nDR2  0x%p\nDR3  0x%p\nDR6  0x%08x\nDR7  0x%08x\n\0",
             (*Context).Dr0, (*Context).Dr1, (*Context).Dr2, (*Context).Dr3,
             (*Context).Dr6, (*Context).Dr7,
         );
@@ -1550,7 +1546,7 @@ pub unsafe extern "C" fn KdbpCmdBackTrace(
                 crate::kdbp_print!(b"[Parent TSS 0x%04x @ 0x%p]\n\0", (TssSelector) as u32, Tss);
 
                 if KdbSymPrintAddress(Address as PVOID, core::ptr::addr_of_mut!(Context)) == 0 {
-                    crate::kdbp_print!(b"<%08x>\n\0", Address);
+                    crate::kdbp_print!(b"<%p>\n\0", Address);
                 } else {
                     crate::kdbp_print!(b"\n\0");
                 }
@@ -1592,7 +1588,7 @@ pub unsafe extern "C" fn KdbpCmdBackTrace(
                 crate::kdbp_print!(b"[Parent TSS 0x%04x @ 0x%p]\n\0", (TssSelector) as u32, Tss);
 
                 if KdbSymPrintAddress(Address as PVOID, core::ptr::addr_of_mut!(Context)) == 0 {
-                    crate::kdbp_print!(b"<%08x>\n\0", Address);
+                    crate::kdbp_print!(b"<%p>\n\0", Address);
                 } else {
                     crate::kdbp_print!(b"\n\0");
                 }
@@ -1626,7 +1622,7 @@ pub unsafe extern "C" fn KdbpCmdBackTrace(
                 crate::kdbp_print!(b"[Parent TSS 0x%04x @ 0x%p]\n\0", (TssSelector) as u32, Tss);
 
                 if KdbSymPrintAddress(Address as PVOID, core::ptr::addr_of_mut!(Context)) == 0 {
-                    crate::kdbp_print!(b"<%08x>\n\0", Address);
+                    crate::kdbp_print!(b"<%p>\n\0", Address);
                 } else {
                     crate::kdbp_print!(b"\n\0");
                 }
@@ -1646,7 +1642,7 @@ pub unsafe extern "C" fn KdbpCmdBackTrace(
         }
 
         if KdbSymPrintAddress((Address - 5) as PVOID, core::ptr::addr_of_mut!(Context)) == 0 {
-            crate::kdbp_print!(b"<%08x>\n\0", Address);
+            crate::kdbp_print!(b"<%p>\n\0", Address);
         } else {
             crate::kdbp_print!(b"\n\0");
         }
@@ -1680,7 +1676,7 @@ pub unsafe extern "C" fn KdbpCmdBackTrace(
                 crate::kdbp_print!(b"[Parent TSS 0x%04x @ 0x%p]\n\0", (TssSelector) as u32, Tss);
 
                 if KdbSymPrintAddress(Address as PVOID, core::ptr::addr_of_mut!(Context)) == 0 {
-                    crate::kdbp_print!(b"<%08x>\n\0", Address);
+                    crate::kdbp_print!(b"<%p>\n\0", Address);
                 } else {
                     crate::kdbp_print!(b"\n\0");
                 }
@@ -1802,7 +1798,7 @@ pub unsafe extern "C" fn KdbpCmdBreakPointList(
         }
 
         if Type == KdbBreakPointSoftware || Type == KdbBreakPointTemporary {
-            crate::kdbp_print!(b" %s%03d  BPX  0x%08x%s%s%s%s%s\n\0",
+            crate::kdbp_print!(b" %s%03d  BPX  0x%p%s%s%s%s%s\n\0",
                 str1,
                 l,
                 Address,
@@ -1814,7 +1810,7 @@ pub unsafe extern "C" fn KdbpCmdBreakPointList(
             );
         } else if Type == KdbBreakPointHardware {
             if Enabled == 0 {
-                crate::kdbp_print!(b" %s%03d  BPM  0x%08x  %-5s %-5s  disabled%s%s%s%s\n\0",
+                crate::kdbp_print!(b" %s%03d  BPM  0x%p  %-5s %-5s  disabled%s%s%s%s\n\0",
                     str1,
                     l,
                     Address,
@@ -1826,7 +1822,7 @@ pub unsafe extern "C" fn KdbpCmdBreakPointList(
                     str2,
                 );
             } else {
-                crate::kdbp_print!(b" %s%03d  BPM  0x%08x  %-5s %-5s  DR%d%s%s%s%s\n\0",
+                crate::kdbp_print!(b" %s%03d  BPM  0x%p  %-5s %-5s  DR%d%s%s%s%s\n\0",
                     str1,
                     l,
                     Address,
@@ -2076,7 +2072,10 @@ pub unsafe extern "C" fn KdbpCmdThread(
             return 1u8;
         }
 
+        #[cfg(target_arch = "x86")]
         crate::kdbp_print!(b"  TID         State        Prior.  Affinity    EBP         EIP\n\0");
+        #[cfg(not(target_arch = "x86"))]
+        crate::kdbp_print!(b"  TID         State        Prior.  Affinity            RBP                 RIP\n\0");
         loop {
             Thread = (Entry as usize - core::mem::offset_of!(_ETHREAD, ThreadListEntry)) as PETHREAD;
 
@@ -2112,7 +2111,7 @@ pub unsafe extern "C" fn KdbpCmdThread(
                 State = b"Unknown\0".as_ptr() as PCHAR;
             }
 
-            crate::kdbp_print!(b" %s0x%08x  %-11s  %3d     0x%08x  0x%08x  0x%08x%s\n\0",
+            crate::kdbp_print!(b" %s0x%08x  %-11s  %3d     0x%p  0x%p  0x%p%s\n\0",
                       str1,
                       (*Thread).Cid.UniqueThread,
                       State,
@@ -2174,7 +2173,7 @@ pub unsafe extern "C" fn KdbpCmdThread(
 
         #[cfg(not(target_arch = "x86_64"))]
         {
-            crate::kdbp_print!(b"%s  TID:            0x%08x\n  State:          %s (0x%x)\n  Priority:       %d\n  Affinity:       0x%08x\n  Initial Stack:  0x%08x\n  Stack Limit:    0x%08x\n  Stack Base:     0x%08x\n  Kernel Stack:   0x%08x\n  Trap Frame:     0x%08x\n  NPX State:      %s (0x%x)\n\0",
+            crate::kdbp_print!(b"%s  TID:            0x%08x\n  State:          %s (0x%x)\n  Priority:       %d\n  Affinity:       0x%p\n  Initial Stack:  0x%p\n  Stack Limit:    0x%p\n  Stack Base:     0x%p\n  Kernel Stack:   0x%p\n  Trap Frame:     0x%p\n  NPX State:      %s (0x%x)\n\0",
                       if Argc < 2 { b"Current Thread:\n\0".as_ptr() as PCHAR } else { b"\0".as_ptr() as PCHAR },
                       (*Thread).Cid.UniqueThread,
                       State, (kthread_state(&(*Thread).Tcb)) as u32,
@@ -2189,7 +2188,7 @@ pub unsafe extern "C" fn KdbpCmdThread(
         }
         #[cfg(target_arch = "x86_64")]
         {
-            crate::kdbp_print!(b"%s  TID:            0x%08x\n  State:          %s (0x%x)\n  Priority:       %d\n  Affinity:       0x%08x\n  Initial Stack:  0x%08x\n  Stack Limit:    0x%08x\n  Stack Base:     0x%08x\n  Kernel Stack:   0x%08x\n  Trap Frame:     0x%08x\n\0",
+            crate::kdbp_print!(b"%s  TID:            0x%08x\n  State:          %s (0x%x)\n  Priority:       %d\n  Affinity:       0x%p\n  Initial Stack:  0x%p\n  Stack Limit:    0x%p\n  Stack Base:     0x%p\n  Kernel Stack:   0x%p\n  Trap Frame:     0x%p\n\0",
                       if Argc < 2 { b"Current Thread:\n\0".as_ptr() as PCHAR } else { b"\0".as_ptr() as PCHAR },
                       (*Thread).Cid.UniqueThread,
                       State, kthread_state(&(*Thread).Tcb) as u32,
@@ -2414,10 +2413,19 @@ pub unsafe extern "C" fn KdbpCmdGdtLdtIdt(
     Argc: ULONG,
     Argv: *mut PCHAR,
 ) -> BOOLEAN {
+    #[cfg(target_arch = "x86_64")]
+    const INTGATE: &[u8] = b"INTGATE64\0";
+    #[cfg(target_arch = "x86_64")]
+    const TRAPGATE: &[u8] = b"TRAPGATE64\0";
+    #[cfg(not(target_arch = "x86_64"))]
+    const INTGATE: &[u8] = b"INTGATE32\0";
+    #[cfg(not(target_arch = "x86_64"))]
+    const TRAPGATE: &[u8] = b"TRAPGATE32\0";
 
     let mut Reg: KDESCRIPTOR = core::mem::zeroed();
     let mut SegDesc: [ULONG; 2] = [0; 2];
-    let mut SegBase: ULONG;
+    let mut Gate: [ULONG; IDT_ENTRY_SIZE / 4] = [0; IDT_ENTRY_SIZE / 4];
+    let mut SegBase: ULONG_PTR;
     let mut SegLimit: ULONG;
     let mut SegType: PCHAR;
     let mut SegSel: USHORT;
@@ -2427,7 +2435,6 @@ pub unsafe extern "C" fn KdbpCmdGdtLdtIdt(
     let mut ul: ULONG;
 
     if *(*Argv.offset(0)).offset(0) == b'i' as i8 {
-        #[cfg(target_arch = "x86")]
         __sidt(core::ptr::addr_of_mut!(Reg.Limit) as PVOID);
 
         if Reg.Limit < 7 {
@@ -2435,48 +2442,52 @@ pub unsafe extern "C" fn KdbpCmdGdtLdtIdt(
             return 1u8;
         }
 
-        crate::kdbp_print!(b"IDT Base: 0x%08x  Limit: 0x%04x\n\0", Reg.Base, (Reg.Limit) as u32);
+        crate::kdbp_print!(b"IDT Base: 0x%p  Limit: 0x%04x\n\0", Reg.Base, (Reg.Limit) as u32);
+        #[cfg(target_arch = "x86")]
         crate::kdbp_print!(b"  Idx  Type        Seg. Sel.  Offset      DPL\n\0");
+        #[cfg(not(target_arch = "x86"))]
+        crate::kdbp_print!(b"  Idx  Type        Seg. Sel.  Offset              DPL\n\0");
 
         i = 0;
-        while (i + core::mem::size_of::<[ULONG; 2]>() as INT - 1) <= Reg.Limit as INT {
-            if !NT_SUCCESS(KdbpSafeReadMemory(SegDesc.as_mut_ptr() as PVOID, (Reg.Base as ULONG_PTR + i as ULONG_PTR) as PVOID, (core::mem::size_of::<[ULONG; 2]>()) as u32)) {
+        while (i + IDT_ENTRY_SIZE as INT - 1) <= Reg.Limit as INT {
+            if !NT_SUCCESS(KdbpSafeReadMemory(Gate.as_mut_ptr() as PVOID, (Reg.Base as ULONG_PTR + i as ULONG_PTR) as PVOID, IDT_ENTRY_SIZE as u32)) {
                 crate::kdbp_print!(b"Couldn't access memory at 0x%p!\n\0", (Reg.Base as ULONG_PTR + i as ULONG_PTR) as PVOID);
                 return 1u8;
             }
 
-            Dpl = ((SegDesc[1] >> 13) & 3) as UCHAR;
-            if (SegDesc[1] & 0x1f00) == 0x0500 {
+            Dpl = ((Gate[1] >> 13) & 3) as UCHAR;
+            if (Gate[1] & 0x1f00) == 0x0500 {
                 SegType = b"TASKGATE\0".as_ptr() as PCHAR;
-            } else if (SegDesc[1] & 0x1fe0) == 0x0e00 {
-                SegType = b"INTGATE32\0".as_ptr() as PCHAR;
-            } else if (SegDesc[1] & 0x1fe0) == 0x0600 {
+            } else if (Gate[1] & 0x1fe0) == 0x0e00 {
+                SegType = INTGATE.as_ptr() as PCHAR;
+            } else if (Gate[1] & 0x1fe0) == 0x0600 {
                 SegType = b"INTGATE16\0".as_ptr() as PCHAR;
-            } else if (SegDesc[1] & 0x1fe0) == 0x0f00 {
-                SegType = b"TRAPGATE32\0".as_ptr() as PCHAR;
-            } else if (SegDesc[1] & 0x1fe0) == 0x0700 {
+            } else if (Gate[1] & 0x1fe0) == 0x0f00 {
+                SegType = TRAPGATE.as_ptr() as PCHAR;
+            } else if (Gate[1] & 0x1fe0) == 0x0700 {
                 SegType = b"TRAPGATE16\0".as_ptr() as PCHAR;
             } else {
                 SegType = b"UNKNOWN\0".as_ptr() as PCHAR;
             }
 
-            if (SegDesc[1] & (1 << 15)) == 0 {
+            if (Gate[1] & (1 << 15)) == 0 {
                 crate::kdbp_print!(b"  %03d  %-10s  [NP]       [NP]        %02d\n\0",
-                          i / 8, SegType, (Dpl) as u32);
-            } else if (SegDesc[1] & 0x1f00) == 0x0500 {
-                SegSel = (SegDesc[0] >> 16) as USHORT;
+                          i / IDT_ENTRY_SIZE as INT, SegType, (Dpl) as u32);
+            } else if (Gate[1] & 0x1f00) == 0x0500 {
+                SegSel = (Gate[0] >> 16) as USHORT;
                 crate::kdbp_print!(b"  %03d  %-10s  0x%04x                 %02d\n\0",
-                          i / 8, SegType, (SegSel) as u32, (Dpl) as u32);
+                          i / IDT_ENTRY_SIZE as INT, SegType, (SegSel) as u32, (Dpl) as u32);
             } else {
-                SegSel = (SegDesc[0] >> 16) as USHORT;
-                SegBase = (SegDesc[1] & 0xffff0000) | (SegDesc[0] & 0x0000ffff);
-                crate::kdbp_print!(b"  %03d  %-10s  0x%04x     0x%08x  %02d\n\0",
-                          i / 8, SegType, (SegSel) as u32, SegBase, (Dpl) as u32);
+                SegSel = (Gate[0] >> 16) as USHORT;
+                SegBase = gate_offset(&Gate);
+                crate::kdbp_print!(b"  %03d  %-10s  0x%04x     0x%p  %02d\n\0",
+                          i / IDT_ENTRY_SIZE as INT, SegType, (SegSel) as u32, SegBase, (Dpl) as u32);
             }
 
-            i += 8;
+            i += IDT_ENTRY_SIZE as INT;
         }
     } else {
+        let mut EntrySize: INT;
         ul = 0;
 
         if *(*Argv.offset(0)).offset(0) == b'g' as i8 {
@@ -2495,9 +2506,12 @@ pub unsafe extern "C" fn KdbpCmdGdtLdtIdt(
             return 1u8;
         }
 
-        crate::kdbp_print!(b"%cDT Base: 0x%08x  Limit: 0x%04x\n\0",
+        crate::kdbp_print!(b"%cDT Base: 0x%p  Limit: 0x%04x\n\0",
                   (if *(*Argv.offset(0)).offset(0) == b'g' as i8 { b'G' as i8 } else { b'L' as i8 }) as i32, Reg.Base, (Reg.Limit) as u32);
+        #[cfg(target_arch = "x86")]
         crate::kdbp_print!(b"  Idx  Sel.    Type         Base        Limit       DPL  Attribs\n\0");
+        #[cfg(not(target_arch = "x86"))]
+        crate::kdbp_print!(b"  Idx  Sel.    Type         Base                Limit       DPL  Attribs\n\0");
 
         while (i + core::mem::size_of::<[ULONG; 2]>() as INT - 1) <= Reg.Limit as INT {
             if !NT_SUCCESS(KdbpSafeReadMemory(SegDesc.as_mut_ptr() as PVOID, (Reg.Base as ULONG_PTR + i as ULONG_PTR) as PVOID, (core::mem::size_of::<[ULONG; 2]>()) as u32)) {
@@ -2508,11 +2522,27 @@ pub unsafe extern "C" fn KdbpCmdGdtLdtIdt(
             Dpl = ((SegDesc[1] >> 13) & 3) as UCHAR;
             Type = ((SegDesc[1] >> 8) & 0xf) as UCHAR;
 
-            SegBase = SegDesc[0] >> 16;
-            SegBase |= (SegDesc[1] & 0xff) << 16;
-            SegBase |= SegDesc[1] & 0xff000000;
+            SegBase = (SegDesc[0] >> 16) as ULONG_PTR;
+            SegBase |= ((SegDesc[1] & 0xff) << 16) as ULONG_PTR;
+            SegBase |= (SegDesc[1] & 0xff000000) as ULONG_PTR;
             SegLimit = SegDesc[0] & 0x0000ffff;
-            SegLimit |= (SegDesc[1] >> 16) & 0xf;
+            // Bits 16 to 19 of the limit stand at the same place in the descriptor (the C
+            // moved them down to bits 0 to 3).
+            SegLimit |= SegDesc[1] & 0x000f0000;
+
+            // In 64-bit mode a system descriptor takes two places; the second begins with
+            // the upper half of the base.
+            EntrySize = 8;
+            #[cfg(target_arch = "x86_64")]
+            if (SegDesc[1] & (1 << 12)) == 0 && Type != 0 {
+                let mut Upper: ULONG = 0;
+                EntrySize = 16;
+                if !NT_SUCCESS(KdbpSafeReadMemory(core::ptr::addr_of_mut!(Upper) as PVOID, (Reg.Base as ULONG_PTR + i as ULONG_PTR + 8) as PVOID, core::mem::size_of::<ULONG>() as u32)) {
+                    crate::kdbp_print!(b"Couldn't access memory at 0x%p!\n\0", (Reg.Base as ULONG_PTR + i as ULONG_PTR + 8) as PVOID);
+                    return 1u8;
+                }
+                SegBase |= (Upper as ULONG_PTR) << 32;
+            }
 
             if (SegDesc[1] & (1 << 23)) != 0 {
                 SegLimit *= 4096;
@@ -2530,10 +2560,25 @@ pub unsafe extern "C" fn KdbpCmdGdtLdtIdt(
                     5 => b"TASKGATE\0".as_ptr() as PCHAR,
                     6 => b"INTGATE16\0".as_ptr() as PCHAR,
                     7 => b"TRAPGATE16\0".as_ptr() as PCHAR,
+                    #[cfg(target_arch = "x86_64")]
+                    9 => b"TSS64(Avl)\0".as_ptr() as PCHAR,
+                    #[cfg(not(target_arch = "x86_64"))]
                     9 => b"TSS32(Avl)\0".as_ptr() as PCHAR,
+                    #[cfg(target_arch = "x86_64")]
+                    11 => b"TSS64(Busy)\0".as_ptr() as PCHAR,
+                    #[cfg(not(target_arch = "x86_64"))]
                     11 => b"TSS32(Busy)\0".as_ptr() as PCHAR,
+                    #[cfg(target_arch = "x86_64")]
+                    12 => b"CALLGATE64\0".as_ptr() as PCHAR,
+                    #[cfg(not(target_arch = "x86_64"))]
                     12 => b"CALLGATE32\0".as_ptr() as PCHAR,
+                    #[cfg(target_arch = "x86_64")]
+                    14 => b"INTGATE64\0".as_ptr() as PCHAR,
+                    #[cfg(not(target_arch = "x86_64"))]
                     14 => b"INTGATE32\0".as_ptr() as PCHAR,
+                    #[cfg(target_arch = "x86_64")]
+                    15 => b"TRAPGATE64\0".as_ptr() as PCHAR,
+                    #[cfg(not(target_arch = "x86_64"))]
                     15 => b"TRAPGATE32\0".as_ptr() as PCHAR,
                     _ => b"UNKNOWN\0".as_ptr() as PCHAR,
                 };
@@ -2549,7 +2594,9 @@ pub unsafe extern "C" fn KdbpCmdGdtLdtIdt(
                     SegType = b"DATA16\0".as_ptr() as PCHAR;
                 }
             } else {
-                if (SegDesc[1] & (1 << 22)) != 0 {
+                if cfg!(target_arch = "x86_64") && (SegDesc[1] & (1 << 21)) != 0 {
+                    SegType = b"CODE64\0".as_ptr() as PCHAR;
+                } else if (SegDesc[1] & (1 << 22)) != 0 {
                     SegType = b"CODE32\0".as_ptr() as PCHAR;
                 } else {
                     SegType = b"CODE16\0".as_ptr() as PCHAR;
@@ -2560,7 +2607,7 @@ pub unsafe extern "C" fn KdbpCmdGdtLdtIdt(
                 crate::kdbp_print!(b"  %03d  0x%04x  %-11s  [NP]        [NP]        %02d   NP\n\0",
                           i / 8, i | Dpl as INT | ul as INT, SegType, (Dpl) as u32);
             } else {
-                crate::kdbp_print!(b"  %03d  0x%04x  %-11s  0x%08x  0x%08x  %02d  \0",
+                crate::kdbp_print!(b"  %03d  0x%04x  %-11s  0x%p  0x%08x  %02d  \0",
                           i / 8, i | Dpl as INT | ul as INT, SegType, SegBase, SegLimit, (Dpl) as u32);
 
                 if (SegDesc[1] & (1 << 12)) == 0 {
@@ -2597,7 +2644,7 @@ pub unsafe extern "C" fn KdbpCmdGdtLdtIdt(
                 crate::kdbp_print!(b"\n\0");
             }
 
-            i += 8;
+            i += EntrySize;
         }
     }
 

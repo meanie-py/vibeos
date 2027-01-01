@@ -498,7 +498,7 @@ fn arch_worker(
     }
     let _ = events.send(Event::Finished);
 }
-fn sample_record(boot: &Boot, sha: &str, dirty: bool, env: &BTreeMap<String, String>) -> Value {
+fn sample_record(root: &Path, boot: &Boot, sha: &str, dirty: bool, env: &BTreeMap<String, String>) -> Value {
     let r = &boot.result;
     let limited = |key: &str, n: usize| {
         r.get(key)
@@ -533,6 +533,15 @@ fn sample_record(boot: &Boot, sha: &str, dirty: bool, env: &BTreeMap<String, Str
             rec["classification"] = json!("SPECIALPOOL_NOT_ARMED");
         }
         rec["special_pool"] = covered;
+    }
+    let refused = crate::smoke_run::tripwire_evidence(root, &boot.run_dir, results)
+        .unwrap_or_else(|e| json!({"status":"warn","detail":format!("serial log unreadable: {e}")}));
+    if !refused.is_null() {
+        if refused["status"] == "fail" && flag(&rec, "ok") {
+            rec["ok"] = json!(false);
+            rec["classification"] = json!("TRIPWIRE_REFUSED");
+        }
+        rec["tripwire_refused"] = refused["detail"].clone();
     }
     rec
 }
@@ -820,7 +829,7 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                     let _ = reply.send(why);
                 }
                 Event::Boot(boot) => {
-                    let mut rec = sample_record(&boot, &sha, dirty, &env);
+                    let mut rec = sample_record(root, &boot, &sha, dirty, &env);
                     if !flag(&rec, "ok") {
                         match preserve_failure(&dir, &boot.run_dir, &rec) {
                             Ok(path) => rec["preserved"] = json!(path),
@@ -1291,7 +1300,7 @@ mod tests {
                 duration: 1.0,
                 log: log.clone(),
             };
-            sample_record(&boot, "sha", false, &env)
+            sample_record(Path::new("/nonexistent"), &boot, "sha", false, &env)
         };
         let unarmed = record("shell ready\n");
         assert_eq!(unarmed["ok"], false);
@@ -1303,6 +1312,13 @@ mod tests {
         );
         assert_eq!(partial["ok"], true);
         assert_eq!(partial["special_pool"]["status"], "warn");
+        let refused = record(
+            "[TRIPWIRE] ERROR: unknown tripwire token 'NETSTACK=NDIS' (ignored)\n\
+             [TRIPWIRE] special pool ACTIVE (routing verified)\n\
+             [TRIPWIRE] special pool holds 80666 allocations\n",
+        );
+        assert_eq!(refused["ok"], false);
+        assert_eq!(refused["classification"], "TRIPWIRE_REFUSED");
     }
     #[test]
     fn report_separates_tripwire_signals_from_red_boots() {

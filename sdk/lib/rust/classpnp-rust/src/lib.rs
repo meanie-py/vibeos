@@ -55,6 +55,7 @@ pub mod dictlib;
 pub mod dispatch;
 pub mod history;
 pub mod lock;
+pub mod medium;
 pub mod obsolete;
 pub mod power;
 pub mod retry;

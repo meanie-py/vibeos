@@ -102,6 +102,43 @@ pub(crate) unsafe fn changed(vcb: *mut VCB, first: u32, last: u32, bcbs: &[[*mut
     }
 }
 
+/// Which of the `count` (up to 128) sectors from the byte `start` on wait to be written or are being written, a
+/// bit each. Only these may differ from the medium. All of them if that isn't known.
+pub(crate) unsafe fn unwritten(vcb: *mut VCB, start: u32, count: u32) -> u128 {
+    let sector = 1u32 << (*vcb).AllocationSupport.LogOfBytesPerSector;
+    let mut result = 0;
+    let p_result = &raw mut result;
+    locked(|| {
+        if LIST_INCOMPLETE.load(SeqCst) {
+            *p_result = u128::MAX;
+            return;
+        }
+        for i in 0..count {
+            let at = start + i * sector;
+            let mut write = WRITES;
+            while !write.is_null()
+                && ((*write).vcb != vcb
+                    || at < (*write).start
+                    || at - (*write).start >= (*write).length)
+            {
+                write = (*write).next;
+            }
+            if !write.is_null() || listed(vcb, at, sector) {
+                *p_result |= 1 << i;
+            }
+        }
+    });
+    result
+}
+
+/// The list is about to be emptied although pages that it names may still be in memory, changed.
+pub(crate) fn list_lost() {
+    LIST_INCOMPLETE.store(true, SeqCst);
+    unsafe {
+        DbgPrint(c"[FASTFAT] changed FAT pages have stayed in memory; whole FAT pages are written from now on\n".as_ptr());
+    }
+}
+
 fn list_incomplete() {
     if !LIST_INCOMPLETE.swap(true, SeqCst) {
         unsafe {
