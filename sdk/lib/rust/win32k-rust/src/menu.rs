@@ -11,8 +11,10 @@ use crate::rect::RECTL_vSetRect;
 // item data there, so a program got half of its pointer back.
 const _: () = {
     use core::mem::offset_of;
-    let info: ROSMENUITEMINFO = unsafe { core::mem::zeroed() };
-    assert!(size_of_val(&info.dwItemData) == size_of::<usize>());
+    const fn width<F>(_: fn(&ROSMENUITEMINFO) -> &F) -> usize {
+        size_of::<F>()
+    }
+    assert!(width(|info| &info.dwItemData) == size_of::<usize>());
     assert!(offset_of!(ROSMENUITEMINFO, dwItemData) == offset_of!(MENUITEMINFOW, dwItemData));
     assert!(offset_of!(ROSMENUITEMINFO, hbmpItem) == offset_of!(MENUITEMINFOW, hbmpItem));
 };
