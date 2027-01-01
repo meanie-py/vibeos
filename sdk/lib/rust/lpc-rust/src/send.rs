@@ -808,6 +808,8 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
 
     if Callback != 0 {
         Semaphore = core::ptr::null_mut();
+        LpcpFreeToPortZone(Message, 0);
+        ObDereferenceObject(Port as PVOID);
         return STATUS_NOT_IMPLEMENTED;
     } else {
         // FAULT-PROTECTED as ONE unit (send.c:843-876, one _SEH2_TRY over the

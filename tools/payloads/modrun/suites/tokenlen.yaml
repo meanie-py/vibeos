@@ -1,0 +1,19 @@
+# NtQueryInformationToken: any address for the length, pointers into the caller's buffer.
+module: tokenlen
+variants:
+  rust: '%SystemRoot%\bin\modrun\tokenlen.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/tokenlen-{arch}.exe', dest: bin/modrun/tokenlen.exe}
+cases:
+  - id: all
+    expect:
+      - 'user+0: status=0x0 length=1 inside=1'
+      - 'groups+0: status=0x0 length=1 inside=1'
+      - 'type+0: status=0x0 length=1 inside=-1'
+      - 'short+0: status=0xc0000023 length=1 inside=-1'
+      - 'user+1: status=0x0 length=1 inside=1'
+      - 'groups+1: status=0x0 length=1 inside=1'
+      - 'type+1: status=0x0 length=1 inside=-1'
+      - 'short+1: status=0xc0000023 length=1 inside=-1'
+      - 'restricted: status=0x0 count=1 good=1'
+      - 'probe done'
