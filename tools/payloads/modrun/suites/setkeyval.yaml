@@ -1,0 +1,20 @@
+# RegSetKeyValueW and RegSetKeyValueA: a missing subkey is created, an empty or no name is the key itself,
+# and a key opened for reading is enough to write below it. Expected: what Windows 11 printed
+# (`vibeos-cli winref run`, 2027-01-01).
+module: advapi32
+variants:
+  rust: '%SystemRoot%\bin\modrun\setkeyval.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/setkeyval-{arch}.exe', dest: bin/modrun/setkeyval.exe}
+cases:
+  - id: all
+    expect:
+      - "new: 0, read 0 'wide'"
+      - "there: 0, read 0 'again'"
+      - "new, ansi: 0, read 0 'ansi'"
+      - "empty name: 0, read 0 '1'"
+      - "no name: 0, read 0 '2'"
+      - "empty name, ansi: 0, read 0 '3'"
+      - "below a key for reading: 0, read 0 'below'"
+      - 'clean-up: 0'
+      - 'probe done'
