@@ -180,8 +180,12 @@ def edit(image):
     return read(image, "DIR/READ.TXT") != LONGER or read(image, "DIR/CUT.TXT") != SHORTER
 
 
-def checked(image):
-    """Prints what fsck.fat finds, and whether it's more than the mark of a volume in use."""
+def checked(image, spare=()):
+    """Prints what fsck.fat finds, and whether it's more than the mark of a volume in use.
+
+    The files in `spare` may have more clusters than they need: those allocated ahead while the file
+    grew are given back when it's closed, which a handle to the medium before can't do.
+    """
     with tempfile.NamedTemporaryFile() as volume:
         with open(image, "rb") as disk:
             disk.seek(START * SECTOR)
@@ -190,9 +194,16 @@ def checked(image):
         command = ["fsck.fat", "-n", volume.name]
         fsck = subprocess.run(command, capture_output=True, text=True, check=False)
     print("fsck.fat:", fsck.returncode, "|".join(fsck.stdout.splitlines()[1:])[:600])
-    return any(
-        word in fsck.stdout for word in ("Reclaimed", "differ", "share", "truncat", "size is")
-    )
+    found = fsck.stdout
+    for name in spare:
+        found = re.sub(
+            rf"^/{name}\n  File size is \d+ bytes, cluster chain length is > \d+ bytes\.\n"
+            r"  Truncating file to \d+ bytes\.\n",
+            "",
+            found,
+            flags=re.MULTILINE,
+        )
+    return any(word in found for word in ("Reclaimed", "differ", "share", "truncat", "size is"))
 
 
 def busy(image):
@@ -248,7 +259,7 @@ def edited(image):
     with open(image, "rb") as disk:
         freed = disk.read().count(b"F" * SECTOR)
     print(f"sectors of the freed clusters as they were: {freed}")
-    return checked(image) or bad
+    return checked(image, spare=("GROW.BIN", "DIR/SUB/DEEP.BIN")) or bad
 
 
 def compare(before, after):
