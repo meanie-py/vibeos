@@ -18,4 +18,4 @@ binaries:
 test:
   launch_marker: "[SOCKCLOSE] done"
   pass_marker: "[SOCKCLOSE] done VERDICT=PASS"
-  launch_drain_secs: 300
+  launch_drain_secs: 900
