@@ -3,7 +3,7 @@
  * be read. usbport's USBPORT_RemoveDevice waits for the device handle's reference count: a count that
  * never drops keeps the hub's worker thread, so the disk would not come back.
  * A service of its own, which needs Plug and Play to run, is told each time that a disk has come
- * (SERVICE_CONTROL_DEVICEEVENT).
+ * (SERVICE_CONTROL_DEVICEEVENT), also while a window of this program answers no messages.
  * The host side is unplug.py, which acts on the "reading" and "gone" lines. */
 #include <windows.h>
 #include <winioctl.h>
@@ -219,8 +219,18 @@ static SC_HANDLE start_service(void) /* NULL: it did not get as far as asking fo
     return h;
 }
 
+static DWORD WINAPI silent_window(LPVOID shown) /* a top-level window whose thread never looks at its messages */
+{
+    HWND w = CreateWindowExW(0, L"Static", L"usbunplug", WS_POPUP, 0, 0, 1, 1, NULL, NULL, NULL, NULL);
+    SAY("a window that doesn't answer: %s, error %lu\n", w ? "made" : "not made", w ? 0 : GetLastError());
+    *(volatile LONG *)shown = w ? 1 : -1;
+    Sleep(INFINITE);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    volatile LONG silent = 0;
     DWORD ms;
     SC_HANDLE counter;
     SERVICE_STATUS stopped;
@@ -233,6 +243,9 @@ int main(int argc, char **argv)
     if (!find(0) || !find(1)) { SAY("done VERDICT=FAIL (two USB disks are needed)\n"); return 1; }
     if (!(counter = start_service())) { SAY("done VERDICT=FAIL (no service for the events)\n"); return 1; }
     if (!other_service()) { SAY("done VERDICT=FAIL (the other service)\n"); return 1; }
+    CloseHandle(CreateThread(NULL, 0, silent_window, (LPVOID)&silent, 0, NULL));
+    for (int i = 0; i < 300 && !silent; i++) Sleep(100);
+    if (silent != 1) { SAY("done VERDICT=FAIL (no window that doesn't answer)\n"); return 1; }
     for (int i = 0; i < 4; i++) CreateThread(NULL, 0, reader, (LPVOID)(ULONG_PTR)(i * 2), 0, NULL);
     for (int c = 1; c <= CYCLES; c++) {
         LONG before = good[1], first = good[0], came = events->came;
