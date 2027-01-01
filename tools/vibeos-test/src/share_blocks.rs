@@ -10,6 +10,7 @@
 //! neither ninja nor cargo notices.
 use sha2::{Digest, Sha256};
 use std::{
+    cell::Cell,
     collections::{BTreeMap, HashMap},
     fs::File,
     io::{Read, Write},
@@ -19,7 +20,7 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         Mutex,
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 /// Upper limits of the size classes the report counts by; the last class is open.
@@ -88,57 +89,103 @@ impl Report {
     }
 }
 
-/// A thread's share of the sign that a round is at work: a shared lock on one file, which it lets
-/// go of while it asks whether to go on. Whoever gets that file's lock alone knows that every thread
-/// has stopped, in the middle of a file too; a killed round holds none (`share_nightly::SIGN`).
-struct Working(Option<File>);
+/// A thread's share of the sign that a round is at work: a shared lock on one file. Whoever gets
+/// that file's lock alone knows that every thread has stopped, in the middle of a file too; a killed
+/// round holds none (`share_nightly::SIGN`).
+///
+/// For that to be true, a thread lets go only to wait or to end, not merely to ask, and after it
+/// has taken the lock an older answer doesn't count: `since` says from when on one does.
+pub struct Working {
+    file: Option<File>,
+    since: Cell<Option<Instant>>,
+}
 impl Working {
-    fn new(sign: Option<&Path>) -> std::io::Result<Self> {
+    pub fn new(sign: Option<&Path>) -> std::io::Result<Self> {
         let open = |p| File::options().create(true).append(true).open(p);
-        sign.map(open).transpose().map(Self)
+        Ok(Self { file: sign.map(open).transpose()?, since: Cell::new(None) })
     }
-    fn rest(&self) {
-        // Closing it, at the latest, lets go of it too.
-        let _ = self.0.as_ref().map(File::unlock);
+    /// Since when it has been at work, or None while it rests.
+    pub fn since(&self) -> Option<Instant> {
+        self.since.get()
     }
-    /// True: stop. Else the thread is at work from here on, until it asks again or rests.
+    /// Before it waits. Closing the file, at the latest, lets go of the lock too.
+    pub fn rest(&self) {
+        self.since.set(None);
+        let _ = self.file.as_ref().map(File::unlock);
+    }
+    /// Takes the lock, unless it has it. What it asks from here on may let it work.
+    pub fn start(&self) -> std::io::Result<()> {
+        if self.since.get().is_none() {
+            self.file.as_ref().map_or(Ok(()), File::lock_shared)?;
+            self.since.set(Some(Instant::now()));
+        }
+        Ok(())
+    }
+    /// True: stop, and it rests. Else it is at work.
     fn asks(&self, stop: impl FnOnce() -> bool) -> bool {
-        self.rest();
-        stop() || self.0.as_ref().is_some_and(|f| f.lock_shared().is_err())
+        let stop = stop() || self.start().is_err();
+        if stop {
+            self.rest();
+        }
+        stop
     }
 }
 
-/// How often the searching threads ask, in seconds.
-const EVERY: u64 = if cfg!(test) { 0 } else { 2 };
+/// Asks whether a round may go on: None, or why it ends. It may take its time, for as long as
+/// something has the right of way. It rests before it waits, starts again before its last look, and
+/// so returns None at work.
+pub type Ask<'a> = dyn Fn(&Working) -> Option<String> + 'a;
+/// The same, for the threads that search.
+pub type AskAll<'a> = dyn Fn(&Working) -> Option<String> + Sync + 'a;
+
+/// How often the searching threads ask.
+const EVERY: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 2 });
+
+/// How long the others work on while one of them asks. Longer, and it has to wait.
+const MEANWHILE: Duration = Duration::from_millis(if cfg!(test) { 20 } else { 1000 });
 
 /// Asked by the threads that look for identical files: whether to stop there, every 2 s at most.
-/// The question may also take its time, for as long as something has the right of way: then all
-/// threads wait, and what they have found so far stays.
+/// While one of them has to wait, all do, and what they have found so far stays.
 struct Halt<'a> {
-    ask: Option<&'a (dyn Fn() -> Option<String> + Sync)>,
+    ask: Option<&'a AskAll<'a>>,
     sign: Option<&'a Path>,
-    asked: Mutex<Option<Instant>>,
+    /// Held by the one that asks.
+    asking: Mutex<()>,
+    answered: Mutex<Option<Instant>>,
     why: std::sync::OnceLock<String>,
 }
 impl<'a> Halt<'a> {
-    fn new(ask: Option<&'a (dyn Fn() -> Option<String> + Sync)>, sign: Option<&'a Path>) -> Self {
-        Self { ask, sign, asked: Mutex::new(None), why: std::sync::OnceLock::new() }
+    fn new(ask: Option<&'a AskAll<'a>>, sign: Option<&'a Path>) -> Self {
+        Self { ask, sign, asking: Mutex::new(()), answered: Mutex::new(None), why: std::sync::OnceLock::new() }
     }
-    fn now(&self) -> bool {
+    fn now(&self, working: &Working) -> bool {
         let Some(ask) = self.ask else { return false };
-        if self.why.get().is_some() {
-            return true;
+        loop {
+            if self.why.get().is_some() {
+                return true;
+            }
+            let answered = *self.answered.lock().unwrap();
+            let holds = |time| matches!((answered, working.since()), (Some(a), Some(s)) if a >= s && a.elapsed() < time);
+            if holds(EVERY) {
+                return false;
+            }
+            let Ok(_asking) = self.asking.try_lock() else {
+                // Another thread asks. This one works on meanwhile, unless that takes long: then
+                // the other one waits, and so must this one.
+                if holds(EVERY + MEANWHILE) {
+                    return false;
+                }
+                working.rest();
+                drop(self.asking.lock().unwrap());
+                if let Err(e) = working.start() {
+                    let _ = self.why.set(format!("the sign that it works can't be given: {e}"));
+                }
+                continue;
+            };
+            let why = ask(working);
+            *self.answered.lock().unwrap() = Some(Instant::now());
+            return why.is_some_and(|w| self.why.set(w).is_ok());
         }
-        let mut asked = self.asked.lock().unwrap();
-        if self.why.get().is_some() {
-            return true;
-        }
-        if asked.is_some_and(|t| t.elapsed().as_secs() < EVERY) {
-            return false;
-        }
-        let why = ask();
-        *asked = Some(Instant::now());
-        why.is_some_and(|w| self.why.set(w).is_ok())
     }
 }
 
@@ -158,7 +205,7 @@ fn each<T: Send>(halt: &Halt, threads: usize, n: usize, work: impl Fn(usize, &dy
                         return;
                     }
                 };
-                let stop = || working.asks(|| halt.now());
+                let stop = || working.asks(|| halt.now(&working));
                 loop {
                     let at = next.fetch_add(64, Ordering::Relaxed);
                     if at >= n {
@@ -492,7 +539,7 @@ pub struct Options<'a> {
     pub threads: usize,
     /// Share the files, not only count them. Called before each file and each MiB of
     /// it: it can wait, or say why to stop there. A stopped or killed run leaves nothing half done; the next one goes on.
-    pub apply: Option<&'a dyn Fn() -> Option<String>>,
+    pub apply: Option<&'a Ask<'a>>,
     /// Takes one JSON line per group of identical files that do not share all blocks yet:
     /// its size, and its files by the place on the disk they use.
     pub log: Option<&'a mut dyn Write>,
@@ -503,7 +550,7 @@ pub struct Options<'a> {
     /// rest was looked at by the round that began then.
     pub since: Option<i64>,
     /// Asked while it still looks for identical files: why to end there, if so.
-    pub halt: Option<&'a (dyn Fn() -> Option<String> + Sync)>,
+    pub halt: Option<&'a AskAll<'a>>,
     /// Files to leave alone at this moment: their worktree is in use.
     pub in_use: Option<&'a dyn Fn(&Path) -> bool>,
     /// The file whose lock its threads share while they read or share files, and not while they wait.
@@ -533,7 +580,7 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         working.asks(|| {
             let mut stopped = stopped.borrow_mut();
             if stopped.is_none() {
-                *stopped = apply.and_then(|ask| ask());
+                *stopped = apply.and_then(|ask| ask(&working));
             }
             stopped.is_some()
         })
@@ -811,12 +858,12 @@ mod tests {
         let memory = at("hashes");
         let go = |halt, in_use, keep| {
             run(&[at("a"), at("b"), at("c")], Options {
-                skip: &[], beside: &[], min: 1, threads: 2, apply: Some(&|| None), log: None, memory: Some((&memory, keep)), since: None, halt, in_use, sign: None,
+                skip: &[], beside: &[], min: 1, threads: 2, apply: Some(&|_| None), log: None, memory: Some((&memory, keep)), since: None, halt, in_use, sign: None,
             })
             .unwrap()
         };
         let before = ["a/x", "b/x", "c/x"].map(|n| at_disk(&at(n)));
-        let r = go(Some(&|| Some("a hold".into())), None, false);
+        let r = go(Some(&|_| Some("a hold".into())), None, false);
         assert_eq!((r.stopped.as_deref(), r.shared), (Some("a hold"), 0));
         // Everything in use: nothing is touched, and the report counts what it left.
         let r = go(None, Some(&|_| true), false);
@@ -844,7 +891,7 @@ mod tests {
         let places = |n: &str| ["a", "b"].map(|d| at_disk(&at(&format!("{d}/{n}"))));
         // The question waits, one thread at a time, and then lets the search go on.
         let (asked, waiting) = (AtomicUsize::new(0), AtomicUsize::new(0));
-        let wait = || {
+        let wait = |_: &Working| {
             assert_eq!(waiting.fetch_add(1, Ordering::SeqCst), 0);
             std::thread::sleep(Duration::from_millis(2));
             waiting.fetch_sub(1, Ordering::SeqCst);
@@ -853,7 +900,7 @@ mod tests {
         };
         // Sharing may take one file, which is two pieces, then it has to stop.
         let files = AtomicUsize::new(0);
-        let one = || (files.fetch_add(1, Ordering::SeqCst) > 1).then(|| "enough".to_owned());
+        let one = |_: &Working| (files.fetch_add(1, Ordering::SeqCst) > 1).then(|| "enough".to_owned());
         let r = run(&[at("a"), at("b")], Options {
             skip: &[], beside: &[], min: 1, threads: 4, apply: Some(&one), log: None, memory: None, since: None, halt: Some(&wait), in_use: None, sign: None,
         })
@@ -898,7 +945,7 @@ mod tests {
                 return; // no shared blocks on this file system
             }
             let paused = std::cell::Cell::new(false);
-            let pause = || {
+            let pause = |_: &Working| {
                 if !paused.replace(true) {
                     during(t.path());
                 }
@@ -954,24 +1001,29 @@ mod tests {
             let at_rest = || File::options().create(true).append(true).open(&sign).unwrap().try_lock().is_ok();
             // The threads that search are in the middle of a file when one of them is told to wait.
             let (asked, rested) = (AtomicUsize::new(0), AtomicUsize::new(0));
-            let search = || {
+            let search = |w: &Working| {
                 asked.fetch_add(1, Ordering::SeqCst);
+                w.rest();
                 let mut budget = test_budget::fixed(Duration::from_secs(30));
                 while !at_rest() {
                     budget.check(|| "a thread works on while the round waits".into());
                     std::thread::sleep(Duration::from_millis(1));
                 }
                 rested.fetch_add(1, Ordering::SeqCst);
+                w.start().unwrap();
                 None
             };
             let pieces = std::cell::Cell::new(0);
-            let pause = || {
+            let pause = |w: &Working| {
+                assert!(pieces.get() == 0 || !at_rest(), "{what}: it let go merely to ask");
+                w.rest();
                 assert!(at_rest(), "{what}: it waits and still says that it works");
                 pieces.set(pieces.get() + 1);
                 if pieces.get() == 3 {
                     during(t.path());
                     return end.map(str::to_owned);
                 }
+                w.start().unwrap();
                 None
             };
             let in_use = |p: &Path| {
@@ -990,6 +1042,43 @@ mod tests {
             let now = std::fs::read(at("b/x")).unwrap();
             assert!(now == if what.starts_with("it is") { &changed[..] } else { &big[..] }, "{what}: every byte is right");
         }
+    }
+
+    /// The one that asks waits until all rest. A thread that held on would hang it.
+    #[test]
+    fn while_one_searching_thread_waits_the_others_let_go_too() {
+        let t = tempfile::tempdir().unwrap();
+        let sign = t.path().join("sign");
+        let asked = AtomicUsize::new(0);
+        let ask = |w: &Working| {
+            asked.fetch_add(1, Ordering::SeqCst);
+            w.rest();
+            let all = File::options().create(true).append(true).open(&sign).unwrap();
+            let mut budget = test_budget::fixed(Duration::from_secs(30));
+            while all.try_lock().is_err() {
+                budget.check(|| "a thread holds on while another one waits".into());
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            drop(all);
+            w.start().unwrap();
+            None
+        };
+        let halt = Halt::new(Some(&ask), Some(&sign));
+        let both = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            for _ in 0..2 {
+                s.spawn(|| {
+                    let working = Working::new(halt.sign).unwrap();
+                    both.wait();
+                    for _ in 0..20 {
+                        assert!(!halt.now(&working));
+                        assert!(working.since().is_some(), "it may go on, so it has the lock");
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                });
+            }
+        });
+        assert!(asked.load(Ordering::SeqCst) >= 2);
     }
 
     #[test]
@@ -1035,7 +1124,7 @@ mod tests {
                 beside: &[],
                 min,
                 threads: 2,
-                apply: if apply { Some(&|| None) } else { None },
+                apply: if apply { Some(&|_| None) } else { None },
                 log: None,
                 memory: None,
                 since: None,
@@ -1132,7 +1221,7 @@ mod tests {
     #[test]
     fn a_run_killed_midway_leaves_every_file_whole_and_the_next_one_goes_on() {
         const CHILD: &str = "SHARE_BLOCKS_TEST_DIR";
-        let all = |dir: &Path, apply: &dyn Fn() -> Option<String>| {
+        let all = |dir: &Path, apply: &Ask| {
             let o = Options {
                 skip: &[],
                 beside: &[],
@@ -1149,7 +1238,7 @@ mod tests {
         };
         if let Some(dir) = std::env::var_os(CHILD) {
             let asked = std::cell::Cell::new(0);
-            all(Path::new(&dir), &|| {
+            all(Path::new(&dir), &|_| {
                 asked.set(asked.get() + 1);
                 // The first file is read again, which asks as well.
                 if asked.get() == 5 {
@@ -1200,13 +1289,13 @@ mod tests {
                 .count()
         };
         assert_eq!(state(), 3);
-        let halt = all(t.path(), &|| Some("a gate started".into()));
+        let halt = all(t.path(), &|_| Some("a gate started".into()));
         assert_eq!(
             (halt.shared, halt.stopped.as_deref()),
             (0, Some("a gate started"))
         );
         assert_eq!(state(), 3);
-        all(t.path(), &|| None);
+        all(t.path(), &|_| None);
         assert_eq!(state(), 8);
     }
 
@@ -1263,7 +1352,7 @@ mod tests {
             bytes.push(last);
             write(&dir.join(name), &bytes);
         }
-        let go = |apply: Option<&dyn Fn() -> Option<String>>, keep_rest| {
+        let go = |apply: Option<&Ask>, keep_rest| {
             let o = Options {
                 skip: &[],
                 beside: &[],
@@ -1313,7 +1402,7 @@ mod tests {
             r[25..].fill(9);
         }
         std::fs::write(&at, &bytes).unwrap();
-        let wrong = go(Some(&|| None), false);
+        let wrong = go(Some(&|_| None), false);
         assert_eq!(wrong.read, 0);
         for (name, last) in [("a", 1), ("b", 3), ("c", 2)] {
             let is = std::fs::read(dir.join(name)).unwrap();
@@ -1369,7 +1458,7 @@ mod tests {
         // Sharing leaves ctime alone, so a round does not make its own files new, and the next one
         // can start where this one began: nothing written meanwhile is missed.
         let before = ["a1", "a2", "b1", "b2", "b3"].map(changed);
-        let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: Some(&|| None), log: None, memory: None, since: None, halt: None, in_use: None, sign: None, };
+        let o = Options { skip: &[], beside: &[], min: 1, threads: 1, apply: Some(&|_| None), log: None, memory: None, since: None, halt: None, in_use: None, sign: None, };
         let r = run(&[t.path().to_owned()], o).unwrap();
         if r.shared == 0 {
             eprintln!("no shared blocks on {}: ctime after sharing not tested", t.path().display());
@@ -1472,7 +1561,7 @@ mod tests {
         let roots = [at("a"), at("b")];
         let plan = run(&roots, options(None)).unwrap();
         assert_eq!((plan.total(), plan.classes[1].to_share), (65_536, 2));
-        run(&roots, options(Some(&|| None))).unwrap();
+        run(&roots, options(Some(&|_| None))).unwrap();
         for n in ["a/x", "a/link-y", "b/x", "store/x"] {
             assert_eq!(at_disk(&at(n)), store, "{n}");
         }
