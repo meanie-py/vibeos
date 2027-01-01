@@ -207,7 +207,7 @@ pub unsafe fn StringCchCatW(pszDest: *mut WCHAR, cchDest: usize, pszSrc: *const 
 pub use crate::dnsrslvr::cache::{
     DnsIntCacheAddEntry, DnsIntCacheFlush, DnsIntCacheFree, DnsIntCacheGetEntries,
     DnsIntCacheGetEntryByName, DnsIntCacheInitialize, DnsIntCacheRemoveEntryByName,
-    DnsIntCacheRemoveEntryItem, DnsIntFlushCacheEntry,
+    DnsIntFlushCacheEntry,
 };
 pub use crate::dnsrslvr::hostsfile::ReadHostsFile;
 
