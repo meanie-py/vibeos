@@ -890,6 +890,13 @@ pages/`, named by page. A plain `amd64-uefi` install also answers setup's questi
 page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
 always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmware in that resolution.
 
+**Disks that hold something.** `VIBEOS_INSTALL_PAGES=1` runs `tests/qemu/test_setup_answers.py`
+instead: text setup by keyboard on a disk with an NTFS and a FAT32 partition with files, and on a
+GPT disk. ENTER alone must keep every file, ESC on each page must leave the disk byte for byte as
+it was, and L formats the chosen partition only. It installs nothing. `VIBEOS_INSTALL_NEIGHBOUR=1`
+is a whole install (by keyboard) behind a partition with a file: setup must not change a byte of
+it, and the installed system must leave the file whole. The payload `setupgui` asks the GUI setup.
+
 **32-bit programs.** On amd64 every image in the installed `SysWOW64` must be x86, and the test
 starts the 32-bit Command Prompt from the desktop and checks its program-folder variables there.
 
