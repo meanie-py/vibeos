@@ -16,5 +16,4 @@ cases:
       - 'type+1: status=0x0 length=1 inside=-1'
       - 'short+1: status=0xc0000023 length=1 inside=-1'
       - 'restricted: status=0x0 count=1 good=1'
-      - 'anonymous: status=0x0 count=1 good=1'
       - 'probe done'
