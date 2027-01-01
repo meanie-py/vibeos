@@ -228,6 +228,20 @@ static DWORD WINAPI silent_window(LPVOID shown) /* a top-level window whose thre
     return 0;
 }
 
+/* Names each top-level window that lets half a second pass: a sender that waits for every window waits for these. */
+static BOOL CALLBACK name_if_silent(HWND w, LPARAM count)
+{
+    WCHAR name[64] = L"?";
+    DWORD_PTR answer;
+    DWORD process = 0, thread = GetWindowThreadProcessId(w, &process);
+    if (SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_NORMAL, 500, &answer)) return TRUE;
+    GetClassNameW(w, name, ARRAYSIZE(name));
+    SAY("no answer from window %p, class %ls, process %lu, thread %lu%s\n", w, name, process, thread,
+        process == GetCurrentProcessId() ? " (this program's own)" : "");
+    ++*(int *)count;
+    return TRUE;
+}
+
 int main(int argc, char **argv)
 {
     volatile LONG silent = 0;
@@ -262,7 +276,13 @@ int main(int argc, char **argv)
         SAY("cycle %d back after %lu ms as %ls\n", c, ms, paths[1]);
         for (int i = 0; i < 300 && events->came == came; i++) Sleep(100);
         SAY("cycle %d: the service was told of %ld disk(s) that came, %ld that went\n", c, events->came, events->went);
-        if (events->came == came) { SAY("done VERDICT=FAIL (cycle %d: the service was not told)\n", c); return 1; }
+        if (events->came == came) {
+            int windows = 0;
+            EnumWindows(name_if_silent, (LPARAM)&windows);
+            SAY("cycle %d: %d window(s) gave no answer\n", c, windows);
+            SAY("done VERDICT=FAIL (cycle %d: the service was not told)\n", c);
+            return 1;
+        }
     }
     if (bad[0]) { SAY("done VERDICT=FAIL (%ld errors on the disk that stayed)\n", bad[0]); return 1; }
     ControlService(counter, SERVICE_CONTROL_STOP, &stopped);
