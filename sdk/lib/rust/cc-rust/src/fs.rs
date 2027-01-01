@@ -251,6 +251,7 @@ pub unsafe extern "system" fn CcSetFileSizes(
     if held.is_null() {
         // The C stops here. But the file's pages outlive its cache map, and an overwrite relies on this call to
         // drop them: its own purge fails while the lazy writer has a view, and the map can be gone by now.
+        // A page with the new end in it would stay whole. FAT sets up a map before it shortens a file to such a size.
         while crate::view::CcRosIsBeingTornDown(section_objects) != 0 {
             let mut interval = LARGE_INTEGER { QuadPart: -10_000 }; // 1 ms
             ntkrnl_sys::ddk::KeDelayExecutionThread(0, 0u8, &mut interval);

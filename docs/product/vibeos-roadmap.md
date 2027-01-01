@@ -2518,6 +2518,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
   **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
   thread flushes the file under PagingIoResource finishes, and the page is on the disk.
+- **A file shortened to the middle of a page can keep that page's old bytes (OPEN, from reading, 2026-12-31; not
+  seen in a run).** `CcSetFileSizes` clears them through the cache map. FAT sets one up first when the file has none
+  (`FatSetEndOfFileInfo`, `FatSetAllocationInfo`), but if it finds one that is being given up by another handle's
+  close, that one can be gone before the new size is set. The bytes past the end then stay in memory, and a file that
+  grows again while the page is there shows its own earlier contents.
+  **Owner:** conformance. **Plan:** this entry. **Next:** let both functions set up a map whenever this file object
+  has none of its own (`PrivateCacheMap`), which keeps the map until the size is set. **Done when:** payload
+  `overwrite` has a case that writes, closes, shortens to 1,000 bytes and lengthens again through a new handle, at
+  different moments after the close, and a run with a pause at that place is red without the change and green with it.
 - **A file with an open view can be replaced or shortened once its section handle is closed (OPEN, seen
   2026-12-28; arm64, FAT, 3 of 3 boots, batch 544 included).** Windows 11 answers CREATE_ALWAYS and a
   shorter end with error 1224 as long as a section or a view of the file exists, on NTFS and on FAT32.
