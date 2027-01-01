@@ -14,6 +14,7 @@
 # setup: ntdll_apitest.exe NtWriteFile: writes below %SystemRoot%, which is the read-only live CD in a sweep
 # shell32 CShellLink: one failure is the setup's, a suite folder name of more than 8 letters.
 # 37 rows are from 20261231-140456-qH53MK and 20261231-143501-5YrXt5, the same in both: the tests' exception handlers work since.
+# 12 more (kernel32 SystemFirmware, ntdll Rtl* and the printf family) are from 20261231-192105-QSC3CO, one sweep.
 # Fail here, pass on Windows 11, and stay so: spoolss ReallocSplStr (our msvcrt's wcscmp takes NULL as an empty string,
 # and something of ours relies on it), user32 wsprintfApi (Windows faults on bad input, ours doesn't), ntdll
 # RtlGetFullPathName_UstrEx (which outputs are written before a fault; the C does the same), ntdll UserModeException (QEMU's
@@ -760,18 +761,7 @@ kernel32_apitest.exe SetCurrentDirectory OK pass=28 fail=0 skip=0 exit=0
 kernel32_apitest.exe SetSearchPathMode OK pass=26 fail=0 skip=0 exit=0
 kernel32_apitest.exe SetUnhandledExceptionFilter FAIL-EXIT pass=8 fail=1 skip=0 exit=1
     assert SetUnhandledExceptionFilter.c:198
-kernel32_apitest.exe SystemFirmware FAIL-EXIT pass=269 fail=18 skip=0 exit=18
-    assert SystemFirmware.c:118
-    assert SystemFirmware.c:122
-    assert SystemFirmware.c:128
-    assert SystemFirmware.c:146
-    assert SystemFirmware.c:163
-    assert SystemFirmware.c:167
-    assert SystemFirmware.c:173
-    assert SystemFirmware.c:191
-    assert SystemFirmware.c:210
-    assert SystemFirmware.c:326
-    assert SystemFirmware.c:362
+kernel32_apitest.exe SystemFirmware OK pass=290 fail=0 skip=0 exit=0
 kernel32_apitest.exe TerminateProcess OK pass=51 fail=0 skip=0 exit=0
 kernel32_apitest.exe TunnelCache FAIL-EXIT pass=15 fail=1 skip=1 exit=1
     assert TunnelCache.c:180
@@ -1099,7 +1089,7 @@ ntdll_apitest.exe NtWriteFile FAIL-EXIT pass=3 fail=21 skip=0 exit=21
     assert NtWriteFile.c:343
     assert NtWriteFile.c:345
 ntdll_apitest.exe RtlAllocateHeap OK pass=5 fail=0 skip=0 exit=0
-ntdll_apitest.exe RtlBitmapApi NO-END pass=0 fail=0 skip=0 exit=-531475628
+ntdll_apitest.exe RtlBitmapApi OK pass=246 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlCaptureContext FAIL-EXIT pass=265 fail=10 skip=0 exit=10
     assert RtlCaptureContext.c:127
     assert RtlCaptureContext.c:128
@@ -1128,8 +1118,7 @@ ntdll_apitest.exe RtlCriticalSection FAIL-EXIT pass=126 fail=13 skip=0 exit=13
 ntdll_apitest.exe RtlDebugInformation FAIL-EXIT pass=35 fail=1 skip=0 exit=1
     assert RtlDebugInformation.c:76
 ntdll_apitest.exe RtlDeleteAce OK pass=58 fail=0 skip=0 exit=0
-ntdll_apitest.exe RtlDetermineDosPathNameType FAIL-EXIT pass=168 fail=14 skip=1 exit=14
-    assert RtlDetermineDosPathNameType.c:140
+ntdll_apitest.exe RtlDetermineDosPathNameType OK pass=196 fail=0 skip=1 exit=0
 ntdll_apitest.exe RtlDoesFileExists OK pass=184 fail=0 skip=3 exit=0
 ntdll_apitest.exe RtlDosApplyFileIsolationRedirection_Ustr FAIL-EXIT pass=1 fail=8 skip=0 exit=8
 ntdll_apitest.exe RtlDosPathNameToNtPathName_U OK pass=555 fail=0 skip=0 exit=0
@@ -1162,7 +1151,50 @@ ntdll_apitest.exe RtlGetUnloadEventTrace FAIL-EXIT pass=18 fail=129 skip=0 exit=
 ntdll_apitest.exe RtlHandle OK pass=36911 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlImageDirectoryEntryToData OK pass=4 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlImageRvaToVa OK pass=238 fail=0 skip=0 exit=0
-ntdll_apitest.exe RtlInitializeContext NO-END pass=0 fail=0 skip=0 exit=-531475628
+ntdll_apitest.exe RtlInitializeContext FAIL-EXIT pass=73 fail=93 skip=0 exit=93
+    assert RtlInitializeContext.c:100
+    assert RtlInitializeContext.c:101
+    assert RtlInitializeContext.c:102
+    assert RtlInitializeContext.c:103
+    assert RtlInitializeContext.c:104
+    assert RtlInitializeContext.c:105
+    assert RtlInitializeContext.c:106
+    assert RtlInitializeContext.c:107
+    assert RtlInitializeContext.c:109
+    assert RtlInitializeContext.c:120
+    assert RtlInitializeContext.c:135
+    assert RtlInitializeContext.c:136
+    assert RtlInitializeContext.c:138
+    assert RtlInitializeContext.c:139
+    assert RtlInitializeContext.c:140
+    assert RtlInitializeContext.c:141
+    assert RtlInitializeContext.c:142
+    assert RtlInitializeContext.c:143
+    assert RtlInitializeContext.c:209
+    assert RtlInitializeContext.c:71
+    assert RtlInitializeContext.c:72
+    assert RtlInitializeContext.c:73
+    assert RtlInitializeContext.c:74
+    assert RtlInitializeContext.c:75
+    assert RtlInitializeContext.c:76
+    assert RtlInitializeContext.c:77
+    assert RtlInitializeContext.c:79
+    assert RtlInitializeContext.c:80
+    assert RtlInitializeContext.c:81
+    assert RtlInitializeContext.c:82
+    assert RtlInitializeContext.c:83
+    assert RtlInitializeContext.c:84
+    assert RtlInitializeContext.c:86
+    assert RtlInitializeContext.c:87
+    assert RtlInitializeContext.c:88
+    assert RtlInitializeContext.c:89
+    assert RtlInitializeContext.c:90
+    assert RtlInitializeContext.c:91
+    assert RtlInitializeContext.c:94
+    assert RtlInitializeContext.c:95
+    assert RtlInitializeContext.c:96
+    assert RtlInitializeContext.c:98
+    assert RtlInitializeContext.c:99
 ntdll_apitest.exe RtlInitializeNtUserPfn OK pass=13 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlIntSafe OK pass=188 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlIsNameInExpression OK pass=372 fail=0 skip=0 exit=0
@@ -1170,8 +1202,8 @@ ntdll_apitest.exe RtlIsNameLegalDOS8Dot3 FAIL-EXIT pass=5 fail=1 skip=0 exit=1
     assert RtlIsNameLegalDOS8Dot3.c:28
 ntdll_apitest.exe RtlLocale OK pass=5698 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlMemIoResource OK pass=190 fail=0 skip=0 exit=0
-ntdll_apitest.exe RtlMemoryStream NO-END pass=0 fail=0 skip=0 exit=-531475628
-ntdll_apitest.exe RtlMultipleAllocateHeap NO-END pass=0 fail=0 skip=0 exit=-531475628
+ntdll_apitest.exe RtlMemoryStream OK pass=431 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlMultipleAllocateHeap OK pass=181 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlNtPathNameToDosPathName OK pass=1736 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlQueryEnvironmentVariable OK pass=28 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlQueryEnvironmentVariable_U OK pass=54 fail=0 skip=0 exit=0
@@ -1190,6 +1222,7 @@ ntdll_apitest.exe RtlUnicodeToOemN OK pass=159 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlUpcaseUnicodeChar OK pass=1110 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlUpcaseUnicodeStringToCountedOemString FAIL-EXIT pass=4 fail=1 skip=0 exit=1
     assert RtlUpcaseUnicodeStringToCountedOemString.c:25
+ntdll_apitest.exe RtlValidateHeap OK pass=1025 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlValidateUnicodeString OK pass=21 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlVirtualUnwind OK pass=55 fail=0 skip=0 exit=0
 ntdll_apitest.exe RtlpApplyLengthFunction OK pass=193 fail=0 skip=0 exit=0
@@ -1210,10 +1243,8 @@ ntdll_apitest.exe UserModeException FAIL-EXIT pass=360 fail=5 skip=0 exit=5
     assert UserModeException.c:193
 ntdll_apitest.exe Win10Exports OK pass=391 fail=0 skip=0 exit=0
 ntdll_apitest.exe Wnf OK pass=2192 fail=0 skip=0 exit=0
-ntdll_apitest.exe _snprintf FAIL-EXIT pass=28 fail=1 skip=0 exit=1
-    assert _sntprintf.h:62
-ntdll_apitest.exe _snwprintf FAIL-EXIT pass=28 fail=1 skip=0 exit=1
-    assert _sntprintf.h:62
+ntdll_apitest.exe _snprintf OK pass=29 fail=0 skip=0 exit=0
+ntdll_apitest.exe _snwprintf OK pass=29 fail=0 skip=0 exit=0
 ntdll_apitest.exe _stricmp FAIL-EXIT pass=1 fail=4 skip=0 exit=4
     assert _stricmp.c:38
     assert _stricmp.c:40
@@ -1228,12 +1259,8 @@ ntdll_apitest.exe _strnicmp FAIL-EXIT pass=3 fail=4 skip=0 exit=4
     assert _strnicmp.c:57
 ntdll_apitest.exe _strupr OK pass=3 fail=0 skip=0 exit=0
 ntdll_apitest.exe _vscwprintf OK pass=4 fail=0 skip=0 exit=0
-ntdll_apitest.exe _vsnprintf FAIL-EXIT pass=10 fail=2 skip=0 exit=2
-    assert _vsnprintf.c:118
-    assert _vsnprintf.c:40
-ntdll_apitest.exe _vsnwprintf FAIL-EXIT pass=9 fail=2 skip=0 exit=2
-    assert _vsnwprintf.c:110
-    assert _vsnwprintf.c:40
+ntdll_apitest.exe _vsnprintf OK pass=13 fail=0 skip=0 exit=0
+ntdll_apitest.exe _vsnwprintf OK pass=12 fail=0 skip=0 exit=0
 ntdll_apitest.exe _wcsicmp FAIL-EXIT pass=11 fail=4 skip=0 exit=4
     assert _wcsicmp.c:38
     assert _wcsicmp.c:40
@@ -1279,10 +1306,7 @@ ntdll_apitest.exe load_notifications FAIL-EXIT pass=12 fail=27 skip=0 exit=27
     assert load_notifications.c:77
 ntdll_apitest.exe mbstowcs OK pass=8 fail=0 skip=0 exit=0
 ntdll_apitest.exe setjmp NO-END pass=0 fail=0 skip=0 exit=-1073741819
-ntdll_apitest.exe sprintf FAIL-EXIT pass=76 fail=3 skip=0 exit=3
-    assert sprintf.c:77
-    assert sprintf.c:82
-    assert sprintf.c:91
+ntdll_apitest.exe sprintf OK pass=79 fail=0 skip=0 exit=0
 ntdll_apitest.exe strcpy OK pass=0 fail=0 skip=0 exit=0
 ntdll_apitest.exe strlen FAIL-EXIT pass=5 fail=2 skip=0 exit=2
     assert strlen.c:42

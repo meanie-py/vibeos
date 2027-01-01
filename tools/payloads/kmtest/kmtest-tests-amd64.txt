@@ -151,6 +151,7 @@ PsJob
 PsNotify
 PsQuota
 RtlAvlTreeKM
+RtlBitmapKM
 # WAS QUARANTINED 2026-07-10 (BUGCHECK 0x1E, "expected-fail until an async-exceptions
 # story exists; not an OS bug"). UN-QUARANTINED 2026-07-25: 33 pass / 0 fail.
 # The old note named the exact fix and then declared it unreachable — the missing
