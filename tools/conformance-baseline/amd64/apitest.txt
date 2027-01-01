@@ -1598,8 +1598,7 @@ shell32_apitest.exe SHShouldShowWizards FAIL-EXIT pass=1 fail=3 skip=0 exit=3
     assert SHShouldShowWizards.cpp:116
 shell32_apitest.exe SHSimpleIDListFromPath OK pass=22 fail=0 skip=0 exit=0
 shell32_apitest.exe She OK pass=14 fail=0 skip=0 exit=0
-shell32_apitest.exe ShellExecuteEx FAIL-EXIT pass=3 fail=1 skip=0 exit=1
-    assert ShellExecuteEx.cpp:563
+shell32_apitest.exe ShellExecuteEx OK pass=220 fail=0 skip=0 exit=0
 shell32_apitest.exe ShellFolder FAIL-EXIT pass=79 fail=1 skip=0 exit=1
     assert ShellFolder.cpp:120
 shell32_apitest.exe ShellHook FAIL-EXIT pass=410 fail=204 skip=0 exit=204
