@@ -1207,7 +1207,8 @@ A row goes once its fix has landed. **Plan:** this section.
 - **`DnsQuery` finds only IPv4 addresses, and there is no reverse lookup.** Asking for MX, TXT, SRV, PTR or NS records gives "out of
   memory", and names that begin with `_`, as every SRV name does, are refused. `gethostbyaddr` and `getnameinfo` can't turn an address
   into a name. The old C could do no more. AAAA has its own entry. Medium: dns-wire reads only A and CNAME records so far.
-  The hosts file belongs to it: it is read only when the DNS Client service starts, and only the first name on a line counts.
+  The hosts file belongs to it: it is read only when the DNS Client service starts, and only the first name on a line counts. A PTR
+  query for an address in it does work.
   **Done when:** `DnsQuery` answers for each of these types as Windows 11 does, and `getnameinfo` finds a name.
 - **What Wi-Fi and NDIS 6 can't do yet.** NDIS 6 is new code without a C original. Each point can be done by itself:
   - Wi-Fi reads one network from `\SystemRoot\bin\wifi.txt`. There is no window to choose a network and nothing behind the WLAN service.

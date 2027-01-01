@@ -11,7 +11,8 @@
 //! counts are equal and the C's constant is compared NOWHERE in the Rust function. Names are
 //! constant-like: no lowercase letter, or a CamelCase enum member (in the C, any capitalized
 //! name that is not one of the function's variables; in the Rust, one the C compares too).
-//! Casts are skipped. `// nolint: compare-const-vs-c (why)` on the `fn` line suppresses.
+//! Casts are skipped. `// nolint: compare-const-vs-c (why)` on the `fn` line suppresses, or on the
+//! line after it, where `fmt` puts a comment that followed the opening parenthesis.
 use crate::{twins, Corpus, Rule};
 use rayon::prelude::*;
 use regex::Regex;
@@ -247,7 +248,7 @@ fn scan(text: &str, path: &std::path::Path, index: &twins::CIndex) -> Vec<String
         let fn_line = (1..=line)
             .rev()
             .find(|&l| lines.get(l - 1).is_some_and(|s| s.contains("fn ")));
-        if fn_line.is_some_and(|l| lines.get(l - 1).is_some_and(|s| NOLINT.is_match(s))) {
+        if fn_line.is_some_and(|l| lines[l - 1..].iter().take(2).any(|s| NOLINT.is_match(s))) {
             continue;
         }
         let join = |v: &[&String]| v.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ");
@@ -290,6 +291,22 @@ mod tests {
                 && got[0].ends_with("compares with StoreTypeCollection"),
             "{got:?}"
         );
+    }
+
+    #[test]
+    fn an_exception_counts_on_the_fn_line_and_the_next() {
+        let rust = |first: &str, second: &str| {
+            format!("pub unsafe extern \"system\" fn CertAddStoreToCollection({first}\n{second}    a: HCERTSTORE,\n) -> BOOL {{\n    if (*c).dwMagic != WINE_CRYPTCERTSTORE_MAGIC {{\n        return FALSE;\n    }}\n    if (*c).kind != E_INVALIDARG {{\n        return FALSE;\n    }}\n    TRUE\n}}\n")
+        };
+        let why = "// nolint: compare-const-vs-c (why)";
+        for (text, hits) in [
+            (rust("", ""), 1),
+            (rust(&format!(" {why}"), ""), 0),
+            (rust("", &format!("    {why}\n")), 0),
+            (rust("", &format!("    b: u32,\n    {why}\n")), 1),
+        ] {
+            assert_eq!(scan(&text, Path::new(P), &index(C)).len(), hits, "{text}");
+        }
     }
 
     #[test]

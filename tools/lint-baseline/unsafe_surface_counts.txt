@@ -179,7 +179,7 @@ dmstyle-rust 197
 dmusic-rust 349
 dmusicshared-rust 89
 dns-wire-difftest 1
-dnsapi-rust 207
+dnsapi-rust 204
 dnslib-rust 48
 dnsrslvr-rust 34
 doskey-rust 10
