@@ -3202,11 +3202,7 @@ sdk/lib/rust/reactos-rust/src/reactos/infsupp.rs	base/setup/reactos/spapisup/inf
 sdk/lib/rust/reactos-rust/src/reactos/reactos.rs	base/setup/reactos/reactos.c	-
 sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/guid.rs	dll/win32/shell32/shellrecyclebin/guid.c	-
 sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin.rs	dll/win32/shell32/shellrecyclebin/recyclebin.c	-
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_generic.rs	dll/win32/shell32/shellrecyclebin/recyclebin_generic.cpp	-
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_generic_enumerator.rs	dll/win32/shell32/shellrecyclebin/recyclebin_generic_enumerator.cpp	-
 sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_generic_free.rs	dll/win32/shell32/shellrecyclebin/recyclebin_generic.cpp	-
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs	dll/win32/shell32/shellrecyclebin/recyclebin_v5.cpp	-
-sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5_enumerator.rs	dll/win32/shell32/shellrecyclebin/recyclebin_v5_enumerator.cpp	-
 sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5_enumerator_free.rs	dll/win32/shell32/shellrecyclebin/recyclebin_v5_enumerator.cpp	-
 sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5_free.rs	dll/win32/shell32/shellrecyclebin/recyclebin_v5.cpp	-
 sdk/lib/rust/reg-rust/src/reg/add.rs	base/applications/cmdutils/reg/add.c	-

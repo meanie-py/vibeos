@@ -534,7 +534,7 @@ rasdlg-rust 9
 rasman-rust 7
 reactos-link 2
 reactos-rust 82
-recyclebin-rust 384
+recyclebin-rust 319
 reg-rust 86
 regedit-rust 296
 regedt32-rust 1

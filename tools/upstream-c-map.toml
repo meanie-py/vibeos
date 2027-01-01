@@ -94,7 +94,7 @@
 "dll/win32/oleaut32/thunks.c" = "oleaut32-rust/src/typelib/dispcall.rs"
 "dll/win32/shell32/CShellItem.cpp" = "shell32-rust/src/shell_item.rs"
 "dll/win32/shell32/droptargets/CexeDropHandler.cpp" = "shell32-rust/src/exe_drop_handler.rs"
-"dll/win32/shell32/shellrecyclebin/recyclebin_generic.cpp" = "recyclebin-rust/src/shellrecyclebin/recyclebin_generic.rs"
+"dll/win32/shell32/shellrecyclebin/recyclebin_generic.cpp" = "recyclebin-rust/src/shellrecyclebin/RecycleBinGeneric.rs"
 "dll/win32/winhttp/inet_ntop.c" = "winhttp-rust/src/prelude.rs"
 "drivers/bus/pcix/arb/ar_busno.c" = "pcix-rust/src/arb/ar_busno.rs"
 "drivers/bus/pcix/arb/ar_memio.c" = "pcix-rust/src/arb/ar_memio.rs"
