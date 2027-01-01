@@ -55,8 +55,48 @@ pub fn enospc(blob: &str) -> bool {
     .iter()
     .any(|m| low.contains(m))
 }
+/// What rustc said in each isolated compile that failed. Its output stays with the evidence, and
+/// the build's own output only names that folder.
+pub fn isolated_errors(blob: &str) -> Vec<String> {
+    let at = Regex::new(r"isolated compilation failed; evidence (/\S+)/report\.json").unwrap();
+    let mut seen = BTreeSet::new();
+    let mut out = vec![];
+    for dir in at.captures_iter(blob).map(|m| m[1].to_string()) {
+        if !seen.insert(dir.clone()) {
+            continue;
+        }
+        let Ok(log) = fs::read(Path::new(&dir).join("cargo.log")) else { continue };
+        let log = String::from_utf8_lossy(&log);
+        out.extend(
+            log.lines()
+                .skip_while(|l| !l.starts_with("error"))
+                .take_while(|l| !l.starts_with("Caused by:"))
+                .take(40)
+                .map(str::to_owned),
+        );
+    }
+    out
+}
 pub fn classify(out: &str, err: &str, rc: Option<i64>, timeout: u64, disk: &[String]) -> Value {
     let full = format!("{out}\n{err}");
+    if rc != Some(124) && !enospc(&full) {
+        let errors = isolated_errors(&full);
+        if !errors.is_empty() {
+            // The first error with its place, then any others.
+            let mut salient = vec![];
+            for (i, line) in errors.iter().enumerate() {
+                if line.starts_with("error") && !line.starts_with("error: could not compile") {
+                    let place = errors.get(i + 1).filter(|l| l.trim_start().starts_with("--> "));
+                    salient.push(place.map_or(line.clone(), |p| format!("{line} {}", p.trim())));
+                }
+            }
+            if salient.is_empty() {
+                salient.push(errors[0].clone());
+            }
+            salient.truncate(3);
+            return json!(["CARGO_CHECK_FAIL", salient, errors]);
+        }
+    }
     let edges = failed_edges(&full);
     let blob = if edges.is_empty() {
         full.clone()
@@ -318,6 +358,24 @@ pub fn dispatch(_repo: &Path, r: &Value) -> Result<Value> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn an_isolated_compile_that_failed_shows_what_rustc_said() {
+        let dir = std::env::temp_dir().join(format!("isolated-errors-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let blob = format!("FAILED: x\ncmd\nerror: build script\nhelper failed: isolated compilation failed; \
+            evidence {}/report.json\n", dir.display());
+        // Without the compiler's output the old answer stays.
+        assert!(classify(&blob, "", Some(1), 1, &[])[2].is_null());
+        fs::write(dir.join("cargo.log"), "   Compiling a\nerror[E0599]: no method `b`\n  --> a.rs:72:41\n   |\n\n\
+            error: could not compile `a`\n\nCaused by:\n  long command\n").unwrap();
+        let got = classify(&blob, "", Some(1), 1, &[]);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(got[0], "CARGO_CHECK_FAIL");
+        assert_eq!(got[1], json!(["error[E0599]: no method `b` --> a.rs:72:41"]));
+        assert_eq!(got[2].as_array().unwrap().last().unwrap(), "");
+        assert!(!got[2].to_string().contains("long command"));
+    }
     /// A worktree whose cargo deps file has `extra` in-tree hardlinks (cargo
     /// incremental style), plus optionally one link that escapes the worktree.
     fn cargo_tree(repo: &Path, extra: usize, escape: Option<&Path>) {

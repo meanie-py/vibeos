@@ -40,11 +40,9 @@ const USB_PORTATTR_NO_OVERCURRENT_UI: u32 = 0x02000000; // FIXED 2026-07-05: tra
 const USBPORT_FLAG_COMPANION_HC: u32 = 0x01000000;
 
 #[no_mangle]
-pub unsafe extern "system" fn USBI_InterfaceReference(BusContext: PVOID) {
-}
+pub extern "system" fn USBI_InterfaceReference(BusContext: PVOID) {}
 #[no_mangle]
-pub unsafe extern "system" fn USBI_InterfaceDereference(BusContext: PVOID) {
-}
+pub extern "system" fn USBI_InterfaceDereference(BusContext: PVOID) {}
 #[no_mangle]
 pub unsafe extern "system" fn USBHI_CreateUsbDevice(
     BusContext: PVOID,

@@ -179,7 +179,7 @@ dmstyle-rust 197
 dmusic-rust 349
 dmusicshared-rust 89
 dns-wire-difftest 1
-dnsapi-rust 207
+dnsapi-rust 204
 dnslib-rust 48
 dnsrslvr-rust 34
 doskey-rust 10
@@ -249,7 +249,7 @@ gdi32-rust 584
 gdi32_vista-rust 14
 gdiplus-rust 1078
 gendib-difftest 13
-generictable 51
+generictable 48
 getopt-rust 16
 getuname-rust 2
 hal-rust 871
@@ -462,7 +462,7 @@ nt-rust 3
 ntdll-rust 361
 ntdll-sys 20
 ntdsapi-rust 10
-ntkrnl-sys 832
+ntkrnl-sys 833
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
@@ -534,7 +534,7 @@ rasdlg-rust 9
 rasman-rust 7
 reactos-link 2
 reactos-rust 82
-recyclebin-rust 391
+recyclebin-rust 384
 reg-rust 86
 regedit-rust 296
 regedt32-rust 1
@@ -611,7 +611,7 @@ sfcfiles-rust 3
 shcore-rust 110
 shdocvw-rust 63
 shdocvw_sublib-rust 859
-shell32-rust 6061
+shell32-rust 6059
 shellbars-rust 556
 shellfind-rust 401
 shimgvw-rust 137
@@ -711,10 +711,10 @@ usbehci-rust 109
 usbhub-rust 190
 usbhub3-rust 3936
 usbohci-rust 82
-usbport-rust 328
+usbport-rust 326
 usbstor-rust 103
 usbuhci-rust 92
-usbxhci-rust 108
+usbxhci-rust 105
 user32-rust 2061
 user32-wsprintf-rust 13
 user32_optional_vista-rust 54
@@ -754,7 +754,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5642
+win32k-rust 5619
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1570

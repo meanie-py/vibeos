@@ -5984,6 +5984,14 @@ unsafe extern "C" fn get_known_folder_redirection_place(
     free(lpRegistryPath as *mut core::ffi::c_void);
     hr
 }
+/// The same path, whether or not one of them ends in a backslash.
+unsafe fn same_folder(a: LPCWSTR, b: LPCWSTR) -> bool {
+    let length = |path: LPCWSTR| {
+        let len = lstrlenW(path) as usize;
+        if len > 1 && *path.add(len - 1) == b'\\' as u16 { len - 1 } else { len }
+    };
+    length(a) == length(b) && wcsnicmp(a, b, length(a) as _) == 0
+}
 unsafe extern "C" fn redirect_known_folder(
     rfid: REFKNOWNFOLDERID,
     hwnd: HWND,
@@ -6090,25 +6098,14 @@ unsafe extern "C" fn redirect_known_folder(
         };
 
         if (flags as UINT & KF_REDIRECT_DEL_SOURCE_CONTENTS as UINT) != 0 {
-            ZeroMemory(
-                srcPath.as_mut_ptr() as *mut core::ffi::c_void,
-                core::mem::size_of_val(&srcPath),
-            );
-            lstrcpyW(srcPath.as_mut_ptr(), lpSrcPath);
-
-            ZeroMemory(
-                &mut fileOp as *mut SHFILEOPSTRUCTW as *mut core::ffi::c_void,
-                core::mem::size_of::<SHFILEOPSTRUCTW>(),
-            );
-            fileOp.wFunc = FO_DELETE as UINT;
-            fileOp.pFrom = srcPath.as_mut_ptr();
-            fileOp.fFlags = FOF_NO_UI as FILEOP_FLAGS;
-
-            hr = if SHFileOperationW(&mut fileOp) == 0 {
-                S_OK
-            } else {
-                E_FAIL
-            };
+            // The move drops the result of each single file, so only the folder itself tells whether
+            // everything arrived. The C deletes it with all that was left behind, even if it's the
+            // target itself.
+            if same_folder(lpSrcPath, pszTargetPath) {
+                hr = S_OK;
+            } else if PathIsDirectoryEmptyW(lpSrcPath) == 0 || crate::shell32::shlfileop::Win32RemoveDirectoryW(lpSrcPath) == 0 {
+                hr = E_FAIL;
+            }
         }
     }
 

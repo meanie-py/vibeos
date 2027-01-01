@@ -146,26 +146,25 @@ unsafe fn list_remove(entry: *mut ListEntry) {
 
 /// Get pointer to user data from a SplayLinks (TABLE_ENTRY_HEADER) pointer.
 #[inline]
-unsafe fn node_to_user_data(node: *mut SplayLinks) -> *mut c_void {
-    &mut (*(node as *mut TableEntryHeader)).user_data as *mut i64 as *mut c_void
+fn node_to_user_data(node: *mut SplayLinks) -> *mut c_void {
+    node.wrapping_byte_add(core::mem::offset_of!(TableEntryHeader, user_data)) as *mut c_void
 }
 
 /// Get pointer to ListEntry from a SplayLinks (TABLE_ENTRY_HEADER) pointer.
 #[inline]
-unsafe fn node_to_list_entry(node: *mut SplayLinks) -> *mut ListEntry {
-    &mut (*(node as *mut TableEntryHeader)).list_entry
+fn node_to_list_entry(node: *mut SplayLinks) -> *mut ListEntry {
+    node.wrapping_byte_add(core::mem::offset_of!(TableEntryHeader, list_entry)) as *mut ListEntry
 }
 
 /// Get pointer to SplayLinks from a ListEntry.
 #[inline]
-unsafe fn list_entry_to_node(entry: *mut ListEntry) -> *mut SplayLinks {
-    // ListEntry is at offset size_of::<SplayLinks>() in TableEntryHeader
-    (entry as *mut u8).sub(core::mem::size_of::<SplayLinks>()) as *mut SplayLinks
+fn list_entry_to_node(entry: *mut ListEntry) -> *mut SplayLinks {
+    entry.wrapping_byte_sub(core::mem::offset_of!(TableEntryHeader, list_entry)) as *mut SplayLinks
 }
 
 /// Get user data pointer from a ListEntry.
 #[inline]
-unsafe fn list_entry_to_user_data(entry: *mut ListEntry) -> *mut c_void {
+fn list_entry_to_user_data(entry: *mut ListEntry) -> *mut c_void {
     let node = list_entry_to_node(entry);
     node_to_user_data(node)
 }
@@ -285,6 +284,67 @@ pub unsafe fn generic_table_init(
     (*table).allocate_routine = allocate;
     (*table).free_routine = free;
     (*table).table_context = context;
+}
+
+/// The element inserted as number `i` (from 0) of those still there, or null. Counts from the
+/// element returned last or from an end of the list, whichever is nearer.
+unsafe fn generic_table_element(table: *mut RtlGenericTable, i: u32) -> *mut c_void {
+    let next_i = i.wrapping_add(1);
+    let element_count = (*table).number_generic_table_elements;
+
+    if i == u32::MAX || next_i > element_count {
+        return core::ptr::null_mut();
+    }
+
+    let mut ordered_node = (*table).ordered_pointer;
+    let ordered_element = (*table).which_ordered_element;
+
+    if next_i == ordered_element {
+        return list_entry_to_user_data(ordered_node);
+    }
+
+    if ordered_element > next_i {
+        if next_i > ordered_element / 2 {
+            // Walk backwards from current position
+            let mut delta = ordered_element - next_i;
+            while delta > 0 {
+                ordered_node = (*ordered_node).blink;
+                delta -= 1;
+            }
+        } else {
+            // Walk forwards from list head
+            ordered_node = &mut (*table).insert_order_list;
+            let mut count = next_i;
+            while count > 0 {
+                ordered_node = (*ordered_node).flink;
+                count -= 1;
+            }
+        }
+    } else {
+        let delta_up = next_i - ordered_element;
+        let delta_down = (element_count - next_i) + 1;
+
+        if delta_up <= delta_down {
+            // Flink: the list is in order of insertion. The C follows Blink here.
+            let mut d = delta_up;
+            while d > 0 {
+                ordered_node = (*ordered_node).flink;
+                d -= 1;
+            }
+        } else {
+            ordered_node = &mut (*table).insert_order_list;
+            let mut d = delta_down;
+            while d > 0 {
+                ordered_node = (*ordered_node).blink;
+                d -= 1;
+            }
+        }
+    }
+
+    (*table).ordered_pointer = ordered_node;
+    (*table).which_ordered_element = next_i;
+
+    list_entry_to_user_data(ordered_node)
 }
 
 pub unsafe fn generic_table_insert_full(
@@ -545,61 +605,7 @@ mod ffi {
         table: *mut RtlGenericTable,
         i: u32,
     ) -> *mut c_void {
-        let next_i = i.wrapping_add(1);
-        let element_count = (*table).number_generic_table_elements;
-
-        if i == u32::MAX || next_i > element_count {
-            return core::ptr::null_mut();
-        }
-
-        let mut ordered_node = (*table).ordered_pointer;
-        let ordered_element = (*table).which_ordered_element;
-
-        if next_i == ordered_element {
-            return list_entry_to_user_data(ordered_node);
-        }
-
-        if ordered_element > next_i {
-            if next_i > ordered_element / 2 {
-                // Walk backwards from current position
-                let mut delta = ordered_element - next_i;
-                while delta > 0 {
-                    ordered_node = (*ordered_node).blink;
-                    delta -= 1;
-                }
-            } else {
-                // Walk forwards from list head
-                ordered_node = &mut (*table).insert_order_list;
-                let mut count = next_i;
-                while count > 0 {
-                    ordered_node = (*ordered_node).flink;
-                    count -= 1;
-                }
-            }
-        } else {
-            let delta_up = next_i - ordered_element;
-            let delta_down = (element_count - next_i) + 1;
-
-            if delta_up <= delta_down {
-                let mut d = delta_up;
-                while d > 0 {
-                    ordered_node = (*ordered_node).blink;
-                    d -= 1;
-                }
-            } else {
-                ordered_node = &mut (*table).insert_order_list;
-                let mut d = delta_down;
-                while d > 0 {
-                    ordered_node = (*ordered_node).blink;
-                    d -= 1;
-                }
-            }
-        }
-
-        (*table).ordered_pointer = ordered_node;
-        (*table).which_ordered_element = next_i;
-
-        list_entry_to_user_data(ordered_node)
+        generic_table_element(table, i)
     }
 
     /// RtlEnumerateGenericTableLikeADirectory — UNIMPLEMENTED stub.
@@ -695,7 +701,7 @@ mod tests {
         // the two must agree; a sum of the link sizes does not on i386.
         let mut header: TableEntryHeader = unsafe { core::mem::zeroed() };
         let base = &mut header as *mut TableEntryHeader as usize;
-        let data = unsafe { node_to_user_data(&mut header.splay_links) } as usize;
+        let data = node_to_user_data(&mut header.splay_links) as usize;
         assert_eq!(data - base, user_data_offset() as usize);
     }
 }
@@ -857,6 +863,76 @@ mod model_tests {
         }
         fn below(&mut self, n: u32) -> u32 {
             (self.next() % n as u64) as u32
+        }
+    }
+
+    #[test]
+    fn an_index_counts_in_order_of_insertion() {
+        unsafe {
+            // The key at an index. The pointer must be an element's own, never the list's head.
+            let element = |t: *mut RtlGenericTable, i: u32| {
+                let p = generic_table_element(t, i);
+                if p.is_null() {
+                    return None;
+                }
+                let head = &raw mut (*t).insert_order_list;
+                let mut entry = (*head).flink;
+                while entry != head && list_entry_to_user_data(entry) != p {
+                    entry = (*entry).flink;
+                }
+                assert!(entry != head, "index {i} gave something that is no element");
+                Some(*(p as *const u32))
+            };
+            let filled = |order: &[u32]| {
+                let mut t = make();
+                for &k in order {
+                    assert!(insert(&mut *t, k));
+                }
+                t
+            };
+            let expect = |t: *mut RtlGenericTable, order: &[u32], i: usize| {
+                let n = order.len();
+                assert_eq!(
+                    element(t, i as u32),
+                    order.get(i).copied(),
+                    "index {i} of {n}"
+                );
+            };
+            for n in 1..24usize {
+                let order: Vec<u32> = (0..n as u32).map(|i| (i * 17 + 5) % 41).collect();
+                // Two passes in a row, up and down, and one index past the end.
+                let mut t = filled(&order);
+                for i in (0..=n).chain(0..=n).chain((0..n).rev()).chain((0..n).rev()) {
+                    expect(&mut *t, &order, i);
+                }
+                assert_eq!(element(&mut *t, u32::MAX), None);
+                drain(&mut *t, &mut order.iter().copied().collect());
+                assert_eq!(element(&mut *t, 0), None);
+                // Every pair of questions, with nothing, an insertion or a deletion in between.
+                for first in 0..n {
+                    for second in 0..=n {
+                        for between in 0..n + 2 {
+                            let mut order = order.clone();
+                            let mut t = filled(&order);
+                            let p = &mut *t as *mut RtlGenericTable;
+                            expect(p, &order, first);
+                            if between == n {
+                                assert!(insert(p, 100));
+                                order.push(100);
+                            } else if between < n {
+                                assert!(delete(p, order.remove(between)));
+                            }
+                            expect(p, &order, second);
+                            for i in 0..order.len() {
+                                expect(p, &order, i);
+                            }
+                            for &k in &order {
+                                assert!(delete(p, k));
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

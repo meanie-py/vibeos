@@ -700,6 +700,7 @@ members = [
     "scsi-sense",
     "fsrtl-mcb-test",
     "fsrtl-mcb-test/kernel",
+    "usbxhci-pipe-test",
     "winetrace-shim",
     "classpnp-rust",
     "disk-rust",
@@ -817,6 +818,9 @@ members = [
     # Windows-10 sort keys / CompareString over media/nls/sortdefault.nls (a port of Wine's
     # kernelbase get_sortkey); kernel32's ntsort uses it. Host tests run Wine's sorting pairs.
     "nlssort-rust",
+    # Ellipses, arcs and round rectangles as runs of pixels, for win32k. Host tests compare with
+    # Windows 11's own drawings.
+    "gdishapes-rust",
     # The character cells of blue.sys's text screen: every write clipped to the memory it has.
     "textscreen-rust",
     "bootfb-rust",

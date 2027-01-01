@@ -29,7 +29,7 @@ pub static gajRop2ToRop3: [BYTE; 16] = [
 //   ((ULONG)gajRop2ToRop3[(mix - 1) & 0xF] |
 //    ((ULONG)gajRop2ToRop3[((mix >> 8) - 1) & 0xF] << 8))
 #[inline(always)]
-unsafe fn mix_to_rop4(mix: MIX) -> ROP4 {
+pub(crate) unsafe fn mix_to_rop4(mix: MIX) -> ROP4 {
     let lo_idx = ((mix.wrapping_sub(1)) & 0xF) as usize;
     let hi_idx = (((mix >> 8).wrapping_sub(1)) & 0xF) as usize;
     let lo = gajRop2ToRop3[lo_idx] as ULONG;

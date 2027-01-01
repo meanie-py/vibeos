@@ -4842,6 +4842,13 @@ met, the note is describing a bug.
   C use of that key tests equal. Its must-not shapes are C `!!cmp` (means "differs"),
   `!(cmp != 0)`, `(cmp != 0) as BOOL ^ 1`, an inverted `if .. {} else`, and a local `-> bool`
   helper of the same name.
+- **A feature never works, or fails for exactly the valid input, and the Rust reads fine: a
+  condition the wrong way round.** `!rects.is_null() || count == 0` for `!rects || count == 0`
+  refused every valid GdipAddPathRectanglesI; uxtheme cleared the theme's file name after reading
+  it, so no theme loaded; a list box with one entry said there was nothing under the mouse
+  (`nb_items == 1` for `!nb_items`). Guard: `scan_condition_sense_vs_c` compares the truth table of
+  each condition with its C twin's. It sees only conditions that compare the same things on both
+  sides, equally often in the function; what was rebuilt is still for a reader.
 - **A `!` widened over a trailing `&&` operand: wined3d's CS thread slept with the doorbell off.**
   Symptom: `IDirect3D9::CreateDevice` (GL) hung forever on amd64/arm64; main thread in
   `NtDelayExecution` (`wined3d_cs_finish`), CS thread in `NtWaitForSingleObject`, trace `Queuing
