@@ -3,7 +3,7 @@
 //! No macro expansion, alias resolution or folding of ABI variants.
 mod compare;
 
-use crate::{unsafe_boundaries::callee_node, unsafe_census::parse};
+use crate::{unsafe_boundaries::callee_node, rust_syntax::parse};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},

@@ -115,7 +115,7 @@ fn audit(parser: &mut Parser, dir: &Path, math: &Path, candidate: &str) -> Resul
         if !src.contains(SYMBOL) {
             continue;
         }
-        let tree = parser.parse(&src, None).ok_or("Rust parser cancelled")?;
+        let tree = crate::rust_syntax::parse(parser, &src).ok_or("Rust parser cancelled")?;
         if tree.root_node().has_error() {
             return Err(format!(
                 "{}: cannot prove all uses resolved",

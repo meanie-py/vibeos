@@ -465,7 +465,8 @@ pub unsafe extern "system" fn SepCreateToken(
             return status;
         }
     } else {
-        *token_handle = access_token.into_raw() as HANDLE;
+        let access_token = access_token.into_raw();
+        *token_handle = access_token as HANDLE;
     }
 
     STATUS_SUCCESS
@@ -718,7 +719,8 @@ pub unsafe extern "system" fn SepDuplicateToken(
         }
     }
 
-    *new_access_token = access_token.into_raw();
+    let access_token = access_token.into_raw();
+    *new_access_token = access_token;
 
     SepReleaseTokenLock(token);
 

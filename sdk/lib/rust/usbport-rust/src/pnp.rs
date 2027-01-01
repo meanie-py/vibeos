@@ -530,7 +530,7 @@ pub unsafe extern "system" fn USBPORT_CreateLegacySymbolicLink(FdoDevice: PDEVIC
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn USBPORT_StopDevice(FdoDevice: PDEVICE_OBJECT) -> NTSTATUS {
+pub extern "system" fn USBPORT_StopDevice(FdoDevice: PDEVICE_OBJECT) -> NTSTATUS {
     return STATUS_SUCCESS;
 }
 
@@ -1041,6 +1041,12 @@ pub unsafe extern "system" fn USBPORT_StartDevice(
         // The timer and the interrupt both point into this FDO, which PnP
         // deletes once the START fails.
         ntkrnl_sys::ddk::KeCancelTimer(core::ptr::addr_of_mut!((*FdoExtension).TimerObject) as _);
+        ntkrnl_sys::ddk::KeCancelTimer(
+            core::ptr::addr_of_mut!((*FdoExtension).SubmitRetryTimer) as _
+        );
+        ntkrnl_sys::ddk::KeCancelTimer(
+            core::ptr::addr_of_mut!((*FdoExtension).TimerSoftInterrupt) as _
+        );
         USBPORT_MiniportInterrupts(FdoDevice, 0);
         (*FdoExtension).MiniPortFlags &= !USBPORT_MPFLAG_INTERRUPTS_ENABLED;
         IoDisconnectInterrupt((*FdoExtension).InterruptObject);
@@ -1410,7 +1416,12 @@ pub unsafe extern "system" fn USBPORT_FdoPnP(
         }
 
         IRP_MN_QUERY_REMOVE_DEVICE => {
-            if (*Packet).MiniPortFlags & USB_MINIPORT_FLAGS_USB2 != 0 {
+            // Diverges from the C, which agrees: a running controller cannot be stopped yet, since
+            // USBPORT_StopDevice does nothing. Refused, it keeps running.
+            if (*FdoCommonExtension).PnpStateFlags & USBPORT_PNP_STATE_STARTED != 0 {
+                (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_UNSUCCESSFUL;
+                IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);
+                return STATUS_UNSUCCESSFUL;
             }
 
             (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;

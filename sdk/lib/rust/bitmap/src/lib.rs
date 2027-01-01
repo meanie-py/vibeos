@@ -32,17 +32,24 @@ struct RtlBitmapRun {
 #[cfg(not(any(test, kani)))]
 unsafe fn bitmap_slice(header: *const RtlBitmap) -> (&'static [u32], u32) {
     let h = unsafe { &*header };
-    let words = ((h.size_of_bitmap + 31) / 32) as usize;
+    let words = h.size_of_bitmap.div_ceil(32) as usize;
     let buf = unsafe { core::slice::from_raw_parts(h.buffer, words) };
     (buf, h.size_of_bitmap)
 }
 
+/// The words that hold `count` bits from `start`, and `start`'s position in the first of them.
+///
+/// Set, clear and test go by the bits they are asked for, not by `SizeOfBitMap`: the C only
+/// asserts that they lie inside, and on Windows 11 a call past the stated size works as long as
+/// the memory is there. Exactly these words are touched, and none for no bits.
 #[cfg(not(any(test, kani)))]
-unsafe fn bitmap_slice_mut(header: *mut RtlBitmap) -> (&'static mut [u32], u32) {
-    let h = unsafe { &*header };
-    let words = ((h.size_of_bitmap + 31) / 32) as usize;
-    let buf = unsafe { core::slice::from_raw_parts_mut(h.buffer, words) };
-    (buf, h.size_of_bitmap)
+unsafe fn bits_mut(header: *const RtlBitmap, start: u32, count: u32) -> (&'static mut [u32], u32) {
+    let (first, words, bit) = ops::window(start as u64, count as u64, 32);
+    if words == 0 {
+        return (&mut [], 0);
+    }
+    let at = unsafe { (*header).buffer }.wrapping_add(first);
+    (unsafe { core::slice::from_raw_parts_mut(at, words) }, bit as u32)
 }
 
 // ============================================================================
@@ -76,43 +83,46 @@ mod ffi {
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlClearAllBits(header: *mut RtlBitmap) {
-        let (buf, size) = unsafe { bitmap_slice_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits_mut(header, 0, size) };
         ops::clear_all(buf, size);
     }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlSetAllBits(header: *mut RtlBitmap) {
-        let (buf, size) = unsafe { bitmap_slice_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits_mut(header, 0, size) };
         ops::set_all(buf, size);
     }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlClearBit(header: *mut RtlBitmap, bit: u32) {
-        let (buf, _) = unsafe { bitmap_slice_mut(header) };
+        let (buf, bit) = unsafe { bits_mut(header, bit, 1) };
         ops::clear_bit(buf, bit);
     }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlSetBit(header: *mut RtlBitmap, bit: u32) {
-        let (buf, _) = unsafe { bitmap_slice_mut(header) };
+        let (buf, bit) = unsafe { bits_mut(header, bit, 1) };
         ops::set_bit(buf, bit);
     }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlTestBit(header: *const RtlBitmap, bit: u32) -> u8 {
-        let (buf, _) = unsafe { bitmap_slice(header) };
-        ops::test_bit(buf, bit) as u8
+        let (first, _, bit) = ops::window(bit as u64, 1, 32);
+        let word = unsafe { *(*header).buffer.wrapping_add(first) };
+        ops::test_bit(&[word], bit as u32) as u8
     }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlClearBits(header: *mut RtlBitmap, start: u32, count: u32) {
-        let (buf, _) = unsafe { bitmap_slice_mut(header) };
+        let (buf, start) = unsafe { bits_mut(header, start, count) };
         ops::clear_bits(buf, start, count);
     }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlSetBits(header: *mut RtlBitmap, start: u32, count: u32) {
-        let (buf, _) = unsafe { bitmap_slice_mut(header) };
+        let (buf, start) = unsafe { bits_mut(header, start, count) };
         ops::set_bits(buf, start, count);
     }
 
@@ -180,7 +190,8 @@ mod ffi {
         number_to_find: u32,
         hint: u32,
     ) -> u32 {
-        let (buf, size) = unsafe { bitmap_slice_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits_mut(header, 0, size) };
         ops::find_clear_bits_and_set(buf, size, number_to_find, hint)
     }
 
@@ -190,7 +201,8 @@ mod ffi {
         number_to_find: u32,
         hint: u32,
     ) -> u32 {
-        let (buf, size) = unsafe { bitmap_slice_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits_mut(header, 0, size) };
         ops::find_set_bits_and_clear(buf, size, number_to_find, hint)
     }
 
@@ -316,15 +328,19 @@ struct RtlBitmapRun64 {
 #[cfg(all(not(any(test, kani)), target_arch = "x86_64"))]
 unsafe fn bm64(header: *const RtlBitmap64) -> (&'static [u64], u64) {
     let h = unsafe { &*header };
-    let words = ((h.size_of_bitmap + 63) / 64) as usize;
+    let words = h.size_of_bitmap.div_ceil(64) as usize;
     (unsafe { core::slice::from_raw_parts(h.buffer, words) }, h.size_of_bitmap)
 }
 
+/// As `bits_mut`.
 #[cfg(all(not(any(test, kani)), target_arch = "x86_64"))]
-unsafe fn bm64_mut(header: *mut RtlBitmap64) -> (&'static mut [u64], u64) {
-    let h = unsafe { &*header };
-    let words = ((h.size_of_bitmap + 63) / 64) as usize;
-    (unsafe { core::slice::from_raw_parts_mut(h.buffer, words) }, h.size_of_bitmap)
+unsafe fn bits64_mut(header: *const RtlBitmap64, start: u64, count: u64) -> (&'static mut [u64], u64) {
+    let (first, words, bit) = ops::window(start, count, 64);
+    if words == 0 {
+        return (&mut [], 0);
+    }
+    let at = unsafe { (*header).buffer }.wrapping_add(first);
+    (unsafe { core::slice::from_raw_parts_mut(at, words) }, bit)
 }
 
 #[cfg(all(not(any(test, kani)), target_arch = "x86_64"))]
@@ -344,32 +360,35 @@ mod ffi64 {
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlClearAllBits64(header: *mut RtlBitmap64) {
-        let (buf, size) = unsafe { bm64_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits64_mut(header, 0, size) };
         ops64::clear_all(buf, size);
     }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlSetAllBits64(header: *mut RtlBitmap64) {
-        let (buf, size) = unsafe { bm64_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits64_mut(header, 0, size) };
         ops64::set_all(buf, size);
     }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlClearBit64(header: *mut RtlBitmap64, bit: u64) {
-        let (buf, _) = unsafe { bm64_mut(header) };
+        let (buf, bit) = unsafe { bits64_mut(header, bit, 1) };
         ops64::clear_bit(buf, bit);
     }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlSetBit64(header: *mut RtlBitmap64, bit: u64) {
-        let (buf, _) = unsafe { bm64_mut(header) };
+        let (buf, bit) = unsafe { bits64_mut(header, bit, 1) };
         ops64::set_bit(buf, bit);
     }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlTestBit64(header: *const RtlBitmap64, bit: u64) -> u8 {
-        let (buf, _) = unsafe { bm64(header) };
-        ops64::test_bit(buf, bit) as u8
+        let (first, _, bit) = ops::window(bit, 1, 64);
+        let word = unsafe { *(*header).buffer.wrapping_add(first) };
+        ops64::test_bit(&[word], bit) as u8
     }
 
     #[no_mangle]
@@ -378,7 +397,7 @@ mod ffi64 {
         start: u64,
         count: u64,
     ) {
-        let (buf, _) = unsafe { bm64_mut(header) };
+        let (buf, start) = unsafe { bits64_mut(header, start, count) };
         ops64::clear_bits(buf, start, count);
     }
 
@@ -388,7 +407,7 @@ mod ffi64 {
         start: u64,
         count: u64,
     ) {
-        let (buf, _) = unsafe { bm64_mut(header) };
+        let (buf, start) = unsafe { bits64_mut(header, start, count) };
         ops64::set_bits(buf, start, count);
     }
 
@@ -456,7 +475,8 @@ mod ffi64 {
         number_to_find: u64,
         hint: u64,
     ) -> u64 {
-        let (buf, size) = unsafe { bm64_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits64_mut(header, 0, size) };
         ops64::find_clear_bits_and_set(buf, size, number_to_find, hint)
     }
 
@@ -466,7 +486,8 @@ mod ffi64 {
         number_to_find: u64,
         hint: u64,
     ) -> u64 {
-        let (buf, size) = unsafe { bm64_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits64_mut(header, 0, size) };
         ops64::find_set_bits_and_clear(buf, size, number_to_find, hint)
     }
 

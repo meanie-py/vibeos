@@ -1,0 +1,12 @@
+# overwrite — files replaced again and again while the cache still writes the old ones (see overwrite.c).
+name: overwrite
+description: CREATE_ALWAYS over a file that the lazy writer is still busy with never fails, and the contents stay right
+build_hint: "tools/payloads/overwrite/build.sh {arch}"
+binaries:
+  - src: tools/payloads/overwrite/overwrite-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/overwrite.exe
+test:
+  launch_marker: "[OVERWRITE] done"
+  pass_marker: "[OVERWRITE] done VERDICT=PASS"
+  launch_drain_secs: 900

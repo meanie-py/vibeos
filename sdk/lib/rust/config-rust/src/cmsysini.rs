@@ -1779,7 +1779,8 @@ pub unsafe extern "system" fn CmpCreateRegistryRoot() -> u8 {
         return 0u8;
     }
 
-    return 1u8;
+    // This reference is never given back: the root key stays for as long as the system runs.
+    return 1u8; // nolint: ob-refcount
 }
 
 unsafe fn CmpGetRegistryPath() -> PCWSTR {

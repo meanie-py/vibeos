@@ -2643,16 +2643,16 @@ fn diff_rtl_copy_sid_and_attributes_array() {
         let mut ar = ac.clone();
         let (mut rac, mut racs) = (core::ptr::null_mut(), 0u32);
         let (mut rar, mut rars) = (core::ptr::null_mut(), 0u32);
-        let sc = unsafe {
-            cabi::RtlCopySidAndAttributesArray(
-                n, src_c.as_ptr(), area_sz, dst_c.as_mut_ptr(),
-                ac.as_mut_ptr(), &mut rac, &mut racs,
-            )
-        };
-        let sr = unsafe {
-            ref_RtlCopySidAndAttributesArray(
-                n, src_r.as_ptr(), area_sz, dst_r.as_mut_ptr(),
-                ar.as_mut_ptr(), &mut rar, &mut rars,
+        let (sc, sr) = unsafe {
+            (
+                cabi::RtlCopySidAndAttributesArray(
+                    n, src_c.as_ptr(), area_sz, dst_c.as_mut_ptr(),
+                    ac.as_mut_ptr(), &mut rac, &mut racs,
+                ),
+                ref_RtlCopySidAndAttributesArray(
+                    n, src_r.as_ptr(), area_sz, dst_r.as_mut_ptr(),
+                    ar.as_mut_ptr(), &mut rar, &mut rars,
+                ),
             )
         };
         assert_eq!(sc, sr, "RtlCopySidAndAttributesArray status n={n}");

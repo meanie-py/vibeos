@@ -1305,27 +1305,54 @@ pub unsafe extern "system" fn MmCanFileBeTruncated(
     SectionObjectPointer: PSECTION_OBJECT_POINTERS,
     NewFileSize: PLARGE_INTEGER,
 ) -> BOOLEAN {
+    extern "C" {
+        fn CcRosIsBeingTornDown(SectionObjectPointer: PSECTION_OBJECT_POINTERS) -> BOOLEAN;
+    }
     let NewFileSize = opaque_ptr(NewFileSize);
-    if !(*SectionObjectPointer).ImageSectionObject.is_null() {
-        return 0u8;
+    let mut waits = 0;
+    let mut last_look = false;
+
+    loop {
+        let allowed = 'answer: {
+            if !(*SectionObjectPointer).ImageSectionObject.is_null() {
+                break 'answer false;
+            }
+            let Segment = MiGrabDataSection(SectionObjectPointer);
+            if Segment.is_null() {
+                break 'answer true;
+            }
+            MmLockSectionSegment(Segment as PVOID);
+            let sections = (*Segment).SectionCount;
+            let fits = sections == 0
+                || (sections == 1 && !(*SectionObjectPointer).SharedCacheMap.is_null())
+                || (!NewFileSize.is_null()
+                    && (*NewFileSize).QuadPart >= (*Segment).RawLength.QuadPart);
+            MmUnlockSectionSegment(Segment as PVOID);
+            MmDereferenceSegment(Segment);
+            fits
+        };
+        if allowed || last_look {
+            return allowed as BOOLEAN;
+        }
+
+        // A section that the cache is about to let go of is no reason to refuse. That needs none of the locks
+        // the caller holds. It may have gone since the look above, so look once more when there is none.
+        if CcRosIsBeingTornDown(SectionObjectPointer) == 0 {
+            last_look = true;
+            continue;
+        }
+        // Only a safeguard: 100 clock ticks, so 1 to 1.6 s.
+        if waits == 100 {
+            ntkrnl_sys::driver_ddk::DbgPrint(
+                c"[MM] the cache still holds a section of %p after 100 waits: refused as mapped\n"
+                    .as_ptr(),
+                SectionObjectPointer,
+            );
+            return 0u8;
+        }
+        KeDelayExecutionThread(0i8, 0u8, &raw mut TINY_TIME);
+        waits += 1;
     }
-    let Segment = MiGrabDataSection(SectionObjectPointer);
-    if Segment.is_null() {
-        return 1u8;
-    }
-    MmLockSectionSegment(Segment as PVOID);
-    let Ret = if (*Segment).SectionCount == 0
-        || ((*Segment).SectionCount == 1 && !(*SectionObjectPointer).SharedCacheMap.is_null())
-    {
-        1u8
-    } else if !NewFileSize.is_null() {
-        if (*NewFileSize).QuadPart >= (*Segment).RawLength.QuadPart { 1u8 } else { 0u8 }
-    } else {
-        0u8
-    };
-    MmUnlockSectionSegment(Segment as PVOID);
-    MmDereferenceSegment(Segment);
-    Ret
 }
 
 /// Free every cached page of an image segment; 0 if one is mapped or in the page file. The caller
