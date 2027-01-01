@@ -2004,8 +2004,9 @@ unsafe extern "C" fn DoDeletePartition(
 
 /// Not in the C: a disk that is used without a partition table (encrypted, a RAID member, a file system on the whole
 /// disk) is shown as empty space. Before its first partition is made, the user is told what would be lost.
+/// Unattended, this is the disk that the answer file names: it is used whatever it holds.
 unsafe fn MayUseDisk(hwndDlg: HWND, DiskEntry: PDISKENTRY) -> bool {
-    if (*DiskEntry).HoldsUnknownData == 0 {
+    if (*DiskEntry).HoldsUnknownData == 0 || SetupData.bUnattend != 0 {
         return true;
     }
     let Head = &raw mut (*DiskEntry).PrimaryPartListHead;
@@ -2619,8 +2620,7 @@ pub unsafe extern "system" fn DriveDlgProc(hwndDlg: HWND, uMsg: UINT, wParam: WP
                                         (*pSetupData).USetupData.DestinationPartitionNumber as ULONG,
                                     );
 
-                                    // Not in the C: the answer file named this disk, so it is used whatever it
-                                    // holds. -2 is the only disk on its DestinationDiskBus, as in text setup.
+                                    // -2 is the only disk on its DestinationDiskBus, as in text setup.
                                     let Wanted = (*pSetupData).USetupData.DestinationDiskNumber;
                                     let Head = &raw mut (*(*pSetupData).PartitionList).DiskListHead;
                                     let Only =
@@ -2634,7 +2634,6 @@ pub unsafe extern "system" fn DriveDlgProc(hwndDlg: HWND, uMsg: UINT, wParam: WP
                                             || (Wanted == -2 && Only)
                                         {
                                             NamedDisk = Disk;
-                                            (*Disk).HoldsUnknownData = (FALSE) as u8;
                                         }
                                         Link = (*Link).Flink;
                                     }

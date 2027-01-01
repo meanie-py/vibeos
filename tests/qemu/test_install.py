@@ -1237,6 +1237,8 @@ def _wait_marker(vm: QemuVM) -> str:
                 if operator := getattr(config, "operator", None):
                     operator.act(vm, page)
             fatal = _fatal(window)
+            if fatal == _SETUP_POPUP and getattr(config, "popups_answered", False):
+                fatal = None  # test_setup_answers.py presses the key that setup asks for
             if fatal is not None:
                 # Let the bugcheck banner and flight recorder finish printing.
                 try:

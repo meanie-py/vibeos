@@ -68,6 +68,7 @@ def read(image) -> list[str]:
 # A line of each page that no other page has, by the names of usetup.h's PAGE_NUMBER.
 PAGES = {
     # Shown over the list of partitions
+    "answer-disk": "the partition that the answer file names",
     "gpt-message": "disk with a GUID partition table",
     "boot-disk-data": "Your computer starts from another disk",
     "boot-disk-asks": "Your computer starts from this disk",

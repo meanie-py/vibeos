@@ -18,6 +18,8 @@ import pytest
 from tests.qemu import setupscreen
 from tests.qemu import test_install as install
 
+pytestmark = pytest.mark.timeout(1800)  # a walk boots the CD and copies the disk at each check
+
 MIB = 2048  # sectors
 WINDOWS, DATA = (1 * MIB, 1024 * MIB), (1025 * MIB, 512 * MIB)
 # What comes before the list of partitions, whatever disks there are.
@@ -75,12 +77,13 @@ class Walk:
             raise _Walked("done")
 
 
-def _run(arch: str, work: Path, disk: Path, walk: Walk) -> None:
-    install._remaster(arch, work, "; answered by keyboard", ask=True)
+def _run(arch: str, work: Path, disk: Path, walk: Walk, answers: str = "") -> None:
+    install._remaster(arch, work, answers or "; answered by keyboard", ask=not answers)
     stage = install._stage(arch, disk, installed=False)
     watch = setupscreen.Watch(work / "pages")
     stage.watch = watch  # type: ignore[attr-defined]
     stage.operator = walk  # type: ignore[attr-defined]
+    stage.popups_answered = True  # type: ignore[attr-defined]
     vm, serial, failure = install._boot(stage, work / "setup")
     vm.stop()
     shown = "\n".join(watch.rows)
@@ -396,6 +399,23 @@ def test_the_bios_disk_is_asked_about(arch: str, work: Path) -> None:
         ("partitions", [], unchanged),
     ]
     _run(arch, work, disk, Walk(steps))
+
+
+def test_an_unusable_answer_leaves_the_questions(arch: str, work: Path) -> None:
+    """The answer file names a partition that isn't there, on a disk that holds data without a
+    partition table. Setup says so, and whoever then chooses by hand is still warned."""
+    disk = _disk(work)
+    _write(disk, 4096, 512)
+    shutil.copyfile(disk, work / "before.qcow2")
+    same = _untouched(work)
+    warning = _says(work, "WARNING: All data on this disk will be lost!")
+    steps: list = [
+        ("answer-disk", ["ret"], same),
+        ("partitions", ["ret"], None),
+        ("disk-data", ["ret", "esc"], warning),
+        ("partitions", [], same),
+    ]
+    _run(arch, work, disk, Walk(steps), answers="AutoPartition = 0")
 
 
 @pytest.mark.timeout(7200)

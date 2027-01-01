@@ -1317,7 +1317,8 @@ unsafe fn AskToUseDisk(
     BootDisk: bool,
 ) -> Option<PAGE_NUMBER> {
     if !BootDisk {
-        if (*DiskEntry).HoldsUnknownData == 0 {
+        // Unattended, this is the disk that the answer file names: it is used whatever it holds.
+        if (*DiskEntry).HoldsUnknownData == 0 || IsUnattendedSetup != 0 {
             return None;
         }
         let Head = &raw mut (*DiskEntry).PrimaryPartListHead;
@@ -1475,14 +1476,12 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                     (USetupData.DestinationPartitionNumber) as ULONG,
                 );
 
-                // Not in the C: the answer file named this disk, so it is used whatever it holds.
                 let mut NamedDisk: PDISKENTRY = core::ptr::null_mut();
                 let mut Link = (*PartitionList).DiskListHead.Flink;
                 while Link != &raw mut (*PartitionList).DiskListHead {
                     let Disk: PDISKENTRY = CONTAINING_RECORD!(Link, DISKENTRY, ListEntry);
                     if (*Disk).DiskNumber == USetupData.DestinationDiskNumber as ULONG {
                         NamedDisk = Disk;
-                        (*Disk).HoldsUnknownData = (FALSE) as u8;
                     }
                     Link = (*Link).Flink;
                 }
@@ -2232,6 +2231,14 @@ unsafe extern "C" fn StartPartitionOperationsPage(Ir: PINPUT_RECORD) -> PAGE_NUM
     }
 
     if Success == 0 {
+        // An upgrade has no list of partitions to go back to: it would come straight back here with the same question.
+        let mut NextPage = FsVolContext.NextPageOnAbort;
+        if RepairUpdateFlag != 0 && NextPage == SELECT_PARTITION_PAGE {
+            RepairUpdateFlag = (FALSE) as BOOLEAN;
+            IsUnattendedSetup = (FALSE) as BOOLEAN;
+            NextPage = UPGRADE_REPAIR_PAGE;
+        }
+
         // Escape: everything as it was before this page, so that nothing of it is written later for a disk
         // that the user no longer wants.
         FormatAnswers = [NO_ANSWER; 64];
@@ -2244,7 +2251,7 @@ unsafe extern "C" fn StartPartitionOperationsPage(Ir: PINPUT_RECORD) -> PAGE_NUM
             CurrentPartition = core::ptr::null_mut();
             AutoCreated = (core::ptr::null_mut(), 0);
             SystemPartition = core::ptr::null_mut();
-            return FsVolContext.NextPageOnAbort;
+            return NextPage;
         }
 
         let Partitions = &mut Partitions[..PartitionCount];
@@ -2276,7 +2283,7 @@ unsafe extern "C" fn StartPartitionOperationsPage(Ir: PINPUT_RECORD) -> PAGE_NUM
             (*Disk).Dirty = Dirty;
         }
         (*PartitionList).SystemPartition = OldSystemPartition;
-        return FsVolContext.NextPageOnAbort;
+        return NextPage;
     }
     AutoCreated = (core::ptr::null_mut(), 0);
 
