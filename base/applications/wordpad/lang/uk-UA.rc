@@ -185,6 +185,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Ви вибрали збереження в форматі простого тексту, що призведе до втрати форматування. Ви справді цього хочете?"
     STRING_INVALID_NUMBER,       "Невірний числовий формат"
     STRING_OLE_STORAGE_NOT_SUPPORTED, "OLE storage документи не підтримуються"
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "Неможливо зберегти файл."
     STRING_WRITE_ACCESS_DENIED,       "Недостатньо прав для збереження файлу."
     STRING_OPEN_FAILED,               "Не вдалось відкрити файл."

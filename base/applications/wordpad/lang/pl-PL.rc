@@ -183,6 +183,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Wybrano zapisanie dokumentu jako zwykły tekst, w wyniku czego formatowanie zostanie utracone. Czy na pewno chcesz to zrobić?"
     STRING_INVALID_NUMBER,       "Zły format liczby"
     STRING_OLE_STORAGE_NOT_SUPPORTED, "Dokumenty typu OLE storage nie są obsługiwane"
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "Nie można było zapisać pliku."
     STRING_WRITE_ACCESS_DENIED,       "Nie masz dostępu do zapisu pliku."
     STRING_OPEN_FAILED,               "Nie można było otworzyć pliku."

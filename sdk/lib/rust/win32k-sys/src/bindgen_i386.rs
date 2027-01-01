@@ -128376,7 +128376,7 @@ pub struct tagROSMENUITEMINFO {
     pub hSubMenu: HMENU,
     pub hbmpChecked: HBITMAP,
     pub hbmpUnchecked: HBITMAP,
-    pub dwItemData: DWORD,
+    pub dwItemData: ULONG_PTR,
     pub dwTypeData: LPWSTR,
     pub cch: UINT,
     pub hbmpItem: HBITMAP,

@@ -165,6 +165,7 @@ BEGIN
 \nकृपया कुछ टाइप करें और पुनः प्रयास करें"
     STRING_DOESNOTEXIST "फ़ाइल' %s'\nमौजूद नहीं है\n\n\
 क्या आप एक नई फाइल बनाना चाहते हैं?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "फ़ाइल '%s'\nको संशोधित किया गया है\n\n\
 क्या आप बदलावों को सहेजना चाहते हैं?"
     STRING_NOTFOUND "'%s' नहीं मिला।"

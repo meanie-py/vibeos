@@ -546,8 +546,8 @@ Test_SetDIBitsToDevice()
     ok_hex((*gpDIB32)[0][1], 0x00000000);
     ok_hex((*gpDIB32)[0][2], 0x00000000);
     ok_hex((*gpDIB32)[0][3], 0x00000000);
-    todo_ros ok_hex((*gpDIB32)[1][0], 0x11000000);
-    todo_ros ok_hex((*gpDIB32)[1][1], 0x00000011);
+    ok_hex((*gpDIB32)[1][0], 0x11000000);
+    ok_hex((*gpDIB32)[1][1], 0x00000011);
     ok_hex((*gpDIB32)[1][2], 0x00000000);
     ok_hex((*gpDIB32)[1][3], 0x00000000);
 #if 0
@@ -685,10 +685,71 @@ Test_SetDIBitsToDevice()
 }
 
 
+/* Draws one band of a top-down image and compares every row; the rule is Windows 11's */
+static void
+Test_TopDownBand(HDC hdc, ULONG (*Rows)[2], INT YDest, INT Height, INT YSrc, UINT StartScan, UINT ScanLines)
+{
+    BITMAPINFO bmi = { { sizeof(BITMAPINFOHEADER), 2, -4, 1, 32, BI_RGB } };
+    ULONG Bits[8][2], Row, Expected;
+    INT ret, SrcRow, First = (INT)(StartScan + ScanLines) - YSrc - Height;
+
+    for (Row = 0; Row < 8; Row++)
+        Bits[Row][0] = Bits[Row][1] = Row + 1;
+    memset(Rows, 0, 16 * sizeof(*Rows));
+
+    ret = SetDIBitsToDevice(hdc, 0, YDest, 2, Height, 0, YSrc, StartScan, ScanLines, Bits, &bmi, DIB_RGB_COLORS);
+    GdiFlush();
+    /* A source that ends before the image begins gives 0 */
+    ok(ret == (YSrc + Height > 0 ? (INT)ScanLines : 0), "y %d height %d ysrc %d start %u lines %u: got %d\n",
+       YDest, Height, YSrc, StartScan, ScanLines, ret);
+
+    for (Row = 0; Row < 16; Row++)
+    {
+        SrcRow = (INT)Row - YDest + First;
+        Expected = 0;
+        if ((INT)Row >= YDest && (INT)Row < YDest + Height && SrcRow >= 0 && SrcRow < (INT)ScanLines)
+            Expected = SrcRow + 1;
+        ok(Rows[Row][0] == Expected, "y %d height %d ysrc %d start %u lines %u: row %lu is %lu, expected %lu\n",
+           YDest, Height, YSrc, StartScan, ScanLines, Row, Rows[Row][0], Expected);
+    }
+}
+
+static void
+Test_SetDIBitsToDevice_TopDownBands(void)
+{
+    BITMAPINFO bmi = { { sizeof(BITMAPINFOHEADER), 2, -16, 1, 32, BI_RGB } };
+    ULONG (*Rows)[2];
+    HBITMAP hbmp, hbmpOld;
+    HDC hdc = CreateCompatibleDC(NULL);
+    INT YDest, Height, YSrc;
+    UINT StartScan, ScanLines;
+
+    hbmp = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, (PVOID*)&Rows, NULL, 0);
+    ok(hbmp != NULL, "CreateDIBSection failed\n");
+    if (!hbmp)
+    {
+        DeleteDC(hdc);
+        return;
+    }
+    hbmpOld = SelectObject(hdc, hbmp);
+
+    for (YDest = -3; YDest <= 3; YDest += 3)
+        for (Height = 1; Height <= 6; Height++)
+            for (YSrc = -2; YSrc <= 2; YSrc++)
+                for (StartScan = 0; StartScan <= 4; StartScan++)
+                    for (ScanLines = 1; ScanLines <= 5; ScanLines += 2)
+                        Test_TopDownBand(hdc, Rows, YDest, Height, YSrc, StartScan, ScanLines);
+
+    SelectObject(hdc, hbmpOld);
+    DeleteObject(hbmp);
+    DeleteDC(hdc);
+}
+
 START_TEST(SetDIBitsToDevice)
 {
     ok(GdiToolsInit(), "GdiToolsInit failed\n");
 
     Test_SetDIBitsToDevice_Params();
     Test_SetDIBitsToDevice();
+    Test_SetDIBitsToDevice_TopDownBands();
 }

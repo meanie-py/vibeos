@@ -1535,6 +1535,10 @@ unsafe extern "C" fn ME_StreamOutRTFText(
                 nChars,
                 (STREAMOUT_BUFFER_SIZE / 6) as LONG,
             ) as ::core::ffi::c_int;
+            // Not between a pair of surrogates.
+            if fit < nChars && *text.add(fit as usize - 1) & 0xFC00 == 0xD800 {
+                fit -= 1;
+            }
             nBytes = WideCharToMultiByte(
                 CP_UTF8 as UINT,
                 0 as DWORD,
@@ -1992,10 +1996,25 @@ unsafe extern "C" fn ME_StreamOutText(editor: *mut ME_TextEditor, pStream: *mut 
             } else {
                 let mut nSize: ::core::ffi::c_int = 0;
 
+                // The paragraph's text in one go: a run can end inside a pair of surrogates. The C takes each run.
+                let text = get_text(cursor.run, cursor.nOffset);
+                loop {
+                    let next = run_next(cursor.run);
+                    if nLen >= nChars
+                        || next.is_null()
+                        || ((*editor).bEmulateVersion10() == 0
+                            && ((*next).nFlags & (MERF_ENDPARA as i32)) != 0)
+                    {
+                        break;
+                    }
+                    cursor.run = next;
+                    nLen = min!(nChars, nLen + (*next).len);
+                }
+
                 nSize = WideCharToMultiByte(
                     nCodePage,
                     0,
-                    get_text(cursor.run, cursor.nOffset) as LPCWSTR,
+                    text as LPCWSTR,
                     nLen,
                     ::core::ptr::null_mut(),
                     0,
@@ -2005,12 +2024,16 @@ unsafe extern "C" fn ME_StreamOutText(editor: *mut ME_TextEditor, pStream: *mut 
                 if nSize > nBufLen {
                     buffer = realloc(buffer as *mut ::core::ffi::c_void, nSize as usize)
                         as *mut ::core::ffi::c_char;
+                    if buffer.is_null() {
+                        (*(*pStream).stream).dwError = ERROR_NOT_ENOUGH_MEMORY;
+                        return (FALSE) as BOOL;
+                    }
                     nBufLen = nSize;
                 }
                 WideCharToMultiByte(
                     nCodePage,
                     0,
-                    get_text(cursor.run, cursor.nOffset) as LPCWSTR,
+                    text as LPCWSTR,
                     nLen,
                     buffer as LPSTR,
                     nSize,

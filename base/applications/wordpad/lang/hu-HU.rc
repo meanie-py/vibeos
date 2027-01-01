@@ -182,6 +182,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Egyszerű szöveges formátumba mentést választotta, ennek hatására az összes formázás el fog veszni. Biztosan ezt szeretné?"
     STRING_INVALID_NUMBER,       "Érvénytelen számformátum."
     STRING_OLE_STORAGE_NOT_SUPPORTED, "OLE objektumokat tartalmazó dokumentumok nem támogatottak."
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "Nem sikerült menteni a fájlt."
     STRING_WRITE_ACCESS_DENIED,       "Nincs jogosultsága a fájl mentéséhez."
     STRING_OPEN_FAILED,               "Nem sikerült megnyitni a fájlt."

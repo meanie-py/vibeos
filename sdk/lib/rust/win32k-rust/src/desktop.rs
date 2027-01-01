@@ -482,20 +482,24 @@ pub unsafe extern "system" fn IntDesktopObjectParse(
     if !NT_SUCCESS(Status) {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(Desktop) = crate::HANDLE_REFS.adopt(Desktop) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    Status = IntAssignDesktopSecurityOnParse(WinStaObject, Desktop, AccessState);
+    Status = IntAssignDesktopSecurityOnParse(WinStaObject, Desktop.as_ptr(), AccessState);
     if !NT_SUCCESS(Status) {
-        ObDereferenceObject(Desktop as *mut core::ffi::c_void);
+        drop(Desktop);
         return Status;
     }
 
-    Status = UserInitializeDesktop(Desktop, RemainingName, WinStaObject);
+    Status = UserInitializeDesktop(Desktop.as_ptr(), RemainingName, WinStaObject);
     if !NT_SUCCESS(Status) {
-        ObDereferenceObject(Desktop as *mut core::ffi::c_void);
+        drop(Desktop);
         return Status;
     }
 
-    *Object = Desktop as *mut core::ffi::c_void;
+    *Object = Desktop.into_raw() as *mut core::ffi::c_void;
     *pContext = 1u8;
     STATUS_SUCCESS
 }

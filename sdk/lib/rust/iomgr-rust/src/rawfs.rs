@@ -98,6 +98,7 @@ const IRP_MJ_READ: u8 = 0x03;
 const IRP_MJ_WRITE: u8 = 0x04;
 const IRP_MJ_QUERY_INFORMATION: u8 = 0x05;
 const IRP_MJ_SET_INFORMATION: u8 = 0x06;
+const IRP_MJ_FLUSH_BUFFERS: u8 = 0x09;
 const IRP_MJ_QUERY_VOLUME_INFORMATION: u8 = 0x0a;
 const IRP_MJ_DEVICE_CONTROL: u8 = 0x0e;
 const IRP_MJ_SHUTDOWN: u8 = 0x10;
@@ -1016,7 +1017,9 @@ pub unsafe extern "system" fn RawDispatch(DeviceObject: PDEVICE_OBJECT, Irp: PIR
         IRP_MJ_FILE_SYSTEM_CONTROL => {
             Status = RawFileSystemControl(Vcb, Irp, IoStackLocation);
         }
-        IRP_MJ_READ | IRP_MJ_WRITE | IRP_MJ_DEVICE_CONTROL => {
+        // A flush goes to the disk as well: programs that write one directly ask for it at the end. The C
+        // has no handler for it.
+        IRP_MJ_READ | IRP_MJ_WRITE | IRP_MJ_DEVICE_CONTROL | IRP_MJ_FLUSH_BUFFERS => {
             Status = RawReadWriteDeviceControl(Vcb, Irp, IoStackLocation);
         }
         IRP_MJ_PNP => {
@@ -1184,6 +1187,7 @@ pub unsafe extern "system" fn RawFsDriverEntry(
     (*DriverObject).MajorFunction[IRP_MJ_QUERY_VOLUME_INFORMATION as usize] = Some(RawDispatch);
     (*DriverObject).MajorFunction[IRP_MJ_FILE_SYSTEM_CONTROL as usize] = Some(RawDispatch);
     (*DriverObject).MajorFunction[IRP_MJ_DEVICE_CONTROL as usize] = Some(RawDispatch);
+    (*DriverObject).MajorFunction[IRP_MJ_FLUSH_BUFFERS as usize] = Some(RawDispatch);
     (*DriverObject).MajorFunction[IRP_MJ_PNP as usize] = Some(RawDispatch);
 
     (*DriverObject).MajorFunction[IRP_MJ_SHUTDOWN as usize] = Some(RawShutdown);

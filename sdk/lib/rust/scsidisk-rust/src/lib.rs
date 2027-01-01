@@ -16,6 +16,8 @@
 use core::ffi::c_void;
 use core::mem::size_of;
 
+pub mod nvme;
+
 /// srb.h SCSI_REQUEST_BLOCK. ntkrnl-sys has it only as an opaque type.
 #[repr(C)]
 pub struct Srb {
@@ -89,18 +91,35 @@ const SERVICE_ACTION_READ_CAPACITY16: u8 = 0x10;
 const SCSIOP_READ12: u8 = 0xA8;
 const SCSIOP_WRITE12: u8 = 0xAA;
 
+pub const SCSI_SENSE_NOT_READY: u8 = 0x02;
 pub const SCSI_SENSE_MEDIUM_ERROR: u8 = 0x03;
 pub const SCSI_SENSE_HARDWARE_ERROR: u8 = 0x04;
 pub const SCSI_SENSE_ILLEGAL_REQUEST: u8 = 0x05;
 pub const SCSI_SENSE_DATA_PROTECT: u8 = 0x07;
+pub const SCSI_SENSE_ABORTED_COMMAND: u8 = 0x0B;
+pub const SCSI_ADSENSE_LUN_NOT_READY: u8 = 0x04;
 pub const SCSI_ADSENSE_WRITE_ERROR: u8 = 0x0C;
 pub const SCSI_ADSENSE_UNRECOVERED_ERROR: u8 = 0x11;
 pub const SCSI_ADSENSE_ILLEGAL_COMMAND: u8 = 0x20;
 pub const SCSI_ADSENSE_ILLEGAL_BLOCK: u8 = 0x21;
 pub const SCSI_ADSENSE_INVALID_CDB: u8 = 0x24;
 pub const SCSI_ADSENSE_WRITE_PROTECT: u8 = 0x27;
+pub const SCSI_ADSENSE_INTERNAL_TARGET_FAILURE: u8 = 0x44;
+pub const SCSI_SENSEQ_BECOMING_READY: u8 = 0x01;
+pub const SCSI_SENSEQ_SPACE_ALLOC_FAILED_WRITE_PROTECT: u8 = 0x07;
 /// Mode parameter header, device-specific byte: WP.
 const MODE_DSP_WRITE_PROTECT: u8 = 0x80;
+/// The same byte: reads and writes take the Force Unit Access bit.
+const MODE_DSP_FUA_SUPPORTED: u8 = 0x10;
+const MODE_PAGE_CACHING: u8 = 0x08;
+const MODE_SENSE_RETURN_ALL: u8 = 0x3F;
+/// ntddscsi's MODE_CACHING_PAGE up to the prefetch ceiling, and the enable bit in its byte 2.
+const CACHING_PAGE_SIZE: usize = 12;
+const CACHING_WRITE_CACHE_ENABLE: u8 = 0x04;
+/// Byte 1 of a 10, 12 or 16 byte read or write CDB: Force Unit Access.
+const CDB_FUA: u8 = 0x08;
+/// Byte 1 of a VERIFY CDB, BYTCHK: compare with the data buffer.
+const CDB_BYTE_CHECK: u8 = 0x06;
 
 pub const STATUS_SUCCESS: i32 = 0;
 pub const STATUS_IO_DEVICE_ERROR: i32 = 0xC000_0185u32 as i32;
@@ -127,6 +146,9 @@ pub struct Disk {
     pub removable: bool,
     /// Off: MODE SENSE reports write protection and WRITEs fail DATA PROTECT.
     pub writable: bool,
+    /// A completed write may still be in a volatile cache. The driver must then carry out
+    /// [`Request::Write`]'s `through` and [`Request::Flush`].
+    pub write_cache: bool,
     pub bus_type: u8,
     pub bus_version: (u16, u16),
     /// The most one SRB may move, as the adapter descriptor tells classpnp.
@@ -149,9 +171,9 @@ pub fn trimmed(field: &[u8]) -> &[u8] {
     &field[..end]
 }
 
-/// A CHECK CONDITION: sense key and additional sense code.
+/// A CHECK CONDITION: sense key, additional sense code and its qualifier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Sense(pub u8, pub u8);
+pub struct Sense(pub u8, pub u8, pub u8);
 
 /// What the driver must do to complete an EXECUTE_SCSI SRB.
 #[derive(Debug, PartialEq, Eq)]
@@ -160,8 +182,15 @@ pub enum Request {
     Done(Result<usize, Sense>),
     /// Read `blocks` blocks at `lba` into the start of the data buffer.
     Read { lba: u64, blocks: u64 },
-    /// Write `blocks` blocks from the start of the data buffer to `lba`.
-    Write { lba: u64, blocks: u64 },
+    /// Write `blocks` blocks from the start of the data buffer to `lba`. `through`: it is
+    /// complete only once the data is on the medium.
+    Write {
+        lba: u64,
+        blocks: u64,
+        through: bool,
+    },
+    /// Read `blocks` blocks at `lba` and keep nothing: can they be read? There is no data buffer.
+    Verify { lba: u64, blocks: u64 },
     /// Make every completed write durable.
     Flush,
 }
@@ -176,7 +205,7 @@ fn reply(data: &mut [u8], bytes: &[u8]) -> Request {
     Request::Done(Ok(n))
 }
 
-/// The (LBA, block count) a read or write CDB addresses.
+/// The (LBA, block count) a read, write or verify CDB addresses.
 fn extent(cdb: &[u8; 16]) -> (u64, u64) {
     match cdb[0] {
         SCSIOP_READ6 | SCSIOP_WRITE6 => {
@@ -184,7 +213,7 @@ fn extent(cdb: &[u8; 16]) -> (u64, u64) {
             (be(&cdb[1..4]) & 0x1F_FFFF, if n == 0 { 256 } else { n })
         }
         SCSIOP_READ12 | SCSIOP_WRITE12 => (be(&cdb[2..6]), be(&cdb[6..10])),
-        SCSIOP_READ16 | SCSIOP_WRITE16 => (be(&cdb[2..10]), be(&cdb[10..14])),
+        SCSIOP_READ16 | SCSIOP_WRITE16 | SCSIOP_VERIFY16 => (be(&cdb[2..10]), be(&cdb[10..14])),
         _ => (be(&cdb[2..6]), be(&cdb[7..9])),
     }
 }
@@ -196,13 +225,15 @@ pub fn decode(disk: &Disk, cdb: &[u8; 16], data: &mut [u8]) -> Request {
         return r;
     }
     match cdb[0] {
-        SCSIOP_TEST_UNIT_READY
-        | SCSIOP_START_STOP_UNIT
-        | SCSIOP_MEDIUM_REMOVAL
-        | SCSIOP_VERIFY
-        | SCSIOP_VERIFY16 => Request::Done(Ok(0)),
+        SCSIOP_TEST_UNIT_READY | SCSIOP_START_STOP_UNIT | SCSIOP_MEDIUM_REMOVAL => {
+            Request::Done(Ok(0))
+        }
         // No vital product data pages: classpnp takes the standard data.
-        SCSIOP_INQUIRY if cdb[1] & 1 != 0 => Request::Done(Err(Sense(SCSI_SENSE_ILLEGAL_REQUEST, SCSI_ADSENSE_INVALID_CDB))),
+        SCSIOP_INQUIRY if cdb[1] & 1 != 0 => Request::Done(Err(Sense(
+            SCSI_SENSE_ILLEGAL_REQUEST,
+            SCSI_ADSENSE_INVALID_CDB,
+            0,
+        ))),
         SCSIOP_INQUIRY => {
             let mut q = [b' '; 36];
             q[0] = 0x00; // direct access block device
@@ -234,20 +265,51 @@ pub fn decode(disk: &Disk, cdb: &[u8; 16], data: &mut [u8]) -> Request {
             c[8..12].copy_from_slice(&disk.block_size.to_be_bytes());
             reply(data, &c)
         }
-        // A header and no pages: classpnp finds no caching page and moves on.
-        SCSIOP_MODE_SENSE => {
-            let wp = if disk.writable { 0 } else { MODE_DSP_WRITE_PROTECT };
-            reply(data, &[3, 0, wp, 0])
+        // A header, and after it the caching page where the disk has a write cache that is on:
+        // disk.sys then sets the Force Unit Access bit for write-through. With no such page it
+        // takes the disk to have no write cache, and moves on.
+        SCSIOP_MODE_SENSE | SCSIOP_MODE_SENSE10 => {
+            let caching = disk.write_cache
+                && matches!(cdb[2] & 0x3F, MODE_PAGE_CACHING | MODE_SENSE_RETURN_ALL);
+            let page = if caching { CACHING_PAGE_SIZE } else { 0 };
+            let parameter = if disk.writable {
+                0
+            } else {
+                MODE_DSP_WRITE_PROTECT
+            } | if disk.write_cache {
+                MODE_DSP_FUA_SUPPORTED
+            } else {
+                0
+            };
+            let mut m = [0u8; 8 + CACHING_PAGE_SIZE];
+            let header = if cdb[0] == SCSIOP_MODE_SENSE {
+                (m[0], m[2]) = (3 + page as u8, parameter);
+                4
+            } else {
+                (m[1], m[3]) = (6 + page as u8, parameter);
+                8
+            };
+            if caching {
+                m[header] = MODE_PAGE_CACHING;
+                m[header + 1] = CACHING_PAGE_SIZE as u8 - 2;
+                // The changeable values (page control 1): none, there is no MODE SELECT.
+                m[header + 2] = if cdb[2] >> 6 == 1 {
+                    0
+                } else {
+                    CACHING_WRITE_CACHE_ENABLE
+                };
+            }
+            reply(data, &m[..header + page])
         }
-        SCSIOP_MODE_SENSE10 => {
-            let wp = if disk.writable { 0 } else { MODE_DSP_WRITE_PROTECT };
-            reply(data, &[0, 6, 0, wp, 0, 0, 0, 0])
-        }
-        _ => Request::Done(Err(Sense(SCSI_SENSE_ILLEGAL_REQUEST, SCSI_ADSENSE_ILLEGAL_COMMAND))),
+        _ => Request::Done(Err(Sense(
+            SCSI_SENSE_ILLEGAL_REQUEST,
+            SCSI_ADSENSE_ILLEGAL_COMMAND,
+            0,
+        ))),
     }
 }
 
-/// [`decode`] for the CDBs that move data on the medium (reads, writes,
+/// [`decode`] for the CDBs that go to the medium (reads, writes, VERIFY,
 /// SYNCHRONIZE CACHE), which need only the data buffer's length, so a driver
 /// that DMAs to the buffer's pages never has to map it. None for the rest,
 /// which [`decode`] answers into the buffer itself.
@@ -256,11 +318,36 @@ pub fn decode_transfer(disk: &Disk, cdb: &[u8; 16], len: usize) -> Option<Reques
         SCSIOP_SYNCHRONIZE_CACHE | SCSIOP_SYNCHRONIZE_CACHE16 => Some(Request::Flush),
         SCSIOP_READ6 | SCSIOP_READ | SCSIOP_READ12 | SCSIOP_READ16 => Some(transfer(disk, cdb, len, false)),
         SCSIOP_WRITE6 | SCSIOP_WRITE | SCSIOP_WRITE12 | SCSIOP_WRITE16 if !disk.writable => {
-            Some(Request::Done(Err(Sense(SCSI_SENSE_DATA_PROTECT, SCSI_ADSENSE_WRITE_PROTECT))))
+            Some(Request::Done(Err(Sense(
+                SCSI_SENSE_DATA_PROTECT,
+                SCSI_ADSENSE_WRITE_PROTECT,
+                0,
+            ))))
         }
-        SCSIOP_WRITE6 | SCSIOP_WRITE | SCSIOP_WRITE12 | SCSIOP_WRITE16 => Some(transfer(disk, cdb, len, true)),
+        SCSIOP_WRITE6 | SCSIOP_WRITE | SCSIOP_WRITE12 | SCSIOP_WRITE16 => {
+            Some(transfer(disk, cdb, len, true))
+        }
+        SCSIOP_VERIFY | SCSIOP_VERIFY16 => Some(verify(disk, cdb)),
         _ => None,
     }
+}
+
+fn verify(disk: &Disk, cdb: &[u8; 16]) -> Request {
+    let (lba, blocks) = extent(cdb);
+    if cdb[1] & CDB_BYTE_CHECK != 0 {
+        return Request::Done(Err(Sense(
+            SCSI_SENSE_ILLEGAL_REQUEST,
+            SCSI_ADSENSE_INVALID_CDB,
+            0,
+        )));
+    }
+    if blocks == 0 {
+        return Request::Done(Ok(0));
+    }
+    if lba.checked_add(blocks).is_none_or(|end| end > disk.blocks) {
+        return Request::Done(Err(Fault::Range.sense(false)));
+    }
+    Request::Verify { lba, blocks }
 }
 
 fn transfer(disk: &Disk, cdb: &[u8; 16], len: usize, write: bool) -> Request {
@@ -269,21 +356,87 @@ fn transfer(disk: &Disk, cdb: &[u8; 16], len: usize, write: bool) -> Request {
         return Request::Done(Ok(0));
     }
     if lba.checked_add(blocks).is_none_or(|end| end > disk.blocks) {
-        return Request::Done(Err(Sense(SCSI_SENSE_ILLEGAL_REQUEST, SCSI_ADSENSE_ILLEGAL_BLOCK)));
+        return Request::Done(Err(Sense(
+            SCSI_SENSE_ILLEGAL_REQUEST,
+            SCSI_ADSENSE_ILLEGAL_BLOCK,
+            0,
+        )));
     }
     if blocks.saturating_mul(disk.block_size as u64) > len as u64 {
-        return Request::Done(Err(Sense(SCSI_SENSE_ILLEGAL_REQUEST, SCSI_ADSENSE_INVALID_CDB)));
+        return Request::Done(Err(Sense(
+            SCSI_SENSE_ILLEGAL_REQUEST,
+            SCSI_ADSENSE_INVALID_CDB,
+            0,
+        )));
     }
     if write {
-        Request::Write { lba, blocks }
+        // Byte 1 of WRITE(6) is part of the address.
+        let through = cdb[0] != SCSIOP_WRITE6 && cdb[1] & CDB_FUA != 0;
+        Request::Write {
+            lba,
+            blocks,
+            through,
+        }
     } else {
         Request::Read { lba, blocks }
     }
 }
 
-/// The sense a failed read or write reports.
-pub fn media_error(write: bool) -> Sense {
-    Sense(SCSI_SENSE_MEDIUM_ERROR, if write { SCSI_ADSENSE_WRITE_ERROR } else { SCSI_ADSENSE_UNRECOVERED_ERROR })
+/// Why the device failed a request, as every driver on this layer tells classpnp. The
+/// comments say what classpnp makes of each (class_part_b.rs, ClassInterpretSenseInfo).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// These blocks can't be read or written: STATUS_DEVICE_DATA_ERROR, logged as a bad
+    /// block, not repeated.
+    Medium,
+    /// STATUS_MEDIA_WRITE_PROTECTED for a write, STATUS_ACCESS_DENIED for a read.
+    Protected,
+    /// A thin-provisioned disk has no room left: STATUS_DISK_RESOURCES_EXHAUSTED.
+    Full,
+    /// Past the end of the disk: STATUS_NONEXISTENT_SECTOR.
+    Range,
+    /// Not ready yet; repeated.
+    NotReady,
+    /// Anything that may be gone at the next try (a transfer error, a timeout, an aborted
+    /// command): repeated up to eight times, a second apart, then STATUS_IO_DEVICE_ERROR.
+    Passing,
+    /// The device says that another try is no use: STATUS_DEVICE_HARDWARE_ERROR.
+    Lasting,
+}
+
+impl Fault {
+    pub fn sense(self, write: bool) -> Sense {
+        match self {
+            Fault::Medium => Sense(
+                SCSI_SENSE_MEDIUM_ERROR,
+                if write {
+                    SCSI_ADSENSE_WRITE_ERROR
+                } else {
+                    SCSI_ADSENSE_UNRECOVERED_ERROR
+                },
+                0,
+            ),
+            // Not SCSI_ADSENSE_WRITE_PROTECT: of that one classpnp makes a general device error.
+            Fault::Protected => Sense(SCSI_SENSE_DATA_PROTECT, 0, 0),
+            Fault::Full => Sense(
+                SCSI_SENSE_DATA_PROTECT,
+                SCSI_ADSENSE_WRITE_PROTECT,
+                SCSI_SENSEQ_SPACE_ALLOC_FAILED_WRITE_PROTECT,
+            ),
+            Fault::Range => Sense(SCSI_SENSE_ILLEGAL_REQUEST, SCSI_ADSENSE_ILLEGAL_BLOCK, 0),
+            Fault::NotReady => Sense(
+                SCSI_SENSE_NOT_READY,
+                SCSI_ADSENSE_LUN_NOT_READY,
+                SCSI_SENSEQ_BECOMING_READY,
+            ),
+            Fault::Passing => Sense(SCSI_SENSE_ABORTED_COMMAND, 0, 0),
+            Fault::Lasting => Sense(
+                SCSI_SENSE_HARDWARE_ERROR,
+                SCSI_ADSENSE_INTERNAL_TARGET_FAILURE,
+                0,
+            ),
+        }
+    }
 }
 
 /// Record `result` in the SRB (status, length, autosense). Returns the IRP status.
@@ -304,7 +457,7 @@ pub unsafe fn finish(srb: *mut Srb, result: Result<usize, Sense>) -> i32 {
             };
             STATUS_SUCCESS
         }
-        Err(Sense(key, asc)) => {
+        Err(Sense(key, asc, ascq)) => {
             srb.ScsiStatus = SCSISTAT_CHECK_CONDITION;
             srb.SrbStatus = SRB_STATUS_ERROR;
             srb.DataTransferLength = 0;
@@ -316,6 +469,7 @@ pub unsafe fn finish(srb: *mut Srb, result: Result<usize, Sense>) -> i32 {
                 s[2] = key;
                 s[7] = 10;
                 s[12] = asc;
+                s[13] = ascq;
                 core::ptr::copy_nonoverlapping(s.as_ptr(), sense, room.min(s.len()));
                 srb.SrbStatus |= SRB_STATUS_AUTOSENSE_VALID;
             }
@@ -455,6 +609,7 @@ mod tests {
             blocks: 0x1_0000_0000 + 7, // past READ CAPACITY(10)'s reach
             removable: false,
             writable: true,
+            write_cache: false,
             bus_type: BUS_TYPE_NVME,
             bus_version: (1, 4),
             max_transfer: 128 * 1024,
@@ -504,7 +659,14 @@ mod tests {
             assert_eq!(decode(&disk(), &c, &mut data), Request::Read { lba: 0x1234, blocks: 4 });
         }
         let write16 = cdb(&[SCSIOP_WRITE16, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1]);
-        assert_eq!(decode(&disk(), &write16, &mut data), Request::Write { lba: 0x1_0000_0000, blocks: 1 });
+        assert_eq!(
+            decode(&disk(), &write16, &mut data),
+            Request::Write {
+                lba: 0x1_0000_0000,
+                blocks: 1,
+                through: false
+            }
+        );
     }
 
     #[test]
@@ -515,12 +677,20 @@ mod tests {
         assert_eq!(end, 0x1_0000_0007);
         assert_eq!(
             decode(&disk(), &past, &mut data),
-            Request::Done(Err(Sense(SCSI_SENSE_ILLEGAL_REQUEST, SCSI_ADSENSE_ILLEGAL_BLOCK)))
+            Request::Done(Err(Sense(
+                SCSI_SENSE_ILLEGAL_REQUEST,
+                SCSI_ADSENSE_ILLEGAL_BLOCK,
+                0
+            )))
         );
         let two = cdb(&[SCSIOP_READ, 0, 0, 0, 0, 0, 0, 0, 2]);
         assert_eq!(
             decode(&disk(), &two, &mut data),
-            Request::Done(Err(Sense(SCSI_SENSE_ILLEGAL_REQUEST, SCSI_ADSENSE_INVALID_CDB)))
+            Request::Done(Err(Sense(
+                SCSI_SENSE_ILLEGAL_REQUEST,
+                SCSI_ADSENSE_INVALID_CDB,
+                0
+            )))
         );
     }
 
@@ -530,9 +700,16 @@ mod tests {
         assert_eq!(decode_transfer(&disk(), &read, 4 * 512), Some(Request::Read { lba: 0x1234, blocks: 4 }));
         assert_eq!(
             decode_transfer(&disk(), &read, 512),
-            Some(Request::Done(Err(Sense(SCSI_SENSE_ILLEGAL_REQUEST, SCSI_ADSENSE_INVALID_CDB))))
+            Some(Request::Done(Err(Sense(
+                SCSI_SENSE_ILLEGAL_REQUEST,
+                SCSI_ADSENSE_INVALID_CDB,
+                0
+            ))))
         );
-        assert_eq!(decode_transfer(&disk(), &cdb(&[SCSIOP_SYNCHRONIZE_CACHE]), 0), Some(Request::Flush));
+        assert_eq!(
+            decode_transfer(&disk(), &cdb(&[SCSIOP_SYNCHRONIZE_CACHE]), 0),
+            Some(Request::Flush)
+        );
         // These reply into the buffer, which only decode has.
         assert_eq!(decode_transfer(&disk(), &cdb(&[SCSIOP_INQUIRY]), 96), None);
         assert_eq!(decode_transfer(&disk(), &cdb(&[SCSIOP_TEST_UNIT_READY]), 0), None);
@@ -545,12 +722,161 @@ mod tests {
         let write = cdb(&[SCSIOP_WRITE, 0, 0, 0, 0, 0, 0, 0, 1]);
         assert_eq!(
             decode(&ro, &write, &mut data),
-            Request::Done(Err(Sense(SCSI_SENSE_DATA_PROTECT, SCSI_ADSENSE_WRITE_PROTECT)))
+            Request::Done(Err(Sense(
+                SCSI_SENSE_DATA_PROTECT,
+                SCSI_ADSENSE_WRITE_PROTECT,
+                0
+            )))
         );
         decode(&ro, &cdb(&[SCSIOP_MODE_SENSE]), &mut data);
         assert_eq!(data[2], MODE_DSP_WRITE_PROTECT);
         decode(&disk(), &cdb(&[SCSIOP_MODE_SENSE]), &mut data);
         assert_eq!(data[2], 0);
+    }
+
+    #[test]
+    fn each_fault_has_the_sense_classpnp_acts_on() {
+        for (fault, write, sense) in [
+            (Fault::Medium, true, Sense(3, 0x0C, 0)),
+            (Fault::Medium, false, Sense(3, 0x11, 0)),
+            (Fault::Protected, true, Sense(7, 0, 0)),
+            (Fault::Full, true, Sense(7, 0x27, 7)),
+            (Fault::Range, false, Sense(5, 0x21, 0)),
+            (Fault::NotReady, true, Sense(2, 4, 1)),
+            (Fault::Passing, true, Sense(0xB, 0, 0)),
+            (Fault::Lasting, true, Sense(4, 0x44, 0)),
+        ] {
+            assert_eq!(fault.sense(write), sense, "{fault:?}");
+        }
+    }
+
+    #[test]
+    fn a_write_cache_shows_in_the_caching_page_and_write_through_in_the_request() {
+        let cached = Disk {
+            write_cache: true,
+            ..disk()
+        };
+        let mut data = [0xEEu8; 192];
+        assert_eq!(
+            decode(&cached, &cdb(&[SCSIOP_MODE_SENSE, 0, 8, 0, 192]), &mut data),
+            Request::Done(Ok(16))
+        );
+        assert_eq!(
+            data[..7],
+            [
+                15,
+                0,
+                MODE_DSP_FUA_SUPPORTED,
+                0,
+                8,
+                10,
+                CACHING_WRITE_CACHE_ENABLE
+            ]
+        );
+        assert_eq!(
+            decode(&cached, &cdb(&[SCSIOP_MODE_SENSE10, 0, 0x3F]), &mut data),
+            Request::Done(Ok(20))
+        );
+        assert_eq!(
+            data[..11],
+            [
+                0,
+                18,
+                0,
+                MODE_DSP_FUA_SUPPORTED,
+                0,
+                0,
+                0,
+                0,
+                8,
+                10,
+                CACHING_WRITE_CACHE_ENABLE
+            ]
+        );
+        // What can be changed: nothing. Another page: the header alone, as without a cache.
+        decode(&cached, &cdb(&[SCSIOP_MODE_SENSE, 0, 0x48]), &mut data);
+        assert_eq!(data[6], 0);
+        assert_eq!(
+            decode(&cached, &cdb(&[SCSIOP_MODE_SENSE, 0, 0x1C]), &mut data),
+            Request::Done(Ok(4))
+        );
+        assert_eq!(
+            decode(&disk(), &cdb(&[SCSIOP_MODE_SENSE, 0, 8]), &mut data),
+            Request::Done(Ok(4))
+        );
+        assert_eq!(data[..4], [3, 0, 0, 0]);
+
+        let through = |bytes: &[u8]| match decode_transfer(&cached, &cdb(bytes), 512) {
+            Some(Request::Write { through, .. }) => through,
+            r => panic!("{r:?}"),
+        };
+        assert!(through(&[SCSIOP_WRITE, 8, 0, 0, 0, 0, 0, 0, 1]));
+        assert!(through(&[
+            SCSIOP_WRITE16,
+            8,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+        ]));
+        assert!(!through(&[SCSIOP_WRITE, 0, 0, 0, 0, 0, 0, 0, 1]));
+        assert!(!through(&[SCSIOP_WRITE6, 8, 0, 0, 1]));
+    }
+
+    #[test]
+    fn verify_goes_to_the_medium() {
+        let ten = cdb(&[SCSIOP_VERIFY, 0, 0, 0, 0x12, 0x34, 0, 0x80, 0]);
+        let sixteen = cdb(&[
+            SCSIOP_VERIFY16,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x12,
+            0x34,
+            0,
+            0,
+            0x80,
+            0,
+        ]);
+        for c in [ten, sixteen] {
+            assert_eq!(
+                decode(&disk(), &c, &mut []),
+                Request::Verify {
+                    lba: 0x1234,
+                    blocks: 0x8000
+                }
+            );
+        }
+        let small = Disk {
+            blocks: 8,
+            ..disk()
+        };
+        let past = cdb(&[SCSIOP_VERIFY, 0, 0, 0, 0, 1, 0, 0, 8]);
+        assert_eq!(
+            decode(&small, &past, &mut []),
+            Request::Done(Err(Sense(5, 0x21, 0)))
+        );
+        let compare = cdb(&[SCSIOP_VERIFY, 2, 0, 0, 0, 0, 0, 0, 1]);
+        assert_eq!(
+            decode(&small, &compare, &mut []),
+            Request::Done(Err(Sense(5, 0x24, 0)))
+        );
+        assert_eq!(
+            decode(&small, &cdb(&[SCSIOP_VERIFY]), &mut []),
+            Request::Done(Ok(0))
+        );
     }
 
     #[test]
@@ -602,7 +928,7 @@ mod tests {
         srb.SenseInfoBufferLength = 18;
         assert_eq!(unsafe { finish(&mut srb, Ok(36)) }, STATUS_SUCCESS);
         assert_eq!((srb.SrbStatus, srb.DataTransferLength), (SRB_STATUS_DATA_OVERRUN, 36));
-        let status = unsafe { finish(&mut srb, Err(media_error(true))) };
+        let status = unsafe { finish(&mut srb, Err(Fault::Medium.sense(true))) };
         assert_eq!(status, STATUS_IO_DEVICE_ERROR);
         assert_eq!(srb.SrbStatus, SRB_STATUS_ERROR | SRB_STATUS_AUTOSENSE_VALID);
         assert_eq!((sense[2], sense[12]), (SCSI_SENSE_MEDIUM_ERROR, SCSI_ADSENSE_WRITE_ERROR));

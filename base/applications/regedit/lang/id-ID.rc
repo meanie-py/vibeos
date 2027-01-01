@@ -551,6 +551,7 @@ BEGIN
     IDS_IMPORT_PROMPT "Menambahkan informasi tidak sengaja mengganti atau menghapus nilai serta menyebabkan komponen berhenti bekerja semestinya.\nJika informasi ini adalah dari sumber tidak terpercaya dalam '%s', jangan menambahkan ini dalam registri.\n\nYakin ingin melanjutkan?"
     IDS_IMPORT_OK "Kunci dan nilai yang termuat di '%s' berhasil ditambahkan dalam registry."
     IDS_IMPORT_ERROR "Tidak bisa mengimpor '%s': Kesalahan membuka berkas. Bisa jadi dari cakram atau berkas sistem atau berkas tidak tersedia."
+    IDS_EXPORT_WRITEOVER "%s\n\nThis file can only be saved by writing over the old one. If that fails, for example because the disk is full, the old file is lost. Save it anyway?"
     IDS_EXPORT_ERROR "Tidak bisa mengekspor '%s': Kesalahan membuat atau menulis berkas. Bisa jadi dari cakram atau berkas sistem."
 END
 
