@@ -518,17 +518,35 @@ static long pool(void)
     INFO info = { sizeof info };
     return query && query(&info, sizeof info) ? (long)(info.nonpaged * (info.page / 1024)) : -1;
 }
+/* The nonpaged bytes in use by pool tag; with `then`, tells which tags have 200 KB or more in addition. */
+typedef struct { ULONG count; struct { ULONG tag, paged[2]; SIZE_T paged_used; ULONG nonpaged[2]; SIZE_T used; } t[1]; } TAGS;
+static TAGS *tags(const TAGS *then)
+{
+    LONG (WINAPI *query)(int, void *, ULONG, ULONG *) = (void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQuerySystemInformation");
+    ULONG size = 1 << 20, i, k;
+    TAGS *now = calloc(1, size);
+    LONG status = query(22 /* SystemPoolTagInformation */, now, size, &size);
+    if (status) { note("pool tags: %08lx", status); now->count = 0; }
+    for (i = 0; then && i < now->count; i++)
+    {
+        LONG_PTR more = now->t[i].used;
+        for (k = 0; k < then->count; k++) if (then->t[k].tag == now->t[i].tag) { more -= then->t[k].used; break; }
+        if (more >= 200 << 10) note("pool tag %.4s: %ld KB more, %lu allocations in use", (char *)&now->t[i].tag, (long)(more >> 10), now->t[i].nonpaged[0] - now->t[i].nonpaged[1]);
+    }
+    return now;
+}
 /* A closed socket gives back what was queued: twice 100 sockets with 200000 bytes each. */
 static void closed_full(void)
 {
     struct sockaddr_in to, from;
     SOCKET s, c = bound(&from);
     long before = 0, middle = 0, after;
+    TAGS *then = NULL;
     int i, k;
 
     for (k = -5; k < 200; k++)
     {
-        if (!k) before = pool();
+        if (!k) { Sleep(500); then = tags(NULL); before = pool(); }
         if (k == 100) { Sleep(500); middle = pool(); }
         s = bound(&to);
         option(s, SO_RCVBUF, 200000);
@@ -539,6 +557,7 @@ static void closed_full(void)
     Sleep(500); after = pool();
     check(before > 0 && middle - before < 5000 && after - middle < 5000, "udp twice 100 sockets closed with a full queue: the memory comes back");
     note("nonpaged pool %ld KB before, %ld KB after 100, %ld KB after 200", before, middle, after);
+    tags(then);
     closesocket(c);
 }
 

@@ -3141,6 +3141,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   delivers both. netstack's packets take 1500 bytes, headers included, and smoltcp is built without
   `proto-ipv4-fragmentation`. **Next:** switch it on with buffers for 64 KB and look at the memory it takes; `recvsize`
   notes whether its 3000-byte datagrams came.
+- **A UDP socket keeps up to eight datagrams more than `SO_RCVBUF` says (OPEN, 2027-01-01, owner: none).** netstack's
+  own socket holds eight besides afd's queue: 208 of 1000 bytes for 200000, 9 for 0 (`recvsize`,
+  20270101-100350-r568m6). Windows 11 keeps one for 0. **Next:** afd takes datagrams as they come, and drops those
+  that have no room. **Done when:** `recvsize` asks for exactly one again.
+- **A datagram in several buffers uses only the first (OPEN, 2027-01-01, owner: none, from reading).** `WSASendTo` and
+  `WSARecvFrom` take a list of buffers; afd's datagram paths (write.rs, read.rs) look at the first. **Next:** copy
+  through all of them, as the stream paths do. **Done when:** a payload sends and receives with three buffers, as on
+  Windows 11.
 - **netstack: requests should fail alone when nonpaged pool runs out (OPEN, 2026-12-28, owner rpi-bringup).**
   **Next:** each request reserves its memory first and answers with an error if that fails. **Done when:** a payload
   shows that, and that the network works again afterwards.

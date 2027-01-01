@@ -463,6 +463,10 @@ pub unsafe extern "system" fn AfdConnectedSocketWriteData(
         if SendReq.is_null() {
             return UnlockAndMaybeComplete(FCB, STATUS_NO_MEMORY, Irp, 0);
         }
+        // A datagram needs a buffer, if only an empty one.
+        if (*SendReq).BufferCount == 0 {
+            return UnlockAndMaybeComplete(FCB, STATUS_INVALID_PARAMETER, Irp, 0);
+        }
 
         (*SendReq).BufferArray = LockBuffers(
             (*SendReq).BufferArray,
@@ -752,6 +756,10 @@ pub unsafe extern "system" fn AfdPacketSocketWriteData(
     SendReq = LockRequest(Irp, IrpSp, 0, core::ptr::addr_of_mut!(LockMode)) as PAFD_SEND_INFO_UDP;
     if SendReq.is_null() {
         return UnlockAndMaybeComplete(FCB, STATUS_NO_MEMORY, Irp, 0);
+    }
+    // A datagram needs a buffer, if only an empty one.
+    if (*SendReq).BufferCount == 0 {
+        return UnlockAndMaybeComplete(FCB, STATUS_INVALID_PARAMETER, Irp, 0);
     }
 
     if (*FCB).SharedData.State == SOCKET_STATE_CREATED {

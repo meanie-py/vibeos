@@ -743,6 +743,9 @@ pub unsafe extern "system" fn AfdConnectedSocketReadData(
     if RecvReq.is_null() {
         return UnlockAndMaybeComplete(FCB, STATUS_NO_MEMORY, Irp, 0);
     }
+    if (*FCB).Flags & AFD_ENDPOINT_CONNECTIONLESS != 0 && (*RecvReq).BufferCount == 0 {
+        return UnlockAndMaybeComplete(FCB, STATUS_INVALID_PARAMETER, Irp, 0);
+    }
 
     AFD_DbgPrint!(
         MID_TRACE,
@@ -1077,6 +1080,9 @@ pub unsafe extern "system" fn AfdPacketSocketReadData(
     RecvReq = LockRequest(Irp, IrpSp, 0u8, core::ptr::addr_of_mut!(LockMode)) as PAFD_RECV_INFO_UDP;
     if RecvReq.is_null() {
         return UnlockAndMaybeComplete(FCB, STATUS_NO_MEMORY, Irp, 0);
+    }
+    if (*RecvReq).BufferCount == 0 {
+        return UnlockAndMaybeComplete(FCB, STATUS_INVALID_PARAMETER, Irp, 0);
     }
 
     AFD_DbgPrint!(
