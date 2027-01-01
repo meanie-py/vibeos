@@ -1204,14 +1204,14 @@ A row goes once its fix has landed. **Plan:** this section.
 
 ### Saving in our own programs: an error can cost the old file
 
-Read on 2026-12-31 in the Rust and the C, which do the same; not measured. Notepad, WordPad and regedit write straight over
-the existing file. If the disk fills up or a stick is pulled halfway, the old file is gone and the new one is incomplete, and only
-Notepad always says so. Paint saves the new way since 2026-12-31; gdiplus keeps writing straight over the file, as on Windows.
+Paint, Notepad, WordPad and regedit's exports keep the old file until the new one is complete, and say when a save fails. gdiplus
+keeps writing straight over the file, as on Windows. What is left was read on 2026-12-31 in the Rust and the C, not measured.
 
 **Plan:** this section. **Owner:** smp-bringup. **The way to do it:** the crate `sdk/lib/rust/safe-save`. It writes to a temporary file
 in the same folder, carries over the old file's permissions and attributes, and puts the new file in its place. If a step fails, the
 old file is still there and the temporary one is deleted. If the file can be written but not replaced, the program asks before it
-writes over it. Tests: the payloads `safesave` (the crate, 20 cases, all passing on Windows 11; 3 of them need NTFS and are skipped here) and `paintsave` (Paint's window).
+writes over it. Tests: the payloads `safesave` (the crate, 20 cases, all passing on Windows 11; 3 of them need NTFS and are skipped here) `paintsave` (Paint's
+window) and `editsave` (Notepad, WordPad and regedit).
 
 The replacing is done with `MoveFileExW` and `MOVEFILE_REPLACE_EXISTING`. Windows refuses that with error 5 as soon as anybody has the
 old file open, whatever they share. `ReplaceFileW` does replace a file opened with `FILE_SHARE_DELETE`, but ours empties the old file
@@ -1219,23 +1219,18 @@ before it opens the new one. **Next:** when that is fixed (CRT) and `safesave` p
 
 | Program | What goes wrong | Size |
 |---|---|---|
-| **WordPad** | An error after the first 4 KB leaves a cut-off file, marked as saved, without a message. An earlier error has no message either | ~5 lines for the message |
 | **WordPad** | After a read error on opening, the partial text looks complete, and saving makes that permanent | ~8 lines |
-| **WordPad** | Opening a recent file from the File menu discards unsaved changes without asking; so does logging off | 1-2 and ~5 lines |
-| **WordPad, rich edit** | UTF-8 text with a byte order mark, longer than about 12 KB, can lose a piece of 4 KB on opening (`copy` in riched20's `editor.rs` is never reset) | 1 line |
+| **WordPad** | Logging off discards unsaved changes without asking | ~5 lines |
 | **WordPad, rich edit** | Saving RTF probably stops at a bitmap picture and reports success | ~10 lines |
-| **Notepad** | A failed save leaves only the start of the new text. It is reported, and the text stays open | 30-40 lines for the temporary file |
-| **Notepad** | After a failed Save As of an unchanged text, closing asks nothing | 1 line |
 | **Notepad (ANSI), WordPad (text files)** | Characters that the code page lacks become "?" without a warning | 15-20 lines |
-| **regedit, .reg and text export** | A full disk is reported as success; keys that can't be opened are left out without a word | ~20 lines |
-| **regedit, hive export** | The old file is deleted before the new one exists. The kernel ignores the result of `HvWriteHive`, so a full disk is reported as success | ~10 and ~3 lines |
-| **regedit, import** | A cut-off or unreadable .reg file is reported as successfully imported | 15-25 lines |
+| **regedit, .reg and text export** | Keys that can't be opened are left out without a word | a few lines |
+| **regedit, import** | A file that was cut off between two lines, or right after `dword:`, can't be told from a complete one | - |
 
-The one-line fixes and the missing messages can go first, without the temporary file.
+A program's window gets a long text (`WM_SETTEXT` and the like from another program) on its stack. A text that is larger than the
+stack that is left fails; Windows takes memory for it instead (`ke/userstack.rs`).
 
 **Done when:** on a small volume that is nearly full, saving over an existing file with each program ends with a message and the old
-file unchanged; WordPad asks before it discards changes; importing a .reg file that ends in the middle of a value says so; and
-`riched20` tests cover a write that fails on its second call and a UTF-8 text of more than 12 KB.
+file unchanged (`editsave`); WordPad asks at log-off too; and a picture in an RTF file is saved or reported.
 
 ### What the shell can't do yet: reading of 2026-12-31
 
