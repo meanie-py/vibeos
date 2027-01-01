@@ -2417,29 +2417,12 @@ unsafe extern "C" fn gif_compress(
         E_FAIL
     };
 }
-/// Names the palette's first transparent colour in a graphic control extension, as Windows does.
-unsafe fn write_transparent_color(This: *mut GifFrameEncode) -> HRESULT {
-    let encoder = (*This).encoder;
-    let (palette, colors) = if (*This).colors != 0 {
-        (&raw const (*This).palette, (*This).colors)
-    } else {
-        (&raw const (*encoder).palette, (*encoder).colors)
-    };
-    let Some(index) = (*palette)
-        .iter()
-        .take(colors as usize)
-        .position(|color| color >> 24 == 0)
-    else {
-        return S_OK;
-    };
+/// The graphic control extension that names the palette's first transparent colour, as Windows
+/// writes it. None if all colours are opaque.
+fn transparent_color(palette: &[WICColor]) -> Option<[BYTE; 8]> {
+    let index = palette.iter().position(|color| color >> 24 == 0)?;
     // Introducer, label, size, "has a transparent colour", two bytes of delay, the colour, end.
-    let extension = [0x21u8, 0xf9, 4, 1, 0, 0, index as u8, 0];
-    IStream_Write(
-        (*encoder).stream,
-        extension.as_ptr().cast(),
-        extension.len() as ULONG,
-        core::ptr::null_mut(),
-    )
+    Some([0x21, 0xf9, 4, 1, 0, 0, index as BYTE, 0])
 }
 unsafe extern "system" fn GifFrameEncode_Commit(mut iface: *mut IWICBitmapFrameEncode) -> HRESULT {
     let mut This: *mut GifFrameEncode = impl_from_IWICBitmapFrameEncode(iface);
@@ -2531,7 +2514,20 @@ unsafe extern "system" fn GifFrameEncode_Commit(mut iface: *mut IWICBitmapFrameE
         }
         if hr == S_OK {
             // The C left this out, and a transparent colour came back as an opaque one.
-            hr = write_transparent_color(This);
+            let encoder = (*This).encoder;
+            let (palette, colors) = if (*This).colors != 0 {
+                (&(*This).palette, (*This).colors)
+            } else {
+                (&(*encoder).palette, (*encoder).colors)
+            };
+            if let Some(extension) = transparent_color(&palette[..colors.min(256) as usize]) {
+                hr = IStream_Write(
+                    (*encoder).stream,
+                    extension.as_ptr().cast(),
+                    extension.len() as ULONG,
+                    core::ptr::null_mut(),
+                );
+            }
         }
         if hr == S_OK {
             let mut image_separator: ::core::ffi::c_char =

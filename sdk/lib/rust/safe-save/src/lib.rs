@@ -48,6 +48,8 @@ const GENERIC_WRITE: u32 = 0x4000_0000;
 const DELETE: u32 = 0x1_0000;
 const READ_CONTROL: u32 = 0x2_0000;
 const WRITE_DAC: u32 = 0x4_0000;
+const FILE_SHARE_READ: u32 = 1;
+const OPEN_ALWAYS: u32 = 4;
 const SHARE_ALL: u32 = 7;
 const CREATE_NEW: u32 = 1;
 const OPEN_EXISTING: u32 = 3;
@@ -120,6 +122,7 @@ extern "system" {
     fn GetProcessHeap() -> Handle;
     fn HeapAlloc(heap: Handle, flags: u32, bytes: usize) -> *mut c_void;
     fn HeapFree(heap: Handle, flags: u32, memory: *mut c_void) -> i32;
+    fn SetEndOfFile(file: Handle) -> i32;
     fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32;
     fn SetFileAttributesW(name: *const u16, attributes: u32) -> i32;
     fn SetFileTime(
@@ -190,6 +193,52 @@ pub fn save(
     }
 }
 
+/// Opens the file `path` for `write`, and cuts it off where `write` stopped. For use in the
+/// `write` of `save`. Files that are hidden or system files can be written too.
+pub fn write_file(path: &[u16], write: impl FnOnce(Handle) -> Result<(), u32>) -> Result<(), u32> {
+    let path = name::terminated(path).ok_or(ERROR_FILENAME_EXCED_RANGE)?;
+    let file = File::open_shared(&path, GENERIC_WRITE, OPEN_ALWAYS, FILE_SHARE_READ)?;
+    write(file.0)?;
+    let cut = check(unsafe { SetEndOfFile(file.0) });
+    // A device has no end to set.
+    if cut.is_err() && unsafe { GetFileType(file.0) } == FILE_TYPE_DISK {
+        return cut;
+    }
+    file.close()
+}
+
+/// Asks the user whether the new contents may go straight over the old file, after
+/// `Error::CannotReplace`. `title` and `text` are numbers of strings in the program itself; "%s" in
+/// the text stands for the file. Title 0 is the owner's own title. No is the default.
+pub fn ask_to_write_over(owner: Handle, title: u32, text: u32, file: &[u16]) -> bool {
+    extern "system" {
+        fn GetModuleHandleW(name: *const u16) -> Handle;
+        fn LoadStringW(module: Handle, id: u32, to: *mut u16, chars: i32) -> i32;
+        fn GetWindowTextW(window: Handle, to: *mut u16, chars: i32) -> i32;
+        fn MessageBoxW(owner: Handle, text: *const u16, title: *const u16, flags: u32) -> i32;
+    }
+    const YESNO_WARNING_DEFAULT_NO: u32 = 0x4 | 0x30 | 0x100;
+    const IDYES: i32 = 6;
+    let mut strings = [[0u16; 512]; 2];
+    let mut message = [0u16; 2048];
+    unsafe {
+        let program = GetModuleHandleW(null());
+        for (id, to) in [title, text].into_iter().zip(&mut strings) {
+            LoadStringW(program, id, to.as_mut_ptr(), to.len() as i32);
+        }
+        if title == 0 {
+            GetWindowTextW(owner, strings[0].as_mut_ptr(), strings[0].len() as i32);
+        }
+        name::insert(&strings[1], file, &mut message);
+        MessageBoxW(
+            owner,
+            message.as_ptr(),
+            strings[0].as_ptr(),
+            YESNO_WARNING_DEFAULT_NO,
+        ) == IDYES
+    }
+}
+
 fn last_error() -> u32 {
     unsafe { GetLastError() }
 }
@@ -208,11 +257,15 @@ struct File(Handle);
 impl File {
     /// `path` ends in a zero, as every `Path` does.
     fn open(path: &Path, access: u32, disposition: u32) -> Result<File, u32> {
+        File::open_shared(path, access, disposition, SHARE_ALL)
+    }
+
+    fn open_shared(path: &Path, access: u32, disposition: u32, share: u32) -> Result<File, u32> {
         let handle = unsafe {
             CreateFileW(
                 path.as_ptr(),
                 access,
-                SHARE_ALL,
+                share,
                 null(),
                 disposition,
                 ATTRIBUTE_NORMAL,
