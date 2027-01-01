@@ -693,6 +693,8 @@ pub struct Vm {
     stderr: PathBuf,
     lock: Option<PathBuf>,
     admission: Option<Admission>,
+    /// What counted so far of the wait for its places: not the time under a hold.
+    places_waited: Duration,
     echo: Vec<EchoServer>,
     /// QEMU was started paused, for `release_guest` to let go.
     held: bool,
@@ -804,6 +806,7 @@ impl Vm {
             stderr,
             lock: None,
             admission: None,
+            places_waited: Duration::ZERO,
             echo: Vec::new(),
             held: false,
             sock_dir,
@@ -1331,14 +1334,18 @@ impl Vm {
             &self.config.env,
         )
         .and_then(|mut a| {
-            a.memory = self.clear_to_boot(accel, started.elapsed(), &|why| say("waiting", why))?;
+            let (memory, counted) = self.clear_to_boot(accel, a.waited, &|why| say("waiting", why))?;
+            a.memory = memory;
+            a.waited += counted;
             Ok(a)
         });
         match &admitted {
             Ok(_) => say("granted", ""),
             Err(e) => say("refused", &e.message),
         }
-        self.admission = Some(admitted?);
+        let admitted = admitted?;
+        self.places_waited = admitted.waited;
+        self.admission = Some(admitted);
         self.launch_timings
             .insert("admission_seconds".into(), started.elapsed().as_secs_f64());
         Ok(())
@@ -1352,19 +1359,20 @@ impl Vm {
         }
     }
     /// Waits out the integrator's hold and, where the VM takes its memory from Windows, for that
-    /// too; for as long as is left, after `waited`, of what a VM may wait for its places.
-    fn clear_to_boot(&self, accel: &str, waited: Duration, note: &dyn Fn(&str)) -> Result<Option<HeldLock>> {
+    /// too; for as long as is left, after `waited`, of what a VM may wait for its places. Also
+    /// gives how much of this wait counts: a hold's time doesn't.
+    fn clear_to_boot(&self, accel: &str, waited: Duration, note: &dyn Fn(&str)) -> Result<(Option<HeldLock>, Duration)> {
         let (_, limit) = slot_wait(|name| Some(self.env(name).unwrap_or("1800").to_owned()));
         let left = Duration::from_secs(limit).saturating_sub(waited);
         // A lock folder of its own is a test with a stand-in for QEMU: it takes nothing from Windows.
         if self.config.backend == "windows-host" && self.env("VIBEOS_HOSTLOCK_DIR").is_none() {
-            return self.take_memory(accel, left, note).map(Some);
+            return self.take_memory(accel, left, note).map(|(memory, counted)| (Some(memory), counted));
         }
         vm_memory::past_hold(&self.config.env, left, &mut |line| {
             eprintln!("[boot] {line}");
             note(&line);
         })?;
-        Ok(None)
+        Ok((None, Duration::ZERO))
     }
     /// The lock under which VMs start one by one, with no hold set. A hold may have come since
     /// `admit`, as preparing the media can take 40 s. While it lasts this VM keeps neither the lock
@@ -1382,19 +1390,20 @@ impl Vm {
                 a.memory = None;
             }
             let say = |state: &str, error: &str| self.slot_note(before + started.elapsed(), state, error);
-            let got = self.clear_to_boot(accel, before, &|why| say("waiting", why));
+            let got = self.clear_to_boot(accel, self.places_waited, &|why| say("waiting", why));
             match &got {
                 Ok(_) => say("granted", ""),
                 Err(e) => say("refused", &e.message),
             }
-            let memory = got?;
+            let (memory, counted) = got?;
+            self.places_waited += counted;
             if let Some(a) = self.admission.as_mut() {
                 a.memory = memory;
             }
             self.launch_timings.insert("admission_seconds".into(), (before + started.elapsed()).as_secs_f64());
         }
     }
-    fn take_memory(&self, accel: &str, timeout: Duration, note: &dyn Fn(&str)) -> Result<HeldLock> {
+    fn take_memory(&self, accel: &str, timeout: Duration, note: &dyn Fn(&str)) -> Result<(HeldLock, Duration)> {
         let env = &self.config.env;
         let class = self.env("VIBEOS_JOB_CLASS").unwrap_or("interactive");
         let default = if self.config.arch.starts_with("arm64") { "1G" } else { "512M" };
@@ -1411,10 +1420,13 @@ impl Vm {
             timeout,
             hold: vm_memory::boot_hold(env),
         };
-        vm_memory::take(&host_dir(env), &asked, &vm_memory::ask, &mut |line| {
+        let mut limit = vm_memory::Limit::of(env, timeout);
+        let mut say = |line: String| {
             eprintln!("[memory] {line}");
             note(&line);
-        })
+        };
+        let memory = vm_memory::take_within(&host_dir(env), &asked, &vm_memory::ask, &mut say, &mut limit)?;
+        Ok((memory, limit.counted()))
     }
     fn accel(&self) -> String {
         if !self.checkpoint.is_null() {
