@@ -419,8 +419,8 @@ TEST_WorkArea(VOID)
     SHOW(TPM_WORKAREA | TPM_RIGHTALIGN | TPM_BOTTOMALIGN, xScreen - 5, yScreen - 5);
     ok_long(s_rcMenu.right, rcWork.right);
     ok_long(s_rcMenu.top, min(yScreen - 5 - 2 * cy, rcWork.bottom - cy));
-    SHOW(TPM_WORKAREA, 300, rcWork.bottom - 40);
-    ok_long(s_rcMenu.bottom, rcWork.bottom - 40);
+    SHOW(TPM_WORKAREA, 300, rcWork.bottom - cy / 2);
+    ok_long(s_rcMenu.bottom, rcWork.bottom - cy / 2);
 #undef SHOW
 
     KillTimer(hwnd, idTimer);
