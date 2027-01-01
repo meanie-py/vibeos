@@ -473,7 +473,7 @@ that, these items in this order (item 9 was added 2026-12-18):
     itself, with hotplug. Chips without code of their own use the generic driver, which is enough for
     the machines we target; legacy ISA IDE went with the native i386 kernel. In order:
     1. Copyright notices in the stack's Rust: `tools/rust-notices.tsv` lists every translated C file of it, the
-       BSD ones included. *Done when* no row of atapi, pciidex and pciide has `-` as its seal.
+       BSD ones included. **Done** (batch 550).
     2. Three boots with `--ata-stack`: amd64 on IDE and AHCI, arm64 on AHCI (the last recorded boot is from
        2026-10-09).
     3. Data: `ideprobe` and `idesum` on the new stack, with a disk over 2 TiB as well.
@@ -488,13 +488,13 @@ that, these items in this order (item 9 was added 2026-12-18):
        start after the change.
     10. UniATA goes, after two weeks in which the new stack was the default without an open ATA bug.
     1 and 2 can go side by side, and 6 any time after 2.
-    **Owner:** CRT. **Plan:** this item. **Next:** step 1. **Done when:** UniATA is out of the tree.
+    **Owner:** CRT. **Plan:** this item. **Next:** step 2. **Done when:** UniATA is out of the tree.
 13. **Licence texts with the binaries (found 2026-12-31).** Many licences of the code we use (MIT, BSD, ISC, Apache,
     MS-PL, GPL, LGPL, most font licences) want their text passed on with the binaries. `THIRD-PARTY-NOTICES.md` is
-    generated and checked, but it is on neither CD and so not in an installed system; only the GPL 2 text ships,
-    inside `sysdm.cpl` and `syssetup.dll`, and what some fonts carry themselves. In order:
+    generated and checked, and since step 1 it is on both CDs and in an installed system. In order:
     1. The existing file and the texts of GPL 3, LGPL 2.1 and MS-PL on both CDs and in the installed system, a
-       check of the finished CD that they are there, and a corrected `boot/bootdata/readme.txt`.
+       check of the finished CD that they are there, and a corrected `boot/bootdata/readme.txt`. **Done:** GPL 2 as
+       well; `build-infra media-licences` refuses an image that lacks one (`boot/bootdata/CMakeLists.txt` has the list).
     2. The texts of the Rust crates we ship (the file has only their names) and of Rust's own library; `check` fails
        for a shipped crate without a text.
     3. The fonts, as entries in `vendor.yaml`; `check` fails for a font without one. Fixedsys Excelsior has no clear
@@ -503,7 +503,7 @@ that, these items in this order (item 9 was added 2026-12-18):
     5. The copyright lines of our Rust that was translated from BSD and MIT files (376 files), out of
        `tools/rust-notices.tsv`, together with the notices run.
     6. The 163 C files and headers outside `vendor/` with a licence text of their own, as a list that may only shrink.
-    **Owner:** CRT for step 1; the others have none. **Plan:** this item. **Next:** step 1. **Done when:** both CDs and
+    **Owner:** none for steps 2 to 6. **Plan:** this item. **Next:** step 2. **Done when:** both CDs and
     an installed system carry the text for everything on them that needs one, and `check` finds a new
     dependency without one.
 
@@ -1756,8 +1756,9 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   (`BTCpuNotifyReadFile`), and a read that returns pending may be finished after the page is protected again. NtWriteVirtualMemory tells
   FEX only after the write, and NtDeviceIoControlFile (a socket's recv) and the query services never do. Programs that unpack code into
   a page they have run are affected.
-  **Owner:** none (offered to fex). **Plan:** this entry. **Next:** a 32-bit test that runs code from a page and then writes into it with a file read,
-  a pending read, recv, NtReadVirtualMemory and NtWriteVirtualMemory; compare with Windows 11, then fix it in wow64. **Done when:** the
+  **Owner:** CRT, fex reviews. **Plan:** this entry. **Next:** a 32-bit test that runs code from a page and then writes into it with a file read,
+  a pending read, recv, NtReadVirtualMemory and NtWriteVirtualMemory; compare with Windows 11, then fix it in wow64. Two cases need a test of their
+  own: a read that is finished after the page is protected again, and a pipe read that waits while NtReadFile holds FEX's locks. **Done when:** the
   test passes on arm64 and amd64, and the new code in the page is what runs.
 - [ ] **Compatibility shims: what is still missing** (filed 2026-12-31). Since the table of shims is found again, the appshim tests run on
   amd64 and arm64. Missing: the shims IgnoreChromeSandbox, AddProcessParametersFlags and VerifyVersionInfoLite; IgnoreFreeLibrary has three
