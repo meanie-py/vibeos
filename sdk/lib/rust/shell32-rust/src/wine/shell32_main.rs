@@ -2178,7 +2178,7 @@ pub unsafe extern "system" fn ShellAboutW(
 pub unsafe extern "system" fn FreeIconList(_dw: DWORD) {}
 
 #[no_mangle]
-pub unsafe extern "system" fn SHLoadNonloadedIconOverlayIdentifiers() -> HRESULT {
+pub extern "system" fn SHLoadNonloadedIconOverlayIdentifiers() -> HRESULT {
     S_OK_
 }
 

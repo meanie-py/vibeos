@@ -10,7 +10,7 @@ declare -A CC=( [arm64]=aarch64-w64-mingw32-gcc [amd64]=x86_64-w64-mingw32-gcc [
 for A in $ARCHES; do
     # GUI subsystem + classic msvcrt, same recipe and reasons as ../regdiff/build.sh.
     "$TC/${CC[$A]}" -O2 -Wall -o "$HERE/namelookup-$A.exe" "$HERE/namelookup.c" \
-        -lmsvcrt-os -lntdll -lws2_32 -ladvapi32 -luser32 -lkernel32 \
+        -lmsvcrt-os -lntdll -ldnsapi -lws2_32 -ladvapi32 -luser32 -lkernel32 \
         -Wl,--subsystem,windows -Wl,-e,mainCRTStartup
     python3 "$(dirname "$HERE")/pecheck.py" "$HERE/namelookup-$A.exe" --tag namelookup --forbid-dll api-ms-win-crt
 done

@@ -1,10 +1,10 @@
-use crate::prelude::*;
-use ntdll_sys::seh::rpc_try;
-use core::ffi::c_void;
+use super::record::{DnsRecordListFree, DnsRecordSetCopyEx};
 use super::resolver::{WinsockTransport, WsaScope};
+use crate::prelude::*;
+use core::ffi::c_void;
 use dns_wire::resolve::{resolve_a, Config};
 use dns_wire::Name;
-use super::record::DnsRecordListFree;
+use ntdll_sys::seh::rpc_try;
 
 const RPC_S_SERVER_UNAVAILABLE: DNS_STATUS = 1722;
 
@@ -42,34 +42,6 @@ unsafe fn ParseIpv6Address(AddressString: PCWSTR, pAddress: PIN6_ADDR) -> i32 {
     }
 }
 
-// ---- DnsWToC ----
-unsafe fn DnsWToC(WideString: PCWSTR) -> *mut i8 {
-    let AnsiLen = WideCharToMultiByte(CP_ACP,
-                                      0,
-                                      WideString,
-                                      -1,
-                                      core::ptr::null_mut(),
-                                      0,
-                                      core::ptr::null_mut(),
-                                      core::ptr::null_mut());
-    if AnsiLen == 0 {
-        return core::ptr::null_mut();
-    }
-    let AnsiString = RtlAllocateHeap(RtlGetProcessHeap(), 0, AnsiLen as usize) as *mut i8;
-    if AnsiString == core::ptr::null_mut() {
-        return core::ptr::null_mut();
-    }
-    WideCharToMultiByte(CP_ACP,
-                        0,
-                        WideString,
-                        -1,
-                        AnsiString,
-                        AnsiLen,
-                        core::ptr::null_mut(),
-                        core::ptr::null_mut());
-    AnsiString
-}
-
 // ---- DnsCToW ----
 unsafe fn DnsCToW(NarrowString: *const i8) -> *mut u16 {
     let WideLen: i32 = MultiByteToWideChar(0, 0, NarrowString, -1, core::ptr::null_mut(), 0);
@@ -82,20 +54,6 @@ unsafe fn DnsCToW(NarrowString: *const i8) -> *mut u16 {
     }
     MultiByteToWideChar(0, 0, NarrowString, -1, WideString, WideLen);
     WideString
-}
-
-// ---- DnsWToUTF8 ----
-unsafe fn DnsWToUTF8(WideString: *const u16) -> *mut u8 {
-    let AnsiLen = WideCharToMultiByte(65001, 0, WideString, -1, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut());
-    if AnsiLen == 0 {
-        return core::ptr::null_mut();
-    }
-    let AnsiString = RtlAllocateHeap(RtlGetProcessHeap(), 0, AnsiLen as usize) as *mut u8;
-    if AnsiString.is_null() {
-        return core::ptr::null_mut();
-    }
-    WideCharToMultiByte(65001, 0, WideString, -1, AnsiString as *mut i8, AnsiLen, core::ptr::null_mut(), core::ptr::null_mut());
-    AnsiString
 }
 
 // ---- DnsUTF8ToW ----
@@ -235,45 +193,6 @@ unsafe fn CheckForCurrentHostname(Name: *const CHAR, network_info: *const FIXED_
     }
     RtlFreeHeap(RtlGetProcessHeap(), 0, Addresses as *mut core::ffi::c_void);
     ret
-}
-
-// ---- DnsIntFreeRecordList ----
-pub unsafe fn DnsIntFreeRecordList(mut ToDelete: PDNS_RECORD) {
-    let mut next: PDNS_RECORD = core::ptr::null_mut();
-
-    while !ToDelete.is_null() {
-        if !(*ToDelete).pName.is_null() {
-            RtlFreeHeap(RtlGetProcessHeap(), 0, (*ToDelete).pName);
-        }
-
-        match (*ToDelete).wType as u32 {
-            DNS_TYPE_CNAME
-            | DNS_TYPE_PTR
-            | DNS_TYPE_NS
-            | DNS_TYPE_MB
-            | DNS_TYPE_MD
-            | DNS_TYPE_MF
-            | DNS_TYPE_MG
-            | DNS_TYPE_MR => {
-                RtlFreeHeap(RtlGetProcessHeap(), 0, (*ToDelete).Data.PTR.as_ref().pNameHost);
-            }
-            DNS_TYPE_MINFO | DNS_TYPE_MX => {
-                RtlFreeHeap(RtlGetProcessHeap(), 0, (*ToDelete).Data.MX.as_ref().pNameExchange);
-            }
-            DNS_TYPE_HINFO => {
-                let count = (*ToDelete).Data.TXT.as_ref().dwStringCount as usize;
-                for i in 0..count {
-                    RtlFreeHeap(RtlGetProcessHeap(), 0, *(*ToDelete).Data.TXT.as_ref().pStringArray.as_ptr().add(i));
-                }
-                RtlFreeHeap(RtlGetProcessHeap(), 0, (*ToDelete).Data.TXT.as_mut().pStringArray.as_mut_ptr());
-            }
-            _ => {}
-        }
-
-        next = (*ToDelete).pNext;
-        RtlFreeHeap(RtlGetProcessHeap(), 0, ToDelete);
-        ToDelete = next;
-    }
 }
 
 // ---- DnsFlushResolverCache ----
@@ -514,6 +433,7 @@ unsafe fn resolve_error_status(e: dns_wire::resolve::Error) -> DNS_STATUS {
         Error::NxDomain => DNS_ERROR_RCODE_NAME_ERROR,
         Error::NoData => DNS_INFO_NO_RECORDS,
         Error::ServerFailure => DNS_ERROR_RCODE_SERVER_FAILURE,
+        Error::Refused => DNS_ERROR_RCODE_REFUSED,
         Error::Timeout => ERROR_TIMEOUT,
         Error::AliasLoop => DNS_ERROR_CNAME_LOOP,
         // The system RNG failed: refuse rather than send a guessable query id.
@@ -648,6 +568,7 @@ pub unsafe extern "system" fn Query_Main(
 
                 (*(*QueryResultSet)).pNext = core::ptr::null_mut();
                 (*(*QueryResultSet)).wType = Type;
+                (*(*QueryResultSet)).dwTtl = 0;
                 (*(*QueryResultSet)).wDataLength = core::mem::size_of::<DNS_A_DATA>() as u16;
                 (*(*QueryResultSet)).Flags.S.as_mut().set_Section(DnsSectionAnswer as u32);
                 (*(*QueryResultSet)).Flags.S.as_mut().set_CharSet(DnsCharSetUnicode as u32);
@@ -878,158 +799,36 @@ pub unsafe extern "system" fn DnsQuery_CodePage(
     Type: u16,
     Options: u32,
     Extra: *mut core::ffi::c_void,
-    mut QueryResultSet: *mut PDNS_RECORD,
+    QueryResultSet: *mut PDNS_RECORD,
     Reserved: *mut *mut core::ffi::c_void,
 ) -> u32 {
-    let mut i: u32;
-    let mut Buffer: *mut u16 = core::ptr::null_mut();
-    let mut Status: u32;
-    let mut QueryResultWide: PDNS_RECORD = core::ptr::null_mut();
-    let mut ConvertedRecord: PDNS_RECORD = core::ptr::null_mut();
-    let mut LastRecord: PDNS_RECORD = core::ptr::null_mut();
-
-    if Name.is_null() {
+    if Name.is_null() || QueryResultSet.is_null() {
         return ERROR_INVALID_PARAMETER;
     }
-    if QueryResultSet.is_null() {
-        return ERROR_INVALID_PARAMETER;
-    }
-
-    match CodePage {
-        CP_ACP => Buffer = DnsCToW(Name),
-        CP_UTF8 => Buffer = DnsUTF8ToW(Name),
+    let (wide_name, charset) = match CodePage {
+        CP_ACP => (DnsCToW(Name), DnsCharSetAnsi),
+        CP_UTF8 => (DnsUTF8ToW(Name), DnsCharSetUtf8),
         _ => return ERROR_INVALID_PARAMETER,
+    };
+    *QueryResultSet = core::ptr::null_mut();
+    if wide_name.is_null() {
+        return ERROR_OUTOFMEMORY;
     }
 
-    Status = DnsQuery_W(Buffer, Type, Options, Extra, &mut QueryResultWide, Reserved);
-
-    while Status == ERROR_SUCCESS && !QueryResultWide.is_null() {
-        match (*QueryResultWide).wType as u32 {
-            DNS_TYPE_A | DNS_TYPE_WKS | DNS_TYPE_CNAME | DNS_TYPE_PTR |
-            DNS_TYPE_NS | DNS_TYPE_MB | DNS_TYPE_MD | DNS_TYPE_MF |
-            DNS_TYPE_MG | DNS_TYPE_MR => {
-                ConvertedRecord = RtlAllocateHeap(RtlGetProcessHeap(), 0, core::mem::size_of::<DNS_RECORD>()) as PDNS_RECORD;
-            }
-            DNS_TYPE_MINFO => {
-                ConvertedRecord = RtlAllocateHeap(
-                    RtlGetProcessHeap(),
-                    0,
-                    core::mem::size_of::<DNS_TXT_DATA>() + (*QueryResultWide).Data.TXT.as_ref().dwStringCount as usize
-                ) as PDNS_RECORD;
-            }
-            DNS_TYPE_NULL => {
-                ConvertedRecord = RtlAllocateHeap(
-                    RtlGetProcessHeap(),
-                    0,
-                    core::mem::size_of::<DNS_NULL_DATA>() + (*QueryResultWide).Data.Null.as_ref().dwByteCount as usize
-                ) as PDNS_RECORD;
-            }
-            _ => {}
-        }
-
-        if ConvertedRecord.is_null() {
-            RtlFreeHeap(RtlGetProcessHeap(), 0, Buffer as *mut core::ffi::c_void);
-            DnsIntFreeRecordList(QueryResultWide);
-            QueryResultSet = core::ptr::null_mut();
-            return ERROR_OUTOFMEMORY;
-        }
-
-        if CodePage == CP_ACP {
-            (*ConvertedRecord).pName = DnsWToC((*QueryResultWide).pName as *mut u16) as LPWSTR;
-            (*ConvertedRecord).Flags.S.as_mut().set_CharSet(DnsCharSetAnsi);
-        } else {
-            (*ConvertedRecord).pName = DnsWToUTF8((*QueryResultWide).pName as *mut u16) as LPWSTR;
-            (*ConvertedRecord).Flags.S.as_mut().set_CharSet(DnsCharSetUtf8);
-        }
-
-        (*ConvertedRecord).wType = (*QueryResultWide).wType;
-
-        match (*QueryResultWide).wType as u32 {
-            DNS_TYPE_A | DNS_TYPE_WKS => {
-                (*ConvertedRecord).wDataLength = (*QueryResultWide).wDataLength;
-                memcpy(
-                    core::ptr::addr_of_mut!((*ConvertedRecord).Data).cast::<core::ffi::c_void>(),
-                    core::ptr::addr_of!((*QueryResultWide).Data).cast::<core::ffi::c_void>(),
-                    (*QueryResultWide).wDataLength as usize,
-                );
-            }
-            DNS_TYPE_CNAME | DNS_TYPE_PTR | DNS_TYPE_NS | DNS_TYPE_MB |
-            DNS_TYPE_MD | DNS_TYPE_MF | DNS_TYPE_MG | DNS_TYPE_MR => {
-                (*ConvertedRecord).wDataLength = core::mem::size_of::<DNS_PTR_DATA>() as u16;
-                if CodePage == CP_ACP {
-                    (*ConvertedRecord).Data.PTR.as_mut().pNameHost = DnsWToC((*QueryResultWide).Data.PTR.as_ref().pNameHost as *mut u16) as LPWSTR;
-                } else {
-                    (*ConvertedRecord).Data.PTR.as_mut().pNameHost = DnsWToUTF8((*QueryResultWide).Data.PTR.as_ref().pNameHost as *mut u16) as LPWSTR;
-                }
-            }
-            DNS_TYPE_MINFO => {
-                (*ConvertedRecord).wDataLength = core::mem::size_of::<DNS_MINFO_DATA>() as u16;
-                if CodePage == CP_ACP {
-                    (*ConvertedRecord).Data.MINFO.as_mut().pNameMailbox = DnsWToC((*QueryResultWide).Data.MINFO.as_ref().pNameMailbox as *mut u16) as LPWSTR;
-                    (*ConvertedRecord).Data.MINFO.as_mut().pNameErrorsMailbox = DnsWToC((*QueryResultWide).Data.MINFO.as_ref().pNameErrorsMailbox as *mut u16) as LPWSTR;
-                } else {
-                    (*ConvertedRecord).Data.MINFO.as_mut().pNameMailbox = DnsWToUTF8((*QueryResultWide).Data.MINFO.as_ref().pNameMailbox as *mut u16) as LPWSTR;
-                    (*ConvertedRecord).Data.MINFO.as_mut().pNameErrorsMailbox = DnsWToUTF8((*QueryResultWide).Data.MINFO.as_ref().pNameErrorsMailbox as *mut u16) as LPWSTR;
-                }
-            }
-            DNS_TYPE_MX => {
-                (*ConvertedRecord).wDataLength = core::mem::size_of::<DNS_MX_DATA>() as u16;
-                if CodePage == CP_ACP {
-                    (*ConvertedRecord).Data.MX.as_mut().pNameExchange = DnsWToC((*QueryResultWide).Data.MX.as_ref().pNameExchange as *mut u16) as LPWSTR;
-                } else {
-                    (*ConvertedRecord).Data.MX.as_mut().pNameExchange = DnsWToUTF8((*QueryResultWide).Data.MX.as_ref().pNameExchange as *mut u16) as LPWSTR;
-                }
-                (*ConvertedRecord).Data.MX.as_mut().wPreference = (*QueryResultWide).Data.MX.as_ref().wPreference;
-            }
-            DNS_TYPE_HINFO => {
-                (*ConvertedRecord).wDataLength = (core::mem::size_of::<DNS_TXT_DATA>() as u32
-                    + core::mem::size_of::<*mut core::ffi::c_void>() as u32 * (*QueryResultWide).Data.TXT.as_ref().dwStringCount) as u16;
-                (*ConvertedRecord).Data.TXT.as_mut().dwStringCount = (*QueryResultWide).Data.TXT.as_ref().dwStringCount;
-                let src_array = (*QueryResultWide).Data.TXT.as_ref().pStringArray.as_ptr();
-                let dest_array = (*ConvertedRecord).Data.TXT.as_mut().pStringArray.as_mut_ptr();
-                for i in 0..(*ConvertedRecord).Data.TXT.as_ref().dwStringCount {
-                    let src_ptr = *src_array.add(i as usize) as *mut u16;
-                    let dest_ptr = if CodePage == CP_ACP {
-                        DnsWToC(src_ptr) as LPWSTR
-                    } else {
-                        DnsWToUTF8(src_ptr) as LPWSTR
-                    };
-                    *dest_array.add(i as usize) = dest_ptr;
-                }
-            }
-            DNS_TYPE_NULL => {
-                (*ConvertedRecord).wDataLength = (core::mem::size_of::<DNS_NULL_DATA>() + (*QueryResultWide).Data.Null.as_ref().dwByteCount as usize) as u16;
-                (*ConvertedRecord).Data.Null.as_mut().dwByteCount = (*QueryResultWide).Data.Null.as_ref().dwByteCount;
-                memcpy(
-                    core::ptr::addr_of_mut!((*ConvertedRecord).Data.Null.as_mut().Data).cast::<core::ffi::c_void>(),
-                    core::ptr::addr_of!((*QueryResultWide).Data.Null.as_ref().Data).cast::<core::ffi::c_void>(),
-                    (*QueryResultWide).Data.Null.as_ref().dwByteCount as usize,
-                );
-            }
-            _ => {}
-        }
-
-        if LastRecord.is_null() {
-            LastRecord = ConvertedRecord;
-            *QueryResultSet = ConvertedRecord;
-        } else {
-            (*LastRecord).pNext = ConvertedRecord;
-            LastRecord = (*LastRecord).pNext;
-        }
-
-        QueryResultWide = (*QueryResultWide).pNext;
+    let mut wide: PDNS_RECORD = core::ptr::null_mut();
+    let status = DnsQuery_W(wide_name, Type, Options, Extra, &mut wide, Reserved);
+    RtlFreeHeap(RtlGetProcessHeap(), 0, wide_name as *mut core::ffi::c_void);
+    if status != ERROR_SUCCESS || wide.is_null() {
+        return status;
     }
 
-    if !LastRecord.is_null() {
-        (*LastRecord).pNext = core::ptr::null_mut();
+    // Every type, its TTL and its section. The C converted some of the types by hand.
+    *QueryResultSet = DnsRecordSetCopyEx(wide, DnsCharSetUnicode, charset);
+    DnsRecordListFree(wide, DnsFreeRecordList);
+    if (*QueryResultSet).is_null() {
+        return ERROR_OUTOFMEMORY;
     }
-
-    RtlFreeHeap(RtlGetProcessHeap(), 0, Buffer as *mut core::ffi::c_void);
-    if !QueryResultWide.is_null() {
-        DnsIntFreeRecordList(QueryResultWide);
-    }
-
-    Status
+    status
 }
 
 // ---- DnsQuery_A ----

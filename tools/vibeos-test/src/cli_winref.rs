@@ -441,12 +441,16 @@ fn boot(
     let asked = vm_memory::Asked {
         need: vm_memory::need(&[], &vm.mem, &vm.accel),
         landing: false,
+        winref: true,
         fair: on(&env, "VIBEOS_HOSTLOCK_FAIR"),
         meta: json!({"v": 1, "pid": std::process::id(), "kind": "boot:winref", "work_dir": run.dir}),
         timeout: Duration::from_secs(3600),
         hold: vm_memory::boot_hold(&env),
     };
-    let mut memory = vm_memory::take(&host_dir(&env), &asked, &vm_memory::ask, &mut |line| eprintln!("[memory] {line}"))?;
+    let mut memory = vm_memory::take(&host_dir(&env), &asked, &vm_memory::ask, &mut |line| {
+        eprintln!("[memory] {line}");
+        let _ = run.log(&line, Some("winref memory"));
+    })?;
     let mut console = Console::new(&run.dir.join("guest-console.log"))?;
     let mut qmp = QmpClient::new();
     let qmp_port = qmp.listen_tcp("0.0.0.0", 0)?;
@@ -486,8 +490,11 @@ fn boot(
             // A run that missed the connection still booted, ran its payload and powered
             // off; the verdict comes from the console.
             run.log("QMP never connected; continuing without it", Some("winref qmp"))?;
+        } else {
+            // It has answered from its main loop, so Windows' figures have all its memory. Without
+            // an answer it goes on counting as one that starts.
+            vm_memory::running(&mut memory)?;
         }
-        vm_memory::running(&mut memory)?;
         let t0 = Instant::now();
         while t0.elapsed().as_secs_f64() < b.press_keys && running(&mut proc) {
             if qmp.execute("send-key", json!({"keys": [{"type": "qcode", "data": "ret"}]})).is_err() {

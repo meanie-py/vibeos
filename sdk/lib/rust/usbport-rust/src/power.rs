@@ -102,7 +102,7 @@ pub unsafe extern "system" fn USBPORT_CompletePendingIdleIrp(PdoDevice: PDEVICE_
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn USBPORT_DoSetPowerD0(FdoDevice: PDEVICE_OBJECT) {
+pub extern "system" fn USBPORT_DoSetPowerD0(FdoDevice: PDEVICE_OBJECT) {
     return;
 }
 
