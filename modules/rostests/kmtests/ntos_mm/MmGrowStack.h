@@ -11,6 +11,7 @@
 typedef struct _CALL_BACK_RESULT
 {
     BOOLEAN IsWindowThread;
+    ULONG PagesCame; /* tries in which somebody freed a page, so that the stack could grow */
     NTSTATUS StatusWithoutPages;
     NTSTATUS StatusWithPages;
     ULONG64 LimitBefore;

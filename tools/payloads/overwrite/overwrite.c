@@ -10,7 +10,7 @@
  * Old data behind a short write fails it too. Windows 11 (26300) showed none in 7,809 short rounds on FAT32, and
  * one in 3,357 on NTFS, so there a single one is no surprise.
  * First it asks what a program's own mapping forbids: that must stay refused, as on Windows. Then it replaces
- * files that were filled from the front and from the back: the last piece written isn't the file's last one.
+ * files of 6 MB that were filled from the front and from the back. Windows 11 keeps nothing of either.
  * Runs on the first FAT volume named USBFAT, else in the TEMP directory. The same program runs on Windows.
  */
 #include <windows.h>

@@ -294,7 +294,8 @@ Today vendored C is excluded from every denominator (`port_audit.rs::classify` r
 - **P3, TLS.** schannel on rustls behind the same 34-call seam. Keep mbedtls.dll selectable
   until the gate has been green for a week (a build flag, not a silent fallback, per
   AGENTS.md). *Exit:* §6, plus a guest HTTPS fetch (winhttp/wininet) to a TLS 1.2 and a
-  TLS 1.3 server. −130K.
+  TLS 1.3 server. −130K. **Open:** the crypto provider. The user chose RustCrypto (`rustls-rustcrypto`) on 2026-12-31, but only for the remote
+  desktop server ([`rdp-server-design.md`](rdp-server-design.md)). For schannel it stays open until a test makes real handshakes with it.
 - **P4, fonts.** Start with dwrite (user mode), then ftfd (kernel). *Exit:* §6, plus fontgrade
   before/after on all arches, plus a fuzz target (pairs with Phase 1 item 6).
 - **P5, translate the XML stack** (only after Q4 is answered). Collapse libxslt into msxml3
@@ -379,7 +380,7 @@ test itself the 2 s to which FAT rounds a file's time. The 32-bit program hasn't
   exchange (from memory; verify in P0). schannel's callers can ask for them, so legacy
   servers would stop working. rustls also needs a crypto provider. `ring` and `aws-lc-rs`
   both bring in C/asm, which partly defeats the point. RustCrypto-based providers are less
-  mature. A provider built on our own bcrypt is possible, but it routes back into SymCrypt.
+  mature (the remote desktop server uses one, on the home network only; see P3). A provider built on our own bcrypt is possible, but it routes back into SymCrypt.
   rustls builds without std (§8a).
 - **Crypto and FIPS.** SymCrypt is Microsoft's FIPS-validated module on Windows, but ours is
   the generic C path with its magic-value checks turned off (`vendor.yaml` review), so we

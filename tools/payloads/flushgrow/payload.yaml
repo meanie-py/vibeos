@@ -1,0 +1,15 @@
+# flushgrow — a file grows between two flushes, or between two cuts (see flushgrow.c).
+#   VIBEOS_PAYLOAD=flushgrow ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload flushgrow
+name: flushgrow
+description: a flushed file is on the disk, and a cut one that grows again reads as zeros
+build_hint: "tools/payloads/flushgrow/build.sh {arch}"
+binaries:
+  - src: tools/payloads/flushgrow/flushgrow-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/flushgrow.exe
+test:
+  launch_marker: "[FLUSHGROW] done"
+  pass_marker: "[FLUSHGROW] done VERDICT=PASS"
+  launch_drain_secs: 600
+  qemu_extra_args: "-drive if=none,id=fgdisk,format=raw,snapshot=on,file={root}/tools/payloads/flushgrow/disk.img -device virtio-blk-pci,drive=fgdisk,addr=0x10"
