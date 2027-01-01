@@ -1888,6 +1888,8 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Fonts that are removed don't give back all their memory (OPEN, 2027-01-01, owner lint-rs).**
+  Then poolback's font case counts memory again.
 - **Printers can't be changed, added or printed to through spoolsv (OPEN, 2026-12-27, owner
   upstream-sync).** `SetPrinter` answers ERROR_INVALID_FUNCTION without doing anything, and
   `AddPrinter` does the same (spoolsv-rust `printers.rs`, as in the C). `StartDocPrinter` fails
