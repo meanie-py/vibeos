@@ -4,6 +4,7 @@ use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ex::*;
 use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::ps::PsGetCurrentProcess;
+use ntkrnl_sys::inline::ex::ExTryToAcquirePushLockExclusive;
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 use ntkrnl_sys::ddk::{
@@ -363,23 +364,21 @@ unsafe fn ExpFreeHandleTableEntry(
     HandleTableEntry: PHANDLE_TABLE_ENTRY,
 ) {
     let mut OldValue: ULONG;
-    let mut Free: *mut ULONG;
-    let LockIndex: ULONG;
 
     InterlockedDecrement(core::ptr::addr_of_mut!((*HandleTable).HandleCount));
 
     exhandle_set_tagbits(core::ptr::addr_of_mut!(Handle), 0);
 
+    // An allocation reads the entry's old link under the entry's lock, shared. An entry whose lock
+    // is free goes to the head of FirstFree; otherwise it waits on LastFree.
+    let mut Free = &raw mut (*HandleTable).LastFree;
     if ht_strictfifo(HandleTable) == 0 {
-        LockIndex = (exhandle_index(core::ptr::addr_of!(Handle)) % 4) as ULONG;
-
-        Free = if (*HandleTable).HandleTableLock[LockIndex as usize].__bindgen_anon_1.__bindgen_anon_1.Locked() != 0 {
-            core::ptr::addr_of_mut!((*HandleTable).FirstFree)
-        } else {
-            core::ptr::addr_of_mut!((*HandleTable).LastFree)
-        };
-    } else {
-        Free = core::ptr::addr_of_mut!((*HandleTable).LastFree);
+        let index = exhandle_index(core::ptr::addr_of!(Handle)) % 4;
+        let lock = &raw mut (*HandleTable).HandleTableLock[index];
+        if ExTryToAcquirePushLockExclusive(lock) {
+            ntkrnl_sys::inline::ex::ExReleasePushLockExclusive(lock);
+            Free = &raw mut (*HandleTable).FirstFree;
+        }
     }
 
     loop {

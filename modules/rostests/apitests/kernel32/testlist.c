@@ -25,6 +25,7 @@ extern void func_GetLocaleInfo(void);
 extern void func_GetModuleFileName(void);
 extern void func_GetStringTypeW(void);
 extern void func_GetVolumeInformation(void);
+extern void func_Handlers(void);
 extern void func_InitOnce(void);
 extern void func_IoCancelEx(void);
 extern void func_interlck(void);
@@ -81,6 +82,7 @@ const struct test winetest_testlist[] =
     { "GetModuleFileName",           func_GetModuleFileName },
     { "GetStringTypeW",              func_GetStringTypeW },
     { "GetVolumeInformation",        func_GetVolumeInformation },
+    { "Handlers",                    func_Handlers },
     { "InitOnce",                    func_InitOnce },
     { "IoCancelEx",                  func_IoCancelEx },
     { "interlck",                    func_interlck },

@@ -1,8 +1,9 @@
-use win32k_sys::win32k::*;
-use crate::coord::{CoordLPtoDP, IntDPtoLP, IntLPtoDP};
-use core::ffi::c_void;
 use crate::brushbody::pbrushbody;
+use crate::coord::{CoordLPtoDP, IntDPtoLP, IntLPtoDP};
+use crate::shapedraw::is_wide_pen;
+use core::ffi::c_void;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use win32k_sys::win32k::*;
 
 // Not in ntkrnl_sys::base; declared per-file, as the crate does elsewhere.
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
@@ -54,14 +55,8 @@ unsafe fn PATH_IsPathOpen(dclevel: *mut c_void) -> BOOL {
 }
 // PATH_UnlockPath (path.h macro) — GDIOBJ_vDereferenceObject.
 #[inline(always)]
-unsafe fn PATH_UnlockPath(ppath: POBJ) { GDIOBJ_vDereferenceObject(ppath); }
-// IntIsEffectiveWidePen (pen.h macro) — inline via BRUSHBODY view.
-#[inline(always)]
-pub(crate) unsafe fn IntIsEffectiveWidePen(pbr: PBRUSH) -> BOOL {
-    let b = pbrushbody(pbr);
-    (((*b).lWidth > 1)
-        && (((*b).flAttrs & BR_IS_OLDSTYLEPEN) != 0
-            || ((*b).ulPenStyle & PS_TYPE_MASK) == PS_GEOMETRIC)) as BOOL
+unsafe fn PATH_UnlockPath(ppath: POBJ) {
+    GDIOBJ_vDereferenceObject(ppath);
 }
 
 // ProbeArrayForRead — FORCEINLINE (reactos probe.h). Validate-only under
@@ -384,7 +379,7 @@ pub unsafe extern "fastcall" fn IntGdiLineTo(dc: PDC, XEnd: i32, YEnd: i32) -> B
         }
 
         if ((*pbrushbody(pbrLine)).flAttrs & BR_IS_NULL) == 0 {
-            if IntIsEffectiveWidePen(pbrLine) != 0 {
+            if is_wide_pen(dc, pbrLine) {
                 PATH_Delete((*dc).dclevel.hPath);
                 (*dc).dclevel.hPath = core::ptr::null_mut();
 
@@ -477,7 +472,7 @@ pub unsafe extern "C" fn IntGdiLineTo(dc: PDC, XEnd: i32, YEnd: i32) -> BOOL {
         }
 
         if ((*pbrushbody(pbrLine)).flAttrs & BR_IS_NULL) == 0 {
-            if IntIsEffectiveWidePen(pbrLine) != 0 {
+            if is_wide_pen(dc, pbrLine) {
                 PATH_Delete((*dc).dclevel.hPath);
                 (*dc).dclevel.hPath = core::ptr::null_mut();
 
@@ -635,7 +630,7 @@ pub unsafe extern "fastcall" fn IntGdiPolyline(dc: PDC, pt: LPPOINT, Count: i32)
                 AddPenLinesBounds(dc, Count, Points);
             }
 
-            if IntIsEffectiveWidePen(pbrLine) != 0 {
+            if is_wide_pen(dc, pbrLine) {
                 PATH_Delete((*dc).dclevel.hPath);
                 (*dc).dclevel.hPath = core::ptr::null_mut();
 
@@ -718,7 +713,7 @@ pub unsafe extern "C" fn IntGdiPolyline(dc: PDC, pt: LPPOINT, Count: i32) -> BOO
                 AddPenLinesBounds(dc, Count, Points);
             }
 
-            if IntIsEffectiveWidePen(pbrLine) != 0 {
+            if is_wide_pen(dc, pbrLine) {
                 PATH_Delete((*dc).dclevel.hPath);
                 (*dc).dclevel.hPath = core::ptr::null_mut();
 

@@ -75,8 +75,9 @@ Not tried: capture through GDI (it only compiles), input, and `mstsc` as the cli
 - **Licences**, read from each crate's Cargo.toml: about 260 crates, nearly all MIT and/or Apache-2.0, some Unicode-3.0, ISC and
   BSD-3-Clause; no GPL, LGPL or MPL. `cryptoki`, `cryptoki-sys`, `flagset` and `sync_wrapper` are Apache-2.0 only, so this code is not
   linked into a DLL with GPL-2.0-only code. Their licence texts ship with the program.
-- **Cryptography for TLS.** The test used `rustls-rustcrypto` 0.1.0-pre.0, which is Rust only, but its README advises against
-  production use. Others: SymCrypt (already in the tree, C), our schannel, ring (C and assembler), aws-lc (C). Changing it is one line, except for schannel.
+- **Cryptography for TLS:** RustCrypto, through `rustls-rustcrypto` 0.1.0-pre.0, as in the test (decided 2026-12-31, conditions under Tiers).
+  It is Rust only and needs no processor instruction that the Pi 4 lacks (not run in VibeOS yet). It is a pre-release, and its README advises against production use. The other
+  candidates need C or assembler, or processor instructions the Pi 4 lacks; our schannel can't act as a server.
 
 ### Traffic
 
@@ -145,8 +146,9 @@ Order (new on 2026-12-31: a picture first, because it needs neither input nor Ct
 2. **Input, and `mstsc` as the client**, still as a payload: keys and mouse through `SendInput`. `mstsc` is what people will use, so it is tested here
    at the latest. *Done when* text typed in `mstsc` appears in Notepad.
 3. **Ctrl+Alt+Del**: the SAS work and `SendSAS`, before the service, so `rdpsvc` never depends on an injected key combination.
-4. **The service `rdpsvc`**, as SYSTEM: off by default, TLS from its first version, with a key and certificate of its own made at first start and readable
-   only by SYSTEM; it polls for desktop switches and compares full frames. The user logs on at winlogon's screen. For the home network only
+4. **The service `rdpsvc`**, as SYSTEM: off by default, TLS from its first version, with an ECDSA P-256 key and a certificate of its own, made at first start and readable
+   only by SYSTEM. On the Pi 4 and Pi 5 that waits until their hardware random generator feeds the seed (roadmap, "The Pi's hardware random
+   generator isn't used"); it polls for desktop switches and compares full frames. The user logs on at winlogon's screen. For the home network only
    until step 5.
 5. **NLA**, after NTLM works in secur32. Needed before the service is recommended outside the home network.
 6. Later: a desktop-switch event, changed areas from win32k, other screen sizes, a separate mouse pointer.
@@ -158,8 +160,14 @@ Tier 1 needs no session space: it shadows session 0's console.
   is for the home network only (limits set by control-plane).
 - Step 1 may start now; it doesn't wait for the work replacing outside C libraries.
 
-**Open:** which cryptography the service uses for TLS (Rust only, pre-release today; SymCrypt; schannel; or another). Compare the
-candidates before step 4; steps 1 to 3 don't depend on it.
+- The service uses RustCrypto (`rustls-rustcrypto`) for TLS, on the home network, under these conditions:
+  - the exact version is pinned, and one function chooses the provider, so that changing it stays a one-line change;
+  - the service's key is ECDSA P-256; no RSA key;
+  - only TLS 1.2 and 1.3;
+  - the service is off by default;
+  - before it can be reached from the internet, the choice of cryptography is decided again.
+
+  This covers the remote desktop server only, not schannel ([`vendored-c-to-rust-crates-plan.md`](vendored-c-to-rust-crates-plan.md), P3).
 
 This tier is the deliverable: the Pis and Graviton reachable from any Windows machine.
 

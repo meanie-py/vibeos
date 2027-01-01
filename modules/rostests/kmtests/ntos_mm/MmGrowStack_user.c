@@ -59,6 +59,8 @@ WindowThread(
     Error = KmtSendBufferToDriver(IOCTL_CALL_BACK, &Result, sizeof(Result), &Length);
     NtCurrentPeb()->KernelCallbackTable = OldTable;
 
+    if (Result.PagesCame)
+        trace("A page came free in %lu tries\n", Result.PagesCame);
     ok_eq_int(Error, ERROR_SUCCESS);
     ok(Result.IsWindowThread, "Not a window thread\n");
     if (skip(!Error && Result.IsWindowThread, "No callback\n"))
@@ -72,7 +74,7 @@ WindowThread(
 #ifdef _M_AMD64
     ok_eq_hex(Result.StatusWithoutPages, STATUS_NO_MEMORY);
     ok(Result.LimitWithPages < Result.LimitBefore, "The stack did not grow with pages\n");
-    ok_eq_long(Calls, 1L);
+    ok_eq_long(Calls, 1L + (LONG)Result.PagesCame);
 #else
     ok_eq_hex(Result.StatusWithoutPages, STATUS_SUCCESS);
     ok_eq_long(Calls, 2L);
