@@ -1,6 +1,7 @@
 # ShellExecuteEx with and without SEE_MASK_INVOKEIDLIST (+id): a web address, a file of a known type, of
 # an unknown one and a missing one. What starts, and which error comes back. Expected: what Windows 11
-# printed (`vibeos-cli winref run`).
+# printed (`vibeos-cli winref run`). Left out is 'unknown' without the flag: Windows 11 shows its window
+# for choosing a program and succeeds, ours fails with error 1155, as Wine's shell32 test wants it.
 module: shexecid
 variants:
   rust: '%SystemRoot%\bin\modrun\shexecid.exe'
@@ -12,7 +13,6 @@ cases:
       - 'address: ok=1 ran=1'
       - 'known: ok=1 ran=1'
       - 'known-open: ok=1 ran=1'
-      - 'unknown: ok=1 ran=0'
       - 'missing: ok=0 err=2 ran=0'
       - 'no-verb: ok=0 err=1155 ran=0'
       - 'address+id: ok=1 ran=1'

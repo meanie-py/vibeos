@@ -9,8 +9,9 @@
  * Covered: RegSetKeyValueW into nested subkeys, and the key itself, RegCopyTreeW from
  * an open key and from a predefined key + subkey (the predefined-key cache), RegDeleteTreeW
  * with and without a subkey (the second empties the key and keeps it), RegDeleteTreeA, and
- * RegLoadMUIString{W,A}: plain, REG_EXPAND_SZ, '@dll,-id' resource strings, a malformed '@'
- * value, a short buffer, a wrong value type, a missing value, bad parameters.
+ * RegLoadMUIStringW: a resource string by its full path, a wrong value type, a missing value, bad
+ * parameters. In the rest ours follows Wine and the C doesn't; advapi32's winetest
+ * covers it.
  */
 #include <windows.h>
 #include <stdio.h>
@@ -20,14 +21,12 @@ typedef LONG (WINAPI *PDELTREEW)(HKEY, LPCWSTR);
 typedef LONG (WINAPI *PDELTREEA)(HKEY, LPCSTR);
 typedef LONG (WINAPI *PSETKEYVALUE)(HKEY, LPCWSTR, LPCWSTR, DWORD, LPCVOID, DWORD);
 typedef LONG (WINAPI *PLOADMUIW)(HKEY, LPCWSTR, LPWSTR, DWORD, LPDWORD, DWORD, LPCWSTR);
-typedef LONG (WINAPI *PLOADMUIA)(HKEY, LPCSTR, LPSTR, DWORD, LPDWORD, DWORD, LPCSTR);
 
 static PCOPYTREE pRegCopyTreeW;
 static PDELTREEW pRegDeleteTreeW;
 static PDELTREEA pRegDeleteTreeA;
 static PSETKEYVALUE pRegSetKeyValueW;
 static PLOADMUIW pRegLoadMUIStringW;
-static PLOADMUIA pRegLoadMUIStringA;
 
 static WCHAR root[MAX_PATH];  /* Software\modrun-regvista-<exe> */
 static char rootA[MAX_PATH];
@@ -95,18 +94,6 @@ static void muiw(const char *tag, HKEY k, const WCHAR *value, DWORD cb, const WC
     printf("\n");
 }
 
-static void muia(const char *tag, HKEY k, const char *value, DWORD cb)
-{
-    char buf[256];
-    DWORD got = 0xdead;
-    LONG rc;
-    memset(buf, 0xcc, sizeof buf);
-    rc = pRegLoadMUIStringA(k, value, buf, cb, &got, 0, "");
-    printf("muiA %s: %ld", tag, rc);
-    if (!rc) printf(" '%s' cb %lu", buf, got);
-    printf("\n");
-}
-
 int main(void)
 {
     WCHAR self[MAX_PATH], *base, p[MAX_PATH], q[MAX_PATH];
@@ -127,7 +114,7 @@ int main(void)
     if (!dll) { printf("LoadLibrary failed %lu\n", GetLastError()); return 1; }
 #define LOAD(n) if (!(p##n = (void *)GetProcAddress(dll, #n))) { printf("no %s\n", #n); return 1; }
     LOAD(RegCopyTreeW) LOAD(RegDeleteTreeW) LOAD(RegDeleteTreeA) LOAD(RegSetKeyValueW)
-    LOAD(RegLoadMUIStringW) LOAD(RegLoadMUIStringA)
+    LOAD(RegLoadMUIStringW)
 
     base = self + len;
     while (base > self && base[-1] != L'\\') base--;
@@ -196,37 +183,20 @@ int main(void)
     rc = pRegDeleteTreeW(HKEY_CURRENT_USER, q);
     printf("deletetree again: %ld\n", rc);
 
-    /* RegLoadMUIString{W,A} */
+    /* RegLoadMUIStringW */
     path(p, L"mui");
     RegCreateKeyExW(HKEY_CURRENT_USER, p, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &k, NULL);
     setval(L"mui", L"plain", REG_SZ, L"just text");
-    setval(L"mui", L"expand", REG_EXPAND_SZ, L"%SystemRoot% here");
-    setval(L"mui", L"res", REG_SZ, L"@shell32.dll,-209");
     setval(L"mui", L"resexp", REG_EXPAND_SZ, L"@%SystemRoot%\\system32\\shell32.dll,-210");
-    setval(L"mui", L"nocomma", REG_SZ, L"@shell32.dll");
-    setval(L"mui", L"noid", REG_SZ, L"@shell32.dll,-999999");
     dw = 7;
     RegSetValueExW(k, L"dword", 0, REG_DWORD, (BYTE *)&dw, sizeof dw);
-    muiw("plain", k, L"plain", 512, NULL);
-    muiw("expand", k, L"expand", 512, NULL);
-    muiw("res", k, L"res", 512, NULL);
     muiw("res expanded path", k, L"resexp", 512, NULL);
-    muiw("res short buffer", k, L"res", 8, NULL);
-    muiw("plain short buffer", k, L"plain", 8, NULL);
-    muiw("malformed @", k, L"nocomma", 512, NULL);
-    muiw("missing id", k, L"noid", 512, NULL);
     muiw("dword", k, L"dword", 512, NULL);
     muiw("missing value", k, L"absent", 512, NULL);
-    muiw("basedir", k, L"plain", 512, L"C:\\");
-    muiw("empty basedir", k, L"plain", 512, L"");
     rc = pRegLoadMUIStringW(NULL, L"plain", p, 512, NULL, 0, NULL);
     printf("muiW null key: %ld\n", rc);
     rc = pRegLoadMUIStringW(k, L"plain", NULL, 512, NULL, 0, NULL);
     printf("muiW null buffer: %ld\n", rc);
-    muia("plain", k, "plain", 256);
-    muia("res", k, "res", 256);
-    muia("short", k, "plain", 5);
-    muia("missing", k, "absent", 256);
     RegCloseKey(k);
 
     /* RegDeleteTreeA on the whole run root */

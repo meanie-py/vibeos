@@ -1416,7 +1416,11 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   4 GB has never been tried, because the guest's FAT disk can't hold one; the record isn't flushed
   before the file moves, so a power cut can leave a file in the bin that its list doesn't show; and
   `parse_wildcard_files` (`shlfileop.rs`) takes an error from `FindNextFileW` for the end of the
-  folder. Windows' own bin isn't measured: the test's drive letter there has none.
+  folder. Windows' own bin isn't measured: the test's drive letter there has none. Two error codes
+  of copies and moves differ: a source name that is too long gives 206 (Windows: 124), and a target
+  name that is needed and too long gives 206 (Windows 11: 5). Nothing is copied or moved in either.
+  And a file of an unknown type: ShellExecuteEx with SEE_MASK_FLAG_NO_UI shows the window for choosing
+  a program on Windows 11 and succeeds; here it fails with 1155, which Wine's shell32 test expects.
   **Owner:** lint-rs. **Plan:** this entry.
 - [ ] **Functions with no C to compare messages against** *(counted 2026-12-23)*: the lost-message
   scan finds no matching C function for 61,104 Rust functions, so it says nothing about them. Many
