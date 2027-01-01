@@ -8,6 +8,7 @@ python3 check.py new IMAGE               whether the new files N00.BIN to N39.BI
 python3 check.py edit IMAGE              what another computer does: DIR/READ.TXT becomes longer,
                                          DIR/CUT.TXT shorter the next time
 python3 check.py edited IMAGE            whether both still are, and nothing was written over them
+python3 check.py checked IMAGE           what fsck.fat says
 python3 check.py busy IMAGE              whether W0.BIN to W3.BIN and the file system are whole
 """
 
@@ -279,5 +280,5 @@ def compare(before, after):
 
 
 if __name__ == "__main__":
-    commands = (make, compare, same, load, new, busy, edit, edited)
+    commands = (make, compare, same, load, new, busy, checked, edit, edited)
     sys.exit({command.__name__: command for command in commands}[sys.argv[1]](*sys.argv[2:]))
