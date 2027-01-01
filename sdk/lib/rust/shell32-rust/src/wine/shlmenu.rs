@@ -1002,7 +1002,7 @@ pub unsafe extern "system" fn FileMenu_DeleteItemByFirstID(_hMenu: HMENU, _uID: 
 
 /// FileMenu_DeleteSeparator [SHELL32.142]
 #[no_mangle]
-pub unsafe extern "system" fn FileMenu_DeleteSeparator(_hMenu: HMENU) -> BOOL {
+pub extern "system" fn FileMenu_DeleteSeparator(_hMenu: HMENU) -> BOOL {
     FALSE
 }
 

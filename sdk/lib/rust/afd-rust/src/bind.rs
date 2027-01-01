@@ -44,9 +44,11 @@ pub unsafe extern "C" fn WarmSocketForBind(FCB: PAFD_FCB, ShareType: ULONG) -> N
         }
 
         if NT_SUCCESS(Status) && (*FCB).Recv.Window.is_null() {
+            // One datagram lands here whole, also if the program asked for a smaller queue.
+            (*FCB).RecvLandingSize = (*FCB).Recv.Size.max(crate::main::AfdReceiveWindowSize);
             (*FCB).Recv.Window = ExAllocatePoolWithTag(
                 PagedPool,
-                (*FCB).Recv.Size as usize,
+                (*FCB).RecvLandingSize as usize,
                 TAG_AFD_DATA_BUFFER,
             ) as PCHAR;
 
@@ -55,21 +57,8 @@ pub unsafe extern "C" fn WarmSocketForBind(FCB: PAFD_FCB, ShareType: ULONG) -> N
             }
         }
 
-        if NT_SUCCESS(Status) && (*FCB).Recv.Content < (*FCB).Recv.Size {
-            Status = TdiReceiveDatagram(
-                core::ptr::addr_of_mut!((*FCB).ReceiveIrp.InFlightRequest),
-                (*FCB).AddressFile.Object,
-                0,
-                (*FCB).Recv.Window,
-                (*FCB).Recv.Size,
-                (*FCB).AddressFrom,
-                Some(PacketSocketRecvComplete),
-                FCB as *mut core::ffi::c_void,
-            );
-
-            if Status == STATUS_PENDING {
-                Status = STATUS_SUCCESS;
-            }
+        if NT_SUCCESS(Status) {
+            Status = crate::read::PostDatagramReceive(FCB);
         }
     }
 

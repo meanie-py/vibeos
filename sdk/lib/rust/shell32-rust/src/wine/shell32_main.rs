@@ -1690,7 +1690,7 @@ pub unsafe extern "system" fn Printers_UnregisterWindow(_hClassPidl: HANDLE, _hw
 //  SHHelpShortcuts_RunDLLA / W (stubs)
 // ════════════════════════════════════════════════════════════════════════════════════════
 #[no_mangle]
-pub unsafe extern "system" fn SHHelpShortcuts_RunDLLA(
+pub extern "system" fn SHHelpShortcuts_RunDLLA(
     _dwArg1: DWORD,
     _dwArg2: DWORD,
     _dwArg3: DWORD,
@@ -1700,7 +1700,7 @@ pub unsafe extern "system" fn SHHelpShortcuts_RunDLLA(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn SHHelpShortcuts_RunDLLW(
+pub extern "system" fn SHHelpShortcuts_RunDLLW(
     _dwArg1: DWORD,
     _dwArg2: DWORD,
     _dwArg3: DWORD,

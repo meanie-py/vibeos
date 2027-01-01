@@ -136,6 +136,7 @@ NpfsFileInfo
 NpfsReadWrite
 NpfsVolumeInfo
 ObHandle
+ObHandleStress
 ObOpenCreating
 ObQuery
 ObReference

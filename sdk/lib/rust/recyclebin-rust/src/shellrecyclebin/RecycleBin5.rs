@@ -482,6 +482,14 @@ pub unsafe fn SHELL_SingleFileOperation_body(hWnd: HWND, Op: UINT, pszFrom: LPCW
     SHFileOperationW(&mut fos)
 }
 
+/// A junction, a mounted volume or a symbolic link to a folder, by what FindFirstFile says of it.
+/// Other reparse points, such as a cloud drive's folders, hold their files themselves.
+const fn is_folder_link(attributes: u32, reparse_tag: u32) -> bool {
+    const LINK: u32 = FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT;
+    const NAME_SURROGATE: u32 = 0x2000_0000;
+    attributes & LINK == LINK && reparse_tag & NAME_SURROGATE != 0
+}
+
 pub unsafe fn IntDeleteRecursive_body(FullName: LPCWSTR) -> BOOL {
     let removable_attributes: u32 = FILE_ATTRIBUTE_READONLY;
     let mut find_data: WIN32_FIND_DATAW = core::mem::zeroed::<WIN32_FIND_DATAW>();
@@ -502,7 +510,19 @@ pub unsafe fn IntDeleteRecursive_body(FullName: LPCWSTR) -> BOOL {
                 break 'cleanup;
             }
         }
-        if (file_attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 {
+        // Without an answer a reparse point counts as a link, so that nothing behind it goes.
+        find_data.dwReserved0 = u32::MAX;
+        h_search = FindFirstFileW(FullName, (&mut find_data as *mut WIN32_FIND_DATAW).cast());
+        if h_search != INVALID_HANDLE_VALUE {
+            FindClose(h_search);
+            h_search = INVALID_HANDLE_VALUE;
+        }
+        if is_folder_link(file_attributes, find_data.dwReserved0) {
+            // What a junction or a symbolic link leads to isn't in the bin: only the link goes.
+            if RemoveDirectoryW(FullName) == 0 {
+                break 'cleanup;
+            }
+        } else if (file_attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 {
             // Directory branch
             let mut dw_length: usize = wcslen(FullName) as usize;
             let alloc_size: usize = (dw_length
