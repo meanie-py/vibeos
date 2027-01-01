@@ -13,6 +13,7 @@ had at the start in the drive. With " pause=SECONDS" the drive is empty before t
 
 import argparse
 import contextlib
+import glob
 import json
 import os
 import re
@@ -22,6 +23,7 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 PORT = 47611  # as in the payload.yaml files: two tests at once need --port and a port of their own
@@ -113,6 +115,9 @@ def main():
     folders = {os.path.dirname(on_linux(path)) for path in discs.values()}
     logs = [os.path.join(folder, "serial.copy") for folder in sorted(folders)]
     logs = [log for log in logs if os.path.isfile(log)]
+    if not logs:  # QEMU on Linux has the drives' own files, and the log in the run's folder
+        runs = glob.glob(os.path.join(tempfile.gettempdir(), "vibeos-cli", "*", "*", "serial.copy"))
+        logs = sorted(runs, key=os.path.getmtime)[-1:]
     if len(logs) != 1:
         sys.exit(f"which serial log is this VM's? {logs} for the drives {discs}")
     # A usb-storage device's disk is a child of it: /machine/peripheral/ID/ID.0/legacy[0].

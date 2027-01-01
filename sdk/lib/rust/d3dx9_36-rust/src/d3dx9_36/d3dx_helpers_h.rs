@@ -130,5 +130,5 @@ pub unsafe extern "C" fn is_conversion_to_supported(format: *const pixel_format_
 }
 
 pub unsafe extern "C" fn is_pow2(num: UINT) -> BOOL {
-    return (!(num & num.wrapping_sub(1))) as BOOL;
+    return ((num & num.wrapping_sub(1)) == 0) as BOOL;
 }

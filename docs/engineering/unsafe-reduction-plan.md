@@ -264,6 +264,48 @@ separate source sites. The unsafe baseline moves from 105 to 108 in
 `kernel-safety` (one constructor and two model sites) and from 5,648 to
 5,646 in Win32k (two redundant wrappers). The other callers stay level.
 
+### References given back at several exits
+
+`tools/codegen obref-flow` takes the lookups that `obref-codemod` leaves: those
+with more than one release. It follows every way from the lookup to the end of
+its block and converts only when each of them gives the reference back exactly
+once or passes it on in a form the tool knows.
+
+```sh
+tools/codegen obref-flow sdk/lib/rust/se-rust/src/tokenlif.rs
+tools/codegen obref-flow --write --only NtFilterToken sdk/lib/rust/se-rust/src/tokenlif.rs
+```
+
+Each release becomes `drop(x)` at the same place, so its order relative to
+locks, IRQL and other references stays. A pointer that may be null becomes
+`Option<ObRef<T>>`, which `kernel-safety`'s `MaybeRef` lets the rest of the
+function use like the pointer. Where something else takes the reference over
+(an IRP, a stored field, `ObInsertObject`), `into_raw()` hands it on. The tool
+turns its own result back and refuses a file where that doesn't give the
+source again. Every site it leaves is listed with a line and a reason.
+
+It reads syntax, like the other tools here. Review the hand-overs by hand, above
+all where a clean-up function gives back what an IRP holds.
+
+**Pool memory and handles have no such tool.** Allocations and opens into a
+local variable, counted with the same walk on 31 December 2026:
+
+| | Pool memory | Kernel handles |
+|---|---:|---:|
+| Into a local variable | 648 | 286 |
+| Already owned by a guard | 15 | 0 |
+| Each way releases it once (releases) | 114 (121) | 99 (165) |
+| No simple failure check right behind the call | 237 | 105 |
+| A way on which the walk sees no release | 102 | 33 |
+| Another reason | 180 | 49 |
+
+The third row is what a tool could convert: about one in five for pool memory
+and one in three for handles, most of them with a single release. Calls that
+store straight into a field aren't in the table; neither are three files the
+parser couldn't read at the time. A way without a visible release isn't
+necessarily a leak, as the pointer may have been passed on. A guard type for
+handles is undecided.
+
 ### Project-wide triage
 
 Use the project mode to look beyond the kernel census. Run it from a Git

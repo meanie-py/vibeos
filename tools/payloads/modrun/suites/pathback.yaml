@@ -1,0 +1,19 @@
+# PathAddBackslash at the edge of MAX_PATH. Expected: what Windows 11 printed (`vibeos-cli winref run`).
+module: pathback
+variants:
+  rust: '%SystemRoot%\bin\modrun\pathback.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/pathback-{arch}.exe', dest: bin/modrun/pathback.exe}
+cases:
+  - id: all
+    expect:
+      - '256: W ret=257 last=257 added=1 | A ret=257 last=257 added=1'
+      - '257: W ret=258 last=258 added=1 | A ret=258 last=258 added=1'
+      - '258: W ret=259 last=259 added=1 | A ret=259 last=259 added=1'
+      - '259: W ret=-1 last=259 added=0 | A ret=-1 last=259 added=0'
+      - '260: W ret=-1 last=260 added=0 | A ret=-1 last=260 added=0'
+      - '261: W ret=-1 last=261 added=0 | A ret=-1 last=261 added=0'
+      - '262: W ret=-1 last=262 added=0 | A ret=-1 last=262 added=0'
+      - '259 with one: W ret=259 A ret=259'
+      - '260 with one: W ret=-1 A ret=-1'
+      - 'probe done'

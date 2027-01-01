@@ -23,6 +23,8 @@ pub mod gdiplus {
     pub mod gdiplus;
     pub mod graphics;
     pub mod graphicspath;
+    pub mod guid;
+    pub mod halftone;
     pub mod image;
     pub mod imageattributes;
     pub mod matrix;
@@ -31,7 +33,6 @@ pub mod gdiplus {
     pub mod pen;
     pub mod region;
     pub mod stringformat;
-    pub mod guid;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

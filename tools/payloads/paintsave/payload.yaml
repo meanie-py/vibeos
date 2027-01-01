@@ -1,0 +1,18 @@
+# paintsave: Paint opens, changes and saves a picture of each type, also when it can't be replaced (see paintsave.c).
+#   tools/payloads/paintsave/build.sh arm64
+#   VIBEOS_PAYLOAD=paintsave ./vibeos-cli build --arch arm64
+#   ./vibeos-cli smoke --arch arm64 --payload paintsave --payload-only
+name: paintsave
+description: Paint saves over an existing picture and keeps the old one when that fails
+
+build_hint: "tools/payloads/paintsave/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/paintsave/paintsave-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/paintsave.exe
+
+test:
+  launch_marker: "[PAINTSAVE] done"
+  pass_marker: "[PAINTSAVE] done VERDICT=PASS"
+  launch_drain_secs: 900

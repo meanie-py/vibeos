@@ -43,6 +43,8 @@ fn walk(first: &Cell<u8>, second: &Cell<u8>, has_root: bool, has_next: bool, sto
     // independently. Both counters outlive the walk and its destructors.
     let root = unsafe { objects.adopt(owned) };
     assert_eq!(root.is_some(), !owned.is_null());
+    assert_eq!(MaybeRef::is_null(&root), owned.is_null());
+    assert_eq!(MaybeRef::as_ptr(&root), owned);
     assert_eq!(first.get(), 1 + u8::from(has_root));
     if stop == 0 {
         return;
@@ -62,11 +64,11 @@ fn walk(first: &Cell<u8>, second: &Cell<u8>, has_root: bool, has_next: bool, sto
         parent = child;
         assert_eq!(second.get(), before + 1);
     }
-    if let Some(root) = root {
-        let before = first.get();
-        let address = root.into_raw();
-        assert_eq!(address, owned);
-        assert_eq!(first.get(), before);
+    let before = first.get();
+    let address = MaybeRef::into_raw(root);
+    assert_eq!(address, owned);
+    assert_eq!(first.get(), before);
+    if !address.is_null() {
         // SAFETY: the modeled native recipient now owns exactly one count.
         unsafe { release(address.cast()) };
     }

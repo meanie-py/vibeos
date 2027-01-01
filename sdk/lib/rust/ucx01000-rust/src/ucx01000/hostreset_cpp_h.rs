@@ -23,7 +23,9 @@ unsafe extern "system" fn UcxCollectEndpointsForReset(Device: *mut UcxUsbDevice,
     while Entry != core::ptr::addr_of_mut!((*Device).m_EndpointList) {
         Endpoint = CONTAINING_RECORD!(Entry, UcxEndpoint, m_DeviceLink);
 
-        NT_ASSERT!(!UcxIsListEntryLinked(core::ptr::addr_of_mut!((*Endpoint).m_ControllerResetLink)));
+        NT_ASSERT!(
+            UcxIsListEntryLinked(core::ptr::addr_of_mut!((*Endpoint).m_ControllerResetLink)) == 0
+        );
         WdfObjectReference(((*Endpoint).m_Handle).cast());
         InsertTailList(
             core::ptr::addr_of_mut!((*FanOut).Endpoints),
@@ -54,7 +56,9 @@ unsafe extern "system" fn UcxCollectEndpointsForReset(Device: *mut UcxUsbDevice,
     while Entry != core::ptr::addr_of_mut!((*Device).m_EndpointList) {
         Endpoint = CONTAINING_RECORD!(Entry, UcxEndpoint, m_DeviceLink);
 
-        NT_ASSERT!(!UcxIsListEntryLinked(core::ptr::addr_of_mut!((*Endpoint).m_ControllerResetLink)));
+        NT_ASSERT!(
+            UcxIsListEntryLinked(core::ptr::addr_of_mut!((*Endpoint).m_ControllerResetLink)) == 0
+        );
         WdfObjectReference(((*Endpoint).m_Handle).cast());
         InsertTailList(
             core::ptr::addr_of_mut!((*FanOut).Endpoints),
