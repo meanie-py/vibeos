@@ -45,7 +45,8 @@ pub unsafe extern "C" fn WarmSocketForBind(FCB: PAFD_FCB, ShareType: ULONG) -> N
 
         if NT_SUCCESS(Status) && (*FCB).Recv.Window.is_null() {
             // One datagram lands here whole, also if the program asked for a smaller queue.
-            (*FCB).RecvLandingSize = (*FCB).Recv.Size.max(crate::main::AfdReceiveWindowSize);
+            (*FCB).RecvLandingSize =
+                crate::info::LandingSize((*FCB).Recv.Size, crate::main::AfdReceiveWindowSize);
             (*FCB).Recv.Window = ExAllocatePoolWithTag(
                 PagedPool,
                 (*FCB).RecvLandingSize as usize,

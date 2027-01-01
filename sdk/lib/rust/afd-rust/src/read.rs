@@ -791,6 +791,7 @@ pub unsafe extern "system" fn AfdConnectedSocketReadData(
         } else {
             (*FCB).PollState &= !AFD_EVENT_RECEIVE;
             // Under way already, unless the transport refused the last one.
+            // Before the IRP is queued: the transport completes receives from its worker, never inside this call.
             PostDatagramReceive(FCB);
             return LeaveIrpUntilLater(FCB, Irp, FUNCTION_RECV);
         }
@@ -1136,6 +1137,7 @@ pub unsafe extern "system" fn AfdPacketSocketReadData(
     } else {
         (*FCB).PollState &= !AFD_EVENT_RECEIVE;
         // Under way already, unless the transport refused the last one.
+        // Before the IRP is queued: the transport completes receives from its worker, never inside this call.
         PostDatagramReceive(FCB);
         return LeaveIrpUntilLater(FCB, Irp, FUNCTION_RECV);
     }

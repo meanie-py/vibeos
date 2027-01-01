@@ -1,4 +1,4 @@
-/* recvsize: a receive buffer's size changes without losing data. Every byte's value follows from its
+/* recvsize: a socket's buffers change their sizes without losing data, and take any size at any time. Every byte's value follows from its
  * place in the stream, every datagram carries its number. It connects to itself, so the same program
  * runs on Windows 11. Lines with "note" are for comparing, not judged. */
 #include <winsock2.h>
@@ -319,6 +319,177 @@ static void callers_value(void)
     closesocket(c); closesocket(s);
 }
 
+/* Every size is taken and read back unchanged, also before connect and bind; for either buffer. */
+static int option(SOCKET s, int which, int size) { return setsockopt(s, SOL_SOCKET, which, (char *)&size, sizeof size); }
+static int asked(SOCKET s, int which)
+{
+    int size = -7, len = sizeof size;
+    getsockopt(s, SOL_SOCKET, which, (char *)&size, &len);
+    return size;
+}
+static void any_size(int type, int which)
+{
+    static const int sizes[] = { 0, 1, 1000, 8192, 65535, 65536, 100000, 1 << 20, 16 << 20, 1 << 30, -1 };
+    struct sockaddr_in a;
+    SOCKET s;
+    int i, bad = 0;
+
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    for (i = 0; i < (int)(sizeof sizes / sizeof *sizes); i++)
+    {
+        s = socket(AF_INET, type, 0);
+        if (option(s, which, sizes[i]) || asked(s, which) != sizes[i]) bad++;
+        if (bind(s, (struct sockaddr *)&a, sizeof a) || asked(s, which) != sizes[i]) bad++;
+        if (option(s, which, sizes[i] / 2 + 3) || asked(s, which) != sizes[i] / 2 + 3) bad++;
+        closesocket(s);
+    }
+    check(!bad, "%s %s: %d sizes before and after bind, %d wrong", type == SOCK_DGRAM ? "udp" : "tcp",
+          which == SO_RCVBUF ? "SO_RCVBUF" : "SO_SNDBUF", i, bad);
+}
+
+/* Like pair(), with sizes set before the connection. The accepted socket has those the listener has
+ * at the accept, not when the connection came. */
+static int sized_pair(SOCKET *client, SOCKET *server, int listener_size, int client_size)
+{
+    SOCKET l = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a;
+    int len = sizeof a, rc;
+
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    option(l, SO_RCVBUF, listener_size); option(l, SO_SNDBUF, listener_size + 1);
+    if (bind(l, (struct sockaddr *)&a, sizeof a) || listen(l, 1) || getsockname(l, (struct sockaddr *)&a, &len))
+        return 0;
+    *client = socket(AF_INET, SOCK_STREAM, 0);
+    option(*client, SO_RCVBUF, client_size); option(*client, SO_SNDBUF, client_size + 1);
+    rc = connect(*client, (struct sockaddr *)&a, sizeof a);
+    Sleep(200);
+    option(l, SO_RCVBUF, listener_size + 2);
+    *server = accept(l, NULL, NULL);
+    closesocket(l);
+    if (rc || *server == INVALID_SOCKET)
+        return 0;
+    timeouts(*client); timeouts(*server);
+    return 1;
+}
+static void before_connect(int listener_size, int client_size)
+{
+    struct stream w;
+    SOCKET c, s;
+    HANDLE t;
+    int wrong, back, sizes;
+
+    if (!sized_pair(&c, &s, listener_size, client_size)) { check(0, "no connection, error %d", WSAGetLastError()); return; }
+    sizes = asked(s, SO_RCVBUF) == listener_size + 2 && asked(s, SO_SNDBUF) == listener_size + 1
+            && asked(c, SO_RCVBUF) == client_size && asked(c, SO_SNDBUF) == client_size + 1;
+    w.s = c; w.from = 0; w.count = 300000; w.result = -1;
+    t = CreateThread(NULL, 0, sending, &w, 0, NULL);
+    wrong = reads(s, 0, w.count, 4096);
+    WaitForSingleObject(t, WAIT); CloseHandle(t);
+    w.s = s;
+    t = CreateThread(NULL, 0, sending, &w, 0, NULL);
+    back = reads(c, 0, w.count, 4096);
+    WaitForSingleObject(t, WAIT); CloseHandle(t);
+    check(sizes && wrong == -1 && back == -1, "tcp listener %d, client %d, set before: accepted %d/%d, first wrong %d and %d",
+          listener_size, client_size, asked(s, SO_RCVBUF), asked(s, SO_SNDBUF), wrong, back);
+    closesocket(c); closesocket(s);
+}
+
+/* Sends wait for a reader while the send buffer changes its size; then everything is read. */
+#define SENDS 40
+static void waiting_sends(int first, int second, int length)
+{
+    static unsigned char data[SENDS][20000];
+    WSAOVERLAPPED o[SENDS];
+    SOCKET c, s;
+    DWORD sent, flags;
+    int i, j, wrong, bad = 0, waited = 0, rc, now;
+
+    if (!pair(&c, &s)) { check(0, "no connection"); return; }
+    rc = first ? option(c, SO_SNDBUF, first) : 0;
+    memset(o, 0, sizeof o);
+    for (i = 0; i < SENDS; i++)
+    {
+        WSABUF b = { length, (char *)data[i] };
+        for (j = 0; j < length; j++) data[i][j] = at(i * length + j);
+        o[i].hEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
+        if (WSASend(c, &b, 1, &sent, 0, &o[i], NULL) && WSAGetLastError() != WSA_IO_PENDING) bad++;
+    }
+    Sleep(200);
+    for (i = 0; i < SENDS; i++) if (WaitForSingleObject(o[i].hEvent, 0)) waited++;
+    rc |= option(c, SO_SNDBUF, second); now = asked(c, SO_SNDBUF);
+    wrong = reads(s, 0, SENDS * length, 4096);
+    for (i = 0; i < SENDS; i++)
+    {
+        if (WaitForSingleObject(o[i].hEvent, WAIT) || !WSAGetOverlappedResult(c, &o[i], &sent, FALSE, &flags) || sent != (DWORD)length) bad++;
+        CloseHandle(o[i].hEvent);
+    }
+    check(!rc && now == second && wrong == -1 && !bad, "tcp send buffer %d to %d with sends of %d waiting: first wrong %d, %d bad",
+          first, second, length, wrong, bad);
+    note("%s", waited ? "sends were waiting" : "no send was waiting");
+    closesocket(c); closesocket(s);
+}
+/* The send buffer changes its size all the time while another thread sends without a pause. */
+static void changing_sender(unsigned count)
+{
+    static const int sizes[] = { 65536, 1000, 0, 20000, 300000, 1, 8192 };
+    struct stream w;
+    SOCKET c, s;
+    HANDLE t;
+    unsigned done = 0, n, i = 0;
+    int wrong = -1, failed = 0;
+
+    if (!pair(&c, &s)) { check(0, "no connection"); return; }
+    w.s = c; w.from = 0; w.count = count; w.result = -1;
+    t = CreateThread(NULL, 0, sending, &w, 0, NULL);
+    while (done < count && wrong == -1)
+    {
+        if (option(c, SO_SNDBUF, sizes[i % 7])) failed++;
+        if (option(s, SO_RCVBUF, sizes[(i / 7 + 3) % 7])) failed++;
+        n = min(count - done, 1 + i * 37 % 9000);
+        wrong = reads(s, done, n, 4096);
+        done += n; i++;
+    }
+    WaitForSingleObject(t, WAIT); CloseHandle(t);
+    check(wrong == -1 && w.result == 0 && !failed, "tcp %u bytes while both buffers change, 0 and 300000 too: first wrong %d, sender %d, %d refused",
+          count, wrong, w.result, failed);
+    closesocket(c); closesocket(s);
+}
+
+/* A datagram socket queues as much as its size says; the size is set before or after the bind. */
+static void queued(int size, int before_bind, int least, int most)
+{
+    struct sockaddr_in to, from;
+    SOCKET s, c = bound(&from);
+    int i, n, got = 0, last = -1, order = 1, len = sizeof to;
+
+    if (before_bind)
+    {
+        s = socket(AF_INET, SOCK_DGRAM, 0);
+        option(s, SO_RCVBUF, size);
+        memset(&to, 0, sizeof to);
+        to.sin_family = AF_INET;
+        to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        bind(s, (struct sockaddr *)&to, sizeof to);
+        getsockname(s, (struct sockaddr *)&to, &len);
+    }
+    else
+    {
+        s = bound(&to);
+        option(s, SO_RCVBUF, size);
+    }
+    for (i = 0; i < 250; i++) { put(c, &to, i, 1000); if (i % 10 == 9) Sleep(1); }
+    Sleep(300);
+    while ((n = get(s, 1000, 500)) >= 0) { if (n <= last) order = 0; last = n; got++; }
+    check(got >= least && got <= most && order, "udp size %d set %s the bind: the right number of 250 datagrams, in order%s",
+          size, before_bind ? "before" : "after", got >= least && got <= most ? "" : " (WRONG)");
+    note("udp size %d took %d", size, got);
+    closesocket(s); closesocket(c);
+}
+
 int main(void)
 {
     WSADATA d;
@@ -353,6 +524,22 @@ int main(void)
     larger(1000, 1400);
     larger(1000, 3000); /* its note tells whether datagrams larger than a packet arrive */
     changing_datagrams();
+    any_size(SOCK_STREAM, SO_RCVBUF);
+    any_size(SOCK_STREAM, SO_SNDBUF);
+    any_size(SOCK_DGRAM, SO_RCVBUF);
+    any_size(SOCK_DGRAM, SO_SNDBUF);
+    before_connect(30000, 65536);
+    before_connect(65536, 5000);
+    before_connect(1 << 30, 0);
+    before_connect(0, 1000);
+    waiting_sends(0, 1000, 5000);
+    waiting_sends(0, 65536, 5000);
+    waiting_sends(65536, 3000, 20000);
+    waiting_sends(4000, 0, 20000);
+    changing_sender(1500000);
+    queued(200000, 1, 190, 210);
+    queued(200000, 0, 190, 210);
+    queued(0, 1, 1, 1);
     check(1, "all cases ran");
     DbgPrint("[RECVSIZE] done VERDICT=%s failures=%d\n", failures ? "FAIL" : "PASS", failures);
     printf("[RECVSIZE] done VERDICT=%s failures=%d\n", failures ? "FAIL" : "PASS", failures);

@@ -1,4 +1,4 @@
-# recvsize: a socket's receive buffer changes its size (SO_RCVBUF) without losing data: smaller and larger, with and
+# recvsize: a socket's buffers change their sizes (SO_RCVBUF, SO_SNDBUF) without losing data, before and after connect and bind: smaller and larger, with and
 # without unread data and a reader waiting, on TCP and UDP. It connects to itself, so the same program runs on Windows 11.
 #   tools/payloads/recvsize/build.sh <arch>
 #   VIBEOS_PAYLOAD=recvsize ./vibeos-cli build --arch <arch>

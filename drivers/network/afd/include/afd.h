@@ -215,6 +215,10 @@ typedef struct _AFD_FCB {
     UINT NextRecvSize;
     /* Datagram sockets: the bytes in Recv.Window. Recv.Size limits what is queued. */
     UINT RecvLandingSize;
+    /* SO_RCVBUF and SO_SNDBUF as the program set them, which is what a query returns. The sizes of
+     * the windows follow from them (info.rs). */
+    UINT RecvSizeAsked;
+    UINT SendSizeAsked;
 } AFD_FCB, *PAFD_FCB;
 
 /* bind.c */

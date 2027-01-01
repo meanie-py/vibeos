@@ -2124,6 +2124,14 @@ pub unsafe extern "system" fn WSPAccept(
         return INVALID_SOCKET;
     }
 
+    // It has the listener's buffer sizes now.
+    GetSocketInformation(AcceptSocketInfo, AFD_INFO_SEND_WINDOW_SIZE, core::ptr::null_mut(),
+        core::ptr::addr_of_mut!((*(*AcceptSocketInfo).SharedData).SizeOfSendBuffer),
+        core::ptr::null_mut(), core::ptr::null_mut(), None);
+    GetSocketInformation(AcceptSocketInfo, AFD_INFO_RECEIVE_WINDOW_SIZE, core::ptr::null_mut(),
+        core::ptr::addr_of_mut!((*(*AcceptSocketInfo).SharedData).SizeOfRecvBuffer),
+        core::ptr::null_mut(), core::ptr::null_mut(), None);
+
     (*(*AcceptSocketInfo).SharedData).State = SocketConnected;
     (*(*AcceptSocketInfo).SharedData).ConnectTime = GetCurrentTimeInSeconds();
     (*(*AcceptSocketInfo).SharedData).__bindgen_anon_1.set_NonBlocking((*(*Socket).SharedData).__bindgen_anon_1.NonBlocking());
@@ -4144,8 +4152,12 @@ pub unsafe extern "system" fn WSPSetSockOpt(
                     if !lpErrno.is_null() { *lpErrno = WSAEFAULT as INT; }
                     return SOCKET_ERROR;
                 }
-                SetSocketInformation(Socket, AFD_INFO_SEND_WINDOW_SIZE, core::ptr::null_mut(),
-                    optval as PULONG, core::ptr::null_mut(), core::ptr::null_mut(), None);
+                if SetSocketInformation(Socket, AFD_INFO_SEND_WINDOW_SIZE, core::ptr::null_mut(),
+                    optval as PULONG, core::ptr::null_mut(), core::ptr::null_mut(), None) != 0
+                {
+                    if !lpErrno.is_null() { *lpErrno = WSAENOBUFS as INT; }
+                    return SOCKET_ERROR;
+                }
                 GetSocketInformation(Socket, AFD_INFO_SEND_WINDOW_SIZE, core::ptr::null_mut(),
                     core::ptr::addr_of_mut!((*(*Socket).SharedData).SizeOfSendBuffer),
                     core::ptr::null_mut(), core::ptr::null_mut(), None);
@@ -4156,10 +4168,13 @@ pub unsafe extern "system" fn WSPSetSockOpt(
                     if !lpErrno.is_null() { *lpErrno = WSAEFAULT as INT; }
                     return SOCKET_ERROR;
                 }
-                /* FIXME: limit the packet receive buffer size — workaround for CORE-15804 */
-                let mut Size: ULONG = (*(optval as PULONG)).min(0x2000); // the caller's value stays as it is
-                SetSocketInformation(Socket, AFD_INFO_RECEIVE_WINDOW_SIZE, core::ptr::null_mut(),
-                    &mut Size, core::ptr::null_mut(), core::ptr::null_mut(), None);
+                // Any value: AFD keeps its windows within bounds (the C capped the size at 8 KB here).
+                if SetSocketInformation(Socket, AFD_INFO_RECEIVE_WINDOW_SIZE, core::ptr::null_mut(),
+                    optval as PULONG, core::ptr::null_mut(), core::ptr::null_mut(), None) != 0
+                {
+                    if !lpErrno.is_null() { *lpErrno = WSAENOBUFS as INT; }
+                    return SOCKET_ERROR;
+                }
                 GetSocketInformation(Socket, AFD_INFO_RECEIVE_WINDOW_SIZE, core::ptr::null_mut(),
                     core::ptr::addr_of_mut!((*(*Socket).SharedData).SizeOfRecvBuffer),
                     core::ptr::null_mut(), core::ptr::null_mut(), None);
