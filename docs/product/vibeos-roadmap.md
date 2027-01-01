@@ -1266,6 +1266,10 @@ From the apitest rows of shell32, browseui and atl that are clean on Windows 11 
 reproduced on the desktop. The old C does the same in every point. Sorted by effect; numbers are failed checks on amd64.
 **Plan:** this section. A point goes once its fix has landed.
 
+- **A network connection can be disabled in the network settings, but not enabled again** (2027-01-01, owner rpi-bringup).
+  `INetConnection::Connect` answers E_NOTIMPL (netshell `connectmanager_cpp_h.rs`), as in the C. **Done when:** a disabled
+  connection stays in the list, and "Enable" brings it back.
+
 **Without an owner:**
 
 - **The suggestions in the address bar can be out of order, show duplicates and take long.** `CAutoComplete`'s quicksort
