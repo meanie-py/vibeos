@@ -118,7 +118,14 @@ impl Limit {
         now >= self.end
     }
     fn pause(&self, most: Duration) {
-        std::thread::sleep(most.min(self.end.saturating_duration_since(self.seen)));
+        std::thread::sleep(self.next(most));
+    }
+    /// Until when to sleep: no longer than is left, except under a hold, when nothing runs out.
+    fn next(&self, most: Duration) -> Duration {
+        if self.hold.as_deref().is_some_and(hold_stops_clock) {
+            return most;
+        }
+        most.min(self.end.saturating_duration_since(self.seen))
     }
     /// What of the wait so far no hold was the reason for.
     pub fn counted(&self) -> Duration {
@@ -165,11 +172,14 @@ pub fn held_back(env: &BTreeMap<String, String>) -> Option<String> {
     fs::read_to_string(may_hold(env)?).ok().map(|reason| reason.trim().to_owned())
 }
 
-/// The hold for a command that `vm::allow_slot_wait` gave time for its VM's places: while it is
-/// there, the command's own limit stands still too.
-pub fn command_hold(env: &Value) -> Option<PathBuf> {
+/// For a command that `vm::allow_slot_wait` gave time for its VM's places: the hold that keeps the
+/// VM back and the note in which the VM says whether it has them. While the one is there and the
+/// other doesn't say so, the command's own limit stands still too.
+pub fn command_hold(env: &Value) -> Option<(PathBuf, Option<PathBuf>)> {
     env["VIBEOS_HOST_LOCK_TIMEOUT"].as_str()?;
-    may_hold(&serde_json::from_value(env.clone()).ok()?)
+    let hold = may_hold(&serde_json::from_value(env.clone()).ok()?)?;
+    let note = env["VIBEOS_ARTIFACT_DIR"].as_str().map(|dir| Path::new(dir).join(crate::vm::SLOT_NOTE));
+    Some((hold, note))
 }
 
 /// Waits until no hold keeps this VM back. `take` does that for one that also needs memory.
@@ -548,7 +558,10 @@ mod tests {
         past();
         assert!(!limit.over());
         assert_eq!(limit.counted(), Duration::ZERO);
+        // Little is left, and it still doesn't ask in a tight loop.
+        assert_eq!(limit.next(LONG), LONG);
         fs::remove_file(&hold).unwrap();
+        assert!(limit.next(LONG) <= short);
         past();
         assert!(limit.over());
         assert!(limit.counted() >= short);
@@ -569,7 +582,11 @@ mod tests {
             command_hold(&env)
         };
         let hold = PathBuf::from("/h/vibeos-rust-staging/handoff/BOOT-HOLD");
-        assert_eq!(env(json!({"VIBEOS_HOST_LOCK_TIMEOUT": "1800"})), Some(hold));
+        assert_eq!(env(json!({"VIBEOS_HOST_LOCK_TIMEOUT": "1800"})), Some((hold.clone(), None)));
+        assert_eq!(
+            env(json!({"VIBEOS_HOST_LOCK_TIMEOUT": "1800", "VIBEOS_ARTIFACT_DIR": "/r/net"})),
+            Some((hold, Some("/r/net/vm-slot.json".into())))
+        );
         assert_eq!(env(json!({})), None);
         assert_eq!(env(json!({"VIBEOS_HOST_LOCK_TIMEOUT": "1800", "VIBEOS_JOB_CLASS": "integration"})), None);
         assert_eq!(command_hold(&Value::Null), None);

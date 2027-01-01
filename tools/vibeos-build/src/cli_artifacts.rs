@@ -875,9 +875,14 @@ pub fn command(a: &Value) -> Result<Value> {
         brokered.set(brokered.get() || share.is_some());
         share.unwrap_or(0.0)
     };
-    // `hold`: this command waits for a VM, which that file keeps back.
+    // `hold`: this command waits for a VM, which that file keeps back. `slot_note` is where the
+    // VM says how its wait stands: one that has its places is held by nothing.
     let hold = a["hold"].as_str().map(Path::new);
-    let held = || if hold.is_some_and(hold_stops_clock) { 1.0 } else { 0.0 };
+    let granted = || {
+        let note = a["slot_note"].as_str().and_then(|p| fs::read(p).ok());
+        note.and_then(|n| serde_json::from_slice::<Value>(&n).ok()).is_some_and(|n| n["state"] == "granted")
+    };
+    let held = || if hold.is_some_and(hold_stops_clock) && !granted() { 1.0 } else { 0.0 };
     let waiting: Option<&dyn Fn() -> f64> = match hold {
         Some(_) => Some(&held),
         None => (a["load_scaled"] == true).then_some(&waiting),
