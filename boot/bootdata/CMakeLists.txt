@@ -39,6 +39,31 @@ add_cd_file(FILE ${CMAKE_CURRENT_SOURCE_DIR}/icon.ico DESTINATION root NO_CAB NO
 add_cd_file(FILE ${CMAKE_CURRENT_SOURCE_DIR}/readme.txt DESTINATION root NO_CAB NOT_IN_HYBRIDCD FOR all hybridcd)
 add_cd_file(FILE ${CMAKE_CURRENT_SOURCE_DIR}/readme.txt DESTINATION reactos FOR all)
 
+# The licence texts: in the system on the live CD and in an installed one, and readable without
+# the cabinet on an install CD. `build-infra media-licences` looks for them in the finished image.
+set(_licence_dir ${CMAKE_CURRENT_BINARY_DIR}/licenses)
+set(_licence_texts)
+foreach(_text
+        "THIRD-PARTY-NOTICES.txt=THIRD-PARTY-NOTICES.md"
+        "GPL-2.0.txt=COPYING"
+        "GPL-3.0.txt=COPYING3"
+        "LGPL-2.1.txt=COPYING.LIB"
+        "MS-PL.txt=drivers/filesystems/fastfat/LICENSE")
+    string(REPLACE "=" ";" _text "${_text}")
+    list(GET _text 0 _name)
+    list(GET _text 1 _source)
+    add_custom_command(
+        OUTPUT ${_licence_dir}/${_name}
+        COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra licence-text
+            ${REACTOS_SOURCE_DIR}/${_source} ${_licence_dir}/${_name}
+        DEPENDS ${REACTOS_SOURCE_DIR}/${_source}
+        VERBATIM)
+    list(APPEND _licence_texts ${_licence_dir}/${_name})
+endforeach()
+add_custom_target(licence_texts DEPENDS ${_licence_texts})
+add_cd_file(TARGET licence_texts FILE ${_licence_texts} DESTINATION reactos/system32/licenses FOR all)
+add_cd_file(TARGET licence_texts FILE ${_licence_texts} DESTINATION licenses NO_CAB FOR bootcd regtest)
+
 # Welcome.exe optional custom configuration (only for HybridCD)
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/welcome_config/)
     # Copy the main configuration file
