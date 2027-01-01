@@ -167,7 +167,6 @@ pub unsafe extern "system" fn EngMapSection(
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(Status) {
-        ObDereferenceObject(pepProcess as PVOID);
         *pvBaseAddress = (*pSection).pvMappedBase;
         return 0i32;
     }

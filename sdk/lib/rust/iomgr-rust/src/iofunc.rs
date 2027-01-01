@@ -2065,6 +2065,7 @@ pub unsafe extern "system" fn NtLockFile(
             core::ptr::null_mut(),
         );
         if Status != STATUS_SUCCESS {
+            ObDereferenceObject(FileObject as PVOID);
             return Status;
         }
         KeClearEvent(Event);

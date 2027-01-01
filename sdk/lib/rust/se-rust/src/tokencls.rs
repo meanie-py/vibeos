@@ -557,6 +557,17 @@ pub unsafe extern "system" fn SeQueryInformationToken(
     status
 }
 
+/// ReturnLength may have any alignment, as in the first check of the arguments.
+unsafe fn write_return_length(to: PULONG, length: ULONG, previous_mode: KPROCESSOR_MODE) -> Result<(), NTSTATUS> {
+    ntkrnl_sys::probe::safe_copy_to_user(
+        to.cast(),
+        (&raw const length).cast(),
+        core::mem::size_of::<ULONG>(),
+        1,
+        previous_mode,
+    )
+}
+
 /// The token classes that return SIDs or ACLs store pointers to them, and those point
 /// INTO the output buffer (`TOKEN_USER.User.Sid`, `TOKEN_GROUPS.Groups[i].Sid`, ...),
 /// so a bounced query moves them to the caller's buffer before it is copied out.
@@ -670,6 +681,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
         core::ptr::addr_of_mut!(token) as *mut PVOID,
         core::ptr::null_mut(),
     );
+    let mut length_written: Result<(), NTSTATUS> = Ok(());
     if status >= 0 {
         SepAcquireTokenLockShared(token);
 
@@ -695,9 +707,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                 }
 
                 // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             2 => {
@@ -730,9 +740,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                 }
 
                 // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             3 => {
@@ -753,9 +761,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                 }
 
                 // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             4 => {
@@ -775,9 +781,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                 }
 
                 // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             5 => {
@@ -793,9 +797,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                 }
 
                 // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             6 => {
@@ -823,9 +825,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                 }
 
                 // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             7 => {
@@ -835,16 +835,14 @@ pub unsafe extern "system" fn NtQueryInformationToken(
 
                 if TokenInformationLength >= required_length {
                     if let Err(s) = probe_write_user(ts, (*token).TokenSource, info_mode) {
-                        return s;
+                        status = s;
                     }
                 } else {
                     status = STATUS_BUFFER_TOO_SMALL;
                 }
 
                 // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             8 => {
@@ -854,16 +852,14 @@ pub unsafe extern "system" fn NtQueryInformationToken(
 
                 if TokenInformationLength >= required_length {
                     if let Err(s) = probe_write_user(tt, (*token).TokenType, info_mode) {
-                        return s;
+                        status = s;
                     }
                 } else {
                     status = STATUS_BUFFER_TOO_SMALL;
                 }
 
                 // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             9 => {
@@ -876,16 +872,14 @@ pub unsafe extern "system" fn NtQueryInformationToken(
 
                     if TokenInformationLength >= required_length {
                         if let Err(s) = probe_write_user(sil, (*token).ImpersonationLevel, info_mode) {
-                            return s;
+                            status = s;
                         }
                     } else {
                         status = STATUS_BUFFER_TOO_SMALL;
                     }
 
                     // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                    if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                        status = s;
-                    }
+                    length_written = write_return_length(ReturnLength, required_length, previous_mode);
                 }
             }
 
@@ -914,9 +908,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                 }
 
                 // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             17 => {
@@ -933,16 +925,14 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                         },
                         info_mode,
                     ) {
-                        return s;
+                        status = s;
                     }
                 } else {
                     status = STATUS_BUFFER_TOO_SMALL;
                 }
 
                 // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             13 => {
@@ -1015,9 +1005,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                 }
 
                 // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             11 => {
@@ -1050,9 +1038,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                 }
 
                 // ReturnLength is written unconditionally (even on STATUS_BUFFER_TOO_SMALL)
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             15 => {
@@ -1061,9 +1047,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                 if let Err(s) = probe_write_user(TokenInformation as PULONG, is_token_sandbox_inert, info_mode) {
                     status = s;
                 }
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             // TokenIntegrityLevel, TokenLogonSid: one entry of UserAndGroups each, found by
@@ -1097,9 +1081,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                         } else {
                             status = STATUS_BUFFER_TOO_SMALL;
                         }
-                        if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                            status = s;
-                        }
+                        length_written = write_return_length(ReturnLength, required_length, previous_mode);
                     }
                 }
             }
@@ -1115,9 +1097,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                     }
                 }
                 // ReturnLength unconditional
-                if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
-                    status = s;
-                }
+                length_written = write_return_length(ReturnLength, required_length, previous_mode);
             }
 
             _ => {
@@ -1132,6 +1112,10 @@ pub unsafe extern "system" fn NtQueryInformationToken(
 
     if status >= 0 {
         rebase_token_information(&bounce, TokenInformationClass as ULONG);
+    }
+    // The length's own error counts only now: the answer is complete without it.
+    if let Err(s) = length_written {
+        status = s;
     }
     if let Err(s) = bounce.finish(status) {
         status = s;
