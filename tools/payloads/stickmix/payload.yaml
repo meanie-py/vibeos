@@ -7,7 +7,7 @@
 #   ./vibeos-cli smoke --arch <arch> --payload stickmix
 # The verdict is the comparison: python3 tools/payloads/stickmix/check.py compare \
 #   <folder>/mixb.before.img <folder>/round0.img   (the rounds are in stickmix.c)
-# and check.py load again-flushed.img, new new.img, busy busy.img, edited edited.img.
+# and check.py load again-flushed.img and grown-flushed.img, new new.img, busy busy.img, edited edited.img.
 name: stickmix
 description: nothing of a removable medium ends up on the one that takes its place
 build_hint: "tools/payloads/stickmix/build.sh {arch}"

@@ -181,6 +181,16 @@ def main():
                     (time.time() + after, disc, f"{disc}.cycle{cycle}.after{after}s")
                     for after in (10, 30, 90, 300)
                 ]
+        for cycle, drive, disc in re.findall(
+            r"\[UNPLUG\] cycle (\d+) grow dev=(\w+) drive=(\w+)\s", text
+        ):
+            if (cycle, "grow") in done:
+                continue
+            done.add((cycle, "grow"))
+            # The medium stays, and the drive reports a unit attention: another capacity.
+            size = os.path.getsize(on_linux(discs[disc])) + (1 << 20)
+            reply = command(qmp, "block_resize", id=disks.get(drive, drive), size=size)
+            print(time.strftime("%T"), cycle, "grow", disc, size, "->", reply, flush=True)
         for cycle, disc, name in re.findall(
             r"\[UNPLUG\] cycle (\d+) save drive=(\w+) as=(\w+)\s", text
         ):

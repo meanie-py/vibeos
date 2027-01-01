@@ -122,9 +122,11 @@ static void medium(int cycle, const char *name, int pause)
 }
 
 /* The drive reports a change, but the same medium is in it: what the cache holds still has to get there, by
- * itself and at the latest with the flush. The host copies the medium at both points ("copy"). */
-static BOOL same_again(void)
+ * itself and at the latest with the flush. The host copies the medium at both points ("copy"). grows: the medium
+ * never leaves the drive, which reports another capacity. */
+static BOOL same_again(BOOL grows)
 {
+    const char *what = grows ? "another capacity" : "the same medium again";
     HANDLE h;
     DWORD done, error = 0;
     int i, refused = 0;
@@ -135,21 +137,22 @@ static BOOL same_again(void)
     FillMemory(buf, sizeof(buf), 'L');
     for (i = 0; i < 96; i++)
     {
-        if (i == 32) medium(201, "mixa", 0);
+        if (i == 32 && !grows) medium(201, "mixa", 0);
+        if (i == 32 && grows) SAY("cycle 213 grow dev=stick drive=mixa\n");
         if (!WriteFile(h, buf, sizeof(buf), &done, NULL)) { error = GetLastError(); refused++; }
         Sleep(50);
     }
-    SAY("the same medium again: %d of 96 writes refused, error %lu\n", refused, error);
+    SAY("%s: %d of 96 writes refused, error %lu\n", what, refused, error);
     Sleep(20000);
-    SAY("cycle 202 copy drive=mixa as=again-idle\n");
+    SAY("cycle %d copy drive=mixa as=%s-idle\n", grows ? 214 : 202, grows ? "grown" : "again");
     Sleep(5000);
     error = FlushFileBuffers(h) ? 0 : GetLastError();
-    SAY("the same medium again: flush, error %lu\n", error);
+    SAY("%s: flush, error %lu\n", what, error);
     refused += error != 0;
     error = CloseHandle(h) ? 0 : GetLastError();
-    SAY("the same medium again: closed, error %lu\n", error);
+    SAY("%s: closed, error %lu\n", what, error);
     Sleep(5000);
-    SAY("cycle 203 copy drive=mixa as=again-flushed\n");
+    SAY("cycle %d copy drive=mixa as=%s-flushed\n", grows ? 215 : 203, grows ? "grown" : "again");
     Sleep(5000);
     return !refused;
 }
@@ -451,7 +454,7 @@ int main(void)
         medium(2 * round + 2, "mixa", 6);
         Sleep(12000);
     }
-    good = round == ROUNDS && same_again();
+    good = round == ROUNDS && same_again(FALSE) && same_again(TRUE);
     if (good) good = new_files() & busy() & changed_elsewhere() & storm() & tools();
     SAY("done VERDICT=%s\n", good ? "PASS" : "FAIL");
     return 0;
