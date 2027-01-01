@@ -211,6 +211,9 @@ unsafe extern "C" fn CreateShortcut(
 
     wcscpy(szPath.as_mut_ptr(), pszFolder);
     Ptr = PathAddBackslash(szPath.as_mut_ptr());
+    if Ptr.is_null() {
+        return FALSE as i32;
+    }
     wcscpy(Ptr, pszName);
 
     ((CreateShellLink(
@@ -720,6 +723,10 @@ pub unsafe extern "C" fn RegisterTypeLibraries(
             }
 
             p = PathAddBackslash(szPath.as_mut_ptr());
+            if p.is_null() {
+                FatalError(b"The library's folder name is too long\n\0".as_ptr() as *mut i8);
+                break 'next;
+            }
             wcscpy(p, szName.as_mut_ptr());
 
             if !pItemsData.is_null() && !pNotify.is_null() {

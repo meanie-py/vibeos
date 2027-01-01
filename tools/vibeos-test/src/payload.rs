@@ -202,6 +202,33 @@ impl Observer<'_> {
         Ok(())
     }
 }
+/// Why no further startup program will run, if the log shows it: explorer ended with an error, and the one started
+/// after it says that it leaves them out. explorer starts those programs one after the other, so the ones it hadn't
+/// reached are lost, and waiting for them is wasted (conformance 20270101-024200-AiUIJF waited 25 minutes).
+/// The end alone proves nothing, since the next explorer may run them.
+pub fn startup_programs_lost(serial: &str) -> Option<String> {
+    let end = regex::Regex::new(concat!(
+        r"(?m)^(?:\[\+ *([0-9.]+)\] )?[^\n]*(?:",
+        r"ExitStatus=0x(?:F{8})?(C[0-9A-F]{7})[^\n]*Image=explorer|",
+        r"\[KI-EXC\] explorer\.exe [^\n]*code=(?:0x)?(?:[Ff]{8})?([Cc][0-9A-Fa-f]{7}))"
+    ))
+    .unwrap();
+    let skip =
+        regex::Regex::new(r"\[EXPLORER\] startup: [^\r\n]*(?:-- SKIP|items SKIPPED)[^\r\n\[]*")
+            .unwrap();
+    let (end, skip) = end.captures_iter(serial).find_map(|c| {
+        let at = c.get(0)?.end();
+        Some((c, skip.find(&serial[at..])?.as_str().trim()))
+    })?;
+    let status = end.get(2).or(end.get(3))?.as_str().to_uppercase();
+    let when = end
+        .get(1)
+        .map(|t| format!(" at {} s", t.as_str()))
+        .unwrap_or_default();
+    Some(format!(
+        "explorer ended with 0x{status}{when}, and the next one left the startup programs out ({skip:?})"
+    ))
+}
 /// Wall-clock bounded, with idle and incomplete marker-line fences. A caller-supplied
 /// clock is only an I/O callback; all scheduling decisions remain here.
 fn drain(h: &mut dyn Host, a: &Value, mut observer: Option<&mut Observer<'_>>) -> Result<Value> {
@@ -229,6 +256,10 @@ fn drain(h: &mut dyn Host, a: &Value, mut observer: Option<&mut Observer<'_>>) -
     }
     let fail = s(a, "fail_marker");
     let mut out = s(a, "output").to_owned();
+    // The payload's program in the Startup folder. Once explorer has started it, or it has
+    // printed a line, what becomes of explorer doesn't matter to it.
+    let program = s(a, "startup_program");
+    let mut searched = 0usize;
     let reason = loop {
         if let Some(at) = out.find(marker) {
             if out[at..].contains('\n') {
@@ -244,6 +275,20 @@ fn drain(h: &mut dyn Host, a: &Value, mut observer: Option<&mut Observer<'_>>) -
         }
         if !fail.is_empty() && out.contains(fail) {
             break "fail";
+        }
+        if !program.is_empty() && searched < out.len() {
+            let from = searched.saturating_sub(200);
+            let from = (from..=out.len())
+                .find(|&i| out.is_char_boundary(i))
+                .unwrap_or(0);
+            if out[from..].contains("SKIP")
+                && !out.contains(program)
+                && !out.contains(progress)
+                && startup_programs_lost(&out).is_some()
+            {
+                break "startup-lost";
+            }
+            searched = out.len();
         }
         if clock.now(h)? >= deadline {
             break "budget";
@@ -413,6 +458,17 @@ fn save_crash(h: &mut dyn Host, name: &str, wanted: bool) -> Result<()> {
     }
     Ok(())
 }
+/// The file name of the payload's program in the Startup folder, or "" if it has none.
+fn startup_program(spec: &Value) -> String {
+    spec["binaries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|b| b["dest"].as_str()?.split_once("/Startup/"))
+        .map(|(_, file)| file.to_owned())
+        .next()
+        .unwrap_or_default()
+}
 fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     let t = &a["spec"]["test"];
     let arch = s(a, "arch");
@@ -449,11 +505,15 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     if !out.contains(marker) {
         let result = drain(
             h,
-            &json!({"output":out,"marker":marker,"fail_marker":fail,"budget_secs":number(t,"launch_drain_secs",30.)? + number(a,"cobooted_drain_secs",0.)?,"idle_secs":number(t,"launch_idle_secs",0.)?,"silence_secs":number(t,"silence_sample_secs",0.)?,"progress":progress,"stall_secs":stall,"callback_clock":a["callback_clock"]}),
+            &json!({"output":out,"marker":marker,"fail_marker":fail,"budget_secs":number(t,"launch_drain_secs",30.)? + number(a,"cobooted_drain_secs",0.)?,"idle_secs":number(t,"launch_idle_secs",0.)?,"silence_secs":number(t,"silence_sample_secs",0.)?,"progress":progress,"stall_secs":stall,"startup_program":startup_program(&a["spec"]),"callback_clock":a["callback_clock"]}),
             Some(&mut observer),
         )?;
         out = s(&result, "output").into();
         say(h, format!("[payload] drain-end: {}", s(&result, "reason")))?;
+        if s(&result, "reason") == "startup-lost" {
+            let why = startup_programs_lost(&out).unwrap_or_default();
+            return Err(assertion(format!("--payload {name}: never started: {why}")));
+        }
         if s(&result, "reason") == "stall" && !out.contains(marker) {
             let state = h.call(
                 "payload_save_hang",
@@ -1708,6 +1768,46 @@ mod tests {
         let out=drain(&mut host,&json!({"callback_clock":true,"marker":"DONE","fail_marker":"*** BUGCHECK","budget_secs":7200.}),None).unwrap();
         assert_eq!(out["reason"], "fail");
         assert_eq!(host.reads, 1);
+    }
+    /// The lines of conformance 20270101-024200-AiUIJF, shortened.
+    const EXPLORER_LOST: &str = "[+  124.110] [PS] PspExitThread: Process=0xFFFFFA0003EBEB80[PS] PspExitThread: ExitStatus=0xFFFFFFFFC0000006[PS] PspExitThread: Image=explorer.exe\n[+  126.937] [EXPLORER] _tWinMain entered\n[+  132.253] [EXPLORER] startup: shell window NEVER appeared in 3000ms -- startup items SKIPPED[+  132.255] \n";
+    #[test]
+    fn startup_programs_are_lost_only_when_the_next_explorer_says_so() {
+        let why = startup_programs_lost(EXPLORER_LOST).unwrap();
+        assert!(
+            why.starts_with("explorer ended with 0xC0000006 at 124.110 s"),
+            "{why}"
+        );
+        assert!(why.contains("startup items SKIPPED"), "{why}");
+        let amd64 = "[KI-EXC] explorer.exe teb=7f0 code=c0000005 rip=1\n[EXPLORER] startup: StartupHasBeenRun already set -- SKIP (another explorer ran them)\n";
+        assert!(startup_programs_lost(amd64)
+            .unwrap()
+            .starts_with("explorer ended with 0xC0000005, "));
+        // No message yet, a normal end, or a second explorer beside the first.
+        let ended = EXPLORER_LOST.lines().next().unwrap();
+        assert_eq!(startup_programs_lost(ended), None);
+        assert_eq!(
+            startup_programs_lost(&EXPLORER_LOST.replace("FFFFFFFFC0000006", "0000000000000000")),
+            None
+        );
+        assert_eq!(
+            startup_programs_lost(EXPLORER_LOST.split_once('\n').unwrap().1),
+            None
+        );
+    }
+    #[test]
+    fn a_drain_ends_when_its_program_can_no_longer_start() {
+        let run = |before: &str| {
+            let mut host = Script::new(0.02, &[before, EXPLORER_LOST]);
+            let out = drain(&mut host,&json!({"callback_clock":true,"marker":"[VIEWPROT] done","progress":"[VIEWPROT] ","startup_program":"viewprot.exe","budget_secs":600.}),None).unwrap();
+            out["reason"].as_str().unwrap().to_owned()
+        };
+        assert_eq!(run("[KMTEST-SWEEP] start\n"), "startup-lost");
+        assert_eq!(
+            run("startup: runCmd OK (PID 700): X:\\Startup\\viewprot.exe\n"),
+            "budget"
+        );
+        assert_eq!(run("[VIEWPROT] start\n"), "budget");
     }
     #[test]
     fn the_ratchet_is_found_by_machine_whatever_the_firmware() {

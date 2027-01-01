@@ -121,6 +121,13 @@ pub static RUSTCONV_WSTR_6BE1F9B0A9D1: [u16; 13] = [
 ];
 pub static RUSTCONV_WSTR_6C8CC80395D9: [u16; 6] = [0x004Du16, 0x0053, 0x004F, 0x0053, 0x0032, 0x0000];
 pub static RUSTCONV_WSTR_6EDDCF3F8D25: [u16; 10] = [0x0022u16, 0x0052, 0x0065, 0x0061, 0x0063, 0x0074, 0x004F, 0x0053, 0x0022, 0x0000];
+/// `/DEBUG /DEBUGPORT=COM1 /BAUDRATE=115200`: without `/SOS` the kernel shows the boot logo.
+pub static BOOT_LOGO_OPTIONS: [u16; 40] = [
+    0x002Fu16, 0x0044, 0x0045, 0x0042, 0x0055, 0x0047, 0x0020, 0x002F, 0x0044, 0x0045,
+    0x0042, 0x0055, 0x0047, 0x0050, 0x004F, 0x0052, 0x0054, 0x003D, 0x0043, 0x004F,
+    0x004D, 0x0031, 0x0020, 0x002F, 0x0042, 0x0041, 0x0055, 0x0044, 0x0052, 0x0041,
+    0x0054, 0x0045, 0x003D, 0x0031, 0x0031, 0x0035, 0x0032, 0x0030, 0x0030, 0x0000,
+];
 pub static RUSTCONV_WSTR_72F88E09404E: [u16; 45] = [
     0x002Fu16, 0x0044, 0x0045, 0x0042, 0x0055, 0x0047, 0x0020, 0x002F, 0x0044, 0x0045,
     0x0042, 0x0055, 0x0047, 0x0050, 0x004F, 0x0052, 0x0054, 0x003D, 0x0043, 0x004F,
@@ -385,8 +392,9 @@ unsafe extern "C" fn CreateFreeLoaderReactOSEntries(
         RTL_FIELD_SIZE!(NTOS_OPTIONS, Signature) as usize,
     );
     (*Options).OsLoadPath = ArcPath;
+    // "ReactOS" starts with the boot logo; every other entry has /SOS and shows the text.
     (*BootEntry).FriendlyName = RUSTCONV_WSTR_6EDDCF3F8D25.as_ptr();
-    (*Options).OsLoadOptions = RUSTCONV_WSTR_72F88E09404E.as_ptr();
+    (*Options).OsLoadOptions = BOOT_LOGO_OPTIONS.as_ptr();
     AddBootStoreEntry(BootStoreHandle, BootEntry, (MAKESTRKEY!(RUSTCONV_WSTR_33FB62474A78.as_ptr())) as _);
     (*BootEntry).FriendlyName = RUSTCONV_WSTR_295882AE2BC3.as_ptr();
     (*Options).OsLoadOptions = RUSTCONV_WSTR_72F88E09404E.as_ptr();
@@ -408,11 +416,9 @@ unsafe extern "C" fn CreateFreeLoaderReactOSEntries(
     (*Options).OsLoadPath = ArcPath;
     (*Options).OsLoadOptions = RUSTCONV_WSTR_4FE6EDBB76D2.as_ptr();
     AddBootStoreEntry(BootStoreHandle, BootEntry, (MAKESTRKEY!(RUSTCONV_WSTR_DD1FFD40389F.as_ptr())) as _);
-    if IsUnattendedSetup != 0 {
-        BootOptions.NextBootEntryKey = MAKESTRKEY!(RUSTCONV_WSTR_627AF3915AC4.as_ptr());
-    } else {
-        BootOptions.NextBootEntryKey = MAKESTRKEY!(RUSTCONV_WSTR_D4D901B6B53E.as_ptr());
-    }
+    // An installed system starts with the logo, whoever installed it. A debug build of the C picks
+    // "ReactOS (Debug)", or "ReactOS (RosDbg)" after an unattended setup.
+    BootOptions.NextBootEntryKey = MAKESTRKEY!(RUSTCONV_WSTR_33FB62474A78.as_ptr());
     if IsUnattendedSetup != 0 {
         BootOptions.Timeout = 0;
     } else {

@@ -9,6 +9,7 @@ use crate::common::DeviceSendNotification;
 use crate::common::DeviceSetParameter;
 use crate::ddk_shims::IsVolumeMounted;
 use crate::common::RequestClearSendTime;
+use crate::init::widen;
 use crate::ioctl::RequestHandleEventNotification;
 use crate::common::RequestSend;
 use crate::sense::RequestSenseInfoInterpret;
@@ -173,14 +174,11 @@ const CDROM_TAG_GESN: u32 = 0x47436353; // 'GESN' tag (little-endian)
 // Windows value (0x200/0x204) is not what any TU here compiles.
 const NonPagedPoolNxCacheAligned: u32 = 4;
 
-// Registry key/value name strings (wide strings, matching DeviceGetParameter/DeviceSetParameter PWSTR args)
-static CLASSP_REG_SUBKEY_NAME_W: [u16; 6] = [b'C' as u16, b'l' as u16, b'a' as u16, b's' as u16, b's' as u16, 0];
-static CLASSP_REG_MMC_DETECTION_VALUE_NAME_W: [u16; 13] = [
-    b'M' as u16, b'm' as u16, b'c' as u16, b'D' as u16, b'e' as u16, b't' as u16,
-    b'e' as u16, b'c' as u16, b't' as u16, b'i' as u16, b'o' as u16, b'n' as u16, 0,
-];
-const CLASSP_REG_SUBKEY_NAME: *mut u16 = CLASSP_REG_SUBKEY_NAME_W.as_ptr() as *mut u16;
-const CLASSP_REG_MMC_DETECTION_VALUE_NAME: *mut u16 = CLASSP_REG_MMC_DETECTION_VALUE_NAME_W.as_ptr() as *mut u16;
+// The registry names of cdromp.h in UTF-16, as DeviceGetParameter and DeviceSetParameter take them.
+static SUBKEY_NAME: [u16; 9] = widen(crate::types::CLASSP_REG_SUBKEY_NAME);
+static MMC_DETECTION_NAME: [u16; 18] = widen(crate::types::CLASSP_REG_MMC_DETECTION_VALUE_NAME);
+const CLASSP_REG_SUBKEY_NAME: *mut u16 = SUBKEY_NAME.as_ptr().cast_mut();
+const CLASSP_REG_MMC_DETECTION_VALUE_NAME: *mut u16 = MMC_DETECTION_NAME.as_ptr().cast_mut();
 
 // Flag constants
 const FDO_HACK_GESN_IS_BAD: u32 = 0x2;               // assume typical bit  // was 0x00000001 (LLM-invented); bindgen-correct
@@ -209,7 +207,6 @@ const SRB_CLASS_FLAGS_LOW_PRIORITY: u32 = 0x10000000; // Unknown  // was 0x100 (
 const SRB_FLAGS_NO_QUEUE_FREEZE: u32 = 0x100; // Unknown  // was 0x200 (LLM-invented); bindgen-correct
 const SRB_FLAGS_DISABLE_SYNCH_TRANSFER: u32 = 0x8; // Unknown  // was 0x400 (LLM-invented); bindgen-correct
 const SRB_FLAGS_NO_KEEP_AWAKE: u32 = 0x100000; // Unknown  // was 0x800 (LLM-invented); bindgen-correct
-const GUID_CONSOLE_DISPLAY_STATE: *const core::ffi::c_void = 0x1 as *const core::ffi::c_void; // Placeholder
 #[no_mangle]
 pub unsafe extern "C" fn GesnDataInterpret(
     DeviceExtension: *mut CDROM_DEVICE_EXTENSION,
@@ -1222,7 +1219,7 @@ pub unsafe extern "C" fn DeviceInitializeMcn(
             if status >= 0 && PlatformInfo.AoAc != 0 {
                 PoRegisterPowerSettingCallback(
                     (*DeviceExtension).DeviceObject as *mut core::ffi::c_void,
-                    GUID_CONSOLE_DISPLAY_STATE,
+                    (&raw const crate::guid_data::GUID_CONSOLE_DISPLAY_STATE).cast(),
                     DevicePowerSettingCallback as *mut core::ffi::c_void,
                     DeviceExtension as *mut core::ffi::c_void,
                     &mut (*mediaChangeInfo).DisplayStateCallbackHandle,

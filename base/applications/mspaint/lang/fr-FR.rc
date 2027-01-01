@@ -275,4 +275,5 @@ BEGIN
     IDS_SAVEERROR "Échec lors de la sauvegarde dans le fichier :\n\n%s"
     IDS_CANTSENDMAIL "Échec lors de l'envoi d'un mail."
     IDS_LOSECOLOR "Les informations de couleurs vont être perdues dans cette opération. Êtes-vous sûr de continuer ?"
+    IDS_WRITEOVER "The picture can only be saved by writing over the old file:\n\n%s\n\nIf that fails, for example because the disk is full, the old picture is lost. Save it anyway?"
 END
