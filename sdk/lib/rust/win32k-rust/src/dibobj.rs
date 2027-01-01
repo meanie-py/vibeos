@@ -1429,15 +1429,19 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
 
     cjAlloc = (core::mem::size_of::<BITMAPV5HEADER>() + 256 * core::mem::size_of::<RGBQUAD>()) as u32;
 
-    pbmiSafe = ExAllocatePoolWithTag(PagedPool, cjAlloc as _, TAG_GBMI) as LPBITMAPINFO;
-    if pbmiSafe.is_null() {
+    // The guard gives the copy back at every exit.
+    let Some(bmiGuard) = kernel_safety::PoolBuffer::adopt(
+        ExAllocatePoolWithTag(PagedPool, cjAlloc as _, TAG_GBMI) as LPBITMAPINFO,
+        TAG_GBMI,
+        ExFreePoolWithTag,
+    ) else {
         return 0;
-    }
+    };
+    pbmiSafe = bmiGuard.as_ptr();
 
     {
         let __SehStatus = SafeProbeForRead(pbmi as *const core::ffi::c_void, cjMaxInfo as usize, 1);
         if !NT_SUCCESS(__SehStatus) {
-            ExFreePoolWithTag(pbmiSafe as *mut core::ffi::c_void, TAG_GBMI);
             return 0;
         }
     }
@@ -1448,14 +1452,12 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
         pbmi as *const core::ffi::c_void,
         cjMaxInfo as usize,
     ) {
-        ExFreePoolWithTag(pbmiSafe as *mut core::ffi::c_void, TAG_GBMI);
         return 0;
     }
 
     if ((*pbmiSafe).bmiHeader.biSize < core::mem::size_of::<BITMAPCOREHEADER>() as u32)
         || ((*pbmiSafe).bmiHeader.biSize > cjMaxInfo)
     {
-        ExFreePoolWithTag(pbmiSafe as *mut core::ffi::c_void, TAG_GBMI);
         return 0;
     }
 
@@ -1475,16 +1477,19 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
     IntLPtoDP(pdc, core::ptr::addr_of_mut!(sizel) as LPPOINT, 1);
     DC_UnlockDc(pdc);
 
-    if !pjInit.is_null() && cjMaxBits > 0 {
-        pvBits = ExAllocatePoolWithTag(PagedPool, cjMaxBits as _, TAG_DIB) as PBYTE;
-        if pvBits.is_null() {
+    let bitsGuard = if !pjInit.is_null() && cjMaxBits > 0 {
+        let Some(guard) = kernel_safety::PoolBuffer::adopt(
+            ExAllocatePoolWithTag(PagedPool, cjMaxBits as _, TAG_DIB) as PBYTE,
+            TAG_DIB,
+            ExFreePoolWithTag,
+        ) else {
             return 0;
-        }
+        };
+        pvBits = guard.as_ptr();
 
         {
             let __SehStatus = SafeProbeForRead(pjInit as *const core::ffi::c_void, cjMaxBits as usize, 1);
             if !NT_SUCCESS(__SehStatus) {
-                ExFreePoolWithTag(pvBits as *mut core::ffi::c_void, TAG_DIB);
                 return 0;
             }
         }
@@ -1494,12 +1499,13 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
             pjInit as *const core::ffi::c_void,
             cjMaxBits as usize,
         ) {
-            ExFreePoolWithTag(pvBits as *mut core::ffi::c_void, TAG_DIB);
             return 0;
         }
+        Some(guard)
     } else {
         pvBits = core::ptr::null_mut();
-    }
+        None
+    };
 
     if dwRop == SRCCOPY {
         hdcMem = NtGdiCreateCompatibleDC(hdc);
@@ -1514,6 +1520,7 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
             abs_i32((*pbmiSafe).bmiHeader.biHeight),
         );
         if hBitmap.is_null() {
+            NtGdiDeleteObjectApp(hdcMem as *mut core::ffi::c_void);
             EngSetLastError(ERROR_NO_SYSTEM_RESOURCES);
             return 0;
         }
@@ -1661,17 +1668,13 @@ pub unsafe extern "system" fn NtGdiStretchDIBitsInternal(
         if !pdc.is_null() { DC_UnlockDc(pdc); }
     }
 
-    if !pvBits.is_null() {
-        ExFreePoolWithTag(pvBits as *mut core::ffi::c_void, TAG_DIB);
-    }
+    drop(bitsGuard);
 
     if dwRop == SRCCOPY {
         LinesCopied = abs_i32((*pbmiSafe).bmiHeader.biHeight);
     } else {
         LinesCopied = (*pbmiSafe).bmiHeader.biHeight;
     }
-
-    ExFreePoolWithTag(pbmiSafe as *mut core::ffi::c_void, TAG_GBMI);
 
     LinesCopied
 }

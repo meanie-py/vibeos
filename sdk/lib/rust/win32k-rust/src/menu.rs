@@ -7505,10 +7505,6 @@ pub unsafe extern "system" fn NtUserGetMenuItemRect(
             hWnd = (*Menu).hWnd;
         }
 
-        if lprcItem.is_null() {
-            break 'exit;
-        }
-
         ReferenceWnd = UserGetWindowObject(hWnd);
         if ReferenceWnd.is_null() {
             break 'exit;
@@ -7527,24 +7523,12 @@ pub unsafe extern "system" fn NtUserGetMenuItemRect(
         Rect.right += XMove;
         Rect.bottom += YMove;
 
-        // ---- dropped _SEH2_TRY/_SEH2_EXCEPT recovered here ----
-        // C (menu.c:6181-6189, NtUserGetMenuItemRect): bare
-        //   _SEH2_TRY { RtlCopyMemory(lprcItem, &Rect, sizeof(RECTL)); }
-        //   _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { Status = _SEH2_GetExceptionCode(); }
-        //   _SEH2_END;
-        // with no ProbeFor* call at all -- the same bare-store shape as
-        // console.rs's ConsoleCtrlDesktopConsoleThread case, so
-        // `safe_copy_raw` (no probing, just a fault-tolerant copy) is the
-        // faithful replacement. Handler only assigns Status and falls
-        // through -- no return/goto inside the SEH itself -- to the
-        // `if (!NT_SUCCESS(Status))` check that already exists right below.
-        if let Err(st) = ntkrnl_sys::probe::safe_copy_raw(
-            lprcItem as *mut c_void,
-            core::ptr::addr_of!(Rect) as *const c_void,
-            core::mem::size_of::<RECTL>(),
-        ) {
-            Status = st;
-        }
+        // The copy checks the range of the caller's address too.
+        Status = crate::copy::_MmCopyToCaller(
+            lprcItem as PVOID,
+            core::ptr::addr_of!(Rect) as PVOID,
+            core::mem::size_of::<RECTL>() as UINT,
+        );
 
         if !NT_SUCCESS(Status) {
             SetLastNtError(Status);
@@ -7600,10 +7584,6 @@ pub unsafe extern "system" fn NtUserGetMenuItemRect(
             hWnd = (*Menu).hWnd;
         }
 
-        if lprcItem.is_null() {
-            break 'exit;
-        }
-
         ReferenceWnd = UserGetWindowObject(hWnd);
         if ReferenceWnd.is_null() {
             break 'exit;
@@ -7622,24 +7602,12 @@ pub unsafe extern "system" fn NtUserGetMenuItemRect(
         Rect.right += XMove;
         Rect.bottom += YMove;
 
-        // ---- dropped _SEH2_TRY/_SEH2_EXCEPT recovered here ----
-        // C (menu.c:6181-6189, NtUserGetMenuItemRect): bare
-        //   _SEH2_TRY { RtlCopyMemory(lprcItem, &Rect, sizeof(RECTL)); }
-        //   _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { Status = _SEH2_GetExceptionCode(); }
-        //   _SEH2_END;
-        // with no ProbeFor* call at all -- the same bare-store shape as
-        // console.rs's ConsoleCtrlDesktopConsoleThread case, so
-        // `safe_copy_raw` (no probing, just a fault-tolerant copy) is the
-        // faithful replacement. Handler only assigns Status and falls
-        // through -- no return/goto inside the SEH itself -- to the
-        // `if (!NT_SUCCESS(Status))` check that already exists right below.
-        if let Err(st) = ntkrnl_sys::probe::safe_copy_raw(
-            lprcItem as *mut c_void,
-            core::ptr::addr_of!(Rect) as *const c_void,
-            core::mem::size_of::<RECTL>(),
-        ) {
-            Status = st;
-        }
+        // The copy checks the range of the caller's address too.
+        Status = crate::copy::_MmCopyToCaller(
+            lprcItem as PVOID,
+            core::ptr::addr_of!(Rect) as PVOID,
+            core::mem::size_of::<RECTL>() as UINT,
+        );
 
         if !NT_SUCCESS(Status) {
             SetLastNtError(Status);

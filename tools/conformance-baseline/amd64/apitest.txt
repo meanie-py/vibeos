@@ -1592,8 +1592,7 @@ shell32_apitest.exe SHShouldShowWizards FAIL-EXIT pass=1 fail=3 skip=0 exit=3
     assert SHShouldShowWizards.cpp:116
 shell32_apitest.exe SHSimpleIDListFromPath OK pass=22 fail=0 skip=0 exit=0
 shell32_apitest.exe She OK pass=14 fail=0 skip=0 exit=0
-shell32_apitest.exe ShellExecuteEx FAIL-EXIT pass=3 fail=1 skip=0 exit=1
-    assert ShellExecuteEx.cpp:563
+shell32_apitest.exe ShellExecuteEx OK pass=220 fail=0 skip=0 exit=0
 shell32_apitest.exe ShellFolder FAIL-EXIT pass=79 fail=1 skip=0 exit=1
     assert ShellFolder.cpp:120
 shell32_apitest.exe ShellHook FAIL-EXIT pass=410 fail=204 skip=0 exit=204
@@ -1748,6 +1747,7 @@ user32_apitest.exe GetIconInfo FAIL-EXIT pass=242 fail=1 skip=3 exit=1
     assert GetIconInfo.c:238
 user32_apitest.exe GetKeyState FAIL-EXIT pass=13 fail=1 skip=0 exit=1
     assert GetKeyState.c:40
+user32_apitest.exe GetMenuItemRect OK pass=8 fail=0 skip=0 exit=0
 user32_apitest.exe GetMessageTime OK pass=29 fail=0 skip=0 exit=0
 user32_apitest.exe GetPeekMessage OK pass=6 fail=0 skip=0 exit=0
 user32_apitest.exe GetScrollBarInfo OK pass=19 fail=0 skip=0 exit=0
@@ -2000,6 +2000,7 @@ win32u_apitest.exe NtGdiCreateBitmap FAIL-EXIT pass=88 fail=2 skip=0 exit=2
 win32u_apitest.exe NtGdiCreateCompatibleBitmap OK pass=0 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiCreateCompatibleDC OK pass=5 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiCreateDIBSection OK pass=106 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiCreateServerMetaFile OK pass=8 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiDdCreateDirectDrawObject FAIL-EXIT pass=4 fail=1 skip=0 exit=1
     assert NtGdiDdCreateDirectDrawObject.c:35
 win32u_apitest.exe NtGdiDdDeleteDirectDrawObject FAIL-EXIT pass=5 fail=1 skip=0 exit=1
@@ -2021,17 +2022,15 @@ win32u_apitest.exe NtGdiExtSelectClipRgn OK pass=26 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiExtTextOutW OK pass=36 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiGetBitmapBits OK pass=18 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiGetDIBitsInternal OK pass=33 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiGetFontResourceInfoInternalW OK pass=78 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiGetRandomRgn OK pass=35 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiGetStockObject OK pass=74 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiGradientFill OK pass=30 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiIntersectClipRect OK pass=4 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiLineTo OK pass=293 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiOffsetClipRgn OK pass=4 fail=0 skip=0 exit=0
-win32u_apitest.exe NtGdiPolyPolyDraw FAIL-EXIT pass=55 fail=5 skip=0 exit=5
+win32u_apitest.exe NtGdiPolyPolyDraw FAIL-EXIT pass=87 fail=1 skip=0 exit=1
     assert NtGdiPolyPolyDraw.c:123
-    assert NtGdiPolyPolyDraw.c:201
-    assert NtGdiPolyPolyDraw.c:88
-    assert NtGdiPolyPolyDraw.c:93
-    assert NtGdiPolyPolyDraw.c:98
 win32u_apitest.exe NtGdiRestoreDC OK pass=81 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiSaveDC OK pass=26 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiSelectBitmap OK pass=16 fail=0 skip=0 exit=0
@@ -2043,8 +2042,8 @@ win32u_apitest.exe NtGdiSetBitmapBits FAIL-EXIT pass=205 fail=2 skip=0 exit=2
     assert NtGdiSetBitmapBits.c:99
 win32u_apitest.exe NtGdiSetDIBitsToDeviceInternal OK pass=4 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiSetPixel OK pass=118 fail=0 skip=0 exit=0
-win32u_apitest.exe NtGdiTransformPoints OK pass=198 fail=0 skip=0 exit=0
-win32u_apitest.exe NtUserConvertMemHandle OK pass=2 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiTransformPoints OK pass=204 fail=0 skip=0 exit=0
+win32u_apitest.exe NtUserConvertMemHandle OK pass=6 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserCountClipboardFormats OK pass=1 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserCreateAcceleratorTable FAIL-EXIT pass=17 fail=3 skip=0 exit=3
     assert? NtUserCreateAcceleratorTable.c:155

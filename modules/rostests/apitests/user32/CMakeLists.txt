@@ -22,6 +22,7 @@ list(APPEND SOURCE
     GetDCEx.c
     GetIconInfo.c
     GetKeyState.c
+    GetMenuItemRect.c
     GetMessageTime.c
     GetPeekMessage.c
     GetScrollBarInfo.c

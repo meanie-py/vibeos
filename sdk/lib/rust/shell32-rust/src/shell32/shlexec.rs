@@ -1267,7 +1267,9 @@ unsafe extern "C" fn SHELL_TryAppPathW(szName: PCWSTR, lpResult: PWSTR, env: *mu
         *env = core::ptr::null_mut();
     }
     wcscpy(buffer.as_mut_ptr(), CPP_COM_WSTR_8D831E206EA6.as_ptr());
-    wcscat(buffer.as_mut_ptr(), szName);
+    if StringCchCatW(buffer.as_mut_ptr(), buffer.len(), szName) < 0 {
+        return found;
+    }
     res = RegOpenKeyExW(HKEY_LOCAL_MACHINE, buffer.as_ptr(), 0, KEY_READ, &mut hkApp);
     if res != 0 {
         if PathAddExtensionW(buffer.as_mut_ptr(), CPP_COM_WSTR_7ABCE230ED71.as_ptr()) != 0 {
@@ -1309,10 +1311,12 @@ unsafe extern "C" fn SHELL_FindExecutableByVerb(
     lp_verb: PCWSTR,
     key: PWSTR,
     classname: PWSTR,
+    classname_len: usize,
     command: PWSTR,
     mut commandlen: i32,
 ) -> u32 {
     let mut verb: [u16; (MAX_PATH) as usize] = [0u16; (MAX_PATH) as usize];
+    let command_size = commandlen;
 
     let mut hkey_class: HKEY = core::ptr::null_mut();
     if RegOpenKeyExW(
@@ -1333,14 +1337,21 @@ unsafe extern "C" fn SHELL_FindExecutableByVerb(
         ARRAY_SIZE!(verb),
     ) == 0
     {
+        RegCloseKey(hkey_class);
         return SE_ERR_NOASSOC;
     }
 
     RegCloseKey(hkey_class);
 
-    wcscat(classname, CPP_COM_WSTR_6C1D0DF6BC60.as_ptr());
-    wcscat(classname, verb.as_ptr());
-    wcscat(classname, CPP_COM_WSTR_A16E78DA5D50.as_ptr());
+    for part in [
+        CPP_COM_WSTR_6C1D0DF6BC60.as_ptr(),
+        verb.as_ptr(),
+        CPP_COM_WSTR_A16E78DA5D50.as_ptr(),
+    ] {
+        if StringCchCatW(classname, classname_len, part) < 0 {
+            return SE_ERR_NOASSOC;
+        }
+    }
 
     if RegQueryValueW(
         HKEY_CLASSES_ROOT,
@@ -1349,7 +1360,8 @@ unsafe extern "C" fn SHELL_FindExecutableByVerb(
         core::ptr::addr_of_mut!(commandlen),
     ) == (ERROR_SUCCESS) as i32
     {
-        commandlen /= 2;
+        // The length may or may not include a terminator; one always fits behind the text.
+        commandlen = (commandlen / 2).min(command_size / 2 - 1);
         if !key.is_null() {
             wcscpy(key, classname);
         }
@@ -1410,7 +1422,10 @@ unsafe extern "C" fn SHELL_FindExecutable(
         search_paths[0] = curdir.as_ptr();
     }
 
-    lstrcpyW(xlpFile.as_mut_ptr(), lpFile);
+    // A name of MAX_PATH characters or more is not found, as on Windows 11.
+    if StringCchCopyW(xlpFile.as_mut_ptr(), xlpFile.len(), lpFile) < 0 {
+        return SE_ERR_FNF;
+    }
 
     let resolve_result = PathResolveW(
         xlpFile.as_mut_ptr(),
@@ -1499,6 +1514,7 @@ unsafe extern "C" fn SHELL_FindExecutable(
             lpVerb,
             key,
             classname.as_mut_ptr(),
+            classname.len(),
             command.as_mut_ptr(),
             core::mem::size_of_val(&command) as i32,
         );
@@ -1520,7 +1536,7 @@ unsafe extern "C" fn SHELL_FindExecutable(
             }
             if *lpResult == 0x22u16 {
                 let mut p = lpResult;
-                while *p.add(1) != 0x22u16 {
+                while *p.add(1) != 0x22u16 && *p.add(1) != 0 {
                     *p = *p.add(1);
                     p = p.add(1);
                 }
@@ -1544,14 +1560,14 @@ unsafe extern "C" fn SHELL_FindExecutable(
         ) > 0
         {
             if wcslen(command.as_ptr()) != 0 {
-                wcscpy(lpResult, command.as_ptr());
+                StringCchCopyW(lpResult, resultLen as usize, command.as_ptr());
                 tok = wcschr(lpResult, 0x5Eu16);
                 if !tok.is_null() {
                     *tok.add(0) = 0u16;
-                    wcscat(lpResult, xlpFile.as_ptr());
+                    StringCchCatW(lpResult, resultLen as usize, xlpFile.as_ptr());
                     tok = wcschr(command.as_ptr(), 0x5Eu16);
                     if !tok.is_null() && wcslen(tok) > 5 {
-                        wcscat(lpResult, tok.add(5));
+                        StringCchCatW(lpResult, resultLen as usize, tok.add(5));
                     }
                 }
                 retval = 33;
@@ -1912,15 +1928,14 @@ pub unsafe extern "system" fn FindExecutableW(
     }
     dirs[1 as usize] = core::ptr::null();
 
-    if GetShortPathNameW(lpFile, res.as_mut_ptr(), MAX_PATH as u32) == 0 {
-        StringCchCopyW(
-            res.as_mut_ptr(),
-            (MAX_PATH as u32) as usize,
-            lpFile,
-        );
-    }
+    // For a short name that doesn't fit, the answer is the size it needs.
+    let name_fits = match GetShortPathNameW(lpFile, res.as_mut_ptr(), res.len() as u32) {
+        0 => StringCchCopyW(res.as_mut_ptr(), res.len(), lpFile) >= 0,
+        length => (length as usize) < res.len(),
+    };
 
-    if PathResolveW(
+    if name_fits
+        && PathResolveW(
         res.as_mut_ptr(),
         dirs.as_mut_ptr(),
         (PRF_TRYPROGRAMEXTENSIONS | PRF_FIRSTDIRDEF) as u32,
@@ -2364,11 +2379,15 @@ unsafe extern "C" fn SHELL_execute_class(
         );
     }
 
-    strcpyW(classname.as_mut_ptr(), (*psei).lpClass);
+    // No class has a name that doesn't fit.
+    if StringCchCopyW(classname.as_mut_ptr(), classname.len(), (*psei).lpClass) < 0 {
+        return SE_ERR_NOASSOC as UINT_PTR;
+    }
     rslt = (SHELL_FindExecutableByVerb(
         (*psei).lpVerb,
         core::ptr::null_mut(),
         classname.as_mut_ptr(),
+        classname.len(),
         execCmd.as_mut_ptr(),
         (core::mem::size_of_val(&execCmd) as u32) as i32,
     )) as UINT_PTR;
@@ -2982,7 +3001,12 @@ unsafe extern "C" fn SHELL_execute(sei: LPSHELLEXECUTEINFOW, execfunc: SHELL_Exe
                 wszParameters = parametersBuffer.as_mut_ptr();
             } else {
                 wszParamAlloc.Attach(StrDupW(pszArgs));
+                if wszParamAlloc.m_pData.is_null() {
+                    SetLastError(ERROR_OUTOFMEMORY);
+                    return FALSE;
+                }
                 wszParameters = wszParamAlloc.m_pData;
+                sei_tmp.lpParameters = wszParameters;
             }
         } else if ((*sei).fMask & SEE_MASK_IDLIST) == SEE_MASK_IDLIST {
             let mut buffer: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
@@ -2999,6 +3023,10 @@ unsafe extern "C" fn SHELL_execute(sei: LPSHELLEXECUTEINFOW, execfunc: SHELL_Exe
                 }
 
                 let idx: i32 = space.offset_from(sei_tmp.lpFile) as i32;
+                // No file is found under a name that doesn't fit, and the next ones are longer.
+                if idx as usize >= buffer.len() {
+                    break;
+                }
                 memcpy(
                     buffer.as_mut_ptr() as *mut _,
                     sei_tmp.lpFile as *const _,
@@ -3026,7 +3054,17 @@ unsafe extern "C" fn SHELL_execute(sei: LPSHELLEXECUTEINFOW, execfunc: SHELL_Exe
                         p_mut = p_mut.offset(1);
                     }
 
-                    strcpyW(wszParameters, p_mut);
+                    if (lstrlenW(p_mut) as u32) < parametersLen {
+                        strcpyW(wszParameters, p_mut);
+                    } else {
+                        wszParamAlloc.Attach(StrDupW(p_mut));
+                        if wszParamAlloc.m_pData.is_null() {
+                            SetLastError(ERROR_OUTOFMEMORY);
+                            return FALSE;
+                        }
+                        wszParameters = wszParamAlloc.m_pData;
+                        sei_tmp.lpParameters = wszParameters;
+                    }
                     *space = 0x0000u16;
 
                     break;
@@ -3143,17 +3181,28 @@ unsafe extern "C" fn SHELL_execute(sei: LPSHELLEXECUTEINFOW, execfunc: SHELL_Exe
             execfunc,
         )) as UINT_PTR;
     } else if strncmpiW(lpFile, CPP_COM_WSTR_94FDE40D078A.as_ptr(), 3) == 0 {
-        let mut lpstrTmpFile: [u16; 256 as usize] = [0; 256 as usize];
+        let mut lpstrTmpFile: [u16; MAX_PATH as usize + 8] = [0; MAX_PATH as usize + 8];
         strcpyW(lpstrTmpFile.as_mut_ptr(), CPP_COM_WSTR_31DA8B28DF2D.as_ptr());
-        strcatW(lpstrTmpFile.as_mut_ptr(), lpFile);
-        retval = ShellExecuteW(
-            sei_tmp.hwnd,
-            sei_tmp.lpVerb,
-            lpstrTmpFile.as_ptr(),
-            core::ptr::null(),
-            core::ptr::null(),
-            0,
-        ) as UINT_PTR;
+        // The address without "http://" may have up to MAX_PATH - 1 characters, as on Windows 11.
+        retval = if lstrlenW(lpFile) >= MAX_PATH as i32
+            || StringCchCatW(lpstrTmpFile.as_mut_ptr(), lpstrTmpFile.len(), lpFile) < 0
+        {
+            SE_ERR_FNF as UINT_PTR
+        } else {
+            ShellExecuteW(
+                sei_tmp.hwnd,
+                sei_tmp.lpVerb,
+                lpstrTmpFile.as_ptr(),
+                core::ptr::null(),
+                core::ptr::null(),
+                0,
+            ) as UINT_PTR
+        };
+    }
+
+    // The search for the program leaves any error behind; the caller gets the one of the result.
+    if retval == SE_ERR_FNF as UINT_PTR || retval == SE_ERR_NOASSOC as UINT_PTR {
+        SetLastError(Win32ErrFromHInst(retval as HINSTANCE) as u32);
     }
 
     if retval <= 32 && (sei_tmp.fMask & SEE_MASK_FLAG_NO_UI) == 0 {

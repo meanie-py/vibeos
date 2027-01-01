@@ -513,7 +513,13 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
         return FALSE as BOOL;
     }
 
-    Size = (Count as ULONG) * (core::mem::size_of::<POINT>() as ULONG);
+    // The size is checked before the buffer is made.
+    let Some(cbPoints) = (Count as ULONG).checked_mul(core::mem::size_of::<POINT>() as ULONG)
+    else {
+        DC_UnlockDc(pdc);
+        return FALSE as BOOL;
+    };
+    Size = cbPoints;
 
     Points = ExAllocatePoolWithTag(PagedPool, Size as SIZE_T, GDITAG_TEMP) as LPPOINT;
     // SAFETY: both matrix operations and the copy out finish before release.
@@ -602,7 +608,13 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
         return FALSE as BOOL;
     }
 
-    Size = (Count as ULONG) * (core::mem::size_of::<POINT>() as ULONG);
+    // The size is checked before the buffer is made.
+    let Some(cbPoints) = (Count as ULONG).checked_mul(core::mem::size_of::<POINT>() as ULONG)
+    else {
+        DC_UnlockDc(pdc);
+        return FALSE as BOOL;
+    };
+    Size = cbPoints;
 
     Points = ExAllocatePoolWithTag(PagedPool, Size as SIZE_T, GDITAG_TEMP) as LPPOINT;
     // SAFETY: both matrix operations and the copy out finish before release.

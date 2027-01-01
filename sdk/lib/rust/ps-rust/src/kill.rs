@@ -1312,12 +1312,16 @@ pub unsafe extern "system" fn NtTerminateThread(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(thread) = crate::HANDLE_REFS.adopt(thread) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if thread != current_thread {
-        status = PspTerminateThreadByPointer(thread, exit_status, 0u8);
-        ObDereferenceObject(thread as PVOID);
+    if thread.as_ptr() != current_thread {
+        status = PspTerminateThreadByPointer(thread.as_ptr(), exit_status, 0u8);
+        drop(thread);
     } else {
-        ObDereferenceObject(thread as PVOID);
+        drop(thread);
         return PspTerminateThreadByPointer(current_thread, exit_status, 1u8);
     }
 
@@ -1343,6 +1347,10 @@ pub unsafe extern "system" fn NtRegisterThreadTerminatePort(port_handle: HANDLE)
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(termination_lpc_port) = crate::HANDLE_REFS.adopt(termination_lpc_port) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     termination_port = ExAllocatePoolWithTag(
         _POOL_TYPE_NonPagedPool,
@@ -1351,14 +1359,14 @@ pub unsafe extern "system" fn NtRegisterThreadTerminatePort(port_handle: HANDLE)
     ) as PTERMINATION_PORT;
     if !termination_port.is_null() {
         thread = PsGetCurrentThread();
-        (*(termination_port as *mut _TERMINATION_PORT)).Port = termination_lpc_port;
+        (*(termination_port as *mut _TERMINATION_PORT)).Port = termination_lpc_port.into_raw();
         (*(termination_port as *mut _TERMINATION_PORT)).Next =
             (*(thread as *mut _ETHREAD)).__bindgen_anon_3.TerminationPort;
         (*(thread as *mut _ETHREAD)).__bindgen_anon_3.TerminationPort = termination_port;
         return STATUS_SUCCESS;
     }
 
-    ObDereferenceObject(termination_lpc_port);
+    drop(termination_lpc_port);
     STATUS_INSUFFICIENT_RESOURCES
 }
 

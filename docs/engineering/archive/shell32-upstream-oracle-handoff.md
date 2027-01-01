@@ -42,8 +42,9 @@ Deliberately left out of `16bb138e325`:
   Move To into `CCopyMoveToMenu::DoCopyMoveToFolder`. This tree has not taken that refactor,
   so the rows stay and the old path keeps working.
 - **The `SHELL_execute` early return.** On an invoke-IDList failure, upstream now returns an
-  error instead of falling back to association-based execution. Our Rust keeps the fallback,
-  so a context-menu gap degrades to the classic path instead of failing the launch.
+  error instead of falling back to association-based execution. At the time our Rust kept the
+  fallback. Since 2027-01-01 it returns the error too. Web addresses are the exception: they start
+  their protocol's program, as on Windows 11.
 
 Still open:
 

@@ -79,6 +79,7 @@ typedef struct _E1000_ADAPTER
     ULONG CurrentTxDesc;
     ULONG LastTxDesc;
     BOOLEAN TxFull;
+    KSPIN_LOCK TransmitLock; /* the ring: descriptors, packets and the three fields above */
 
 
     /* Receive */

@@ -529,7 +529,17 @@ pub unsafe extern "system" fn AfdConnectedSocketWriteData(
 
     if ((*FCB).PollState & AFD_EVENT_CLOSE) != 0 {
         AFD_DbgPrint!(MIN_TRACE, b"Connection reset by remote peer\n\0".as_ptr() as PCHAR);
-        return UnlockAndMaybeComplete(FCB, (*FCB).PollStatus[FD_CLOSE_BIT as usize], Irp, 0);
+        // A connection this machine ended, because its address is gone: a receive that waited gets
+        // WSAECONNABORTED, a later send WSAECONNRESET (measured on Windows 11).
+        const LOCAL_DISCONNECT: NTSTATUS = 0xC000_013Bu32 as NTSTATUS;
+        const CONNECTION_RESET: NTSTATUS = 0xC000_020Du32 as NTSTATUS;
+        let ended = (*FCB).PollStatus[FD_CLOSE_BIT as usize];
+        let ended = if ended == LOCAL_DISCONNECT {
+            CONNECTION_RESET
+        } else {
+            ended
+        };
+        return UnlockAndMaybeComplete(FCB, ended, Irp, 0);
     }
 
     if ((*FCB).PollState & AFD_EVENT_ABORT) != 0 {
