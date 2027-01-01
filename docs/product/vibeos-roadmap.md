@@ -1357,6 +1357,18 @@ SHGetNewLinkInfo (9) fails only because the live CD can't be written to. Add the
   STATUS_NOT_IMPLEMENTED. It needs a thread that never ends and takes the items as APCs. Done when modrun's
   procpool suite expects `persistent: queued=200 finished=1 ran=200`. Owner: upstream-sync.
 
+- **The built-in kernel debugger (`kdbg-rust`) is linked on amd64, but nothing starts it.** None of its commands has ever run
+  from the Rust. The structure sizes in `!pool`, `idt`, `gdt` and the expression registers were compared only with the C and with the
+  structures' definitions. Owner: lint-rs. To do, as a request of its own and only behind a boot option, off by default:
+  - Connect it: the fourth provider in `kd-rust` (`KdMax`, `InitRoutines`), and the calls in `kd64-rust`'s `kdapi.rs` that the C's
+    `ntoskrnl.h` sends to `KdbgSendPacket` and `KdbgReceivePacket`.
+  - Input: the `KdIoReadLine` part of the C's `KdReceivePacket`. Without it the prompt never gets a line.
+  - Output: in a trial boot, text printed through `KdbPuts` did not reach the serial log. The cause is not known.
+  - First: in that trial an exception during device enumeration opened the prompt, before `KDBinit` was read. Find its code and address,
+    which an ordinary boot can log without the debugger, and whether the C would have stopped there too.
+  - Done when a test stops, runs `!pool`, backtrace, registers, memory and processes, and continues; when the commands survive bad
+    addresses; and when a boot without the option behaves as before.
+
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. (`KiSaveProcessorControlState` and its Restore are written, tested in QEMU, and untested on a
 real Pi.)
