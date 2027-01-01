@@ -854,7 +854,7 @@ unsafe fn ExpGetFirmwareRegion(
     }
     let id = (*Info).TableID;
     if !FIRM_REGIONS.contains(&id) {
-        return STATUS_NOT_FOUND;
+        return STATUS_NOT_IMPLEMENTED; // ERROR_INVALID_FUNCTION, as Windows 11 answers
     }
     *DataSize = FIRM_REGION_SIZE;
     if FIRM_REGION_SIZE <= DataBufSize {

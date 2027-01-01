@@ -52,7 +52,7 @@ pub(crate) fn parse(src: &str) -> Result<tree_sitter::Tree, String> {
     parser
         .set_language(&tree_sitter_rust::LANGUAGE.into())
         .map_err(|e| e.to_string())?;
-    let tree = parser.parse(src, None).ok_or("Rust parse failed")?;
+    let tree = crate::rust_syntax::parse(&mut parser, src).ok_or("Rust parse failed")?;
     if tree.root_node().has_error() {
         let mut node = tree.root_node();
         while !node.is_error() && !node.is_missing() {

@@ -3,7 +3,8 @@
  *
  * A small server in this program answers on 127.0.0.1:53. Like 9.9.9.9 it refuses a query that
  * doesn't ask for recursion. The names are asked for without the DNS Client service, as the live CD
- * runs, and then with it; only the service reads the hosts file. dnsq calls DnsQuery itself; this goes the way programs go. The expected
+ * runs, and then with it; only the service reads the hosts file and remembers answers: for as long as
+ * their TTL says, each type by itself, and a "no" for some seconds. dnsq calls DnsQuery itself; this goes the way programs go. The expected
  * codes are Windows 11's. "namelookup prepared": the caller has set server, domain and hosts file.
  * Verdict: "[NAMELOOKUP] done VERDICT=PASS". */
 #define _WIN32_WINNT 0x0601
@@ -21,9 +22,14 @@ ULONG __cdecl DbgPrint(const char *Format, ...);
 #endif
 #define DOMAIN "lookup.example"
 #define SERVICE_DLL "%SystemRoot%\\system32\\dnsrslvr.dll"
+#define HOSTS_TTL 604800 /* from when the service reads the file */
 #define PARAMETERS "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters"
 
 static LONG queries, refused;
+/* For the questions about the cache: how often the server was asked for `watched`, and whether the
+ * names that start with "later" exist yet. */
+static char watched[64];
+static LONG asked, exists;
 
 /* The question's name in dots and lower case. Returns where its type starts, or 0. */
 static int name_of(const BYTE *q, int len, char *out)
@@ -65,6 +71,10 @@ static DWORD WINAPI server(void *arg)
         end = type + 4;
         a = q[type] == 0 && q[type + 1] == 1;
         InterlockedIncrement(&queries);
+        if (!lstrcmpA(name, watched))
+            InterlockedIncrement(&asked);
+        if (!lstrcmpA(name, "silent." DOMAIN))
+            continue;
         q[7] = q[8] = q[9] = q[10] = q[11] = 0; /* no answer, authority or additional record so far */
         if (!(q[2] & 1))
         {
@@ -90,7 +100,20 @@ static DWORD WINAPI server(void *arg)
             }
             else if (!lstrcmpA(name, "only6." DOMAIN))
                 found = TRUE;
-            if (!found)
+            else if (!lstrcmpA(name, "ttl0." DOMAIN) || !lstrcmpA(name, "ttl2." DOMAIN) || !lstrcmpA(name, "ttl9." DOMAIN) ||
+                     (!lstrcmpA(name, "later." DOMAIN) && exists))
+            {
+                /* Another address each time; the digit in the name is the TTL in seconds. */
+                BYTE rr[] = {0xC0, 12, 0, 1, 0, 1, 0, 0, 0, name[3] == 'e' ? 60 : name[3] - '0', 0, 4, 10, 1, 2, (BYTE)queries};
+                found = TRUE;
+                if (a)
+                    CopyMemory(q + end, rr, sizeof(rr)), end += sizeof(rr), q[7] = 1;
+            }
+            if (!lstrcmpA(name, "servfail." DOMAIN))
+                q[3] |= 2;
+            else if (!lstrcmpA(name, "refused." DOMAIN))
+                q[3] |= 5;
+            else if (!found)
                 q[3] |= 3;
         }
         q[2] |= 0x80;
@@ -219,6 +242,88 @@ static BOOL use_hosts(void)
 }
 #endif
 
+/* One DnsQuery. `ttl` is the highest the first record may have; it may be one second less. `times`: how often
+ * the server is asked, -1 for any. Returns the address, or 0. */
+static DWORD query(const char *what, const char *name, WORD type, DWORD options, BOOL ansi, DNS_STATUS status, DWORD ttl, LONG times)
+{
+    DNS_RECORD *r = NULL;
+    WCHAR wide[64], *text;
+    DNS_STATUS got;
+    DWORD address = 0;
+    BOOL ok;
+
+    lstrcpyA(watched, name);
+    asked = 0;
+    MultiByteToWideChar(CP_ACP, 0, name, -1, wide, 64);
+    got = ansi ? DnsQuery_A(name, type, options, NULL, &r, NULL) : DnsQuery_W(wide, type, options, NULL, &r, NULL);
+    ok = got == status && (times < 0 || asked == times) && !r == !!status;
+    if (r)
+    {
+        /* The caller's name, perhaps with a dot at the end, in the caller's kind of text. */
+        text = ansi ? wide : (WCHAR *)r->pName;
+        if (ansi)
+            MultiByteToWideChar(CP_ACP, 0, (char *)r->pName, -1, wide, 64);
+        ok = ok && r->wType == type && r->Flags.S.Section == DnsSectionAnswer && r->dwTtl <= ttl && r->dwTtl + (ttl == HOSTS_TTL ? 3600 : 1) >= ttl;
+        for (; *name; name++, text++)
+            ok = ok && *text == (WCHAR)*name;
+        ok = ok && (type == DNS_TYPE_PTR ? text[0] == '.' && !text[1] : !text[0]);
+        if (type == DNS_TYPE_A)
+            address = r->Data.A.IpAddress;
+        if (type == DNS_TYPE_PTR)
+            ok = ok && !(ansi ? lstrcmpA((char *)r->Data.PTR.pNameHost, "hosts4") : lstrcmpW((WCHAR *)r->Data.PTR.pNameHost, L"hosts4"));
+    }
+    bad += !ok;
+    SAY("[NAMELOOKUP] %-26s DnsQuery_%c %ld, TTL %lu, %ld asked, ..%lu%s\n", what, ansi ? 'A' : 'W', got, r ? r->dwTtl : 0, asked,
+        address >> 24, ok ? "" : " WRONG");
+    if (r)
+        DnsRecordListFree(r, DnsFreeRecordList);
+    return address;
+}
+
+static void same(BOOL is)
+{
+    bad += !is;
+    if (!is)
+        SAY("[NAMELOOKUP]   the address is WRONG: the old one where a new one belongs, or the reverse\n");
+}
+
+/* What the DNS Client service remembers. */
+static void cache(void)
+{
+    DWORD first;
+
+    first = query("TTL 2", "ttl2." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 2, 1);
+    same(first == query("at once", "ttl2." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 2, 0));
+    Sleep(2600);
+    same(first != query("after 2.6 s", "ttl2." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 2, 1));
+    first = query("TTL 0", "ttl0." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 0, 1);
+    same(first != query("at once", "ttl0." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 0, 1));
+    query("TTL 0, cache only", "ttl0." DOMAIN, DNS_TYPE_A, DNS_QUERY_NO_WIRE_QUERY, FALSE, DNS_ERROR_RECORD_DOES_NOT_EXIST, 0, 0);
+    first = query("TTL 9", "ttl9." DOMAIN, DNS_TYPE_A, 0, TRUE, 0, 9, 1);
+    query("another type, cache only", "ttl9." DOMAIN, DNS_TYPE_AAAA, DNS_QUERY_NO_WIRE_QUERY, FALSE, DNS_ERROR_RECORD_DOES_NOT_EXIST, 0, 0);
+    Sleep(3100);
+    same(first == query("after 3.1 s", "ttl9." DOMAIN, DNS_TYPE_A, 0, TRUE, 0, 6, 0));
+    query("no such name", "later." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_ERROR_RCODE_NAME_ERROR, 0, 1);
+    exists = 1;
+    query("now there is one", "later." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_ERROR_RCODE_NAME_ERROR, 0, 0);
+    Sleep(10500);
+    query("after 10.5 s", "later." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 60, 1);
+    query("no data", "only6." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_INFO_NO_RECORDS, 0, -1);
+    query("server failure", "servfail." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_ERROR_RCODE_SERVER_FAILURE, 0, -1);
+    query("at once", "servfail." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_ERROR_RCODE_SERVER_FAILURE, 0, 0);
+    ask("server failure", "servfail." DOMAIN, WSATRY_AGAIN, WSATRY_AGAIN, "-");
+    query("refused", "refused." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_ERROR_RCODE_REFUSED, 0, -1);
+    ask("refused", "refused." DOMAIN, WSAHOST_NOT_FOUND, WSAHOST_NOT_FOUND, "-");
+    query("no answer", "silent." DOMAIN, DNS_TYPE_A, 0, FALSE, ERROR_TIMEOUT, 0, -1);
+    ask("no answer", "silent." DOMAIN, WSAHOST_NOT_FOUND, WSAHOST_NOT_FOUND, "-");
+    query("hosts file, IPv4", "hosts4", DNS_TYPE_A, 0, FALSE, 0, HOSTS_TTL, 0);
+    query("hosts file, IPv6", "hosts6", DNS_TYPE_AAAA, 0, FALSE, 0, HOSTS_TTL, 0);
+    query("hosts file, IPv6", "hosts6", DNS_TYPE_AAAA, 0, TRUE, 0, HOSTS_TTL, 0);
+    query("hosts file, not IPv6", "hosts4", DNS_TYPE_AAAA, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 0);
+    query("hosts file, reverse", "6.5.4.10.in-addr.arpa", DNS_TYPE_PTR, 0, FALSE, 0, HOSTS_TTL, 0);
+    query("hosts file, reverse", "6.5.4.10.in-addr.arpa", DNS_TYPE_PTR, 0, TRUE, 0, HOSTS_TTL, 0);
+}
+
 static void names(void)
 {
     ask("a name", "host." DOMAIN, 0, 0, "10.1.2.3");
@@ -280,6 +385,7 @@ int __cdecl main(int argc, char **argv)
 #endif
     ask("hosts file, IPv4", "hosts4", 0, 0, "10.4.5.6");
     ask("hosts file, IPv6 only", "hosts6", WSANO_DATA, WSAHOST_NOT_FOUND, "-");
+    cache();
     SAY("[NAMELOOKUP] %ld queries, %ld without recursion\n", queries, refused);
     bad += refused != 0;
     SAY("[NAMELOOKUP] done VERDICT=%s wrong=%d\n", bad ? "FAIL" : "PASS", bad);

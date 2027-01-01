@@ -1405,6 +1405,7 @@ impl Vm {
         let asked = vm_memory::Asked {
             need: vm_memory::need(&args, default, accel),
             landing: class == "integration",
+            winref: false,
             fair: on(env, "VIBEOS_HOSTLOCK_FAIR"),
             meta: json!({"v":1,"pid":std::process::id(),"kind":format!("boot:{}", self.config.arch),"cwd":self.repo,"work_dir":self.config.work_dir,"job_class":class}),
             timeout,
@@ -1716,12 +1717,13 @@ impl Vm {
                 "prepare_seconds".into(),
                 preparation.elapsed().as_secs_f64(),
             );
+            let memory = self.admission.as_ref().and_then(|a| a.memory.as_ref()).map(vm_memory::started_on);
             atomic_json(
                 &self
                     .config
                     .live_log
                     .with_file_name(format!("{}_launch.json", self.config.arch)),
-                &json!({"arch":self.config.arch,"backend":self.config.backend,"accel":accel,"argv":command,"timings":self.launch_timings}),
+                &json!({"arch":self.config.arch,"backend":self.config.backend,"accel":accel,"argv":command,"timings":self.launch_timings,"memory":memory}),
             )?;
             // The guest's memory is taken by the time QEMU answers.
             if let Some(memory) = self.admission.as_mut().and_then(|a| a.memory.as_mut()) {

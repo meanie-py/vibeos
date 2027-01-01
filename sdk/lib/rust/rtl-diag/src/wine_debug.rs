@@ -84,6 +84,9 @@ unsafe fn alloc_buffer(size: usize) -> *mut core::ffi::c_char {
 
 unsafe fn free_buffers() {
     let slot = find_thread_slot();
+    // As in the C, a thread's texts are never freed. Turning this round alone would free them too
+    // early: each log line prints its process and thread through wine_dbg_printf, which comes here,
+    // before it prints the texts its arguments point to.
     if slot != -1 {
         return;
     }
@@ -103,12 +106,19 @@ pub unsafe extern "C" fn wine_dbg_vsprintf(format: *const core::ffi::c_char, val
 
     let mut len: core::ffi::c_int;
 
+    // Both lengths are checked: a format that can't be printed gives -1.
     len = _vsnprintf(core::ptr::null_mut(), 0, format, valist);
+    if len < 0 {
+        return c"<format failed>".as_ptr();
+    }
     let buffer = alloc_buffer((len + 1) as usize);
     if buffer.is_null() {
         return b"<allocation failed>\0".as_ptr() as *const core::ffi::c_char;
     }
     len = _vsnprintf(buffer, len as usize, format, valist);
+    if len < 0 {
+        return c"<format failed>".as_ptr();
+    }
     *buffer.offset(len as isize) = 0;
     buffer
 }
