@@ -1755,9 +1755,19 @@ pub unsafe extern "system" fn USBPORT_DmaEndpointActive(
             .wrapping_sub(core::mem::offset_of!(USBPORT_TRANSFER, TransferLink))
             as *mut USBPORT_TRANSFER;
 
+        // The C asks this after submitting: a cancelled transfer that is not sent yet need not be
+        // sent, and one the miniport refuses would never get this far.
+        if ((*Transfer).Flags & (TRANSFER_FLAG_CANCELED | TRANSFER_FLAG_ABORTED)) != 0 {
+            return USBPORT_ENDPOINT_PAUSED;
+        }
+
         if ((*Transfer).Flags & TRANSFER_FLAG_SUBMITED) == 0
             && ((*Endpoint).Flags & ENDPOINT_FLAG_NUKE) == 0
         {
+            if crate::retry::must_wait(Endpoint, Transfer) {
+                return USBPORT_ENDPOINT_ACTIVE;
+            }
+
             KeAcquireSpinLock(
                 (core::ptr::addr_of_mut!((*FdoExtension).MiniportSpinLock) as *mut usize),
                 core::ptr::addr_of_mut!(OldIrql),
@@ -1776,6 +1786,8 @@ pub unsafe extern "system" fn USBPORT_DmaEndpointActive(
                     (*Transfer).MiniportTransfer,
                     core::ptr::null_mut(),
                 );
+            } else if crate::retry::test_refuses(Endpoint, Transfer) {
+                MpStatus = MP_STATUS_FAILURE;
             } else {
                 MpStatus = ((*Packet).SubmitTransfer).expect("non-null function pointer")(
                     (*FdoExtension).MiniPortExt,
@@ -1800,18 +1812,16 @@ pub unsafe extern "system" fn USBPORT_DmaEndpointActive(
                     ASSERT!(0);
                 }
 
+                crate::retry::refused(FdoExtension, Endpoint, Transfer, MpStatus);
                 return USBPORT_ENDPOINT_ACTIVE;
             }
 
+            crate::retry::accepted(Transfer);
             (*Transfer).Flags |= TRANSFER_FLAG_SUBMITED;
             KeQuerySystemTime(core::ptr::addr_of_mut!((*Transfer).Time));
 
             TimeOut.QuadPart = 10000 * (*Transfer).TimeOut as i64;
             (*Transfer).Time.QuadPart += TimeOut.QuadPart;
-        }
-
-        if ((*Transfer).Flags & (TRANSFER_FLAG_CANCELED | TRANSFER_FLAG_ABORTED)) != 0 {
-            return USBPORT_ENDPOINT_PAUSED;
         }
 
         Entry = (*Transfer).TransferLink.Flink;

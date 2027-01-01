@@ -132,7 +132,7 @@ pub unsafe extern "system" fn RtlInitializeContext(
     ThreadStartAddress: PTHREAD_START_ROUTINE,
     StackBase: PINITIAL_TEB,
 ) {
-    core::ptr::write_bytes(ThreadContext, 0, 1); /* RtlZeroMemory */
+    ntkrnl_sys::rtl::RtlZeroMemory(ThreadContext.cast(), core::mem::size_of::<CONTEXT>() as _);
 
     (*ThreadContext).Pc = core::mem::transmute::<PTHREAD_START_ROUTINE, ULONG64>(ThreadStartAddress);
     (*ThreadContext).Sp = StackBase as ULONG64;

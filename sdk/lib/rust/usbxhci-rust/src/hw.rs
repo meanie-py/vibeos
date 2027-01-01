@@ -76,6 +76,11 @@ pub const SPEED_LOW: u32 = 2;
 pub const SPEED_HIGH: u32 = 3;
 pub const SPEED_SUPER: u32 = 4;
 
+/// SuperSpeed or faster: 5 to 7 are 10 Gbit/s and the two-lane rates (7.2.2.1.1).
+pub fn is_super_speed(id: u32) -> bool {
+    id >= SPEED_SUPER
+}
+
 // ---- Runtime registers (5.5), offsets from BAR0 + RTSOFF ----
 pub const MFINDEX: usize = 0x00;
 pub const IR0: usize = 0x20; // interrupter 0 register set

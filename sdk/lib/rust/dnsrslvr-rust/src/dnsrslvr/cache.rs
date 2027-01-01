@@ -2,27 +2,192 @@ use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-static mut DnsCache: RESOLVER_CACHE = unsafe { core::mem::zeroed() };
+static mut DnsCache: RESOLVER_CACHE = RESOLVER_CACHE {
+    Lock: RTL_CRITICAL_SECTION {
+        DebugInfo: core::ptr::null_mut(),
+        LockCount: 0,
+        RecursionCount: 0,
+        OwningThread: core::ptr::null_mut(),
+        LockSemaphore: core::ptr::null_mut(),
+        SpinCount: 0,
+    },
+    RecordList: LIST_ENTRY {
+        Flink: core::ptr::null_mut(),
+        Blink: core::ptr::null_mut(),
+    },
+};
 static mut DnsCacheInitialized: BOOL = 0i32;
 
-/// Whether an entry keyed by `owner` (its first record's name) answers a query for `name`.
+/// winerror.h: the cache holds nothing about the name and type.
+pub const DNS_ERROR_RECORD_DOES_NOT_EXIST: u32 = 9701;
+/// How long "no such name", "no data" and a server failure are remembered. Windows 11 still had
+/// the first two after 4 s and asked again after 10 s, whatever the server's SOA said (winref
+/// 20261231-162201-EA114e).
+const NEGATIVE_MS: u64 = 5000;
+/// The longest an answer is kept, however large its TTL.
+const MAX_TTL: u32 = 86400;
+
+extern "system" {
+    fn GetTickCount64() -> u64;
+}
+
+/// What is known about one name and record type. The C's RESOLVER_CACHE_ENTRY held only the
+/// records and had no way to say when they expire, which type was asked for, or that there are
+/// none.
+#[repr(C)]
+struct Entry {
+    link: LIST_ENTRY,
+    /// The name asked for, in memory of its own.
+    name: &'static [u16],
+    /// The first record's name, which is the full one if the name was found through the search
+    /// list; without records `name` again. Lives as long as `records`.
+    owner: &'static [u16],
+    kind: u16,
+    hosts: bool,
+    /// ERROR_SUCCESS with records, or the error remembered without any.
+    status: u32,
+    added: u64,
+    /// In ms from `added`; a hosts-file entry ignores it.
+    life: u64,
+    records: PDNS_RECORDW,
+}
+
+impl Entry {
+    fn at(link: *mut LIST_ENTRY) -> *mut Entry {
+        link.wrapping_byte_sub(core::mem::offset_of!(Entry, link)) as *mut Entry
+    }
+    fn is_about(&self, name: &[u16]) -> bool {
+        names_match(self.name, name) || names_match(self.owner, name)
+    }
+    fn is_of(&self, kind: u16) -> bool {
+        self.kind == kind || kind == DNS_TYPE_ANY as u16
+    }
+    fn expired(&self, now: u64) -> bool {
+        !self.hosts && now.saturating_sub(self.added) >= self.life
+    }
+}
+
+/// Remove every entry `gone` picks. The caller holds the lock.
+unsafe fn remove_where(mut gone: impl FnMut(&Entry) -> bool) -> bool {
+    let head = core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList);
+    let mut link = (*head).Flink;
+    let mut any = false;
+    while link != head {
+        let next = (*link).Flink;
+        let entry = Entry::at(link);
+        if gone(&*entry) {
+            RemoveEntryList(link);
+            if !(*entry).records.is_null() {
+                DnsRecordListFree((*entry).records, DnsFreeRecordList);
+            }
+            HeapFree(GetProcessHeap(), 0, (*entry).name.as_ptr() as _);
+            HeapFree(GetProcessHeap(), 0, entry as _);
+            any = true;
+        }
+        link = next;
+    }
+    any
+}
+
+/// The characters of a string that ends with 0; none for a null pointer.
+unsafe fn text(s: LPCWSTR) -> &'static [u16] {
+    if s.is_null() {
+        return &[];
+    }
+    core::slice::from_raw_parts(s, wcslen(s) as usize)
+}
+
+/// Remember how a query ended, in place of what was known: the records for as long as the
+/// shortest of their TTLs says, an answer without any for a few seconds, and other errors not at
+/// all. The names in the hosts file are loaded once and stay, and one may have several records.
+pub unsafe fn remember(name: LPCWSTR, kind: u16, status: u32, records: PDNS_RECORDW, hosts: bool) {
+    let life = match status {
+        ERROR_SUCCESS if !records.is_null() => {
+            let mut ttl = MAX_TTL;
+            let mut r = records;
+            while !r.is_null() {
+                ttl = ttl.min((*r).dwTtl);
+                r = (*r).pNext;
+            }
+            u64::from(ttl) * 1000
+        }
+        DNS_ERROR_RCODE_NAME_ERROR | DNS_INFO_NO_RECORDS | DNS_ERROR_RCODE_SERVER_FAILURE => {
+            NEGATIVE_MS
+        }
+        _ => 0,
+    };
+    let name = text(name);
+    if life == 0 || name.is_empty() {
+        return;
+    }
+    let own = if status == ERROR_SUCCESS {
+        DnsRecordSetCopyEx(records, DnsCharSetUnicode, DnsCharSetUnicode)
+    } else {
+        core::ptr::null_mut()
+    };
+    let size = core::mem::size_of::<Entry>() as SIZE_T;
+    let entry = HeapAlloc(GetProcessHeap(), 0, size) as *mut Entry;
+    let copy = HeapAlloc(GetProcessHeap(), 0, core::mem::size_of_val(name) as SIZE_T) as *mut u16;
+    if entry.is_null() || copy.is_null() || (own.is_null() && status == ERROR_SUCCESS) {
+        HeapFree(GetProcessHeap(), 0, entry as _);
+        HeapFree(GetProcessHeap(), 0, copy as _);
+        if !own.is_null() {
+            DnsRecordListFree(own, DnsFreeRecordList);
+        }
+        return;
+    }
+    core::ptr::copy_nonoverlapping(name.as_ptr(), copy, name.len());
+    let name: &'static [u16] = core::slice::from_raw_parts(copy, name.len());
+    let now = GetTickCount64();
+    core::ptr::write(
+        entry,
+        Entry {
+            link: core::mem::zeroed(),
+            name,
+            owner: if own.is_null() {
+                name
+            } else {
+                text((*own).pName)
+            },
+            kind,
+            hosts,
+            status,
+            added: now,
+            life,
+            records: own,
+        },
+    );
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
+        remove_where(|e| {
+            e.expired(now) || (!hosts && !e.hosts && e.kind == kind && names_match(e.name, name))
+        });
+        InsertTailList(
+            core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList),
+            core::ptr::addr_of_mut!((*entry).link),
+        );
+    })
+}
+// winerror.h
+const DNS_ERROR_RCODE_SERVER_FAILURE: u32 = 9002;
+const DNS_ERROR_RCODE_NAME_ERROR: u32 = 9003;
+
+/// Whether `owner` (the name an entry was asked for, or its first record's) is `name`.
 /// dnsapi names records as Windows 11 does, without the trailing dot (winref
 /// 20261205-090127-DHlmtS: `one.one.one.one` for the absolute query `one.one.one.one.`), so
 /// one trailing dot on either side is not part of the name. The C compared the strings
 /// whole, which was right only while dnsapi echoed the caller's string as every owner.
-unsafe fn names_match(owner: LPCWSTR, name: LPCWSTR) -> bool {
-    if owner.is_null() || name.is_null() {
-        return false;
-    }
-    let bare = |p: LPCWSTR| {
-        let mut n = wcslen(p);
-        if n > 1 && *p.add(n - 1) == b'.' as u16 {
-            n -= 1;
+fn names_match(owner: &[u16], name: &[u16]) -> bool {
+    fn bare(s: &[u16]) -> &[u16] {
+        match s {
+            [rest @ .., last] if !rest.is_empty() && *last == b'.' as u16 => rest,
+            _ => s,
         }
-        n
-    };
-    let n = bare(owner);
-    n == bare(name) && _wcsnicmp(owner, name, n) == 0
+    }
+    let lower = |c: &u16| u8::try_from(*c).map_or(*c, |b| b.to_ascii_lowercase() as u16);
+    bare(owner)
+        .iter()
+        .map(lower)
+        .eq(bare(name).iter().map(lower))
 }
 
 #[no_mangle]
@@ -50,55 +215,29 @@ pub unsafe extern "C" fn DnsIntCacheFree() {
     DnsCacheInitialized = 0;
 }
 #[no_mangle]
-pub unsafe extern "C" fn DnsIntCacheRemoveEntryItem(CacheEntry: *mut RESOLVER_CACHE_ENTRY) {
-    RemoveEntryList(core::ptr::addr_of_mut!((*CacheEntry).CacheLink));
-    DnsRecordListFree((*CacheEntry).Record, DnsFreeRecordList);
-    HeapFree(GetProcessHeap(), 0, CacheEntry as _);
-}
-#[no_mangle]
 pub unsafe extern "C" fn DnsIntCacheFlush(ulFlags: ULONG) -> DNS_STATUS {
     seh_lock::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
-
-        let mut entry = (*core::ptr::addr_of_mut!(DnsCache)).RecordList.Flink;
-        while entry != core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList) {
-            let next_entry = (*entry).Flink;
-
-            let cache_entry = (entry as *const u8)
-                .sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink))
-                as *mut RESOLVER_CACHE_ENTRY;
-
-            if ((ulFlags & CACHE_FLUSH_HOSTS_FILE_ENTRIES) != 0 && (*cache_entry).bHostsFileEntry != (0u8) as i32)
-                || ((ulFlags & CACHE_FLUSH_NON_HOSTS_FILE_ENTRIES) != 0 && (*cache_entry).bHostsFileEntry == (0u8) as i32)
-            {
-                DnsIntCacheRemoveEntryItem(cache_entry);
-            }
-
-            entry = next_entry;
-        }
-
+        remove_where(|e| {
+            let flag = if e.hosts {
+                CACHE_FLUSH_HOSTS_FILE_ENTRIES
+            } else {
+                CACHE_FLUSH_NON_HOSTS_FILE_ENTRIES
+            };
+            ulFlags & flag != 0
+        });
     });
-
     ERROR_SUCCESS
 }
 #[no_mangle]
 pub unsafe extern "C" fn DnsIntFlushCacheEntry(pszName: LPCWSTR, wType: WORD) -> DNS_STATUS {
+    let name = text(pszName);
     seh_lock::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
-        let list_head: *mut LIST_ENTRY = core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList);
-        let mut entry: *mut LIST_ENTRY = (*list_head).Flink;
-        while entry != list_head {
-            let next_entry: *mut LIST_ENTRY = (*entry).Flink;
-            let cache_entry: *mut RESOLVER_CACHE_ENTRY = (entry as *mut u8).sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink)) as *mut RESOLVER_CACHE_ENTRY;
-            let record_ptr: *mut DNS_RECORD = (*cache_entry).Record;
-            if names_match((*record_ptr).pName, pszName) && (*cache_entry).bHostsFileEntry == (0u8) as i32 {
-                if wType == (DNS_TYPE_ANY) as u16 || (*record_ptr).wType == wType {
-                    DnsIntCacheRemoveEntryItem(cache_entry);
-                }
-            }
-            entry = next_entry;
-        }
+        remove_where(|e| !e.hosts && e.is_of(wType) && e.is_about(name));
     });
     ERROR_SUCCESS
 }
+/// The answer the cache holds: ERROR_SUCCESS with a copy of the records, a remembered error, or
+/// DNS_ERROR_RECORD_DOES_NOT_EXIST if it knows nothing.
 #[no_mangle]
 pub unsafe extern "C" fn DnsIntCacheGetEntryByName(
     Name: LPCWSTR,
@@ -106,154 +245,98 @@ pub unsafe extern "C" fn DnsIntCacheGetEntryByName(
     dwFlags: u32,
     Record: *mut *mut DNS_RECORDW,
 ) -> u32 {
-    let mut status: u32 = DNS_INFO_NO_RECORDS;
-
+    let _ = dwFlags;
     *Record = core::ptr::null_mut();
-
-    seh_lock::with_critsec(core::ptr::addr_of!(DnsCache.Lock) as *mut _, || {
-
-        let mut NextEntry = (*core::ptr::addr_of!(DnsCache.RecordList)).Flink;
-        while NextEntry as *const _ != core::ptr::addr_of!(DnsCache.RecordList) as *const _ {
-            let CacheEntry = (NextEntry as *const u8)
-                .sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink))
-                as *mut RESOLVER_CACHE_ENTRY;
-
-            if names_match((*(*CacheEntry).Record).pName, Name) {
-                *Record = DnsRecordSetCopyEx(
-                    (*CacheEntry).Record,
-                    DnsCharSetUnicode,
-                    DnsCharSetUnicode,
-                );
-                status = ERROR_SUCCESS;
-                break;
-            }
-
-            NextEntry = (*NextEntry).Flink;
-        }
-
-    });
-
-    status
-}
-#[no_mangle]
-pub unsafe extern "C" fn DnsIntCacheRemoveEntryByName(Name: LPCWSTR) -> i32 {
-    let mut Ret: i32 = 0;
-    let mut NextEntry: PLIST_ENTRY = core::ptr::null_mut();
-    let mut CacheEntry: *mut RESOLVER_CACHE_ENTRY = core::ptr::null_mut();
-
-    /* Lock the cache */
+    let name = text(Name);
     seh_lock::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
-
-        /* Match the Id with all the entries in the List */
-        let record_list = core::ptr::addr_of!(DnsCache.RecordList) as *mut LIST_ENTRY;
-        NextEntry = (*record_list).Flink;
-        while NextEntry != record_list {
-            /* Get the Current Entry */
-            let offset = core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink);
-            CacheEntry = (NextEntry as usize - offset) as *mut RESOLVER_CACHE_ENTRY;
-
-            /* Check if this is the Catalog Entry ID we want */
-            if names_match((*(*CacheEntry).Record).pName, Name) {
-                /* Remove the entry */
-                DnsIntCacheRemoveEntryItem(CacheEntry);
-                Ret = 1;
-                break;
+        let now = GetTickCount64();
+        let head = core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList);
+        let mut status = DNS_ERROR_RECORD_DOES_NOT_EXIST;
+        let mut link = (*head).Flink;
+        while link != head {
+            let entry = &*Entry::at(link);
+            link = (*link).Flink;
+            if entry.expired(now) || !entry.is_about(name) {
+                continue;
             }
-
-            NextEntry = (*NextEntry).Flink;
-        }
-
-        /* Release the cache */
-    });
-
-    /* Return */
-    Ret
-}
-#[no_mangle]
-pub unsafe extern "C" fn DnsIntCacheAddEntry(Record: PDNS_RECORDW, bHostsFileEntry: BOOLEAN) {
-    seh_lock::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
-        let entry = HeapAlloc(GetProcessHeap(), 0, (core::mem::size_of::<RESOLVER_CACHE_ENTRY>()) as SIZE_T) as *mut RESOLVER_CACHE_ENTRY;
-        if entry.is_null() {
-            // The C returned here still holding the lock; the closure releases it.
-            return;
-        }
-        // A resolved entry REPLACES an older one for the same name. The C only appended, and a
-        // query whose answer is owned by another name never hits (a search-list join asks
-        // `host` and is answered for `host.corp.example`), so every repeat of it added another
-        // copy for the life of the service. Hosts-file entries are loaded once and kept apart.
-        if bHostsFileEntry == 0 && !Record.is_null() {
-            let head = core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList);
-            let mut link = (*head).Flink;
-            while link != head {
-                let next = (*link).Flink;
-                let old = (link as *mut u8).sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink)) as *mut RESOLVER_CACHE_ENTRY;
-                if (*old).bHostsFileEntry == 0 && names_match((*(*old).Record).pName, (*Record).pName) {
-                    DnsIntCacheRemoveEntryItem(old);
+            if !entry.is_of(wType) {
+                // A name in the hosts file is answered from it alone: with another type only, there
+                // is no data (Windows 11, winref 20261231-162201-EA114e).
+                if entry.hosts {
+                    status = DNS_INFO_NO_RECORDS;
                 }
-                link = next;
+                continue;
             }
+            if entry.status != ERROR_SUCCESS {
+                return entry.status;
+            }
+            let copy = DnsRecordSetCopyEx(entry.records, DnsCharSetUnicode, DnsCharSetUnicode);
+            if copy.is_null() {
+                return ERROR_OUTOFMEMORY;
+            }
+            // Windows 11 returns what is left of the TTL, also for the hosts file's names.
+            let age = (now.saturating_sub(entry.added) / 1000) as u32;
+            let mut r = copy;
+            while !r.is_null() {
+                (*r).dwTtl = (*r).dwTtl.saturating_sub(age);
+                r = (*r).pNext;
+            }
+            *Record = copy;
+            return ERROR_SUCCESS;
         }
-        (*entry).bHostsFileEntry = (bHostsFileEntry) as i32;
-        (*entry).Record = DnsRecordSetCopyEx(Record, DnsCharSetUnicode, DnsCharSetUnicode);
-        let cache = core::ptr::addr_of_mut!(DnsCache);
-        InsertTailList(
-            core::ptr::addr_of_mut!((*cache).RecordList),
-            core::ptr::addr_of_mut!((*entry).CacheLink),
-        );
+        status
     })
 }
 #[no_mangle]
-pub unsafe extern "C" fn DnsIntCacheGetEntries(
-    ppCacheEntries: *mut *mut DNS_CACHE_ENTRY,
-) -> u32 {
-    let mut p_last_entry: *mut DNS_CACHE_ENTRY = core::ptr::null_mut();
-
+pub unsafe extern "C" fn DnsIntCacheRemoveEntryByName(Name: LPCWSTR) -> i32 {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
+        remove_where(|e| e.is_about(text(Name)))
+    }) as i32
+}
+#[no_mangle]
+pub unsafe extern "C" fn DnsIntCacheAddEntry(Record: PDNS_RECORDW, bHostsFileEntry: BOOLEAN) {
+    if Record.is_null() {
+        return;
+    }
+    let (name, kind, hosts) = ((*Record).pName, (*Record).wType, bHostsFileEntry != 0);
+    remember(name, kind, ERROR_SUCCESS, Record, hosts);
+}
+#[no_mangle]
+pub unsafe extern "C" fn DnsIntCacheGetEntries(ppCacheEntries: *mut *mut DNS_CACHE_ENTRY) -> u32 {
     // The C returned with the lock still held when it ran out of memory.
     seh_lock::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
         *ppCacheEntries = core::ptr::null_mut();
-
-        let mut next_entry: *mut LIST_ENTRY = DnsCache.RecordList.Flink;
-        let record_list_ptr = core::ptr::addr_of!(DnsCache.RecordList) as *mut LIST_ENTRY;
-
-        while next_entry != record_list_ptr {
-            // Get the Current Entry using CONTAINING_RECORD
-            let cache_entry: *mut RESOLVER_CACHE_ENTRY = {
-                let offset = core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink);
-                (next_entry as *const u8).sub(offset) as *mut _
-            };
-
-            // DPRINT lines omitted (debug only)
-
-            let new_entry = midl_user_allocate((core::mem::size_of::<DNS_CACHE_ENTRY>()) as SIZE_T)
+        let now = GetTickCount64();
+        let mut tail = ppCacheEntries;
+        let head = core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList);
+        let mut link = (*head).Flink;
+        while link != head {
+            let entry = &*Entry::at(link);
+            link = (*link).Flink;
+            if entry.expired(now) {
+                continue;
+            }
+            // Windows, too, lists the full name of one that was found through the search list.
+            let name = entry.owner;
+            let new_entry = midl_user_allocate(core::mem::size_of::<DNS_CACHE_ENTRY>() as SIZE_T)
                 as *mut DNS_CACHE_ENTRY;
             if new_entry.is_null() {
                 return ERROR_OUTOFMEMORY;
             }
-
-            let name_ptr = (*(*cache_entry).Record).pName;
-            let name_len = wcslen(name_ptr);
-            (*new_entry).pszName = midl_user_allocate(
-                ((name_len + 1) * core::mem::size_of::<u16>()) as SIZE_T,
-            ) as *mut u16;
+            (*new_entry).pNext = core::ptr::null_mut();
+            (*new_entry).pszName =
+                midl_user_allocate((core::mem::size_of_val(name) + 2) as SIZE_T) as *mut u16;
+            (*new_entry).wType1 = entry.kind;
+            (*new_entry).wType2 = 0;
+            (*new_entry).wFlags = 0;
+            *tail = new_entry;
+            tail = core::ptr::addr_of_mut!((*new_entry).pNext) as *mut *mut DNS_CACHE_ENTRY;
             if (*new_entry).pszName.is_null() {
                 return ERROR_OUTOFMEMORY;
             }
-
-            wcscpy((*new_entry).pszName, name_ptr);
-            (*new_entry).wType1 = (*(*cache_entry).Record).wType;
-            (*new_entry).wType2 = 0;
-            (*new_entry).wFlags = 0;
-
-            if p_last_entry.is_null() {
-                *ppCacheEntries = new_entry;
-            } else {
-                (*p_last_entry).pNext = new_entry;
-            }
-            p_last_entry = new_entry;
-
-            next_entry = (*next_entry).Flink;
+            core::ptr::copy_nonoverlapping(name.as_ptr(), (*new_entry).pszName, name.len());
+            *(*new_entry).pszName.add(name.len()) = 0;
         }
-
         ERROR_SUCCESS
     })
 }

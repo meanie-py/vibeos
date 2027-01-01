@@ -322,7 +322,7 @@ extern "C" {
 }
 
 #[inline]
-unsafe fn IS_INTRESOURCE(value: PCIDLIST_ABSOLUTE) -> BOOL {
+fn IS_INTRESOURCE(value: PCIDLIST_ABSOLUTE) -> BOOL {
     ((value as usize) >> 16 == 0) as BOOL
 }
 

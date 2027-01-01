@@ -115,7 +115,8 @@ pub unsafe extern "system" fn XHCI_RH_GetPortStatus(
     if v & PORTSC_CCS != 0 {
         match (v & PORTSC_SPEED_MASK) >> PORTSC_SPEED_SHIFT {
             SPEED_LOW => s |= PS_LOW_SPEED,
-            SPEED_HIGH | SPEED_SUPER => s |= PS_HIGH_SPEED,
+            // usbport knows nothing faster than high speed.
+            id if id == SPEED_HIGH || is_super_speed(id) => s |= PS_HIGH_SPEED,
             _ => {}
         }
     }

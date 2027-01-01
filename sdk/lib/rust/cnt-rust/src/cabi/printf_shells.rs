@@ -39,8 +39,13 @@ const INT_MAX: usize = 0x7fff_ffff;
 unsafe fn sxprintf<const UNIT: usize>(
     buffer: *mut u8,
     count: usize,
+    no_format: bool,
     run: impl FnOnce(*mut File) -> i32,
 ) -> i32 {
+    // As Windows does since Vista. A null buffer of size 0 still counts the characters.
+    if no_format || (buffer.is_null() && count != 0) {
+        return -1;
+    }
     let mut stream = File {
         _ptr: buffer,
         _cnt: count.wrapping_mul(UNIT) as i32,
@@ -68,13 +73,13 @@ pub unsafe extern "C" fn _vsnprintf(
     format: *const u8,
     argptr: *mut u8,
 ) -> i32 {
-    sxprintf::<1>(buffer, count, |s| streamout(s, format, argptr))
+    sxprintf::<1>(buffer, count, format.is_null(), |s| streamout(s, format, argptr))
 }
 
 /// `int __cdecl vsprintf(char*, const char*, va_list)`: `_sxprintf` with `count = INT_MAX`.
 #[no_mangle]
 pub unsafe extern "C" fn vsprintf(buffer: *mut u8, format: *const u8, argptr: *mut u8) -> i32 {
-    sxprintf::<1>(buffer, INT_MAX, |s| streamout(s, format, argptr))
+    sxprintf::<1>(buffer, INT_MAX, format.is_null(), |s| streamout(s, format, argptr))
 }
 
 /// `int __cdecl _vsnwprintf(wchar_t*, size_t count, const wchar_t*, va_list)`.
@@ -85,7 +90,7 @@ pub unsafe extern "C" fn _vsnwprintf(
     format: *const u16,
     argptr: *mut u8,
 ) -> i32 {
-    sxprintf::<2>(buffer as *mut u8, count, |s| wstreamout(s, format, argptr))
+    sxprintf::<2>(buffer as *mut u8, count, format.is_null(), |s| wstreamout(s, format, argptr))
 }
 
 /// `int _vsnwprintf_s(wchar_t*, size_t size, size_t count, const wchar_t*, va_list)`. Text cut
@@ -138,7 +143,7 @@ extern "C" {
 /// above.
 #[no_mangle]
 pub unsafe extern "C" fn vswprintf(buffer: *mut u16, format: *const u16, argptr: *mut u8) -> i32 {
-    sxprintf::<2>(buffer as *mut u8, INT_MAX, |s| wstreamout(s, format, argptr))
+    sxprintf::<2>(buffer as *mut u8, INT_MAX, format.is_null(), |s| wstreamout(s, format, argptr))
 }
 
 /// The counting nul-stream `_vsc[w]printf` build: `_IOSTRG` with a NULL `_base`, which the engine

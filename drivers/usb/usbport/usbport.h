@@ -224,6 +224,7 @@ typedef struct _USBPORT_ENDPOINT {
   /* State */
   ULONG StateLast;
   ULONG StateNext;
+  LONG SubmitRetry; // a refused transfer waits for the FDO's retry timer
   LIST_ENTRY StateChangeLink;
   KSPIN_LOCK StateChangeSpinLock;
   /* Transfer lists */
@@ -269,6 +270,7 @@ typedef struct _USBPORT_TRANSFER {
   LIST_ENTRY SplitTransfersList; // for parent transfers
   LIST_ENTRY SplitLink; // for splitted transfers
   ULONG Period;
+  ULONG RefusedSince; // ms, 0 if the miniport has not refused it
   PUSBPORT_ISO_BLOCK IsoBlockPtr; // pointer on IsoBlock
   // SgList should be LAST field
   USBPORT_SCATTER_GATHER_LIST SgList; // variable length
@@ -398,13 +400,19 @@ typedef struct _USBPORT_DEVICE_EXTENSION {
   ULONG Bandwidth[32];
   KSPIN_LOCK TtSpinLock;
 
+  /* Miniport refused a transfer: one timer for all its endpoints */
+  KSPIN_LOCK SubmitRetrySpinLock;
+  ULONG SubmitRetryDue; // ms, 0 if the timer is not set
+  KTIMER SubmitRetryTimer;
+  KDPC SubmitRetryDpc;
+
   /* Miniport extension should be aligned on 0x100 */
   /* (MapTransferBusy took 1 ULONG of this on 32-bit and 2 on 64-bit, where it is padded to
      the next LIST_ENTRY's 8-byte alignment: the C_ASSERTs below hold the size.) */
 #ifndef _WIN64
-  ULONG Padded[63];
+  ULONG Padded[42];
 #else
-  ULONG Padded[28];
+  ULONG Padded[56];
 #endif
 
 } USBPORT_DEVICE_EXTENSION, *PUSBPORT_DEVICE_EXTENSION;
@@ -412,7 +420,7 @@ typedef struct _USBPORT_DEVICE_EXTENSION {
 #ifndef _WIN64
 C_ASSERT(sizeof(USBPORT_DEVICE_EXTENSION) == 0x500);
 #else
-C_ASSERT(sizeof(USBPORT_DEVICE_EXTENSION) == 0x700);
+C_ASSERT(sizeof(USBPORT_DEVICE_EXTENSION) == 0x800);
 #endif
 
 typedef struct _USBPORT_RH_DESCRIPTORS {
