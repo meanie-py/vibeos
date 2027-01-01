@@ -68,7 +68,8 @@ already shares the compiles of.
   140 GiB is free on disk; the gate or landing starts an overdue one when it is over, as a
   process nobody waits for, with its lines at the end of that run's `full.log`. An install that
   starts while one is due runs it first, and once it is 3 h late waits for the other installs to
-  end, for 2 h 15 min at most (`store_gc::before_install`). `gc-disabled` in the store root turns it off for every
+  end, for 2 h 15 min at most (`store_gc::before_install`; a
+  landing's installs, `VIBEOS_JOB_CLASS=integration`, wait for no other install). `gc-disabled` in the store root turns it off for every
   lane; people and lanes create it only for that, and it wins over everything else, empty, touched or
   unreadable too. The one exception is the collector's own mark: after a run without errors it names
   the oldest version that may still collect in that file, so older trees stop and newer ones go on.

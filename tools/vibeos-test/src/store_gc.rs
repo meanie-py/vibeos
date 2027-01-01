@@ -413,8 +413,9 @@ pub fn collected_since(store: &Path, since: SystemTime) -> bool {
 }
 
 /// What an install does before it counts as running: lets a collection that is due go first.
-/// `start` runs one to its end, or to where it is put off.
-fn make_way(store: &Path, f: &Facts<'_>, start: &mut dyn FnMut(), pause: &mut dyn FnMut(), say: &mut dyn FnMut(String)) {
+/// `start` runs one to its end, or to where it is put off. A landing's installs run side by side, so
+/// they never wait for another install.
+fn make_way(store: &Path, f: &Facts<'_>, landing: bool, start: &mut dyn FnMut(), pause: &mut dyn FnMut(), say: &mut dyn FnMut(String)) {
     let (begun, mut tried, mut said) = ((f.now)(), false, String::new());
     // Not due is also how it looks once one has ended, and while one that failed is left alone.
     while store.join("v1").is_dir() && off(store).is_none() && due(store, f) {
@@ -424,7 +425,7 @@ fn make_way(store: &Path, f: &Facts<'_>, start: &mut dyn FnMut(), pause: &mut dy
             return; // that one starts it when it is done
         } else if let Some(install) = running(f.runs, &["install-smoke"]) {
             let late = age(store, (f.now)()).map_or(f64::INFINITY, |a| a - every(f));
-            if late < TURN {
+            if landing || late < TURN {
                 return;
             }
             format!("the artifact store's clean-up is overdue, so new installs start after it, and it after {install}")
@@ -471,7 +472,8 @@ pub fn before_install(root: &Path, store: &Path) {
         available: &|| 0, // not asked here
         free: vibeos_build::diskspace::free_bytes(store).unwrap_or(u64::MAX),
     };
-    make_way(store, &facts, &mut start, &mut || std::thread::sleep(std::time::Duration::from_secs(5)), &mut |l| eprintln!("{l}"));
+    let landing = std::env::var("VIBEOS_JOB_CLASS").as_deref() == Ok("integration");
+    make_way(store, &facts, landing, &mut start, &mut || std::thread::sleep(std::time::Duration::from_secs(5)), &mut |l| eprintln!("{l}"));
 }
 
 /// The collection as a build's last step runs it, or the process `after_gate` started: its
@@ -678,14 +680,15 @@ mod tests {
         let (me, other) = (std::process::id(), runs.join("1-a-install-smoke-amd64"));
         let install = || gate(&runs, "1-a-install-smoke-amd64", json!({"command": "install-smoke", "verdict": "RUNNING", "pid": me, "pid_start_ticks": started(me)}));
         // What it starts, pauses and says; `collects`: whether a started one gets to its end.
-        let arrives = |collects: bool, pause: &mut dyn FnMut(u32)| {
+        let arrives_as = |landing: bool, collects: bool, pause: &mut dyn FnMut(u32)| {
             let (mut starts, mut pauses, mut said) = (0, 0, vec![]);
-            make_way(&store, &facts, &mut || {
+            make_way(&store, &facts, landing, &mut || {
                 starts += 1;
                 if collects { stamp() }
             }, &mut || { pauses += 1; pause(pauses) }, &mut |l| said.push(l));
             (starts, pauses, said.join("\n"))
         };
+        let arrives = |collects: bool, pause: &mut dyn FnMut(u32)| arrives_as(false, collects, pause);
         let never = &mut |_: u32| panic!("nothing to wait for");
 
         hours.set(23.0);
@@ -695,15 +698,19 @@ mod tests {
         install();
         assert_eq!(arrives(true, never), (0, 0, String::new()), "one hour late: nobody waits for another install");
 
+        // Late, but a landing's installs run side by side.
+        hours.set(28.0);
+        assert_eq!(arrives_as(true, true, never), (0, 0, String::new()));
         // Late: it waits for the other install to end, then for the collection, which it starts.
         hours.set(28.0);
         let (starts, pauses, said) = arrives(true, &mut |n| if n == 3 { fs::remove_dir_all(&other).unwrap() });
         assert_eq!((starts, pauses), (1, 3), "{said}");
         assert!(said.contains("it after 1-a-install-smoke-amd64") && said.ends_with("goes first"), "{said}");
+        assert_eq!(arrives_as(true, true, never).0, 1, "a landing's first one starts it too");
         // The stamp's date is the real clock's, so it is as late as before; another one is at it.
         let lock = RefCell::new(Some(fs::File::create(store.join("gc-claim.lock")).unwrap()));
         lock.borrow().as_ref().unwrap().lock().unwrap();
-        let (starts, pauses, said) = arrives(true, &mut |n| if n == 2 { lock.take(); hours.set(0.0) });
+        let (starts, pauses, said) = arrives_as(true, true, &mut |n| if n == 2 { lock.take(); hours.set(0.0) });
         assert_eq!((starts, pauses), (0, 2), "{said}");
         assert!(said.ends_with("clean-up is running"), "{said}");
 
