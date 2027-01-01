@@ -473,7 +473,7 @@ that, these items in this order (item 9 was added 2026-12-18):
     itself, with hotplug. Chips without code of their own use the generic driver, which is enough for
     the machines we target; legacy ISA IDE went with the native i386 kernel. In order:
     1. Copyright notices in the stack's Rust: `tools/rust-notices.tsv` lists every translated C file of it, the
-       BSD ones included. *Done when* no row of atapi, pciidex and pciide has `-` as its seal.
+       BSD ones included. **Done** (batch 550).
     2. Three boots with `--ata-stack`: amd64 on IDE and AHCI, arm64 on AHCI (the last recorded boot is from
        2026-10-09).
     3. Data: `ideprobe` and `idesum` on the new stack, with a disk over 2 TiB as well.
@@ -488,13 +488,13 @@ that, these items in this order (item 9 was added 2026-12-18):
        start after the change.
     10. UniATA goes, after two weeks in which the new stack was the default without an open ATA bug.
     1 and 2 can go side by side, and 6 any time after 2.
-    **Owner:** CRT. **Plan:** this item. **Next:** step 1. **Done when:** UniATA is out of the tree.
+    **Owner:** CRT. **Plan:** this item. **Next:** step 2. **Done when:** UniATA is out of the tree.
 13. **Licence texts with the binaries (found 2026-12-31).** Many licences of the code we use (MIT, BSD, ISC, Apache,
     MS-PL, GPL, LGPL, most font licences) want their text passed on with the binaries. `THIRD-PARTY-NOTICES.md` is
-    generated and checked, but it is on neither CD and so not in an installed system; only the GPL 2 text ships,
-    inside `sysdm.cpl` and `syssetup.dll`, and what some fonts carry themselves. In order:
+    generated and checked, and since step 1 it is on both CDs and in an installed system. In order:
     1. The existing file and the texts of GPL 3, LGPL 2.1 and MS-PL on both CDs and in the installed system, a
-       check of the finished CD that they are there, and a corrected `boot/bootdata/readme.txt`.
+       check of the finished CD that they are there, and a corrected `boot/bootdata/readme.txt`. **Done:** GPL 2 as
+       well; `build-infra media-licences` refuses an image that lacks one (`boot/bootdata/CMakeLists.txt` has the list).
     2. The texts of the Rust crates we ship (the file has only their names) and of Rust's own library; `check` fails
        for a shipped crate without a text.
     3. The fonts, as entries in `vendor.yaml`; `check` fails for a font without one. Fixedsys Excelsior has no clear
@@ -503,7 +503,7 @@ that, these items in this order (item 9 was added 2026-12-18):
     5. The copyright lines of our Rust that was translated from BSD and MIT files (376 files), out of
        `tools/rust-notices.tsv`, together with the notices run.
     6. The 163 C files and headers outside `vendor/` with a licence text of their own, as a list that may only shrink.
-    **Owner:** CRT for step 1; the others have none. **Plan:** this item. **Next:** step 1. **Done when:** both CDs and
+    **Owner:** none for steps 2 to 6. **Plan:** this item. **Next:** step 2. **Done when:** both CDs and
     an installed system carry the text for everything on them that needs one, and `check` finds a new
     dependency without one.
 
@@ -1229,12 +1229,16 @@ A row goes once its fix has landed. **Plan:** this section.
 
 Read on 2026-12-31 in the Rust and the C, which do the same; not measured. Notepad, WordPad and regedit write straight over
 the existing file. If the disk fills up or a stick is pulled halfway, the old file is gone and the new one is incomplete, and only
-Notepad always says so. Paint and gdiplus come first and are not listed here.
+Notepad always says so. Paint saves the new way since 2026-12-31; gdiplus keeps writing straight over the file, as on Windows.
 
-**Plan:** this section. **Owner:** smp-bringup, with one function that all these programs and Paint share. **The way to do it:** write to a temporary file in the same folder, check every write and
-the close, carry over the old file's permissions and attributes, then `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING` only. If a step fails,
-the old file is still there: delete the temporary file and tell the user. Don't use `ReplaceFileW` until it is fixed (CRT): ours
-empties the old file before it opens the new one. If the folder takes no new file, ask before writing over the old one.
+**Plan:** this section. **Owner:** smp-bringup. **The way to do it:** the crate `sdk/lib/rust/safe-save`. It writes to a temporary file
+in the same folder, carries over the old file's permissions and attributes, and puts the new file in its place. If a step fails, the
+old file is still there and the temporary one is deleted. If the file can be written but not replaced, the program asks before it
+writes over it. Tests: the payloads `safesave` (the crate, 20 cases, all passing on Windows 11; 3 of them need NTFS and are skipped here) and `paintsave` (Paint's window).
+
+The replacing is done with `MoveFileExW` and `MOVEFILE_REPLACE_EXISTING`. Windows refuses that with error 5 as soon as anybody has the
+old file open, whatever they share. `ReplaceFileW` does replace a file opened with `FILE_SHARE_DELETE`, but ours empties the old file
+before it opens the new one. **Next:** when that is fixed (CRT) and `safesave` passes with it, `replace()` in the crate switches to it.
 
 | Program | What goes wrong | Size |
 |---|---|---|
@@ -1418,7 +1422,11 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   4 GB has never been tried, because the guest's FAT disk can't hold one; the record isn't flushed
   before the file moves, so a power cut can leave a file in the bin that its list doesn't show; and
   `parse_wildcard_files` (`shlfileop.rs`) takes an error from `FindNextFileW` for the end of the
-  folder. Windows' own bin isn't measured: the test's drive letter there has none.
+  folder. Windows' own bin isn't measured: the test's drive letter there has none. Two error codes
+  of copies and moves differ: a source name that is too long gives 206 (Windows: 124), and a target
+  name that is needed and too long gives 206 (Windows 11: 5). Nothing is copied or moved in either.
+  And a file of an unknown type: ShellExecuteEx with SEE_MASK_FLAG_NO_UI shows the window for choosing
+  a program on Windows 11 and succeeds; here it fails with 1155, which Wine's shell32 test expects.
   **Owner:** lint-rs. **Plan:** this entry.
 - [ ] **Functions with no C to compare messages against** *(counted 2026-12-23)*: the lost-message
   scan finds no matching C function for 61,104 Rust functions, so it says nothing about them. Many
@@ -1758,8 +1766,9 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   (`BTCpuNotifyReadFile`), and a read that returns pending may be finished after the page is protected again. NtWriteVirtualMemory tells
   FEX only after the write, and NtDeviceIoControlFile (a socket's recv) and the query services never do. Programs that unpack code into
   a page they have run are affected.
-  **Owner:** none (offered to fex). **Plan:** this entry. **Next:** a 32-bit test that runs code from a page and then writes into it with a file read,
-  a pending read, recv, NtReadVirtualMemory and NtWriteVirtualMemory; compare with Windows 11, then fix it in wow64. **Done when:** the
+  **Owner:** CRT, fex reviews. **Plan:** this entry. **Next:** a 32-bit test that runs code from a page and then writes into it with a file read,
+  a pending read, recv, NtReadVirtualMemory and NtWriteVirtualMemory; compare with Windows 11, then fix it in wow64. Two cases need a test of their
+  own: a read that is finished after the page is protected again, and a pipe read that waits while NtReadFile holds FEX's locks. **Done when:** the
   test passes on arm64 and amd64, and the new code in the page is what runs.
 - [ ] **Compatibility shims: what is still missing** (filed 2026-12-31). Since the table of shims is found again, the appshim tests run on
   amd64 and arm64. Missing: the shims IgnoreChromeSandbox, AddProcessParametersFlags and VerifyVersionInfoLite; IgnoreFreeLibrary has three
@@ -2714,14 +2723,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
   **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
   thread flushes the file under PagingIoResource finishes, and the page is on the disk.
-- **A purge can miss pages, only in files over 1 MB changed through a mapping from back to front (OPEN, fix on
-  branch `last-page-alone`, 2026-12-31).** `MmPurgeSegment` (`mm/section.rs`) takes the last page table that was added for
-  the end of the file's pages, not the one with the highest offset. A table covers 1 MB, so a larger file whose pages
-  did not come in order keeps old ones when it is cut or overwritten, and shows its own earlier contents when it
-  grows again: 1,280 pages of a 6 MB file (20261231-210959-CUvo1n, payload `flushgrow`; Windows 11: 0). Files written
-  with WriteFile are not affected (payload `overwrite`): FAT zeroes the part in front of such a write first.
-  **Owner:** conformance. **Plan:** this entry. **Next:** land `last-page-alone` after `overwrite-refused`.
-  **Done when:** payload `overwrite` has the case through a mapping and passes, and `flushgrow` shows 0 pages.
 - **A file shortened to the middle of a page can keep that page's old bytes (OPEN, from reading, 2026-12-31; not
   seen in a run).** `CcSetFileSizes` clears them through the cache map. FAT sets one up first when the file has none
   (`FatSetEndOfFileInfo`, `FatSetAllocationInfo`), but if it finds one that is being given up by another handle's
@@ -3767,7 +3768,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261227-091157-9zEmeL`), 25 in 12 boots with the page protection work of the same day (for example
   `20261227-085437-iGv6Kh`). Early versions of the test lost their own process that way, too
   (`20261227-020240-YF8i37`).
-  A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
+  arm64 has it too, in conformance while MmMdl has used up the memory: always the write at ntdll +0x31110,
+  6 bytes before a page boundary in the two runs whose address is known, not near the thread's stack
+  (`20261231-201741-AYNSNq`, `20270101-001158-xScqtP`, `20270101-024200-AiUIJF`). In the last one it was explorer. The system started it
+  again, but the new one leaves the startup programs out, so probe `viewprot` never ran and the lane was red
+  (PROBE_NEVER_RAN); the repeat was green. The guest had not died.
+  A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** measure on Windows 11 whether a driver can take the last pages through MDLs at all, and set the same limit if it can't; that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
 - **Payload `reclaimtlb` sometimes gives no result before the time limit (open, found 2026-12-27,
   amd64, 1 GB, two processors).** The program starts, uses up the memory, and nothing comes from it for
   the 12 minutes the test waits; the system goes on running. 1 of 12 boots of batch 535

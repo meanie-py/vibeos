@@ -274,4 +274,5 @@ BEGIN
     IDS_SAVEERROR "Failed to save the bitmap to file:\n\n%s"
     IDS_CANTSENDMAIL "Failed to send a mail."
     IDS_LOSECOLOR "The color information will be lost in this operation. Are you sure to proceed?"
+    IDS_WRITEOVER "Das Bild kann nur gespeichert werden, indem die alte Datei direkt überschrieben wird:\n\n%s\n\nWenn das fehlschlägt, zum Beispiel weil der Datenträger voll ist, geht das alte Bild verloren. Trotzdem speichern?"
 END

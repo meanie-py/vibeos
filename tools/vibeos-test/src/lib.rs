@@ -5,6 +5,7 @@ pub mod admission;
 mod admission_controls;
 pub mod backend;
 pub mod batch;
+pub mod build_hold;
 pub mod callback;
 pub mod firmware;
 pub mod characterize;

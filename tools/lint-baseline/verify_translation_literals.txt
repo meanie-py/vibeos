@@ -16,6 +16,7 @@ EXTRA: sdk/lib/rust/osk-rust/src/osk/main.rs: 'OSKMainWindow' appears 1x here an
 EXTRA: sdk/lib/rust/sysdm-rust/src/sysdm/advanced.rs: 'http://jira.reactos.org/' appears 1x here and 0x in advanced.c
 EXTRA: sdk/lib/rust/sysdm-rust/src/sysdm/smbios.rs: 'ABIT' appears 3x here and 2x in smbios.c
 EXTRA: sdk/lib/rust/sysdm-rust/src/sysdm/smbios.rs: 'http://www.abit.com.tw/' appears 1x here and 0x in smbios.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: "The library's folder name is too long\\n" appears 1x here and 0x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: ' (x86)' appears 1x here and 0x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: '%ProgramFiles%' appears 1x here and 0x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'AdminPassword' appears 1x here and 0x in install.c

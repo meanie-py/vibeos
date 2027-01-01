@@ -2,6 +2,12 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **A purge missed pages in files over 1 MB changed through a mapping from back to front (found 2026-12-31 by
+  research; FIXED the same day, conformance).** `MmPurgeSegment` and `MmFlushSegment` took the last page table that was
+  added for the end of the file's pages; now they take the one with the highest offset. Without the fix 1,280 pages of
+  a 6 MB file came back after it was cut and grown again (20261231-210959-CUvo1n), with it none
+  (20261231-212506-06y369), as on Windows 11. They held the file's own contents. Payloads `flushgrow` and `overwrite`.
+
 - **A 32-bit program can start a 64-bit one (found 2026-12-07 by fex; done 2026-12-31, CRT).**
   kernel32 builds the child's PEB data by hand at the parent's width; `wow64-rust`'s
   `native_child.rs` gives it a 32-bit stand-in and writes the 64-bit PEB, parameters, environment

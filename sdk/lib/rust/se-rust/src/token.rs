@@ -1626,25 +1626,29 @@ pub unsafe extern "system" fn NtOpenThreadTokenEx(
         DPRINT1!("Failed to reference the object thread (Status 0x%lx)\n", status);
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(thread) = crate::HANDLE_REFS.adopt(thread) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     let mut copy_on_open: BOOLEAN = 0;
     let mut effective_only: BOOLEAN = 0;
     let mut impersonation_level: SECURITY_IMPERSONATION_LEVEL = 0;
     let token = PsReferenceImpersonationToken(
-        thread,
+        thread.as_ptr(),
         &mut copy_on_open,
         &mut effective_only,
         &mut impersonation_level,
     );
     if token.is_null() {
-        ObDereferenceObject(thread as PVOID);
+        drop(thread);
         return STATUS_NO_TOKEN;
     }
 
     if impersonation_level == SecurityAnonymous {
         DPRINT1!("The thread token has anonymous security, can't open it\n");
         PsDereferenceImpersonationToken(token);
-        ObDereferenceObject(thread as PVOID);
+        drop(thread);
         return STATUS_CANT_OPEN_ANONYMOUS;
     }
 
@@ -1659,7 +1663,7 @@ pub unsafe extern "system" fn NtOpenThreadTokenEx(
 
     let mut h_token: HANDLE = core::ptr::null_mut();
     status = SepOpenThreadToken(
-        thread,
+        thread.as_ptr(),
         thread_handle,
         token,
         desired_access,
@@ -1679,7 +1683,7 @@ pub unsafe extern "system" fn NtOpenThreadTokenEx(
     }
 
     ObDereferenceObject(token as PVOID);
-    ObDereferenceObject(thread as PVOID);
+    drop(thread);
 
     if status < 0 {
         DPRINT1!("Failed to open the thread's token (Status 0x%lx)\n", status);

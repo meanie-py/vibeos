@@ -4204,6 +4204,7 @@ pub const IDS_CANTPASTE: u32 = 940;
 pub const IDS_SAVEERROR: u32 = 941;
 pub const IDS_CANTSENDMAIL: u32 = 942;
 pub const IDS_LOSECOLOR: u32 = 943;
+pub const IDS_WRITEOVER: u32 = 944;
 pub const HISTORYSIZE: u32 = 11;
 pub const CXY_COLORBOX: u32 = 16;
 pub const CXY_BIGBOX: u32 = 32;

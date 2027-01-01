@@ -2,6 +2,8 @@
 #![no_std]
 #![deny(unsafe_op_in_unsafe_fn)]
 
+mod maybe;
+pub use maybe::MaybeRef;
 mod ownership;
 mod spin;
 use core::sync::atomic;

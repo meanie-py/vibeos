@@ -1537,7 +1537,7 @@ unsafe extern "C" fn get_variant_for_elprov_node(
     hr = create_uia_node_from_elprov(
         elprov,
         &mut node,
-        (!refuse_hwnd_providers) as BOOL,
+        (refuse_hwnd_providers == 0) as BOOL,
         0,
     );
     IRawElementProviderSimple_Release(elprov);
@@ -2120,7 +2120,7 @@ unsafe extern "system" fn uia_provider_attach_event(
                     break 'exit;
                 }
 
-                hr = create_uia_node_from_elprov(elprov, &mut node, (!(*prov).refuse_hwnd_node_providers) as BOOL, 0);
+                hr = create_uia_node_from_elprov(elprov, &mut node, ((*prov).refuse_hwnd_node_providers == 0) as BOOL, 0);
                 IRawElementProviderSimple_Release(elprov);
                 if hr >= 0 {
                     hr = attach_event_to_uia_node(node, event);

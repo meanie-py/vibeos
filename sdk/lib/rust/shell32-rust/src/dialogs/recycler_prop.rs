@@ -411,7 +411,7 @@ unsafe extern "system" fn RecycleBinDlg(
                 hwndDlg,
                 14004,
                 BM_SETCHECK,
-                (!SHELL_GetSetting!(SSF_NOCONFIRMRECYCLE, fNoConfirmRecycle)) as WPARAM,
+                (SHELL_GetSetting!(SSF_NOCONFIRMRECYCLE, fNoConfirmRecycle) == 0) as WPARAM,
                 0,
             );
             dwStyle = SendDlgItemMessage(
