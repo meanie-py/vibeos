@@ -117,6 +117,37 @@ static void medium(int cycle, const char *name, int pause)
     else SAY("cycle %d disc dev=stick drive=%s\n", cycle, name);
 }
 
+/* The drive reports a change, but the same medium is in it: what the cache holds still has to get there, by
+ * itself and at the latest with the flush. The host copies the medium at both points ("copy"). */
+static void same_again(void)
+{
+    HANDLE h;
+    DWORD done, error = 0;
+    int i, refused = 0;
+
+    if (!wait_for(L"MIXA", 90000)) return;
+    h = create(L"LOAD.BIN", CREATE_ALWAYS);
+    if (h == INVALID_HANDLE_VALUE) return;
+    FillMemory(buf, sizeof(buf), 'L');
+    for (i = 0; i < 96; i++)
+    {
+        if (i == 32) medium(201, "mixa", 0);
+        if (!WriteFile(h, buf, sizeof(buf), &done, NULL)) { error = GetLastError(); refused++; }
+        Sleep(50);
+    }
+    SAY("the same medium again: %d of 96 writes refused, error %lu\n", refused, error);
+    Sleep(20000);
+    SAY("cycle 202 copy drive=mixa as=again-idle\n");
+    Sleep(5000);
+    error = FlushFileBuffers(h) ? 0 : GetLastError();
+    SAY("the same medium again: flush, error %lu\n", error);
+    error = CloseHandle(h) ? 0 : GetLastError();
+    SAY("the same medium again: closed, error %lu\n", error);
+    Sleep(5000);
+    SAY("cycle 203 copy drive=mixa as=again-flushed\n");
+    Sleep(5000);
+}
+
 int main(void)
 {
     int round;
@@ -163,6 +194,7 @@ int main(void)
         medium(2 * round + 2, "mixa", 6);
         Sleep(12000);
     }
+    if (round == ROUNDS) same_again();
     SAY("done VERDICT=%s\n", round == ROUNDS ? "PASS" : "FAIL");
     return 0;
 }

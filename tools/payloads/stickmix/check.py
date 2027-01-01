@@ -3,6 +3,7 @@
 python3 check.py make DIR            writes DIR/a.img, DIR/b.img and DIR/c.img
 python3 check.py compare BEFORE AFTER   what changed, sector by sector and file by file
 python3 check.py same ONE TWO            whether two images are the same
+python3 check.py load IMAGE              whether all of LOAD.BIN is there (the same medium again)
 """
 
 import os
@@ -89,6 +90,17 @@ def same(one, two):
     return not equal
 
 
+def load(image):
+    part = f"{image}@@{START * SECTOR}"
+    command = ["mcopy", "-n", "-i", part, "::/LOAD.BIN", "-"]
+    got = subprocess.run(command, capture_output=True, env=ENV, check=False).stdout
+    wrong = [at for at in range(0, len(got), SECTOR) if got[at : at + SECTOR].strip(b"L")]
+    print(
+        f"LOAD.BIN: {len(got)} of {96 << 16} bytes, {len(wrong)} sectors wrong, first {wrong[:5]}"
+    )
+    return len(got) != 96 << 16 or bool(wrong)
+
+
 def compare(before, after):
     with open(before, "rb") as one, open(after, "rb") as two:
         old, new = one.read(), two.read()
@@ -139,4 +151,6 @@ def compare(before, after):
 
 
 if __name__ == "__main__":
-    sys.exit({"make": make, "compare": compare, "same": same}[sys.argv[1]](*sys.argv[2:]))
+    sys.exit(
+        {"make": make, "compare": compare, "same": same, "load": load}[sys.argv[1]](*sys.argv[2:])
+    )

@@ -85,7 +85,8 @@ def serial_text(since):
     for changed, path in sorted(newest, reverse=True)[:6]:
         if changed <= since:
             break
-        with contextlib.suppress(FileNotFoundError), open(path, "rb") as log:
+        # Gone meanwhile, or no memory for the read: there's another look in half a second.
+        with contextlib.suppress(OSError), open(path, "rb") as log:
             text = log.read()
             if b"[UNPLUG]" in text:
                 return text.decode("latin1")
@@ -182,6 +183,13 @@ def main():
                     os.path.join(save, disc + ".before.img"), on_linux(discs[disc])
                 )  # for the next round
                 print(time.strftime("%T"), cycle, "saved", disc, "as", name, flush=True)
+        for cycle, disc, name in re.findall(
+            r"\[UNPLUG\] cycle (\d+) copy drive=(\w+) as=([\w-]+)\s", text
+        ):
+            if save and (cycle, "copy") not in done:  # it stays in the drive
+                done.add((cycle, "copy"))
+                shutil.copyfile(on_linux(discs[disc]), os.path.join(save, name + ".img"))
+                print(time.strftime("%T"), cycle, "copied", disc, "as", name, flush=True)
         for copy in [copy for copy in late if copy[0] <= time.time()]:
             late.remove(copy)
             with contextlib.suppress(OSError):
