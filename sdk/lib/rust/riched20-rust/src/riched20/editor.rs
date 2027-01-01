@@ -361,51 +361,32 @@ unsafe extern "C" fn ME_StreamInText(
                     );
                     buf = core::ptr::addr_of_mut!(conv_buf) as *mut ::core::ffi::c_char;
                     size = size.wrapping_add(copy);
+                    copy = 0; // the C keeps it, and puts old bytes before every later block
                 }
                 end = size;
-                while ((*buf.offset(end.wrapping_sub(1) as isize))
-                    as ::core::ffi::c_int
-                    & 0xC0)
-                    == 0x80
-                {
-                    end = end.wrapping_sub(1);
+                while end > 0 && (*buf.add(end as usize - 1) as u8) & 0xC0 == 0x80 {
+                    end -= 1;
                     total_bytes_read -= 1; /* strange, but seems to match windows */
                 }
-                if ((*buf.offset(end.wrapping_sub(1) as isize))
-                    as ::core::ffi::c_int
-                    & 0x80)
-                    != 0
-                {
-                    let mut need: DWORD = 0;
-                    if ((*buf.offset(end.wrapping_sub(1) as isize))
-                        as ::core::ffi::c_int
-                        & 0xE0)
-                        == 0xC0
-                    {
-                        need = 1;
-                    }
-                    if ((*buf.offset(end.wrapping_sub(1) as isize))
-                        as ::core::ffi::c_int
-                        & 0xF0)
-                        == 0xE0
-                    {
-                        need = 2;
-                    }
-                    if ((*buf.offset(end.wrapping_sub(1) as isize))
-                        as ::core::ffi::c_int
-                        & 0xF8)
-                        == 0xF0
-                    {
-                        need = 3;
-                    }
-
-                    if size.wrapping_sub(end) >= need {
+                if end > 0 {
+                    let lead = *buf.add(end as usize - 1) as u8;
+                    let need: DWORD = match lead {
+                        0xC0..=0xDF => 1,
+                        0xE0..=0xEF => 2,
+                        0xF0..=0xF7 => 3,
+                        _ => 0,
+                    };
+                    if size - end >= need {
                         /* we have enough bytes for this sequence */
                         end = size;
                     } else {
                         /* need more bytes, so don't transcode this sequence */
-                        end = end.wrapping_sub(1);
+                        end -= 1;
                     }
+                }
+                // Only the start of one character waits for the next block: at most 3 bytes.
+                if size - end > 3 {
+                    end = size;
                 }
             } else {
                 end = size;
@@ -423,7 +404,7 @@ unsafe extern "C" fn ME_StreamInText(
 
             if cp == CP_UTF8 {
                 if end != size {
-                    memcpy(
+                    memmove(
                         core::ptr::addr_of_mut!(conv_buf) as *mut ::core::ffi::c_char
                             as *mut ::core::ffi::c_void,
                         buf.offset(end as isize) as *const ::core::ffi::c_void,
