@@ -31,6 +31,36 @@ static void try(const char *what, TOKEN_INFORMATION_CLASS class, ULONG size, int
         in = inside(((TOKEN_GROUPS *)&answer)->Groups[0].Sid);
     printf("%s+%d: status=0x%lx length=%d inside=%d\n", what, odd, (unsigned long)status, length != 0, in);
 }
+/* A restricted token's answer has a second list of SIDs, directly behind the first one's SIDs. */
+static void restricted(void)
+{
+    SID_IDENTIFIER_AUTHORITY nt = SECURITY_NT_AUTHORITY;
+    SID_AND_ATTRIBUTES only = { NULL, 0 };
+    TOKEN_GROUPS_AND_PRIVILEGES *all = (TOKEN_GROUPS_AND_PRIVILEGES *)&answer;
+    HANDLE full, limited;
+    ULONG length = 0, i;
+    NTSTATUS status;
+    int good = 1;
+
+    AllocateAndInitializeSid(&nt, 1, SECURITY_INTERACTIVE_RID, 0, 0, 0, 0, 0, 0, 0, &only.Sid);
+    OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &full);
+    if (!CreateRestrictedToken(full, 0, 0, NULL, 0, NULL, 1, &only, &limited)) {
+        printf("restricted: no token, %lu\n", GetLastError());
+        return;
+    }
+    memset(&answer, 0, sizeof(answer));
+    status = NtQueryInformationToken(limited, TokenGroupsAndPrivileges, &answer, sizeof(answer), &length);
+    for (i = 0; status >= 0 && i < all->SidCount; i++)
+        good &= inside(all->Sids[i].Sid) && IsValidSid(all->Sids[i].Sid);
+    good &= status >= 0 && all->RestrictedSidCount == 1 && inside(all->RestrictedSids);
+    if (good) {
+        SID_AND_ATTRIBUTES one;
+        memcpy(&one, all->RestrictedSids, sizeof(one));
+        good = inside(one.Sid) && EqualSid(one.Sid, only.Sid);
+    }
+    printf("restricted: status=0x%lx count=%lu good=%d\n", (unsigned long)status, all->RestrictedSidCount, good);
+    printf("note: first list's length mod 8 = %lu\n", all->SidLength % 8);
+}
 int main(void)
 {
     int odd;
@@ -42,6 +72,7 @@ int main(void)
         try("type", TokenType, sizeof(TOKEN_TYPE), odd);
         try("short", TokenUser, 4, odd);
     }
+    restricted();
     printf("probe done\n");
     return 0;
 }
