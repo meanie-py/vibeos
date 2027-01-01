@@ -1621,6 +1621,8 @@ pub unsafe extern "system" fn NdisTransferData(
 #[no_mangle]
 pub unsafe extern "system" fn NdisReEnumerateProtocolBindings(NdisProtocolHandle: NDIS_HANDLE) {
     let mut NdisStatus: NDIS_STATUS = 0;
+    /* Not while an adapter is being stopped: its bindings are closed once */
+    let _binding_changes = BindingChanges::lock();
     ndisBindMiniportsToProtocol(core::ptr::addr_of_mut!(NdisStatus), NdisProtocolHandle as PPROTOCOL_BINDING);
 }
 #[no_mangle]
