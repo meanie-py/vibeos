@@ -1165,9 +1165,12 @@ A row goes once its fix has landed. **Plan:** this section.
 - **The packet count of a reset pipe is not proven on hardware.** usbxhci now takes the way the specification gives, and a host
   test checks the order of the commands, but QEMU does not check the count. **Done when:** on a machine with xHCI a stick's
   transfer is made to fail, and the request succeeds after one timeout, not two.
-- **`USBPORT_StopDevice` does nothing**, as in the C: usbport's timers keep running when a controller is stopped or removed. No
-  controller of ours is removed while the system runs. Small to medium. **Done when:** a controller can be unplugged in QEMU and
-  plugged in again.
+- **A USB controller is not shut down before its device object goes** (usbport). `USBPORT_StopDevice` does nothing, as in the C,
+  and `IRP_MN_REMOVE_DEVICE` deletes the object at once. Disabling a controller (`CM_Disable_DevNode`, as Device Manager does)
+  leads there, by reading; not tried. In this order: take no more requests and end the open ones, stop the controller, disconnect the
+  interrupt, cancel the three timers, wait for the DPCs, end the worker thread, then delete. usbehci's `StopController` is
+  empty and has to be written. Medium. **Done when:** in QEMU a controller of each kind is disabled and enabled again
+  while a stick behind it is being read, twenty times, and the stick works afterwards.
 
 **Without an owner:**
 
