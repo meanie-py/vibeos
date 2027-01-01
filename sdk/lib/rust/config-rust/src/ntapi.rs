@@ -353,9 +353,13 @@ unsafe fn CmpConvertHandleToKernelHandle(
     if !NT_SUCCESS(Status) {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(Object) = crate::HANDLE_REFS.adopt(Object) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     Status = ObOpenObjectByPointer(
-        Object,
+        Object.as_ptr(),
         OBJ_KERNEL_HANDLE,
         core::ptr::null_mut(),
         DesiredAccess,
@@ -364,7 +368,7 @@ unsafe fn CmpConvertHandleToKernelHandle(
         KernelHandle,
     );
 
-    ObDereferenceObject(Object);
+    drop(Object);
     return Status;
 }
 
@@ -558,24 +562,28 @@ pub unsafe extern "system" fn NtDeleteKey(KeyHandle: HANDLE) -> NTSTATUS {
     if !NT_SUCCESS(Status) {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(KeyObject) = crate::HANDLE_REFS.adopt(KeyObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    PostOperationInfo.Object = KeyObject as PVOID;
-    DeleteKeyInfo.Object = KeyObject as PVOID;
+    PostOperationInfo.Object = KeyObject.as_ptr() as PVOID;
+    DeleteKeyInfo.Object = KeyObject.as_ptr() as PVOID;
     Status = CmiCallRegisteredCallbacks(RegNtPreDeleteKey, &mut DeleteKeyInfo as *mut _ as PVOID);
     if NT_SUCCESS(Status) {
-        if (((*(*KeyObject).KeyControlBlock).__bindgen_anon_1.ExtFlags() & CM_KCB_READ_ONLY_KEY) != 0) ||
-           (((*(*(*KeyObject).KeyControlBlock).ParentKcb).__bindgen_anon_1.ExtFlags() & CM_KCB_READ_ONLY_KEY) != 0)
+        if (((*(*KeyObject.as_ptr()).KeyControlBlock).__bindgen_anon_1.ExtFlags() & CM_KCB_READ_ONLY_KEY) != 0) ||
+           (((*(*(*KeyObject.as_ptr()).KeyControlBlock).ParentKcb).__bindgen_anon_1.ExtFlags() & CM_KCB_READ_ONLY_KEY) != 0)
         {
             Status = STATUS_ACCESS_DENIED;
         } else {
-            Status = CmDeleteKey(KeyObject);
+            Status = CmDeleteKey(KeyObject.as_ptr());
         }
 
         PostOperationInfo.Status = Status;
         CmiCallRegisteredCallbacks(RegNtPostDeleteKey, &mut PostOperationInfo as *mut _ as PVOID);
     }
 
-    ObDereferenceObject(KeyObject as PVOID);
+    drop(KeyObject);
     Status
 }
 
@@ -1094,6 +1102,10 @@ pub unsafe extern "system" fn NtSetValueKey(
     if !NT_SUCCESS(Status) {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(KeyObject) = crate::HANDLE_REFS.adopt(KeyObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     let mut Data = Data;
     if DataSize == 0 {
@@ -1122,19 +1134,19 @@ pub unsafe extern "system" fn NtSetValueKey(
         if let Err(e) =
             probe_user_buffer(Data as *const c_void, DataSize as usize, 1, PreviousMode)
         {
-            ObDereferenceObject(KeyObject as PVOID);
+            drop(KeyObject);
             return e;
         }
 
         let DataCopy = ExAllocatePoolWithTag(PagedPool, DataSize as _, TAG_CM);
         if DataCopy.is_null() {
-            ObDereferenceObject(KeyObject as PVOID);
+            drop(KeyObject);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
 
         if let Err(e) = ntkrnl_sys::probe::safe_copy_raw(DataCopy, Data as *const c_void, DataSize as usize) {
             ExFreePoolWithTag(DataCopy, TAG_CM);
-            ObDereferenceObject(KeyObject as PVOID);
+            drop(KeyObject);
             return e;
         }
         Data = DataCopy;
@@ -1161,14 +1173,14 @@ pub unsafe extern "system" fn NtSetValueKey(
     }
 
     if NT_SUCCESS(Status)
-        && (((*(*KeyObject).KeyControlBlock).__bindgen_anon_1.ExtFlags() & CM_KCB_READ_ONLY_KEY) != 0)
+        && (((*(*KeyObject.as_ptr()).KeyControlBlock).__bindgen_anon_1.ExtFlags() & CM_KCB_READ_ONLY_KEY) != 0)
     {
         Status = STATUS_ACCESS_DENIED;
     }
 
     if NT_SUCCESS(Status) {
-        PostOperationInfo.Object = KeyObject as PVOID;
-        SetValueKeyInfo.Object = KeyObject as PVOID;
+        PostOperationInfo.Object = KeyObject.as_ptr() as PVOID;
+        SetValueKeyInfo.Object = KeyObject.as_ptr() as PVOID;
         SetValueKeyInfo.ValueName = &mut ValueNameCopy;
         SetValueKeyInfo.TitleIndex = TitleIndex;
         SetValueKeyInfo.Type = Type;
@@ -1181,7 +1193,7 @@ pub unsafe extern "system" fn NtSetValueKey(
         );
         if NT_SUCCESS(Status) {
             Status = CmSetValueKey(
-                (*KeyObject).KeyControlBlock,
+                (*KeyObject.as_ptr()).KeyControlBlock,
                 &mut ValueNameCopy,
                 Type,
                 Data,
@@ -1204,7 +1216,7 @@ pub unsafe extern "system" fn NtSetValueKey(
         ReleaseCapturedUnicodeString(&mut ValueNameCopy, PreviousMode);
     }
 
-    ObDereferenceObject(KeyObject as PVOID);
+    drop(KeyObject);
     Status
 }
 

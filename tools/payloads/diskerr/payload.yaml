@@ -1,0 +1,16 @@
+# diskerr — reads, writes and flushes that a disk refuses, once or always (see diskerr.c).
+#   tools/payloads/diskerr/build.sh <arch>
+#   VIBEOS_PAYLOAD=diskerr ./vibeos-cli build --arch <arch>
+#   python3 tools/payloads/diskerr/host.py <arch> [--keep-cache]
+# host.py serves the disk, runs the smoke with it, and checks what reached the disk.
+name: diskerr
+description: what a program gets from an NVMe disk that refuses requests, and what reaches the disk
+build_hint: "tools/payloads/diskerr/build.sh {arch}"
+binaries:
+  - src: tools/payloads/diskerr/diskerr-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/diskerr.exe
+test:
+  launch_marker: "[DISKERR] done"
+  pass_marker: "[DISKERR] done VERDICT=PASS"
+  launch_drain_secs: 600

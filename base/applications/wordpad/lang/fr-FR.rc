@@ -182,6 +182,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Vous avez choisi d'enregistrer en texte simple, ce qui causera la perte de tout formatage. Voulez-vous vraiment continuer ?"
     STRING_INVALID_NUMBER,       "Format de nombre invalide"
     STRING_OLE_STORAGE_NOT_SUPPORTED, "Les documents conteneur OLE ne sont pas supportés"
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "Impossible d'enregistrer le fichier."
     STRING_WRITE_ACCESS_DENIED,       "Vous ne disposez pas des accès nécessaires à l'enregistrement du fichier."
     STRING_OPEN_FAILED,               "Impossible d'ouvrir le fichier."

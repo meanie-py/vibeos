@@ -560,6 +560,7 @@ BEGIN
     IDS_IMPORT_PROMPT "Bilgi ekleme, yanlışlıkla değerleri değiştirebilir ya da silebilir ve bileşenlerin doğru çalışmasını engelleyebilir.\nEğer ""%s"" içindeki bilginin kaynağına güvenmiyorsanız onu Kayıt Defteri'ne eklemeyiniz.\n\nDevam etmek istediğinizden emin misiniz?"
     IDS_IMPORT_OK """%s"" içinde bulunan anahtar ve değerler Kayıt Defteri'ne başarıyla eklendi."
     IDS_IMPORT_ERROR """%s"" alınamıyor: Dosyayı açmada hata. Bir disk hatası, bir dosya tablosu hatası ya da tablonun olmaması olabilir."
+    IDS_EXPORT_WRITEOVER "%s\n\nThis file can only be saved by writing over the old one. If that fails, for example because the disk is full, the old file is lost. Save it anyway?"
     IDS_EXPORT_ERROR """%s"" verilemiyor: Dosyayı oluşturmada ya da dosyaya yazmada hatası. Bir disk hatası ya da bir dosya tablosu hatası olabilir."
 END
 

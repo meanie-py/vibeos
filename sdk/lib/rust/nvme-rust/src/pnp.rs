@@ -237,12 +237,13 @@ macro_rules! utf16 {
     }};
 }
 
-unsafe fn unicode(s: &[u16]) -> UNICODE_STRING {
-    let mut u: UNICODE_STRING = core::mem::zeroed();
-    u.Buffer = s.as_ptr() as *mut u16;
-    u.Length = (s.len() * 2) as u16;
-    u.MaximumLength = u.Length;
-    u
+fn unicode(s: &[u16]) -> UNICODE_STRING {
+    let bytes = (s.len() * 2) as u16;
+    UNICODE_STRING {
+        Length: bytes,
+        MaximumLength: bytes,
+        Buffer: s.as_ptr() as *mut u16,
+    }
 }
 
 /// Create (or open) `name` under `parent`.
@@ -611,6 +612,10 @@ unsafe fn start(fdo: &mut Fdo, io: PIO_STACK_LOCATION) -> NTSTATUS {
     if tripwire_value(utf16!("NVME_STRAY_DMA")).is_some() {
         nvme::STRAY_DMA.store(true, Ordering::Relaxed);
     }
+    if tripwire_value(utf16!("NVME_KEEP_CACHE")).is_some() {
+        nvme::KEEP_CACHE.store(true, Ordering::Relaxed);
+        nvprint!("controller {}: tripwire: its write cache stays on\n", n);
+    }
     if let Some(lose) = tripwire_value(utf16!("NVME_LOSE_COMPLETION")) {
         nvme::LOSE_COMPLETION.store(lose as u32, Ordering::Relaxed);
         nvprint!("controller {}: tripwire: I/O completion {} will be thrown away\n", n, lose);
@@ -643,7 +648,11 @@ unsafe fn start(fdo: &mut Fdo, io: PIO_STACK_LOCATION) -> NTSTATUS {
         id.namespaces,
         c.max_transfer / 1024,
         c.depth(),
-        if id.volatile_cache { "present (disabled)" } else { "none" },
+        match (id.volatile_cache, c.cached()) {
+            (false, _) => "none",
+            (true, false) => "present (disabled)",
+            (true, true) => "present (stays on)",
+        },
         (now_us() - t0) / 1000
     );
 
@@ -685,9 +694,9 @@ unsafe fn start(fdo: &mut Fdo, io: PIO_STACK_LOCATION) -> NTSTATUS {
         self_test(n, c, ns);
     }
 
-    let max_transfer = c.max_transfer;
+    let (max_transfer, cached) = (c.max_transfer, c.cached());
     for ns in found.iter().flatten() {
-        match publish(fdo, id, max_transfer, ns) {
+        match publish(fdo, id, max_transfer, cached, ns) {
             Ok(disk) => {
                 fdo.disks[fdo.disk_count] = disk;
                 fdo.disk_count += 1;
@@ -704,7 +713,13 @@ fn text(field: &[u8]) -> &str {
     core::str::from_utf8(scsidisk::trimmed(field)).unwrap_or("?")
 }
 
-unsafe fn publish(fdo: &mut Fdo, id: Identity, max_transfer: usize, ns: &Namespace) -> Result<PDEVICE_OBJECT, NTSTATUS> {
+unsafe fn publish(
+    fdo: &mut Fdo,
+    id: Identity,
+    max_transfer: usize,
+    cached: bool,
+    ns: &Namespace,
+) -> Result<PDEVICE_OBJECT, NTSTATUS> {
     let mut device: PDEVICE_OBJECT = null_mut();
     let status = IoCreateDevice(
         (*fdo.device).DriverObject,
@@ -727,6 +742,7 @@ unsafe fn publish(fdo: &mut Fdo, id: Identity, max_transfer: usize, ns: &Namespa
         blocks: ns.blocks,
         removable: false,
         writable: true,
+        write_cache: cached,
         bus_type: scsidisk::BUS_TYPE_NVME,
         bus_version: ((id.version >> 16) as u16, (id.version >> 8 & 0xFF) as u16),
         max_transfer: max_transfer as u32,
@@ -1059,12 +1075,7 @@ unsafe fn system_address(irp: PIRP, srb: *mut Srb) -> *mut u8 {
     if system.is_null() {
         return system;
     }
-    system.add(data as usize - mdl_va(mdl))
-}
-
-/// MmGetMdlVirtualAddress: the address of the MDL's first byte.
-unsafe fn mdl_va(mdl: PMDL) -> usize {
-    (*mdl).StartVa as usize + (*mdl).ByteOffset as usize
+    system.add(data as usize - nvme::mdl_va(mdl))
 }
 
 unsafe fn finish(irp: PIRP, srb: *mut Srb, result: Result<usize, scsidisk::Sense>) -> NTSTATUS {
@@ -1093,9 +1104,20 @@ unsafe fn execute(ext: &DiskExt, irp: PIRP, srb: *mut Srb) -> NTSTATUS {
     } else {
         Some(scsidisk::Request::Flush) // SRB_FUNCTION_FLUSH / SHUTDOWN
     };
+    let mut through = false;
     let (op, lba, blocks) = match request {
         Some(scsidisk::Request::Read { lba, blocks }) => (Op::Read, lba, blocks),
-        Some(scsidisk::Request::Write { lba, blocks }) => (Op::Write, lba, blocks),
+        Some(scsidisk::Request::Write {
+            lba,
+            blocks,
+            through: asked,
+        }) => {
+            // disk.sys asks for it only if the cache was on when it started; a reset may have
+            // found the drive unwilling later. Then every write goes through.
+            through = asked || c.cached() && !ext.disk.write_cache;
+            (Op::Write, lba, blocks)
+        }
+        Some(scsidisk::Request::Verify { lba, blocks }) => (Op::Verify, lba, blocks),
         Some(scsidisk::Request::Flush) => (Op::Flush, 0, 0),
         Some(scsidisk::Request::Done(result)) => return finish(irp, srb, result),
         // Everything else is answered from what Identify said, into the buffer.
@@ -1119,18 +1141,25 @@ unsafe fn execute(ext: &DiskExt, irp: PIRP, srb: *mut Srb) -> NTSTATUS {
         return complete(irp, STATUS_INSUFFICIENT_RESOURCES, 0);
     }
     let mut req = Request::new(op, ns, lba, blocks, irp_done, irp.cast());
+    req.through = through;
     let mdl = (*irp).MdlAddress;
-    if op != Op::Flush {
+    if matches!(op, Op::Read | Op::Write) {
         let data = (*srb).DataBuffer as usize;
-        if !mdl.is_null() && (data < mdl_va(mdl) || data - mdl_va(mdl) + req.bytes() > (*mdl).ByteCount as usize) {
-            nvprint!("controller {}: an SRB's data lies outside its MDL; refused\n", (*ext.fdo).number);
+        if !mdl.is_null()
+            && (data < nvme::mdl_va(mdl)
+                || data - nvme::mdl_va(mdl) + req.bytes() > (*mdl).ByteCount as usize)
+        {
+            nvprint!(
+                "controller {}: an SRB's data lies outside its MDL; refused\n",
+                (*ext.fdo).number
+            );
             ExFreePoolWithTag(r.cast(), 0);
             (*srb).SrbStatus = scsidisk::SRB_STATUS_INVALID_REQUEST;
             return complete(irp, scsidisk::STATUS_INVALID_PARAMETER, 0);
         }
         if !mdl.is_null() {
             req.mdl = mdl;
-            req.mdl_offset = data - mdl_va(mdl);
+            req.mdl_offset = data - nvme::mdl_va(mdl);
         }
         if !dma_ready(req.mdl, req.mdl_offset, req.bytes()) {
             req.system = system_address(irp, srb);
@@ -1154,10 +1183,18 @@ unsafe fn irp_done(r: *mut Request) {
     let io = IoGetCurrentIrpStackLocation(irp);
     let ext = &*((*(*io).DeviceObject).DeviceExtension as *const DiskExt);
     let srb = (*io).Parameters.Scsi.Srb as *mut Srb;
-    let (op, lba, bytes, error) = ((*r).op, (*r).lba, (*r).bytes(), (*r).error);
+    let (op, lba, bytes, tries, error) = ((*r).op, (*r).lba, (*r).bytes(), (*r).tries, (*r).error);
     ExFreePoolWithTag(r.cast(), 0);
     if let Some(e) = error {
-        nvprint!("controller {}: {} of {} bytes at block {} failed: {:?}\n", (*ext.fdo).number, op.name(), bytes, lba, e);
+        nvprint!(
+            "controller {}: {} of {} bytes at block {} failed, {} tries: {:?}\n",
+            (*ext.fdo).number,
+            op.name(),
+            bytes,
+            lba,
+            tries,
+            e
+        );
     }
     if matches!(error, Some(nvme::Error::Reset)) {
         // Not the medium's fault: the controller was reset under it.
@@ -1173,9 +1210,11 @@ unsafe fn irp_done(r: *mut Request) {
         complete(irp, status, 0);
         return;
     }
+    let write = matches!(op, Op::Write | Op::Flush);
     let result = match error {
         None => Ok(bytes),
-        Some(_) => Err(scsidisk::media_error(op != Op::Read)),
+        Some(nvme::Error::Status(_, status)) => Err(status.fault().sense(write)),
+        Some(_) => Err(scsidisk::Fault::Passing.sense(write)),
     };
     finish(irp, srb, result);
 }
