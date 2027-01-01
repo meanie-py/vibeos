@@ -84,6 +84,12 @@ pub fn signature(r: &Value) -> String {
     if let Some(s) = r["signature"].as_str().filter(|s| !s.is_empty()) {
         return s.to_owned();
     }
+    if let Some(why) = std::fs::read_to_string(evidence_dir(r).join("payload/pytest.log"))
+        .ok()
+        .and_then(|log| payload_reason(&log))
+    {
+        return why;
+    }
     let summary = std::fs::read(evidence_dir(r).join("summary.json"))
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
@@ -99,6 +105,21 @@ pub fn signature(r: &Value) -> String {
     } else {
         format!("{cls} | {sal}")
     }
+}
+
+/// Why a payload's test failed, from pytest's `E   AssertionError: --payload <name>: ...` and the
+/// lines under it. The stage says only "payload suite (x) FAILED", which is the same text for every
+/// failure x can have. Paths are left out, since the same failure has others in another tree.
+fn payload_reason(log: &str) -> Option<String> {
+    let (_, rest) = log.rsplit_once("AssertionError: --payload ")?;
+    let mut lines = rest.lines();
+    let first = lines.next()?.trim();
+    let more = lines.map_while(|l| l.strip_prefix("E  ")).map(str::trim);
+    let text = std::iter::once(first).chain(more).collect::<Vec<_>>();
+    let text = text.join(" ");
+    let words = text.split(' ').filter(|w| !w.starts_with('/'));
+    let why = words.collect::<Vec<_>>().join(" ");
+    Some(format!("payload {why}").chars().take(600).collect())
 }
 
 /// `r["first_attempt"]` for a lane whose result `r` is about to be replaced by a retry's.
@@ -166,11 +187,14 @@ fn names(text: &str, word: &str) -> bool {
 ///
 /// A program that ended with an exception is known only by where its trouble began: one entry
 /// has to name the code, the module and the function. The exit code can be a follow-up's, and a
-/// code alone names no bug at all.
+/// code alone names no bug at all. Nor does a count of failed checks, or a payload's failure
+/// without its reason: each can be another failure every time. A check that is known to fail in
+/// some runs only has a `may` row in its suite's list, which names its file and line.
 pub fn known(sig: &str, seen: &[String], registry: &str) -> Option<String> {
     let ended = sig.contains(" ended with 0x");
     let origin = ORIGIN.captures(sig);
-    if ended && origin.is_none() {
+    let vague = sig.contains(" failed lines, ") || sig.contains("payload suite (");
+    if vague || ended && origin.is_none() {
         return None;
     }
     let n = seen.iter().filter(|s| s.as_str() == sig).count();
@@ -219,6 +243,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_payloads_signature_is_its_reason() {
+        // 20270101-161445-ifip3c.
+        let log = ">               raise AssertionError(str(error)) from error\n\
+                   E               AssertionError: --payload wow64winetest: 1 subtest(s) got worse than /w/tools/ratchet-amd64.txt:\n\
+                   E                 oleacc_winetest.exe main: 20 failed lines, 19 allowed\n\
+                   \ntests/qemu/test_payload.py:120: AssertionError\n";
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("payload")).unwrap();
+        std::fs::write(d.path().join("payload/pytest.log"), log).unwrap();
+        assert_eq!(
+            signature(&json!({"run_dir": d.path(), "classification": "PAYLOAD_TEST_FAIL"})),
+            "payload wow64winetest: 1 subtest(s) got worse than oleacc_winetest.exe main: 20 failed lines, 19 allowed"
+        );
+        // A test that failed in another way keeps the run's own signature.
+        assert_eq!(payload_reason("E   TimeoutError: no answer\n"), None);
+    }
+
+    #[test]
     fn an_ended_program_is_known_by_where_its_trouble_began() {
         let registry =
             "## Known\n- **Out of pages** 0xC0000006, in ntdll's `RtlpCommit`, 0xC0000005\n\
@@ -245,6 +287,13 @@ mod tests {
             "first exception not in the log",
         ] {
             assert_eq!(known(&sig(origin), &[], registry), None, "{origin}");
+        }
+        // A count doesn't say which check failed, nor the stage's text what did.
+        for sig in [
+            "payload wow64winetest: 1 subtest(s) got worse than oleacc_winetest.exe main: 20 failed lines, 19 allowed",
+            "PAYLOAD_TEST_FAIL payload: payload suite (wow64winetest) FAILED",
+        ] {
+            assert_eq!(known(sig, &[sig.to_owned()], "- **oleacc_winetest** wow64winetest"), None);
         }
         // Having been seen vouches only for a place.
         let place = sig("first exception 0xC0000005 at ntdll!RtlpOther");
