@@ -3,13 +3,14 @@
  *   machines  GetMachineTypeAttributes and IsWow64GuestMachineSupported (Windows 11 answers x86 5, x64 3, 0 otherwise)
  *   msi       a package each with Intel, x64 and Arm64 in its template: installed, or refused as unsupported
  *   rapps     a catalogue of its own: which download each entry offers, and in which registry view an unpacked program
- *             is entered and its values are removed
+ *             is entered and its values are removed, in which folder it lands and where its shortcut points
  *
  * What an image can run is read from its files, and the checks compare the answers with that; a line says "ok" or "FAIL".
  */
 #include <windows.h>
 #include <msi.h>
 #include <msiquery.h>
+#include <shlobj.h>
 #include <stdio.h>
 
 #define X86 0x014c
@@ -218,29 +219,103 @@ static void make_key(const WCHAR *path, REGSAM view)
     if (!RegCreateKeyExW(HKEY_LOCAL_MACHINE, path, 0, NULL, 0, KEY_WRITE | view, NULL, &key, NULL)) RegCloseKey(key);
 }
 
-/* Unpacks an entry, looks for its uninstall entry, and uninstalls it with the command that it holds. */
-static void unpack(const WCHAR *rapps, const WCHAR *dir, const WCHAR *entry, const WCHAR *display, BOOL in32)
+/* Folders of the system that the live CD can't write to, and ours for them meanwhile. */
+static const struct { const WCHAR *key, *value, *ours; } moved[] =
+{
+    { L"Software\\Microsoft\\Windows\\CurrentVersion", L"ProgramFilesDir", L"own" },
+    { L"Software\\Microsoft\\Windows\\CurrentVersion", L"ProgramFilesDir (x86)", L"x86" },
+    { L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders", L"Common Programs", L"programs" },
+};
+static struct { WCHAR data[MAX_PATH]; DWORD size, type; BOOL had; } before[ARRAYSIZE(moved)];
+
+static void move_folders(const WCHAR *dir, BOOL back)
+{
+    int i;
+    for (i = 0; i < ARRAYSIZE(moved); i++)
+    {
+        WCHAR path[MAX_PATH];
+        HKEY key;
+        if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, moved[i].key, 0, NULL, 0, KEY_READ | KEY_WRITE | KEY_WOW64_64KEY, NULL, &key, NULL))
+        {
+            check(FALSE, "folder", "no key");
+            continue;
+        }
+        if (!back)
+        {
+            before[i].size = sizeof(before[i].data);
+            before[i].had = !RegQueryValueExW(key, moved[i].value, NULL, &before[i].type, (BYTE *)before[i].data, &before[i].size);
+            wsprintfW(path, L"%ls\\%ls", dir, moved[i].ours);
+            CreateDirectoryW(path, NULL);
+            RegSetValueExW(key, moved[i].value, 0, REG_SZ, (const BYTE *)path, (lstrlenW(path) + 1) * sizeof(WCHAR));
+        }
+        else if (before[i].had)
+            RegSetValueExW(key, moved[i].value, 0, before[i].type, (const BYTE *)before[i].data, before[i].size);
+        else
+            RegDeleteValueW(key, moved[i].value);
+        RegCloseKey(key);
+    }
+}
+
+static void link_target(const WCHAR *path, WCHAR *target)
+{
+    IShellLinkW *link;
+    IPersistFile *file;
+    target[0] = 0;
+    if (CoCreateInstance(&CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, &IID_IShellLinkW, (void **)&link)) return;
+    if (!link->lpVtbl->QueryInterface(link, &IID_IPersistFile, (void **)&file))
+    {
+        if (!file->lpVtbl->Load(file, path, STGM_READ)) link->lpVtbl->GetPath(link, target, MAX_PATH, NULL, SLGP_RAWPATH);
+        file->lpVtbl->Release(file);
+    }
+    link->lpVtbl->Release(link);
+}
+
+/* Unpacks an entry, looks for its uninstall entry, its file and its shortcut, and uninstalls it with the command that the entry
+ * holds. `old`: the file was unpacked into Program Files, as rapps did with every program before. */
+static void unpack(const WCHAR *rapps, const WCHAR *dir, const WCHAR *entry, const WCHAR *display, BOOL in32, BOOL old)
 {
     static const WCHAR value[] = L"Software\\archchoices\\removed";
-    WCHAR line[1024], path[MAX_PATH];
-    char what[64], got[64];
-    HKEY key = NULL;
+    WCHAR line[1024], path[MAX_PATH], folder[MAX_PATH], file[MAX_PATH], shortcut[MAX_PATH], target[MAX_PATH], at[MAX_PATH] = L"";
+    REGSAM view = in32 ? KEY_WOW64_32KEY : KEY_WOW64_64KEY;
+    char what[64], got[3 * MAX_PATH];
+    HKEY key;
     BOOL in[2];
-    DWORD code, size = sizeof(line);
+    DWORD code, size;
 
     make_key(value, KEY_WOW64_32KEY);
     make_key(value, KEY_WOW64_64KEY);
     wsprintfW(line, L"\"%ls\" /GENINST /S %ls \"%ls\\one.zip\"", rapps, entry, dir);
     run(line, &code);
     wsprintfW(path, L"%ls%ls", UNINSTALL, display);
-    in[0] = has_key(path, KEY_WOW64_32KEY, in32 ? &key : NULL);
-    in[1] = has_key(path, KEY_WOW64_64KEY, in32 ? NULL : &key);
+    in[0] = has_key(path, KEY_WOW64_32KEY, NULL);
+    in[1] = has_key(path, KEY_WOW64_64KEY, NULL);
     sprintf(what, "unpack %ls", entry);
     sprintf(got, "exit %lu, 32-bit view %d, 64-bit view %d", code, in[0], in[1]);
     check(in[0] == in32 && in[1] == !in32, what, got);
-    if (!key) return;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path, 0, KEY_READ | KEY_WRITE | view, &key)) return;
+
+    wsprintfW(folder, L"%ls\\%ls\\archchoices-%ls", dir, in32 ? L"x86" : L"own", entry + 3);
+    wsprintfW(file, L"%ls\\one.exe", folder);
+    wsprintfW(shortcut, L"%ls\\programs\\archchoices-%ls.lnk", dir, entry + 3);
+    size = sizeof(at);
+    RegQueryValueExW(key, L"InstallLocation", NULL, NULL, (BYTE *)at, &size);
+    link_target(shortcut, target);
+    sprintf(what, "folder of %ls", entry);
+    sprintf(got, "%ls, shortcut to %ls", at + min(lstrlenW(dir), lstrlenW(at)), target + min(lstrlenW(dir), lstrlenW(target)));
+    check(!lstrcmpiW(at, folder) && !lstrcmpiW(target, file) && GetFileAttributesW(file) != INVALID_FILE_ATTRIBUTES, what, got);
+
+    if (old)
+    {
+        WCHAR to[MAX_PATH];
+        wsprintfW(to, L"%ls\\own\\archchoices-%ls", dir, entry + 3);
+        if (!MoveFileW(folder, to)) check(FALSE, what, "not moved");
+        RegSetValueExW(key, L"InstallLocation", 0, REG_SZ, (const BYTE *)to, (lstrlenW(to) + 1) * sizeof(WCHAR));
+        lstrcpyW(folder, to);
+        wsprintfW(file, L"%ls\\one.exe", folder);
+    }
 
     line[0] = 0;
+    size = sizeof(line);
     RegQueryValueExW(key, L"QuietUninstallString", NULL, NULL, (BYTE *)line, &size);
     RegCloseKey(key);
     printf("     %ls\n", wcsstr(line, L"/UNINSTALL") ? wcsstr(line, L"/UNINSTALL") : L"(none)");
@@ -248,9 +323,11 @@ static void unpack(const WCHAR *rapps, const WCHAR *dir, const WCHAR *entry, con
     run(line, &code);
     in[0] = has_key(path, KEY_WOW64_32KEY, NULL);
     in[1] = has_key(path, KEY_WOW64_64KEY, NULL);
-    sprintf(what, "uninstall %ls", entry);
-    sprintf(got, "exit %lu, 32-bit view %d, 64-bit view %d", code, in[0], in[1]);
-    check(!in[0] && !in[1], what, got);
+    sprintf(what, "uninstall %ls%s", entry, old ? " from Program Files" : "");
+    sprintf(got, "exit %lu, 32-bit view %d, 64-bit view %d, file %d, shortcut %d", code, in[0], in[1],
+            GetFileAttributesW(file) != INVALID_FILE_ATTRIBUTES, GetFileAttributesW(shortcut) != INVALID_FILE_ATTRIBUTES);
+    check(!in[0] && !in[1] && GetFileAttributesW(file) == INVALID_FILE_ATTRIBUTES &&
+          GetFileAttributesW(shortcut) == INVALID_FILE_ATTRIBUTES, what, got);
     in[0] = has_key(value, KEY_WOW64_32KEY, NULL);
     in[1] = has_key(value, KEY_WOW64_64KEY, NULL);
     sprintf(what, "values of %ls", entry);
@@ -260,7 +337,7 @@ static void unpack(const WCHAR *rapps, const WCHAR *dir, const WCHAR *entry, con
 
 static void rapps(const WCHAR *dir)
 {
-#define GENERATE(n) "[Generate]\r\nScope=Machine\r\nDir=%TEMP%\\archchoices-" n "\r\nLnk=!\r\nDelReg=HKLM\\Software\\archchoices\\removed\r\n"
+#define GENERATE(n) "[Generate]\r\nScope=Machine\r\nDir=archchoices-" n "\r\nLnk=archchoices-" n ".lnk\r\nDelReg=HKLM\\Software\\archchoices\\removed\r\n"
     static const struct { const WCHAR *name; const char *text; } all[] =
     {
         { L"ac-x86", "[Section]\r\nName=AC x86\r\nCategory=1\r\n[Section.x86]\r\nURLDownload=http://a.invalid/x86\r\n" },
@@ -324,8 +401,16 @@ static void rapps(const WCHAR *dir)
         sprintf(name, "%s%s\r", names[i], marked ? " (32-bit)" : "");
         check(want ? strstr(out, url) && strstr(out, name) : !strstr(out, "http://"), what, got);
     }
-    if (runs_x86) unpack(program, dir, L"ac-general", L"AC general", TRUE);
-    unpack(program, dir, L"ac-both", L"AC both", FALSE);
+    move_folders(dir, FALSE);
+    CoInitialize(NULL);
+    if (runs_x86)
+    {
+        unpack(program, dir, L"ac-general", L"AC general", TRUE, FALSE);
+        unpack(program, dir, L"ac-general", L"AC general", TRUE, TRUE);
+    }
+    unpack(program, dir, L"ac-both", L"AC both", FALSE, FALSE);
+    CoUninitialize();
+    move_folders(dir, TRUE);
 
     RegOpenKeyExW(HKEY_CURRENT_USER, folders, 0, KEY_WRITE, &key);
     if (had) RegSetValueExW(key, L"Local AppData", 0, type, (BYTE *)old, size);

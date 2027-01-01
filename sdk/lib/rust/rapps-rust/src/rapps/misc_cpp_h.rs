@@ -594,9 +594,20 @@ pub unsafe extern "C" fn GetKnownPath(kfid: *const KNOWNFOLDERID, Path: &mut CSt
     return hr;
 }
 #[no_mangle]
-pub unsafe extern "C" fn GetProgramFilesPath(Path: &mut CStringW, PerUser: BOOL, hwnd: HWND) -> HRESULT {
+pub unsafe extern "C" fn GetProgramFilesPath(
+    Path: &mut CStringW,
+    PerUser: BOOL,
+    x86: bool,
+    hwnd: HWND,
+) -> HRESULT {
     if PerUser == 0 {
-        return GetSpecialPath(CSIDL_PROGRAM_FILES, Path, hwnd);
+        // Unlike the C's, a 64-bit rapps also installs x86 programs; they have a folder of their own, as on Windows.
+        let folder = if x86 {
+            CSIDL_PROGRAM_FILESX86
+        } else {
+            CSIDL_PROGRAM_FILES
+        };
+        return GetSpecialPath(folder, Path, hwnd);
     }
 
     let mut hr: HRESULT = GetKnownPath(&FOLDERID_UserProgramFiles, Path, KF_FLAG_CREATE);

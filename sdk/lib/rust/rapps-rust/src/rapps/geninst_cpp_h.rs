@@ -542,7 +542,13 @@ unsafe extern "system" fn ExtractAndInstallThread(Parameter: LPVOID) -> DWORD {
         Info.PerUser = PerUserModeDefault;
     }
 
-    hr = GetProgramFilesPath(&mut installdir, Info.PerUser, Info.__base0.GetGuiOwner());
+    let x86 = (*Info.Parser).is_32bit_on_64bit();
+    hr = GetProgramFilesPath(
+        &mut installdir,
+        Info.PerUser,
+        x86,
+        Info.__base0.GetGuiOwner(),
+    );
     Info.__base0.Error = ErrorFromHResult(hr);
     if Info.__base0.Error != 0 {
         return ErrorBox__1(Info.__base0.Error);
@@ -583,7 +589,7 @@ unsafe extern "system" fn ExtractAndInstallThread(Parameter: LPVOID) -> DWORD {
 
     // Create the uninstall registration key. A 64-bit rapps also installs x86 programs, unlike the C, and theirs is in the
     // registry view that they see themselves.
-    let view64: bool = IsSystem64Bit() != 0 && !(*Info.Parser).is_32bit_on_64bit();
+    let view64: bool = IsSystem64Bit() != 0 && !x86;
     let arpkeyname: LPCWSTR = AppName;
     tmp = BuildPath__T3(REGPATH_UNINSTALL, arpkeyname);
     let hRoot: HKEY = if Info.PerUser != 0 { HKEY_CURRENT_USER } else { HKEY_LOCAL_MACHINE };
