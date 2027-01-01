@@ -7,6 +7,10 @@ drawing code. The user approved this on 2026-12-27.
 **State: built** (`sdk/lib/rust/inbv-rust/src/holiday.rs`) for the boot logo, with the fixed date rule and Christmas. The
 other date rules and the reminder in `check` come with the first holiday that needs them.
 
+**Who sees it:** an installed system starts the boot entry "ReactOS", which has no `/SOS` and shows the logo.
+"ReactOS (Debug)" and the live CD have `/SOS` and show the text. Setup writes the entries
+(`CreateFreeLoaderReactOSEntries`); existing installations keep theirs. `install-smoke` checks both entries.
+
 ## The table
 
 In `inbv-rust`, the module `holiday.rs`: plain Rust without `unsafe`. `holiday-difftest` runs its tests on the host.
