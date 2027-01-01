@@ -687,13 +687,15 @@ pub unsafe extern "C" fn DIALOG_FileSaveAs() -> BOOL {
         /* HACK: Because in ROS, Save-As boxes don't check the validity
          * of file names and thus, here, szPath can be invalid !! We only
          * see its validity when we call DoSaveFile()... */
+        let szOldName = Globals.szFileName;
         SetFileName(core::ptr::addr_of_mut!(szPath) as *mut TCHAR as LPCTSTR);
         if DoSaveFile() != 0 {
             UpdateWindowCaption((TRUE) as BOOL);
             DIALOG_StatusBarUpdateAll();
             return (TRUE) as BOOL;
         } else {
-            SetFileName((&[0x0000u16]).as_ptr() /* _T "" */ as LPCTSTR);
+            // The C forgets the name here, so that the next Save asks for one again.
+            SetFileName(szOldName.as_ptr());
             return (FALSE) as BOOL;
         }
     } else {
