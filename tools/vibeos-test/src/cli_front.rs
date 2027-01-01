@@ -1868,6 +1868,9 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     // Two stages of up to an hour each (test_install.py's budgets) plus the ISO build.
     const TIMEOUT: u64 = 2 * 3600 + 900;
     let arch = crate::smoke_run::vm_arch(args["arch"].as_str().unwrap_or(""))?;
+    if matches!(arch.as_str(), "amd64-bios" | "amd64-uefi") {
+        crate::store_gc::before_install(repo, &crate::cli_gate::store_of(env, args));
+    }
     let mut run = Run::new("install-smoke", &arch)?;
     if !matches!(arch.as_str(), "amd64-bios" | "amd64-uefi") {
         run.add(Stage::new(

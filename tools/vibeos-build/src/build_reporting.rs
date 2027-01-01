@@ -165,6 +165,14 @@ pub fn dry_run_work(stdout: &str, stderr: &str) -> (Vec<String>, Vec<String>) {
     }
     (edges, reasons)
 }
+/// The output nobody makes, and what is made anew because of it.
+const CABINET: [&str; 5] = [
+    "__some_non_existent_file",
+    "reactos.inf",
+    "reactos.cab",
+    "CMakeFiles/reactos_cab",
+    "reactos_cab",
+];
 /// Whether a non-empty dry-run plan is only CMake utility targets (add_custom_target: x86's
 /// livecd packaging), which run on every invocation BY DESIGN: their output is a symbolic
 /// `<dir>/CMakeFiles/<target>` stamp that never exists. The same edges `ninja_log_edges`
@@ -177,19 +185,27 @@ pub fn dry_run_work(stdout: &str, stderr: &str) -> (Vec<String>, Vec<String>) {
 /// (`boot/livecd` for `boot/CMakeFiles/livecd`). A real output that is dirty only because
 /// it hangs off an always-run stamp (a `services.exe` relinked every build) is drift, even
 /// though its only root is a stamp, so it fails.
+///
+/// The install CD's cabinet is the one other thing that is made anew each time by design:
+/// cabman writes its file list into reactos.inf, so `create_iso_lists` (CMakeMacros.cmake)
+/// has that file copied afresh first, by naming an output nobody makes.
 pub fn utility_only(reasons: &[String]) -> bool {
     let missing =
         regex::Regex::new(r"^output ((?:\S*/)?)CMakeFiles/([^/\s]+) doesn't exist$").unwrap();
     let mut stamps = std::collections::BTreeSet::new();
     let mut aliases = std::collections::BTreeSet::new();
     for r in reasons.iter().filter(|r| !r.ends_with(" is dirty")) {
+        if r == &format!("output {} doesn't exist", CABINET[0]) {
+            aliases.extend(CABINET.map(str::to_owned));
+            continue;
+        }
         let Some(c) = missing.captures(r) else {
             return false;
         };
         stamps.insert(format!("{}CMakeFiles/{}", &c[1], &c[2]));
         aliases.insert(format!("{}{}", &c[1], &c[2]));
     }
-    !stamps.is_empty()
+    !(stamps.is_empty() && aliases.is_empty())
         && reasons
             .iter()
             .filter_map(|r| r.strip_suffix(" is dirty"))
@@ -443,6 +459,34 @@ mod tests {
             "a relinked .exe"
         );
         assert!(!utility_only(&[]));
+        // amd64 with --extra-target bootcd, 2026-12-31.
+        let cabinet = [
+            "output boot/CMakeFiles/livecd doesn't exist",
+            "boot/CMakeFiles/livecd is dirty",
+            "boot/livecd is dirty",
+            "output __some_non_existent_file doesn't exist",
+            "reactos.inf is dirty",
+            "reactos.cab is dirty",
+            "CMakeFiles/reactos_cab is dirty",
+            "__some_non_existent_file is dirty",
+            "output boot/CMakeFiles/bootcd doesn't exist",
+            "boot/CMakeFiles/bootcd is dirty",
+            "reactos_cab is dirty",
+            "boot/bootcd is dirty",
+        ];
+        assert!(utility_only(&r(&cabinet)));
+        let with = |more: &'static str| r(&[&cabinet[..], &[more]].concat());
+        assert!(!utility_only(&with("dll/x.dll is dirty")));
+        assert!(!utility_only(&with(
+            "output reactos.cab older than most recent input dll/x.dll (1 vs 2)"
+        )));
+        assert!(
+            !utility_only(&r(&[
+                "output boot/CMakeFiles/livecd doesn't exist",
+                "reactos.cab is dirty"
+            ])),
+            "the cabinet without its own reason"
+        );
     }
     #[test]
     fn a_real_regen_pass_reports_why_cmake_reran() {
