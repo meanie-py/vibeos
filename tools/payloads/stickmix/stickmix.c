@@ -194,7 +194,8 @@ static BOOL new_files(void)
  * shorter. What is on the medium counts. One that is being extended and wasn't touched goes on. */
 static BOOL changed_elsewhere(void)
 {
-    HANDLE cut, grow, h = CreateFileW(on(L"DIR\\READ.TXT"), GENERIC_READ, 7, NULL, OPEN_EXISTING, 0, NULL);
+    HANDLE cut, grow, deep, h = CreateFileW(on(L"DIR\\READ.TXT"), GENERIC_READ, 7, NULL, OPEN_EXISTING, 0, NULL);
+    FILETIME time = { 0, 0x01D00000 };
     DWORD got = 0;
     BOOL ok = ReadFile(h, buf, 4096, &got, NULL);
     SAY("READ.TXT: read %lu bytes, error %lu\n", got, ok ? 0 : GetLastError());
@@ -203,9 +204,15 @@ static BOOL changed_elsewhere(void)
     put(cut, 'x', 10000, "CUT.TXT");
     grow = create(L"GROW.BIN", CREATE_ALWAYS);
     put(grow, '1', 3000, "GROW.BIN");
+    /* Two folders down, and setting its time writes its size of that moment to the folder. */
+    CreateDirectoryW(on(L"DIR\\SUB"), NULL);
+    deep = create(L"DIR\\SUB\\DEEP.BIN", CREATE_ALWAYS);
+    put(deep, '1', 3000, "DEEP.BIN");
+    SAY("DEEP.BIN: time %s\n", SetFileTime(deep, NULL, NULL, &time) ? "set" : "refused");
     /* The lazy writer has been round by then. */
     Sleep(15000);
     put(grow, '1', 3000, "GROW.BIN");
+    put(deep, '1', 3000, "DEEP.BIN");
     SAY("cycle 206 disc dev=stick drive=mixa pause=2 edit\n");
     Sleep(6000);
     whose("changed elsewhere");
@@ -214,10 +221,14 @@ static BOOL changed_elsewhere(void)
     ok = WriteFile(grow, buf, 3000, &got, NULL) && FlushFileBuffers(grow);
     SAY("GROW.BIN: %s, error %lu\n", ok ? "goes on" : "refused", ok ? 0 : GetLastError());
     SetLastError(0);
+    ok &= WriteFile(deep, buf, 3000, &got, NULL) && FlushFileBuffers(deep);
+    SAY("DEEP.BIN: after the change, error %lu\n", GetLastError());
+    SetLastError(0);
     SAY("READ.TXT: read %s", ReadFile(h, buf, 4096, &got, NULL) ? "went well\n" : "refused\n");
     CloseHandle(h);
     CloseHandle(cut);
     CloseHandle(grow);
+    CloseHandle(deep);
     Sleep(15000);
     SAY("cycle 207 copy drive=mixa as=edited\n");
     Sleep(5000);

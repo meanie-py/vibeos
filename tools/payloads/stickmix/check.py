@@ -7,7 +7,7 @@ python3 check.py load IMAGE              whether all of LOAD.BIN is there (the s
 python3 check.py new IMAGE               whether the new files N00.BIN to N39.BIN are
 python3 check.py edit IMAGE              what another computer does: DIR/READ.TXT becomes longer,
                                          DIR/CUT.TXT shorter
-python3 check.py edited IMAGE            whether both still are, and GROW.BIN is whole
+python3 check.py edited IMAGE            whether both still are, and GROW.BIN and DEEP.BIN are whole
 """
 
 import os
@@ -123,7 +123,7 @@ SHORTER = contents("A", "DIR/CUT.TXT")[:20000]
 
 
 def edit(image):
-    """READ.TXT grows within its last cluster. CUT.TXT loses clusters, also those the guest added."""
+    """READ.TXT grows within its last cluster. CUT.TXT loses clusters, also the guest's."""
     with open(image, "r+b") as disk:
         data = bytearray(disk.read())
         boot = data[START * SECTOR :][:SECTOR]
@@ -172,7 +172,8 @@ def edit(image):
 
 
 def edited(image):
-    wanted = {"DIR/READ.TXT": LONGER, "DIR/CUT.TXT": SHORTER, "GROW.BIN": b"1" * 9000}
+    wanted = {"DIR/READ.TXT": LONGER, "DIR/CUT.TXT": SHORTER}
+    wanted |= {"GROW.BIN": b"1" * 9000, "DIR/SUB/DEEP.BIN": b"1" * 9000}
     bad = [name for name, text in wanted.items() if read(image, name) != text]
     for name, text in wanted.items():
         print(
