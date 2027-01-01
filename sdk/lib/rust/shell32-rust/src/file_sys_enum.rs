@@ -532,7 +532,7 @@ extern "system" {
     // `GUID` here is `crate::shellcom::GUID` (glob-imported below), not `ntdll_sys::nt::GUID`
     // as the bindgen island's own copy of this symbol uses — both are repr(C) with identical
     // field layout, so the FFI call is sound either way; only the Rust nominal type differs,
-    // and this file's other CLSID plumbing (GetCLSIDForFileTypeFromExtension_body etc.) is
+    // and this file's other CLSID plumbing (GetCLSIDForFileTypeFromExtension etc.) is
     // already typed against the shellcom one.
     fn GetLastError() -> DWORD;
     fn lstrlenW(text: LPCWSTR) -> INT;
@@ -548,9 +548,6 @@ extern "C" {
     #[link_name = "CPrinterFolder_CompareDetails_RustBridge"]
     pub fn SHELL32_CompareDetails(folder: *mut crate::shellcom::IShellFolder2, lparam: LPARAM, left: PCUIDLIST_RELATIVE, right: PCUIDLIST_RELATIVE) -> HRESULT;
     #[link_name = "memcpy"] fn cpp_com_memcpy(dst: *mut core::ffi::c_void, src: *const core::ffi::c_void, bytes: usize) -> *mut core::ffi::c_void;
-    // wsprintfW is variadic, so it must be declared `extern "C"` (Rust variadics only support
-    // the C calling convention) even though the real symbol is WINAPI/stdcall.
-    fn wsprintfW(buffer: LPWSTR, format: LPCWSTR, ...) -> INT;
 }
 
 #[inline]
@@ -657,16 +654,10 @@ extern "C" {
 }
 
 // Deterministic UTF-16 literals from the selected C++ helper closure.
-pub static CPP_COM_WSTR_0EEFFF37A29C: [WCHAR; 13] = [0x005C, 0x0064, 0x0065, 0x0073, 0x006B, 0x0074, 0x006F, 0x0070, 0x002E, 0x0069, 0x006E, 0x0069, 0x0000];
 pub static CPP_COM_WSTR_31CCAA880800: [WCHAR; 12] = [0x0053, 0x0068, 0x0065, 0x006C, 0x006C, 0x0046, 0x006F, 0x006C, 0x0064, 0x0065, 0x0072, 0x0000];
 pub static CPP_COM_WSTR_77ECA80E282A: [WCHAR; 3] = [0x002E, 0x002E, 0x0000];
-pub static CPP_COM_WSTR_932FF3CCC020: [WCHAR; 16] = [0x002E, 0x0053, 0x0068, 0x0065, 0x006C, 0x006C, 0x0043, 0x006C, 0x0061, 0x0073, 0x0073, 0x0049, 0x006E, 0x0066, 0x006F, 0x0000];
 pub static CPP_COM_WSTR_955300DD21E1: [WCHAR; 4] = [0x002A, 0x002E, 0x002A, 0x0000];
-pub static CPP_COM_WSTR_96A296D224F2: [WCHAR; 1] = [0x0000];
 pub static CPP_COM_WSTR_AFF3436D7481: [WCHAR; 6] = [0x0043, 0x004C, 0x0053, 0x0049, 0x0044, 0x0000];
-pub static CPP_COM_WSTR_B7FC02907B1F: [WCHAR; 2] = [0x005C, 0x0000];
-pub static CPP_COM_WSTR_BA2342D760A2: [WCHAR; 6] = [0x0025, 0x0073, 0x005C, 0x0025, 0x0073, 0x0000];
-pub static CPP_COM_WSTR_C14D9C3E5FFD: [WCHAR; 67] = [0x0053, 0x006F, 0x0066, 0x0074, 0x0077, 0x0061, 0x0072, 0x0065, 0x005C, 0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x005C, 0x0057, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x005C, 0x0043, 0x0075, 0x0072, 0x0072, 0x0065, 0x006E, 0x0074, 0x0056, 0x0065, 0x0072, 0x0073, 0x0069, 0x006F, 0x006E, 0x005C, 0x0053, 0x0068, 0x0065, 0x006C, 0x006C, 0x0020, 0x0045, 0x0078, 0x0074, 0x0065, 0x006E, 0x0073, 0x0069, 0x006F, 0x006E, 0x0073, 0x005C, 0x0042, 0x006C, 0x006F, 0x0063, 0x006B, 0x0065, 0x0064, 0x0000];
 pub static CPP_COM_WSTR_C245AFF91259: [WCHAR; 2] = [0x002E, 0x0000];
 
 use core::ffi::c_void;
@@ -690,8 +681,6 @@ use crate::island::DestroyMenu;
 use crate::island::FindNextFileW;
 use crate::island::LoadStringW;
 use crate::island::RegCloseKey;
-use crate::island::RegGetValueW;
-use crate::island::RegOpenKeyExW;
 use crate::island::RegQueryValueExW;
 use crate::island::SHRegGetCLSIDKeyW;
 use crate::island::StrRetToStrW;
@@ -742,35 +731,6 @@ pub unsafe fn CFileSysEnum_AddToEnumList_body(this: *mut CFileSysEnum, pidl: LPI
     return FALSE;
 }
 
-pub unsafe fn OpenKeyFromFileType_body(pExtension: LPCWSTR, KeyName: LPCWSTR) -> HKEY {
-    let mut hkey: HKEY = core::ptr::null_mut();
-
-    let mut FullName: [u16; MAX_PATH] = [0; MAX_PATH];
-    let mut dwSize: u32 = core::mem::size_of_val(&FullName) as u32;
-    wsprintfW(FullName.as_mut_ptr(), CPP_COM_WSTR_BA2342D760A2.as_ptr(), pExtension, KeyName);
-
-    let mut res: i32 = RegOpenKeyExW(HKEY_CLASSES_ROOT, FullName.as_ptr(), 0, KEY_READ, &mut hkey);
-    if res == 0 {
-        return hkey;
-    }
-
-    res = RegGetValueW(HKEY_CLASSES_ROOT, pExtension, core::ptr::null_mut(), RRF_RT_REG_SZ, core::ptr::null_mut(), FullName.as_mut_ptr().cast(), &mut dwSize);
-    if res != 0 {
-        return core::ptr::null_mut();
-    }
-
-    wcscat(FullName.as_mut_ptr(), CPP_COM_WSTR_B7FC02907B1F.as_ptr());
-    wcscat(FullName.as_mut_ptr(), KeyName);
-
-    hkey = core::ptr::null_mut();
-    res = RegOpenKeyExW(HKEY_CLASSES_ROOT, FullName.as_ptr(), 0, KEY_READ, &mut hkey);
-    if res != 0 {
-        WARN!("Could not open key %S for extension %S\n", KeyName, pExtension);
-    }
-
-    hkey
-}
-
 pub unsafe fn CFileSysEnum_DeleteList_body(this: *mut CFileSysEnum) -> BOOL {
     let mut pDelete: *mut ENUMLIST;
 
@@ -801,44 +761,6 @@ pub unsafe fn CFileSysEnum_AppendItemsFromEnumerator_body(this: *mut CFileSysEnu
     }
 
     S_OK
-}
-
-pub unsafe fn GetCLSIDForFileTypeFromExtension_body(pExtension: LPCWSTR, KeyName: LPCWSTR, pclsid: *mut CLSID) -> HRESULT {
-    let hkeyProgId = OpenKeyFromFileType_body(pExtension, KeyName);
-    if hkeyProgId.is_null()
-    {
-        WARN!("OpenKeyFromFileType failed for key %S\n", KeyName);
-        return S_FALSE;
-    }
-
-    let mut wszCLSIDValue: [u16; CHARS_IN_GUID as usize] = [0; CHARS_IN_GUID as usize];
-    let mut dwSize: u32 = core::mem::size_of_val(&wszCLSIDValue) as u32;
-    let res = RegGetValueW(hkeyProgId, core::ptr::null(), core::ptr::null(), RRF_RT_REG_SZ, core::ptr::null_mut(), wszCLSIDValue.as_mut_ptr().cast(), &mut dwSize);
-    RegCloseKey(hkeyProgId);
-    if res != 0
-    {
-        ERR!("OpenKeyFromFileType succeeded but RegGetValueW failed\n");
-        return S_FALSE;
-    }
-
-    if RegGetValueW(HKEY_LOCAL_MACHINE,
-                     CPP_COM_WSTR_C14D9C3E5FFD.as_ptr(),
-                     wszCLSIDValue.as_ptr(),
-                     RRF_RT_REG_SZ,
-                     core::ptr::null_mut(),
-                     core::ptr::null_mut(),
-                     core::ptr::null_mut()) == ERROR_SUCCESS
-    {
-        ERR!("Extension %S  not approved\n", wszCLSIDValue.as_ptr());
-        return E_ACCESSDENIED;
-    }
-
-    let hres = CLSIDFromString(wszCLSIDValue.as_ptr(), pclsid);
-    if ((hres) < 0) {
-        return hres;
-    }
-
-    return S_OK;
 }
 
 pub unsafe fn CFileSysEnum_Next_body(this: *mut CFileSysEnum, celt: ULONG, rgelt: *mut PITEMID_CHILD, pceltFetched: *mut ULONG) -> HRESULT {
@@ -944,7 +866,7 @@ pub unsafe fn CFileSysEnum__AddFindResult_body(this: *mut CFileSysEnum, sParentD
 
             PathCombineW(Tmp.as_mut_ptr(), sParentDir, FindData.cFileName.as_ptr());
 
-            hr = SHELL32_GetCLSIDForDirectory_body(
+            hr = crate::cfs_folder_tu::SHELL32_GetCLSIDForDirectory(
                 Tmp.as_ptr(),
                 CPP_COM_WSTR_AFF3436D7481.as_ptr(),
                 &mut clsidFolder,
@@ -960,7 +882,7 @@ pub unsafe fn CFileSysEnum__AddFindResult_body(this: *mut CFileSysEnum, sParentD
         let mut clsidFile: CLSID = core::mem::zeroed();
         let pExtension = PathFindExtensionW(FindData.cFileName.as_ptr());
         if !pExtension.is_null() {
-            hr = GetCLSIDForFileTypeFromExtension_body(
+            hr = crate::cfs_folder_tu::GetCLSIDForFileTypeFromExtension(
                 pExtension,
                 CPP_COM_WSTR_AFF3436D7481.as_ptr(),
                 &mut clsidFile,
@@ -1048,23 +970,4 @@ pub unsafe fn CFileSysEnum_Initialize_body(this: *mut CFileSysEnum, sPathTarget:
 
     FindClose(hFind);
     hr
-}
-
-pub unsafe fn SHELL32_GetCLSIDForDirectory_body(pwszDir: LPCWSTR, KeyName: LPCWSTR, pclsidFolder: *mut CLSID) -> HRESULT {
-    let mut wszCLSIDValue: [u16; CHARS_IN_GUID as usize] = [0; CHARS_IN_GUID as usize];
-    let mut wszDesktopIni: [u16; MAX_PATH] = [0; MAX_PATH];
-
-    StringCchCopyW(wszDesktopIni.as_mut_ptr(), MAX_PATH, pwszDir);
-    StringCchCatW(wszDesktopIni.as_mut_ptr(), MAX_PATH, CPP_COM_WSTR_0EEFFF37A29C.as_ptr());
-
-    if GetPrivateProfileStringW(CPP_COM_WSTR_932FF3CCC020.as_ptr(),
-                               KeyName,
-                               CPP_COM_WSTR_96A296D224F2.as_ptr(),
-                               wszCLSIDValue.as_mut_ptr(),
-                               CHARS_IN_GUID,
-                               wszDesktopIni.as_ptr()) != 0
-    {
-        return CLSIDFromString(wszCLSIDValue.as_ptr(), pclsidFolder);
-    }
-    return E_FAIL;
 }

@@ -27,8 +27,6 @@ sdk/lib/rust/dbgk-rust/src/dbgkobj.rs:1242: call-literal-vs-c UNRESOLVED KeSetEv
 sdk/lib/rust/dbgk-rust/src/dbgkobj.rs:1583: call-literal-vs-c UNRESOLVED KeSetEvent arg1: 0 where C passes IO_NO_INCREMENT
 sdk/lib/rust/dbgk-rust/src/dbgkobj.rs:262: call-literal-vs-c UNRESOLVED KeSetEvent arg1: 0 where C passes IO_NO_INCREMENT
 sdk/lib/rust/dbgk-rust/src/dbgkobj.rs:503: call-literal-vs-c UNRESOLVED KeSetEvent arg1: 0 where C passes IO_NO_INCREMENT
-sdk/lib/rust/dnsrslvr-rust/src/dnsrslvr/hostsfile.rs:11: call-literal-vs-c UNRESOLVED MultiByteToWideChar arg0: 0 where C passes CP_ACP
-sdk/lib/rust/dnsrslvr-rust/src/dnsrslvr/hostsfile.rs:26: call-literal-vs-c UNRESOLVED MultiByteToWideChar arg0: 0 where C passes CP_ACP
 sdk/lib/rust/dnsrslvr-rust/src/dnsrslvr/rpcserver.rs:24: call-literal-vs-c UNRESOLVED RpcServerListen arg1: 1234 where C passes RPC_C_LISTEN_MAX_CALLS_DEFAULT
 sdk/lib/rust/ex-rust/src/init.rs:1080: call-literal-vs-c UNRESOLVED DbgBreakPointWithStatus arg0: 0x40010008 where C passes DBG_STATUS_CONTROL_C
 sdk/lib/rust/ex-rust/src/init.rs:1285: call-literal-vs-c UNRESOLVED KeSetPriorityThread arg1: 31 where C passes HIGH_PRIORITY

@@ -157,8 +157,14 @@ unsafe fn BaseQuerySystemFirmware(
     let SysFirmwareInfo: *mut SYSTEM_FIRMWARE_TABLE_INFORMATION;
     let mut Result: ULONG = 0;
     let mut ReturnedSize: ULONG = 0;
-    let TotalSize: ULONG = BufferSize + core::mem::size_of::<SYSTEM_FIRMWARE_TABLE_INFORMATION>() as ULONG;
-    let Status: NTSTATUS;
+    // The kernel counts the table from TableBuffer's offset, not from the structure's end.
+    let Header = core::mem::offset_of!(SYSTEM_FIRMWARE_TABLE_INFORMATION, TableBuffer) as ULONG;
+    let mut Status: NTSTATUS;
+
+    let Some(TotalSize) = BufferSize.checked_add(Header) else {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
+    };
 
     SysFirmwareInfo = RtlAllocateHeap(RtlGetProcessHeap(), HEAP_ZERO_MEMORY, TotalSize as SIZE_T) as *mut SYSTEM_FIRMWARE_TABLE_INFORMATION;
     if SysFirmwareInfo.is_null() {
@@ -185,11 +191,17 @@ unsafe fn BaseQuerySystemFirmware(
         }
 
         if NT_SUCCESS(Status) && !pFirmwareTableBuffer.is_null() {
-            RtlCopyMemory(
-                pFirmwareTableBuffer,
-                (*SysFirmwareInfo).TableBuffer.as_ptr() as *const core::ffi::c_void,
-                (*SysFirmwareInfo).TableBufferLength as SIZE_T,
-            );
+            // A bad buffer is ERROR_NOACCESS, as on Windows since Vista.
+            if let Err(code) = ntdll_sys::seh::try_except_all(|| {
+                RtlCopyMemory(
+                    pFirmwareTableBuffer,
+                    (&raw const (*SysFirmwareInfo).TableBuffer).cast(),
+                    (*SysFirmwareInfo).TableBufferLength as SIZE_T,
+                )
+            }) {
+                Status = code;
+                Result = 0;
+            }
         }
     }
 

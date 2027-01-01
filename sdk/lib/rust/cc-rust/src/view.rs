@@ -138,13 +138,16 @@ pub(crate) const NO_LIST: _LIST_ENTRY = _LIST_ENTRY {
     Blink: core::ptr::null_mut(),
 };
 
+/// A lookaside list before ExInitializeNPagedLookasideList sets it up.
+pub(crate) const NO_LOOKASIDE: _NPAGED_LOOKASIDE_LIST = unsafe { core::mem::zeroed() };
+
 #[no_mangle]
 pub static mut DirtyVacbListHead: _LIST_ENTRY = NO_LIST;
 static mut VacbLruListHead: _LIST_ENTRY = NO_LIST;
 #[no_mangle]
-pub static mut iBcbLookasideList: _NPAGED_LOOKASIDE_LIST = unsafe { core::mem::zeroed() };
-static mut SharedCacheMapLookasideList: _NPAGED_LOOKASIDE_LIST = unsafe { core::mem::zeroed() };
-static mut VacbLookasideList: _NPAGED_LOOKASIDE_LIST = unsafe { core::mem::zeroed() };
+pub static mut iBcbLookasideList: _NPAGED_LOOKASIDE_LIST = NO_LOOKASIDE;
+static mut SharedCacheMapLookasideList: _NPAGED_LOOKASIDE_LIST = NO_LOOKASIDE;
+static mut VacbLookasideList: _NPAGED_LOOKASIDE_LIST = NO_LOOKASIDE;
 
 #[no_mangle]
 pub static mut CcDirtyPageThreshold: ULONG = 0;
@@ -369,11 +372,139 @@ pub unsafe extern "C" fn CcRosFlushVacb(
     status
 }
 
+/// A cache map that can't be found any more but still has its section. On the stack of the thread that takes
+/// it down.
+struct Teardown {
+    next: *mut Teardown,
+    section_objects: PSECTION_OBJECT_POINTERS,
+}
+
+/// All of them, under the master lock. A file can have two, if it was opened again meanwhile.
+static mut TEARDOWNS: *mut Teardown = core::ptr::null_mut();
+
+/// Whether the cache is about to let go of a section of this file. Until that section no longer counts, the
+/// cache takes no file lock and writes nothing, so a file system may wait for it with the file locked.
+///
+/// "No" means that the section doesn't count any more: MmpDeleteSection lowers SectionCount before it drops the
+/// segment, and ObDereferenceObject calls it before it returns. It would only queue the deletion with all APCs
+/// disabled, but maps are taken down by file cleanup, the lazy writer and a worker, below APC_LEVEL and outside
+/// guarded regions.
+#[no_mangle]
+pub unsafe extern "C" fn CcRosIsBeingTornDown(
+    section_objects: PSECTION_OBJECT_POINTERS,
+) -> BOOLEAN {
+    let old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
+    let mut current = TEARDOWNS;
+    while !current.is_null() && (*current).section_objects != section_objects {
+        current = (*current).next;
+    }
+    KeReleaseQueuedSpinLock(LockQueueMasterLock as _, old_irql);
+    !current.is_null() as BOOLEAN
+}
+
+/// The first dirty view of a cache map at or behind `offset`, or null. The list is sorted by offset. Under the
+/// master lock.
+unsafe fn first_dirty_view(shared_cache_map: PROS_SHARED_CACHE_MAP, offset: LONGLONG) -> PROS_VACB {
+    let head = core::ptr::addr_of_mut!((*shared_cache_map).CacheMapVacbListHead);
+    let mut found: PROS_VACB = core::ptr::null_mut();
+    KeAcquireSpinLockAtDpcLevel(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _);
+    let mut entry = (*head).Flink;
+    while entry != head && found.is_null() {
+        let vacb = (entry as *const u8)
+            .offset(-(core::mem::offset_of!(ROS_VACB, CacheMapVacbListEntry) as isize))
+            as PROS_VACB;
+        if (*vacb).Dirty != 0 && (*vacb).FileOffset.QuadPart >= offset {
+            found = vacb;
+        }
+        entry = (*entry).Flink;
+    }
+    KeReleaseSpinLockFromDpcLevel(
+        core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _
+    );
+    found
+}
+
+/// Writes the dirty views of a cache map that only its caller has open any more. Called and left with the
+/// master lock held, and drops it for each write. Comes back when nothing is dirty, so that the caller can hide
+/// the map before anybody dirties a view again; when somebody else has the map open, who is then the last one;
+/// or after a pass in which a view couldn't be written. Its pages stay dirty and are written when the segment
+/// goes.
+unsafe fn write_dirty_views(shared_cache_map: PROS_SHARED_CACHE_MAP, old_irql: *mut KIRQL) {
+    let file_object = (*shared_cache_map).FileObject;
+    // As in MmFlushSegment: without a context there is no file lock.
+    let has_lock = !(*file_object).FsContext.is_null();
+    let mut offset: LONGLONG = 0;
+    let mut failed = false;
+
+    while (*shared_cache_map).OpenCount == 1 {
+        if first_dirty_view(shared_cache_map, offset).is_null() {
+            // The end of a pass. A view before this point may have been dirtied again meanwhile.
+            if offset == 0 || failed {
+                break;
+            }
+            offset = 0;
+            continue;
+        }
+
+        KeReleaseQueuedSpinLock(LockQueueMasterLock as _, *old_irql);
+        // The file lock first, then a reference on the view: an overwrite holds that lock, and its purge stops
+        // at a view in use.
+        let locked = if has_lock {
+            FsRtlAcquireFileForCcFlushEx(file_object)
+        } else {
+            STATUS_SUCCESS
+        };
+        *old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
+        if locked < 0 {
+            break;
+        }
+
+        let vacb = first_dirty_view(shared_cache_map, offset);
+        if !vacb.is_null() {
+            CcRosVacbIncRefCount(vacb);
+            KeReleaseQueuedSpinLock(LockQueueMasterLock as _, *old_irql);
+
+            offset = (*vacb).FileOffset.QuadPart + VACB_MAPPING_GRANULARITY as LONGLONG;
+            let was_marked = CcRosUnmarkDirtyVacb(vacb, 1u8);
+            let mut iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
+            let view_start = core::ptr::addr_of_mut!((*vacb).FileOffset);
+            let sections = (*file_object).SectionObjectPointer;
+            // The master lock was let go above.
+            let status = MmFlushSegment(sections, view_start, VACB_MAPPING_GRANULARITY, &mut iosb); // nolint: irql-balance (see above)
+            if status < 0 {
+                failed = true;
+                if was_marked != 0 {
+                    CcRosMarkDirtyVacb(vacb);
+                }
+            }
+            CcRosVacbDecRefCount(vacb);
+        } else {
+            KeReleaseQueuedSpinLock(LockQueueMasterLock as _, *old_irql);
+        }
+
+        if has_lock {
+            FsRtlReleaseFileForCcFlush(file_object);
+        }
+        *old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
+    }
+}
+
+/// Takes down a cache map whose last user is gone. Called and left with the master lock held.
 unsafe fn CcRosDeleteFileCache(
     file_object: PFILE_OBJECT,
     shared_cache_map: PROS_SHARED_CACHE_MAP,
     old_irql: *mut KIRQL
 ) -> NTSTATUS {
+    // The C hides the map first and writes afterwards. All that time the file has a section that seems to be
+    // a program's, and overwriting or cutting the file is refused with STATUS_USER_MAPPED_FILE. So write
+    // while the map can still be found, holding it open. Whoever else opened it meanwhile keeps it.
+    (*shared_cache_map).OpenCount += 1;
+    write_dirty_views(shared_cache_map, old_irql);
+    (*shared_cache_map).OpenCount -= 1;
+    if (*shared_cache_map).OpenCount != 0 {
+        return STATUS_SUCCESS;
+    }
+
     // Upstream-sync merge (ntoskrnl/cc/view.c): move every VACB onto a PRIVATE list while
     // still holding the lock. Leaving them on CacheMapVacbListHead lets a concurrent
     // CcRosLookupVacb -- reached by anyone already holding this SharedCacheMap, e.g.
@@ -393,7 +524,6 @@ unsafe fn CcRosDeleteFileCache(
 
         if (*vacb).Dirty != 0 {
             CcRosUnmarkDirtyVacb(vacb, 0u8);
-            (*vacb).Dirty = 1u8;
         }
 
         RemoveEntryList(core::ptr::addr_of_mut!((*vacb).CacheMapVacbListEntry));
@@ -402,6 +532,14 @@ unsafe fn CcRosDeleteFileCache(
             core::ptr::addr_of_mut!((*vacb).CacheMapVacbListEntry)
         );
     }
+
+    // From here until the section is let go nothing may write or take a file lock: see CcRosIsBeingTornDown.
+    let mut teardown = Teardown {
+        next: TEARDOWNS,
+        section_objects: (*file_object).SectionObjectPointer,
+    };
+    let this = core::ptr::addr_of_mut!(teardown);
+    TEARDOWNS = this;
 
     (*(*file_object).SectionObjectPointer).SharedCacheMap = core::ptr::null_mut();
     RemoveEntryList(core::ptr::addr_of_mut!((*shared_cache_map).SharedCacheMapLinks));
@@ -414,23 +552,21 @@ unsafe fn CcRosDeleteFileCache(
         
         InitializeListHead(core::ptr::addr_of_mut!((*vacb).CacheMapVacbListEntry));
 
-        if (*vacb).Dirty != 0 {
-            let mut iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
-            let status = MmFlushSegment(
-                (*file_object).SectionObjectPointer,
-                core::ptr::addr_of_mut!((*vacb).FileOffset),
-                VACB_MAPPING_GRANULARITY,
-                &mut iosb
-            );
-            (*vacb).Dirty = 0u8;
-        }
-
         let ref_count = CcRosVacbDecRefCount(vacb);
     }
 
     if !(*shared_cache_map).Section.is_null() {
         ObDereferenceObject((*shared_cache_map).Section);
     }
+
+    *old_irql = KeAcquireQueuedSpinLock(LockQueueMasterLock as _);
+    let mut link = core::ptr::addr_of_mut!(TEARDOWNS);
+    while *link != this {
+        link = core::ptr::addr_of_mut!((**link).next);
+    }
+    *link = (*this).next;
+    KeReleaseQueuedSpinLock(LockQueueMasterLock as _, *old_irql);
+
     ObDereferenceObject((*shared_cache_map).FileObject as PVOID);
 
     ExFreeToNPagedLookasideList(
@@ -818,10 +954,7 @@ pub unsafe extern "C" fn CcRosMarkDirtyVacb(vacb: PROS_VACB) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn CcRosUnmarkDirtyVacb(
-    vacb: PROS_VACB,
-    lock_views: BOOLEAN
-) -> BOOLEAN {
+pub unsafe extern "C" fn CcRosUnmarkDirtyVacb(vacb: PROS_VACB, lock_views: BOOLEAN) -> BOOLEAN {
     let mut old_irql: KIRQL = 0;
     let shared_cache_map: PROS_SHARED_CACHE_MAP;
 
