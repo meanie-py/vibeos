@@ -1053,10 +1053,8 @@ pub unsafe extern "system" fn CreateProcessInternalW(
              * NOTE: the C uses BITWISE `~(dwCreationFlags & FLAG)` (not logical
              * `!`), so this is non-zero unless the masked value is 0xFFFFFFFF —
              * an upstream ReactOS quirk preserved faithfully. */
-            if (SkipSaferAndAppCompat == 0)
-                && ((!(dwCreationFlags & CREATE_PRESERVE_CODE_AUTHZ_LEVEL)) != 0)
-            // nolint: bitwise-not-bool (the C has ~ here)
-            {
+            let NotOnlyPreserve = !(dwCreationFlags & CREATE_PRESERVE_CODE_AUTHZ_LEVEL) != 0; // nolint: bitwise-not-bool (the C has ~ here)
+            if SkipSaferAndAppCompat == 0 && NotOnlyPreserve {
                 /* Assume yes */
                 SaferNeeded = TRUE as BOOLEAN;
                 match Status {

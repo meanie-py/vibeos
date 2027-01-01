@@ -513,7 +513,7 @@ pub unsafe extern "C" fn SHILAppend(pidl: LPITEMIDLIST, ppidl: *mut LPITEMIDLIST
 pub unsafe extern "system" fn SHShouldShowWizards(
     _pUnknown: *mut IUnknown,
 ) -> HRESULT {
-    // Windows 8 and later never do, whatever the folder settings say.
+    // EMPTY-BY-DESIGN: Windows 8 and later never do, whatever the folder settings say.
     S_FALSE
 }
 unsafe extern "C" fn OpenEffectiveToken(DesiredAccess: DWORD, phToken: *mut HANDLE) -> BOOL {
