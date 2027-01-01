@@ -576,6 +576,7 @@ rtworkq-rust 118
 runas-rust 3
 rundll32-rust 9
 runonce-rust 4
+safe-save 24
 samlib-rust 59
 samsrv-rust 240
 sc-rust 47
