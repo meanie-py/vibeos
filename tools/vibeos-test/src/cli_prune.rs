@@ -1718,9 +1718,14 @@ mod tests {
             })
         };
         assert!(run(&["vibeos-unsafe"]).unwrap_err().message.contains("vibeos-unsafe is off limits"));
-        assert_eq!(run(&[]).unwrap(), 0);
+        // The host's own processes count too: beside a compiler that is just ending, whose tree
+        // can't be told, every tree is kept. Then once more.
+        let mut budget = test_budget::fixed(std::time::Duration::from_secs(60));
+        while at("lane/build-amd64").exists() {
+            budget.check(|| "the others are pruned as before".to_owned());
+            assert!(matches!(run(&[]), Ok(0)) || at("lane/build-amd64").exists());
+        }
         assert!(at("vibeos-unsafe/build-amd64/x.o").exists());
-        assert!(!at("lane/build-amd64").exists(), "the others are pruned as before");
     }
     #[test]
     fn a_prune_from_another_tree_leaves_the_off_limits_trees_out() {

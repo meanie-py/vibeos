@@ -2819,6 +2819,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `TPM_RIGHTBUTTON` the menu stays open and keeps the mouse; the C does the same. Probably also: the click that closes a menu doesn't
   reach the window below it. **Owner:** upstream-sync. **Plan:** this entry. **Next:** end the menu on such a click whatever the flags.
   **Done when:** a right click on another window closes the menu and activates that window, as on Windows 11.
+- **The suites' lists count failed checks and don't say which (OPEN, 2027-01-01).** A `lines` row in
+  `tools/payloads/*/ratchet-*.txt` holds a number. If one old failure goes away and a new one comes in the same run,
+  the number stays and the run is green; beside a check with a `repeat` row, the lane is repeated as if only that one were new.
+  **Owner:** lint-rs. **Plan:** this entry. **Next:** record which checks fail (file and line, how often) in several runs of each
+  suite, and see how many of them are steady. **Done when:** a new failed check is red even if another one went away.
 - **A window activated from another thread gets the focus only later (OPEN, seen 2026-12-27 by
   merge-integrator in 2 of 16 wow64-wine boots of batch 539, amd64, 2 CPUs; in none of 30 boots
   before it, which is no proof that it is new).** `co_IntSetForegroundMessageQueue`
