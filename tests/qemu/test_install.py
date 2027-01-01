@@ -43,7 +43,8 @@ that this CD is damaged there, so the run passes if setup names that file and st
 VIBEOS_INSTALL_USER=1 has somebody who is not an administrator use the installed system (see
 _USER). VIBEOS_INSTALL_NIC=rtl8139 gives the installed disk a network card that an NDIS driver
 runs; each boot after the first must then get an address, and the run prints one line that starts
-with "[install] network card" and ends with OK or FAIL. The CD stays on IDE in stage 1: it is the installer's medium, not what is under test.
+with "[install] network card" and ends with OK or FAIL. The CD stays on IDE in stage 1: it is
+the installer's medium, not what is under test.
 Daily-driver plan steps D1-D2
 (docs/engineering/daily-driver-self-hosting-plan.md).
 
