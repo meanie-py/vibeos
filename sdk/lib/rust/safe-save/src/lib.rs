@@ -130,7 +130,13 @@ extern "system" {
     ) -> i32;
     fn Sleep(ms: u32);
     // advapi32
-    fn GetKernelObjectSecurity(h: Handle, what: u32, sd: *mut c_void, len: u32, need: *mut u32) -> i32;
+    fn GetKernelObjectSecurity(
+        h: Handle,
+        what: u32,
+        sd: *mut c_void,
+        len: u32,
+        need: *mut u32,
+    ) -> i32;
     fn SetKernelObjectSecurity(h: Handle, what: u32, sd: *mut c_void) -> i32;
     fn GetSecurityDescriptorControl(sd: *mut c_void, control: *mut u16, revision: *mut u32) -> i32;
     fn SetSecurityDescriptorControl(sd: *mut c_void, mask: u16, bits: u16) -> i32;
@@ -166,7 +172,15 @@ impl File {
     /// `path` ends in a zero, as every `Path` does.
     fn open(path: &Path, access: u32, disposition: u32) -> Result<File, u32> {
         let handle = unsafe {
-            CreateFileW(path.as_ptr(), access, SHARE_ALL, null(), disposition, ATTRIBUTE_NORMAL, null_mut())
+            CreateFileW(
+                path.as_ptr(),
+                access,
+                SHARE_ALL,
+                null(),
+                disposition,
+                ATTRIBUTE_NORMAL,
+                null_mut(),
+            )
         };
         if handle == INVALID_HANDLE {
             Err(last_error())
@@ -197,7 +211,9 @@ impl AccessList {
     /// None if the file system has none.
     fn of(file: &File) -> Result<Option<AccessList>, u32> {
         let mut need = 0u32;
-        let first = unsafe { GetKernelObjectSecurity(file.0, DACL_SECURITY_INFORMATION, null_mut(), 0, &mut need) };
+        let first = unsafe {
+            GetKernelObjectSecurity(file.0, DACL_SECURITY_INFORMATION, null_mut(), 0, &mut need)
+        };
         if first != 0 {
             return Ok(None);
         }
@@ -210,14 +226,20 @@ impl AccessList {
         if list.0.is_null() {
             return Err(8); // ERROR_NOT_ENOUGH_MEMORY
         }
-        check(unsafe { GetKernelObjectSecurity(file.0, DACL_SECURITY_INFORMATION, list.0, need, &mut need) })?;
+        check(unsafe {
+            GetKernelObjectSecurity(file.0, DACL_SECURITY_INFORMATION, list.0, need, &mut need)
+        })?;
         // Setting a descriptor drops "auto-inherited" unless it is asked for.
         let (mut control, mut revision) = (0u16, 0u32);
         unsafe {
             if GetSecurityDescriptorControl(list.0, &mut control, &mut revision) != 0
                 && control & SE_DACL_AUTO_INHERITED != 0
             {
-                SetSecurityDescriptorControl(list.0, SE_DACL_AUTO_INHERIT_REQ, SE_DACL_AUTO_INHERIT_REQ);
+                SetSecurityDescriptorControl(
+                    list.0,
+                    SE_DACL_AUTO_INHERIT_REQ,
+                    SE_DACL_AUTO_INHERIT_REQ,
+                );
             }
         }
         Ok(Some(list))
@@ -273,7 +295,12 @@ impl SafeSave {
                     return Err(Error::Refused(ERROR_FILE_NOT_FOUND));
                 }
                 let (temp, _) = create_temp(&path).map_err(Error::Refused)?;
-                return Ok(SafeSave { target: path, temp, kind: Kind::New, pending: true });
+                return Ok(SafeSave {
+                    target: path,
+                    temp,
+                    kind: Kind::New,
+                    pending: true,
+                });
             }
             Err(error) => {
                 return Err(match File::open(&path, GENERIC_WRITE, OPEN_EXISTING) {
@@ -284,12 +311,18 @@ impl SafeSave {
         };
 
         if unsafe { GetFileType(old.0) } != FILE_TYPE_DISK {
-            return Ok(SafeSave { target: path, temp: path, kind: Kind::Direct, pending: false });
+            return Ok(SafeSave {
+                target: path,
+                temp: path,
+                kind: Kind::Direct,
+                pending: false,
+            });
         }
 
         // From here on the target can be written, so nothing below is a refusal of the target.
         let mut info = FileInfo::default();
-        check(unsafe { GetFileInformationByHandle(old.0, &mut info) }).map_err(Error::CannotReplace)?;
+        check(unsafe { GetFileInformationByHandle(old.0, &mut info) })
+            .map_err(Error::CannotReplace)?;
         let attributes = unsafe { GetFileAttributesW(path.as_ptr()) };
         if attributes != NO_ATTRIBUTES && attributes & ATTRIBUTE_REPARSE_POINT != 0 {
             path = final_path(&old).map_err(Error::CannotReplace)?;
@@ -303,7 +336,10 @@ impl SafeSave {
         let save = SafeSave {
             target: path,
             temp,
-            kind: Kind::Replace(Old { attributes: info.attributes, created: info.created }),
+            kind: Kind::Replace(Old {
+                attributes: info.attributes,
+                created: info.created,
+            }),
             pending: true,
         };
         // Before the first byte is in it, so nobody can read it who couldn't read the old one.
@@ -326,7 +362,9 @@ impl SafeSave {
         self.finish().map_err(Error::Refused)?;
         if self.pending {
             replace(&self.temp, &self.target, existed).map_err(|error| match error {
-                ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION if existed => Error::CannotReplace(error),
+                ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION if existed => {
+                    Error::CannotReplace(error)
+                }
                 _ => Error::Refused(error),
             })?;
             self.pending = false;
@@ -366,7 +404,11 @@ impl Drop for SafeSave {
 /// The step that changes the target. A name that was free at `begin` must still be free. Waits up
 /// to half a second for a program that looks at the old file briefly, as scanners do.
 fn replace(temp: &Path, target: &Path, existed: bool) -> Result<(), u32> {
-    let flags = if existed { MOVEFILE_REPLACE_EXISTING } else { 0 };
+    let flags = if existed {
+        MOVEFILE_REPLACE_EXISTING
+    } else {
+        0
+    };
     let mut tries = 0;
     loop {
         match check(unsafe { MoveFileExW(temp.as_ptr(), target.as_ptr(), flags) }) {
@@ -381,7 +423,14 @@ fn replace(temp: &Path, target: &Path, existed: bool) -> Result<(), u32> {
 
 fn full_path(given: &Path) -> Result<Path, u32> {
     let mut path: Path = [0; MAX_CHARS];
-    match unsafe { GetFullPathNameW(given.as_ptr(), MAX_CHARS as u32, path.as_mut_ptr(), null_mut()) } {
+    match unsafe {
+        GetFullPathNameW(
+            given.as_ptr(),
+            MAX_CHARS as u32,
+            path.as_mut_ptr(),
+            null_mut(),
+        )
+    } {
         0 => Err(last_error()),
         n if n as usize >= MAX_CHARS => Err(ERROR_FILENAME_EXCED_RANGE),
         _ => Ok(path),

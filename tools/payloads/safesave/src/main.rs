@@ -77,7 +77,8 @@ fn set_access(path: &Path, sddl: &str) -> bool {
     let text: Vec<u16> = sddl.encode_utf16().chain([0]).collect();
     let mut sd = null_mut();
     unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(text.as_ptr(), 1, &mut sd, null_mut()) != 0
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(text.as_ptr(), 1, &mut sd, null_mut())
+            != 0
             && {
                 let ok = SetFileSecurityW(wide(path).as_ptr(), DACL, sd) != 0;
                 LocalFree(sd);
@@ -90,9 +91,20 @@ fn access(path: &Path) -> String {
     let mut sd = vec![0u64; 512];
     let (mut need, mut text, mut chars) = (0u32, null_mut::<u16>(), 0u32);
     unsafe {
-        if GetFileSecurityW(wide(path).as_ptr(), DACL, sd.as_mut_ptr().cast(), 4096, &mut need) == 0
-            || ConvertSecurityDescriptorToStringSecurityDescriptorW(sd.as_ptr().cast(), 1, DACL, &mut text, &mut chars)
-                == 0
+        if GetFileSecurityW(
+            wide(path).as_ptr(),
+            DACL,
+            sd.as_mut_ptr().cast(),
+            4096,
+            &mut need,
+        ) == 0
+            || ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                sd.as_ptr().cast(),
+                1,
+                DACL,
+                &mut text,
+                &mut chars,
+            ) == 0
         {
             return format!("error {}", std::io::Error::last_os_error());
         }
@@ -136,7 +148,9 @@ impl Run {
     fn case(&mut self, name: &str, body: impl FnOnce(&Path) -> Result<bool, String>) {
         let dir = self.dir.join(name.replace(' ', "-"));
         let _ = fs::remove_dir_all(&dir);
-        let mut result = fs::create_dir_all(&dir).map_err(|e| format!("folder {e}")).and_then(|()| body(&dir));
+        let mut result = fs::create_dir_all(&dir)
+            .map_err(|e| format!("folder {e}"))
+            .and_then(|()| body(&dir));
         if result.is_ok() {
             if let Some(left) = fs::read_dir(&dir)
                 .into_iter()
@@ -152,7 +166,9 @@ impl Run {
             Ok(true) => say(&format!("ok    {name}")),
             Ok(false) => {
                 self.skipped += 1;
-                say(&format!("SKIP  {name}: this file system or user can't do it"));
+                say(&format!(
+                    "SKIP  {name}: this file system or user can't do it"
+                ));
             }
             Err(why) => {
                 self.failed += 1;
@@ -172,7 +188,11 @@ fn want<T: PartialEq + std::fmt::Debug>(what: &str, got: T, expected: T) -> Resu
 
 fn holds(path: &Path, content: &[u8]) -> Result<(), String> {
     let got = fs::read(path).map_err(|e| format!("read back {e}"))?;
-    want("content", String::from_utf8_lossy(&got), String::from_utf8_lossy(content))
+    want(
+        "content",
+        String::from_utf8_lossy(&got),
+        String::from_utf8_lossy(content),
+    )
 }
 
 fn old_file(dir: &Path) -> Result<PathBuf, String> {
@@ -182,8 +202,14 @@ fn old_file(dir: &Path) -> Result<PathBuf, String> {
 }
 
 fn main() {
-    let base = std::env::args_os().nth(1).map_or_else(std::env::temp_dir, PathBuf::from);
-    let mut run = Run { dir: base.join("safesave"), failed: 0, skipped: 0 };
+    let base = std::env::args_os()
+        .nth(1)
+        .map_or_else(std::env::temp_dir, PathBuf::from);
+    let mut run = Run {
+        dir: base.join("safesave"),
+        failed: 0,
+        skipped: 0,
+    };
     say(&format!("in {}", run.dir.display()));
 
     run.case("new file", |d| {
@@ -213,8 +239,16 @@ fn main() {
         std::thread::sleep(Duration::from_millis(50));
         save(&t, NEW)?;
         let after = fs::metadata(&t).map_err(|e| e.to_string())?;
-        want("attributes", after.file_attributes(), before.file_attributes() | 0x20)?;
-        want("creation time", after.creation_time(), before.creation_time())?;
+        want(
+            "attributes",
+            after.file_attributes(),
+            before.file_attributes() | 0x20,
+        )?;
+        want(
+            "creation time",
+            after.creation_time(),
+            before.creation_time(),
+        )?;
         set_attributes(&t, 0x80);
         holds(&t, NEW).map(|()| true)
     });
@@ -225,9 +259,13 @@ fn main() {
             let t = d.join(format!("new{i}"));
             fs::write(&t, NEW).map_err(|e| e.to_string())?;
             let after = SystemTime::now() + Duration::from_millis(20);
-            let made = fs::metadata(&t).and_then(|m| m.created()).map_err(|e| e.to_string())?;
+            let made = fs::metadata(&t)
+                .and_then(|m| m.created())
+                .map_err(|e| e.to_string())?;
             if made < before || made > after {
-                return Err(format!("file {i}: {made:?} is not between {before:?} and {after:?}"));
+                return Err(format!(
+                    "file {i}: {made:?} is not between {before:?} and {after:?}"
+                ));
             }
             std::thread::sleep(Duration::from_millis(170));
         }
@@ -274,8 +312,11 @@ fn main() {
     });
     run.case("open elsewhere, writing not allowed", |d| {
         let t = old_file(d)?;
-        let _reader =
-            OpenOptions::new().read(true).share_mode(SHARE_READ).open(&t).map_err(|e| e.to_string())?;
+        let _reader = OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ)
+            .open(&t)
+            .map_err(|e| e.to_string())?;
         want("begin", begin_error(&t), Some(Error::Refused(32)))?;
         holds(&t, OLD).map(|()| true)
     });
@@ -306,7 +347,11 @@ fn main() {
             .map_err(|e| e.to_string())?;
         let got = save.commit();
         say(&format!("      commit says {got:?}"));
-        want("commit can't replace", matches!(got, Err(Error::CannotReplace(_))), true)?;
+        want(
+            "commit can't replace",
+            matches!(got, Err(Error::CannotReplace(_))),
+            true,
+        )?;
         holds(&t, OLD).map(|()| true)
     });
     run.case("name taken while saving", |d| {
@@ -317,34 +362,53 @@ fn main() {
         holds(&t, OLD).map(|()| true)
     });
     run.case("no such folder", |d| {
-        want("begin", begin_error(&d.join("none").join("a.bmp")), Some(Error::Refused(3))).map(|()| true)
+        want(
+            "begin",
+            begin_error(&d.join("none").join("a.bmp")),
+            Some(Error::Refused(3)),
+        )
+        .map(|()| true)
     });
     run.case("a folder", |d| {
         want("begin", begin_error(d), Some(Error::Refused(5)))?;
-        want("begin with a backslash", begin_error(&d.join("")), Some(Error::Refused(3))).map(|()| true)
+        want(
+            "begin with a backslash",
+            begin_error(&d.join("")),
+            Some(Error::Refused(3)),
+        )
+        .map(|()| true)
     });
     run.case("a device", |_| {
-        let save = SafeSave::begin(&"NUL\0".encode_utf16().collect::<Vec<_>>()).map_err(|e| format!("{e:?}"))?;
+        let save = SafeSave::begin(&"NUL\0".encode_utf16().collect::<Vec<_>>())
+            .map_err(|e| format!("{e:?}"))?;
         want("commit", save.commit(), Ok(())).map(|()| true)
     });
     run.case("a full disk", |d| {
         let t = old_file(d)?;
-        let Some(files) = fill(d) else { return Ok(false) };
-        let result = SafeSave::begin(&wide(&t)).map_err(|e| format!("begin {e:?}")).and_then(|save| {
-            let mut file = File::create(target_of(&save)).map_err(|e| format!("create {e}"))?;
-            let written = (0..64).try_for_each(|_| file.write_all(&[7; 65536]));
-            drop(file);
-            // A program that misses the error still must not lose the old file.
-            let error = written.map_err(|e| format!("write {:?}", e.raw_os_error()));
-            error.and_then(|()| save.commit().map_err(|e| format!("commit {e:?}")))
-        });
+        let Some(files) = fill(d) else {
+            return Ok(false);
+        };
+        let result = SafeSave::begin(&wide(&t))
+            .map_err(|e| format!("begin {e:?}"))
+            .and_then(|save| {
+                let mut file = File::create(target_of(&save)).map_err(|e| format!("create {e}"))?;
+                let written = (0..64).try_for_each(|_| file.write_all(&[7; 65536]));
+                drop(file);
+                // A program that misses the error still must not lose the old file.
+                let error = written.map_err(|e| format!("write {:?}", e.raw_os_error()));
+                error.and_then(|()| save.commit().map_err(|e| format!("commit {e:?}")))
+            });
         say(&format!("      save says {result:?}"));
         let same = holds(&t, OLD);
         for f in files {
             let _ = fs::remove_file(f);
         }
         want("save fails", result.is_err(), true)?;
-        want("offers to write over it", result.unwrap_err().contains("CannotReplace"), false)?;
+        want(
+            "offers to write over it",
+            result.unwrap_err().contains("CannotReplace"),
+            false,
+        )?;
         same.map(|()| true)
     });
     run.case("a link", |d| {
@@ -360,7 +424,11 @@ fn main() {
         holds(&t, NEW)?;
         let lost = folder.join("lost.bmp");
         symlink_file(d.join("nothing"), &lost).map_err(|e| e.to_string())?;
-        want("begin on a link to nothing", begin_error(&lost), Some(Error::Refused(2)))?;
+        want(
+            "begin on a link to nothing",
+            begin_error(&lost),
+            Some(Error::Refused(2)),
+        )?;
         want("still a link", fs::read_link(&lost).is_ok(), true).map(|()| true)
     });
     run.case("access list", |d| {

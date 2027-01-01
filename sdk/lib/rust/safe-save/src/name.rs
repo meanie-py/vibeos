@@ -11,7 +11,9 @@ pub fn len(path: &Path) -> usize {
 pub fn terminated(name: &[u16]) -> Option<Path> {
     let name = name.split(|&c| c == 0).next()?;
     let mut path = [0; MAX_CHARS];
-    path[..MAX_CHARS - 1].get_mut(..name.len())?.copy_from_slice(name);
+    path[..MAX_CHARS - 1]
+        .get_mut(..name.len())?
+        .copy_from_slice(name);
     Some(path)
 }
 
@@ -19,7 +21,10 @@ pub fn terminated(name: &[u16]) -> Option<Path> {
 /// without a folder or if it would be too long.
 pub fn sibling(target: &Path, number: u32) -> Option<Path> {
     let slash = [u16::from(b'\\'), u16::from(b'/')];
-    let folder = target[..len(target)].iter().rposition(|c| slash.contains(c))? + 1;
+    let folder = target[..len(target)]
+        .iter()
+        .rposition(|c| slash.contains(c))?
+        + 1;
     let mut path = [0; MAX_CHARS];
     path[..folder].copy_from_slice(&target[..folder]);
     let name = path[..MAX_CHARS - 1].get_mut(folder..folder + 12)?;
@@ -49,7 +54,10 @@ mod tests {
 
     #[test]
     fn a_name_ends_at_its_zero() {
-        assert_eq!(text(&terminated(&wide("C:\\a.bmp\0rest")).unwrap()), "C:\\a.bmp");
+        assert_eq!(
+            text(&terminated(&wide("C:\\a.bmp\0rest")).unwrap()),
+            "C:\\a.bmp"
+        );
         assert_eq!(text(&terminated(&[]).unwrap()), "");
         assert!(terminated(&[65; MAX_CHARS - 1]).is_some());
         assert!(terminated(&[65; MAX_CHARS]).is_none());
@@ -58,7 +66,10 @@ mod tests {
     #[test]
     fn the_temporary_file_is_a_sibling() {
         let t = terminated(&wide("C:\\pics\\a long name.jpeg")).unwrap();
-        assert_eq!(text(&sibling(&t, 0x1234_5678).unwrap()), "C:\\pics\\~8765432.tmp");
+        assert_eq!(
+            text(&sibling(&t, 0x1234_5678).unwrap()),
+            "C:\\pics\\~8765432.tmp"
+        );
         let t = terminated(&wide("C:\\a")).unwrap();
         assert_eq!(text(&sibling(&t, 0).unwrap()), "C:\\~0000000.tmp");
         assert!(sibling(&terminated(&wide("a")).unwrap(), 0).is_none());
@@ -72,7 +83,10 @@ mod tests {
             v.push(66);
             terminated(&v).unwrap()
         };
-        assert_eq!(len(&sibling(&folder(MAX_CHARS - 13), 0).unwrap()), MAX_CHARS - 1);
+        assert_eq!(
+            len(&sibling(&folder(MAX_CHARS - 13), 0).unwrap()),
+            MAX_CHARS - 1
+        );
         assert!(sibling(&folder(MAX_CHARS - 12), 0).is_none());
     }
 }
