@@ -174,7 +174,7 @@ unsafe fn CreateDefaultProcessSecurityCommon(
             &mut TokenOwnerSize,
         );
         if Status != STATUS_BUFFER_TOO_SMALL {
-            return 0;
+            break 'quit;
         }
 
         OwnerOfToken = RtlAllocateHeap(
@@ -183,7 +183,8 @@ unsafe fn CreateDefaultProcessSecurityCommon(
             TokenOwnerSize as SIZE_T,
         ) as PTOKEN_OWNER;
         if OwnerOfToken.is_null() {
-            return 0;
+            Status = STATUS_NO_MEMORY;
+            break 'quit;
         }
 
         Status = NtQueryInformationToken(
@@ -216,6 +217,7 @@ unsafe fn CreateDefaultProcessSecurityCommon(
             PrimaryGroupSize as SIZE_T,
         ) as PTOKEN_PRIMARY_GROUP;
         if PrimaryGroupOfToken.is_null() {
+            Status = STATUS_NO_MEMORY;
             Success = 0;
             break 'quit;
         }
@@ -265,6 +267,7 @@ unsafe fn CreateDefaultProcessSecurityCommon(
             DaclSize as SIZE_T,
         ) as PACL;
         if Dacl.is_null() {
+            Status = STATUS_NO_MEMORY;
             Success = 0;
             break 'quit;
         }
@@ -341,6 +344,7 @@ unsafe fn CreateDefaultProcessSecurityCommon(
             RelativeSDSize as SIZE_T,
         ) as PSECURITY_DESCRIPTOR;
         if RelativeSD.is_null() {
+            Status = STATUS_NO_MEMORY;
             Success = 0;
             break 'quit;
         }
@@ -375,6 +379,11 @@ unsafe fn CreateDefaultProcessSecurityCommon(
 
     if !Dacl.is_null() {
         RtlFreeHeap(RtlGetProcessHeap(), 0, Dacl as PVOID);
+    }
+
+    // The steps without a status have set the last error themselves
+    if !NT_SUCCESS(Status) {
+        SetLastError(RtlNtStatusToDosError(Status));
     }
 
     Success
@@ -465,8 +474,48 @@ unsafe fn InsertTokenToProcessCommon(
     STATUS_SUCCESS
 }
 
+/// The token to start a program with, as a handle that can be queried, duplicated and assigned. As on
+/// Windows 11 the caller's handle must have the rights to query and to assign; the right to duplicate isn't
+/// needed, and is asked of the token when it is missing. Returns the handle and whether it is a new one.
+unsafe fn TokenForNewProcess(hToken: HANDLE) -> Result<(HANDLE, bool), NTSTATUS> {
+    let needed = TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY;
+    let mut info: OBJECT_BASIC_INFORMATION = core::mem::zeroed();
+    let status = NtQueryObject(
+        hToken,
+        _OBJECT_INFORMATION_CLASS_ObjectBasicInformation,
+        core::ptr::addr_of_mut!(info) as PVOID,
+        core::mem::size_of::<OBJECT_BASIC_INFORMATION>() as ULONG,
+        core::ptr::null_mut(),
+    );
+    if !NT_SUCCESS(status) {
+        return Err(status);
+    }
+    if info.GrantedAccess & needed != needed {
+        return Err(STATUS_ACCESS_DENIED);
+    }
+    if info.GrantedAccess & TOKEN_DUPLICATE != 0 {
+        return Ok((hToken, false));
+    }
+    let process = -1isize as HANDLE;
+    let mut token: HANDLE = core::ptr::null_mut();
+    let status = NtDuplicateObject(
+        process,
+        hToken,
+        process,
+        &mut token,
+        needed | TOKEN_DUPLICATE,
+        0,
+        0,
+    );
+    if NT_SUCCESS(status) {
+        Ok((token, true))
+    } else {
+        Err(status)
+    }
+}
+
 unsafe fn CreateProcessAsUserCommon(
-    hToken: HANDLE,
+    mut hToken: HANDLE,
     dwCreationFlags: DWORD,
     lpProcessAttributes: LPSECURITY_ATTRIBUTES,
     lpThreadAttributes: LPSECURITY_ATTRIBUTES,
@@ -475,8 +524,7 @@ unsafe fn CreateProcessAsUserCommon(
     let mut Status: NTSTATUS = STATUS_SUCCESS;
     let StatusOnExit: NTSTATUS;
     let mut Success: BOOL;
-    let mut Type: TOKEN_TYPE = 0;
-    let mut ReturnLength: ULONG = 0;
+    let mut TokenIsNew = false;
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
     let mut DefaultSd: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
     let ProcessSd: PSECURITY_DESCRIPTOR;
@@ -487,24 +535,8 @@ unsafe fn CreateProcessAsUserCommon(
 
     'quit: loop {
         if hToken != core::ptr::null_mut() {
-            Status = NtQueryInformationToken(
-                hToken,
-                TokenType,
-                core::ptr::addr_of_mut!(Type) as PVOID,
-                core::mem::size_of::<TOKEN_TYPE>() as ULONG,
-                &mut ReturnLength,
-            );
-            if !NT_SUCCESS(Status) {
-                Success = 0;
-                break 'quit;
-            }
-
-            if Type != TokenPrimary {
-                Status = STATUS_BAD_TOKEN_TYPE;
-                Success = 0;
-                break 'quit;
-            }
-
+            // Not in the C, which takes primary tokens only: Windows 11 also takes an impersonation
+            // token; a level too low for that is refused by NtDuplicateToken below.
             Status = NtOpenThreadToken(
                 -2isize as HANDLE,
                 TOKEN_QUERY | TOKEN_IMPERSONATE,
@@ -517,6 +549,7 @@ unsafe fn CreateProcessAsUserCommon(
                     Success = 0;
                     break 'quit;
                 }
+                Status = STATUS_SUCCESS;
             } else {
                 Status = NtSetInformationThread(
                     -2isize as HANDLE,
@@ -525,6 +558,18 @@ unsafe fn CreateProcessAsUserCommon(
                     core::mem::size_of::<HANDLE>() as ULONG,
                 );
                 if !NT_SUCCESS(Status) {
+                    Success = 0;
+                    break 'quit;
+                }
+            }
+
+            match TokenForNewProcess(hToken) {
+                Ok((token, new)) => {
+                    hToken = token;
+                    TokenIsNew = new;
+                }
+                Err(status) => {
+                    Status = status;
                     Success = 0;
                     break 'quit;
                 }
@@ -643,12 +688,23 @@ unsafe fn CreateProcessAsUserCommon(
         NtClose(OriginalImpersonationToken);
     }
 
-    if !NT_SUCCESS(Status) {
-        TerminateProcess((*lpProcessInformation).hProcess, Status as UINT);
-        SetLastError(RtlNtStatusToDosError(Status));
+    if TokenIsNew {
+        NtClose(hToken);
     }
 
-    if (dwCreationFlags & CREATE_SUSPENDED) == 0 {
+    if Success == 0 {
+        let error = if NT_SUCCESS(Status) {
+            GetLastError()
+        } else {
+            RtlNtStatusToDosError(Status)
+        };
+        // The caller gets no process, so its handles are closed here. The C leaves them open.
+        TerminateProcess((*lpProcessInformation).hProcess, error);
+        NtClose((*lpProcessInformation).hThread);
+        NtClose((*lpProcessInformation).hProcess);
+        *lpProcessInformation = core::mem::zeroed();
+        SetLastError(error);
+    } else if (dwCreationFlags & CREATE_SUSPENDED) == 0 {
         ResumeThread((*lpProcessInformation).hThread);
     }
 
