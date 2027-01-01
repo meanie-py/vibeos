@@ -114,7 +114,7 @@ pub fn collect(ledger: &Path, preserved: &Path, conf_rounds: &Path, since: f64) 
     // from the preserved evidence dirs instead.
     let mut have_sig = std::collections::BTreeSet::new();
     for r in &ledger {
-        if r["cmd"] != "smoke" || is_in(&r["classification"], &NOT_A_BOOT) {
+        if r["cmd"] != "smoke" || r["verdict"] == "NOT_RUN" || is_in(&r["classification"], &NOT_A_BOOT) {
             continue;
         }
         let green = is_in(&r["verdict"], &["OK", "WARN"]);

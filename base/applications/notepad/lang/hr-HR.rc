@@ -165,6 +165,7 @@ Molimo Vas da koristite drugu aplikaciju."
 \nMolimo Vas da nešto unesete i ponovo pokušate."
     STRING_DOESNOTEXIST "Datoteka '%s'\nne postoji\n\n\
 Želite li stvoriti novu datoteku?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "Datoteka '%s'\nje bila promijenjena\n\n\
 Želite li spremiti te promjene?"
     STRING_NOTFOUND "'%s' ne može biti pronađena."

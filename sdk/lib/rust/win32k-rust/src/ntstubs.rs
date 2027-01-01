@@ -452,14 +452,18 @@ pub unsafe extern "system" fn NtUserProcessConnect(
     if !NT_SUCCESS(Status) {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     UserEnterShared();
 
-    W32Process = PsGetProcessWin32Process(Process as _) as _;
+    W32Process = PsGetProcessWin32Process(Process.as_ptr() as _) as _;
 
     if W32Process.is_null() {
         UserLeave();
-        ObDereferenceObject(Process as PVOID);
+        drop(Process);
         return STATUS_UNSUCCESSFUL;
     }
 
@@ -511,7 +515,7 @@ pub unsafe extern "system" fn NtUserProcessConnect(
 
     UserLeave();
 
-    ObDereferenceObject(Process as PVOID);
+    drop(Process);
 
     Status
 }

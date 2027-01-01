@@ -13,15 +13,10 @@ use ntkrnl_sys::mm::*;
 use ntkrnl_sys::rtl::*;
 
 use ntkrnl_sys::ddk::{
-    _KTHREAD, KPROCESSOR_MODE, KTRAP_FRAME, PKCALLOUT_FRAME, PKTHREAD, PKTRAP_FRAME, PTEB,
+    PsGetCurrentThread, _KTHREAD, KPROCESSOR_MODE, KTRAP_FRAME, PKCALLOUT_FRAME, PKTHREAD,
+    PKTRAP_FRAME, PTEB,
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
-
-/// Get current thread as PKTHREAD (avoids PVOID ambiguity from mm::KeGetCurrentThread)
-#[inline(always)]
-unsafe fn KiGetCurrentThread() -> PKTHREAD {
-    ntkrnl_sys::mm::KeGetCurrentThread() as PKTHREAD
-}
 
 extern "system" {
     fn KiCallUserMode(OutputBuffer: *mut PVOID, OutputLength: *mut ULONG) -> NTSTATUS;
@@ -65,7 +60,7 @@ const _: () = assert!(core::mem::offset_of!(USER_CALLOUT_FRAME, Lr) == 0x18);
 
 #[no_mangle]
 pub unsafe extern "C" fn KiUserModeCallout(CalloutFrame: PKCALLOUT_FRAME) -> NTSTATUS {
-    let CurrentThread: PKTHREAD = KiGetCurrentThread();
+    let CurrentThread: PKTHREAD = &raw mut (*PsGetCurrentThread()).Tcb;
 
     if at_callback_limit((*CurrentThread).CallbackStack, |frame| {
         (*frame).CallbackStack as PVOID
@@ -160,6 +155,14 @@ pub unsafe extern "system" fn KeUserModeCallback(
     );
     let FrameBase: ULONG_PTR = ArgBase.wrapping_sub(core::mem::size_of::<USER_CALLOUT_FRAME>());
 
+    if let Err(status) = crate::ke::userstack::grow(
+        (*PsGetCurrentThread()).Tcb.Teb as PTEB,
+        OldStack as usize,
+        FrameBase as usize,
+    ) {
+        return status;
+    }
+
     // C: inside a try whose handler returns the exception's code.
     if let Err(status) = ntkrnl_sys::probe::probe_user_buffer_write(
         FrameBase as PVOID,
@@ -182,7 +185,7 @@ pub unsafe extern "system" fn KeUserModeCallback(
         }
     }
 
-    let TrapFrame: PKTRAP_FRAME = (*KiGetCurrentThread()).TrapFrame;
+    let TrapFrame: PKTRAP_FRAME = (*PsGetCurrentThread()).Tcb.TrapFrame;
     let Frame = USER_CALLOUT_FRAME {
         Buffer: ArgBase as u64,
         Length: ArgumentLength,
@@ -204,7 +207,7 @@ pub unsafe extern "system" fn KeUserModeCallback(
 
     *UserStackPointer = FrameBase;
 
-    let Teb: PTEB = (*KiGetCurrentThread()).Teb;
+    let Teb: PTEB = (*PsGetCurrentThread()).Tcb.Teb;
 
     let CallbackStatus: NTSTATUS = KiCallUserMode(Result, ResultLength);
 
@@ -236,7 +239,7 @@ pub unsafe extern "system" fn NtCallbackReturn(
     CallbackStatus: NTSTATUS,
 ) -> NTSTATUS {
     let Result = opaque_ptr(Result);
-    let CurrentThread: PKTHREAD = KiGetCurrentThread();
+    let CurrentThread: PKTHREAD = &raw mut (*PsGetCurrentThread()).Tcb;
 
     let CalloutFrame: PKCALLOUT_FRAME = (*CurrentThread).CallbackStack as PKCALLOUT_FRAME;
     if CalloutFrame.is_null() {

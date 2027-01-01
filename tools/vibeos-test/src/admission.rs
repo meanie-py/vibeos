@@ -1,7 +1,7 @@
 //! Existing hostlock/VM slot protocols, held by native VM owners.
 //! This is not a second capacity policy: file names, ticket ordering and reserve
 //! arithmetic are shared with the legacy hostlock clients and host-jobs broker.
-use crate::{Error, Result};
+use crate::{vm_memory::Limit, Error, Result};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -163,6 +163,8 @@ pub struct Admission {
     _arch: Option<HeldLock>,
     _cpu: Option<HeldLock>,
     _policy_guard: Option<File>,
+    /// The wait for these places, without the time under a hold.
+    pub(crate) waited: Duration,
     /// What it takes of Windows' memory (`vm_memory`).
     pub(crate) memory: Option<HeldLock>,
 }
@@ -217,7 +219,7 @@ impl Admission {
         if cap == 0 {
             return Err(error("QEMU global cap must be positive"));
         }
-        let deadline = Instant::now() + timeout;
+        let mut queue = Limit::of(env, timeout);
         let (global_slot, global) = loop {
             let mut found = None;
             for i in 0..cap {
@@ -231,7 +233,7 @@ impl Admission {
             if let Some(v) = found {
                 break v;
             }
-            if Instant::now() >= deadline {
+            if queue.over() {
                 return Err(error(format!(
                     "no free QEMU slot after {}s (concurrency cap={cap})",
                     timeout.as_secs_f64()
@@ -269,7 +271,7 @@ impl Admission {
                 if found.is_some() {
                     break;
                 }
-                if Instant::now() >= deadline {
+                if queue.over() {
                     return Err(error(format!(
                         "no free same-arch ({base}) slot after {}s (per-arch cap={arch_cap})",
                         timeout.as_secs_f64()
@@ -287,6 +289,7 @@ impl Admission {
         };
         let mut policy_guard = None;
         let mut cpu = None;
+        let mut cpu_waited = Duration::ZERO;
         let policy_dir = match env.get("VIBEOS_BUILD_POLICY_DIR") {
             Some(p) => PathBuf::from(p),
             None => vibeos_build::build_policy::policy_dir(repo)?,
@@ -357,7 +360,7 @@ impl Admission {
             if !budget.is_finite() || budget < 0.0 {
                 return Err(error("host lock timeout must be finite and nonnegative"));
             }
-            let end = Instant::now() + Duration::from_secs_f64(budget);
+            let mut limit = Limit::of(env, Duration::from_secs_f64(budget));
             loop {
                 if !windows && policy_dir.join("build-policy.paused").exists() {
                     return Err(error("CPU admission paused for fleet drain"));
@@ -383,15 +386,17 @@ impl Admission {
                 if cpu.is_some() {
                     break;
                 }
-                if Instant::now() >= end {
+                if limit.over() {
                     return Err(error(format!(
                         "CPU admission timed out for {arch}; refusing unlocked boot"
                     )));
                 }
                 thread::sleep(Duration::from_millis(100));
             }
+            cpu_waited = limit.counted();
         }
         Ok(Self {
+            waited: queue.counted() + cpu_waited,
             global_slot,
             _global: global,
             _arch: arch_lock,
@@ -651,6 +656,39 @@ mod tests {
         fs::write(policy.join("build-policy.paused"), "").unwrap();
         let e = h.admit("native", "arm64", &off).err().unwrap().message;
         assert!(e.contains("requires the CPU broker"), "{e}");
+    }
+
+    #[test]
+    fn the_wait_for_a_place_stands_still_under_a_hold() {
+        let h = Host::new();
+        let hold = h.dir.path().join("BOOT-HOLD");
+        fs::write(&hold, "batch 555").unwrap();
+        for (pool, free) in [
+            ("VIBEOS_HOST_CPU_LEASES", "VIBEOS_QEMU_MAX_CONCURRENT"),
+            ("VIBEOS_QEMU_MAX_CONCURRENT", "VIBEOS_HOST_CPU_LEASES"),
+        ] {
+            let one = [(pool, "1"), (free, "4"), ("VIBEOS_BOOT_HOLD", hold.to_str().unwrap())];
+            let holder = h.admit("native", "arm64", &one).unwrap();
+            let (root, env) = (h.dir.path().to_path_buf(), h.env(&one));
+            let waiter = thread::spawn(move || {
+                Admission::acquire(&root, "arm64", "native", "tcg", &root, &env)
+            });
+            // Well past the 0.3 s that it may wait.
+            thread::sleep(Duration::from_millis(900));
+            assert!(!waiter.is_finished(), "{pool}");
+            drop(holder);
+            let got = waiter.join().unwrap().unwrap();
+            assert!(got.waited < Duration::from_millis(300), "{pool}: {:?}", got.waited);
+        }
+        // A landing keeps its limit.
+        let landing = [
+            ("VIBEOS_HOST_CPU_LEASES", "1"),
+            ("VIBEOS_JOB_CLASS", "integration"),
+            ("VIBEOS_BOOT_HOLD", hold.to_str().unwrap()),
+        ];
+        let _holder = h.admit("native", "arm64", &landing).unwrap();
+        let e = h.admit("native", "arm64", &landing).err().unwrap().message;
+        assert!(e.contains("timed out"), "{e}");
     }
 
     #[test]

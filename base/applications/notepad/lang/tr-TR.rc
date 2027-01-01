@@ -165,6 +165,7 @@ BEGIN
     STRING_TOOLARGE "%s dosyası Not Defteri için çok büyük. Lütfen başka bir düzenleyici kullanınız."
     STRING_NOTEXT "Hiç metin girmediniz. Lütfen bir şeyler yazıp yeniden deneyiniz."
     STRING_DOESNOTEXIST "%s dosyası yok. Yeni bir dosya oluşturmak ister misiniz?"
+    STRING_WRITEOVER "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_NOTSAVED "%s dosyası değiştirilmiş. Değişiklikleri kaydetmek ister misiniz?"
     STRING_NOTFOUND "%s bulunamadı."
     STRING_OUT_OF_MEMORY "Bu görevi bitirmek için bellek yetersiz. Kullanılabilen bellek miktarını arttırmak için bir ya da daha çok uygulama kapatınız."

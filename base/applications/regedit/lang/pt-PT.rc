@@ -561,6 +561,7 @@ BEGIN
     IDS_IMPORT_PROMPT "Adicionar informações pode, inadvertidamente, alterar ou excluir valores e fazer com que os componentes parem de funcionar correctamente.\nSe não confiar na fonte dessas informações em '%s', não as adicione ao registro.\n\nTem certeza de que deseja continuar ?"
     IDS_IMPORT_OK "As chaves e valores contidos em '%s' foram adicionados com sucesso ao registo."
     IDS_IMPORT_ERROR "Não é possível importar '%s': Erro ao abrir o ficheiro. Pode haver um erro no sistema de ficheiros  ou o arquivo pode não existir."
+    IDS_EXPORT_WRITEOVER "%s\n\nThis file can only be saved by writing over the old one. If that fails, for example because the disk is full, the old file is lost. Save it anyway?"
     IDS_EXPORT_ERROR "Não é possível exportar '%s': Erro ao criar ou gravar no ficheiro. Pode haver um erro no disco ou no sistema de ficheiros."
 END
 

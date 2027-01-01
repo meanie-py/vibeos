@@ -49,6 +49,10 @@ static mut CUrlHistoryFactory: IClassFactory =
         lpVtbl: &raw const CUrlHistoryFactoryVtbl,
     };
 
+static mut ShellUIHelperFactory: IClassFactory = IClassFactory {
+    lpVtbl: &raw const ShellUIHelperFactoryVtbl,
+};
+
 static mut CInternetFolderFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const CInternetFolderFactoryVtbl,
@@ -221,6 +225,10 @@ pub unsafe extern "system" fn DllGetClassObject(rclsid: REFCLSID, riid: REFIID, 
         return IClassFactory_QueryInterface(&raw mut CUrlHistoryFactory, riid, ppv);
     }
 
+    if IsEqualGUID!(&CLSID_ShellUIHelper, rclsid) {
+        return IClassFactory_QueryInterface(&raw mut ShellUIHelperFactory, riid, ppv);
+    }
+
     if IsEqualGUID!(&CLSID_Internet, rclsid) {
         return IClassFactory_QueryInterface(&raw mut CInternetFolderFactory, riid, ppv);
     }
@@ -287,6 +295,15 @@ pub static InternetShortcutFactoryVtbl: IClassFactoryVtbl = IClassFactoryVtbl {
     AddRef: Some(ClassFactory_AddRef),
     Release: Some(ClassFactory_Release),
     CreateInstance: Some(InternetShortcut_Create),
+    LockServer: Some(ClassFactory_LockServer),
+};
+
+/// Not in the C: the class was registered without a factory.
+pub static ShellUIHelperFactoryVtbl: IClassFactoryVtbl = IClassFactoryVtbl {
+    QueryInterface: Some(ClassFactory_QueryInterface),
+    AddRef: Some(ClassFactory_AddRef),
+    Release: Some(ClassFactory_Release),
+    CreateInstance: Some(crate::ieframe::shelluihelper::ShellUIHelper_Create),
     LockServer: Some(ClassFactory_LockServer),
 };
 

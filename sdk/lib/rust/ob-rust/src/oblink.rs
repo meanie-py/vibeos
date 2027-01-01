@@ -555,17 +555,21 @@ pub unsafe extern "system" fn NtCreateSymbolicLinkObject(
         &mut SymbolicLink as *mut POBJECT_SYMBOLIC_LINK as *mut PVOID,
     );
     if Status >= 0 {
-        KeQuerySystemTime(&mut (*SymbolicLink).CreationTime as *mut _ as PLARGE_INTEGER);
+        // SAFETY: the successful call transferred one reference.
+        let Some(SymbolicLink) = crate::HANDLE_REFS.adopt(SymbolicLink) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        KeQuerySystemTime(&mut (*SymbolicLink.as_ptr()).CreationTime as *mut _ as PLARGE_INTEGER);
 
-        (*SymbolicLink).LinkTarget.Length = CapturedLinkTarget.Length;
-        (*SymbolicLink).LinkTarget.MaximumLength = CapturedLinkTarget.MaximumLength;
-        (*SymbolicLink).LinkTarget.Buffer = ExAllocatePoolWithTag(
+        (*SymbolicLink.as_ptr()).LinkTarget.Length = CapturedLinkTarget.Length;
+        (*SymbolicLink.as_ptr()).LinkTarget.MaximumLength = CapturedLinkTarget.MaximumLength;
+        (*SymbolicLink.as_ptr()).LinkTarget.Buffer = ExAllocatePoolWithTag(
             PagedPool,
             CapturedLinkTarget.MaximumLength as SIZE_T,
             TAG_SYMLINK_TARGET,
         ) as PWSTR;
-        if (*SymbolicLink).LinkTarget.Buffer == core::ptr::null_mut() {
-            ObDereferenceObject(SymbolicLink as PVOID);
+        if (*SymbolicLink.as_ptr()).LinkTarget.Buffer == core::ptr::null_mut() {
+            drop(SymbolicLink);
             return STATUS_NO_MEMORY;
         }
 
@@ -575,22 +579,22 @@ pub unsafe extern "system" fn NtCreateSymbolicLinkObject(
         // ObSymbolicLink) faulted memcpy+0x40. On fault, ObDereferenceObject
         // runs the delete procedure which frees the just-allocated buffer.
         if let Err(s) = safe_copy_from_user(
-            (*SymbolicLink).LinkTarget.Buffer as *mut core::ffi::c_void,
+            (*SymbolicLink.as_ptr()).LinkTarget.Buffer as *mut core::ffi::c_void,
             CapturedLinkTarget.Buffer as *const core::ffi::c_void,
             CapturedLinkTarget.MaximumLength as usize,
             core::mem::size_of::<WCHAR>(),
             PreviousMode,
         ) {
-            ObDereferenceObject(SymbolicLink as PVOID);
+            drop(SymbolicLink);
             return s;
         }
 
-        (*SymbolicLink).LinkTargetObject = core::ptr::null_mut();
-        (*SymbolicLink).DosDeviceDriveIndex = 0;
-        RtlInitUnicodeString(&mut (*SymbolicLink).LinkTargetRemaining, core::ptr::null_mut());
+        (*SymbolicLink.as_ptr()).LinkTargetObject = core::ptr::null_mut();
+        (*SymbolicLink.as_ptr()).DosDeviceDriveIndex = 0;
+        RtlInitUnicodeString(&mut (*SymbolicLink.as_ptr()).LinkTargetRemaining, core::ptr::null_mut());
 
         Status = ObInsertObject(
-            SymbolicLink as PVOID,
+            SymbolicLink.into_raw() as PVOID,
             core::ptr::null_mut(),
             DesiredAccess,
             0,

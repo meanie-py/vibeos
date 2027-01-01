@@ -181,6 +181,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Sie sind dabei, die Datei als Textdatei zu speichern. Dadurch geht die Formatierung verloren. Möchten Sie den Vorgang trotzdem fortsetzen?"
     STRING_INVALID_NUMBER,       "Diese Maßeinheit ist nicht zulässig."
     STRING_OLE_STORAGE_NOT_SUPPORTED, "OLE-Dokumentenspeicherung wird nicht unterstützt."
+    STRING_WRITEOVER, "%s\n\nDieses Dokument kann nur gespeichert werden, indem die alte Datei direkt überschrieben wird. Wenn das fehlschlägt, zum Beispiel weil der Datenträger voll ist, geht das alte Dokument verloren. Trotzdem speichern?"
     STRING_WRITE_FAILED,              "Die Datei konnte nicht gespeichert werden."
     STRING_WRITE_ACCESS_DENIED,       "Sie haben keine ausreichende Zugriffsberechtigung um die Datei zu speichern."
     STRING_OPEN_FAILED,               "Die Datei konnte nicht geöffnet werden."

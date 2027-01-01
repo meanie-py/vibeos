@@ -11,6 +11,7 @@
 //! scheduled retention compares every lane against) and cli_front.rs's INTERLOCK_PROTOCOL /
 //! WORKTREE_LOCKS, which a lane is judged by once its maintenance.py is retired.
 
+use crate::share_blocks as sb;
 use std::path::{Path, PathBuf};
 use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
 use std::time::{Duration, Instant};
@@ -813,7 +814,6 @@ fn lock_targets(f: &Fleet, only: &[String]) -> Result<Vec<PathBuf>> {
 /// those worktrees; else every worktree but the excluded ones, the seeds and the store.
 /// `night` makes it the nightly round, which ends for what another one waits out.
 fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String], night: Option<&NightRules>) -> Result<Round> {
-    use crate::share_blocks as sb;
     let home = f.env.get("HOME").cloned().unwrap_or_default();
     let state = share_nightly::state_dir(&home);
     let handoff = staging(f).join("handoff");
@@ -860,13 +860,13 @@ fn share(f: &Fleet, apply: bool, new: bool, only: &[String], exclude: &[String],
     let nights_end = night.map(|n| n.over);
     let over = || for_good().or_else(|| nights_end.and_then(|ends| ends()));
     let look = Duration::from_secs(5);
-    let brake: Box<dyn Fn() -> Option<String>> = match night {
+    let brake: Box<sb::Ask> = match night {
         Some(n) => Box::new(share_brake(n.stop, &over, host_busy, PATIENCE, look)),
         None => Box::new(share_brake(share_stop(runs.clone(), hold.clone()), &over, host_busy, PATIENCE, look)),
     };
     // The search waits too, and keeps what it has found: it takes a quarter of an hour.
     let wait = night.map(|n| share_brake(n.stop, &over, || false, PATIENCE, look));
-    let halt = wait.as_ref().map(|w| w as &(dyn Fn() -> Option<String> + Sync));
+    let halt = wait.as_ref().map(|w| w as &sb::AskAll);
     if apply && night.is_none() {
         if let Some(why) = share_stop(runs.clone(), hold)() {
             return Err(refused(format!("{why}; --share works between two gates")));
@@ -1092,17 +1092,21 @@ const PATIENCE: Duration = Duration::from_secs(6 * 3600);
 /// then: the kernel compares both files itself and leaves alone what has changed.
 ///
 /// `over` says why it ends at once, paused or not, and what it paused for goes with it.
-fn share_brake(stop: impl Fn() -> Option<String> + Sync, over: impl Fn() -> Option<String> + Sync, busy: impl Fn() -> bool + Sync, patience: Duration, look: Duration) -> impl Fn() -> Option<String> + Sync {
+///
+/// The lock on the sign (`share_blocks::Working`) goes only while it waits. Each time it is taken, the
+/// brake looks once more: who has had it alone in between counts on that.
+fn share_brake(stop: impl Fn() -> Option<String> + Sync, over: impl Fn() -> Option<String> + Sync, busy: impl Fn() -> bool + Sync, patience: Duration, look: Duration) -> impl Fn(&sb::Working) -> Option<String> + Sync {
     // When it last looked, and how long it has waited in all.
     let state = std::sync::Mutex::new((None::<Instant>, Duration::ZERO));
-    move || {
+    move |working| {
         let mut state = state.lock().unwrap();
         let (looked, waited) = &mut *state;
         let mut paused = None::<Instant>;
         let mut reason = String::new();
         loop {
             // Looking for a gate lists every run folder.
-            if paused.is_some() || looked.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
+            let old = |t: Instant| t.elapsed() > Duration::from_secs(2) || working.since().is_some_and(|s| t < s);
+            if paused.is_some() || looked.is_none_or(old) {
                 *looked = Some(Instant::now());
                 if let Some(why) = over() {
                     return Some(if paused.is_some() { format!("{why}, while it waited for: {reason}") } else { why });
@@ -1124,10 +1128,14 @@ fn share_brake(stop: impl Fn() -> Option<String> + Sync, over: impl Fn() -> Opti
                     _ => {}
                 }
             }
-            if paused.is_none() && !busy() {
+            if paused.is_some() || busy() {
+                working.rest();
+                std::thread::sleep(look);
+            } else if working.since().is_some() {
                 return None;
+            } else if let Err(e) = working.start() {
+                return Some(format!("the sign that it works can't be given: {e}"));
             }
-            std::thread::sleep(look);
         }
     }
 }
@@ -1504,13 +1512,13 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let hold = t.path().join("BUILD-HOLD");
         std::fs::write(&hold, "").unwrap();
-        assert!(share_brake(share_stop(t.path().to_owned(), hold.clone()), || None, || false, Duration::ZERO, Duration::ZERO)().unwrap().contains("BUILD-HOLD"));
+        assert!(share_brake(share_stop(t.path().to_owned(), hold.clone()), || None, || false, Duration::ZERO, Duration::ZERO)(&idle()).unwrap().contains("BUILD-HOLD"));
         let (ask, asked) = std::sync::mpsc::channel();
         let (runs, held) = (t.path().to_owned(), hold.clone());
         let round = std::thread::spawn(move || {
             let brake = share_brake(share_stop(runs, held), || None, || false, PATIENCE, Duration::from_millis(10));
             ask.send(()).unwrap();
-            brake()
+            brake(&idle())
         });
         asked.recv().unwrap();
         std::thread::sleep(Duration::from_millis(200));
@@ -1521,13 +1529,35 @@ mod tests {
         let asked = std::sync::atomic::AtomicU32::new(0);
         let over = || (asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 2).then(|| "its hours are over".to_owned());
         let brake = share_brake(|| Some("a hold".into()), over, || false, PATIENCE, Duration::ZERO);
-        assert_eq!(brake().as_deref(), Some("its hours are over, while it waited for: a hold"));
+        assert_eq!(brake(&idle()).as_deref(), Some("its hours are over, while it waited for: a hold"));
+    }
+    fn idle() -> sb::Working {
+        sb::Working::new(None).unwrap()
+    }
+    /// An answer may be 2 s old, but not older than the lock: who had that alone in between counts on
+    /// the round looking again.
+    #[test]
+    fn a_round_that_takes_its_lock_again_looks_again() {
+        let looks = AtomicUsize::new(0);
+        let stop = || {
+            looks.fetch_add(1, Ordering::SeqCst);
+            None
+        };
+        let brake = share_brake(stop, || None, || false, PATIENCE, Duration::ZERO);
+        let working = idle();
+        let ask = || {
+            assert_eq!(brake(&working), None);
+            assert!(working.since().is_some(), "it says go on, so it has the lock");
+            looks.load(Ordering::SeqCst)
+        };
+        let first = ask();
+        working.rest();
+        assert!(ask() > first);
     }
     /// With the real brake: a hold stops it within seconds in the middle of a file, its lock says when
     /// that is so, and a worktree that got busy meanwhile keeps its file.
     #[test]
     fn a_hold_stops_a_round_within_a_file_and_the_list_of_busy_trees_is_new_after_it() {
-        use crate::share_blocks as sb;
         use std::sync::atomic::{AtomicBool, AtomicUsize};
         for builds in [false, true] {
             let t = tempfile::tempdir().unwrap();
@@ -1567,16 +1597,24 @@ mod tests {
                         let _ = std::fs::remove_file(&self.0);
                     }
                 }
+                // What the integrator's script does, but waiting from before the hold on: it gets the
+                // lock the first time that the round lets go.
+                let lock = std::fs::File::open(&sign).unwrap();
+                let (got, alone) = std::sync::mpsc::channel();
+                s.spawn(move || {
+                    lock.lock().unwrap();
+                    lock.unlock().unwrap();
+                    let _ = got.send(());
+                });
+                std::thread::sleep(Duration::from_millis(250));
+                assert!(alone.try_recv().is_err(), "nothing holds it up, and it let go");
                 std::fs::write(&hold, "").unwrap();
                 let held = Hold(hold.clone());
-                // What the integrator's script does.
-                let lock = std::fs::File::open(&sign).unwrap();
                 let mut budget = test_budget::fixed(Duration::from_secs(20));
-                while lock.try_lock().is_err() {
+                while alone.try_recv().is_err() {
                     budget.check(|| "the round works on in spite of the hold".into());
                     std::thread::sleep(Duration::from_millis(5));
                 }
-                lock.unlock().unwrap();
                 let then = pieces.load(Ordering::SeqCst);
                 assert!(!round.is_finished() && then < 30, "in the middle of the file: {then}");
                 std::thread::sleep(Duration::from_millis(300));

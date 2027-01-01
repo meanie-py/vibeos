@@ -330,6 +330,14 @@ pub unsafe extern "system" fn KeUserModeCallback(
         UserArguments = (((OldStack - ArgumentLength as ULONG_PTR) & !15) - 8) as *mut u8;
         CalloutFrame = UserArguments.sub(core::mem::size_of::<UCALLOUT_FRAME>()) as PUCALLOUT_FRAME;
 
+        if let Err(status) = crate::ke::userstack::grow(
+            (*PsGetCurrentThread()).Teb as _,
+            OldStack as usize,
+            CalloutFrame as usize,
+        ) {
+            return status;
+        }
+
         // C: inside the _SEH2_TRY whose handler returns the exception code. No SEH
         // here: Result probe + fault-tolerant copy onto the user stack. (The C
         // probes sizeof(PUCALLOUT_FRAME) — a pointer — the port the whole frame.)

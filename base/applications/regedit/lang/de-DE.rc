@@ -551,6 +551,7 @@ BEGIN
     IDS_IMPORT_PROMPT "Das Hinzufügen von Informationen kann zu einer unbeabsichtigten Änderung oder Löschung vorhandener Werte führen.\n Einige Komponenten könnten dann möglicherweise nicht mehr ordnungsgemäß funktionieren.\nWenn Sie der Quelle von '%s' nicht trauen, sollten Sie die Informationen nicht einfügen.\n\nMöchten Sie fortfahren?"
     IDS_IMPORT_OK "Die Schlüssel und Werte aus '%s' wurden erfolgreich hinzugefügt."
     IDS_IMPORT_ERROR "Fehler beim Öffnen der Datei '%s': Datei kann nicht gefunden werden."
+    IDS_EXPORT_WRITEOVER "%s\n\nDiese Datei kann nur gespeichert werden, indem die alte direkt überschrieben wird. Wenn das fehlschlägt, zum Beispiel weil der Datenträger voll ist, geht die alte Datei verloren. Trotzdem speichern?"
     IDS_EXPORT_ERROR "Fehler beim Speichern der Datei '%s': Datei kann nicht am angegebenen Ort gespeichert werden."
 END
 

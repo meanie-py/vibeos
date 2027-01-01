@@ -189,6 +189,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "Sunteţi pe punctul de a salva documentul în format text, ceea ce va elimina toate formatările. Sigur procedaţi astfel?"
     STRING_INVALID_NUMBER,       "Numărul nu este valid."
     STRING_OLE_STORAGE_NOT_SUPPORTED, "Documentele de depozitare OLE nu sunt suportate."
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "Nu s-a putut salva fișierul."
     STRING_WRITE_ACCESS_DENIED,       "Nu aveți permisiunea să salvați fișierul."
     STRING_OPEN_FAILED,               "Nu s-a putut deschide fișierul."
