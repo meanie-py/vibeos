@@ -15,13 +15,19 @@
  * "passed" and reports 512 bytes left over, and usbstor logs one line, "[USBSTOR] device ... with
  * 512 bytes not processed". Only on payload.yaml's own disk.
  *
- * PASS: no read failed or differed, none took SLOW_LIMIT_MS, and at least MIN_REFUSED were slowed
+ * Between the two, every running USB controller is asked to go, as Device Manager's Disable does. usbport
+ * can't stop one, so each must refuse and keep running: the second part's reads go through one of them.
+ * payload.yaml adds a controller without a disk, where nobody else can have refused.
+ *
+ * PASS: all of that, no read failed or differed, none took SLOW_LIMIT_MS, and at least MIN_REFUSED were slowed
  * down (else the switch was off and nothing was tested). A read that never returns is reported by
  * a second thread after STUCK_MS.
  */
 #include <windows.h>
 #include <winioctl.h>
 #include <ntddscsi.h>
+#include <cfgmgr32.h>
+#include <stdio.h>
 
 ULONG __cdecl DbgPrint(const char *Format, ...);
 #define SAY(...) DbgPrint("[USBREFUSE] " __VA_ARGS__)
@@ -110,6 +116,43 @@ static void short_write(HANDLE h, BYTE *buf)
     }
 }
 
+static int controllers, self_refused, went;
+
+static BOOL is_started(DEVINST dev)
+{
+    ULONG status = 0, problem = 0;
+    return CM_Get_DevNode_Status(&status, &problem, dev, 0) == CR_SUCCESS && (status & DN_STARTED);
+}
+
+/* Ask every running USB controller below `parent` to go. */
+static void ask_controllers(DEVINST parent)
+{
+    DEVINST dev;
+    if (CM_Get_Child(&dev, parent, 0) != CR_SUCCESS)
+        return;
+    do {
+        char service[64] = "", id[MAX_DEVICE_ID_LEN] = "", veto[MAX_PATH] = "";
+        ULONG size = sizeof(service);
+        PNP_VETO_TYPE type = PNP_VetoTypeUnknown;
+        CM_Get_DevNode_Registry_PropertyA(dev, CM_DRP_SERVICE, NULL, service, &size, 0);
+        if ((!_stricmp(service, "usbxhci") || !_stricmp(service, "usbehci") ||
+             !_stricmp(service, "usbuhci") || !_stricmp(service, "usbohci")) && is_started(dev)) {
+            controllers++;
+            CM_Get_Device_IDA(dev, id, sizeof(id), 0);
+            CONFIGRET remove = CM_Query_And_Remove_SubTreeA(dev, &type, veto, sizeof(veto), CM_REMOVE_UI_NOT_OK);
+            CONFIGRET disable = CM_Disable_DevNode(dev, CM_DISABLE_UI_NOT_OK);
+            BOOL runs = is_started(dev);
+            SAY("%s %s: remove cr=%lu, refused by %s, disable cr=%lu, %s\n", service, id, remove, veto, disable,
+                runs ? "still running" : "STOPPED");
+            if (remove != CR_REMOVE_VETOED || disable != CR_REMOVE_VETOED || !runs)
+                went++;
+            else if (type == PNP_VetoDevice && !_stricmp(veto, id))
+                self_refused++;
+        }
+        ask_controllers(dev);
+    } while (CM_Get_Sibling(&dev, dev, 0) == CR_SUCCESS);
+}
+
 static int errors, refused;
 static DWORD longest;
 
@@ -156,6 +199,11 @@ int main(void)
     short_write(h, buf);
     CloseHandle(h);
 
+    DEVINST root;
+    if (CM_Locate_DevNodeA(&root, NULL, CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS)
+        ask_controllers(root);
+    SAY("%d controllers asked, %d refused themselves, %d did not refuse\n", controllers, self_refused, went);
+
     /* Places that hold data, over all the other disks and round again: one of them can be nearly
      * empty. */
     BYTE *whole = buf + WHOLE_BYTES;
@@ -197,7 +245,7 @@ int main(void)
             SAY("read %d has the wrong bytes\n", i);
         }
     }
-    int pass = !errors && !wrong && nonzero == CHECKED && refused >= MIN_REFUSED && longest < SLOW_LIMIT_MS;
+    int pass = !errors && !wrong && !went && self_refused && nonzero == CHECKED && refused >= MIN_REFUSED && longest < SLOW_LIMIT_MS;
     SAY("%d reads, %d errors, %d slowed down, longest %lu ms\n", READS + CHECKED, errors, refused,
         longest);
     SAY("%d of %d compared, %d wrong\n", nonzero, CHECKED, wrong);

@@ -20,4 +20,4 @@ test:
   launch_marker: "[USBREFUSE] done"
   pass_marker: "[USBREFUSE] done VERDICT=PASS"
   launch_drain_secs: 600
-  qemu_extra_args: "-blockdev driver=null-co,node-name=refuse2,size=268435456,read-zeroes=on -device usb-storage,bus=xhci.0,drive=refuse2,id=refuse2dev"
+  qemu_extra_args: "-blockdev driver=null-co,node-name=refuse2,size=268435456,read-zeroes=on -device usb-storage,bus=xhci.0,drive=refuse2,id=refuse2dev -device usb-ehci,id=idle"

@@ -1416,7 +1416,12 @@ pub unsafe extern "system" fn USBPORT_FdoPnP(
         }
 
         IRP_MN_QUERY_REMOVE_DEVICE => {
-            if (*Packet).MiniPortFlags & USB_MINIPORT_FLAGS_USB2 != 0 {
+            // Diverges from the C, which agrees: a running controller cannot be stopped yet, since
+            // USBPORT_StopDevice does nothing. Refused, it keeps running.
+            if (*FdoCommonExtension).PnpStateFlags & USBPORT_PNP_STATE_STARTED != 0 {
+                (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_UNSUCCESSFUL;
+                IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);
+                return STATUS_UNSUCCESSFUL;
             }
 
             (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
