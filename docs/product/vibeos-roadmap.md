@@ -3197,8 +3197,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 - **A datagram in several buffers uses only the first (OPEN, 2027-01-01, owner: none, from reading).** `WSASendTo` and
   `WSARecvFrom` take a list of buffers; afd's datagram paths (write.rs, read.rs) look at the first. **Next:** copy
   through all of them, as the stream paths do. **Done when:** a payload sends and receives with three buffers, as on
-  Windows 11. Without any buffer, `WSARecvFrom` gives
-  error 10022 here and the datagram stays; Windows 11 gives 10040 and drops it.
+  Windows 11. Without any buffer, `WSARecvFrom` gives error 10022 here and the datagram stays; Windows 11 gives 10040 and
+  drops it.
+- **A socket inherited from another process isn't known to Winsock (OPEN, 2027-01-01, owner: none).** A child process that
+  gets a socket as an inherited handle can't use it: getsockname fails (`sockclose`, 20270101-134349-jajF8j); one passed on with
+  `WSADuplicateSocket` works. msafd only knows the sockets in its own list (`GetSocketStructure`). **Next:** for an
+  unknown handle, ask afd for the context that the creator left there and build the record from it. **Done when:** sockclose
+  has no OPEN line for inherited sockets.
+- **closesocket fails on a duplicated listening socket (OPEN, 2027-01-01, owner: none).** In the process that got it, after one
+  accepted connection (same run). **Next:** the error code, which sockclose now prints. **Done when:** sockclose has no OPEN
+  line for duplicated sockets.
+- **Two sockets can be bound to the same port (OPEN, 2027-01-01, owner: none).** The second bind succeeds, for UDP and TCP (same
+  run); Windows 11 gives error 10048 unless `SO_REUSEADDR` is set. **Next:** netstack refuses an address that another one has,
+  by afd's share mode. **Done when:** sockclose has no OPEN line for the port.
 - **A bind that fails halfway keeps its address open (OPEN, 2027-01-01, owner: none, from reading).** In afd's
   `AfdBindSocket`, the socket stays unbound when `ObOpenObjectByPointer` fails after `WarmSocketForBind`, but its address
   file stays open, and the next bind overwrites it. **Next:** close the address file there, also when `WarmSocketForBind`
