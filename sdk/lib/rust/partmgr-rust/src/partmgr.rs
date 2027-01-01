@@ -1662,33 +1662,28 @@ pub unsafe extern "system" fn PartMgrReadWrite(
             (*ioStack).Parameters.Read.ByteOffset.QuadPart =
                 ((*ioStack).Parameters.Read.ByteOffset.QuadPart).wrapping_add(((*partExt).StartingOffset) as i64);
             let disk = (*(*partExt).LowerDevice).DeviceExtension as PFDO_EXTENSION;
-            if crate::verify::is_removable(disk) {
-                if let Err(status) = crate::verify::enter(disk, partExt, Irp) {
-                    (*Irp).IoStatus.Information = 0;
-                    (*Irp).IoStatus.__bindgen_anon_1.Status = status;
-                    IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);
-                    return status;
-                }
-                let status = crate::verify::send(
-                    (*partExt).LowerDevice,
-                    Irp,
-                    crate::verify::partition_done,
-                    DeviceObject as PVOID,
-                );
-                crate::verify::leave(disk);
+            if let Err(status) = crate::verify::enter(disk, partExt, Irp) {
+                (*Irp).IoStatus.Information = 0;
+                (*Irp).IoStatus.__bindgen_anon_1.Status = status;
+                IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);
                 return status;
             }
+            let status = crate::verify::send(
+                (*partExt).LowerDevice,
+                Irp,
+                crate::verify::partition_done,
+                DeviceObject as PVOID,
+            );
+            crate::verify::leave(disk);
+            return status;
         }
-    } else if crate::verify::is_removable(partExt.cast()) {
-        return crate::verify::send(
-            (*partExt).LowerDevice,
-            Irp,
-            crate::verify::disk_done,
-            partExt as PVOID,
-        );
     }
-    // SAFETY: the offset update is complete and no completion handler was installed.
-    ntkrnl_sys::forward::with_lower((*partExt).LowerDevice, Irp, |request| request.pass())
+    crate::verify::send(
+        (*partExt).LowerDevice,
+        Irp,
+        crate::verify::disk_done,
+        partExt as PVOID,
+    )
 }
 
 #[no_mangle]

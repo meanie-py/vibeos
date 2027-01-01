@@ -28,11 +28,11 @@ pub mod glue;
 pub mod inlines;
 pub mod ddk_shims;
 
-pub mod guid_data;
+pub mod guid_data; // generated: tools/codegen guid-port partmgr-cargo
 pub mod partition;
 pub mod partmgr;
 pub mod utils;
-pub mod verify; // generated: tools/codegen guid-port partmgr-cargo
+pub mod verify;
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {

@@ -1,4 +1,5 @@
-//! A removable disk whose medium was changed.
+//! A disk whose medium was changed. Every disk is looked at: a removable one isn't the only kind that the disk
+//! driver flags.
 //!
 //! The disk driver finds out from the drive's answer to some request. It fails that request with
 //! STATUS_VERIFY_REQUIRED and sets DO_VERIFY_VOLUME on the disk, and from then on refuses every read and
@@ -61,10 +62,6 @@ pub unsafe fn with_list<R>(disk: PFDO_EXTENSION, body: impl FnOnce() -> R) -> R 
     with_token::<AtMostDispatch, _>(|mut run| {
         run.with_spin_lock((&raw mut (*state(disk)).lock).cast(), body)
     })
-}
-
-pub unsafe fn is_removable(disk: PFDO_EXTENSION) -> bool {
-    (*(*disk).LowerDevice).Characteristics & FILE_REMOVABLE_MEDIA as u32 != 0
 }
 
 unsafe fn flags<'a>(device: PDEVICE_OBJECT) -> &'a AtomicU32 {

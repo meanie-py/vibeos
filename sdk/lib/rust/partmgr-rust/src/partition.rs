@@ -150,7 +150,7 @@ pub unsafe extern "C" fn PartitionCreateDevice(
     (*partExt).LowerDevice = FDObject;
 
     // Adjust stack size and flags
-    // One more than in the C: reads and writes of a removable disk have a completion routine.
+    // One more than in the C: reads and writes have a completion routine here.
     (*partitionDevice).StackSize = (*FDObject).StackSize + 1;
     // And the disk's DMA alignment, which a file system mounted here copies at mount. The C
     // left it 0, so FAT reported byte alignment for FileAlignmentInformation (Windows 11's
