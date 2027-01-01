@@ -1633,6 +1633,7 @@ pub unsafe extern "system" fn FatSetFileSizeInDirent(
             } else {
                 (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart
             };
+            (*Fcb).EntrySize = (*Dirent).FileSize;
             FatSetDirtyBcb(IrpContext, (*p_DirentBcb).cast(), (*Fcb).Vcb, ((1u8) as i32) as _);
         },
         |_, _| {
@@ -1807,6 +1808,7 @@ pub unsafe extern "system" fn FatUpdateDirentFromFcb(
                         NT_ASSERT!((NodeType!(FcbOrDcb as *mut core::ffi::c_void) == (FAT_NTC_FCB as u16)) as i32);
                         if (*Dirent).FileSize != (*FcbOrDcb).Header.FileSize.__bindgen_anon_1.LowPart {
                             (*Dirent).FileSize = (*FcbOrDcb).Header.FileSize.__bindgen_anon_1.LowPart;
+                            (*FcbOrDcb).EntrySize = (*Dirent).FileSize;
                             NotifyFilter |= FILE_NOTIFY_CHANGE_SIZE;
                             UpdateDirent = 1;
                         }

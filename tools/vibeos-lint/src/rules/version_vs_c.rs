@@ -412,10 +412,7 @@ impl Rule for VersionVsC {
                     continue;
                 };
                 let _ = t;
-                if lines
-                    .get(fun.line - 1)
-                    .is_some_and(|l| l.contains("nolint: version-vs-c"))
-                {
+                if twins::marked(&f.text, &fun, "nolint: version-vs-c") {
                     continue;
                 }
                 if eval::item_compiled_out(&lines, fun.line, &cfg) {

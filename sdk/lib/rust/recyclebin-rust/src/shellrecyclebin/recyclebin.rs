@@ -17,9 +17,7 @@ unsafe fn IUnknown_Release(This: *mut IUnknown) -> ULONG {
 fn LOWORD(l: DWORD) -> WORD {
     (l & 0xFFFF) as WORD
 }
-// Both constructors exist TWICE in this crate: in the superseded whole-TU modules
-// (recyclebin_generic.rs / recyclebin_v5.rs, both ORPHAN-BY-DESIGN and unwired) and in the
-// live class-atomic free halves. Import the LIVE ones.
+// Both constructors are free functions, so they live in the class-atomic modules' free halves.
 use crate::shellrecyclebin::recyclebin_generic_free::RecycleBinGeneric_Constructor;
 use crate::shellrecyclebin::recyclebin_v5_free::RecycleBin5_Constructor;
 use core::ffi::c_void;
