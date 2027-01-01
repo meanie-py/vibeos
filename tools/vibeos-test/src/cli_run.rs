@@ -161,8 +161,9 @@ impl Run {
             "env": arguments["env"], "stage": arguments["stage"],
             "timeout": arguments["timeout"], "load_scaled": arguments["load_scaled"],
             "run_start": run_start});
-        if let Some(hold) = crate::vm_memory::command_hold(&request["env"]) {
+        if let Some((hold, note)) = crate::vm_memory::command_hold(&request["env"]) {
             request["hold"] = json!(hold);
+            request["slot_note"] = json!(note);
         }
         if request["env"].is_null() {
             request.as_object_mut().unwrap().remove("env");

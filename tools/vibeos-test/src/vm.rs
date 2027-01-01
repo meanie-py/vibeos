@@ -364,7 +364,7 @@ const FLUSH_SNAPSHOT: &str = "vibeos-tb-flush";
 pub const SERIAL_LOST: &str = "serial reader stopped";
 
 /// Where a VM notes in its run's folder (`VIBEOS_ARTIFACT_DIR`) how its wait for a place ended.
-const SLOT_NOTE: &str = "vm-slot.json";
+pub const SLOT_NOTE: &str = "vm-slot.json";
 
 /// Why nothing in `dir` was tested: its last VM never got a place on the host.
 pub fn no_slot(dir: &Path) -> Option<String> {
