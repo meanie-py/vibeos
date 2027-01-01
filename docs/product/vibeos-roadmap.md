@@ -3146,6 +3146,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   changes the same path: reads per second must be at least master's above. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a
   logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s. (One `usbunplug` boot passing on arm64
   was part of this; three have.)
+
+- **With one processor, services may not be told when a USB disk comes or goes (found 2027-01-01, amd64-bios).** In
+  `usbunplug` the disk was back after 0.9 and 1.3 s without a read error, but 30 s later the payload's service had got no
+  `SERVICE_CONTROL_DEVICEEVENT` at all. Red on `5882110c413` (`20270101-150248-e4Vbse`) and on `7396ad1c6cb`
+  (`20270101-135246-MF6p3v`), one run each; with four processors `7396ad1c6cb` passes all eight cycles (`20270101-145933-iS0gTU`).
+  Cause not proven. Suspected: umpnpmgr's event thread sends `WM_DEVICECHANGE` to every window and waits for each
+  answer before it takes the next event (`event.rs`), so a busy window holds up all later ones.
+  **Owner:** CRT. **Plan:** this entry, branch `device-broadcast`. **Next:** run `usbunplug` with a window that answers no
+  messages, without and with the notice sent without waiting. **Done when:** that payload passes three times with one
+  processor, with the 30 s limit unchanged.
 - **arm64: an unplugged USB disk is sometimes noticed only after more than a minute (OPEN, found 2026-12-26,
   smp-bringup).** 65 s and 81 s in `20261226-130258-9VTBb4` and `20261226-133447-O8haMF` (`usbunplug`, two CPUs); all
   eight rounds still passed. It may be the starvation in the usbstorm entry above. That is settled only when the
