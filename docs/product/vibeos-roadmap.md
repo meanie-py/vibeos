@@ -1321,6 +1321,11 @@ SHGetNewLinkInfo (9) fails only because the live CD can't be written to. Add the
   Windows 11 answers (measured, no change made to the machine): client area animation 1, ClearType 1,
   wheel scroll characters 3, disable overlapped content 0, speech recognition 0, hung-application timeout
   5000, message duration 5, caret timeout 5000. The on/off ones are set through `pvParam`.
+- Small differences from Windows 11, found by reading the version conditions in the C (2027-01-01), not measured:
+  `SHPropertyBag_ReadGUID` returns success for a value of another type and doesn't set the GUID (owner upstream-sync);
+  `ReadConsoleOutput` drops the flags for double-width characters, which Windows keeps from version 8 on, and
+  `WTSQuerySessionInformation` gives another error for the newer information classes (both: owner proposed
+  upstream-sync); opening an EMF or WMF picture as a gdiplus bitmap fails (owner smp-bringup).
 - A console line read with echo off: on Enter, Windows 11 (build 26300) moves the cursor to the next line, ours
   stays (`LineInputKeyDown`, as in the C). Small; decide with the next change there. Owner: upstream-sync.
 - `QueueUserWorkItem` with `WT_EXECUTEINPERSISTENTTHREAD` fails with ERROR_INVALID_FUNCTION and nothing
