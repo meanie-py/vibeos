@@ -2482,9 +2482,14 @@ pub unsafe extern "system" fn RtlInitializeSid(
     id_auth: *const u8,
     count: u8,
 ) -> i32 {
-    *sid_ = sid::SID_REVISION;
-    *sid_.add(1) = count;
-    core::ptr::copy_nonoverlapping(id_auth, sid_.add(2), 6);
+    // Through memmove, so that a bad pointer faults in the caller, as in the C: rustc's own
+    // stores and the std copies check it first and panic.
+    extern "C" {
+        fn memmove(to: *mut u8, from: *const u8, length: usize) -> *mut u8;
+    }
+    let mut head = [sid::SID_REVISION, count, 0, 0, 0, 0, 0, 0];
+    memmove(head.as_mut_ptr().add(2), id_auth, 6);
+    memmove(sid_, head.as_ptr(), head.len());
     STATUS_SUCCESS
 }
 
@@ -2559,6 +2564,7 @@ pub unsafe extern "system" fn RtlEqualPrefixSid(s1: *const u8, s2: *const u8) ->
 }
 
 /// `NTSTATUS NTAPI RtlCopySidAndAttributesArray(...)`.
+/// Either array may stand directly behind a SID, which ends on a multiple of 4.
 #[cfg_attr(not(feature = "bldr"), no_mangle)]
 pub unsafe extern "system" fn RtlCopySidAndAttributesArray(
     count: u32,
@@ -2572,15 +2578,15 @@ pub unsafe extern "system" fn RtlCopySidAndAttributesArray(
     let mut area = sid_area;
     let mut area_size = sid_area_size;
     for i in 0..count as usize {
-        let s = &*src.add(i);
+        let s = src.add(i).read_unaligned();
         let sid_length = sid::length(*s.sid.add(1));
         if sid_length > area_size {
             return STATUS_BUFFER_TOO_SMALL;
         }
         area_size -= sid_length;
-        let d = &mut *dest.add(i);
-        d.sid = area;
-        d.attributes = s.attributes;
+        let d = dest.add(i);
+        (&raw mut (*d).sid).write_unaligned(area);
+        (&raw mut (*d).attributes).write_unaligned(s.attributes);
         core::ptr::copy(s.sid as *const u8, area, sid_length as usize);
         area = area.add(sid_length as usize);
     }
@@ -8278,13 +8284,7 @@ pub unsafe extern "system" fn RtlDetermineDosPathNameType_Ustr(
 /// `RTL_PATH_TYPE NTAPI RtlDetermineDosPathNameType_U(PCWSTR)`.
 #[cfg_attr(not(feature = "bldr"), no_mangle)]
 pub unsafe extern "system" fn RtlDetermineDosPathNameType_U(path: *const u16) -> u32 {
-    // Faithful: the C version peeks Path[0..=3] unconditionally
-    // (assumes 4 chars of lookahead are valid). Mirror that here.
-    let p0 = *path;
-    let p1 = *path.add(1);
-    let p2 = *path.add(2);
-    let p3 = *path.add(3);
-    path_::determine_dos_path_name_type_u_prefix(p0, p1, p2, p3)
+    path_::determine_dos_path_name_type_u(|i| *path.add(i))
 }
 
 /// `ULONG NTAPI RtlGetLongestNtPathLength(VOID)`.

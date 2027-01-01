@@ -13107,6 +13107,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "usbxhci-pipe-test"
+version = "0.1.0"
+
+[[package]]
 name = "usbxhci-rust"
 version = "0.1.0"
 dependencies = [

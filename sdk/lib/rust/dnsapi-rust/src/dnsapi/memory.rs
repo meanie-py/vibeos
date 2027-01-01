@@ -32,7 +32,7 @@ pub unsafe extern "system" fn DnsFree(Data: PVOID, FreeType: DNS_FREE_TYPE) {
             RtlFreeHeap(RtlGetProcessHeap(), 0, Data);
         }
         _DNS_FREE_TYPE_DnsFreeRecordList => {
-            DnsIntFreeRecordList(Data as *mut _);
+            super::record::DnsRecordListFree(Data as *mut _, DnsFreeRecordList);
         }
         _DNS_FREE_TYPE_DnsFreeParsedMessageFields => {
             // assert(FALSE); not implemented

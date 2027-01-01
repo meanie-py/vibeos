@@ -149,6 +149,11 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 "--manifest-path","sdk/lib/rust/Cargo.toml","-p",name,
                 "--target-dir",format!(".cache/{name}/test-target")]}));
         }
+        // xHCI's commands to start a pipe's packet count again: QEMU does not check the count.
+        checks.push(json!({"label":"rust:usbxhci-pipe","cmd":[
+            "cargo","test","--offline","--locked","--jobs","1","--lib",
+            "--manifest-path","sdk/lib/rust/Cargo.toml","-p","usbxhci-pipe-test",
+            "--target-dir",".cache/usbxhci-pipe/test-target"]}));
         // Damaged cabinets: every gate installs from a good CD.
         checks.push(json!({"label":"rust:setup-cab","cmd":[
             "cargo","test","--offline","--locked","--jobs","1","--test","unpack",
