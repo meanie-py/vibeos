@@ -3141,6 +3141,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   delivers both. netstack's packets take 1500 bytes, headers included, and smoltcp is built without
   `proto-ipv4-fragmentation`. **Next:** switch it on with buffers for 64 KB and look at the memory it takes; `recvsize`
   notes whether its 3000-byte datagrams came.
+- **A bind that fails halfway keeps its address open (OPEN, 2027-01-01, owner: none, from reading).** In afd's
+  `AfdBindSocket`, the socket stays unbound when `ObOpenObjectByPointer` fails after `WarmSocketForBind`, but its address
+  file stays open, and the next bind overwrites it. **Next:** close the address file there, also when `WarmSocketForBind`
+  itself fails after opening it. **Done when:** a bind after such a failure works and leaves no handle behind.
+- **closesocket on a non-blocking socket that lingers counts its users wrong (OPEN, 2027-01-01, owner: none, from
+  reading).** `WSPCloseSocket` takes one off `RefCount` before it waits for unsent data, and returns `WSAEWOULDBLOCK` without
+  putting it back, so the next closesocket skips the clean-up. **Done when:** a payload closes such a socket twice, as on
+  Windows 11, and gets its handles and memory back.
 - **netstack: requests should fail alone when nonpaged pool runs out (OPEN, 2026-12-28, owner rpi-bringup).**
   **Next:** each request reserves its memory first and answers with an error if that fails. **Done when:** a payload
   shows that, and that the network works again afterwards.
