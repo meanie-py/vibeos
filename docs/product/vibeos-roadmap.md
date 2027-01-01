@@ -1218,6 +1218,8 @@ A row goes once its fix has landed. **Plan:** this section.
     driver drops the frame, and a line in the log says so. This matters on machines with more memory than that.
   - Cards that offer only MSI interrupts are refused, and so is a ninth NDIS 6 adapter.
   - Frames over 1536 bytes are cut, which matters once jumbo frames are turned on. Drivers hear nothing about sleep.
+  - An NDIS 5 driver that isn't deserialized expects ndis to call one of its handlers at a time. Ours calls the send handler and
+    the interrupt's DPC together on two processors. Our own e1000 and rtl8139 have a lock for it; a vendor's driver may not.
 
   Together large. **Done when:** each point is fixed or has an entry of its own; the choice of a network and WPA3 matter most to users.
 
@@ -1261,6 +1263,10 @@ file unchanged; WordPad asks before it discards changes; importing a .reg file t
 From the apitest rows of shell32, browseui and atl that are clean on Windows 11 and not here. Read in the code, not
 reproduced on the desktop. The old C does the same in every point. Sorted by effect; numbers are failed checks on amd64.
 **Plan:** this section. A point goes once its fix has landed.
+
+- **A network connection can be disabled in the network settings, but not enabled again** (2027-01-01, owner rpi-bringup).
+  `INetConnection::Connect` answers E_NOTIMPL (netshell `connectmanager_cpp_h.rs`), as in the C. **Done when:** a disabled
+  connection stays in the list, and "Enable" brings it back.
 
 **Without an owner:**
 
@@ -1897,6 +1903,8 @@ Open items moved out of docs archived that day. None has an owner.
 
 - **Fonts that are removed don't give back all their memory (OPEN, 2027-01-01, owner lint-rs).**
   Then poolback's font case counts memory again.
+- **The system can stop with 0x50 in rare cases, with more than one processor (OPEN, 2026-12-31, owner research).**
+  Seen once: `20261231-225735-RSrn3X`. **Done when** the cause is fixed and a test covers it.
 - **Printers can't be changed, added or printed to through spoolsv (OPEN, 2026-12-27, owner
   upstream-sync).** `SetPrinter` answers ERROR_INVALID_FUNCTION without doing anything, and
   `AddPrinter` does the same (spoolsv-rust `printers.rs`, as in the C). `StartDocPrinter` fails
