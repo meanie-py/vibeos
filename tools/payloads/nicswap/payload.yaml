@@ -1,0 +1,22 @@
+# nicswap: a network adapter is disabled and enabled again, ten times, while programs send. Afterwards the
+# address, ping and TCP are back every time.
+#   VIBEOS_PAYLOAD=nicswap ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload nicswap --payload-only
+# With special pool: --tripwire "SPECIALPOOL=NdsP" (netstack's frames).
+name: nicswap
+description: a network adapter is taken away and comes back while it is in use
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/nicswap/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/nicswap/nicswap-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/nicswap.exe
+
+test:
+  launch_marker: "[NICSWAP] done"
+  pass_marker: "[NICSWAP] done VERDICT=PASS"
+  launch_drain_secs: 900
+  # As in ndisprobe, a NIC that an NDIS driver runs. Port 9 of 10.0.2.100 takes whatever it is sent.
+  qemu_extra_args: "-netdev user,id=swap,guestfwd=tcp:10.0.2.100:9-null -device e1000-82544gc,netdev=swap"
