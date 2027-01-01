@@ -82,6 +82,7 @@ pub mod containing_record_value;
 pub mod list_walk_offset;
 pub mod list_walk_freed_step;
 pub mod cmp_polarity_vs_c;
+pub mod condition_sense_vs_c;
 pub mod narrow_vs_wide_literal;
 pub mod noop_goto;
 pub mod opaque_ptr_arith;
@@ -1288,6 +1289,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // BITWISE not in Rust): advpack's file_in_list extracted the files NOT asked for, and the
         // first scan found the shape in 12 functions across 9 modules. Baseline EMPTY.
         Box::new(cmp_polarity_vs_c::CmpPolarityVsC),
+        // `if !rects.is_null() || count == 0` for the C's `if (!rects || count == 0)`: a condition
+        // with another truth table than its C twin's. The first scan found it in 12 functions of
+        // 10 modules (2026-12-31).
+        Box::new(condition_sense_vs_c::ConditionSenseVsC),
         // `(blob as *const UCHAR).add(1)` for the C's `(const UCHAR *)(blob + 1)`: one byte
         // instead of one struct. bcrypt's import_rsa_key read the exponent and modulus from
         // inside the key-blob header, and every RSA private import failed (39 winetests).

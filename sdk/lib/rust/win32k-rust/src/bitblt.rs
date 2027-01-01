@@ -108,9 +108,9 @@ fn ROP4_FGND(rop4: u32) -> u32 { rop4 & 0x00FF }
 #[inline(always)]
 fn ROP4_BKGND(rop4: u32) -> u32 { (rop4 & 0xFF00) >> 8 }
 #[inline(always)]
-fn NT_SUCCESS(s: i32) -> bool { s >= 0 }
-#[inline(always)]
-unsafe fn _rotr8(v: u8, n: u32) -> u8 { v.rotate_right(n) }
+fn NT_SUCCESS(s: i32) -> bool {
+    s >= 0
+}
 
 // Inline-expand of `GDIDEVFUNCS(SurfObj)` from `win32ss/gdi/eng/surface.h:106`:
 //   ((PDEVOBJ *)((SurfObj)->hdev))->DriverFunctions
@@ -236,10 +236,6 @@ unsafe extern "system" fn BltMask(
     let mut y: i32;
     let cx: i32;
     let cy: i32;
-    let mut pjMskLine: PBYTE;
-    let mut pjMskCurrent: PBYTE;
-    let fjMaskBit0: u8;
-    let mut fjMaskBit: u8;
     let mut psoPattern: *mut SURFOBJ;
     let mut PatternWidth: u32 = 0;
     let mut PatternHeight: u32 = 0;
@@ -275,15 +271,30 @@ unsafe extern "system" fn BltMask(
 
     cx = (*prclDest).right - (*prclDest).left;
     cy = (*prclDest).bottom - (*prclDest).top;
-    if ((*pptlMask).x + cx > (*psoMask).sizlBitmap.cx) ||
-       ((*pptlMask).y + cy > (*psoMask).sizlBitmap.cy) {
+    // Where the target's first pixel lies in the mask. The C has only a caller's mask, which covers
+    // the target. A brush's own mask has no origin: it repeats from the brush's, as the pattern does.
+    let size = (*psoMask).sizlBitmap;
+    if size.cx <= 0 || size.cy <= 0 {
         return 0u8;
     }
-
-    pjMskLine = ((*psoMask).pvScan0 as PBYTE)
-        .offset(((*pptlMask).y * (*psoMask).lDelta) as isize)
-        .offset(((*pptlMask).x >> 3) as isize);
-    fjMaskBit0 = 0x80 >> ((*pptlMask).x & 0x07);
+    let mask0 = if pptlMask.is_null() {
+        POINTL {
+            x: (*prclDest)
+                .left
+                .wrapping_sub((*pptlBrush).x)
+                .rem_euclid(size.cx),
+            y: (*prclDest)
+                .top
+                .wrapping_sub((*pptlBrush).y)
+                .rem_euclid(size.cy),
+        }
+    } else {
+        if (*pptlMask).x + cx > size.cx || (*pptlMask).y + cy > size.cy {
+            return 0u8;
+        }
+        *pptlMask
+    };
+    let mut mask = mask0;
 
     fnDest_PutPixel = DibFunctionsForBitmapFormat[(*psoDest).iBitmapFormat as usize].DIB_PutPixel;
     fnDest_GetPixel = DibFunctionsForBitmapFormat[(*psoDest).iBitmapFormat as usize].DIB_GetPixel;
@@ -310,12 +321,19 @@ unsafe extern "system" fn BltMask(
 
     y = (*prclDest).top;
     while y < (*prclDest).bottom {
-        pjMskCurrent = pjMskLine;
-        fjMaskBit = fjMaskBit0;
+        let line = ((*psoMask).pvScan0 as PBYTE).offset((mask.y * (*psoMask).lDelta) as isize);
+        mask.x = mask0.x;
 
         x = (*prclDest).left;
         while x < (*prclDest).right {
-            Rop4_local = if (*pjMskCurrent & fjMaskBit) != 0 { fgndRop } else { bkgndRop };
+            let bit = 0x80u8 >> (mask.x & 7);
+            // A hatch's lines are its zero bits.
+            Rop4_local = if (*line.offset((mask.x >> 3) as isize) & bit != 0) != pptlMask.is_null()
+            {
+                fgndRop
+            } else {
+                bkgndRop
+            };
 
             if !psoPattern.is_null() {
                 if ROP4_USES_PATTERN(Rop4_local) != 0 {
@@ -346,13 +364,18 @@ unsafe extern "system" fn BltMask(
                 DIB_DoRop(Rop4_local, Dest, Source, Pattern)
             );
 
-            fjMaskBit = _rotr8(fjMaskBit, 1);
-            pjMskCurrent = pjMskCurrent.offset((fjMaskBit >> 7) as isize);
+            mask.x += 1;
+            if mask.x == size.cx {
+                mask.x = 0;
+            }
 
             x += 1;
         }
 
-        pjMskLine = pjMskLine.offset((*psoMask).lDelta as isize);
+        mask.y += 1;
+        if mask.y == size.cy {
+            mask.y = 0;
+        }
         if !psoPattern.is_null() {
             PatternY += 1;
             PatternY %= PatternHeight as i32;
@@ -435,6 +458,22 @@ unsafe extern "system" fn CallDibBitBlt(
     }
 
     RECTL_vMakeWellOrdered(core::ptr::addr_of_mut!(BltInfo.DestRect));
+
+    // The format code takes a remainder of the distance to the origin, which must not be negative:
+    // of the repeating origins, give it the last one at or before the target.
+    if !psoPattern.is_null() {
+        let size = (*psoPattern).sizlBitmap;
+        if size.cx <= 0 || size.cy <= 0 {
+            return 0;
+        }
+        let (at, origin) = (&BltInfo.DestRect, &mut BltInfo.BrushOrigin);
+        origin.x = at
+            .left
+            .wrapping_sub(at.left.wrapping_sub(origin.x).rem_euclid(size.cx));
+        origin.y = at
+            .top
+            .wrapping_sub(at.top.wrapping_sub(origin.y).rem_euclid(size.cy));
+    }
 
     Result = DibFunctionsForBitmapFormat[(*OutputObj).iBitmapFormat as usize]
         .DIB_BitBlt.unwrap()(core::ptr::addr_of_mut!(BltInfo));
@@ -531,7 +570,7 @@ pub unsafe extern "system" fn EngBitBlt(
     pxlo: *mut XLATEOBJ,
     prclTrg: *mut RECTL,
     pptlSrc: *mut POINTL,
-    pptlMask: *mut POINTL,
+    mut pptlMask: *mut POINTL,
     pbo: *mut BRUSHOBJ,
     pptlBrush: *mut POINTL,
     mut rop4: ROP4,
@@ -664,6 +703,7 @@ pub unsafe extern "system" fn EngBitBlt(
         // psoMask=NULL while UsesMask stayed set) and the no-mask rop4
         // degrade never applied.
         psoMask = BRUSHOBJ_psoMask(pbo);
+        pptlMask = core::ptr::null_mut();
         if psoMask.is_null() {
             rop4 = (rop4 & 0xFF) | ((rop4 & 0xFF) << 8);
             UsesMask = 0;
