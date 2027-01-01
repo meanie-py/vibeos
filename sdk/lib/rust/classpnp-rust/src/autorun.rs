@@ -513,22 +513,12 @@ pub unsafe extern "C" fn ClasspInterpretGesnData(
             if (*mediaInfo).MediaEvent() as i32 == (NOTIFICATION_MEDIA_EVENT_NEW_MEDIA) as i32
                 || (*mediaInfo).MediaEvent() as i32 == (NOTIFICATION_MEDIA_EVENT_MEDIA_CHANGE) as i32
             {
-                if (*(*FdoExtension).__bindgen_anon_1.__bindgen_anon_1.as_ref().DeviceObject)
-                    .Characteristics as u32 & 0x1u32 != 0
-                    && !ClassGetVpb(
-                        (*FdoExtension).__bindgen_anon_1.__bindgen_anon_1.as_ref().DeviceObject,
-                    )
-                    .is_null()
-                    && (*ClassGetVpb(
-                        (*FdoExtension).__bindgen_anon_1.__bindgen_anon_1.as_ref().DeviceObject,
-                    ))
-                    .Flags as i32 & (VPB_MOUNTED) as i32 != 0
-                {
-                    (*(*FdoExtension).__bindgen_anon_1.__bindgen_anon_1.as_ref().DeviceObject).Flags |=
-                        0x2u32;
-                }
-                InterlockedIncrement(
-                    &raw mut (*FdoExtension).MediaChangeCount as *mut ::core::ffi::c_long,
+                crate::medium::changed(
+                    (*FdoExtension)
+                        .__bindgen_anon_1
+                        .__bindgen_anon_1
+                        .as_ref()
+                        .DeviceObject,
                 );
                 ClasspSetMediaChangeStateEx(
                     FdoExtension,
