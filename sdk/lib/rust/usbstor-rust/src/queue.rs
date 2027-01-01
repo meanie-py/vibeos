@@ -355,7 +355,8 @@ pub unsafe fn answer_all(Fdo: PDEVICE_OBJECT, running: PIRP, sense: &[u8]) {
     IoCompleteRequest(running, IO_NO_INCREMENT as CCHAR);
     answer(Fdo, &raw mut waiting, sense);
 
-    // Those that came in meanwhile. Once: one that is sent again from here on is meant for the new medium.
+    // Those that came in meanwhile, and no more than once. What was sent again in answer to the first ones is among
+    // them; it's meant for the new medium, and costs one more verify.
     with_queue_locked(extension, || take_transfers(extension, &raw mut waiting));
     answer(Fdo, &raw mut waiting, sense);
 

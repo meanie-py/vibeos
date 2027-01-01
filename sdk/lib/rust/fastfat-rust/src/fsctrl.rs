@@ -551,6 +551,37 @@ pub unsafe extern "system" fn FatRemoveMcbEntry(
         FsRtlRemoveLargeMcbEntry(Mcb, vbo as i64, sector_count as i64);
     }
 }
+/// How often the drive's medium was changed, or None if that can't be found out. The same number as in
+/// `Vcb.ChangeCount`, which is 0 for a drive whose medium can't be changed.
+unsafe fn medium_count(IrpContext: PIRP_CONTEXT, Vcb: *mut VCB) -> Option<u32> {
+    let mut Iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
+    let mut Count: u32 = 0;
+    if FlagOn(
+        (*(*Vcb).TargetDeviceObject).Characteristics,
+        0x1, /* FILE_REMOVABLE_MEDIA */
+    ) == 0
+    {
+        return Some(0);
+    }
+    let Status = FatPerformDevIoCtrl(
+        (IrpContext).cast(),
+        0x00074800, /* IOCTL_DISK_CHECK_VERIFY */
+        (*Vcb).TargetDeviceObject,
+        core::ptr::null_mut(),
+        0,
+        (&raw mut Count).cast(),
+        core::mem::size_of::<u32>() as u32,
+        false as u8,
+        true as u8,
+        &mut Iosb,
+    );
+    // FatVerifyVolume takes an answer of another size for 0 as well.
+    if Iosb.Information != core::mem::size_of::<u32>() as _ {
+        Count = 0;
+    }
+    (Status >= 0).then_some(Count)
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn FatVerifyVolume(
     IrpContext: PIRP_CONTEXT,
@@ -909,32 +940,16 @@ pub unsafe extern "system" fn FatVerifyVolume(
 
         if *ClearVerify_ptr {
             //  Mark the device as no longer needing verification.
+            //  Unless the medium has been changed once more since it was read above: FAT pages are written
+            //  without the volume's resource, and this flag alone keeps them off a new medium. Asked again
+            //  afterwards, for a change that came in between. The C keeps the count and doesn't look at it.
+            let unchanged = || medium_count(IrpContext, Vcb) == Some((*Vcb).ChangeCount);
+            if unchanged() {
                 crate::flags::set_verify((*Vpb).RealDevice.cast(), false);
-
-                // The medium may have been changed once more since it was read above, and this would hide it. The C
-                // keeps the count and doesn't look at it.
-                if FlagOn(
-                    (*(*Vcb).TargetDeviceObject).Characteristics,
-                    0x1, /* FILE_REMOVABLE_MEDIA */
-                ) != 0
-                {
-                    let mut Count: u32 = 0;
-                    let Check = FatPerformDevIoCtrl(
-                        (IrpContext).cast(),
-                        0x00074800, /* IOCTL_DISK_CHECK_VERIFY */
-                        (*Vcb).TargetDeviceObject,
-                        core::ptr::null_mut(),
-                        0,
-                        &mut Count as *mut _ as *mut c_void,
-                        core::mem::size_of::<u32>() as u32,
-                        (false) as u8,
-                        (true) as u8,
-                        &mut Iosb,
-                    );
-                    if Check < 0 || Count != (*Vcb).ChangeCount {
-                        crate::flags::set_verify((*Vpb).RealDevice.cast(), true);
-                    }
+                if !unchanged() {
+                    crate::flags::set_verify((*Vpb).RealDevice.cast(), true);
                 }
+            }
         }
     }, |_, abnormal| {
         DebugUnwind!(b"FatVerifyVolume\0".as_ptr() as *const i8);
@@ -12051,7 +12066,7 @@ pub unsafe extern "system" fn FatMountVolume(
         *p_real_device = (*Vpb).RealDevice;
 
         if FlagOn(((**p_real_device).Flags) as u32, DO_VERIFY_VOLUME) != 0 {
-                crate::flags::set_verify((*p_real_device).cast(), false);
+            crate::flags::set_verify((*p_real_device).cast(), false);
             *p_we_cleared = 1u8;
         }
 

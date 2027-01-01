@@ -2616,10 +2616,10 @@ pub unsafe extern "system" fn ClassInterpretSenseInfo(
                     }
 
                     SCSI_SENSE_UNIT_ATTENTION => {
-                        // On a removable disk this also asks for a verify, whether or not the disk itself is
-                        // mounted, which is all the C looks at: the file systems are on its partitions, and partmgr
-                        // hands it on to them when a read or write comes back with it. If the class driver's own
-                        // command has found the change, that is the next one.
+                        // Where the medium can be changed, this also asks for a verify, whether or not the disk
+                        // itself is mounted, which is all the C looks at: the file systems are on its partitions,
+                        // and partmgr hands it on to them when a read or write comes back with it. If the class
+                        // driver's own command has found the change, that is the next one.
                         let count = crate::medium::changed(Fdo);
                         TracePrint(TRACE_LEVEL_INFORMATION, TRACE_FLAG_MCN, b"ClassInterpretSenseInfo: Media change count for device %d incremented to %#lx\n\0".as_ptr() as PCHAR, (*fdoExtension).DeviceNumber, count);
 
@@ -2751,7 +2751,7 @@ pub unsafe extern "system" fn ClassInterpretSenseInfo(
                             }
                         }
 
-                        if TEST_FLAG((*Fdo).Characteristics, FILE_REMOVABLE_MEDIA) != 0 {
+                        if crate::medium::can_change(Fdo) {
                             *Status = STATUS_VERIFY_REQUIRED;
                             retry = 0;
                         } else {

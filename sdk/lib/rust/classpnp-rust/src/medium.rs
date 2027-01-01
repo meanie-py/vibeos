@@ -25,12 +25,26 @@ unsafe fn changes<'a>(fdo: PDEVICE_OBJECT) -> &'a AtomicU32 {
 /// the new count also sees the flag.
 pub unsafe fn remember(fdo: PDEVICE_OBJECT, irp: PIRP) {
     let count = changes(fdo).load(Ordering::SeqCst) as usize;
-    (*irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[2] = count as PVOID;
+    (*irp)
+        .Tail
+        .Overlay
+        .__bindgen_anon_1
+        .__bindgen_anon_1
+        .DriverContext[2] = count as PVOID;
+}
+
+/// Whether the disk's medium can be changed, also as a setting for a disk that doesn't say so itself. A fixed
+/// disk's count goes up too, when it was reset, but its requests are just tried again.
+pub unsafe fn can_change(fdo: PDEVICE_OBJECT) -> bool {
+    let extension = (*fdo).DeviceExtension as PFUNCTIONAL_DEVICE_EXTENSION;
+    (*fdo).Characteristics & FILE_REMOVABLE_MEDIA != 0
+        || (!(*extension).PrivateFdoData.is_null()
+            && (*(*extension).PrivateFdoData).HotplugInfo.MediaHotplug != 0)
 }
 
 /// The medium is to be verified: the flag, then the count.
 pub unsafe fn changed(fdo: PDEVICE_OBJECT) -> u32 {
-    if (*fdo).Characteristics & FILE_REMOVABLE_MEDIA != 0 {
+    if can_change(fdo) {
         AtomicU32::from_ptr(&raw mut (*fdo).Flags).fetch_or(DO_VERIFY_VOLUME, Ordering::SeqCst);
     }
     changes(fdo).fetch_add(1, Ordering::SeqCst) + 1
@@ -40,9 +54,7 @@ pub unsafe fn changed(fdo: PDEVICE_OBJECT) -> u32 {
 pub unsafe fn is_outdated(pkt: PTRANSFER_PACKET) -> bool {
     let (fdo, irp) = ((*pkt).Fdo, (*pkt).OriginalIrp);
     // Only the pieces of a client's read or write have this; other packets may have no stack location.
-    if (*pkt).CompleteOriginalIrpWhenLastPacketCompletes == 0
-        || (*fdo).Characteristics & FILE_REMOVABLE_MEDIA == 0
-    {
+    if (*pkt).CompleteOriginalIrpWhenLastPacketCompletes == 0 || !can_change(fdo) {
         return false;
     }
     let stack = IoGetCurrentIrpStackLocation(irp);
@@ -51,6 +63,11 @@ pub unsafe fn is_outdated(pkt: PTRANSFER_PACKET) -> bool {
     {
         return false;
     }
-    let count = (*irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[2] as usize;
+    let count = (*irp)
+        .Tail
+        .Overlay
+        .__bindgen_anon_1
+        .__bindgen_anon_1
+        .DriverContext[2] as usize;
     changes(fdo).load(Ordering::SeqCst) != count as u32
 }
