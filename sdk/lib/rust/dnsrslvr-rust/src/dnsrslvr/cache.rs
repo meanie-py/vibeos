@@ -59,8 +59,11 @@ impl Entry {
     fn is_about(&self, name: &[u16]) -> bool {
         names_match(self.name, name) || names_match(self.owner, name)
     }
-    fn is_of(&self, kind: u16) -> bool {
-        self.kind == kind || kind == DNS_TYPE_ANY as u16
+    /// Whether this answers a query for `kind`. To Windows 11's cache ANY is one more type: the
+    /// records of other types do not answer it, nor does it answer for them. A name that does not
+    /// exist has no records of any type (winref 20270101-004737-Pb9BqQ).
+    fn answers(&self, kind: u16) -> bool {
+        self.kind == kind || self.status == DNS_ERROR_RCODE_NAME_ERROR
     }
     fn expired(&self, now: u64) -> bool {
         !self.hosts && now.saturating_sub(self.added) >= self.life
@@ -101,6 +104,15 @@ unsafe fn text(s: LPCWSTR) -> &'static [u16] {
 /// shortest of their TTLs says, an answer without any for a few seconds, and other errors not at
 /// all. The names in the hosts file are loaded once and stay, and one may have several records.
 pub unsafe fn remember(name: LPCWSTR, kind: u16, status: u32, records: PDNS_RECORDW, hosts: bool) {
+    // A server that has no answer for ANY may still have records: some send an empty one on
+    // purpose. Windows 11 remembers it as "no such name" all the same, and for some seconds asks
+    // for no other type either, but records it already has stay good (winref
+    // 20270101-022511-99KEin).
+    let status = if kind == DNS_TYPE_ANY as u16 && status == DNS_INFO_NO_RECORDS {
+        DNS_ERROR_RCODE_NAME_ERROR
+    } else {
+        status
+    };
     let life = match status {
         ERROR_SUCCESS if !records.is_null() => {
             let mut ttl = MAX_TTL;
@@ -159,7 +171,7 @@ pub unsafe fn remember(name: LPCWSTR, kind: u16, status: u32, records: PDNS_RECO
     );
     seh_lock::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
         remove_where(|e| {
-            e.expired(now) || (!hosts && !e.hosts && e.kind == kind && names_match(e.name, name))
+            e.expired(now) || (!hosts && !e.hosts && e.answers(kind) && names_match(e.name, name))
         });
         InsertTailList(
             core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList),
@@ -232,7 +244,9 @@ pub unsafe extern "C" fn DnsIntCacheFlush(ulFlags: ULONG) -> DNS_STATUS {
 pub unsafe extern "C" fn DnsIntFlushCacheEntry(pszName: LPCWSTR, wType: WORD) -> DNS_STATUS {
     let name = text(pszName);
     seh_lock::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
-        remove_where(|e| !e.hosts && e.is_of(wType) && e.is_about(name));
+        remove_where(|e| {
+            !e.hosts && (e.kind == wType || wType == DNS_TYPE_ANY as u16) && e.is_about(name)
+        });
     });
     ERROR_SUCCESS
 }
@@ -259,10 +273,14 @@ pub unsafe extern "C" fn DnsIntCacheGetEntryByName(
             if entry.expired(now) || !entry.is_about(name) {
                 continue;
             }
-            if !entry.is_of(wType) {
-                // A name in the hosts file is answered from it alone: with another type only, there
-                // is no data (Windows 11, winref 20261231-162201-EA114e).
-                if entry.hosts {
+            // The hosts file's entries come first. A name in it is answered from it alone: with
+            // another type only, there is no data (Windows 11, winref 20261231-162201-EA114e).
+            // A query for ANY does not use it.
+            if !entry.hosts && status == DNS_INFO_NO_RECORDS {
+                break;
+            }
+            if !entry.answers(wType) {
+                if entry.hosts && wType != DNS_TYPE_ANY as u16 {
                     status = DNS_INFO_NO_RECORDS;
                 }
                 continue;
