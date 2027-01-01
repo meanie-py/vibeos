@@ -1,7 +1,7 @@
 /*
  * diskerr -- what a program gets from a disk that refuses requests.
  *
- * host.py serves the disk (64 MiB, blank, the only one of that size) and does the refusing: it acts on
+ * host.py serves the disk (48 MiB, with a mark in its last block, blank otherwise) and does the refusing: it acts on
  * each "[DISKERR] arm" line and answers on the disk's last sector, whose first bytes then hold the
  * case's number. What reached the disk is checked there too.
  */
@@ -10,7 +10,7 @@
 
 ULONG __cdecl DbgPrint(const char *Format, ...);
 #define SAY(...) DbgPrint("[DISKERR] " __VA_ARGS__)
-#define DISK_SIZE (64ull << 20)
+#define DISK_SIZE (48ull << 20)
 #define BLOCK 4096
 
 static int failures, step;
@@ -109,13 +109,13 @@ int main(void)
         if (disk == INVALID_HANDLE_VALUE)
             continue;
         if (DeviceIoControl(disk, IOCTL_DISK_GET_LENGTH_INFO, NULL, 0, &len, sizeof(len), &got, NULL) &&
-            len.Length.QuadPart == DISK_SIZE)
+            len.Length.QuadPart == DISK_SIZE && !io(disk, FALSE, DISK_SIZE - BLOCK) && !memcmp(buf + 4, "DISKERR", 8))
             break;
         CloseHandle(disk);
     }
     if (name[17] > '9')
     {
-        SAY("FAIL no disk of 64 MiB\n");
+        SAY("FAIL the disk from host.py isn't there\n");
         failures++;
     }
     else

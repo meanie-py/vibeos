@@ -15,7 +15,8 @@ import tempfile
 import threading
 import time
 
-SIZE = 64 << 20
+SIZE = 48 << 20
+MARK = b"DISKERR\0"  # at byte 4 of the last block: how the guest knows the disk
 BLOCK = 4096
 READ, WRITE, DISC, FLUSH = range(4)
 KINDS = {"none": None, "read": READ, "write": WRITE, "flush": FLUSH}
@@ -28,6 +29,7 @@ class Disk:
 
     def __init__(self, address):
         self.data = bytearray(SIZE)
+        self.data[SIZE - BLOCK + 4 : SIZE - BLOCK + 12] = MARK
         self.lock = threading.Lock()
         self.kind, self.count, self.case = None, 0, 0
         self.log = {0: []}
