@@ -1144,14 +1144,17 @@ pub unsafe extern "system" fn SHGetSetSettings(
     if bSet != 0 {
         let mut changed: DWORD = 0;
         // The whole struct is about to be written to the registry, so every member
-        // not yet cached must be read back first, except the ones being set. The
-        // pre-fix test was `dwMask & ~g_CachedSSF`, which skipped the backfill
-        // whenever the flag being set was already cached and wrote whatever gpss
-        // held for everything else (upstream 4fecc908e7d, CORE-20585).
-        let notcached: DWORD = !g_CachedSSF & SSF_IMPLEMENTED;
-        if (notcached & !dwMask) != 0 {
+        // not yet cached must be read back first (upstream 4fecc908e7d, CORE-20585).
+        // The C leaves out the ones being set; but below only a change is written, so
+        // turning off what nobody had read yet looked like no change and was lost.
+        // Twice, because without a stored struct the first reading ends with the defaults.
+        for _ in 0..2 {
+            let notcached: DWORD = !g_CachedSSF & SSF_IMPLEMENTED;
+            if notcached == 0 {
+                break;
+            }
             let mut tempstate: SHELLSTATE = core::mem::zeroed();
-            SHGetSetSettings((&raw mut tempstate).cast(), notcached & !dwMask, FALSE); // read entries not in gpss/g_CachedSSF
+            SHGetSetSettings((&raw mut tempstate).cast(), notcached, FALSE);
         }
 
         // SHGSS_WriteAdv helper
