@@ -2381,7 +2381,7 @@ unsafe extern "C" fn fetch_machine_component(
 
     len_component = ARRAY_SIZE!(component) as DWORD;
     'search: {
-        while !(RegEnumKeyExW(
+        while RegEnumKeyExW(
             key_components,
             i,
             &raw mut component as LPWSTR,
@@ -2390,7 +2390,7 @@ unsafe extern "C" fn fetch_machine_component(
             core::ptr::null_mut(),
             core::ptr::null_mut(),
             core::ptr::null_mut(),
-        ) == 0)
+        ) == 0
         {
             if *idx == index {
                 break 'search;

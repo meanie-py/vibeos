@@ -93,6 +93,17 @@ static void one(int connected, int end)
         err = WSAGetLastError();
         say(r == SOCKET_ERROR && err == WSAETIMEDOUT, "   the client's recv: %d (%d)", r, err);
     }
+    if (connected && (end <= CANCEL_IO || end == SEND)) {
+        /* What the client sends afterwards comes too, to a plain recv. */
+        static const char *const more[] = { "second", "third" };
+        char in[16];
+        setsockopt(accepted, SOL_SOCKET, SO_RCVTIMEO, (char *)&timeout, sizeof timeout);
+        for (i = 0; i < 2; i++) {
+            send(client, more[i], (int)strlen(more[i]), 0);
+            r = recv(accepted, in, sizeof in, 0);
+            say(r == (int)strlen(more[i]) && !memcmp(in, more[i], r), "   the %s block after it: %d", more[i], r);
+        }
+    }
     if (accepted != INVALID_SOCKET)
         closesocket(accepted);
     if (client != INVALID_SOCKET)

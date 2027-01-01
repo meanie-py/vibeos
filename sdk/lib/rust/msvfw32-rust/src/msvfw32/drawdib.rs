@@ -316,7 +316,7 @@ pub unsafe extern "system" fn DrawDibDraw(
      * If anything changed we need to run DrawDibBegin again to ensure we
      * can support the changes.
      */
-    if (*whdd).begun == 1 as BOOL {
+    if (*whdd).begun == 0 {
         reopen = 1 as ::core::ffi::c_int;
     } else if (wFlags & (DDF_SAME_HDC as UINT)) == 0 && (*whdd).hdc != hdc {
         reopen = 2 as ::core::ffi::c_int;
