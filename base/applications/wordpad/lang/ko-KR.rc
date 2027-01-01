@@ -182,6 +182,7 @@ BEGIN
     STRING_SAVE_LOSEFORMATTING,  "당신은 보통 텍스트 형식으로 저장하기를 선택했습니다, 이것은 포맷팅을 없엘 것입니다. 당신은 정말로 저장하기를 원합니까?"
     STRING_INVALID_NUMBER,       "올바르지 않은 숫자 형식"
     STRING_OLE_STORAGE_NOT_SUPPORTED, "OLE 저장 문서는 지원되지 않습니다"
+    STRING_WRITEOVER, "%s\n\nThis document can only be saved by writing over the old file. If that fails, for example because the disk is full, the old document is lost. Save it anyway?"
     STRING_WRITE_FAILED,              "파일을 저장할 수 없습니다."
     STRING_WRITE_ACCESS_DENIED,       "파일을 저장할 권한이 없습니다."
     STRING_OPEN_FAILED,               "파일을 열 수 없습니다."
