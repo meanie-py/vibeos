@@ -1206,12 +1206,16 @@ A row goes once its fix has landed. **Plan:** this section.
 
 Read on 2026-12-31 in the Rust and the C, which do the same; not measured. Notepad, WordPad and regedit write straight over
 the existing file. If the disk fills up or a stick is pulled halfway, the old file is gone and the new one is incomplete, and only
-Notepad always says so. Paint and gdiplus come first and are not listed here.
+Notepad always says so. Paint saves the new way since 2026-12-31; gdiplus keeps writing straight over the file, as on Windows.
 
-**Plan:** this section. **Owner:** smp-bringup, with one function that all these programs and Paint share. **The way to do it:** write to a temporary file in the same folder, check every write and
-the close, carry over the old file's permissions and attributes, then `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING` only. If a step fails,
-the old file is still there: delete the temporary file and tell the user. Don't use `ReplaceFileW` until it is fixed (CRT): ours
-empties the old file before it opens the new one. If the folder takes no new file, ask before writing over the old one.
+**Plan:** this section. **Owner:** smp-bringup. **The way to do it:** the crate `sdk/lib/rust/safe-save`. It writes to a temporary file
+in the same folder, carries over the old file's permissions and attributes, and puts the new file in its place. If a step fails, the
+old file is still there and the temporary one is deleted. If the file can be written but not replaced, the program asks before it
+writes over it. Tests: the payloads `safesave` (the crate, 20 cases, all passing on Windows 11; 3 of them need NTFS and are skipped here) and `paintsave` (Paint's window).
+
+The replacing is done with `MoveFileExW` and `MOVEFILE_REPLACE_EXISTING`. Windows refuses that with error 5 as soon as anybody has the
+old file open, whatever they share. `ReplaceFileW` does replace a file opened with `FILE_SHARE_DELETE`, but ours empties the old file
+before it opens the new one. **Next:** when that is fixed (CRT) and `safesave` passes with it, `replace()` in the crate switches to it.
 
 | Program | What goes wrong | Size |
 |---|---|---|
