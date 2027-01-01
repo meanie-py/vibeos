@@ -216,7 +216,7 @@ pub unsafe fn record_file_sizes(IrpContext: *mut IRP_CONTEXT, Vcb: *mut VCB) {
     let purge = |section| {
         let gone = crate::externs::CcPurgeCacheSection(section, core::ptr::null_mut(), 0, 0) != 0;
         if !gone {
-            ntkrnl_sys::ddk::DbgPrint(c"[FASTFAT] verify: still in the cache, no file sizes recorded\n".as_ptr());
+            crate::externs::DbgPrint(c"[FASTFAT] verify: still in the cache, no file sizes recorded\n".as_ptr());
         }
         gone
     };
