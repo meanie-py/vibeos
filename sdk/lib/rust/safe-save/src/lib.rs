@@ -201,7 +201,7 @@ pub fn write_file(path: &[u16], write: impl FnOnce(Handle) -> Result<(), u32>) -
     write(file.0)?;
     let cut = check(unsafe { SetEndOfFile(file.0) });
     // A device has no end to set.
-    if cut.is_err() && unsafe { GetFileType(file.0) } == FILE_TYPE_DISK {
+    if cut.is_err() && file.is_on_disk() {
         return cut;
     }
     file.close()
@@ -243,6 +243,10 @@ fn last_error() -> u32 {
     unsafe { GetLastError() }
 }
 
+fn attributes_of(path: &Path) -> u32 {
+    unsafe { GetFileAttributesW(path.as_ptr()) }
+}
+
 fn check(ok: i32) -> Result<(), u32> {
     if ok != 0 {
         Ok(())
@@ -277,6 +281,11 @@ impl File {
         } else {
             Ok(File(handle))
         }
+    }
+
+    /// Not a device or a pipe.
+    fn is_on_disk(&self) -> bool {
+        unsafe { GetFileType(self.0) == FILE_TYPE_DISK }
     }
 
     /// Close it and say whether that worked: a network file system may only report a failed
@@ -381,7 +390,7 @@ impl SafeSave {
             Ok(file) => file,
             Err(ERROR_FILE_NOT_FOUND) => {
                 // A link to a file that isn't there has attributes of its own.
-                if unsafe { GetFileAttributesW(path.as_ptr()) } != NO_ATTRIBUTES {
+                if attributes_of(&path) != NO_ATTRIBUTES {
                     return Err(Error::Refused(ERROR_FILE_NOT_FOUND));
                 }
                 let (temp, _) = create_temp(&path).map_err(Error::Refused)?;
@@ -400,7 +409,7 @@ impl SafeSave {
             }
         };
 
-        if unsafe { GetFileType(old.0) } != FILE_TYPE_DISK {
+        if !old.is_on_disk() {
             return Ok(SafeSave {
                 target: path,
                 temp: path,
@@ -413,7 +422,7 @@ impl SafeSave {
         let mut info = FileInfo::default();
         check(unsafe { GetFileInformationByHandle(old.0, &mut info) })
             .map_err(Error::CannotReplace)?;
-        let attributes = unsafe { GetFileAttributesW(path.as_ptr()) };
+        let attributes = attributes_of(&path);
         if attributes != NO_ATTRIBUTES && attributes & ATTRIBUTE_REPARSE_POINT != 0 {
             path = final_path(&old).map_err(Error::CannotReplace)?;
         }

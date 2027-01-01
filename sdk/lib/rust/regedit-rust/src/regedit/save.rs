@@ -10,57 +10,53 @@ extern "C" {
 /// What went wrong isn't shown, only that it did.
 const FAILED: u32 = 29; // ERROR_WRITE_FAULT
 
-/// The file can be written but not replaced: may the export go straight over the old one? Without
-/// an `owner` there is nobody to ask. That is `regedit /e`, which overwrites without a question.
-unsafe fn may_write_over(owner: HWND, name: LPCWSTR) -> bool {
-    if owner.is_null() {
-        return true;
-    }
-    let mut title: [WCHAR; 128] = [0; 128];
-    let mut format: [WCHAR; 512] = [0; 512];
-    let mut message: [WCHAR; 1025] = [0; 1025]; // the most that wsprintfW writes
-    LoadStringW(hInst, IDS_APP_TITLE, title.as_mut_ptr(), title.len() as i32);
-    LoadStringW(
-        hInst,
-        IDS_EXPORT_WRITEOVER,
-        format.as_mut_ptr(),
-        format.len() as i32,
-    );
-    wsprintfW(message.as_mut_ptr(), format.as_ptr(), name);
-    MessageBoxW(
-        owner,
-        message.as_ptr(),
-        title.as_ptr(),
-        MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
-    ) as u32
-        == IDYES
-}
-
-/// Saves what `body` writes as the file `name`. `body` may run twice. False if there is no such
-/// file now; a "no" from the user counts as done.
+/// Saves `head` and what `body` writes as the file `name`, or sends it to the standard output if
+/// that is "-". `body` may run twice. False if there is no such file now; a "no" from the user
+/// counts as done. Without an `owner` there is nobody to ask: that is `regedit /e`, which
+/// overwrites without a question.
 pub unsafe fn save_stream(
     name: LPCWSTR,
     owner: HWND,
+    head: &[u8],
     mut body: impl FnMut(*mut FILE) -> bool,
 ) -> bool {
+    let mut complete = |file: *mut FILE| {
+        fwrite(head.as_ptr().cast(), 1, head.len() as size_t, file.cast());
+        let done = body(file) && fflush(file) == 0 && ferror(file) == 0;
+        fclose(file) == 0 && done
+    };
+    let target = core::slice::from_raw_parts(name, lstrlenW(name) as usize);
+    if target == [u16::from(b'-')] {
+        let file = (__iob_func() as *mut FILE).offset(1);
+        _setmode(_fileno(file.cast()), _O_BINARY as i32);
+        return complete(file);
+    }
     let write = |path: &[u16]| {
         let mode = [u16::from(b'w'), u16::from(b'b'), 0];
         let file: *mut FILE = _wfopen(path.as_ptr(), mode.as_ptr()).cast();
-        if file.is_null() {
-            return Err(FAILED);
-        }
-        let complete = body(file) && fflush(file) == 0 && ferror(file) == 0;
-        if fclose(file) == 0 && complete {
+        if !file.is_null() && complete(file) {
             Ok(())
         } else {
             Err(FAILED)
         }
     };
-    let target = core::slice::from_raw_parts(name, lstrlenW(name) as usize);
-    !matches!(
-        safe_save::save(target, write, || may_write_over(owner, name)),
+    let ask = || {
+        owner.is_null()
+            || safe_save::ask_to_write_over(
+                owner.cast(),
+                IDS_APP_TITLE,
+                IDS_EXPORT_WRITEOVER,
+                target,
+            )
+    };
+    let failed = matches!(
+        safe_save::save(target, write, ask),
         safe_save::Outcome::Failed(_)
-    )
+    );
+    if failed {
+        output_message(STRING_CANNOT_OPEN_FILE, name);
+    }
+    !failed
 }
 
 /// Saves `key` as the hive file `name`. RegSaveKeyW only takes a name that is free, so the

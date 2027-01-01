@@ -302,101 +302,48 @@ pub unsafe extern "C" fn HasFileExtension(mut szFilename: LPCTSTR) -> BOOL {
     return (_tcsrchr(szFilename, ('.' as u16)) != core::ptr::null_mut()) as BOOL;
 }
 
-/// The file can be written but not replaced: may the text go straight over the old one?
-unsafe fn MayWriteOver() -> bool {
-    let mut szFormat: [TCHAR; 512] = [0; 512];
-    let mut szMessage: [TCHAR; 1024] = [0; 1024];
-    let mut szTitle: [TCHAR; MAX_STRING_LEN as usize] = [0; MAX_STRING_LEN as usize];
-
-    LoadString(
-        Globals.hInstance,
-        STRING_WRITEOVER as UINT,
-        szFormat.as_mut_ptr(),
-        szFormat.len() as c_int,
-    );
-    LoadString(
-        Globals.hInstance,
-        STRING_NOTEPAD as UINT,
-        szTitle.as_mut_ptr(),
-        szTitle.len() as c_int,
-    );
-    StringCchPrintf!(
-        szMessage.as_mut_ptr() as STRSAFE_LPWSTR,
-        szMessage.len() as size_t,
-        szFormat.as_ptr() as STRSAFE_LPCWSTR,
-        core::ptr::addr_of!(Globals.szFileName) as LPCWSTR
-    );
-    MessageBox(
-        Globals.hMainWnd,
-        szMessage.as_ptr(),
-        szTitle.as_ptr(),
-        MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
-    ) as u32
-        == IDYES
-}
-
-extern "system" {
-    fn GetFileType(hFile: HANDLE) -> DWORD;
-}
-
-/// The whole text goes to `szPath`, which ends in a zero.
-unsafe fn WriteFileText(szPath: &[TCHAR]) -> Result<(), u32> {
-    /* Use OPEN_ALWAYS instead of CREATE_ALWAYS in order to succeed
-     * even if the file has HIDDEN or SYSTEM attributes */
-    let hFile = CreateFileW(
-        szPath.as_ptr(),
-        GENERIC_WRITE,
-        FILE_SHARE_READ,
-        core::ptr::null_mut(),
-        OPEN_ALWAYS,
-        FILE_ATTRIBUTE_NORMAL,
-        core::ptr::null_mut(),
-    );
-    if hFile == INVALID_HANDLE_VALUE {
-        return Err(GetLastError());
-    }
-
-    let mut result = Ok(());
-    let cchText = GetWindowTextLengthW(Globals.hEdit) as DWORD;
-    if cchText != 0 {
-        let hLocal = SendMessageW(Globals.hEdit, EM_GETHANDLE, 0, 0) as HLOCAL;
-        let pszText = LocalLock(hLocal) as LPWSTR;
-        if pszText.is_null() {
-            result = Err(GetLastError());
-        } else {
-            if WriteText(
-                hFile,
-                pszText as LPCWSTR,
-                cchText,
-                Globals.encFile,
-                Globals.iEoln,
-            ) == 0
-            {
-                result = Err(GetLastError());
-            }
-            LocalUnlock(hLocal);
-        }
-    }
-
-    /* Truncate the file, which a device has no need of, and close it */
-    if SetEndOfFile(hFile) == 0 && result.is_ok() && GetFileType(hFile) == FILE_TYPE_DISK as DWORD {
-        result = Err(GetLastError());
-    }
-    if CloseHandle(hFile) == 0 && result.is_ok() {
-        result = Err(GetLastError());
-    }
-    result
-}
-
 /// Diverges from the C, which writes over the old file and so loses it when the save fails: the
 /// text goes to a temporary file first (see the safe-save crate).
 unsafe extern "C" fn DoSaveFile() -> BOOL {
     WaitCursor((TRUE) as BOOL);
     let szFileName = Globals.szFileName;
+    let write = |hFile: HANDLE| {
+        let cchText = GetWindowTextLengthW(Globals.hEdit) as DWORD;
+        if cchText == 0 {
+            return Ok(());
+        }
+        let hLocal = SendMessageW(Globals.hEdit, EM_GETHANDLE, 0, 0) as HLOCAL;
+        let pszText = LocalLock(hLocal) as LPWSTR;
+        if pszText.is_null() {
+            return Err(GetLastError());
+        }
+        let written = WriteText(
+            hFile,
+            pszText as LPCWSTR,
+            cchText,
+            Globals.encFile,
+            Globals.iEoln,
+        );
+        let error = GetLastError();
+        LocalUnlock(hLocal);
+        if written != 0 {
+            Ok(())
+        } else {
+            Err(error)
+        }
+    };
+    let ask = || {
+        safe_save::ask_to_write_over(
+            Globals.hMainWnd.cast(),
+            STRING_NOTEPAD,
+            STRING_WRITEOVER,
+            &szFileName,
+        )
+    };
     let outcome = safe_save::save(
         &szFileName,
-        |szPath| WriteFileText(szPath),
-        || MayWriteOver(),
+        |path| safe_save::write_file(path, |file| write(file.cast())),
+        ask,
     );
     match outcome {
         safe_save::Outcome::Saved => {

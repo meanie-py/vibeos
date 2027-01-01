@@ -461,14 +461,7 @@ unsafe extern "C" fn txt_export_registry_data(mut fp: *mut FILE, mut key: HKEY, 
     free(subkey_name as *mut core::ffi::c_void);
 }
 
-unsafe fn txt_export_header(file: *mut FILE) {
-    fwrite(
-        b"\xFF\xFE".as_ptr() as *const core::ffi::c_void,
-        2,
-        1,
-        (file).cast(),
-    );
-}
+const UNICODE_MARK: &[u8] = b"\xff\xfe";
 
 unsafe extern "C" fn txt_open_export_key(key_class: HKEY, subkey: LPCWSTR, path: LPCWSTR) -> HKEY {
     let mut key: HKEY = core::ptr::null_mut();
@@ -500,8 +493,7 @@ unsafe extern "C" fn txt_export_key(
         return FALSE as BOOL;
     }
 
-    let saved = crate::regedit::save::save_stream(file_name, owner, |fp| {
-        txt_export_header(fp);
+    let saved = crate::regedit::save::save_stream(file_name, owner, UNICODE_MARK, |fp| {
         txt_export_registry_data(fp, key, path);
         txt_newline(fp);
         true
@@ -513,8 +505,7 @@ unsafe extern "C" fn txt_export_key(
 
 unsafe extern "C" fn txt_export_all(file_name: LPCWSTR, path: LPCWSTR, owner: HWND) -> BOOL {
     let classes: [HKEY; 2] = [HKEY_LOCAL_MACHINE, HKEY_USERS];
-    crate::regedit::save::save_stream(file_name, owner, |fp| {
-        txt_export_header(fp);
+    crate::regedit::save::save_stream(file_name, owner, UNICODE_MARK, |fp| {
         for (i, &class) in classes.iter().enumerate() {
             let key = txt_open_export_key(class, core::ptr::null(), path);
             if key.is_null() {

@@ -1276,114 +1276,63 @@ unsafe extern "C" fn ShowWriteError(Code: DWORD) {
     );
 }
 
-/// The file can be written but not replaced: may the document go straight over the old one?
-unsafe fn may_write_over(name: LPCWSTR) -> bool {
-    let mut format: [WCHAR; 512] = [0; 512];
-    let mut message: [WCHAR; 1025] = [0; 1025]; // the most that wsprintfW writes
-    LoadStringW(
-        GetModuleHandleW(core::ptr::null()),
-        STRING_WRITEOVER as UINT,
-        format.as_mut_ptr(),
-        format.len() as i32,
-    );
-    wsprintfW(message.as_mut_ptr(), format.as_ptr(), name);
-    MessageBoxW(
-        hMainWnd,
-        message.as_ptr(),
-        core::ptr::addr_of!(wszAppTitle) as LPCWSTR,
-        MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2,
-    ) as u32
-        == IDYES
-}
-
-extern "system" {
-    fn GetFileType(hFile: HANDLE) -> DWORD;
-}
-
-/// The whole document goes to `path`, which ends in a zero.
-unsafe fn write_document(path: &[WCHAR], format: WPARAM) -> Result<(), u32> {
-    /* Use OPEN_ALWAYS instead of CREATE_ALWAYS in order to succeed
-     * even if the file has HIDDEN or SYSTEM attributes */
-    let file = CreateFileW(
-        path.as_ptr(),
-        GENERIC_WRITE as DWORD,
-        FILE_SHARE_READ as DWORD,
-        core::ptr::null_mut(),
-        OPEN_ALWAYS as DWORD,
-        FILE_ATTRIBUTE_NORMAL as DWORD,
-        core::ptr::null_mut(),
-    );
-    if file == INVALID_HANDLE_VALUE as HANDLE {
-        return Err(GetLastError());
-    }
-    let mut result = stream_document(file, format);
-    /* Truncate the file, which a device has no need of, and close it */
-    if SetEndOfFile(file) == 0 && result.is_ok() && GetFileType(file) == FILE_TYPE_DISK as DWORD {
-        result = Err(GetLastError());
-    }
-    if CloseHandle(file) == 0 && result.is_ok() {
-        result = Err(GetLastError());
-    }
-    result
-}
-
-unsafe fn stream_document(file: HANDLE, format: WPARAM) -> Result<(), u32> {
-    if format == (SF_TEXT | SF_UNICODE) as WPARAM {
-        let mark: [BYTE; 2] = [0xff, 0xfe];
-        let mut written: DWORD = 0;
-        if WriteFile(
-            file,
-            mark.as_ptr().cast(),
-            2,
-            &raw mut written,
-            core::ptr::null_mut(),
-        ) == 0
-        {
-            return Err(GetLastError());
-        }
-        if written != 2 {
-            return Err(ERROR_DISK_FULL as u32);
-        }
-    }
-
-    let mut stream: EDITSTREAM = core::mem::zeroed();
-    stream.dwCookie = file as DWORD_PTR;
-    stream.pfnCallback = Some(stream_out);
-    let ret = SendMessageW(
-        hEditorWnd,
-        EM_STREAMOUT as UINT,
-        format,
-        &raw mut stream as LPARAM,
-    );
-    // The C looks only at the count, which is not 0 when the write fails half-way.
-    if stream.dwError != 0 {
-        return Err(stream.dwError);
-    }
-    if ret == 0 {
-        let mut gt: GETTEXTLENGTHEX = core::mem::zeroed();
-        gt.flags = GTL_DEFAULT as DWORD;
-        gt.codepage = 1200 as UINT;
-        if SendMessageW(
-            hEditorWnd,
-            EM_GETTEXTLENGTHEX as UINT,
-            &raw mut gt as WPARAM,
-            0 as LPARAM,
-        ) != 0
-        {
-            return Err(ERROR_WRITE_FAULT as u32);
-        }
-    }
-    Ok(())
-}
-
 /// Diverges from the C, which writes over the old file and so loses it when the save fails: the
 /// document goes to a temporary file first (see the safe-save crate).
 unsafe extern "C" fn DoSaveFile(wszSaveFileName: LPCWSTR, format: WPARAM) -> BOOL {
     let name = core::slice::from_raw_parts(wszSaveFileName, lstrlenW(wszSaveFileName) as usize);
+    let write = |file: HANDLE| {
+        if format == (SF_TEXT | SF_UNICODE) as WPARAM {
+            let mark: [BYTE; 2] = [0xff, 0xfe];
+            let mut written: DWORD = 0;
+            if WriteFile(
+                file,
+                mark.as_ptr().cast(),
+                2,
+                &raw mut written,
+                core::ptr::null_mut(),
+            ) == 0
+            {
+                return Err(GetLastError());
+            }
+            if written != 2 {
+                return Err(ERROR_DISK_FULL as u32);
+            }
+        }
+
+        let mut stream: EDITSTREAM = core::mem::zeroed();
+        stream.dwCookie = file as DWORD_PTR;
+        stream.pfnCallback = Some(stream_out);
+        let ret = SendMessageW(
+            hEditorWnd,
+            EM_STREAMOUT as UINT,
+            format,
+            &raw mut stream as LPARAM,
+        );
+        // The C looks only at the count, which is not 0 when the write fails half-way.
+        if stream.dwError != 0 {
+            return Err(stream.dwError);
+        }
+        if ret == 0 {
+            let mut gt: GETTEXTLENGTHEX = core::mem::zeroed();
+            gt.flags = GTL_DEFAULT as DWORD;
+            gt.codepage = 1200 as UINT;
+            if SendMessageW(
+                hEditorWnd,
+                EM_GETTEXTLENGTHEX as UINT,
+                &raw mut gt as WPARAM,
+                0 as LPARAM,
+            ) != 0
+            {
+                return Err(ERROR_WRITE_FAULT as u32);
+            }
+        }
+        Ok(())
+    };
+    let ask = || safe_save::ask_to_write_over(hMainWnd.cast(), 0, STRING_WRITEOVER, name);
     let outcome = safe_save::save(
         name,
-        |path| write_document(path, format),
-        || may_write_over(wszSaveFileName),
+        |path| safe_save::write_file(path, |file| write(file.cast())),
+        ask,
     );
     SetFocus(hEditorWnd);
     match outcome {

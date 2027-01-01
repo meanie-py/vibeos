@@ -1,5 +1,6 @@
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
+use crate::regedit::save::save_stream;
 pub static RUSTCONV_WSTR_0561B80DCBE9: [u16; 6] = [0x0022u16, 0x0025, 0x0073, 0x0022, 0x003D, 0x0000];
 pub static RUSTCONV_WSTR_097381A2F37D: [u16; 5] = [0x0068u16, 0x0065, 0x0078, 0x003A, 0x0000];
 pub static RUSTCONV_WSTR_10A8D224346F: [u16; 9] = [0x000Du16, 0x000A, 0x005B, 0x0025, 0x0073, 0x005D, 0x000D, 0x000A, 0x0000];
@@ -1806,59 +1807,12 @@ unsafe extern "C" fn export_registry_data(
     free(subkey_name as *mut ::core::ffi::c_void);
 }
 
-/// Writes an export to the file `file_name`, or to the standard output if that is "-".
-unsafe fn export_to(
-    file_name: *mut WCHAR,
-    owner: HWND,
-    unicode: BOOL,
-    mut body: impl FnMut(*mut FILE) -> bool,
-) -> BOOL {
-    if lstrcmpW(file_name as LPCWSTR, RUSTCONV_WSTR_28276425D458.as_ptr()) == 0 {
-        let file = (__iob_func() as *mut FILE).offset(1) as *mut FILE;
-        _setmode(_fileno((file).cast()), (_O_BINARY as i32));
-        export_header(file, unicode);
-        let complete = body(file);
-        fclose(file);
-        return complete as BOOL;
+/// How a .reg file begins.
+fn export_header(unicode: BOOL) -> &'static [u8] {
+    if unicode == 0 {
+        return b"REGEDIT4\r\n";
     }
-    let saved = crate::regedit::save::save_stream(file_name, owner, |file| {
-        export_header(file, unicode);
-        body(file)
-    });
-    if !saved {
-        output_message(STRING_CANNOT_OPEN_FILE, file_name);
-    }
-    saved as BOOL
-}
-
-unsafe fn export_header(file: *mut FILE, unicode: BOOL) {
-    if unicode != 0 {
-        static bom: [BYTE; 2] = [0xff, 0xfe];
-        static header: [WCHAR; 39] = [
-    0x0057u16, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x0020, 0x0052, 0x0065,
-    0x0067, 0x0069, 0x0073, 0x0074, 0x0072, 0x0079, 0x0020, 0x0045, 0x0064, 0x0069,
-    0x0074, 0x006F, 0x0072, 0x0020, 0x0056, 0x0065, 0x0072, 0x0073, 0x0069, 0x006F,
-    0x006E, 0x0020, 0x0035, 0x002E, 0x0030, 0x0030, 0x000D, 0x000A, 0x0000,
-];
-
-        fwrite(
-            &raw const bom as *const BYTE as *const core::ffi::c_void,
-            core::mem::size_of::<BYTE>() as size_t,
-            ARRAY_SIZE!(bom) as size_t,
-            (file).cast(),
-        );
-        fwrite(
-            &raw const header as *const WCHAR as *const core::ffi::c_void,
-            core::mem::size_of::<WCHAR>() as size_t,
-            lstrlenW(&raw const header as *const WCHAR) as size_t,
-            (file).cast(),
-        );
-    } else {
-        fputs(
-            b"REGEDIT4\r\n\0" as *const u8 as *const core::ffi::c_char,
-            file,
-        );
-    }
+    b"\xff\xfeW\0i\0n\0d\0o\0w\0s\0 \0R\0e\0g\0i\0s\0t\0r\0y\0 \0E\0d\0i\0t\0o\0r\0 \0V\0e\0r\0s\0i\0o\0n\0 \05\0.\00\00\0\r\0\n\0"
 }
 
 unsafe extern "C" fn open_export_key(key_class: HKEY, subkey: *mut WCHAR, path: *mut WCHAR) -> HKEY {
@@ -1902,14 +1856,14 @@ unsafe extern "C" fn export_key(
         return (FALSE) as BOOL;
     }
 
-    let saved = export_to(file_name, owner, unicode, |fp| {
+    let saved = save_stream(file_name, owner, export_header(unicode), |fp| {
         export_registry_data(fp, key, path, unicode);
         export_newline(fp, unicode);
         true
     });
 
     RegCloseKey(key);
-    saved
+    saved as BOOL
 }
 
 unsafe extern "C" fn export_all(
@@ -1919,7 +1873,7 @@ unsafe extern "C" fn export_all(
     owner: HWND,
 ) -> BOOL {
     let classes: [HKEY; 2] = [HKEY_LOCAL_MACHINE, HKEY_USERS];
-    export_to(file_name, owner, unicode, |fp| {
+    save_stream(file_name, owner, export_header(unicode), |fp| {
         for (i, &class) in classes.iter().enumerate() {
             let key = open_export_key(class, core::ptr::null_mut(), path);
             if key.is_null() {
@@ -1940,7 +1894,7 @@ unsafe extern "C" fn export_all(
         }
         export_newline(fp, unicode);
         true
-    })
+    }) as BOOL
 }
 /// `owner` is null for the command line.
 #[no_mangle]
