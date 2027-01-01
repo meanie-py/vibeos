@@ -1,0 +1,117 @@
+#![allow(non_snake_case, unused_assignments)]
+use core::ffi::c_void;
+use std::cell::RefCell;
+type NTSTATUS = i32;
+type PVOID = *mut c_void;
+mod ntkrnl_sys {
+    pub mod constants {
+        pub const STATUS_UNSUCCESSFUL: i32 = -10;
+    }
+}
+thread_local!(static LOG: RefCell<String> = const { RefCell::new(String::new()) });
+fn log(what: &str) {
+    LOG.with(|l| {
+        l.borrow_mut().push_str(what);
+        l.borrow_mut().push(' ');
+    });
+}
+static VALUE: u8 = 42;
+const HANDLE_REFS: kernel_safety::ObjectReferences = kernel_safety::ObjectReferences {
+    reference: |_| panic!("adoption must not increment the count"),
+    dereference: |_| log("release"),
+};
+fn ObReferenceObjectByHandle(found: bool, _: (), _: (), _: (), slot: &mut PVOID, _: ()) -> NTSTATUS {
+    if !found {
+        return -1;
+    }
+    *slot = (&raw const VALUE).cast_mut().cast();
+    0
+}
+fn ObInsertObject(object: PVOID, _: ()) -> NTSTATUS {
+    assert!(!object.is_null());
+    log("insert");
+    0
+}
+fn unlock() {
+    log("unlock");
+}
+
+unsafe fn checks(case: u32) -> NTSTATUS {
+    let mut object: PVOID = core::ptr::null_mut();
+    let mut status = ObReferenceObjectByHandle(case != 0, (), (), (), &mut object, ());
+    if status < 0 {
+        return status;
+    }
+    let value = *(object as *const u8);
+    if case == 1 {
+        ObDereferenceObject(object as PVOID);
+        log("after");
+        return -2;
+    }
+    status = match case {
+        2 => {
+            unlock();
+            ObDereferenceObject(object as PVOID);
+            return -3;
+        }
+        _ => value as NTSTATUS,
+    };
+    for turn in 0..3 {
+        if turn == 1 && case == 3 {
+            ObDereferenceObject(object as PVOID);
+            return -4;
+        }
+    }
+    if case == 4 {
+        unlock();
+        ObDereferenceObject(object as PVOID);
+    } else {
+        ObDereferenceObject(object as PVOID);
+        unlock();
+    }
+    status
+}
+
+unsafe fn hands_on(case: u32, out: &mut PVOID) -> NTSTATUS {
+    let mut object: PVOID = core::ptr::null_mut();
+    let status = ObReferenceObjectByHandle(true, (), (), (), &mut object, ());
+    if status < 0 {
+        return status;
+    }
+    if case == 1 {
+        return ObInsertObject(object as PVOID, ());
+    }
+    if case == 2 {
+        ObDereferenceObject(object as PVOID);
+        return -2;
+    }
+    *out = object;
+    status
+}
+
+fn ran(f: impl FnOnce() -> NTSTATUS) -> (NTSTATUS, String) {
+    LOG.with(|l| l.borrow_mut().clear());
+    let status = f();
+    (status, LOG.with(|l| l.borrow().trim().to_owned()))
+}
+
+fn main() {
+    for (case, status, calls) in [
+        (0, -1, ""),
+        (1, -2, "release after"),
+        (2, -3, "unlock release"),
+        (3, -4, "release"),
+        (4, 42, "unlock release"),
+        (5, 42, "release unlock"),
+    ] {
+        assert_eq!(ran(|| unsafe { checks(case) }), (status, calls.to_owned()), "{case}");
+    }
+    for (case, status, calls, stored) in
+        [(0, 0, "", true), (1, 0, "insert", false), (2, -2, "release", false)]
+    {
+        let mut out = core::ptr::null_mut();
+        let got = ran(|| unsafe { hands_on(case, &mut out) });
+        assert_eq!(got, (status, calls.to_owned()), "{case}");
+        assert_eq!(!out.is_null(), stored, "{case}");
+    }
+}

@@ -2584,6 +2584,8 @@ pub unsafe extern "system" fn RtlCopySidAndAttributesArray(
             return STATUS_BUFFER_TOO_SMALL;
         }
         area_size -= sid_length;
+        // Field by field: a caller may start the SIDs in the last entry's padding, which a write of
+        // the whole entry would reach into.
         let d = dest.add(i);
         (&raw mut (*d).sid).write_unaligned(area);
         (&raw mut (*d).attributes).write_unaligned(s.attributes);
