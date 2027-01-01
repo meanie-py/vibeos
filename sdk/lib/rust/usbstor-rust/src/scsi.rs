@@ -94,6 +94,21 @@ fn failed_transfer_status(Cancel: BOOLEAN) -> NTSTATUS {
         STATUS_IO_DEVICE_ERROR
     }
 }
+/// The answer to a command that failed on a drive that doesn't say why: its medium may have changed. If it
+/// hasn't, that costs a verify; if it has, nothing meant for the old one reaches the new one.
+fn sense_unknown(Request: &mut SCSI_REQUEST_BLOCK) {
+    const SRB_STATUS_ERROR: UCHAR = 0x04;
+    const SRB_STATUS_AUTOSENSE_VALID: UCHAR = 0x80;
+    // Fixed format: UNIT ATTENTION, not ready to ready change, medium may have changed.
+    const MAY_HAVE_CHANGED: [u8; 18] = [0x70, 0, 6, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0x28, 0, 0, 0, 0, 0];
+    let length = MAY_HAVE_CHANGED.len().min(Request.SenseInfoBufferLength as usize);
+    // SAFETY: a question was asked, so the request has a buffer of that length.
+    unsafe {
+        core::ptr::copy_nonoverlapping(MAY_HAVE_CHANGED.as_ptr(), Request.SenseInfoBuffer.cast(), length);
+    }
+    Request.SenseInfoBufferLength = length as UCHAR;
+    Request.SrbStatus = SRB_STATUS_ERROR | SRB_STATUS_AUTOSENSE_VALID;
+}
 unsafe fn USBSTOR_IssueBulkOrInterruptRequest(
     mut FDODeviceExtension: PFDO_DEVICE_EXTENSION,
     mut Irp: PIRP,
@@ -284,31 +299,30 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
 
         (*Irp).IoStatus.__bindgen_anon_1.Status = USBSTOR_SrbStatusToNtStatus((*Request).SrbStatus);
     } else if (*Context).__bindgen_anon_1.csw.as_ref().Status as i32 == CSW_STATUS_COMMAND_FAILED {
-        // the command is correct but with failed status - issue request sense
-
         if (*FDODeviceExtension).ActiveSrb != Request {
-            RtlAssert(
-                b"FDODeviceExtension->ActiveSrb == Request\0".as_ptr() as PVOID,
-                b"scsi.c\0".as_ptr() as PVOID,
-                198 as ULONG,
-                core::ptr::null_mut::<CHAR>(),
-            );
-        }
+            // It was the question about a failed command that failed. Diverges from the C, which then ends the
+            // question instead of the command, whose place in the queue is never free again.
+            Request = (*FDODeviceExtension).ActiveSrb;
+            (*IoStack).Parameters.Scsi.Srb = Request as *mut _;
+            sense_unknown(&mut *Request);
+        } else {
+            // the command is correct but with failed status - issue request sense
 
-        // setting a generic error status, additional information
-        // should be read by higher-level driver from SenseInfoBuffer
-        (*Request).SrbStatus = SRB_STATUS_ERROR as UCHAR;
-        (*Request).ScsiStatus = 2 as UCHAR;
-        (*Request).DataTransferLength = 0 as ULONG;
+            // setting a generic error status, additional information
+            // should be read by higher-level driver from SenseInfoBuffer
+            (*Request).SrbStatus = SRB_STATUS_ERROR as UCHAR;
+            (*Request).ScsiStatus = 2 as UCHAR;
+            (*Request).DataTransferLength = 0 as ULONG;
 
-        if (*Request).SrbFlags as core::ffi::c_ulong
-            & SRB_FLAGS_DISABLE_AUTOSENSE as core::ffi::c_ulong
-            == 0
-            && (*Request).SenseInfoBufferLength as i32 != 0
-            && !(*Request).SenseInfoBuffer.is_null()
-        {
-            USBSTOR_IssueRequestSense(FDODeviceExtension, Irp);
-            return STATUS_MORE_PROCESSING_REQUIRED;
+            if (*Request).SrbFlags as core::ffi::c_ulong
+                & SRB_FLAGS_DISABLE_AUTOSENSE as core::ffi::c_ulong
+                == 0
+                && (*Request).SenseInfoBufferLength as i32 != 0
+                && !(*Request).SenseInfoBuffer.is_null()
+            {
+                USBSTOR_IssueRequestSense(FDODeviceExtension, Irp);
+                return STATUS_MORE_PROCESSING_REQUIRED;
+            }
         }
 
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_IO_DEVICE_ERROR;
@@ -422,6 +436,9 @@ pub unsafe extern "system" fn USBSTOR_DataCompletionRoutine(
 
         USBSTOR_QueueResetPipe(FDODeviceExtension);
     } else {
+        // Also when it was the question about a failed command; the C ends that one instead.
+        Request = (*FDODeviceExtension).ActiveSrb;
+        (*IoStack).Parameters.Scsi.Srb = Request as *mut _;
         (*Irp).IoStatus.Information = 0;
         (*Irp).IoStatus.__bindgen_anon_1.Status = failed_transfer_status((*Irp).Cancel);
         (*Request).SrbStatus = SRB_STATUS_BUS_RESET;
