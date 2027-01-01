@@ -1278,11 +1278,13 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   the first file system or network client that can report a reparse point (a disk driver, or a
   mounted share). Not reachable today: fastfat and cdfs are the only disk file systems, and neither
   has links (making a junction on the guest's FAT disk fails with error 1, run
-  20261223-065433-SJJPRC). From reading the code, five deletes recurse into any directory entry
-  without looking at `FILE_ATTRIBUTE_REPARSE_POINT`: cmd `rd /s` (`internal.rs` `DeleteFolder`), the
-  shell (`shlfileop.rs` `SHELL_DeleteDirectoryW`), the recycle bin (`recyclebin_v5.rs`
-  `IntDeleteRecursive`), advpack (`files.rs` `DELNODE_recurse_dirtree`) and scrrun
-  (`filesystem.rs` `delete_folder`). userenv's `RecursiveRemoveDir` (behind `DeleteProfileW` and
+  20261223-065433-SJJPRC). From reading the code, three deletes recurse into any directory entry
+  without looking at `FILE_ATTRIBUTE_REPARSE_POINT`: cmd `rd /s` (`internal.rs` `DeleteFolder`),
+  advpack (`files.rs` `DELNODE_recurse_dirtree`) and scrrun (`filesystem.rs` `delete_folder`). The
+  shell (`shlfileop.rs`) and the recycle bin (`RecycleBin5.rs`) remove only the link since
+  2026-12-31, for the folder itself as well; `modrun/probes/delfolder.c` has the cases, for the
+  guest and Windows 11. **Left in the shell:** moving a link to another drive, which Windows does
+  by making the link anew there, ends with an error here and leaves the link where it is. userenv's `RecursiveRemoveDir` (behind `DeleteProfileW` and
   `DeleteGroupW`) has the check, untested; its path check compares text only, so a link between the
   root and the target still passes. Share one check ("a link: remove only the link") if the callers
   can. Windows 11 decides the behaviour (`vibeos-cli winref run`), for `rd /s`, the shell's delete
