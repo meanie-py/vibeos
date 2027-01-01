@@ -1903,6 +1903,8 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **The system can stop with 0x50 in rare cases, with more than one processor (OPEN, 2026-12-31, owner research).**
+  Seen once: `20261231-225735-RSrn3X`. **Done when** the cause is fixed and a test covers it.
 - **Printers can't be changed, added or printed to through spoolsv (OPEN, 2026-12-27, owner
   upstream-sync).** `SetPrinter` answers ERROR_INVALID_FUNCTION without doing anything, and
   `AddPrinter` does the same (spoolsv-rust `printers.rs`, as in the C). `StartDocPrinter` fails
