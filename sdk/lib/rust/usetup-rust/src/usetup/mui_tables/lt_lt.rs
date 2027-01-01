@@ -338,56 +338,13 @@ pub(super) static mut ltLTSelectFSEntries: [MUI_ENTRY; 7] = [
 ];
 
 pub(super) static mut ltLTDeletePartitionEntries: [MUI_ENTRY; 7] = [
-    MUI_ENTRY {
-        X: 4,
-        Y: 3,
-        Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" diegimo programa ").as_ptr()
-            as PCSTR,
-        Flags: TEXT_STYLE_UNDERLINE as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 6,
-        Y: 8,
-        Buffer: c"You have chosen to delete the partition".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 8,
-        Y: 18,
-        Buffer: c"\x07  Press L to delete the partition.".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 11,
-        Y: 19,
-        Buffer: c"WARNING: All data on this partition will be lost!".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_DATA_LOST as INT,
-    },
-    MUI_ENTRY {
-        X: 8,
-        Y: 21,
-        Buffer: c"\x07  Press ESC to cancel.".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 0,
-        Y: 0,
-        Buffer: c"L = Delete Partition   ESC = At\xd5aukti   F3 = Baigti".as_ptr() as PCSTR,
-        Flags: TEXT_TYPE_STATUS as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 0,
-        Y: 0,
-        Buffer: core::ptr::null(),
-        Flags: 0,
-        TextID: 0,
-    },
+    MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" diegimo programa ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 6, Y: 8, Buffer: c"You have chosen to delete the partition".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 8, Y: 18, Buffer: c"\x07  Press L to delete the partition.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 11, Y: 19, Buffer: c"WARNING: All data on this partition will be lost!".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_DATA_LOST as INT },
+    MUI_ENTRY { X: 8, Y: 21, Buffer: c"\x07  Press ESC to cancel.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 0, Y: 0, Buffer: c"L = Delete Partition   ESC = At\xd5aukti   F3 = Baigti".as_ptr() as PCSTR, Flags: TEXT_TYPE_STATUS as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
 ];
 
 pub(super) static mut ltLTRegistryEntries: [MUI_ENTRY; 4] = [

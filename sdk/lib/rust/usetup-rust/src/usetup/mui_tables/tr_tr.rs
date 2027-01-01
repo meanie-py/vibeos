@@ -324,55 +324,13 @@ pub(super) static mut trTRSelectFSEntries: [MUI_ENTRY; 7] = [
 ];
 
 pub(super) static mut trTRDeletePartitionEntries: [MUI_ENTRY; 7] = [
-    MUI_ENTRY {
-        X: 4,
-        Y: 3,
-        Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" Kur ").as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_UNDERLINE as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 6,
-        Y: 8,
-        Buffer: c"B\x94l\x81m\x81 silmeyi se\x87tiniz.".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 8,
-        Y: 18,
-        Buffer: c"\x07  B\x94l\x81m\x81 silmek i\x87in L'ye bas\x8dn\x8dz.".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 11,
-        Y: 19,
-        Buffer: c"UYARI: Bu b\x94l\x81mdeki t\x81m veriler kaybedilecektir!".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_DATA_LOST as INT,
-    },
-    MUI_ENTRY {
-        X: 8,
-        Y: 21,
-        Buffer: c"\x07  \x98ptal etmek i\x87in ESC'e bas\x8dn\x8dz.".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 0,
-        Y: 0,
-        Buffer: c"L = B\x94l\x81m Sil   ESC = \x98ptal   F3 = \x80\x8dk".as_ptr() as PCSTR,
-        Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 0,
-        Y: 0,
-        Buffer: core::ptr::null(),
-        Flags: 0,
-        TextID: 0,
-    },
+    MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" Kur ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 6, Y: 8, Buffer: c"B\x94l\x81m\x81 silmeyi se\x87tiniz.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 8, Y: 18, Buffer: c"\x07  B\x94l\x81m\x81 silmek i\x87in L'ye bas\x8dn\x8dz.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 11, Y: 19, Buffer: c"UYARI: Bu b\x94l\x81mdeki t\x81m veriler kaybedilecektir!".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_DATA_LOST as INT },
+    MUI_ENTRY { X: 8, Y: 21, Buffer: c"\x07  \x98ptal etmek i\x87in ESC'e bas\x8dn\x8dz.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 0, Y: 0, Buffer: c"L = B\x94l\x81m Sil   ESC = \x98ptal   F3 = \x80\x8dk".as_ptr() as PCSTR, Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
 ];
 
 pub(super) static mut trTRRegistryEntries: [MUI_ENTRY; 4] = [

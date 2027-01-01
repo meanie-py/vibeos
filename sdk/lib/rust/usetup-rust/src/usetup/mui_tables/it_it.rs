@@ -328,56 +328,13 @@ pub(super) static mut itITSelectFSEntries: [MUI_ENTRY; 7] = [
 ];
 
 pub(super) static mut itITDeletePartitionEntries: [MUI_ENTRY; 7] = [
-    MUI_ENTRY {
-        X: 4,
-        Y: 3,
-        Buffer: cstr_cat!(b" Installazione di ReactOS ", KERNEL_VERSION_STR, b" ").as_ptr()
-            as PCSTR,
-        Flags: TEXT_STYLE_UNDERLINE as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 6,
-        Y: 8,
-        Buffer: c"Avete scelto di cancellare la partizione".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 8,
-        Y: 18,
-        Buffer: c"\x07  Premere L per cancellare la partizione.".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 11,
-        Y: 19,
-        Buffer: c"ATTENZIONE: Tutti i dati di questa partizione saranno persi!!".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_DATA_LOST as INT,
-    },
-    MUI_ENTRY {
-        X: 8,
-        Y: 21,
-        Buffer: c"\x07  Premere ESC per annullare.".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 0,
-        Y: 0,
-        Buffer: c"   L = Cancella la partizione   ESC = Annulla   F3 = Termina".as_ptr() as PCSTR,
-        Flags: TEXT_TYPE_STATUS as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 0,
-        Y: 0,
-        Buffer: core::ptr::null(),
-        Flags: 0,
-        TextID: 0,
-    },
+    MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" Installazione di ReactOS ", KERNEL_VERSION_STR, b" ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 6, Y: 8, Buffer: c"Avete scelto di cancellare la partizione".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 8, Y: 18, Buffer: c"\x07  Premere L per cancellare la partizione.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 11, Y: 19, Buffer: c"ATTENZIONE: Tutti i dati di questa partizione saranno persi!!".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_DATA_LOST as INT },
+    MUI_ENTRY { X: 8, Y: 21, Buffer: c"\x07  Premere ESC per annullare.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 0, Y: 0, Buffer: c"   L = Cancella la partizione   ESC = Annulla   F3 = Termina".as_ptr() as PCSTR, Flags: TEXT_TYPE_STATUS as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
 ];
 
 pub(super) static mut itITRegistryEntries: [MUI_ENTRY; 4] = [

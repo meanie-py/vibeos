@@ -334,56 +334,13 @@ pub(super) static mut sqALSelectFSEntries: [MUI_ENTRY; 7] = [
 ];
 
 pub(super) static mut sqALDeletePartitionEntries: [MUI_ENTRY; 7] = [
-    MUI_ENTRY {
-        X: 4,
-        Y: 3,
-        Buffer: cstr_cat!(b" Instalimi i ReactOS ", KERNEL_VERSION_STR, b" ").as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_UNDERLINE as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 6,
-        Y: 8,
-        Buffer: c"Ju keni zgjedhur p\x89r t\x89 fshir\x89 particionin".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 8,
-        Y: 18,
-        Buffer: c"\x07  Kliko L p\x89r t\x89 fshir\x89 particionin.".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 11,
-        Y: 19,
-        Buffer: c"KUJDES: T\x89 gjitha t\x89 dh\x89nat n\x89 k\x89t\x89 PARTICION do t\x89 humbin!"
-            .as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_DATA_LOST as INT,
-    },
-    MUI_ENTRY {
-        X: 8,
-        Y: 21,
-        Buffer: c"\x07  Kliko ESC p\x89r ta anuluar.".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 0,
-        Y: 0,
-        Buffer: c"L = Fshi Particionin   ESC = Anulo   F3 = Dil".as_ptr() as PCSTR,
-        Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 0,
-        Y: 0,
-        Buffer: core::ptr::null(),
-        Flags: 0,
-        TextID: 0,
-    },
+    MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" Instalimi i ReactOS ", KERNEL_VERSION_STR, b" ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 6, Y: 8, Buffer: c"Ju keni zgjedhur p\x89r t\x89 fshir\x89 particionin".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 8, Y: 18, Buffer: c"\x07  Kliko L p\x89r t\x89 fshir\x89 particionin.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 11, Y: 19, Buffer: c"KUJDES: T\x89 gjitha t\x89 dh\x89nat n\x89 k\x89t\x89 PARTICION do t\x89 humbin!".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_DATA_LOST as INT },
+    MUI_ENTRY { X: 8, Y: 21, Buffer: c"\x07  Kliko ESC p\x89r ta anuluar.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 0, Y: 0, Buffer: c"L = Fshi Particionin   ESC = Anulo   F3 = Dil".as_ptr() as PCSTR, Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
 ];
 
 pub(super) static mut sqALRegistryEntries: [MUI_ENTRY; 4] = [

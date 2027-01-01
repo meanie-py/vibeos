@@ -327,55 +327,13 @@ pub(super) static mut etEESelectFSEntries: [MUI_ENTRY; 7] = [
 ];
 
 pub(super) static mut etEEDeletePartitionEntries: [MUI_ENTRY; 7] = [
-    MUI_ENTRY {
-        X: 4,
-        Y: 3,
-        Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" paigaldus ").as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_UNDERLINE as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 6,
-        Y: 8,
-        Buffer: c"Oled valinud partitsiooni kustutamise".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 8,
-        Y: 18,
-        Buffer: c"\x07  Vajuta L partitsiooni kustutamiseks.".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 11,
-        Y: 19,
-        Buffer: c"HOIATUS: K\xe4ik andmed partitsioonil kustutatakse!".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_DATA_LOST as INT,
-    },
-    MUI_ENTRY {
-        X: 8,
-        Y: 21,
-        Buffer: c"\x07  Vajuta ESC katkestamiseks.".as_ptr() as PCSTR,
-        Flags: TEXT_STYLE_NORMAL as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 0,
-        Y: 0,
-        Buffer: c"L = Kustuta partitsioon   ESC = Katkesta   F3 = V\x84lju".as_ptr() as PCSTR,
-        Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD,
-        TextID: TEXT_ID_STATIC as INT,
-    },
-    MUI_ENTRY {
-        X: 0,
-        Y: 0,
-        Buffer: core::ptr::null(),
-        Flags: 0,
-        TextID: 0,
-    },
+    MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" paigaldus ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 6, Y: 8, Buffer: c"Oled valinud partitsiooni kustutamise".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 8, Y: 18, Buffer: c"\x07  Vajuta L partitsiooni kustutamiseks.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 11, Y: 19, Buffer: c"HOIATUS: K\xe4ik andmed partitsioonil kustutatakse!".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_DATA_LOST as INT },
+    MUI_ENTRY { X: 8, Y: 21, Buffer: c"\x07  Vajuta ESC katkestamiseks.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 0, Y: 0, Buffer: c"L = Kustuta partitsioon   ESC = Katkesta   F3 = V\x84lju".as_ptr() as PCSTR, Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD, TextID: TEXT_ID_STATIC as INT },
+    MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
 ];
 
 pub(super) static mut etEERegistryEntries: [MUI_ENTRY; 4] = [
