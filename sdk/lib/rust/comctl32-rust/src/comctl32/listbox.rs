@@ -633,7 +633,7 @@ unsafe extern "C" fn LISTBOX_GetItemFromPoint(
     y: INT,
 ) -> INT {
     let mut index: INT = (*descr).top_item;
-    if (*descr).nb_items == 1 as INT {
+    if (*descr).nb_items == 0 {
         return -(1 as INT);
     }
     if ((*descr).style & (LBS_OWNERDRAWVARIABLE as UINT)) != 0 {

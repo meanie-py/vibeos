@@ -1565,6 +1565,8 @@ unsafe fn REGION_bMakeSimpleFrameRgn(
     }
 
     if i != 0 {
+        // The frame reaches as far as the rectangle does.
+        (*prgn).rdh.rcBound = *prclSrc;
         (*prgn).rdh.nCount = i;
         NT_ASSERT!((*prgn).rdh.nCount > 1);
         (*prgn).rdh.nRgnSize = (*prgn).rdh.nCount * core::mem::size_of::<RECT>() as u32;

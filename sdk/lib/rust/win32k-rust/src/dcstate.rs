@@ -16,6 +16,8 @@ unsafe fn LFONT_ShareUnlockFont(plfnt: PLFONT) {
 #[no_mangle]
 unsafe extern "fastcall" fn DC_vCopyState(pdcSrc: PDC, pdcDst: PDC, To: BOOL) {
     *(*pdcDst).pdcattr = *(*pdcSrc).pdcattr;
+    let origin = (*(*pdcDst).pdcattr).ptlBrushOrigin;
+    crate::dcobjs::DC_vSetBrushOrigin(pdcDst, origin.x, origin.y);
 
     (*(*pdcDst).pdcattr).ulDirty_ |= (DIRTY_FILL | DIRTY_LINE | DIRTY_TEXT | DIRTY_BACKGROUND | DIRTY_CHARSET | DC_ICM_NOT_CALIBRATED | DC_ICM_NOT_SET) as u32;
 
@@ -58,6 +60,8 @@ unsafe extern "fastcall" fn DC_vCopyState(pdcSrc: PDC, pdcDst: PDC, To: BOOL) {
 #[no_mangle]
 unsafe extern "C" fn DC_vCopyState(pdcSrc: PDC, pdcDst: PDC, To: BOOL) {
     *(*pdcDst).pdcattr = *(*pdcSrc).pdcattr;
+    let origin = (*(*pdcDst).pdcattr).ptlBrushOrigin;
+    crate::dcobjs::DC_vSetBrushOrigin(pdcDst, origin.x, origin.y);
 
     (*(*pdcDst).pdcattr).ulDirty_ |= (DIRTY_FILL | DIRTY_LINE | DIRTY_TEXT | DIRTY_BACKGROUND | DIRTY_CHARSET | DC_ICM_NOT_CALIBRATED | DC_ICM_NOT_SET) as u32;
 

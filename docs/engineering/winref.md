@@ -94,15 +94,14 @@ What the first columns found (Windows 11 26300.9457):
   630 rows identical across the runs; three move by count (comctl32 `buttonv6`, ntdll
   `NtQueryInformationProcess`, win32u `NtUserGetThreadState`) and want `assert?` marks
   before a bank, which is the conformance lane's call.
-- **Our C++ runtime ties every C++ test to ReactOS.** libc++ through `stdc++compat` imports
-  SRW locks from `kernel32_vista.dll` and `snprintf` from msvcrt (Windows' msvcrt.dll only
-  has `_snprintf`), so `atl`, `browseui`, `shell32` and `zipfldr` apitests do not load on
-  Windows (NOT RUN). Owed to the C++ substrate lane.
-- **SEH-protected faults kill the test on Windows.** 59 apitest subtests exit
-  0xC0000005, 27 of them ntdll's, including `strlen`, `_wcsicmp`, `setjmp`, `StackOverflow`
-  and `UserModeException`: subtests that fault on purpose inside a `__try`, and the process dies with
-  the fault unhandled. Unconfirmed: whether it is how our toolchain emits SEH, or the
-  tests. That is the first thing to look at in this column.
+- **C++ tests bring their own `snprintf`.** Windows' msvcrt.dll only has `_snprintf`, and one missing
+  import keeps the whole suite from starting. The apitests link their own
+  (`modules/rostests/apitests/snprintf.c`), so `atl`, `browseui`, `shell32` and `zipfldr` run there
+  since 2026-12-31. `rtl_unittest` still doesn't load (an entry point is missing).
+- **A `__try` in an apitest needs native SEH.** With the no-op handlers a test died at the first fault
+  it causes on purpose, on Windows and in the guest alike. The two `Handlers` subtests (kernel32 in
+  C, shlwapi in C++) cause faults and must carry on; if one of them ends early, look at the compile
+  flags in `modules/rostests/apitests/CMakeLists.txt` first.
 - **The kmtest column** (two 41-minute runs in parallel, byte-identical tables; banked):
   97 of 99 complete, 59 clean. `ObType` and `RtlRangeList` bugcheck Windows 11 (0x3B, every
   time); the guest runs both. Ten rows are clean on Windows and fail in the guest: MmSection

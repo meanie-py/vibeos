@@ -4157,11 +4157,9 @@ pub unsafe extern "system" fn WSPSetSockOpt(
                     return SOCKET_ERROR;
                 }
                 /* FIXME: limit the packet receive buffer size — workaround for CORE-15804 */
-                if *(optval as PULONG) > 0x2000 {
-                    *(optval as *mut ULONG) = 0x2000;
-                }
+                let mut Size: ULONG = (*(optval as PULONG)).min(0x2000); // the caller's value stays as it is
                 SetSocketInformation(Socket, AFD_INFO_RECEIVE_WINDOW_SIZE, core::ptr::null_mut(),
-                    optval as PULONG, core::ptr::null_mut(), core::ptr::null_mut(), None);
+                    &mut Size, core::ptr::null_mut(), core::ptr::null_mut(), None);
                 GetSocketInformation(Socket, AFD_INFO_RECEIVE_WINDOW_SIZE, core::ptr::null_mut(),
                     core::ptr::addr_of_mut!((*(*Socket).SharedData).SizeOfRecvBuffer),
                     core::ptr::null_mut(), core::ptr::null_mut(), None);
