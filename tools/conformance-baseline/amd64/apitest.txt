@@ -231,15 +231,12 @@ browseui_apitest.exe SHEnumClassesOfCategories FAIL-EXIT pass=33 fail=15 skip=0 
     assert SHEnumClassesOfCategories.cpp:230
     assert SHEnumClassesOfCategories.cpp:239
     assert SHEnumClassesOfCategories.cpp:93
-browseui_apitest.exe SHExplorerParseCmdLine FAIL-EXIT pass=2232 fail=94 skip=0 exit=94
+browseui_apitest.exe SHExplorerParseCmdLine FAIL-EXIT pass=2295 fail=51 skip=0 exit=51
     assert SHExplorerParseCmdLine.c:102
-    assert SHExplorerParseCmdLine.c:106
     assert SHExplorerParseCmdLine.c:110
     assert SHExplorerParseCmdLine.c:115
-    assert SHExplorerParseCmdLine.c:123
     assert SHExplorerParseCmdLine.c:130
     assert SHExplorerParseCmdLine.c:131
-    assert SHExplorerParseCmdLine.c:167
     assert SHExplorerParseCmdLine.c:97
 cmd_apitest.exe attrib OK pass=610 fail=0 skip=0 exit=0
 cmd_apitest.exe cd FAIL-EXIT pass=20 fail=7 skip=0 exit=7

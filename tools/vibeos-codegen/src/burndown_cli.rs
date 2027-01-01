@@ -1,5 +1,6 @@
 //! Tree-maintenance commands:
 //! - `tools/codegen obref-codemod [--write] [--only NtName] FILE.rs ...` scopes handle lookups.
+//! - `tools/codegen obref-flow [--write] [--only Name] FILE.rs ...` the same for several exits.
 //! - `tools/codegen pool-codemod [--write] [--only Function] FILE.rs ...` scopes tagged storage.
 //! - `tools/codegen ucrt-burndown [--arch A] [--top N] [--file SRC]`: how much of
 //!   ucrtbase.dll is still Microsoft's (vibeos_codegen::ucrt_burndown). A report: never
@@ -26,6 +27,7 @@ pub const NAMES: &[&str] = &[
     "port-audit",
     "unsafe-census",
     "obref-codemod",
+    "obref-flow",
     "pool-codemod",
     "unsafe-lower",
     "trampoline",
@@ -60,6 +62,10 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     if let Some(at) = args.iter().position(|a| a == "obref-codemod") {
         let root = default_root();
         return vibeos_codegen::obref_codemod::cli(&root, &args[at + 1..]);
+    }
+    if let Some(at) = args.iter().position(|a| a == "obref-flow") {
+        let root = default_root();
+        return vibeos_codegen::owner_flow::cli(&root, &args[at + 1..]);
     }
     if let Some(at) = args.iter().position(|a| a == "unsafe-lower") {
         let root = default_root();

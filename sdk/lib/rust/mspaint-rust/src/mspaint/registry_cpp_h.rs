@@ -137,7 +137,13 @@ impl RegistrySettings {
         let mut img: CImageDx = CImageDx__make_0();
         let hbmLocked: HBITMAP = imageModel.LockBitmap();
         img.Attach(hbmLocked);
-        hr = img.SaveDx(szWallpaper.as_ptr(), &GUID_NULL, 0.0, 0.0);
+        hr = img.SaveDx(
+            szWallpaper.as_ptr(),
+            szWallpaper.as_ptr(),
+            &GUID_NULL,
+            0.0,
+            0.0,
+        );
         img.Detach();
         imageModel.UnlockBitmap(hbmLocked);
         if hr < 0 {

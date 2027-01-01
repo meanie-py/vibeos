@@ -275,4 +275,5 @@ BEGIN
     IDS_SAVEERROR "無法儲存點陣圖到檔案：\n\n%s"
     IDS_CANTSENDMAIL "無法傳送郵件。"
     IDS_LOSECOLOR "這個操作會導致色彩資訊丟失。您確定要繼續嗎？"
+    IDS_WRITEOVER "The picture can only be saved by writing over the old file:\n\n%s\n\nIf that fails, for example because the disk is full, the old picture is lost. Save it anyway?"
 END

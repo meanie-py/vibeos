@@ -55,6 +55,7 @@ pub unsafe extern "C" fn SHELL32_GetDefaultShellState(pss: LPSHELLSTATE) {
     (*pss).set_fShowAllObjects((TRUE) as i32);
     (*pss).set_fShowExtensions((TRUE) as i32);
     (*pss).set_fShowCompColor((TRUE) as i32);
+    (*pss).set_fNoConfirmRecycle((TRUE) as i32); // since Windows 8
     (*pss).set_fDoubleClickInWebView((TRUE) as i32);
     (*pss).set_fShowAttribCol((TRUE) as i32);
     (*pss).set_fShowInfoTip((TRUE) as i32);

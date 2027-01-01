@@ -236,6 +236,8 @@ pub fn probe_verdicts(build: &Path, serial: &str) -> Vec<(String, String)> {
             format!("PROBE_FAIL ({l})")
         } else if line("start").is_some() {
             "PROBE_HUNG: started, never printed its done line".to_owned()
+        } else if let Some(lost) = crate::payload::startup_programs_lost(serial) {
+            format!("PROBE_NEVER_RAN: {lost}")
         } else {
             "PROBE_NEVER_RAN: no start line (the guest died or the payload never launched)"
                 .to_owned()
@@ -1210,6 +1212,11 @@ mod tests {
         assert!(one("[TEBSWITCH] done FAIL checks=3 first=worker 1\n").starts_with("PROBE_FAIL"));
         assert!(one("[TEBSWITCH] start workers=8\n[KMTEST-SWEEP] done\n").starts_with("PROBE_HUNG"));
         assert!(one("*** BUGCHECK: 0x1E\n").starts_with("PROBE_NEVER_RAN"));
+        let lost = one("[KI-EXC] explorer.exe teb=7f0 code=c0000006 rip=1\n[EXPLORER] startup: StartupHasBeenRun already set -- SKIP\n");
+        assert!(
+            lost.starts_with("PROBE_NEVER_RAN: explorer ended with 0xC0000006"),
+            "{lost}"
+        );
         fs::write(
             d.path().join("payload-selection.json"),
             r#"{"payloads":["kmtest","viewprot"]}"#,

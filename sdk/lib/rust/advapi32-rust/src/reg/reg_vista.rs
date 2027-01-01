@@ -688,6 +688,7 @@ pub unsafe extern "system" fn RegDeleteTreeA(hKey: HKEY, lpSubKey: LPCSTR) -> LO
     Ret
 }
 
+/// Creates a missing subkey, as on Windows 11. The C only opens one.
 #[no_mangle]
 pub unsafe extern "system" fn RegSetKeyValueW(
     hKey: HKEY,
@@ -697,61 +698,26 @@ pub unsafe extern "system" fn RegSetKeyValueW(
     lpData: LPCVOID,
     cbData: DWORD,
 ) -> LONG {
-    let mut KeyHandle: HANDLE = core::ptr::null_mut();
-    let mut CurKey: HANDLE;
-    let mut SubKeyHandle: HANDLE = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
-    let mut Ret: LONG;
-
-    Status = MapDefaultKey(&mut KeyHandle, hKey);
-    if !NT_SUCCESS(Status) {
-        return RtlNtStatusToDosError(Status) as LONG;
+    if lpSubKey.is_null() || *lpSubKey == 0 {
+        return RegSetValueExW(hKey, lpValueName, 0, dwType, lpData as *const BYTE, cbData);
     }
-
-    'cleanup: {
-        if !lpSubKey.is_null() {
-            let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
-            let mut SubKeyName: _UNICODE_STRING = core::mem::zeroed();
-
-            RtlInitUnicodeString(&mut SubKeyName, lpSubKey);
-
-            ObjectAttributes.Length = core::mem::size_of::<_OBJECT_ATTRIBUTES>() as ULONG;
-            ObjectAttributes.RootDirectory = KeyHandle;
-            ObjectAttributes.ObjectName = &mut SubKeyName;
-            ObjectAttributes.Attributes = OBJ_CASE_INSENSITIVE;
-            ObjectAttributes.SecurityDescriptor = core::ptr::null_mut();
-            ObjectAttributes.SecurityQualityOfService = core::ptr::null_mut();
-
-            Status = NtOpenKey(&mut SubKeyHandle, KEY_SET_VALUE, &mut ObjectAttributes);
-            if !NT_SUCCESS(Status) {
-                Ret = RtlNtStatusToDosError(Status) as LONG;
-                break 'cleanup;
-            }
-
-            CurKey = SubKeyHandle;
-        } else {
-            CurKey = KeyHandle;
-        }
-
-        Ret = RegSetValueExW(
-            CurKey as HKEY,
-            lpValueName,
-            0,
-            dwType,
-            lpData as *const BYTE,
-            cbData,
-        );
-
-        if !SubKeyHandle.is_null() {
-            NtClose(SubKeyHandle);
-        }
+    let mut key: HKEY = core::ptr::null_mut();
+    let mut result = RegCreateKeyExW(
+        hKey,
+        lpSubKey,
+        0,
+        core::ptr::null_mut(),
+        0,
+        KEY_SET_VALUE,
+        core::ptr::null_mut(),
+        &mut key,
+        core::ptr::null_mut(),
+    );
+    if result == ERROR_SUCCESS as LONG {
+        result = RegSetValueExW(key, lpValueName, 0, dwType, lpData as *const BYTE, cbData);
+        RegCloseKey(key);
     }
-
-    if (KeyHandle as ULONG_PTR) & 0x1 != 0 {
-        NtClose(KeyHandle);
-    }
-
-    Ret
+    result
 }
 
 unsafe extern "system" {

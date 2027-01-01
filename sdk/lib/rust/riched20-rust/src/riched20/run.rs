@@ -898,9 +898,9 @@ pub unsafe extern "C" fn ME_GetCharFormat(editor: *mut ME_TextEditor, from: *con
             (*fmt).dwMask &= !(CFM_UNDERLINETYPE as DWORD);
         }
         if ((*fmt).dwMask & (CFM_COLOR as DWORD)) != 0 {
-            if !(((*fmt).dwEffects & (CFE_AUTOCOLOR as DWORD))
-                & (tmp.dwEffects & (CFE_AUTOCOLOR as DWORD)))
-                != 0
+            if ((*fmt).dwEffects & (CFE_AUTOCOLOR as DWORD))
+                & (tmp.dwEffects & (CFE_AUTOCOLOR as DWORD))
+                == 0
             {
                 if (*fmt).crTextColor != tmp.crTextColor {
                     (*fmt).dwMask &= !(CFM_COLOR as DWORD);

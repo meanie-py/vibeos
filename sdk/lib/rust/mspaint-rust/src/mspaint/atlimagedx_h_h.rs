@@ -124,7 +124,16 @@ impl CImageDx {
         (*CImageDx::_shared()).Release();
         return if status == 0 /* Ok */ { S_OK } else { E_FAIL };
     }
-    pub unsafe fn SaveDx(&mut self, pszFileName: LPCWSTR, guidFileType: &GUID, xDpi: f32, yDpi: f32) -> HRESULT {
+    /// Diverges from the C: the file type comes from the extension of pszNamedLike, because
+    /// SaveDIBToFile writes to a temporary file with another name.
+    pub unsafe fn SaveDx(
+        &mut self,
+        pszFileName: LPCWSTR,
+        pszNamedLike: LPCWSTR,
+        guidFileType: &GUID,
+        xDpi: f32,
+        yDpi: f32,
+    ) -> HRESULT {
         let this_: *mut Self = self;
         const Ok: u32 = 0; // Gdiplus Ok
     
@@ -153,7 +162,7 @@ impl CImageDx {
         let mut clsid: CLSID = core::mem::zeroed();
         if IsEqualGUID!(guidFileType, core::ptr::addr_of!(GUID_NULL)) != false
         {
-            let mut strExt = CStringW::from_ptr(PathFindExtensionW(pszFileName));
+            let mut strExt = CStringW::from_ptr(PathFindExtensionW(pszNamedLike));
             clsid = CImageDx::FindCodecForExtension(strExt.GetString(), pEncoders, cEncoders);
         }
         else

@@ -1,0 +1,18 @@
+# cdchange — the disc in a CD drive is changed while a file on it is open (see cdchange.c).
+#   tools/payloads/cdchange/build.sh <arch>
+#   VIBEOS_PAYLOAD=cdchange ./vibeos-cli build --arch <arch>
+# The host changes the disc, so start this first, in another shell:
+#   python3 tools/payloads/usbunplug/unplug.py
+#   ./vibeos-cli smoke --arch <arch> --payload cdchange
+name: cdchange
+description: after a disc change the drive shows the new disc, and a file open on the old one doesn't read it
+build_hint: "tools/payloads/cdchange/build.sh {arch}"
+binaries:
+  - src: tools/payloads/cdchange/cdchange-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/cdchange.exe
+test:
+  launch_marker: "[UNPLUG] done"
+  pass_marker: "[UNPLUG] done VERDICT=PASS"
+  launch_drain_secs: 400
+  qemu_extra_args: "-drive if=none,id=disca,format=raw,media=cdrom,readonly=on,file={root}/tools/payloads/cdchange/a.iso -drive if=none,id=discb,format=raw,media=cdrom,readonly=on,file={root}/tools/payloads/cdchange/b.iso -device ich9-ahci,id=cdchange,addr=0x10 -device ide-cd,bus=cdchange.0,drive=disca,id=cdchg -chardev socket,id=qmpx,host=127.0.0.1,port=47611,server=off -mon chardev=qmpx,mode=control"

@@ -1,0 +1,22 @@
+# safesave — sdk/lib/rust/safe-save against the running system: the old file survives every
+# failed save, and the new one takes over what the module doc says.
+#   tools/payloads/safesave/build.sh <arch>
+#   VIBEOS_PAYLOAD=safesave ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload safesave
+# Links, access lists and folder rights need NTFS, so those cases are skipped here and graded
+# on Windows 11: safesave-amd64.exe [folder on a small volume].
+name: safesave
+description: saving a file through a temporary one keeps the old file when anything fails
+
+arches: [amd64, arm64]
+build_hint: "tools/payloads/safesave/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/safesave/safesave-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/safesave.exe
+
+test:
+  launch_marker: "[SAFESAVE] done"
+  pass_marker: "[SAFESAVE] done VERDICT=PASS"
+  launch_drain_secs: 180
