@@ -164,17 +164,55 @@ pub unsafe extern "C" fn GetDIBHeight(hBitmap: HBITMAP) -> i32 {
     GetObjectW((hBitmap).cast(), core::mem::size_of::<BITMAP>() as i32, core::ptr::addr_of_mut!(bm) as LPVOID);
     return bm.bmHeight;
 }
+/// The picture can be written, but not through a temporary file. May the old one be risked?
+unsafe fn MayWriteOver(FileName: LPCWSTR) -> bool {
+    let mut strText = CStringW::new();
+    let mut strProgramName = CStringW::new();
+    atl_format!(
+        strText,
+        CStringW::from_resource(IDS_WRITEOVER).GetString(),
+        FileName
+    );
+    strProgramName.LoadStringW(IDS_PROGRAMNAME);
+    mainWindow.__base0.MessageBoxW(
+        strText.GetString(),
+        strProgramName.GetString(),
+        MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+    ) as u32
+        == IDYES
+}
+
+/// Diverges from the C, which lets GDI+ write over the old file and so loses it when the save
+/// fails: the picture goes to a temporary file first (see the safe-save crate).
 #[no_mangle]
 pub unsafe extern "C" fn SaveDIBToFile(hBitmap: HBITMAP, FileName: LPCWSTR, fIsMainFile: BOOL, guidFileType: &GUID) -> BOOL {
-    let mut waitCursor = CWaitCursor__make_0();
-
-    let mut img = CImageDx__make_0();
-    img.Attach(hBitmap);
-    let hr: HRESULT = img.SaveDx(FileName, guidFileType, g_xDpi, g_yDpi);
-    img.Detach();
-
-    if ((hr) < 0)
-    {
+    let write = |pszWriteTo: LPCWSTR| -> bool {
+        let mut waitCursor = CWaitCursor__make_0();
+        let mut img = CImageDx__make_0();
+        img.Attach(hBitmap);
+        let hr: HRESULT = img.SaveDx(pszWriteTo, FileName, guidFileType, g_xDpi, g_yDpi);
+        img.Detach();
+        hr >= 0
+    };
+    let name = core::slice::from_raw_parts(FileName, lstrlenW(FileName) as usize);
+    let result = safe_save::SafeSave::begin(name).and_then(|save| {
+        if write(save.path().as_ptr()) {
+            save.commit()
+        } else {
+            Err(safe_save::Error::Refused(0))
+        }
+    });
+    let saved = match result {
+        Ok(()) => true,
+        Err(safe_save::Error::CannotReplace(_)) => {
+            if !MayWriteOver(FileName) {
+                return (FALSE) as BOOL;
+            }
+            write(FileName)
+        }
+        Err(safe_save::Error::Refused(_)) => false,
+    };
+    if !saved {
         ShowError((IDS_SAVEERROR) as INT, FileName);
         return (FALSE) as BOOL;
     }
