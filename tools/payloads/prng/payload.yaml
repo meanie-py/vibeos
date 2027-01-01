@@ -1,0 +1,19 @@
+# prng: ProcessPrng fills any size and always returns TRUE, for a program with few rights too. The same program
+# passes on Windows 11: prng.win11.txt, with the cases' own lines at the end (there each was started by hand).
+#   tools/payloads/prng/build.sh <arch>
+#   VIBEOS_PAYLOAD=prng ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload prng
+name: prng
+description: ProcessPrng fills any size and always returns TRUE
+
+build_hint: "tools/payloads/prng/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/prng/prng-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/prng.exe
+
+test:
+  launch_marker: "[PRNG] done"
+  pass_marker: "[PRNG] done VERDICT=PASS"
+  launch_drain_secs: 600
