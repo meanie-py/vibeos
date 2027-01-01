@@ -2689,6 +2689,38 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   under the file's lock before INDELETE is set, and set it only if no new reference came in meanwhile.
   **Done when:** a kmtest that drops the last reference of a section with a dirty page while another
   thread flushes the file under PagingIoResource finishes, and the page is on the disk.
+- **A purge can miss pages, only in files over 1 MB changed through a mapping from back to front (OPEN, fix on
+  branch `last-page-alone`, 2026-12-31).** `MmPurgeSegment` (`mm/section.rs`) takes the last page table that was added for
+  the end of the file's pages, not the one with the highest offset. A table covers 1 MB, so a larger file whose pages
+  did not come in order keeps old ones when it is cut or overwritten, and shows its own earlier contents when it
+  grows again: 1,280 pages of a 6 MB file (20261231-210959-CUvo1n, payload `flushgrow`; Windows 11: 0). Files written
+  with WriteFile are not affected (payload `overwrite`): FAT zeroes the part in front of such a write first.
+  **Owner:** conformance. **Plan:** this entry. **Next:** land `last-page-alone` after `overwrite-refused`.
+  **Done when:** payload `overwrite` has the case through a mapping and passes, and `flushgrow` shows 0 pages.
+- **A file shortened to the middle of a page can keep that page's old bytes (OPEN, from reading, 2026-12-31; not
+  seen in a run).** `CcSetFileSizes` clears them through the cache map. FAT sets one up first when the file has none
+  (`FatSetEndOfFileInfo`, `FatSetAllocationInfo`), but if it finds one that is being given up by another handle's
+  close, that one can be gone before the new size is set. The bytes past the end then stay in memory, and a file that
+  grows again while the page is there shows its own earlier contents.
+  **Owner:** conformance. **Plan:** this entry. **Next:** let both functions set up a map whenever this file object
+  has none of its own (`PrivateCacheMap`), which keeps the map until the size is set. **Done when:** payload
+  `overwrite` has a case that writes, closes, shortens to 1,000 bytes and lengthens again through a new handle, at
+  different moments after the close, and a run with a pause at that place is red without the change and green with it.
+- **A file with an open view can be replaced or shortened once its section handle is closed (OPEN, seen
+  2026-12-28; arm64, FAT, 3 of 3 boots, batch 544 included).** Windows 11 answers CREATE_ALWAYS and a
+  shorter end with error 1224 as long as a section or a view of the file exists, on NTFS and on FAT32.
+  Here both work when only the view is left. By reading: `MmCanFileBeTruncated` (`mm/section.rs`) looks at
+  `SectionCount`, which falls with the section object, and a view holds only the segment.
+  FAT also deletes a file that a program has mapped, by a section or a view; Windows' FAT32 answers
+  error 5 (NTFS deletes it).
+  **Owner:** conformance. **Plan:** this entry. **Next:** count a program's views of a data segment, not the
+  cache's own, and refuse while there is one. **Done when:** payload `overwrite` has no
+  "(known)" rows left on FAT, and its list of them is gone.
+- [ ] **`MmCreateDataFileSection` never sets the section's `Reserve` flag**, not even for SEC_RESERVE, nor
+  does the C. `MmExtendSection` skips sections that have it, so the cache's own section gets a length once
+  the file grows. Found by fex, 2026-12-31. **Owner:** none. **Plan:** this entry. **Next:** read who else
+  looks at the flag and what `NtQuerySection` would report. **Done when:** the flag is set, or a comment
+  says why not.
 - **No thread gets a default input context, so input methods can't work (OPEN, 2026-12-31, read in the code).** `ImmGetContext`
   gives null. `IS_IMM_MODE` in win32k's `main.rs` always says no; the C, and our other files, look at `SRVINFO_IMM32`.
   `win32u_apitest` `NtUserGetThreadState` (:87 :212), `comctl32_apitest` `buttonv6` (:796), and probably the `imm32_apitest` rows.
