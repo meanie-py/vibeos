@@ -453,6 +453,21 @@ def test_an_answer_file_names_the_second_disk(
         vm.stop()
 
 
+@pytest.mark.timeout(7200)
+def test_an_answer_file_names_a_disk_that_holds_data(arch: str, work: Path) -> None:
+    """The only disk holds data without a partition table and the answer file names it, so setup
+    installs there without a question."""
+    disk = _disk(work)
+    _write(disk, 4096, 512)
+    install._remaster(arch, work, "DestinationDiskNumber = 0")
+    stage = install._stage(arch, disk, installed=False)
+    stage.watch = setupscreen.Watch(work / "pages")  # type: ignore[attr-defined]
+    vm, serial, failure = install._boot(stage, work / "setup")
+    vm.stop()
+    assert failure is None, f"{failure}\n{serial[-3000:]}"
+    print("[setup-answers] unattended: installed onto the named disk, which held data")
+
+
 def test_the_first_disk_is_left_alone(arch: str, work: Path) -> None:
     """Disk 0 holds something without a partition table, and the user installs onto the blank
     disk 1. UEFI starts from any disk; the BIOS starts from disk 0, so there setup has to stop."""
