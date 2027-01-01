@@ -595,6 +595,17 @@ impl Link {
         })
     }
 
+    /// The NDIS adapter of this link was removed, and `mac` is the one that came after it. Its lease is asked
+    /// for anew; what is still queued was for the old one.
+    fn new_adapter(&mut self, slot: usize, mac: [u8; 6]) {
+        self.phy = AnyPhy::Ndis(crate::ndisphy::NdisPhy::new(mac));
+        self.iface.set_hardware_addr(HardwareAddress::Ethernet(EthernetAddress(mac)));
+        self.link_up = None;
+        self.loopq.clear();
+        crate::netcfg::set_mac(slot, mac, NAME_NDIS);
+        nsprint!("[NETSTACK] adapter {}: back, as {:02x?}\n", slot, mac);
+    }
+
     /// Move the DHCP client into the shared set (`to_shared`) or back to the link's own.
     #[inline(never)]
     fn move_dhcp(&mut self, shared: &mut SocketSet<'static>, to_shared: bool) {
@@ -821,9 +832,16 @@ unsafe extern "system" fn worker(_context: PVOID) {
     loop {
         crate::watch::beat();
         crate::watch::phase(crate::watch::Phase::Poll, 0);
-        // An NDIS miniport bound: a link of its own.
-        if ndis && links.len() < crate::netcfg::ADAPTER_SLOTS {
-            if let Some(mac) = crate::ndis::poll_bound() {
+        // An NDIS miniport bound: a link of its own, or the one its predecessor had.
+        let again = links.iter().position(|l| matches!(l.phy, AnyPhy::Ndis(_)));
+        if ndis && (again.is_some() || links.len() < crate::netcfg::ADAPTER_SLOTS) {
+            let bound = crate::ndis::poll_bound();
+            if let (Some(mac), Some(slot)) = (bound, again) {
+                let link = &mut links[slot];
+                let set = if slot == primary { &mut sockets } else { &mut link.own };
+                sockets_dhcp(set, link.dhcp).reset();
+                link.new_adapter(slot, mac);
+            } else if let Some(mac) = bound {
                 let slot = links.len();
                 links.push(Link::new(slot, AnyPhy::Ndis(crate::ndisphy::NdisPhy::new(mac)), crate::ndis::rx_event(), NAME_NDIS));
                 if slot == 0 {
@@ -881,7 +899,10 @@ unsafe extern "system" fn worker(_context: PVOID) {
                 if lease.is_none() && link.lease.is_some() {
                     nsprint!("[NETSTACK] dhcp lease lost on adapter {}\n", i);
                 }
-                link.lease = lease;
+                let old = core::mem::replace(&mut link.lease, lease);
+                if let Some(old) = old.filter(|old| i == primary && link.lease.as_ref().map(|l| l.ip) != Some(old.ip)) {
+                    crate::tditrans::address_gone(&mut sockets, &mut tdi_state, old.ip);
+                }
                 let iface = &link.iface;
                 let on_link = |o: [u8; 4]| {
                     iface.ip_addrs().iter().any(|c| c.contains_addr(&IpAddress::v4(o[0], o[1], o[2], o[3])))

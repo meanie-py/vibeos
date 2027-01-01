@@ -2,8 +2,9 @@
 pub static RUSTCONV_WSTR_0D1A236C5C8A: [u16; 5] = [0x0042u16, 0x0069, 0x006E, 0x0064, 0x0000];
 
 use crate::prelude::*;
-use ntkrnl_sys::ddk::{ExAllocatePool, ExFreePool, KEY_VALUE_PARTIAL_INFORMATION, LIST_ENTRY, _OBJECT_ATTRIBUTES, PDEVICE_OBJECT, PIO_STACK_LOCATION, PIRP, PKEY_VALUE_PARTIAL_INFORMATION, PSCATTER_GATHER_LIST, PSTRING, RtlCompareUnicodeString, RtlInitUnicodeString, RtlUpcaseUnicodeString, ZwClose, ZwOpenKey, ZwQueryValueKey};
+use ntkrnl_sys::ddk::{ExAllocatePool, ExFreePool, KEVENT, KMUTEX, KeInitializeEvent, KeInitializeMutex, KeReleaseMutex, KeWaitForSingleObject, LARGE_INTEGER, _EVENT_TYPE_NotificationEvent, _KWAIT_REASON_Executive, _MODE_KernelMode, KEY_VALUE_PARTIAL_INFORMATION, LIST_ENTRY, _OBJECT_ATTRIBUTES, PDEVICE_OBJECT, PIO_STACK_LOCATION, PIRP, PKEY_VALUE_PARTIAL_INFORMATION, PSCATTER_GATHER_LIST, PSTRING, RtlCompareUnicodeString, RtlInitUnicodeString, RtlUpcaseUnicodeString, ZwClose, ZwOpenKey, ZwQueryValueKey};
 use core::ffi::c_void;
+use core::sync::atomic::Ordering;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -38,6 +39,91 @@ pub static mut ProtocolListHead: LIST_ENTRY = _LIST_ENTRY {
 pub static mut ProtocolListLock: KSPIN_LOCK = 0;
 
 pub const WORKER_TEST: i32 = 0;
+
+/// What a protocol's binding handle points to: the binding, and how many calls and completions are using it.
+#[repr(C)]
+struct OpenBinding {
+    binding: ADAPTER_BINDING,
+    /// One for the open itself, one for each send, request and transfer that isn't finished. CLOSING is added
+    /// once the protocol closes the adapter: from then on nothing new starts.
+    uses: core::sync::atomic::AtomicI32,
+    unused: KEVENT,
+}
+const CLOSING: i32 = 1 << 30;
+/// ndis.h: STATUS_NDIS_CLOSING. bindgen drops the macro.
+const NDIS_STATUS_CLOSING: NDIS_STATUS = 0xC001_0002u32 as NDIS_STATUS;
+
+/// Start using a binding. False once it is being closed.
+unsafe fn use_binding(binding: PADAPTER_BINDING) -> bool {
+    let uses = &(*(binding as *mut OpenBinding)).uses;
+    uses.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n & CLOSING == 0).then_some(n + 1)).is_ok()
+}
+
+/// The end of what `use_binding` started. The binding may be gone afterwards.
+pub unsafe fn done_with_binding(binding: PADAPTER_BINDING) {
+    let open = binding as *mut OpenBinding;
+    if (*open).uses.fetch_sub(1, Ordering::AcqRel) - 1 == CLOSING {
+        KeSetEvent(&raw mut (*open).unused, IO_NO_INCREMENT as KPRIORITY, FALSE as BOOLEAN);
+    }
+}
+
+/// Held while protocols are bound to adapters or unbound from them, so that nobody binds to an adapter that is
+/// going away.
+static mut BINDING_CHANGES: KMUTEX = unsafe { core::mem::zeroed() };
+
+pub unsafe fn init_binding_changes() {
+    KeInitializeMutex(&raw mut BINDING_CHANGES, 0);
+}
+
+pub struct BindingChanges;
+impl BindingChanges {
+    pub unsafe fn lock() -> Self {
+        KeWaitForSingleObject(&raw mut BINDING_CHANGES as PVOID, _KWAIT_REASON_Executive, _MODE_KernelMode as _, FALSE as BOOLEAN, core::ptr::null_mut());
+        BindingChanges
+    }
+}
+impl Drop for BindingChanges {
+    fn drop(&mut self) {
+        unsafe { KeReleaseMutex(&raw mut BINDING_CHANGES, FALSE as BOOLEAN) };
+    }
+}
+
+/// What NdisCompleteUnbindAdapter gets back from a protocol that finishes its unbinding later.
+#[repr(C)]
+struct Unbinding {
+    done: KEVENT,
+}
+
+/// Have every protocol close its binding to this adapter. PASSIVE_LEVEL, with `BindingChanges` held.
+pub unsafe fn unbind_protocols(Adapter: PLOGICAL_ADAPTER) {
+    loop {
+        let mut OldIrql: KIRQL = 0;
+        KeAcquireSpinLock(&raw mut (*Adapter).NdisMiniportBlock.Lock, &raw mut OldIrql);
+        let first = (*Adapter).ProtocolListHead.Flink;
+        let last = first == &raw mut (*Adapter).ProtocolListHead;
+        KeReleaseSpinLock(&raw mut (*Adapter).NdisMiniportBlock.Lock, OldIrql);
+        if last {
+            return;
+        }
+        let binding: PADAPTER_BINDING = CONTAINING_RECORD!(first, ADAPTER_BINDING, AdapterListEntry);
+        let mut Status: NDIS_STATUS = NDIS_STATUS_SUCCESS;
+        if let Some(unbind) = (*(*binding).ProtocolBinding).Chars.__bindgen_anon_1.UnbindAdapterHandler {
+            let mut unbinding: Unbinding = core::mem::zeroed();
+            KeInitializeEvent(&raw mut unbinding.done, _EVENT_TYPE_NotificationEvent, FALSE as BOOLEAN);
+            unbind(&raw mut Status, (*binding).NdisOpenBlock.ProtocolBindingContext, &raw mut unbinding as NDIS_HANDLE);
+            if Status == NDIS_STATUS_PENDING {
+                KeWaitForSingleObject(&raw mut unbinding.done as PVOID, _KWAIT_REASON_Executive, _MODE_KernelMode as _, FALSE as BOOLEAN, core::ptr::null_mut());
+            }
+        }
+        KeAcquireSpinLock(&raw mut (*Adapter).NdisMiniportBlock.Lock, &raw mut OldIrql);
+        let still_open = (*Adapter).ProtocolListHead.Flink == first;
+        KeReleaseSpinLock(&raw mut (*Adapter).NdisMiniportBlock.Lock, OldIrql);
+        if still_open {
+            // The protocol didn't close it. The adapter goes away all the same.
+            NdisCloseAdapter(&raw mut Status, binding as NDIS_HANDLE);
+        }
+    }
+}
 
 #[repr(C)]
 pub struct _DMA_CONTEXT {
@@ -108,11 +194,11 @@ pub unsafe extern "C" fn ProSendAndFreePnPEvent(
   {
      AdapterBinding = CONTAINING_RECORD!(CurrentEntry, ADAPTER_BINDING, AdapterListEntry);
 
-     let PnPEventHandler = (*(*AdapterBinding).ProtocolBinding).Chars.__bindgen_anon_1.PnPEventHandler
-         .unwrap_unchecked();
-     Status = PnPEventHandler(
-      (*AdapterBinding).NdisOpenBlock.ProtocolBindingContext,
-      PnPEvent);
+     // A protocol needn't have a handler; then it has nothing against the event.
+     Status = match (*(*AdapterBinding).ProtocolBinding).Chars.__bindgen_anon_1.PnPEventHandler {
+         Some(handler) => handler((*AdapterBinding).NdisOpenBlock.ProtocolBindingContext, PnPEvent),
+         None => NDIS_STATUS_SUCCESS,
+     };
 
      if Status == NDIS_STATUS_PENDING
      {
@@ -248,14 +334,12 @@ pub unsafe extern "system" fn NdisCompleteBindAdapter(
 pub unsafe extern "system" fn NdisCompleteUnbindAdapter(
         UnbindAdapterContext: NDIS_HANDLE,
         Status: NDIS_STATUS) {
-  let Protocol: *mut PROTOCOL_BINDING = UnbindAdapterContext as *mut PROTOCOL_BINDING;
-
   if !NT_SUCCESS!(Status) {
       NDIS_DbgPrint!(MIN_TRACE, b"Unbinding failed (%x)\n\0".as_ptr() as *const i8, Status);
-      return;
   }
 
-  ExInterlockedRemoveEntryList!(core::ptr::addr_of_mut!((*Protocol).ListEntry), core::ptr::addr_of_mut!(ProtocolListLock));
+  // The C takes the protocol off the list of all protocols here, so it would never be bound again.
+  KeSetEvent(&raw mut (*(UnbindAdapterContext as *mut Unbinding)).done, IO_NO_INCREMENT as KPRIORITY, FALSE as BOOLEAN);
 }
 #[no_mangle]
 pub unsafe extern "C" fn ProIndicatePacket(Adapter: PLOGICAL_ADAPTER, Packet: PNDIS_PACKET) -> NDIS_STATUS {
@@ -341,20 +425,34 @@ pub unsafe extern "system" fn ProRequest(MacBindingHandle: NDIS_HANDLE, NdisRequ
 
     AdapterBinding = GET_ADAPTER_BINDING!(MacBindingHandle);
 
+    if !use_binding(AdapterBinding) {
+        return NDIS_STATUS_CLOSING;
+    }
+
+    // One for the request, one for this call
+    (*(AdapterBinding as *mut OpenBinding)).uses.fetch_add(1, Ordering::AcqRel);
+
     Adapter = (*AdapterBinding).Adapter;
 
     (*MacBlock).Binding = &raw mut (*AdapterBinding).NdisOpenBlock as PNDIS_OPEN_BLOCK;
 
     if false {
         MiniQueueWorkItem(Adapter, NdisWorkItemRequest, (NdisRequest).cast(), FALSE);
+        done_with_binding(AdapterBinding);
         return NDIS_STATUS_PENDING;
     }
     if MiniIsBusy(Adapter, NdisWorkItemRequest) != 0 {
         MiniQueueWorkItem(Adapter, NdisWorkItemRequest, (NdisRequest).cast(), FALSE);
+        done_with_binding(AdapterBinding);
         return NDIS_STATUS_PENDING;
     }
 
-    return MiniDoRequest(Adapter, NdisRequest);
+    let Status = MiniDoRequest(Adapter, NdisRequest);
+    done_with_binding(AdapterBinding);
+    if Status != NDIS_STATUS_PENDING {
+        done_with_binding(AdapterBinding); // otherwise MiniRequestComplete does this
+    }
+    return Status;
 }
 #[no_mangle]
 pub unsafe extern "system" fn ProReset(MacBindingHandle: NDIS_HANDLE) -> NDIS_STATUS {
@@ -476,6 +574,21 @@ pub unsafe extern "C" fn proSendPacketToMiniport(Adapter: PLOGICAL_ADAPTER, mut 
 
 #[no_mangle]
 pub unsafe extern "system" fn ProSend(MacBindingHandle: NDIS_HANDLE, Packet: PNDIS_PACKET) -> NDIS_STATUS {
+    let AdapterBinding: PADAPTER_BINDING = GET_ADAPTER_BINDING!(MacBindingHandle);
+    if !use_binding(AdapterBinding) {
+        return NDIS_STATUS_CLOSING;
+    }
+    // One for the packet, one for this call: the packet can be complete while the driver's handler still runs.
+    (*(AdapterBinding as *mut OpenBinding)).uses.fetch_add(1, Ordering::AcqRel);
+    let Status = send_packet(MacBindingHandle, Packet);
+    done_with_binding(AdapterBinding);
+    if Status != NDIS_STATUS_PENDING {
+        done_with_binding(AdapterBinding); // otherwise MiniSendComplete does this
+    }
+    return Status;
+}
+
+unsafe fn send_packet(MacBindingHandle: NDIS_HANDLE, Packet: PNDIS_PACKET) -> NDIS_STATUS {
     let mut AdapterBinding: PADAPTER_BINDING = core::ptr::null_mut();
     let mut Adapter: PLOGICAL_ADAPTER = core::ptr::null_mut();
     let mut NdisBuffer: PNDIS_BUFFER = core::ptr::null_mut();
@@ -597,6 +710,26 @@ pub unsafe extern "system" fn ProSendPackets(NdisBindingHandle: NDIS_HANDLE, Pac
     let mut NdisStatus: NDIS_STATUS = 0;
     let mut i: UINT = 0;
 
+    // The calls below, on top of one for each packet: the last packet can be complete while they still run.
+    if !use_binding(AdapterBinding) {
+        while i < NumberOfPackets {
+            (*(*AdapterBinding).ProtocolBinding).Chars.__bindgen_anon_1.__bindgen_anon_2.SendCompleteHandler.unwrap_unchecked()(
+                (*AdapterBinding).NdisOpenBlock.ProtocolBindingContext,
+                *PacketArray.offset(i as isize),
+                NDIS_STATUS_CLOSING,
+            );
+            i += 1;
+        }
+        return;
+    }
+    while i < NumberOfPackets {
+        // MiniSendComplete finds the binding here. The C sets it in ProSend only.
+        (**PacketArray.offset(i as isize)).Reserved[1 as usize] = NdisBindingHandle as ULONG_PTR;
+        (*(AdapterBinding as *mut OpenBinding)).uses.fetch_add(1, Ordering::AcqRel);
+        i += 1;
+    }
+    i = 0;
+
     if (*(*Adapter).NdisMiniportBlock.DriverHandle)
         .MiniportCharacteristics
         .SendPacketsHandler
@@ -670,6 +803,7 @@ pub unsafe extern "system" fn ProSendPackets(NdisBindingHandle: NDIS_HANDLE, Pac
             KeLowerIrql(RaiseOldIrql);
         }
     }
+    done_with_binding(AdapterBinding);
 }
 #[no_mangle]
 pub unsafe extern "system" fn ProTransferData(MacBindingHandle: NDIS_HANDLE, MacReceiveContext: NDIS_HANDLE, ByteOffset: UINT, BytesToTransfer: UINT, Packet: PNDIS_PACKET, BytesTransferred: PUINT) -> NDIS_STATUS {
@@ -679,6 +813,12 @@ pub unsafe extern "system" fn ProTransferData(MacBindingHandle: NDIS_HANDLE, Mac
     let mut OldIrql: KIRQL = 0;
 
     NDIS_DbgPrint!(MAX_TRACE, b"Called.\n\0".as_ptr() as *const i8);
+
+    if !use_binding(AdapterBinding) {
+        return NDIS_STATUS_CLOSING;
+    }
+    // MiniTransferDataComplete finds the binding here. The C doesn't set it.
+    (*Packet).Reserved[1 as usize] = MacBindingHandle as ULONG_PTR;
 
     if !(*Adapter).NdisMiniportBlock.IndicatedPacket[KeGetCurrentProcessorNumber() as usize].is_null() {
         NDIS_DbgPrint!(MAX_TRACE, b"LoopPacket\n\0".as_ptr() as *const i8);
@@ -690,6 +830,7 @@ pub unsafe extern "system" fn ProTransferData(MacBindingHandle: NDIS_HANDLE, Mac
             0,
             BytesTransferred,
         );
+        done_with_binding(AdapterBinding);
         return NDIS_STATUS_SUCCESS;
     }
 
@@ -710,13 +851,20 @@ pub unsafe extern "system" fn ProTransferData(MacBindingHandle: NDIS_HANDLE, Mac
 
     KeLowerIrql(OldIrql);
 
+    if Status != NDIS_STATUS_PENDING {
+        done_with_binding(AdapterBinding); // otherwise MiniTransferDataComplete does this
+    }
     return Status;
 }
 #[no_mangle]
 pub unsafe extern "system" fn NdisCloseAdapter(Status: PNDIS_STATUS, NdisBindingHandle: NDIS_HANDLE) -> () {
     let AdapterBinding: PADAPTER_BINDING = GET_ADAPTER_BINDING!(NdisBindingHandle);
+    let open = AdapterBinding as *mut OpenBinding;
 
     NDIS_DbgPrint!(MAX_TRACE, b"Called.\n\0".as_ptr() as *const i8);
+
+    /* Nothing new from here on */
+    (*open).uses.fetch_or(CLOSING, Ordering::AcqRel);
 
     /* Remove from protocol's bound adapters list */
     ExInterlockedRemoveEntryList!(
@@ -730,7 +878,20 @@ pub unsafe extern "system" fn NdisCloseAdapter(Status: PNDIS_STATUS, NdisBinding
         core::ptr::addr_of_mut!((*(*AdapterBinding).Adapter).NdisMiniportBlock.Lock),
     );
 
-    ExFreePool(AdapterBinding as PVOID);
+    /* No indication can reach the binding now: they walk that list with the lock held. What the protocol has
+     * started is still to finish (the C doesn't wait for it). */
+    done_with_binding(AdapterBinding);
+    let mut limit: LARGE_INTEGER = core::mem::zeroed();
+    limit.QuadPart = -30 * 10_000_000;
+    if KeWaitForSingleObject(&raw mut (*open).unused as PVOID, _KWAIT_REASON_Executive, _MODE_KernelMode as _, FALSE as BOOLEAN, &raw mut limit) == STATUS_SUCCESS {
+        ExFreePool(AdapterBinding as PVOID);
+    } else {
+        /* A driver that never completes a send. Its completion may still come, so the memory stays. */
+        ntkrnl_sys::driver_ddk::DbgPrint(
+            c"[NDIS] %d calls on a closed binding aren't finished after 30 s\n".as_ptr(),
+            (*open).uses.load(Ordering::Acquire) & !CLOSING,
+        );
+    }
 
     *Status = NDIS_STATUS_SUCCESS;
 }
@@ -823,7 +984,7 @@ pub unsafe extern "system" fn NdisOpenAdapter(
 
     AdapterBinding = ExAllocatePool(
         NonPagedPool,
-        core::mem::size_of::<ADAPTER_BINDING>() as SIZE_T,
+        core::mem::size_of::<OpenBinding>() as SIZE_T,
     ) as PADAPTER_BINDING;
     if AdapterBinding.is_null() {
         NDIS_DbgPrint!(
@@ -836,8 +997,11 @@ pub unsafe extern "system" fn NdisOpenAdapter(
 
     RtlZeroMemory!(
         AdapterBinding as PVOID,
-        core::mem::size_of::<ADAPTER_BINDING>() as SIZE_T,
+        core::mem::size_of::<OpenBinding>() as SIZE_T,
     );
+    let open = AdapterBinding as *mut OpenBinding;
+    (*open).uses.store(1, Ordering::Release);
+    KeInitializeEvent(&raw mut (*open).unused, _EVENT_TYPE_NotificationEvent, FALSE as BOOLEAN);
 
     (*AdapterBinding).ProtocolBinding = Protocol;
     (*AdapterBinding).Adapter = Adapter;
@@ -1292,6 +1456,8 @@ pub unsafe extern "system" fn NdisRegisterProtocol(
 
     *NdisProtocolHandle = Protocol as PVOID;
 
+    /* Until the protocol is on the list: an adapter that starts meanwhile either is found here or finds it there */
+    let binding_changes = BindingChanges::lock();
     ndisBindMiniportsToProtocol(Status, Protocol);
 
     /* Should we only send this if ndisBindMiniportsToProtocol succeeds? */
@@ -1327,6 +1493,7 @@ pub unsafe extern "system" fn NdisRegisterProtocol(
         ExFreePool(Protocol as PVOID);
         *NdisProtocolHandle = core::ptr::null_mut();
     }
+    drop(binding_changes);
 }
 #[no_mangle]
 pub unsafe extern "system" fn NdisRequest(Status: PNDIS_STATUS, NdisBindingHandle: NDIS_HANDLE, NdisRequest: PNDIS_REQUEST) {

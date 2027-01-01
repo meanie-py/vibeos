@@ -36,6 +36,8 @@ const STATUS_INSUFFICIENT_RESOURCES: NTSTATUS = 0xC000_009Au32 as NTSTATUS;
 const STATUS_IO_TIMEOUT: NTSTATUS = 0xC000_00B5u32 as NTSTATUS;
 /// Windows' default connect timeout: the initial SYN plus two retries (3s, 6s, 12s).
 const CONNECT_TIMEOUT_MS: i64 = 21_000;
+const STATUS_LOCAL_DISCONNECT: NTSTATUS = 0xC000_013Bu32 as NTSTATUS;
+const STATUS_INVALID_ADDRESS: NTSTATUS = 0xC000_0141u32 as NTSTATUS;
 const STATUS_CONNECTION_RESET: NTSTATUS = 0xC000_020Du32 as NTSTATUS;
 /// What a request gets once there is no engine to carry it (WSAENETUNREACH).
 const STATUS_ADDRESS_NOT_ASSOCIATED: NTSTATUS = 0xC000_0239u32 as NTSTATUS;
@@ -571,6 +573,8 @@ struct Conn {
     tail: Vec<u8>,
     /// End the connection in order as soon as `tail` and `send_q` are empty.
     ending: bool,
+    /// Ended by this machine, whose address it used is gone (`address_gone`).
+    ended_here: bool,
 }
 
 /// Puts what fits of `tail` into the socket, and drops it when the connection is gone.
@@ -944,6 +948,7 @@ fn apply(
                 disconnected: false,
                 tail: Vec::new(),
                 ending: false,
+                ended_here: false,
             });
         }
         Cmd::SetEvent { addr_id, ev_type, handler, context } => {
@@ -964,6 +969,10 @@ fn apply(
             }
         }
         Cmd::Connect { conn_id, ip, port, irp } => {
+            if !reachable(iface, ip) {
+                complete(irp, STATUS_NETWORK_UNREACHABLE, 0);
+                return;
+            }
             // Fresh tcp socket for this connection.
             let want = window_for(rx_frames, windows_in_use(sockets, &state.closing));
             let Some((rx, tx)) = buffer(want).zip(buffer(want.max(TX_BUF_MIN))) else {
@@ -1143,6 +1152,12 @@ fn apply(
             let mut sent = 0usize;
             let mut src_port = 0u16;
             let broadcast = is_broadcast(iface, ip);
+            if !broadcast && !reachable(iface, ip) {
+                // Windows 11 tells a socket bound to the address that is gone from any other.
+                let bound = state.addr(addr_id).is_some_and(|a| a.local_ip != [0; 4] && a.local_ip[0] != 127);
+                complete(irp, if bound { STATUS_INVALID_ADDRESS } else { STATUS_NETWORK_UNREACHABLE }, 0);
+                return;
+            }
             // Allocated outside the PENDING spinlock; filled under it.
             let mut local_copy: Vec<u8> = if broadcast { alloc::vec![0u8; len] } else { Vec::new() };
             if let Some(a) = state.addr(addr_id) {
@@ -1553,6 +1568,11 @@ fn iface_ipv4(iface: &Interface) -> [u8; 4] {
     iface.ipv4_addr().map(|a| a.octets()).unwrap_or([0, 0, 0, 0])
 }
 
+/// Without an address of its own this machine reaches only itself.
+fn reachable(iface: &Interface, ip: [u8; 4]) -> bool {
+    ip[0] == 127 || iface.ip_addrs().iter().any(|c| matches!(c.address(), IpAddress::Ipv4(a) if a.octets()[0] != 127))
+}
+
 /// An IpAddress's octets, falling back to the interface IP when unspecified
 /// (a socket's local endpoint can read 0.0.0.0 until traffic flows).
 fn ip_octets(a: IpAddress, iface: &Interface) -> [u8; 4] {
@@ -1931,12 +1951,40 @@ fn deliver_received(s: &mut tcp::Socket, c: &mut Conn) {
         c.ended |= matches!(s.recv(|_| (0, ())), Err(tcp::RecvError::Finished));
         let status = if c.ended {
             STATUS_SUCCESS
+        } else if c.ended_here {
+            STATUS_LOCAL_DISCONNECT
         } else {
             STATUS_CONNECTION_RESET
         };
         for (irp, _, _) in c.recv.drain(..) {
             complete(irp, status, 0);
         }
+    }
+}
+
+/// This machine no longer has the address `ip`: the connections that use it end at once (smoltcp would reset
+/// them itself, without saying why). As on Windows 11, a waiting receive gets WSAECONNABORTED, a later send
+/// WSAECONNRESET, and a listening socket stays.
+pub fn address_gone(sockets: &mut SocketSet<'static>, state: &mut TdiState, ip: [u8; 4]) {
+    let ip = IpAddress::v4(ip[0], ip[1], ip[2], ip[3]);
+    let mut end = |h: SocketHandle| {
+        let s = sockets.get_mut::<tcp::Socket>(h);
+        let uses = s.is_open() && s.local_endpoint().is_some_and(|e| e.addr == ip);
+        if uses {
+            s.abort();
+        }
+        uses
+    };
+    for c in state.conns.iter_mut() {
+        c.ended_here |= c.handle.is_some_and(&mut end);
+    }
+    for lp in &state.listen_ports {
+        for &h in lp.shadows.iter().chain(&lp.ready) {
+            end(h);
+        }
+    }
+    for c in &state.closing {
+        end(c.socket);
     }
 }
 

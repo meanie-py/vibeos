@@ -30,7 +30,7 @@ use crate::ndis::config::NdisOpenConfiguration;
 use ntkrnl_sys::ddk::{
     ExFreePool, ExQueueWorkItem, IoAllocateMdl, IoConnectInterrupt, IoCreateDevice, IoCreateSymbolicLink,
     IoDeleteDevice, IoDeleteSymbolicLink, IoDisconnectInterrupt, IoFreeMdl, KeCancelTimer, KeInitializeDpc,
-    KeInitializeEvent, KeInitializeTimer, KeInsertQueueDpc, KeRemoveQueueDpc, KeSetTimerEx,
+    KeFlushQueuedDpcs, KeInitializeEvent, KeInitializeTimer, KeInsertQueueDpc, KeRemoveQueueDpc, KeSetTimerEx,
     KeSynchronizeExecution, KeWaitForSingleObject, MmBuildMdlForNonPagedPool, MmGetPhysicalAddress,
 };
 use core::ptr::{null_mut, addr_of_mut};
@@ -328,6 +328,7 @@ unsafe extern "system" fn shim_initialize(
     if (*a6).ctx.is_null() || !(*a6).have_gen {
         log6!("the miniport set no %s attributes\n",
             if (*a6).ctx.is_null() { b"registration\0".as_ptr() } else { b"general\0".as_ptr() });
+        undo_initialize(a6);
         return NDIS_STATUS_FAILURE;
     }
 
@@ -340,12 +341,14 @@ unsafe extern "system" fn shim_initialize(
     }
     if found == MediumArraySize {
         log6!("medium %u is not one NDIS 5 offers\n", (*a6).gen.MediaType);
+        undo_initialize(a6);
         return NDIS_STATUS_UNSUPPORTED_MEDIA;
     }
     *SelectedMediumIndex = found;
 
     (*a6).send_pool = new_nbl_pool(NDIS6_TAG, true, 0);
     if (*a6).send_pool.is_null() {
+        undo_initialize(a6);
         return NDIS_STATUS_RESOURCES;
     }
 
@@ -360,17 +363,34 @@ unsafe extern "system" fn shim_initialize(
     }
     if status != NDIS_STATUS_SUCCESS {
         log6!("RestartHandler failed %x\n", status);
+        undo_initialize(a6);
         return status;
     }
     log6!("adapter %p running\n", adapter);
     NDIS_STATUS_SUCCESS
 }
 
+/// Forget an adapter whose driver has let go of it.
 unsafe fn remove_adapter(a6: *mut Ndis6Adapter) {
     for slot in ADAPTERS.iter() {
         let _ = slot.compare_exchange(a6, null_mut(), Ordering::AcqRel, Ordering::Acquire);
     }
+    release_dma_adapter((*a6).adapter);
+    (*(*a6).adapter).NdisMiniportBlock.MiniportAdapterContext = (*a6).adapter as NDIS_HANDLE;
+    NdisFreeNetBufferListPool((*a6).send_pool as NDIS_HANDLE);
+    ExFreePool(a6 as PVOID);
 }
+
+/// The start failed after InitializeHandlerEx had succeeded: the driver takes back what it did there. The
+/// adapter is still paused, as a miniport comes up.
+unsafe fn undo_initialize(a6: *mut Ndis6Adapter) {
+    ((*(*a6).drv).chars.HaltHandlerEx.unwrap_unchecked())((*a6).ctx, NDIS_HALT_DEVICE_INITIALIZATION_FAILED);
+    remove_adapter(a6);
+}
+
+// NDIS_HALT_ACTION
+const NDIS_HALT_DEVICE_DISABLED: u32 = 0;
+const NDIS_HALT_DEVICE_INITIALIZATION_FAILED: u32 = 5;
 
 #[no_mangle]
 pub unsafe extern "system" fn NdisMRestartComplete(MiniportAdapterHandle: NDIS_HANDLE, Status: NDIS_STATUS) {
@@ -398,7 +418,7 @@ unsafe extern "system" fn shim_halt(context: NDIS_HANDLE) {
     if (c.PauseHandler.unwrap_unchecked())((*a6).ctx, addr_of_mut!(pp) as PVOID) == NDIS_STATUS_PENDING {
         KeWaitForSingleObject(addr_of_mut!((*a6).restart_event) as PVOID, _KWAIT_REASON_Executive, _MODE_KernelMode as _, FALSE as BOOLEAN, null_mut());
     }
-    (c.HaltHandlerEx.unwrap_unchecked())((*a6).ctx, 1 /* NdisHaltDeviceDisabled */);
+    (c.HaltHandlerEx.unwrap_unchecked())((*a6).ctx, NDIS_HALT_DEVICE_DISABLED);
     remove_adapter(a6);
 }
 
@@ -1040,6 +1060,7 @@ pub unsafe extern "system" fn NdisMDeregisterInterruptEx(NdisInterruptHandle: ND
     }
     IoDisconnectInterrupt((*i).object);
     KeRemoveQueueDpc(addr_of_mut!((*i).dpc));
+    KeFlushQueuedDpcs(); // one may be running on another processor
     ExFreePool(i as PVOID);
 }
 
@@ -1075,6 +1096,7 @@ pub unsafe extern "system" fn NdisMRegisterScatterGatherDma(
     let dma64 = d.Flags & NDIS_SG_DMA_64_BIT_ADDRESS != 0;
     // NdisMAllocateSharedMemory needs the DMA adapter this sets up.
     (*adapter).NdisMiniportBlock.Flags |= NDIS_ATTRIBUTE_BUS_MASTER as ULONG;
+    release_dma_adapter(adapter); // from an earlier registration
     let s = NdisMInitializeScatterGatherDma(adapter as NDIS_HANDLE, dma64 as BOOLEAN, d.MaximumPhysicalMapping);
     if s != NDIS_STATUS_SUCCESS {
         log6!("NdisMInitializeScatterGatherDma failed %x\n", s);
@@ -1101,13 +1123,16 @@ pub unsafe extern "system" fn NdisMDeregisterScatterGatherDma(NdisMiniportDmaHan
     if sg.is_null() {
         return;
     }
-    let block = &mut (*(*sg).adapter).NdisMiniportBlock;
-    let dma = block.SystemAdapterObject;
+    // The DMA adapter stays until the driver has halted: a driver may free its shared memory after this call.
+    ExFreePool(sg as PVOID);
+}
+
+unsafe fn release_dma_adapter(adapter: PLOGICAL_ADAPTER) {
+    let block = &mut (*adapter).NdisMiniportBlock;
+    let dma = core::mem::replace(&mut block.SystemAdapterObject, null_mut());
     if !dma.is_null() {
         ((*(*dma).DmaOperations).PutDmaAdapter.unwrap_unchecked())(dma);
-        block.SystemAdapterObject = null_mut();
     }
-    ExFreePool(sg as PVOID);
 }
 
 /// The physical runs of an NB's data, merged where pages are contiguous. Without an IOMMU a
@@ -1308,6 +1333,7 @@ pub struct NdisTimer6 {
     dpc: KDPC,
     func: unsafe extern "system" fn(PVOID, PVOID, PVOID, PVOID),
     ctx: PVOID,
+    free: WORK_QUEUE_ITEM,
 }
 
 unsafe extern "system" fn timer_dpc(dpc: PKDPC, context: PVOID, _a1: PVOID, _a2: PVOID) {
@@ -1351,7 +1377,18 @@ pub unsafe extern "system" fn NdisFreeTimerObject(TimerObject: NDIS_HANDLE) {
     let t = TimerObject as *mut NdisTimer6;
     KeCancelTimer(addr_of_mut!((*t).timer));
     KeRemoveQueueDpc(addr_of_mut!((*t).dpc));
-    ExFreePool(t as PVOID);
+    // Its function may be running on another processor, or be the caller. Only a thread can wait for that.
+    if ntkrnl_sys::ke::KeGetCurrentIrql() == PASSIVE_LEVEL as KIRQL {
+        free_timer(t as PVOID);
+    } else {
+        ExInitializeWorkItem!(addr_of_mut!((*t).free), Some(free_timer), t);
+        ExQueueWorkItem(addr_of_mut!((*t).free), DelayedWorkQueue);
+    }
+}
+
+unsafe extern "system" fn free_timer(t: PVOID) {
+    KeFlushQueuedDpcs();
+    ExFreePool(t);
 }
 
 // ---- I/O work items --------------------------------------------------------------------------

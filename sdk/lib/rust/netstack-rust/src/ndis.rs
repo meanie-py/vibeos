@@ -19,7 +19,8 @@
 //! The engine registers whether or not it drives a NIC itself, so a miniport's
 //! adapter (the Pi 5's Wi-Fi) runs beside netstack's own (its GEM). A miniport can
 //! bind any time: on a board a downloaded driver's device is installed minutes into
-//! boot. One adapter: the first that binds.
+//! boot. One adapter at a time: the first that binds, and
+//! once that is removed, the next.
 
 // The FFI surface is intentionally complete (teardown imports + full request /
 // packet layouts) ahead of the teardown path being wired — keep the unexercised
@@ -27,7 +28,7 @@
 #![allow(dead_code)]
 
 use core::ffi::c_void;
-use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use ntkrnl_sys::ddk::{
     ExAllocatePoolWithTag, ExFreePool, KeInitializeEvent, KeWaitForSingleObject, KEVENT,
@@ -43,6 +44,7 @@ type NdisHandle = *mut c_void;
 
 const NDIS_STATUS_SUCCESS: NdisStatus = 0;
 const NDIS_STATUS_PENDING: NdisStatus = 0x0000_0103;
+const NDIS_STATUS_CLOSING: NdisStatus = 0xC001_0002u32 as NdisStatus;
 const NDIS_MEDIUM_802_3: u32 = 0; // NdisMedium802_3 (first enum value)
 const OID_802_3_CURRENT_ADDRESS: u32 = 0x0101_0102;
 const OID_GEN_CURRENT_PACKET_FILTER: u32 = 0x0001_010E;
@@ -180,6 +182,7 @@ extern "system" {
         OpenOptions: u32,
         AddressingInformation: *mut c_void,
     );
+    fn NdisCloseAdapter(Status: *mut NdisStatus, NdisBindingHandle: NdisHandle);
     fn NdisAllocatePacketPool(
         Status: *mut NdisStatus,
         PoolHandle: *mut NdisHandle,
@@ -219,8 +222,10 @@ struct NdisCtx {
     open_status: AtomicUsize, // NdisStatus of the last open/request, as usize
     /// Set once the open has finished, inline or through open_adapter_complete.
     open_done: AtomicUsize,
-    mac: AtomicU64,
-    mac_ready: AtomicUsize,
+    /// Calls into NDIS with the binding handle that haven't returned (`Using`).
+    calls: AtomicUsize,
+    /// The adapter is going away: no new calls.
+    closing: AtomicBool,
 }
 
 fn ctx() -> Option<&'static NdisCtx> {
@@ -256,8 +261,8 @@ pub fn register() -> bool {
         buffer_pool: AtomicUsize::new(0),
         open_status: AtomicUsize::new(0),
         open_done: AtomicUsize::new(0),
-        mac: AtomicU64::new(0),
-        mac_ready: AtomicUsize::new(0),
+        calls: AtomicUsize::new(0),
+        closing: AtomicBool::new(false),
     }));
     unsafe { KeInitializeEvent(&mut ctx_box.event, 0 /* NotificationEvent */, 0) };
     unsafe { KeInitializeEvent(&mut ctx_box.rx_event, 1 /* SynchronizationEvent */, 0) };
@@ -329,8 +334,39 @@ pub fn poll_bound() -> Option<[u8; 6]> {
         return None;
     }
     OPENED.store(true, Ordering::Release);
+    let mac = start_bound(ctx_box);
+    if mac.is_none() && ctx_box.binding_handle.load(Ordering::Acquire) == 0 {
+        // It was removed meanwhile, perhaps before OPENED was set: wait for the next one.
+        OPENED.store(false, Ordering::Release);
+    }
+    mac
+}
 
-    // Allocate the TX packet/buffer pools now the adapter is open.
+/// Ask the adapter for its address and let it receive.
+fn start_bound(ctx_box: &'static NdisCtx) -> Option<[u8; 6]> {
+    if ctx_box.packet_pool.load(Ordering::Acquire) == 0 {
+        make_pools(ctx_box)?; // kept from one adapter to the next
+    }
+
+    let mac = query_mac(ctx_box)?;
+    // Without a packet filter a miniport indicates nothing; and a lookahead of the
+    // whole frame lets `protocol_receive` take any frame without NdisTransferData.
+    let filter = NDIS_PACKET_TYPE_DIRECTED | NDIS_PACKET_TYPE_MULTICAST | NDIS_PACKET_TYPE_BROADCAST;
+    // The miniport refuses more than its maximum (the e1000's is 1508), so ask.
+    // Frames past whatever is set come in through NdisTransferData.
+    let max = query_u32(ctx_box, OID_GEN_MAXIMUM_LOOKAHEAD).unwrap_or(128);
+    if !set_oid(ctx_box, OID_GEN_CURRENT_LOOKAHEAD, max.min((FRAME_MAX - 14) as u32)) {
+        nsprint!("[NETSTACK] NDIS: lookahead not set; longer frames go through TransferData\n");
+    }
+    if !set_oid(ctx_box, OID_GEN_CURRENT_PACKET_FILTER, filter) {
+        nsprint!("[NETSTACK] NDIS: packet filter refused; no frames will arrive\n");
+        return None;
+    }
+    Some(mac)
+}
+
+/// The pools for the packets and buffers netstack hands to NDIS.
+fn make_pools(ctx_box: &NdisCtx) -> Option<()> {
     let mut s1: NdisStatus = 0;
     let mut s2: NdisStatus = 0;
     let mut pkt_pool: NdisHandle = core::ptr::null_mut();
@@ -348,22 +384,7 @@ pub fn poll_bound() -> Option<[u8; 6]> {
     // (Checking the handle dropped every frame netstack sent.)
     ctx_box.packet_pool.store(pkt_pool as usize, Ordering::Release);
     ctx_box.buffer_pool.store(buf_pool as usize, Ordering::Release);
-
-    let mac = query_mac(ctx_box)?;
-    // Without a packet filter a miniport indicates nothing; and a lookahead of the
-    // whole frame lets `protocol_receive` take any frame without NdisTransferData.
-    let filter = NDIS_PACKET_TYPE_DIRECTED | NDIS_PACKET_TYPE_MULTICAST | NDIS_PACKET_TYPE_BROADCAST;
-    // The miniport refuses more than its maximum (the e1000's is 1508), so ask.
-    // Frames past whatever is set come in through NdisTransferData.
-    let max = query_u32(ctx_box, OID_GEN_MAXIMUM_LOOKAHEAD).unwrap_or(128);
-    if !set_oid(ctx_box, OID_GEN_CURRENT_LOOKAHEAD, max.min((FRAME_MAX - 14) as u32)) {
-        nsprint!("[NETSTACK] NDIS: lookahead not set; longer frames go through TransferData\n");
-    }
-    if !set_oid(ctx_box, OID_GEN_CURRENT_PACKET_FILTER, filter) {
-        nsprint!("[NETSTACK] NDIS: packet filter refused; no frames will arrive\n");
-        return None;
-    }
-    Some(mac)
+    Some(())
 }
 
 /// The bound miniport's media indication since the last call: Some(true) on
@@ -384,81 +405,87 @@ pub fn rx_event() -> *mut KEVENT {
     }
 }
 
-/// Query a 32-bit OID and wait for it.
+/// A request and its buffer. On the heap, since a request that times out may still be answered later.
+struct Request {
+    ndis: NdisRequest,
+    buffer: [u8; 8],
+}
+
+/// Send a request with `len` bytes of `buffer` and wait for the answer, which is left in the buffer.
+fn request(ctx: &'static NdisCtx, request_type: u32, oid: u32, buffer: [u8; 8], len: u32) -> Result<[u8; 8], NdisStatus> {
+    let _using = Using::binding(ctx).ok_or(NDIS_STATUS_CLOSING)?;
+    let binding = ctx.binding_handle.load(Ordering::Acquire) as NdisHandle;
+    // SAFETY: all zeros is a valid Request.
+    let mut req = alloc::boxed::Box::new(Request { ndis: unsafe { core::mem::zeroed() }, buffer });
+    req.ndis.request_type = request_type;
+    req.ndis.data.oid = oid;
+    req.ndis.data.information_buffer = req.buffer.as_mut_ptr() as *mut c_void;
+    req.ndis.data.information_buffer_length = len;
+    let mut status: NdisStatus = 0;
+    unsafe {
+        KeInitializeEvent(&ctx.event as *const _ as *mut KEVENT, 0, 0);
+        NdisRequest(&mut status, binding, &mut req.ndis);
+    }
+    if status == NDIS_STATUS_PENDING {
+        if !wait_event(ctx, 5_000) {
+            nsprint!("[NETSTACK] NDIS: no answer to OID {:#010x}\n", oid);
+            core::mem::forget(req);
+            return Err(NDIS_STATUS_PENDING);
+        }
+        status = ctx.open_status.load(Ordering::Acquire) as i32;
+    }
+    if status == NDIS_STATUS_SUCCESS { Ok(req.buffer) } else { Err(status) }
+}
+
 fn query_u32(ctx: &'static NdisCtx, oid: u32) -> Option<u32> {
-    let binding = ctx.binding_handle.load(Ordering::Acquire) as NdisHandle;
-    let mut buf: u32 = 0;
-    let mut req: NdisRequest = unsafe { core::mem::zeroed() };
-    req.request_type = NDIS_REQUEST_QUERY_INFORMATION;
-    req.data.oid = oid;
-    req.data.information_buffer = &mut buf as *mut u32 as *mut c_void;
-    req.data.information_buffer_length = 4;
-    unsafe { KeInitializeEvent(&ctx.event as *const _ as *mut KEVENT, 0, 0) };
-    let mut status: NdisStatus = 0;
-    unsafe { NdisRequest(&mut status, binding, &mut req) };
-    if status == NDIS_STATUS_PENDING {
-        if !wait_event(ctx, 5_000) {
-            return None;
-        }
-        status = ctx.open_status.load(Ordering::Acquire) as i32;
-    }
-    (status == NDIS_STATUS_SUCCESS).then_some(buf)
+    let b = request(ctx, NDIS_REQUEST_QUERY_INFORMATION, oid, [0; 8], 4).ok()?;
+    Some(u32::from_ne_bytes([b[0], b[1], b[2], b[3]]))
 }
 
-/// Set a 32-bit OID and wait for it. True on success.
 fn set_oid(ctx: &'static NdisCtx, oid: u32, value: u32) -> bool {
-    let binding = ctx.binding_handle.load(Ordering::Acquire) as NdisHandle;
-    let mut buf = value;
-    let mut req: NdisRequest = unsafe { core::mem::zeroed() };
-    req.request_type = NDIS_REQUEST_SET_INFORMATION;
-    req.data.oid = oid;
-    req.data.information_buffer = &mut buf as *mut u32 as *mut c_void;
-    req.data.information_buffer_length = 4;
-    unsafe { KeInitializeEvent(&ctx.event as *const _ as *mut KEVENT, 0, 0) };
-    let mut status: NdisStatus = 0;
-    unsafe { NdisRequest(&mut status, binding, &mut req) };
-    if status == NDIS_STATUS_PENDING {
-        if !wait_event(ctx, 5_000) {
-            return false;
+    let mut buffer = [0; 8];
+    buffer[..4].copy_from_slice(&value.to_ne_bytes());
+    match request(ctx, NDIS_REQUEST_SET_INFORMATION, oid, buffer, 4) {
+        Ok(_) => true,
+        Err(status) => {
+            nsprint!("[NETSTACK] NDIS: set OID {:#010x} failed {:#010x}\n", oid, status as u32);
+            false
         }
-        status = ctx.open_status.load(Ordering::Acquire) as i32;
     }
-    if status != NDIS_STATUS_SUCCESS {
-        nsprint!("[NETSTACK] NDIS: set OID {:#010x} failed {:#010x}\n", oid, status as u32);
-    }
-    status == NDIS_STATUS_SUCCESS
 }
 
-/// OID-query OID_802_3_CURRENT_ADDRESS and wait for request_complete.
 fn query_mac(ctx: &'static NdisCtx) -> Option<[u8; 6]> {
-    let binding = ctx.binding_handle.load(Ordering::Acquire) as NdisHandle;
-    let mut mac_buf = [0u8; 6];
-    let mut req: NdisRequest = unsafe { core::mem::zeroed() };
-    req.request_type = NDIS_REQUEST_QUERY_INFORMATION;
-    req.data.oid = OID_802_3_CURRENT_ADDRESS;
-    req.data.information_buffer = mac_buf.as_mut_ptr() as *mut c_void;
-    req.data.information_buffer_length = 6;
-
-    unsafe { KeInitializeEvent(&ctx.event as *const _ as *mut KEVENT, 0, 0) };
-    ctx.mac_ready.store(0, Ordering::Release);
-    let mut status: NdisStatus = 0;
-    unsafe { NdisRequest(&mut status, binding, &mut req) };
-    if status == NDIS_STATUS_PENDING {
-        if !wait_event(ctx, 5_000) {
-            nsprint!("[NETSTACK] NDIS: MAC query timed out\n");
-            return None;
+    match request(ctx, NDIS_REQUEST_QUERY_INFORMATION, OID_802_3_CURRENT_ADDRESS, [0; 8], 6) {
+        Ok(b) => {
+            nsprint!(
+                "[NETSTACK] NDIS: bound adapter MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}\n",
+                b[0], b[1], b[2], b[3], b[4], b[5]
+            );
+            Some([b[0], b[1], b[2], b[3], b[4], b[5]])
         }
-        status = ctx.open_status.load(Ordering::Acquire) as i32;
+        Err(status) => {
+            nsprint!("[NETSTACK] NDIS: MAC query failed {:#010x}\n", status as u32);
+            None
+        }
     }
-    if status != NDIS_STATUS_SUCCESS {
-        nsprint!("[NETSTACK] NDIS: MAC query failed {:#010x}\n", status as u32);
-        return None;
+}
+
+/// While this lives, the binding stays open: unbind_adapter waits for it before it closes the adapter.
+struct Using(&'static NdisCtx);
+impl Using {
+    /// None if there is no adapter, or it is going away.
+    fn binding(ctx: &'static NdisCtx) -> Option<Self> {
+        ctx.calls.fetch_add(1, Ordering::AcqRel);
+        let using = Using(ctx);
+        // After the count: unbind_adapter sets `closing` first and then looks at the count.
+        core::sync::atomic::fence(Ordering::SeqCst);
+        (!ctx.closing.load(Ordering::Acquire) && ctx.binding_handle.load(Ordering::Acquire) != 0).then_some(using)
     }
-    nsprint!(
-        "[NETSTACK] NDIS: bound adapter MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}\n",
-        mac_buf[0], mac_buf[1], mac_buf[2], mac_buf[3], mac_buf[4], mac_buf[5]
-    );
-    Some(mac_buf)
+}
+impl Drop for Using {
+    fn drop(&mut self) {
+        self.0.calls.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 /// Block on the ctx event with a millisecond timeout. Returns true if signaled.
@@ -482,6 +509,7 @@ fn wait_event(ctx: &NdisCtx, timeout_ms: i64) -> bool {
 /// send_complete). Called from the worker's TX token at PASSIVE.
 pub fn send_frame(frame: &[u8]) {
     let Some(ctx) = ctx() else { return };
+    let Some(_using) = Using::binding(ctx) else { return };
     let binding = ctx.binding_handle.load(Ordering::Acquire) as NdisHandle;
     let pkt_pool = ctx.packet_pool.load(Ordering::Acquire) as NdisHandle;
     let buf_pool = ctx.buffer_pool.load(Ordering::Acquire) as NdisHandle;
@@ -576,6 +604,10 @@ unsafe extern "system" fn bind_adapter(
         return;
     }
     nsprint!("[NETSTACK] NDIS: binding an adapter\n");
+    // Nothing of the adapter before this one counts any more.
+    MEDIA.store(0, Ordering::Release);
+    ctx.open_done.store(0, Ordering::Release);
+    ctx.closing.store(false, Ordering::Release);
     ctx.bind_context.store(bind_context as usize, Ordering::Release);
     let media = [NDIS_MEDIUM_802_3];
     let mut open_status: NdisStatus = 0;
@@ -678,6 +710,7 @@ unsafe fn finish_transfer(packet: *mut NdisPacket, status: NdisStatus, bytes: u3
 /// copy the data in after it (NdisTransferData), now or in transfer_data_complete.
 unsafe fn transfer_frame(mac_context: NdisHandle, header: *const u8, header_size: usize, packet_size: u32) {
     let Some(ctx) = ctx() else { return };
+    let Some(_using) = Using::binding(ctx) else { return };
     let binding = ctx.binding_handle.load(Ordering::Acquire) as NdisHandle;
     let pkt_pool = ctx.packet_pool.load(Ordering::Acquire) as NdisHandle;
     let buf_pool = ctx.buffer_pool.load(Ordering::Acquire) as NdisHandle;
@@ -814,11 +847,29 @@ unsafe extern "system" fn status_handler(
 
 unsafe extern "system" fn status_complete(_binding_context: NdisHandle) {}
 
+/// The adapter is going away (removed, or disabled). Close it; the engine sees its link go down, and
+/// `poll_bound` reports the next adapter. NDIS calls this from a thread of its own.
 unsafe extern "system" fn unbind_adapter(
     status_out: *mut NdisStatus,
-    _binding_context: NdisHandle,
+    binding_context: NdisHandle,
     _unbind_context: NdisHandle,
 ) {
+    let ctx = &*(binding_context as *const NdisCtx);
+    ctx.closing.store(true, Ordering::Release);
+    core::sync::atomic::fence(Ordering::SeqCst);
+    while ctx.calls.load(Ordering::Acquire) != 0 {
+        crate::time::delay_ms(1);
+    }
+    let binding = ctx.binding_handle.swap(0, Ordering::AcqRel) as NdisHandle;
+    if !binding.is_null() {
+        // This waits for the frames still under way; send_complete frees them.
+        NdisCloseAdapter(status_out, binding);
+    }
+    ctx.open_done.store(0, Ordering::Release);
+    MEDIA.store(2, Ordering::Release);
+    OPENED.store(false, Ordering::Release);
+    wake_rx_event();
+    nsprint!("[NETSTACK] NDIS: the adapter is gone\n");
     *status_out = NDIS_STATUS_SUCCESS;
 }
 
