@@ -1,0 +1,14 @@
+# namelookup — gethostbyname and getaddrinfo against a DNS server of the test's own (see namelookup.c).
+#   VIBEOS_PAYLOAD=namelookup ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload namelookup
+name: namelookup
+description: programs find names through the DNS server, the search domain and the hosts file, and the DNS Client keeps them as long as it should
+build_hint: "tools/payloads/namelookup/build.sh {arch}"
+binaries:
+  - src: tools/payloads/namelookup/namelookup-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/namelookup.exe
+test:
+  launch_marker: "[NAMELOOKUP] done"
+  pass_marker: "[NAMELOOKUP] done VERDICT=PASS"
+  launch_drain_secs: 300

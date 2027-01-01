@@ -1,0 +1,20 @@
+# gdishapes-rust: which pixels an ellipse, arc, chord, pie or round rectangle covers. win32k draws
+# them. Written from published algorithms and measurements on Windows 11: see ALGORITHM.md.
+[package]
+name = "gdishapes-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+
+[lib]
+# rlib: win32k-rust pulls it in as a path dependency.
+crate-type = ["rlib"]
+
+[dependencies]
+
+[package.metadata.difftest]
+# The #[test]s compare with Windows 11's own drawings (tables/) in `vibeos-cli difftest`.
+host-tests = true

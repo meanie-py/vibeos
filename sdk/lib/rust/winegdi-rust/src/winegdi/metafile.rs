@@ -1433,7 +1433,7 @@ unsafe extern "C" fn add_mf_comment(hdc: HDC, emf: HENHMETAFILE) -> BOOL {
         return (FALSE) as BOOL;
     }
     'end: {
-        if !(GetEnhMetaFileBits(emf, size as UINT, bits as LPBYTE) == 0) {
+        if GetEnhMetaFileBits(emf, size as UINT, bits as LPBYTE) == 0 {
             break 'end;
         }
 

@@ -709,7 +709,7 @@ pub unsafe extern "C" fn SIC_Initialize() -> i32 {
             ImageList_Destroy(ShellSmallIconList);
         }
         if !ShellBigIconList.is_null() {
-            ImageList_Destroy(ShellSmallIconList);
+            ImageList_Destroy(ShellBigIconList);
         }
         sic_hdpa = core::ptr::null_mut();
         ShellSmallIconList = core::ptr::null_mut();
@@ -835,7 +835,8 @@ pub unsafe extern "C" fn PidlToSicIndex(
             *pIndex = 0;
         } else {
             if INVALID_INDEX == iShortcutDefaultIndex {
-                iShortcutDefaultIndex = SIC_LoadIcon(
+                // From the list if it's there already, so that it is added only once.
+                iShortcutDefaultIndex = SIC_GetIconIndex(
                     core::ptr::addr_of!(swShell32Name).cast(),
                     0,
                     GIL_FORSHORTCUT,

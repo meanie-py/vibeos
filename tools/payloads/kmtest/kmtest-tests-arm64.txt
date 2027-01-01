@@ -158,6 +158,7 @@ NpfsFileInfo
 NpfsReadWrite
 NpfsVolumeInfo
 ObHandle
+ObHandleStress
 ObOpenCreating
 ObQuery
 ObReference
@@ -173,6 +174,7 @@ PsJob
 PsNotify
 PsQuota
 RtlAvlTreeKM
+RtlBitmapKM
 # WAS QUARANTINED 2026-07-10 (BUGCHECK 0x1E, "expected-fail... not an OS bug").
 # UN-QUARANTINED 2026-07-25: 33 pass / 0 fail — identical to amd64, same fix.
 # Root was clang's CALLS-ONLY exception model deleting the __except around an

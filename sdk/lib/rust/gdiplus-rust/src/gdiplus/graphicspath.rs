@@ -3910,7 +3910,7 @@ pub unsafe extern "system" fn GdipAddPathRectanglesI(
 
     WINE_TRACE!("(%p, %p, %d)\n", path, rects, count);
 
-    if !rects.is_null() || count == 0 {
+    if rects.is_null() || count == 0 {
         return InvalidParameter;
     }
 

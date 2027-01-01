@@ -276,7 +276,7 @@ pub unsafe extern "system" fn USBPORT_FindCompanionControllers(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn USBPORT_NtStatusToMpStatus(NtStatus: NTSTATUS) -> MPSTATUS {
+pub extern "system" fn USBPORT_NtStatusToMpStatus(NtStatus: NTSTATUS) -> MPSTATUS {
     if NtStatus == STATUS_SUCCESS {
         return MP_STATUS_SUCCESS as MPSTATUS;
     } else {
@@ -2159,6 +2159,7 @@ pub unsafe extern "system" fn USBPORT_AddDevice(
         crate::msi::opt_in(PhysicalDeviceObject);
     }
     crate::epstats::init();
+    crate::retry::init(DeviceObject, FdoExtension);
 
     KeInitializeSemaphore(core::ptr::addr_of_mut!((*FdoExtension).DeviceSemaphore), 1, 1);
     KeInitializeSemaphore(core::ptr::addr_of_mut!((*FdoExtension).ControllerSemaphore), 1, 1);
@@ -3125,7 +3126,7 @@ pub unsafe extern "system" fn USBPORT_Dispatch(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn USBPORT_GetHciMn() -> ULONG {
+pub extern "system" fn USBPORT_GetHciMn() -> ULONG {
     const USBPORT_HCI_MN: u32 = 0x10000001;
     return USBPORT_HCI_MN as ULONG;
 }
