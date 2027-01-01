@@ -192,32 +192,41 @@ unsafe fn is_entry_of(IrpContext: *mut IRP_CONTEXT, Dirent: *mut DIRENT, Fcb: *m
         ) != 0
 }
 
-/// Gives the entries of open files their present size, before a verify that has found the same volume flushes the
-/// folders and looks at the files again (FatDetermineAndMarkFcbCondition). A file that is being extended gets its
+/// Gives the entries of files that are being extended their present size, before a verify that has found the same
+/// volume flushes the folders and looks at the files again (FatDetermineAndMarkFcbCondition). Such a file gets its
 /// size in the folder only when it's closed, so it would be refused from then on, and what was written to it lost.
+///
+/// Only these files: open for writing, and longer than their entry (one that is cut has its entry changed at once).
+/// Any other difference means that the file was changed elsewhere, and then the medium is right and not we.
 /// Not in the C. With the volume held exclusively.
 pub unsafe fn record_file_sizes(IrpContext: *mut IRP_CONTEXT, Vcb: *mut VCB) {
     const FAT_NTC_FCB: u16 = 0x0502;
     let root = (*Vcb).RootDcb;
     let mut Fcb = root;
     while !Fcb.is_null() {
-        if NodeType!((Fcb).cast()) == FAT_NTC_FCB && (*Fcb).FcbCondition == FcbGood as _ {
+        // Also a file that nobody has used since the last verify, whose size may not have got to the medium then.
+        if NodeType!((Fcb).cast()) == FAT_NTC_FCB
+            && (*Fcb).FcbCondition != FcbBad as _
+            && (*Fcb).ShareAccess.Writers != 0
+        {
+            // The folder may have become shorter, and its entry is only allowed to be missing in a verify.
+            let condition = (*Fcb).FcbCondition;
+            (*Fcb).FcbCondition = FcbNeedsToBeVerified as _;
             // A file whose entry can't be read is left to the look afterwards.
             let read = crate::seh::fat_try_except(core::ptr::addr_of!(IrpContext), || {
                 let mut Dirent: *mut DIRENT = core::ptr::null_mut();
                 let mut DirentBcb: *mut BCB = core::ptr::null_mut();
                 FatGetDirentFromFcbOrDcb(IrpContext, Fcb, 1, &mut Dirent, &mut DirentBcb);
-                if DirentBcb.is_null() {
+                if DirentBcb.is_null() || Dirent.is_null() {
                     return;
                 }
                 let bcb = core::ptr::addr_of_mut!(DirentBcb);
                 crate::seh::try_finally(
                     &mut (),
                     |_| {
-                        if FatMatchFileSize(IrpContext, Dirent, Fcb) == 0
-                            && is_entry_of(IrpContext, Dirent, Fcb)
-                        {
-                            (*Dirent).FileSize = (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart;
+                        let size = (*Fcb).Header.FileSize.__bindgen_anon_1.LowPart;
+                        if size > (*Dirent).FileSize && is_entry_of(IrpContext, Dirent, Fcb) {
+                            (*Dirent).FileSize = size;
                             // Not reversible: the repinned page couldn't be purged.
                             crate::cachesup::FatSetDirtyBcb(IrpContext, (*bcb).cast(), Vcb, 0);
                         }
@@ -225,6 +234,7 @@ pub unsafe fn record_file_sizes(IrpContext: *mut IRP_CONTEXT, Vcb: *mut VCB) {
                     |_, _| FatUnpinBcb(IrpContext, bcb as *mut *mut core::ffi::c_void),
                 );
             });
+            (*Fcb).FcbCondition = condition;
             if read.is_err() {
                 crate::seh::FatResetExceptionState(IrpContext);
             }
@@ -1292,6 +1302,11 @@ pub unsafe extern "system" fn FatMarkVolume(
 
             let stack_loc = IoGetNextIrpStackLocation(*p_irp);
             *core::ptr::addr_of_mut!((*stack_loc).Flags) |= SL_WRITE_THROUGH;
+            // Like the other requests of a verify (deviosup.rs). Not in the C, where the mark doesn't arrive then.
+            const SL_OVERRIDE_VERIFY_VOLUME: u8 = 0x02;
+            if (*Vcb).VerifyThread == KeGetCurrentThread().cast() {
+                *core::ptr::addr_of_mut!((*stack_loc).Flags) |= SL_OVERRIDE_VERIFY_VOLUME;
+            }
 
             IoSetCompletionRoutine(
                 *p_irp,
