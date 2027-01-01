@@ -3907,9 +3907,10 @@ unsafe fn MENU_ShowPopup(pwndOwner: PWND, menu: PMENU, id: UINT, mut flags: UINT
         if (y - height) < area.top || y >= area.bottom {
             y = area.bottom - height;
         } else {
+            // A submenu ends level with its entry; a menu opened at a point ends there, as on Windows 11.
             let adjHgt: INT = y + UserGetSystemMetrics(SM_CYMENUSIZE as ULONG) +
                 2 * UserGetSystemMetrics(SM_CYDLGFRAME as ULONG);
-            if adjHgt >= area.bottom {
+            if bIsPopup != 0 || adjHgt >= area.bottom {
                 y -= height;
             } else {
                 y = adjHgt - height;

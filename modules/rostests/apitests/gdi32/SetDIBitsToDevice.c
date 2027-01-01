@@ -699,7 +699,8 @@ Test_TopDownBand(HDC hdc, ULONG (*Rows)[2], INT YDest, INT Height, INT YSrc, UIN
 
     ret = SetDIBitsToDevice(hdc, 0, YDest, 2, Height, 0, YSrc, StartScan, ScanLines, Bits, &bmi, DIB_RGB_COLORS);
     GdiFlush();
-    ok(ret == (INT)ScanLines, "y %d height %d ysrc %d start %u lines %u: got %d\n",
+    /* A source that ends before the image begins gives 0 */
+    ok(ret == (YSrc + Height > 0 ? (INT)ScanLines : 0), "y %d height %d ysrc %d start %u lines %u: got %d\n",
        YDest, Height, YSrc, StartScan, ScanLines, ret);
 
     for (Row = 0; Row < 16; Row++)

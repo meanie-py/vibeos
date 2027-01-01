@@ -1084,6 +1084,10 @@ pub unsafe extern "system" fn SetDIBitsToDevice(
             let lines = if YSrc > 0 { ScanLines as INT } else { 0 };
             return set_dib_to_dev_exit(Bits, pvSafeBits, lpbmi, pConvertedInfo, lines);
         }
+        if YSrc as i64 + Height as i64 <= 0 {
+            // The source ends before the image begins; Windows 11 draws nothing and answers 0.
+            return set_dib_to_dev_exit(Bits, pvSafeBits, lpbmi, pConvertedInfo, 0);
+        }
         let Some(band) = TopDownBand::new(StartScan, ScanLines, YSrc, Height) else {
             // Nothing to draw. Far down in the image, Windows answers with this difference.
             let lines = if StartScan > MAX_SCAN_LINES {

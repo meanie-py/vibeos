@@ -404,7 +404,23 @@ TEST_WorkArea(VOID)
     ok_long(s_rcMenu.bottom, rcWork.bottom - 10);
     SHOW(TPM_WORKAREA | TPM_RIGHTALIGN | TPM_BOTTOMALIGN, xScreen - 5, yScreen - 5);
     ok_long(s_rcMenu.right, rcWork.right);
-    ok_long(s_rcMenu.top, yScreen - 5 - 2 * cy);
+    /* It opens above the point; what still reaches out of the work area moves up */
+    ok_long(s_rcMenu.top, min(yScreen - 5 - 2 * cy, rcWork.bottom - cy));
+
+    /* Without room below the point, it ends there */
+    SHOW(TPM_WORKAREA, 300, rcWork.bottom - 40);
+    ok_long(s_rcMenu.bottom, rcWork.bottom - 40);
+
+    /* The same with a lower menu */
+    for (i = 0; i < 4; ++i)
+        DeleteMenu(hMenu, 0, MF_BYPOSITION);
+    SHOW(TPM_WORKAREA, 300, 200);
+    cy = s_rcMenu.bottom - s_rcMenu.top;
+    SHOW(TPM_WORKAREA | TPM_RIGHTALIGN | TPM_BOTTOMALIGN, xScreen - 5, yScreen - 5);
+    ok_long(s_rcMenu.right, rcWork.right);
+    ok_long(s_rcMenu.top, min(yScreen - 5 - 2 * cy, rcWork.bottom - cy));
+    SHOW(TPM_WORKAREA, 300, rcWork.bottom - 40);
+    ok_long(s_rcMenu.bottom, rcWork.bottom - 40);
 #undef SHOW
 
     KillTimer(hwnd, idTimer);
