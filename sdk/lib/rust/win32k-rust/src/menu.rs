@@ -7,6 +7,16 @@ use ntkrnl_sys::base::{NT_SUCCESS, STATUS_SUCCESS};
 use core::ffi::c_void;
 use crate::rect::RECTL_vSetRect;
 
+// A ROSMENUITEMINFO begins with a MENUITEMINFOW, which is copied over it. The C has 32 bits for the
+// item data there, so a program got half of its pointer back.
+const _: () = {
+    use core::mem::offset_of;
+    let info: ROSMENUITEMINFO = unsafe { core::mem::zeroed() };
+    assert!(size_of_val(&info.dwItemData) == size_of::<usize>());
+    assert!(offset_of!(ROSMENUITEMINFO, dwItemData) == offset_of!(MENUITEMINFOW, dwItemData));
+    assert!(offset_of!(ROSMENUITEMINFO, hbmpItem) == offset_of!(MENUITEMINFOW, hbmpItem));
+};
+
 // Not in ntkrnl_sys::base; declared per-file, as the rest of the crate does.
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
