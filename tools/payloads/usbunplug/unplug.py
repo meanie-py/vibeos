@@ -174,7 +174,9 @@ def main():
             )
             print(time.strftime("%T"), cycle, "disc", disc, "->", reply, flush=True)
             # Should the guest never ask for the image: copies of it while it's in the drive.
-            if save:
+            if (
+                save and int(cycle) < 600
+            ):  # stickmix's many quick changes at its end come after that
                 late += [
                     (time.time() + after, disc, f"{disc}.cycle{cycle}.after{after}s")
                     for after in (10, 30, 90, 300)

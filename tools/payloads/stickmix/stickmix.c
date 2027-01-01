@@ -235,6 +235,28 @@ static BOOL changed_elsewhere(void)
     return ok;
 }
 
+/* The swap under a large write again and again, as its outcome depends on the moment. */
+static BOOL storm(void)
+{
+    int i;
+    for (i = 0; i < 24; i++)
+    {
+        HANDLE writer;
+        if (!wait_for(L"MIXA", 90000)) return FALSE;
+        writer = CreateThread(NULL, 0, write_on, NULL, 0, NULL);
+        Sleep(300 + 7 * i);
+        medium(1000 + i, "mixb", 0);
+        WaitForSingleObject(writer, 60000);
+        CloseHandle(writer);
+        Sleep(2000);
+        whose("storm");
+        SAY("cycle %d save drive=mixb as=storm%02d\n", 300 + i, i);
+        medium(600 + 2 * i, "mixa", 0);
+        Sleep(2000);
+    }
+    return TRUE;
+}
+
 int main(void)
 {
     BOOL good;
@@ -283,7 +305,7 @@ int main(void)
         Sleep(12000);
     }
     good = round == ROUNDS && same_again();
-    if (good) good = new_files() & changed_elsewhere();
+    if (good) good = new_files() & changed_elsewhere() & storm();
     SAY("done VERDICT=%s\n", good ? "PASS" : "FAIL");
     return 0;
 }

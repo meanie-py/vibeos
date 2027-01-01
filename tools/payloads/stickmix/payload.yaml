@@ -18,5 +18,5 @@ binaries:
 test:
   launch_marker: "[UNPLUG] done"
   pass_marker: "[UNPLUG] done VERDICT=PASS"
-  launch_drain_secs: 1200
+  launch_drain_secs: 1500
   qemu_extra_args: "-drive if=none,id=mixa,format=raw,file={root}/tools/payloads/stickmix/a.img -drive if=none,id=mixb,format=raw,file={root}/tools/payloads/stickmix/b.img -drive if=none,id=mixc,format=raw,file={root}/tools/payloads/stickmix/c.img -device qemu-xhci,id=swapx,addr=0x10 -device usb-storage,bus=swapx.0,drive=mixa,id=stick,removable=on -chardev socket,id=qmpx,host=127.0.0.1,port=47612,server=off -mon chardev=qmpx,mode=control"
