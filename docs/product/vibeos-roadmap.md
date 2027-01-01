@@ -1284,7 +1284,9 @@ from those below), and of the 64-bit page-table helpers. Nothing was run.
   shell (`shlfileop.rs`) and the recycle bin (`RecycleBin5.rs`) remove only the link since
   2026-12-31, for the folder itself as well; `modrun/probes/delfolder.c` has the cases, for the
   guest and Windows 11. **Left in the shell:** moving a link to another drive, which Windows does
-  by making the link anew there, ends with an error here and leaves the link where it is. userenv's `RecursiveRemoveDir` (behind `DeleteProfileW` and
+  by making the link anew there, ends with an error here and leaves the link where it is. And
+  trees with a path of 260 characters or more: Windows 11 deletes and moves them whole, here both
+  end with an error, so Explorer can't get rid of such a folder. userenv's `RecursiveRemoveDir` (behind `DeleteProfileW` and
   `DeleteGroupW`) has the check, untested; its path check compares text only, so a link between the
   root and the target still passes. Share one check ("a link: remove only the link") if the callers
   can. Windows 11 decides the behaviour (`vibeos-cli winref run`), for `rd /s`, the shell's delete
