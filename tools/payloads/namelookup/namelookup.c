@@ -315,12 +315,16 @@ static void other_types(void)
     query("ANY, at once", "later." DOMAIN, DNS_TYPE_ALL, 0, FALSE, 0, 60, 0);
     query("still no AAAA", "later." DOMAIN, DNS_TYPE_AAAA, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 0);
     query("no data for ANY", "only6." DOMAIN, DNS_TYPE_ALL, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 1);
-    query("the same, at once", "only6." DOMAIN, DNS_TYPE_ALL, 0, FALSE, DNS_ERROR_RCODE_NAME_ERROR, 0, 0);
+    query("the same, at once", "only6." DOMAIN, DNS_TYPE_ALL, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 1);
+    /* Only where nothing is known about the name is an empty answer for ANY remembered, as "no such name". */
     query("empty answer for ANY", "noany1." DOMAIN, DNS_TYPE_ALL, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 1);
+    query("the same, at once", "noany1." DOMAIN, DNS_TYPE_ALL, 0, FALSE, DNS_ERROR_RCODE_NAME_ERROR, 0, 0);
     query("then A, at once", "noany1." DOMAIN, DNS_TYPE_A, 0, FALSE, DNS_ERROR_RCODE_NAME_ERROR, 0, 0);
     query("A first", "noany2." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 60, 1);
     query("empty answer for ANY", "noany2." DOMAIN, DNS_TYPE_ALL, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 1);
+    query("the same, at once", "noany2." DOMAIN, DNS_TYPE_ALL, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 1);
     query("A is still known", "noany2." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 60, 0);
+    query("no AAAA", "noany2." DOMAIN, DNS_TYPE_AAAA, 0, FALSE, DNS_INFO_NO_RECORDS, 0, 1);
     Sleep(10500);
     query("A, after 10.5 s", "noany1." DOMAIN, DNS_TYPE_A, 0, FALSE, 0, 60, 1);
 }

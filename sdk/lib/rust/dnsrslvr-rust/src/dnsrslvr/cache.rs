@@ -105,10 +105,11 @@ unsafe fn text(s: LPCWSTR) -> &'static [u16] {
 /// all. The names in the hosts file are loaded once and stay, and one may have several records.
 pub unsafe fn remember(name: LPCWSTR, kind: u16, status: u32, records: PDNS_RECORDW, hosts: bool) {
     // A server that has no answer for ANY may still have records: some send an empty one on
-    // purpose. Windows 11 remembers it as "no such name" all the same, and for some seconds asks
-    // for no other type either, but records it already has stay good (winref
-    // 20270101-022511-99KEin).
-    let status = if kind == DNS_TYPE_ANY as u16 && status == DNS_INFO_NO_RECORDS {
+    // purpose. If nothing is known about the name, Windows 11 remembers it as "no such name" all
+    // the same, and for some seconds asks for no other type either. If something is known, it
+    // doesn't remember the empty answer (winref 20270101-022511-99KEin, 20270101-050139-HSW4LF).
+    let empty_any = kind == DNS_TYPE_ANY as u16 && status == DNS_INFO_NO_RECORDS;
+    let status = if empty_any {
         DNS_ERROR_RCODE_NAME_ERROR
     } else {
         status
@@ -173,10 +174,18 @@ pub unsafe fn remember(name: LPCWSTR, kind: u16, status: u32, records: PDNS_RECO
         remove_where(|e| {
             e.expired(now) || (!hosts && !e.hosts && e.answers(kind) && names_match(e.name, name))
         });
+        let mut known = false;
+        remove_where(|e| {
+            known |= names_match(e.name, name);
+            false
+        });
         InsertTailList(
             core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList),
             core::ptr::addr_of_mut!((*entry).link),
         );
+        if empty_any && known {
+            remove_where(|e| core::ptr::eq(e, entry));
+        }
     })
 }
 // winerror.h
