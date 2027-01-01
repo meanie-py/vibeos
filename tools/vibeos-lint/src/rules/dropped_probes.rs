@@ -32,7 +32,7 @@ impl Rule for DroppedProbes {
         Ok(out)
     }
 }
-const ALTS: &str = r"[A-Za-z0-9_]*ProbeFor[A-Za-z0-9_]*|[A-Za-z0-9_]*ProbeAndCapture[A-Za-z0-9_]*|[A-Za-z0-9_]*ProbeAndLock[A-Za-z0-9_]*|ProbeArrayFor[A-Za-z0-9_]*|ProbeAndZeroHandle|probe_user_buffer_write|probe_user_buffer|probe_read_user|probe_write_user|probe_read_ulong|probe_write_ulong|probe_write_handle|probe_write_boolean|probe_write_size_t|probe_read_generic|probe_write_generic|probe_capture_unicode_string_header|probe_capture_bytes|probe_write_bytes|write_user_nofail|write_user|safe_copy_from_user|safe_copy_to_user|safe_copy_raw|mm_user_probe_address|probe_for_read|probe_for_write|copy_from_user|copy_to_user|capture_user|probe_and_capture_unicode_string|probe_or_done!";
+const ALTS: &str = r"[A-Za-z0-9_]*ProbeFor[A-Za-z0-9_]*|[A-Za-z0-9_]*ProbeAndCapture[A-Za-z0-9_]*|[A-Za-z0-9_]*ProbeAndLock[A-Za-z0-9_]*|ProbeArrayFor[A-Za-z0-9_]*|ProbeAndZeroHandle|probe_user_buffer_write|probe_user_buffer|probe_read_user|probe_write_user|probe_read_ulong|probe_write_ulong|probe_write_handle|probe_write_boolean|probe_write_size_t|probe_read_generic|probe_write_generic|probe_capture_unicode_string_header|probe_capture_bytes|call_and_probe_callback_reply|probe_write_bytes|write_user_nofail|write_user|safe_copy_from_user|safe_copy_to_user|safe_copy_raw|mm_user_probe_address|probe_for_read|probe_for_write|copy_from_user|copy_to_user|capture_user|probe_and_capture_unicode_string|probe_or_done!";
 static PROBE: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(&format!(r"(?:{ALTS})\s*(?:::\s*<[^;{{}}()]*>\s*)?[({{]")).unwrap()
 });
@@ -398,6 +398,16 @@ mod tests {
                 ),
             ],
         )
+    }
+    #[test]
+    fn callback_adapter_probes_only_its_return_value() {
+        let call = "call_and_probe_callback_reply(id, input, len, size, consume)";
+        assert_eq!(count(call), 1);
+        assert!(keys(call, &LIVE_WRITE).is_empty());
+        // The first argument is an ID, not a buffer passed to the helper.
+        assert!(keys(call, &RANGE).is_empty());
+        assert_eq!(count("other_call_and_probe_callback_reply(x)"), 0);
+        assert_eq!(count("CallbackReply::with(ptr, n, size, reader, f)"), 0);
     }
     #[test]
     fn scoped_byte_copies_probe_but_only_output_probes_for_write() {
