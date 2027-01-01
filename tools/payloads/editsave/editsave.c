@@ -392,6 +392,7 @@ static HWND export_menu(HWND main, DWORD pid, const WCHAR *path, int type)
     if (!name) name = GetDlgItem(dialog, 0x480);
     if (!list || !name) SAY("     the dialog has no %s\n", list ? "name" : "list of types");
     SendMessageW(list, CB_SETCURSEL, type, 0);
+    SendMessageW(dialog, WM_COMMAND, MAKEWPARAM(0x470, CBN_SELENDOK), (LPARAM)list); /* what the dialog goes by */
     SendMessageW(dialog, WM_COMMAND, MAKEWPARAM(0x470, CBN_SELCHANGE), (LPARAM)list);
     SendMessageW(name, WM_SETTEXT, 0, (LPARAM)path);
     PostMessageW(dialog, WM_COMMAND, IDOK, 0);
@@ -441,6 +442,9 @@ static void menu(void)
         drain();
         check(box && !is_question(box), who, "a full disk is an error");
         check(same, who, "on a full disk the old file stays");
+        if (box) answer(box, IDOK);
+        box = window(pi.dwProcessId, BOX, NULL, 2000);
+        check(!box, who, "the error is shown once");
         if (box) answer(box, IDOK);
     }
     finish(&pi);

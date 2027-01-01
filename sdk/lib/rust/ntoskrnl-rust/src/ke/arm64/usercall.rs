@@ -13,7 +13,8 @@ use ntkrnl_sys::mm::*;
 use ntkrnl_sys::rtl::*;
 
 use ntkrnl_sys::ddk::{
-    PsGetCurrentThread, _KTHREAD, KPROCESSOR_MODE, KTRAP_FRAME, PKCALLOUT_FRAME, PKTHREAD, PKTRAP_FRAME, PTEB,
+    PsGetCurrentThread, _KTHREAD, KPROCESSOR_MODE, KTRAP_FRAME, PKCALLOUT_FRAME, PKTHREAD,
+    PKTRAP_FRAME, PTEB,
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 

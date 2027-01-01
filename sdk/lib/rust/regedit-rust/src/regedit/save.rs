@@ -53,7 +53,8 @@ pub unsafe fn save_stream(
         safe_save::save(target, write, ask),
         safe_save::Outcome::Failed(_)
     );
-    if failed {
+    // With an owner the caller shows the error. The C shows it twice then.
+    if failed && owner.is_null() {
         output_message(STRING_CANNOT_OPEN_FILE, name);
     }
     !failed
