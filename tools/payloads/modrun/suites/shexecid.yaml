@@ -1,0 +1,23 @@
+# ShellExecuteEx by path and by item list, with known and unknown verbs: what starts and which error
+# comes back. Expected: what Windows 11 printed (`vibeos-cli winref run`).
+module: shexecid
+variants:
+  rust: '%SystemRoot%\bin\modrun\shexecid.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/shexecid-{arch}.exe', dest: bin/modrun/shexecid.exe}
+cases:
+  - id: all
+    expect:
+      - 'address: ok=1 ran=1'
+      - 'known: ok=1 ran=1'
+      - 'known-open: ok=1 ran=1'
+      - 'unknown: ok=1 ran=0'
+      - 'missing: ok=0 err=2 ran=0'
+      - 'no-verb: ok=0 err=1155 ran=0'
+      - 'address+id: ok=1 ran=1'
+      - 'known+id: ok=1 ran=1'
+      - 'known-open+id: ok=1 ran=1'
+      - 'unknown+id: ok=1 ran=0'
+      - 'missing+id: ok=0 err=2 ran=0'
+      - 'no-verb+id: ok=0 err=1155 ran=0'
+      - 'probe done'
