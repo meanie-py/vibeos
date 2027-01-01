@@ -381,6 +381,14 @@ static void command_line(void)
     check(same, who, "on a full disk the old file stays");
 }
 
+/* The text that says which key the dialog exports is in a dialog within it. */
+static BOOL CALLBACK selected(HWND w, LPARAM text)
+{
+    if (GetDlgCtrlID(w) != 2010) return TRUE;
+    SendMessageW(w, WM_GETTEXT, MAX_PATH, text);
+    return FALSE;
+}
+
 /* Export through the menu. Returns the box that is left at the end, or NULL. */
 static HWND export_menu(HWND main, DWORD pid, const WCHAR *path, int type)
 {
@@ -388,6 +396,9 @@ static HWND export_menu(HWND main, DWORD pid, const WCHAR *path, int type)
     if (!dialog) dialog = window(pid, BOX, NULL, 15000);
     if (!dialog) return NULL;
     Sleep(1000);
+    WCHAR key[MAX_PATH] = L"";
+    EnumChildWindows(dialog, selected, (LPARAM)key);
+    if (lstrcmpiW(key, L"HKEY_CURRENT_USER\\" KEY)) SAY("     the dialog exports \"%ls\"\n", key);
     HWND list = GetDlgItem(dialog, 0x470), name = GetDlgItem(dialog, 0x47C);
     if (!name) name = GetDlgItem(dialog, 0x480);
     if (!list || !name) SAY("     the dialog has no %s\n", list ? "name" : "list of types");
