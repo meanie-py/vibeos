@@ -79,7 +79,7 @@ lines user32_winetest.exe dialog 56
 lines user32_winetest.exe input 211
 lines user32_winetest.exe listbox 6
 lines user32_winetest.exe menu 5
-lines user32_winetest.exe monitor 19
+lines user32_winetest.exe monitor 22
 lines user32_winetest.exe scroll 12
 lines user32_winetest.exe text 36
 lines user32_winetest.exe winstation 2
@@ -126,7 +126,7 @@ ran user32_winetest.exe edit 263171
 ran user32_winetest.exe input 5362
 ran user32_winetest.exe listbox 1497
 ran user32_winetest.exe menu 14538
-ran user32_winetest.exe monitor 849
+ran user32_winetest.exe monitor 738
 ran user32_winetest.exe resource 140
 ran user32_winetest.exe scroll 235
 ran user32_winetest.exe static 443

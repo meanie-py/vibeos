@@ -560,6 +560,7 @@ BEGIN
     IDS_IMPORT_PROMPT "新增資料可以無意中更改或刪除值並導致元件停止正常工作。\n如果您不信任此「%s」中的資料的來源，請不要將其新增到登錄。\n\n是否需要繼續？"
     IDS_IMPORT_OK "「%s」中包含的值和機碼已成功新增到登錄。"
     IDS_IMPORT_ERROR "無法匯入「%s」：開啟該檔案時出錯。這可能是磁碟或檔案系統錯誤，或是檔案不存在。"
+    IDS_EXPORT_WRITEOVER "%s\n\nThis file can only be saved by writing over the old one. If that fails, for example because the disk is full, the old file is lost. Save it anyway?"
     IDS_EXPORT_ERROR "無法匯出「%s」：建立或寫入檔案時出錯。這可能是磁碟或檔案系統錯誤。"
 END
 

@@ -3686,8 +3686,8 @@ unsafe extern "C" fn FILEDLG95_GetFallbackExtension(
 
         if !pchDot.is_null()
             && *pchDot.offset(1 as isize) as ::core::ffi::c_int != 0
-            && !wcschr(pchDot, 0x002Au16).is_null()
-            && !wcschr(pchDot, 0x003Fu16).is_null()
+            && wcschr(pchDot, 0x002Au16).is_null()
+            && wcschr(pchDot, 0x003Fu16).is_null()
         {
             the_ext = StrDupW(pchDot.offset(1 as isize) as *const WCHAR) as LPWSTR;
         }

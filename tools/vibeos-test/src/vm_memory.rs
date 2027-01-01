@@ -15,6 +15,7 @@ use crate::{
     Error, Result,
 };
 use serde_json::{json, Value};
+use vibeos_build::cli_artifacts::hold_stops_clock;
 use std::{
     collections::BTreeMap,
     fs,
@@ -88,6 +89,50 @@ pub fn need(args: &[String], default: &str, accel: &str) -> u64 {
     mib as u64 + if accel.starts_with("whpx") { BESIDES_WHPX } else { BESIDES }
 }
 
+/// How long something may wait for a VM's places. A hold of the integrator's stops this clock.
+pub struct Limit {
+    hold: Option<PathBuf>,
+    end: Instant,
+    seen: Instant,
+    counted: Duration,
+}
+impl Limit {
+    pub fn new(hold: Option<PathBuf>, timeout: Duration) -> Self {
+        let now = Instant::now();
+        Self { hold, end: now + timeout, seen: now, counted: Duration::ZERO }
+    }
+    /// For a VM started with `env`.
+    pub fn of(env: &BTreeMap<String, String>, timeout: Duration) -> Self {
+        Self::new(may_hold(env), timeout)
+    }
+    /// Asked at least every few seconds: what passed since the last time counts or not as a whole.
+    pub fn over(&mut self) -> bool {
+        let now = Instant::now();
+        let passed = now - self.seen;
+        self.seen = now;
+        if self.hold.as_deref().is_some_and(hold_stops_clock) {
+            self.end += passed;
+        } else {
+            self.counted += passed;
+        }
+        now >= self.end
+    }
+    fn pause(&self, most: Duration) {
+        std::thread::sleep(self.next(most));
+    }
+    /// Until when to sleep: no longer than is left, except under a hold, when nothing runs out.
+    fn next(&self, most: Duration) -> Duration {
+        if self.hold.as_deref().is_some_and(hold_stops_clock) {
+            return most;
+        }
+        most.min(self.end.saturating_duration_since(self.seen))
+    }
+    /// What of the wait so far no hold was the reason for.
+    pub fn counted(&self) -> Duration {
+        self.counted
+    }
+}
+
 pub struct Asked {
     pub need: u64,
     pub landing: bool,
@@ -109,33 +154,48 @@ pub fn boot_hold(env: &BTreeMap<String, String>) -> PathBuf {
     )
 }
 
-/// What the integrator's hold says, if it keeps this VM back: not a landing's own, and not one with
-/// a lock folder of its own, which is a test with a stand-in for QEMU (check-tooling must run
+/// The file that keeps this VM back while it is there: not a landing's own, and not one with a
+/// lock folder of its own, which is a test with a stand-in for QEMU (check-tooling must run
 /// through a hold), unless that test names its hold.
-pub fn held_back(env: &BTreeMap<String, String>) -> Option<String> {
+pub fn may_hold(env: &BTreeMap<String, String>) -> Option<PathBuf> {
     let set = |name| env.get(name).is_some_and(|v| !v.is_empty());
     if env.get("VIBEOS_JOB_CLASS").is_some_and(|c| c == "integration")
         || (set("VIBEOS_HOSTLOCK_DIR") && !set("VIBEOS_BOOT_HOLD"))
     {
         return None;
     }
-    fs::read_to_string(boot_hold(env)).ok().map(|reason| reason.trim().to_owned())
+    Some(boot_hold(env))
+}
+
+/// What the integrator's hold says, if it keeps this VM back.
+pub fn held_back(env: &BTreeMap<String, String>) -> Option<String> {
+    fs::read_to_string(may_hold(env)?).ok().map(|reason| reason.trim().to_owned())
+}
+
+/// For a command that `vm::allow_slot_wait` gave time for its VM's places: the hold that keeps the
+/// VM back and the note in which the VM says whether it has them. While the one is there and the
+/// other doesn't say so, the command's own limit stands still too.
+pub fn command_hold(env: &Value) -> Option<(PathBuf, Option<PathBuf>)> {
+    env["VIBEOS_HOST_LOCK_TIMEOUT"].as_str()?;
+    let hold = may_hold(&serde_json::from_value(env.clone()).ok()?)?;
+    let note = env["VIBEOS_ARTIFACT_DIR"].as_str().map(|dir| Path::new(dir).join(crate::vm::SLOT_NOTE));
+    Some((hold, note))
 }
 
 /// Waits until no hold keeps this VM back. `take` does that for one that also needs memory.
 pub fn past_hold(env: &BTreeMap<String, String>, timeout: Duration, say: &mut dyn FnMut(String)) -> Result<()> {
-    let end = Instant::now() + timeout;
+    let mut limit = Limit::of(env, timeout);
     let mut said = String::new();
     while let Some(reason) = held_back(env) {
         let now = format!("the integrator holds new boots: {reason}");
-        if Instant::now() >= end {
+        if limit.over() {
             return Err(Error::new(format!("this VM couldn't start within {:.0} s: {now}", timeout.as_secs_f64())).with_kind("AdmissionError"));
         }
         if said != now {
             say(format!("waiting: {now}"));
             said = now;
         }
-        std::thread::sleep(AGAIN.min(end.saturating_duration_since(Instant::now())));
+        limit.pause(AGAIN);
     }
     Ok(())
 }
@@ -166,8 +226,19 @@ fn other_winref(host: &Path) -> Option<String> {
 /// Waits until Windows has memory for this VM and takes it. `say` gets a line when it has to
 /// wait, and always one with the figures it starts on.
 pub fn take(host: &Path, a: &Asked, ask: &dyn Fn() -> Result<Windows>, say: &mut dyn FnMut(String)) -> Result<HeldLock> {
+    let mut limit = Limit::new((!a.landing).then(|| a.hold.clone()), a.timeout);
+    take_within(host, a, ask, say, &mut limit)
+}
+
+/// `take` on a clock of the caller's, who wants to know how much of the wait counted.
+pub fn take_within(
+    host: &Path,
+    a: &Asked,
+    ask: &dyn Fn() -> Result<Windows>,
+    say: &mut dyn FnMut(String),
+    limit: &mut Limit,
+) -> Result<HeldLock> {
     let gib = |mib: u64| mib as f64 / 1024.0;
-    let end = Instant::now() + a.timeout;
     let mut meta = a.meta.clone();
     meta["need"] = json!(a.need);
     meta["running"] = json!(false);
@@ -184,14 +255,14 @@ pub fn take(host: &Path, a: &Asked, ask: &dyn Fn() -> Result<Windows>, say: &mut
             Some(dir) => format!("now that of {dir}"),
             None => "and others came before".into(),
         });
-        if Instant::now() >= end {
+        if limit.over() {
             return Err(Error::new(format!("this VM couldn't start within {:.0} s: {now}", a.timeout.as_secs_f64())).with_kind("AdmissionError"));
         }
         if why != now {
             say(format!("waiting: {now}"));
             why = now;
         }
-        std::thread::sleep(AGAIN.min(end.saturating_duration_since(Instant::now())));
+        limit.pause(AGAIN);
     }
     let ticket = Ticket::take(host, if a.landing { "winmem-land" } else { "winmem" }, a.fair, &meta)?;
     loop {
@@ -259,11 +330,15 @@ pub fn take(host: &Path, a: &Asked, ask: &dyn Fn() -> Result<Windows>, say: &mut
                 pause = AGAIN;
             }
         }
-        if Instant::now() >= if busy { end + ANSWER * 2 } else { end } {
+        if limit.over() && (!busy || Instant::now() >= limit.end + ANSWER * 2) {
             let what = if why.is_empty() { "others wait for it too, a landing first".into() } else { why };
             return Err(Error::new(format!("this VM couldn't start within {:.0} s: {what}", a.timeout.as_secs_f64())).with_kind("AdmissionError"));
         }
-        std::thread::sleep(if busy { pause } else { pause.min(end.saturating_duration_since(Instant::now())) });
+        if busy {
+            std::thread::sleep(pause);
+        } else {
+            limit.pause(pause);
+        }
     }
 }
 
@@ -470,6 +545,51 @@ mod tests {
             fs::remove_file(&hold).unwrap();
             lane.join().unwrap().unwrap();
         });
+    }
+
+    #[test]
+    fn a_hold_stops_the_clock_and_a_forgotten_one_does_not() {
+        let t = tempfile::tempdir().unwrap();
+        let hold = t.path().join("BOOT-HOLD");
+        let short = Duration::from_millis(20);
+        let past = || std::thread::sleep(short * 3);
+        fs::write(&hold, "batch 555").unwrap();
+        let mut limit = Limit::new(Some(hold.clone()), short);
+        past();
+        assert!(!limit.over());
+        assert_eq!(limit.counted(), Duration::ZERO);
+        // Little is left, and it still doesn't ask in a tight loop.
+        assert_eq!(limit.next(LONG), LONG);
+        fs::remove_file(&hold).unwrap();
+        assert!(limit.next(LONG) <= short);
+        past();
+        assert!(limit.over());
+        assert!(limit.counted() >= short);
+
+        fs::write(&hold, "batch 555").unwrap();
+        let old = std::time::SystemTime::now() - Duration::from_secs(5 * 3600);
+        fs::File::options().write(true).open(&hold).unwrap().set_modified(old).unwrap();
+        let mut limit = Limit::new(Some(hold), short);
+        past();
+        assert!(limit.over());
+    }
+
+    #[test]
+    fn only_a_command_that_waits_for_a_vm_gets_the_hold() {
+        let env = |more: Value| {
+            let mut env = json!({"HOME": "/h"});
+            env.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            command_hold(&env)
+        };
+        let hold = PathBuf::from("/h/vibeos-rust-staging/handoff/BOOT-HOLD");
+        assert_eq!(env(json!({"VIBEOS_HOST_LOCK_TIMEOUT": "1800"})), Some((hold.clone(), None)));
+        assert_eq!(
+            env(json!({"VIBEOS_HOST_LOCK_TIMEOUT": "1800", "VIBEOS_ARTIFACT_DIR": "/r/net"})),
+            Some((hold, Some("/r/net/vm-slot.json".into())))
+        );
+        assert_eq!(env(json!({})), None);
+        assert_eq!(env(json!({"VIBEOS_HOST_LOCK_TIMEOUT": "1800", "VIBEOS_JOB_CLASS": "integration"})), None);
+        assert_eq!(command_hold(&Value::Null), None);
     }
 
     #[test]

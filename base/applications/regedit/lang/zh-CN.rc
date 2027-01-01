@@ -562,6 +562,7 @@ BEGIN
     IDS_IMPORT_PROMPT "添加信息可能会无意中更改或删除值并导致组件停止正常工作。\n如果您不信任“%s”中信息的来源，不要将其添加到注册表中。\n\n是否确实要继续？"
     IDS_IMPORT_OK "“%s”中包含的键和值已经被成功添加到注册表中。"
     IDS_IMPORT_ERROR "无法导入“%s”：打开该文件时出错。可能磁盘或文件系统有错误或者文件不存在。"
+    IDS_EXPORT_WRITEOVER "%s\n\nThis file can only be saved by writing over the old one. If that fails, for example because the disk is full, the old file is lost. Save it anyway?"
     IDS_EXPORT_ERROR "无法导出“%s”：创建或写入文件时出错。可能磁盘或文件系统有错误。"
 END
 

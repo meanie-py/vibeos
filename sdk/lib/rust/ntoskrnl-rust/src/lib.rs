@@ -440,3 +440,9 @@ mod _force_section_pe_symbols {
 // Folded back 2026-05-09 from per-subsystem rlibs (pilot validated
 // the captures(none) firewall is sufficient).
 pub mod common_inlines;
+
+// One ordinary Object Manager pointer reference per successful handle lookup.
+pub(crate) const HANDLE_REFS: kernel_safety::ObjectReferences = kernel_safety::ObjectReferences {
+    reference: ntkrnl_sys::ob::ObReferenceObject,
+    dereference: ntkrnl_sys::ob::ObDereferenceObject,
+};
