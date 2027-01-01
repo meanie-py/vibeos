@@ -1901,6 +1901,9 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Setup can't install on a GPT disk (OPEN, 2027-01-01, owner none).** setuplib reads no partitions from one
+  (`partlist.rs`, as in the C), so text setup says that it can't and goes back to the list. Most PCs since 2012 have one.
+  **Done when** setup lists a GPT disk's partitions, installs beside them, and the firmware starts the system.
 - **Fonts that are removed don't give back all their memory (OPEN, 2027-01-01, owner lint-rs).**
   Then poolback's font case counts memory again.
 - **The system can stop with 0x50 in rare cases, with more than one processor (OPEN, 2026-12-31, owner research).**

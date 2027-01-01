@@ -137,7 +137,10 @@ _MAY_BE_SKIPPED: frozenset[str] = frozenset()
 # The pages an unattended setup stays on long enough to be seen, whatever the host's speed.
 _PAGES_SEEN = {"file-copy", "registry"}
 # Pages that by keyboard are not reached with a blank disk, or pass too fast.
-_PAGES_NOT_ASKED = {"upgrade-repair", "check", "flush"}
+_PAGES_NOT_ASKED = {
+    *("upgrade-repair", "check", "flush"),
+    *("gpt-message", "delete", "change-system", "format-warning"),
+}
 _SMSS = "[SMSS] _main entered"
 _EXPLORER = "[EXPLORER] _tWinMain entered"
 # The Command Prompt's icon on the installed desktop (1024x768), and what its start and end print.
@@ -207,6 +210,15 @@ _RESOLUTION = os.environ.get("VIBEOS_INSTALL_RESOLUTION", "")
 # so that a gate, which also installs under BIOS, runs setup both ways. VIBEOS_INSTALL_KEYBOARD=0/1
 # decides it for any arch.
 _KEYBOARD_SET = os.environ.get("VIBEOS_INSTALL_KEYBOARD")
+
+
+# VIBEOS_INSTALL_NEIGHBOUR=1: the disk already has a partition with a file on it, as a PC with
+# another system or with data has, and setup installs into the free space behind it. By keyboard,
+# because the answer file names partition 1. Setup must not change a byte of that partition, and
+# the installed system must leave the file as it was.
+_NEIGHBOUR = os.environ.get("VIBEOS_INSTALL_NEIGHBOUR", "0") == "1"
+_NEIGHBOUR_START, _NEIGHBOUR_SIZE = 2048, 1 << 20  # sectors: 512 MiB from 1 MiB on
+_NEIGHBOUR_FILE = "NEIGHBOR.BIN"
 
 
 def _by_keyboard(arch: str) -> bool:
@@ -776,6 +788,10 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
         assert plain, "VIBEOS_INSTALL_FAT16 is alone"
         _lay_out_fat16(disk, work)
         _remaster(arch, work, "FormatPartition = 0")
+    if _NEIGHBOUR:
+        alone = _TARGET != "usb" and _DECOY == "none" and not (_CD or _PASSWORD or _FAT16)
+        assert alone and _by_keyboard(arch), "VIBEOS_INSTALL_NEIGHBOUR: plain disk, by keyboard"
+        _lay_out_neighbour(disk, work)
     if _DECOY != "none":
         (work / "decoy.sha256").write_text(_arm_decoy(arch, work))
     if _PASSWORD:
@@ -822,6 +838,101 @@ def _partition_like_a_retail_stick(disk: Path, work: Path) -> None:
         check=True,
         capture_output=True,
     )
+
+
+def write_partitions(
+    disk: Path, work: Path, entries: list[tuple[int, int, int, Path, bool]]
+) -> None:
+    """Write an MBR and the partitions' contents to a blank qcow2. An entry is the partition's type,
+    its first sector, its sectors, an image of its contents, and whether it is the active one."""
+    mbr = bytearray(512)
+    mbr[440:444] = b"VBNB"  # disk signature
+    for index, (kind, start, count, _image, active) in enumerate(entries):
+        entry = bytes([0x80 if active else 0, 0xFE, 0xFF, 0xFF, kind, 0xFE, 0xFF, 0xFF])
+        entry += start.to_bytes(4, "little") + count.to_bytes(4, "little")
+        mbr[446 + 16 * index : 462 + 16 * index] = entry
+    mbr[510:512] = b"\x55\xaa"
+    table, raw = work / "mbr.bin", work / "partitioned.img"
+    table.write_bytes(bytes(mbr))
+    size = json.loads(
+        subprocess.run(
+            ["qemu-img", "info", "--output=json", str(disk)],
+            check=True,
+            capture_output=True,
+        ).stdout
+    )["virtual-size"]
+    with raw.open("wb") as file:
+        file.write(bytes(mbr))
+        file.truncate(size)
+    for _kind, start, _count, image, _active in entries:
+        place = ["dd", f"if={image}", f"of={raw}", "bs=1M", f"seek={start // 2048}"]
+        subprocess.run([*place, "conv=notrunc,sparse"], check=True, capture_output=True)
+    convert = ["qemu-img", "convert", "-f", "raw", "-O", "qcow2", str(raw), str(disk)]
+    subprocess.run(convert, check=True, capture_output=True)
+    raw.unlink()
+
+
+def copy_partition(disk: Path, part: Path, start: int, count: int) -> None:
+    """`count` sectors of a qcow2 from sector `start` on, as a raw image."""
+    place = f"driver=raw,offset={start * 512},size={count * 512}"
+    source = f"{place},file.driver=qcow2,file.file.driver=file,file.file.filename={disk}"
+    subprocess.run(
+        ["qemu-img", "convert", "-O", "raw", "--image-opts", source, str(part)],
+        check=True,
+        capture_output=True,
+    )
+
+
+def partition_sha256(disk: Path, work: Path, start: int, count: int) -> str:
+    part = work / "partition.raw"
+    copy_partition(disk, part, start, count)
+    digest = _sha256(part)
+    part.unlink()
+    return digest
+
+
+def _lay_out_neighbour(disk: Path, work: Path) -> None:
+    volume, file = work / "neighbour.img", work / _NEIGHBOUR_FILE
+    file.write_bytes(os.urandom(8 << 20))
+    with volume.open("wb") as out:
+        out.truncate(_NEIGHBOUR_SIZE * 512)
+    subprocess.run(
+        ["mkfs.fat", "-F", "32", "-h", str(_NEIGHBOUR_START), str(volume)],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(["mcopy", "-i", str(volume), str(file), "::"], check=True, capture_output=True)
+    # Not active: a CD started by a BIOS would then start the disk.
+    write_partitions(disk, work, [(0x0C, _NEIGHBOUR_START, _NEIGHBOUR_SIZE, volume, False)])
+    volume.unlink()
+    (work / "neighbour.sha256").write_text(
+        partition_sha256(disk, work, _NEIGHBOUR_START, _NEIGHBOUR_SIZE)
+    )
+
+
+def _check_neighbour(disk: Path, work: Path, stage: str, whole: bool) -> list[str]:
+    """The partition that was there first: every byte after setup, which has no business there, and
+    the file after the installed system, which mounts it."""
+    if whole:
+        what = f"the {_NEIGHBOUR_SIZE // 2048} MiB of the partition"
+        good = (work / "neighbour.sha256").read_text() == partition_sha256(
+            disk, work, _NEIGHBOUR_START, _NEIGHBOUR_SIZE
+        )
+    else:
+        what, part = _NEIGHBOUR_FILE, work / "neighbour-after.img"
+        copy_partition(disk, part, _NEIGHBOUR_START, _NEIGHBOUR_SIZE)
+        # A volume that was mounted at the end is marked dirty, which mtools refuses by default
+        read = subprocess.run(
+            ["mcopy", "-i", str(part), f"::{_NEIGHBOUR_FILE}", "-"],
+            capture_output=True,
+            env={**os.environ, "MTOOLS_SKIP_CHECK": "1"},
+        )
+        good = read.stdout == (work / _NEIGHBOUR_FILE).read_bytes()
+        part.unlink()
+    print(
+        f"[install] neighbour partition after {stage}: {what} {'unchanged' if good else 'CHANGED'}"
+    )
+    return [] if good else [f"{stage} changed {what} in front of the install partition"]
 
 
 def _lay_out_fat16(disk: Path, work: Path) -> None:
@@ -1668,7 +1779,11 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         watch = setupscreen.Watch(root / "pages")
         stage.watch = watch  # type: ignore[attr-defined]
         if _by_keyboard(arch):
-            stage.operator = setupscreen.Operator(_press)  # type: ignore[attr-defined]
+            operator = setupscreen.Operator(_press)
+            if _NEIGHBOUR:
+                # The list starts on the partition that is there; the free space comes after it.
+                operator.keys["partitions"] = [["down", "ret"]]
+            stage.operator = operator  # type: ignore[attr-defined]
         vm, serial, failure = _boot(stage, root / "setup")
         installed = failure is None
         try:
@@ -1717,6 +1832,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         if _IDE_NO_DMA and _IDE_NO_DMA_MARKER not in serial:
             problems.append("stage 1: setup did not boot with /IDENODMA")
         _check_decoy(root, "stage 1 (text setup)")
+        if _NEIGHBOUR:
+            problems += _check_neighbour(install_disk, root, "stage 1 (text setup)", True)
         _check_intx(serial, "stage 1 (text setup)")
         problems += _check_flushes(arch, root / "setup", "stage 1 (text setup)", True)
         _check_vbr(arch, install_disk)
@@ -1780,6 +1897,10 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
     if _IDE_NO_DMA and serial.count(_IDE_NO_DMA_MARKER) < boots:
         problems.append("stage 2: an installed boot ran without /IDENODMA")
     _check_decoy(root, "stage 2 (installed boots)")
+    if _NEIGHBOUR:
+        problems += _check_neighbour(
+            root / "finished.qcow2", root, "stage 2 (installed boots)", False
+        )
     _check_intx(serial, "stage 2 (installed boots)")
     problems += _check_flushes(arch, root / "installed", "stage 2 (installed boots)", False)
     _check_one_storage_owner(serial, "stage 2 (installed boots)")

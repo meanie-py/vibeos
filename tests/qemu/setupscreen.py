@@ -67,6 +67,11 @@ def read(image) -> list[str]:
 
 # A line of each page that no other page has, by the names of usetup.h's PAGE_NUMBER.
 PAGES = {
+    # Shown over the list of partitions
+    "gpt-message": "disk with a GUID partition table",
+    "delete": "You have chosen to delete the partition",
+    "change-system": "The current system partition of your computer",
+    "format-warning": "All data on this partition will be lost",
     "language": "Please choose the language used for the installation",
     "welcome": "This part of the setup copies the",
     "license": "This is free software; see the source for copying",
@@ -162,6 +167,7 @@ class Operator:
 
     def __init__(self, press):
         self.press = press
+        self.keys = dict(KEYS)
         self.visits: dict[str, int] = {}
         self.last: str | None = None
         self.same = 0
@@ -170,11 +176,11 @@ class Operator:
         # A page still there after the keys has not taken them yet, or was drawn anew: give it
         # a few looks before trying again.
         self.same = self.same + 1 if page == self.last else 0
-        if page not in KEYS or (page == self.last and self.same % 5):
+        if page not in self.keys or (page == self.last and self.same % 5):
             self.last = page
             return
         self.last = page
         visit = self.visits.get(page, 0)
         self.visits[page] = visit + 1
-        for key in KEYS[page][min(visit, len(KEYS[page]) - 1)]:
+        for key in self.keys[page][min(visit, len(self.keys[page]) - 1)]:
             self.press(vm, key)
