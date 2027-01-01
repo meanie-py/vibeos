@@ -1776,7 +1776,6 @@ pub unsafe extern "system" fn CmpCreateRegistryRoot() -> u8 {
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(Status) {
-        ObDereferenceObject(RootKey as *mut core::ffi::c_void);
         return 0u8;
     }
 

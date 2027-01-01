@@ -835,7 +835,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
 
                 if TokenInformationLength >= required_length {
                     if let Err(s) = probe_write_user(ts, (*token).TokenSource, info_mode) {
-                        return s;
+                        status = s;
                     }
                 } else {
                     status = STATUS_BUFFER_TOO_SMALL;
@@ -854,7 +854,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
 
                 if TokenInformationLength >= required_length {
                     if let Err(s) = probe_write_user(tt, (*token).TokenType, info_mode) {
-                        return s;
+                        status = s;
                     }
                 } else {
                     status = STATUS_BUFFER_TOO_SMALL;
@@ -876,7 +876,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
 
                     if TokenInformationLength >= required_length {
                         if let Err(s) = probe_write_user(sil, (*token).ImpersonationLevel, info_mode) {
-                            return s;
+                            status = s;
                         }
                     } else {
                         status = STATUS_BUFFER_TOO_SMALL;
@@ -933,7 +933,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                         },
                         info_mode,
                     ) {
-                        return s;
+                        status = s;
                     }
                 } else {
                     status = STATUS_BUFFER_TOO_SMALL;
