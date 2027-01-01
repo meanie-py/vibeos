@@ -1,3 +1,4 @@
+use kernel_safety::MaybeRef;
 use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
@@ -1771,37 +1772,42 @@ pub unsafe extern "system" fn NtFlushBuffersFile(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     if (ObjectHandleInfo.GrantedAccess
-        & ((if (*FileObject).Flags & FO_NAMED_PIPE == 0 {
+        & ((if (*FileObject.as_ptr()).Flags & FO_NAMED_PIPE == 0 {
             FILE_APPEND_DATA
         } else {
             0
         }) | FILE_WRITE_DATA))
         == 0
     {
-        ObDereferenceObject(FileObject as PVOID);
+        drop(FileObject);
         return STATUS_ACCESS_DENIED;
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
+    if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject.as_ptr(), PreviousMode);
         if Status != STATUS_SUCCESS {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
     } else {
         Event = ExAllocatePoolWithTag(NonPagedPool, core::mem::size_of::<KEVENT>(), TAG_IO) as PKEVENT;
         if Event.is_null() {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
         KeInitializeEvent(Event, 1, 0u8);
         LocalEvent = 1u8;
     }
 
-    DeviceObject = IoGetRelatedDeviceObject(FileObject);
-    KeClearEvent(core::ptr::addr_of_mut!((*FileObject).Event));
+    DeviceObject = IoGetRelatedDeviceObject(FileObject.as_ptr());
+    KeClearEvent(core::ptr::addr_of_mut!((*FileObject.as_ptr()).Event));
+    let FileObject = FileObject.into_raw(); // the request has it from here
     Irp = IoAllocateIrp((*DeviceObject).StackSize as CCHAR, 1u8);
     if Irp.is_null() {
         return IopCleanupFailedIrp(FileObject, core::ptr::null_mut(), Event as PVOID);
@@ -1908,9 +1914,13 @@ pub unsafe extern "system" fn NtNotifyChangeDirectoryFile(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if !(*FileObject).CompletionContext.is_null() && ApcRoutine.is_some() {
-        ObDereferenceObject(FileObject as PVOID);
+    if !(*FileObject.as_ptr()).CompletionContext.is_null() && ApcRoutine.is_some() {
+        drop(FileObject);
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -1924,26 +1934,27 @@ pub unsafe extern "system" fn NtNotifyChangeDirectoryFile(
             core::ptr::null_mut(),
         );
         if Status != STATUS_SUCCESS {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
         KeClearEvent(Event);
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
+    if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject.as_ptr(), PreviousMode);
         if Status != STATUS_SUCCESS {
             if !Event.is_null() {
                 ObDereferenceObject(Event as PVOID);
             }
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
         LockedForSync = 1u8;
     }
 
-    KeClearEvent(core::ptr::addr_of_mut!((*FileObject).Event));
-    DeviceObject = IoGetRelatedDeviceObject(FileObject);
+    KeClearEvent(core::ptr::addr_of_mut!((*FileObject.as_ptr()).Event));
+    DeviceObject = IoGetRelatedDeviceObject(FileObject.as_ptr());
+    let FileObject = FileObject.into_raw(); // the request has it from here
     Irp = IoAllocateIrp((*DeviceObject).StackSize as CCHAR, 0u8);
     if Irp.is_null() {
         return IopCleanupFailedIrp(FileObject, Event, core::ptr::null_mut());
@@ -2023,14 +2034,18 @@ pub unsafe extern "system" fn NtLockFile(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     if PreviousMode != 0i8 {
-        if !(*FileObject).CompletionContext.is_null() && ApcRoutine.is_some() {
-            ObDereferenceObject(FileObject as PVOID);
+        if !(*FileObject.as_ptr()).CompletionContext.is_null() && ApcRoutine.is_some() {
+            drop(FileObject);
             return STATUS_INVALID_PARAMETER;
         }
         if (HandleInformation.GrantedAccess & (FILE_WRITE_DATA | FILE_READ_DATA)) == 0 {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return STATUS_ACCESS_DENIED;
         }
         if let Err(e) = probe_user_buffer_write(
@@ -2039,20 +2054,20 @@ pub unsafe extern "system" fn NtLockFile(
             core::mem::align_of::<_IO_STATUS_BLOCK>(),
             PreviousMode,
         ) {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return e;
         }
         match probe_read_user::<LARGE_INTEGER>(ByteOffset, PreviousMode) {
             Ok(v) => CapturedByteOffset = v,
-            Err(e) => { ObDereferenceObject(FileObject as PVOID); return e; }
+            Err(e) => { drop(FileObject); return e; }
         }
         match probe_read_user::<LARGE_INTEGER>(Length, PreviousMode) {
             Ok(v) => CapturedLength = v,
-            Err(e) => { ObDereferenceObject(FileObject as PVOID); return e; }
+            Err(e) => { drop(FileObject); return e; }
         }
     } else {
-        CapturedByteOffset = match ntkrnl_sys::probe::read_back(ByteOffset) { Ok(v) => v, Err(e) => { ObDereferenceObject(FileObject as PVOID); return e; } };
-        CapturedLength = match ntkrnl_sys::probe::read_back(Length) { Ok(v) => v, Err(e) => { ObDereferenceObject(FileObject as PVOID); return e; } };
+        CapturedByteOffset = match ntkrnl_sys::probe::read_back(ByteOffset) { Ok(v) => v, Err(e) => { drop(FileObject); return e; } };
+        CapturedLength = match ntkrnl_sys::probe::read_back(Length) { Ok(v) => v, Err(e) => { drop(FileObject); return e; } };
     }
 
     if EventHandle != core::ptr::null_mut() {
@@ -2065,18 +2080,18 @@ pub unsafe extern "system" fn NtLockFile(
             core::ptr::null_mut(),
         );
         if Status != STATUS_SUCCESS {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
         KeClearEvent(Event);
     }
 
-    DeviceObject = IoGetRelatedDeviceObject(FileObject);
+    DeviceObject = IoGetRelatedDeviceObject(FileObject.as_ptr());
     FastIoDispatch = (*(*DeviceObject).DriverObject).FastIoDispatch;
     if !FastIoDispatch.is_null() && (*FastIoDispatch).FastIoLock.is_some() {
         let mut KernelIosb: _IO_STATUS_BLOCK = core::mem::zeroed();
         if ((*FastIoDispatch).FastIoLock.unwrap())(
-            FileObject,
+            FileObject.as_ptr(),
             core::ptr::addr_of_mut!(CapturedByteOffset),
             core::ptr::addr_of_mut!(CapturedLength),
             PsGetCurrentProcess() as PEPROCESS,
@@ -2089,18 +2104,18 @@ pub unsafe extern "system" fn NtLockFile(
         {
             write_user_nofail(IoStatusBlock, KernelIosb, PreviousMode);
             if EventHandle != core::ptr::null_mut() {
-                if (*FileObject).Flags & FO_SKIP_SET_FAST_IO == 0 {
+                if (*FileObject.as_ptr()).Flags & FO_SKIP_SET_FAST_IO == 0 {
                     KeSetEvent(Event, 0, 0u8);
                 }
                 ObDereferenceObject(Event as PVOID);
             }
-            if !(*FileObject).CompletionContext.is_null()
+            if !(*FileObject.as_ptr()).CompletionContext.is_null()
                 && !ApcContext.is_null()
-                && !skips_packet((*FileObject).Flags, KernelIosb.__bindgen_anon_1.Status)
+                && !skips_packet((*FileObject.as_ptr()).Flags, KernelIosb.__bindgen_anon_1.Status)
             {
                 if IoSetIoCompletion(
-                    (*(*FileObject).CompletionContext).Port,
-                    (*(*FileObject).CompletionContext).Key,
+                    (*(*FileObject.as_ptr()).CompletionContext).Port,
+                    (*(*FileObject.as_ptr()).CompletionContext).Key,
                     ApcContext,
                     KernelIosb.__bindgen_anon_1.Status,
                     KernelIosb.Information,
@@ -2110,26 +2125,27 @@ pub unsafe extern "system" fn NtLockFile(
                     KernelIosb.__bindgen_anon_1.Status = STATUS_INSUFFICIENT_RESOURCES;
                 }
             }
-            (*FileObject).LockOperation = 1u8;
-            ObDereferenceObject(FileObject as PVOID);
+            (*FileObject.as_ptr()).LockOperation = 1u8;
+            drop(FileObject);
             return KernelIosb.__bindgen_anon_1.Status;
         }
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
+    if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject.as_ptr(), PreviousMode);
         if Status != STATUS_SUCCESS {
             if !Event.is_null() {
                 ObDereferenceObject(Event as PVOID);
             }
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
         LockedForSync = 1u8;
     }
 
-    KeClearEvent(core::ptr::addr_of_mut!((*FileObject).Event));
-    (*FileObject).LockOperation = 1u8;
+    KeClearEvent(core::ptr::addr_of_mut!((*FileObject.as_ptr()).Event));
+    (*FileObject.as_ptr()).LockOperation = 1u8;
+    let FileObject = FileObject.into_raw(); // the request has it from here
     Irp = IoAllocateIrp((*DeviceObject).StackSize as CCHAR, 0u8);
     if Irp.is_null() {
         return IopCleanupFailedIrp(FileObject, Event, core::ptr::null_mut());
@@ -2343,9 +2359,13 @@ pub unsafe extern "system" fn NtQueryDirectoryFile(
         }
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if !(*FileObject).CompletionContext.is_null() && ApcRoutine.is_some() {
-        ObDereferenceObject(FileObject as PVOID);
+    if !(*FileObject.as_ptr()).CompletionContext.is_null() && ApcRoutine.is_some() {
+        drop(FileObject);
         if !AuxBuffer.is_null() {
             ExFreePoolWithTag(AuxBuffer, TAG_IOBUF);
         }
@@ -2365,19 +2385,19 @@ pub unsafe extern "system" fn NtQueryDirectoryFile(
             if !AuxBuffer.is_null() {
                 ExFreePoolWithTag(AuxBuffer, TAG_IOBUF);
             }
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
         KeClearEvent(Event);
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
+    if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject.as_ptr(), PreviousMode);
         if Status != STATUS_SUCCESS {
             if !Event.is_null() {
                 ObDereferenceObject(Event as PVOID);
             }
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             if !AuxBuffer.is_null() {
                 ExFreePoolWithTag(AuxBuffer, TAG_IOBUF);
             }
@@ -2386,8 +2406,9 @@ pub unsafe extern "system" fn NtQueryDirectoryFile(
         LockedForSynch = 1u8;
     }
 
-    DeviceObject = IoGetRelatedDeviceObject(FileObject);
-    KeClearEvent(core::ptr::addr_of_mut!((*FileObject).Event));
+    DeviceObject = IoGetRelatedDeviceObject(FileObject.as_ptr());
+    KeClearEvent(core::ptr::addr_of_mut!((*FileObject.as_ptr()).Event));
+    let FileObject = FileObject.into_raw(); // the request has it from here
     Irp = IoAllocateIrp((*DeviceObject).StackSize as CCHAR, 1u8);
     if Irp.is_null() {
         return IopCleanupFailedIrp(FileObject, Event, AuxBuffer);
@@ -2586,17 +2607,21 @@ pub unsafe extern "system" fn NtQueryInformationFile(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if (*FileObject).Flags & FO_DIRECT_DEVICE_OPEN != 0 {
-        DeviceObject = IoGetAttachedDevice((*FileObject).DeviceObject);
+    if (*FileObject.as_ptr()).Flags & FO_DIRECT_DEVICE_OPEN != 0 {
+        DeviceObject = IoGetAttachedDevice((*FileObject.as_ptr()).DeviceObject);
     } else {
-        DeviceObject = IoGetRelatedDeviceObject(FileObject);
+        DeviceObject = IoGetRelatedDeviceObject(FileObject.as_ptr());
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
+    if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject.as_ptr(), PreviousMode);
         if Status != STATUS_SUCCESS {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
         if FileInformationClass == FilePositionInformation {
@@ -2604,12 +2629,12 @@ pub unsafe extern "system" fn NtQueryInformationFile(
                 core::ptr::addr_of_mut!(
                     (*(FileInformation as PFILE_POSITION_INFORMATION)).CurrentByteOffset
                 ),
-                (*FileObject).CurrentByteOffset,
+                (*FileObject.as_ptr()).CurrentByteOffset,
                 PreviousMode,
             );
             if let Err(e) = pos_result {
-                IopUnlockFileObject(FileObject);
-                ObDereferenceObject(FileObject as PVOID);
+                IopUnlockFileObject(FileObject.as_ptr());
+                drop(FileObject);
                 return e;
             }
             let iosb = _IO_STATUS_BLOCK {
@@ -2623,14 +2648,14 @@ pub unsafe extern "system" fn NtQueryInformationFile(
                 Ok(_) => STATUS_SUCCESS,
                 Err(e) => e,
             };
-            IopUnlockFileObject(FileObject);
-            ObDereferenceObject(FileObject as PVOID);
+            IopUnlockFileObject(FileObject.as_ptr());
+            drop(FileObject);
             return Status;
         }
     } else {
         Event = ExAllocatePoolWithTag(NonPagedPool, core::mem::size_of::<KEVENT>(), TAG_IO) as PKEVENT;
         if Event.is_null() {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
         KeInitializeEvent(Event, 1, 0u8);
@@ -2647,7 +2672,7 @@ pub unsafe extern "system" fn NtQueryInformationFile(
         let mut Success: BOOLEAN = 0u8;
         if FileInformationClass == FileBasicInformation {
             Success = ((*FastIoDispatch).FastIoQueryBasicInfo.unwrap())(
-                FileObject,
+                FileObject.as_ptr(),
                 1u8,
                 FileInformation as PFILE_BASIC_INFORMATION,
                 core::ptr::addr_of_mut!(KernelIosb),
@@ -2655,7 +2680,7 @@ pub unsafe extern "system" fn NtQueryInformationFile(
             );
         } else {
             Success = ((*FastIoDispatch).FastIoQueryStandardInfo.unwrap())(
-                FileObject,
+                FileObject.as_ptr(),
                 1u8,
                 FileInformation as *mut ntkrnl_sys::ddk::_FILE_STANDARD_INFORMATION,
                 core::ptr::addr_of_mut!(KernelIosb),
@@ -2667,15 +2692,16 @@ pub unsafe extern "system" fn NtQueryInformationFile(
             if LocalEvent != 0 {
                 ExFreePoolWithTag(Event as PVOID, TAG_IO);
             }
-            if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-                IopUnlockFileObject(FileObject);
+            if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO != 0 {
+                IopUnlockFileObject(FileObject.as_ptr());
             }
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return KernelIosb.__bindgen_anon_1.Status;
         }
     }
 
-    KeClearEvent(core::ptr::addr_of_mut!((*FileObject).Event));
+    KeClearEvent(core::ptr::addr_of_mut!((*FileObject.as_ptr()).Event));
+    let mut FileObject = FileObject.into_raw(); // the request has it from here
     Irp = IoAllocateIrp((*DeviceObject).StackSize as CCHAR, 0u8);
     if Irp.is_null() {
         return IopCleanupFailedIrp(FileObject, core::ptr::null_mut(), Event as PVOID);
@@ -2881,8 +2907,12 @@ pub unsafe extern "system" fn NtReadFile(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    DeviceObject = IoGetRelatedDeviceObject(FileObject);
+    DeviceObject = IoGetRelatedDeviceObject(FileObject.as_ptr());
 
     if PreviousMode != 0i8 {
         let (IosbSize, IosbAlign) = if Iosb32 {
@@ -2902,41 +2932,41 @@ pub unsafe extern "system" fn NtReadFile(
             IosbAlign,
             PreviousMode,
         ) {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return e;
         }
         if let Err(e) = probe_user_buffer_write(Buffer, Length as usize, 1, PreviousMode) {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return e;
         }
         if !ByteOffset.is_null() {
             match probe_read_user::<LARGE_INTEGER>(ByteOffset, PreviousMode) {
                 Ok(v) => CapturedByteOffset = v,
-                Err(e) => { ObDereferenceObject(FileObject as PVOID); return e; }
+                Err(e) => { drop(FileObject); return e; }
             }
         }
-        if !(*FileObject).CompletionContext.is_null() && ApcRoutine.is_some() {
-            ObDereferenceObject(FileObject as PVOID);
+        if !(*FileObject.as_ptr()).CompletionContext.is_null() && ApcRoutine.is_some() {
+            drop(FileObject);
             return STATUS_INVALID_PARAMETER;
         }
-        if (*FileObject).Flags & FO_NO_INTERMEDIATE_BUFFERING != 0 {
+        if (*FileObject.as_ptr()).Flags & FO_NO_INTERMEDIATE_BUFFERING != 0 {
             if (*DeviceObject).SectorSize != 0
                 && ((*DeviceObject).SectorSize as ULONG - 1) & Length != 0
             {
                 if Length % (*DeviceObject).SectorSize as ULONG != 0 {
-                    ObDereferenceObject(FileObject as PVOID);
+                    drop(FileObject);
                     return STATUS_INVALID_PARAMETER;
                 }
             }
             if (Buffer as ULONG_PTR) & (*DeviceObject).AlignmentRequirement as ULONG_PTR != 0 {
-                ObDereferenceObject(FileObject as PVOID);
+                drop(FileObject);
                 return STATUS_INVALID_PARAMETER;
             }
             if !ByteOffset.is_null() {
                 if (*DeviceObject).SectorSize != 0
                     && CapturedByteOffset.QuadPart % (*DeviceObject).SectorSize as i64 != 0
                 {
-                    ObDereferenceObject(FileObject as PVOID);
+                    drop(FileObject);
                     return STATUS_INVALID_PARAMETER;
                 }
             }
@@ -2944,20 +2974,20 @@ pub unsafe extern "system" fn NtReadFile(
         if !Key.is_null() {
             match probe_read_user::<ULONG>(Key, PreviousMode) {
                 Ok(v) => CapturedKey = v,
-                Err(e) => { ObDereferenceObject(FileObject as PVOID); return e; }
+                Err(e) => { drop(FileObject); return e; }
             }
         }
     } else {
         if !ByteOffset.is_null() {
-            CapturedByteOffset = match ntkrnl_sys::probe::read_back(ByteOffset) { Ok(v) => v, Err(e) => { ObDereferenceObject(FileObject as PVOID); return e; } };
+            CapturedByteOffset = match ntkrnl_sys::probe::read_back(ByteOffset) { Ok(v) => v, Err(e) => { drop(FileObject); return e; } };
         }
         if !Key.is_null() {
-            CapturedKey = match ntkrnl_sys::probe::read_back(Key) { Ok(v) => v, Err(e) => { ObDereferenceObject(FileObject as PVOID); return e; } };
+            CapturedKey = match ntkrnl_sys::probe::read_back(Key) { Ok(v) => v, Err(e) => { drop(FileObject); return e; } };
         }
     }
 
     if CapturedByteOffset.QuadPart < 0 && CapturedByteOffset.QuadPart != -2 {
-        ObDereferenceObject(FileObject as PVOID);
+        drop(FileObject);
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -2971,31 +3001,33 @@ pub unsafe extern "system" fn NtReadFile(
             core::ptr::null_mut(),
         );
         if Status < 0 {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
         KeClearEvent(EventObject);
     }
+    // SAFETY: a successful call transferred one reference; without one this is null.
+    let EventObject = crate::HANDLE_REFS.adopt(EventObject);
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
+    if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject.as_ptr(), PreviousMode);
         if Status != STATUS_SUCCESS {
             if !EventObject.is_null() {
-                ObDereferenceObject(EventObject as PVOID);
+                drop(EventObject);
             }
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
         if ByteOffset.is_null()
             || (CapturedByteOffset.u.LowPart == FILE_USE_FILE_POINTER_POSITION
                 && CapturedByteOffset.u.HighPart == -1i32)
         {
-            CapturedByteOffset = (*FileObject).CurrentByteOffset;
+            CapturedByteOffset = (*FileObject.as_ptr()).CurrentByteOffset;
         }
-        if !(*FileObject).PrivateCacheMap.is_null() {
+        if !(*FileObject.as_ptr()).PrivateCacheMap.is_null() {
             FastIoDispatch = (*(*DeviceObject).DriverObject).FastIoDispatch;
             Success = ((*FastIoDispatch).FastIoRead.unwrap())(
-                FileObject,
+                FileObject.as_ptr(),
                 core::ptr::addr_of_mut!(CapturedByteOffset),
                 Length,
                 1u8,
@@ -3025,33 +3057,35 @@ pub unsafe extern "system" fn NtReadFile(
                 };
                 if let Err(e) = write_result {
                     if !EventObject.is_null() {
-                        ObDereferenceObject(EventObject as PVOID);
+                        drop(EventObject);
                     }
-                    IopUnlockFileObject(FileObject);
-                    ObDereferenceObject(FileObject as PVOID);
+                    IopUnlockFileObject(FileObject.as_ptr());
+                    drop(FileObject);
                     return e;
                 }
                 if !EventObject.is_null() {
-                    KeSetEvent(EventObject, 0, 0u8);
-                    ObDereferenceObject(EventObject as PVOID);
+                    KeSetEvent(EventObject.as_ptr(), 0, 0u8);
+                    drop(EventObject);
                 }
-                IopUnlockFileObject(FileObject);
-                ObDereferenceObject(FileObject as PVOID);
+                IopUnlockFileObject(FileObject.as_ptr());
+                drop(FileObject);
                 return KernelIosb.__bindgen_anon_1.Status;
             }
         }
         Synchronous = 1u8;
     } else if ByteOffset.is_null()
-        && ((*FileObject).Flags & (FO_NAMED_PIPE | FO_MAILSLOT)) == 0
+        && ((*FileObject.as_ptr()).Flags & (FO_NAMED_PIPE | FO_MAILSLOT)) == 0
     {
         if !EventObject.is_null() {
-            ObDereferenceObject(EventObject as PVOID);
+            drop(EventObject);
         }
-        ObDereferenceObject(FileObject as PVOID);
+        drop(FileObject);
         return STATUS_INVALID_PARAMETER;
     }
 
-    KeClearEvent(core::ptr::addr_of_mut!((*FileObject).Event));
+    KeClearEvent(core::ptr::addr_of_mut!((*FileObject.as_ptr()).Event));
+    let FileObject = FileObject.into_raw(); // the request has it from here
+    let EventObject = EventObject.into_raw(); // the request has it from here
     Irp = IoAllocateIrp((*DeviceObject).StackSize as CCHAR, 0u8);
     if Irp.is_null() {
         return IopCleanupFailedIrp(FileObject, EventObject, core::ptr::null_mut());
@@ -3242,17 +3276,21 @@ pub unsafe extern "system" fn NtSetInformationFile(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if (*FileObject).Flags & FO_DIRECT_DEVICE_OPEN != 0 {
-        DeviceObject = IoGetAttachedDevice((*FileObject).DeviceObject);
+    if (*FileObject.as_ptr()).Flags & FO_DIRECT_DEVICE_OPEN != 0 {
+        DeviceObject = IoGetAttachedDevice((*FileObject.as_ptr()).DeviceObject);
     } else {
-        DeviceObject = IoGetRelatedDeviceObject(FileObject);
+        DeviceObject = IoGetRelatedDeviceObject(FileObject.as_ptr());
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
+    if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject.as_ptr(), PreviousMode);
         if Status != STATUS_SUCCESS {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
 
@@ -3261,7 +3299,7 @@ pub unsafe extern "system" fn NtSetInformationFile(
             // _SEH2_TRY whose handler sets Status to the code.
             Status = match probe_read_generic(FileInformation as *const FILE_POSITION_INFORMATION, 1, 0) {
                 Ok(position) => {
-                    (*FileObject).CurrentByteOffset = position.CurrentByteOffset;
+                    (*FileObject.as_ptr()).CurrentByteOffset = position.CurrentByteOffset;
                     match write_back(IoStatusBlock, _IO_STATUS_BLOCK {
                         __bindgen_anon_1: _IO_STATUS_BLOCK__bindgen_ty_1 { Status: STATUS_SUCCESS },
                         Information: 0,
@@ -3273,8 +3311,8 @@ pub unsafe extern "system" fn NtSetInformationFile(
                 Err(e) => e,
             };
             IopUpdateTransferCount(IopOtherTransfer, Length);
-            IopUnlockFileObject(FileObject);
-            ObDereferenceObject(FileObject as PVOID);
+            IopUnlockFileObject(FileObject.as_ptr());
+            drop(FileObject);
             return Status;
         }
     } else {
@@ -3284,15 +3322,16 @@ pub unsafe extern "system" fn NtSetInformationFile(
             TAG_IO,
         ) as PKEVENT;
         if Event.is_null() {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
         KeInitializeEvent(Event, 1, 0u8);
         LocalEvent = 1u8;
     }
 
-    KeClearEvent(core::ptr::addr_of_mut!((*FileObject).Event));
+    KeClearEvent(core::ptr::addr_of_mut!((*FileObject.as_ptr()).Event));
 
+    let mut FileObject = FileObject.into_raw(); // the request has it from here
     Irp = IoAllocateIrp((*DeviceObject).StackSize as CCHAR, 1u8);
     if Irp.is_null() {
         return IopCleanupFailedIrp(FileObject, core::ptr::null_mut(), Event as PVOID);
@@ -3551,10 +3590,14 @@ pub unsafe extern "system" fn NtUnlockFile(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     if PreviousMode != 0i8 {
         if (HandleInformation.GrantedAccess & (FILE_WRITE_DATA | FILE_READ_DATA)) == 0 {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return STATUS_ACCESS_DENIED;
         }
 
@@ -3573,25 +3616,25 @@ pub unsafe extern "system" fn NtUnlockFile(
                 CapturedLength = length;
             }
             Err(status) => {
-                ObDereferenceObject(FileObject as PVOID);
+                drop(FileObject);
                 return status;
             }
         }
     } else {
-        CapturedByteOffset = match ntkrnl_sys::probe::read_back(ByteOffset) { Ok(v) => v, Err(e) => { ObDereferenceObject(FileObject as PVOID); return e; } };
-        CapturedLength = match ntkrnl_sys::probe::read_back(Length) { Ok(v) => v, Err(e) => { ObDereferenceObject(FileObject as PVOID); return e; } };
+        CapturedByteOffset = match ntkrnl_sys::probe::read_back(ByteOffset) { Ok(v) => v, Err(e) => { drop(FileObject); return e; } };
+        CapturedLength = match ntkrnl_sys::probe::read_back(Length) { Ok(v) => v, Err(e) => { drop(FileObject); return e; } };
     }
 
-    if (*FileObject).Flags & FO_DIRECT_DEVICE_OPEN != 0 {
-        DeviceObject = IoGetAttachedDevice((*FileObject).DeviceObject);
+    if (*FileObject.as_ptr()).Flags & FO_DIRECT_DEVICE_OPEN != 0 {
+        DeviceObject = IoGetAttachedDevice((*FileObject.as_ptr()).DeviceObject);
     } else {
-        DeviceObject = IoGetRelatedDeviceObject(FileObject);
+        DeviceObject = IoGetRelatedDeviceObject(FileObject.as_ptr());
     }
 
     FastIoDispatch = (*(*DeviceObject).DriverObject).FastIoDispatch;
     if !FastIoDispatch.is_null() && (*FastIoDispatch).FastIoUnlockSingle.is_some() {
         if ((*FastIoDispatch).FastIoUnlockSingle.unwrap())(
-            FileObject,
+            FileObject.as_ptr(),
             core::ptr::addr_of_mut!(CapturedByteOffset),
             core::ptr::addr_of_mut!(CapturedLength),
             PsGetCurrentProcess() as _,
@@ -3605,15 +3648,15 @@ pub unsafe extern "system" fn NtUnlockFile(
                 Ok(()) => KernelIosb.__bindgen_anon_1.Status,
                 Err(e) => e,
             };
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
+    if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject.as_ptr(), PreviousMode);
         if Status != STATUS_SUCCESS {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
     } else {
@@ -3623,15 +3666,16 @@ pub unsafe extern "system" fn NtUnlockFile(
             TAG_IO,
         ) as PKEVENT;
         if Event.is_null() {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
         KeInitializeEvent(Event, 1, 0u8);
         LocalEvent = 1u8;
     }
 
-    KeClearEvent(core::ptr::addr_of_mut!((*FileObject).Event));
+    KeClearEvent(core::ptr::addr_of_mut!((*FileObject.as_ptr()).Event));
 
+    let FileObject = FileObject.into_raw(); // the request has it from here
     Irp = IoAllocateIrp((*DeviceObject).StackSize as CCHAR, 0u8);
     if Irp.is_null() {
         return IopCleanupFailedIrp(FileObject, core::ptr::null_mut(), Event as PVOID);
@@ -3866,12 +3910,14 @@ pub unsafe extern "system" fn NtWriteFile( // nolint: compare-const-vs-c (refuse
         }
         KeClearEvent(EventObject);
     }
+    // SAFETY: a successful call transferred one reference; without one this is null.
+    let EventObject = crate::HANDLE_REFS.adopt(EventObject);
 
     if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
         Status = IopLockFileObject(FileObject, PreviousMode);
         if Status != STATUS_SUCCESS {
             if !EventObject.is_null() {
-                ObDereferenceObject(EventObject as PVOID);
+                drop(EventObject);
             }
             ObDereferenceObject(FileObject as PVOID);
             return Status;
@@ -3916,8 +3962,8 @@ pub unsafe extern "system" fn NtWriteFile( // nolint: compare-const-vs-c (refuse
                 }
 
                 if !EventObject.is_null() {
-                    KeSetEvent(EventObject, 0, 0u8);
-                    ObDereferenceObject(EventObject as PVOID);
+                    KeSetEvent(EventObject.as_ptr(), 0, 0u8);
+                    drop(EventObject);
                 }
 
                 IopUnlockFileObject(FileObject);
@@ -3934,7 +3980,7 @@ pub unsafe extern "system" fn NtWriteFile( // nolint: compare-const-vs-c (refuse
         && ((*FileObject).Flags & (FO_NAMED_PIPE | FO_MAILSLOT)) == 0
     {
         if !EventObject.is_null() {
-            ObDereferenceObject(EventObject as PVOID);
+            drop(EventObject);
         }
         ObDereferenceObject(FileObject as PVOID);
         return STATUS_INVALID_PARAMETER;
@@ -3942,6 +3988,7 @@ pub unsafe extern "system" fn NtWriteFile( // nolint: compare-const-vs-c (refuse
 
     KeClearEvent(core::ptr::addr_of_mut!((*FileObject).Event));
 
+    let EventObject = EventObject.into_raw(); // the request has it from here
     Irp = IoAllocateIrp((*DeviceObject).StackSize as CCHAR, 0u8);
     if Irp.is_null() {
         return IopCleanupFailedIrp(FileObject, EventObject, core::ptr::null_mut());
@@ -4123,11 +4170,15 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if (*FileObject).Flags & FO_DIRECT_DEVICE_OPEN != 0
+    if (*FileObject.as_ptr()).Flags & FO_DIRECT_DEVICE_OPEN != 0
         && FsInformationClass != FileFsDeviceInformation
     {
-        ObDereferenceObject(FileObject as PVOID);
+        drop(FileObject);
         return STATUS_INVALID_DEVICE_REQUEST;
     }
 
@@ -4137,10 +4188,10 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
     // are fixed, and mounting changes the VPB under its own spin lock, which IopGetMountFlag takes.
     // Network files still go to their driver, under the lock.
     if FsInformationClass == FileFsDeviceInformation
-        && ((*FileObject).Flags & FO_DIRECT_DEVICE_OPEN != 0
-            || (*(*FileObject).DeviceObject).DeviceType != FILE_DEVICE_NETWORK_FILE_SYSTEM)
+        && ((*FileObject.as_ptr()).Flags & FO_DIRECT_DEVICE_OPEN != 0
+            || (*(*FileObject.as_ptr()).DeviceObject).DeviceType != FILE_DEVICE_NETWORK_FILE_SYSTEM)
     {
-        DeviceObject = (*FileObject).DeviceObject;
+        DeviceObject = (*FileObject.as_ptr()).DeviceObject;
 
         let mut FsDeviceInfo: FILE_FS_DEVICE_INFORMATION = core::mem::zeroed();
         FsDeviceInfo.DeviceType = (*DeviceObject).DeviceType;
@@ -4162,14 +4213,14 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
             Err(e) => e,
         };
 
-        ObDereferenceObject(FileObject as PVOID);
+        drop(FileObject);
         return Status;
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
+    if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject.as_ptr(), PreviousMode);
         if Status != STATUS_SUCCESS {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return Status;
         }
     }
@@ -4186,7 +4237,7 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
         } else {
             match safe_copy_raw(DriverPathInfo, FsInformation as *const core::ffi::c_void, Length as usize) {
                 Ok(()) => IopGetDriverPathInformation(
-                    FileObject,
+                    FileObject.as_ptr(),
                     DriverPathInfo as PFILE_FS_DRIVER_PATH_INFORMATION,
                     Length,
                 ),
@@ -4214,31 +4265,32 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
             ExFreePoolWithTag(DriverPathInfo, TAG_IO);
         }
 
-        if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-            IopUnlockFileObject(FileObject);
+        if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO != 0 {
+            IopUnlockFileObject(FileObject.as_ptr());
         }
 
-        ObDereferenceObject(FileObject as PVOID);
+        drop(FileObject);
         return Status;
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO == 0 {
+    if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO == 0 {
         Event = ExAllocatePoolWithTag(
             NonPagedPool,
             core::mem::size_of::<KEVENT>(),
             TAG_IO,
         ) as PKEVENT;
         if Event.is_null() {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
         KeInitializeEvent(Event, 1, 0u8);
         LocalEvent = 1u8;
     }
 
-    DeviceObject = IoGetRelatedDeviceObject(FileObject);
-    KeClearEvent(core::ptr::addr_of_mut!((*FileObject).Event));
+    DeviceObject = IoGetRelatedDeviceObject(FileObject.as_ptr());
+    KeClearEvent(core::ptr::addr_of_mut!((*FileObject.as_ptr()).Event));
 
+    let FileObject = FileObject.into_raw(); // the request has it from here
     Irp = IoAllocateIrp((*DeviceObject).StackSize as CCHAR, 0u8);
     if Irp.is_null() {
         return IopCleanupFailedIrp(FileObject, core::ptr::null_mut(), Event as PVOID);
@@ -4353,16 +4405,20 @@ pub unsafe extern "system" fn NtSetVolumeInformationFile(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    Status = IoGetRelatedTargetDevice(FileObject, core::ptr::addr_of_mut!(TargetDeviceObject));
+    Status = IoGetRelatedTargetDevice(FileObject.as_ptr(), core::ptr::addr_of_mut!(TargetDeviceObject));
     if Status < 0 {
         TargetDeviceObject = core::ptr::null_mut();
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
+    if (*FileObject.as_ptr()).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject.as_ptr(), PreviousMode);
         if Status != STATUS_SUCCESS {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             if !TargetDeviceObject.is_null() {
                 ObDereferenceObject(TargetDeviceObject as PVOID);
             }
@@ -4375,7 +4431,7 @@ pub unsafe extern "system" fn NtSetVolumeInformationFile(
             TAG_IO,
         ) as PKEVENT;
         if Event.is_null() {
-            ObDereferenceObject(FileObject as PVOID);
+            drop(FileObject);
             if !TargetDeviceObject.is_null() {
                 ObDereferenceObject(TargetDeviceObject as PVOID);
             }
@@ -4385,9 +4441,10 @@ pub unsafe extern "system" fn NtSetVolumeInformationFile(
         LocalEvent = 1u8;
     }
 
-    DeviceObject = IoGetRelatedDeviceObject(FileObject);
-    KeClearEvent(core::ptr::addr_of_mut!((*FileObject).Event));
+    DeviceObject = IoGetRelatedDeviceObject(FileObject.as_ptr());
+    KeClearEvent(core::ptr::addr_of_mut!((*FileObject.as_ptr()).Event));
 
+    let FileObject = FileObject.into_raw(); // the request has it from here
     Irp = IoAllocateIrp((*DeviceObject).StackSize as CCHAR, 0u8);
     if Irp.is_null() {
         if !TargetDeviceObject.is_null() {

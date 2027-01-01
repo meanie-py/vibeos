@@ -567,7 +567,8 @@ fn follow<'t>(block: Node<'t>, rest: &[Node<'t>], whole: bool, src: &str, var: &
         }
         let start = rest[at].start_byte();
         let indent = indent(&rest[at..], rest[at], src);
-        flow.edits.push((start..start, format!("let {var} = {var}.into_raw(); {HANDED}\n{indent}")));
+        let binding = if address_taken(&src[start..rest[rest.len() - 1].end_byte()], var) { "let mut" } else { "let" };
+        flow.edits.push((start..start, format!("{binding} {var} = {var}.into_raw(); {HANDED}\n{indent}")));
         return Ok((flow.edits, flow.releases, flow.exits));
     }
     if stores.len() > 6 {
@@ -592,6 +593,14 @@ fn follow<'t>(block: Node<'t>, rest: &[Node<'t>], whole: bool, src: &str, var: &
         return left(stores[0], "more than one reading of who owns it at the end");
     }
     answers.pop().ok_or_else(|| first.unwrap())
+}
+
+/// Whether the code needs `var` itself to be mutable, not only what it points to.
+fn address_taken(code: &str, var: &str) -> bool {
+    ["addr_of_mut!(", "&mut ", "&raw mut "].iter().any(|form| {
+        code.match_indices(&format!("{form}{var}"))
+            .any(|(at, m)| !code[at + m.len()..].starts_with(|c: char| c.is_alphanumeric() || "_.[".contains(c)))
+    })
 }
 
 /// Ends the line on which a guard lets go.
@@ -671,7 +680,9 @@ fn guard(indent: &str, var: &str) -> String {
 fn undone(out: &str, vars: &BTreeSet<&str>) -> String {
     let mut out = out.to_owned();
     for var in vars {
-        out = out.replace(&format!("let {var} = {var}.into_raw(); {HANDED}\n"), "\u{1}");
+        for binding in ["let", "let mut"] {
+            out = out.replace(&format!("{binding} {var} = {var}.into_raw(); {HANDED}\n"), "\u{1}");
+        }
         while let Some(at) = out.find('\u{1}') {
             let spaces = out[at + 1..].chars().take_while(|c| *c == ' ').count();
             out.replace_range(at..at + 1 + spaces, "");
@@ -1030,6 +1041,10 @@ mod tests {
             "    let Token = Token.into_raw(); // the request has it from here\n    Irp = IoAllocateIrp(n);"
         ), "{out}");
         assert!(out.contains("IopCleanupFailedIrp(Token, x)") && out.contains("odd(Token)"));
+        let mutable = src.replace("if odd(Token)", "if odd(addr_of_mut!(Token))");
+        let out_mutable = render(&mutable, all(&mutable).edits).unwrap();
+        assert!(out_mutable.contains("    let mut Token = Token.into_raw(); // the"), "{out_mutable}");
+        assert!(!address_taken("f(&mut Tokens, addr_of_mut!(Token.Next))", "Token"));
         assert!(out.contains("Lock(Token.as_ptr());"));
     }
 
