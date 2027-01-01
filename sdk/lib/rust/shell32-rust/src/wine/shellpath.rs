@@ -6091,8 +6091,11 @@ unsafe extern "C" fn redirect_known_folder(
 
         if (flags as UINT & KF_REDIRECT_DEL_SOURCE_CONTENTS as UINT) != 0 {
             // The move drops the result of each single file, so only the folder itself tells whether
-            // everything arrived. The C deletes it with all that was left behind.
-            if PathIsDirectoryEmptyW(lpSrcPath) == 0 || crate::shell32::shlfileop::Win32RemoveDirectoryW(lpSrcPath) == 0 {
+            // everything arrived. The C deletes it with all that was left behind, even if it's the
+            // target itself.
+            if lstrcmpiW(lpSrcPath, pszTargetPath) == 0 {
+                hr = S_OK;
+            } else if PathIsDirectoryEmptyW(lpSrcPath) == 0 || crate::shell32::shlfileop::Win32RemoveDirectoryW(lpSrcPath) == 0 {
                 hr = E_FAIL;
             }
         }
