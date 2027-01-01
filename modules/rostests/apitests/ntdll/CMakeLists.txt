@@ -220,6 +220,7 @@ set_target_properties(ntdll_apitest
     DEFINE_SYMBOL "")
 
 target_link_libraries(ntdll_apitest ntdll_crt_test_lib rtl_test_lib wine uuid ${PSEH_LIB})
+apitest_seh_shims(ntdll_apitest)
 set_module_type(ntdll_apitest win32cui)
 add_delay_importlibs(ntdll_apitest advapi32)
 add_importlibs(ntdll_apitest msvcrt kernel32 ntdll)

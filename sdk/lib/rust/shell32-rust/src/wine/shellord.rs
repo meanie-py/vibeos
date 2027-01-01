@@ -2221,13 +2221,13 @@ pub unsafe extern "system" fn DriveType(DriveType: c_int) -> c_int {
 
 /// InvalidateDriveType [SHELL32.65] (stub)
 #[no_mangle]
-pub unsafe extern "system" fn InvalidateDriveType(u: c_int) -> c_int {
+pub extern "system" fn InvalidateDriveType(u: c_int) -> c_int {
     0
 }
 
 /// SHAbortInvokeCommand [SHELL32.198] (stub)
 #[no_mangle]
-pub unsafe extern "system" fn SHAbortInvokeCommand() -> HRESULT {
+pub extern "system" fn SHAbortInvokeCommand() -> HRESULT {
     1
 }
 
@@ -2249,7 +2249,7 @@ pub unsafe extern "system" fn SHFlushClipboard() -> HRESULT {
 
 /// SHWaitForFileToOpen [SHELL32.97] (stub)
 #[no_mangle]
-pub unsafe extern "system" fn SHWaitForFileToOpen(
+pub extern "system" fn SHWaitForFileToOpen(
     pidl: LPCITEMIDLIST,
     dwFlags: DWORD,
     dwTimeout: DWORD,
@@ -2259,13 +2259,13 @@ pub unsafe extern "system" fn SHWaitForFileToOpen(
 
 /// RLBuildListOfPaths [SHELL32.146] (stub)
 #[no_mangle]
-pub unsafe extern "system" fn RLBuildListOfPaths() -> DWORD {
+pub extern "system" fn RLBuildListOfPaths() -> DWORD {
     0
 }
 
 /// SHValidateUNC [SHELL32.173] (stub)
 #[no_mangle]
-pub unsafe extern "system" fn SHValidateUNC(hwndOwner: HWND, pszFile: PWSTR, fConnect: UINT) -> BOOL {
+pub extern "system" fn SHValidateUNC(hwndOwner: HWND, pszFile: PWSTR, fConnect: UINT) -> BOOL {
     FALSE
 }
 
@@ -3049,7 +3049,7 @@ pub unsafe extern "system" fn LinkWindow_RegisterClass() -> BOOL {
 
 /// LinkWindow_UnregisterClass [SHELL32.259] (stub)
 #[no_mangle]
-pub unsafe extern "system" fn LinkWindow_UnregisterClass(dwUnused: DWORD) -> BOOL {
+pub extern "system" fn LinkWindow_UnregisterClass(dwUnused: DWORD) -> BOOL {
     TRUE
 }
 

@@ -155,7 +155,8 @@ pub unsafe extern "C" fn PrintFilterInfo(Buffer: *mut core::ffi::c_void, IsNewSt
                         as *const core::ffi::c_void,
                     (*FilterAggInfo).Type.MiniFilter.FilterAltitudeLength as usize,
                 );
-                FilterName[(*FilterAggInfo).Type.MiniFilter.FilterAltitudeLength as usize] =
+                // The C ends FilterName here, which cuts the name instead.
+                Altitude[(*FilterAggInfo).Type.MiniFilter.FilterAltitudeLength as usize] =
                     UNICODE_NULL as u16;
             }
 
@@ -293,7 +294,7 @@ pub unsafe extern "C" fn ListFilters() {
         return;
     }
 
-    if IsNewStyle == 0 {
+    if IsNewStyle != 0 {
         LoadAndPrintString!(IDS_DISPLAY_FILTERS1);
         wprintf(CPP_COM_WSTR_6E296A9AFC9F.as_ptr());
     } else {
@@ -305,13 +306,13 @@ pub unsafe extern "C" fn ListFilters() {
 
     loop {
         hr = FilterFindNext(FindHandle,
-                            if IsNewStyle == 0 { FilterAggregateStandardInformation } else { FilterFullInformation },
+                            if IsNewStyle != 0 { FilterAggregateStandardInformation } else { FilterFullInformation },
                             Buffer.as_mut_ptr() as PVOID,
                             core::mem::size_of::<[BYTE; 1024]>() as ULONG,
                             core::ptr::addr_of_mut!(BytesReturned));
         if (hr) >= 0 {
             PrintFilterInfo(Buffer.as_mut_ptr() as PVOID, IsNewStyle);
-        } else if hr == HRESULT_FROM_WIN32!(ERROR_NO_MORE_ITEMS as LONG) {
+        } else if hr != HRESULT_FROM_WIN32!(ERROR_NO_MORE_ITEMS as LONG) {
             LoadAndPrintString!(IDS_ERROR_FILTERS, hr);
             PrintErrorText((hr) as ULONG);
         }
@@ -363,7 +364,7 @@ pub unsafe extern "C" fn ListVolumes() {
         FilterVolumeFindClose(FindHandle);
     }
 
-    if !((hr) >= 0) && hr == HRESULT_FROM_WIN32!(ERROR_NO_MORE_ITEMS as LONG) {
+    if !((hr) >= 0) && hr != HRESULT_FROM_WIN32!(ERROR_NO_MORE_ITEMS as LONG) {
         LoadAndPrintString!(IDS_ERROR_VOLUMES, hr);
         PrintErrorText((hr) as ULONG);
     }
@@ -403,6 +404,10 @@ pub unsafe extern "C" fn wmain(argc: i32, argv: *mut *mut u16) -> i32 {
             LoadAndPrintString!(IDS_USAGE_VOLUMES);
             wprintf(CPP_COM_WSTR_559E5233A80E.as_ptr());
         }
+    } else {
+        // As on Windows; the C says nothing and returns 0.
+        LoadAndPrintString!(IDS_USAGE);
+        return 1;
     }
 
     return 0;

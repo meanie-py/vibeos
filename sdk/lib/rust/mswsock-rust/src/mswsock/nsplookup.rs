@@ -418,6 +418,9 @@ pub unsafe extern "C" fn NSP_GetHostNameHeapAllocW(hostname: *mut PWSTR) -> i32 
 }
 /// winerror.h: the name exists, but not with a record of this type.
 const DNS_INFO_NO_RECORDS: DNS_STATUS = 9501;
+/// winerror.h: the server could not answer. Unlike a timeout or a refusal, Windows 11 reports it as
+/// "try again" (winref 20261231-162201-EA114e).
+const DNS_ERROR_RCODE_SERVER_FAILURE: DNS_STATUS = 9002;
 
 #[no_mangle]
 pub unsafe extern "C" fn NSP_GetHostByNameHeapAllocW(
@@ -454,6 +457,8 @@ pub unsafe extern "C" fn NSP_GetHostByNameHeapAllocW(
             result = ERROR_INVALID_PARAMETER as INT;
         } else if dns_status == DNS_INFO_NO_RECORDS {
             result = WSANO_DATA as INT;
+        } else if dns_status == DNS_ERROR_RCODE_SERVER_FAILURE {
+            result = WSATRY_AGAIN as INT;
         } else if dns_status != 0 || dp.is_null() {
             result = WSAHOST_NOT_FOUND as INT;
         } else {

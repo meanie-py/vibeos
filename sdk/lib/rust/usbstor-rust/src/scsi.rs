@@ -1,12 +1,17 @@
-use crate::types::*;
 use crate::glue::*;
-use ntkrnl_sys::globals::*;
+use crate::types::*;
+use core::ffi::c_void;
+use core::sync::atomic::{AtomicU32, Ordering};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
+use ntkrnl_sys::ddk::{
+    IoAllocateMdl, IoBuildPartialMdl, IoFreeMdl, IoGetCurrentIrpStackLocation,
+    IoGetNextIrpStackLocation, IoSetCompletionRoutine, PDEVICE_OBJECT, PIO_COMPLETION_ROUTINE,
+    PIO_STACK_LOCATION, PIRP, PMDL,
+};
 use ntkrnl_sys::driver_ddk::*;
+use ntkrnl_sys::globals::*;
 use ntkrnl_sys::rtl::*;
-use ntkrnl_sys::ddk::{IoAllocateMdl, IoBuildPartialMdl, IoFreeMdl, IoGetCurrentIrpStackLocation, IoGetNextIrpStackLocation, IoSetCompletionRoutine, PDEVICE_OBJECT, PIO_COMPLETION_ROUTINE, PIO_STACK_LOCATION, PIRP, PMDL};
-use core::ffi::c_void;
 
 // C macros / FORCEINLINE helpers not present in the bindgen ddk surface — defined
 // locally per the sibling-driver (scsiport/ntoskrnl iofunc) pattern. Faithful to winnt.h /
@@ -147,6 +152,20 @@ fn USBSTOR_IsCSWValid(csw: &CSW, Irp: PIRP) -> BOOLEAN {
     return 1 as BOOLEAN;
 }
 
+/// Is this the device's first write answered with "passed" and a count of bytes it did not
+/// process? The C never reads that count. Some devices report it wrongly, so it is only logged,
+/// and the write still succeeds.
+fn first_residue(fdo_flags: &AtomicU32, srb_flags: ULONG, residue: ULONG) -> bool {
+    const SRB_FLAGS_DATA_OUT: ULONG = 0x80;
+    /// Beside the USBSTOR_FDO_FLAGS_* bits. Set atomically, so it cannot undo another bit; a plain
+    /// update of those can lose it, which costs a second line.
+    const RESIDUE_LOGGED: u32 = 0x8000_0000;
+
+    residue != 0
+        && srb_flags & SRB_FLAGS_DATA_OUT != 0
+        && fdo_flags.fetch_or(RESIDUE_LOGGED, Ordering::Relaxed) & RESIDUE_LOGGED == 0
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
     DeviceObject: PDEVICE_OBJECT,
@@ -249,6 +268,18 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
             (*IoStack).Parameters.Scsi.Srb = Request as *mut _;
             (*Request).SrbStatus =
                 ((*Request).SrbStatus as i32 | SRB_STATUS_AUTOSENSE_VALID) as UCHAR;
+        } else {
+            let residue = (*Context).__bindgen_anon_1.csw.as_ref().DataResidue;
+            let flags = AtomicU32::from_ptr((&raw mut (*FDODeviceExtension).Flags).cast());
+            if first_residue(flags, (*Request).SrbFlags, residue) {
+                DbgPrint(
+                    c"[USBSTOR] device %p passed a write (command %02x, %u bytes) with %u bytes not processed\n".as_ptr(),
+                    (*FDODeviceExtension).FunctionalDeviceObject,
+                    (*Request).Cdb[0] as u32,
+                    (*Request).DataTransferLength,
+                    residue,
+                );
+            }
         }
 
         (*Irp).IoStatus.__bindgen_anon_1.Status = USBSTOR_SrbStatusToNtStatus((*Request).SrbStatus);

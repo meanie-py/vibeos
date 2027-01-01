@@ -38,6 +38,7 @@ macro_rules! utf16 {
         W
     }};
 }
+pub(crate) use utf16;
 
 
 const PLUGPLAY_REGKEY_DEVICE: ULONG = 1;

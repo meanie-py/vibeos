@@ -66,6 +66,8 @@ pub enum Error {
     NoData,
     /// Every server that answered said SERVFAIL, REFUSED or similar, and none timed out.
     ServerFailure,
+    /// The same, and all of them said REFUSED. Windows tells the two apart.
+    Refused,
     /// No acceptable reply from any server.
     Timeout,
     /// The aliases did not end within MAX_REQUERY lookups, or ran past MAX_ALIAS_CHAIN links.
@@ -103,15 +105,18 @@ pub fn resolve_a<T: Transport>(t: &mut T, cfg: &Config, name: &[u8]) -> Result<F
         Some(j) if dots < NDOTS => (j, Some(base)),
         Some(j) => (base, Some(j)),
     };
-    let mut last = Error::NxDomain;
-    for cand in [Some(first), second].into_iter().flatten() {
-        match chase(t, cfg, cand) {
-            Ok(f) => return Ok(f),
-            Err(e @ (Error::NxDomain | Error::NoData)) => last = e,
-            Err(e) => return Err(e),
-        }
+    let first_error = match chase(t, cfg, first) {
+        Err(e @ (Error::NxDomain | Error::NoData)) => e,
+        settled => return settled,
+    };
+    let Some(second) = second else {
+        return Err(first_error);
+    };
+    match chase(t, cfg, second) {
+        // If the first name exists without an address, this "no such name" doesn't hide that.
+        Err(Error::NxDomain) => Err(first_error),
+        settled => settled,
     }
-    Err(last)
 }
 
 /// Look `name` up, asking again for each CNAME target the server did not chase.
@@ -153,6 +158,7 @@ fn query<T: Transport>(t: &mut T, cfg: &Config, name: &Name) -> Result<Answer, E
     // Bit i set: server i has failed this question for good. At most 64 servers matter.
     let mut dead: u64 = 0;
     let mut any_timeout = false;
+    let mut all_refused = true;
     for _ in 0..cfg.rounds.max(1) {
         for s in 0..cfg.servers.min(64) {
             if dead & (1 << s) != 0 {
@@ -170,7 +176,10 @@ fn query<T: Transport>(t: &mut T, cfg: &Config, name: &Name) -> Result<Answer, E
                 other => other,
             };
             match got {
-                Exchange::Answer(Answer::ServerError { .. }) => dead |= 1 << s,
+                Exchange::Answer(Answer::ServerError { rcode }) => {
+                    dead |= 1 << s;
+                    all_refused &= rcode == RCODE_REFUSED;
+                }
                 Exchange::Answer(a) => return Ok(a),
                 Exchange::Timeout => any_timeout = true,
                 // An unusable socket got no answer, so it reports like a timeout.
@@ -184,5 +193,9 @@ fn query<T: Transport>(t: &mut T, cfg: &Config, name: &Name) -> Result<Answer, E
             break;
         }
     }
-    Err(if any_timeout { Error::Timeout } else { Error::ServerFailure })
+    Err(match (any_timeout, all_refused) {
+        (true, _) => Error::Timeout,
+        (_, true) if dead != 0 => Error::Refused,
+        _ => Error::ServerFailure,
+    })
 }
