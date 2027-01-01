@@ -4,7 +4,8 @@ It unplugs a disk (device_del) when the guest prints "[UNPLUG] cycle N reading" 
 again (device_add) when the guest prints "[UNPLUG] cycle N gone". A " dev=NAME" on that line names
 the disk; without one it is storm2.
 
-"[UNPLUG] cycle N disc dev=ID drive=NAME" puts the disc that -drive id=NAME had at the start in the CD drive.
+"[UNPLUG] cycle N disc dev=ID drive=NAME" puts the disc that -drive id=NAME
+had at the start in the drive.
 
 --fat IMAGE: first create that image, 64 MiB with one FAT16 partition (usbremove needs it).
 """
@@ -32,11 +33,24 @@ def make_fat_image(path):
         disk.truncate(64 * MIB)
     size = 63 * MIB
     subprocess.run(
-        ["/usr/sbin/mkfs.vfat", "-F", "16", "-n", "USBFAT", "--offset", "2048", path, str(size // 1024)], check=True
+        [
+            "/usr/sbin/mkfs.vfat",
+            "-F",
+            "16",
+            "-n",
+            "USBFAT",
+            "--offset",
+            "2048",
+            path,
+            str(size // 1024),
+        ],
+        check=True,
     )
     with open(path, "r+b") as disk:
         disk.seek(446)
-        disk.write(struct.pack("<B3sB3sII", 0, b"\xfe\xff\xff", 0x0E, b"\xfe\xff\xff", 2048, size // 512))
+        disk.write(
+            struct.pack("<B3sB3sII", 0, b"\xfe\xff\xff", 0x0E, b"\xfe\xff\xff", 2048, size // 512)
+        )
         disk.seek(510)
         disk.write(b"\x55\xaa")
 
@@ -61,7 +75,9 @@ def on_linux(path):
 
 def serial_text(since):
     logs = glob.glob("/mnt/c/temp/vibeos-qemu/*-a*/serial.copy")
-    logs += glob.glob(os.path.join(tempfile.gettempdir(), "vibeos-cli", "*", "*", "serial.copy"))  # QEMU on Linux
+    logs += glob.glob(
+        os.path.join(tempfile.gettempdir(), "vibeos-cli", "*", "*", "serial.copy")
+    )  # QEMU on Linux
     newest = []
     for path in logs:
         with contextlib.suppress(FileNotFoundError):  # another VM ended meanwhile
@@ -93,6 +109,7 @@ def main():
     print(command(qmp, "qmp_capabilities"), flush=True)
     done = set()
     changed = set()
+    late = []
     drives = command(qmp, "query-block")["return"]
     discs = {drive["device"]: drive["inserted"]["file"] for drive in drives if "inserted" in drive}
     # A usb-storage device's disk is a child of it: /machine/peripheral/ID/ID.0/legacy[0].
@@ -101,13 +118,17 @@ def main():
     # A drive no device has only lends its file; free it, or the file can't be opened for writing.
     for drive in drives:
         if "qdev" not in drive and drive["device"] in discs:
-            command(qmp, "human-monitor-command", **{"command-line": "drive_del " + drive["device"]})
+            command(
+                qmp, "human-monitor-command", **{"command-line": "drive_del " + drive["device"]}
+            )
     if save:
         for disc, path in discs.items():
             shutil.copyfile(on_linux(path), os.path.join(save, disc + ".before.img"))
     while time.time() < started + 2400:
         text = serial_text(started)
-        for cycle, what, name in re.findall(r"\[UNPLUG\] cycle (\d+) (reading|gone)(?: dev=(\w+))?", text):
+        for cycle, what, name in re.findall(
+            r"\[UNPLUG\] cycle (\d+) (reading|gone)(?: dev=(\w+))?", text
+        ):
             if (cycle, what) in done:
                 continue
             done.add((cycle, what))
@@ -116,23 +137,56 @@ def main():
                 time.sleep(1.5)
                 reply = command(qmp, "device_del", id=drive + "dev")
             else:
-                reply = command(qmp, "device_add", driver="usb-storage", bus="xhci.0", drive=drive, id=drive + "dev")
+                reply = command(
+                    qmp,
+                    "device_add",
+                    driver="usb-storage",
+                    bus="xhci.0",
+                    drive=drive,
+                    id=drive + "dev",
+                )
             print(time.strftime("%T"), cycle, what, "->", reply, flush=True)
-        for cycle, drive, disc, pause in re.findall(r"\[UNPLUG\] cycle (\d+) disc dev=(\w+) drive=(\w+)(?: pause=(\d+))?\s", text):
+        for cycle, drive, disc, pause in re.findall(
+            r"\[UNPLUG\] cycle (\d+) disc dev=(\w+) drive=(\w+)(?: pause=(\d+))?\s", text
+        ):
             if cycle in changed:
                 continue
             changed.add(cycle)
             if pause:  # the drive is empty for so many seconds
                 command(qmp, "eject", id=disks.get(drive, drive), force=True)
                 time.sleep(int(pause))
-            reply = command(qmp, "blockdev-change-medium", id=disks.get(drive, drive), filename=discs[disc], format="raw", force=True)
+            reply = command(
+                qmp,
+                "blockdev-change-medium",
+                id=disks.get(drive, drive),
+                filename=discs[disc],
+                format="raw",
+                force=True,
+            )
             print(time.strftime("%T"), cycle, "disc", disc, "->", reply, flush=True)
-        for cycle, disc, name in re.findall(r"\[UNPLUG\] cycle (\d+) save drive=(\w+) as=(\w+)\s", text):
-            if save and (cycle, "save") not in done and str(2 * int(cycle)) in changed:  # it's out of the drive again
+            # Should the guest never ask for the image: copies of it while it's in the drive.
+            if save:
+                late += [
+                    (time.time() + after, disc, f"{disc}.cycle{cycle}.after{after}s")
+                    for after in (10, 30, 90, 300)
+                ]
+        for cycle, disc, name in re.findall(
+            r"\[UNPLUG\] cycle (\d+) save drive=(\w+) as=(\w+)\s", text
+        ):
+            if (
+                save and (cycle, "save") not in done and str(2 * int(cycle)) in changed
+            ):  # it's out of the drive again
                 done.add((cycle, "save"))
                 shutil.copyfile(on_linux(discs[disc]), os.path.join(save, name + ".img"))
-                shutil.copyfile(os.path.join(save, disc + ".before.img"), on_linux(discs[disc]))  # for the next round
+                shutil.copyfile(
+                    os.path.join(save, disc + ".before.img"), on_linux(discs[disc])
+                )  # for the next round
                 print(time.strftime("%T"), cycle, "saved", disc, "as", name, flush=True)
+        for copy in [copy for copy in late if copy[0] <= time.time()]:
+            late.remove(copy)
+            with contextlib.suppress(OSError):
+                shutil.copyfile(on_linux(discs[copy[1]]), os.path.join(save, copy[2] + ".img"))
+                print(time.strftime("%T"), "copied", copy[2], flush=True)
         if "[UNPLUG] done" in text:
             break
         time.sleep(0.5)

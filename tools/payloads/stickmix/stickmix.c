@@ -2,10 +2,10 @@
  * stickmix -- does anything of a removable medium end up on the one that takes its place?
  *
  * MIXA and MIXB are of the same size and layout: one FAT16 partition with a folder and some files, each
- * medium with its own contents. A file on MIXA is changed and not flushed, another one stays open, and the
- * host (usbunplug/unplug.py --save) changes the medium at a "[UNPLUG] cycle N disc" line. Then one small file is
- * written to the drive. The host keeps MIXB's image after each round ("save"), and check.py compares it with what
- * it should be.
+ * medium with its own contents; MIXC is MIXB with MIXA's label and serial number. Files on MIXA are changed and not
+ * flushed, one stays open, and the host (usbunplug/unplug.py --save) changes the medium at a "[UNPLUG] cycle N disc"
+ * line. Then one small file is written to the drive. The host keeps the image of what came in after each round
+ * ("save"), and check.py compares it with what it should be.
  */
 #include <windows.h>
 
@@ -78,44 +78,72 @@ static void whose(const char *when)
     SAY("%s: OWNER.TXT is of %c\n", when, buf[0]);
 }
 
+static const struct
+{
+    const char *what;
+    BOOL dirty;       /* change files first, without flushing, and keep one open */
+    int pause;        /* seconds without a medium */
+    const char *next; /* the medium that comes in */
+} rounds[] = {
+    { "nothing changed", FALSE, 0, "mixb" },
+    { "unflushed changes", TRUE, 0, "mixb" },
+    { "unflushed changes, the drive empty for a while", TRUE, 4, "mixb" },
+    { "unflushed changes, the same medium comes back", TRUE, 4, "mixa" },
+    /* Its label and serial number are MIXA's, its files aren't. */
+    { "unflushed changes, a clone", TRUE, 0, "mixc" },
+};
+#define ROUNDS (sizeof(rounds) / sizeof(rounds[0]))
+
+static void medium(int cycle, const char *name, int pause)
+{
+    if (pause) SAY("cycle %d disc dev=stick drive=%s pause=%d\n", cycle, name, pause);
+    else SAY("cycle %d disc dev=stick drive=%s\n", cycle, name);
+}
+
 int main(void)
 {
-    int round, pause;
+    int round;
 
     SetErrorMode(SEM_FAILCRITICALERRORS);
-    for (round = 0; round < 2; round++)
+    for (round = 0; round < ROUNDS; round++)
     {
-        HANDLE change, kept, h;
-        pause = round ? 4 : 0;
+        HANDLE change, kept = INVALID_HANDLE_VALUE, h;
+
         if (!wait_for(L"MIXA", 90000)) break;
+        SAY("round %d: %s\n", round, rounds[round].what);
         whose("before");
-        kept = create(L"KEPT.TXT", OPEN_EXISTING);
-        put(kept, 'k', 4096, "KEPT.TXT");
-        change = create(L"CHANGE.TXT", CREATE_ALWAYS);
-        put(change, 'c', 60000, "CHANGE.TXT");
-        CloseHandle(change);
-        change = create(L"DIR\\MORE.TXT", CREATE_ALWAYS);
-        put(change, 'm', 30000, "MORE.TXT");
-        CloseHandle(change);
-        if (pause) SAY("cycle %d disc dev=stick drive=mixb pause=%d\n", 2 * round + 1, pause);
-        else SAY("cycle %d disc dev=stick drive=mixb\n", 2 * round + 1);
+        if (rounds[round].dirty)
+        {
+            kept = create(L"KEPT.TXT", OPEN_EXISTING);
+            put(kept, 'k', 4096, "KEPT.TXT");
+            change = create(L"CHANGE.TXT", CREATE_ALWAYS);
+            put(change, 'c', 60000, "CHANGE.TXT");
+            CloseHandle(change);
+            change = create(L"DIR\\MORE.TXT", CREATE_ALWAYS);
+            put(change, 'm', 30000, "MORE.TXT");
+            CloseHandle(change);
+        }
+        medium(2 * round + 1, rounds[round].next, rounds[round].pause);
         /* The host looks every half second. */
-        Sleep(3000 + 1000 * pause);
+        Sleep(3000 + 1000 * rounds[round].pause);
         whose("after the change");
         h = create(L"SMALL.TXT", CREATE_ALWAYS);
         if (h != INVALID_HANDLE_VALUE) { put(h, 's', 100, "SMALL.TXT"); CloseHandle(h); }
         if (kept != INVALID_HANDLE_VALUE)
         {
-            put(kept, 'K', 4096, "KEPT.TXT, still open from MIXA");
+            put(kept, 'K', 4096, "KEPT.TXT, still open");
+            SAY("KEPT.TXT, still open: flush %s\n", FlushFileBuffers(kept) ? "done" : "refused");
             CloseHandle(kept);
         }
         /* The lazy writer has been round by then. */
         Sleep(15000);
         whose("15 seconds later");
-        SAY("cycle %d save drive=mixb as=round%d\n", round + 1, round);
-        SAY("cycle %d disc dev=stick drive=mixa pause=6\n", 2 * round + 2);
+        SAY("cycle %d save drive=%s as=round%d\n", round + 1, rounds[round].next, round);
+        /* By way of MIXB, so that MIXA is always a new medium. */
+        if (rounds[round].next[3] == 'a') { medium(100 + round, "mixb", 3); Sleep(8000); }
+        medium(2 * round + 2, "mixa", 6);
         Sleep(12000);
     }
-    SAY("done VERDICT=%s\n", round == 2 ? "PASS" : "FAIL");
+    SAY("done VERDICT=%s\n", round == ROUNDS ? "PASS" : "FAIL");
     return 0;
 }
