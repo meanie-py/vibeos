@@ -888,18 +888,22 @@ unsafe fn PspAssociateCompletionPortWithJob(
     if !NT_SUCCESS(status) {
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(io_completion) = crate::HANDLE_REFS.adopt(io_completion) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     ExAcquireResourceExclusiveLite(core::ptr::addr_of_mut!((*job).JobLock), TRUE);
 
     // Already associated, or the job is in a final state.
     if !(*job).CompletionPort.is_null() || FlagOn((*job).JobFlags, PSP_JOB_CLOSE_DONE) {
         ExReleaseResourceLite(core::ptr::addr_of_mut!((*job).JobLock));
-        ObDereferenceObject(io_completion);
+        drop(io_completion);
         return STATUS_INVALID_PARAMETER;
     }
 
     (*job).CompletionKey = (*associate_cp_info).CompletionKey;
-    (*job).CompletionPort = io_completion;
+    (*job).CompletionPort = io_completion.into_raw();
 
     // Assignment is serialized by JobLock, so every process is covered either here or by the
     // normal assignment path.

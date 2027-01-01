@@ -565,9 +565,64 @@ static DWORD CALLBACK Test_InvokeIdList(LPVOID)
     return 0;
 }
 
+static VOID LongName(LPWSTR buf, LPCWSTR head, UINT len, LPCWSTR tail)
+{
+    lstrcpyW(buf, head);
+    for (UINT i = lstrlenW(head); i < len - lstrlenW(tail); ++i)
+        buf[i] = (i % 50 == 49) ? L'\\' : L'a';
+    lstrcpyW(buf + len - lstrlenW(tail), tail);
+}
+
+/* Names of any length are looked at whole. A name of MAX_PATH characters or more is not found. */
+static DWORD CALLBACK Test_LongNames(LPVOID)
+{
+    static const struct { LPCWSTR head, tail; } names[] =
+    {
+        { L"q", L"" }, { L"c:\\", L".txt" }, { L"q r s ", L" t.exe" }
+    };
+    static const UINT lengths[] = { 100, 255, 256, 259, 260, 261, 300, 1000, 1023, 1024, 1100, 5000 };
+    static WCHAR name[6000], result[6000];
+    CCoInit ComInit;
+    SHELLEXECUTEINFOW sei;
+
+    for (UINT i = 0; i < _countof(lengths); ++i)
+    {
+        for (UINT j = 0; j < _countof(names); ++j)
+        {
+            LongName(name, names[j].head, lengths[i], names[j].tail);
+            lstrcpyW(result, L"unset");
+            ok(FindExecutableW(name, NULL, result) == (HINSTANCE)SE_ERR_FNF, "%u, %u\n", lengths[i], j);
+            ok(!result[0], "%u, %u: '%S'\n", lengths[i], j, result);
+
+            Reset(sei).lpFile = name;
+            SetLastError(0xdeadbeef);
+            ok(!ShellExecuteExW(&sei), "%u, %u\n", lengths[i], j);
+            ok(GetLastError() == ERROR_FILE_NOT_FOUND, "%u, %u: %lu\n", lengths[i], j, GetLastError());
+            ok(sei.hInstApp == (HINSTANCE)SE_ERR_FNF, "%u, %u: %p\n", lengths[i], j, sei.hInstApp);
+        }
+
+        // The verb doesn't exist, so that no browser starts.
+        LongName(name, L"www.", lengths[i], L".invalid");
+        Reset(sei).lpFile = name;
+        sei.lpVerb = L"nosuchverb";
+        SetLastError(0xdeadbeef);
+        ok(!ShellExecuteExW(&sei), "%u\n", lengths[i]);
+        DWORD expected = lengths[i] < MAX_PATH ? ERROR_NO_ASSOCIATION : ERROR_FILE_NOT_FOUND;
+        ok(GetLastError() == expected, "www, %u: %lu, expected %lu\n", lengths[i], GetLastError(), expected);
+
+        LongName(name, L"q", lengths[i], L"");
+        Reset(sei, SEE_MASK_FLAG_NO_UI | SEE_MASK_CLASSNAME).lpFile = L"q.txt";
+        sei.lpClass = name;
+        ok(!ShellExecuteExW(&sei), "class, %u\n", lengths[i]);
+    }
+
+    return 0;
+}
+
 START_TEST(ShellExecuteEx)
 {
     RunTest(Test_InvokeIdList);
+    RunTest(Test_LongNames);
 
     // FIXME: These tests are broken (silent skip for now)
     if (!lstrcmpiW(L"", L""))

@@ -200,19 +200,27 @@ pub(crate) fn running(runs: &Path, commands: &[&str]) -> Option<String> {
 }
 /// The same for one worktree's runs.
 pub(crate) fn running_in(runs: &Path, commands: &[&str], tree: Option<&Path>) -> Option<String> {
-    let mut gates: Vec<PathBuf> = fs::read_dir(runs).ok()?.flatten().map(|e| e.path())
+    going_on(runs, commands).find(|(_, at)| tree.is_none_or(|t| at.as_deref() == Some(t))).map(|(run, _)| run)
+}
+/// The worktrees in which such a command runs.
+pub(crate) fn trees_running(runs: &Path, commands: &[&str]) -> Vec<PathBuf> {
+    going_on(runs, commands).filter_map(|(_, at)| at).collect()
+}
+/// The runs of `commands` that go on now, each with its worktree, newest first.
+fn going_on<'a>(runs: &Path, commands: &'a [&'a str]) -> impl Iterator<Item = (String, Option<PathBuf>)> + 'a {
+    let mut gates: Vec<PathBuf> = fs::read_dir(runs).into_iter().flatten().flatten().map(|e| e.path())
         .filter(|p| p.file_name().is_some_and(|n| commands.iter().any(|c| n.to_string_lossy().contains(&format!("-{c}-"))))).collect();
     gates.sort(); // by the time in the name
-    gates.iter().rev().take(64).find_map(|p| {
+    gates.into_iter().rev().take(64).filter_map(move |p| {
         let j: Value = serde_json::from_slice(&fs::read(p.join("summary.json")).ok()?).ok()?;
-        let elsewhere = tree.is_some_and(|t| j["worktree"].as_str().map(Path::new) != Some(t));
-        if elsewhere || !commands.iter().any(|c| j["command"] == *c) || j["verdict"] != "RUNNING" {
+        if !commands.iter().any(|c| j["command"] == *c) || j["verdict"] != "RUNNING" {
             return None;
         }
         let stat = fs::read_to_string(format!("/proc/{}/stat", j["pid"].as_u64()?)).ok()?;
         // Field 22, counted after the command name, which may hold spaces and brackets.
         let start: u64 = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
-        (j["pid_start_ticks"].as_u64() == Some(start)).then(|| p.file_name().unwrap().to_string_lossy().into_owned())
+        let run = p.file_name().unwrap().to_string_lossy().into_owned();
+        (j["pid_start_ticks"].as_u64() == Some(start)).then(|| (run, j["worktree"].as_str().map(PathBuf::from)))
     })
 }
 
