@@ -1209,7 +1209,8 @@ A row goes once its fix has landed. **Plan:** this section.
   into a name. The old C could do no more. AAAA has its own entry. Medium: dns-wire reads only A and CNAME records so far.
   The hosts file belongs to it: it is read only when the DNS Client service starts, and only the first name on a line counts. A PTR
   query for an address in it does work.
-  **Done when:** `DnsQuery` answers for each of these types as Windows 11 does, and `getnameinfo` finds a name.
+  **Done when:** `DnsQuery` answers for each of these types as Windows 11 does, `getnameinfo` finds a name, and payload `namelookup`
+  no longer prints "SKIPPED" for its AAAA and ANY cases.
 - **What Wi-Fi and NDIS 6 can't do yet.** NDIS 6 is new code without a C original. Each point can be done by itself:
   - Wi-Fi reads one network from `\SystemRoot\bin\wifi.txt`. There is no window to choose a network and nothing behind the WLAN service.
   - Only WPA2-Personal with AES: no open networks, no WPA3, no company networks (802.1X), and none that insist on
