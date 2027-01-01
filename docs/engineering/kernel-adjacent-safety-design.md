@@ -24,6 +24,22 @@ return path. Incoming packed message ownership and the lifetime of the
 destination remain the dispatcher's responsibility. On non-returning
 thread exit, native rundown drains callback allocations and references.
 
+`call_and_probe_callback_reply` owns both raw output parameters. It binds
+the native protected reader to a thread-local, single-use `CallbackReply`.
+Window procedures accept a prefix of an extended return. Their destination
+starts at `Result` and the copy ends at the original kernel length. IME
+layout requires an exact return and copies the whole record once. Only a
+successful flag publishes the opaque record after USER re-entry. A failed
+copy can write part of a private destination, which the caller discards.
+One copy gives a stable kernel value once complete. It cannot guarantee
+that user memory was unchanged during the copy.
+
+`ByteLen` proves arithmetic bounds only. Native storage validity, callback
+identity, execution context and the reader's fault handling remain obligations
+of the unsafe adapters. Kani checks length acceptance and suffix arithmetic.
+Compiler tests reject a second copy, escape, cross-thread transfer, fabrication
+of a byte extent and use of a pool buffer after handoff.
+
 `LocalOwner` pairs one thread-local acquisition with its matching release
 and exposes no Rust reference. The background-mode and color getters use
 a locked DC. The DIB transfer owns the temporary bitmap and two shared

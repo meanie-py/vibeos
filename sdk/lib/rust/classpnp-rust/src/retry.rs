@@ -108,6 +108,10 @@ unsafe fn reverse_bytes_quad(dst: *mut u8, src: *const u8) {
     *dst.add(1) = *src.add(6);
     *dst.add(0) = *src.add(7);
 }
+/// The status of a piece that SubmitTransferPacket kept back (SRB_STATUS_PENDING, which no port driver completes a
+/// request with).
+pub const NOT_SENT: u8 = 0;
+
 #[no_mangle]
 pub unsafe extern "C" fn InterpretTransferPacketError(Pkt: PTRANSFER_PACKET) -> BOOLEAN {
     let fdoExtension = (*(*Pkt).Fdo).DeviceExtension as PFUNCTIONAL_DEVICE_EXTENSION;
@@ -116,6 +120,10 @@ pub unsafe extern "C" fn InterpretTransferPacketError(Pkt: PTRANSFER_PACKET) -> 
     let mut shouldRetry: u8 = 0;
     let pCdb = classp_get_cdb(Pkt);
     (*Pkt).RetryIn100nsUnits = 0 as i64;
+    if (*(*Pkt).Srb).SrbStatus == NOT_SENT {
+        // SubmitTransferPacket has set the status.
+        return 0;
+    }
     if ClasspTransferPacketGetNumberOfRetriesDone(Pkt, pCdb, &mut timesAlreadyRetried) == 0 {
         TracePrint(
             2u32,

@@ -1,0 +1,36 @@
+# To be translated. Each row goes with its fix.
+sdk/lib/rust/i8042prt-rust/src/hwhacks.rs:400: arch-branch-lost i8042InitializeHwHacks (drivers/input/i8042prt/hwhacks.c #if defined(_M_IX86) || defined(_M_AMD64))
+sdk/lib/rust/msi-rust/src/msi/package.rs:1971: arch-branch-lost validate_package_platform (dll/win32/msi/package.c #ifndef __aarch64__)
+sdk/lib/rust/rapps-rust/src/rapps/configparser_cpp_h.rs:6: arch-in-literal CPP_COM_WSTR_7ECAD61ED393 ".x86"
+sdk/lib/rust/rapps-rust/src/rapps/configparser_cpp_h.rs:7: arch-in-literal CPP_COM_WSTR_828FD8C0C0B5 "Section.x86"
+sdk/lib/rust/rapps-rust/src/rapps/configparser_cpp_h.rs:86: arch-branch-lost ReadSection (base/applications/rapps/configparser.cpp #ifndef _M_IX86)
+sdk/lib/rust/rapps-rust/src/rapps/misc_cpp_h.rs:400: arch-branch-lost IsSystem64Bit (base/applications/rapps/misc.cpp #ifdef _WIN64)
+sdk/lib/rust/setuplib-rust/src/setuplib/settings.rs:469: arch-branch-lost GetComputerIdentifier (base/setup/lib/settings.c #ifdef _M_AMD64)
+# Same answer by an integer method of Rust, which the compiler turns into the instruction.
+sdk/lib/rust/bitmap/src/lib.rs:64: arch-branch-lost RtlFindMostSignificantBit (sdk/lib/rtl/bitmap.c #ifdef _M_AMD64)
+sdk/lib/rust/bitmap/src/lib.rs:69: arch-branch-lost RtlFindLeastSignificantBit (sdk/lib/rtl/bitmap.c #ifdef _M_AMD64)
+sdk/lib/rust/byteswap/src/lib.rs:44: arch-branch-lost RtlUshortByteSwap (sdk/lib/rtl/byteswap.c #if defined(_M_AMD64))
+sdk/lib/rust/byteswap/src/lib.rs:49: arch-branch-lost RtlUlongByteSwap (sdk/lib/rtl/byteswap.c #if defined(_M_AMD64))
+sdk/lib/rust/byteswap/src/lib.rs:54: arch-branch-lost RtlUlonglongByteSwap (sdk/lib/rtl/byteswap.c #if defined(_M_AMD64))
+# The Rust does on every architecture what the C does on one; the reason stands at the function.
+sdk/lib/rust/kernel32-rust/src/client/path.rs:2909: arch-branch-lost GetSystemWow64DirectoryW (dll/win32/kernel32/client/path.c #ifdef _WIN64)
+sdk/lib/rust/kernel32-rust/src/client/path.rs:2921: arch-branch-lost GetSystemWow64DirectoryA (dll/win32/kernel32/client/path.c #ifdef _WIN64)
+sdk/lib/rust/nmidebug-rust/src/lib.rs:32: arch-branch-lost NmiDbgCallback (drivers/base/nmidebug/nmidebug.c #if defined(_M_IX86) || defined(_M_AMD64))
+sdk/lib/rust/ntoskrnl-rust/src/mm/freelist.rs:385: arch-branch-lost MmGetRmapListHeadPage (ntoskrnl/mm/freelist.c #ifdef _M_ARM64)
+sdk/lib/rust/oleaut32-rust/src/vartype.rs:1594: arch-branch-lost VarCyFromR8 (dll/win32/oleaut32/vartype.c #if defined(__GNUC__) && (defined(__i386__) || defined(__x86_64__)))
+sdk/lib/rust/wdmaud_drv-rust/src/wdmaud_drv/mixer.rs:213: arch-branch-lost PerformQualityConversion (dll/win32/wdmaud.drv/mixer.c #ifdef _X86_)
+# arm64 only has a barrier there, before a call that takes locks of its own.
+sdk/lib/rust/cc-rust/src/view.rs:1157: arch-branch-lost CcRosEnsureVacbResident (ntoskrnl/cc/view.c #ifdef _M_ARM64)
+# The C makes do without something we have: 32-bit custom actions run under WoW64, and arm64 gives
+# its desktops their security descriptors.
+sdk/lib/rust/msi-rust/src/msi/custom.rs:1292: arch-branch-lost HANDLE_CustomType1 (dll/win32/msi/custom.c #if defined(__REACTOS__) && defined(_M_AMD64))
+sdk/lib/rust/msi-rust/src/msi/custom.rs:1487: arch-branch-lost HANDLE_CustomType17 (dll/win32/msi/custom.c #if defined(__REACTOS__) && defined(_M_AMD64))
+sdk/lib/rust/winlogon-rust/src/wlx.rs:567: arch-branch-lost CreateWindowStationAndDesktops (base/system/winlogon/wlx.c #ifdef _M_ARM64)
+sdk/lib/rust/winlogon-rust/src/wlx.rs:567: arch-branch-lost CreateWindowStationAndDesktops (base/system/winlogon/wlx.c #ifndef _M_ARM64)
+# Only for 32-bit notification DLLs inside winlogon, which is a 64-bit program here.
+sdk/lib/rust/winlogon-rust/src/notify.rs:593: arch-branch-lost CallNotificationDll (base/system/winlogon/notify.c #ifdef _M_IX86)
+# The value of a 32-bit kernel, which we do not build.
+sdk/lib/rust/dbgk-rust/src/dbgkobj.rs:116: arch-define-lost PORT_MAXIMUM_MESSAGE_LENGTH (sdk/include/ndk/lpctypes.h #ifdef _WIN64)
+# The fields read stand at the same offsets in both reply structures, and the buffer fits the larger.
+sdk/lib/rust/tracert-rust/src/tracert/tracert.rs:175: arch-branch-lost GetResponseStats (base/applications/network/tracert/tracert.cpp #ifdef _WIN64)
+sdk/lib/rust/tracert-rust/src/tracert/tracert.rs:265: arch-branch-lost RunTraceRoute (base/applications/network/tracert/tracert.cpp #ifdef _WIN64)

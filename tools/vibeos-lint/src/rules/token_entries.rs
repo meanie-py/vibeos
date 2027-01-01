@@ -227,6 +227,19 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
             "USBSTOR_ResetDeviceWorkItemRoutine" | "USBSTOR_QueueResetDevice",
             "system",
         ) => "AtMostDispatch",
+        // partmgr's list of partitions, under a plain spin lock: reads and writes come at DISPATCH_LEVEL or
+        // below, and so do their completions. The others run in a thread.
+        (
+            "partmgr-rust/src/partmgr.rs",
+            "PartMgrUpdatePartitionDevices"
+            | "FdoIoctlDiskUpdateProperties"
+            | "FdoHandleSurpriseRemoval",
+            "C",
+        ) => "AtMostDispatch",
+        ("partmgr-rust/src/partmgr.rs", "PartMgrReadWrite", "system")
+        | ("partmgr-rust/src/verify.rs", "disk_done", "system") => {
+            return Some(("AtMostDispatch", false))
+        }
         (
             "usbstor-rust/src/queue.rs",
             "USBSTOR_RemoveIrp" | "USBSTOR_QueueTerminateRequest" | "USBSTOR_QueueRelease",

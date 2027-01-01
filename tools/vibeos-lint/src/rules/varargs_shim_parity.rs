@@ -34,28 +34,30 @@ impl Rule for VarargsShimParity {
         &[WCS, SCAN, FILE, FSHIM, STDIO, VAE]
     }
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
-        let fixture = c.files.iter().any(|f| {
-            [
-                "wcs.c",
-                "rust_varargs_shim.c",
-                "scanf.c",
-                "rust_scanf_shim.c",
-                "file.c",
-                "rust_file_varargs_shim.c",
-            ]
-            .contains(
-                &f.path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .as_ref(),
-            ) && !f.path.starts_with("dll/win32/msvcrt")
-        });
-        let wcs = find_file(c, WCS).map(|f| f.text.as_str());
+        // The shared corpus can include generated sources and unrelated C
+        // shims from other rules. Only named fixtures (or the unit tests'
+        // bare filenames) may replace the shipping Rust thunks.
+        let fixture = (c.file(std::path::Path::new(VAE)).is_none()
+            || !c.explicit_paths().is_empty())
+            && [SHIM, SSHIM, FSHIM]
+                .iter()
+                .any(|path| fixture_file(c, path).is_some());
+        let find = |path: &str| {
+            if fixture {
+                fixture_file(c, path)
+            } else {
+                c.file(std::path::Path::new(path))
+            }
+        };
+        let wcs = find(WCS).map(|f| f.text.as_str());
         let mut out = Vec::new();
-        let vae = (!fixture)
-            .then(|| c.files.iter().find(|f| f.path == std::path::Path::new(VAE)))
-            .flatten();
+        let vae = if fixture {
+            None
+        } else if let Some(vae) = find(VAE) {
+            Some(vae)
+        } else {
+            return Ok(vec![format!("{VAE}: missing")]);
+        };
         for (r, s) in [(WCS, SHIM), (SCAN, SSHIM), (FILE, FSHIM)] {
             let rendered;
             let subject = match vae {
@@ -68,17 +70,17 @@ impl Rule for VarargsShimParity {
                     rendered = SourceFile::new(format!("{VAE} [{base}]").into(), text);
                     Some(&rendered)
                 }
-                None => find_file(c, s),
+                None => find(s),
             };
-            let (Some(rt), Some(st)) = (find_file(c, r), subject) else {
+            let (Some(rt), Some(st)) = (find(r), subject) else {
                 if fixture {
                     continue;
                 }
-                let missing = if find_file(c, r).is_none() { r } else { s };
+                let missing = if find(r).is_none() { r } else { s };
                 out.push(format!("{missing}: missing"));
                 continue;
             };
-            let stdio = find_file(c, STDIO).map(|x| x.text.as_str());
+            let stdio = find(STDIO).map(|x| x.text.as_str());
             let hand = vae.map(|v| hand_written(&v.text)).unwrap_or_default();
             out.extend(check_pair(
                 &rt.path.to_string_lossy(),
@@ -94,28 +96,19 @@ impl Rule for VarargsShimParity {
         Ok(out)
     }
 }
-fn find_file<'a>(c: &'a Corpus, path: &str) -> Option<&'a SourceFile> {
-    c.files
-        .iter()
-        .find(|f| {
-            !c.explicit_paths().is_empty()
-                && c.explicit_paths()
+fn fixture_file<'a>(c: &'a Corpus, path: &str) -> Option<&'a SourceFile> {
+    let name = std::path::Path::new(path).file_name()?;
+    c.files.iter().find(|f| {
+        f.path.file_name() == Some(name)
+            && !f.path.starts_with("dll/win32/msvcrt")
+            && if c.explicit_paths().is_empty() {
+                f.path == std::path::Path::new(name)
+            } else {
+                c.explicit_paths()
                     .iter()
                     .any(|p| f.resolved_path().starts_with(p))
-                && f.path.file_name() == std::path::Path::new(path).file_name()
-        })
-        .or_else(|| {
-            c.files
-                .iter()
-                .find(|f| f.path == std::path::Path::new(path))
-        })
-        .or_else(|| {
-            c.files.iter().find(|f| {
-                f.path
-                    .file_name()
-                    .is_some_and(|n| n == std::path::Path::new(path).file_name().unwrap())
-            })
-        })
+            }
+    })
 }
 static COMMENT_BLOCK: LazyLock<Regex> =
     LazyLock::new(|| crate::regexes::cached(r"(?s)/\*.*?\*/").unwrap());
@@ -314,21 +307,37 @@ fn check_pair(
     let sub = shells(shim_text, "WINAPIV");
     let fwd = shells(ref_text, "CDECL");
     let mut rewrites = Vec::<(String, String, Vec<usize>, HashMap<usize, String>)>::new();
-    for (wrapper, want) in [
+    // C implements the count-only wide printf family by passing NULL and
+    // INT_MAX. Rust calls the counting wrappers directly (1580ffea833).
+    // Check both the wrapper expansion and the actual arguments at the
+    // call site before comparing the remaining variadic arguments.
+    for (wrapper, delegate, want) in [
+        (
+            "_vscwprintf",
+            "_vsnwprintf",
+            vec!["NULL", "INT_MAX", "format", "args"],
+        ),
+        (
+            "_vscwprintf_l",
+            "_vsnwprintf_l",
+            vec!["NULL", "INT_MAX", "format", "locale", "args"],
+        ),
         (
             "_vswprintf_p_l",
+            "vswprintf_p_l_opt",
             vec!["buffer", "length", "format", "0", "locale", "args"],
         ),
         (
             "_vscwprintf_p_l",
+            "vswprintf_p_l_opt",
             vec!["NULL", "INT_MAX", "format", "0", "locale", "args"],
         ),
     ] {
         if let Some(x) = fwd.get(wrapper) {
-            if x.callee != "vswprintf_p_l_opt"
+            if x.callee != delegate
                 || x.args.iter().map(String::as_str).collect::<Vec<_>>() != want
             {
-                findings.push(format!("{wrapper}: {} no longer forwards to vswprintf_p_l_opt({}) (now {}({})) — the shim's substitution is no longer an identity",PathName::base(ref_name),want.join(", "),x.callee,x.args.join(", ")));
+                findings.push(format!("{wrapper}: {} no longer forwards to {delegate}({}) (now {}({})) — the shim's substitution is no longer an identity",PathName::base(ref_name),want.join(", "),x.callee,x.args.join(", ")));
                 continue;
             }
             let keep: Option<Vec<_>> = x
@@ -346,7 +355,7 @@ fn check_pair(
                 .filter(|i| !keep.contains(i))
                 .map(|i| (i, want[i].to_string()))
                 .collect();
-            rewrites.push(("vswprintf_p_l_opt".into(), wrapper.into(), keep, fixed));
+            rewrites.push((delegate.into(), wrapper.into(), keep, fixed));
         }
     }
     let needs_vsnprintf = rf.values().any(|x| x.callee == "vsnprintf");
@@ -649,6 +658,101 @@ va_entry!(_snprintf_s_l => |a| -> i32 { crate::printf_shells::_vsnprintf_s_l(a.g
         assert!(run(&dropped).iter().any(|x| x.contains("_snprintf: in wcs.c but MISSING")), "{:?}", run(&dropped));
         assert_eq!(hand_written(VAE_GOOD).into_iter().collect::<Vec<_>>(), ["_open"]);
     }
+    #[test]
+    fn wide_count_wrappers_require_matching_fixed_arguments_and_locale() {
+        let reference = r#"
+int CDECL _vscwprintf(const wchar_t *format, va_list args)
+{ return _vsnwprintf(NULL, INT_MAX, format, args); }
+int CDECL _vscwprintf_l(const wchar_t *format, _locale_t locale, va_list args)
+{ return _vsnwprintf_l(NULL, INT_MAX, format, locale, args); }
+int WINAPIV _scwprintf(const wchar_t *format, ...)
+{ va_list ap; va_start(ap, format); return _vsnwprintf(NULL, INT_MAX, format, ap); }
+int WINAPIV _scwprintf_l(const wchar_t *format, _locale_t locale, ...)
+{ va_list ap; va_start(ap, locale); return _vsnwprintf_l(NULL, INT_MAX, format, locale, ap); }
+"#;
+        let thunks = r#"
+int WINAPIV _scwprintf(const wchar_t *format, ...)
+{ va_list ap; va_start(ap, format); return _vscwprintf(format, ap); }
+int WINAPIV _scwprintf_l(const wchar_t *format, _locale_t locale, ...)
+{ va_list ap; va_start(ap, locale); return _vscwprintf_l(format, locale, ap); }
+"#;
+        let run = |r: &str, t: &str| check_pair(WCS, r, VAE, t, None, r);
+        assert!(run(reference, thunks).is_empty());
+        for (r, t, reason) in [
+            (
+                reference.replace("INT_MAX, format, args", "0, format, args"),
+                thunks.into(),
+                "no longer forwards",
+            ),
+            (
+                reference.replace("INT_MAX, format, ap", "0, format, ap"),
+                thunks.into(),
+                "_scwprintf: delegates to",
+            ),
+            (
+                reference.into(),
+                thunks.replace("format, locale, ap", "locale, format, ap"),
+                "_scwprintf_l: argument drift",
+            ),
+        ] {
+            let findings = run(&r, &t);
+            assert!(findings.iter().any(|s| s.contains(reason)), "{findings:?}");
+        }
+    }
+
+    #[test]
+    fn cached_shim_cannot_mask_the_rust_thunks() {
+        let files = vec![
+            SourceFile::new(WCS.into(), WCS_FIX.into()),
+            SourceFile::new(STDIO.into(), SHIM_STDIO.into()),
+            SourceFile::new(
+                ".cache/proof/dhcpcsvc/rust_varargs_shim.c".into(),
+                SHIM_GOOD.into(),
+            ),
+            SourceFile::new(VAE.into(), VAE_GOOD.replace("a.va(5)", "a.va(4)")),
+        ];
+        let findings = VarargsShimParity
+            .run(&Corpus::new(".".into(), files))
+            .unwrap();
+        assert!(
+            findings.iter().any(
+                |s| s.contains(VAE) && s.contains("_snprintf_s_l: va_start anchored on format")
+            ),
+            "{findings:?}"
+        );
+        assert!(findings.iter().all(|s| !s.contains(".cache/")));
+    }
+
+    #[test]
+    fn unrelated_shim_cannot_hide_a_missing_thunk_file() {
+        let c = Corpus::new(
+            ".".into(),
+            vec![
+                SourceFile::new(WCS.into(), WCS_FIX.into()),
+                SourceFile::new(".cache/proof/rust_varargs_shim.c".into(), SHIM_GOOD.into()),
+            ],
+        );
+        assert_eq!(
+            VarargsShimParity.run(&c).unwrap(),
+            [format!("{VAE}: missing")]
+        );
+    }
+
+    #[test]
+    fn explicitly_requested_fixture_wins_over_shipping_sources() {
+        let c = Corpus::new(
+            ".".into(),
+            vec![
+                SourceFile::new(VAE.into(), String::new()),
+                SourceFile::new("fixture/wcs.c".into(), WCS_FIX.into()),
+                SourceFile::new("fixture/rust_varargs_shim.c".into(), SHIM_GOOD.into()),
+                SourceFile::new("fixture/stdio.h".into(), SHIM_STDIO.into()),
+            ],
+        )
+        .with_explicit_paths(vec!["fixture".into()]);
+        assert_eq!(VarargsShimParity.run(&c).unwrap(), Vec::<String>::new());
+    }
+
     #[test]
     fn corpus_fixture_control() {
         let bad = SHIM_GOOD.replace(
