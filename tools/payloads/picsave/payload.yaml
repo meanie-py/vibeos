@@ -1,0 +1,18 @@
+# picsave: a picture in every common pixel format through every gdiplus encoder and back (see picsave.c).
+#   tools/payloads/picsave/build.sh arm64
+#   VIBEOS_PAYLOAD=picsave ./vibeos-cli build --arch arm64
+#   ./vibeos-cli smoke --arch arm64 --payload picsave --payload-only
+name: picsave
+description: gdiplus saves pictures of every pixel format that load again with their colours
+
+build_hint: "tools/payloads/picsave/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/picsave/picsave-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/picsave.exe
+
+test:
+  launch_marker: "[PICSAVE] RESULT"
+  pass_marker: "[PICSAVE] RESULT PASS"
+  launch_drain_secs: 300

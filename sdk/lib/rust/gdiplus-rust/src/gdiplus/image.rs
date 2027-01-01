@@ -7632,6 +7632,90 @@ pub unsafe extern "C" fn terminate_encoder_wic(image: *mut GpImage) -> GpStatus 
     }
 }
 
+/// Gives `frame` the table of 252 colours and the picture in them (halftone.rs). Not in the C.
+unsafe fn write_halftone(
+    frame: *mut IWICBitmapFrameEncode,
+    bitmap: *mut GpBitmap,
+    rc: &mut GpRect,
+) -> HRESULT {
+    // As Windows fills it: the table, a transparent entry, and black to the end.
+    #[repr(C)]
+    struct Palette {
+        flags: UINT,
+        count: UINT,
+        entries: [ARGB; 256],
+    }
+    let mut palette = Palette {
+        flags: 0,
+        count: 256,
+        entries: [0xff00_0000; 256],
+    };
+    let colors = (&raw mut palette).cast::<ColorPalette>();
+    if GdipInitializePalette(
+        colors,
+        PaletteTypeFixedHalftone252 as PaletteType,
+        0,
+        FALSE as BOOL,
+        core::ptr::null_mut(),
+    ) != Ok_0
+    {
+        return E_FAIL;
+    }
+    palette.flags = 0;
+    palette.count = 256;
+    palette.entries[252] = 0;
+    let mut hr = set_palette(frame, (&raw mut palette).cast());
+    if hr < 0 {
+        return hr;
+    }
+
+    let mut locked: BitmapData = core::mem::zeroed();
+    if GdipBitmapLockBits(
+        bitmap,
+        rc,
+        ImageLockModeRead as UINT,
+        PixelFormat24bppRGB,
+        &raw mut locked,
+    ) != Ok_0
+    {
+        return E_FAIL;
+    }
+    let width = locked.Width as usize;
+    let left = calloc(width + 2, core::mem::size_of::<super::halftone::Left>())
+        .cast::<super::halftone::Left>();
+    let indices = calloc(width, 1).cast::<u8>();
+    if left.is_null() || indices.is_null() {
+        hr = E_OUTOFMEMORY;
+    } else {
+        let left = core::slice::from_raw_parts_mut(left, width + 2);
+        let indices = core::slice::from_raw_parts_mut(indices, width);
+        // The stride may be negative.
+        let mut pixels = locked.Scan0.cast::<u8>().cast_const();
+        for _ in 0..locked.Height {
+            super::halftone::row(
+                core::slice::from_raw_parts(pixels, width * 3),
+                left,
+                indices,
+            );
+            hr = IWICBitmapFrameEncode_WritePixels(
+                frame,
+                1,
+                locked.Width,
+                locked.Width,
+                indices.as_mut_ptr(),
+            );
+            if hr < 0 {
+                break;
+            }
+            pixels = pixels.wrapping_offset(locked.Stride as isize);
+        }
+    }
+    free(left.cast());
+    free(indices.cast());
+    GdipBitmapUnlockBits(bitmap, &raw mut locked);
+    hr
+}
+
 unsafe extern "C" fn encode_frame_wic(encoder: *mut IWICBitmapEncoder, image: *mut GpImage) -> GpStatus {
     let mut stat: GpStatus = Ok_0;
     let mut bitmap: *mut GpBitmap = core::ptr::null_mut::<GpBitmap>();
@@ -7748,7 +7832,9 @@ unsafe extern "C" fn encode_frame_wic(encoder: *mut IWICBitmapEncoder, image: *m
             hr = set_palette(frameencode, (*image).palette);
         }
 
-        if hr >= 0 {
+        if hr >= 0 && gdipformat == PixelFormat8bppIndexed && (*image).palette.is_null() {
+            hr = write_halftone(frameencode, bitmap, &mut rc);
+        } else if hr >= 0 {
             stat = GdipBitmapLockBits(
                 bitmap,
                 &raw mut rc,

@@ -142,6 +142,13 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             "cargo","test","--offline","--locked","--jobs","1","--lib",
             "--manifest-path","sdk/lib/rust/Cargo.toml","-p","fsrtl-mcb-test",
             "--target-dir",".cache/fsrtl-mcb/test-target"]}));
+        // GIF's fixed colours, and temporary file names: no boot looks at either.
+        for name in ["gdiplus-halftone-test", "safe-save"] {
+            checks.push(json!({"label":format!("rust:{name}"),"cmd":[
+                "cargo","test","--offline","--locked","--jobs","1","--lib",
+                "--manifest-path","sdk/lib/rust/Cargo.toml","-p",name,
+                "--target-dir",format!(".cache/{name}/test-target")]}));
+        }
         // Damaged cabinets: every gate installs from a good CD.
         checks.push(json!({"label":"rust:setup-cab","cmd":[
             "cargo","test","--offline","--locked","--jobs","1","--test","unpack",

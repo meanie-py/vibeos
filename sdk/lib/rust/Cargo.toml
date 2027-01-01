@@ -824,6 +824,7 @@ members = [
     "conutils-h",
     # Paint and the other programs that save documents.
     "safe-save",
+    "gdiplus-halftone-test",
     "atlclasses-rust",
     "strsafe-difftest",
     # Receiving C varargs on stable Rust (the slot-capture technique + its measured

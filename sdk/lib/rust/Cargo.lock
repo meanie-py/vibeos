@@ -4698,6 +4698,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "gdiplus-halftone-test"
+version = "0.1.0"
+
+[[package]]
 name = "gdiplus-rust"
 version = "0.1.0"
 dependencies = [
