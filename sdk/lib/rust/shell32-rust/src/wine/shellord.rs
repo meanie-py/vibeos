@@ -1957,22 +1957,26 @@ pub unsafe extern "system" fn SHWinHelp(
 /// SHRunControlPanel [SHELL32.161] (__REACTOS__)
 #[no_mangle]
 pub unsafe extern "system" fn SHRunControlPanel(commandLine: LPCWSTR, parent: HWND) -> BOOL {
-    let mut parameters: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    // initialize with L"shell32.dll,Control_RunDLL "
-    let init_len = wcslen(W_CONTROL_RUNDLL.as_ptr());
-    core::ptr::copy_nonoverlapping(W_CONTROL_RUNDLL.as_ptr(), parameters.as_mut_ptr(), init_len + 1);
     // IShellDispatch::ControlPanelItem passes a script-supplied BSTR straight through,
     // and a null one would crash wcscat (upstream a83411cfefe).
     if commandLine.is_null() {
         return FALSE;
     }
-    wcscat(parameters.as_mut_ptr(), commandLine);
+    // L"shell32.dll,Control_RunDLL " and the caller's text, of any length as on Windows 11
+    let length = wcslen(W_CONTROL_RUNDLL.as_ptr()) + wcslen(commandLine) + 1;
+    let mut buffer = CHeapPtr::<WCHAR, CLocalAllocator>::new();
+    if buffer.Allocate(length) == 0 {
+        return FALSE;
+    }
+    let parameters = buffer.m_pData;
+    wcscpy(parameters, W_CONTROL_RUNDLL.as_ptr());
+    wcscat(parameters, commandLine);
 
     (ShellExecuteW(
         parent,
         W_OPEN.as_ptr(),
         W_RUNDLL32.as_ptr(),
-        parameters.as_ptr(),
+        parameters,
         core::ptr::null(),
         SW_SHOWNORMAL,
     ) as INT_PTR
@@ -2701,7 +2705,8 @@ pub unsafe extern "system" fn SHFindFiles(
 }
 
 use crate::prelude::{
-    GetCurrentProcessId, SHChangeNotify, StrCpyNW, StrCpyNXW, SHCNE_UPDATEIMAGE, SHCNF_IDLIST,
+    CHeapPtr, CLocalAllocator, GetCurrentProcessId, SHChangeNotify, StrCpyNW, StrCpyNXW,
+    SHCNE_UPDATEIMAGE, SHCNF_IDLIST,
 };
 // Upstream's is a FIXME stub too (stubs.cpp:413), so the cross-process path matches the C.
 use crate::shell32::stubs::SHLookupIconIndexW;
