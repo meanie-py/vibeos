@@ -943,7 +943,8 @@ unsafe extern "C" fn data_type_state(parser: *mut parser, pos: *mut WCHAR) -> *m
 }
 
 unsafe extern "C" fn string_data_state(parser: *mut parser, pos: *mut WCHAR) -> *mut WCHAR {
-    let mut line: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
+    // Not null: that would end the import. The C leaves it unset.
+    let mut line: *mut WCHAR = pos;
 
     (*parser).data = pos as *mut core::ffi::c_void;
 
