@@ -9107,7 +9107,8 @@ unsafe extern "C" fn create_optimal_palette(
             data.Height,
             &raw const GUID_WICPixelFormat24bppBGR,
             data.Stride as UINT,
-            (data.Stride as UINT).wrapping_mul(data.Width),
+            // The C multiplies by the width.
+            (data.Stride as UINT).wrapping_mul(data.Height),
             data.Scan0 as *mut BYTE,
             &raw mut bitmap_0,
         );
