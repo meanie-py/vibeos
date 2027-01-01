@@ -313,12 +313,18 @@ unsafe fn DetermineACLSize(
         return Ok(0);
     }
 
-    if ProcessorMode == 0 {
-        return Ok((*Acl).AclSize as ULONG);
+    Size = if ProcessorMode == 0 {
+        (*Acl).AclSize as ULONG
+    } else {
+        probe_read_user::<USHORT>(core::ptr::addr_of!((*Acl).AclSize), ProcessorMode)? as ULONG
+    };
+    // An ACL holds at least its header.
+    if (Size as usize) < core::mem::size_of::<ACL>() {
+        return Err(STATUS_INVALID_ACL);
     }
-
-    let acl_size = probe_read_user::<USHORT>(core::ptr::addr_of!((*Acl).AclSize), ProcessorMode)?;
-    Size = acl_size as ULONG;
+    if ProcessorMode == 0 {
+        return Ok(Size);
+    }
     probe_user_buffer(Acl as _, Size as usize, core::mem::size_of::<ULONG>(), ProcessorMode)?;
 
     Ok(Size)

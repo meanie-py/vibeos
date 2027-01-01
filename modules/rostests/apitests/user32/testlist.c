@@ -22,6 +22,7 @@ extern void func_GetClassInfo(void);
 extern void func_GetDCEx(void);
 extern void func_GetIconInfo(void);
 extern void func_GetKeyState(void);
+extern void func_GetMenuItemRect(void);
 extern void func_GetMessageTime(void);
 extern void func_GetPeekMessage(void);
 extern void func_GetScrollBarInfo(void);
@@ -97,6 +98,7 @@ const struct test winetest_testlist[] =
     { "GetDCEx", func_GetDCEx },
     { "GetIconInfo", func_GetIconInfo },
     { "GetKeyState", func_GetKeyState },
+    { "GetMenuItemRect", func_GetMenuItemRect },
     { "GetMessageTime", func_GetMessageTime },
     { "GetPeekMessage", func_GetPeekMessage },
     { "GetScrollBarInfo", func_GetScrollBarInfo },

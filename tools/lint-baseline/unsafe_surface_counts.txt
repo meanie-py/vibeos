@@ -55,7 +55,7 @@ browseui-rust 2925
 bthci-rust 2
 bthprops-rust 7
 buslogic-rust 38
-bwfm-rust 44
+bwfm-rust 43
 byteswap 3
 cabinet-rust 85
 cabview-rust 222
@@ -435,7 +435,7 @@ ncpa-rust 3
 ncrypt-rust 45
 nddeapi-rust 28
 ndfapi-rust 6
-ndis-rust 561
+ndis-rust 545
 ndisuio-rust 47
 net-rust 68
 netapi32-rust 349
@@ -446,7 +446,7 @@ netlogon-rust 58
 netplwiz-rust 14
 netsh-rust 98
 netshell-rust 398
-netstack-rust 260
+netstack-rust 253
 netstat-rust 14
 nettest-rust 6
 netutils-rust 4

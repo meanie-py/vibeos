@@ -11518,6 +11518,7 @@ pub struct _E1000_ADAPTER {
     pub CurrentTxDesc: ULONG,
     pub LastTxDesc: ULONG,
     pub TxFull: BOOLEAN,
+    pub TransmitLock: KSPIN_LOCK,
     pub ReceiveDescriptors: PE1000_RECEIVE_DESCRIPTOR,
     pub ReceiveDescriptorsPa: NDIS_PHYSICAL_ADDRESS,
     pub ReceiveBufferType: E1000_RCVBUF_SIZE,
