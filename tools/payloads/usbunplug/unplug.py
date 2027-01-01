@@ -10,8 +10,8 @@ had at the start in the drive.
 --fat IMAGE: first create that image, 64 MiB with one FAT16 partition (usbremove needs it).
 """
 
+import argparse
 import contextlib
-import glob
 import json
 import os
 import re
@@ -20,10 +20,9 @@ import socket
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 
-PORT = 47611  # as in the payload.yaml files, so one of these boots at a time
+PORT = 47611  # as in the payload.yaml files: two tests at once need --port and a port of their own
 MIB = 1 << 20
 
 
@@ -73,33 +72,27 @@ def on_linux(path):
     return f"/mnt/{drive[1].lower()}/" + path[3:].replace("\\", "/") if drive else path
 
 
-def serial_text(since):
-    logs = glob.glob("/mnt/c/temp/vibeos-qemu/*-a*/serial.copy")
-    logs += glob.glob(
-        os.path.join(tempfile.gettempdir(), "vibeos-cli", "*", "*", "serial.copy")
-    )  # QEMU on Linux
-    newest = []
+def serial_text(logs):
+    """What this VM has printed so far. Other VMs run tests with the same lines at the same time."""
     for path in logs:
-        with contextlib.suppress(FileNotFoundError):  # another VM ended meanwhile
-            newest.append((os.path.getmtime(path), path))
-    for changed, path in sorted(newest, reverse=True)[:6]:
-        if changed <= since:
-            break
-        # Gone meanwhile, or no memory for the read: there's another look in half a second.
+        # Not there yet, or no memory for the read: there's another look in half a second.
         with contextlib.suppress(OSError), open(path, "rb") as log:
-            text = log.read()
-            if b"[UNPLUG]" in text:
-                return text.decode("latin1")
+            return log.read().decode("latin1")
     return ""
 
 
 def main():
-    if sys.argv[1:2] == ["--fat"]:
-        make_fat_image(sys.argv[2])
-    save = sys.argv[2] if sys.argv[1:2] == ["--save"] else ""
+    options = argparse.ArgumentParser()
+    options.add_argument("--fat", metavar="IMAGE", help="create this image first")
+    options.add_argument("--save", metavar="DIR", default="", help="keep images of the media here")
+    options.add_argument("--port", type=int, default=PORT, help="as in the payload.yaml")
+    options = options.parse_args()
+    if options.fat:
+        make_fat_image(options.fat)
+    save = options.save
     server = socket.socket()
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind(("127.0.0.1", PORT))
+    server.bind(("127.0.0.1", options.port))
     server.listen(1)
     print("listening", flush=True)
     connection, _ = server.accept()  # however long: the VM may have to wait for its place
@@ -113,6 +106,12 @@ def main():
     late = []
     drives = command(qmp, "query-block")["return"]
     discs = {drive["device"]: drive["inserted"]["file"] for drive in drives if "inserted" in drive}
+    # The VM's own copies of its drives are in one folder with its serial.copy.
+    folders = {os.path.dirname(on_linux(path)) for path in discs.values()}
+    logs = [os.path.join(folder, "serial.copy") for folder in sorted(folders)]
+    logs = [log for log in logs if os.path.isfile(log)]
+    if len(logs) != 1:
+        sys.exit(f"which serial log is this VM's? {logs} for the drives {discs}")
     # A usb-storage device's disk is a child of it: /machine/peripheral/ID/ID.0/legacy[0].
     attached = [drive["qdev"] for drive in drives if "qdev" in drive]
     disks = {part: path for path in attached for part in path.split("/")}
@@ -127,7 +126,7 @@ def main():
             if os.path.isfile(on_linux(path)):  # and no null-co or the like
                 shutil.copyfile(on_linux(path), os.path.join(save, disc + ".before.img"))
     while time.time() < started + 2400:
-        text = serial_text(started)
+        text = serial_text(logs)
         for cycle, what, name in re.findall(
             r"\[UNPLUG\] cycle (\d+) (reading|gone)(?: dev=(\w+))?", text
         ):

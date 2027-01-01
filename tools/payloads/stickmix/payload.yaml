@@ -2,7 +2,7 @@
 #   tools/payloads/stickmix/build.sh <arch>
 #   VIBEOS_PAYLOAD=stickmix ./vibeos-cli build --arch <arch>
 # The host changes the medium and keeps the images, so start this first, in another shell:
-#   python3 tools/payloads/usbunplug/unplug.py --save <folder>
+#   python3 tools/payloads/usbunplug/unplug.py --port 47612 --save <folder>
 #   ./vibeos-cli smoke --arch <arch> --payload stickmix
 # The verdict is the comparison: python3 tools/payloads/stickmix/check.py compare \
 #   <folder>/mixb.before.img <folder>/round0.img   (the rounds are in stickmix.c)
@@ -17,4 +17,4 @@ test:
   launch_marker: "[UNPLUG] done"
   pass_marker: "[UNPLUG] done VERDICT=PASS"
   launch_drain_secs: 900
-  qemu_extra_args: "-drive if=none,id=mixa,format=raw,file={root}/tools/payloads/stickmix/a.img -drive if=none,id=mixb,format=raw,file={root}/tools/payloads/stickmix/b.img -drive if=none,id=mixc,format=raw,file={root}/tools/payloads/stickmix/c.img -device qemu-xhci,id=swapx,addr=0x10 -device usb-storage,bus=swapx.0,drive=mixa,id=stick,removable=on -chardev socket,id=qmpx,host=127.0.0.1,port=47611,server=off -mon chardev=qmpx,mode=control"
+  qemu_extra_args: "-drive if=none,id=mixa,format=raw,file={root}/tools/payloads/stickmix/a.img -drive if=none,id=mixb,format=raw,file={root}/tools/payloads/stickmix/b.img -drive if=none,id=mixc,format=raw,file={root}/tools/payloads/stickmix/c.img -device qemu-xhci,id=swapx,addr=0x10 -device usb-storage,bus=swapx.0,drive=mixa,id=stick,removable=on -chardev socket,id=qmpx,host=127.0.0.1,port=47612,server=off -mon chardev=qmpx,mode=control"
