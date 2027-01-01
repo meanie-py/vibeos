@@ -37,14 +37,6 @@ unsafe fn bitmap_slice(header: *const RtlBitmap) -> (&'static [u32], u32) {
     (buf, h.size_of_bitmap)
 }
 
-#[cfg(not(any(test, kani)))]
-unsafe fn bitmap_slice_mut(header: *mut RtlBitmap) -> (&'static mut [u32], u32) {
-    let h = unsafe { &*header };
-    let words = h.size_of_bitmap.div_ceil(32) as usize;
-    let buf = unsafe { core::slice::from_raw_parts_mut(h.buffer, words) };
-    (buf, h.size_of_bitmap)
-}
-
 /// The words that hold `count` bits from `start`, and `start`'s position in the first of them.
 ///
 /// Set, clear and test go by the bits they are asked for, not by `SizeOfBitMap`: the C only
@@ -91,13 +83,15 @@ mod ffi {
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlClearAllBits(header: *mut RtlBitmap) {
-        let (buf, size) = unsafe { bitmap_slice_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits_mut(header, 0, size) };
         ops::clear_all(buf, size);
     }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlSetAllBits(header: *mut RtlBitmap) {
-        let (buf, size) = unsafe { bitmap_slice_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits_mut(header, 0, size) };
         ops::set_all(buf, size);
     }
 
@@ -196,7 +190,8 @@ mod ffi {
         number_to_find: u32,
         hint: u32,
     ) -> u32 {
-        let (buf, size) = unsafe { bitmap_slice_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits_mut(header, 0, size) };
         ops::find_clear_bits_and_set(buf, size, number_to_find, hint)
     }
 
@@ -206,7 +201,8 @@ mod ffi {
         number_to_find: u32,
         hint: u32,
     ) -> u32 {
-        let (buf, size) = unsafe { bitmap_slice_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits_mut(header, 0, size) };
         ops::find_set_bits_and_clear(buf, size, number_to_find, hint)
     }
 
@@ -336,13 +332,6 @@ unsafe fn bm64(header: *const RtlBitmap64) -> (&'static [u64], u64) {
     (unsafe { core::slice::from_raw_parts(h.buffer, words) }, h.size_of_bitmap)
 }
 
-#[cfg(all(not(any(test, kani)), target_arch = "x86_64"))]
-unsafe fn bm64_mut(header: *mut RtlBitmap64) -> (&'static mut [u64], u64) {
-    let h = unsafe { &*header };
-    let words = h.size_of_bitmap.div_ceil(64) as usize;
-    (unsafe { core::slice::from_raw_parts_mut(h.buffer, words) }, h.size_of_bitmap)
-}
-
 /// As `bits_mut`.
 #[cfg(all(not(any(test, kani)), target_arch = "x86_64"))]
 unsafe fn bits64_mut(header: *const RtlBitmap64, start: u64, count: u64) -> (&'static mut [u64], u64) {
@@ -371,13 +360,15 @@ mod ffi64 {
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlClearAllBits64(header: *mut RtlBitmap64) {
-        let (buf, size) = unsafe { bm64_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits64_mut(header, 0, size) };
         ops64::clear_all(buf, size);
     }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlSetAllBits64(header: *mut RtlBitmap64) {
-        let (buf, size) = unsafe { bm64_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits64_mut(header, 0, size) };
         ops64::set_all(buf, size);
     }
 
@@ -484,7 +475,8 @@ mod ffi64 {
         number_to_find: u64,
         hint: u64,
     ) -> u64 {
-        let (buf, size) = unsafe { bm64_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits64_mut(header, 0, size) };
         ops64::find_clear_bits_and_set(buf, size, number_to_find, hint)
     }
 
@@ -494,7 +486,8 @@ mod ffi64 {
         number_to_find: u64,
         hint: u64,
     ) -> u64 {
-        let (buf, size) = unsafe { bm64_mut(header) };
+        let size = unsafe { (*header).size_of_bitmap };
+        let (buf, _) = unsafe { bits64_mut(header, 0, size) };
         ops64::find_set_bits_and_clear(buf, size, number_to_find, hint)
     }
 

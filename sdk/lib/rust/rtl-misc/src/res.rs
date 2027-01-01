@@ -60,7 +60,7 @@ unsafe fn resource_try<F: FnOnce() -> NTSTATUS>(f: F) -> NTSTATUS {
     }
 }
 
-unsafe fn is_data_file_module(BaseAddress: *mut core::ffi::c_void) -> i32 {
+fn is_data_file_module(BaseAddress: *mut core::ffi::c_void) -> i32 {
     ((BaseAddress as usize) & 1) as i32
 }
 #[no_mangle]

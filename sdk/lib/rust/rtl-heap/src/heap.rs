@@ -36,7 +36,7 @@ unsafe fn entry_flags(Entry: PHEAP_ENTRY) -> UCHAR {
 
 // RtlpHeapIsSpecial is FORCEINLINE in heap.h (no exported symbol) — translate.
 #[inline]
-unsafe fn RtlpHeapIsSpecial(Flags: ULONG) -> BOOLEAN {
+fn RtlpHeapIsSpecial(Flags: ULONG) -> BOOLEAN {
     if Flags & HEAP_SKIP_VALIDATION_CHECKS != 0 {
         return 0;
     }
