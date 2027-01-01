@@ -324,8 +324,9 @@ pub unsafe extern "system" fn SHExplorerParseCmdLine(pInfo: PEXPLORER_CMDLINE_PA
             (*pInfo).pidlRoot = pidlRoot;
 
             // A root that exists is also the folder to show, until a later argument names another.
+            // No name (`/root,`) leaves it alone, though that parses to a folder too.
             // The caller's pidlPath is not ours to free unless we put it there.
-            if !pidlRoot.is_null() {
+            if !pidlRoot.is_null() && strField[0] != 0 {
                 if ((*pInfo).dwFlags & SH_EXPLORER_CMDLINE_FLAG_IDLIST) != 0 {
                     ILFree((*pInfo).pidlPath);
                 }
