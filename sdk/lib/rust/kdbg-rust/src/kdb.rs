@@ -56,14 +56,11 @@ macro_rules! RTL_NUMBER_OF {
 // KDB_BREAKPOINT_SIZE — disambiguate (defined in both base & constants).
 const KDB_BREAKPOINT_SIZE: ULONG_PTR = ntkrnl_sys::constants::KD_BREAKPOINT_SIZE as ULONG_PTR;
 
-// KDPDEBUGMODE bitfield mirror — see ntoskrnl/kd/kd.h _KDP_DEBUG_MODE.
-// We mirror the layout as a single ULONG (the C union has Screen/Serial/File
-// at bits 0/1/2 and a Value alias). For our use, Screen lives at bit 0, so
-// we test against bit 0 of the entire word — accessor via field name.
+// The start of kd-rust's KDP_DEBUG_MODE, where each mode is a byte of its own.
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct KDPDEBUGMODE {
-    pub Screen: ULONG,
+    pub Screen: u8,
 }
 
 // Common typedefs not in base.rs.
@@ -1193,66 +1190,42 @@ pub unsafe extern "C" fn KdbEnterDebuggerException(
         && (ExceptionCode == STATUS_SINGLE_STEP || ExceptionCode == STATUS_BREAKPOINT)
     {
         KdbLastBreakPointNr = KdbpIsBreakPointOurs(ExceptionCode, Context);
-        if KdbLastBreakPointNr >= 0 {
-            BreakPoint = (*(&raw mut KdbBreakPoints)).as_mut_ptr().offset(KdbLastBreakPointNr as isize);
+    }
+    // Any other breakpoint or step goes on below, where KDBinit is run as well.
+    if KdbLastBreakPointNr >= 0 {
+        BreakPoint = (*(&raw mut KdbBreakPoints)).as_mut_ptr().offset(KdbLastBreakPointNr as isize);
 
-            if ExceptionCode == STATUS_BREAKPOINT {
-                if !NT_SUCCESS(KdbpOverwriteInstruction(
-                    KdbCurrentProcess,
-                    (*BreakPoint).Address,
-                    (*BreakPoint).Data.SavedInstruction,
-                    core::ptr::null_mut(),
-                )) {
-                    KdbPuts(b"Couldn't restore original instruction after INT3! Cannot continue execution.\n\0".as_ptr() as PCSTR);
-                    KeBugCheck(0); // nolint: bugcheck-code (faithful: C kdb.c says KeBugCheck(0) // FIXME: Proper bugcode!)
-                }
-
-                KeSetContextPc(Context, KeGetContextPc(Context).wrapping_sub(1));
+        if ExceptionCode == STATUS_BREAKPOINT {
+            if !NT_SUCCESS(KdbpOverwriteInstruction(
+                KdbCurrentProcess,
+                (*BreakPoint).Address,
+                (*BreakPoint).Data.SavedInstruction,
+                core::ptr::null_mut(),
+            )) {
+                KdbPuts(b"Couldn't restore original instruction after INT3! Cannot continue execution.\n\0".as_ptr() as PCSTR);
+                KeBugCheck(0); // nolint: bugcheck-code (faithful: C kdb.c says KeBugCheck(0) // FIXME: Proper bugcode!)
             }
 
-            if (*BreakPoint).Type == KdbBreakPointHardware
-                && (*BreakPoint).Data.Hw.AccessType == KdbAccessExec
-            {
-                Resume = 1u8;
-            } else if (*BreakPoint).Type == KdbBreakPointTemporary
-                && (*BreakPoint).Process == KdbCurrentProcess
-            {
-                KdbpDeleteBreakPoint(-1, BreakPoint);
+            KeSetContextPc(Context, KeGetContextPc(Context).wrapping_sub(1));
+        }
 
-                KdbNumSingleSteps = KdbNumSingleSteps.wrapping_sub(1);
-                if KdbNumSingleSteps > 0 {
-                    if (KdbSingleStepOver != 0 && KdbpStepOverInstruction(KeGetContextPc(Context)) == 0)
-                        || (KdbSingleStepOver == 0 && KdbpStepIntoInstruction(KeGetContextPc(Context)) == 0)
-                    {
-                        (*Context).EFlags |= EFLAGS_TF;
-                    }
+        if (*BreakPoint).Type == KdbBreakPointHardware
+            && (*BreakPoint).Data.Hw.AccessType == KdbAccessExec
+        {
+            Resume = 1u8;
+        } else if (*BreakPoint).Type == KdbBreakPointTemporary
+            && (*BreakPoint).Process == KdbCurrentProcess
+        {
+            KdbpDeleteBreakPoint(-1, BreakPoint);
 
-                    'continue_execution: loop {
-                        if ExceptionCode == STATUS_BREAKPOINT {
-                            if Resume != 0 {
-                                (*Context).EFlags |= EFLAGS_RF;
-                            }
-
-                            (*Context).Dr6 &= !0x0000e00f;
-
-                            if !(KdbEnteredOnSingleStep != 0 && KdbSingleStepOver != 0) {
-                                KeSetContextPc(Context, KeGetContextPc(Context).wrapping_add(KDB_BREAKPOINT_SIZE as ULONG_PTR));
-                            }
-                        }
-
-                        return ContinueType;
-                    }
+            KdbNumSingleSteps = KdbNumSingleSteps.wrapping_sub(1);
+            if KdbNumSingleSteps > 0 {
+                if (KdbSingleStepOver != 0 && KdbpStepOverInstruction(KeGetContextPc(Context)) == 0)
+                    || (KdbSingleStepOver == 0 && KdbpStepIntoInstruction(KeGetContextPc(Context)) == 0)
+                {
+                    (*Context).EFlags |= EFLAGS_TF;
                 }
 
-                KdbEnteredOnSingleStep = 1u8;
-            } else if (*BreakPoint).Type == KdbBreakPointSoftware
-                || (*BreakPoint).Type == KdbBreakPointTemporary
-            {
-                (*Context).EFlags |= EFLAGS_TF;
-                KdbBreakPointToReenable = BreakPoint;
-            }
-
-            if (*BreakPoint).Global == 0 && (*BreakPoint).Process != KdbCurrentProcess {
                 'continue_execution: loop {
                     if ExceptionCode == STATUS_BREAKPOINT {
                         if Resume != 0 {
@@ -1270,58 +1243,83 @@ pub unsafe extern "C" fn KdbEnterDebuggerException(
                 }
             }
 
-            if !(*BreakPoint).Condition.is_null() {
-                KdbTrapFrame = *Context;
+            KdbEnteredOnSingleStep = 1u8;
+        } else if (*BreakPoint).Type == KdbBreakPointSoftware
+            || (*BreakPoint).Type == KdbBreakPointTemporary
+        {
+            (*Context).EFlags |= EFLAGS_TF;
+            KdbBreakPointToReenable = BreakPoint;
+        }
 
-                ull = 0;
-                if KdbpRpnEvaluateParsedExpression(
-                    (*BreakPoint).Condition,
-                    core::ptr::addr_of_mut!(KdbTrapFrame),
-                    core::ptr::addr_of_mut!(ull),
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                ) == 0
-                    || ull == 0
-                {
-                    'continue_execution: loop {
-                        if ExceptionCode == STATUS_BREAKPOINT {
-                            if Resume != 0 {
-                                (*Context).EFlags |= EFLAGS_RF;
-                            }
+        if (*BreakPoint).Global == 0 && (*BreakPoint).Process != KdbCurrentProcess {
+            'continue_execution: loop {
+                if ExceptionCode == STATUS_BREAKPOINT {
+                    if Resume != 0 {
+                        (*Context).EFlags |= EFLAGS_RF;
+                    }
 
-                            (*Context).Dr6 &= !0x0000e00f;
+                    (*Context).Dr6 &= !0x0000e00f;
 
-                            if !(KdbEnteredOnSingleStep != 0 && KdbSingleStepOver != 0) {
-                                KeSetContextPc(Context, KeGetContextPc(Context).wrapping_add(KDB_BREAKPOINT_SIZE as ULONG_PTR));
-                            }
-                        }
-
-                        return ContinueType;
+                    if !(KdbEnteredOnSingleStep != 0 && KdbSingleStepOver != 0) {
+                        KeSetContextPc(Context, KeGetContextPc(Context).wrapping_add(KDB_BREAKPOINT_SIZE as ULONG_PTR));
                     }
                 }
-            }
 
-            if (*BreakPoint).Type == KdbBreakPointSoftware {
-                crate::kdb_printf!(b"\nEntered debugger on breakpoint #%d: EXEC 0x%04x:0x%p\n\0",
-                    KdbLastBreakPointNr,
-                    ((*Context).SegCs & 0xffff) as ULONG,
-                    KeGetContextPc(Context),
-                );
-            } else if (*BreakPoint).Type == KdbBreakPointHardware {
-                crate::kdb_printf!(b"\nEntered debugger on breakpoint #%d: %s 0x%08x\n\0",
-                    KdbLastBreakPointNr,
-                    if (*BreakPoint).Data.Hw.AccessType == KdbAccessRead {
-                        b"READ\0".as_ptr() as PCSTR
-                    } else if (*BreakPoint).Data.Hw.AccessType == KdbAccessWrite {
-                        b"WRITE\0".as_ptr() as PCSTR
-                    } else if (*BreakPoint).Data.Hw.AccessType == KdbAccessReadWrite {
-                        b"RDWR\0".as_ptr() as PCSTR
-                    } else {
-                        b"EXEC\0".as_ptr() as PCSTR
-                    },
-                    (*BreakPoint).Address,
-                );
+                return ContinueType;
             }
+        }
+
+        if !(*BreakPoint).Condition.is_null() {
+            KdbTrapFrame = *Context;
+
+            ull = 0;
+            if KdbpRpnEvaluateParsedExpression(
+                (*BreakPoint).Condition,
+                core::ptr::addr_of_mut!(KdbTrapFrame),
+                core::ptr::addr_of_mut!(ull),
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+            ) == 0
+                || ull == 0
+            {
+                'continue_execution: loop {
+                    if ExceptionCode == STATUS_BREAKPOINT {
+                        if Resume != 0 {
+                            (*Context).EFlags |= EFLAGS_RF;
+                        }
+
+                        (*Context).Dr6 &= !0x0000e00f;
+
+                        if !(KdbEnteredOnSingleStep != 0 && KdbSingleStepOver != 0) {
+                            KeSetContextPc(Context, KeGetContextPc(Context).wrapping_add(KDB_BREAKPOINT_SIZE as ULONG_PTR));
+                        }
+                    }
+
+                    return ContinueType;
+                }
+            }
+        }
+
+        if (*BreakPoint).Type == KdbBreakPointSoftware {
+            crate::kdb_printf!(b"\nEntered debugger on breakpoint #%d: EXEC 0x%04x:0x%p\n\0",
+                KdbLastBreakPointNr,
+                ((*Context).SegCs & 0xffff) as ULONG,
+                KeGetContextPc(Context),
+            );
+        } else if (*BreakPoint).Type == KdbBreakPointHardware {
+            crate::kdb_printf!(b"\nEntered debugger on breakpoint #%d: %s 0x%08x\n\0",
+                KdbLastBreakPointNr,
+                if (*BreakPoint).Data.Hw.AccessType == KdbAccessRead {
+                    b"READ\0".as_ptr() as PCSTR
+                } else if (*BreakPoint).Data.Hw.AccessType == KdbAccessWrite {
+                    b"WRITE\0".as_ptr() as PCSTR
+                } else if (*BreakPoint).Data.Hw.AccessType == KdbAccessReadWrite {
+                    b"RDWR\0".as_ptr() as PCSTR
+                } else {
+                    b"EXEC\0".as_ptr() as PCSTR
+                },
+                (*BreakPoint).Address,
+            );
         }
     } else if ExceptionCode == STATUS_SINGLE_STEP {
         if ((*Context).Dr6 & 0xf) == 0 && !KdbBreakPointToReenable.is_null() {

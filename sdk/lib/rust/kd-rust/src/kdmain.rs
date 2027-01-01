@@ -16,9 +16,9 @@ use ntkrnl_sys::ddk::{
 // kd.h types — kdmain.c-owned globals (kdio.c is excluded; defined here)
 // ============================================================================
 
-// Number of native KD providers (KdScreen=0, KdSerial=1, KdFile=2). KDBG=3 not
-// translated yet, so KdMax = 3 on all arches.
-pub const KdMax: usize = 3;
+// The KD providers: KdScreen = 0, KdSerial = 1, KdFile = 2, and the built-in debugger = 3 where
+// there is one (kdbg-rust is empty on arm64).
+pub const KdMax: usize = if cfg!(target_arch = "x86_64") { 4 } else { 3 };
 
 /// KDP_DEBUG_MODE — bitfield in C (Screen/Serial/File at bits 0/1/2 of Value).
 /// Modeled here as 4 separate fields. The "Value == 0" check in C is replaced
