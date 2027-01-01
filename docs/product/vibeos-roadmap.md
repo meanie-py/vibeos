@@ -3169,6 +3169,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   messages, without and with the notice sent without waiting. **Done when:** that payload passes three times with one
   processor, with the 30 s limit unchanged.
 
+- **Kernel stacks are never swapped out, and the worker threads' switch for it looks inverted (found 2027-01-01).**
+  `ExSwapinWorkerThreads` (`work.rs`) skips the workers with `ExWorkerCanWaitUser`, as the C does, although those wait in
+  user mode and so are the ones whose stack could go. Nothing ever calls it with TRUE either, so swapping stays forbidden
+  after a wake-up. No effect today. **Owner:** nobody. **Done when:** whoever builds stack swapping has settled both.
+
 - **With one processor, `sysfbprobe` may stop before its sleep request (found 2027-01-01, amd64-bios).** The payload's last
   line is "root enabled"; it then draws on the screen and asks for sleep, and neither an answer nor an end comes within
   its time. The rest of the system goes on. Red on `5882110c413` (`20270101-152448-w7H0E6`) and on `7396ad1c6cb`
