@@ -127,7 +127,8 @@ unsafe fn make_folder(op: *mut FILE_OPERATION, path: PCWSTR) -> bool {
     let error = SHNotifyCreateDirectoryW(path, core::ptr::null_mut());
     let there = error == 0 || PathIsDirectoryW(path) != 0;
     if !there {
-        failed(op, error);
+        // A file of that name: the code Windows 11 gives for a move.
+        failed(op, if PathFileExistsW(path) != 0 { DE_FLDDESTISFILE } else { error });
     }
     there
 }
@@ -1232,6 +1233,9 @@ unsafe extern "C" fn SHNotifyCopyFileW(op: *mut FILE_OPERATION, src: PCWSTR, des
         SHChangeNotify((SHCNE_CREATE) as i32, SHCNF_PATHW, (dest).cast(), core::ptr::null_mut());
         return (ERROR_SUCCESS) as u32;
     }
+    if (*op).bCancelled != 0 {
+        return ERROR_CANCELLED; // stopped by the user in the middle of the file
+    }
     failed(op, error);
     return CheckForError(op, error, src);
 }
@@ -2135,7 +2139,6 @@ unsafe extern "C" fn delete_files(op: *mut FILE_OPERATION, flFrom: *const FILE_L
             } else if error != ERROR_NOT_SUPPORTED {
                 // A file too large for the bin is deleted. For anything else, such as a full disk or
                 // a file in use, nobody is asked here, so it stays.
-                (*(*op).req).fAnyOperationsAborted = TRUE;
                 return error as i32;
             } else {
                 bDelete = TRUE;
@@ -2679,8 +2682,8 @@ pub unsafe extern "C" fn SHELL32_FileOperation(
     }
 
     if ret == 0 && op.dwFailed != 0 {
+        // fAnyOperationsAborted stays as it is, as on Windows 11: it's for what was cancelled.
         ret = op.dwFailed as i32;
-        (*lpFileOp).fAnyOperationsAborted = TRUE;
     }
     if ret == (ERROR_CANCELLED) as i32 {
         (*lpFileOp).fAnyOperationsAborted = TRUE;
@@ -2690,7 +2693,7 @@ pub unsafe extern "C" fn SHELL32_FileOperation(
     }
 
     // The caller and the message get what went wrong, not that something did.
-    let said_no = op.dwFailed == 0 && (op.bSaidNo || op.bCancelled != 0);
+    let said_no = op.dwFailed == 0 && op.dwRefused == 0 && (op.bSaidNo || op.bCancelled != 0);
     let reason = if op.dwFailed != 0 { op.dwFailed as i32 } else { ret };
     let aborted = if reason == 0 || said_no { ((*lpFileOp).fAnyOperationsAborted) as u8 } else { 0 };
     let hr = SHELL32_FileOpErrorToHResult(reason, aborted);
