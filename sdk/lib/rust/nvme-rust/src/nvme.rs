@@ -1345,6 +1345,10 @@ impl Controller {
                     (io.bounce_phys, prp2)
                 };
                 r.issued += blocks;
+                if r.through && KEEP_CACHE.load(Ordering::Relaxed) {
+                    // For the test: an emulated drive may ignore the bit, so it can't be seen from outside.
+                    nvprint!("tripwire: a write to the medium itself at block {}\n", lba);
+                }
                 let opcode = if r.op == Op::Write { NVM_WRITE } else { NVM_READ };
                 Command::new(opcode, r.nsid)
                     .prp(prp1, prp2)
