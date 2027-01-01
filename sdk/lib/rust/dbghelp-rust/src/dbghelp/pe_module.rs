@@ -1,5 +1,6 @@
 use crate::dbghelp::path::FindExecutableImageExW;
 use crate::dbghelp::dwarf::dwarf2_parse;
+use crate::dbghelp::exports::{Exports, Name, Section};
 use crate::dbghelp::module::image_check_alternate;
 use crate::dbghelp::module::module_new;
 use crate::dbghelp::path::path_find_symbol_file;
@@ -905,16 +906,14 @@ unsafe extern "C" fn pe_load_export_debug_info(
     mut module: *mut module,
 ) -> BOOL {
     let mut fmap: *mut image_file_map = &raw mut (*(*(*module).format_info[DFI_PE as usize]).u.pe_info).fmap;
-    let mut i: ::core::ffi::c_uint = 0;
-    let mut exports: *const IMAGE_EXPORT_DIRECTORY = ::core::ptr::null::<IMAGE_EXPORT_DIRECTORY>();
-    let mut base: DWORD = (*module).module.BaseOfImage as DWORD;
+    // All of it: the C keeps 32 bits, which a 64-bit module's address doesn't fit in.
+    let base = (*module).module.BaseOfImage as ULONG_PTR;
     let mut size: DWORD = 0;
     let mut nth: *mut IMAGE_NT_HEADERS = ::core::ptr::null_mut::<IMAGE_NT_HEADERS>();
-    let mut mapping: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
     if dbghelp_options & SYMOPT_NO_PUBLICS as ::core::ffi::c_uint != 0 {
         return TRUE;
     }
-    mapping = pe_map_full(fmap, &raw mut nth);
+    let mapping = pe_map_full(fmap, &raw mut nth);
     if mapping.is_null() {
         return FALSE;
     }
@@ -924,95 +923,60 @@ unsafe extern "C" fn pe_load_export_debug_info(
         ::core::ptr::null_mut::<symt_compiland>(),
         b"EntryPoint\0" as *const u8 as *const ::core::ffi::c_char,
         FALSE,
-        base.wrapping_add((*nth).OptionalHeader.AddressOfEntryPoint) as ULONG_PTR,
+        base.wrapping_add((*nth).OptionalHeader.AddressOfEntryPoint as ULONG_PTR),
         1 as ::core::ffi::c_uint,
     );
     /* Add exported functions */
-    exports = RtlImageDirectoryEntryToData(
+    let directory = RtlImageDirectoryEntryToData(
         mapping as *mut ::core::ffi::c_void,
         FALSE as u8,
         IMAGE_DIRECTORY_ENTRY_EXPORT as USHORT,
         &raw mut size,
-    ) as *const IMAGE_EXPORT_DIRECTORY;
-    if !exports.is_null() {
-        let mut ordinals: *const WORD = ::core::ptr::null::<WORD>();
-        let mut functions: *const DWORD_PTR = ::core::ptr::null::<DWORD_PTR>();
-        let mut names: *const DWORD = ::core::ptr::null::<DWORD>();
-        let mut j: ::core::ffi::c_uint = 0;
-        let mut buffer: [::core::ffi::c_char; 16] = [0; 16];
-
-        functions = RtlImageRvaToVa(
-            nth,
-            mapping as *mut c_void,
-            (*exports).AddressOfFunctions,
-            ::core::ptr::null_mut::<*mut IMAGE_SECTION_HEADER>(),
-        ) as *const DWORD_PTR;
-        ordinals = RtlImageRvaToVa(
-            nth,
-            mapping as *mut c_void,
-            (*exports).AddressOfNameOrdinals,
-            ::core::ptr::null_mut::<*mut IMAGE_SECTION_HEADER>(),
-        ) as *const WORD;
-        names = RtlImageRvaToVa(
-            nth,
-            mapping as *mut c_void,
-            (*exports).AddressOfNames,
-            ::core::ptr::null_mut::<*mut IMAGE_SECTION_HEADER>(),
-        ) as *const DWORD;
-
-        if !functions.is_null() && !ordinals.is_null() && !names.is_null() {
-            i = 0 as ::core::ffi::c_uint;
-            while (i as DWORD) < (*exports).NumberOfNames {
-                if !(*names.offset(i as isize) == 0) {
-                    symt_new_public(
-                        module,
-                        ::core::ptr::null_mut::<symt_compiland>(),
-                        RtlImageRvaToVa(
-                            nth,
-                            mapping as *mut c_void,
-                            *names.offset(i as isize),
-                            ::core::ptr::null_mut::<*mut IMAGE_SECTION_HEADER>(),
-                        ) as *const ::core::ffi::c_char,
-                        FALSE,
-                        (base as ULONG_PTR).wrapping_add(
-                            *functions.offset(*ordinals.offset(i as isize) as isize) as ULONG_PTR,
-                        ),
-                        1 as ::core::ffi::c_uint,
-                    );
-                }
-                i = i.wrapping_add(1);
+    );
+    if !directory.is_null() {
+        let mut region: MEMORY_BASIC_INFORMATION = core::mem::zeroed();
+        VirtualQueryEx(
+            GetCurrentProcess(),
+            mapping as LPCVOID,
+            &raw mut region,
+            core::mem::size_of::<MEMORY_BASIC_INFORMATION>() as SIZE_T,
+        );
+        // The view is one region. If the query fails its size is 0, and nothing is read.
+        let file = core::slice::from_raw_parts(mapping as *const u8, region.RegionSize as usize);
+        let count = (*fmap).u.pe.ntheader.FileHeader.NumberOfSections as usize;
+        let sections = (0..count).map(|index| {
+            let header = &(*(*fmap).u.pe.sect.add(index)).shdr;
+            Section {
+                rva: header.VirtualAddress,
+                size: header.SizeOfRawData,
+                offset: header.PointerToRawData,
             }
-            i = 0 as ::core::ffi::c_uint;
-            while (i as DWORD) < (*exports).NumberOfFunctions {
-                if !(*functions.offset(i as isize) == 0) {
-                    j = 0 as ::core::ffi::c_uint;
-                    while (j as DWORD) < (*exports).NumberOfNames {
-                        if *ordinals.offset(j as isize) as ::core::ffi::c_uint == i
-                            && *names.offset(j as isize) != 0
-                        {
-                            break;
-                        }
-                        j = j.wrapping_add(1);
-                    }
-                    if !((j as DWORD) < (*exports).NumberOfNames) {
+        });
+        let offset = (directory as usize).wrapping_sub(mapping as usize);
+        if let Some(exports) = Exports::new(file, sections, offset) {
+            exports.for_each(|name, rva| {
+                let mut buffer: [::core::ffi::c_char; 16] = [0; 16];
+                let name = match name {
+                    Name::Text(text) => text.as_ptr(),
+                    Name::Ordinal(number) => {
                         snprintf(
-                            &raw mut buffer as *mut ::core::ffi::c_char,
-                            core::mem::size_of::<[::core::ffi::c_char; 16]>() as size_t,
+                            buffer.as_mut_ptr(),
+                            buffer.len() as size_t,
                             b"%d\0" as *const u8 as *const ::core::ffi::c_char,
-                            (i as DWORD).wrapping_add((*exports).Base),
+                            number,
                         );
-                        symt_new_public(
-                            module,
-                            ::core::ptr::null_mut::<symt_compiland>(),
-                            &raw mut buffer as *mut ::core::ffi::c_char,
-                            FALSE,
-                            base.wrapping_add(*functions.offset(i as isize) as DWORD) as ULONG_PTR,
-                            1 as ::core::ffi::c_uint,
-                        );
+                        buffer.as_ptr()
                     }
-                }
-                i = i.wrapping_add(1);
-            }
+                };
+                symt_new_public(
+                    module,
+                    ::core::ptr::null_mut::<symt_compiland>(),
+                    name as *const ::core::ffi::c_char,
+                    FALSE,
+                    base.wrapping_add(rva as ULONG_PTR),
+                    1 as ::core::ffi::c_uint,
+                );
+            });
         }
     }
     /* no real debug info, only entry points */

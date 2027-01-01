@@ -147,6 +147,11 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             "cargo","test","--offline","--locked","--jobs","1","--lib",
             "--manifest-path","sdk/lib/rust/Cargo.toml","-p","usbxhci-pipe-test",
             "--target-dir",".cache/usbxhci-pipe/test-target"]}));
+        // Export tables that don't fit their file: a boot only loads good DLLs.
+        checks.push(json!({"label":"rust:dbghelp-exports","cmd":[
+            "cargo","test","--offline","--locked","--jobs","1","--lib",
+            "--manifest-path","sdk/lib/rust/Cargo.toml","-p","dbghelp-exports-test",
+            "--target-dir",".cache/dbghelp-exports/test-target"]}));
         // Damaged cabinets: every gate installs from a good CD.
         checks.push(json!({"label":"rust:setup-cab","cmd":[
             "cargo","test","--offline","--locked","--jobs","1","--test","unpack",
