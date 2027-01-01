@@ -2639,6 +2639,11 @@ pub unsafe extern "system" fn ClassInterpretSenseInfo(
 
                             SCSI_ADSENSE_BUS_RESET => {
                                 TracePrint(TRACE_LEVEL_INFORMATION, TRACE_FLAG_GENERAL, b"ClassInterpretSenseInfo: Bus reset\n\0".as_ptr() as PCHAR);
+                                // A card reader that loses power with its card may say only this after a swap. Not
+                                // in the C.
+                                if crate::medium::can_change(Fdo) {
+                                    crate::autorun::ClasspQueueUpdateDiskProperties(fdoExtension);
+                                }
                             }
 
                             SCSI_ADSENSE_PARAMETERS_CHANGED => {
