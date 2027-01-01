@@ -13,6 +13,7 @@ use crate::types::{
 };
 use core::ffi::c_void;
 use ntkrnl_sys::ddk::{CcMapData, CcUnpinData, ExFreePool};
+use ntkrnl_sys::inline::ke::KeQueryInterruptTime;
 
 extern "system" {
     /// Raises if there is none.
@@ -99,7 +100,8 @@ unsafe fn pieces(
     // The first two entries belong to no cluster, and the second one holds the dirty mark.
     let marks = u32::from((*vcb).AllocationSupport.FatIndexBitSize) * 2 / 8;
 
-    let (mut compared, mut waiting) = (0u32, 0u32);
+    let (mut compared, mut waiting, mut read) = (0u32, 0u32, 0u32);
+    let begun = KeQueryInterruptTime();
 
     let mut piece = fat & !(PIECE - 1);
     while piece < fat_end {
@@ -131,6 +133,7 @@ unsafe fn pieces(
             {
                 return Medium::Unreadable;
             }
+            read += end - start;
             for (from, to) in (0..PIECE / PAGE)
                 .filter(|i| pages & 1 << i != 0)
                 .filter_map(part)
@@ -165,10 +168,13 @@ unsafe fn pieces(
         piece += PIECE;
     }
     DbgPrint(
-        c"[FASTFAT] verify: the same medium, %lu sectors of the FAT compared, %lu waiting to be written\n"
+        c"[FASTFAT] verify: the same medium, %lu sectors of the FAT compared, %lu waiting to be written (%lu of %lu KB read, %lu ms)\n"
             .as_ptr(),
         compared,
         waiting,
+        read / 1024,
+        (fat_end - fat) / 1024,
+        ((KeQueryInterruptTime() - begun) / 10_000) as u32,
     );
     Medium::Same
 }
