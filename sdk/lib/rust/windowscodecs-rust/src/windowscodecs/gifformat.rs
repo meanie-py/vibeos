@@ -2315,7 +2315,13 @@ unsafe extern "C" fn read_byte(in_0: *mut input_stream, byte: *mut u8) -> i32 {
     return 0;
 }
 
-unsafe extern "C" fn gif_compress(out_stream: *mut IStream, in_data: *const BYTE, in_size: ULONG) -> HRESULT {
+/// `color_bits`: every index in `in_data` must fit in them.
+unsafe extern "C" fn gif_compress(
+    out_stream: *mut IStream,
+    in_data: *const BYTE,
+    in_size: ULONG,
+    color_bits: u32,
+) -> HRESULT {
     let mut in_0: input_stream = core::mem::zeroed();
     let mut out: output_stream = core::mem::zeroed();
     let mut state: lzw_state = core::mem::zeroed();
@@ -2330,7 +2336,7 @@ unsafe extern "C" fn gif_compress(out_stream: *mut IStream, in_data: *const BYTE
     out.gif_block.len = 0 as core::ffi::c_uchar;
     out.out = out_stream;
 
-    suffix = 8 as core::ffi::c_uchar;
+    suffix = color_bits.clamp(2, 8) as core::ffi::c_uchar;
     init_code_bits = suffix as core::ffi::c_short;
     if IStream_Write(
         out.out,
@@ -2420,6 +2426,12 @@ unsafe extern "system" fn GifFrameEncode_Commit(mut iface: *mut IWICBitmapFrameE
         && (*This).lines == (*This).height
         && (*This).committed == 0
     {
+        // Without colours there is no picture to write. The C wrote a file without one and
+        // reported success.
+        if (*This).colors == 0 && (*(*This).encoder).colors == 0 {
+            LeaveCriticalSection(&raw mut (*(*This).encoder).lock);
+            return WINCODEC_ERR_PALETTEUNAVAILABLE;
+        }
         let mut gif_palette: [[BYTE; 3]; 256] =
             [[0; 3]; 256];
         hr = S_OK;
@@ -2557,15 +2569,22 @@ unsafe extern "system" fn GifFrameEncode_Commit(mut iface: *mut IWICBitmapFrameE
                         ::core::mem::size_of::<[[BYTE; 3]; 256]>() as ULONG,
                         ::core::ptr::null_mut::<ULONG>(),
                     );
+                }
+                // The colours may also be the encoder's. Wine 11 derives the code size from their
+                // number alone; an index past them would then not fit.
+                if hr == S_OK {
+                    let size = (*This).width.wrapping_mul((*This).height);
+                    let largest = core::slice::from_raw_parts((*This).image_data, size as usize)
+                        .iter()
+                        .fold(0, |bits, &index| bits | index);
+                    hr = gif_compress(
+                        (*(*This).encoder).stream,
+                        (*This).image_data,
+                        size as ULONG,
+                        u8::BITS - largest.leading_zeros(),
+                    );
                     if hr == S_OK {
-                        hr = gif_compress(
-                            (*(*This).encoder).stream,
-                            (*This).image_data,
-                            (*This).width.wrapping_mul((*This).height) as ULONG,
-                        );
-                        if hr == S_OK {
-                            (*This).committed = TRUE as BOOL;
-                        }
+                        (*This).committed = TRUE as BOOL;
                     }
                 }
             }
