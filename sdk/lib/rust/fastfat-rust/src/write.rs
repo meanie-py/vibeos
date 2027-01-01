@@ -512,6 +512,15 @@ pub unsafe extern "system" fn FatCommonWrite(
 
         DebugTrace!(0, Dbg, b"Type of write is Virtual Volume File\n\0".as_ptr() as *const i8, 0);
 
+        // Another volume has been found in this one's place, so this FAT isn't on the medium any more. Writes
+        // to files are refused in FatVerifyFcb; the C has no check here.
+        if (*Vcb).VcbCondition == crate::types::_VCB_CONDITION_VcbNotMounted {
+            const STATUS_FILE_INVALID: NTSTATUS = 0xC000_0098_u32 as NTSTATUS;
+            (*Irp).IoStatus.Information = 0;
+            FatCompleteRequest(IrpContext, Irp, STATUS_FILE_INVALID);
+            return STATUS_FILE_INVALID;
+        }
+
         if Wait == 0 {
             DebugTrace!(0, Dbg, b"Passing request to Fsp\n\0".as_ptr() as *const i8, 0);
             Status = FatFsdPostRequest(IrpContext, Irp);
