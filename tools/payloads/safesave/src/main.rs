@@ -201,10 +201,19 @@ fn old_file(dir: &Path) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// %TEMP% is read-only on amd64's live CD; its scratch disk has an empty \TEMP.
+fn writable() -> PathBuf {
+    [r"C:\TEMP", r"D:\TEMP", r"E:\TEMP"]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|dir| dir.is_dir())
+        .unwrap_or_else(std::env::temp_dir)
+}
+
 fn main() {
     let base = std::env::args_os()
         .nth(1)
-        .map_or_else(std::env::temp_dir, PathBuf::from);
+        .map_or_else(writable, PathBuf::from);
     let mut run = Run {
         dir: base.join("safesave"),
         failed: 0,

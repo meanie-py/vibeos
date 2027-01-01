@@ -203,6 +203,28 @@ static int check_palette(const WCHAR *dir)
     return palette.Count != 256 || wrong;
 }
 
+/* On the live CD this starts beside the setup, which registers the picture codecs. */
+static void wait_for_setup(void)
+{
+    for (int i = 0; i < 1200; i++, Sleep(500))
+    {
+        DWORD done = 0, size = sizeof(done);
+        if (!RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup", L"VibeosRegistrationDone", RRF_RT_REG_DWORD, NULL, &done, &size) && done) return;
+    }
+    DbgPrint("[PICSAVE] the setup never finished\n");
+}
+
+/* %TEMP% is read-only on amd64's live CD; its scratch disk has an empty \TEMP. */
+static void work_folder(WCHAR *dir, const WCHAR *name)
+{
+    static const WCHAR *const scratch[] = {L"C:\\TEMP\\", L"D:\\TEMP\\", L"E:\\TEMP\\"};
+    GetTempPathW(MAX_PATH - 50, dir);
+    for (int i = 2; i >= 0; i--)
+        if (GetFileAttributesW(scratch[i]) != INVALID_FILE_ATTRIBUTES) lstrcpyW(dir, scratch[i]);
+    lstrcatW(dir, name);
+    CreateDirectoryW(dir, NULL);
+}
+
 int main(int argc, char **argv)
 {
     StartupInput input = {1};
@@ -210,13 +232,16 @@ int main(int argc, char **argv)
     WCHAR dir[MAX_PATH - 40];
     int f, e, s, bad = 0, cases = 0;
 
-    if (argc > 1) wsprintfW(dir, L"%.200S", argv[1]);
+    if (argc > 1)
+    {
+        wsprintfW(dir, L"%.200S", argv[1]);
+        CreateDirectoryW(dir, NULL);
+    }
     else
     {
-        GetTempPathW(MAX_PATH - 50, dir);
-        lstrcatW(dir, L"picsave");
+        wait_for_setup();
+        work_folder(dir, L"picsave");
     }
-    CreateDirectoryW(dir, NULL);
     if (GdiplusStartup(&token, &input, NULL))
     {
         say("[PICSAVE] RESULT FAIL: gdiplus does not start\n");

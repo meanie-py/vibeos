@@ -15,4 +15,4 @@ binaries:
 test:
   launch_marker: "[PICSAVE] RESULT"
   pass_marker: "[PICSAVE] RESULT PASS"
-  launch_drain_secs: 300
+  launch_drain_secs: 900

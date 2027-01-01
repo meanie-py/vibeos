@@ -10,7 +10,7 @@ declare -A CC=( [arm64]=aarch64-w64-mingw32-gcc [amd64]=x86_64-w64-mingw32-gcc [
 for A in $ARCHES; do
     # GUI subsystem + classic msvcrt, same recipe and reasons as ../regdiff/build.sh.
     "$TC/${CC[$A]}" -O2 -Wall -o "$HERE/picsave-$A.exe" "$HERE/picsave.c" \
-        -lgdiplus -lmsvcrt-os -luser32 -lkernel32 -Wl,--subsystem,windows -Wl,-e,mainCRTStartup
+        -lgdiplus -lmsvcrt-os -luser32 -ladvapi32 -lkernel32 -Wl,--subsystem,windows -Wl,-e,mainCRTStartup
     python3 "$(dirname "$HERE")/pecheck.py" "$HERE/picsave-$A.exe" --tag picsave --forbid-dll api-ms-win-crt
 done
 echo "[picsave] OK"
