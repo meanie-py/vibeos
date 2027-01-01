@@ -423,7 +423,7 @@ static void at_once(const char *self, const char *dll)
         there += exists(path);
     }
     in = bin_items(TRUE, FALSE);
-    printf("lost=%d unreported=%d ", 100 - there - in, there != errors);
+    printf("lost=%d unreported=%d refused=%d ", 100 - there - in, there != errors, errors);
     for (there = 0, i = 0; i < 100; i++) {
         _snwprintf(path, MAX_PATH, TREE L"\\n%d.txt", i);
         there += right(path);

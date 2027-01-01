@@ -658,9 +658,10 @@ pub unsafe fn RecycleBin5_Release_body(this: *mut RecycleBin5) -> ULONG {
 
 const RECORD: usize = core::mem::size_of::<DELETED_FILE_RECORD>();
 
-/// Opens INFO2. Each user has it to itself, mostly for a moment, so this waits up to a second.
+/// Opens INFO2. Each user has it to itself, mostly for a moment, so this waits up to five seconds:
+/// others may come first more than once.
 unsafe fn open_database(path: LPCWSTR) -> HANDLE {
-    let mut attempt = 0;
+    let start = GetTickCount();
     loop {
         let file = CreateFileW(
             path,
@@ -671,11 +672,14 @@ unsafe fn open_database(path: LPCWSTR) -> HANDLE {
             0,
             core::ptr::null_mut(),
         );
-        if file != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION || attempt == 20 {
+        if file != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION {
             return file;
         }
-        attempt += 1;
-        Sleep(50);
+        if GetTickCount().wrapping_sub(start) >= 5000 {
+            SetLastError(ERROR_SHARING_VIOLATION);
+            return file;
+        }
+        Sleep(10);
     }
 }
 
