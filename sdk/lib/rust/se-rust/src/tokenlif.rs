@@ -284,61 +284,65 @@ pub unsafe extern "system" fn SepCreateToken(
         DPRINT1!("ObCreateObject() failed (Status 0x%lx)\n", status);
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(access_token) = crate::HANDLE_REFS.adopt(access_token) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    core::ptr::write_bytes(access_token as *mut u8, 0, total_size as usize);
+    core::ptr::write_bytes(access_token.as_ptr() as *mut u8, 0, total_size as usize);
 
-    (*access_token).TokenId = token_id;
-    (*access_token).TokenType = token_type;
-    (*access_token).ImpersonationLevel = impersonation_level;
+    (*access_token.as_ptr()).TokenId = token_id;
+    (*access_token.as_ptr()).TokenType = token_type;
+    (*access_token.as_ptr()).ImpersonationLevel = impersonation_level;
 
-    status = SepCreateTokenLock(access_token);
+    status = SepCreateTokenLock(access_token.as_ptr());
     if status < 0 {
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         return status;
     }
 
-    (*access_token).TokenSource.SourceIdentifier = (*token_source).SourceIdentifier;
+    (*access_token.as_ptr()).TokenSource.SourceIdentifier = (*token_source).SourceIdentifier;
     core::ptr::copy_nonoverlapping( // nolint: silent-failure (byte-array pointee — count==bytes)
         (*token_source).SourceName.as_ptr(),
-        (*access_token).TokenSource.SourceName.as_mut_ptr(),
+        (*access_token.as_ptr()).TokenSource.SourceName.as_mut_ptr(),
         core::mem::size_of::<[i8; 8]>(),
     );
 
-    (*access_token).ExpirationTime = *expiration_time;
-    (*access_token).ModifiedId = modified_id;
-    (*access_token).DynamicCharged = token_paged_charges - total_size;
+    (*access_token.as_ptr()).ExpirationTime = *expiration_time;
+    (*access_token.as_ptr()).ModifiedId = modified_id;
+    (*access_token.as_ptr()).DynamicCharged = token_paged_charges - total_size;
 
-    (*access_token).TokenFlags = token_flags & !TOKEN_SESSION_NOT_REFERENCED;
+    (*access_token.as_ptr()).TokenFlags = token_flags & !TOKEN_SESSION_NOT_REFERENCED;
 
-    (*access_token).AuthenticationId = *authentication_id;
-    status = SepRmReferenceLogonSession(&mut (*access_token).AuthenticationId);
+    (*access_token.as_ptr()).AuthenticationId = *authentication_id;
+    status = SepRmReferenceLogonSession(&mut (*access_token.as_ptr()).AuthenticationId);
     if status < 0 {
         DPRINT1!("SepRmReferenceLogonSession() failed (Status 0x%lx)\n", status);
-        (*access_token).TokenFlags |= TOKEN_SESSION_NOT_REFERENCED;
-        ObDereferenceObject(access_token as PVOID);
+        (*access_token.as_ptr()).TokenFlags |= TOKEN_SESSION_NOT_REFERENCED;
+        drop(access_token);
         return status;
     }
 
-    status = SepRmInsertLogonSessionIntoToken(access_token);
+    status = SepRmInsertLogonSessionIntoToken(access_token.as_ptr());
     if status < 0 {
         DPRINT1!("SepRmInsertLogonSessionIntoToken() failed (Status 0x%lx)\n", status);
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         return status;
     }
 
-    (*access_token).VariableLength = variable_length;
-    end_mem = core::ptr::addr_of_mut!((*access_token).VariablePart) as PVOID;
+    (*access_token.as_ptr()).VariableLength = variable_length;
+    end_mem = core::ptr::addr_of_mut!((*access_token.as_ptr()).VariablePart) as PVOID;
 
-    (*access_token).PrivilegeCount = privilege_count;
-    (*access_token).Privileges = core::ptr::null_mut();
+    (*access_token.as_ptr()).PrivilegeCount = privilege_count;
+    (*access_token.as_ptr()).Privileges = core::ptr::null_mut();
     if privilege_count > 0 {
-        (*access_token).Privileges = end_mem as PLUID_AND_ATTRIBUTES;
+        (*access_token.as_ptr()).Privileges = end_mem as PLUID_AND_ATTRIBUTES;
         end_mem = (end_mem as ULONG_PTR + privileges_length as ULONG_PTR) as PVOID;
 
         if previous_mode != 0 {
             // C: __try — privileges is the caller's array; a fault fails the create
             // (Quit dereferences the half-built token).
-            let dst = (*access_token).Privileges as *mut u8;
+            let dst = (*access_token.as_ptr()).Privileges as *mut u8;
             if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
                 ntkrnl_sys::rtl::RtlCopyMemory(
                     dst.cast(),
@@ -346,37 +350,37 @@ pub unsafe extern "system" fn SepCreateToken(
                     (privilege_count * core::mem::size_of::<_LUID_AND_ATTRIBUTES>() as ULONG) as usize,
                 )
             }) {
-                ObDereferenceObject(access_token as PVOID);
+                drop(access_token);
                 return code;
             }
         } else {
             core::ptr::copy_nonoverlapping(
                 privileges as *const u8,
-                (*access_token).Privileges as *mut u8,
+                (*access_token.as_ptr()).Privileges as *mut u8,
                 (privilege_count * core::mem::size_of::<_LUID_AND_ATTRIBUTES>() as ULONG) as usize,
             );
         }
     }
 
-    SepUpdatePrivilegeFlagsToken(access_token);
+    SepUpdatePrivilegeFlagsToken(access_token.as_ptr());
 
-    (*access_token).UserAndGroupCount = 1 + group_count + label_entries;
-    (*access_token).UserAndGroups = end_mem as PSID_AND_ATTRIBUTES;
-    end_mem = ((*access_token).UserAndGroups as ULONG_PTR + ((*access_token).UserAndGroupCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
+    (*access_token.as_ptr()).UserAndGroupCount = 1 + group_count + label_entries;
+    (*access_token.as_ptr()).UserAndGroups = end_mem as PSID_AND_ATTRIBUTES;
+    end_mem = ((*access_token.as_ptr()).UserAndGroups as ULONG_PTR + ((*access_token.as_ptr()).UserAndGroupCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
 
-    let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token).VariablePart) as ULONG_PTR) as ULONG);
+    let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token.as_ptr()).VariablePart) as ULONG_PTR) as ULONG);
 
     status = RtlCopySidAndAttributesArray(
         1,
         user,
         variable_length_remaining,
-        &mut (*(*access_token).UserAndGroups.offset(0)),
+        &mut (*(*access_token.as_ptr()).UserAndGroups.offset(0)),
         end_mem,
         &mut end_mem,
         &mut variable_length_remaining,
     );
     if status < 0 {
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         return status;
     }
 
@@ -384,22 +388,22 @@ pub unsafe extern "system" fn SepCreateToken(
         group_count,
         groups,
         variable_length_remaining,
-        &mut (*(*access_token).UserAndGroups.offset(1)),
+        &mut (*(*access_token.as_ptr()).UserAndGroups.offset(1)),
         end_mem,
         &mut end_mem,
         &mut variable_length_remaining,
     );
     if status < 0 {
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         return status;
     }
 
     if add_label {
         if variable_length_remaining < crate::integrity::LABEL_SID_LENGTH {
-            ObDereferenceObject(access_token as PVOID);
+            drop(access_token);
             return STATUS_BUFFER_TOO_SMALL;
         }
-        let label = (*access_token).UserAndGroups.offset((1 + group_count) as isize);
+        let label = (*access_token.as_ptr()).UserAndGroups.offset((1 + group_count) as isize);
         crate::integrity::write_label_sid(end_mem, label_rid);
         (*label).Sid = end_mem as PSID;
         (*label).Attributes = crate::integrity::LABEL_ATTRIBUTES;
@@ -407,7 +411,7 @@ pub unsafe extern "system" fn SepCreateToken(
     }
 
     status = SepFindPrimaryGroupAndDefaultOwner(
-        access_token,
+        access_token.as_ptr(),
         primary_group,
         owner,
         &mut primary_group_index,
@@ -415,30 +419,30 @@ pub unsafe extern "system" fn SepCreateToken(
     );
     if status < 0 {
         DPRINT1!("SepFindPrimaryGroupAndDefaultOwner failed (Status 0x%lx)\n", status);
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         return status;
     }
 
-    (*access_token).DynamicPart = ExAllocatePoolWithTag(PagedPool, dynamic_part_size as SIZE_T, TAG_TOKEN_DYNAMIC) as *mut ULONG;
-    if (*access_token).DynamicPart.is_null() {
-        ObDereferenceObject(access_token as PVOID);
+    (*access_token.as_ptr()).DynamicPart = ExAllocatePoolWithTag(PagedPool, dynamic_part_size as SIZE_T, TAG_TOKEN_DYNAMIC) as *mut ULONG;
+    if (*access_token.as_ptr()).DynamicPart.is_null() {
+        drop(access_token);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    (*access_token).DynamicAvailable = 0;
+    (*access_token.as_ptr()).DynamicAvailable = 0;
 
-    end_mem = (*access_token).DynamicPart as PVOID;
-    (*access_token).PrimaryGroup = end_mem as PSID;
+    end_mem = (*access_token.as_ptr()).DynamicPart as PVOID;
+    (*access_token.as_ptr()).PrimaryGroup = end_mem as PSID;
     RtlCopySid(
-        RtlLengthSid((*(*access_token).UserAndGroups.offset(primary_group_index as isize)).Sid),
+        RtlLengthSid((*(*access_token.as_ptr()).UserAndGroups.offset(primary_group_index as isize)).Sid),
         end_mem,
-        (*(*access_token).UserAndGroups.offset(primary_group_index as isize)).Sid as PVOID,
+        (*(*access_token.as_ptr()).UserAndGroups.offset(primary_group_index as isize)).Sid as PVOID,
     );
-    (*access_token).DefaultOwnerIndex = default_owner_index;
-    end_mem = (end_mem as ULONG_PTR + RtlLengthSid((*(*access_token).UserAndGroups.offset(primary_group_index as isize)).Sid) as ULONG_PTR) as PVOID;
+    (*access_token.as_ptr()).DefaultOwnerIndex = default_owner_index;
+    end_mem = (end_mem as ULONG_PTR + RtlLengthSid((*(*access_token.as_ptr()).UserAndGroups.offset(primary_group_index as isize)).Sid) as ULONG_PTR) as PVOID;
 
     if !default_dacl.is_null() {
-        (*access_token).DefaultDacl = end_mem as PACL;
+        (*access_token.as_ptr()).DefaultDacl = end_mem as PACL;
 
         core::ptr::copy_nonoverlapping(
             default_dacl as *const u8,
@@ -449,7 +453,7 @@ pub unsafe extern "system" fn SepCreateToken(
 
     if system_token == 0 {
         status = ObInsertObject(
-            access_token as PVOID,
+            access_token.into_raw() as PVOID,
             core::ptr::null_mut(),
             desired_access,
             0,
@@ -461,7 +465,7 @@ pub unsafe extern "system" fn SepCreateToken(
             return status;
         }
     } else {
-        *token_handle = access_token as HANDLE;
+        *token_handle = access_token.into_raw() as HANDLE;
     }
 
     STATUS_SUCCESS
@@ -511,91 +515,95 @@ pub unsafe extern "system" fn SepDuplicateToken(
         DPRINT1!("ObCreateObject() failed (Status 0x%lx)\n", status);
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(access_token) = crate::HANDLE_REFS.adopt(access_token) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    core::ptr::write_bytes(access_token as *mut u8, 0, total_size as usize);
+    core::ptr::write_bytes(access_token.as_ptr() as *mut u8, 0, total_size as usize);
 
-    ExAllocateLocallyUniqueId(&mut (*access_token).TokenId);
+    ExAllocateLocallyUniqueId(&mut (*access_token.as_ptr()).TokenId);
 
-    (*access_token).TokenType = token_type;
-    (*access_token).ImpersonationLevel = level;
+    (*access_token.as_ptr()).TokenType = token_type;
+    (*access_token.as_ptr()).ImpersonationLevel = level;
 
-    status = SepCreateTokenLock(access_token);
+    status = SepCreateTokenLock(access_token.as_ptr());
     if status < 0 {
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         return status;
     }
 
-    (*access_token).TokenSource.SourceIdentifier = (*token).TokenSource.SourceIdentifier;
+    (*access_token.as_ptr()).TokenSource.SourceIdentifier = (*token).TokenSource.SourceIdentifier;
     core::ptr::copy_nonoverlapping( // nolint: silent-failure (byte-array pointee — count==bytes)
         (*token).TokenSource.SourceName.as_ptr(),
-        (*access_token).TokenSource.SourceName.as_mut_ptr(),
+        (*access_token.as_ptr()).TokenSource.SourceName.as_mut_ptr(),
         core::mem::size_of::<[i8; 8]>(),
     );
 
-    (*access_token).AuthenticationId = (*token).AuthenticationId;
-    (*access_token).ParentTokenId = (*token).ParentTokenId;
-    (*access_token).ExpirationTime = (*token).ExpirationTime;
-    (*access_token).OriginatingLogonSession = (*token).OriginatingLogonSession;
-    (*access_token).DynamicCharged = (*token).DynamicCharged;
+    (*access_token.as_ptr()).AuthenticationId = (*token).AuthenticationId;
+    (*access_token.as_ptr()).ParentTokenId = (*token).ParentTokenId;
+    (*access_token.as_ptr()).ExpirationTime = (*token).ExpirationTime;
+    (*access_token.as_ptr()).OriginatingLogonSession = (*token).OriginatingLogonSession;
+    (*access_token.as_ptr()).DynamicCharged = (*token).DynamicCharged;
 
     SepAcquireTokenLockShared(token);
 
-    (*access_token).SessionId = (*token).SessionId;
-    (*access_token).ModifiedId = (*token).ModifiedId;
+    (*access_token.as_ptr()).SessionId = (*token).SessionId;
+    (*access_token.as_ptr()).ModifiedId = (*token).ModifiedId;
 
-    (*access_token).TokenFlags = (*token).TokenFlags & !TOKEN_SESSION_NOT_REFERENCED;
+    (*access_token.as_ptr()).TokenFlags = (*token).TokenFlags & !TOKEN_SESSION_NOT_REFERENCED;
 
-    status = SepRmReferenceLogonSession(&mut (*access_token).AuthenticationId);
+    status = SepRmReferenceLogonSession(&mut (*access_token.as_ptr()).AuthenticationId);
     if status < 0 {
         DPRINT1!("SepRmReferenceLogonSession() failed (Status 0x%lx)\n", status);
-        (*access_token).TokenFlags |= TOKEN_SESSION_NOT_REFERENCED;
+        (*access_token.as_ptr()).TokenFlags |= TOKEN_SESSION_NOT_REFERENCED;
         SepReleaseTokenLock(token);
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         return status;
     }
 
-    status = SepRmInsertLogonSessionIntoToken(access_token);
+    status = SepRmInsertLogonSessionIntoToken(access_token.as_ptr());
     if status < 0 {
         DPRINT1!("SepRmInsertLogonSessionIntoToken() failed (Status 0x%lx)\n", status);
         SepReleaseTokenLock(token);
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         return status;
     }
 
-    (*access_token).VariableLength = variable_length;
-    end_mem = core::ptr::addr_of_mut!((*access_token).VariablePart) as PVOID;
+    (*access_token.as_ptr()).VariableLength = variable_length;
+    end_mem = core::ptr::addr_of_mut!((*access_token.as_ptr()).VariablePart) as PVOID;
 
-    (*access_token).PrivilegeCount = 0;
-    (*access_token).Privileges = core::ptr::null_mut();
+    (*access_token.as_ptr()).PrivilegeCount = 0;
+    (*access_token.as_ptr()).Privileges = core::ptr::null_mut();
     if !(*token).Privileges.is_null() && (*token).PrivilegeCount > 0 {
         let privileges_length = (*token).PrivilegeCount * core::mem::size_of::<_LUID_AND_ATTRIBUTES>() as ULONG;
         let privileges_length = ((privileges_length + core::mem::size_of::<PVOID>() as ULONG - 1) / core::mem::size_of::<PVOID>() as ULONG) * core::mem::size_of::<PVOID>() as ULONG;
 
-        (*access_token).PrivilegeCount = (*token).PrivilegeCount;
-        (*access_token).Privileges = end_mem as PLUID_AND_ATTRIBUTES;
+        (*access_token.as_ptr()).PrivilegeCount = (*token).PrivilegeCount;
+        (*access_token.as_ptr()).Privileges = end_mem as PLUID_AND_ATTRIBUTES;
         end_mem = (end_mem as ULONG_PTR + privileges_length as ULONG_PTR) as PVOID;
 
         core::ptr::copy_nonoverlapping(
             (*token).Privileges as *const u8,
-            (*access_token).Privileges as *mut u8,
-            ((*access_token).PrivilegeCount * core::mem::size_of::<_LUID_AND_ATTRIBUTES>() as ULONG) as usize,
+            (*access_token.as_ptr()).Privileges as *mut u8,
+            ((*access_token.as_ptr()).PrivilegeCount * core::mem::size_of::<_LUID_AND_ATTRIBUTES>() as ULONG) as usize,
         );
     }
 
-    (*access_token).UserAndGroupCount = 0;
-    (*access_token).UserAndGroups = core::ptr::null_mut();
+    (*access_token.as_ptr()).UserAndGroupCount = 0;
+    (*access_token.as_ptr()).UserAndGroups = core::ptr::null_mut();
     if !(*token).UserAndGroups.is_null() && (*token).UserAndGroupCount > 0 {
-        (*access_token).UserAndGroupCount = (*token).UserAndGroupCount;
-        (*access_token).UserAndGroups = end_mem as PSID_AND_ATTRIBUTES;
-        end_mem = ((*access_token).UserAndGroups as ULONG_PTR + ((*access_token).UserAndGroupCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
+        (*access_token.as_ptr()).UserAndGroupCount = (*token).UserAndGroupCount;
+        (*access_token.as_ptr()).UserAndGroups = end_mem as PSID_AND_ATTRIBUTES;
+        end_mem = ((*access_token.as_ptr()).UserAndGroups as ULONG_PTR + ((*access_token.as_ptr()).UserAndGroupCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
 
-        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token).VariablePart) as ULONG_PTR) as ULONG);
+        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token.as_ptr()).VariablePart) as ULONG_PTR) as ULONG);
 
         status = RtlCopySidAndAttributesArray(
-            (*access_token).UserAndGroupCount,
+            (*access_token.as_ptr()).UserAndGroupCount,
             (*token).UserAndGroups,
             variable_length_remaining,
-            (*access_token).UserAndGroups,
+            (*access_token.as_ptr()).UserAndGroups,
             end_mem,
             &mut end_mem,
             &mut variable_length_remaining,
@@ -603,13 +611,13 @@ pub unsafe extern "system" fn SepDuplicateToken(
         if status < 0 {
             DPRINT1!("RtlCopySidAndAttributesArray(UserAndGroups) failed (Status 0x%lx)\n", status);
             SepReleaseTokenLock(token);
-            ObDereferenceObject(access_token as PVOID);
+            drop(access_token);
             return status;
         }
     }
 
     status = SepFindPrimaryGroupAndDefaultOwner(
-        access_token,
+        access_token.as_ptr(),
         (*token).PrimaryGroup,
         core::ptr::null_mut(),
         &mut primary_group_index,
@@ -618,24 +626,24 @@ pub unsafe extern "system" fn SepDuplicateToken(
     if status < 0 {
         DPRINT1!("SepFindPrimaryGroupAndDefaultOwner failed (Status 0x%lx)\n", status);
         SepReleaseTokenLock(token);
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         return status;
     }
 
-    (*access_token).RestrictedSidCount = 0;
-    (*access_token).RestrictedSids = core::ptr::null_mut();
+    (*access_token.as_ptr()).RestrictedSidCount = 0;
+    (*access_token.as_ptr()).RestrictedSids = core::ptr::null_mut();
     if !(*token).RestrictedSids.is_null() && (*token).RestrictedSidCount > 0 {
-        (*access_token).RestrictedSidCount = (*token).RestrictedSidCount;
-        (*access_token).RestrictedSids = end_mem as PSID_AND_ATTRIBUTES;
-        end_mem = ((*access_token).RestrictedSids as ULONG_PTR + ((*access_token).RestrictedSidCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
+        (*access_token.as_ptr()).RestrictedSidCount = (*token).RestrictedSidCount;
+        (*access_token.as_ptr()).RestrictedSids = end_mem as PSID_AND_ATTRIBUTES;
+        end_mem = ((*access_token.as_ptr()).RestrictedSids as ULONG_PTR + ((*access_token.as_ptr()).RestrictedSidCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
 
-        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token).VariablePart) as ULONG_PTR) as ULONG);
+        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token.as_ptr()).VariablePart) as ULONG_PTR) as ULONG);
 
         status = RtlCopySidAndAttributesArray(
-            (*access_token).RestrictedSidCount,
+            (*access_token.as_ptr()).RestrictedSidCount,
             (*token).RestrictedSids,
             variable_length_remaining,
-            (*access_token).RestrictedSids,
+            (*access_token.as_ptr()).RestrictedSids,
             end_mem,
             &mut end_mem,
             &mut variable_length_remaining,
@@ -643,32 +651,32 @@ pub unsafe extern "system" fn SepDuplicateToken(
         if status < 0 {
             DPRINT1!("RtlCopySidAndAttributesArray(RestrictedSids) failed (Status 0x%lx)\n", status);
             SepReleaseTokenLock(token);
-            ObDereferenceObject(access_token as PVOID);
+            drop(access_token);
             return status;
         }
     }
 
-    (*access_token).DynamicPart = ExAllocatePoolWithTag(PagedPool, dynamic_part_size as SIZE_T, TAG_TOKEN_DYNAMIC) as *mut ULONG;
-    if (*access_token).DynamicPart.is_null() {
+    (*access_token.as_ptr()).DynamicPart = ExAllocatePoolWithTag(PagedPool, dynamic_part_size as SIZE_T, TAG_TOKEN_DYNAMIC) as *mut ULONG;
+    if (*access_token.as_ptr()).DynamicPart.is_null() {
         SepReleaseTokenLock(token);
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    (*access_token).DynamicAvailable = 0;
+    (*access_token.as_ptr()).DynamicAvailable = 0;
 
-    end_mem = (*access_token).DynamicPart as PVOID;
-    (*access_token).PrimaryGroup = end_mem as PSID;
+    end_mem = (*access_token.as_ptr()).DynamicPart as PVOID;
+    (*access_token.as_ptr()).PrimaryGroup = end_mem as PSID;
     RtlCopySid(
-        RtlLengthSid((*(*access_token).UserAndGroups.offset(primary_group_index as isize)).Sid),
+        RtlLengthSid((*(*access_token.as_ptr()).UserAndGroups.offset(primary_group_index as isize)).Sid),
         end_mem,
-        (*(*access_token).UserAndGroups.offset(primary_group_index as isize)).Sid as PVOID,
+        (*(*access_token.as_ptr()).UserAndGroups.offset(primary_group_index as isize)).Sid as PVOID,
     );
-    (*access_token).DefaultOwnerIndex = (*token).DefaultOwnerIndex;
-    end_mem = (end_mem as ULONG_PTR + RtlLengthSid((*(*access_token).UserAndGroups.offset(primary_group_index as isize)).Sid) as ULONG_PTR) as PVOID;
+    (*access_token.as_ptr()).DefaultOwnerIndex = (*token).DefaultOwnerIndex;
+    end_mem = (end_mem as ULONG_PTR + RtlLengthSid((*(*access_token.as_ptr()).UserAndGroups.offset(primary_group_index as isize)).Sid) as ULONG_PTR) as PVOID;
 
     if !(*token).DynamicPart.is_null() && !(*token).DefaultDacl.is_null() {
-        (*access_token).DefaultDacl = end_mem as PACL;
+        (*access_token.as_ptr()).DefaultDacl = end_mem as PACL;
 
         core::ptr::copy_nonoverlapping(
             (*token).DefaultDacl as *const u8,
@@ -679,38 +687,38 @@ pub unsafe extern "system" fn SepDuplicateToken(
 
     if effective_only != 0 {
         groups_index = 1;
-        while groups_index < (*access_token).UserAndGroupCount {
+        while groups_index < (*access_token.as_ptr()).UserAndGroupCount {
             // The integrity label is never SE_GROUP_ENABLED but is not a disabled group:
             // an effective-only copy keeps its level (crate::integrity).
-            let attributes = (*(*access_token).UserAndGroups.offset(groups_index as isize)).Attributes;
+            let attributes = (*(*access_token.as_ptr()).UserAndGroups.offset(groups_index as isize)).Attributes;
             if attributes & SE_GROUP_INTEGRITY == 0 && (attributes == 0 || attributes & SE_GROUP_ENABLED == 0) {
                 if RtlEqualSid(
                     SeAliasAdminsSid,
-                    (*(*access_token).UserAndGroups.offset(groups_index as isize)).Sid,
+                    (*(*access_token.as_ptr()).UserAndGroups.offset(groups_index as isize)).Sid,
                 ) != 0
                 {
-                    (*access_token).TokenFlags &= !TOKEN_HAS_ADMIN_GROUP;
+                    (*access_token.as_ptr()).TokenFlags &= !TOKEN_HAS_ADMIN_GROUP;
                 }
 
-                SepRemoveUserGroupToken(access_token, groups_index);
+                SepRemoveUserGroupToken(access_token.as_ptr(), groups_index);
                 groups_index = groups_index.wrapping_sub(1);
             }
             groups_index = groups_index.wrapping_add(1);
         }
 
         privileges_index = 0;
-        while privileges_index < (*access_token).PrivilegeCount {
-            if (*(*access_token).Privileges.offset(privileges_index as isize)).Attributes == 0
-                || ((*(*access_token).Privileges.offset(privileges_index as isize)).Attributes & SE_PRIVILEGE_ENABLED) == 0
+        while privileges_index < (*access_token.as_ptr()).PrivilegeCount {
+            if (*(*access_token.as_ptr()).Privileges.offset(privileges_index as isize)).Attributes == 0
+                || ((*(*access_token.as_ptr()).Privileges.offset(privileges_index as isize)).Attributes & SE_PRIVILEGE_ENABLED) == 0
             {
-                SepRemovePrivilegeToken(access_token, privileges_index);
+                SepRemovePrivilegeToken(access_token.as_ptr(), privileges_index);
                 privileges_index = privileges_index.wrapping_sub(1);
             }
             privileges_index = privileges_index.wrapping_add(1);
         }
     }
 
-    *new_access_token = access_token;
+    *new_access_token = access_token.into_raw();
 
     SepReleaseTokenLock(token);
 
@@ -795,123 +803,127 @@ unsafe fn SepPerformTokenFiltering(
         SepReleaseTokenLock(token);
         return status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(access_token) = crate::HANDLE_REFS.adopt(access_token) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    core::ptr::write_bytes(access_token as *mut u8, 0, total_size as usize);
+    core::ptr::write_bytes(access_token.as_ptr() as *mut u8, 0, total_size as usize);
 
-    status = SepCreateTokenLock(access_token);
+    status = SepCreateTokenLock(access_token.as_ptr());
     if status < 0 {
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         SepReleaseTokenLock(token);
         return status;
     }
 
-    ExAllocateLocallyUniqueId(&mut (*access_token).TokenId);
-    ExAllocateLocallyUniqueId(&mut (*access_token).ModifiedId);
+    ExAllocateLocallyUniqueId(&mut (*access_token.as_ptr()).TokenId);
+    ExAllocateLocallyUniqueId(&mut (*access_token.as_ptr()).ModifiedId);
 
-    (*access_token).TokenType = (*token).TokenType;
-    (*access_token).ImpersonationLevel = (*token).ImpersonationLevel;
+    (*access_token.as_ptr()).TokenType = (*token).TokenType;
+    (*access_token.as_ptr()).ImpersonationLevel = (*token).ImpersonationLevel;
 
-    (*access_token).TokenSource.SourceIdentifier = (*token).TokenSource.SourceIdentifier;
+    (*access_token.as_ptr()).TokenSource.SourceIdentifier = (*token).TokenSource.SourceIdentifier;
     core::ptr::copy_nonoverlapping( // nolint: silent-failure (byte-array pointee — count==bytes)
         (*token).TokenSource.SourceName.as_ptr(),
-        (*access_token).TokenSource.SourceName.as_mut_ptr(),
+        (*access_token.as_ptr()).TokenSource.SourceName.as_mut_ptr(),
         core::mem::size_of::<[i8; 8]>(),
     );
 
-    (*access_token).AuthenticationId = (*token).AuthenticationId;
-    (*access_token).ParentTokenId = (*token).TokenId;
-    (*access_token).OriginatingLogonSession = (*token).OriginatingLogonSession;
-    (*access_token).DynamicCharged = (*token).DynamicCharged;
+    (*access_token.as_ptr()).AuthenticationId = (*token).AuthenticationId;
+    (*access_token.as_ptr()).ParentTokenId = (*token).TokenId;
+    (*access_token.as_ptr()).OriginatingLogonSession = (*token).OriginatingLogonSession;
+    (*access_token.as_ptr()).DynamicCharged = (*token).DynamicCharged;
 
-    (*access_token).ExpirationTime = (*token).ExpirationTime;
+    (*access_token.as_ptr()).ExpirationTime = (*token).ExpirationTime;
 
-    (*access_token).SessionId = (*token).SessionId;
-    (*access_token).TokenFlags = (*token).TokenFlags & !TOKEN_SESSION_NOT_REFERENCED;
+    (*access_token.as_ptr()).SessionId = (*token).SessionId;
+    (*access_token.as_ptr()).TokenFlags = (*token).TokenFlags & !TOKEN_SESSION_NOT_REFERENCED;
 
-    status = SepRmReferenceLogonSession(&mut (*access_token).AuthenticationId);
+    status = SepRmReferenceLogonSession(&mut (*access_token.as_ptr()).AuthenticationId);
     if status < 0 {
         DPRINT1!("SepPerformTokenFiltering(): Failed to reference the logon session (Status 0x%lx)\n", status);
-        (*access_token).TokenFlags |= TOKEN_SESSION_NOT_REFERENCED;
-        ObDereferenceObject(access_token as PVOID);
+        (*access_token.as_ptr()).TokenFlags |= TOKEN_SESSION_NOT_REFERENCED;
+        drop(access_token);
         SepReleaseTokenLock(token);
         return status;
     }
 
-    status = SepRmInsertLogonSessionIntoToken(access_token);
+    status = SepRmInsertLogonSessionIntoToken(access_token.as_ptr());
     if status < 0 {
         DPRINT1!("SepPerformTokenFiltering(): Failed to insert the logon session into token (Status 0x%lx)\n", status);
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         SepReleaseTokenLock(token);
         return status;
     }
 
-    (*access_token).VariableLength = variable_length;
-    end_mem = core::ptr::addr_of_mut!((*access_token).VariablePart) as PVOID;
+    (*access_token.as_ptr()).VariableLength = variable_length;
+    end_mem = core::ptr::addr_of_mut!((*access_token.as_ptr()).VariablePart) as PVOID;
 
-    (*access_token).PrivilegeCount = 0;
-    (*access_token).Privileges = core::ptr::null_mut();
+    (*access_token.as_ptr()).PrivilegeCount = 0;
+    (*access_token.as_ptr()).Privileges = core::ptr::null_mut();
     if !(*token).Privileges.is_null() && (*token).PrivilegeCount > 0 {
         privileges_length = (*token).PrivilegeCount * core::mem::size_of::<_LUID_AND_ATTRIBUTES>() as ULONG;
         let privileges_length = ((privileges_length + core::mem::size_of::<PVOID>() as ULONG - 1) / core::mem::size_of::<PVOID>() as ULONG) * core::mem::size_of::<PVOID>() as ULONG;
 
-        (*access_token).PrivilegeCount = (*token).PrivilegeCount;
-        (*access_token).Privileges = end_mem as PLUID_AND_ATTRIBUTES;
+        (*access_token.as_ptr()).PrivilegeCount = (*token).PrivilegeCount;
+        (*access_token.as_ptr()).Privileges = end_mem as PLUID_AND_ATTRIBUTES;
         end_mem = (end_mem as ULONG_PTR + privileges_length as ULONG_PTR) as PVOID;
 
         core::ptr::copy_nonoverlapping(
             (*token).Privileges as *const u8,
-            (*access_token).Privileges as *mut u8,
-            ((*access_token).PrivilegeCount * core::mem::size_of::<_LUID_AND_ATTRIBUTES>() as ULONG) as usize,
+            (*access_token.as_ptr()).Privileges as *mut u8,
+            ((*access_token.as_ptr()).PrivilegeCount * core::mem::size_of::<_LUID_AND_ATTRIBUTES>() as ULONG) as usize,
         );
     }
 
-    (*access_token).UserAndGroupCount = 0;
-    (*access_token).UserAndGroups = core::ptr::null_mut();
+    (*access_token.as_ptr()).UserAndGroupCount = 0;
+    (*access_token.as_ptr()).UserAndGroups = core::ptr::null_mut();
     if !(*token).UserAndGroups.is_null() && (*token).UserAndGroupCount > 0 {
-        (*access_token).UserAndGroupCount = (*token).UserAndGroupCount;
-        (*access_token).UserAndGroups = end_mem as PSID_AND_ATTRIBUTES;
-        end_mem = ((*access_token).UserAndGroups as ULONG_PTR + ((*access_token).UserAndGroupCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
+        (*access_token.as_ptr()).UserAndGroupCount = (*token).UserAndGroupCount;
+        (*access_token.as_ptr()).UserAndGroups = end_mem as PSID_AND_ATTRIBUTES;
+        end_mem = ((*access_token.as_ptr()).UserAndGroups as ULONG_PTR + ((*access_token.as_ptr()).UserAndGroupCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
 
-        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token).VariablePart) as ULONG_PTR) as ULONG);
+        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token.as_ptr()).VariablePart) as ULONG_PTR) as ULONG);
 
         status = RtlCopySidAndAttributesArray(
-            (*access_token).UserAndGroupCount,
+            (*access_token.as_ptr()).UserAndGroupCount,
             (*token).UserAndGroups,
             variable_length_remaining,
-            (*access_token).UserAndGroups,
+            (*access_token.as_ptr()).UserAndGroups,
             end_mem,
             &mut end_mem,
             &mut variable_length_remaining,
         );
         if status < 0 {
             DPRINT1!("SepPerformTokenFiltering(): Failed to copy the groups into token (Status 0x%lx)\n", status);
-            ObDereferenceObject(access_token as PVOID);
+            drop(access_token);
             SepReleaseTokenLock(token);
             return status;
         }
     }
 
-    (*access_token).RestrictedSidCount = 0;
-    (*access_token).RestrictedSids = core::ptr::null_mut();
+    (*access_token.as_ptr()).RestrictedSidCount = 0;
+    (*access_token.as_ptr()).RestrictedSids = core::ptr::null_mut();
     if !(*token).RestrictedSids.is_null() && (*token).RestrictedSidCount > 0 {
-        (*access_token).RestrictedSidCount = (*token).RestrictedSidCount;
-        (*access_token).RestrictedSids = end_mem as PSID_AND_ATTRIBUTES;
-        end_mem = ((*access_token).RestrictedSids as ULONG_PTR + ((*access_token).RestrictedSidCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
+        (*access_token.as_ptr()).RestrictedSidCount = (*token).RestrictedSidCount;
+        (*access_token.as_ptr()).RestrictedSids = end_mem as PSID_AND_ATTRIBUTES;
+        end_mem = ((*access_token.as_ptr()).RestrictedSids as ULONG_PTR + ((*access_token.as_ptr()).RestrictedSidCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
 
-        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token).VariablePart) as ULONG_PTR) as ULONG);
+        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token.as_ptr()).VariablePart) as ULONG_PTR) as ULONG);
 
         status = RtlCopySidAndAttributesArray(
-            (*access_token).RestrictedSidCount,
+            (*access_token.as_ptr()).RestrictedSidCount,
             (*token).RestrictedSids,
             variable_length_remaining,
-            (*access_token).RestrictedSids,
+            (*access_token.as_ptr()).RestrictedSids,
             end_mem,
             &mut end_mem,
             &mut variable_length_remaining,
         );
         if status < 0 {
             DPRINT1!("SepPerformTokenFiltering(): Failed to copy the restricted SIDs into token (Status 0x%lx)\n", status);
-            ObDereferenceObject(access_token as PVOID);
+            drop(access_token);
             SepReleaseTokenLock(token);
             return status;
         }
@@ -921,7 +933,7 @@ unsafe fn SepPerformTokenFiltering(
         for restricted_sids_in_list in 0..restricted_sids_count {
             if (*restricted_sids_into_token.offset(restricted_sids_in_list as isize)).Attributes != 0 {
                 DPRINT1!("SepPerformTokenFiltering(): There mustn't be any attributes to restricted SIDs!\n");
-                ObDereferenceObject(access_token as PVOID);
+                drop(access_token);
                 SepReleaseTokenLock(token);
                 return STATUS_INVALID_PARAMETER;
             }
@@ -938,36 +950,36 @@ unsafe fn SepPerformTokenFiltering(
         // the new token (BUGCHECK 0x19 under Chrome's sandbox). The SIDs go into the token,
         // as the parent's restricted SIDs do above; restricted_sids_length_full reserved
         // the room.
-        (*access_token).RestrictedSidCount = restricted_sids_count;
-        (*access_token).RestrictedSids = end_mem as PSID_AND_ATTRIBUTES;
+        (*access_token.as_ptr()).RestrictedSidCount = restricted_sids_count;
+        (*access_token.as_ptr()).RestrictedSids = end_mem as PSID_AND_ATTRIBUTES;
         end_mem = (end_mem as ULONG_PTR + restricted_sids_length as ULONG_PTR) as PVOID;
         let mut variable_length_remaining = variable_length
             + restricted_sids_length_full
-            - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token).VariablePart) as ULONG_PTR) as ULONG);
+            - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token.as_ptr()).VariablePart) as ULONG_PTR) as ULONG);
         status = RtlCopySidAndAttributesArray(
             restricted_sids_count,
             restricted_sids_into_token,
             variable_length_remaining,
-            (*access_token).RestrictedSids,
+            (*access_token.as_ptr()).RestrictedSids,
             end_mem,
             &mut end_mem,
             &mut variable_length_remaining,
         );
         if status < 0 {
-            ObDereferenceObject(access_token as PVOID);
+            drop(access_token);
             SepReleaseTokenLock(token);
             return status;
         }
 
-        for restricted_sids_in_token in 0..(*access_token).RestrictedSidCount {
-            (*(*access_token).RestrictedSids.offset(restricted_sids_in_token as isize)).Attributes |= SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT | SE_GROUP_MANDATORY;
+        for restricted_sids_in_token in 0..(*access_token.as_ptr()).RestrictedSidCount {
+            (*(*access_token.as_ptr()).RestrictedSids.offset(restricted_sids_in_token as isize)).Attributes |= SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT | SE_GROUP_MANDATORY;
         }
 
-        (*access_token).TokenFlags |= TOKEN_IS_RESTRICTED;
+        (*access_token.as_ptr()).TokenFlags |= TOKEN_IS_RESTRICTED;
     }
 
     status = SepFindPrimaryGroupAndDefaultOwner(
-        access_token,
+        access_token.as_ptr(),
         (*token).PrimaryGroup,
         core::ptr::null_mut(),
         &mut primary_group_index,
@@ -975,32 +987,32 @@ unsafe fn SepPerformTokenFiltering(
     );
     if status < 0 {
         DPRINT1!("SepPerformTokenFiltering(): Failed searching for the primary group (Status 0x%lx)\n", status);
-        ObDereferenceObject(access_token as PVOID);
+        drop(access_token);
         SepReleaseTokenLock(token);
         return status;
     }
 
-    (*access_token).DynamicPart = ExAllocatePoolWithTag(PagedPool, dynamic_part_size as SIZE_T, TAG_TOKEN_DYNAMIC) as *mut ULONG;
-    if (*access_token).DynamicPart.is_null() {
-        ObDereferenceObject(access_token as PVOID);
+    (*access_token.as_ptr()).DynamicPart = ExAllocatePoolWithTag(PagedPool, dynamic_part_size as SIZE_T, TAG_TOKEN_DYNAMIC) as *mut ULONG;
+    if (*access_token.as_ptr()).DynamicPart.is_null() {
+        drop(access_token);
         SepReleaseTokenLock(token);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    (*access_token).DynamicAvailable = 0;
+    (*access_token.as_ptr()).DynamicAvailable = 0;
 
-    end_mem = (*access_token).DynamicPart as PVOID;
-    (*access_token).PrimaryGroup = end_mem as PSID;
+    end_mem = (*access_token.as_ptr()).DynamicPart as PVOID;
+    (*access_token.as_ptr()).PrimaryGroup = end_mem as PSID;
     RtlCopySid(
-        RtlLengthSid((*(*access_token).UserAndGroups.offset(primary_group_index as isize)).Sid),
+        RtlLengthSid((*(*access_token.as_ptr()).UserAndGroups.offset(primary_group_index as isize)).Sid),
         end_mem,
-        (*(*access_token).UserAndGroups.offset(primary_group_index as isize)).Sid as PVOID,
+        (*(*access_token.as_ptr()).UserAndGroups.offset(primary_group_index as isize)).Sid as PVOID,
     );
-    (*access_token).DefaultOwnerIndex = (*token).DefaultOwnerIndex;
-    end_mem = (end_mem as ULONG_PTR + RtlLengthSid((*(*access_token).UserAndGroups.offset(primary_group_index as isize)).Sid) as ULONG_PTR) as PVOID;
+    (*access_token.as_ptr()).DefaultOwnerIndex = (*token).DefaultOwnerIndex;
+    end_mem = (end_mem as ULONG_PTR + RtlLengthSid((*(*access_token.as_ptr()).UserAndGroups.offset(primary_group_index as isize)).Sid) as ULONG_PTR) as PVOID;
 
     if !(*token).DynamicPart.is_null() && !(*token).DefaultDacl.is_null() {
-        (*access_token).DefaultDacl = end_mem as PACL;
+        (*access_token.as_ptr()).DefaultDacl = end_mem as PACL;
 
         core::ptr::copy_nonoverlapping(
             (*token).DefaultDacl as *const u8,
@@ -1014,28 +1026,28 @@ unsafe fn SepPerformTokenFiltering(
     }
 
     if (privilege_flags & SANDBOX_INERT) != 0 {
-        (*access_token).TokenFlags |= TOKEN_SANDBOX_INERT;
+        (*access_token.as_ptr()).TokenFlags |= TOKEN_SANDBOX_INERT;
     }
 
     privs_in_token = 0;
-    while privs_in_token < (*access_token).PrivilegeCount {
+    while privs_in_token < (*access_token.as_ptr()).PrivilegeCount {
         if want_privileges_disabled != 0 {
-            if (*(*access_token).Privileges.offset(privs_in_token as isize)).Luid.LowPart == SE_CHANGE_NOTIFY_PRIVILEGE {
+            if (*(*access_token.as_ptr()).Privileges.offset(privs_in_token as isize)).Luid.LowPart == SE_CHANGE_NOTIFY_PRIVILEGE {
                 privs_in_token += 1;
                 continue;
             } else {
-                (*(*access_token).Privileges.offset(privs_in_token as isize)).Attributes &= !SE_PRIVILEGE_ENABLED;
-                SepUpdateSinglePrivilegeFlagToken(access_token, privs_in_token);
+                (*(*access_token.as_ptr()).Privileges.offset(privs_in_token as isize)).Attributes &= !SE_PRIVILEGE_ENABLED;
+                SepUpdateSinglePrivilegeFlagToken(access_token.as_ptr(), privs_in_token);
 
-                SepRemovePrivilegeToken(access_token, privs_in_token);
+                SepRemovePrivilegeToken(access_token.as_ptr(), privs_in_token);
                 continue;
             }
         } else {
             if !privileges_to_be_deleted.is_null() {
                 privs_in_list = 0;
                 while privs_in_list < privileges_count {
-                    if (*(*access_token).Privileges.offset(privs_in_token as isize)).Luid.LowPart == (*privileges_to_be_deleted.offset(privs_in_list as isize)).Luid.LowPart
-                        && (*(*access_token).Privileges.offset(privs_in_token as isize)).Luid.HighPart == (*privileges_to_be_deleted.offset(privs_in_list as isize)).Luid.HighPart
+                    if (*(*access_token.as_ptr()).Privileges.offset(privs_in_token as isize)).Luid.LowPart == (*privileges_to_be_deleted.offset(privs_in_list as isize)).Luid.LowPart
+                        && (*(*access_token.as_ptr()).Privileges.offset(privs_in_token as isize)).Luid.HighPart == (*privileges_to_be_deleted.offset(privs_in_list as isize)).Luid.HighPart
                     {
                         found_privilege = 1;
                         break;
@@ -1051,10 +1063,10 @@ unsafe fn SepPerformTokenFiltering(
         }
 
         if found_privilege != 0 {
-            (*(*access_token).Privileges.offset(privs_in_token as isize)).Attributes &= !SE_PRIVILEGE_ENABLED;
-            SepUpdateSinglePrivilegeFlagToken(access_token, privs_in_token);
+            (*(*access_token.as_ptr()).Privileges.offset(privs_in_token as isize)).Attributes &= !SE_PRIVILEGE_ENABLED;
+            SepUpdateSinglePrivilegeFlagToken(access_token.as_ptr(), privs_in_token);
 
-            SepRemovePrivilegeToken(access_token, privs_in_token);
+            SepRemovePrivilegeToken(access_token.as_ptr(), privs_in_token);
 
             found_privilege = 0;
             continue;
@@ -1065,11 +1077,11 @@ unsafe fn SepPerformTokenFiltering(
 
     if !sids_to_be_disabled.is_null() {
         groups_in_token = 0;
-        while groups_in_token < (*access_token).UserAndGroupCount {
+        while groups_in_token < (*access_token.as_ptr()).UserAndGroupCount {
             groups_in_list = 0;
             while groups_in_list < regular_groups_sid_count {
                 if RtlEqualSid(
-                    (*(*access_token).UserAndGroups.offset(groups_in_token as isize)).Sid,
+                    (*(*access_token.as_ptr()).UserAndGroups.offset(groups_in_token as isize)).Sid,
                     (*sids_to_be_disabled.offset(groups_in_list as isize)).Sid as PVOID,
                 ) != 0
                 {
@@ -1087,18 +1099,18 @@ unsafe fn SepPerformTokenFiltering(
             if found_group != 0 {
                 if RtlEqualSid(
                     SeAliasAdminsSid,
-                    (*(*access_token).UserAndGroups.offset(groups_in_token as isize)).Sid,
+                    (*(*access_token.as_ptr()).UserAndGroups.offset(groups_in_token as isize)).Sid,
                 ) != 0
                 {
-                    (*access_token).TokenFlags &= !TOKEN_HAS_ADMIN_GROUP;
+                    (*access_token.as_ptr()).TokenFlags &= !TOKEN_HAS_ADMIN_GROUP;
                 }
 
-                if (*access_token).DefaultOwnerIndex == groups_in_token {
-                    (*access_token).DefaultOwnerIndex = 0;
+                if (*access_token.as_ptr()).DefaultOwnerIndex == groups_in_token {
+                    (*access_token.as_ptr()).DefaultOwnerIndex = 0;
                 }
 
-                (*(*access_token).UserAndGroups.offset(groups_in_token as isize)).Attributes &= !(SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT);
-                (*(*access_token).UserAndGroups.offset(groups_in_token as isize)).Attributes |= SE_GROUP_USE_FOR_DENY_ONLY;
+                (*(*access_token.as_ptr()).UserAndGroups.offset(groups_in_token as isize)).Attributes &= !(SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT);
+                (*(*access_token.as_ptr()).UserAndGroups.offset(groups_in_token as isize)).Attributes |= SE_GROUP_USE_FOR_DENY_ONLY;
 
                 // DIVERGES from tokenlif.c, which does `GroupsInToken--; continue;`
                 // here — copied from the privilege loop above, where the entry is
@@ -1117,7 +1129,7 @@ unsafe fn SepPerformTokenFiltering(
         }
     }
 
-    *filtered_token = access_token;
+    *filtered_token = access_token.into_raw();
 
     SepReleaseTokenLock(token);
 

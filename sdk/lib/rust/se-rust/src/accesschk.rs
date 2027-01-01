@@ -1104,15 +1104,19 @@ unsafe fn SepAccessCheck(
         DPRINT1!("Failed to reference token (Status 0x%08lx)\n", Status);
         return Status;
     }
+    // SAFETY: the successful call transferred one reference.
+    let Some(Token) = crate::HANDLE_REFS.adopt(Token) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if (*Token).TokenType != 2 {
-        ObDereferenceObject(Token as PVOID);
+    if (*Token.as_ptr()).TokenType != 2 {
+        drop(Token);
         return STATUS_NO_IMPERSONATION_TOKEN;
     }
 
-    if (*Token).ImpersonationLevel < 1 {
+    if (*Token.as_ptr()).ImpersonationLevel < 1 {
         DPRINT1!("Impersonation level < SecurityIdentification\n");
-        ObDereferenceObject(Token as PVOID);
+        drop(Token);
         return STATUS_BAD_IMPERSONATION_LEVEL;
     }
 
@@ -1124,7 +1128,7 @@ unsafe fn SepAccessCheck(
     );
     if Status < 0 {
         DPRINT1!("Failed to capture the object type list (Status 0x%08lx)\n", Status);
-        ObDereferenceObject(Token as PVOID);
+        drop(Token);
         return Status;
     }
 
@@ -1132,14 +1136,14 @@ unsafe fn SepAccessCheck(
         &mut DesiredAccess as *mut ACCESS_MASK,
         &mut PreviouslyGrantedAccess as *mut ACCESS_MASK,
         core::ptr::null_mut(),
-        Token,
+        Token.as_ptr(),
         &mut Privileges as *mut PPRIVILEGE_SET,
         PreviousMode,
     );
     if Status < 0 {
         DPRINT1!("SePrivilegePolicyCheck failed (Status 0x%08lx)\n", Status);
         SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
-        ObDereferenceObject(Token as PVOID);
+        drop(Token);
 
         if UseResultList != 0 {
             let mut ResultListIndex = 0;
@@ -1162,7 +1166,7 @@ unsafe fn SepAccessCheck(
         if CapturedPrivilegeSetLength < RequiredPrivilegeSetLength {
             SeFreePrivileges(Privileges);
             SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
-            ObDereferenceObject(Token as PVOID);
+            drop(Token);
             if let Err(s) = write_length(RequiredPrivilegeSetLength) {
                 return s;
             }
@@ -1178,13 +1182,13 @@ unsafe fn SepAccessCheck(
         SeFreePrivileges(Privileges);
         if let Err(s) = copied {
             SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
-            ObDereferenceObject(Token as PVOID);
+            drop(Token);
             return s;
         }
     } else {
         if CapturedPrivilegeSetLength < core::mem::size_of::<PRIVILEGE_SET>() as ULONG {
             SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
-            ObDereferenceObject(Token as PVOID);
+            drop(Token);
             if let Err(s) = write_length(core::mem::size_of::<PRIVILEGE_SET>() as ULONG) {
                 return s;
             }
@@ -1199,7 +1203,7 @@ unsafe fn SepAccessCheck(
             core::mem::size_of_val(&empty),
         ) {
             SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
-            ObDereferenceObject(Token as PVOID);
+            drop(Token);
             return s;
         }
     }
@@ -1214,14 +1218,14 @@ unsafe fn SepAccessCheck(
     if Status < 0 {
         DPRINT1!("Failed to capture the Security Descriptor\n");
         SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
-        ObDereferenceObject(Token as PVOID);
+        drop(Token);
         return Status;
     }
 
     if CapturedSecurityDescriptor.is_null() {
         DPRINT1!("Security Descriptor is NULL\n");
         SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
-        ObDereferenceObject(Token as PVOID);
+        drop(Token);
         return STATUS_INVALID_SECURITY_DESCR;
     }
 
@@ -1231,7 +1235,7 @@ unsafe fn SepAccessCheck(
         DPRINT1!("Security Descriptor does not have a valid group or owner\n");
         SeReleaseSecurityDescriptor(CapturedSecurityDescriptor, PreviousMode, 0u8);
         SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
-        ObDereferenceObject(Token as PVOID);
+        drop(Token);
         return STATUS_INVALID_SECURITY_DESCR;
     }
 
@@ -1247,7 +1251,7 @@ unsafe fn SepAccessCheck(
             DPRINT1!("Failed to capture the principal self SID (Status 0x%08lx)\n", Status);
             SeReleaseSecurityDescriptor(CapturedSecurityDescriptor, PreviousMode, 0u8);
             SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
-            ObDereferenceObject(Token as PVOID);
+            drop(Token);
             return Status;
         }
     } else {
@@ -1256,10 +1260,10 @@ unsafe fn SepAccessCheck(
 
     SeCaptureSubjectContext(&mut SubjectSecurityContext as *mut SECURITY_SUBJECT_CONTEXT);
 
-    SepAcquireTokenLockShared(Token);
+    SepAcquireTokenLockShared(Token.as_ptr());
 
     if DesiredAccess & (WRITE_DAC | READ_CONTROL | MAXIMUM_ALLOWED) != 0 {
-        if SepTokenIsOwner(Token as PACCESS_TOKEN, CapturedSecurityDescriptor, 0u8) != 0 {
+        if SepTokenIsOwner(Token.as_ptr() as PACCESS_TOKEN, CapturedSecurityDescriptor, 0u8) != 0 {
             if DesiredAccess & MAXIMUM_ALLOWED != 0 {
                 PreviouslyGrantedAccess |= WRITE_DAC | READ_CONTROL;
             } else {
@@ -1285,7 +1289,7 @@ unsafe fn SepAccessCheck(
     } else {
         SepAccessCheckWorker(
             CapturedSecurityDescriptor,
-            Token as PACCESS_TOKEN,
+            Token.as_ptr() as PACCESS_TOKEN,
             SubjectSecurityContext.PrimaryToken,
             CapturedPrincipalSelfSid,
             DesiredAccess,
@@ -1303,7 +1307,7 @@ unsafe fn SepAccessCheck(
     }
 
     SeReleaseSubjectContext(&mut SubjectSecurityContext as *mut SECURITY_SUBJECT_CONTEXT);
-    SepReleaseTokenLock(Token);
+    SepReleaseTokenLock(Token.as_ptr());
 
     SepReleaseSid(CapturedPrincipalSelfSid, PreviousMode, 1u8);
 
@@ -1311,7 +1315,7 @@ unsafe fn SepAccessCheck(
 
     SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
 
-    ObDereferenceObject(Token as PVOID);
+    drop(Token);
 
     copy_results()
 }
