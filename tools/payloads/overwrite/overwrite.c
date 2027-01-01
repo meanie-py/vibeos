@@ -9,7 +9,8 @@
  * step may fail. Each failed step is counted by its error, apart from contents that differ.
  * Old data behind a short write fails it too. Windows 11 (26300) showed none in 7,809 short rounds on FAT32, and
  * one in 3,357 on NTFS, so there a single one is no surprise.
- * First it asks what a program's own mapping forbids: that must stay refused, as on Windows.
+ * First it asks what a program's own mapping forbids: that must stay refused, as on Windows. Then it replaces
+ * files that were filled from the front and from the back: the last piece written isn't the file's last one.
  * Runs on the first FAT volume named USBFAT, else in the TEMP directory. The same program runs on Windows.
  */
 #include <windows.h>
@@ -235,6 +236,61 @@ static LONG mapped_files(void)
     return bad;
 }
 
+/* A file of several MB, replaced by a short one that gets the old length again. */
+#define LARGE 0x600000
+/* 0: a file filled from the back is only reported. The purge stops too early in one (roadmap: "A purge can miss
+ * pages of a file written from back to front"). */
+#define BACK_IS_RIGHT 0
+static LONG large_files(void)
+{
+    WCHAR path[MAX_PATH];
+    BYTE *data = VirtualAlloc(NULL, LARGE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    LONG bad = 0;
+    DWORD n;
+    if (!data)
+        return 1;
+    wsprintfW(path, L"%sLARGE.BIN", folder);
+    for (DWORD kind = 0; kind < 8; kind++) { /* 1: from the back; 2: flushed; 4: closed for a while */
+        DWORD *word = (DWORD *)data, own = 0, other = 0, got = 0;
+        BOOL ok = TRUE;
+        HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        for (DWORD i = 0; i < LARGE / 4; i++)
+            word[i] = (kind + 1) << 24 | i;
+        for (DWORD i = 0; i < LARGE / PIECE && ok; i++) {
+            DWORD at = (kind & 1 ? LARGE / PIECE - 1 - i : i) * PIECE;
+            ok = SetFilePointer(f, at, NULL, FILE_BEGIN) == at && WriteFile(f, data + at, PIECE, &n, NULL) && n == PIECE;
+        }
+        if (kind & 2)
+            ok = ok && FlushFileBuffers(f);
+        CloseHandle(f);
+        if (kind & 4)
+            Sleep(5000);
+        f = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        ok = ok && WriteFile(f, data, SHORT, &n, NULL) && SetFilePointer(f, LARGE, NULL, FILE_BEGIN) == LARGE
+            && SetEndOfFile(f) && SetFilePointer(f, 0, NULL, FILE_BEGIN) == 0;
+        for (; ok && got < LARGE; got += n)
+            ok = ReadFile(f, data + got, PIECE, &n, NULL) && n;
+        if (!ok)
+            say("large: kind %lu: error %lu", kind, GetLastError());
+        for (DWORD i = 0; ok && i < LARGE / 4; i++) {
+            DWORD mine = (kind + 1) << 24 | i;
+            if (i < SHORT / 4 ? word[i] != mine : word[i] != 0) {
+                if (i >= SHORT / 4 && word[i] == mine)
+                    own++;
+                else
+                    other++;
+            }
+        }
+        CloseHandle(f);
+        DeleteFileW(path);
+        say("large: from the %s%s%s: %lu KB old data, %lu KB otherwise wrong", kind & 1 ? "back" : "front",
+            kind & 2 ? ", flushed" : "", kind & 4 ? ", replaced 5 s later" : "", (own + 255) / 256, (other + 255) / 256);
+        bad += !ok || other || (own && (BACK_IS_RIGHT || !(kind & 1)));
+    }
+    VirtualFree(data, 0, MEM_RELEASE);
+    return bad;
+}
+
 int main(void)
 {
     LONG bad = 0, mapped;
@@ -257,6 +313,7 @@ int main(void)
         say("writing to %ls (%ls)", folder, system);
     }
     mapped = mapped_files();
+    mapped += large_files();
     for (int phase = 0; phase < 2; phase++) {
         HANDLE thread[THREADS];
         LONG before = rounds;
