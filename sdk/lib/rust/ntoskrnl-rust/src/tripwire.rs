@@ -556,8 +556,14 @@ unsafe fn apply_token(tok: &[u8]) {
         || token_val(tok, b"NVME_PASSIVE_ISR").is_some()
         || token_val(tok, b"NVME_KEEP_CACHE").is_some()
         || token_val(tok, b"XHCI_MSI_MESSAGES").is_some()
+        || token_val(tok, b"USBPORT_EPSTATS").is_some()
+        || token_val(tok, b"USBPORT_REFUSE").is_some()
     {
         // For nvme.sys and usbport, through the registry copy, like QUIET.
+    } else if tok == b"APLATECOUNT" || tok == b"APLATEMASK" {
+        // For KeStartAllProcessors (ke/amd64/mproc.rs), which asks VibeTripwireHasToken.
+    } else if tok == b"X2APIC" || tok == b"X2APICLOCKED" || tok == b"X2APICLOCKEDAP" {
+        // For the loader and the amd64 HAL (x2apic.rs in both).
     } else if tok == b"LEGIDE_DETECT" {
         // For legide.sys, which asks VibeTripwireHasToken from DriverEntry.
     } else if tok == b"PCI_SEGMENT_SPLIT" {
@@ -576,7 +582,15 @@ unsafe fn apply_token(tok: &[u8]) {
         // VibeTripwireRead's registry copy. Recognized here only so it doesn't
         // trip the unknown-token error below.
     } else if !tok.is_empty() {
-        DbgPrint(b"[TRIPWIRE] ERROR: unknown tripwire token (ignored)\n\0".as_ptr());
+        // A run with this line fails (vibeos-test smoke_checks.rs, tripwire_check): it didn't
+        // test what it was asked to. A word that something else reads gets an arm above.
+        let mut word = [0u8; 64];
+        let n = tok.len().min(word.len() - 1);
+        word[..n].copy_from_slice(&tok[..n]);
+        DbgPrint(
+            b"[TRIPWIRE] ERROR: unknown tripwire token '%s' (ignored)\n\0".as_ptr(),
+            word.as_ptr(),
+        );
     }
 }
 
