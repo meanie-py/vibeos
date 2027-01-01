@@ -148,14 +148,14 @@ def main():
                 )
             print(time.strftime("%T"), cycle, what, "->", reply, flush=True)
         for cycle, drive, disc, pause in re.findall(
-            r"\[UNPLUG\] cycle (\d+) disc dev=(\w+) drive=(\w+)(?: pause=(\d+))?\s", text
+            r"\[UNPLUG\] cycle (\d+) disc dev=(\w+) drive=(\w+)(?: pause=([\d.]+))?\s", text
         ):
             if cycle in changed:
                 continue
             changed.add(cycle)
             if pause:  # the drive is empty for so many seconds
                 command(qmp, "eject", id=disks.get(drive, drive), force=True)
-                time.sleep(int(pause))
+                time.sleep(float(pause))
             reply = command(
                 qmp,
                 "blockdev-change-medium",

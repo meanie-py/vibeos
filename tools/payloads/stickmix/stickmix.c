@@ -82,7 +82,7 @@ static const struct
 {
     const char *what;
     BOOL dirty;       /* change files first, without flushing, and keep one open */
-    int pause;        /* seconds without a medium */
+    int pause;        /* seconds without a medium; -1: a moment */
     const char *next; /* the medium that comes in */
     BOOL writing;     /* one write of 4 MiB after the other meanwhile, past the cache */
 } rounds[] = {
@@ -93,6 +93,9 @@ static const struct
     { "large writes under way", FALSE, 0, "mixb", TRUE },
     /* Its label and serial number are MIXA's, its files aren't. */
     { "unflushed changes, a clone", TRUE, 0, "mixc" },
+    /* Without a pause QEMU puts the rest of a command that it has begun on the new medium. A real one can't be
+     * changed within a command: it goes, the command fails, and another one comes. */
+    { "large writes under way, the drive empty for a moment", FALSE, -1, "mixb", TRUE },
 };
 #define ROUNDS (sizeof(rounds) / sizeof(rounds[0]))
 
@@ -113,21 +116,22 @@ static DWORD WINAPI write_on(void *unused)
 
 static void medium(int cycle, const char *name, int pause)
 {
-    if (pause) SAY("cycle %d disc dev=stick drive=%s pause=%d\n", cycle, name, pause);
+    if (pause < 0) SAY("cycle %d disc dev=stick drive=%s pause=0.2\n", cycle, name);
+    else if (pause) SAY("cycle %d disc dev=stick drive=%s pause=%d\n", cycle, name, pause);
     else SAY("cycle %d disc dev=stick drive=%s\n", cycle, name);
 }
 
 /* The drive reports a change, but the same medium is in it: what the cache holds still has to get there, by
  * itself and at the latest with the flush. The host copies the medium at both points ("copy"). */
-static void same_again(void)
+static BOOL same_again(void)
 {
     HANDLE h;
     DWORD done, error = 0;
     int i, refused = 0;
 
-    if (!wait_for(L"MIXA", 90000)) return;
+    if (!wait_for(L"MIXA", 90000)) return FALSE;
     h = create(L"LOAD.BIN", CREATE_ALWAYS);
-    if (h == INVALID_HANDLE_VALUE) return;
+    if (h == INVALID_HANDLE_VALUE) return FALSE;
     FillMemory(buf, sizeof(buf), 'L');
     for (i = 0; i < 96; i++)
     {
@@ -141,11 +145,13 @@ static void same_again(void)
     Sleep(5000);
     error = FlushFileBuffers(h) ? 0 : GetLastError();
     SAY("the same medium again: flush, error %lu\n", error);
+    refused += error != 0;
     error = CloseHandle(h) ? 0 : GetLastError();
     SAY("the same medium again: closed, error %lu\n", error);
     Sleep(5000);
     SAY("cycle 203 copy drive=mixa as=again-flushed\n");
     Sleep(5000);
+    return !refused;
 }
 
 int main(void)
@@ -194,7 +200,6 @@ int main(void)
         medium(2 * round + 2, "mixa", 6);
         Sleep(12000);
     }
-    if (round == ROUNDS) same_again();
-    SAY("done VERDICT=%s\n", round == ROUNDS ? "PASS" : "FAIL");
+    SAY("done VERDICT=%s\n", round == ROUNDS && same_again() ? "PASS" : "FAIL");
     return 0;
 }
