@@ -1,0 +1,19 @@
+# stickcalm — two sticks in normal use: nothing is refused and no medium counts as changed (see stickcalm.c).
+#   tools/payloads/stickcalm/build.sh <arch>
+#   VIBEOS_PAYLOAD=stickcalm ./vibeos-cli build --arch <arch>
+# The host changes one medium and keeps the images, so start this first, in another shell:
+#   python3 tools/payloads/usbunplug/unplug.py --port 47612 --save <folder>
+#   ./vibeos-cli smoke --arch <arch> --payload stickcalm
+#   python3 tools/payloads/stickcalm/check.py <folder>
+name: stickcalm
+description: two sticks in normal use, and one of them changed while the other is written to
+build_hint: "tools/payloads/stickcalm/build.sh {arch}"
+binaries:
+  - src: tools/payloads/stickcalm/stickcalm-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/stickcalm.exe
+test:
+  launch_marker: "[UNPLUG] done"
+  pass_marker: "[UNPLUG] done VERDICT=PASS"
+  launch_drain_secs: 900
+  qemu_extra_args: "-drive if=none,id=mixa,format=raw,file={root}/tools/payloads/stickcalm/a.img -drive if=none,id=mixb,format=raw,file={root}/tools/payloads/stickcalm/b.img -drive if=none,id=mixc,format=raw,file={root}/tools/payloads/stickcalm/c.img -device qemu-xhci,id=swapx,addr=0x10 -device usb-storage,bus=swapx.0,drive=mixa,id=stick,removable=on -device usb-storage,bus=swapx.0,drive=mixb,id=other,removable=on -chardev socket,id=qmpx,host=127.0.0.1,port=47612,server=off -mon chardev=qmpx,mode=control"

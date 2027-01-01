@@ -1120,6 +1120,15 @@ pub unsafe extern "C" fn SubmitTransferPacket(Pkt: PTRANSFER_PACKET) -> NTSTATUS
         1u8,
     );
 
+    if crate::medium::is_outdated(Pkt) {
+        // Completed as the port driver would, with SrbStatus still at 0.
+        const STATUS_VERIFY_REQUIRED: NTSTATUS = 0x8000_0016_u32 as NTSTATUS;
+        ntkrnl_sys::inline::tier1::IoSetNextIrpStackLocation((*Pkt).Irp);
+        (*(*Pkt).Irp).IoStatus.__bindgen_anon_1.Status = STATUS_VERIFY_REQUIRED;
+        (*(*Pkt).Irp).IoStatus.Information = 0;
+        IoCompleteRequest((*Pkt).Irp, IO_NO_INCREMENT as i8);
+        return STATUS_VERIFY_REQUIRED;
+    }
     IoCallDriver(nextDevObj, (*Pkt).Irp)
 }
 

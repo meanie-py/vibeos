@@ -1350,7 +1350,8 @@ pub unsafe extern "C" fn ClasspPowerHandler(
             if (*fdo_data).HotplugInfo.MediaRemovable != 0
                 || (*fdo_data).HotplugInfo.MediaHotplug != 0
             {
-                (*DeviceObject).Flags |= 0x2; // DO_VERIFY_VOLUME
+                core::sync::atomic::AtomicU32::from_ptr(&raw mut (*DeviceObject).Flags)
+                    .fetch_or(0x2, core::sync::atomic::Ordering::SeqCst); // DO_VERIFY_VOLUME
                 InterlockedIncrement(
                     &raw mut (*fdo_extension).MediaChangeCount as *mut i32,
                 );
