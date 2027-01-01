@@ -1,5 +1,6 @@
 /* asuser: a CreateProcessAsUser that fails gives back everything: the caller has as many handles as before, and
- * no process is left. A token that may only be queried makes the call fail. */
+ * PROCESS_INFORMATION is empty. The number of processes is only shown, since other programs start and end meanwhile.
+ * Each kind of token, with each set of rights, gives the error that Windows 11 gives. */
 #include <windows.h>
 #include <psapi.h>
 #include <stdarg.h>
