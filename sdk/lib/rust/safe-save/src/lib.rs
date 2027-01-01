@@ -153,6 +153,43 @@ pub enum Error {
     CannotReplace(u32),
 }
 
+/// What became of a `save`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Saved,
+    /// Only writing over the old file would have worked, and the user didn't want that.
+    Declined,
+    /// A Win32 error code. The old file is as it was, unless the user agreed to write over it.
+    Failed(u32),
+}
+
+/// A whole save. `write` puts everything into the file it is given (the path ends in a zero, and
+/// the file may exist) and closes it. It runs again, on `target` itself, if no new file can take the
+/// target's place and `may_write_over` says yes: ask the user there.
+pub fn save(
+    target: &[u16],
+    mut write: impl FnMut(&[u16]) -> Result<(), u32>,
+    may_write_over: impl FnOnce() -> bool,
+) -> Outcome {
+    let result = SafeSave::begin(target).and_then(|save| {
+        write(save.path()).map_err(Error::Refused)?;
+        save.commit()
+    });
+    let result = match result {
+        Ok(()) => Ok(()),
+        Err(Error::Refused(error)) => Err(error),
+        Err(Error::CannotReplace(_)) if !may_write_over() => return Outcome::Declined,
+        Err(Error::CannotReplace(_)) => match name::terminated(target) {
+            Some(path) => write(&path),
+            None => Err(ERROR_FILENAME_EXCED_RANGE),
+        },
+    };
+    match result {
+        Ok(()) => Outcome::Saved,
+        Err(error) => Outcome::Failed(error),
+    }
+}
+
 fn last_error() -> u32 {
     unsafe { GetLastError() }
 }

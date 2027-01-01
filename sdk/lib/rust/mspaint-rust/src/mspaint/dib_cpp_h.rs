@@ -186,35 +186,26 @@ unsafe fn MayWriteOver(FileName: LPCWSTR) -> bool {
 /// fails: the picture goes to a temporary file first (see the safe-save crate).
 #[no_mangle]
 pub unsafe extern "C" fn SaveDIBToFile(hBitmap: HBITMAP, FileName: LPCWSTR, fIsMainFile: BOOL, guidFileType: &GUID) -> BOOL {
-    let write = |pszWriteTo: LPCWSTR| -> bool {
+    let write = |path: &[u16]| {
         let mut waitCursor = CWaitCursor__make_0();
         let mut img = CImageDx__make_0();
         img.Attach(hBitmap);
-        let hr: HRESULT = img.SaveDx(pszWriteTo, FileName, guidFileType, g_xDpi, g_yDpi);
+        let hr: HRESULT = img.SaveDx(path.as_ptr(), FileName, guidFileType, g_xDpi, g_yDpi);
         img.Detach();
-        hr >= 0
+        if hr >= 0 {
+            Ok(())
+        } else {
+            Err(hr as u32)
+        }
     };
     let name = core::slice::from_raw_parts(FileName, lstrlenW(FileName) as usize);
-    let result = safe_save::SafeSave::begin(name).and_then(|save| {
-        if write(save.path().as_ptr()) {
-            save.commit()
-        } else {
-            Err(safe_save::Error::Refused(0))
+    match safe_save::save(name, write, || MayWriteOver(FileName)) {
+        safe_save::Outcome::Saved => {}
+        safe_save::Outcome::Declined => return (FALSE) as BOOL,
+        safe_save::Outcome::Failed(_) => {
+            ShowError((IDS_SAVEERROR) as INT, FileName);
+            return (FALSE) as BOOL;
         }
-    });
-    let saved = match result {
-        Ok(()) => true,
-        Err(safe_save::Error::CannotReplace(_)) => {
-            if !MayWriteOver(FileName) {
-                return (FALSE) as BOOL;
-            }
-            write(FileName)
-        }
-        Err(safe_save::Error::Refused(_)) => false,
-    };
-    if !saved {
-        ShowError((IDS_SAVEERROR) as INT, FileName);
-        return (FALSE) as BOOL;
     }
 
     if fIsMainFile == 0
