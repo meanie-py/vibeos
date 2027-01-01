@@ -600,7 +600,7 @@ fn sweep(s: &Store, watch: &Mutex<Watch>, o: &mut Options<'_>) -> Result<Value> 
         sync(&base.join("blobs/sha256").join(p))?;
     }
 
-    let (mut abandoned, mut torn_stages) = (0, 0);
+    let (mut abandoned, mut torn_stages, mut stages) = (0, 0, vec![]);
     for e in fs::read_dir(base.join("staging"))? {
         let p = e?.path();
         let state = stage(s, &p, now, grace)?;
@@ -612,6 +612,7 @@ fn sweep(s: &Store, watch: &Mutex<Watch>, o: &mut Options<'_>) -> Result<Value> 
                 return Err(err(e));
             }
         }
+        stages.push(p.file_name().unwrap_or_default().to_string_lossy().into_owned());
         if state == Stage::Torn {
             torn_stages += 1;
             eprintln!("store: stage {} was left by a build that was killed before its producer.json was whole; removed", p.display());
@@ -621,7 +622,7 @@ fn sweep(s: &Store, watch: &Mutex<Watch>, o: &mut Options<'_>) -> Result<Value> 
     }
     sync(&base.join("staging"))?;
     Ok(json!({"dead_refs":n_dead,"stale_leases":n_stale,"torn_leases":n_torn,"actions":n_actions,"blobs":n_blobs,"staging":abandoned,
-        "torn_stages":torn_stages,"protected_actions":w.used.len(),"holds":w.holds,"longest_hold_seconds":w.longest.as_secs_f64()}))
+        "torn_stages":torn_stages,"staging_removed":stages,"protected_actions":w.used.len(),"holds":w.holds,"longest_hold_seconds":w.longest.as_secs_f64()}))
 }
 
 /// The actions nobody uses, each before what it depends on. Between two holds a build may look
