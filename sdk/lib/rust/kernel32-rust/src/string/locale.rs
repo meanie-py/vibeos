@@ -27320,8 +27320,16 @@ pub unsafe extern "system" fn GetStringTypeW(
             let mut src_ptr = src;
             while count > 0 {
                 let c = *src_ptr as INT;
-                let type1 = (get_char_typeW(*src_ptr) & 0xfff) as WORD;
+                let types = get_char_typeW(*src_ptr);
+                let type1 = (types & 0xfff) as WORD;
                 let mut type3: WORD = 0;
+
+                // Unicode's direction class "nonspacing mark". Windows 11 gives the bit to the same characters, but for
+                // six; those that its Unicode version doesn't have yet are 0 there.
+                const NONSPACING_MARK: u16 = 13;
+                if types >> 12 == NONSPACING_MARK {
+                    type3 |= C3_NONSPACING;
+                }
 
                 if (type1 & C1_SPACE) != 0 {
                     type3 |= C3_SYMBOL;

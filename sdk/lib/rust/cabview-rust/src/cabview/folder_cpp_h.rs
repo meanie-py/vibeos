@@ -431,7 +431,7 @@ unsafe extern "system" fn ExtractFilesCallback(msg: EXTRACTCALLBACKMSG, ecd: *co
         }
 
         ECM_ERROR => {
-            return ErrorBox__T0(GetUiOwner(data), ecd.hr);
+            return ErrorBoxWithPath(GetUiOwner(data), ecd.Path, ecd.hr);
         }
 
         _ => {}

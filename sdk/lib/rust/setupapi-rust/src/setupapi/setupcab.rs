@@ -368,8 +368,10 @@ unsafe extern "C" fn sc_FNNOTIFY_A(mut fdint: FDINOTIFICATIONTYPE, mut pfdin: PF
                     core::ptr::addr_of_mut!(fici.FullTargetName) as *mut CHAR,
                 );
                 return sc_cb_open(
-                    core::ptr::addr_of_mut!(fici.FullTargetName) as *mut CHAR as *mut ::core::ffi::c_char,
-                    ((_O_BINARY) | (_O_CREAT) | ((_O_WRONLY)) as u32) as ::core::ffi::c_int,
+                    core::ptr::addr_of_mut!(fici.FullTargetName) as *mut CHAR
+                        as *mut ::core::ffi::c_char,
+                    ((_O_BINARY) | (_O_CREAT) | (_O_TRUNC) | (_O_WRONLY) as u32)
+                        as ::core::ffi::c_int,
                     ((_S_IREAD) | (_S_IWRITE)) as ::core::ffi::c_int,
                 );
             } else {
@@ -595,7 +597,7 @@ unsafe extern "C" fn sc_FNNOTIFY_W(fdint: FDINOTIFICATIONTYPE, pfdin: PFDINOTIFI
                 );
                 return sc_cb_open(
                     addr_of_mut!(charbuf) as *mut core::ffi::c_char,
-                    (_O_BINARY | _O_CREAT | (_O_WRONLY as u32)) as i32,
+                    (_O_BINARY | _O_CREAT | _O_TRUNC | (_O_WRONLY as u32)) as i32,
                     (_S_IREAD | _S_IWRITE) as i32,
                 );
             } else {

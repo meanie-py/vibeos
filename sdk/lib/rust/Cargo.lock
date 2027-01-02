@@ -1015,6 +1015,7 @@ dependencies = [
  "libz-rs-sys",
  "ntdll-sys",
  "panic-common",
+ "unpack-rust",
  "winedebug-rust",
  "winelist-rust",
 ]
@@ -1036,6 +1037,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
+ "unpack-rust",
  "win32macros-rust",
 ]
 
@@ -4084,6 +4086,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
+ "unpack-rust",
  "varargs-rust",
  "win32macros-rust",
 ]
@@ -4134,6 +4137,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
+ "unpack-rust",
  "win32macros-rust",
 ]
 
@@ -9801,6 +9805,7 @@ dependencies = [
  "panic-common",
  "process-heap-rust",
  "strsafe-rust",
+ "unpack-rust",
  "win32macros-rust",
 ]
 
@@ -11076,6 +11081,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
+ "unpack-rust",
  "win32macros-rust",
 ]
 
@@ -12864,6 +12870,10 @@ dependencies = [
 
 [[package]]
 name = "unorm-rust"
+version = "0.1.0"
+
+[[package]]
+name = "unpack-rust"
 version = "0.1.0"
 
 [[package]]
@@ -15036,6 +15046,7 @@ dependencies = [
  "panic-common",
  "process-heap-rust",
  "strsafe-rust",
+ "unpack-rust",
  "win32macros-rust",
 ]
 

@@ -258,7 +258,7 @@ extern "C" {
             return 0u8;
         }
 
-        if (((*Entry).PoolType() - 1) & BASE_POOL_TYPE_MASK as u16) != BasePoolType as u16 {
+        if ((*Entry).PoolType().wrapping_sub(1) & BASE_POOL_TYPE_MASK as u16) != BasePoolType as u16 {
             return 0u8;
         }
 

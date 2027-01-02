@@ -15,6 +15,9 @@ pub static CPP_COM_WSTR_F660C527601B: [WCHAR; 11] = [0x002D, 0x0065, 0x006D, 0x0
 use core::ffi::c_void;
 
 
+// This file steps by single UTF-16 units. CharNextW goes over a letter and its combining marks at
+// once, and the copy below would lose the marks.
+
 unsafe extern "C" fn _CopyAndUnquoteText(mut strFieldSource: LPCWSTR, strField: LPWSTR, cchField: usize) -> BOOL {
     let mut cChar: WCHAR;
     let mut tmpField: PWSTR = strField;
@@ -25,7 +28,7 @@ unsafe extern "C" fn _CopyAndUnquoteText(mut strFieldSource: LPCWSTR, strField: 
     cChar = *strFieldSource;
     while cChar == 0x0020u16 || cChar == 0x0009u16 || cChar == 0x000Au16 || cChar == 0x000Du16
     {
-        strFieldSource = CharNextW(strFieldSource);
+        strFieldSource = strFieldSource.add(1);
         cChar = *strFieldSource;
     }
 
@@ -67,18 +70,18 @@ unsafe extern "C" fn _CopyAndUnquoteText(mut strFieldSource: LPCWSTR, strField: 
             }
         }
 
-        strFieldSource = CharNextW(strFieldSource);
+        strFieldSource = strFieldSource.add(1);
         cChar = *strFieldSource;
     }
 
     // Remove trailing whitespace
     while tmpField > strField
     {
-        tmpField = CharPrevW(strField, tmpField);
+        tmpField = tmpField.sub(1);
         cChar = *tmpField;
         if cChar != 0x0020u16 && cChar != 0x0009u16 && cChar != 0x000Au16 && cChar != 0x000Du16
         {
-            tmpField = CharNextW(tmpField) as PWSTR;
+            tmpField = tmpField.add(1);
             break;
         }
     }
@@ -103,7 +106,7 @@ unsafe extern "C" fn _FindNextArg(pstrFieldSource: *mut PCWSTR) -> BOOL {
             inQuote = (inQuote == 0) as BOOL;
         }
 
-        strFieldSource = CharNextW(strFieldSource);
+        strFieldSource = strFieldSource.add(1);
         cChar = *strFieldSource;
     }
 
@@ -112,7 +115,7 @@ unsafe extern "C" fn _FindNextArg(pstrFieldSource: *mut PCWSTR) -> BOOL {
         return (FALSE) as BOOL;
     }
 
-    *pstrFieldSource = CharNextW(strFieldSource);
+    *pstrFieldSource = strFieldSource.add(1);
     return (TRUE) as BOOL;
 }
 
@@ -135,7 +138,7 @@ unsafe extern "C" fn _FindFirstField(mut strFieldSource: PCWSTR) -> PCWSTR {
             inQuote = (inQuote == 0) as BOOL;
         }
 
-        tmpArgs = CharNextW(tmpArgs);
+        tmpArgs = tmpArgs.add(1);
         cChar = *tmpArgs;
     }
 

@@ -25,6 +25,43 @@ unsafe extern "C" fn create_target_directory(Target: LPWSTR) {
         }
     }
 }
+/// What `ExtCabCallback` works with.
+struct Extraction {
+    destination: LPCWSTR,
+    /// A name from the cabinet can't be used. Nothing after that file is unpacked, as on Windows.
+    refused: bool,
+    /// The file that's being written, and the path that it gets once it's complete.
+    current: Option<(unpack_rust::Pending, [WCHAR; MAX_PATH as usize])>,
+}
+
+/// Writes the path below `destination` for the file `name` to `target`.
+unsafe fn target_path(
+    destination: LPCWSTR,
+    name: LPCWSTR,
+    target: &mut [WCHAR; MAX_PATH as usize],
+) -> bool {
+    if StringCchCopyW(target.as_mut_ptr(), MAX_PATH as usize, destination) < 0 {
+        return false;
+    }
+    let name = core::slice::from_raw_parts(name, strlenW!(name) as usize);
+    let length = strlenW!(target.as_ptr()) as usize;
+    unpack_rust::below(name, &mut target[length..]).is_some()
+}
+
+/// One line for whoever started the program from a console or with the output redirected.
+unsafe fn report(text: LPCSTR, name: LPCWSTR) {
+    let mut line: [CHAR; 1025] = [0; 1025]; // wsprintf writes at most 1024 characters
+    let length = wsprintfA(line.as_mut_ptr(), text, name);
+    let mut written: DWORD = 0;
+    WriteFile(
+        GetStdHandle(STD_ERROR_HANDLE),
+        line.as_ptr() as LPCVOID,
+        length as DWORD,
+        &raw mut written,
+        core::ptr::null_mut(),
+    );
+}
+
 unsafe extern "system" fn ExtCabCallback(
     mut Context: PVOID,
     mut Notification: UINT,
@@ -102,26 +139,37 @@ unsafe extern "system" fn ExtCabCallback(
                 );
                 return FILEOP_SKIP as UINT;
             } else {
-                // The C's lstrcpyW + lstrcatW into FullTargetName (MAX_PATH WCHARs) take the
-                // destination and a file name from inside the cabinet, unbounded: a long name
-                // in a crafted cab overran the setupapi structure. Such a file is skipped
-                // rather than extracted under a truncated, different name.
-                if StringCchCopyW(
-                    &raw mut (*pInfo).FullTargetName as LPWSTR,
-                    MAX_PATH as usize,
-                    Context as LPCWSTR,
-                ) < 0
-                    || StringCchCatW(
-                        &raw mut (*pInfo).FullTargetName as LPWSTR,
-                        MAX_PATH as usize,
-                        (*pInfo).NameInCabinet as LPCWSTR,
-                    ) < 0
-                {
-                    return FILEOP_SKIP as UINT;
+                let extraction = &mut *(Context as *mut Extraction);
+                if extraction.refused {
+                    return FILEOP_ABORT as UINT;
+                }
+                let mut target: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+                if !target_path(extraction.destination, (*pInfo).NameInCabinet, &mut target) {
+                    extraction.refused = true;
+                    report(
+                        b"extrac32: the name %S can't be used for a file\r\n\0".as_ptr() as LPCSTR,
+                        (*pInfo).NameInCabinet,
+                    );
+                    return FILEOP_ABORT as UINT;
                 }
                 /* SetupIterateCabinet() doesn't create full path to target by itself,
                    so we should do it manually */
-                create_target_directory(&raw mut (*pInfo).FullTargetName as LPWSTR);
+                create_target_directory(target.as_mut_ptr());
+                match unpack_rust::Pending::new(target.as_ptr()) {
+                    Ok(pending) => {
+                        (*pInfo).FullTargetName = *pending.path();
+                        extraction.current = Some((pending, target));
+                    }
+                    Err(error) => {
+                        report(
+                            b"extrac32: %S can't be written\r\n\0".as_ptr() as LPCSTR,
+                            target.as_ptr(),
+                        );
+                        extraction.refused = true;
+                        SetLastError(error);
+                        return FILEOP_ABORT as UINT;
+                    }
+                }
                 return FILEOP_DOIT as UINT;
             }
         }
@@ -131,6 +179,16 @@ unsafe extern "system" fn ExtCabCallback(
                 b"Extracted %s\n\0" as *const u8 as *const ::core::ffi::c_char,
                 wine_dbgstr_w((*pFilePaths).Target as *const WCHAR),
             );
+            let extraction = &mut *(Context as *mut Extraction);
+            if let Some((pending, target)) = extraction.current.take() {
+                if let Err(error) = pending.finish(target.as_ptr()) {
+                    report(
+                        b"extrac32: %S can't be written\r\n\0".as_ptr() as LPCSTR,
+                        target.as_ptr(),
+                    );
+                    return error;
+                }
+            }
             return NO_ERROR as UINT;
         }
         _ => {}
@@ -138,19 +196,37 @@ unsafe extern "system" fn ExtCabCallback(
     return NO_ERROR as UINT;
 }
 
-unsafe extern "C" fn extract(cabfile: LPCWSTR, destdir: LPWSTR) {
+unsafe extern "C" fn extract(cabfile: LPCWSTR, destdir: LPWSTR) -> bool {
+    let mut extraction = Extraction {
+        destination: destdir,
+        refused: false,
+        current: None,
+    };
     if SetupIterateCabinetW(
         cabfile,
         0 as DWORD,
         Some(ExtCabCallback),
-        destdir as PVOID,
+        &raw mut extraction as PVOID,
     ) == 0
     {
+        if let Some((pending, target)) = extraction.current.take() {
+            pending.discard();
+            report(
+                b"extrac32: %S is not complete and was not written\r\n\0".as_ptr() as LPCSTR,
+                target.as_ptr(),
+            );
+        }
+        report(
+            b"extrac32: %S could not be unpacked\r\n\0".as_ptr() as LPCSTR,
+            cabfile,
+        );
         WINE_ERR!(
             b"Could not extract cab file %s\n\0".as_ptr() as *const i8,
             wine_dbgstr_w(cabfile),
         );
+        return false;
     }
+    !extraction.refused
 }
 
 unsafe extern "C" fn copy_file(source: LPCWSTR, mut destination: LPCWSTR) {
@@ -422,11 +498,15 @@ pub unsafe extern "system" fn wWinMain(
             show_content = (TRUE) as i32;
             /* Fall through */
             /* Extract CAB archive */
-            extract(cabfile, core::ptr::addr_of_mut!(path) as LPWSTR);
+            if !extract(cabfile, core::ptr::addr_of_mut!(path) as LPWSTR) {
+                return 1;
+            }
         }
         69 => {
             /* Extract CAB archive */
-            extract(cabfile, core::ptr::addr_of_mut!(path) as LPWSTR);
+            if !extract(cabfile, core::ptr::addr_of_mut!(path) as LPWSTR) {
+                return 1;
+            }
         }
         _ => {}
     }

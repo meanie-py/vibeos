@@ -30,3 +30,6 @@ test:
   launch_marker: "[APITEST-SWEEP] done"
   launch_drain_secs: 3600
   launch_idle_secs: 600
+  # Prints nothing when it has registered the library.
+  silent_steps:
+    - 'regsvr32.exe /s '

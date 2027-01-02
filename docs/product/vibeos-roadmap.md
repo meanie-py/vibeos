@@ -1154,8 +1154,8 @@ A row goes once its fix has landed. **Plan:** this section.
 | **Network counters** are always 0, the speed always 100 Mbit/s (netstack) | 0 bytes in the connection's status window and in `netstat -e` | rpi-bringup |
 | **ARP table** is always empty, and adding an entry reports success (netstack) | `arp -a` lists nothing, `arp -s` has no effect | rpi-bringup |
 | **Raw sockets** can be opened, but send UDP packets (netstack) | should be refused until they work | rpi-bringup |
-| **Screen size** is always 320 x 240 mm (sysfb) | drawing in mm or inches is a third too wide at 1920x1080 | upstream-sync |
-| **`Shell.Application`:** Suspend, EjectPC and RefreshMenu do nothing | scripts | upstream-sync |
+| **Display modes:** there is one, the size the firmware set (sysfb); a program that asks for another at its start gets an error, as on Windows with such a display; before batch 556 it was told "done" and nothing changed | a program that insists on 640x480, 800x600 or 1024x768, or on 8 or 16 bits per pixel, doesn't go full screen; known so far: dxdiag's full-screen DirectDraw test (640x480) | upstream-sync |
+| **`Shell.Application`:** Suspend does nothing, because nothing here can suspend | scripts | upstream-sync |
 | **`D3DXComputeTangent`** is a stub; it came from a Wine-Staging patch that the last import left out | an old Direct3D 9 game | upstream-sync |
 | **`RtlFreeSid`** never frees | every SID from `AllocateAndInitializeSid` leaks | fex |
 | **`CallbackMayRunLong`** always says no | thread pool users | fex |
@@ -2005,6 +2005,11 @@ Open items moved out of docs archived that day. None has an owner.
   `[Computer.NTarm64]`, `[Map.Computer.NTarm64]` and `[SourceDisksNames.arm64]`, so
   `CreateComputerTypeList` (setuplib `settings.rs`) has nothing to offer. The C has no arm64 branch
   either, and `install-smoke` takes amd64 only. When it comes: the multiprocessor kernel and HAL for every computer, as on amd64.
+- **A process can't change its working set limits (OPEN, 2027-01-01, owner conformance).** `MmMaximumWorkingSetSize` and
+  `MmMinimumWorkingSetSize` (`ARM3/mmsup.rs`) are never set, so `MmAdjustWorkingSetSize` cuts every new maximum to 0 and refuses it:
+  `SetProcessWorkingSetSize` fails with 87, in 32-bit and 64-bit programs alike. Emptying the working set (both values -1)
+  isn't implemented and fails with 1. A new process has a minimum of 0 and a maximum of 1200 KB (`20270101-220511-AcBBzE`).
+  **Done when** payload `setproc` sets limits, reads them back and empties the working set, with the answers of Windows 11.
 - **A program starts although a DLL it imports can't be loaded (OPEN, 2027-01-01, owner to be named by control-plane).** ntdll's loader
   prints "LDR: Skipping missing import %s for %wZ (status %x)" and goes on, whatever the reason (ntdll-rust `ldr/ldrpe.rs`,
   `LdrpHandleOneOldFormatImportDescriptor`; since `0977613c9f3`). The program later jumps to an import entry that was never filled in. Seen

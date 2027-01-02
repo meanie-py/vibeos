@@ -89,8 +89,10 @@ pub const ECM_FILE: EXTRACTCALLBACKMSG = EXTRACTCALLBACKMSG_ECM_FILE; // island 
 pub const ECM_PREPAREPATH: EXTRACTCALLBACKMSG = EXTRACTCALLBACKMSG_ECM_PREPAREPATH; // island enum
 pub const FDIERROR_ALLOC_FAIL: FDIERROR = FDIERROR_FDIERROR_ALLOC_FAIL; // island enum
 pub const FDIERROR_CABINET_NOT_FOUND: FDIERROR = FDIERROR_FDIERROR_CABINET_NOT_FOUND; // island enum
+pub const FDIERROR_CORRUPT_CABINET: FDIERROR = FDIERROR_FDIERROR_CORRUPT_CABINET; // island enum
 pub const FDIERROR_NONE: FDIERROR = FDIERROR_FDIERROR_NONE; // island enum
 pub const FDIERROR_USER_ABORT: FDIERROR = FDIERROR_FDIERROR_USER_ABORT; // island enum
+pub const FDIERROR_TARGET_FILE: FDIERROR = FDIERROR_FDIERROR_TARGET_FILE; // island enum
 pub const LVCFMT_LEFT: u32 = 0; // access-rust/src/types_amd64.rs
 pub const LVCFMT_RIGHT: u32 = 1; // access-rust/src/types_amd64.rs
 pub const PID_FINDDATA: u32 = 0; // control-rust/src/types_amd64.rs
@@ -135,6 +137,18 @@ extern "C" {
     pub static IID_IShellFolderViewCB: GUID; // control-rust/src/types_amd64.rs
 }
 extern "system" {
+    pub fn DeleteFileW(lpFileName: LPCWSTR) -> BOOL;
+    pub fn MessageBoxW(hWnd: HWND, lpText: LPCWSTR, lpCaption: LPCWSTR, uType: UINT) -> i32;
+    pub fn FormatMessageW(
+        dwFlags: DWORD,
+        lpSource: *const core::ffi::c_void,
+        dwMessageId: DWORD,
+        dwLanguageId: DWORD,
+        lpBuffer: LPWSTR,
+        nSize: DWORD,
+        Arguments: *mut core::ffi::c_void,
+    ) -> DWORD;
+
     pub fn CloseHandle(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs
     pub fn CoGetInterfaceAndReleaseStream( pStm: LPSTREAM, iid: *const IID, ppv: *mut LPVOID, ) -> HRESULT; // aclui-rust/src/types_i386.rs
     pub fn CoMarshalInterThreadInterfaceInStream( riid: *const IID, pUnk: LPUNKNOWN, ppStm: *mut LPSTREAM, ) -> HRESULT; // aclui-rust/src/types_i386.rs
@@ -175,6 +189,7 @@ extern "system" {
 
 // ==== port resolve: cross-TU definitions (generated) ====
 pub use crate::cabview::util_h_h::ErrorBox__T0;
+pub use crate::cabview::util_h_h::ErrorBoxWithPath;
 pub use crate::cabview::extract_cpp_h::ExtractCabinet;
 pub use crate::cabview::util_h_h::GetDetailsOf;
 pub use crate::cabview::util_h_h::IncludeInEnumIDList;

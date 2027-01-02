@@ -142,6 +142,43 @@ pub unsafe extern "C" fn MapPIDLToSystemImageListIndex(pSF: *mut IShellFolder, p
     return if qopen != 0 && open != -1 { open } else { normal };
 }
 
+/// The system's text for `Error` under the path of the file that it's about, if there is one.
+pub unsafe fn ErrorBoxWithPath(hWnd: HWND, Path: LPCWSTR, Error: HRESULT) -> HRESULT {
+    if Path.is_null() {
+        return ErrorBox__T0(hWnd, Error);
+    }
+    let mut text: [WCHAR; 1024] = [0; 1024];
+    lstrcpynW(text.as_mut_ptr(), Path, 700);
+    let length = lstrlenW(text.as_ptr()) as usize;
+    text[length] = '\n' as u16;
+    text[length + 1] = '\n' as u16;
+    let message = &mut text[length + 2..];
+    let code = if (Error as u32 >> 16) == 0x8007 {
+        Error as u32 & 0xFFFF
+    } else {
+        Error as u32
+    }; // FACILITY_WIN32
+    if FormatMessageW(
+        FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+        core::ptr::null_mut(),
+        code,
+        0,
+        message.as_mut_ptr(),
+        message.len() as DWORD,
+        core::ptr::null_mut(),
+    ) == 0
+    {
+        return ErrorBox__T0(hWnd, Error);
+    }
+    MessageBoxW(
+        hWnd,
+        text.as_ptr(),
+        PathFindFileNameW(Path),
+        MB_OK | MB_ICONERROR,
+    );
+    Error
+}
+
 pub unsafe extern "C" fn ErrorBox__T0(hWnd: *mut HWND__, Error: i32) -> i32 {
     SHELL_ErrorBox(hWnd, (Error) as u32);
     return Error;

@@ -64,11 +64,7 @@ pub const KdbEnterAlways: KDB_ENTER_CONDITION = 1;
 pub const KdbEnterFromKmode: KDB_ENTER_CONDITION = 2;
 pub const KdbEnterFromUmode: KDB_ENTER_CONDITION = 3;
 
-#[repr(C)]
-#[derive(Copy, Clone, PartialEq, Eq)]
-pub enum KD_CONTINUE_TYPE {
-    kdContinue = 0,
-    kdDoNotHandleException = 1,
-    kdHandleException = 2,
-}
-pub use KD_CONTINUE_TYPE::*;
+pub type KD_CONTINUE_TYPE = i32;
+pub const kdContinue: KD_CONTINUE_TYPE = 0;
+pub const kdDoNotHandleException: KD_CONTINUE_TYPE = 1;
+pub const kdHandleException: KD_CONTINUE_TYPE = 2;

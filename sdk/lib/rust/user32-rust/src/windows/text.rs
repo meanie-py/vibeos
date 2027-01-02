@@ -50,15 +50,20 @@ unsafe fn strlwrW(str: *mut WCHAR) -> *mut WCHAR {
     str
 }
 
-unsafe fn GetC1Type(Ch: WCHAR) -> WORD {
-    let mut Ch = Ch;
-    let mut CharType: WORD = 0;
+/// The bits `GetStringTypeW` gives `ch` for `info` (CT_CTYPE1 and its like), 0 if it fails.
+fn char_type(info: DWORD, ch: WCHAR) -> WORD {
+    let mut bits: WORD = 0;
+    // SAFETY: one character in, one WORD out, both on this stack.
+    unsafe { GetStringTypeW(info, &ch, 1, &mut bits) };
+    bits
+}
 
-    if GetStringTypeW(CT_CTYPE1, &mut Ch, 1, &mut CharType) == 0 {
-        return 0;
-    }
-
-    CharType
+/// Whether CharNextW and CharPrevW keep `ch` with the letter before it. On Windows 11 that is
+/// every C3_NONSPACING character but the accented letters of Latin-1, which have the bit too.
+/// Windows also counts the first half of a surrogate pair, and so stops in the middle of the pair
+/// after a letter; that isn't copied.
+fn is_combining_mark(ch: WCHAR) -> bool {
+    ch > 0xFF && char_type(CT_CTYPE3, ch) & C3_NONSPACING != 0
 }
 
 #[no_mangle]
@@ -141,11 +146,15 @@ pub unsafe extern "system" fn CharLowerW(x: LPWSTR) -> LPWSTR {
 
 #[no_mangle]
 pub unsafe extern "system" fn CharPrevW(start: LPCWSTR, x: LPCWSTR) -> LPWSTR {
-    if x > start {
-        x.offset(-1) as LPWSTR
-    } else {
-        x as LPWSTR
+    let mut x = x;
+    while x > start {
+        x = x.wrapping_sub(1);
+        // Any pointer may come in; one that can't be read raises the caller's exception here.
+        if !is_combining_mark(x.read_unaligned()) {
+            break;
+        }
     }
+    x as LPWSTR
 }
 
 #[no_mangle]
@@ -174,6 +183,9 @@ pub unsafe extern "system" fn CharNextExA(codepage: WORD, ptr: LPCSTR, flags: DW
 pub unsafe extern "system" fn CharNextW(mut x: LPCWSTR) -> LPWSTR {
     if *x != 0 {
         x = x.add(1);
+        while is_combining_mark(*x) {
+            x = x.add(1);
+        }
     }
     x as LPWSTR
 }
@@ -375,12 +387,12 @@ pub unsafe extern "system" fn IsCharAlphaNumericA(Ch: CHAR) -> BOOL {
 
 #[no_mangle]
 pub unsafe extern "system" fn IsCharAlphaNumericW(Ch: WCHAR) -> BOOL {
-    ((GetC1Type(Ch) & (C1_ALPHA | C1_DIGIT) as WORD) != 0) as BOOL
+    ((char_type(CT_CTYPE1, Ch) & (C1_ALPHA | C1_DIGIT) as WORD) != 0) as BOOL
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn IsCharAlphaW(Ch: WCHAR) -> BOOL {
-    ((GetC1Type(Ch) & C1_ALPHA as WORD) != 0) as BOOL
+    ((char_type(CT_CTYPE1, Ch) & C1_ALPHA as WORD) != 0) as BOOL
 }
 
 #[no_mangle]
@@ -393,7 +405,7 @@ pub unsafe extern "system" fn IsCharLowerA(Ch: CHAR) -> BOOL {
 
 #[no_mangle]
 pub unsafe extern "system" fn IsCharLowerW(Ch: WCHAR) -> BOOL {
-    ((GetC1Type(Ch) & C1_LOWER as WORD) != 0) as BOOL
+    ((char_type(CT_CTYPE1, Ch) & C1_LOWER as WORD) != 0) as BOOL
 }
 
 #[no_mangle]
@@ -405,7 +417,7 @@ pub unsafe extern "system" fn IsCharUpperA(Ch: CHAR) -> BOOL {
 }
 #[no_mangle]
 pub unsafe extern "system" fn IsCharUpperW(Ch: WCHAR) -> BOOL {
-    ((GetC1Type(Ch) & (C1_UPPER as WORD)) != 0) as BOOL
+    ((char_type(CT_CTYPE1, Ch) & (C1_UPPER as WORD)) != 0) as BOOL
 }
 
 #[no_mangle]

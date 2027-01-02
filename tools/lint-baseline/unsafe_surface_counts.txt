@@ -57,8 +57,8 @@ bthprops-rust 7
 buslogic-rust 38
 bwfm-rust 43
 byteswap 3
-cabinet-rust 85
-cabview-rust 222
+cabinet-rust 89
+cabview-rust 223
 cacls-rust 14
 calc-rust 169
 cardlib-rust 96
@@ -212,10 +212,10 @@ eventvwr-rust 86
 evr-rust 668
 evtlib-rust 20
 ex-rust 661
-expand-rust 5
+expand-rust 6
 explorer-rust 782
 explorer-sys 24
-extrac32-rust 8
+extrac32-rust 10
 fastfat-rust 505
 faultrep-rust 5
 fc-rust 55
@@ -302,8 +302,8 @@ kbdlayouts-cargo 1
 kbdlayouts-rust 907
 kbswitch-rust 64
 kd-rust 62
-kd64-rust 133
-kdbg-rust 167
+kd64-rust 132
+kdbg-rust 166
 kdcom-rust 9
 kdcom-serial-rust 22
 kdgdb-rust 76
@@ -526,7 +526,7 @@ query-rust 7
 qwave-rust 12
 ramdisk-rust 44
 random 4
-rapps-rust 1775
+rapps-rust 1776
 rapps_com-rust 2
 rasadhlp-rust 7
 rasapi32-rust 60
@@ -603,7 +603,7 @@ services-rust 178
 servman-rust 116
 setjmp-rt 3
 setup-rust 2
-setup16-rust 6
+setup16-rust 7
 setupapi-rust 737
 setuplib-rust 302
 sfc-rust 6
@@ -701,6 +701,7 @@ umpnpmgr-rust 130
 uniata-rust 297
 uniprefix 20
 unorm-rust 7
+unpack-rust 3
 updspapi-rust 3
 url-rust 7
 urlmon-rust 1129

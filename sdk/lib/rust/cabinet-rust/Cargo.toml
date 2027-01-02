@@ -8,6 +8,7 @@ edition = "2021"
 crate-type = ["staticlib"]
 
 [dependencies]
+unpack-rust = { path = "../unpack-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 winedebug-rust = { path = "../winedebug-rust" }
