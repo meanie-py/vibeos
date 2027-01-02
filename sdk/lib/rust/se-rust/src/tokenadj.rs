@@ -176,7 +176,8 @@ unsafe fn SepAdjustGroups(
     *ChangesMade = 0u8;
     *Changed = ChangedGroups::default();
 
-    for i in 0..(*Token).UserAndGroupCount as usize {
+    // The first entry is the user, which isn't one of the groups.
+    for i in 1..(*Token).UserAndGroupCount as usize {
         let group = (*Token).UserAndGroups.add(i);
         let Attributes = (*group).Attributes;
         let Enable = if ResetToDefaultStates != 0 {
