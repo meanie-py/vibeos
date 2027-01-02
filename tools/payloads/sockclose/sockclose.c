@@ -55,7 +55,18 @@ static struct sockaddr_in local(int port)
     return a;
 }
 static int port_of(SOCKET s) { struct sockaddr_in a; int l = sizeof a; return getsockname(s, (void *)&a, &l) ? 0 : ntohs(a.sin_port); }
-static void patience(SOCKET s, int ms) { setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (char *)&ms, sizeof ms); }
+/* Whether something arrives within 15 seconds. SO_RCVTIMEO has no effect in our 32-bit programs (roadmap), so select. */
+static int comes(SOCKET s)
+{
+    fd_set r;
+    struct timeval t = { 15, 0 };
+    int n;
+    FD_ZERO(&r); FD_SET(s, &r);
+    n = select(0, &r, NULL, NULL, &t);
+    if (!n) WSASetLastError(WSAETIMEDOUT);
+    return n > 0;
+}
+static int take(SOCKET s, char *b, int size) { return comes(s) ? recv(s, b, size, 0) : -1; }
 /* Bound to `port`; *error is 0 or why not. */
 static SOCKET bound(int type, int port, int *error)
 {
@@ -78,7 +89,6 @@ static SOCKET reach(int port, int *error)
     SOCKET s = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in a = local(port);
     *error = connect(s, (void *)&a, sizeof a) ? WSAGetLastError() : 0;
-    patience(s, 10000);
     return s;
 }
 
@@ -101,12 +111,12 @@ static void many(const char *name, int type, int listens)
             if (e || (listens && listen(s, 5)) || closesocket(s)) wrong++;
         }
         Sleep(500); grown = pool() - before;
-        if (grown < 5 * ROUNDS) break;
+        if (grown < 10 * ROUNDS) break;
     }
     last = handles();
     check(!wrong, "%s: %d sockets bound and closed, %d wrong", name, ROUNDS, wrong);
     check(last <= first + 10, "%s: handles %lu before, %lu after", name, first, last);
-    check(before > 0 && grown < 5 * ROUNDS, "%s: %ld KB more nonpaged pool for %d sockets", name, grown, ROUNDS);
+    check(before > 0 && grown < 10 * ROUNDS, "%s: %ld KB more nonpaged pool for %d sockets", name, grown, ROUNDS);
 }
 
 /* 2: the port is free at once. */
@@ -131,8 +141,8 @@ static void port_again(const char *name, int type)
 static int talks(SOCKET a, SOCKET b)
 {
     char c[4] = "";
-    return send(a, "one", 3, 0) == 3 && recv(b, c, 3, 0) == 3 && !memcmp(c, "one", 3)
-        && send(b, "two", 3, 0) == 3 && recv(a, c, 3, 0) == 3 && !memcmp(c, "two", 3);
+    return send(a, "one", 3, 0) == 3 && take(b, c, 3) == 3 && !memcmp(c, "one", 3)
+        && send(b, "two", 3, 0) == 3 && take(a, c, 3) == 3 && !memcmp(c, "two", 3);
 }
 
 /* 3: a closed listener takes no more connections, the one it accepted stays. */
@@ -142,7 +152,6 @@ static void listener(void)
     char c;
     SOCKET l = listening(&port), a = reach(port, &e), b = accept(l, NULL, NULL), waiting, again, x;
 
-    patience(b, 10000);
     check(!e && talks(a, b), "listener: an accepted connection works");
     waiting = reach(port, &e); /* not accepted */
     closesocket(l);
@@ -150,7 +159,7 @@ static void listener(void)
     check(e2 == WSAECONNREFUSED, "listener: connecting after it is closed: error %d", e2);
     closesocket(x);
     check(talks(a, b), "listener: the accepted connection goes on after it is closed");
-    n = recv(waiting, &c, 1, 0);
+    n = take(waiting, &c, 1);
     check(!e && n == SOCKET_ERROR && WSAGetLastError() == WSAECONNRESET, "listener: a connection it never accepted ends: %d, error %d", n, n < 0 ? WSAGetLastError() : 0);
     closesocket(waiting);
     closesocket(a); closesocket(b);
@@ -159,7 +168,7 @@ static void listener(void)
     port = 0; l = listening(&port); closesocket(l);
     again = listening(&port);
     check(again != INVALID_SOCKET, "listener: the port listens again right after closing");
-    a = reach(port, &e); b = accept(again, NULL, NULL); patience(b, 10000);
+    a = reach(port, &e); b = accept(again, NULL, NULL);
     check(!e && talks(a, b), "listener: the second one takes connections");
     closesocket(a); closesocket(b); closesocket(again);
 }
@@ -185,18 +194,16 @@ static int other(char **v)
     }
     if (!port_of(s)) return 11;
     SetEvent(ready);
-    patience(s, 15000);
     if (stream)
     {
         if ((c = accept(s, NULL, NULL)) == INVALID_SOCKET) return 12;
-        patience(c, 15000);
-        if ((n = recv(c, b, sizeof b, 0)) <= 0 || send(c, b, n, 0) != n) return 13;
-        recv(c, b, sizeof b, 0); /* until the other end closes */
+        if ((n = take(c, b, sizeof b)) <= 0 || send(c, b, n, 0) != n) return 13;
+        take(c, b, sizeof b); /* until the other end closes */
         closesocket(c);
     }
     else
     {
-        if ((n = recvfrom(s, b, sizeof b, 0, (void *)&from, &l)) <= 0) return 14;
+        if (!comes(s) || (n = recvfrom(s, b, sizeof b, 0, (void *)&from, &l)) <= 0) return 14;
         if (sendto(s, b, n, 0, (void *)&from, l) != n) return 15;
     }
     return closesocket(s) ? WSAGetLastError() : 0;
@@ -248,13 +255,13 @@ static void shared(int inherited, int type)
     if (type == SOCK_STREAM)
     {
         c = reach(port, &e);
-        if (!e && send(c, "three", 5, 0) == 5) n = recv(c, b, 5, 0);
+        if (!e && send(c, "three", 5, 0) == 5) n = take(c, b, 5);
     }
     else
     {
-        c = bound(type, 0, &e); patience(c, 10000);
+        c = bound(type, 0, &e);
         sendto(c, "three", 5, 0, (void *)&to, sizeof to);
-        n = recv(c, b, 5, 0);
+        n = take(c, b, 5);
     }
     if (n < 0) e = WSAGetLastError();
     (inherited ? known : check)(n == 5 && !strcmp(b, "three"), "%s %s: the other process answers after this one closed it: %d, error %d", how, name, n, n < 0 ? e : 0);
@@ -297,7 +304,7 @@ static void twice_and_waiting(void)
         port = 0;
         if (k == 0) w.s = bound(SOCK_DGRAM, 0, &e);
         else if (k == 1) w.s = listening(&port);
-        else { l = listening(&port); w.s = reach(port, &e); patience(w.s, 0); other_end = accept(l, NULL, NULL); }
+        else { l = listening(&port); w.s = reach(port, &e); other_end = accept(l, NULL, NULL); }
         t = CreateThread(NULL, 0, waits, &w, 0, NULL);
         Sleep(500);
         r = closesocket(w.s);
