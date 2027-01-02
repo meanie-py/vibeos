@@ -3753,6 +3753,7 @@ pub struct _SOCKET_INFORMATION {
     pub TrySAN: BOOL,
     pub ProtocolInfo: WSAPROTOCOL_INFOW,
     pub NextSocket: *mut _SOCKET_INFORMATION,
+    pub BoundAddressHandle: HANDLE,
 }
 pub type SOCKET_INFORMATION = _SOCKET_INFORMATION;
 pub type PSOCKET_INFORMATION = *mut _SOCKET_INFORMATION;

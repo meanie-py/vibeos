@@ -174,6 +174,47 @@ void Test_CloseWhileSelectDuplicatedSocket()
     return;
 }
 
+/* A closed socket gives back its handles and its port, and a closed listener takes no more connections */
+void Test_CloseGivesBack(void)
+{
+    struct sockaddr_in addr;
+    int len = sizeof(addr), err, i, wrong = 0;
+    DWORD before = 0, after = 0;
+    SOCKET sock, client;
+
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = inet_addr("127.0.0.1");
+
+    for (i = 0; i < 110; i++)
+    {
+        if (i == 10) GetProcessHandleCount(GetCurrentProcess(), &before);
+        sock = socket(AF_INET, (i & 1) ? SOCK_STREAM : SOCK_DGRAM, 0);
+        if (bind(sock, (struct sockaddr *)&addr, sizeof(addr))) wrong++;
+        if (closesocket(sock)) wrong++;
+    }
+    GetProcessHandleCount(GetCurrentProcess(), &after);
+    ok(wrong == 0, "%d calls failed, %d\n", wrong, WSAGetLastError());
+    ok(after < before + 20, "%lu handles before 100 sockets, %lu after\n", before, after);
+
+    sock = socket(AF_INET, SOCK_STREAM, 0);
+    err = bind(sock, (struct sockaddr *)&addr, sizeof(addr));
+    if (!err) err = listen(sock, LISTEN_BACKLOG);
+    if (!err) err = getsockname(sock, (struct sockaddr *)&addr, &len);
+    ok(err == 0, "listening: %d\n", WSAGetLastError());
+    closesocket(sock);
+
+    client = socket(AF_INET, SOCK_STREAM, 0);
+    err = connect(client, (struct sockaddr *)&addr, sizeof(addr));
+    ok(err == SOCKET_ERROR && WSAGetLastError() == WSAECONNREFUSED, "connect = %d, %d\n", err, WSAGetLastError());
+    closesocket(client);
+
+    sock = socket(AF_INET, SOCK_STREAM, 0);
+    err = bind(sock, (struct sockaddr *)&addr, sizeof(addr));
+    ok(err == 0, "the same port again: %d\n", WSAGetLastError());
+    closesocket(sock);
+}
+
 START_TEST(close)
 {
     int err;
@@ -186,6 +227,7 @@ START_TEST(close)
     Test_CloseDuplicatedSocket();
     Test_CloseWhileSelectSameSocket();
     Test_CloseWhileSelectDuplicatedSocket();
+    Test_CloseGivesBack();
 
     WSACleanup();
 }

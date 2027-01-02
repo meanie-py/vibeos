@@ -62,6 +62,13 @@ may msxml3_winetest.exe httpreq httpreq.c:1838 1
 lines msxml3_winetest.exe saxreader 25
 lines msxml3_winetest.exe schema 7
 lines msxml3_winetest.exe xmldoc 11
+# `repeat` rows: a fault the roadmap has, under that title. If nothing else got worse, the gate
+# repeats the lane once and names both runs; a second red stays red. Take the row out with the fix.
+# `steady` rows: the checks behind such a subtest's `lines` count, so that a new one can't pass for an
+# old one. The same in 61 (oleacc) and 36 (menu) of the 63 and 36 runs saved on 2027-01-01, the other
+# two with main.c:1074 besides.
+repeat oleacc_winetest.exe main main.c:1074 A window activated from another thread gets the focus only later
+steady oleacc_winetest.exe main main.c:624 main.c:657 main.c:787 main.c:844 main.c:867 main.c:875 main.c:883 main.c:891 main.c:898 main.c:1210 main.c:1211 main.c:1212 main.c:1227 main.c:1228 main.c:1229 main.c:1245 main.c:1246 main.c:1247 main.c:1322
 lines oleacc_winetest.exe main 19
 lines propsys_winetest.exe propsys 22
 lines shcore_winetest.exe shcore 4
@@ -78,6 +85,8 @@ lines user32_winetest.exe dialog 56
 # logon (20261224-082433-y1JdON, 20261224-083015-E5ZhnG).
 lines user32_winetest.exe input 211
 lines user32_winetest.exe listbox 6
+repeat user32_winetest.exe menu menu.c:658 A window activated from another thread gets the focus only later
+steady user32_winetest.exe menu menu.c:307 menu.c:598 menu.c:3063 menu.c:3351*2
 lines user32_winetest.exe menu 5
 lines user32_winetest.exe monitor 22
 lines user32_winetest.exe scroll 12

@@ -26,11 +26,16 @@ use ntkrnl_sys::inline::mm::MmGetSystemAddressForMdlSafe;
 use ntkrnl_sys::inline::tier1::{IoGetCurrentIrpStackLocation, IoMarkIrpPending, IoSkipCurrentIrpStackLocation, ObReferenceObject};
 use ntkrnl_sys::{InitializeListHead, InsertTailList, IsListEmpty, RemoveHeadList};
 
-use crate::host::{elapsed_us, now_us, Host, SECTOR};
-use crate::print::sdprint;
-use crate::scsi::{self, Ident, Srb};
+use scsidisk::{Disk, Request, Sense, Srb};
 
-/// Windows may write to the card. Off, scsi.rs reports write protection and
+use crate::disk::Ident;
+use crate::host::{Failure, SECTOR};
+use crate::kernel::{elapsed_us, now_us, Kernel};
+use crate::print::sdprint;
+
+type Host = crate::host::Host<Kernel>;
+
+/// Windows may write to the card. Off, scsidisk reports write protection and
 /// refuses WRITEs (fastfat then mounts the volume read-only).
 pub const WRITE_ENABLED: bool = true;
 
@@ -105,10 +110,21 @@ const CM_RESOURCE_SHARE_SHARED: u8 = 3; // CmResourceShareShared
 static FDO: AtomicPtr<DEVICE_OBJECT> = AtomicPtr::new(null_mut());
 static LOWER: AtomicPtr<DEVICE_OBJECT> = AtomicPtr::new(null_mut());
 static DISK: AtomicPtr<DEVICE_OBJECT> = AtomicPtr::new(null_mut());
+/// The host with its card, and how Windows sees it.
+struct Unit {
+    host: Host,
+    ident: Ident,
+    disk: Disk,
+}
+
+/// The disk is published only once the unit is there, so this cannot miss.
+unsafe fn unit() -> Option<&'static Unit> {
+    (*(&raw const UNIT)).as_ref()
+}
+
 static CLAIMED: AtomicBool = AtomicBool::new(false);
 /// Written once in START, before DISK is published; read-only afterwards.
-static mut HOST: Option<Host> = None;
-static mut IDENT: Ident = Ident { product: [0; 5], revision: [0; 3], serial: 0 };
+static mut UNIT: Option<Unit> = None;
 /// SRBs waiting for the worker, linked through Irp->Tail.Overlay.ListEntry.
 static mut QUEUE: LIST_ENTRY = unsafe { core::mem::zeroed() };
 static mut QUEUE_LOCK: ntkrnl_sys::ke::KSPIN_LOCK = 0;
@@ -276,7 +292,7 @@ unsafe fn start(io: PIO_STACK_LOCATION) -> NTSTATUS {
         None => sdprint!("no interrupt resource: polling\n"),
     }
 
-    let mut host = Host::new(regs);
+    let mut host = Host::new(Kernel::new(regs));
     let t0 = now_us();
     if let Err(e) = host.init() {
         // No card (or one we cannot drive): the host stays started, with no disk.
@@ -297,9 +313,10 @@ unsafe fn start(io: PIO_STACK_LOCATION) -> NTSTATUS {
         c.clock_hz / 1000,
         elapsed_us(t0) / 1000
     );
-    IDENT = Ident::of(&host);
     self_test(&host);
-    HOST = Some(host);
+    let ident = Ident::of(&c);
+    let disk = ident.disk(c.blocks, WRITE_ENABLED);
+    UNIT = Some(Unit { host, ident, disk });
 
     InitializeListHead(&raw mut QUEUE);
     KeInitializeEvent(&raw mut QUEUE_EVENT, SYNCHRONIZATION_EVENT as _, 0);
@@ -338,22 +355,30 @@ unsafe fn start(io: PIO_STACK_LOCATION) -> NTSTATUS {
 // The start-time self-test
 // ---------------------------------------------------------------------------
 
+const RUN: usize = 64 * 1024;
+const PROBE: usize = 8;
+
 /// Read the partition table and a timed run of sectors, then prove the write
 /// path on the last sectors of the card, but only where no MBR partition
 /// reaches: save them, write a pattern, read it back, restore, verify. All
 /// four transfer commands run (multi- and single-block, read and write).
 unsafe fn self_test(host: &Host) {
-    const RUN: usize = 64 * 1024;
-    const PROBE: usize = 8;
-    let buf = ExAllocatePoolWithTag(NON_PAGED_POOL as _, (RUN + 3 * PROBE * SECTOR) as _, SDHC_POOL_TAG) as *mut u8;
-    if buf.is_null() {
+    const SIZE: usize = RUN + 3 * PROBE * SECTOR;
+    let pool = ExAllocatePoolWithTag(NON_PAGED_POOL as _, SIZE as _, SDHC_POOL_TAG) as *mut u8;
+    if pool.is_null() {
         sdprint!("self-test: no memory\n");
         return;
     }
-    let mbr = core::slice::from_raw_parts_mut(buf, SECTOR);
-    if let Err(e) = host.read(0, 1, buf) {
+    pool.write_bytes(0, SIZE);
+    test_card(host, core::slice::from_raw_parts_mut(pool, SIZE));
+    ExFreePoolWithTag(pool.cast(), SDHC_POOL_TAG);
+}
+
+fn test_card(host: &Host, buf: &mut [u8]) {
+    let (run, rest) = buf.split_at_mut(RUN);
+    let mbr = &mut run[..SECTOR];
+    if let Err(e) = host.read(0, mbr) {
         sdprint!("self-test: reading the MBR failed: {:?}\n", e);
-        ExFreePoolWithTag(buf.cast(), SDHC_POOL_TAG);
         return;
     }
     let signed = mbr[510] == 0x55 && mbr[511] == 0xAA;
@@ -380,7 +405,7 @@ unsafe fn self_test(host: &Host) {
     let mut lba = 0;
     let mut ok = true;
     while lba < 2048 && ok {
-        ok = host.read(lba as u64, sectors as u16, buf).is_ok();
+        ok = host.read(lba as u64, run).is_ok();
         lba += sectors;
     }
     let us = elapsed_us(t0).max(1);
@@ -388,35 +413,29 @@ unsafe fn self_test(host: &Host) {
 
     let probe = host.card.blocks.saturating_sub(PROBE as u64);
     if !WRITE_SELF_TEST {
-        ExFreePoolWithTag(buf.cast(), SDHC_POOL_TAG);
         return;
     }
     if !signed || gpt || probe < end || probe == 0 {
         sdprint!("self-test: no sectors outside the partitions; write path not tested\n");
-        ExFreePoolWithTag(buf.cast(), SDHC_POOL_TAG);
         return;
     }
-    let saved = buf.add(RUN);
-    let pattern = saved.add(PROBE * SECTOR);
-    let back = pattern.add(PROBE * SECTOR);
-    for i in 0..PROBE * SECTOR {
-        *pattern.add(i) = (i as u32 ^ (i as u32 >> 9) * 0x9E ^ host.card.serial) as u8;
+    let (saved, rest) = rest.split_at_mut(PROBE * SECTOR);
+    let (pattern, back) = rest.split_at_mut(PROBE * SECTOR);
+    for (i, b) in pattern.iter_mut().enumerate() {
+        *b = (i as u32 ^ (i as u32 >> 9) * 0x9E ^ host.card.serial) as u8;
     }
-    let same = |a: *const u8, b: *const u8| {
-        core::slice::from_raw_parts(a, PROBE * SECTOR) == core::slice::from_raw_parts(b, PROBE * SECTOR)
-    };
     let verdict = (|| {
-        host.read(probe, PROBE as u16, saved).map_err(|e| ("save", e))?;
-        host.write(probe, PROBE as u16, pattern).map_err(|e| ("write (multi)", e))?;
-        for i in 0..PROBE {
-            host.read(probe + i as u64, 1, back.add(i * SECTOR)).map_err(|e| ("read back (single)", e))?;
+        host.read(probe, saved).map_err(|e| ("save", e))?;
+        host.write(probe, pattern).map_err(|e| ("write (multi)", e))?;
+        for (i, sector) in back.chunks_exact_mut(SECTOR).enumerate() {
+            host.read(probe + i as u64, sector).map_err(|e| ("read back (single)", e))?;
         }
-        let matched = same(pattern, back);
-        for i in 0..PROBE {
-            host.write(probe + i as u64, 1, saved.add(i * SECTOR)).map_err(|e| ("restore (single)", e))?;
+        let matched = pattern == back;
+        for (i, sector) in saved.chunks_exact(SECTOR).enumerate() {
+            host.write(probe + i as u64, sector).map_err(|e| ("restore (single)", e))?;
         }
-        host.read(probe, PROBE as u16, back).map_err(|e| ("verify (multi)", e))?;
-        Ok((matched, same(saved, back)))
+        host.read(probe, back).map_err(|e| ("verify (multi)", e))?;
+        Ok((matched, saved == back))
     })();
     match verdict {
         Ok((true, true)) => sdprint!("self-test: write path OK at LBA {} ({} sectors, restored)\n", probe, PROBE),
@@ -428,7 +447,6 @@ unsafe fn self_test(host: &Host) {
         ),
         Err((step, e)) => sdprint!("self-test: write path FAILED at LBA {}: {} failed: {:?}\n", probe, step, e),
     }
-    ExFreePoolWithTag(buf.cast(), SDHC_POOL_TAG);
 }
 
 // ---------------------------------------------------------------------------
@@ -441,7 +459,7 @@ unsafe fn disk_dispatch(device: PDEVICE_OBJECT, irp: PIRP) -> NTSTATUS {
         IRP_MJ_SCSI => {
             let srb = (*io).Parameters.Scsi.Srb as *mut Srb;
             match (*srb).Function {
-                scsi::SRB_FUNCTION_EXECUTE_SCSI => {
+                scsidisk::SRB_FUNCTION_EXECUTE_SCSI => {
                     if TRACE {
                         let c = (*srb).Cdb;
                         sdprint!(
@@ -457,7 +475,7 @@ unsafe fn disk_dispatch(device: PDEVICE_OBJECT, irp: PIRP) -> NTSTATUS {
                         );
                     }
                     IoMarkIrpPending(irp);
-                    (*srb).SrbStatus = scsi::SRB_STATUS_PENDING;
+                    (*srb).SrbStatus = scsidisk::SRB_STATUS_PENDING;
                     {
                         let _g = ntkrnl_sys::guards::SpinLockGuard::acquire(&raw mut QUEUE_LOCK);
                         InsertTailList(&raw mut QUEUE, &raw mut (*irp).Tail.Overlay.__bindgen_anon_2.ListEntry);
@@ -465,35 +483,35 @@ unsafe fn disk_dispatch(device: PDEVICE_OBJECT, irp: PIRP) -> NTSTATUS {
                     KeSetEvent(&raw mut QUEUE_EVENT, 0, 0);
                     STATUS_PENDING
                 }
-                scsi::SRB_FUNCTION_CLAIM_DEVICE => {
+                scsidisk::SRB_FUNCTION_CLAIM_DEVICE => {
                     if CLAIMED.swap(true, Ordering::AcqRel) {
-                        (*srb).SrbStatus = scsi::SRB_STATUS_BUSY;
+                        (*srb).SrbStatus = scsidisk::SRB_STATUS_BUSY;
                         return complete(irp, STATUS_DEVICE_BUSY, 0);
                     }
                     (*srb).DataBuffer = device.cast();
-                    (*srb).SrbStatus = scsi::SRB_STATUS_SUCCESS;
+                    (*srb).SrbStatus = scsidisk::SRB_STATUS_SUCCESS;
                     complete(irp, STATUS_SUCCESS, 0)
                 }
-                scsi::SRB_FUNCTION_RELEASE_DEVICE => {
+                scsidisk::SRB_FUNCTION_RELEASE_DEVICE => {
                     CLAIMED.store(false, Ordering::Release);
-                    (*srb).SrbStatus = scsi::SRB_STATUS_SUCCESS;
+                    (*srb).SrbStatus = scsidisk::SRB_STATUS_SUCCESS;
                     complete(irp, STATUS_SUCCESS, 0)
                 }
                 // One request at a time, completed in order, and no write
                 // cache: nothing to release, flush or lock.
-                scsi::SRB_FUNCTION_RELEASE_QUEUE
-                | scsi::SRB_FUNCTION_FLUSH_QUEUE
-                | scsi::SRB_FUNCTION_LOCK_QUEUE
-                | scsi::SRB_FUNCTION_UNLOCK_QUEUE
-                | scsi::SRB_FUNCTION_FLUSH
-                | scsi::SRB_FUNCTION_SHUTDOWN => {
-                    (*srb).SrbStatus = scsi::SRB_STATUS_SUCCESS;
+                scsidisk::SRB_FUNCTION_RELEASE_QUEUE
+                | scsidisk::SRB_FUNCTION_FLUSH_QUEUE
+                | scsidisk::SRB_FUNCTION_LOCK_QUEUE
+                | scsidisk::SRB_FUNCTION_UNLOCK_QUEUE
+                | scsidisk::SRB_FUNCTION_FLUSH
+                | scsidisk::SRB_FUNCTION_SHUTDOWN => {
+                    (*srb).SrbStatus = scsidisk::SRB_STATUS_SUCCESS;
                     complete(irp, STATUS_SUCCESS, 0)
                 }
                 f => {
                     sdprint!("SRB function {:#04x} not supported\n", f);
-                    (*srb).SrbStatus = scsi::SRB_STATUS_INVALID_REQUEST;
-                    complete(irp, scsi::STATUS_NOT_SUPPORTED, 0)
+                    (*srb).SrbStatus = scsidisk::SRB_STATUS_INVALID_REQUEST;
+                    complete(irp, scsidisk::STATUS_NOT_SUPPORTED, 0)
                 }
             }
         }
@@ -502,13 +520,14 @@ unsafe fn disk_dispatch(device: PDEVICE_OBJECT, irp: PIRP) -> NTSTATUS {
             if TRACE {
                 sdprint!("trace: ioctl {:#010x} out {} tid {:p}\n", p.IoControlCode, p.OutputBufferLength, ntkrnl_sys::ddk::PsGetCurrentThreadId());
             }
-            let (status, n) = scsi::device_control(
-                &*(&raw const IDENT),
-                irp,
-                p.IoControlCode,
-                p.InputBufferLength as usize,
-                p.OutputBufferLength as usize,
-            );
+            let Some(unit) = unit() else {
+                return complete(irp, STATUS_DEVICE_CONFIGURATION_ERROR, 0);
+            };
+            let (inl, outl) = (p.InputBufferLength as usize, p.OutputBufferLength as usize);
+            let sys = (*irp).AssociatedIrp.SystemBuffer as *mut u8;
+            let buf: &mut [u8] =
+                if sys.is_null() { &mut [] } else { core::slice::from_raw_parts_mut(sys, inl.max(outl)) };
+            let (status, n) = scsidisk::device_control(&unit.disk, p.IoControlCode, buf, inl, outl);
             complete(irp, status, n)
         }
         IRP_MJ_PNP => disk_pnp(device, irp, io),
@@ -550,7 +569,6 @@ unsafe fn wide_multi_sz(parts: &[&[u8]], multi: bool) -> PVOID {
 }
 
 unsafe fn disk_pnp(device: PDEVICE_OBJECT, irp: PIRP, io: PIO_STACK_LOCATION) -> NTSTATUS {
-    let ident = &*(&raw const IDENT);
     match (*io).MinorFunction {
         IRP_MN_START_DEVICE
         | IRP_MN_QUERY_REMOVE_DEVICE
@@ -563,6 +581,9 @@ unsafe fn disk_pnp(device: PDEVICE_OBJECT, irp: PIRP, io: PIO_STACK_LOCATION) ->
         // The disk lives as long as the host: a removal leaves it in place.
         | IRP_MN_REMOVE_DEVICE => complete(irp, STATUS_SUCCESS, 0),
         IRP_MN_QUERY_ID => {
+            let Some(Unit { ident, .. }) = unit() else {
+                return complete(irp, STATUS_DEVICE_CONFIGURATION_ERROR, 0);
+            };
             // SD\Disk&Prod_<CID name>&Rev_<n.m>, then less specific, then GenDisk,
             // which the critical device database maps to disk.sys.
             let mut full = [0u8; 40];
@@ -574,15 +595,11 @@ unsafe fn disk_pnp(device: PDEVICE_OBJECT, irp: PIRP, io: PIO_STACK_LOCATION) ->
             }
             let full = &full[..n];
             let product = &full[..head.len() + ident.product.len()];
-            let mut instance = [0u8; 8];
-            for (i, c) in instance.iter_mut().enumerate() {
-                *c = b"0123456789ABCDEF"[(ident.serial >> (28 - 4 * i)) as usize & 0xF];
-            }
             let ids = match (*io).Parameters.QueryId.IdType as i32 {
                 BUS_QUERY_DEVICE_ID => wide_multi_sz(&[full], false),
                 BUS_QUERY_HARDWARE_IDS => wide_multi_sz(&[full, product, b"SD\\Disk", b"GenDisk"], true),
                 BUS_QUERY_COMPATIBLE_IDS => wide_multi_sz(&[b"SD\\Disk", b"GenDisk"], true),
-                BUS_QUERY_INSTANCE_ID => wide_multi_sz(&[&instance], false),
+                BUS_QUERY_INSTANCE_ID => wide_multi_sz(&[&ident.serial], false),
                 _ => return complete(irp, status_of(irp), (*irp).IoStatus.Information as usize),
             };
             if ids.is_null() {
@@ -663,22 +680,23 @@ unsafe fn execute(irp: PIRP) {
         // system mapping, since the worker is not in the requester's context.
         let system = MmGetSystemAddressForMdlSafe(mdl, NORMAL_PAGE_PRIORITY) as *mut u8;
         if system.is_null() {
-            (*srb).SrbStatus = scsi::SRB_STATUS_ERROR;
+            (*srb).SrbStatus = scsidisk::SRB_STATUS_ERROR;
             complete(irp, STATUS_INSUFFICIENT_RESOURCES, 0);
             return;
         }
         let va = ((*mdl).StartVa as usize) + (*mdl).ByteOffset as usize;
         data = system.add(data as usize - va);
     }
-    // The disk is published only after HOST is set, so this cannot miss; if
-    // it ever does, fail the request rather than the machine.
-    let Some(host) = (*(&raw const HOST)).as_ref() else {
+    let Some(unit) = unit() else {
         sdprint!("an SRB reached the disk before the card was up\n");
-        (*srb).SrbStatus = scsi::SRB_STATUS_ERROR;
+        (*srb).SrbStatus = scsidisk::SRB_STATUS_ERROR;
         complete(irp, STATUS_DEVICE_CONFIGURATION_ERROR, 0);
         return;
     };
-    let status = scsi::execute(host, &*(&raw const IDENT), WRITE_ENABLED, srb, data);
+    let len = (*srb).DataTransferLength as usize;
+    let buf: &mut [u8] = if data.is_null() || len == 0 { &mut [] } else { core::slice::from_raw_parts_mut(data, len) };
+    let result = run(unit, &(*srb).Cdb, buf);
+    let status = scsidisk::finish(srb, result);
     let n = if status >= 0 { (*srb).DataTransferLength as usize } else { 0 };
     io_rate(&*srb, n);
     if TRACE {
@@ -691,6 +709,44 @@ unsafe fn execute(irp: PIRP) {
     // under storport or usbstor.
     let _dpc = ntkrnl_sys::guards::IrqlGuard::raise_to_dpc();
     IoCompleteRequest(irp, 1); // IO_DISK_INCREMENT
+}
+
+/// Carry out one CDB, in pieces of at most what one SRB may move.
+fn run(unit: &Unit, cdb: &[u8; 16], buf: &mut [u8]) -> Result<usize, Sense> {
+    let piece = unit.disk.max_transfer as usize;
+    let failed = |write: bool, lba: u64, f: Failure| {
+        sdprint!("{} at LBA {} failed: {:?}\n", if write { "write" } else { "read" }, lba, f);
+        f.fault.sense(write)
+    };
+    match scsidisk::decode(&unit.disk, cdb, buf) {
+        Request::Done(r) => r,
+        // Every write waits until the card has stored it.
+        Request::Flush => Ok(0),
+        Request::Read { lba, blocks } => {
+            let bytes = blocks as usize * SECTOR;
+            for (i, part) in buf[..bytes].chunks_mut(piece).enumerate() {
+                let at = lba + (i * piece / SECTOR) as u64;
+                unit.host.read(at, part).map_err(|f| failed(false, at, f))?;
+            }
+            Ok(bytes)
+        }
+        Request::Write { lba, blocks, through: _ } => {
+            let bytes = blocks as usize * SECTOR;
+            for (i, part) in buf[..bytes].chunks(piece).enumerate() {
+                let at = lba + (i * piece / SECTOR) as u64;
+                unit.host.write(at, part).map_err(|f| failed(true, at, f))?;
+            }
+            Ok(bytes)
+        }
+        Request::Verify { lba, blocks } => {
+            let end = lba + blocks;
+            for at in (lba..end).step_by(piece / SECTOR) {
+                let n = (end - at).min((piece / SECTOR) as u64);
+                unit.host.verify(at, n as u16).map_err(|f| failed(false, at, f))?;
+            }
+            Ok(0)
+        }
+    }
 }
 
 /// One `[SDHC] io:` line at most every IO_RATE_US while the card is busy:

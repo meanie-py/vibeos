@@ -61,6 +61,8 @@ typedef struct _SOCKET_INFORMATION {
 	BOOL TrySAN;
 	WSAPROTOCOL_INFOW ProtocolInfo;
 	struct _SOCKET_INFORMATION *NextSocket;
+	/* From IOCTL_AFD_BIND: this process' own handle, closed with the socket */
+	HANDLE BoundAddressHandle;
 } SOCKET_INFORMATION, *PSOCKET_INFORMATION;
 
 

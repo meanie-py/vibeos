@@ -396,15 +396,25 @@ pub unsafe extern "C" fn GetInstalledVersion(pszVersion: *mut CStringW, szRegNam
             || GetInstalledVersion_WowUser(pszVersion, szRegName, (FALSE) as BOOL, KEY_WOW64_64KEY) != 0)) as BOOL
     );
 }
-#[no_mangle]
-pub unsafe extern "C" fn IsSystem64Bit() -> BOOL {
-    static mut cache: UINT = 0;
-    if cache == 0 {
-        cache = (1 as UINT).wrapping_add(
-            (IsOS(OS_WOW6432) != (FALSE as i32)) as UINT,
-        );
+/// Whether x86 programs run here; on arm64 that depends on the image. Not in the C.
+pub fn RunsX86Programs() -> bool {
+    extern "system" {
+        fn IsWow64GuestMachineSupported(machine: USHORT, supported: *mut BOOL) -> HRESULT;
     }
-    return cache.wrapping_sub(1 as UINT) as BOOL;
+    let mut supported: BOOL = 0;
+    // SAFETY: the function writes one BOOL.
+    unsafe {
+        IsWow64GuestMachineSupported(IMAGE_FILE_MACHINE_I386 as USHORT, &mut supported) >= 0
+            && supported != 0
+    }
+}
+#[no_mangle]
+pub extern "C" fn IsSystem64Bit() -> BOOL {
+    if cfg!(target_pointer_width = "64") {
+        return TRUE as BOOL;
+    }
+    // SAFETY: IsOS takes only a number.
+    (unsafe { IsOS(OS_WOW6432) } != 0) as BOOL
 }
 #[no_mangle]
 pub unsafe extern "C" fn GetNTVersion() -> ULONG {
@@ -579,9 +589,20 @@ pub unsafe extern "C" fn GetKnownPath(kfid: *const KNOWNFOLDERID, Path: &mut CSt
     return hr;
 }
 #[no_mangle]
-pub unsafe extern "C" fn GetProgramFilesPath(Path: &mut CStringW, PerUser: BOOL, hwnd: HWND) -> HRESULT {
+pub unsafe extern "C" fn GetProgramFilesPath(
+    Path: &mut CStringW,
+    PerUser: BOOL,
+    x86: bool,
+    hwnd: HWND,
+) -> HRESULT {
     if PerUser == 0 {
-        return GetSpecialPath(CSIDL_PROGRAM_FILES, Path, hwnd);
+        // Unlike the C's, a 64-bit rapps also installs x86 programs; they have a folder of their own, as on Windows.
+        let folder = if x86 {
+            CSIDL_PROGRAM_FILESX86
+        } else {
+            CSIDL_PROGRAM_FILES
+        };
+        return GetSpecialPath(folder, Path, hwnd);
     }
 
     let mut hr: HRESULT = GetKnownPath(&FOLDERID_UserProgramFiles, Path, KF_FLAG_CREATE);
