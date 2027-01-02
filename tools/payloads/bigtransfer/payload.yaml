@@ -1,0 +1,23 @@
+# bigtransfer: free memory after transfers of 30 MB in one piece: a raw disk, a file without
+# buffering, and a socket.
+#   VIBEOS_PAYLOAD=bigtransfer ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload bigtransfer
+name: bigtransfer
+description: "memory comes back after large transfers"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/bigtransfer/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/bigtransfer/bigtransfer-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/bigtransfer.exe
+  - src: tools/payloads/bigtransfer/big.bin
+    root: image
+    dest: bigtransfer/big.bin
+
+test:
+  vm_memory: 2G
+  launch_marker: "[BIGTRANSFER] done"
+  pass_marker: "[BIGTRANSFER] done PASS"
+  launch_drain_secs: 900  # a round through the socket takes over a minute
