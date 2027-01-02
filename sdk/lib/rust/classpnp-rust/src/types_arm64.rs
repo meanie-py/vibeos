@@ -42082,6 +42082,7 @@ pub struct _TRANSFER_PACKET {
     pub ContinuationContext: PVOID,
     pub TransferCount: ULONGLONG,
     pub AllocateNode: ULONG,
+    pub CountedAs: UCHAR,
 }
 pub type TRANSFER_PACKET = _TRANSFER_PACKET;
 pub type PTRANSFER_PACKET = *mut _TRANSFER_PACKET;

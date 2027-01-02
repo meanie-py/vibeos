@@ -73,7 +73,7 @@ charmap-rust 47
 chcp-rust 1
 chkdsk-rust 6
 cicero-rust 2166
-classpnp-rust 443
+classpnp-rust 442
 clb-rust 9
 cleanmgr-rust 174
 clip-rust 3

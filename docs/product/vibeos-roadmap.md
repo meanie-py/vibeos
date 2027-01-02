@@ -2218,6 +2218,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   state only at a shutdown never does. It matters more now that kernel32 runs handlers for both.
   - **Owner:** research. **Plan:** this entry. **Next:** pick the event from the shutdown flags in
     `consrv/shutdown.c`'s Rust twin. **Done when** a handler sees 5 at a logoff and 6 at a shutdown.
+- **A forced shutdown still asks the programs (OPEN, 2027-01-02).** `ExitWindowsEx(EWX_POWEROFF | EWX_FORCE)` reaches
+  winlogon with EWX_FORCE (LN_LOGOFF flags 0xd), but `HandleLogoff` (winlogon's `sas.rs`, the same in the C) logs off
+  without it (flags 0x200), so csrss asks every window. Where one doesn't answer, the logoff fails, and the computer
+  stays on without a word; `ExitWindowsEx` had returned TRUE. Seen in 20270102-063306-wdxwYP: Explorer was waiting for
+  a program in Startup and answered nothing.
+  - **Owner:** CRT. **Plan:** this entry. **Next:** see what Windows 11 asks with EWX_FORCE and with EWX_FORCEIFHUNG,
+    then pass the flag on. **Done when** a forced shutdown ends with a window open that never answers.
 - **Writing a partition table always reports success (OPEN, 2026-12-24).** partmgr's
   IOCTL_DISK_SET_DRIVE_LAYOUT_EX drops the status of IoWritePartitionTableEx, as the C does, so a
   partitioning tool is told a refused or failed write worked.
