@@ -156,8 +156,8 @@ pub(crate) fn narrow(class: u32, wide: &[u8], wide_base: u64, out: &mut [u8], gu
             to.reserve(44)?;
             for (at, length_at, list_at, from) in [(0, 4, 8, 0), (12, 16, 20, 16)] {
                 let count = word(wide.bytes, from)?;
-                to.put_word(at, count);
                 let list = pointer(wide.bytes, from + 8)?;
+                to.put_word(at, if list == 0 { 0 } else { count });
                 if list == 0 {
                     to.put_word(length_at, 0);
                     to.put_word(list_at, 0);
@@ -347,8 +347,7 @@ mod tests {
         assert_eq!(sid_at(&out, 44), (60, sid(5)));
         assert_eq!(sid_at(&out, 104), (112, sid(2)));
         assert_eq!(out[128..], [5; 24]);
-        // Without restricting SIDs there is no list, and no length for one.
-        w[16..20].fill(0);
+        // Without a list there are no entries and no length, whatever the count says.
         w[24..32].fill(0);
         let out = convert(13, &w);
         assert_eq!([word(&out, 12), word(&out, 16), word(&out, 20)], [Some(0); 3]);
