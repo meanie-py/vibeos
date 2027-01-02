@@ -600,8 +600,12 @@ pub unsafe extern "system" fn WlxStartApplication(
         &raw mut ProcessInformation as *mut core::ffi::c_void,
     );
 
-    CloseHandle(ProcessInformation.hProcess);
-    CloseHandle(ProcessInformation.hThread);
+    // Not in the C, which closes the handles first, and that changes the error it logs
+    let error = GetLastError();
+    if ret != 0 {
+        CloseHandle(ProcessInformation.hProcess);
+        CloseHandle(ProcessInformation.hThread);
+    }
     CloseHandle(hAppToken);
 
     if ret == 0 {
@@ -618,7 +622,7 @@ pub unsafe extern "system" fn WlxStartApplication(
                 458 as ::core::ffi::c_int,
                 b"CreateProcessAsUserW() failed with error %lu\n\0".as_ptr()
                     as *const ::core::ffi::c_char,
-                GetLastError(),
+                error,
             );
         }
     }

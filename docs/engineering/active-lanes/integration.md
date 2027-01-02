@@ -130,16 +130,22 @@ passed for a source change, and a green gate failed on `verify_ucrtbase_cohab` (
 refuses such a batch before it builds anything.
 
 Pre-check it with `tools/test-infra batch check <sha> [--queued <sha>]... [--supersedes
-<old>]`: the object exists, a claimed supersede really descends, the stat, the content
+<old>] [--deleted-rs <list>]`: the object exists, a claimed supersede really descends, the stat, the content
 check (`vibeos-lint --diff-check`: nightly gates, RUSTC_BOOTSTRAP in CMake or a cargo
-config, conflict markers, hand-written mem* bodies, deleted `.rs`, stale vendor patches,
+config, conflict markers, hand-written mem* bodies, deleted `.rs` without a reason, stale vendor patches,
 oversized blobs anywhere in the range's history (the pre-commit hook's limits, re-applied
 because a hook can be skipped silently),
 plus `from_raw_parts` and vendored paths to inspect), and `git merge-tree` conflicts
 against origin/master and every queued tip. Its summary.json is what to cite.
 
-When a request says the user approved something simple (deleting a verified-duplicate
-`.rs`, say), trust it: do the cheap content check (is it really a duplicate or orphan?)
+A `.rs` that nothing uses may go without the user (AGENTS.md); the request names it with its
+reason. Put each into a list, `<path> <reason>` a line, and give it to `batch check` and `batch
+assemble` with `--deleted-rs` (`--continue` remembers it). The `deleted-rs` stage shows them, and
+a deleted `.rs` that isn't in the list fails, our tools' and tests' included (only `docs/` is
+left out). The stage also shows each moved `.rs`, which needs no reason; one that changed too much
+for git to see the move counts as deleted.
+
+When a request says the user approved something simple, trust it: do the cheap content check (is it really a duplicate or orphan?)
 and merge, without asking the user to confirm again. Ask only about big or irreversible
 things: force-push, rewinding master, deleting paid artifacts that can't be recovered.
 
@@ -245,9 +251,12 @@ them back until the file is gone. `VIBEOS_JOB_CLASS=integration` isn't held eith
 A lane that passes only on a retry is green, but its first attempt is kept: `summary.json`'s
 `matrix.<lane>.first_attempt` holds the classification, run dir, signature and origin
 (`guest` or `host`), and the gate's `recovered` stage lists every such lane as
-`<lane>: <signature> [<origin>] (<run_dir>) NEW|known: ...`. NEW means the signature is in
-neither the flake ledger from before the gate nor the roadmap's "Known bugs & flakes" (the
-stage then warns). Copy every `recovered` line into the landing report; for a NEW guest one,
+`<lane>: <signature> [<origin>] (<run_dir>) NEW|known: ...; then green (<run_dir>)`. NEW means the
+signature is in neither the flake ledger from before the gate nor the roadmap's "Known bugs &
+flakes" (the stage then warns). A program that ended with an exception is known only if one entry
+names the code, the module and the function of its first exception; a code or a count alone never
+is. A failed check that the roadmap explains can get a `repeat` row in its suite's ratchet: if
+nothing else got worse, the gate repeats that lane once. Copy every `recovered` line into the landing report; for a NEW guest one,
 file a roadmap entry or message the owning lane with the run dir. Retries are how two OS bugs
 hid for days in December 2026 (`first_attempt.rs` has the story).
 
@@ -267,8 +276,9 @@ cause, not just the instance.
 ## Rules that still apply
 
 Everything in `AGENTS.md`. In particular: never revert a Rust translation to C or hide one
-from the build to get a gate green; never delete a translated `.rs`; never run a paid
-`rustconv translate`; never broad-kill QEMUs (`./vibeos-cli kill`); report every landing to
+from the build to get a gate green; take a deleted `.rs` only if the request names it and what
+replaces it, nothing uses it, and the control plane agrees (the landing text names it too);
+never run a paid `rustconv translate`; never broad-kill QEMUs (`./vibeos-cli kill`); report every landing to
 the user.
 
 ## Owed (not yet built)

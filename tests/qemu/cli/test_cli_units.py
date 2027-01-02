@@ -3595,7 +3595,58 @@ def test_gate_keeps_a_recovered_lanes_first_attempt(tmp_path, monkeypatch):
     rec = stages["recovered"]
     assert rec["status"] == "warn", rec
     assert rec["salient"][0].startswith("amd64: KNOWN_FLAKE | KNOWN_FLAKE detail [host] ("), rec
-    assert rec["salient"][0].endswith(" NEW"), rec
+    assert " NEW; then green (" in rec["salient"][0], rec
+    assert rec["salient"][0].endswith("-r1)"), rec
+
+
+@pytest.mark.parametrize("end", ["OK", "KNOWN_FAULT"])
+def test_a_repeat_for_a_known_fault_is_counted(tmp_path, monkeypatch, end):
+    """One repeat, green or red in the end, goes into the summary, which the gate's ledger line is
+    made from, and the stage says how often the same check has needed one before."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("VIBEOS_ROOT", str(home))
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    check = "o.exe main main.c:7"
+    now = time.time()
+    earlier = [
+        {"cmd": "gate", "ts": now - days * 86400, "known_faults": [{"check": c, "run_dir": run}]}
+        for days, c, run in (
+            (40, check, "run-a"),
+            (2, check, "run-b"),
+            (1, "o.exe main b.c:1", "c"),
+        )
+    ]
+    (home / "vibeos-ledger.jsonl").write_text("".join(json.dumps(r) + "\n" for r in earlier))
+    fake = _fake_smoke({"amd64": ["KNOWN_FAULT", end]})
+
+    def smoke(repo, arch, root, extra):
+        if arch == "amd64":
+            log = root / "payload" / "pytest.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(
+                "E   AssertionError: --payload w: 1 subtest(s) got worse than /x/ratchet.txt\n"
+                "E       o.exe main: 2 failed lines, 1 allowed; only known: main.c:7 (The title)\n"
+            )
+        return fake(repo, arch, root, extra)
+
+    monkeypatch.setattr(gate_mod, "_smoke_once", smoke)
+    rc = gate_mod.gate(_gate_args(arches="amd64", no_conformance=True), tmp_path)
+    assert rc == (0 if end == "OK" else 1)
+    runs = [c.split(":")[1].rsplit("-", 1)[1] for c in fake.calls if c.startswith("amd64:")]
+    assert runs == ["a1", "r1"], "repeated once and no more"
+    (summary_path,) = tmp_path.glob("*-gate-*/summary.json")
+    summary = json.loads(summary_path.read_text())
+    (fault,) = summary["known_faults"]
+    then = "green" if end == "OK" else "red"
+    assert (fault["check"], fault["lane"], fault["then"]) == (check, "amd64", then)
+    assert fault["run_dir"].endswith("-a1") and fault["then_run_dir"].endswith("-r1"), fault
+    (stage,) = [st for st in summary["stages"] if st["name"] == "known-faults"]
+    assert stage["status"] == "warn", stage
+    (line,) = stage["salient"]
+    assert line.startswith(f"{check}: amd64 (") and f", then {then} (" in line, line
+    assert line.endswith("before this gate 2 time(s), 1 in 30 days, last in run-b"), line
 
 
 def test_gate_bugcheck_not_retried(tmp_path, monkeypatch):

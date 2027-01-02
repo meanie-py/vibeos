@@ -262,8 +262,15 @@ fn put_off(store: &Path, f: &Facts<'_>, why: &str, say: &mut dyn FnMut(String)) 
 /// for the store's lock behind it.
 fn claimed(store: &Path) -> bool {
     let Ok(f) = fs::OpenOptions::new().append(true).open(store.join("gc-claim.lock")) else { return false };
-    // SAFETY: a lock call on a descriptor we own; closing it lets the lock go.
-    unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) != 0 }
+    // SAFETY: lock calls on a descriptor we own. Let go by hand: a child another thread starts
+    // right now has the descriptor too until its exec, and closing ours would leave it locked.
+    unsafe {
+        let busy = libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) != 0;
+        if !busy {
+            libc::flock(f.as_raw_fd(), libc::LOCK_UN);
+        }
+        busy
+    }
 }
 
 /// Everything but the staging folders by number only: of those there are a few.
@@ -718,7 +725,7 @@ mod tests {
         // The stamp's date is the real clock's, so it is as late as before; another one is at it.
         let lock = RefCell::new(Some(fs::File::create(store.join("gc-claim.lock")).unwrap()));
         lock.borrow().as_ref().unwrap().lock().unwrap();
-        let (starts, pauses, said) = arrives_as(true, true, &mut |n| if n == 2 { lock.take(); hours.set(0.0) });
+        let (starts, pauses, said) = arrives_as(true, true, &mut |n| if n == 2 { lock.take().unwrap().unlock().unwrap(); hours.set(0.0) });
         assert_eq!((starts, pauses), (0, 2), "{said}");
         assert!(said.ends_with("clean-up is running"), "{said}");
 

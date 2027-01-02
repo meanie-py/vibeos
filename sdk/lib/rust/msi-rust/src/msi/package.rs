@@ -1968,25 +1968,30 @@ unsafe extern "C" fn parse_suminfo(si: *mut MSISUMMARYINFO, package: *mut MSIPAC
     return ERROR_SUCCESS as UINT;
 }
 
-unsafe extern "C" fn validate_package_platform(platform: platform) -> BOOL {
-    if platform == PLATFORM_ARM {
-        return (FALSE) as BOOL;
+/// Whether programs for the package's platform run here. ReactOS' C asks which machine it was built for, and Wine's which one
+/// the system runs on; neither says whether an image for ARM64 has what x86 and x64 programs need.
+// nolint: cfg-vs-c -- GetMachineTypeAttributes draws the line between architectures
+unsafe fn validate_package_platform(/* nolint: version-vs-c */ platform: platform) -> bool {
+    extern "system" {
+        fn GetMachineTypeAttributes(machine: USHORT, attributes: *mut u32) -> HRESULT;
     }
-    if platform == PLATFORM_ARM64 {
-        return (FALSE) as BOOL;
-    }
-    if platform == PLATFORM_X64 {
-        if is_64bit == 0 && is_wow64 == 0 {
-            return (FALSE) as BOOL;
-        }
-    }
-    return (TRUE) as BOOL;
+    const USER_ENABLED: u32 = 1;
+    let machine = match platform {
+        PLATFORM_INTEL => IMAGE_FILE_MACHINE_I386,
+        PLATFORM_X64 => IMAGE_FILE_MACHINE_AMD64,
+        PLATFORM_ARM => IMAGE_FILE_MACHINE_ARMNT,
+        PLATFORM_ARM64 => IMAGE_FILE_MACHINE_ARM64,
+        _ => return false, // Itanium
+    };
+    let mut attributes = 0;
+    GetMachineTypeAttributes(machine as USHORT, &mut attributes) >= 0
+        && attributes & USER_ENABLED != 0
 }
 
 unsafe extern "C" fn validate_package(package: *mut MSIPACKAGE) -> UINT {
     let mut i: UINT;
 
-    if validate_package_platform((*package).platform) == 0 {
+    if !validate_package_platform((*package).platform) {
         return ERROR_INSTALL_PLATFORM_UNSUPPORTED;
     }
 

@@ -1149,9 +1149,6 @@ A row goes once its fix has landed. **Plan:** this section.
 
 | What | Who or what notices | Owner, state |
 |---|---|---|
-| **SD card (sdhc):** a write that the card reports as failed counts as written; only "ready" is read from its status | a file is damaged and nobody hears of it | rpi-bringup |
-| **SD card:** a passing error on the bus counts as a bad block and is not tried again | a write is lost that a second try would have saved | rpi-bringup |
-| **VERIFY** on an SD card answers "good" without reading | a surface check never finds a bad block | rpi-bringup |
 | **Ping:** the TTL is ignored and routers' error replies are dropped (netstack) | `tracert` shows one hop, `ping` never says "unreachable" | rpi-bringup |
 | **Network counters** are always 0, the speed always 100 Mbit/s (netstack) | 0 bytes in the connection's status window and in `netstat -e` | rpi-bringup |
 | **ARP table** is always empty, and adding an entry reports success (netstack) | `arp -a` lists nothing, `arp -s` has no effect | rpi-bringup |
@@ -1208,6 +1205,11 @@ that are in memory (fastfat `fat_compare.rs`). Payloads stickmix and stickcalm t
 - **A sense buffer that a port driver allocates is never freed.** `PORT_ALLOCATED_SENSE` is always 0 and
   `FREE_PORT_ALLOCATED_SENSE_BUFFER` does nothing in classpnp and cdrom; the C reads SrbFlags. Small. **Done when:** both read the
   flags, and a test port driver gets its buffer back.
+- **A changed SD card isn't noticed** (owner rpi-bringup; read in the code, not tried). sdhc's disk lives as long as the
+  controller, nothing looks for a card that goes or comes, and the Pi's firmware always reports one. Requests that wait in its
+  queue would reach the new card. It matters for a card that isn't the system's own disk. **Next:** after an error, read the card's
+  ID (CID) again; if it's another one, answer everything that waits with "medium changed", as `answer_all` in usbstor does.
+  **Done when:** a test with a swapped card shows that nothing meant for the first one is written to the second.
 - **Only tested in QEMU.** Not tested: a real stick, one that loses its own cache in a reset, and a reset reported as such (29h).
 
 **Without an owner:**
@@ -1979,8 +1981,18 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
-- **Fonts that are removed don't give back all their memory (OPEN, 2027-01-01, owner lint-rs).**
-  Then poolback's font case counts memory again.
+- **A program starts although a DLL it imports can't be loaded (OPEN, 2027-01-01, owner to be named by control-plane).** ntdll's loader
+  prints "LDR: Skipping missing import %s for %wZ (status %x)" and goes on, whatever the reason (ntdll-rust `ldr/ldrpe.rs`,
+  `LdrpHandleOneOldFormatImportDescriptor`; since `0977613c9f3`). The program later jumps to an import entry that was never filled in. Seen
+  with little memory: 32-bit `magnify.exe` ran without msvcrt, user32, shell32 and gdi32 (each c0000135) and ended with 0xC0000005 at its first call
+  into msvcrt (`20270101-152757-Wq30E8`); `wow64.dll` once went without `win32u.dll` (`20261227-025329-hgfMjA`, 2 pages free). These DLLs
+  exist, so "not found" is wrong as well: memory was short. Other logs have c0000017, c000009a and c0000006 in that line.
+  Windows 11 creates the process, but the program never runs: exit code 0xC0000135, and `LoadLibrary` of a DLL with a missing import
+  fails with error 126 (`20270101-195656-o8OPxF`).
+  **Done when** both answers are those of Windows 11, and a search that fails for lack of memory says so.
+- **msi waits for a custom action server that did not start (OPEN, 2027-01-01, owner none).** Found by reading.
+  `custom.rs` ignores the result of `CreateProcessAsUserW` for the server and then waits in `ConnectNamedPipe`, which has
+  no time limit. Wine has the same. **Done when** a start that fails ends the custom action with an error.
 - **arm64 started with `/DEBUG`: when a critical process ends, the system stops at a breakpoint instead of with 0xF4 (OPEN, from reading
   the code, 2027-01-01, owner rpi-bringup).** The screen and the log then don't name the process. With no debugger attached, `KdReceivePacket` (`kd-rust`
   `kdio.rs`) reports an answer without a length, so the kernel's question "Break or Ignore?" gets its own first letters as the answer, and
@@ -2554,6 +2566,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `guestfwd gfN: rescued by reconnect` in its summary.json (the smoke's `net` stage, the gate's
   `smoke:net`). **Done when:** 50 net runs in a row pass.
 
+- **net suite: two tests ask a DNS server on the internet (OPEN, filed 2027-01-01 by lint-rs).**
+  `test_tdi_datagram_roundtrip` (`TDI dgram self-test: datagram upcall TIMED OUT`) failed in 6 of 1,748 saved net logs, the last
+  one in batch 558's first gate, `20270101-203217-CA2KeE`, and then in every run from 22:27 on that evening, often together with
+  `test_usermode_winsock_roundtrip`. Commit ef7fd17249c was green at 21:53 and red at 22:34.
+  **Cause of that evening's failures:** both tests sent the same fixed packet, with query ID 0x1234, and 1.1.1.1, the first DNS
+  server of the PC (the only one slirp asks), didn't answer that packet for a while: from 22:43:24, 0 of 60 answers, and 60 of 60
+  to the same query with a random ID. Why it does that isn't known. It comes and goes: at 22:41 it answered 12 of 12.
+  Each query has an ID of its own since batch 559. Whether the same was behind the earlier six isn't proven.
+  **Owner:** lint-rs. **Plan:** this entry. **Next:** both tests ask a small DNS server of our own on the host, with fixed answers, and
+  a query to the internet only warns. **Done when:** the net suite passes with the PC's internet connection off.
+
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
   (`ARM3/sysldr.rs`) now maps each section of a driver loaded by `MmLoadSystemImage` with its
@@ -2854,18 +2877,27 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `TPM_RIGHTBUTTON` the menu stays open and keeps the mouse; the C does the same. Probably also: the click that closes a menu doesn't
   reach the window below it. **Owner:** upstream-sync. **Plan:** this entry. **Next:** end the menu on such a click whatever the flags.
   **Done when:** a right click on another window closes the menu and activates that window, as on Windows 11.
+- **The suites' lists count failed checks and don't say which (OPEN, 2027-01-01).** A `lines` row in
+  `tools/payloads/*/ratchet-*.txt` holds a number. If one old failure goes away and a new one comes in the same run,
+  the number stays and the run is green. Two subtests are checked by name already, with a `steady` row: oleacc `main` and
+  user32 `menu` of `wow64winetest`.
+  **Owner:** lint-rs. **Plan:** this entry. **Next:** see in the saved runs which other subtests fail in the same checks every
+  time, and give those a `steady` row. **Done when:** a new failed check is red even if another one went away.
 - **A window activated from another thread gets the focus only later (OPEN, seen 2026-12-27 by
   merge-integrator in 2 of 16 wow64-wine boots of batch 539, amd64, 2 CPUs; in none of 30 boots
   before it, which is no proof that it is new).** `co_IntSetForegroundMessageQueue`
   (`win32k-rust/src/focus.rs`) makes the other thread's queue foreground at once, but only posts the
   activation (POSTEVENT_SAW), and the focus is set at the end of `co_IntSetActiveWindow` in that thread.
-  - **oleacc `main` main.c:1074** (`20261227-171436-ScHisY`): a second thread calls ShowWindow and
+  - **oleacc `main` main.c:1074** (`20261227-171436-ScHisY`, `20270101-161445-ifip3c`): a second thread calls ShowWindow and
     reads the focus right after. ShowWindow doesn't wait, so GetGUIThreadInfo(0) finds the new queue
     without a focus. Clear from the code.
   - **user32 `menu` menu.c:658** (`20261227-172801-JKsXIK`), TrackPopupMenu returns 0: LIKELY the same,
     not shown. A deactivation posted earlier (POSTEVENT_DAW) would arrive in the menu loop,
     `IntDeactivateWindow` sends WM_CANCELMODE to the capture window, and `MENU_EndMenu` ends the menu.
     Which thread took the foreground is unknown.
+
+  Both have a `repeat` row in `tools/payloads/wow64winetest/ratchet-amd64.txt`: the gate repeats the lane once if
+  nothing else got worse. The rows go with the fix.
 
   **Owner:** conformance. **Plan:** this entry. **Next:** loop both tests on amd64 with 2 CPUs under
   load; log who took the foreground when a menu is cancelled; measure on Windows 11 whether the focus is
@@ -3159,25 +3191,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s. (One `usbunplug` boot passing on arm64
   was part of this; three have.)
 
-- **With one processor, services may not be told when a USB disk comes or goes (found 2027-01-01, amd64-bios).** In
-  `usbunplug` the disk was back after 0.9 and 1.3 s without a read error, but 30 s later the payload's service had got no
-  `SERVICE_CONTROL_DEVICEEVENT` at all. Red on `5882110c413` (`20270101-150248-e4Vbse`) and on `7396ad1c6cb`
-  (`20270101-135246-MF6p3v`), one run each; with four processors `7396ad1c6cb` passes all eight cycles (`20270101-145933-iS0gTU`).
-  Cause not proven. Suspected: umpnpmgr's event thread sends `WM_DEVICECHANGE` to every window and waits for each
-  answer before it takes the next event (`event.rs`), so a busy window holds up all later ones.
-  **Owner:** CRT. **Plan:** this entry, branch `device-broadcast`. **Next:** run `usbunplug` with a window that answers no
-  messages, without and with the notice sent without waiting. **Done when:** that payload passes three times with one
-  processor, with the 30 s limit unchanged.
+- **A program's window that doesn't answer can still hold up device events (found 2027-01-01).** umpnpmgr's event thread
+  sends `WM_DEVICECHANGE` with the event's data to each window registered for it (`RegisterDeviceNotification`) and
+  waits for the answer (`event.rs`), since the data must stay valid until then. The general notice to all windows no
+  longer waits. From reading the code, no test yet. **Owner:** CRT. **Next:** measure how long Windows 11 waits for such a
+  window. **Done when:** `usbunplug` passes with a registered window that answers nothing.
 
-- **With one processor, `sysfbprobe` may stop before its sleep request (found 2027-01-01, amd64-bios).** The payload's last
-  line is "root enabled"; it then draws on the screen and asks for sleep, and neither an answer nor an end comes within
-  its time. The rest of the system goes on. Red on `5882110c413` (`20270101-152448-w7H0E6`) and on `7396ad1c6cb`
-  (`20270101-141505-3wkQLW`), one run each, both with the 32-bit user32 tests on the medium (a tree with `build-i386-tests`).
-  Green without those tests on `5882110c413` (`20270101-145149-MvZZ6h`), and with them and four processors on
-  `7396ad1c6cb` (`20270101-144854-bA8f1F`). Cause not known.
-  **Owner:** CRT. **Plan:** this entry. **Next:** a run on a build that prints each step, in the payload and in
-  `NtSetSystemPowerState`. **Done when:** the call that stops is named and fixed, and the payload passes three times with one
-  processor and those tests, with its time limit unchanged.
+- **Kernel stacks are never swapped out, and the worker threads' switch for it looks inverted (found 2027-01-01).**
+  `ExSwapinWorkerThreads` (`work.rs`) skips the workers with `ExWorkerCanWaitUser`, as the C does, although those wait in
+  user mode and so are the ones whose stack could go. Nothing ever calls it with TRUE either, so swapping stays forbidden
+  after a wake-up. No effect today. **Owner:** nobody. **Done when:** whoever builds stack swapping has settled both.
+
 - **arm64: an unplugged USB disk is sometimes noticed only after more than a minute (OPEN, found 2026-12-26,
   smp-bringup).** 65 s and 81 s in `20261226-130258-9VTBb4` and `20261226-133447-O8haMF` (`usbunplug`, two CPUs); all
   eight rounds still passed. It may be the starvation in the usbstorm entry above. That is settled only when the
@@ -3914,12 +3938,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261227-091157-9zEmeL`), 25 in 12 boots with the page protection work of the same day (for example
   `20261227-085437-iGv6Kh`). Early versions of the test lost their own process that way, too
   (`20261227-020240-YF8i37`).
-  arm64 has it too, in conformance while MmMdl has used up the memory: always the write at ntdll +0x31110,
+  arm64 has it too, in conformance while MmMdl has used up the memory: the write in ntdll's `RtlpFindAndCommitPages` (+0x31110 in batch 556),
   6 bytes before a page boundary in the runs whose address is known, not near the thread's stack
   (`20261231-201741-AYNSNq`, `20270101-001158-xScqtP`, `20270101-024200-AiUIJF`, `20270101-055233-i7CNum`, `20270101-055619-Eg3slf`).
   There the heap writes to a page it has just committed while no page is free. Since 31 December it has come in most such runs.
   In `AiUIJF` and `i7CNum` it was explorer. The system started it again, but the new one leaves the startup programs out, so probe `viewprot` never ran and the lane was red
   (PROBE_NEVER_RAN); the repeat was green. The guest had not died.
+  In `20270101-125405-uHfmJU` explorer's first exception was the same 0xC0000006 one step later, in ntdll's
+  `RtlpInsertFreeBlockHelper` (+0x303E4 there); more than a hundred faults while reporting it followed, so its exit code was 0xC0000005.
   A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** measure on Windows 11 whether a driver can take the last pages through MDLs at all, and set the same limit if it can't; that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
 - **Payload `reclaimtlb` sometimes gives no result before the time limit (open, found 2026-12-27,
   amd64, 1 GB, two processors).** The program starts, uses up the memory, and nothing comes from it for
