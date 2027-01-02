@@ -1,0 +1,19 @@
+# sockwait: socket requests that have to wait. Timeouts end them, an overlapped one returns at once, its event, completion
+# routine or port says when it's done, and it can be cancelled. It connects to itself, so the same program runs on Windows 11.
+#   tools/payloads/sockwait/build.sh <arch>
+#   VIBEOS_PAYLOAD=sockwait ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload sockwait
+name: sockwait
+description: socket requests that have to wait end at their timeout, return at once if overlapped, and can be cancelled
+
+build_hint: "tools/payloads/sockwait/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/sockwait/sockwait-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/sockwait.exe
+
+test:
+  launch_marker: "[SOCKWAIT] done"
+  pass_marker: "[SOCKWAIT] done VERDICT=PASS"
+  launch_drain_secs: 300
