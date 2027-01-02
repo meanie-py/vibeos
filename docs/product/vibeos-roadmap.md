@@ -1997,6 +1997,10 @@ Open items moved out of docs archived that day. None has an owner.
   2027-01-01, owner none).** The BIOS starts from the first disk, and setup leaves that one alone. Text setup says so and
   names the way out, another boot order; the graphical one only says that there is no system partition.
   **Done when** the graphical setup says it too.
+- **Graphical setup: no test formats a partition that held files, to the end (OPEN, 2027-01-02, owner conformance).**
+  The payload `setupgui` stops at Cancel. Found by reading: if the record of the chosen format can't be allocated,
+  the dialog still counts as answered and setup goes on without formatting (the C does the same).
+  **Done when** a payload case formats an NTFS partition on a scratch disk and the install onto it starts.
 - **msi waits for a custom action server that did not start (OPEN, 2027-01-01, owner none).** Found by reading.
   `custom.rs` ignores the result of `CreateProcessAsUserW` for the server and then waits in `ConnectNamedPipe`, which has
   no time limit. Wine has the same. **Done when** a start that fails ends the custom action with an error.

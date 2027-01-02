@@ -10,6 +10,7 @@
 #define IDC_PARTITION 2041
 #define IDC_PARTFORMAT 2044
 #define IDC_FSTYPE 2096
+#define IDC_DESTDRIVE 2054
 #define WIZARD_NEXT 0x3024 /* comctl32's own number of the Next button */
 
 static int failures;
@@ -183,7 +184,7 @@ int main(void)
     char folder[MAX_PATH], path[MAX_PATH + 40];
     STARTUPINFOA start = {sizeof start};
     PROCESS_INFORMATION process;
-    HWND wizard, tree = NULL, dialog, warning;
+    HWND wizard, tree = NULL, button, dialog, warning;
     DWORD before = sum();
     int i;
     check(before != 0, "the disk can be read");
@@ -199,7 +200,10 @@ int main(void)
     }
     if (!check(tree != NULL, "the page with the partitions comes")) goto end;
 
-    if (!check(next_partition(wizard, tree), "the first partition is selected")) goto end;
+    /* Setup itself selects the first partition, the one with NTFS. */
+    Sleep(1000);
+    button = control(wizard, IDC_PARTFORMAT);
+    if (!check(button && IsWindowEnabled(button), "a partition is selected from the start")) goto end;
     next(wizard);
     dialog = find(IDC_FSTYPE, NULL, 20);
     if (!check(dialog != NULL, "NTFS: setup asks how to format it")) goto end;
@@ -221,6 +225,12 @@ int main(void)
     check(!find(IDC_FSTYPE, NULL, 0), "FAT: no format dialog, the partition is kept");
     check(!control(wizard, IDC_PARTITION), "the next page comes");
 end:
+    if (setup && (button = control(wizard, IDC_DESTDRIVE))) {
+        SendMessageA(button, WM_GETTEXT, sizeof path, (LPARAM)path);
+        say("setup would install on: %s", path);
+        /* The second partition is the one with FAT. */
+        check(strstr(path, "artition 2") != NULL, "that is the partition with FAT");
+    }
     if (setup) {
         DWORD code = 0;
         GetExitCodeProcess(process.hProcess, &code);
