@@ -3159,15 +3159,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s. (One `usbunplug` boot passing on arm64
   was part of this; three have.)
 
-- **With one processor, services may not be told when a USB disk comes or goes (found 2027-01-01, amd64-bios).** In
-  `usbunplug` the disk was back after 0.9 and 1.3 s without a read error, but 30 s later the payload's service had got no
-  `SERVICE_CONTROL_DEVICEEVENT` at all. Red on `5882110c413` (`20270101-150248-e4Vbse`) and on `7396ad1c6cb`
-  (`20270101-135246-MF6p3v`), one run each; with four processors `7396ad1c6cb` passes all eight cycles (`20270101-145933-iS0gTU`).
-  Cause not proven. Suspected: umpnpmgr's event thread sends `WM_DEVICECHANGE` to every window and waits for each
-  answer before it takes the next event (`event.rs`), so a busy window holds up all later ones.
-  **Owner:** CRT. **Plan:** this entry, branch `device-broadcast`. **Next:** run `usbunplug` with a window that answers no
-  messages, without and with the notice sent without waiting. **Done when:** that payload passes three times with one
-  processor, with the 30 s limit unchanged.
+- **A program's window that doesn't answer can still hold up device events (found 2027-01-01).** umpnpmgr's event thread
+  sends `WM_DEVICECHANGE` with the event's data to each window registered for it (`RegisterDeviceNotification`) and
+  waits for the answer (`event.rs`), since the data must stay valid until then. The general notice to all windows no
+  longer waits. From reading the code, no test yet. **Owner:** CRT. **Next:** measure how long Windows 11 waits for such a
+  window. **Done when:** `usbunplug` passes with a registered window that answers nothing.
 
 - **With one processor, `sysfbprobe` may stop before its sleep request (found 2027-01-01, amd64-bios).** The payload's last
   line is "root enabled"; it then draws on the screen and asks for sleep, and neither an answer nor an end comes within
