@@ -2557,19 +2557,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `guestfwd gfN: rescued by reconnect` in its summary.json (the smoke's `net` stage, the gate's
   `smoke:net`). **Done when:** 50 net runs in a row pass.
 
-- **net suite: the DNS reply of `test_tdi_datagram_roundtrip` doesn't come within its 10 s (OPEN flake,
-  filed 2027-01-01 by lint-rs).** The log says `TDI dgram self-test: datagram upcall TIMED OUT`. In 6 of the
-  1,748 saved net logs: `20261231-022922-X5R4ux`, `20261231-070206-XXVlCw`, `20261231-071217-ljfsDg`,
-  `20261231-071546-wGHFdm`, `20261231-071932-awJwEp` and batch 558's first gate,
-  `20270101-203217-CA2KeE` (`smoke-net-a1`; green on the retry).
-  **Probably the answer from outside, not our stack:** in all six, the queries that programs sent to the
-  same server from sockets of their own went without an answer over the same seconds and were repeated;
-  four of the six runs fell within 20 minutes of one morning; and in five of the six a later query of a
-  program (`UDP DNS OK`) was answered over the same stack. slirp passes the query to the host's resolver, so an answer needs the internet.
-  Not proven: no packets were recorded.
-  **Owner:** lint-rs. **Plan:** this entry. **Next:** have the self-test (`netstack-rust/src/tdidgtest.rs`)
-  repeat its query every two seconds, as DNS clients do, and let the harness say whether the host itself
-  could resolve the name at the time. **Done when:** a run fails here only when the host could resolve it.
+- **net suite: two tests ask a DNS server on the internet (OPEN, filed 2027-01-01 by lint-rs).**
+  `test_tdi_datagram_roundtrip` (`TDI dgram self-test: datagram upcall TIMED OUT`) failed in 6 of 1,748 saved net logs, the last
+  one in batch 558's first gate, `20270101-203217-CA2KeE`, and then in every run from 22:27 on that evening, often together with
+  `test_usermode_winsock_roundtrip`. Commit ef7fd17249c was green at 21:53 and red at 22:34.
+  **Cause of that evening's failures:** both tests sent the same fixed packet, with query ID 0x1234, and 1.1.1.1, the first DNS
+  server of the PC (the only one slirp asks), didn't answer that packet for a while: from 22:43:24, 0 of 60 answers, and 60 of 60
+  to the same query with a random ID. Why it does that isn't known. It comes and goes: at 22:41 it answered 12 of 12.
+  Each query has an ID of its own since batch 559. Whether the same was behind the earlier six isn't proven.
+  **Owner:** lint-rs. **Plan:** this entry. **Next:** both tests ask a small DNS server of our own on the host, with fixed answers, and
+  a query to the internet only warns. **Done when:** the net suite passes with the PC's internet connection off.
 
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`

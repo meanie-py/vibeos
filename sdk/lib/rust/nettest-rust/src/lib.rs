@@ -63,6 +63,7 @@ extern "system" {
     fn closesocket(s: SOCKET) -> c_int;
     fn OutputDebugStringA(s: *const c_char);
     fn Sleep(ms: u32);
+    fn QueryPerformanceCounter(count: *mut i64) -> c_int;
 }
 
 /// This test owns guestfwd port 9997 exclusively — see tests/qemu/vm.py GUESTFWD_ECHO_PORTS.
@@ -88,7 +89,7 @@ impl<const N: usize> Line<N> {
     fn emit(&mut self) {
         let end = self.len.min(N - 1);
         self.buf[end] = 0;
-        unsafe { OutputDebugStringA(self.buf.as_ptr() as *const c_char) };
+        mark(&self.buf);
     }
 }
 
@@ -116,13 +117,32 @@ macro_rules! markf {
     }};
 }
 
-/// A static DNS query for "example.com" A (same wire bytes the kernel test uses).
+/// A DNS query for "example.com" A. `send_dns_query` fills in the first two bytes, its ID.
 static DNS_QUERY: [u8; 29] = [
-    0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 7, b'e', b'x', b'a',
+    0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 7, b'e', b'x', b'a',
     b'm', b'p', b'l', b'e', 3, b'c', b'o', b'm', 0, 0x00, 0x01, 0x00, 0x01,
 ];
 
 const SOCKADDR_LEN: c_int = core::mem::size_of::<SockaddrIn>() as c_int;
+
+/// Sends the query with a new ID and returns that; None if it can't be sent. With a fixed ID the packet is
+/// the same in every boot, and a public resolver stopped answering exactly that packet for a while
+/// (2027-01-01). The C has the fixed one.
+unsafe fn send_dns_query(s: SOCKET) -> Option<[u8; 2]> {
+    let mut count = 0i64;
+    QueryPerformanceCounter(&mut count);
+    let id = ((count ^ (count >> 16)) as u16).to_be_bytes();
+    let mut query = DNS_QUERY;
+    query[..2].copy_from_slice(&id);
+    let to = SockaddrIn::new(DNS_PORT, DNS_IP);
+    let sent = sendto(s, query.as_ptr() as *const c_char, query.len() as c_int, 0, &to, SOCKADDR_LEN);
+    (sent > 0).then_some(id)
+}
+
+/// Whether these bytes are the reply to the query with this ID.
+fn is_reply(reply: &[u8], id: [u8; 2]) -> bool {
+    reply.len() >= 12 && reply[..2] == id
+}
 
 /// Real usermode TCP round-trip: connect to the slirp echo, send, recv.
 unsafe fn test_tcp() -> bool {
@@ -181,16 +201,15 @@ unsafe fn test_udp() -> bool {
             markf!("[NETTEST] UDP socket() failed, WSAGetLastError={}\n", WSAGetLastError());
             return false;
         }
-        let sa = SockaddrIn::new(DNS_PORT, DNS_IP);
 
-        if sendto(s, DNS_QUERY.as_ptr() as *const c_char, DNS_QUERY.len() as c_int, 0, &sa, SOCKADDR_LEN) > 0 {
+        if let Some(id) = send_dns_query(s) {
             // Bounded receive wait so we don't block forever on a drop.
             let tmo: u32 = 3000;
             setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tmo as *const u32 as *const c_char, 4);
             let mut from = SockaddrIn::new(0, [0; 4]);
             let mut fromlen = SOCKADDR_LEN;
             let n = recvfrom(s, rx.as_mut_ptr() as *mut c_char, rx.len() as c_int, 0, &mut from, &mut fromlen);
-            if n > 0 {
+            if n > 0 && is_reply(&rx[..n as usize], id) {
                 closesocket(s);
                 markf!("[NETTEST] usermode winsock UDP DNS OK ({} bytes via ws2_32->AFD->netstack)\n", n);
                 return true;
@@ -264,18 +283,18 @@ unsafe fn test_internet() -> bool {
         markf!("[NETTEST] INET dns socket() failed {}\n", WSAGetLastError());
         return false;
     }
-    let sa = SockaddrIn::new(DNS_PORT, DNS_IP);
-    if sendto(s, DNS_QUERY.as_ptr() as *const c_char, DNS_QUERY.len() as c_int, 0, &sa, SOCKADDR_LEN) <= 0 {
+    let Some(id) = send_dns_query(s) else {
         markf!("[NETTEST] INET dns sendto failed {}\n", WSAGetLastError());
         closesocket(s);
         return false;
-    }
+    };
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tmo as *const u32 as *const c_char, 4);
     let mut from = SockaddrIn::new(0, [0; 4]);
     let mut fromlen = SOCKADDR_LEN;
     let n = recvfrom(s, rx.as_mut_ptr() as *mut c_char, rx.len() as c_int, 0, &mut from, &mut fromlen);
     closesocket(s);
-    let ip = match if n > 0 { dns_get_a(&rx[..n as usize]) } else { None } {
+    let reply = &rx[..n.max(0) as usize];
+    let ip = match if is_reply(reply, id) { dns_get_a(reply) } else { None } {
         Some(ip) => ip,
         None => {
             mark(b"[NETTEST] INET could not resolve example.com\n\0");
@@ -366,6 +385,7 @@ mod tests {
         assert_eq!(dns_get_a(&r), Some([93, 184, 216, 34]));
         assert_eq!(dns_get_a(&r[..r.len() - 1]), None);
         assert_eq!(dns_get_a(&r[..11]), None);
+        assert!(is_reply(&r, [0, 0]) && !is_reply(&r, [0, 1]) && !is_reply(&r[..11], [0, 0]));
     }
 
     #[test]
