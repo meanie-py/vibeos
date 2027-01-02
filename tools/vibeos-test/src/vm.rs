@@ -1415,6 +1415,7 @@ impl Vm {
             need: vm_memory::need(&args, default, accel),
             landing: class == "integration",
             winref: false,
+            keep: vm_memory::KEEP,
             fair: on(env, "VIBEOS_HOSTLOCK_FAIR"),
             meta: json!({"v":1,"pid":std::process::id(),"kind":format!("boot:{}", self.config.arch),"cwd":self.repo,"work_dir":self.config.work_dir,"job_class":class}),
             timeout,

@@ -17,6 +17,11 @@ guest against that. `vibeos-cli winref` (`tests/qemu/cli/winref.py`, guest scrip
   runner copies it to `C:\winref\payload` (tests write beside their own .exe), runs
   `run.cmd` elevated, relays every line to COM1 (`OUT: ...`), prints `WINREF: exit=<n>`,
   powers off. The overlay is discarded. ~1.5 min on WHPX.
+  `winref run` uses WHPX unless `--accel tcg` is given; the other commands use TCG, since
+  WHPX dies on this host while Windows installs or restarts after a bugcheck.
+- **Memory:** 6 GiB unless `--mem` says otherwise. One reference VM runs at a time on the host, and
+  it waits until Windows has 10 GiB left to commit besides it, so that the lanes' VMs go on. `VIBEOS_WINREF_LEAVE_GIB=4` asks for
+  less on purpose; the log says so.
 - **Maintenance:** `winref maint <script.ps1>` boots the base itself with the script as a
   payload; `--keys` types it into Win+R over QMP when the runner itself is broken.
   Snapshot first. `post-install` is the pristine result of the install.
