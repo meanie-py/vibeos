@@ -406,6 +406,11 @@ all included), then auto-triage on failure.
   crash whose cause is in a structure and not on the serial line. Copy the image and
   the binaries of that build away before the next build. `VIBEOS_HANG_RAM=0` turns
   both off, `VIBEOS_HANG_RAM_DIR` moves them.
+- `--tripwire "KD=KDBG"` (amd64) boots with the kernel's built-in debugger on: it stops at a
+  breakpoint, at a fault nobody handles and at a BUGCHECK, with a prompt (`kdb:>`) on the serial
+  line. The smoke answers every prompt with `cont`. With `KD=KDBG KD=BREAK` the boot stops once
+  on purpose, the smoke types `smoke_checks::DEBUGGER_COMMANDS` and a `debugger` stage grades
+  the answers. Nothing else turns it on; an installed system can, with the boot option `/KDBG`.
 - `--tripwire "SPECIALPOOL=Gla5"` arms per-boot kernel debug knobs via QEMU
   fw_cfg (no media rebuild; kernel side `ntoskrnl-rust/src/tripwire.rs`) —
   special pool turns silent pool corruption into an immediate symbolicated
@@ -898,6 +903,15 @@ when the screen stays blank or a page never appears. The pictures are in `<run>/
 pages/`, named by page. A plain `amd64-uefi` install also answers setup's questions by keyboard,
 page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
 always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmware in that resolution.
+
+**Disks that hold something.** `VIBEOS_INSTALL_PAGES=1` runs `tests/qemu/test_setup_answers.py`
+instead: text setup by keyboard on a disk with an NTFS and a FAT32 partition with files, and on a
+GPT disk. ENTER alone must keep every file, ESC on each page must leave the disk byte for byte as
+it was, and L formats the chosen partition only. With several disks, setup writes to the one that the
+user or the answer file chose, and asks first where the BIOS starts from another one; the other disks
+are compared byte for byte, also after two unattended installs onto the second disk. `VIBEOS_INSTALL_NEIGHBOUR=1`
+is a whole install (by keyboard) behind a partition with a file: setup must not change a byte of
+it, and the installed system must leave the file whole. The payload `setupgui` asks the GUI setup.
 
 **32-bit programs.** On amd64 every image in the installed `SysWOW64` must be x86, and the test
 starts the 32-bit Command Prompt from the desktop and checks its program-folder variables there.

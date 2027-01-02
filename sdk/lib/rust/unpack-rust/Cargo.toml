@@ -1,0 +1,20 @@
+# unpack-rust — unpacking archives inside the chosen folder. See src/lib.rs.
+[package]
+name = "unpack-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+
+[lib]
+# rlib: the programs that unpack archives pull it in as a path dependency.
+crate-type = ["rlib"]
+
+# None on purpose: names are UTF-16 slices, so every island can use it.
+[dependencies]
+
+[package.metadata.difftest]
+# Run the #[test]s in `vibeos-cli difftest` (and so in the gate).
+host-tests = true

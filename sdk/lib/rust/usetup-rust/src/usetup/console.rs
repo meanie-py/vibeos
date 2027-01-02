@@ -152,7 +152,7 @@ pub unsafe extern "system" fn AllocConsole() -> BOOL {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn AttachConsole(dwProcessId: DWORD) -> BOOL {
+pub extern "system" fn AttachConsole(dwProcessId: DWORD) -> BOOL {
     (FALSE) as i32
 }
 

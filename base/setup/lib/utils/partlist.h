@@ -118,6 +118,7 @@ typedef struct _DISKENTRY
 
     /* BIOS Firmware parameters */
     BOOLEAN BiosFound;
+    BOOLEAN HoldsUnknownData; /* No partitions, but the disk isn't empty either */
     ULONG HwAdapterNumber;
     ULONG HwControllerNumber;
     ULONG HwDiskNumber;         /* Disk number currently assigned on the system */

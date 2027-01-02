@@ -1263,7 +1263,8 @@ unsafe extern "C" fn Imm32CompStrWToCharA(hWnd: HWND, pCS: *const COMPOSITIONSTR
     let mut pNext: PCWSTR = core::ptr::null();
     while *pCurrent != 0 {
         'body: {
-            pNext = CharNextW(pCurrent) as PCWSTR;
+            // One unit at a time: CharNextW would go over combining marks.
+            pNext = pCurrent.add(1);
             if *pNext == 0 {
                 PostMessageA(hWnd, WM_IME_REPORT, (IR_STRINGEND) as WPARAM, 0);
             }
@@ -1298,7 +1299,7 @@ unsafe extern "C" fn Imm32CompStrWToCharW(hWnd: HWND, pCS: *const COMPOSITIONSTR
 
     let mut pNext: PCWSTR = core::ptr::null_mut();
     while *pCurrent != 0 {
-        pNext = CharNextW(pCurrent) as PCWSTR;
+        pNext = pCurrent.add(1);
 
         if *pNext == 0 {
             PostMessageW(hWnd, WM_IME_REPORT, (IR_STRINGEND) as WPARAM, 0);

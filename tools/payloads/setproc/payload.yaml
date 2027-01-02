@@ -1,0 +1,18 @@
+#   VIBEOS_PAYLOAD=setproc ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload setproc
+name: setproc
+description: processors, working set limits and memory figures of a process
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/setproc/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/setproc/setproc-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/setproc.exe
+
+test:
+  quiet: true
+  launch_marker: "[SETPROC] done"
+  pass_marker: "[SETPROC] done VERDICT=PASS"
+  launch_drain_secs: 600

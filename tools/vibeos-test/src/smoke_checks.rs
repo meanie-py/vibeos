@@ -28,8 +28,10 @@ fn with_tail(first: impl Into<String>, extra: Vec<String>) -> Vec<String> {
     out
 }
 pub fn booted_kernel(text: &str) -> Option<String> {
-    re(r"(?i)\[FLDR\] load \S*[\\/](ntoskrnl\.exe|ntkrnlmp\.exe)")
+    // The kernel's own line first: an installed system loads the MP kernel as ntoskrnl.exe.
+    re(r"\[KRNLBASE\] this kernel is (ntoskrnl\.exe|ntkrnlmp\.exe)")
         .captures(text)
+        .or_else(|| re(r"(?i)\[FLDR\] load \S*[\\/](ntoskrnl\.exe|ntkrnlmp\.exe)").captures(text))
         .map(|c| c[1].to_lowercase())
 }
 pub fn booted_hal(text: &str) -> Option<String> {
@@ -220,6 +222,57 @@ pub fn tripwire_check(text: &str, root: &Path) -> Value {
         ));
     }
     json!({"status":"fail","detail":format!("the kernel refused the tripwire: {first}"),"salient":errors})
+}
+/// What a boot with `KD=KDBG KD=BREAK` types at the kernel debugger's prompt, and what the answer
+/// has to contain. The addresses without memory behind them are the point: a debugger is used on
+/// a system that is already in trouble.
+pub const DEBUGGER_COMMANDS: &[(&str, &str)] = &[
+    ("regs", r"RIP +0x[0-9a-f]+:0x[0-9a-f]{16}"),
+    ("bt", r"Frames:\s+\[[0-9a-f]{16}\] <ntoskrnl\.exe:[0-9a-f]+>"),
+    ("x rsp L 4", r">:( [0-9a-f]{8}){4}"),
+    ("x 0 L 4", r"<0+>:( \?{8}){4}"),
+    ("x 0xffffdeadbeef0000 L 4", r"<ffffdeadbeef0000>:( \?{8}){4}"),
+    ("disasm rip L 4", r"(<ntoskrnl\.exe:[0-9a-f]+>: .+\s+){4}"),
+    ("disasm 0xffffdeadbeef0000 L 1", r"<ffffdeadbeef0000>: *<INVALID>"),
+    ("proc list", r"\*0x00000004 .*System"),
+    ("thread list", r"\*0x00000008 "),
+    ("mod", r"[0-9a-f]{16}  [0-9a-f]{8}  ntoskrnl\.exe"),
+    ("!poolfind Irp?", r"[0-9a-f]{16} size: +\d+ previous size: +\d+  \(Allocated\)  Irp"),
+    ("!pool {pool}", r"NonPagedPool region[\s\S]*\*[0-9a-f]{16} size: .*Irp"),
+    ("!pool 0xffffdeadbeef0000", r"Address not accessible!"),
+];
+/// Whether the debugger stopped, answered each of `DEBUGGER_COMMANDS` and let the system go on:
+/// null unless the boot asked for the stop with `KD=BREAK`.
+pub fn debugger_check(text: &str, e: &Env) -> Value {
+    if !env(e, "VIBEOS_TRIPWIRE").split([' ', ';']).any(|t| t == "KD=BREAK") {
+        return Value::Null;
+    }
+    // Each prompt's piece begins with the command, as the debugger echoes it.
+    // VIBEOS_SERIAL_TIMESTAMPS puts the time before each line.
+    let text = re(r"\[\+ *\d+\.\d+\] ").replace_all(text, "").replace('\r', "");
+    let pieces: Vec<&str> = text.split("kdb:>").skip(1).collect();
+    let mut wrong = Vec::new();
+    for (n, (command, want)) in DEBUGGER_COMMANDS.iter().enumerate() {
+        match pieces.get(n) {
+            None => {
+                wrong.push(format!("`{command}`: no prompt for it"));
+                break;
+            }
+            Some(piece) if !re(want).is_match(piece) => {
+                let got: Vec<&str> = piece.lines().map(str::trim).filter(|l| !l.is_empty()).take(4).collect();
+                wrong.push(format!("`{command}`: {}", got.join(" | ")));
+            }
+            Some(_) => {}
+        }
+    }
+    if wrong.is_empty() && !pieces.last().is_some_and(|p| p.contains("the debugger let go")) {
+        wrong.push("the system didn't go on after `cont`".into());
+    }
+    if wrong.is_empty() {
+        let detail = format!("stopped, {} commands answered, went on", DEBUGGER_COMMANDS.len());
+        return json!({"status":"ok","detail":detail,"salient":[]});
+    }
+    json!({"status":"fail","detail":format!("{} of {} commands", wrong.len(), DEBUGGER_COMMANDS.len()),"salient":wrong})
 }
 /// What a boot with `SPECIALPOOL=` armed really covered: null when it wasn't asked for, else a
 /// stage's `status`, `detail` and `salient`. A clean run says nothing about an allocation that
@@ -827,6 +880,42 @@ mod tests {
             "AHCI_POLLING"
         );
         assert!(ahci_irq_check("ahci_irq_raise\nahci_cmd_done\nahci_irq_lower\n", &env).is_null());
+    }
+    #[test]
+    fn the_debuggers_answers_are_checked_one_by_one() {
+        let on = Env::from([("VIBEOS_TRIPWIRE".to_owned(), "KD=KDBG KD=BREAK".to_owned())]);
+        let block = "fffffa8000123450 size:   10 previous size:    2  (Allocated)  Irp ";
+        let answers = [
+            "CS:RIP  0x0010:0xfffff800002fe036",
+            "Frames:\n[fffff880756f7448] <ntoskrnl.exe:fe036>",
+            "<fffff880756f7448>: 00371d0a fffff800 76697244 20737265",
+            "<0000000000000000>: ???????? ???????? ???????? ????????",
+            "<ffffdeadbeef0000>: ???????? ???????? ???????? ????????",
+            "<ntoskrnl.exe:1>: int3\n<ntoskrnl.exe:2>: ret\n<ntoskrnl.exe:3>: nop\n<ntoskrnl.exe:4>: nop\n",
+            "<ffffdeadbeef0000>: <INVALID>",
+            " *0x00000004  In Memory   System",
+            " *0x00000008  Running   31",
+            "  fffff80000200000  00456000  ntoskrnl.exe",
+            block,
+            &format!("Allocation is from NonPagedPool region\n*{block}"),
+            "Address not accessible!",
+        ];
+        let log = |answers: &[&str]| {
+            let typed = answers.iter().zip(DEBUGGER_COMMANDS).map(|(a, (c, _))| format!("\r\nkdb:> {c}\r\n{a}\r\n"));
+            typed.collect::<String>() + "\nkdb:> cont\n"
+        };
+        let good = log(&answers) + "[SEH-TRY] the debugger let go\n";
+        assert_eq!(debugger_check(&good, &on)["status"], "ok", "{}", debugger_check(&good, &on));
+        assert!(debugger_check(&good, &Env::new()).is_null());
+        let stamped = good.replace('\n', "\n[+    6.926] ");
+        assert_eq!(debugger_check(&stamped, &on)["status"], "ok", "{}", debugger_check(&stamped, &on));
+        let stuck = debugger_check(&log(&answers), &on);
+        assert_eq!((&stuck["status"], &stuck["salient"][0]), (&json!("fail"), &json!("the system didn't go on after `cont`")));
+        let mut one_wrong = answers;
+        one_wrong[3] = "^ Operand expected";
+        let wrong = debugger_check(&(log(&one_wrong) + "the debugger let go"), &on);
+        assert_eq!(wrong["salient"], json!(["`x 0 L 4`: x 0 L 4 | ^ Operand expected"]));
+        assert_eq!(debugger_check("", &on)["salient"], json!(["`regs`: no prompt for it"]));
     }
     #[test]
     fn dma_faults_are_never_hidden_by_the_desktop() {

@@ -276,55 +276,8 @@ unsafe fn strlen(s: *const u8) -> usize {
     count
 }
 
-unsafe fn strtoull(s: *const u8, endptr: *mut *mut u8, base: i32) -> u64 {
-    let mut p = s;
-    let mut result: u64 = 0;
-    let mut base = base as u32;
-
-    while (*p as char).is_ascii_whitespace() {
-        p = p.add(1);
-    }
-
-    if base == 0 {
-        if *p == b'0' {
-            p = p.add(1);
-            if *p == b'x' || *p == b'X' {
-                base = 16;
-                p = p.add(1);
-            } else {
-                base = 8;
-            }
-        } else {
-            base = 10;
-        }
-    } else if base == 16 && *p == b'0' {
-        let next = *p.add(1);
-        if next == b'x' || next == b'X' {
-            p = p.add(2);
-        }
-    }
-
-    let start = p;
-    while *p != 0 {
-        let digit = match *p {
-            b'0'..=b'9' => (*p - b'0') as u32,
-            b'a'..=b'z' => (*p - b'a' + 10) as u32,
-            b'A'..=b'Z' => (*p - b'A' + 10) as u32,
-            _ => break,
-        };
-        if digit >= base {
-            break;
-        }
-        result = result * (base as u64) + (digit as u64);
-        p = p.add(1);
-    }
-
-    if !endptr.is_null() {
-        let end = if p == start { s } else { p };
-        unsafe { endptr.write(end as *mut u8) };
-    }
-
-    result
+extern "C" {
+    fn strtoull(nptr: *const i8, endptr: *mut *mut i8, base: i32) -> u64;
 }
 
 unsafe fn isspace(c: u8) -> bool {
@@ -478,7 +431,7 @@ unsafe fn RpnpParseExpression(
                     CharacterOffset += i as ULONG;
                     p = p.add(i as usize);
                 } else {
-                    ull = strtoull(p, &raw mut pend, 0);
+                    ull = strtoull(p as *const i8, (&raw mut pend).cast(), 0);
                     if p != pend {
                         RpnOp.Type = RpnOpImmediate;
                         RpnOp.CharacterOffset = CharacterOffset;

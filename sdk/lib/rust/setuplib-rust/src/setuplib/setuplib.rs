@@ -1143,17 +1143,27 @@ pub unsafe extern "system" fn InitSystemPartition(
         );
         OldActivePart = (*PartitionList).SystemPartition;
 
-        if !SystemPartition.is_null()
-            && !(*PartitionList).SystemPartition.is_null()
-            && SystemPartition != (*PartitionList).SystemPartition
-        {
+        // Not in the C, which writes to the disk that the BIOS starts from without a word when it isn't the one that
+        // was chosen for the installation: the caller is asked, with the install partition as the second parameter.
+        let OtherDisk = !SystemPartition.is_null()
+            && (*SystemPartition).DiskEntry != (*InstallPartition).DiskEntry;
+        // With UEFI the current system partition can be on a disk that setup leaves alone.
+        let Replaced = !SystemPartition.is_null()
+            && !OldActivePart.is_null()
+            && SystemPartition != OldActivePart
+            && (*SystemPartition).DiskEntry == (*OldActivePart).DiskEntry;
+        if OtherDisk || Replaced {
             DPRINT1!("We are using a different system partition!!\n");
 
             Result = (FsVolCallback.unwrap_unchecked())(
                 Context,
                 ChangeSystemPartition,
                 SystemPartition as ULONG_PTR,
-                0,
+                if OtherDisk {
+                    InstallPartition as ULONG_PTR
+                } else {
+                    0
+                },
             );
             if Result != FSVOL_DOIT {
                 return (FALSE) as u8;
@@ -1189,9 +1199,8 @@ pub unsafe extern "system" fn InitSystemPartition(
         DPRINT1!("SetActivePartition(0x%p) failed?!\n", SystemPartition);
     }
 
-    if !(*SystemPartition).Volume.is_null() {
-        (*(*SystemPartition).Volume).NeedsCheck = (TRUE) as u8;
-    }
+    // The C marks the system volume for checking here. `FsVolCommitOpsQueue` marks it too, and until then the user can
+    // still choose another partition: a mark made here would have this volume checked, and repaired, all the same.
 
     return (TRUE) as u8;
 }

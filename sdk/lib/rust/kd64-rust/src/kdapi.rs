@@ -155,9 +155,9 @@ extern "C" {
     static mut SeDebugPrivilege: LUID;
 }
 
+use crate::packet::{KdReceivePacket, KdSendPacket};
+
 extern "system" {
-    fn KdSendPacket(packet_type: ULONG, header: PSTRING, data: PSTRING, context: *mut KD_CONTEXT);
-    pub fn KdReceivePacket(packet_type: ULONG, header: PSTRING, data: PSTRING, length: *mut ULONG, context: *mut KD_CONTEXT) -> KDSTATUS; // the one declaration (kdlock, kdprint import it)
     fn KdpAddBreakpoint(address: PVOID) -> ULONG;
     fn KdpDeleteBreakpoint(handle: ULONG) -> BOOLEAN;
     fn KdpDeleteBreakpointRange(start: PVOID, end: PVOID) -> BOOLEAN;
