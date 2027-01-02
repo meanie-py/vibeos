@@ -200,6 +200,7 @@ struct Answer {
 impl Debugger {
     const PROMPT: &'static [u8] = b"kdb:>";
     const KEY: &'static [u8] = b"any other key to continue ---";
+    const BUGCHECK: &'static [u8] = b"*** BUGCHECK";
     /// What to type now, if anything. The debugger drops what was typed before it reads, so an
     /// answer waits for a quiet line and goes again when nothing at all came back.
     fn due(&mut self, text: &[u8], quiet: Duration, now: Instant) -> Option<Vec<u8>> {
@@ -212,6 +213,12 @@ impl Debugger {
         let (prompt, key) = (find(Self::PROMPT), find(Self::KEY));
         if let Some(end) = prompt.max(key) {
             self.searched = end;
+            // After a bugcheck `cont` only leads back to the prompt. Nothing more to type: the
+            // line falls silent and the run ends as it does without the debugger.
+            if text.windows(Self::BUGCHECK.len()).any(|w| w == Self::BUGCHECK) {
+                self.answer = None;
+                return None;
+            }
             let text = if prompt == Some(end) {
                 let command = self.commands.pop_front().map(|c| with_pool_address(&c, text));
                 (command.unwrap_or_else(|| "cont".into()) + "\n").into_bytes()
@@ -1002,6 +1009,9 @@ mod tests {
         assert_eq!(d.due(&text, Duration::ZERO, at(7100)).unwrap(), b"cont\n");
         text.extend(b"cont\n");
         assert_eq!(d.due(&text, quiet, at(20000)), None);
+        text.extend(b"*** BUGCHECK: 0x000000E2\nkdb:> ");
+        assert_eq!(d.due(&text, quiet, at(21000)), None, "it would only stop again");
+        assert_eq!(d.due(&text, quiet, at(30000)), None);
     }
     #[test]
     fn latin1_is_byte_preserving() {

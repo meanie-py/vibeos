@@ -85,6 +85,10 @@ pub static mut RtlpDebugConsolePort: u16 = 0x3F8;
 /// never a hang.
 #[no_mangle]
 pub static RtlpDebugPortLock: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+/// Somebody has waited the whole time already. A parked holder never lets go, so the prints
+/// after that wait only briefly, until the lock is taken again.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+static HOLDER_PARKED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// Interrupts off, then the port lock (bounded). Stores the flags to restore in `*Flags`
 /// and returns whether the lock was taken; pass both to RtlpReleaseDebugPort.
@@ -97,19 +101,22 @@ pub unsafe extern "C" fn RtlpAcquireDebugPort(Flags: *mut usize) -> u8 {
     core::arch::asm!("pushfq", "pop {0}", "cli", out(reg) flags);
     #[cfg(target_arch = "x86")]
     core::arch::asm!("pushfd", "pop {0}", "cli", out(reg) flags);
+    // ~ a few hundred ms: far longer than any one print takes at 115200.
+    let most = if HOLDER_PARKED.load(Ordering::Relaxed) { 1_000 } else { 50_000_000 };
     let mut spins = 0u32;
     while RtlpDebugPortLock
         .compare_exchange_weak(0, 1, Ordering::Acquire, Ordering::Relaxed)
         .is_err()
     {
         spins += 1;
-        // ~ a few hundred ms: far longer than any one print takes at 115200.
-        if spins > 50_000_000 {
+        if spins > most {
+            HOLDER_PARKED.store(true, Ordering::Relaxed);
             *Flags = flags;
             return 0;
         }
         core::hint::spin_loop();
     }
+    HOLDER_PARKED.store(false, Ordering::Relaxed);
     *Flags = flags;
     1
 }
