@@ -3699,63 +3699,6 @@ const QUOTA32_PLAIN: usize = core::mem::offset_of!(Quota32, more);
 const _: () = assert!(core::mem::size_of::<Quota64>() == 88 && QUOTA64_PLAIN == 48);
 const _: () = assert!(core::mem::size_of::<Quota32>() == 56 && QUOTA32_PLAIN == 32);
 
-/// The process classes that set pointer-sized values: the quota limits (1), the exception port (8), the
-/// access token (9), the affinity mask (21) and the device map (23). Handles are sign-extended, and so is
-/// a size of -1, which means "no limit" or "empty the working set"; the mask is zero-extended.
-/// The caller's buffer is read through the kernel, so a bad pointer is an error status.
-unsafe fn set_process_words(Process: HANDLE, Class: ULONG, Buf32: PVOID, Len32: ULONG) -> NTSTATUS {
-    const WORD: usize = core::mem::size_of::<ULONG>();
-    let Right = match Class {
-        1 => Len32 as usize == QUOTA32_PLAIN || Len32 as usize == core::mem::size_of::<Quota32>(),
-        9 => Len32 as usize == 2 * WORD, // PROCESS_ACCESS_TOKEN: the token and a thread
-        _ => Len32 as usize == WORD,
-    };
-    if !Right {
-        return 0xC0000004u32 as NTSTATUS; // STATUS_INFO_LENGTH_MISMATCH
-    }
-    let Read = |Into: PVOID| {
-        NtReadVirtualMemory(-1isize as HANDLE, Buf32, Into, Len32 as _, core::ptr::null_mut()) >= 0
-    };
-
-    if Class == 1 {
-        let mut In: Quota32 = core::mem::zeroed();
-        if !Read(core::ptr::addr_of_mut!(In) as PVOID) {
-            return 0xC0000005u32 as NTSTATUS; // STATUS_ACCESS_VIOLATION
-        }
-        let Size = |x: ULONG| if x == ULONG::MAX { SIZE_T::MAX } else { x as SIZE_T };
-        let mut Out = Quota64 {
-            sizes: In.sizes.map(Size),
-            time: In.time,
-            more: In.more.map(Size),
-            flags: In.flags,
-        };
-        let Len64 = if Len32 as usize == QUOTA32_PLAIN {
-            QUOTA64_PLAIN
-        } else {
-            core::mem::size_of::<Quota64>()
-        };
-        return NtSetInformationProcess(
-            Process,
-            Class,
-            core::ptr::addr_of_mut!(Out) as PVOID,
-            Len64 as ULONG,
-        );
-    }
-
-    let mut In: [ULONG; 2] = [0; 2];
-    if !Read(In.as_mut_ptr() as PVOID) {
-        return 0xC0000005u32 as NTSTATUS; // STATUS_ACCESS_VIOLATION
-    }
-    let mut Out: [ULONG_PTR; 2] = In.map(|x| {
-        if Class == 21 {
-            x as ULONG_PTR
-        } else {
-            widen_handle(x) as ULONG_PTR
-        }
-    });
-    NtSetInformationProcess(Process, Class, Out.as_mut_ptr() as PVOID, Len32 * 2)
-}
-
 unsafe extern "C" fn Wow64Manual_NtSetInformationProcess(a: *mut ULONG) -> NTSTATUS {
     let Some(args) = capture_args::<4>(a) else {
         return INVALID_GUEST_FRAME;
@@ -3767,7 +3710,60 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationProcess(a: *mut ULONG) -> NTSTA
     let mut St: NTSTATUS;
 
     if matches!(Class, 1 | 8 | 9 | 21 | 23) {
-        return set_process_words(Process, Class, Buf32, Len32);
+        // The process classes that set pointer-sized values: the quota limits (1), the exception port (8), the
+        // access token (9), the affinity mask (21) and the device map (23). Handles are sign-extended, and so is
+        // a size of -1, which means "no limit" or "empty the working set"; the mask is zero-extended.
+        // The caller's buffer is read through the kernel, so a bad pointer is an error status.
+        const WORD: usize = core::mem::size_of::<ULONG>();
+        let Right = match Class {
+            1 => Len32 as usize == QUOTA32_PLAIN || Len32 as usize == core::mem::size_of::<Quota32>(),
+            9 => Len32 as usize == 2 * WORD, // PROCESS_ACCESS_TOKEN: the token and a thread
+            _ => Len32 as usize == WORD,
+        };
+        if !Right {
+            return 0xC0000004u32 as NTSTATUS; // STATUS_INFO_LENGTH_MISMATCH
+        }
+        let Read = |Into: PVOID| {
+            NtReadVirtualMemory(-1isize as HANDLE, Buf32, Into, Len32 as _, core::ptr::null_mut()) >= 0
+        };
+
+        if Class == 1 {
+            let mut In: Quota32 = core::mem::zeroed();
+            if !Read(core::ptr::addr_of_mut!(In) as PVOID) {
+                return 0xC0000005u32 as NTSTATUS; // STATUS_ACCESS_VIOLATION
+            }
+            let Size = |x: ULONG| if x == ULONG::MAX { SIZE_T::MAX } else { x as SIZE_T };
+            let mut Out = Quota64 {
+                sizes: In.sizes.map(Size),
+                time: In.time,
+                more: In.more.map(Size),
+                flags: In.flags,
+            };
+            let Len64 = if Len32 as usize == QUOTA32_PLAIN {
+                QUOTA64_PLAIN
+            } else {
+                core::mem::size_of::<Quota64>()
+            };
+            return NtSetInformationProcess(
+                Process,
+                Class,
+                core::ptr::addr_of_mut!(Out) as PVOID,
+                Len64 as ULONG,
+            );
+        }
+
+        let mut In: [ULONG; 2] = [0; 2];
+        if !Read(In.as_mut_ptr() as PVOID) {
+            return 0xC0000005u32 as NTSTATUS; // STATUS_ACCESS_VIOLATION
+        }
+        let mut Out: [ULONG_PTR; 2] = In.map(|x| {
+            if Class == 21 {
+                x as ULONG_PTR
+            } else {
+                widen_handle(x) as ULONG_PTR
+            }
+        });
+        return NtSetInformationProcess(Process, Class, Out.as_mut_ptr() as PVOID, Len32 * 2);
     }
     if Class != 0x22 as ULONG {
         // WOW64_ProcessExecuteFlags
