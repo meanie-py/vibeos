@@ -257,7 +257,7 @@ pub(crate) fn widen_set(class: u32, bytes: [u8; 8], length: u32) -> Option<([u64
 
 /// The most groups the kernel takes, and what it says to more (STATUS_INVALID_PARAMETER).
 const MOST_GROUPS: u32 = 0x1000;
-const INVALID: i32 = 0xC000_000D_u32 as i32;
+const BAD_PARAMETER: i32 = 0xC000_000D_u32 as i32;
 /// Where the entries of a TOKEN_GROUPS start, for the kernel and the guest.
 const LIST64: usize = 8;
 const LIST32: u32 = 4;
@@ -266,7 +266,7 @@ const LIST32: u32 = 4;
 pub(crate) fn wide_groups_length(count: u32) -> Result<usize, i32> {
     match usize::try_from(count) {
         Ok(n) if count <= MOST_GROUPS => Ok(LIST64 + n * ENTRY64),
-        _ => Err(INVALID),
+        _ => Err(BAD_PARAMETER),
     }
 }
 
@@ -574,8 +574,8 @@ mod tests {
     #[test]
     fn a_list_that_cannot_be_read_or_is_too_long_is_refused() {
         assert_eq!(wide_groups_length(0x1000), Ok(8 + 0x1000 * 16));
-        assert_eq!(wide_groups_length(0x1001), Err(INVALID));
-        assert_eq!(wide_groups_length(u32::MAX), Err(INVALID));
+        assert_eq!(wide_groups_length(0x1001), Err(BAD_PARAMETER));
+        assert_eq!(wide_groups_length(u32::MAX), Err(BAD_PARAMETER));
         let mut block = vec![0; wide_groups_length(2).unwrap()];
         assert_eq!(
             widen_groups(0x5000, 2, &mut block, |_, _| false),
