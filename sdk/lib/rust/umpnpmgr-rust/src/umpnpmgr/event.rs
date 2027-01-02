@@ -3,6 +3,14 @@ use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
+/// Tells every top-level window that the device tree has changed, without waiting for their
+/// answers. (The C waits.) This thread also passes on every other device event, and a window
+/// whose thread is busy would hold those up.
+fn tell_windows_devices_changed() {
+    // SAFETY: a broadcast of plain numbers; no memory is handed over.
+    unsafe { SendNotifyMessageW(HWND_BROADCAST, WM_DEVICECHANGE as u32, DBT_DEVNODES_CHANGED as WPARAM, 0) };
+}
+
 unsafe extern "C" fn ProcessTargetDeviceEvent(
     PnpEvent: PPLUGPLAY_EVENT_BLOCK) {
     let mut RpcStatus: RPC_STATUS = 0;
@@ -13,7 +21,7 @@ unsafe extern "C" fn ProcessTargetDeviceEvent(
     {
         // DPRINT removed
 
-        SendMessageW(HWND_BROADCAST, (WM_DEVICECHANGE) as u32, DBT_DEVNODES_CHANGED as WPARAM, 0);
+        tell_windows_devices_changed();
     }
     else if UuidEqual(&mut (*PnpEvent).EventGuid, &GUID_DEVICE_EJECT_VETOED as *const GUID as *mut UUID, &mut RpcStatus) != 0
     {
@@ -27,13 +35,13 @@ unsafe extern "C" fn ProcessTargetDeviceEvent(
     {
         // DPRINT removed
 
-        SendMessageW(HWND_BROADCAST, (WM_DEVICECHANGE) as u32, DBT_DEVNODES_CHANGED as WPARAM, 0);
+        tell_windows_devices_changed();
     }
     else if UuidEqual(&mut (*PnpEvent).EventGuid, &GUID_DEVICE_SURPRISE_REMOVAL as *const GUID as *mut UUID, &mut RpcStatus) != 0
     {
         // DPRINT removed
 
-        SendMessageW(HWND_BROADCAST, (WM_DEVICECHANGE) as u32, DBT_DEVNODES_CHANGED as WPARAM, 0);
+        tell_windows_devices_changed();
     }
     else if UuidEqual(&mut (*PnpEvent).EventGuid, &GUID_DEVICE_REMOVAL_VETOED as *const GUID as *mut UUID, &mut RpcStatus) != 0
     {
@@ -160,7 +168,7 @@ unsafe extern "C" fn ProcessDeviceInstallEvent(
 
             SetEvent(hDeviceInstallListNotEmpty);
 
-            SendMessageW(HWND_BROADCAST, (WM_DEVICECHANGE) as u32, DBT_DEVNODES_CHANGED as WPARAM, 0);
+            tell_windows_devices_changed();
         }
     }
 }

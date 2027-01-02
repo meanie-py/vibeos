@@ -144,7 +144,17 @@
     hash->limit  = hash->size / 3;
 
     if ( FT_NEW_ARRAY( hash->table, hash->size ) )
+#ifdef __REACTOS__
+    {
+      /* The entries are still in the old table. */
+      hash->table = obp;
+      hash->size  = sz;
+      hash->limit = sz / 3;
       goto Exit;
+    }
+#else
+      goto Exit;
+#endif
 
     for ( i = 0, bp = obp; i < sz; i++, bp++ )
     {
@@ -187,6 +197,10 @@
     }
 
     FT_MEM_NEW_ARRAY( hash->table, sz );
+#ifdef __REACTOS__
+    if ( error )
+      hash->size = 0;  /* ft_hash_str_free visits `size' entries */
+#endif
 
     return error;
   }

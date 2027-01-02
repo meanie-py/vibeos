@@ -243,6 +243,9 @@ unsafe extern "system" fn SendComplete(
     // Bytes of a send that was cancelled after they were copied.
     (*FCB).Send.BytesUsed -= SendLength;
 
+    // Without the memory it keeps the old size, and the next send tries again.
+    let _ = crate::info::FitSendWindow(FCB);
+
     if HaltSendQueue == 0 && !IsListEmpty(core::ptr::addr_of_mut!((*FCB).PendingIrpList[FUNCTION_SEND as usize])) {
         NextIrpEntry = (*FCB).PendingIrpList[FUNCTION_SEND as usize].Flink;
         NextIrp = (NextIrpEntry as usize - core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry)) as PIRP;
@@ -460,6 +463,10 @@ pub unsafe extern "system" fn AfdConnectedSocketWriteData(
         if SendReq.is_null() {
             return UnlockAndMaybeComplete(FCB, STATUS_NO_MEMORY, Irp, 0);
         }
+        // A datagram needs a buffer, if only an empty one.
+        if (*SendReq).BufferCount == 0 {
+            return UnlockAndMaybeComplete(FCB, STATUS_INVALID_PARAMETER, Irp, 0);
+        }
 
         (*SendReq).BufferArray = LockBuffers(
             (*SendReq).BufferArray,
@@ -589,6 +596,7 @@ pub unsafe extern "system" fn AfdConnectedSocketWriteData(
         (*FCB).Send.BytesUsed,
     );
 
+    let _ = crate::info::FitSendWindow(FCB); // without the memory it keeps the old size
     SpaceAvail = (*FCB).Send.Size - (*FCB).Send.BytesUsed;
 
     AFD_DbgPrint!(
@@ -748,6 +756,10 @@ pub unsafe extern "system" fn AfdPacketSocketWriteData(
     SendReq = LockRequest(Irp, IrpSp, 0, core::ptr::addr_of_mut!(LockMode)) as PAFD_SEND_INFO_UDP;
     if SendReq.is_null() {
         return UnlockAndMaybeComplete(FCB, STATUS_NO_MEMORY, Irp, 0);
+    }
+    // A datagram needs a buffer, if only an empty one.
+    if (*SendReq).BufferCount == 0 {
+        return UnlockAndMaybeComplete(FCB, STATUS_INVALID_PARAMETER, Irp, 0);
     }
 
     if (*FCB).SharedData.State == SOCKET_STATE_CREATED {

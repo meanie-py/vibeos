@@ -3,10 +3,14 @@
 //! /dev/null hid a rerere replay; a resolution that failed a test replayed silently).
 //!
 //! ```text
-//! batch check <sha> [--queued <sha>]... [--supersedes <old>]
-//! batch assemble <sha>... [--branch integration]
-//! batch assemble --continue
+//! batch check <sha> [--queued <sha>]... [--supersedes <old>] [--deleted-rs <list>]
+//! batch assemble <sha>... [--branch integration] [--deleted-rs <list>]
+//! batch assemble --continue [--deleted-rs <list>]
 //! ```
+//!
+//! A `.rs` that nothing uses may go (AGENTS.md), and the merge request names it with its
+//! reason. `<list>` holds those, one `<path> <reason>` a line. Every deleted `.rs` is shown
+//! either way; one without a reason fails the check.
 //!
 //! `check` is steps 1-4 of the integrator's pre-check: the object exists, a claimed
 //! supersede really descends, the stat, the content check (`vibeos-lint --diff-check`,
@@ -22,6 +26,7 @@
 use crate::cli_run::{Run, Stage};
 use serde_json::{json, Value};
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -127,15 +132,46 @@ fn oversized_unchecked(c: &Value) -> Option<String> {
     })
 }
 
+/// The reasons in a `--deleted-rs` list, by path. Blank lines and `#` lines don't count.
+fn reasons(text: &str) -> BTreeMap<String, String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.split_once(char::is_whitespace))
+        .map(|(path, why)| (path.to_owned(), why.trim().to_owned()))
+        .collect()
+}
+fn read_reasons(list: Option<&str>) -> Result<BTreeMap<String, String>> {
+    let Some(list) = list else { return Ok(BTreeMap::new()) };
+    let text = fs::read_to_string(list).map_err(|e| Error::new(format!("--deleted-rs {list}: {e}")))?;
+    Ok(reasons(&text))
+}
+/// The deleted `.rs` the merge request explains, each with its reason.
+fn explained_deletions(c: &Value, reasons: &BTreeMap<String, String>) -> Vec<String> {
+    strs(&c["deleted_rs"])
+        .iter()
+        .filter_map(|p| reasons.get(p).map(|why| format!("{p}: {why}")))
+        .collect()
+}
+/// The `.rs` that moved, for the landing text: nothing to explain.
+fn moved_rs(c: &Value) -> Vec<String> {
+    c["moved_rs"].as_array().into_iter().flatten().map(|m| format!("{} -> {}", s(m, "from"), s(m, "to"))).collect()
+}
+
 /// Every blocking finding in a `vibeos-lint --diff-check` answer, one line each.
-fn content_findings(c: &Value) -> Vec<String> {
+fn content_findings(c: &Value, reasons: &BTreeMap<String, String>) -> Vec<String> {
     let mut bad: Vec<String> = c["findings"]
         .as_array()
         .into_iter()
         .flatten()
         .map(|f| format!("{}:{}: [{}] {}", s(f, "file"), f["line"], s(f, "kind"), s(f, "text")))
         .collect();
-    bad.extend(strs(&c["deleted_rs"]).into_iter().map(|p| format!("deleted .rs (paid translation): {p}")));
+    bad.extend(
+        strs(&c["deleted_rs"])
+            .into_iter()
+            .filter(|p| !reasons.contains_key(p))
+            .map(|p| format!("deleted .rs without a reason (the merge request names it, --deleted-rs lists it): {p}")),
+    );
     bad.extend(strs(&c["stale_patches"]));
     // The pre-commit hook's size guard, re-applied here because a hook can be skipped silently.
     // A MISSING key is no finding here (fail-open), and that is safe only because the lint
@@ -157,7 +193,7 @@ fn content_findings(c: &Value) -> Vec<String> {
     }));
     bad
 }
-fn content_stages(run: &mut Run, c: &Value) {
+fn content_stages(run: &mut Run, c: &Value, reasons: &BTreeMap<String, String>) {
     let lint = &c["_lint"];
     let provision = lint["provision_seconds"].as_f64().unwrap_or(0.0);
     let mut stage = Stage::new(
@@ -171,18 +207,23 @@ fn content_stages(run: &mut Run, c: &Value) {
     );
     stage.seconds = provision;
     run.add(stage);
-    let bad = content_findings(c);
+    let bad = content_findings(c, reasons);
     let mut stage = if bad.is_empty() {
         Stage::new(
             "content",
             "ok",
-            "no nightly, markers, mem bodies, deleted .rs, stale patches or oversized blobs",
+            "no nightly, markers, mem bodies, unexplained deleted .rs, stale patches or oversized blobs",
         )
     } else {
         Stage::new("content", "fail", format!("{} finding(s)", bad.len())).salient(head_lines(&bad.join("\n"), 12))
     };
     stage.seconds = lint["check_seconds"].as_f64().unwrap_or(0.0);
     run.add(stage);
+    let (explained, moved) = (explained_deletions(c, reasons), moved_rs(c));
+    if !explained.is_empty() || !moved.is_empty() {
+        let detail = format!("{} deleted .rs with a reason, {} moved", explained.len(), moved.len());
+        run.add(Stage::new("deleted-rs", "ok", detail).salient([explained, moved].concat()));
+    }
     let raw = c["from_raw_parts_added"].as_u64().unwrap_or(0);
     let vendored = strs(&c["vendored"]);
     if raw > 0 || !vendored.is_empty() {
@@ -216,16 +257,19 @@ pub fn check(repo: &Path, args: &[String]) -> Result<u8> {
     let mut sha = None;
     let mut queued = Vec::new();
     let mut supersedes = None;
+    let mut list = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--queued" => queued.push(it.next().ok_or("--queued needs a sha")?.clone()),
             "--supersedes" => supersedes = Some(it.next().ok_or("--supersedes needs a sha")?.clone()),
+            "--deleted-rs" => list = Some(it.next().ok_or("--deleted-rs needs a file")?.clone()),
             s if !s.starts_with('-') && sha.is_none() => sha = Some(s.to_owned()),
             other => return Err(Error::new(format!("batch check: unexpected {other:?}"))),
         }
     }
-    let sha = sha.ok_or("usage: batch check <sha> [--queued <sha>]... [--supersedes <old>]")?;
+    let sha = sha.ok_or("usage: batch check <sha> [--queued <sha>]... [--supersedes <old>] [--deleted-rs <list>]")?;
+    let reasons = read_reasons(list.as_deref())?;
     let mut run = Run::new("batch-check", &sha[..sha.len().min(12)])?;
     let (rc, kind, _) = git(repo, &["cat-file", "-t", &sha])?;
     if rc != 0 || kind.trim() != "commit" {
@@ -255,7 +299,7 @@ pub fn check(repo: &Path, args: &[String]) -> Result<u8> {
     let merged = git(repo, &["merge-tree", "--write-tree", "origin/master", &full])?;
     let patch_tree = matches!(merged.0, 0 | 1).then(|| merged.1.lines().next().unwrap_or("").to_owned());
     let content = content_check(repo, &range, patch_tree.as_deref().filter(|t| !t.is_empty()))?;
-    content_stages(&mut run, &content);
+    content_stages(&mut run, &content, &reasons);
     let mut conflicts = json!({});
     for other in std::iter::once("origin/master".to_owned()).chain(queued.iter().cloned()) {
         let files = merge_tree_conflicts(repo, &other, &full)?;
@@ -343,15 +387,19 @@ pub fn assemble(repo: &Path, args: &[String]) -> Result<u8> {
     let accept_drops = args.iter().any(|a| a == "--accept-drops");
     let mut branch = "integration".to_owned();
     let mut tips = Vec::new();
+    let mut list = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--continue" | "--accept-drops" => {}
             "--branch" => branch = it.next().ok_or("--branch needs a name")?.clone(),
+            "--deleted-rs" => list = Some(it.next().ok_or("--deleted-rs needs a file")?.clone()),
             s if !s.starts_with('-') => tips.push(s.to_owned()),
             other => return Err(Error::new(format!("batch assemble: unexpected {other:?}"))),
         }
     }
+    // Before any merge, so that a wrong path doesn't show up after the last one.
+    read_reasons(list.as_deref())?;
     let mut run = Run::new("batch-assemble", if resume { "continue" } else { &branch })?;
     let mut state = if resume {
         let text = fs::read_to_string(&path)
@@ -423,6 +471,10 @@ pub fn assemble(repo: &Path, args: &[String]) -> Result<u8> {
         json!({"branch": branch, "base": base, "tips": full, "next": 0,
                "outcomes": full.iter().map(|t| json!({"tip": t})).collect::<Vec<_>>()})
     };
+    // A stop keeps the list for --continue, as the whole path: the next call may start elsewhere.
+    if let Some(list) = &list {
+        state["deleted_rs_list"] = json!(fs::canonicalize(list)?);
+    }
     let tips: Vec<String> = strs(&state["tips"]);
     let mut next = state["next"].as_u64().unwrap_or(0) as usize;
     while next < tips.len() {
@@ -499,7 +551,7 @@ pub fn assemble(repo: &Path, args: &[String]) -> Result<u8> {
     let base = s(&state, "base").to_owned();
     let range = format!("{base}..HEAD");
     let content = content_check(repo, &range, None)?;
-    content_stages(&mut run, &content);
+    content_stages(&mut run, &content, &read_reasons(state["deleted_rs_list"].as_str())?);
     let dirty = git_ok(repo, &["status", "--porcelain", "--untracked-files=no"])?;
     run.add(if dirty.trim().is_empty() {
         Stage::new("tree", "ok", "clean")
@@ -520,7 +572,7 @@ pub fn main(repo: &Path, args: &[String]) -> Result<u8> {
         Some("check") => check(repo, &args[1..]),
         Some("assemble") => assemble(repo, &args[1..]),
         _ => {
-            eprintln!("usage: tools/test-infra batch check <sha> [--queued <sha>]... [--supersedes <old>]\n       tools/test-infra batch assemble <sha>... [--branch NAME] | --continue");
+            eprintln!("usage: tools/test-infra batch check <sha> [--queued <sha>]... [--supersedes <old>] [--deleted-rs <list>]\n       tools/test-infra batch assemble <sha>... [--branch NAME] [--deleted-rs <list>] | --continue");
             Ok(2)
         }
     }
@@ -535,7 +587,7 @@ mod tests {
             {"kind": "oversized_blob", "path": "docs/roadmap.md", "blob": "0123456789abcdef",
              "bytes": 565u64 * 1_048_576, "limit_bytes": 50u64 * 1_048_576},
             {"kind": "runaway_growth", "path": "docs/x.md", "old_bytes": 70000, "bytes": 1500000}]});
-        let bad = content_findings(&c);
+        let bad = content_findings(&c, &BTreeMap::new());
         assert_eq!(bad.len(), 2, "{bad:?}");
         assert!(bad[0].contains("docs/roadmap.md") && bad[0].contains("565 MB"), "{bad:?}");
         assert!(bad[1].contains("70000 -> 1500000"), "{bad:?}");
@@ -543,8 +595,21 @@ mod tests {
         // An older vibeos-lint without the key: no blocking finding, but a loud warning
         // rather than a silent "clean".
         let old = json!({"findings": []});
-        assert!(content_findings(&old).is_empty());
+        assert!(content_findings(&old, &BTreeMap::new()).is_empty());
         assert!(oversized_unchecked(&old).is_some_and(|w| w.starts_with("NOT CHECKED")));
+    }
+    #[test]
+    fn a_deleted_rs_needs_a_reason_and_is_always_shown() {
+        let c = json!({"findings": [], "deleted_rs": ["a/old.rs", "a/gone.rs", "a/bare.rs"],
+            "moved_rs": [{"from": "a/x.rs", "to": "b/x.rs"}], "stale_patches": [], "oversized": []});
+        let list = reasons("# 559\n\na/old.rs  nothing declares it; new.rs does its work\na/bare.rs\nb/other.rs not in this batch\n");
+        let bad = content_findings(&c, &list);
+        assert_eq!(bad.len(), 2, "{bad:?}");
+        assert!(bad[0].ends_with(": a/gone.rs") && bad[1].ends_with(": a/bare.rs"), "{bad:?}");
+        assert_eq!(explained_deletions(&c, &list), ["a/old.rs: nothing declares it; new.rs does its work"]);
+        assert_eq!(moved_rs(&c), ["a/x.rs -> b/x.rs"]);
+        assert_eq!(content_findings(&c, &BTreeMap::new()).len(), 3);
+        assert!(read_reasons(Some("/nonexistent/list")).is_err());
     }
     #[test]
     fn rerere_lines_are_found_in_either_form() {

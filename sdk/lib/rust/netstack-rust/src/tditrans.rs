@@ -1177,7 +1177,11 @@ fn apply(
                     if s.can_send() {
                         let ep = (IpAddress::v4(ip[0], ip[1], ip[2], ip[3]), port);
                         let ok = with_pending(irp, || {
-                            let slice = unsafe { core::slice::from_raw_parts(data as *const u8, len) };
+                            // An empty datagram has no MDL.
+                            let slice = match len {
+                                0 => &[],
+                                _ => unsafe { core::slice::from_raw_parts(data as *const u8, len) },
+                            };
                             if broadcast {
                                 local_copy.copy_from_slice(slice);
                             }

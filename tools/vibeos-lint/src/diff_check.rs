@@ -5,7 +5,8 @@
 //! ratchets), conflict markers, and a hand-written `memcpy`/`memset`/`memmove`/`memcmp`
 //! BODY (LLVM folds the byte loop back into a call to itself: a silent hang; an extern
 //! declaration is fine). It also counts added `from_raw_parts` for a human to inspect,
-//! lists deleted `.rs` (paid translations), and lists vendored paths. When the range
+//! lists deleted `.rs` (the merge request gives each a reason) and moved ones, and lists
+//! vendored paths. When the range
 //! touches vendored trees, every `patch:` in the tip's vendor.yaml must still
 //! reverse-apply to the tip's tree (`vendor_patch_fresh`, run on an archive of the tip).
 //!
@@ -235,7 +236,7 @@ pub fn scan_diff(diff: &str) -> (Vec<Value>, usize) {
         }
         // Shipped code only (a body there self-recurses through LLVM's idiom folding); the
         // lint's own comments and test fixtures name these signatures on purpose.
-        let code = is_paid_rs(&file)
+        let code = is_system_rs(&file)
             && !added.trim_start().starts_with("//")
             && !SANCTIONED_MEM_BODIES.contains(&file.as_str());
         if let Some(m) = MEM_BODY.find(added).filter(|_| code) {
@@ -269,12 +270,17 @@ pub fn scan_diff(diff: &str) -> (Vec<Value>, usize) {
     (out, raw_parts)
 }
 
-/// A `.rs` that may be paid translation output: everything outside the hand-written
+/// A `.rs` of the system itself: everything outside the hand-written
 /// tooling (`tools/`), harnesses (`tests/`) and docs. Excluding is the safe direction:
 /// translations live under `sdk/lib/rust/` today, but `modules/rosapps` holds two and a
 /// new home would otherwise be unguarded.
-fn is_paid_rs(path: &str) -> bool {
+fn is_system_rs(path: &str) -> bool {
     path.ends_with(".rs") && !["tools/", "tests/", "docs/"].iter().any(|p| path.starts_with(p))
+}
+
+/// A `.rs` whose deletion needs a reason: the system's, and that of our tools and tests.
+fn is_kept_rs(path: &str) -> bool {
+    path.ends_with(".rs") && !path.starts_with("docs/")
 }
 
 /// The content check over `range` (e.g. `origin/master...<sha>`), as JSON. Vendored patches
@@ -290,13 +296,23 @@ pub fn check(root: &Path, range: &str, patch_tree: Option<&str>) -> Result<Value
     // git's similarity threshold still shows as D + A and is still reported.
     let status = git(root, &["diff", "--no-color", "--name-status", "-M", range])?;
     let mut deleted_rs = Vec::new();
+    let mut moved_rs = Vec::new();
     let mut vendored = Vec::new();
     for l in status.lines() {
         let mut parts = l.split('\t');
         let st = parts.next().unwrap_or("");
         let paths: Vec<&str> = parts.collect();
-        if st == "D" && paths.first().is_some_and(|p| is_paid_rs(p)) {
-            deleted_rs.push(paths[0].to_owned());
+        match paths[..] {
+            [old] if st == "D" && is_kept_rs(old) => deleted_rs.push(old.to_owned()),
+            [old, new] if st.starts_with('R') && is_kept_rs(old) => {
+                // Under a name that is no `.rs` of ours any more, it is gone from the build.
+                if is_kept_rs(new) {
+                    moved_rs.push(json!({"from": old, "to": new}));
+                } else {
+                    deleted_rs.push(old.to_owned());
+                }
+            }
+            _ => {}
         }
         for p in paths.iter().filter(|p| is_vendored(p)) {
             vendored.push((*p).to_owned());
@@ -314,7 +330,7 @@ pub fn check(root: &Path, range: &str, patch_tree: Option<&str>) -> Result<Value
         findings.is_empty() && deleted_rs.is_empty() && patches.is_empty() && big.is_empty();
     Ok(
         json!({"range": range, "clean": clean, "findings": findings, "oversized": big,
-              "from_raw_parts_added": raw_parts, "deleted_rs": deleted_rs,
+              "from_raw_parts_added": raw_parts, "deleted_rs": deleted_rs, "moved_rs": moved_rs,
               "vendored": vendored, "stale_patches": patches, "patch_tree": tested}),
     )
 }
@@ -473,7 +489,7 @@ mod tests {
     }
 
     #[test]
-    fn a_moved_translation_or_a_deleted_harness_is_not_a_deleted_translation() {
+    fn a_move_git_recognizes_is_shown_and_every_other_lost_rs_counts_as_deleted() {
         let dir = std::env::temp_dir().join(format!("diff-check-rename-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -486,21 +502,45 @@ mod tests {
         sh(&["config", "user.email", "t@t"]);
         sh(&["config", "user.name", "t"]);
         let body: String = (0..40).map(|i| format!("pub fn f{i}() -> u32 {{ {i} }}\n")).collect();
-        for f in ["sdk/lib/rust/a/src/moved.rs", "sdk/lib/rust/c/src/gone.rs", "tests/host/h/main.rs"] {
+        for f in [
+            "sdk/lib/rust/a/src/moved.rs",
+            "sdk/lib/rust/a/src/rewritten.rs",
+            "sdk/lib/rust/a/src/parked.rs",
+            "sdk/lib/rust/c/src/gone.rs",
+            "tests/host/h/main.rs",
+            "tools/t/src/gone.rs",
+            "docs/example.rs",
+        ] {
             std::fs::create_dir_all(r.join(f).parent().unwrap()).unwrap();
-            std::fs::write(r.join(f), &body).unwrap();
+            // Each its own text, so that git pairs each with its own new place.
+            std::fs::write(r.join(f), body.replace("pub fn f", &format!("pub fn {}", f.replace(['/', '.'], "_")))).unwrap();
         }
         sh(&["add", "-A"]);
         sh(&["commit", "-qm", "base"]);
         std::fs::create_dir_all(r.join("sdk/lib/rust/b/src")).unwrap();
         std::fs::rename(r.join("sdk/lib/rust/a/src/moved.rs"), r.join("sdk/lib/rust/b/src/moved.rs")).unwrap();
-        std::fs::remove_file(r.join("sdk/lib/rust/c/src/gone.rs")).unwrap();
-        std::fs::remove_file(r.join("tests/host/h/main.rs")).unwrap();
+        std::fs::rename(r.join("sdk/lib/rust/a/src/parked.rs"), r.join("sdk/lib/rust/a/src/parked.rs.off")).unwrap();
+        // Moved, and hardly a line of it is left.
+        std::fs::remove_file(r.join("sdk/lib/rust/a/src/rewritten.rs")).unwrap();
+        let other: String = (0..40).map(|i| format!("static TABLE_{i}: [u8; {i}] = [0; {i}];\n")).collect();
+        std::fs::write(r.join("sdk/lib/rust/b/src/rewritten.rs"), other).unwrap();
+        for f in ["sdk/lib/rust/c/src/gone.rs", "tests/host/h/main.rs", "tools/t/src/gone.rs", "docs/example.rs"] {
+            std::fs::remove_file(r.join(f)).unwrap();
+        }
         sh(&["add", "-A"]);
         sh(&["commit", "-qm", "move"]);
         let v = check(r, "HEAD~1..HEAD", None).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(v["deleted_rs"], json!(["sdk/lib/rust/c/src/gone.rs"]), "{v}");
+        let deleted = json!([
+            "sdk/lib/rust/a/src/parked.rs",
+            "sdk/lib/rust/a/src/rewritten.rs",
+            "sdk/lib/rust/c/src/gone.rs",
+            "tests/host/h/main.rs",
+            "tools/t/src/gone.rs",
+        ]);
+        assert_eq!(v["deleted_rs"], deleted, "{v}");
+        let moved = json!([{"from": "sdk/lib/rust/a/src/moved.rs", "to": "sdk/lib/rust/b/src/moved.rs"}]);
+        assert_eq!(v["moved_rs"], moved, "{v}");
     }
     fn kinds(diff: &str) -> Vec<String> {
         scan_diff(diff).0.iter().map(|f| f["kind"].as_str().unwrap().to_owned()).collect()
