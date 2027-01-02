@@ -731,6 +731,8 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     }
     Ok(json!({"status":"pass"}))
 }
+/// What the rows of a ratchet start with that aren't an item which has to pass.
+const OTHER_ROWS: [&str; 7] = ["crash ", "empty ", "lines ", "may ", "ran ", "repeat ", "steady "];
 /// A payload whose sweep is not yet all green on an arch is graded against a committed list,
 /// `tools/payloads/<name>/ratchet-<arch>.txt`, in place of its `pass_marker`: every item
 /// listed must report PASS and never FAIL (an item that never reports is a regression too),
@@ -764,7 +766,7 @@ fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .filter(|l| !["crash ", "empty ", "lines ", "may ", "ran "].iter().any(|row| l.starts_with(row)))
+        .filter(|l| !OTHER_ROWS.iter().any(|row| l.starts_with(row)))
         .collect();
     // An empty subtest exits 0: its PASS is not a win.
     let empty = |item: &str| {
@@ -2193,6 +2195,18 @@ mod tests {
         let quiet: Vec<u32> = swapped.iter().copied().filter(|n| *n != 1074).collect();
         let worse = run(&quiet).1;
         assert!(worse.len() == 1 && worse[0].contains("19 failed lines, 19 allowed; new: main.c:1300; no longer"), "{worse:?}");
+    }
+    /// The rows about known failures were once looked for as items, and "never reported".
+    #[test]
+    fn rows_about_known_failures_are_no_items_to_pass() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let list = std::fs::read_to_string(root.join("tools/payloads/wow64winetest/ratchet-amd64.txt")).unwrap();
+        assert!(["repeat ", "steady "].iter().all(|w| list.lines().any(|l| l.starts_with(w))));
+        let missing = grade_ratchet(&list, "", "[APITEST-SWEEP] ").1;
+        assert!(!missing.is_empty());
+        for m in &missing {
+            assert!(m.starts_with("  result "), "{m}");
+        }
     }
     #[test]
     fn every_repeat_row_names_an_open_roadmap_entry() {
