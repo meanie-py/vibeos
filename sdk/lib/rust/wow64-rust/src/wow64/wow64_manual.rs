@@ -2893,7 +2893,10 @@ unsafe extern "C" fn Wow64Manual_NtCreateToken(a: *mut ULONG) -> NTSTATUS {
         (Ok(owner), Ok(group), Ok(dacl)) => (owner, group, dacl),
         _ => return token_info::BAD_ADDRESS,
     };
-    let at = |part: &Option<u64>| part.as_ref().map_or(0, |p| (&raw const *p).expose_provenance());
+    let at = |part: &Option<u64>| {
+        part.as_ref()
+            .map_or(0, |p| (&raw const *p).expose_provenance())
+    };
     let mut Oa64: MarshalledOa64 = core::mem::zeroed();
     let mut Uname64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     let mut NewToken: HANDLE = core::ptr::null_mut();

@@ -577,7 +577,13 @@ mod tests {
         assert_eq!(wide_groups_length(0x1001), Err(INVALID));
         assert_eq!(wide_groups_length(u32::MAX), Err(INVALID));
         let mut block = vec![0; wide_groups_length(2).unwrap()];
-        assert_eq!(widen_groups(0x5000, 2, &mut block, |_, _| false), BAD_ADDRESS);
-        assert_eq!(widen_groups(u32::MAX, 2, &mut block, |_, _| true), BAD_ADDRESS);
+        assert_eq!(
+            widen_groups(0x5000, 2, &mut block, |_, _| false),
+            BAD_ADDRESS
+        );
+        assert_eq!(
+            widen_groups(u32::MAX, 2, &mut block, |_, _| true),
+            BAD_ADDRESS
+        );
     }
 }

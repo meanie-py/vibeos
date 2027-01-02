@@ -571,23 +571,25 @@ pub unsafe extern "system" fn NtAdjustGroupsToken(
                 // The C runs this under _SEH2_TRY because it stores into PreviousState, a
                 // user buffer; a fault there forces ChangesMade so the ModifiedId moves.
                 let all = Changed;
-                Status = match with_previous_state(PreviousState, RequiredLength, PreviousMode, |ps| {
-                    let previous = PreviousGroups {
-                        buffer: ps,
-                        address: PreviousState,
-                        all,
-                    };
-                    SepAdjustGroups(
-                        Token,
-                        CapturedGroups,
-                        CapturedCount,
-                        1u8,
-                        ResetToDefault,
-                        &mut ChangesMade,
-                        (!ps.is_null()).then_some(&previous),
-                        &mut Changed,
-                    )
-                }) {
+                let written =
+                    with_previous_state(PreviousState, RequiredLength, PreviousMode, |ps| {
+                        let previous = PreviousGroups {
+                            buffer: ps,
+                            address: PreviousState,
+                            all,
+                        };
+                        SepAdjustGroups(
+                            Token,
+                            CapturedGroups,
+                            CapturedCount,
+                            1u8,
+                            ResetToDefault,
+                            &mut ChangesMade,
+                            (!ps.is_null()).then_some(&previous),
+                            &mut Changed,
+                        )
+                    });
+                Status = match written {
                     Ok(status) => status,
                     Err(status) => {
                         ChangesMade = 1u8;
