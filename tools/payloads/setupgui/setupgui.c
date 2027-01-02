@@ -68,6 +68,30 @@ static BOOL CALLBACK each_window(HWND window, LPARAM unused)
     return !found;
 }
 
+/* What setup shows instead of the window that was looked for */
+static BOOL CALLBACK tell_child(HWND child, LPARAM unused)
+{
+    char text[200];
+    (void)unused;
+    GetWindowTextA(child, text, sizeof text);
+    if (text[0]) say("    %d: %s", GetDlgCtrlID(child), text);
+    return TRUE;
+}
+
+static BOOL CALLBACK tell_window(HWND window, LPARAM unused)
+{
+    char kind[80], text[200];
+    DWORD process;
+    (void)unused;
+    GetWindowThreadProcessId(window, &process);
+    if (process != setup) return TRUE;
+    GetClassNameA(window, kind, sizeof kind);
+    GetWindowTextA(window, text, sizeof text);
+    say("  window %s, %s: %s", kind, IsWindowVisible(window) ? "visible" : "hidden", text);
+    EnumChildWindows(window, tell_child, 0);
+    return TRUE;
+}
+
 static HWND find(int id, const char *words, int seconds)
 {
     int i;
@@ -156,7 +180,13 @@ int main(void)
     if (!check(CreateProcessA(path, NULL, NULL, NULL, FALSE, 0, NULL, NULL, &start, &process), "setup starts")) goto end;
     setup = process.dwProcessId;
     wizard = find(WIZARD_NEXT, NULL, 120);
-    if (!check(wizard != NULL, "its window comes")) goto end;
+    if (!check(wizard != NULL, "its window comes")) {
+        DWORD code = 0;
+        GetExitCodeProcess(process.hProcess, &code);
+        say("  setup's exit code: %#lx", code); /* 0x103: still running */
+        EnumWindows(tell_window, 0);
+        goto end;
+    }
     for (i = 0; i < 8 && !(tree = control(wizard, IDC_PARTITION)); i++) {
         PostMessageA(wizard, PSM_PRESSBUTTON, PSBTN_NEXT, 0);
         Sleep(3000);

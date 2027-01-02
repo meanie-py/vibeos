@@ -13,10 +13,14 @@ binaries:
   - src: tools/payloads/setupgui/setupgui-{arch}.exe
     root: image
     dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/setupgui.exe
-  # Both are on the boot CD only
+  # These are on the boot CD only
   - src: build-{arch}/base/setup/reactos/reactos.exe
     root: image
     dest: SetupGui/reactos.exe
+  # Setup loads its library from the system32 folder beside itself.
+  - src: build-{arch}/base/setup/lib/setuplib.dll
+    root: image
+    dest: SetupGui/system32/setuplib.dll
   - src: boot/bootdata/txtsetup.sif
     root: image
     dest: SetupGui/txtsetup.sif
