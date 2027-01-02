@@ -3255,6 +3255,38 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   delivers both. netstack's packets take 1500 bytes, headers included, and smoltcp is built without
   `proto-ipv4-fragmentation`. **Next:** switch it on with buffers for 64 KB and look at the memory it takes; `recvsize`
   notes whether its 3000-byte datagrams came.
+- **A socket inherited from another process isn't known to Winsock (OPEN, 2027-01-01, owner: none).** A child process that
+  gets a socket as an inherited handle can't use it: getsockname fails (`sockclose`, 20270101-134349-jajF8j); one passed on with
+  `WSADuplicateSocket` works. msafd only knows the sockets in its own list (`GetSocketStructure`). **Next:** for an
+  unknown handle, ask afd for the context that the creator left there and build the record from it. **Done when:** sockclose
+  has no OPEN line for inherited sockets.
+- **SO_RCVTIMEO and SO_SNDTIMEO have no effect in 32-bit programs (OPEN, 2027-01-01, owner rustconv-speedrun).** A receive that has to
+  wait never ends by its timeout: wow64's `Wow64pIoctlCall` waits for the pending request itself, without a limit, so msafd's
+  `MsafdWaitForIo` never gets to its timeout (`sockclose32`, 20270101-170902-bMVVKr). For the same reason an overlapped
+  receive isn't overlapped there. **Next:** afd reads the 32-bit requests itself, as it does for a poll, and wow64 passes them
+  on. **Done when:** a 32-bit receive with a timeout ends with error 10060, and an overlapped one returns at once.
+- **Wine's ws2_32 `sock` test crashes partway (OPEN, 2027-01-01, owner: none).** After 471 failures it jumps to address 1
+  (c0000005), right after it skips the write-watch part (sock.c:7210); the same with and without the change to
+  closesocket (`ws2_32winetest`, 20270101-185426-V8hy8y, 20270101-190746-DJmaEu). **Next:** find which call it makes there, then
+  sort the failures. **Done when:** the test runs to its end and has a baseline.
+- **GetPerformanceInfo fails in 32-bit programs (OPEN, 2027-01-01, owner: none).** wow64 passes `NtQuerySystemInformation`
+  class 21 (`SystemFileCacheInformation`) through with the 32-bit size, 36 bytes, and gets c0000004
+  (20270101-145850-5zzwq9). **Next:** convert the structure in wow64, as for the other classes with pointer-sized
+  fields. **Done when:** a 32-bit program gets the same numbers as a 64-bit one.
+- **closesocket fails on a duplicated listening socket (OPEN, 2027-01-01, owner: none).** In the process that got it, after one
+  accepted connection: error 10038 (20270101-135859-XFNgNA). **Next:** find which check in `WSPCloseSocket` says so. **Done when:** sockclose has no OPEN
+  line for duplicated sockets.
+- **Two sockets can be bound to the same port (OPEN, 2027-01-01, owner: none).** The second bind succeeds, for UDP and TCP (same
+  run); Windows 11 gives error 10048 unless `SO_REUSEADDR` is set. **Next:** netstack refuses an address that another one has,
+  by afd's share mode. **Done when:** sockclose has no OPEN line for the port.
+- **A bind that fails halfway keeps its address open (OPEN, 2027-01-01, owner: none, from reading).** In afd's
+  `AfdBindSocket`, the socket stays unbound when `ObOpenObjectByPointer` fails after `WarmSocketForBind`, but its address
+  file stays open, and the next bind overwrites it. **Next:** close the address file there, also when `WarmSocketForBind`
+  itself fails after opening it. **Done when:** a bind after such a failure works and leaves no handle behind.
+- **closesocket on a non-blocking socket that lingers counts its users wrong (OPEN, 2027-01-01, owner: none, from
+  reading).** `WSPCloseSocket` takes one off `RefCount` before it waits for unsent data, and returns `WSAEWOULDBLOCK` without
+  putting it back, so the next closesocket skips the clean-up. **Done when:** a payload closes such a socket twice, as on
+  Windows 11, and gets its handles and memory back.
 - **netstack: requests should fail alone when nonpaged pool runs out (OPEN, 2026-12-28, owner rpi-bringup).**
   **Next:** each request reserves its memory first and answers with an error if that fails. **Done when:** a payload
   shows that, and that the network works again afterwards.
