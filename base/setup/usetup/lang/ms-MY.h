@@ -1766,7 +1766,7 @@ static MUI_ENTRY msMYDeletePartitionEntries[] =
         19,
         "AMARAN: Semua data pada partition ini akan hilang!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

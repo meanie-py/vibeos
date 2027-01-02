@@ -4879,6 +4879,8 @@ def stage_data(stem: str, tu_arg: str, per_arch: bool = False) -> None:
         files = cdp.port(REPO, tu.resolve(), src, per_arch=rel_tu in state.get("data_per_arch", []))
     except cdp.DataPortError as e:
         raise PortError(f"data: {e}") from e
+    if not any(re.search(r"\bstatic\b", text) for text in files.values()):
+        raise PortError(f"data: {tu.name} has no tables with this compile command; nothing written")
     name = re.sub(r"\W", "_", tu.stem).lower()
     out = src / stem / name
     out.mkdir(parents=True, exist_ok=True)

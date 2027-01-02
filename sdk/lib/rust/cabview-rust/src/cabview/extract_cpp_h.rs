@@ -6,12 +6,20 @@ use core::ffi::c_void;
 
 
 
-unsafe extern "C" fn BuildPath(Dir: LPCWSTR, File: LPCSTR, Attr: UINT) -> LPWSTR {
+/// The path of `File` below `Dir`, for `SHFree`. Null with `*hr` set if there is none.
+unsafe extern "C" fn BuildPath(Dir: LPCWSTR, File: LPCSTR, Attr: UINT, hr: &mut HRESULT) -> LPWSTR {
+    *hr = E_OUTOFMEMORY;
     let cp: UINT = if (Attr & _A_NAME_IS_UTF) != 0 { CP_UTF8 } else { CP_ACP };
     let cchfile: UINT = MultiByteToWideChar(cp, 0, File, -1, core::ptr::null_mut(), 0) as UINT;
     let mut lendir: SIZE_T = lstrlenW(Dir) as SIZE_T;
     let cch: SIZE_T = lendir + 1 + cchfile as SIZE_T;
-    let path: LPWSTR = SHAlloc(cch * (core::mem::size_of::<u16>()) as SIZE_T) as LPWSTR;
+    let name: LPWSTR =
+        SHAlloc((cchfile as SIZE_T + 1) * (core::mem::size_of::<u16>()) as SIZE_T) as LPWSTR;
+    if name.is_null() {
+        return core::ptr::null_mut();
+    }
+    let converted = MultiByteToWideChar(cp, 0, File, -1, name, cchfile as i32);
+    let mut path: LPWSTR = SHAlloc(cch * (core::mem::size_of::<u16>()) as SIZE_T) as LPWSTR;
     if !path.is_null() {
         lstrcpyW(path, Dir);
         if lendir != 0 && IsPathSep__T0(*path.add((lendir - 1) as _)) == false {
@@ -19,19 +27,16 @@ unsafe extern "C" fn BuildPath(Dir: LPCWSTR, File: LPCSTR, Attr: UINT) -> LPWSTR
             lendir += 1;
         }
 
-        let dst: LPWSTR = path.add((lendir) as _);
-        MultiByteToWideChar(cp, 0, File.add(IsPathSep__T1(*File) as usize), -1, dst, cchfile as i32);
-        let mut i: SIZE_T = 0;
-        while *dst.add((i) as _) != 0 {
-            if *dst.add((i) as _) == 0x003Au16 && lendir != 0 {
-                *dst.add((i) as _) = 0x005Fu16;
-            }
-            if *dst.add((i) as _) == 0x002Fu16 {
-                *dst.add((i) as _) = 0x005Cu16;
-            }
-            i += 1;
+        // The length without the NUL; 0 for a name that could not be converted, which is refused.
+        let name = core::slice::from_raw_parts(name as *const u16, converted.max(1) as usize - 1);
+        let below = core::slice::from_raw_parts_mut(path.add((lendir) as _), cchfile as usize);
+        if unpack_rust::below(name, below).is_none() {
+            SHFree(path as LPVOID);
+            path = core::ptr::null_mut();
+            *hr = HRESULT_FROM_WIN32!(ERROR_INVALID_NAME);
         }
     }
+    SHFree(name as LPVOID);
     path
 }
 
@@ -48,6 +53,9 @@ unsafe extern "C" fn HResultFrom(erf: *const ERF) -> HRESULT {
         }
         FDIERROR_USER_ABORT => {
             return S_FALSE;
+        }
+        FDIERROR_CORRUPT_CABINET => {
+            return HRESULT_FROM_WIN32!(ERROR_FILE_CORRUPT);
         }
         _ => {
             return if (*erf).erfType != 0 { HRESULT_FROM_WIN32!((*erf).erfType) } else { E_FAIL };
@@ -124,9 +132,35 @@ pub unsafe extern "C" fn ExtractCabinetCallback(fdint: FDINOTIFICATIONTYPE, pfdi
         fdintCOPY_FILE => {
             hr = ((ecd.callback).unwrap_unchecked())(ECM_FILE, &noti, ecd.cookie);
             if hr == S_OK {
-                hr = E_OUTOFMEMORY;
-                let path: LPWSTR = BuildPath(ecd.destination, (*pfdin).psz1, ((*pfdin).attribs) as UINT);
-                if !path.is_null() {
+                let path: LPWSTR = BuildPath(
+                    ecd.destination,
+                    (*pfdin).psz1,
+                    ((*pfdin).attribs) as UINT,
+                    &mut hr,
+                );
+                if path.is_null() {
+                    if hr == HRESULT_FROM_WIN32!(ERROR_INVALID_NAME) {
+                        // Without this file, and on with the next one.
+                        let mut name = [0 as WCHAR; (MAX_PATH * 2) as usize];
+                        let utf8 = (*pfdin).attribs as UINT & _A_NAME_IS_UTF != 0;
+                        if MultiByteToWideChar(
+                            if utf8 { CP_UTF8 } else { CP_ACP },
+                            0,
+                            (*pfdin).psz1,
+                            -1,
+                            name.as_mut_ptr(),
+                            name.len() as i32,
+                        ) != 0
+                        {
+                            noti.Path = name.as_ptr();
+                        }
+                        noti.hr = hr;
+                        ecd.reported = true;
+                        ((ecd.callback).unwrap_unchecked())(ECM_ERROR, &noti, ecd.cookie);
+                        hr = S_FALSE;
+                    }
+                } else {
+                    hr = E_OUTOFMEMORY;
                     // Callee is using SHPPFW_IGNOREFILENAME so we don't need to remove the name.
                     /*LPWSTR file = PathFindFileNameW(path);
                     if (file > path)
@@ -141,13 +175,15 @@ pub unsafe extern "C" fn ExtractCabinetCallback(fdint: FDINOTIFICATIONTYPE, pfdi
                     let share: UINT = FILE_SHARE_DELETE;
                     let handle: INT_PTR = CabOpenEx(path as LPCWSTR, access, share, CREATE_NEW, attr | FILE_FLAG_SEQUENTIAL_SCAN);
                     noti.hr = HResultFromWin32(GetLastError());
-                    SHFree(path as LPVOID);
                     if handle != (-(1 as INT_PTR)) {
+                        ecd.current = path;
                         return handle;
                     }
+                    ecd.reported = true;
                     if ((ecd.callback).unwrap_unchecked())(ECM_ERROR, &noti, ecd.cookie) != E_NOTIMPL {
                         hr = noti.hr;
                     }
+                    SHFree(path as LPVOID);
                 }
             }
             return if hr == S_FALSE {
@@ -161,6 +197,8 @@ pub unsafe extern "C" fn ExtractCabinetCallback(fdint: FDINOTIFICATIONTYPE, pfdi
             if DosDateTimeToFileTime((*pfdin).date, (*pfdin).time, core::ptr::addr_of_mut!(ft)) != 0 {
                 SetFileTime((*pfdin).hf as HANDLE, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of!(ft));
             }
+            SHFree(ecd.current as LPVOID);
+            ecd.current = core::ptr::null_mut();
             return (CabClose((*pfdin).hf) == 0) as INT_PTR;
         }
 
@@ -171,6 +209,7 @@ pub unsafe extern "C" fn ExtractCabinetCallback(fdint: FDINOTIFICATIONTYPE, pfdi
                 } else {
                     noti.hr = HRESULT_FROM_WIN32!(ERROR_INVALID_DATA);
                 }
+                ecd.reported = true;
                 ((ecd.callback).unwrap_unchecked())(ECM_ERROR, &noti, ecd.cookie);
             }
             return if (*pfdin).fdie != 0 {
@@ -202,7 +241,13 @@ pub unsafe extern "C" fn ExtractCabinet(cab: LPCWSTR, mut destination: LPCWSTR, 
     if destination.is_null() {
         destination = CPP_COM_WSTR_28449638299A.as_ptr(); // Dummy path for callers that enumerate without extracting
     }
-    let mut data: EXTRACTCABINETINTERNALDATA = EXTRACTCABINETINTERNALDATA { destination: destination, callback: callback, cookie: cookie };
+    let mut data: EXTRACTCABINETINTERNALDATA = EXTRACTCABINETINTERNALDATA {
+        destination: destination,
+        callback: callback,
+        cookie: cookie,
+        current: core::ptr::null_mut(),
+        reported: false,
+    };
     let mut noti: EXTRACTCALLBACKDATA = EXTRACTCALLBACKDATA__make_0();
     let mut erf: ERF = core::mem::zeroed();
     let mut hfdi: HFDI = core::mem::zeroed();
@@ -243,7 +288,7 @@ pub unsafe extern "C" fn ExtractCabinet(cab: LPCWSTR, mut destination: LPCWSTR, 
     if name > buf.as_mut_ptr() && *name != 0 {
         // Format the name the way FDI likes it
         *name.offset(-(1 as isize)) = ANSI_NULL as i8;
-        let mut namebuf: [i8; (MAX_PATH) as _] = [0i8; (MAX_PATH) as _];
+        let mut namebuf: [i8; (MAX_PATH * 2) as _] = [0i8; (MAX_PATH * 2) as _]; // as long as `buf`
         namebuf[0 as usize] = '\\' as i8;
         lstrcpyA(namebuf.as_mut_ptr().add(1 as usize), name);
         name = namebuf.as_mut_ptr();
@@ -255,7 +300,36 @@ pub unsafe extern "C" fn ExtractCabinet(cab: LPCWSTR, mut destination: LPCWSTR, 
         noti.pfdin = core::ptr::addr_of!(fdin);
         (callback.unwrap_unchecked())(ECM_BEGIN, &noti, cookie);
 
-        hr = if FDICopy(hfdi, name, buf.as_mut_ptr(), 0, Some(ExtractCabinetCallback), None, core::ptr::addr_of_mut!(data) as *mut c_void) != 0 { S_OK } else { HResultFrom(&erf) };
+        hr = if FDICopy(
+            hfdi,
+            name,
+            buf.as_mut_ptr(),
+            0,
+            Some(ExtractCabinetCallback),
+            None,
+            core::ptr::addr_of_mut!(data) as *mut c_void,
+        ) != 0
+        {
+            S_OK
+        } else if erf.erfOper == FDIERROR_TARGET_FILE as i32 {
+            HResultFromWin32(GetLastError())
+        } else {
+            HResultFrom(&erf)
+        };
+        if !data.current.is_null() {
+            // This one isn't complete. It's new: a file that was already there is never opened.
+            DeleteFileW(data.current);
+        }
+        if hr < 0 && !data.reported {
+            noti.Path = if data.current.is_null() {
+                cab
+            } else {
+                data.current
+            };
+            noti.hr = hr;
+            (callback.unwrap_unchecked())(ECM_ERROR, &noti, cookie);
+        }
+        SHFree(data.current as LPVOID);
     }
     FDIDestroy(hfdi);
     return hr;

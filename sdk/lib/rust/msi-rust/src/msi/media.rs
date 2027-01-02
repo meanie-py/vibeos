@@ -646,25 +646,23 @@ unsafe extern "C" fn cabinet_close_file_info(fdint: FDINOTIFICATIONTYPE, pfdin: 
 
     (*(*data).mi).is_continuous = (FALSE as i32);
 
-    if DosDateTimeToFileTime((*pfdin).date as WORD, (*pfdin).time as WORD, core::ptr::addr_of_mut!(ft)) == 0
+    // FDICopy stops if this fails, and a date that doesn't exist is no reason to.
+    if DosDateTimeToFileTime(
+        (*pfdin).date as WORD,
+        (*pfdin).time as WORD,
+        core::ptr::addr_of_mut!(ft),
+    ) != 0
+        && LocalFileTimeToFileTime(
+            core::ptr::addr_of_mut!(ft),
+            core::ptr::addr_of_mut!(ftLocal),
+        ) != 0
     {
-        CloseHandle(handle);
-        return -1;
-    }
-    if LocalFileTimeToFileTime(core::ptr::addr_of_mut!(ft), core::ptr::addr_of_mut!(ftLocal)) == 0
-    {
-        CloseHandle(handle);
-        return -1;
-    }
-    if SetFileTime(
-        handle,
-        core::ptr::addr_of_mut!(ftLocal),
-        core::ptr::null(),
-        core::ptr::addr_of_mut!(ftLocal),
-    ) == 0
-    {
-        CloseHandle(handle);
-        return -1;
+        SetFileTime(
+            handle,
+            core::ptr::addr_of_mut!(ftLocal),
+            core::ptr::null(),
+            core::ptr::addr_of_mut!(ftLocal),
+        );
     }
 
     CloseHandle(handle);

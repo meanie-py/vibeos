@@ -1630,31 +1630,36 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
     /* ProcessQuotaLimits */
     {
         // nolint: assign-literal-vs-c (ProcessQuotaLimits, which the C lacks)
-        #[repr(C)]
-        struct Quota64 { f: [SIZE_T; 5], time: i64 }
-        #[repr(C)]
-        struct Quota32 { f: [ULONG; 5], _pad: ULONG, time: i64 }
-        if Len32 as usize != core::mem::size_of::<Quota32>() {
+        let Plain = Len32 as usize == QUOTA32_PLAIN;
+        if !Plain && Len32 as usize != core::mem::size_of::<Quota32>() {
             if !RetLen32.is_null() {
-                *RetLen32 = core::mem::size_of::<Quota32>() as ULONG;
+                *RetLen32 = QUOTA32_PLAIN as ULONG;
             }
             return 0xC0000004 as ULONG as NTSTATUS;
         }
         let mut q: Quota64 = core::mem::zeroed();
+        let Len64 = if Plain { QUOTA64_PLAIN } else { core::mem::size_of::<Quota64>() };
         let St: NTSTATUS = NtQueryInformationProcess(
             Process,
             Class,
             core::ptr::addr_of_mut!(q) as PVOID,
-            core::mem::size_of::<Quota64>() as ULONG,
+            Len64 as ULONG,
             core::ptr::null_mut::<ULONG>(),
         );
         if St >= 0 as NTSTATUS {
-            let out = Buf32 as *mut Quota32;
-            for i in 0..5 {
-                (*out).f[i] = q.f[i].min(ULONG::MAX as SIZE_T) as ULONG;
-            }
-            (*out)._pad = 0;
-            (*out).time = q.time;
+            let Size = |x: SIZE_T| x.min(ULONG::MAX as SIZE_T) as ULONG;
+            let out = Quota32 {
+                sizes: q.sizes.map(Size),
+                _pad: 0,
+                time: q.time,
+                more: q.more.map(Size),
+                flags: q.flags,
+            };
+            core::ptr::copy_nonoverlapping(
+                core::ptr::addr_of!(out) as *const u8,
+                Buf32 as *mut u8,
+                Len32 as usize,
+            );
             if !RetLen32.is_null() {
                 *RetLen32 = Len32;
             }
@@ -1810,6 +1815,35 @@ unsafe extern "C" fn Wow64Manual_NtQuerySystemInformation(a: *mut ULONG) -> NTST
                 0
             };
         }
+    }
+    if Class == 21 as ULONG {
+        // SystemFileCacheInformation: sizes of 8 bytes, which the guest wants in 4.
+        #[repr(C)]
+        struct Cache64 { sizes: [SIZE_T; 2], faults: ULONG, more: [SIZE_T; 4], last: [ULONG; 2] }
+        const CACHE32: ULONG = 9 * 4;
+        if Len32 < CACHE32 {
+            if !RetLen32.is_null() {
+                *RetLen32 = CACHE32;
+            }
+            return 0xC0000004 as ULONG as NTSTATUS; // STATUS_INFO_LENGTH_MISMATCH
+        }
+        let mut c: Cache64 = core::mem::zeroed();
+        let St = NtQuerySystemInformation(
+            Class,
+            core::ptr::addr_of_mut!(c) as PVOID,
+            core::mem::size_of::<Cache64>() as ULONG,
+            core::ptr::null_mut(),
+        );
+        if St >= 0 {
+            let n = |x: SIZE_T| x.min(ULONG::MAX as SIZE_T) as ULONG;
+            let [m0, m1, m2, m3] = c.more.map(n);
+            *(Buf32 as *mut [ULONG; 9]) =
+                [n(c.sizes[0]), n(c.sizes[1]), c.faults, m0, m1, m2, m3, c.last[0], c.last[1]];
+            if !RetLen32.is_null() {
+                *RetLen32 = CACHE32;
+            }
+        }
+        return St;
     }
     if Class == 50 as ULONG {
         // The host answers 8 bytes; the guest asks for its own ULONG_PTR, 4.
@@ -3767,6 +3801,29 @@ unsafe extern "C" fn Wow64Manual_NtFlushInstructionCache(a: *mut ULONG) -> NTSTA
     return NtFlushInstructionCache(Process, Base, Length);
 }
 
+/// QUOTA_LIMITS_EX, whose first 48 (32-bit: 32) bytes are QUOTA_LIMITS.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Quota64 {
+    sizes: [SIZE_T; 5],
+    time: i64,
+    more: [SIZE_T; 4],
+    flags: [ULONG; 2],
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Quota32 {
+    sizes: [ULONG; 5],
+    _pad: ULONG,
+    time: i64,
+    more: [ULONG; 4],
+    flags: [ULONG; 2],
+}
+const QUOTA64_PLAIN: usize = core::mem::offset_of!(Quota64, more);
+const QUOTA32_PLAIN: usize = core::mem::offset_of!(Quota32, more);
+const _: () = assert!(core::mem::size_of::<Quota64>() == 88 && QUOTA64_PLAIN == 48);
+const _: () = assert!(core::mem::size_of::<Quota32>() == 56 && QUOTA32_PLAIN == 32);
+
 unsafe extern "C" fn Wow64Manual_NtSetInformationProcess(a: *mut ULONG) -> NTSTATUS {
     let Some(args) = capture_args::<4>(a) else {
         return INVALID_GUEST_FRAME;
@@ -3777,6 +3834,62 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationProcess(a: *mut ULONG) -> NTSTA
     let Len32: ULONG = args[3];
     let mut St: NTSTATUS;
 
+    if matches!(Class, 1 | 8 | 9 | 21 | 23) {
+        // The process classes that set pointer-sized values: the quota limits (1), the exception port (8), the
+        // access token (9), the affinity mask (21) and the device map (23). Handles are sign-extended, and so is
+        // a size of -1, which means "no limit" or "empty the working set"; the mask is zero-extended.
+        // The caller's buffer is read through the kernel, so a bad pointer is an error status.
+        const WORD: usize = core::mem::size_of::<ULONG>();
+        let Right = match Class {
+            1 => Len32 as usize == QUOTA32_PLAIN || Len32 as usize == core::mem::size_of::<Quota32>(),
+            9 => Len32 as usize == 2 * WORD, // PROCESS_ACCESS_TOKEN: the token and a thread
+            _ => Len32 as usize == WORD,
+        };
+        if !Right {
+            return 0xC0000004u32 as NTSTATUS; // STATUS_INFO_LENGTH_MISMATCH
+        }
+        let Read = |Into: PVOID| {
+            NtReadVirtualMemory(-1isize as HANDLE, Buf32, Into, Len32 as _, core::ptr::null_mut()) >= 0
+        };
+
+        if Class == 1 {
+            let mut In: Quota32 = core::mem::zeroed();
+            if !Read(core::ptr::addr_of_mut!(In) as PVOID) {
+                return 0xC0000005u32 as NTSTATUS; // STATUS_ACCESS_VIOLATION
+            }
+            let Size = |x: ULONG| if x == ULONG::MAX { SIZE_T::MAX } else { x as SIZE_T };
+            let mut Out = Quota64 {
+                sizes: In.sizes.map(Size),
+                time: In.time,
+                more: In.more.map(Size),
+                flags: In.flags,
+            };
+            let Len64 = if Len32 as usize == QUOTA32_PLAIN {
+                QUOTA64_PLAIN
+            } else {
+                core::mem::size_of::<Quota64>()
+            };
+            return NtSetInformationProcess(
+                Process,
+                Class,
+                core::ptr::addr_of_mut!(Out) as PVOID,
+                Len64 as ULONG,
+            );
+        }
+
+        let mut In: [ULONG; 2] = [0; 2];
+        if !Read(In.as_mut_ptr() as PVOID) {
+            return 0xC0000005u32 as NTSTATUS; // STATUS_ACCESS_VIOLATION
+        }
+        let mut Out: [ULONG_PTR; 2] = In.map(|x| {
+            if Class == 21 {
+                x as ULONG_PTR
+            } else {
+                widen_handle(x) as ULONG_PTR
+            }
+        });
+        return NtSetInformationProcess(Process, Class, Out.as_mut_ptr() as PVOID, Len32 * 2);
+    }
     if Class != 0x22 as ULONG {
         // WOW64_ProcessExecuteFlags
         return NtSetInformationProcess(Process, Class, Buf32, Len32);

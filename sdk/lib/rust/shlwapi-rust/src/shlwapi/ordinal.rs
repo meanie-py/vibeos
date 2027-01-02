@@ -2372,9 +2372,8 @@ pub unsafe extern "system" fn IsQSForward(
         }
     } else {
         if IsEqualGUID!(&raw const CGID_Explorer, pguidCmdGroup) == false {
-            // `#if (_WIN32_WINNT >= _WIN32_WINNT_VISTA)` is dead at the module's 0x502: the
-            // #else arm. (The bought body took the VISTA arm.)
-            return OLECMDERR_E_NOTSUPPORTED;
+            // Windows since 8 (apitest IsQSForward); the C built its branch for Windows 2003.
+            return OLECMDERR_E_UNKNOWNGROUP;
         }
 
         iCmd = 0;

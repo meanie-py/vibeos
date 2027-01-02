@@ -23,7 +23,8 @@ use ntkrnl_sys::ddk::{
     STRING,
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
-use crate::kdapi::{KdEnterDebugger, KdReceivePacket};
+use crate::kdapi::KdEnterDebugger;
+use crate::packet::{KdReceivePacket, KdSendPacket};
 
 extern "system" {
     static mut KdPrintCircularBuffer: PCHAR;
@@ -35,7 +36,6 @@ extern "system" {
     static mut KdpContext: KD_CONTEXT;
     static mut KeProcessorLevel: USHORT;
     static mut KdDebuggerNotPresent: BOOLEAN;
-    fn KdSendPacket( PacketType: ULONG, MessageHeader: PSTRING, MessageData: PSTRING, Context: *mut KD_CONTEXT, );
     fn KdpPollBreakInWithPortLock() -> BOOLEAN;
     fn KdExitDebugger(Enable: BOOLEAN);
     fn KdpReportCommandStringStateChange( NameString: PSTRING, CommandString: PSTRING, ContextRecord: PCONTEXT, );

@@ -78,8 +78,10 @@ pub const CP_ACP: UINT = 0;
 pub const CP_THREAD_ACP: UINT = 3;
 pub const LMEM_FIXED: UINT = 0x0000;
 pub const CP_OEMCP: UINT = 1;
-// GetStringTypeW dwInfoType + CT_CTYPE1 character-type bits (winnls.h)
+// GetStringTypeW dwInfoType + character-type bits (winnls.h)
 pub const CT_CTYPE1: DWORD = 0x0001;
+pub const CT_CTYPE3: DWORD = 0x0004;
+pub const C3_NONSPACING: WORD = 0x0001;
 pub const C1_UPPER: WORD = 0x0001;
 pub const C1_LOWER: WORD = 0x0002;
 pub const C1_DIGIT: WORD = 0x0004;

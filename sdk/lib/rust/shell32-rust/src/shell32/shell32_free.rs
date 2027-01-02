@@ -66,7 +66,8 @@ pub unsafe extern "system" fn AddCommasW(lValue: u32, lpNumber: PWSTR) -> PWSTR 
     }
 
     numFormat.NumDigits = 0;
-    numFormat.LeadingZero = 0;
+    // Without it, 0 would be an empty string.
+    numFormat.LeadingZero = 1;
     numFormat.Grouping = dwGrouping;
     numFormat.lpDecimalSep = szSeparator.as_mut_ptr();
     numFormat.lpThousandSep = szSeparator.as_mut_ptr();

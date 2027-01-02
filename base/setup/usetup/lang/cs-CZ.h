@@ -1775,7 +1775,7 @@ static MUI_ENTRY csCZDeletePartitionEntries[] =
         19,
         "POZOR: V\347echna data na tomto odd\241lu budou ztracena!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

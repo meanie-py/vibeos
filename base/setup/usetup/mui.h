@@ -127,6 +127,7 @@ extern CHAR CharDoubleLowerRightCorner;
 
 /* Dynamic MUI Text IDs */
 #define TEXT_ID_FORMAT_PROMPT 1
+#define TEXT_ID_DATA_LOST 2 /* the delete page's warning, which the format page shows too */
 
 /* MUI Strings */
 #define STRING_PLEASEWAIT                   1
@@ -186,3 +187,13 @@ extern CHAR CharDoubleLowerRightCorner;
 #define STRING_GB                           55
 #define STRING_ADDKBLAYOUTS                 56
 #define STRING_REBOOTPROGRESSBAR            57
+#define STRING_FORMATWARNING                58
+#define STRING_FORMATSTATUS                 59
+#define STRING_DISKNOTABLE                  60
+#define STRING_DISKUNKNOWNDATA              61
+#define STRING_USEDISK                      62
+#define STRING_DISKDATALOST                 63
+#define STRING_USEDISKSTATUS                64
+#define STRING_BOOTDISK                     65
+#define STRING_BOOTDISKLOADER               66
+#define STRING_BOOTDISKCODE                 67

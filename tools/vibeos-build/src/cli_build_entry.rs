@@ -194,7 +194,35 @@ pub fn hold_source(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value>
             json!([]),
         )?,
     }
+    amd64_guests(repo, arch, &a["env"], host)?;
     Ok(json!(true))
+}
+/// arm64 media under VIBEOS_FEX=1 take their x86-64 DLLs (sysamd64) from build-amd64. The kernel
+/// is this tree's, so an older set may not run on it: a kernel32.dll from before the product suite
+/// followed the registry ended every x86-64 program with C0000002 at its start, and the payload
+/// looked hung. Say so; the other programs of such media are fine. A missing build-amd64 is
+/// refused where the DLLs are staged.
+fn amd64_guests(repo: &Path, arch: &str, env: &Value, host: &mut dyn Host) -> Result<()> {
+    let source = repo.join("build-amd64");
+    if arch != "arm64" || env["VIBEOS_FEX"] != "1" || !source.is_dir() {
+        return Ok(());
+    }
+    let (status, detail, salient) = match crate::provenance::sources_moved_since(repo, &source) {
+        Ok(None) => ("ok", "build-amd64 matches this tree".to_owned(), json!([])),
+        Ok(Some(behind)) => (
+            "warn",
+            format!("build-amd64 {behind}: x86-64 programs may not start on this media"),
+            json!([
+                "to refresh their DLLs: ./vibeos-cli build --arch amd64, then this build again"
+            ]),
+        ),
+        Err(error) => (
+            "warn",
+            format!("could not tell whether build-amd64 matches this tree: {error}"),
+            json!([]),
+        ),
+    };
+    stage(host, "amd64-guests", status, detail, salient)
 }
 /// In a build dir that only ever ran `--headers-only`. Minutes to remake, so `--seed` may
 /// discard the dir; any other build removes the mark before it writes there.
@@ -620,6 +648,31 @@ mod tests {
         // And stops doing so at the next source edit.
         fs::write(root.join("code.c"), "int yy;\n").unwrap();
         assert_eq!((lane().0, lane().1.as_str()), (false, "fail"));
+    }
+    #[test]
+    fn arm64_media_say_when_their_x86_64_dlls_are_older_than_the_tree() {
+        #[derive(Default)]
+        struct StageHost(Vec<Value>);
+        impl Host for StageHost {
+            fn call(&mut self, _op: &str, a: Value) -> Result<Value> {
+                self.0.push(a);
+                Ok(json!(true))
+            }
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let said = |arch: &str, fex: &str| {
+            let mut host = StageHost::default();
+            amd64_guests(tmp.path(), arch, &json!({"VIBEOS_FEX": fex}), &mut host).unwrap();
+            host.0
+        };
+        // Nothing to say about a missing dir: the staging refuses it.
+        assert!(said("arm64", "1").is_empty());
+        fs::create_dir(tmp.path().join("build-amd64")).unwrap();
+        let old = said("arm64", "1");
+        assert_eq!((old.len(), old[0]["status"].as_str()), (1, Some("warn")));
+        assert!(old[0].to_string().contains("build --arch amd64"), "{old:?}");
+        // Only media that carry x86-64 programs.
+        assert!(said("arm64", "0").is_empty() && said("amd64", "1").is_empty());
     }
     #[test]
     fn every_media_that_reads_build_i386_holds_its_lock() {

@@ -50,8 +50,10 @@ runid_serial_socket() { echo "$RUNS_DIR/$1/serial.sock"; }
 runid_serial_log()    { echo "$RUNS_DIR/$1/serial.log"; }
 runid_gdb_log()       { echo "$RUNS_DIR/$1/gdb.log"; }
 
-# runid_kernel_image <run-id> — the kernel image freeldr ACTUALLY loaded for this run, from
-# its "[FLDR] load ...\<image>" serial line; the manifest's guess until that line exists.
+# runid_kernel_image <run-id> — the kernel image that runs in this VM, from the kernel's own
+# "[KRNLBASE] this kernel is" serial line. freeldr's "[FLDR] load ...\<image>" settles it before
+# that only when it names ntkrnlmp.exe: an installed system has the MP kernel as ntoskrnl.exe.
+# Otherwise it is the manifest's guess, with a warning once a kernel was loaded.
 # The UP and MP kernels are separate images whose data symbols sit 0x4000 apart, so a gdb
 # session on the wrong one reads every global from the wrong address: PsLoadedModuleList
 # "held" a physical-looking 0x52229358 and lm/who-holds walked garbage on an MP arm64 boot.
@@ -59,11 +61,14 @@ runid_kernel_image() {
     local manifest serial loaded
     manifest="$(manifest_get "$1" kernel_image)"
     serial="$(runid_serial_log "$1")"
-    loaded="$(grep -a -o -m1 -E 'FLDR\] load .*\\(ntoskrnl|ntkrnlmp)\.exe' "$serial" 2>/dev/null \
-              | grep -o -E '(ntoskrnl|ntkrnlmp)\.exe$')"
+    loaded="$(grep -a -o -E '(FLDR\] load .*\\|KRNLBASE\] this kernel is )(ntoskrnl|ntkrnlmp)\.exe' "$serial" 2>/dev/null \
+              | tail -n 1)"
     case "$loaded" in
-        ntkrnlmp.exe) arch_kernel_image "$(manifest_get "$1" arch)" mp ;;
-        ntoskrnl.exe) arch_kernel_image "$(manifest_get "$1" arch)" up ;;
+        *ntkrnlmp.exe) arch_kernel_image "$(manifest_get "$1" arch)" mp ;;
+        KRNLBASE*ntoskrnl.exe) arch_kernel_image "$(manifest_get "$1" arch)" up ;;
+        *ntoskrnl.exe)
+            log_warn "the log doesn't say which kernel this is (ntoskrnl.exe is either one on an installed system); taking $manifest"
+            echo "$manifest" ;;
         *) echo "$manifest" ;;
     esac
 }
