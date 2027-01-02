@@ -157,6 +157,14 @@ static void creates(TOKEN_GROUPS *g)
     st = make(&t, NOWHERE, 1, USERS, 1); ok(st == ST(C0000005), "make with bad groups: %08lx", st);
     s[1].Sid = NOWHERE; st = make(&t, g, 1, USERS, 1); ok(st == ST(C0000005), "make with a bad SID: %08lx", st); s[1].Sid = sid[1];
 }
+/* The right that a handle needs for its token to be opened: for a process the limited query is enough. */
+static void rights(void)
+{
+    HANDLE h, t; DWORD e;
+    h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, GetCurrentProcessId()); ok(OpenProcessToken(h, TOKEN_QUERY, &t), "a process's token with the limited query: %lu", GetLastError()); CloseHandle(t); CloseHandle(h);
+    h = OpenProcess(PROCESS_VM_READ, FALSE, GetCurrentProcessId()); ok(!OpenProcessToken(h, TOKEN_QUERY, &t) && GetLastError() == ERROR_ACCESS_DENIED, "a process's token with another right: %lu", GetLastError()); CloseHandle(h);
+    h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, GetCurrentThreadId()); e = OpenThreadToken(h, TOKEN_QUERY, TRUE, &t) ? 0 : GetLastError(); say("a thread's token with the limited query: error %lu", e); if (!e) CloseHandle(t); CloseHandle(h);
+}
 static int test(void)
 {
     static const WELL_KNOWN_SID_TYPE kind[] = { WinBuiltinAdministratorsSid, WinBuiltinUsersSid, WinWorldSid, WinBatchSid, WinBuiltinGuestsSid, WinNetworkSid, WinMediumLabelSid, WinLocalSystemSid };
@@ -168,6 +176,7 @@ static int test(void)
     if (!become("winlogon.exe", SE_TCB_NAME)) { say("FAIL can't act as the system: %lu", GetLastError()); return 1; }
     if (!become("lsass.exe", SE_CREATE_TOKEN_NAME) && !become("winlogon.exe", SE_CREATE_TOKEN_NAME)) { say("FAIL may not make tokens: %lu", GetLastError()); return 1; }
     for (i = 0, g->GroupCount = GROUPS; i < GROUPS; i++) { s[i].Sid = sid[i]; s[i].Attributes = fresh[i]; }
+    rights();
     creates(g);
     st = make(&t, g, 1, USERS, 1); ok(!st && groups_are(t, fresh), "make: %08lx or wrong groups", st);
     if (!st) { filters(t); groups(t); }
