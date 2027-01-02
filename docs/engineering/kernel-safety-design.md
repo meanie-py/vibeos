@@ -1188,3 +1188,23 @@ Host tests and the Kani model check status preservation and exactly one close
 across open failure, early return, normal exit and transfer to a modeled recipient.
 Compile-fail cases check levels, token exclusion, thread transfer and moves.
 The model assumes correct native classification and close semantics.
+
+## One-shot caller buffers
+
+`UserBuffers` binds a pair of native checked copy routines. The unsafe entry
+supplies the live request context and the ABI's alignment policy. In win32k,
+`copy::CALLER` uses the existing byte-aligned `_MmCopyFromCaller` and
+`_MmCopyToCaller`. Both check the range and guard the actual transfer.
+
+Each scope issues one non-transferable descriptor. `UserPtr` carries one integer
+and `UserSlice` checks the count against both signed pointer offsets and the
+native 32-bit byte count. Only padding-free integers are accepted. Decode
+structures from their fields. Neither direction borrows foreign memory.
+The destination of a capture stays `MaybeUninit` until a complete copy succeeds.
+A write can partially reach the caller on error. A single copy does not make
+concurrent changes atomic or prevent another unsafe entry from reading again.
+
+Compile-fail tests cover data types, reuse, escape and thread transfer. Host
+tests model partial copies and check exact kernel lengths. The Kani proof
+checks count conversion against wide multiplication. The native fault handler,
+address-space selection and probe policy remain kernel obligations.

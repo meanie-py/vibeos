@@ -47,6 +47,14 @@ fn marker(name: &str, path: &str) -> Option<&'static str> {
         "IoSkipCurrentIrpStackLocation" => "native.skip_stack",
         "UserRefObjectCo" => "native.window",
         "UserLeaveCo" => "native.leave_user",
+        "capture_from_user" | "publish_to_user" => "native.user_copy",
+        "with_user_ptr" | "with_user_slice"
+            if path
+                .rsplit_once('.')
+                .is_some_and(|(target, _)| target.trim() == "CALLER") =>
+        {
+            "typed.user_buffer"
+        }
         "call_and_probe_callback_reply" => "typed.callback_reply",
         "array" | "new" if path.contains("ByteLen::") => "typed.byte_len",
         "open"
@@ -277,6 +285,24 @@ mod tests {
         assert_eq!(r.counts["native.handle_close"], 1);
         assert_eq!(r.counts["typed.kernel_handle"], 2);
         assert_eq!(r.sites.len(), 3);
+    }
+
+    #[test]
+    fn count_protected_copies_and_typed_transfers_separately() {
+        let src = "fn f() {
+            crate::copy::capture_from_user(dst, src, n);
+            crate::copy::publish_to_user(dst, src, n);
+            CALLER.with_user_ptr(p, |out| out.write(x));
+            CALLER.with_user_slice(p, 2, |src| src.read_into(dst));
+            other.with_user_ptr(p, callback);
+        }";
+        let mut p = Parser::new();
+        p.set_language(&tree_sitter_rust::LANGUAGE.into()).unwrap();
+        let mut r = Report::default();
+        r.add_source(&mut p, "example.rs", src).unwrap();
+        assert_eq!(r.counts["native.user_copy"], 2);
+        assert_eq!(r.counts["typed.user_buffer"], 2);
+        assert_eq!(r.sites.len(), 4);
     }
 
     #[test]

@@ -1,8 +1,8 @@
 # Which safety families to adopt next
 
-Updated 2027-01-01. The win32k callback and size pilots have landed. Codex is
-piloting kernel handles in the I/O manager before extending already checked win32k
-copies with `UserPtr` and `UserSlice`. lint-rs takes the broader handle rollout
+Updated 2027-01-01. The win32k callback and size pilots have landed. The I/O manager
+pilots owned kernel handles. Win32k uses `UserPtr` and `UserSlice` for an initial
+group of already checked copies. lint-rs takes the broader handle rollout
 after the pilot lands. Track progress by the obligations each caller gives up.
 
 Parent: roadmap Phase 1 item 1, Phase B. Design: `kernel-safety-design.md`.
@@ -94,7 +94,11 @@ Five rules the types should enforce:
 1. The `CallbackReply` pilot covers `co_IntCallWindowProc` and `co_ClientImmLoadLayout`.
    They respectively allow an extended reply and require an exact match. Both consume
    the result before re-entering USER. Other callbacks still need individual review.
-2. The sites the extended lint reports.
+2. The `dcutil.rs` pilot uses `UserPtr` for DWORD results and `UserSlice` for
+   four signed rectangle coordinates. Use `copy::CALLER` only for byte-aligned
+   transfers that probe immediately before copying. Keep separate preflight
+   checks wherever a caller has to validate output before doing work.
+   The next candidates are the sites the extended lint reports.
 3. Structures with a size in their header, together with family 2.
 4. The remaining win32k `Nt*` functions, then replace win32k's own helpers with the shared types.
 

@@ -1,4 +1,5 @@
 use crate::coord::{IntDPtoLP, IntLPtoDP};
+use crate::copy::CALLER;
 use win32k_sys::win32k::*;
 
 use core::ffi::c_void;
@@ -32,8 +33,6 @@ extern "C" {
 }
 
 // ── DC-lifecycle shared preamble (hand-added; macros/consts rustconv can't see) ──
-use ntkrnl_sys::base::STATUS_SUCCESS;
-const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 const STATUS_UNSUCCESSFUL: NTSTATUS = 0xC0000001u32 as i32;
 // GDITAG_HMGR_LOOKASIDE_DC_TYPE = '1alG' (big-endian multichar)
 // EXLATEOBJ_* real ENGAPI (xlateobj.rs) — declare extern, same-ABI (mirror fillshap).
@@ -50,8 +49,8 @@ extern "system" {
 }
 const TAG_DC: u32 = 0x31616c47;
 const INT_MAX: INT = i32::MAX;
-#[inline(always)] fn NT_SUCCESS(s: NTSTATUS) -> bool { s >= 0 }
-#[inline(always)] unsafe fn RtlCopyMemory(d: *mut c_void, s: *const c_void, n: usize) {
+#[inline(always)]
+unsafe fn RtlCopyMemory(d: *mut c_void, s: *const c_void, n: usize) {
     core::ptr::copy(s as *const u8, d as *mut u8, n);
 }
 // GDI object share/lock macros (surface.h/palette.h/path.h/text.h) — inline.
@@ -73,7 +72,6 @@ const INT_MAX: INT = i32::MAX;
 #[cfg(not(target_arch = "x86"))] const FLOATOBJ_16: FLOATOBJ = 16.;
 #[cfg(not(target_arch = "x86"))] const FLOATOBJ_1_16: FLOATOBJ = 1. / 16.;
 // ── end shared preamble ──
-extern "system" { fn SafeProbeForRead(a: *const core::ffi::c_void, l: usize, al: u32) -> i32; fn SafeProbeForWrite(a: *mut core::ffi::c_void, l: usize, al: u32) -> i32; }
 
 // ABI: RECTL_bUnionRect, RECTL_vMakeWellOrdered, SetLastNtError are all FASTCALL
 // (@Name@N on i386). rustconv mis-declared them extern "C"/"system" → on i386 the
@@ -784,7 +782,6 @@ pub unsafe extern "system" fn NtGdiGetDCDword(
     let pdcattr: PDC_ATTR;
 
     let mut SafeResult: DWORD = 0;
-    let mut Status: NTSTATUS = STATUS_SUCCESS;
 
     if Result.is_null() {
         EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -844,22 +841,8 @@ pub unsafe extern "system" fn NtGdiGetDCDword(
     }
 
     if Ret != 0 {
-
-        Status = SafeProbeForWrite(Result as *mut core::ffi::c_void, core::mem::size_of::<DWORD>(), 1);
-        if NT_SUCCESS(Status)
-            // Probe is validate-only (USE_DUMMY_PSEH); the C had probe AND
-            // access inside one _SEH2_TRY, so the access must be the
-            // fault-tolerant copy.
-            && !crate::copy::publish_to_user(
-                Result as *mut core::ffi::c_void,
-                core::ptr::addr_of!(SafeResult) as *const core::ffi::c_void,
-                core::mem::size_of::<DWORD>(),
-            )
-        {
-            Status = STATUS_ACCESS_VIOLATION;
-        }
-
-        if !NT_SUCCESS(Status) {
+        // SAFETY: same caller and DC scope, byte-aligned DWORD output.
+        if let Err(Status) = CALLER.with_user_ptr(Result, |out| out.write(SafeResult)) {
             SetLastNtError(Status);
             Ret = 0;
         }
@@ -879,7 +862,6 @@ pub unsafe extern "system" fn NtGdiGetAndSetDCDword(
     let pdcattr: PDC_ATTR;
 
     let mut SafeResult: DWORD = 0;
-    let mut Status: NTSTATUS = STATUS_SUCCESS;
 
     if pdwResult.is_null() {
         EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -962,21 +944,8 @@ pub unsafe extern "system" fn NtGdiGetAndSetDCDword(
     }
 
     if Ret != 0 {
-        Status = SafeProbeForWrite(pdwResult as PVOID, core::mem::size_of::<DWORD>() as usize, 1);
-        if NT_SUCCESS(Status)
-            // Probe is validate-only (USE_DUMMY_PSEH); the C had probe AND
-            // access inside one _SEH2_TRY, so the access must be the
-            // fault-tolerant copy.
-            && !crate::copy::publish_to_user(
-                pdwResult as *mut core::ffi::c_void,
-                core::ptr::addr_of!(SafeResult) as *const core::ffi::c_void,
-                core::mem::size_of::<DWORD>(),
-            )
-        {
-            Status = STATUS_ACCESS_VIOLATION;
-        }
-
-        if !NT_SUCCESS(Status) {
+        // SAFETY: same caller and DC scope, byte-aligned DWORD output.
+        if let Err(Status) = CALLER.with_user_ptr(pdwResult, |out| out.write(SafeResult)) {
             SetLastNtError(Status);
             Ret = 0;
         }
@@ -1033,7 +1002,6 @@ pub unsafe extern "system" fn NtGdiGetBoundsRect(
 ) -> u32 {
     let mut ret: u32;
     let mut rc: RECT = core::mem::zeroed();
-    let Status: i32;
 
     let Some(pdc) = try_lock_dc(hdc) else {
         return 0;
@@ -1068,17 +1036,13 @@ pub unsafe extern "system" fn NtGdiGetBoundsRect(
         ret = DCB_SET;
     }
 
-    Status = SafeProbeForWrite(prc as *mut core::ffi::c_void, core::mem::size_of::<RECT>(), 1);
-    if !NT_SUCCESS(Status) {
-        ret = 0;
-    } else if !crate::copy::publish_to_user(
-        prc as *mut core::ffi::c_void,
-        core::ptr::addr_of!(rc) as *const core::ffi::c_void,
-        core::mem::size_of::<RECT>(),
-    ) {
-            // Probe is validate-only (USE_DUMMY_PSEH); the C had probe AND
-            // access inside one _SEH2_TRY, so the access must be the
-            // fault-tolerant copy.
+    // SAFETY: same request, byte-aligned user RECT. Publish the four
+    // signed fields in ABI order before processing DCB_RESET, even on error.
+    let fields = [rc.left, rc.top, rc.right, rc.bottom];
+    if CALLER
+        .with_user_slice(prc.cast(), fields.len(), |out| out.write_from(&fields))
+        .is_err()
+    {
         ret = 0;
     }
 
@@ -1099,6 +1063,23 @@ pub unsafe extern "system" fn NtGdiGetBoundsRect(
     drop(pdc);
     ret
 }
+
+const _: () = assert!(core::mem::size_of::<RECT>() == core::mem::size_of::<[i32; 4]>());
+
+unsafe fn capture_bounds(prc: LPRECT) -> Result<RECTL, NTSTATUS> {
+    let mut fields = [core::mem::MaybeUninit::<i32>::uninit(); 4];
+    // SAFETY: current caller, byte alignment, no reentry or attach. Only
+    // the complete kernel copy can reach rectangle normalization.
+    let values =
+        CALLER.with_user_slice(prc.cast(), fields.len(), |src| src.read_into(&mut fields))?;
+    Ok(RECTL {
+        left: values[0],
+        top: values[1],
+        right: values[2],
+        bottom: values[3],
+    })
+}
+
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiSetBoundsRect(
@@ -1107,7 +1088,6 @@ pub unsafe extern "system" fn NtGdiSetBoundsRect(
     flags: u32,
 ) -> u32 {
     let mut ret: u32;
-    let mut rcl: RECTL = core::mem::zeroed();
 
     if (flags & DCB_ENABLE) != 0 && (flags & DCB_DISABLE) != 0 {
         return 0;
@@ -1137,24 +1117,10 @@ pub unsafe extern "system" fn NtGdiSetBoundsRect(
     }
 
     if (flags & DCB_ACCUMULATE) != 0 && !prc.is_null() {
-        {
-            let __SehStatus = SafeProbeForRead(prc as *const core::ffi::c_void, core::mem::size_of::<RECT>(), 1);
-            if !NT_SUCCESS(__SehStatus) {
-                drop(pdc);
-                return 0;
-            }
-        }
-            // Probe is validate-only (USE_DUMMY_PSEH); the C had probe AND
-            // access inside one _SEH2_TRY, so the access must be the
-            // fault-tolerant copy.
-        if !crate::copy::capture_from_user(
-            core::ptr::addr_of_mut!(rcl) as *mut core::ffi::c_void,
-            prc as *const core::ffi::c_void,
-            core::mem::size_of::<_RECTL>(),
-        ) {
+        let Ok(mut rcl) = capture_bounds(prc) else {
             drop(pdc);
             return 0;
-        }
+        };
 
         RECTL_vMakeWellOrdered(core::ptr::addr_of_mut!(rcl));
 
@@ -1200,7 +1166,6 @@ pub unsafe extern "system" fn NtGdiSetBoundsRect(
     flags: u32,
 ) -> u32 {
     let mut ret: u32;
-    let mut rcl: RECTL = core::mem::zeroed();
 
     if (flags & DCB_ENABLE) != 0 && (flags & DCB_DISABLE) != 0 {
         return 0;
@@ -1230,24 +1195,10 @@ pub unsafe extern "system" fn NtGdiSetBoundsRect(
     }
 
     if (flags & DCB_ACCUMULATE) != 0 && !prc.is_null() {
-        {
-            let __SehStatus = SafeProbeForRead(prc as *const core::ffi::c_void, core::mem::size_of::<RECT>(), 1);
-            if !NT_SUCCESS(__SehStatus) {
-                drop(pdc);
-                return 0;
-            }
-        }
-            // Probe is validate-only (USE_DUMMY_PSEH); the C had probe AND
-            // access inside one _SEH2_TRY, so the access must be the
-            // fault-tolerant copy.
-        if !crate::copy::capture_from_user(
-            core::ptr::addr_of_mut!(rcl) as *mut core::ffi::c_void,
-            prc as *const core::ffi::c_void,
-            core::mem::size_of::<_RECTL>(),
-        ) {
+        let Ok(mut rcl) = capture_bounds(prc) else {
             drop(pdc);
             return 0;
-        }
+        };
 
         RECTL_vMakeWellOrdered(core::ptr::addr_of_mut!(rcl));
 
