@@ -1,0 +1,22 @@
+# tokenadjust: a token's privileges after they were enabled, disabled or removed.
+#   VIBEOS_PAYLOAD=tokenadjust ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload tokenadjust
+name: tokenadjust
+description: "one call changes or removes several privileges of a token: exactly the others stay, and the previous state and every buffer length are right (64-bit and 32-bit)"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/tokenadjust/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/tokenadjust/tokenadjust64-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/tokenadjust.exe
+  - src: tools/payloads/tokenadjust/tokenadjust32.exe
+    build_arch: i386
+    dest: bin/tokenadjust32.exe
+
+test:
+  launch_marker: "[TOKENADJUST] done"
+  pass_marker: "[TOKENADJUST] done PASS"
+  quiet: true
+  launch_drain_secs: 120

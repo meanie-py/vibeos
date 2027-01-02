@@ -2001,6 +2001,15 @@ Open items moved out of docs archived that day. None has an owner.
   The payload `setupgui` stops at Cancel. Found by reading: if the record of the chosen format can't be allocated,
   the dialog still counts as answered and setup goes on without formatting (the C does the same).
   **Done when** a payload case formats an NTFS partition on a scratch disk and the install onto it starts.
+- **A program starts although a DLL it imports can't be loaded (OPEN, 2027-01-01, owner to be named by control-plane).** ntdll's loader
+  prints "LDR: Skipping missing import %s for %wZ (status %x)" and goes on, whatever the reason (ntdll-rust `ldr/ldrpe.rs`,
+  `LdrpHandleOneOldFormatImportDescriptor`; since `0977613c9f3`). The program later jumps to an import entry that was never filled in. Seen
+  with little memory: 32-bit `magnify.exe` ran without msvcrt, user32, shell32 and gdi32 (each c0000135) and ended with 0xC0000005 at its first call
+  into msvcrt (`20270101-152757-Wq30E8`); `wow64.dll` once went without `win32u.dll` (`20261227-025329-hgfMjA`, 2 pages free). These DLLs
+  exist, so "not found" is wrong as well: memory was short. Other logs have c0000017, c000009a and c0000006 in that line.
+  Windows 11 creates the process, but the program never runs: exit code 0xC0000135, and `LoadLibrary` of a DLL with a missing import
+  fails with error 126 (`20270101-195656-o8OPxF`).
+  **Done when** both answers are those of Windows 11, and a search that fails for lack of memory says so.
 - **msi waits for a custom action server that did not start (OPEN, 2027-01-01, owner none).** Found by reading.
   `custom.rs` ignores the result of `CreateProcessAsUserW` for the server and then waits in `ConnectNamedPipe`, which has
   no time limit. Wine has the same. **Done when** a start that fails ends the custom action with an error.
@@ -2576,6 +2585,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** fex. **Plan:** this entry. **Next:** watch the gates: a rescued run says
   `guestfwd gfN: rescued by reconnect` in its summary.json (the smoke's `net` stage, the gate's
   `smoke:net`). **Done when:** 50 net runs in a row pass.
+
+- **net suite: two tests ask a DNS server on the internet (OPEN, filed 2027-01-01 by lint-rs).**
+  `test_tdi_datagram_roundtrip` (`TDI dgram self-test: datagram upcall TIMED OUT`) failed in 6 of 1,748 saved net logs, the last
+  one in batch 558's first gate, `20270101-203217-CA2KeE`, and then in every run from 22:27 on that evening, often together with
+  `test_usermode_winsock_roundtrip`. Commit ef7fd17249c was green at 21:53 and red at 22:34.
+  **Cause of that evening's failures:** both tests sent the same fixed packet, with query ID 0x1234, and 1.1.1.1, the first DNS
+  server of the PC (the only one slirp asks), didn't answer that packet for a while: from 22:43:24, 0 of 60 answers, and 60 of 60
+  to the same query with a random ID. Why it does that isn't known. It comes and goes: at 22:41 it answered 12 of 12.
+  Each query has an ID of its own since batch 559. Whether the same was behind the earlier six isn't proven.
+  **Owner:** lint-rs. **Plan:** this entry. **Next:** both tests ask a small DNS server of our own on the host, with fixed answers, and
+  a query to the internet only warns. **Done when:** the net suite passes with the PC's internet connection off.
 
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
@@ -3191,15 +3211,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   logon, and one with four pass, with no `Sleep(1000)` and no read over 5 s. (One `usbunplug` boot passing on arm64
   was part of this; three have.)
 
-- **With one processor, services may not be told when a USB disk comes or goes (found 2027-01-01, amd64-bios).** In
-  `usbunplug` the disk was back after 0.9 and 1.3 s without a read error, but 30 s later the payload's service had got no
-  `SERVICE_CONTROL_DEVICEEVENT` at all. Red on `5882110c413` (`20270101-150248-e4Vbse`) and on `7396ad1c6cb`
-  (`20270101-135246-MF6p3v`), one run each; with four processors `7396ad1c6cb` passes all eight cycles (`20270101-145933-iS0gTU`).
-  Cause not proven. Suspected: umpnpmgr's event thread sends `WM_DEVICECHANGE` to every window and waits for each
-  answer before it takes the next event (`event.rs`), so a busy window holds up all later ones.
-  **Owner:** CRT. **Plan:** this entry, branch `device-broadcast`. **Next:** run `usbunplug` with a window that answers no
-  messages, without and with the notice sent without waiting. **Done when:** that payload passes three times with one
-  processor, with the 30 s limit unchanged.
+- **A program's window that doesn't answer can still hold up device events (found 2027-01-01).** umpnpmgr's event thread
+  sends `WM_DEVICECHANGE` with the event's data to each window registered for it (`RegisterDeviceNotification`) and
+  waits for the answer (`event.rs`), since the data must stay valid until then. The general notice to all windows no
+  longer waits. From reading the code, no test yet. **Owner:** CRT. **Next:** measure how long Windows 11 waits for such a
+  window. **Done when:** `usbunplug` passes with a registered window that answers nothing.
 
 - **Kernel stacks are never swapped out, and the worker threads' switch for it looks inverted (found 2027-01-01).**
   `ExSwapinWorkerThreads` (`work.rs`) skips the workers with `ExWorkerCanWaitUser`, as the C does, although those wait in
@@ -3273,6 +3289,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   delivers both. netstack's packets take 1500 bytes, headers included, and smoltcp is built without
   `proto-ipv4-fragmentation`. **Next:** switch it on with buffers for 64 KB and look at the memory it takes; `recvsize`
   notes whether its 3000-byte datagrams came.
+- **A UDP socket keeps up to eight datagrams more than `SO_RCVBUF` says (OPEN, 2027-01-01, owner: none).** netstack's
+  own socket holds eight besides afd's queue: 208 of 1000 bytes for 200000, 9 for 0 (`recvsize`,
+  20270101-100350-r568m6). Windows 11 keeps one for 0. **Next:** afd takes datagrams as they come, and drops those
+  that have no room. **Done when:** `recvsize` asks for exactly one again.
+- **A datagram in several buffers uses only the first (OPEN, 2027-01-01, owner: none, from reading).** `WSASendTo` and
+  `WSARecvFrom` take a list of buffers; afd's datagram paths (write.rs, read.rs) look at the first. **Next:** copy
+  through all of them, as the stream paths do. **Done when:** a payload sends and receives with three buffers, as on
+  Windows 11. Without any buffer, `WSARecvFrom` gives error 10022 here and the datagram stays; Windows 11 gives 10040 and
+  drops it.
 - **A socket inherited from another process isn't known to Winsock (OPEN, 2027-01-01, owner: none).** A child process that
   gets a socket as an inherited handle can't use it: getsockname fails (`sockclose`, 20270101-134349-jajF8j); one passed on with
   `WSADuplicateSocket` works. msafd only knows the sockets in its own list (`GetSocketStructure`). **Next:** for an
