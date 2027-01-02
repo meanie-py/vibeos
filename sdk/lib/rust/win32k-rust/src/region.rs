@@ -2011,7 +2011,9 @@ pub unsafe extern "fastcall" fn REGION_AllocUserRgnWithHandle(
     }
 
     if REGION_bAllocRgnAttr(prgn) == 0 {
-        NT_ASSERT!(0);
+        // Out of memory. The C only asserted, and gave the program a region it can't read.
+        REGION_Delete(prgn);
+        return core::ptr::null_mut();
     }
 
     return prgn;
@@ -2030,7 +2032,9 @@ pub unsafe extern "C" fn REGION_AllocUserRgnWithHandle(
     }
 
     if REGION_bAllocRgnAttr(prgn) == 0 {
-        NT_ASSERT!(0);
+        // Out of memory. The C only asserted, and gave the program a region it can't read.
+        REGION_Delete(prgn);
+        return core::ptr::null_mut();
     }
 
     return prgn;

@@ -31,7 +31,10 @@ unsafe fn SepAdjustPrivileges(
 
     *ChangesMade = 0u8;
 
-    for i in 0..(*Token).PrivilegeCount {
+    let mut next = 0;
+    while next < (*Token).PrivilegeCount {
+        let i = next;
+        next += 1;
         if DisableAllPrivileges != 0 {
             NewAttributes = (*(*Token).Privileges.add(i as usize)).Attributes & !SE_PRIVILEGE_ENABLED;
         } else {
@@ -58,21 +61,28 @@ unsafe fn SepAdjustPrivileges(
         PrivilegeCount += 1;
 
         if (*(*Token).Privileges.add(i as usize)).Attributes != NewAttributes {
+            // A removed privilege can't be given back, so, as on Windows 11, it is neither in the
+            // previous state nor in its length.
+            if NewAttributes & SE_PRIVILEGE_REMOVED != 0 {
+                if ApplyChanges != 0 {
+                    (*(*Token).Privileges.add(i as usize)).Attributes &= !SE_PRIVILEGE_ENABLED;
+                    SepUpdateSinglePrivilegeFlagToken(Token, i);
+                    SepRemovePrivilegeToken(Token, i);
+                    *ChangesMade = 1u8;
+                    // The next privilege has moved to this place.
+                    next = i;
+                }
+                continue;
+            }
+
             if !PreviousState.is_null() {
-                *(*PreviousState).Privileges.as_mut_ptr().add(ChangeCount as usize) = *(*Token).Privileges.add(i as usize) ;
+                *(*PreviousState)
+                    .Privileges
+                    .as_mut_ptr()
+                    .add(ChangeCount as usize) = *(*Token).Privileges.add(i as usize);
             }
 
             if ApplyChanges != 0 {
-                if NewAttributes & SE_PRIVILEGE_REMOVED != 0 {
-                    (*(*Token).Privileges.add(i as usize)).Attributes &= !SE_PRIVILEGE_ENABLED;
-                    SepUpdateSinglePrivilegeFlagToken(Token, i);
-
-                    SepRemovePrivilegeToken(Token, i);
-
-                    *ChangesMade = 1u8;
-                    continue;
-                }
-
                 (*(*Token).Privileges.add(i as usize)).Attributes = NewAttributes;
                 SepUpdateSinglePrivilegeFlagToken(Token, i);
                 *ChangesMade = 1u8;
@@ -210,6 +220,8 @@ unsafe fn with_previous_state<T>(
         return Err(ntkrnl_sys::base::STATUS_INSUFFICIENT_RESOURCES);
     }
     let _guard = PoolAllocGuard::new(kbuf, tag);
+    // The state may take less than `required`: without a change it is its count alone.
+    core::ptr::write_bytes(kbuf.cast::<u8>(), 0, required as usize);
     let status = adjust(kbuf as *mut T);
     safe_copy_raw(previous_state as PVOID, kbuf, required as usize)?;
     Ok(status)

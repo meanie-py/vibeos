@@ -1056,7 +1056,7 @@ unsafe fn handle_tdi(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS {
             let p = params as *const tdi::TDI_REQUEST_KERNEL_SENDDG;
             let len = (*p).SendLength as usize;
             let va = mdl_va(irp);
-            if va == 0 {
+            if va == 0 && len != 0 {
                 complete_now(irp, STATUS_NOT_IMPLEMENTED, 0);
                 return STATUS_NOT_IMPLEMENTED;
             }

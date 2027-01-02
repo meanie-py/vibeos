@@ -630,7 +630,7 @@ pub unsafe extern "system" fn PNP_NOTIFY_HANDLE_rundown(pHandle: PNP_NOTIFY_HAND
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn PNP_Disconnect(
+pub extern "system" fn PNP_Disconnect(
     hBinding: handle_t,
 ) -> DWORD {
     UNREFERENCED_PARAMETER!(hBinding);
@@ -638,7 +638,7 @@ pub unsafe extern "system" fn PNP_Disconnect(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn PNP_Connect(
+pub extern "system" fn PNP_Connect(
     hBinding: handle_t,
 ) -> DWORD {
     UNREFERENCED_PARAMETER!(hBinding);

@@ -130,16 +130,22 @@ passed for a source change, and a green gate failed on `verify_ucrtbase_cohab` (
 refuses such a batch before it builds anything.
 
 Pre-check it with `tools/test-infra batch check <sha> [--queued <sha>]... [--supersedes
-<old>]`: the object exists, a claimed supersede really descends, the stat, the content
+<old>] [--deleted-rs <list>]`: the object exists, a claimed supersede really descends, the stat, the content
 check (`vibeos-lint --diff-check`: nightly gates, RUSTC_BOOTSTRAP in CMake or a cargo
-config, conflict markers, hand-written mem* bodies, deleted `.rs`, stale vendor patches,
+config, conflict markers, hand-written mem* bodies, deleted `.rs` without a reason, stale vendor patches,
 oversized blobs anywhere in the range's history (the pre-commit hook's limits, re-applied
 because a hook can be skipped silently),
 plus `from_raw_parts` and vendored paths to inspect), and `git merge-tree` conflicts
 against origin/master and every queued tip. Its summary.json is what to cite.
 
-When a request says the user approved something simple (deleting a verified-duplicate
-`.rs`, say), trust it: do the cheap content check (is it really a duplicate or orphan?)
+A `.rs` that nothing uses may go without the user (AGENTS.md); the request names it with its
+reason. Put each into a list, `<path> <reason>` a line, and give it to `batch check` and `batch
+assemble` with `--deleted-rs` (`--continue` remembers it). The `deleted-rs` stage shows them, and
+a deleted `.rs` that isn't in the list fails, our tools' and tests' included (only `docs/` is
+left out). The stage also shows each moved `.rs`, which needs no reason; one that changed too much
+for git to see the move counts as deleted.
+
+When a request says the user approved something simple, trust it: do the cheap content check (is it really a duplicate or orphan?)
 and merge, without asking the user to confirm again. Ask only about big or irreversible
 things: force-push, rewinding master, deleting paid artifacts that can't be recovered.
 
