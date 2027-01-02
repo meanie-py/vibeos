@@ -302,8 +302,8 @@ kbdlayouts-cargo 1
 kbdlayouts-rust 907
 kbswitch-rust 64
 kd-rust 62
-kd64-rust 133
-kdbg-rust 167
+kd64-rust 132
+kdbg-rust 166
 kdcom-rust 9
 kdcom-serial-rust 22
 kdgdb-rust 76

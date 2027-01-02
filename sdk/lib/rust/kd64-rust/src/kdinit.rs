@@ -377,7 +377,18 @@ pub unsafe extern "system" fn KdInitSystem(
         if !kd_on_com2 && VibeTripwireHasToken(b"KD=COM2".as_ptr(), 7) != 0 {
             kd_on_com2 = true;
         }
-        if !kd_on_com2 {
+        if built_in_debugger_asked(loader_block) && !kd_on_com2 {
+            // Its input comes from the serial port, and so from COM1, where the log goes.
+            extern "C" {
+                static mut KdbgActive: BOOLEAN;
+                static mut KdbDebugState: ULONG;
+            }
+            const KD_DEBUG_KDSERIAL: ULONG = 1;
+            KdbgActive = 1u8;
+            KdbDebugState |= KD_DEBUG_KDSERIAL;
+            enable_kd = 1u8;
+            DbgPrint(c"KD: the built-in debugger is on\n".as_ptr().cast());
+        } else if !kd_on_com2 {
             enable_kd = 0u8;
         } else {
             DbgPrint(
@@ -962,6 +973,26 @@ pub unsafe extern "system" fn KdInitSystem(
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+/// Whether this boot asked for the built-in debugger: the loader option `KDBG`, or the tripwire word
+/// `KD=KDBG`. Not the C's `KDSERIAL`: the debug entry of an installed system (setup's bootsup.c) and
+/// the setup's own debug options (txtsetup.sif) have had that all along, and would stop at a prompt.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+unsafe fn built_in_debugger_asked(loader_block: PLOADER_PARAMETER_BLOCK) -> bool {
+    if cfg!(not(target_arch = "x86_64")) {
+        return false;
+    }
+    if VibeTripwireHasToken(b"KD=KDBG".as_ptr(), 7) != 0 {
+        return true;
+    }
+    if loader_block.is_null() || (*loader_block).LoadOptions.is_null() {
+        return false;
+    }
+    core::ffi::CStr::from_ptr((*loader_block).LoadOptions)
+        .to_bytes()
+        .split(|c| *c == b' ' || *c == b'/')
+        .any(|word| word.eq_ignore_ascii_case(b"KDBG"))
+}
 
 /// `0x5000` / `0X5000` as a 16550 I/O port base; 0 if absent or out of range.
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
