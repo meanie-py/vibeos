@@ -2,7 +2,7 @@
 
 Reads the hives straight off the disk, so it covers every key of every user, and the hives
 that the installed system makes itself. `problems(disk)` lists what breaks the rules below;
-`python tests/qemu/hive_rights.py DISK.qcow2 OUT.tsv` writes key, access and DACL for every key.
+`python -m tests.qemu.hive_rights DISK.qcow2 OUT.tsv` writes key, access and DACL for every key.
 """
 
 from __future__ import annotations
@@ -14,6 +14,8 @@ import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
+
+from tests.qemu import fat_folders
 
 # Who an ordinary user is: Users, Everyone, Authenticated Users, Interactive.
 _WHO = {"S-1-5-32-545", "S-1-1-0", "S-1-5-11", "S-1-5-4"}
@@ -114,7 +116,8 @@ def installed_keys(disk: Path) -> Iterator[tuple[str, int, str]]:
         subprocess.run(["qemu-img", "convert", "-O", "raw", str(disk), str(raw)], check=True)
         with raw.open("rb") as f:
             boot = f.read(512)
-        start = 0 if boot[82:87] == b"FAT32" else struct.unpack_from("<I", boot, 0x1BE + 8)[0] * 512
+        start = fat_folders.system_volume(boot)
+        assert start is not None, f"{disk}: no FAT volume"
         image = f"{raw}@@{start}"
 
         def mtool(*args: str) -> subprocess.CompletedProcess[bytes]:

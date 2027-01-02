@@ -688,7 +688,7 @@ pub unsafe extern "C" fn AfdSuperAccept(
 
     AcceptRequest = LockRequest(Irp, IrpSp, 0u8, core::ptr::null_mut()) as PAFD_SUPER_ACCEPT_INFO;
     if AcceptRequest.is_null() {
-        return UnlockAndMaybeComplete(Fcb, STATUS_NO_MEMORY, Irp, 0);
+        return UnlockAndMaybeComplete(Fcb, (*Irp).IoStatus.__bindgen_anon_1.Status, Irp, 0);
     }
 
     (*Fcb).EventSelectDisabled &= !AFD_EVENT_ACCEPT;

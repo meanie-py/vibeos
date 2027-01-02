@@ -113,7 +113,6 @@ pub unsafe extern "C" fn ClasspInitializeIdleTimer(FdoExtension: PFUNCTIONAL_DEV
         );
         (*fdoData).IdlePrioritySupported = 0u8;
         (*fdoData).IdleIoCount = 0;
-        (*fdoData).ActiveIoCount = 0;
         return;
     }
 
@@ -128,7 +127,6 @@ pub unsafe extern "C" fn ClasspInitializeIdleTimer(FdoExtension: PFUNCTIONAL_DEV
         idleInterval = CLASS_IDLE_INTERVAL;
     }
 
-    (*fdoData).IdlePrioritySupported = 1u8;
     KeInitializeSpinLock(&raw mut (*fdoData).IdleListLock);
     KeInitializeTimer(&raw mut (*fdoData).IdleTimer);
     KeInitializeDpc(
@@ -144,8 +142,8 @@ pub unsafe extern "C" fn ClasspInitializeIdleTimer(FdoExtension: PFUNCTIONAL_DEV
     (*fdoData).StarvationDuration = CLASS_STARVATION_INTERVAL as USHORT;
     (*fdoData).IdleInterval = idleInterval as USHORT;
     (*fdoData).IdleIoCount = 0;
-    (*fdoData).ActiveIoCount = 0;
-    (*fdoData).ActiveIdleIoCount = 0;
+    // The counts of running requests are zero from the allocation; nothing is counted before the
+    // switch below.
 
     ClassGetDeviceParameter(
         FdoExtension,
@@ -157,6 +155,9 @@ pub unsafe extern "C" fn ClasspInitializeIdleTimer(FdoExtension: PFUNCTIONAL_DEV
     activeIdleIoMax = if activeIdleIoMax > 1 { activeIdleIoMax } else { 1 };
     activeIdleIoMax = if activeIdleIoMax < USHORT_MAX { activeIdleIoMax } else { USHORT_MAX };
     (*fdoData).IdleActiveIoMax = activeIdleIoMax as USHORT;
+
+    // Last, because from here on requests use all of the above.
+    core::sync::atomic::AtomicU8::from_ptr(&raw mut (*fdoData).IdlePrioritySupported).store(1, Ordering::Release);
 }
 #[no_mangle]
 pub unsafe extern "C" fn ClasspStartIdleTimer(FdoData: PCLASS_PRIVATE_FDO_DATA) {

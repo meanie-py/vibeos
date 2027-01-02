@@ -2,11 +2,31 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **Pulling a USB disk while it was being read could stop the system in classpnp (found 2027-01-01; FIXED 2027-01-02,
+  CRT).** BUGCHECK 1E, c0000420, in `DestroyAllTransferPackets`: the disk was taken apart while a request on it was
+  still out (`20270102-002221-dGlMBF`, `20270102-021456-QaqahW`). The wait for a rundown with a count per processor
+  (`ex-rust/src/rundown.rs`) now ends only when every reference is back; a host test goes through every order of the
+  steps. In 40 cycles of `usbunplug` with four processors two removals began with a request out, waited and finished
+  (`20270102-025827-mYTw4I`). A wait of more than 30 s shows in the log as `[RUNDOWN]` and `[CLASSPNP] the removal of
+  device`.
+  classpnp's count of running requests could also end below zero, because counting begins while the disk starts
+  (assertion on `ActiveIoCount`, `20270102-024142-kgQRn8`). Each packet now remembers the count it was entered in
+  (`20270102-025109-2FnGjW`).
+
 - **A purge missed pages in files over 1 MB changed through a mapping from back to front (found 2026-12-31 by
   research; FIXED the same day, conformance).** `MmPurgeSegment` and `MmFlushSegment` took the last page table that was
   added for the end of the file's pages; now they take the one with the highest offset. Without the fix 1,280 pages of
   a 6 MB file came back after it was cut and grown again (20261231-210959-CUvo1n), with it none
   (20261231-212506-06y369), as on Windows 11. They held the file's own contents. Payloads `flushgrow` and `overwrite`.
+
+- **`FlushFileBuffers` on a raw disk fails (OPEN, found 2026-12-24 with `idesum`).** On
+  `\\.\PhysicalDriveN` it returns ERROR_INVALID_FUNCTION: RawFs has no case for IRP_MJ_FLUSH_BUFFERS, so
+  the request never reaches the disk driver, which does handle it. The C is the same. **Owner:** none.
+  **Plan:** this entry. **Next:** check what Windows 11 answers, then pass the request to the device below.
+  **Done when:** `idesum` prints no `flush: error`.
+  *Closed 2027-01-01: fixed in batch 556 (`5186630929b`, CRT), RawFs passes the flush to the disk driver. Payload `diskerr` covers it with an
+  NVMe disk, cases 6 to 8: a flush that works, one that is refused once, and one that is always refused
+  (`20270101-112821-COnIOK`).*
 
 - **A 32-bit program can start a 64-bit one (found 2026-12-07 by fex; done 2026-12-31, CRT).**
   kernel32 builds the child's PEB data by hand at the parent's width; `wow64-rust`'s

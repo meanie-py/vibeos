@@ -324,6 +324,8 @@ pub(crate) mod next_hook;
 pub(crate) mod raw_input;
 #[path = "../../../wow64-rust/src/wow64/runtime_data.rs"]
 pub(crate) mod runtime_data;
+#[path = "../../../wow64-rust/src/wow64/token_info.rs"]
+pub(crate) mod token_info;
 #[path = "../../../wow64-rust/src/wow64/wait_handles.rs"]
 pub(crate) mod wait_handles;
 #[allow(

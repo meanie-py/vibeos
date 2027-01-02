@@ -1,0 +1,22 @@
+# tokeninfo: what a 32-bit program is told about a token, and what it can set.
+#   VIBEOS_PAYLOAD=tokeninfo ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload tokeninfo
+name: tokeninfo
+description: "32-bit programs read users, groups, owners, DACLs, privileges and labels of a token in their own layout, with every buffer length, and set what can be set"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/tokeninfo/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/tokeninfo/tokeninfo64-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/tokeninfo.exe
+  - src: tools/payloads/tokeninfo/tokeninfo32.exe
+    build_arch: i386
+    dest: bin/tokeninfo32.exe
+
+test:
+  launch_marker: "[TOKENINFO] done"
+  pass_marker: "[TOKENINFO] done PASS"
+  quiet: true
+  launch_drain_secs: 300

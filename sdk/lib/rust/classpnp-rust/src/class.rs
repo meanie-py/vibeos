@@ -1997,7 +1997,7 @@ pub unsafe extern "system" fn ClassReadDriveCapacity(Fdo: PDEVICE_OBJECT) -> NTS
             TracePrint(
                 TRACE_LEVEL_WARNING,
                 TRACE_FLAG_INIT,
-                b"ClassReadDriveCapacity on Fdo %p failed with status %ul.\0".as_ptr() as PCHAR,
+                b"ClassReadDriveCapacity on Fdo %p failed with status 0x%x.\n\0".as_ptr() as PCHAR,
                 Fdo,
                 status,
             );

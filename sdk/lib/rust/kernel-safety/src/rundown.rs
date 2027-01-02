@@ -88,3 +88,72 @@ impl DpcRundown {
         reclaim();
     }
 }
+
+/// For a rundown counted per processor: whether references are still out once the waiter has added the `held` ones it
+/// collected to a count that stood at `before`. Each release since a processor's count was collected has taken one
+/// off, so `before` is zero or less.
+pub const fn references_out(before: isize, held: isize) -> bool {
+    before.wrapping_add(held) != 0
+}
+
+#[cfg(test)]
+mod references_out_tests {
+    extern crate std;
+    use super::references_out;
+
+    /// One reference: taken on one processor, let go on another, at a step of the waiter's work.
+    #[derive(Clone, Copy)]
+    struct Reference { taken_on: usize, released_on: usize, step: usize }
+
+    /// Plays the waiter on `cpus` processors. Step n < cpus collects processor n's count, step `cpus` adds up. A
+    /// reference with step n is let go just before that step; with step cpus + 1, after the addition.
+    fn play(cpus: usize, references: &[Reference]) {
+        // As in the kernel: counts go up and down by 2, and one processor's may pass below zero.
+        let mut counts = [0usize; 3];
+        for r in references { counts[r.taken_on] = counts[r.taken_on].wrapping_add(2); }
+        let (mut collected, mut total, mut block) = ([false; 3], 0usize, 0isize);
+        let mut wakes = 0;
+        let mut waits = false;
+        for step in 0..=cpus + 1 {
+            for r in references.iter().filter(|r| r.step == step) {
+                if collected[r.released_on] {
+                    block -= 1;
+                    wakes += usize::from(block == 0);
+                } else {
+                    counts[r.released_on] = counts[r.released_on].wrapping_sub(2);
+                }
+            }
+            if step < cpus {
+                total = total.wrapping_add(counts[step]);
+                collected[step] = true;
+            } else if step == cpus && total != 0 {
+                let held = (total >> 1) as isize;
+                waits = references_out(block, held);
+                block += held;
+            }
+        }
+        let late = references.iter().any(|r| r.step == cpus + 1);
+        assert_eq!(waits, late, "waits exactly if a release is still to come");
+        assert_eq!(wakes, usize::from(late), "and then the last one wakes it, once");
+    }
+
+    /// Up to three references on two processors and two on three, with every way to take and release them. That
+    /// includes all of them let go before the addition, and a processor whose count is below zero.
+    #[test]
+    fn waits_exactly_while_a_release_is_still_to_come() {
+        for (cpus, most) in [(1, 3), (2, 3), (3, 2)] {
+            let ways = cpus * cpus * (cpus + 2);
+            let way = |n: usize| Reference { taken_on: n % cpus, released_on: n / cpus % cpus, step: n / cpus / cpus };
+            for count in 0..=most {
+                for mut n in 0..ways.pow(count) {
+                    let mut references = [way(0); 3];
+                    for r in &mut references[..count as usize] {
+                        *r = way(n % ways);
+                        n /= ways;
+                    }
+                    play(cpus, &references[..count as usize]);
+                }
+            }
+        }
+    }
+}

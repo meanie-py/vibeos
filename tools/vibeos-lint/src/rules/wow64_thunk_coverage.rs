@@ -34,22 +34,21 @@ fn entries(text: &str) -> Vec<(String, bool)> {
 }
 
 /// The names the manual dispatchers handle: each hand-written `Wow64pStrEq(Name, b"X\0" …)`
-/// case, plus each `WowAmStrEq(Name, c"X")` case of `Wow64AutoMarshalDispatch`
+/// or `Wow64pStrEq(Name, c"X" …)` case, plus each `WowAmStrEq(Name, c"X")` case of `Wow64AutoMarshalDispatch`
 /// (wow64_automarshal.rs, marshalgen's output), which `Wow64ManualDispatch` falls through to.
 /// Missing the second form made every marshalgen'd call a false gap (NtGdiDdDDISetVidPnSourceOwner).
 fn manual_cases(text: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     // rustfmt breaks a long call over several lines.
     let cases = text.split("Wow64pStrEq(").skip(1).filter_map(|call| {
-        call.trim_start()
-            .strip_prefix("Name,")?
-            .trim_start()
-            .strip_prefix("b\"")
-    });
-    for piece in cases {
-        if let Some((name, _)) = piece.split_once("\\0\"") {
-            out.insert(name.to_string());
+        let name = call.trim_start().strip_prefix("Name,")?.trim_start();
+        match name.strip_prefix("b\"") {
+            Some(bytes) => bytes.split_once("\\0\""),
+            None => name.strip_prefix("c\"")?.split_once('"'),
         }
+    });
+    for (name, _) in cases {
+        out.insert(name.to_string());
     }
     for piece in text.split("WowAmStrEq(Name, c\"").skip(1) {
         if let Some((name, _)) = piece.split_once("\")") {
@@ -118,6 +117,10 @@ mod tests {
         assert_eq!(manual.len(), 1);
         let wrapped = "if Wow64pStrEq(\n        Name,\n        b\"NtB\\0\" as *const u8 as *const c_char,\n    ) != 0\n";
         assert_eq!(manual_cases(wrapped), manual);
+        assert_eq!(
+            manual_cases("if Wow64pStrEq(Name, c\"NtB\".as_ptr()) != 0 {"),
+            manual
+        );
         let got = findings(&[("nt", table)], &manual).unwrap();
         assert_eq!(got, ["nt: NtC: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)"]);
     }
