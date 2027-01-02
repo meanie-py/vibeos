@@ -245,7 +245,7 @@ ftfd-rust 51
 ftp-rust 192
 fusion-rust 99
 gcc-compat-rust 10
-gdi32-rust 584
+gdi32-rust 583
 gdi32_vista-rust 14
 gdiplus-rust 1078
 gendib-difftest 13
@@ -755,7 +755,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5620
+win32k-rust 5609
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1570
