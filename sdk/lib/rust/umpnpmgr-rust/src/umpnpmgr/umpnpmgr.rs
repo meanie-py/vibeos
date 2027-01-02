@@ -4,7 +4,7 @@ use crate::prelude::*;
 // visible; in Rust each TU is a module and the reference has to be spelled.
 use crate::umpnpmgr::event::PnpEventThread;
 use crate::umpnpmgr::install::{DeviceInstallThread, SetupIsActive};
-use crate::umpnpmgr::rpcserver::RpcServerThread;
+use crate::umpnpmgr::rpcserver::{prepare_notification_list, RpcServerThread};
 
 use core::ffi::c_void;
 
@@ -321,6 +321,9 @@ unsafe extern "C" fn InitializePnPManager() -> u32 {
     let mut dwError: u32;
 
     // DPRINT removed
+
+    // First, since the service starts its threads even if something below fails.
+    prepare_notification_list();
 
     RtlAdjustPrivilege(SE_ASSIGNPRIMARYTOKEN_PRIVILEGE, (TRUE) as u8, (FALSE) as u8, &mut OldValue);
 

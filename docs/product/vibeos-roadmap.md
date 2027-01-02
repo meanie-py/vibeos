@@ -3185,6 +3185,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **A lead for amd64, not a number** (iostorm, two CPUs, WHPX, one run each on a busy host): with ours
   (`20261226-154018-hXlNHd`) a finished read waited up to 46 s for its thread and a spinning thread up to 34 s; on Windows 11
   (`20261226-155305-veijhp`) a spinning thread waited 1.2 s at most, though single requests took up to 41 s in the driver stack.
+  **Four CPUs, amd64 (lint-rs, 2027-01-02, `20270102-024903-qibQU0`, `usbunplug`):** the same starvation holds up a
+  thread that has already been chosen. CPU 0 spent 193 of 196 clock ticks in DPCs while a csrss thread stood there as
+  `NextThread`. The idle CPUs don't take such a thread: `ki_idle_schedule` looks only at the others' ready queues.
+  The user lock's owner was held up too: 356 of the 358 ticks of one 5.6 s hold were DPC time. In round 33 a reader
+  hadn't noticed after 180 s that its disk was gone.
   **Owner:** smp-bringup. **Plan:** this entry. **Next:** a thread per CPU takes over the DPCs that a drain leaves
   behind (in work), so that the thread underneath goes on. Find the cause of the slower reads with it, since it
   changes the same path: reads per second must be at least master's above. **Done when:** eight usbstorm runs on the final commit with two CPUs, with and without a

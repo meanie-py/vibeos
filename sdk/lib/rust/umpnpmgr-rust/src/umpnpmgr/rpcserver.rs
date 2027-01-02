@@ -29,6 +29,15 @@ pub static mut NotificationListHead: LIST_ENTRY = LIST_ENTRY {
 // LogonListResource. Zeroed, which is what the C actually says.
 #[no_mangle]
 pub static mut NotificationListLock: RTL_RESOURCE = unsafe { core::mem::zeroed() };
+
+/// Makes the list of registered windows and services, and its lock, ready. Every thread of the
+/// service uses them, so this comes before the first one starts. (The C does it in the RPC
+/// thread, which starts after the event thread.)
+pub unsafe fn prepare_notification_list() {
+    InitializeListHead(&mut NotificationListHead);
+    RtlInitializeResource(&mut NotificationListLock);
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn RpcServerThread(lpParameter: LPVOID) -> DWORD {
     let mut Status: RPC_STATUS;
@@ -37,9 +46,6 @@ pub unsafe extern "system" fn RpcServerThread(lpParameter: LPVOID) -> DWORD {
     UNREFERENCED_PARAMETER!(lpParameter);
 
     // DPRINT removed
-
-    InitializeListHead(&mut NotificationListHead);
-    RtlInitializeResource(&mut NotificationListLock);
 
     Status = RpcServerUseProtseqEpW(
         w!("ncacn_np") as PWSTR,
