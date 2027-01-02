@@ -1299,11 +1299,6 @@ pub unsafe extern "C" fn TdiSendDatagram(
         return STATUS_INVALID_PARAMETER;
     }
 
-    if BufferLength == 0 {
-        DPRINT!("Succeeding send with length 0.\n");
-        return STATUS_SUCCESS;
-    }
-
     let mut AsyncCtx: *mut TdiAsyncCompletion = core::ptr::null_mut();
     *Irp = TdiAllocateAsyncIrp(DeviceObject, CompletionRoutine, CompletionContext, &mut AsyncCtx);
 
@@ -1314,41 +1309,44 @@ pub unsafe extern "C" fn TdiSendDatagram(
 
     DPRINT!("Allocating irp for %p:%u\n", Buffer, BufferLength);
 
-    Mdl = IoAllocateMdl(
-        Buffer as PVOID,
-        BufferLength as ULONG,
-        FALSE,
-        FALSE,
-        core::ptr::null_mut(),
-    );
+    // An empty datagram is sent too, without an MDL. The C reports success and sends nothing.
+    if BufferLength != 0 {
+        Mdl = IoAllocateMdl(
+            Buffer as PVOID,
+            BufferLength as ULONG,
+            FALSE,
+            FALSE,
+            core::ptr::null_mut(),
+        );
 
-    if Mdl.is_null() {
-        DPRINT!("Insufficient resources.\n");
-        TdiAbandonAsyncIrp(*Irp, AsyncCtx);
-        *Irp = core::ptr::null_mut();
-        return STATUS_INSUFFICIENT_RESOURCES;
+        if Mdl.is_null() {
+            DPRINT!("Insufficient resources.\n");
+            TdiAbandonAsyncIrp(*Irp, AsyncCtx);
+            *Irp = core::ptr::null_mut();
+            return STATUS_INSUFFICIENT_RESOURCES;
+        }
+
+        // _SEH2_TRY/_SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER) as a real handler (ntkrnl_sys::seh);
+        // the C's except arm is dead under the kernel's DUMMY_PSEH.
+        let mut __seh = ();
+        if ntkrnl_sys::seh::try_except(
+            &mut __seh,
+            |_| {
+                MmProbeAndLockPages(Mdl, (**Irp).RequestorMode, IoReadAccess);
+            },
+            |_, _| ntkrnl_sys::seh::EXCEPTION_EXECUTE_HANDLER,
+        )
+        .is_err()
+        {
+            DPRINT!("MmProbeAndLockPages() failed.\n");
+            IoFreeMdl(Mdl);
+            TdiAbandonAsyncIrp(*Irp, AsyncCtx);
+            *Irp = core::ptr::null_mut();
+            return STATUS_INSUFFICIENT_RESOURCES;
+        }
+
+        DPRINT!("AFD>>> Got an MDL: %p\n", Mdl);
     }
-
-    // _SEH2_TRY/_SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER) as a real handler (ntkrnl_sys::seh);
-    // the C's except arm is dead under the kernel's DUMMY_PSEH.
-    let mut __seh = ();
-    if ntkrnl_sys::seh::try_except(
-        &mut __seh,
-        |_| {
-            MmProbeAndLockPages(Mdl, (**Irp).RequestorMode, IoReadAccess);
-        },
-        |_, _| ntkrnl_sys::seh::EXCEPTION_EXECUTE_HANDLER,
-    )
-    .is_err()
-    {
-        DPRINT!("MmProbeAndLockPages() failed.\n");
-        IoFreeMdl(Mdl);
-        TdiAbandonAsyncIrp(*Irp, AsyncCtx);
-        *Irp = core::ptr::null_mut();
-        return STATUS_INSUFFICIENT_RESOURCES;
-    }
-
-    DPRINT!("AFD>>> Got an MDL: %p\n", Mdl);
 
     TdiBuildSendDatagram!(
         *Irp,

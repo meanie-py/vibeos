@@ -12,7 +12,7 @@ use core::ptr::null_mut;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use ntkrnl_sys::ddk::{
-    ExAllocatePoolWithTag, ExFreePool, ObReferenceObjectByHandle, ObfDereferenceObject, PVOID,
+    ExAllocatePoolWithTag, ExFreePool, KeQueryPerformanceCounter, ObReferenceObjectByHandle, ObfDereferenceObject, PVOID,
     PsCreateSystemThread, ZwClose, _FILE_OBJECT,
 };
 
@@ -38,10 +38,12 @@ static UDP_NAME: [u16; 11] = wdev(b"\\Device\\Udp");
 /// 10.0.2.3 timed out on every Pi 5 boot, the router having no route to slirp.
 const DNS_PORT: u16 = 53;
 
-/// A static DNS query for "example.com" A: 12-byte header (ID, RD flag, QDCOUNT=1)
-/// + QNAME (7"example" 3"com" 0) + QTYPE=A(1) + QCLASS=IN(1).
+/// A DNS query for "example.com" A: 12-byte header (ID, RD flag, QDCOUNT=1)
+/// + QNAME (7"example" 3"com" 0) + QTYPE=A(1) + QCLASS=IN(1). Each query gets an ID of its own: with a
+/// fixed one the packet is the same in every boot, and a public resolver stopped answering exactly that
+/// packet for a while (2027-01-01).
 const DNS_QUERY: &[u8] = &[
-    0x12, 0x34, // ID
+    0x00, 0x00, // ID, filled in
     0x01, 0x00, // flags: standard query, recursion desired
     0x00, 0x01, // QDCOUNT = 1
     0x00, 0x00, // ANCOUNT
@@ -70,6 +72,7 @@ struct AddrEa {
 // path real AFD uses for recvfrom. We record the byte count + source IP to prove
 // the connectionless event-indication path end to end.
 static DG_FIRED: AtomicBool = AtomicBool::new(false);
+static DG_ID: AtomicUsize = AtomicUsize::new(0); // the query's ID, which the reply carries too
 static DG_LEN: AtomicUsize = AtomicUsize::new(0);
 static DG_SRC: AtomicUsize = AtomicUsize::new(0); // packed a.b.c.d for the log
 
@@ -83,12 +86,20 @@ unsafe extern "system" fn recv_dg_indication(
     bytes_indicated: u32,
     _bytes_available: u32,
     bytes_taken: *mut u32,
-    _tsdu: *mut c_void,
+    tsdu: *mut c_void,
     irp_out: *mut ntkrnl_sys::ddk::PIRP,
 ) -> i32 {
     *bytes_taken = bytes_indicated; // accept the whole datagram inline
     if !irp_out.is_null() {
         *irp_out = null_mut();
+    }
+    // Only the reply to our query counts.
+    if tsdu.is_null() || bytes_indicated < 2 {
+        return 0;
+    }
+    let id = u16::from_be_bytes(*(tsdu as *const [u8; 2]));
+    if id as usize != DG_ID.load(Ordering::Acquire) {
+        return 0;
     }
     // Record the parsed source endpoint (proves we built a valid TA_IP_ADDRESS).
     if source_address_length as usize >= size_of::<tdi::TaIpFull>() && !source_address.is_null() {
@@ -207,6 +218,10 @@ unsafe extern "system" fn worker(_ctx: PVOID) {
         return;
     }
     core::ptr::copy_nonoverlapping(DNS_QUERY.as_ptr(), txbuf, DNS_QUERY.len());
+    let count = KeQueryPerformanceCounter(null_mut()).QuadPart;
+    let id = (count ^ (count >> 16)) as u16;
+    DG_ID.store(id as usize, Ordering::Release);
+    *(txbuf as *mut [u8; 2]) = id.to_be_bytes();
 
     let mut remote = tdi::TaIpFull::new(dns_ip, DNS_PORT);
     let mut info: tdi::TDI_CONNECTION_INFORMATION = zeroed();
