@@ -24,9 +24,21 @@ use std::{
 };
 
 /// What has to be left to commit once this VM runs.
-const KEEP: u64 = 4 << 10;
+pub const KEEP: u64 = 4 << 10;
 /// What has to be left before a lane's VM starts, however small it is.
 const LANE: u64 = 10 << 10;
+/// What has to be left once a Windows reference VM runs: room for the lanes' own. One of 8 GiB
+/// took all that was left, and every other VM waited for its end (2027-01-02).
+const KEEP_WINREF: u64 = 10 << 10;
+/// What a reference VM has to leave, in MiB, and a line for the log where somebody asked for less
+/// (or more) with `VIBEOS_WINREF_LEAVE_GIB`.
+pub fn keep_winref(env: &BTreeMap<String, String>) -> Result<(u64, Option<String>)> {
+    const NAME: &str = "VIBEOS_WINREF_LEAVE_GIB";
+    let Some(given) = env.get(NAME).filter(|v| !v.is_empty()) else { return Ok((KEEP_WINREF, None)) };
+    let gib: u64 = given.parse().ok().filter(|g| *g <= 1024)
+        .ok_or_else(|| Error::new(format!("{NAME} is a whole number of GiB, not {given:?}")))?;
+    Ok((gib << 10, Some(format!("{NAME}={gib}: this VM starts when {gib} GiB stay free for the others, not {}", KEEP_WINREF >> 10))))
+}
 /// What QEMU commits besides the guest's memory, most of it for translated code: guests of 1 GiB
 /// took 2,218 to 2,662 MB, and one of 8 GiB under WHPX, which translates nothing, 8,652
 /// (2026-12-31).
@@ -136,8 +148,10 @@ impl Limit {
 pub struct Asked {
     pub need: u64,
     pub landing: bool,
-    /// A Windows 11 of 8 GiB and more: one at a time on the host.
+    /// A Windows 11 of 6 GiB and more: one at a time on the host.
     pub winref: bool,
+    /// MiB that have to be left once it runs: `KEEP`, or `keep_winref`.
+    pub keep: u64,
     pub fair: bool,
     /// Who asks, for `host-status`.
     pub meta: Value,
@@ -264,7 +278,11 @@ pub fn take_within(
         }
         limit.pause(AGAIN);
     }
-    let ticket = Ticket::take(host, if a.landing { "winmem-land" } else { "winmem" }, a.fair, &meta)?;
+    // One that needs this much would keep the small ones behind it waiting, so it stands in no queue.
+    let ticket = match a.winref {
+        true => None,
+        false => Ticket::take(host, if a.landing { "winmem-land" } else { "winmem" }, a.fair, &meta)?,
+    };
     loop {
         let mut pause = Duration::from_millis(100);
         // Another one is just deciding, which takes it about a second. Its end is worth waiting for.
@@ -300,11 +318,12 @@ pub fn take_within(
                     }
                     Ok(w) => {
                         let free = w.left.saturating_sub(coming);
-                        let enough = free >= a.need + KEEP && (a.landing || free >= LANE);
+                        let enough = free >= a.need + a.keep && (a.landing || free >= LANE);
                         let now = format!("Windows has {:.1} of {:.1} GiB left to commit{}; this VM needs {:.1} and {:.0} must stay free{} ({} QEMUs run)",
                             gib(w.left), gib(w.limit), if coming > 0 { format!(", {:.1} of it for VMs that are starting", gib(coming)) } else { String::new() },
-                            gib(a.need), gib(KEEP), if a.landing { String::new() } else { format!(", {:.0} before it starts", gib(LANE)) }, w.qemus);
-                        let alone = others.is_empty() && w.qemus == 0;
+                            gib(a.need), gib(a.keep), if a.landing { String::new() } else { format!(", {:.0} before it starts", gib(LANE)) }, w.qemus);
+                        // There may be none to wait for now, but a reference VM runs on while lanes come.
+                        let alone = others.is_empty() && w.qemus == 0 && !a.winref;
                         if enough {
                             say(format!("starts: {now}"));
                         } else if alone {
@@ -366,7 +385,7 @@ mod tests {
     const LONG: Duration = Duration::from_secs(3600);
 
     fn asked(need: u64, landing: bool, timeout: Duration) -> Asked {
-        Asked { need, landing, winref: false, fair: true, meta: json!({"kind": "boot:test"}), timeout, hold: "/nonexistent".into() }
+        Asked { need, landing, winref: false, keep: KEEP, fair: true, meta: json!({"kind": "boot:test"}), timeout, hold: "/nonexistent".into() }
     }
     fn windows(left: u64, qemus: usize) -> Result<Windows> {
         Ok(Windows { limit: 128 << 10, left, qemus })
@@ -496,6 +515,40 @@ mod tests {
             drop(first);
             waits.join().unwrap().unwrap();
             assert!(told.recv().unwrap().starts_with("starts: "));
+        });
+    }
+
+    #[test]
+    fn a_windows_reference_vm_leaves_room_for_the_lanes_and_keeps_none_of_them_waiting() {
+        let t = tempfile::tempdir().unwrap();
+        let host = t.path();
+        let winref = |timeout| Asked {
+            winref: true, keep: KEEP_WINREF, meta: json!({"kind": "boot:winref", "work_dir": "/runs/one"}), ..asked(6656, false, timeout)
+        };
+        let short = || windows(6656 + KEEP_WINREF - 1, 1);
+        let refused = take(host, &winref(Duration::ZERO), &short, &mut |_| ()).err().unwrap();
+        assert!(refused.message.contains("this VM needs 6.5 and 10 must stay free"), "{}", refused.message);
+        // Nor with no other VM there, unless somebody says so.
+        let alone = |keep| take(host, &Asked { keep, ..winref(Duration::ZERO) }, &|| windows(6656 + KEEP_WINREF - 1, 0), &mut |_| ());
+        assert!(alone(KEEP_WINREF).is_err());
+        let env = |v: &str| BTreeMap::from([("VIBEOS_WINREF_LEAVE_GIB".to_owned(), v.to_owned())]);
+        let (less, said) = keep_winref(&env("4")).unwrap();
+        assert!(less == 4 << 10 && said.unwrap().contains("VIBEOS_WINREF_LEAVE_GIB=4"));
+        drop(alone(less).unwrap());
+        assert_eq!(keep_winref(&BTreeMap::new()).unwrap(), (KEEP_WINREF, None));
+        assert!(keep_winref(&env("4G")).is_err());
+        let enough = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            let (tell, told) = std::sync::mpsc::channel();
+            let (long, enough) = (winref(LONG), &enough);
+            let left = move || windows(if enough.load(Ordering::SeqCst) { 6656 + KEEP_WINREF } else { 15000 }, 1);
+            let waits = s.spawn(move || take(host, &long, &left, &mut |l| tell.send(l).unwrap()).map(drop));
+            let said = told.recv().unwrap();
+            let small = take(host, &asked(2600, false, Duration::ZERO), &|| windows(15000, 1), &mut |_| ()).map(drop);
+            enough.store(true, Ordering::SeqCst);
+            waits.join().unwrap().unwrap();
+            small.unwrap();
+            assert!(said.starts_with("waiting for memory: Windows has"), "{said}");
         });
     }
 

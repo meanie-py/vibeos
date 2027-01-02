@@ -328,7 +328,7 @@ impl VmOpts {
         let or = |k: &str, d: &str| args[k].as_str().filter(|v| !v.is_empty()).unwrap_or(d).to_owned();
         Self {
             cpus: args["cpus"].as_i64().unwrap_or(4),
-            mem: or("mem", "8G"),
+            mem: or("mem", "6G"),
             cpu: or("cpu", DEFAULT_CPU),
             irqchip: or("irqchip", "on"),
             accel: or("accel", "tcg"),
@@ -438,10 +438,16 @@ fn boot(
     mut load_samples: Option<&mut Vec<f64>>,
 ) -> Result<(String, Vec<String>)> {
     let env: Environment = std::env::vars().collect();
+    let (keep, said) = vm_memory::keep_winref(&env)?;
+    if let Some(line) = said {
+        eprintln!("[memory] {line}");
+        let _ = run.log(&line, Some("winref memory"));
+    }
     let asked = vm_memory::Asked {
         need: vm_memory::need(&[], &vm.mem, &vm.accel),
         landing: false,
         winref: true,
+        keep,
         fair: on(&env, "VIBEOS_HOSTLOCK_FAIR"),
         meta: json!({"v": 1, "pid": std::process::id(), "kind": "boot:winref", "work_dir": run.dir}),
         timeout: Duration::from_secs(3600),
