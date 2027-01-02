@@ -64,6 +64,13 @@ pub unsafe extern "C" fn _MmCopyToCaller(
     Status
 }
 
+/// For byte-aligned win32k ABIs. Both routines validate the whole user
+/// range and protect the actual access. No pre-probed raw copy is exposed.
+pub(crate) const CALLER: kernel_safety::UserBuffers = kernel_safety::UserBuffers {
+    capture: _MmCopyFromCaller,
+    publish: _MmCopyToCaller,
+};
+
 /// Fault-tolerant capture of a user buffer that has ALREADY been probed.
 ///
 /// The gap this closes: `SafeProbeFor*` is validate-only by design (see the

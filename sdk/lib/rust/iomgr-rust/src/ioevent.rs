@@ -4,12 +4,10 @@ use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ob::*;
 
 use ntkrnl_sys::ddk::{
-    PHANDLE, PKEVENT, PUNICODE_STRING, POBJECT_TYPE, HANDLE,
-    _OBJECT_ATTRIBUTES,
-    ZwCreateEvent, ZwClose, ObReferenceObjectByHandle,
-    _EVENT_TYPE_NotificationEvent, _EVENT_TYPE_SynchronizationEvent,
-    EVENT_TYPE,
+    _EVENT_TYPE_NotificationEvent, _EVENT_TYPE_SynchronizationEvent, ObReferenceObjectByHandle,
+    ZwCreateEvent, _OBJECT_ATTRIBUTES, EVENT_TYPE, PHANDLE, PKEVENT, POBJECT_TYPE, PUNICODE_STRING,
 };
+use ntkrnl_sys::token::{with_token, Passive, RunToken};
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 extern "system" {
@@ -23,6 +21,7 @@ const NotificationEvent: EVENT_TYPE = _EVENT_TYPE_NotificationEvent;
 const SynchronizationEvent: EVENT_TYPE = _EVENT_TYPE_SynchronizationEvent;
 
 unsafe fn IopCreateEvent(
+    token: &RunToken<'_, Passive>,
     EventName: PUNICODE_STRING,
     EventHandle: PHANDLE,
     Type: EVENT_TYPE,
@@ -36,21 +35,18 @@ unsafe fn IopCreateEvent(
         SecurityQualityOfService: core::ptr::null_mut(),
     };
 
-    let mut handle: HANDLE = core::ptr::null_mut();
-    let status = ZwCreateEvent(
-        &mut handle,
-        EVENT_ALL_ACCESS,
-        &mut object_attributes,
-        Type,
-        1u8,
-    );
-    if status < 0 {
-        return core::ptr::null_mut();
-    }
+    // SAFETY: OBJ_KERNEL_HANDLE, a fresh handle even when OBJ_OPENIF
+    // found an existing event. Only the successful caller takes it over.
+    let handle = match crate::kernel_handles().open(token, |out| {
+        ZwCreateEvent(out, EVENT_ALL_ACCESS, &mut object_attributes, Type, 1u8)
+    }) {
+        Ok((_, handle)) => handle,
+        Err(_) => return core::ptr::null_mut(),
+    };
 
     let mut event: PKEVENT = core::ptr::null_mut();
     let status = ObReferenceObjectByHandle(
-        handle,
+        handle.as_raw(),
         0,
         ExEventObjectType,
         0i8,
@@ -58,12 +54,11 @@ unsafe fn IopCreateEvent(
         core::ptr::null_mut(),
     );
     if status < 0 {
-        ZwClose(handle);
         return core::ptr::null_mut();
     }
 
     ObDereferenceObject(event as PVOID);
-    *EventHandle = handle;
+    *EventHandle = handle.into_raw();
     event
 }
 
@@ -74,7 +69,15 @@ pub unsafe extern "system" fn IoCreateNotificationEvent(
 ) -> PKEVENT {
     let EventName = opaque_ptr(EventName);
     let EventHandle = opaque_ptr(EventHandle);
-    IopCreateEvent(EventName, EventHandle, _EVENT_TYPE_NotificationEvent)
+    // SAFETY: this Io entry runs at PASSIVE_LEVEL.
+    with_token::<Passive, _>(|token| {
+        IopCreateEvent(
+            &token,
+            EventName,
+            EventHandle,
+            _EVENT_TYPE_NotificationEvent,
+        )
+    })
 }
 
 #[no_mangle]
@@ -84,7 +87,15 @@ pub unsafe extern "system" fn IoCreateSynchronizationEvent(
 ) -> PKEVENT {
     let EventName = opaque_ptr(EventName);
     let EventHandle = opaque_ptr(EventHandle);
-    IopCreateEvent(EventName, EventHandle, _EVENT_TYPE_SynchronizationEvent)
+    // SAFETY: this Io entry runs at PASSIVE_LEVEL.
+    with_token::<Passive, _>(|token| {
+        IopCreateEvent(
+            &token,
+            EventName,
+            EventHandle,
+            _EVENT_TYPE_SynchronizationEvent,
+        )
+    })
 }
 
 

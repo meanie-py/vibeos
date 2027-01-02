@@ -23,6 +23,21 @@
 // defined inside the module files and travel with them.
 pub use dbgprint_rust::{dbg_print, swprintf, wstr};
 
+/// Shared by passive I/O entries. A live owner borrows the exact token
+/// needed to raise IRQL, including through spin lock acquisition.
+fn kernel_handles<'b>(
+) -> kernel_safety::KernelHandles<ntkrnl_sys::token::RunToken<'b, ntkrnl_sys::token::Passive>> {
+    kernel_safety::KernelHandles {
+        // SAFETY: this tests the opaque value without looking up the object.
+        is_kernel: |raw| unsafe {
+            ntkrnl_sys::macros::ObpIsKernelHandle(raw, ntkrnl_sys::constants::KernelMode) != 0
+        },
+        // SAFETY: a kernel entry can read the current processor's IRQL.
+        current_irql: |_| unsafe { ntkrnl_sys::ke::KeGetCurrentIrql() },
+        close: ntkrnl_sys::ddk::ZwClose,
+    }
+}
+
 // Emit a fn twice: `extern "fastcall"` on i386, `extern "C"` elsewhere.
 // FASTCALL only exists as a distinct ABI on x86; rustc treats "fastcall" as "C"
 // on other arches today and makes it a HARD ERROR on newer toolchains

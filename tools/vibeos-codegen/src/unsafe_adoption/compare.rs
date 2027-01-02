@@ -177,6 +177,8 @@ impl Comparison {
 
 const PAIRS: &[(&str, &str)] = &[
     ("native.object_release", "typed.object"),
+    ("native.user_copy", "typed.user_buffer"),
+    ("native.handle_close", "typed.kernel_handle"),
     ("native.pool_free", "typed.pool_buffer"),
     ("native.spin", "typed.spin"),
     ("native.push", "typed.push"),

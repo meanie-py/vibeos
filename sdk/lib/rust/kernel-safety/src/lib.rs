@@ -6,10 +6,14 @@
 #[cfg(any(test, kani))]
 extern crate self as kernel_safety;
 
+mod user_buffer;
+pub use user_buffer::{UserBuffers, UserPtr, UserSlice, UserValue};
 mod reply;
 pub use reply::{CallbackReply, ReplyError, ReplySize};
 mod byte_len;
 pub use byte_len::ByteLen;
+mod handle;
+pub use handle::{KernelHandles, OwnedKernelHandle};
 mod maybe;
 pub use maybe::MaybeRef;
 mod ownership;

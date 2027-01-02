@@ -1,9 +1,9 @@
 # Which safety families to adopt next
 
-Updated 2026-12-31. Codex owns the adoption work. The previous stack landed in
-`5adf78c8454`. Families 1 and 2 now have win32k pilots. Next, extend coverage of
-already checked copies with `UserPtr` and `UserSlice`, keeping the existing probe
-and fault contracts. Track progress by the obligations each caller gives up.
+Updated 2027-01-01. The win32k callback and size pilots have landed. The I/O manager
+pilots owned kernel handles. Win32k uses `UserPtr` and `UserSlice` for an initial
+group of already checked copies. lint-rs takes the broader handle rollout
+after the pilot lands. Track progress by the obligations each caller gives up.
 
 Parent: roadmap Phase 1 item 1, Phase B. Design: `kernel-safety-design.md`.
 
@@ -94,7 +94,11 @@ Five rules the types should enforce:
 1. The `CallbackReply` pilot covers `co_IntCallWindowProc` and `co_ClientImmLoadLayout`.
    They respectively allow an extended reply and require an exact match. Both consume
    the result before re-entering USER. Other callbacks still need individual review.
-2. The sites the extended lint reports.
+2. The `dcutil.rs` pilot uses `UserPtr` for DWORD results and `UserSlice` for
+   four signed rectangle coordinates. Use `copy::CALLER` only for byte-aligned
+   transfers that probe immediately before copying. Keep separate preflight
+   checks wherever a caller has to validate output before doing work.
+   The next candidates are the sites the extended lint reports.
 3. Structures with a size in their header, together with family 2.
 4. The remaining win32k `Nt*` functions, then replace win32k's own helpers with the shared types.
 
@@ -121,14 +125,28 @@ the file systems. A lint can list allocations that multiply in `u32`.
 
 ## Family 3: kernel handles
 
-888 manual closes, most in pnpmgr (190), iomgr (99), win32k (71) and config (39). I found no owning type.
-`OwnedHandle` closes on drop, with `into_raw()` for handing one over. Two details matter:
+The pilot covers the two event helpers in `iomgr-rust/src/ioevent.rs` and the
+three link routines in `symlink.rs`. Use the `kernel_handles()` binding in that
+crate's `lib.rs` as the template. The owner closes a kernel-table handle. An
+`ObRef` or `MaybeRef` separately owns a reference to an object.
 
-- It must record whether the handle is a kernel handle. Closing a user handle from the kernel can
-  close something the program swapped in.
-- A close must run in the process that owns the handle, so a guard must not outlive a process attach.
+1. Start at a reviewed passive entry and pass its token down. Require
+   `OBJ_KERNEL_HANDLE` on the open itself. Skip borrowed, process-local,
+   protected and pseudo handles, and any site that needs the status of `ZwClose`.
+2. Call `kernel_handles().open(&token, |out| ...)`. Keep the exact status,
+   including informational success. Errors convey no ownership even with a
+   written output slot. Borrow via `as_raw()` only while the owner lives.
+3. Drop at the original cleanup point. Use an explicit `drop` when other cleanup
+   follows. Transfer ownership with `into_raw()` only on a successful handoff.
+   In particular the event routines release the temporary object reference
+   before transferring the handle. Making a link temporary consumes no handle,
+   so deletion closes it even when that operation fails.
+4. Decline a mechanical rewrite if the scope crosses an IRQL change, an attach,
+   an unknown callback, a conditional close or a different cleanup order.
+   Review the native call chain even when the token borrow compiles.
 
-This is a good fit for the existing codemod approach, because most uses open and close in one function.
+The census reports direct `ZwClose` calls and typed open sites separately. The
+former includes ineligible handles and the latter can serve several exports.
 
 ## Family 4: locked pages and process attach
 
