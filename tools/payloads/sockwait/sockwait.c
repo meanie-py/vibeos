@@ -273,8 +273,8 @@ static void beside_code(void)
 static void too_long(void)
 {
     SOCKET s[2];
-    WSAOVERLAPPED o = { 0 };
-    char b[4] = "";
+    static WSAOVERLAPPED o; /* static: a receive that is never answered still has them */
+    static char b[4];
     WSABUF v = { 3, b };
     DWORD flags = 0, t0;
     int ok = pair(SOCK_DGRAM, s), e;

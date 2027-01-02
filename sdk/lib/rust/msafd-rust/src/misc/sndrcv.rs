@@ -182,12 +182,19 @@ unsafe extern "system" fn MsafdRecvAPC(
     }
 
     if (*Context).lpCompletionRoutine.is_some() {
+        // The flags that WSAGetOverlappedResult gives.
+        let Flags = match (*IoStatusBlock).__bindgen_anon_1.Status {
+            STATUS_RECEIVE_EXPEDITED => MSG_OOB,
+            STATUS_RECEIVE_PARTIAL_EXPEDITED => MSG_PARTIAL | MSG_OOB,
+            STATUS_RECEIVE_PARTIAL => MSG_PARTIAL,
+            _ => 0,
+        };
         // A Winsock error, as Windows 11 gives; the C passes the status.
         ((*Context).lpCompletionRoutine.unwrap())(
             TranslateNtStatusError((*IoStatusBlock).__bindgen_anon_1.Status) as u32,
             (*IoStatusBlock).Information as u32,
             IoStatusBlock as LPWSAOVERLAPPED,
-            0,
+            Flags,
         );
     }
 
