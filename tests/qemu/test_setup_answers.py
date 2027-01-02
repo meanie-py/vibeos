@@ -127,6 +127,18 @@ def _says(work: Path, *wanted: str, never: str = "") -> Callable[[object], None]
     return check
 
 
+@pytest.fixture(autouse=True)
+def restore_vm() -> None:
+    """Each walk has a VM of its own: override conftest's autouse reset, which would boot the
+    shared one and keep it running beside them."""
+
+
+@pytest.fixture
+def last(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The install disk on NVMe like the extra ones, after them: an IDE disk would be disk 0."""
+    monkeypatch.setattr(install, "_TARGET", "nvme")
+
+
 @pytest.fixture
 def work(arch: str, tmp_path: Path) -> Path:
     if arch not in install.INSTALL_ARCHES:
@@ -343,7 +355,7 @@ def _unchanged(*disks: Path) -> Callable[[object], None]:
     return check
 
 
-def test_setup_never_goes_on_to_a_third_disk(arch: str, work: Path) -> None:
+def test_setup_never_goes_on_to_a_third_disk(arch: str, work: Path, last: None) -> None:
     """Disk 0 is a GPT disk, disk 1 has an MBR and a partition with a file, and the user chooses
     the blank disk 2. With UEFI, setup writes to that one only."""
     if "bios" in arch:
@@ -383,7 +395,7 @@ def test_setup_never_goes_on_to_a_third_disk(arch: str, work: Path) -> None:
     _run(arch, work, disk, Walk(steps))
 
 
-def test_the_bios_disk_is_asked_about(arch: str, work: Path) -> None:
+def test_the_bios_disk_is_asked_about(arch: str, work: Path, last: None) -> None:
     """The BIOS starts from the blank disk 0 and the user chooses disk 1: the files that start
     ReactOS have to go to disk 0, so setup asks first."""
     if "bios" not in arch:
@@ -430,7 +442,7 @@ def test_an_unusable_answer_leaves_the_questions(arch: str, work: Path) -> None:
 @pytest.mark.timeout(7200)
 @pytest.mark.parametrize("chosen", ["bus-data", "bus-gpt", "number-data"])
 def test_an_answer_file_names_the_second_disk(
-    arch: str, work: Path, monkeypatch: pytest.MonkeyPatch, chosen: str
+    arch: str, work: Path, monkeypatch: pytest.MonkeyPatch, last: None, chosen: str
 ) -> None:
     """Unattended, with an internal first disk that holds something and the install disk named by
     its bus or its number. Setup installs there and never writes to the first disk; where the BIOS
@@ -477,7 +489,7 @@ def test_an_answer_file_names_a_disk_that_holds_data(arch: str, work: Path) -> N
     print("[setup-answers] unattended: installed onto the named disk, which held data")
 
 
-def test_the_first_disk_is_left_alone(arch: str, work: Path) -> None:
+def test_the_first_disk_is_left_alone(arch: str, work: Path, last: None) -> None:
     """Disk 0 holds something without a partition table, and the user installs onto the blank
     disk 1. UEFI starts from any disk; the BIOS starts from disk 0, so there setup has to stop."""
     unchanged = _unchanged(_first_disk(work, "data"))
@@ -515,7 +527,9 @@ _GERMAN = {
 }
 
 
-def test_the_warnings_in_german(arch: str, work: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_warnings_in_german(
+    arch: str, work: Path, monkeypatch: pytest.MonkeyPatch, last: None
+) -> None:
     """Disk 0 holds data without a partition table, disk 1 an NTFS partition. Both warnings show
     in the language that was chosen on the first page, umlauts included."""
     if "bios" in arch:
