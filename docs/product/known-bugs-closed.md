@@ -8,6 +8,15 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   a 6 MB file came back after it was cut and grown again (20261231-210959-CUvo1n), with it none
   (20261231-212506-06y369), as on Windows 11. They held the file's own contents. Payloads `flushgrow` and `overwrite`.
 
+- **`FlushFileBuffers` on a raw disk fails (OPEN, found 2026-12-24 with `idesum`).** On
+  `\\.\PhysicalDriveN` it returns ERROR_INVALID_FUNCTION: RawFs has no case for IRP_MJ_FLUSH_BUFFERS, so
+  the request never reaches the disk driver, which does handle it. The C is the same. **Owner:** none.
+  **Plan:** this entry. **Next:** check what Windows 11 answers, then pass the request to the device below.
+  **Done when:** `idesum` prints no `flush: error`.
+  *Closed 2027-01-01: fixed in batch 556 (`5186630929b`, CRT), RawFs passes the flush to the disk driver. Payload `diskerr` covers it with an
+  NVMe disk, cases 6 to 8: a flush that works, one that is refused once, and one that is always refused
+  (`20270101-112821-COnIOK`).*
+
 - **A 32-bit program can start a 64-bit one (found 2026-12-07 by fex; done 2026-12-31, CRT).**
   kernel32 builds the child's PEB data by hand at the parent's width; `wow64-rust`'s
   `native_child.rs` gives it a 32-bit stand-in and writes the 64-bit PEB, parameters, environment
