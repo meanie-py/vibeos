@@ -109,12 +109,14 @@ static void groups(HANDLE t)
     st = go(t, FALSE, list("17", 0), 400); ok(st == NOT_ALL, "one that isn't there: %08lx", st); came_back("one that isn't there", "1", all); ok(groups_are(t, one_off), "one that isn't there: wrong groups");
     st = go(t, FALSE, list("11", 0), 400); ok(st == NOT_ALL, "one twice: %08lx", st); came_back("one twice", "", fresh);
     st = go(t, TRUE, NULL, 400); ok(!st, "reset: %08lx", st); came_back("reset", "1", one_off); ok(groups_are(t, all), "reset: wrong groups");
-    st = go(t, TRUE, NOWHERE, 400); ok(!st, "reset with a bad list: %08lx", st); came_back("reset with a bad list", "", fresh);
+    /* Windows' 32-bit ntdll reads the list even then. */
+    st = go(t, TRUE, NOWHERE, 400); if (sizeof(void *) == 8 || st != ST(C0000005)) { ok(!st, "reset with a bad list: %08lx", st); came_back("reset with a bad list", "", fresh); }
     st = go(t, FALSE, NULL, 400); ok(st == ST(C000000D), "no list: %08lx", st); ok(untouched(0), "no list: written");
     st = go(t, FALSE, NOWHERE, 400); ok(st == ST(C0000005), "a bad list: %08lx", st);
     st = go(t, FALSE, list("", 0), 400); ok(!st, "an empty list: %08lx", st); came_back("an empty list", "", fresh);
     st = adjust(t, FALSE, list("01", 0), 400, (void *)previous, NULL); ok(st == ST(C0000005), "no length pointer: %08lx", st); ok(groups_are(t, all), "no length pointer: wrong groups");
-    st = adjust(t, FALSE, list("01", 0), 400, NOWHERE, &length); ok(st == ST(C0000005), "a bad buffer: %08lx", st); ok(groups_are(t, all), "a bad buffer: wrong groups");
+    st = adjust(t, FALSE, list("01", 0), 400, NOWHERE, &length); ok(st == ST(C0000005), "a bad buffer: %08lx", st);
+    if (sizeof(void *) == 8) ok(groups_are(t, all), "a bad buffer: wrong groups"); else adjust(t, TRUE, NULL, 0, NULL, NULL); /* a 32-bit program's groups have changed on Windows */
     length = 0xDDDD; st = adjust(t, FALSE, list("1", 0), 0, NULL, &length); ok(!st && length == 0xDDDD, "no buffer: %08lx, %lu", st, length); ok(groups_are(t, one_off), "no buffer: wrong groups");
     st = adjust(t, TRUE, NULL, 0, NULL, NULL); ok(!st && groups_are(t, all), "reset without a buffer: %08lx", st);
     st = go((HANDLE)0x1234560, FALSE, list("1", 0), 400); ok(st == ST(C0000008), "a bad handle: %08lx", st);
@@ -131,7 +133,7 @@ static void filters(HANDLE t)
         CloseHandle(r);
     }
     st = filter(t, 0, list("2", 0), NULL, NULL, &r); ok(!st, "filter a mandatory group: %08lx", st);
-    if (!st) { if (GetTokenInformation(r, TokenGroups, g, sizeof b, &n) && g->GroupCount > 2) say("a mandatory group filtered: %08lx", s[2].Attributes); CloseHandle(r); }
+    if (!st) { ok(GetTokenInformation(r, TokenGroups, g, sizeof b, &n) && g->GroupCount > 2 && s[2].Attributes == 0x10, "a mandatory group filtered: %08lx", s[2].Attributes); CloseHandle(r); }
     st = filter(t, 0, NULL, NULL, NULL, &r); ok(!st && groups_are(r, fresh), "filter nothing: %08lx", st); if (!st) CloseHandle(r);
     st = filter(t, DISABLE_MAX_PRIVILEGE, NULL, NULL, NULL, &r); ok(!st && count_of(r, TokenPrivileges) == 1, "filter all privileges: %08lx", st); if (!st) CloseHandle(r);
     st = filter(t, 0, list("0", SE_GROUP_ENABLED), NULL, NULL, &r); ok(!st, "a group with attributes: %08lx", st); if (!st) CloseHandle(r);
@@ -161,13 +163,13 @@ static void creates(TOKEN_GROUPS *g)
     st = make(&t, NOWHERE, 1, USERS, 1); ok(st == ST(C0000005), "make with bad groups: %08lx", st);
     s[1].Sid = NOWHERE; st = make(&t, g, 1, USERS, 1); ok(st == ST(C0000005), "make with a bad SID: %08lx", st); s[1].Sid = sid[1];
 }
-/* The right that a handle needs for its token to be opened: for a process the limited query is enough. */
+/* The right that a handle needs for its token to be opened: the limited query is enough. */
 static void rights(void)
 {
-    HANDLE h, t; DWORD e;
+    HANDLE h, t;
     h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, GetCurrentProcessId()); ok(OpenProcessToken(h, TOKEN_QUERY, &t), "a process's token with the limited query: %lu", GetLastError()); CloseHandle(t); CloseHandle(h);
     h = OpenProcess(PROCESS_VM_READ, FALSE, GetCurrentProcessId()); ok(!OpenProcessToken(h, TOKEN_QUERY, &t) && GetLastError() == ERROR_ACCESS_DENIED, "a process's token with another right: %lu", GetLastError()); CloseHandle(h);
-    h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, GetCurrentThreadId()); e = OpenThreadToken(h, TOKEN_QUERY, TRUE, &t) ? 0 : GetLastError(); say("a thread's token with the limited query: error %lu", e); if (!e) CloseHandle(t); CloseHandle(h);
+    h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, GetCurrentThreadId()); ok(OpenThreadToken(h, TOKEN_QUERY, TRUE, &t), "a thread's token with the limited query: %lu", GetLastError()); CloseHandle(t); CloseHandle(h);
 }
 static int test(void)
 {

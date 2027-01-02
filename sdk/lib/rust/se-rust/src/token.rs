@@ -203,7 +203,7 @@ const REG_DWORD: ULONG = 4;
 const TOKEN_ALL_ACCESS: ACCESS_MASK = 0xf01ff;
 const TOKEN_QUERY: ACCESS_MASK = 0x8;
 const TOKEN_IMPERSONATE: ACCESS_MASK = 0x4;
-const THREAD_QUERY_INFORMATION: ACCESS_MASK = 0x40;
+const THREAD_QUERY_LIMITED_INFORMATION: ACCESS_MASK = 0x800;
 const THREAD_IMPERSONATE: ACCESS_MASK = 0x100;
 const SECURITY_DESCRIPTOR_REVISION: ULONG = 1;
 
@@ -1616,7 +1616,7 @@ pub unsafe extern "system" fn NtOpenThreadTokenEx(
     let mut thread: PETHREAD = core::ptr::null_mut();
     let mut status = ObReferenceObjectByHandle(
         thread_handle,
-        THREAD_QUERY_INFORMATION,
+        THREAD_QUERY_LIMITED_INFORMATION,
         PsThreadType,
         previous_mode,
         &mut thread as *mut PETHREAD as *mut PVOID,

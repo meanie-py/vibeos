@@ -1116,7 +1116,10 @@ unsafe fn SepPerformTokenFiltering(
                 (*(*access_token.as_ptr())
                     .UserAndGroups
                     .offset(groups_in_token as isize))
-                .Attributes &= !(SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT | SE_GROUP_OWNER);
+                .Attributes &= !(SE_GROUP_MANDATORY
+                    | SE_GROUP_ENABLED
+                    | SE_GROUP_ENABLED_BY_DEFAULT
+                    | SE_GROUP_OWNER);
                 (*(*access_token.as_ptr())
                     .UserAndGroups
                     .offset(groups_in_token as isize))
