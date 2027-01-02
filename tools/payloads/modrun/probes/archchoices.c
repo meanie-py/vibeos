@@ -77,6 +77,21 @@ static void run_sql(MSIHANDLE db, const WCHAR *sql)
     if (r) check(FALSE, "query", "failed");
 }
 
+/* msi installs from a copy in this folder, which the live CD lets it write on arm64 but not on amd64. */
+static BOOL msi_can_copy(void)
+{
+    WCHAR path[MAX_PATH];
+    HANDLE h;
+    GetWindowsDirectoryW(path, MAX_PATH);
+    lstrcatW(path, L"\\Installer");
+    CreateDirectoryW(path, NULL);
+    lstrcatW(path, L"\\archchoices.tmp");
+    h = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    if (h == INVALID_HANDLE_VALUE) return FALSE;
+    CloseHandle(h);
+    return TRUE;
+}
+
 static void msi(const WCHAR *dir)
 {
     static const struct { const WCHAR *name, *template; int version; } all[] =
@@ -85,10 +100,12 @@ static void msi(const WCHAR *dir)
         { L"itanium", L"Intel64;0", 200 },
     };
     HMODULE m = LoadLibraryW(L"msi.dll");
+    BOOL copies = msi_can_copy();
     int i;
 
     FUNCTIONS(LOAD)
     pMsiSetInternalUI(INSTALLUILEVEL_NONE, NULL);
+    printf("packages %s\n", copies ? "from files" : "from open databases");
     for (i = 0; i < ARRAYSIZE(all); i++)
     {
         BOOL runs = i == 0 ? runs_x86 : i == 1 ? native_x64 || runs_x64 : i == 2 ? native_arm64 : FALSE;
@@ -117,10 +134,17 @@ static void msi(const WCHAR *dir)
         pMsiSummaryInfoPersist(info);
         pMsiCloseHandle(info);
         pMsiDatabaseCommit(db);
-        pMsiCloseHandle(db);
+        if (copies) pMsiCloseHandle(db);
 
         /* Windows opens a package for any platform, and checks it when it installs. */
-        r = pMsiInstallProductW(path, NULL);
+        if (copies) r = pMsiInstallProductW(path, NULL);
+        else
+        {
+            WCHAR number[16];
+            wsprintfW(number, L"#%lu", db);
+            r = pMsiInstallProductW(number, NULL);
+            pMsiCloseHandle(db);
+        }
         sprintf(what, "package for %ls", all[i].name);
         sprintf(got, "%u", r);
         check(r == (runs ? ERROR_SUCCESS : ERROR_INSTALL_PLATFORM_UNSUPPORTED), what, got);
@@ -218,10 +242,19 @@ static void put_zip(const WCHAR *dir, const WCHAR *name, const char *file, const
     put(dir, name, buf, p - buf);
 }
 
+NTSYSAPI NTSTATUS NTAPI NtQueryKey(HANDLE key, int class, void *info, ULONG size, ULONG *needed);
+
+/* Whether the view has a key of its own: our 32-bit view answers with the 64-bit key where it has none (config-rust cmwow64.rs). */
 static BOOL has_key(const WCHAR *path, REGSAM view, HKEY *out)
 {
+    struct { ULONG size; WCHAR name[512]; } info;
+    ULONG needed;
     HKEY key;
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path, 0, KEY_READ | view, &key)) return FALSE;
+    memset(&info, 0, sizeof(info));
+    if (NtQueryKey(key, 3 /* KeyNameInformation */, &info, sizeof(info) - sizeof(WCHAR), &needed)) check(FALSE, "key", "no name");
+    CharUpperW(info.name);
+    if (!wcsstr(info.name, L"\\WOW6432NODE\\") != (view == KEY_WOW64_64KEY)) { RegCloseKey(key); return FALSE; }
     if (out) *out = key; else RegCloseKey(key);
     return TRUE;
 }
