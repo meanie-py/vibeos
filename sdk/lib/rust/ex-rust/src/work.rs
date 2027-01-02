@@ -499,7 +499,10 @@ pub unsafe extern "system" fn ExSwapinWorkerThreads(AllowSwap: BOOLEAN) {
 
     Thread = PsGetNextProcessThread(Process, core::ptr::null_mut());
     while !Thread.is_null() {
-        if (*(Thread as *mut _ETHREAD)).__bindgen_anon_8.__bindgen_anon_1.ExWorkerCanWaitUser() != 0 {
+        // ExpSetSwappingKernelApc changes only a worker thread, so the others aren't waited for. (The C waits
+        // for every system thread.) The one that zeroes free pages has priority 0: on a busy processor it never runs.
+        let flags = &(*(Thread as *mut _ETHREAD)).__bindgen_anon_8.__bindgen_anon_1;
+        if flags.ExWorkerCanWaitUser() != 0 || (flags.ActiveExWorker() == 0 && Thread != CurrentThread) {
             Thread = PsGetNextProcessThread(Process, Thread);
             continue;
         }

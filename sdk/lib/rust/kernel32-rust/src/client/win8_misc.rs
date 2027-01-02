@@ -364,22 +364,25 @@ const IMAGE_FILE_MACHINE_ARM64_: u16 = 0xAA64;
 
 /// The machine the OS runs natively, whatever this kernel32 was built for: a WoW64 guest's
 /// kernel32 asks the native side (RtlGetNativeSystemInformation), as GetNativeSystemInfo does.
-unsafe fn native_machine() -> Result<u16, NTSTATUS> {
-    let mut info: SYSTEM_PROCESSOR_INFORMATION = core::mem::zeroed();
-    let status = RtlGetNativeSystemInformation(
-        SystemProcessorInformation,
-        &mut info as *mut _ as PVOID,
-        core::mem::size_of::<SYSTEM_PROCESSOR_INFORMATION>() as ULONG,
-        core::ptr::null_mut(),
-    );
-    if !NT_SUCCESS(status) {
-        return Err(status);
+fn native_machine() -> Result<u16, NTSTATUS> {
+    // SAFETY: the calls read and write only these locals.
+    unsafe {
+        let mut info: SYSTEM_PROCESSOR_INFORMATION = core::mem::zeroed();
+        let status = RtlGetNativeSystemInformation(
+            SystemProcessorInformation,
+            &mut info as *mut _ as PVOID,
+            core::mem::size_of::<SYSTEM_PROCESSOR_INFORMATION>() as ULONG,
+            core::ptr::null_mut(),
+        );
+        if !NT_SUCCESS(status) {
+            return Err(status);
+        }
+        Ok(match info.ProcessorArchitecture {
+            9 => IMAGE_FILE_MACHINE_AMD64_,  // PROCESSOR_ARCHITECTURE_AMD64
+            12 => IMAGE_FILE_MACHINE_ARM64_, // PROCESSOR_ARCHITECTURE_ARM64
+            _ => IMAGE_FILE_MACHINE_I386_,   // PROCESSOR_ARCHITECTURE_INTEL
+        })
     }
-    Ok(match info.ProcessorArchitecture {
-        9 => IMAGE_FILE_MACHINE_AMD64_,  // PROCESSOR_ARCHITECTURE_AMD64
-        12 => IMAGE_FILE_MACHINE_ARM64_, // PROCESSOR_ARCHITECTURE_ARM64
-        _ => IMAGE_FILE_MACHINE_I386_,   // PROCESSOR_ARCHITECTURE_INTEL
-    })
 }
 
 /// The process's WoW64 guest machine, or None for a native process. Windows answers
@@ -427,6 +430,87 @@ unsafe fn machine_type_info(process: HANDLE, info: LPVOID, size: DWORD) -> BOOL 
     (out.add(2) as *mut u16).write_unaligned(0);
     (out.add(4) as *mut u32).write_unaligned(attributes);
     TRUE
+}
+
+/// Whether a file is in the system's folder; `path` is relative to it and ends in a zero. Asks the kernel, so the last error
+/// stays as it was.
+fn in_system_root<const N: usize>(path: &[u8; N]) -> bool {
+    const ROOT: &[u8; 12] = b"\\SystemRoot\\";
+    let mut name = [0u16; 64];
+    for (to, from) in name.iter_mut().zip(ROOT.iter().chain(path)) {
+        *to = *from as u16;
+    }
+    // SAFETY: the calls read and write only these locals.
+    unsafe {
+        let mut string: UNICODE_STRING = core::mem::zeroed();
+        RtlInitUnicodeString(&mut string, name.as_ptr());
+        let mut attr: OBJECT_ATTRIBUTES = core::mem::zeroed();
+        attr.Length = core::mem::size_of::<OBJECT_ATTRIBUTES>() as ULONG;
+        attr.ObjectName = &mut string;
+        attr.Attributes = OBJ_CASE_INSENSITIVE;
+        let mut info: FILE_BASIC_INFORMATION = core::mem::zeroed();
+        NT_SUCCESS(NtQueryAttributesFile(&mut attr, &mut info))
+    }
+}
+
+/// MACHINE_ATTRIBUTES: how this system runs programs for `machine`, 0 if it doesn't.
+///
+/// Programs for another machine need their own system DLLs, and on ARM64 the emulator too; an image can lack either. A 32-bit
+/// or x64 process doesn't look for the emulator: its System32 is another folder, and the DLLs come only with the emulator.
+fn machine_attributes(machine: u16) -> Result<u32, NTSTATUS> {
+    let native = native_machine()?;
+    let emulated = native == IMAGE_FILE_MACHINE_ARM64_;
+    let here = cfg!(target_arch = "aarch64");
+    Ok(match machine {
+        m if m == native => MACHINE_USER_ENABLED | MACHINE_KERNEL_ENABLED,
+        IMAGE_FILE_MACHINE_I386_
+            if cfg!(target_arch = "x86")
+                || in_system_root(b"SysWOW64\\ntdll.dll\0")
+                    && (!here || in_system_root(b"System32\\libwow64fex.dll\0")) =>
+        {
+            MACHINE_USER_ENABLED | MACHINE_WOW64_CONTAINER
+        }
+        IMAGE_FILE_MACHINE_AMD64_
+            if emulated
+                && in_system_root(b"sysamd64\\ntdll.dll\0")
+                && (!here || in_system_root(b"System32\\libwowx64fex.dll\0")) =>
+        {
+            MACHINE_USER_ENABLED
+        }
+        _ => 0,
+    })
+}
+
+/// GetMachineTypeAttributes (Windows 11): whether and how programs for `Machine` run here. Graded against Windows 11 in
+/// hostapps `w11mach.win11.txt`.
+#[no_mangle]
+pub unsafe extern "system" fn GetMachineTypeAttributes(
+    Machine: USHORT,
+    MachineTypeAttributes: *mut u32,
+) -> HRESULT {
+    match machine_attributes(Machine) {
+        Ok(attributes) => {
+            *MachineTypeAttributes = attributes;
+            S_OK_
+        }
+        Err(status) => (status as u32 | 0x1000_0000) as HRESULT,
+    }
+}
+
+/// IsWow64GuestMachineSupported (Windows 10 1709+): whether programs for the machine run as WoW64 guests. An x64 program on
+/// ARM64 runs, but not as one. Graded like GetMachineTypeAttributes.
+#[no_mangle]
+pub unsafe extern "system" fn IsWow64GuestMachineSupported(
+    WowGuestMachine: USHORT,
+    MachineIsSupported: *mut BOOL,
+) -> HRESULT {
+    match machine_attributes(WowGuestMachine) {
+        Ok(attributes) => {
+            *MachineIsSupported = (attributes & MACHINE_WOW64_CONTAINER != 0) as BOOL;
+            S_OK_
+        }
+        Err(status) => (status as u32 | 0x1000_0000) as HRESULT,
+    }
 }
 
 /// IsWow64Process2 (Windows 10 1709+): the WoW64 guest machine, IMAGE_FILE_MACHINE_UNKNOWN
