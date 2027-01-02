@@ -1,0 +1,23 @@
+# Wine's ws2_32 conformance suite (protocol, sock) run by the apitest sweep runner.
+name: ws2_32winetest
+description: Wine ws2_32 conformance suite under the apitest sweep runner
+
+build_hint: "./vibeos-cli build --arch {arch} --winetests ws2_32  (the sweep lists are build.sh's, run by the payload builder)"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/ws2_32winetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/ws2_32winetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/ws2_32winetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/ws2_32/ws2_32_winetest.exe
+    dest: bin/ws2_32_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 1000

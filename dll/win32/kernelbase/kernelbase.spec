@@ -306,7 +306,7 @@
 @ stub -version=0xA00+ GetIsEdpEnabled
 @ stub -version=0xA00+ GetIsWdagEnabled
 @ stub -version=0xA00+ GetLocaleInfoHelper
-@ stub -version=0xA00+ GetMachineTypeAttributes
+@ stdcall GetMachineTypeAttributes(long ptr) kernel32.GetMachineTypeAttributes
 @ stub -version=0xA00+ GetMappedFileNameA
 @ stub -version=0xA00+ GetMappedFileNameW
 @ stub -version=0xA00+ GetMemoryErrorHandlingCapabilities
@@ -477,7 +477,7 @@
 @ stub -version=0xA00+ IsUserCetAvailableInEnvironment
 @ stub -version=0xA00+ IsValidNLSVersion
 @ stub -version=0xA00+ IsValidRelativeSecurityDescriptor
-@ stub -version=0xA00+ IsWow64GuestMachineSupported
+@ stdcall IsWow64GuestMachineSupported(long ptr) kernel32.IsWow64GuestMachineSupported
 @ stub -version=0xA00+ IsWow64Process2
 @ stub -version=0xA00+ K32GetWsChangesEx
 @ stub -version=0xA00+ KernelBaseGetGlobalData

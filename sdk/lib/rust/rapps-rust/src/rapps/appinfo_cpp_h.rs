@@ -322,6 +322,14 @@ impl CAvailableApplicationInfo {
         let this_: *mut Self = self;
         CConfigParser__delete((*this_).m_Parser);
     }
+    /// The name as the list shows it: with a note if this is a 32-bit program on a 64-bit system. Not in the C.
+    pub unsafe fn ListName(&self) -> CStringW {
+        let mut name = self.__base0.szDisplayName.clone();
+        if (*self.m_Parser).is_32bit_on_64bit() {
+            name += wide!(" (32-bit)").as_ptr();
+        }
+        name
+    }
     pub unsafe fn IsCompatible(&mut self) -> bool {
         let this_: *mut Self = self;
         let mut szBuffer: CStringW = CStringW::new();
@@ -408,7 +416,10 @@ impl CAvailableApplicationInfo {
     }
     pub unsafe fn ShowAppInfo__body(&mut self, RichEdit: *mut CAppRichEdit) {
         let this_: *mut Self = self;
-        (*RichEdit).__base0.__base2.SetText__1(&(*this_).__base0.szDisplayName, CFE_BOLD);
+        (*RichEdit)
+            .__base0
+            .__base2
+            .SetText__1(&(*this_).ListName(), CFE_BOLD);
         (*this_).InsertVersionInfo(RichEdit);
         let license = (*this_).LicenseString();
         (*RichEdit).LoadAndInsertText__0(IDS_AINFO_LICENSE, &license, 0);
@@ -595,6 +606,11 @@ impl CInstalledApplicationInfo {
                 (*this_).GetApplicationRegString(CPP_COM_WSTR_7B0D3B3EA697.as_ptr(), &mut *s);
             }
         }
+    }
+    /// Whether its uninstall entry is in the machine's 32-bit registry view.
+    pub fn is_in_32bit_view(&self) -> bool {
+        crate::rapps::appdb_cpp_h::g_RegSamEnum.get(self.m_KeyInfo as usize)
+            == Some(&KEY_WOW64_32KEY)
     }
     pub unsafe fn __ctor_0(&mut self, Key: HKEY, KeyName: &CStringW, Category: AppsCategories, KeyInfo: UINT) {
         let this_: *mut Self = self;

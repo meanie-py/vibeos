@@ -1,0 +1,12 @@
+# Which architecture's programs the system offers and installs: kernel32's two questions, msi's platform check and rapps'
+# catalogue. Needs no network. An arm64 image runs x86 programs only when built with VIBEOS_FEX=1, so run both kinds.
+module: archchoices
+arches: [amd64, arm64]
+variants:
+  rust: '%SystemRoot%\bin\modrun\archchoices.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/archchoices-{arch}.exe', dest: bin/modrun/archchoices.exe}
+cases:
+  - id: all
+    expect: ['archchoices: 0 failures']
+    timeout: 300

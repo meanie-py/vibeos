@@ -1,0 +1,15 @@
+# symexports — dbghelp finds a DLL's exported names where they are (see symexports.c).
+#   tools/payloads/symexports/build.sh <arch>
+#   VIBEOS_PAYLOAD=symexports ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload symexports
+name: symexports
+description: dbghelp finds every exported name at its address, and a damaged export table harms nothing
+build_hint: "tools/payloads/symexports/build.sh {arch}"
+binaries:
+  - src: tools/payloads/symexports/symexports-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/symexports.exe
+test:
+  launch_marker: "[SYMEXPORTS] done"
+  pass_marker: "[SYMEXPORTS] done VERDICT=PASS"
+  launch_drain_secs: 300
