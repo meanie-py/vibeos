@@ -1149,9 +1149,6 @@ A row goes once its fix has landed. **Plan:** this section.
 
 | What | Who or what notices | Owner, state |
 |---|---|---|
-| **SD card (sdhc):** a write that the card reports as failed counts as written; only "ready" is read from its status | a file is damaged and nobody hears of it | rpi-bringup |
-| **SD card:** a passing error on the bus counts as a bad block and is not tried again | a write is lost that a second try would have saved | rpi-bringup |
-| **VERIFY** on an SD card answers "good" without reading | a surface check never finds a bad block | rpi-bringup |
 | **Ping:** the TTL is ignored and routers' error replies are dropped (netstack) | `tracert` shows one hop, `ping` never says "unreachable" | rpi-bringup |
 | **Network counters** are always 0, the speed always 100 Mbit/s (netstack) | 0 bytes in the connection's status window and in `netstat -e` | rpi-bringup |
 | **ARP table** is always empty, and adding an entry reports success (netstack) | `arp -a` lists nothing, `arp -s` has no effect | rpi-bringup |
@@ -1208,6 +1205,11 @@ that are in memory (fastfat `fat_compare.rs`). Payloads stickmix and stickcalm t
 - **A sense buffer that a port driver allocates is never freed.** `PORT_ALLOCATED_SENSE` is always 0 and
   `FREE_PORT_ALLOCATED_SENSE_BUFFER` does nothing in classpnp and cdrom; the C reads SrbFlags. Small. **Done when:** both read the
   flags, and a test port driver gets its buffer back.
+- **A changed SD card isn't noticed** (owner rpi-bringup; read in the code, not tried). sdhc's disk lives as long as the
+  controller, nothing looks for a card that goes or comes, and the Pi's firmware always reports one. Requests that wait in its
+  queue would reach the new card. It matters for a card that isn't the system's own disk. **Next:** after an error, read the card's
+  ID (CID) again; if it's another one, answer everything that waits with "medium changed", as `answer_all` in usbstor does.
+  **Done when:** a test with a swapped card shows that nothing meant for the first one is written to the second.
 - **Only tested in QEMU.** Not tested: a real stick, one that loses its own cache in a reset, and a reset reported as such (29h).
 
 **Without an owner:**
