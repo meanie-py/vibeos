@@ -79,6 +79,8 @@ pub struct fdi_cds_fwd {
     pub outlen: cab_UWORD,
     pub decompress: Option<unsafe extern "C" fn(i32, i32, *mut fdi_cds_fwd) -> i32>,
     pub inbuf: [cab_UBYTE; CAB_INPUTMAX as usize + 2],
+    /// The end of the block in `inbuf`. The decompressors read zeros from there on.
+    pub inend: *const cab_UBYTE,
     pub outbuf: [cab_UBYTE; CAB_BLOCKMAX as usize],
     pub methods: Methods,
     pub q_length_base: [cab_UBYTE; 27],
@@ -136,24 +138,46 @@ extern "C" {
 
 const CAB_ULONG_BITS: i32 = 32;
 
+/// The byte at `ip`, or 0 at or past the end of the block.
+#[inline(always)]
+unsafe fn input_byte(ip: *const u8, end: *const u8) -> u8 {
+    if ip < end {
+        *ip
+    } else {
+        0
+    }
+}
+
+/// The next byte of an MSZIP block; past its end 0, and the position stays.
+#[inline(always)]
+unsafe fn zip_byte(decomp_state: *mut fdi_decomp_state) -> u8 {
+    let ip = (*decomp_state).methods.zip.inpos;
+    if ip as *const u8 >= (*decomp_state).inend {
+        return 0;
+    }
+    (*decomp_state).methods.zip.inpos = ip.add(1);
+    *ip
+}
+
 // LZX bitstream (Intel little-endian byte order): (inpos[1]<<8)|inpos[0]
 macro_rules! ENSURE_BITS {
-    ($bb:expr, $bl:expr, $ip:expr, $n:expr) => {
+    ($bb:expr, $bl:expr, $ip:expr, $end:expr, $n:expr) => {
         while $bl < ($n as i32) {
-            $bb |= (((*$ip.add(1) as u32) << 8) | (*$ip.add(0) as u32))
+            $bb |= (((input_byte($ip.wrapping_add(1), $end) as u32) << 8)
+                | (input_byte($ip, $end) as u32))
                        .wrapping_shl((CAB_ULONG_BITS - 16 - $bl) as u32);
             $bl += 16;
-            $ip = $ip.add(2);
+            $ip = $ip.wrapping_add(2);
         }
     };
 }
 
 // READ_BITS(var, n): take n bits (n may be 0)
 macro_rules! READ_BITS {
-    ($v:expr, $n:expr, $bb:expr, $bl:expr, $ip:expr) => {{
+    ($v:expr, $n:expr, $bb:expr, $bl:expr, $ip:expr, $end:expr) => {{
         let __n: i32 = $n as i32;
         if __n != 0 {
-            ENSURE_BITS!($bb, $bl, $ip, __n);
+            ENSURE_BITS!($bb, $bl, $ip, $end, __n);
             $v = ($bb.wrapping_shr((CAB_ULONG_BITS - __n) as u32)) as _; // PEEK_BITS
             $bb = $bb.wrapping_shl(__n as u32);                          // REMOVE_BITS
             $bl -= __n;
@@ -165,23 +189,24 @@ macro_rules! READ_BITS {
 
 // Quantum bitstream (normal byte order): (inpos[0]<<8)|inpos[1]
 macro_rules! Q_FILL_BUFFER {
-    ($bb:expr, $bl:expr, $ip:expr) => {
+    ($bb:expr, $bl:expr, $ip:expr, $end:expr) => {
         if $bl <= (CAB_ULONG_BITS - 16) {
-            $bb |= (((*$ip.add(0) as u32) << 8) | (*$ip.add(1) as u32))
+            $bb |= (((input_byte($ip, $end) as u32) << 8)
+                | (input_byte($ip.wrapping_add(1), $end) as u32))
                        .wrapping_shl((CAB_ULONG_BITS - 16 - $bl) as u32);
             $bl += 16;
-            $ip = $ip.add(2);
+            $ip = $ip.wrapping_add(2);
         }
     };
 }
 
 // Q_READ_BITS(var, n): accumulate in u32 then store (avoids debug shift panics)
 macro_rules! Q_READ_BITS {
-    ($v:expr, $n:expr, $bb:expr, $bl:expr, $ip:expr) => {{
+    ($v:expr, $n:expr, $bb:expr, $bl:expr, $ip:expr, $end:expr) => {{
         let mut __acc: u32 = 0;
         let mut __need: i32 = $n as i32;
         while __need != 0 {
-            Q_FILL_BUFFER!($bb, $bl, $ip);
+            Q_FILL_BUFFER!($bb, $bl, $ip, $end);
             let __run: i32 = if __need > $bl { $bl } else { __need };
             __acc = __acc.wrapping_shl(__run as u32)
                     | $bb.wrapping_shr((CAB_ULONG_BITS - __run) as u32); // Q_PEEK_BITS
@@ -195,7 +220,7 @@ macro_rules! Q_READ_BITS {
 
 // GET_SYMBOL(model, var): Quantum arithmetic-coder symbol fetch. C/H/L persist.
 macro_rules! GET_SYMBOL {
-    ($model:expr, $var:expr, $bb:expr, $bl:expr, $ip:expr, $cc:expr, $hh:expr, $ll:expr) => {{
+    ($model:expr, $var:expr, $bb:expr, $bl:expr, $ip:expr, $end:expr, $cc:expr, $hh:expr, $ll:expr) => {{
         let __m: *mut QTMmodel = $model;
         let __freq0: u32 = (*(*__m).syms.add(0)).cumfreq as u32;
         let mut __range: u32 = ((($hh as i32 - $ll as i32) & 0xFFFF) + 1) as u32;
@@ -226,7 +251,7 @@ macro_rules! GET_SYMBOL {
             }
             $ll = ($ll as u32).wrapping_shl(1) as u16;
             $hh = (($hh as u32).wrapping_shl(1) | 1) as u16;
-            Q_FILL_BUFFER!($bb, $bl, $ip);
+            Q_FILL_BUFFER!($bb, $bl, $ip, $end);
             $cc = (($cc as u32).wrapping_shl(1) | $bb.wrapping_shr(31)) as u16; // Q_PEEK_BITS(1)
             $bb = $bb.wrapping_shl(1);
             $bl -= 1;
@@ -248,8 +273,8 @@ macro_rules! BUILD_TABLE {
 // READ_HUFFSYM(maxsymbols, tablebits, symtable, lentable, var): decode one symbol
 macro_rules! READ_HUFFSYM {
     ($maxsym:expr, $tablebits:expr, $symtable:expr, $lentable:expr,
-     $var:expr, $bb:expr, $bl:expr, $ip:expr) => {{
-        ENSURE_BITS!($bb, $bl, $ip, 16);
+     $var:expr, $bb:expr, $bl:expr, $ip:expr, $end:expr) => {{
+        ENSURE_BITS!($bb, $bl, $ip, $end, 16);
         let __huff: *const u16 = $symtable as *const u16;
         let __tb: i32 = $tablebits as i32;
         let __maxs: u32 = $maxsym as u32;
@@ -310,6 +335,7 @@ pub type PFNFDINOTIFY =
 
 extern "system" {
     fn SetLastError(dwErrCode: u32);
+    fn GetLastError() -> u32;
 }
 extern "C" {
     // debugstr_a is a cdecl shim provided by rust_cohab_stub.c (_debugstr_a);
@@ -640,6 +666,7 @@ unsafe extern "C" fn LZXfdi_init(window: i32, decomp_state: *mut fdi_decomp_stat
             if mem.is_null() {
                 return DECR_NOMEMORY;
             }
+            core::ptr::write_bytes(mem, 0, wndsize as usize);
             (*decomp_state).methods.lzx.window = mem;
             (*decomp_state).methods.lzx.actual_size = wndsize;
         }
@@ -754,10 +781,13 @@ unsafe fn fdi_Zipinflate_codes(tl: *const Ziphuft, td: *const Ziphuft, bl: i32, 
     ml = Zipmask[bl as usize];
     md = Zipmask[bd as usize];
 
+    if tl.is_null() {
+        return 1;
+    }
+
     'main: loop {
         while k < (bl as u32) {
-            let c = core::ptr::read((*decomp_state).methods.zip.inpos);
-            (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+            let c = zip_byte(decomp_state);
             b |= (c as u32) << k;
             k += 8;
         }
@@ -772,8 +802,7 @@ unsafe fn fdi_Zipinflate_codes(tl: *const Ziphuft, td: *const Ziphuft, bl: i32, 
                 k -= (*t).b as u32;
                 e -= 16;
                 while k < e {
-                    let c = core::ptr::read((*decomp_state).methods.zip.inpos);
-                    (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+                    let c = zip_byte(decomp_state);
                     b |= (c as u32) << k;
                     k += 8;
                 }
@@ -789,6 +818,9 @@ unsafe fn fdi_Zipinflate_codes(tl: *const Ziphuft, td: *const Ziphuft, bl: i32, 
         k -= (*t).b as u32;
 
         if e == 16 {
+            if w >= ZIPWSIZE {
+                return 1;
+            }
             (*decomp_state).outbuf[w as usize] = (*t).v.n as u8;
             w += 1;
         } else {
@@ -799,19 +831,21 @@ unsafe fn fdi_Zipinflate_codes(tl: *const Ziphuft, td: *const Ziphuft, bl: i32, 
 
             /* get length of block to copy */
             while k < e {
-                let c = core::ptr::read((*decomp_state).methods.zip.inpos);
-                (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+                let c = zip_byte(decomp_state);
                 b |= (c as u32) << k;
                 k += 8;
             }
             n = (*t).v.n as u32 + (b & Zipmask[e as usize]);
             b >>= e;
             k -= e;
+            /* a match needs a distance code, and room in the output */
+            if td.is_null() || n > ZIPWSIZE - w {
+                return 1;
+            }
 
             /* decode distance of block to copy */
             while k < (bd as u32) {
-                let c = core::ptr::read((*decomp_state).methods.zip.inpos);
-                (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+                let c = zip_byte(decomp_state);
                 b |= (c as u32) << k;
                 k += 8;
             }
@@ -826,8 +860,7 @@ unsafe fn fdi_Zipinflate_codes(tl: *const Ziphuft, td: *const Ziphuft, bl: i32, 
                     k -= (*t).b as u32;
                     e -= 16;
                     while k < e {
-                        let c = core::ptr::read((*decomp_state).methods.zip.inpos);
-                        (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+                        let c = zip_byte(decomp_state);
                         b |= (c as u32) << k;
                         k += 8;
                     }
@@ -842,12 +875,13 @@ unsafe fn fdi_Zipinflate_codes(tl: *const Ziphuft, td: *const Ziphuft, bl: i32, 
             b >>= (*t).b as u32;
             k -= (*t).b as u32;
             while k < e {
-                let c = core::ptr::read((*decomp_state).methods.zip.inpos);
-                (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+                let c = zip_byte(decomp_state);
                 b |= (c as u32) << k;
                 k += 8;
             }
-            d = w - (*t).v.n as u32 - (b & Zipmask[e as usize]);
+            d = w
+                .wrapping_sub((*t).v.n as u32)
+                .wrapping_sub(b & Zipmask[e as usize]);
             b >>= e;
             k -= e;
 
@@ -899,9 +933,7 @@ unsafe fn fdi_Zipinflate_stored(decomp_state: *mut fdi_decomp_state) -> i32 {
     // get the length and its complement
     // ZIPNEEDBITS(16)
     while k < 16 {
-        let p = (*decomp_state).methods.zip.inpos;
-        let c: u8 = *p;
-        (*decomp_state).methods.zip.inpos = p.add(1);
+        let c = zip_byte(decomp_state);
         b |= (c as u32) << k;
         k += 8;
     }
@@ -910,9 +942,7 @@ unsafe fn fdi_Zipinflate_stored(decomp_state: *mut fdi_decomp_state) -> i32 {
     k -= 16;
     // ZIPNEEDBITS(16)
     while k < 16 {
-        let p = (*decomp_state).methods.zip.inpos;
-        let c: u8 = *p;
-        (*decomp_state).methods.zip.inpos = p.add(1);
+        let c = zip_byte(decomp_state);
         b |= (c as u32) << k;
         k += 8;
     }
@@ -921,15 +951,16 @@ unsafe fn fdi_Zipinflate_stored(decomp_state: *mut fdi_decomp_state) -> i32 {
     }
     b >>= 16;
     k -= 16;
+    if n > ZIPWSIZE as u32 - w {
+        return 1; // more than the output holds
+    }
 
     // read and output the compressed data
     while n > 0 {
         n -= 1;
         // ZIPNEEDBITS(8)
         while k < 8 {
-            let p = (*decomp_state).methods.zip.inpos;
-            let c: u8 = *p;
-            (*decomp_state).methods.zip.inpos = p.add(1);
+            let c = zip_byte(decomp_state);
             b |= (c as u32) << k;
             k += 8;
         }
@@ -949,6 +980,7 @@ unsafe fn fdi_Zipinflate_stored(decomp_state: *mut fdi_decomp_state) -> i32 {
 
 unsafe extern "C" fn QTMfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut fdi_decomp_state) -> i32 {
     let mut inpos = (*decomp_state).inbuf.as_mut_ptr();
+    let endinp: *const u8 = (*decomp_state).inend;
     let window = (*decomp_state).methods.qtm.window;
     let mut window_posn = (*decomp_state).methods.qtm.window_posn;
     let window_size = (*decomp_state).methods.qtm.window_size;
@@ -973,7 +1005,7 @@ unsafe extern "C" fn QTMfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
     winedebug_rust::TRACE!("(inlen == %d, outlen == %d)\n", inlen, outlen);
 
     // read initial value of C
-    Q_READ_BITS!(c, 16, bitbuf, bitsleft, inpos);
+    Q_READ_BITS!(c, 16, bitbuf, bitsleft, inpos, endinp);
 
     // apply 2^x-1 mask
     window_posn &= window_size - 1;
@@ -986,45 +1018,171 @@ unsafe extern "C" fn QTMfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
     let qtm = core::ptr::addr_of_mut!((*decomp_state).methods.qtm);
 
     while togo > 0 {
-        GET_SYMBOL!(core::ptr::addr_of_mut!((*qtm).model7), selector, bitbuf, bitsleft, inpos, c, h, l);
+        GET_SYMBOL!(
+            core::ptr::addr_of_mut!((*qtm).model7),
+            selector,
+            bitbuf,
+            bitsleft,
+            inpos,
+            endinp,
+            c,
+            h,
+            l
+        );
         match selector {
             0 => {
-                GET_SYMBOL!(core::ptr::addr_of_mut!((*qtm).model00), sym, bitbuf, bitsleft, inpos, c, h, l);
-                *window.add(window_posn as usize) = sym; window_posn += 1; togo -= 1;
+                GET_SYMBOL!(
+                    core::ptr::addr_of_mut!((*qtm).model00),
+                    sym,
+                    bitbuf,
+                    bitsleft,
+                    inpos,
+                    endinp,
+                    c,
+                    h,
+                    l
+                );
+                *window.add(window_posn as usize) = sym;
+                window_posn += 1;
+                togo -= 1;
             }
             1 => {
-                GET_SYMBOL!(core::ptr::addr_of_mut!((*qtm).model40), sym, bitbuf, bitsleft, inpos, c, h, l);
-                *window.add(window_posn as usize) = sym; window_posn += 1; togo -= 1;
+                GET_SYMBOL!(
+                    core::ptr::addr_of_mut!((*qtm).model40),
+                    sym,
+                    bitbuf,
+                    bitsleft,
+                    inpos,
+                    endinp,
+                    c,
+                    h,
+                    l
+                );
+                *window.add(window_posn as usize) = sym;
+                window_posn += 1;
+                togo -= 1;
             }
             2 => {
-                GET_SYMBOL!(core::ptr::addr_of_mut!((*qtm).model80), sym, bitbuf, bitsleft, inpos, c, h, l);
-                *window.add(window_posn as usize) = sym; window_posn += 1; togo -= 1;
+                GET_SYMBOL!(
+                    core::ptr::addr_of_mut!((*qtm).model80),
+                    sym,
+                    bitbuf,
+                    bitsleft,
+                    inpos,
+                    endinp,
+                    c,
+                    h,
+                    l
+                );
+                *window.add(window_posn as usize) = sym;
+                window_posn += 1;
+                togo -= 1;
             }
             3 => {
-                GET_SYMBOL!(core::ptr::addr_of_mut!((*qtm).modelC0), sym, bitbuf, bitsleft, inpos, c, h, l);
-                *window.add(window_posn as usize) = sym; window_posn += 1; togo -= 1;
+                GET_SYMBOL!(
+                    core::ptr::addr_of_mut!((*qtm).modelC0),
+                    sym,
+                    bitbuf,
+                    bitsleft,
+                    inpos,
+                    endinp,
+                    c,
+                    h,
+                    l
+                );
+                *window.add(window_posn as usize) = sym;
+                window_posn += 1;
+                togo -= 1;
             }
             4 => {
                 // selector 4 = fixed length of 3
-                GET_SYMBOL!(core::ptr::addr_of_mut!((*qtm).model4), sym, bitbuf, bitsleft, inpos, c, h, l);
-                Q_READ_BITS!(extra, (*decomp_state).q_extra_bits[sym as usize] as u32, bitbuf, bitsleft, inpos);
+                GET_SYMBOL!(
+                    core::ptr::addr_of_mut!((*qtm).model4),
+                    sym,
+                    bitbuf,
+                    bitsleft,
+                    inpos,
+                    endinp,
+                    c,
+                    h,
+                    l
+                );
+                Q_READ_BITS!(
+                    extra,
+                    (*decomp_state).q_extra_bits[sym as usize] as u32,
+                    bitbuf,
+                    bitsleft,
+                    inpos,
+                    endinp
+                );
                 match_offset = (*decomp_state).q_position_base[sym as usize] + extra as u32 + 1;
                 match_length = 3;
             }
             5 => {
                 // selector 5 = fixed length of 4
-                GET_SYMBOL!(core::ptr::addr_of_mut!((*qtm).model5), sym, bitbuf, bitsleft, inpos, c, h, l);
-                Q_READ_BITS!(extra, (*decomp_state).q_extra_bits[sym as usize] as u32, bitbuf, bitsleft, inpos);
+                GET_SYMBOL!(
+                    core::ptr::addr_of_mut!((*qtm).model5),
+                    sym,
+                    bitbuf,
+                    bitsleft,
+                    inpos,
+                    endinp,
+                    c,
+                    h,
+                    l
+                );
+                Q_READ_BITS!(
+                    extra,
+                    (*decomp_state).q_extra_bits[sym as usize] as u32,
+                    bitbuf,
+                    bitsleft,
+                    inpos,
+                    endinp
+                );
                 match_offset = (*decomp_state).q_position_base[sym as usize] + extra as u32 + 1;
                 match_length = 4;
             }
             6 => {
                 // selector 6 = variable length
-                GET_SYMBOL!(core::ptr::addr_of_mut!((*qtm).model6len), sym, bitbuf, bitsleft, inpos, c, h, l);
-                Q_READ_BITS!(extra, (*decomp_state).q_length_extra[sym as usize] as u32, bitbuf, bitsleft, inpos);
+                GET_SYMBOL!(
+                    core::ptr::addr_of_mut!((*qtm).model6len),
+                    sym,
+                    bitbuf,
+                    bitsleft,
+                    inpos,
+                    endinp,
+                    c,
+                    h,
+                    l
+                );
+                Q_READ_BITS!(
+                    extra,
+                    (*decomp_state).q_length_extra[sym as usize] as u32,
+                    bitbuf,
+                    bitsleft,
+                    inpos,
+                    endinp
+                );
                 match_length = (*decomp_state).q_length_base[sym as usize] as i32 + extra + 5;
-                GET_SYMBOL!(core::ptr::addr_of_mut!((*qtm).model6pos), sym, bitbuf, bitsleft, inpos, c, h, l);
-                Q_READ_BITS!(extra, (*decomp_state).q_extra_bits[sym as usize] as u32, bitbuf, bitsleft, inpos);
+                GET_SYMBOL!(
+                    core::ptr::addr_of_mut!((*qtm).model6pos),
+                    sym,
+                    bitbuf,
+                    bitsleft,
+                    inpos,
+                    endinp,
+                    c,
+                    h,
+                    l
+                );
+                Q_READ_BITS!(
+                    extra,
+                    (*decomp_state).q_extra_bits[sym as usize] as u32,
+                    bitbuf,
+                    bitsleft,
+                    inpos,
+                    endinp
+                );
                 match_offset = (*decomp_state).q_position_base[sym as usize] + extra as u32 + 1;
             }
             _ => {
@@ -1035,6 +1193,9 @@ unsafe extern "C" fn QTMfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
 
         // if this is a match
         if selector >= 4 {
+            if match_length > togo || match_offset > window_size {
+                return DECR_ILLEGALDATA;
+            }
             let mut rundest = window.add(window_posn as usize);
             togo -= match_length;
             let mut runsrc;
@@ -1079,6 +1240,7 @@ unsafe fn fdi_lzx_read_lens(lens: *mut u8, first: u32, last: u32, lb: *mut lzx_b
     let mut bitbuf: u32 = (*lb).bb;
     let mut bitsleft: i32 = (*lb).bl;
     let mut inpos: *mut u8 = (*lb).ip;
+    let endinp: *const u8 = (*decomp_state).inend;
 
     let lzx = core::ptr::addr_of_mut!((*decomp_state).methods.lzx);
     let pretree_len = (*lzx).PRETREE_len.as_mut_ptr();
@@ -1088,27 +1250,63 @@ unsafe fn fdi_lzx_read_lens(lens: *mut u8, first: u32, last: u32, lb: *mut lzx_b
     let mut z: i32;
 
     for x in 0..20usize {
-        READ_BITS!(y, 4, bitbuf, bitsleft, inpos);
+        READ_BITS!(y, 4, bitbuf, bitsleft, inpos, endinp);
         *pretree_len.add(x) = y as u8;
     }
     BUILD_TABLE!(LZX_PRETREE_MAXSYMBOLS, LZX_PRETREE_TABLEBITS, pretree_len, pretree_tab);
 
     let mut x: u32 = first;
     while x < last {
-        READ_HUFFSYM!(LZX_PRETREE_MAXSYMBOLS, LZX_PRETREE_TABLEBITS, pretree_tab, pretree_len,
-                      z, bitbuf, bitsleft, inpos);
+        READ_HUFFSYM!(
+            LZX_PRETREE_MAXSYMBOLS,
+            LZX_PRETREE_TABLEBITS,
+            pretree_tab,
+            pretree_len,
+            z,
+            bitbuf,
+            bitsleft,
+            inpos,
+            endinp
+        );
         if z == 17 {
-            READ_BITS!(y, 4, bitbuf, bitsleft, inpos); y += 4;
-            while y > 0 { *lens.add(x as usize) = 0; x += 1; y -= 1; }
+            READ_BITS!(y, 4, bitbuf, bitsleft, inpos, endinp);
+            y += 4;
+            while y > 0 {
+                *lens.add(x as usize) = 0;
+                x += 1;
+                y -= 1;
+            }
         } else if z == 18 {
-            READ_BITS!(y, 5, bitbuf, bitsleft, inpos); y += 20;
-            while y > 0 { *lens.add(x as usize) = 0; x += 1; y -= 1; }
+            READ_BITS!(y, 5, bitbuf, bitsleft, inpos, endinp);
+            y += 20;
+            while y > 0 {
+                *lens.add(x as usize) = 0;
+                x += 1;
+                y -= 1;
+            }
         } else if z == 19 {
-            READ_BITS!(y, 1, bitbuf, bitsleft, inpos); y += 4;
-            READ_HUFFSYM!(LZX_PRETREE_MAXSYMBOLS, LZX_PRETREE_TABLEBITS, pretree_tab, pretree_len,
-                          z, bitbuf, bitsleft, inpos);
-            z = *lens.add(x as usize) as i32 - z; if z < 0 { z += 17; }
-            while y > 0 { *lens.add(x as usize) = z as u8; x += 1; y -= 1; }
+            READ_BITS!(y, 1, bitbuf, bitsleft, inpos, endinp);
+            y += 4;
+            READ_HUFFSYM!(
+                LZX_PRETREE_MAXSYMBOLS,
+                LZX_PRETREE_TABLEBITS,
+                pretree_tab,
+                pretree_len,
+                z,
+                bitbuf,
+                bitsleft,
+                inpos,
+                endinp
+            );
+            z = *lens.add(x as usize) as i32 - z;
+            if z < 0 {
+                z += 17;
+            }
+            while y > 0 {
+                *lens.add(x as usize) = z as u8;
+                x += 1;
+                y -= 1;
+            }
         } else {
             z = *lens.add(x as usize) as i32 - z; if z < 0 { z += 17; }
             *lens.add(x as usize) = z as u8; x += 1;
@@ -1159,10 +1357,10 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
     // read header if necessary
     if (*lzx).header_read == 0 {
         i = 0; j = 0;
-        READ_BITS!(k, 1, bitbuf, bitsleft, inpos);
+        READ_BITS!(k, 1, bitbuf, bitsleft, inpos, endinp);
         if k != 0 {
-            READ_BITS!(i, 16, bitbuf, bitsleft, inpos);
-            READ_BITS!(j, 16, bitbuf, bitsleft, inpos);
+            READ_BITS!(i, 16, bitbuf, bitsleft, inpos, endinp);
+            READ_BITS!(j, 16, bitbuf, bitsleft, inpos, endinp);
         }
         (*lzx).intel_filesize = ((i << 16) | j) as i32; // or 0 if not encoded
         (*lzx).header_read = 1;
@@ -1173,13 +1371,16 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
         // last block finished, new block expected
         if (*lzx).block_remaining == 0 {
             if (*lzx).block_type == LZX_BLOCKTYPE_UNCOMPRESSED {
-                if ((*lzx).block_length & 1) != 0 { inpos = inpos.add(1); } // realign to word
-                bitsleft = 0; bitbuf = 0; // INIT_BITSTREAM
+                if ((*lzx).block_length & 1) != 0 {
+                    inpos = inpos.wrapping_add(1);
+                } // realign to word
+                bitsleft = 0;
+                bitbuf = 0; // INIT_BITSTREAM
             }
 
-            READ_BITS!((*lzx).block_type, 3, bitbuf, bitsleft, inpos);
-            READ_BITS!(i, 16, bitbuf, bitsleft, inpos);
-            READ_BITS!(j, 8, bitbuf, bitsleft, inpos);
+            READ_BITS!((*lzx).block_type, 3, bitbuf, bitsleft, inpos, endinp);
+            READ_BITS!(i, 16, bitbuf, bitsleft, inpos, endinp);
+            READ_BITS!(j, 8, bitbuf, bitsleft, inpos, endinp);
             (*lzx).block_length = (i << 8) | j;
             (*lzx).block_remaining = (*lzx).block_length;
 
@@ -1189,7 +1390,7 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
                 let aligned_tab = (*lzx).ALIGNED_table.as_mut_ptr();
                 i = 0;
                 while i < 8 {
-                    READ_BITS!(j, 3, bitbuf, bitsleft, inpos);
+                    READ_BITS!(j, 3, bitbuf, bitsleft, inpos, endinp);
                     *aligned_len.add(i as usize) = j as u8;
                     i += 1;
                 }
@@ -1209,11 +1410,28 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
                 BUILD_TABLE!(LZX_LENGTH_MAXSYMBOLS, LZX_LENGTH_TABLEBITS, length_len, length_tab);
             } else if bt == LZX_BLOCKTYPE_UNCOMPRESSED {
                 (*lzx).intel_started = 1; // because we can't assume otherwise
-                ENSURE_BITS!(bitbuf, bitsleft, inpos, 16); // get up to 16 pad bits
-                if bitsleft > 16 { inpos = inpos.offset(-2); } // align the bitstream
-                r0 = (*inpos.add(0) as u32) | ((*inpos.add(1) as u32) << 8) | ((*inpos.add(2) as u32) << 16) | ((*inpos.add(3) as u32) << 24); inpos = inpos.add(4);
-                r1 = (*inpos.add(0) as u32) | ((*inpos.add(1) as u32) << 8) | ((*inpos.add(2) as u32) << 16) | ((*inpos.add(3) as u32) << 24); inpos = inpos.add(4);
-                r2 = (*inpos.add(0) as u32) | ((*inpos.add(1) as u32) << 8) | ((*inpos.add(2) as u32) << 16) | ((*inpos.add(3) as u32) << 24); inpos = inpos.add(4);
+                ENSURE_BITS!(bitbuf, bitsleft, inpos, endinp, 16); // get up to 16 pad bits
+                if bitsleft > 16 {
+                    inpos = inpos.wrapping_sub(2);
+                } // align the bitstream
+                if inpos.wrapping_add(12) as *const u8 > endinp {
+                    return DECR_ILLEGALDATA;
+                }
+                r0 = (*inpos.add(0) as u32)
+                    | ((*inpos.add(1) as u32) << 8)
+                    | ((*inpos.add(2) as u32) << 16)
+                    | ((*inpos.add(3) as u32) << 24);
+                inpos = inpos.add(4);
+                r1 = (*inpos.add(0) as u32)
+                    | ((*inpos.add(1) as u32) << 8)
+                    | ((*inpos.add(2) as u32) << 16)
+                    | ((*inpos.add(3) as u32) << 24);
+                inpos = inpos.add(4);
+                r2 = (*inpos.add(0) as u32)
+                    | ((*inpos.add(1) as u32) << 8)
+                    | ((*inpos.add(2) as u32) << 16)
+                    | ((*inpos.add(3) as u32) << 24);
+                inpos = inpos.add(4);
             } else {
                 return DECR_ILLEGALDATA;
             }
@@ -1221,7 +1439,9 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
 
         // buffer exhaustion check
         if (inpos as *const u8) > endinp {
-            if (inpos as *const u8) > endinp.add(2) || bitsleft < 16 { return DECR_ILLEGALDATA; }
+            if (inpos as *const u8) > endinp.wrapping_add(2) || bitsleft < 16 {
+                return DECR_ILLEGALDATA;
+            }
         }
 
         while {
@@ -1244,7 +1464,17 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
                 let length_len = (*lzx).LENGTH_len.as_mut_ptr();
                 let length_tab = (*lzx).LENGTH_table.as_mut_ptr();
                 while this_run > 0 {
-                    READ_HUFFSYM!(LZX_MAINTREE_MAXSYMBOLS, LZX_MAINTREE_TABLEBITS, maintree_tab, maintree_len, main_element, bitbuf, bitsleft, inpos);
+                    READ_HUFFSYM!(
+                        LZX_MAINTREE_MAXSYMBOLS,
+                        LZX_MAINTREE_TABLEBITS,
+                        maintree_tab,
+                        maintree_len,
+                        main_element,
+                        bitbuf,
+                        bitsleft,
+                        inpos,
+                        endinp
+                    );
                     if (main_element as u32) < LZX_NUM_CHARS {
                         // literal: 0 to LZX_NUM_CHARS-1
                         *window.add(window_posn as usize) = main_element as u8;
@@ -1255,7 +1485,17 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
                         main_element -= LZX_NUM_CHARS as i32;
                         match_length = main_element & LZX_NUM_PRIMARY_LENGTHS;
                         if match_length == LZX_NUM_PRIMARY_LENGTHS {
-                            READ_HUFFSYM!(LZX_LENGTH_MAXSYMBOLS, LZX_LENGTH_TABLEBITS, length_tab, length_len, length_footer, bitbuf, bitsleft, inpos);
+                            READ_HUFFSYM!(
+                                LZX_LENGTH_MAXSYMBOLS,
+                                LZX_LENGTH_TABLEBITS,
+                                length_tab,
+                                length_len,
+                                length_footer,
+                                bitbuf,
+                                bitsleft,
+                                inpos,
+                                endinp
+                            );
                             match_length += length_footer;
                         }
                         match_length += LZX_MIN_MATCH;
@@ -1264,7 +1504,7 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
                             // not repeated offset
                             if match_offset != 3 {
                                 extra = (*decomp_state).extra_bits[match_offset as usize] as i32;
-                                READ_BITS!(verbatim_bits, extra, bitbuf, bitsleft, inpos);
+                                READ_BITS!(verbatim_bits, extra, bitbuf, bitsleft, inpos, endinp);
                                 match_offset = (*decomp_state).lzx_position_base[match_offset as usize].wrapping_sub(2).wrapping_add(verbatim_bits as u32);
                             } else {
                                 match_offset = 1;
@@ -1277,6 +1517,11 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
                             match_offset = r1; r1 = r0; r0 = match_offset;
                         } else {
                             match_offset = r2; r2 = r0; r0 = match_offset;
+                        }
+                        if match_length as u32 > window_size - window_posn
+                            || match_offset > window_size
+                        {
+                            return DECR_ILLEGALDATA;
                         }
                         rundest = window.add(window_posn as usize);
                         this_run -= match_length;
@@ -1304,7 +1549,17 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
                 let aligned_len = (*lzx).ALIGNED_len.as_mut_ptr();
                 let aligned_tab = (*lzx).ALIGNED_table.as_mut_ptr();
                 while this_run > 0 {
-                    READ_HUFFSYM!(LZX_MAINTREE_MAXSYMBOLS, LZX_MAINTREE_TABLEBITS, maintree_tab, maintree_len, main_element, bitbuf, bitsleft, inpos);
+                    READ_HUFFSYM!(
+                        LZX_MAINTREE_MAXSYMBOLS,
+                        LZX_MAINTREE_TABLEBITS,
+                        maintree_tab,
+                        maintree_len,
+                        main_element,
+                        bitbuf,
+                        bitsleft,
+                        inpos,
+                        endinp
+                    );
                     if (main_element as u32) < LZX_NUM_CHARS {
                         // literal: 0 to LZX_NUM_CHARS-1
                         *window.add(window_posn as usize) = main_element as u8;
@@ -1315,7 +1570,17 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
                         main_element -= LZX_NUM_CHARS as i32;
                         match_length = main_element & LZX_NUM_PRIMARY_LENGTHS;
                         if match_length == LZX_NUM_PRIMARY_LENGTHS {
-                            READ_HUFFSYM!(LZX_LENGTH_MAXSYMBOLS, LZX_LENGTH_TABLEBITS, length_tab, length_len, length_footer, bitbuf, bitsleft, inpos);
+                            READ_HUFFSYM!(
+                                LZX_LENGTH_MAXSYMBOLS,
+                                LZX_LENGTH_TABLEBITS,
+                                length_tab,
+                                length_len,
+                                length_footer,
+                                bitbuf,
+                                bitsleft,
+                                inpos,
+                                endinp
+                            );
                             match_length += length_footer;
                         }
                         match_length += LZX_MIN_MATCH;
@@ -1327,17 +1592,38 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
                             if extra > 3 {
                                 // verbatim and aligned bits
                                 extra -= 3;
-                                READ_BITS!(verbatim_bits, extra, bitbuf, bitsleft, inpos);
-                                match_offset = match_offset.wrapping_add((verbatim_bits as u32) << 3);
-                                READ_HUFFSYM!(LZX_ALIGNED_MAXSYMBOLS, LZX_ALIGNED_TABLEBITS, aligned_tab, aligned_len, aligned_bits, bitbuf, bitsleft, inpos);
+                                READ_BITS!(verbatim_bits, extra, bitbuf, bitsleft, inpos, endinp);
+                                match_offset =
+                                    match_offset.wrapping_add((verbatim_bits as u32) << 3);
+                                READ_HUFFSYM!(
+                                    LZX_ALIGNED_MAXSYMBOLS,
+                                    LZX_ALIGNED_TABLEBITS,
+                                    aligned_tab,
+                                    aligned_len,
+                                    aligned_bits,
+                                    bitbuf,
+                                    bitsleft,
+                                    inpos,
+                                    endinp
+                                );
                                 match_offset = match_offset.wrapping_add(aligned_bits as u32);
                             } else if extra == 3 {
                                 // aligned bits only
-                                READ_HUFFSYM!(LZX_ALIGNED_MAXSYMBOLS, LZX_ALIGNED_TABLEBITS, aligned_tab, aligned_len, aligned_bits, bitbuf, bitsleft, inpos);
+                                READ_HUFFSYM!(
+                                    LZX_ALIGNED_MAXSYMBOLS,
+                                    LZX_ALIGNED_TABLEBITS,
+                                    aligned_tab,
+                                    aligned_len,
+                                    aligned_bits,
+                                    bitbuf,
+                                    bitsleft,
+                                    inpos,
+                                    endinp
+                                );
                                 match_offset = match_offset.wrapping_add(aligned_bits as u32);
                             } else if extra > 0 {
                                 // verbatim bits only
-                                READ_BITS!(verbatim_bits, extra, bitbuf, bitsleft, inpos);
+                                READ_BITS!(verbatim_bits, extra, bitbuf, bitsleft, inpos, endinp);
                                 match_offset = match_offset.wrapping_add(verbatim_bits as u32);
                             } else {
                                 // extra == 0
@@ -1351,6 +1637,11 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
                             match_offset = r1; r1 = r0; r0 = match_offset;
                         } else {
                             match_offset = r2; r2 = r0; r0 = match_offset;
+                        }
+                        if match_length as u32 > window_size - window_posn
+                            || match_offset > window_size
+                        {
+                            return DECR_ILLEGALDATA;
                         }
                         rundest = window.add(window_posn as usize);
                         this_run -= match_length;
@@ -1371,8 +1662,14 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
                     }
                 }
             } else if bt == LZX_BLOCKTYPE_UNCOMPRESSED {
-                if (inpos.add(this_run as usize) as *const u8) > endinp { return DECR_ILLEGALDATA; }
-                core::ptr::copy_nonoverlapping(inpos, window.add(window_posn as usize), this_run as usize);
+                if inpos.wrapping_add(this_run as usize) as *const u8 > endinp {
+                    return DECR_ILLEGALDATA;
+                }
+                core::ptr::copy_nonoverlapping(
+                    inpos,
+                    window.add(window_posn as usize),
+                    this_run as usize,
+                );
                 inpos = inpos.add(this_run as usize);
                 window_posn += this_run as u32;
             } else {
@@ -1382,7 +1679,15 @@ unsafe extern "C" fn LZXfdi_decomp(inlen: i32, outlen: i32, decomp_state: *mut f
     }
 
     if togo != 0 { return DECR_ILLEGALDATA; }
-    let src = (if window_posn == 0 { window_size } else { window_posn }) - outlen as u32;
+    // The block lies in the window in one piece.
+    let end = if window_posn == 0 {
+        window_size
+    } else {
+        window_posn
+    };
+    let Some(src) = end.checked_sub(outlen as u32) else {
+        return DECR_ILLEGALDATA;
+    };
     core::ptr::copy_nonoverlapping(window.add(src as usize), (*decomp_state).outbuf.as_mut_ptr(), outlen as usize);
 
     (*lzx).window_posn = window_posn;
@@ -1432,7 +1737,7 @@ unsafe extern "C" fn free_decompression_temps(fdi: *mut FDI_Int, fol: *const fdi
             }
         }
         // cffoldCOMPTYPE_QUANTUM
-        0x0004 => {
+        0x0002 => {
             if !(*decomp_state).methods.qtm.window.is_null() {
                 (((*fdi).free).unwrap_unchecked())((*decomp_state).methods.qtm.window as *mut core::ffi::c_void);
                 (*decomp_state).methods.qtm.window = core::ptr::null_mut();
@@ -1509,7 +1814,11 @@ pub unsafe extern "C" fn FDITruncateCabinet(
 unsafe fn FDI_read_string(fdi: *mut FDI_Int, hf: INT_PTR, cabsize: i32) -> *mut i8 {
     let mut len: usize = 256;
     let base: i32 = FDI_getoffset(fdi, hf as INT_PTR);
-    let maxlen: i32 = cabsize - base;
+    let maxlen: i32 = cabsize.wrapping_sub(base);
+    if maxlen <= 0 {
+        winedebug_rust::ERR!("cabinet is truncated\n");
+        return core::ptr::null_mut();
+    }
     let mut ok: i32 = 0;
     let mut buf: *mut u8 = core::ptr::null_mut();
 
@@ -1523,11 +1832,16 @@ unsafe fn FDI_read_string(fdi: *mut FDI_Int, hf: INT_PTR, cabsize: i32) -> *mut 
         if buf.is_null() {
             break;
         }
-        if (((*fdi).read).unwrap_unchecked())(hf as isize, buf as *mut core::ffi::c_void, len as u32) == 0 {
+        let got = (((*fdi).read).unwrap_unchecked())(
+            hf as isize,
+            buf as *mut core::ffi::c_void,
+            len as u32,
+        );
+        if got == 0 || got == u32::MAX {
             break;
         }
 
-        for i in 0..len as usize {
+        for i in 0..len.min(got as usize) {
             if *buf.add(i) == 0 {
                 ok = 1;
                 break;
@@ -1586,6 +1900,7 @@ unsafe fn QTMfdi_init(window: i32, level: i32, decomp_state: *mut fdi_decomp_sta
         if ptr.is_null() {
             return 3; /* DECR_NOMEMORY */
         }
+        core::ptr::write_bytes(ptr, 0, wndsize as usize);
         (*decomp_state).methods.qtm.actual_size = wndsize;
     }
     (*decomp_state).methods.qtm.window_size = wndsize;
@@ -1823,9 +2138,11 @@ unsafe fn FDI_read_entries(
             if ((flags & cfheadPREV_CABINET as u16) != 0) && !pmii.is_null() {
                 if !(*pmii).prevname.is_null() {
                     (((*fdi).free).unwrap_unchecked())((*pmii).prevname as *mut core::ffi::c_void);
+                    (*pmii).prevname = core::ptr::null_mut();
                 }
                 if !(*pmii).previnfo.is_null() {
                     (((*fdi).free).unwrap_unchecked())((*pmii).previnfo as *mut core::ffi::c_void);
+                    (*pmii).previnfo = core::ptr::null_mut();
                 }
             }
             set_error(fdi, FDIERROR_CORRUPT_CABINET, 0);
@@ -1952,8 +2269,7 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
 
     /* ZIPNEEDBITS(5) */
     while k < 5 {
-        let c: u8 = *(*decomp_state).methods.zip.inpos;
-        (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+        let c = zip_byte(decomp_state);
         b |= (c as u32) << k;
         k += 8;
     }
@@ -1964,8 +2280,7 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
 
     /* ZIPNEEDBITS(5) */
     while k < 5 {
-        let c: u8 = *(*decomp_state).methods.zip.inpos;
-        (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+        let c = zip_byte(decomp_state);
         b |= (c as u32) << k;
         k += 8;
     }
@@ -1976,8 +2291,7 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
 
     /* ZIPNEEDBITS(4) */
     while k < 4 {
-        let c: u8 = *(*decomp_state).methods.zip.inpos;
-        (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+        let c = zip_byte(decomp_state);
         b |= (c as u32) << k;
         k += 8;
     }
@@ -1994,8 +2308,7 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
     while j < nb {
         /* ZIPNEEDBITS(3) */
         while k < 3 {
-            let c: u8 = *(*decomp_state).methods.zip.inpos;
-            (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+            let c = zip_byte(decomp_state);
             b |= (c as u32) << k;
             k += 8;
         }
@@ -2012,11 +2325,11 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
 
     bl = 7;
     i = fdi_Ziphuft_build(ll, 19, 19, core::ptr::null(), core::ptr::null(), &mut tl, &mut bl, decomp_state);
-    if i != 0 {
+    if i != 0 || tl.is_null() {
         if i == 1 {
             fdi_Ziphuft_free((*decomp_state).fdi, tl);
         }
-        return i;
+        return if i != 0 { i } else { 1 };
     }
 
     n = nl + nd;
@@ -2026,8 +2339,7 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
     while (i as u32) < n {
         /* ZIPNEEDBITS((cab_ULONG)bl) */
         while k < (bl as u32) {
-            let c: u8 = *(*decomp_state).methods.zip.inpos;
-            (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+            let c = zip_byte(decomp_state);
             b |= (c as u32) << k;
             k += 8;
         }
@@ -2044,8 +2356,7 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
         } else if j == 16 {
             /* ZIPNEEDBITS(2) */
             while k < 2 {
-                let c: u8 = *(*decomp_state).methods.zip.inpos;
-                (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+                let c = zip_byte(decomp_state);
                 b |= (c as u32) << k;
                 k += 8;
             }
@@ -2054,6 +2365,7 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
             b >>= 2;
             k -= 2;
             if (i as u32) + j > n {
+                fdi_Ziphuft_free((*decomp_state).fdi, tl);
                 return 1;
             }
             while j > 0 {
@@ -2064,8 +2376,7 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
         } else if j == 17 {
             /* ZIPNEEDBITS(3) */
             while k < 3 {
-                let c: u8 = *(*decomp_state).methods.zip.inpos;
-                (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+                let c = zip_byte(decomp_state);
                 b |= (c as u32) << k;
                 k += 8;
             }
@@ -2074,6 +2385,7 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
             b >>= 3;
             k -= 3;
             if (i as u32) + j > n {
+                fdi_Ziphuft_free((*decomp_state).fdi, tl);
                 return 1;
             }
             while j > 0 {
@@ -2085,8 +2397,7 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
         } else {
             /* ZIPNEEDBITS(7) */
             while k < 7 {
-                let c: u8 = *(*decomp_state).methods.zip.inpos;
-                (*decomp_state).methods.zip.inpos = (*decomp_state).methods.zip.inpos.add(1);
+                let c = zip_byte(decomp_state);
                 b |= (c as u32) << k;
                 k += 8;
             }
@@ -2095,6 +2406,7 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
             b >>= 7;
             k -= 7;
             if (i as u32) + j > n {
+                fdi_Ziphuft_free((*decomp_state).fdi, tl);
                 return 1;
             }
             while j > 0 {
@@ -2111,6 +2423,8 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
     (*decomp_state).methods.zip.bb = b;
     (*decomp_state).methods.zip.bk = k;
 
+    tl = core::ptr::null_mut();
+    td = core::ptr::null_mut();
     bl = ZIPLBITS;
     i = fdi_Ziphuft_build(ll, nl, 257, Zipcplens.as_ptr() as *const u16, Zipcplext.as_ptr() as *const u16, &mut tl, &mut bl, decomp_state);
     if i != 0 {
@@ -2121,15 +2435,25 @@ unsafe fn fdi_Zipinflate_dynamic(decomp_state: *mut fdi_decomp_state) -> i32 {
     }
 
     bd = ZIPDBITS;
-    let _ = fdi_Ziphuft_build(ll.offset(nl as isize), nd, 0, Zipcpdist.as_ptr() as *const u16, Zipcpdext.as_ptr() as *const u16, &mut td, &mut bd, decomp_state);
+    i = fdi_Ziphuft_build(
+        ll.offset(nl as isize),
+        nd,
+        0,
+        Zipcpdist.as_ptr() as *const u16,
+        Zipcpdext.as_ptr() as *const u16,
+        &mut td,
+        &mut bd,
+        decomp_state,
+    );
 
-    if fdi_Zipinflate_codes(tl, td, bl, bd, decomp_state) != 0 {
-        return 1;
-    }
+    /* 1 is an incomplete set of distance codes, which is allowed */
+    let bad = i > 1 || fdi_Zipinflate_codes(tl, td, bl, bd, decomp_state) != 0;
 
     fdi_Ziphuft_free((*decomp_state).fdi, tl);
-    fdi_Ziphuft_free((*decomp_state).fdi, td);
-    return 0;
+    if i <= 1 {
+        fdi_Ziphuft_free((*decomp_state).fdi, td);
+    }
+    return bad as i32;
 }
 
 #[no_mangle] pub unsafe extern "C" fn FDIIsCabinet(hfdi: HFDI, hf: INT_PTR, pfdici: PFDICABINETINFO) -> i32 {
@@ -2156,8 +2480,7 @@ unsafe fn fdi_Zipinflate_block(e: *mut i32, decomp_state: *mut fdi_decomp_state)
 
     // ZIPNEEDBITS(1)
     while k < 1 {
-        let c: i32 = *((*decomp_state).methods.zip.inpos) as i32;
-        (*decomp_state).methods.zip.inpos = ((*decomp_state).methods.zip.inpos).add(1);
+        let c = zip_byte(decomp_state);
         b |= (c as u32) << k;
         k += 8;
     }
@@ -2170,8 +2493,7 @@ unsafe fn fdi_Zipinflate_block(e: *mut i32, decomp_state: *mut fdi_decomp_state)
 
     // ZIPNEEDBITS(2)
     while k < 2 {
-        let c: i32 = *((*decomp_state).methods.zip.inpos) as i32;
-        (*decomp_state).methods.zip.inpos = ((*decomp_state).methods.zip.inpos).add(1);
+        let c = zip_byte(decomp_state);
         b |= (c as u32) << k;
         k += 8;
     }
@@ -2364,6 +2686,9 @@ unsafe fn fdi_Ziphuft_build(
         }
     }
 
+    /* v holds only the values that have a code; behind them is what an earlier table left */
+    let n = n - (*decomp_state).methods.zip.c[0];
+
     /* Generate the Huffman codes and for each, make the table entries */
     (*decomp_state).methods.zip.x[0] = {
         i = 0;
@@ -2464,8 +2789,13 @@ unsafe fn fdi_Ziphuft_build(
                 p = p.add(1);
             } else {
                 let idx = (*p - s) as usize;
-                r.e = *e.add(idx) as u8;   /* non-simple--look up in lists */
-                r.v.n = *d.add(idx);
+                /* 29 length codes, 30 distance codes */
+                if idx < if s == 257 { 29 } else { 30 } {
+                    r.e = *e.add(idx) as u8; /* non-simple--look up in lists */
+                    r.v.n = *d.add(idx);
+                } else {
+                    r.e = 99; /* no such code */
+                }
                 p = p.add(1);
             }
 
@@ -2588,7 +2918,14 @@ unsafe fn fdi_decomp(
             cando = bytes;
         }
         if cando != 0 && savemode != 0 {
-            (write.unwrap_unchecked())((*decomp_state).filehf as isize, (*decomp_state).outpos as *const core::ffi::c_void, cando);
+            let written = (write.unwrap_unchecked())(
+                (*decomp_state).filehf as isize,
+                (*decomp_state).outpos as *const core::ffi::c_void,
+                cando,
+            );
+            if written != cando {
+                return DECR_OUTPUT;
+            }
         }
         (*decomp_state).outpos = (*decomp_state).outpos.add(cando as usize);
         (*decomp_state).outlen -= cando as u16;
@@ -2598,7 +2935,7 @@ unsafe fn fdi_decomp(
         }
 
         // emptied the output buffer: read the next data block header + data
-        let mut inlen: u16 = 0;
+        let mut inlen: u32 = 0;
         let mut outlen: u16 = 0;
         while outlen == 0 {
             if (read.unwrap_unchecked())((*cab).cabhf as isize, buf.as_mut_ptr() as *mut core::ffi::c_void, cfdata_SIZEOF) != cfdata_SIZEOF {
@@ -2609,16 +2946,16 @@ unsafe fn fdi_decomp(
             }
             let data: *mut u8 = (*decomp_state).inbuf.as_mut_ptr().add(inlen as usize);
             let len: u16 = end_get_i16(buf.as_ptr().add(cfdata_CompressedSize)) as u16;
-            inlen += len;
-            if inlen as u32 > CAB_INPUTMAX {
+            inlen += len as u32;
+            if inlen > CAB_INPUTMAX {
                 return DECR_INPUT;
             }
             if (read.unwrap_unchecked())((*cab).cabhf as isize, data as *mut core::ffi::c_void, len as u32) != len as u32 {
                 return DECR_INPUT;
             }
-            // clear two bytes after read-in data
+            // clear the two bytes after the data
+            *data.add(len as usize) = 0;
             *data.add(len as usize + 1) = 0;
-            *data.add(len as usize + 2) = 0;
 
             let cksum: u32 = end_get_i32(buf.as_ptr().add(cfdata_CheckSum)) as u32;
             if cksum != 0
@@ -2627,6 +2964,9 @@ unsafe fn fdi_decomp(
                 return DECR_CHECKSUM;
             }
             outlen = end_get_i16(buf.as_ptr().add(cfdata_UncompressedSize)) as u16;
+            if outlen as i32 > CAB_BLOCKMAX {
+                return DECR_DATAFORMAT;
+            }
 
             if outlen == 0 {
                 // split block: the file continues in the next cabinet
@@ -2722,7 +3062,9 @@ unsafe fn fdi_decomp(
                                 }
                                 continue;
                             }
-                            if fdici.setID != (*cab).setID || fdici.iCabinet != (*cab).iCabinet + 1 {
+                            if fdici.setID != (*cab).setID
+                                || fdici.iCabinet != (*cab).iCabinet.wrapping_add(1)
+                            {
                                 winedebug_rust::WARN!("Wrong Cabinet.\n");
                                 (close.unwrap_unchecked())(h as isize);
                                 fdin.fdie = FDIERROR_WRONG_CABINET;
@@ -2800,6 +3142,10 @@ unsafe fn fdi_decomp(
                             if (*cab).firstfile.is_null() {
                                 (*cab).firstfile = file;
                             }
+                            if !linkfile.is_null() {
+                                (*linkfile).next = file;
+                            }
+                            linkfile = file;
                             (*file).length = end_get_i32(buf2.as_ptr().add(cffile_UncompressedSize)) as cab_ULONG;
                             (*file).offset = end_get_i32(buf2.as_ptr().add(cffile_FolderOffset)) as cab_ULONG;
                             (*file).index = end_get_i16(buf2.as_ptr().add(cffile_FolderIndex)) as cab_UWORD;
@@ -2810,10 +3156,6 @@ unsafe fn fdi_decomp(
                             if (*file).filename.is_null() {
                                 return DECR_INPUT;
                             }
-                            if !linkfile.is_null() {
-                                (*linkfile).next = file;
-                            }
-                            linkfile = file;
                             i2 += 1;
                         }
                     } else {
@@ -2827,6 +3169,9 @@ unsafe fn fdi_decomp(
                         if ((*file).index & cffileCONTINUED_FROM_PREV) == cffileCONTINUED_FROM_PREV
                             && lstrcmpiA((*fi).filename, (*file).filename) == 0
                         {
+                            if (*cab).firstfol.is_null() {
+                                return DECR_ILLEGALDATA;
+                            }
                             success = true;
                             if (seek.unwrap_unchecked())((*cab).cabhf as isize, (*(*cab).firstfol).offset as i32, SEEK_SET) == -1 {
                                 return DECR_INPUT;
@@ -2844,6 +3189,7 @@ unsafe fn fdi_decomp(
         }
 
         // decompress block
+        (*decomp_state).inend = (*decomp_state).inbuf.as_ptr().add(inlen as usize);
         let err = ((*decomp_state).decompress.unwrap())(inlen as i32, outlen as i32, decomp_state);
         if err != 0 {
             return err;
@@ -2962,8 +3308,8 @@ pub unsafe extern "C" fn FDICopy(
     // check if it's really a cabfile
     if FDI_read_entries(fdi, cabhf as INT_PTR, &mut fdici, addr_of_mut!((*decomp_state).mii)) == 0 {
         winedebug_rust::WARN!("FDI_read_entries failed\n");
-        (free.unwrap_unchecked())(decomp_state as *mut core::ffi::c_void);
-        (((*fdi).close).unwrap_unchecked())(cabhf);
+        (*decomp_state).cabhf = cabhf as INT_PTR;
+        free_decompression_mem(fdi, decomp_state);
         return FALSE;
     }
 
@@ -2983,6 +3329,7 @@ pub unsafe extern "C" fn FDICopy(
     let mut i: u32;
 
     let mut bail = false;
+    let mut target_error: u32 = 0;
     'main: loop {
         // cabinet notification
         core::ptr::write_bytes(addr_of_mut!(fdin) as *mut u8, 0, size_of::<FDINOTIFICATION>());
@@ -3044,7 +3391,13 @@ pub unsafe extern "C" fn FDICopy(
                 bail = true; break 'main;
             }
             core::ptr::write_bytes(file as *mut u8, 0, size_of::<fdi_file>());
-            if (*decomp_state).firstfile.is_null() { (*decomp_state).firstfile = file; }
+            if (*decomp_state).firstfile.is_null() {
+                (*decomp_state).firstfile = file;
+            }
+            if !linkfile.is_null() {
+                (*linkfile).next = file;
+            }
+            linkfile = file;
 
             (*file).length = end_get_i32(buf.as_ptr().add(cffile_UncompressedSize)) as cab_ULONG;
             (*file).offset = end_get_i32(buf.as_ptr().add(cffile_FolderOffset)) as cab_ULONG;
@@ -3058,8 +3411,6 @@ pub unsafe extern "C" fn FDICopy(
                 set_error(fdi, FDIERROR_CORRUPT_CABINET, 0);
                 bail = true; break 'main;
             }
-            if !linkfile.is_null() { (*linkfile).next = file; }
-            linkfile = file;
             i += 1;
         }
 
@@ -3102,6 +3453,11 @@ pub unsafe extern "C" fn FDICopy(
             // find the folder for this file if necessary
             if filehf != 0 {
                 fol = (*decomp_state).firstfol;
+                if fol.is_null() {
+                    set_error(fdi, FDIERROR_CORRUPT_CABINET, 0);
+                    bail = true;
+                    break 'main;
+                }
                 if ((*file).index & cffileCONTINUED_TO_NEXT) == cffileCONTINUED_TO_NEXT {
                     // pick the last folder
                     while !(*fol).next.is_null() { fol = (*fol).next; }
@@ -3142,6 +3498,9 @@ pub unsafe extern "C" fn FDICopy(
                             (*decomp_state).methods.qtm.window = core::ptr::null_mut();
                         }
                     }
+
+                    // the decompressors' states share their memory: start from an empty one
+                    core::ptr::write_bytes(addr_of_mut!((*decomp_state).methods), 0, 1);
 
                     (*decomp_state).decomp_cab = core::ptr::null_mut();
                     (((*fdi).seek).unwrap_unchecked())(cabhf, (*fol).offset as i32, SEEK_SET);
@@ -3196,8 +3555,34 @@ pub unsafe extern "C" fn FDICopy(
 
                 // now do the actual decompression
                 let err2 = fdi_decomp(file, 1, decomp_state, pszCabPath, pfn_for_decomp, pvUser);
-                if err2 != 0 { (*decomp_state).current = core::ptr::null_mut(); }
-                else { (*decomp_state).offset += (*file).length; }
+                if err2 != 0 {
+                    (*decomp_state).current = core::ptr::null_mut();
+                } else {
+                    (*decomp_state).offset = (*decomp_state).offset.wrapping_add((*file).length);
+                }
+
+                // As on Windows, only a complete file gets the notification. The handle of another one is closed
+                // below, and the last error stays what the write callback set.
+                if err2 == DECR_OK {
+                    // ok
+                } else if err2 == DECR_USERABORT {
+                    set_error(fdi, FDIERROR_USER_ABORT, 0);
+                    bail = true;
+                    break 'main;
+                } else if err2 == DECR_NOMEMORY {
+                    set_error(fdi, FDIERROR_ALLOC_FAIL, ERROR_NOT_ENOUGH_MEMORY as i32);
+                    bail = true;
+                    break 'main;
+                } else if err2 == DECR_OUTPUT {
+                    target_error = GetLastError();
+                    set_error(fdi, FDIERROR_TARGET_FILE, 0);
+                    bail = true;
+                    break 'main;
+                } else {
+                    set_error(fdi, FDIERROR_CORRUPT_CABINET, 0);
+                    bail = true;
+                    break 'main;
+                }
 
                 // fdintCLOSE_FILE_INFO notification
                 core::ptr::write_bytes(addr_of_mut!(fdin) as *mut u8, 0, size_of::<FDINOTIFICATION>());
@@ -3209,20 +3594,22 @@ pub unsafe extern "C" fn FDICopy(
                 fdin.time = (*file).time;
                 fdin.attribs = (*file).attribs;
                 fdin.iFolder = (*file).index;
-                (pfnfdin.unwrap_unchecked())(fdintCLOSE_FILE_INFO, &mut fdin);
+                let closed = (pfnfdin.unwrap_unchecked())(fdintCLOSE_FILE_INFO, &mut fdin);
                 filehf = 0;
 
-                if err2 == DECR_OK {
-                    // ok
-                } else if err2 == DECR_USERABORT {
-                    set_error(fdi, FDIERROR_USER_ABORT, 0);
-                    bail = true; break 'main;
-                } else if err2 == DECR_NOMEMORY {
-                    set_error(fdi, FDIERROR_ALLOC_FAIL, ERROR_NOT_ENOUGH_MEMORY as i32);
-                    bail = true; break 'main;
-                } else {
-                    set_error(fdi, FDIERROR_CORRUPT_CABINET, 0);
-                    bail = true; break 'main;
+                if closed == 0 || closed == -1 {
+                    target_error = GetLastError();
+                    set_error(
+                        fdi,
+                        if closed == 0 {
+                            FDIERROR_TARGET_FILE
+                        } else {
+                            FDIERROR_USER_ABORT
+                        },
+                        0,
+                    );
+                    bail = true;
+                    break 'main;
                 }
             }
 
@@ -3236,6 +3623,9 @@ pub unsafe extern "C" fn FDICopy(
     if !fol.is_null() { free_decompression_temps(fdi, fol, decomp_state); }
     if bail && filehf != 0 { (((*fdi).close).unwrap_unchecked())(filehf); }
     free_decompression_mem(fdi, decomp_state);
+    if target_error != 0 {
+        SetLastError(target_error); // closing the files may have changed it
+    }
 
     if bail { FALSE } else { TRUE }
 }

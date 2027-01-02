@@ -17,6 +17,9 @@ const _O_TRUNC: i32 = 0x0200;
 const INVALID_FILE_ATTRIBUTES: DWORD = (-1i32) as DWORD;
 const INVALID_HANDLE_VALUE: HANDLE = (-1isize) as HANDLE;
 
+/// The size of SESSION's paths, and more than a name in a cabinet can have.
+const NAME_MAX: usize = 260;
+
 extern "system" {
     fn GetProcessHeap() -> *mut core::ffi::c_void;
     fn HeapAlloc(hHeap: *mut core::ffi::c_void, dwFlags: u32, dwBytes: usize) -> *mut core::ffi::c_void;
@@ -36,6 +39,25 @@ extern "system" {
     fn lstrcatA(lpString1: LPSTR, lpString2: LPCSTR) -> LPSTR;
     fn lstrcpynA(lpString1: LPSTR, lpString2: LPCSTR, iMaxLength: i32) -> LPSTR;
     fn lstrlenA(lpString: LPCSTR) -> i32;
+    fn MultiByteToWideChar(
+        CodePage: u32,
+        dwFlags: u32,
+        lpMultiByteStr: LPCSTR,
+        cbMultiByte: i32,
+        lpWideCharStr: *mut u16,
+        cchWideChar: i32,
+    ) -> i32;
+    fn WideCharToMultiByte(
+        CodePage: u32,
+        dwFlags: u32,
+        lpWideCharStr: *const u16,
+        cchWideChar: i32,
+        lpMultiByteStr: LPSTR,
+        cbMultiByte: i32,
+        lpDefaultChar: LPCSTR,
+        lpUsedDefaultChar: *mut BOOL,
+    ) -> i32;
+    fn SetLastError(dwErrCode: u32);
 }
 unsafe extern "C" {
     fn strlen(s: *const i8) -> usize;
@@ -270,6 +292,11 @@ pub unsafe extern "system" fn Extract(dest: *mut SESSION, szCabName: *const i8) 
         }
 
         (*dest).FileSize = 0;
+        let mut unpacking = Unpacking {
+            session: dest,
+            current: None,
+        };
+        SetLastError(0);
 
         if FDICopy(
             hfdi,
@@ -278,10 +305,19 @@ pub unsafe extern "system" fn Extract(dest: *mut SESSION, szCabName: *const i8) 
             0,
             fdi_notify_extract as *const core::ffi::c_void,
             core::ptr::null(),
-            dest as *mut core::ffi::c_void,
+            core::ptr::addr_of_mut!(unpacking) as *mut core::ffi::c_void,
         ) == 0
         {
-            res = HRESULT_FROM_WIN32(GetLastError());
+            let error = GetLastError();
+            if let Some((pending, _)) = unpacking.current.take() {
+                pending.discard();
+            }
+            // A damaged cabinet sets no last error.
+            res = if error != 0 {
+                HRESULT_FROM_WIN32(error)
+            } else {
+                E_FAIL
+            };
         }
 
         break 'end; // fall through to cleanup
@@ -293,6 +329,78 @@ pub unsafe extern "system" fn Extract(dest: *mut SESSION, szCabName: *const i8) 
     return res;
 }
 
+/// Writes the path relative to the destination for the file `name` of a cabinet to `out`, with a NUL.
+/// Checked as UTF-16: in some code pages the second byte of a character looks like a separator.
+unsafe fn path_below(name: LPCSTR, out: &mut [i8; 2 * NAME_MAX]) -> bool {
+    const CP_ACP: u32 = 0;
+    let mut wide = [0u16; NAME_MAX];
+    let mut below = [0u16; NAME_MAX];
+    let length = MultiByteToWideChar(CP_ACP, 0, name, -1, wide.as_mut_ptr(), NAME_MAX as i32);
+    if length <= 0 || unpack_rust::below(&wide[..length as usize - 1], &mut below).is_none() {
+        return false;
+    }
+    WideCharToMultiByte(
+        CP_ACP,
+        0,
+        below.as_ptr(),
+        -1,
+        out.as_mut_ptr(),
+        out.len() as i32,
+        core::ptr::null(),
+        core::ptr::null_mut(),
+    ) > 0
+}
+
+/// What `fdi_notify_extract` works with.
+struct Unpacking {
+    session: *mut SESSION,
+    /// The file that's being written, and the path that it gets once it's complete.
+    current: Option<(unpack_rust::Pending, [u16; NAME_MAX])>,
+}
+
+/// Opens a temporary file for `path`. `None` with the last error set if that fails.
+unsafe fn open_pending(path: LPCSTR) -> Option<(HANDLE, unpack_rust::Pending, [u16; NAME_MAX])> {
+    extern "system" {
+        fn CreateFileW(
+            name: *const u16,
+            access: u32,
+            share: u32,
+            security: *mut c_void,
+            disposition: u32,
+            flags: u32,
+            template: HANDLE,
+        ) -> HANDLE;
+        fn GetLastError() -> u32;
+    }
+    let mut target = [0u16; NAME_MAX];
+    if MultiByteToWideChar(0, 0, path, -1, target.as_mut_ptr(), NAME_MAX as i32) <= 0 {
+        return None;
+    }
+    let pending = match unpack_rust::Pending::new(target.as_ptr()) {
+        Ok(pending) => pending,
+        Err(error) => {
+            SetLastError(error);
+            return None;
+        }
+    };
+    let handle = CreateFileW(
+        pending.path().as_ptr(),
+        GENERIC_READ | GENERIC_WRITE,
+        0,
+        core::ptr::null_mut(),
+        CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        core::ptr::null_mut(),
+    );
+    if handle == INVALID_HANDLE_VALUE {
+        let error = GetLastError();
+        pending.discard();
+        SetLastError(error);
+        return None;
+    }
+    Some((handle, pending, target))
+}
+
 unsafe extern "C" fn fdi_notify_extract(
     fdint: FDINOTIFICATIONTYPE,
     pfdin: *mut FDINOTIFICATION,
@@ -301,21 +409,30 @@ unsafe extern "C" fn fdi_notify_extract(
         fdintCOPY_FILE => {
             let mut fileList: *mut FILELIST;
             let mut node: *mut FILELIST = core::ptr::null_mut();
-            let pDestination: *mut SESSION = (*pfdin).pv as *mut SESSION;
+            let unpacking = (*pfdin).pv as *mut Unpacking;
+            let pDestination: *mut SESSION = (*unpacking).session;
             let szFullPath: LPSTR;
             let szDirectory: LPSTR;
             let mut hFile: HANDLE = core::ptr::null_mut();
             let mut dwSize: DWORD;
+            let mut below = [0i8; 2 * NAME_MAX];
+            let usable = path_below((*pfdin).psz1, &mut below);
+            // A name that can't be used is still listed, and refused once it's to be unpacked.
+            let relative: LPCSTR = if usable {
+                below.as_ptr()
+            } else {
+                (*pfdin).psz1
+            };
 
             dwSize = (lstrlenA((*pDestination).Destination.as_ptr())
                 + lstrlenA(b"\\\0".as_ptr() as LPCSTR)
-                + lstrlenA((*pfdin).psz1)
+                + lstrlenA(relative)
                 + 1) as u32;
             szFullPath = HeapAlloc(GetProcessHeap(), 0, dwSize as usize) as LPSTR;
 
             lstrcpyA(szFullPath, (*pDestination).Destination.as_ptr());
             lstrcatA(szFullPath, b"\\\0".as_ptr() as LPCSTR);
-            lstrcatA(szFullPath, (*pfdin).psz1);
+            lstrcatA(szFullPath, relative);
 
             /* pull out the destination directory string from the full path */
             let diff = (strrchr(szFullPath, '\\' as i32) as usize)
@@ -337,7 +454,11 @@ unsafe extern "C" fn fdi_notify_extract(
                 (*fileList).DoExtract = 1;
                 (*fileList).next = (*pDestination).FileList;
                 (*pDestination).FileList = fileList;
-                lstrcpyA((*pDestination).CurrentFile.as_mut_ptr(), szFullPath);
+                lstrcpynA(
+                    (*pDestination).CurrentFile.as_mut_ptr(),
+                    szFullPath,
+                    NAME_MAX as i32,
+                );
                 (*pDestination).FileCount += 1;
             }
 
@@ -369,6 +490,13 @@ unsafe extern "C" fn fdi_notify_extract(
                     return 0;
                 }
 
+                if !usable {
+                    HeapFree(GetProcessHeap(), 0, szFullPath as *mut core::ffi::c_void);
+                    HeapFree(GetProcessHeap(), 0, szDirectory as *mut core::ffi::c_void);
+                    SetLastError(ERROR_INVALID_NAME);
+                    return -1; // ends the unpacking, as on Windows
+                }
+
                 /* create the destination directory if it doesn't exist */
                 if GetFileAttributesA(szDirectory) == INVALID_FILE_ATTRIBUTES {
                     let mut ptr: *mut i8;
@@ -388,15 +516,11 @@ unsafe extern "C" fn fdi_notify_extract(
                     CreateDirectoryA(szDirectory, core::ptr::null_mut());
                 }
 
-                hFile = CreateFileA(
-                    szFullPath,
-                    GENERIC_READ | GENERIC_WRITE,
-                    0,
-                    core::ptr::null_mut(),
-                    CREATE_ALWAYS,
-                    FILE_ATTRIBUTE_NORMAL,
-                    core::ptr::null_mut(),
-                );
+                hFile = INVALID_HANDLE_VALUE;
+                if let Some((handle, pending, target)) = open_pending(szFullPath) {
+                    (*unpacking).current = Some((pending, target));
+                    hFile = handle;
+                }
 
                 if hFile != INVALID_HANDLE_VALUE && !node.is_null() {
                     (*node).DoExtract = 0;
@@ -422,23 +546,21 @@ unsafe extern "C" fn fdi_notify_extract(
             let mut ftLocal: FILETIME = core::mem::zeroed();
             let handle: HANDLE = (*pfdin).hf as HANDLE;
 
-            if DosDateTimeToFileTime((*pfdin).date, (*pfdin).time, &mut ft) == 0 {
-                return 0;
-            }
-            if LocalFileTimeToFileTime(&ft, &mut ftLocal) == 0 {
-                return 0;
-            }
-            if SetFileTime(
-                handle,
-                &ftLocal,
-                core::ptr::null_mut(),
-                &ftLocal,
-            ) == 0
+            // A file with a date that doesn't exist keeps the time at which it was unpacked.
+            if DosDateTimeToFileTime((*pfdin).date, (*pfdin).time, &mut ft) != 0
+                && LocalFileTimeToFileTime(&ft, &mut ftLocal) != 0
             {
-                return 0;
+                SetFileTime(handle, &ftLocal, core::ptr::null_mut(), &ftLocal);
             }
 
             CloseHandle(handle);
+            let unpacking = (*pfdin).pv as *mut Unpacking;
+            if let Some((pending, target)) = (*unpacking).current.take() {
+                if let Err(error) = pending.finish(target.as_ptr()) {
+                    SetLastError(error);
+                    return 0;
+                }
+            }
             return 1;
         }
 

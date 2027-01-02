@@ -243,6 +243,10 @@ pub struct EXTRACTCABINETINTERNALDATA {
     pub destination: LPCWSTR,
     pub callback: EXTRACTCALLBACK,
     pub cookie: LPVOID,
+    /// The path of the file that's being written, for `SHFree`; null between files.
+    pub current: LPWSTR,
+    /// The callback was told of an error.
+    pub reported: bool,
 }
 
 impl EXTRACTCABINETINTERNALDATA {
