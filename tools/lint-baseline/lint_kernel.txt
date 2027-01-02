@@ -76,6 +76,7 @@
            *Dacl = core::ptr::null_mut();
            *Dacl = token_dacl;
            *DataLength = (*CurEntry).DataLength;
+           *DataLength = length;
            *DesiredAccess = (if (*FileObject).Flags & FO_NAMED_PIPE == 0 { FILE_APPEND_DATA } else { 0 }) | FILE_WRITE_DATA;
            *DesiredAccess = 0;
            *DeviceInterfaceKey = DeviceParametersKey;
@@ -998,6 +999,7 @@
     L1145 ObQueryNameString(): *ReturnLength = ...
     L1149 MiQueryAddressState(): *NextVa = ...
     L1155 MiQueryAddressState(): *NextVa = ...
+    L1159 KdReceivePacket(): *DataLength = ...
     L1166 MiQueryAddressState(): *NextVa = ...
     L1175 MiQueryAddressState(): *NextVa = ...
     L1180 IopCreateArcNamesDisk(): *FoundBoot = ...
@@ -1157,6 +1159,7 @@
   sdk/lib/rust/iomgr-rust/src/irq.rs:
   sdk/lib/rust/iomgr-rust/src/util.rs:
   sdk/lib/rust/iomgr-rust/src/volume.rs:
+  sdk/lib/rust/kd-rust/src/kdio.rs:
   sdk/lib/rust/kd-rust/src/kdprompt.rs:
   sdk/lib/rust/kd-rust/src/kdps2kbd.rs:
   sdk/lib/rust/kd-rust/src/kdterminal.rs:
