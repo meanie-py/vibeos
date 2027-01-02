@@ -2220,10 +2220,7 @@ pub unsafe extern "system" fn CreateFontIndirectExA(elfexd: *const ENUMLOGFONTEX
     if !elfexd.is_null() {
         let mut Logfont: ENUMLOGFONTEXDVW = core::mem::zeroed();
 
-        EnumLogFontExW2A(
-            elfexd as LPENUMLOGFONTEXA,
-            &Logfont.elfEnumLogfontEx,
-        );
+        crate::objects::utils::EnumLogFontExA2W(&mut Logfont.elfEnumLogfontEx, &(*elfexd).elfEnumLogfontEx);
 
         core::ptr::copy_nonoverlapping(
             &(*elfexd).elfDesignVector as *const DESIGNVECTOR as *const u8,

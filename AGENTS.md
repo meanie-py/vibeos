@@ -25,7 +25,10 @@ necessary but are not progress on it. Translated Rust is paid output, so:
 - **Keep translated Rust in place when it breaks something.** Don't revert it to C, delete the
   `.rs`, or hide it from the build (commenting out `pub mod X;`) to get a link or smoke green.
   A red smoke that points at a real translation bug is the correct state; fix it in place, or
-  leave it failing and ask. Deleting a translated `.rs` needs the user's approval.
+  leave it failing and ask.
+- **A `.rs` that nothing uses can go** without asking the user, once the control plane agrees: it
+  is committed on master (git keeps it), nothing declares or calls it, and the merge request names
+  it and what replaces it. Paid output that isn't integrated yet is not covered.
 - **Don't re-translate a file that already has output** (in `tools/rustconv/.responses/` or
   integrated) without the user's approval: that pays twice for work that exists.
 - **Debug the Rust, not the C.** About 100% of the boot path is Rust; most subsystem `.c` files

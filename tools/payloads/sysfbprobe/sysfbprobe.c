@@ -65,6 +65,7 @@ static int node_started(DEVINST dev, ULONG *problem)
  * blit prepare tested DIRTY_BACKGROUND for DIRTY_TEXT (fixed ccacb417164). */
 static void check_screen(const char *when)
 {
+    SAY("%s: drawing on the screen\n", when);
     HDC dc = CreateDCA("DISPLAY", NULL, NULL, NULL);
     if (!dc) {
         SAY("FAIL %s: CreateDC(DISPLAY) failed\n", when);
@@ -510,9 +511,11 @@ int main(int argc, char **argv)
 
     /* ---- step 4: sleep and hibernate are refused by the display ---- */
     enable_shutdown_privilege();
+    SAY("asking for sleep S3\n"); /* a run that stops names the step it stopped in */
     NTSTATUS st = NtSetSystemPowerState(PowerActionSleep, PowerSystemSleeping3, 0);
     SAY("sleep S3 -> 0x%08lx\n", (ULONG)st);
     CHECK(st == STATUS_NOT_SUPPORTED, "S3 answered 0x%08lx, expected sysfb's 0xC00000BB\n", (ULONG)st);
+    SAY("asking for hibernate S4\n");
     st = NtSetSystemPowerState(PowerActionHibernate, PowerSystemHibernate, 0);
     SAY("hibernate S4 -> 0x%08lx\n", (ULONG)st);
     CHECK(st == STATUS_NOT_SUPPORTED, "S4 answered 0x%08lx, expected sysfb's 0xC00000BB\n", (ULONG)st);

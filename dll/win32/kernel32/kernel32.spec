@@ -1579,7 +1579,7 @@
 @ stub -version=0xA00+ GetEraNameCountedString
 @ stdcall GetGeoInfoEx(wstr long ptr long)
 @ stub -version=0xA00+ GetIoRingInfo # -> api-ms-win-core-ioring-l1-1-0.GetIoRingInfo
-@ stub -version=0xA00+ GetMachineTypeAttributes # -> api-ms-win-core-processthreads-l1-1-7.GetMachineTypeAttributes
+@ stdcall GetMachineTypeAttributes(long ptr)
 @ stub -version=0xA00+ GetMemoryErrorHandlingCapabilities
 @ stub -arch=win64 -version=0xA00+ GetNextUmsListItem
 @ stub -version=0xA00+ GetNumaAvailableMemoryNodeEx
@@ -1615,7 +1615,7 @@
 @ stub -version=0xA00+ IsNativeVhdBoot
 @ stub -version=0xA00+ IsProcessCritical # -> api-ms-win-core-processthreads-l1-1-2.IsProcessCritical
 @ stub -version=0xA00+ IsUserCetAvailableInEnvironment # -> api-ms-win-core-sysinfo-l1-2-6.IsUserCetAvailableInEnvironment
-@ stub -version=0xA00+ IsWow64GuestMachineSupported # -> api-ms-win-core-wow64-l1-1-2.IsWow64GuestMachineSupported
+@ stdcall IsWow64GuestMachineSupported(long ptr)
 @ stub -version=0xA00+ LoadAppInitDlls
 @ stub -version=0xA00+ LoadEnclaveData # -> api-ms-win-core-enclave-l1-1-0.LoadEnclaveData
 @ stub -version=0xA00+ LoadPackagedLibrary
