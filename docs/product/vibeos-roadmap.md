@@ -3181,15 +3181,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   messages, without and with the notice sent without waiting. **Done when:** that payload passes three times with one
   processor, with the 30 s limit unchanged.
 
-- **With one processor, `sysfbprobe` may stop before its sleep request (found 2027-01-01, amd64-bios).** The payload's last
-  line is "root enabled"; it then draws on the screen and asks for sleep, and neither an answer nor an end comes within
-  its time. The rest of the system goes on. Red on `5882110c413` (`20270101-152448-w7H0E6`) and on `7396ad1c6cb`
-  (`20270101-141505-3wkQLW`), one run each, both with the 32-bit user32 tests on the medium (a tree with `build-i386-tests`).
-  Green without those tests on `5882110c413` (`20270101-145149-MvZZ6h`), and with them and four processors on
-  `7396ad1c6cb` (`20270101-144854-bA8f1F`). Cause not known.
-  **Owner:** CRT. **Plan:** this entry. **Next:** a run on a build that prints each step, in the payload and in
-  `NtSetSystemPowerState`. **Done when:** the call that stops is named and fixed, and the payload passes three times with one
-  processor and those tests, with its time limit unchanged.
+- **Kernel stacks are never swapped out, and the worker threads' switch for it looks inverted (found 2027-01-01).**
+  `ExSwapinWorkerThreads` (`work.rs`) skips the workers with `ExWorkerCanWaitUser`, as the C does, although those wait in
+  user mode and so are the ones whose stack could go. Nothing ever calls it with TRUE either, so swapping stays forbidden
+  after a wake-up. No effect today. **Owner:** nobody. **Done when:** whoever builds stack swapping has settled both.
+
 - **arm64: an unplugged USB disk is sometimes noticed only after more than a minute (OPEN, found 2026-12-26,
   smp-bringup).** 65 s and 81 s in `20261226-130258-9VTBb4` and `20261226-133447-O8haMF` (`usbunplug`, two CPUs); all
   eight rounds still passed. It may be the starvation in the usbstorm entry above. That is settled only when the
