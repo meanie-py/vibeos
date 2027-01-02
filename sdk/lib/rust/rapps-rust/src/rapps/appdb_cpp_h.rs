@@ -382,16 +382,27 @@ impl CEnumInstalledRootKey {
                                                             UNINSTALL_SUBKEY, KEY_WOW64_32KEY) == 0) as UINT);
         }
     }
+    /// The number of the view being read. As long as both views lead to one key, that key holds the system's own programs,
+    /// and the C's 32-bit number would be wrong for them on a 64-bit system.
+    fn view(&self) -> UINT {
+        if self.m_Index == 1 && self.m_Count == 2 && IsSystem64Bit() != 0 {
+            2
+        } else {
+            self.m_Index
+        }
+    }
     pub unsafe fn Get(&mut self, RegSam: &mut REGSAM) -> HKEY {
-        let this_: *mut Self = self;
-        return if (*this_).m_Index < (*this_).m_Count { GetRootKeyInfo((*this_).m_Index, RegSam) } else { core::ptr::null_mut() };
+        if self.m_Index < self.m_Count {
+            GetRootKeyInfo(self.view(), RegSam)
+        } else {
+            core::ptr::null_mut()
+        }
     }
     pub unsafe fn Next(&mut self) {
         let this_: *mut Self = self;
         (*this_).m_Index += 1;
     }
     pub unsafe fn GetKeyIndex(&mut self) -> UINT {
-        let this_: *mut Self = self;
-        (*this_).m_Index
+        self.view()
     }
 }

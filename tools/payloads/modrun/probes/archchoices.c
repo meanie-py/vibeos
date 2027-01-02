@@ -317,8 +317,11 @@ static void link_target(const WCHAR *path, WCHAR *target)
 }
 
 /* Unpacks an entry, looks for its uninstall entry, its file and its shortcut, and uninstalls it with the command that the entry
- * holds. `old`: the file was unpacked into Program Files, as rapps did with every program before. */
-static void unpack(const WCHAR *rapps, const WCHAR *dir, const WCHAR *entry, const WCHAR *display, BOOL in32, BOOL old)
+ * holds. OLD: the file was unpacked into Program Files, as rapps did with every program before. BY_NAME: the command names
+ * no view, so rapps looks the entry up as its list of programs does. */
+enum how { NEW, OLD, BY_NAME };
+
+static void unpack(const WCHAR *rapps, const WCHAR *dir, const WCHAR *entry, const WCHAR *display, BOOL in32, enum how how)
 {
     static const WCHAR value[] = L"Software\\archchoices\\removed";
     WCHAR line[1024], path[MAX_PATH], folder[MAX_PATH], file[MAX_PATH], shortcut[MAX_PATH], target[MAX_PATH], at[MAX_PATH] = L"";
@@ -350,7 +353,7 @@ static void unpack(const WCHAR *rapps, const WCHAR *dir, const WCHAR *entry, con
     sprintf(got, "%ls, shortcut to %ls", at + min(lstrlenW(dir), lstrlenW(at)), target + min(lstrlenW(dir), lstrlenW(target)));
     check(!lstrcmpiW(at, folder) && !lstrcmpiW(target, file) && GetFileAttributesW(file) != INVALID_FILE_ATTRIBUTES, what, got);
 
-    if (old)
+    if (how == OLD)
     {
         WCHAR to[MAX_PATH];
         wsprintfW(to, L"%ls\\own\\archchoices-%ls", dir, entry + 3);
@@ -366,10 +369,11 @@ static void unpack(const WCHAR *rapps, const WCHAR *dir, const WCHAR *entry, con
     RegCloseKey(key);
     printf("     %ls\n", wcsstr(line, L"/UNINSTALL") ? wcsstr(line, L"/UNINSTALL") : L"(none)");
     if (!line[0]) { check(FALSE, what, "no uninstall command"); return; }
+    if (how == BY_NAME) wsprintfW(line, L"\"%ls\" /UNINSTALL /K /S \"%ls\"", rapps, display);
     run(line, &code);
     in[0] = has_key(path, KEY_WOW64_32KEY, NULL);
     in[1] = has_key(path, KEY_WOW64_64KEY, NULL);
-    sprintf(what, "uninstall %ls%s", entry, old ? " from Program Files" : "");
+    sprintf(what, "uninstall %ls%s", entry, how == OLD ? " from Program Files" : how == BY_NAME ? " by its name" : "");
     sprintf(got, "exit %lu, 32-bit view %d, 64-bit view %d, file %d, shortcut %d", code, in[0], in[1],
             GetFileAttributesW(file) != INVALID_FILE_ATTRIBUTES, GetFileAttributesW(shortcut) != INVALID_FILE_ATTRIBUTES);
     check(!in[0] && !in[1] && GetFileAttributesW(file) == INVALID_FILE_ATTRIBUTES &&
@@ -449,12 +453,16 @@ static void rapps(const WCHAR *dir)
     }
     move_folders(dir, FALSE);
     CoInitialize(NULL);
+    lstrcpyW(path, UNINSTALL);
+    path[lstrlenW(path) - 1] = 0;
+    printf("32-bit list of programs at the start: %d\n", has_key(path, KEY_WOW64_32KEY, NULL));
+    unpack(program, dir, L"ac-both", L"AC both", FALSE, BY_NAME);
     if (runs_x86)
     {
-        unpack(program, dir, L"ac-general", L"AC general", TRUE, FALSE);
-        unpack(program, dir, L"ac-general", L"AC general", TRUE, TRUE);
+        unpack(program, dir, L"ac-general", L"AC general", TRUE, NEW);
+        unpack(program, dir, L"ac-general", L"AC general", TRUE, OLD);
     }
-    unpack(program, dir, L"ac-both", L"AC both", FALSE, FALSE);
+    unpack(program, dir, L"ac-both", L"AC both", FALSE, NEW);
     CoUninitialize();
     move_folders(dir, TRUE);
 

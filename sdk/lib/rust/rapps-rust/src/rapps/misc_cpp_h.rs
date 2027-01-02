@@ -409,17 +409,12 @@ pub fn RunsX86Programs() -> bool {
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn IsSystem64Bit() -> BOOL {
+pub extern "C" fn IsSystem64Bit() -> BOOL {
     if cfg!(target_pointer_width = "64") {
         return TRUE as BOOL;
     }
-    static mut cache: UINT = 0;
-    if cache == 0 {
-        cache = (1 as UINT).wrapping_add(
-            (IsOS(OS_WOW6432) != (FALSE as i32)) as UINT,
-        );
-    }
-    return cache.wrapping_sub(1 as UINT) as BOOL;
+    // SAFETY: IsOS takes only a number.
+    (unsafe { IsOS(OS_WOW6432) } != 0) as BOOL
 }
 #[no_mangle]
 pub unsafe extern "C" fn GetNTVersion() -> ULONG {
