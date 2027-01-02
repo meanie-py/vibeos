@@ -6,7 +6,7 @@
 # ROUND-TRIPS BYTE-FOR-BYTE: pristine 2.14.3 + this patch == every vendored file under
 # builds/, include/ and src/ (verified 2026-12-04, at the bump).
 #
-# FIFTEEN files, every change inside __REACTOS__ (with __REACTOS__ undefined each file is
+# SIXTEEN files, every change inside __REACTOS__ (with __REACTOS__ undefined each file is
 # byte-identical to pristine 2.14.3; ~/vibeos-rust-staging/ft-tools/unros.py checks that).
 # The 2.10.4 patch's files, re-derived for 2.14.3 rather than fuzz-applied
 # (docs/engineering/archive/freetype-2.14-plan.md has the per-file account), with two changes:
@@ -16,6 +16,8 @@
 # Stack -> heap moves (a kernel stack cannot hold FreeType's work buffers) are in
 # ftraster.c, ftgrays.c, ttsbit.c and autofit/{afcjk,aflatin,afmodule}.c: each allocating
 # function frees on every exit, once.
+# ftfd allocates from paged pool, which can run out: base/fthash.c keeps a hash consistent when
+# its table cannot be allocated, so that freeing it is safe (2027-01-01; 2.14.3 is not).
 #
 diff -ruN a/builds/windows/ftdebug.c b/builds/windows/ftdebug.c
 --- a/builds/windows/ftdebug.c
@@ -374,6 +376,38 @@ diff -ruN a/src/base/ftbitmap.c b/src/base/ftbitmap.c
  
    /* documentation is in ftbitmap.h */
  
+diff -ruN a/src/base/fthash.c b/src/base/fthash.c
+--- a/src/base/fthash.c
++++ b/src/base/fthash.c
+@@ -144,7 +144,17 @@
+     hash->limit  = hash->size / 3;
+ 
+     if ( FT_NEW_ARRAY( hash->table, hash->size ) )
++#ifdef __REACTOS__
++    {
++      /* The entries are still in the old table. */
++      hash->table = obp;
++      hash->size  = sz;
++      hash->limit = sz / 3;
++      goto Exit;
++    }
++#else
+       goto Exit;
++#endif
+ 
+     for ( i = 0, bp = obp; i < sz; i++, bp++ )
+     {
+@@ -187,6 +197,10 @@
+     }
+ 
+     FT_MEM_NEW_ARRAY( hash->table, sz );
++#ifdef __REACTOS__
++    if ( error )
++      hash->size = 0;  /* ft_hash_str_free visits `size' entries */
++#endif
+ 
+     return error;
+   }
 diff -ruN a/src/cid/cidgload.c b/src/cid/cidgload.c
 --- a/src/cid/cidgload.c
 +++ b/src/cid/cidgload.c
