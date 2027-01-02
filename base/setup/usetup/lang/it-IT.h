@@ -1774,7 +1774,7 @@ static MUI_ENTRY itITDeletePartitionEntries[] =
         19,
         "ATTENZIONE: Tutti i dati di questa partizione saranno persi!!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

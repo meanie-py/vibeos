@@ -452,7 +452,8 @@ pub unsafe extern "system" fn KdbpGetHexNumber(
         pszNum = pszNum.offset(2);
     }
 
-    *pulValue = strtoul(pszNum, &mut endptr, 16) as ULONG_PTR;
+    // The C's strtoul is 32 bits wide on amd64 as well, and no kernel address fits into that.
+    *pulValue = strtoulptr(pszNum, &mut endptr, 16);
 
     if *endptr == 0 { 1u8 } else { 0u8 }
 }

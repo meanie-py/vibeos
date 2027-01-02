@@ -40,6 +40,7 @@ list(APPEND SOURCE
     LoadImage.c
     LoadImageGCC.c
     LookupIconIdFromDirectoryEx.c
+    MenuItemData.c
     MenuItemFromPoint.c
     MenuUI.c
     MessageStateAnalyzer.c

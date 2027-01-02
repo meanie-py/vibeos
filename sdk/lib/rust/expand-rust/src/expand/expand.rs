@@ -29,35 +29,66 @@ unsafe extern "C" fn myprintf_v(format: *const i8, ap_list: *mut ::core::ffi::c_
 
 
 
+/// What `set_outfile` finds out: the name of the only file in the cabinet, empty if it can't be used.
+struct Original {
+    name: [i8; MAX_PATH as usize],
+    files: u32,
+}
+
 unsafe extern "system" fn set_outfile(
-    mut context: PVOID,
-    mut notification: UINT,
-    mut param1: UINT_PTR,
-    mut param2: UINT_PTR,
+    context: PVOID,
+    notification: UINT,
+    param1: UINT_PTR,
+    _param2: UINT_PTR,
 ) -> UINT {
-    let mut info: *mut FILE_IN_CABINET_INFO_A = param1 as *mut FILE_IN_CABINET_INFO_A;
-    let mut buffer: [::core::ffi::c_char; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
-    let mut basename: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
-    match notification {
-        SPFILENOTIFY_FILEINCABINET => {
-            let mut outfile: LPSTR = context as LPSTR;
-            if *outfile.offset(0 as isize) as ::core::ffi::c_int
-                != 0 as ::core::ffi::c_int
-            {
-                SetLastError(ERROR_NOT_SUPPORTED as DWORD);
-                return FILEOP_ABORT as UINT;
-            }
-            GetFullPathNameA(
-                (*info).NameInCabinet as LPCSTR,
-                core::mem::size_of::<[::core::ffi::c_char; (MAX_PATH) as _]>() as DWORD,
-                core::ptr::addr_of_mut!(buffer) as LPSTR,
-                core::ptr::addr_of_mut!(basename),
-            );
-            strcpy(outfile as *mut ::core::ffi::c_char, basename);
-            return FILEOP_SKIP as UINT;
-        }
-        _ => return NO_ERROR as UINT,
+    if notification != SPFILENOTIFY_FILEINCABINET as UINT {
+        return NO_ERROR as UINT;
     }
+    let info = param1 as *const FILE_IN_CABINET_INFO_A;
+    let original = &mut *(context as *mut Original);
+    original.files += 1;
+    original.name[0] = 0;
+    if original.files > 1 {
+        SetLastError(ERROR_NOT_SUPPORTED as DWORD);
+        return FILEOP_ABORT as UINT;
+    }
+    let mut wide = [0u16; MAX_PATH as usize];
+    let mut path = [0u16; MAX_PATH as usize];
+    let length = MultiByteToWideChar(
+        CP_ACP,
+        0,
+        (*info).NameInCabinet,
+        -1,
+        wide.as_mut_ptr(),
+        MAX_PATH as i32,
+    );
+    if length > 0 {
+        if let Some(end) = unpack_rust::below(&wide[..length as usize - 1], &mut path) {
+            // The file goes beside the cabinet, whatever folder the cabinet names.
+            let name = path[..end]
+                .iter()
+                .rposition(|&c| c == b'\\' as u16)
+                .map_or(0, |separator| separator + 1);
+            WideCharToMultiByte(
+                CP_ACP,
+                0,
+                path[name..].as_ptr(),
+                -1,
+                original.name.as_mut_ptr(),
+                MAX_PATH as i32,
+                core::ptr::null(),
+                core::ptr::null_mut(),
+            );
+        }
+    }
+    FILEOP_SKIP as UINT
+}
+
+/// What `extract_callback` works with.
+struct Target {
+    name: LPCSTR,
+    /// How many files of the cabinet were written to it.
+    files: u32,
 }
 
 unsafe extern "system" fn extract_callback(
@@ -70,11 +101,12 @@ unsafe extern "system" fn extract_callback(
 
     match notification {
         SPFILENOTIFY_FILEINCABINET => {
-            let targetname: LPCSTR = context as LPCSTR;
+            let target = &mut *(context as *mut Target);
+            target.files += 1;
 
             strcpy(
                 core::ptr::addr_of_mut!((*info).FullTargetName) as *mut i8,
-                targetname as *const i8,
+                target.name as *const i8,
             );
             return FILEOP_DOIT as UINT;
         }
@@ -89,6 +121,112 @@ unsafe extern "C" fn option_equal(str1: LPCSTR, str2: LPCSTR) -> BOOL {
         return (FALSE) as BOOL;
     }
     return (lstrcmpA(str1.offset(1 as isize), str2) == 0) as BOOL;
+}
+
+/// Expands `infile` to the temporary file. `outfile` is the name for the messages. Returns the exit code.
+unsafe fn expand_to(
+    pending: &unpack_rust::Pending,
+    comp: u32,
+    infile: &mut [i8; MAX_PATH as usize],
+    outfile: &mut [i8; MAX_PATH as usize],
+    program: *const i8,
+) -> i32 {
+    let mut temporary = [0i8; MAX_PATH as usize];
+    if WideCharToMultiByte(
+        CP_ACP,
+        0,
+        pending.path().as_ptr(),
+        -1,
+        temporary.as_mut_ptr(),
+        MAX_PATH as i32,
+        core::ptr::null(),
+        core::ptr::null_mut(),
+    ) == 0
+    {
+        myprintf(
+            b"%s: can't open output file %s\n\0".as_ptr() as *const i8,
+            program,
+            outfile.as_mut_ptr(),
+        );
+        return 1;
+    }
+    match comp {
+        FILE_COMPRESSION_MSZIP => {
+            let mut target = Target {
+                name: temporary.as_ptr(),
+                files: 0,
+            };
+            if SetupIterateCabinetA(
+                infile.as_mut_ptr(),
+                0,
+                Some(extract_callback),
+                (&raw mut target).cast(),
+            ) == 0
+                || target.files == 0
+            {
+                myprintf(
+                    b"%s: cabinet extraction failed\n\0".as_ptr() as *const i8,
+                    program,
+                );
+                return 1;
+            }
+        }
+        FILE_COMPRESSION_WINLZA => {
+            let mut hin: i32 = 0;
+            let mut hout: i32 = 0;
+            let mut ofin: OFSTRUCT = core::mem::zeroed();
+            let mut ofout: OFSTRUCT = core::mem::zeroed();
+            let mut error: i32 = 0;
+
+            hin = LZOpenFileA(
+                infile.as_mut_ptr(),
+                core::ptr::addr_of_mut!(ofin),
+                (OF_READ) as WORD,
+            );
+            if hin < 0 {
+                myprintf(
+                    b"%s: can't open input file %s\n\0".as_ptr() as *const i8,
+                    program,
+                    infile.as_mut_ptr(),
+                );
+                return 1;
+            }
+            hout = LZOpenFileA(
+                temporary.as_mut_ptr(),
+                core::ptr::addr_of_mut!(ofout),
+                (OF_CREATE | OF_WRITE) as WORD,
+            );
+            if hout < 0 {
+                LZClose(hin);
+                myprintf(
+                    b"%s: can't open output file %s\n\0".as_ptr() as *const i8,
+                    program,
+                    outfile.as_mut_ptr(),
+                );
+                return 1;
+            }
+            error = LZCopy(hin, hout);
+
+            LZClose(hin);
+            LZClose(hout);
+
+            if error < 0 {
+                myprintf(
+                    b"%s: LZCopy failed, error is %d\n\0".as_ptr() as *const i8,
+                    program,
+                    error,
+                );
+                return 1;
+            }
+        }
+        _ => {
+            if CopyFileA(infile.as_mut_ptr(), temporary.as_mut_ptr(), (FALSE) as BOOL) == 0 {
+                myprintf(b"%s: CopyFileA failed\n\0".as_ptr() as *const i8, program);
+                return 1;
+            }
+        }
+    }
+    0
 }
 
 #[no_mangle]
@@ -151,13 +289,17 @@ pub unsafe extern "C" fn main(argc: i32, argv: *mut *mut i8) -> i32 {
     {
         match comp {
             FILE_COMPRESSION_MSZIP => {
-                outfile_basename[0] = 0;
+                let mut original = Original {
+                    name: [0; MAX_PATH as usize],
+                    files: 0,
+                };
                 if SetupIterateCabinetA(
                     infile.as_mut_ptr(),
                     0,
                     Some(set_outfile),
-                    (outfile_basename.as_mut_ptr()).cast(),
+                    (&raw mut original).cast(),
                 ) == 0
+                    || original.name[0] == 0
                 {
                     myprintf(
                         b"%s: can't determine original name\n\0".as_ptr() as *const i8,
@@ -165,6 +307,7 @@ pub unsafe extern "C" fn main(argc: i32, argv: *mut *mut i8) -> i32 {
                     );
                     return 1;
                 }
+                outfile_basename = original.name;
                 GetFullPathNameA(
                     infile.as_mut_ptr(),
                     core::mem::size_of::<[i8; (MAX_PATH) as _]>() as u32,
@@ -172,6 +315,14 @@ pub unsafe extern "C" fn main(argc: i32, argv: *mut *mut i8) -> i32 {
                     core::ptr::addr_of_mut!(basename_index),
                 );
                 *basename_index = 0;
+                let length = |text: &[i8]| text.iter().position(|&c| c == 0).unwrap_or(text.len());
+                if length(&outfile) + length(&outfile_basename) >= MAX_PATH as usize {
+                    myprintf(
+                        b"%s: the path is too long\n\0".as_ptr() as *const i8,
+                        *argv.offset(0),
+                    );
+                    return 1;
+                }
                 strcat(outfile.as_mut_ptr(), outfile_basename.as_mut_ptr());
             }
             FILE_COMPRESSION_WINLZA => {
@@ -202,79 +353,41 @@ pub unsafe extern "C" fn main(argc: i32, argv: *mut *mut i8) -> i32 {
         return 1;
     }
 
-    match comp {
-        FILE_COMPRESSION_MSZIP => {
-            if SetupIterateCabinetA(
-                infile.as_mut_ptr(),
-                0,
-                Some(extract_callback),
-                (outfile.as_mut_ptr()).cast(),
-            ) == 0
-            {
-                myprintf(
-                    b"%s: cabinet extraction failed\n\0".as_ptr() as *const i8,
-                    *argv.offset(0),
-                );
-                return 1;
-            }
-        }
-        FILE_COMPRESSION_WINLZA => {
-            let mut hin: i32 = 0;
-            let mut hout: i32 = 0;
-            let mut ofin: OFSTRUCT = core::mem::zeroed();
-            let mut ofout: OFSTRUCT = core::mem::zeroed();
-            let mut error: i32 = 0;
-
-            hin = LZOpenFileA(
-                infile.as_mut_ptr(),
-                core::ptr::addr_of_mut!(ofin),
-                (OF_READ) as WORD,
-            );
-            if hin < 0 {
-                myprintf(
-                    b"%s: can't open input file %s\n\0".as_ptr() as *const i8,
-                    *argv.offset(0),
-                    infile.as_mut_ptr(),
-                );
-                return 1;
-            }
-            hout = LZOpenFileA(
+    // The file gets its name once it's complete; one that it replaces stays until then.
+    let mut target = [0u16; MAX_PATH as usize];
+    MultiByteToWideChar(
+        CP_ACP,
+        0,
+        outfile.as_ptr(),
+        -1,
+        target.as_mut_ptr(),
+        MAX_PATH as i32,
+    );
+    let pending = match unpack_rust::Pending::new(target.as_ptr()) {
+        Ok(pending) => pending,
+        Err(error) => {
+            myprintf(
+                b"%s: can't open output file %s, error is %d\n\0".as_ptr() as *const i8,
+                *argv.offset(0),
                 outfile.as_mut_ptr(),
-                core::ptr::addr_of_mut!(ofout),
-                (OF_CREATE | OF_WRITE) as WORD,
+                error,
             );
-            if hout < 0 {
-                LZClose(hin);
-                myprintf(
-                    b"%s: can't open output file %s\n\0".as_ptr() as *const i8,
-                    *argv.offset(0),
-                    outfile.as_mut_ptr(),
-                );
-                return 1;
-            }
-            error = LZCopy(hin, hout);
-
-            LZClose(hin);
-            LZClose(hout);
-
-            if error < 0 {
-                myprintf(
-                    b"%s: LZCopy failed, error is %d\n\0".as_ptr() as *const i8,
-                    *argv.offset(0),
-                    error,
-                );
-                return 1;
-            }
+            return 1;
         }
-        _ => {
-            if CopyFileA(infile.as_mut_ptr(), outfile.as_mut_ptr(), (FALSE) as BOOL) == 0 {
-                myprintf(
-                    b"%s: CopyFileA failed\n\0".as_ptr() as *const i8,
-                    *argv.offset(0),
-                );
-                return 1;
-            }
-        }
+    };
+    ret = expand_to(&pending, comp, &mut infile, &mut outfile, *argv.offset(0));
+    if ret != 0 {
+        pending.discard();
+        return ret;
+    }
+    if let Err(error) = pending.finish(target.as_ptr()) {
+        myprintf(
+            b"%s: can't write %s, error is %d\n\0".as_ptr() as *const i8,
+            *argv.offset(0),
+            outfile.as_mut_ptr(),
+            error,
+        );
+        return 1;
     }
     return ret;
 }

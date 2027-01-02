@@ -1751,7 +1751,7 @@ static MUI_ENTRY trTRDeletePartitionEntries[] =
         19,
         "UYARI: Bu b\224l\201mdeki t\201m veriler kaybedilecektir!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

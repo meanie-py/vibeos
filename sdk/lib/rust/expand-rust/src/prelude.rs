@@ -77,7 +77,26 @@ extern "C" {
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
 pub const STD_ERROR_HANDLE: u32 = 4294967284; // cmd-rust/src/prelude.rs
+pub const CP_ACP: UINT = 0;
 extern "system" {
+    pub fn MultiByteToWideChar(
+        CodePage: UINT,
+        dwFlags: DWORD,
+        lpMultiByteStr: *const i8,
+        cbMultiByte: i32,
+        lpWideCharStr: *mut u16,
+        cchWideChar: i32,
+    ) -> i32;
+    pub fn WideCharToMultiByte(
+        CodePage: UINT,
+        dwFlags: DWORD,
+        lpWideCharStr: *const u16,
+        cchWideChar: i32,
+        lpMultiByteStr: *mut i8,
+        cbMultiByte: i32,
+        lpDefaultChar: *const i8,
+        lpUsedDefaultChar: *mut BOOL,
+    ) -> i32;
     pub fn CopyFileA(arg1: LPCSTR, arg2: LPCSTR, arg3: BOOL) -> BOOL; // aclui-rust/src/types_i386.rs
     pub fn GetExpandedNameA(in_: *mut i8, out: *mut i8) -> INT; // kernel32-rust/src/wine/lzexpand.rs
     pub fn GetFullPathNameA(arg1: LPCSTR, arg2: DWORD, arg3: LPSTR, arg4: *mut LPSTR) -> DWORD; // aclui-rust/src/types_i386.rs

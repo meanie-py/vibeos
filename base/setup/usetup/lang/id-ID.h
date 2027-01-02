@@ -1767,7 +1767,7 @@ static MUI_ENTRY idIDDeletePartitionEntries[] =
         19,
         "PERINGATAN: Semua data pada partisi ini akan terhapus!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,
