@@ -2819,6 +2819,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dbghelp-exports-test"
+version = "0.1.0"
+
+[[package]]
 name = "dbghelp-rust"
 version = "0.1.0"
 dependencies = [
@@ -10810,6 +10814,7 @@ version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
  "panic-common",
+ "scsidisk-rust",
  "sdhci-rust",
 ]
 

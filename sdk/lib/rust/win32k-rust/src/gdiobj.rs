@@ -396,7 +396,7 @@ static apfnCleanup: [GDICLEANUPPROC; 32] = [
     Some(GDIOBJ_vCleanup),
     Some(PALETTE_vCleanup),
     Some(GDIOBJ_vCleanup),
-    Some(GDIOBJ_vCleanup),
+    Some(crate::freetype::LFONT_vCleanup),
     None,
     None,
     None,
