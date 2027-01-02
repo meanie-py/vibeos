@@ -273,15 +273,25 @@ pub fn report(
         }
     }
     let relocation = verdict::kernel_relocation(arch, serial);
-    let sym = resolve_batch(
-        root,
-        arch,
-        &uniq.into_iter().collect::<Vec<_>>(),
-        serial.contains("ntkrnlmp.exe"),
-        relocation.as_deref(),
-    )?;
+    let kernel = verdict::kernel_choice(root, arch, verdict::booted_kernel_is_mp(serial));
+    let sym = match kernel {
+        Some(mp) => resolve_batch(
+            root,
+            arch,
+            &uniq.into_iter().collect::<Vec<_>>(),
+            mp,
+            relocation.as_deref(),
+        )?,
+        None => BTreeMap::new(),
+    };
     let cpus: BTreeSet<_> = rows.iter().filter_map(|r| r["cpu"].as_u64()).collect();
     let mut out = Vec::new();
+    if kernel.is_none() {
+        out.push(format!(
+            "[pc-sample] kernel addresses have no names: {}",
+            verdict::UNKNOWN_KERNEL
+        ));
+    }
     for cpu in cpus {
         let mine: Vec<_> = rows.iter().filter(|r| r["cpu"] == cpu).collect();
         let halted = mine.iter().filter(|r| r["halted"] == true).count();

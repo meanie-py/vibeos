@@ -1587,8 +1587,16 @@ pub unsafe extern "system" fn MiInitializeLoadedModuleList(loader_block: *mut LO
     // inspect.sh to query over gdb. One line here makes the whole retained crash corpus
     // symbolicable with no VM. Deliberately NOT guessed by trying candidate bases until
     // a symbol looks plausible — a confident wrong base relocates the hunt (§9.124).
+    //
+    // The second line says which of the two kernels this is. The file name doesn't: setup installs
+    // ntkrnlmp.exe as ntoskrnl.exe. The tools choose the symbols by it (verdict.rs, runid.sh).
+    //
     // arm64 is both the arch that needs this most and the one where DbgPrint is not
     // dependable this early — so use the UART trace there, exactly as procsup.rs does.
+    #[cfg(feature = "smp")]
+    const THIS_KERNEL: &[u8] = b"[KRNLBASE] this kernel is ntkrnlmp.exe\n\0";
+    #[cfg(not(feature = "smp"))]
+    const THIS_KERNEL: &[u8] = b"[KRNLBASE] this kernel is ntoskrnl.exe\n\0";
     #[cfg(target_arch = "aarch64")]
     {
         extern "C" {
@@ -1599,6 +1607,7 @@ pub unsafe extern "system" fn MiInitializeLoadedModuleList(loader_block: *mut LO
         // ARM64_UART_TRACE_HEX emits prefix + "0x" + digits and NO newline, so without
         // this the line runs into whatever prints next.
         ARM64_UART_TRACE(b"\n\0".as_ptr());
+        ARM64_UART_TRACE(THIS_KERNEL.as_ptr());
     }
     #[cfg(not(target_arch = "aarch64"))]
     {
@@ -1609,6 +1618,7 @@ pub unsafe extern "system" fn MiInitializeLoadedModuleList(loader_block: *mut LO
             b"[KRNLBASE] ntoskrnl runtime base=%p\n\0".as_ptr() as *const i8,
             PsNtosImageBase as PVOID,
         );
+        DbgPrint(THIS_KERNEL.as_ptr() as *const i8);
     }
 
     /* Locate resource section, pool code, and system pte code */
