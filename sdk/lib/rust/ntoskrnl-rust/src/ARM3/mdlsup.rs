@@ -964,11 +964,10 @@ pub unsafe extern "system" fn MmUnlockPages(Mdl: PMDL) {
     let mut OldIrql: KIRQL;
     let mut Pfn1: PMMPFN;
 
-    // Guard against use-after-free: freed pool fill makes ByteCount = 0xFCFCFCFC
-    let byte_count = (*Mdl).ByteCount;
-    if byte_count > 0x01000000 {
-        return;
-    }
+    ntkrnl_sys::ASSERT!((*Mdl).MdlFlags as u32 & MDL_PAGES_LOCKED != 0);
+    ntkrnl_sys::ASSERT!((*Mdl).MdlFlags as u32 & MDL_SOURCE_IS_NONPAGED_POOL == 0);
+    ntkrnl_sys::ASSERT!((*Mdl).MdlFlags as u32 & MDL_PARTIAL == 0);
+    ntkrnl_sys::ASSERT!((*Mdl).ByteCount != 0);
 
     Process = (*Mdl).Process as *mut _EPROCESS;
     Flags = ((*Mdl).MdlFlags) as u32;
