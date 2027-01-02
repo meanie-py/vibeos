@@ -47,15 +47,15 @@ pub unsafe extern "system" fn AfdGetInfo(
     {
         match (*InfoReq).InformationClass {
             AFD_INFO_RECEIVE_WINDOW_SIZE => {
-                *(*InfoReq).Information.Ulong.as_mut() = WantedReceiveSize(&*FCB);
+                *(*InfoReq).Information.Ulong.as_mut() = (*FCB).RecvSizeAsked;
             }
 
             AFD_INFO_SEND_WINDOW_SIZE => {
-                *(*InfoReq).Information.Ulong.as_mut() = (*FCB).Send.Size;
+                *(*InfoReq).Information.Ulong.as_mut() = (*FCB).SendSizeAsked;
                 AFD_DbgPrint!(
                     MID_TRACE,
                     b"Send window size %u\n\0".as_ptr() as PCHAR,
-                    (*FCB).Send.Size,
+                    (*FCB).SendSizeAsked,
                 );
             }
 
@@ -121,48 +121,66 @@ pub unsafe extern "system" fn AfdGetInfo(
     UnlockAndMaybeComplete(FCB, Status, Irp, 0)
 }
 
-/// The size the program asked for last, also while the window of that size waits for its turn.
-fn WantedReceiveSize(FCB: &AFD_FCB) -> UINT {
-    if FCB.Flags & AFD_ENDPOINT_CONNECTIONLESS == 0 && !FCB.NextRecvWindow.is_null() {
-        FCB.NextRecvSize
-    } else {
-        FCB.Recv.Size
-    }
+/// The most a window takes up, whatever size was asked for. The sizes are limits: Windows takes any
+/// value and returns it unchanged.
+const MAX_WINDOW: UINT = 0x40000;
+/// The most one datagram can have.
+const MAX_DATAGRAM: UINT = 0x10000;
+
+/// The size of a stream's window. A program that sets 0 wants no copies in between, which we can't
+/// do: it gets the usual window.
+fn StreamWindowSize(Asked: UINT, Usual: UINT) -> UINT {
+    if Asked == 0 { Usual } else { Asked.min(MAX_WINDOW) }
 }
 
-/// A receive buffer's size changes without losing data. The new window is allocated here, so that
-/// the caller hears of a lack of memory, and `TakeNextRecvWindow` puts it in place when it can. On a
-/// datagram socket the size limits what is queued, and the window, where one datagram lands, only grows.
-unsafe fn SetReceiveSize(FCB: PAFD_FCB, Size: UINT) -> NTSTATUS {
-    let Datagram = (*FCB).Flags & AFD_ENDPOINT_CONNECTIONLESS != 0;
+/// The size of the window where one datagram lands.
+pub fn LandingSize(Queued: UINT, Usual: UINT) -> UINT {
+    Queued.min(MAX_DATAGRAM).max(Usual)
+}
 
-    if Size == 0 || Size >= 0xFFFF || Size == WantedReceiveSize(&*FCB) {
+/// A receive buffer's size changes without losing data. Without a window yet (before a stream is
+/// connected and a datagram socket bound), whoever allocates it takes this size. Otherwise the new
+/// window is allocated here, so that the caller hears of a lack of memory, and `TakeNextRecvWindow`
+/// puts it in place when it can. On a datagram socket the size limits what is queued, and the window,
+/// where one datagram lands, only grows. The socket is locked.
+pub unsafe fn SetReceiveSize(FCB: PAFD_FCB, Asked: UINT) -> NTSTATUS {
+    let Usual = crate::main::AfdReceiveWindowSize;
+    let Datagram = (*FCB).Flags & AFD_ENDPOINT_CONNECTIONLESS != 0;
+    // A datagram socket of size 0 still takes one datagram, as on Windows.
+    let Size = if Datagram { Asked.clamp(1, MAX_WINDOW) } else { StreamWindowSize(Asked, Usual) };
+
+    if (*FCB).Recv.Window.is_null() {
+        (*FCB).RecvSizeAsked = Asked;
+        (*FCB).Recv.Size = Size;
         return STATUS_SUCCESS;
     }
 
+    let Waiting = !(*FCB).NextRecvWindow.is_null();
+    let WindowSize = if Datagram { LandingSize(Size, Usual) } else { Size };
     let NeedsWindow = if Datagram {
-        // Before the bind there is no window yet: it allocates one of this size.
-        !(*FCB).Recv.Window.is_null()
-            && Size > (*FCB).RecvLandingSize
-            && ((*FCB).NextRecvWindow.is_null() || Size > (*FCB).NextRecvSize)
+        WindowSize > (*FCB).RecvLandingSize && (!Waiting || WindowSize > (*FCB).NextRecvSize)
+    } else if Waiting && Size == (*FCB).NextRecvSize {
+        (*FCB).RecvSizeAsked = Asked;
+        return STATUS_SUCCESS;
     } else {
         Size != (*FCB).Recv.Size
     };
     let mut NewWindow: PCHAR = core::ptr::null_mut();
     if NeedsWindow {
-        NewWindow = ExAllocatePoolWithTag(PagedPool, Size as usize, TAG_AFD_DATA_BUFFER) as PCHAR;
+        NewWindow = ExAllocatePoolWithTag(PagedPool, WindowSize as usize, TAG_AFD_DATA_BUFFER) as PCHAR;
         if NewWindow.is_null() {
             return STATUS_NO_MEMORY;
         }
-        RtlZeroMemory(NewWindow as *mut core::ffi::c_void, Size as usize);
+        RtlZeroMemory(NewWindow as *mut core::ffi::c_void, WindowSize as usize);
     }
+    (*FCB).RecvSizeAsked = Asked;
 
     if NeedsWindow || !Datagram {
-        if !(*FCB).NextRecvWindow.is_null() {
+        if Waiting {
             ExFreePoolWithTag((*FCB).NextRecvWindow as *mut core::ffi::c_void, TAG_AFD_DATA_BUFFER);
         }
         (*FCB).NextRecvWindow = NewWindow;
-        (*FCB).NextRecvSize = Size;
+        (*FCB).NextRecvSize = WindowSize;
     }
 
     if Datagram {
@@ -175,6 +193,37 @@ unsafe fn SetReceiveSize(FCB: PAFD_FCB, Size: UINT) -> NTSTATUS {
     if (*FCB).Recv.Content != 0 {
         crate::read::RefillSocketBuffer(FCB);
     }
+    STATUS_SUCCESS
+}
+
+/// Gives the send window the size asked for last, with the bytes in it. It changes only while no send
+/// is under way and they fit; until then it keeps the old one. The socket is locked.
+pub unsafe fn FitSendWindow(FCB: PAFD_FCB) -> NTSTATUS {
+    let Size = StreamWindowSize((*FCB).SendSizeAsked, crate::main::AfdSendWindowSize);
+
+    if (*FCB).Send.Window.is_null() {
+        (*FCB).Send.Size = Size;
+        return STATUS_SUCCESS;
+    }
+    if Size == (*FCB).Send.Size
+        || (*FCB).Send.BytesUsed > Size
+        || !(*FCB).SendIrp.InFlightRequest.is_null()
+    {
+        return STATUS_SUCCESS;
+    }
+
+    let NewWindow = ExAllocatePoolWithTag(PagedPool, Size as usize, TAG_AFD_DATA_BUFFER) as PCHAR;
+    if NewWindow.is_null() {
+        return STATUS_NO_MEMORY;
+    }
+    RtlCopyMemory(
+        NewWindow as *mut core::ffi::c_void,
+        (*FCB).Send.Window as *const core::ffi::c_void,
+        (*FCB).Send.BytesUsed as usize,
+    );
+    ExFreePoolWithTag((*FCB).Send.Window as *mut core::ffi::c_void, TAG_AFD_DATA_BUFFER);
+    (*FCB).Send.Window = NewWindow;
+    (*FCB).Send.Size = Size;
     STATUS_SUCCESS
 }
 
@@ -191,7 +240,6 @@ pub unsafe extern "system" fn AfdSetInfo(
     let InfoReq: PAFD_INFO = LockRequest(Irp, IrpSp, 0u8, core::ptr::null_mut()) as PAFD_INFO;
     let FileObject: PFILE_OBJECT = (*IrpSp).FileObject;
     let FCB: PAFD_FCB = (*FileObject).FsContext as PAFD_FCB;
-    let NewBuffer: PCHAR;
 
     let _ = DeviceObject;
 
@@ -216,57 +264,15 @@ pub unsafe extern "system" fn AfdSetInfo(
             (*FCB).OobInline = *(*InfoReq).Information.Boolean.as_ref();
         }
         AFD_INFO_RECEIVE_WINDOW_SIZE => {
-            if (*FCB).SharedData.State == SOCKET_STATE_CONNECTED
-                || ((*FCB).Flags & AFD_ENDPOINT_CONNECTIONLESS) != 0
-            {
-                Status = SetReceiveSize(FCB, *(*InfoReq).Information.Ulong.as_ref());
-            } else {
-                Status = STATUS_INVALID_PARAMETER;
-            }
+            Status = SetReceiveSize(FCB, *(*InfoReq).Information.Ulong.as_ref());
         }
         AFD_INFO_SEND_WINDOW_SIZE => {
-            if (*FCB).SharedData.State == SOCKET_STATE_CONNECTED
-                || ((*FCB).Flags & AFD_ENDPOINT_CONNECTIONLESS) != 0
-            {
-                if *(*InfoReq).Information.Ulong.as_ref() > 0
-                    && *(*InfoReq).Information.Ulong.as_ref() < 0xFFFF
-                    && *(*InfoReq).Information.Ulong.as_ref() != (*FCB).Send.Size
-                    // The window changes its size only while it's empty; otherwise it keeps the old one.
-                    && (*FCB).Send.BytesUsed == 0
-                {
-                    NewBuffer = ExAllocatePoolWithTag(
-                        PagedPool,
-                        *(*InfoReq).Information.Ulong.as_ref() as usize,
-                        TAG_AFD_DATA_BUFFER,
-                    ) as PCHAR;
-
-                    if !NewBuffer.is_null() {
-                        if (*FCB).Send.BytesUsed > *(*InfoReq).Information.Ulong.as_ref() {
-                            (*FCB).Send.BytesUsed = *(*InfoReq).Information.Ulong.as_ref();
-                        }
-
-                        if !(*FCB).Send.Window.is_null() {
-                            RtlCopyMemory(
-                                NewBuffer as *mut core::ffi::c_void,
-                                (*FCB).Send.Window as *const core::ffi::c_void,
-                                (*FCB).Send.BytesUsed as usize,
-                            );
-
-                            ExFreePoolWithTag((*FCB).Send.Window as *mut core::ffi::c_void, TAG_AFD_DATA_BUFFER);
-                        }
-
-                        (*FCB).Send.Size = *(*InfoReq).Information.Ulong.as_ref();
-                        (*FCB).Send.Window = NewBuffer;
-
-                        Status = STATUS_SUCCESS;
-                    } else {
-                        Status = STATUS_NO_MEMORY;
-                    }
-                } else {
-                    Status = STATUS_SUCCESS;
-                }
-            } else {
-                Status = STATUS_INVALID_PARAMETER;
+            // A datagram socket has no send window and only remembers the size.
+            let Asked = *(*InfoReq).Information.Ulong.as_ref();
+            let Before = core::mem::replace(&mut (*FCB).SendSizeAsked, Asked);
+            Status = FitSendWindow(FCB);
+            if !NT_SUCCESS(Status) {
+                (*FCB).SendSizeAsked = Before;
             }
         }
         _ => {
