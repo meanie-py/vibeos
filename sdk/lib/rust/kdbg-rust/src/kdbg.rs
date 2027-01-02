@@ -2,7 +2,7 @@ use ntkrnl_sys::globals::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::base::*;
 use crate::kdb::{KeGetContextPc};
-use crate::types::KD_CONTINUE_TYPE::{self, kdHandleException};
+use crate::types::{kdHandleException, KD_CONTINUE_TYPE};
 use ntkrnl_sys::ddk::{
     CONTEXT, EXCEPTION_RECORD64, KDSTATUS, PDBGKD_ANY_WAIT_STATE_CHANGE,
     PDBGKD_MANIPULATE_STATE64, PKD_CONTEXT, PLDR_DATA_TABLE_ENTRY, PSTRING,
