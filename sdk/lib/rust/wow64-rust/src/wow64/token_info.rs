@@ -259,7 +259,7 @@ pub(crate) fn widen_set(class: u32, bytes: [u8; 8], length: u32) -> Option<([u64
 mod tests {
     use super::*;
 
-    const KERNEL: u64 = 0x7ff6_1234_0000;
+    const WIDE_AT: u64 = 0x7ff6_1234_0000;
     const GUEST: u32 = 0x8010_0001; // above 2 GB and unaligned, as a guest may have it
 
     fn sid(authorities: u8) -> Vec<u8> {
@@ -273,7 +273,7 @@ mod tests {
         let mut next = out.len() + entries.len() * ENTRY64;
         let mut sids = Vec::new();
         for &(authorities, attributes) in entries {
-            out.extend((KERNEL + next as u64).to_le_bytes());
+            out.extend((WIDE_AT + next as u64).to_le_bytes());
             out.extend(attributes.to_le_bytes());
             out.extend([0xEE; 4]); // padding, which must not reach the guest
             sids.extend(sid(authorities));
@@ -291,7 +291,7 @@ mod tests {
 
     fn convert(class: u32, wide: &[u8]) -> Vec<u8> {
         let mut out = vec![0xCC; wide.len()];
-        let n = narrow(class, wide, KERNEL, &mut out, GUEST).unwrap();
+        let n = narrow(class, wide, WIDE_AT, &mut out, GUEST).unwrap();
         assert!(out[n..].iter().all(|&b| b == 0xCC));
         out.truncate(n);
         out
@@ -340,7 +340,7 @@ mod tests {
             (out.len(), sid_at(&out, 0), word(&out, 4)),
             (20, (8, sid(1)), Some(0x60))
         );
-        let mut w = (KERNEL + 8).to_le_bytes().to_vec();
+        let mut w = (WIDE_AT + 8).to_le_bytes().to_vec();
         w.extend(sid(5));
         let out = convert(4, &w);
         assert_eq!((out.len(), sid_at(&out, 0)), (32, (4, sid(5))));
@@ -348,7 +348,7 @@ mod tests {
 
     #[test]
     fn a_default_dacl_or_none() {
-        let mut w = (KERNEL + 8).to_le_bytes().to_vec();
+        let mut w = (WIDE_AT + 8).to_le_bytes().to_vec();
         let acl = [2, 0, 12, 0, 0, 0, 0, 0, 9, 9, 9, 9];
         w.extend(acl);
         let out = convert(6, &w);
@@ -378,9 +378,9 @@ mod tests {
             w[at..at + 4].copy_from_slice(&value.to_le_bytes());
         }
         for (at, value) in [
-            (8, KERNEL + sids),
-            (24, KERNEL + limits),
-            (40, KERNEL + privileges),
+            (8, WIDE_AT + sids),
+            (24, WIDE_AT + limits),
+            (40, WIDE_AT + privileges),
             (48, 0x1122),
         ] {
             w[at..at + 8].copy_from_slice(&value.to_le_bytes());
@@ -421,12 +421,12 @@ mod tests {
     fn an_answer_that_points_outside_itself_is_refused() {
         let good = groups(&[(1, 7)]);
         let mut out = vec![0; good.len()];
-        let mut try_it = |w: &[u8]| narrow(2, w, KERNEL, &mut out, GUEST);
+        let mut try_it = |w: &[u8]| narrow(2, w, WIDE_AT, &mut out, GUEST);
         assert!(try_it(&good).is_some());
         for cut in 0..good.len() {
             assert_eq!(try_it(&good[..cut]), None, "cut to {cut}");
         }
-        for address in [0, KERNEL - 1, KERNEL + good.len() as u64, u64::MAX] {
+        for address in [0, WIDE_AT - 1, WIDE_AT + good.len() as u64, u64::MAX] {
             let mut w = good.clone();
             w[8..16].copy_from_slice(&address.to_le_bytes());
             assert_eq!(try_it(&w), None);
@@ -450,7 +450,7 @@ mod tests {
             let status = answer(
                 &guest,
                 &wide,
-                KERNEL,
+                WIDE_AT,
                 &mut vec![0; wide.len()],
                 |to, bytes| {
                     writes.push((to, bytes.len()));
@@ -478,7 +478,7 @@ mod tests {
             length_at: 0,
         };
         assert_eq!(
-            answer(&guest, &one, KERNEL, &mut vec![0; one.len()], |to, _| to
+            answer(&guest, &one, WIDE_AT, &mut vec![0; one.len()], |to, _| to
                 == GUEST),
             0
         );
