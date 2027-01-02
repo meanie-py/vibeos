@@ -246,7 +246,8 @@ pub fn debugger_check(text: &str, e: &Env) -> Value {
         return Value::Null;
     }
     // Each prompt's piece begins with the command, as the debugger echoes it.
-    let text = text.replace('\r', "");
+    // VIBEOS_SERIAL_TIMESTAMPS puts the time before each line.
+    let text = re(r"\[\+ *\d+\.\d+\] ").replace_all(text, "").replace('\r', "");
     let pieces: Vec<&str> = text.split("kdb:>").skip(1).collect();
     let mut wrong = Vec::new();
     for (n, (command, want)) in DEBUGGER_COMMANDS.iter().enumerate() {
@@ -904,6 +905,8 @@ mod tests {
         let good = log(&answers) + "[SEH-TRY] the debugger let go\n";
         assert_eq!(debugger_check(&good, &on)["status"], "ok", "{}", debugger_check(&good, &on));
         assert!(debugger_check(&good, &Env::new()).is_null());
+        let stamped = good.replace('\n', "\n[+    6.926] ");
+        assert_eq!(debugger_check(&stamped, &on)["status"], "ok", "{}", debugger_check(&stamped, &on));
         let stuck = debugger_check(&log(&answers), &on);
         assert_eq!((&stuck["status"], &stuck["salient"][0]), (&json!("fail"), &json!("the system didn't go on after `cont`")));
         let mut one_wrong = answers;
