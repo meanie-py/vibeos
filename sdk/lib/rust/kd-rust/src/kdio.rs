@@ -1124,8 +1124,9 @@ pub unsafe extern "system" fn KdReceivePacket(
         return KdPacketTimedOut;
     }
 
-    if KdbgActive == 0 {
-        // As the C does where it's built without the debugger.
+    // As the C does where it's built without the debugger. arm64 has none, and no port to read a
+    // key from: waiting for one would be an endless loop there, so it isn't built in.
+    if cfg!(not(target_arch = "x86_64")) || KdbgActive == 0 {
         return KdPacketReceived;
     }
 
