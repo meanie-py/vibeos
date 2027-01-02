@@ -12728,6 +12728,11 @@ endpoint is green, suspect VPN/split DNS/corporate resolver before the OS.** (DN
 only external dependency, documented in `test_dns_resolve`'s docstring.) Missing it cost a 19-hour
 halted merge train and a regression handed to the wrong lane.
 
+**Or the resolver ignores just our packet.** On 2027-01-01 both tests failed in every run while probes from the host got all
+their answers: the tests sent one fixed packet (query ID 0x1234), and 1.1.1.1 left exactly that one unanswered for a while. A
+probe must send the same bytes as the test, for longer than a moment; a single good round at 22:41 cleared the ID wrongly.
+In such a VM the kernel's own lookup of the same name still works (`dns OK`).
+
 **A red base is an alibi only for the failures it EXPLAINS: compare STAGES, not verdicts.** A queue
 sat undrained 19 h behind `TRAIN HALTED - origin/master itself fails the gate (NET_FLAKE) ... No
 submission was rejected`. The batch had failed `LINT_FAIL` while the base-alone control failed

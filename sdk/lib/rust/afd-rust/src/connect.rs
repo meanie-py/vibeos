@@ -315,6 +315,16 @@ pub unsafe extern "C" fn WarmSocketForConnection(FCB: PAFD_FCB) -> NTSTATUS {
 
     Status
 }
+/// A window for a new connection. Where memory is short, one of the usual size does too: the size
+/// asked for is a limit.
+unsafe fn AllocateWindow(Size: &mut UINT, Usual: UINT) -> PCHAR {
+    let Window = ExAllocatePoolWithTag(PagedPool, *Size as usize, TAG_AFD_DATA_BUFFER) as PCHAR;
+    if !Window.is_null() || *Size <= Usual {
+        return Window;
+    }
+    *Size = Usual;
+    ExAllocatePoolWithTag(PagedPool, *Size as usize, TAG_AFD_DATA_BUFFER) as PCHAR
+}
 #[no_mangle]
 pub unsafe extern "C" fn MakeSocketIntoConnection(FCB: PAFD_FCB, Receive: BOOL) -> NTSTATUS {
     let mut Status: NTSTATUS = STATUS_SUCCESS;
@@ -340,11 +350,7 @@ pub unsafe extern "C" fn MakeSocketIntoConnection(FCB: PAFD_FCB, Receive: BOOL) 
     }
 
     if (*FCB).Recv.Window.is_null() {
-        (*FCB).Recv.Window = ExAllocatePoolWithTag(
-            PagedPool,
-            (*FCB).Recv.Size as usize,
-            TAG_AFD_DATA_BUFFER,
-        ) as *mut i8;
+        (*FCB).Recv.Window = AllocateWindow(&mut (*FCB).Recv.Size, crate::main::AfdReceiveWindowSize);
 
         if (*FCB).Recv.Window.is_null() {
             return STATUS_NO_MEMORY;
@@ -352,11 +358,7 @@ pub unsafe extern "C" fn MakeSocketIntoConnection(FCB: PAFD_FCB, Receive: BOOL) 
     }
 
     if (*FCB).Send.Window.is_null() {
-        (*FCB).Send.Window = ExAllocatePoolWithTag(
-            PagedPool,
-            (*FCB).Send.Size as usize,
-            TAG_AFD_DATA_BUFFER,
-        ) as *mut i8;
+        (*FCB).Send.Window = AllocateWindow(&mut (*FCB).Send.Size, crate::main::AfdSendWindowSize);
 
         if (*FCB).Send.Window.is_null() {
             return STATUS_NO_MEMORY;

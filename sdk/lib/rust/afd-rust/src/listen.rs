@@ -9,8 +9,10 @@ use ntkrnl_sys::ob::*;
 use ntkrnl_sys::ddk::{IRP, ObReferenceObjectByHandle, PDEVICE_OBJECT, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP};
 use ntkrnl_sys::inline::tier1::{IoGetCurrentIrpStackLocation, IoSetCancelRoutine};
 
+/// The accepted socket takes the listener's buffer sizes, as they are now. With AcceptEx (no
+/// `Listener`) the program brings the socket, and it keeps its own.
 unsafe fn SatisfyAccept(
-    DeviceExt: PAFD_DEVICE_EXTENSION,
+    Listener: PAFD_FCB,
     Irp: PIRP,
     NewFileObject: PFILE_OBJECT,
     Qelt: PAFD_TDI_OBJECT_QELT,
@@ -18,8 +20,6 @@ unsafe fn SatisfyAccept(
 ) -> NTSTATUS {
     let FCB = (*NewFileObject).FsContext as PAFD_FCB;
     let mut Status: NTSTATUS;
-
-    let _ = DeviceExt;
 
     if SocketAcquireStateLock(FCB) == 0 {
         return LostSocket(Irp);
@@ -42,7 +42,17 @@ unsafe fn SatisfyAccept(
     if (*FCB).RemoteAddress.is_null() {
         Status = STATUS_NO_MEMORY;
     } else {
-        Status = MakeSocketIntoConnection(FCB, (SuperAccept == 0) as BOOL);
+        Status = STATUS_SUCCESS;
+        if !Listener.is_null() {
+            Status = crate::info::SetReceiveSize(FCB, (*Listener).RecvSizeAsked);
+            (*FCB).SendSizeAsked = (*Listener).SendSizeAsked;
+            if NT_SUCCESS(Status) {
+                Status = crate::info::FitSendWindow(FCB);
+            }
+        }
+        if NT_SUCCESS(Status) {
+            Status = MakeSocketIntoConnection(FCB, (SuperAccept == 0) as BOOL);
+        }
     }
 
     if NT_SUCCESS(Status) {
@@ -573,13 +583,12 @@ pub unsafe extern "C" fn AfdWaitForListen(
 }
 #[no_mangle]
 pub unsafe extern "C" fn AfdAccept(
-    DeviceObject: PDEVICE_OBJECT,
+    _DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     IrpSp: PIO_STACK_LOCATION,
 ) -> NTSTATUS {
     let mut Status: NTSTATUS;
     let FileObject: PFILE_OBJECT = (*IrpSp).FileObject;
-    let DeviceExt: PAFD_DEVICE_EXTENSION = (*DeviceObject).DeviceExtension as PAFD_DEVICE_EXTENSION;
     let FCB: PAFD_FCB = (*FileObject).FsContext as PAFD_FCB;
     let AcceptData: PAFD_ACCEPT_DATA = (*Irp).AssociatedIrp.SystemBuffer as PAFD_ACCEPT_DATA;
 
@@ -621,7 +630,7 @@ pub unsafe extern "C" fn AfdAccept(
                 return UnlockAndMaybeComplete(FCB, Status, Irp, 0);
             }
 
-            Status = SatisfyAccept(DeviceExt, Irp, NewFileObject, PendingConnObj, 0);
+            Status = SatisfyAccept(FCB, Irp, NewFileObject, PendingConnObj, 0);
 
             ObDereferenceObject(NewFileObject as *mut core::ffi::c_void);
 
