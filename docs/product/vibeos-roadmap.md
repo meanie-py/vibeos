@@ -1979,6 +1979,15 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **A program starts although a DLL it imports can't be loaded (OPEN, 2027-01-01, owner to be named by control-plane).** ntdll's loader
+  prints "LDR: Skipping missing import %s for %wZ (status %x)" and goes on, whatever the reason (ntdll-rust `ldr/ldrpe.rs`,
+  `LdrpHandleOneOldFormatImportDescriptor`; since `0977613c9f3`). The program later jumps to an import entry that was never filled in. Seen
+  with little memory: 32-bit `magnify.exe` ran without msvcrt, user32, shell32 and gdi32 (each c0000135) and ended with 0xC0000005 at its first call
+  into msvcrt (`20270101-152757-Wq30E8`); `wow64.dll` once went without `win32u.dll` (`20261227-025329-hgfMjA`, 2 pages free). These DLLs
+  exist, so "not found" is wrong as well: memory was short. Other logs have c0000017, c000009a and c0000006 in that line.
+  Windows 11 creates the process, but the program never runs: exit code 0xC0000135, and `LoadLibrary` of a DLL with a missing import
+  fails with error 126 (`20270101-195656-o8OPxF`).
+  **Done when** both answers are those of Windows 11, and a search that fails for lack of memory says so.
 - **Fonts that are removed don't give back all their memory (OPEN, 2027-01-01, owner lint-rs).**
   Then poolback's font case counts memory again.
 - **arm64 started with `/DEBUG`: when a critical process ends, the system stops at a breakpoint instead of with 0xF4 (OPEN, from reading
