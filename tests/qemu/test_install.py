@@ -1415,6 +1415,34 @@ def _system_volume_lba(first: bytes) -> int:
     return int.from_bytes(active[0][8:12], "little")
 
 
+def _check_computer_type(serial: str) -> list[str]:
+    """Setup installs the multiprocessor kernel and HAL, and says which computer type it took."""
+    chosen = re.findall(r"\[SETUPLIB\] computer type: (\w+)", serial)
+    print(f"[install] computer type: {', '.join(chosen) or 'not named'}")
+    problems = [] if chosen == ["x64_mp"] else [f"stage 1: computer type {chosen}, not x64_mp"]
+    if "[SETUPLIB] no computer type for" in serial:
+        problems.append("stage 1: no computer type matched this machine")
+    return problems
+
+
+def _check_processors(serial: str, boots: int) -> list[str]:
+    """Every installed boot runs the multiprocessor kernel, named ntoskrnl.exe there, and brings up
+    all the processors that VIBEOS_QEMU_SMP asked for."""
+    smp = int(os.environ.get("VIBEOS_QEMU_SMP", "").strip() or 1)
+    online = [len(re.findall(rf"\[SMP\] processor {n} online", serial)) for n in range(1, smp)]
+    print(f"[install] {smp} processor(s), {boots} boots; further ones online: {online}")
+    kernels = re.findall(r"\[KRNLBASE\] this kernel is (\S+)", serial)
+    print(f"[install] installed kernel: {', '.join(sorted(set(kernels))) or 'not named'}")
+    problems = [
+        f"stage 2: processor {n} came online in {count} of {boots} boots"
+        for n, count in enumerate(online, 1)
+        if count != boots
+    ]
+    if kernels != ["ntkrnlmp.exe"] * boots:
+        problems.append(f"stage 2: {boots} boots ran the kernels {kernels}, not ntkrnlmp.exe each")
+    return problems
+
+
 def _check_skipped_files(serial: str) -> list[str]:
     """The files text setup did not find and went on without."""
     skipped = [(path.rsplit("\\", 1)[-1].lower(), why) for path, why in _SKIPPED.findall(serial)]
@@ -1860,6 +1888,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         _check_intx(serial, "stage 1 (text setup)")
         problems += _check_flushes(arch, root / "setup", "stage 1 (text setup)", True)
         _check_vbr(arch, install_disk)
+        problems += _check_computer_type(serial)
         problems += _check_skipped_files(serial)
         problems += _check_copied_files(arch, install_disk, root)
         problems += _check_boot_entries(install_disk, root)
@@ -1914,6 +1943,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             + "\n".join(broken_folders[:20])
         )
     boots = serial.count(_SMSS)
+    problems += _check_processors(serial, boots)
     if _NIC:
         network = restart_network.problems(serial, _INSTALLED_BOOTS)
         problems += network

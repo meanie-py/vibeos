@@ -2001,6 +2001,10 @@ Open items moved out of docs archived that day. None has an owner.
   The payload `setupgui` stops at Cancel. Found by reading: if the record of the chosen format can't be allocated,
   the dialog still counts as answered and setup goes on without formatting (the C does the same).
   **Done when** a payload case formats an NTFS partition on a scratch disk and the install onto it starts.
+- **Setup can't install on arm64 (OPEN, 2027-01-01, from reading, no owner).** `txtsetup.sif` has no
+  `[Computer.NTarm64]`, `[Map.Computer.NTarm64]` and `[SourceDisksNames.arm64]`, so
+  `CreateComputerTypeList` (setuplib `settings.rs`) has nothing to offer. The C has no arm64 branch
+  either, and `install-smoke` takes amd64 only. When it comes: the multiprocessor kernel and HAL for every computer, as on amd64.
 - **A program starts although a DLL it imports can't be loaded (OPEN, 2027-01-01, owner to be named by control-plane).** ntdll's loader
   prints "LDR: Skipping missing import %s for %wZ (status %x)" and goes on, whatever the reason (ntdll-rust `ldr/ldrpe.rs`,
   `LdrpHandleOneOldFormatImportDescriptor`; since `0977613c9f3`). The program later jumps to an import entry that was never filled in. Seen

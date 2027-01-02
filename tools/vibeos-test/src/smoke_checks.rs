@@ -28,8 +28,10 @@ fn with_tail(first: impl Into<String>, extra: Vec<String>) -> Vec<String> {
     out
 }
 pub fn booted_kernel(text: &str) -> Option<String> {
-    re(r"(?i)\[FLDR\] load \S*[\\/](ntoskrnl\.exe|ntkrnlmp\.exe)")
+    // The kernel's own line first: an installed system loads the MP kernel as ntoskrnl.exe.
+    re(r"\[KRNLBASE\] this kernel is (ntoskrnl\.exe|ntkrnlmp\.exe)")
         .captures(text)
+        .or_else(|| re(r"(?i)\[FLDR\] load \S*[\\/](ntoskrnl\.exe|ntkrnlmp\.exe)").captures(text))
         .map(|c| c[1].to_lowercase())
 }
 pub fn booted_hal(text: &str) -> Option<String> {
