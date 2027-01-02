@@ -190,7 +190,13 @@ pub unsafe extern "system" fn AllocW32Process(
 
     RtlZeroMemory(ppiCurrent as *mut _, core::mem::size_of::<crate::wow64::ProcessInfoBlock>());
 
-    PsSetProcessWin32Process(Process as _, ppiCurrent as *mut _, core::ptr::null_mut());
+    // A process that is being terminated takes no process info; the call is refused then.
+    let Status =
+        PsSetProcessWin32Process(Process as _, ppiCurrent as *mut _, core::ptr::null_mut());
+    if !NT_SUCCESS(Status) {
+        ExFreePoolWithTag(ppiCurrent as *mut _, USERTAG_PROCESSINFO);
+        return Status;
+    }
     IntReferenceProcessInfo(ppiCurrent);
 
     // captures(none) output pointer — volatile store so it survives DCE (see AllocW32Thread).

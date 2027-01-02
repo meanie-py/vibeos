@@ -1,0 +1,18 @@
+# guikill: programs are ended while they become GUI programs, 600 of them.
+#   VIBEOS_PAYLOAD=guikill ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload guikill --payload-only --smp 2
+name: guikill
+description: "a program is ended while it connects to the window system"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/guikill/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/guikill/guikill-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/guikill.exe
+
+test:
+  launch_marker: "[GUIKILL] done"
+  pass_marker: "[GUIKILL] done PASS"
+  launch_drain_secs: 600
