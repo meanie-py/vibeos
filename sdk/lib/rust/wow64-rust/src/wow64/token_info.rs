@@ -257,7 +257,9 @@ pub(crate) fn widen_set(class: u32, bytes: [u8; 8], length: u32) -> Option<([u64
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
     use super::*;
+    use std::{vec, vec::Vec};
 
     const WIDE_AT: u64 = 0x7ff6_1234_0000;
     const GUEST: u32 = 0x8010_0001; // above 2 GB and unaligned, as a guest may have it
