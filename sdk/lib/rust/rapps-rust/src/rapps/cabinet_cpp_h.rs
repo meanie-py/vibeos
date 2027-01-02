@@ -158,6 +158,12 @@ pub unsafe extern "C" fn fnNotify(fdint: FDINOTIFICATIONTYPE, pfdin: PFDINOTIFIC
                     break 'sw; // Skip file
                 }
 
+                let Some(szCabFileName) = PathBelow(&szCabFileName) else {
+                    SetLastError(ERROR_INVALID_NAME);
+                    iResult = -1;
+                    break 'sw;
+                };
+
                 if szCabFileName.Find('\\' as u16, 0) >= 0
                 {
                     let mut szNewDirName = CStringW::from_ptr(szExtractDir.GetString());

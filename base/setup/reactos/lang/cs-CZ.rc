@@ -288,6 +288,8 @@ and only contain letters, digits, dashes and periods. Spaces are not allowed."
     IDS_WARN_DELETE_PARTITION_TITLE "Delete partition?"
     IDS_WARN_DELETE_PARTITION "Are you sure you want to delete the selected partition?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Are you sure you want to delete the selected extended partition and ALL the logical partitions it contains?"
+    IDS_WARN_FORMAT_PARTITION "POZOR: Všechna data na tomto oddílu budou ztracena!"
+    IDS_WARN_DISK_HOLDS_DATA "Tento disk nemá tabulku oddílů, ale není prázdný. Zřejmě obsahuje data, která instalátor nedokáže přečíst.\n\nPOZOR: Všechna data na tomto disku budou ztracena!"
 
     IDS_ERROR_WRITE_PTABLE "Setup failed to write partition tables."
 

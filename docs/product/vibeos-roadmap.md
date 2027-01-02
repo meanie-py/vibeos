@@ -969,6 +969,7 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
   MBR tables; the kernel, the disk drivers and the loader do read GPT. Large. In steps: show such a disk, install into an existing partition, share
   the EFI system partition with Windows without changing its files, add an entry to the firmware's boot menu (the kernel can't
   write those yet), create partitions in free space. UEFI only at first.
+  Text setup says that it can't install there yet and goes back to the list, with nothing written.
   **Owner:** CRT, after the storage work. **Plan:** this entry. **Next:** see what upstream has by now, then list GPT partitions without writing anything.
   **Done when:** in QEMU, VibeOS installs beside a prepared Windows layout on a GPT disk and starts from the firmware's menu, and
   every other partition and every file that was on the EFI system partition is unchanged.
@@ -1153,8 +1154,8 @@ A row goes once its fix has landed. **Plan:** this section.
 | **Network counters** are always 0, the speed always 100 Mbit/s (netstack) | 0 bytes in the connection's status window and in `netstat -e` | rpi-bringup |
 | **ARP table** is always empty, and adding an entry reports success (netstack) | `arp -a` lists nothing, `arp -s` has no effect | rpi-bringup |
 | **Raw sockets** can be opened, but send UDP packets (netstack) | should be refused until they work | rpi-bringup |
-| **Screen size** is always 320 x 240 mm (sysfb) | drawing in mm or inches is a third too wide at 1920x1080 | upstream-sync |
-| **`Shell.Application`:** Suspend, EjectPC and RefreshMenu do nothing | scripts | upstream-sync |
+| **Display modes:** there is one, the size the firmware set (sysfb); a program that asks for another at its start gets an error, as on Windows with such a display; before batch 556 it was told "done" and nothing changed | a program that insists on 640x480, 800x600 or 1024x768, or on 8 or 16 bits per pixel, doesn't go full screen; known so far: dxdiag's full-screen DirectDraw test (640x480) | upstream-sync |
+| **`Shell.Application`:** Suspend does nothing, because nothing here can suspend | scripts | upstream-sync |
 | **`D3DXComputeTangent`** is a stub; it came from a Wine-Staging patch that the last import left out | an old Direct3D 9 game | upstream-sync |
 | **`RtlFreeSid`** never frees | every SID from `AllocateAndInitializeSid` leaks | fex |
 | **`CallbackMayRunLong`** always says no | thread pool users | fex |
@@ -1981,6 +1982,34 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Setup's warnings about lost data are unchecked in most languages (OPEN, 2027-01-01, owner none).** An agent
+  translated `IDS_WARN_DISK_HOLDS_DATA` for all languages in `base/setup/reactos/lang`, and `IDS_WARN_FORMAT_PARTITION` for
+  Finnish, Hebrew, Hindi, Japanese, Norwegian, Vietnamese and Chinese; the rest of the latter comes from text setup's own texts.
+  No native speaker has read them. Text setup shows its new lines in English where a language lacks them.
+  Two older gaps in the same tables: Hungarian has no page for another system partition (`CHANGE_SYSTEM_PARTITION`), so setup
+  shows an error box there, and in Romanian one line of the file system page covers another.
+  **Done when** somebody who speaks the language has read each of them, and text setup has the new lines in every language.
+- **Setup can check a volume that the user backed out of after a failed format (OPEN, 2027-01-01, owner none).**
+  `FsVolCommitOpsQueue` marks the system and install volumes for checking. When a format ends in `STATUS_NOT_SUPPORTED`,
+  the file system page comes again, and Escape there returns to the list of partitions with both marks still set. The C does the same.
+  **Done when** the marks are gone after that Escape.
+- **On a BIOS PC whose first disk holds data without a partition table, setup can't install onto another disk (OPEN,
+  2027-01-01, owner none).** The BIOS starts from the first disk, and setup leaves that one alone. Text setup says so and
+  names the way out, another boot order; the graphical one only says that there is no system partition.
+  **Done when** the graphical setup says it too.
+- **Graphical setup: no test formats a partition that held files, to the end (OPEN, 2027-01-02, owner conformance).**
+  The payload `setupgui` stops at Cancel. Found by reading: if the record of the chosen format can't be allocated,
+  the dialog still counts as answered and setup goes on without formatting (the C does the same).
+  **Done when** a payload case formats an NTFS partition on a scratch disk and the install onto it starts.
+- **Setup can't install on arm64 (OPEN, 2027-01-01, from reading, no owner).** `txtsetup.sif` has no
+  `[Computer.NTarm64]`, `[Map.Computer.NTarm64]` and `[SourceDisksNames.arm64]`, so
+  `CreateComputerTypeList` (setuplib `settings.rs`) has nothing to offer. The C has no arm64 branch
+  either, and `install-smoke` takes amd64 only. When it comes: the multiprocessor kernel and HAL for every computer, as on amd64.
+- **A process can't change its working set limits (OPEN, 2027-01-01, owner conformance).** `MmMaximumWorkingSetSize` and
+  `MmMinimumWorkingSetSize` (`ARM3/mmsup.rs`) are never set, so `MmAdjustWorkingSetSize` cuts every new maximum to 0 and refuses it:
+  `SetProcessWorkingSetSize` fails with 87, in 32-bit and 64-bit programs alike. Emptying the working set (both values -1)
+  isn't implemented and fails with 1. A new process has a minimum of 0 and a maximum of 1200 KB (`20270101-220511-AcBBzE`).
+  **Done when** payload `setproc` sets limits, reads them back and empties the working set, with the answers of Windows 11.
 - **A program starts although a DLL it imports can't be loaded (OPEN, 2027-01-01, owner to be named by control-plane).** ntdll's loader
   prints "LDR: Skipping missing import %s for %wZ (status %x)" and goes on, whatever the reason (ntdll-rust `ldr/ldrpe.rs`,
   `LdrpHandleOneOldFormatImportDescriptor`; since `0977613c9f3`). The program later jumps to an import entry that was never filled in. Seen

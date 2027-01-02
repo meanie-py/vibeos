@@ -859,7 +859,6 @@ unsafe fn LDEVOBJ_bGetClosestMode(
     if !pdmBest.is_null() { 1 as BOOL } else { 0 as BOOL }
 }
 
-// Plain cdecl in C (no NTAPI/APIENTRY) — `extern "C"` on all arches.
 /// The one of `modes` that has every value `requested` names. Among several, the one nearest to
 /// `search`, which holds the requested values and, for the rest, the ones in use now.
 /// DIVERGES from the C, which settled for the closest mode and called that a success.
@@ -900,6 +899,7 @@ fn find_requested_mode<'a>(
         })
 }
 
+// Plain cdecl in C (no NTAPI/APIENTRY) — `extern "C"` on all arches.
 #[no_mangle]
 pub unsafe extern "C" fn LDEVOBJ_bProbeAndCaptureDevmode(
     pGraphicsDevice: PGRAPHICS_DEVICE,

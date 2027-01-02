@@ -143,6 +143,8 @@ extern "C" {
     pub fn wcstol(s: *const u16, endptr: *mut *mut u16, base: i32) -> i32; // cleanmgr-rust/src/prelude.rs
 }
 extern "system" {
+    pub fn GetFileAttributesW(lpFileName: LPCWSTR) -> DWORD;
+
     pub fn CheckDlgButton(arg1: HWND, arg2: ::core::ffi::c_int, arg3: UINT) -> BOOL; // aclui-rust/src/types_i386.rs
     pub fn CloseHandle(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs
     pub fn CoTaskMemAlloc(size: SIZE_T) -> LPVOID; // aclui-rust/src/types_i386.rs
@@ -306,3 +308,4 @@ pub const S_FALSE: HRESULT = ((1) as HRESULT); // gen:b1b8213e7dac
 pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
 pub use crate::{HRESULT_CODE, HRESULT_FACILITY, MAKEINTRESOURCE, MAKE_COMPARE_HRESULT, MAKE_HRESULT, V_BSTR, V_DATE, V_UI8, V_VT, min};
 // ==== end SDK header macros ====
+pub const INVALID_FILE_ATTRIBUTES: DWORD = DWORD::MAX;

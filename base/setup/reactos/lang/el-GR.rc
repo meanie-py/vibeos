@@ -282,6 +282,8 @@ and only contain letters, digits, dashes and periods. Spaces are not allowed."
     IDS_WARN_DELETE_PARTITION_TITLE "Delete partition?"
     IDS_WARN_DELETE_PARTITION "Are you sure you want to delete the selected partition?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Are you sure you want to delete the selected extended partition and ALL the logical partitions it contains?"
+    IDS_WARN_FORMAT_PARTITION "ΠΡΟΕΙΔΟΠΟΙΗΣΗ: Όλα τα δεδομένα σε αυτό το partition θα χαθούν!"
+    IDS_WARN_DISK_HOLDS_DATA "Αυτός ο δίσκος δεν έχει πίνακα κατατμήσεων, αλλά δεν είναι κενός. Φαίνεται ότι περιέχει δεδομένα που η Εγκατάσταση δεν μπορεί να διαβάσει.\n\nΠΡΟΕΙΔΟΠΟΙΗΣΗ: Όλα τα δεδομένα σε αυτόν τον δίσκο θα χαθούν!"
 
     IDS_ERROR_WRITE_PTABLE "Setup failed to write partition tables."
 

@@ -1779,7 +1779,7 @@ static MUI_ENTRY plPLDeletePartitionEntries[] =
         19,
         "UWAGA: Wszystkie dane, zapisane na tej partycji zostan\245 utracone!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

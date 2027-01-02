@@ -81,6 +81,12 @@ _C_SCALARS = {
 # --------------------------------------------------------------------------------------
 
 
+def _first_errors(stderr: str) -> str:
+    """clang's output from its first error on: the warnings before it can fill a whole message."""
+    at = re.search(r"^.*\b(?:fatal )?error:", stderr, re.M)
+    return stderr[at.start() if at else 0 :][:800]
+
+
 def clang_ast(repo: Path, arch: str, tu: Path) -> dict:
     """The TU's AST as clang's JSON, from its real compile command on `arch`."""
     argv = ma.compile_argv(repo, arch, tu)
@@ -94,7 +100,8 @@ def clang_ast(repo: Path, arch: str, tu: Path) -> dict:
         check=False,
     )
     if proc.returncode != 0:
-        raise DataPortError(f"clang failed on {tu.name} ({arch}):\n{proc.stderr.decode()[:800]}")
+        errors = _first_errors(proc.stderr.decode())
+        raise DataPortError(f"clang failed on {tu.name} ({arch}):\n{errors}")
     ast = json.loads(proc.stdout)
     _attach_files(ast)
     return ast

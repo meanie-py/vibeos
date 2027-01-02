@@ -1781,7 +1781,7 @@ static MUI_ENTRY esESDeletePartitionEntries[] =
         19,
         "ADVERTENCIA: \255Se perder\240n todos los datos de esta partici\242n!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

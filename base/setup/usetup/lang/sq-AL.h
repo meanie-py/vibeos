@@ -1773,7 +1773,7 @@ static MUI_ENTRY sqALDeletePartitionEntries[] =
         19,
         "KUJDES: T\211 gjitha t\211 dh\211nat n\211 k\211t\211 PARTICION do t\211 humbin!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

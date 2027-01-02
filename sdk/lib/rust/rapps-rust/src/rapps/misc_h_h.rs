@@ -32,6 +32,19 @@ pub unsafe extern "C" fn NotifyFileExtractCallback(ItemPath: *const CStringW, Un
     return if Callback.is_some() { (Callback.unwrap_unchecked())(&eci, Cookie) } else { (TRUE as i32) };
 }
 
+/// Where a file from an archive goes, relative to the folder it's unpacked to. `None` if the name can't be used.
+pub unsafe fn PathBelow(Name: &CStringW) -> Option<CStringW> {
+    let length = Name.GetLength() as usize;
+    let mut path = CStringW::new();
+    let buffer = core::slice::from_raw_parts_mut(path.GetBuffer(length as i32), length + 1);
+    let end = unpack_rust::below(
+        core::slice::from_raw_parts(Name.GetString(), length),
+        buffer,
+    )?;
+    path.ReleaseBufferSetLength(end as i32);
+    Some(path)
+}
+
 pub unsafe fn BuildPath__T0(Base: *const CStringW, mut Append: LPCWSTR) -> CStringW {
     let mut path = CStringW::from_ptr((*Base).GetString());
     let len: usize = path.GetLength() as usize;

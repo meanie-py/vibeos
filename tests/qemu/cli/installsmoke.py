@@ -22,6 +22,8 @@ from .archcfg import vm_arch
 from .artifacts import Run, Stage
 
 _TEST = "tests/qemu/test_install.py"
+# With VIBEOS_INSTALL_PAGES=1: setup's questions on disks that already hold something
+_PAGES_TEST = "tests/qemu/test_setup_answers.py"
 # Two stages of up to an hour each (test_install.py's budgets) plus the ISO build.
 _TIMEOUT = 2 * 3600 + 900
 
@@ -72,14 +74,16 @@ def install_smoke(args, repo: Path) -> int:
     )
     if smp > 0:
         env["VIBEOS_QEMU_SMP"] = str(smp)
+    pages = env.get("VIBEOS_INSTALL_PAGES") == "1"
     cmd = [
         sys.executable,
         "-m",
         "pytest",
-        _TEST,
+        _PAGES_TEST if pages else _TEST,
         "--arch",
         arch,
-        "-x",
+        # The page tests don't build on each other: one failure doesn't hide the next.
+        "--maxfail=99" if pages else "-x",
         "-s",
         "-p",
         "no:cacheprovider",

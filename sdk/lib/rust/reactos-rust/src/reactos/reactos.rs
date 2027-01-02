@@ -319,14 +319,10 @@ static mut column_widths: [INT; 3] = [
 static mut column_alignment: [INT; 3] = [(LVCFMT_LEFT as i32), (LVCFMT_LEFT as i32), (LVCFMT_LEFT as i32)];
 
 #[no_mangle]
-pub static mut __pfnDliNotifyHook2: PfnDliHook = unsafe {
-    Some(setupDelayHook)
-};
+pub static mut __pfnDliNotifyHook2: PfnDliHook = Some(setupDelayHook);
 
 #[no_mangle]
-pub static mut __pfnDliFailureHook2: PfnDliHook = unsafe {
-    Some(setupDelayHook)
-};
+pub static mut __pfnDliFailureHook2: PfnDliHook = Some(setupDelayHook);
 
 #[no_mangle]
 pub static mut wpOrgPrshtProc: WNDPROC = None;
@@ -2003,6 +1999,25 @@ unsafe extern "system" fn FsVolCallback(
     match FormatStatus {
         // FIXME: Deprecate!
         ChangeSystemPartition => {
+            // Not in the C: it would go on another disk than the chosen one, see `InitSystemPartition`.
+            if Param2 != 0 && (*(*FsVolContext).pSetupData).bUnattend == 0 {
+                const TEXT: &str = "Your computer starts from another disk than the one you chose. Setup has to write the files that start ReactOS to that disk too. Another system on it may no longer start.\n\nDo you want Setup to write to that disk?";
+                let mut Text: [WCHAR; TEXT.len() + 1] = [0; TEXT.len() + 1];
+                for (To, From) in Text.iter_mut().zip(TEXT.bytes()) {
+                    *To = From.into();
+                }
+                let Answer = DisplayMessage(
+                    core::ptr::null_mut(),
+                    MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2,
+                    core::ptr::null(),
+                    Text.as_ptr(),
+                );
+                if Answer == IDOK as i32 {
+                    return FSVOL_DOIT;
+                }
+            } else if Param2 != 0 {
+                DPRINT1!("The computer starts from another disk than the one that the answer file names: nothing is written\n");
+            }
             return FSVOL_ABORT;
         }
 

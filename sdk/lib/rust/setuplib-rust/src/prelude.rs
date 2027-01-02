@@ -559,6 +559,7 @@ pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, Rtl
 
 // ==== port facts: constants evaluated by clang from the C headers (generated -- `rustconv port resolve`) ====
 pub const ERROR_SYSTEM_PARTITION_NOT_FOUND: i32 = 0x2D; // clang, setuplib.c
+pub const IOCTL_DISK_GET_LENGTH_INFO: i32 = 0x7405C; // partmgr-rust/src/glue.rs
 pub const IOCTL_DISK_GET_DRIVE_LAYOUT: i32 = 0x7400C; // clang, partlist.c
 pub const IOCTL_DISK_SET_DRIVE_LAYOUT: i32 = 0x7C010; // clang, partlist.c
 pub const STATUS_NOT_SAME_DEVICE: NTSTATUS = 0xC00000D4_u32 as NTSTATUS; // clang, filesup.c

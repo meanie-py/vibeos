@@ -1266,7 +1266,7 @@ static MUI_ENTRY hrHRFormatPartitionEntries[] =
     },
     {
         6,
-        11,
+        17,
         "Pritisnite ENTER da bsite nastavili.",
         TEXT_STYLE_NORMAL,
         TEXT_ID_FORMAT_PROMPT
@@ -1798,7 +1798,7 @@ static MUI_ENTRY hrHRDeletePartitionEntries[] =
         19,
         "UPOZORENJE: Svi podaci na particiji \206e biti izgubljeni",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

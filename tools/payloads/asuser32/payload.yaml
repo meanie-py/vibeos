@@ -1,0 +1,20 @@
+# asuser32 — the asuser payload's i386 program as a WoW64 guest on amd64. No source of its own.
+#   VIBEOS_PAYLOAD=asuser32 ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload asuser32 --payload-only
+name: asuser32
+description: "WoW64: asuser as a 32-bit process on amd64"
+arches: [amd64]
+
+build_hint: "tools/payloads/asuser/build.sh i386"
+
+binaries:
+  - src: tools/payloads/asuser/asuser-i386.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/asuser32.exe
+
+test:
+  quiet: true
+  launch_marker: "[ASUSER] done"
+  pass_marker: "[ASUSER] done VERDICT=PASS"
+  launch_drain_secs: 600

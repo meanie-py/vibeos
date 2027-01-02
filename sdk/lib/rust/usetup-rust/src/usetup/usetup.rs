@@ -1,3 +1,8 @@
+use crate::usetup::cmdcons::RecoveryConsole;
+use crate::usetup::console::FillConsoleOutputAttribute;
+use crate::usetup::console::FillConsoleOutputCharacterA;
+use crate::usetup::console::FreeConsole;
+use crate::usetup::console::WriteConsoleOutputCharacterA;
 use crate::usetup::consup::CONSOLE_ClearScreen;
 use crate::usetup::consup::CONSOLE_ConInKey;
 use crate::usetup::consup::CONSOLE_ConInKeyPeek;
@@ -12,53 +17,49 @@ use crate::usetup::consup::CONSOLE_SetInputTextXY;
 use crate::usetup::consup::CONSOLE_SetStatusText;
 use crate::usetup::consup::CONSOLE_SetStatusTextV;
 use crate::usetup::consup::CONSOLE_SetTextXY;
-use crate::usetup::fslist::CreateFileSystemList;
-use crate::usetup::progress::CreateProgressBar;
-use crate::usetup::progress::CreateProgressBarEx;
-use crate::usetup::fslist::DestroyFileSystemList;
-use crate::usetup::progress::DestroyProgressBar;
-use crate::usetup::partlist::DiskDescription;
-use crate::usetup::fslist::DrawFileSystemList;
-use crate::usetup::genlist::DrawGenericList;
-use crate::usetup::genlist::DrawGenericListCurrentItem;
-use crate::usetup::partlist::DrawPartitionList;
 use crate::usetup::devinst::EnableUserModePnpManager;
+use crate::usetup::devinst::InitializeUserModePnpManager;
+use crate::usetup::devinst::TerminateUserModePnpManager;
+use crate::usetup::devinst::WaitNoPendingInstallEvents;
 use crate::usetup::fmtchk::EndCheck;
 use crate::usetup::fmtchk::EndFormat;
-use crate::usetup::console::FillConsoleOutputAttribute;
-use crate::usetup::console::FillConsoleOutputCharacterA;
-use crate::usetup::console::FreeConsole;
+use crate::usetup::fmtchk::StartCheck;
+use crate::usetup::fmtchk::StartFormat;
+use crate::usetup::fslist::CreateFileSystemList;
+use crate::usetup::fslist::DestroyFileSystemList;
+use crate::usetup::fslist::DrawFileSystemList;
+use crate::usetup::fslist::ScrollDownFileSystemList;
+use crate::usetup::fslist::ScrollUpFileSystemList;
+use crate::usetup::genlist::DrawGenericList;
+use crate::usetup::genlist::DrawGenericListCurrentItem;
 use crate::usetup::genlist::GenericListKeyPress;
 use crate::usetup::genlist::InitGenericListUi;
-use crate::usetup::partlist::InitPartitionListUi;
-use crate::usetup::devinst::InitializeUserModePnpManager;
+use crate::usetup::genlist::RedrawGenericList;
+use crate::usetup::genlist::RestoreGenericListUiState;
+use crate::usetup::genlist::ScrollDownGenericList;
+use crate::usetup::genlist::ScrollPageDownGenericList;
+use crate::usetup::genlist::ScrollPageUpGenericList;
+use crate::usetup::genlist::ScrollToPositionGenericList;
+use crate::usetup::genlist::ScrollUpGenericList;
 use crate::usetup::mui::MUIClearPage;
 use crate::usetup::mui::MUIClearStyledText;
 use crate::usetup::mui::MUIDisplayError;
 use crate::usetup::mui::MUIDisplayErrorV;
 use crate::usetup::mui::MUIDisplayPage;
 use crate::usetup::mui::MUIGetString;
+use crate::usetup::mui::MUISetText;
+use crate::usetup::mui::SetConsoleCodePage;
+use crate::usetup::partlist::DiskDescription;
+use crate::usetup::partlist::DrawPartitionList;
+use crate::usetup::partlist::InitPartitionListUi;
 use crate::usetup::partlist::PartitionDescription;
+use crate::usetup::partlist::ScrollUpDownPartitionList;
+use crate::usetup::progress::CreateProgressBar;
+use crate::usetup::progress::CreateProgressBarEx;
+use crate::usetup::progress::DestroyProgressBar;
 use crate::usetup::progress::ProgressNextStep;
 use crate::usetup::progress::ProgressSetStep;
 use crate::usetup::progress::ProgressSetStepCount;
-use crate::usetup::cmdcons::RecoveryConsole;
-use crate::usetup::genlist::RedrawGenericList;
-use crate::usetup::genlist::RestoreGenericListUiState;
-use crate::usetup::fslist::ScrollDownFileSystemList;
-use crate::usetup::genlist::ScrollDownGenericList;
-use crate::usetup::genlist::ScrollPageDownGenericList;
-use crate::usetup::genlist::ScrollPageUpGenericList;
-use crate::usetup::genlist::ScrollToPositionGenericList;
-use crate::usetup::partlist::ScrollUpDownPartitionList;
-use crate::usetup::fslist::ScrollUpFileSystemList;
-use crate::usetup::genlist::ScrollUpGenericList;
-use crate::usetup::mui::SetConsoleCodePage;
-use crate::usetup::fmtchk::StartCheck;
-use crate::usetup::fmtchk::StartFormat;
-use crate::usetup::devinst::TerminateUserModePnpManager;
-use crate::usetup::devinst::WaitNoPendingInstallEvents;
-use crate::usetup::console::WriteConsoleOutputCharacterA;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
 pub static RUSTCONV_WSTR_04F17891E646: [u16; 11] = [
@@ -84,6 +85,7 @@ pub static RUSTCONV_WSTR_9CA37DD1B2AA: [u16; 11] = [
     0x0000,
 ];
 pub static RUSTCONV_WSTR_A953DDDD78B1: [u16; 4] = [0x0046u16, 0x0041, 0x0054, 0x0000];
+static WSTR_FAT32: [u16; 6] = [0x0046u16, 0x0041, 0x0054, 0x0033, 0x0032, 0x0000];
 pub static RUSTCONV_WSTR_AC374BD06A63: [u16; 13] = [
     0x006Du16, 0x0073, 0x0067, 0x006F, 0x0074, 0x0068, 0x0069, 0x0063, 0x002E, 0x0074,
     0x0074, 0x0063, 0x0000,
@@ -113,6 +115,29 @@ pub const PartTypeData: i32 = 0;
 pub const PartTypeExtended: i32 = 1;
 pub static mut PartCreateType: i32 = PartTypeData;
 pub const VOLUME_NEW_AUTOCREATE: i32 = 0x80;
+/// What the user answered on the pages for a volume. Setup asks for every volume before it writes anything
+/// (the C writes the partition tables first), and `FsVolCallback` takes the answer when the turn comes.
+#[derive(Copy, Clone)]
+struct FORMAT_ANSWER {
+    Volume: PVOLENTRY,
+    Result: FSVOL_OP,
+    /// Null unless the volume is to be formatted
+    FileSystem: PCWSTR,
+    QuickFormat: BOOLEAN,
+}
+const NO_ANSWER: FORMAT_ANSWER = FORMAT_ANSWER {
+    Volume: core::ptr::null_mut(),
+    Result: FSVOL_ABORT,
+    FileSystem: core::ptr::null(),
+    QuickFormat: 0,
+};
+/// A volume that finds no place here is asked for when its turn comes.
+static mut FormatAnswers: [FORMAT_ANSWER; 64] = [NO_ANSWER; 64];
+
+/// The partition that Enter on empty space made, and whether its disk had changes to write before that.
+/// Escape takes it back.
+static mut AutoCreated: (PPARTENTRY, BOOLEAN) = (core::ptr::null_mut(), 0);
+
 pub static mut FileSystemList: PFILE_SYSTEM_LIST = core::ptr::null_mut();
 pub static mut CurrentInstallation: PNTOS_INSTALLATION = core::ptr::null_mut();
 pub static mut NtOsInstallsList: PGENERIC_LIST = core::ptr::null_mut();
@@ -1280,6 +1305,80 @@ unsafe fn CreatePartitionListSettled() -> *mut PARTLIST {
     List
 }
 
+/// Not in the C: asks for L before setup writes to a disk in a way the user may not expect. Returns the page to go to
+/// if it must not.
+/// - Before the first partition is made on a disk that is used without a partition table (encrypted, a RAID member, a
+///   file system on the whole disk). Such a disk is shown as empty space.
+/// - With `BootDisk`, before the system partition goes on another disk than the chosen one, because the BIOS starts
+///   from it.
+unsafe fn AskToUseDisk(
+    Ir: PINPUT_RECORD,
+    DiskEntry: PDISKENTRY,
+    BootDisk: bool,
+) -> Option<PAGE_NUMBER> {
+    if !BootDisk {
+        // Unattended, this is the disk that the answer file names: it is used whatever it holds.
+        if (*DiskEntry).HoldsUnknownData == 0 || IsUnattendedSetup != 0 {
+            return None;
+        }
+        let Head = &raw mut (*DiskEntry).PrimaryPartListHead;
+        let mut Link = (*Head).Flink;
+        while Link != Head {
+            if (*CONTAINING_RECORD!(Link, PARTENTRY, ListEntry)).IsPartitioned != 0 {
+                return None; // answered when that one was made
+            }
+            Link = (*Link).Flink;
+        }
+    }
+
+    let mut LineBuffer: [i8; 100] = [0; 100];
+    loop {
+        CONSOLE_ClearScreen();
+        CONSOLE_Flush();
+        MUIDisplayPage(FORMAT_PARTITION_PAGE);
+        MUIClearStyledText(
+            FORMAT_PARTITION_PAGE,
+            (TEXT_ID_FORMAT_PROMPT) as INT,
+            (TEXT_TYPE_REGULAR) as INT,
+        );
+        DiskDescription(
+            DiskEntry,
+            LineBuffer.as_mut_ptr(),
+            (ARRAYSIZE!(LineBuffer)) as _,
+        );
+        CONSOLE_SetTextXY(6, 10, LineBuffer.as_ptr());
+        let Lines = if BootDisk {
+            [STRING_BOOTDISK, STRING_BOOTDISKLOADER, STRING_BOOTDISKCODE]
+        } else {
+            [
+                STRING_DISKNOTABLE,
+                STRING_DISKUNKNOWNDATA,
+                STRING_DISKDATALOST,
+            ]
+        };
+        CONSOLE_SetTextXY(6, 13, MUIGetString(Lines[0]));
+        CONSOLE_SetTextXY(6, 14, MUIGetString(Lines[1]));
+        CONSOLE_SetTextXY(8, 18, MUIGetString(STRING_USEDISK));
+        CONSOLE_SetTextXY(11, 19, MUIGetString(Lines[2]));
+        CONSOLE_SetStatusText(MUIGetString(STRING_USEDISKSTATUS));
+
+        loop {
+            CONSOLE_ConInKey(Ir);
+            let Key = (*Ir).Event.KeyEvent.wVirtualKeyCode as u32;
+            if (*Ir).Event.KeyEvent.uChar.AsciiChar == 0x00 && Key == VK_F3 {
+                if ConfirmQuit(Ir) != 0 {
+                    return Some(QUIT_PAGE);
+                }
+                break;
+            } else if Key == VK_ESCAPE {
+                return Some(SELECT_PARTITION_PAGE);
+            } else if Key == 'L' as u32 {
+                return None;
+            }
+        }
+    }
+}
+
 unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     let mut ListUi: PARTLIST_UI = core::mem::zeroed();
     let mut Error: ULONG;
@@ -1377,6 +1476,16 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                     (USetupData.DestinationPartitionNumber) as ULONG,
                 );
 
+                let mut NamedDisk: PDISKENTRY = core::ptr::null_mut();
+                let mut Link = (*PartitionList).DiskListHead.Flink;
+                while Link != &raw mut (*PartitionList).DiskListHead {
+                    let Disk: PDISKENTRY = CONTAINING_RECORD!(Link, DISKENTRY, ListEntry);
+                    if (*Disk).DiskNumber == USetupData.DestinationDiskNumber as ULONG {
+                        NamedDisk = Disk;
+                    }
+                    Link = (*Link).Flink;
+                }
+
                 /* Now reset DestinationDiskNumber and DestinationPartitionNumber
                  * to *invalid* values, so that if the corresponding partition is
                  * determined to be invalid by the code below or in CreateInstallPartition,
@@ -1390,12 +1499,39 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                     break 'CreateInstallPartition;
                 }
 
-                if USetupData.AutoPartition != 0 {
-                    CurrentPartition = ListUi.CurrentPartition;
-                    // TODO: Do more checks, and loop until we find a valid partition.
-                    break 'CreateInstallPartition;
+                // Not in the C, which takes the first entry of the whole list, on whatever disk it is: only free
+                // space on the disk that the answer file names.
+                if USetupData.AutoPartition != 0 && !NamedDisk.is_null() {
+                    let Head = &raw mut (*NamedDisk).PrimaryPartListHead;
+                    let mut Link = (*Head).Flink;
+                    while Link != Head {
+                        let Part: PPARTENTRY = CONTAINING_RECORD!(Link, PARTENTRY, ListEntry);
+                        if (*Part).IsPartitioned == 0
+                            && IsMediumLargeEnough(GetPartEntrySizeInBytes!(Part)) != 0
+                        {
+                            CurrentPartition = Part;
+                            break 'CreateInstallPartition;
+                        }
+                        Link = (*Link).Flink;
+                    }
                 }
+                CurrentPartition = core::ptr::null_mut();
+                PopupError(
+                    b"Setup can't use the disk or the partition that the answer file names.\nNothing has been written to any disk.\n\nPress ENTER to choose a partition yourself.\0"
+                        .as_ptr() as *const i8,
+                    MUIGetString(STRING_CONTINUE),
+                    Ir,
+                    POPUP_WAIT_ENTER,
+                );
             }
+            // Not in the C: from here on somebody chooses by hand, so they get the same questions and warnings as
+            // without an answer file.
+            DPRINT1!(
+                b"[USETUP] the answer file chose no partition: going on by hand\n\0".as_ptr()
+                    as *const i8
+            );
+            IsUnattendedSetup = (FALSE) as BOOLEAN;
+            return SELECT_PARTITION_PAGE;
         }
 
         loop {
@@ -1422,6 +1558,36 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
             CONSOLE_SetStatusText(MUIGetString(uID));
 
             CONSOLE_ConInKey(Ir);
+
+            // Not in the C, which takes it for granted that a partition or an empty space is selected. The list
+            // has neither when every disk has a GPT, whose partitions setup doesn't read.
+            if CurrentPartition.is_null()
+                && matches!(
+                    (*Ir).Event.KeyEvent.wVirtualKeyCode as u32,
+                    VK_RETURN | 0x43 /* C */ | 0x44 /* D */ | 0x45 /* E */
+                )
+            {
+                let mut Entry = (*PartitionList).DiskListHead.Flink;
+                let mut Gpt = false;
+                while Entry != &raw mut (*PartitionList).DiskListHead {
+                    Gpt |= (*CONTAINING_RECORD!(Entry, DISKENTRY, ListEntry)).DiskStyle
+                        == PARTITION_STYLE_GPT;
+                    Entry = (*Entry).Flink;
+                }
+                PopupError(
+                    if Gpt {
+                        b"Setup can't install ReactOS on a disk with a GUID partition table\n(GPT) yet. Nothing on this disk has been changed.\n\nPress ENTER to return to the list of partitions.\0"
+                            .as_ptr()
+                    } else {
+                        b"There is no partition or unpartitioned space on this disk\nto install ReactOS on.\n\nPress ENTER to return to the list of partitions.\0"
+                            .as_ptr()
+                    } as *const i8,
+                    MUIGetString(STRING_CONTINUE),
+                    Ir,
+                    POPUP_WAIT_ENTER,
+                );
+                return SELECT_PARTITION_PAGE;
+            }
 
             if (*Ir).Event.KeyEvent.uChar.AsciiChar == 0x00
                 && ((*Ir).Event.KeyEvent.wVirtualKeyCode) as u32 == VK_F3
@@ -1479,6 +1645,9 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                     return SELECT_PARTITION_PAGE;
                 }
 
+                if let Some(Page) = AskToUseDisk(Ir, (*CurrentPartition).DiskEntry, false) {
+                    return Page;
+                }
                 PartCreateType = PartTypeData;
                 return CREATE_PARTITION_PAGE;
             } else if ((*Ir).Event.KeyEvent.wVirtualKeyCode) as u32 == 'E' as u32 {
@@ -1499,6 +1668,9 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                     return SELECT_PARTITION_PAGE;
                 }
 
+                if let Some(Page) = AskToUseDisk(Ir, (*CurrentPartition).DiskEntry, false) {
+                    return Page;
+                }
                 PartCreateType = PartTypeExtended;
                 return CREATE_PARTITION_PAGE;
             } else if ((*Ir).Event.KeyEvent.wVirtualKeyCode) as u32 == 'D' as u32 {
@@ -1562,24 +1734,8 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     ASSERT!(CurrentPartition);
     ASSERT!(IsContainerPartition!((*CurrentPartition).PartitionType) == false);
 
-    /* Create the partition if the selected region is empty */
-    if (*CurrentPartition).IsPartitioned == 0 {
-        Error = PartitionCreateChecks(CurrentPartition, 0, 0);
-        if Error != NOT_AN_ERROR {
-            MUIDisplayError(Error, Ir, POPUP_WAIT_ANY_KEY);
-            return SELECT_PARTITION_PAGE;
-        }
-
-        /* Automatically create the partition on the whole empty space;
-         * it will be formatted later with default parameters */
-        CreatePartition(PartitionList, CurrentPartition, 0, 0);
-        ASSERT!((*CurrentPartition).IsPartitioned);
-        if !(*CurrentPartition).Volume.is_null() {
-            (*(*CurrentPartition).Volume).New |= (VOLUME_NEW_AUTOCREATE) as u8;
-        }
-    }
-
-    /* Verify the target medium size */
+    /* Verify the target medium size. The C does this after it has made the partition, which stayed
+     * in the list when it was too small. */
     MaxTargetSize = GetPartEntrySizeInBytes!(CurrentPartition);
     if IsMediumLargeEnough(MaxTargetSize) == 0 {
         MUIDisplayError(
@@ -1589,6 +1745,30 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
             USetupData.RequiredPartitionDiskSpace,
         );
         return SELECT_PARTITION_PAGE; /* Let the user select another partition */
+    }
+
+    AutoCreated = (core::ptr::null_mut(), 0);
+
+    /* Create the partition if the selected region is empty */
+    if (*CurrentPartition).IsPartitioned == 0 {
+        Error = PartitionCreateChecks(CurrentPartition, 0, 0);
+        if Error != NOT_AN_ERROR {
+            MUIDisplayError(Error, Ir, POPUP_WAIT_ANY_KEY);
+            return SELECT_PARTITION_PAGE;
+        }
+
+        if let Some(Page) = AskToUseDisk(Ir, (*CurrentPartition).DiskEntry, false) {
+            return Page;
+        }
+
+        /* Automatically create the partition on the whole empty space;
+         * it will be formatted later with default parameters */
+        AutoCreated = (CurrentPartition, (*(*CurrentPartition).DiskEntry).Dirty);
+        CreatePartition(PartitionList, CurrentPartition, 0, 0);
+        ASSERT!((*CurrentPartition).IsPartitioned);
+        if !(*CurrentPartition).Volume.is_null() {
+            (*(*CurrentPartition).Volume).New |= (VOLUME_NEW_AUTOCREATE) as u8;
+        }
     }
 
     InstallPartition = CurrentPartition;
@@ -1956,6 +2136,43 @@ unsafe extern "C" fn StartPartitionOperationsPage(Ir: PINPUT_RECORD) -> PAGE_NUM
         return QUIT_PAGE;
     }
 
+    // Not in the C: what the answers below need to be taken back. `InitSystemPartition` can make a system
+    // partition and changes the active one. None of it is written before the last answer.
+    let mut Partitions: [(PPARTENTRY, BOOLEAN); 256] = [(core::ptr::null_mut(), 0); 256];
+    let mut Disks: [(PDISKENTRY, BOOLEAN); 64] = [(core::ptr::null_mut(), 0); 64];
+    let OldSystemPartition = (*PartitionList).SystemPartition;
+    let mut Complete = true;
+    let (mut PartitionCount, mut DiskCount) = (0, 0);
+    let mut DiskLink = (*PartitionList).DiskListHead.Flink;
+    while DiskLink != &raw mut (*PartitionList).DiskListHead {
+        let Disk: PDISKENTRY = CONTAINING_RECORD!(DiskLink, DISKENTRY, ListEntry);
+        DiskLink = (*DiskLink).Flink;
+        match Disks.get_mut(DiskCount) {
+            Some(Slot) => *Slot = (Disk, (*Disk).Dirty),
+            None => Complete = false,
+        }
+        DiskCount += 1;
+        for Head in [
+            &raw mut (*Disk).PrimaryPartListHead,
+            &raw mut (*Disk).LogicalPartListHead,
+        ] {
+            let mut Link = (*Head).Flink;
+            while Link != Head {
+                let Part: PPARTENTRY = CONTAINING_RECORD!(Link, PARTENTRY, ListEntry);
+                Link = (*Link).Flink;
+                if (*Part).IsPartitioned != 0 {
+                    match Partitions.get_mut(PartitionCount) {
+                        Some(Slot) => *Slot = (Part, (*Part).BootIndicator),
+                        None => Complete = false,
+                    }
+                    PartitionCount += 1;
+                }
+            }
+        }
+    }
+
+    FormatAnswers = [NO_ANSWER; 64];
+
     Success = InitSystemPartition(
         PartitionList,
         InstallPartition,
@@ -1963,13 +2180,112 @@ unsafe extern "C" fn StartPartitionOperationsPage(Ir: PINPUT_RECORD) -> PAGE_NUM
         Some(FsVolCallback),
         &mut FsVolContext as *mut FSVOL_CONTEXT as *mut core::ffi::c_void,
     );
-    if Success == 0 {
-        return FsVolContext.NextPageOnAbort;
+    let SystemPartitionFound = Success != 0;
+
+    if SystemPartitionFound {
+        if (*SystemPartition).New != 0 && !(*SystemPartition).Volume.is_null() {
+            (*(*SystemPartition).Volume).New |= (VOLUME_NEW_AUTOCREATE) as u8;
+        }
+
+        // The volumes that `FsVolCommitOpsQueue` formats, in its order. An upgrade formats nothing.
+        if RepairUpdateFlag == 0 {
+            let mut Count = 0;
+            let mut Ask = |Volume: PVOLENTRY| -> bool {
+                let mut Answer = FORMAT_ANSWER {
+                    Volume,
+                    Result: SelectFileSystemPage(&mut FsVolContext, Volume),
+                    ..NO_ANSWER
+                };
+                if Answer.Result == FSVOL_DOIT {
+                    Answer.FileSystem = (*(*FileSystemList).Selected).FileSystem;
+                    Answer.QuickFormat = (*(*FileSystemList).Selected).QuickFormat;
+                    Answer.Result = FormatPartitionPage(&mut FsVolContext, Volume);
+                }
+                if Answer.Result == FSVOL_ABORT {
+                    return false;
+                }
+                if Count < 64 {
+                    FormatAnswers[Count] = Answer;
+                    Count += 1;
+                }
+                true
+            };
+            let (System, Install) = ((*SystemPartition).Volume, (*InstallPartition).Volume);
+            let mut Going =
+                (System == Install || (*System).FormatState != Unformatted || Ask(System))
+                    && Ask(Install);
+            let mut Link = (*PartitionList).VolumesList.Flink;
+            while Going && Link != &raw mut (*PartitionList).VolumesList {
+                let Volume: PVOLENTRY = CONTAINING_RECORD!(Link, VOLENTRY, ListEntry);
+                Link = (*Link).Flink;
+                if Volume != System
+                    && Volume != Install
+                    && (*Volume).New != 0
+                    && (*Volume).FormatState == Unformatted
+                {
+                    Going = Ask(Volume);
+                }
+            }
+            Success = Going as BOOLEAN;
+        }
     }
 
-    if (*SystemPartition).New != 0 && !(*SystemPartition).Volume.is_null() {
-        (*(*SystemPartition).Volume).New |= (VOLUME_NEW_AUTOCREATE) as u8;
+    if Success == 0 {
+        // An upgrade has no list of partitions to go back to: it would come straight back here with the same question.
+        let mut NextPage = FsVolContext.NextPageOnAbort;
+        if RepairUpdateFlag != 0 && NextPage == SELECT_PARTITION_PAGE {
+            RepairUpdateFlag = (FALSE) as BOOLEAN;
+            IsUnattendedSetup = (FALSE) as BOOLEAN;
+            NextPage = UPGRADE_REPAIR_PAGE;
+        }
+
+        // Escape: everything as it was before this page, so that nothing of it is written later for a disk
+        // that the user no longer wants.
+        FormatAnswers = [NO_ANSWER; 64];
+        ResetFileSystemList();
+        InstallPartition = core::ptr::null_mut();
+        if !Complete {
+            // More partitions than there is room for above: read the disks anew
+            DestroyPartitionList(PartitionList);
+            PartitionList = core::ptr::null_mut();
+            CurrentPartition = core::ptr::null_mut();
+            AutoCreated = (core::ptr::null_mut(), 0);
+            SystemPartition = core::ptr::null_mut();
+            return NextPage;
+        }
+
+        let Partitions = &mut Partitions[..PartitionCount];
+        for &mut (Part, Active) in Partitions.iter_mut() {
+            (*Part).BootIndicator = Active;
+        }
+        if SystemPartitionFound && !Partitions.iter().any(|&(Part, _)| Part == SystemPartition) {
+            DeletePartition(PartitionList, SystemPartition, core::ptr::null_mut());
+        }
+        SystemPartition = core::ptr::null_mut();
+        let (Made, MadeDirty) = AutoCreated;
+        AutoCreated = (core::ptr::null_mut(), 0);
+        if !Made.is_null() {
+            let Disk = (*Made).DiskEntry;
+            DeletePartition(PartitionList, Made, &mut CurrentPartition);
+            if let Some(Slot) = Disks.iter_mut().find(|Slot| Slot.0 == Disk) {
+                Slot.1 = MadeDirty;
+            }
+        }
+        for &mut (Part, Active) in Partitions.iter_mut() {
+            if Part != Made {
+                let Layout = (*(*Part).DiskEntry).LayoutBuffer;
+                (*(&raw mut (*Layout).PartitionEntry as *mut PARTITION_INFORMATION)
+                    .add((*Part).PartitionIndex as usize))
+                .BootIndicator = Active;
+            }
+        }
+        for &(Disk, Dirty) in &Disks[..DiskCount] {
+            (*Disk).Dirty = Dirty;
+        }
+        (*PartitionList).SystemPartition = OldSystemPartition;
+        return NextPage;
     }
+    AutoCreated = (core::ptr::null_mut(), 0);
 
     CONSOLE_ClearScreen();
     CONSOLE_Flush();
@@ -2054,7 +2370,20 @@ unsafe extern "C" fn SelectFileSystemPage(
 
     DPRINT!("SelectFileSystemPage()\n");
 
-    ForceFormat = ((*Volume).New != 0 || (*Volume).FormatState == Unformatted) as BOOLEAN;
+    // Not in the C: "keep" only for a file system that setup can install on, and then it is preselected. The C
+    // offers it for every partition that isn't new, NTFS included, and preselects the format.
+    let CanKeep = (*Volume).New == 0
+        && (*Volume).FormatState == _FORMATSTATE_Formatted
+        && [
+            RUSTCONV_WSTR_A953DDDD78B1.as_ptr(),
+            WSTR_FAT32.as_ptr(),
+            RUSTCONV_WSTR_BE0DEB469A7B.as_ptr(),
+        ]
+        .iter()
+        .any(|&Name| _wcsicmp((*Volume).Info.FileSystem.as_ptr(), Name) == 0);
+    ForceFormat = ((*Volume).New != 0
+        || (*Volume).FormatState == Unformatted
+        || (IsUnattendedSetup == 0 && !CanKeep)) as BOOLEAN;
 
     'Restart: loop {
         ResetFileSystemList();
@@ -2138,6 +2467,17 @@ unsafe extern "C" fn SelectFileSystemPage(
             return FSVOL_ABORT;
         }
 
+        if IsUnattendedSetup == 0 && CanKeep {
+            let mut Link = (*FileSystemList).ListHead.Flink;
+            while Link != &raw mut (*FileSystemList).ListHead {
+                let Item: PFILE_SYSTEM_ITEM = CONTAINING_RECORD!(Link, FILE_SYSTEM_ITEM, ListEntry);
+                if (*Item).FileSystem.is_null() {
+                    (*FileSystemList).Selected = Item;
+                }
+                Link = (*Link).Flink;
+            }
+        }
+
         if IsUnattendedSetup != 0 {
             if USetupData.FormatPartition != 0 {
                 return FSVOL_DOIT;
@@ -2196,6 +2536,10 @@ unsafe extern "C" fn FormatPartitionPage(
     let DiskEntry: *mut DISKENTRY = (*PartEntry).DiskEntry;
     let mut LineBuffer: [i8; 100] = [0; 100];
 
+    // Not in the C, where Enter formats: a partition that wasn't made in this setup may hold files, also when
+    // setup doesn't know its file system. It is formatted with L only, as it is deleted with L.
+    let MayHoldFiles = (*Volume).New == 0 && IsUnattendedSetup == 0;
+
     'Restart: loop {
         CONSOLE_ClearScreen();
         CONSOLE_Flush();
@@ -2211,6 +2555,17 @@ unsafe extern "C" fn FormatPartitionPage(
             MUIGetString(STRING_HDDISK2),
             LineBuffer.as_ptr(),
         );
+
+        if MayHoldFiles {
+            MUIClearStyledText(
+                FORMAT_PARTITION_PAGE,
+                (TEXT_ID_FORMAT_PROMPT) as INT,
+                (TEXT_TYPE_REGULAR) as INT,
+            );
+            CONSOLE_SetTextXY(8, 18, MUIGetString(STRING_FORMATWARNING));
+            MUISetText(DELETE_PARTITION_PAGE, (TEXT_ID_DATA_LOST) as INT);
+            CONSOLE_SetStatusText(MUIGetString(STRING_FORMATSTATUS));
+        }
 
         loop {
             if IsUnattendedSetup == 0 {
@@ -2228,8 +2583,9 @@ unsafe extern "C" fn FormatPartitionPage(
             } else if ((*Ir).Event.KeyEvent.wVirtualKeyCode as i32) as u32 == VK_ESCAPE {
                 (*FsVolContext).NextPageOnAbort = SELECT_PARTITION_PAGE;
                 return FSVOL_ABORT;
-            } else if ((*Ir).Event.KeyEvent.wVirtualKeyCode as i32) as u32 == VK_RETURN
-                || IsUnattendedSetup != 0
+            } else if IsUnattendedSetup != 0
+                || (*Ir).Event.KeyEvent.wVirtualKeyCode as u32
+                    == if MayHoldFiles { 'L' as u32 } else { VK_RETURN }
             {
                 MUIClearStyledText(FORMAT_PARTITION_PAGE, (TEXT_ID_FORMAT_PROMPT) as INT, (TEXT_TYPE_REGULAR) as INT);
                 CONSOLE_SetStatusText(MUIGetString(STRING_PLEASEWAIT));
@@ -2273,6 +2629,26 @@ unsafe extern "system" fn FsVolCallback(
                 let SystemPartitionArg: *mut PARTENTRY = Param1 as *mut PARTENTRY;
 
                 (*FsVolContext).NextPageOnAbort = SELECT_PARTITION_PAGE;
+                // Not in the C: it would go on another disk than the chosen one, see `InitSystemPartition`.
+                if Param2 != 0 {
+                    if IsUnattendedSetup != 0 {
+                        PopupError(
+                            b"The computer starts from another disk than the one that the answer file\nnames. Setup doesn't write to that disk unasked.\nNothing has been written to any disk.\n\nPress ENTER to choose a partition yourself.\0"
+                                .as_ptr() as *const i8,
+                            MUIGetString(STRING_CONTINUE),
+                            Ir,
+                            POPUP_WAIT_ENTER,
+                        );
+                        return FSVOL_ABORT;
+                    }
+                    return match AskToUseDisk(Ir, (*SystemPartitionArg).DiskEntry, true) {
+                        Some(Page) => {
+                            (*FsVolContext).NextPageOnAbort = Page;
+                            FSVOL_ABORT
+                        }
+                        None => FSVOL_DOIT,
+                    };
+                }
                 if ChangeSystemPartitionPage(Ir, SystemPartitionArg) != 0 {
                     return FSVOL_DOIT;
                 }
@@ -2287,9 +2663,26 @@ unsafe extern "system" fn FsVolCallback(
                     }
 
                     ERROR_SYSTEM_PARTITION_NOT_FOUND => {
+                        // Not in the C: the disk that the BIOS starts from holds something setup can't read.
+                        let Head = &raw mut (*PartitionList).DiskListHead;
+                        let mut Link = (*Head).Flink;
+                        let mut BootDiskHoldsData = false;
+                        while Link != Head {
+                            let Disk: PDISKENTRY = CONTAINING_RECORD!(Link, DISKENTRY, ListEntry);
+                            if (*Disk).MediaType == FixedMedia && (*Disk).BiosFound != 0 {
+                                BootDiskHoldsData = (*Disk).HoldsUnknownData != 0;
+                                break;
+                            }
+                            Link = (*Link).Flink;
+                        }
                         PopupError(
+                            if BootDiskHoldsData {
+                                b"Your computer starts from another disk than the one you chose.\nThat disk seems to hold data, so Setup leaves it as it is.\nNothing has been written to any disk.\n\nTo install on the disk you chose, put it first in the boot order\nin your computer's BIOS settings. Then start Setup again.\n\nPress ENTER to return to the list of partitions.\0"
+                                    .as_ptr() as *const i8
+                            } else {
                             b"The ReactOS Setup could not find a supported system partition\non your system or could not create a new one. Without such a partition\nthe Setup program cannot install ReactOS.\nPress ENTER to return to the partition selection list.\0"
-                                .as_ptr() as *const i8,
+                                .as_ptr() as *const i8
+                            },
                             MUIGetString(STRING_CONTINUE),
                             Ir,
                             POPUP_WAIT_ENTER,
@@ -2441,6 +2834,22 @@ unsafe extern "system" fn FsVolCallback(
             FSVOLNOTIFY_STARTFORMAT => {
                 let FmtInfo: *mut FORMAT_VOLUME_INFO = Param1 as *mut FORMAT_VOLUME_INFO;
                 let mut Result: FSVOL_OP;
+
+                // An answer counts once: after an error, the pages come up again
+                for Slot in 0..64 {
+                    let Answer = FormatAnswers[Slot];
+                    if !Answer.Volume.is_null() && Answer.Volume == (*FmtInfo).Volume {
+                        FormatAnswers[Slot] = NO_ANSWER;
+                        if !Answer.FileSystem.is_null() {
+                            let mut Item: FILE_SYSTEM_ITEM = core::mem::zeroed();
+                            Item.FileSystem = Answer.FileSystem;
+                            Item.QuickFormat = Answer.QuickFormat;
+                            CONSOLE_ClearScreen();
+                            StartFormat(FmtInfo, &mut Item);
+                        }
+                        return Answer.Result;
+                    }
+                }
 
                 Result = SelectFileSystemPage(FsVolContext, (*FmtInfo).Volume);
                 if Result != FSVOL_DOIT {

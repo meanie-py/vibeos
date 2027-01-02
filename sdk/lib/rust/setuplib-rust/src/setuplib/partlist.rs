@@ -1,8 +1,9 @@
-use crate::setuplib::volutil::DismountVolume;
+use crate::setuplib::devutils::pOpenDevice;
+use crate::setuplib::diskdata::holds_unknown_data;
 use crate::setuplib::fsrec::FileSystemToMBRPartitionType;
 use crate::setuplib::registry::GetRootKeyByPredefKey;
+use crate::setuplib::volutil::DismountVolume;
 use crate::setuplib::volutil::MountVolume;
-use crate::setuplib::devutils::pOpenDevice;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
 pub static RUSTCONV_WSTR_0C22BC20BFAC: [u16; 7] = [0x0025u16, 0x0073, 0x005C, 0x0025, 0x006C, 0x0075, 0x0000];
@@ -1972,6 +1973,58 @@ unsafe extern "C" fn AddDiskToList(
         }
     }
 
+    if GetPartitionCount(&raw mut (*DiskEntry).PrimaryPartListHead) == 0 {
+        // The size from the geometry ends with the last whole cylinder, before the end of the disk.
+        let mut Length: i64 = 0;
+        Status = NtDeviceIoControlFile(
+            FileHandle,
+            core::ptr::null_mut(),
+            None,
+            core::ptr::null_mut(),
+            &mut Iosb,
+            (IOCTL_DISK_GET_LENGTH_INFO) as ULONG,
+            core::ptr::null_mut(),
+            0,
+            &raw mut Length as PVOID,
+            core::mem::size_of::<i64>() as ULONG,
+        );
+        if NT_SUCCESS!(Status) == 0 {
+            DPRINT1!(
+                "No length for disk %lu (Status 0x%08lx)\n",
+                DiskNumber,
+                Status
+            );
+            Length = 0;
+        }
+        let HasTable = (*DiskEntry).DiskStyle == PARTITION_STYLE_MBR;
+        let Start = if HasTable {
+            i64::from((*DiskEntry).BytesPerSector)
+        } else {
+            0
+        };
+        if holds_unknown_data(Length, Start, |Offset, Buffer| {
+            FileOffset.QuadPart = Offset;
+            let Status = NtReadFile(
+                FileHandle,
+                core::ptr::null_mut(),
+                None,
+                core::ptr::null_mut(),
+                &mut Iosb,
+                Buffer.as_mut_ptr() as PVOID,
+                Buffer.len() as ULONG,
+                &mut FileOffset,
+                core::ptr::null_mut(),
+            );
+            NT_SUCCESS!(Status) != 0 && Iosb.Information as usize == Buffer.len()
+        }) {
+            DPRINT1!(
+                "Disk %lu has no partitions, but it isn't empty\n",
+                DiskNumber
+            );
+            (*DiskEntry).HoldsUnknownData = (TRUE) as u8;
+        }
+    }
+
     ScanForUnpartitionedDiskSpace(DiskEntry);
 }
 
@@ -3138,7 +3191,14 @@ pub unsafe extern "C" fn FindSupportedSystemPartition(
 
                 CandidatePartition = core::ptr::null_mut();
 
-                DiskEntry = GetSystemDisk(List);
+                // Not in the C: UEFI starts from any disk, so setup stays on the one that was chosen.
+                let uefi =
+                    !AlternativeDisk.is_null() && crate::setuplib::setuplib::BootedFromUefi();
+                DiskEntry = if uefi {
+                    AlternativeDisk
+                } else {
+                    GetSystemDisk(List)
+                };
                 if DiskEntry.is_null() {
                     current_block = 1;
                     continue;
@@ -3150,7 +3210,11 @@ pub unsafe extern "C" fn FindSupportedSystemPartition(
                     continue;
                 }
 
-                ActivePartition = (*List).SystemPartition;
+                ActivePartition = if uefi {
+                    GetActiveDiskPartition(DiskEntry)
+                } else {
+                    (*List).SystemPartition
+                };
                 if !ActivePartition.is_null() && IsSupportedActivePartition(ActivePartition) != 0 {
                     CandidatePartition = ActivePartition;
 
@@ -3189,7 +3253,13 @@ pub unsafe extern "C" fn FindSupportedSystemPartition(
                         continue;
                     }
 
-                    if GetPartitionCount(&raw mut (*DiskEntry).PrimaryPartListHead) < 4 {
+                    // Not in the C: no partition is made on a disk that holds something and that the user didn't
+                    // choose. Once they have made one there, it is found above.
+                    let PartitionCount =
+                        GetPartitionCount(&raw mut (*DiskEntry).PrimaryPartListHead);
+                    if PartitionCount < 4
+                        && (PartitionCount != 0 || (*DiskEntry).HoldsUnknownData == 0)
+                    {
                         ListEntry = (*DiskEntry).PrimaryPartListHead.Flink;
                         while ListEntry != &raw mut (*DiskEntry).PrimaryPartListHead {
                             PartEntry = CONTAINING_RECORD!(ListEntry, PARTENTRY, ListEntry);
