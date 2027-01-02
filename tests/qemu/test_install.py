@@ -58,6 +58,7 @@ from __future__ import annotations
 import configparser
 import errno
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -913,19 +914,26 @@ def _lay_out_neighbour(disk: Path, work: Path) -> None:
     # Not active: a CD started by a BIOS would then start the disk.
     write_partitions(disk, work, [(0x0C, _NEIGHBOUR_START, _NEIGHBOUR_SIZE, volume, False)])
     volume.unlink()
-    (work / "neighbour.sha256").write_text(
-        partition_sha256(disk, work, _NEIGHBOUR_START, _NEIGHBOUR_SIZE)
-    )
+    (work / "neighbour.sha256").write_text(_neighbour_sha256(disk, work))
+
+
+def _neighbour_sha256(disk: Path, work: Path) -> str:
+    """Of the whole partition, without the marks of a shutdown."""
+    part = work / "partition.raw"
+    copy_partition(disk, part, _NEIGHBOUR_START, _NEIGHBOUR_SIZE)
+    volume = bytearray(part.read_bytes())
+    part.unlink()
+    fat_folders.set_back_shutdown_marks(volume)
+    return hashlib.sha256(volume).hexdigest()
 
 
 def _check_neighbour(disk: Path, work: Path, stage: str, whole: bool) -> list[str]:
-    """The partition that was there first: every byte after setup, which has no business there, and
-    the file after the installed system, which mounts it."""
+    """The partition that was there first: every byte after setup, which has no business there (only
+    its shutdown marks the volume as clean), and the file after the installed system, which mounts
+    the volume."""
     if whole:
         what = f"the {_NEIGHBOUR_SIZE // 2048} MiB of the partition"
-        good = (work / "neighbour.sha256").read_text() == partition_sha256(
-            disk, work, _NEIGHBOUR_START, _NEIGHBOUR_SIZE
-        )
+        good = (work / "neighbour.sha256").read_text() == _neighbour_sha256(disk, work)
     else:
         what, part = _NEIGHBOUR_FILE, work / "neighbour-after.img"
         copy_partition(disk, part, _NEIGHBOUR_START, _NEIGHBOUR_SIZE)
