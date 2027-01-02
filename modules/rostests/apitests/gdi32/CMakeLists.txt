@@ -28,6 +28,7 @@ list(APPEND SOURCE
     ExcludeClipRect.c
     ExtCreatePen.c
     ExtCreateRegion.c
+    FontChoice.c
     FrameRgn.c
     GdiConvertBitmap.c
     GdiConvertBrush.c

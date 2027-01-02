@@ -448,6 +448,22 @@ pub unsafe extern "system" fn LogFontW2A(pA: LPLOGFONTA, pW: *const LOGFONTW) {
     (*pA).lfFaceName[(LF_FACESIZE - 1) as usize] = 0;
 }
 
+/// The C has no such function: its CreateFontIndirectExA calls EnumLogFontExW2A, which converts
+/// the other way.
+pub unsafe fn EnumLogFontExA2W(fontW: &mut ENUMLOGFONTEXW, fontA: &ENUMLOGFONTEXA) {
+    LogFontA2W(&mut fontW.elfLogFont, &fontA.elfLogFont);
+    let names = [
+        (&fontA.elfFullName[..], &mut fontW.elfFullName[..]),
+        (&fontA.elfStyle[..], &mut fontW.elfStyle[..]),
+        (&fontA.elfScript[..], &mut fontW.elfScript[..]),
+    ];
+    for (from, to) in names {
+        let len = to.len();
+        MultiByteToWideChar(CP_THREAD_ACP, 0, from.as_ptr() as LPCSTR, len as INT, to.as_mut_ptr(), len as INT);
+        to[len - 1] = 0;
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn EnumLogFontExW2A(
     fontA: LPENUMLOGFONTEXA,

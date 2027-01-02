@@ -1,0 +1,6 @@
+# Tests dbghelp-rust's exports.rs on the host with damaged files: a boot only loads good ones.
+[package]
+name = "dbghelp-exports-test"
+version = "0.1.0"
+edition = "2021"
+publish = false

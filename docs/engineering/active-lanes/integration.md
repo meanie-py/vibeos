@@ -245,9 +245,12 @@ them back until the file is gone. `VIBEOS_JOB_CLASS=integration` isn't held eith
 A lane that passes only on a retry is green, but its first attempt is kept: `summary.json`'s
 `matrix.<lane>.first_attempt` holds the classification, run dir, signature and origin
 (`guest` or `host`), and the gate's `recovered` stage lists every such lane as
-`<lane>: <signature> [<origin>] (<run_dir>) NEW|known: ...`. NEW means the signature is in
-neither the flake ledger from before the gate nor the roadmap's "Known bugs & flakes" (the
-stage then warns). Copy every `recovered` line into the landing report; for a NEW guest one,
+`<lane>: <signature> [<origin>] (<run_dir>) NEW|known: ...; then green (<run_dir>)`. NEW means the
+signature is in neither the flake ledger from before the gate nor the roadmap's "Known bugs &
+flakes" (the stage then warns). A program that ended with an exception is known only if one entry
+names the code, the module and the function of its first exception; a code or a count alone never
+is. A failed check that the roadmap explains can get a `repeat` row in its suite's ratchet: if
+nothing else got worse, the gate repeats that lane once. Copy every `recovered` line into the landing report; for a NEW guest one,
 file a roadmap entry or message the owning lane with the run dir. Retries are how two OS bugs
 hid for days in December 2026 (`first_attempt.rs` has the story).
 
@@ -267,8 +270,9 @@ cause, not just the instance.
 ## Rules that still apply
 
 Everything in `AGENTS.md`. In particular: never revert a Rust translation to C or hide one
-from the build to get a gate green; never delete a translated `.rs`; never run a paid
-`rustconv translate`; never broad-kill QEMUs (`./vibeos-cli kill`); report every landing to
+from the build to get a gate green; take a deleted `.rs` only if the request names it and what
+replaces it, nothing uses it, and the control plane agrees (the landing text names it too);
+never run a paid `rustconv translate`; never broad-kill QEMUs (`./vibeos-cli kill`); report every landing to
 the user.
 
 ## Owed (not yet built)

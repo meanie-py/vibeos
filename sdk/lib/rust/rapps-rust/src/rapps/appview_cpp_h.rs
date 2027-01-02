@@ -1316,7 +1316,13 @@ impl CAppsListView {
             (*this_).ItemCount += 1;
             return (TRUE) as BOOL;
         } else if (*this_).ApplicationViewType == AppViewTypeAvailableApps {
-            let Index: INT = (*this_).AddItem((*this_).ItemCount, IconIndex, (*AppInfo).szDisplayName.GetString(), AppInfo as LPARAM);
+            let name = (*(AppInfo as *const CAvailableApplicationInfo)).ListName();
+            let Index: INT = (*this_).AddItem(
+                (*this_).ItemCount,
+                IconIndex,
+                name.GetString(),
+                AppInfo as LPARAM,
+            );
             if Index == -1 {
                 return (FALSE) as BOOL;
             }

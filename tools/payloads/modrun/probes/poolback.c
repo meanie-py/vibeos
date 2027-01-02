@@ -34,6 +34,8 @@ static INT result[CHARS];
 static void *unreadable;
 static void *font;
 static DWORD font_size;
+static LOGFONTW font_face; /* what to ask for to get that font */
+static WCHAR this_file[MAX_PATH];
 
 /* Bytes of kernel pool in use, or 0 when the kernel doesn't say. */
 static SIZE_T pool_used(void)
@@ -72,6 +74,51 @@ static int font_good(void)
     return handle && fonts && RemoveFontMemResourceEx(handle);
 }
 
+/* Draws with a font from memory, which goes away while it is selected, and draws again. */
+static int font_selected(void)
+{
+    DWORD fonts = 0;
+    HANDLE handle = AddFontMemResourceEx(font, font_size, NULL, &fonts);
+    HFONT object = CreateFontIndirectW(&font_face);
+    HGDIOBJ old = SelectObject(memory_dc, object);
+    SIZE size;
+    int ok = handle && object && old;
+
+    ok &= TextOutW(memory_dc, 0, 0, text, 20) && GetTextExtentPoint32W(memory_dc, text, 20, &size);
+    ok &= RemoveFontMemResourceEx(handle);
+    ok &= TextOutW(memory_dc, 0, 0, text, 20) && GetTextExtentPoint32W(memory_dc, text, 20, &size);
+    SelectObject(memory_dc, old);
+    return ok && DeleteObject(object);
+}
+
+/* The same in a process that ends with the font loaded and selected. */
+static int font_left_behind(void)
+{
+    WCHAR line[MAX_PATH + 16];
+    STARTUPINFOW startup = { sizeof(startup) };
+    PROCESS_INFORMATION process;
+    DWORD code = 1;
+
+    wsprintfW(line, L"\"%s\" child", this_file);
+    if (!CreateProcessW(this_file, line, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &process))
+        return 0;
+    if (WaitForSingleObject(process.hProcess, 60000) == WAIT_OBJECT_0)
+        GetExitCodeProcess(process.hProcess, &code);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return code == 0;
+}
+
+static int child(void)
+{
+    DWORD fonts = 0;
+
+    if (!AddFontMemResourceEx(font, font_size, NULL, &fonts) || !fonts)
+        return 2;
+    SelectObject(memory_dc, CreateFontIndirectW(&font_face));
+    return TextOutW(memory_dc, 0, 0, text, 20) ? 0 : 3;
+}
+
 static int font_bad(void)
 {
     DWORD fonts = 0;
@@ -96,6 +143,10 @@ static void run(const char *what, int (*call)(void), int rounds)
 
 static void load_font(void)
 {
+    BOOL (WINAPI *describe)(const WCHAR *, DWORD *, void *, DWORD) =
+        (void *)GetProcAddress(GetModuleHandleW(L"gdi32.dll"), "GetFontResourceInfoW");
+    LOGFONTW faces[8];
+    DWORD size = sizeof(faces);
     WCHAR folder[MAX_PATH], path[MAX_PATH * 2];
     WIN32_FIND_DATAW found;
     HANDLE search, file;
@@ -114,9 +165,11 @@ static void load_font(void)
     if (!font || !ReadFile(file, font, found.nFileSizeLow, &font_size, NULL))
         font_size = 0;
     CloseHandle(file);
+    if (describe && describe(path, &size, faces, 2 /* as LOGFONTs */))
+        font_face = faces[0];
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     HMODULE win32u = LoadLibraryW(L"win32u.dll");
     HBITMAP bitmap;
@@ -138,8 +191,11 @@ int main(void)
     for (i = 0; i < CHARS; i++)
         text[i] = L'a' + i % 26;
     load_font();
+    GetModuleFileNameW(NULL, this_file, MAX_PATH);
+    if (argc > 1)
+        return child();
     printf("setup: calls=%d dc=%d font=%d\n", stretch && widths, memory_dc && bitmap && unreadable,
-           font_size != 0);
+           font_size && font_face.lfFaceName[0]);
     if (!stretch || !widths)
         return 1;
 
@@ -159,10 +215,9 @@ int main(void)
     run("widths, no such dc", widths_no_dc, ROUNDS);
     run("widths, unreadable text", widths_no_text, ROUNDS);
     run("font, not a font", font_bad, ROUNDS);
-    /* Only that a font still loads: what it keeps is an open row in the roadmap. */
-    for (i = 0; i < 5 && font_good(); i++)
-        ;
-    printf("font: succeeded=%s\n", i == 5 ? "all" : i ? "some" : "none");
+    run("font", font_good, ROUNDS / 4);
+    run("font, removed while selected", font_selected, ROUNDS / 4);
+    run("font, its process ended", font_left_behind, 50);
     puts("probe done");
     return 0;
 }

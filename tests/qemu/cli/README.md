@@ -578,7 +578,11 @@ and `NET_FLAKE` and a slow `HANG_TIMEOUT` keep their last attempt for then
 (`gate_run::retry_waits`). Retry-eligible: a *documented*
 flake (`KNOWN_FLAKE` / `FLAKY`), an environment failure (`LAUNCH_FAIL`), a serial line
 that broke while QEMU ran on (`SERIAL_LOST`: QEMU's own copy of it was no help either, and
-nothing before it shows a crash; repeated once, a second break stays red), or a
+nothing before it shows a crash; repeated once, a second break stays red), a payload whose
+only extra failed checks have a `repeat <suite> <subtest> <file>:<line> <roadmap title>` row in its
+ratchet and whose other failed checks are all in the `steady` row beside it (`KNOWN_FAULT`; repeated
+once, a second red stays red; the `known-faults` stage names both runs and how often that check has
+needed a repeat, counted from the gates' lines in `vibeos-ledger.jsonl`), or a
 `HANG_TIMEOUT` that smoke characterized as **slow/contended** (serial still
 flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
 

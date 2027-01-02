@@ -41,7 +41,7 @@ const LOAD_LIBRARY_AS_DATAFILE: DWORD = 0x0000_0002;
 
 // winuser.h: MAKEINTRESOURCEW(i) == (LPWSTR)((ULONG_PTR)((WORD)(i)))
 #[inline]
-unsafe fn MAKEINTRESOURCEW(i: INT) -> LPWSTR {
+fn MAKEINTRESOURCEW(i: INT) -> LPWSTR {
     (i as WORD as ULONG_PTR) as LPWSTR
 }
 
