@@ -42,7 +42,7 @@ extern "C" {
 // HIWORD is a C macro, not an exported symbol — reimplement inline.
 #[inline(always)]
 #[allow(non_snake_case)]
-unsafe fn HIWORD(value: u32) -> u32 { (value >> 16) & 0xffff }
+fn HIWORD(value: u32) -> u32 { (value >> 16) & 0xffff }
 
 // Case-insensitive ASCII compare of a NUL-terminated wide face name against a
 // lowercase byte literal. Replaces rustconv's `_wcsicmp(face, "X\0".encode_utf16()
@@ -81,6 +81,18 @@ pub const NDEBUG: () = ();
     ntkrnl_sys::inline::ex::ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*pl).lock) as *mut _);
     ntkrnl_sys::inline::ke::KeLeaveCriticalRegion();
     GDIOBJ_vDereferenceObject(pl as POBJ); // = LFONT_ShareUnlockFont macro
+}
+/// A locked text object, unlocked when this goes. What a function reads from the object, its
+/// font above all, is good for as long as the function holds it. Never let it go under the
+/// FreeType lock: the last user of a text object gives its font back, which takes that lock.
+pub(crate) struct HeldText(PTEXTOBJ);
+impl HeldText {
+    /// # Safety
+    /// `TextObj` comes from `TEXTOBJ_LockText` or `RealizeFontInit`, and nothing else unlocks it.
+    pub(crate) unsafe fn new(TextObj: PTEXTOBJ) -> Self { Self(TextObj) }
+}
+impl Drop for HeldText {
+    fn drop(&mut self) { unsafe { TEXTOBJ_UnlockText(self.0) } }
 }
 
 // ---- dropped-preamble helpers (rustconv omits these macro/CRT/kernel shims) ----
@@ -693,6 +705,10 @@ pub unsafe extern "system" fn NtGdiGetTextFaceW(
     DC_UnlockDc(Dc);
 
     TextObj = RealizeFontInit(hFont);
+    if TextObj.is_null() {
+        EngSetLastError(ERROR_INVALID_HANDLE);
+        return 0;
+    }
     fLen = wcslen(core::ptr::addr_of!((*TextObj).TextFace) as *const u16) as SIZE_T + 1;
 
     if !FaceName.is_null() {

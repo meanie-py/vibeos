@@ -75,7 +75,207 @@ pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, Co
 
 // ==== port cppapp: the module's C++ classes (generated -- `rustconv port cppapp`) ====
 pub use crate::rapps::cpp_classes::*;
-pub use crate::rapps::cpp_classes::{ARGB, Bitmap, Bitmap__VTBL_b0, Bitmap__delete, Bitmap__make_0, Bitmap__make_1, Bitmap__make_10, Bitmap__make_2, Bitmap__make_3, Bitmap__make_4, Bitmap__make_5, Bitmap__make_6, Bitmap__make_7, Bitmap__make_8, Bitmap__make_9, Bitmap__new_0, Bitmap__new_1, Bitmap__new_10, Bitmap__new_2, Bitmap__new_3, Bitmap__new_4, Bitmap__new_5, Bitmap__new_6, Bitmap__new_7, Bitmap__new_8, Bitmap__new_9, Bitmap__new_in_0, Bitmap__new_in_1, Bitmap__new_in_10, Bitmap__new_in_2, Bitmap__new_in_3, Bitmap__new_in_4, Bitmap__new_in_5, Bitmap__new_in_6, Bitmap__new_in_7, Bitmap__new_in_8, Bitmap__new_in_9, Bitmap__zeroed, Brush, BrushType, Brush__VTBL_own, Brush__delete, Brush__make_0, Brush__make_1, Brush__new_0, Brush__new_1, Brush__new_in_0, Brush__new_in_1, Brush__vtbl, Brush__zeroed, CAppDB, CAppDB__delete, CAppDB__make_0, CAppDB__new_0, CAppDB__new_in_0, CAppDB__zeroed, CAppInfo, CAppInfoDisplay, CAppInfoDisplay__VTBL_b0b0, CAppInfoDisplay__VTBL_b0b1, CAppInfoDisplay__delete, CAppInfoDisplay__make_0, CAppInfoDisplay__new_0, CAppInfoDisplay__new_in_0, CAppInfoDisplay__zeroed, CAppInfo__VTBL_own, CAppInfo__delete, CAppInfo__make_0, CAppInfo__new_0, CAppInfo__new_in_0, CAppInfo__vtbl, CAppInfo__zeroed, CAppRichEdit, CAppRichEdit__VTBL_b0b0, CAppRichEdit__VTBL_b0b1, CAppRichEdit__VTBL_b0b2, CAppRichEdit__delete, CAppRichEdit__make_0, CAppRichEdit__new_0, CAppRichEdit__new_in_0, CAppRichEdit__zeroed, CAppScrnshotPreview, CAppScrnshotPreview__VTBL_own, CAppScrnshotPreview__delete, CAppScrnshotPreview__make_0, CAppScrnshotPreview__new_0, CAppScrnshotPreview__new_in_0, CAppScrnshotPreview__vtbl, CAppScrnshotPreview__zeroed, CApplicationView, CApplicationView__VTBL_b0b0, CApplicationView__VTBL_b0b1, CApplicationView__delete, CApplicationView__make_0, CApplicationView__new_0, CApplicationView__new_in_0, CApplicationView__zeroed, CAppsListView, CAppsListView__CLASS_NAME, CAppsListView__VTBL_b0b0, CAppsListView__VTBL_b0b1, CAppsListView__WND_CLASS, CAppsListView__delete, CAppsListView__make_0, CAppsListView__new_0, CAppsListView__new_in_0, CAppsListView__zeroed, CAsyncLoadIcon, CAsyncLoadIcon__delete, CAsyncLoadIcon__make_0, CAsyncLoadIcon__new_0, CAsyncLoadIcon__new_in_0, CAsyncLoadIcon__zeroed, CAtlWinModule, CAvailableApplicationInfo, CAvailableApplicationInfo__VTBL_b0, CAvailableApplicationInfo__delete, CAvailableApplicationInfo__make_0, CAvailableApplicationInfo__new_0, CAvailableApplicationInfo__new_in_0, CAvailableApplicationInfo__zeroed, CComModule, CComboBox, CComboBox__delete, CComboBox__make_0, CComboBox__new_0, CComboBox__new_in_0, CComboBox__zeroed, CConfigParser, CConfigParser__delete, CConfigParser__make_0, CConfigParser__new_0, CConfigParser__new_in_0, CConfigParser__zeroed, CDowloadingAppsListView, CDowloadingAppsListView__delete, CDowloadingAppsListView__make_0, CDowloadingAppsListView__new_0, CDowloadingAppsListView__new_in_0, CDowloadingAppsListView__zeroed, CDownloadManager, CDownloadManager__IUnknown_VTBL, CDownloadManager__delete, CDownloadManager__make_0, CDownloadManager__new_0, CDownloadManager__new_in_0, CDownloadManager__zeroed, CDownloaderProgress, CDownloaderProgress__CLASS_NAME, CDownloaderProgress__VTBL_own, CDownloaderProgress__WND_CLASS, CDownloaderProgress__delete, CDownloaderProgress__make_0, CDownloaderProgress__new_0, CDownloaderProgress__new_in_0, CDownloaderProgress__vtbl, CDownloaderProgress__zeroed, CEnumInstalledRootKey, CEnumInstalledRootKey__delete, CEnumInstalledRootKey__make_0, CEnumInstalledRootKey__new_0, CEnumInstalledRootKey__new_in_0, CEnumInstalledRootKey__zeroed, CInstalledApplicationInfo, CInstalledApplicationInfo__VTBL_b0, CInstalledApplicationInfo__delete, CInstalledApplicationInfo__make_0, CInstalledApplicationInfo__new_0, CInstalledApplicationInfo__new_in_0, CInstalledApplicationInfo__zeroed, CListView, CListView__delete, CListView__make_0, CListView__new_0, CListView__new_in_0, CListView__zeroed, CLocalPtr_char, CLocalPtr_char__delete, CLocalPtr_char__make_0, CLocalPtr_char__new_0, CLocalPtr_char__new_in_0, CLocalPtr_char__zeroed, CLocalPtr_wchar_t, CLocalPtr_wchar_t__delete, CLocalPtr_wchar_t__make_0, CLocalPtr_wchar_t__new_0, CLocalPtr_wchar_t__new_in_0, CLocalPtr_wchar_t__zeroed, CLocaleSections, CLocaleSections__delete, CLocaleSections__make_0, CLocaleSections__new_0, CLocaleSections__new_in_0, CLocaleSections__zeroed, CMainToolbar, CMainToolbar__VTBL_b0b0, CMainToolbar__VTBL_b0b1, CMainToolbar__delete, CMainToolbar__make_0, CMainToolbar__new_0, CMainToolbar__new_in_0, CMainToolbar__zeroed, CMainWindow, CMainWindow__VTBL_own, CMainWindow__delete, CMainWindow__m_PendingInstalledViewRefresh, CMainWindow__m_hLastFocus, CMainWindow__make_0, CMainWindow__new_0, CMainWindow__new_in_0, CMainWindow__vtbl, CMainWindow__zeroed, CPoint, CPoint__delete, CPoint__make_0, CPoint__make_1, CPoint__make_2, CPoint__make_3, CPoint__make_4, CPoint__new_0, CPoint__new_1, CPoint__new_2, CPoint__new_3, CPoint__new_4, CPoint__new_in_0, CPoint__new_in_1, CPoint__new_in_2, CPoint__new_in_3, CPoint__new_in_4, CPoint__zeroed, CPointerArray_CUiPrimitive, CPointerArray_CUiPrimitive__VTBL_own, CPointerArray_CUiPrimitive__delete, CPointerArray_CUiPrimitive__make_0, CPointerArray_CUiPrimitive__new_0, CPointerArray_CUiPrimitive__new_in_0, CPointerArray_CUiPrimitive__vtbl, CPointerArray_CUiPrimitive__zeroed, CRect, CRect__delete, CRect__make_0, CRect__make_1, CRect__make_2, CRect__make_3, CRect__make_4, CRect__make_5, CRect__new_0, CRect__new_1, CRect__new_2, CRect__new_3, CRect__new_4, CRect__new_5, CRect__new_in_0, CRect__new_in_1, CRect__new_in_2, CRect__new_in_3, CRect__new_in_4, CRect__new_in_5, CRect__zeroed, CRegKey, CRegKey__delete, CRegKey__make_0, CRegKey__make_1, CRegKey__make_2, CRegKey__new_0, CRegKey__new_1, CRegKey__new_2, CRegKey__new_in_0, CRegKey__new_in_1, CRegKey__new_in_2, CRegKey__zeroed, CRichEdit, CRichEdit__VTBL_own, CRichEdit__delete, CRichEdit__make_0, CRichEdit__new_0, CRichEdit__new_in_0, CRichEdit__vtbl, CRichEdit__zeroed, CScopedMutex, CScopedMutex__delete, CScopedMutex__make_0, CScopedMutex__new_0, CScopedMutex__new_in_0, CScopedMutex__zeroed, CSearchBar, CSearchBar__delete, CSearchBar__make_0, CSearchBar__new_0, CSearchBar__new_in_0, CSearchBar__zeroed, CSectionNames, CSectionNames__delete, CSectionNames__make_0, CSectionNames__new_0, CSectionNames__new_in_0, CSectionNames__zeroed, CSideTreeView, CSideTreeView__VTBL_b0b0, CSideTreeView__VTBL_b0b1, CSideTreeView__delete, CSideTreeView__make_0, CSideTreeView__new_0, CSideTreeView__new_in_0, CSideTreeView__zeroed, CSize, CSize__delete, CSize__make_0, CSize__make_1, CSize__make_2, CSize__make_3, CSize__make_4, CSize__new_0, CSize__new_1, CSize__new_2, CSize__new_3, CSize__new_4, CSize__new_in_0, CSize__new_in_1, CSize__new_in_2, CSize__new_in_3, CSize__new_in_4, CSize__zeroed, CStatusBar, CStatusBar__delete, CStatusBar__make_0, CStatusBar__new_0, CStatusBar__new_in_0, CStatusBar__zeroed, CToolbar, CToolbar__delete, CToolbar__make_0, CToolbar__new_0, CToolbar__new_in_0, CToolbar__zeroed, CTooltips, CTooltips__delete, CTooltips__make_0, CTooltips__new_0, CTooltips__new_in_0, CTooltips__zeroed, CTreeView, CTreeView__delete, CTreeView__make_0, CTreeView__new_0, CTreeView__new_in_0, CTreeView__zeroed, CUiBox, CUiBox__VTBL_own, CUiBox__delete, CUiBox__make_0, CUiBox__new_0, CUiBox__new_in_0, CUiBox__vtbl, CUiBox__zeroed, CUiCollection, CUiCollection__VTBL_b0, CUiCollection__delete, CUiCollection__make_0, CUiCollection__new_0, CUiCollection__new_in_0, CUiCollection__zeroed, CUiContainer, CUiContainer__delete, CUiContainer__make_0, CUiContainer__new_0, CUiContainer__new_in_0, CUiContainer__zeroed, CUiMargin, CUiMargin__delete, CUiMargin__make_0, CUiMargin__make_1, CUiMargin__make_2, CUiMargin__new_0, CUiMargin__new_1, CUiMargin__new_2, CUiMargin__new_in_0, CUiMargin__new_in_1, CUiMargin__new_in_2, CUiMargin__zeroed, CUiMeasure, CUiMeasure__delete, CUiMeasure__make_0, CUiMeasure__make_1, CUiMeasure__new_0, CUiMeasure__new_1, CUiMeasure__new_in_0, CUiMeasure__new_in_1, CUiMeasure__zeroed, CUiPanel, CUiPanel__VTBL_b0, CUiPanel__VTBL_b1, CUiPanel__delete, CUiPanel__make_0, CUiPanel__new_0, CUiPanel__new_in_0, CUiPanel__zeroed, CUiPrimitive, CUiPrimitive__VTBL_own, CUiPrimitive__delete, CUiPrimitive__make_0, CUiPrimitive__new_0, CUiPrimitive__new_in_0, CUiPrimitive__vtbl, CUiPrimitive__zeroed, CUiRect, CUiRect__delete, CUiRect__make_0, CUiRect__make_1, CUiRect__new_0, CUiRect__new_1, CUiRect__new_in_0, CUiRect__new_in_1, CUiRect__zeroed, CUiSplitPanel, CUiSplitPanel__CLASS_NAME, CUiSplitPanel__THICKNESS, CUiSplitPanel__VTBL_b0, CUiSplitPanel__VTBL_b1, CUiSplitPanel__WND_CLASS, CUiSplitPanel__delete, CUiSplitPanel__make_0, CUiSplitPanel__new_0, CUiSplitPanel__new_in_0, CUiSplitPanel__zeroed, CUiWindow_CComboBox, CUiWindow_CComboBox__VTBL_b0, CUiWindow_CComboBox__VTBL_b1, CUiWindow_CComboBox__delete, CUiWindow_CComboBox__make_0, CUiWindow_CComboBox__new_0, CUiWindow_CComboBox__new_in_0, CUiWindow_CComboBox__vtbl, CUiWindow_CComboBox__zeroed, CUiWindow_CRichEdit, CUiWindow_CRichEdit__VTBL_b0, CUiWindow_CRichEdit__VTBL_b1, CUiWindow_CRichEdit__VTBL_b2, CUiWindow_CRichEdit__delete, CUiWindow_CRichEdit__make_0, CUiWindow_CRichEdit__new_0, CUiWindow_CRichEdit__new_in_0, CUiWindow_CRichEdit__vtbl, CUiWindow_CRichEdit__zeroed, CUiWindow_CSearchBar, CUiWindow_CSearchBar__VTBL_b0, CUiWindow_CSearchBar__VTBL_b1, CUiWindow_CSearchBar__delete, CUiWindow_CSearchBar__make_0, CUiWindow_CSearchBar__new_0, CUiWindow_CSearchBar__new_in_0, CUiWindow_CSearchBar__vtbl, CUiWindow_CSearchBar__zeroed, CUiWindow_CStatusBar, CUiWindow_CStatusBar__VTBL_b0, CUiWindow_CStatusBar__VTBL_b1, CUiWindow_CStatusBar__delete, CUiWindow_CStatusBar__make_0, CUiWindow_CStatusBar__new_0, CUiWindow_CStatusBar__new_in_0, CUiWindow_CStatusBar__vtbl, CUiWindow_CStatusBar__zeroed, CUiWindow_CToolbar, CUiWindow_CToolbar__VTBL_b0, CUiWindow_CToolbar__VTBL_b1, CUiWindow_CToolbar__delete, CUiWindow_CToolbar__make_0, CUiWindow_CToolbar__new_0, CUiWindow_CToolbar__new_in_0, CUiWindow_CToolbar__vtbl, CUiWindow_CToolbar__zeroed, CUiWindow_CTreeView, CUiWindow_CTreeView__VTBL_b0, CUiWindow_CTreeView__VTBL_b1, CUiWindow_CTreeView__delete, CUiWindow_CTreeView__make_0, CUiWindow_CTreeView__new_0, CUiWindow_CTreeView__new_in_0, CUiWindow_CTreeView__vtbl, CUiWindow_CTreeView__zeroed, CUiWindow_CWindowImpl_CAppInfoDisplay, CUiWindow_CWindowImpl_CAppInfoDisplay__VTBL_b0, CUiWindow_CWindowImpl_CAppInfoDisplay__VTBL_b1, CUiWindow_CWindowImpl_CAppInfoDisplay__delete, CUiWindow_CWindowImpl_CAppInfoDisplay__make_0, CUiWindow_CWindowImpl_CAppInfoDisplay__new_0, CUiWindow_CWindowImpl_CAppInfoDisplay__new_in_0, CUiWindow_CWindowImpl_CAppInfoDisplay__vtbl, CUiWindow_CWindowImpl_CAppInfoDisplay__zeroed, CUiWindow_CWindowImpl_CApplicationView, CUiWindow_CWindowImpl_CApplicationView__VTBL_b0, CUiWindow_CWindowImpl_CApplicationView__VTBL_b1, CUiWindow_CWindowImpl_CApplicationView__delete, CUiWindow_CWindowImpl_CApplicationView__make_0, CUiWindow_CWindowImpl_CApplicationView__new_0, CUiWindow_CWindowImpl_CApplicationView__new_in_0, CUiWindow_CWindowImpl_CApplicationView__vtbl, CUiWindow_CWindowImpl_CApplicationView__zeroed, CUiWindow_CWindowImpl_CAppsListView_CListView, CUiWindow_CWindowImpl_CAppsListView_CListView__VTBL_b0, CUiWindow_CWindowImpl_CAppsListView_CListView__VTBL_b1, CUiWindow_CWindowImpl_CAppsListView_CListView__delete, CUiWindow_CWindowImpl_CAppsListView_CListView__make_0, CUiWindow_CWindowImpl_CAppsListView_CListView__new_0, CUiWindow_CWindowImpl_CAppsListView_CListView__new_in_0, CUiWindow_CWindowImpl_CAppsListView_CListView__vtbl, CUiWindow_CWindowImpl_CAppsListView_CListView__zeroed, CUpdateDatabaseMutex, CUpdateDatabaseMutex__delete, CUpdateDatabaseMutex__make_0, CUpdateDatabaseMutex__new_0, CUpdateDatabaseMutex__new_in_0, CUpdateDatabaseMutex__zeroed, CWindow, CWindow__delete, CWindow__make_0, CWindow__new_0, CWindow__new_in_0, CWindow__rcDefault, CWindow__zeroed, CWndClassInfo, Color, ColorPalette, Color__delete, Color__make_0, Color__make_1, Color__make_2, Color__make_3, Color__new_0, Color__new_1, Color__new_2, Color__new_3, Color__new_in_0, Color__new_in_1, Color__new_in_2, Color__new_in_3, Color__zeroed, CombineMode, CombineModeExclude, CombineModeIntersect, CommonInfo, CommonInfo__delete, CommonInfo__make_0, CommonInfo__new_0, CommonInfo__new_in_0, CommonInfo__zeroed, CompositingMode, CompositingQuality, CoordinateSpace, DLSTATUS_DOWNLOADING, DLSTATUS_FINISHED, DLSTATUS_INSTALLED, DLSTATUS_INSTALLING, DLSTATUS_WAITING, DLSTATUS_WAITING_INSTALL, DLTYPE_APPLICATION, DLTYPE_DBUPDATE, DLTYPE_DBUPDATE_UNOFFICIAL, DebugEventProc, Deleter_CAvailableApplicationInfo, Deleter_CAvailableApplicationInfo__delete, Deleter_CAvailableApplicationInfo__make_0, Deleter_CAvailableApplicationInfo__new_0, Deleter_CAvailableApplicationInfo__new_in_0, Deleter_CAvailableApplicationInfo__zeroed, DownloadInfo, DownloadInfo__delete, DownloadInfo__make_0, DownloadInfo__make_1, DownloadInfo__new_0, DownloadInfo__new_1, DownloadInfo__new_in_0, DownloadInfo__new_in_1, DownloadInfo__zeroed, DownloadStatus, DownloadType, DrawImageAbort, EnumerateMetafileProc, FillMode, FlushIntention, GdiplusBase, GdiplusBase__delete, GdiplusBase__make_0, GdiplusBase__new_0, GdiplusBase__new_in_0, GdiplusBase__zeroed, GdiplusStartupInput, GdiplusStartupInput__delete, GdiplusStartupInput__make_0, GdiplusStartupInput__new_0, GdiplusStartupInput__new_in_0, GdiplusStartupInput__zeroed, GetThumbnailImageAbort, GpBitmap, GpBrush, GpGraphics, GpImage, GpSolidFill, Graphics, GraphicsContainer, GraphicsState, Graphics__delete, Graphics__make_0, Graphics__make_1, Graphics__make_2, Graphics__make_3, Graphics__new_0, Graphics__new_1, Graphics__new_2, Graphics__new_3, Graphics__new_in_0, Graphics__new_in_1, Graphics__new_in_2, Graphics__new_in_3, Graphics__zeroed, Image, ImageAttributes, ImageType, Image__VTBL_own, Image__delete, Image__make_0, Image__make_1, Image__make_2, Image__make_3, Image__new_0, Image__new_1, Image__new_2, Image__new_3, Image__new_in_0, Image__new_in_1, Image__new_in_2, Image__new_in_3, Image__vtbl, Image__zeroed, InstallInfo, InstallInfo__delete, InstallInfo__make_0, InstallInfo__new_0, InstallInfo__new_in_0, InstallInfo__zeroed, InterpolationMode, InvalidParameter, Matrix, MatrixOrder, MeasureType, MeasureType_Type_FitContent, MeasureType_Type_FitParent, MeasureType_Type_Fixed, MeasureType_Type_Percent, NotImplemented, NotifyData, NotifyData__delete, NotifyData__make_0, NotifyData__new_0, NotifyData__new_in_0, NotifyData__zeroed, PixelFormat, PixelOffsetMode, Point, PointF, REAL, RESTORELISTSELECTION, RESTORELISTSELECTION__delete, RESTORELISTSELECTION__make_0, RESTORELISTSELECTION__new_0, RESTORELISTSELECTION__new_in_0, RESTORELISTSELECTION__zeroed, Rect, RectF, SETTINGS_INFO__delete, SETTINGS_INFO__make_0, SETTINGS_INFO__new_0, SETTINGS_INFO__new_in_0, SETTINGS_INFO__zeroed, SettingsField, SettingsFieldBool, SettingsFieldBool__VTBL_b0, SettingsFieldBool__delete, SettingsFieldBool__make_0, SettingsFieldBool__new_0, SettingsFieldBool__new_in_0, SettingsFieldBool__zeroed, SettingsFieldInt, SettingsFieldInt__VTBL_b0, SettingsFieldInt__delete, SettingsFieldInt__make_0, SettingsFieldInt__new_0, SettingsFieldInt__new_in_0, SettingsFieldInt__zeroed, SettingsFieldString, SettingsFieldString__VTBL_b0, SettingsFieldString__delete, SettingsFieldString__make_0, SettingsFieldString__new_0, SettingsFieldString__new_in_0, SettingsFieldString__zeroed, SettingsField__VTBL_own, SettingsField__delete, SettingsField__make_0, SettingsField__new_0, SettingsField__new_in_0, SettingsField__vtbl, SettingsField__zeroed, SettingsInfo, Size, SizeF, SmoothingMode, SmoothingModeAntiAlias, SolidBrush, SolidBrush__VTBL_b0, SolidBrush__delete, SolidBrush__make_0, SolidBrush__make_1, SolidBrush__new_0, SolidBrush__new_1, SolidBrush__new_in_0, SolidBrush__new_in_1, SolidBrush__zeroed, SortContext, SortContext__delete, SortContext__make_0, SortContext__new_0, SortContext__new_in_0, SortContext__zeroed, Status, THICKNESS, TextRenderingHint, UINSTALLSTAGECOUNT, US_CONTAINERS, US_ITEMS, UninstallInfo, UninstallInfo__delete, UninstallInfo__make_0, UninstallInfo__new_0, UninstallInfo__new_in_0, UninstallInfo__zeroed, UninstallStage, Unit, UsageString, _ATL_OBJMAP_ENTRY, _IDHWNDPAIR, _IDHWNDPAIR__delete, _IDHWNDPAIR__make_0, _IDHWNDPAIR__new_0, _IDHWNDPAIR__new_in_0, _IDHWNDPAIR__zeroed, _U_MENUorID, _U_RECT, __AsyncInet__delete, __AsyncInet__make_0, __AsyncInet__new_0, __AsyncInet__new_in_0, __AsyncInet__zeroed, __ScrnshotDownloadParam, __ScrnshotDownloadParam__delete, __ScrnshotDownloadParam__make_0, __ScrnshotDownloadParam__new_0, __ScrnshotDownloadParam__new_in_0, __ScrnshotDownloadParam__zeroed, _bindgen_ty_1, cpp_alloc, cpp_delete, cpp_delete_array, cpp_free, cpp_new, cpp_new_array, cpp_new_in, cpp_pure_virtual_call, g_Names, m_AppDisplayTypeDetails, m_AppDisplayTypeList, m_AppDisplayTypeTile};
+pub use crate::rapps::cpp_classes::{
+    _IDHWNDPAIR__delete, _IDHWNDPAIR__make_0, _IDHWNDPAIR__new_0, _IDHWNDPAIR__new_in_0,
+    _IDHWNDPAIR__zeroed, _U_MENUorID, __AsyncInet__delete, __AsyncInet__make_0, __AsyncInet__new_0,
+    __AsyncInet__new_in_0, __AsyncInet__zeroed, __ScrnshotDownloadParam,
+    __ScrnshotDownloadParam__delete, __ScrnshotDownloadParam__make_0,
+    __ScrnshotDownloadParam__new_0, __ScrnshotDownloadParam__new_in_0,
+    __ScrnshotDownloadParam__zeroed, _bindgen_ty_1, cpp_alloc, cpp_delete, cpp_delete_array,
+    cpp_free, cpp_new, cpp_new_array, cpp_new_in, cpp_pure_virtual_call, m_AppDisplayTypeDetails,
+    m_AppDisplayTypeList, m_AppDisplayTypeTile, Bitmap, Bitmap__VTBL_b0, Bitmap__delete,
+    Bitmap__make_0, Bitmap__make_1, Bitmap__make_10, Bitmap__make_2, Bitmap__make_3,
+    Bitmap__make_4, Bitmap__make_5, Bitmap__make_6, Bitmap__make_7, Bitmap__make_8, Bitmap__make_9,
+    Bitmap__new_0, Bitmap__new_1, Bitmap__new_10, Bitmap__new_2, Bitmap__new_3, Bitmap__new_4,
+    Bitmap__new_5, Bitmap__new_6, Bitmap__new_7, Bitmap__new_8, Bitmap__new_9, Bitmap__new_in_0,
+    Bitmap__new_in_1, Bitmap__new_in_10, Bitmap__new_in_2, Bitmap__new_in_3, Bitmap__new_in_4,
+    Bitmap__new_in_5, Bitmap__new_in_6, Bitmap__new_in_7, Bitmap__new_in_8, Bitmap__new_in_9,
+    Bitmap__zeroed, Brush, BrushType, Brush__VTBL_own, Brush__delete, Brush__make_0, Brush__make_1,
+    Brush__new_0, Brush__new_1, Brush__new_in_0, Brush__new_in_1, Brush__vtbl, Brush__zeroed,
+    CAppDB, CAppDB__delete, CAppDB__make_0, CAppDB__new_0, CAppDB__new_in_0, CAppDB__zeroed,
+    CAppInfo, CAppInfoDisplay, CAppInfoDisplay__VTBL_b0b0, CAppInfoDisplay__VTBL_b0b1,
+    CAppInfoDisplay__delete, CAppInfoDisplay__make_0, CAppInfoDisplay__new_0,
+    CAppInfoDisplay__new_in_0, CAppInfoDisplay__zeroed, CAppInfo__VTBL_own, CAppInfo__delete,
+    CAppInfo__make_0, CAppInfo__new_0, CAppInfo__new_in_0, CAppInfo__vtbl, CAppInfo__zeroed,
+    CAppRichEdit, CAppRichEdit__VTBL_b0b0, CAppRichEdit__VTBL_b0b1, CAppRichEdit__VTBL_b0b2,
+    CAppRichEdit__delete, CAppRichEdit__make_0, CAppRichEdit__new_0, CAppRichEdit__new_in_0,
+    CAppRichEdit__zeroed, CAppScrnshotPreview, CAppScrnshotPreview__VTBL_own,
+    CAppScrnshotPreview__delete, CAppScrnshotPreview__make_0, CAppScrnshotPreview__new_0,
+    CAppScrnshotPreview__new_in_0, CAppScrnshotPreview__vtbl, CAppScrnshotPreview__zeroed,
+    CApplicationView, CApplicationView__VTBL_b0b0, CApplicationView__VTBL_b0b1,
+    CApplicationView__delete, CApplicationView__make_0, CApplicationView__new_0,
+    CApplicationView__new_in_0, CApplicationView__zeroed, CAppsListView, CAppsListView__CLASS_NAME,
+    CAppsListView__VTBL_b0b0, CAppsListView__VTBL_b0b1, CAppsListView__WND_CLASS,
+    CAppsListView__delete, CAppsListView__make_0, CAppsListView__new_0, CAppsListView__new_in_0,
+    CAppsListView__zeroed, CAsyncLoadIcon, CAsyncLoadIcon__delete, CAsyncLoadIcon__make_0,
+    CAsyncLoadIcon__new_0, CAsyncLoadIcon__new_in_0, CAsyncLoadIcon__zeroed, CAtlWinModule,
+    CAvailableApplicationInfo, CAvailableApplicationInfo__VTBL_b0,
+    CAvailableApplicationInfo__delete, CAvailableApplicationInfo__make_0,
+    CAvailableApplicationInfo__new_0, CAvailableApplicationInfo__new_in_0,
+    CAvailableApplicationInfo__zeroed, CComModule, CComboBox, CComboBox__delete, CComboBox__make_0,
+    CComboBox__new_0, CComboBox__new_in_0, CComboBox__zeroed, CConfigParser, CConfigParser__delete,
+    CConfigParser__make_0, CConfigParser__new_0, CConfigParser__new_in_0, CConfigParser__zeroed,
+    CDowloadingAppsListView, CDowloadingAppsListView__delete, CDowloadingAppsListView__make_0,
+    CDowloadingAppsListView__new_0, CDowloadingAppsListView__new_in_0,
+    CDowloadingAppsListView__zeroed, CDownloadManager, CDownloadManager__IUnknown_VTBL,
+    CDownloadManager__delete, CDownloadManager__make_0, CDownloadManager__new_0,
+    CDownloadManager__new_in_0, CDownloadManager__zeroed, CDownloaderProgress,
+    CDownloaderProgress__CLASS_NAME, CDownloaderProgress__VTBL_own, CDownloaderProgress__WND_CLASS,
+    CDownloaderProgress__delete, CDownloaderProgress__make_0, CDownloaderProgress__new_0,
+    CDownloaderProgress__new_in_0, CDownloaderProgress__vtbl, CDownloaderProgress__zeroed,
+    CEnumInstalledRootKey, CEnumInstalledRootKey__delete, CEnumInstalledRootKey__make_0,
+    CEnumInstalledRootKey__new_0, CEnumInstalledRootKey__new_in_0, CEnumInstalledRootKey__zeroed,
+    CInstalledApplicationInfo, CInstalledApplicationInfo__VTBL_b0,
+    CInstalledApplicationInfo__delete, CInstalledApplicationInfo__make_0,
+    CInstalledApplicationInfo__new_0, CInstalledApplicationInfo__new_in_0,
+    CInstalledApplicationInfo__zeroed, CListView, CListView__delete, CListView__make_0,
+    CListView__new_0, CListView__new_in_0, CListView__zeroed, CLocalPtr_char,
+    CLocalPtr_char__delete, CLocalPtr_char__make_0, CLocalPtr_char__new_0,
+    CLocalPtr_char__new_in_0, CLocalPtr_char__zeroed, CLocalPtr_wchar_t, CLocalPtr_wchar_t__delete,
+    CLocalPtr_wchar_t__make_0, CLocalPtr_wchar_t__new_0, CLocalPtr_wchar_t__new_in_0,
+    CLocalPtr_wchar_t__zeroed, CMainToolbar, CMainToolbar__VTBL_b0b0, CMainToolbar__VTBL_b0b1,
+    CMainToolbar__delete, CMainToolbar__make_0, CMainToolbar__new_0, CMainToolbar__new_in_0,
+    CMainToolbar__zeroed, CMainWindow, CMainWindow__VTBL_own, CMainWindow__delete,
+    CMainWindow__m_PendingInstalledViewRefresh, CMainWindow__m_hLastFocus, CMainWindow__make_0,
+    CMainWindow__new_0, CMainWindow__new_in_0, CMainWindow__vtbl, CMainWindow__zeroed, CPoint,
+    CPoint__delete, CPoint__make_0, CPoint__make_1, CPoint__make_2, CPoint__make_3, CPoint__make_4,
+    CPoint__new_0, CPoint__new_1, CPoint__new_2, CPoint__new_3, CPoint__new_4, CPoint__new_in_0,
+    CPoint__new_in_1, CPoint__new_in_2, CPoint__new_in_3, CPoint__new_in_4, CPoint__zeroed,
+    CPointerArray_CUiPrimitive, CPointerArray_CUiPrimitive__VTBL_own,
+    CPointerArray_CUiPrimitive__delete, CPointerArray_CUiPrimitive__make_0,
+    CPointerArray_CUiPrimitive__new_0, CPointerArray_CUiPrimitive__new_in_0,
+    CPointerArray_CUiPrimitive__vtbl, CPointerArray_CUiPrimitive__zeroed, CRect, CRect__delete,
+    CRect__make_0, CRect__make_1, CRect__make_2, CRect__make_3, CRect__make_4, CRect__make_5,
+    CRect__new_0, CRect__new_1, CRect__new_2, CRect__new_3, CRect__new_4, CRect__new_5,
+    CRect__new_in_0, CRect__new_in_1, CRect__new_in_2, CRect__new_in_3, CRect__new_in_4,
+    CRect__new_in_5, CRect__zeroed, CRegKey, CRegKey__delete, CRegKey__make_0, CRegKey__make_1,
+    CRegKey__make_2, CRegKey__new_0, CRegKey__new_1, CRegKey__new_2, CRegKey__new_in_0,
+    CRegKey__new_in_1, CRegKey__new_in_2, CRegKey__zeroed, CRichEdit, CRichEdit__VTBL_own,
+    CRichEdit__delete, CRichEdit__make_0, CRichEdit__new_0, CRichEdit__new_in_0, CRichEdit__vtbl,
+    CRichEdit__zeroed, CScopedMutex, CScopedMutex__delete, CScopedMutex__make_0,
+    CScopedMutex__new_0, CScopedMutex__new_in_0, CScopedMutex__zeroed, CSearchBar,
+    CSearchBar__delete, CSearchBar__make_0, CSearchBar__new_0, CSearchBar__new_in_0,
+    CSearchBar__zeroed, CSideTreeView, CSideTreeView__VTBL_b0b0, CSideTreeView__VTBL_b0b1,
+    CSideTreeView__delete, CSideTreeView__make_0, CSideTreeView__new_0, CSideTreeView__new_in_0,
+    CSideTreeView__zeroed, CSize, CSize__delete, CSize__make_0, CSize__make_1, CSize__make_2,
+    CSize__make_3, CSize__make_4, CSize__new_0, CSize__new_1, CSize__new_2, CSize__new_3,
+    CSize__new_4, CSize__new_in_0, CSize__new_in_1, CSize__new_in_2, CSize__new_in_3,
+    CSize__new_in_4, CSize__zeroed, CStatusBar, CStatusBar__delete, CStatusBar__make_0,
+    CStatusBar__new_0, CStatusBar__new_in_0, CStatusBar__zeroed, CToolbar, CToolbar__delete,
+    CToolbar__make_0, CToolbar__new_0, CToolbar__new_in_0, CToolbar__zeroed, CTooltips,
+    CTooltips__delete, CTooltips__make_0, CTooltips__new_0, CTooltips__new_in_0, CTooltips__zeroed,
+    CTreeView, CTreeView__delete, CTreeView__make_0, CTreeView__new_0, CTreeView__new_in_0,
+    CTreeView__zeroed, CUiBox, CUiBox__VTBL_own, CUiBox__delete, CUiBox__make_0, CUiBox__new_0,
+    CUiBox__new_in_0, CUiBox__vtbl, CUiBox__zeroed, CUiCollection, CUiCollection__VTBL_b0,
+    CUiCollection__delete, CUiCollection__make_0, CUiCollection__new_0, CUiCollection__new_in_0,
+    CUiCollection__zeroed, CUiContainer, CUiContainer__delete, CUiContainer__make_0,
+    CUiContainer__new_0, CUiContainer__new_in_0, CUiContainer__zeroed, CUiMargin,
+    CUiMargin__delete, CUiMargin__make_0, CUiMargin__make_1, CUiMargin__make_2, CUiMargin__new_0,
+    CUiMargin__new_1, CUiMargin__new_2, CUiMargin__new_in_0, CUiMargin__new_in_1,
+    CUiMargin__new_in_2, CUiMargin__zeroed, CUiMeasure, CUiMeasure__delete, CUiMeasure__make_0,
+    CUiMeasure__make_1, CUiMeasure__new_0, CUiMeasure__new_1, CUiMeasure__new_in_0,
+    CUiMeasure__new_in_1, CUiMeasure__zeroed, CUiPanel, CUiPanel__VTBL_b0, CUiPanel__VTBL_b1,
+    CUiPanel__delete, CUiPanel__make_0, CUiPanel__new_0, CUiPanel__new_in_0, CUiPanel__zeroed,
+    CUiPrimitive, CUiPrimitive__VTBL_own, CUiPrimitive__delete, CUiPrimitive__make_0,
+    CUiPrimitive__new_0, CUiPrimitive__new_in_0, CUiPrimitive__vtbl, CUiPrimitive__zeroed, CUiRect,
+    CUiRect__delete, CUiRect__make_0, CUiRect__make_1, CUiRect__new_0, CUiRect__new_1,
+    CUiRect__new_in_0, CUiRect__new_in_1, CUiRect__zeroed, CUiSplitPanel,
+    CUiSplitPanel__CLASS_NAME, CUiSplitPanel__THICKNESS, CUiSplitPanel__VTBL_b0,
+    CUiSplitPanel__VTBL_b1, CUiSplitPanel__WND_CLASS, CUiSplitPanel__delete, CUiSplitPanel__make_0,
+    CUiSplitPanel__new_0, CUiSplitPanel__new_in_0, CUiSplitPanel__zeroed, CUiWindow_CComboBox,
+    CUiWindow_CComboBox__VTBL_b0, CUiWindow_CComboBox__VTBL_b1, CUiWindow_CComboBox__delete,
+    CUiWindow_CComboBox__make_0, CUiWindow_CComboBox__new_0, CUiWindow_CComboBox__new_in_0,
+    CUiWindow_CComboBox__vtbl, CUiWindow_CComboBox__zeroed, CUiWindow_CRichEdit,
+    CUiWindow_CRichEdit__VTBL_b0, CUiWindow_CRichEdit__VTBL_b1, CUiWindow_CRichEdit__VTBL_b2,
+    CUiWindow_CRichEdit__delete, CUiWindow_CRichEdit__make_0, CUiWindow_CRichEdit__new_0,
+    CUiWindow_CRichEdit__new_in_0, CUiWindow_CRichEdit__vtbl, CUiWindow_CRichEdit__zeroed,
+    CUiWindow_CSearchBar, CUiWindow_CSearchBar__VTBL_b0, CUiWindow_CSearchBar__VTBL_b1,
+    CUiWindow_CSearchBar__delete, CUiWindow_CSearchBar__make_0, CUiWindow_CSearchBar__new_0,
+    CUiWindow_CSearchBar__new_in_0, CUiWindow_CSearchBar__vtbl, CUiWindow_CSearchBar__zeroed,
+    CUiWindow_CStatusBar, CUiWindow_CStatusBar__VTBL_b0, CUiWindow_CStatusBar__VTBL_b1,
+    CUiWindow_CStatusBar__delete, CUiWindow_CStatusBar__make_0, CUiWindow_CStatusBar__new_0,
+    CUiWindow_CStatusBar__new_in_0, CUiWindow_CStatusBar__vtbl, CUiWindow_CStatusBar__zeroed,
+    CUiWindow_CToolbar, CUiWindow_CToolbar__VTBL_b0, CUiWindow_CToolbar__VTBL_b1,
+    CUiWindow_CToolbar__delete, CUiWindow_CToolbar__make_0, CUiWindow_CToolbar__new_0,
+    CUiWindow_CToolbar__new_in_0, CUiWindow_CToolbar__vtbl, CUiWindow_CToolbar__zeroed,
+    CUiWindow_CTreeView, CUiWindow_CTreeView__VTBL_b0, CUiWindow_CTreeView__VTBL_b1,
+    CUiWindow_CTreeView__delete, CUiWindow_CTreeView__make_0, CUiWindow_CTreeView__new_0,
+    CUiWindow_CTreeView__new_in_0, CUiWindow_CTreeView__vtbl, CUiWindow_CTreeView__zeroed,
+    CUiWindow_CWindowImpl_CAppInfoDisplay, CUiWindow_CWindowImpl_CAppInfoDisplay__VTBL_b0,
+    CUiWindow_CWindowImpl_CAppInfoDisplay__VTBL_b1, CUiWindow_CWindowImpl_CAppInfoDisplay__delete,
+    CUiWindow_CWindowImpl_CAppInfoDisplay__make_0, CUiWindow_CWindowImpl_CAppInfoDisplay__new_0,
+    CUiWindow_CWindowImpl_CAppInfoDisplay__new_in_0, CUiWindow_CWindowImpl_CAppInfoDisplay__vtbl,
+    CUiWindow_CWindowImpl_CAppInfoDisplay__zeroed, CUiWindow_CWindowImpl_CApplicationView,
+    CUiWindow_CWindowImpl_CApplicationView__VTBL_b0,
+    CUiWindow_CWindowImpl_CApplicationView__VTBL_b1,
+    CUiWindow_CWindowImpl_CApplicationView__delete, CUiWindow_CWindowImpl_CApplicationView__make_0,
+    CUiWindow_CWindowImpl_CApplicationView__new_0,
+    CUiWindow_CWindowImpl_CApplicationView__new_in_0, CUiWindow_CWindowImpl_CApplicationView__vtbl,
+    CUiWindow_CWindowImpl_CApplicationView__zeroed, CUiWindow_CWindowImpl_CAppsListView_CListView,
+    CUiWindow_CWindowImpl_CAppsListView_CListView__VTBL_b0,
+    CUiWindow_CWindowImpl_CAppsListView_CListView__VTBL_b1,
+    CUiWindow_CWindowImpl_CAppsListView_CListView__delete,
+    CUiWindow_CWindowImpl_CAppsListView_CListView__make_0,
+    CUiWindow_CWindowImpl_CAppsListView_CListView__new_0,
+    CUiWindow_CWindowImpl_CAppsListView_CListView__new_in_0,
+    CUiWindow_CWindowImpl_CAppsListView_CListView__vtbl,
+    CUiWindow_CWindowImpl_CAppsListView_CListView__zeroed, CUpdateDatabaseMutex,
+    CUpdateDatabaseMutex__delete, CUpdateDatabaseMutex__make_0, CUpdateDatabaseMutex__new_0,
+    CUpdateDatabaseMutex__new_in_0, CUpdateDatabaseMutex__zeroed, CWindow, CWindow__delete,
+    CWindow__make_0, CWindow__new_0, CWindow__new_in_0, CWindow__rcDefault, CWindow__zeroed,
+    CWndClassInfo, Color, ColorPalette, Color__delete, Color__make_0, Color__make_1, Color__make_2,
+    Color__make_3, Color__new_0, Color__new_1, Color__new_2, Color__new_3, Color__new_in_0,
+    Color__new_in_1, Color__new_in_2, Color__new_in_3, Color__zeroed, CombineMode,
+    CombineModeExclude, CombineModeIntersect, CommonInfo, CommonInfo__delete, CommonInfo__make_0,
+    CommonInfo__new_0, CommonInfo__new_in_0, CommonInfo__zeroed, CompositingMode,
+    CompositingQuality, CoordinateSpace, DebugEventProc, Deleter_CAvailableApplicationInfo,
+    Deleter_CAvailableApplicationInfo__delete, Deleter_CAvailableApplicationInfo__make_0,
+    Deleter_CAvailableApplicationInfo__new_0, Deleter_CAvailableApplicationInfo__new_in_0,
+    Deleter_CAvailableApplicationInfo__zeroed, DownloadInfo, DownloadInfo__delete,
+    DownloadInfo__make_0, DownloadInfo__make_1, DownloadInfo__new_0, DownloadInfo__new_1,
+    DownloadInfo__new_in_0, DownloadInfo__new_in_1, DownloadInfo__zeroed, DownloadStatus,
+    DownloadType, DrawImageAbort, EnumerateMetafileProc, FillMode, FlushIntention, GdiplusBase,
+    GdiplusBase__delete, GdiplusBase__make_0, GdiplusBase__new_0, GdiplusBase__new_in_0,
+    GdiplusBase__zeroed, GdiplusStartupInput, GdiplusStartupInput__delete,
+    GdiplusStartupInput__make_0, GdiplusStartupInput__new_0, GdiplusStartupInput__new_in_0,
+    GdiplusStartupInput__zeroed, GetThumbnailImageAbort, GpBitmap, GpBrush, GpGraphics, GpImage,
+    GpSolidFill, Graphics, GraphicsContainer, GraphicsState, Graphics__delete, Graphics__make_0,
+    Graphics__make_1, Graphics__make_2, Graphics__make_3, Graphics__new_0, Graphics__new_1,
+    Graphics__new_2, Graphics__new_3, Graphics__new_in_0, Graphics__new_in_1, Graphics__new_in_2,
+    Graphics__new_in_3, Graphics__zeroed, Image, ImageAttributes, ImageType, Image__VTBL_own,
+    Image__delete, Image__make_0, Image__make_1, Image__make_2, Image__make_3, Image__new_0,
+    Image__new_1, Image__new_2, Image__new_3, Image__new_in_0, Image__new_in_1, Image__new_in_2,
+    Image__new_in_3, Image__vtbl, Image__zeroed, InstallInfo, InstallInfo__delete,
+    InstallInfo__make_0, InstallInfo__new_0, InstallInfo__new_in_0, InstallInfo__zeroed,
+    InterpolationMode, InvalidParameter, Matrix, MatrixOrder, MeasureType,
+    MeasureType_Type_FitContent, MeasureType_Type_FitParent, MeasureType_Type_Fixed,
+    MeasureType_Type_Percent, NotImplemented, NotifyData, NotifyData__delete, NotifyData__make_0,
+    NotifyData__new_0, NotifyData__new_in_0, NotifyData__zeroed, PixelFormat, PixelOffsetMode,
+    Point, PointF, RESTORELISTSELECTION__delete, RESTORELISTSELECTION__make_0,
+    RESTORELISTSELECTION__new_0, RESTORELISTSELECTION__new_in_0, RESTORELISTSELECTION__zeroed,
+    Rect, RectF, SETTINGS_INFO__delete, SETTINGS_INFO__make_0, SETTINGS_INFO__new_0,
+    SETTINGS_INFO__new_in_0, SETTINGS_INFO__zeroed, SettingsField, SettingsFieldBool,
+    SettingsFieldBool__VTBL_b0, SettingsFieldBool__delete, SettingsFieldBool__make_0,
+    SettingsFieldBool__new_0, SettingsFieldBool__new_in_0, SettingsFieldBool__zeroed,
+    SettingsFieldInt, SettingsFieldInt__VTBL_b0, SettingsFieldInt__delete,
+    SettingsFieldInt__make_0, SettingsFieldInt__new_0, SettingsFieldInt__new_in_0,
+    SettingsFieldInt__zeroed, SettingsFieldString, SettingsFieldString__VTBL_b0,
+    SettingsFieldString__delete, SettingsFieldString__make_0, SettingsFieldString__new_0,
+    SettingsFieldString__new_in_0, SettingsFieldString__zeroed, SettingsField__VTBL_own,
+    SettingsField__delete, SettingsField__make_0, SettingsField__new_0, SettingsField__new_in_0,
+    SettingsField__vtbl, SettingsField__zeroed, SettingsInfo, Size, SizeF, SmoothingMode,
+    SmoothingModeAntiAlias, SolidBrush, SolidBrush__VTBL_b0, SolidBrush__delete,
+    SolidBrush__make_0, SolidBrush__make_1, SolidBrush__new_0, SolidBrush__new_1,
+    SolidBrush__new_in_0, SolidBrush__new_in_1, SolidBrush__zeroed, SortContext,
+    SortContext__delete, SortContext__make_0, SortContext__new_0, SortContext__new_in_0,
+    SortContext__zeroed, Status, TextRenderingHint, UninstallInfo, UninstallInfo__delete,
+    UninstallInfo__make_0, UninstallInfo__new_0, UninstallInfo__new_in_0, UninstallInfo__zeroed,
+    UninstallStage, Unit, UsageString, _ATL_OBJMAP_ENTRY, _IDHWNDPAIR, _U_RECT, ARGB,
+    DLSTATUS_DOWNLOADING, DLSTATUS_FINISHED, DLSTATUS_INSTALLED, DLSTATUS_INSTALLING,
+    DLSTATUS_WAITING, DLSTATUS_WAITING_INSTALL, DLTYPE_APPLICATION, DLTYPE_DBUPDATE,
+    DLTYPE_DBUPDATE_UNOFFICIAL, REAL, RESTORELISTSELECTION, THICKNESS, UINSTALLSTAGECOUNT,
+    US_CONTAINERS, US_ITEMS,
+};
 // ==== end port cppapp ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
@@ -88,6 +288,24 @@ pub use crate::rapps::cpp_classes::{ARGB, Bitmap, Bitmap__VTBL_b0, Bitmap__delet
 #[macro_export] macro_rules! Header_SetItem { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { ((SendMessageW((($p0) as _), (((0x1200 + 12)) as _), (((($p1) as c_int)) as WPARAM), (($p2) as LPARAM))) as BOOL) }; }
 #[macro_export] macro_rules! INDEXTOSTATEIMAGEMASK { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_shl($p0, 12i32)) }; }
 #[macro_export] macro_rules! ImageList_AddIcon { ($p0:expr, $p1:expr $(,)?) => { ImageList_ReplaceIcon((($p0) as _), (((-(1 as c_int))) as _), (($p1) as _)) }; }
+/// An ASCII text as an array of UTF-16 units with a zero at the end.
+#[macro_export]
+macro_rules! wide {
+    ($s:literal) => {{
+        const TEXT: [u16; $s.len() + 1] = {
+            let mut out = [0u16; $s.len() + 1];
+            let mut i = 0;
+            while i < $s.len() {
+                assert!($s.as_bytes()[i] < 0x80);
+                out[i] = $s.as_bytes()[i] as u16;
+                i += 1;
+            }
+            out
+        };
+        TEXT
+    }};
+}
+pub use crate::wide;
 #[macro_export] macro_rules! ImageList_RemoveAll { ($p0:expr $(,)?) => { ImageList_Remove((($p0) as _), (((-(1 as c_int))) as _)) }; }
 #[macro_export] macro_rules! ListView_FindItem { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { ((SendMessageW((($p0) as _), (((0x1000 + 83)) as _), (((($p1) as c_int)) as WPARAM), (($p2) as LPARAM))) as c_int) }; }
 #[macro_export] macro_rules! ListView_GetCheckState { ($p0:expr, $p1:expr $(,)?) => { ((((SendMessageW((($p0) as _), (((0x1000 + 44)) as _), (($p1) as WPARAM), ((0xF000) as _))) as UINT) >> 12) - 1) }; }
@@ -440,23 +658,18 @@ extern "system" {
 pub use crate::rapps::asyncinet_cpp_h::AsyncInetCancel;
 pub use crate::rapps::asyncinet_cpp_h::AsyncInetDownload;
 pub use crate::rapps::asyncinet_cpp_h::AsyncInetRelease;
-pub use crate::rapps::misc_h_h::BuildPath__T0;
-pub use crate::rapps::misc_h_h::BuildPath__T1;
-pub use crate::rapps::misc_h_h::BuildPath__T2;
-pub use crate::rapps::misc_h_h::BuildPath__T3;
+pub use crate::rapps::cabinet_cpp_h::ExtractFilesFromCab__0;
+pub use crate::rapps::cabinet_cpp_h::ExtractFilesFromCab__1;
+pub use crate::rapps::geninst_cpp_h::UninstallGenerated;
+pub use crate::rapps::loaddlg_cpp_h::DownloadApplicationsDB;
+pub use crate::rapps::loaddlg_cpp_h::DownloadListOfApplications;
 pub use crate::rapps::misc_cpp_h::ClassifyFile;
 pub use crate::rapps::misc_cpp_h::CopyTextToClipboard;
 pub use crate::rapps::misc_cpp_h::CreateDirectoryTree;
-pub use crate::rapps::settingsdlg_cpp_h::CreateSettingsDlg;
 pub use crate::rapps::misc_cpp_h::DeleteDirectoryTree;
-pub use crate::rapps::loaddlg_cpp_h::DownloadApplicationsDB;
-pub use crate::rapps::loaddlg_cpp_h::DownloadListOfApplications;
 pub use crate::rapps::misc_cpp_h::EmulateDialogReposition;
 pub use crate::rapps::misc_cpp_h::ErrorBox__0;
-pub use crate::rapps::misc_h_h::ErrorFromHResult;
 pub use crate::rapps::misc_cpp_h::ExpandEnvStrings;
-pub use crate::rapps::cabinet_cpp_h::ExtractFilesFromCab__0;
-pub use crate::rapps::cabinet_cpp_h::ExtractFilesFromCab__1;
 pub use crate::rapps::misc_cpp_h::FreeLogs;
 pub use crate::rapps::misc_cpp_h::GetInstalledVersion;
 pub use crate::rapps::misc_cpp_h::GetNTVersion;
@@ -467,23 +680,28 @@ pub use crate::rapps::misc_cpp_h::GetSpecialPath;
 pub use crate::rapps::misc_cpp_h::GetStorageDirectory;
 pub use crate::rapps::misc_cpp_h::GetSystemColorDepth;
 pub use crate::rapps::misc_cpp_h::GuessInstallerType;
-pub use crate::rapps::misc_h_h::HResultFromWin32;
 pub use crate::rapps::misc_cpp_h::InitLogs;
 pub use crate::rapps::appinfo_h_h::IsKnownLicenseType;
 pub use crate::rapps::misc_cpp_h::IsSameRegKey__0;
-pub use crate::rapps::misc_cpp_h::IsSystem64Bit;
-pub use crate::rapps::misc_h_h::NotifyFileExtractCallback;
 pub use crate::rapps::misc_cpp_h::OpensWithExplorer;
-pub use crate::rapps::unattended_cpp_h::ParseCmdAndExecute;
 pub use crate::rapps::misc_cpp_h::RegKeyHasValues;
-pub use crate::rapps::settings_cpp_h::SaveSettings;
 pub use crate::rapps::misc_cpp_h::SearchPatternMatch;
 pub use crate::rapps::misc_cpp_h::ShowPopupMenuEx;
 pub use crate::rapps::misc_cpp_h::SplitFileAndDirectory;
 pub use crate::rapps::misc_cpp_h::StartProcess;
-pub use crate::rapps::geninst_cpp_h::UninstallGenerated;
 pub use crate::rapps::misc_cpp_h::UnixTimeToFileTime;
 pub use crate::rapps::misc_cpp_h::WriteLogMessage;
+pub use crate::rapps::misc_cpp_h::{IsSystem64Bit, RunsX86Programs};
+pub use crate::rapps::misc_h_h::BuildPath__T0;
+pub use crate::rapps::misc_h_h::BuildPath__T1;
+pub use crate::rapps::misc_h_h::BuildPath__T2;
+pub use crate::rapps::misc_h_h::BuildPath__T3;
+pub use crate::rapps::misc_h_h::ErrorFromHResult;
+pub use crate::rapps::misc_h_h::HResultFromWin32;
+pub use crate::rapps::misc_h_h::NotifyFileExtractCallback;
+pub use crate::rapps::settings_cpp_h::SaveSettings;
+pub use crate::rapps::settingsdlg_cpp_h::CreateSettingsDlg;
+pub use crate::rapps::unattended_cpp_h::ParseCmdAndExecute;
 // ==== end cross-TU definitions ====
 pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfW};
 pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};

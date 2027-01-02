@@ -715,6 +715,13 @@ fn payload_boot_stage(
     if !crash.is_null() && matches!(c.classification()?.as_str(), "" | "NET_FLAKE") {
         c.class(text(&crash, "classification"))?
     }
+    // Only now: a crash in the same run is a failure of its own.
+    if crash.is_null()
+        && c.classification()?.is_empty()
+        && crate::payload::only_known_faults(text(&proc, "stdout"))
+    {
+        c.class("KNOWN_FAULT")?
+    }
     let mut salient = crash["salient"].as_array().cloned().unwrap_or_default();
     // pytest prints it more than once; the exception's own line is enough.
     let lost = text(&proc, "stdout").lines().find_map(|l| l.find(crate::vm::SERIAL_LOST).map(|at| l[at..].to_owned()));

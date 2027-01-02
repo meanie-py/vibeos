@@ -218,8 +218,8 @@ unsafe fn GreGetKerningPairs_impl(
         return 0;
     }
 
+    let _held = crate::text::HeldText::new(TextObj as _);
     FontGDI = ObjToGDI!((*TextObj).Font as *mut core::ffi::c_void, FONT);
-    w32r_TEXTOBJ_UnlockText(TextObj);
 
     Count = ftGdiGetKerningPairs(FontGDI, 0, core::ptr::null_mut());
 
@@ -278,19 +278,15 @@ unsafe fn FontGetObject_impl(
 ) -> ULONG {
     let plf: *mut ENUMLOGFONTEXDVW = core::ptr::addr_of_mut!((*plfont).logfont);
 
-    if ((*plfont).fl & TEXTOBJECT_INIT) == 0 {
-        let _Status = TextIntRealizeFont((*plfont).BaseObject.hHmgr as _ , plfont);
-    }
+    // The C chooses the font here first. Nothing below needs it, and the caller holds a
+    // reference but not the object's lock, which choosing requires.
 
     if pvBuffer.is_null() {
         return core::mem::size_of::<LOGFONTW>() as ULONG;
     }
 
-    let base = plf as usize;
-    let field = core::ptr::addr_of!(
-        (*plf).elfDesignVector.dvValues[(*plf).elfDesignVector.dvNumAxes as usize]
-    ) as usize;
-    let cjMaxSize = (field - base) as ULONG;
+    // HfontCreate keeps no design axes, so their values aren't given back.
+    let cjMaxSize = core::mem::offset_of!(ENUMLOGFONTEXDVW, elfDesignVector.dvValues) as ULONG;
 
     if cjBuffer > cjMaxSize {
         cjBuffer = cjMaxSize;
@@ -475,7 +471,7 @@ unsafe fn RealizeFontInit_impl(hFont: HFONT) -> PTEXTOBJ {
 
     let pTextObj: PTEXTOBJ = w32r_TEXTOBJ_LockText(hFont);
 
-    if !pTextObj.is_null() && ((*pTextObj).fl & TEXTOBJECT_INIT) == 0 {
+    if !pTextObj.is_null() && !crate::freetype::font_is_realized(pTextObj) {
         Status = TextIntRealizeFont(hFont, pTextObj);
         if !NT_SUCCESS(Status) {
             w32r_TEXTOBJ_UnlockText(pTextObj);
@@ -1042,7 +1038,9 @@ pub unsafe extern "system" fn NtGdiGetFontUnicodeRanges(hdc: HDC, pgs: LPGLYPHSE
         }
     }
 
-    w32r_TEXTOBJ_UnlockText(TextObj);
+    if !TextObj.is_null() {
+        w32r_TEXTOBJ_UnlockText(TextObj);
+    }
     DC_UnlockDc(pDc);
     Size
 }
@@ -1108,7 +1106,9 @@ pub unsafe extern "system" fn NtGdiGetFontUnicodeRanges(hdc: HDC, pgs: LPGLYPHSE
         }
     }
 
-    w32r_TEXTOBJ_UnlockText(TextObj);
+    if !TextObj.is_null() {
+        w32r_TEXTOBJ_UnlockText(TextObj);
+    }
     DC_UnlockDc(pDc);
     Size
 }
@@ -1335,8 +1335,8 @@ pub unsafe extern "system" fn NtGdiGetKerningPairs(
         return 0;
     }
 
+    let _held = crate::text::HeldText::new(TextObj as _);
     FontGDI = ObjToGDI!((*TextObj).Font) as PFONTGDI;
-    w32r_TEXTOBJ_UnlockText(TextObj);
 
     Count = ftGdiGetKerningPairs(FontGDI, 0, core::ptr::null_mut());
 
@@ -1407,8 +1407,8 @@ pub unsafe extern "system" fn NtGdiGetKerningPairs(
         return 0;
     }
 
+    let _held = crate::text::HeldText::new(TextObj as _);
     FontGDI = ObjToGDI!((*TextObj).Font) as PFONTGDI;
-    w32r_TEXTOBJ_UnlockText(TextObj);
 
     Count = ftGdiGetKerningPairs(FontGDI, 0, core::ptr::null_mut());
 
@@ -1478,13 +1478,12 @@ pub unsafe extern "system" fn NtGdiGetOutlineTextMetricsInternalW(
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }
+    let _held = crate::text::HeldText::new(TextObj as _);
     FontGDI = ObjToGDI!((*TextObj).Font);
     if ((*FontGDI).flType & FO_TYPE_TRUETYPE as ULONG) == 0 {
-        w32r_TEXTOBJ_UnlockText(TextObj);
         return 0;
     }
     TextIntUpdateSize(dc, TextObj, FontGDI, (1u8 as _));
-    w32r_TEXTOBJ_UnlockText(TextObj);
     Size = ((IntGetOutlineTextMetrics(FontGDI, 0, core::ptr::null_mut(), 0 as BOOL)) as _);
     if otm.is_null() {
         return Size;
@@ -1550,13 +1549,12 @@ pub unsafe extern "system" fn NtGdiGetOutlineTextMetricsInternalW(
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }
+    let _held = crate::text::HeldText::new(TextObj as _);
     FontGDI = ObjToGDI!((*TextObj).Font);
     if ((*FontGDI).flType & FO_TYPE_TRUETYPE as ULONG) == 0 {
-        w32r_TEXTOBJ_UnlockText(TextObj);
         return 0;
     }
     TextIntUpdateSize(dc, TextObj, FontGDI, 1u8 as _ );
-    w32r_TEXTOBJ_UnlockText(TextObj);
     Size = (IntGetOutlineTextMetrics(FontGDI, 0, core::ptr::null_mut(), 0 as BOOL)) as _ ;
     if otm.is_null() {
         return Size;
@@ -1740,8 +1738,8 @@ pub unsafe extern "system" fn NtGdiGetRealizationInfo(
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }
+    let _held = crate::text::HeldText::new(pTextObj as _);
     pFontGdi = ObjToGDI!((*pTextObj).Font);
-    w32r_TEXTOBJ_UnlockText(pTextObj);
     DC_UnlockDc(pDc);
 
     Ret = ftGdiRealizationInfo(pFontGdi, &mut ri);
@@ -1810,8 +1808,8 @@ pub unsafe extern "system" fn NtGdiGetRealizationInfo(
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }
+    let _held = crate::text::HeldText::new(pTextObj as _);
     pFontGdi = ObjToGDI!((*pTextObj).Font);
-    w32r_TEXTOBJ_UnlockText(pTextObj);
     DC_UnlockDc(pDc);
 
     Ret = ftGdiRealizationInfo(pFontGdi, &mut ri);
@@ -2090,7 +2088,7 @@ pub unsafe extern "system" fn HfontCreate(
     let hNewFont: HFONT;
     let plfont: PLFONT;
 
-    if pelfw.is_null() {
+    if pelfw.is_null() || (*pelfw).elfDesignVector.dvNumAxes > MM_MAX_NUMAXES {
         return core::ptr::null_mut();
     }
 
@@ -2101,12 +2099,16 @@ pub unsafe extern "system" fn HfontCreate(
     hNewFont = (*plfont).BaseObject.hHmgr as HFONT;
 
     (*plfont).lft = lft;
-    (*plfont).fl = fl;
+    // TEXTOBJECT_INIT says that a font has been chosen; only the realization sets it.
+    (*plfont).fl = fl & !(TEXTOBJECT_INIT as FLONG);
     RtlCopyMemory(
         core::ptr::addr_of_mut!((*plfont).logfont) as PVOID,
         pelfw as PVOID,
         core::mem::size_of::<ENUMLOGFONTEXDVW>() as ULONG as _ ,
     );
+    // No font here has design axes. Windows 11 drops a request's too, and GetObject then reports
+    // none (apitest FontChoice).
+    (*plfont).logfont.elfDesignVector.dvNumAxes = 0;
     ExInitializePushLock(core::ptr::addr_of_mut!((*plfont).lock) as _ );
 
     if (*pelfw).elfEnumLogfontEx.elfLogFont.lfEscapement
