@@ -3983,6 +3983,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   In `20270101-125405-uHfmJU` explorer's first exception was the same 0xC0000006 one step later, in ntdll's
   `RtlpInsertFreeBlockHelper` (+0x303E4 there); more than a hundred faults while reporting it followed, so its exit code was 0xC0000005.
   A paging file alone would probably change little: the kernel never writes private memory (heap, `VirtualAlloc`) or shared memory without a file to it, only changed copies of mapped file and image pages (read in the code by research, not run). **Owner:** research. **Plan:** this entry; it needs private memory to be written out, which is research's next work after the paging-file branch and starts with a design. **Next:** measure on Windows 11 whether a driver can take the last pages through MDLs at all, and set the same limit if it can't; that design; then let the fault wait as long as pages can still be written out, and end or fail once none can. **Done when:** with a paging file `reclaimtlb` ends no program with 0xC0000006, and without one the machine still doesn't stand still.
+- **arm64 has few system PTEs (owner: research, branch arm64-mappings, 2027-01-02).** It has 22,000
+  (`MI_NUMBER_SYSTEM_PTES` in `arm/init.rs`, about 86 MB), amd64 484,000. An unbuffered read of 30 MB in
+  one piece from a CD fails on arm64 with ERROR_NO_SYSTEM_RESOURCES (20270102-043101-dfKnrz); payload
+  `bigtransfer` reads 17 MB as well. It accepts that refusal on arm64 only; take the exception out with
+  the fix.
 - **Payload `reclaimtlb` sometimes gives no result before the time limit (open, found 2026-12-27,
   amd64, 1 GB, two processors).** The program starts, uses up the memory, and nothing comes from it for
   the 12 minutes the test waits; the system goes on running. 1 of 12 boots of batch 535
