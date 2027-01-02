@@ -721,7 +721,7 @@ kernel32_apitest.exe GetFinalPathNameByHandle FAIL-EXIT pass=61 fail=6 skip=1 ex
     assert GetFinalPathNameByHandle.c:175
 kernel32_apitest.exe GetLocaleInfo OK pass=11 fail=0 skip=0 exit=0
 kernel32_apitest.exe GetModuleFileName OK pass=3 fail=0 skip=0 exit=0
-kernel32_apitest.exe GetStringTypeW OK pass=130 fail=0 skip=0 exit=0
+kernel32_apitest.exe GetStringTypeW OK pass=834 fail=0 skip=0 exit=0
 kernel32_apitest.exe GetVolumeInformation OK pass=21 fail=0 skip=0 exit=0
 kernel32_apitest.exe Handlers OK pass=12 fail=0 skip=0 exit=0
 kernel32_apitest.exe InitOnce OK pass=21 fail=0 skip=0 exit=0
@@ -1307,19 +1307,8 @@ ntdll_apitest.exe wcstoul OK pass=102 fail=0 skip=0 exit=0
 ole32_apitest.exe PropertySetString OK pass=1641 fail=0 skip=0 exit=0
 ole32_apitest.exe initializespy OK pass=194 fail=0 skip=0 exit=0
 opengl32_apitest.exe sw_extensions OK pass=9 fail=0 skip=0 exit=0
-opengl32_apitest.exe sw_pixelformat FAIL-EXIT pass=21093 fail=2376 skip=0 exit=255
+opengl32_apitest.exe sw_pixelformat FAIL-EXIT pass=11627 fail=108 skip=2 exit=108
     assert sw_pixelformat.c:168
-    assert sw_pixelformat.c:169
-    assert sw_pixelformat.c:170
-    assert sw_pixelformat.c:171
-    assert sw_pixelformat.c:172
-    assert sw_pixelformat.c:173
-    assert sw_pixelformat.c:174
-    assert sw_pixelformat.c:177
-    assert sw_pixelformat.c:178
-    assert sw_pixelformat.c:179
-    assert sw_pixelformat.c:180
-    assert sw_pixelformat.c:181
 partmgr_apitest.exe <single> OK pass=36 fail=0 skip=0 exit=0
 pefile_apitest.exe <single> OK pass=9 fail=0 skip=0 exit=0
 powrprof_apitest.exe <single> OK pass=103 fail=0 skip=2 exit=0
@@ -1383,9 +1372,7 @@ shdocvw_apitest.exe WinList FAIL-EXIT pass=5 fail=11 skip=0 exit=11
     assert WinList.cpp:53
     assert WinList.cpp:71
     assert WinList.cpp:76
-shell32_apitest.exe AddCommas FAIL-EXIT pass=9 fail=2 skip=0 exit=2
-    assert AddCommas.cpp:32
-    assert AddCommas.cpp:33
+shell32_apitest.exe AddCommas OK pass=11 fail=0 skip=0 exit=0
 shell32_apitest.exe AssocCreateElement FAIL-EXIT pass=13 fail=17 skip=0 exit=17
     assert AssocCreateElement.cpp:174
     assert AssocCreateElement.cpp:226
@@ -1579,11 +1566,10 @@ shell32_apitest.exe SHGetUnreadMailCountW OK pass=17 fail=0 skip=0 exit=0
 shell32_apitest.exe SHGetUserDisplayName OK pass=4 fail=0 skip=0 exit=0
 shell32_apitest.exe SHIsBadInterfacePtr OK pass=4 fail=0 skip=0 exit=0
 shell32_apitest.exe SHLimitInputEdit OK pass=22 fail=0 skip=0 exit=0
-shell32_apitest.exe SHParseDisplayName FAIL-EXIT pass=114 fail=40 skip=0 exit=40
-    assert SHParseDisplayName.cpp:173
-    assert SHParseDisplayName.cpp:177
-    assert SHParseDisplayName.cpp:181
-    assert SHParseDisplayName.cpp:193
+shell32_apitest.exe SHParseDisplayName FAIL-EXIT pass=192 fail=19 skip=0 exit=19
+    assert SHParseDisplayName.cpp:166
+    assert SHParseDisplayName.cpp:174
+    assert SHParseDisplayName.cpp:186
 shell32_apitest.exe SHRestricted OK pass=0 fail=0 skip=1 exit=0
 shell32_apitest.exe SHSetUnreadMailCountW OK pass=10 fail=0 skip=0 exit=0
 shell32_apitest.exe SHShouldShowWizards FAIL-EXIT pass=1 fail=3 skip=0 exit=3
@@ -1627,8 +1613,7 @@ shlwapi_apitest.exe IShellFolderHelpers FAIL-EXIT pass=18 fail=1 skip=1 exit=1
     assert IShellFolderHelpers.cpp:293
 shlwapi_apitest.exe IStreamPidl NO-END pass=0 fail=0 skip=0 exit=-2147483392
 shlwapi_apitest.exe IsOS OK pass=0 fail=0 skip=1 exit=0
-shlwapi_apitest.exe IsQSForward FAIL-EXIT pass=4720 fail=47 skip=0 exit=47
-    assert IsQSForward.cpp:260
+shlwapi_apitest.exe IsQSForward OK pass=4767 fail=0 skip=0 exit=0
 shlwapi_apitest.exe MapWin32ErrorToSTG NO-END pass=0 fail=0 skip=0 exit=-2147483392
 shlwapi_apitest.exe NextPath NO-END pass=0 fail=0 skip=0 exit=-2147483392
 shlwapi_apitest.exe PathFileExistsDefExtAndAttributesW OK pass=11 fail=0 skip=0 exit=0
@@ -1695,12 +1680,7 @@ umkm_apitest.exe XStateConfig OK pass=203 fail=0 skip=0 exit=0
 umkm_apitest.exe XStateSave OK pass=29 fail=0 skip=2 exit=0
 user32_apitest.exe AttachThreadInput OK pass=276 fail=0 skip=0 exit=0
 user32_apitest.exe ButtonPress OK pass=53 fail=0 skip=0 exit=0
-user32_apitest.exe CharFuncs FAIL-EXIT pass=232 fail=27 skip=0 exit=27
-    assert CharFuncs.c:465
-    assert CharFuncs.c:562
-    assert CharFuncs.c:588
-    assert CharFuncs.c:689
-    assert CharFuncs.c:690
+user32_apitest.exe CharFuncs FAIL-EXIT pass=255 fail=4 skip=0 exit=4
     assert CharFuncs.c:704
 user32_apitest.exe CloseWindow OK pass=38 fail=0 skip=0 exit=0
 user32_apitest.exe CopyImage FAIL-EXIT pass=159 fail=3 skip=0 exit=3
@@ -1879,6 +1859,7 @@ user32_apitest.exe LoadImage OK pass=47 fail=0 skip=0 exit=0
 user32_apitest.exe LoadImageGCC NO-END pass=0 fail=0 skip=0 exit=-1073741819
 user32_apitest.exe LookupIconIdFromDirectoryEx FAIL-EXIT pass=26 fail=7 skip=28 exit=7
     assert LookupIconIdFromDirectoryEx.c:115
+user32_apitest.exe MenuItemData OK pass=20 fail=0 skip=0 exit=0
 user32_apitest.exe MenuItemFromPoint OK pass=7 fail=0 skip=0 exit=0
 user32_apitest.exe MenuUI FAIL-EXIT pass=128 fail=3 skip=0 exit=3
     assert MenuUI.c:371

@@ -327,6 +327,12 @@ unsafe fn ReleaseCapturedUnicodeString(CapturedString: PUNICODE_STRING, CurrentM
 pub static mut ghMenuFont: HFONT = core::ptr::null_mut();
 pub static mut ghMenuFontBold: HFONT = core::ptr::null_mut();
 static mut MenuCharSize: SIZE = SIZE { cx: 0, cy: 0 };
+// A caller's MENUITEMINFOW is read as the first part of a ROSMENUITEMINFO.
+const _: () = core::assert!(
+    core::mem::offset_of!(ROSMENUITEMINFO, dwTypeData)
+        == core::mem::offset_of!(ROSMENUITEMINFO, dwItemData) + core::mem::size_of::<ULONG_PTR>()
+        && core::mem::offset_of!(ROSMENUITEMINFO, Rect) == core::mem::size_of::<MENUITEMINFOW>()
+);
 static mut top_popup: HWND = core::ptr::null_mut();
 static mut top_popup_hmenu: HMENU = core::ptr::null_mut();
 pub static mut fInsideMenuLoop: BOOL = 0;

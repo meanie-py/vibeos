@@ -1036,8 +1036,8 @@ unsafe extern "system" fn SysFbDeviceControl(DeviceObject: PDEVICE_OBJECT, Irp: 
                 (*pModeInfo).NumberOfPlanes = 1;
                 (*pModeInfo).BitsPerPlane = (*DevExt).BitsPerPixel;
                 (*pModeInfo).Frequency = 60;
-                (*pModeInfo).XMillimeter = 320;
-                (*pModeInfo).YMillimeter = 240;
+                (*pModeInfo).XMillimeter = millimetres((*DevExt).ScreenWidth);
+                (*pModeInfo).YMillimeter = millimetres((*DevExt).ScreenHeight);
                 // The channel widths are the masks' bit counts: a 16bpp 5-6-5 framebuffer
                 // is 5/6/5, not 8/8/8. A mask the loader left zero keeps the old 8.
                 (*pModeInfo).NumberRedBits = mask_bits((*DevExt).RedMask);
@@ -1179,6 +1179,13 @@ unsafe fn SysFbDiscoverFramebuffer(DevExt: PSYSFB_DEVICE_EXTENSION) -> NTSTATUS 
     (*DevExt).BlueMask = found.blue;
     STATUS_SUCCESS
 }
+
+/// Length of `pixels` at 96 dots per inch, rounded. Windows 11 reports 339 x 212 mm for 1280 x 800.
+/// The firmware's framebuffer comes without the monitor's real size.
+const fn millimetres(pixels: ULONG) -> ULONG {
+    (pixels.saturating_mul(254).saturating_add(480)) / 960
+}
+const _: () = core::assert!(millimetres(1280) == 339 && millimetres(800) == 212);
 
 /// The width of one colour channel: the number of bits set in its mask, or 8 when the
 /// loader supplied no mask (the value every mode reported before masks were read).
