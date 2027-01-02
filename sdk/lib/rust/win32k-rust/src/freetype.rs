@@ -65,6 +65,8 @@ macro_rules! w {
     }};
 }
 
+use crate::font_match::{effective_size, has_name, name, penalty, FontFacts, Outline, Shape, OTHER_NAME};
+
 // NTSTATUS codes (not in the win32k_sys glob).
 pub const STATUS_SUCCESS: NTSTATUS = 0;
 pub const STATUS_INSUFFICIENT_RESOURCES: NTSTATUS = 0xC000009Au32 as NTSTATUS;
@@ -86,8 +88,8 @@ macro_rules! ObjToGDI { ($obj:expr, $ty:ident) => { ($obj) as PFONTGDI }; ($obj:
 macro_rules! _countof { ($arr:expr) => { ($arr).len() }; }
 
 // CRT abs/labs + InitializeListHead FORCEINLINE.
-#[inline(always)] unsafe fn abs(x: core::ffi::c_int) -> core::ffi::c_int { x.wrapping_abs() }
-#[inline(always)] unsafe fn labs(x: core::ffi::c_long) -> core::ffi::c_long { x.wrapping_abs() }
+#[inline(always)] fn abs(x: core::ffi::c_int) -> core::ffi::c_int { x.wrapping_abs() }
+#[inline(always)] fn labs(x: core::ffi::c_long) -> core::ffi::c_long { x.wrapping_abs() }
 #[inline(always)] unsafe fn InitializeListHead(h: PLIST_ENTRY) { (*h).Flink = h; (*h).Blink = h; }
 #[inline(always)] unsafe fn gpsi_per_user() -> *mut _PERUSERSERVERINFO {
     core::ptr::addr_of_mut!((*gpsi).__bindgen_padding_0) as *mut _PERUSERSERVERINFO
@@ -99,7 +101,63 @@ static mut g_FontListHead: _LIST_ENTRY = _LIST_ENTRY { Flink: core::ptr::null_mu
 static mut g_FontCacheListHead: _LIST_ENTRY = _LIST_ENTRY { Flink: core::ptr::null_mut(), Blink: core::ptr::null_mut() };
 static mut g_FontLinkCache: _LIST_ENTRY = _LIST_ENTRY { Flink: core::ptr::null_mut(), Blink: core::ptr::null_mut() };
 static mut g_FontSubstListHead: _LIST_ENTRY = _LIST_ENTRY { Flink: core::ptr::null_mut(), Blink: core::ptr::null_mut() };
-static mut s_FontLookupCacheList: _LIST_ENTRY = _LIST_ENTRY { Flink: core::ptr::null_mut(), Blink: core::ptr::null_mut() };
+
+/// Every font entry is one of these: both font lists hold only what IntGdiLoadFontsFromMemory
+/// allocates, and CleanupFontEntryEx frees the whole.
+#[repr(C)]
+struct FontEntryWithFacts {
+    Entry: _FONT_ENTRY,
+    /// None until a search has met the font; Err for one without usable metrics.
+    Facts: Option<Result<FontFacts, ()>>,
+}
+
+/// Every FONTGDI is one of these. An installed font has one user, its entry in the font list;
+/// each font object realized to it is another. A font object chooses again at its next use when
+/// its font was removed, as on Windows; until then the font stays.
+#[repr(C)]
+struct FontGdiWithUsers {
+    Font: FONTGDI,
+    /// Under the FreeType lock.
+    Users: usize,
+    /// Set once, when the font's entry goes.
+    Removed: core::sync::atomic::AtomicBool,
+}
+
+/// Whether a font object has a font that is still installed. The object is locked.
+pub unsafe fn font_is_realized(TextObj: PTEXTOBJ) -> bool {
+    if (*TextObj).fl & TEXTOBJECT_INIT == 0 {
+        return false;
+    }
+    let FontGDI: PFONTGDI = ObjToGDI!((*TextObj).Font, FONT);
+    !(*(FontGDI as *mut FontGdiWithUsers)).Removed.load(core::sync::atomic::Ordering::Acquire)
+}
+
+/// Takes one user off a font and frees it with the last one. The FreeType lock is held.
+unsafe fn FontGdi_Release(FontGDI: PFONTGDI) {
+    let Users = core::ptr::addr_of_mut!((*(FontGDI as *mut FontGdiWithUsers)).Users);
+    *Users -= 1;
+    if *Users != 0 {
+        return;
+    }
+    let SharedFace: PSHARED_FACE = (*FontGDI).SharedFace;
+    if !(*FontGDI).Filename.is_null() {
+        ExFreePoolWithTag((*FontGDI).Filename as *mut _, GDITAG_PFF);
+    }
+    EngFreeMem(FontGDI as *mut _);
+    SharedFace_Release(SharedFace, 0);
+}
+
+/// The cleanup of a font object: it no longer uses the font it was realized to.
+pub unsafe extern "system" fn LFONT_vCleanup(ObjectBody: PVOID) {
+    let TextObj = ObjectBody as PTEXTOBJ;
+    if (*TextObj).Font.is_null() || g_FreeTypeLock.is_null() {
+        return;
+    }
+    IntLockFreeType();
+    FontGdi_Release(ObjToGDI!((*TextObj).Font, FONT));
+    (*TextObj).Font = core::ptr::null_mut();
+    IntUnLockFreeType();
+}
 
 // --- long-tail consts / helpers / dropped globals ---
 pub const STATUS_UNSUCCESSFUL: NTSTATUS = 0xC0000001u32 as NTSTATUS;
@@ -119,8 +177,8 @@ pub const ft_sfnt_hhea: FT_Sfnt_Tag_ = FT_Sfnt_Tag__FT_SFNT_HHEA;
 pub const ft_sfnt_post: FT_Sfnt_Tag_ = FT_Sfnt_Tag__FT_SFNT_POST;
 
 #[inline(always)] fn min<T: PartialOrd>(a: T, b: T) -> T { if a < b { a } else { b } }
-#[inline(always)] unsafe fn w_str_space() -> *const u16 { w!(" ").as_ptr() as *const u16 }
-#[inline(always)] unsafe fn w_str_amp() -> *const u16 { w!("&").as_ptr() as *const u16 }
+#[inline(always)] fn w_str_space() -> *const u16 { w!(" ").as_ptr() as *const u16 }
+#[inline(always)] fn w_str_amp() -> *const u16 { w!("&").as_ptr() as *const u16 }
 
 // CRT cdecl helpers + the extern-const default matrix (defined in another gdi TU).
 extern "C" {
@@ -241,12 +299,12 @@ unsafe fn RtlInitEmptyUnicodeString(dst: *mut _UNICODE_STRING, buf: *mut u16, le
 // wrappers, freetype_rust_shims.c, until 2026-12-10).
 
 // Simple C macros expressed as inline fns.
-#[inline(always)] unsafe fn PRIMARYLANGID(l: u32) -> u16 { (l as u16) & 0x3ff }
+#[inline(always)] fn PRIMARYLANGID(l: u32) -> u16 { (l as u16) & 0x3ff }
 #[inline(always)] unsafe fn RtlEqualMemory(d: *const c_void, s: *const c_void, n: usize) -> bool { memcmp(d, s, n) == 0 }
-#[inline(always)] unsafe fn IS_HIGH_SURROGATE(ch: u32) -> bool { ch >= 0xD800 && ch <= 0xDBFF }
-#[inline(always)] unsafe fn IS_LOW_SURROGATE(ch: u32) -> bool { ch >= 0xDC00 && ch <= 0xDFFF }
-#[inline(always)] unsafe fn Utf32FromSurrogatePair(high: u32, low: u32) -> u32 { 0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00) }
-#[inline(always)] unsafe fn ASSERT_FREETYPE_LOCK_NOT_HELD() {}
+#[inline(always)] fn IS_HIGH_SURROGATE(ch: u32) -> bool { ch >= 0xD800 && ch <= 0xDBFF }
+#[inline(always)] fn IS_LOW_SURROGATE(ch: u32) -> bool { ch >= 0xDC00 && ch <= 0xDFFF }
+#[inline(always)] fn Utf32FromSurrogatePair(high: u32, low: u32) -> u32 { 0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00) }
+#[inline(always)] fn ASSERT_FREETYPE_LOCK_NOT_HELD() {}
 #[inline(always)] unsafe fn ObDereferenceObject(o: *mut c_void) { ntkrnl_sys::ddk::ObfDereferenceObject(o as _); }
 macro_rules! RTL_NUMBER_OF { ($a:expr) => { ($a).len() }; }
 
@@ -287,10 +345,10 @@ extern "C" { fn RealizeFontInit(hFont: HFONT) -> PTEXTOBJ; }
 
 // --- final batch: macros + externs (ABIs from nm) + path-shim reuse ---
 const FW_DONTCARE_F: LONG = 0; const FW_MEDIUM_F: LONG = 500; const FW_BOLD_F: LONG = 700;
-#[inline(always)] unsafe fn EMUBOLD_NEEDED(original: LONG, request: LONG) -> bool { request != FW_DONTCARE_F && (request - original) >= (FW_BOLD_F - FW_MEDIUM_F) }
-#[inline(always)] unsafe fn INT_TO_FIXED(v: INT) -> FT_Fixed { (v as FT_Fixed) << 16 }
-#[inline(always)] unsafe fn MAKELONG(lo: u32, hi: u32) -> LONG { ((lo & 0xffff) | ((hi & 0xffff) << 16)) as LONG }
-#[inline(always)] unsafe fn ULongToHandle(h: ULONG) -> HANDLE { h as ULONG_PTR as HANDLE }
+#[inline(always)] fn EMUBOLD_NEEDED(original: LONG, request: LONG) -> bool { request != FW_DONTCARE_F && (request - original) >= (FW_BOLD_F - FW_MEDIUM_F) }
+#[inline(always)] fn INT_TO_FIXED(v: INT) -> FT_Fixed { (v as FT_Fixed) << 16 }
+#[inline(always)] fn MAKELONG(lo: u32, hi: u32) -> LONG { ((lo & 0xffff) | ((hi & 0xffff) << 16)) as LONG }
+#[inline(always)] fn ULongToHandle(h: ULONG) -> HANDLE { h as ULONG_PTR as HANDLE }
 #[inline(always)] unsafe fn InterlockedCompareExchange(dest: *mut LONG, exch: LONG, comp: LONG) -> LONG {
     let a = &*(dest as *const core::sync::atomic::AtomicI32);
     match a.compare_exchange(comp, exch, core::sync::atomic::Ordering::SeqCst, core::sync::atomic::Ordering::SeqCst) { Ok(v) => v, Err(v) => v }
@@ -381,20 +439,6 @@ pub static mut s_fFontLinkUseSymbol: BOOL = 0;
 pub const MAX_FONTLINK_CACHE: i32 = 128;
 
 pub static mut g_nFontLinkCacheCount: LONG = 0;
-
-#[repr(C)]
-pub struct _FONT_LOOKUP_CACHE {
-    pub ListEntry: _LIST_ENTRY,
-    pub LogFont: LOGFONTW,
-    pub SharedFace: PSHARED_FACE,
-    pub pFontObj: *mut FONTOBJ,
-}
-pub type FONT_LOOKUP_CACHE = _FONT_LOOKUP_CACHE;
-pub type PFONT_LOOKUP_CACHE = *mut _FONT_LOOKUP_CACHE;
-
-pub const MAX_FONT_LOOKUP_CACHE: i32 = 64;
-
-pub static mut s_FontLookupCacheCount: ULONG = 0;
 
 pub static identityMat: FT_Matrix = FT_Matrix {
     xx: (1 << 16) as FT_Fixed,
@@ -670,7 +714,11 @@ unsafe fn FontLink_LoadDefaultCharset() -> NTSTATUS {
     STATUS_SUCCESS
 }
 
+/// The FreeType lock is held, except when win32k goes away.
 unsafe fn FontLink_Destroy(pLink: PFONTLINK) {
+    if !(*pLink).SharedFace.is_null() {
+        SharedFace_Release((*pLink).SharedFace, 0);
+    }
     ExFreePoolWithTag(pLink as *mut core::ffi::c_void, TAG_FONT);
 }
 
@@ -716,6 +764,7 @@ unsafe fn FontLink_Chain_Finish(pChain: PFONTLINK_CHAIN) {
 
     pCache = ExAllocatePoolWithTag(PagedPool, core::mem::size_of::<FONTLINK_CACHE>() as SIZE_T as _ , TAG_FONT) as PFONTLINK_CACHE;
     if pCache.is_null() {
+        FontLink_Chain_Free(pChain);
         return;
     }
 
@@ -809,6 +858,7 @@ unsafe fn FontLink_PrepareFontInfo(pFontLink: PFONTLINK) -> BOOL {
         return 0;
     }
 
+    SharedFace_AddRef(SharedFace);
     (*pFontLink).SharedFace = SharedFace;
     1
 }
@@ -929,12 +979,6 @@ unsafe fn SharedFace_Release(Ptr: PSHARED_FACE, bDoLock: BOOL) {
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn CleanupFontEntryEx(FontEntry: PFONT_ENTRY, FontGDI: PFONTGDI) {
-    let SharedFace: PSHARED_FACE = (*FontGDI).SharedFace;
-
-    if !(*FontGDI).Filename.is_null() {
-        ExFreePoolWithTag((*FontGDI).Filename as *mut _, GDITAG_PFF);
-    }
-
     if !(*FontEntry).StyleName.Buffer.is_null() {
         RtlFreeUnicodeString((core::ptr::addr_of_mut!((*FontEntry).StyleName) as _));
     }
@@ -943,20 +987,18 @@ pub unsafe extern "fastcall" fn CleanupFontEntryEx(FontEntry: PFONT_ENTRY, FontG
         RtlFreeUnicodeString((core::ptr::addr_of_mut!((*FontEntry).FaceName) as _));
     }
 
-    EngFreeMem(FontGDI as *mut _);
-    SharedFace_Release(SharedFace, 1);
+    IntLockFreeType();
+    // The font links may have chosen it.
+    FontLink_CleanupCache();
+    (*(FontGDI as *mut FontGdiWithUsers)).Removed.store(true, core::sync::atomic::Ordering::Release);
+    FontGdi_Release(FontGDI);
+    IntUnLockFreeType();
     ExFreePoolWithTag(FontEntry as *mut _, TAG_FONT);
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn CleanupFontEntryEx(FontEntry: PFONT_ENTRY, FontGDI: PFONTGDI) {
-    let SharedFace: PSHARED_FACE = (*FontGDI).SharedFace;
-
-    if !(*FontGDI).Filename.is_null() {
-        ExFreePoolWithTag((*FontGDI).Filename as *mut _, GDITAG_PFF);
-    }
-
     if !(*FontEntry).StyleName.Buffer.is_null() {
         RtlFreeUnicodeString(core::ptr::addr_of_mut!((*FontEntry).StyleName));
     }
@@ -965,8 +1007,12 @@ pub unsafe extern "C" fn CleanupFontEntryEx(FontEntry: PFONT_ENTRY, FontGDI: PFO
         RtlFreeUnicodeString(core::ptr::addr_of_mut!((*FontEntry).FaceName));
     }
 
-    EngFreeMem(FontGDI as *mut _);
-    SharedFace_Release(SharedFace, 1);
+    IntLockFreeType();
+    // The font links may have chosen it.
+    FontLink_CleanupCache();
+    (*(FontGDI as *mut FontGdiWithUsers)).Removed.store(true, core::sync::atomic::Ordering::Release);
+    FontGdi_Release(FontGDI);
+    IntUnLockFreeType();
     ExFreePoolWithTag(FontEntry as *mut _, TAG_FONT);
 }
 
@@ -1248,52 +1294,6 @@ unsafe fn IntLoadFontSubstList_impl(pHead: PLIST_ENTRY) -> BOOL {
     NT_SUCCESS(Status) as BOOL
 }
 
-unsafe fn FontLookUp_Destroy(pCache: PFONT_LOOKUP_CACHE) {
-    SharedFace_Release((*pCache).SharedFace, 0);
-    ExFreePoolWithTag(pCache as *mut core::ffi::c_void, TAG_FONT);
-}
-
-unsafe fn FontLookUp_Cleanup(bDoLock: BOOL, SharedFace: PSHARED_FACE) {
-    if bDoLock != 0 {
-        IntLockFreeType();
-    }
-
-    let pHead: PLIST_ENTRY = core::ptr::addr_of_mut!(s_FontLookupCacheList);
-    let mut pEntry: PLIST_ENTRY;
-    let mut pCache: PFONT_LOOKUP_CACHE;
-
-    if !SharedFace.is_null() {
-        pEntry = (*pHead).Flink;
-        while pEntry != pHead {
-            pCache = (pEntry as *mut u8)
-                .sub(core::mem::offset_of!(_FONT_LOOKUP_CACHE, ListEntry))
-                as PFONT_LOOKUP_CACHE;
-            // Step BEFORE destroying: the C reads `pEntry->Flink` after FontLookUp_Destroy has
-            // freed the entry that holds it. Unreachable while font removal never matched.
-            let pNext: PLIST_ENTRY = (*pEntry).Flink;
-            if (*pCache).SharedFace == SharedFace {
-                RemoveEntryList(core::ptr::addr_of_mut!((*pCache).ListEntry));
-                FontLookUp_Destroy(pCache);
-                s_FontLookupCacheCount -= 1;
-            }
-            pEntry = pNext;
-        }
-    } else {
-        while IsListEmpty(pHead) == 0 {
-            pEntry = RemoveHeadList(pHead);
-            pCache = (pEntry as *mut u8)
-                .sub(core::mem::offset_of!(_FONT_LOOKUP_CACHE, ListEntry))
-                as PFONT_LOOKUP_CACHE;
-            FontLookUp_Destroy(pCache);
-        }
-        s_FontLookupCacheCount = 0;
-    }
-
-    if bDoLock != 0 {
-        IntUnLockFreeType();
-    }
-}
-
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn InitFontSupport() -> BOOL {
@@ -1314,7 +1314,6 @@ unsafe fn InitFontSupport_impl() -> BOOL {
     InitializeListHead(core::ptr::addr_of_mut!(g_FontCacheListHead));
     InitializeListHead(core::ptr::addr_of_mut!(g_FontLinkCache));
     InitializeListHead(core::ptr::addr_of_mut!(g_FontSubstListHead));
-    InitializeListHead(core::ptr::addr_of_mut!(s_FontLookupCacheList));
 
     g_FontCacheNumEntries = 0;
 
@@ -1370,9 +1369,6 @@ unsafe fn FreeFontSupport_impl() {
 
     // Cleanup the FontLink cache
     FontLink_CleanupCache();
-
-    // Cleanup FONT_LOOKUP_CACHE
-    FontLookUp_Cleanup(0, core::ptr::null_mut());
 
     // Free font cache list
     pHead = core::ptr::addr_of_mut!(g_FontCacheListHead);
@@ -1818,7 +1814,13 @@ unsafe fn FontLink_Chain_Populate(pChain: PFONTLINK_CHAIN) -> NTSTATUS {
     pLinkCache = FontLink_FindCache(&lfBase);
     if !pLinkCache.is_null() {
         RemoveEntryList(core::ptr::addr_of_mut!((*pLinkCache).ListEntry));
+        g_nFontLinkCacheCount -= 1;
+        // The links are the same for the next text object; the object and its face are not.
+        let pBaseTextObj = (*pChain).pBaseTextObj;
+        let pDefFace = (*pChain).pDefFace;
         core::ptr::write(pChain, core::ptr::read(core::ptr::addr_of!((*pLinkCache).Chain)));
+        (*pChain).pBaseTextObj = pBaseTextObj;
+        (*pChain).pDefFace = pDefFace;
         IntRebaseList(
             core::ptr::addr_of_mut!((*pChain).FontLinkList),
             core::ptr::addr_of_mut!((*pLinkCache).Chain.FontLinkList),
@@ -2123,20 +2125,22 @@ unsafe fn IntGdiLoadFontsFromMemory_impl(
     SharedFace_AddRef(SharedFace);
     IntUnLockFreeType();
 
-    Entry = ExAllocatePoolWithTag(PagedPool, core::mem::size_of::<_FONT_ENTRY>() as _, TAG_FONT) as PFONT_ENTRY;
+    Entry = ExAllocatePoolWithTag(PagedPool, core::mem::size_of::<FontEntryWithFacts>() as _, TAG_FONT) as PFONT_ENTRY;
     if Entry.is_null() {
         SharedFace_Release(SharedFace, 1u8 as BOOL);
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
     }
+    core::ptr::addr_of_mut!((*(Entry as *mut FontEntryWithFacts)).Facts).write(None);
 
-    FontGDI = EngAllocMem(FL_ZERO_MEMORY as _, core::mem::size_of::<FONTGDI>() as _, GDITAG_RFONT) as *mut FONTGDI;
+    FontGDI = EngAllocMem(FL_ZERO_MEMORY as _, core::mem::size_of::<FontGdiWithUsers>() as _, GDITAG_RFONT) as *mut FONTGDI;
     if FontGDI.is_null() {
         SharedFace_Release(SharedFace, 1u8 as BOOL);
         ExFreePoolWithTag(Entry as _, TAG_FONT);
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
     }
+    (*(FontGDI as *mut FontGdiWithUsers)).Users = 1;
     (*FontGDI).iUnique = NextFontInstanceId();
 
     if !pFileName.is_null() {
@@ -2288,25 +2292,8 @@ unsafe fn IntGdiLoadFontsFromMemory_impl(
     (*Entry).Font = FontGDI;
     (*Entry).NotEnum = (Characteristics & FR_NOT_ENUM) as _;
 
-    IntLockFreeType();
-    if (Characteristics & FR_PRIVATE) != 0 {
-        let Win32Process: PPROCESSINFO = PsGetCurrentProcessWin32Process() as _ ;
-        IntLockProcessPrivateFonts(Win32Process as _ );
-        InsertTailList(
-            core::ptr::addr_of_mut!((*Win32Process).PrivateFontListHead),
-            core::ptr::addr_of_mut!((*Entry).ListEntry),
-        );
-        IntUnLockProcessPrivateFonts(Win32Process as _ );
-    } else {
-        InsertTailList(
-            core::ptr::addr_of_mut!(g_FontListHead),
-            core::ptr::addr_of_mut!((*Entry).ListEntry),
-        );
-    }
-    IntUnLockFreeType();
-
+    // The names are read before the entry is in a list: from then on it may be removed.
     if CharSetIndex == -1 {
-        let mut i: INT;
         let mut NameLength: USHORT = (*Entry).FaceName.Length;
 
         if (*Entry).StyleName.Length != 0 {
@@ -2338,8 +2325,29 @@ unsafe fn IntGdiLoadFontsFromMemory_impl(
             RtlAppendUnicodeToString(pValueName as _ , w_str_space());
             RtlAppendUnicodeStringToString(pValueName, core::ptr::addr_of_mut!((*Entry).StyleName));
         }
+    }
 
-        i = 1;
+    IntLockFreeType();
+    if (Characteristics & FR_PRIVATE) != 0 {
+        let Win32Process: PPROCESSINFO = PsGetCurrentProcessWin32Process() as _ ;
+        IntLockProcessPrivateFonts(Win32Process as _ );
+        InsertTailList(
+            core::ptr::addr_of_mut!((*Win32Process).PrivateFontListHead),
+            core::ptr::addr_of_mut!((*Entry).ListEntry),
+        );
+        IntUnLockProcessPrivateFonts(Win32Process as _ );
+    } else {
+        InsertTailList(
+            core::ptr::addr_of_mut!(g_FontListHead),
+            core::ptr::addr_of_mut!((*Entry).ListEntry),
+        );
+        // A font link may prefer the new font.
+        FontLink_CleanupCache();
+    }
+    IntUnLockFreeType();
+
+    if CharSetIndex == -1 {
+        let mut i: INT = 1;
         while i < CharSetCount {
             IntGdiLoadFontsFromMemory(pLoadFont, SharedFace, _FontIndex, i);
             i += 1;
@@ -2395,6 +2403,9 @@ unsafe fn IntGdiLoadFontByIndexFromMemory_impl(
     (*pLoadFont).IsTrueType = FT_IS_SFNT(Face);
     num_faces = (*Face).num_faces;
     SharedFace = SharedFace_Create(Face, (*pLoadFont).Memory);
+    if SharedFace.is_null() {
+        FT_Done_Face(Face);
+    }
 
     IntUnLockFreeType();
 
@@ -2413,6 +2424,8 @@ unsafe fn IntGdiLoadFontByIndexFromMemory_impl(
     }
 
     FaceCount += IntGdiLoadFontsFromMemory(pLoadFont, SharedFace, FontIndex, -1);
+    // Each font entry has a reference of its own; this one is ours.
+    SharedFace_Release(SharedFace, 1);
     FaceCount
 }
 
@@ -2548,6 +2561,13 @@ unsafe fn IntGdiAddFontResourceSingle_impl(
     );
     LoadFont.pFileName = &mut PathName;
     LoadFont.Memory = SharedMem_Create(Buffer as PBYTE, ViewSize as ULONG, 1);
+    if LoadFont.Memory.is_null() {
+        MmUnmapViewInSystemSpace(Buffer);
+        ObDereferenceObject(SectionObject);
+        ObDereferenceObject(FileObject as PVOID);
+        RtlFreeUnicodeString(core::ptr::addr_of_mut!(PathName) as _ );
+        return 0;
+    }
     LoadFont.Characteristics = Characteristics;
     RtlInitUnicodeString(core::ptr::addr_of_mut!(LoadFont.RegValueName) as _ , core::ptr::null_mut());
     LoadFont.CharSet = DEFAULT_CHARSET as u8;
@@ -2859,9 +2879,8 @@ unsafe fn IntGdiRemoveFontResourceSingle_impl(
             }
             !Stored.is_null() && _wcsicmp(Stored, pszFileTitle) == 0
         } {
-            // Only UNLINK here. The C cleans up in place, but FontLookUp_Cleanup(TRUE, ..) and
-            // CleanupFontEntry (via SharedFace_Release(.., TRUE)) each take the FreeType lock this
-            // loop already holds -- a non-recursive fast mutex, so the first match self-deadlocks.
+            // Only UNLINK here. The C cleans up in place, but CleanupFontEntry (via
+            // SharedFace_Release(.., TRUE)) takes the FreeType lock this loop already holds -- a non-recursive fast mutex, so the first match self-deadlocks.
             // The C never matched (the comparison above), so it never hung; once it matched,
             // gdi32_apitest GetFontResourceInfoW hung in NtGdiRemoveFontResourceW.
             RemoveEntryList(core::ptr::addr_of_mut!((*FontEntry).ListEntry));
@@ -2881,7 +2900,6 @@ unsafe fn IntGdiRemoveFontResourceSingle_impl(
         CurrentEntry = RemoveHeadList(&mut Removed);
         FontEntry = (CurrentEntry as *mut u8)
             .sub(core::mem::offset_of!(_FONT_ENTRY, ListEntry)) as PFONT_ENTRY;
-        FontLookUp_Cleanup(1, (*(*FontEntry).Font).SharedFace);
         CleanupFontEntry(FontEntry);
         if dwFlags & AFRX_WRITE_REGISTRY != 0 {
             IntDeleteRegFontEntries(pszFileTitle, dwFlags);
@@ -3211,9 +3229,10 @@ unsafe fn IntGdiAddFontMemResource_impl(
             core::ptr::addr_of_mut!((*Win32Process).PrivateMemFontListHead),
             core::ptr::addr_of_mut!((*EntryCollection).ListEntry),
         );
+        // Once the locks are gone, another thread may remove the collection.
+        Ret = (*EntryCollection).Handle;
         IntUnLockProcessPrivateFonts(Win32Process as _ );
         IntUnLockFreeType();
-        Ret = (*EntryCollection).Handle;
     }
     *pNumAdded = FaceCount as DWORD;
 
@@ -4939,6 +4958,19 @@ unsafe fn get_bezier_glyph_outline(outline: *mut FT_Outline, _buflen: u32, buf: 
     needed
 }
 
+fn outline_of(units_per_em: i32, os2: &TT_OS2, hori: &TT_HoriHeader) -> Outline {
+    const FM_SEL_USE_TYPO_METRICS: u16 = 0x80;
+    Outline {
+        units_per_em,
+        average_width: os2.xAvgCharWidth as i32,
+        win_ascent: os2.usWinAscent as FT_Short as i32,
+        win_descent: os2.usWinDescent as FT_Short as i32,
+        hhea_ascent: hori.Ascender as i32,
+        hhea_descent: -(hori.Descender as i32),
+        use_typo_metrics: os2.fsSelection & FM_SEL_USE_TYPO_METRICS != 0,
+    }
+}
+
 unsafe fn IntRequestFontSize(dc: PDC, FontGDI: PFONTGDI, mut lfWidth: LONG, mut lfHeight: LONG) -> FT_Error {
     let error: FT_Error;
     let mut req: FT_Size_RequestRec = core::mem::zeroed();
@@ -4946,23 +4978,8 @@ unsafe fn IntRequestFontSize(dc: PDC, FontGDI: PFONTGDI, mut lfWidth: LONG, mut 
     let pOS2: *mut TT_OS2;
     let pHori: *mut TT_HoriHeader;
     let mut WinFNT: FT_WinFNT_HeaderRec = core::mem::zeroed();
-    let mut Ascent: LONG;
-    let mut Descent: LONG;
-    let mut Sum: LONG;
-    let mut EmHeight: LONG;
 
-    lfWidth = lfWidth.abs();
-    if lfHeight == 0 {
-        if lfWidth == 0 {
-            lfHeight = -16;
-        } else {
-            lfHeight = lfWidth;
-        }
-    }
-
-    if lfHeight == -1 {
-        lfHeight = -2;
-    }
+    (lfWidth, lfHeight) = effective_size(lfWidth, lfHeight);
 
     if (*FontGDI).Magic == (FONTGDI_MAGIC as _)
         && (*FontGDI).lfHeight == lfHeight
@@ -4990,52 +5007,15 @@ unsafe fn IntRequestFontSize(dc: PDC, FontGDI: PFONTGDI, mut lfWidth: LONG, mut 
         return 0;
     }
 
-    const FM_SEL_USE_TYPO_METRICS: u16 = 0x80;
-    if lfHeight > 0 {
-        Sum = (*pOS2).usWinAscent as FT_Short as LONG + (*pOS2).usWinDescent as FT_Short as LONG;
-        if Sum == 0 || ((*pOS2).fsSelection & FM_SEL_USE_TYPO_METRICS) != 0 {
-            Ascent = (*pHori).Ascender as LONG;
-            Descent = -((*pHori).Descender as LONG);
-            Sum = Ascent + Descent;
-        } else {
-            Ascent = (*pOS2).usWinAscent as FT_Short as LONG;
-            Descent = (*pOS2).usWinDescent as FT_Short as LONG;
-        }
-
-        (*FontGDI).tmAscent = FT_MulDiv(lfHeight, Ascent, Sum);
-        (*FontGDI).tmDescent = FT_MulDiv(lfHeight, Descent, Sum);
-        (*FontGDI).tmHeight = (*FontGDI).tmAscent + (*FontGDI).tmDescent;
-        (*FontGDI).tmInternalLeading =
-            (*FontGDI).tmHeight - FT_MulDiv(lfHeight, (*face).units_per_EM as LONG, Sum);
-    } else if lfHeight < 0 {
-        if ((*pOS2).fsSelection & FM_SEL_USE_TYPO_METRICS) != 0 {
-            (*FontGDI).tmAscent =
-                FT_MulDiv(-lfHeight, (*pHori).Ascender as LONG, (*face).units_per_EM as LONG);
-            (*FontGDI).tmDescent =
-                FT_MulDiv(-lfHeight, -((*pHori).Descender as LONG), (*face).units_per_EM as LONG);
-        } else {
-            (*FontGDI).tmAscent = FT_MulDiv(
-                -lfHeight,
-                (*pOS2).usWinAscent as FT_Short as LONG,
-                (*face).units_per_EM as LONG,
-            );
-            (*FontGDI).tmDescent = FT_MulDiv(
-                -lfHeight,
-                (*pOS2).usWinDescent as FT_Short as LONG,
-                (*face).units_per_EM as LONG,
-            );
-        }
-        (*FontGDI).tmHeight = (*FontGDI).tmAscent + (*FontGDI).tmDescent;
-        (*FontGDI).tmInternalLeading = (*FontGDI).tmHeight + lfHeight;
-    }
+    let cell = outline_of((*face).units_per_EM as i32, &*pOS2, &*pHori).cell(lfHeight);
+    (*FontGDI).tmAscent = cell.ascent;
+    (*FontGDI).tmDescent = cell.descent;
+    (*FontGDI).tmHeight = cell.height();
+    (*FontGDI).tmInternalLeading = cell.internal_leading;
 
     (*FontGDI).Magic = FONTGDI_MAGIC as _ ;
     (*FontGDI).lfHeight = lfHeight;
     (*FontGDI).lfWidth = lfWidth;
-
-    EmHeight = (*FontGDI).tmHeight - (*FontGDI).tmInternalLeading;
-    EmHeight = core::cmp::max(EmHeight, 1);
-    EmHeight = core::cmp::min(EmHeight, USHORT_MAX as LONG);
 
     if lfWidth != 0 {
         req.width =
@@ -5050,7 +5030,7 @@ unsafe fn IntRequestFontSize(dc: PDC, FontGDI: PFONTGDI, mut lfWidth: LONG, mut 
     }
 
     req.type_ = FT_SIZE_REQUEST_TYPE_NOMINAL;
-    req.height = (EmHeight << 6) as _;
+    req.height = (cell.em_height() << 6) as _;
     req.horiResolution = 0;
     req.vertResolution = 0;
     FT_Request_Size(face, &mut req)
@@ -5348,6 +5328,7 @@ unsafe fn ftGdiGetGlyphOutline_impl(
         EngSetLastError(ERROR_INVALID_HANDLE);
         return GDI_ERROR;
     }
+    let _held = crate::text::HeldText::new(TextObj as _);
     FontGDI = ObjToGDI!((*TextObj).Font, FONT);
     ft_face = (*(*FontGDI).SharedFace).Face;
 
@@ -5358,13 +5339,11 @@ unsafe fn ftGdiGetGlyphOutline_impl(
     ASSERT_FREETYPE_LOCK_NOT_HELD();
     Size = IntGetOutlineTextMetrics(FontGDI, 0, core::ptr::null_mut(), 0) as _ ;
     if Size == 0 {
-        w32r_TEXTOBJ_UnlockText(TextObj);
         EngSetLastError(ERROR_GEN_FAILURE);
         return GDI_ERROR;
     }
     potm = ExAllocatePoolWithTag(PagedPool, Size as usize, GDITAG_TEXT) as *mut OUTLINETEXTMETRICW;
     if potm.is_null() {
-        w32r_TEXTOBJ_UnlockText(TextObj);
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return GDI_ERROR;
     }
@@ -5372,7 +5351,6 @@ unsafe fn ftGdiGetGlyphOutline_impl(
     Size = IntGetOutlineTextMetrics(FontGDI, Size, potm, 0) as _ ;
     if Size == 0 {
         ExFreePoolWithTag(potm as PVOID, GDITAG_TEXT);
-        w32r_TEXTOBJ_UnlockText(TextObj);
         EngSetLastError(ERROR_GEN_FAILURE);
         return GDI_ERROR;
     }
@@ -5381,14 +5359,11 @@ unsafe fn ftGdiGetGlyphOutline_impl(
     if TextIntUpdateSize(dc, TextObj, FontGDI, 0) == 0 {
         IntUnLockFreeType();
         ExFreePoolWithTag(potm as PVOID, GDITAG_TEXT);
-        w32r_TEXTOBJ_UnlockText(TextObj);
         EngSetLastError(ERROR_GEN_FAILURE);
         return GDI_ERROR;
     }
     IntMatrixFromMx(&mut mat, w32r_DC_pmxWorldToDevice(dc));
     FT_Set_Transform(ft_face, &mut mat, core::ptr::null_mut());
-
-    w32r_TEXTOBJ_UnlockText(TextObj);
 
     glyph_index = get_glyph_index_flagged(ft_face, wch as FT_ULong, (iFormat & GGO_GLYPH_INDEX) as BOOL);
     iFormat &= !GGO_GLYPH_INDEX;
@@ -5829,6 +5804,24 @@ pub unsafe extern "C" fn TextIntGetTextExtentPoint(
 unsafe fn TextIntGetTextExtentPoint_impl(
     dc: PDC,
     TextObj: PTEXTOBJ,
+    String: PCWCH,
+    Count: INT,
+    MaxExtent: ULONG,
+    Fit: PINT,
+    Dx: PINT,
+    Size: PSIZE,
+    fl: FLONG,
+) -> BOOL {
+    IntLockFreeType();
+    let ret = text_extent_locked(dc, TextObj, String, Count, MaxExtent, Fit, Dx, Size, fl);
+    IntUnLockFreeType();
+    ret
+}
+
+/// Measures a string. The caller holds the FreeType lock; the font's transform is reset.
+unsafe fn text_extent_locked(
+    dc: PDC,
+    TextObj: PTEXTOBJ,
     mut String: PCWCH,
     Count: INT,
     MaxExtent: ULONG,
@@ -5876,9 +5869,7 @@ unsafe fn TextIntGetTextExtentPoint_impl(
         Cache.Hashed.__bindgen_anon_1.Aspect.RenderMode = FT_RENDER_MODE_MONO as BYTE as _ ;
     }
 
-    IntLockFreeType();
     if TextIntUpdateSize(dc, TextObj, FontGDI, 0u8 as BOOL) == 0 {
-        IntUnLockFreeType();
         return 0;
     }
     Cache.Hashed.matTransform = identityMat;
@@ -5942,7 +5933,7 @@ unsafe fn TextIntGetTextExtentPoint_impl(
 
     ascender = (*FontGDI).tmAscent;
     descender = (*FontGDI).tmDescent;
-    IntUnLockFreeType();
+    FontLink_Chain_Finish(core::ptr::addr_of_mut!(Chain));
 
     if bVerticalWriting {
         (*Size).cx = ascender + descender;
@@ -5951,8 +5942,6 @@ unsafe fn TextIntGetTextExtentPoint_impl(
         (*Size).cx = ((TotalWidth64 + 32) >> 6) as LONG;
         (*Size).cy = ascender + descender;
     }
-
-    FontLink_Chain_Finish(core::ptr::addr_of_mut!(Chain));
 
     1u8 as BOOL
 }
@@ -6005,9 +5994,9 @@ unsafe fn ftGdiGetTextCharsetInfo_impl(
         EngSetLastError(ERROR_INVALID_HANDLE);
         return Ret as INT;
     }
+    let _held = crate::text::HeldText::new(TextObj as _);
     FontGdi = ObjToGDI!((*TextObj).Font, FONT);
     Face = (*(*FontGdi).SharedFace).Face;
-    w32r_TEXTOBJ_UnlockText(TextObj);
 
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!(fs) as *mut u8,
@@ -6348,293 +6337,81 @@ unsafe fn ftGdiGetFontData_impl(
     Result
 }
 
-unsafe fn GetFontPenalty(
-    LogFont: *const LOGFONTW,
-    Otm: *const OUTLINETEXTMETRICW,
-    _style_name: *const core::ffi::c_char,
-) -> UINT {
-    let mut Penalty: ULONG = 0;
-    let mut Byte: BYTE;
-    let Long: LONG;
-    let mut fNeedScaling: BOOL = 0;
-    let UserCharSet: BYTE = IntCharSetFromLangID(gusLanguageID);
-    let TM: *const TEXTMETRICW = core::ptr::addr_of!((*Otm).otmTextMetrics);
-    let mut ActualNameW: *mut WCHAR;
+/// The values the search scores `Entry` by, or None when memory is short.
+/// The caller holds the FreeType lock.
+unsafe fn font_facts(Entry: &_FONT_ENTRY) -> Option<Result<FontFacts, ()>> {
+    let FontGDI: PFONTGDI = Entry.Font;
+    let Face: FT_Face = (*(*FontGDI).SharedFace).Face;
 
-    Byte = (*LogFont).lfCharSet;
-
-    if Byte != (*TM).tmCharSet {
-        // The C waives the charset penalty for an ANSI request because a face here carries
-        // ONE tmCharSet, and most non-ANSI faces (CJK, Cyrillic) also cover Latin-1. A
-        // symbol face never does: Windows and Wine map "Marlett" + ANSI_CHARSET to another
-        // face (oleaut32 olefont test_realization), where the C kept Marlett.
-        if (Byte != DEFAULT_CHARSET as BYTE && Byte != ANSI_CHARSET as BYTE)
-            || (Byte == ANSI_CHARSET as BYTE && (*TM).tmCharSet == SYMBOL_CHARSET as BYTE)
-        {
-            Penalty += 65000;
-        } else {
-            if UserCharSet != (*TM).tmCharSet {
-                Penalty += 100;
-
-                if ANSI_CHARSET as BYTE != (*TM).tmCharSet {
-                    Penalty += 100;
-                }
-            }
-        }
-    }
-
-    Byte = (*LogFont).lfOutPrecision;
-    match Byte as u32 {
-        OUT_DEFAULT_PRECIS => {}
-        OUT_DEVICE_PRECIS => {
-            if ((*TM).tmPitchAndFamily as u32 & TMPF_DEVICE) == 0
-                || ((*TM).tmPitchAndFamily as u32 & (TMPF_VECTOR | TMPF_TRUETYPE)) == 0
-            {
-                Penalty += 19000;
-            }
-        }
-        // Divergence from the C, which charged TrueType faces 19000 for every other value. That
-        // is more than a wrong name costs (10000), so a raster face won any request that asked
-        // for TrueType, and any made from an enumerated LOGFONT (OUT_OUTLINE_PRECIS below).
-        OUT_TT_ONLY_PRECIS => {
-            if ((*TM).tmPitchAndFamily as u32 & TMPF_TRUETYPE) == 0 {
-                Penalty += 19000;
-            }
-        }
-        OUT_OUTLINE_PRECIS | OUT_SCREEN_OUTLINE_PRECIS | OUT_PS_ONLY_PRECIS => {
-            if ((*TM).tmPitchAndFamily as u32 & (TMPF_VECTOR | TMPF_TRUETYPE)) == 0 {
-                Penalty += 19000;
-            }
-        }
-        // Decides only between faces that match equally well, as OUT_TT_PRECIS does below.
-        OUT_RASTER_PRECIS => {
-            if ((*TM).tmPitchAndFamily as u32 & (TMPF_VECTOR | TMPF_TRUETYPE)) != 0 {
-                Penalty += 4;
-            }
-        }
-        // The string, character and stroke values are what enumeration reports, not a request.
-        _ => {}
-    }
-
-    Byte = (*LogFont).lfPitchAndFamily & 0x0F;
-    if Byte as u32 == DEFAULT_PITCH {
-        Byte = VARIABLE_PITCH as BYTE;
-    }
-    if Byte as u32 == FIXED_PITCH {
-        if ((*TM).tmPitchAndFamily as u32 & TMPF_FIXED_PITCH) != 0 {
-            Penalty += 15000;
-        }
-    }
-    if Byte as u32 == VARIABLE_PITCH {
-        if ((*TM).tmPitchAndFamily as u32 & TMPF_FIXED_PITCH) == 0 {
-            Penalty += 350;
-        }
-    }
-
-    Byte = (*LogFont).lfPitchAndFamily & 0x0F;
-    if Byte as u32 == DEFAULT_PITCH {
-        if ((*TM).tmPitchAndFamily as u32 & TMPF_FIXED_PITCH) == 0 {
-            Penalty += 1;
-        }
-    }
-
-    ActualNameW = (Otm as ULONG_PTR + (*Otm).otmpFamilyName as ULONG_PTR) as *mut WCHAR;
-
-    if (*LogFont).lfFaceName[0] != 0 {
-        let mut Found: BOOL = 0;
-
-        if Found == 0 {
-            Found = (_wcsicmp((*LogFont).lfFaceName.as_ptr(), ActualNameW) == 0) as BOOL;
-        }
-        if Found == 0 {
-            ActualNameW = (Otm as ULONG_PTR + (*Otm).otmpFaceName as ULONG_PTR) as *mut WCHAR;
-            Found = (_wcsicmp((*LogFont).lfFaceName.as_ptr(), ActualNameW) == 0) as BOOL;
-        }
-        if Found == 0 {
-            Penalty += 10000;
-        }
-    }
-
-    Byte = (*LogFont).lfPitchAndFamily & 0xF0;
-    if Byte as u32 != FF_DONTCARE {
-        if Byte != ((*TM).tmPitchAndFamily & 0xF0) {
-            Penalty += 9000;
-        }
-    }
-
-    if ((*TM).tmPitchAndFamily as u32 & 0xF0) == FF_DONTCARE {
-        Penalty += 8000;
-    }
-
-    // A raster face is one fixed strike, so its height is matched here. lfHeight > 0 asks
-    // for the cell height (tmHeight), lfHeight < 0 for the CHARACTER height (tmHeight -
-    // tmInternalLeading), as everywhere else in GDI. Comparing |lfHeight| with the cell in
-    // both cases picked a strike one size too small for every point-size request: "MS Sans
-    // Serif" 10pt (-13) got the 13-pixel cell where Windows 11 gives 16, and 12pt (-16) got
-    // 16 for 20 (payload fontsel, winref 20261204-223411-Ro6YOE).
-    let raster_have: core::ffi::c_long = if (*LogFont).lfHeight < 0 {
-        ((*TM).tmHeight - (*TM).tmInternalLeading) as core::ffi::c_long
-    } else {
-        (*TM).tmHeight as core::ffi::c_long
+    let Size = IntGetOutlineTextMetrics(FontGDI, 0, core::ptr::null_mut(), 1) as UINT;
+    let Otm = ExAllocatePoolWithTag(PagedPool, Size as usize, GDITAG_TEXT) as *mut OUTLINETEXTMETRICW;
+    // SAFETY: the metrics and names are copied out before the buffer goes.
+    let Some(Otm) = kernel_safety::PoolBuffer::adopt(Otm, GDITAG_TEXT, ntkrnl_sys::ddk::ExFreePoolWithTag) else {
+        return None;
     };
-    let raster_want: core::ffi::c_long = labs((*LogFont).lfHeight as _);
-    if ((*TM).tmPitchAndFamily as u32 & (TMPF_TRUETYPE | TMPF_VECTOR)) == 0 {
-        if (*LogFont).lfHeight != 0 {
-            if raster_want < raster_have {
-                Penalty += 600;
-                Penalty += (150 * labs(raster_have - raster_want)) as ULONG;
-                fNeedScaling = 1;
-            }
-            if raster_have < raster_want {
-                Penalty += (150 * labs(raster_have - raster_want)) as ULONG;
-                fNeedScaling = 1;
-            }
-        }
+    let Otm = Otm.as_ptr();
+    if IntGetOutlineTextMetrics(FontGDI, Size, Otm, 1) == 0 {
+        return Some(Err(()));
     }
 
-    match (*LogFont).lfPitchAndFamily as u32 & 0xF0 {
-        FF_ROMAN | FF_MODERN | FF_SWISS => match (*TM).tmPitchAndFamily as u32 & 0xF0 {
-            FF_DECORATIVE | FF_SCRIPT => {
-                Penalty += 50;
-            }
-            _ => {}
+    let TM = &(*Otm).otmTextMetrics;
+    let text = |offset: LPSTR| {
+        let first = (Otm as *const u8).add(offset as usize) as *const u16;
+        name((0..).map(|i| *first.add(i)))
+    };
+    let pOS2 = FT_Get_Sfnt_Table(Face, FT_SFNT_OS2) as *const TT_OS2;
+    let pHori = FT_Get_Sfnt_Table(Face, FT_SFNT_HHEA) as *const TT_HoriHeader;
+    let mut WinFNT: FT_WinFNT_HeaderRec = core::mem::zeroed();
+    let shape = if FT_Get_WinFNT_Header(Face, &mut WinFNT) == 0 || pOS2.is_null() || pHori.is_null() {
+        Shape::Raster {
+            height: TM.tmHeight,
+            internal_leading: TM.tmInternalLeading,
+            average_width: TM.tmAveCharWidth,
+        }
+    } else {
+        Shape::Outline(outline_of((*Face).units_per_EM as i32, &*pOS2, &*pHori))
+    };
+
+    Some(Ok(FontFacts {
+        family: text((*Otm).otmpFamilyName),
+        face: text((*Otm).otmpFaceName),
+        char_set: TM.tmCharSet,
+        pitch_and_family: TM.tmPitchAndFamily,
+        weight: match (*FontGDI).OriginalWeight {
+            0 => FW_NORMAL as i32, // FW_DONTCARE
+            weight => weight,
         },
-        FF_DECORATIVE | FF_SCRIPT => {
-            match (*TM).tmPitchAndFamily as u32 & 0xF0 {
-                FF_ROMAN | FF_MODERN | FF_SWISS => {
-                    Penalty += 50;
-                }
-                _ => {}
-            }
-        }
-        _ => {}
-    }
-
-    if (*LogFont).lfWidth != 0 {
-        if (*LogFont).lfWidth != (*TM).tmAveCharWidth {
-            Penalty += (50 * labs(((*LogFont).lfWidth - (*TM).tmAveCharWidth) as _)) as ULONG;
-
-            if ((*TM).tmPitchAndFamily as u32 & (TMPF_TRUETYPE | TMPF_VECTOR)) == 0 {
-                fNeedScaling = 1;
-            }
-        }
-    }
-
-    if fNeedScaling != 0 {
-        Penalty += 50;
-    }
-
-    if (*LogFont).lfItalic == 0 && (*TM).tmItalic != 0 {
-        Penalty += 40;
-    } else if (*LogFont).lfItalic != 0 && (*TM).tmItalic == 0 {
-        Penalty += 1;
-    }
-
-    if (*LogFont).lfOutPrecision as u32 == OUT_TT_PRECIS {
-        if ((*TM).tmPitchAndFamily as u32 & TMPF_TRUETYPE) == 0 {
-            Penalty += 4;
-        }
-    }
-
-    Long = if (*LogFont).lfWeight == FW_DONTCARE as LONG {
-        FW_NORMAL as LONG
-    } else {
-        (*LogFont).lfWeight
-    };
-    if Long != (*TM).tmWeight {
-        Penalty += (3 * (labs((Long - (*TM).tmWeight) as _) / 10)) as ULONG;
-    }
-
-    if (*LogFont).lfUnderline == 0 && (*TM).tmUnderlined != 0 {
-        Penalty += 3;
-    }
-
-    if (*LogFont).lfStrikeOut == 0 && (*TM).tmStruckOut != 0 {
-        Penalty += 3;
-    }
-
-    // The same height, the same way (see the first raster block): the signed lfHeight
-    // against tmHeight made every negative request look "smaller than this strike".
-    if ((*TM).tmPitchAndFamily as u32 & (TMPF_TRUETYPE | TMPF_VECTOR)) == 0 {
-        if (*LogFont).lfHeight != 0 && raster_have < raster_want {
-            Penalty += (2 * labs(raster_have - raster_want)) as ULONG;
-        }
-        if (*LogFont).lfHeight != 0 && raster_have > raster_want {
-            Penalty += (1 * labs(raster_have - raster_want)) as ULONG;
-        }
-    }
-
-    if ((*TM).tmPitchAndFamily as u32 & TMPF_DEVICE) == 0 {
-        Penalty += 2;
-    }
-
-    if (*TM).tmAveCharWidth >= 5 && (*TM).tmHeight >= 5 {
-        if (*TM).tmAveCharWidth / (*TM).tmHeight >= 3 {
-            Penalty += (((*TM).tmAveCharWidth / (*TM).tmHeight) - 2) as ULONG * 30;
-        } else if (*TM).tmHeight / (*TM).tmAveCharWidth >= 3 {
-            Penalty += (((*TM).tmHeight / (*TM).tmAveCharWidth) - 2) as ULONG * 30;
-        }
-    }
-
-    Penalty
+        italic: (*FontGDI).OriginalItalic != 0,
+        shape,
+    }))
 }
 
+/// Keeps the best font so far and its penalty in `Best`; with `Named`, only fonts that have the
+/// name asked for count. The caller holds the FreeType lock, under which fonts come and go.
 unsafe fn FindBestFontFromList(
-    FontObj: *mut *mut FONTOBJ,
-    MatchPenalty: *mut ULONG,
-    LogFont: *const LOGFONTW,
+    Best: &mut Option<(u32, PFONTGDI)>,
+    LogFont: &LOGFONTW,
+    UserCharSet: BYTE,
     Head: PLIST_ENTRY,
+    Named: bool,
 ) {
-    let mut Penalty: ULONG;
-    let mut Entry: PLIST_ENTRY;
-    let mut CurrentEntry: *mut FONT_ENTRY;
-    let mut FontGDI: *mut FONTGDI;
-    let mut Otm: *mut OUTLINETEXTMETRICW = core::ptr::null_mut();
-    let mut OtmSize: UINT;
-    let mut OldOtmSize: UINT;
-    let mut Face: FT_Face;
+    let mut Link: PLIST_ENTRY = (*Head).Flink;
+    while Link != Head {
+        let Entry = &mut *(CONTAINING_RECORD!(Link, FONT_ENTRY, ListEntry) as *mut FontEntryWithFacts);
+        Link = (*Link).Flink;
 
-    OldOtmSize = 0x200;
-    Otm = ExAllocatePoolWithTag(PagedPool, OldOtmSize as usize, GDITAG_TEXT) as *mut OUTLINETEXTMETRICW;
-
-    Entry = (*Head).Flink;
-    while Entry != Head {
-        CurrentEntry = CONTAINING_RECORD!(Entry, FONT_ENTRY, ListEntry);
-
-        FontGDI = (*CurrentEntry).Font;
-        Face = (*(*FontGDI).SharedFace).Face;
-
-        OtmSize = IntGetOutlineTextMetrics(FontGDI, 0, core::ptr::null_mut(), 1) as UINT;
-        if OtmSize > OldOtmSize {
-            if !Otm.is_null() {
-                ExFreePoolWithTag(Otm as *mut core::ffi::c_void, GDITAG_TEXT);
-            }
-            Otm = ExAllocatePoolWithTag(PagedPool, OtmSize as usize, GDITAG_TEXT) as *mut OUTLINETEXTMETRICW;
+        if Entry.Facts.is_none() {
+            Entry.Facts = font_facts(&Entry.Entry);
         }
-
-        if !Otm.is_null() {
-            IntRequestFontSize(core::ptr::null_mut(), FontGDI, (*LogFont).lfWidth, (*LogFont).lfHeight);
-
-            OtmSize = IntGetOutlineTextMetrics(FontGDI, OtmSize, Otm, 1) as UINT;
-            if OtmSize == 0 {
-                Entry = (*Entry).Flink;
+        if let Some(Ok(Facts)) = &Entry.Facts {
+            if Named && !has_name(LogFont, Facts) {
                 continue;
             }
-
-            OldOtmSize = OtmSize;
-
-            Penalty = GetFontPenalty(LogFont, Otm, (*Face).style_name);
-            if *MatchPenalty == MAXULONG || Penalty < *MatchPenalty {
-                *FontObj = GDIToObj!(FontGDI, FONT);
-                *MatchPenalty = Penalty;
+            let Penalty = penalty(LogFont, UserCharSet, Facts);
+            if Best.map_or(true, |(Lowest, _)| Penalty < Lowest) {
+                *Best = Some((Penalty, Entry.Entry.Font));
             }
         }
-
-        Entry = (*Entry).Flink;
-    }
-
-    if !Otm.is_null() {
-        ExFreePoolWithTag(Otm as *mut core::ffi::c_void, GDITAG_TEXT);
     }
 }
 
@@ -6723,6 +6500,10 @@ unsafe fn IntPopulateTextObj(
     pLogFont: *const LOGFONTW,
     SubstitutedLogFont: PLOGFONTW,
 ) {
+    (*(FontGdi as *mut FontGdiWithUsers)).Users += 1;
+    if !(*TextObj).Font.is_null() {
+        FontGdi_Release(ObjToGDI!((*TextObj).Font, FONT));
+    }
     (*TextObj).Font = pFontObj;
     (*TextObj).TextFace[0] = 0;
 
@@ -6774,61 +6555,6 @@ pub unsafe extern "C" fn IntPopulateFontGdi(
     }
 }
 
-unsafe fn FontLookUp_LookUp(pLogFont: *const LOGFONTW) -> PFONT_LOOKUP_CACHE {
-    let pHead: PLIST_ENTRY = core::ptr::addr_of_mut!(s_FontLookupCacheList);
-    let mut Entry: PLIST_ENTRY = (*pHead).Flink;
-    while Entry != pHead {
-        let pEntry = (Entry as *mut u8)
-            .offset(-(core::mem::offset_of!(_FONT_LOOKUP_CACHE, ListEntry) as isize))
-            as *mut _FONT_LOOKUP_CACHE;
-        if RtlEqualMemory(
-            core::ptr::addr_of!((*pEntry).LogFont) as *const core::ffi::c_void,
-            pLogFont as *const core::ffi::c_void,
-            core::mem::size_of::<LOGFONTW>(),
-        ) {
-            RemoveEntryList(core::ptr::addr_of_mut!((*pEntry).ListEntry));
-            InsertHeadList(
-                core::ptr::addr_of_mut!(s_FontLookupCacheList),
-                core::ptr::addr_of_mut!((*pEntry).ListEntry),
-            );
-            return pEntry;
-        }
-        Entry = (*Entry).Flink;
-    }
-    core::ptr::null_mut()
-}
-
-unsafe fn FontLookUp_Add(LogFont: *const LOGFONTW, SharedFace: PSHARED_FACE, pFontObj: *mut FONTOBJ) {
-    if s_FontLookupCacheCount >= (MAX_FONT_LOOKUP_CACHE as _) {
-        let OldestEntry = RemoveTailList(core::ptr::addr_of_mut!(s_FontLookupCacheList));
-        let pOldCache = (OldestEntry as *mut u8)
-            .sub(core::mem::offset_of!(_FONT_LOOKUP_CACHE, ListEntry)) as PFONT_LOOKUP_CACHE;
-        FontLookUp_Destroy(pOldCache);
-        s_FontLookupCacheCount -= 1;
-    }
-
-    let pEntry = ExAllocatePoolWithTag(
-        PagedPool,
-        core::mem::size_of::<_FONT_LOOKUP_CACHE>() as SIZE_T as _ ,
-        TAG_FONT,
-    ) as PFONT_LOOKUP_CACHE;
-    if !pEntry.is_null() {
-        core::ptr::copy_nonoverlapping(
-            LogFont,
-            core::ptr::addr_of_mut!((*pEntry).LogFont),
-            1,
-        );
-        (*pEntry).SharedFace = SharedFace;
-        SharedFace_AddRef(SharedFace);
-        (*pEntry).pFontObj = pFontObj;
-        InsertHeadList(
-            core::ptr::addr_of_mut!(s_FontLookupCacheList),
-            core::ptr::addr_of_mut!((*pEntry).ListEntry),
-        );
-        s_FontLookupCacheCount += 1;
-    }
-}
-
 unsafe fn IntRealizeFont(mut pLogFont: *const LOGFONTW, TextObj: PTEXTOBJ) -> PSHARED_FACE {
     let mut LogFont: LOGFONTW = *pLogFont;
     RtlZeroMemory(
@@ -6845,48 +6571,58 @@ unsafe fn IntRealizeFont(mut pLogFont: *const LOGFONTW, TextObj: PTEXTOBJ) -> PS
     let mut SubstitutedLogFont: LOGFONTW = *pLogFont;
     SubstituteFontRecurse(&mut SubstitutedLogFont);
 
-    let mut pFontObj: *mut FONTOBJ = core::ptr::null_mut();
-    let pLookUp: PFONT_LOOKUP_CACHE = FontLookUp_LookUp(pLogFont);
-    if !pLookUp.is_null() {
-        pFontObj = (*pLookUp).pFontObj;
-    } else {
-        let mut MatchPenalty: ULONG = 0xFFFFFFFF;
-        let Win32Process: PPROCESSINFO = PsGetCurrentProcessWin32Process() as _ ;
+    // Searched every time: the answer changes with every font that comes or goes, and a
+    // process sees its own private fonts first. A list of answers keyed by the LOGFONT alone gave
+    // one process's private font to the others, and the old choice after a new font was added.
+    let mut Best: Option<(u32, PFONTGDI)> = None;
+    let UserCharSet: BYTE = IntCharSetFromLangID(gusLanguageID);
+    let Win32Process: PPROCESSINFO = PsGetCurrentProcessWin32Process() as _ ;
 
-        IntLockProcessPrivateFonts(Win32Process as _ );
-        FindBestFontFromList(
-            &mut pFontObj,
-            &mut MatchPenalty,
-            &SubstitutedLogFont,
-            core::ptr::addr_of_mut!((*Win32Process).PrivateFontListHead),
-        );
-        IntUnLockProcessPrivateFonts(Win32Process as _ );
+    // First only the fonts with the name asked for. If one of them costs less than another name
+    // alone does, none of the others could win, and they needn't be scored.
+    for Named in [true, false] {
+        Best = None;
+        // Without a font object it is for a font link, which every process shares.
+        if !TextObj.is_null() {
+            IntLockProcessPrivateFonts(Win32Process as _ );
+            FindBestFontFromList(
+                &mut Best,
+                &SubstitutedLogFont,
+                UserCharSet,
+                core::ptr::addr_of_mut!((*Win32Process).PrivateFontListHead),
+                Named,
+            );
+            IntUnLockProcessPrivateFonts(Win32Process as _ );
+        }
 
         FindBestFontFromList(
-            &mut pFontObj,
-            &mut MatchPenalty,
+            &mut Best,
             &SubstitutedLogFont,
+            UserCharSet,
             core::ptr::addr_of_mut!(g_FontListHead),
+            Named,
         );
+        if Best.is_some_and(|(Lowest, _)| Lowest < OTHER_NAME) {
+            break;
+        }
     }
 
-    if pFontObj.is_null() {
-        static mut s_NoFontWarned: LONG = 0;
-        let _ = InterlockedCompareExchange(core::ptr::addr_of_mut!(s_NoFontWarned), 1, 0);
+    let Some((_, pFontGDI)) = Best else {
         return core::ptr::null_mut();
-    }
-
-    let pFontGDI: PFONTGDI = ObjToGDI!(pFontObj, FONT);
+    };
+    let pFontObj: *mut FONTOBJ = GDIToObj!(pFontGDI, FONT);
+    IntRequestFontSize(
+        core::ptr::null_mut(),
+        pFontGDI,
+        SubstitutedLogFont.lfWidth,
+        SubstitutedLogFont.lfHeight,
+    );
 
     if !TextObj.is_null() {
         IntPopulateTextObj(TextObj, pFontGDI, pFontObj, pLogFont, &mut SubstitutedLogFont);
     }
 
     IntPopulateFontGdi(pFontGDI, pFontObj, pLogFont);
-
-    if pLookUp.is_null() {
-        FontLookUp_Add(pLogFont, (*pFontGDI).SharedFace, pFontObj);
-    }
 
     (*pFontGDI).SharedFace
 }
@@ -6913,7 +6649,7 @@ unsafe fn TextIntRealizeFont_impl(FontHandle: HFONT, pTextObj: PTEXTOBJ) -> NTST
             return STATUS_INVALID_HANDLE;
         }
 
-        if (*TextObj).fl & TEXTOBJECT_INIT != 0 {
+        if font_is_realized(TextObj) {
             w32r_TEXTOBJ_UnlockText(TextObj);
             return STATUS_SUCCESS;
         }
@@ -8002,9 +7738,8 @@ pub unsafe extern "system" fn IntExtTextOutW(
                 && glyphSize.cx == 0
                 && (ch0 == ' ' as DWORD || ch0 == nbsp)
             {
-                IntUnLockFreeType();
                 let space: [WCHAR; 2] = [' ' as WCHAR, 0];
-                TextIntGetTextExtentPoint(
+                text_extent_locked(
                     dc,
                     TextObj,
                     space.as_ptr(),
@@ -8015,7 +7750,20 @@ pub unsafe extern "system" fn IntExtTextOutW(
                     &mut spaceWidth,
                     0,
                 );
-                IntLockFreeType();
+                // Measuring resets the font's transform (the C leaves it so, and the rest of
+                // a rotated line comes out straight) and may drop this glyph from the cache.
+                for used in [(*(*FontGDI).SharedFace).Face, face] {
+                    FT_Set_Transform(
+                        used,
+                        core::ptr::addr_of_mut!(Cache.Hashed.matTransform),
+                        core::ptr::null_mut(),
+                    );
+                }
+                realglyph = IntGetRealGlyph(&mut Cache);
+                if realglyph.is_null() {
+                    bResult = 0;
+                    break;
+                }
                 glyphSize.cx = spaceWidth.cx;
                 (*realglyph).left = 0;
             }
@@ -8522,8 +8270,8 @@ pub unsafe extern "system" fn NtGdiGetGlyphIndicesW(
     if TextObj.is_null() {
         return GDI_ERROR;
     }
+    let _held = crate::text::HeldText::new(TextObj as _);
     FontGDI = ObjToGDI!((*TextObj).Font, FONT);
-    w32r_TEXTOBJ_UnlockText(TextObj);
 
     if cwc == 0 {
         if UnSafepwc.is_null() && UnSafepgi.is_null() {
@@ -8702,8 +8450,8 @@ pub unsafe extern "system" fn NtGdiGetGlyphIndicesW(
     if TextObj.is_null() {
         return GDI_ERROR;
     }
+    let _held = crate::text::HeldText::new(TextObj as _);
     FontGDI = ObjToGDI!((*TextObj).Font, FONT);
-    w32r_TEXTOBJ_UnlockText(TextObj);
 
     if cwc == 0 {
         if UnSafepwc.is_null() && UnSafepgi.is_null() {

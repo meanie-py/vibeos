@@ -24,6 +24,7 @@ pub mod dbghelp {
     pub mod cpu_x86_64;
     pub mod dbghelp;
     pub mod dwarf;
+    pub mod exports;
     pub mod image;
     pub mod inflate;
     pub mod minidump;
