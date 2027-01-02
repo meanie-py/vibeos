@@ -1072,11 +1072,15 @@ unsafe fn capture_bounds(prc: LPRECT) -> Result<RECTL, NTSTATUS> {
     // the complete kernel copy can reach rectangle normalization.
     let values =
         CALLER.with_user_slice(prc.cast(), fields.len(), |src| src.read_into(&mut fields))?;
+    // Destructure the complete copy without an indexing panic path.
+    let &mut [left, top, right, bottom] = values else {
+        return Err(ntkrnl_sys::constants::STATUS_INVALID_PARAMETER);
+    };
     Ok(RECTL {
-        left: values[0],
-        top: values[1],
-        right: values[2],
-        bottom: values[3],
+        left,
+        top,
+        right,
+        bottom,
     })
 }
 

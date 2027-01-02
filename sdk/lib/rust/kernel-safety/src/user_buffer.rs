@@ -88,7 +88,10 @@ impl UserBuffers {
 impl<T: UserValue> UserPtr<'_, T> {
     pub fn read(self) -> Result<T, i32> {
         let mut value = MaybeUninit::uninit();
-        Ok(self.0.read_into(slice::from_mut(&mut value))?[0])
+        let &mut [value] = self.0.read_into(slice::from_mut(&mut value))? else {
+            return Err(STATUS_INVALID_PARAMETER);
+        };
+        Ok(value)
     }
 
     pub fn write(self, value: T) -> Result<(), i32> {
