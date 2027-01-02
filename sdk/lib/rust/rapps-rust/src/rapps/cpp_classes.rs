@@ -498,6 +498,7 @@ impl Drop for CScopedMutex {
 }
 
 // ---- CConfigParser (base/applications/rapps/include/configparser.h)
+// nolint: struct-vs-clang (Rust-only: configparser.cpp is not compiled; holds X86 too, allocated and read only by Rust)
 #[repr(C)]
 pub struct CConfigParser {
     pub szConfigPath: CStringW,
