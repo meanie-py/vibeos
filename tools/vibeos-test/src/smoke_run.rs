@@ -834,6 +834,18 @@ fn worst_stage(run_dir: &Path, results: &[Value], check: impl Fn(&str) -> Value)
     }
     Ok(worst)
 }
+/// `KD=BREAK`: the kernel debugger's commands, `smoke_checks::debugger_check`.
+fn debugger_stage(c: &mut Context<'_>, results: &[Value]) -> Result<()> {
+    let env = c.env.clone();
+    let stage = worst_stage(&c.run_dir, results, |log| smoke_checks::debugger_check(log, &env))?;
+    if stage.is_null() {
+        return Ok(());
+    }
+    if stage["status"] == "fail" && c.classification()?.is_empty() {
+        c.class("DEBUGGER_FAILED")?
+    }
+    c.stage("debugger", text(&stage, "status"), text(&stage, "detail"), stage["salient"].clone())
+}
 fn tripwire_stage(c: &mut Context<'_>, root: &Path, results: &[Value]) -> Result<()> {
     let refused = tripwire_evidence(root, &c.run_dir, results)?;
     if refused.is_null() {
@@ -1488,6 +1500,7 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     tripwire_stage(&mut c, root, &results)?;
+    debugger_stage(&mut c, &results)?;
     special_pool_stage(&mut c, &results)?;
     if actual_total > 1 {
         c.update(json!({"extra":{"flake_rate":format!("{passes}/{actual_total}")}}))?;

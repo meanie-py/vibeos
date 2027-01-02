@@ -99,7 +99,7 @@ extern "C" {
 }
 
 #[inline]
-unsafe fn UlongToPtr(value: ULONG) -> PVOID {
+fn UlongToPtr(value: ULONG) -> PVOID {
     value as usize as PVOID
 }
 

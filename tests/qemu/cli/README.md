@@ -406,6 +406,11 @@ all included), then auto-triage on failure.
   crash whose cause is in a structure and not on the serial line. Copy the image and
   the binaries of that build away before the next build. `VIBEOS_HANG_RAM=0` turns
   both off, `VIBEOS_HANG_RAM_DIR` moves them.
+- `--tripwire "KD=KDBG"` (amd64) boots with the kernel's built-in debugger on: it stops at a
+  breakpoint, at a fault nobody handles and at a BUGCHECK, with a prompt (`kdb:>`) on the serial
+  line. The smoke answers every prompt with `cont`. With `KD=KDBG KD=BREAK` the boot stops once
+  on purpose, the smoke types `smoke_checks::DEBUGGER_COMMANDS` and a `debugger` stage grades
+  the answers. Nothing else turns it on; an installed system can, with the boot option `/KDBG`.
 - `--tripwire "SPECIALPOOL=Gla5"` arms per-boot kernel debug knobs via QEMU
   fw_cfg (no media rebuild; kernel side `ntoskrnl-rust/src/tripwire.rs`) —
   special pool turns silent pool corruption into an immediate symbolicated

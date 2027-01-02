@@ -88,6 +88,9 @@
 //!   IRPTRACE=1          remember the last 4096 IRP init/complete/free events (IRP,
 //!                       thread, six unwound callers); a BUGCHECK 0x44 then prints that
 //!                       address's history, so the FIRST completer is named too.
+//!   KD=KDBG             start the built-in debugger, KDBG (amd64). It reads commands
+//!                       from the serial console: `kdb:>`, `help` lists them. Add
+//!                       KD=BREAK for one stop at its prompt during the boot.
 //!   RUSTPANIC_SELFTEST=1  deliberate Rust panic!() at arm time — proves the
 //!                       shared panic handler (panic-common): expect the
 //!                       "*** RUST PANIC in ntoskrnl …" report + backtrace,
@@ -506,7 +509,8 @@ unsafe fn apply_token(tok: &[u8]) {
         }
     } else if token_val(tok, b"KD").is_some() {
         // KD=COM2 and KD=KDBG are consumed directly by kd64 KdInitSystem (via
-        // VibeTripwireHasToken, long before this Mm-phase parse). Recognized
+        // VibeTripwireHasToken, long before this Mm-phase parse), KD=BREAK by
+        // ex-rust's init.rs: one stop at KDBG's prompt. Recognized
         // here only so it doesn't trip the unknown-token error below.
     } else if let Some(val) = token_val(tok, b"MEMCENSUS") {
         if val == b"1" {

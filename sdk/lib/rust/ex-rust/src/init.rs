@@ -1965,7 +1965,15 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
         extern "C" {
             static KdbgActive: u8;
         }
+        extern "system" {
+            fn VibeTripwireHasToken(needle: *const u8, len: usize) -> u8;
+        }
         let debugger = KdbgActive != 0;
+        // `KD=BREAK`: one stop at the debugger's prompt, for its own test.
+        if debugger && VibeTripwireHasToken(b"KD=BREAK".as_ptr(), 8) != 0 {
+            DbgBreakPoint();
+            crate::dbg_print!(b"[SEH-TRY] the debugger let go\n\0");
+        }
         let (bp, bp_trace) = if debugger { (Err(STATUS_BREAKPOINT), 3) } else { run(0) };
         let (av, av_trace) = run(1);
         // The exact fastfat path: the int3 comes from deep in the pool tracker
