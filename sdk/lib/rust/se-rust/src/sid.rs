@@ -11,7 +11,7 @@ unsafe fn RtlEqualMemory(dst: PVOID, src: PVOID, len: usize) -> BOOLEAN {
     if RtlCompareMemory(dst, src, len as SIZE_T) == len as SIZE_T { 1 } else { 0 }
 }
 
-const SE_MAXIMUM_GROUP_LIMIT: u32 = 0x1000;
+pub(crate) const SE_MAXIMUM_GROUP_LIMIT: u32 = 0x1000;
 
 #[no_mangle]
 pub static mut SeNullSidAuthority: SID_IDENTIFIER_AUTHORITY = SID_IDENTIFIER_AUTHORITY {
