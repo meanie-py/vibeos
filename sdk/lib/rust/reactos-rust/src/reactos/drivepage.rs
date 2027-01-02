@@ -56,7 +56,6 @@ pub static RUSTCONV_WSTR_A576263ACBFE: [u16; 41] = [
 pub static RUSTCONV_WSTR_A953DDDD78B1: [u16; 4] = [0x0046u16, 0x0041, 0x0054, 0x0000];
 pub static RUSTCONV_WSTR_B00670AF8E90: [u16; 3] = [0x004Bu16, 0x0042, 0x0000];
 pub static RUSTCONV_WSTR_BE0DEB469A7B: [u16; 6] = [0x0042u16, 0x0054, 0x0052, 0x0046, 0x0053, 0x0000];
-static WSTR_FAT32: [u16; 6] = [0x0046u16, 0x0041, 0x0054, 0x0033, 0x0032, 0x0000];
 pub static RUSTCONV_WSTR_BE193C67CE83: [u16; 3] = [0x0025u16, 0x0053, 0x0000];
 pub static RUSTCONV_WSTR_CFAE7E5322EC: [u16; 211] = [
     0x0054u16, 0x0068, 0x0065, 0x0020, 0x0064, 0x0069, 0x0073, 0x006B, 0x0020, 0x0079,
@@ -2125,22 +2124,9 @@ unsafe extern "C" fn SelectInstallPartition(
     ASSERT!(!IsContainerPartition!((*PartEntry).PartitionType));
     ASSERT!(!(*PartEntry).Volume.is_null());
 
-    // Not in the C: by hand, a partition is kept only if setup can install on its file system, as in text setup.
-    // For any other, NTFS included, the format dialog comes.
-    let CanInstallOn = |Volume: PVOLENTRY| {
-        [
-            RUSTCONV_WSTR_A953DDDD78B1.as_ptr(),
-            WSTR_FAT32.as_ptr(),
-            RUSTCONV_WSTR_BE0DEB469A7B.as_ptr(),
-        ]
-        .iter()
-        .any(|&Name| _wcsicmp((*Volume).Info.FileSystem.as_ptr(), Name) == 0)
-    };
-
     /* Force formatting only if the partition doesn't have a volume (may or may not be formatted) */
     if !(*PartEntry).Volume.is_null()
-        && (((*(*PartEntry).Volume).FormatState == Formatted
-            && ((*pSetupData).bUnattend != 0 || CanInstallOn((*PartEntry).Volume)))
+        && (((*(*PartEntry).Volume).FormatState == Formatted)
             || (!(*PartItem).VolCreate.is_null()
                 && (*(*PartItem).VolCreate).FileSystemName[0] != 0))
         && !((*pSetupData).bUnattend != 0 && (*pSetupData).USetupData.FormatPartition != 0)
