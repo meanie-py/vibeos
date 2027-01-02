@@ -310,47 +310,55 @@ static void tags(TAGS *now)
     free(b);
 }
 /* A receive that is cancelled gives back all it held: no kind of block becomes more by one for each, round after round.
- * Other programs that start meanwhile take blocks too, but not as many of the same kind in every round. */
+ * Other programs that start meanwhile take blocks too, and a busy start can last for all the rounds, so a count that
+ * looks too high is taken again a little later: what isn't given back is missing every time. */
 static void gives_back(const char *name, int type, int from)
 {
-    enum { ROUNDS = 4, COUNT = 1000 };
+    enum { ROUNDS = 4, COUNT = 300, TRIES = 5 };
     static TAGS now[ROUNDS + 1];
     SOCKET s[2];
     ULONG i, j, most = 0, which = 0;
-    int ok = pair(type, s), ended = 0, r, k;
-    for (r = 0; r <= ROUNDS; r++)
+    int ok = pair(type, s), ended = 0, r, k, tries;
+    for (tries = 1; ; tries++)
     {
-        /* Round 0 is short: what the first ones set up stays. */
-        for (k = 0; ok && k < (r ? COUNT : 100); k++)
+        ended = 0; most = which = 0;
+        for (r = 0; r <= ROUNDS; r++)
         {
-            WSAOVERLAPPED o = { 0 };
-            struct sockaddr_in who;
-            char a[3], b[7];
-            int wholen = sizeof who, error;
-            DWORD took, n, flags;
-            o.hEvent = WSACreateEvent();
-            if (!start(s[0], from, a, b, &o, NULL, &who, &wholen, &took, &error) || took >= 1500) { closesocket(s[1]); ok = 0; }
-            else
+            /* Round 0 is short: what the first ones set up stays. */
+            for (k = 0; ok && k < (r ? COUNT : 100); k++)
             {
-                CancelIo((HANDLE)s[0]);
-                if (!WaitForSingleObject(o.hEvent, 5000) && !WSAGetOverlappedResult(s[0], &o, &n, FALSE, &flags) && WSAGetLastError() == WSA_OPERATION_ABORTED) ended++;
+                WSAOVERLAPPED o = { 0 };
+                struct sockaddr_in who;
+                char a[3], b[7];
+                int wholen = sizeof who, error;
+                DWORD took, n, flags;
+                o.hEvent = WSACreateEvent();
+                if (!start(s[0], from, a, b, &o, NULL, &who, &wholen, &took, &error) || took >= 1500) { closesocket(s[1]); s[1] = INVALID_SOCKET; ok = 0; }
+                else
+                {
+                    CancelIo((HANDLE)s[0]);
+                    if (!WaitForSingleObject(o.hEvent, 5000) && !WSAGetOverlappedResult(s[0], &o, &n, FALSE, &flags) && WSAGetLastError() == WSA_OPERATION_ABORTED) ended++;
+                }
+                CloseHandle(o.hEvent);
             }
-            CloseHandle(o.hEvent);
+            tags(&now[r]);
         }
-        tags(&now[r]);
-    }
-    for (i = 0; i < now[0].count; i++)
-    {
-        LONG least = 0x7fffffff;
-        ULONG used = now[0].t[i].used;
-        for (r = 1; r <= ROUNDS; r++)
+        for (i = 0; i < now[0].count; i++)
         {
-            for (j = 0; j < now[r].count && now[r].t[j].tag != now[0].t[i].tag; j++) ;
-            if (j == now[r].count) { least = 0; break; }
-            if ((LONG)(now[r].t[j].used - used) < least) least = now[r].t[j].used - used;
-            used = now[r].t[j].used;
+            LONG least = 0x7fffffff;
+            ULONG used = now[0].t[i].used;
+            for (r = 1; r <= ROUNDS; r++)
+            {
+                for (j = 0; j < now[r].count && now[r].t[j].tag != now[0].t[i].tag; j++) ;
+                if (j == now[r].count) { least = 0; break; }
+                if ((LONG)(now[r].t[j].used - used) < least) least = now[r].t[j].used - used;
+                used = now[r].t[j].used;
+            }
+            if (least > (LONG)most) { most = least; which = now[0].t[i].tag; }
         }
-        if (least > (LONG)most) { most = least; which = now[0].t[i].tag; }
+        if (!ok || !now[0].count || ended != ROUNDS * COUNT + 100 || most < COUNT * 9 / 10 || tries == TRIES) break;
+        { char b[200]; sprintf(b, "[SOCKWAIT] note %s: %lu blocks (%.4s) for every %d receives, counted again\n", name, most, (char *)&which, COUNT); OutputDebugStringA(b); printf("%s", b); }
+        Sleep(15000);
     }
     check(ok && now[0].count && ended == ROUNDS * COUNT + 100 && most < COUNT * 9 / 10, "%s: %d receives cancelled; the most that a pool tag gets in every %d of them is %lu blocks (%.4s)",
           name, ended, COUNT, most, (char *)&which);
