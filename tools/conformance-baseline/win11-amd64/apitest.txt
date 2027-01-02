@@ -1576,7 +1576,7 @@ ws2_32_apitest.exe WSAStartup FAIL-EXIT pass=393 fail=2 skip=0 exit=2
 ws2_32_apitest.exe bind FAIL-EXIT pass=127 fail=1 skip=0 exit=1
     assert bind.c:207
 ws2_32_apitest.exe broadcast OK pass=8 fail=0 skip=1 exit=0
-ws2_32_apitest.exe close OK pass=17 fail=0 skip=0 exit=0
+ws2_32_apitest.exe close OK pass=22 fail=0 skip=0 exit=0
 ws2_32_apitest.exe getaddrinfo FAIL-EXIT pass=818 fail=12 skip=0 exit=12
     assert getaddrinfo.c:80
     assert getaddrinfo.c:81

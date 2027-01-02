@@ -157,6 +157,9 @@ pub fn ledger_context(repo: Option<&Path>, summary: &Value) -> Value {
         if let Some(sig) = run_signature(summary) {
             extra["sig"] = json!(sig)
         }
+        if summary["known_faults"].as_array().is_some_and(|f| !f.is_empty()) {
+            extra["known_faults"] = summary["known_faults"].clone()
+        }
         if !summary["preserved"].is_null() {
             extra["preserved"] = summary["preserved"].clone()
         }

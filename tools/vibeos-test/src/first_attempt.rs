@@ -84,6 +84,12 @@ pub fn signature(r: &Value) -> String {
     if let Some(s) = r["signature"].as_str().filter(|s| !s.is_empty()) {
         return s.to_owned();
     }
+    if let Some(why) = std::fs::read_to_string(evidence_dir(r).join("payload/pytest.log"))
+        .ok()
+        .and_then(|log| payload_reason(&log))
+    {
+        return why;
+    }
     let summary = std::fs::read(evidence_dir(r).join("summary.json"))
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
@@ -99,6 +105,29 @@ pub fn signature(r: &Value) -> String {
     } else {
         format!("{cls} | {sal}")
     }
+}
+
+/// Why payloads' tests failed, from pytest's `E   AssertionError: --payload <name>: ...` and the
+/// lines under each: one list of lines per failure.
+pub fn payload_reasons(log: &str) -> Vec<Vec<&str>> {
+    log.split("AssertionError: --payload ")
+        .skip(1)
+        .map(|rest| {
+            let mut lines = rest.lines();
+            let first = lines.next().into_iter();
+            let more = lines.map_while(|l| l.strip_prefix("E  "));
+            first.chain(more).map(str::trim).collect()
+        })
+        .collect()
+}
+
+/// The signature of a payload lane. The stage says only "payload suite (x) FAILED", which is the
+/// same text for every failure x can have. Paths are left out: another tree has others.
+fn payload_reason(log: &str) -> Option<String> {
+    let all = payload_reasons(log).concat().join(" ");
+    let words = all.split(' ').filter(|w| !w.starts_with('/'));
+    let why = words.collect::<Vec<_>>().join(" ");
+    (!why.is_empty()).then(|| format!("payload {why}").chars().take(600).collect())
 }
 
 /// `r["first_attempt"]` for a lane whose result `r` is about to be replaced by a retry's.
@@ -146,18 +175,94 @@ pub fn registry(repo: &Path) -> String {
     rest[..end].to_owned()
 }
 
+static ORIGIN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"first exception (0x[0-9A-F]{8}) at ([A-Za-z0-9_]+)!([A-Za-z0-9_]+)").unwrap()
+});
+
+/// The entries of the registry: each begins with `- **` at the start of a line.
+fn entries(registry: &str) -> impl Iterator<Item = &str> {
+    registry.split("\n- **")
+}
+
+fn names(text: &str, word: &str) -> bool {
+    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .any(|w| w.eq_ignore_ascii_case(word))
+}
+
 /// Where a signature was seen before, or None when it is NEW. `seen` is the flake ledger's
 /// earlier signatures (flake-report's samples from before this gate began); `registry` is
 /// the roadmap's open-bug section.
+///
+/// A program that ended with an exception is known only by where its trouble began: one entry
+/// has to name the code, the module and the function. The exit code can be a follow-up's, and a
+/// code alone names no bug at all. Nor does a count of failed checks, or a payload's failure
+/// without its reason: each can be another failure every time. Known are the checks that have a
+/// `repeat` row in their suite's list, as long as the roadmap has the entry the row names.
 pub fn known(sig: &str, seen: &[String], registry: &str) -> Option<String> {
+    if let Some((count, named)) = sig.split_once(crate::payload::ONLY_KNOWN) {
+        // Every count in it, not just one.
+        let counts = sig.matches(" failed lines, ").count();
+        let title = named.split_once(" (")?.1;
+        let entry = entries(registry).skip(1).find_map(|e| {
+            let name = e
+                .split("**")
+                .next()?
+                .split(" (")
+                .next()?
+                .trim_end_matches('.');
+            (!name.is_empty() && title.starts_with(name)).then_some(name)
+        });
+        return (counts == 1 && count.contains(" failed lines, "))
+            .then(|| entry.map(|e| format!("roadmap has {e:?}")))?;
+    }
+    let ended = sig.contains(" ended with 0x");
+    let origin = ORIGIN.captures(sig);
+    let vague = sig.contains(" failed lines, ") || sig.contains("payload suite (");
+    if vague || ended && origin.is_none() {
+        return None;
+    }
     let n = seen.iter().filter(|s| s.as_str() == sig).count();
     if n > 0 {
         return Some(format!("seen {n}x in the flake ledger"));
     }
+    if let Some(c) = origin.filter(|_| ended) {
+        return entries(registry)
+            .any(|e| (1..=3).all(|i| names(e, &c[i])))
+            .then(|| format!("roadmap names {} at {}!{}", &c[1], &c[2], &c[3]));
+    }
     tokens(sig)
         .into_iter()
+        .filter(|t| !t.starts_with("0x"))
         .find(|t| registry.contains(t.as_str()))
         .map(|t| format!("roadmap names {t}"))
+}
+
+/// `<suite> <subtest> <file>:<line>` in the signature of a run that only a known fault made red.
+pub fn named_check(sig: &str) -> Option<String> {
+    let (count, named) = sig.split_once(crate::payload::ONLY_KNOWN)?;
+    let (item, _) = count.rsplit_once(": ")?;
+    let mut words = item.rsplit(' ');
+    let (subtest, suite) = (words.next()?, words.next()?);
+    Some(format!("{suite} {subtest} {}", named.split(' ').next()?))
+}
+
+/// The lanes the gates repeated for a known fault, from the gates' own ledger lines, oldest first:
+/// `{check, lane, run_dir, then, then_run_dir, ts}`.
+fn repeats(ledger: &Path, before: f64) -> Vec<Value> {
+    let text = std::fs::read(ledger).unwrap_or_default();
+    String::from_utf8_lossy(&text)
+        .lines()
+        .filter(|l| l.contains("\"known_faults\""))
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|r| r["ts"].as_f64().is_some_and(|t| t < before))
+        .flat_map(|r| {
+            let list = r["known_faults"].as_array().cloned().unwrap_or_default();
+            list.into_iter().map(move |mut f| {
+                f["ts"] = r["ts"].clone();
+                f
+            })
+        })
+        .collect()
 }
 
 /// What `gate_run::recovered_stage` grades a first attempt against: the flake ledger's
@@ -172,8 +277,9 @@ pub fn known_context(
     let before = a["before"].as_f64().unwrap_or(f64::MAX);
     let farm =
         PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-flake-farm");
+    let ledger = vibeos_build::build_policy::fleet_root(repo, env)?.join("vibeos-ledger.jsonl");
     let seen: Vec<Value> = crate::flake_report::collect(
-        &vibeos_build::build_policy::fleet_root(repo, env)?.join("vibeos-ledger.jsonl"),
+        &ledger,
         &farm.join("fails/auto"),
         &farm.join("conformance.jsonl"),
         before - 30.0 * 86400.0,
@@ -182,12 +288,119 @@ pub fn known_context(
     .filter(|s| s["ts"].as_f64().is_some_and(|t| t < before))
     .flat_map(|s| s["sigs"].as_array().cloned().unwrap_or_default())
     .collect();
-    Ok(json!({"seen": seen, "registry": registry(repo)}))
+    Ok(json!({"seen": seen, "registry": registry(repo), "repeats": repeats(&ledger, before)}))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeats_are_counted_from_the_gates_ledger_lines() {
+        let d = tempfile::tempdir().unwrap();
+        let ledger = d.path().join("l.jsonl");
+        let line = |ts: u32, faults: Value| {
+            json!({"cmd": "gate", "ts": ts, "known_faults": faults}).to_string()
+        };
+        let fault = |lane: &str| json!({"check": "o.exe main main.c:1", "lane": lane});
+        let text = [
+            line(10, json!([fault("a"), fault("b")])),
+            json!({"cmd": "gate", "ts": 11}).to_string(),
+            "{torn \"known_faults\"".into(),
+            line(30, json!([fault("c")])),
+        ];
+        std::fs::write(&ledger, text.join("\n")).unwrap();
+        let found = repeats(&ledger, 30.0);
+        assert_eq!(
+            found
+                .iter()
+                .map(|f| (f["lane"].as_str().unwrap(), f["ts"].as_u64().unwrap()))
+                .collect::<Vec<_>>(),
+            [("a", 10), ("b", 10)]
+        );
+        assert!(repeats(&d.path().join("none"), 30.0).is_empty());
+        // What a gate's summary says gets into its ledger line, and a gate without one adds nothing.
+        let row = |faults: Value| {
+            let summary = json!({"command": "gate", "verdict": "OK", "known_faults": faults});
+            crate::cli_report::ledger_context(Some(d.path()), &summary)
+        };
+        assert!(row(json!([])).get("known_faults").is_none());
+        let mut written = row(json!([fault("d")]));
+        written["ts"] = json!(20);
+        std::fs::write(&ledger, written.to_string()).unwrap();
+        assert_eq!(repeats(&ledger, 30.0)[0]["lane"], "d");
+    }
+
+    #[test]
+    fn a_payloads_signature_is_its_reason() {
+        // 20270101-161445-ifip3c.
+        let log = ">               raise AssertionError(str(error)) from error\n\
+                   E               AssertionError: --payload wow64winetest: 1 subtest(s) got worse than /w/tools/ratchet-amd64.txt:\n\
+                   E                 oleacc_winetest.exe main: 20 failed lines, 19 allowed\n\
+                   \ntests/qemu/test_payload.py:120: AssertionError\n";
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("payload")).unwrap();
+        std::fs::write(d.path().join("payload/pytest.log"), log).unwrap();
+        assert_eq!(
+            signature(&json!({"run_dir": d.path(), "classification": "PAYLOAD_TEST_FAIL"})),
+            "payload wow64winetest: 1 subtest(s) got worse than oleacc_winetest.exe main: 20 failed lines, 19 allowed"
+        );
+        // A test that failed in another way keeps the run's own signature.
+        assert_eq!(payload_reason("E   TimeoutError: no answer\n"), None);
+    }
+
+    #[test]
+    fn an_ended_program_is_known_by_where_its_trouble_began() {
+        let registry =
+            "## Known\n- **Out of pages** 0xC0000006, in ntdll's `RtlpCommit`, 0xC0000005\n\
+                        - **Other** StartupHasBeenRun RtlpFree 0xC0000005 ntdll\n";
+        let sig = |origin: &str| {
+            format!("probe viewprot: PROBE_NEVER_RAN: {origin}, explorer ended with 0xC0000005, and the next one left the startup programs out (\"StartupHasBeenRun already set\")")
+        };
+        assert_eq!(
+            known(
+                &sig("first exception 0xC0000006 at ntdll!RtlpCommit"),
+                &[],
+                registry
+            )
+            .unwrap(),
+            "roadmap names 0xC0000006 at ntdll!RtlpCommit"
+        );
+        for origin in [
+            // The same exit code from somewhere else, and the code and place of two entries mixed.
+            "first exception 0xC0000005 at ntdll!RtlpOther",
+            "first exception 0xC0000006 at ntdll!RtlpFree",
+            "first exception 0xC0000006 at kernel32!RtlpCommit",
+            // No function: an offset moves with every build. And nothing known at all.
+            "first exception 0xC0000006 at ntdll+0x303E4",
+            "first exception not in the log",
+        ] {
+            assert_eq!(known(&sig(origin), &[], registry), None, "{origin}");
+        }
+        // A count doesn't say which check failed, nor the stage's text what did.
+        for sig in [
+            "payload wow64winetest: 1 subtest(s) got worse than oleacc_winetest.exe main: 20 failed lines, 19 allowed",
+            "PAYLOAD_TEST_FAIL payload: payload suite (wow64winetest) FAILED",
+        ] {
+            assert_eq!(known(sig, &[sig.to_owned()], "- **oleacc_winetest** wow64winetest"), None);
+        }
+        // Two failures of the same payload, of which the list and the roadmap name the first.
+        let of = |what: &str| {
+            format!("payload w: 1 subtest(s) got worse than o.exe main: 20 failed lines, 19 allowed{what}")
+        };
+        let registry =
+            "## Known\n- **The focus comes later (OPEN, 2026-12-27).** o.exe main.c:1074\n";
+        let first = of("; only known: main.c:1074 (The focus comes later)");
+        assert!(known(&first, &[], registry).is_some());
+        assert_eq!(known(&of(""), &[first.clone(), of("")], registry), None);
+        assert_eq!(known(&first, &[], "## Known\n- **Another**\n"), None);
+        assert_eq!(named_check(&first).unwrap(), "o.exe main main.c:1074");
+        // Having been seen vouches only for a place.
+        let place = sig("first exception 0xC0000005 at ntdll!RtlpOther");
+        assert!(known(&place, &[place.clone()], registry).is_some());
+        let none = sig("first exception not in the log");
+        assert_eq!(known(&none, &[none.clone()], registry), None);
+    }
 
     #[test]
     fn a_lane_signature_wins_and_origin_follows_the_serial() {
@@ -245,6 +458,8 @@ mod tests {
         );
         // Classification words alone never make a signature known.
         assert!(known("MmMdl: OK -> TIMEOUT", &[], "PROBE_HUNG TIMEOUT OK").is_none());
+        // Nor does a code, whatever it is the code of.
+        assert!(known("BUGCHECK 0x50", &[], "- **stop 0x50 in rare cases** 0x50").is_none());
         assert_eq!(
             tokens("NET_FLAKE test_tdi_selftest_roundtrip"),
             ["test_tdi_selftest_roundtrip"]

@@ -1,0 +1,24 @@
+# sdcard: reads, writes and verifies an SD card behind a standard SDHCI controller, which
+# sdhc.sys drives (arm64 only, as the driver). QEMU's card never reports a failed write, so
+# failures are tested on the host: tools/test_sdhc.py.
+#   VIBEOS_PAYLOAD=sdcard ./vibeos-cli build --arch arm64
+#   ./vibeos-cli smoke --arch arm64 --payload sdcard
+name: sdcard
+description: "an SD card keeps what is written to it, and verifying it reads it"
+arches: [arm64]
+
+build_hint: "tools/payloads/sdcard/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/sdcard/sdcard-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/sdcard.exe
+
+test:
+  launch_marker: "[SDCARD] done"
+  pass_marker: "[SDCARD] done PASS"
+  launch_drain_secs: 300
+  # An empty 4 GiB card. What is written to it goes to a temporary file that QEMU deletes.
+  # The slot is a fixed one: in the next free one, the controller would move the boot disk
+  # away from where the firmware's saved boot entry looks for it.
+  qemu_extra_args: "-device sdhci-pci,sd-spec-version=3,addr=0x1f -drive if=none,id=sd0,driver=null-co,size=4294967296,read-zeroes=on,snapshot=on -device sd-card,drive=sd0"

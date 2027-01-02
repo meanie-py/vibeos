@@ -61,6 +61,11 @@
     [
       ".",
       ".",
+      "tools/test_sdhc.py"
+    ],
+    [
+      ".",
+      ".",
       "tools/test_fetch_pi_wifi_firmware.py"
     ],
     [
