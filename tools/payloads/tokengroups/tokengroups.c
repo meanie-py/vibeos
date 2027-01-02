@@ -14,7 +14,9 @@ typedef LONG (NTAPI *CREATE)(HANDLE *, ULONG, ATTRIBUTES *, ULONG, LUID *, LARGE
 typedef LONG (NTAPI *ADJUST)(HANDLE, BOOLEAN, TOKEN_GROUPS *, ULONG, TOKEN_GROUPS *, ULONG *);
 typedef LONG (NTAPI *FILTER)(HANDLE, ULONG, TOKEN_GROUPS *, TOKEN_PRIVILEGES *, TOKEN_GROUPS *, HANDLE *);
 #define ST(x) ((LONG)0x##x)
-#define NOWHERE ((void *)0x10000)
+/* An address where nothing is: reserved and never committed. */
+static void *nowhere;
+#define NOWHERE nowhere
 #define NOT_ALL ST(00000106)
 
 static CREATE create; static ADJUST adjust; static FILTER filter; static int wrong, checks;
@@ -128,6 +130,8 @@ static void filters(HANDLE t)
         ok(GetTokenInformation(r, TokenRestrictedSids, g, sizeof b, &n) && g->GroupCount == 2 && EqualSid(s[0].Sid, sid[1]) && EqualSid(s[1].Sid, sid[2]) && s[0].Attributes == 7 && s[1].Attributes == 7, "filter: %lu limits, error %lu", g->GroupCount, GetLastError());
         CloseHandle(r);
     }
+    st = filter(t, 0, list("2", 0), NULL, NULL, &r); ok(!st, "filter a mandatory group: %08lx", st);
+    if (!st) { if (GetTokenInformation(r, TokenGroups, g, sizeof b, &n) && g->GroupCount > 2) say("a mandatory group filtered: %08lx", s[2].Attributes); CloseHandle(r); }
     st = filter(t, 0, NULL, NULL, NULL, &r); ok(!st && groups_are(r, fresh), "filter nothing: %08lx", st); if (!st) CloseHandle(r);
     st = filter(t, DISABLE_MAX_PRIVILEGE, NULL, NULL, NULL, &r); ok(!st && count_of(r, TokenPrivileges) == 1, "filter all privileges: %08lx", st); if (!st) CloseHandle(r);
     st = filter(t, 0, list("0", SE_GROUP_ENABLED), NULL, NULL, &r); ok(!st, "a group with attributes: %08lx", st); if (!st) CloseHandle(r);
@@ -171,6 +175,7 @@ static int test(void)
     ULONG_PTR room[40]; TOKEN_GROUPS *g = (void *)room; SID_AND_ATTRIBUTES *s = g->Groups; HANDLE own, t; LONG st; DWORD n; int i; HMODULE ntdll = GetModuleHandleA("ntdll.dll");
     create = (CREATE)(void *)GetProcAddress(ntdll, "NtCreateToken"); adjust = (ADJUST)(void *)GetProcAddress(ntdll, "NtAdjustGroupsToken"); filter = (FILTER)(void *)GetProcAddress(ntdll, "NtFilterToken");
     for (i = 0; i < KINDS; i++) { n = sizeof sid[i]; CreateWellKnownSid(kind[i], NULL, sid[i], &n); }
+    nowhere = VirtualAlloc(NULL, 0x10000, MEM_RESERVE, PAGE_NOACCESS);
     OpenProcessToken(GetCurrentProcess(), TOKEN_ALL_ACCESS, &own); enable(own, SE_DEBUG_NAME);
     /* lsass's token lets in only the system. */
     if (!become("winlogon.exe", SE_TCB_NAME)) { say("FAIL can't act as the system: %lu", GetLastError()); return 1; }
