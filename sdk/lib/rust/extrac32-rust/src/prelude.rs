@@ -82,6 +82,8 @@ extern "C" {
     pub fn wsprintfA(arg1: LPSTR, arg2: LPCSTR, ...) -> ::core::ffi::c_int; // aclui-rust/src/types_amd64.rs
 }
 extern "system" {
+    pub fn SetLastError(dwErrCode: DWORD);
+
     pub fn CopyFileW( lpExistingFileName: LPCWSTR, lpNewFileName: LPCWSTR, bFailIfExists: BOOL, ) -> BOOL; // aclui-rust/src/types_amd64.rs
     pub fn DosDateTimeToFileTime(arg1: WORD, arg2: WORD, arg3: LPFILETIME) -> BOOL; // aclui-rust/src/types_amd64.rs
     pub fn FileTimeToSystemTime(arg1: *const FILETIME, arg2: LPSYSTEMTIME) -> BOOL; // aclui-rust/src/types_amd64.rs
@@ -147,6 +149,7 @@ pub type PTCH = LPWSTR;
 #[macro_export] macro_rules! strlenW { ($p0:expr $(,)?) => { wcslen((($p0) as _)) }; }
 #[macro_export] macro_rules! toupperW { ($p0:expr $(,)?) => { towupper((($p0) as _)) }; }
 pub const STD_OUTPUT_HANDLE: DWORD = ((0xfffffff5u32) as DWORD);
+pub const STD_ERROR_HANDLE: DWORD = -12i32 as DWORD;
 pub use crate::{isspaceW, strcpyW, strlenW, toupperW};
 // ==== end SDK header macros ====
 pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FUNC, ConInitStdStreams, ConInitStdStreamsAndMode, ConMsgPrintf, ConMsgPuts, ConPrintf, ConPuts, ConResMsgPrintf, ConResMsgPrintfEx, ConResPrintf, ConResPrintfEx, ConResPuts, ConResPutsEx, ConSetThreadUILanguage, ConStdStreamsSetCacheCodePage, ConStreamGetOSHandle, ConStreamInit, ConStreamInitEx, ConStreamSetCacheCodePage, ConStreamSetMode, ConStreamSetOSHandle, ConStreamWrite, ConWrite, INVALID_CP, K32LoadStringW, PCON_STREAM, StdErr, StdIn, StdOut, UTF16Text, UTF8Text, WideText, csStdErr, csStdIn, csStdOut};

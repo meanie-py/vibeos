@@ -293,6 +293,8 @@ y contener únicamente letras, dígitos, guiones y puntos. No se permiten espaci
     IDS_WARN_DELETE_PARTITION_TITLE "¿Eliminar partición?"
     IDS_WARN_DELETE_PARTITION "¿Está seguro que desea eliminar la partición seleccionada?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "¿Está seguro que desea eliminar la partición extendida seleccionada y TODAS las particiones lógicas que contiene?"
+    IDS_WARN_FORMAT_PARTITION "ADVERTENCIA: ¡Se perderán todos los datos de esta partición!"
+    IDS_WARN_DISK_HOLDS_DATA "Este disco no tiene tabla de particiones, pero no está vacío. Parece contener datos que el instalador no puede leer.\n\nADVERTENCIA: ¡Se perderán todos los datos de este disco!"
 
     IDS_ERROR_WRITE_PTABLE "La instalación no pudo escribir las tablas de partición."
 

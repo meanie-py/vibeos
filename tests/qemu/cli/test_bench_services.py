@@ -106,6 +106,14 @@ def test_http_ranges_keepalive_head_and_confinement(tmp_path, launch):
         outside.unlink()
 
 
+def tftp_reply(client):
+    """The next TFTP packet; a freed port can still get packets meant for its last user."""
+    while True:
+        data, peer = client.recvfrom(1024)
+        if data[:1] == b"\x00" and data[1:2] in (b"\x03", b"\x05", b"\x06"):  # DATA, ERROR, OACK
+            return data, peer
+
+
 def test_tftp_oack_window_empty_tail_and_read_only(tmp_path, launch):
     (tmp_path / "image").write_bytes(b"12345678")
     port = free_port(socket.SOCK_DGRAM)
@@ -119,7 +127,7 @@ def test_tftp_oack_window_empty_tail_and_read_only(tmp_path, launch):
                 raise AssertionError(f"TFTP server exited: {process.stderr.read()!r}")
             client.sendto(request, ("127.0.0.1", port))
             try:
-                data, peer = client.recvfrom(1024)
+                data, peer = tftp_reply(client)
                 break
             except TimeoutError:
                 if time.monotonic() >= deadline:
@@ -128,12 +136,12 @@ def test_tftp_oack_window_empty_tail_and_read_only(tmp_path, launch):
         assert peer[1] != port
         client.sendto(b"\x00\x04\x00\x00", peer)
         client.settimeout(5)
-        first, source = client.recvfrom(1024)
-        last, _ = client.recvfrom(1024)
+        first, source = tftp_reply(client)
+        last, _ = tftp_reply(client)
         assert source == peer and first == b"\x00\x03\x00\x0112345678"
         assert last == b"\x00\x03\x00\x02"
         client.sendto(b"\x00\x04\x00\x02", peer)
         client.sendto(b"\x00\x02image\x00octet\x00", ("127.0.0.1", port))
-        error, _ = client.recvfrom(1024)
+        error, _ = tftp_reply(client)
         assert error[:4] == b"\x00\x05\x00\x02"
         assert (tmp_path / "image").read_bytes() == b"12345678"

@@ -435,8 +435,6 @@ const KNOWN_SITES: &[(&str, &str, [usize; 3])] = &[
     // `bar & PCI_ADDRESS_MEMORY_TYPE_MASK` (6): only the odd slots lead to the trap, and they
     // cannot occur. 6 is reserved, but a device can answer it: it goes where no branch is taken.
     ("pci.sys", "pci_rust::pdo::PdoGetRangeLength", [1, 0, 0]),
-    // `current_block` is 0, 1, 3 or 4; the table has a slot for 2, which nothing sets.
-    ("setuplib.dll", "FindSupportedSystemPartition", [1, 1, 0]),
     // Behind "Format ... not found", for a format id that wined3d's own table always holds.
     (
         "d3dwine.dll",
@@ -1203,28 +1201,28 @@ mod tests {
         assert!(known(generic, None), "the kernel is scanned without a name");
         assert!(known(generic, Some("win32k.sys")));
         assert!(!known(generic, Some("mountmgr.sys")));
-        assert!(!known("FindSupportedSystemPartition", None));
+        assert!(!known("get_flexible_vertex_size", None));
     }
     #[test]
     fn a_known_site_is_counted_in_its_image() {
         let traps = |n: usize| {
-            let mut input = "0001 <FindSupportedSystemPartition>:\n  1: c3 retq\n".to_string();
+            let mut input = "0001 <get_flexible_vertex_size>:\n  1: c3 retq\n".to_string();
             input.push_str(&"  2: 0f 0b ud2\n".repeat(n));
             facts(
                 input.lines().map(str::to_owned),
                 "amd64",
-                Some("setuplib.dll"),
+                Some("ddraw.dll"),
             )
         };
         for (n, right) in [(0, false), (1, true), (2, false)] {
-            let wrong = miscounted("setuplib.dll", &traps(n), "amd64");
+            let wrong = miscounted("ddraw.dll", &traps(n), "amd64");
             assert_eq!(wrong.is_empty(), right, "{n}: {wrong:?}");
         }
-        assert!(miscounted("setuplib.dll", &[], "arm64").is_empty());
+        assert!(miscounted("ddraw.dll", &[], "arm64").is_empty());
         assert!(miscounted("another.dll", &[], "amd64").is_empty());
         let all = not_scanned(&BTreeSet::new(), "i386");
-        assert!(all.contains("setuplib.dll") && !all.contains("pci.sys"));
-        let one = BTreeSet::from(["setuplib.dll".to_string()]);
+        assert!(all.contains("ddraw.dll") && !all.contains("pci.sys"));
+        let one = BTreeSet::from(["ddraw.dll".to_string()]);
         assert_eq!(not_scanned(&one, "i386").len(), all.len() - 1);
     }
     #[test]
@@ -1469,11 +1467,11 @@ mod tests {
     }
     #[test]
     fn driver_noreturn_and_known_exception() {
-        let input="0001 <Bad>:\n  1: e8 00 call 2 <KeBugCheck>\n  6: 0f 0b ud2\n0002 <FindSupportedSystemPartition>:\n  2: 0f 0b ud2\n";
+        let input="0001 <Bad>:\n  1: e8 00 call 2 <KeBugCheck>\n  6: 0f 0b ud2\n0002 <get_flexible_vertex_size>:\n  2: 0f 0b ud2\n";
         let f = facts(
             input.lines().map(str::to_owned),
             "i386",
-            Some("setuplib.dll"),
+            Some("ddraw.dll"),
         );
         assert_eq!(f.len(), 2);
         assert_eq!(f[0]["expected"], true);

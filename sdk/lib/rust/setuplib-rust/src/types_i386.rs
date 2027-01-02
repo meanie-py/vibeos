@@ -603,6 +603,7 @@ pub struct _DISKENTRY {
     pub SectorAlignment: ULONG,
     pub CylinderAlignment: ULONG,
     pub BiosFound: BOOLEAN,
+    pub HoldsUnknownData: BOOLEAN,
     pub HwAdapterNumber: ULONG,
     pub HwControllerNumber: ULONG,
     pub HwDiskNumber: ULONG,

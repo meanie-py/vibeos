@@ -1769,7 +1769,7 @@ static MUI_ENTRY daDKDeletePartitionEntries[] =
         19,
         "ADVARSELL Alle data p\206 partitionen vil g\206 tabt!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

@@ -1782,7 +1782,7 @@ static MUI_ENTRY nlNLDeletePartitionEntries[] =
         19,
         "WAARSCHUWING: Alle gegevens op deze partitie worden gewist!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

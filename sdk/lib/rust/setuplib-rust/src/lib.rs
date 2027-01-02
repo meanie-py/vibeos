@@ -17,14 +17,15 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT exte
 
 #[allow(clippy::module_inception)]
 pub mod setuplib {
-    pub mod fileqsup;
-    pub mod infsupp;
     pub mod arcname;
     pub mod bldrsup;
     pub mod devutils;
+    pub mod diskdata;
+    pub mod fileqsup;
     pub mod filesup;
     pub mod fsrec;
     pub mod genlist;
+    pub mod infsupp;
     pub mod inicache;
     pub mod ntverrsrc;
     pub mod osdetect;

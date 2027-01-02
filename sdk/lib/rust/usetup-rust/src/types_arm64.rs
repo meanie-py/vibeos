@@ -1079,6 +1079,7 @@ pub const TEXT_PADDING_MEDIUM: u32 = 1024;
 pub const TEXT_PADDING_BIG: u32 = 2048;
 pub const TEXT_ID_STATIC: i32 = -1;
 pub const TEXT_ID_FORMAT_PROMPT: u32 = 1;
+pub const TEXT_ID_DATA_LOST: u32 = 2;
 pub const STRING_PLEASEWAIT: u32 = 1;
 pub const STRING_INSTALLCREATEPARTITION: u32 = 2;
 pub const STRING_INSTALLCREATELOGICAL: u32 = 3;
@@ -1136,6 +1137,16 @@ pub const STRING_MB: u32 = 54;
 pub const STRING_GB: u32 = 55;
 pub const STRING_ADDKBLAYOUTS: u32 = 56;
 pub const STRING_REBOOTPROGRESSBAR: u32 = 57;
+pub const STRING_FORMATWARNING: u32 = 58;
+pub const STRING_FORMATSTATUS: u32 = 59;
+pub const STRING_DISKNOTABLE: u32 = 60;
+pub const STRING_DISKUNKNOWNDATA: u32 = 61;
+pub const STRING_USEDISK: u32 = 62;
+pub const STRING_DISKDATALOST: u32 = 63;
+pub const STRING_USEDISKSTATUS: u32 = 64;
+pub const STRING_BOOTDISK: u32 = 65;
+pub const STRING_BOOTDISKLOADER: u32 = 66;
+pub const STRING_BOOTDISKCODE: u32 = 67;
 pub const CAB_STATUS_SUCCESS: u32 = 0;
 pub const CAB_STATUS_FAILURE: u32 = 1;
 pub const CAB_STATUS_NOMEMORY: u32 = 2;
@@ -1755,6 +1766,7 @@ pub struct _DISKENTRY {
     pub SectorAlignment: ULONG,
     pub CylinderAlignment: ULONG,
     pub BiosFound: BOOLEAN,
+    pub HoldsUnknownData: BOOLEAN,
     pub HwAdapterNumber: ULONG,
     pub HwControllerNumber: ULONG,
     pub HwDiskNumber: ULONG,
@@ -3151,7 +3163,7 @@ unsafe extern "C" {
     pub static mut deDEPages: [MUI_PAGE; 30usize];
 }
 unsafe extern "C" {
-    pub static mut deDEStrings: [MUI_STRING; 58usize];
+    pub static mut deDEStrings: [MUI_STRING; 68usize];
 }
 unsafe extern "C" {
     pub static mut elGRSetupInitPageEntries: [MUI_ENTRY; 5usize];
@@ -3343,7 +3355,7 @@ unsafe extern "C" {
     pub static mut enUSPages: [MUI_PAGE; 30usize];
 }
 unsafe extern "C" {
-    pub static mut enUSStrings: [MUI_STRING; 58usize];
+    pub static mut enUSStrings: [MUI_STRING; 68usize];
 }
 unsafe extern "C" {
     pub static mut esESSetupInitPageEntries: [MUI_ENTRY; 5usize];

@@ -247,7 +247,28 @@ pub static mut InitRoutines: [PKDP_INIT_ROUTINE; KdMax] = [
     Some(KdpScreenInit),
     Some(KdpSerialInit),
     Some(KdpDebugLogInit),
+    #[cfg(target_arch = "x86_64")]
+    Some(KdpKdbgInit),
 ];
+
+/// Whether this boot asked for the built-in debugger (KDBG). The C decides that when it is built;
+/// here kd64's `KdInitSystem` sets it, once and before any provider starts.
+#[no_mangle]
+pub static mut KdbgActive: BOOLEAN = 0;
+
+#[cfg(target_arch = "x86_64")]
+unsafe extern "system" fn KdpKdbgInit(
+    dispatch_table: PKD_DISPATCH_TABLE,
+    BootPhase: ULONG,
+) -> NTSTATUS {
+    extern "system" {
+        fn KdbInitialize(DispatchTable: PKD_DISPATCH_TABLE, BootPhase: ULONG) -> NTSTATUS;
+    }
+    if KdbgActive == 0 {
+        return STATUS_PORT_DISCONNECTED;
+    }
+    KdbInitialize(dispatch_table, BootPhase)
+}
 
 extern "C" {
     pub static mut KdbDebugState: ULONG;
@@ -1048,7 +1069,11 @@ pub unsafe extern "system" fn KdSendPacket(
         return;
     }
 
-    if KdpDebugMode.Value == 0 {
+    // In the C, Value is the same memory as the three modes. Here it is a field that nothing
+    // sets, so only the built-in debugger, which has nothing else to print with, looks at them.
+    let mode = &*(&raw const KdpDebugMode);
+    let any = KdbgActive != 0 && (mode.Screen | mode.Serial | mode.File) != 0;
+    if mode.Value == 0 && !any {
         return;
     }
 
@@ -1059,16 +1084,16 @@ pub unsafe extern "system" fn KdSendPacket(
 pub unsafe extern "system" fn KdReceivePacket(
     PacketType: ULONG,
     MessageHeader: PSTRING,
-    _MessageData: PSTRING,
-    _DataLength: PULONG,
+    MessageData: PSTRING,
+    DataLength: PULONG,
     _Context: PKD_CONTEXT,
 ) -> KDSTATUS {
     if KD_WIRE_ACTIVE {
         return kdcom_serial_rust::kddll::KdReceivePacket(
             PacketType,
             MessageHeader as *mut _,
-            _MessageData as *mut _,
-            _DataLength,
+            MessageData as *mut _,
+            DataLength,
             _Context as *mut _,
         ) as KDSTATUS;
     }
@@ -1099,12 +1124,53 @@ pub unsafe extern "system" fn KdReceivePacket(
         return KdPacketTimedOut;
     }
 
-    // KDBG-only branch in C; we don't have a `KDBG` Cargo feature, so the
-    // remaining KdbDebugState/KbdDisableMouse/KbdEnableMouse/KdbPromptStr/
-    // KdIoReadLine path is left out. KdReceivePacket falls through and just
-    // returns KdPacketReceived. (Equivalent to building C with KDBG undefined.)
+    // As the C does where it's built without the debugger. arm64 has none, and no port to read a
+    // key from: waiting for one would be an endless loop there, so it isn't built in.
+    if cfg!(not(target_arch = "x86_64")) || KdbgActive == 0 {
+        return KdPacketReceived;
+    }
+
+    let DebugIo = (*MessageHeader).Buffer as PDBGKD_DEBUG_IO;
+    if (*MessageHeader).MaximumLength as usize != core::mem::size_of::<DBGKD_DEBUG_IO>()
+        || (*DebugIo).ApiNumber != DbgKdGetStringApi
+    {
+        return KdPacketNeedsResend;
+    }
+
+    // Not straight into MessageData's buffer: that is KdpMessageBuffer, which every print below
+    // uses as well.
+    let mut line = [0 as CHAR; 512];
+    let asked = (*DebugIo).u.GetString.LengthOfStringRead;
+    let room = (line.len() as ULONG).min((*MessageData).MaximumLength as ULONG).min(asked);
+
+    // KdSendPacket has printed the prompt string; the debugger's own prompt goes on a new line.
+    KdIoPuts(c"\nkdb:> ".as_ptr() as PCSTR);
+
+    let serial = KdbDebugState & KD_DEBUG_KDSERIAL != 0;
+    if !serial {
+        KbdDisableMouse();
+    }
+    let read = KdIoReadLine(line.as_mut_ptr(), room as usize) as ULONG;
+    if !serial {
+        KbdEnableMouse();
+    }
+
+    // With the NUL, where there's room for it.
+    let length = (read + 1).min(room);
+    *DataLength = length;
+    (*MessageData).Length = length as USHORT;
+    (*DebugIo).u.GetString.LengthOfStringRead = length;
+    RtlCopyMemory((*MessageData).Buffer as PVOID, line.as_ptr() as PVOID, length as SIZE_T);
 
     KdPacketReceived
+}
+
+extern "C" {
+    fn KbdDisableMouse();
+    fn KbdEnableMouse();
+}
+extern "system" {
+    fn KdIoReadLine(Buffer: PCHAR, Size: usize) -> usize;
 }
 
 // ============================================================================

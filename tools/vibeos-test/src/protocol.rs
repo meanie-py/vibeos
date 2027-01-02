@@ -179,6 +179,82 @@ pub struct SerialClient {
     external_alive: Arc<AtomicBool>,
     /// Why the text comes from QEMU's own copy now, once the connection is gone.
     on_copy: Option<String>,
+    debugger: Debugger,
+}
+/// Answers the kernel debugger's prompts (`KD=KDBG`): the given commands in order, then `cont`,
+/// and a space for "press any key".
+#[derive(Clone, Default)]
+struct Debugger {
+    commands: VecDeque<String>,
+    /// How far the text has been searched for prompts.
+    searched: usize,
+    answer: Option<Answer>,
+}
+#[derive(Clone)]
+struct Answer {
+    text: Vec<u8>,
+    seen: Instant,
+    /// When it was sent, and how long the text was by then.
+    sent: Option<(Instant, usize)>,
+}
+impl Debugger {
+    const PROMPT: &'static [u8] = b"kdb:>";
+    const KEY: &'static [u8] = b"any other key to continue ---";
+    const BUGCHECK: &'static [u8] = b"*** BUGCHECK";
+    /// What to type now, if anything. The debugger drops what was typed before it reads, so an
+    /// answer waits for a quiet line and goes again when nothing at all came back.
+    fn due(&mut self, text: &[u8], quiet: Duration, now: Instant) -> Option<Vec<u8>> {
+        let find = |what: &[u8]| {
+            text[self.searched..]
+                .windows(what.len())
+                .rposition(|w| w == what)
+                .map(|i| self.searched + i + what.len())
+        };
+        let (prompt, key) = (find(Self::PROMPT), find(Self::KEY));
+        if let Some(end) = prompt.max(key) {
+            self.searched = end;
+            // After a bugcheck `cont` only leads back to the prompt. Nothing more to type: the
+            // line falls silent and the run ends as it does without the debugger.
+            if text.windows(Self::BUGCHECK.len()).any(|w| w == Self::BUGCHECK) {
+                self.answer = None;
+                return None;
+            }
+            let text = if prompt == Some(end) {
+                let command = self.commands.pop_front().map(|c| with_pool_address(&c, text));
+                (command.unwrap_or_else(|| "cont".into()) + "\n").into_bytes()
+            } else {
+                b" ".to_vec()
+            };
+            self.answer = Some(Answer { text, seen: now, sent: None });
+        } else {
+            // A prompt may arrive in two pieces.
+            self.searched = self.searched.max(text.len().saturating_sub(Self::KEY.len()));
+        }
+        let answer = self.answer.as_mut()?;
+        let go = match answer.sent {
+            None => quiet >= Duration::from_millis(200) || now - answer.seen >= Duration::from_secs(1),
+            Some((_, length)) if text.len() > length => {
+                self.answer = None;
+                return None;
+            }
+            Some((when, _)) => now - when >= Duration::from_secs(3),
+        };
+        go.then(|| {
+            answer.sent = Some((now, text.len()));
+            answer.text.clone()
+        })
+    }
+}
+/// `{pool}` in a command is the first block the last `!poolfind` listed.
+fn with_pool_address(command: &str, text: &[u8]) -> String {
+    if !command.contains("{pool}") {
+        return command.into();
+    }
+    let text = String::from_utf8_lossy(text);
+    let listed = text.rfind("Searching NonPaged pool").map_or("", |i| &text[i..]);
+    let block = regex::Regex::new(r"(?m)^\s*([0-9a-fA-F]{16}) size:").unwrap();
+    let address = block.captures(listed).map_or("0".into(), |c| c[1].to_owned());
+    command.replace("{pool}", &format!("0x{address}"))
 }
 impl Default for SerialClient {
     fn default() -> Self {
@@ -207,7 +283,12 @@ impl SerialClient {
             alive: None,
             external_alive: Arc::new(AtomicBool::new(true)),
             on_copy: None,
+            debugger: Debugger::default(),
         }
+    }
+    /// What to type at the kernel debugger's prompts, before `cont`.
+    pub fn debugger_commands(&mut self, commands: impl IntoIterator<Item = String>) {
+        self.debugger.commands = commands.into_iter().collect();
     }
     pub fn listen(&mut self, path: &Path) -> Result<()> {
         self.listener = Some(Listener::unix(path)?);
@@ -339,6 +420,7 @@ impl SerialClient {
         let stamp = self.stamp;
         let alive = self.alive.clone();
         let external_alive = self.external_alive.clone();
+        let mut debugger = self.debugger.clone();
         self.reader = Some(thread::spawn(move || {
             let tee_path = tee;
             let mut tee = match tee_path
@@ -362,6 +444,16 @@ impl SerialClient {
             // only an EOF beyond that fence proves every final byte drained.
             let mut producer_finished = false;
             while !closed.load(Ordering::Acquire) {
+                if let Some(s) = &mut stream {
+                    let now = Instant::now();
+                    let due = {
+                        let b = shared.lock().unwrap();
+                        debugger.due(&b.bytes, now.saturating_duration_since(b.last), now)
+                    };
+                    if let Some(answer) = due {
+                        let _ = s.write_all(&answer);
+                    }
+                }
                 let result = if let Some(s) = &mut stream {
                     s.read(&mut buf)
                 } else {
@@ -420,23 +512,12 @@ impl SerialClient {
                         // Publish each raw chunk and its log-I/O result under
                         // one mutex. No waiter can observe READY before learning
                         // that the requested durable write failed.
-                        let tail = {
+                        {
                             let mut b = shared.lock().unwrap();
                             b.bytes.extend_from_slice(data);
                             b.last = now;
                             if let Some(message) = tee_error {
                                 b.error.get_or_insert(message);
-                            }
-                            b.bytes[b.bytes.len().saturating_sub(data.len() + 80)..].to_vec()
-                        };
-                        if let Some(s) = &mut stream {
-                            if tail.windows(5).any(|x| x == b"kdb:>") {
-                                let _ = s.write_all(b"cont\n");
-                            } else if tail
-                                .windows(29)
-                                .any(|x| x == b"any other key to continue ---")
-                            {
-                                let _ = s.write_all(b" ");
                             }
                         }
                     }
@@ -905,6 +986,33 @@ impl Drop for QmpClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_debuggers_prompts_are_answered_in_order() {
+        let mut d = Debugger { commands: ["!poolfind Irp?".into(), "!pool {pool}".into()].into(), ..Default::default() };
+        let (start, quiet) = (Instant::now(), Duration::from_millis(250));
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut text = b"boot\nkdb".to_vec();
+        assert_eq!(d.due(&text, quiet, at(0)), None);
+        text.extend(b":> ");
+        assert_eq!(d.due(&text, Duration::ZERO, at(10)), None, "the line isn't quiet yet");
+        assert_eq!(d.due(&text, quiet, at(300)).unwrap(), b"!poolfind Irp?\n");
+        assert_eq!(d.due(&text, quiet, at(900)), None, "once is enough");
+        assert_eq!(d.due(&text, quiet, at(3400)).unwrap(), b"!poolfind Irp?\n", "it got lost");
+        text.extend(b"!poolfind Irp?\nSearching NonPaged pool (fffffa8000000000 : fffffa8001000000) for Tag: Irp?\n");
+        text.extend(b"fffffa8000123450 size:   10 previous size:    2  (Allocated)  Irp \n--- Press q to abort, any other key to continue ---");
+        assert_eq!(d.due(&text, quiet, at(4000)).unwrap(), b" ");
+        text.extend(b"\nkdb:> ");
+        assert_eq!(d.due(&text, quiet, at(5000)).unwrap(), b"!pool 0xfffffa8000123450\n");
+        text.extend(b"x\nkdb:> ");
+        // Other processors may keep printing.
+        assert_eq!(d.due(&text, Duration::ZERO, at(6000)), None);
+        assert_eq!(d.due(&text, Duration::ZERO, at(7100)).unwrap(), b"cont\n");
+        text.extend(b"cont\n");
+        assert_eq!(d.due(&text, quiet, at(20000)), None);
+        text.extend(b"*** BUGCHECK: 0x000000E2\nkdb:> ");
+        assert_eq!(d.due(&text, quiet, at(21000)), None, "it would only stop again");
+        assert_eq!(d.due(&text, quiet, at(30000)), None);
+    }
     #[test]
     fn latin1_is_byte_preserving() {
         assert_eq!(latin1(&[b'a', 255]), "aÿ");

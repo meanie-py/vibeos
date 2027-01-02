@@ -23,3 +23,4 @@ pub mod kdinit;
 pub mod kdlock;
 pub mod kdprint;
 pub mod kdtrap;
+pub mod packet;

@@ -976,6 +976,10 @@ impl Vm {
             return self.make_checkpoint_command();
         }
         let mut common = self.config.common_args.clone();
+        if common.iter().any(|a| a.contains("vibeos.tripwire") && a.contains("KD=BREAK")) {
+            self.serial
+                .debugger_commands(crate::smoke_checks::DEBUGGER_COMMANDS.iter().map(|(c, _)| (*c).into()));
+        }
         let serial = self.serial_args();
         let (mut arch, staged_disks) = match prepared {
             Some(media) => {
