@@ -1,0 +1,32 @@
+# The GUI setup on a disk that already has partitions with files; no install. The disk is an extra one:
+#   bash tools/payloads/setupgui/disk.sh /mnt/c/temp/setupgui.img
+#   VIBEOS_PAYLOAD=setupgui ./vibeos-cli build --arch amd64
+#   VIBEOS_QEMU_EXTRA_ARGS="-drive file=C:/temp/setupgui.img,format=raw,if=ide,index=0" \
+#     ./vibeos-cli smoke --arch amd64 --payload setupgui --payload-only
+name: setupgui
+description: the GUI setup formats no existing partition on ENTER alone, and keeps a FAT one
+arches: [amd64]
+
+build_hint: "tools/payloads/setupgui/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/setupgui/setupgui-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/setupgui.exe
+  # These are on the boot CD only
+  - src: build-{arch}/base/setup/reactos/reactos.exe
+    root: image
+    dest: SetupGui/reactos.exe
+  # Setup loads its library from the system32 folder beside itself.
+  - src: build-{arch}/base/setup/lib/setuplib.dll
+    root: image
+    dest: SetupGui/system32/setuplib.dll
+  - src: boot/bootdata/txtsetup.sif
+    root: image
+    dest: SetupGui/txtsetup.sif
+
+test:
+  quiet: true
+  launch_marker: "[SETUPGUI] done"
+  pass_marker: "[SETUPGUI] done VERDICT=PASS"
+  launch_drain_secs: 300

@@ -1,7 +1,6 @@
 # To be translated. Each row goes with its fix.
 sdk/lib/rust/i8042prt-rust/src/hwhacks.rs:400: arch-branch-lost i8042InitializeHwHacks (drivers/input/i8042prt/hwhacks.c #if defined(_M_IX86) || defined(_M_AMD64))
 sdk/lib/rust/rapps-rust/src/rapps/configparser_cpp_h.rs:86: arch-branch-lost ReadSection (base/applications/rapps/configparser.cpp #ifndef _M_IX86)
-sdk/lib/rust/setuplib-rust/src/setuplib/settings.rs:469: arch-branch-lost GetComputerIdentifier (base/setup/lib/settings.c #ifdef _M_AMD64)
 # Same answer by an integer method of Rust, which the compiler turns into the instruction.
 sdk/lib/rust/bitmap/src/lib.rs:64: arch-branch-lost RtlFindMostSignificantBit (sdk/lib/rtl/bitmap.c #ifdef _M_AMD64)
 sdk/lib/rust/bitmap/src/lib.rs:69: arch-branch-lost RtlFindLeastSignificantBit (sdk/lib/rtl/bitmap.c #ifdef _M_AMD64)

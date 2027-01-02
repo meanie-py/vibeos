@@ -699,6 +699,7 @@ pub use crate::rapps::misc_h_h::BuildPath__T3;
 pub use crate::rapps::misc_h_h::ErrorFromHResult;
 pub use crate::rapps::misc_h_h::HResultFromWin32;
 pub use crate::rapps::misc_h_h::NotifyFileExtractCallback;
+pub use crate::rapps::misc_h_h::PathBelow;
 pub use crate::rapps::settings_cpp_h::SaveSettings;
 pub use crate::rapps::settingsdlg_cpp_h::CreateSettingsDlg;
 pub use crate::rapps::unattended_cpp_h::ParseCmdAndExecute;

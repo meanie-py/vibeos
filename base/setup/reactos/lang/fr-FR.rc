@@ -282,6 +282,8 @@ et contenir seulement des lettres, chiffres, tirets et points. Les caractères d
     IDS_WARN_DELETE_PARTITION_TITLE "Supprimer la partition ?"
     IDS_WARN_DELETE_PARTITION "Êtes-vous sûr de vouloir supprimer la partition sélectionnée ?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Êtes-vous sûr de vouloir supprimer la partition étendue sélectionnée et TOUTES les partitions logiques qu'elle contient ?"
+    IDS_WARN_FORMAT_PARTITION "ATTENTION: Toutes les données de cette partition seront perdues!"
+    IDS_WARN_DISK_HOLDS_DATA "Ce disque n'a pas de table de partitions, mais il n'est pas vide. Il semble contenir des données que le programme d'installation ne peut pas lire.\n\nATTENTION: Toutes les données de ce disque seront perdues!"
 
     IDS_ERROR_WRITE_PTABLE "Le programme d'installation a échoué à écrire les tables de partition."
 

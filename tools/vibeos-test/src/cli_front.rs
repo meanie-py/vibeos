@@ -1923,9 +1923,28 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         stage.exit = 0;
         run.add(stage);
     }
-    let argv = json!([crate::cli_controller::python(repo, env), "-m", "pytest",
-        "tests/qemu/test_install.py", "--arch", arch, "-x", "-s", "-p", "no:cacheprovider",
-        "--skip-clean-build", format!("--basetemp={}", run.dir.join("pytest").display())]);
+    // VIBEOS_INSTALL_PAGES=1: setup's questions on disks that already hold something, instead
+    let pages = env.get("VIBEOS_INSTALL_PAGES").is_some_and(|v| v == "1");
+    let test = if pages {
+        "tests/qemu/test_setup_answers.py"
+    } else {
+        "tests/qemu/test_install.py"
+    };
+    let argv = json!([
+        crate::cli_controller::python(repo, env),
+        "-m",
+        "pytest",
+        test,
+        "--arch",
+        arch,
+        // The page tests don't build on each other: one failure doesn't hide the next.
+        if pages { "--maxfail=99" } else { "-x" },
+        "-s",
+        "-p",
+        "no:cacheprovider",
+        "--skip-clean-build",
+        format!("--basetemp={}", run.dir.join("pytest").display())
+    ]);
     let cp = run.command(
         repo,
         &json!({"argv": argv, "cwd": repo, "stage": "install", "timeout": TIMEOUT,
@@ -1957,7 +1976,9 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     let mut stage = Stage::new(
         "install",
         if ok { "ok" } else { "fail" },
-        if ok {
+        if ok && pages {
+            "setup's questions answered, disks compared"
+        } else if ok {
             "installed, rebooted, desktop reached"
         } else {
             "install or first boot failed"

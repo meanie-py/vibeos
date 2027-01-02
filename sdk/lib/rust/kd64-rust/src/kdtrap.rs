@@ -19,18 +19,6 @@ const BREAKPOINT_LOAD_SYMBOLS: ULONG = 3;
 const BREAKPOINT_UNLOAD_SYMBOLS: ULONG = 4;
 const BREAKPOINT_COMMAND_STRING: ULONG = 5;
 
-#[cfg(target_arch = "x86")]
-#[inline]
-unsafe fn KdpGetParameterThree(context: PCONTEXT) -> u32 {
-    (*context).Ebx
-}
-
-#[cfg(target_arch = "x86")]
-#[inline]
-unsafe fn KdpGetParameterFour(context: PCONTEXT) -> u32 {
-    (*context).Edi
-}
-
 #[cfg(target_arch = "x86_64")]
 #[inline]
 unsafe fn KdpGetParameterThree(context: PCONTEXT) -> u64 {
@@ -41,18 +29,6 @@ unsafe fn KdpGetParameterThree(context: PCONTEXT) -> u64 {
 #[inline]
 unsafe fn KdpGetParameterFour(context: PCONTEXT) -> u64 {
     (*context).R9
-}
-
-#[cfg(target_arch = "arm")]
-#[inline]
-unsafe fn KdpGetParameterThree(context: PCONTEXT) -> u32 {
-    (*context).R3
-}
-
-#[cfg(target_arch = "arm")]
-#[inline]
-unsafe fn KdpGetParameterFour(context: PCONTEXT) -> u32 {
-    (*context).R4
 }
 
 #[cfg(target_arch = "aarch64")]

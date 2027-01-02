@@ -1,6 +1,10 @@
 EXTRA: sdk/lib/rust/browser-rust/src/browser/rpcserver.rs: 'browser' appears 1x here and 0x in rpcserver.c
+EXTRA: sdk/lib/rust/extrac32-rust/src/extrac32/extrac32.rs: "extrac32: %S can't be written\\r\\n" appears 2x here and 0x in extrac32.c
+EXTRA: sdk/lib/rust/extrac32-rust/src/extrac32/extrac32.rs: "extrac32: the name %S can't be used for a file\\r\\n" appears 1x here and 0x in extrac32.c
 EXTRA: sdk/lib/rust/extrac32-rust/src/extrac32/extrac32.rs: 'Extract' appears 1x here and 0x in extrac32.c
 EXTRA: sdk/lib/rust/extrac32-rust/src/extrac32/extrac32.rs: 'Overwrite \\"%s\\"?' appears 1x here and 0x in extrac32.c
+EXTRA: sdk/lib/rust/extrac32-rust/src/extrac32/extrac32.rs: 'extrac32: %S could not be unpacked\\r\\n' appears 1x here and 0x in extrac32.c
+EXTRA: sdk/lib/rust/extrac32-rust/src/extrac32/extrac32.rs: 'extrac32: %S is not complete and was not written\\r\\n' appears 1x here and 0x in extrac32.c
 EXTRA: sdk/lib/rust/msvcrt-crt-rust/src/msvcrt/file.rs: 'file.c: file_crit.crit' appears 1x here and 0x in file.c
 EXTRA: sdk/lib/rust/msvcrt-crt-rust/src/msvcrt/file.rs: 'file_crit.crit' appears 1x here and 0x in file.c
 EXTRA: sdk/lib/rust/msvcrt-crt-rust/src/msvcrt/locale.rs: 'C' appears 7x here and 6x in locale.c

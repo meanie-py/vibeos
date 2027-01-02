@@ -53,6 +53,28 @@ pub static MSSETUP_PATH: [::core::ffi::c_ushort; 12] = unsafe {
 
 // #define WIN32_NO_STATUS   (valueless flag; no Rust constant emitted)
 // #define WIN32_LEAN_AND_MEAN   (valueless flag; no Rust constant emitted)
+/// What `ExtCabCallback` works with.
+struct Extraction {
+    destination: *const WCHAR,
+    /// A name from the cabinet can't be used: the program isn't complete, so it isn't started.
+    refused: bool,
+}
+
+/// Writes the path below `destination` for the file `name` to `target`.
+unsafe fn target_path(
+    destination: *const WCHAR,
+    name: *const WCHAR,
+    target: &mut [WCHAR; MAX_PATH as usize],
+) -> bool {
+    let destination = core::slice::from_raw_parts(destination, wcslen(destination) as usize);
+    let name = core::slice::from_raw_parts(name, wcslen(name) as usize);
+    let Some((start, rest)) = target.split_at_mut_checked(destination.len()) else {
+        return false;
+    };
+    start.copy_from_slice(destination);
+    unpack_rust::below(name, rest).is_some()
+}
+
 unsafe extern "system" fn ExtCabCallback(
     Context: PVOID,
     Notification: UINT,
@@ -66,14 +88,15 @@ unsafe extern "system" fn ExtCabCallback(
 
     if Notification == SPFILENOTIFY_FILEINCABINET as UINT {
         pInfo = Param1 as *mut FILE_IN_CABINET_INFO_W;
-        wcscpy(
-            &raw mut (*pInfo).FullTargetName as *mut wchar_t,
-            Context as *const wchar_t,
-        );
-        wcscat(
-            &raw mut (*pInfo).FullTargetName as *mut wchar_t,
-            (*pInfo).NameInCabinet as *const wchar_t,
-        );
+        let extraction = &mut *(Context as *mut Extraction);
+        let mut target: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+        if extraction.refused
+            || !target_path(extraction.destination, (*pInfo).NameInCabinet, &mut target)
+        {
+            extraction.refused = true;
+            return FILEOP_ABORT as UINT;
+        }
+        (*pInfo).FullTargetName = target;
         return FILEOP_DOIT as UINT;
     } else if Notification == SPFILENOTIFY_FILEEXTRACTED as UINT {
         pFilePaths = Param1 as *mut FILEPATHS_W;
@@ -178,7 +201,17 @@ pub unsafe extern "system" fn wWinMain(
     SetFileAttributes(szTempPath.as_mut_ptr(), dwAttrib | FILE_ATTRIBUTE_HIDDEN);
 
     /* extract files */
-    if !(SetupIterateCabinetW(szCabFilePath.as_mut_ptr(), 0, Some(ExtCabCallback), szFullTempPath.as_mut_ptr() as PVOID) != 0)
+    let mut extraction = Extraction {
+        destination: szFullTempPath.as_ptr(),
+        refused: false,
+    };
+    if SetupIterateCabinetW(
+        szCabFilePath.as_mut_ptr(),
+        0,
+        Some(ExtCabCallback),
+        &raw mut extraction as PVOID,
+    ) == 0
+        || extraction.refused
     {
         MessageBoxW(core::ptr::null_mut(), RUSTCONV_WSTR_24C20F2FD54B.as_ptr(), RUSTCONV_WSTR_6C49BEACD7CB.as_ptr(), MB_OK | MB_ICONERROR);
         DeleteDirectory(szTempPath.as_mut_ptr());

@@ -181,58 +181,57 @@ impl CZipExtract {
             return eZipExtractError_eOpenError;
         }
 
-        let mut hFile: HANDLE = CreateFileW(FullPath, GENERIC_WRITE, 0, core::ptr::null_mut(), CREATE_NEW, FILE_ATTRIBUTE_NORMAL, core::ptr::null_mut());
-        if hFile == INVALID_HANDLE_VALUE {
-            let mut dwErr: DWORD = GetLastError();
-            if dwErr == ERROR_FILE_EXISTS {
-                let mut bOverwrite: bool = *bOverwriteAll;
-                if !*bOverwriteAll {
-                    let mut Result = _CZipAskReplace(hDlg, FullPath);
-                    match Result {
-                        eZipConfirmResponse_eYesToAll => {
-                            *bOverwriteAll = true;
-                            /* fall through */
-                            bOverwrite = true;
-                        }
-                        eZipConfirmResponse_eYes => {
-                            bOverwrite = true;
-                        }
-                        eZipConfirmResponse_eNo => {
-                        }
-                        eZipConfirmResponse_eCancel => {
-                            unzCloseCurrentFile((*this_).uf);
-                            return eZipExtractError_eExtractAbort;
-                        }
-                        _ => {} // the C switch has no default
-                    }
+        if !*bOverwriteAll && GetFileAttributesW(FullPath) != INVALID_FILE_ATTRIBUTES {
+            match _CZipAskReplace(hDlg, FullPath) {
+                eZipConfirmResponse_eYesToAll => {
+                    *bOverwriteAll = true;
                 }
-
-                if bOverwrite {
-                    hFile = CreateFileW(FullPath, GENERIC_WRITE, 0, core::ptr::null_mut(), CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, core::ptr::null_mut());
-                    if hFile == INVALID_HANDLE_VALUE {
-                        dwErr = GetLastError();
-                    }
-                }
-                else {
+                eZipConfirmResponse_eNo => {
                     unzCloseCurrentFile((*this_).uf);
                     return eZipExtractError_eNoError;
                 }
-            }
-            if hFile == INVALID_HANDLE_VALUE {
-                unzCloseCurrentFile((*this_).uf);
-                DPRINT1!("ERROR, CreateFile: 0x%x (%s)\n", dwErr, if *bOverwriteAll { "Y" } else { "N" });
-                *ErrorCode = dwErr as i32;
-                return eZipExtractError_eFileError;
+                eZipConfirmResponse_eCancel => {
+                    unzCloseCurrentFile((*this_).uf);
+                    return eZipExtractError_eExtractAbort;
+                }
+                _ => {} // eZipConfirmResponse_eYes
             }
         }
+
+        // The file gets its name once it's complete; one that it replaces stays until then.
+        let pending = match unpack_rust::Pending::new(FullPath) {
+            Ok(pending) => pending,
+            Err(error) => {
+                unzCloseCurrentFile((*this_).uf);
+                DPRINT1!("ERROR, no temporary file: 0x%x\n", error);
+                *ErrorCode = error as i32;
+                return eZipExtractError_eFileError;
+            }
+        };
+        let hFile: HANDLE = CreateFileW(
+            pending.path().as_ptr(),
+            GENERIC_WRITE,
+            0,
+            core::ptr::null_mut(),
+            CREATE_ALWAYS,
+            FILE_ATTRIBUTE_NORMAL,
+            core::ptr::null_mut(),
+        );
+        if hFile == INVALID_HANDLE_VALUE {
+            let dwErr: DWORD = GetLastError();
+            unzCloseCurrentFile((*this_).uf);
+            pending.discard();
+            DPRINT1!("ERROR, CreateFile: 0x%x\n", dwErr);
+            *ErrorCode = dwErr as i32;
+            return eZipExtractError_eFileError;
+        }
+        let mut dwWriteError: DWORD = ERROR_SUCCESS;
 
         loop {
             if *bCancel {
                 CloseHandle(hFile);
-                let mut deleteResult: BOOL = DeleteFileW(FullPath);
-                if deleteResult == 0 {
-                    DPRINT1!("ERROR, DeleteFile: 0x%x\n", GetLastError());
-                }
+                unzCloseCurrentFile((*this_).uf);
+                pending.discard();
                 return eZipExtractError_eExtractAbort;
             }
 
@@ -245,10 +244,12 @@ impl CZipExtract {
             else if err > 0 {
                 let mut dwWritten: DWORD = 0;
                 if WriteFile(hFile, Buffer.as_ptr() as *const core::ffi::c_void, err as u32, core::ptr::addr_of_mut!(dwWritten), core::ptr::null_mut()) == 0 {
-                    DPRINT1!("ERROR, WriteFile: 0x%x\n", GetLastError());
+                    dwWriteError = GetLastError();
+                    DPRINT1!("ERROR, WriteFile: 0x%x\n", dwWriteError);
                     break;
                 }
                 if dwWritten != (err as DWORD) {
+                    dwWriteError = ERROR_DISK_FULL;
                     DPRINT1!("ERROR, WriteFile: dwWritten:%d err:%d\n", dwWritten, err);
                     break;
                 }
@@ -269,17 +270,22 @@ impl CZipExtract {
         /* Done */
         CloseHandle(hFile);
 
-        if err != 0 {
-            unzCloseCurrentFile((*this_).uf);
-            DPRINT1!("ERROR, unzReadCurrentFile2: 0x%x\n", err);
-            *ErrorCode = err;
-            return eZipExtractError_eUnpackError;
+        let closed: i32 = unzCloseCurrentFile((*this_).uf); // an error if the checksum is wrong
+        if dwWriteError != ERROR_SUCCESS {
+            pending.discard();
+            *ErrorCode = dwWriteError as i32;
+            return eZipExtractError_eFileError;
         }
-        else {
-            err = unzCloseCurrentFile((*this_).uf);
-            if err != (UNZ_OK as i32) {
-                DPRINT1!("ERROR(non-fatal), unzCloseCurrentFile: 0x%x\n", err);
-            }
+        if err != 0 || closed != (UNZ_OK as i32) {
+            pending.discard();
+            DPRINT1!("ERROR, damaged entry: 0x%x, 0x%x\n", err, closed);
+            *ErrorCode = ERROR_FILE_CORRUPT as i32;
+            return eZipExtractError_eFileError;
+        }
+        if let Err(error) = pending.finish(FullPath) {
+            DPRINT1!("ERROR, MoveFileEx: 0x%x\n", error);
+            *ErrorCode = error as i32;
+            return eZipExtractError_eFileError;
         }
         return eZipExtractError_eNoError;
     }
@@ -321,16 +327,35 @@ impl CZipExtract {
                     return false;
                 }
 
-                let is_dir: bool = Name.GetLength() > 0 && Name.GetAt(Name.GetLength() - 1) == '/' as u16;
+            // The place below the chosen folder, with '\\' as SHPathPrepareForWrite wants it.
+            let mut Relative: CStringW = CStringW::new();
+            let cchName: i32 = Name.GetLength();
+            let buffer =
+                core::slice::from_raw_parts_mut(Relative.GetBuffer(cchName), cchName as usize + 1);
+            let name = core::slice::from_raw_parts(Name.GetString(), cchName as usize);
+            let Some(cchRelative) = unpack_rust::below(name, buffer) else {
+                CurrentFile += 1;
+                if (*this_).ShowExtractError(
+                    hDlg,
+                    Name.GetString(),
+                    ERROR_INVALID_NAME as i32,
+                    eFileError,
+                ) == (IDABORT as i32)
+                {
+                    (*this_).Close();
+                    return false;
+                }
+                continue 'outer;
+            };
+            Relative.ReleaseBufferSetLength(cchRelative as i32);
+            if cchRelative == 0 {
+                continue 'outer; // the chosen folder itself
+            }
+            let is_dir: bool = Relative.GetAt(cchRelative as i32 - 1) == '\\' as u16;
 
                 // Build a combined path
                 let mut FullPath: CPathW = CPathW::from_ptr(BaseDirectory.GetString());
-                FullPath += &Name; // CPathT::operator+= is PathAppendW: one separator, `..` canonicalized
-
-                // We use SHPathPrepareForWrite for this path.
-                // SHPathPrepareForWrite will prepare the necessary directories.
-                // Windows and ReactOS SHPathPrepareForWrite do not support '/'.
-                FullPath.m_strPath.Replace(0x002Fu16, 0x005Cu16);
+            FullPath += &Relative;
 
             'retry: loop {
                 let Result: eZipExtractError = (*this_).ExtractSingle(

@@ -147,7 +147,12 @@ unsafe extern "C" fn ExtractFilesFromZip(Archive: LPCWSTR, OutputDir: &CStringW,
                 break 'body; // Skip file
             }
 
-            path = BuildPath__T0(OutputDir, (&path).GetString());
+            let Some(below) = PathBelow(&path) else {
+                zerr = UNZ_ERRNO;
+                SetLastError(ERROR_INVALID_NAME);
+                break 'files;
+            };
+            path = BuildPath__T0(OutputDir, below.GetString());
             SplitFileAndDirectory((&path).GetString(), &mut dir);
             let mut dir_err = false;
             if !dir.IsEmpty() {
@@ -158,6 +163,10 @@ unsafe extern "C" fn ExtractFilesFromZip(Archive: LPCWSTR, OutputDir: &CStringW,
                 zerr = UNZ_ERRNO;
                 SetLastError(err);
                 break 'files;
+            }
+
+            if path.GetLength() > 0 && path.GetAt(path.GetLength() - 1) == '\\' as u16 {
+                break 'body; // a folder
             }
 
             zerr = unzOpenCurrentFile(hzf);
@@ -193,7 +202,16 @@ unsafe extern "C" fn ExtractFilesFromZip(Archive: LPCWSTR, OutputDir: &CStringW,
                 }
                 CloseHandle(hFile);
             }
-            unzCloseCurrentFile(hzf);
+            let error = GetLastError();
+            let closed = unzCloseCurrentFile(hzf); // an error if the checksum is wrong
+            if zerr == (UNZ_OK as i32) {
+                zerr = closed;
+            }
+            if zerr != (UNZ_OK as i32) {
+                unzClose(hzf);
+                SetLastError(error);
+                return zerr;
+            }
         }
         zerr = unzGoToNextFile(hzf);
     }
@@ -632,6 +650,10 @@ unsafe extern "system" fn ExtractAndInstallThread(Parameter: LPVOID) -> DWORD {
             Some(ExtractCallback),
             Info as *mut InstallInfo as *mut core::ffi::c_void,
         );
+        if Info.__base0.Error != 0 {
+            // The C ends without a word here.
+            ErrorBox__1(Info.__base0.Error);
+        }
     }
 
     if Info.__base0.Error == 0 {

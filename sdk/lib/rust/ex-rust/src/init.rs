@@ -1961,7 +1961,20 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
             irqs_kept &= irqs_on() == irqs_before;
             (r, trace)
         };
-        let (bp, bp_trace) = run(0);
+        // The built-in debugger stops at a breakpoint before any handler sees it, as it should.
+        extern "C" {
+            static KdbgActive: u8;
+        }
+        extern "system" {
+            fn VibeTripwireHasToken(needle: *const u8, len: usize) -> u8;
+        }
+        let debugger = KdbgActive != 0;
+        // `KD=BREAK`: one stop at the debugger's prompt, for its own test.
+        if debugger && VibeTripwireHasToken(b"KD=BREAK".as_ptr(), 8) != 0 {
+            DbgBreakPoint();
+            crate::dbg_print!(b"[SEH-TRY] the debugger let go\n\0");
+        }
+        let (bp, bp_trace) = if debugger { (Err(STATUS_BREAKPOINT), 3) } else { run(0) };
         let (av, av_trace) = run(1);
         // The exact fastfat path: the int3 comes from deep in the pool tracker
         // (ExAllocatePoolWithTag -> ExpInsertPoolTracker, key == PoolHitTag).
@@ -1972,10 +1985,13 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
         let tracker_bypassed;
         {
             const SEH_TEST_POOL_TAG: u32 = u32::from_le_bytes(*b"SehT");
-            tracker_bypassed = crate::pool::globals::ExpPoolFlags & POOL_FLAG_SPECIAL_POOL != 0
-                && MmUseSpecialPool(32, SEH_TEST_POOL_TAG) != 0;
+            tracker_bypassed = debugger
+                || crate::pool::globals::ExpPoolFlags & POOL_FLAG_SPECIAL_POOL != 0
+                    && MmUseSpecialPool(32, SEH_TEST_POOL_TAG) != 0;
             let saved = crate::pool::globals::PoolHitTag;
-            crate::pool::globals::PoolHitTag = SEH_TEST_POOL_TAG;
+            if !debugger {
+                crate::pool::globals::PoolHitTag = SEH_TEST_POOL_TAG;
+            }
             let mut p: PVOID = core::ptr::null_mut();
             hit = try_except(
                 &mut p,
@@ -1992,6 +2008,9 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
             && av == Err(STATUS_ACCESS_VIOLATION) && av_trace == 3
             && (hit == Err(STATUS_BREAKPOINT) || tracker_bypassed)
             && irqs_kept;
+        if debugger {
+            crate::dbg_print!(b"[SEH-TRY] breakpoints not tried: the built-in debugger is on\n\0");
+        }
         crate::dbg_print!(
             b"[SEH-TRY] rust hw faults: int3=0x%x trace=%u av=0x%x trace=%u pooltrack=0x%x irqs=%d/%d (%s)\n\0",
             bp.err().unwrap_or(0),

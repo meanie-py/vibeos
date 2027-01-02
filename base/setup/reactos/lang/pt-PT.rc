@@ -289,6 +289,8 @@ e conter apenas letras, dígitos, hífens e pontos. Espaços não são permitido
     IDS_WARN_DELETE_PARTITION_TITLE "Apagar partição?"
     IDS_WARN_DELETE_PARTITION "Pretende eliminar a partição seleccionada?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Pretende eliminar a partição estendida seleccionada e TODAS as partições lógicas associadas?"
+    IDS_WARN_FORMAT_PARTITION "CUIDADO: todos os dados da partição serão perdidos!"
+    IDS_WARN_DISK_HOLDS_DATA "Este disco não tem tabela de partições, mas não está vazio. Parece conter dados que o instalador não consegue ler.\n\nCUIDADO: todos os dados deste disco serão perdidos!"
 
     IDS_ERROR_WRITE_PTABLE "A instalação falhou ao gravar a tabela de partições."
 

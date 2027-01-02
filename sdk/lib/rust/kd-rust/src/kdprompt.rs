@@ -28,13 +28,13 @@ fn min_usize(a: usize, b: usize) -> usize {
     if a < b { a } else { b }
 }
 
-unsafe fn KdbGetHistoryEntry(
-    _NextIndex: *mut i32,
-    _Next: u8,
-) -> PCSTR {
-    // Dummy stub — KDBG implementation lives in kdb_cmdhist.c.
-    // When KDBG is enabled, the real symbol resolves at link time via the
-    // C kdb_cmdhist.c definition; this Rust stub is only used as a fallback.
+#[cfg(target_arch = "x86_64")]
+extern "C" {
+    // kdbg-rust's kdb_cmdhist.rs. Only the built-in debugger reads lines here.
+    fn KdbGetHistoryEntry(NextIndex: *mut i32, Next: u8) -> PCSTR;
+}
+#[cfg(not(target_arch = "x86_64"))]
+unsafe fn KdbGetHistoryEntry(_NextIndex: *mut i32, _Next: u8) -> PCSTR {
     core::ptr::null()
 }
 

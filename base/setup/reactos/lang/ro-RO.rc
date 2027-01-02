@@ -291,6 +291,8 @@ Spațiile nu sunt permise."
     IDS_WARN_DELETE_PARTITION_TITLE "Ștergeți partiția?"
     IDS_WARN_DELETE_PARTITION "Sigur vreți să ștergeți partiția selectată?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Sigur vreți să ștergeți partiția selectată extinsă și TOATE partițiile logice pe care le conține?"
+    IDS_WARN_FORMAT_PARTITION "ATENȚIE: Toate datele de pe această partiție vor fi pierdute!"
+    IDS_WARN_DISK_HOLDS_DATA "Acest disc nu are tabelă de partiții, dar nu este gol. Se pare că are date pe care programul de instalare nu le poate citi.\n\nATENȚIE: Toate datele de pe acest disc vor fi pierdute!"
 
     IDS_ERROR_WRITE_PTABLE "Instalatorul a eșuat să scrie tabelele de partiții."
 

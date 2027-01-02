@@ -2,7 +2,7 @@ use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ke::*;
-use crate::kdapi::{KdReceivePacket};
+use crate::packet::KdReceivePacket;
 use ntkrnl_sys::ddk::{
     KD_CONTEXT,
     KeTryToAcquireSpinLockAtDpcLevel,

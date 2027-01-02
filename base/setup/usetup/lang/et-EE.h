@@ -1770,7 +1770,7 @@ static MUI_ENTRY etEEDeletePartitionEntries[] =
         19,
         "HOIATUS: K\344ik andmed partitsioonil kustutatakse!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,
