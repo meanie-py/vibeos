@@ -153,9 +153,9 @@ def test_the_system_is_on_the_active_partition():
         at = 0x1BE + 16 * n
         first[at], first[at + 4] = active, kind
         struct.pack_into("<I", first, at + 8, start)
-    assert fat_folders.system_volume(first) == 9000 * 512
+    assert fat_folders.system_volume(bytes(first)) == 9000 * 512
     first[0x1BE + 32] = 0  # none is active: the first that is FAT
-    assert fat_folders.system_volume(first) == 2048 * 512
+    assert fat_folders.system_volume(bytes(first)) == 2048 * 512
 
 
 def test_only_the_marks_of_a_shutdown_are_set_back():
