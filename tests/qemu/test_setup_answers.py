@@ -524,6 +524,7 @@ _GERMAN = {
     "device-settings": "zeigt die derzeitigen Geräteeinstellungen",
     "partitions": "Diese Liste zeigt die existierenden Partitionen",
     "file-system": "Wählen Sie ein Dateisystem",
+    "format": "Die gewünschte Partition wird nun formatiert",
 }
 
 
@@ -549,11 +550,14 @@ def test_the_warnings_in_german(
         "Drücken Sie L, um diese Festplatte zu verwenden.",
         "L = Festplatte verwenden",
     )
+    # The line that names the disk, whole
+    named = "auf 4095 MB Festplatte 1 (Port=1, Bus=0, Id=0) [MBR]."
     partition_data = _says(
         work,
         "Warnung: Alle Daten auf dieser Partition werden gelöscht!",
         "Drücken Sie L, um die Partition zu formatieren.",
         "L = Partition formatieren",
+        named,
     )
     steps: list = [
         ("language", ["g", "g"], None),  # Galician, then German (Germany)
@@ -566,6 +570,10 @@ def test_the_warnings_in_german(
         ("partitions", ["down", "ret"], same),
         ("file-system", ["ret"], None),
         ("format-warning", ["ret", "esc"], partition_data),
+        # The space behind both partitions: a new one is formatted without a warning.
+        ("partitions", ["down", "down", "ret"], same),
+        ("file-system", ["ret"], None),
+        ("format", ["esc"], _says(work, named, "Drücken Sie ENTER, um fortzusetzen.")),
         ("partitions", [], same),
     ]
     _run(arch, work, disk, Walk(steps))

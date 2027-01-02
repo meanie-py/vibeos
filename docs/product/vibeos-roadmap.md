@@ -1986,6 +1986,8 @@ Open items moved out of docs archived that day. None has an owner.
   translated `IDS_WARN_DISK_HOLDS_DATA` for all languages in `base/setup/reactos/lang`, and `IDS_WARN_FORMAT_PARTITION` for
   Finnish, Hebrew, Hindi, Japanese, Norwegian, Vietnamese and Chinese; the rest of the latter comes from text setup's own texts.
   No native speaker has read them. Text setup shows its new lines in English where a language lacks them.
+  Two older gaps in the same tables: Hungarian has no page for another system partition (`CHANGE_SYSTEM_PARTITION`), so setup
+  shows an error box there, and in Romanian one line of the file system page covers another.
   **Done when** somebody who speaks the language has read each of them, and text setup has the new lines in every language.
 - **Setup can check a volume that the user backed out of after a failed format (OPEN, 2027-01-01, owner none).**
   `FsVolCommitOpsQueue` marks the system and install volumes for checking. When a format ends in `STATUS_NOT_SUPPORTED`,

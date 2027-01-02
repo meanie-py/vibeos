@@ -1251,7 +1251,7 @@ static MUI_ENTRY deDEFormatPartitionEntries[] =
     },
     {
         6,
-        12,
+        17,
         "Dr\201cken Sie ENTER, um fortzusetzen.",
         TEXT_STYLE_NORMAL,
         TEXT_ID_FORMAT_PROMPT

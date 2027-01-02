@@ -227,7 +227,7 @@ pub(super) static mut deDEFormatPartitionEntries: [MUI_ENTRY; 6] = [
     MUI_ENTRY { X: 4, Y: 3, Buffer: cstr_cat!(b" ReactOS ", KERNEL_VERSION_STR, b" Setup ").as_ptr() as PCSTR, Flags: TEXT_STYLE_UNDERLINE as DWORD, TextID: TEXT_ID_STATIC as INT },
     MUI_ENTRY { X: 6, Y: 8, Buffer: c"Formatierung der Partition".as_ptr() as PCSTR, Flags: TEXT_STYLE_HIGHLIGHT as DWORD, TextID: TEXT_ID_STATIC as INT },
     MUI_ENTRY { X: 6, Y: 16, Buffer: c"Die gew\x81nschte Partition wird nun formatiert.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_FORMAT_PROMPT as INT },
-    MUI_ENTRY { X: 6, Y: 12, Buffer: c"Dr\x81cken Sie ENTER, um fortzusetzen.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_FORMAT_PROMPT as INT },
+    MUI_ENTRY { X: 6, Y: 17, Buffer: c"Dr\x81cken Sie ENTER, um fortzusetzen.".as_ptr() as PCSTR, Flags: TEXT_STYLE_NORMAL as DWORD, TextID: TEXT_ID_FORMAT_PROMPT as INT },
     MUI_ENTRY { X: 0, Y: 0, Buffer: c"ENTER = Fortsetzen   ESC = Abbrechen   F3 = Installation abbrechen".as_ptr() as PCSTR, Flags: (TEXT_TYPE_STATUS | TEXT_PADDING_BIG) as DWORD, TextID: TEXT_ID_STATIC as INT },
     MUI_ENTRY { X: 0, Y: 0, Buffer: core::ptr::null(), Flags: 0, TextID: 0 },
 ];
