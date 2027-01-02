@@ -2,6 +2,7 @@ use ntkrnl_sys::globals::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::base::*;
 use crate::kdb::{KeGetContextPc};
+use crate::types::KD_CONTINUE_TYPE::{self, kdHandleException};
 use ntkrnl_sys::ddk::{
     CONTEXT, EXCEPTION_RECORD64, KDSTATUS, PDBGKD_ANY_WAIT_STATE_CHANGE,
     PDBGKD_MANIPULATE_STATE64, PKD_CONTEXT, PLDR_DATA_TABLE_ENTRY, PSTRING,
@@ -49,8 +50,6 @@ const STATUS_UNSUCCESSFUL: NTSTATUS = 0xC0000001u32 as NTSTATUS;
 const KdPacketReceived: KDSTATUS = 0;
 const KdPacketTimedOut: KDSTATUS = 1;
 
-type KD_CONTINUE_TYPE = u32;
-const kdHandleException: KD_CONTINUE_TYPE = 0;
 
 static mut KdbgNextApiNumber: ULONG = DbgKdContinueApi;
 static mut KdbgContext: CONTEXT = unsafe { core::mem::zeroed() };
