@@ -436,7 +436,7 @@ gdi32_apitest.exe GetClipBox OK pass=63 fail=0 skip=0 exit=0
 gdi32_apitest.exe GetClipRgn OK pass=4 fail=0 skip=0 exit=0
 gdi32_apitest.exe GetCurrentObject OK pass=56 fail=0 skip=0 exit=0
 gdi32_apitest.exe GetDIBColorTable OK pass=25 fail=0 skip=0 exit=0
-gdi32_apitest.exe GetDIBits OK pass=294 fail=0 skip=0 exit=0
+gdi32_apitest.exe GetDIBits OK pass=297 fail=0 skip=0 exit=0
 gdi32_apitest.exe GetFontResourceInfoW FAIL-EXIT pass=231 fail=1 skip=1 exit=1
     assert GetFontResourceInfoW.c:228
 gdi32_apitest.exe GetGlyphIndices OK pass=83 fail=0 skip=0 exit=0
@@ -2021,8 +2021,9 @@ win32u_apitest.exe NtGdiExcludeClipRect OK pass=4 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiExtSelectClipRgn OK pass=26 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiExtTextOutW OK pass=36 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiGetBitmapBits OK pass=18 fail=0 skip=0 exit=0
-win32u_apitest.exe NtGdiGetDIBitsInternal OK pass=33 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiGetDIBitsInternal OK pass=74 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiGetFontResourceInfoInternalW OK pass=78 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiGetGlyphOutline OK pass=4 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiGetRandomRgn OK pass=35 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiGetStockObject OK pass=74 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiGradientFill OK pass=30 fail=0 skip=0 exit=0
@@ -2042,6 +2043,7 @@ win32u_apitest.exe NtGdiSetBitmapBits FAIL-EXIT pass=205 fail=2 skip=0 exit=2
     assert NtGdiSetBitmapBits.c:99
 win32u_apitest.exe NtGdiSetDIBitsToDeviceInternal OK pass=4 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiSetPixel OK pass=118 fail=0 skip=0 exit=0
+win32u_apitest.exe NtGdiStretchDIBitsInternal OK pass=36 fail=0 skip=0 exit=0
 win32u_apitest.exe NtGdiTransformPoints OK pass=204 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserConvertMemHandle OK pass=6 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserCountClipboardFormats OK pass=1 fail=0 skip=0 exit=0
@@ -2088,7 +2090,7 @@ win32u_apitest.exe NtUserScrollDC FAIL-EXIT pass=16 fail=1 skip=0 exit=1
     assert NtUserScrollDC.c:76
 win32u_apitest.exe NtUserSelectPalette OK pass=13 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserSetTimer OK pass=5 fail=0 skip=0 exit=0
-win32u_apitest.exe NtUserSystemParametersInfo OK pass=109 fail=0 skip=0 exit=0
+win32u_apitest.exe NtUserSystemParametersInfo OK pass=115 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserToUnicodeEx OK pass=405 fail=0 skip=0 exit=0
 win32u_apitest.exe NtUserUpdatePerUserSystemParameters FAIL-EXIT pass=0 fail=6 skip=0 exit=6
     assert NtUserUpdatePerUserSystemParameters.c:19
