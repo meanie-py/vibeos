@@ -1981,6 +1981,11 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **A process can't change its working set limits (OPEN, 2027-01-01, owner conformance).** `MmMaximumWorkingSetSize` and
+  `MmMinimumWorkingSetSize` (`ARM3/mmsup.rs`) are never set, so `MmAdjustWorkingSetSize` cuts every new maximum to 0 and refuses it:
+  `SetProcessWorkingSetSize` fails with 87, in 32-bit and 64-bit programs alike. Emptying the working set (both values -1)
+  isn't implemented and fails with 1. A new process has a minimum of 0 and a maximum of 1200 KB (`20270101-220511-AcBBzE`).
+  **Done when** payload `setproc` sets limits, reads them back and empties the working set, with the answers of Windows 11.
 - **msi waits for a custom action server that did not start (OPEN, 2027-01-01, owner none).** Found by reading.
   `custom.rs` ignores the result of `CreateProcessAsUserW` for the server and then waits in `ConnectNamedPipe`, which has
   no time limit. Wine has the same. **Done when** a start that fails ends the custom action with an error.
