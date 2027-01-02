@@ -1,14 +1,27 @@
-use crate::types::*;
 use crate::glue::*;
+use crate::main::{
+    IOCTL_AFD_RECV, IOCTL_AFD_RECV_DATAGRAM, IOCTL_AFD_SEND, IOCTL_AFD_SEND_DATAGRAM,
+    IOCTL_AFD_SUPER_ACCEPT,
+};
+use crate::types::*;
+use core::mem::ManuallyDrop;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
+use ntkrnl_sys::ddk::{
+    _KWAIT_REASON_Executive, _LOCK_OPERATION_IoModifyAccess as IoModifyAccess,
+    _LOCK_OPERATION_IoReadAccess as IoReadAccess, IoAcquireCancelSpinLock, IoAllocateMdl,
+    IoFreeMdl, IoIs32bitProcess, IoReleaseCancelSpinLock, KeReleaseMutex, MmUnlockPages,
+    ObReferenceObjectByHandle, KPROCESSOR_MODE, KWAIT_REASON, PDEVICE_OBJECT, PDRIVER_CANCEL,
+    PIO_STACK_LOCATION, PIRP, PLARGE_INTEGER,
+};
 use ntkrnl_sys::driver_ddk::*;
 use ntkrnl_sys::ex::*;
+use ntkrnl_sys::inline::tier1::{
+    IoGetCurrentIrpStackLocation, IoMarkIrpPending, IoSetCancelRoutine,
+};
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::rtl::*;
-use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, IoAcquireCancelSpinLock, IoAllocateMdl, IoFreeMdl, _LOCK_OPERATION_IoModifyAccess as IoModifyAccess, _LOCK_OPERATION_IoReadAccess as IoReadAccess, IoReleaseCancelSpinLock, KPROCESSOR_MODE, KWAIT_REASON, KeReleaseMutex, MmUnlockPages, ObReferenceObjectByHandle, PIO_STACK_LOCATION, PIRP, PLARGE_INTEGER, PDEVICE_OBJECT, PDRIVER_CANCEL};
-use ntkrnl_sys::inline::tier1::{IoGetCurrentIrpStackLocation, IoMarkIrpPending, IoSetCancelRoutine};
 
 extern "system" {
     fn KeWaitForMutexObject( Mutex: PVOID, WaitReason: KWAIT_REASON, WaitMode: KPROCESSOR_MODE, Alertable: BOOLEAN, Timeout: PLARGE_INTEGER, ) -> NTSTATUS;
@@ -33,6 +46,125 @@ pub unsafe extern "C" fn GetLockedData(Irp: PIRP, IrpSp: PIO_STACK_LOCATION) -> 
     let _ = IrpSp;
     (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[0]
 }
+
+/// The most buffers taken from a 32-bit program in one request.
+const MAX_BUFFERS32: ULONG = 1024;
+
+/// An entry of a 32-bit program's list of buffers.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct AFD_WSABUF32 {
+    len: UINT,
+    buf: u32,
+}
+
+/// A request in the form AFD works with. All but the last begin with the list of buffers.
+#[repr(C)]
+union AFD_WIDE_REQUEST {
+    Transfer: ManuallyDrop<AFD_RECV_INFO>, // AFD_SEND_INFO has the same fields
+    RecvFrom: ManuallyDrop<AFD_RECV_INFO_UDP>,
+    SendTo: ManuallyDrop<AFD_SEND_INFO_UDP>,
+    Accept: ManuallyDrop<AFD_SUPER_ACCEPT_INFO>,
+}
+
+const _: () = {
+    use core::mem::{align_of, offset_of, size_of};
+    assert!(offset_of!(AFD_RECV_INFO, BufferArray) == 0);
+    assert!(offset_of!(AFD_RECV_INFO_UDP, BufferArray) == 0);
+    assert!(offset_of!(AFD_SEND_INFO_UDP, BufferArray) == 0);
+    assert!(size_of::<AFD_WIDE_REQUEST>() % align_of::<AFD_WSABUF>() == 0);
+};
+
+/// Reads the request of a 32-bit program, all of whose fields are 32 bits wide or padded to that:
+/// the request without its buffers, the address of their list and how many there are.
+/// None for one that is too short, or that names more buffers than we take.
+fn ReadRequest32(Request: &[u8], Code: ULONG) -> Option<(AFD_WIDE_REQUEST, u32, ULONG)> {
+    let (Words, _) = Request.as_chunks::<4>();
+    let Word = |i: usize| Words.get(i).map(|w| u32::from_le_bytes(*w));
+    let Pointer = |i: usize| Word(i).map(|w| w as usize as PVOID);
+    let List = (Word(0)?, Word(1)?);
+    let (Request, (Array, Count)) = match Code {
+        IOCTL_AFD_RECV | IOCTL_AFD_SEND => {
+            let Transfer = AFD_RECV_INFO {
+                BufferArray: core::ptr::null_mut(),
+                BufferCount: List.1,
+                AfdFlags: Word(2)?,
+                TdiFlags: Word(3)?,
+            };
+            (AFD_WIDE_REQUEST { Transfer: ManuallyDrop::new(Transfer) }, List)
+        }
+        IOCTL_AFD_RECV_DATAGRAM => {
+            let RecvFrom = AFD_RECV_INFO_UDP {
+                BufferArray: core::ptr::null_mut(),
+                BufferCount: List.1,
+                AfdFlags: Word(2)?,
+                TdiFlags: Word(3)?,
+                Address: Pointer(4)?,
+                AddressLength: Pointer(5)? as PINT,
+            };
+            (AFD_WIDE_REQUEST { RecvFrom: ManuallyDrop::new(RecvFrom) }, List)
+        }
+        IOCTL_AFD_SEND_DATAGRAM => {
+            let SendTo = AFD_SEND_INFO_UDP {
+                BufferArray: core::ptr::null_mut(),
+                BufferCount: List.1,
+                AfdFlags: Word(2)?,
+                // Words 3 to 7. AFD builds the transport's request itself and doesn't read this one.
+                TdiRequest: TDI_REQUEST_SEND_DATAGRAM {
+                    Request: TDI_REQUEST {
+                        Handle: _TDI_REQUEST__bindgen_ty_1 {
+                            AddressHandle: __BindgenUnionField::new(),
+                            ConnectionContext: __BindgenUnionField::new(),
+                            ControlChannel: __BindgenUnionField::new(),
+                            bindgen_union_field: __BindgenOpaqueArray8([0; 8]),
+                        },
+                        RequestNotifyObject: core::ptr::null_mut(),
+                        RequestContext: core::ptr::null_mut(),
+                        TdiStatus: 0,
+                    },
+                    SendDatagramInformation: core::ptr::null_mut(),
+                },
+                TdiConnection: TDI_CONNECTION_INFORMATION {
+                    UserDataLength: Word(8)? as LONG,
+                    UserData: Pointer(9)?,
+                    OptionsLength: Word(10)? as LONG,
+                    Options: Pointer(11)?,
+                    RemoteAddressLength: Word(12)? as LONG,
+                    RemoteAddress: Pointer(13).filter(|p| !p.is_null())?,
+                },
+            };
+            (AFD_WIDE_REQUEST { SendTo: ManuallyDrop::new(SendTo) }, List)
+        }
+        _ => {
+            let [SanActive, FixAddressAlignment, ..] = *Words.first()?;
+            let Accept = AFD_SUPER_ACCEPT_INFO {
+                SanActive,
+                FixAddressAlignment,
+                // A handle keeps its sign.
+                AcceptHandle: Word(1)? as i32 as isize as HANDLE,
+                ReceiveDataLength: Word(2)?,
+                LocalAddressLength: Word(3)?,
+                RemoteAddressLength: Word(4)?,
+            };
+            (AFD_WIDE_REQUEST { Accept: ManuallyDrop::new(Accept) }, (0, 0))
+        }
+    };
+    (Count <= MAX_BUFFERS32).then_some((Request, Array, Count))
+}
+
+/// The requests AFD reads in a 32-bit program's own layout, besides IOCTL_AFD_SELECT (select.rs).
+/// These can wait. wow64 converts the others, which are answered at once.
+fn CanWait(Code: ULONG) -> bool {
+    matches!(
+        Code,
+        IOCTL_AFD_RECV
+            | IOCTL_AFD_SEND
+            | IOCTL_AFD_RECV_DATAGRAM
+            | IOCTL_AFD_SEND_DATAGRAM
+            | IOCTL_AFD_SUPER_ACCEPT
+    )
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn LockRequest(
     Irp: PIRP,
@@ -97,6 +229,45 @@ pub unsafe extern "C" fn LockRequest(
 
                 if Output == 0 {
                     (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[1] = core::ptr::null_mut();
+                }
+
+                let Code = (*IrpSp).Parameters.DeviceIoControl.IoControlCode;
+                if CanWait(Code) && IoIs32bitProcess(Irp) != 0 {
+                    // The request goes into a block of its own, with its list of buffers behind
+                    // it: nothing of it is left in the program while it waits.
+                    let Copied = (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[0];
+                    let Length = MmGetMdlByteCount(&*(*Irp).MdlAddress) as usize;
+                    let Some((Request, Array, Count)) =
+                        ReadRequest32(core::slice::from_raw_parts(Copied as *const u8, Length), Code)
+                    else {
+                        UnlockRequest(Irp, IrpSp);
+                        return core::ptr::null_mut();
+                    };
+                    let Wide = ExAllocatePoolWithTag(
+                        NonPagedPool,
+                        (core::mem::size_of::<AFD_WIDE_REQUEST>()
+                            + Count as usize * core::mem::size_of::<AFD_WSABUF>()) as _,
+                        TAG_AFD_DATA_BUFFER,
+                    ) as *mut AFD_WIDE_REQUEST;
+                    if Wide.is_null() {
+                        UnlockRequest(Irp, IrpSp);
+                        return core::ptr::null_mut();
+                    }
+                    Wide.write(Request);
+                    ExFreePoolWithTag(Copied, TAG_AFD_DATA_BUFFER);
+                    (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[0] = Wide as PVOID;
+                    if Code != IOCTL_AFD_SUPER_ACCEPT {
+                        let Buffers = Wide.add(1) as PAFD_WSABUF;
+                        (Wide as *mut PAFD_WSABUF).write(Buffers);
+                        for i in 0..Count as usize {
+                            let From = (Array as usize as *const AFD_WSABUF32).wrapping_add(i);
+                            let Ok(Buffer) = ntkrnl_sys::probe::probe_read_user(From, (*Irp).RequestorMode) else {
+                                UnlockRequest(Irp, IrpSp);
+                                return core::ptr::null_mut();
+                            };
+                            Buffers.add(i).write(AFD_WSABUF { len: Buffer.len, buf: Buffer.buf as usize as PCHAR });
+                        }
+                    }
                 }
 
                 if !LockMode.is_null() {
