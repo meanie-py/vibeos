@@ -166,6 +166,18 @@ static DWORD sum(void)
     return total;
 }
 
+/* Next, and OK to the note that the firmware doesn't name this disk: with UEFI it names none. */
+static void next(HWND wizard)
+{
+    HWND note;
+    PostMessageA(wizard, PSM_PRESSBUTTON, PSBTN_NEXT, 0);
+    note = find(0, "so may not be bootable", 5);
+    if (!note) return;
+    say("the note about the firmware is there");
+    PostMessageA(note, WM_COMMAND, IDOK, 0);
+    Sleep(1000);
+}
+
 int main(void)
 {
     char folder[MAX_PATH], path[MAX_PATH + 40];
@@ -180,13 +192,7 @@ int main(void)
     if (!check(CreateProcessA(path, NULL, NULL, NULL, FALSE, 0, NULL, NULL, &start, &process), "setup starts")) goto end;
     setup = process.dwProcessId;
     wizard = find(WIZARD_NEXT, NULL, 120);
-    if (!check(wizard != NULL, "its window comes")) {
-        DWORD code = 0;
-        GetExitCodeProcess(process.hProcess, &code);
-        say("  setup's exit code: %#lx", code); /* 0x103: still running */
-        EnumWindows(tell_window, 0);
-        goto end;
-    }
+    if (!check(wizard != NULL, "its window comes")) goto end;
     for (i = 0; i < 8 && !(tree = control(wizard, IDC_PARTITION)); i++) {
         PostMessageA(wizard, PSM_PRESSBUTTON, PSBTN_NEXT, 0);
         Sleep(3000);
@@ -194,7 +200,7 @@ int main(void)
     if (!check(tree != NULL, "the page with the partitions comes")) goto end;
 
     if (!check(next_partition(wizard, tree), "the first partition is selected")) goto end;
-    PostMessageA(wizard, PSM_PRESSBUTTON, PSBTN_NEXT, 0);
+    next(wizard);
     dialog = find(IDC_FSTYPE, NULL, 20);
     if (!check(dialog != NULL, "NTFS: setup asks how to format it")) goto end;
     enter(dialog);
@@ -210,12 +216,16 @@ int main(void)
     check(control(wizard, IDC_PARTITION) != NULL, "Cancel leads back to the partitions");
 
     if (!check(next_partition(wizard, tree), "the second partition is selected")) goto end;
-    PostMessageA(wizard, PSM_PRESSBUTTON, PSBTN_NEXT, 0);
+    next(wizard);
     Sleep(4000);
     check(!find(IDC_FSTYPE, NULL, 0), "FAT: no format dialog, the partition is kept");
     check(!control(wizard, IDC_PARTITION), "the next page comes");
 end:
     if (setup) {
+        DWORD code = 0;
+        GetExitCodeProcess(process.hProcess, &code);
+        say("  setup's exit code: %#lx", code); /* 0x103: still running */
+        if (failures) EnumWindows(tell_window, 0);
         TerminateProcess(process.hProcess, 0);
         WaitForSingleObject(process.hProcess, 10000);
     }
