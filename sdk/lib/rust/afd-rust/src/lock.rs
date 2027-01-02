@@ -175,6 +175,8 @@ pub unsafe extern "C" fn LockRequest(
     let LockFailed: BOOLEAN;
 
     (*Irp).MdlAddress = core::ptr::null_mut();
+    // What the caller ends the IRP with if it gets no request back.
+    (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_NO_MEMORY;
 
     match (*IrpSp).MajorFunction as u8 {
         IRP_MJ_DEVICE_CONTROL | IRP_MJ_INTERNAL_DEVICE_CONTROL => {
@@ -233,6 +235,9 @@ pub unsafe extern "C" fn LockRequest(
 
                 let Code = (*IrpSp).Parameters.DeviceIoControl.IoControlCode;
                 if CanWait(Code) && IoIs32bitProcess(Irp) != 0 {
+                    // UnlockRequest copies an answer back with the size of the program's request, and
+                    // this block has another one: only for requests without an answer.
+                    ntkrnl_sys::ASSERT!(Output == 0);
                     // The request goes into a block of its own, with its list of buffers behind
                     // it: nothing of it is left in the program while it waits.
                     let Copied = (*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[0];
@@ -241,6 +246,7 @@ pub unsafe extern "C" fn LockRequest(
                         ReadRequest32(core::slice::from_raw_parts(Copied as *const u8, Length), Code)
                     else {
                         UnlockRequest(Irp, IrpSp);
+                        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_INVALID_PARAMETER;
                         return core::ptr::null_mut();
                     };
                     let Wide = ExAllocatePoolWithTag(
@@ -263,6 +269,7 @@ pub unsafe extern "C" fn LockRequest(
                             let From = (Array as usize as *const AFD_WSABUF32).wrapping_add(i);
                             let Ok(Buffer) = ntkrnl_sys::probe::probe_read_user(From, (*Irp).RequestorMode) else {
                                 UnlockRequest(Irp, IrpSp);
+                                (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_ACCESS_VIOLATION;
                                 return core::ptr::null_mut();
                             };
                             Buffers.add(i).write(AFD_WSABUF { len: Buffer.len, buf: Buffer.buf as usize as PCHAR });
