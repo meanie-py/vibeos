@@ -1985,6 +1985,11 @@ Open items moved out of docs archived that day. None has an owner.
   `[Computer.NTarm64]`, `[Map.Computer.NTarm64]` and `[SourceDisksNames.arm64]`, so
   `CreateComputerTypeList` (setuplib `settings.rs`) has nothing to offer. The C has no arm64 branch
   either, and `install-smoke` takes amd64 only. When it comes: the multiprocessor kernel and HAL for every computer, as on amd64.
+- **A process can't change its working set limits (OPEN, 2027-01-01, owner conformance).** `MmMaximumWorkingSetSize` and
+  `MmMinimumWorkingSetSize` (`ARM3/mmsup.rs`) are never set, so `MmAdjustWorkingSetSize` cuts every new maximum to 0 and refuses it:
+  `SetProcessWorkingSetSize` fails with 87, in 32-bit and 64-bit programs alike. Emptying the working set (both values -1)
+  isn't implemented and fails with 1. A new process has a minimum of 0 and a maximum of 1200 KB (`20270101-220511-AcBBzE`).
+  **Done when** payload `setproc` sets limits, reads them back and empties the working set, with the answers of Windows 11.
 - **A program starts although a DLL it imports can't be loaded (OPEN, 2027-01-01, owner to be named by control-plane).** ntdll's loader
   prints "LDR: Skipping missing import %s for %wZ (status %x)" and goes on, whatever the reason (ntdll-rust `ldr/ldrpe.rs`,
   `LdrpHandleOneOldFormatImportDescriptor`; since `0977613c9f3`). The program later jumps to an import entry that was never filled in. Seen
