@@ -610,6 +610,9 @@ typedef struct _TRANSFER_PACKET {
         ULONGLONG TransferCount;
         ULONG AllocateNode;
 #endif
+        // Which of the disk's counts of running requests this one is in: 0 none, 1 ActiveIoCount,
+        // 2 ActiveIdleIoCount. Set when it is sent, so that its end takes it out of the same one.
+        UCHAR CountedAs;
 } TRANSFER_PACKET, *PTRANSFER_PACKET;
 
 /*
