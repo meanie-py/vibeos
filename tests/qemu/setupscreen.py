@@ -14,22 +14,33 @@ from tests.qemu.vm import PROJECT_DIR
 
 COLUMNS, ROWS, GLYPH = 80, 50, 8
 FONT = PROJECT_DIR / "sdk/lib/rust/textscreen-rust/src/437-8x8.bin"
+WESTERN_FONT = PROJECT_DIR / "media/vgafonts/850-8x8.bin"
 UNKNOWN = "\ufffd"
 
 
-def _glyphs() -> dict[bytes, str]:
-    """The font's characters by their pixels, one byte (0 or 1) each. Where two look the same,
+def _glyphs(path: Path, codepage: str) -> dict[bytes, str]:
+    """A font's characters by their pixels, one byte (0 or 1) each. Where two look the same,
     ASCII wins."""
-    font = FONT.read_bytes()
+    font = path.read_bytes()
     glyphs: dict[bytes, str] = {}
     for code in [*range(0x20, 0x7F), *range(0x80, 0x100), *range(0x20)]:
         rows = font[code * GLYPH :][:GLYPH]
         pixels = bytes(row >> (7 - x) & 1 for row in rows for x in range(GLYPH))
-        glyphs.setdefault(pixels, bytes([code]).decode("cp437") if code >= 0x20 else "*")
+        glyphs.setdefault(pixels, bytes([code]).decode(codepage) if code >= 0x20 else "*")
     return glyphs
 
 
-_GLYPHS = _glyphs()
+# The loader's font, then the one setup loads for most languages of western Europe: that one
+# only reads what the first doesn't know.
+_FONTS = (_glyphs(FONT, "cp437"), _glyphs(WESTERN_FONT, "cp850"))
+
+
+def _character(points: list[bytes], fonts=_FONTS) -> str:
+    """The character with these pixels, in two colours."""
+    # Which colour is the paper isn't known; most glyphs leave their first pixel unset.
+    paper = points[0]
+    ways = (bytes(p != paper for p in points), bytes(p == paper for p in points))
+    return next((font[way] for font in fonts for way in ways if way in font), UNKNOWN)
 
 
 def read(image) -> list[str]:
@@ -57,10 +68,7 @@ def read(image) -> list[str]:
             return " "
         if len(colours) != 2:
             return UNKNOWN
-        # Which colour is the paper isn't known; most glyphs leave their first pixel unset.
-        paper = points[0]
-        found = _GLYPHS.get(bytes(p != paper for p in points))
-        return found or _GLYPHS.get(bytes(p == paper for p in points)) or UNKNOWN
+        return _character(points)
 
     return ["".join(character(x, y) for x in range(COLUMNS)).rstrip() for y in range(ROWS)]
 
