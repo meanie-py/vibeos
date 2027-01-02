@@ -27,11 +27,15 @@ pub(crate) fn needs_length_pointer(class: u32) -> bool {
 }
 
 fn word(from: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(from.get(at..at.checked_add(4)?)?.try_into().ok()?))
+    Some(u32::from_le_bytes(
+        from.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
 }
 
 fn pointer(from: &[u8], at: usize) -> Option<u64> {
-    Some(u64::from_le_bytes(from.get(at..at.checked_add(8)?)?.try_into().ok()?))
+    Some(u64::from_le_bytes(
+        from.get(at..at.checked_add(8)?)?.try_into().ok()?,
+    ))
 }
 
 /// The kernel's answer, and the address its pointers were made for.
@@ -57,7 +61,10 @@ impl<'a> Wide<'a> {
 
     fn acl(&self, address: u64) -> Option<&'a [u8]> {
         let header = self.block(address, 8)?;
-        self.block(address, usize::from(u16::from_le_bytes([header[2], header[3]])))
+        self.block(
+            address,
+            usize::from(u16::from_le_bytes([header[2], header[3]])),
+        )
     }
 }
 
@@ -110,7 +117,8 @@ impl Narrow<'_> {
             return Some(0); // an answer without entries may end before the list
         }
         // Checked before the loop, so a wrong count can't make it long.
-        wide.bytes.get(from..from.checked_add(count.checked_mul(ENTRY64)?)?)?;
+        wide.bytes
+            .get(from..from.checked_add(count.checked_mul(ENTRY64)?)?)?;
         let first = self.reserve(count * ENTRY32)?;
         for i in 0..count {
             let entry = from + i * ENTRY64;
@@ -124,9 +132,22 @@ impl Narrow<'_> {
 /// Lays the kernel's answer `wide`, whose pointers count from `wide_base`, out for the guest at
 /// `guest`. Returns the length it needs there; `out` holds it only if it is that long. None if
 /// the answer doesn't hold together.
-pub(crate) fn narrow(class: u32, wide: &[u8], wide_base: u64, out: &mut [u8], guest: u32) -> Option<usize> {
-    let wide = Wide { bytes: wide, base: wide_base };
-    let mut to = Narrow { out, base: guest, used: 0 };
+pub(crate) fn narrow(
+    class: u32,
+    wide: &[u8],
+    wide_base: u64,
+    out: &mut [u8],
+    guest: u32,
+) -> Option<usize> {
+    let wide = Wide {
+        bytes: wide,
+        base: wide_base,
+    };
+    let mut to = Narrow {
+        out,
+        base: guest,
+        used: 0,
+    };
     match class {
         // TOKEN_USER, TOKEN_MANDATORY_LABEL
         1 | 25 => {
@@ -171,7 +192,10 @@ pub(crate) fn narrow(class: u32, wide: &[u8], wide_base: u64, out: &mut [u8], gu
             let length = word(wide.bytes, 36)?;
             to.put_word(24, word(wide.bytes, 32)?);
             to.put_word(28, length);
-            to.link(32, wide.block(pointer(wide.bytes, 40)?, usize::try_from(length).ok()?)?)?;
+            to.link(
+                32,
+                wide.block(pointer(wide.bytes, 40)?, usize::try_from(length).ok()?)?,
+            )?;
             to.put(36, wide.bytes.get(48..56)?);
         }
         _ => return None,
@@ -286,7 +310,10 @@ mod tests {
         assert_eq!(sid_at(&out, 4), (28, sid(5)));
         assert_eq!(sid_at(&out, 12), (56, sid(1)));
         assert_eq!(sid_at(&out, 20), (68, sid(2)));
-        assert_eq!([word(&out, 8), word(&out, 16), word(&out, 24)], [Some(7), Some(0xC000_0007), Some(0x60)]);
+        assert_eq!(
+            [word(&out, 8), word(&out, 16), word(&out, 24)],
+            [Some(7), Some(0xC000_0007), Some(0x60)]
+        );
     }
 
     #[test]
@@ -302,11 +329,17 @@ mod tests {
         let mut w = Vec::new();
         wide_list(&mut w, &[(5, 0)]);
         let out = convert(1, &w);
-        assert_eq!((out.len(), sid_at(&out, 0), word(&out, 4)), (36, (8, sid(5)), Some(0)));
+        assert_eq!(
+            (out.len(), sid_at(&out, 0), word(&out, 4)),
+            (36, (8, sid(5)), Some(0))
+        );
         let mut w = Vec::new();
         wide_list(&mut w, &[(1, 0x60)]);
         let out = convert(25, &w);
-        assert_eq!((out.len(), sid_at(&out, 0), word(&out, 4)), (20, (8, sid(1)), Some(0x60)));
+        assert_eq!(
+            (out.len(), sid_at(&out, 0), word(&out, 4)),
+            (20, (8, sid(1)), Some(0x60))
+        );
         let mut w = (KERNEL + 8).to_le_bytes().to_vec();
         w.extend(sid(5));
         let out = convert(4, &w);
@@ -334,23 +367,53 @@ mod tests {
         wide_list(&mut w, &limit);
         let privileges = w.len() as u64;
         w.extend([5u8; 24]);
-        for (at, value) in [(0, 2u32), (4, (limits - sids) as u32), (16, 1), (20, 32), (32, 2), (36, 24)] {
+        for (at, value) in [
+            (0, 2u32),
+            (4, (limits - sids) as u32),
+            (16, 1),
+            (20, 32),
+            (32, 2),
+            (36, 24),
+        ] {
             w[at..at + 4].copy_from_slice(&value.to_le_bytes());
         }
-        for (at, value) in [(8, KERNEL + sids), (24, KERNEL + limits), (40, KERNEL + privileges), (48, 0x1122)] {
+        for (at, value) in [
+            (8, KERNEL + sids),
+            (24, KERNEL + limits),
+            (40, KERNEL + privileges),
+            (48, 0x1122),
+        ] {
             w[at..at + 8].copy_from_slice(&value.to_le_bytes());
         }
         let out = convert(13, &w);
         assert_eq!(out.len(), 44 + (16 + 28 + 16) + (8 + 16) + 24);
         let fields: Vec<u32> = (0..11).map(|i| word(&out, i * 4).unwrap()).collect();
-        assert_eq!(fields, [2, 60, GUEST + 44, 1, 24, GUEST + 104, 2, 24, GUEST + 128, 0x1122, 0]);
+        assert_eq!(
+            fields,
+            [
+                2,
+                60,
+                GUEST + 44,
+                1,
+                24,
+                GUEST + 104,
+                2,
+                24,
+                GUEST + 128,
+                0x1122,
+                0
+            ]
+        );
         assert_eq!(sid_at(&out, 44), (60, sid(5)));
         assert_eq!(sid_at(&out, 104), (112, sid(2)));
         assert_eq!(out[128..], [5; 24]);
         // Without a list there are no entries and no length, whatever the count says.
         w[24..32].fill(0);
         let out = convert(13, &w);
-        assert_eq!([word(&out, 12), word(&out, 16), word(&out, 20)], [Some(0); 3]);
+        assert_eq!(
+            [word(&out, 12), word(&out, 16), word(&out, 20)],
+            [Some(0); 3]
+        );
         assert_eq!(word(&out, 32), Some(GUEST + 104));
     }
 
@@ -378,24 +441,47 @@ mod tests {
         let wide = groups(&[(2, 7)]);
         let ask = |class, length, length_at, bad: u32| {
             let mut writes = Vec::new();
-            let guest = Guest { class, buffer: GUEST, length, length_at };
-            let status = answer(&guest, &wide, KERNEL, &mut vec![0; wide.len()], |to, bytes| {
-                writes.push((to, bytes.len()));
-                to != bad
-            });
+            let guest = Guest {
+                class,
+                buffer: GUEST,
+                length,
+                length_at,
+            };
+            let status = answer(
+                &guest,
+                &wide,
+                KERNEL,
+                &mut vec![0; wide.len()],
+                |to, bytes| {
+                    writes.push((to, bytes.len()));
+                    to != bad
+                },
+            );
             (status, writes)
         };
         assert_eq!(ask(2, 28, 64, 1), (0, vec![(64, 4), (GUEST, 28)]));
         assert_eq!(ask(2, 27, 64, 1), (TOO_SMALL, vec![(64, 4)]));
-        assert_eq!(ask(2, 28, 64, GUEST), (BAD_ADDRESS, vec![(64, 4), (GUEST, 28)]));
+        assert_eq!(
+            ask(2, 28, 64, GUEST),
+            (BAD_ADDRESS, vec![(64, 4), (GUEST, 28)])
+        );
         assert_eq!(ask(2, 28, 0, 0), (BAD_ADDRESS, vec![(0, 4)]));
         let one = {
             let mut w = Vec::new();
             wide_list(&mut w, &[(1, 0)]);
             w
         };
-        let guest = Guest { class: 1, buffer: GUEST, length: 20, length_at: 0 };
-        assert_eq!(answer(&guest, &one, KERNEL, &mut vec![0; one.len()], |to, _| to == GUEST), 0);
+        let guest = Guest {
+            class: 1,
+            buffer: GUEST,
+            length: 20,
+            length_at: 0,
+        };
+        assert_eq!(
+            answer(&guest, &one, KERNEL, &mut vec![0; one.len()], |to, _| to
+                == GUEST),
+            0
+        );
     }
 
     #[test]

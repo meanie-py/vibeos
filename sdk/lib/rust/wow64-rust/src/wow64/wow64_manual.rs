@@ -2568,7 +2568,15 @@ fn write_guest(to: u32, bytes: &[u8]) -> bool {
     let to = core::ptr::without_provenance_mut(to as usize);
     let from = bytes.as_ptr().cast_mut().cast();
     // SAFETY: the call reads `bytes` and checks the other address itself.
-    unsafe { NtWriteVirtualMemory(-1isize as HANDLE, to, from, bytes.len() as _, core::ptr::null_mut()) >= 0 }
+    unsafe {
+        NtWriteVirtualMemory(
+            -1isize as HANDLE,
+            to,
+            from,
+            bytes.len() as _,
+            core::ptr::null_mut(),
+        ) >= 0
+    }
 }
 
 /// The reverse of `write_guest`.
@@ -2576,21 +2584,44 @@ fn read_guest(from: u32, bytes: &mut [u8]) -> bool {
     let from = core::ptr::without_provenance_mut(from as usize);
     // SAFETY: the call writes at most `bytes` and checks the other address itself.
     unsafe {
-        NtReadVirtualMemory(-1isize as HANDLE, from, bytes.as_mut_ptr().cast(), bytes.len() as _, core::ptr::null_mut()) >= 0
+        NtReadVirtualMemory(
+            -1isize as HANDLE,
+            from,
+            bytes.as_mut_ptr().cast(),
+            bytes.len() as _,
+            core::ptr::null_mut(),
+        ) >= 0
     }
 }
 
 unsafe extern "C" fn Wow64Manual_NtQueryInformationToken(a: *mut ULONG) -> NTSTATUS {
     unsafe extern "system" {
-        fn NtQueryInformationToken(Token: usize, Class: ULONG, Buffer: usize, Length: ULONG, Needed: usize) -> NTSTATUS;
+        fn NtQueryInformationToken(
+            Token: usize,
+            Class: ULONG,
+            Buffer: usize,
+            Length: ULONG,
+            Needed: usize,
+        ) -> NTSTATUS;
     }
     let Some(args) = capture_args::<5>(a) else {
         return INVALID_GUEST_FRAME;
     };
     let Token = widen_handle(args[0]);
-    let guest = token_info::Guest { class: args[1], buffer: args[2], length: args[3], length_at: args[4] };
+    let guest = token_info::Guest {
+        class: args[1],
+        buffer: args[2],
+        length: args[3],
+        length_at: args[4],
+    };
     if !token_info::has_pointers(guest.class) {
-        return NtQueryInformationToken(Token, args[1], args[2] as usize, args[3], args[4] as usize);
+        return NtQueryInformationToken(
+            Token,
+            args[1],
+            args[2] as usize,
+            args[3],
+            args[4] as usize,
+        );
     }
     // The kernel's answer, then room for the guest's, which is never longer. A token can grow
     // between two calls, but not for ever.
@@ -2601,7 +2632,13 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationToken(a: *mut ULONG) -> NTSTA
             return token_info::NO_MEMORY;
         }
         let mut Needed: ULONG = 0;
-        let St = NtQueryInformationToken(Token, guest.class, Block.0.expose_provenance(), Size, (&raw mut Needed).expose_provenance());
+        let St = NtQueryInformationToken(
+            Token,
+            guest.class,
+            Block.0.expose_provenance(),
+            Size,
+            (&raw mut Needed).expose_provenance(),
+        );
         if St == token_info::TOO_SMALL && Needed > Size && Needed < 0x0100_0000 {
             Size = Needed;
             continue;
@@ -2610,7 +2647,9 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationToken(a: *mut ULONG) -> NTSTA
             return St;
         }
         // SAFETY: the block holds 2 * Size zeroed bytes, and Needed is at most Size.
-        let (wide, scratch) = core::slice::from_raw_parts_mut(Block.0.cast::<u8>(), 2 * Size as usize).split_at_mut(Size as usize);
+        let (wide, scratch) =
+            core::slice::from_raw_parts_mut(Block.0.cast::<u8>(), 2 * Size as usize)
+                .split_at_mut(Size as usize);
         let wide = &wide[..Needed.min(Size) as usize];
         return token_info::answer(&guest, wide, Block.0.addr() as u64, scratch, write_guest);
     }
@@ -2619,7 +2658,12 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationToken(a: *mut ULONG) -> NTSTA
 
 unsafe extern "C" fn Wow64Manual_NtSetInformationToken(a: *mut ULONG) -> NTSTATUS {
     unsafe extern "system" {
-        fn NtSetInformationToken(Token: usize, Class: ULONG, Buffer: usize, Length: ULONG) -> NTSTATUS;
+        fn NtSetInformationToken(
+            Token: usize,
+            Class: ULONG,
+            Buffer: usize,
+            Length: ULONG,
+        ) -> NTSTATUS;
     }
     let Some(args) = capture_args::<4>(a) else {
         return INVALID_GUEST_FRAME;
@@ -2634,7 +2678,12 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationToken(a: *mut ULONG) -> NTSTATU
         None => None,
     };
     match wide {
-        Some((words, length)) => NtSetInformationToken(widen_handle(Token), Class, words.as_ptr().expose_provenance(), length),
+        Some((words, length)) => NtSetInformationToken(
+            widen_handle(Token),
+            Class,
+            words.as_ptr().expose_provenance(),
+            length,
+        ),
         None => NtSetInformationToken(widen_handle(Token), Class, Buffer as usize, Length),
     }
 }
