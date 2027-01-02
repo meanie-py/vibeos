@@ -1,12 +1,16 @@
 /* tokeninfo: what NtQueryInformationToken gives a 32-bit program, and what NtSetInformationToken takes from it.
- * The 64-bit program makes three tokens (its own, a restricted one, one with a single restricting SID) and hands
- * them to the 32-bit one. That checks each answer against the layout of 32-bit Windows: the fixed part, each list
+ * The 64-bit program makes three tokens (a restricted one, one with a single restricting SID, one of an ordinary
+ * user) and hands them to the 32-bit one, which has its own as well. That checks each answer against the layout of 32-bit Windows: the fixed part, each list
  * followed by its SIDs in the same order, nothing between them; and with every buffer length from 0 up that a
- * short one gets the length and nothing else. It passes on Windows 11 too: start tokeninfo32.exe alone. */
+ * short one gets the length and nothing else. It passes on Windows 11 too:
+ * tokeninfo32.exe goes into %SystemRoot%\\bin, or runs alone without the user's token. */
 #include <windows.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef _WIN64
+#include <lm.h>
+#endif
 
 typedef LONG (NTAPI *QUERY)(HANDLE, ULONG, void *, ULONG, ULONG *);
 typedef LONG (NTAPI *SET)(HANDLE, ULONG, void *, ULONG);
@@ -127,31 +131,52 @@ static BOOL restricted(HANDLE own, int which, HANDLE *out)
     limit[0].Sid = users; limit[1].Sid = world; off.Sid = users;
     return which ? CreateRestrictedToken(own, 0, 0, NULL, 0, NULL, 1, limit, out) : CreateRestrictedToken(own, DISABLE_MAX_PRIVILEGE, 1, &off, 0, NULL, 2, limit, out);
 }
+#ifdef _WIN64
+static WCHAR name[] = L"tokeninfo1", password[] = L"Made-Up-4-Test!";
+/* An ordinary user, a member of Users only. */
+static HANDLE user(void)
+{
+    USER_INFO_1 info = { name, password, 0, USER_PRIV_USER, NULL, NULL, UF_SCRIPT | UF_DONT_EXPIRE_PASSWD, NULL };
+    LOCALGROUP_MEMBERS_INFO_3 member = { name }; WCHAR group[100], domain[100]; BYTE users[SECURITY_MAX_SID_SIZE];
+    DWORD n = sizeof users, g = ARRAYSIZE(group), d = ARRAYSIZE(domain), e; SID_NAME_USE use; HANDLE t = NULL;
+    NetUserDel(NULL, name);
+    if ((e = NetUserAdd(NULL, 1, (BYTE *)&info, NULL))) { say("[TOKENINFO] no user: %lu\n", e); return NULL; }
+    CreateWellKnownSid(WinBuiltinUsersSid, NULL, users, &n);
+    if (LookupAccountSidW(NULL, users, group, &g, domain, &d, &use)) NetLocalGroupAddMembers(NULL, group, 3, (BYTE *)&member, 1);
+    if (!LogonUserW(name, L".", password, LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT, &t)) say("[TOKENINFO] no logon: %lu\n", GetLastError());
+    NetUserDel(NULL, name);
+    return t;
+}
+#else
+static HANDLE user(void) { return NULL; }
+#endif
 static ULONG number(const char *s) { ULONG v = 0; while (*s >= '0' && *s <= '9') v = v * 10 + *s++ - '0'; return v; }
 
 int main(int argc, char **argv)
 {
     static const ULONG classes[] = { TokenUser, TokenGroups, TokenOwner, TokenPrimaryGroup, TokenDefaultDacl, TokenRestrictedSids, TokenGroupsAndPrivileges, TokenIntegrityLevel, TokenLogonSid };
-    static const char *const names[] = { "own", "restricted", "one-sid" };
-    HANDLE t[3] = { 0 }; ULONG i, k; BYTE users[SECURITY_MAX_SID_SIZE]; DWORD n = sizeof users;
+    static const char *const names[] = { "own", "restricted", "one-sid", "user" };
+    HANDLE t[4] = { 0 }; ULONG i, k; BYTE users[SECURITY_MAX_SID_SIZE], admins[SECURITY_MAX_SID_SIZE]; DWORD n = sizeof users, m = sizeof admins;
     HMODULE ntdll = GetModuleHandleA("ntdll.dll");
     query = (QUERY)(void *)GetProcAddress(ntdll, "NtQueryInformationToken"); set = (SET)(void *)GetProcAddress(ntdll, "NtSetInformationToken");
     OpenProcessToken(GetCurrentProcess(), TOKEN_ALL_ACCESS, &t[0]);
-    if (sizeof(void *) == 8 || argc < 3) for (i = 1; i < 3; i++) if (!restricted(t[0], i - 1, &t[i])) { say("[TOKENINFO] done FAIL: no restricted token, error %lu\n", GetLastError()); return 1; }
+    if (sizeof(void *) == 8 || argc < 4) for (i = 1; i < 3; i++) if (!restricted(t[0], i - 1, &t[i])) { say("[TOKENINFO] done FAIL: no restricted token, error %lu\n", GetLastError()); return 1; }
     if (sizeof(void *) == 8) {
         STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; char path[MAX_PATH], cmd[MAX_PATH + 40]; DWORD code = ~0u;
-        for (i = 1; i < 3; i++) SetHandleInformation(t[i], HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+        if (!(t[3] = user())) { say("[TOKENINFO] done FAIL: no token of an ordinary user\n"); return 1; }
+        for (i = 1; i < 4; i++) SetHandleInformation(t[i], HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
         ExpandEnvironmentStringsA("%SystemRoot%\\bin\\tokeninfo32.exe", path, sizeof path);
-        snprintf(cmd, sizeof cmd, "%s %lu %lu", path, (ULONG)(ULONG_PTR)t[1], (ULONG)(ULONG_PTR)t[2]);
+        snprintf(cmd, sizeof cmd, "%s %lu %lu %lu", path, (ULONG)(ULONG_PTR)t[1], (ULONG)(ULONG_PTR)t[2], (ULONG)(ULONG_PTR)t[3]);
         if (!CreateProcessA(NULL, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) say("[TOKENINFO] the 32-bit program doesn't start: %lu\n", GetLastError());
         else if (WaitForSingleObject(pi.hProcess, 200000) != WAIT_OBJECT_0) TerminateProcess(pi.hProcess, 98);
         else GetExitCodeProcess(pi.hProcess, &code);
         say("[TOKENINFO] done %s\n", code ? "FAIL" : "PASS");
         return code != 0;
     }
-    for (i = 1; argc == 3 && i < 3; i++) t[i] = (HANDLE)(ULONG_PTR)number(argv[i]);
-    for (k = 0; k < 3; k++) for (i = 0; i < ARRAYSIZE(classes); i++) {
-        ULONG need; who = names[k]; cls = classes[i];
+    for (i = 1; argc == 4 && i < 4; i++) t[i] = (HANDLE)(ULONG_PTR)number(argv[i]);
+    for (k = 0; k < 4; k++) for (i = 0; i < ARRAYSIZE(classes); i++) {
+        ULONG need; if (!t[k]) break;
+        who = names[k]; cls = classes[i];
         if (cls == TokenLogonSid && query(t[k], cls, NULL, 0, &need) == (LONG)0xC0000225) { say("[TOKENINFO] %s: no logon SID\n", who); continue; }
         read_class(t[k]); if (!k) bad_arguments(t[k]);
     }
@@ -159,6 +184,11 @@ int main(int argc, char **argv)
     who = "own"; ok(has(t[0], TokenGroups, users, SE_GROUP_ENABLED, SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY), "%s", "Users isn't an enabled group");
     who = "restricted"; ok(has(t[1], TokenGroups, users, SE_GROUP_USE_FOR_DENY_ONLY, SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY), "%s", "Users isn't for denying only");
     ok(has(t[1], TokenRestrictedSids, users, SE_GROUP_ENABLED, SE_GROUP_ENABLED), "%s", "Users doesn't restrict");
+    if (t[3]) {
+        CreateWellKnownSid(WinBuiltinAdministratorsSid, NULL, admins, &m);
+        who = "user"; ok(has(t[3], TokenGroups, users, SE_GROUP_ENABLED, SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY), "%s", "Users isn't an enabled group");
+        ok(!has(t[3], TokenGroups, admins, 0, 0), "%s", "an administrator");
+    }
     sets(t[0]);
     say("[TOKENINFO] 32-bit: %d checks, %d wrong\n", checks, wrong);
     return wrong != 0;
