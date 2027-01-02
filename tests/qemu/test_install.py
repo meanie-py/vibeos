@@ -141,6 +141,8 @@ _PAGES_SEEN = {"file-copy", "registry"}
 _PAGES_NOT_ASKED = {
     *("upgrade-repair", "check", "flush"),
     *("gpt-message", "delete", "change-system", "format-warning"),
+    # test_setup_answers.py goes to these, on disks that hold something.
+    *("answer-disk", "boot-disk-asks", "boot-disk-data", "disk-data"),
 }
 _SMSS = "[SMSS] _main entered"
 _EXPLORER = "[EXPLORER] _tWinMain entered"
