@@ -1,0 +1,20 @@
+# sockclose: what closing a socket gives back: handles, memory, the port, and a listener's new connections. What was
+# accepted, and a socket that another process has as well, go on. It connects to itself and starts itself as the other
+# process, so the same program runs on Windows 11.
+#   tools/payloads/sockclose/build.sh <arch>
+#   VIBEOS_PAYLOAD=sockclose ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload sockclose
+name: sockclose
+description: a closed socket gives back its port, handles and memory, and another process can go on using it
+
+build_hint: "tools/payloads/sockclose/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/sockclose/sockclose-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/sockclose.exe
+
+test:
+  launch_marker: "[SOCKCLOSE] done"
+  pass_marker: "[SOCKCLOSE] done VERDICT=PASS"
+  launch_drain_secs: 300

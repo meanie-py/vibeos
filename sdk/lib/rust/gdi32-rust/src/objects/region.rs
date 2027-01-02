@@ -35,7 +35,7 @@ const MAX_COORD: INT = i32::MAX / 16;
 
 // INRECT(r, x, y): r.right > x && r.left <= x && r.bottom > y && r.top <= y
 #[inline]
-unsafe fn INRECT(r: &RECTL, x: INT, y: INT) -> bool {
+fn INRECT(r: &RECTL, x: INT, y: INT) -> bool {
     (r.right > x) && (r.left <= x) && (r.bottom > y) && (r.top <= y)
 }
 

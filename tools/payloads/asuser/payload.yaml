@@ -1,0 +1,18 @@
+#   VIBEOS_PAYLOAD=asuser ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload asuser
+name: asuser
+description: CreateProcessAsUser that fails leaves no handles and no process behind
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/asuser/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/asuser/asuser-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/asuser.exe
+
+test:
+  quiet: true
+  launch_marker: "[ASUSER] done"
+  pass_marker: "[ASUSER] done VERDICT=PASS"
+  launch_drain_secs: 600

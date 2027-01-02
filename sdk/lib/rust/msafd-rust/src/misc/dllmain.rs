@@ -1100,7 +1100,8 @@ pub unsafe extern "system" fn WSPCloseSocket(
 
         (*Socket).HelperContext = core::ptr::null_mut();
         (*(*Socket).SharedData).AsyncDisabledEvents = -1i32 as LONG;
-        // afd opened these two for itself, and closes them with the socket
+        // Whether from a connect or from IOCTL_AFD_GET_TDI_HANDLES, these are afd's own, and it closes them
+        // with the socket. The handle that a bind gave this process is BoundAddressHandle.
         (*Socket).TdiAddressHandle = core::ptr::null_mut();
         (*Socket).TdiConnectionHandle = core::ptr::null_mut();
     }
@@ -1121,6 +1122,11 @@ pub unsafe extern "system" fn WSPCloseSocket(
     }
     LeaveCriticalSection(&mut SocketListLock);
 
+    // The address is given up when this one and afd's own are both closed. Another process that shares the
+    // socket doesn't need it.
+    if !(*Socket).BoundAddressHandle.is_null() {
+        NtClose((*Socket).BoundAddressHandle);
+    }
     NtClose(Handle as HANDLE);
     NtClose(SockEvent);
 
@@ -1255,6 +1261,7 @@ pub unsafe extern "system" fn WSPBind(
 
     (*(*Socket).SharedData).State = SocketBound;
     (*Socket).TdiAddressHandle = IOSB.Information as HANDLE;
+    (*Socket).BoundAddressHandle = IOSB.Information as HANDLE;
 
     if ((*Socket).HelperEvents & WSH_NOTIFY_BIND) != 0 {
         Status = ((*(*Socket).HelperData).WSHNotify.unwrap())(

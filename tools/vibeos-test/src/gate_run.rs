@@ -54,6 +54,8 @@ pub const RETRYABLE: &[&str] = &[
     "HOST_STARVED",
     // The connection to the guest's serial port broke, and its serial shows no crash.
     "SERIAL_LOST",
+    // A payload whose only extra failed checks have a `repeat` row (payload.rs, grade_lines).
+    "KNOWN_FAULT",
     "CONFORMANCE_RED",
     // The guest was graded; the harness could not prove its VM stopped.
     "VM_CLEANUP_FAIL",
@@ -190,9 +192,9 @@ pub fn retry_waits(cls: &str, next: usize, retries: usize) -> bool {
     cls == "HOST_STARVED" || (matches!(cls, "NET_FLAKE" | "HANG_TIMEOUT") && next > retries)
 }
 /// A lane whose serial line broke is repeated once. Broken again, it stays red: that is no
-/// longer a rare accident of the host.
+/// longer a rare accident of the host. Nor does a known fault get more than one repeat.
 pub fn lost_again(first: &str, last: &str, next: usize) -> bool {
-    next > 2 && first == "SERIAL_LOST" && last == "SERIAL_LOST"
+    next > 2 && (first == "SERIAL_LOST" && last == "SERIAL_LOST" || first == "KNOWN_FAULT")
 }
 #[derive(Clone)]
 struct Task {
@@ -338,6 +340,7 @@ impl Gate<'_> {
         if r["ok"] != true && r["retryable"] == true {
             previous["attempts"] = json!(t.attempt);
             previous["last_classification"] = r["classification"].clone();
+            previous["last_run_dir"] = r["run_dir"].clone();
             return Ok(());
         }
         r["attempts"] = json!(t.attempt);
@@ -1005,6 +1008,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     recovered_stage(&mut g, &presentation, started)?;
+    let known_faults = known_faults_stage(&mut g, &presentation, started)?;
     let mut needed = boot.clone();
     if boot.iter().any(|s| s == "amd64") {
         if g.net {
@@ -1060,7 +1064,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let booted: Vec<_> = boot.iter().filter(|a| g.built.contains(*a)).collect();
     g.host.call(
         "finalize",
-        json!({"extra":{"arches":built,"booted":booted,"matrix":matrix}}),
+        json!({"extra":{"arches":built,"booted":booted,"matrix":matrix,"known_faults":known_faults}}),
     )
 }
 /// The batch report's list of every lane that passed only on a retry, with what its first
@@ -1099,9 +1103,10 @@ fn recovered_stage(g: &mut Gate, lanes: &[String], started: f64) -> Result<()> {
             }
         };
         lines.push(format!(
-            "{lane}: {sig} [{}] ({}) {tag}",
+            "{lane}: {sig} [{}] ({}) {tag}; then green ({})",
             s(fa, "origin", "?"),
-            s(fa, "run_dir", "?")
+            s(fa, "run_dir", "?"),
+            s(r, "run_dir", "?")
         ));
     }
     g.stage(
@@ -1115,6 +1120,42 @@ fn recovered_stage(g: &mut Gate, lanes: &[String], started: f64) -> Result<()> {
         0.,
         lines,
     )
+}
+/// The lanes repeated for a known fault, green or red in the end, with how often that check has
+/// needed it before: a repeat must not hide a fault that gets more frequent. What this returns goes
+/// into the gate's ledger line, where the next gates count it.
+fn known_faults_stage(g: &mut Gate, lanes: &[String], started: f64) -> Result<Vec<Value>> {
+    let now: Vec<Value> = lanes
+        .iter()
+        .filter_map(|lane| {
+            let r = g.results.get(lane)?;
+            let first = &r["first_attempt"];
+            let check = (first["classification"] == "KNOWN_FAULT")
+                .then(|| crate::first_attempt::named_check(s(first, "signature", "")))??;
+            let last = if r["last_run_dir"].is_null() { &r["run_dir"] } else { &r["last_run_dir"] };
+            Some(json!({"check": check, "lane": lane, "run_dir": first["run_dir"],
+                        "then": if r["ok"] == true { "green" } else { "red" }, "then_run_dir": last}))
+        })
+        .collect();
+    if now.is_empty() {
+        return Ok(now);
+    }
+    let ctx = g.host.call("gate_known_signatures", json!({"before": started}))?;
+    let before = ctx["repeats"].as_array().cloned().unwrap_or_default();
+    let lines = now
+        .iter()
+        .map(|f| {
+            let same: Vec<&Value> = before.iter().filter(|b| b["check"] == f["check"]).collect();
+            let month = same.iter().filter(|b| b["ts"].as_f64().is_some_and(|t| t > started - 30. * 86400.)).count();
+            let last = same.last().map_or(String::new(), |b| format!(", last in {}", s(b, "run_dir", "?")));
+            format!(
+                "{}: {} ({}), then {} ({}); before this gate {} time(s), {month} in 30 days{last}",
+                s(f, "check", "?"), s(f, "lane", "?"), s(f, "run_dir", "?"), s(f, "then", "?"), s(f, "then_run_dir", "?"), same.len()
+            )
+        })
+        .collect();
+    g.stage("known-faults", "warn", format!("{} lane(s) repeated for a known fault", now.len()), 0, 0., lines)?;
+    Ok(now)
 }
 pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
     let a = &r["kwargs"];
@@ -1187,6 +1228,10 @@ mod payload_schedule_tests {
         assert!(retry_waits("HOST_STARVED", 2, 2));
         assert!(!lost_again("SERIAL_LOST", "SERIAL_LOST", 2), "the one repeat");
         assert!(lost_again("SERIAL_LOST", "SERIAL_LOST", 3));
+        // A known fault gets one repeat, whatever that one ends with.
+        assert!(retryable("KNOWN_FAULT", &Value::Null) && !retryable("PAYLOAD_TEST_FAIL", &Value::Null));
+        assert!(!lost_again("KNOWN_FAULT", "KNOWN_FAULT", 2));
+        assert!(lost_again("KNOWN_FAULT", "KNOWN_FAULT", 3) && lost_again("KNOWN_FAULT", "HOST_STARVED", 3));
         assert!(!lost_again("LAUNCH_FAIL", "SERIAL_LOST", 3) && !lost_again("SERIAL_LOST", "LAUNCH_FAIL", 3));
         for class in ["NET_FLAKE", "HANG_TIMEOUT"] {
             assert!(!retry_waits(class, 2, 2), "{class}: the first rerun starts at once");

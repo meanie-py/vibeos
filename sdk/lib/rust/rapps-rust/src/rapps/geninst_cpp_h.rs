@@ -542,7 +542,13 @@ unsafe extern "system" fn ExtractAndInstallThread(Parameter: LPVOID) -> DWORD {
         Info.PerUser = PerUserModeDefault;
     }
 
-    hr = GetProgramFilesPath(&mut installdir, Info.PerUser, Info.__base0.GetGuiOwner());
+    let x86 = (*Info.Parser).is_32bit_on_64bit();
+    hr = GetProgramFilesPath(
+        &mut installdir,
+        Info.PerUser,
+        x86,
+        Info.__base0.GetGuiOwner(),
+    );
     Info.__base0.Error = ErrorFromHResult(hr);
     if Info.__base0.Error != 0 {
         return ErrorBox__1(Info.__base0.Error);
@@ -581,13 +587,19 @@ unsafe extern "system" fn ExtractAndInstallThread(Parameter: LPVOID) -> DWORD {
         core::ptr::null_mut()
     };
 
-    // Create the uninstall registration key
+    // Create the uninstall registration key. A 64-bit rapps also installs x86 programs, unlike the C, and theirs is in the
+    // registry view that they see themselves.
+    let view64: bool = IsSystem64Bit() != 0 && !x86;
     let arpkeyname: LPCWSTR = AppName;
     tmp = BuildPath__T3(REGPATH_UNINSTALL, arpkeyname);
     let hRoot: HKEY = if Info.PerUser != 0 { HKEY_CURRENT_USER } else { HKEY_LOCAL_MACHINE };
     let regsam: REGSAM = KEY_READ
         | KEY_WRITE
-        | (if IsSystem64Bit() != 0 { KEY_WOW64_64KEY } else { KEY_WOW64_32KEY });
+        | (if view64 {
+            KEY_WOW64_64KEY
+        } else {
+            KEY_WOW64_32KEY
+        });
     Info.__base0.Error = arpkey.Create(
         hRoot,
         tmp.GetString(),
@@ -655,7 +667,7 @@ unsafe extern "system" fn ExtractAndInstallThread(Parameter: LPVOID) -> DWORD {
             GetModuleFileName(core::ptr::null_mut(), p.add(1 as usize), MAX_PATH);
             tmp.ReleaseBuffer();
             let cch: UINT = tmp.GetLength() as UINT;
-            let bitness: UINT = if IsSystem64Bit() != 0 { 64 } else { 32 };
+            let bitness: UINT = if view64 { 64 } else { 32 };
             let modechar: WCHAR = if Info.PerUser != 0 { 'U' as WCHAR } else { 'M' as WCHAR };
             let unparamsfmt: LPCWSTR = CPP_COM_WSTR_6D0C747DAF9C.as_ptr();
             tmp = tmp.Mid__1(0, cch as i32);
@@ -901,7 +913,12 @@ unsafe extern "system" fn UninstallThread(Parameter: LPVOID) -> DWORD {
                     x if x == MAKEWORD!(US_ITEMS, UNOP_REGKEY)
                         || x == MAKEWORD!(US_CONTAINERS, UNOP_EMPTYREGKEY) =>
                     {
-                        let mut wowsam: REGSAM = 0;
+                        // Without a view in the entry the program's own is meant.
+                        let mut wowsam: REGSAM = if (*Info.AppInfo).is_in_32bit_view() {
+                            KEY_WOW64_32KEY
+                        } else {
+                            0
+                        };
                         let mut hKey: HKEY = core::ptr::null_mut();
                         atl_format!(path, CPP_COM_WSTR_1327FD68831E.as_ptr(), data.as_ptr());
                         if path.CompareNoCase(CPP_COM_WSTR_8E490F9323D5.as_ptr()) == 0 {
@@ -912,13 +929,16 @@ unsafe extern "system" fn UninstallThread(Parameter: LPVOID) -> DWORD {
                             hKey = HKEY_LOCAL_MACHINE;
                         }
 
+                        let mut has_view = true;
                         if data[4 as usize] == '6' as WCHAR && data[5 as usize] == '4' as WCHAR {
                             wowsam = KEY_WOW64_64KEY;
                         } else if data[4 as usize] == '3' as WCHAR && data[5 as usize] == '2' as WCHAR {
                             wowsam = KEY_WOW64_32KEY;
+                        } else {
+                            has_view = false;
                         }
 
-                        str = data.as_ptr().add((if wowsam != 0 { 6 } else { 4 }) as usize);
+                        str = data.as_ptr().add(if has_view { 6 } else { 4 });
                         if hKey.is_null() || *str != 0x005Cu16 {
                             break 'sw;
                         }
