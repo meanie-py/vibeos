@@ -25,7 +25,7 @@ pub use ownership::{
     Callback, CaptureError, CapturedUnicode, NameError, ObRef, ObjectReferences, PoolBox, PoolBuffer,
     Retired, TaggedPool, TerminatedUnicode,
 };
-pub use rundown::DpcRundown;
+pub use rundown::{references_out, DpcRundown};
 pub use spin::SpinLock;
 
 #[cfg(test)]
