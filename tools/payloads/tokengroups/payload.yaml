@@ -1,0 +1,22 @@
+# tokengroups: making tokens, filtering them and switching their groups, from 64-bit and 32-bit programs.
+#   VIBEOS_PAYLOAD=tokengroups ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload tokengroups
+name: tokengroups
+description: "NtCreateToken, NtFilterToken and NtAdjustGroupsToken answer 64-bit and 32-bit programs as on Windows 11; the previous groups come back with their SIDs"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/tokengroups/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/tokengroups/tokengroups64-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/tokengroups.exe
+  - src: tools/payloads/tokengroups/tokengroups32.exe
+    build_arch: i386
+    dest: bin/tokengroups32.exe
+
+test:
+  launch_marker: "[TOKENGROUPS] 64-bit done"
+  pass_marker: "[TOKENGROUPS] 64-bit done PASS"
+  quiet: true
+  launch_drain_secs: 300

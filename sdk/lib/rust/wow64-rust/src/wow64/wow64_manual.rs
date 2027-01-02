@@ -2688,6 +2688,238 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationToken(a: *mut ULONG) -> NTSTATU
     }
 }
 
+/// The kernel's TOKEN_GROUPS for the guest's; a NULL one stays NULL.
+fn wide_groups(guest: u32) -> Result<HeapBlock, NTSTATUS> {
+    if guest == 0 {
+        return Ok(HeapBlock(core::ptr::null_mut()));
+    }
+    let mut count = [0u8; 4];
+    if !read_guest(guest, &mut count) {
+        return Err(token_info::BAD_ADDRESS);
+    }
+    let count = u32::from_le_bytes(count);
+    let length = token_info::wide_groups_length(count)?;
+    // SAFETY: the block holds `length` zeroed bytes and is this function's alone.
+    let (block, bytes) = unsafe {
+        let block = HeapBlock(Wow64pIoctlAlloc(length as SIZE_T));
+        if block.0.is_null() {
+            return Err(token_info::NO_MEMORY);
+        }
+        let bytes = core::slice::from_raw_parts_mut(block.0.cast::<u8>(), length);
+        (block, bytes)
+    };
+    match token_info::widen_groups(guest, count, bytes, read_guest) {
+        0 => Ok(block),
+        status => Err(status),
+    }
+}
+
+/// The pointer that the guest's one-pointer structure holds; None for a NULL structure.
+fn wide_pointer(guest: u32) -> Result<Option<u64>, NTSTATUS> {
+    let mut bytes = [0u8; 4];
+    match guest {
+        0 => Ok(None),
+        _ if read_guest(guest, &mut bytes) => Ok(Some(u32::from_le_bytes(bytes).into())),
+        _ => Err(token_info::BAD_ADDRESS),
+    }
+}
+
+/// Whether the guest can write `length` bytes at `at`: every page gets one of its own back.
+fn guest_can_write(at: u32, length: u32) -> bool {
+    let Some(last) = length.checked_sub(1) else {
+        return true;
+    };
+    let touch = |offset: u32| {
+        let mut byte = [0u8; 1];
+        at.checked_add(offset)
+            .is_some_and(|at| read_guest(at, &mut byte) && write_guest(at, &byte))
+    };
+    (0..length).step_by(0x1000).all(touch) && touch(last)
+}
+
+/// Gives the guest the handle of a new token.
+unsafe fn put_token(at: u32, Token: HANDLE) -> NTSTATUS {
+    if write_guest(at, &(Token.addr() as u32).to_le_bytes()) {
+        return 0;
+    }
+    NtClose(Token);
+    token_info::BAD_ADDRESS
+}
+
+unsafe extern "C" fn Wow64Manual_NtAdjustGroupsToken(a: *mut ULONG) -> NTSTATUS {
+    unsafe extern "system" {
+        fn NtAdjustGroupsToken(
+            Token: usize,
+            Reset: BOOLEAN,
+            New: usize,
+            Length: ULONG,
+            Previous: usize,
+            Needed: usize,
+        ) -> NTSTATUS;
+    }
+    /// More than the longest list of groups takes.
+    const MOST: ULONG = 0x6_0000;
+    let Some([Token, Reset, New, Room, Previous, LengthAt]) = capture_args::<6>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let (Token, Reset) = (widen_handle(Token), Reset as BOOLEAN);
+    let New = match wide_groups(if Reset != 0 { 0 } else { New }) {
+        Ok(New) => New,
+        Err(St) => return St,
+    };
+    let List = New.0.expose_provenance();
+    if Previous == 0 {
+        return NtAdjustGroupsToken(Token, Reset, List, Room, 0, 0);
+    }
+    let Room = Room.min(MOST);
+    // Checked first: once the groups are changed it's too late for an error.
+    if !guest_can_write(Previous, Room) || !write_guest(LengthAt, &[0; 4]) {
+        return token_info::BAD_ADDRESS;
+    }
+    // The kernel's list, then room for the guest's, which is never longer. As on Windows 11 the
+    // guest's buffer has to be long enough for the kernel's.
+    let Size = Room.max(8);
+    let Block = HeapBlock(Wow64pIoctlAlloc(2 * Size as SIZE_T));
+    if Block.0.is_null() {
+        return token_info::NO_MEMORY;
+    }
+    let mut Needed: ULONG = 0;
+    let St = NtAdjustGroupsToken(
+        Token,
+        Reset,
+        List,
+        Room,
+        Block.0.expose_provenance(),
+        (&raw mut Needed).expose_provenance(),
+    );
+    if St < 0 {
+        return match write_guest(LengthAt, &Needed.to_le_bytes()) {
+            true => St,
+            false => token_info::BAD_ADDRESS,
+        };
+    }
+    // SAFETY: the block holds 2 * Size zeroed bytes, and Needed is at most Size.
+    let (wide, scratch) = core::slice::from_raw_parts_mut(Block.0.cast::<u8>(), 2 * Size as usize)
+        .split_at_mut(Size as usize);
+    let guest = token_info::Guest {
+        class: 2,
+        buffer: Previous,
+        length: Room,
+        length_at: LengthAt,
+    };
+    let wide = &wide[..Needed.min(Size) as usize];
+    match token_info::answer(&guest, wide, Block.0.addr() as u64, scratch, write_guest) {
+        0 => St,
+        failed => failed,
+    }
+}
+
+unsafe extern "C" fn Wow64Manual_NtFilterToken(a: *mut ULONG) -> NTSTATUS {
+    unsafe extern "system" {
+        fn NtFilterToken(
+            Token: usize,
+            Flags: ULONG,
+            Disable: usize,
+            Delete: usize,
+            Restrict: usize,
+            NewToken: *mut HANDLE,
+        ) -> NTSTATUS;
+    }
+    let Some([Token, Flags, Disable, Delete, Restrict, TokenAt]) = capture_args::<6>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let (Disable, Restrict) = match (wide_groups(Disable), wide_groups(Restrict)) {
+        (Ok(Disable), Ok(Restrict)) => (Disable, Restrict),
+        (Err(St), _) | (_, Err(St)) => return St,
+    };
+    let mut NewToken: HANDLE = core::ptr::null_mut();
+    // TOKEN_PRIVILEGES is the same on both sides.
+    let St = NtFilterToken(
+        widen_handle(Token),
+        Flags,
+        Disable.0.expose_provenance(),
+        Delete as usize,
+        Restrict.0.expose_provenance(),
+        &raw mut NewToken,
+    );
+    if St < 0 {
+        St
+    } else {
+        put_token(TokenAt, NewToken)
+    }
+}
+
+unsafe extern "C" fn Wow64Manual_NtCreateToken(a: *mut ULONG) -> NTSTATUS {
+    unsafe extern "system" {
+        fn NtCreateToken(
+            Token: *mut HANDLE,
+            Access: ACCESS_MASK,
+            Attributes: PVOID,
+            Type: LONG,
+            Session: usize,
+            Expires: usize,
+            User: usize,
+            Groups: usize,
+            Privileges: usize,
+            Owner: usize,
+            PrimaryGroup: usize,
+            DefaultDacl: usize,
+            Source: usize,
+        ) -> NTSTATUS;
+    }
+    let Some(args) = capture_args::<13>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let [TokenAt, Access, Attributes, Type, Session, Expires, User, Groups, Privileges, parts @ ..] =
+        args;
+    let [Owner, PrimaryGroup, DefaultDacl, Source] = parts;
+    let mut user = [0u8; 8];
+    if !read_guest(User, &mut user) {
+        return token_info::BAD_ADDRESS;
+    }
+    // A label's two words, which are a user's as well.
+    let Some((user, _)) = token_info::widen_set(25, user, 8) else {
+        return token_info::BAD_ADDRESS;
+    };
+    let Groups = match wide_groups(Groups) {
+        Ok(Groups) => Groups,
+        Err(St) => return St,
+    };
+    let (owner, group, dacl) = match (
+        wide_pointer(Owner),
+        wide_pointer(PrimaryGroup),
+        wide_pointer(DefaultDacl),
+    ) {
+        (Ok(owner), Ok(group), Ok(dacl)) => (owner, group, dacl),
+        _ => return token_info::BAD_ADDRESS,
+    };
+    let at = |part: &Option<u64>| part.as_ref().map_or(0, |p| (&raw const *p).expose_provenance());
+    let mut Oa64: MarshalledOa64 = core::mem::zeroed();
+    let mut Uname64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
+    let mut NewToken: HANDLE = core::ptr::null_mut();
+    // The identifiers, the privileges and the source are the same on both sides.
+    let St = NtCreateToken(
+        &raw mut NewToken,
+        Access,
+        Wow64pMarshalOaOpt(&raw mut Oa64, &raw mut Uname64, Attributes),
+        Type as LONG,
+        Session as usize,
+        Expires as usize,
+        user.as_ptr().expose_provenance(),
+        Groups.0.expose_provenance(),
+        Privileges as usize,
+        at(&owner),
+        at(&group),
+        at(&dacl),
+        Source as usize,
+    );
+    if St < 0 {
+        St
+    } else {
+        put_token(TokenAt, NewToken)
+    }
+}
+
 /* Only the descriptor's layout differs; the kernel reads the name and the type unaligned. */
 unsafe extern "C" fn Wow64Manual_NtCreateWnfStateName(a: *mut ULONG) -> NTSTATUS {
     unsafe extern "system" {
@@ -10795,6 +11027,15 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, c"NtSetInformationToken".as_ptr()) != 0 {
         return Wow64Manual_NtSetInformationToken(Arguments);
+    }
+    if Wow64pStrEq(Name, c"NtAdjustGroupsToken".as_ptr()) != 0 {
+        return Wow64Manual_NtAdjustGroupsToken(Arguments);
+    }
+    if Wow64pStrEq(Name, c"NtFilterToken".as_ptr()) != 0 {
+        return Wow64Manual_NtFilterToken(Arguments);
+    }
+    if Wow64pStrEq(Name, c"NtCreateToken".as_ptr()) != 0 {
+        return Wow64Manual_NtCreateToken(Arguments);
     }
     if Wow64pStrEq(Name, b"NtDuplicateToken\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtDuplicateToken(Arguments);

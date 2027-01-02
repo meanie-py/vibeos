@@ -255,6 +255,56 @@ pub(crate) fn widen_set(class: u32, bytes: [u8; 8], length: u32) -> Option<([u64
     }
 }
 
+/// The most groups the kernel takes, and what it says to more (STATUS_INVALID_PARAMETER).
+const MOST_GROUPS: u32 = 0x1000;
+const INVALID: i32 = 0xC000_000D_u32 as i32;
+/// Where the entries of a TOKEN_GROUPS start, for the kernel and the guest.
+const LIST64: usize = 8;
+const LIST32: u32 = 4;
+
+/// The bytes that a TOKEN_GROUPS with the guest's `count` entries takes for the kernel.
+pub(crate) fn wide_groups_length(count: u32) -> Result<usize, i32> {
+    match usize::try_from(count) {
+        Ok(n) if count <= MOST_GROUPS => Ok(LIST64 + n * ENTRY64),
+        _ => Err(INVALID),
+    }
+}
+
+/// Makes `block`, as long as `wide_groups_length` says, the kernel's TOKEN_GROUPS for the one of
+/// the guest at `guest`. SIDs stay where the guest has them. `read` copies from the guest and
+/// says whether it could.
+pub(crate) fn widen_groups(
+    guest: u32,
+    count: u32,
+    block: &mut [u8],
+    read: impl FnOnce(u32, &mut [u8]) -> bool,
+) -> i32 {
+    let Some((head, list)) = block.split_at_mut_checked(LIST64) else {
+        return MALFORMED;
+    };
+    head.fill(0);
+    head[..4].copy_from_slice(&count.to_le_bytes());
+    // The guest's entries go into the second half. Each one moves down before the next is read.
+    let half = list.len() / 2;
+    let Some(from) = guest.checked_add(LIST32) else {
+        return BAD_ADDRESS;
+    };
+    if half != 0 && !read(from, &mut list[half..]) {
+        return BAD_ADDRESS;
+    }
+    for i in 0..half / ENTRY32 {
+        let at = half + i * ENTRY32;
+        let (Some(sid), Some(attributes)) = (word(list, at), word(list, at + 4)) else {
+            return MALFORMED;
+        };
+        let wide = [u64::from(sid), u64::from(attributes)];
+        for (to, part) in list[i * ENTRY64..].chunks_exact_mut(8).zip(wide) {
+            to.copy_from_slice(&part.to_le_bytes());
+        }
+    }
+    0
+}
+
 #[cfg(test)]
 mod tests {
     extern crate std;
@@ -496,5 +546,38 @@ mod tests {
         assert_eq!(widen_set(25, guest, 20), Some(([0x8000_0010, 0x20], 16)));
         assert_eq!(widen_set(25, guest, 7), None);
         assert_eq!(widen_set(12, guest, 4), None);
+    }
+
+    #[test]
+    fn a_list_from_the_guest_gets_the_kernels_entries() {
+        for count in [0u32, 1, 2, 7] {
+            let guest: Vec<u8> = (0..count)
+                .flat_map(|i| [0x8000_1000 + i, 0x10 + i])
+                .flat_map(u32::to_le_bytes)
+                .collect();
+            let mut block = vec![0xCC; wide_groups_length(count).unwrap()];
+            let st = widen_groups(0x5000, count, &mut block, |from, to| {
+                assert_eq!(from, 0x5004);
+                to.copy_from_slice(&guest);
+                true
+            });
+            assert_eq!(st, 0);
+            let wanted: Vec<u8> = [u64::from(count)]
+                .into_iter()
+                .chain((0..u64::from(count)).flat_map(|i| [0x8000_1000 + i, 0x10 + i]))
+                .flat_map(u64::to_le_bytes)
+                .collect();
+            assert_eq!(block, wanted);
+        }
+    }
+
+    #[test]
+    fn a_list_that_cannot_be_read_or_is_too_long_is_refused() {
+        assert_eq!(wide_groups_length(0x1000), Ok(8 + 0x1000 * 16));
+        assert_eq!(wide_groups_length(0x1001), Err(INVALID));
+        assert_eq!(wide_groups_length(u32::MAX), Err(INVALID));
+        let mut block = vec![0; wide_groups_length(2).unwrap()];
+        assert_eq!(widen_groups(0x5000, 2, &mut block, |_, _| false), BAD_ADDRESS);
+        assert_eq!(widen_groups(u32::MAX, 2, &mut block, |_, _| true), BAD_ADDRESS);
     }
 }
