@@ -139,6 +139,9 @@ NtDuplicateObject
 NtGetNextProcess
 NtGetNextThread
 NtDuplicateToken
+# TOKEN_USER, TOKEN_GROUPS and the others with pointers (token_info.rs)
+NtQueryInformationToken
+NtSetInformationToken
 NtCreateEventPair
 NtOpenEventPair
 NtCreateJobObject
