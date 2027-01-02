@@ -594,6 +594,22 @@ Test_SPI_SETBORDER(void)
 //  Test_SPI_SETSCREENSAVEACTIVE();
 //  Test_SPI_SETGRIDGRANULARITY();
 
+/* The name of a wallpaper that isn't the program's, or can't be read: the old one stays */
+static void
+Test_WallpaperName(void)
+{
+    WCHAR szOld[MAX_PATH] = L"", szNew[MAX_PATH] = L"";
+    UNICODE_STRING Name = { 8, 10, (WCHAR *)(ULONG_PTR)-0x1000 };
+
+    TEST(NtUserSystemParametersInfo(SPI_GETDESKWALLPAPER, MAX_PATH, szOld, 0) == 1);
+    TEST(NtUserSystemParametersInfo(SPI_SETDESKWALLPAPER, 0, &Name, 0) == 0);
+    Name.Buffer = (WCHAR *)0x1000;
+    TEST(NtUserSystemParametersInfo(SPI_SETDESKWALLPAPER, 0, &Name, 0) == 0);
+    TEST(NtUserSystemParametersInfo(SPI_SETDESKWALLPAPER, 0, (PVOID)(ULONG_PTR)-0x1000, 0) == 0);
+    TEST(NtUserSystemParametersInfo(SPI_GETDESKWALLPAPER, MAX_PATH, szNew, 0) == 1);
+    TEST(wcscmp(szNew, szOld) == 0);
+}
+
 void
 Test_SPI_SETDESKWALLPAPER(void)
 {
@@ -1161,6 +1177,7 @@ START_TEST(NtUserSystemParametersInfo)
 //  Test_SPI_SETSCREENSAVETIMEOUT();
 //  Test_SPI_SETSCREENSAVEACTIVE();
 //  Test_SPI_SETGRIDGRANULARITY();
+    Test_WallpaperName();
 //  Test_SPI_SETDESKWALLPAPER();
 //  Test_SPI_SETDESKPATTERN();
 //  Test_SPI_SETKEYBOARDDELAY();

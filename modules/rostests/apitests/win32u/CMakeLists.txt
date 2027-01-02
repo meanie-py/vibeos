@@ -30,6 +30,7 @@ list(APPEND SOURCE
     ntgdi/NtGdiGetBitmapBits.c
     ntgdi/NtGdiGetDIBitsInternal.c
     ntgdi/NtGdiGetFontResourceInfoInternalW.c
+    ntgdi/NtGdiGetGlyphOutline.c
     ntgdi/NtGdiGetRandomRgn.c
     ntgdi/NtGdiGetStockObject.c
     ntgdi/NtGdiGradientFill.c
@@ -46,6 +47,7 @@ list(APPEND SOURCE
     ntgdi/NtGdiSetBitmapBits.c
     ntgdi/NtGdiSetDIBitsToDeviceInternal.c
     ntgdi/NtGdiSetPixel.c
+    ntgdi/NtGdiStretchDIBitsInternal.c
     ntgdi/NtGdiTransformPoints.c
 
 #    ntuser/NtUserCallHwnd.c
