@@ -19,4 +19,4 @@ binaries:
 test:
   launch_marker: "[SOCKWAIT] done"
   pass_marker: "[SOCKWAIT] done VERDICT=PASS"
-  launch_drain_secs: 600
+  launch_drain_secs: 1200

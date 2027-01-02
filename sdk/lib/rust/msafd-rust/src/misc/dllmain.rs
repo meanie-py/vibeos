@@ -885,6 +885,8 @@ pub unsafe extern "C" fn TranslateNtStatusError(Status: NTSTATUS) -> INT {
         STATUS_ACCESS_VIOLATION => WSAEFAULT as i32,
         STATUS_ACCESS_DENIED => WSAEACCES as i32,
         STATUS_NOT_IMPLEMENTED => WSAEOPNOTSUPP as i32,
+        // A part of a message, or urgent data: it arrived.
+        STATUS_RECEIVE_PARTIAL | STATUS_RECEIVE_EXPEDITED | STATUS_RECEIVE_PARTIAL_EXPEDITED => NO_ERROR as INT,
         _ => {
             ERR!("MSAFD: Unhandled NTSTATUS value: 0x%x\n", Status);
             (WSAENETDOWN as i32)
@@ -4062,7 +4064,7 @@ unsafe extern "system" fn MsafdInfoAPC(
 
     if (*Context).lpCompletionRoutine.is_some() {
         (*Context).lpCompletionRoutine.unwrap()(
-            ((*IoStatusBlock).__bindgen_anon_1.Status as u32),
+            TranslateNtStatusError((*IoStatusBlock).__bindgen_anon_1.Status) as u32,
             (*IoStatusBlock).Information as u32,
             (*Context).lpOverlapped,
             0

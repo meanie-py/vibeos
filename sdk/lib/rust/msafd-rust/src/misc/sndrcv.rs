@@ -182,8 +182,9 @@ unsafe extern "system" fn MsafdRecvAPC(
     }
 
     if (*Context).lpCompletionRoutine.is_some() {
+        // A Winsock error, as Windows 11 gives; the C passes the status.
         ((*Context).lpCompletionRoutine.unwrap())(
-            (*IoStatusBlock).__bindgen_anon_1.Status as u32,
+            TranslateNtStatusError((*IoStatusBlock).__bindgen_anon_1.Status) as u32,
             (*IoStatusBlock).Information as u32,
             IoStatusBlock as LPWSAOVERLAPPED,
             0,
@@ -205,7 +206,12 @@ unsafe extern "system" fn MsafdSendAPC(
     SockReenableAsyncSelectEvent((*Context).lpSocket as PVOID, FD_WRITE as LONG);
 
     if (*Context).lpCompletionRoutine.is_some() {
-        ((*Context).lpCompletionRoutine.unwrap())((*IoStatusBlock).__bindgen_anon_1.Status as u32, (*IoStatusBlock).Information as u32, IoStatusBlock as LPWSAOVERLAPPED, 0);
+        ((*Context).lpCompletionRoutine.unwrap())(
+            TranslateNtStatusError((*IoStatusBlock).__bindgen_anon_1.Status) as u32,
+            (*IoStatusBlock).Information as u32,
+            IoStatusBlock as LPWSAOVERLAPPED,
+            0,
+        );
     }
 
     HeapFree(GlobalHeap, 0, ApcContext);

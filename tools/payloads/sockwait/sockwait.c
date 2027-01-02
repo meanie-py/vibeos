@@ -269,6 +269,24 @@ static void beside_code(void)
 #endif
 }
 
+/* A datagram that is too long for the buffers of a receive with a completion routine. */
+static void too_long(void)
+{
+    SOCKET s[2];
+    WSAOVERLAPPED o = { 0 };
+    char b[4] = "";
+    WSABUF v = { 3, b };
+    DWORD flags = 0, t0;
+    int ok = pair(SOCK_DGRAM, s), e;
+    called = 0; call_error = 0;
+    e = WSARecv(s[0], &v, 1, NULL, &flags, &o, routine) ? WSAGetLastError() : 0;
+    send(s[1], "hello", 5, 0);
+    for (t0 = GetTickCount(); !called && GetTickCount() - t0 < 5000;) SleepEx(100, TRUE);
+    check(ok && e == WSA_IO_PENDING && called == 1 && call_error == WSAEMSGSIZE && !strcmp(b, "hel"),
+          "a datagram too long for a receive with a completion routine: error %d, called %ld times with error %d, '%s'", e, called, (int)call_error, b);
+    closesocket(s[0]); closesocket(s[1]);
+}
+
 /* The blocks in use per pool tag, paged and nonpaged together. The entry's size tells the layout: a 32-bit program may
  * get either. */
 typedef struct { ULONG count; struct { ULONG tag, used; } t[8192]; } TAGS;
@@ -291,33 +309,51 @@ static void tags(TAGS *now)
     else { check(0, "pool tags: %08lx, %lu of them", status, now->count); now->count = 0; }
     free(b);
 }
-/* A receive that is cancelled gives back all it held: no kind of block becomes more by one for each. */
+/* A receive that is cancelled gives back all it held: no kind of block becomes more by one for each, round after round.
+ * Other programs that start meanwhile take blocks too, but not as many of the same kind in every round. */
 static void gives_back(const char *name, int type, int from)
 {
-    enum { COUNT = 5000 };
-    static TAGS before, after;
+    enum { ROUNDS = 4, COUNT = 1000 };
+    static TAGS now[ROUNDS + 1];
     SOCKET s[2];
-    ULONG i, k, most = 0, which = 0;
-    int ok = pair(type, s), ended = 0;
-    for (k = 0; k < COUNT + 100; k++)
+    ULONG i, j, most = 0, which = 0;
+    int ok = pair(type, s), ended = 0, r, k;
+    for (r = 0; r <= ROUNDS; r++)
     {
-        WSAOVERLAPPED o = { 0 };
-        struct sockaddr_in who;
-        char a[3], b[7];
-        int wholen = sizeof who, error;
-        DWORD took, n, flags;
-        if (k == 100) tags(&before); /* what the first ones set up stays */
-        o.hEvent = WSACreateEvent();
-        if (!start(s[0], from, a, b, &o, NULL, &who, &wholen, &took, &error) || took >= 1500) { closesocket(s[1]); CloseHandle(o.hEvent); break; }
-        CancelIo((HANDLE)s[0]);
-        if (!WaitForSingleObject(o.hEvent, 5000) && !WSAGetOverlappedResult(s[0], &o, &n, FALSE, &flags) && WSAGetLastError() == WSA_OPERATION_ABORTED) ended++;
-        CloseHandle(o.hEvent);
+        /* Round 0 is short: what the first ones set up stays. */
+        for (k = 0; ok && k < (r ? COUNT : 100); k++)
+        {
+            WSAOVERLAPPED o = { 0 };
+            struct sockaddr_in who;
+            char a[3], b[7];
+            int wholen = sizeof who, error;
+            DWORD took, n, flags;
+            o.hEvent = WSACreateEvent();
+            if (!start(s[0], from, a, b, &o, NULL, &who, &wholen, &took, &error) || took >= 1500) { closesocket(s[1]); ok = 0; }
+            else
+            {
+                CancelIo((HANDLE)s[0]);
+                if (!WaitForSingleObject(o.hEvent, 5000) && !WSAGetOverlappedResult(s[0], &o, &n, FALSE, &flags) && WSAGetLastError() == WSA_OPERATION_ABORTED) ended++;
+            }
+            CloseHandle(o.hEvent);
+        }
+        tags(&now[r]);
     }
-    tags(&after);
-    for (i = 0; i < after.count; i++) for (k = 0; k < before.count; k++)
-        if (before.t[k].tag == after.t[i].tag && (LONG)(after.t[i].used - before.t[k].used) > (LONG)most) { most = after.t[i].used - before.t[k].used; which = after.t[i].tag; }
-    check(ok && before.count && ended == COUNT + 100 && most < COUNT * 9 / 10, "%s: %d receives cancelled; the most that a pool tag has in addition is %lu blocks (%.4s)",
-          name, ended, most, (char *)&which);
+    for (i = 0; i < now[0].count; i++)
+    {
+        LONG least = 0x7fffffff;
+        ULONG used = now[0].t[i].used;
+        for (r = 1; r <= ROUNDS; r++)
+        {
+            for (j = 0; j < now[r].count && now[r].t[j].tag != now[0].t[i].tag; j++) ;
+            if (j == now[r].count) { least = 0; break; }
+            if ((LONG)(now[r].t[j].used - used) < least) least = now[r].t[j].used - used;
+            used = now[r].t[j].used;
+        }
+        if (least > (LONG)most) { most = least; which = now[0].t[i].tag; }
+    }
+    check(ok && now[0].count && ended == ROUNDS * COUNT + 100 && most < COUNT * 9 / 10, "%s: %d receives cancelled; the most that a pool tag gets in every %d of them is %lu blocks (%.4s)",
+          name, ended, COUNT, most, (char *)&which);
     closesocket(s[0]); closesocket(s[1]);
 }
 
@@ -327,7 +363,7 @@ int main(void)
     WSAStartup(MAKEWORD(2, 2), &d);
     timeouts("datagram", SOCK_DGRAM); timeouts("stream", SOCK_STREAM);
     overlapped("datagram", SOCK_DGRAM); overlapped("stream", SOCK_STREAM);
-    sends(); accepts(); beside_code();
+    too_long(); sends(); accepts(); beside_code();
     gives_back("datagram, WSARecvFrom", SOCK_DGRAM, 2); gives_back("datagram, WSARecv", SOCK_DGRAM, 0); gives_back("stream, WSARecv", SOCK_STREAM, 0);
     { char b[100]; sprintf(b, "[SOCKWAIT] done VERDICT=%s failures=%d (%d bit)\n", failures ? "FAIL" : "PASS", failures, (int)sizeof(void *) * 8); OutputDebugStringA(b); printf("%s", b); }
     return failures != 0;
