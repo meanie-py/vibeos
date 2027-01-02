@@ -4557,13 +4557,13 @@ pub unsafe extern "C" fn ClasspQueueLogIOEventWithContextWorker(
     }
 }
 
-unsafe fn ValidPersistentReserveScope(Scope: u8) -> u8 {
+fn ValidPersistentReserveScope(Scope: u8) -> u8 {
     let scope_lu = RESERVATION_SCOPE_LU as u8;
     let scope_elem = RESERVATION_SCOPE_ELEMENT as u8;
     if Scope == scope_lu || Scope == scope_elem { 1u8 } else { 0u8 }
 }
 
-unsafe fn ValidPersistentReserveType(Type: UCHAR) -> BOOLEAN {
+fn ValidPersistentReserveType(Type: UCHAR) -> BOOLEAN {
     let t_we = RESERVATION_TYPE_WRITE_EXCLUSIVE as u8;
     let t_ex = RESERVATION_TYPE_EXCLUSIVE as u8;
     let t_wer = RESERVATION_TYPE_WRITE_EXCLUSIVE_REGISTRANTS as u8;

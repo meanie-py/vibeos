@@ -1126,10 +1126,10 @@ const IOCTL_AFD_CONNECT: u32 = afd_ctl(1, 3);
 const IOCTL_AFD_START_LISTEN: u32 = afd_ctl(2, 3);
 const IOCTL_AFD_WAIT_FOR_LISTEN: u32 = afd_ctl(3, 0);
 const IOCTL_AFD_ACCEPT: u32 = afd_ctl(4, 0);
-const IOCTL_AFD_RECV: u32 = afd_ctl(5, 3);
-const IOCTL_AFD_RECV_DATAGRAM: u32 = afd_ctl(6, 3);
-const IOCTL_AFD_SEND: u32 = afd_ctl(7, 3);
-const IOCTL_AFD_SEND_DATAGRAM: u32 = afd_ctl(8, 3);
+pub(crate) const IOCTL_AFD_RECV: u32 = afd_ctl(5, 3);
+pub(crate) const IOCTL_AFD_RECV_DATAGRAM: u32 = afd_ctl(6, 3);
+pub(crate) const IOCTL_AFD_SEND: u32 = afd_ctl(7, 3);
+pub(crate) const IOCTL_AFD_SEND_DATAGRAM: u32 = afd_ctl(8, 3);
 const IOCTL_AFD_SELECT: u32 = afd_ctl(9, 0);
 const IOCTL_AFD_DISCONNECT: u32 = afd_ctl(10, 3);
 const IOCTL_AFD_GET_SOCK_NAME: u32 = afd_ctl(11, 3);
@@ -1152,7 +1152,7 @@ const IOCTL_AFD_SET_CONNECT_OPTIONS_SIZE: u32 = afd_ctl(27, 3);
 const IOCTL_AFD_SET_DISCONNECT_DATA_SIZE: u32 = afd_ctl(28, 3);
 const IOCTL_AFD_SET_DISCONNECT_OPTIONS_SIZE: u32 = afd_ctl(29, 3);
 const IOCTL_AFD_GET_INFO: u32 = afd_ctl(30, 3);
-const IOCTL_AFD_SUPER_ACCEPT: u32 = afd_ctl(32, 3);
+pub(crate) const IOCTL_AFD_SUPER_ACCEPT: u32 = afd_ctl(32, 3);
 const IOCTL_AFD_EVENT_SELECT: u32 = afd_ctl(33, 3);
 const IOCTL_AFD_ENUM_NETWORK_EVENTS: u32 = afd_ctl(34, 3);
 const IOCTL_AFD_DEFER_ACCEPT: u32 = afd_ctl(35, 3);
@@ -1395,27 +1395,24 @@ pub unsafe extern "C" fn CheckUnlockExtraBuffers(FCB: PAFD_FCB, IrpSp: PIO_STACK
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn CleanupPendingIrp(FCB: PAFD_FCB, Irp: PIRP, IrpSp: PIO_STACK_LOCATION) {
-    let RecvReq: PAFD_RECV_INFO;
-    let SendReq: PAFD_SEND_INFO;
-
-    if (*IrpSp).MajorFunction == IRP_MJ_READ as u8 {
-        RecvReq = GetLockedData(Irp, IrpSp) as PAFD_RECV_INFO;
-        UnlockBuffers((*RecvReq).BufferArray, (*RecvReq).BufferCount, CheckUnlockExtraBuffers(FCB, IrpSp) as i32);
-    } else if (*IrpSp).MajorFunction == IRP_MJ_WRITE as u8 {
-        SendReq = GetLockedData(Irp, IrpSp) as PAFD_SEND_INFO;
-        UnlockBuffers((*SendReq).BufferArray, (*SendReq).BufferCount, CheckUnlockExtraBuffers(FCB, IrpSp) as i32);
-    } else {
-        ntkrnl_sys::ASSERT!((*IrpSp).MajorFunction == IRP_MJ_DEVICE_CONTROL as u8);
-
-        if (*IrpSp).Parameters.DeviceIoControl.IoControlCode == IOCTL_AFD_RECV {
-            RecvReq = GetLockedData(Irp, IrpSp) as PAFD_RECV_INFO;
-            UnlockBuffers((*RecvReq).BufferArray, (*RecvReq).BufferCount, CheckUnlockExtraBuffers(FCB, IrpSp) as i32);
-        } else if (*IrpSp).Parameters.DeviceIoControl.IoControlCode == IOCTL_AFD_SEND {
-            SendReq = GetLockedData(Irp, IrpSp) as PAFD_SEND_INFO;
-            UnlockBuffers((*SendReq).BufferArray, (*SendReq).BufferCount, CheckUnlockExtraBuffers(FCB, IrpSp) as i32);
+pub unsafe extern "C" fn CleanupPendingIrp(_FCB: PAFD_FCB, Irp: PIRP, IrpSp: PIO_STACK_LOCATION) {
+    // The requests with a list of locked buffers; RECV_DATAGRAM also has the address and its length locked.
+    // The C leaves the datagram pair out.
+    let WithAddress = match (*IrpSp).MajorFunction {
+        IRP_MJ_READ | IRP_MJ_WRITE => false,
+        IRP_MJ_DEVICE_CONTROL => match (*IrpSp).Parameters.DeviceIoControl.IoControlCode {
+            IOCTL_AFD_RECV | IOCTL_AFD_SEND | IOCTL_AFD_SEND_DATAGRAM => false,
+            IOCTL_AFD_RECV_DATAGRAM => true,
+            _ => return,
+        },
+        _ => {
+            ntkrnl_sys::ASSERT!(false);
+            return;
         }
-    }
+    };
+    // All of these requests begin with the list and its length.
+    let Request = GetLockedData(Irp, IrpSp) as PAFD_RECV_INFO;
+    UnlockBuffers((*Request).BufferArray, (*Request).BufferCount, WithAddress as i32);
 }
 
 #[no_mangle]

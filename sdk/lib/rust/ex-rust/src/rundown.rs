@@ -11,7 +11,7 @@ use ntkrnl_sys::ex::*;
 use ntkrnl_sys::macros::*;
 
 use ntkrnl_sys::ddk::{
-    EX_RUNDOWN_REF, EX_RUNDOWN_REF_CACHE_AWARE, EX_RUNDOWN_WAIT_BLOCK,
+    LARGE_INTEGER, EX_RUNDOWN_REF, EX_RUNDOWN_REF_CACHE_AWARE, EX_RUNDOWN_WAIT_BLOCK,
     PEX_RUNDOWN_REF, PEX_RUNDOWN_REF_CACHE_AWARE, PEX_RUNDOWN_WAIT_BLOCK,
     PKEVENT,
     ExGetRunRefForGivenProcessor,
@@ -20,6 +20,7 @@ use ntkrnl_sys::ddk::{
 };
 
 const IO_NO_INCREMENT: LONG = 0;
+const STATUS_TIMEOUT: NTSTATUS = 0x102;
 
 const EX_RUNDOWN_ACTIVE: usize = 1;
 const EX_RUNDOWN_COUNT_INC: usize = 2;
@@ -313,17 +314,30 @@ unsafe fn ExfWaitForRundownProtectionReleaseCacheAware_impl(
             0u8,
         );
 
-        if InterlockedExchangeAddSizeT(
+        // The references that were out. Each one let go since its processor's count was swapped has already
+        // taken one off. Whoever lets go of the last one sets the event, so wait unless all are back.
+        let Held = (TotalCount >> EX_RUNDOWN_COUNT_SHIFT) as isize;
+        let Before = InterlockedExchangeAddSizeT(
             core::ptr::addr_of_mut!(WaitBlock.Count) as *mut isize,
-            (TotalCount >> EX_RUNDOWN_COUNT_SHIFT) as isize,
-        ) == -((TotalCount >> EX_RUNDOWN_COUNT_SHIFT) as isize) {
-            KeWaitForSingleObject(
+            Held,
+        );
+        if kernel_safety::references_out(Before, Held) {
+            // A reference that nobody lets go of shows in the log; the wait goes on.
+            let mut HalfMinute: LARGE_INTEGER = core::mem::zeroed();
+            HalfMinute.QuadPart = -30 * 10_000_000;
+            while KeWaitForSingleObject(
                 core::ptr::addr_of_mut!(WaitBlock.WakeEvent) as PVOID,
                 0,
                 0i8,
                 0u8,
-                core::ptr::null_mut(),
-            );
+                core::ptr::addr_of_mut!(HalfMinute),
+            ) == STATUS_TIMEOUT {
+                ntkrnl_sys::driver_ddk::DbgPrint(
+                    b"[RUNDOWN] %p: still waiting for %d reference(s)\n\0".as_ptr() as *const i8,
+                    RunRefCacheAware,
+                    core::ptr::addr_of!(WaitBlock.Count).read_volatile() as i32,
+                );
+            }
         }
     }
 }

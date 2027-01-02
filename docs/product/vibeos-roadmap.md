@@ -977,14 +977,14 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
   network after the installation, and so can't download a driver either. Ours are the 8254x, I217 and I218 from Intel, virtio, and the old
   RTL8139. The I219 is near the I217 (netstack's `pch.rs`), but keeps its settings elsewhere and needs its rings emptied before a reset; Realtek's is a
   new driver. QEMU has neither card, so both need real hardware. Medium each.
-  **Owner:** rpi-bringup, after the network settings. **Plan:** this entry. **Next:** find out which PC or card we can test with; then the I219, since most of it exists.
+  **Owner:** rpi-bringup, after the network settings. **State:** needs hardware, for both. **Plan:** this entry. **Next:** find out which PC or card we can test with; then the I219, since most of it exists.
   **Done when:** each card gets an address by DHCP and moves 1 GiB intact in both directions, also after a restart.
 - **Programs are tested almost only on the live CD.** The apps, the Wine tests and the conformance suites all start from it. An installed system differs:
   its registry and files are written to a disk, it has a paging file, other services start, and files are replaced at the next start. A program
   that fails only there is found first by a user. The installs check the desktop, a 32-bit Command Prompt, an
   ordinary user's rights and the network. Small to medium: `test_install.py` can already start one program after the installation (`_arm_probe`);
   a payload with many files needs them copied onto the disk.
-  **Owner:** none. **Plan:** this entry. **Next:** run `appstorm32` in the last boot of one install, by hand.
+  **Owner:** conformance, after paged-pool-half. **Plan:** this entry. **Next:** run `appstorm32` in the last boot of one install, by hand.
   **Done when:** one of the installs for a batch runs it every time, without the gate getting longer.
 
 Not trash, leave alone: the firmware-framebuffer display driver (`sysfb`, formerly
@@ -2218,6 +2218,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   state only at a shutdown never does. It matters more now that kernel32 runs handlers for both.
   - **Owner:** research. **Plan:** this entry. **Next:** pick the event from the shutdown flags in
     `consrv/shutdown.c`'s Rust twin. **Done when** a handler sees 5 at a logoff and 6 at a shutdown.
+- **A forced shutdown still asks the programs (OPEN, 2027-01-02).** `ExitWindowsEx(EWX_POWEROFF | EWX_FORCE)` reaches
+  winlogon with EWX_FORCE (LN_LOGOFF flags 0xd), but `HandleLogoff` (winlogon's `sas.rs`, the same in the C) logs off
+  without it (flags 0x200), so csrss asks every window. Where one doesn't answer, the logoff fails, and the computer
+  stays on without a word; `ExitWindowsEx` had returned TRUE. Seen in 20270102-063306-wdxwYP: Explorer was waiting for
+  a program in Startup and answered nothing.
+  - **Owner:** CRT. **Plan:** this entry. **Next:** see what Windows 11 asks with EWX_FORCE and with EWX_FORCEIFHUNG,
+    then pass the flag on. **Done when** a forced shutdown ends with a window open that never answers.
 - **Writing a partition table always reports success (OPEN, 2026-12-24).** partmgr's
   IOCTL_DISK_SET_DRIVE_LAYOUT_EX drops the status of IoWritePartitionTableEx, as the C does, so a
   partitioning tool is told a refused or failed write worked.
@@ -3312,11 +3319,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `WSADuplicateSocket` works. msafd only knows the sockets in its own list (`GetSocketStructure`). **Next:** for an
   unknown handle, ask afd for the context that the creator left there and build the record from it. **Done when:** sockclose
   has no OPEN line for inherited sockets.
-- **SO_RCVTIMEO and SO_SNDTIMEO have no effect in 32-bit programs (OPEN, 2027-01-01, owner rustconv-speedrun).** A receive that has to
-  wait never ends by its timeout: wow64's `Wow64pIoctlCall` waits for the pending request itself, without a limit, so msafd's
-  `MsafdWaitForIo` never gets to its timeout (`sockclose32`, 20270101-170902-bMVVKr). For the same reason an overlapped
-  receive isn't overlapped there. **Next:** afd reads the 32-bit requests itself, as it does for a poll, and wow64 passes them
-  on. **Done when:** a 32-bit receive with a timeout ends with error 10060, and an overlapped one returns at once.
 - **Wine's ws2_32 `sock` test crashes partway (OPEN, 2027-01-01, owner: none).** After 471 failures it jumps to address 1
   (c0000005), right after it skips the write-watch part (sock.c:7210); the same with and without the change to
   closesocket (`ws2_32winetest`, 20270101-185426-V8hy8y, 20270101-190746-DJmaEu). **Next:** find which call it makes there, then
@@ -4071,8 +4073,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     scsiport then completes SRB_FUNCTION_FLUSH and SHUTDOWN itself. Counted on arm64, 2026-12-26: 1,790
     flushes in the guest, 1 at QEMU's disk. A power-cut test on such a disk proves nothing.
   - Write-through: classpnp sets the ForceUnitAccess bit only for a disk that reports a write cache in its caching
-    page. uniata ignores the bit. NVMe and virtio-blk have no such page, so the bit never reaches them. NVMe switches its
-    cache off at start, which is enough unless the drive refuses; for that case, branch nvme-errors (CRT) adds the page and the bit. A file opened with FILE_FLAG_WRITE_THROUGH may sit in the disk's cache after the write returns.
+    page. uniata ignores the bit, and virtio-blk has no such page, so the bit never reaches it. On both, a file opened with
+    FILE_FLAG_WRITE_THROUGH may sit in the disk's cache after the write returns. NVMe is done since batch 556: nvme.sys
+    switches the drive's cache off at start, and if the drive refuses, it reports the page and passes the bit on (payload
+    `diskerr`, `20270101-004625-Am7Ly9`).
     Idea: the driver sends a flush after such a write, once its cost has been measured.
   - USB sticks: usbstor only waits for its queue at SRB_FUNCTION_FLUSH. The stick gets SYNCHRONIZE
     CACHE at a flush only if disk.sys believes that it has a write cache, and it believes what the stick's own caching page

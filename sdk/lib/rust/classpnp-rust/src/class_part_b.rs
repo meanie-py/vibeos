@@ -3549,6 +3549,23 @@ pub unsafe extern "system" fn ClassReleaseQueue(
     ClasspReleaseQueue(Fdo, core::ptr::null_mut());
 }
 
+/// Names, every 30 s, the device whose removal waits for its requests. The kernel's `[RUNDOWN]` line has their number.
+unsafe extern "system" fn name_slow_removal(_dpc: *mut ntkrnl_sys::ddk::KDPC, device: PVOID, _a: PVOID, _b: PVOID) {
+    let common = (*(device as PDEVICE_OBJECT)).DeviceExtension as PCOMMON_DEVICE_EXTENSION;
+    let lock = ((*common).PrivateCommonData as *mut u8).add(core::mem::size_of::<CLASS_PRIVATE_COMMON_DATA>());
+    let number = if (*common).__bindgen_anon_1.IsFdo() != 0 {
+        (*(common as PFUNCTIONAL_DEVICE_EXTENSION)).DeviceNumber as i32
+    } else {
+        -1
+    };
+    DbgPrint(
+        c"[CLASSPNP] the removal of device %p (number %d) waits for its requests, rundown %p\n".as_ptr(),
+        device,
+        number,
+        lock,
+    );
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn ClassRemoveDevice(
     DeviceObject: PDEVICE_OBJECT,
@@ -3600,7 +3617,16 @@ pub unsafe extern "system" fn ClassRemoveDevice(
 
         removeLockRundown = ((*commonExtension).PrivateCommonData as *mut u8)
             .add(core::mem::size_of::<CLASS_PRIVATE_COMMON_DATA>()) as PEX_RUNDOWN_REF_CACHE_AWARE;
+        let mut slow: ntkrnl_sys::ddk::KTIMER = core::mem::zeroed();
+        let mut slowDpc: ntkrnl_sys::ddk::KDPC = core::mem::zeroed();
+        KeInitializeTimer(&mut slow);
+        KeInitializeDpc(&mut slowDpc, Some(name_slow_removal), DeviceObject.cast());
+        let mut due: LARGE_INTEGER = core::mem::zeroed();
+        due.QuadPart = -30 * 10_000_000;
+        KeSetTimerEx(&mut slow, due, 30_000, &mut slowDpc);
         ExWaitForRundownProtectionReleaseCacheAware(removeLockRundown);
+        ntkrnl_sys::ddk::KeCancelTimer(&mut slow);
+        ntkrnl_sys::ddk::KeFlushQueuedDpcs(); // the timer and its DPC are on this stack
 
         KeSetEvent(
             core::ptr::addr_of_mut!((*commonExtension).RemoveEvent).cast(),

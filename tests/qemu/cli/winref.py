@@ -1056,16 +1056,18 @@ def add_parser(sub) -> None:
     w.set_defaults(fn=command)
     verbs = w.add_subparsers(dest="winref_cmd", required=True)
 
-    def vm_opts(v) -> None:
+    def vm_opts(v, accel=DEFAULT_ACCEL) -> None:
         v.add_argument("--cpus", type=int, default=4)
-        v.add_argument("--mem", default="8G")
+        v.add_argument("--mem", default="6G")
         v.add_argument("--cpu", default=DEFAULT_CPU, help="QEMU -cpu model")
         v.add_argument("--show", action="store_true", help="open a window on the host")
         v.add_argument(
             "--accel",
-            default=DEFAULT_ACCEL,
+            default=accel,
             choices=["tcg", "whpx"],
-            help="tcg (default: slow, but WHPX dies mid-Setup on this host) or whpx",
+            help="tcg (default: slow, but WHPX dies mid-Setup on this host) or whpx"
+            if accel == "tcg"
+            else "whpx (default) or tcg, which takes many times as long",
         )
         v.add_argument(
             "--irqchip",
@@ -1110,7 +1112,8 @@ def add_parser(sub) -> None:
         help="give this run an HD Audio card that plays nowhere, for probes of the mixer and "
         "wave calls",
     )
-    vm_opts(r)
+    # An installed system runs fine on WHPX; only Setup and a reboot after a bugcheck do not.
+    vm_opts(r, "whpx")
     for suite, what in (("kmtest", "kernel-mode"), ("apitest", "user-mode")):
         k = verbs.add_parser(
             suite, help=f"run the {what} {suite} corpus on Windows 11: the reference column"

@@ -327,7 +327,9 @@ use crate::types::{PTRANSFER_PACKET, PCLASS_PRIVATE_FDO_DATA};
     ((*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[1] as usize & 0xff) as u8
 }
 #[no_mangle] pub unsafe extern "C" fn ClasspIsIdleRequestSupported(FdoData: PCLASS_PRIVATE_FDO_DATA, _Irp: PIRP) -> u8 {
-    (*FdoData).IdlePrioritySupported
+    // Pairs with the store in ClasspInitializeIdleTimer: a yes leads to the list it has set up.
+    core::sync::atomic::AtomicU8::from_ptr(&raw mut (*FdoData).IdlePrioritySupported)
+        .load(core::sync::atomic::Ordering::Acquire)
 }
 // if ex: ((PSTORAGE_REQUEST_BLOCK)Srb)->MiniportContext = Irp; else ((PSCSI_REQUEST_BLOCK)Srb)->SrbExtension = Irp
 #[no_mangle] pub unsafe extern "C" fn ClasspSrbSetOriginalIrp(Srb: PVOID, Irp: PVOID) {

@@ -1045,6 +1045,11 @@ pub unsafe extern "C" fn SetupReadWriteTransferPacket(
         );
     }
 }
+/// Values of TRANSFER_PACKET.CountedAs (classp.h).
+const COUNTED_NOT: u8 = 0;
+const COUNTED_ACTIVE: u8 = 1;
+const COUNTED_IDLE: u8 = 2;
+
 #[no_mangle]
 pub unsafe extern "C" fn SubmitTransferPacket(Pkt: PTRANSFER_PACKET) -> NTSTATUS {
     let commonExtension = (*(*Pkt).Fdo).DeviceExtension as PCOMMON_DEVICE_EXTENSION;
@@ -1099,11 +1104,16 @@ pub unsafe extern "C" fn SubmitTransferPacket(Pkt: PTRANSFER_PACKET) -> NTSTATUS
 
     ClasspSrbSetOriginalIrp((*Pkt).Srb, (*Pkt).OriginalIrp as PVOID as PIRP);
 
+    // Counting starts while the disk starts, and a request's priority can change while it is out:
+    // the packet remembers which count it is in, and TransferPktComplete takes it out of that one.
+    (*Pkt).CountedAs = COUNTED_NOT;
     if (*fdoData).IdlePrioritySupported as i32 == (TRUE) as i32 {
         idleRequest = ClasspIsIdleRequest((*Pkt).OriginalIrp);
         if idleRequest != 0 {
+            (*Pkt).CountedAs = COUNTED_IDLE;
             InterlockedIncrement(&raw mut (*fdoData).ActiveIdleIoCount as *mut i32);
         } else {
+            (*Pkt).CountedAs = COUNTED_ACTIVE;
             InterlockedIncrement(&raw mut (*fdoData).ActiveIoCount as *mut i32);
         }
     }
@@ -1180,17 +1190,20 @@ pub unsafe extern "system" fn TransferPktComplete(
             last.swap(completionTime.QuadPart as i64, core::sync::atomic::Ordering::Relaxed) as ULONG64;
     }
 
-    if (*fdoData).IdlePrioritySupported == 1u8 {
-        idleRequest = ClasspIsIdleRequest((*pkt).OriginalIrp);
-        if idleRequest != 0 {
+    match (*pkt).CountedAs {
+        COUNTED_IDLE => {
+            idleRequest = 1;
             InterlockedDecrement(&raw mut (*fdoData).ActiveIdleIoCount as *mut LONG);
             NT_ASSERT!((*fdoData).ActiveIdleIoCount >= 0);
-        } else {
+        }
+        COUNTED_ACTIVE => {
             (*fdoData).LastNonIdleIoTime = completionTime;
             InterlockedDecrement(&raw mut (*fdoData).ActiveIoCount as *mut LONG);
             NT_ASSERT!((*fdoData).ActiveIoCount >= 0);
         }
+        _ => {}
     }
+    (*pkt).CountedAs = COUNTED_NOT;
 
     // Reuse partial MDL if used
     if (*pkt).UsePartialMdl != 0 {

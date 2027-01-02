@@ -30,21 +30,36 @@ class Report:
     problems: list[str] = field(default_factory=list)
 
 
-def _volume(disk: bytes | mmap.mmap) -> int | None:
-    """Where the FAT volume starts: at 0 on a disk without partitions."""
+def system_volume(disk: bytes | mmap.mmap) -> int | None:
+    """Where the FAT volume starts that the system starts from: at 0 on a disk without partitions,
+    else the active partition, or the first one if none is active."""
     if disk[82:87] == b"FAT32" or disk[54:59] == b"FAT16":
         return 0
-    for at in range(0x1BE, 0x1FE, 16):
-        if disk[at + 4] in _FAT_PARTITIONS:
-            return struct.unpack_from("<I", disk, at + 8)[0] * 512
-    return None
+    found = [at for at in range(0x1BE, 0x1FE, 16) if disk[at + 4] in _FAT_PARTITIONS]
+    if not found:
+        return None
+    at = next((at for at in found if disk[at] == 0x80), found[0])
+    return struct.unpack_from("<I", disk, at + 8)[0] * 512
+
+
+def set_back_shutdown_marks(volume: bytearray) -> None:
+    """Undo what the driver writes to a mounted FAT32 volume when the system shuts down, for a
+    comparison with the volume before: the clean mark (the top four bits of entry 1, in each
+    table) and the hint for the next free cluster. Every other byte stays as it is."""
+    assert volume[82:87] == b"FAT32", "not a FAT32 volume"
+    sector, _per_cluster, reserved, tables = struct.unpack_from("<HBHB", volume, 11)
+    (table_sectors,) = struct.unpack_from("<I", volume, 36)
+    (info,) = struct.unpack_from("<H", volume, 48)
+    for n in range(tables):
+        volume[(reserved + n * table_sectors) * sector + 7] &= 0x0F
+    struct.pack_into("<I", volume, info * sector + 492, 0xFFFFFFFF)
 
 
 def check(disk: bytes | mmap.mmap) -> Report:
     """The same for the bytes of a raw disk."""
     report = Report()
     bad = report.problems
-    start = _volume(disk)
+    start = system_volume(disk)
     if start is None:
         bad.append("no FAT volume on the disk")
         return report

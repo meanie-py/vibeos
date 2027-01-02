@@ -26,6 +26,7 @@ extern void func_NtGdiExtTextOutW(void);
 extern void func_NtGdiGetBitmapBits(void);
 extern void func_NtGdiGetDIBitsInternal(void);
 extern void func_NtGdiGetFontResourceInfoInternalW(void);
+extern void func_NtGdiGetGlyphOutline(void);
 extern void func_NtGdiGetRandomRgn(void);
 extern void func_NtGdiGetStockObject(void);
 extern void func_NtGdiGradientFill(void);
@@ -42,6 +43,7 @@ extern void func_NtGdiSelectPen(void);
 extern void func_NtGdiSetBitmapBits(void);
 extern void func_NtGdiSetDIBitsToDeviceInternal(void);
 extern void func_NtGdiSetPixel(void);
+extern void func_NtGdiStretchDIBitsInternal(void);
 extern void func_NtGdiTransformPoints(void);
 //extern void func_NtUserCallHwnd(void);
 //extern void func_NtUserCallHwndLock(void);
@@ -101,6 +103,7 @@ const struct test winetest_testlist[] =
     { "NtGdiGetBitmapBits", func_NtGdiGetBitmapBits },
     { "NtGdiGetDIBitsInternal", func_NtGdiGetDIBitsInternal },
     { "NtGdiGetFontResourceInfoInternalW", func_NtGdiGetFontResourceInfoInternalW },
+    { "NtGdiGetGlyphOutline", func_NtGdiGetGlyphOutline },
     { "NtGdiGetRandomRgn", func_NtGdiGetRandomRgn },
     { "NtGdiGetStockObject", func_NtGdiGetStockObject },
     { "NtGdiGradientFill", func_NtGdiGradientFill },
@@ -117,6 +120,7 @@ const struct test winetest_testlist[] =
     { "NtGdiSetBitmapBits", func_NtGdiSetBitmapBits },
     { "NtGdiSetDIBitsToDeviceInternal", func_NtGdiSetDIBitsToDeviceInternal },
     { "NtGdiSetPixel", func_NtGdiSetPixel },
+    { "NtGdiStretchDIBitsInternal", func_NtGdiStretchDIBitsInternal },
     { "NtGdiTransformPoints", func_NtGdiTransformPoints },
 
     /* ntuser */
