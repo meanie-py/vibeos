@@ -476,6 +476,8 @@ unsafe fn AfdCreateSocket(
     (*FCB).Connection.Handle = INVALID_HANDLE_VALUE as HANDLE;
     (*FCB).Recv.Size = AfdReceiveWindowSize;
     (*FCB).Send.Size = AfdSendWindowSize;
+    (*FCB).RecvSizeAsked = AfdReceiveWindowSize;
+    (*FCB).SendSizeAsked = AfdSendWindowSize;
 
     KeInitializeMutex(core::ptr::addr_of_mut!((*FCB).Mutex), 0);
 
@@ -709,6 +711,16 @@ unsafe fn AfdCloseSocket(
     // Cancel again on each pass, in case a routine re-posted without checking CLOSED.
     // Diverges from the C, which has the same use-after-free.
     afd_close_drain(FCB, &InFlightRequest);
+
+    // Nothing reaches the socket any more. What is queued goes with it, whether or not a receive was
+    // under way.
+    let Queue = core::ptr::addr_of_mut!((*FCB).DatagramList);
+    while !IsListEmpty(Queue) {
+        let Datagram = (RemoveHeadList(Queue) as usize - core::mem::offset_of!(AFD_STORED_DATAGRAM, ListEntry))
+            as PAFD_STORED_DATAGRAM;
+        ExFreePoolWithTag((*Datagram).Address as PVOID, TAG_AFD_TRANSPORT_ADDRESS);
+        ExFreePoolWithTag(Datagram as PVOID, TAG_AFD_STORED_DATAGRAM);
+    }
 
     if !(*FCB).EventSelect.is_null() {
         ObDereferenceObject((*FCB).EventSelect as PVOID);
@@ -1061,26 +1073,8 @@ unsafe fn AfdDisconnect(
 
     UnlockAndMaybeComplete(FCB, Status, Irp, 0)
 }
-#[no_mangle]
-pub unsafe extern "system" fn AfdQueryFsDeviceInfo(
-    _DeviceObject: PDEVICE_OBJECT,
-    Buffer: PFILE_FS_DEVICE_INFORMATION,
-    Length: *mut u32,
-) -> i32 {
-    if *Length >= core::mem::size_of::<FILE_FS_DEVICE_INFORMATION>() as u32 {
-        (*Buffer).Characteristics = 0;
-        (*Buffer).DeviceType = FILE_DEVICE_NAMED_PIPE;
-
-        *Length -= core::mem::size_of::<FILE_FS_DEVICE_INFORMATION>() as u32;
-
-        return STATUS_SUCCESS;
-    } else {
-        return STATUS_INFO_LENGTH_MISMATCH;
-    }
-}
-
 unsafe fn AfdQueryVolumeInformation(
-    DeviceObject: PDEVICE_OBJECT,
+    _DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     IrpSp: PIO_STACK_LOCATION,
 ) -> i32 {
@@ -1095,7 +1089,17 @@ unsafe fn AfdQueryVolumeInformation(
 
     match InfoClass {
         _ if InfoClass == _FSINFOCLASS_FileFsDeviceInformation as i32 => {
-            Status = AfdQueryFsDeviceInfo(DeviceObject, Buffer as PFILE_FS_DEVICE_INFORMATION, &mut Length);
+            // The C's AfdQueryFsDeviceInfo
+            let Size = core::mem::size_of::<FILE_FS_DEVICE_INFORMATION>() as u32;
+            if Length >= Size {
+                let Info = Buffer as PFILE_FS_DEVICE_INFORMATION;
+                (*Info).Characteristics = 0;
+                (*Info).DeviceType = FILE_DEVICE_NAMED_PIPE;
+                Length -= Size;
+                Status = STATUS_SUCCESS;
+            } else {
+                Status = STATUS_INFO_LENGTH_MISMATCH;
+            }
         }
         _ => {}
     }
@@ -1550,9 +1554,7 @@ pub unsafe extern "system" fn AfdCancelHandler(
     DbgPrint(b"WARNING!!! IRP cancellation race could lead to a process hang! (Function: %u)\n\0".as_ptr() as PCHAR, Function);
 }
 
-unsafe extern "system" fn AfdUnload(DriverObject: PDRIVER_OBJECT) {
-    let _ = DriverObject;
-}
+extern "system" fn AfdUnload(_DriverObject: PDRIVER_OBJECT) {}
 
 #[no_mangle]
 pub unsafe extern "system" fn DriverEntry(

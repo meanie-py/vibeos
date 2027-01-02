@@ -58,8 +58,21 @@ pub unsafe fn TakeNextRecvWindow(FCB: PAFD_FCB) {
     (*FCB).NextRecvWindow = core::ptr::null_mut();
 }
 
-/// Asks the transport for the next datagram, unless a receive is under way or as much is queued as
-/// Recv.Size allows. The socket is locked.
+/// What a queued datagram takes besides its bytes: its record, the sender's address and the headers of
+/// the two allocations, rounded up.
+const DATAGRAM_OVERHEAD: usize = 128;
+/// The most memory the queue of one socket takes, whatever its receive size is.
+const MAX_QUEUE_MEMORY: usize = 0x80000;
+
+/// The bytes of the queued datagrams stay within the receive size, and the memory the queue really
+/// takes within a limit of its own. An empty datagram counts there too.
+fn QueueHasRoom(FCB: &AFD_FCB) -> bool {
+    FCB.Recv.Content < FCB.Recv.Size
+        && FCB.Recv.Content as usize + FCB.QueuedDatagrams as usize * DATAGRAM_OVERHEAD < MAX_QUEUE_MEMORY
+}
+
+/// Asks the transport for the next datagram, unless a receive is under way or the queue is full.
+/// The socket is locked.
 pub unsafe fn PostDatagramReceive(FCB: PAFD_FCB) -> NTSTATUS {
     if !(*FCB).ReceiveIrp.InFlightRequest.is_null()
         || (*FCB).TdiReceiveClosed != 0
@@ -70,7 +83,7 @@ pub unsafe fn PostDatagramReceive(FCB: PAFD_FCB) -> NTSTATUS {
 
     TakeNextRecvWindow(FCB);
 
-    if (*FCB).Recv.Content >= (*FCB).Recv.Size {
+    if !QueueHasRoom(&*FCB) {
         return STATUS_SUCCESS;
     }
 
@@ -675,7 +688,9 @@ unsafe fn SatisfyPacketRecvRequest(
     (*Irp).IoStatus.Information = *TotalBytesCopied as _;
 
     if ((*RecvReq).TdiFlags & TDI_RECEIVE_PEEK) == 0 {
-        (*FCB).Recv.Content -= (*DatagramRecv).Len;
+        // shutdown() sets Content to 0 and leaves the datagrams in the queue.
+        (*FCB).Recv.Content = (*FCB).Recv.Content.saturating_sub((*DatagramRecv).Len);
+        (*FCB).QueuedDatagrams -= 1;
         ExFreePoolWithTag((*DatagramRecv).Address as PVOID, TAG_AFD_TRANSPORT_ADDRESS);
         ExFreePoolWithTag(DatagramRecv as PVOID, TAG_AFD_STORED_DATAGRAM);
     }
@@ -727,6 +742,9 @@ pub unsafe extern "system" fn AfdConnectedSocketReadData(
     RecvReq = LockRequest(Irp, IrpSp, 0u8, &mut LockMode) as PAFD_RECV_INFO;
     if RecvReq.is_null() {
         return UnlockAndMaybeComplete(FCB, STATUS_NO_MEMORY, Irp, 0);
+    }
+    if (*FCB).Flags & AFD_ENDPOINT_CONNECTIONLESS != 0 && (*RecvReq).BufferCount == 0 {
+        return UnlockAndMaybeComplete(FCB, STATUS_INVALID_PARAMETER, Irp, 0);
     }
 
     AFD_DbgPrint!(
@@ -791,6 +809,7 @@ pub unsafe extern "system" fn AfdConnectedSocketReadData(
         } else {
             (*FCB).PollState &= !AFD_EVENT_RECEIVE;
             // Under way already, unless the transport refused the last one.
+            // Before the IRP is queued: the transport completes receives from its worker, never inside this call.
             PostDatagramReceive(FCB);
             return LeaveIrpUntilLater(FCB, Irp, FUNCTION_RECV);
         }
@@ -860,7 +879,6 @@ pub unsafe extern "system" fn PacketSocketRecvComplete(
     let mut DatagramRecv: PAFD_STORED_DATAGRAM;
     let DGSize: UINT = (*Irp).IoStatus.Information as UINT + core::mem::size_of::<AFD_STORED_DATAGRAM>() as UINT;
     let mut NextIrpEntry: PLIST_ENTRY;
-    let mut DatagramRecvEntry: PLIST_ENTRY;
 
     UNREFERENCED_PARAMETER!(DeviceObject as PVOID);
 
@@ -896,13 +914,7 @@ pub unsafe extern "system" fn PacketSocketRecvComplete(
             IoCompleteRequest(NextIrp, IO_NETWORK_INCREMENT);
         }
 
-        while !IsListEmpty(core::ptr::addr_of_mut!((*FCB).DatagramList)) {
-            DatagramRecvEntry = RemoveHeadList(core::ptr::addr_of_mut!((*FCB).DatagramList));
-            DatagramRecv = (DatagramRecvEntry as usize - core::mem::offset_of!(AFD_STORED_DATAGRAM, ListEntry)) as PAFD_STORED_DATAGRAM;
-            ExFreePoolWithTag((*DatagramRecv).Address as PVOID, TAG_AFD_TRANSPORT_ADDRESS);
-            ExFreePoolWithTag(DatagramRecv as PVOID, TAG_AFD_STORED_DATAGRAM);
-        }
-
+        // AfdCloseSocket frees what is queued.
         SocketStateUnlock(FCB);
         return STATUS_FILE_CLOSED;
     }
@@ -955,6 +967,7 @@ pub unsafe extern "system" fn PacketSocketRecvComplete(
         return Status;
     } else {
         (*FCB).Recv.Content += (*DatagramRecv).Len;
+        (*FCB).QueuedDatagrams += 1;
         InsertTailList(
             core::ptr::addr_of_mut!((*FCB).DatagramList),
             core::ptr::addr_of_mut!((*DatagramRecv).ListEntry),
@@ -1068,6 +1081,9 @@ pub unsafe extern "system" fn AfdPacketSocketReadData(
     if RecvReq.is_null() {
         return UnlockAndMaybeComplete(FCB, STATUS_NO_MEMORY, Irp, 0);
     }
+    if (*RecvReq).BufferCount == 0 {
+        return UnlockAndMaybeComplete(FCB, STATUS_INVALID_PARAMETER, Irp, 0);
+    }
 
     AFD_DbgPrint!(
         MID_TRACE,
@@ -1136,6 +1152,7 @@ pub unsafe extern "system" fn AfdPacketSocketReadData(
     } else {
         (*FCB).PollState &= !AFD_EVENT_RECEIVE;
         // Under way already, unless the transport refused the last one.
+        // Before the IRP is queued: the transport completes receives from its worker, never inside this call.
         PostDatagramReceive(FCB);
         return LeaveIrpUntilLater(FCB, Irp, FUNCTION_RECV);
     }

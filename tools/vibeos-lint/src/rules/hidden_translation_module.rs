@@ -2,9 +2,9 @@
 //!
 //! Commenting out `pub mod X;` is how a translation gets hidden from the build so a smoke goes
 //! green while the C version runs instead. That hides the bug from the smoke harness, which is
-//! the diagnostic tool, and leaves paid output dead on disk with nothing saying so. Either fix
-//! the module and re-enable it, delete it with the user's approval, or say why it is off with
-//! `// nolint(hidden_translation_module): <reason>` on the same line.
+//! the diagnostic tool, and leaves the file dead on disk with nothing saying so. Either fix
+//! the module and re-enable it, delete it if nothing uses it (AGENTS.md says how), or say why
+//! it is off with `// nolint(hidden_translation_module): <reason>` on the same line.
 use crate::{Corpus, Rule, SourceSet};
 use regex::Regex;
 use std::path::Path;

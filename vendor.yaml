@@ -667,7 +667,7 @@ trees:
         dlg.c, and only under FT_DEBUG_LOGGING), and ftdebug.h includes dlg.h only under
         that same option, which stays off. The files are in the tree, though, and their
         grant is theirs, not FreeType's.
-    modified: yes  # 15 files vs 2.14.3, ALL __REACTOS__-guarded; see patch
+    modified: yes  # 16 files vs 2.14.3, ALL __REACTOS__-guarded; see patch
     patch: vendor-patches/freetype.patch
     version:
       file: vendor/freetype/include/freetype/freetype.h
