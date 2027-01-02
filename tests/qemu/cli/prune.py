@@ -415,6 +415,10 @@ def _prune(args, repo: Path) -> int:
         mark = "PRUNE " if c.eligible else "keep  "
         note = "" if c.eligible else f"  ({c.skip_reason})"
         print(f"  {mark} {_fmt(c.total)}  {c.worktree.name}{note}")
+        # Each folder that would go, so that whoever knows of something that must stay can look.
+        for d, size in c.dirs if c.eligible and not apply else []:
+            shown = d.relative_to(c.worktree) if d.is_relative_to(c.worktree) else d
+            print(f"           {_fmt(size)}  {shown}")
     print()
     print(f"  reclaimable: {_fmt(reclaim)}   held (in use/recent): {_fmt(held)}")
     if budget is not None and held > budget * 1024**3:

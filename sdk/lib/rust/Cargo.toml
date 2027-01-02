@@ -701,6 +701,7 @@ members = [
     "fsrtl-mcb-test",
     "fsrtl-mcb-test/kernel",
     "usbxhci-pipe-test",
+    "dbghelp-exports-test",
     "winetrace-shim",
     "classpnp-rust",
     "disk-rust",
