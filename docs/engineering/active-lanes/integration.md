@@ -270,8 +270,9 @@ cause, not just the instance.
 ## Rules that still apply
 
 Everything in `AGENTS.md`. In particular: never revert a Rust translation to C or hide one
-from the build to get a gate green; never delete a translated `.rs`; never run a paid
-`rustconv translate`; never broad-kill QEMUs (`./vibeos-cli kill`); report every landing to
+from the build to get a gate green; take a deleted `.rs` only if the request names it and what
+replaces it, nothing uses it, and the control plane agrees (the landing text names it too);
+never run a paid `rustconv translate`; never broad-kill QEMUs (`./vibeos-cli kill`); report every landing to
 the user.
 
 ## Owed (not yet built)
