@@ -145,3 +145,39 @@ def test_a_disk_that_cannot_be_judged_is_a_problem(volume):
     assert fat_folders.check(bytes(64 * SECTOR)).problems == ["no FAT volume on the disk"]
     volume.disk[START + 54 : START + 90] = bytes(36)
     assert fat_folders.check(bytes(volume.disk)).problems
+
+
+def test_the_system_is_on_the_active_partition():
+    first = bytearray(512)
+    for n, (active, kind, start) in enumerate([(0, 0x07, 1), (0, 0x0C, 2048), (0x80, 0x0C, 9000)]):
+        at = 0x1BE + 16 * n
+        first[at], first[at + 4] = active, kind
+        struct.pack_into("<I", first, at + 8, start)
+    assert fat_folders.system_volume(first) == 9000 * 512
+    first[0x1BE + 32] = 0  # none is active: the first that is FAT
+    assert fat_folders.system_volume(first) == 2048 * 512
+
+
+def test_only_the_marks_of_a_shutdown_are_set_back():
+    before = Volume(32).disk[START:]
+    struct.pack_into("<H", before, 48, 1)
+    for n in range(2):
+        struct.pack_into("<I", before, (RESERVED + n * TABLE_SECTORS) * SECTOR + 4, 0x0FFFFFFF)
+    struct.pack_into("<I", before, SECTOR + 492, 2)
+    marks = [(RESERVED + n * TABLE_SECTORS) * SECTOR + 7 for n in range(2)]
+    after = bytearray(before)
+    for at in marks:
+        after[at] = 0xFF
+    struct.pack_into("<I", after, SECTOR + 492, 3)
+
+    def settled(volume: bytearray) -> bytes:
+        copy = bytearray(volume)
+        fat_folders.set_back_shutdown_marks(copy)
+        return bytes(copy)
+
+    assert before != after and settled(before) == settled(after)
+    # Any other byte still counts: the free clusters, the rest of entry 1, entry 2, a file.
+    for at in (SECTOR + 488, marks[0] - 1, marks[1] + 1, len(after) - 1):
+        changed = bytearray(after)
+        changed[at] ^= 1
+        assert settled(changed) != settled(before), at
