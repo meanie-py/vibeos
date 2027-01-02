@@ -1813,7 +1813,7 @@ static MUI_ENTRY roRODeletePartitionEntries[] =
         19,
         "ATEN\336IE: Toate datele de pe aceast\343 parti\376ie vor fi pierdute!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

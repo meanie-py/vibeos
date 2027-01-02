@@ -6,6 +6,7 @@ command". The command is the user-mode base TU's compiler/target/global flags pl
 own derived include path and defines.
 """
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -99,3 +100,15 @@ def test_unicode_comes_from_the_native_answer_not_the_cells_cmake(tmp_path, monk
     _patch(monkeypatch, tmp_path, mod, unicode=None)
     with pytest.raises(macro_authority.MacroAuthorityError, match="UNICODE is unsettled"):
         macro_authority._derived_cargo_user_entry(tmp_path, "amd64", src)
+
+
+def test_the_base_tu_is_still_compiled_as_c():
+    """A flipped base TU has no compile command, and every cargo-linked module silently lost its
+    own with it (ufat.c). Fix: name another plain user-mode .c in _USER_BASE_TU."""
+    repo = Path(__file__).resolve().parents[3]
+    tu = repo / macro_authority._USER_BASE_TU
+    assert tu.is_file()
+    cmake = "".join(p.read_text() for p in tu.parent.glob("*.cmake"))
+    cmake += (tu.parent / "CMakeLists.txt").read_text()
+    live = [line.split("#")[0] for line in cmake.splitlines()]
+    assert any(re.search(rf"\b{re.escape(tu.name)}\b", line) for line in live)

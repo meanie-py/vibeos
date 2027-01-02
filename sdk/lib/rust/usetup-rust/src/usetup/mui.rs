@@ -1819,18 +1819,16 @@ mod MUIDisplayError_export {
 }
 #[no_mangle]
 pub unsafe extern "C" fn MUIGetString(Number: ULONG) -> PCSTR {
-    let mut i: u32;
-    let entry: *const MUI_STRING;
     let mut szErr: [i8; 128] = [0; 128];
 
-    entry = FindMUIStringEntries();
-    if !entry.is_null() {
-        i = 0;
-        while (*entry.offset(i as isize)).Number != 0 {
-            if ((*entry.offset(i as isize)).Number) as u32 == Number {
-                return (*entry.offset(i as isize)).String;
+    // Not in the C: a text that the language doesn't have yet is shown in English
+    let English = &raw const enUSStrings as *const MUI_STRING;
+    for mut entry in [FindMUIStringEntries(), English] {
+        while !entry.is_null() && (*entry).Number != 0 {
+            if (*entry).Number as u32 == Number {
+                return (*entry).String;
             }
-            i = i.wrapping_add(1);
+            entry = entry.add(1);
         }
     }
 

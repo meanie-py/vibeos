@@ -6594,6 +6594,8 @@ pub const IDS_ERROR_CREATE_PARTITION: u32 = 5305;
 pub const IDS_WARN_DELETE_PARTITION_TITLE: u32 = 5306;
 pub const IDS_WARN_DELETE_PARTITION: u32 = 5307;
 pub const IDS_WARN_DELETE_MBR_EXTENDED_PARTITION: u32 = 5308;
+pub const IDS_WARN_FORMAT_PARTITION: u32 = 5321;
+pub const IDS_WARN_DISK_HOLDS_DATA: u32 = 5322;
 pub const IDS_ERROR_WRITE_PTABLE: u32 = 5309;
 pub const IDS_ERROR_SYSTEM_PARTITION: u32 = 5310;
 pub const IDS_ERROR_FORMAT_UNRECOGNIZED_VOLUME: u32 = 5311;
@@ -12143,6 +12145,7 @@ pub struct _DISKENTRY {
     pub SectorAlignment: ULONG,
     pub CylinderAlignment: ULONG,
     pub BiosFound: BOOLEAN,
+    pub HoldsUnknownData: BOOLEAN,
     pub HwAdapterNumber: ULONG,
     pub HwControllerNumber: ULONG,
     pub HwDiskNumber: ULONG,

@@ -1662,7 +1662,7 @@ static MUI_ENTRY huHUDeletePartitionEntries[] =
         19,
         "FIGYELEM: A part\241ci\242n l\202v\213 \224sszes adat el fog veszni!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

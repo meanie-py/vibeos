@@ -282,6 +282,8 @@ and only contain letters, digits, dashes and periods. Spaces are not allowed."
     IDS_WARN_DELETE_PARTITION_TITLE "Delete partition?"
     IDS_WARN_DELETE_PARTITION "Are you sure you want to delete the selected partition?"
     IDS_WARN_DELETE_MBR_EXTENDED_PARTITION "Are you sure you want to delete the selected extended partition and ALL the logical partitions it contains?"
+    IDS_WARN_FORMAT_PARTITION "VAROITUS: Kaikki tällä osiolla olevat tiedot menetetään!"
+    IDS_WARN_DISK_HOLDS_DATA "Tällä levyllä ei ole osiotaulua, mutta se ei ole tyhjä. Sillä näyttää olevan tietoja, joita asennusohjelma ei osaa lukea.\n\nVAROITUS: Kaikki tällä levyllä olevat tiedot menetetään!"
 
     IDS_ERROR_WRITE_PTABLE "Setup failed to write partition tables."
 

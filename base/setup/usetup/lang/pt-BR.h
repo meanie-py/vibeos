@@ -1797,7 +1797,7 @@ static MUI_ENTRY ptBRDeletePartitionEntries[] =
         19,
         "CUIDADO: todos os dados da parti\207\306o ser\306o perdidos!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

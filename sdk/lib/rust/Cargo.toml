@@ -690,6 +690,7 @@ members = [
     "sysaudio-rust",
     "sysaudio-difftest",
     "audio-convert-difftest",
+    "setuplib-difftest",
     "gendib-difftest",
     "mmixer-difftest",
     "mmebuddy-difftest",

@@ -1776,7 +1776,7 @@ static MUI_ENTRY svSEDeletePartitionEntries[] =
         19,
         "VARNING: Alla data p\206 denna partition kommer att f\224rloras!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

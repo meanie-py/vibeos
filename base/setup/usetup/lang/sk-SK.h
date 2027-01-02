@@ -1776,7 +1776,7 @@ static MUI_ENTRY skSKDeletePartitionEntries[] =
         19,
         "UPOZORNENIE: V\347etky \243daje na tejto oblasti sa nen\240vratne stratia!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

@@ -969,6 +969,7 @@ together, plus a foundational arm64-interrupts effort that ends the polling clas
   MBR tables; the kernel, the disk drivers and the loader do read GPT. Large. In steps: show such a disk, install into an existing partition, share
   the EFI system partition with Windows without changing its files, add an entry to the firmware's boot menu (the kernel can't
   write those yet), create partitions in free space. UEFI only at first.
+  Text setup says that it can't install there yet and goes back to the list, with nothing written.
   **Owner:** CRT, after the storage work. **Plan:** this entry. **Next:** see what upstream has by now, then list GPT partitions without writing anything.
   **Done when:** in QEMU, VibeOS installs beside a prepared Windows layout on a GPT disk and starts from the firmware's menu, and
   every other partition and every file that was on the EFI system partition is unchanged.
@@ -1981,6 +1982,25 @@ Open items moved out of docs archived that day. None has an owner.
 > load. If it comes back, it reopens with all its old evidence. A flake whose cause is proven and fixed closes
 > with a test that fails without the fix; it needs no count.
 
+- **Setup's warnings about lost data are unchecked in most languages (OPEN, 2027-01-01, owner none).** An agent
+  translated `IDS_WARN_DISK_HOLDS_DATA` for all languages in `base/setup/reactos/lang`, and `IDS_WARN_FORMAT_PARTITION` for
+  Finnish, Hebrew, Hindi, Japanese, Norwegian, Vietnamese and Chinese; the rest of the latter comes from text setup's own texts.
+  No native speaker has read them. Text setup shows its new lines in English where a language lacks them.
+  Two older gaps in the same tables: Hungarian has no page for another system partition (`CHANGE_SYSTEM_PARTITION`), so setup
+  shows an error box there, and in Romanian one line of the file system page covers another.
+  **Done when** somebody who speaks the language has read each of them, and text setup has the new lines in every language.
+- **Setup can check a volume that the user backed out of after a failed format (OPEN, 2027-01-01, owner none).**
+  `FsVolCommitOpsQueue` marks the system and install volumes for checking. When a format ends in `STATUS_NOT_SUPPORTED`,
+  the file system page comes again, and Escape there returns to the list of partitions with both marks still set. The C does the same.
+  **Done when** the marks are gone after that Escape.
+- **On a BIOS PC whose first disk holds data without a partition table, setup can't install onto another disk (OPEN,
+  2027-01-01, owner none).** The BIOS starts from the first disk, and setup leaves that one alone. Text setup says so and
+  names the way out, another boot order; the graphical one only says that there is no system partition.
+  **Done when** the graphical setup says it too.
+- **Graphical setup: no test formats a partition that held files, to the end (OPEN, 2027-01-02, owner conformance).**
+  The payload `setupgui` stops at Cancel. Found by reading: if the record of the chosen format can't be allocated,
+  the dialog still counts as answered and setup goes on without formatting (the C does the same).
+  **Done when** a payload case formats an NTFS partition on a scratch disk and the install onto it starts.
 - **Setup can't install on arm64 (OPEN, 2027-01-01, from reading, no owner).** `txtsetup.sif` has no
   `[Computer.NTarm64]`, `[Map.Computer.NTarm64]` and `[SourceDisksNames.arm64]`, so
   `CreateComputerTypeList` (setuplib `settings.rs`) has nothing to offer. The C has no arm64 branch

@@ -1778,7 +1778,7 @@ static MUI_ENTRY ltLTDeletePartitionEntries[] =
         19,
         "WARNING: All data on this partition will be lost!",
         TEXT_STYLE_NORMAL,
-        TEXT_ID_STATIC
+        TEXT_ID_DATA_LOST
     },
     {
         8,

@@ -11,17 +11,18 @@ from PIL import Image
 from tests.qemu import ovmf
 from tests.qemu import setupscreen as screen
 
-FONT = screen.FONT.read_bytes()
 
-
-def drawn(lines: list[str], size: tuple[int, int]) -> Image.Image:
+def drawn(
+    lines: list[str], size: tuple[int, int], path=screen.FONT, codepage: str = "cp437"
+) -> Image.Image:
     """`lines` as white on blue, centred at the largest whole scale."""
+    font = path.read_bytes()
     small = Image.new("RGB", (640, 400), (0, 0, 0xAA))
     for row, line in enumerate(lines):
-        for column, c in enumerate(line.encode("cp437")):
+        for column, c in enumerate(line.encode(codepage)):
             for y in range(8):
                 for x in range(8):
-                    if FONT[c * 8 + y] >> (7 - x) & 1:
+                    if font[c * 8 + y] >> (7 - x) & 1:
                         small.putpixel((column * 8 + x, row * 8 + y), (0xFF, 0xFF, 0xFF))
     scale = min(size[0] // 640, size[1] // 400)
     big = small.resize((640 * scale, 400 * scale), resample=0)
@@ -43,6 +44,23 @@ def test_text_is_read_back_at_every_size(size):
     assert rows[:4] == ["", lines[1], "\u2551 50%", lines[3]]
     assert len(rows) == 50 and not any(rows[4:])
     assert screen.page(rows) == "registry"
+
+
+def test_the_western_font_is_read_too():
+    lines = ["Bestätigen Sie die Auswahl: größer, ÄÖÜ", "│ G = Formatieren? [C:] │"]
+    rows = screen.read(drawn(lines, (1280, 800), screen.WESTERN_FONT, "cp850"))
+    assert rows[:2] == lines
+
+
+def test_the_loader_font_reads_the_same_with_the_western_one_added():
+    loader = screen._FONTS[:1]
+    assert len(loader[0]) > 200
+    for pixels in loader[0]:
+        for paper in (0, 1):
+            points = [b"ab"[p ^ paper : (p ^ paper) + 1] for p in pixels]
+            if len(set(points)) == 2:
+                alone = screen._character(points, loader)
+                assert alone != screen.UNKNOWN and screen._character(points) == alone
 
 
 def test_a_line_broken_by_setup_still_names_its_page():

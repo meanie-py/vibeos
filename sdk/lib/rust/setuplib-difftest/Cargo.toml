@@ -1,0 +1,6 @@
+# Host tests for the parts of setuplib-rust that need no Windows (std, `cargo test`, no QEMU).
+[package]
+name = "setuplib-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
