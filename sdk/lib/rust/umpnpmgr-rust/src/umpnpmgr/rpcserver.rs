@@ -38,9 +38,6 @@ pub unsafe extern "system" fn RpcServerThread(lpParameter: LPVOID) -> DWORD {
 
     // DPRINT removed
 
-    InitializeListHead(&mut NotificationListHead);
-    RtlInitializeResource(&mut NotificationListLock);
-
     Status = RpcServerUseProtseqEpW(
         w!("ncacn_np") as PWSTR,
         20,
