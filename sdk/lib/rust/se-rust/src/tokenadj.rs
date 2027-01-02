@@ -105,6 +105,62 @@ unsafe fn SepAdjustPrivileges(
     STATUS_SUCCESS
 }
 
+/// What an adjustment of groups changes: how many, and the bytes their SIDs take.
+#[derive(Clone, Copy, Default)]
+struct ChangedGroups {
+    count: ULONG,
+    sid_length: ULONG,
+}
+
+impl ChangedGroups {
+    /// Where the SIDs start in a TOKEN_GROUPS with this many entries.
+    fn sids_at(self) -> ULONG {
+        (core::mem::offset_of!(TOKEN_GROUPS, Groups)
+            + self.count as usize * core::mem::size_of::<SID_AND_ATTRIBUTES>()) as ULONG
+    }
+
+    fn length(self) -> ULONG {
+        self.sids_at() + self.sid_length
+    }
+}
+
+/// The list of previous groups: the entries, then their SIDs in the same order.
+struct PreviousGroups {
+    /// Room for `all.length()` bytes.
+    buffer: PTOKEN_GROUPS,
+    /// Where the caller finds it; the entries point there.
+    address: PTOKEN_GROUPS,
+    all: ChangedGroups,
+}
+
+impl PreviousGroups {
+    /// Adds `group` behind the `so_far` ones.
+    ///
+    /// # Safety
+    /// `buffer` is as long as the type says, and `group`'s SID is the token's own.
+    unsafe fn add(&self, so_far: ChangedGroups, group: SID_AND_ATTRIBUTES) {
+        let at = (self.all.sids_at() + so_far.sid_length) as usize;
+        let length = RtlLengthSid(group.Sid) as usize;
+        if so_far.count >= self.all.count || at + length > self.all.length() as usize {
+            return; // the token's lock is held since it was measured, so this can't be
+        }
+        core::ptr::copy_nonoverlapping(
+            group.Sid as *const u8,
+            self.buffer.cast::<u8>().add(at),
+            length,
+        );
+        (&raw mut (*self.buffer).Groups)
+            .cast::<SID_AND_ATTRIBUTES>()
+            .add(so_far.count as usize)
+            .write(SID_AND_ATTRIBUTES {
+                Sid: self.address.cast::<u8>().wrapping_add(at) as _,
+                Attributes: group.Attributes,
+            });
+    }
+}
+
+/// Enables and disables groups as `NewState` says, or all as they are by default. Without
+/// `ApplyChanges` it only tells in `Changed` what would change.
 unsafe fn SepAdjustGroups(
     Token: PTOKEN,
     NewState: PSID_AND_ATTRIBUTES,
@@ -112,84 +168,55 @@ unsafe fn SepAdjustGroups(
     ApplyChanges: BOOLEAN,
     ResetToDefaultStates: BOOLEAN,
     ChangesMade: PBOOLEAN,
-    PreviousGroupsState: PTOKEN_GROUPS,
-    ChangedGroups: *mut ULONG,
+    Previous: Option<&PreviousGroups>,
+    Changed: &mut ChangedGroups,
 ) -> NTSTATUS {
     let mut GroupsCount: ULONG = 0;
-    let mut ChangeCount: ULONG = 0;
-    let mut NewAttributes: ULONG = 0;
 
     *ChangesMade = 0u8;
+    *Changed = ChangedGroups::default();
 
-    for GroupsInToken in 0..(*Token).UserAndGroupCount {
-        if ResetToDefaultStates != 0 {
-            if ((*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes & SE_GROUP_ENABLED_BY_DEFAULT != 0) &&
-                ((*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes & SE_GROUP_ENABLED == 0)
-            {
-                NewAttributes = (*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes | SE_GROUP_ENABLED;
-            } else if ((*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes & SE_GROUP_ENABLED_BY_DEFAULT == 0) &&
-                ((*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes & SE_GROUP_ENABLED != 0)
-            {
-                NewAttributes = (*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes & !SE_GROUP_ENABLED;
-            } else {
-                continue;
-            }
+    // The first entry is the user, which isn't one of the groups.
+    for i in 1..(*Token).UserAndGroupCount as usize {
+        let group = (*Token).UserAndGroups.add(i);
+        let Attributes = (*group).Attributes;
+        let Enable = if ResetToDefaultStates != 0 {
+            Attributes & SE_GROUP_ENABLED_BY_DEFAULT != 0
         } else {
-            let mut GroupsInList = 0;
-            while GroupsInList < NewStateCount {
-                if RtlEqualSid(
-                    ((*(*Token).UserAndGroups.add(GroupsInToken as usize))).Sid,
-                    (*NewState.offset(GroupsInList as isize)).Sid,
-                ) != 0
-                {
-                    if ((*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes & SE_GROUP_MANDATORY != 0) &&
-                        ((*NewState.offset(GroupsInList as isize)).Attributes & SE_GROUP_ENABLED == 0)
-                    {
-                        DPRINT1!("SepAdjustGroups(): The SID group is mandatory!\n");
-                        return STATUS_CANT_DISABLE_MANDATORY;
-                    }
-
-                    if ((*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes & SE_GROUP_USE_FOR_DENY_ONLY != 0) &&
-                        ((*NewState.offset(GroupsInList as isize)).Attributes & SE_GROUP_ENABLED != 0)
-                    {
-                        DPRINT1!("SepAdjustGroups(): The SID group is for use deny only!\n");
-                        return STATUS_CANT_ENABLE_DENY_ONLY;
-                    }
-
-                    NewAttributes = (*NewState.offset(GroupsInList as isize)).Attributes;
-                    NewAttributes &= SE_GROUP_ENABLED;
-                    NewAttributes |= (*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes & !SE_GROUP_ENABLED;
-                    break;
-                }
-                GroupsInList += 1;
-            }
-
-            if GroupsInList == NewStateCount {
+            let mut list = (0..NewStateCount as usize).map(|j| *NewState.add(j));
+            let Some(wanted) = list.find(|new| RtlEqualSid((*group).Sid, new.Sid) != 0) else {
                 continue;
-            }
-
+            };
             GroupsCount += 1;
-        }
-
-        if (*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes != NewAttributes {
-            if !PreviousGroupsState.is_null() {
-                *(*PreviousGroupsState).Groups.as_mut_ptr().add(ChangeCount as usize) = *(*Token).UserAndGroups.add(GroupsInToken as usize) ;
+            let Enable = wanted.Attributes & SE_GROUP_ENABLED != 0;
+            if Attributes & SE_GROUP_MANDATORY != 0 && !Enable {
+                DPRINT1!("SepAdjustGroups(): The SID group is mandatory!\n");
+                return STATUS_CANT_DISABLE_MANDATORY;
             }
-
-            if ApplyChanges != 0 {
-                (*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes = NewAttributes;
-                *ChangesMade = 1u8;
+            if Attributes & SE_GROUP_USE_FOR_DENY_ONLY != 0 && Enable {
+                DPRINT1!("SepAdjustGroups(): The SID group is for use deny only!\n");
+                return STATUS_CANT_ENABLE_DENY_ONLY;
             }
+            Enable
+        };
 
-            ChangeCount += 1;
+        if (Attributes & SE_GROUP_ENABLED != 0) == Enable {
+            continue;
         }
+        if let Some(previous) = Previous {
+            previous.add(*Changed, *group);
+        }
+        if ApplyChanges != 0 {
+            (*group).Attributes ^= SE_GROUP_ENABLED;
+            *ChangesMade = 1u8;
+        }
+        Changed.count += 1;
+        Changed.sid_length += RtlLengthSid((*group).Sid);
     }
 
-    if !PreviousGroupsState.is_null() {
-        (*PreviousGroupsState).GroupCount = ChangeCount;
+    if let Some(previous) = Previous {
+        (*previous.buffer).GroupCount = Changed.count;
     }
-
-    *ChangedGroups = ChangeCount;
 
     if ResetToDefaultStates == 0 && GroupsCount < NewStateCount {
         DPRINT1!("SepAdjustGroups(): The token hasn't all the groups assigned!\n");
@@ -413,7 +440,7 @@ pub unsafe extern "system" fn NtAdjustGroupsToken(
     let mut Token: PTOKEN = core::ptr::null_mut();
     let mut Status: NTSTATUS;
     let PreviousMode: KPROCESSOR_MODE;
-    let mut ChangeCount: ULONG = 0;
+    let mut Changed = ChangedGroups::default();
     let mut RequiredLength: ULONG = 0;
     let mut CapturedCount: ULONG = 0;
     let mut CapturedLength: ULONG = 0;
@@ -438,6 +465,9 @@ pub unsafe extern "system" fn NtAdjustGroupsToken(
                 Ok(count) => count,
                 Err(s) => return s,
             };
+            if CapturedCount > crate::sid::SE_MAXIMUM_GROUP_LIMIT {
+                return STATUS_INVALID_PARAMETER;
+            }
             NewStateSize = core::mem::size_of::<TOKEN_GROUPS>() as ULONG + 
                           (CapturedCount.saturating_sub(1)) * core::mem::size_of::<SID_AND_ATTRIBUTES>() as ULONG;
 
@@ -512,8 +542,8 @@ pub unsafe extern "system" fn NtAdjustGroupsToken(
                 0u8,
                 ResetToDefault,
                 &mut ChangesMade,
-                core::ptr::null_mut(),
-                &mut ChangeCount,
+                None,
+                &mut Changed,
             );
 
             // C: everything below runs to a Cleanup label that regenerates ModifiedId if
@@ -521,9 +551,12 @@ pub unsafe extern "system" fn NtAdjustGroupsToken(
             // capture. The previous translation disarmed the reference guard instead, so
             // every call leaked a token reference.
             'cleanup: {
+                if Status < 0 {
+                    break 'cleanup;
+                }
+
                 if !PreviousState.is_null() {
-                    RequiredLength = core::mem::size_of::<TOKEN_GROUPS>() as ULONG +
-                                    (ChangeCount.saturating_sub(1)) * core::mem::size_of::<SID_AND_ATTRIBUTES>() as ULONG;
+                    RequiredLength = Changed.length();
 
                     if let Err(s) = probe_write_user(ReturnLength, RequiredLength, PreviousMode) {
                         Status = s;
@@ -538,18 +571,26 @@ pub unsafe extern "system" fn NtAdjustGroupsToken(
 
                 // The C runs this under _SEH2_TRY because it stores into PreviousState, a
                 // user buffer; a fault there forces ChangesMade so the ModifiedId moves.
-                Status = match with_previous_state(PreviousState, RequiredLength, PreviousMode, |ps| {
-                    SepAdjustGroups(
-                        Token,
-                        CapturedGroups,
-                        CapturedCount,
-                        1u8,
-                        ResetToDefault,
-                        &mut ChangesMade,
-                        ps,
-                        &mut ChangeCount,
-                    )
-                }) {
+                let all = Changed;
+                let written =
+                    with_previous_state(PreviousState, RequiredLength, PreviousMode, |ps| {
+                        let previous = PreviousGroups {
+                            buffer: ps,
+                            address: PreviousState,
+                            all,
+                        };
+                        SepAdjustGroups(
+                            Token,
+                            CapturedGroups,
+                            CapturedCount,
+                            1u8,
+                            ResetToDefault,
+                            &mut ChangesMade,
+                            (!ps.is_null()).then_some(&previous),
+                            &mut Changed,
+                        )
+                    });
+                Status = match written {
                     Ok(status) => status,
                     Err(status) => {
                         ChangesMade = 1u8;

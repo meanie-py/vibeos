@@ -6,7 +6,7 @@
 //! 32-bit argument dwords and calls the real 64-bit export. Single-dword arguments are
 //! sign-extended, which keeps guest VAs and negative pseudo-handles (-1, -2) correct.
 //! Entries left `None` need a deep marshaller (`Wow64ManualDispatch`).
-//! Count: 174 auto, 141 manual. Identical for amd64 and arm64 (the generator
+//! Count: 171 auto, 144 manual. Identical for amd64 and arm64 (the generator
 //! refuses to write it otherwise).
 
 // The exports are declared with the table's generic argument types, as the C did in
@@ -105,12 +105,7 @@ unsafe extern "C" fn wow64_thunk_NtAddDriverEntry(a: *mut u32) -> i32 {
     NtAddDriverEntry(ptr(a, 0), long(a, 1))
 }
 
-unsafe extern "system" {
-    fn NtAdjustGroupsToken(_: usize, _: usize, _: *mut c_void, _: usize, _: *mut c_void, _: *mut c_void) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtAdjustGroupsToken(a: *mut u32) -> i32 {
-    NtAdjustGroupsToken(long(a, 0), long(a, 1), ptr(a, 2), long(a, 3), ptr(a, 4), ptr(a, 5))
-}
+// NtAdjustGroupsToken: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtAdjustPrivilegesToken(_: usize, _: usize, _: usize, _: usize, _: usize, _: usize) -> i32;
@@ -292,12 +287,7 @@ unsafe extern "C" fn wow64_thunk_NtCreateJobSet(a: *mut u32) -> i32 {
 
 // NtCreateTimer: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-unsafe extern "system" {
-    fn NtCreateToken(_: *mut c_void, _: usize, _: *mut c_void, _: usize, _: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtCreateToken(a: *mut u32) -> i32 {
-    NtCreateToken(ptr(a, 0), long(a, 1), ptr(a, 2), long(a, 3), ptr(a, 4), ptr(a, 5), ptr(a, 6), ptr(a, 7), ptr(a, 8), ptr(a, 9), ptr(a, 10), ptr(a, 11), ptr(a, 12))
-}
+// NtCreateToken: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtCreateWaitablePort: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
@@ -406,12 +396,7 @@ unsafe extern "C" fn wow64_thunk_NtExtendSection(a: *mut u32) -> i32 {
     NtExtendSection(ptr(a, 0), ptr(a, 1))
 }
 
-unsafe extern "system" {
-    fn NtFilterToken(_: *mut c_void, _: usize, _: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtFilterToken(a: *mut u32) -> i32 {
-    NtFilterToken(ptr(a, 0), long(a, 1), ptr(a, 2), ptr(a, 3), ptr(a, 4), ptr(a, 5))
-}
+// NtFilterToken: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtFindAtom(_: *mut c_void, _: usize, _: *mut c_void) -> i32;
@@ -1550,7 +1535,7 @@ pub static Wow64ThunkTable: [WOW64_THUNK_ENTRY; 315] = [
     WOW64_THUNK_ENTRY { Name: c"NtAddAtom".as_ptr(), Thunk: Some(wow64_thunk_NtAddAtom), Slots: 3 }, // [8]
     WOW64_THUNK_ENTRY { Name: c"NtAddBootEntry".as_ptr(), Thunk: Some(wow64_thunk_NtAddBootEntry), Slots: 2 }, // [9]
     WOW64_THUNK_ENTRY { Name: c"NtAddDriverEntry".as_ptr(), Thunk: Some(wow64_thunk_NtAddDriverEntry), Slots: 2 }, // [10]
-    WOW64_THUNK_ENTRY { Name: c"NtAdjustGroupsToken".as_ptr(), Thunk: Some(wow64_thunk_NtAdjustGroupsToken), Slots: 6 }, // [11]
+    WOW64_THUNK_ENTRY { Name: c"NtAdjustGroupsToken".as_ptr(), Thunk: None, Slots: 6 }, // [11] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtAdjustPrivilegesToken".as_ptr(), Thunk: Some(wow64_thunk_NtAdjustPrivilegesToken), Slots: 6 }, // [12]
     WOW64_THUNK_ENTRY { Name: c"NtAlertResumeThread".as_ptr(), Thunk: Some(wow64_thunk_NtAlertResumeThread), Slots: 2 }, // [13]
     WOW64_THUNK_ENTRY { Name: c"NtAlertThread".as_ptr(), Thunk: Some(wow64_thunk_NtAlertThread), Slots: 1 }, // [14]
@@ -1596,7 +1581,7 @@ pub static Wow64ThunkTable: [WOW64_THUNK_ENTRY; 315] = [
     WOW64_THUNK_ENTRY { Name: c"NtCreateSymbolicLinkObject".as_ptr(), Thunk: None, Slots: 4 }, // [54] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtCreateThread".as_ptr(), Thunk: None, Slots: 8 }, // [55] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtCreateTimer".as_ptr(), Thunk: None, Slots: 4 }, // [56] MANUAL: listed in --manual-list (struct layout)
-    WOW64_THUNK_ENTRY { Name: c"NtCreateToken".as_ptr(), Thunk: Some(wow64_thunk_NtCreateToken), Slots: 13 }, // [57]
+    WOW64_THUNK_ENTRY { Name: c"NtCreateToken".as_ptr(), Thunk: None, Slots: 13 }, // [57] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtCreateWaitablePort".as_ptr(), Thunk: None, Slots: 5 }, // [58] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtDebugActiveProcess".as_ptr(), Thunk: Some(wow64_thunk_NtDebugActiveProcess), Slots: 2 }, // [59]
     WOW64_THUNK_ENTRY { Name: c"NtDebugContinue".as_ptr(), Thunk: Some(wow64_thunk_NtDebugContinue), Slots: 3 }, // [60]
@@ -1618,7 +1603,7 @@ pub static Wow64ThunkTable: [WOW64_THUNK_ENTRY; 315] = [
     WOW64_THUNK_ENTRY { Name: c"NtEnumerateSystemEnvironmentValuesEx".as_ptr(), Thunk: Some(wow64_thunk_NtEnumerateSystemEnvironmentValuesEx), Slots: 3 }, // [76]
     WOW64_THUNK_ENTRY { Name: c"NtEnumerateValueKey".as_ptr(), Thunk: Some(wow64_thunk_NtEnumerateValueKey), Slots: 6 }, // [77]
     WOW64_THUNK_ENTRY { Name: c"NtExtendSection".as_ptr(), Thunk: Some(wow64_thunk_NtExtendSection), Slots: 2 }, // [78]
-    WOW64_THUNK_ENTRY { Name: c"NtFilterToken".as_ptr(), Thunk: Some(wow64_thunk_NtFilterToken), Slots: 6 }, // [79]
+    WOW64_THUNK_ENTRY { Name: c"NtFilterToken".as_ptr(), Thunk: None, Slots: 6 }, // [79] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtFindAtom".as_ptr(), Thunk: Some(wow64_thunk_NtFindAtom), Slots: 3 }, // [80]
     WOW64_THUNK_ENTRY { Name: c"NtFlushBuffersFile".as_ptr(), Thunk: None, Slots: 2 }, // [81] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtFlushInstructionCache".as_ptr(), Thunk: None, Slots: 3 }, // [82] MANUAL: listed in --manual-list (struct layout)

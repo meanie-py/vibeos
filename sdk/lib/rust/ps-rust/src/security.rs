@@ -466,7 +466,8 @@ unsafe fn reference_process_token(
 
     Status = ObReferenceObjectByHandle(
         ProcessHandle,
-        PROCESS_QUERY_INFORMATION,
+        // The limited query right is enough, as on Windows since Vista.
+        PROCESS_QUERY_LIMITED_INFORMATION,
         PsProcessType as POBJECT_TYPE,
         ExGetPreviousMode(),
         core::ptr::addr_of_mut!(Process) as *mut PVOID,

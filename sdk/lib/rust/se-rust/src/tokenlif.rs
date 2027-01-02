@@ -123,6 +123,7 @@ const TOKEN_SANDBOX_INERT: ULONG = 0x40;
 const SE_GROUP_MANDATORY: ULONG = 0x00000001;
 const SE_GROUP_ENABLED: ULONG = 0x00000004;
 const SE_GROUP_ENABLED_BY_DEFAULT: ULONG = 0x00000002;
+const SE_GROUP_OWNER: ULONG = 0x00000008;
 const SE_GROUP_USE_FOR_DENY_ONLY: ULONG = 0x00000010;
 
 const SE_PRIVILEGE_ENABLED: ULONG = 0x00000002;
@@ -1112,8 +1113,17 @@ unsafe fn SepPerformTokenFiltering(
                     (*access_token.as_ptr()).DefaultOwnerIndex = 0;
                 }
 
-                (*(*access_token.as_ptr()).UserAndGroups.offset(groups_in_token as isize)).Attributes &= !(SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT);
-                (*(*access_token.as_ptr()).UserAndGroups.offset(groups_in_token as isize)).Attributes |= SE_GROUP_USE_FOR_DENY_ONLY;
+                (*(*access_token.as_ptr())
+                    .UserAndGroups
+                    .offset(groups_in_token as isize))
+                .Attributes &= !(SE_GROUP_MANDATORY
+                    | SE_GROUP_ENABLED
+                    | SE_GROUP_ENABLED_BY_DEFAULT
+                    | SE_GROUP_OWNER);
+                (*(*access_token.as_ptr())
+                    .UserAndGroups
+                    .offset(groups_in_token as isize))
+                .Attributes |= SE_GROUP_USE_FOR_DENY_ONLY;
 
                 // DIVERGES from tokenlif.c, which does `GroupsInToken--; continue;`
                 // here — copied from the privilege loop above, where the entry is
